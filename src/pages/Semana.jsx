@@ -242,7 +242,6 @@ export default function Semana({ state, save, route }) {
         </p>
       ) : null}
       <datalist id="pay-methods-semana">{methods.map((method) => <option key={method} value={method} />)}</datalist>
-      <p className="footer-note">También puedes editar el mes completo en <a href={`#/mes/${current.id}`}>Mes</a>.</p>
     </main>
   );
 }

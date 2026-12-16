@@ -155,7 +155,7 @@ function Lines({ group, lines, week, state, save }) {
   const names = group === "deuda"
     ? state.debts.rows.map((debt) => debt.name)
     : state.categories.filter((category) => category.group === group).map((category) => category.name);
-  const amountLabel = week == null ? "Monto mensual" : `Monto semana ${week}`;
+  const amountLabel = week == null ? "Monto" : `Semana ${week}`;
   const actualHeader = group === "ingreso" ? "Recibido" : "Gastado";
   const colSpan = group === "fijo" ? 8 : 7;
 
@@ -166,11 +166,11 @@ function Lines({ group, lines, week, state, save }) {
           <thead>
             <tr>
               <th>Categoría</th>
-              <th>Presupuesto</th>
-              {group === "fijo" ? <th>Día de pago</th> : null}
+              <th>Plan</th>
+              {group === "fijo" ? <th>Día</th> : null}
               <th>{actualHeader}</th>
-              <th>Diferencia</th>
-              <th>% usado</th>
+              <th>Δ</th>
+              <th>%</th>
               <th>Estado</th>
               <th></th>
             </tr>

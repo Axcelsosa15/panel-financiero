@@ -167,7 +167,7 @@ export default function Equity({ state, save }) {
                 <th>Ahorro</th>
                 <th>Balance</th>
                 <th>APR %</th>
-                <th>Yield / año</th>
+                <th>Yield/año</th>
                 <th>Notas</th>
                 <th></th>
               </tr>
@@ -199,7 +199,7 @@ export default function Equity({ state, save }) {
                       }))}
                     />
                   </td>
-                  <td className="num calc" data-label="Yield / año">
+                  <td className="num calc" data-label="Yield/año">
                     {row.annualYield == null ? "—" : money(row.annualYield)}
                   </td>
                   <td data-label="Notas">
@@ -362,8 +362,8 @@ export default function Equity({ state, save }) {
                 <th>Nombre</th>
                 <th>Cuenta</th>
                 <th>Clase</th>
-                <th>Valor actual</th>
-                <th>Costo base</th>
+                <th>Valor</th>
+                <th>Costo</th>
                 <th>G/P</th>
                 <th>Notas</th>
                 <th></th>
@@ -578,10 +578,6 @@ export default function Equity({ state, save }) {
         </div>
       )}
 
-      <p className="footer-note">
-        Los campos amarillos se editan. Prop firms van en <a href="#/prop-firms">Prop firms</a>.
-        {" "}Líquido en <a href="#/cuentas">Cuentas</a>.
-      </p>
     </main>
   );
 }

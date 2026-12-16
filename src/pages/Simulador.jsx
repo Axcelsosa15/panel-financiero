@@ -92,7 +92,7 @@ export default function Simulador({ state, save }) {
             <tr>
               <th>#</th><th>Deuda</th><th>Balance</th><th>APR</th><th>Mínimo</th>
               <th>Mes</th><th>Fecha</th><th>Interés</th>
-              <th>Mes (mínimo)</th><th>Fecha (mínimo)</th><th>Interés (mínimo)</th>
+              <th>Mes mín</th><th>Fecha mín</th><th>Interés mín</th>
             </tr>
           </thead>
           <tbody>
@@ -118,7 +118,7 @@ export default function Simulador({ state, save }) {
       <h2>Proyección mes a mes</h2>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Mes #</th><th>Fecha</th><th>Deuda (estrategia)</th><th>Deuda (solo mínimo)</th><th>Pagado</th><th>Interés</th></tr></thead>
+          <thead><tr><th>Mes #</th><th>Fecha</th><th>Deuda</th><th>Solo mín</th><th>Pagado</th><th>Interés</th></tr></thead>
           <tbody>
             {shown.map((row) => (
               <tr key={row.month}>

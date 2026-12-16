@@ -98,8 +98,8 @@ export default function PropFirms({ state, save }) {
       <h2>Evaluaciones</h2>
       {props.rows.length === 0 ? (
         <EmptyState
-          title="Todavía no hay evaluaciones"
-          body="Registra la primera compra arriba. No altera el flujo del mes hasta que lo anotes también en Mes."
+          title="Sin evaluaciones"
+          body="Agrega la primera compra arriba (fuera del flujo del mes)."
           actionHref="#/balance"
           actionLabel="Ver Balance"
           secondaryHref="#/equity"
@@ -187,10 +187,6 @@ export default function PropFirms({ state, save }) {
         </div>
       )}
 
-      <p className="footer-note">
-        Estados: Activa → Aprobada → Pagada, o Quemada. Los campos amarillos se editan. El conteo de quemadas es {props.quemada}.
-        {" "}Patrimonio productivo en <a href="#/equity">Equity</a>.
-      </p>
     </main>
   );
 }

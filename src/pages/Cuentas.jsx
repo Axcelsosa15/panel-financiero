@@ -12,8 +12,6 @@ const KINDS = [
   ["otro", "Otro"],
 ];
 
-const KIND_LABEL = Object.fromEntries(KINDS);
-
 export default function Cuentas({ state, save }) {
   const accounts = state.accounts?.rows || [];
   const transfers = state.transfers || [];
@@ -116,8 +114,8 @@ export default function Cuentas({ state, save }) {
               <tr>
                 <th>Cuenta</th>
                 <th>Tipo</th>
-                <th>Saldo inicial</th>
-                <th>Saldo actual</th>
+                <th>Inicial</th>
+                <th>Actual</th>
                 <th></th>
               </tr>
             </thead>
@@ -137,7 +135,7 @@ export default function Cuentas({ state, save }) {
                       {KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                   </td>
-                  <td data-label="Saldo inicial">
+                  <td data-label="Inicial">
                     <Edit
                       kind="number"
                       label={`Saldo inicial de ${account.name}`}
@@ -145,7 +143,7 @@ export default function Cuentas({ state, save }) {
                       onSave={(value) => save(() => api.patchAccount(account.id, { openingBalance: value }))}
                     />
                   </td>
-                  <td className="num calc" data-label="Saldo actual">{money(account.balance)}</td>
+                  <td className="num calc" data-label="Actual">{money(account.balance)}</td>
                   <td data-label="">
                     <button
                       className="danger"
@@ -248,10 +246,6 @@ export default function Cuentas({ state, save }) {
         </div>
       )}
 
-      <p className="footer-note">
-        Tipos: {KINDS.map(([, label]) => label).join(" · ")}. Las tarjetas pueden vivir aquí como cuenta y/o en Deudas (híbrido).
-        {accounts[0] ? ` Ejemplo: ${KIND_LABEL[accounts[0].kind] || accounts[0].kind}.` : ""}
-      </p>
     </main>
   );
 }
