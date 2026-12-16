@@ -57,6 +57,7 @@ export function buildDataLinks(route, state) {
   const onResumen = path === "/" || path === "";
   const onDetalle = path.startsWith("/detalle");
   const onAnual = path.startsWith("/anual");
+  const onCheque = path === "/cheque" || path.startsWith("/cheque/");
 
   if (onMes || onSemana || onDia) {
     if (week != null) {
@@ -65,6 +66,7 @@ export function buildDataLinks(route, state) {
       push("presupuesto", "#/presupuesto", "Presupuesto", monthLabel);
     }
     push("proximos", "#/proximos", "Próximos pagos");
+    push("cheque", "#/cheque", "Mi cheque", "Disponible hasta cobrar");
     push("balance", "#/balance", "Balance");
     if (onSemana || onDia) {
       push("mes", `#/mes/${monthId || ""}`.replace(/\/$/, ""), "Mes completo", monthLabel);
@@ -79,8 +81,18 @@ export function buildDataLinks(route, state) {
     } else {
       push("mes", "#/mes", "Mes");
     }
+    push("cheque", "#/cheque", "Mi cheque", "Plan semanal de liquidez");
     push("proximos", "#/proximos", "Próximos pagos");
     push("deudas", "#/deudas", "Deudas");
+  }
+
+  if (onCheque) {
+    push("cuentas", "#/cuentas", "Cuentas", "Saldo líquido");
+    push("presupuesto", "#/presupuesto", "Presupuesto", "Ingresos y fijos");
+    push("proximos", "#/proximos", "Próximos pagos");
+    push("deudas", "#/deudas", "Deudas", "Mínimos y fechas");
+    push("simulador", "#/simulador", "Simulador", "Estrategia de pago");
+    if (monthId) push("mes", `#/mes/${monthId}`, "Mes", monthLabel);
   }
 
   if (onCuentas) {
@@ -116,6 +128,7 @@ export function buildDataLinks(route, state) {
 
   if (onDeudas) {
     push("simulador", "#/simulador", "Simulador");
+    push("cheque", "#/cheque", "Mi cheque", "Pago extra y liquidez");
     push("proximos", "#/proximos", "Próximos pagos");
     push("presupuesto", "#/presupuesto", "Presupuesto");
     push("balance", "#/balance", "Balance");
@@ -125,11 +138,13 @@ export function buildDataLinks(route, state) {
   if (onProximos) {
     push("deudas", "#/deudas", "Deudas", "Día límite");
     push("presupuesto", "#/presupuesto", "Presupuesto", "Día de pago");
+    push("cheque", "#/cheque", "Mi cheque", "Hasta el cobro");
     if (monthId) push("mes", `#/mes/${monthId}`, "Mes", monthLabel);
   }
 
   if (onSimulador) {
     push("deudas", "#/deudas", "Deudas");
+    push("cheque", "#/cheque", "Mi cheque", "Pago único y margen");
     push("balance", "#/balance", "Balance");
     push("detalle", "#/detalle", "Vista detallada");
   }
@@ -137,6 +152,7 @@ export function buildDataLinks(route, state) {
   if (onResumen || onDetalle) {
     push("mes", monthId ? `#/mes/${monthId}` : "#/mes", "Mes", monthLabel);
     push("presupuesto", "#/presupuesto", "Presupuesto");
+    push("cheque", "#/cheque", "Mi cheque", "Disponible hasta cobrar");
     push("balance", "#/balance", "Balance");
     push("equity", "#/equity", "Equity", "Patrimonio productivo");
     push("equity-ahorros", "#/equity#ahorros", "Ahorros (yield)", "Equity");
@@ -170,6 +186,7 @@ export function buildAllDataLinkGroups(state) {
     { id: "mes", title: "Mes", route: monthId ? `/mes/${monthId}` : "/mes" },
     { id: "semana", title: "Semana", route: monthId ? `/mes/${monthId}/semana/1` : "/mes" },
     { id: "presupuesto", title: "Presupuesto", route: "/presupuesto/1" },
+    { id: "cheque", title: "Mi cheque", route: "/cheque" },
     { id: "cuentas", title: "Cuentas", route: "/cuentas" },
     { id: "equity", title: "Equity", route: "/equity" },
     { id: "balance", title: "Balance", route: "/balance" },

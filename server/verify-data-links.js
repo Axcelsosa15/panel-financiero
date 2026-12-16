@@ -34,6 +34,7 @@ check("month from state", routeMonthId("/balance", state), 7);
 const mes = buildDataLinks("/mes/7", state);
 check("mes has presupuesto", mes.some((link) => link.href === "#/presupuesto"), true);
 check("mes has proximos", mes.some((link) => link.id === "proximos"), true);
+check("mes has cheque", mes.some((link) => link.href === "#/cheque"), true);
 
 const semana = buildDataLinks("/mes/7/semana/2", state);
 check(
@@ -53,6 +54,12 @@ check(
   presupuesto.some((link) => link.href === "#/mes/7/semana/2"),
   true,
 );
+check("presupuesto → cheque", presupuesto.some((link) => link.href === "#/cheque"), true);
+
+const cheque = buildDataLinks("/cheque", state);
+check("cheque → cuentas", cheque.some((link) => link.href === "#/cuentas"), true);
+check("cheque → presupuesto", cheque.some((link) => link.href === "#/presupuesto"), true);
+check("cheque → deudas", cheque.some((link) => link.href === "#/deudas"), true);
 
 const cuentas = buildDataLinks("/cuentas", state);
 check("cuentas → equity", cuentas.some((link) => link.href === "#/equity"), true);
@@ -82,10 +89,12 @@ check(
   true,
 );
 check("resumen → proximos", resumen.some((link) => link.href === "#/proximos"), true);
+check("resumen → cheque", resumen.some((link) => link.href === "#/cheque"), true);
 
 const proximos = buildDataLinks("/proximos", state);
 check("proximos → deudas", proximos.some((link) => link.href === "#/deudas"), true);
 check("proximos → presupuesto", proximos.some((link) => link.href === "#/presupuesto"), true);
+check("proximos → cheque", proximos.some((link) => link.href === "#/cheque"), true);
 
 const ajustes = buildDataLinks("/ajustes", state);
 check("ajustes has ayuda", ajustes.some((link) => link.href === "#/ayuda"), true);
@@ -100,6 +109,11 @@ check(
 check(
   "catalog includes balance",
   catalog.some((group) => group.id === "balance" && group.links.some((l) => l.href === "#/deudas")),
+  true,
+);
+check(
+  "catalog includes cheque",
+  catalog.some((group) => group.id === "cheque" && group.links.some((l) => l.href === "#/cuentas")),
   true,
 );
 
