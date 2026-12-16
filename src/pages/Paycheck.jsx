@@ -45,7 +45,7 @@ export default function Paycheck({state}) {
   const rows = plan.timeline?.filter(row=>Date.parse(row.date)-Date.parse(state.today)<days*86400000);
   return <main className="tower paycheck">
     <header className="tower-head">
-      <div><p className="tower-eyebrow">Flujo de caja · {fecha(state.today)}</p><h1>Mi nómina</h1></div>
+      <div><p className="tower-eyebrow">Flujo · {fecha(state.today)}</p><h1>Cheque</h1></div>
       <button className="button ghost" onClick={()=>{setInput(paycheckDefaults(state));setWeeks(4);setDays(30);}}>Restablecer escenario</button>
     </header>
     <div className="pay-grid">

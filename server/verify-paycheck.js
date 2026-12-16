@@ -290,7 +290,7 @@ function blankModel(over = {}) {
   assert.ok(p.warnings.some((w) => w.includes("sin cuenta") || w.includes("líquida")));
 }
 
-// Alta 3 · same-name fijos: one payment covers one line; Mi nómina matches Por venir.
+// Alta 3 · same-name fijos: one payment covers one line; Cheque matches Próximos.
 {
   const alta3 = compute(
     blankModel({
@@ -432,7 +432,7 @@ const server = await createServer({
 try {
   const Page = (await server.ssrLoadModule("/src/pages/Paycheck.jsx")).default;
   const html = renderToString(createElement(Page, { state }));
-  assert.match(html, /Mi nómina/);
+  assert.match(html, /Cheque/);
   assert.match(html, /2026-12-18/);
   assert.match(html, /Disponible hasta el cobro/);
 } finally {

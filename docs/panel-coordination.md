@@ -1,4 +1,4 @@
-# Panel financiero · guía Mi nómina (main)
+# Panel financiero · guía Cheque (main)
 
 ## Qué se construyó
 
@@ -9,11 +9,11 @@ La unidad de decisión es el cheque semanal. El panel responde cuánto se puede 
 - Persistencia: dual storage intacta — Express/SQLite local + Pages `clientStore`/localStorage.
 - Auth: ninguna. No depende del PR #34 ni de revisiones en la nube.
 - Semilla y goldens: Total Pagado **$845**, Debt-Free **Jun-2029** (no vaciar `server/seed-data.json`).
-- UI: un ítem Flujo de caja («Mi nómina») + enlace en Panorama; sin sobrecargar la torre.
+- UI: un ítem Flujo («Cheque») + enlace en Panorama; sin sobrecargar la torre.
 
 ## Piezas
 
-- Ruta `#/cheque` en `src/App.jsx`. `src/navGroups.js` marca `Mn` dentro de Flujo de caja. Acceso también desde Panorama y términos en `src/commandItems.js`.
+- Ruta `#/cheque` en `src/App.jsx`. `src/navGroups.js` marca `Ch` dentro de Flujo. Acceso también desde Panorama y términos en `src/commandItems.js`.
 - `src/pages/Paycheck.jsx` + `src/paycheck.js` (centavos enteros). Sugiere solo banco y efectivo.
 - `src/debtScenarios.js` usa `orderDebts` / `simulate` de `server/finance.js` (sin tope de 15; Híbrida = menor saldo, luego APR).
 - `src/financialHealth.js` cobertura de emergencia + auditoría (solo lectura).

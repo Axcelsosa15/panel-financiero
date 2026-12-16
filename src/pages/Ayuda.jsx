@@ -79,7 +79,7 @@ export default function Ayuda({ state, save }) {
     <main className="tower help ayuda-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Laboratorio · torre</p>
+          <p className="tower-eyebrow">Herramientas · torre</p>
           <h1>Guía</h1>
         </div>
         <p className="sub tower-brief">Amarillo = editar · el resto se calcula</p>
@@ -116,12 +116,12 @@ export default function Ayuda({ state, save }) {
 
       <ol>
         <li><a href="#/deudas">Pasivos</a>: balance, APR (%), mínimo y día límite.</li>
-        <li><a href="#/mes">Mensual</a>: anota con el mismo nombre que la deuda o categoría.</li>
-        <li><a href="#/presupuesto">Presupuesto</a>: mes o semana 1–4; el día en fijos va a Por venir.</li>
-        <li><a href="#/cheque">Mi nómina</a>: plan semanal de liquidez hasta el cobro (simulación temporal).</li>
+        <li><a href="#/mes">Mes</a>: anota con el mismo nombre que la deuda o categoría.</li>
+        <li><a href="#/presupuesto">Presupuesto</a>: mes o semana 1–4; el día en fijos va a Próximos.</li>
+        <li><a href="#/cheque">Cheque</a>: plan semanal de liquidez hasta el cobro (simulación temporal).</li>
         <li><a href="#/simulador">Simulador</a>: extra + Avalancha (APR) o Nieve (balance bajo).</li>
-        <li>AUTO en Panorama = mes de hoy. Historial desde Mensual o Anual.</li>
-        <li>Panel lateral: Flujo de caja · Patrimonio neto · Laboratorio + Conexiones. Catálogo en <a href="#/ajustes">Configuración</a>. Preferencias de orden/ocultar solo en este navegador.</li>
+        <li>AUTO en Panorama = mes de hoy. Historial desde Mes o Anual.</li>
+        <li>Panel lateral: Flujo · Patrimonio · Herramientas + Conexiones. Catálogo en <a href="#/ajustes">Ajustes</a>. Preferencias de orden/ocultar solo en este navegador.</li>
         <li>Atajos: <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd> salto · <kbd className="kbd">n</kbd> hoy · <kbd className="kbd">f</kbd> filtro.</li>
       </ol>
       <h2>Qué falta</h2>

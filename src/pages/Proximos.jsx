@@ -41,8 +41,8 @@ export default function Proximos({ state, save }) {
     <main className="tower proximos-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Flujo de caja · torre</p>
-          <h1>Por venir</h1>
+          <p className="tower-eyebrow">Flujo · torre</p>
+          <h1>Próximos</h1>
         </div>
         <p className="sub tower-brief">
           Pasivos y fijos · hoy {fecha(state.today)}

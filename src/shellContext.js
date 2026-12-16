@@ -35,7 +35,7 @@ export function shellContext(route, state) {
   const today = state?.today || "";
   const group = shellGroup(route);
   const groupTitle =
-    group === "patrimonio" ? "Patrimonio neto" : group === "herramientas" ? "Laboratorio" : "Flujo de caja";
+    group === "patrimonio" ? "Patrimonio" : group === "herramientas" ? "Herramientas" : "Flujo";
   return { page, month, household, today, group, groupTitle };
 }
 

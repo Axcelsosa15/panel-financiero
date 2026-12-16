@@ -57,27 +57,27 @@ function buildRooms(state) {
   return [
     {
       id: "flujo",
-      label: "Flujo de caja",
+      label: "Flujo",
       status: flujoStatus,
       level: flujoWarn ? "warn" : "ok",
       href: mesHref,
-      hrefLabel: "Mensual",
+      hrefLabel: "Mes",
       secondaryHref: "#/detalle",
       secondaryLabel: "Movimientos",
     },
     {
       id: "patrimonio",
-      label: "Patrimonio neto",
+      label: "Patrimonio",
       status: patrimonioStatus,
       level: patrimonioLevel,
       href: "#/balance",
-      hrefLabel: "Balance general",
+      hrefLabel: "Balance",
       secondaryHref: "#/equity#ahorros",
       secondaryLabel: "Ahorros",
     },
     {
       id: "proximos",
-      label: "Por venir",
+      label: "Próximos",
       status: proximosStatus,
       level: proximosLevel,
       href: "#/proximos",
@@ -96,19 +96,19 @@ function actionForSuggestion(text, monthId) {
     return { href: "#/equity#ahorros", label: "Ir a Ahorros" };
   }
   if (lower.includes("gastando") || lower.includes("recorta") || lower.includes("ingreso")) {
-    return { href: mesHref, label: "Abrir Mensual" };
+    return { href: mesHref, label: "Abrir Mes" };
   }
   if (lower.includes("saludables") || lower.includes("sigue")) {
-    return { href: "#/balance", label: "Ver Balance general" };
+    return { href: "#/balance", label: "Ver Balance" };
   }
-  return { href: mesHref, label: "Abrir Mensual" };
+  return { href: mesHref, label: "Abrir Mes" };
 }
 
 function actionForAlert(alert, monthId) {
   const title = alert.title || "";
   const mesHref = monthId ? `#/mes/${monthId}` : "#/mes";
   if (title.includes("próximos 7") || title.includes("próximos 15")) {
-    return { href: "#/proximos", label: "Ir a Por venir" };
+    return { href: "#/proximos", label: "Ir a Próximos" };
   }
   if (title.includes("presupuesto")) {
     return { href: "#/presupuesto", label: "Ir a Presupuesto" };
@@ -120,9 +120,9 @@ function actionForAlert(alert, monthId) {
     return { href: "#/anual", label: "Anual" };
   }
   if (title.includes("ingresos") || title.includes("por encima")) {
-    return { href: mesHref, label: "Abrir Mensual" };
+    return { href: mesHref, label: "Abrir Mes" };
   }
-  return { href: mesHref, label: "Abrir Mensual" };
+  return { href: mesHref, label: "Abrir Mes" };
 }
 
 function buildNextActions(state) {
@@ -154,7 +154,7 @@ function buildNextActions(state) {
   }
 
   if (actions.length === 0) {
-    push("balance", "Sin urgencias · revisa patrimonio", "#/balance", "Ver Balance general");
+    push("balance", "Sin urgencias · revisa patrimonio", "#/balance", "Ver Balance");
   }
 
   return actions.slice(0, 5);
@@ -179,12 +179,12 @@ export default function Resumen({ state, save }) {
     <main className="tower resumen-tower resumen-hub">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Flujo de caja · torre · hub</p>
+          <p className="tower-eyebrow">Flujo · torre · hub</p>
           <h1>Panorama</h1>
-          <a href="#/cheque">Planificar mi nómina →</a>
+          <a href="#/cheque">Planificar Cheque →</a>
         </div>
         <p className="sub tower-brief">
-          Mensual {label} · hoy {state.today.split("-").reverse().join("/")}
+          Mes {label} · hoy {state.today.split("-").reverse().join("/")}
         </p>
       </header>
 

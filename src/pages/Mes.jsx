@@ -100,8 +100,8 @@ export default function Mes({ state, save, route }) {
       <main className="tower mes-tower">
         <header className="tower-head">
           <div>
-            <p className="tower-eyebrow">Flujo de caja · torre</p>
-            <h1>Mensual</h1>
+            <p className="tower-eyebrow">Flujo · torre</p>
+            <h1>Mes</h1>
           </div>
           <p className="sub tower-brief">No hay meses todavía. Crea el primero:</p>
         </header>
@@ -138,7 +138,7 @@ export default function Mes({ state, save, route }) {
       <header className="tower-head">
         <div className="toolbar tower-head-bar">
           <div>
-            <p className="tower-eyebrow">Flujo de caja · torre</p>
+            <p className="tower-eyebrow">Flujo · torre</p>
             <h1>{current.label}</h1>
           </div>
           <select className="edit" aria-label="Elegir mes" value={current.id} onChange={(event) => { window.location.hash = `#/mes/${event.target.value}`; }}>

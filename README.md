@@ -18,11 +18,11 @@ Tras activar Pages, la URL típica es:
 
 Ahí se abre el **panel completo**, con menú lateral en tres salas:
 
-- **Flujo de caja:** Panorama, Movimientos, Mensual, Presupuesto, Por venir, Anual, Mi nómina
-- **Patrimonio neto:** Cuentas, Pasivos, Balance general, Capital propio, Mesas de fondeo
-- **Laboratorio:** Guía, Simulador, Categorías, Configuración
+- **Flujo:** Panorama, Movimientos, Mes, Presupuesto, Próximos, Anual, Cheque
+- **Patrimonio:** Cuentas, Pasivos, Balance, Capital, Fondeo
+- **Herramientas:** Guía, Simulador, Categorías, Ajustes
 
-(Semana y Día se abren desde Mensual. Preferencias de orden/ocultar del menú: solo en ese navegador.)
+(Semana y Día se abren desde Mes. Preferencias de orden/ocultar del menú: solo en ese navegador.)
 
 - Primera visita: **hogar vacío** (categorías + 12 meses de plan) — sin libro personal. Empezar en Panorama o importar JSON en Guía
 - Campos amarillos editables; los cambios se guardan en **localStorage** de ese navegador
@@ -116,9 +116,9 @@ Desde Guía se descarga Excel o JSON, y se puede **importar** un JSON del mismo 
 
 ---
 
-## Mi nómina
+## Cheque
 
-Abre Flujo de caja → Mi nómina o `#/cheque` (también desde Panorama). El escenario es temporal y no registra movimientos. El saldo inicial sugerido suma banco y efectivo. Verifica el saldo conciliado, especialmente si registraste movimientos futuros o sin cuenta.
+Abre Flujo → Cheque o `#/cheque` (también desde Panorama). El escenario es temporal y no registra movimientos. El saldo inicial sugerido suma banco y efectivo. Verifica el saldo conciliado, especialmente si registraste movimientos futuros o sin cuenta.
 
 El próximo cobro comienza en el siguiente viernes y se puede mover dentro de siete días. Introduce el neto previsto, los gastos pendientes hasta cobrar y el gasto semanal posterior. Incluye manualmente atrasos, pagos sin fecha, ahorros previstos y otras salidas que no sean fijos o mínimos ya computados.
 
@@ -126,7 +126,7 @@ Disponible = saldo inicial menos gastos previos, pago extra, vencimientos hasta 
 
 ### Escenarios de deuda y horas extra
 
-En Mi nómina, el neto habitual se repite semanalmente. Las horas extra se multiplican por la tarifa neta adicional y se suman solo al primer depósito.
+En Cheque, el neto habitual se repite semanalmente. Las horas extra se multiplican por la tarifa neta adicional y se suman solo al primer depósito.
 
 El comparador aplica el pago único a los saldos actuales y compara Avalancha / Bola de nieve / Híbrida con su versión sin ese pago. Mantiene la suma inicial de mínimos como presupuesto mensual. No hay límite de quince filas. Los escenarios no efectúan pagos ni mutan el modelo.
 

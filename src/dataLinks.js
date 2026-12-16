@@ -38,7 +38,7 @@ export function buildDataLinks(route, state) {
 
   const monthId = routeMonthId(route, state);
   const week = routeWeek(route);
-  const monthLabel = state?.activeMonth?.label || "Mensual";
+  const monthLabel = state?.activeMonth?.label || "Mes";
   const path = route || "/";
 
   const onMes =
@@ -65,105 +65,105 @@ export function buildDataLinks(route, state) {
     } else {
       push("presupuesto", "#/presupuesto", "Presupuesto", monthLabel);
     }
-    push("proximos", "#/proximos", "Por venir");
-    push("cheque", "#/cheque", "Mi nómina", "Disponible hasta cobrar");
-    push("balance", "#/balance", "Balance general");
+    push("proximos", "#/proximos", "Próximos");
+    push("cheque", "#/cheque", "Cheque", "Disponible hasta cobrar");
+    push("balance", "#/balance", "Balance");
     if (onSemana || onDia) {
-      push("mes", `#/mes/${monthId || ""}`.replace(/\/$/, ""), "Mensual completo", monthLabel);
+      push("mes", `#/mes/${monthId || ""}`.replace(/\/$/, ""), "Mes completo", monthLabel);
     }
   }
 
   if (onPresupuesto) {
     if (monthId && week != null) {
-      push("mes-week", `#/mes/${monthId}/semana/${week}`, `Real semana ${week}`, "Mensual");
+      push("mes-week", `#/mes/${monthId}/semana/${week}`, `Real semana ${week}`, "Mes");
     } else if (monthId) {
-      push("mes", `#/mes/${monthId}`, "Mensual real", monthLabel);
+      push("mes", `#/mes/${monthId}`, "Mes real", monthLabel);
     } else {
-      push("mes", "#/mes", "Mensual");
+      push("mes", "#/mes", "Mes");
     }
-    push("cheque", "#/cheque", "Mi nómina", "Plan semanal de liquidez");
-    push("proximos", "#/proximos", "Por venir");
+    push("cheque", "#/cheque", "Cheque", "Plan semanal de liquidez");
+    push("proximos", "#/proximos", "Próximos");
     push("deudas", "#/deudas", "Pasivos");
   }
 
   if (onCheque) {
     push("cuentas", "#/cuentas", "Cuentas", "Saldo líquido");
     push("presupuesto", "#/presupuesto", "Presupuesto", "Ingresos y fijos");
-    push("proximos", "#/proximos", "Por venir");
+    push("proximos", "#/proximos", "Próximos");
     push("deudas", "#/deudas", "Pasivos", "Mínimos y fechas");
     push("simulador", "#/simulador", "Simulador", "Estrategia de pago");
-    if (monthId) push("mes", `#/mes/${monthId}`, "Mensual", monthLabel);
+    if (monthId) push("mes", `#/mes/${monthId}`, "Mes", monthLabel);
   }
 
   if (onCuentas) {
-    push("equity", "#/equity", "Capital propio", "Inversiones + ahorros");
-    push("equity-ahorros", "#/equity#ahorros", "Ahorros (yield)", "Capital propio");
-    push("balance", "#/balance", "Balance general");
+    push("equity", "#/equity", "Capital", "Inversiones + ahorros");
+    push("equity-ahorros", "#/equity#ahorros", "Ahorros (yield)", "Capital");
+    push("balance", "#/balance", "Balance");
     push("transfer", "#/cuentas#transferencia", "Ir a transferencia");
-    if (monthId) push("mes", `#/mes/${monthId}`, "Mensual", monthLabel);
+    if (monthId) push("mes", `#/mes/${monthId}`, "Mes", monthLabel);
   }
 
   if (onEquity) {
     push("cuentas", "#/cuentas", "Cuentas", "Líquido");
     push("cuentas-transfer", "#/cuentas#transferencia", "Transferir líquido");
-    push("balance", "#/balance", "Balance general");
-    push("prop", "#/prop-firms", "Mesas de fondeo");
-    if (monthId) push("mes-ahorro", `#/mes/${monthId}`, "Ahorro en Mensual", monthLabel);
+    push("balance", "#/balance", "Balance");
+    push("prop", "#/prop-firms", "Fondeo");
+    if (monthId) push("mes-ahorro", `#/mes/${monthId}`, "Ahorro en Mes", monthLabel);
   }
 
   if (onBalance) {
     push("cuentas", "#/cuentas", "Cuentas");
-    push("equity", "#/equity", "Capital propio");
+    push("equity", "#/equity", "Capital");
     push("deudas", "#/deudas", "Pasivos");
-    push("prop", "#/prop-firms", "Mesas de fondeo");
+    push("prop", "#/prop-firms", "Fondeo");
     push("resumen", "#/", "Panorama");
   }
 
   if (onProp) {
-    push("equity", "#/equity", "Capital propio", "Patrimonio productivo");
-    push("balance", "#/balance", "Balance general");
+    push("equity", "#/equity", "Capital", "Patrimonio productivo");
+    push("balance", "#/balance", "Balance");
     push("cuentas", "#/cuentas", "Cuentas");
-    if (monthId) push("mes", `#/mes/${monthId}`, "Anotar en Mensual", monthLabel);
+    if (monthId) push("mes", `#/mes/${monthId}`, "Anotar en Mes", monthLabel);
   }
 
   if (onDeudas) {
     push("simulador", "#/simulador", "Simulador");
-    push("cheque", "#/cheque", "Mi nómina", "Pago extra y liquidez");
-    push("proximos", "#/proximos", "Por venir");
+    push("cheque", "#/cheque", "Cheque", "Pago extra y liquidez");
+    push("proximos", "#/proximos", "Próximos");
     push("presupuesto", "#/presupuesto", "Presupuesto");
-    push("balance", "#/balance", "Balance general");
-    if (monthId) push("mes", `#/mes/${monthId}`, "Pagos en Mensual", monthLabel);
+    push("balance", "#/balance", "Balance");
+    if (monthId) push("mes", `#/mes/${monthId}`, "Pagos en Mes", monthLabel);
   }
 
   if (onProximos) {
     push("deudas", "#/deudas", "Pasivos", "Día límite");
     push("presupuesto", "#/presupuesto", "Presupuesto", "Día de pago");
-    push("cheque", "#/cheque", "Mi nómina", "Hasta el cobro");
-    if (monthId) push("mes", `#/mes/${monthId}`, "Mensual", monthLabel);
+    push("cheque", "#/cheque", "Cheque", "Hasta el cobro");
+    if (monthId) push("mes", `#/mes/${monthId}`, "Mes", monthLabel);
   }
 
   if (onSimulador) {
     push("deudas", "#/deudas", "Pasivos");
-    push("cheque", "#/cheque", "Mi nómina", "Pago único y margen");
-    push("balance", "#/balance", "Balance general");
+    push("cheque", "#/cheque", "Cheque", "Pago único y margen");
+    push("balance", "#/balance", "Balance");
     push("detalle", "#/detalle", "Movimientos");
   }
 
   if (onResumen || onDetalle) {
-    push("mes", monthId ? `#/mes/${monthId}` : "#/mes", "Mensual", monthLabel);
+    push("mes", monthId ? `#/mes/${monthId}` : "#/mes", "Mes", monthLabel);
     push("presupuesto", "#/presupuesto", "Presupuesto");
-    push("cheque", "#/cheque", "Mi nómina", "Disponible hasta cobrar");
-    push("balance", "#/balance", "Balance general");
-    push("equity", "#/equity", "Capital propio", "Patrimonio productivo");
-    push("equity-ahorros", "#/equity#ahorros", "Ahorros (yield)", "Capital propio");
+    push("cheque", "#/cheque", "Cheque", "Disponible hasta cobrar");
+    push("balance", "#/balance", "Balance");
+    push("equity", "#/equity", "Capital", "Patrimonio productivo");
+    push("equity-ahorros", "#/equity#ahorros", "Ahorros (yield)", "Capital");
     push("deudas", "#/deudas", "Pasivos");
-    push("proximos", "#/proximos", "Por venir");
+    push("proximos", "#/proximos", "Próximos");
   }
 
   if (onAnual) {
-    push("mes", monthId ? `#/mes/${monthId}` : "#/mes", "Mensual activo", monthLabel);
+    push("mes", monthId ? `#/mes/${monthId}` : "#/mes", "Mes activo", monthLabel);
     push("resumen", "#/", "Panorama");
-    push("balance", "#/balance", "Balance general");
+    push("balance", "#/balance", "Balance");
   }
 
   if (path.startsWith("/ajustes")) {
@@ -176,23 +176,23 @@ export function buildDataLinks(route, state) {
 }
 
 /**
- * Full Conexiones catalog for Configuración — one group per page context.
+ * Full Conexiones catalog for Ajustes — one group per page context.
  * @returns {{ id: string, title: string, route: string, links: DataLink[] }[]}
  */
 export function buildAllDataLinkGroups(state) {
   const monthId = state?.activeMonth?.id;
   const contexts = [
     { id: "resumen", title: "Panorama / Movimientos", route: "/" },
-    { id: "mes", title: "Mensual", route: monthId ? `/mes/${monthId}` : "/mes" },
+    { id: "mes", title: "Mes", route: monthId ? `/mes/${monthId}` : "/mes" },
     { id: "semana", title: "Semana", route: monthId ? `/mes/${monthId}/semana/1` : "/mes" },
     { id: "presupuesto", title: "Presupuesto", route: "/presupuesto/1" },
-    { id: "cheque", title: "Mi nómina", route: "/cheque" },
+    { id: "cheque", title: "Cheque", route: "/cheque" },
     { id: "cuentas", title: "Cuentas", route: "/cuentas" },
-    { id: "equity", title: "Capital propio", route: "/equity" },
-    { id: "balance", title: "Balance general", route: "/balance" },
-    { id: "prop", title: "Mesas de fondeo", route: "/prop-firms" },
+    { id: "equity", title: "Capital", route: "/equity" },
+    { id: "balance", title: "Balance", route: "/balance" },
+    { id: "prop", title: "Fondeo", route: "/prop-firms" },
     { id: "deudas", title: "Pasivos", route: "/deudas" },
-    { id: "proximos", title: "Por venir", route: "/proximos" },
+    { id: "proximos", title: "Próximos", route: "/proximos" },
     { id: "simulador", title: "Simulador", route: "/simulador" },
     { id: "anual", title: "Anual", route: "/anual" },
   ];

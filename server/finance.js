@@ -1134,7 +1134,7 @@ export function compute(model, todayInput) {
     {
       title: "Pagos pendientes en los próximos 15 días",
       count: countUpcoming(15),
-      detail: countUpcoming(15) === 0 ? "Nada pendiente en 15 días" : `Total ${moneyPlain(sumUpcoming(15))} — ver Por venir`,
+      detail: countUpcoming(15) === 0 ? "Nada pendiente en 15 días" : `Total ${moneyPlain(sumUpcoming(15))} — ver Próximos`,
     },
     {
       title: "Categorías pasadas de presupuesto",
