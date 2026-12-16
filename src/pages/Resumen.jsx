@@ -181,6 +181,7 @@ export default function Resumen({ state, save }) {
         <div>
           <p className="tower-eyebrow">Flujo · torre · hub</p>
           <h1>Resumen</h1>
+          <a href="#/cheque">Planificar mi cheque →</a>
         </div>
         <p className="sub tower-brief">
           Mes {label} · hoy {state.today.split("-").reverse().join("/")}

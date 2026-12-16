@@ -264,6 +264,19 @@ function mutate(fn) {
   return result ?? statePayload(model);
 }
 
+/** Possible duplicate ledger rows (same day/section/name/amount/account). */
+export function findDuplicates(txns) {
+  const seen = new Map();
+  const pairs = [];
+  for (const t of txns) {
+    if (!t.date || !t.name || t.amount == null || t.transferGroupId != null || t.section === "transferencia") continue;
+    const key = JSON.stringify([t.date, t.section, t.name.trim().toLowerCase(), t.amount, t.accountId ?? null]);
+    if (seen.has(key)) pairs.push([seen.get(key), t]);
+    else seen.set(key, t);
+  }
+  return pairs;
+}
+
 export const clientApi = {
   isClientStore: true,
 
