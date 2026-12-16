@@ -1,13 +1,42 @@
+import { useState } from "react";
 import { api } from "../api";
 import { fecha, money } from "../format";
 import { Edit } from "../ui";
 import DataLinks from "../DataLinks";
 import EmptyState from "../EmptyState";
 
+function patchUpcoming(row, patch) {
+  if (row.source === "deuda") {
+    const body = {};
+    if ("name" in patch) body.name = patch.name;
+    if ("amount" in patch) body.minPayment = patch.amount;
+    if ("dueDay" in patch) body.dueDay = patch.dueDay;
+    return api.patchDebt(row.id, body);
+  }
+  const body = {};
+  if ("name" in patch) body.name = patch.name;
+  if ("amount" in patch) body.monthlyAmount = patch.amount;
+  if ("dueDay" in patch) body.dueDay = patch.dueDay;
+  return api.patchBudget(row.id, body);
+}
+
+function deleteUpcoming(row) {
+  if (row.source === "deuda") return api.deleteDebt(row.id);
+  return api.deleteBudget(row.id);
+}
+
 export default function Proximos({ state, save }) {
   const upcoming = state.upcoming;
   const paid = upcoming.rows.filter((row) => row.status === "Pagado ✓").length;
   const pending = upcoming.rows.length - paid;
+  const [name, setName] = useState("");
+  const [dueDay, setDueDay] = useState("");
+  const [amount, setAmount] = useState("");
+
+  const fijoNames = (state.budget?.fijo?.lines || []).map((line) => line.name).filter(Boolean);
+  const categoryFijo = state.categories
+    .filter((category) => category.group === "fijo")
+    .map((category) => category.name);
 
   return (
     <main className="tower proximos-tower">
@@ -17,7 +46,8 @@ export default function Proximos({ state, save }) {
           <h1>Próximos pagos</h1>
         </div>
         <p className="sub tower-brief">
-          Sale de las deudas con día límite y de los gastos fijos con día de pago. Hoy {fecha(state.today)}.
+          Edita aquí los próximos: deudas (pago mínimo + día límite) y gastos fijos (monto + día de pago).
+          Hoy {fecha(state.today)}.
         </p>
       </header>
 
@@ -66,16 +96,82 @@ export default function Proximos({ state, save }) {
         <span className="traffic-chip">15d · {upcoming.count15}</span>
       </section>
 
-      <div className="table-wrap">
+      <h2>Agregar pago</h2>
+      <p className="hint">
+        Crea un gasto fijo con día de pago. Aparece en la lista si cae dentro de la ventana.
+        Las deudas se agregan en <a href="#/deudas">Deudas</a>.
+      </p>
+      <form
+        className="add-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const next = name.trim();
+          if (!next) return;
+          const day = dueDay.trim() === "" ? null : dueDay.trim();
+          const monthlyAmount = amount.trim() === "" ? null : amount.trim();
+          setName("");
+          setDueDay("");
+          setAmount("");
+          save(() => api.createBudget({ group: "fijo", name: next, dueDay: day, monthlyAmount }));
+        }}
+      >
+        <input
+          className="edit grow"
+          list="proximos-fijo-names"
+          aria-label="Concepto del próximo pago"
+          placeholder="Concepto"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <input
+          className="edit"
+          style={{ width: 88 }}
+          inputMode="numeric"
+          aria-label="Día de pago"
+          placeholder="Día"
+          value={dueDay}
+          onChange={(event) => setDueDay(event.target.value)}
+        />
+        <input
+          className="edit"
+          style={{ width: 120 }}
+          inputMode="decimal"
+          aria-label="Monto del pago"
+          placeholder="Monto"
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+        />
+        <button type="submit">Agregar</button>
+      </form>
+      <datalist id="proximos-fijo-names">
+        {[...new Set([...categoryFijo, ...fijoNames])].map((item) => (
+          <option key={item} value={item} />
+        ))}
+      </datalist>
+
+      <h2>Calendario de pagos</h2>
+      <div className="table-wrap table-cards">
         <table>
-          <thead><tr><th>#</th><th>Fecha</th><th>Días</th><th>Concepto</th><th>Tipo</th><th>Monto</th><th>Estado</th></tr></thead>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Fecha</th>
+              <th>Días</th>
+              <th>Concepto</th>
+              <th>Tipo</th>
+              <th>Día</th>
+              <th>Monto</th>
+              <th>Estado</th>
+              <th></th>
+            </tr>
+          </thead>
           <tbody>
             {upcoming.rows.length === 0 ? (
               <tr>
-                <td colSpan={7}>
+                <td colSpan={9}>
                   <EmptyState
                     title="Sin próximos pagos"
-                    body="Llena el día límite en Deudas o el día de pago en Presupuesto (gastos fijos)."
+                    body="Agrega un gasto fijo arriba, o llena el día límite en Deudas / día de pago en Presupuesto."
                     actionHref="#/deudas"
                     actionLabel="Ir a Deudas"
                     secondaryHref="#/presupuesto"
@@ -84,14 +180,51 @@ export default function Proximos({ state, save }) {
                 </td>
               </tr>
             ) : upcoming.rows.map((row, index) => (
-              <tr key={`${row.name}-${row.date}-${index}`}>
-                <td>{index + 1}</td>
-                <td>{fecha(row.date)}</td>
-                <td>{row.days}</td>
-                <td>{row.name}</td>
-                <td>{row.type}</td>
-                <td className="num">{row.amount == null ? "Falta monto" : money(row.amount)}</td>
-                <td className={row.status === "Pagado ✓" ? "ok-text" : ""}>{row.status}</td>
+              <tr key={`${row.source}-${row.id}-${row.date}`}>
+                <td data-label="#">{index + 1}</td>
+                <td data-label="Fecha">{fecha(row.date)}</td>
+                <td data-label="Días">{row.days}</td>
+                <td className="name" data-label="Concepto">
+                  <Edit
+                    label={`Concepto de ${row.name}`}
+                    value={row.name}
+                    onSave={(value) => save(() => patchUpcoming(row, { name: value }))}
+                  />
+                </td>
+                <td data-label="Tipo">{row.type}</td>
+                <td data-label="Día">
+                  <Edit
+                    kind="number"
+                    label={`Día de pago de ${row.name}`}
+                    value={row.dueDay}
+                    onSave={(value) => save(() => patchUpcoming(row, { dueDay: value }))}
+                  />
+                </td>
+                <td data-label="Monto">
+                  <Edit
+                    kind="number"
+                    label={`Monto de ${row.name}`}
+                    value={row.amount}
+                    onSave={(value) => save(() => patchUpcoming(row, { amount: value }))}
+                  />
+                </td>
+                <td className={row.status === "Pagado ✓" ? "ok-text" : ""} data-label="Estado">
+                  {row.status}
+                </td>
+                <td data-label="">
+                  <button
+                    className="danger"
+                    type="button"
+                    onClick={() => {
+                      const label = row.source === "deuda"
+                        ? `¿Quitar la deuda ${row.name}? También desaparece de Deudas.`
+                        : `¿Quitar el gasto fijo ${row.name}?`;
+                      if (window.confirm(label)) save(() => deleteUpcoming(row));
+                    }}
+                  >
+                    Quitar
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

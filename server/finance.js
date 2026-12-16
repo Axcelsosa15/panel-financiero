@@ -788,12 +788,14 @@ export function compute(model, todayInput) {
   debtRows.forEach((debt, index) => {
     if (!debt.nextDue || debt.paymentStatus === "Liquidada") return;
     upcomingRaw.push({
+      id: debt.id,
       source: "deuda",
       order: index,
       name: debt.name,
       type: "Deuda",
       date: debt.nextDue,
       days: debt.daysUntil,
+      dueDay: debt.dueDay ?? null,
       amount: isBlank(debt.minPayment) ? null : Number(debt.minPayment),
       status: debt.paymentStatus,
     });
@@ -808,12 +810,14 @@ export function compute(model, todayInput) {
     if (!isBlank(line.monthlyAmount) && Number(line.monthlyAmount) > 0 && paid >= Number(line.monthlyAmount)) status = "Pagado ✓";
     else if (paid > 0) status = "Pago parcial";
     upcomingRaw.push({
+      id: line.id,
       source: "fijo",
       order: 1000 + index,
       name: line.name,
       type: "Gasto fijo",
       date: line.nextDue,
       days: line.daysUntil,
+      dueDay: line.dueDay ?? null,
       amount: isBlank(line.monthlyAmount) ? null : Number(line.monthlyAmount),
       status,
     });
