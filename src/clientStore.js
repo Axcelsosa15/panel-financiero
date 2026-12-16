@@ -11,6 +11,7 @@ const HOUSEHOLD_ID = 1;
 const SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 const ACCOUNT_KINDS = new Set(["efectivo", "banco", "tarjeta", "otro"]);
 const PROP_STATUSES = new Set(["activa", "aprobada", "pagada", "quemada"]);
+const ASSET_CLASSES = new Set(["efectivo_broker", "acciones", "fondos", "crypto", "otro"]);
 const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
 const BUDGET_GROUPS = new Set(["fijo", "variable", "ahorro", "deuda"]);
 
@@ -135,7 +136,7 @@ function seedToModel(data) {
     notes: payment.notes ?? null,
     sortOrder: index + 1,
   }));
-  return { household, settings, categories, debts, budgetLines, months, accounts: [], propEvals: [], txns, manualPayments };
+  return { household, settings, categories, debts, budgetLines, months, accounts: [], propEvals: [], investments: [], txns, manualPayments };
 }
 
 function clone(value) {
@@ -145,6 +146,7 @@ function clone(value) {
 function migrateModel(model) {
   if (!Array.isArray(model.accounts)) model.accounts = [];
   if (!Array.isArray(model.propEvals)) model.propEvals = [];
+  if (!Array.isArray(model.investments)) model.investments = [];
   for (const txn of model.txns || []) {
     if (!("accountId" in txn)) txn.accountId = null;
     if (!("transferGroupId" in txn)) txn.transferGroupId = null;
@@ -540,6 +542,52 @@ export const clientApi = {
       const before = model.propEvals.length;
       model.propEvals = model.propEvals.filter((row) => row.id !== Number(id));
       if (model.propEvals.length === before) fail("No encontré esa evaluación");
+    }));
+  },
+
+  createInvestment(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const name = String(body.name || "").trim();
+      if (!name) fail("Ponle nombre a la inversión");
+      const assetClass = body.assetClass || "otro";
+      if (!ASSET_CLASSES.has(assetClass)) fail("Clase de activo no válida");
+      const sortOrder = Math.max(0, ...model.investments.map((row) => row.sortOrder || 0)) + 1;
+      model.investments.push({
+        id: nextId(model.investments),
+        name,
+        assetClass,
+        currentValue: optionalNumber(body.currentValue),
+        costBasis: optionalNumber(body.costBasis),
+        notes: optionalText(body.notes),
+        sortOrder,
+      });
+    }));
+  },
+
+  patchInvestment(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const row = model.investments.find((item) => item.id === Number(id));
+      if (!row) fail("No encontré esa inversión");
+      if ("name" in body) {
+        const name = String(body.name || "").trim();
+        if (!name) fail("Ponle nombre a la inversión");
+        row.name = name;
+      }
+      if ("assetClass" in body) {
+        if (!ASSET_CLASSES.has(body.assetClass)) fail("Clase de activo no válida");
+        row.assetClass = body.assetClass;
+      }
+      if ("currentValue" in body) row.currentValue = optionalNumber(body.currentValue);
+      if ("costBasis" in body) row.costBasis = optionalNumber(body.costBasis);
+      if ("notes" in body) row.notes = optionalText(body.notes);
+    }));
+  },
+
+  deleteInvestment(id) {
+    return Promise.resolve(mutate((model) => {
+      const before = model.investments.length;
+      model.investments = model.investments.filter((row) => row.id !== Number(id));
+      if (model.investments.length === before) fail("No encontré esa inversión");
     }));
   },
 

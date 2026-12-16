@@ -15,12 +15,14 @@ import Anual from "./pages/Anual";
 import Ayuda from "./pages/Ayuda";
 import Cuentas from "./pages/Cuentas";
 import PropFirms from "./pages/PropFirms";
+import Inversiones from "./pages/Inversiones";
 
 const LINKS = [
   ["/", "Resumen"],
   ["/detalle", "Detalle"],
   ["/mes", "Mes"],
   ["/cuentas", "Cuentas"],
+  ["/inversiones", "Inversiones"],
   ["/prop-firms", "Prop firms"],
   ["/deudas", "Deudas"],
   ["/presupuesto", "Presupuesto"],
@@ -48,6 +50,7 @@ function pageFor(route) {
   if (/^\/mes\/\d+\/dia\//.test(route)) return Dia;
   if (route.startsWith("/mes")) return Mes;
   if (route.startsWith("/cuentas")) return Cuentas;
+  if (route.startsWith("/inversiones")) return Inversiones;
   if (route.startsWith("/prop-firms")) return PropFirms;
   if (route.startsWith("/deudas")) return Deudas;
   if (route.startsWith("/presupuesto")) return Presupuesto;
