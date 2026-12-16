@@ -28,8 +28,7 @@ export default function PropFirms({ state, save }) {
           <h1>Prop firms</h1>
         </div>
         <p className="sub tower-brief">
-          Cada compra de evaluación se registra como una inversión. Marca si quedó <strong>aprobada</strong>, recibiste <strong>pago</strong>, o se <strong>quemó</strong>.
-          No cambia el flujo del mes (si quieres que salga del presupuesto, anótalo también en Mes).
+          Evaluaciones · aprobada / pagada / quemada · fuera del flujo del mes
         </p>
       </header>
 
@@ -37,12 +36,12 @@ export default function PropFirms({ state, save }) {
 
       <section className="ops-strip ops-strip-compact" aria-label="Resumen prop firms">
         <article className="ops-cell">
-          <div className="ops-label">Capital en compras</div>
+          <div className="ops-label">Capital</div>
           <div className="ops-value">{money(props.spent)}</div>
           <div className="ops-meta">{props.count} evaluación(es)</div>
         </article>
         <article className="ops-cell">
-          <div className="ops-label">Aprobadas / pagadas</div>
+          <div className="ops-label">Aprobadas</div>
           <div className="ops-value">{props.passed}</div>
           <div className="ops-meta">{props.aprobada} aprobada(s) · {props.pagada} pagada(s)</div>
         </article>

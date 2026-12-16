@@ -54,7 +54,7 @@ export default function Ayuda({ state, save }) {
           <p className="tower-eyebrow">Herramientas · torre</p>
           <h1>Cómo usar</h1>
         </div>
-        <p className="sub tower-brief">Lo amarillo se edita. Lo demás se calcula. No hay fórmulas que tocar.</p>
+        <p className="sub tower-brief">Amarillo = editar · el resto se calcula</p>
       </header>
 
       <section className="ops-strip ops-strip-compact" aria-label="Estado de ayuda">
@@ -87,24 +87,23 @@ export default function Ayuda({ state, save }) {
       </section>
 
       <ol>
-        <li>En <a href="#/deudas">Deudas</a> llena balance actual, APR, pago mínimo y día límite. El APR se escribe en por ciento: 21 es 21%.</li>
-        <li>En <a href="#/mes">Mes</a> anota ingresos, gastos, ahorro y pagos. El nombre tiene que coincidir con la deuda o la categoría para que sume.</li>
-        <li>En <a href="#/presupuesto">Presupuesto</a> planea ingresos y gastos por mes o por semana (1–4). En fijos, el día de pago entra a Próximos pagos.</li>
-        <li>En <a href="#/simulador">Simulador</a> cambia el pago extra y la estrategia. Avalancha ataca el APR más alto. Bola de nieve ataca el balance más chico.</li>
-        <li>AUTO en Resumen es el mes de hoy. El historial no se elige ahí: se abre desde Mes o Resumen anual.</li>
-        <li>Atajos: <kbd className="kbd">Ctrl</kbd>/<kbd className="kbd">⌘</kbd><kbd className="kbd">K</kbd> o <kbd className="kbd">/</kbd> salto rápido · <kbd className="kbd">n</kbd> captura de hoy · <kbd className="kbd">f</kbd> buscar en Mes/Semana/Día. Exporta CSV desde Mes o Balance.</li>
+        <li><a href="#/deudas">Deudas</a>: balance, APR (%), mínimo y día límite.</li>
+        <li><a href="#/mes">Mes</a>: anota con el mismo nombre que la deuda o categoría.</li>
+        <li><a href="#/presupuesto">Presupuesto</a>: mes o semana 1–4; el día en fijos va a Próximos.</li>
+        <li><a href="#/simulador">Simulador</a>: extra + Avalancha (APR) o Nieve (balance bajo).</li>
+        <li>AUTO en Resumen = mes de hoy. Historial desde Mes o Anual.</li>
+        <li>Atajos: <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd> salto · <kbd className="kbd">n</kbd> hoy · <kbd className="kbd">f</kbd> filtro.</li>
       </ol>
-      <h2>Qué falta por llenar</h2>
-      {gaps.length === 0 ? <p className="suggest good">No hay huecos pendientes.</p> : gaps.map((gap) => <p key={gap} className="suggest">{gap}</p>)}
-      <h2>Reglas que vienen del libro</h2>
+      <h2>Qué falta</h2>
+      {gaps.length === 0 ? <p className="suggest good">Sin huecos.</p> : gaps.map((gap) => <p key={gap} className="suggest">{gap}</p>)}
+      <h2>Reglas</h2>
       <ul>
-        <li>Un pago cuenta para una deuda si el nombre es exactamente el mismo, en cualquier sección del mes y también en el historial.</li>
-        <li>Por eso el carro de septiembre y octubre, anotado como gasto fijo, entra en el total pagado.</li>
-        <li>Si renombras una categoría de gastos fijos, solo se renombran los movimientos de esa sección. El total de la deuda no se mueve con ese cambio. Para renombrar la deuda, hazlo en Deudas: ahí sí viajan todos los movimientos con ese nombre.</li>
-        <li>El registro de pagos sueltos suma otra vez. Úsalo solo si el pago no está en ningún mes.</li>
-        <li>Si el pago del mes no cubre el interés, esa deuda no baja.</li>
-        <li>El simulador empieza el día 1 del mes siguiente y reparte el extra después de los mínimos. Un mínimo que sobra, porque la deuda ya se pagó, pasa a la siguiente.</li>
-        <li>Pagando solo el mínimo, ese sobrante no se reasigna. Una deuda sin pago mínimo no se liquida.</li>
+        <li>Pago = deuda si el nombre coincide exacto (cualquier sección e historial).</li>
+        <li>Renombrar categoría fijo solo mueve esa sección; renombra la deuda en Deudas.</li>
+        <li>Pagos sueltos duplican si ya están en un mes.</li>
+        <li>Pago &lt; interés → la deuda no baja.</li>
+        <li>Simulador: día 1 del mes siguiente; extra tras mínimos; sobrante de mínimo pasa a la siguiente.</li>
+        <li>Solo mínimo: no reasigna. Sin mínimo: no liquida.</li>
       </ul>
       <h2>Este hogar</h2>
       <div className="month-row">
@@ -115,8 +114,8 @@ export default function Ayuda({ state, save }) {
       </div>
       <p>
         {isClientStore
-          ? "En GitHub Pages los datos empiezan con la semilla del libro y se guardan en este navegador (localStorage). Sin cuentas ni cobro. Si borras los datos del sitio, vuelve la semilla."
-          : "Esta versión es de un solo hogar en este servidor, sin cuentas ni cobro. Los datos quedan en la base local y cada tabla ya lleva el hogar, para poder separar cuentas más adelante."}
+          ? "Pages: semilla del libro en este navegador (localStorage). Borrar datos del sitio restaura la semilla."
+          : "Un hogar en este servidor · datos locales."}
       </p>
       <div className="gap">
         <button type="button" className="button" onClick={() => downloadXlsx().catch((error) => alert(error.message || "No se pudo exportar"))}>

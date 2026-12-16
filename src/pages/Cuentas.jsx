@@ -44,8 +44,7 @@ export default function Cuentas({ state, save }) {
           <h1>Cuentas</h1>
         </div>
         <p className="sub tower-brief">
-          Saldos líquidos por cuenta. Una transferencia mueve dinero entre cuentas y <strong>no cuenta como ingreso ni gasto</strong>.
-          La cuenta en un movimiento es opcional.
+          Saldos líquidos · transferencias no son ingreso ni gasto
         </p>
       </header>
 
@@ -103,8 +102,8 @@ export default function Cuentas({ state, save }) {
 
       {accounts.length === 0 ? (
         <EmptyState
-          title="Todavía no hay cuentas"
-          body="Agrega Banco o Efectivo arriba para registrar transferencias y alimentar el Balance."
+          title="Sin cuentas"
+          body="Agrega Banco o Efectivo para transferencias y Balance."
           actionHref="#/balance"
           actionLabel="Ver Balance"
           secondaryHref="#/equity"
@@ -167,8 +166,7 @@ export default function Cuentas({ state, save }) {
 
       <h2 id="transferencia">Transferencia</h2>
       <p className="hint">
-        Crea dos movimientos enlazados (salida y entrada). No cambian el flujo del mes.
-        {" "}Para patrimonio productivo usa <a href="#/equity">Equity</a>.
+        Salida + entrada enlazadas · sin efecto en el flujo · <a href="#/equity">Equity</a>
       </p>
       <form
         className="add-form"

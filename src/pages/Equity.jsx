@@ -71,8 +71,7 @@ export default function Equity({ state, save }) {
           <h1>Equity</h1>
         </div>
         <p className="sub tower-brief">
-          Inversiones (MTM) + <strong>ahorros</strong> con rendimiento para multiplicar patrimonio.
-          El ahorro del ledger del mes sigue en <a href="#/mes">Mes</a>; el líquido en <a href="#/cuentas">Cuentas</a>.
+          Inversiones MTM + ahorros · líquido en <a href="#/cuentas">Cuentas</a>
         </p>
       </header>
 
@@ -113,8 +112,7 @@ export default function Equity({ state, save }) {
 
       <h2 id="ahorros">Ahorros</h2>
       <p className="hint">
-        Buckets con APR (HYSA, CD, etc.). Distintos del ahorro anotado en Mes y de las cuentas líquidas.
-        {" "}Mueve líquido desde <a href="#/cuentas#transferencia">Cuentas → transferencia</a>.
+        Buckets con APR · transferir desde <a href="#/cuentas#transferencia">Cuentas</a>
       </p>
       <form
         className="add-form"
@@ -160,7 +158,7 @@ export default function Equity({ state, save }) {
       </form>
 
       {savings.rows.length === 0 ? (
-        <p className="hint">Sin ahorros todavía. Agrega un bucket con rendimiento esperado.</p>
+        <p className="hint">Sin ahorros. Agrega un bucket con APR.</p>
       ) : (
         <div className="table-wrap table-cards">
           <table>
@@ -239,7 +237,7 @@ export default function Equity({ state, save }) {
       )}
 
       <h2>Cuentas de inversión</h2>
-      <p className="hint">Broker o bucket (ej. Robinhood, Vault). Distintas de las cuentas líquidas.</p>
+      <p className="hint">Broker / bucket (no líquido).</p>
       <form
         className="add-form"
         onSubmit={(event) => {
@@ -262,7 +260,7 @@ export default function Equity({ state, save }) {
       </form>
 
       {accounts.length === 0 ? (
-        <p className="hint">Sin cuentas de inversión. Las posiciones pueden quedar sin cuenta.</p>
+        <p className="hint">Sin cuentas de inversión.</p>
       ) : (
         <div className="table-wrap table-cards">
           <table>
@@ -431,7 +429,7 @@ export default function Equity({ state, save }) {
       )}
 
       <h2>Metas</h2>
-      <p className="hint">Progreso = valor MTM del alcance ÷ monto meta. Sin cuenta = todo el portafolio de inversiones.</p>
+      <p className="hint">Progreso = MTM ÷ meta · sin cuenta = todo el portafolio.</p>
       <form
         className="add-form"
         onSubmit={(event) => {

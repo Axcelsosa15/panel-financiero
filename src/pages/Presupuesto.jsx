@@ -6,11 +6,11 @@ import DataLinks from "../DataLinks";
 import { routeWeek } from "../dataLinks";
 
 const GROUPS = [
-  ["ingreso", "Ingresos", "Lo que planeas recibir. El recibido real suma movimientos de ingreso con el mismo nombre."],
-  ["fijo", "Gastos fijos", "El día de pago arma Próximos pagos. Si el nombre es igual a una deuda, no se duplica ahí."],
-  ["variable", "Gastos variables", "Hoy el libro no trae montos en esta sección."],
-  ["ahorro", "Ahorro", "Hoy el libro no trae montos en esta sección."],
-  ["deuda", "Pago de deuda", "Usa el nombre exacto de la deuda."],
+  ["ingreso", "Ingresos", "Planeado vs recibido (mismo nombre)."],
+  ["fijo", "Gastos fijos", "Día de pago → Próximos. Nombre = deuda: no duplica."],
+  ["variable", "Gastos variables", ""],
+  ["ahorro", "Ahorro", ""],
+  ["deuda", "Pago de deuda", "Nombre exacto de la deuda."],
 ];
 
 function weekFromRoute(route) {
@@ -48,8 +48,7 @@ export default function Presupuesto({ state, save, route }) {
           <h1>Presupuesto</h1>
         </div>
         <p className="sub tower-brief">
-          Mes que estás presupuestando: {active?.label || "—"}.
-          {" "}Planea por semana (igual que en Mes) o mira el mes completo. Los datos se guardan al editar.
+          {active?.label || "—"} · por semana o mes completo
         </p>
       </header>
 
@@ -119,15 +118,12 @@ export default function Presupuesto({ state, save, route }) {
 
       {selectedWeek != null ? (
         <p className="hint">
-          Plan de la semana {selectedWeek}
-          {weekBucket.from ? ` (${fechaCorta(weekBucket.from)} – ${fechaCorta(weekBucket.to)})` : ""}.
-          {" "}Ingresos planeados {money(weekBucket.income)} · recibidos {money(weekBucket.incomeActual)}
-          {" · "}gastos planeados {money(weekBucket.amount)} · gastados {money(weekBucket.spent)}.
+          Semana {selectedWeek}
+          {weekBucket.from ? ` · ${fechaCorta(weekBucket.from)}–${fechaCorta(weekBucket.to)}` : ""}
+          {" · "}plan {money(weekBucket.amount)} / gastado {money(weekBucket.spent)}
         </p>
       ) : (
-        <p className="hint">
-          Líneas del mes completo (sin semana). También puedes asignar montos a Semana 1–4.
-        </p>
+        <p className="hint">Mes completo · o asigna a Semana 1–4</p>
       )}
 
       {GROUPS.map(([group, title, note]) => {
@@ -136,7 +132,7 @@ export default function Presupuesto({ state, save, route }) {
         return (
           <section key={group}>
             <h2>{title}</h2>
-            <p className="hint">{note}</p>
+            {note ? <p className="hint">{note}</p> : null}
             <Lines
               group={group}
               lines={bucket.lines || []}
@@ -145,16 +141,11 @@ export default function Presupuesto({ state, save, route }) {
               save={save}
             />
             <p className="hint">
-              Total presupuestado {money(bucket.amount)} · {actualLabel} {money(bucket.spent)} · diferencia {money(bucket.difference)}
+              Plan {money(bucket.amount)} · {actualLabel} {money(bucket.spent)} · Δ {money(bucket.difference)}
             </p>
           </section>
         );
       })}
-
-      <p className="footer-note">
-        Ingresos del mes: {money(state.budgetIncome)} · recibidos {money(state.budgetIncomeActual)}.
-        {" "}Gastos presupuestados: {money(state.budgetTotal)} · queda {money(state.budgetTotal - state.budgetSpent)}.
-      </p>
     </main>
   );
 }

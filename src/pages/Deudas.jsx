@@ -38,8 +38,7 @@ export default function Deudas({ state, save }) {
           <h1>Deudas</h1>
         </div>
         <p className="sub tower-brief">
-          Tablero operativo: balance, APR, pagos y prioridades. Azul sobre amarillo lo llenas tú;
-          el resto se calcula. Histórico pagado: <strong>{money(debts.totalPaid)}</strong>.
+          Balance, APR y pagos · pagado <strong>{money(debts.totalPaid)}</strong>
         </p>
       </header>
 
@@ -72,9 +71,9 @@ export default function Deudas({ state, save }) {
           <div className="ops-meta">Ledger + sueltos</div>
         </article>
         <article className={`ops-cell ${traffic.incomplete ? "ops-warn" : ""}`}>
-          <div className="ops-label">Datos incompletos</div>
+          <div className="ops-label">Incompletos</div>
           <div className="ops-value">{traffic.incomplete}</div>
-          <div className="ops-meta">Falta balance / APR / mín / día</div>
+          <div className="ops-meta">Balance / APR / mín / día</div>
         </article>
       </section>
 
@@ -100,7 +99,7 @@ export default function Deudas({ state, save }) {
         <button type="submit">Agregar deuda</button>
       </form>
 
-      <h2>Radar de acreedores</h2>
+      <h2>Acreedores</h2>
       <div className="table-wrap table-cards">
         <table>
           <thead>
@@ -168,7 +167,7 @@ export default function Deudas({ state, save }) {
           <div className="ops-meta">Liquidación</div>
         </article>
       </div>
-      <p className="hint">Si el pago de este mes no cubre el interés, esa deuda no se paga sola. Una oferta de colección por debajo del 50% del balance suele poder negociarse. Simula en <a href="#/simulador">Simulador</a>.</p>
+      <p className="hint">Si el pago no cubre el interés, no baja sola. Ofertas &lt;50% suelen negociarse. <a href="#/simulador">Simular</a>.</p>
 
       <h2>Detalle, notas y colecciones</h2>
       {debts.rows.map((debt) => (
@@ -190,13 +189,13 @@ export default function Deudas({ state, save }) {
           </div>
           <Edit label={`Notas de ${debt.name}`} placeholder="Notas" value={debt.notes} onSave={(value) => save(() => api.patchDebt(debt.id, { notes: value }))} />
           <p className="hint">
-            Balance después del pago de este mes: {money(debt.balanceAfter)} · % pagado del original: {debt.percentPaid == null ? "—" : pct(debt.percentPaid, 1)} · interés proyectado con el pago de este mes: {debt.projectedInterest == null ? "—" : money(debt.projectedInterest)}
+            Tras pago: {money(debt.balanceAfter)} · pagado {debt.percentPaid == null ? "—" : pct(debt.percentPaid, 1)} · interés {debt.projectedInterest == null ? "—" : money(debt.projectedInterest)}
           </p>
         </details>
       ))}
 
-      <h2>Registro de pagos sueltos</h2>
-      <p className="hint">Úsalo solo para pagos que no anotaste en un mes. Si también están en el mes, se cuentan dos veces.</p>
+      <h2>Pagos sueltos</h2>
+      <p className="hint">Solo si no están en el mes (si no, se duplican).</p>
       <button type="button" onClick={() => save(() => api.createPayment({}))}>Agregar pago suelto</button>
       <div className="table-wrap" style={{ marginTop: 10 }}>
         <table>

@@ -87,10 +87,9 @@ export default function Dia({ state, save, route }) {
           <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>
         </div>
         <p className="sub tower-brief">
-          Entrada rápida para un solo día.
           {outside
-            ? " La fecha no cae en este mes del calendario; se guardará en semana 1 (ajusta en Mes si hace falta)."
-            : ` Semana ${effectiveWeek} del mes.`}
+            ? "Fecha fuera del mes · se guarda en semana 1"
+            : `Semana ${effectiveWeek}`}
         </p>
       </header>
 
@@ -186,7 +185,7 @@ export default function Dia({ state, save, route }) {
         canMarkPaid={canMarkPaid}
       />
       {dayItems.length === 0 ? (
-        <p className="hint">Nada registrado este día. Agrega un ingreso o gasto arriba.</p>
+        <p className="hint">Día vacío. Agrega un movimiento arriba.</p>
       ) : visible.length === 0 ? (
         <p className="hint">Ningún movimiento coincide con el filtro.</p>
       ) : (

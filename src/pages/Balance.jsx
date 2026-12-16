@@ -79,8 +79,7 @@ export default function Balance({ state }) {
           <h1>Balance de todo</h1>
         </div>
         <p className="sub tower-brief">
-          Una sola vista de patrimonio: líquido + inversiones + ahorros − deudas. El flujo del mes sigue en Resumen.
-          Usa <kbd className="kbd">Ctrl</kbd>/<kbd className="kbd">⌘</kbd><kbd className="kbd">K</kbd> para saltar rápido.
+          Líquido + inversiones + ahorros − deudas
         </p>
       </header>
       <DataLinks route="/balance" state={state} />
@@ -214,7 +213,7 @@ export default function Balance({ state }) {
       {annualRows.length > 1 ? (
         <section className="chart-card balance-chart" aria-label="Flujo anual">
           <h2 className="composition-title">Flujo del plan (meses)</h2>
-          <p className="hint">No es historial de patrimonio neto (aún no hay snapshots); muestra flujo y acumulado del plan.</p>
+          <p className="hint">Flujo y acumulado del plan (sin snapshots de patrimonio).</p>
           <LineChart series={flowSeries} labels={flowLabels} labelEvery={Math.max(1, Math.ceil(flowLabels.length / 8))} />
           <Legend series={flowSeries} />
         </section>
@@ -224,8 +223,8 @@ export default function Balance({ state }) {
         <section className="chart-card balance-chart" aria-label="Trayectoria de deudas">
           <h2 className="composition-title">Trayectoria de deudas (24 meses)</h2>
           <p className="hint">
-            Misma proyección que el <a href="#/simulador">Simulador</a>
-            {state.simulator?.freeLabel ? ` · libre ~ ${state.simulator.freeLabel}` : ""}.
+            Igual que <a href="#/simulador">Simulador</a>
+            {state.simulator?.freeLabel ? ` · libre ~ ${state.simulator.freeLabel}` : ""}
           </p>
           <LineChart
             series={debtSeries}
@@ -276,12 +275,12 @@ export default function Balance({ state }) {
         <article className="kpi">
           <div className="label">Prop firms (neto)</div>
           <div className="value">{money(bal.propNet)}</div>
-          <p className="sub"><a href="#/prop-firms">Pagos − costos</a> (aparte del patrimonio de arriba)</p>
+          <p className="sub"><a href="#/prop-firms">Pagos − costos</a></p>
         </article>
         <article className="kpi">
           <div className="label">Movimientos sin cuenta</div>
           <div className="value">{bal.withoutAccount}</div>
-          <p className="sub">Con monto; no afectan el líquido hasta asignar cuenta</p>
+          <p className="sub">Sin cuenta asignada</p>
         </article>
         {invAccounts.length ? (
           <article className="kpi">

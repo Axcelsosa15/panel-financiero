@@ -20,7 +20,7 @@ export default function Simulador({ state, save }) {
           <h1>Simulador de pago de deudas</h1>
         </div>
         <p className="sub tower-brief">
-          Usa el balance, el APR y el pago mínimo de Deudas. El mes de inicio es el primer día del mes siguiente.
+          Balance, APR y mínimo de Deudas · arranca el mes siguiente
         </p>
       </header>
       <DataLinks route="/simulador" state={state} />
@@ -36,7 +36,7 @@ export default function Simulador({ state, save }) {
             <option>Bola de nieve</option>
           </select>
         </label>
-        <span className="hint">Avalancha = primero la de APR más alta. Bola de nieve = primero la más chica. Vacío = $0 extra.</span>
+        <span className="hint">Avalancha = APR alto · nieve = balance bajo · vacío = $0</span>
       </div>
       <section className="ops-strip" aria-label="Indicadores del simulador">
         <article className="ops-cell">
