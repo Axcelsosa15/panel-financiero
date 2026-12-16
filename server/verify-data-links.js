@@ -1,7 +1,8 @@
 /**
- * Unit checks for contextual deep links between pages.
+ * Unit checks for contextual deep links between pages + hash anchors.
  */
 import { buildDataLinks, routeMonthId, routeWeek } from "../src/dataLinks.js";
+import { parseHashRoute } from "../src/hashRoute.js";
 
 const failures = [];
 function check(name, actual, expected) {
@@ -9,6 +10,11 @@ function check(name, actual, expected) {
   if (!ok) failures.push(`${name}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
   else console.log(`ok  ${name}`);
 }
+
+check("hash path only", parseHashRoute("/cuentas"), { path: "/cuentas", anchor: "" });
+check("hash path+anchor", parseHashRoute("/cuentas#transferencia"), { path: "/cuentas", anchor: "transferencia" });
+check("hash equity ahorros", parseHashRoute("/equity#ahorros"), { path: "/equity", anchor: "ahorros" });
+check("hash empty", parseHashRoute(""), { path: "/", anchor: "" });
 
 const state = {
   activeMonth: { id: 7, label: "Dic-2026" },
