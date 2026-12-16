@@ -45,6 +45,7 @@ function seedToModel(data) {
     settlementOffer: debt.settlementOffer ?? null,
     settlementDeadline: debt.settlementDeadline ?? null,
     decision: debt.decision ?? null,
+    overdueOverride: debt.overdueOverride ?? null,
     sourceRow: debt.sourceRow,
     sortOrder: debt.sortOrder,
   }));

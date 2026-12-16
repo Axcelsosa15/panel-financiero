@@ -761,6 +761,10 @@ export function compute(model, todayInput) {
           paidInCycle,
         })
       : { overdue: false, daysOverdue: null, overdueAmount: null, cycleDue: null };
+    let overdueAmount = overdueInfo.overdueAmount;
+    if (overdueInfo.overdue && !isBlank(debt.overdueOverride)) {
+      overdueAmount = Math.max(0, Number(debt.overdueOverride));
+    }
     return {
       ...debt,
       paymentThisMonth: debt.name ? paymentThisMonth : null,
@@ -778,11 +782,13 @@ export function compute(model, todayInput) {
       nextDue: due ? isoDate(due) : null,
       daysUntil: due ? daysBetween(today, due) : null,
       paidInDueMonth,
+      paidInCycle: debt.name && cycle ? paidInCycle : null,
       paymentStatus: status,
       incomplete,
       overdue: overdueInfo.overdue,
       daysOverdue: overdueInfo.daysOverdue,
-      overdueAmount: overdueInfo.overdueAmount,
+      overdueAmount,
+      overdueOverride: isBlank(debt.overdueOverride) ? null : Number(debt.overdueOverride),
       cycleDue: overdueInfo.cycleDue ? isoDate(overdueInfo.cycleDue) : null,
     };
   });

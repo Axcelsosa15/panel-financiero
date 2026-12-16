@@ -20,16 +20,20 @@ function namePaidInMes(state, name) {
   return false;
 }
 
-/** Primary: monto atrasado (mínimo vencido restante). Days stay secondary. */
-function DineroAtrasadoCell({ debt }) {
+/** Primary: monto atrasado editable (override). Days stay secondary. */
+function DineroAtrasadoCell({ debt, save }) {
   if (!debt.overdue) {
     return <span className="muted">—</span>;
   }
   return (
     <span className="deudas-dinero-atrasado">
-      <span className="deudas-dinero-monto caution-text">
-        {debt.overdueAmount == null ? "Sin mín." : money(debt.overdueAmount)}
-      </span>
+      <Edit
+        kind="number"
+        label={`Dinero atrasado de ${debt.name}`}
+        placeholder={debt.overdueAmount == null && debt.overdueOverride == null ? "Sin mín." : ""}
+        value={debt.overdueAmount}
+        onSave={(value) => save(() => api.patchDebt(debt.id, { overdueOverride: value }))}
+      />
       {debt.daysOverdue != null ? (
         <span className="deudas-dinero-dias muted">{debt.daysOverdue} d</span>
       ) : null}
@@ -37,22 +41,46 @@ function DineroAtrasadoCell({ debt }) {
   );
 }
 
-function DineroAtrasadoBlock({ debt }) {
+/** Sparse block: edit monto (override) or drivers (mín / día). Vacío limpia override o día. */
+function DineroAtrasadoBlock({ debt, save }) {
   if (!debt.overdue) return null;
+  const metaBits = [];
+  if (debt.overdueOverride != null) metaBits.push("ajuste manual");
+  else if (debt.overdueAmount == null) metaBits.push("vencido sin mínimo");
+  else metaBits.push("mínimo vencido");
+  if (debt.cycleDue) metaBits.push(fecha(debt.cycleDue));
+  if (debt.daysOverdue != null) metaBits.push(`${debt.daysOverdue} d`);
+  if (debt.paidInCycle != null) metaBits.push(`pagado ${money(debt.paidInCycle)}`);
   return (
     <div
       className="deudas-dinero-block ops-caution"
       aria-label={`Dinero atrasado de ${debt.name}`}
     >
       <div className="ops-label">Dinero atrasado</div>
-      <div className="ops-value ops-value-sm">
-        {debt.overdueAmount == null ? "Sin mínimo" : money(debt.overdueAmount)}
+      <Edit
+        kind="number"
+        label={`Monto atrasado de ${debt.name}`}
+        placeholder="Monto o vacío"
+        value={debt.overdueAmount}
+        onSave={(value) => save(() => api.patchDebt(debt.id, { overdueOverride: value }))}
+      />
+      <div className="deudas-dinero-drivers add-form">
+        <Edit
+          kind="number"
+          label={`Mínimo de ${debt.name}`}
+          placeholder="Mínimo"
+          value={debt.minPayment}
+          onSave={(value) => save(() => api.patchDebt(debt.id, { minPayment: value }))}
+        />
+        <Edit
+          kind="number"
+          label={`Día de ${debt.name}`}
+          placeholder="Día"
+          value={debt.dueDay}
+          onSave={(value) => save(() => api.patchDebt(debt.id, { dueDay: value }))}
+        />
       </div>
-      <div className="ops-meta">
-        {debt.overdueAmount == null ? "vencido sin mínimo" : "mínimo vencido"}
-        {debt.cycleDue ? ` · ${fecha(debt.cycleDue)}` : ""}
-        {debt.daysOverdue == null ? "" : ` · ${debt.daysOverdue} d`}
-      </div>
+      <div className="ops-meta">{metaBits.join(" · ")}</div>
     </div>
   );
 }
@@ -197,11 +225,11 @@ export default function Deudas({ state, save }) {
                   {debt.paymentStatus || "—"}
                 </td>
                 <td
-                  className="num calc"
+                  className="num"
                   data-label="Dinero atrasado"
                   title={debt.overdue && debt.cycleDue ? `Ciclo vencido ${fecha(debt.cycleDue)}` : undefined}
                 >
-                  <DineroAtrasadoCell debt={debt} />
+                  <DineroAtrasadoCell debt={debt} save={save} />
                 </td>
                 <td data-label=""><button className="danger" type="button" onClick={() => { if (window.confirm(`¿Eliminar ${debt.name}? Los movimientos se quedan.`)) save(() => api.deleteDebt(debt.id)); }}>Quitar</button></td>
               </tr>
@@ -275,7 +303,7 @@ export default function Deudas({ state, save }) {
             {" · "}avalancha {debt.avalancheRank ?? "—"}
             {" · "}nieve {debt.snowballRank ?? "—"}
           </summary>
-          <DineroAtrasadoBlock debt={debt} />
+          <DineroAtrasadoBlock debt={debt} save={save} />
           <div className="add-form">
             <Edit label={`Tipo de ${debt.name}`} placeholder="Tipo" value={debt.debtType} onSave={(value) => save(() => api.patchDebt(debt.id, { debtType: value }))} />
             <Edit kind="number" label={`Balance original de ${debt.name}`} placeholder="Balance original" value={debt.originalBalance} onSave={(value) => save(() => api.patchDebt(debt.id, { originalBalance: value }))} />
