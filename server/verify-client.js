@@ -101,6 +101,7 @@ function seedToModel(data) {
     investmentAccounts: [],
     investments: [],
     investmentGoals: [],
+    savings: [],
     txns,
     manualPayments,
   };

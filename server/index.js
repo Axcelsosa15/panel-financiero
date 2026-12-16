@@ -575,6 +575,49 @@ app.delete("/api/investments/:id", (req, res) => {
   sendState(req, res);
 });
 
+app.post("/api/savings", (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  if (!name) fail("Ponle nombre al ahorro");
+  const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM saving WHERE household_id = ?").get(HOUSEHOLD_ID).n;
+  db.prepare("INSERT INTO saving (household_id, name, balance, apr, notes, sort_order) VALUES (?, ?, ?, ?, ?, ?)").run(
+    HOUSEHOLD_ID,
+    name,
+    optionalNumber(req.body?.balance),
+    optionalNumber(req.body?.apr),
+    optionalText(req.body?.notes),
+    sort,
+  );
+  sendState(req, res);
+});
+
+app.patch("/api/savings/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare("SELECT * FROM saving WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!row) fail("No encontré ese ahorro", 404);
+  const body = req.body || {};
+  let name = row.name;
+  if ("name" in body) {
+    name = String(body.name || "").trim();
+    if (!name) fail("Ponle nombre al ahorro");
+  }
+  db.prepare("UPDATE saving SET name=?, balance=?, apr=?, notes=? WHERE id=?").run(
+    name,
+    "balance" in body ? optionalNumber(body.balance) : row.balance,
+    "apr" in body ? optionalNumber(body.apr) : row.apr,
+    "notes" in body ? optionalText(body.notes) : row.notes,
+    id,
+  );
+  sendState(req, res);
+});
+
+app.delete("/api/savings/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare("SELECT id FROM saving WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!row) fail("No encontré ese ahorro", 404);
+  db.prepare("DELETE FROM saving WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  sendState(req, res);
+});
+
 app.post("/api/transfers", (req, res) => {
   const fromAccountId = optionalAccountId(req.body?.fromAccountId);
   const toAccountId = optionalAccountId(req.body?.toAccountId);

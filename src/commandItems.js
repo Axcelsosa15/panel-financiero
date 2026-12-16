@@ -17,12 +17,15 @@ export function buildCommandItems({
   const items = [];
 
   for (const [href, label] of FLAT_LINKS) {
+    const keywords = [label, href];
+    if (href === "/equity") keywords.push("inversiones", "ahorros", "patrimonio");
+    if (href === "/deudas") keywords.push("pasivos", "apr", "torre");
     items.push({
       id: `nav:${href}`,
       group: "Ir a",
       label,
       hint: href === "/" ? "Resumen" : href.slice(1),
-      keywords: [label, href],
+      keywords,
       run: () => {
         window.location.hash = `#${href}`;
       },

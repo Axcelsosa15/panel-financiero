@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api";
 import { aprInput, fecha, money, pct } from "../format";
 import { Edit, formatPayoff } from "../ui";
@@ -6,13 +6,83 @@ import { Edit, formatPayoff } from "../ui";
 export default function Deudas({ state, save }) {
   const [name, setName] = useState("");
   const debts = state.debts;
+  const traffic = useMemo(() => {
+    const rows = debts.rows || [];
+    let paid = 0;
+    let pending = 0;
+    let partial = 0;
+    let liquidated = 0;
+    for (const debt of rows) {
+      const status = debt.paymentStatus || "";
+      if (status === "Pagado ✓") paid += 1;
+      else if (status === "Pago parcial") partial += 1;
+      else if (status === "Liquidada") liquidated += 1;
+      else if (status === "Pendiente") pending += 1;
+    }
+    return {
+      paid,
+      pending,
+      partial,
+      liquidated,
+      incomplete: debts.incomplete || 0,
+      collection: debts.collections?.count || 0,
+    };
+  }, [debts]);
+
   return (
-    <main>
-      <h1>Deudas</h1>
-      <p className="sub">
-        Azul sobre amarillo lo llenas tú. El pago de este mes, el interés, las prioridades y el total pagado se calculan.
-        Total pagado histórico: <strong>{money(debts.totalPaid)}</strong>. Cuenta cualquier movimiento con el mismo nombre, en cualquier mes, más el registro manual.
-      </p>
+    <main className="tower deudas-tower">
+      <header className="tower-head">
+        <div>
+          <p className="tower-eyebrow">Pasivos · torre</p>
+          <h1>Deudas</h1>
+        </div>
+        <p className="sub tower-brief">
+          Tablero operativo: balance, APR, pagos y prioridades. Azul sobre amarillo lo llenas tú;
+          el resto se calcula. Histórico pagado: <strong>{money(debts.totalPaid)}</strong>.
+        </p>
+      </header>
+
+      <section className="ops-strip" aria-label="Indicadores de deudas">
+        <article className="ops-cell">
+          <div className="ops-label">Balance</div>
+          <div className="ops-value">{money(debts.totalBalance)}</div>
+          <div className="ops-meta">{debts.rows.length} acreedor(es)</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">APR ponderado</div>
+          <div className="ops-value">{pct(debts.weightedApr, 1)}</div>
+          <div className="ops-meta">Mayor: {debts.highest?.name || "—"}</div>
+        </article>
+        <article className="ops-cell ops-warn">
+          <div className="ops-label">Interés / mes</div>
+          <div className="ops-value">{money(debts.interestMonth)}</div>
+          <div className="ops-meta">Quema por APR</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Pago este mes</div>
+          <div className="ops-value">{money(debts.paymentThisMonth)}</div>
+          <div className="ops-meta">Mín. total {money(debts.totalMin)}</div>
+        </article>
+        <article className="ops-cell ops-good">
+          <div className="ops-label">Total pagado</div>
+          <div className="ops-value">{money(debts.totalPaid)}</div>
+          <div className="ops-meta">Ledger + sueltos</div>
+        </article>
+        <article className={`ops-cell ${traffic.incomplete ? "ops-warn" : ""}`}>
+          <div className="ops-label">Datos incompletos</div>
+          <div className="ops-value">{traffic.incomplete}</div>
+          <div className="ops-meta">Falta balance / APR / mín / día</div>
+        </article>
+      </section>
+
+      <section className="traffic-board" aria-label="Estado de pagos">
+        <span className="traffic-chip traffic-ok">Pagado {traffic.paid}</span>
+        <span className="traffic-chip traffic-warn">Pendiente {traffic.pending}</span>
+        <span className="traffic-chip">Parcial {traffic.partial}</span>
+        <span className="traffic-chip">Liquidada {traffic.liquidated}</span>
+        <span className={`traffic-chip ${traffic.collection ? "traffic-warn" : ""}`}>Colección {traffic.collection}</span>
+      </section>
+
       <form
         className="add-form"
         onSubmit={(event) => {
@@ -26,6 +96,8 @@ export default function Deudas({ state, save }) {
         <input className="edit grow" aria-label="Nombre de la deuda nueva" placeholder="Nueva deuda" value={name} onChange={(event) => setName(event.target.value)} />
         <button type="submit">Agregar deuda</button>
       </form>
+
+      <h2>Radar de acreedores</h2>
       <div className="table-wrap table-cards">
         <table>
           <thead>
@@ -70,6 +142,31 @@ export default function Deudas({ state, save }) {
         </table>
       </div>
 
+      <h2>Estrategia</h2>
+      <div className="ops-strip ops-strip-compact" aria-label="Estrategia de pago">
+        <article className="ops-cell">
+          <div className="ops-label">Avalancha #1</div>
+          <div className="ops-value ops-value-sm">{debts.highest?.name || "—"}</div>
+          <div className="ops-meta">{debts.highest ? pct(debts.highest.apr, 1) : "Mayor APR"}</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Nieve #1</div>
+          <div className="ops-value ops-value-sm">{debts.smallest?.name || "—"}</div>
+          <div className="ops-meta">{debts.smallest ? money(debts.smallest.balance) : "Balance más chico"}</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">En colección</div>
+          <div className="ops-value">{debts.collections.count}</div>
+          <div className="ops-meta">{money(debts.collections.balance)}</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Ofertas</div>
+          <div className="ops-value">{money(debts.collections.offers)}</div>
+          <div className="ops-meta">Liquidación</div>
+        </article>
+      </div>
+      <p className="hint">Si el pago de este mes no cubre el interés, esa deuda no se paga sola. Una oferta de colección por debajo del 50% del balance suele poder negociarse. Simula en <a href="#/simulador">Simulador</a>.</p>
+
       <h2>Detalle, notas y colecciones</h2>
       {debts.rows.map((debt) => (
         <details key={debt.id} className="block">
@@ -94,17 +191,6 @@ export default function Deudas({ state, save }) {
           </p>
         </details>
       ))}
-
-      <h2>Estrategia</h2>
-      <div className="stats">
-        <article className="kpi"><div className="label">APR promedio</div><div className="value">{pct(debts.weightedApr, 1)}</div></article>
-        <article className="kpi"><div className="label">Interés al mes</div><div className="value">{money(debts.interestMonth)}</div></article>
-        <article className="kpi"><div className="label">Mayor APR</div><div className="value">{debts.highest?.name || "—"}</div></article>
-        <article className="kpi"><div className="label">Balance más chico</div><div className="value">{debts.smallest?.name || "—"}</div></article>
-        <article className="kpi"><div className="label">En colección</div><div className="value">{debts.collections.count}</div><p className="sub">{money(debts.collections.balance)}</p></article>
-        <article className="kpi"><div className="label">Ofertas de liquidación</div><div className="value">{money(debts.collections.offers)}</div></article>
-      </div>
-      <p className="hint">Si el pago de este mes no cubre el interés, esa deuda no se paga sola. Una oferta de colección por debajo del 50% del balance suele poder negociarse.</p>
 
       <h2>Registro de pagos sueltos</h2>
       <p className="hint">Úsalo solo para pagos que no anotaste en un mes. Si también están en el mes, se cuentan dos veces.</p>
