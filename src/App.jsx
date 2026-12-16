@@ -4,13 +4,24 @@ import { NAV_GROUPS, activeNavLabel } from "./navGroups";
 import {
   applyNavPrefs,
   loadNavPrefs,
+  moveNavLink,
   saveNavPrefs,
+  toggleNavHidden,
 } from "./navPrefs";
-import { loadUiPrefs, saveUiPrefs, toggleDensity, toggleShellCollapsed } from "./uiPrefs";
+import {
+  loadUiPrefs,
+  saveUiPrefs,
+  toggleDensity,
+  toggleShellCollapsed,
+  toggleSideCollapsed,
+} from "./uiPrefs";
 import CommandPalette from "./CommandPalette";
 import QuickAddFab from "./QuickAddFab";
 import SidePanel from "./SidePanel";
+import { sideCollapsedWrapClass } from "./sidePanelMode";
 import TopShell from "./TopShell";
+import { useMobileDrawer } from "./useMobileDrawer";
+import { useShellOffset } from "./useShellOffset";
 import Resumen from "./pages/Resumen";
 import Detalle from "./pages/Detalle";
 import Mes from "./pages/Mes";
@@ -105,15 +116,18 @@ export default function App() {
   const [state, setState] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [navOpen, setNavOpen] = useState(false);
-  const [mobileDrawer, setMobileDrawer] = useState(() => (
-    typeof window !== "undefined" ? window.matchMedia("(max-width: 700px)").matches : false
-  ));
   const [editMode, setEditMode] = useState(false);
   const [navPrefs, setNavPrefs] = useState(() => loadNavPrefs());
   const [uiPrefs, setUiPrefs] = useState(() => loadUiPrefs());
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const {
+    open: navOpen,
+    mobileDrawer,
+    openDrawer,
+    closeDrawer,
+    toggleDrawer,
+  } = useMobileDrawer({ route, anchor });
 
   const reload = useCallback(async () => {
     setState(await api.state());
@@ -132,32 +146,6 @@ export default function App() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [state, route, anchor]);
-
-  // Close drawer on route *or* same-page anchor changes (e.g. #/cuentas#transferencia).
-  useEffect(() => {
-    setNavOpen(false);
-  }, [route, anchor]);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 700px)");
-    const sync = () => setMobileDrawer(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
-
-  useEffect(() => {
-    if (!navOpen) return undefined;
-    const onKey = (event) => {
-      if (event.key === "Escape") setNavOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    document.documentElement.classList.add("side-panel-open");
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.documentElement.classList.remove("side-panel-open");
-    };
-  }, [navOpen]);
 
   useEffect(() => {
     if (!editMode) return undefined;
@@ -193,6 +181,10 @@ export default function App() {
 
   const flipShell = useCallback(() => {
     setUiPrefs((prev) => saveUiPrefs(toggleShellCollapsed(prev)));
+  }, []);
+
+  const flipSide = useCallback(() => {
+    setUiPrefs((prev) => saveUiPrefs(toggleSideCollapsed(prev)));
   }, []);
 
   useEffect(() => {
@@ -242,10 +234,13 @@ export default function App() {
     }
   }
 
-  function updateNavPrefs(next) {
-    const saved = saveNavPrefs(next);
-    setNavPrefs(saved);
-  }
+  const handleMoveNavLink = useCallback((href, delta) => {
+    setNavPrefs((prev) => saveNavPrefs(moveNavLink(prev, href, delta)));
+  }, []);
+
+  const handleToggleNavHidden = useCallback((href) => {
+    setNavPrefs((prev) => saveNavPrefs(toggleNavHidden(prev, href)));
+  }, []);
 
   const navGroups = useMemo(
     () => applyNavPrefs(NAV_GROUPS, navPrefs, { includeHidden: editMode }),
@@ -254,32 +249,16 @@ export default function App() {
 
   const density = uiPrefs.density || "comfortable";
   const shellCollapsed = Boolean(uiPrefs.shellCollapsed);
+  const sideCollapsed = Boolean(uiPrefs.sideCollapsed);
   const wrapClass = [
     "wrap",
     editMode ? "is-editing" : "",
     density === "compact" ? "density-compact" : "",
     shellCollapsed ? "shell-collapsed" : "",
+    sideCollapsedWrapClass({ sideCollapsed, editMode }),
   ].filter(Boolean).join(" ");
 
-  // Sticky side panel offset = measured sticky header height (not a fixed rem guess).
-  useEffect(() => {
-    const shell = document.querySelector(".shell-top");
-    if (!shell) return undefined;
-    const root = document.documentElement;
-    const apply = () => {
-      const height = Math.ceil(shell.getBoundingClientRect().height);
-      root.style.setProperty("--shell-offset", `${height}px`);
-    };
-    apply();
-    const observer = new ResizeObserver(apply);
-    observer.observe(shell);
-    window.addEventListener("resize", apply);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", apply);
-      root.style.removeProperty("--shell-offset");
-    };
-  }, [shellCollapsed, density, state, route, editMode]);
+  useShellOffset({ shellCollapsed, density, state, route, editMode });
 
   const Page = pageFor(route);
   return (
@@ -296,7 +275,7 @@ export default function App() {
         onToggleShell={flipShell}
         onToggleEdit={() => {
           setEditMode((on) => !on);
-          if (!editMode) setNavOpen(true);
+          if (!editMode) openDrawer();
         }}
       />
       {editMode ? (
@@ -318,7 +297,7 @@ export default function App() {
           className="nav-toggle"
           aria-expanded={navOpen}
           aria-controls="main-side-panel"
-          onClick={() => setNavOpen((open) => !open)}
+          onClick={toggleDrawer}
         >
           <span>{navOpen ? "Cerrar menú" : "Menú"}</span>
           <span className="nav-toggle-meta" aria-hidden="true">
@@ -328,14 +307,16 @@ export default function App() {
 
         <SidePanel
           open={navOpen}
-          onClose={() => setNavOpen(false)}
+          onClose={closeDrawer}
           route={route}
           state={state}
           navGroups={navGroups}
           editMode={editMode}
-          navPrefs={navPrefs}
-          onUpdateNavPrefs={updateNavPrefs}
+          onMoveLink={handleMoveNavLink}
+          onToggleHidden={handleToggleNavHidden}
           mobileDrawer={mobileDrawer}
+          collapsed={sideCollapsed}
+          onToggleCollapsed={flipSide}
         />
 
         <div className="app-main">
@@ -366,8 +347,10 @@ export default function App() {
         onOpenQuickAdd={openQuickAdd}
         onToggleDensity={flipDensity}
         onToggleShell={flipShell}
+        onToggleSide={flipSide}
         density={density}
         shellCollapsed={shellCollapsed}
+        sideCollapsed={sideCollapsed}
       />
     </div>
   );

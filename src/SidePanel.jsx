@@ -1,15 +1,13 @@
 import { useEffect, useRef } from "react";
-import DataLinks from "./DataLinks";
-import { buildDataLinks } from "./dataLinks";
-import { linkIsActive } from "./navGroups";
-import {
-  moveNavLink,
-  toggleNavHidden,
-} from "./navPrefs";
+import SideCollapseToggle from "./SideCollapseToggle";
+import SideConexiones from "./SideConexiones";
+import SideNav from "./SideNav";
+import { isSideRail, sidePanelClassName } from "./sidePanelMode";
 
 /**
- * Left side panel: secciones (nav) + Conexiones contextuales.
- * Desktop: always visible. Mobile: drawer opened via Menú.
+ * Left side panel shell: composes collapse toggle + secciones + Conexiones.
+ * Desktop: sticky; optional narrow rail when collapsed.
+ * Mobile: drawer opened via Menú (collapse prefs ignored).
  */
 export default function SidePanel({
   open,
@@ -18,13 +16,15 @@ export default function SidePanel({
   state,
   navGroups,
   editMode,
-  navPrefs,
-  onUpdateNavPrefs,
+  onMoveLink,
+  onToggleHidden,
   mobileDrawer,
+  collapsed = false,
+  onToggleCollapsed,
 }) {
   const panelRef = useRef(null);
-  const connectionCount = state ? buildDataLinks(route, state).length : 0;
   const drawerClosed = Boolean(mobileDrawer && !open);
+  const rail = isSideRail({ collapsed, mobileDrawer, editMode });
 
   // React 18: set inert via DOM so closed mobile drawer is removed from focus/AT.
   useEffect(() => {
@@ -48,7 +48,7 @@ export default function SidePanel({
       <aside
         ref={panelRef}
         id="main-side-panel"
-        className={open ? "side-panel is-open" : "side-panel"}
+        className={sidePanelClassName({ open, rail })}
         aria-label="Navegación y conexiones"
         aria-hidden={drawerClosed ? true : undefined}
       >
@@ -63,98 +63,18 @@ export default function SidePanel({
           </button>
         </div>
 
-        <nav id="main-nav" className="nav side-nav" aria-label="Secciones">
-          {navGroups.map((group) => (
-            <div className="nav-group" key={group.id}>
-              <p className="nav-group-title">{group.title}</p>
-              <div className="nav-group-links">
-                {group.links.map((link) => {
-                  const { href, label, hidden } = link;
-                  const active = linkIsActive(href, route);
-                  if (!editMode) {
-                    return (
-                      <a
-                        key={href}
-                        className={active ? "active" : ""}
-                        href={`#${href}`}
-                        aria-current={active ? "page" : undefined}
-                        onClick={onClose}
-                      >
-                        {label}
-                      </a>
-                    );
-                  }
-                  return (
-                    <div
-                      key={href}
-                      className={hidden ? "nav-edit-item is-hidden" : "nav-edit-item"}
-                    >
-                      <a
-                        className={active ? "active" : ""}
-                        href={`#${href}`}
-                        aria-current={active ? "page" : undefined}
-                        onClick={onClose}
-                      >
-                        {label}
-                      </a>
-                      <div className="nav-edit-controls">
-                        <button
-                          type="button"
-                          className="ghost nav-edit-btn"
-                          aria-label={`Subir ${label}`}
-                          onClick={() => onUpdateNavPrefs(moveNavLink(navPrefs, href, -1))}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="ghost nav-edit-btn"
-                          aria-label={`Bajar ${label}`}
-                          onClick={() => onUpdateNavPrefs(moveNavLink(navPrefs, href, 1))}
-                        >
-                          ↓
-                        </button>
-                        <button
-                          type="button"
-                          className="ghost nav-edit-btn"
-                          aria-label={hidden ? `Mostrar ${label}` : `Ocultar ${label}`}
-                          onClick={() => onUpdateNavPrefs(toggleNavHidden(navPrefs, href))}
-                        >
-                          {hidden ? "Mostrar" : "Ocultar"}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </nav>
+        <SideCollapseToggle rail={rail} onToggle={onToggleCollapsed} />
 
-        <section className="side-conexiones" aria-label="Conexiones">
-          <div className="side-conexiones-head">
-            <h2 className="side-conexiones-title">Conexiones</h2>
-            <a
-              className="side-conexiones-all"
-              href="#/ajustes"
-              title="Catálogo completo en Ajustes"
-              onClick={onClose}
-            >
-              Ajustes
-            </a>
-          </div>
-          <p className="side-conexiones-hint">Saltos relacionados con esta página</p>
-          {!state ? (
-            <p className="hint side-conexiones-empty">Cargando saltos…</p>
-          ) : connectionCount ? (
-            <DataLinks route={route} state={state} label="" onNavigate={onClose} />
-          ) : (
-            <p className="hint side-conexiones-empty">
-              Sin saltos aquí. Ver catálogo en{" "}
-              <a href="#/ajustes" onClick={onClose}>Ajustes</a>.
-            </p>
-          )}
-        </section>
+        <SideNav
+          navGroups={navGroups}
+          route={route}
+          editMode={editMode}
+          onNavigate={onClose}
+          onMoveLink={onMoveLink}
+          onToggleHidden={onToggleHidden}
+        />
+
+        <SideConexiones route={route} state={state} onNavigate={onClose} />
       </aside>
     </>
   );

@@ -1,3 +1,4 @@
+import { planBatch } from "../server/txnBatch.js";
 /**
  * Client-side model + CRUD for GitHub Pages (static hosting).
  * Same finance math as the Node server; uses a session cache for authenticated Pages.
@@ -996,6 +997,14 @@ export const clientApi = {
       if ("method" in body) txn.method = optionalText(body.method);
       if ("accountId" in body) txn.accountId = requireAccount(model, body.accountId);
     }));
+  },
+
+  async batchTxns(ids, action) {
+    return mutate(model => {
+      const targets = planBatch(model.txns, ids, action);
+      if (action === "delete") model.txns = model.txns.filter(row => !targets.has(row.id));
+      else for (const row of model.txns) if (targets.has(row.id)) row.paid = 1;
+    });
   },
 
   deleteTxn(id) {

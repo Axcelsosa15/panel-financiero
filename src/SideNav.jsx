@@ -1,0 +1,92 @@
+import { linkIsActive } from "./navGroups";
+import { railMark } from "./sidePanelMode";
+
+/**
+ * Secciones nav inside the side panel — browse + optional edit controls.
+ * Does not know about uiPrefs / dataLinks / drawer state.
+ */
+export default function SideNav({
+  navGroups,
+  route,
+  editMode = false,
+  onNavigate,
+  onMoveLink,
+  onToggleHidden,
+}) {
+  return (
+    <nav id="main-nav" className="nav side-nav" aria-label="Secciones">
+      {navGroups.map((group) => (
+        <div className="nav-group" key={group.id}>
+          <p className="nav-group-title">{group.title}</p>
+          <div className="nav-group-links">
+            {group.links.map((link) => {
+              const { href, label, hidden } = link;
+              const active = linkIsActive(href, route);
+              const mark = railMark(label);
+              if (!editMode) {
+                return (
+                  <a
+                    key={href}
+                    className={active ? "active" : ""}
+                    href={`#${href}`}
+                    title={label}
+                    aria-label={label}
+                    aria-current={active ? "page" : undefined}
+                    onClick={onNavigate}
+                  >
+                    <span className="nav-link-rail" aria-hidden="true">{mark}</span>
+                    <span className="nav-link-full">{label}</span>
+                  </a>
+                );
+              }
+              return (
+                <div
+                  key={href}
+                  className={hidden ? "nav-edit-item is-hidden" : "nav-edit-item"}
+                >
+                  <a
+                    className={active ? "active" : ""}
+                    href={`#${href}`}
+                    title={label}
+                    aria-label={label}
+                    aria-current={active ? "page" : undefined}
+                    onClick={onNavigate}
+                  >
+                    <span className="nav-link-rail" aria-hidden="true">{mark}</span>
+                    <span className="nav-link-full">{label}</span>
+                  </a>
+                  <div className="nav-edit-controls">
+                    <button
+                      type="button"
+                      className="ghost nav-edit-btn"
+                      aria-label={`Subir ${label}`}
+                      onClick={() => onMoveLink?.(href, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost nav-edit-btn"
+                      aria-label={`Bajar ${label}`}
+                      onClick={() => onMoveLink?.(href, 1)}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost nav-edit-btn"
+                      aria-label={hidden ? `Mostrar ${label}` : `Ocultar ${label}`}
+                      onClick={() => onToggleHidden?.(href)}
+                    >
+                      {hidden ? "Mostrar" : "Ocultar"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
+}

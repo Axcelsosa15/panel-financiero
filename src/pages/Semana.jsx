@@ -67,18 +67,14 @@ export default function Semana({ state, save, route }) {
   async function bulkDelete() {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${selectedVisible.length} movimiento(s)?`)) return;
-    await save(async () => {
-      for (const id of selectedVisible) await api.deleteTxn(id);
-    });
+    await save(() => api.batchTxns(selectedVisible, "delete"));
     setSelected(clearSelection());
   }
 
   async function bulkMarkPaid() {
     const fijoIds = selectedVisible.filter((id) => flowItems.find((row) => row.id === id)?.section === "fijo");
     if (!fijoIds.length) return;
-    await save(async () => {
-      for (const id of fijoIds) await api.patchTxn(id, { paid: true });
-    });
+    await save(() => api.batchTxns(fijoIds, "paid"));
     setSelected(clearSelection());
   }
 

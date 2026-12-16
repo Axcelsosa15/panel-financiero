@@ -1,3 +1,4 @@
+import { batchSQLite } from "./txnBatch.js";
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -655,6 +656,16 @@ app.delete("/api/transfers/:groupId", (req, res) => {
   const count = db.prepare("SELECT COUNT(*) AS n FROM txn WHERE household_id = ? AND transfer_group_id = ?").get(HOUSEHOLD_ID, groupId).n;
   if (!count) fail("No encontré esa transferencia", 404);
   db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, groupId);
+  sendState(req, res);
+});
+
+app.post("/api/txns/batch", (req, res) => {
+  try {
+    batchSQLite(db, HOUSEHOLD_ID, req.body?.ids, req.body?.action);
+  } catch (error) {
+    if (error.code) throw error;
+    fail(error.message);
+  }
   sendState(req, res);
 });
 

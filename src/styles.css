@@ -81,6 +81,12 @@ a { color: var(--blue); }
   gap: 0 22px;
   align-items: start;
   margin-top: 4px;
+  transition: grid-template-columns 180ms ease;
+}
+/* Grid column shrink for desktop rail — driven by App wrap class from sidePanelMode. */
+.wrap.side-collapsed .app-body {
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 0 14px;
 }
 .app-main {
   min-width: 0;
@@ -447,6 +453,48 @@ a { color: var(--blue); }
   padding: 8px 12px;
   font-weight: 700;
 }
+.side-panel-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  padding: 0 0 2px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.side-collapse-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-weight: 700;
+  color: var(--blue-deep);
+}
+.side-collapse-toggle:hover,
+.side-collapse-toggle:focus-visible {
+  color: var(--primary-hover);
+  background: var(--card);
+}
+.side-collapse-icon {
+  font-size: 0.85rem;
+  line-height: 1;
+}
+.side-collapse-label {
+  font-size: 0.85rem;
+}
+.nav-link-rail {
+  display: none;
+  width: 1.5rem;
+  text-align: center;
+  font-weight: 750;
+  font-family: var(--font-display);
+  letter-spacing: 0;
+}
+.nav-link-full {
+  min-width: 0;
+}
+.side-conexiones-rail {
+  display: none;
+}
 
 .nav {
   display: flex;
@@ -568,6 +616,127 @@ a { color: var(--blue); }
 .side-conexiones-empty {
   margin: 0;
 }
+
+/* Desktop narrow rail when side panel is collapsed */
+.side-panel.is-rail {
+  padding: 8px 6px 12px;
+  gap: 8px;
+  align-items: stretch;
+}
+.side-panel.is-rail .side-panel-toolbar {
+  justify-content: center;
+  border-bottom-color: transparent;
+  padding: 0;
+}
+.side-panel.is-rail .side-collapse-toggle {
+  width: 100%;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 4px;
+}
+.side-panel.is-rail .side-collapse-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.side-panel.is-rail .nav-group {
+  padding: 2px 0 4px;
+  gap: 0;
+}
+.side-panel.is-rail .nav-group-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.side-panel.is-rail .nav a {
+  justify-content: center;
+  padding: 8px 4px;
+  border-left-width: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: var(--radius-sm);
+}
+.side-panel.is-rail .nav a.active,
+.side-panel.is-rail .nav a[aria-current="page"] {
+  border-left-color: transparent;
+  border-bottom-color: var(--primary);
+}
+.side-panel.is-rail .nav-link-rail {
+  display: inline-block;
+}
+.side-panel.is-rail .nav-link-full {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.side-panel.is-rail .side-conexiones-head,
+.side-panel.is-rail .side-conexiones-hint,
+.side-panel.is-rail .side-conexiones-empty,
+.side-panel.is-rail .side-conexiones .data-links {
+  display: none;
+}
+.side-panel.is-rail .side-conexiones {
+  max-height: none;
+  overflow: visible;
+  padding-top: 6px;
+  display: flex;
+  justify-content: center;
+}
+.side-panel.is-rail .side-conexiones-rail {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 4px;
+  border-radius: var(--radius-sm);
+  color: var(--blue-deep);
+  font-family: var(--font-display);
+  font-weight: 750;
+  text-decoration: none;
+  background: var(--card);
+  border: 1px solid var(--line-soft);
+}
+.side-panel.is-rail .side-conexiones-rail:hover,
+.side-panel.is-rail .side-conexiones-rail:focus-visible {
+  color: var(--primary-hover);
+  border-color: var(--blue);
+  background: var(--primary-subtle);
+}
+.side-conexiones-count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 1.1rem;
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--surface);
+  font-size: 0.65rem;
+  font-weight: 700;
+  font-family: var(--font-sans);
+  line-height: 1.2;
+  text-align: center;
+}
+
 .page-map-list {
   margin: 0;
   padding-left: 1.1rem;
@@ -1070,7 +1239,8 @@ details.block[open] summary { margin-bottom: 8px; }
     outline-offset: 2px;
   }
 
-  .app-body {
+  .app-body,
+  .wrap.side-collapsed .app-body {
     display: block;
   }
   .nav-toggle {
@@ -1090,7 +1260,8 @@ details.block[open] summary { margin-bottom: 8px; }
     background: rgba(15, 77, 104, 0.28);
     cursor: pointer;
   }
-  .side-panel {
+  .side-panel,
+  .side-panel.is-rail {
     display: none;
     position: fixed;
     top: 0;
@@ -1111,13 +1282,70 @@ details.block[open] summary { margin-bottom: 8px; }
     overflow-x: hidden;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    gap: 12px;
+    align-items: stretch;
   }
-  .side-panel.is-open {
+  .side-panel.is-open,
+  .side-panel.is-rail.is-open {
     display: flex;
   }
   .side-panel-head {
     display: flex;
     flex: 0 0 auto;
+  }
+  /* Collapse preference is desktop-only; keep full drawer chrome on mobile */
+  .side-panel-toolbar {
+    display: none;
+  }
+  .side-panel.is-rail .nav-group-title,
+  .side-panel.is-rail .nav-link-full,
+  .side-panel.is-rail .side-conexiones-head,
+  .side-panel.is-rail .side-conexiones-hint,
+  .side-panel.is-rail .side-conexiones-empty,
+  .side-panel.is-rail .side-conexiones .data-links {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: revert;
+    margin: revert;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    border: 0;
+  }
+  .side-panel.is-rail .nav-group-title {
+    display: block;
+  }
+  .side-panel.is-rail .nav-link-full {
+    display: inline;
+  }
+  .side-panel.is-rail .nav-link-rail,
+  .side-panel.is-rail .side-conexiones-rail {
+    display: none;
+  }
+  .side-panel.is-rail .side-conexiones-head,
+  .side-panel.is-rail .side-conexiones-hint,
+  .side-panel.is-rail .side-conexiones-empty,
+  .side-panel.is-rail .side-conexiones .data-links {
+    display: revert;
+  }
+  .side-panel.is-rail .side-conexiones {
+    display: block;
+    max-height: none;
+    overflow: visible;
+    padding-top: 8px;
+    justify-content: initial;
+  }
+  .side-panel.is-rail .nav a {
+    justify-content: flex-start;
+    padding: 12px 12px;
+    border-left-width: 3px;
+    border-bottom: 0;
+  }
+  .side-panel.is-rail .nav a.active,
+  .side-panel.is-rail .nav a[aria-current="page"] {
+    border-bottom-color: transparent;
+    border-left-color: var(--primary);
   }
   .side-nav {
     flex: 0 0 auto;
