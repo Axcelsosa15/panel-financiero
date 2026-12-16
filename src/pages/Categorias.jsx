@@ -12,12 +12,48 @@ const GROUPS = [
 ];
 
 export default function Categorias({ state, save }) {
+  const counts = GROUPS.map(([group, title]) => ({
+    group,
+    title,
+    count: state.categories.filter((category) => category.group === group).length,
+  }));
+  const debtNames = state.debts.rows.length;
+
   return (
-    <main>
-      <h1>Categorías</h1>
-      <p className="sub">
-        Estos nombres alimentan las listas del mes y del presupuesto. Al renombrar, se actualizan los movimientos de ese grupo que usaban el nombre anterior.
-      </p>
+    <main className="tower categorias-tower">
+      <header className="tower-head">
+        <div>
+          <p className="tower-eyebrow">Herramientas · torre</p>
+          <h1>Categorías</h1>
+        </div>
+        <p className="sub tower-brief">
+          Estos nombres alimentan las listas del mes y del presupuesto. Al renombrar, se actualizan los movimientos de ese grupo que usaban el nombre anterior.
+        </p>
+      </header>
+
+      <section className="ops-strip" aria-label="Conteo de categorías">
+        {counts.map((row) => (
+          <article className="ops-cell" key={row.group}>
+            <div className="ops-label">{row.title}</div>
+            <div className="ops-value">{row.count}</div>
+            <div className="ops-meta">Nombres en listas</div>
+          </article>
+        ))}
+        <article className="ops-cell">
+          <div className="ops-label">Deudas</div>
+          <div className="ops-value">{debtNames}</div>
+          <div className="ops-meta">Desde Deudas</div>
+        </article>
+      </section>
+
+      <section className="traffic-board" aria-label="Grupos">
+        {counts.map((row) => (
+          <span className={`traffic-chip ${row.count ? "" : "traffic-warn"}`} key={row.group}>
+            {row.title.split(" ").slice(-1)[0]} {row.count}
+          </span>
+        ))}
+        <span className="traffic-chip">Deudas {debtNames}</span>
+      </section>
 
       <h2>Páginas del panel</h2>
       <p className="hint">El menú está agrupado en Flujo, Patrimonio y Herramientas para encontrar cada pantalla más fácil.</p>

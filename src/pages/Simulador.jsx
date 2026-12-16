@@ -12,9 +12,16 @@ export default function Simulador({ state, save }) {
   ];
   const shown = open ? sim.projection : sim.projection.slice(0, 12);
   return (
-    <main>
-      <h1>Simulador de pago de deudas</h1>
-      <p className="sub">Usa el balance, el APR y el pago mínimo de Deudas. El mes de inicio es el primer día del mes siguiente.</p>
+    <main className="tower simulador-tower">
+      <header className="tower-head">
+        <div>
+          <p className="tower-eyebrow">Herramientas · torre</p>
+          <h1>Simulador de pago de deudas</h1>
+        </div>
+        <p className="sub tower-brief">
+          Usa el balance, el APR y el pago mínimo de Deudas. El mes de inicio es el primer día del mes siguiente.
+        </p>
+      </header>
       <div className="month-row">
         <label>
           Pago extra mensual ($)
@@ -29,15 +36,44 @@ export default function Simulador({ state, save }) {
         </label>
         <span className="hint">Avalancha = primero la de APR más alta. Bola de nieve = primero la más chica. Vacío = $0 extra.</span>
       </div>
-      <section className="kpis">
-        <article className="kpi"><div className="label">Mes de inicio</div><div className="value">{sim.startLabel}</div></article>
-        <article className="kpi"><div className="label">Total mensual (mínimos + extra)</div><div className="value">{moneyWhole(sim.budget)}</div></article>
-        <article className="kpi good"><div className="label">Meses hasta quedar libre</div><div className="value">{sim.monthsLabel}</div></article>
-        <article className="kpi good"><div className="label">Fecha libre de deudas</div><div className="value">{sim.freeLabel}</div></article>
-        <article className="kpi"><div className="label">Meses pagando solo el mínimo</div><div className="value long">{sim.minimumMonthsLabel}</div></article>
-        <article className="kpi"><div className="label">Interés con la estrategia</div><div className="value">{moneyWhole(sim.interest)}</div></article>
-        <article className="kpi"><div className="label">Interés solo con el mínimo</div><div className="value">{moneyWhole(sim.minimumInterest)}</div></article>
-        <article className="kpi good"><div className="label">Ahorro en intereses</div><div className="value">{moneyWhole(sim.savings)}</div><p className="sub">Meses que te ahorras: {sim.monthsSaved == null ? "—" : sim.monthsSaved}</p></article>
+      <section className="ops-strip" aria-label="Indicadores del simulador">
+        <article className="ops-cell">
+          <div className="ops-label">Inicio</div>
+          <div className="ops-value ops-value-sm">{sim.startLabel}</div>
+          <div className="ops-meta">Presupuesto {moneyWhole(sim.budget)}/mes</div>
+        </article>
+        <article className="ops-cell ops-good">
+          <div className="ops-label">Libre en</div>
+          <div className="ops-value ops-value-sm">{sim.monthsLabel}</div>
+          <div className="ops-meta">{sim.freeLabel}</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Solo mínimo</div>
+          <div className="ops-value ops-value-sm">{sim.minimumMonthsLabel}</div>
+          <div className="ops-meta">Interés {moneyWhole(sim.minimumInterest)}</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Interés estrategia</div>
+          <div className="ops-value">{moneyWhole(sim.interest)}</div>
+          <div className="ops-meta">{state.settings.strategy}</div>
+        </article>
+        <article className="ops-cell ops-good">
+          <div className="ops-label">Ahorro intereses</div>
+          <div className="ops-value">{moneyWhole(sim.savings)}</div>
+          <div className="ops-meta">Meses ahorrados: {sim.monthsSaved == null ? "—" : sim.monthsSaved}</div>
+        </article>
+        <article className={`ops-cell ${sim.withoutBalance.length ? "ops-warn" : ""}`}>
+          <div className="ops-label">Simuladas</div>
+          <div className="ops-value">{sim.count}</div>
+          <div className="ops-meta">Sin balance {sim.withoutBalance.length}</div>
+        </article>
+      </section>
+      <section className="traffic-board" aria-label="Estado del simulador">
+        <span className="traffic-chip traffic-ok">Libre {sim.freeLabel}</span>
+        <span className="traffic-chip">{state.settings.strategy}</span>
+        <span className={`traffic-chip ${sim.withoutBalance.length ? "traffic-warn" : ""}`}>
+          Sin balance {sim.withoutBalance.length}
+        </span>
       </section>
       <p className="hint">{sim.count} simuladas · {sim.withoutBalance.length} sin balance (no incluidas){sim.withoutBalance.length ? `: ${sim.withoutBalance.join(", ")}` : ""}.</p>
 
