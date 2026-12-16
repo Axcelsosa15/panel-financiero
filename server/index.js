@@ -709,6 +709,15 @@ app.patch("/api/txns/:id", (req, res) => {
   const txn = db.prepare("SELECT * FROM txn WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!txn) fail("No encontré ese movimiento", 404);
   const body = req.body || {};
+  const month = db.prepare("SELECT * FROM month WHERE id = ? AND household_id = ?").get(txn.month_id, HOUSEHOLD_ID);
+  const weekFromDateOrBody = (currentWeek, date) => {
+    if ("week" in body) return Number(body.week);
+    if ("date" in body && date && month) {
+      const fromDate = weekOf(asDate(date), month.year, month.month);
+      if (fromDate) return fromDate;
+    }
+    return currentWeek;
+  };
   if (txn.transfer_group_id != null) {
     if ("amount" in body) {
       const amount = optionalNumber(body.amount);
@@ -716,11 +725,12 @@ app.patch("/api/txns/:id", (req, res) => {
       db.prepare("UPDATE txn SET amount=? WHERE household_id = ? AND transfer_group_id = ?").run(amount, HOUSEHOLD_ID, txn.transfer_group_id);
     }
     if ("date" in body || "week" in body || "notes" in body) {
-      const week = "week" in body ? Number(body.week) : txn.week;
+      const date = "date" in body ? optionalDate(body.date) : txn.txn_date;
+      const week = weekFromDateOrBody(txn.week, date);
       if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
       db.prepare("UPDATE txn SET week=?, txn_date=?, notes=? WHERE household_id = ? AND transfer_group_id = ?").run(
         week,
-        "date" in body ? optionalDate(body.date) : txn.txn_date,
+        date,
         "notes" in body ? optionalText(body.notes) : txn.notes,
         HOUSEHOLD_ID,
         txn.transfer_group_id,
@@ -729,13 +739,14 @@ app.patch("/api/txns/:id", (req, res) => {
     sendState(req, res);
     return;
   }
-  const week = "week" in body ? Number(body.week) : txn.week;
+  const date = "date" in body ? optionalDate(body.date) : txn.txn_date;
+  const week = weekFromDateOrBody(txn.week, date);
   if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
   const accountId = "accountId" in body ? optionalAccountId(body.accountId) : txn.account_id;
   db.prepare(`UPDATE txn SET week=?, name=?, txn_date=?, amount=?, notes=?, paid=?, method=?, account_id=? WHERE id=?`).run(
     week,
     "name" in body ? optionalText(body.name) : txn.name,
-    "date" in body ? optionalDate(body.date) : txn.txn_date,
+    date,
     "amount" in body ? optionalNumber(body.amount) : txn.amount,
     "notes" in body ? optionalText(body.notes) : txn.notes,
     "paid" in body ? (body.paid ? 1 : null) : txn.paid,

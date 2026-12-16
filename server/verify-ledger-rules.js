@@ -175,6 +175,33 @@ const cashPay = compute({
 }, "2026-12-16");
 check("cash same-name still pays debt", cashPay.debts.rows[0].totalPaid, 30);
 
+// Card purchase must not flip paymentStatus to Pagado (allocate uses debtPaidOpts).
+const cardOnly = compute({
+  ...model,
+  debts: [{
+    ...model.debts[0],
+    dueDay: 20,
+    minPayment: 40,
+  }],
+  txns: [{
+    id: 1,
+    monthId: 1,
+    week: 2,
+    section: "variable",
+    name: "Visa",
+    date: "2026-12-18",
+    amount: 40,
+    accountId: 3,
+    transferGroupId: null,
+    transferLeg: null,
+  }],
+}, "2026-12-05");
+const cardOnlyRow = cardOnly.debts.rows[0];
+check("card purchase ledgerMark", cardOnly.ledger[0].transactions[0].ledgerMark, "compra_tarjeta");
+check("card purchase totalPaid stays 0", cardOnlyRow.totalPaid, 0);
+check("card purchase not Pagado", cardOnlyRow.paymentStatus, "Pendiente");
+check("card purchase paidInDueMonth 0", cardOnlyRow.paidInDueMonth, 0);
+
 if (failures.length) {
   console.error("\nLedger rules checks failed:");
   for (const line of failures) console.error(`  - ${line}`);

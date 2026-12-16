@@ -6,7 +6,7 @@
 import { compute } from "./finance.js";
 import { initialData } from "./initial.js";
 import seed from "./seed-data.json" with { type: "json" };
-import { seedToModel } from "../src/clientStore.js";
+import { migrateModel, nextDebtSourceRow, seedToModel } from "../src/clientStore.js";
 
 const failures = [];
 function check(name, actual, expected) {
@@ -32,6 +32,20 @@ check("empty first-run debts", emptyModel.debts.length, 0);
 check("empty first-run total paid", empty.debts.totalPaid, 0);
 check("empty first-run debt total", empty.debts.totalBalance, 0);
 check("empty first-run free label", empty.simulator.freeLabel, "—");
+
+const partial = migrateModel({
+  household: { id: 1, name: "Test" },
+  settings: emptyModel.settings,
+  debts: [{ id: 1, name: "Carro", sourceRow: 10, sortOrder: 1 }],
+});
+check("migrate defaults manualPayments", Array.isArray(partial.manualPayments), true);
+check("migrate defaults txns", Array.isArray(partial.txns), true);
+const partialState = compute(partial, today);
+check("migrate compute without crash", partialState.debts.rows.length, 1);
+
+check("sourceRow after max 10", nextDebtSourceRow([{ sourceRow: 10 }]), 11);
+check("sourceRow empty debts", nextDebtSourceRow([]), 18);
+check("sourceRow after max 20", nextDebtSourceRow([{ sourceRow: 20 }, { sourceRow: 5 }]), 21);
 
 if (failures.length) {
   console.error("\nFAILED client seed");

@@ -49,6 +49,16 @@ check("restore free", after.simulator.freeLabel, "Jun-2029");
 check("restore debt count", afterModel.debts.length, exported.debts.length);
 check("restore txn count", afterModel.txns.length, exported.txns.length);
 
+// Non-1 household.id in JSON must not orphan children (always insert at HOUSEHOLD_ID).
+replaceModel(db, {
+  ...restored,
+  household: { id: 99, name: "Orphan check" },
+});
+const orphanSafe = loadModel(db);
+check("import non-1 household id keeps name", orphanSafe.household.name, "Orphan check");
+check("import non-1 household id keeps debts", orphanSafe.debts.length, exported.debts.length);
+replaceModel(db, restored);
+
 let threw = false;
 try {
   normalizeImportModel({ household: { name: "" }, settings: {} });

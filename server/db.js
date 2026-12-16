@@ -339,7 +339,8 @@ export function replaceModel(db, model, householdId = 1) {
       db.prepare(`DELETE FROM ${table} WHERE ${table === "household" ? "id" : "household_id"} = ?`).run(hid);
     }
 
-    db.prepare("INSERT INTO household (id, name) VALUES (?, ?)").run(model.household.id || hid, model.household.name);
+    // Always use householdId; JSON ids must not orphan children on hid.
+    db.prepare("INSERT INTO household (id, name) VALUES (?, ?)").run(hid, model.household.name);
     db.prepare(`INSERT INTO settings (household_id, month_choice, extra_payment, strategy, window_days, emergency_fund)
       VALUES (?, ?, ?, ?, ?, ?)`).run(
       hid,

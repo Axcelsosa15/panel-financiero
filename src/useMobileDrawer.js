@@ -25,10 +25,21 @@ export function useMobileDrawer({ route, anchor } = {}) {
     return () => mq.removeEventListener("change", sync);
   }, []);
 
+  function focusNavToggle() {
+    window.requestAnimationFrame(() => {
+      document.querySelector(".nav-toggle")?.focus?.({ preventScroll: true });
+    });
+  }
+
+  function closeDrawer() {
+    setOpen(false);
+    if (mobileDrawer) focusNavToggle();
+  }
+
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") closeDrawer();
     };
     window.addEventListener("keydown", onKey);
     document.documentElement.classList.add("side-panel-open");
@@ -36,14 +47,18 @@ export function useMobileDrawer({ route, anchor } = {}) {
       window.removeEventListener("keydown", onKey);
       document.documentElement.classList.remove("side-panel-open");
     };
-  }, [open]);
+  }, [open, mobileDrawer]);
 
   return {
     open,
     setOpen,
     mobileDrawer,
     openDrawer: () => setOpen(true),
-    closeDrawer: () => setOpen(false),
-    toggleDrawer: () => setOpen((value) => !value),
+    closeDrawer,
+    toggleDrawer: () => setOpen((value) => {
+      const next = !value;
+      if (!next && mobileDrawer) focusNavToggle();
+      return next;
+    }),
   };
 }
