@@ -136,11 +136,11 @@ export default function Ayuda({ state, save }) {
         <li>Solo mínimo: no reasigna. Sin mínimo: no liquida.</li>
       </ul>
       <h2>Este hogar</h2>
-      <div className="month-row">
-        <span>Nombre</span>
-        <span style={{ width: 220 }}>
+      <div className="month-row herramientas-controls">
+        <label className="herramientas-field">
+          <span className="muted">Nombre</span>
           <Edit label="Nombre del hogar" value={state.household.name} onSave={(value) => save(() => api.patchSettings({ householdName: value }))} />
-        </span>
+        </label>
       </div>
       <p>
         {isClientStore
@@ -170,7 +170,7 @@ export default function Ayuda({ state, save }) {
 
       <h2 id="importar">Importar JSON</h2>
       <p className="hint">Mismo formato que «Descargar JSON». Reemplazar todo borra lo actual.</p>
-      <div className="gap" style={{ alignItems: "center" }}>
+      <div className="gap ayuda-import-row">
         <label className="check">
           <input
             type="checkbox"
@@ -181,10 +181,10 @@ export default function Ayuda({ state, save }) {
         </label>
         <input
           ref={fileRef}
+          className="ayuda-file"
           type="file"
           accept="application/json,.json"
           aria-label="Archivo JSON"
-          style={{ maxWidth: "16rem" }}
         />
         <button
           type="button"
