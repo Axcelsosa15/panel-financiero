@@ -49,11 +49,17 @@ function pageFor(route) {
   return Resumen;
 }
 
+function activeLabel(route) {
+  const match = LINKS.find(([href]) => (href === "/" ? route === "/" : route === href || route.startsWith(`${href}/`)));
+  return match?.[1] || "Resumen";
+}
+
 export default function App() {
   const route = useRoute();
   const [state, setState] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
 
   const reload = useCallback(async () => {
     setState(await api.state());
@@ -62,6 +68,10 @@ export default function App() {
   useEffect(() => {
     reload().catch((loadError) => setError(loadError.message));
   }, [reload]);
+
+  useEffect(() => {
+    setNavOpen(false);
+  }, [route]);
 
   async function save(action) {
     setBusy(true);
@@ -87,14 +97,33 @@ export default function App() {
           {busy ? <span className="busy"> · Guardando…</span> : null}
         </div>
       </header>
-      <nav className="nav" aria-label="Secciones">
+      <button
+        type="button"
+        className="nav-toggle"
+        aria-expanded={navOpen}
+        aria-controls="main-nav"
+        onClick={() => setNavOpen((open) => !open)}
+      >
+        <span>Menú</span>
+        <span aria-hidden="true">{navOpen ? "▲" : "▼"} · {activeLabel(route)}</span>
+      </button>
+      <nav id="main-nav" className={navOpen ? "nav is-open" : "nav"} aria-label="Secciones">
         {LINKS.map(([href, label]) => {
           const active = href === "/" ? route === "/" : route === href || route.startsWith(`${href}/`);
-          return <a key={href} className={active ? "active" : ""} href={`#${href}`}>{label}</a>;
+          return (
+            <a
+              key={href}
+              className={active ? "active" : ""}
+              href={`#${href}`}
+              aria-current={active ? "page" : undefined}
+            >
+              {label}
+            </a>
+          );
         })}
       </nav>
       {error ? <div className="error" role="alert">{error}</div> : null}
-      {state ? <Page state={state} save={save} route={route} /> : <p>Cargando el panel…</p>}
+      {state ? <Page state={state} save={save} route={route} /> : <p className="loading">Cargando el panel…</p>}
     </div>
   );
 }
