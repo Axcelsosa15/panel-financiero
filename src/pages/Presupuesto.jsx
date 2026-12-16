@@ -17,14 +17,25 @@ export default function Presupuesto({ state, save }) {
   const selectedWeek = weekFilter === "mes" ? null : Number(weekFilter);
   const weekBucket = (state.budgetWeeks || []).find((item) => item.week === selectedWeek)
     || { groups: {}, income: 0, incomeActual: 0, amount: 0, spent: 0 };
+  const plannedIncome = selectedWeek == null ? state.budgetIncome : weekBucket.income;
+  const actualIncome = selectedWeek == null ? state.budgetIncomeActual : weekBucket.incomeActual;
+  const plannedSpend = selectedWeek == null ? state.budgetTotal : weekBucket.amount;
+  const actualSpend = selectedWeek == null ? state.budgetSpent : weekBucket.spent;
+  const remaining = plannedSpend - actualSpend;
+  const over = remaining < 0;
 
   return (
-    <main>
-      <h1>Presupuesto</h1>
-      <p className="sub">
-        Mes que estás presupuestando: {active?.label || "—"}.
-        {" "}Planea por semana (igual que en Mes) o mira el mes completo. Los datos se guardan al editar.
-      </p>
+    <main className="tower presupuesto-tower">
+      <header className="tower-head">
+        <div>
+          <p className="tower-eyebrow">Flujo · torre</p>
+          <h1>Presupuesto</h1>
+        </div>
+        <p className="sub tower-brief">
+          Mes que estás presupuestando: {active?.label || "—"}.
+          {" "}Planea por semana (igual que en Mes) o mira el mes completo. Los datos se guardan al editar.
+        </p>
+      </header>
 
       <nav className="month-row" aria-label="Semanas del presupuesto">
         <button
@@ -56,6 +67,37 @@ export default function Presupuesto({ state, save }) {
           <a className="button ghost" href={`#/mes/${active.id}`}>Ver mes</a>
         ) : null}
       </nav>
+
+      <section className="ops-strip ops-strip-compact" aria-label="Indicadores de presupuesto">
+        <article className="ops-cell">
+          <div className="ops-label">Ingreso plan</div>
+          <div className="ops-value">{money(plannedIncome)}</div>
+          <div className="ops-meta">Recibido {money(actualIncome)}</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Gasto plan</div>
+          <div className="ops-value">{money(plannedSpend)}</div>
+          <div className="ops-meta">Gastado {money(actualSpend)}</div>
+        </article>
+        <article className={`ops-cell ${over ? "ops-warn" : "ops-good"}`}>
+          <div className="ops-label">Queda</div>
+          <div className="ops-value">{money(remaining)}</div>
+          <div className="ops-meta">{over ? "Sobre presupuesto" : "Dentro del plan"}</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Vista</div>
+          <div className="ops-value ops-value-sm">{selectedWeek == null ? "Mes" : `Semana ${selectedWeek}`}</div>
+          <div className="ops-meta">{active?.label || "Sin mes"}</div>
+        </article>
+      </section>
+
+      <section className="traffic-board" aria-label="Estado del presupuesto">
+        <span className={`traffic-chip ${over ? "traffic-warn" : "traffic-ok"}`}>
+          {over ? "Sobre plan" : "Dentro del plan"}
+        </span>
+        <span className="traffic-chip">{selectedWeek == null ? "Mes completo" : `Semana ${selectedWeek}`}</span>
+        <span className="traffic-chip">Ingreso real {money(actualIncome)}</span>
+      </section>
 
       {selectedWeek != null ? (
         <p className="hint">
