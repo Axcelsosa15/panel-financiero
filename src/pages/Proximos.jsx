@@ -214,6 +214,7 @@ export default function Proximos({ state, save }) {
                   data-label="Estado"
                 >
                   {row.status}
+                  {row.status === "Pago parcial" && <small> · Faltan {money(row.remaining)}</small>}
                 </td>
                 <td data-label="">
                   <button

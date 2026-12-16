@@ -146,10 +146,10 @@ function isTransfer(txn) {
   return txn.section === "transferencia" || txn.transferGroupId != null;
 }
 
-function sumNamed(txns, name, monthId = undefined, week = undefined) {
+function sumNamed(txns, name, monthId = undefined, week = undefined, section = undefined) {
   let total = 0;
   for (const txn of txns) {
-    if (isTransfer(txn)) continue;
+    if (isTransfer(txn) || (section && txn.section !== section)) continue;
     if ((txn.name || "") !== name) continue;
     if (monthId !== undefined && txn.monthId !== monthId) continue;
     if (week != null && Number(txn.week) !== Number(week)) continue;
@@ -727,9 +727,9 @@ export function compute(model, todayInput) {
   const collectionOffers = inCollection.reduce((sum, debt) => sum + num(debt.settlementOffer), 0);
 
   const activeId = active?.id;
-  function spentOf(name, week = undefined) {
+  function spentOf(name, week, group) {
     if (!name || !activeId) return 0;
-    return sumNamed(txns, name, activeId, week);
+    return sumNamed(txns, name, activeId, week, group);
   }
   const expenseBudgetGroups = ["fijo", "variable", "ahorro", "deuda"];
   const budgetGroups = ["ingreso", ...expenseBudgetGroups];
@@ -740,7 +740,7 @@ export function compute(model, todayInput) {
       .sort((a, b) => (a.week ?? 0) - (b.week ?? 0) || a.sortOrder - b.sortOrder || a.id - b.id)
       .map((line) => {
         const week = line.week == null || line.week === "" ? null : Number(line.week);
-        const spent = spentOf(line.name, week);
+        const spent = spentOf(line.name, week, group);
         const due = group === "fijo" ? nextDue(today, line.dueDay) : null;
         const amount = line.monthlyAmount;
         return {
@@ -798,6 +798,7 @@ export function compute(model, todayInput) {
       days: debt.daysUntil,
       dueDay: debt.dueDay ?? null,
       amount: isBlank(debt.minPayment) ? null : Number(debt.minPayment),
+      paidAmount: debt.paidInDueMonth,
       status: debt.paymentStatus,
     });
   });
@@ -806,7 +807,7 @@ export function compute(model, todayInput) {
     if (debtNames.has(line.name)) return;
     const due = asDate(line.nextDue);
     const dueMonth = months.find((month) => month.year === due.getFullYear() && month.month === due.getMonth() + 1);
-    const paid = dueMonth ? sumNamed(txns, line.name, dueMonth.id) : 0;
+    const paid = dueMonth ? sumNamed(txns, line.name, dueMonth.id, line.week, "fijo") : 0;
     let status = "Pendiente";
     if (!isBlank(line.monthlyAmount) && Number(line.monthlyAmount) > 0 && paid >= Number(line.monthlyAmount)) status = "Pagado ✓";
     else if (paid > 0) status = "Pago parcial";
@@ -820,17 +821,19 @@ export function compute(model, todayInput) {
       days: line.daysUntil,
       dueDay: line.dueDay ?? null,
       amount: isBlank(line.monthlyAmount) ? null : Number(line.monthlyAmount),
+      paidAmount: paid,
       status,
     });
   });
   const windowDays = Number(model.settings.windowDays || 30);
   const upcoming = upcomingRaw
+    .map(item => ({ ...item, remaining: isBlank(item.amount) ? null : Math.max(0, roundHalfAway(item.amount - num(item.paidAmount), 2)) }))
     .filter((item) => item.days != null && item.days >= 0 && item.days <= windowDays)
     .sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
   function sumUpcoming(maxDays) {
     return upcoming
       .filter((item) => item.days <= maxDays && item.status !== "Pagado ✓" && !isBlank(item.amount))
-      .reduce((sum, item) => sum + Number(item.amount), 0);
+      .reduce((sum, item) => sum + Number(item.remaining), 0);
   }
   function countUpcoming(maxDays) {
     return upcoming.filter((item) => item.days <= maxDays && item.status !== "Pagado ✓").length;
@@ -1060,7 +1063,7 @@ export function compute(model, todayInput) {
       rows: upcoming,
       sum7: sumUpcoming(7),
       sum15: sumUpcoming(15),
-      sumAll: upcoming.filter((item) => item.status !== "Pagado ✓" && !isBlank(item.amount)).reduce((sum, item) => sum + Number(item.amount), 0),
+      sumAll: upcoming.filter((item) => item.status !== "Pagado ✓" && !isBlank(item.amount)).reduce((sum, item) => sum + Number(item.remaining), 0),
       count7: countUpcoming(7),
       count15: countUpcoming(15),
     },

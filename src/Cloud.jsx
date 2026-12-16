@@ -2,7 +2,7 @@ import { money } from "./format";
 import { Fragment, useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { panelRemote } from "./panelRemote";
-import { currentRevision, refreshStore, previewLegacy, clientApi, connectStore, legacyData, previewBackup } from "./clientStore";
+import { lockStore, currentRevision, refreshStore, previewLegacy, clientApi, connectStore, legacyData, previewBackup } from "./clientStore";
 
 // Only the publishable key belongs in the public bundle. RLS enforces ownership.
 const db = createClient("https://mdskrjjchejkifjvcdgr.supabase.co", "sb_publishable_RfcEUIzNYRSJuk6zft6rhQ_9YpUV3y9", {
@@ -15,6 +15,16 @@ export function Cloud({ children }) {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const { data: { subscription } } = db.auth.onAuthStateChange(event => {
+      if (event !== "SIGNED_OUT") return;
+      lockStore();
+      setEmail("");
+      setNotice("");
+      setError("Sesión cerrada. Vuelve a entrar para ver tus datos.");
+    });
+    return () => subscription.unsubscribe();
+  }, []);
   const [generation, setGeneration] = useState(0);
   const [notice, setNotice] = useState("");
   const [syncing, setSyncing] = useState(false);
@@ -77,6 +87,9 @@ export function Cloud({ children }) {
       <span>Panel privado · {email}</span>
       <button type="button" className="button ghost" disabled={syncing} onClick={sync}>{syncing ? "Consultando…" : "Sincronizar"}</button>
       <button type="button" className="button ghost" onClick={async () => {
+        lockStore();
+        setEmail("");
+        setBusy(true);
         try { await db.auth.signOut({ scope: "local" }); } finally { location.reload(); }
       }}>Cerrar sesión</button>
     </div>
@@ -92,17 +105,6 @@ export function Cloud({ children }) {
     </form>
     {error && <p role="alert">{error}</p>}
     <p>Tu sesión se cierra al recargar. Los datos del navegador anterior se conservan sin subirlos.</p>
-    <button className="button ghost" onClick={() => {
-      try {
-        const raw = legacyData();
-        if (raw === null) return setError("No hay datos anteriores en este navegador.");
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
-        link.download = "panel-anterior.json";
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-      } catch { setError("No hay acceso al almacenamiento local."); }
-    }}>Descargar copia local anterior</button>
   </main>;
 }
 
@@ -150,6 +152,17 @@ export function Backups({ save }) {
       <button className="button ghost" disabled={busy} onClick={() => setPreview(null)}>Cancelar</button>
     </section>}
     <fieldset disabled={busy || !!preview}>
+    <button className="button ghost" onClick={() => {
+      try {
+        const raw = legacyData();
+        if (raw === null) return setMessage("No hay datos anteriores en este navegador.");
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
+        link.download = "panel-anterior.json";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      } catch { setMessage("No hay acceso al almacenamiento local."); }
+    }}>Descargar copia local anterior</button>
     <button type="button" className="button ghost" onClick={() => {
       try {
         setMessage("");

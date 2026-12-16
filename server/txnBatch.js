@@ -20,8 +20,7 @@ export function planBatch(rows, ids, action) {
 }
 
 export function batchSQLite(db, householdId, ids, action) {
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  atomicWrite(db, () => {
     const rows = db.prepare("SELECT id, section, transfer_group_id AS transferGroupId FROM txn WHERE household_id = ?").all(householdId);
     const targets = planBatch(rows, ids, action);
     const statement = db.prepare(action === "delete"
@@ -30,6 +29,13 @@ export function batchSQLite(db, householdId, ids, action) {
     for (const id of targets) {
       if (statement.run(householdId, id).changes !== 1) throw new Error("No se pudo aplicar la selección.");
     }
+  });
+}
+
+export function atomicWrite(db, write) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    write();
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

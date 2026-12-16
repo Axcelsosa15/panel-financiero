@@ -102,7 +102,7 @@ export default function Ayuda({ state, save }) {
       {gaps.length === 0 ? <p className="suggest good">Sin huecos.</p> : gaps.map((gap) => <p key={gap} className="suggest">{gap}</p>)}
       <h2>Reglas</h2>
       <ul>
-        <li>Pago = deuda si el nombre coincide exacto (cualquier sección e historial).</li>
+        <li>Los pagos de deuda se vinculan por nombre exacto. Se excluyen ingresos y transferencias.</li>
         <li>Renombrar categoría fijo solo mueve esa sección; renombra la deuda en Deudas.</li>
         <li>Pagos sueltos duplican si ya están en un mes.</li>
         <li>Pago &lt; interés → la deuda no baja.</li>

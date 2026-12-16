@@ -1,9 +1,9 @@
-import { batchSQLite } from "./txnBatch.js";
+import { atomicWrite, batchSQLite } from "./txnBatch.js";
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDb, loadModel, HOUSEHOLD_ID } from "./db.js";
-import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
+import { asDate, isoDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
 import { buildWorkbook } from "./export.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -46,7 +46,7 @@ function optionalText(value) {
 function optionalDate(value) {
   if (isEmpty(value)) return null;
   const text = String(value).slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) fail("Fecha no válida");
+  if (text !== isoDate(asDate(text))) fail("Fecha no válida");
   return text;
 }
 
@@ -640,14 +640,16 @@ app.post("/api/transfers", (req, res) => {
   const notes = optionalText(req.body?.notes);
   const fromName = db.prepare("SELECT name FROM account WHERE id = ?").get(fromAccountId).name;
   const toName = db.prepare("SELECT name FROM account WHERE id = ?").get(toAccountId).name;
-  const groupId = Number(db.prepare("SELECT COALESCE(MAX(transfer_group_id), 0) + 1 AS n FROM txn WHERE household_id = ?").get(HOUSEHOLD_ID).n);
-  const sortOut = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = 'transferencia'").get(monthId, week).n;
-  const insert = db.prepare(`INSERT INTO txn (
-    household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order,
-    account_id, transfer_group_id, transfer_leg
-  ) VALUES (?, ?, ?, 'transferencia', ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)`);
-  insert.run(HOUSEHOLD_ID, monthId, week, `→ ${toName}`, date, amount, notes, sortOut, fromAccountId, groupId, "out");
-  insert.run(HOUSEHOLD_ID, monthId, week, `← ${fromName}`, date, amount, notes, sortOut + 1, toAccountId, groupId, "in");
+  atomicWrite(db, () => {
+    const groupId = Number(db.prepare("SELECT COALESCE(MAX(transfer_group_id), 0) + 1 AS n FROM txn WHERE household_id = ?").get(HOUSEHOLD_ID).n);
+    const sortOut = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = 'transferencia'").get(monthId, week).n;
+    const insert = db.prepare(`INSERT INTO txn (
+      household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order,
+      account_id, transfer_group_id, transfer_leg
+    ) VALUES (?, ?, ?, 'transferencia', ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)`);
+    insert.run(HOUSEHOLD_ID, monthId, week, `→ ${toName}`, date, amount, notes, sortOut, fromAccountId, groupId, "out");
+    insert.run(HOUSEHOLD_ID, monthId, week, `← ${fromName}`, date, amount, notes, sortOut + 1, toAccountId, groupId, "in");
+  });
   sendState(req, res);
 });
 
@@ -700,22 +702,24 @@ app.patch("/api/txns/:id", (req, res) => {
   if (!txn) fail("No encontré ese movimiento", 404);
   const body = req.body || {};
   if (txn.transfer_group_id != null) {
-    if ("amount" in body) {
-      const amount = optionalNumber(body.amount);
-      if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
-      db.prepare("UPDATE txn SET amount=? WHERE household_id = ? AND transfer_group_id = ?").run(amount, HOUSEHOLD_ID, txn.transfer_group_id);
-    }
-    if ("date" in body || "week" in body || "notes" in body) {
-      const week = "week" in body ? Number(body.week) : txn.week;
-      if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
-      db.prepare("UPDATE txn SET week=?, txn_date=?, notes=? WHERE household_id = ? AND transfer_group_id = ?").run(
-        week,
-        "date" in body ? optionalDate(body.date) : txn.txn_date,
-        "notes" in body ? optionalText(body.notes) : txn.notes,
-        HOUSEHOLD_ID,
-        txn.transfer_group_id,
-      );
-    }
+    atomicWrite(db, () => {
+      if ("amount" in body) {
+        const amount = optionalNumber(body.amount);
+        if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
+        db.prepare("UPDATE txn SET amount=? WHERE household_id = ? AND transfer_group_id = ?").run(amount, HOUSEHOLD_ID, txn.transfer_group_id);
+      }
+      if ("date" in body || "week" in body || "notes" in body) {
+        const week = "week" in body ? Number(body.week) : txn.week;
+        if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+        db.prepare("UPDATE txn SET week=?, txn_date=?, notes=? WHERE household_id = ? AND transfer_group_id = ?").run(
+          week,
+          "date" in body ? optionalDate(body.date) : txn.txn_date,
+          "notes" in body ? optionalText(body.notes) : txn.notes,
+          HOUSEHOLD_ID,
+          txn.transfer_group_id,
+        );
+      }
+    });
     sendState(req, res);
     return;
   }

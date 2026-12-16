@@ -4,7 +4,7 @@ import { planBatch } from "../server/txnBatch.js";
  * Same finance math as the Node server; uses a session cache for authenticated Pages.
  */
 import { initialData } from "../server/initial.js";
-import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
+import { asDate, isoDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 
 const STORAGE_KEY = "panel-financiero-model-v1";
 const HOUSEHOLD_ID = 1;
@@ -42,7 +42,7 @@ function optionalText(value) {
 function optionalDate(value) {
   if (isEmpty(value)) return null;
   const text = String(value).slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) fail("Fecha no válida");
+  if (text !== isoDate(asDate(text))) fail("Fecha no válida");
   return text;
 }
 
@@ -186,11 +186,24 @@ let remote = null;
 let cached = null;
 let revision = 0;
 let pending = false;
+let session = 0;
+let locked = false;
+
+export function lockStore() {
+  session++;
+  locked = true;
+  cached = null;
+  remote = null;
+  revision = 0;
+}
 
 export function validateModel(input) {
   const model = clone(input);
   const object = value => value && typeof value === "object" && !Array.isArray(value);
   if (!object(model?.household) || typeof model.household.name !== "string" || !object(model.settings)) fail("Hogar no válido");
+  for (const key of ["emergencyFund", "extraPayment", "windowDays"]) {
+    if (model.settings[key] != null && !Number.isFinite(model.settings[key])) fail("Ajuste numérico inválido");
+  }
   const optional = ["accounts", "propEvals", "investmentAccounts", "investments", "investmentGoals", "savings"];
   const required = ["months", "debts", "categories", "budgetLines", "txns", "manualPayments"];
   for (const key of [...required, ...optional]) {
@@ -205,7 +218,7 @@ export function validateModel(input) {
         if (value !== null && !["number","string","boolean"].includes(typeof value)) fail("Campo inválido en " + key);
       }
       if (row.name != null && typeof row.name !== "string") fail("Nombre no válido");
-      for (const field of ["amount","currentBalance","originalBalance","apr","minPayment","monthlyAmount","openingBalance"]) {
+      for (const field of ["amount","currentBalance","originalBalance","apr","minPayment","monthlyAmount","openingBalance","settlementOffer","cost","payoutAmount","targetAmount","currentValue","costBasis","balance"]) {
         if (row[field] != null && !Number.isFinite(row[field])) fail("Importe inválido en " + key);
       }
     }
@@ -213,6 +226,33 @@ export function validateModel(input) {
   const months = new Set(model.months.map(m => m.id));
   if (model.txns.some(t => !months.has(t.monthId))) fail("Movimiento sin mes");
   migrateModel(model);
+  const accounts = new Set(model.accounts.map(row => row.id));
+  const investments = new Set(model.investmentAccounts.map(row => row.id));
+  for (const row of [...model.investments, ...model.investmentGoals]) {
+    if (row.investmentAccountId != null && !investments.has(row.investmentAccountId)) fail("Cuenta de inversión inexistente");
+  }
+  for (const txn of model.txns) {
+    if (txn.accountId != null && !accounts.has(txn.accountId)) fail("Cuenta de movimiento inexistente");
+    if (!SECTIONS.has(txn.section) && txn.section !== "transferencia") fail("Sección desconocida");
+    if (![1,2,3,4].includes(txn.week)) fail("Semana no válida");
+  }
+  const groups = new Map();
+  for (const row of model.txns) {
+    if (row.section !== "transferencia" && row.transferGroupId == null && row.transferLeg == null) continue;
+    const key = row.transferGroupId;
+    if (row.section !== "transferencia" || !Number.isSafeInteger(key) || key < 1 ||
+        row.accountId == null || !(row.amount > 0)) fail("Transferencia inválida");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  for (const legs of groups.values()) {
+    const a = legs.find(row => row.transferLeg === "out");
+    const b = legs.find(row => row.transferLeg === "in");
+    if (legs.length !== 2 || !a || !b || a.accountId === b.accountId ||
+        ["amount", "date", "week", "monthId"].some(key => a[key] !== b[key])) {
+      fail("Transferencia incompleta o descuadrada");
+    }
+  }
   statePayload(model);
   return model;
 }
@@ -241,6 +281,8 @@ export function previewBackup(input) {
 
 export function connectStore(adapter, latest) {
   const next = latest ? validateModel(latest.model) : seedToModel(initialData());
+  session++;
+  locked = false;
   cached = next;
   revision = latest?.revision ?? 0;
   remote = adapter;
@@ -252,10 +294,11 @@ export function currentRevision() {
 
 export async function refreshStore() {
   if (!remote || pending) fail("Espera a que termine el guardado.");
+  const epoch = session;
   const start = revision;
   const source = remote;
   const latest = await source.read();
-  if (pending || revision !== start || remote !== source) fail("El panel cambió durante la consulta. Vuelve a sincronizar.");
+  if (session !== epoch || pending || revision !== start || remote !== source) fail("El panel cambió durante la consulta. Vuelve a sincronizar.");
   if (!latest && start === 0) return false;
   if (!Number.isSafeInteger(latest?.revision) || latest.revision < start) fail("Versión remota inválida. Se conservó la vista actual.");
   if (latest.revision === start) return false;
@@ -278,6 +321,7 @@ export function legacyData() {
 }
 
 function loadModel() {
+  if (locked) fail("Sesión cerrada");
   if (remote) return clone(cached);
   const raw = legacyData();
   if (raw !== null) return validateModel(JSON.parse(raw));
@@ -285,12 +329,15 @@ function loadModel() {
 }
 
 async function commit(model, result) {
+  if (locked) fail("Sesión cerrada");
+  const epoch = session;
   if (pending) fail("Hay otro guardado en curso. Espera y vuelve a intentar.");
   const payload = result ?? statePayload(model);
   if (remote) {
     pending = true;
     try {
       await remote.insert(revision + 1, model);
+      if (session !== epoch) fail("La sesión cambió durante el guardado.");
       cached = model;
       revision++;
     } finally { pending = false; }
