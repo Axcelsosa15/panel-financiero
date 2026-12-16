@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import { fecha, money } from "../format";
+import { fecha, money, statusIsOk, statusText } from "../format";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
 
@@ -205,7 +205,7 @@ export default function Proximos({ state, save }) {
                 </td>
                 <td
                   className={
-                    row.status === "Pagado ✓"
+                    statusIsOk(row.status)
                       ? "ok-text"
                       : row.status === "Pendiente" || row.status === "Pago parcial"
                         ? "caution-text"
@@ -213,7 +213,7 @@ export default function Proximos({ state, save }) {
                   }
                   data-label="Estado"
                 >
-                  {row.status}
+                  {statusText(row.status)}
                 </td>
                 <td data-label="">
                   <button

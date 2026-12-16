@@ -147,6 +147,31 @@ export default function App() {
     return () => window.cancelAnimationFrame(frame);
   }, [state, route, anchor]);
 
+  // Move keyboard/SR focus to the page heading (or main) on hash route changes.
+  const pageReady = Boolean(state);
+  useEffect(() => {
+    if (!pageReady) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      const root = document.querySelector(".app-main");
+      if (!root) return;
+      if (anchor) {
+        const section = document.getElementById(anchor);
+        if (section) {
+          if (!section.hasAttribute("tabindex")) section.tabIndex = -1;
+          section.focus({ preventScroll: true });
+          return;
+        }
+      }
+      const heading = root.querySelector("h1");
+      const main = root.querySelector("main");
+      const target = heading || main;
+      if (!target) return;
+      if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [route, pageReady, anchor]);
+
   useEffect(() => {
     if (!editMode) return undefined;
     const onKey = (event) => {

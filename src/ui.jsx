@@ -30,7 +30,7 @@ export function Edit({ value, onSave, placeholder = "", kind = "text", list, lab
   );
 }
 
-export function LineChart({ series, labels, labelEvery = 1 }) {
+export function LineChart({ series, labels, labelEvery = 1, label = "Gráfico de líneas" }) {
   if (!series?.length || !series[0].values.length) return null;
   const width = 720;
   const height = 280;
@@ -46,7 +46,8 @@ export function LineChart({ series, labels, labelEvery = 1 }) {
   const span = max - min;
   const ticks = span <= 1 ? [min, max] : [0, 1, 2, 3].map((step) => min + (span * step) / 3);
   return (
-    <svg className="chart" viewBox={`0 0 ${width} ${height}`} role="img">
+    <svg className="chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+      <title>{label}</title>
       {ticks.map((tick) => (
         <g key={tick}>
           <line x1={pad.l} x2={width - pad.r} y1={y(tick)} y2={y(tick)} className="gridline" />
@@ -68,10 +69,10 @@ export function LineChart({ series, labels, labelEvery = 1 }) {
           />
         );
       })}
-      {labels?.map((label, index) => (
+      {labels?.map((axisLabel, index) => (
         index % labelEvery === 0 ? (
-          <text key={`${label}-${index}`} x={x(index)} y={height - 12} textAnchor="middle" className="tick">
-            {label}
+          <text key={`${axisLabel}-${index}`} x={x(index)} y={height - 12} textAnchor="middle" className="tick">
+            {axisLabel}
           </text>
         ) : null
       ))}

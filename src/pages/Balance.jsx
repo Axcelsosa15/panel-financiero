@@ -212,7 +212,12 @@ export default function Balance({ state }) {
       {annualRows.length > 1 ? (
         <section className="chart-card balance-chart" aria-label="Flujo anual">
           <h2 className="composition-title">Flujo del plan</h2>
-          <LineChart series={flowSeries} labels={flowLabels} labelEvery={Math.max(1, Math.ceil(flowLabels.length / 8))} />
+          <LineChart
+            label="Flujo del plan"
+            series={flowSeries}
+            labels={flowLabels}
+            labelEvery={Math.max(1, Math.ceil(flowLabels.length / 8))}
+          />
           <Legend series={flowSeries} />
         </section>
       ) : null}
@@ -226,6 +231,7 @@ export default function Balance({ state }) {
             ) : null}
           </h2>
           <LineChart
+            label="Trayectoria de deudas · 24 meses"
             series={debtSeries}
             labels={debtChart.map((point) => point.month)}
             labelEvery={Math.max(1, Math.ceil(debtChart.length / 6))}

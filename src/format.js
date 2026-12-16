@@ -62,3 +62,23 @@ export function aprInput(value) {
 export function hoy(iso) {
   return fecha(iso);
 }
+
+/** Visible status without emoji-only cues (API may still store ✓ / ⚠). */
+export function statusText(value) {
+  if (value == null || value === "") return "—";
+  const cleaned = String(value)
+    .replace(/⚠\s*/g, "")
+    .replace(/\s*✓/g, "")
+    .trim();
+  return cleaned || "—";
+}
+
+export function statusIsWarn(value) {
+  const text = String(value || "");
+  return text.includes("⚠") || text === "Falta" || text === "Te pasaste";
+}
+
+export function statusIsOk(value) {
+  const text = String(value || "");
+  return text === "OK" || text === "Pagado ✓" || text === "Pagado" || text === "Liquidada";
+}

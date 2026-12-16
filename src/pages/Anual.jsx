@@ -113,7 +113,11 @@ export default function Anual({ state }) {
 
       <h2>Ingreso y flujo</h2>
       <div className="chart-card">
-        <LineChart series={series} labels={annual.rows.map((row) => row.label.slice(0, 3))} />
+        <LineChart
+          label="Ingreso y flujo anual"
+          series={series}
+          labels={annual.rows.map((row) => row.label.slice(0, 3))}
+        />
         <Legend series={series} />
       </div>
 

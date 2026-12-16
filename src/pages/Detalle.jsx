@@ -112,7 +112,9 @@ export default function Detalle({ state, save }) {
                 <td className="num">{money(row.variable)}</td>
                 <td className="num">{money(row.ahorro)}</td>
                 <td className="num">{money(row.deuda)}</td>
-                <td className="num">{money(row.flow)} {row.flow < 0 ? "⚠" : ""}</td>
+                <td className={`num ${row.flow < 0 ? "warn-text" : ""}`} title={row.flow < 0 ? "Flujo negativo" : undefined}>
+                  {money(row.flow)}
+                </td>
               </tr>
             ))}
           </tbody>

@@ -78,7 +78,12 @@ export default function Simulador({ state, save }) {
 
       <h2>Estrategia vs mínimo</h2>
       <div className="chart-card">
-        <LineChart series={series} labels={sim.chart.map((point) => point.month)} labelEvery={10} />
+        <LineChart
+          label="Estrategia vs mínimo"
+          series={series}
+          labels={sim.chart.map((point) => point.month)}
+          labelEvery={10}
+        />
         <Legend series={series} />
       </div>
 
