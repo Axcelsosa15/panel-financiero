@@ -1,0 +1,119 @@
+/**
+ * Shared validation guardrails for server + clientStore.
+ * APR is stored as a decimal fraction (0.21 = 21%).
+ */
+
+export const APR_MIN = 0;
+export const APR_MAX = 1;
+
+const APR_MESSAGE = "El APR tiene que estar entre 0 y 1 (0%–100%)";
+const BUDGET_DUP_MESSAGE = "Ya existe una línea de presupuesto con ese nombre";
+
+export function aprBoundsMessage() {
+  return APR_MESSAGE;
+}
+
+export function budgetDuplicateMessage() {
+  return BUDGET_DUP_MESSAGE;
+}
+
+export function sameBudgetWeek(a, b) {
+  const weekA = a == null || a === "" ? null : Number(a);
+  const weekB = b == null || b === "" ? null : Number(b);
+  if (weekA == null && weekB == null) return true;
+  if (weekA == null || weekB == null) return false;
+  return weekA === weekB;
+}
+
+/**
+ * @param {number|null} value already-parsed optional number
+ * @param {(message: string) => never} fail
+ */
+export function assertApr(value, fail) {
+  if (value == null) return null;
+  if (!Number.isFinite(value) || value < APR_MIN || value > APR_MAX) fail(APR_MESSAGE);
+  return value;
+}
+
+/**
+ * Find a budget line that collides on group + week + name.
+ * @returns {object|null}
+ */
+export function findDuplicateBudgetLine(lines, { name, group, week, excludeId } = {}) {
+  const trimmed = String(name || "").trim();
+  if (!trimmed || !group) return null;
+  const list = lines || [];
+  return list.find((line) => {
+    if (excludeId != null && Number(line.id) === Number(excludeId)) return false;
+    if (line.group !== group) return false;
+    if ((line.name || "") !== trimmed) return false;
+    return sameBudgetWeek(line.week, week);
+  }) || null;
+}
+
+function amountOf(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function isTransfer(txn) {
+  return txn?.section === "transferencia" || txn?.transferGroupId != null || txn?.transfer_group_id != null;
+}
+
+/** True if any non-transfer txn uses this exact name. */
+export function nameHasMesTxn(txns, name) {
+  const target = String(name || "").trim();
+  if (!target) return false;
+  return (txns || []).some((txn) => !isTransfer(txn) && (txn.name || "") === target);
+}
+
+/** True if any manual payment targets this debt name. */
+export function nameHasManualPayment(payments, name) {
+  const target = String(name || "").trim();
+  if (!target) return false;
+  return (payments || []).some((payment) => (payment.debtName || payment.debt_name || "") === target);
+}
+
+/**
+ * Debts (or name overlaps) where both mes txns and pagos sueltos would sum into totalPaid.
+ * @returns {{ name: string, txnTotal: number, manualTotal: number }[]}
+ */
+export function doubleCountRisks({ debts = [], txns = [], manualPayments = [] } = {}) {
+  const names = new Set();
+  for (const debt of debts) {
+    if (debt?.name) names.add(debt.name);
+  }
+  for (const payment of manualPayments) {
+    const debtName = payment?.debtName || payment?.debt_name;
+    if (debtName) names.add(debtName);
+  }
+
+  const risks = [];
+  for (const name of names) {
+    let txnTotal = 0;
+    for (const txn of txns) {
+      if (isTransfer(txn)) continue;
+      if ((txn.name || "") !== name) continue;
+      txnTotal += amountOf(txn.amount);
+    }
+    let manualTotal = 0;
+    for (const payment of manualPayments) {
+      const debtName = payment.debtName || payment.debt_name || "";
+      if (debtName !== name) continue;
+      manualTotal += amountOf(payment.amount);
+    }
+    if (txnTotal > 0 && manualTotal > 0) {
+      risks.push({ name, txnTotal, manualTotal });
+    }
+  }
+  return risks.sort((a, b) => a.name.localeCompare(b.name, "es"));
+}
+
+export function doubleCountConfirmMessage(name) {
+  const label = name ? ` «${name}»` : "";
+  return `Ese nombre${label} ya figura en el mes. Un pago suelto suma otra vez al total pagado. ¿Continuar?`;
+}
+
+export function mesDoubleCountConfirmMessage(name) {
+  const label = name ? ` «${name}»` : "";
+  return `Ese nombre${label} ya tiene un pago suelto. Registrarlo también en el mes puede doblar el total pagado. ¿Continuar?`;
+}

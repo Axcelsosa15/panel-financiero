@@ -1000,6 +1000,7 @@ h2 {
   letter-spacing: -0.015em;
 }
 .sub, .hint { color: var(--muted); margin: 0 0 10px; max-width: 48ch; font-size: 0.95rem; line-height: 1.35; }
+.guard-hint { color: var(--warn); max-width: 56ch; }
 .footer-note {
   color: var(--muted);
   margin-top: 36px;

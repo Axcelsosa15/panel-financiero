@@ -5,6 +5,7 @@ import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
+import { mesDoubleCountConfirmMessage, nameHasManualPayment } from "../../server/validation.js";
 
 export default function Semana({ state, save, route }) {
   const { current, ledger } = resolveMonth(state, route);
@@ -209,7 +210,19 @@ export default function Semana({ state, save, route }) {
                       onChange={() => setSelected((prev) => toggleId(prev, txn.id))}
                     />
                   </label>
-                  <Edit label={sec.name} list={listId} placeholder={sec.name} value={txn.name} onSave={(value) => save(() => api.patchTxn(txn.id, { name: value }))} />
+                  <Edit
+                    label={sec.name}
+                    list={listId}
+                    placeholder={sec.name}
+                    value={txn.name}
+                    onSave={async (value) => {
+                      const next = String(value || "").trim();
+                      if (next && nameHasManualPayment(state.manualPayments, next)) {
+                        if (!window.confirm(mesDoubleCountConfirmMessage(next))) throw new Error("cancelado");
+                      }
+                      await save(() => api.patchTxn(txn.id, { name: value }));
+                    }}
+                  />
                   <input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} />
                   <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
                   {sec.id === "fijo" ? (

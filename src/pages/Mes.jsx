@@ -6,6 +6,7 @@ import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
+import { mesDoubleCountConfirmMessage, nameHasManualPayment } from "../../server/validation.js";
 
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
@@ -241,7 +242,19 @@ export default function Mes({ state, save, route }) {
                               onChange={() => setSelected((prev) => toggleId(prev, txn.id))}
                             />
                           </label>
-                          <Edit label={section.name} list={listId} placeholder={section.name} value={txn.name} onSave={(value) => save(() => api.patchTxn(txn.id, { name: value }))} />
+                          <Edit
+                            label={section.name}
+                            list={listId}
+                            placeholder={section.name}
+                            value={txn.name}
+                            onSave={async (value) => {
+                              const next = String(value || "").trim();
+                              if (next && nameHasManualPayment(state.manualPayments, next)) {
+                                if (!window.confirm(mesDoubleCountConfirmMessage(next))) throw new Error("cancelado");
+                              }
+                              await save(() => api.patchTxn(txn.id, { name: value }));
+                            }}
+                          />
                           <input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} />
                           <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
                           {section.id === "fijo" ? (

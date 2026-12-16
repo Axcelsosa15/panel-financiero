@@ -1,0 +1,157 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { compute } from "./finance.js";
+import { openDb, loadModel } from "./db.js";
+import {
+  APR_MAX,
+  APR_MIN,
+  assertApr,
+  aprBoundsMessage,
+  budgetDuplicateMessage,
+  doubleCountRisks,
+  findDuplicateBudgetLine,
+  nameHasManualPayment,
+  nameHasMesTxn,
+  sameBudgetWeek,
+} from "./validation.js";
+import { clientApi } from "../src/clientStore.js";
+
+const failures = [];
+function check(name, actual, expected) {
+  const ok = Object.is(actual, expected)
+    || (typeof expected === "number" && typeof actual === "number" && Math.abs(actual - expected) < 1e-6);
+  if (!ok) failures.push(`${name}: expected ${expected}, got ${actual}`);
+  else console.log(`ok  ${name}`);
+}
+
+function expectFail(name, fn, message) {
+  try {
+    fn();
+    failures.push(`${name}: expected failure`);
+  } catch (error) {
+    check(name, error.message, message);
+  }
+}
+
+async function expectReject(name, fn, message) {
+  try {
+    await fn();
+    failures.push(`${name}: expected rejection`);
+  } catch (error) {
+    check(name, error.message, message);
+  }
+}
+
+check("apr min", APR_MIN, 0);
+check("apr max", APR_MAX, 1);
+check("assert null apr", assertApr(null, (msg) => { throw new Error(msg); }), null);
+check("assert zero apr", assertApr(0, (msg) => { throw new Error(msg); }), 0);
+check("assert one apr", assertApr(1, (msg) => { throw new Error(msg); }), 1);
+expectFail("reject negative apr", () => assertApr(-0.01, (msg) => { throw new Error(msg); }), aprBoundsMessage());
+expectFail("reject over 100% apr", () => assertApr(1.01, (msg) => { throw new Error(msg); }), aprBoundsMessage());
+expectFail("reject percent-looking apr", () => assertApr(36, (msg) => { throw new Error(msg); }), aprBoundsMessage());
+
+check("same week null", sameBudgetWeek(null, undefined), true);
+check("same week 1", sameBudgetWeek(1, "1"), true);
+check("diff week", sameBudgetWeek(1, 2), false);
+check("month vs week", sameBudgetWeek(null, 1), false);
+
+const lines = [
+  { id: 1, group: "fijo", name: "Carro", week: null },
+  { id: 2, group: "fijo", name: "Carro", week: 1 },
+  { id: 3, group: "variable", name: "Gas", week: null },
+];
+check("dup month carro", Boolean(findDuplicateBudgetLine(lines, { name: "Carro", group: "fijo", week: null })), true);
+check("no dup week2 carro", findDuplicateBudgetLine(lines, { name: "Carro", group: "fijo", week: 2 }), null);
+check("exclude self", findDuplicateBudgetLine(lines, { name: "Carro", group: "fijo", week: null, excludeId: 1 }), null);
+check("cross group ok", findDuplicateBudgetLine(lines, { name: "Gas", group: "fijo", week: null }), null);
+
+const risks = doubleCountRisks({
+  debts: [{ name: "Carro" }, { name: "Affirm 1" }],
+  txns: [
+    { name: "Carro", amount: 100, section: "deuda" },
+    { name: "Affirm 1", amount: 50, section: "deuda" },
+    { name: "Carro", amount: 20, section: "transferencia", transferGroupId: 1 },
+  ],
+  manualPayments: [
+    { debtName: "Carro", amount: 50 },
+  ],
+});
+check("double count names", risks.map((row) => row.name).join("|"), "Carro");
+check("double count txn total", risks[0].txnTotal, 100);
+check("double count manual", risks[0].manualTotal, 50);
+check("name has mes", nameHasMesTxn([{ name: "Carro", amount: 1, section: "deuda" }], "Carro"), true);
+check("name ignores transfer", nameHasMesTxn([{ name: "Carro", amount: 1, section: "transferencia", transferGroupId: 9 }], "Carro"), false);
+check("name has manual", nameHasManualPayment([{ debtName: "Carro", amount: 1 }], "Carro"), true);
+
+const dbFile = path.join(os.tmpdir(), `panel-verify-validation-${process.pid}.db`);
+fs.rmSync(dbFile, { force: true });
+process.env.DB_PATH = dbFile;
+const db = openDb(dbFile);
+const model = loadModel(db);
+const today = new Date(2026, 11, 16);
+const state = compute(model, today);
+check("seed no double count", (state.debts.doubleCountRisks || []).length, 0);
+check("seed total paid", state.debts.totalPaid, 845);
+check("seed free", state.simulator.freeLabel, "Jun-2029");
+
+const overlapModel = {
+  ...model,
+  manualPayments: [
+    ...model.manualPayments,
+    { id: 9001, debtName: "Carro", date: "2026-09-01", amount: 25, notes: null, sortOrder: 1 },
+  ],
+};
+const overlap = compute(overlapModel, today);
+check("overlap risk flagged", overlap.debts.rows.find((row) => row.name === "Carro").doubleCountRisk, true);
+check("overlap list", overlap.debts.doubleCountRisks.some((row) => row.name === "Carro"), true);
+check("overlap preserves paid math", overlap.debts.rows.find((row) => row.name === "Carro").totalPaid, 650 + 25);
+
+globalThis.localStorage = {
+  store: new Map(),
+  getItem(key) { return this.store.has(key) ? this.store.get(key) : null; },
+  setItem(key, value) { this.store.set(key, String(value)); },
+  removeItem(key) { this.store.delete(key); },
+};
+globalThis.localStorage.removeItem("panel-financiero-model-v1");
+
+const carro = model.debts.find((debt) => debt.name === "Carro");
+await expectReject(
+  "client rejects high apr",
+  () => clientApi.patchDebt(carro.id, { apr: 1.5 }),
+  aprBoundsMessage(),
+);
+
+const clientState = await clientApi.state();
+const fijo = clientState.budget.fijo.lines[0];
+await expectReject(
+  "client rejects budget dup",
+  () => clientApi.createBudget({ group: fijo.group, name: fijo.name, week: fijo.week }),
+  budgetDuplicateMessage(),
+);
+await clientApi.createBudget({ group: fijo.group, name: fijo.name, week: fijo.week, allowDuplicate: true });
+const afterDup = await clientApi.state();
+const dups = afterDup.budget.fijo.lines.filter(
+  (line) => line.name === fijo.name && (line.week ?? null) === (fijo.week ?? null),
+);
+check("client allowDuplicate", dups.length >= 2, true);
+
+const carroId = afterDup.debts.rows.find((row) => row.name === "Carro").id;
+await clientApi.patchDebt(carroId, { apr: 0.21 });
+const restored = await clientApi.state();
+check("client apr ok", restored.debts.rows.find((row) => row.name === "Carro").apr, 0.21);
+check("client total paid", restored.debts.totalPaid, 845);
+check("client free", restored.simulator.freeLabel, "Jun-2029");
+
+try { db.close?.(); } catch { /* ignore */ }
+fs.rmSync(dbFile, { force: true });
+fs.rmSync(`${dbFile}-wal`, { force: true });
+fs.rmSync(`${dbFile}-shm`, { force: true });
+
+if (failures.length) {
+  console.error("\nValidation checks failed:");
+  for (const failure of failures) console.error(`- ${failure}`);
+  process.exit(1);
+}
+console.log("\nAll validation checks passed");

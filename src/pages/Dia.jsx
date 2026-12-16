@@ -6,6 +6,7 @@ import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
+import { mesDoubleCountConfirmMessage, nameHasManualPayment } from "../../server/validation.js";
 
 export default function Dia({ state, save, route }) {
   const { current, ledger } = resolveMonth(state, route);
@@ -199,7 +200,18 @@ export default function Dia({ state, save, route }) {
                 />
               </label>
               <span className="muted">{sec.title}</span>
-              <Edit label={sec.name} placeholder={sec.name} value={txn.name} onSave={(value) => save(() => api.patchTxn(txn.id, { name: value }))} />
+              <Edit
+                label={sec.name}
+                placeholder={sec.name}
+                value={txn.name}
+                onSave={async (value) => {
+                  const next = String(value || "").trim();
+                  if (next && nameHasManualPayment(state.manualPayments, next)) {
+                    if (!window.confirm(mesDoubleCountConfirmMessage(next))) throw new Error("cancelado");
+                  }
+                  await save(() => api.patchTxn(txn.id, { name: value }));
+                }}
+              />
               <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
               {txn.section === "fijo" ? (
                 <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
