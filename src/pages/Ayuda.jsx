@@ -48,9 +48,44 @@ export default function Ayuda({ state, save }) {
   if (state.dashboard.income === 0) gaps.push(`El mes en uso (${state.activeMonth?.label || "—"}) todavía no tiene ingresos.`);
 
   return (
-    <main className="help">
-      <h1>Cómo usar</h1>
-      <p>Lo amarillo se edita. Lo demás se calcula. No hay fórmulas que tocar.</p>
+    <main className="tower help ayuda-tower">
+      <header className="tower-head">
+        <div>
+          <p className="tower-eyebrow">Herramientas · torre</p>
+          <h1>Cómo usar</h1>
+        </div>
+        <p className="sub tower-brief">Lo amarillo se edita. Lo demás se calcula. No hay fórmulas que tocar.</p>
+      </header>
+
+      <section className="ops-strip ops-strip-compact" aria-label="Estado de ayuda">
+        <article className={`ops-cell ${gaps.length ? "ops-warn" : "ops-good"}`}>
+          <div className="ops-label">Huecos</div>
+          <div className="ops-value">{gaps.length}</div>
+          <div className="ops-meta">{gaps.length ? "Revisar abajo" : "Todo listo"}</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Hogar</div>
+          <div className="ops-value ops-value-sm">{state.household.name || "—"}</div>
+          <div className="ops-meta">{isClientStore ? "Pages · localStorage" : "Servidor local"}</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Mes activo</div>
+          <div className="ops-value ops-value-sm">{state.activeMonth?.label || "—"}</div>
+          <div className="ops-meta">Libre {state.dashboard.freeLabel}</div>
+        </article>
+        <article className={`ops-cell ${incomplete.length ? "ops-warn" : "ops-good"}`}>
+          <div className="ops-label">Deudas incompletas</div>
+          <div className="ops-value">{incomplete.length}</div>
+          <div className="ops-meta">Balance / APR / mín / día</div>
+        </article>
+      </section>
+
+      <section className="traffic-board" aria-label="Checklist rápido">
+        <span className={`traffic-chip ${gaps.length ? "traffic-warn" : "traffic-ok"}`}>Huecos {gaps.length}</span>
+        <span className={`traffic-chip ${incomplete.length ? "traffic-warn" : "traffic-ok"}`}>Incompletas {incomplete.length}</span>
+        <span className="traffic-chip">{isClientStore ? "Pages" : "API local"}</span>
+      </section>
+
       <ol>
         <li>En <a href="#/deudas">Deudas</a> llena balance actual, APR, pago mínimo y día límite. El APR se escribe en por ciento: 21 es 21%.</li>
         <li>En <a href="#/mes">Mes</a> anota ingresos, gastos, ahorro y pagos. El nombre tiene que coincidir con la deuda o la categoría para que sume.</li>
