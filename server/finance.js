@@ -1,0 +1,821 @@
+/**
+ * Cálculos del panel, traducidos de las fórmulas del libro
+ * Panel_Financiero (Dic-2026 v5). Las celdas vacías siguen vacías (null).
+ * Un pago cuenta para una deuda cuando el nombre coincide, en cualquier
+ * sección del mes — igual que el SUMIF de la columna A.
+ */
+
+export const MONTH_ABBR = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
+export function monthLabel(year, month) {
+  return `${MONTH_ABBR[month - 1]}-${year}`;
+}
+
+export function parseMonthLabel(label) {
+  if (!label || typeof label !== "string") return null;
+  const cleaned = label.replace(/^Hist\s+/, "");
+  const [abbr, yearText] = cleaned.split("-");
+  const month = MONTH_ABBR.indexOf(abbr) + 1;
+  const year = Number(yearText);
+  if (!month || !Number.isInteger(year)) return null;
+  return { year, month };
+}
+
+export function asDate(value) {
+  if (!value) return null;
+  if (value instanceof Date) return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+  const [y, m, d] = String(value).slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+}
+
+export function isoDate(date) {
+  if (!date) return null;
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function addMonths(date, count) {
+  return new Date(date.getFullYear(), date.getMonth() + count, 1);
+}
+
+export function daysBetween(from, to) {
+  const a = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
+  const b = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate());
+  return Math.round((b - a) / 86400000);
+}
+
+export function roundHalfAway(value, digits = 0) {
+  if (!Number.isFinite(value)) return value;
+  const p = 10 ** digits;
+  const shifted = value * p;
+  const sign = shifted < 0 ? -1 : 1;
+  const rounded = Math.floor(Math.abs(shifted) + 0.5 + 1e-8);
+  return (sign * rounded) / p;
+}
+
+function roundUp(value, digits) {
+  const p = 10 ** digits;
+  return Math.ceil(value * p - 1e-8) / p;
+}
+
+function isBlank(value) {
+  return value == null || value === "";
+}
+
+function num(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+export function weekRange(year, month, week) {
+  const end = new Date(year, month, 0);
+  const startDay = [1, 8, 15, 22][week - 1];
+  const from = new Date(year, month - 1, startDay);
+  const to = week < 4 ? new Date(year, month - 1, startDay + 6) : end;
+  return { from, to };
+}
+
+export function weekOf(date, year, month) {
+  if (!date || date.getFullYear() !== year || date.getMonth() + 1 !== month) return 0;
+  const day = date.getDate();
+  if (day <= 7) return 1;
+  if (day <= 14) return 2;
+  if (day <= 21) return 3;
+  return 4;
+}
+
+export function controlMessage(txn, month) {
+  const name = txn.name || "";
+  const amountBlank = isBlank(txn.amount);
+  if (!name && amountBlank) return "";
+  if (!name) return "Falta nombre";
+  if (amountBlank) return "Falta monto";
+  if (!txn.date) return "Falta fecha";
+  const date = asDate(txn.date);
+  const monthStart = new Date(month.year, month.month - 1, 1);
+  const monthEnd = new Date(month.year, month.month, 0);
+  if (!date || date < monthStart || date > monthEnd) return "Fecha de otro mes";
+  const actual = weekOf(date, month.year, month.month);
+  if (actual !== txn.week) return `Va en Semana ${actual}`;
+  return `Semana ${txn.week}`;
+}
+
+/** Meses para liquidar con un pago constante. Fórmula de Deudas col. J. */
+export function monthsIfConstantPayment(balance, apr, payment) {
+  if (isBlank(balance) || isBlank(payment) || Number(payment) === 0) return null;
+  const principal = Number(balance);
+  const pay = Number(payment);
+  const rate = Number(apr || 0);
+  if (rate === 0) return roundUp(principal / pay, 1);
+  const monthlyRate = rate / 12;
+  if (pay <= principal * monthlyRate) return "pago no cubre interés";
+  const months = -Math.log(1 - (principal * monthlyRate) / pay) / Math.log(1 + monthlyRate);
+  if (!Number.isFinite(months)) return "revisar pago";
+  return months;
+}
+
+function nextDue(today, dueDay) {
+  if (isBlank(dueDay)) return null;
+  const day = Number(dueDay);
+  if (!day) return null;
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  const dim = new Date(year, month + 1, 0).getDate();
+  let due = new Date(year, month, Math.min(day, dim));
+  if (due >= today) return due;
+  const dimNext = new Date(year, month + 2, 0).getDate();
+  return new Date(year, month + 1, Math.min(day, dimNext));
+}
+
+function ranks(items, valueOf, descending) {
+  const scored = items
+    .map((item, index) => ({ index, value: valueOf(item) }))
+    .filter((item) => !isBlank(item.value));
+  scored.sort((a, b) => (descending ? b.value - a.value : a.value - b.value));
+  const out = new Array(items.length).fill(null);
+  scored.forEach((item, index) => {
+    if (index > 0 && item.value === scored[index - 1].value) out[item.index] = out[scored[index - 1].index];
+    else out[item.index] = index + 1;
+  });
+  return out;
+}
+
+function sumNamed(txns, name, monthId = undefined) {
+  let total = 0;
+  for (const txn of txns) {
+    if ((txn.name || "") !== name) continue;
+    if (monthId !== undefined && txn.monthId !== monthId) continue;
+    total += num(txn.amount);
+  }
+  return total;
+}
+
+function monthTotals(txns, monthId) {
+  const totals = { ingreso: 0, fijo: 0, variable: 0, ahorro: 0, deuda: 0 };
+  for (const txn of txns) {
+    if (txn.monthId !== monthId || isBlank(txn.amount)) continue;
+    if (totals[txn.section] != null) totals[txn.section] += txn.amount;
+  }
+  const flow = totals.ingreso - totals.fijo - totals.variable - totals.ahorro - totals.deuda;
+  const spent = totals.fijo + totals.variable + totals.deuda;
+  const hasData = totals.ingreso + totals.fijo + totals.variable + totals.ahorro + totals.deuda > 0;
+  return { ...totals, flow, spent, hasData };
+}
+
+function paymentStatus(balance, minPayment, paidInDueMonth, hasDue) {
+  if (!hasDue) return "";
+  if (!isBlank(balance) && Number(balance) <= 0) return "Liquidada";
+  const min = num(minPayment);
+  const paid = num(paidInDueMonth);
+  if (min === 0) return paid > 0 ? "Pagado ✓" : "Pendiente";
+  if (paid >= min) return "Pagado ✓";
+  if (paid > 0) return "Pago parcial";
+  return "Pendiente";
+}
+
+function budgetStatus(amount, spent) {
+  if (isBlank(amount) || Number(amount) === 0) return "";
+  if (spent > amount) return "⚠ Te pasaste";
+  if (spent >= 0.9 * amount) return "Cuidado";
+  return "OK";
+}
+
+function sortKey(debt, strategy) {
+  if (!debt.name || !(Number(debt.currentBalance) > 0)) return null;
+  const balance = roundHalfAway(Number(debt.currentBalance), 0);
+  const aprPart = roundHalfAway((1 - num(debt.apr)) * 100000, 0);
+  const row = debt.sourceRow || debt.id || 0;
+  if (strategy === "Bola de nieve") return balance * 100000000 + aprPart * 100 + row;
+  return aprPart * 1000000000 + balance * 100 + row;
+}
+
+/**
+ * Simulador: mínimo primero y el sobrante (extra + mínimos que ya no hacen falta)
+ * se aplica en el orden de la estrategia. 360 meses como máximo, umbral $0.005.
+ */
+export function simulate({ debts, strategy, extra, start }) {
+  const ordered = debts
+    .map((debt) => ({ debt, key: sortKey(debt, strategy) }))
+    .filter((item) => item.key != null)
+    .sort((a, b) => a.key - b.key)
+    .slice(0, 15)
+    .map((item) => item.debt);
+
+  if (!ordered.length) return emptySimulation(strategy, extra, start, debts);
+
+  const omitted = debts.filter((debt) => Number(debt.currentBalance) > 0).length - ordered.length;
+  const rates = ordered.map((debt) => num(debt.apr) / 12);
+  const mins = ordered.map((debt) => num(debt.minPayment));
+  const budget = mins.reduce((sum, value) => sum + value, 0) + num(extra);
+  const months = 360;
+
+  function run(rollExtra) {
+    let balances = ordered.map((debt) => Number(debt.currentBalance));
+    const starts = ordered.map(() => []);
+    const positiveEnds = ordered.map(() => 0);
+    const totals = [];
+    for (let month = 0; month < months; month += 1) {
+      balances.forEach((balance, index) => starts[index].push(balance));
+      const afterInterest = balances.map((balance, index) => balance * (1 + rates[index]));
+      const afterMin = afterInterest.map((balance, index) => Math.max(0, balance - mins[index]));
+      const newBalances = afterMin.slice();
+      if (rollExtra) {
+        const actualMins = afterInterest.reduce((sum, value) => sum + value, 0) - afterMin.reduce((sum, value) => sum + value, 0);
+        let leftover = budget - actualMins;
+        let consumed = 0;
+        afterMin.forEach((balance, index) => {
+          const extraPay = Math.min(balance, Math.max(0, leftover - consumed));
+          newBalances[index] = balance - extraPay;
+          consumed += balance;
+        });
+      }
+      balances = newBalances;
+      totals.push(balances.reduce((sum, value) => sum + value, 0));
+      balances.forEach((balance, index) => {
+        if (balance > 0.005) positiveEnds[index] += 1;
+      });
+    }
+    const portfolioPositive = totals.filter((value) => value > 0.005).length;
+    const portfolioMonths = portfolioPositive >= months ? null : portfolioPositive + 1;
+    const rows = ordered.map((debt, index) => {
+      const interest = rates[index] * starts[index].reduce((sum, value) => sum + value, 0);
+      const payoff = positiveEnds[index] >= months ? null : positiveEnds[index] + 1;
+      return { debt, interest, payoff };
+    });
+    return { rows, portfolioMonths, totals, endBalance: totals[totals.length - 1] };
+  }
+
+  const strategyRun = run(true);
+  const minimumRun = run(false);
+  const interest = strategyRun.rows.reduce((sum, row) => sum + row.interest, 0);
+  const minimumInterest = minimumRun.rows.reduce((sum, row) => sum + row.interest, 0);
+
+  function labelFor(payoff) {
+    if (!payoff) return null;
+    const date = addMonths(start, payoff - 1);
+    return monthLabel(date.getFullYear(), date.getMonth() + 1);
+  }
+
+  const chartMonths = 120;
+  const initial = ordered.reduce((sum, debt) => sum + Number(debt.currentBalance), 0);
+  const chart = [{ month: 0, strategy: initial, minimum: initial }];
+  for (let month = 1; month <= chartMonths; month += 1) {
+    chart.push({
+      month,
+      strategy: strategyRun.totals[month - 1] ?? 0,
+      minimum: minimumRun.totals[month - 1] ?? 0,
+    });
+  }
+
+  const precise = [];
+  let balS = ordered.map((debt) => Number(debt.currentBalance));
+  let balM = ordered.map((debt) => Number(debt.currentBalance));
+  for (let month = 1; month <= chartMonths; month += 1) {
+    const date = addMonths(start, month - 1);
+    const interestMonth = balS.reduce((sum, balance, index) => sum + balance * rates[index], 0);
+    const after = balS.map((balance, index) => balance * (1 + rates[index]));
+    const afterMin = after.map((balance, index) => Math.max(0, balance - mins[index]));
+    const actualMins = after.reduce((sum, value) => sum + value, 0) - afterMin.reduce((sum, value) => sum + value, 0);
+    let leftover = budget - actualMins;
+    let consumed = 0;
+    const nextS = afterMin.map((balance) => {
+      const extraPay = Math.min(balance, Math.max(0, leftover - consumed));
+      consumed += balance;
+      return balance - extraPay;
+    });
+    const nextM = balM.map((balance, index) => Math.max(0, balance * (1 + rates[index]) - mins[index]));
+    const endS = nextS.reduce((sum, value) => sum + value, 0);
+    const endM = nextM.reduce((sum, value) => sum + value, 0);
+    precise.push({
+      month,
+      label: monthLabel(date.getFullYear(), date.getMonth() + 1),
+      date: isoDate(date),
+      strategy: endS,
+      minimum: endM,
+      paid: after.reduce((sum, value) => sum + value, 0) - endS,
+      interest: interestMonth,
+    });
+    balS = nextS;
+    balM = nextM;
+  }
+
+  const withoutBalance = debts.filter((debt) => debt.name && !(Number(debt.currentBalance) > 0)).map((debt) => debt.name);
+
+  return {
+    strategy,
+    extra: isBlank(extra) ? null : Number(extra),
+    budget,
+    count: ordered.length,
+    omitted: Math.max(0, omitted),
+    withoutBalance,
+    months: strategyRun.portfolioMonths,
+    monthsLabel: strategyRun.portfolioMonths ? String(strategyRun.portfolioMonths) : ordered.length ? "Más de 30 años" : "Sin deudas con balance",
+    freeLabel: strategyRun.portfolioMonths ? labelFor(strategyRun.portfolioMonths) : "—",
+    minimumMonths: minimumRun.portfolioMonths,
+    minimumMonthsLabel: minimumRun.portfolioMonths ? String(minimumRun.portfolioMonths) : ordered.length ? "No se liquida (30+ años)" : "—",
+    interest,
+    minimumInterest,
+    savings: minimumInterest - interest,
+    monthsSaved: strategyRun.portfolioMonths && minimumRun.portfolioMonths ? minimumRun.portfolioMonths - strategyRun.portfolioMonths : null,
+    startLabel: monthLabel(start.getFullYear(), start.getMonth() + 1),
+    rows: strategyRun.rows.map((row, index) => ({
+      id: row.debt.id,
+      name: row.debt.name,
+      balance: Number(row.debt.currentBalance),
+      apr: isBlank(row.debt.apr) ? null : Number(row.debt.apr),
+      minPayment: isBlank(row.debt.minPayment) ? null : Number(row.debt.minPayment),
+      payoff: row.payoff,
+      payoffLabel: labelFor(row.payoff) || (row.payoff ? null : "Más de 30 años"),
+      interest: row.interest,
+      minimumPayoff: minimumRun.rows[index].payoff,
+      minimumPayoffLabel: labelFor(minimumRun.rows[index].payoff) || "No se liquida",
+      minimumInterest: minimumRun.rows[index].interest,
+    })),
+    chart,
+    projection: precise,
+  };
+}
+
+function emptySimulation(strategy, extra, start, debts) {
+  return {
+    strategy,
+    extra: isBlank(extra) ? null : Number(extra),
+    budget: 0,
+    count: 0,
+    omitted: 0,
+    withoutBalance: debts.filter((debt) => debt.name).map((debt) => debt.name),
+    months: null,
+    monthsLabel: "Sin deudas con balance",
+    freeLabel: "—",
+    minimumMonths: null,
+    minimumMonthsLabel: "—",
+    interest: 0,
+    minimumInterest: 0,
+    savings: 0,
+    monthsSaved: null,
+    startLabel: monthLabel(start.getFullYear(), start.getMonth() + 1),
+    rows: [],
+    chart: [],
+    projection: [],
+  };
+}
+
+function slope(xs, ys) {
+  const n = xs.length;
+  if (n < 2) return null;
+  const meanX = xs.reduce((sum, value) => sum + value, 0) / n;
+  const meanY = ys.reduce((sum, value) => sum + value, 0) / n;
+  let num = 0;
+  let den = 0;
+  for (let i = 0; i < n; i += 1) {
+    num += (xs[i] - meanX) * (ys[i] - meanY);
+    den += (xs[i] - meanX) ** 2;
+  }
+  if (!den) return null;
+  return num / den;
+}
+
+export function compute(model, todayInput) {
+  const today = asDate(todayInput);
+  const months = [...model.months].sort((a, b) => a.year - b.year || a.month - b.month || a.id - b.id);
+  const plan = months.filter((month) => month.kind === "plan");
+  const history = months.filter((month) => month.kind === "history");
+  const choice = (model.settings.monthChoice || "AUTO").trim();
+  let active = null;
+  if (choice && choice.toUpperCase() !== "AUTO") {
+    active = plan.find((month) => month.label === choice) || null;
+  }
+  if (!active && (!choice || choice.toUpperCase() === "AUTO")) {
+    active = plan.find((month) => month.year === today.getFullYear() && month.month === today.getMonth() + 1) || null;
+  }
+  const monthById = new Map(months.map((month) => [month.id, month]));
+  const txns = model.txns;
+  const planTotals = plan.map((month) => ({ month, ...monthTotals(txns, month.id) }));
+  const historyTotals = history.map((month) => ({ month, ...monthTotals(txns, month.id) }));
+  const activeTotals = active ? monthTotals(txns, active.id) : { ingreso: 0, fijo: 0, variable: 0, ahorro: 0, deuda: 0, flow: 0, spent: 0, hasData: false };
+
+  const debtNames = new Set(model.debts.map((debt) => debt.name).filter(Boolean));
+  const avalancheRank = ranks(model.debts, (debt) => (isBlank(debt.currentBalance) ? null : num(debt.apr)), true);
+  const snowballRank = ranks(model.debts, (debt) => (isBlank(debt.currentBalance) ? null : Number(debt.currentBalance)), false);
+
+  const debtRows = model.debts.map((debt, index) => {
+    const paidAllTxns = debt.name ? sumNamed(txns, debt.name) : 0;
+    const paidManual = debt.name
+      ? model.manualPayments.reduce((sum, payment) => sum + ((payment.debtName || "") === debt.name ? num(payment.amount) : 0), 0)
+      : 0;
+    const totalPaid = debt.name ? paidAllTxns + paidManual : null;
+    const paymentThisMonth = debt.name && active ? sumNamed(txns, debt.name, active.id) : debt.name ? 0 : null;
+    const due = debt.name ? nextDue(today, debt.dueDay) : null;
+    const dueMonth = due ? months.find((month) => month.year === due.getFullYear() && month.month === due.getMonth() + 1) : null;
+    const paidInDueMonth = debt.name && due ? (dueMonth ? sumNamed(txns, debt.name, dueMonth.id) : 0) : null;
+    const status = debt.name ? paymentStatus(debt.currentBalance, debt.minPayment, paidInDueMonth, Boolean(due)) : "";
+    const monthlyInterest = isBlank(debt.currentBalance) ? null : Number(debt.currentBalance) * num(debt.apr) / 12;
+    const monthsToPayoff = monthsIfConstantPayment(debt.currentBalance, debt.apr, paymentThisMonth);
+    let projectedInterest = null;
+    if (typeof monthsToPayoff === "number") {
+      projectedInterest = num(debt.apr) === 0 ? 0 : num(paymentThisMonth) * monthsToPayoff - Number(debt.currentBalance);
+    }
+    const incomplete = Boolean(debt.name) && [debt.currentBalance, debt.apr, debt.minPayment, debt.dueDay].some(isBlank);
+    return {
+      ...debt,
+      paymentThisMonth: debt.name ? paymentThisMonth : null,
+      balanceAfter: isBlank(debt.currentBalance) ? null : Number(debt.currentBalance) - num(paymentThisMonth),
+      monthlyInterest,
+      monthsToPayoff,
+      projectedInterest,
+      avalancheRank: avalancheRank[index],
+      snowballRank: snowballRank[index],
+      totalPaid,
+      percentPaid: !isBlank(debt.originalBalance) && Number(debt.originalBalance) !== 0 && totalPaid != null ? totalPaid / Number(debt.originalBalance) : null,
+      nextDue: due ? isoDate(due) : null,
+      daysUntil: due ? daysBetween(today, due) : null,
+      paidInDueMonth,
+      paymentStatus: status,
+      incomplete,
+    };
+  });
+
+  const balances = debtRows.filter((debt) => !isBlank(debt.currentBalance));
+  const totalBalance = balances.reduce((sum, debt) => sum + Number(debt.currentBalance), 0);
+  const totalMin = debtRows.reduce((sum, debt) => sum + num(debt.minPayment), 0);
+  const weightedApr = totalBalance ? balances.reduce((sum, debt) => sum + Number(debt.currentBalance) * num(debt.apr), 0) / totalBalance : 0;
+  const interestMonth = debtRows.reduce((sum, debt) => sum + num(debt.monthlyInterest), 0);
+  const totalPaidAll = debtRows.reduce((sum, debt) => sum + num(debt.totalPaid), 0);
+  const aprValues = debtRows.map((debt) => debt.apr).filter((apr) => !isBlank(apr));
+  const maxApr = aprValues.length ? Math.max(...aprValues.map(Number)) : null;
+  const highest = maxApr == null ? null : debtRows.find((debt) => Number(debt.apr) === maxApr) || null;
+  const smallest = debtRows.find((debt) => debt.snowballRank === 1) || null;
+  const inCollection = debtRows.filter((debt) => debt.inCollection === "Sí" || debt.inCollection === "Si");
+  const collectionBalance = inCollection.reduce((sum, debt) => sum + num(debt.currentBalance), 0);
+  const collectionOffers = inCollection.reduce((sum, debt) => sum + num(debt.settlementOffer), 0);
+
+  const activeId = active?.id;
+  function spentOf(name) {
+    if (!name || !activeId) return 0;
+    return sumNamed(txns, name, activeId);
+  }
+  const budgetGroups = ["fijo", "variable", "ahorro", "deuda"];
+  const budget = {};
+  for (const group of budgetGroups) {
+    const lines = model.budgetLines
+      .filter((line) => line.group === group)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+      .map((line) => {
+        const spent = spentOf(line.name);
+        const due = group === "fijo" ? nextDue(today, line.dueDay) : null;
+        return {
+          ...line,
+          spent,
+          difference: isBlank(line.monthlyAmount) ? null : Number(line.monthlyAmount) - spent,
+          used: isBlank(line.monthlyAmount) || Number(line.monthlyAmount) === 0 ? null : spent / Number(line.monthlyAmount),
+          status: budgetStatus(line.monthlyAmount, spent),
+          nextDue: due ? isoDate(due) : null,
+          daysUntil: due ? daysBetween(today, due) : null,
+        };
+      });
+    const amount = lines.reduce((sum, line) => sum + num(line.monthlyAmount), 0);
+    const spent = lines.reduce((sum, line) => sum + num(line.spent), 0);
+    budget[group] = { lines, amount, spent, difference: amount - spent };
+  }
+  const budgetTotal = budgetGroups.reduce((sum, group) => sum + budget[group].amount, 0);
+  const budgetSpent = budgetGroups.reduce((sum, group) => sum + budget[group].spent, 0);
+
+  const upcomingRaw = [];
+  debtRows.forEach((debt, index) => {
+    if (!debt.nextDue || debt.paymentStatus === "Liquidada") return;
+    upcomingRaw.push({
+      source: "deuda",
+      order: index,
+      name: debt.name,
+      type: "Deuda",
+      date: debt.nextDue,
+      days: debt.daysUntil,
+      amount: isBlank(debt.minPayment) ? null : Number(debt.minPayment),
+      status: debt.paymentStatus,
+    });
+  });
+  budget.fijo.lines.forEach((line, index) => {
+    if (!line.name || !line.nextDue) return;
+    if (debtNames.has(line.name)) return;
+    const due = asDate(line.nextDue);
+    const dueMonth = months.find((month) => month.year === due.getFullYear() && month.month === due.getMonth() + 1);
+    const paid = dueMonth ? sumNamed(txns, line.name, dueMonth.id) : 0;
+    let status = "Pendiente";
+    if (!isBlank(line.monthlyAmount) && Number(line.monthlyAmount) > 0 && paid >= Number(line.monthlyAmount)) status = "Pagado ✓";
+    else if (paid > 0) status = "Pago parcial";
+    upcomingRaw.push({
+      source: "fijo",
+      order: 1000 + index,
+      name: line.name,
+      type: "Gasto fijo",
+      date: line.nextDue,
+      days: line.daysUntil,
+      amount: isBlank(line.monthlyAmount) ? null : Number(line.monthlyAmount),
+      status,
+    });
+  });
+  const windowDays = Number(model.settings.windowDays || 30);
+  const upcoming = upcomingRaw
+    .filter((item) => item.days != null && item.days >= 0 && item.days <= windowDays)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
+  function sumUpcoming(maxDays) {
+    return upcoming
+      .filter((item) => item.days <= maxDays && item.status !== "Pagado ✓" && !isBlank(item.amount))
+      .reduce((sum, item) => sum + Number(item.amount), 0);
+  }
+  function countUpcoming(maxDays) {
+    return upcoming.filter((item) => item.days <= maxDays && item.status !== "Pagado ✓").length;
+  }
+
+  const start = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+  const simulator = simulate({
+    debts: model.debts,
+    strategy: model.settings.strategy === "Bola de nieve" ? "Bola de nieve" : "Avalancha",
+    extra: model.settings.extraPayment,
+    start,
+  });
+
+  const withData = planTotals.filter((row) => row.hasData);
+  const average = (key) => (withData.length ? withData.reduce((sum, row) => sum + row[key], 0) / withData.length : 0);
+  const activeStart = active ? new Date(active.year, active.month - 1, 1) : null;
+  const ytdRows = activeStart ? planTotals.filter((row) => new Date(row.month.year, row.month.month - 1, 1) <= activeStart) : [];
+  const sumRows = (rows, key) => rows.reduce((sum, row) => sum + row[key], 0);
+  const trendPoints = planTotals
+    .map((row, index) => ({ x: index + 1, y: row.flow, has: row.hasData, label: row.month.label }))
+    .filter((point) => point.has);
+  const trendSlope = slope(trendPoints.map((point) => point.x), trendPoints.map((point) => point.y));
+  let forecast = null;
+  if (trendSlope != null) {
+    const meanX = trendPoints.reduce((sum, point) => sum + point.x, 0) / trendPoints.length;
+    const meanY = trendPoints.reduce((sum, point) => sum + point.y, 0) / trendPoints.length;
+    const intercept = meanY - trendSlope * meanX;
+    const nextX = Math.max(...trendPoints.map((point) => point.x)) + 1;
+    forecast = intercept + trendSlope * nextX;
+  }
+  const flows = trendPoints.map((point) => point.y);
+  const best = flows.length ? trendPoints.reduce((a, b) => (b.y > a.y ? b : a)) : null;
+  const worst = flows.length ? trendPoints.reduce((a, b) => (b.y < a.y ? b : a)) : null;
+
+  const daysInMonth = active ? new Date(active.year, active.month, 0).getDate() : new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+  const monthStart = active ? new Date(active.year, active.month - 1, 1) : new Date(today.getFullYear(), today.getMonth(), 1);
+  const monthEnd = active ? new Date(active.year, active.month, 0) : new Date(today.getFullYear(), today.getMonth() + 1, 0);
+  let elapsed = daysInMonth;
+  let remaining = 0;
+  if (today > monthEnd) {
+    elapsed = daysInMonth;
+    remaining = 0;
+  } else if (today < monthStart) {
+    elapsed = 0;
+    remaining = daysInMonth;
+  } else {
+    elapsed = today.getDate();
+    remaining = daysInMonth - today.getDate() + 1;
+  }
+
+  const income = activeTotals.ingreso;
+  const suggestions = [];
+  if (activeTotals.flow <= 0) suggestions.push("Estás gastando más de lo que ganas este mes. Recorta gasto variable o busca ingreso extra esta semana.");
+  const debtRatio = income ? totalMin / income : 0;
+  if (debtRatio > 0.36) suggestions.push("Tu deuda consume más del 36% de tu ingreso (umbral de riesgo). Prioriza avalancha y considera negociar con acreedores.");
+  if (activeTotals.ahorro === 0) suggestions.push("No registraste ahorro este mes. Mete aunque sea $20 al fondo de emergencia.");
+  if (inCollection.length > 0) suggestions.push("Tienes cuentas en colección. Revisa las ofertas de liquidación en Deudas antes de que venzan.");
+  if (interestMonth > 150) suggestions.push("Estás pagando más de $150 al mes solo en interés. Ataca primero la deuda de mayor APR.");
+  const healthy = activeTotals.flow > 0 && debtRatio <= 0.36 && activeTotals.ahorro > 0 && inCollection.length === 0;
+  if (healthy) suggestions.push("Tus números están saludables este mes. Sigue así.");
+
+  const overBudget = budgetGroups.flatMap((group) => budget[group].lines).filter((line) => line.status === "⚠ Te pasaste");
+  const uncovered = debtRows.filter((debt) => debt.monthsToPayoff === "pago no cubre interés");
+  const negativeMonths = planTotals.filter((row) => row.flow < 0);
+  const incomplete = debtRows.filter((debt) => debt.incomplete);
+  const noIncome = income === 0 ? 1 : 0;
+  const overIncome = activeTotals.fijo + activeTotals.variable + activeTotals.deuda > income ? 1 : 0;
+  const firstUpcoming = upcoming[0];
+
+  const alerts = [
+    {
+      title: "Pagos pendientes en los próximos 7 días",
+      count: countUpcoming(7),
+      detail: countUpcoming(7) === 0
+        ? "Nada urgente en 7 días"
+        : `Total ${moneyPlain(sumUpcoming(7))} — el más próximo: ${firstUpcoming?.name || ""}`,
+    },
+    {
+      title: "Pagos pendientes en los próximos 15 días",
+      count: countUpcoming(15),
+      detail: countUpcoming(15) === 0 ? "Nada pendiente en 15 días" : `Total ${moneyPlain(sumUpcoming(15))} — ver Próximos pagos`,
+    },
+    {
+      title: "Categorías pasadas de presupuesto",
+      count: overBudget.length,
+      detail: overBudget.length === 0 ? "Ninguna" : `Primera: ${overBudget[0].name} — ver Presupuesto`,
+    },
+    {
+      title: "Deudas cuyo pago no cubre el interés",
+      count: uncovered.length,
+      detail: uncovered.length === 0 ? "Ninguna" : `Revisa: ${uncovered[0].name}`,
+    },
+    {
+      title: "Meses con flujo neto negativo",
+      count: negativeMonths.length,
+      detail: negativeMonths.length === 0 ? "Ninguno" : `Primero: ${negativeMonths[0].month.label}`,
+    },
+    {
+      title: "Deudas con datos incompletos",
+      count: incomplete.length,
+      detail: incomplete.length === 0 ? "Completas" : "Llena las celdas amarillas en Deudas (balance, APR, pago mínimo, día límite)",
+    },
+    {
+      title: "Mes en uso sin ingresos registrados",
+      count: noIncome,
+      detail: noIncome === 0 ? "Hay ingresos" : `Aún no hay ingresos en la pestaña ${active?.label || monthLabel(today.getFullYear(), today.getMonth() + 1)}`,
+    },
+    {
+      title: "Gasto del mes por encima del ingreso",
+      count: overIncome,
+      detail: overIncome === 0
+        ? "Gastas menos de lo que entra"
+        : `Gastos ${moneyPlain(activeTotals.fijo + activeTotals.variable + activeTotals.deuda)} vs ingreso ${moneyPlain(income)}`,
+    },
+  ];
+
+  const emergency = model.settings.emergencyFund;
+  const avgSpend = average("spent");
+  const kpis = {
+    savingsRate: income ? activeTotals.ahorro / income : 0,
+    debtPayRate: income ? activeTotals.deuda / income : 0,
+    minVsAverageIncome: average("ingreso") ? totalMin / average("ingreso") : null,
+    debtVsAnnualIncome: average("ingreso") ? totalBalance / (average("ingreso") * 12) : null,
+    emergencyFund: isBlank(emergency) ? null : Number(emergency),
+    averageSpend: withData.length ? avgSpend : 0,
+    emergencyMonths: isBlank(emergency) ? null : avgSpend ? Number(emergency) / avgSpend : null,
+    elapsed,
+    remaining,
+    daysInMonth,
+    dailySpend: elapsed ? (activeTotals.fijo + activeTotals.variable) / elapsed : 0,
+    budgetTotal,
+    budgetLeft: budgetTotal - budgetSpent,
+    dailyBudget: remaining <= 0 ? null : budgetTotal === 0 ? null : (budgetTotal - budgetSpent) / remaining,
+    dailyFree: remaining <= 0 ? null : activeTotals.flow / remaining,
+  };
+
+  const groupedTxns = months.map((month) => {
+    const rows = txns
+      .filter((txn) => txn.monthId === month.id)
+      .sort((a, b) => a.week - b.week || a.sortOrder - b.sortOrder || a.id - b.id)
+      .map((txn) => ({ ...txn, control: controlMessage(txn, month) }));
+    const weeks = [1, 2, 3, 4].map((week) => {
+      const range = weekRange(month.year, month.month, week);
+      const items = rows.filter((txn) => txn.week === week);
+      const sub = (section) => items.filter((txn) => txn.section === section).reduce((sum, txn) => sum + num(txn.amount), 0);
+      const ingreso = sub("ingreso");
+      const fijo = sub("fijo");
+      const variable = sub("variable");
+      const ahorro = sub("ahorro");
+      const deuda = sub("deuda");
+      return {
+        week,
+        from: isoDate(range.from),
+        to: isoDate(range.to),
+        items,
+        ingreso,
+        fijo,
+        variable,
+        ahorro,
+        deuda,
+        flow: ingreso - fijo - variable - ahorro - deuda,
+      };
+    });
+    return { ...monthTotals(txns, month.id), month, weeks, transactions: rows };
+  });
+
+  return {
+    today: isoDate(today),
+    activeMonth: active,
+    months: { plan, history },
+    monthChoice: choice || "AUTO",
+    dashboard: {
+      income,
+      expenses: activeTotals.fijo + activeTotals.variable + activeTotals.deuda,
+      fixed: activeTotals.fijo,
+      variable: activeTotals.variable,
+      savings: activeTotals.ahorro,
+      debtPaid: activeTotals.deuda,
+      flow: activeTotals.flow,
+      totalBalance,
+      totalMin,
+      weightedApr,
+      interestMonth,
+      freeLabel: simulator.freeLabel,
+      simulatorInterest: simulator.interest,
+      due15: sumUpcoming(15),
+      due15Count: countUpcoming(15),
+      savingsRate: income ? activeTotals.ahorro / income : 0,
+    },
+    alerts,
+    suggestions,
+    healthy,
+    traffic: {
+      flow: activeTotals.flow > 0 ? "OK — estás positivo" : "ALERTA — gastas más de lo que entra",
+      coverage: num(activeTotals.deuda) === 0 && debtRows.every((debt) => num(debt.paymentThisMonth) === 0)
+        ? "Sin pagos a deudas en el mes activo"
+        : uncovered.length === 0
+          ? "OK — ninguna"
+          : "ALERTA — revisa Deudas",
+    },
+    debts: {
+      rows: debtRows,
+      totalBalance,
+      totalOriginal: debtRows.reduce((sum, debt) => sum + num(debt.originalBalance), 0),
+      totalMin,
+      weightedApr,
+      interestMonth,
+      totalPaid: totalPaidAll,
+      paymentThisMonth: debtRows.reduce((sum, debt) => sum + num(debt.paymentThisMonth), 0),
+      highest: highest ? { name: highest.name, apr: highest.apr, months: highest.monthsToPayoff } : null,
+      smallest: smallest ? { name: smallest.name, balance: smallest.currentBalance } : null,
+      collections: {
+        count: inCollection.length,
+        balance: collectionBalance,
+        offers: inCollection.length ? collectionOffers : 0,
+      },
+      incomplete: incomplete.length,
+    },
+    budget,
+    budgetTotal,
+    budgetSpent,
+    upcoming: {
+      windowDays,
+      rows: upcoming,
+      sum7: sumUpcoming(7),
+      sum15: sumUpcoming(15),
+      sumAll: upcoming.filter((item) => item.status !== "Pagado ✓" && !isBlank(item.amount)).reduce((sum, item) => sum + Number(item.amount), 0),
+      count7: countUpcoming(7),
+      count15: countUpcoming(15),
+    },
+    simulator,
+    annual: {
+      rows: planTotals.map((row, index) => ({
+        ...row,
+        index: index + 1,
+        label: row.month.label,
+        monthId: row.month.id,
+        savingsRate: row.ingreso ? row.ahorro / row.ingreso : null,
+        debtRate: row.ingreso ? row.deuda / row.ingreso : null,
+        cumulative: planTotals.slice(0, index + 1).reduce((sum, item) => sum + item.flow, 0),
+        vsPrevious: index === 0 || !row.hasData || !planTotals[index - 1].hasData ? null : row.flow - planTotals[index - 1].flow,
+      })),
+      totals: {
+        ingreso: sumRows(planTotals, "ingreso"),
+        fijo: sumRows(planTotals, "fijo"),
+        variable: sumRows(planTotals, "variable"),
+        ahorro: sumRows(planTotals, "ahorro"),
+        deuda: sumRows(planTotals, "deuda"),
+        spent: sumRows(planTotals, "spent"),
+        flow: sumRows(planTotals, "flow"),
+      },
+      ytd: {
+        ingreso: sumRows(ytdRows, "ingreso"),
+        fijo: sumRows(ytdRows, "fijo"),
+        variable: sumRows(ytdRows, "variable"),
+        ahorro: sumRows(ytdRows, "ahorro"),
+        deuda: sumRows(ytdRows, "deuda"),
+        spent: sumRows(ytdRows, "spent"),
+        flow: sumRows(ytdRows, "flow"),
+      },
+      average: {
+        ingreso: average("ingreso"),
+        fijo: average("fijo"),
+        variable: average("variable"),
+        ahorro: average("ahorro"),
+        deuda: average("deuda"),
+        spent: withData.length ? average("spent") : 0,
+        flow: withData.length ? average("flow") : 0,
+        months: withData.length,
+      },
+      best: best ? best.label : null,
+      worst: worst ? worst.label : null,
+      negative: negativeMonths.length,
+      slope: trendSlope,
+      forecast,
+      history: historyTotals.map((row) => ({
+        label: row.month.label,
+        monthId: row.month.id,
+        ingreso: row.ingreso,
+        spent: row.spent,
+        ahorro: row.ahorro,
+        flow: row.flow,
+      })),
+    },
+    kpis,
+    ledger: groupedTxns,
+    categories: model.categories,
+  };
+}
+
+function moneyPlain(value) {
+  const rounded = roundHalfAway(Number(value) || 0, 0);
+  const sign = rounded < 0 ? "-" : "";
+  return `${sign}$${Math.abs(rounded).toLocaleString("en-US")}`;
+}

@@ -1,0 +1,98 @@
+import { useEffect, useState } from "react";
+import { inputNumber, moneyWhole, roundHalfAway } from "./format";
+
+export function Edit({ value, onSave, placeholder = "", kind = "text", list, label }) {
+  const display = kind === "number" ? inputNumber(value) : (value ?? "");
+  const [text, setText] = useState(display);
+  useEffect(() => {
+    setText(kind === "number" ? inputNumber(value) : (value ?? ""));
+  }, [value, kind]);
+  return (
+    <input
+      className="edit"
+      list={list}
+      inputMode={kind === "number" ? "decimal" : "text"}
+      placeholder={placeholder}
+      aria-label={label || placeholder || "Editable"}
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={async () => {
+        const next = text;
+        if (next === display) return;
+        try {
+          await onSave(kind === "number" ? (next.trim() === "" ? null : next.trim()) : next);
+        } catch {
+          setText(display);
+        }
+      }}
+    />
+  );
+}
+
+export function LineChart({ series, labels, labelEvery = 1 }) {
+  if (!series?.length || !series[0].values.length) return null;
+  const width = 720;
+  const height = 280;
+  const pad = { l: 72, r: 18, t: 18, b: 42 };
+  const all = series.flatMap((item) => item.values.map(Number));
+  let min = Math.min(0, ...all);
+  let max = Math.max(...all);
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return null;
+  if (max - min < 1) max = min + 1;
+  const count = series[0].values.length;
+  const x = (index) => pad.l + (count === 1 ? 0 : (index * (width - pad.l - pad.r)) / (count - 1));
+  const y = (value) => pad.t + ((max - value) * (height - pad.t - pad.b)) / (max - min);
+  const span = max - min;
+  const ticks = span <= 1 ? [min, max] : [0, 1, 2, 3].map((step) => min + (span * step) / 3);
+  return (
+    <svg className="chart" viewBox={`0 0 ${width} ${height}`} role="img">
+      {ticks.map((tick) => (
+        <g key={tick}>
+          <line x1={pad.l} x2={width - pad.r} y1={y(tick)} y2={y(tick)} className="gridline" />
+          <text x={pad.l - 8} y={y(tick) + 4} textAnchor="end" className="tick">
+            {moneyWhole(tick).replace("$", "$")}
+          </text>
+        </g>
+      ))}
+      {series.map((item) => {
+        const points = item.values.map((value, index) => `${x(index)},${y(Number(value))}`).join(" ");
+        return (
+          <polyline
+            key={item.name}
+            fill="none"
+            stroke={item.color}
+            strokeWidth="2.5"
+            strokeDasharray={item.dash || undefined}
+            points={points}
+          />
+        );
+      })}
+      {labels?.map((label, index) => (
+        index % labelEvery === 0 ? (
+          <text key={`${label}-${index}`} x={x(index)} y={height - 12} textAnchor="middle" className="tick">
+            {label}
+          </text>
+        ) : null
+      ))}
+    </svg>
+  );
+}
+
+export function Legend({ series }) {
+  return (
+    <div className="legend">
+      {series.map((item) => (
+        <span key={item.name}>
+          <i style={{ background: item.color }} />
+          {item.name}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function formatPayoff(value) {
+  if (value == null || value === "") return "—";
+  if (typeof value === "number") return String(roundHalfAway(value, 1));
+  return value;
+}

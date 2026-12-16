@@ -1,0 +1,191 @@
+import fs from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const defaultPath = path.join(here, "..", "data", "panel.db");
+
+export function openDb(file = process.env.DB_PATH || defaultPath) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS household (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS settings (
+      household_id INTEGER PRIMARY KEY,
+      month_choice TEXT NOT NULL DEFAULT 'AUTO',
+      extra_payment REAL,
+      strategy TEXT NOT NULL DEFAULT 'Avalancha',
+      window_days INTEGER NOT NULL DEFAULT 30,
+      emergency_fund REAL
+    );
+    CREATE TABLE IF NOT EXISTS category (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      grp TEXT NOT NULL,
+      name TEXT NOT NULL,
+      sort_order INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS debt (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      debt_type TEXT,
+      original_balance REAL,
+      current_balance REAL,
+      apr REAL,
+      min_payment REAL,
+      due_day INTEGER,
+      status TEXT,
+      notes TEXT,
+      in_collection TEXT,
+      collector TEXT,
+      collection_date TEXT,
+      settlement_offer REAL,
+      settlement_deadline TEXT,
+      decision TEXT,
+      source_row INTEGER NOT NULL,
+      sort_order INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS budget_line (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      grp TEXT NOT NULL,
+      name TEXT NOT NULL,
+      monthly_amount REAL,
+      due_day INTEGER,
+      sort_order INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS month (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      label TEXT NOT NULL,
+      year INTEGER NOT NULL,
+      month INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      sort_order INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS txn (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      month_id INTEGER NOT NULL,
+      week INTEGER NOT NULL,
+      section TEXT NOT NULL,
+      name TEXT,
+      txn_date TEXT,
+      amount REAL,
+      notes TEXT,
+      paid INTEGER,
+      method TEXT,
+      sort_order INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS manual_payment (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      debt_name TEXT,
+      pay_date TEXT,
+      amount REAL,
+      notes TEXT,
+      sort_order INTEGER NOT NULL
+    );
+  `);
+  seedIfEmpty(db);
+  return db;
+}
+
+function seedIfEmpty(db) {
+  const row = db.prepare("SELECT COUNT(*) AS n FROM household").get();
+  if (row.n > 0) return;
+  const seed = JSON.parse(fs.readFileSync(path.join(here, "seed-data.json"), "utf8"));
+  const hid = 1;
+  db.exec("BEGIN");
+  try {
+    db.prepare("INSERT INTO household (id, name) VALUES (?, ?)").run(hid, seed.settings.householdName || "Mi hogar");
+    db.prepare(`INSERT INTO settings (household_id, month_choice, extra_payment, strategy, window_days, emergency_fund)
+      VALUES (?, ?, ?, ?, ?, ?)`).run(
+      hid,
+      seed.settings.monthChoice || "AUTO",
+      seed.settings.extraPayment,
+      seed.settings.strategy || "Avalancha",
+      seed.settings.windowDays || 30,
+      seed.settings.emergencyFund,
+    );
+    const insertCat = db.prepare("INSERT INTO category (household_id, grp, name, sort_order) VALUES (?, ?, ?, ?)");
+    for (const category of seed.categories) insertCat.run(hid, category.group, category.name, category.sortOrder);
+    const insertDebt = db.prepare(`INSERT INTO debt (
+      household_id, name, debt_type, original_balance, current_balance, apr, min_payment, due_day,
+      status, notes, in_collection, collector, collection_date, settlement_offer, settlement_deadline,
+      decision, source_row, sort_order
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const debt of seed.debts) {
+      insertDebt.run(
+        hid, debt.name, debt.debtType, debt.originalBalance, debt.currentBalance, debt.apr, debt.minPayment,
+        debt.dueDay, debt.status, debt.notes, debt.inCollection, debt.collector, debt.collectionDate,
+        debt.settlementOffer, debt.settlementDeadline, debt.decision, debt.sourceRow, debt.sortOrder,
+      );
+    }
+    const insertBudget = db.prepare(`INSERT INTO budget_line (household_id, grp, name, monthly_amount, due_day, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?)`);
+    for (const line of seed.budget) insertBudget.run(hid, line.group, line.name, line.monthlyAmount, line.dueDay, line.sortOrder);
+    const insertMonth = db.prepare(`INSERT INTO month (household_id, label, year, month, kind, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?)`);
+    for (const month of seed.months) insertMonth.run(hid, month.label, month.year, month.month, month.kind, month.sortOrder);
+    const monthIds = new Map(db.prepare("SELECT id, label FROM month WHERE household_id = ?").all(hid).map((month) => [month.label, month.id]));
+    const insertTxn = db.prepare(`INSERT INTO txn (
+      household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const txn of seed.transactions) {
+      insertTxn.run(
+        hid, monthIds.get(txn.monthLabel), txn.week, txn.section, txn.name, txn.date, txn.amount,
+        txn.notes, txn.paid, txn.method, txn.sortOrder,
+      );
+    }
+    const insertPay = db.prepare(`INSERT INTO manual_payment (household_id, debt_name, pay_date, amount, notes, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?)`);
+    seed.manualPayments.forEach((payment, index) => {
+      insertPay.run(hid, payment.debtName, payment.date, payment.amount, payment.notes, index + 1);
+    });
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+export function loadModel(db, householdId = 1) {
+  const household = { ...db.prepare("SELECT id, name FROM household WHERE id = ?").get(householdId) };
+  const settingsRow = { ...db.prepare("SELECT * FROM settings WHERE household_id = ?").get(householdId) };
+  return {
+    household,
+    settings: {
+      monthChoice: settingsRow.month_choice,
+      extraPayment: settingsRow.extra_payment,
+      strategy: settingsRow.strategy,
+      windowDays: settingsRow.window_days,
+      emergencyFund: settingsRow.emergency_fund,
+    },
+    categories: db.prepare("SELECT id, grp, name, sort_order AS sortOrder FROM category WHERE household_id = ? ORDER BY sort_order, id").all(householdId).map((row) => ({
+      id: row.id, group: row.grp, name: row.name, sortOrder: row.sortOrder,
+    })),
+    debts: db.prepare(`SELECT id, name, debt_type AS debtType, original_balance AS originalBalance,
+      current_balance AS currentBalance, apr, min_payment AS minPayment, due_day AS dueDay, status, notes,
+      in_collection AS inCollection, collector, collection_date AS collectionDate, settlement_offer AS settlementOffer,
+      settlement_deadline AS settlementDeadline, decision, source_row AS sourceRow, sort_order AS sortOrder
+      FROM debt WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
+    budgetLines: db.prepare(`SELECT id, grp AS grp, name, monthly_amount AS monthlyAmount, due_day AS dueDay, sort_order AS sortOrder
+      FROM budget_line WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({
+      id: row.id, group: row.grp, name: row.name, monthlyAmount: row.monthlyAmount, dueDay: row.dueDay, sortOrder: row.sortOrder,
+    })),
+    months: db.prepare(`SELECT id, label, year, month, kind, sort_order AS sortOrder FROM month WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
+    txns: db.prepare(`SELECT id, month_id AS monthId, week, section, name, txn_date AS date, amount, notes, paid, method, sort_order AS sortOrder
+      FROM txn WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
+    manualPayments: db.prepare(`SELECT id, debt_name AS debtName, pay_date AS date, amount, notes, sort_order AS sortOrder
+      FROM manual_payment WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
+  };
+}
+
+export const HOUSEHOLD_ID = 1;

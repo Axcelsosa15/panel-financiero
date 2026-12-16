@@ -1,0 +1,414 @@
+import express from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { openDb, loadModel, HOUSEHOLD_ID } from "./db.js";
+import { compute, monthLabel } from "./finance.js";
+import { buildWorkbook } from "./export.js";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const db = openDb();
+const app = express();
+app.use(express.json({ limit: "2mb" }));
+
+const SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
+const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
+const BUDGET_GROUPS = new Set(["fijo", "variable", "ahorro", "deuda"]);
+
+function fail(message, status = 400) {
+  const error = new Error(message);
+  error.status = status;
+  throw error;
+}
+
+function isEmpty(value) {
+  return value == null || value === "";
+}
+
+function optionalNumber(value) {
+  if (isEmpty(value)) return null;
+  let text = String(value).trim().replace(/\s/g, "");
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) text = text.replace(/,/g, "");
+  else text = text.replace(",", ".");
+  const number = Number(text);
+  if (!Number.isFinite(number)) fail("Número no válido");
+  return number;
+}
+
+function optionalText(value) {
+  if (isEmpty(value)) return null;
+  return String(value);
+}
+
+function optionalDate(value) {
+  if (isEmpty(value)) return null;
+  const text = String(value).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) fail("Fecha no válida");
+  return text;
+}
+
+function optionalDay(value) {
+  if (isEmpty(value)) return null;
+  const day = Number(value);
+  if (!Number.isInteger(day) || day < 1 || day > 31) fail("El día tiene que estar entre 1 y 31");
+  return day;
+}
+
+function statePayload() {
+  const model = loadModel(db);
+  const state = compute(model, new Date());
+  return {
+    ...state,
+    household: model.household,
+    settings: model.settings,
+    manualPayments: model.manualPayments,
+  };
+}
+
+function sendState(_req, res) {
+  res.json(statePayload());
+}
+
+function renameUses(oldName, newName, { section = null } = {}) {
+  if (!oldName || oldName === newName) return;
+  if (section) {
+    db.prepare("UPDATE txn SET name = ? WHERE household_id = ? AND section = ? AND name = ?").run(newName, HOUSEHOLD_ID, section, oldName);
+    db.prepare("UPDATE budget_line SET name = ? WHERE household_id = ? AND grp = ? AND name = ?").run(newName, HOUSEHOLD_ID, section, oldName);
+    return;
+  }
+  db.prepare("UPDATE txn SET name = ? WHERE household_id = ? AND name = ?").run(newName, HOUSEHOLD_ID, oldName);
+  db.prepare("UPDATE manual_payment SET debt_name = ? WHERE household_id = ? AND debt_name = ?").run(newName, HOUSEHOLD_ID, oldName);
+  db.prepare("UPDATE budget_line SET name = ? WHERE household_id = ? AND name = ?").run(newName, HOUSEHOLD_ID, oldName);
+  db.prepare("UPDATE category SET name = ? WHERE household_id = ? AND name = ?").run(newName, HOUSEHOLD_ID, oldName);
+}
+
+app.get("/api/health", (_req, res) => {
+  res.json({ ok: true });
+});
+
+app.get("/api/state", sendState);
+
+app.patch("/api/settings", (req, res) => {
+  const body = req.body || {};
+  const current = db.prepare("SELECT * FROM settings WHERE household_id = ?").get(HOUSEHOLD_ID);
+  let monthChoice = current.month_choice;
+  let extra = current.extra_payment;
+  let strategy = current.strategy;
+  let windowDays = current.window_days;
+  let emergency = current.emergency_fund;
+  if ("monthChoice" in body) {
+    monthChoice = String(body.monthChoice || "AUTO");
+    if (monthChoice !== "AUTO") {
+      const month = db.prepare("SELECT id FROM month WHERE household_id = ? AND label = ? AND kind = 'plan'").get(HOUSEHOLD_ID, monthChoice);
+      if (!month) fail("Ese mes no está en el plan");
+    }
+  }
+  if ("extraPayment" in body) {
+    extra = optionalNumber(body.extraPayment);
+    if (extra != null && extra < 0) fail("El pago extra no puede ser negativo");
+  }
+  if ("strategy" in body) {
+    if (!["Avalancha", "Bola de nieve"].includes(body.strategy)) fail("Estrategia no válida");
+    strategy = body.strategy;
+  }
+  if ("windowDays" in body) {
+    const days = Number(body.windowDays);
+    if (!Number.isInteger(days) || days < 1 || days > 366) fail("La ventana tiene que estar entre 1 y 366 días");
+    windowDays = days;
+  }
+  if ("emergencyFund" in body) {
+    emergency = optionalNumber(body.emergencyFund);
+    if (emergency != null && emergency < 0) fail("El fondo no puede ser negativo");
+  }
+  db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?
+    WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, HOUSEHOLD_ID);
+  if ("householdName" in body) {
+    const name = String(body.householdName || "").trim();
+    if (!name) fail("El hogar necesita un nombre");
+    db.prepare("UPDATE household SET name = ? WHERE id = ?").run(name, HOUSEHOLD_ID);
+  }
+  sendState(req, res);
+});
+
+app.post("/api/debts", (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  if (!name) fail("Escribe el nombre de la deuda");
+  const exists = db.prepare("SELECT id FROM debt WHERE household_id = ? AND name = ?").get(HOUSEHOLD_ID, name);
+  if (exists) fail("Ya existe una deuda con ese nombre");
+  const next = db.prepare("SELECT COALESCE(MAX(source_row), 17) + 1 AS row, COALESCE(MAX(sort_order), 0) + 1 AS sort FROM debt WHERE household_id = ?").get(HOUSEHOLD_ID);
+  db.prepare(`INSERT INTO debt (household_id, name, source_row, sort_order) VALUES (?, ?, ?, ?)`).run(HOUSEHOLD_ID, name, next.row, next.sort);
+  sendState(req, res);
+});
+
+app.patch("/api/debts/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const debt = db.prepare("SELECT * FROM debt WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!debt) fail("No encontré esa deuda", 404);
+  const body = req.body || {};
+  const next = {
+    name: debt.name,
+    debt_type: debt.debt_type,
+    original_balance: debt.original_balance,
+    current_balance: debt.current_balance,
+    apr: debt.apr,
+    min_payment: debt.min_payment,
+    due_day: debt.due_day,
+    status: debt.status,
+    notes: debt.notes,
+    in_collection: debt.in_collection,
+    collector: debt.collector,
+    collection_date: debt.collection_date,
+    settlement_offer: debt.settlement_offer,
+    settlement_deadline: debt.settlement_deadline,
+    decision: debt.decision,
+  };
+  if ("name" in body) {
+    const name = String(body.name || "").trim();
+    if (!name) fail("El nombre no puede quedar vacío");
+    const exists = db.prepare("SELECT id FROM debt WHERE household_id = ? AND name = ? AND id != ?").get(HOUSEHOLD_ID, name, id);
+    if (exists) fail("Ya existe una deuda con ese nombre");
+    if (name !== debt.name) renameUses(debt.name, name);
+    next.name = name;
+  }
+  if ("debtType" in body) next.debt_type = optionalText(body.debtType);
+  if ("originalBalance" in body) next.original_balance = optionalNumber(body.originalBalance);
+  if ("currentBalance" in body) next.current_balance = optionalNumber(body.currentBalance);
+  if ("apr" in body) next.apr = optionalNumber(body.apr);
+  if ("minPayment" in body) next.min_payment = optionalNumber(body.minPayment);
+  if ("dueDay" in body) next.due_day = optionalDay(body.dueDay);
+  if ("status" in body) next.status = optionalText(body.status);
+  if ("notes" in body) next.notes = optionalText(body.notes);
+  if ("inCollection" in body) {
+    if (isEmpty(body.inCollection)) next.in_collection = null;
+    else if (!["No", "Sí"].includes(body.inCollection)) fail("En colección usa Sí o No");
+    else next.in_collection = body.inCollection;
+  }
+  if ("collector" in body) next.collector = optionalText(body.collector);
+  if ("collectionDate" in body) next.collection_date = optionalDate(body.collectionDate);
+  if ("settlementOffer" in body) next.settlement_offer = optionalNumber(body.settlementOffer);
+  if ("settlementDeadline" in body) next.settlement_deadline = optionalDate(body.settlementDeadline);
+  if ("decision" in body) next.decision = optionalText(body.decision);
+  db.prepare(`UPDATE debt SET name=?, debt_type=?, original_balance=?, current_balance=?, apr=?, min_payment=?, due_day=?,
+    status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?
+    WHERE id=?`).run(
+    next.name, next.debt_type, next.original_balance, next.current_balance, next.apr, next.min_payment, next.due_day,
+    next.status, next.notes, next.in_collection, next.collector, next.collection_date, next.settlement_offer,
+    next.settlement_deadline, next.decision, id,
+  );
+  sendState(req, res);
+});
+
+app.delete("/api/debts/:id", (req, res) => {
+  db.prepare("DELETE FROM debt WHERE id = ? AND household_id = ?").run(Number(req.params.id), HOUSEHOLD_ID);
+  sendState(req, res);
+});
+
+app.post("/api/categories", (req, res) => {
+  const group = req.body?.group;
+  const name = String(req.body?.name || "").trim();
+  if (!GROUPS.has(group)) fail("Grupo de categoría no válido");
+  if (!name) fail("Escribe el nombre");
+  const exists = db.prepare("SELECT id FROM category WHERE household_id = ? AND grp = ? AND name = ?").get(HOUSEHOLD_ID, group, name);
+  if (exists) fail("Esa categoría ya existe");
+  const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM category WHERE household_id = ? AND grp = ?").get(HOUSEHOLD_ID, group).n;
+  db.prepare("INSERT INTO category (household_id, grp, name, sort_order) VALUES (?, ?, ?, ?)").run(HOUSEHOLD_ID, group, name, sort);
+  sendState(req, res);
+});
+
+app.patch("/api/categories/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const category = db.prepare("SELECT * FROM category WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!category) fail("No encontré esa categoría", 404);
+  const name = String(req.body?.name || "").trim();
+  if (!name) fail("El nombre no puede quedar vacío");
+  if (name !== category.name) {
+    const exists = db.prepare("SELECT id FROM category WHERE household_id = ? AND grp = ? AND name = ? AND id != ?").get(HOUSEHOLD_ID, category.grp, name, id);
+    if (exists) fail("Esa categoría ya existe");
+    if (category.grp === "metodo") {
+      db.prepare("UPDATE txn SET method = ? WHERE household_id = ? AND method = ?").run(name, HOUSEHOLD_ID, category.name);
+    } else {
+      renameUses(category.name, name, { section: category.grp });
+    }
+  }
+  db.prepare("UPDATE category SET name = ? WHERE id = ?").run(name, id);
+  sendState(req, res);
+});
+
+app.delete("/api/categories/:id", (req, res) => {
+  db.prepare("DELETE FROM category WHERE id = ? AND household_id = ?").run(Number(req.params.id), HOUSEHOLD_ID);
+  sendState(req, res);
+});
+
+app.post("/api/budget", (req, res) => {
+  const group = req.body?.group;
+  const name = String(req.body?.name || "").trim();
+  if (!BUDGET_GROUPS.has(group)) fail("Grupo de presupuesto no válido");
+  if (!name) fail("Escribe la categoría");
+  const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM budget_line WHERE household_id = ? AND grp = ?").get(HOUSEHOLD_ID, group).n;
+  db.prepare("INSERT INTO budget_line (household_id, grp, name, monthly_amount, due_day, sort_order) VALUES (?, ?, ?, ?, ?, ?)").run(
+    HOUSEHOLD_ID, group, name, optionalNumber(req.body?.monthlyAmount), group === "fijo" ? optionalDay(req.body?.dueDay) : null, sort,
+  );
+  sendState(req, res);
+});
+
+app.patch("/api/budget/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const line = db.prepare("SELECT * FROM budget_line WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!line) fail("No encontré esa línea", 404);
+  const name = "name" in (req.body || {}) ? String(req.body.name || "").trim() : line.name;
+  if (!name) fail("La categoría no puede quedar vacía");
+  const amount = "monthlyAmount" in (req.body || {}) ? optionalNumber(req.body.monthlyAmount) : line.monthly_amount;
+  const due = line.grp === "fijo" && "dueDay" in (req.body || {}) ? optionalDay(req.body.dueDay) : line.due_day;
+  db.prepare("UPDATE budget_line SET name = ?, monthly_amount = ?, due_day = ? WHERE id = ?").run(name, amount, due, id);
+  sendState(req, res);
+});
+
+app.delete("/api/budget/:id", (req, res) => {
+  db.prepare("DELETE FROM budget_line WHERE id = ? AND household_id = ?").run(Number(req.params.id), HOUSEHOLD_ID);
+  sendState(req, res);
+});
+
+app.post("/api/months", (req, res) => {
+  const year = Number(req.body?.year);
+  const month = Number(req.body?.month);
+  const kind = req.body?.kind === "history" ? "history" : "plan";
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) fail("Año no válido");
+  if (!Number.isInteger(month) || month < 1 || month > 12) fail("Mes no válido");
+  const label = kind === "history" ? `Hist ${monthLabel(year, month)}` : monthLabel(year, month);
+  const exists = db.prepare("SELECT id FROM month WHERE household_id = ? AND label = ?").get(HOUSEHOLD_ID, label);
+  if (exists) fail("Ese mes ya existe");
+  const sort = year * 100 + month + (kind === "history" ? 100000 : 0);
+  const info = db.prepare("INSERT INTO month (household_id, label, year, month, kind, sort_order) VALUES (?, ?, ?, ?, ?, ?)").run(
+    HOUSEHOLD_ID, label, year, month, kind, sort,
+  );
+  res.json({ ...statePayload(), createdMonthId: Number(info.lastInsertRowid) });
+});
+
+app.delete("/api/months/:id", (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare("DELETE FROM txn WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  db.prepare("DELETE FROM month WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  sendState(req, res);
+});
+
+app.post("/api/txns", (req, res) => {
+  const monthId = Number(req.body?.monthId);
+  const week = Number(req.body?.week);
+  const section = req.body?.section;
+  const month = db.prepare("SELECT id FROM month WHERE id = ? AND household_id = ?").get(monthId, HOUSEHOLD_ID);
+  if (!month) fail("Mes no válido");
+  if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+  if (!SECTIONS.has(section)) fail("Sección no válida");
+  const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = ?").get(monthId, week, section).n;
+  db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    HOUSEHOLD_ID, monthId, week, section,
+    optionalText(req.body?.name),
+    optionalDate(req.body?.date),
+    optionalNumber(req.body?.amount),
+    optionalText(req.body?.notes),
+    req.body?.paid ? 1 : null,
+    optionalText(req.body?.method),
+    sort,
+  );
+  sendState(req, res);
+});
+
+app.patch("/api/txns/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const txn = db.prepare("SELECT * FROM txn WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!txn) fail("No encontré ese movimiento", 404);
+  const body = req.body || {};
+  const week = "week" in body ? Number(body.week) : txn.week;
+  if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+  db.prepare(`UPDATE txn SET week=?, name=?, txn_date=?, amount=?, notes=?, paid=?, method=? WHERE id=?`).run(
+    week,
+    "name" in body ? optionalText(body.name) : txn.name,
+    "date" in body ? optionalDate(body.date) : txn.txn_date,
+    "amount" in body ? optionalNumber(body.amount) : txn.amount,
+    "notes" in body ? optionalText(body.notes) : txn.notes,
+    "paid" in body ? (body.paid ? 1 : null) : txn.paid,
+    "method" in body ? optionalText(body.method) : txn.method,
+    id,
+  );
+  sendState(req, res);
+});
+
+app.delete("/api/txns/:id", (req, res) => {
+  db.prepare("DELETE FROM txn WHERE id = ? AND household_id = ?").run(Number(req.params.id), HOUSEHOLD_ID);
+  sendState(req, res);
+});
+
+app.post("/api/payments", (req, res) => {
+  const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM manual_payment WHERE household_id = ?").get(HOUSEHOLD_ID).n;
+  db.prepare("INSERT INTO manual_payment (household_id, debt_name, pay_date, amount, notes, sort_order) VALUES (?, ?, ?, ?, ?, ?)").run(
+    HOUSEHOLD_ID,
+    optionalText(req.body?.debtName),
+    optionalDate(req.body?.date),
+    optionalNumber(req.body?.amount),
+    optionalText(req.body?.notes),
+    sort,
+  );
+  sendState(req, res);
+});
+
+app.patch("/api/payments/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const payment = db.prepare("SELECT * FROM manual_payment WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!payment) fail("No encontré ese pago", 404);
+  const body = req.body || {};
+  db.prepare("UPDATE manual_payment SET debt_name=?, pay_date=?, amount=?, notes=? WHERE id=?").run(
+    "debtName" in body ? optionalText(body.debtName) : payment.debt_name,
+    "date" in body ? optionalDate(body.date) : payment.pay_date,
+    "amount" in body ? optionalNumber(body.amount) : payment.amount,
+    "notes" in body ? optionalText(body.notes) : payment.notes,
+    id,
+  );
+  sendState(req, res);
+});
+
+app.delete("/api/payments/:id", (req, res) => {
+  db.prepare("DELETE FROM manual_payment WHERE id = ? AND household_id = ?").run(Number(req.params.id), HOUSEHOLD_ID);
+  sendState(req, res);
+});
+
+app.get("/api/export.xlsx", async (_req, res, next) => {
+  try {
+    const buffer = await buildWorkbook(statePayload());
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", "attachment; filename=\"panel-financiero.xlsx\"");
+    res.send(buffer);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/export.json", (_req, res) => {
+  const model = loadModel(db);
+  res.setHeader("Content-Disposition", "attachment; filename=\"panel-financiero.json\"");
+  res.json(model);
+});
+
+const dist = path.join(root, "dist");
+app.use(express.static(dist));
+app.use((req, res, next) => {
+  if (req.method !== "GET" || req.path.startsWith("/api")) return next();
+  res.sendFile(path.join(dist, "index.html"), (error) => {
+    if (error) next();
+  });
+});
+
+app.use((req, res) => {
+  if (req.path.startsWith("/api")) res.status(404).json({ error: "No encontrado" });
+  else res.status(404).type("text").send("No encontrado");
+});
+
+app.use((error, _req, res, _next) => {
+  const status = error.status || 500;
+  if (status >= 500) console.error(error);
+  res.status(status).json({ error: error.message || "Error" });
+});
+
+const port = Number(process.env.PORT || 8787);
+app.listen(port, "0.0.0.0", () => {
+  console.log(`Panel financiero en http://127.0.0.1:${port}`);
+});

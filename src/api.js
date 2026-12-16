@@ -1,0 +1,40 @@
+async function request(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    body: options.body == null ? undefined : JSON.stringify(options.body),
+  });
+  const text = await response.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { error: text };
+    }
+  }
+  if (!response.ok) throw new Error(data?.error || "No se pudo guardar");
+  return data;
+}
+
+export const api = {
+  state: () => request("/api/state"),
+  patchSettings: (body) => request("/api/settings", { method: "PATCH", body }),
+  createDebt: (body) => request("/api/debts", { method: "POST", body }),
+  patchDebt: (id, body) => request(`/api/debts/${id}`, { method: "PATCH", body }),
+  deleteDebt: (id) => request(`/api/debts/${id}`, { method: "DELETE" }),
+  createCategory: (body) => request("/api/categories", { method: "POST", body }),
+  patchCategory: (id, body) => request(`/api/categories/${id}`, { method: "PATCH", body }),
+  deleteCategory: (id) => request(`/api/categories/${id}`, { method: "DELETE" }),
+  createBudget: (body) => request("/api/budget", { method: "POST", body }),
+  patchBudget: (id, body) => request(`/api/budget/${id}`, { method: "PATCH", body }),
+  deleteBudget: (id) => request(`/api/budget/${id}`, { method: "DELETE" }),
+  createMonth: (body) => request("/api/months", { method: "POST", body }),
+  deleteMonth: (id) => request(`/api/months/${id}`, { method: "DELETE" }),
+  createTxn: (body) => request("/api/txns", { method: "POST", body }),
+  patchTxn: (id, body) => request(`/api/txns/${id}`, { method: "PATCH", body }),
+  deleteTxn: (id) => request(`/api/txns/${id}`, { method: "DELETE" }),
+  createPayment: (body) => request("/api/payments", { method: "POST", body }),
+  patchPayment: (id, body) => request(`/api/payments/${id}`, { method: "PATCH", body }),
+  deletePayment: (id) => request(`/api/payments/${id}`, { method: "DELETE" }),
+};

@@ -1,0 +1,110 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { compute, monthsIfConstantPayment, roundHalfAway } from "./finance.js";
+import { openDb, loadModel } from "./db.js";
+
+const dbFile = path.join(os.tmpdir(), `panel-verify-${process.pid}.db`);
+fs.rmSync(dbFile, { force: true });
+process.env.DB_PATH = dbFile;
+
+const failures = [];
+function check(name, actual, expected) {
+  const ok = Object.is(actual, expected) || (typeof expected === "number" && typeof actual === "number" && Math.abs(actual - expected) < 1e-6);
+  if (!ok) failures.push(`${name}: expected ${expected}, got ${actual}`);
+  else console.log(`ok  ${name}`);
+}
+
+const db = openDb(dbFile);
+const model = loadModel(db);
+const today = new Date(2026, 11, 16);
+const state = compute(model, today);
+
+check("active month", state.activeMonth?.label, "Dic-2026");
+check("debt total", state.debts.totalBalance, 30129.16);
+check("debt total rounded", roundHalfAway(state.debts.totalBalance, 0), 30129);
+check("minimums", state.debts.totalMin, 1285.71);
+check("minimums rounded", roundHalfAway(state.debts.totalMin, 0), 1286);
+check("apr rounded", roundHalfAway(state.debts.weightedApr * 100, 1), 19.4);
+check("interest month rounded", roundHalfAway(state.debts.interestMonth, 0), 486);
+check("total paid", state.debts.totalPaid, 845);
+check("carro paid", state.debts.rows.find((d) => d.name === "Carro").totalPaid, 650);
+check("incomplete", state.debts.incomplete, 6);
+check("highest apr", state.debts.highest.name, "Affirm 2");
+check("smallest", state.debts.smallest.name, "Affirm 3");
+check("collections", state.debts.collections.count, 0);
+check("sim months", state.simulator.months, 30);
+check("sim free", state.simulator.freeLabel, "Jun-2029");
+check("sim interest", roundHalfAway(state.simulator.interest, 0), 8146);
+check("min interest", roundHalfAway(state.simulator.minimumInterest, 0), 18647);
+check("savings", roundHalfAway(state.simulator.savings, 0), 10501);
+check("min months label", state.simulator.minimumMonthsLabel, "No se liquida (30+ años)");
+check("months saved blank", state.simulator.monthsSaved, null);
+check("start", state.simulator.startLabel, "Ene-2027");
+check("simulated count", state.simulator.count, 8);
+check("without balance", state.simulator.withoutBalance.length, 4);
+check("upcoming sum", state.upcoming.sumAll, 1065.71);
+check("upcoming 15", state.upcoming.sum15, 0);
+check("upcoming 7", state.upcoming.count7, 0);
+check("upcoming rows", state.upcoming.rows.length, 6);
+check("first upcoming", state.upcoming.rows[0].name, "Carro");
+check("income zero", state.dashboard.income, 0);
+check("budget fixed", state.budget.fijo.amount, 1971);
+check("no income alert", state.alerts[6].count, 1);
+check("incomplete alert", state.alerts[5].count, 6);
+check("over income alert", state.alerts[7].count, 0);
+check("flow alert detail", state.alerts[7].detail, "Gastas menos de lo que entra");
+
+const byName = Object.fromEntries(state.simulator.rows.map((row) => [row.name, row]));
+check("affirm3 month", byName["Affirm 3"].payoff, 4);
+check("affirm3 interest", roundHalfAway(byName["Affirm 3"].interest, 0), 8);
+check("affirm2 interest", roundHalfAway(byName["Affirm 2"].interest, 0), 13);
+check("affirm1 month", byName["Affirm 1"].payoff, 5);
+check("affirm1 interest", roundHalfAway(byName["Affirm 1"].interest, 0), 64);
+check("cap1 month", byName["Capital one 1"].payoff, 4);
+check("carro month", byName.Carro.payoff, 30);
+check("carro interest", roundHalfAway(byName.Carro.interest, 0), 7991);
+check("carro min month", byName.Carro.minimumPayoff, 70);
+check("carro min interest", roundHalfAway(byName.Carro.minimumInterest, 0), 18336);
+check("carro min label", byName.Carro.minimumPayoffLabel, "Oct-2032");
+check("geico min", byName.Geico.minimumPayoff, null);
+check("lack month", byName.Lackawanna.payoff, 12);
+check("lack label", byName.Lackawanna.payoffLabel, "Dic-2027");
+check("order", state.simulator.rows.map((row) => row.name).join("|"), "Affirm 3|Affirm 2|Affirm 1|Capital one 1|Capital one 2|Carro|Geico|Lackawanna");
+
+const sep = state.annual.history.find((row) => row.label === "Hist Sep-2026");
+const oct = state.annual.history.find((row) => row.label === "Hist Oct-2026");
+check("sep income", sep.ingreso, 1960);
+check("sep fixed via flow parts", sep.spent, 825 + 340 + 195);
+check("sep savings", sep.ahorro, 125);
+check("sep flow", sep.flow, 475);
+check("oct income", oct.ingreso, 520);
+check("oct flow", oct.flow, 120);
+check("plan months", state.annual.rows.length, 12);
+check("plan with data", state.annual.average.months, 0);
+check("ytd income", state.annual.ytd.ingreso, 0);
+check("elapsed", state.kpis.elapsed, 16);
+check("remaining", state.kpis.remaining, 16);
+check("daily budget", state.kpis.dailyBudget, 1971 / 16);
+check("suggestions", state.suggestions.length, 3);
+
+const snow = compute({ ...model, settings: { ...model.settings, strategy: "Bola de nieve" } }, today);
+check("snow months", snow.simulator.months, 31);
+check("snow interest", roundHalfAway(snow.simulator.interest, 0), 8553);
+
+const closed = monthsIfConstantPayment(24873.16, 0.21, 621);
+check("closed form carro near 69.6", Math.abs(closed - 69.59) < 0.05, true);
+
+const extra = compute({ ...model, settings: { ...model.settings, extraPayment: 200 } }, today);
+if (!(extra.simulator.months < 30)) failures.push(`extra payment should shorten payoff, got ${extra.simulator.months}`);
+else console.log(`ok  extra 200 months ${extra.simulator.months}`);
+
+if (failures.length) {
+  console.error("\nFAILED");
+  for (const failure of failures) console.error("  " + failure);
+  process.exit(1);
+}
+console.log("\nAll checks passed");
+fs.rmSync(dbFile, { force: true });
+fs.rmSync(`${dbFile}-wal`, { force: true });
+fs.rmSync(`${dbFile}-shm`, { force: true });

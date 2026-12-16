@@ -1,0 +1,58 @@
+import { useState } from "react";
+import { api } from "../api";
+import { Edit } from "../ui";
+
+const GROUPS = [
+  ["fijo", "Gastos fijos"],
+  ["variable", "Gastos variables"],
+  ["ahorro", "Ahorro"],
+  ["ingreso", "Fuentes de ingreso"],
+  ["metodo", "Métodos de pago"],
+];
+
+export default function Categorias({ state, save }) {
+  return (
+    <main>
+      <h1>Categorías</h1>
+      <p className="sub">Estos nombres alimentan las listas del mes y del presupuesto. Al renombrar, se actualizan los movimientos de ese grupo que usaban el nombre anterior.</p>
+      <div className="cols">
+        {GROUPS.map(([group, title]) => (
+          <Column key={group} group={group} title={title} state={state} save={save} />
+        ))}
+      </div>
+      <h2>Pago de deuda</h2>
+      <p className="hint">Sale de la lista de deudas. Para cambiar un nombre, edítalo en Deudas.</p>
+      <ul>
+        {state.debts.rows.map((debt) => <li key={debt.id}>{debt.name}</li>)}
+      </ul>
+    </main>
+  );
+}
+
+function Column({ group, title, state, save }) {
+  const [name, setName] = useState("");
+  const rows = state.categories.filter((category) => category.group === group);
+  return (
+    <section className="col">
+      <h3>{title}</h3>
+      <div className="stack">
+        {rows.map((category) => (
+          <div className="inline" key={category.id}>
+            <Edit label={title} value={category.name} onSave={(value) => save(() => api.patchCategory(category.id, { name: value }))} />
+            <button className="danger" type="button" onClick={() => save(() => api.deleteCategory(category.id))}>×</button>
+          </div>
+        ))}
+      </div>
+      <form className="add-form" onSubmit={(event) => {
+        event.preventDefault();
+        const next = name.trim();
+        if (!next) return;
+        setName("");
+        save(() => api.createCategory({ group, name: next }));
+      }}>
+        <input className="edit" aria-label={`Nueva categoría de ${title}`} placeholder="Agregar" value={name} onChange={(event) => setName(event.target.value)} />
+        <button type="submit">+</button>
+      </form>
+    </section>
+  );
+}

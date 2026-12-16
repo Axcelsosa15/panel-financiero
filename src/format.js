@@ -1,0 +1,64 @@
+export function roundHalfAway(value, digits = 0) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  const factor = 10 ** digits;
+  const sign = number < 0 ? -1 : 1;
+  return (sign * Math.floor(Math.abs(number) * factor + 0.5 + 1e-8)) / factor;
+}
+
+export function money(value, { dashZero = false, digits } = {}) {
+  if (value == null || value === "" || Number.isNaN(Number(value))) return "—";
+  const number = Number(value);
+  const autoDigits = Math.abs(number - Math.round(number)) > 0.001 ? 2 : 0;
+  const places = digits ?? autoDigits;
+  const rounded = roundHalfAway(number, places);
+  if (dashZero && rounded === 0) return "—";
+  return rounded.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: places,
+    maximumFractionDigits: places,
+  });
+}
+
+export function moneyWhole(value, dashZero = false) {
+  return money(value, { dashZero, digits: 0 });
+}
+
+export function pct(value, digits = 1) {
+  if (value == null || Number.isNaN(Number(value))) return "—";
+  return `${roundHalfAway(Number(value) * 100, digits).toLocaleString("en-US", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })}%`;
+}
+
+export function fecha(iso) {
+  if (!iso) return "—";
+  const [year, month, day] = String(iso).split("-");
+  if (!day) return iso;
+  return `${day}/${month}/${year}`;
+}
+
+export function fechaCorta(iso) {
+  if (!iso) return "";
+  const [, month, day] = String(iso).split("-");
+  const names = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  return `${Number(day)} ${names[Number(month) - 1]}`;
+}
+
+export function inputNumber(value) {
+  if (value == null || value === "") return "";
+  const rounded = roundHalfAway(Number(value), 2);
+  return String(rounded);
+}
+
+export function aprInput(value) {
+  if (value == null || value === "") return "";
+  const percent = roundHalfAway(Number(value) * 100, 4);
+  return String(percent);
+}
+
+export function hoy(iso) {
+  return fecha(iso);
+}

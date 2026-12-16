@@ -1,0 +1,53 @@
+import { api } from "../api";
+import { Edit } from "../ui";
+
+export default function Ayuda({ state, save }) {
+  const gaps = [];
+  const incomplete = state.debts.rows.filter((debt) => debt.incomplete);
+  if (incomplete.length) gaps.push(`Deudas incompletas: ${incomplete.map((debt) => debt.name).join(", ")}. Falta balance, APR, pago mínimo o día límite.`);
+  const noDue = state.budget.fijo.lines.filter((line) => line.dueDay == null);
+  if (noDue.length) gaps.push(`Gastos fijos sin día de pago: ${noDue.map((line) => line.name).join(", ")}.`);
+  for (const [group, title] of [["variable", "variables"], ["ahorro", "ahorro"], ["deuda", "pago de deuda"]]) {
+    if (state.budget[group].lines.length === 0) gaps.push(`El presupuesto de ${title} está vacío.`);
+  }
+  if (state.settings.emergencyFund == null) gaps.push("El fondo de emergencia está vacío. Se llena en Detalle.");
+  if (state.dashboard.income === 0) gaps.push(`El mes en uso (${state.activeMonth?.label || "—"}) todavía no tiene ingresos.`);
+
+  return (
+    <main className="help">
+      <h1>Cómo usar</h1>
+      <p>Lo amarillo se edita. Lo demás se calcula. No hay fórmulas que tocar.</p>
+      <ol>
+        <li>En <a href="#/deudas">Deudas</a> llena balance actual, APR, pago mínimo y día límite. El APR se escribe en por ciento: 21 es 21%.</li>
+        <li>En <a href="#/mes">Mes</a> anota ingresos, gastos, ahorro y pagos. El nombre tiene que coincidir con la deuda o la categoría para que sume.</li>
+        <li>En <a href="#/presupuesto">Presupuesto</a> pon el monto mensual. En fijos, el día de pago entra a Próximos pagos.</li>
+        <li>En <a href="#/simulador">Simulador</a> cambia el pago extra y la estrategia. Avalancha ataca el APR más alto. Bola de nieve ataca el balance más chico.</li>
+        <li>AUTO en Resumen es el mes de hoy. El historial no se elige ahí: se abre desde Mes o Resumen anual.</li>
+      </ol>
+      <h2>Qué falta por llenar</h2>
+      {gaps.length === 0 ? <p className="suggest good">No hay huecos pendientes.</p> : gaps.map((gap) => <p key={gap} className="suggest">{gap}</p>)}
+      <h2>Reglas que vienen del libro</h2>
+      <ul>
+        <li>Un pago cuenta para una deuda si el nombre es exactamente el mismo, en cualquier sección del mes y también en el historial.</li>
+        <li>Por eso el carro de septiembre y octubre, anotado como gasto fijo, entra en el total pagado.</li>
+        <li>Si renombras una categoría de gastos fijos, solo se renombran los movimientos de esa sección. El total de la deuda no se mueve con ese cambio. Para renombrar la deuda, hazlo en Deudas: ahí sí viajan todos los movimientos con ese nombre.</li>
+        <li>El registro de pagos sueltos suma otra vez. Úsalo solo si el pago no está en ningún mes.</li>
+        <li>Si el pago del mes no cubre el interés, esa deuda no baja.</li>
+        <li>El simulador empieza el día 1 del mes siguiente y reparte el extra después de los mínimos. Un mínimo que sobra, porque la deuda ya se pagó, pasa a la siguiente.</li>
+        <li>Pagando solo el mínimo, ese sobrante no se reasigna. Una deuda sin pago mínimo no se liquida.</li>
+      </ul>
+      <h2>Este hogar</h2>
+      <div className="month-row">
+        <span>Nombre</span>
+        <span style={{ width: 220 }}>
+          <Edit label="Nombre del hogar" value={state.household.name} onSave={(value) => save(() => api.patchSettings({ householdName: value }))} />
+        </span>
+      </div>
+      <p>Esta versión es de un solo hogar en este servidor, sin cuentas ni cobro. Los datos quedan en la base local y cada tabla ya lleva el hogar, para poder separar cuentas más adelante.</p>
+      <div className="gap">
+        <a className="button" href="/api/export.xlsx">Descargar Excel</a>
+        <a className="button ghost" href="/api/export.json">Descargar JSON</a>
+      </div>
+    </main>
+  );
+}
