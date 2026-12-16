@@ -224,8 +224,9 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      await action();
+      const result = await action();
       await reload();
+      return result;
     } catch (saveError) {
       setError(saveError.message || "No se pudo guardar");
       throw saveError;
