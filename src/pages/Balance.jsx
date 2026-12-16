@@ -1,4 +1,5 @@
 import { money } from "../format";
+import EmptyState from "../EmptyState";
 
 export default function Balance({ state }) {
   const bal = state.balance || {
@@ -12,13 +13,32 @@ export default function Balance({ state }) {
   const accounts = state.accounts?.rows || [];
   const investments = state.investments?.rows || [];
   const debts = state.debts?.rows || [];
+  const goals = state.investments?.goals?.rows || [];
+  const bare = accounts.length === 0 && investments.length === 0 && debts.length === 0;
+
+  const parts = [
+    { id: "liquid", label: "Líquido", value: Math.max(0, Number(bal.liquid) || 0), color: "#176485" },
+    { id: "inv", label: "Inversiones", value: Math.max(0, Number(bal.investments) || 0), color: "#1a7344" },
+    { id: "debt", label: "Deudas", value: Math.max(0, Number(bal.debts) || 0), color: "#8f2f12" },
+  ];
+  const compositionTotal = parts.reduce((sum, part) => sum + part.value, 0);
 
   return (
     <main>
       <h1>Balance de todo</h1>
       <p className="sub">
         Una sola vista de patrimonio: líquido + inversiones − deudas. El flujo del mes sigue en Resumen.
+        Usa <kbd className="kbd">Ctrl</kbd>/<kbd className="kbd">⌘</kbd><kbd className="kbd">K</kbd> para saltar rápido.
       </p>
+
+      {bare ? (
+        <EmptyState
+          title="Todavía no hay patrimonio que sumar"
+          body="Empieza por una cuenta líquida o una posición. El neto aparece cuando hay saldos."
+          actionHref="#/cuentas"
+          actionLabel="Agregar cuenta"
+        />
+      ) : null}
 
       <section className="kpis" aria-label="Patrimonio">
         <article className="kpi">
@@ -43,6 +63,57 @@ export default function Balance({ state }) {
         </article>
       </section>
 
+      {compositionTotal > 0 ? (
+        <section className="panel composition" aria-label="Composición">
+          <h2 className="composition-title">Composición</h2>
+          <div className="composition-bar" role="img" aria-label="Barras de líquido, inversiones y deudas">
+            {parts.filter((part) => part.value > 0).map((part) => (
+              <span
+                key={part.id}
+                className="composition-segment"
+                style={{
+                  width: `${(part.value / compositionTotal) * 100}%`,
+                  background: part.color,
+                }}
+                title={`${part.label}: ${money(part.value)}`}
+              />
+            ))}
+          </div>
+          <ul className="composition-legend">
+            {parts.map((part) => (
+              <li key={part.id}>
+                <i style={{ background: part.color }} />
+                {part.label}
+                <strong>{money(part.value)}</strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {goals.length > 0 ? (
+        <section className="panel goals-strip" aria-label="Metas de inversión">
+          <h2 className="composition-title">Metas</h2>
+          <ul className="goals-strip-list">
+            {goals.slice(0, 4).map((goal) => {
+              const pct = Math.min(100, Math.max(0, (goal.progressPct || 0) * 100));
+              return (
+                <li key={goal.id}>
+                  <div className="goals-strip-row">
+                    <span>{goal.name}</span>
+                    <span className="muted">{Math.round(pct)}%</span>
+                  </div>
+                  <div className="goal-progress-track">
+                    <span className="goal-progress-bar" style={{ width: `${pct}%` }} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="hint"><a href="#/inversiones">Ver todas en Inversiones</a></p>
+        </section>
+      ) : null}
+
       <section className="stats">
         <article className="kpi">
           <div className="label">Prop firms (neto)</div>
@@ -58,7 +129,12 @@ export default function Balance({ state }) {
 
       <h2>Cuentas</h2>
       {accounts.length === 0 ? (
-        <p className="hint">Sin cuentas. <a href="#/cuentas">Agrega una</a>.</p>
+        <EmptyState
+          title="Sin cuentas líquidas"
+          body="Efectivo, banco o tarjeta para que el líquido del balance tenga sentido."
+          actionHref="#/cuentas"
+          actionLabel="Ir a Cuentas"
+        />
       ) : (
         <div className="table-wrap">
           <table>
@@ -78,7 +154,12 @@ export default function Balance({ state }) {
 
       <h2>Inversiones</h2>
       {investments.length === 0 ? (
-        <p className="hint">Sin posiciones. <a href="#/inversiones">Agrega una</a>.</p>
+        <EmptyState
+          title="Sin posiciones"
+          body="Marca al mercado (amarillo) en Inversiones; no cuenta como ingreso del mes."
+          actionHref="#/inversiones"
+          actionLabel="Ir a Inversiones"
+        />
       ) : (
         <div className="table-wrap">
           <table>

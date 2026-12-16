@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { money } from "../format";
 import { Edit } from "../ui";
+import EmptyState from "../EmptyState";
 
 const KINDS = [
   ["efectivo", "Efectivo"],
@@ -69,7 +70,12 @@ export default function Cuentas({ state, save }) {
       </form>
 
       {accounts.length === 0 ? (
-        <p className="hint">Todavía no hay cuentas. Agrega Banco o Efectivo para registrar transferencias.</p>
+        <EmptyState
+          title="Todavía no hay cuentas"
+          body="Agrega Banco o Efectivo arriba para registrar transferencias y alimentar el Balance."
+          actionHref="#/balance"
+          actionLabel="Ver Balance"
+        />
       ) : (
         <div className="table-wrap table-cards">
           <table>
