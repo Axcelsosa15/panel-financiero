@@ -68,7 +68,7 @@ export default function Paycheck({state}) {
         {plan.warnings.length>0 && <div className="pay-alert" role="alert">
           <strong>Estimación incompleta</strong>
           <p>Revisa los importes o fechas excluidos antes de gastar.</p>
-          {plan.warnings.join(" · ")} <a href="#/deudas">Ver deudas</a>
+          {plan.warnings.join(" · ")} <a href="#/deudas">Ver Pasivos</a>
         </div>}
         {state.accounts.withoutAccount>0 && <p className="pay-alert" role="alert">{state.accounts.withoutAccount} movimientos sin cuenta. No se consideran pagos para el disponible hasta que indiques la cuenta líquida.</p>}
         {plan.error ? <section className="pay-box"><h2>Disponible hasta el cobro</h2><p role="status">{plan.error}</p></section> : <>

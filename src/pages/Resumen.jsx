@@ -206,9 +206,9 @@ export default function Resumen({ state, save }) {
       {bare ? (
         <EmptyState
           title="Empezar"
-          body="Hogar vacío: agrega una deuda o cuenta, o importa un JSON en Guía."
+          body="Hogar vacío: agrega un pasivo o cuenta, o importa un JSON en Guía."
           actionHref="#/deudas"
-          actionLabel="Empezar · deuda"
+          actionLabel="Empezar · Pasivos"
           secondaryHref="#/ayuda#importar"
           secondaryLabel="Importar JSON"
         />

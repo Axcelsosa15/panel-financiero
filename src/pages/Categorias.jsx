@@ -89,8 +89,8 @@ export default function Categorias({ state, save }) {
       <p className="hint">Editar en Pasivos</p>
       {state.debts.rows.length === 0 ? (
         <EmptyState
-          title="Sin deudas en la lista"
-          body="Los nombres de pago a deuda salen de Acreedores."
+          title="Sin pasivos en la lista"
+          body="Los nombres de pago a deuda salen de Pasivos."
           actionHref="#/deudas"
           actionLabel="Ir a Pasivos"
           secondaryHref="#/presupuesto"
