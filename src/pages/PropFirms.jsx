@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { money } from "../format";
 import { Edit } from "../ui";
+import EmptyState from "../EmptyState";
 
 const STATUSES = [
   ["activa", "Activa"],
@@ -82,7 +83,12 @@ export default function PropFirms({ state, save }) {
 
       <h2>Evaluaciones</h2>
       {props.rows.length === 0 ? (
-        <p className="hint">Todavía no hay compras. Agrega la primera evaluación arriba.</p>
+        <EmptyState
+          title="Todavía no hay evaluaciones"
+          body="Registra la primera compra arriba. No altera el flujo del mes hasta que lo anotes también en Mes."
+          actionHref="#/balance"
+          actionLabel="Ver Balance"
+        />
       ) : (
         <div className="table-wrap table-cards">
           <table>

@@ -57,6 +57,7 @@ export default function Ayuda({ state, save }) {
         <li>En <a href="#/presupuesto">Presupuesto</a> pon el monto mensual. En fijos, el día de pago entra a Próximos pagos.</li>
         <li>En <a href="#/simulador">Simulador</a> cambia el pago extra y la estrategia. Avalancha ataca el APR más alto. Bola de nieve ataca el balance más chico.</li>
         <li>AUTO en Resumen es el mes de hoy. El historial no se elige ahí: se abre desde Mes o Resumen anual.</li>
+        <li>Atajos: <kbd className="kbd">Ctrl</kbd>/<kbd className="kbd">⌘</kbd><kbd className="kbd">K</kbd> o <kbd className="kbd">/</kbd> salto rápido · <kbd className="kbd">n</kbd> captura de hoy · <kbd className="kbd">f</kbd> buscar en Mes/Semana/Día. Exporta CSV desde Mes o Balance.</li>
       </ol>
       <h2>Qué falta por llenar</h2>
       {gaps.length === 0 ? <p className="suggest good">No hay huecos pendientes.</p> : gaps.map((gap) => <p key={gap} className="suggest">{gap}</p>)}

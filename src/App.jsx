@@ -240,8 +240,9 @@ export default function App() {
       {editMode ? (
         <div className="edit-banner" role="status">
           <p>
-            Modo edición: reordena u oculta páginas en la barra, y mira los campos amarillos de esta pantalla.
-            Los cambios de la barra se guardan en este navegador.
+            Modo edición: reordena u oculta páginas en la barra (↑ ↓ Ocultar). Los campos amarillos de esta
+            pantalla son editables al salir de este modo. Preferencias de menú: solo en este navegador.
+            <span className="edit-banner-keys"> Esc = Listo</span>
           </p>
           <button type="button" className="ghost" onClick={() => setEditMode(false)}>
             Listo

@@ -1,6 +1,12 @@
 import { money, moneyWhole } from "../format";
 import EmptyState from "../EmptyState";
 import { Legend, LineChart, Sparkline } from "../ui";
+import {
+  balanceAccountsToRows,
+  balanceInvestmentsToRows,
+  downloadCsv,
+  rowsToCsv,
+} from "../csv";
 
 const KIND_LABEL = {
   efectivo: "Efectivo",
@@ -68,6 +74,35 @@ export default function Balance({ state }) {
         Una sola vista de patrimonio: líquido + inversiones − deudas. El flujo del mes sigue en Resumen.
         Usa <kbd className="kbd">Ctrl</kbd>/<kbd className="kbd">⌘</kbd><kbd className="kbd">K</kbd> para saltar rápido.
       </p>
+      <div className="month-row">
+        <button
+          type="button"
+          className="button ghost"
+          onClick={() => {
+            downloadCsv(
+              "balance-cuentas.csv",
+              rowsToCsv(["Cuenta", "Tipo", "Saldo"], balanceAccountsToRows(accounts)),
+            );
+          }}
+        >
+          CSV cuentas
+        </button>
+        <button
+          type="button"
+          className="button ghost"
+          onClick={() => {
+            downloadCsv(
+              "balance-inversiones.csv",
+              rowsToCsv(
+                ["Nombre", "Cuenta", "Clase", "Valor", "Costo"],
+                balanceInvestmentsToRows(investments),
+              ),
+            );
+          }}
+        >
+          CSV inversiones
+        </button>
+      </div>
 
       {bare ? (
         <EmptyState
