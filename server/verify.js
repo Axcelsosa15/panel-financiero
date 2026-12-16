@@ -30,6 +30,15 @@ check("interest month rounded", roundHalfAway(state.debts.interestMonth, 0), 486
 check("total paid", state.debts.totalPaid, 845);
 check("carro paid", state.debts.rows.find((d) => d.name === "Carro").totalPaid, 650);
 check("incomplete", state.debts.incomplete, 6);
+check("overdue count", state.debts.overdueCount, 6);
+check("overdue total", state.debts.overdueTotal, 1065.71);
+const carro = state.debts.rows.find((d) => d.name === "Carro");
+check("carro overdue", carro.overdue, true);
+check("carro days overdue", carro.daysOverdue, 11);
+check("carro overdue amount", carro.overdueAmount, 621);
+check("carro cycle due", carro.cycleDue, "2026-12-05");
+const geico = state.debts.rows.find((d) => d.name === "Geico");
+check("geico not overdue (no due day)", geico.overdue, false);
 check("highest apr", state.debts.highest.name, "Affirm 2");
 check("smallest", state.debts.smallest.name, "Affirm 3");
 check("collections", state.debts.collections.count, 0);
@@ -96,6 +105,37 @@ check("suggestions", state.suggestions.length, 3);
 const snow = compute({ ...model, settings: { ...model.settings, strategy: "Bola de nieve" } }, today);
 check("snow months", snow.simulator.months, 31);
 check("snow interest", roundHalfAway(snow.simulator.interest, 0), 8553);
+
+const carroDebt = model.debts.find((d) => d.name === "Carro");
+const paidCarro = compute({
+  ...model,
+  txns: [
+    ...model.txns,
+    {
+      id: 91001,
+      monthId: model.months.find((month) => month.label === "Dic-2026").id,
+      week: 1,
+      section: "deuda",
+      name: "Carro",
+      date: "2026-12-04",
+      amount: carroDebt.minPayment,
+      notes: null,
+      paid: null,
+      method: null,
+      sortOrder: 1,
+      accountId: null,
+      transferGroupId: null,
+      transferLeg: null,
+    },
+  ],
+}, today);
+const carroPaidRow = paidCarro.debts.rows.find((d) => d.name === "Carro");
+check("carro paid clears overdue", carroPaidRow.overdue, false);
+check("overdue count after carro pay", paidCarro.debts.overdueCount, 5);
+
+const beforeDue = compute(model, new Date(2026, 11, 3));
+check("before due day not overdue", beforeDue.debts.rows.find((d) => d.name === "Carro").overdue, false);
+check("before due overdue count", beforeDue.debts.overdueCount, 0);
 
 const closed = monthsIfConstantPayment(24873.16, 0.21, 621);
 check("closed form carro near 69.6", Math.abs(closed - 69.59) < 0.05, true);

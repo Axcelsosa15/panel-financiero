@@ -129,6 +129,56 @@ function nextDue(today, dueDay) {
   return new Date(year, month + 1, Math.min(day, dimNext));
 }
 
+/** Due date in the calendar month of `today` (clamped to month length). */
+function cycleDue(today, dueDay) {
+  if (isBlank(dueDay)) return null;
+  const day = Number(dueDay);
+  if (!day) return null;
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  const dim = new Date(year, month + 1, 0).getDate();
+  return new Date(year, month, Math.min(day, dim));
+}
+
+/**
+ * Atrasado: past this month's due day, balance still open, and unpaid / under minimum.
+ * Amount = remaining minimum for the cycle (null when no mínimo).
+ */
+function debtOverdue({ today, dueDay, balance, minPayment, paidInCycle }) {
+  const due = cycleDue(today, dueDay);
+  if (!due) {
+    return { overdue: false, daysOverdue: null, overdueAmount: null, cycleDue: null };
+  }
+  if (!isBlank(balance) && Number(balance) <= 0) {
+    return { overdue: false, daysOverdue: null, overdueAmount: null, cycleDue: due };
+  }
+  if (today <= due) {
+    return { overdue: false, daysOverdue: null, overdueAmount: null, cycleDue: due };
+  }
+  const paid = num(paidInCycle);
+  if (isBlank(minPayment)) {
+    if (paid > 0) {
+      return { overdue: false, daysOverdue: null, overdueAmount: null, cycleDue: due };
+    }
+    return {
+      overdue: true,
+      daysOverdue: daysBetween(due, today),
+      overdueAmount: null,
+      cycleDue: due,
+    };
+  }
+  const min = Number(minPayment);
+  if (min === 0 ? paid > 0 : paid >= min) {
+    return { overdue: false, daysOverdue: null, overdueAmount: null, cycleDue: due };
+  }
+  return {
+    overdue: true,
+    daysOverdue: daysBetween(due, today),
+    overdueAmount: Math.max(0, min - paid),
+    cycleDue: due,
+  };
+}
+
 function ranks(items, valueOf, descending) {
   const scored = items
     .map((item, index) => ({ index, value: valueOf(item) }))
@@ -692,6 +742,20 @@ export function compute(model, todayInput) {
       projectedInterest = num(debt.apr) === 0 ? 0 : num(paymentThisMonth) * monthsToPayoff - Number(debt.currentBalance);
     }
     const incomplete = Boolean(debt.name) && [debt.currentBalance, debt.apr, debt.minPayment, debt.dueDay].some(isBlank);
+    const cycle = debt.name ? cycleDue(today, debt.dueDay) : null;
+    const cycleMonth = cycle
+      ? months.find((month) => month.year === cycle.getFullYear() && month.month === cycle.getMonth() + 1)
+      : null;
+    const paidInCycle = debt.name && cycle ? (cycleMonth ? sumNamed(txns, debt.name, cycleMonth.id) : 0) : 0;
+    const overdueInfo = debt.name
+      ? debtOverdue({
+          today,
+          dueDay: debt.dueDay,
+          balance: debt.currentBalance,
+          minPayment: debt.minPayment,
+          paidInCycle,
+        })
+      : { overdue: false, daysOverdue: null, overdueAmount: null, cycleDue: null };
     return {
       ...debt,
       paymentThisMonth: debt.name ? paymentThisMonth : null,
@@ -708,6 +772,10 @@ export function compute(model, todayInput) {
       paidInDueMonth,
       paymentStatus: status,
       incomplete,
+      overdue: overdueInfo.overdue,
+      daysOverdue: overdueInfo.daysOverdue,
+      overdueAmount: overdueInfo.overdueAmount,
+      cycleDue: overdueInfo.cycleDue ? isoDate(overdueInfo.cycleDue) : null,
     };
   });
 
@@ -724,6 +792,9 @@ export function compute(model, todayInput) {
   const inCollection = debtRows.filter((debt) => debt.inCollection === "Sí" || debt.inCollection === "Si");
   const collectionBalance = inCollection.reduce((sum, debt) => sum + num(debt.currentBalance), 0);
   const collectionOffers = inCollection.reduce((sum, debt) => sum + num(debt.settlementOffer), 0);
+  const overdueRows = debtRows.filter((debt) => debt.overdue);
+  const overdueCount = overdueRows.length;
+  const overdueTotal = overdueRows.reduce((sum, debt) => sum + num(debt.overdueAmount), 0);
 
   const activeId = active?.id;
   function spentOf(name, week = undefined) {
@@ -1047,6 +1118,8 @@ export function compute(model, todayInput) {
         offers: inCollection.length ? collectionOffers : 0,
       },
       incomplete: incomplete.length,
+      overdueCount,
+      overdueTotal,
     },
     budget,
     budgetTotal,
