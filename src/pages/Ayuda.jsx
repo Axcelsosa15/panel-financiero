@@ -1,5 +1,39 @@
-import { api } from "../api";
+import { api, isClientStore } from "../api";
 import { Edit } from "../ui";
+
+async function downloadJson() {
+  const model = isClientStore && api.exportModel ? api.exportModel() : null;
+  if (!model) {
+    window.location.href = "/api/export.json";
+    return;
+  }
+  const blob = new Blob([JSON.stringify(model, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "panel-financiero.json";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+async function downloadXlsx() {
+  if (!isClientStore) {
+    window.location.href = "/api/export.xlsx";
+    return;
+  }
+  const { buildWorkbook } = await import("../../server/export.js");
+  const state = await api.state();
+  const buffer = await buildWorkbook(state);
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "panel-financiero.xlsx";
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 export default function Ayuda({ state, save }) {
   const gaps = [];
@@ -43,10 +77,30 @@ export default function Ayuda({ state, save }) {
           <Edit label="Nombre del hogar" value={state.household.name} onSave={(value) => save(() => api.patchSettings({ householdName: value }))} />
         </span>
       </div>
-      <p>Esta versión es de un solo hogar en este servidor, sin cuentas ni cobro. Los datos quedan en la base local y cada tabla ya lleva el hogar, para poder separar cuentas más adelante.</p>
+      <p>
+        {isClientStore
+          ? "En GitHub Pages los datos empiezan con la semilla del libro y se guardan en este navegador (localStorage). Sin cuentas ni cobro. Si borras los datos del sitio, vuelve la semilla."
+          : "Esta versión es de un solo hogar en este servidor, sin cuentas ni cobro. Los datos quedan en la base local y cada tabla ya lleva el hogar, para poder separar cuentas más adelante."}
+      </p>
       <div className="gap">
-        <a className="button" href="/api/export.xlsx">Descargar Excel</a>
-        <a className="button ghost" href="/api/export.json">Descargar JSON</a>
+        <button type="button" className="button" onClick={() => downloadXlsx().catch((error) => alert(error.message || "No se pudo exportar"))}>
+          Descargar Excel
+        </button>
+        <button type="button" className="button ghost" onClick={() => downloadJson().catch((error) => alert(error.message || "No se pudo exportar"))}>
+          Descargar JSON
+        </button>
+        {isClientStore ? (
+          <button
+            type="button"
+            className="button ghost"
+            onClick={() => {
+              if (!window.confirm("¿Volver a la semilla del libro? Se pierden los cambios de este navegador.")) return;
+              save(() => Promise.resolve(api.resetToSeed()));
+            }}
+          >
+            Restaurar semilla
+          </button>
+        ) : null}
       </div>
     </main>
   );
