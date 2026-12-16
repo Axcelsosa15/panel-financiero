@@ -3,8 +3,13 @@
  * Keeps rail / drawer / edit-mode rules out of App and SidePanel JSX.
  */
 
-/** One-letter rail label from Spanish nav text (keeps accents). */
-export function railMark(label) {
+/**
+ * Short rail glyph for collapsed desktop nav.
+ * Prefer an explicit mark from navGroups; fall back to the first letter.
+ */
+export function railMark(label, explicit) {
+  const mark = String(explicit || "").trim();
+  if (mark) return mark;
   const text = String(label || "").trim();
   return text ? text.charAt(0).toUpperCase() : "·";
 }

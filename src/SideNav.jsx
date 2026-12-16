@@ -16,13 +16,18 @@ export default function SideNav({
   return (
     <nav id="main-nav" className="nav side-nav" aria-label="Secciones">
       {navGroups.map((group) => (
-        <div className="nav-group" key={group.id}>
-          <p className="nav-group-title">{group.title}</p>
+        <div className="nav-group" data-group={group.id} key={group.id}>
+          <div className="nav-group-head">
+            <p className="nav-group-title">{group.title}</p>
+            {group.blurb ? (
+              <p className="nav-group-blurb">{group.blurb}</p>
+            ) : null}
+          </div>
           <div className="nav-group-links">
             {group.links.map((link) => {
-              const { href, label, hidden } = link;
+              const { href, label, mark: explicitMark, hidden } = link;
               const active = linkIsActive(href, route);
-              const mark = railMark(label);
+              const mark = railMark(label, explicitMark);
               if (!editMode) {
                 return (
                   <a

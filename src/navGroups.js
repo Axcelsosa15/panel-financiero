@@ -1,41 +1,47 @@
-/** Spanish nav / Categorías page map — Flujo · Patrimonio · Herramientas */
+/**
+ * Spanish nav / Categorías page map — product rooms:
+ * Flujo (hub + mes + planeación) · Patrimonio (neto + deudas + activos) · Herramientas
+ *
+ * Link tuples: [href, label, railMark]
+ * railMark = short unique glyph for the collapsed desktop rail.
+ */
 export const NAV_GROUPS = [
   {
     id: "flujo",
     title: "Flujo",
-    blurb: "Movimientos del mes y presupuesto",
+    blurb: "Hub, mes y planeación",
     links: [
-      ["/", "Resumen"],
-      ["/detalle", "Detalle"],
-      ["/mes", "Mes"],
-      ["/presupuesto", "Presupuesto"],
-      ["/proximos", "Próximos pagos"],
-      ["/anual", "Resumen anual"],
+      ["/", "Resumen", "Rs"],
+      ["/mes", "Mes", "Me"],
+      ["/detalle", "Detalle", "Dt"],
+      ["/presupuesto", "Presupuesto", "Pb"],
+      ["/proximos", "Próximos", "Px"],
+      ["/anual", "Anual", "An"],
     ],
     notes: ["Semana y Día se abren desde Mes."],
   },
   {
     id: "patrimonio",
     title: "Patrimonio",
-    blurb: "Lo que tienes y debes",
+    blurb: "Neto, deudas y activos",
     links: [
-      ["/balance", "Balance"],
-      ["/cuentas", "Cuentas"],
-      ["/equity", "Equity"],
-      ["/prop-firms", "Prop firms"],
-      ["/deudas", "Deudas"],
+      ["/balance", "Balance", "Ba"],
+      ["/deudas", "Deudas", "Du"],
+      ["/cuentas", "Cuentas", "Cu"],
+      ["/equity", "Equity", "Eq"],
+      ["/prop-firms", "Prop firms", "Pf"],
     ],
     notes: [],
   },
   {
     id: "herramientas",
     title: "Herramientas",
-    blurb: "Listas, simulador y ayuda",
+    blurb: "Listas, simulación y ajustes",
     links: [
-      ["/simulador", "Simulador"],
-      ["/categorias", "Categorías"],
-      ["/ajustes", "Ajustes"],
-      ["/ayuda", "Cómo usar"],
+      ["/categorias", "Categorías", "Ca"],
+      ["/simulador", "Simulador", "Si"],
+      ["/ajustes", "Ajustes", "Aj"],
+      ["/ayuda", "Cómo usar", "Ay"],
     ],
     notes: [],
   },

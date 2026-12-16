@@ -94,9 +94,10 @@ export function applyNavPrefs(groups = NAV_GROUPS, prefs, options = {}) {
         .slice()
         .sort((a, b) => (rank.get(a[0]) ?? 0) - (rank.get(b[0]) ?? 0))
         .filter(([href]) => includeHidden || !hidden.has(href))
-        .map(([href, label]) => ({
+        .map(([href, label, mark]) => ({
           href,
           label,
+          mark: mark || undefined,
           hidden: hidden.has(href),
         }));
       return { ...group, links };

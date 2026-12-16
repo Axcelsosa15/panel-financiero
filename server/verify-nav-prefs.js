@@ -28,15 +28,15 @@ check("keeps known order lead", junk.order[0], "/deudas");
 check("hidden only known", junk.hidden, ["/deudas"]);
 
 const moved = moveNavLink(defaults, "/detalle", -1);
-check("move detalle up swaps with resumen", moved.order[0], "/detalle");
-check("resumen follows", moved.order[1], "/");
+check("move detalle up swaps with mes", moved.order.indexOf("/detalle") < moved.order.indexOf("/mes"), true);
+check("resumen stays first", moved.order[0], "/");
 
 const noOp = moveNavLink(defaults, "/", -1);
 check("cannot move first up", noOp.order[0], "/");
 
-const across = moveNavLink(defaults, "/deudas", -1);
-check("move deudas up within patrimonio", across.order.indexOf("/deudas") < across.order.indexOf("/prop-firms"), true);
-check("deudas still after equity", across.order.indexOf("/deudas") > across.order.indexOf("/equity"), true);
+const across = moveNavLink(defaults, "/prop-firms", -1);
+check("move prop-firms up swaps with equity", across.order.indexOf("/prop-firms") < across.order.indexOf("/equity"), true);
+check("prop-firms still after cuentas", across.order.indexOf("/prop-firms") > across.order.indexOf("/cuentas"), true);
 const remapped = normalizePrefs({ order: ["/inversiones", "/deudas"], hidden: ["/inversiones"] });
 check("remap inversiones to equity order", remapped.order[0], "/equity");
 check("remap inversiones to equity hidden", remapped.hidden, ["/equity"]);
@@ -66,7 +66,8 @@ check("edit mode marks hidden", ayuda?.hidden, true);
 
 const reordered = applyNavPrefs(NAV_GROUPS, moved, { includeHidden: false });
 const flujo = reordered.find((g) => g.id === "flujo");
-check("flujo order after move", flujo.links.map((l) => l.href)[0], "/detalle");
+check("flujo order after move", flujo.links.map((l) => l.href), ["/", "/detalle", "/mes", "/presupuesto", "/proximos", "/anual"]);
+check("flujo marks preserved", flujo.links.map((l) => l.mark), ["Rs", "Dt", "Me", "Pb", "Px", "An"]);
 
 if (failures.length) {
   console.error("\nFAIL");

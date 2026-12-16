@@ -58,6 +58,7 @@ export default function Categorias({ state, save }) {
         {NAV_GROUPS.map((group) => (
           <section className="col" key={group.id}>
             <h3>{group.title}</h3>
+            {group.blurb ? <p className="hint">{group.blurb}</p> : null}
             <ul className="page-map-list">
               {group.links.map(([href, label]) => (
                 <li key={href}><a href={`#${href}`}>{label}</a></li>
