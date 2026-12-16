@@ -1,11 +1,25 @@
-/** Guided empty panel — one job, one CTA. */
-export default function EmptyState({ title, body, actionHref, actionLabel }) {
+/** Guided empty panel — one primary CTA, optional secondary jump. */
+export default function EmptyState({
+  title,
+  body,
+  actionHref,
+  actionLabel,
+  secondaryHref,
+  secondaryLabel,
+}) {
   return (
     <div className="empty-state" role="status">
       <p className="empty-state-title">{title}</p>
       {body ? <p className="empty-state-body">{body}</p> : null}
-      {actionHref && actionLabel ? (
-        <a className="button" href={actionHref}>{actionLabel}</a>
+      {(actionHref && actionLabel) || (secondaryHref && secondaryLabel) ? (
+        <div className="empty-state-actions">
+          {actionHref && actionLabel ? (
+            <a className="button" href={actionHref}>{actionLabel}</a>
+          ) : null}
+          {secondaryHref && secondaryLabel ? (
+            <a className="button ghost" href={secondaryHref}>{secondaryLabel}</a>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

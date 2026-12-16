@@ -8,7 +8,7 @@ import {
   saveNavPrefs,
   toggleNavHidden,
 } from "./navPrefs";
-import { loadUiPrefs, saveUiPrefs, toggleDensity } from "./uiPrefs";
+import { loadUiPrefs, saveUiPrefs, toggleDensity, toggleShellCollapsed } from "./uiPrefs";
 import CommandPalette from "./CommandPalette";
 import QuickAddFab from "./QuickAddFab";
 import TopShell from "./TopShell";
@@ -29,29 +29,46 @@ import PropFirms from "./pages/PropFirms";
 import Equity from "./pages/Equity";
 import Balance from "./pages/Balance";
 
+import { parseHashRoute } from "./hashRoute";
+
+function readHashParts() {
+  return parseHashRoute(window.location.hash.replace(/^#/, "") || "/");
+}
+
+/**
+ * Path + section anchor from the location hash.
+ * Scroll is owned by App after data-backed pages render (not here).
+ */
 function useRoute() {
+  const initial = readHashParts();
   const [route, setRoute] = useState(() => {
-    const raw = window.location.hash.replace(/^#/, "") || "/";
-    if (raw.startsWith("/inversiones")) {
+    if (initial.path.startsWith("/inversiones")) {
       window.location.replace(`${window.location.pathname}${window.location.search}#/equity`);
       return "/equity";
     }
-    return raw;
+    return initial.path;
   });
+  const [anchor, setAnchor] = useState(() => (
+    initial.path.startsWith("/inversiones") ? "" : initial.anchor
+  ));
+
   useEffect(() => {
     const onChange = () => {
-      const raw = window.location.hash.replace(/^#/, "") || "/";
-      if (raw.startsWith("/inversiones")) {
+      const { path, anchor: nextAnchor } = readHashParts();
+      if (path.startsWith("/inversiones")) {
         window.location.replace(`${window.location.pathname}${window.location.search}#/equity`);
         setRoute("/equity");
+        setAnchor("");
         return;
       }
-      setRoute(raw);
+      setRoute(path);
+      setAnchor(nextAnchor);
     };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
-  return route;
+
+  return { route, anchor };
 }
 
 function pageFor(route) {
@@ -83,7 +100,7 @@ function isTypingTarget(target) {
 }
 
 export default function App() {
-  const route = useRoute();
+  const { route, anchor } = useRoute();
   const [state, setState] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -101,6 +118,16 @@ export default function App() {
   useEffect(() => {
     reload().catch((loadError) => setError(loadError.message));
   }, [reload]);
+
+  // Defer section scroll until the data-backed page has rendered (not the loading placeholder).
+  // Also covers same-page hash changes once state is already loaded.
+  useEffect(() => {
+    if (!state || !anchor) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [state, route, anchor]);
 
   useEffect(() => {
     setNavOpen(false);
@@ -145,6 +172,10 @@ export default function App() {
 
   const flipDensity = useCallback(() => {
     setUiPrefs((prev) => saveUiPrefs(toggleDensity(prev)));
+  }, []);
+
+  const flipShell = useCallback(() => {
+    setUiPrefs((prev) => saveUiPrefs(toggleShellCollapsed(prev)));
   }, []);
 
   useEffect(() => {
@@ -205,10 +236,12 @@ export default function App() {
   );
 
   const density = uiPrefs.density || "comfortable";
+  const shellCollapsed = Boolean(uiPrefs.shellCollapsed);
   const wrapClass = [
     "wrap",
     editMode ? "is-editing" : "",
     density === "compact" ? "density-compact" : "",
+    shellCollapsed ? "shell-collapsed" : "",
   ].filter(Boolean).join(" ");
 
   const Page = pageFor(route);
@@ -220,8 +253,10 @@ export default function App() {
         busy={busy}
         density={density}
         editMode={editMode}
+        shellCollapsed={shellCollapsed}
         onOpenPalette={openPalette}
         onToggleDensity={() => applyDensity(toggleDensity(uiPrefs))}
+        onToggleShell={flipShell}
         onToggleEdit={() => {
           setEditMode((on) => !on);
           if (!editMode) setNavOpen(true);
@@ -342,9 +377,12 @@ export default function App() {
         open={paletteOpen}
         onClose={closePalette}
         state={state}
+        route={route}
         onOpenQuickAdd={openQuickAdd}
         onToggleDensity={flipDensity}
+        onToggleShell={flipShell}
         density={density}
+        shellCollapsed={shellCollapsed}
       />
     </div>
   );

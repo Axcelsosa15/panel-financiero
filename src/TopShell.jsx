@@ -7,15 +7,17 @@ export default function TopShell({
   busy,
   density,
   editMode,
+  shellCollapsed,
   onOpenPalette,
   onToggleDensity,
   onToggleEdit,
+  onToggleShell,
 }) {
   const ctx = shellContext(route, state);
-  const stats = shellStripStats(route, state);
+  const stats = shellCollapsed ? [] : shellStripStats(route, state);
 
   return (
-    <div className="shell-top">
+    <div className={shellCollapsed ? "shell-top is-collapsed" : "shell-top"}>
       <header className="topbar">
         <div className="brand-block">
           <a className="brand" href="#/" aria-label="Panel financiero — inicio">
@@ -84,6 +86,16 @@ export default function TopShell({
           </button>
           <button
             type="button"
+            className={shellCollapsed ? "edit-toggle is-on" : "edit-toggle"}
+            aria-pressed={shellCollapsed}
+            aria-controls="shell-strip"
+            title={shellCollapsed ? "Mostrar panel superior" : "Ocultar panel superior"}
+            onClick={onToggleShell}
+          >
+            {shellCollapsed ? "Expandir" : "Colapsar"}
+          </button>
+          <button
+            type="button"
             className={editMode ? "edit-toggle is-on" : "edit-toggle"}
             aria-pressed={editMode}
             onClick={onToggleEdit}
@@ -93,8 +105,8 @@ export default function TopShell({
         </div>
       </header>
 
-      {stats.length ? (
-        <div className="shell-strip" aria-label="Resumen rápido">
+      {!shellCollapsed && stats.length ? (
+        <div id="shell-strip" className="shell-strip" aria-label="Resumen rápido">
           {stats.map((stat) => (
             <div className="shell-stat" key={stat.id}>
               <span className="shell-stat-label">{stat.label}</span>

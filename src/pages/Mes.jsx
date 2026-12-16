@@ -5,6 +5,7 @@ import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
+import DataLinks from "../DataLinks";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
 
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -105,6 +106,7 @@ export default function Mes({ state, save, route }) {
           Libro del mes: ingreso, fijos, variables, ahorro y pagos. Semana y Día se abren desde aquí.
         </p>
       </header>
+      <DataLinks route={route || "/mes"} state={state} />
       {current.kind === "history" ? <p className="hint">Historial: no entra en Resumen ni en el resumen anual, pero sus pagos sí cuentan en el total pagado de cada deuda.</p> : null}
 
       <nav className="month-row" aria-label="Vistas del mes">

@@ -3,6 +3,7 @@ import { api } from "../api";
 import { money } from "../format";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
+import DataLinks from "../DataLinks";
 
 const STATUSES = [
   ["activa", "Activa"],
@@ -31,6 +32,8 @@ export default function PropFirms({ state, save }) {
           No cambia el flujo del mes (si quieres que salga del presupuesto, anótalo también en Mes).
         </p>
       </header>
+
+      <DataLinks route="/prop-firms" state={state} />
 
       <section className="ops-strip ops-strip-compact" aria-label="Resumen prop firms">
         <article className="ops-cell">
@@ -100,6 +103,8 @@ export default function PropFirms({ state, save }) {
           body="Registra la primera compra arriba. No altera el flujo del mes hasta que lo anotes también en Mes."
           actionHref="#/balance"
           actionLabel="Ver Balance"
+          secondaryHref="#/equity"
+          secondaryLabel="Ir a Equity"
         />
       ) : (
         <div className="table-wrap table-cards">
@@ -185,6 +190,7 @@ export default function PropFirms({ state, save }) {
 
       <p className="footer-note">
         Estados: Activa → Aprobada → Pagada, o Quemada. Los campos amarillos se editan. El conteo de quemadas es {props.quemada}.
+        {" "}Patrimonio productivo en <a href="#/equity">Equity</a>.
       </p>
     </main>
   );

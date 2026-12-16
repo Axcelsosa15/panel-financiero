@@ -1,5 +1,6 @@
 import { money, pct } from "../format";
 import { Legend, LineChart } from "../ui";
+import DataLinks from "../DataLinks";
 
 export default function Anual({ state }) {
   const annual = state.annual;
@@ -22,6 +23,8 @@ export default function Anual({ state }) {
           Meses con datos: {annual.average.months}.
         </p>
       </header>
+
+      <DataLinks route="/anual" state={state} />
 
       <section className="ops-strip" aria-label="Indicadores anuales">
         <article className="ops-cell">

@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api";
 import { money, pct, fechaCorta } from "../format";
 import { Edit } from "../ui";
+import DataLinks from "../DataLinks";
+import { routeWeek } from "../dataLinks";
 
 const GROUPS = [
   ["ingreso", "Ingresos", "Lo que planeas recibir. El recibido real suma movimientos de ingreso con el mismo nombre."],
@@ -11,8 +13,22 @@ const GROUPS = [
   ["deuda", "Pago de deuda", "Usa el nombre exacto de la deuda."],
 ];
 
-export default function Presupuesto({ state, save }) {
-  const [weekFilter, setWeekFilter] = useState("mes");
+function weekFromRoute(route) {
+  const week = routeWeek(route);
+  return week == null ? "mes" : String(week);
+}
+
+export default function Presupuesto({ state, save, route }) {
+  const [weekFilter, setWeekFilter] = useState(() => weekFromRoute(route));
+  useEffect(() => {
+    setWeekFilter(weekFromRoute(route));
+  }, [route]);
+
+  function selectWeek(next) {
+    setWeekFilter(next);
+    window.location.hash = next === "mes" ? "#/presupuesto" : `#/presupuesto/${next}`;
+  }
+
   const active = state.activeMonth;
   const selectedWeek = weekFilter === "mes" ? null : Number(weekFilter);
   const weekBucket = (state.budgetWeeks || []).find((item) => item.week === selectedWeek)
@@ -37,11 +53,13 @@ export default function Presupuesto({ state, save }) {
         </p>
       </header>
 
+      <DataLinks route={route || "/presupuesto"} state={state} />
+
       <nav className="month-row" aria-label="Semanas del presupuesto">
         <button
           type="button"
           className={selectedWeek == null ? "button" : "button ghost"}
-          onClick={() => setWeekFilter("mes")}
+          onClick={() => selectWeek("mes")}
         >
           Mes
         </button>
@@ -52,7 +70,7 @@ export default function Presupuesto({ state, save }) {
               key={num}
               type="button"
               className={selectedWeek === num ? "button" : "button ghost"}
-              onClick={() => setWeekFilter(String(num))}
+              onClick={() => selectWeek(String(num))}
             >
               Semana {num}
               {meta?.from ? <span className="muted"> · {fechaCorta(meta.from)}</span> : null}

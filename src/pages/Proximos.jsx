@@ -1,6 +1,8 @@
 import { api } from "../api";
 import { fecha, money } from "../format";
 import { Edit } from "../ui";
+import DataLinks from "../DataLinks";
+import EmptyState from "../EmptyState";
 
 export default function Proximos({ state, save }) {
   const upcoming = state.upcoming;
@@ -18,6 +20,8 @@ export default function Proximos({ state, save }) {
           Sale de las deudas con día límite y de los gastos fijos con día de pago. Hoy {fecha(state.today)}.
         </p>
       </header>
+
+      <DataLinks route="/proximos" state={state} />
 
       <div className="month-row">
         <span>Ventana (días)</span>
@@ -67,7 +71,18 @@ export default function Proximos({ state, save }) {
           <thead><tr><th>#</th><th>Fecha</th><th>Días</th><th>Concepto</th><th>Tipo</th><th>Monto</th><th>Estado</th></tr></thead>
           <tbody>
             {upcoming.rows.length === 0 ? (
-              <tr><td colSpan={7}>¿Lista vacía? Llena el día límite en Deudas o el día de pago en Presupuesto.</td></tr>
+              <tr>
+                <td colSpan={7}>
+                  <EmptyState
+                    title="Sin próximos pagos"
+                    body="Llena el día límite en Deudas o el día de pago en Presupuesto (gastos fijos)."
+                    actionHref="#/deudas"
+                    actionLabel="Ir a Deudas"
+                    secondaryHref="#/presupuesto"
+                    secondaryLabel="Ir a Presupuesto"
+                  />
+                </td>
+              </tr>
             ) : upcoming.rows.map((row, index) => (
               <tr key={`${row.name}-${row.date}-${index}`}>
                 <td>{index + 1}</td>

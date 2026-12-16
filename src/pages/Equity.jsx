@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { aprInput, money, pct } from "../format";
 import { Edit } from "../ui";
+import DataLinks from "../DataLinks";
 
 const CLASSES = [
   ["efectivo_broker", "Efectivo en broker"],
@@ -75,6 +76,8 @@ export default function Equity({ state, save }) {
         </p>
       </header>
 
+      <DataLinks route="/equity" state={state} />
+
       <section className="ops-strip" aria-label="Indicadores Equity">
         <article className="ops-cell">
           <div className="ops-label">Productivo</div>
@@ -108,8 +111,11 @@ export default function Equity({ state, save }) {
         </article>
       </section>
 
-      <h2>Ahorros</h2>
-      <p className="hint">Buckets con APR (HYSA, CD, etc.). Distintos del ahorro anotado en Mes y de las cuentas líquidas.</p>
+      <h2 id="ahorros">Ahorros</h2>
+      <p className="hint">
+        Buckets con APR (HYSA, CD, etc.). Distintos del ahorro anotado en Mes y de las cuentas líquidas.
+        {" "}Mueve líquido desde <a href="#/cuentas#transferencia">Cuentas → transferencia</a>.
+      </p>
       <form
         className="add-form"
         onSubmit={(event) => {
@@ -347,7 +353,7 @@ export default function Equity({ state, save }) {
         <button type="submit">Agregar</button>
       </form>
 
-      <h2>Posiciones</h2>
+      <h2 id="posiciones">Posiciones</h2>
       {inv.rows.length === 0 ? (
         <p className="hint">Sin posiciones todavía.</p>
       ) : (
@@ -574,7 +580,10 @@ export default function Equity({ state, save }) {
         </div>
       )}
 
-      <p className="footer-note">Los campos amarillos se editan. Prop firms van en su propia página.</p>
+      <p className="footer-note">
+        Los campos amarillos se editan. Prop firms van en <a href="#/prop-firms">Prop firms</a>.
+        {" "}Líquido en <a href="#/cuentas">Cuentas</a>.
+      </p>
     </main>
   );
 }

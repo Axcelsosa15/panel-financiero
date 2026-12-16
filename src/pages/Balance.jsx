@@ -1,5 +1,6 @@
 import { money, moneyWhole } from "../format";
 import EmptyState from "../EmptyState";
+import DataLinks from "../DataLinks";
 import { Legend, LineChart, Sparkline } from "../ui";
 import {
   balanceAccountsToRows,
@@ -82,6 +83,7 @@ export default function Balance({ state }) {
           Usa <kbd className="kbd">Ctrl</kbd>/<kbd className="kbd">⌘</kbd><kbd className="kbd">K</kbd> para saltar rápido.
         </p>
       </header>
+      <DataLinks route="/balance" state={state} />
       <div className="month-row">
         <button
           type="button"
@@ -118,6 +120,8 @@ export default function Balance({ state }) {
           body="Empieza por una cuenta líquida o una posición. El neto aparece cuando hay saldos."
           actionHref="#/cuentas"
           actionLabel="Agregar cuenta"
+          secondaryHref="#/equity"
+          secondaryLabel="Ir a Equity"
         />
       ) : null}
 

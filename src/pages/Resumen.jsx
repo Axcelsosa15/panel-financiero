@@ -1,6 +1,7 @@
 import { api } from "../api";
 import { moneyWhole, pct } from "../format";
 import { Legend, LineChart } from "../ui";
+import DataLinks from "../DataLinks";
 
 export default function Resumen({ state, save }) {
   const dash = state.dashboard;
@@ -24,6 +25,8 @@ export default function Resumen({ state, save }) {
           Lo amarillo se edita; el resto se calcula.
         </p>
       </header>
+
+      <DataLinks route="/" state={state} />
 
       <div className="month-row">
         <strong>Mes a ver:</strong>
