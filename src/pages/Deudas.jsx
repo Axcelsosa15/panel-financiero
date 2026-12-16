@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { api } from "../api";
 import { aprInput, fecha, money, pct, statusIsOk, statusText } from "../format";
+import EmptyState from "../EmptyState";
 import { Edit, formatPayoff } from "../ui";
 import { doubleCountConfirmMessage } from "../../server/validation.js";
 
@@ -184,6 +185,16 @@ export default function Deudas({ state, save }) {
       </form>
 
       <h2>Acreedores</h2>
+      {debts.rows.length === 0 ? (
+        <EmptyState
+          title="Sin deudas aún"
+          body="Agrega tu primera deuda arriba (nombre → balance, APR, mínimo y día)."
+          actionHref="#/presupuesto"
+          actionLabel="Ir a Presupuesto"
+          secondaryHref="#/simulador"
+          secondaryLabel="Ver Simulador"
+        />
+      ) : (
       <div className="table-wrap table-cards">
         <table>
           <thead>
@@ -258,6 +269,7 @@ export default function Deudas({ state, save }) {
           </tbody>
         </table>
       </div>
+      )}
 
       <h2>Estrategia</h2>
       <div className="ops-strip ops-strip-compact" aria-label="Estrategia de pago">

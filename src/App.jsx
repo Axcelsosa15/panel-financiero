@@ -16,6 +16,7 @@ import {
   toggleSideCollapsed,
 } from "./uiPrefs";
 import CommandPalette from "./CommandPalette";
+import LoadingSkeleton from "./LoadingSkeleton";
 import QuickAddFab from "./QuickAddFab";
 import SidePanel from "./SidePanel";
 import { sideCollapsedWrapClass } from "./sidePanelMode";
@@ -345,12 +346,12 @@ export default function App() {
           onToggleCollapsed={flipSide}
         />
 
-        <div className="app-main">
+        <div className="app-main" aria-busy={state ? undefined : "true"}>
           {error ? <div className="error" role="alert">{error}</div> : null}
           {state ? (
             <Page state={state} save={save} route={route} editMode={editMode} />
           ) : (
-            <p className="loading">Cargando el panel…</p>
+            <LoadingSkeleton />
           )}
         </div>
       </div>

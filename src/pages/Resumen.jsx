@@ -1,4 +1,5 @@
 import { api } from "../api";
+import EmptyState from "../EmptyState";
 import { moneyWhole, pct } from "../format";
 
 function alertCount(alerts, titlePart) {
@@ -165,6 +166,14 @@ export default function Resumen({ state, save }) {
   const rooms = buildRooms(state);
   const nextActions = buildNextActions(state);
   const dueCaution = (dash.due15Count || 0) > 0;
+  const accounts = state.accounts?.rows || [];
+  const investments = state.investments?.rows || [];
+  const savingsRows = state.savings?.rows || [];
+  const debts = state.debts?.rows || [];
+  const bare = accounts.length === 0
+    && investments.length === 0
+    && savingsRows.length === 0
+    && debts.length === 0;
 
   return (
     <main className="tower resumen-tower resumen-hub">
@@ -192,6 +201,17 @@ export default function Resumen({ state, save }) {
           ))}
         </select>
       </div>
+
+      {bare ? (
+        <EmptyState
+          title="Empieza por lo esencial"
+          body="Sin deudas ni cuentas aún. Agrega un acreedor o una cuenta líquida para que el hub tenga sentido."
+          actionHref="#/deudas"
+          actionLabel="Agregar deuda"
+          secondaryHref="#/cuentas"
+          secondaryLabel="Agregar cuenta"
+        />
+      ) : null}
 
       <section className="room-board" aria-label="Estado de salas">
         {rooms.map((room) => (
