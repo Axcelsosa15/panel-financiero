@@ -12,8 +12,9 @@
     "build": "vite build",
     "build:pages": "VITE_CLIENT_STORE=1 VITE_BASE=/panel-financiero/ vite build",
     "start": "node server/index.js",
-    "test": "node server/verify.js",
-    "test:client": "node server/verify-client.js"
+    "test": "node server/verify.js && node server/verify-nav-prefs.js",
+    "test:client": "node server/verify-client.js",
+    "test:nav": "node server/verify-nav-prefs.js"
   },
   "dependencies": {
     "exceljs": "^4.4.0",
