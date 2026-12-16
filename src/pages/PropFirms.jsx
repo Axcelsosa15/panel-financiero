@@ -84,7 +84,7 @@ export default function PropFirms({ state, save }) {
       {props.rows.length === 0 ? (
         <p className="hint">Todavía no hay compras. Agrega la primera evaluación arriba.</p>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap table-cards">
           <table>
             <thead>
               <tr>
@@ -102,16 +102,16 @@ export default function PropFirms({ state, save }) {
             <tbody>
               {props.rows.map((row) => (
                 <tr key={row.id} className={row.status === "quemada" ? "missing" : ""}>
-                  <td className="name">
+                  <td className="name" data-label="Firma">
                     <Edit label={`Firma ${row.firmName}`} value={row.firmName} onSave={(value) => save(() => api.patchPropEval(row.id, { firmName: value }))} />
                   </td>
-                  <td>
+                  <td data-label="Etiqueta">
                     <Edit label={`Etiqueta de ${row.firmName}`} value={row.label} placeholder="—" onSave={(value) => save(() => api.patchPropEval(row.id, { label: value }))} />
                   </td>
-                  <td>
+                  <td data-label="Costo">
                     <Edit kind="number" label={`Costo de ${row.firmName}`} value={row.cost} onSave={(value) => save(() => api.patchPropEval(row.id, { cost: value }))} />
                   </td>
-                  <td>
+                  <td data-label="Compra">
                     <input
                       className="edit"
                       type="date"
@@ -120,7 +120,7 @@ export default function PropFirms({ state, save }) {
                       onChange={(event) => save(() => api.patchPropEval(row.id, { purchaseDate: event.target.value || null }))}
                     />
                   </td>
-                  <td>
+                  <td data-label="Estado">
                     <select
                       className="edit"
                       aria-label={`Estado de ${row.firmName}`}
@@ -130,10 +130,10 @@ export default function PropFirms({ state, save }) {
                       {STATUSES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
                     </select>
                   </td>
-                  <td>
+                  <td data-label="Pago">
                     <Edit kind="number" label={`Pago de ${row.firmName}`} value={row.payoutAmount} onSave={(value) => save(() => api.patchPropEval(row.id, { payoutAmount: value }))} />
                   </td>
-                  <td>
+                  <td data-label="Fecha pago">
                     <input
                       className="edit"
                       type="date"
@@ -142,10 +142,10 @@ export default function PropFirms({ state, save }) {
                       onChange={(event) => save(() => api.patchPropEval(row.id, { payoutDate: event.target.value || null }))}
                     />
                   </td>
-                  <td>
+                  <td data-label="Notas">
                     <Edit label={`Notas de ${row.firmName}`} value={row.notes} placeholder="Notas" onSave={(value) => save(() => api.patchPropEval(row.id, { notes: value }))} />
                   </td>
-                  <td>
+                  <td data-label="">
                     <button
                       className="danger"
                       type="button"

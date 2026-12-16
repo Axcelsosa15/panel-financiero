@@ -74,7 +74,7 @@ export default function Inversiones({ state, save }) {
       {inv.rows.length === 0 ? (
         <p className="hint">Sin posiciones todavía.</p>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap table-cards">
           <table>
             <thead>
               <tr>
@@ -90,10 +90,10 @@ export default function Inversiones({ state, save }) {
             <tbody>
               {inv.rows.map((row) => (
                 <tr key={row.id}>
-                  <td className="name">
+                  <td className="name" data-label="Nombre">
                     <Edit label={`Nombre de ${row.name}`} value={row.name} onSave={(value) => save(() => api.patchInvestment(row.id, { name: value }))} />
                   </td>
-                  <td>
+                  <td data-label="Clase">
                     <select
                       className="edit"
                       aria-label={`Clase de ${row.name}`}
@@ -103,19 +103,19 @@ export default function Inversiones({ state, save }) {
                       {CLASSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                   </td>
-                  <td>
+                  <td data-label="Valor actual">
                     <Edit kind="number" label={`Valor de ${row.name}`} value={row.currentValue} onSave={(value) => save(() => api.patchInvestment(row.id, { currentValue: value }))} />
                   </td>
-                  <td>
+                  <td data-label="Costo base">
                     <Edit kind="number" label={`Costo de ${row.name}`} value={row.costBasis} onSave={(value) => save(() => api.patchInvestment(row.id, { costBasis: value }))} />
                   </td>
-                  <td className={`num ${row.gain != null && row.gain >= 0 ? "ok-text" : row.gain != null ? "warn-text" : ""}`}>
+                  <td className={`num ${row.gain != null && row.gain >= 0 ? "ok-text" : row.gain != null ? "warn-text" : ""}`} data-label="G/P">
                     {row.gain == null ? "—" : money(row.gain)}
                   </td>
-                  <td>
+                  <td data-label="Notas">
                     <Edit label={`Notas de ${row.name}`} value={row.notes} placeholder="Notas" onSave={(value) => save(() => api.patchInvestment(row.id, { notes: value }))} />
                   </td>
-                  <td>
+                  <td data-label="">
                     <button
                       className="danger"
                       type="button"
