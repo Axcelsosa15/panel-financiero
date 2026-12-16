@@ -18,7 +18,8 @@ function fixture() {
     },
     months: [{ id: 1, year: 2026, month: 12, kind: "plan", label: "Dic-2026", sortOrder: 1 }],
     accounts: [
-      { id: 1, kind: "banco", openingBalance: 450, name: "Banco", sortOrder: 1 },
+      // 470 − 20 renta with account = 450 banco + 50 efectivo → liquid 500
+      { id: 1, kind: "banco", openingBalance: 470, name: "Banco", sortOrder: 1 },
       { id: 2, kind: "efectivo", openingBalance: 50, name: "Efectivo", sortOrder: 2 },
       { id: 3, kind: "tarjeta", openingBalance: 7000, name: "Tarjeta", sortOrder: 3 },
     ],
@@ -26,7 +27,18 @@ function fixture() {
     debts: [{ id: 1, name: "Equipo", currentBalance: 900, minPayment: 80, dueDay: 17, apr: 0, sortOrder: 1 }],
     debtPayments: [],
     manualPayments: [],
-    txns: [{ id: 1, monthId: 1, week: 3, name: "Renta", section: "fijo", amount: 20, date: "2026-12-16" }],
+    txns: [
+      {
+        id: 1,
+        monthId: 1,
+        week: 3,
+        name: "Renta",
+        section: "fijo",
+        amount: 20,
+        date: "2026-12-16",
+        accountId: 1,
+      },
+    ],
     categories: [],
     investments: [],
     investmentAccounts: [],
@@ -107,6 +119,8 @@ assert.equal(paycheckDefaults(sameName).cash, "200");
 const day5 = samePlan.timeline.find((row) => row.date === "2026-12-05");
 assert.equal(day5.items.find((i) => i.name === "Internet").amount, 40);
 assert.ok(!samePlan.timeline.some((row) => row.date === "2026-12-25" && row.items.some((i) => i.name === "Internet")));
+assert.equal(sameName.upcoming.rows.find((r) => r.dueDay === 5)?.status, "Pendiente");
+assert.equal(sameName.upcoming.rows.find((r) => r.dueDay === 25)?.status, "Pagado ✓");
 
 // P2 · future non-fijo ledger hit must not double-count against calendar rent.
 const futureHit = compute(
@@ -203,6 +217,213 @@ assert.ok(dupPlan.warnings.some((w) => w.includes("posible duplicado")));
 // After the 16th, next Gym due is Jan 10 (merged $60).
 assert.equal(dupPlan.timeline.find((row) => row.date === "2027-01-10").items[0].amount, 60);
 
+function blankModel(over = {}) {
+  return {
+    household: { id: 1, name: "Demo" },
+    settings: {
+      monthChoice: "AUTO",
+      extraPayment: null,
+      strategy: "Avalancha",
+      windowDays: 30,
+      emergencyFund: null,
+    },
+    months: [{ id: 1, year: 2026, month: 12, kind: "plan", label: "Dic-2026", sortOrder: 1 }],
+    accounts: [{ id: 1, kind: "banco", openingBalance: 1000, name: "Banco", sortOrder: 1 }],
+    budgetLines: [],
+    debts: [],
+    debtPayments: [],
+    manualPayments: [],
+    txns: [],
+    categories: [],
+    investments: [],
+    investmentAccounts: [],
+    investmentGoals: [],
+    savings: [],
+    propFirms: [],
+    ...over,
+  };
+}
+
+// Alta 1 · future bank income is as-of-today cash; payday net adds once.
+{
+  const alta1 = compute(
+    blankModel({
+      txns: [
+        {
+          id: 1,
+          monthId: 1,
+          week: 3,
+          name: "Cheque",
+          section: "ingreso",
+          amount: 500,
+          date: "2026-12-18",
+          accountId: 1,
+        },
+      ],
+    }),
+    new Date(2026, 11, 16),
+  );
+  const d = paycheckDefaults(alta1);
+  assert.equal(d.cash, "1000");
+  const p = planPaycheck(alta1, { ...d, net: "500", essentials: "0", weekly: "0", floor: "0" });
+  assert.equal(p.available, 1000);
+  assert.equal(p.horizons[0].balance, 1500);
+  assert.equal(p.horizons[1].balance, 3000);
+  assert.ok(p.warnings.some((w) => w.includes("ingresos futuros") || w.includes("movimientos futuros")));
+}
+
+// Alta 2 · payment without accountId does not zero the due for cash-available.
+{
+  const alta2 = compute(
+    blankModel({
+      budgetLines: [{ id: 1, group: "fijo", name: "Renta", monthlyAmount: 320, dueDay: 18, sortOrder: 1 }],
+      txns: [{ id: 1, monthId: 1, week: 3, name: "Renta", section: "fijo", amount: 320, date: "2026-12-16" }],
+    }),
+    new Date(2026, 11, 16),
+  );
+  assert.equal(alta2.accounts.withoutAccount, 1);
+  const d = paycheckDefaults(alta2);
+  assert.equal(d.cash, "1000");
+  const p = planPaycheck(alta2, { ...d, net: "500", essentials: "0", weekly: "0", floor: "0" });
+  assert.equal(p.due, 320);
+  assert.equal(p.available, 680);
+  assert.ok(p.warnings.some((w) => w.includes("sin cuenta") || w.includes("líquida")));
+}
+
+// Alta 3 · same-name fijos: one payment covers one line; Mi cheque matches Próximos.
+{
+  const alta3 = compute(
+    blankModel({
+      budgetLines: [
+        { id: 1, group: "fijo", name: "Seguro", monthlyAmount: 100, dueDay: 17, sortOrder: 1 },
+        { id: 2, group: "fijo", name: "Seguro", monthlyAmount: 40, dueDay: 28, sortOrder: 2 },
+      ],
+      txns: [
+        {
+          id: 1,
+          monthId: 1,
+          week: 2,
+          name: "Seguro",
+          section: "fijo",
+          amount: 40,
+          date: "2026-12-10",
+          accountId: 1,
+        },
+      ],
+    }),
+    new Date(2026, 11, 16),
+  );
+  const d = paycheckDefaults(alta3);
+  assert.equal(d.cash, "960");
+  const p = planPaycheck(alta3, { ...d, net: "0", essentials: "0", weekly: "0", floor: "0" });
+  assert.equal(p.due, 60);
+  assert.equal(p.available, 900);
+  const dec17 = p.timeline.find((row) => row.date === "2026-12-17");
+  const dec28 = p.timeline.find((row) => row.date === "2026-12-28");
+  assert.equal(dec17.items.find((i) => i.name === "Seguro").amount, 60);
+  assert.equal(dec28.items.find((i) => i.name === "Seguro").amount, 40);
+  const prox = alta3.upcoming.rows.filter((r) => r.name === "Seguro");
+  assert.equal(prox.find((r) => r.dueDay === 17)?.status, "Pago parcial");
+  assert.equal(prox.find((r) => r.dueDay === 28)?.status, "Pendiente");
+}
+
+// Alta 3 · same-name debts: payment allocates once (not to both mins).
+{
+  const visa = compute(
+    blankModel({
+      debts: [
+        { id: 1, name: "Visa", currentBalance: 500, minPayment: 50, dueDay: 17, apr: 0, sortOrder: 1 },
+        { id: 2, name: "Visa", currentBalance: 800, minPayment: 80, dueDay: 18, apr: 0, sortOrder: 2 },
+      ],
+      txns: [
+        {
+          id: 1,
+          monthId: 1,
+          week: 2,
+          name: "Visa",
+          section: "deuda",
+          amount: 50,
+          date: "2026-12-10",
+          accountId: 1,
+        },
+      ],
+    }),
+    new Date(2026, 11, 16),
+  );
+  const d = paycheckDefaults(visa);
+  assert.equal(d.cash, "950");
+  const p = planPaycheck(visa, { ...d, net: "0", essentials: "0", weekly: "0", floor: "0" });
+  assert.equal(p.due, 80);
+  assert.equal(p.available, 870);
+  assert.equal(visa.debts.rows.find((r) => r.dueDay === 17)?.paymentStatus, "Pagado ✓");
+  assert.equal(visa.debts.rows.find((r) => r.dueDay === 18)?.paymentStatus, "Pendiente");
+}
+
+// Alta 4 · next-month payment does not cut today's cash; credits that month's due only.
+{
+  const alta4 = compute(
+    blankModel({
+      months: [
+        { id: 1, year: 2027, month: 2, kind: "plan", label: "Feb-2027", sortOrder: 1 },
+        { id: 2, year: 2027, month: 3, kind: "plan", label: "Mar-2027", sortOrder: 2 },
+      ],
+      accounts: [{ id: 1, kind: "banco", openingBalance: 2000, name: "Banco", sortOrder: 1 }],
+      budgetLines: [{ id: 1, group: "fijo", name: "Renta", monthlyAmount: 1000, dueDay: 31, sortOrder: 1 }],
+      txns: [
+        {
+          id: 1,
+          monthId: 2,
+          week: 1,
+          name: "Renta",
+          section: "fijo",
+          amount: 1000,
+          date: "2027-03-01",
+          accountId: 1,
+        },
+      ],
+    }),
+    new Date(2027, 1, 10),
+  );
+  const d = paycheckDefaults(alta4);
+  assert.equal(d.cash, "2000");
+  const p = planPaycheck(alta4, {
+    ...d,
+    net: "0",
+    essentials: "0",
+    weekly: "0",
+    floor: "0",
+    payday: "2027-02-12",
+  });
+  assert.equal(p.due, 0);
+  assert.equal(p.available, 2000);
+  assert.equal(p.timeline.find((row) => row.date === "2027-02-28")?.items[0]?.amount, 1000);
+  assert.ok(!p.timeline.some((row) => row.date === "2027-03-31" && row.items.some((i) => i.name === "Renta")));
+  assert.equal(alta4.upcoming.rows.find((r) => r.name === "Renta")?.status, "Pendiente");
+}
+
+// Media · past-due fijo after due day stays reserved / warned into Gastos hasta cobrar.
+{
+  const media = compute(
+    blankModel({
+      months: [{ id: 1, year: 2027, month: 3, kind: "plan", label: "Mar-2027", sortOrder: 1 }],
+      budgetLines: [{ id: 1, group: "fijo", name: "Renta", monthlyAmount: 1000, dueDay: 1, sortOrder: 1 }],
+    }),
+    new Date(2027, 2, 2),
+  );
+  const d = paycheckDefaults(media);
+  const p = planPaycheck(media, {
+    ...d,
+    net: "0",
+    essentials: "0",
+    weekly: "0",
+    floor: "0",
+    payday: "2027-03-05",
+  });
+  assert.equal(p.due, 1000);
+  assert.equal(p.available, 0);
+  assert.ok(p.warnings.some((w) => w.includes("vencido") && w.includes("Gastos hasta cobrar")));
+}
+
 const server = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
   server: { middlewareMode: true, hmr: false },
@@ -213,8 +434,8 @@ try {
   const html = renderToString(createElement(Page, { state }));
   assert.match(html, /Mi cheque/);
   assert.match(html, /2026-12-18/);
+  assert.match(html, /Disponible hasta el cobro/);
 } finally {
   await server.close();
 }
-console.log("ok  paycheck projection, payment timing, scenarios, month ends and page rendering");
-
+console.log("ok  paycheck projection, Alta regressions, payment timing, scenarios, month ends and page rendering");

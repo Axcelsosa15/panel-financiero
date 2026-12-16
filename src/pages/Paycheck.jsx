@@ -41,6 +41,7 @@ export default function Paycheck({state}) {
   const plan = useMemo(()=>planPaycheck(state,input),[state,input]);
   const horizon = plan.horizons?.find(h=>h.days===days);
   const shortage = plan.shortfall > 0;
+  const incomplete = (plan.warnings?.length || 0) > 0 || (state.accounts.withoutAccount || 0) > 0;
   const rows = plan.timeline?.filter(row=>Date.parse(row.date)-Date.parse(state.today)<days*86400000);
   return <main className="tower paycheck">
     <header className="tower-head">
@@ -69,10 +70,10 @@ export default function Paycheck({state}) {
           <p>Revisa los importes o fechas excluidos antes de gastar.</p>
           {plan.warnings.join(" · ")} <a href="#/deudas">Ver deudas</a>
         </div>}
-        {state.accounts.withoutAccount>0 && <p className="pay-alert">{state.accounts.withoutAccount} movimientos sin cuenta. Comprueba el saldo inicial.</p>}
+        {state.accounts.withoutAccount>0 && <p className="pay-alert" role="alert">{state.accounts.withoutAccount} movimientos sin cuenta. No se consideran pagos para el disponible hasta que indiques la cuenta líquida.</p>}
         {plan.error ? <section className="pay-box"><h2>Disponible hasta el cobro</h2><p role="status">{plan.error}</p></section> : <>
           <section className="pay-box" aria-live="polite">
-            <div className="tower-eyebrow">{shortage?"Falta para cubrir el plan":plan.warnings.length?"Margen provisional":"Disponible estimado"} · hasta el {fechaCorta(input.payday)}</div>
+            <div className="tower-eyebrow">{shortage?"Falta para cubrir el plan":incomplete?"Margen provisional":"Disponible estimado"} · hasta el {fechaCorta(input.payday)}</div>
             <strong className={shortage?"pay-hero pay-red":"pay-hero"}>{usd(shortage?plan.shortfall:plan.available)}</strong>
             <div className="pay-line"><span>Banco y efectivo</span><b>{usd(input.cash)}</b></div>
             <div className="pay-line"><span>Vencimientos hasta cobrar</span><b>− {usd(plan.due)}</b></div>
@@ -83,7 +84,7 @@ export default function Paycheck({state}) {
             {plan.margin30<0 && <div className="pay-alert">En 30 días podrías quedar {usd(-plan.margin30)} por debajo del saldo protegido. Primer cruce el {fecha(plan.horizons[1].gap)}.</div>}
           </section>
           <Emergency state={state} input={input} plan={plan} weeks={weeks} setWeeks={setWeeks} />
-          <DebtComparison state={state} payment={Number(input.extra)} margin={plan.margin30} incomplete={plan.warnings.length>0 || state.accounts.withoutAccount>0} />
+          <DebtComparison state={state} payment={Number(input.extra)} margin={plan.margin30} incomplete={incomplete} />
           <section className="pay-box">
             <h2>Proyección de liquidez</h2>
             <p>Esta vista conserva los mínimos aunque el extra liquide una deuda. El comparador calcula el efecto por separado.</p>

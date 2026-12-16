@@ -210,6 +210,72 @@ function sumNamed(txns, name, monthId = undefined, week = undefined) {
   return total;
 }
 
+function dayDistanceIso(a, b) {
+  return Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
+}
+
+/**
+ * Assign each ledger payment to at most one same-name bill (exclusive).
+ * Same calendar month as the bill due; prefer closest due date, then amount.
+ * Optional liquidIds: only credit payments that hit banco/efectivo (cash-safe).
+ */
+export function allocateNamedPayments(bills, txns, opts = {}) {
+  const paid = new Map(bills.map((bill) => [bill.key, 0]));
+  const liquidIds = opts.liquidIds;
+  const requireLiquid = liquidIds instanceof Set;
+  const applied = new Set();
+  const skippedNoAccount = [];
+  const candidates = (txns || [])
+    .filter((t) => t && t.id != null && t.name && t.date && !isBlank(t.amount) && !isTransfer(t))
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.id - b.id);
+
+  for (const t of candidates) {
+    if (applied.has(t.id)) continue;
+    const amount = num(t.amount);
+    const eligible = bills.filter((bill) => {
+      if (bill.name !== t.name) return false;
+      if (bill.week != null && t.week != null && Number(t.week) !== Number(bill.week)) return false;
+      if (String(t.date).slice(0, 7) !== String(bill.date).slice(0, 7)) return false;
+      const section = t.section || "";
+      if (bill.kind === "deuda") {
+        if (section === "deuda") return true;
+      } else if (section === "fijo") {
+        return true;
+      } else if (section === "deuda") {
+        return false;
+      }
+      // Cross-section credit only when name + amount + near due date match.
+      return Math.abs(amount - num(bill.amount)) < 1e-9 && dayDistanceIso(t.date, bill.date) <= 3;
+    });
+    if (!eligible.length) continue;
+
+    const hasLiquid = t.accountId != null && (!requireLiquid || liquidIds.has(t.accountId));
+    if (requireLiquid && !hasLiquid) {
+      skippedNoAccount.push(t);
+      continue;
+    }
+
+    eligible.sort((a, b) => {
+      const byDate = dayDistanceIso(t.date, a.date) - dayDistanceIso(t.date, b.date);
+      if (byDate) return byDate;
+      return Math.abs(num(a.amount) - amount) - Math.abs(num(b.amount) - amount);
+    });
+    const best = eligible[0];
+    applied.add(t.id);
+    paid.set(best.key, num(paid.get(best.key)) + amount);
+  }
+
+  if (typeof opts.onSkippedNoAccount === "function" && skippedNoAccount.length) {
+    opts.onSkippedNoAccount(skippedNoAccount);
+  }
+  return paid;
+}
+
+/** Due date in the calendar month of `today` (clamped to month length). */
+export function cycleDueDate(today, dueDay) {
+  return cycleDue(today, dueDay);
+}
+
 function monthTotals(txns, monthId) {
   const totals = { ingreso: 0, fijo: 0, variable: 0, ahorro: 0, deuda: 0 };
   for (const txn of txns) {
@@ -740,6 +806,7 @@ export function compute(model, todayInput) {
     const paymentThisMonth = debt.name && active ? sumNamed(txns, debt.name, active.id) : debt.name ? 0 : null;
     const due = debt.name ? nextDue(today, debt.dueDay) : null;
     const dueMonth = due ? months.find((month) => month.year === due.getFullYear() && month.month === due.getMonth() + 1) : null;
+    // Placeholder — exclusive same-name allocation runs below.
     const paidInDueMonth = debt.name && due ? (dueMonth ? sumNamed(txns, debt.name, dueMonth.id) : 0) : null;
     const status = debt.name ? paymentStatus(debt.currentBalance, debt.minPayment, paidInDueMonth, Boolean(due)) : "";
     const monthlyInterest = isBlank(debt.currentBalance) ? null : Number(debt.currentBalance) * num(debt.apr) / 12;
@@ -794,6 +861,28 @@ export function compute(model, todayInput) {
       cycleDue: overdueInfo.cycleDue ? isoDate(overdueInfo.cycleDue) : null,
     };
   });
+
+  // Exclusive allocation: one payment cannot fully cover two same-named debts.
+  {
+    const debtBills = debtRows
+      .filter((debt) => debt.name && debt.nextDue)
+      .map((debt) => ({
+        key: `debt:${debt.id}`,
+        name: debt.name,
+        date: debt.nextDue,
+        amount: num(debt.minPayment),
+        kind: "deuda",
+      }));
+    if (debtBills.length) {
+      const allocated = allocateNamedPayments(debtBills, txns);
+      for (const debt of debtRows) {
+        if (!debt.name || !debt.nextDue) continue;
+        const paidExclusive = num(allocated.get(`debt:${debt.id}`));
+        debt.paidInDueMonth = paidExclusive;
+        debt.paymentStatus = paymentStatus(debt.currentBalance, debt.minPayment, paidExclusive, true);
+      }
+    }
+  }
 
   const balances = debtRows.filter((debt) => !isBlank(debt.currentBalance));
   const totalBalance = balances.reduce((sum, debt) => sum + Number(debt.currentBalance), 0);
@@ -887,16 +976,11 @@ export function compute(model, todayInput) {
       status: debt.paymentStatus,
     });
   });
+  const fijoUpcoming = [];
   budget.fijo.lines.forEach((line, index) => {
     if (!line.name || !line.nextDue) return;
     if (debtNames.has(line.name)) return;
-    const due = asDate(line.nextDue);
-    const dueMonth = months.find((month) => month.year === due.getFullYear() && month.month === due.getMonth() + 1);
-    const paid = dueMonth ? sumNamed(txns, line.name, dueMonth.id) : 0;
-    let status = "Pendiente";
-    if (!isBlank(line.monthlyAmount) && Number(line.monthlyAmount) > 0 && paid >= Number(line.monthlyAmount)) status = "Pagado ✓";
-    else if (paid > 0) status = "Pago parcial";
-    upcomingRaw.push({
+    fijoUpcoming.push({
       id: line.id,
       source: "fijo",
       order: 1000 + index,
@@ -906,9 +990,28 @@ export function compute(model, todayInput) {
       days: line.daysUntil,
       dueDay: line.dueDay ?? null,
       amount: isBlank(line.monthlyAmount) ? null : Number(line.monthlyAmount),
-      status,
+      week: line.week,
+      status: "Pendiente",
     });
   });
+  if (fijoUpcoming.length) {
+    const fijoBills = fijoUpcoming.map((row) => ({
+      key: `fijo:${row.id}`,
+      name: row.name,
+      date: row.date,
+      amount: num(row.amount),
+      week: row.week,
+      kind: "fijo",
+    }));
+    const allocated = allocateNamedPayments(fijoBills, txns);
+    for (const row of fijoUpcoming) {
+      const paid = num(allocated.get(`fijo:${row.id}`));
+      if (!isBlank(row.amount) && Number(row.amount) > 0 && paid >= Number(row.amount)) row.status = "Pagado ✓";
+      else if (paid > 0) row.status = "Pago parcial";
+      delete row.week;
+      upcomingRaw.push(row);
+    }
+  }
   const windowDays = Number(model.settings.windowDays || 30);
   const upcoming = upcomingRaw
     .filter((item) => item.days != null && item.days >= 0 && item.days <= windowDays)
