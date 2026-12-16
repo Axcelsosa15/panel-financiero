@@ -8,6 +8,7 @@ import {
   saveNavPrefs,
   toggleNavHidden,
 } from "./navPrefs";
+import { applyPaletteFromPrefs } from "./colorPalettes";
 import {
   loadUiPrefs,
   saveUiPrefs,
@@ -198,13 +199,20 @@ export default function App() {
 
   const closeQuickAdd = useCallback(() => setQuickAddOpen(false), []);
 
-  const applyDensity = useCallback((next) => {
+  const applyUiPrefs = useCallback((next) => {
     const saved = saveUiPrefs(next);
+    applyPaletteFromPrefs(saved);
     setUiPrefs(saved);
+    return saved;
   }, []);
 
+  const applyDensity = useCallback((next) => applyUiPrefs(next), [applyUiPrefs]);
+
   const flipDensity = useCallback(() => {
-    setUiPrefs((prev) => saveUiPrefs(toggleDensity(prev)));
+    setUiPrefs((prev) => {
+      const saved = saveUiPrefs(toggleDensity(prev));
+      return saved;
+    });
   }, []);
 
   const flipShell = useCallback(() => {
@@ -351,7 +359,14 @@ export default function App() {
         <div className="app-main" aria-busy={state ? undefined : "true"}>
           {error ? <div className="error" role="alert">{error}</div> : null}
           {state ? (
-            <Page state={state} save={save} route={route} editMode={editMode} />
+            <Page
+              state={state}
+              save={save}
+              route={route}
+              editMode={editMode}
+              uiPrefs={uiPrefs}
+              onUiPrefsChange={applyUiPrefs}
+            />
           ) : (
             <LoadingSkeleton />
           )}

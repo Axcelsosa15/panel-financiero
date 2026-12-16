@@ -23,10 +23,14 @@ function check(name, actual, expected) {
 check("default density comfortable", normalizeUiPrefs(null).density, "comfortable");
 check("default shell expanded", normalizeUiPrefs(null).shellCollapsed, false);
 check("default side expanded", normalizeUiPrefs(null).sideCollapsed, false);
+check("default palette slate-teal", normalizeUiPrefs(null).paletteId, "slate-teal");
+check("default paletteTokens null", normalizeUiPrefs(null).paletteTokens, null);
 check("accepts compact", normalizeUiPrefs({ density: "compact" }).density, "compact");
 check("accepts shellCollapsed", normalizeUiPrefs({ shellCollapsed: true }).shellCollapsed, true);
 check("accepts sideCollapsed", normalizeUiPrefs({ sideCollapsed: true }).sideCollapsed, true);
+check("accepts paletteId", normalizeUiPrefs({ paletteId: "ocean" }).paletteId, "ocean");
 check("rejects unknown density", normalizeUiPrefs({ density: "ultra" }).density, "comfortable");
+check("rejects unknown palette", normalizeUiPrefs({ paletteId: "neon" }).paletteId, "slate-teal");
 check("densities list", DENSITIES, ["comfortable", "compact"]);
 
 const mem = {
