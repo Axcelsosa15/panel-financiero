@@ -206,19 +206,72 @@ function buildAccounts(model, txns) {
 }
 
 function buildInvestments(model) {
+  const accountRows = [...(Array.isArray(model.investmentAccounts) ? model.investmentAccounts : [])]
+    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id);
+  const accountById = new Map(accountRows.map((account) => [account.id, account]));
+
   const rows = [...(Array.isArray(model.investments) ? model.investments : [])]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
-    .map((row) => ({
-      id: row.id,
-      name: row.name || "",
-      assetClass: row.assetClass || "otro",
-      currentValue: row.currentValue ?? null,
-      costBasis: row.costBasis ?? null,
-      notes: row.notes ?? null,
-      sortOrder: row.sortOrder,
-      gain: row.currentValue != null && row.costBasis != null ? num(row.currentValue) - num(row.costBasis) : null,
-    }));
-  const totalValue = rows.reduce((sum, row) => sum + num(row.currentValue), 0);
+    .map((row) => {
+      const investmentAccountId = row.investmentAccountId ?? null;
+      const account = investmentAccountId != null ? accountById.get(investmentAccountId) : null;
+      return {
+        id: row.id,
+        name: row.name || "",
+        assetClass: row.assetClass || "otro",
+        currentValue: row.currentValue ?? null,
+        costBasis: row.costBasis ?? null,
+        notes: row.notes ?? null,
+        sortOrder: row.sortOrder,
+        investmentAccountId,
+        accountName: account?.name || null,
+        gain: row.currentValue != null && row.costBasis != null ? num(row.currentValue) - num(row.costBasis) : null,
+      };
+    });
+
+  const accounts = accountRows.map((account) => {
+    const holdings = rows.filter((row) => row.investmentAccountId === account.id);
+    return {
+      id: account.id,
+      name: account.name || "",
+      notes: account.notes ?? null,
+      sortOrder: account.sortOrder,
+      totalValue: holdings.reduce((sum, row) => sum + num(row.currentValue), 0),
+      count: holdings.length,
+    };
+  });
+
+  const portfolioValue = rows.reduce((sum, row) => sum + num(row.currentValue), 0);
+  const goalRows = [...(Array.isArray(model.investmentGoals) ? model.investmentGoals : [])]
+    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
+    .map((goal) => {
+      const investmentAccountId = goal.investmentAccountId ?? null;
+      const account = investmentAccountId != null ? accountById.get(investmentAccountId) : null;
+      const scopeValue = investmentAccountId == null
+        ? portfolioValue
+        : rows.filter((row) => row.investmentAccountId === investmentAccountId)
+          .reduce((sum, row) => sum + num(row.currentValue), 0);
+      const targetAmount = goal.targetAmount ?? null;
+      const progressPct = targetAmount != null && Number(targetAmount) > 0
+        ? scopeValue / Number(targetAmount)
+        : null;
+      const remaining = targetAmount != null ? Number(targetAmount) - scopeValue : null;
+      return {
+        id: goal.id,
+        name: goal.name || "",
+        targetAmount,
+        targetDate: goal.targetDate ?? null,
+        investmentAccountId,
+        accountName: account?.name || null,
+        notes: goal.notes ?? null,
+        sortOrder: goal.sortOrder,
+        scopeValue,
+        progressPct,
+        remaining,
+      };
+    });
+
+  const totalValue = portfolioValue;
   const totalCost = rows.reduce((sum, row) => sum + num(row.costBasis), 0);
   const withBoth = rows.filter((row) => row.currentValue != null && row.costBasis != null);
   return {
@@ -227,6 +280,8 @@ function buildInvestments(model) {
     totalCost: withBoth.length ? totalCost : null,
     totalGain: withBoth.length ? totalValue - totalCost : null,
     count: rows.length,
+    accounts: { rows: accounts, count: accounts.length },
+    goals: { rows: goalRows, count: goalRows.length },
   };
 }
 

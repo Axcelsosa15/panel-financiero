@@ -147,9 +147,17 @@ check("prop empty default", state.propFirms.count, 0);
 
 const invModel = {
   ...model,
+  investmentAccounts: [
+    { id: 1, name: "Vault", notes: null, sortOrder: 1 },
+    { id: 2, name: "Robinhood", notes: null, sortOrder: 2 },
+  ],
   investments: [
-    { id: 1, name: "VOO", assetClass: "fondos", currentValue: 5000, costBasis: 4500, notes: null, sortOrder: 1 },
-    { id: 2, name: "BTC", assetClass: "crypto", currentValue: 2000, costBasis: 2500, notes: null, sortOrder: 2 },
+    { id: 1, name: "VOO", assetClass: "fondos", currentValue: 5000, costBasis: 4500, notes: null, sortOrder: 1, investmentAccountId: 1 },
+    { id: 2, name: "BTC", assetClass: "crypto", currentValue: 2000, costBasis: 2500, notes: null, sortOrder: 2, investmentAccountId: 2 },
+  ],
+  investmentGoals: [
+    { id: 1, name: "Meta Vault", targetAmount: 10000, targetDate: "2027-12-31", investmentAccountId: 1, notes: null, sortOrder: 1 },
+    { id: 2, name: "Meta total", targetAmount: 7000, targetDate: null, investmentAccountId: null, notes: null, sortOrder: 2 },
   ],
 };
 const invState = compute(invModel, today);
@@ -157,6 +165,19 @@ check("inv total value", invState.investments.totalValue, 7000);
 check("inv total gain", invState.investments.totalGain, 0);
 check("inv keeps income", invState.dashboard.income, state.dashboard.income);
 check("inv empty default", state.investments.count, 0);
+check("inv accounts empty default", state.investments.accounts.count, 0);
+check("inv goals empty default", state.investments.goals.count, 0);
+check("inv account vault value", invState.investments.accounts.rows.find((row) => row.name === "Vault").totalValue, 5000);
+check("inv account tag", invState.investments.rows.find((row) => row.name === "VOO").accountName, "Vault");
+check("inv goal vault progress", invState.investments.goals.rows.find((row) => row.name === "Meta Vault").progressPct, 0.5);
+check("inv goal vault remaining", invState.investments.goals.rows.find((row) => row.name === "Meta Vault").remaining, 5000);
+check("inv goal portfolio progress", invState.investments.goals.rows.find((row) => row.name === "Meta total").progressPct, 1);
+check("inv untagged still sums", compute({
+  ...model,
+  investments: [
+    { id: 1, name: "Cash", assetClass: "efectivo_broker", currentValue: 100, costBasis: null, notes: null, sortOrder: 1 },
+  ],
+}, today).investments.totalValue, 100);
 
 check("balance debts", state.balance.debts, state.debts.totalBalance);
 check("balance net worth", state.balance.netWorth, state.balance.liquid + state.balance.investments - state.balance.debts);

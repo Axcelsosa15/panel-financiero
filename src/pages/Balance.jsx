@@ -82,11 +82,12 @@ export default function Balance({ state }) {
       ) : (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Nombre</th><th>Clase</th><th>Valor</th></tr></thead>
+            <thead><tr><th>Nombre</th><th>Cuenta</th><th>Clase</th><th>Valor</th></tr></thead>
             <tbody>
               {investments.map((row) => (
                 <tr key={row.id}>
                   <td>{row.name}</td>
+                  <td className="muted">{row.accountName || "Sin cuenta"}</td>
                   <td className="muted">{row.assetClass}</td>
                   <td className="num">{money(row.currentValue)}</td>
                 </tr>

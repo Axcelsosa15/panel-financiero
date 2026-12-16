@@ -136,7 +136,21 @@ function seedToModel(data) {
     notes: payment.notes ?? null,
     sortOrder: index + 1,
   }));
-  return { household, settings, categories, debts, budgetLines, months, accounts: [], propEvals: [], investments: [], txns, manualPayments };
+  return {
+    household,
+    settings,
+    categories,
+    debts,
+    budgetLines,
+    months,
+    accounts: [],
+    propEvals: [],
+    investmentAccounts: [],
+    investments: [],
+    investmentGoals: [],
+    txns,
+    manualPayments,
+  };
 }
 
 function clone(value) {
@@ -146,11 +160,16 @@ function clone(value) {
 function migrateModel(model) {
   if (!Array.isArray(model.accounts)) model.accounts = [];
   if (!Array.isArray(model.propEvals)) model.propEvals = [];
+  if (!Array.isArray(model.investmentAccounts)) model.investmentAccounts = [];
   if (!Array.isArray(model.investments)) model.investments = [];
+  if (!Array.isArray(model.investmentGoals)) model.investmentGoals = [];
   for (const txn of model.txns || []) {
     if (!("accountId" in txn)) txn.accountId = null;
     if (!("transferGroupId" in txn)) txn.transferGroupId = null;
     if (!("transferLeg" in txn)) txn.transferLeg = null;
+  }
+  for (const row of model.investments) {
+    if (!("investmentAccountId" in row)) row.investmentAccountId = null;
   }
   return model;
 }
@@ -176,6 +195,15 @@ function requireAccount(model, value) {
   if (isEmpty(value)) return null;
   const id = Number(value);
   if (!Number.isInteger(id) || !model.accounts.some((account) => account.id === id)) fail("Cuenta no válida");
+  return id;
+}
+
+function requireInvestmentAccount(model, value) {
+  if (isEmpty(value)) return null;
+  const id = Number(value);
+  if (!Number.isInteger(id) || !model.investmentAccounts.some((account) => account.id === id)) {
+    fail("Cuenta de inversión no válida");
+  }
   return id;
 }
 
@@ -545,6 +573,95 @@ export const clientApi = {
     }));
   },
 
+  createInvestmentAccount(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const name = String(body.name || "").trim();
+      if (!name) fail("Ponle nombre a la cuenta de inversión");
+      const sortOrder = Math.max(0, ...model.investmentAccounts.map((row) => row.sortOrder || 0)) + 1;
+      model.investmentAccounts.push({
+        id: nextId(model.investmentAccounts),
+        name,
+        notes: optionalText(body.notes),
+        sortOrder,
+      });
+    }));
+  },
+
+  patchInvestmentAccount(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const row = model.investmentAccounts.find((item) => item.id === Number(id));
+      if (!row) fail("No encontré esa cuenta de inversión");
+      if ("name" in body) {
+        const name = String(body.name || "").trim();
+        if (!name) fail("Ponle nombre a la cuenta de inversión");
+        row.name = name;
+      }
+      if ("notes" in body) row.notes = optionalText(body.notes);
+    }));
+  },
+
+  deleteInvestmentAccount(id) {
+    return Promise.resolve(mutate((model) => {
+      const accountId = Number(id);
+      const before = model.investmentAccounts.length;
+      model.investmentAccounts = model.investmentAccounts.filter((row) => row.id !== accountId);
+      if (model.investmentAccounts.length === before) fail("No encontré esa cuenta de inversión");
+      for (const row of model.investments) {
+        if (row.investmentAccountId === accountId) row.investmentAccountId = null;
+      }
+      for (const goal of model.investmentGoals) {
+        if (goal.investmentAccountId === accountId) goal.investmentAccountId = null;
+      }
+    }));
+  },
+
+  createInvestmentGoal(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const name = String(body.name || "").trim();
+      if (!name) fail("Ponle nombre a la meta");
+      const targetAmount = optionalNumber(body.targetAmount);
+      if (targetAmount == null || targetAmount <= 0) fail("La meta necesita un monto mayor que cero");
+      const sortOrder = Math.max(0, ...model.investmentGoals.map((row) => row.sortOrder || 0)) + 1;
+      model.investmentGoals.push({
+        id: nextId(model.investmentGoals),
+        name,
+        targetAmount,
+        targetDate: optionalDate(body.targetDate),
+        investmentAccountId: requireInvestmentAccount(model, body.investmentAccountId),
+        notes: optionalText(body.notes),
+        sortOrder,
+      });
+    }));
+  },
+
+  patchInvestmentGoal(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const row = model.investmentGoals.find((item) => item.id === Number(id));
+      if (!row) fail("No encontré esa meta");
+      if ("name" in body) {
+        const name = String(body.name || "").trim();
+        if (!name) fail("Ponle nombre a la meta");
+        row.name = name;
+      }
+      if ("targetAmount" in body) {
+        const targetAmount = optionalNumber(body.targetAmount);
+        if (targetAmount == null || targetAmount <= 0) fail("La meta necesita un monto mayor que cero");
+        row.targetAmount = targetAmount;
+      }
+      if ("targetDate" in body) row.targetDate = optionalDate(body.targetDate);
+      if ("investmentAccountId" in body) row.investmentAccountId = requireInvestmentAccount(model, body.investmentAccountId);
+      if ("notes" in body) row.notes = optionalText(body.notes);
+    }));
+  },
+
+  deleteInvestmentGoal(id) {
+    return Promise.resolve(mutate((model) => {
+      const before = model.investmentGoals.length;
+      model.investmentGoals = model.investmentGoals.filter((row) => row.id !== Number(id));
+      if (model.investmentGoals.length === before) fail("No encontré esa meta");
+    }));
+  },
+
   createInvestment(body = {}) {
     return Promise.resolve(mutate((model) => {
       const name = String(body.name || "").trim();
@@ -560,6 +677,7 @@ export const clientApi = {
         costBasis: optionalNumber(body.costBasis),
         notes: optionalText(body.notes),
         sortOrder,
+        investmentAccountId: requireInvestmentAccount(model, body.investmentAccountId),
       });
     }));
   },
@@ -580,6 +698,7 @@ export const clientApi = {
       if ("currentValue" in body) row.currentValue = optionalNumber(body.currentValue);
       if ("costBasis" in body) row.costBasis = optionalNumber(body.costBasis);
       if ("notes" in body) row.notes = optionalText(body.notes);
+      if ("investmentAccountId" in body) row.investmentAccountId = requireInvestmentAccount(model, body.investmentAccountId);
     }));
   },
 
