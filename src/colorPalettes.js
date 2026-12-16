@@ -7,7 +7,7 @@ import { syncThemeColors } from "./themeColors.js";
 
 export const DEFAULT_PALETTE_ID = "slate-teal";
 
-/** User-editable token keys (Ajustes color pickers). */
+/** User-editable token keys (Configuración color pickers). */
 export const KEY_TOKEN_FIELDS = [
   "primary",
   "background",

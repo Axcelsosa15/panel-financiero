@@ -34,12 +34,12 @@ check("conexiones dock open", sideConexionesDockClass({ open: true }), "side-con
 check("conexiones dock closed", sideConexionesDockClass({ open: false }), "side-conexiones-dock");
 check("conexiones dock rail", sideConexionesDockClass({ open: true, rail: true }), "side-conexiones-dock is-open is-rail");
 
-check("rail mark Resumen", railMark("Resumen"), "R");
-check("rail mark Equity", railMark("Equity"), "E");
+check("rail mark Panorama", railMark("Panorama"), "P");
+check("rail mark Capital propio", railMark("Capital propio"), "C");
 check("rail mark empty", railMark(""), "·");
 check("rail mark keeps accent", railMark("Área"), "Á");
-check("rail mark explicit wins", railMark("Resumen", "Rs"), "Rs");
-check("rail mark explicit trimmed", railMark("Mes", " Me "), "Me");
+check("rail mark explicit wins", railMark("Panorama", "Rs"), "Rs");
+check("rail mark explicit trimmed", railMark("Mensual", " Me "), "Me");
 
 if (failures.length) {
   console.error("\nSide panel mode checks failed:");

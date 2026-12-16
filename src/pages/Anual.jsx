@@ -15,7 +15,7 @@ export default function Anual({ state }) {
     <main className="tower anual-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Flujo · torre</p>
+          <p className="tower-eyebrow">Flujo de caja · torre</p>
           <h1>Resumen anual</h1>
         </div>
         <p className="sub tower-brief">

@@ -41,11 +41,11 @@ export default function Proximos({ state, save }) {
     <main className="tower proximos-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Flujo · torre</p>
-          <h1>Próximos pagos</h1>
+          <p className="tower-eyebrow">Flujo de caja · torre</p>
+          <h1>Por venir</h1>
         </div>
         <p className="sub tower-brief">
-          Deudas y fijos · hoy {fecha(state.today)}
+          Pasivos y fijos · hoy {fecha(state.today)}
         </p>
       </header>
 
@@ -94,7 +94,7 @@ export default function Proximos({ state, save }) {
 
       <h2>Agregar</h2>
       <p className="hint">
-        Fijo + día aquí · o edita día/mínimo en <a href="#/deudas">Deudas</a>
+        Fijo + día aquí · o edita día/mínimo en <a href="#/deudas">Pasivos</a>
         {" · "}
         líneas fijas en <a href="#/presupuesto">Presupuesto</a>
       </p>
@@ -168,9 +168,9 @@ export default function Proximos({ state, save }) {
                 <td colSpan={9}>
                   <EmptyState
                     title="Sin próximos"
-                    body="Agrega un fijo arriba, o pon día de pago en Deudas / Presupuesto."
+                    body="Agrega un fijo arriba, o pon día de pago en Pasivos / Presupuesto."
                     actionHref="#/deudas"
-                    actionLabel="Ir a Deudas"
+                    actionLabel="Ir a Pasivos"
                     secondaryHref="#/presupuesto"
                     secondaryLabel="Ir a Presupuesto"
                   />
@@ -223,7 +223,7 @@ export default function Proximos({ state, save }) {
                     type="button"
                     onClick={() => {
                       const label = row.source === "deuda"
-                        ? `¿Quitar la deuda ${row.name}? También desaparece de Deudas.`
+                        ? `¿Quitar la deuda ${row.name}? También desaparece de Pasivos.`
                         : `¿Quitar el gasto fijo ${row.name}?`;
                       if (window.confirm(label)) save(() => deleteUpcoming(row));
                     }}

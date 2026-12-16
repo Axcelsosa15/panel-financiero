@@ -51,7 +51,7 @@ export default function Balance({ state }) {
     { id: "liquid", label: "Líquido", value: Math.max(0, Number(bal.liquid) || 0), color: themeColors.primary },
     { id: "inv", label: "Inversiones", value: Math.max(0, Number(bal.investments) || 0), color: themeColors.positive },
     { id: "save", label: "Ahorros", value: Math.max(0, Number(bal.savings) || 0), color: themeColors.savings },
-    { id: "debt", label: "Deudas", value: Math.max(0, Number(bal.debts) || 0), color: themeColors.negative },
+    { id: "debt", label: "Pasivos", value: Math.max(0, Number(bal.debts) || 0), color: themeColors.negative },
   ];
   const compositionTotal = parts.reduce((sum, part) => sum + part.value, 0);
 
@@ -75,8 +75,8 @@ export default function Balance({ state }) {
     <main className="tower balance-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Patrimonio · torre</p>
-          <h1>Balance de todo</h1>
+          <p className="tower-eyebrow">Patrimonio neto · torre</p>
+          <h1>Balance general</h1>
         </div>
         <p className="sub tower-brief">
           Líquido + inversiones + ahorros − deudas
@@ -119,7 +119,7 @@ export default function Balance({ state }) {
           actionHref="#/cuentas"
           actionLabel="Agregar cuenta"
           secondaryHref="#/equity"
-          secondaryLabel="Ir a Equity"
+          secondaryLabel="Ir a Capital propio"
         />
       ) : null}
 
@@ -144,18 +144,18 @@ export default function Balance({ state }) {
         <article className="ops-cell">
           <div className="ops-label">Inversiones</div>
           <div className="ops-value">{money(bal.investments)}</div>
-          <div className="ops-meta"><a href="#/equity">Equity · posiciones</a></div>
+          <div className="ops-meta"><a href="#/equity">Capital propio · posiciones</a></div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Ahorros</div>
           <div className="ops-value">{money(bal.savings)}</div>
-          <div className="ops-meta"><a href="#/equity">Equity · yield</a></div>
+          <div className="ops-meta"><a href="#/equity">Capital propio · yield</a></div>
         </article>
         <article className="ops-cell">
-          <div className="ops-label">Deudas</div>
+          <div className="ops-label">Pasivos</div>
           <div className="ops-value">{money(bal.debts)}</div>
           <div className="ops-meta">
-            <a href="#/deudas">Detalle</a>
+            <a href="#/deudas">Pasivos</a>
             {debtSpark.length > 1 ? (
               <span className="kpi-spark">
                 <Sparkline values={debtSpark} color={themeColors.primary} label="Tendencia de deuda (estrategia)" />
@@ -166,7 +166,7 @@ export default function Balance({ state }) {
         <article className={`ops-cell ${bal.propNet >= 0 ? "ops-good" : ""}`}>
           <div className="ops-label">Prop net</div>
           <div className="ops-value">{money(bal.propNet)}</div>
-          <div className="ops-meta"><a href="#/prop-firms">Prop firms</a></div>
+          <div className="ops-meta"><a href="#/prop-firms">Mesas de fondeo</a></div>
         </article>
       </section>
 
@@ -177,7 +177,7 @@ export default function Balance({ state }) {
         <span className="traffic-chip">Cuentas {accounts.length}</span>
         <span className="traffic-chip">Posiciones {investments.length}</span>
         <span className="traffic-chip">Ahorros {savingsRows.length}</span>
-        <span className="traffic-chip">Deudas {debts.length}</span>
+        <span className="traffic-chip">Pasivos {debts.length}</span>
         {bal.withoutAccount ? <span className="traffic-chip traffic-warn">Sin cuenta {bal.withoutAccount}</span> : null}
       </section>
 
@@ -225,7 +225,7 @@ export default function Balance({ state }) {
       {debtSeries.length ? (
         <section className="chart-card balance-chart" aria-label="Trayectoria de deudas">
           <h2 className="composition-title">
-            Deudas · 24 meses
+            Pasivos · 24 meses
             {state.simulator?.freeLabel ? (
               <span className="muted"> · libre ~ {state.simulator.freeLabel}</span>
             ) : null}
@@ -272,13 +272,13 @@ export default function Balance({ state }) {
               );
             })}
           </ul>
-          <p className="hint"><a href="#/equity">Editar metas en Equity</a></p>
+          <p className="hint"><a href="#/equity">Editar metas en Capital propio</a></p>
         </section>
       ) : null}
 
       <section className="stats">
         <article className="kpi">
-          <div className="label">Prop firms (neto)</div>
+          <div className="label">Mesas de fondeo (neto)</div>
           <div className="value">{money(bal.propNet)}</div>
           <p className="sub"><a href="#/prop-firms">Pagos − costos</a></p>
         </article>
@@ -338,9 +338,9 @@ export default function Balance({ state }) {
       {investments.length === 0 ? (
         <EmptyState
           title="Sin posiciones"
-          body="Edita MTM en Equity."
+          body="Edita MTM en Capital propio."
           actionHref="#/equity"
-          actionLabel="Ir a Equity"
+          actionLabel="Ir a Capital propio"
         />
       ) : (
         <div className="table-wrap">
@@ -360,7 +360,7 @@ export default function Balance({ state }) {
         </div>
       )}
 
-      <h2>Deudas (top)</h2>
+      <h2>Pasivos (top)</h2>
       {debts.length === 0 ? (
         <p className="hint">Sin deudas.</p>
       ) : (

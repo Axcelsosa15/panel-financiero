@@ -35,7 +35,7 @@ export function Emergency({state,input,plan,weeks,setWeeks}) {
       <h3>Meta del fondo</h3>
       <div className="pay-terms">{[4,8,13,26].map(n=><button type="button" key={n} aria-pressed={n===weeks} onClick={()=>setWeeks(n)}>{n} semanas</button>)}</div>
       <div className="pay-line"><span>Gastos previstos en {weeks} semanas</span><b>{money(data.target)}</b></div>
-      {data.reserve==null ? <a href="#/detalle">Registrar el fondo en Detalle</a> : <>
+      {data.reserve==null ? <a href="#/detalle">Registrar el fondo en Movimientos</a> : <>
         <div className="pay-line"><a href="#/detalle">Fondo registrado</a><b>{money(data.reserve)}</b></div>
         {data.progress!=null && <progress aria-label="Fondo frente a la meta" value={data.progress} max="1"/>}
         <div className="pay-line"><span>{data.missing ? "Falta para la meta":"Meta cubierta"}</span><b>{money(data.missing)}</b></div>

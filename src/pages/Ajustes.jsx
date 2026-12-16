@@ -9,7 +9,7 @@ import {
   resolvePaletteTokens,
 } from "../colorPalettes";
 
-/** Ajustes — Conexiones + Apariencia / Colores. */
+/** Configuración — Conexiones + Apariencia / Colores. */
 export default function Ajustes({ state, uiPrefs, onUiPrefsChange }) {
   const groups = buildAllDataLinkGroups(state);
   const jumpCount = groups.reduce((sum, group) => sum + group.links.length, 0);
@@ -55,8 +55,8 @@ export default function Ajustes({ state, uiPrefs, onUiPrefsChange }) {
     <main className="tower ajustes-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Herramientas · torre</p>
-          <h1>Ajustes</h1>
+          <p className="tower-eyebrow">Laboratorio · torre</p>
+          <h1>Configuración</h1>
         </div>
         <p className="sub tower-brief">Apariencia y catálogo de Conexiones</p>
       </header>

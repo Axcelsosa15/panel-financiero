@@ -1110,7 +1110,7 @@ export function compute(model, todayInput) {
   const debtRatio = income ? totalMin / income : 0;
   if (debtRatio > 0.36) suggestions.push("Tu deuda consume más del 36% de tu ingreso (umbral de riesgo). Prioriza avalancha y considera negociar con acreedores.");
   if (activeTotals.ahorro === 0) suggestions.push("No registraste ahorro este mes. Mete aunque sea $20 al fondo de emergencia.");
-  if (inCollection.length > 0) suggestions.push("Tienes cuentas en colección. Revisa las ofertas de liquidación en Deudas antes de que venzan.");
+  if (inCollection.length > 0) suggestions.push("Tienes cuentas en colección. Revisa las ofertas de liquidación en Pasivos antes de que venzan.");
   if (interestMonth > 150) suggestions.push("Estás pagando más de $150 al mes solo en interés. Ataca primero la deuda de mayor APR.");
   const healthy = activeTotals.flow > 0 && debtRatio <= 0.36 && activeTotals.ahorro > 0 && inCollection.length === 0;
   if (healthy) suggestions.push("Tus números están saludables este mes. Sigue así.");
@@ -1134,7 +1134,7 @@ export function compute(model, todayInput) {
     {
       title: "Pagos pendientes en los próximos 15 días",
       count: countUpcoming(15),
-      detail: countUpcoming(15) === 0 ? "Nada pendiente en 15 días" : `Total ${moneyPlain(sumUpcoming(15))} — ver Próximos pagos`,
+      detail: countUpcoming(15) === 0 ? "Nada pendiente en 15 días" : `Total ${moneyPlain(sumUpcoming(15))} — ver Por venir`,
     },
     {
       title: "Categorías pasadas de presupuesto",
@@ -1154,7 +1154,7 @@ export function compute(model, todayInput) {
     {
       title: "Deudas con datos incompletos",
       count: incomplete.length,
-      detail: incomplete.length === 0 ? "Completas" : "Llena las celdas amarillas en Deudas (balance, APR, pago mínimo, día límite)",
+      detail: incomplete.length === 0 ? "Completas" : "Llena las celdas amarillas en Pasivos (balance, APR, pago mínimo, día límite)",
     },
     {
       title: "Mes en uso sin ingresos registrados",
@@ -1270,7 +1270,7 @@ export function compute(model, todayInput) {
         ? "Sin pagos a deudas en el mes activo"
         : uncovered.length === 0
           ? "OK — ninguna"
-          : "ALERTA — revisa Deudas",
+          : "ALERTA — revisa Pasivos",
     },
     debts: {
       rows: debtRows,

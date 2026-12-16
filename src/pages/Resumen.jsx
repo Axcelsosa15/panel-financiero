@@ -57,27 +57,27 @@ function buildRooms(state) {
   return [
     {
       id: "flujo",
-      label: "Flujo",
+      label: "Flujo de caja",
       status: flujoStatus,
       level: flujoWarn ? "warn" : "ok",
       href: mesHref,
-      hrefLabel: "Mes",
+      hrefLabel: "Mensual",
       secondaryHref: "#/detalle",
-      secondaryLabel: "Detalle",
+      secondaryLabel: "Movimientos",
     },
     {
       id: "patrimonio",
-      label: "Patrimonio",
+      label: "Patrimonio neto",
       status: patrimonioStatus,
       level: patrimonioLevel,
       href: "#/balance",
-      hrefLabel: "Balance",
+      hrefLabel: "Balance general",
       secondaryHref: "#/equity#ahorros",
       secondaryLabel: "Ahorros",
     },
     {
       id: "proximos",
-      label: "Próximos",
+      label: "Por venir",
       status: proximosStatus,
       level: proximosLevel,
       href: "#/proximos",
@@ -90,39 +90,39 @@ function actionForSuggestion(text, monthId) {
   const lower = (text || "").toLowerCase();
   const mesHref = monthId ? `#/mes/${monthId}` : "#/mes";
   if (lower.includes("colección") || lower.includes("interés") || lower.includes("avalancha")) {
-    return { href: "#/deudas", label: "Revisar Deudas" };
+    return { href: "#/deudas", label: "Revisar Pasivos" };
   }
   if (lower.includes("ahorro") || lower.includes("emergencia")) {
     return { href: "#/equity#ahorros", label: "Ir a Ahorros" };
   }
   if (lower.includes("gastando") || lower.includes("recorta") || lower.includes("ingreso")) {
-    return { href: mesHref, label: "Abrir Mes" };
+    return { href: mesHref, label: "Abrir Mensual" };
   }
   if (lower.includes("saludables") || lower.includes("sigue")) {
-    return { href: "#/balance", label: "Ver Balance" };
+    return { href: "#/balance", label: "Ver Balance general" };
   }
-  return { href: mesHref, label: "Abrir Mes" };
+  return { href: mesHref, label: "Abrir Mensual" };
 }
 
 function actionForAlert(alert, monthId) {
   const title = alert.title || "";
   const mesHref = monthId ? `#/mes/${monthId}` : "#/mes";
   if (title.includes("próximos 7") || title.includes("próximos 15")) {
-    return { href: "#/proximos", label: "Ir a Próximos" };
+    return { href: "#/proximos", label: "Ir a Por venir" };
   }
   if (title.includes("presupuesto")) {
     return { href: "#/presupuesto", label: "Ir a Presupuesto" };
   }
   if (title.includes("interés") || title.includes("incompletos") || title.includes("Deudas")) {
-    return { href: "#/deudas", label: "Revisar Deudas" };
+    return { href: "#/deudas", label: "Revisar Pasivos" };
   }
   if (title.includes("flujo neto negativo")) {
-    return { href: "#/anual", label: "Resumen anual" };
+    return { href: "#/anual", label: "Anual" };
   }
   if (title.includes("ingresos") || title.includes("por encima")) {
-    return { href: mesHref, label: "Abrir Mes" };
+    return { href: mesHref, label: "Abrir Mensual" };
   }
-  return { href: mesHref, label: "Abrir Mes" };
+  return { href: mesHref, label: "Abrir Mensual" };
 }
 
 function buildNextActions(state) {
@@ -154,7 +154,7 @@ function buildNextActions(state) {
   }
 
   if (actions.length === 0) {
-    push("balance", "Sin urgencias · revisa patrimonio", "#/balance", "Ver Balance");
+    push("balance", "Sin urgencias · revisa patrimonio", "#/balance", "Ver Balance general");
   }
 
   return actions.slice(0, 5);
@@ -179,12 +179,12 @@ export default function Resumen({ state, save }) {
     <main className="tower resumen-tower resumen-hub">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Flujo · torre · hub</p>
-          <h1>Resumen</h1>
-          <a href="#/cheque">Planificar mi cheque →</a>
+          <p className="tower-eyebrow">Flujo de caja · torre · hub</p>
+          <h1>Panorama</h1>
+          <a href="#/cheque">Planificar mi nómina →</a>
         </div>
         <p className="sub tower-brief">
-          Mes {label} · hoy {state.today.split("-").reverse().join("/")}
+          Mensual {label} · hoy {state.today.split("-").reverse().join("/")}
         </p>
       </header>
 
@@ -206,7 +206,7 @@ export default function Resumen({ state, save }) {
       {bare ? (
         <EmptyState
           title="Empezar"
-          body="Hogar vacío: agrega una deuda o cuenta, o importa un JSON en Cómo usar."
+          body="Hogar vacío: agrega una deuda o cuenta, o importa un JSON en Guía."
           actionHref="#/deudas"
           actionLabel="Empezar · deuda"
           secondaryHref="#/ayuda#importar"

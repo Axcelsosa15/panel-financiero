@@ -8,7 +8,7 @@ export default function DebtComparison({ state, payment, margin, incomplete }) {
   if (comparison.empty) return <section className="pay-box"><a href="#/deudas">Registrar deudas para comparar estrategias</a></section>;
   return <section className="pay-box">
     <h2>Impacto del pago extra</h2>
-    {missing && <p>Completa saldo, APR y mínimo en <a href="#/deudas">Deudas</a> para comparar sin omisiones. Revisa {missing.join(", ")}.</p>}
+    {missing && <p>Completa saldo, APR y mínimo en <a href="#/deudas">Pasivos</a> para comparar sin omisiones. Revisa {missing.join(", ")}.</p>}
     {limit!=null && <p role="alert">El pago supera la deuda total de {money(limit)}. Reduce el pago extra.</p>}
     {options && <>
       <p>{count} deudas · {money(payment)} una sola vez hoy · {money(budget)} al mes desde el mes siguiente.</p>

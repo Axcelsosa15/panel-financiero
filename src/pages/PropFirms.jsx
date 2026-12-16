@@ -23,13 +23,13 @@ export default function PropFirms({ state, save }) {
     <main className="tower propfirms-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Patrimonio · torre</p>
-          <h1>Prop firms</h1>
+          <p className="tower-eyebrow">Patrimonio neto · torre</p>
+          <h1>Mesas de fondeo</h1>
         </div>
         <p className="sub tower-brief">Evaluaciones · fuera del flujo</p>
       </header>
 
-      <section className="ops-strip ops-strip-compact" aria-label="Resumen prop firms">
+      <section className="ops-strip ops-strip-compact" aria-label="Resumen mesas de fondeo">
         <article className="ops-cell">
           <div className="ops-label">Capital</div>
           <div className="ops-value">{money(props.spent)}</div>
@@ -96,9 +96,9 @@ export default function PropFirms({ state, save }) {
           title="Sin evaluaciones"
           body="Agrega la primera compra arriba."
           actionHref="#/balance"
-          actionLabel="Ver Balance"
+          actionLabel="Ver Balance general"
           secondaryHref="#/equity"
-          secondaryLabel="Ir a Equity"
+          secondaryLabel="Ir a Capital propio"
         />
       ) : (
         <div className="table-wrap table-cards">

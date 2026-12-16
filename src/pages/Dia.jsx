@@ -49,10 +49,10 @@ export default function Dia({ state, save, route }) {
       <main className="tower dia-tower">
         <header className="tower-head">
           <div>
-            <p className="tower-eyebrow">Flujo · torre</p>
+            <p className="tower-eyebrow">Flujo de caja · torre</p>
             <h1>Día</h1>
           </div>
-          <p className="sub tower-brief">No hay meses. Crea uno en <a href="#/mes">Mes</a>.</p>
+          <p className="sub tower-brief">No hay meses. Crea uno en <a href="#/mes">Mensual</a>.</p>
         </header>
       </main>
     );
@@ -81,7 +81,7 @@ export default function Dia({ state, save, route }) {
       <header className="tower-head">
         <div className="toolbar tower-head-bar">
           <div>
-            <p className="tower-eyebrow">Flujo · torre</p>
+            <p className="tower-eyebrow">Flujo de caja · torre</p>
             <h1>Día {fecha(day)}</h1>
           </div>
           <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>

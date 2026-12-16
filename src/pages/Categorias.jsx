@@ -24,10 +24,10 @@ export default function Categorias({ state, save }) {
     <main className="tower categorias-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Herramientas · torre</p>
+          <p className="tower-eyebrow">Laboratorio · torre</p>
           <h1>Categorías</h1>
         </div>
-        <p className="sub tower-brief">Listas de Mes y Presupuesto</p>
+        <p className="sub tower-brief">Listas de Mensual y Presupuesto</p>
       </header>
 
       <section className="ops-strip" aria-label="Conteo de categorías">
@@ -39,9 +39,9 @@ export default function Categorias({ state, save }) {
           </article>
         ))}
         <article className="ops-cell">
-          <div className="ops-label">Deudas</div>
+          <div className="ops-label">Pasivos</div>
           <div className="ops-value">{debtNames}</div>
-          <div className="ops-meta">Desde Deudas</div>
+          <div className="ops-meta">Desde Pasivos</div>
         </article>
       </section>
 
@@ -51,7 +51,7 @@ export default function Categorias({ state, save }) {
             {row.title.split(" ").slice(-1)[0]} {row.count}
           </span>
         ))}
-        <span className="traffic-chip">Deudas {debtNames}</span>
+        <span className="traffic-chip">Pasivos {debtNames}</span>
       </section>
 
       <h2>Páginas</h2>
@@ -73,11 +73,11 @@ export default function Categorias({ state, save }) {
       {state.categories.length === 0 ? (
         <EmptyState
           title="Sin categorías"
-          body="Agrega nombres en cada grupo; Mes y Presupuesto los usan en las listas."
+          body="Agrega nombres en cada grupo; Mensual y Presupuesto los usan en las listas."
           actionHref="#/presupuesto"
           actionLabel="Ir a Presupuesto"
           secondaryHref="#/mes"
-          secondaryLabel="Ir a Mes"
+          secondaryLabel="Ir a Mensual"
         />
       ) : null}
       <div className="cols">
@@ -86,13 +86,13 @@ export default function Categorias({ state, save }) {
         ))}
       </div>
       <h2>Pago de deuda</h2>
-      <p className="hint">Editar en Deudas</p>
+      <p className="hint">Editar en Pasivos</p>
       {state.debts.rows.length === 0 ? (
         <EmptyState
           title="Sin deudas en la lista"
           body="Los nombres de pago a deuda salen de Acreedores."
           actionHref="#/deudas"
-          actionLabel="Ir a Deudas"
+          actionLabel="Ir a Pasivos"
           secondaryHref="#/presupuesto"
           secondaryLabel="Ir a Presupuesto"
         />

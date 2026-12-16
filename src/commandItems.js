@@ -61,7 +61,7 @@ export function buildCommandItems({
       id: `nav:${href}`,
       group: "Ir a",
       label,
-      hint: href === "/" ? "Resumen" : href.slice(1),
+      hint: href === "/" ? "Panorama" : href.slice(1),
       keywords,
       run: () => goHash(`#${href}`),
     });
