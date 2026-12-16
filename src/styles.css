@@ -83,6 +83,7 @@ a { color: var(--blue); }
   margin-top: 4px;
   transition: grid-template-columns 180ms ease;
 }
+/* Grid column shrink for desktop rail — driven by App wrap class from sidePanelMode. */
 .wrap.side-collapsed .app-body {
   grid-template-columns: 64px minmax(0, 1fr);
   gap: 0 14px;
