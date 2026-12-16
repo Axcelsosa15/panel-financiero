@@ -5,6 +5,7 @@
 import seed from "../server/seed-data.json" with { type: "json" };
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 import { normalizeImportModel } from "../server/importModel.js";
+import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 
 const STORAGE_KEY = "panel-financiero-model-v1";
 const HOUSEHOLD_ID = 1;
@@ -367,7 +368,7 @@ export const clientApi = {
       if ("debtType" in body) debt.debtType = optionalText(body.debtType);
       if ("originalBalance" in body) debt.originalBalance = optionalNumber(body.originalBalance);
       if ("currentBalance" in body) debt.currentBalance = optionalNumber(body.currentBalance);
-      if ("apr" in body) debt.apr = optionalNumber(body.apr);
+      if ("apr" in body) debt.apr = assertApr(optionalNumber(body.apr), fail);
       if ("minPayment" in body) debt.minPayment = optionalNumber(body.minPayment);
       if ("dueDay" in body) debt.dueDay = optionalDay(body.dueDay);
       if ("status" in body) debt.status = optionalText(body.status);
@@ -441,6 +442,9 @@ export const clientApi = {
       if ("week" in body && body.week != null && body.week !== "" && week == null) {
         fail("La semana tiene que ser 1, 2, 3 o 4");
       }
+      if (!body.allowDuplicate && findDuplicateBudgetLine(model.budgetLines, { name, group, week })) {
+        fail(budgetDuplicateMessage());
+      }
       const sortOrder = Math.max(0, ...model.budgetLines.filter((line) => line.group === group).map((line) => line.sortOrder || 0)) + 1;
       model.budgetLines.push({
         id: nextId(model.budgetLines),
@@ -460,14 +464,20 @@ export const clientApi = {
       if (!line) fail("No encontré esa línea");
       const name = "name" in body ? String(body.name || "").trim() : line.name;
       if (!name) fail("La categoría no puede quedar vacía");
+      let week = line.week;
+      if ("week" in body) {
+        week = optionalBudgetWeek(body.week);
+        if (body.week != null && body.week !== "" && week == null) fail("La semana tiene que ser 1, 2, 3 o 4");
+      }
+      if (!body.allowDuplicate && ("name" in body || "week" in body)) {
+        if (findDuplicateBudgetLine(model.budgetLines, { name, group: line.group, week, excludeId: line.id })) {
+          fail(budgetDuplicateMessage());
+        }
+      }
       line.name = name;
       if ("monthlyAmount" in body) line.monthlyAmount = optionalNumber(body.monthlyAmount);
       if (line.group === "fijo" && "dueDay" in body) line.dueDay = optionalDay(body.dueDay);
-      if ("week" in body) {
-        const week = optionalBudgetWeek(body.week);
-        if (body.week != null && body.week !== "" && week == null) fail("La semana tiene que ser 1, 2, 3 o 4");
-        line.week = week;
-      }
+      if ("week" in body) line.week = week;
     }));
   },
 
@@ -744,7 +754,7 @@ export const clientApi = {
         id: nextId(model.savings),
         name,
         balance: optionalNumber(body.balance),
-        apr: optionalNumber(body.apr),
+        apr: assertApr(optionalNumber(body.apr), fail),
         notes: optionalText(body.notes),
         sortOrder,
       });
@@ -761,7 +771,7 @@ export const clientApi = {
         row.name = name;
       }
       if ("balance" in body) row.balance = optionalNumber(body.balance);
-      if ("apr" in body) row.apr = optionalNumber(body.apr);
+      if ("apr" in body) row.apr = assertApr(optionalNumber(body.apr), fail);
       if ("notes" in body) row.notes = optionalText(body.notes);
     }));
   },

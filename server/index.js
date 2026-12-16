@@ -5,6 +5,7 @@ import { openDb, loadModel, replaceModel, HOUSEHOLD_ID } from "./db.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
 import { buildWorkbook } from "./export.js";
 import { normalizeImportModel } from "./importModel.js";
+import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const db = openDb();
@@ -176,7 +177,7 @@ app.patch("/api/debts/:id", (req, res) => {
   if ("debtType" in body) next.debt_type = optionalText(body.debtType);
   if ("originalBalance" in body) next.original_balance = optionalNumber(body.originalBalance);
   if ("currentBalance" in body) next.current_balance = optionalNumber(body.currentBalance);
-  if ("apr" in body) next.apr = optionalNumber(body.apr);
+  if ("apr" in body) next.apr = assertApr(optionalNumber(body.apr), fail);
   if ("minPayment" in body) next.min_payment = optionalNumber(body.minPayment);
   if ("dueDay" in body) next.due_day = optionalDay(body.dueDay);
   if ("status" in body) next.status = optionalText(body.status);
@@ -243,17 +244,24 @@ app.delete("/api/categories/:id", (req, res) => {
 });
 
 app.post("/api/budget", (req, res) => {
-  const group = req.body?.group;
-  const name = String(req.body?.name || "").trim();
+  const body = req.body || {};
+  const group = body.group;
+  const name = String(body.name || "").trim();
   if (!BUDGET_GROUPS.has(group)) fail("Grupo de presupuesto no válido");
   if (!name) fail("Escribe la categoría");
-  const week = "week" in (req.body || {}) ? optionalBudgetWeek(req.body.week) : null;
-  if ("week" in (req.body || {}) && req.body.week != null && req.body.week !== "" && week == null) {
+  const week = "week" in body ? optionalBudgetWeek(body.week) : null;
+  if ("week" in body && body.week != null && body.week !== "" && week == null) {
     fail("La semana tiene que ser 1, 2, 3 o 4");
+  }
+  if (!body.allowDuplicate) {
+    const existing = db.prepare("SELECT id, grp, name, week FROM budget_line WHERE household_id = ?")
+      .all(HOUSEHOLD_ID)
+      .map((row) => ({ id: row.id, group: row.grp, name: row.name, week: row.week }));
+    if (findDuplicateBudgetLine(existing, { name, group, week })) fail(budgetDuplicateMessage());
   }
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM budget_line WHERE household_id = ? AND grp = ?").get(HOUSEHOLD_ID, group).n;
   db.prepare("INSERT INTO budget_line (household_id, grp, name, monthly_amount, due_day, week, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
-    HOUSEHOLD_ID, group, name, optionalNumber(req.body?.monthlyAmount), group === "fijo" ? optionalDay(req.body?.dueDay) : null, week, sort,
+    HOUSEHOLD_ID, group, name, optionalNumber(body.monthlyAmount), group === "fijo" ? optionalDay(body.dueDay) : null, week, sort,
   );
   sendState(req, res);
 });
@@ -262,14 +270,23 @@ app.patch("/api/budget/:id", (req, res) => {
   const id = Number(req.params.id);
   const line = db.prepare("SELECT * FROM budget_line WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!line) fail("No encontré esa línea", 404);
-  const name = "name" in (req.body || {}) ? String(req.body.name || "").trim() : line.name;
+  const body = req.body || {};
+  const name = "name" in body ? String(body.name || "").trim() : line.name;
   if (!name) fail("La categoría no puede quedar vacía");
-  const amount = "monthlyAmount" in (req.body || {}) ? optionalNumber(req.body.monthlyAmount) : line.monthly_amount;
-  const due = line.grp === "fijo" && "dueDay" in (req.body || {}) ? optionalDay(req.body.dueDay) : line.due_day;
+  const amount = "monthlyAmount" in body ? optionalNumber(body.monthlyAmount) : line.monthly_amount;
+  const due = line.grp === "fijo" && "dueDay" in body ? optionalDay(body.dueDay) : line.due_day;
   let week = line.week;
-  if ("week" in (req.body || {})) {
-    week = optionalBudgetWeek(req.body.week);
-    if (req.body.week != null && req.body.week !== "" && week == null) fail("La semana tiene que ser 1, 2, 3 o 4");
+  if ("week" in body) {
+    week = optionalBudgetWeek(body.week);
+    if (body.week != null && body.week !== "" && week == null) fail("La semana tiene que ser 1, 2, 3 o 4");
+  }
+  if (!body.allowDuplicate && ("name" in body || "week" in body)) {
+    const existing = db.prepare("SELECT id, grp, name, week FROM budget_line WHERE household_id = ?")
+      .all(HOUSEHOLD_ID)
+      .map((row) => ({ id: row.id, group: row.grp, name: row.name, week: row.week }));
+    if (findDuplicateBudgetLine(existing, { name, group: line.grp, week, excludeId: id })) {
+      fail(budgetDuplicateMessage());
+    }
   }
   db.prepare("UPDATE budget_line SET name = ?, monthly_amount = ?, due_day = ?, week = ? WHERE id = ?").run(name, amount, due, week, id);
   sendState(req, res);
@@ -584,7 +601,7 @@ app.post("/api/savings", (req, res) => {
     HOUSEHOLD_ID,
     name,
     optionalNumber(req.body?.balance),
-    optionalNumber(req.body?.apr),
+    assertApr(optionalNumber(req.body?.apr), fail),
     optionalText(req.body?.notes),
     sort,
   );
@@ -604,7 +621,7 @@ app.patch("/api/savings/:id", (req, res) => {
   db.prepare("UPDATE saving SET name=?, balance=?, apr=?, notes=? WHERE id=?").run(
     name,
     "balance" in body ? optionalNumber(body.balance) : row.balance,
-    "apr" in body ? optionalNumber(body.apr) : row.apr,
+    "apr" in body ? assertApr(optionalNumber(body.apr), fail) : row.apr,
     "notes" in body ? optionalText(body.notes) : row.notes,
     id,
   );

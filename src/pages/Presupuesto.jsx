@@ -3,6 +3,12 @@ import { api } from "../api";
 import { money, pct, fechaCorta } from "../format";
 import { Edit } from "../ui";
 import { routeWeek } from "../dataLinks";
+import { findDuplicateBudgetLine } from "../../server/validation.js";
+
+function allBudgetLines(state) {
+  const groups = state.budget || {};
+  return Object.values(groups).flatMap((group) => group.lines || []);
+}
 
 const GROUPS = [
   ["ingreso", "Ingresos", ""],
@@ -164,7 +170,30 @@ function Lines({ group, lines, week, state, save }) {
             {lines.length === 0 ? <tr><td colSpan={colSpan} className="muted">Sin líneas en este periodo.</td></tr> : null}
             {lines.map((line) => (
               <tr key={line.id}>
-                <td><Edit label="Categoría" list={`budget-${group}`} value={line.name} onSave={(value) => save(() => api.patchBudget(line.id, { name: value }))} /></td>
+                <td>
+                  <Edit
+                    label="Categoría"
+                    list={`budget-${group}`}
+                    value={line.name}
+                    onSave={async (value) => {
+                      const next = String(value || "").trim();
+                      const dup = findDuplicateBudgetLine(allBudgetLines(state), {
+                        name: next,
+                        group,
+                        week: line.week ?? week,
+                        excludeId: line.id,
+                      });
+                      let allowDuplicate = false;
+                      if (dup) {
+                        if (!window.confirm(`Ya existe «${next}» en este periodo. ¿Guardar de todos modos?`)) {
+                          throw new Error("cancelado");
+                        }
+                        allowDuplicate = true;
+                      }
+                      await save(() => api.patchBudget(line.id, { name: value, allowDuplicate }));
+                    }}
+                  />
+                </td>
                 <td><Edit kind="number" label={amountLabel} value={line.monthlyAmount} onSave={(value) => save(() => api.patchBudget(line.id, { monthlyAmount: value }))} /></td>
                 {group === "fijo" ? <td><Edit kind="number" label="Día de pago" value={line.dueDay} onSave={(value) => save(() => api.patchBudget(line.id, { dueDay: value }))} /></td> : null}
                 <td className="num">{money(line.spent)}</td>
@@ -181,8 +210,14 @@ function Lines({ group, lines, week, state, save }) {
         event.preventDefault();
         const next = name.trim();
         if (!next) return;
+        const dup = findDuplicateBudgetLine(allBudgetLines(state), { name: next, group, week });
+        let allowDuplicate = false;
+        if (dup) {
+          if (!window.confirm(`Ya existe «${next}» en este periodo. ¿Crear de todos modos?`)) return;
+          allowDuplicate = true;
+        }
         setName("");
-        save(() => api.createBudget({ group, name: next, week }));
+        save(() => api.createBudget({ group, name: next, week, allowDuplicate }));
       }}>
         <input
           className="edit grow"

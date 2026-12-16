@@ -5,6 +5,8 @@
  * sección del mes — igual que el SUMIF de la columna A.
  */
 
+import { doubleCountRisks } from "./validation.js";
+
 export const MONTH_ABBR = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
 export function monthLabel(year, month) {
@@ -730,6 +732,9 @@ export function compute(model, todayInput) {
       ? model.manualPayments.reduce((sum, payment) => sum + ((payment.debtName || "") === debt.name ? num(payment.amount) : 0), 0)
       : 0;
     const totalPaid = debt.name ? paidAllTxns + paidManual : null;
+    const paidViaMes = debt.name ? paidAllTxns : 0;
+    const paidViaManual = debt.name ? paidManual : 0;
+    const doubleCountRisk = Boolean(debt.name) && paidViaMes > 0 && paidViaManual > 0;
     const paymentThisMonth = debt.name && active ? sumNamed(txns, debt.name, active.id) : debt.name ? 0 : null;
     const due = debt.name ? nextDue(today, debt.dueDay) : null;
     const dueMonth = due ? months.find((month) => month.year === due.getFullYear() && month.month === due.getMonth() + 1) : null;
@@ -766,6 +771,9 @@ export function compute(model, todayInput) {
       avalancheRank: avalancheRank[index],
       snowballRank: snowballRank[index],
       totalPaid,
+      paidViaMes,
+      paidViaManual,
+      doubleCountRisk,
       percentPaid: !isBlank(debt.originalBalance) && Number(debt.originalBalance) !== 0 && totalPaid != null ? totalPaid / Number(debt.originalBalance) : null,
       nextDue: due ? isoDate(due) : null,
       daysUntil: due ? daysBetween(today, due) : null,
@@ -1120,6 +1128,11 @@ export function compute(model, todayInput) {
       incomplete: incomplete.length,
       overdueCount,
       overdueTotal,
+      doubleCountRisks: doubleCountRisks({
+        debts: model.debts,
+        txns,
+        manualPayments: model.manualPayments,
+      }),
     },
     budget,
     budgetTotal,

@@ -2,6 +2,23 @@ import { useMemo, useState } from "react";
 import { api } from "../api";
 import { aprInput, fecha, money, pct } from "../format";
 import { Edit, formatPayoff } from "../ui";
+import { doubleCountConfirmMessage } from "../../server/validation.js";
+
+function namePaidInMes(state, name) {
+  const target = String(name || "").trim();
+  if (!target) return false;
+  const debt = (state.debts?.rows || []).find((row) => row.name === target);
+  if (debt && Number(debt.paidViaMes) > 0) return true;
+  for (const month of state.ledger || []) {
+    for (const week of month.weeks || []) {
+      for (const txn of week.items || []) {
+        if (txn.section === "transferencia") continue;
+        if ((txn.name || "") === target && Number(txn.amount)) return true;
+      }
+    }
+  }
+  return false;
+}
 
 /** Primary: monto atrasado (mínimo vencido restante). Days stay secondary. */
 function DineroAtrasadoCell({ debt }) {
@@ -282,6 +299,11 @@ export default function Deudas({ state, save }) {
 
       <h2>Pagos sueltos</h2>
       <p className="hint">Solo si no están en el mes.</p>
+      {(debts.doubleCountRisks || []).length > 0 ? (
+        <p className="hint guard-hint" role="status">
+          Posible doble conteo: {(debts.doubleCountRisks || []).map((row) => row.name).join(", ")} (mes + pago suelto).
+        </p>
+      ) : null}
       <button type="button" onClick={() => save(() => api.createPayment({}))}>Agregar pago suelto</button>
       <div className="table-wrap" style={{ marginTop: 10 }}>
         <table>
@@ -290,7 +312,20 @@ export default function Deudas({ state, save }) {
             {state.manualPayments.length === 0 ? <tr><td colSpan={5} className="muted">No hay pagos sueltos.</td></tr> : null}
             {state.manualPayments.map((payment) => (
               <tr key={payment.id}>
-                <td><Edit label="Deuda del pago suelto" list="debt-names" value={payment.debtName} onSave={(value) => save(() => api.patchPayment(payment.id, { debtName: value }))} /></td>
+                <td>
+                  <Edit
+                    label="Deuda del pago suelto"
+                    list="debt-names"
+                    value={payment.debtName}
+                    onSave={async (value) => {
+                      const next = String(value || "").trim();
+                      if (next && namePaidInMes(state, next)) {
+                        if (!window.confirm(doubleCountConfirmMessage(next))) throw new Error("cancelado");
+                      }
+                      await save(() => api.patchPayment(payment.id, { debtName: value }));
+                    }}
+                  />
+                </td>
                 <td><input className="edit" type="date" aria-label="Fecha del pago suelto" value={payment.date || ""} onChange={(event) => save(() => api.patchPayment(payment.id, { date: event.target.value }))} /></td>
                 <td><Edit kind="number" label="Monto del pago suelto" value={payment.amount} onSave={(value) => save(() => api.patchPayment(payment.id, { amount: value }))} /></td>
                 <td><Edit label="Notas del pago suelto" value={payment.notes} onSave={(value) => save(() => api.patchPayment(payment.id, { notes: value }))} /></td>
