@@ -2,7 +2,6 @@ import { useState } from "react";
 import { api } from "../api";
 import { fecha, money } from "../format";
 import { Edit } from "../ui";
-import DataLinks from "../DataLinks";
 import EmptyState from "../EmptyState";
 
 function patchUpcoming(row, patch) {
@@ -49,8 +48,6 @@ export default function Proximos({ state, save }) {
           Deudas y fijos · hoy {fecha(state.today)}
         </p>
       </header>
-
-      <DataLinks route="/proximos" state={state} />
 
       <div className="month-row">
         <span>Ventana (días)</span>

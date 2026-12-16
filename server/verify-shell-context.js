@@ -16,6 +16,7 @@ check("group patrimonio balance", shellGroup("/balance"), "patrimonio");
 check("group patrimonio equity", shellGroup("/equity"), "patrimonio");
 check("group patrimonio deudas", shellGroup("/deudas"), "patrimonio");
 check("group herramientas ayuda", shellGroup("/ayuda"), "herramientas");
+check("group herramientas ajustes", shellGroup("/ajustes"), "herramientas");
 
 const state = {
   household: { name: "Casa Axcel" },

@@ -5,7 +5,6 @@ import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
-import DataLinks from "../DataLinks";
 
 export default function Semana({ state, save, route }) {
   const { current, ledger } = resolveMonth(state, route);
@@ -99,8 +98,6 @@ export default function Semana({ state, save, route }) {
           {fechaCorta(week.from)} – {fechaCorta(week.to)}
         </p>
       </header>
-
-      <DataLinks route={route} state={state} />
 
       <nav className="month-row" aria-label="Otras semanas">
         {[1, 2, 3, 4].map((num) => (

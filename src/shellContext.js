@@ -17,6 +17,7 @@ export function shellGroup(route) {
   if (
     route.startsWith("/simulador") ||
     route.startsWith("/categorias") ||
+    route.startsWith("/ajustes") ||
     route.startsWith("/ayuda")
   ) {
     return "herramientas";

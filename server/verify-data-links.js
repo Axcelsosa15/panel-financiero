@@ -1,7 +1,12 @@
 /**
  * Unit checks for contextual deep links between pages + hash anchors.
  */
-import { buildDataLinks, routeMonthId, routeWeek } from "../src/dataLinks.js";
+import {
+  buildAllDataLinkGroups,
+  buildDataLinks,
+  routeMonthId,
+  routeWeek,
+} from "../src/dataLinks.js";
 import { parseHashRoute } from "../src/hashRoute.js";
 
 const failures = [];
@@ -71,6 +76,22 @@ check("balance → deudas", balance.some((link) => link.href === "#/deudas"), tr
 const proximos = buildDataLinks("/proximos", state);
 check("proximos → deudas", proximos.some((link) => link.href === "#/deudas"), true);
 check("proximos → presupuesto", proximos.some((link) => link.href === "#/presupuesto"), true);
+
+const ajustes = buildDataLinks("/ajustes", state);
+check("ajustes has ayuda", ajustes.some((link) => link.href === "#/ayuda"), true);
+
+const catalog = buildAllDataLinkGroups(state);
+check("catalog has groups", catalog.length >= 8, true);
+check(
+  "catalog includes mes",
+  catalog.some((group) => group.id === "mes" && group.links.length > 0),
+  true,
+);
+check(
+  "catalog includes balance",
+  catalog.some((group) => group.id === "balance" && group.links.some((l) => l.href === "#/deudas")),
+  true,
+);
 
 if (failures.length) {
   console.error("\nData links checks failed:");

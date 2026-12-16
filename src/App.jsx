@@ -24,6 +24,7 @@ import Proximos from "./pages/Proximos";
 import Simulador from "./pages/Simulador";
 import Anual from "./pages/Anual";
 import Ayuda from "./pages/Ayuda";
+import Ajustes from "./pages/Ajustes";
 import Cuentas from "./pages/Cuentas";
 import PropFirms from "./pages/PropFirms";
 import Equity from "./pages/Equity";
@@ -87,6 +88,7 @@ function pageFor(route) {
   if (route.startsWith("/proximos")) return Proximos;
   if (route.startsWith("/simulador")) return Simulador;
   if (route.startsWith("/anual")) return Anual;
+  if (route.startsWith("/ajustes")) return Ajustes;
   if (route.startsWith("/ayuda")) return Ayuda;
   return Resumen;
 }

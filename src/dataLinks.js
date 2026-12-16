@@ -148,5 +148,40 @@ export function buildDataLinks(route, state) {
     push("balance", "#/balance", "Balance");
   }
 
+  if (path.startsWith("/ajustes")) {
+    push("ayuda", "#/ayuda", "Cómo usar");
+    push("categorias", "#/categorias", "Categorías");
+    push("resumen", "#/", "Resumen");
+  }
+
   return links;
+}
+
+/**
+ * Full Conexiones catalog for Ajustes — one group per page context.
+ * @returns {{ id: string, title: string, route: string, links: DataLink[] }[]}
+ */
+export function buildAllDataLinkGroups(state) {
+  const monthId = state?.activeMonth?.id;
+  const contexts = [
+    { id: "resumen", title: "Resumen / Detalle", route: "/" },
+    { id: "mes", title: "Mes", route: monthId ? `/mes/${monthId}` : "/mes" },
+    { id: "semana", title: "Semana", route: monthId ? `/mes/${monthId}/semana/1` : "/mes" },
+    { id: "presupuesto", title: "Presupuesto", route: "/presupuesto/1" },
+    { id: "cuentas", title: "Cuentas", route: "/cuentas" },
+    { id: "equity", title: "Equity", route: "/equity" },
+    { id: "balance", title: "Balance", route: "/balance" },
+    { id: "prop", title: "Prop firms", route: "/prop-firms" },
+    { id: "deudas", title: "Deudas", route: "/deudas" },
+    { id: "proximos", title: "Próximos pagos", route: "/proximos" },
+    { id: "simulador", title: "Simulador", route: "/simulador" },
+    { id: "anual", title: "Resumen anual", route: "/anual" },
+  ];
+
+  return contexts
+    .map((ctx) => ({
+      ...ctx,
+      links: buildDataLinks(ctx.route, state),
+    }))
+    .filter((ctx) => ctx.links.length > 0);
 }

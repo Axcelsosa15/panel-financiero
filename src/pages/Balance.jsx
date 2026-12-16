@@ -1,6 +1,5 @@
 import { money, moneyWhole } from "../format";
 import EmptyState from "../EmptyState";
-import DataLinks from "../DataLinks";
 import { Legend, LineChart, Sparkline } from "../ui";
 import { themeColors } from "../themeColors";
 import {
@@ -83,7 +82,6 @@ export default function Balance({ state }) {
           Líquido + inversiones + ahorros − deudas
         </p>
       </header>
-      <DataLinks route="/balance" state={state} />
       <div className="month-row">
         <button
           type="button"
