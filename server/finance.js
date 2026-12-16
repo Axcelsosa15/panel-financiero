@@ -955,6 +955,22 @@ export function compute(model, todayInput) {
     transfers: buildTransfers(txns, model.accounts),
     propFirms: buildPropFirms(model),
     investments: buildInvestments(model),
+    balance: (() => {
+      const accountsBlock = buildAccounts(model, txns);
+      const investmentsBlock = buildInvestments(model);
+      const propBlock = buildPropFirms(model);
+      const debtTotal = debtRows.reduce((sum, row) => sum + num(row.currentBalance), 0);
+      const liquid = accountsBlock.totalLiquid;
+      const invest = investmentsBlock.totalValue;
+      return {
+        liquid,
+        investments: invest,
+        debts: debtTotal,
+        propNet: propBlock.net,
+        netWorth: liquid + invest - debtTotal,
+        withoutAccount: accountsBlock.withoutAccount,
+      };
+    })(),
   };
 }
 
