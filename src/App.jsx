@@ -29,6 +29,7 @@ import Mes from "./pages/Mes";
 import Semana from "./pages/Semana";
 import Dia from "./pages/Dia";
 import Deudas from "./pages/Deudas";
+import Paycheck from "./pages/Paycheck";
 import Presupuesto from "./pages/Presupuesto";
 import Categorias from "./pages/Categorias";
 import Proximos from "./pages/Proximos";
@@ -94,6 +95,7 @@ function pageFor(route) {
   if (route.startsWith("/equity") || route.startsWith("/inversiones")) return Equity;
   if (route.startsWith("/prop-firms")) return PropFirms;
   if (route.startsWith("/deudas")) return Deudas;
+  if (route === "/cheque") return Paycheck;
   if (route.startsWith("/presupuesto")) return Presupuesto;
   if (route.startsWith("/categorias")) return Categorias;
   if (route.startsWith("/proximos")) return Proximos;

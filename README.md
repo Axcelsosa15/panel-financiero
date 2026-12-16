@@ -16,7 +16,7 @@ Tras activar Pages, la URL típica es:
 
 **https://axcelsosa15.github.io/panel-financiero/**
 
-Ahí se abre el **panel completo** (Resumen, Detalle, Mes, Deudas, Presupuesto, Categorías, Ajustes, Próximos, Simulador, Anual, Cómo usar):
+Ahí se abre el **panel completo** (Resumen, Detalle, Mes, Deudas, Presupuesto, Mi cheque, Categorías, Ajustes, Próximos, Simulador, Anual, Cómo usar):
 
 - Primera visita: semilla del libro (`server/seed-data.json`) — total pagado **$845**, libre de deudas **Jun-2029**
 - Campos amarillos editables; los cambios se guardan en **localStorage** de ese navegador
@@ -106,6 +106,24 @@ Para volver a esa semilla en local: detén la app, borra `data/panel.db` y vuelv
 Desde Cómo usar se descarga Excel o JSON, y se puede **importar** un JSON del mismo formato (con «Reemplazar todo» + confirmación).
 
 **Copia de `data/panel.db`:** en el runtime local (Node/SQLite), detén la app y copia el archivo `data/panel.db` a un sitio seguro. Eso respalda el hogar completo; el JSON exportado es la alternativa portable (también en Pages / localStorage).
+
+---
+
+## Mi cheque
+
+Abre Flujo → Mi cheque o `#/cheque` (también desde Resumen). El escenario es temporal y no registra movimientos. El saldo inicial sugerido suma banco y efectivo. Verifica el saldo conciliado, especialmente si registraste movimientos futuros o sin cuenta.
+
+El próximo cobro comienza en el siguiente viernes y se puede mover dentro de siete días. Introduce el neto previsto, los gastos pendientes hasta cobrar y el gasto semanal posterior. Incluye manualmente atrasos, pagos sin fecha, ahorros previstos y otras salidas que no sean fijos o mínimos ya computados.
+
+Disponible = saldo inicial menos gastos previos, pago extra, vencimientos hasta el día del depósito inclusive y reserva protegida. Los cobros se aplican después de los vencimientos del mismo día. Los escenarios de 7, 30, 90 y 365 días repiten el cheque y los gastos semanales, además de los importes mensuales. No amortizan las deudas.
+
+### Escenarios de deuda y horas extra
+
+En Mi cheque, el neto habitual se repite semanalmente. Las horas extra se multiplican por la tarifa neta adicional y se suman solo al primer depósito.
+
+El comparador aplica el pago único a los saldos actuales y compara Avalancha / Bola de nieve / Híbrida con su versión sin ese pago. Mantiene la suma inicial de mínimos como presupuesto mensual. No hay límite de quince filas. Los escenarios no efectúan pagos ni mutan el modelo.
+
+Guía corta de integración: [docs/panel-coordination.md](docs/panel-coordination.md).
 
 ---
 
