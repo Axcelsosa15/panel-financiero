@@ -37,6 +37,28 @@ export default function Mes({ state, save, route }) {
     return txn?.section === "fijo";
   });
 
+  async function createAndOpenMonth(event) {
+    event.preventDefault();
+    const result = await save(() => api.createMonth({
+      year: Number(year),
+      month: Number(month),
+      kind: history ? "history" : "plan",
+    }));
+    if (result?.createdMonthId != null) {
+      window.location.hash = `#/mes/${result.createdMonthId}`;
+    }
+  }
+
+  const createFields = (
+    <>
+      <select className="edit" aria-label="Mes nuevo" value={month} onChange={(event) => setMonth(event.target.value)}>{MONTHS.map((item, index) => <option key={item} value={index + 1}>{item}</option>)}</select>
+      <input className="edit" aria-label="Año" type="number" min="2000" max="2100" value={year} onChange={(event) => setYear(event.target.value)} />
+      <label className="check"><input type="checkbox" checked={history} onChange={(event) => setHistory(event.target.checked)} /> Es historial</label>
+      <button type="submit">Agregar mes</button>
+    </>
+  );
+
+  // Empty book: still show create form (do not return early without it).
   if (!current || !ledger) {
     return (
       <main className="tower mes-tower">
@@ -47,17 +69,8 @@ export default function Mes({ state, save, route }) {
           </div>
           <p className="sub tower-brief">No hay meses todavía. Crea el primero:</p>
         </header>
-        <form
-          className="add-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            save(() => api.createMonth({ year: Number(year), month: Number(month), kind: history ? "history" : "plan" }));
-          }}
-        >
-          <select className="edit" aria-label="Mes nuevo" value={month} onChange={(event) => setMonth(event.target.value)}>{MONTHS.map((item, index) => <option key={item} value={index + 1}>{item}</option>)}</select>
-          <input className="edit" aria-label="Año" type="number" min="2000" max="2100" value={year} onChange={(event) => setYear(event.target.value)} />
-          <label className="check"><input type="checkbox" checked={history} onChange={(event) => setHistory(event.target.checked)} /> Es historial</label>
-          <button type="submit">Agregar mes</button>
+        <form className="add-form" onSubmit={createAndOpenMonth}>
+          {createFields}
         </form>
       </main>
     );
@@ -288,14 +301,8 @@ export default function Mes({ state, save, route }) {
       </div>
 
       <h2>Otro mes</h2>
-      <form className="add-form" onSubmit={(event) => {
-        event.preventDefault();
-        save(() => api.createMonth({ year: Number(year), month: Number(month), kind: history ? "history" : "plan" }));
-      }}>
-        <select className="edit" aria-label="Mes nuevo" value={month} onChange={(event) => setMonth(event.target.value)}>{MONTHS.map((item, index) => <option key={item} value={index + 1}>{item}</option>)}</select>
-        <input className="edit" aria-label="Año" type="number" min="2000" max="2100" value={year} onChange={(event) => setYear(event.target.value)} />
-        <label className="check"><input type="checkbox" checked={history} onChange={(event) => setHistory(event.target.checked)} /> Es historial</label>
-        <button type="submit">Agregar mes</button>
+      <form className="add-form" onSubmit={createAndOpenMonth}>
+        {createFields}
         <button className="danger" type="button" onClick={() => { if (confirm(`¿Eliminar ${current.label} y sus movimientos?`)) save(() => api.deleteMonth(current.id)); }}>Eliminar este mes</button>
       </form>
     </main>
