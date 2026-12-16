@@ -1,9 +1,55 @@
+import { useMemo } from "react";
 import { buildAllDataLinkGroups } from "../dataLinks";
+import {
+  COLOR_PALETTES,
+  DEFAULT_PALETTE_ID,
+  KEY_TOKEN_FIELDS,
+  KEY_TOKEN_LABELS,
+  pickKeyTokens,
+  resolvePaletteTokens,
+} from "../colorPalettes";
 
-/** Ajustes — Conexiones (saltos entre páginas) viven aquí, no en cada torre. */
-export default function Ajustes({ state }) {
+/** Ajustes — Conexiones + Apariencia / Colores. */
+export default function Ajustes({ state, uiPrefs, onUiPrefsChange }) {
   const groups = buildAllDataLinkGroups(state);
   const jumpCount = groups.reduce((sum, group) => sum + group.links.length, 0);
+
+  const paletteId = uiPrefs?.paletteId || DEFAULT_PALETTE_ID;
+  const paletteTokens = uiPrefs?.paletteTokens || null;
+  const resolved = useMemo(
+    () => resolvePaletteTokens({ paletteId, paletteTokens }),
+    [paletteId, paletteTokens],
+  );
+  const keyTokens = useMemo(
+    () => pickKeyTokens(resolved.tokens),
+    [resolved.tokens],
+  );
+
+  const canEditPalette = typeof onUiPrefsChange === "function";
+
+  function selectPalette(id) {
+    if (!canEditPalette) return;
+    onUiPrefsChange({ ...(uiPrefs || {}), paletteId: id, paletteTokens: null });
+  }
+
+  function tweakToken(field, value) {
+    if (!canEditPalette) return;
+    const next = { ...keyTokens, [field]: value };
+    onUiPrefsChange({
+      ...(uiPrefs || {}),
+      paletteId,
+      paletteTokens: next,
+    });
+  }
+
+  function resetColors() {
+    if (!canEditPalette) return;
+    onUiPrefsChange({
+      ...(uiPrefs || {}),
+      paletteId: DEFAULT_PALETTE_ID,
+      paletteTokens: null,
+    });
+  }
 
   return (
     <main className="tower ajustes-tower">
@@ -12,7 +58,7 @@ export default function Ajustes({ state }) {
           <p className="tower-eyebrow">Herramientas · torre</p>
           <h1>Ajustes</h1>
         </div>
-        <p className="sub tower-brief">Catálogo de Conexiones · también en el panel lateral</p>
+        <p className="sub tower-brief">Apariencia y catálogo de Conexiones</p>
       </header>
 
       <section className="ops-strip ops-strip-compact" aria-label="Estado de conexiones">
@@ -31,6 +77,89 @@ export default function Ajustes({ state }) {
           <div className="ops-value ops-value-sm">{state.activeMonth?.label || "—"}</div>
           <div className="ops-meta">Deep links de semana</div>
         </article>
+      </section>
+
+      <section className="apariencia-block" aria-labelledby="apariencia-heading">
+        <header className="apariencia-head">
+          <div>
+            <h2 id="apariencia-heading">Apariencia / Colores</h2>
+            <p className="hint">
+              Paletas con nombre y ajuste de tokens. Se aplica a todo el panel (CSS) y queda en este navegador.
+            </p>
+          </div>
+          {canEditPalette ? (
+            <button type="button" className="ghost apariencia-reset" onClick={resetColors}>
+              Restablecer default
+            </button>
+          ) : null}
+        </header>
+
+        <div className="palette-grid" role="list" aria-label="Paletas predefinidas">
+          {COLOR_PALETTES.map((palette) => {
+            const active = resolved.paletteId === palette.id && !resolved.isCustomized;
+            const swatch = palette.tokens;
+            return (
+              <button
+                key={palette.id}
+                type="button"
+                role="listitem"
+                className={`palette-swatch${active ? " is-active" : ""}`}
+                aria-pressed={active}
+                disabled={!canEditPalette}
+                onClick={() => selectPalette(palette.id)}
+              >
+                <span className="palette-swatch-bar" aria-hidden="true">
+                  <span style={{ background: swatch.primary }} />
+                  <span style={{ background: swatch.background }} />
+                  <span style={{ background: swatch.surface }} />
+                  <span style={{ background: swatch.textPrimary }} />
+                  <span style={{ background: swatch.positive }} />
+                  <span style={{ background: swatch.warning }} />
+                  <span style={{ background: swatch.negative }} />
+                </span>
+                <span className="palette-swatch-meta">
+                  <span className="palette-swatch-name">{palette.name}</span>
+                  <span className="palette-swatch-blurb">{palette.blurb}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {resolved.isCustomized ? (
+          <p className="hint apariencia-custom-note" role="status">
+            Tokens personalizados sobre «{COLOR_PALETTES.find((p) => p.id === resolved.paletteId)?.name || resolved.paletteId}».
+          </p>
+        ) : null}
+
+        <div className="token-tweak" aria-label="Ajustar tokens clave">
+          {KEY_TOKEN_FIELDS.map((field) => (
+            <label key={field} className="token-tweak-row">
+              <span className="token-tweak-label">{KEY_TOKEN_LABELS[field]}</span>
+              <span className="token-tweak-controls">
+                <input
+                  type="color"
+                  value={normalizeColorInput(keyTokens[field])}
+                  disabled={!canEditPalette}
+                  aria-label={`${KEY_TOKEN_LABELS[field]} color`}
+                  onChange={(event) => tweakToken(field, event.target.value)}
+                />
+                <input
+                  type="text"
+                  className="token-tweak-hex"
+                  spellCheck={false}
+                  value={keyTokens[field] || ""}
+                  disabled={!canEditPalette}
+                  aria-label={`${KEY_TOKEN_LABELS[field]} hex`}
+                  onChange={(event) => {
+                    const next = event.target.value.trim();
+                    if (/^#[0-9a-fA-F]{6}$/.test(next)) tweakToken(field, next);
+                  }}
+                />
+              </span>
+            </label>
+          ))}
+        </div>
       </section>
 
       <h2>Conexiones</h2>
@@ -67,4 +196,9 @@ export default function Ajustes({ state }) {
       </div>
     </main>
   );
+}
+
+function normalizeColorInput(hex) {
+  if (typeof hex === "string" && /^#[0-9a-fA-F]{6}$/i.test(hex)) return hex.toLowerCase();
+  return "#000000";
 }
