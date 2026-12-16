@@ -23,3 +23,11 @@ Ejecuta npm ci y npm run dev. Abre http://127.0.0.1:5173. La API de SQLite escuc
 - npm run test:client verifica la persistencia con almacenamiento simulado.
 - npm run build y npm start sirven la versión SQLite.
 - npm run build:pages genera la versión estática para /panel-financiero/.
+
+## Mi cheque
+
+Abre Flujo → Mi cheque o #/cheque. El escenario es temporal y no registra movimientos. El saldo inicial sugerido suma banco y efectivo. Verifica el saldo conciliado, especialmente si registraste movimientos futuros o sin cuenta.
+
+El próximo cobro comienza en el siguiente viernes y se puede mover dentro de siete días. Introduce el neto previsto, los gastos pendientes hasta cobrar y el gasto semanal posterior. Incluye manualmente atrasos, pagos sin fecha, ahorros previstos y otras salidas que no sean fijos o mínimos ya computados.
+
+Disponible = saldo inicial menos gastos previos, pago extra, vencimientos hasta el día del depósito inclusive y reserva protegida. Los cobros se aplican después de los vencimientos del mismo día. Los escenarios de 7, 30, 90 y 365 días repiten el cheque y los gastos semanales, además de los importes mensuales. No amortizan las deudas. Para créditos que terminan dentro del plazo, las salidas proyectadas pueden ser mayores que las reales.

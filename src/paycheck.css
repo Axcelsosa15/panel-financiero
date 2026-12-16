@@ -1,0 +1,18 @@
+.pay-grid {display:grid;grid-template-columns:minmax(290px, .8fr) minmax(0,1.4fr);gap:18px;align-items:start}
+.pay-grid>* {min-width:0}
+.pay-box,.pay-alert {border:1px solid var(--border);background:var(--surface);border-radius:16px;padding:20px;margin-bottom:14px;overflow-wrap:anywhere}
+.pay-box h2 {margin:0 0 10px;font-size:18px}
+.pay-box p,.pay-alert p {font-size:14px;color:var(--text-secondary);line-height:1.5;margin:10px 0}
+.pay-box label,.pay-line {display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px;padding:6px 0;font-variant-numeric:tabular-nums}
+.pay-box label input {width:48%;min-width:0;background:var(--editable);color:var(--editable-text);padding:10px;border-radius:8px;border:1px solid var(--editable-border);font-size:16px}
+.pay-hero {display:block;color:var(--primary);font-size:clamp(28px,4vw,46px);margin:8px 0 14px}
+.pay-red {color:var(--negative)}
+.pay-alert {background:var(--warning-bg);color:var(--warning);padding:14px}
+.pay-terms {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:6px}
+.pay-terms button {padding:10px 6px;color:var(--ink);background:var(--background);border:1px solid var(--border);border-radius:10px;white-space:normal;overflow-wrap:anywhere}
+.pay-terms b {display:block;margin-top:6px}
+.pay-terms button[aria-pressed=true] {background:var(--primary-subtle);border-color:var(--primary);color:var(--primary)}
+.pay-events {max-height:360px;overflow:auto}
+.pay-events article {padding:8px 4px;border-top:1px solid var(--border)}
+.pay-events span {color:var(--muted)}
+@media(max-width:900px){.pay-grid{grid-template-columns:minmax(0,1fr)}.pay-box{padding:14px}}

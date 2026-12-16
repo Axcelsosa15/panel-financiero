@@ -12,7 +12,7 @@
     "build": "vite build",
     "build:pages": "VITE_CLIENT_STORE=1 VITE_BASE=/panel-financiero/ vite build",
     "start": "node server/index.js",
-    "test": "node server/verify.js && node server/verify-nav-prefs.js && node server/verify-ui-prefs.js && node server/verify-side-panel.js && node server/verify-ledger-filter.js && node server/verify-csv.js && node server/verify-shell-context.js && node server/verify-data-links.js && node server/verify-proximos.js && node server/verify-batch.js && node server/verify-hardening.js",
+    "test": "node server/verify.js && node server/verify-nav-prefs.js && node server/verify-ui-prefs.js && node server/verify-side-panel.js && node server/verify-ledger-filter.js && node server/verify-csv.js && node server/verify-shell-context.js && node server/verify-data-links.js && node server/verify-proximos.js && node server/verify-batch.js && node server/verify-hardening.js && node server/verify-paycheck.js",
     "test:side": "node server/verify-side-panel.js",
     "test:proximos": "node server/verify-proximos.js",
     "test:shell": "node server/verify-shell-context.js",
