@@ -2,13 +2,27 @@ import { useMemo, useState } from "react";
 import { api } from "../api";
 import { fechaCorta, money } from "../format";
 import { Edit } from "../ui";
-import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
+import { SECTIONS, LEDGER_MARK_LABEL, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
-import { mesDoubleCountConfirmMessage, nameHasManualPayment } from "../../server/validation.js";
+import {
+  mesDoubleCountConfirmMessage,
+  nameHasCardPurchase,
+  nameHasDebtPayoffTxn,
+  nameHasManualPayment,
+} from "../../server/validation.js";
+import {
+  cardPurchaseConfirmMessage,
+  debtPayoffAfterCardConfirmMessage,
+} from "../../server/ledgerRules.js";
 
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
+function MarkPill({ mark }) {
+  if (!mark || !LEDGER_MARK_LABEL[mark]) return null;
+  return <span className={`pill mark mark-${mark}`}>{LEDGER_MARK_LABEL[mark]}</span>;
+}
 
 export default function Mes({ state, save, route }) {
   const { current, ledger } = resolveMonth(state, route);
@@ -20,13 +34,11 @@ export default function Mes({ state, save, route }) {
   const [sectionId, setSectionId] = useState("all");
   const [selected, setSelected] = useState(() => clearSelection());
 
-  const flowTxns = useMemo(
-    () => (ledger?.transactions || []).filter((txn) => txn.section !== "transferencia" && !txn.transferGroupId),
-    [ledger],
-  );
+  const accounts = state.accounts?.rows || [];
+  const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
   const visible = useMemo(
-    () => filterTxns(flowTxns, { query, sectionId }),
-    [flowTxns, query, sectionId],
+    () => filterTxns(allTxns, { query, sectionId }),
+    [allTxns, query, sectionId],
   );
   const visibleIds = useMemo(() => new Set(visible.map((txn) => txn.id)), [visible]);
   const selectedVisible = useMemo(
@@ -34,9 +46,32 @@ export default function Mes({ state, save, route }) {
     [selected, visibleIds],
   );
   const canMarkPaid = selectedVisible.some((id) => {
-    const txn = flowTxns.find((row) => row.id === id);
+    const txn = allTxns.find((row) => row.id === id);
     return txn?.section === "fijo";
   });
+  const cardRisks = state.debts?.cardPurchasePayoffRisks || [];
+  const transferRisks = state.debts?.transferPayoffRisks || [];
+
+  async function confirmLedgerName(next, section, accountId) {
+    const name = String(next || "").trim();
+    if (!name) return true;
+    const account = accounts.find((row) => row.id === Number(accountId));
+    const isCardExpense = account?.kind === "tarjeta" && (section === "fijo" || section === "variable");
+    if (isCardExpense) {
+      if (nameHasDebtPayoffTxn(allTxns, name, accounts) || nameHasManualPayment(state.manualPayments, name)) {
+        if (!window.confirm(cardPurchaseConfirmMessage(name))) return false;
+      }
+      return true;
+    }
+    if (section === "deuda" && nameHasCardPurchase(allTxns, name, accounts)) {
+      if (!window.confirm(debtPayoffAfterCardConfirmMessage(name))) return false;
+      return true;
+    }
+    if (nameHasManualPayment(state.manualPayments, name)) {
+      if (!window.confirm(mesDoubleCountConfirmMessage(name))) return false;
+    }
+    return true;
+  }
 
   async function createAndOpenMonth(event) {
     event.preventDefault();
@@ -90,7 +125,7 @@ export default function Mes({ state, save, route }) {
   }
 
   async function bulkMarkPaid() {
-    const fijoIds = selectedVisible.filter((id) => flowTxns.find((row) => row.id === id)?.section === "fijo");
+    const fijoIds = selectedVisible.filter((id) => allTxns.find((row) => row.id === id)?.section === "fijo");
     if (!fijoIds.length) return;
     await save(async () => {
       for (const id of fijoIds) await api.patchTxn(id, { paid: true });
@@ -116,10 +151,20 @@ export default function Mes({ state, save, route }) {
           </select>
         </div>
         <p className="sub tower-brief">
-          Ingreso, fijos, variables, ahorro y pagos
+          Ingreso, gastos, transferencias y pagos · sin doble conteo
         </p>
       </header>
       {current.kind === "history" ? <p className="hint">Historial · pagos sí suman</p> : null}
+      {cardRisks.length > 0 ? (
+        <p className="hint guard-hint" role="status">
+          Compra en tarjeta + payoff: {cardRisks.map((row) => row.name).join(", ")}. La compra es gasto; el pago no lo repite.
+        </p>
+      ) : null}
+      {transferRisks.length > 0 ? (
+        <p className="hint guard-hint" role="status">
+          Transferencia a tarjeta + pago deuda: {transferRisks.map((row) => row.name).join(", ")}. Revisa que no doble-cuentes el payoff.
+        </p>
+      ) : null}
 
       <nav className="month-row" aria-label="Vistas del mes">
         {[1, 2, 3, 4].map((num) => {
@@ -174,7 +219,7 @@ export default function Mes({ state, save, route }) {
 
       {filtering ? (
         <p className="hint traffic-filter">
-          Filtro activo · {visible.length} de {flowTxns.length} movimiento(s).
+          Filtro activo · {visible.length} de {allTxns.length} movimiento(s).
           {" "}
           <button type="button" className="ghost" onClick={() => { setQuery(""); setSectionId("all"); }}>
             Quitar filtros
@@ -198,6 +243,8 @@ export default function Mes({ state, save, route }) {
 
       {ledger.weeks.map((week) => {
         const weekVisible = visible.filter((txn) => txn.week === week.week);
+        const weekFlow = weekVisible.filter((txn) => txn.section !== "transferencia" && !txn.transferGroupId);
+        const weekTransfers = weekVisible.filter((txn) => txn.section === "transferencia" || txn.transferGroupId);
         if (filtering && weekVisible.length === 0) return null;
         const weekEmpty = weekVisible.length === 0;
         return (
@@ -226,7 +273,7 @@ export default function Mes({ state, save, route }) {
               <>
                 {SECTIONS.map((section) => {
                   if (sectionId !== "all" && sectionId !== section.id) return null;
-                  const rows = weekVisible.filter((txn) => txn.section === section.id);
+                  const rows = weekFlow.filter((txn) => txn.section === section.id);
                   const listId = `${section.id}-w${week.week}`;
                   if (rows.length === 0) return null;
                   return (
@@ -249,8 +296,8 @@ export default function Mes({ state, save, route }) {
                             value={txn.name}
                             onSave={async (value) => {
                               const next = String(value || "").trim();
-                              if (next && nameHasManualPayment(state.manualPayments, next)) {
-                                if (!window.confirm(mesDoubleCountConfirmMessage(next))) throw new Error("cancelado");
+                              if (!(await confirmLedgerName(next, section.id, txn.accountId))) {
+                                throw new Error("cancelado");
                               }
                               await save(() => api.patchTxn(txn.id, { name: value }));
                             }}
@@ -260,13 +307,34 @@ export default function Mes({ state, save, route }) {
                           {section.id === "fijo" ? (
                             <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
                           ) : null}
+                          <select
+                            className="edit txn-account"
+                            aria-label="Cuenta"
+                            value={txn.accountId ?? ""}
+                            onChange={async (event) => {
+                              const accountId = event.target.value === "" ? null : Number(event.target.value);
+                              if (txn.name && !(await confirmLedgerName(txn.name, section.id, accountId))) {
+                                event.target.value = txn.accountId ?? "";
+                                return;
+                              }
+                              save(() => api.patchTxn(txn.id, { accountId }));
+                            }}
+                          >
+                            <option value="">Sin cuenta</option>
+                            {accounts.map((account) => (
+                              <option key={account.id} value={account.id}>
+                                {account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}
+                              </option>
+                            ))}
+                          </select>
                           <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
                           <Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />
+                          <MarkPill mark={txn.ledgerMark} />
                           {txn.control ? (
                             <span className={txn.control.startsWith("Semana") ? "pill ok" : "pill warn"}>
                               {txn.control}
                             </span>
-                          ) : <span className="muted" />}
+                          ) : null}
                           {txn.control?.startsWith("Va en Semana") ? (
                             <button className="ghost txn-action" type="button" onClick={() => save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}>Mover</button>
                           ) : null}
@@ -294,10 +362,45 @@ export default function Mes({ state, save, route }) {
                     </div>
                   );
                 })}
-                {!filtering && SECTIONS.some((section) => !weekVisible.some((txn) => txn.section === section.id)) ? (
+                {(sectionId === "all" || sectionId === "transferencia") && weekTransfers.length > 0 ? (
+                  <div className="block" key="transferencia">
+                    <h4>Transferencias</h4>
+                    <p className="hint">No suman al flujo neto · solo mueven saldos</p>
+                    {weekTransfers.map((txn) => (
+                      <div className="txn has-select" key={txn.id}>
+                        <label className="txn-select check">
+                          <input
+                            type="checkbox"
+                            checked={selected.has(txn.id)}
+                            aria-label={`Seleccionar ${txn.name || "transferencia"}`}
+                            onChange={() => setSelected((prev) => toggleId(prev, txn.id))}
+                          />
+                        </label>
+                        <span className="txn-name">{txn.name || "Transferencia"}</span>
+                        <input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} />
+                        <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
+                        <span className="muted">{accounts.find((row) => row.id === txn.accountId)?.name || "Cuenta"}</span>
+                        <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
+                        <MarkPill mark="transferencia" />
+                        <button
+                          className="danger txn-action"
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm("¿Eliminar esta transferencia (ambos lados)?")) {
+                              save(() => api.deleteTxn(txn.id));
+                            }
+                          }}
+                        >
+                          Quitar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {!filtering ? (
                   <p className="week-add">
                     <span className="muted">Agregar:</span>
-                    {SECTIONS.filter((section) => !weekVisible.some((txn) => txn.section === section.id)).map((section) => (
+                    {SECTIONS.filter((section) => !weekFlow.some((txn) => txn.section === section.id)).map((section) => (
                       <button
                         key={section.id}
                         className="ghost"
@@ -307,6 +410,9 @@ export default function Mes({ state, save, route }) {
                         {section.title}
                       </button>
                     ))}
+                    {accounts.length >= 2 ? (
+                      <a className="button ghost" href="#/cuentas#transferencia">Transferencia</a>
+                    ) : null}
                   </p>
                 ) : null}
               </>

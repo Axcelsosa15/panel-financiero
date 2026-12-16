@@ -6,6 +6,17 @@
  */
 
 import { doubleCountRisks } from "./validation.js";
+import {
+  accountsById as mapAccountsById,
+  cardPurchasePayoffRisks,
+  countsTowardDebtPaid,
+  isCardAccount,
+  isTransfer,
+  ledgerMark,
+  transferPayoffRisks,
+} from "./ledgerRules.js";
+
+export { isTransfer, isCardPurchase, isDebtPayoff, ledgerMark } from "./ledgerRules.js";
 
 export const MONTH_ABBR = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
@@ -194,14 +205,13 @@ function ranks(items, valueOf, descending) {
   return out;
 }
 
-function isTransfer(txn) {
-  return txn.section === "transferencia" || txn.transferGroupId != null;
-}
-
-function sumNamed(txns, name, monthId = undefined, week = undefined) {
+function sumNamed(txns, name, monthId = undefined, week = undefined, opts = {}) {
+  const byId = opts.accountsById;
+  const forDebtPaid = Boolean(opts.forDebtPaid);
   let total = 0;
   for (const txn of txns) {
     if (isTransfer(txn)) continue;
+    if (forDebtPaid && byId && !countsTowardDebtPaid(txn, byId)) continue;
     if ((txn.name || "") !== name) continue;
     if (monthId !== undefined && txn.monthId !== monthId) continue;
     if (week != null && Number(txn.week) !== Number(week)) continue;
@@ -290,22 +300,42 @@ function monthTotals(txns, monthId) {
 
 const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 
+/**
+ * Account balances. Tarjeta stores amount owed:
+ * - compra (fijo/variable) increases owed
+ * - pago deuda / transfer in decreases owed
+ * - transfer out (cash advance) increases owed
+ * Liquid kinds use normal cash math; totalLiquid excludes tarjeta.
+ */
 function buildAccounts(model, txns) {
   const accounts = Array.isArray(model.accounts) ? model.accounts : [];
   const rows = [...accounts]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
     .map((account) => {
+      const card = isCardAccount(account);
       let balance = num(account.openingBalance);
       for (const txn of txns) {
         if (isBlank(txn.amount) || txn.accountId !== account.id) continue;
         const amount = num(txn.amount);
         if (isTransfer(txn)) {
-          if (txn.transferLeg === "out") balance -= amount;
+          if (card) {
+            if (txn.transferLeg === "out") balance += amount;
+            else if (txn.transferLeg === "in") balance -= amount;
+          } else if (txn.transferLeg === "out") balance -= amount;
           else if (txn.transferLeg === "in") balance += amount;
           continue;
         }
-        if (txn.section === "ingreso") balance += amount;
-        else if (FLOW_SECTIONS.has(txn.section)) balance -= amount;
+        if (txn.section === "ingreso") {
+          balance += amount;
+          continue;
+        }
+        if (!FLOW_SECTIONS.has(txn.section)) continue;
+        if (card) {
+          if (txn.section === "fijo" || txn.section === "variable") balance += amount;
+          else balance -= amount; // deuda / ahorro on card = pay down
+        } else {
+          balance -= amount;
+        }
       }
       return {
         id: account.id,
@@ -317,9 +347,11 @@ function buildAccounts(model, txns) {
       };
     });
   const withoutAccount = txns.filter((txn) => !isTransfer(txn) && !isBlank(txn.amount) && txn.accountId == null).length;
+  // Líquido = todo excepto tarjeta (la tarjeta es deuda/crédito, no cash).
+  const liquidRows = rows.filter((row) => !isCardAccount(row));
   return {
     rows,
-    totalLiquid: rows.reduce((sum, row) => sum + row.balance, 0),
+    totalLiquid: liquidRows.reduce((sum, row) => sum + row.balance, 0),
     withoutAccount,
   };
 }
@@ -791,11 +823,13 @@ export function compute(model, todayInput) {
   const activeTotals = active ? monthTotals(txns, active.id) : { ingreso: 0, fijo: 0, variable: 0, ahorro: 0, deuda: 0, flow: 0, spent: 0, hasData: false };
 
   const debtNames = new Set(model.debts.map((debt) => debt.name).filter(Boolean));
+  const accountIndex = mapAccountsById(model.accounts);
+  const debtPaidOpts = { forDebtPaid: true, accountsById: accountIndex };
   const avalancheRank = ranks(model.debts, (debt) => (isBlank(debt.currentBalance) ? null : num(debt.apr)), true);
   const snowballRank = ranks(model.debts, (debt) => (isBlank(debt.currentBalance) ? null : Number(debt.currentBalance)), false);
 
   const debtRows = model.debts.map((debt, index) => {
-    const paidAllTxns = debt.name ? sumNamed(txns, debt.name) : 0;
+    const paidAllTxns = debt.name ? sumNamed(txns, debt.name, undefined, undefined, debtPaidOpts) : 0;
     const paidManual = debt.name
       ? model.manualPayments.reduce((sum, payment) => sum + ((payment.debtName || "") === debt.name ? num(payment.amount) : 0), 0)
       : 0;
@@ -803,11 +837,11 @@ export function compute(model, todayInput) {
     const paidViaMes = debt.name ? paidAllTxns : 0;
     const paidViaManual = debt.name ? paidManual : 0;
     const doubleCountRisk = Boolean(debt.name) && paidViaMes > 0 && paidViaManual > 0;
-    const paymentThisMonth = debt.name && active ? sumNamed(txns, debt.name, active.id) : debt.name ? 0 : null;
+    const paymentThisMonth = debt.name && active ? sumNamed(txns, debt.name, active.id, undefined, debtPaidOpts) : debt.name ? 0 : null;
     const due = debt.name ? nextDue(today, debt.dueDay) : null;
     const dueMonth = due ? months.find((month) => month.year === due.getFullYear() && month.month === due.getMonth() + 1) : null;
     // Placeholder — exclusive same-name allocation runs below.
-    const paidInDueMonth = debt.name && due ? (dueMonth ? sumNamed(txns, debt.name, dueMonth.id) : 0) : null;
+    const paidInDueMonth = debt.name && due ? (dueMonth ? sumNamed(txns, debt.name, dueMonth.id, undefined, debtPaidOpts) : 0) : null;
     const status = debt.name ? paymentStatus(debt.currentBalance, debt.minPayment, paidInDueMonth, Boolean(due)) : "";
     const monthlyInterest = isBlank(debt.currentBalance) ? null : Number(debt.currentBalance) * num(debt.apr) / 12;
     const monthsToPayoff = monthsIfConstantPayment(debt.currentBalance, debt.apr, paymentThisMonth);
@@ -820,7 +854,7 @@ export function compute(model, todayInput) {
     const cycleMonth = cycle
       ? months.find((month) => month.year === cycle.getFullYear() && month.month === cycle.getMonth() + 1)
       : null;
-    const paidInCycle = debt.name && cycle ? (cycleMonth ? sumNamed(txns, debt.name, cycleMonth.id) : 0) : 0;
+    const paidInCycle = debt.name && cycle ? (cycleMonth ? sumNamed(txns, debt.name, cycleMonth.id, undefined, debtPaidOpts) : 0) : 0;
     const overdueInfo = debt.name
       ? debtOverdue({
           today,
@@ -1156,15 +1190,33 @@ export function compute(model, todayInput) {
     dailyFree: remaining <= 0 ? null : activeTotals.flow / remaining,
   };
 
+  const cardRisks = cardPurchasePayoffRisks({
+    debts: model.debts,
+    accounts: model.accounts,
+    txns,
+    manualPayments: model.manualPayments,
+  });
+  const transferRisks = transferPayoffRisks({
+    debts: model.debts,
+    accounts: model.accounts,
+    txns,
+  });
+
   const groupedTxns = months.map((month) => {
     const rows = txns
       .filter((txn) => txn.monthId === month.id)
       .sort((a, b) => a.week - b.week || a.sortOrder - b.sortOrder || a.id - b.id)
-      .map((txn) => ({ ...txn, control: controlMessage(txn, month) }));
+      .map((txn) => ({
+        ...txn,
+        control: controlMessage(txn, month),
+        ledgerMark: ledgerMark(txn, accountIndex),
+      }));
     const weeks = [1, 2, 3, 4].map((week) => {
       const range = weekRange(month.year, month.month, week);
       const items = rows.filter((txn) => txn.week === week);
-      const sub = (section) => items.filter((txn) => txn.section === section).reduce((sum, txn) => sum + num(txn.amount), 0);
+      const sub = (section) => items
+        .filter((txn) => txn.section === section && !isTransfer(txn))
+        .reduce((sum, txn) => sum + num(txn.amount), 0);
       const ingreso = sub("ingreso");
       const fijo = sub("fijo");
       const variable = sub("variable");
@@ -1243,7 +1295,10 @@ export function compute(model, todayInput) {
         debts: model.debts,
         txns,
         manualPayments: model.manualPayments,
+        accounts: model.accounts,
       }),
+      cardPurchasePayoffRisks: cardRisks,
+      transferPayoffRisks: transferRisks,
     },
     budget,
     budgetTotal,

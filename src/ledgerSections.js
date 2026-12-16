@@ -7,6 +7,15 @@ export const SECTIONS = [
   { id: "deuda", title: "Pago de deuda", name: "Deuda", group: "deuda" },
 ];
 
+/** Filter chip for transfers (not a flow section). */
+export const TRANSFER_SECTION = { id: "transferencia", title: "Transferencias", name: "Transferencia" };
+
+export const LEDGER_MARK_LABEL = {
+  transferencia: "Transferencia",
+  compra_tarjeta: "Compra tarjeta",
+  pago_deuda: "Pago deuda",
+};
+
 export function sectionOptions(state, section) {
   if (section.id === "deuda") return state.debts.rows.map((debt) => debt.name);
   return state.categories.filter((category) => category.group === section.group).map((category) => category.name);

@@ -344,6 +344,16 @@ export default function Deudas({ state, save }) {
           Posible doble conteo: {(debts.doubleCountRisks || []).map((row) => row.name).join(", ")} (mes + pago suelto).
         </p>
       ) : null}
+      {(debts.cardPurchasePayoffRisks || []).length > 0 ? (
+        <p className="hint guard-hint" role="status">
+          Compra tarjeta + payoff: {(debts.cardPurchasePayoffRisks || []).map((row) => row.name).join(", ")}.
+        </p>
+      ) : null}
+      {(debts.transferPayoffRisks || []).length > 0 ? (
+        <p className="hint guard-hint" role="status">
+          Transferencia a tarjeta + pago deuda: {(debts.transferPayoffRisks || []).map((row) => row.name).join(", ")}.
+        </p>
+      ) : null}
       <button type="button" onClick={() => save(() => api.createPayment({}))}>Agregar pago suelto</button>
       <div className="table-wrap table-cards" style={{ marginTop: 10 }}>
         <table>
