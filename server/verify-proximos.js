@@ -1,8 +1,10 @@
 /**
  * Próximos pagos: upcoming rows expose source ids; create/edit/delete
  * via clientStore (gasto fijo) and debt patches affect the calendar.
+ * Loads the golden workbook fixture (not Pages empty first-run).
  */
-import { clientApi } from "../src/clientStore.js";
+import { clientApi, seedToModel } from "../src/clientStore.js";
+import golden from "./seed-data.json" with { type: "json" };
 
 const failures = [];
 function check(name, actual, expected) {
@@ -26,7 +28,7 @@ globalThis.localStorage = {
   },
 };
 
-clientApi.resetToSeed();
+await clientApi.importModel(seedToModel(golden), { replace: true });
 const today = new Date();
 
 const baseline = await clientApi.state();

@@ -15,7 +15,8 @@ import {
   nameHasMesTxn,
   sameBudgetWeek,
 } from "./validation.js";
-import { clientApi } from "../src/clientStore.js";
+import { clientApi, seedToModel } from "../src/clientStore.js";
+import golden from "./seed-data.json" with { type: "json" };
 
 const failures = [];
 function check(name, actual, expected) {
@@ -115,6 +116,8 @@ globalThis.localStorage = {
   removeItem(key) { this.store.delete(key); },
 };
 globalThis.localStorage.removeItem("panel-financiero-model-v1");
+// Pages first-run is empty; load golden fixture for client validation checks.
+await clientApi.importModel(seedToModel(golden), { replace: true });
 
 const carro = model.debts.find((debt) => debt.name === "Carro");
 await expectReject(

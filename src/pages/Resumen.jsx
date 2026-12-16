@@ -205,12 +205,12 @@ export default function Resumen({ state, save }) {
 
       {bare ? (
         <EmptyState
-          title="Empieza por lo esencial"
-          body="Sin deudas ni cuentas aún. Agrega un acreedor o una cuenta líquida para que el hub tenga sentido."
+          title="Empezar"
+          body="Hogar vacío: agrega una deuda o cuenta, o importa un JSON en Cómo usar."
           actionHref="#/deudas"
-          actionLabel="Agregar deuda"
-          secondaryHref="#/cuentas"
-          secondaryLabel="Agregar cuenta"
+          actionLabel="Empezar · deuda"
+          secondaryHref="#/ayuda#importar"
+          secondaryLabel="Importar JSON"
         />
       ) : null}
 

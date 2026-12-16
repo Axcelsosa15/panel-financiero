@@ -143,7 +143,7 @@ export default function Ayuda({ state, save }) {
       </div>
       <p>
         {isClientStore
-          ? "Pages: semilla del libro en este navegador (localStorage). Borrar datos del sitio restaura la semilla."
+          ? "Pages: primera visita = hogar vacío en este navegador (localStorage). Importa un JSON o empieza a cargar datos. Borrar datos del sitio vuelve al vacío."
           : "Un hogar en este servidor · datos locales. Copia de seguridad: detén la app y copia data/panel.db."}
       </p>
       <div className="gap">
@@ -158,16 +158,16 @@ export default function Ayuda({ state, save }) {
             type="button"
             className="button ghost"
             onClick={() => {
-              if (!window.confirm("¿Volver a la semilla del libro? Se pierden los cambios de este navegador.")) return;
+              if (!window.confirm("¿Empezar de cero con un hogar vacío? Se pierden los cambios de este navegador.")) return;
               save(() => Promise.resolve(api.resetToSeed()));
             }}
           >
-            Restaurar semilla
+            Empezar de cero
           </button>
         ) : null}
       </div>
 
-      <h2>Importar JSON</h2>
+      <h2 id="importar">Importar JSON</h2>
       <p className="hint">Mismo formato que «Descargar JSON». Reemplazar todo borra lo actual.</p>
       <div className="gap" style={{ alignItems: "center" }}>
         <label className="check">

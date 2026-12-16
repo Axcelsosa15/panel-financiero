@@ -1,0 +1,22 @@
+{
+  "settings": {
+    "householdName": "Mi hogar",
+    "monthChoice": "AUTO",
+    "extraPayment": null,
+    "strategy": "Avalancha",
+    "windowDays": 30,
+    "emergencyFund": null
+  },
+  "categories": [
+    { "group": "ingreso", "name": "Salario", "sortOrder": 1 },
+    { "group": "fijo", "name": "Vivienda", "sortOrder": 2 },
+    { "group": "variable", "name": "Alimentos", "sortOrder": 3 },
+    { "group": "ahorro", "name": "Emergencias", "sortOrder": 4 },
+    { "group": "metodo", "name": "Efectivo", "sortOrder": 5 }
+  ],
+  "debts": [],
+  "budget": [],
+  "transactions": [],
+  "manualPayments": [],
+  "months": []
+}
