@@ -38,7 +38,6 @@ export default function Resumen({ state, save }) {
           <option value="AUTO">AUTO</option>
           {state.months.plan.map((month) => <option key={month.id} value={month.label}>{month.label}</option>)}
         </select>
-        <span className="hint">AUTO = mes de hoy</span>
       </div>
 
       <section className="ops-strip" aria-label="Indicadores del mes">

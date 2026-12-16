@@ -27,9 +27,7 @@ export default function PropFirms({ state, save }) {
           <p className="tower-eyebrow">Patrimonio · torre</p>
           <h1>Prop firms</h1>
         </div>
-        <p className="sub tower-brief">
-          Evaluaciones · aprobada / pagada / quemada · fuera del flujo del mes
-        </p>
+        <p className="sub tower-brief">Evaluaciones · fuera del flujo</p>
       </header>
 
       <DataLinks route="/prop-firms" state={state} />
@@ -99,7 +97,7 @@ export default function PropFirms({ state, save }) {
       {props.rows.length === 0 ? (
         <EmptyState
           title="Sin evaluaciones"
-          body="Agrega la primera compra arriba (fuera del flujo del mes)."
+          body="Agrega la primera compra arriba."
           actionHref="#/balance"
           actionLabel="Ver Balance"
           secondaryHref="#/equity"

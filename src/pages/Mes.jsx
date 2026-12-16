@@ -107,7 +107,7 @@ export default function Mes({ state, save, route }) {
         </p>
       </header>
       <DataLinks route={route || "/mes"} state={state} />
-      {current.kind === "history" ? <p className="hint">Historial: fuera de Resumen/anual; los pagos sí suman.</p> : null}
+      {current.kind === "history" ? <p className="hint">Historial · pagos sí suman</p> : null}
 
       <nav className="month-row" aria-label="Vistas del mes">
         {[1, 2, 3, 4].map((num) => {
@@ -256,11 +256,11 @@ export default function Mes({ state, save, route }) {
         );
       })}
       {filtering && visible.length === 0 ? (
-        <p className="hint">Ningún movimiento coincide. Prueba otro texto o sección.</p>
+        <p className="hint">Sin coincidencias.</p>
       ) : null}
       <datalist id="pay-methods">{methods.map((method) => <option key={method} value={method} />)}</datalist>
 
-      <h2>Resumen semanal</h2>
+      <h2>Por semana</h2>
       <div className="table-wrap">
         <table>
           <thead><tr><th>Semana</th><th>Ingreso</th><th>Fijo</th><th>Variable</th><th>Ahorro</th><th>Deuda</th><th>Sobrante</th></tr></thead>

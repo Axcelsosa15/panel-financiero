@@ -17,11 +17,9 @@ export default function Simulador({ state, save }) {
       <header className="tower-head">
         <div>
           <p className="tower-eyebrow">Herramientas · torre</p>
-          <h1>Simulador de pago de deudas</h1>
+          <h1>Simulador</h1>
         </div>
-        <p className="sub tower-brief">
-          Balance, APR y mínimo de Deudas · arranca el mes siguiente
-        </p>
+        <p className="sub tower-brief">Desde Deudas · arranca el mes siguiente</p>
       </header>
       <DataLinks route="/simulador" state={state} />
       <div className="month-row">
@@ -79,7 +77,7 @@ export default function Simulador({ state, save }) {
       </section>
       <p className="hint">{sim.count} simuladas · {sim.withoutBalance.length} sin balance (no incluidas){sim.withoutBalance.length ? `: ${sim.withoutBalance.join(", ")}` : ""}.</p>
 
-      <h2>Deuda total: estrategia vs. solo mínimo</h2>
+      <h2>Estrategia vs mínimo</h2>
       <div className="chart-card">
         <LineChart series={series} labels={sim.chart.map((point) => point.month)} labelEvery={10} />
         <Legend series={series} />
@@ -115,7 +113,7 @@ export default function Simulador({ state, save }) {
         </table>
       </div>
 
-      <h2>Proyección mes a mes</h2>
+      <h2>Proyección</h2>
       <div className="table-wrap">
         <table>
           <thead><tr><th>Mes #</th><th>Fecha</th><th>Deuda</th><th>Solo mín</th><th>Pagado</th><th>Interés</th></tr></thead>

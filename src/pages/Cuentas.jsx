@@ -41,9 +41,7 @@ export default function Cuentas({ state, save }) {
           <p className="tower-eyebrow">Patrimonio · torre</p>
           <h1>Cuentas</h1>
         </div>
-        <p className="sub tower-brief">
-          Saldos líquidos · transferencias no son ingreso ni gasto
-        </p>
+        <p className="sub tower-brief">Saldos líquidos</p>
       </header>
 
       <DataLinks route="/cuentas" state={state} />
@@ -78,7 +76,7 @@ export default function Cuentas({ state, save }) {
         <span className={`traffic-chip ${without ? "traffic-warn" : "traffic-ok"}`}>Sin cuenta {without}</span>
       </section>
 
-      <h2>Tus cuentas</h2>
+      <h2>Cuentas</h2>
       <form
         className="add-form"
         onSubmit={(event) => {
@@ -101,7 +99,7 @@ export default function Cuentas({ state, save }) {
       {accounts.length === 0 ? (
         <EmptyState
           title="Sin cuentas"
-          body="Agrega Banco o Efectivo para transferencias y Balance."
+          body="Agrega Banco o Efectivo."
           actionHref="#/balance"
           actionLabel="Ver Balance"
           secondaryHref="#/equity"
@@ -163,9 +161,6 @@ export default function Cuentas({ state, save }) {
       )}
 
       <h2 id="transferencia">Transferencia</h2>
-      <p className="hint">
-        Salida + entrada enlazadas · sin efecto en el flujo · <a href="#/equity">Equity</a>
-      </p>
       <form
         className="add-form"
         onSubmit={(event) => {
@@ -202,7 +197,7 @@ export default function Cuentas({ state, save }) {
         <button type="submit" disabled={accounts.length < 2}>Transferir</button>
       </form>
 
-      <h2>Transferencias recientes</h2>
+      <h2>Transferencias</h2>
       {transfers.length === 0 ? (
         <p className="hint">No hay transferencias todavía.</p>
       ) : (

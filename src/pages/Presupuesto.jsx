@@ -6,11 +6,11 @@ import DataLinks from "../DataLinks";
 import { routeWeek } from "../dataLinks";
 
 const GROUPS = [
-  ["ingreso", "Ingresos", "Planeado vs recibido (mismo nombre)."],
-  ["fijo", "Gastos fijos", "Día de pago → Próximos. Nombre = deuda: no duplica."],
+  ["ingreso", "Ingresos", ""],
+  ["fijo", "Gastos fijos", "Día → Próximos · mismo nombre que deuda = no duplica"],
   ["variable", "Gastos variables", ""],
   ["ahorro", "Ahorro", ""],
-  ["deuda", "Pago de deuda", "Nombre exacto de la deuda."],
+  ["deuda", "Pago de deuda", "Nombre exacto de la deuda"],
 ];
 
 function weekFromRoute(route) {
@@ -47,9 +47,7 @@ export default function Presupuesto({ state, save, route }) {
           <p className="tower-eyebrow">Flujo · torre</p>
           <h1>Presupuesto</h1>
         </div>
-        <p className="sub tower-brief">
-          {active?.label || "—"} · por semana o mes completo
-        </p>
+        <p className="sub tower-brief">{active?.label || "—"}</p>
       </header>
 
       <DataLinks route={route || "/presupuesto"} state={state} />
@@ -116,16 +114,6 @@ export default function Presupuesto({ state, save, route }) {
         <span className="traffic-chip">Ingreso real {money(actualIncome)}</span>
       </section>
 
-      {selectedWeek != null ? (
-        <p className="hint">
-          Semana {selectedWeek}
-          {weekBucket.from ? ` · ${fechaCorta(weekBucket.from)}–${fechaCorta(weekBucket.to)}` : ""}
-          {" · "}plan {money(weekBucket.amount)} / gastado {money(weekBucket.spent)}
-        </p>
-      ) : (
-        <p className="hint">Mes completo · o asigna a Semana 1–4</p>
-      )}
-
       {GROUPS.map(([group, title, note]) => {
         const bucket = weekBucket.groups?.[group] || { lines: [], amount: 0, spent: 0, difference: 0 };
         const actualLabel = group === "ingreso" ? "recibido" : "gastado";
@@ -140,8 +128,8 @@ export default function Presupuesto({ state, save, route }) {
               state={state}
               save={save}
             />
-            <p className="hint">
-              Plan {money(bucket.amount)} · {actualLabel} {money(bucket.spent)} · Δ {money(bucket.difference)}
+            <p className="hint muted">
+              {money(bucket.amount)} plan · {money(bucket.spent)} {actualLabel} · Δ {money(bucket.difference)}
             </p>
           </section>
         );

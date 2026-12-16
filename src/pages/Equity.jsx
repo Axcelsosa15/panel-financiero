@@ -70,9 +70,7 @@ export default function Equity({ state, save }) {
           <p className="tower-eyebrow">Patrimonio · torre</p>
           <h1>Equity</h1>
         </div>
-        <p className="sub tower-brief">
-          Inversiones MTM + ahorros · líquido en <a href="#/cuentas">Cuentas</a>
-        </p>
+        <p className="sub tower-brief">Inversiones MTM + ahorros</p>
       </header>
 
       <DataLinks route="/equity" state={state} />
@@ -112,7 +110,7 @@ export default function Equity({ state, save }) {
 
       <h2 id="ahorros">Ahorros</h2>
       <p className="hint">
-        Buckets con APR · transferir desde <a href="#/cuentas#transferencia">Cuentas</a>
+        APR · <a href="#/cuentas#transferencia">transferir</a>
       </p>
       <form
         className="add-form"
@@ -236,8 +234,8 @@ export default function Equity({ state, save }) {
         </div>
       )}
 
-      <h2>Cuentas de inversión</h2>
-      <p className="hint">Broker / bucket (no líquido).</p>
+      <h2>Cuentas</h2>
+      <p className="hint">Broker / bucket</p>
       <form
         className="add-form"
         onSubmit={(event) => {
@@ -313,7 +311,7 @@ export default function Equity({ state, save }) {
         </div>
       )}
 
-      <h2>Nueva posición</h2>
+      <h2>Posiciones</h2>
       <form
         className="add-form"
         onSubmit={(event) => {
@@ -429,7 +427,6 @@ export default function Equity({ state, save }) {
       )}
 
       <h2>Metas</h2>
-      <p className="hint">Progreso = MTM ÷ meta · sin cuenta = todo el portafolio.</p>
       <form
         className="add-form"
         onSubmit={(event) => {
