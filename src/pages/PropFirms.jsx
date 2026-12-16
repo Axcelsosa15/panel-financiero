@@ -20,34 +20,46 @@ export default function PropFirms({ state, save }) {
   const [status, setStatus] = useState("activa");
 
   return (
-    <main>
-      <h1>Prop firms</h1>
-      <p className="sub">
-        Cada compra de evaluación se registra como una inversión. Marca si quedó <strong>aprobada</strong>, recibiste <strong>pago</strong>, o se <strong>quemó</strong>.
-        No cambia el flujo del mes (si quieres que salga del presupuesto, anótalo también en Mes).
-      </p>
+    <main className="tower propfirms-tower">
+      <header className="tower-head">
+        <div>
+          <p className="tower-eyebrow">Patrimonio · torre</p>
+          <h1>Prop firms</h1>
+        </div>
+        <p className="sub tower-brief">
+          Cada compra de evaluación se registra como una inversión. Marca si quedó <strong>aprobada</strong>, recibiste <strong>pago</strong>, o se <strong>quemó</strong>.
+          No cambia el flujo del mes (si quieres que salga del presupuesto, anótalo también en Mes).
+        </p>
+      </header>
 
-      <section className="kpis" aria-label="Resumen prop firms">
-        <article className="kpi">
-          <div className="label">Capital en compras</div>
-          <div className="value">{money(props.spent)}</div>
-          <p className="sub">{props.count} evaluación(es)</p>
+      <section className="ops-strip ops-strip-compact" aria-label="Resumen prop firms">
+        <article className="ops-cell">
+          <div className="ops-label">Capital en compras</div>
+          <div className="ops-value">{money(props.spent)}</div>
+          <div className="ops-meta">{props.count} evaluación(es)</div>
         </article>
-        <article className="kpi">
-          <div className="label">Aprobadas / pagadas</div>
-          <div className="value">{props.passed}</div>
-          <p className="sub">{props.aprobada} aprobada(s) · {props.pagada} pagada(s)</p>
+        <article className="ops-cell">
+          <div className="ops-label">Aprobadas / pagadas</div>
+          <div className="ops-value">{props.passed}</div>
+          <div className="ops-meta">{props.aprobada} aprobada(s) · {props.pagada} pagada(s)</div>
         </article>
-        <article className="kpi">
-          <div className="label">Quemadas</div>
-          <div className="value">{props.quemada}</div>
-          <p className="sub">{props.activa} activa(s)</p>
+        <article className={`ops-cell ${props.quemada ? "ops-warn" : ""}`}>
+          <div className="ops-label">Quemadas</div>
+          <div className="ops-value">{props.quemada}</div>
+          <div className="ops-meta">{props.activa} activa(s)</div>
         </article>
-        <article className={`kpi ${props.net >= 0 ? "good" : ""}`}>
-          <div className="label">Pagos recibidos</div>
-          <div className="value">{money(props.payouts)}</div>
-          <p className="sub">Neto ≈ {money(props.net)} (pagos − costos)</p>
+        <article className={`ops-cell ${props.net >= 0 ? "ops-good" : "ops-warn"}`}>
+          <div className="ops-label">Pagos / neto</div>
+          <div className="ops-value">{money(props.payouts)}</div>
+          <div className="ops-meta">Neto ≈ {money(props.net)}</div>
         </article>
+      </section>
+
+      <section className="traffic-board" aria-label="Estado prop firms">
+        <span className="traffic-chip">Activa {props.activa}</span>
+        <span className="traffic-chip traffic-ok">Aprobada {props.aprobada}</span>
+        <span className="traffic-chip traffic-ok">Pagada {props.pagada}</span>
+        <span className={`traffic-chip ${props.quemada ? "traffic-warn" : ""}`}>Quemada {props.quemada}</span>
       </section>
 
       <h2>Nueva evaluación</h2>

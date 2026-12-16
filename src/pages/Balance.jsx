@@ -71,12 +71,17 @@ export default function Balance({ state }) {
   const debtSpark = debtChart.map((point) => point.strategy);
 
   return (
-    <main>
-      <h1>Balance de todo</h1>
-      <p className="sub">
-        Una sola vista de patrimonio: líquido + inversiones + ahorros − deudas. El flujo del mes sigue en Resumen.
-        Usa <kbd className="kbd">Ctrl</kbd>/<kbd className="kbd">⌘</kbd><kbd className="kbd">K</kbd> para saltar rápido.
-      </p>
+    <main className="tower balance-tower">
+      <header className="tower-head">
+        <div>
+          <p className="tower-eyebrow">Patrimonio · torre</p>
+          <h1>Balance de todo</h1>
+        </div>
+        <p className="sub tower-brief">
+          Una sola vista de patrimonio: líquido + inversiones + ahorros − deudas. El flujo del mes sigue en Resumen.
+          Usa <kbd className="kbd">Ctrl</kbd>/<kbd className="kbd">⌘</kbd><kbd className="kbd">K</kbd> para saltar rápido.
+        </p>
+      </header>
       <div className="month-row">
         <button
           type="button"
@@ -116,46 +121,62 @@ export default function Balance({ state }) {
         />
       ) : null}
 
-      <section className="kpis" aria-label="Patrimonio">
-        <article className="kpi">
-          <div className="label">Líquido</div>
-          <div className="value">{money(bal.liquid)}</div>
-          <p className="sub"><a href="#/cuentas">Cuentas</a></p>
+      <section className="ops-strip" aria-label="Patrimonio">
+        <article className={`ops-cell ${bal.netWorth >= 0 ? "ops-good" : "ops-warn"}`}>
+          <div className="ops-label">Patrimonio neto</div>
+          <div className="ops-value">{money(bal.netWorth)}</div>
+          <div className="ops-meta">
+            Líq + inv + ahorros − deudas
+            {flowSpark.length > 1 ? (
+              <span className="kpi-spark">
+                <Sparkline values={flowSpark} color="#176485" label="Flujo neto por mes" />
+              </span>
+            ) : null}
+          </div>
         </article>
-        <article className="kpi">
-          <div className="label">Inversiones</div>
-          <div className="value">{money(bal.investments)}</div>
-          <p className="sub"><a href="#/equity">Equity · posiciones</a></p>
+        <article className="ops-cell">
+          <div className="ops-label">Líquido</div>
+          <div className="ops-value">{money(bal.liquid)}</div>
+          <div className="ops-meta"><a href="#/cuentas">Cuentas</a></div>
         </article>
-        <article className="kpi">
-          <div className="label">Ahorros</div>
-          <div className="value">{money(bal.savings)}</div>
-          <p className="sub"><a href="#/equity">Equity · yield</a></p>
+        <article className="ops-cell">
+          <div className="ops-label">Inversiones</div>
+          <div className="ops-value">{money(bal.investments)}</div>
+          <div className="ops-meta"><a href="#/equity">Equity · posiciones</a></div>
         </article>
-        <article className="kpi">
-          <div className="label">Deudas</div>
-          <div className="value">{money(bal.debts)}</div>
-          <p className="sub">
+        <article className="ops-cell">
+          <div className="ops-label">Ahorros</div>
+          <div className="ops-value">{money(bal.savings)}</div>
+          <div className="ops-meta"><a href="#/equity">Equity · yield</a></div>
+        </article>
+        <article className="ops-cell ops-warn">
+          <div className="ops-label">Deudas</div>
+          <div className="ops-value">{money(bal.debts)}</div>
+          <div className="ops-meta">
             <a href="#/deudas">Detalle</a>
             {debtSpark.length > 1 ? (
               <span className="kpi-spark">
                 <Sparkline values={debtSpark} color="#8f2f12" label="Tendencia de deuda (estrategia)" />
               </span>
             ) : null}
-          </p>
+          </div>
         </article>
-        <article className={`kpi ${bal.netWorth >= 0 ? "good" : ""}`}>
-          <div className="label">Patrimonio neto</div>
-          <div className="value">{money(bal.netWorth)}</div>
-          <p className="sub">
-            Líquido + inv + ahorros − deudas
-            {flowSpark.length > 1 ? (
-              <span className="kpi-spark">
-                <Sparkline values={flowSpark} color="#176485" label="Flujo neto por mes" />
-              </span>
-            ) : null}
-          </p>
+        <article className={`ops-cell ${bal.propNet >= 0 ? "ops-good" : ""}`}>
+          <div className="ops-label">Prop net</div>
+          <div className="ops-value">{money(bal.propNet)}</div>
+          <div className="ops-meta"><a href="#/prop-firms">Prop firms</a></div>
         </article>
+      </section>
+
+      <section className="traffic-board" aria-label="Estado de patrimonio">
+        <span className={`traffic-chip ${bal.netWorth >= 0 ? "traffic-ok" : "traffic-warn"}`}>
+          Neto {bal.netWorth >= 0 ? "OK" : "alerta"}
+        </span>
+        <span className="traffic-chip">Cuentas {accounts.length}</span>
+        <span className="traffic-chip">Posiciones {investments.length}</span>
+        <span className="traffic-chip">Ahorros {savingsRows.length}</span>
+        <span className={`traffic-chip ${debts.length ? "traffic-warn" : "traffic-ok"}`}>Deudas {debts.length}</span>
+        {bal.withoutAccount ? <span className="traffic-chip traffic-warn">Sin cuenta {bal.withoutAccount}</span> : null}
       </section>
 
       {compositionTotal > 0 ? (
