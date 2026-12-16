@@ -10,6 +10,7 @@ const HOUSEHOLD_ID = 1;
 
 const SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 const ACCOUNT_KINDS = new Set(["efectivo", "banco", "tarjeta", "otro"]);
+const PROP_STATUSES = new Set(["activa", "aprobada", "pagada", "quemada"]);
 const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
 const BUDGET_GROUPS = new Set(["fijo", "variable", "ahorro", "deuda"]);
 
@@ -134,7 +135,7 @@ function seedToModel(data) {
     notes: payment.notes ?? null,
     sortOrder: index + 1,
   }));
-  return { household, settings, categories, debts, budgetLines, months, accounts: [], txns, manualPayments };
+  return { household, settings, categories, debts, budgetLines, months, accounts: [], propEvals: [], txns, manualPayments };
 }
 
 function clone(value) {
@@ -143,6 +144,7 @@ function clone(value) {
 
 function migrateModel(model) {
   if (!Array.isArray(model.accounts)) model.accounts = [];
+  if (!Array.isArray(model.propEvals)) model.propEvals = [];
   for (const txn of model.txns || []) {
     if (!("accountId" in txn)) txn.accountId = null;
     if (!("transferGroupId" in txn)) txn.transferGroupId = null;
@@ -486,6 +488,58 @@ export const clientApi = {
         fail("Quita o cambia los movimientos de esa cuenta antes de borrarla");
       }
       model.accounts = model.accounts.filter((account) => account.id !== accountId);
+    }));
+  },
+
+  createPropEval(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const firmName = String(body.firmName || "").trim();
+      if (!firmName) fail("Pon el nombre de la prop firm");
+      const status = body.status || "activa";
+      if (!PROP_STATUSES.has(status)) fail("Estado no válido");
+      const sortOrder = Math.max(0, ...model.propEvals.map((row) => row.sortOrder || 0)) + 1;
+      model.propEvals.push({
+        id: nextId(model.propEvals),
+        firmName,
+        label: optionalText(body.label),
+        cost: optionalNumber(body.cost),
+        purchaseDate: optionalDate(body.purchaseDate),
+        status,
+        payoutAmount: optionalNumber(body.payoutAmount),
+        payoutDate: optionalDate(body.payoutDate),
+        notes: optionalText(body.notes),
+        sortOrder,
+      });
+    }));
+  },
+
+  patchPropEval(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const row = model.propEvals.find((item) => item.id === Number(id));
+      if (!row) fail("No encontré esa evaluación");
+      if ("firmName" in body) {
+        const firmName = String(body.firmName || "").trim();
+        if (!firmName) fail("Pon el nombre de la prop firm");
+        row.firmName = firmName;
+      }
+      if ("label" in body) row.label = optionalText(body.label);
+      if ("cost" in body) row.cost = optionalNumber(body.cost);
+      if ("purchaseDate" in body) row.purchaseDate = optionalDate(body.purchaseDate);
+      if ("status" in body) {
+        if (!PROP_STATUSES.has(body.status)) fail("Estado no válido");
+        row.status = body.status;
+      }
+      if ("payoutAmount" in body) row.payoutAmount = optionalNumber(body.payoutAmount);
+      if ("payoutDate" in body) row.payoutDate = optionalDate(body.payoutDate);
+      if ("notes" in body) row.notes = optionalText(body.notes);
+    }));
+  },
+
+  deletePropEval(id) {
+    return Promise.resolve(mutate((model) => {
+      const before = model.propEvals.length;
+      model.propEvals = model.propEvals.filter((row) => row.id !== Number(id));
+      if (model.propEvals.length === before) fail("No encontré esa evaluación");
     }));
   },
 

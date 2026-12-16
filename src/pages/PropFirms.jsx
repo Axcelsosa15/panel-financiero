@@ -1,0 +1,173 @@
+import { useState } from "react";
+import { api } from "../api";
+import { money } from "../format";
+import { Edit } from "../ui";
+
+const STATUSES = [
+  ["activa", "Activa"],
+  ["aprobada", "Aprobada"],
+  ["pagada", "Pagada"],
+  ["quemada", "Quemada"],
+];
+
+export default function PropFirms({ state, save }) {
+  const props = state.propFirms || { rows: [], spent: 0, payouts: 0, net: 0, quemada: 0, passed: 0, count: 0, activa: 0, aprobada: 0, pagada: 0 };
+  const [firmName, setFirmName] = useState("");
+  const [label, setLabel] = useState("");
+  const [cost, setCost] = useState("");
+  const [purchaseDate, setPurchaseDate] = useState(state.today || "");
+  const [status, setStatus] = useState("activa");
+
+  return (
+    <main>
+      <h1>Prop firms</h1>
+      <p className="sub">
+        Cada compra de evaluación se registra como una inversión. Marca si quedó <strong>aprobada</strong>, recibiste <strong>pago</strong>, o se <strong>quemó</strong>.
+        No cambia el flujo del mes (si quieres que salga del presupuesto, anótalo también en Mes).
+      </p>
+
+      <section className="kpis" aria-label="Resumen prop firms">
+        <article className="kpi">
+          <div className="label">Capital en compras</div>
+          <div className="value">{money(props.spent)}</div>
+          <p className="sub">{props.count} evaluación(es)</p>
+        </article>
+        <article className="kpi">
+          <div className="label">Aprobadas / pagadas</div>
+          <div className="value">{props.passed}</div>
+          <p className="sub">{props.aprobada} aprobada(s) · {props.pagada} pagada(s)</p>
+        </article>
+        <article className="kpi">
+          <div className="label">Quemadas</div>
+          <div className="value">{props.quemada}</div>
+          <p className="sub">{props.activa} activa(s)</p>
+        </article>
+        <article className={`kpi ${props.net >= 0 ? "good" : ""}`}>
+          <div className="label">Pagos recibidos</div>
+          <div className="value">{money(props.payouts)}</div>
+          <p className="sub">Neto ≈ {money(props.net)} (pagos − costos)</p>
+        </article>
+      </section>
+
+      <h2>Nueva evaluación</h2>
+      <form
+        className="add-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const next = firmName.trim();
+          if (!next) return;
+          save(() => api.createPropEval({
+            firmName: next,
+            label: label.trim() || null,
+            cost: cost === "" ? null : cost,
+            purchaseDate: purchaseDate || null,
+            status,
+          })).then(() => {
+            setFirmName("");
+            setLabel("");
+            setCost("");
+            setStatus("activa");
+          }).catch(() => {});
+        }}
+      >
+        <input className="edit grow" aria-label="Nombre de la prop firm" placeholder="Prop firm (ej. FTMO)" value={firmName} onChange={(event) => setFirmName(event.target.value)} />
+        <input className="edit" aria-label="Etiqueta o tamaño" placeholder="Etiqueta / tamaño" value={label} onChange={(event) => setLabel(event.target.value)} />
+        <input className="edit" aria-label="Costo de la compra" placeholder="Costo" inputMode="decimal" value={cost} onChange={(event) => setCost(event.target.value)} />
+        <input className="edit" type="date" aria-label="Fecha de compra" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} />
+        <select className="edit" aria-label="Estado inicial" value={status} onChange={(event) => setStatus(event.target.value)}>
+          {STATUSES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+        </select>
+        <button type="submit">Agregar</button>
+      </form>
+
+      <h2>Evaluaciones</h2>
+      {props.rows.length === 0 ? (
+        <p className="hint">Todavía no hay compras. Agrega la primera evaluación arriba.</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Firma</th>
+                <th>Etiqueta</th>
+                <th>Costo</th>
+                <th>Compra</th>
+                <th>Estado</th>
+                <th>Pago</th>
+                <th>Fecha pago</th>
+                <th>Notas</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {props.rows.map((row) => (
+                <tr key={row.id} className={row.status === "quemada" ? "missing" : ""}>
+                  <td className="name">
+                    <Edit label={`Firma ${row.firmName}`} value={row.firmName} onSave={(value) => save(() => api.patchPropEval(row.id, { firmName: value }))} />
+                  </td>
+                  <td>
+                    <Edit label={`Etiqueta de ${row.firmName}`} value={row.label} placeholder="—" onSave={(value) => save(() => api.patchPropEval(row.id, { label: value }))} />
+                  </td>
+                  <td>
+                    <Edit kind="number" label={`Costo de ${row.firmName}`} value={row.cost} onSave={(value) => save(() => api.patchPropEval(row.id, { cost: value }))} />
+                  </td>
+                  <td>
+                    <input
+                      className="edit"
+                      type="date"
+                      aria-label={`Fecha de compra de ${row.firmName}`}
+                      value={row.purchaseDate || ""}
+                      onChange={(event) => save(() => api.patchPropEval(row.id, { purchaseDate: event.target.value || null }))}
+                    />
+                  </td>
+                  <td>
+                    <select
+                      className="edit"
+                      aria-label={`Estado de ${row.firmName}`}
+                      value={row.status}
+                      onChange={(event) => save(() => api.patchPropEval(row.id, { status: event.target.value }))}
+                    >
+                      {STATUSES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+                    </select>
+                  </td>
+                  <td>
+                    <Edit kind="number" label={`Pago de ${row.firmName}`} value={row.payoutAmount} onSave={(value) => save(() => api.patchPropEval(row.id, { payoutAmount: value }))} />
+                  </td>
+                  <td>
+                    <input
+                      className="edit"
+                      type="date"
+                      aria-label={`Fecha de pago de ${row.firmName}`}
+                      value={row.payoutDate || ""}
+                      onChange={(event) => save(() => api.patchPropEval(row.id, { payoutDate: event.target.value || null }))}
+                    />
+                  </td>
+                  <td>
+                    <Edit label={`Notas de ${row.firmName}`} value={row.notes} placeholder="Notas" onSave={(value) => save(() => api.patchPropEval(row.id, { notes: value }))} />
+                  </td>
+                  <td>
+                    <button
+                      className="danger"
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`¿Eliminar ${row.firmName}${row.label ? ` (${row.label})` : ""}?`)) {
+                          save(() => api.deletePropEval(row.id));
+                        }
+                      }}
+                    >
+                      Quitar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <p className="footer-note">
+        Estados: Activa → Aprobada → Pagada, o Quemada. Los campos amarillos se editan. El conteo de quemadas es {props.quemada}.
+      </p>
+    </main>
+  );
+}

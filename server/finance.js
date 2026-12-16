@@ -205,6 +205,49 @@ function buildAccounts(model, txns) {
   };
 }
 
+function buildPropFirms(model) {
+  const rows = [...(Array.isArray(model.propEvals) ? model.propEvals : [])]
+    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
+    .map((row) => ({
+      id: row.id,
+      firmName: row.firmName || "",
+      label: row.label ?? null,
+      cost: row.cost ?? null,
+      purchaseDate: row.purchaseDate ?? null,
+      status: row.status || "activa",
+      payoutAmount: row.payoutAmount ?? null,
+      payoutDate: row.payoutDate ?? null,
+      notes: row.notes ?? null,
+      sortOrder: row.sortOrder,
+    }));
+  let spent = 0;
+  let payouts = 0;
+  let activa = 0;
+  let aprobada = 0;
+  let pagada = 0;
+  let quemada = 0;
+  for (const row of rows) {
+    spent += num(row.cost);
+    if (row.status === "pagada") payouts += num(row.payoutAmount);
+    if (row.status === "activa") activa += 1;
+    else if (row.status === "aprobada") aprobada += 1;
+    else if (row.status === "pagada") pagada += 1;
+    else if (row.status === "quemada") quemada += 1;
+  }
+  return {
+    rows,
+    spent,
+    payouts,
+    net: payouts - spent,
+    activa,
+    aprobada,
+    pagada,
+    quemada,
+    passed: aprobada + pagada,
+    count: rows.length,
+  };
+}
+
 function buildTransfers(txns, accounts) {
   const byId = new Map((accounts || []).map((account) => [account.id, account.name]));
   const groups = new Map();
@@ -885,6 +928,7 @@ export function compute(model, todayInput) {
     categories: model.categories,
     accounts: buildAccounts(model, txns),
     transfers: buildTransfers(txns, model.accounts),
+    propFirms: buildPropFirms(model),
   };
 }
 
