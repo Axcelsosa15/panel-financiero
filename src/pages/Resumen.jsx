@@ -1,6 +1,12 @@
 import { api } from "../api";
 import EmptyState from "../EmptyState";
-import { moneyWhole, pct } from "../format";
+import { moneyWhole } from "../format";
+import {
+  opsTone,
+  panoramaKpis,
+  panoramaSignals,
+  signalTone,
+} from "../panoramaSignals";
 
 function alertCount(alerts, titlePart) {
   const match = (alerts || []).find((alert) => alert.title.includes(titlePart));
@@ -163,12 +169,20 @@ function buildNextActions(state) {
   return actions.slice(0, 5);
 }
 
+const SIGNAL_HREF_LABEL = {
+  plan: "Presupuesto",
+  payday: "Cheque",
+  avalanche: "Pasivos",
+  buffer: "Movimientos",
+  habit: "Anual",
+};
+
 export default function Resumen({ state, save }) {
-  const dash = state.dashboard;
   const label = state.activeMonth?.label || "sin mes";
   const rooms = buildRooms(state);
+  const kpis = panoramaKpis(state);
+  const signals = panoramaSignals(state);
   const nextActions = buildNextActions(state);
-  const dueCaution = (dash.due15Count || 0) > 0;
   const accounts = state.accounts?.rows || [];
   const investments = state.investments?.rows || [];
   const savingsRows = state.savings?.rows || [];
@@ -235,29 +249,33 @@ export default function Resumen({ state, save }) {
       </section>
 
       <section className="ops-strip ops-strip-compact" aria-label="Indicadores del hub">
-        <article className={`ops-cell ${dash.flow >= 0 ? "ops-good" : "ops-warn"}`}>
-          <div className="ops-label">Flujo neto</div>
-          <div className="ops-value">{moneyWhole(dash.flow, true)}</div>
-          <div className="ops-meta">{dash.flow >= 0 ? "Sobra" : "Falta"}</div>
-        </article>
-        <article className="ops-cell">
-          <div className="ops-label">Deuda</div>
-          <div className="ops-value">{moneyWhole(dash.totalBalance)}</div>
-          <div className="ops-meta">
-            APR {pct(dash.weightedApr, 1)} · int {moneyWhole(dash.interestMonth)}/mes
-          </div>
-        </article>
-        <article className="ops-cell ops-good">
-          <div className="ops-label">Libre</div>
-          <div className="ops-value ops-value-sm">{dash.freeLabel}</div>
-          <div className="ops-meta">Meta deuda cero</div>
-        </article>
-        <article className={`ops-cell ${dueCaution ? "ops-caution" : "ops-good"}`}>
-          <div className="ops-label">15d</div>
-          <div className="ops-value">{moneyWhole(dash.due15, true)}</div>
-          <div className="ops-meta">{dash.due15Count} pago(s)</div>
-        </article>
+        {kpis.map((kpi) => (
+          <article key={kpi.id} className={`ops-cell ${opsTone(kpi.level)}`}>
+            <div className="ops-label">{kpi.label}</div>
+            <div className={`ops-value${kpi.valueSm ? " ops-value-sm" : ""}`}>{kpi.value}</div>
+            <div className="ops-meta">{kpi.meta}</div>
+          </article>
+        ))}
       </section>
+
+      {!bare ? (
+        <section className="signal-board" aria-label="Señales de comportamiento">
+          <h2 className="signal-board-title">Señales</h2>
+          <ul className="signal-list">
+            {signals.map((signal) => (
+              <li key={signal.id} className="signal-row">
+                <div className="signal-main">
+                  <span className={`traffic-chip ${signalTone(signal.level)}`}>{signal.label}</span>
+                  <span className="signal-status">{signal.status}</span>
+                </div>
+                <a className="signal-link" href={signal.href}>
+                  {SIGNAL_HREF_LABEL[signal.id] || "Abrir"}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="next-actions" aria-label="Próximas acciones">
         <h2 className="next-actions-title">Próximas acciones</h2>
