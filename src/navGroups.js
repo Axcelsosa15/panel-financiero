@@ -21,7 +21,7 @@ export const NAV_GROUPS = [
     links: [
       ["/balance", "Balance"],
       ["/cuentas", "Cuentas"],
-      ["/inversiones", "Inversiones"],
+      ["/equity", "Equity"],
       ["/prop-firms", "Prop firms"],
       ["/deudas", "Deudas"],
     ],

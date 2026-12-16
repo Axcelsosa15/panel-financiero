@@ -286,6 +286,70 @@ function buildInvestments(model) {
   };
 }
 
+/** Ahorros: yield buckets on Equity (not liquid cuentas, not ledger section ahorro). */
+function buildSavings(model) {
+  const rows = [...(Array.isArray(model.savings) ? model.savings : [])]
+    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
+    .map((row) => {
+      const balance = row.balance ?? null;
+      const apr = row.apr ?? null;
+      const annualYield = balance != null && apr != null ? num(balance) * num(apr) : null;
+      return {
+        id: row.id,
+        name: row.name || "",
+        balance,
+        apr,
+        notes: row.notes ?? null,
+        sortOrder: row.sortOrder,
+        annualYield,
+      };
+    });
+  const withBalance = rows.filter((row) => !isBlank(row.balance));
+  const totalBalance = withBalance.reduce((sum, row) => sum + Number(row.balance), 0);
+  const withApr = withBalance.filter((row) => !isBlank(row.apr));
+  const totalAnnualYield = withApr.reduce((sum, row) => sum + num(row.annualYield), 0);
+  const weightedApr = totalBalance && withApr.length
+    ? withApr.reduce((sum, row) => sum + Number(row.balance) * num(row.apr), 0) / totalBalance
+    : null;
+  let bestYield = null;
+  for (const row of withApr) {
+    if (Number(row.balance) <= 0) continue;
+    if (!bestYield || num(row.apr) > num(bestYield.apr)) {
+      bestYield = { name: row.name, apr: row.apr, balance: row.balance };
+    }
+  }
+  return {
+    rows,
+    totalBalance,
+    totalAnnualYield: withApr.length ? totalAnnualYield : null,
+    weightedApr,
+    bestYield,
+    count: rows.length,
+  };
+}
+
+function buildEquity(investments, savings, monthAhorro) {
+  const invest = num(investments.totalValue);
+  const save = num(savings.totalBalance);
+  const productive = invest + save;
+  const goals = investments.goals?.rows || [];
+  const goalsOnTrack = goals.filter((goal) => goal.progressPct != null && goal.progressPct >= 1).length;
+  return {
+    productive,
+    investments: invest,
+    savings: save,
+    gain: investments.totalGain,
+    estimatedAnnualYield: savings.totalAnnualYield,
+    weightedSavingsApr: savings.weightedApr,
+    bestYield: savings.bestYield,
+    goalsOnTrack,
+    goalsCount: goals.length,
+    positions: investments.count,
+    savingsCount: savings.count,
+    monthAhorro: num(monthAhorro),
+  };
+}
+
 function buildPropFirms(model) {
   const rows = [...(Array.isArray(model.propEvals) ? model.propEvals : [])]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
@@ -1056,19 +1120,28 @@ export function compute(model, todayInput) {
     transfers: buildTransfers(txns, model.accounts),
     propFirms: buildPropFirms(model),
     investments: buildInvestments(model),
+    savings: buildSavings(model),
+    equity: (() => {
+      const investmentsBlock = buildInvestments(model);
+      const savingsBlock = buildSavings(model);
+      return buildEquity(investmentsBlock, savingsBlock, activeTotals.ahorro);
+    })(),
     balance: (() => {
       const accountsBlock = buildAccounts(model, txns);
       const investmentsBlock = buildInvestments(model);
+      const savingsBlock = buildSavings(model);
       const propBlock = buildPropFirms(model);
       const debtTotal = debtRows.reduce((sum, row) => sum + num(row.currentBalance), 0);
       const liquid = accountsBlock.totalLiquid;
       const invest = investmentsBlock.totalValue;
+      const save = savingsBlock.totalBalance;
       return {
         liquid,
         investments: invest,
+        savings: save,
         debts: debtTotal,
         propNet: propBlock.net,
-        netWorth: liquid + invest - debtTotal,
+        netWorth: liquid + invest + save - debtTotal,
         withoutAccount: accountsBlock.withoutAccount,
       };
     })(),

@@ -26,13 +26,28 @@ import Anual from "./pages/Anual";
 import Ayuda from "./pages/Ayuda";
 import Cuentas from "./pages/Cuentas";
 import PropFirms from "./pages/PropFirms";
-import Inversiones from "./pages/Inversiones";
+import Equity from "./pages/Equity";
 import Balance from "./pages/Balance";
 
 function useRoute() {
-  const [route, setRoute] = useState(() => window.location.hash.replace(/^#/, "") || "/");
+  const [route, setRoute] = useState(() => {
+    const raw = window.location.hash.replace(/^#/, "") || "/";
+    if (raw.startsWith("/inversiones")) {
+      window.location.replace(`${window.location.pathname}${window.location.search}#/equity`);
+      return "/equity";
+    }
+    return raw;
+  });
   useEffect(() => {
-    const onChange = () => setRoute(window.location.hash.replace(/^#/, "") || "/");
+    const onChange = () => {
+      const raw = window.location.hash.replace(/^#/, "") || "/";
+      if (raw.startsWith("/inversiones")) {
+        window.location.replace(`${window.location.pathname}${window.location.search}#/equity`);
+        setRoute("/equity");
+        return;
+      }
+      setRoute(raw);
+    };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
@@ -47,7 +62,7 @@ function pageFor(route) {
   if (/^\/mes\/\d+\/dia\//.test(route)) return Dia;
   if (route.startsWith("/mes")) return Mes;
   if (route.startsWith("/cuentas")) return Cuentas;
-  if (route.startsWith("/inversiones")) return Inversiones;
+  if (route.startsWith("/equity") || route.startsWith("/inversiones")) return Equity;
   if (route.startsWith("/prop-firms")) return PropFirms;
   if (route.startsWith("/deudas")) return Deudas;
   if (route.startsWith("/presupuesto")) return Presupuesto;

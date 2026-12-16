@@ -36,7 +36,10 @@ check("cannot move first up", noOp.order[0], "/");
 
 const across = moveNavLink(defaults, "/deudas", -1);
 check("move deudas up within patrimonio", across.order.indexOf("/deudas") < across.order.indexOf("/prop-firms"), true);
-check("deudas still after inversiones", across.order.indexOf("/deudas") > across.order.indexOf("/inversiones"), true);
+check("deudas still after equity", across.order.indexOf("/deudas") > across.order.indexOf("/equity"), true);
+const remapped = normalizePrefs({ order: ["/inversiones", "/deudas"], hidden: ["/inversiones"] });
+check("remap inversiones to equity order", remapped.order[0], "/equity");
+check("remap inversiones to equity hidden", remapped.hidden, ["/equity"]);
 
 const hiddenOne = toggleNavHidden(defaults, "/ayuda");
 check("hide ayuda", hiddenOne.hidden.includes("/ayuda"), true);

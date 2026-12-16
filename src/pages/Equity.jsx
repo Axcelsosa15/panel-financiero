@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import { money } from "../format";
+import { aprInput, money, pct } from "../format";
 import { Edit } from "../ui";
 
 const CLASSES = [
@@ -16,7 +16,7 @@ function formatPct(value) {
   return `${Math.round(value * 1000) / 10}%`;
 }
 
-export default function Inversiones({ state, save }) {
+export default function Equity({ state, save }) {
   const inv = state.investments || {
     rows: [],
     totalValue: 0,
@@ -25,6 +25,25 @@ export default function Inversiones({ state, save }) {
     count: 0,
     accounts: { rows: [], count: 0 },
     goals: { rows: [], count: 0 },
+  };
+  const savings = state.savings || {
+    rows: [],
+    totalBalance: 0,
+    totalAnnualYield: null,
+    weightedApr: null,
+    bestYield: null,
+    count: 0,
+  };
+  const equity = state.equity || {
+    productive: 0,
+    investments: 0,
+    savings: 0,
+    gain: null,
+    estimatedAnnualYield: null,
+    bestYield: null,
+    goalsOnTrack: 0,
+    goalsCount: 0,
+    monthAhorro: 0,
   };
   const accounts = inv.accounts?.rows || [];
   const goals = inv.goals?.rows || [];
@@ -39,36 +58,179 @@ export default function Inversiones({ state, save }) {
   const [goalTarget, setGoalTarget] = useState("");
   const [goalDate, setGoalDate] = useState("");
   const [goalAccountId, setGoalAccountId] = useState("");
+  const [savingName, setSavingName] = useState("");
+  const [savingBalance, setSavingBalance] = useState("");
+  const [savingApr, setSavingApr] = useState("");
 
   return (
-    <main>
-      <h1>Inversiones</h1>
-      <p className="sub">
-        Valor de mercado (amarillo) por posición, agrupado en <strong>cuentas de inversión</strong> (broker o bucket).
-        Las metas miden progreso contra el MTM. No cuenta como ingreso del mes; el ahorro del ledger sigue en Mes.
-        Las cuentas líquidas (banco/efectivo) viven en <a href="#/cuentas">Cuentas</a>.
-      </p>
+    <main className="tower equity-tower">
+      <header className="tower-head">
+        <div>
+          <p className="tower-eyebrow">Patrimonio · torre</p>
+          <h1>Equity</h1>
+        </div>
+        <p className="sub tower-brief">
+          Inversiones (MTM) + <strong>ahorros</strong> con rendimiento para multiplicar patrimonio.
+          El ahorro del ledger del mes sigue en <a href="#/mes">Mes</a>; el líquido en <a href="#/cuentas">Cuentas</a>.
+        </p>
+      </header>
 
-      <section className="stats" aria-label="Totales de inversiones">
-        <article className="kpi">
-          <div className="label">Valor actual</div>
-          <div className="value">{money(inv.totalValue)}</div>
-          <p className="sub">{inv.count} posición(es)</p>
+      <section className="ops-strip" aria-label="Indicadores Equity">
+        <article className="ops-cell">
+          <div className="ops-label">Productivo</div>
+          <div className="ops-value">{money(equity.productive)}</div>
+          <div className="ops-meta">Inv + ahorros</div>
         </article>
-        <article className="kpi">
-          <div className="label">Costo (si lo llenaste)</div>
-          <div className="value">{inv.totalCost == null ? "—" : money(inv.totalCost)}</div>
+        <article className="ops-cell">
+          <div className="ops-label">Inversiones</div>
+          <div className="ops-value">{money(equity.investments)}</div>
+          <div className="ops-meta">{inv.count} posición(es)</div>
         </article>
-        <article className={`kpi ${inv.totalGain != null && inv.totalGain >= 0 ? "good" : ""}`}>
-          <div className="label">Ganancia / pérdida</div>
-          <div className="value">{inv.totalGain == null ? "—" : money(inv.totalGain)}</div>
+        <article className="ops-cell">
+          <div className="ops-label">Ahorros</div>
+          <div className="ops-value">{money(equity.savings)}</div>
+          <div className="ops-meta">{savings.count} bucket(s)</div>
         </article>
-        <article className="kpi">
-          <div className="label">Cuentas / metas</div>
-          <div className="value">{accounts.length} / {goals.length}</div>
-          <p className="sub">Buckets y objetivos</p>
+        <article className={`ops-cell ${equity.gain != null && equity.gain >= 0 ? "ops-good" : equity.gain != null ? "ops-warn" : ""}`}>
+          <div className="ops-label">G/P MTM</div>
+          <div className="ops-value">{equity.gain == null ? "—" : money(equity.gain)}</div>
+          <div className="ops-meta">vs costo base</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Yield anual est.</div>
+          <div className="ops-value">{equity.estimatedAnnualYield == null ? "—" : money(equity.estimatedAnnualYield)}</div>
+          <div className="ops-meta">{equity.bestYield ? `Mejor: ${equity.bestYield.name} ${pct(equity.bestYield.apr, 1)}` : "Sin APR en ahorros"}</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Metas</div>
+          <div className="ops-value">{equity.goalsOnTrack}/{equity.goalsCount}</div>
+          <div className="ops-meta">al 100% · ledger mes {money(equity.monthAhorro)}</div>
         </article>
       </section>
+
+      <h2>Ahorros</h2>
+      <p className="hint">Buckets con APR (HYSA, CD, etc.). Distintos del ahorro anotado en Mes y de las cuentas líquidas.</p>
+      <form
+        className="add-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const next = savingName.trim();
+          if (!next) return;
+          save(() => api.createSaving({
+            name: next,
+            balance: savingBalance === "" ? null : savingBalance,
+            apr: savingApr === "" ? null : Number(String(savingApr).replace(",", ".")) / 100,
+          })).then(() => {
+            setSavingName("");
+            setSavingBalance("");
+            setSavingApr("");
+          }).catch(() => {});
+        }}
+      >
+        <input
+          className="edit grow"
+          aria-label="Nombre del ahorro"
+          placeholder="Nuevo ahorro (ej. HYSA)"
+          value={savingName}
+          onChange={(event) => setSavingName(event.target.value)}
+        />
+        <input
+          className="edit"
+          aria-label="Balance del ahorro"
+          placeholder="Balance"
+          inputMode="decimal"
+          value={savingBalance}
+          onChange={(event) => setSavingBalance(event.target.value)}
+        />
+        <input
+          className="edit"
+          aria-label="APR del ahorro"
+          placeholder="APR %"
+          inputMode="decimal"
+          value={savingApr}
+          onChange={(event) => setSavingApr(event.target.value)}
+        />
+        <button type="submit">Agregar ahorro</button>
+      </form>
+
+      {savings.rows.length === 0 ? (
+        <p className="hint">Sin ahorros todavía. Agrega un bucket con rendimiento esperado.</p>
+      ) : (
+        <div className="table-wrap table-cards">
+          <table>
+            <thead>
+              <tr>
+                <th>Ahorro</th>
+                <th>Balance</th>
+                <th>APR %</th>
+                <th>Yield / año</th>
+                <th>Notas</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {savings.rows.map((row) => (
+                <tr key={row.id}>
+                  <td className="name" data-label="Ahorro">
+                    <Edit
+                      label={`Nombre de ${row.name}`}
+                      value={row.name}
+                      onSave={(value) => save(() => api.patchSaving(row.id, { name: value }))}
+                    />
+                  </td>
+                  <td data-label="Balance">
+                    <Edit
+                      kind="number"
+                      label={`Balance de ${row.name}`}
+                      value={row.balance}
+                      onSave={(value) => save(() => api.patchSaving(row.id, { balance: value }))}
+                    />
+                  </td>
+                  <td data-label="APR %">
+                    <Edit
+                      label={`APR de ${row.name}`}
+                      value={aprInput(row.apr)}
+                      onSave={(value) => save(() => api.patchSaving(row.id, {
+                        apr: value == null || value === "" ? null : Number(String(value).replace(",", ".")) / 100,
+                      }))}
+                    />
+                  </td>
+                  <td className="num calc" data-label="Yield / año">
+                    {row.annualYield == null ? "—" : money(row.annualYield)}
+                  </td>
+                  <td data-label="Notas">
+                    <Edit
+                      label={`Notas de ${row.name}`}
+                      value={row.notes}
+                      placeholder="Notas"
+                      onSave={(value) => save(() => api.patchSaving(row.id, { notes: value }))}
+                    />
+                  </td>
+                  <td data-label="">
+                    <button
+                      className="danger"
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`¿Eliminar ${row.name}?`)) save(() => api.deleteSaving(row.id));
+                      }}
+                    >
+                      Quitar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              <tr className="table-total">
+                <td data-label=""><strong>Total</strong></td>
+                <td className="num" data-label="Balance">{money(savings.totalBalance)}</td>
+                <td className="num" data-label="APR">{savings.weightedApr == null ? "—" : pct(savings.weightedApr, 1)}</td>
+                <td className="num" data-label="Yield">{savings.totalAnnualYield == null ? "—" : money(savings.totalAnnualYield)}</td>
+                <td data-label=""></td>
+                <td data-label=""></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <h2>Cuentas de inversión</h2>
       <p className="hint">Broker o bucket (ej. Robinhood, Vault). Distintas de las cuentas líquidas.</p>
@@ -263,7 +425,7 @@ export default function Inversiones({ state, save }) {
       )}
 
       <h2>Metas</h2>
-      <p className="hint">Progreso = valor MTM del alcance ÷ monto meta. Sin cuenta = todo el portafolio.</p>
+      <p className="hint">Progreso = valor MTM del alcance ÷ monto meta. Sin cuenta = todo el portafolio de inversiones.</p>
       <form
         className="add-form"
         onSubmit={(event) => {

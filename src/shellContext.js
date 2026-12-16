@@ -7,6 +7,7 @@ export function shellGroup(route) {
   if (
     route.startsWith("/balance") ||
     route.startsWith("/cuentas") ||
+    route.startsWith("/equity") ||
     route.startsWith("/inversiones") ||
     route.startsWith("/prop-firms") ||
     route.startsWith("/deudas")
