@@ -3,7 +3,6 @@ import { api } from "../api";
 import { money } from "../format";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
-import DataLinks from "../DataLinks";
 
 const KINDS = [
   ["efectivo", "Efectivo"],
@@ -43,8 +42,6 @@ export default function Cuentas({ state, save }) {
         </div>
         <p className="sub tower-brief">Saldos líquidos</p>
       </header>
-
-      <DataLinks route="/cuentas" state={state} />
 
       <section className="ops-strip ops-strip-compact" aria-label="Totales de cuentas">
         <article className="ops-cell">

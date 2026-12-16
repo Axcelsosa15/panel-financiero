@@ -2,7 +2,6 @@ import { useState } from "react";
 import { api } from "../api";
 import { money, moneyWhole, pct } from "../format";
 import { Legend, LineChart } from "../ui";
-import DataLinks from "../DataLinks";
 
 export default function Simulador({ state, save }) {
   const sim = state.simulator;
@@ -21,7 +20,6 @@ export default function Simulador({ state, save }) {
         </div>
         <p className="sub tower-brief">Desde Deudas · arranca el mes siguiente</p>
       </header>
-      <DataLinks route="/simulador" state={state} />
       <div className="month-row">
         <label>
           Pago extra mensual ($)

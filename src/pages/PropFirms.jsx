@@ -3,7 +3,6 @@ import { api } from "../api";
 import { money } from "../format";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
-import DataLinks from "../DataLinks";
 
 const STATUSES = [
   ["activa", "Activa"],
@@ -29,8 +28,6 @@ export default function PropFirms({ state, save }) {
         </div>
         <p className="sub tower-brief">Evaluaciones · fuera del flujo</p>
       </header>
-
-      <DataLinks route="/prop-firms" state={state} />
 
       <section className="ops-strip ops-strip-compact" aria-label="Resumen prop firms">
         <article className="ops-cell">
