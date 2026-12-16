@@ -145,6 +145,19 @@ check("prop net", propState.propFirms.net, 450);
 check("prop keeps total paid", propState.debts.totalPaid, 845);
 check("prop empty default", state.propFirms.count, 0);
 
+const invModel = {
+  ...model,
+  investments: [
+    { id: 1, name: "VOO", assetClass: "fondos", currentValue: 5000, costBasis: 4500, notes: null, sortOrder: 1 },
+    { id: 2, name: "BTC", assetClass: "crypto", currentValue: 2000, costBasis: 2500, notes: null, sortOrder: 2 },
+  ],
+};
+const invState = compute(invModel, today);
+check("inv total value", invState.investments.totalValue, 7000);
+check("inv total gain", invState.investments.totalGain, 0);
+check("inv keeps income", invState.dashboard.income, state.dashboard.income);
+check("inv empty default", state.investments.count, 0);
+
 if (failures.length) {
   console.error("\nFAILED");
   for (const failure of failures) console.error("  " + failure);

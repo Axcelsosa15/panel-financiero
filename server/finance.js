@@ -205,6 +205,31 @@ function buildAccounts(model, txns) {
   };
 }
 
+function buildInvestments(model) {
+  const rows = [...(Array.isArray(model.investments) ? model.investments : [])]
+    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
+    .map((row) => ({
+      id: row.id,
+      name: row.name || "",
+      assetClass: row.assetClass || "otro",
+      currentValue: row.currentValue ?? null,
+      costBasis: row.costBasis ?? null,
+      notes: row.notes ?? null,
+      sortOrder: row.sortOrder,
+      gain: row.currentValue != null && row.costBasis != null ? num(row.currentValue) - num(row.costBasis) : null,
+    }));
+  const totalValue = rows.reduce((sum, row) => sum + num(row.currentValue), 0);
+  const totalCost = rows.reduce((sum, row) => sum + num(row.costBasis), 0);
+  const withBoth = rows.filter((row) => row.currentValue != null && row.costBasis != null);
+  return {
+    rows,
+    totalValue,
+    totalCost: withBoth.length ? totalCost : null,
+    totalGain: withBoth.length ? totalValue - totalCost : null,
+    count: rows.length,
+  };
+}
+
 function buildPropFirms(model) {
   const rows = [...(Array.isArray(model.propEvals) ? model.propEvals : [])]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
@@ -929,6 +954,7 @@ export function compute(model, todayInput) {
     accounts: buildAccounts(model, txns),
     transfers: buildTransfers(txns, model.accounts),
     propFirms: buildPropFirms(model),
+    investments: buildInvestments(model),
   };
 }
 

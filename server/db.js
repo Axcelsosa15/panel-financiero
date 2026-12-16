@@ -107,6 +107,16 @@ export function openDb(file = process.env.DB_PATH || defaultPath) {
       notes TEXT,
       sort_order INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS investment (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      asset_class TEXT NOT NULL DEFAULT 'otro',
+      current_value REAL,
+      cost_basis REAL,
+      notes TEXT,
+      sort_order INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS manual_payment (
       id INTEGER PRIMARY KEY,
       household_id INTEGER NOT NULL,
@@ -218,6 +228,9 @@ export function loadModel(db, householdId = 1) {
     propEvals: db.prepare(`SELECT id, firm_name AS firmName, label, cost, purchase_date AS purchaseDate, status,
       payout_amount AS payoutAmount, payout_date AS payoutDate, notes, sort_order AS sortOrder
       FROM prop_eval WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
+    investments: db.prepare(`SELECT id, name, asset_class AS assetClass, current_value AS currentValue,
+      cost_basis AS costBasis, notes, sort_order AS sortOrder
+      FROM investment WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
     txns: db.prepare(`SELECT id, month_id AS monthId, week, section, name, txn_date AS date, amount, notes, paid, method, sort_order AS sortOrder,
       account_id AS accountId, transfer_group_id AS transferGroupId, transfer_leg AS transferLeg
       FROM txn WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),

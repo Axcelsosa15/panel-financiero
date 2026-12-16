@@ -13,6 +13,7 @@ app.use(express.json({ limit: "2mb" }));
 const SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 const ACCOUNT_KINDS = new Set(["efectivo", "banco", "tarjeta", "otro"]);
 const PROP_STATUSES = new Set(["activa", "aprobada", "pagada", "quemada"]);
+const ASSET_CLASSES = new Set(["efectivo_broker", "acciones", "fondos", "crypto", "otro"]);
 const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
 const BUDGET_GROUPS = new Set(["fijo", "variable", "ahorro", "deuda"]);
 
@@ -402,6 +403,59 @@ app.delete("/api/prop-evals/:id", (req, res) => {
   const row = db.prepare("SELECT id FROM prop_eval WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!row) fail("No encontré esa evaluación", 404);
   db.prepare("DELETE FROM prop_eval WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  sendState(req, res);
+});
+
+app.post("/api/investments", (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  if (!name) fail("Ponle nombre a la inversión");
+  const assetClass = req.body?.assetClass || "otro";
+  if (!ASSET_CLASSES.has(assetClass)) fail("Clase de activo no válida");
+  const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM investment WHERE household_id = ?").get(HOUSEHOLD_ID).n;
+  db.prepare(`INSERT INTO investment (household_id, name, asset_class, current_value, cost_basis, notes, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+    HOUSEHOLD_ID,
+    name,
+    assetClass,
+    optionalNumber(req.body?.currentValue),
+    optionalNumber(req.body?.costBasis),
+    optionalText(req.body?.notes),
+    sort,
+  );
+  sendState(req, res);
+});
+
+app.patch("/api/investments/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare("SELECT * FROM investment WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!row) fail("No encontré esa inversión", 404);
+  const body = req.body || {};
+  let name = row.name;
+  let assetClass = row.asset_class;
+  if ("name" in body) {
+    name = String(body.name || "").trim();
+    if (!name) fail("Ponle nombre a la inversión");
+  }
+  if ("assetClass" in body) {
+    if (!ASSET_CLASSES.has(body.assetClass)) fail("Clase de activo no válida");
+    assetClass = body.assetClass;
+  }
+  db.prepare(`UPDATE investment SET name=?, asset_class=?, current_value=?, cost_basis=?, notes=? WHERE id=?`).run(
+    name,
+    assetClass,
+    "currentValue" in body ? optionalNumber(body.currentValue) : row.current_value,
+    "costBasis" in body ? optionalNumber(body.costBasis) : row.cost_basis,
+    "notes" in body ? optionalText(body.notes) : row.notes,
+    id,
+  );
+  sendState(req, res);
+});
+
+app.delete("/api/investments/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare("SELECT id FROM investment WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!row) fail("No encontré esa inversión", 404);
+  db.prepare("DELETE FROM investment WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
 
