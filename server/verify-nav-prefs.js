@@ -27,8 +27,8 @@ check("drops unknown hrefs", junk.order.includes("/nope"), false);
 check("keeps known order lead", junk.order[0], "/deudas");
 check("hidden only known", junk.hidden, ["/deudas"]);
 
-const moved = moveNavLink(defaults, "/detalle", -1);
-check("move detalle up swaps with mes", moved.order.indexOf("/detalle") < moved.order.indexOf("/mes"), true);
+const moved = moveNavLink(defaults, "/mes", -1);
+check("move mes up swaps with detalle", moved.order.indexOf("/mes") < moved.order.indexOf("/detalle"), true);
 check("resumen stays first", moved.order[0], "/");
 
 const noOp = moveNavLink(defaults, "/", -1);
@@ -37,6 +37,9 @@ check("cannot move first up", noOp.order[0], "/");
 const across = moveNavLink(defaults, "/prop-firms", -1);
 check("move prop-firms up swaps with equity", across.order.indexOf("/prop-firms") < across.order.indexOf("/equity"), true);
 check("prop-firms still after cuentas", across.order.indexOf("/prop-firms") > across.order.indexOf("/cuentas"), true);
+check("default patrimonio lead", defaults.order.indexOf("/cuentas") < defaults.order.indexOf("/deudas"), true);
+check("default herramientas lead", defaults.order.indexOf("/ayuda") < defaults.order.indexOf("/simulador"), true);
+check("cheque last in flujo", defaults.order.indexOf("/cheque") > defaults.order.indexOf("/anual"), true);
 const remapped = normalizePrefs({ order: ["/inversiones", "/deudas"], hidden: ["/inversiones"] });
 check("remap inversiones to equity order", remapped.order[0], "/equity");
 check("remap inversiones to equity hidden", remapped.hidden, ["/equity"]);
@@ -66,8 +69,16 @@ check("edit mode marks hidden", ayuda?.hidden, true);
 
 const reordered = applyNavPrefs(NAV_GROUPS, moved, { includeHidden: false });
 const flujo = reordered.find((g) => g.id === "flujo");
-check("flujo order after move", flujo.links.map((l) => l.href), ["/", "/detalle", "/mes", "/presupuesto", "/cheque", "/proximos", "/anual"]);
-check("flujo marks preserved", flujo.links.map((l) => l.mark), ["Rs", "Dt", "Me", "Pb", "Ch", "Px", "An"]);
+check("flujo order after move", flujo.links.map((l) => l.href), ["/", "/mes", "/detalle", "/presupuesto", "/proximos", "/anual", "/cheque"]);
+check("flujo marks preserved", flujo.links.map((l) => l.mark), ["Rs", "Me", "Dt", "Pb", "Px", "An", "Ch"]);
+
+const defaultApplied = applyNavPrefs(NAV_GROUPS, defaults, { includeHidden: false });
+const flujoDefault = defaultApplied.find((g) => g.id === "flujo");
+const patrimonioDefault = defaultApplied.find((g) => g.id === "patrimonio");
+const herramientasDefault = defaultApplied.find((g) => g.id === "herramientas");
+check("default flujo order", flujoDefault.links.map((l) => l.href), ["/", "/detalle", "/mes", "/presupuesto", "/proximos", "/anual", "/cheque"]);
+check("default patrimonio order", patrimonioDefault.links.map((l) => l.href), ["/cuentas", "/deudas", "/balance", "/equity", "/prop-firms"]);
+check("default herramientas order", herramientasDefault.links.map((l) => l.href), ["/ayuda", "/simulador", "/categorias", "/ajustes"]);
 
 if (failures.length) {
   console.error("\nFAIL");
