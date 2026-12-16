@@ -105,12 +105,12 @@ export default function Deudas({ state, save }) {
           <thead>
             <tr>
               <th>Acreedor</th>
-              <th>Balance actual</th>
+              <th>Balance</th>
               <th>APR %</th>
-              <th>Pago mínimo</th>
-              <th>Día límite</th>
-              <th>Pago este mes</th>
-              <th>Total pagado</th>
+              <th>Mínimo</th>
+              <th>Día</th>
+              <th>Este mes</th>
+              <th>Pagado</th>
               <th>Estado</th>
               <th></th>
             </tr>
@@ -119,12 +119,12 @@ export default function Deudas({ state, save }) {
             {debts.rows.map((debt) => (
               <tr key={debt.id} className={debt.incomplete ? "missing" : ""}>
                 <td className="name" data-label="Acreedor"><Edit label={`Nombre de ${debt.name}`} value={debt.name} onSave={(value) => save(() => api.patchDebt(debt.id, { name: value }))} /></td>
-                <td data-label="Balance actual"><Edit kind="number" label={`Balance actual de ${debt.name}`} value={debt.currentBalance} onSave={(value) => save(() => api.patchDebt(debt.id, { currentBalance: value }))} /></td>
+                <td data-label="Balance"><Edit kind="number" label={`Balance de ${debt.name}`} value={debt.currentBalance} onSave={(value) => save(() => api.patchDebt(debt.id, { currentBalance: value }))} /></td>
                 <td data-label="APR %"><Edit label={`APR de ${debt.name}`} value={aprInput(debt.apr)} onSave={(value) => save(() => api.patchDebt(debt.id, { apr: value == null || value === "" ? null : Number(String(value).replace(",", ".")) / 100 }))} /></td>
-                <td data-label="Pago mínimo"><Edit kind="number" label={`Pago mínimo de ${debt.name}`} value={debt.minPayment} onSave={(value) => save(() => api.patchDebt(debt.id, { minPayment: value }))} /></td>
-                <td data-label="Día límite"><Edit kind="number" label={`Día límite de ${debt.name}`} value={debt.dueDay} onSave={(value) => save(() => api.patchDebt(debt.id, { dueDay: value }))} /></td>
-                <td className="num calc" data-label="Pago este mes">{money(debt.paymentThisMonth)}</td>
-                <td className="num calc" data-label="Total pagado">{money(debt.totalPaid)}</td>
+                <td data-label="Mínimo"><Edit kind="number" label={`Mínimo de ${debt.name}`} value={debt.minPayment} onSave={(value) => save(() => api.patchDebt(debt.id, { minPayment: value }))} /></td>
+                <td data-label="Día"><Edit kind="number" label={`Día de ${debt.name}`} value={debt.dueDay} onSave={(value) => save(() => api.patchDebt(debt.id, { dueDay: value }))} /></td>
+                <td className="num calc" data-label="Este mes">{money(debt.paymentThisMonth)}</td>
+                <td className="num calc" data-label="Pagado">{money(debt.totalPaid)}</td>
                 <td className={debt.paymentStatus === "Pagado ✓" ? "ok-text" : ""} data-label="Estado">{debt.paymentStatus || "—"}</td>
                 <td data-label=""><button className="danger" type="button" onClick={() => { if (window.confirm(`¿Eliminar ${debt.name}? Los movimientos se quedan.`)) save(() => api.deleteDebt(debt.id)); }}>Quitar</button></td>
               </tr>
@@ -135,8 +135,8 @@ export default function Deudas({ state, save }) {
               <td className="num" data-label="APR">{pct(debts.weightedApr, 1)}</td>
               <td className="num" data-label="Mínimo">{money(debts.totalMin)}</td>
               <td data-label=""></td>
-              <td className="num" data-label="Pago mes">{money(debts.paymentThisMonth)}</td>
-              <td className="num" data-label="Total pagado">{money(debts.totalPaid)}</td>
+              <td className="num" data-label="Este mes">{money(debts.paymentThisMonth)}</td>
+              <td className="num" data-label="Pagado">{money(debts.totalPaid)}</td>
               <td data-label=""></td>
               <td data-label=""></td>
             </tr>

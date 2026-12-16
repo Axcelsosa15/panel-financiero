@@ -168,8 +168,8 @@ export default function Proximos({ state, save }) {
               <tr>
                 <td colSpan={9}>
                   <EmptyState
-                    title="Sin próximos pagos"
-                    body="Agrega un gasto fijo arriba, o llena el día límite en Deudas / día de pago en Presupuesto."
+                    title="Sin próximos"
+                    body="Gasto fijo arriba, o día límite en Deudas / Presupuesto."
                     actionHref="#/deudas"
                     actionLabel="Ir a Deudas"
                     secondaryHref="#/presupuesto"

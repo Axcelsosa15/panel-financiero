@@ -115,8 +115,8 @@ export default function Balance({ state }) {
 
       {bare ? (
         <EmptyState
-          title="Todavía no hay patrimonio que sumar"
-          body="Empieza por una cuenta líquida o una posición. El neto aparece cuando hay saldos."
+          title="Sin patrimonio aún"
+          body="Agrega una cuenta líquida o una posición."
           actionHref="#/cuentas"
           actionLabel="Agregar cuenta"
           secondaryHref="#/equity"
@@ -295,7 +295,7 @@ export default function Balance({ state }) {
       {accounts.length === 0 ? (
         <EmptyState
           title="Sin cuentas líquidas"
-          body="Efectivo, banco o tarjeta para que el líquido del balance tenga sentido."
+          body="Efectivo, banco o tarjeta."
           actionHref="#/cuentas"
           actionLabel="Ir a Cuentas"
         />
@@ -333,7 +333,7 @@ export default function Balance({ state }) {
       {investments.length === 0 ? (
         <EmptyState
           title="Sin posiciones"
-          body="Marca al mercado (amarillo) en Equity; no cuenta como ingreso del mes."
+          body="Edita MTM en Equity (no es ingreso del mes)."
           actionHref="#/equity"
           actionLabel="Ir a Equity"
         />
@@ -377,9 +377,6 @@ export default function Balance({ state }) {
         </div>
       )}
 
-      <p className="footer-note">
-        Flujo del mes: <a href="#/">Resumen</a>. Los campos amarillos se editan en Cuentas, Equity y Deudas.
-      </p>
     </main>
   );
 }

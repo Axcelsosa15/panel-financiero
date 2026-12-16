@@ -226,7 +226,6 @@ export default function Dia({ state, save, route }) {
           <button type="button" className="ghost" onClick={() => { setQuery(""); setFilterSection("all"); }}>Quitar filtros</button>
         </p>
       ) : null}
-      <p className="footer-note">Los campos amarillos se editan. El mes completo está en <a href={`#/mes/${current.id}`}>Mes</a>.</p>
     </main>
   );
 }
