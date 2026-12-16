@@ -37,7 +37,23 @@ export function buildCommandItems({
 
   for (const [href, label] of FLAT_LINKS) {
     const keywords = [label, href];
-    if (href === "/cheque") keywords.push("viernes", "semanal", "paycheck", "disponible", "liquidez", "emergencia", "auditoría", "cobertura");
+    if (href === "/cheque") {
+      keywords.push(
+        "viernes",
+        "semanal",
+        "paycheck",
+        "disponible",
+        "liquidez",
+        "emergencia",
+        "auditoría",
+        "cobertura",
+        "nómina",
+        "nomina",
+        "sueldo",
+        "salario",
+        "ingreso",
+      );
+    }
     if (href === "/equity") keywords.push("inversiones", "ahorros", "patrimonio");
     if (href === "/deudas") keywords.push("pasivos", "apr", "torre");
     if (href === "/ajustes") keywords.push("conexiones", "saltos", "settings");

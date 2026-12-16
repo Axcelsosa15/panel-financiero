@@ -9,7 +9,8 @@ import { sideConexionesDockClass } from "./sidePanelMode";
  */
 export default function SideConexiones({ route, state, onNavigate, rail = false }) {
   const connectionCount = state ? buildDataLinks(route, state).length : 0;
-  const [open, setOpen] = useState(true);
+  // Closed by default so the full Flujo/Patrimonio/Herramientas rail stays reachable.
+  const [open, setOpen] = useState(false);
   const bodyRef = useRef(null);
   const panelId = useId();
 

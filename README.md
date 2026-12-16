@@ -16,7 +16,13 @@ Tras activar Pages, la URL típica es:
 
 **https://axcelsosa15.github.io/panel-financiero/**
 
-Ahí se abre el **panel completo** (Resumen, Detalle, Mes, Deudas, Presupuesto, Mi cheque, Categorías, Ajustes, Próximos, Simulador, Anual, Cómo usar):
+Ahí se abre el **panel completo**, con menú lateral en tres salas:
+
+- **Flujo:** Resumen, Detalle, Mes, Presupuesto, Próximos, Anual, Mi cheque
+- **Patrimonio:** Cuentas, Deudas, Balance, Equity, Prop firms
+- **Herramientas:** Cómo usar, Simulador, Categorías, Ajustes
+
+(Semana y Día se abren desde Mes. Preferencias de orden/ocultar del menú: solo en ese navegador.)
 
 - Primera visita: **hogar vacío** (categorías + 12 meses de plan) — sin libro personal. Empezar en Resumen o importar JSON en Cómo usar
 - Campos amarillos editables; los cambios se guardan en **localStorage** de ese navegador

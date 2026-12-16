@@ -414,6 +414,8 @@ a { color: var(--blue); }
   display: flex;
   flex-direction: column;
   gap: 10px;
+  /* Definite height so .side-nav can shrink and scroll (max-height alone clips without scroll). */
+  height: calc(100vh - var(--shell-sticky-top) - var(--shell-offset) - 1rem);
   max-height: calc(100vh - var(--shell-sticky-top) - var(--shell-offset) - 1rem);
   overflow: hidden;
   padding: 10px 10px 0;
@@ -424,11 +426,13 @@ a { color: var(--blue); }
   box-shadow: var(--shadow);
   border-left: 3px solid var(--primary);
 }
-.side-nav {
+/* Must beat later `.nav { overflow: visible }` (same element: class="nav side-nav"). */
+.nav.side-nav {
   flex: 1 1 auto;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   padding-right: 2px;
@@ -1573,6 +1577,7 @@ details.block[open] summary { margin-bottom: 8px; }
     bottom: 0;
     z-index: 50;
     width: min(86vw, 320px);
+    height: auto; /* fill via top/bottom; ignore desktop definite height */
     max-height: none;
     margin: 0;
     padding:
@@ -1726,10 +1731,12 @@ details.block[open] summary { margin-bottom: 8px; }
   .side-panel.is-rail .nav-group[data-group="herramientas"] a[aria-current="page"] {
     border-left-color: var(--warning);
   }
-  .side-nav {
+  .nav.side-nav {
     flex: 0 0 auto;
     overflow: visible;
     max-height: none;
+    /* Clear sticky Conexiones tab so Patrimonio/Herramientas stay reachable. */
+    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
   }
   .side-conexiones-dock {
     position: sticky;
