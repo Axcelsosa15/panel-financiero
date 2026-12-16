@@ -73,6 +73,16 @@ const balance = buildDataLinks("/balance", state);
 check("balance jumps count", balance.length >= 4, true);
 check("balance → deudas", balance.some((link) => link.href === "#/deudas"), true);
 
+const resumen = buildDataLinks("/", state);
+check("resumen → mes", resumen.some((link) => link.href === "#/mes/7"), true);
+check("resumen → equity", resumen.some((link) => link.href === "#/equity"), true);
+check(
+  "resumen → equity ahorros",
+  resumen.some((link) => link.href === "#/equity#ahorros"),
+  true,
+);
+check("resumen → proximos", resumen.some((link) => link.href === "#/proximos"), true);
+
 const proximos = buildDataLinks("/proximos", state);
 check("proximos → deudas", proximos.some((link) => link.href === "#/deudas"), true);
 check("proximos → presupuesto", proximos.some((link) => link.href === "#/presupuesto"), true);
