@@ -1258,11 +1258,82 @@ tr.missing td { background: var(--editable); }
   top: var(--shell-offset);
   z-index: 2;
   margin: 0 0 8px;
-  padding: 6px 0;
+  padding: 8px 0 6px;
   font-size: 1.08rem;
   font-family: var(--font-display);
   color: var(--blue-deep);
   background: color-mix(in srgb, var(--background) 96%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+.week h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+.week h3 a:hover,
+.week h3 a:focus-visible {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Mes / Semana / Día — sparse week & day nav (no button soup) */
+.ledger-week-nav,
+.ledger-day-nav {
+  gap: 8px 12px;
+  margin: 4px 0 var(--section-gap);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.ledger-week-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25em;
+  padding: 4px 2px;
+  min-height: 36px;
+  color: var(--blue-deep);
+  font-weight: 650;
+  font-size: 0.92rem;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+}
+.ledger-week-link:hover,
+.ledger-week-link:focus-visible {
+  color: var(--primary);
+  border-bottom-color: color-mix(in srgb, var(--primary) 40%, transparent);
+  outline: none;
+}
+.ledger-week-link.is-active,
+.ledger-week-link[aria-current="page"] {
+  color: var(--primary-hover);
+  border-bottom-color: var(--primary);
+}
+.ledger-export {
+  margin-left: auto;
+  min-height: 36px;
+  padding: 6px 10px;
+}
+.ledger-day-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ledger-day-picker .edit {
+  width: auto;
+  min-width: 10.5rem;
+}
+.dia-tower .txn.has-select {
+  grid-template-columns: auto auto 1.2fr 0.75fr auto 1fr auto;
+}
+.dia-tower .txn.fijo.has-select {
+  grid-template-columns: auto auto 1.1fr 0.7fr auto 1fr auto;
+}
+.dia-tower .txn > .muted {
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .week-empty {
   display: grid;
@@ -1347,9 +1418,9 @@ tr.missing td { background: var(--editable); }
   padding: 4px 8px;
   font-size: 0.78rem;
 }
-.pill.mark-transferencia { color: var(--text); }
+.pill.mark-transferencia { color: var(--text-primary); }
 .pill.mark-compra_tarjeta { color: var(--warning); }
-.pill.mark-pago_deuda { color: var(--accent); }
+.pill.mark-pago_deuda { color: var(--primary); }
 .txn-account {
   min-width: 7.5rem;
   max-width: 11rem;
@@ -1875,10 +1946,12 @@ details.block[open] summary { margin-bottom: 8px; }
   .txn.has-select, .txn.fijo.has-select {
     grid-template-columns: 1fr;
     gap: 8px;
-    padding: 12px;
-    border: 1px solid var(--card-edge);
-    background: var(--surface);
-    margin-bottom: 10px;
+    padding: 10px 0 12px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    background: transparent;
+    margin-bottom: 0;
     min-width: 0;
     overflow: hidden;
   }
@@ -1930,7 +2003,7 @@ details.block[open] summary { margin-bottom: 8px; }
     min-height: 44px;
   }
 
-  /* Interactive dense lists → stacked cards (no horizontal squeeze) */
+  /* Interactive dense lists → stacked rows (no card soup) */
   .table-wrap.table-cards {
     overflow: visible;
     border: 0;
@@ -1945,23 +2018,29 @@ details.block[open] summary { margin-bottom: 8px; }
   .table-wrap.table-cards tbody {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 0;
   }
   .table-wrap.table-cards tr {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px;
-    background: var(--surface);
-    border: 1px solid var(--card-edge);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
+    padding: 12px 0;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    box-shadow: none;
   }
   .table-wrap.table-cards tr.missing {
-    background: var(--editable);
+    background: color-mix(in srgb, var(--editable) 55%, transparent);
+    margin: 0 -4px;
+    padding-left: 4px;
+    padding-right: 4px;
   }
   .table-wrap.table-cards tr.table-total {
-    background: var(--card);
+    background: transparent;
+    border-bottom: 0;
+    padding-top: 14px;
   }
   .table-wrap.table-cards td {
     display: flex;
@@ -2038,35 +2117,39 @@ details.block[open] summary { margin-bottom: 8px; }
 .filter-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
+  gap: 6px;
+  margin-top: 8px;
 }
 .chip {
-  background: var(--surface);
+  background: transparent;
   color: var(--blue-deep);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 6px 8px;
   min-height: 36px;
   font-weight: 650;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
+  box-shadow: none;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
 }
 .chip:hover,
 .chip:focus-visible {
-  border-color: var(--primary);
-  background: var(--surface);
+  border-bottom-color: color-mix(in srgb, var(--primary) 45%, transparent);
+  background: color-mix(in srgb, var(--primary-subtle) 50%, transparent);
+  outline: none;
 }
 .chip.is-active {
-  background: var(--primary);
-  color: var(--surface);
-  border-color: var(--primary-hover);
+  background: transparent;
+  color: var(--primary-hover);
+  border-bottom-color: var(--primary);
 }
 .bulk-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 10px;
-  margin-top: 12px;
+  margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--line-soft);
 }
@@ -2144,9 +2227,10 @@ details.block[open] summary { margin-bottom: 8px; }
   gap: 10px;
 }
 .density-compact .txn {
-  padding: 3px 5px;
+  padding: 2px 0;
   gap: 5px;
-  margin-bottom: 4px;
+  margin-bottom: 0;
+  border-radius: 0;
 }
 .density-compact h1 {
   font-size: 1.7rem;
@@ -2975,6 +3059,17 @@ kbd.kbd {
   .resumen-hub .next-action-row {
     flex-direction: column;
     align-items: flex-start;
+  }
+  .ledger-export {
+    margin-left: 0;
+    width: 100%;
+  }
+  .ledger-week-link {
+    min-height: 40px;
+  }
+  .dia-tower .txn.has-select,
+  .dia-tower .txn.fijo.has-select {
+    grid-template-columns: 1fr;
   }
 }
 

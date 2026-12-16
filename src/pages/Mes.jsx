@@ -166,20 +166,20 @@ export default function Mes({ state, save, route }) {
         </p>
       ) : null}
 
-      <nav className="month-row" aria-label="Vistas del mes">
+      <nav className="month-row ledger-week-nav" aria-label="Vistas del mes">
         {[1, 2, 3, 4].map((num) => {
           const week = ledger.weeks.find((item) => item.week === num);
           return (
-            <a key={num} className="button ghost" href={`#/mes/${current.id}/semana/${num}`}>
+            <a key={num} className="ledger-week-link" href={`#/mes/${current.id}/semana/${num}`}>
               Semana {num}
               <span className="muted"> · {fechaCorta(week.from)}</span>
             </a>
           );
         })}
-        <a className="button" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
+        <a className="ledger-week-link is-active" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
         <button
           type="button"
-          className="button ghost"
+          className="ghost ledger-export"
           onClick={() => {
             const headers = ["Semana", "Sección", "Fecha", "Nombre", "Monto", "Pagado", "Método", "Notas"];
             const rows = monthTxnsToRows(ledger);

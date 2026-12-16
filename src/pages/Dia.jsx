@@ -79,10 +79,10 @@ export default function Dia({ state, save, route }) {
   return (
     <main className="tower dia-tower">
       <header className="tower-head">
-        <div className="toolbar" style={{ margin: 0, width: "100%" }}>
+        <div className="toolbar tower-head-bar">
           <div>
             <p className="tower-eyebrow">Flujo · torre</p>
-            <h1 style={{ margin: 0 }}>Día {fecha(day)}</h1>
+            <h1>Día {fecha(day)}</h1>
           </div>
           <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>
         </div>
@@ -93,9 +93,9 @@ export default function Dia({ state, save, route }) {
         </p>
       </header>
 
-      <div className="month-row">
-        <label>
-          <span className="muted">Cambiar día </span>
+      <div className="month-row ledger-day-nav">
+        <label className="ledger-day-picker">
+          <span className="muted">Cambiar día</span>
           <input
             className="edit"
             type="date"
@@ -106,8 +106,12 @@ export default function Dia({ state, save, route }) {
             }}
           />
         </label>
-        {!outside ? <a className="button ghost" href={`#/mes/${current.id}/semana/${effectiveWeek}`}>Ver semana {effectiveWeek}</a> : null}
-        <a className="button ghost" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
+        {!outside ? (
+          <a className="ledger-week-link" href={`#/mes/${current.id}/semana/${effectiveWeek}`}>
+            Ver semana {effectiveWeek}
+          </a>
+        ) : null}
+        <a className="ledger-week-link" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
       </div>
 
       <section className="ops-strip ops-strip-compact" aria-label="Totales del día">
@@ -183,7 +187,9 @@ export default function Dia({ state, save, route }) {
         canMarkPaid={canMarkPaid}
       />
       {dayItems.length === 0 ? (
-        <p className="hint">Día vacío. Agrega un movimiento arriba.</p>
+        <div className="week-empty">
+          <p className="week-empty-copy">Día vacío. Agrega un movimiento arriba.</p>
+        </div>
       ) : visible.length === 0 ? (
         <p className="hint">Sin coincidencias.</p>
       ) : (
