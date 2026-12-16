@@ -76,6 +76,9 @@ function seedToModel(data) {
     paid: txn.paid ? 1 : null,
     method: txn.method ?? null,
     sortOrder: txn.sortOrder,
+    accountId: null,
+    transferGroupId: null,
+    transferLeg: null,
   }));
   const manualPayments = data.manualPayments.map((payment, index) => ({
     id: index + 1,
@@ -85,7 +88,7 @@ function seedToModel(data) {
     notes: payment.notes ?? null,
     sortOrder: index + 1,
   }));
-  return { household, settings, categories, debts, budgetLines, months, txns, manualPayments };
+  return { household, settings, categories, debts, budgetLines, months, accounts: [], txns, manualPayments };
 }
 
 const model = seedToModel(seed);

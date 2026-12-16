@@ -11,11 +11,13 @@ import Proximos from "./pages/Proximos";
 import Simulador from "./pages/Simulador";
 import Anual from "./pages/Anual";
 import Ayuda from "./pages/Ayuda";
+import Cuentas from "./pages/Cuentas";
 
 const LINKS = [
   ["/", "Resumen"],
   ["/detalle", "Detalle"],
   ["/mes", "Mes"],
+  ["/cuentas", "Cuentas"],
   ["/deudas", "Deudas"],
   ["/presupuesto", "Presupuesto"],
   ["/categorias", "Categorías"],
@@ -39,6 +41,7 @@ function pageFor(route) {
   if (route === "/" || route === "") return Resumen;
   if (route.startsWith("/detalle")) return Detalle;
   if (route.startsWith("/mes")) return Mes;
+  if (route.startsWith("/cuentas")) return Cuentas;
   if (route.startsWith("/deudas")) return Deudas;
   if (route.startsWith("/presupuesto")) return Presupuesto;
   if (route.startsWith("/categorias")) return Categorias;

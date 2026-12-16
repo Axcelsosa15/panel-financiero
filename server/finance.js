@@ -142,9 +142,14 @@ function ranks(items, valueOf, descending) {
   return out;
 }
 
+function isTransfer(txn) {
+  return txn.section === "transferencia" || txn.transferGroupId != null;
+}
+
 function sumNamed(txns, name, monthId = undefined) {
   let total = 0;
   for (const txn of txns) {
+    if (isTransfer(txn)) continue;
     if ((txn.name || "") !== name) continue;
     if (monthId !== undefined && txn.monthId !== monthId) continue;
     total += num(txn.amount);
@@ -155,13 +160,80 @@ function sumNamed(txns, name, monthId = undefined) {
 function monthTotals(txns, monthId) {
   const totals = { ingreso: 0, fijo: 0, variable: 0, ahorro: 0, deuda: 0 };
   for (const txn of txns) {
-    if (txn.monthId !== monthId || isBlank(txn.amount)) continue;
+    if (txn.monthId !== monthId || isBlank(txn.amount) || isTransfer(txn)) continue;
     if (totals[txn.section] != null) totals[txn.section] += txn.amount;
   }
   const flow = totals.ingreso - totals.fijo - totals.variable - totals.ahorro - totals.deuda;
   const spent = totals.fijo + totals.variable + totals.deuda;
   const hasData = totals.ingreso + totals.fijo + totals.variable + totals.ahorro + totals.deuda > 0;
   return { ...totals, flow, spent, hasData };
+}
+
+const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
+
+function buildAccounts(model, txns) {
+  const accounts = Array.isArray(model.accounts) ? model.accounts : [];
+  const rows = [...accounts]
+    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
+    .map((account) => {
+      let balance = num(account.openingBalance);
+      for (const txn of txns) {
+        if (isBlank(txn.amount) || txn.accountId !== account.id) continue;
+        const amount = num(txn.amount);
+        if (isTransfer(txn)) {
+          if (txn.transferLeg === "out") balance -= amount;
+          else if (txn.transferLeg === "in") balance += amount;
+          continue;
+        }
+        if (txn.section === "ingreso") balance += amount;
+        else if (FLOW_SECTIONS.has(txn.section)) balance -= amount;
+      }
+      return {
+        id: account.id,
+        name: account.name,
+        kind: account.kind || "otro",
+        openingBalance: account.openingBalance ?? null,
+        sortOrder: account.sortOrder,
+        balance,
+      };
+    });
+  const withoutAccount = txns.filter((txn) => !isTransfer(txn) && !isBlank(txn.amount) && txn.accountId == null).length;
+  return {
+    rows,
+    totalLiquid: rows.reduce((sum, row) => sum + row.balance, 0),
+    withoutAccount,
+  };
+}
+
+function buildTransfers(txns, accounts) {
+  const byId = new Map((accounts || []).map((account) => [account.id, account.name]));
+  const groups = new Map();
+  for (const txn of txns) {
+    if (!isTransfer(txn) || txn.transferGroupId == null) continue;
+    const group = groups.get(txn.transferGroupId) || { groupId: txn.transferGroupId, legs: [] };
+    group.legs.push(txn);
+    groups.set(txn.transferGroupId, group);
+  }
+  return [...groups.values()]
+    .map((group) => {
+      const out = group.legs.find((leg) => leg.transferLeg === "out");
+      const inn = group.legs.find((leg) => leg.transferLeg === "in");
+      return {
+        groupId: group.groupId,
+        amount: out?.amount ?? inn?.amount ?? null,
+        date: out?.date || inn?.date || null,
+        monthId: out?.monthId ?? inn?.monthId ?? null,
+        week: out?.week ?? inn?.week ?? null,
+        notes: out?.notes || inn?.notes || null,
+        fromAccountId: out?.accountId ?? null,
+        toAccountId: inn?.accountId ?? null,
+        fromName: out?.accountId != null ? byId.get(out.accountId) || "—" : "—",
+        toName: inn?.accountId != null ? byId.get(inn.accountId) || "—" : "—",
+        outId: out?.id ?? null,
+        inId: inn?.id ?? null,
+      };
+    })
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || b.groupId - a.groupId);
 }
 
 function paymentStatus(balance, minPayment, paidInDueMonth, hasDue) {
@@ -811,6 +883,8 @@ export function compute(model, todayInput) {
     kpis,
     ledger: groupedTxns,
     categories: model.categories,
+    accounts: buildAccounts(model, txns),
+    transfers: buildTransfers(txns, model.accounts),
   };
 }
 

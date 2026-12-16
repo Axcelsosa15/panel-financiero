@@ -3,12 +3,13 @@
  * Same finance math as the Node server; persists in localStorage.
  */
 import seed from "../server/seed-data.json";
-import { compute, monthLabel } from "../server/finance.js";
+import { asDate, compute, monthLabel, weekOf } from "../server/finance.js";
 
 const STORAGE_KEY = "panel-financiero-model-v1";
 const HOUSEHOLD_ID = 1;
 
 const SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
+const ACCOUNT_KINDS = new Set(["efectivo", "banco", "tarjeta", "otro"]);
 const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
 const BUDGET_GROUPS = new Set(["fijo", "variable", "ahorro", "deuda"]);
 
@@ -121,6 +122,9 @@ function seedToModel(data) {
     paid: txn.paid ? 1 : null,
     method: txn.method ?? null,
     sortOrder: txn.sortOrder,
+    accountId: null,
+    transferGroupId: null,
+    transferLeg: null,
   }));
   const manualPayments = data.manualPayments.map((payment, index) => ({
     id: index + 1,
@@ -130,11 +134,21 @@ function seedToModel(data) {
     notes: payment.notes ?? null,
     sortOrder: index + 1,
   }));
-  return { household, settings, categories, debts, budgetLines, months, txns, manualPayments };
+  return { household, settings, categories, debts, budgetLines, months, accounts: [], txns, manualPayments };
 }
 
 function clone(value) {
   return structuredClone(value);
+}
+
+function migrateModel(model) {
+  if (!Array.isArray(model.accounts)) model.accounts = [];
+  for (const txn of model.txns || []) {
+    if (!("accountId" in txn)) txn.accountId = null;
+    if (!("transferGroupId" in txn)) txn.transferGroupId = null;
+    if (!("transferLeg" in txn)) txn.transferLeg = null;
+  }
+  return model;
 }
 
 function loadModel() {
@@ -142,7 +156,9 @@ function loadModel() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed?.household && parsed?.settings && Array.isArray(parsed?.debts)) return parsed;
+      if (parsed?.household && parsed?.settings && Array.isArray(parsed?.debts)) {
+        return migrateModel(parsed);
+      }
     }
   } catch {
     // Fall through to seed.
@@ -150,6 +166,13 @@ function loadModel() {
   const model = seedToModel(seed);
   persist(model);
   return model;
+}
+
+function requireAccount(model, value) {
+  if (isEmpty(value)) return null;
+  const id = Number(value);
+  if (!Number.isInteger(id) || !model.accounts.some((account) => account.id === id)) fail("Cuenta no válida");
+  return id;
 }
 
 function persist(model) {
@@ -421,6 +444,118 @@ export const clientApi = {
     }));
   },
 
+  createAccount(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const name = String(body.name || "").trim();
+      if (!name) fail("Ponle nombre a la cuenta");
+      const kind = body.kind || "otro";
+      if (!ACCOUNT_KINDS.has(kind)) fail("Tipo de cuenta no válido");
+      const sortOrder = Math.max(0, ...model.accounts.map((account) => account.sortOrder || 0)) + 1;
+      model.accounts.push({
+        id: nextId(model.accounts),
+        name,
+        kind,
+        openingBalance: optionalNumber(body.openingBalance),
+        sortOrder,
+      });
+    }));
+  },
+
+  patchAccount(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const account = model.accounts.find((row) => row.id === Number(id));
+      if (!account) fail("No encontré esa cuenta");
+      if ("name" in body) {
+        const name = String(body.name || "").trim();
+        if (!name) fail("Ponle nombre a la cuenta");
+        account.name = name;
+      }
+      if ("kind" in body) {
+        if (!ACCOUNT_KINDS.has(body.kind)) fail("Tipo de cuenta no válido");
+        account.kind = body.kind;
+      }
+      if ("openingBalance" in body) account.openingBalance = optionalNumber(body.openingBalance);
+    }));
+  },
+
+  deleteAccount(id) {
+    return Promise.resolve(mutate((model) => {
+      const accountId = Number(id);
+      if (!model.accounts.some((account) => account.id === accountId)) fail("No encontré esa cuenta");
+      if (model.txns.some((txn) => txn.accountId === accountId)) {
+        fail("Quita o cambia los movimientos de esa cuenta antes de borrarla");
+      }
+      model.accounts = model.accounts.filter((account) => account.id !== accountId);
+    }));
+  },
+
+  createTransfer(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const fromAccountId = requireAccount(model, body.fromAccountId);
+      const toAccountId = requireAccount(model, body.toAccountId);
+      if (fromAccountId == null || toAccountId == null) fail("Elige cuenta de origen y destino");
+      if (fromAccountId === toAccountId) fail("Origen y destino tienen que ser distintas");
+      const amount = optionalNumber(body.amount);
+      if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
+      const monthId = Number(body.monthId);
+      const month = model.months.find((row) => row.id === monthId);
+      if (!month) fail("Mes no válido");
+      const date = optionalDate(body.date);
+      let week = Number(body.week);
+      if (date) {
+        const fromDate = weekOf(asDate(date), month.year, month.month);
+        if (fromDate) week = fromDate;
+      }
+      if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+      const notes = optionalText(body.notes);
+      const fromName = model.accounts.find((account) => account.id === fromAccountId).name;
+      const toName = model.accounts.find((account) => account.id === toAccountId).name;
+      const transferGroupId = Math.max(0, ...model.txns.map((txn) => txn.transferGroupId || 0)) + 1;
+      const sortOrder = Math.max(0, ...model.txns.filter((txn) => txn.monthId === monthId && txn.week === week && txn.section === "transferencia").map((txn) => txn.sortOrder || 0)) + 1;
+      model.txns.push({
+        id: nextId(model.txns),
+        monthId,
+        week,
+        section: "transferencia",
+        name: `→ ${toName}`,
+        date,
+        amount,
+        notes,
+        paid: null,
+        method: null,
+        sortOrder,
+        accountId: fromAccountId,
+        transferGroupId,
+        transferLeg: "out",
+      });
+      model.txns.push({
+        id: nextId(model.txns),
+        monthId,
+        week,
+        section: "transferencia",
+        name: `← ${fromName}`,
+        date,
+        amount,
+        notes,
+        paid: null,
+        method: null,
+        sortOrder: sortOrder + 1,
+        accountId: toAccountId,
+        transferGroupId,
+        transferLeg: "in",
+      });
+    }));
+  },
+
+  deleteTransfer(groupId) {
+    return Promise.resolve(mutate((model) => {
+      const id = Number(groupId);
+      const before = model.txns.length;
+      model.txns = model.txns.filter((txn) => txn.transferGroupId !== id);
+      if (model.txns.length === before) fail("No encontré esa transferencia");
+    }));
+  },
+
   createTxn(body = {}) {
     return Promise.resolve(mutate((model) => {
       const monthId = Number(body.monthId);
@@ -442,6 +577,9 @@ export const clientApi = {
         paid: body.paid ? 1 : null,
         method: optionalText(body.method),
         sortOrder,
+        accountId: requireAccount(model, body.accountId),
+        transferGroupId: null,
+        transferLeg: null,
       });
     }));
   },
@@ -450,6 +588,24 @@ export const clientApi = {
     return Promise.resolve(mutate((model) => {
       const txn = model.txns.find((row) => row.id === Number(id));
       if (!txn) fail("No encontré ese movimiento");
+      if (txn.transferGroupId != null) {
+        const legs = model.txns.filter((row) => row.transferGroupId === txn.transferGroupId);
+        if ("amount" in body) {
+          const amount = optionalNumber(body.amount);
+          if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
+          for (const leg of legs) leg.amount = amount;
+        }
+        if ("date" in body || "week" in body || "notes" in body) {
+          const week = "week" in body ? Number(body.week) : txn.week;
+          if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+          for (const leg of legs) {
+            leg.week = week;
+            if ("date" in body) leg.date = optionalDate(body.date);
+            if ("notes" in body) leg.notes = optionalText(body.notes);
+          }
+        }
+        return;
+      }
       const week = "week" in body ? Number(body.week) : txn.week;
       if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
       txn.week = week;
@@ -459,12 +615,19 @@ export const clientApi = {
       if ("notes" in body) txn.notes = optionalText(body.notes);
       if ("paid" in body) txn.paid = body.paid ? 1 : null;
       if ("method" in body) txn.method = optionalText(body.method);
+      if ("accountId" in body) txn.accountId = requireAccount(model, body.accountId);
     }));
   },
 
   deleteTxn(id) {
     return Promise.resolve(mutate((model) => {
-      model.txns = model.txns.filter((txn) => txn.id !== Number(id));
+      const txn = model.txns.find((row) => row.id === Number(id));
+      if (!txn) fail("No encontré ese movimiento");
+      if (txn.transferGroupId != null) {
+        model.txns = model.txns.filter((row) => row.transferGroupId !== txn.transferGroupId);
+      } else {
+        model.txns = model.txns.filter((row) => row.id !== Number(id));
+      }
     }));
   },
 

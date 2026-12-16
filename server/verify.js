@@ -99,6 +99,35 @@ const extra = compute({ ...model, settings: { ...model.settings, extraPayment: 2
 if (!(extra.simulator.months < 30)) failures.push(`extra payment should shorten payoff, got ${extra.simulator.months}`);
 else console.log(`ok  extra 200 months ${extra.simulator.months}`);
 
+const dic = model.months.find((month) => month.label === "Dic-2026");
+const transferModel = {
+  ...model,
+  accounts: [
+    { id: 1, name: "Banco", kind: "banco", openingBalance: 1000, sortOrder: 1 },
+    { id: 2, name: "Efectivo", kind: "efectivo", openingBalance: 100, sortOrder: 2 },
+  ],
+  txns: [
+    ...model.txns,
+    {
+      id: 90001, monthId: dic.id, week: 3, section: "transferencia", name: "→ Efectivo", date: "2026-12-16",
+      amount: 50, notes: null, paid: null, method: null, sortOrder: 1,
+      accountId: 1, transferGroupId: 1, transferLeg: "out",
+    },
+    {
+      id: 90002, monthId: dic.id, week: 3, section: "transferencia", name: "← Banco", date: "2026-12-16",
+      amount: 50, notes: null, paid: null, method: null, sortOrder: 2,
+      accountId: 2, transferGroupId: 1, transferLeg: "in",
+    },
+  ],
+};
+const transferState = compute(transferModel, today);
+check("transfer keeps income", transferState.dashboard.income, state.dashboard.income);
+check("transfer keeps flow", transferState.dashboard.flow, state.dashboard.flow);
+check("transfer keeps total paid", transferState.debts.totalPaid, 845);
+check("transfer banco balance", transferState.accounts.rows.find((row) => row.name === "Banco").balance, 950);
+check("transfer cash balance", transferState.accounts.rows.find((row) => row.name === "Efectivo").balance, 150);
+check("transfer group count", transferState.transfers.length, 1);
+
 if (failures.length) {
   console.error("\nFAILED");
   for (const failure of failures) console.error("  " + failure);
