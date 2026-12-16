@@ -1169,10 +1169,37 @@ button:disabled { opacity: 0.6; cursor: wait; }
   min-height: 36px;
   font-weight: 600;
 }
-.edit:focus {
-  outline: 2px solid var(--blue);
+.edit:focus,
+.edit:focus-visible {
+  outline: 2px solid var(--primary);
   outline-offset: 1px;
-  border-color: var(--blue);
+  border-color: var(--primary);
+}
+button:focus-visible,
+.button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.ayuda-import-row {
+  align-items: center;
+}
+.ayuda-file {
+  max-width: 16rem;
+  min-width: 0;
+  font: inherit;
+  color: var(--text-secondary);
+}
+.ayuda-tower .suggest {
+  margin: 6px 0;
+}
+.ayuda-tower ol,
+.ayuda-tower ul {
+  max-width: 48rem;
+  line-height: 1.45;
+}
+.ayuda-tower kbd.kbd {
+  font-size: 0.78rem;
 }
 select.edit { width: auto; }
 
@@ -1574,39 +1601,42 @@ details.block[open] summary { margin-bottom: 8px; }
 }
 
 .loading-skeleton {
-  padding: 20px 0 8px;
-  max-width: 520px;
+  padding: var(--rhythm) 0;
+  max-width: 36rem;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
 .skel {
-  background: color-mix(in srgb, var(--muted) 18%, var(--surface));
-  border-radius: 6px;
-  animation: skel-pulse 1.2s ease-in-out infinite;
+  background: color-mix(in srgb, var(--muted) 14%, var(--background));
+  border-radius: 2px;
+  animation: skel-pulse 1.4s ease-in-out infinite;
 }
 .skel-title {
-  height: 22px;
-  width: 42%;
-  margin-bottom: 14px;
+  height: 20px;
+  width: 38%;
+  margin-bottom: 12px;
 }
 .skel-line {
-  height: 10px;
+  height: 8px;
   width: 88%;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .skel-short {
-  width: 56%;
+  width: 52%;
 }
 .skel-row {
   display: flex;
   gap: 10px;
-  margin-top: 18px;
+  margin-top: 14px;
 }
 .skel-block {
-  height: 48px;
+  height: 40px;
   flex: 1;
+  border-radius: 2px;
 }
 @keyframes skel-pulse {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.85; }
 }
 .empty-column-hint {
   margin: 0 0 8px;
@@ -2599,40 +2629,63 @@ kbd.kbd {
 
 .conexiones-board {
   display: grid;
-  gap: 12px;
-  margin: 8px 0 24px;
+  gap: 0;
+  margin: var(--rhythm) 0 var(--section-gap);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
 .conexiones-group {
-  padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--line) 90%, var(--blue) 10%);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--surface) 75%, var(--card));
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  border-radius: 0;
+  background: transparent;
+}
+.conexiones-group:last-child {
+  border-bottom: 0;
 }
 .conexiones-group-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 .conexiones-group-head h3 {
   margin: 0;
   font-size: 1rem;
+  font-family: var(--font-display);
+  color: var(--blue-deep);
+  font-weight: 650;
+  letter-spacing: -0.015em;
 }
 .conexiones-open {
   font-size: 0.82rem;
   font-weight: 650;
   color: var(--blue-deep);
   text-decoration: none;
+  border-bottom: 1px solid transparent;
 }
 .conexiones-open:hover,
 .conexiones-open:focus-visible {
-  color: var(--blue);
-  text-decoration: underline;
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+  text-decoration: none;
+  outline: none;
 }
 .conexiones-group .data-links {
   margin: 0;
   padding: 0;
+}
+.ajustes-tower .data-link {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--border) 85%, var(--primary) 15%);
+  border-radius: var(--radius-sm);
+  min-height: 36px;
+}
+.ajustes-tower .data-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 #transferencia,
 #ahorros,
@@ -3165,7 +3218,8 @@ kbd.kbd {
   .shell-strip,
   .ops-strip,
   .side-panel.is-open,
-  .side-panel.is-rail.is-open { animation: none; }
+  .side-panel.is-rail.is-open,
+  .skel { animation: none; }
   .brand-mark { transition: none; }
   * { transition: none !important; }
 }
