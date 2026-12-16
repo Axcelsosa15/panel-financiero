@@ -12,7 +12,7 @@ export default function Ajustes({ state }) {
           <p className="tower-eyebrow">Herramientas · torre</p>
           <h1>Ajustes</h1>
         </div>
-        <p className="sub tower-brief">Conexiones entre páginas · saltos rápidos</p>
+        <p className="sub tower-brief">Catálogo de Conexiones · también en el panel lateral</p>
       </header>
 
       <section className="ops-strip ops-strip-compact" aria-label="Estado de conexiones">
@@ -35,8 +35,8 @@ export default function Ajustes({ state }) {
 
       <h2>Conexiones</h2>
       <p className="hint">
-        Lista de saltos entre páginas relacionadas. Antes aparecía en cada torre; ahora está solo aquí
-        (y en ⌘/Ctrl+K).
+        Catálogo completo de saltos entre páginas. El panel lateral muestra las conexiones de la página
+        actual; aquí está la lista entera (también en ⌘/Ctrl+K).
       </p>
 
       <div className="conexiones-board" role="list">
