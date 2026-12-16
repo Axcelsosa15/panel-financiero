@@ -165,14 +165,19 @@ function clone(value) {
   return structuredClone(value);
 }
 
-function migrateModel(model) {
+export function migrateModel(model) {
   if (!Array.isArray(model.accounts)) model.accounts = [];
   if (!Array.isArray(model.propEvals)) model.propEvals = [];
   if (!Array.isArray(model.investmentAccounts)) model.investmentAccounts = [];
   if (!Array.isArray(model.investments)) model.investments = [];
   if (!Array.isArray(model.investmentGoals)) model.investmentGoals = [];
   if (!Array.isArray(model.savings)) model.savings = [];
-  for (const txn of model.txns || []) {
+  if (!Array.isArray(model.txns)) model.txns = [];
+  if (!Array.isArray(model.budgetLines)) model.budgetLines = [];
+  if (!Array.isArray(model.manualPayments)) model.manualPayments = [];
+  if (!Array.isArray(model.categories)) model.categories = [];
+  if (!Array.isArray(model.months)) model.months = [];
+  for (const txn of model.txns) {
     if (!("accountId" in txn)) txn.accountId = null;
     if (!("transferGroupId" in txn)) txn.transferGroupId = null;
     if (!("transferLeg" in txn)) txn.transferLeg = null;
@@ -180,11 +185,30 @@ function migrateModel(model) {
   for (const row of model.investments) {
     if (!("investmentAccountId" in row)) row.investmentAccountId = null;
   }
-  for (const line of model.budgetLines || []) {
+  for (const line of model.budgetLines) {
     if (!("week" in line)) line.week = null;
     else if (line.week != null) line.week = Number(line.week);
   }
   return model;
+}
+
+/** Match server COALESCE(MAX(source_row), 17) + 1 */
+export function nextDebtSourceRow(debts) {
+  let maxRow = -Infinity;
+  for (const debt of debts || []) {
+    const row = Number(debt.sourceRow);
+    if (Number.isFinite(row)) maxRow = Math.max(maxRow, row);
+  }
+  return (Number.isFinite(maxRow) ? maxRow : 17) + 1;
+}
+
+function weekFromDateOrBody(body, currentWeek, date, month) {
+  if ("week" in body) return Number(body.week);
+  if ("date" in body && date && month) {
+    const fromDate = weekOf(asDate(date), month.year, month.month);
+    if (fromDate) return fromDate;
+  }
+  return currentWeek;
 }
 
 function loadModel() {
@@ -347,7 +371,7 @@ export const clientApi = {
       const name = String(body.name || "").trim();
       if (!name) fail("Escribe el nombre de la deuda");
       if (model.debts.some((debt) => debt.name === name)) fail("Ya existe una deuda con ese nombre");
-      const sourceRow = Math.max(17, ...model.debts.map((debt) => debt.sourceRow || 0)) + 1;
+      const sourceRow = nextDebtSourceRow(model.debts);
       const sortOrder = Math.max(0, ...model.debts.map((debt) => debt.sortOrder || 0)) + 1;
       model.debts.push({
         id: nextId(model.debts),
@@ -903,6 +927,7 @@ export const clientApi = {
     return Promise.resolve(mutate((model) => {
       const txn = model.txns.find((row) => row.id === Number(id));
       if (!txn) fail("No encontré ese movimiento");
+      const month = model.months.find((row) => row.id === txn.monthId);
       if (txn.transferGroupId != null) {
         const legs = model.txns.filter((row) => row.transferGroupId === txn.transferGroupId);
         if ("amount" in body) {
@@ -911,21 +936,23 @@ export const clientApi = {
           for (const leg of legs) leg.amount = amount;
         }
         if ("date" in body || "week" in body || "notes" in body) {
-          const week = "week" in body ? Number(body.week) : txn.week;
+          const date = "date" in body ? optionalDate(body.date) : txn.date;
+          const week = weekFromDateOrBody(body, txn.week, date, month);
           if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
           for (const leg of legs) {
             leg.week = week;
-            if ("date" in body) leg.date = optionalDate(body.date);
+            if ("date" in body) leg.date = date;
             if ("notes" in body) leg.notes = optionalText(body.notes);
           }
         }
         return;
       }
-      const week = "week" in body ? Number(body.week) : txn.week;
+      const date = "date" in body ? optionalDate(body.date) : txn.date;
+      const week = weekFromDateOrBody(body, txn.week, date, month);
       if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
       txn.week = week;
       if ("name" in body) txn.name = optionalText(body.name);
-      if ("date" in body) txn.date = optionalDate(body.date);
+      if ("date" in body) txn.date = date;
       if ("amount" in body) txn.amount = optionalNumber(body.amount);
       if ("notes" in body) txn.notes = optionalText(body.notes);
       if ("paid" in body) txn.paid = body.paid ? 1 : null;
