@@ -149,6 +149,7 @@ function seedToModel(data) {
     investmentAccounts: [],
     investments: [],
     investmentGoals: [],
+    savings: [],
     txns,
     manualPayments,
   };
@@ -164,6 +165,7 @@ function migrateModel(model) {
   if (!Array.isArray(model.investmentAccounts)) model.investmentAccounts = [];
   if (!Array.isArray(model.investments)) model.investments = [];
   if (!Array.isArray(model.investmentGoals)) model.investmentGoals = [];
+  if (!Array.isArray(model.savings)) model.savings = [];
   for (const txn of model.txns || []) {
     if (!("accountId" in txn)) txn.accountId = null;
     if (!("transferGroupId" in txn)) txn.transferGroupId = null;
@@ -722,6 +724,45 @@ export const clientApi = {
       const before = model.investments.length;
       model.investments = model.investments.filter((row) => row.id !== Number(id));
       if (model.investments.length === before) fail("No encontré esa inversión");
+    }));
+  },
+
+  createSaving(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const name = String(body.name || "").trim();
+      if (!name) fail("Ponle nombre al ahorro");
+      const sortOrder = Math.max(0, ...model.savings.map((row) => row.sortOrder || 0)) + 1;
+      model.savings.push({
+        id: nextId(model.savings),
+        name,
+        balance: optionalNumber(body.balance),
+        apr: optionalNumber(body.apr),
+        notes: optionalText(body.notes),
+        sortOrder,
+      });
+    }));
+  },
+
+  patchSaving(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const row = model.savings.find((item) => item.id === Number(id));
+      if (!row) fail("No encontré ese ahorro");
+      if ("name" in body) {
+        const name = String(body.name || "").trim();
+        if (!name) fail("Ponle nombre al ahorro");
+        row.name = name;
+      }
+      if ("balance" in body) row.balance = optionalNumber(body.balance);
+      if ("apr" in body) row.apr = optionalNumber(body.apr);
+      if ("notes" in body) row.notes = optionalText(body.notes);
+    }));
+  },
+
+  deleteSaving(id) {
+    return Promise.resolve(mutate((model) => {
+      const before = model.savings.length;
+      model.savings = model.savings.filter((row) => row.id !== Number(id));
+      if (model.savings.length === before) fail("No encontré ese ahorro");
     }));
   },
 

@@ -136,6 +136,15 @@ export function openDb(file = process.env.DB_PATH || defaultPath) {
       notes TEXT,
       sort_order INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS saving (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      balance REAL,
+      apr REAL,
+      notes TEXT,
+      sort_order INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS manual_payment (
       id INTEGER PRIMARY KEY,
       household_id INTEGER NOT NULL,
@@ -171,6 +180,15 @@ function migrateSchema(db) {
       target_amount REAL,
       target_date TEXT,
       investment_account_id INTEGER,
+      notes TEXT,
+      sort_order INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS saving (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      balance REAL,
+      apr REAL,
       notes TEXT,
       sort_order INTEGER NOT NULL
     );
@@ -283,6 +301,8 @@ export function loadModel(db, householdId = 1) {
     investmentGoals: db.prepare(`SELECT id, name, target_amount AS targetAmount, target_date AS targetDate,
       investment_account_id AS investmentAccountId, notes, sort_order AS sortOrder
       FROM investment_goal WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
+    savings: db.prepare(`SELECT id, name, balance, apr, notes, sort_order AS sortOrder
+      FROM saving WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
     txns: db.prepare(`SELECT id, month_id AS monthId, week, section, name, txn_date AS date, amount, notes, paid, method, sort_order AS sortOrder,
       account_id AS accountId, transfer_group_id AS transferGroupId, transfer_leg AS transferLeg
       FROM txn WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),

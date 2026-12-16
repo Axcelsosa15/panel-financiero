@@ -184,6 +184,24 @@ check("inv untagged still sums", compute({
   ],
 }, today).investments.totalValue, 100);
 
+check("savings empty default", state.savings.count, 0);
+check("equity productive default", state.equity.productive, 0);
+const saveModel = {
+  ...invModel,
+  savings: [
+    { id: 1, name: "HYSA", balance: 3000, apr: 0.045, notes: null, sortOrder: 1 },
+    { id: 2, name: "CD", balance: 2000, apr: 0.05, notes: null, sortOrder: 2 },
+  ],
+};
+const saveState = compute(saveModel, today);
+check("savings total", saveState.savings.totalBalance, 5000);
+check("savings annual yield", roundHalfAway(saveState.savings.totalAnnualYield, 2), 235);
+check("savings best yield name", saveState.savings.bestYield.name, "CD");
+check("equity productive", saveState.equity.productive, 12000);
+check("equity savings slice", saveState.equity.savings, 5000);
+check("balance includes savings", saveState.balance.savings, 5000);
+check("balance net with savings", saveState.balance.netWorth, saveState.balance.liquid + saveState.balance.investments + saveState.balance.savings - saveState.balance.debts);
+
 const weeklyBudgetModel = {
   ...model,
   budgetLines: [
@@ -226,7 +244,8 @@ check("week budget total still expenses only", weeklyBudget.budgetTotal, 1971 + 
 check("week keeps debt paid", weeklyBudget.debts.totalPaid, 845);
 
 check("balance debts", state.balance.debts, state.debts.totalBalance);
-check("balance net worth", state.balance.netWorth, state.balance.liquid + state.balance.investments - state.balance.debts);
+check("balance savings default", state.balance.savings, 0);
+check("balance net worth", state.balance.netWorth, state.balance.liquid + state.balance.investments + state.balance.savings - state.balance.debts);
 const richBalance = compute({
   ...invModel,
   accounts: [
@@ -236,7 +255,7 @@ const richBalance = compute({
 }, today);
 check("balance liquid", richBalance.balance.liquid, 1000);
 check("balance with inv", richBalance.balance.investments, 7000);
-check("balance net", richBalance.balance.netWorth, 1000 + 7000 - richBalance.debts.totalBalance);
+check("balance net", richBalance.balance.netWorth, 1000 + 7000 + richBalance.balance.savings - richBalance.debts.totalBalance);
 
 function cleanupTempDb() {
   try {

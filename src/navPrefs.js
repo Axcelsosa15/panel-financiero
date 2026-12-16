@@ -14,6 +14,11 @@ export function allHrefs() {
   return defaultHrefOrder();
 }
 
+function remapLegacyHref(href) {
+  if (href === "/inversiones") return "/equity";
+  return href;
+}
+
 /** Normalize raw prefs against the current nav catalog. */
 export function normalizePrefs(raw) {
   const catalog = allHrefs();
@@ -21,7 +26,7 @@ export function normalizePrefs(raw) {
   const seen = new Set();
   const order = [];
 
-  const candidates = Array.isArray(raw?.order) ? raw.order : catalog;
+  const candidates = Array.isArray(raw?.order) ? raw.order.map(remapLegacyHref) : catalog;
   for (const href of candidates) {
     if (typeof href !== "string" || !catalogSet.has(href) || seen.has(href)) continue;
     order.push(href);
@@ -34,7 +39,7 @@ export function normalizePrefs(raw) {
   const hidden = [];
   const hiddenSeen = new Set();
   if (Array.isArray(raw?.hidden)) {
-    for (const href of raw.hidden) {
+    for (const href of raw.hidden.map(remapLegacyHref)) {
       if (typeof href !== "string" || !catalogSet.has(href) || hiddenSeen.has(href)) continue;
       // Keep at least one page visible.
       if (hidden.length >= order.length - 1) break;

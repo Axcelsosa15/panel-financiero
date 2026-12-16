@@ -31,6 +31,7 @@ export default function Balance({ state }) {
   const bal = state.balance || {
     liquid: state.accounts?.totalLiquid || 0,
     investments: state.investments?.totalValue || 0,
+    savings: state.savings?.totalBalance || 0,
     debts: state.debts?.totalBalance || 0,
     propNet: state.propFirms?.net || 0,
     netWorth: 0,
@@ -38,15 +39,17 @@ export default function Balance({ state }) {
   };
   const accounts = state.accounts?.rows || [];
   const investments = state.investments?.rows || [];
+  const savingsRows = state.savings?.rows || [];
   const debts = state.debts?.rows || [];
   const goals = state.investments?.goals?.rows || [];
   const invAccounts = state.investments?.accounts?.rows || [];
-  const bare = accounts.length === 0 && investments.length === 0 && debts.length === 0;
+  const bare = accounts.length === 0 && investments.length === 0 && savingsRows.length === 0 && debts.length === 0;
   const kindTotals = groupAccountsByKind(accounts);
 
   const parts = [
     { id: "liquid", label: "Líquido", value: Math.max(0, Number(bal.liquid) || 0), color: "#176485" },
     { id: "inv", label: "Inversiones", value: Math.max(0, Number(bal.investments) || 0), color: "#1a7344" },
+    { id: "save", label: "Ahorros", value: Math.max(0, Number(bal.savings) || 0), color: "#0f6b5c" },
     { id: "debt", label: "Deudas", value: Math.max(0, Number(bal.debts) || 0), color: "#8f2f12" },
   ];
   const compositionTotal = parts.reduce((sum, part) => sum + part.value, 0);
@@ -71,7 +74,7 @@ export default function Balance({ state }) {
     <main>
       <h1>Balance de todo</h1>
       <p className="sub">
-        Una sola vista de patrimonio: líquido + inversiones − deudas. El flujo del mes sigue en Resumen.
+        Una sola vista de patrimonio: líquido + inversiones + ahorros − deudas. El flujo del mes sigue en Resumen.
         Usa <kbd className="kbd">Ctrl</kbd>/<kbd className="kbd">⌘</kbd><kbd className="kbd">K</kbd> para saltar rápido.
       </p>
       <div className="month-row">
@@ -122,7 +125,12 @@ export default function Balance({ state }) {
         <article className="kpi">
           <div className="label">Inversiones</div>
           <div className="value">{money(bal.investments)}</div>
-          <p className="sub"><a href="#/inversiones">Posiciones</a></p>
+          <p className="sub"><a href="#/equity">Equity · posiciones</a></p>
+        </article>
+        <article className="kpi">
+          <div className="label">Ahorros</div>
+          <div className="value">{money(bal.savings)}</div>
+          <p className="sub"><a href="#/equity">Equity · yield</a></p>
         </article>
         <article className="kpi">
           <div className="label">Deudas</div>
@@ -140,7 +148,7 @@ export default function Balance({ state }) {
           <div className="label">Patrimonio neto</div>
           <div className="value">{money(bal.netWorth)}</div>
           <p className="sub">
-            Líquido + inversiones − deudas
+            Líquido + inv + ahorros − deudas
             {flowSpark.length > 1 ? (
               <span className="kpi-spark">
                 <Sparkline values={flowSpark} color="#176485" label="Flujo neto por mes" />
@@ -153,7 +161,7 @@ export default function Balance({ state }) {
       {compositionTotal > 0 ? (
         <section className="panel composition" aria-label="Composición">
           <h2 className="composition-title">Composición</h2>
-          <div className="composition-bar" role="img" aria-label="Barras de líquido, inversiones y deudas">
+          <div className="composition-bar" role="img" aria-label="Barras de líquido, inversiones, ahorros y deudas">
             {parts.filter((part) => part.value > 0).map((part) => (
               <span
                 key={part.id}
@@ -235,7 +243,7 @@ export default function Balance({ state }) {
               );
             })}
           </ul>
-          <p className="hint"><a href="#/inversiones">Editar metas en Inversiones</a></p>
+          <p className="hint"><a href="#/equity">Editar metas en Equity</a></p>
         </section>
       ) : null}
 
@@ -297,13 +305,13 @@ export default function Balance({ state }) {
         </>
       )}
 
-      <h2>Inversiones</h2>
+      <h2>Equity · posiciones</h2>
       {investments.length === 0 ? (
         <EmptyState
           title="Sin posiciones"
-          body="Marca al mercado (amarillo) en Inversiones; no cuenta como ingreso del mes."
-          actionHref="#/inversiones"
-          actionLabel="Ir a Inversiones"
+          body="Marca al mercado (amarillo) en Equity; no cuenta como ingreso del mes."
+          actionHref="#/equity"
+          actionLabel="Ir a Equity"
         />
       ) : (
         <div className="table-wrap">
@@ -346,7 +354,7 @@ export default function Balance({ state }) {
       )}
 
       <p className="footer-note">
-        Flujo del mes: <a href="#/">Resumen</a>. Los campos amarillos se editan en Cuentas, Inversiones y Deudas.
+        Flujo del mes: <a href="#/">Resumen</a>. Los campos amarillos se editan en Cuentas, Equity y Deudas.
       </p>
     </main>
   );
