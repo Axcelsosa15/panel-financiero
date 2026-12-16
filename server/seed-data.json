@@ -214,6 +214,601 @@
       "group": "metodo",
       "name": "Otro",
       "sortOrder": 7
+    },
+    {
+      "group": "ingreso",
+      "name": "Sueldo",
+      "sortOrder": 2
+    },
+    {
+      "group": "ingreso",
+      "name": "Salario quincenal",
+      "sortOrder": 3
+    },
+    {
+      "group": "ingreso",
+      "name": "Freelance",
+      "sortOrder": 4
+    },
+    {
+      "group": "ingreso",
+      "name": "Propina",
+      "sortOrder": 5
+    },
+    {
+      "group": "ingreso",
+      "name": "Comisión",
+      "sortOrder": 6
+    },
+    {
+      "group": "ingreso",
+      "name": "Bonificación",
+      "sortOrder": 7
+    },
+    {
+      "group": "ingreso",
+      "name": "Reembolso",
+      "sortOrder": 8
+    },
+    {
+      "group": "ingreso",
+      "name": "Devolución de impuestos",
+      "sortOrder": 9
+    },
+    {
+      "group": "ingreso",
+      "name": "Intereses bancarios",
+      "sortOrder": 10
+    },
+    {
+      "group": "ingreso",
+      "name": "Dividendos",
+      "sortOrder": 11
+    },
+    {
+      "group": "ingreso",
+      "name": "Alquiler cobrado",
+      "sortOrder": 12
+    },
+    {
+      "group": "ingreso",
+      "name": "Venta de artículo",
+      "sortOrder": 13
+    },
+    {
+      "group": "ingreso",
+      "name": "Regalo recibido",
+      "sortOrder": 14
+    },
+    {
+      "group": "ingreso",
+      "name": "Ayuda familiar",
+      "sortOrder": 15
+    },
+    {
+      "group": "ingreso",
+      "name": "Seguro (pago recibido)",
+      "sortOrder": 16
+    },
+    {
+      "group": "ingreso",
+      "name": "Pago prop firm",
+      "sortOrder": 17
+    },
+    {
+      "group": "ingreso",
+      "name": "Payout FTMO",
+      "sortOrder": 18
+    },
+    {
+      "group": "ingreso",
+      "name": "Payout FundedNext",
+      "sortOrder": 19
+    },
+    {
+      "group": "ingreso",
+      "name": "Payout The Funded Trader",
+      "sortOrder": 20
+    },
+    {
+      "group": "ingreso",
+      "name": "Trading (retiro)",
+      "sortOrder": 21
+    },
+    {
+      "group": "ingreso",
+      "name": "Side hustle",
+      "sortOrder": 22
+    },
+    {
+      "group": "ingreso",
+      "name": "Uber / Delivery",
+      "sortOrder": 23
+    },
+    {
+      "group": "ingreso",
+      "name": "Pensión",
+      "sortOrder": 24
+    },
+    {
+      "group": "ingreso",
+      "name": "Otro ingreso",
+      "sortOrder": 25
+    },
+    {
+      "group": "fijo",
+      "name": "Teléfono",
+      "sortOrder": 15
+    },
+    {
+      "group": "fijo",
+      "name": "Plan familiar",
+      "sortOrder": 16
+    },
+    {
+      "group": "fijo",
+      "name": "Netflix",
+      "sortOrder": 17
+    },
+    {
+      "group": "fijo",
+      "name": "Spotify",
+      "sortOrder": 18
+    },
+    {
+      "group": "fijo",
+      "name": "Streaming",
+      "sortOrder": 19
+    },
+    {
+      "group": "fijo",
+      "name": "Almacenamiento nube",
+      "sortOrder": 20
+    },
+    {
+      "group": "fijo",
+      "name": "Seguro de vida",
+      "sortOrder": 21
+    },
+    {
+      "group": "fijo",
+      "name": "Seguro dental",
+      "sortOrder": 22
+    },
+    {
+      "group": "fijo",
+      "name": "Seguro de hogar",
+      "sortOrder": 23
+    },
+    {
+      "group": "fijo",
+      "name": "Basura / reciclaje",
+      "sortOrder": 24
+    },
+    {
+      "group": "fijo",
+      "name": "Condominio / HOA",
+      "sortOrder": 25
+    },
+    {
+      "group": "fijo",
+      "name": "Estacionamiento",
+      "sortOrder": 26
+    },
+    {
+      "group": "fijo",
+      "name": "Guardería",
+      "sortOrder": 27
+    },
+    {
+      "group": "fijo",
+      "name": "Colegiatura",
+      "sortOrder": 28
+    },
+    {
+      "group": "fijo",
+      "name": "Membresía",
+      "sortOrder": 29
+    },
+    {
+      "group": "fijo",
+      "name": "Alarma / seguridad",
+      "sortOrder": 30
+    },
+    {
+      "group": "fijo",
+      "name": "Software / SaaS",
+      "sortOrder": 31
+    },
+    {
+      "group": "fijo",
+      "name": "Dominio / hosting",
+      "sortOrder": 32
+    },
+    {
+      "group": "fijo",
+      "name": "Préstamo personal (cuota)",
+      "sortOrder": 33
+    },
+    {
+      "group": "fijo",
+      "name": "Pensión alimenticia",
+      "sortOrder": 34
+    },
+    {
+      "group": "fijo",
+      "name": "Donación fija",
+      "sortOrder": 35
+    },
+    {
+      "group": "fijo",
+      "name": "Cuota de asociación",
+      "sortOrder": 36
+    },
+    {
+      "group": "fijo",
+      "name": "Mantenimiento vivienda",
+      "sortOrder": 37
+    },
+    {
+      "group": "fijo",
+      "name": "Almacenaje / trastero",
+      "sortOrder": 38
+    },
+    {
+      "group": "variable",
+      "name": "Supermercado",
+      "sortOrder": 13
+    },
+    {
+      "group": "variable",
+      "name": "Mercado",
+      "sortOrder": 14
+    },
+    {
+      "group": "variable",
+      "name": "Restaurante",
+      "sortOrder": 15
+    },
+    {
+      "group": "variable",
+      "name": "Café",
+      "sortOrder": 16
+    },
+    {
+      "group": "variable",
+      "name": "Delivery comida",
+      "sortOrder": 17
+    },
+    {
+      "group": "variable",
+      "name": "Farmacia",
+      "sortOrder": 18
+    },
+    {
+      "group": "variable",
+      "name": "Médico / consulta",
+      "sortOrder": 19
+    },
+    {
+      "group": "variable",
+      "name": "Dentista",
+      "sortOrder": 20
+    },
+    {
+      "group": "variable",
+      "name": "Óptica",
+      "sortOrder": 21
+    },
+    {
+      "group": "variable",
+      "name": "Mascotas",
+      "sortOrder": 22
+    },
+    {
+      "group": "variable",
+      "name": "Veterinario",
+      "sortOrder": 23
+    },
+    {
+      "group": "variable",
+      "name": "Hogar / limpieza",
+      "sortOrder": 24
+    },
+    {
+      "group": "variable",
+      "name": "Herramientas",
+      "sortOrder": 25
+    },
+    {
+      "group": "variable",
+      "name": "Electrónica",
+      "sortOrder": 26
+    },
+    {
+      "group": "variable",
+      "name": "Regalos",
+      "sortOrder": 27
+    },
+    {
+      "group": "variable",
+      "name": "Cumpleaños",
+      "sortOrder": 28
+    },
+    {
+      "group": "variable",
+      "name": "Viajes",
+      "sortOrder": 29
+    },
+    {
+      "group": "variable",
+      "name": "Uber / taxi",
+      "sortOrder": 30
+    },
+    {
+      "group": "variable",
+      "name": "Peajes",
+      "sortOrder": 31
+    },
+    {
+      "group": "variable",
+      "name": "Estacionamiento eventual",
+      "sortOrder": 32
+    },
+    {
+      "group": "variable",
+      "name": "Lavado de carro",
+      "sortOrder": 33
+    },
+    {
+      "group": "variable",
+      "name": "Educación / cursos",
+      "sortOrder": 34
+    },
+    {
+      "group": "variable",
+      "name": "Libros",
+      "sortOrder": 35
+    },
+    {
+      "group": "variable",
+      "name": "Hobbies",
+      "sortOrder": 36
+    },
+    {
+      "group": "variable",
+      "name": "Cuidado personal",
+      "sortOrder": 37
+    },
+    {
+      "group": "variable",
+      "name": "Peluquería",
+      "sortOrder": 38
+    },
+    {
+      "group": "variable",
+      "name": "Niñera",
+      "sortOrder": 39
+    },
+    {
+      "group": "variable",
+      "name": "Multas",
+      "sortOrder": 40
+    },
+    {
+      "group": "variable",
+      "name": "Evaluación prop firm",
+      "sortOrder": 41
+    },
+    {
+      "group": "variable",
+      "name": "Reset prop firm",
+      "sortOrder": 42
+    },
+    {
+      "group": "variable",
+      "name": "Comisión broker",
+      "sortOrder": 43
+    },
+    {
+      "group": "variable",
+      "name": "Comisión trading",
+      "sortOrder": 44
+    },
+    {
+      "group": "variable",
+      "name": "Suscripción trading",
+      "sortOrder": 45
+    },
+    {
+      "group": "variable",
+      "name": "Impuestos / filing",
+      "sortOrder": 46
+    },
+    {
+      "group": "variable",
+      "name": "Reparación hogar",
+      "sortOrder": 47
+    },
+    {
+      "group": "variable",
+      "name": "Mudanza",
+      "sortOrder": 48
+    },
+    {
+      "group": "variable",
+      "name": "Otro gasto",
+      "sortOrder": 49
+    },
+    {
+      "group": "ahorro",
+      "name": "Ahorro mensual",
+      "sortOrder": 10
+    },
+    {
+      "group": "ahorro",
+      "name": "Meta vivienda",
+      "sortOrder": 11
+    },
+    {
+      "group": "ahorro",
+      "name": "Enganche carro",
+      "sortOrder": 12
+    },
+    {
+      "group": "ahorro",
+      "name": "Fondo educación",
+      "sortOrder": 13
+    },
+    {
+      "group": "ahorro",
+      "name": "Ahorro salud",
+      "sortOrder": 14
+    },
+    {
+      "group": "ahorro",
+      "name": "Ahorro impuestos",
+      "sortOrder": 15
+    },
+    {
+      "group": "ahorro",
+      "name": "CD / plazo fijo",
+      "sortOrder": 16
+    },
+    {
+      "group": "ahorro",
+      "name": "Cuenta de alto rendimiento",
+      "sortOrder": 17
+    },
+    {
+      "group": "ahorro",
+      "name": "401(k) / retiro",
+      "sortOrder": 18
+    },
+    {
+      "group": "ahorro",
+      "name": "IRA / Roth",
+      "sortOrder": 19
+    },
+    {
+      "group": "ahorro",
+      "name": "Inversión índice",
+      "sortOrder": 20
+    },
+    {
+      "group": "ahorro",
+      "name": "ETF",
+      "sortOrder": 21
+    },
+    {
+      "group": "ahorro",
+      "name": "Acciones",
+      "sortOrder": 22
+    },
+    {
+      "group": "ahorro",
+      "name": "Cripto (ahorro)",
+      "sortOrder": 23
+    },
+    {
+      "group": "ahorro",
+      "name": "Fondo viaje",
+      "sortOrder": 24
+    },
+    {
+      "group": "ahorro",
+      "name": "Fondo navideño",
+      "sortOrder": 25
+    },
+    {
+      "group": "ahorro",
+      "name": "Fondo boda",
+      "sortOrder": 26
+    },
+    {
+      "group": "ahorro",
+      "name": "Buffer semanal",
+      "sortOrder": 27
+    },
+    {
+      "group": "ahorro",
+      "name": "Ahorro prop firm",
+      "sortOrder": 28
+    },
+    {
+      "group": "ahorro",
+      "name": "Capital trading",
+      "sortOrder": 29
+    },
+    {
+      "group": "ahorro",
+      "name": "Otro destino",
+      "sortOrder": 30
+    },
+    {
+      "group": "metodo",
+      "name": "ACH",
+      "sortOrder": 8
+    },
+    {
+      "group": "metodo",
+      "name": "Wire / transferencia bancaria",
+      "sortOrder": 9
+    },
+    {
+      "group": "metodo",
+      "name": "Venmo",
+      "sortOrder": 10
+    },
+    {
+      "group": "metodo",
+      "name": "Cash App",
+      "sortOrder": 11
+    },
+    {
+      "group": "metodo",
+      "name": "PayPal",
+      "sortOrder": 12
+    },
+    {
+      "group": "metodo",
+      "name": "Apple Pay",
+      "sortOrder": 13
+    },
+    {
+      "group": "metodo",
+      "name": "Google Pay",
+      "sortOrder": 14
+    },
+    {
+      "group": "metodo",
+      "name": "Cheque",
+      "sortOrder": 15
+    },
+    {
+      "group": "metodo",
+      "name": "Depósito directo",
+      "sortOrder": 16
+    },
+    {
+      "group": "metodo",
+      "name": "Retiro ATM",
+      "sortOrder": 17
+    },
+    {
+      "group": "metodo",
+      "name": "Cargo recurrente",
+      "sortOrder": 18
+    },
+    {
+      "group": "metodo",
+      "name": "Transferencia entre cuentas",
+      "sortOrder": 19
+    },
+    {
+      "group": "metodo",
+      "name": "Cripto (pago)",
+      "sortOrder": 20
     }
   ],
   "debts": [
