@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { fecha } from "./format";
+import { NAV_GROUPS, activeNavLabel, linkIsActive } from "./navGroups";
 import Resumen from "./pages/Resumen";
 import Detalle from "./pages/Detalle";
 import Mes from "./pages/Mes";
@@ -17,23 +18,6 @@ import Cuentas from "./pages/Cuentas";
 import PropFirms from "./pages/PropFirms";
 import Inversiones from "./pages/Inversiones";
 import Balance from "./pages/Balance";
-
-const LINKS = [
-  ["/", "Resumen"],
-  ["/balance", "Balance"],
-  ["/detalle", "Detalle"],
-  ["/mes", "Mes"],
-  ["/cuentas", "Cuentas"],
-  ["/inversiones", "Inversiones"],
-  ["/prop-firms", "Prop firms"],
-  ["/deudas", "Deudas"],
-  ["/presupuesto", "Presupuesto"],
-  ["/categorias", "Categorías"],
-  ["/proximos", "Próximos pagos"],
-  ["/simulador", "Simulador"],
-  ["/anual", "Resumen anual"],
-  ["/ayuda", "Cómo usar"],
-];
 
 function useRoute() {
   const [route, setRoute] = useState(() => window.location.hash.replace(/^#/, "") || "/");
@@ -63,11 +47,6 @@ function pageFor(route) {
   if (route.startsWith("/anual")) return Anual;
   if (route.startsWith("/ayuda")) return Ayuda;
   return Resumen;
-}
-
-function activeLabel(route) {
-  const match = LINKS.find(([href]) => (href === "/" ? route === "/" : route === href || route.startsWith(`${href}/`)));
-  return match?.[1] || "Resumen";
 }
 
 export default function App() {
@@ -121,22 +100,29 @@ export default function App() {
         onClick={() => setNavOpen((open) => !open)}
       >
         <span>Menú</span>
-        <span aria-hidden="true">{navOpen ? "▲" : "▼"} · {activeLabel(route)}</span>
+        <span aria-hidden="true">{navOpen ? "▲" : "▼"} · {activeNavLabel(route)}</span>
       </button>
       <nav id="main-nav" className={navOpen ? "nav is-open" : "nav"} aria-label="Secciones">
-        {LINKS.map(([href, label]) => {
-          const active = href === "/" ? route === "/" : route === href || route.startsWith(`${href}/`);
-          return (
-            <a
-              key={href}
-              className={active ? "active" : ""}
-              href={`#${href}`}
-              aria-current={active ? "page" : undefined}
-            >
-              {label}
-            </a>
-          );
-        })}
+        {NAV_GROUPS.map((group) => (
+          <div className="nav-group" key={group.id}>
+            <p className="nav-group-title">{group.title}</p>
+            <div className="nav-group-links">
+              {group.links.map(([href, label]) => {
+                const active = linkIsActive(href, route);
+                return (
+                  <a
+                    key={href}
+                    className={active ? "active" : ""}
+                    href={`#${href}`}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    {label}
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
       {error ? <div className="error" role="alert">{error}</div> : null}
       {state ? <Page state={state} save={save} route={route} /> : <p className="loading">Cargando el panel…</p>}

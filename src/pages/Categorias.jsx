@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
 import { Edit } from "../ui";
+import { NAV_GROUPS } from "../navGroups";
 
 const GROUPS = [
   ["fijo", "Gastos fijos"],
@@ -14,7 +15,30 @@ export default function Categorias({ state, save }) {
   return (
     <main>
       <h1>Categorías</h1>
-      <p className="sub">Estos nombres alimentan las listas del mes y del presupuesto. Al renombrar, se actualizan los movimientos de ese grupo que usaban el nombre anterior.</p>
+      <p className="sub">
+        Estos nombres alimentan las listas del mes y del presupuesto. Al renombrar, se actualizan los movimientos de ese grupo que usaban el nombre anterior.
+      </p>
+
+      <h2>Páginas del panel</h2>
+      <p className="hint">El menú está agrupado en Flujo, Patrimonio y Herramientas para encontrar cada pantalla más fácil.</p>
+      <div className="cols page-map">
+        {NAV_GROUPS.map((group) => (
+          <section className="col" key={group.id}>
+            <h3>{group.title}</h3>
+            <p className="hint" style={{ marginTop: 0 }}>{group.blurb}</p>
+            <ul className="page-map-list">
+              {group.links.map(([href, label]) => (
+                <li key={href}><a href={`#${href}`}>{label}</a></li>
+              ))}
+            </ul>
+            {group.notes?.map((note) => (
+              <p className="hint" key={note}>{note}</p>
+            ))}
+          </section>
+        ))}
+      </div>
+
+      <h2>Nombres para el ledger</h2>
       <div className="cols">
         {GROUPS.map(([group, title]) => (
           <Column key={group} group={group} title={title} state={state} save={save} />
