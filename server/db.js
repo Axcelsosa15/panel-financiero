@@ -311,4 +311,140 @@ export function loadModel(db, householdId = 1) {
   };
 }
 
+/** Wipe household rows and rewrite from a normalized export-shaped model (replace-all). */
+export function replaceModel(db, model, householdId = 1) {
+  const hid = householdId;
+  db.exec("BEGIN");
+  try {
+    for (const table of [
+      "txn",
+      "manual_payment",
+      "budget_line",
+      "category",
+      "debt",
+      "month",
+      "account",
+      "prop_eval",
+      "investment",
+      "investment_goal",
+      "investment_account",
+      "saving",
+      "settings",
+      "household",
+    ]) {
+      db.prepare(`DELETE FROM ${table} WHERE ${table === "household" ? "id" : "household_id"} = ?`).run(hid);
+    }
+
+    db.prepare("INSERT INTO household (id, name) VALUES (?, ?)").run(model.household.id || hid, model.household.name);
+    db.prepare(`INSERT INTO settings (household_id, month_choice, extra_payment, strategy, window_days, emergency_fund)
+      VALUES (?, ?, ?, ?, ?, ?)`).run(
+      hid,
+      model.settings.monthChoice || "AUTO",
+      model.settings.extraPayment,
+      model.settings.strategy || "Avalancha",
+      model.settings.windowDays || 30,
+      model.settings.emergencyFund,
+    );
+
+    const insertCat = db.prepare("INSERT INTO category (id, household_id, grp, name, sort_order) VALUES (?, ?, ?, ?, ?)");
+    for (const category of model.categories) {
+      insertCat.run(category.id, hid, category.group, category.name, category.sortOrder);
+    }
+
+    const insertDebt = db.prepare(`INSERT INTO debt (
+      id, household_id, name, debt_type, original_balance, current_balance, apr, min_payment, due_day,
+      status, notes, in_collection, collector, collection_date, settlement_offer, settlement_deadline,
+      decision, source_row, sort_order
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const debt of model.debts) {
+      insertDebt.run(
+        debt.id, hid, debt.name, debt.debtType, debt.originalBalance, debt.currentBalance, debt.apr, debt.minPayment,
+        debt.dueDay, debt.status, debt.notes, debt.inCollection, debt.collector, debt.collectionDate,
+        debt.settlementOffer, debt.settlementDeadline, debt.decision, debt.sourceRow, debt.sortOrder,
+      );
+    }
+
+    const insertBudget = db.prepare(`INSERT INTO budget_line (id, household_id, grp, name, monthly_amount, due_day, week, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const line of model.budgetLines) {
+      insertBudget.run(line.id, hid, line.group, line.name, line.monthlyAmount, line.dueDay, line.week ?? null, line.sortOrder);
+    }
+
+    const insertMonth = db.prepare(`INSERT INTO month (id, household_id, label, year, month, kind, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    for (const month of model.months) {
+      insertMonth.run(month.id, hid, month.label, month.year, month.month, month.kind, month.sortOrder);
+    }
+
+    const insertAccount = db.prepare(`INSERT INTO account (id, household_id, name, kind, opening_balance, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?)`);
+    for (const account of model.accounts) {
+      insertAccount.run(account.id, hid, account.name, account.kind, account.openingBalance, account.sortOrder);
+    }
+
+    const insertProp = db.prepare(`INSERT INTO prop_eval (
+      id, household_id, firm_name, label, cost, purchase_date, status, payout_amount, payout_date, notes, sort_order
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const row of model.propEvals) {
+      insertProp.run(
+        row.id, hid, row.firmName, row.label, row.cost, row.purchaseDate, row.status,
+        row.payoutAmount, row.payoutDate, row.notes, row.sortOrder,
+      );
+    }
+
+    const insertInvAcc = db.prepare(`INSERT INTO investment_account (id, household_id, name, notes, sort_order)
+      VALUES (?, ?, ?, ?, ?)`);
+    for (const row of model.investmentAccounts) {
+      insertInvAcc.run(row.id, hid, row.name, row.notes, row.sortOrder);
+    }
+
+    const insertInv = db.prepare(`INSERT INTO investment (
+      id, household_id, name, asset_class, current_value, cost_basis, notes, sort_order, investment_account_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const row of model.investments) {
+      insertInv.run(
+        row.id, hid, row.name, row.assetClass, row.currentValue, row.costBasis,
+        row.notes, row.sortOrder, row.investmentAccountId,
+      );
+    }
+
+    const insertGoal = db.prepare(`INSERT INTO investment_goal (
+      id, household_id, name, target_amount, target_date, investment_account_id, notes, sort_order
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const row of model.investmentGoals) {
+      insertGoal.run(
+        row.id, hid, row.name, row.targetAmount, row.targetDate, row.investmentAccountId, row.notes, row.sortOrder,
+      );
+    }
+
+    const insertSaving = db.prepare(`INSERT INTO saving (id, household_id, name, balance, apr, notes, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    for (const row of model.savings) {
+      insertSaving.run(row.id, hid, row.name, row.balance, row.apr, row.notes, row.sortOrder);
+    }
+
+    const insertTxn = db.prepare(`INSERT INTO txn (
+      id, household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order,
+      account_id, transfer_group_id, transfer_leg
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const txn of model.txns) {
+      insertTxn.run(
+        txn.id, hid, txn.monthId, txn.week, txn.section, txn.name, txn.date, txn.amount,
+        txn.notes, txn.paid, txn.method, txn.sortOrder, txn.accountId, txn.transferGroupId, txn.transferLeg,
+      );
+    }
+
+    const insertPay = db.prepare(`INSERT INTO manual_payment (id, household_id, debt_name, pay_date, amount, notes, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    for (const payment of model.manualPayments) {
+      insertPay.run(payment.id, hid, payment.debtName, payment.date, payment.amount, payment.notes, payment.sortOrder);
+    }
+
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 export const HOUSEHOLD_ID = 1;
