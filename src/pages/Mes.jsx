@@ -5,6 +5,7 @@ import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
+import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
 
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
@@ -104,6 +105,17 @@ export default function Mes({ state, save, route }) {
           );
         })}
         <a className="button" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
+        <button
+          type="button"
+          className="button ghost"
+          onClick={() => {
+            const headers = ["Semana", "Sección", "Fecha", "Nombre", "Monto", "Pagado", "Método", "Notas"];
+            const rows = monthTxnsToRows(ledger);
+            downloadCsv(`mes-${current.label}.csv`, rowsToCsv(headers, rows));
+          }}
+        >
+          Exportar CSV
+        </button>
       </nav>
 
       <section className="stats">

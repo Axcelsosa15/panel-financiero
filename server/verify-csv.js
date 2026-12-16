@@ -1,0 +1,45 @@
+/**
+ * Unit checks for client CSV helpers.
+ */
+import {
+  balanceAccountsToRows,
+  escapeCsvCell,
+  monthTxnsToRows,
+  rowsToCsv,
+} from "../src/csv.js";
+
+const failures = [];
+function check(name, actual, expected) {
+  const ok = Object.is(actual, expected) || JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failures.push(`${name}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  else console.log(`ok  ${name}`);
+}
+
+check("plain", escapeCsvCell("hola"), "hola");
+check("comma", escapeCsvCell("a,b"), '"a,b"');
+check("quote", escapeCsvCell('di"ce'), '"di""ce"');
+check("null", escapeCsvCell(null), "");
+
+const csv = rowsToCsv(["A", "B"], [["1", "x,y"], ["2", null]]);
+check("csv header", csv.split("\n")[0], "A,B");
+check("csv escaped", csv.split("\n")[1], '1,"x,y"');
+check("csv empty cell", csv.split("\n")[2], "2,");
+
+const txns = monthTxnsToRows({
+  transactions: [
+    { week: 1, section: "variable", date: "2026-01-02", name: "Café", amount: 5, notes: "ok", method: "Efectivo" },
+    { week: 1, section: "transferencia", transferGroupId: "g1", name: "move", amount: 10 },
+  ],
+});
+check("skips transfers", txns.length, 1);
+check("txn name", txns[0][3], "Café");
+
+const accounts = balanceAccountsToRows([{ name: "Banco", kind: "banco", balance: 100 }]);
+check("account row", accounts[0], ["Banco", "banco", 100]);
+
+if (failures.length) {
+  console.error("\nCSV checks failed:");
+  for (const line of failures) console.error(`  - ${line}`);
+  process.exit(1);
+}
+console.log("\nAll CSV checks passed.");

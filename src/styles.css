@@ -125,6 +125,16 @@ a { color: var(--blue); }
   font-weight: 600;
   max-width: 62ch;
 }
+.edit-banner-keys {
+  display: inline-block;
+  margin-left: 6px;
+  font-weight: 750;
+  color: var(--blue-deep);
+}
+.is-editing .edit:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
 .edit-banner .ghost {
   min-height: 40px;
   font-weight: 700;
