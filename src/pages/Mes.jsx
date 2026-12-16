@@ -97,13 +97,15 @@ export default function Mes({ state, save, route }) {
                     ) : null}
                     <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
                     <Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />
-                    <span className={txn.control.startsWith("Semana") ? "pill ok" : txn.control ? "pill warn" : "muted"}>
-                      {txn.control || ""}
-                      {txn.control.startsWith("Va en Semana") ? (
-                        <button className="ghost" type="button" onClick={() => save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}>Mover</button>
-                      ) : null}
-                    </span>
-                    <button className="danger" type="button" onClick={() => { if (window.confirm("¿Quitar este movimiento?")) save(() => api.deleteTxn(txn.id)); }}>Quitar</button>
+                    {txn.control ? (
+                      <span className={txn.control.startsWith("Semana") ? "pill ok" : "pill warn"}>
+                        {txn.control}
+                      </span>
+                    ) : <span className="muted" />}
+                    {txn.control?.startsWith("Va en Semana") ? (
+                      <button className="ghost txn-action" type="button" onClick={() => save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}>Mover</button>
+                    ) : null}
+                    <button className="danger txn-action" type="button" onClick={() => { if (window.confirm("¿Quitar este movimiento?")) save(() => api.deleteTxn(txn.id)); }}>Quitar</button>
                   </div>
                 ))}
                 {rows.length > 0 ? <button className="ghost" type="button" onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}>Agregar</button> : null}

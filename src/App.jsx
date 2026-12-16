@@ -68,6 +68,15 @@ export default function App() {
     setNavOpen(false);
   }, [route]);
 
+  useEffect(() => {
+    if (!navOpen) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape") setNavOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navOpen]);
+
   async function save(action) {
     setBusy(true);
     setError("");
@@ -99,8 +108,10 @@ export default function App() {
         aria-controls="main-nav"
         onClick={() => setNavOpen((open) => !open)}
       >
-        <span>Menú</span>
-        <span aria-hidden="true">{navOpen ? "▲" : "▼"} · {activeNavLabel(route)}</span>
+        <span>{navOpen ? "Cerrar menú" : "Menú"}</span>
+        <span className="nav-toggle-meta" aria-hidden="true">
+          {navOpen ? "▲" : "▼"} · {activeNavLabel(route)}
+        </span>
       </button>
       <nav id="main-nav" className={navOpen ? "nav is-open" : "nav"} aria-label="Secciones">
         {NAV_GROUPS.map((group) => (
@@ -123,6 +134,15 @@ export default function App() {
             </div>
           </div>
         ))}
+        {navOpen ? (
+          <button
+            type="button"
+            className="nav-close ghost"
+            onClick={() => setNavOpen(false)}
+          >
+            Cerrar
+          </button>
+        ) : null}
       </nav>
       {error ? <div className="error" role="alert">{error}</div> : null}
       {state ? <Page state={state} save={save} route={route} /> : <p className="loading">Cargando el panel…</p>}

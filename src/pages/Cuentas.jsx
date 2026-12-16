@@ -71,7 +71,7 @@ export default function Cuentas({ state, save }) {
       {accounts.length === 0 ? (
         <p className="hint">Todavía no hay cuentas. Agrega Banco o Efectivo para registrar transferencias.</p>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap table-cards">
           <table>
             <thead>
               <tr>
@@ -85,10 +85,10 @@ export default function Cuentas({ state, save }) {
             <tbody>
               {accounts.map((account) => (
                 <tr key={account.id}>
-                  <td className="name">
+                  <td className="name" data-label="Cuenta">
                     <Edit label={`Nombre de ${account.name}`} value={account.name} onSave={(value) => save(() => api.patchAccount(account.id, { name: value }))} />
                   </td>
-                  <td>
+                  <td data-label="Tipo">
                     <select
                       className="edit"
                       aria-label={`Tipo de ${account.name}`}
@@ -98,7 +98,7 @@ export default function Cuentas({ state, save }) {
                       {KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                   </td>
-                  <td>
+                  <td data-label="Saldo inicial">
                     <Edit
                       kind="number"
                       label={`Saldo inicial de ${account.name}`}
@@ -106,8 +106,8 @@ export default function Cuentas({ state, save }) {
                       onSave={(value) => save(() => api.patchAccount(account.id, { openingBalance: value }))}
                     />
                   </td>
-                  <td className="num calc">{money(account.balance)}</td>
-                  <td>
+                  <td className="num calc" data-label="Saldo actual">{money(account.balance)}</td>
+                  <td data-label="">
                     <button
                       className="danger"
                       type="button"
@@ -167,7 +167,7 @@ export default function Cuentas({ state, save }) {
       {transfers.length === 0 ? (
         <p className="hint">No hay transferencias todavía.</p>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap table-cards">
           <table>
             <thead>
               <tr>
@@ -182,12 +182,12 @@ export default function Cuentas({ state, save }) {
             <tbody>
               {transfers.map((transfer) => (
                 <tr key={transfer.groupId}>
-                  <td>{transfer.date || "—"}</td>
-                  <td>{transfer.fromName}</td>
-                  <td>{transfer.toName}</td>
-                  <td className="num">{money(transfer.amount)}</td>
-                  <td className="muted">{transfer.notes || ""}</td>
-                  <td>
+                  <td data-label="Fecha">{transfer.date || "—"}</td>
+                  <td data-label="Desde">{transfer.fromName}</td>
+                  <td data-label="Hacia">{transfer.toName}</td>
+                  <td className="num" data-label="Monto">{money(transfer.amount)}</td>
+                  <td className="muted" data-label="Notas">{transfer.notes || ""}</td>
+                  <td data-label="">
                     <button
                       className="danger"
                       type="button"

@@ -26,7 +26,7 @@ export default function Deudas({ state, save }) {
         <input className="edit grow" aria-label="Nombre de la deuda nueva" placeholder="Nueva deuda" value={name} onChange={(event) => setName(event.target.value)} />
         <button type="submit">Agregar deuda</button>
       </form>
-      <div className="table-wrap">
+      <div className="table-wrap table-cards">
         <table>
           <thead>
             <tr>
@@ -44,27 +44,27 @@ export default function Deudas({ state, save }) {
           <tbody>
             {debts.rows.map((debt) => (
               <tr key={debt.id} className={debt.incomplete ? "missing" : ""}>
-                <td className="name"><Edit label={`Nombre de ${debt.name}`} value={debt.name} onSave={(value) => save(() => api.patchDebt(debt.id, { name: value }))} /></td>
-                <td><Edit kind="number" label={`Balance actual de ${debt.name}`} value={debt.currentBalance} onSave={(value) => save(() => api.patchDebt(debt.id, { currentBalance: value }))} /></td>
-                <td><Edit label={`APR de ${debt.name}`} value={aprInput(debt.apr)} onSave={(value) => save(() => api.patchDebt(debt.id, { apr: value == null || value === "" ? null : Number(String(value).replace(",", ".")) / 100 }))} /></td>
-                <td><Edit kind="number" label={`Pago mínimo de ${debt.name}`} value={debt.minPayment} onSave={(value) => save(() => api.patchDebt(debt.id, { minPayment: value }))} /></td>
-                <td><Edit kind="number" label={`Día límite de ${debt.name}`} value={debt.dueDay} onSave={(value) => save(() => api.patchDebt(debt.id, { dueDay: value }))} /></td>
-                <td className="num calc">{money(debt.paymentThisMonth)}</td>
-                <td className="num calc">{money(debt.totalPaid)}</td>
-                <td className={debt.paymentStatus === "Pagado ✓" ? "ok-text" : ""}>{debt.paymentStatus || "—"}</td>
-                <td><button className="danger" type="button" onClick={() => { if (window.confirm(`¿Eliminar ${debt.name}? Los movimientos se quedan.`)) save(() => api.deleteDebt(debt.id)); }}>Quitar</button></td>
+                <td className="name" data-label="Acreedor"><Edit label={`Nombre de ${debt.name}`} value={debt.name} onSave={(value) => save(() => api.patchDebt(debt.id, { name: value }))} /></td>
+                <td data-label="Balance actual"><Edit kind="number" label={`Balance actual de ${debt.name}`} value={debt.currentBalance} onSave={(value) => save(() => api.patchDebt(debt.id, { currentBalance: value }))} /></td>
+                <td data-label="APR %"><Edit label={`APR de ${debt.name}`} value={aprInput(debt.apr)} onSave={(value) => save(() => api.patchDebt(debt.id, { apr: value == null || value === "" ? null : Number(String(value).replace(",", ".")) / 100 }))} /></td>
+                <td data-label="Pago mínimo"><Edit kind="number" label={`Pago mínimo de ${debt.name}`} value={debt.minPayment} onSave={(value) => save(() => api.patchDebt(debt.id, { minPayment: value }))} /></td>
+                <td data-label="Día límite"><Edit kind="number" label={`Día límite de ${debt.name}`} value={debt.dueDay} onSave={(value) => save(() => api.patchDebt(debt.id, { dueDay: value }))} /></td>
+                <td className="num calc" data-label="Pago este mes">{money(debt.paymentThisMonth)}</td>
+                <td className="num calc" data-label="Total pagado">{money(debt.totalPaid)}</td>
+                <td className={debt.paymentStatus === "Pagado ✓" ? "ok-text" : ""} data-label="Estado">{debt.paymentStatus || "—"}</td>
+                <td data-label=""><button className="danger" type="button" onClick={() => { if (window.confirm(`¿Eliminar ${debt.name}? Los movimientos se quedan.`)) save(() => api.deleteDebt(debt.id)); }}>Quitar</button></td>
               </tr>
             ))}
-            <tr>
-              <td><strong>Total</strong></td>
-              <td className="num">{money(debts.totalBalance)}</td>
-              <td className="num">{pct(debts.weightedApr, 1)}</td>
-              <td className="num">{money(debts.totalMin)}</td>
-              <td></td>
-              <td className="num">{money(debts.paymentThisMonth)}</td>
-              <td className="num">{money(debts.totalPaid)}</td>
-              <td></td>
-              <td></td>
+            <tr className="table-total">
+              <td data-label=""><strong>Total</strong></td>
+              <td className="num" data-label="Balance">{money(debts.totalBalance)}</td>
+              <td className="num" data-label="APR">{pct(debts.weightedApr, 1)}</td>
+              <td className="num" data-label="Mínimo">{money(debts.totalMin)}</td>
+              <td data-label=""></td>
+              <td className="num" data-label="Pago mes">{money(debts.paymentThisMonth)}</td>
+              <td className="num" data-label="Total pagado">{money(debts.totalPaid)}</td>
+              <td data-label=""></td>
+              <td data-label=""></td>
             </tr>
           </tbody>
         </table>
