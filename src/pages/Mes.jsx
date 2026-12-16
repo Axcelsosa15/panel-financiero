@@ -6,16 +6,7 @@ import { SECTIONS, LEDGER_MARK_LABEL, resolveMonth, sectionOptions } from "../le
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
-import {
-  mesDoubleCountConfirmMessage,
-  nameHasCardPurchase,
-  nameHasDebtPayoffTxn,
-  nameHasManualPayment,
-} from "../../server/validation.js";
-import {
-  cardPurchaseConfirmMessage,
-  debtPayoffAfterCardConfirmMessage,
-} from "../../server/ledgerRules.js";
+import { confirmLedgerName } from "../ledgerConfirm.js";
 
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
@@ -52,25 +43,15 @@ export default function Mes({ state, save, route }) {
   const cardRisks = state.debts?.cardPurchasePayoffRisks || [];
   const transferRisks = state.debts?.transferPayoffRisks || [];
 
-  async function confirmLedgerName(next, section, accountId) {
-    const name = String(next || "").trim();
-    if (!name) return true;
-    const account = accounts.find((row) => row.id === Number(accountId));
-    const isCardExpense = account?.kind === "tarjeta" && (section === "fijo" || section === "variable");
-    if (isCardExpense) {
-      if (nameHasDebtPayoffTxn(allTxns, name, accounts) || nameHasManualPayment(state.manualPayments, name)) {
-        if (!window.confirm(cardPurchaseConfirmMessage(name))) return false;
-      }
-      return true;
-    }
-    if (section === "deuda" && nameHasCardPurchase(allTxns, name, accounts)) {
-      if (!window.confirm(debtPayoffAfterCardConfirmMessage(name))) return false;
-      return true;
-    }
-    if (nameHasManualPayment(state.manualPayments, name)) {
-      if (!window.confirm(mesDoubleCountConfirmMessage(name))) return false;
-    }
-    return true;
+  async function guardLedgerName(next, section, accountId) {
+    return confirmLedgerName({
+      next,
+      section,
+      accountId,
+      txns: allTxns,
+      accounts,
+      manualPayments: state.manualPayments,
+    });
   }
 
   async function createAndOpenMonth(event) {
@@ -296,7 +277,7 @@ export default function Mes({ state, save, route }) {
                             value={txn.name}
                             onSave={async (value) => {
                               const next = String(value || "").trim();
-                              if (!(await confirmLedgerName(next, section.id, txn.accountId))) {
+                              if (!(await guardLedgerName(next, section.id, txn.accountId))) {
                                 throw new Error("cancelado");
                               }
                               await save(() => api.patchTxn(txn.id, { name: value }));
@@ -313,7 +294,7 @@ export default function Mes({ state, save, route }) {
                             value={txn.accountId ?? ""}
                             onChange={async (event) => {
                               const accountId = event.target.value === "" ? null : Number(event.target.value);
-                              if (txn.name && !(await confirmLedgerName(txn.name, section.id, accountId))) {
+                              if (txn.name && !(await guardLedgerName(txn.name, section.id, accountId))) {
                                 event.target.value = txn.accountId ?? "";
                                 return;
                               }
