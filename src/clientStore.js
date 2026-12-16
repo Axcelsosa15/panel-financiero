@@ -1,8 +1,10 @@
 /**
  * Client-side model + CRUD for GitHub Pages (static hosting).
  * Same finance math as the Node server; persists in localStorage.
+ * First visit / reset → empty household (categories + 12 plan months).
+ * Personal workbook goldens live in server/seed-data.json for SQLite tests only.
  */
-import seed from "../server/seed-data.json" with { type: "json" };
+import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
@@ -62,7 +64,8 @@ function nextId(rows) {
   return max + 1;
 }
 
-function seedToModel(data) {
+/** Build a client model from seed/fixture JSON (also used by verify* with the golden workbook). */
+export function seedToModel(data) {
   const household = { id: HOUSEHOLD_ID, name: data.settings.householdName || "Mi hogar" };
   const settings = {
     monthChoice: data.settings.monthChoice || "AUTO",
@@ -194,9 +197,9 @@ function loadModel() {
       }
     }
   } catch {
-    // Fall through to seed.
+    // Fall through to empty household.
   }
-  const model = seedToModel(seed);
+  const model = seedToModel(initialData());
   persist(model);
   return model;
 }
@@ -291,8 +294,9 @@ export const clientApi = {
     return Promise.resolve(statePayload(model));
   },
 
+  /** Reset Pages storage to an empty household (not the personal golden fixture). */
   resetToSeed() {
-    const model = seedToModel(seed);
+    const model = seedToModel(initialData());
     persist(model);
     return statePayload(model);
   },

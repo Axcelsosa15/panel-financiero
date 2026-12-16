@@ -18,9 +18,10 @@ Tras activar Pages, la URL típica es:
 
 Ahí se abre el **panel completo** (Resumen, Detalle, Mes, Deudas, Presupuesto, Mi cheque, Categorías, Ajustes, Próximos, Simulador, Anual, Cómo usar):
 
-- Primera visita: semilla del libro (`server/seed-data.json`) — total pagado **$845**, libre de deudas **Jun-2029**
+- Primera visita: **hogar vacío** (categorías + 12 meses de plan) — sin libro personal. Empezar en Resumen o importar JSON en Cómo usar
 - Campos amarillos editables; los cambios se guardan en **localStorage** de ese navegador
 - Sin auth y sin servidor Node en Pages (la lógica de `finance.js` corre en el cliente)
+- La semilla del libro (`server/seed-data.json`, total pagado **$845** / libre **Jun-2029**) queda como fixture de pruebas y arranque SQLite local
 
 **Activar una vez / Enable once:** repo → **Settings → Pages → Build and deployment → Source: GitHub Actions**. El workflow `.github/workflows/pages.yml` hace `npm run build:pages` (base `/panel-financiero/`) y publica `dist/` al hacer push a `main` (o *workflow_dispatch*). Si la URL sigue en 404, falta ese paso o la aprobación del environment `github-pages`.
 
@@ -99,9 +100,9 @@ Las pruebas usan el 16 de diciembre de 2026 y tienen que dar:
 - total pagado histórico: $845
 - libre de deudas con avalancha: Jun-2029
 
-`npm test` usa SQLite. `npm run test:client` usa la misma semilla en memoria (camino de GitHub Pages).
+`npm test` usa SQLite con la semilla del libro. `npm run test:client` comprueba esa fixture en memoria y el hogar vacío de primera visita en Pages.
 
-Para volver a esa semilla en local: detén la app, borra `data/panel.db` y vuelve a arrancar. En Pages: **Cómo usar → Restaurar semilla** (o borra el localStorage del sitio).
+Para volver a la semilla del libro en local: detén la app, borra `data/panel.db` y vuelve a arrancar. En Pages: **Cómo usar → Empezar de cero** (hogar vacío) o borra el localStorage del sitio; para restaurar datos usa **Importar JSON**.
 
 Desde Cómo usar se descarga Excel o JSON, y se puede **importar** un JSON del mismo formato (con «Reemplazar todo» + confirmación).
 
