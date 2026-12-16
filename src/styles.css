@@ -1,23 +1,31 @@
 :root {
-  /* Semantic design tokens (source of truth) */
-  --background: #F5F7FA;
+  /*
+   * Tower ops palette — cool slate surfaces + teal signal.
+   * Light, readable, sparse. Not purple, not cream/terracotta, not broadsheet.
+   */
+  --background: #F0F4F5;
   --surface: #FFFFFF;
-  --surface-secondary: #EEF2F6;
-  --border: #DCE3EB;
-  --text-primary: #142238;
-  --text-secondary: #475569;
-  --primary: #1D4ED8;
-  --primary-hover: #1E40AF;
-  --primary-subtle: #EFF6FF;
+  --surface-secondary: #E6EEF0;
+  --border: #C9D6DB;
+  --text-primary: #0F1C24;
+  --text-secondary: #4A5D68;
+  --primary: #0F766E;
+  --primary-hover: #0D5F59;
+  --primary-subtle: #E6F5F3;
   --positive: #047857;
   --positive-bg: #ECFDF5;
   --negative: #B42318;
   --negative-bg: #FEF3F2;
-  --warning: #9A3412;
-  --warning-bg: #FFF7ED;
-  --editable: #FFF4C2;
-  --editable-text: #513B08;
-  --editable-border: #967212;
+  --warning: #A16207;
+  --warning-bg: #FFFBEB;
+  --editable: #FEF3C7;
+  --editable-text: #422006;
+  --editable-border: #B45309;
+  /* Chart / secondary accent (cyan signal, distinct from primary teal) */
+  --accent: #155E75;
+  --savings: #0891B2;
+  --ink-rgb: 15, 28, 36;
+  --primary-rgb: 15, 118, 110;
 
   /* Legacy aliases → semantic tokens */
   --ink: var(--text-primary);
@@ -41,8 +49,8 @@
   --yellow-ink: var(--editable-text);
   --yellow-edge: var(--editable-border);
   --white: var(--surface);
-  --shadow: 0 1px 2px rgba(20, 34, 56, 0.035), 0 6px 18px rgba(20, 34, 56, 0.045);
-  --shadow-soft: 0 1px 2px rgba(20, 34, 56, 0.03);
+  --shadow: 0 1px 2px rgba(var(--ink-rgb), 0.04), 0 6px 16px rgba(var(--ink-rgb), 0.05);
+  --shadow-soft: 0 1px 2px rgba(var(--ink-rgb), 0.03);
   --radius: 12px;
   --radius-sm: 8px;
   --font-sans: "Source Sans 3", "Segoe UI", "Liberation Sans", sans-serif;
@@ -1273,7 +1281,7 @@ tr.missing td { background: var(--editable); }
     left: 0;
     z-index: 1;
     background: var(--surface);
-    box-shadow: 4px 0 8px rgba(20, 34, 56, 0.06);
+    box-shadow: 4px 0 8px rgba(var(--ink-rgb), 0.06);
   }
   .table-wrap table th:first-child { background: var(--primary-subtle); z-index: 2; }
   .table-wrap table tr.missing td:first-child { background: var(--editable); }
@@ -1760,7 +1768,7 @@ details.block[open] summary { margin-bottom: 8px; }
     margin: 0;
     padding: 0;
     border: 0;
-    background: rgba(15, 77, 104, 0.28);
+    background: rgba(var(--primary-rgb), 0.28);
     cursor: pointer;
   }
   .side-panel,
@@ -1782,7 +1790,7 @@ details.block[open] summary { margin-bottom: 8px; }
       max(14px, env(safe-area-inset-left, 0px));
     border-radius: 0 var(--radius) var(--radius) 0;
     border-left: 3px solid var(--primary);
-    box-shadow: 6px 0 22px rgba(20, 34, 56, 0.12);
+    box-shadow: 6px 0 22px rgba(var(--ink-rgb), 0.12);
     overflow-x: hidden;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
@@ -1862,7 +1870,7 @@ details.block[open] summary { margin-bottom: 8px; }
     border-radius: 0;
     background: var(--surface);
     overflow: hidden;
-    box-shadow: 0 -6px 16px rgba(15, 77, 104, 0.08);
+    box-shadow: 0 -6px 16px rgba(var(--primary-rgb), 0.08);
   }
   .side-panel.is-rail .side-conexiones {
     display: block;
@@ -1941,7 +1949,7 @@ details.block[open] summary { margin-bottom: 8px; }
     margin: auto -14px 0;
     margin-left: calc(-1 * max(14px, env(safe-area-inset-left, 0px)));
     border-radius: 0;
-    box-shadow: 0 -6px 16px rgba(15, 77, 104, 0.08);
+    box-shadow: 0 -6px 16px rgba(var(--primary-rgb), 0.08);
   }
   .side-conexiones {
     flex: 0 0 auto;
@@ -2407,7 +2415,7 @@ kbd.kbd {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  box-shadow: var(--shadow), 0 24px 48px rgba(20, 34, 56, 0.12);
+  box-shadow: var(--shadow), 0 24px 48px rgba(var(--ink-rgb), 0.12);
   overflow: hidden;
   animation: cmd-in 140ms ease-out;
 }
