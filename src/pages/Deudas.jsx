@@ -52,7 +52,7 @@ export default function Deudas({ state, save }) {
           <div className="ops-value">{pct(debts.weightedApr, 1)}</div>
           <div className="ops-meta">Mayor: {debts.highest?.name || "—"}</div>
         </article>
-        <article className="ops-cell ops-warn">
+        <article className="ops-cell">
           <div className="ops-label">Interés / mes</div>
           <div className="ops-value">{money(debts.interestMonth)}</div>
           <div className="ops-meta">Quema por APR</div>
@@ -76,9 +76,9 @@ export default function Deudas({ state, save }) {
 
       <section className="traffic-board" aria-label="Estado de pagos">
         <span className="traffic-chip traffic-ok">Pagado {traffic.paid}</span>
-        <span className="traffic-chip traffic-warn">Pendiente {traffic.pending}</span>
+        <span className={`traffic-chip ${traffic.pending ? "traffic-warning" : ""}`}>Pendiente {traffic.pending}</span>
         <span className="traffic-chip">Parcial {traffic.partial}</span>
-        <span className="traffic-chip">Liquidada {traffic.liquidated}</span>
+        <span className={`traffic-chip ${traffic.liquidated ? "traffic-ok" : ""}`}>Liquidada {traffic.liquidated}</span>
         <span className={`traffic-chip ${traffic.collection ? "traffic-warn" : ""}`}>Colección {traffic.collection}</span>
       </section>
 
@@ -122,7 +122,20 @@ export default function Deudas({ state, save }) {
                 <td data-label="Día"><Edit kind="number" label={`Día de ${debt.name}`} value={debt.dueDay} onSave={(value) => save(() => api.patchDebt(debt.id, { dueDay: value }))} /></td>
                 <td className="num calc" data-label="Este mes">{money(debt.paymentThisMonth)}</td>
                 <td className="num calc" data-label="Pagado">{money(debt.totalPaid)}</td>
-                <td className={debt.paymentStatus === "Pagado ✓" ? "ok-text" : ""} data-label="Estado">{debt.paymentStatus || "—"}</td>
+                <td
+                  className={
+                    debt.paymentStatus === "Pagado ✓" || debt.paymentStatus === "Liquidada"
+                      ? "ok-text"
+                      : debt.inCollection === "Sí" || debt.inCollection === "Si"
+                        ? "warn-text"
+                        : debt.paymentStatus === "Pendiente" || debt.paymentStatus === "Pago parcial"
+                          ? "caution-text"
+                          : ""
+                  }
+                  data-label="Estado"
+                >
+                  {debt.paymentStatus || "—"}
+                </td>
                 <td data-label=""><button className="danger" type="button" onClick={() => { if (window.confirm(`¿Eliminar ${debt.name}? Los movimientos se quedan.`)) save(() => api.deleteDebt(debt.id)); }}>Quitar</button></td>
               </tr>
             ))}

@@ -1,13 +1,14 @@
 import { api } from "../api";
 import { moneyWhole, pct } from "../format";
 import { Legend, LineChart } from "../ui";
+import { themeColors } from "../themeColors";
 
 export default function Resumen({ state, save }) {
   const dash = state.dashboard;
   const label = state.activeMonth?.label || "sin mes";
   const flowSeries = [
-    { name: "Ingreso", color: "#1a6f93", values: state.annual.rows.map((row) => row.ingreso) },
-    { name: "Flujo neto", color: "#d36b2c", values: state.annual.rows.map((row) => row.flow) },
+    { name: "Ingreso", color: themeColors.primary, values: state.annual.rows.map((row) => row.ingreso) },
+    { name: "Flujo neto", color: themeColors.accent, values: state.annual.rows.map((row) => row.flow) },
   ];
   const alertWarn = state.alerts.filter((alert) => alert.count > 0).length;
   const alertOk = state.alerts.length - alertWarn;

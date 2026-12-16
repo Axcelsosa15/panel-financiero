@@ -77,7 +77,7 @@ export default function Proximos({ state, save }) {
           <div className="ops-value">{money(upcoming.sumAll)}</div>
           <div className="ops-meta">{upcoming.rows.length} concepto(s)</div>
         </article>
-        <article className={`ops-cell ${pending ? "ops-warn" : "ops-good"}`}>
+        <article className={`ops-cell ${pending ? "ops-caution" : "ops-good"}`}>
           <div className="ops-label">Pendientes</div>
           <div className="ops-value">{pending}</div>
           <div className="ops-meta">Pagados {paid}</div>
@@ -86,7 +86,7 @@ export default function Proximos({ state, save }) {
 
       <section className="traffic-board" aria-label="Estado de próximos">
         <span className="traffic-chip traffic-ok">Pagado {paid}</span>
-        <span className={`traffic-chip ${pending ? "traffic-warn" : ""}`}>Pendiente {pending}</span>
+        <span className={`traffic-chip ${pending ? "traffic-warning" : ""}`}>Pendiente {pending}</span>
         <span className="traffic-chip">Ventana {state.settings.windowDays}d</span>
         <span className="traffic-chip">7d · {upcoming.count7}</span>
         <span className="traffic-chip">15d · {upcoming.count15}</span>
@@ -203,7 +203,16 @@ export default function Proximos({ state, save }) {
                     onSave={(value) => save(() => patchUpcoming(row, { amount: value }))}
                   />
                 </td>
-                <td className={row.status === "Pagado ✓" ? "ok-text" : ""} data-label="Estado">
+                <td
+                  className={
+                    row.status === "Pagado ✓"
+                      ? "ok-text"
+                      : row.status === "Pendiente" || row.status === "Pago parcial"
+                        ? "caution-text"
+                        : ""
+                  }
+                  data-label="Estado"
+                >
                   {row.status}
                 </td>
                 <td data-label="">

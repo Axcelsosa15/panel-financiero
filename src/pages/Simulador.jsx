@@ -2,13 +2,14 @@ import { useState } from "react";
 import { api } from "../api";
 import { money, moneyWhole, pct } from "../format";
 import { Legend, LineChart } from "../ui";
+import { themeColors } from "../themeColors";
 
 export default function Simulador({ state, save }) {
   const sim = state.simulator;
   const [open, setOpen] = useState(false);
   const series = [
-    { name: "Deuda total (estrategia)", color: "#1a6f93", values: sim.chart.map((point) => point.strategy) },
-    { name: "Deuda total (solo mínimo)", color: "#c4503a", dash: "6 4", values: sim.chart.map((point) => point.minimum) },
+    { name: "Deuda total (estrategia)", color: themeColors.primary, values: sim.chart.map((point) => point.strategy) },
+    { name: "Deuda total (solo mínimo)", color: themeColors.accent, dash: "6 4", values: sim.chart.map((point) => point.minimum) },
   ];
   const shown = open ? sim.projection : sim.projection.slice(0, 12);
   return (

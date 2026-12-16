@@ -1,6 +1,7 @@
 import { money, moneyWhole } from "../format";
 import EmptyState from "../EmptyState";
 import { Legend, LineChart, Sparkline } from "../ui";
+import { themeColors } from "../themeColors";
 import {
   balanceAccountsToRows,
   balanceInvestmentsToRows,
@@ -47,24 +48,24 @@ export default function Balance({ state }) {
   const kindTotals = groupAccountsByKind(accounts);
 
   const parts = [
-    { id: "liquid", label: "Líquido", value: Math.max(0, Number(bal.liquid) || 0), color: "#176485" },
-    { id: "inv", label: "Inversiones", value: Math.max(0, Number(bal.investments) || 0), color: "#1a7344" },
-    { id: "save", label: "Ahorros", value: Math.max(0, Number(bal.savings) || 0), color: "#0f6b5c" },
-    { id: "debt", label: "Deudas", value: Math.max(0, Number(bal.debts) || 0), color: "#8f2f12" },
+    { id: "liquid", label: "Líquido", value: Math.max(0, Number(bal.liquid) || 0), color: themeColors.primary },
+    { id: "inv", label: "Inversiones", value: Math.max(0, Number(bal.investments) || 0), color: themeColors.positive },
+    { id: "save", label: "Ahorros", value: Math.max(0, Number(bal.savings) || 0), color: themeColors.savings },
+    { id: "debt", label: "Deudas", value: Math.max(0, Number(bal.debts) || 0), color: themeColors.negative },
   ];
   const compositionTotal = parts.reduce((sum, part) => sum + part.value, 0);
 
   const annualRows = state.annual?.rows || [];
   const flowSeries = [
-    { name: "Flujo neto", color: "#176485", values: annualRows.map((row) => row.flow) },
-    { name: "Flujo acumulado", color: "#d36b2c", values: annualRows.map((row) => row.cumulative) },
+    { name: "Flujo neto", color: themeColors.primary, values: annualRows.map((row) => row.flow) },
+    { name: "Flujo acumulado", color: themeColors.accent, values: annualRows.map((row) => row.cumulative) },
   ];
   const flowLabels = annualRows.map((row) => String(row.label || "").slice(0, 3));
   const debtChart = (state.simulator?.chart || []).slice(0, 25);
   const debtSeries = debtChart.length > 1
     ? [
-      { name: "Estrategia", color: "#176485", values: debtChart.map((point) => point.strategy) },
-      { name: "Solo mínimo", color: "#c4503a", dash: "6 4", values: debtChart.map((point) => point.minimum) },
+      { name: "Estrategia", color: themeColors.primary, values: debtChart.map((point) => point.strategy) },
+      { name: "Solo mínimo", color: themeColors.accent, dash: "6 4", values: debtChart.map((point) => point.minimum) },
     ]
     : [];
   const flowSpark = annualRows.map((row) => row.flow);
@@ -130,7 +131,7 @@ export default function Balance({ state }) {
             Líq + inv + ahorros − deudas
             {flowSpark.length > 1 ? (
               <span className="kpi-spark">
-                <Sparkline values={flowSpark} color="#176485" label="Flujo neto por mes" />
+                <Sparkline values={flowSpark} color={themeColors.primary} label="Flujo neto por mes" />
               </span>
             ) : null}
           </div>
@@ -150,14 +151,14 @@ export default function Balance({ state }) {
           <div className="ops-value">{money(bal.savings)}</div>
           <div className="ops-meta"><a href="#/equity">Equity · yield</a></div>
         </article>
-        <article className="ops-cell ops-warn">
+        <article className="ops-cell">
           <div className="ops-label">Deudas</div>
           <div className="ops-value">{money(bal.debts)}</div>
           <div className="ops-meta">
             <a href="#/deudas">Detalle</a>
             {debtSpark.length > 1 ? (
               <span className="kpi-spark">
-                <Sparkline values={debtSpark} color="#8f2f12" label="Tendencia de deuda (estrategia)" />
+                <Sparkline values={debtSpark} color={themeColors.primary} label="Tendencia de deuda (estrategia)" />
               </span>
             ) : null}
           </div>
@@ -176,7 +177,7 @@ export default function Balance({ state }) {
         <span className="traffic-chip">Cuentas {accounts.length}</span>
         <span className="traffic-chip">Posiciones {investments.length}</span>
         <span className="traffic-chip">Ahorros {savingsRows.length}</span>
-        <span className={`traffic-chip ${debts.length ? "traffic-warn" : "traffic-ok"}`}>Deudas {debts.length}</span>
+        <span className="traffic-chip">Deudas {debts.length}</span>
         {bal.withoutAccount ? <span className="traffic-chip traffic-warn">Sin cuenta {bal.withoutAccount}</span> : null}
       </section>
 

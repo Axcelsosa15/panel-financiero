@@ -1,11 +1,12 @@
 import { money, pct } from "../format";
 import { Legend, LineChart } from "../ui";
+import { themeColors } from "../themeColors";
 
 export default function Anual({ state }) {
   const annual = state.annual;
   const series = [
-    { name: "Ingreso", color: "#1a6f93", values: annual.rows.map((row) => row.ingreso) },
-    { name: "Flujo neto", color: "#d36b2c", values: annual.rows.map((row) => row.flow) },
+    { name: "Ingreso", color: themeColors.primary, values: annual.rows.map((row) => row.ingreso) },
+    { name: "Flujo neto", color: themeColors.accent, values: annual.rows.map((row) => row.flow) },
   ];
   const withData = annual.rows.filter((row) => row.hasData).length;
   const savingsRate = annual.average.ingreso ? pct(annual.average.ahorro / annual.average.ingreso, 1) : "—";
