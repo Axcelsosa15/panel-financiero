@@ -118,7 +118,7 @@ export default function Deudas({ state, save }) {
       <header className="tower-head">
         <div>
           <p className="tower-eyebrow">Pasivos · torre</p>
-          <h1>Deudas</h1>
+          <h1>Pasivos</h1>
         </div>
         <p className="sub tower-brief">
           Balance, APR y pagos · pagado <strong>{money(debts.totalPaid)}</strong>

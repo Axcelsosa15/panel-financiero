@@ -125,7 +125,7 @@ function obligations(state) {
 
   for (const line of state.budget.fijo.lines) {
     if (debts.has(line.name)) {
-      warnings.push(line.name + " (también en Deudas, se excluye el fijo)");
+      warnings.push(line.name + " (también en Pasivos, se excluye el fijo)");
       continue;
     }
     if (!(line.monthlyAmount > 0) || !line.name) {

@@ -17,11 +17,11 @@ export default function Simulador({ state, save }) {
     <main className="tower simulador-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Herramientas · torre</p>
+          <p className="tower-eyebrow">Laboratorio · torre</p>
           <h1>Simulador</h1>
-          <a href="#/cheque">Comparar un pago único en Mi cheque</a>
+          <a href="#/cheque">Comparar un pago único en Mi nómina</a>
         </div>
-        <p className="sub tower-brief">Desde Deudas · arranca el mes siguiente</p>
+        <p className="sub tower-brief">Desde Pasivos · arranca el mes siguiente</p>
       </header>
       <div className="month-row herramientas-controls">
         <label className="herramientas-field">
@@ -81,9 +81,9 @@ export default function Simulador({ state, save }) {
       {sim.count === 0 ? (
         <EmptyState
           title="Nada que simular"
-          body="Necesitas deudas con balance. Completa acreedores en Deudas y vuelve."
+          body="Necesitas deudas con balance. Completa acreedores en Pasivos y vuelve."
           actionHref="#/deudas"
-          actionLabel="Ir a Deudas"
+          actionLabel="Ir a Pasivos"
           secondaryHref="#/presupuesto"
           secondaryLabel="Ir a Presupuesto"
         />

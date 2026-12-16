@@ -1,6 +1,6 @@
 /**
  * Spanish nav / Categorías page map — product rooms:
- * Flujo (hub + mes + planeación) · Patrimonio (neto + deudas + activos) · Herramientas
+ * Flujo de caja · Patrimonio neto · Laboratorio
  *
  * Link tuples: [href, label, railMark]
  * railMark = short unique glyph for the collapsed desktop rail.
@@ -8,41 +8,41 @@
 export const NAV_GROUPS = [
   {
     id: "flujo",
-    title: "Flujo",
+    title: "Flujo de caja",
     blurb: "Hub, mes y planeación",
     links: [
-      ["/", "Resumen", "Rs"],
-      ["/detalle", "Detalle", "Dt"],
-      ["/mes", "Mes", "Me"],
+      ["/", "Panorama", "Rs"],
+      ["/detalle", "Movimientos", "Dt"],
+      ["/mes", "Mensual", "Me"],
       ["/presupuesto", "Presupuesto", "Pb"],
-      ["/proximos", "Próximos", "Px"],
+      ["/proximos", "Por venir", "Px"],
       ["/anual", "Anual", "An"],
-      ["/cheque", "Mi cheque", "Ch"],
+      ["/cheque", "Mi nómina", "Mn"],
     ],
-    notes: ["Semana y Día se abren desde Mes."],
+    notes: ["Semana y Día se abren desde Mensual."],
   },
   {
     id: "patrimonio",
-    title: "Patrimonio",
+    title: "Patrimonio neto",
     blurb: "Neto, deudas y activos",
     links: [
       ["/cuentas", "Cuentas", "Cu"],
-      ["/deudas", "Deudas", "Du"],
-      ["/balance", "Balance", "Ba"],
-      ["/equity", "Equity", "Eq"],
-      ["/prop-firms", "Prop firms", "Pf"],
+      ["/deudas", "Pasivos", "Du"],
+      ["/balance", "Balance general", "Ba"],
+      ["/equity", "Capital propio", "Eq"],
+      ["/prop-firms", "Mesas de fondeo", "Pf"],
     ],
     notes: [],
   },
   {
     id: "herramientas",
-    title: "Herramientas",
+    title: "Laboratorio",
     blurb: "Listas, simulación y ajustes",
     links: [
-      ["/ayuda", "Cómo usar", "Ay"],
+      ["/ayuda", "Guía", "Ay"],
       ["/simulador", "Simulador", "Si"],
       ["/categorias", "Categorías", "Ca"],
-      ["/ajustes", "Ajustes", "Aj"],
+      ["/ajustes", "Configuración", "Aj"],
     ],
     notes: [],
   },
@@ -60,5 +60,5 @@ export function activeNavLabel(route) {
   if (/^\/mes\/\d+\/semana\//.test(route)) return "Semana";
   if (/^\/mes\/\d+\/dia\//.test(route)) return "Día";
   const match = FLAT_LINKS.find(([href]) => linkIsActive(href, route));
-  return match?.[1] || "Resumen";
+  return match?.[1] || "Panorama";
 }

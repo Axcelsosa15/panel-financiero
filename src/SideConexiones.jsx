@@ -9,7 +9,7 @@ import { sideConexionesDockClass } from "./sidePanelMode";
  */
 export default function SideConexiones({ route, state, onNavigate, rail = false }) {
   const connectionCount = state ? buildDataLinks(route, state).length : 0;
-  // Closed by default so the full Flujo/Patrimonio/Herramientas rail stays reachable.
+  // Closed by default so the full Flujo de caja / Patrimonio neto / Laboratorio rail stays reachable.
   const [open, setOpen] = useState(false);
   const bodyRef = useRef(null);
   const panelId = useId();
@@ -76,10 +76,10 @@ export default function SideConexiones({ route, state, onNavigate, rail = false 
           <a
             className="side-conexiones-all"
             href="#/ajustes"
-            title="Catálogo completo en Ajustes"
+            title="Catálogo completo en Configuración"
             onClick={onNavigate}
           >
-            Ajustes
+            Configuración
           </a>
         </div>
         {!state ? (
@@ -89,7 +89,7 @@ export default function SideConexiones({ route, state, onNavigate, rail = false 
         ) : (
           <p className="hint side-conexiones-empty">
             Sin saltos aquí. Ver catálogo en{" "}
-            <a href="#/ajustes" onClick={onNavigate}>Ajustes</a>.
+            <a href="#/ajustes" onClick={onNavigate}>Configuración</a>.
           </p>
         )}
       </section>
@@ -100,13 +100,13 @@ export default function SideConexiones({ route, state, onNavigate, rail = false 
           href="#/ajustes"
           title={
             connectionCount
-              ? `${connectionCount} conexiones · ver en Ajustes`
-              : "Conexiones · ver catálogo en Ajustes"
+              ? `${connectionCount} conexiones · ver en Configuración`
+              : "Conexiones · ver catálogo en Configuración"
           }
           aria-label={
             connectionCount
-              ? `Conexiones (${connectionCount}). Abrir Ajustes`
-              : "Conexiones. Abrir Ajustes"
+              ? `Conexiones (${connectionCount}). Abrir Configuración`
+              : "Conexiones. Abrir Configuración"
           }
           onClick={onNavigate}
         >

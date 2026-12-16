@@ -56,7 +56,7 @@ export default function Ayuda({ state, save }) {
   for (const [group, title] of [["ingreso", "ingresos"], ["variable", "variables"], ["ahorro", "ahorro"], ["deuda", "pago de deuda"]]) {
     if (state.budget[group].lines.length === 0) gaps.push(`El presupuesto de ${title} está vacío.`);
   }
-  if (state.settings.emergencyFund == null) gaps.push("El fondo de emergencia está vacío. Se llena en Detalle.");
+  if (state.settings.emergencyFund == null) gaps.push("El fondo de emergencia está vacío. Se llena en Movimientos.");
   if (state.dashboard.income === 0) gaps.push(`El mes en uso (${state.activeMonth?.label || "—"}) todavía no tiene ingresos.`);
 
   async function importJsonFile(file) {
@@ -79,8 +79,8 @@ export default function Ayuda({ state, save }) {
     <main className="tower help ayuda-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Herramientas · torre</p>
-          <h1>Cómo usar</h1>
+          <p className="tower-eyebrow">Laboratorio · torre</p>
+          <h1>Guía</h1>
         </div>
         <p className="sub tower-brief">Amarillo = editar · el resto se calcula</p>
       </header>
@@ -115,13 +115,13 @@ export default function Ayuda({ state, save }) {
       </section>
 
       <ol>
-        <li><a href="#/deudas">Deudas</a>: balance, APR (%), mínimo y día límite.</li>
-        <li><a href="#/mes">Mes</a>: anota con el mismo nombre que la deuda o categoría.</li>
-        <li><a href="#/presupuesto">Presupuesto</a>: mes o semana 1–4; el día en fijos va a Próximos.</li>
-        <li><a href="#/cheque">Mi cheque</a>: plan semanal de liquidez hasta el cobro (simulación temporal).</li>
+        <li><a href="#/deudas">Pasivos</a>: balance, APR (%), mínimo y día límite.</li>
+        <li><a href="#/mes">Mensual</a>: anota con el mismo nombre que la deuda o categoría.</li>
+        <li><a href="#/presupuesto">Presupuesto</a>: mes o semana 1–4; el día en fijos va a Por venir.</li>
+        <li><a href="#/cheque">Mi nómina</a>: plan semanal de liquidez hasta el cobro (simulación temporal).</li>
         <li><a href="#/simulador">Simulador</a>: extra + Avalancha (APR) o Nieve (balance bajo).</li>
-        <li>AUTO en Resumen = mes de hoy. Historial desde Mes o Anual.</li>
-        <li>Panel lateral: Flujo · Patrimonio · Herramientas + Conexiones. Catálogo en <a href="#/ajustes">Ajustes</a>. Preferencias de orden/ocultar solo en este navegador.</li>
+        <li>AUTO en Panorama = mes de hoy. Historial desde Mensual o Anual.</li>
+        <li>Panel lateral: Flujo de caja · Patrimonio neto · Laboratorio + Conexiones. Catálogo en <a href="#/ajustes">Configuración</a>. Preferencias de orden/ocultar solo en este navegador.</li>
         <li>Atajos: <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd> salto · <kbd className="kbd">n</kbd> hoy · <kbd className="kbd">f</kbd> filtro.</li>
       </ol>
       <h2>Qué falta</h2>
@@ -129,7 +129,7 @@ export default function Ayuda({ state, save }) {
       <h2>Reglas</h2>
       <ul>
         <li>Pago = deuda si el nombre coincide exacto (cualquier sección e historial).</li>
-        <li>Renombrar categoría fijo solo mueve esa sección; renombra la deuda en Deudas.</li>
+        <li>Renombrar categoría fijo solo mueve esa sección; renombra la deuda en Pasivos.</li>
         <li>Pagos sueltos duplican si ya están en un mes.</li>
         <li>Pago &lt; interés → la deuda no baja.</li>
         <li>Simulador: día 1 del mes siguiente; extra tras mínimos; sobrante de mínimo pasa a la siguiente.</li>

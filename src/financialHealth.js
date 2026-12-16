@@ -53,7 +53,7 @@ export function auditPanel(state) {
   const broken = rows.filter(t=>t.amount!=null && !t.date);
   issue(broken.length,"Movimientos sin fecha","#/mes","No se pueden ubicar en el calendario.");
   const missing = state.debts.rows.filter(d=>d.currentBalance==null || (d.currentBalance>0 && (d.apr==null || !(d.minPayment>0) || !d.dueDay)));
-  issue(missing.length,"Deudas incompletas","#/deudas",missing.map(d=>d.name).join(" · "));
+  issue(missing.length,"Pasivos incompletos","#/deudas",missing.map(d=>d.name).join(" · "));
   const fixed = state.budget.fijo.lines.filter(l=>!l.dueDay || !(l.monthlyAmount>0));
   issue(fixed.length,"Gastos fijos sin día o importe","#/presupuesto",fixed.map(l=>l.name).join(" · "));
   const over = ["fijo","variable"].flatMap(k=>state.budget[k].lines)

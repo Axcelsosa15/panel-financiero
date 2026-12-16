@@ -18,13 +18,13 @@ Tras activar Pages, la URL típica es:
 
 Ahí se abre el **panel completo**, con menú lateral en tres salas:
 
-- **Flujo:** Resumen, Detalle, Mes, Presupuesto, Próximos, Anual, Mi cheque
-- **Patrimonio:** Cuentas, Deudas, Balance, Equity, Prop firms
-- **Herramientas:** Cómo usar, Simulador, Categorías, Ajustes
+- **Flujo de caja:** Panorama, Movimientos, Mensual, Presupuesto, Por venir, Anual, Mi nómina
+- **Patrimonio neto:** Cuentas, Pasivos, Balance general, Capital propio, Mesas de fondeo
+- **Laboratorio:** Guía, Simulador, Categorías, Configuración
 
-(Semana y Día se abren desde Mes. Preferencias de orden/ocultar del menú: solo en ese navegador.)
+(Semana y Día se abren desde Mensual. Preferencias de orden/ocultar del menú: solo en ese navegador.)
 
-- Primera visita: **hogar vacío** (categorías + 12 meses de plan) — sin libro personal. Empezar en Resumen o importar JSON en Cómo usar
+- Primera visita: **hogar vacío** (categorías + 12 meses de plan) — sin libro personal. Empezar en Panorama o importar JSON en Guía
 - Campos amarillos editables; los cambios se guardan en **localStorage** de ese navegador
 - Sin auth y sin servidor Node en Pages (la lógica de `finance.js` corre en el cliente)
 - La semilla del libro (`server/seed-data.json`, total pagado **$845** / libre **Jun-2029**) queda como fixture de pruebas y arranque SQLite local
@@ -108,17 +108,17 @@ Las pruebas usan el 16 de diciembre de 2026 y tienen que dar:
 
 `npm test` usa SQLite con la semilla del libro. `npm run test:client` comprueba esa fixture en memoria y el hogar vacío de primera visita en Pages.
 
-Para volver a la semilla del libro en local: detén la app, borra `data/panel.db` y vuelve a arrancar. En Pages: **Cómo usar → Empezar de cero** (hogar vacío) o borra el localStorage del sitio; para restaurar datos usa **Importar JSON**.
+Para volver a la semilla del libro en local: detén la app, borra `data/panel.db` y vuelve a arrancar. En Pages: **Guía → Empezar de cero** (hogar vacío) o borra el localStorage del sitio; para restaurar datos usa **Importar JSON**.
 
-Desde Cómo usar se descarga Excel o JSON, y se puede **importar** un JSON del mismo formato (con «Reemplazar todo» + confirmación).
+Desde Guía se descarga Excel o JSON, y se puede **importar** un JSON del mismo formato (con «Reemplazar todo» + confirmación).
 
 **Copia de `data/panel.db`:** en el runtime local (Node/SQLite), detén la app y copia el archivo `data/panel.db` a un sitio seguro. Eso respalda el hogar completo; el JSON exportado es la alternativa portable (también en Pages / localStorage).
 
 ---
 
-## Mi cheque
+## Mi nómina
 
-Abre Flujo → Mi cheque o `#/cheque` (también desde Resumen). El escenario es temporal y no registra movimientos. El saldo inicial sugerido suma banco y efectivo. Verifica el saldo conciliado, especialmente si registraste movimientos futuros o sin cuenta.
+Abre Flujo de caja → Mi nómina o `#/cheque` (también desde Panorama). El escenario es temporal y no registra movimientos. El saldo inicial sugerido suma banco y efectivo. Verifica el saldo conciliado, especialmente si registraste movimientos futuros o sin cuenta.
 
 El próximo cobro comienza en el siguiente viernes y se puede mover dentro de siete días. Introduce el neto previsto, los gastos pendientes hasta cobrar y el gasto semanal posterior. Incluye manualmente atrasos, pagos sin fecha, ahorros previstos y otras salidas que no sean fijos o mínimos ya computados.
 
@@ -126,7 +126,7 @@ Disponible = saldo inicial menos gastos previos, pago extra, vencimientos hasta 
 
 ### Escenarios de deuda y horas extra
 
-En Mi cheque, el neto habitual se repite semanalmente. Las horas extra se multiplican por la tarifa neta adicional y se suman solo al primer depósito.
+En Mi nómina, el neto habitual se repite semanalmente. Las horas extra se multiplican por la tarifa neta adicional y se suman solo al primer depósito.
 
 El comparador aplica el pago único a los saldos actuales y compara Avalancha / Bola de nieve / Híbrida con su versión sin ese pago. Mantiene la suma inicial de mínimos como presupuesto mensual. No hay límite de quince filas. Los escenarios no efectúan pagos ni mutan el modelo.
 

@@ -70,7 +70,7 @@ check("edit mode marks hidden", ayuda?.hidden, true);
 const reordered = applyNavPrefs(NAV_GROUPS, moved, { includeHidden: false });
 const flujo = reordered.find((g) => g.id === "flujo");
 check("flujo order after move", flujo.links.map((l) => l.href), ["/", "/mes", "/detalle", "/presupuesto", "/proximos", "/anual", "/cheque"]);
-check("flujo marks preserved", flujo.links.map((l) => l.mark), ["Rs", "Me", "Dt", "Pb", "Px", "An", "Ch"]);
+check("flujo marks preserved", flujo.links.map((l) => l.mark), ["Rs", "Me", "Dt", "Pb", "Px", "An", "Mn"]);
 
 const defaultApplied = applyNavPrefs(NAV_GROUPS, defaults, { includeHidden: false });
 const flujoDefault = defaultApplied.find((g) => g.id === "flujo");
