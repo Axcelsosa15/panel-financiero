@@ -2754,6 +2754,41 @@ kbd.kbd {
   font-size: 1.12rem;
 }
 
+/* Deudas · dinero atrasado (monto primero; días secundarios) */
+.deudas-dinero-atrasado {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  line-height: 1.15;
+}
+.deudas-dinero-monto {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.deudas-dinero-dias {
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.deudas-dinero-block {
+  display: grid;
+  gap: 2px;
+  max-width: 16rem;
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--warning);
+  background: var(--surface);
+  border-radius: 0 6px 6px 0;
+}
+.deudas-dinero-block .ops-value {
+  color: var(--warning);
+  margin: 2px 0;
+}
+@media (max-width: 700px) {
+  .deudas-dinero-atrasado { align-items: flex-start; }
+}
+
 @keyframes ops-in {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
