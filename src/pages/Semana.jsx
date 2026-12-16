@@ -1,0 +1,132 @@
+import { useState } from "react";
+import { api } from "../api";
+import { fechaCorta, money } from "../format";
+import { Edit } from "../ui";
+import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
+
+export default function Semana({ state, save, route }) {
+  const { current, ledger } = resolveMonth(state, route);
+  const weekNum = Number(route.split("/")[4]);
+  const [sectionId, setSectionId] = useState("variable");
+  const [name, setName] = useState("");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(state.today || "");
+
+  if (!current || !ledger) {
+    return <main><h1>Semana</h1><p>No hay meses. Crea uno en <a href="#/mes">Mes</a>.</p></main>;
+  }
+  if (![1, 2, 3, 4].includes(weekNum)) {
+    return (
+      <main>
+        <h1>Semana</h1>
+        <p>Semana no válida. <a href={`#/mes/${current.id}`}>Volver al mes</a></p>
+      </main>
+    );
+  }
+
+  const week = ledger.weeks.find((item) => item.week === weekNum);
+  const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
+  const flowItems = week.items.filter((txn) => txn.section !== "transferencia" && !txn.transferGroupId);
+  const methods = state.categories.filter((category) => category.group === "metodo").map((category) => category.name);
+
+  return (
+    <main>
+      <div className="toolbar">
+        <h1 style={{ margin: 0 }}>Semana {weekNum}</h1>
+        <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>
+      </div>
+      <p className="sub">
+        {fechaCorta(week.from)} – {fechaCorta(week.to)} · Anota ingresos y gastos rápido. Las transferencias no entran en el sobrante.
+      </p>
+
+      <nav className="month-row" aria-label="Otras semanas">
+        {[1, 2, 3, 4].map((num) => (
+          <a
+            key={num}
+            className={num === weekNum ? "button" : "button ghost"}
+            href={`#/mes/${current.id}/semana/${num}`}
+            aria-current={num === weekNum ? "page" : undefined}
+          >
+            Semana {num}
+          </a>
+        ))}
+        <a className="button ghost" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
+      </nav>
+
+      <section className="stats" aria-label="Totales de la semana">
+        <article className="kpi"><div className="label">Ingreso</div><div className="value">{money(week.ingreso)}</div></article>
+        <article className="kpi"><div className="label">Gastos</div><div className="value">{money(week.fijo + week.variable + week.deuda)}</div></article>
+        <article className="kpi"><div className="label">Ahorro</div><div className="value">{money(week.ahorro)}</div></article>
+        <article className="kpi"><div className="label">Sobrante</div><div className="value">{money(week.flow)}</div></article>
+      </section>
+
+      <h2>Agregar movimiento</h2>
+      <form
+        className="add-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save(() => api.createTxn({
+            monthId: current.id,
+            week: weekNum,
+            section: sectionId,
+            name: name.trim() || null,
+            amount: amount === "" ? null : amount,
+            date: date || null,
+          })).then(() => {
+            setName("");
+            setAmount("");
+          }).catch(() => {});
+        }}
+      >
+        <select className="edit" aria-label="Sección" value={sectionId} onChange={(event) => setSectionId(event.target.value)}>
+          {SECTIONS.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select>
+        <input className="edit grow" list="semana-names" aria-label={section.name} placeholder={section.name} value={name} onChange={(event) => setName(event.target.value)} />
+        <input className="edit" aria-label="Monto" placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        <input className="edit" type="date" aria-label="Fecha" value={date} onChange={(event) => setDate(event.target.value)} />
+        <button type="submit">Agregar</button>
+        <datalist id="semana-names">{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
+      </form>
+
+      <h2>Movimientos</h2>
+      {flowItems.length === 0 ? (
+        <p className="hint">Semana vacía. Empieza por un ingreso o un gasto variable arriba.</p>
+      ) : (
+        SECTIONS.map((sec) => {
+          const rows = week.items.filter((txn) => txn.section === sec.id);
+          if (!rows.length) return null;
+          const listId = `sem-${sec.id}`;
+          return (
+            <div className="block" key={sec.id}>
+              <h4>{sec.title}</h4>
+              {rows.map((txn) => (
+                <div className={sec.id === "fijo" ? "txn fijo" : "txn"} key={txn.id}>
+                  <Edit label={sec.name} list={listId} placeholder={sec.name} value={txn.name} onSave={(value) => save(() => api.patchTxn(txn.id, { name: value }))} />
+                  <input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} />
+                  <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
+                  {sec.id === "fijo" ? (
+                    <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
+                  ) : null}
+                  <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
+                  <Edit label="Método" list="pay-methods-semana" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />
+                  <button
+                    className="danger"
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm("¿Quitar este movimiento?")) save(() => api.deleteTxn(txn.id));
+                    }}
+                  >
+                    Quitar
+                  </button>
+                </div>
+              ))}
+              <datalist id={listId}>{sectionOptions(state, sec).map((option) => <option key={option} value={option} />)}</datalist>
+            </div>
+          );
+        })
+      )}
+      <datalist id="pay-methods-semana">{methods.map((method) => <option key={method} value={method} />)}</datalist>
+      <p className="footer-note">También puedes editar el mes completo en <a href={`#/mes/${current.id}`}>Mes</a>.</p>
+    </main>
+  );
+}
