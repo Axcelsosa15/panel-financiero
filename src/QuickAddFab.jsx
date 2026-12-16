@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { asDate, weekOf } from "../server/finance.js";
+import { confirmLedgerName } from "./ledgerConfirm.js";
 import { SECTIONS, sectionOptions } from "./ledgerSections";
 
 const QUICK_SECTIONS = SECTIONS.filter((section) => ["ingreso", "variable", "fijo"].includes(section.id));
@@ -9,16 +10,20 @@ export default function QuickAddFab({ open, onOpen, onClose, state, save }) {
   const [sectionId, setSectionId] = useState("variable");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
+  const [accountId, setAccountId] = useState("");
   const amountRef = useRef(null);
   const month = state?.activeMonth;
   const today = state?.today;
+  const accounts = state?.accounts?.rows || [];
   const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[2];
+  const allTxns = (state?.ledger || []).flatMap((monthRow) => monthRow.transactions || []);
 
   useEffect(() => {
     if (!open) return undefined;
     setSectionId("variable");
     setName("");
     setAmount("");
+    setAccountId("");
     const id = window.requestAnimationFrame(() => amountRef.current?.focus());
     return () => window.cancelAnimationFrame(id);
   }, [open]);
@@ -40,6 +45,16 @@ export default function QuickAddFab({ open, onOpen, onClose, state, save }) {
   async function submit(event) {
     event.preventDefault();
     if (!canSubmit) return;
+    const next = name.trim();
+    const nextAccountId = accountId === "" ? null : Number(accountId);
+    if (!(await confirmLedgerName({
+      next,
+      section: sectionId,
+      accountId: nextAccountId,
+      txns: allTxns,
+      accounts,
+      manualPayments: state.manualPayments,
+    }))) return;
     const parsed = asDate(today);
     const weekNum = parsed ? weekOf(parsed, month.year, month.month) : 0;
     const week = weekNum || 1;
@@ -47,12 +62,14 @@ export default function QuickAddFab({ open, onOpen, onClose, state, save }) {
       monthId: month.id,
       week,
       section: sectionId,
-      name: name.trim() || null,
+      name: next || null,
       amount: amount === "" ? null : amount,
       date: today,
+      accountId: nextAccountId,
     }));
     setName("");
     setAmount("");
+    setAccountId("");
     onClose();
   }
 
@@ -127,6 +144,19 @@ export default function QuickAddFab({ open, onOpen, onClose, state, save }) {
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
                   />
+                  <select
+                    className="edit txn-account"
+                    aria-label="Cuenta"
+                    value={accountId}
+                    onChange={(event) => setAccountId(event.target.value)}
+                  >
+                    <option value="">Sin cuenta</option>
+                    {accounts.map((account) => (
+                      <option key={account.id} value={account.id}>
+                        {account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}
+                      </option>
+                    ))}
+                  </select>
                   <button type="submit">Guardar</button>
                   <datalist id="fab-names">
                     {sectionOptions(state, section).map((option) => (
