@@ -73,10 +73,92 @@ a { color: var(--blue); }
   line-height: 1.2;
 }
 .brand:hover { color: var(--blue); }
+.topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 14px;
+}
 .who {
   color: var(--muted);
   font-size: 0.95rem;
   text-align: right;
+}
+.edit-toggle {
+  background: var(--surface);
+  color: var(--blue-deep);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 8px 14px;
+  min-height: 40px;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+}
+.edit-toggle:hover,
+.edit-toggle:focus-visible {
+  border-color: var(--blue);
+  background: var(--card);
+}
+.edit-toggle.is-on {
+  background: var(--yellow);
+  color: var(--yellow-ink);
+  border-color: var(--yellow-edge);
+}
+.edit-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  background: #fff8d6;
+  border: 1px solid var(--yellow-edge);
+  border-radius: var(--radius-sm);
+  color: var(--yellow-ink);
+}
+.edit-banner p {
+  margin: 0;
+  flex: 1 1 16rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  max-width: 62ch;
+}
+.edit-banner .ghost {
+  min-height: 40px;
+  font-weight: 700;
+}
+.nav-edit-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 0;
+}
+.nav-edit-item.is-hidden > a {
+  opacity: 0.45;
+  text-decoration: line-through;
+  border-bottom-color: transparent;
+}
+.nav-edit-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.nav-edit-btn {
+  padding: 4px 8px;
+  min-height: 32px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.is-editing .edit {
+  box-shadow: 0 0 0 2px rgba(224, 200, 74, 0.55);
+}
+.is-editing main {
+  outline: 2px dashed var(--yellow-edge);
+  outline-offset: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .nav-toggle {
@@ -575,8 +657,45 @@ details.block[open] summary { margin-bottom: 10px; }
   h1 { font-size: 1.55rem; margin-top: 4px; }
   h2 { margin-top: 24px; font-size: 1.18rem; }
   .sub, .hint { margin-bottom: 14px; font-size: 0.98rem; }
-  .topbar { flex-direction: column; gap: 2px; align-items: flex-start; }
-  .who { text-align: left; font-size: 0.9rem; }
+  .topbar { flex-direction: column; gap: 8px; align-items: stretch; }
+  .topbar-actions {
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .who { text-align: left; font-size: 0.9rem; flex: 1; }
+  .edit-toggle {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
+  .edit-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .edit-banner .ghost {
+    width: 100%;
+    min-height: 44px;
+  }
+  .nav-edit-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .nav-edit-item > a {
+    border-bottom: 0;
+  }
+  .nav-edit-controls {
+    padding: 0 10px 10px;
+    gap: 6px;
+  }
+  .nav-edit-btn {
+    flex: 1;
+    min-height: 40px;
+  }
+  .is-editing main {
+    outline-offset: 2px;
+  }
 
   .nav-toggle {
     display: inline-flex;
