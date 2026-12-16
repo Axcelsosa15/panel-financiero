@@ -101,10 +101,10 @@ export default function Mes({ state, save, route }) {
   return (
     <main className="tower mes-tower">
       <header className="tower-head">
-        <div className="toolbar" style={{ margin: 0, width: "100%" }}>
+        <div className="toolbar tower-head-bar">
           <div>
             <p className="tower-eyebrow">Flujo · torre</p>
-            <h1 style={{ margin: 0 }}>{current.label}</h1>
+            <h1>{current.label}</h1>
           </div>
           <select className="edit" aria-label="Elegir mes" value={current.id} onChange={(event) => { window.location.hash = `#/mes/${event.target.value}`; }}>
             <optgroup label="Plan">
