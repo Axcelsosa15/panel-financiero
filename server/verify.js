@@ -158,6 +158,19 @@ check("inv total gain", invState.investments.totalGain, 0);
 check("inv keeps income", invState.dashboard.income, state.dashboard.income);
 check("inv empty default", state.investments.count, 0);
 
+check("balance debts", state.balance.debts, state.debts.totalBalance);
+check("balance net worth", state.balance.netWorth, state.balance.liquid + state.balance.investments - state.balance.debts);
+const richBalance = compute({
+  ...invModel,
+  accounts: [
+    { id: 1, name: "Banco", kind: "banco", openingBalance: 1000, sortOrder: 1 },
+  ],
+  propEvals: propModel.propEvals,
+}, today);
+check("balance liquid", richBalance.balance.liquid, 1000);
+check("balance with inv", richBalance.balance.investments, 7000);
+check("balance net", richBalance.balance.netWorth, 1000 + 7000 - richBalance.debts.totalBalance);
+
 if (failures.length) {
   console.error("\nFAILED");
   for (const failure of failures) console.error("  " + failure);

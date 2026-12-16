@@ -16,9 +16,11 @@ import Ayuda from "./pages/Ayuda";
 import Cuentas from "./pages/Cuentas";
 import PropFirms from "./pages/PropFirms";
 import Inversiones from "./pages/Inversiones";
+import Balance from "./pages/Balance";
 
 const LINKS = [
   ["/", "Resumen"],
+  ["/balance", "Balance"],
   ["/detalle", "Detalle"],
   ["/mes", "Mes"],
   ["/cuentas", "Cuentas"],
@@ -45,6 +47,7 @@ function useRoute() {
 
 function pageFor(route) {
   if (route === "/" || route === "") return Resumen;
+  if (route.startsWith("/balance")) return Balance;
   if (route.startsWith("/detalle")) return Detalle;
   if (/^\/mes\/\d+\/semana\/\d+/.test(route)) return Semana;
   if (/^\/mes\/\d+\/dia\//.test(route)) return Dia;

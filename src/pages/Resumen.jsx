@@ -89,8 +89,11 @@ export default function Resumen({ state, save }) {
 
       <h2>Ir a</h2>
       <nav className="links">
+        <a href="#/balance">→ Balance de todo</a>
         <a href="#/proximos">→ Próximos pagos</a>
         <a href="#/deudas">→ Deudas</a>
+        <a href="#/cuentas">→ Cuentas</a>
+        <a href="#/inversiones">→ Inversiones</a>
         <a href="#/presupuesto">→ Presupuesto</a>
         <a href="#/simulador">→ Simulador</a>
         <a href="#/anual">→ Resumen anual</a>
