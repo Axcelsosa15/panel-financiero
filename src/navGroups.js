@@ -34,6 +34,7 @@ export const NAV_GROUPS = [
     links: [
       ["/simulador", "Simulador"],
       ["/categorias", "Categorías"],
+      ["/ajustes", "Ajustes"],
       ["/ayuda", "Cómo usar"],
     ],
     notes: [],

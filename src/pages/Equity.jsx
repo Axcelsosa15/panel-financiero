@@ -2,7 +2,6 @@ import { useState } from "react";
 import { api } from "../api";
 import { aprInput, money, pct } from "../format";
 import { Edit } from "../ui";
-import DataLinks from "../DataLinks";
 
 const CLASSES = [
   ["efectivo_broker", "Efectivo en broker"],
@@ -72,8 +71,6 @@ export default function Equity({ state, save }) {
         </div>
         <p className="sub tower-brief">Inversiones MTM + ahorros</p>
       </header>
-
-      <DataLinks route="/equity" state={state} />
 
       <section className="ops-strip" aria-label="Indicadores Equity">
         <article className="ops-cell">

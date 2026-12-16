@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { money, pct, fechaCorta } from "../format";
 import { Edit } from "../ui";
-import DataLinks from "../DataLinks";
 import { routeWeek } from "../dataLinks";
 
 const GROUPS = [
@@ -49,8 +48,6 @@ export default function Presupuesto({ state, save, route }) {
         </div>
         <p className="sub tower-brief">{active?.label || "—"}</p>
       </header>
-
-      <DataLinks route={route || "/presupuesto"} state={state} />
 
       <nav className="month-row" aria-label="Semanas del presupuesto">
         <button

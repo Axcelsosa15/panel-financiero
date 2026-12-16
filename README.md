@@ -16,7 +16,7 @@ Tras activar Pages, la URL típica es:
 
 **https://axcelsosa15.github.io/panel-financiero/**
 
-Ahí se abre el **panel completo** (Resumen, Detalle, Mes, Deudas, Presupuesto, Categorías, Próximos, Simulador, Anual, Cómo usar):
+Ahí se abre el **panel completo** (Resumen, Detalle, Mes, Deudas, Presupuesto, Categorías, Ajustes, Próximos, Simulador, Anual, Cómo usar):
 
 - Primera visita: semilla del libro (`server/seed-data.json`) — total pagado **$845**, libre de deudas **Jun-2029**
 - Campos amarillos editables; los cambios se guardan en **localStorage** de ese navegador

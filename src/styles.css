@@ -1597,6 +1597,44 @@ kbd.kbd {
   background: var(--card);
   color: var(--blue);
 }
+
+.conexiones-board {
+  display: grid;
+  gap: 12px;
+  margin: 8px 0 24px;
+}
+.conexiones-group {
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--line) 90%, var(--blue) 10%);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 75%, var(--card));
+}
+.conexiones-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.conexiones-group-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.conexiones-open {
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--blue-deep);
+  text-decoration: none;
+}
+.conexiones-open:hover,
+.conexiones-open:focus-visible {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.conexiones-group .data-links {
+  margin: 0;
+  padding: 0;
+}
 #transferencia,
 #ahorros,
 #posiciones {

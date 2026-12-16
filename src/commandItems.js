@@ -35,6 +35,7 @@ export function buildCommandItems({
     const keywords = [label, href];
     if (href === "/equity") keywords.push("inversiones", "ahorros", "patrimonio");
     if (href === "/deudas") keywords.push("pasivos", "apr", "torre");
+    if (href === "/ajustes") keywords.push("conexiones", "saltos", "settings");
     items.push({
       id: `nav:${href}`,
       group: "Ir a",
