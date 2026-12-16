@@ -152,11 +152,18 @@ export default function App() {
       if (event.key.toLowerCase() === "n" && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         openQuickAdd();
+        return;
+      }
+      if (event.key.toLowerCase() === "f" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const onLedger = route === "/mes" || route.startsWith("/mes/");
+        if (!onLedger) return;
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent("panel:focus-ledger-search"));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen, quickAddOpen, editMode, openPalette, closePalette, openQuickAdd]);
+  }, [paletteOpen, quickAddOpen, editMode, openPalette, closePalette, openQuickAdd, route]);
 
   async function save(action) {
     setBusy(true);

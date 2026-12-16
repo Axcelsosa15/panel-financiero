@@ -823,7 +823,8 @@ details.block[open] summary { margin-bottom: 10px; }
   .inline { flex-direction: column; }
   .inline .edit, .col .add-form .edit { width: 100%; }
 
-  .txn, .txn.fijo {
+  .txn, .txn.fijo,
+  .txn.has-select, .txn.fijo.has-select {
     grid-template-columns: 1fr;
     gap: 8px;
     padding: 12px;
@@ -833,6 +834,9 @@ details.block[open] summary { margin-bottom: 10px; }
     min-width: 0;
     overflow: hidden;
   }
+  .txn-select { order: -1; }
+  .chip { min-height: 40px; }
+  .bulk-bar button { min-height: 44px; }
   .txn .edit,
   .txn.fijo .edit,
   .txn select.edit,
@@ -956,6 +960,81 @@ details.block[open] summary { margin-bottom: 10px; }
     margin-right: -2px;
     border-radius: var(--radius-sm);
   }
+}
+
+/* —— UI v2: ledger filters / bulk —— */
+.ledger-tools {
+  margin: 12px 0 16px;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+}
+.ledger-tools-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.ledger-search {
+  flex: 1 1 16rem;
+  min-width: 12rem;
+}
+.ledger-search-hint {
+  margin: 0;
+  white-space: nowrap;
+}
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.chip {
+  background: var(--surface);
+  color: var(--blue-deep);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  min-height: 36px;
+  font-weight: 650;
+  font-size: 0.92rem;
+}
+.chip:hover,
+.chip:focus-visible {
+  border-color: var(--blue);
+  background: #fff;
+}
+.chip.is-active {
+  background: var(--blue);
+  color: #fff;
+  border-color: var(--blue-deep);
+}
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.bulk-count {
+  font-weight: 700;
+  color: var(--ink-soft);
+  margin-right: 4px;
+}
+.txn.has-select {
+  grid-template-columns: auto 1.2fr 0.9fr 0.75fr 1fr 0.85fr auto auto;
+}
+.txn.fijo.has-select {
+  grid-template-columns: auto 1.1fr 0.8fr 0.65fr auto 0.9fr 0.75fr auto auto;
+}
+.txn-select {
+  margin: 0;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
 }
 
 /* —— UI v2: density, command palette, FAB, empty states —— */

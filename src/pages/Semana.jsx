@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api";
 import { fechaCorta, money } from "../format";
 import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
+import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
+import LedgerTools from "../LedgerTools";
 
 export default function Semana({ state, save, route }) {
   const { current, ledger } = resolveMonth(state, route);
@@ -11,11 +13,34 @@ export default function Semana({ state, save, route }) {
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(state.today || "");
+  const [query, setQuery] = useState("");
+  const [filterSection, setFilterSection] = useState("all");
+  const [selected, setSelected] = useState(() => clearSelection());
+
+  const week = ledger?.weeks?.find((item) => item.week === weekNum);
+  const flowItems = useMemo(
+    () => (week?.items || []).filter((txn) => txn.section !== "transferencia" && !txn.transferGroupId),
+    [week],
+  );
+  const visible = useMemo(
+    () => filterTxns(flowItems, { query, sectionId: filterSection }),
+    [flowItems, query, filterSection],
+  );
+  const selectedVisible = useMemo(() => {
+    const ids = new Set(visible.map((txn) => txn.id));
+    return [...selected].filter((id) => ids.has(id));
+  }, [selected, visible]);
+  const canMarkPaid = selectedVisible.some((id) => flowItems.find((row) => row.id === id)?.section === "fijo");
+  const filtering = Boolean(query.trim()) || filterSection !== "all";
+  const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
+  const methods = (state.categories || [])
+    .filter((category) => category.group === "metodo")
+    .map((category) => category.name);
 
   if (!current || !ledger) {
     return <main><h1>Semana</h1><p>No hay meses. Crea uno en <a href="#/mes">Mes</a>.</p></main>;
   }
-  if (![1, 2, 3, 4].includes(weekNum)) {
+  if (![1, 2, 3, 4].includes(weekNum) || !week) {
     return (
       <main>
         <h1>Semana</h1>
@@ -24,10 +49,23 @@ export default function Semana({ state, save, route }) {
     );
   }
 
-  const week = ledger.weeks.find((item) => item.week === weekNum);
-  const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
-  const flowItems = week.items.filter((txn) => txn.section !== "transferencia" && !txn.transferGroupId);
-  const methods = state.categories.filter((category) => category.group === "metodo").map((category) => category.name);
+  async function bulkDelete() {
+    if (!selectedVisible.length) return;
+    if (!window.confirm(`¿Quitar ${selectedVisible.length} movimiento(s)?`)) return;
+    await save(async () => {
+      for (const id of selectedVisible) await api.deleteTxn(id);
+    });
+    setSelected(clearSelection());
+  }
+
+  async function bulkMarkPaid() {
+    const fijoIds = selectedVisible.filter((id) => flowItems.find((row) => row.id === id)?.section === "fijo");
+    if (!fijoIds.length) return;
+    await save(async () => {
+      for (const id of fijoIds) await api.patchTxn(id, { paid: true });
+    });
+    setSelected(clearSelection());
+  }
 
   return (
     <main>
@@ -89,18 +127,42 @@ export default function Semana({ state, save, route }) {
       </form>
 
       <h2>Movimientos</h2>
+      <LedgerTools
+        query={query}
+        onQueryChange={setQuery}
+        sectionId={filterSection}
+        onSectionChange={setFilterSection}
+        selectedCount={selectedVisible.length}
+        visibleCount={visible.length}
+        onSelectAll={() => setSelected(new Set(visible.map((txn) => txn.id)))}
+        onClearSelection={() => setSelected(clearSelection())}
+        onBulkDelete={bulkDelete}
+        onBulkMarkPaid={bulkMarkPaid}
+        canMarkPaid={canMarkPaid}
+      />
       {flowItems.length === 0 ? (
         <p className="hint">Semana vacía. Empieza por un ingreso o un gasto variable arriba.</p>
+      ) : visible.length === 0 ? (
+        <p className="hint">Ningún movimiento coincide con el filtro.</p>
       ) : (
         SECTIONS.map((sec) => {
-          const rows = week.items.filter((txn) => txn.section === sec.id);
+          if (filterSection !== "all" && filterSection !== sec.id) return null;
+          const rows = visible.filter((txn) => txn.section === sec.id);
           if (!rows.length) return null;
           const listId = `sem-${sec.id}`;
           return (
             <div className="block" key={sec.id}>
               <h4>{sec.title}</h4>
               {rows.map((txn) => (
-                <div className={sec.id === "fijo" ? "txn fijo" : "txn"} key={txn.id}>
+                <div className={sec.id === "fijo" ? "txn fijo has-select" : "txn has-select"} key={txn.id}>
+                  <label className="txn-select check">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(txn.id)}
+                      aria-label={`Seleccionar ${txn.name || sec.title}`}
+                      onChange={() => setSelected((prev) => toggleId(prev, txn.id))}
+                    />
+                  </label>
                   <Edit label={sec.name} list={listId} placeholder={sec.name} value={txn.name} onSave={(value) => save(() => api.patchTxn(txn.id, { name: value }))} />
                   <input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} />
                   <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
@@ -125,6 +187,11 @@ export default function Semana({ state, save, route }) {
           );
         })
       )}
+      {filtering ? (
+        <p className="hint">
+          <button type="button" className="ghost" onClick={() => { setQuery(""); setFilterSection("all"); }}>Quitar filtros</button>
+        </p>
+      ) : null}
       <datalist id="pay-methods-semana">{methods.map((method) => <option key={method} value={method} />)}</datalist>
       <p className="footer-note">También puedes editar el mes completo en <a href={`#/mes/${current.id}`}>Mes</a>.</p>
     </main>
