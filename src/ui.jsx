@@ -91,6 +91,38 @@ export function Legend({ series }) {
   );
 }
 
+/** Compact trend polyline for KPI / Balance strips. */
+export function Sparkline({ values, color = "#176485", width = 120, height = 36, label }) {
+  const nums = (values || []).map(Number).filter((value) => Number.isFinite(value));
+  if (nums.length < 2) return null;
+  let min = Math.min(...nums);
+  let max = Math.max(...nums);
+  if (max - min < 1e-9) {
+    min -= 1;
+    max += 1;
+  }
+  const pad = 2;
+  const points = nums
+    .map((value, index) => {
+      const x = pad + (index * (width - pad * 2)) / (nums.length - 1);
+      const y = pad + ((max - value) * (height - pad * 2)) / (max - min);
+      return `${x},${y}`;
+    })
+    .join(" ");
+  return (
+    <svg
+      className="sparkline"
+      viewBox={`0 0 ${width} ${height}`}
+      width={width}
+      height={height}
+      role="img"
+      aria-label={label || "Tendencia"}
+    >
+      <polyline fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" points={points} />
+    </svg>
+  );
+}
+
 export function formatPayoff(value) {
   if (value == null || value === "") return "—";
   if (typeof value === "number") return String(roundHalfAway(value, 1));
