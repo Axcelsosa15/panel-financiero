@@ -7,6 +7,7 @@ import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
 import { confirmLedgerName } from "../ledgerConfirm.js";
+import { asDate, weekOf } from "../../server/finance.js";
 
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
@@ -157,7 +158,9 @@ export default function Mes({ state, save, route }) {
             </a>
           );
         })}
-        <a className="ledger-week-link is-active" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
+        {weekOf(asDate(state.today), current.year, current.month) ? (
+          <a className="ledger-week-link" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
+        ) : null}
         <button
           type="button"
           className="ghost ledger-export"
@@ -439,7 +442,18 @@ export default function Mes({ state, save, route }) {
       <h2>Otro mes</h2>
       <form className="add-form" onSubmit={createAndOpenMonth}>
         {createFields}
-        <button className="danger" type="button" onClick={() => { if (confirm(`¿Eliminar ${current.label} y sus movimientos?`)) save(() => api.deleteMonth(current.id)); }}>Eliminar este mes</button>
+        <button
+          className="danger"
+          type="button"
+          onClick={async () => {
+            if (!window.confirm(`¿Eliminar ${current.label} y sus movimientos?`)) return;
+            const remaining = [...state.months.plan, ...state.months.history].filter((month) => month.id !== current.id);
+            await save(() => api.deleteMonth(current.id));
+            window.location.hash = remaining[0] ? `#/mes/${remaining[0].id}` : "#/mes";
+          }}
+        >
+          Eliminar este mes
+        </button>
       </form>
     </main>
   );

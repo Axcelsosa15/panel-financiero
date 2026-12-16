@@ -92,8 +92,11 @@ function actionForSuggestion(text, monthId) {
   if (lower.includes("colección") || lower.includes("interés") || lower.includes("avalancha")) {
     return { href: "#/deudas", label: "Revisar Pasivos" };
   }
-  if (lower.includes("ahorro") || lower.includes("emergencia")) {
-    return { href: "#/equity#ahorros", label: "Ir a Ahorros" };
+  if (lower.includes("emergencia")) {
+    return { href: "#/detalle", label: "Ir a Movimientos" };
+  }
+  if (lower.includes("ahorro")) {
+    return { href: mesHref, label: "Abrir Mes" };
   }
   if (lower.includes("gastando") || lower.includes("recorta") || lower.includes("ingreso")) {
     return { href: mesHref, label: "Abrir Mes" };

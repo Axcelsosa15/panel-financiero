@@ -93,7 +93,7 @@ export function Legend({ series }) {
     <div className="legend">
       {series.map((item) => (
         <span key={item.name}>
-          <i style={{ background: item.color }} />
+          <i aria-hidden="true" style={{ background: item.color }} />
           {item.name}
         </span>
       ))}
