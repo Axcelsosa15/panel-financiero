@@ -233,10 +233,17 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
   const paid = new Map(bills.map((bill) => [bill.key, 0]));
   const liquidIds = opts.liquidIds;
   const requireLiquid = liquidIds instanceof Set;
+  const forDebtPaid = Boolean(opts.forDebtPaid);
+  const byId = opts.accountsById;
   const applied = new Set();
   const skippedNoAccount = [];
   const candidates = (txns || [])
-    .filter((t) => t && t.id != null && t.name && t.date && !isBlank(t.amount) && !isTransfer(t))
+    .filter((t) => {
+      if (!t || t.id == null || !t.name || !t.date || isBlank(t.amount) || isTransfer(t)) return false;
+      // Debt status / totalPaid path: card purchases are spend, not payoff.
+      if (forDebtPaid && byId && !countsTowardDebtPaid(t, byId)) return false;
+      return true;
+    })
     .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.id - b.id);
 
   for (const t of candidates) {
@@ -908,7 +915,7 @@ export function compute(model, todayInput) {
         kind: "deuda",
       }));
     if (debtBills.length) {
-      const allocated = allocateNamedPayments(debtBills, txns);
+      const allocated = allocateNamedPayments(debtBills, txns, debtPaidOpts);
       for (const debt of debtRows) {
         if (!debt.name || !debt.nextDue) continue;
         const paidExclusive = num(allocated.get(`debt:${debt.id}`));
