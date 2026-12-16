@@ -94,7 +94,9 @@ export default function Proximos({ state, save }) {
 
       <h2>Agregar</h2>
       <p className="hint">
-        Fijo + día · deudas en <a href="#/deudas">Deudas</a>
+        Fijo + día aquí · o edita día/mínimo en <a href="#/deudas">Deudas</a>
+        {" · "}
+        líneas fijas en <a href="#/presupuesto">Presupuesto</a>
       </p>
       <form
         className="add-form"
@@ -166,7 +168,7 @@ export default function Proximos({ state, save }) {
                 <td colSpan={9}>
                   <EmptyState
                     title="Sin próximos"
-                    body="Fijo arriba, o día en Deudas."
+                    body="Agrega un fijo arriba, o pon día de pago en Deudas / Presupuesto."
                     actionHref="#/deudas"
                     actionLabel="Ir a Deudas"
                     secondaryHref="#/presupuesto"

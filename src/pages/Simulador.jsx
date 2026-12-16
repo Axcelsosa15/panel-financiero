@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import EmptyState from "../EmptyState";
 import { money, moneyWhole, pct } from "../format";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
@@ -76,66 +77,79 @@ export default function Simulador({ state, save }) {
       </section>
       <p className="hint">{sim.count} simuladas · {sim.withoutBalance.length} sin balance (no incluidas){sim.withoutBalance.length ? `: ${sim.withoutBalance.join(", ")}` : ""}.</p>
 
-      <h2>Estrategia vs mínimo</h2>
-      <div className="chart-card">
-        <LineChart
-          label="Estrategia vs mínimo"
-          series={series}
-          labels={sim.chart.map((point) => point.month)}
-          labelEvery={10}
+      {sim.count === 0 ? (
+        <EmptyState
+          title="Nada que simular"
+          body="Necesitas deudas con balance. Completa acreedores en Deudas y vuelve."
+          actionHref="#/deudas"
+          actionLabel="Ir a Deudas"
+          secondaryHref="#/presupuesto"
+          secondaryLabel="Ir a Presupuesto"
         />
-        <Legend series={series} />
-      </div>
+      ) : (
+        <>
+          <h2>Estrategia vs mínimo</h2>
+          <div className="chart-card">
+            <LineChart
+              label="Estrategia vs mínimo"
+              series={series}
+              labels={sim.chart.map((point) => point.month)}
+              labelEvery={10}
+            />
+            <Legend series={series} />
+          </div>
 
-      <h2>Orden de ataque</h2>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th><th>Deuda</th><th>Balance</th><th>APR</th><th>Mínimo</th>
-              <th>Mes</th><th>Fecha</th><th>Interés</th>
-              <th>Mes mín</th><th>Fecha mín</th><th>Interés mín</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sim.rows.map((row, index) => (
-              <tr key={row.id}>
-                <td>{index + 1}</td>
-                <td>{row.name}</td>
-                <td className="num">{money(row.balance)}</td>
-                <td className="num">{row.apr == null ? "—" : pct(row.apr, 1)}</td>
-                <td className="num">{row.minPayment == null ? "—" : money(row.minPayment)}</td>
-                <td>{row.payoff ?? "Más de 30 años"}</td>
-                <td>{row.payoffLabel || "—"}</td>
-                <td className="num">{row.interest ? moneyWhole(row.interest) : "—"}</td>
-                <td>{row.minimumPayoff ?? "No se liquida"}</td>
-                <td>{row.minimumPayoff ? row.minimumPayoffLabel : "—"}</td>
-                <td className="num">{row.minimumInterest ? moneyWhole(row.minimumInterest) : "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          <h2>Orden de ataque</h2>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th><th>Deuda</th><th>Balance</th><th>APR</th><th>Mínimo</th>
+                  <th>Mes</th><th>Fecha</th><th>Interés</th>
+                  <th>Mes mín</th><th>Fecha mín</th><th>Interés mín</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sim.rows.map((row, index) => (
+                  <tr key={row.id}>
+                    <td>{index + 1}</td>
+                    <td>{row.name}</td>
+                    <td className="num">{money(row.balance)}</td>
+                    <td className="num">{row.apr == null ? "—" : pct(row.apr, 1)}</td>
+                    <td className="num">{row.minPayment == null ? "—" : money(row.minPayment)}</td>
+                    <td>{row.payoff ?? "Más de 30 años"}</td>
+                    <td>{row.payoffLabel || "—"}</td>
+                    <td className="num">{row.interest ? moneyWhole(row.interest) : "—"}</td>
+                    <td>{row.minimumPayoff ?? "No se liquida"}</td>
+                    <td>{row.minimumPayoff ? row.minimumPayoffLabel : "—"}</td>
+                    <td className="num">{row.minimumInterest ? moneyWhole(row.minimumInterest) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
-      <h2>Proyección</h2>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Mes #</th><th>Fecha</th><th>Deuda</th><th>Solo mín</th><th>Pagado</th><th>Interés</th></tr></thead>
-          <tbody>
-            {shown.map((row) => (
-              <tr key={row.month}>
-                <td>{row.month}</td>
-                <td>{row.label}</td>
-                <td className="num">{moneyWhole(row.strategy)}</td>
-                <td className="num">{moneyWhole(row.minimum)}</td>
-                <td className="num">{moneyWhole(row.paid)}</td>
-                <td className="num">{moneyWhole(row.interest)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <button className="ghost" type="button" onClick={() => setOpen((value) => !value)}>{open ? "Ver menos" : "Ver 120 meses"}</button>
+          <h2>Proyección</h2>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Mes #</th><th>Fecha</th><th>Deuda</th><th>Solo mín</th><th>Pagado</th><th>Interés</th></tr></thead>
+              <tbody>
+                {shown.map((row) => (
+                  <tr key={row.month}>
+                    <td>{row.month}</td>
+                    <td>{row.label}</td>
+                    <td className="num">{moneyWhole(row.strategy)}</td>
+                    <td className="num">{moneyWhole(row.minimum)}</td>
+                    <td className="num">{moneyWhole(row.paid)}</td>
+                    <td className="num">{moneyWhole(row.interest)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <button className="ghost" type="button" onClick={() => setOpen((value) => !value)}>{open ? "Ver menos" : "Ver 120 meses"}</button>
+        </>
+      )}
     </main>
   );
 }

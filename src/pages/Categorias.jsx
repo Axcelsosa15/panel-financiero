@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import EmptyState from "../EmptyState";
 import { Edit } from "../ui";
 import { NAV_GROUPS } from "../navGroups";
 
@@ -69,6 +70,16 @@ export default function Categorias({ state, save }) {
       </div>
 
       <h2>Nombres</h2>
+      {state.categories.length === 0 ? (
+        <EmptyState
+          title="Sin categorías"
+          body="Agrega nombres en cada grupo; Mes y Presupuesto los usan en las listas."
+          actionHref="#/presupuesto"
+          actionLabel="Ir a Presupuesto"
+          secondaryHref="#/mes"
+          secondaryLabel="Ir a Mes"
+        />
+      ) : null}
       <div className="cols">
         {GROUPS.map(([group, title]) => (
           <Column key={group} group={group} title={title} state={state} save={save} />
@@ -76,9 +87,20 @@ export default function Categorias({ state, save }) {
       </div>
       <h2>Pago de deuda</h2>
       <p className="hint">Editar en Deudas</p>
-      <ul>
-        {state.debts.rows.map((debt) => <li key={debt.id}>{debt.name}</li>)}
-      </ul>
+      {state.debts.rows.length === 0 ? (
+        <EmptyState
+          title="Sin deudas en la lista"
+          body="Los nombres de pago a deuda salen de Acreedores."
+          actionHref="#/deudas"
+          actionLabel="Ir a Deudas"
+          secondaryHref="#/presupuesto"
+          secondaryLabel="Ir a Presupuesto"
+        />
+      ) : (
+        <ul>
+          {state.debts.rows.map((debt) => <li key={debt.id}>{debt.name}</li>)}
+        </ul>
+      )}
     </main>
   );
 }
@@ -89,14 +111,18 @@ function Column({ group, title, state, save }) {
   return (
     <section className="col">
       <h3>{title}</h3>
-      <div className="stack">
-        {rows.map((category) => (
-          <div className="inline" key={category.id}>
-            <Edit label={title} value={category.name} onSave={(value) => save(() => api.patchCategory(category.id, { name: value }))} />
-            <button className="danger" type="button" onClick={() => save(() => api.deleteCategory(category.id))}>×</button>
-          </div>
-        ))}
-      </div>
+      {rows.length === 0 ? (
+        <p className="hint empty-column-hint">Sin nombres. Agrega el primero abajo.</p>
+      ) : (
+        <div className="stack">
+          {rows.map((category) => (
+            <div className="inline" key={category.id}>
+              <Edit label={title} value={category.name} onSave={(value) => save(() => api.patchCategory(category.id, { name: value }))} />
+              <button className="danger" type="button" onClick={() => save(() => api.deleteCategory(category.id))}>×</button>
+            </div>
+          ))}
+        </div>
+      )}
       <form className="add-form" onSubmit={(event) => {
         event.preventDefault();
         const next = name.trim();
