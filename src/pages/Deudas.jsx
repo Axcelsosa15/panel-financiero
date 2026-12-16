@@ -3,12 +3,41 @@ import { api } from "../api";
 import { aprInput, fecha, money, pct } from "../format";
 import { Edit, formatPayoff } from "../ui";
 
-function formatAtrasado(debt) {
-  if (!debt.overdue) return "—";
-  const parts = [];
-  if (debt.daysOverdue != null) parts.push(`${debt.daysOverdue} d`);
-  if (debt.overdueAmount != null) parts.push(money(debt.overdueAmount));
-  return parts.length ? parts.join(" · ") : "Sí";
+/** Primary: monto atrasado (mínimo vencido restante). Days stay secondary. */
+function DineroAtrasadoCell({ debt }) {
+  if (!debt.overdue) {
+    return <span className="muted">—</span>;
+  }
+  return (
+    <span className="deudas-dinero-atrasado">
+      <span className="deudas-dinero-monto caution-text">
+        {debt.overdueAmount == null ? "Sin mín." : money(debt.overdueAmount)}
+      </span>
+      {debt.daysOverdue != null ? (
+        <span className="deudas-dinero-dias muted">{debt.daysOverdue} d</span>
+      ) : null}
+    </span>
+  );
+}
+
+function DineroAtrasadoBlock({ debt }) {
+  if (!debt.overdue) return null;
+  return (
+    <div
+      className="deudas-dinero-block ops-caution"
+      aria-label={`Dinero atrasado de ${debt.name}`}
+    >
+      <div className="ops-label">Dinero atrasado</div>
+      <div className="ops-value ops-value-sm">
+        {debt.overdueAmount == null ? "Sin mínimo" : money(debt.overdueAmount)}
+      </div>
+      <div className="ops-meta">
+        {debt.overdueAmount == null ? "vencido sin mínimo" : "mínimo vencido"}
+        {debt.cycleDue ? ` · ${fecha(debt.cycleDue)}` : ""}
+        {debt.daysOverdue == null ? "" : ` · ${debt.daysOverdue} d`}
+      </div>
+    </div>
+  );
 }
 
 export default function Deudas({ state, save }) {
@@ -86,7 +115,10 @@ export default function Deudas({ state, save }) {
       <section className="traffic-board" aria-label="Estado de pagos">
         <span className="traffic-chip traffic-ok">Pagado {traffic.paid}</span>
         <span className={`traffic-chip ${traffic.pending ? "traffic-warning" : ""}`}>Pendiente {traffic.pending}</span>
-        <span className={`traffic-chip ${traffic.overdue ? "traffic-warning" : ""}`}>Atrasado {traffic.overdue}</span>
+        <span className={`traffic-chip ${traffic.overdue ? "traffic-warning" : ""}`}>
+          Atrasado {traffic.overdue}
+          {traffic.overdue ? ` · ${money(debts.overdueTotal)}` : ""}
+        </span>
         <span className="traffic-chip">Parcial {traffic.partial}</span>
         <span className={`traffic-chip ${traffic.liquidated ? "traffic-ok" : ""}`}>Liquidada {traffic.liquidated}</span>
         <span className={`traffic-chip ${traffic.collection ? "traffic-warn" : ""}`}>Colección {traffic.collection}</span>
@@ -119,7 +151,7 @@ export default function Deudas({ state, save }) {
               <th>Este mes</th>
               <th>Pagado</th>
               <th>Estado</th>
-              <th>Atrasado</th>
+              <th>Dinero atrasado</th>
               <th></th>
             </tr>
           </thead>
@@ -148,11 +180,11 @@ export default function Deudas({ state, save }) {
                   {debt.paymentStatus || "—"}
                 </td>
                 <td
-                  className={`num calc ${debt.overdue ? "caution-text" : "muted"}`}
-                  data-label="Atrasado"
+                  className="num calc"
+                  data-label="Dinero atrasado"
                   title={debt.overdue && debt.cycleDue ? `Ciclo vencido ${fecha(debt.cycleDue)}` : undefined}
                 >
-                  {formatAtrasado(debt)}
+                  <DineroAtrasadoCell debt={debt} />
                 </td>
                 <td data-label=""><button className="danger" type="button" onClick={() => { if (window.confirm(`¿Eliminar ${debt.name}? Los movimientos se quedan.`)) save(() => api.deleteDebt(debt.id)); }}>Quitar</button></td>
               </tr>
@@ -166,8 +198,15 @@ export default function Deudas({ state, save }) {
               <td className="num" data-label="Este mes">{money(debts.paymentThisMonth)}</td>
               <td className="num" data-label="Pagado">{money(debts.totalPaid)}</td>
               <td data-label=""></td>
-              <td className={`num ${debts.overdueCount ? "caution-text" : "muted"}`} data-label="Atrasado">
-                {debts.overdueCount ? `${debts.overdueCount} · ${money(debts.overdueTotal)}` : "—"}
+              <td className="num" data-label="Dinero atrasado">
+                {debts.overdueCount ? (
+                  <span className="deudas-dinero-atrasado">
+                    <span className="deudas-dinero-monto caution-text">{money(debts.overdueTotal)}</span>
+                    <span className="deudas-dinero-dias muted">{debts.overdueCount} deuda(s)</span>
+                  </span>
+                ) : (
+                  <span className="muted">—</span>
+                )}
               </td>
               <td data-label=""></td>
             </tr>
@@ -211,8 +250,7 @@ export default function Deudas({ state, save }) {
               <>
                 {" · "}
                 <span className="caution-text">
-                  atrasado {debt.daysOverdue == null ? "" : `${debt.daysOverdue} d`}
-                  {debt.overdueAmount == null ? "" : ` · ${money(debt.overdueAmount)}`}
+                  dinero atrasado {debt.overdueAmount == null ? "sin mín." : money(debt.overdueAmount)}
                 </span>
               </>
             ) : null}
@@ -220,13 +258,7 @@ export default function Deudas({ state, save }) {
             {" · "}avalancha {debt.avalancheRank ?? "—"}
             {" · "}nieve {debt.snowballRank ?? "—"}
           </summary>
-          {debt.overdue ? (
-            <p className="hint caution-text" aria-label={`Atrasado de ${debt.name}`}>
-              Atrasado desde {fecha(debt.cycleDue)}
-              {debt.daysOverdue == null ? "" : ` · ${debt.daysOverdue} días`}
-              {debt.overdueAmount == null ? "" : ` · falta ${money(debt.overdueAmount)} del mínimo`}
-            </p>
-          ) : null}
+          <DineroAtrasadoBlock debt={debt} />
           <div className="add-form">
             <Edit label={`Tipo de ${debt.name}`} placeholder="Tipo" value={debt.debtType} onSave={(value) => save(() => api.patchDebt(debt.id, { debtType: value }))} />
             <Edit kind="number" label={`Balance original de ${debt.name}`} placeholder="Balance original" value={debt.originalBalance} onSave={(value) => save(() => api.patchDebt(debt.id, { originalBalance: value }))} />
