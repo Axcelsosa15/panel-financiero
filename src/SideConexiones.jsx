@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import DataLinks from "./DataLinks";
 import { buildDataLinks } from "./dataLinks";
 import { sideConexionesDockClass } from "./sidePanelMode";
@@ -13,11 +13,27 @@ export default function SideConexiones({ route, state, onNavigate, rail = false 
   const [open, setOpen] = useState(false);
   const bodyRef = useRef(null);
   const panelId = useId();
+  const boardClosed = !rail && !open;
+
+  // Keep closed board out of focus/AT while CSS max-height animates (no HTML hidden).
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return undefined;
+    if (boardClosed) el.setAttribute("inert", "");
+    else el.removeAttribute("inert");
+    return undefined;
+  }, [boardClosed]);
 
   function focusBody() {
     const el = bodyRef.current;
     if (!el) return;
-    el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({
+      block: "nearest",
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
     const target = el.querySelector("a, button") || el;
     if (typeof target.focus === "function") {
       try {
@@ -50,7 +66,7 @@ export default function SideConexiones({ route, state, onNavigate, rail = false 
         className="side-conexiones"
         aria-label="Conexiones"
         tabIndex={-1}
-        hidden={rail ? undefined : !open}
+        aria-hidden={rail ? undefined : !open}
       >
         <div className="side-conexiones-head">
           <div className="side-conexiones-titles">
@@ -113,8 +129,11 @@ export default function SideConexiones({ route, state, onNavigate, rail = false 
           {connectionCount ? (
             <span className="side-conexiones-count is-inline">{connectionCount}</span>
           ) : null}
-          <span className="side-conexiones-tab-chevron" aria-hidden="true">
-            {open ? "▾" : "▴"}
+          <span
+            className={open ? "side-conexiones-tab-chevron is-open" : "side-conexiones-tab-chevron"}
+            aria-hidden="true"
+          >
+            ▴
           </span>
         </button>
       )}

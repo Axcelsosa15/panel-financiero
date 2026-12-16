@@ -37,11 +37,13 @@ export default function SidePanel({
 
   return (
     <>
-      {open ? (
+      {mobileDrawer ? (
         <button
           type="button"
-          className="side-backdrop"
+          className={open ? "side-backdrop is-open" : "side-backdrop"}
           aria-label="Cerrar panel lateral"
+          aria-hidden={open ? undefined : true}
+          tabIndex={open ? undefined : -1}
           onClick={onClose}
         />
       ) : null}
