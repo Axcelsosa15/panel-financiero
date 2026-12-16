@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api";
 import { fechaCorta, money } from "../format";
 import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
+import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
+import LedgerTools from "../LedgerTools";
 
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
@@ -12,6 +14,27 @@ export default function Mes({ state, save, route }) {
   const [year, setYear] = useState(todayParts[0] || new Date().getFullYear());
   const [month, setMonth] = useState(todayParts[1] || 1);
   const [history, setHistory] = useState(false);
+  const [query, setQuery] = useState("");
+  const [sectionId, setSectionId] = useState("all");
+  const [selected, setSelected] = useState(() => clearSelection());
+
+  const flowTxns = useMemo(
+    () => (ledger?.transactions || []).filter((txn) => txn.section !== "transferencia" && !txn.transferGroupId),
+    [ledger],
+  );
+  const visible = useMemo(
+    () => filterTxns(flowTxns, { query, sectionId }),
+    [flowTxns, query, sectionId],
+  );
+  const visibleIds = useMemo(() => new Set(visible.map((txn) => txn.id)), [visible]);
+  const selectedVisible = useMemo(
+    () => [...selected].filter((id) => visibleIds.has(id)),
+    [selected, visibleIds],
+  );
+  const canMarkPaid = selectedVisible.some((id) => {
+    const txn = flowTxns.find((row) => row.id === id);
+    return txn?.section === "fijo";
+  });
 
   if (!current || !ledger) {
     return (
@@ -35,6 +58,25 @@ export default function Mes({ state, save, route }) {
   }
 
   const methods = state.categories.filter((category) => category.group === "metodo").map((category) => category.name);
+  const filtering = Boolean(query.trim()) || sectionId !== "all";
+
+  async function bulkDelete() {
+    if (!selectedVisible.length) return;
+    if (!window.confirm(`¿Quitar ${selectedVisible.length} movimiento(s)?`)) return;
+    await save(async () => {
+      for (const id of selectedVisible) await api.deleteTxn(id);
+    });
+    setSelected(clearSelection());
+  }
+
+  async function bulkMarkPaid() {
+    const fijoIds = selectedVisible.filter((id) => flowTxns.find((row) => row.id === id)?.section === "fijo");
+    if (!fijoIds.length) return;
+    await save(async () => {
+      for (const id of fijoIds) await api.patchTxn(id, { paid: true });
+    });
+    setSelected(clearSelection());
+  }
 
   return (
     <main>
@@ -73,49 +115,89 @@ export default function Mes({ state, save, route }) {
         <article className="kpi"><div className="label">Sobrante</div><div className="value">{money(ledger.flow)}</div></article>
       </section>
 
-      {ledger.weeks.map((week) => (
-        <section className="week" key={week.week}>
-          <h3>
-            <a href={`#/mes/${current.id}/semana/${week.week}`}>Semana {week.week}</a>
-            {" "}
-            <span className="muted">· {fechaCorta(week.from)} – {fechaCorta(week.to)}</span>
-          </h3>
-          {SECTIONS.map((section) => {
-            const rows = week.items.filter((txn) => txn.section === section.id);
-            const listId = `${section.id}-w${week.week}`;
-            return (
-              <div className="block" key={section.id}>
-                <h4>{section.title}</h4>
-                {rows.length === 0 ? <p className="hint">Sin movimientos. <button className="ghost" type="button" onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}>Agregar</button></p> : null}
-                {rows.map((txn) => (
-                  <div className={section.id === "fijo" ? "txn fijo" : "txn"} key={txn.id}>
-                    <Edit label={section.name} list={listId} placeholder={section.name} value={txn.name} onSave={(value) => save(() => api.patchTxn(txn.id, { name: value }))} />
-                    <input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} />
-                    <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
-                    {section.id === "fijo" ? (
-                      <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
-                    ) : null}
-                    <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
-                    <Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />
-                    {txn.control ? (
-                      <span className={txn.control.startsWith("Semana") ? "pill ok" : "pill warn"}>
-                        {txn.control}
-                      </span>
-                    ) : <span className="muted" />}
-                    {txn.control?.startsWith("Va en Semana") ? (
-                      <button className="ghost txn-action" type="button" onClick={() => save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}>Mover</button>
-                    ) : null}
-                    <button className="danger txn-action" type="button" onClick={() => { if (window.confirm("¿Quitar este movimiento?")) save(() => api.deleteTxn(txn.id)); }}>Quitar</button>
-                  </div>
-                ))}
-                {rows.length > 0 ? <button className="ghost" type="button" onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}>Agregar</button> : null}
-                <datalist id={listId}>{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
-              </div>
-            );
-          })}
-          <p className="hint">Sobrante de la semana: {money(week.flow)}</p>
-        </section>
-      ))}
+      <LedgerTools
+        query={query}
+        onQueryChange={setQuery}
+        sectionId={sectionId}
+        onSectionChange={setSectionId}
+        selectedCount={selectedVisible.length}
+        visibleCount={visible.length}
+        onSelectAll={() => setSelected(new Set(visible.map((txn) => txn.id)))}
+        onClearSelection={() => setSelected(clearSelection())}
+        onBulkDelete={bulkDelete}
+        onBulkMarkPaid={bulkMarkPaid}
+        canMarkPaid={canMarkPaid}
+      />
+      {filtering ? (
+        <p className="hint">
+          Mostrando {visible.length} de {flowTxns.length} movimiento(s).
+          {" "}
+          <button type="button" className="ghost" onClick={() => { setQuery(""); setSectionId("all"); }}>
+            Quitar filtros
+          </button>
+        </p>
+      ) : null}
+
+      {ledger.weeks.map((week) => {
+        const weekVisible = visible.filter((txn) => txn.week === week.week);
+        if (filtering && weekVisible.length === 0) return null;
+        return (
+          <section className="week" key={week.week}>
+            <h3>
+              <a href={`#/mes/${current.id}/semana/${week.week}`}>Semana {week.week}</a>
+              {" "}
+              <span className="muted">· {fechaCorta(week.from)} – {fechaCorta(week.to)}</span>
+            </h3>
+            {SECTIONS.map((section) => {
+              if (sectionId !== "all" && sectionId !== section.id) return null;
+              const rows = weekVisible.filter((txn) => txn.section === section.id);
+              const listId = `${section.id}-w${week.week}`;
+              if (filtering && rows.length === 0) return null;
+              return (
+                <div className="block" key={section.id}>
+                  <h4>{section.title}</h4>
+                  {rows.length === 0 ? <p className="hint">Sin movimientos. <button className="ghost" type="button" onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}>Agregar</button></p> : null}
+                  {rows.map((txn) => (
+                    <div className={section.id === "fijo" ? "txn fijo has-select" : "txn has-select"} key={txn.id}>
+                      <label className="txn-select check">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(txn.id)}
+                          aria-label={`Seleccionar ${txn.name || section.title}`}
+                          onChange={() => setSelected((prev) => toggleId(prev, txn.id))}
+                        />
+                      </label>
+                      <Edit label={section.name} list={listId} placeholder={section.name} value={txn.name} onSave={(value) => save(() => api.patchTxn(txn.id, { name: value }))} />
+                      <input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} />
+                      <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
+                      {section.id === "fijo" ? (
+                        <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
+                      ) : null}
+                      <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
+                      <Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />
+                      {txn.control ? (
+                        <span className={txn.control.startsWith("Semana") ? "pill ok" : "pill warn"}>
+                          {txn.control}
+                        </span>
+                      ) : <span className="muted" />}
+                      {txn.control?.startsWith("Va en Semana") ? (
+                        <button className="ghost txn-action" type="button" onClick={() => save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}>Mover</button>
+                      ) : null}
+                      <button className="danger txn-action" type="button" onClick={() => { if (window.confirm("¿Quitar este movimiento?")) save(() => api.deleteTxn(txn.id)); }}>Quitar</button>
+                    </div>
+                  ))}
+                  {!filtering && rows.length > 0 ? <button className="ghost" type="button" onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}>Agregar</button> : null}
+                  <datalist id={listId}>{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
+                </div>
+              );
+            })}
+            {!filtering ? <p className="hint">Sobrante de la semana: {money(week.flow)}</p> : null}
+          </section>
+        );
+      })}
+      {filtering && visible.length === 0 ? (
+        <p className="hint">Ningún movimiento coincide. Prueba otro texto o sección.</p>
+      ) : null}
       <datalist id="pay-methods">{methods.map((method) => <option key={method} value={method} />)}</datalist>
 
       <h2>Resumen semanal</h2>

@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api";
 import { fecha, money } from "../format";
 import { asDate, weekOf } from "../../server/finance.js";
 import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
+import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
+import LedgerTools from "../LedgerTools";
 
 export default function Dia({ state, save, route }) {
   const { current, ledger } = resolveMonth(state, route);
@@ -11,20 +13,57 @@ export default function Dia({ state, save, route }) {
   const [sectionId, setSectionId] = useState("variable");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
+  const [query, setQuery] = useState("");
+  const [filterSection, setFilterSection] = useState("all");
+  const [selected, setSelected] = useState(() => clearSelection());
+
+  const dayItems = useMemo(
+    () => (ledger?.transactions || []).filter(
+      (txn) => txn.date === day && txn.section !== "transferencia" && !txn.transferGroupId,
+    ),
+    [ledger, day],
+  );
+  const visible = useMemo(
+    () => filterTxns(dayItems, { query, sectionId: filterSection }),
+    [dayItems, query, filterSection],
+  );
+  const selectedVisible = useMemo(() => {
+    const ids = new Set(visible.map((txn) => txn.id));
+    return [...selected].filter((id) => ids.has(id));
+  }, [selected, visible]);
+  const canMarkPaid = selectedVisible.some((id) => dayItems.find((row) => row.id === id)?.section === "fijo");
+  const filtering = Boolean(query.trim()) || filterSection !== "all";
+
+  const parsed = asDate(day);
+  const weekNum = current && parsed ? weekOf(parsed, current.year, current.month) : 0;
+  const outside = !weekNum;
+  const effectiveWeek = weekNum || 1;
+  const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
+  const ingreso = dayItems.filter((txn) => txn.section === "ingreso").reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
+  const gasto = dayItems.filter((txn) => ["fijo", "variable", "deuda"].includes(txn.section)).reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
+  const ahorro = dayItems.filter((txn) => txn.section === "ahorro").reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
 
   if (!current || !ledger) {
     return <main><h1>Día</h1><p>No hay meses. Crea uno en <a href="#/mes">Mes</a>.</p></main>;
   }
 
-  const parsed = asDate(day);
-  const weekNum = parsed ? weekOf(parsed, current.year, current.month) : 0;
-  const outside = !weekNum;
-  const effectiveWeek = weekNum || 1;
-  const dayItems = ledger.transactions.filter((txn) => txn.date === day && txn.section !== "transferencia" && !txn.transferGroupId);
-  const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
-  const ingreso = dayItems.filter((txn) => txn.section === "ingreso").reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
-  const gasto = dayItems.filter((txn) => ["fijo", "variable", "deuda"].includes(txn.section)).reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
-  const ahorro = dayItems.filter((txn) => txn.section === "ahorro").reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
+  async function bulkDelete() {
+    if (!selectedVisible.length) return;
+    if (!window.confirm(`¿Quitar ${selectedVisible.length} movimiento(s)?`)) return;
+    await save(async () => {
+      for (const id of selectedVisible) await api.deleteTxn(id);
+    });
+    setSelected(clearSelection());
+  }
+
+  async function bulkMarkPaid() {
+    const fijoIds = selectedVisible.filter((id) => dayItems.find((row) => row.id === id)?.section === "fijo");
+    if (!fijoIds.length) return;
+    await save(async () => {
+      for (const id of fijoIds) await api.patchTxn(id, { paid: true });
+    });
+    setSelected(clearSelection());
+  }
 
   return (
     <main>
@@ -91,16 +130,42 @@ export default function Dia({ state, save, route }) {
       </form>
 
       <h2>De este día</h2>
+      <LedgerTools
+        query={query}
+        onQueryChange={setQuery}
+        sectionId={filterSection}
+        onSectionChange={setFilterSection}
+        selectedCount={selectedVisible.length}
+        visibleCount={visible.length}
+        onSelectAll={() => setSelected(new Set(visible.map((txn) => txn.id)))}
+        onClearSelection={() => setSelected(clearSelection())}
+        onBulkDelete={bulkDelete}
+        onBulkMarkPaid={bulkMarkPaid}
+        canMarkPaid={canMarkPaid}
+      />
       {dayItems.length === 0 ? (
         <p className="hint">Nada registrado este día. Agrega un ingreso o gasto arriba.</p>
+      ) : visible.length === 0 ? (
+        <p className="hint">Ningún movimiento coincide con el filtro.</p>
       ) : (
-        dayItems.map((txn) => {
+        visible.map((txn) => {
           const sec = SECTIONS.find((item) => item.id === txn.section) || SECTIONS[0];
           return (
-            <div className={txn.section === "fijo" ? "txn fijo" : "txn"} key={txn.id}>
+            <div className={txn.section === "fijo" ? "txn fijo has-select" : "txn has-select"} key={txn.id}>
+              <label className="txn-select check">
+                <input
+                  type="checkbox"
+                  checked={selected.has(txn.id)}
+                  aria-label={`Seleccionar ${txn.name || sec.title}`}
+                  onChange={() => setSelected((prev) => toggleId(prev, txn.id))}
+                />
+              </label>
               <span className="muted">{sec.title}</span>
               <Edit label={sec.name} placeholder={sec.name} value={txn.name} onSave={(value) => save(() => api.patchTxn(txn.id, { name: value }))} />
               <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
+              {txn.section === "fijo" ? (
+                <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
+              ) : null}
               <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
               <button
                 className="danger"
@@ -115,6 +180,11 @@ export default function Dia({ state, save, route }) {
           );
         })
       )}
+      {filtering ? (
+        <p className="hint">
+          <button type="button" className="ghost" onClick={() => { setQuery(""); setFilterSection("all"); }}>Quitar filtros</button>
+        </p>
+      ) : null}
       <p className="footer-note">Los campos amarillos se editan. El mes completo está en <a href={`#/mes/${current.id}`}>Mes</a>.</p>
     </main>
   );
