@@ -6,21 +6,34 @@ Web app for Axcel’s Excel workbook. Yellow fields are editable in the browser;
 
 **Requisitos / Requirements:** Node.js 22+. Este repo no incluye `node_modules` ni la base de datos. Al arrancar por primera vez se crea `data/panel.db` y se llena con los datos del libro. / This repo does not ship `node_modules` or the database. On first start it creates `data/panel.db` and seeds it from the workbook.
 
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Axcelsosa15/panel-financiero?quickstart=1)
+
 ---
 
-## Abrir en GitHub Codespaces (recomendado / recommended)
+## Página de GitHub Pages / GitHub Pages landing
 
-1. En el repo de GitHub: **Code → Codespaces → Create codespace on `main`** (o en esta rama).  
-   On GitHub: **Code → Codespaces → Create codespace on `main`** (or this branch).
-2. Espera a que termine `postCreateCommand` (`npm ci`). El contenedor usa Node 22 y reenvía los puertos **5173** y **8787**.  
-   Wait for `postCreateCommand` (`npm ci`) to finish. The container uses Node 22 and forwards ports **5173** and **8787**.
+Hay una **landing estática** en `docs/` (no es la app completa):
+
+- Tras activar Pages (Actions): típ. `https://axcelsosa15.github.io/panel-financiero/`
+- Incluye el botón **Abrir en Codespaces** y explica por qué `github.io` no puede correr el panel con CRUD.
+
+**Activar una vez / Enable once:** repo → **Settings → Pages → Build and deployment → Source: GitHub Actions**. El workflow `.github/workflows/pages.yml` publica `docs/` al hacer push a `main` (o con *workflow_dispatch*).
+
+> **Limitación / Limitation:** GitHub Pages solo sirve HTML estático. Esta app necesita **Node + SQLite** (`data/panel.db`) con API de lectura/escritura. Un demo estático de la UI contra JSON sería engañoso (los campos amarillos y el CRUD fallarían). Para **CRUD completo en una URL `*.github.io`** hace falta un backend hospedado aparte — dilo si quieres ese camino.
+
+---
+
+## Abrir en GitHub Codespaces (app completa / full app)
+
+1. Usa el badge de arriba, la landing de Pages, o en el repo: **Code → Codespaces → Create codespace on `main`**.  
+2. Espera a que termine `postCreateCommand` (`npm ci`). Node 22; puertos **5173** y **8787**.  
 3. En la terminal del codespace:
 
 ```bash
 npm run dev
 ```
 
-4. Abre la URL del puerto **5173** (UI + proxy a la API). / Open the forwarded **5173** URL (UI + API proxy).
+4. Abre la URL del puerto **5173** (UI + proxy a la API). Vite permite el hostname `*-5173.app.github.dev` vía `CODESPACE_NAME`.
 
 **Alternativa en Codespaces (build + un solo puerto):**
 
@@ -29,9 +42,7 @@ npm run build
 npm start
 ```
 
-Abre el puerto **8787**. / Open port **8787**.
-
-> **Nota / Note:** GitHub Pages (u otro host estático) no sirve para esta app: necesita un proceso Node con SQLite (`data/panel.db`). Codespaces (o clonar y correr en local) es el camino práctico. / GitHub Pages (or any static host) will not work: this app needs a Node process with SQLite (`data/panel.db`). Codespaces (or clone + run locally) is the practical path.
+Abre el puerto **8787**.
 
 ---
 
@@ -84,4 +95,4 @@ Desde Cómo usar se descarga Excel o JSON. También en `/api/export.xlsx` y `/ap
 
 ## Privacidad / Privacy
 
-El seed incluye un snapshot financiero de ejemplo. No publiques la app en internet sin auth: la API es de lectura/escritura abierta. / The seed includes a sample finance snapshot. Do not expose this app on the public internet without auth: the API is open read/write.
+El seed incluye un snapshot financiero de ejemplo. No publiques la app (API abierta) en internet sin auth. / The seed includes a sample finance snapshot. Do not expose the open API on the public internet without auth.
