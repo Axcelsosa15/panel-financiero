@@ -138,6 +138,8 @@ export function buildDataLinks(route, state) {
     push("mes", monthId ? `#/mes/${monthId}` : "#/mes", "Mes", monthLabel);
     push("presupuesto", "#/presupuesto", "Presupuesto");
     push("balance", "#/balance", "Balance");
+    push("equity", "#/equity", "Equity", "Patrimonio productivo");
+    push("equity-ahorros", "#/equity#ahorros", "Ahorros (yield)", "Equity");
     push("deudas", "#/deudas", "Deudas");
     push("proximos", "#/proximos", "Próximos pagos");
   }

@@ -2068,6 +2068,92 @@ kbd.kbd {
   border-color: color-mix(in srgb, var(--warning) 28%, var(--border));
 }
 
+/* Resumen hub — ATC overview (rooms → KPIs → next actions) */
+.resumen-hub .room-board {
+  display: grid;
+  gap: 6px;
+  margin: calc(var(--space) * 1.1) 0 calc(var(--space) * 1.25);
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.resumen-hub .room-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.resumen-hub .room-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+.resumen-hub .room-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.resumen-hub .room-status {
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  line-height: 1.3;
+}
+.resumen-hub .room-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.resumen-hub .next-actions {
+  margin: calc(var(--space) * 0.5) 0 calc(var(--space) * 1.5);
+}
+.resumen-hub .next-actions-title {
+  margin: 0 0 8px;
+  padding-top: 0;
+  border-top: 0;
+  font-size: 1.05rem;
+}
+.resumen-hub .next-actions-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.resumen-hub .next-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.resumen-hub .next-action-row:last-child {
+  border-bottom: 0;
+}
+.resumen-hub .next-action-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: 0.92rem;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+.resumen-hub .next-action-link {
+  flex: 0 0 auto;
+  font-size: 0.86rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
 .tower .table-wrap {
   border-color: var(--card-edge);
   box-shadow: none;
@@ -2111,6 +2197,17 @@ kbd.kbd {
   .ops-value { font-size: 1.15rem; }
   .ops-meta { white-space: normal; }
   .tower-head { padding-left: 0; padding-right: 0; }
+  .resumen-hub .room-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .resumen-hub .room-links {
+    width: 100%;
+  }
+  .resumen-hub .next-action-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
