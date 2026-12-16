@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
-import { fecha } from "./format";
 import { NAV_GROUPS, activeNavLabel, linkIsActive } from "./navGroups";
 import {
   applyNavPrefs,
@@ -12,6 +11,7 @@ import {
 import { loadUiPrefs, saveUiPrefs, toggleDensity } from "./uiPrefs";
 import CommandPalette from "./CommandPalette";
 import QuickAddFab from "./QuickAddFab";
+import TopShell from "./TopShell";
 import Resumen from "./pages/Resumen";
 import Detalle from "./pages/Detalle";
 import Mes from "./pages/Mes";
@@ -214,44 +214,19 @@ export default function App() {
   const Page = pageFor(route);
   return (
     <div className={wrapClass}>
-      <header className="topbar">
-        <a className="brand" href="#/">Panel financiero</a>
-        <div className="topbar-actions">
-          <div className="who">
-            {state ? `${state.household.name} · Hoy ${fecha(state.today)}` : "Cargando"}
-            {busy ? <span className="busy"> · Guardando…</span> : null}
-          </div>
-          <button
-            type="button"
-            className="ghost cmd-trigger"
-            aria-label="Salto rápido"
-            title="Salto rápido (Ctrl/⌘K)"
-            onClick={openPalette}
-          >
-            Buscar
-          </button>
-          <button
-            type="button"
-            className={density === "compact" ? "edit-toggle is-on" : "edit-toggle"}
-            aria-pressed={density === "compact"}
-            title="Densidad de la interfaz"
-            onClick={() => applyDensity(toggleDensity(uiPrefs))}
-          >
-            {density === "compact" ? "Compacta" : "Cómoda"}
-          </button>
-          <button
-            type="button"
-            className={editMode ? "edit-toggle is-on" : "edit-toggle"}
-            aria-pressed={editMode}
-            onClick={() => {
-              setEditMode((on) => !on);
-              if (!editMode) setNavOpen(true);
-            }}
-          >
-            {editMode ? "Listo" : "Editar"}
-          </button>
-        </div>
-      </header>
+      <TopShell
+        route={route}
+        state={state}
+        busy={busy}
+        density={density}
+        editMode={editMode}
+        onOpenPalette={openPalette}
+        onToggleDensity={() => applyDensity(toggleDensity(uiPrefs))}
+        onToggleEdit={() => {
+          setEditMode((on) => !on);
+          if (!editMode) setNavOpen(true);
+        }}
+      />
       {editMode ? (
         <div className="edit-banner" role="status">
           <p>
