@@ -1997,6 +1997,21 @@ details.block[open] summary { margin-bottom: 8px; }
   align-items: center;
 }
 
+/* has-select desktop grids must not undo the ≤700px 1-col stack */
+@media (max-width: 700px) {
+  .txn, .txn.fijo,
+  .txn.has-select, .txn.fijo.has-select,
+  .density-compact .txn,
+  .density-compact .txn.fijo,
+  .density-compact .txn.has-select,
+  .density-compact .txn.fijo.has-select {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+}
+
 /* —— UI v2: density, command palette, FAB, empty states —— */
 .density-compact .shell-top {
   padding-bottom: 8px;
@@ -2733,6 +2748,10 @@ kbd.kbd {
 .tower .table-wrap table {
   font-variant-numeric: tabular-nums;
   min-width: 560px;
+}
+/* Card alternate on narrow: never force a wide table min-width */
+.tower .table-wrap.table-cards table {
+  min-width: 0;
 }
 .tower .add-form {
   margin: 4px 0 10px;

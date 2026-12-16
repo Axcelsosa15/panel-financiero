@@ -305,14 +305,16 @@ export default function Deudas({ state, save }) {
         </p>
       ) : null}
       <button type="button" onClick={() => save(() => api.createPayment({}))}>Agregar pago suelto</button>
-      <div className="table-wrap" style={{ marginTop: 10 }}>
+      <div className="table-wrap table-cards" style={{ marginTop: 10 }}>
         <table>
           <thead><tr><th>Deuda</th><th>Fecha</th><th>Monto</th><th>Notas</th><th></th></tr></thead>
           <tbody>
-            {state.manualPayments.length === 0 ? <tr><td colSpan={5} className="muted">No hay pagos sueltos.</td></tr> : null}
+            {state.manualPayments.length === 0 ? (
+              <tr><td colSpan={5} className="muted" data-label="">No hay pagos sueltos.</td></tr>
+            ) : null}
             {state.manualPayments.map((payment) => (
               <tr key={payment.id}>
-                <td>
+                <td data-label="Deuda">
                   <Edit
                     label="Deuda del pago suelto"
                     list="debt-names"
@@ -326,10 +328,10 @@ export default function Deudas({ state, save }) {
                     }}
                   />
                 </td>
-                <td><input className="edit" type="date" aria-label="Fecha del pago suelto" value={payment.date || ""} onChange={(event) => save(() => api.patchPayment(payment.id, { date: event.target.value }))} /></td>
-                <td><Edit kind="number" label="Monto del pago suelto" value={payment.amount} onSave={(value) => save(() => api.patchPayment(payment.id, { amount: value }))} /></td>
-                <td><Edit label="Notas del pago suelto" value={payment.notes} onSave={(value) => save(() => api.patchPayment(payment.id, { notes: value }))} /></td>
-                <td><button className="danger" type="button" onClick={() => save(() => api.deletePayment(payment.id))}>Quitar</button></td>
+                <td data-label="Fecha"><input className="edit" type="date" aria-label="Fecha del pago suelto" value={payment.date || ""} onChange={(event) => save(() => api.patchPayment(payment.id, { date: event.target.value }))} /></td>
+                <td data-label="Monto"><Edit kind="number" label="Monto del pago suelto" value={payment.amount} onSave={(value) => save(() => api.patchPayment(payment.id, { amount: value }))} /></td>
+                <td data-label="Notas"><Edit label="Notas del pago suelto" value={payment.notes} onSave={(value) => save(() => api.patchPayment(payment.id, { notes: value }))} /></td>
+                <td data-label=""><button className="danger" type="button" onClick={() => save(() => api.deletePayment(payment.id))}>Quitar</button></td>
               </tr>
             ))}
           </tbody>

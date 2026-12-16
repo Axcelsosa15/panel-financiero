@@ -321,29 +321,29 @@ export default function Mes({ state, save, route }) {
       <datalist id="pay-methods">{methods.map((method) => <option key={method} value={method} />)}</datalist>
 
       <h2>Por semana</h2>
-      <div className="table-wrap">
+      <div className="table-wrap table-cards">
         <table>
           <thead><tr><th>Semana</th><th>Ingreso</th><th>Fijo</th><th>Variable</th><th>Ahorro</th><th>Deuda</th><th>Sobrante</th></tr></thead>
           <tbody>
             {ledger.weeks.map((week) => (
               <tr key={week.week}>
-                <td><a href={`#/mes/${current.id}/semana/${week.week}`}>Semana {week.week}</a></td>
-                <td className="num">{money(week.ingreso)}</td>
-                <td className="num">{money(week.fijo)}</td>
-                <td className="num">{money(week.variable)}</td>
-                <td className="num">{money(week.ahorro)}</td>
-                <td className="num">{money(week.deuda)}</td>
-                <td className="num">{money(week.flow)}</td>
+                <td data-label="Semana"><a href={`#/mes/${current.id}/semana/${week.week}`}>Semana {week.week}</a></td>
+                <td className="num" data-label="Ingreso">{money(week.ingreso)}</td>
+                <td className="num" data-label="Fijo">{money(week.fijo)}</td>
+                <td className="num" data-label="Variable">{money(week.variable)}</td>
+                <td className="num" data-label="Ahorro">{money(week.ahorro)}</td>
+                <td className="num" data-label="Deuda">{money(week.deuda)}</td>
+                <td className="num" data-label="Sobrante">{money(week.flow)}</td>
               </tr>
             ))}
-            <tr>
-              <td><strong>Total</strong></td>
-              <td className="num">{money(ledger.ingreso)}</td>
-              <td className="num">{money(ledger.fijo)}</td>
-              <td className="num">{money(ledger.variable)}</td>
-              <td className="num">{money(ledger.ahorro)}</td>
-              <td className="num">{money(ledger.deuda)}</td>
-              <td className="num">{money(ledger.flow)}</td>
+            <tr className="table-total">
+              <td data-label=""><strong>Total</strong></td>
+              <td className="num" data-label="Ingreso">{money(ledger.ingreso)}</td>
+              <td className="num" data-label="Fijo">{money(ledger.fijo)}</td>
+              <td className="num" data-label="Variable">{money(ledger.variable)}</td>
+              <td className="num" data-label="Ahorro">{money(ledger.ahorro)}</td>
+              <td className="num" data-label="Deuda">{money(ledger.deuda)}</td>
+              <td className="num" data-label="Sobrante">{money(ledger.flow)}</td>
             </tr>
           </tbody>
         </table>
