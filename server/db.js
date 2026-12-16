@@ -94,6 +94,19 @@ export function openDb(file = process.env.DB_PATH || defaultPath) {
       opening_balance REAL,
       sort_order INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS prop_eval (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      firm_name TEXT NOT NULL,
+      label TEXT,
+      cost REAL,
+      purchase_date TEXT,
+      status TEXT NOT NULL DEFAULT 'activa',
+      payout_amount REAL,
+      payout_date TEXT,
+      notes TEXT,
+      sort_order INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS manual_payment (
       id INTEGER PRIMARY KEY,
       household_id INTEGER NOT NULL,
@@ -202,6 +215,9 @@ export function loadModel(db, householdId = 1) {
     months: db.prepare(`SELECT id, label, year, month, kind, sort_order AS sortOrder FROM month WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
     accounts: db.prepare(`SELECT id, name, kind, opening_balance AS openingBalance, sort_order AS sortOrder
       FROM account WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
+    propEvals: db.prepare(`SELECT id, firm_name AS firmName, label, cost, purchase_date AS purchaseDate, status,
+      payout_amount AS payoutAmount, payout_date AS payoutDate, notes, sort_order AS sortOrder
+      FROM prop_eval WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
     txns: db.prepare(`SELECT id, month_id AS monthId, week, section, name, txn_date AS date, amount, notes, paid, method, sort_order AS sortOrder,
       account_id AS accountId, transfer_group_id AS transferGroupId, transfer_leg AS transferLeg
       FROM txn WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),

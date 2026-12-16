@@ -12,6 +12,7 @@ app.use(express.json({ limit: "2mb" }));
 
 const SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 const ACCOUNT_KINDS = new Set(["efectivo", "banco", "tarjeta", "otro"]);
+const PROP_STATUSES = new Set(["activa", "aprobada", "pagada", "quemada"]);
 const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
 const BUDGET_GROUPS = new Set(["fijo", "variable", "ahorro", "deuda"]);
 
@@ -341,6 +342,66 @@ app.delete("/api/accounts/:id", (req, res) => {
   const used = db.prepare("SELECT COUNT(*) AS n FROM txn WHERE household_id = ? AND account_id = ?").get(HOUSEHOLD_ID, id).n;
   if (used > 0) fail("Quita o cambia los movimientos de esa cuenta antes de borrarla");
   db.prepare("DELETE FROM account WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  sendState(req, res);
+});
+
+app.post("/api/prop-evals", (req, res) => {
+  const firmName = String(req.body?.firmName || "").trim();
+  if (!firmName) fail("Pon el nombre de la prop firm");
+  const status = req.body?.status || "activa";
+  if (!PROP_STATUSES.has(status)) fail("Estado no válido");
+  const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM prop_eval WHERE household_id = ?").get(HOUSEHOLD_ID).n;
+  db.prepare(`INSERT INTO prop_eval (
+    household_id, firm_name, label, cost, purchase_date, status, payout_amount, payout_date, notes, sort_order
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    HOUSEHOLD_ID,
+    firmName,
+    optionalText(req.body?.label),
+    optionalNumber(req.body?.cost),
+    optionalDate(req.body?.purchaseDate),
+    status,
+    optionalNumber(req.body?.payoutAmount),
+    optionalDate(req.body?.payoutDate),
+    optionalText(req.body?.notes),
+    sort,
+  );
+  sendState(req, res);
+});
+
+app.patch("/api/prop-evals/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare("SELECT * FROM prop_eval WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!row) fail("No encontré esa evaluación", 404);
+  const body = req.body || {};
+  let firmName = row.firm_name;
+  let status = row.status;
+  if ("firmName" in body) {
+    firmName = String(body.firmName || "").trim();
+    if (!firmName) fail("Pon el nombre de la prop firm");
+  }
+  if ("status" in body) {
+    if (!PROP_STATUSES.has(body.status)) fail("Estado no válido");
+    status = body.status;
+  }
+  db.prepare(`UPDATE prop_eval SET firm_name=?, label=?, cost=?, purchase_date=?, status=?, payout_amount=?, payout_date=?, notes=? WHERE id=?`).run(
+    firmName,
+    "label" in body ? optionalText(body.label) : row.label,
+    "cost" in body ? optionalNumber(body.cost) : row.cost,
+    "purchaseDate" in body ? optionalDate(body.purchaseDate) : row.purchase_date,
+    status,
+    "payoutAmount" in body ? optionalNumber(body.payoutAmount) : row.payout_amount,
+    "payoutDate" in body ? optionalDate(body.payoutDate) : row.payout_date,
+    "notes" in body ? optionalText(body.notes) : row.notes,
+    id,
+  );
+  sendState(req, res);
+});
+
+app.delete("/api/prop-evals/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare("SELECT id FROM prop_eval WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!row) fail("No encontré esa evaluación", 404);
+  db.prepare("DELETE FROM prop_eval WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
 

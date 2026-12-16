@@ -128,6 +128,23 @@ check("transfer banco balance", transferState.accounts.rows.find((row) => row.na
 check("transfer cash balance", transferState.accounts.rows.find((row) => row.name === "Efectivo").balance, 150);
 check("transfer group count", transferState.transfers.length, 1);
 
+const propModel = {
+  ...model,
+  propEvals: [
+    { id: 1, firmName: "FTMO", label: "50k", cost: 300, purchaseDate: "2026-01-10", status: "quemada", payoutAmount: null, payoutDate: null, notes: null, sortOrder: 1 },
+    { id: 2, firmName: "FTMO", label: "50k #2", cost: 300, purchaseDate: "2026-03-01", status: "pagada", payoutAmount: 1200, payoutDate: "2026-06-01", notes: null, sortOrder: 2 },
+    { id: 3, firmName: "Topstep", label: null, cost: 150, purchaseDate: "2026-08-01", status: "aprobada", payoutAmount: null, payoutDate: null, notes: null, sortOrder: 3 },
+  ],
+};
+const propState = compute(propModel, today);
+check("prop spent", propState.propFirms.spent, 750);
+check("prop quemadas", propState.propFirms.quemada, 1);
+check("prop passed", propState.propFirms.passed, 2);
+check("prop payouts", propState.propFirms.payouts, 1200);
+check("prop net", propState.propFirms.net, 450);
+check("prop keeps total paid", propState.debts.totalPaid, 845);
+check("prop empty default", state.propFirms.count, 0);
+
 if (failures.length) {
   console.error("\nFAILED");
   for (const failure of failures) console.error("  " + failure);
