@@ -52,7 +52,7 @@ export default function PropFirms({ state, save }) {
         </article>
       </section>
 
-      <section className="traffic-board" aria-label="Estado prop firms">
+      <section className="traffic-board" aria-label="Estado fondeo">
         <span className="traffic-chip">Activa {props.activa}</span>
         <span className="traffic-chip traffic-ok">Aprobada {props.aprobada}</span>
         <span className="traffic-chip traffic-ok">Pagada {props.pagada}</span>

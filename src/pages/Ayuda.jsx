@@ -50,7 +50,7 @@ export default function Ayuda({ state, save }) {
   const [replaceAll, setReplaceAll] = useState(false);
   const gaps = [];
   const incomplete = state.debts.rows.filter((debt) => debt.incomplete);
-  if (incomplete.length) gaps.push(`Deudas incompletas: ${incomplete.map((debt) => debt.name).join(", ")}. Falta balance, APR, pago mínimo o día límite.`);
+  if (incomplete.length) gaps.push(`Pasivos incompletos: ${incomplete.map((debt) => debt.name).join(", ")}. Falta balance, APR, pago mínimo o día límite.`);
   const noDue = state.budget.fijo.lines.filter((line) => line.dueDay == null);
   if (noDue.length) gaps.push(`Gastos fijos sin día de pago: ${noDue.map((line) => line.name).join(", ")}.`);
   for (const [group, title] of [["ingreso", "ingresos"], ["variable", "variables"], ["ahorro", "ahorro"], ["deuda", "pago de deuda"]]) {
@@ -102,7 +102,7 @@ export default function Ayuda({ state, save }) {
           <div className="ops-meta">Libre {state.dashboard.freeLabel}</div>
         </article>
         <article className={`ops-cell ${incomplete.length ? "ops-warn" : "ops-good"}`}>
-          <div className="ops-label">Deudas incompletas</div>
+          <div className="ops-label">Pasivos incompletos</div>
           <div className="ops-value">{incomplete.length}</div>
           <div className="ops-meta">Balance / APR / mín / día</div>
         </article>

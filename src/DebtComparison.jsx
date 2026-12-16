@@ -5,7 +5,7 @@ import { compareDebts } from "./debtScenarios";
 export default function DebtComparison({ state, payment, margin, incomplete }) {
   const comparison = useMemo(()=>compareDebts(state.debts.rows,state.today,payment),[state,payment]);
   const {options,missing,limit,budget,count} = comparison;
-  if (comparison.empty) return <section className="pay-box"><a href="#/deudas">Registrar deudas para comparar estrategias</a></section>;
+  if (comparison.empty) return <section className="pay-box"><a href="#/deudas">Registrar pasivos para comparar estrategias</a></section>;
   return <section className="pay-box">
     <h2>Impacto del pago extra</h2>
     {missing && <p>Completa saldo, APR y mínimo en <a href="#/deudas">Pasivos</a> para comparar sin omisiones. Revisa {missing.join(", ")}.</p>}

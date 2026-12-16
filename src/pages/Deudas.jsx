@@ -117,7 +117,7 @@ export default function Deudas({ state, save }) {
     <main className="tower deudas-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Pasivos · torre</p>
+          <p className="tower-eyebrow">Patrimonio · torre</p>
           <h1>Pasivos</h1>
         </div>
         <p className="sub tower-brief">
@@ -125,7 +125,7 @@ export default function Deudas({ state, save }) {
         </p>
       </header>
 
-      <section className="ops-strip" aria-label="Indicadores de deudas">
+      <section className="ops-strip" aria-label="Indicadores de pasivos">
         <article className="ops-cell">
           <div className="ops-label">Balance</div>
           <div className="ops-value">{money(debts.totalBalance)}</div>
