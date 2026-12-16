@@ -6,7 +6,13 @@ import {
   loadNavPrefs,
   saveNavPrefs,
 } from "./navPrefs";
-import { loadUiPrefs, saveUiPrefs, toggleDensity, toggleShellCollapsed } from "./uiPrefs";
+import {
+  loadUiPrefs,
+  saveUiPrefs,
+  toggleDensity,
+  toggleShellCollapsed,
+  toggleSideCollapsed,
+} from "./uiPrefs";
 import CommandPalette from "./CommandPalette";
 import QuickAddFab from "./QuickAddFab";
 import SidePanel from "./SidePanel";
@@ -195,6 +201,10 @@ export default function App() {
     setUiPrefs((prev) => saveUiPrefs(toggleShellCollapsed(prev)));
   }, []);
 
+  const flipSide = useCallback(() => {
+    setUiPrefs((prev) => saveUiPrefs(toggleSideCollapsed(prev)));
+  }, []);
+
   useEffect(() => {
     const onKey = (event) => {
       if (event.defaultPrevented) return;
@@ -254,11 +264,13 @@ export default function App() {
 
   const density = uiPrefs.density || "comfortable";
   const shellCollapsed = Boolean(uiPrefs.shellCollapsed);
+  const sideCollapsed = Boolean(uiPrefs.sideCollapsed);
   const wrapClass = [
     "wrap",
     editMode ? "is-editing" : "",
     density === "compact" ? "density-compact" : "",
     shellCollapsed ? "shell-collapsed" : "",
+    sideCollapsed && !editMode ? "side-collapsed" : "",
   ].filter(Boolean).join(" ");
 
   // Sticky side panel offset = measured sticky header height (not a fixed rem guess).
@@ -336,6 +348,8 @@ export default function App() {
           navPrefs={navPrefs}
           onUpdateNavPrefs={updateNavPrefs}
           mobileDrawer={mobileDrawer}
+          collapsed={sideCollapsed}
+          onToggleCollapsed={flipSide}
         />
 
         <div className="app-main">
@@ -366,8 +380,10 @@ export default function App() {
         onOpenQuickAdd={openQuickAdd}
         onToggleDensity={flipDensity}
         onToggleShell={flipShell}
+        onToggleSide={flipSide}
         density={density}
         shellCollapsed={shellCollapsed}
+        sideCollapsed={sideCollapsed}
       />
     </div>
   );

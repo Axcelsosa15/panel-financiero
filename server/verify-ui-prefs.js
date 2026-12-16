@@ -1,5 +1,5 @@
 /**
- * Unit checks for client UI prefs (density + shell collapse) + command palette filter.
+ * Unit checks for client UI prefs (density + shell/side collapse) + command palette filter.
  */
 import {
   DENSITIES,
@@ -8,6 +8,7 @@ import {
   saveUiPrefs,
   toggleDensity,
   toggleShellCollapsed,
+  toggleSideCollapsed,
   UI_PREFS_KEY,
 } from "../src/uiPrefs.js";
 import { buildCommandItems, filterCommandItems } from "../src/commandItems.js";
@@ -21,8 +22,10 @@ function check(name, actual, expected) {
 
 check("default density comfortable", normalizeUiPrefs(null).density, "comfortable");
 check("default shell expanded", normalizeUiPrefs(null).shellCollapsed, false);
+check("default side expanded", normalizeUiPrefs(null).sideCollapsed, false);
 check("accepts compact", normalizeUiPrefs({ density: "compact" }).density, "compact");
 check("accepts shellCollapsed", normalizeUiPrefs({ shellCollapsed: true }).shellCollapsed, true);
+check("accepts sideCollapsed", normalizeUiPrefs({ sideCollapsed: true }).sideCollapsed, true);
 check("rejects unknown density", normalizeUiPrefs({ density: "ultra" }).density, "comfortable");
 check("densities list", DENSITIES, ["comfortable", "compact"]);
 
@@ -36,22 +39,32 @@ const mem = {
   },
 };
 
-const saved = saveUiPrefs({ density: "compact", shellCollapsed: true }, mem);
+const saved = saveUiPrefs({ density: "compact", shellCollapsed: true, sideCollapsed: true }, mem);
 check("save returns compact", saved.density, "compact");
 check("save returns collapsed", saved.shellCollapsed, true);
+check("save returns side collapsed", saved.sideCollapsed, true);
 check("storage key written", mem.getItem(UI_PREFS_KEY) != null, true);
 check("load roundtrip density", loadUiPrefs(mem).density, "compact");
 check("load roundtrip shell", loadUiPrefs(mem).shellCollapsed, true);
+check("load roundtrip side", loadUiPrefs(mem).sideCollapsed, true);
 
 const toggled = toggleDensity({ density: "comfortable" });
 check("toggle to compact", toggled.density, "compact");
 check("toggle back", toggleDensity(toggled).density, "comfortable");
 check("toggle keeps shell", toggleDensity({ density: "comfortable", shellCollapsed: true }).shellCollapsed, true);
+check("toggle keeps side", toggleDensity({ density: "comfortable", sideCollapsed: true }).sideCollapsed, true);
 
 const shell = toggleShellCollapsed({ density: "comfortable", shellCollapsed: false });
 check("toggle shell on", shell.shellCollapsed, true);
 check("toggle shell off", toggleShellCollapsed(shell).shellCollapsed, false);
 check("toggle shell keeps density", shell.density, "comfortable");
+check("toggle shell keeps side", toggleShellCollapsed({ sideCollapsed: true }).sideCollapsed, true);
+
+const side = toggleSideCollapsed({ density: "comfortable", sideCollapsed: false });
+check("toggle side on", side.sideCollapsed, true);
+check("toggle side off", toggleSideCollapsed(side).sideCollapsed, false);
+check("toggle side keeps density", side.density, "comfortable");
+check("toggle side keeps shell", toggleSideCollapsed({ shellCollapsed: true }).shellCollapsed, true);
 
 const items = buildCommandItems({
   state: {
@@ -62,8 +75,10 @@ const items = buildCommandItems({
   onOpenQuickAdd: () => {},
   onToggleDensity: () => {},
   onToggleShell: () => {},
+  onToggleSide: () => {},
   density: "comfortable",
   shellCollapsed: false,
+  sideCollapsed: false,
 });
 check("has resumen", items.some((item) => item.id === "nav:/"), true);
 check("has hoy", items.some((item) => item.id === "ledger:hoy"), true);
@@ -71,6 +86,7 @@ check("has semana 2", items.some((item) => item.id === "ledger:semana-2"), true)
 check("has budget week", items.some((item) => item.id === "budget:semana-2"), true);
 check("has quick-add", items.some((item) => item.id === "action:quick-add"), true);
 check("has shell toggle", items.some((item) => item.id === "action:shell"), true);
+check("has side toggle", items.some((item) => item.id === "action:side"), true);
 check("has conexion jump", items.some((item) => item.id.startsWith("jump:")), true);
 
 const filtered = filterCommandItems(items, "deu");
@@ -81,12 +97,19 @@ check("empty query keeps all", filterCommandItems(items, "").length, items.lengt
 const collapsedItems = buildCommandItems({
   state: null,
   onToggleShell: () => {},
+  onToggleSide: () => {},
   shellCollapsed: true,
+  sideCollapsed: true,
 });
 check(
   "shell label expand",
   collapsedItems.find((item) => item.id === "action:shell")?.label,
   "Expandir panel superior",
+);
+check(
+  "side label expand",
+  collapsedItems.find((item) => item.id === "action:side")?.label,
+  "Expandir panel lateral",
 );
 
 if (failures.length) {

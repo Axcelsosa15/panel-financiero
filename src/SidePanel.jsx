@@ -7,9 +7,16 @@ import {
   toggleNavHidden,
 } from "./navPrefs";
 
+/** One-letter rail label from Spanish nav text (keeps accents). */
+function railMark(label) {
+  const text = String(label || "").trim();
+  return text ? text.charAt(0).toUpperCase() : "·";
+}
+
 /**
  * Left side panel: secciones (nav) + Conexiones contextuales.
- * Desktop: always visible. Mobile: drawer opened via Menú.
+ * Desktop: sticky; optional narrow rail when collapsed.
+ * Mobile: drawer opened via Menú (collapse prefs ignored).
  */
 export default function SidePanel({
   open,
@@ -21,10 +28,14 @@ export default function SidePanel({
   navPrefs,
   onUpdateNavPrefs,
   mobileDrawer,
+  collapsed = false,
+  onToggleCollapsed,
 }) {
   const panelRef = useRef(null);
   const connectionCount = state ? buildDataLinks(route, state).length : 0;
   const drawerClosed = Boolean(mobileDrawer && !open);
+  // Rail only on desktop; edit mode forces full labels so reorder/hide stay usable.
+  const rail = Boolean(collapsed && !mobileDrawer && !editMode);
 
   // React 18: set inert via DOM so closed mobile drawer is removed from focus/AT.
   useEffect(() => {
@@ -34,6 +45,12 @@ export default function SidePanel({
     else el.removeAttribute("inert");
     return undefined;
   }, [drawerClosed]);
+
+  const panelClass = [
+    "side-panel",
+    open ? "is-open" : "",
+    rail ? "is-rail" : "",
+  ].filter(Boolean).join(" ");
 
   return (
     <>
@@ -48,7 +65,7 @@ export default function SidePanel({
       <aside
         ref={panelRef}
         id="main-side-panel"
-        className={open ? "side-panel is-open" : "side-panel"}
+        className={panelClass}
         aria-label="Navegación y conexiones"
         aria-hidden={drawerClosed ? true : undefined}
       >
@@ -63,6 +80,27 @@ export default function SidePanel({
           </button>
         </div>
 
+        {typeof onToggleCollapsed === "function" ? (
+          <div className="side-panel-toolbar">
+            <button
+              type="button"
+              className="ghost side-collapse-toggle"
+              aria-pressed={rail}
+              aria-controls="main-side-panel"
+              title={rail ? "Expandir panel lateral" : "Colapsar panel lateral"}
+              aria-label={rail ? "Expandir panel lateral" : "Colapsar panel lateral"}
+              onClick={onToggleCollapsed}
+            >
+              <span className="side-collapse-icon" aria-hidden="true">
+                {rail ? "▶" : "◀"}
+              </span>
+              <span className="side-collapse-label">
+                {rail ? "Expandir" : "Colapsar"}
+              </span>
+            </button>
+          </div>
+        ) : null}
+
         <nav id="main-nav" className="nav side-nav" aria-label="Secciones">
           {navGroups.map((group) => (
             <div className="nav-group" key={group.id}>
@@ -71,16 +109,20 @@ export default function SidePanel({
                 {group.links.map((link) => {
                   const { href, label, hidden } = link;
                   const active = linkIsActive(href, route);
+                  const mark = railMark(label);
                   if (!editMode) {
                     return (
                       <a
                         key={href}
                         className={active ? "active" : ""}
                         href={`#${href}`}
+                        title={label}
+                        aria-label={label}
                         aria-current={active ? "page" : undefined}
                         onClick={onClose}
                       >
-                        {label}
+                        <span className="nav-link-rail" aria-hidden="true">{mark}</span>
+                        <span className="nav-link-full">{label}</span>
                       </a>
                     );
                   }
@@ -92,10 +134,13 @@ export default function SidePanel({
                       <a
                         className={active ? "active" : ""}
                         href={`#${href}`}
+                        title={label}
+                        aria-label={label}
                         aria-current={active ? "page" : undefined}
                         onClick={onClose}
                       >
-                        {label}
+                        <span className="nav-link-rail" aria-hidden="true">{mark}</span>
+                        <span className="nav-link-full">{label}</span>
                       </a>
                       <div className="nav-edit-controls">
                         <button
@@ -144,6 +189,26 @@ export default function SidePanel({
             </a>
           </div>
           <p className="side-conexiones-hint">Saltos relacionados con esta página</p>
+          <a
+            className="side-conexiones-rail"
+            href="#/ajustes"
+            title={
+              connectionCount
+                ? `${connectionCount} conexiones · ver en Ajustes`
+                : "Conexiones · ver catálogo en Ajustes"
+            }
+            aria-label={
+              connectionCount
+                ? `Conexiones (${connectionCount}). Abrir Ajustes`
+                : "Conexiones. Abrir Ajustes"
+            }
+            onClick={onClose}
+          >
+            <span aria-hidden="true">C</span>
+            {connectionCount ? (
+              <span className="side-conexiones-count">{connectionCount}</span>
+            ) : null}
+          </a>
           {!state ? (
             <p className="hint side-conexiones-empty">Cargando saltos…</p>
           ) : connectionCount ? (

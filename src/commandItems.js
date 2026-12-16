@@ -17,8 +17,10 @@ export function goHash(href) {
  * @param {() => void} [options.onOpenQuickAdd]
  * @param {() => void} [options.onToggleDensity]
  * @param {() => void} [options.onToggleShell]
+ * @param {() => void} [options.onToggleSide]
  * @param {string} [options.density]
  * @param {boolean} [options.shellCollapsed]
+ * @param {boolean} [options.sideCollapsed]
  */
 export function buildCommandItems({
   state,
@@ -26,8 +28,10 @@ export function buildCommandItems({
   onOpenQuickAdd,
   onToggleDensity,
   onToggleShell,
+  onToggleSide,
   density = "comfortable",
   shellCollapsed = false,
+  sideCollapsed = false,
 } = {}) {
   const items = [];
 
@@ -127,6 +131,17 @@ export function buildCommandItems({
       hint: shellCollapsed ? "Ahora colapsado" : "Ahora expandido",
       keywords: ["colapsar", "expandir", "header", "panel", "shell", "cabecera"],
       run: onToggleShell,
+    });
+  }
+
+  if (typeof onToggleSide === "function") {
+    items.push({
+      id: "action:side",
+      group: "Acciones",
+      label: sideCollapsed ? "Expandir panel lateral" : "Colapsar panel lateral",
+      hint: sideCollapsed ? "Ahora en riel" : "Ahora expandido",
+      keywords: ["colapsar", "expandir", "lateral", "sidebar", "menú", "menu", "navegación", "navegacion", "riel"],
+      run: onToggleSide,
     });
   }
 
