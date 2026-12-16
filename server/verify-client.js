@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { clientApi as api, connectStore, findDuplicates, validateModel } from "../src/clientStore.js";
+import { clientApi as api, connectStore, findDuplicates, validateModel, previewBackup } from "../src/clientStore.js";
 import seed from "./seed-data.json" with {type:"json"};
 import { initialData } from "./initial.js";
 
@@ -57,3 +57,11 @@ assert.deepEqual(JSON.parse(storage.get(key)),old);
 assert.throws(()=>api.restore({}),/Hogar/);
 assert.equal(writes.length,3);
 console.log("OK: empty start, damaged storage, backups, duplicates, conflict, reload and restore");
+const proposal = previewBackup({...old, debts:[{id:1,name:"Demo",currentBalance:200}], accounts:[{id:1,name:"Test",kind:"banco",openingBalance:500}]});
+assert.deepEqual(proposal.counts,[1,1,2,1]);
+assert.deepEqual(proposal.amounts,[200,500,0,0,300]);
+assert.equal(writes.length,3);
+await api.patchSettings({householdName:"Changed during preview"});
+assert.throws(()=>api.restore(proposal.model, proposal.revision), /vista previa/);
+assert.equal(writes.length,4);
+console.log("OK: preview totals, zero writes during review and stale preview protection");

@@ -227,6 +227,17 @@ export function findDuplicates(txns) {
   return pairs;
 }
 
+export function previewBackup(input) {
+  const model = validateModel(input);
+  const { balance } = statePayload(model);
+  return {
+    model,
+    revision,
+    counts: [model.debts.length, model.accounts.length, model.txns.length, findDuplicates(model.txns).length],
+    amounts: [balance.debts, balance.liquid, balance.savings, balance.investments, balance.netWorth],
+  };
+}
+
 export function connectStore(adapter, latest) {
   const next = latest ? validateModel(latest.model) : seedToModel(initialData());
   cached = next;
@@ -328,7 +339,10 @@ export const clientApi = {
     return clone(loadModel());
   },
 
-  restore(model) { return commit(validateModel(model)); },
+  restore(model, expected = revision) {
+    if (expected !== revision) fail("Hay cambios desde la vista previa. Revisa la copia otra vez.");
+    return commit(validateModel(model));
+  },
 
   resetToSeed() {
     const model = seedToModel(initialData());

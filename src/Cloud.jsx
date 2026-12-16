@@ -1,6 +1,7 @@
+import { money } from "./format";
 import { useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { clientApi, connectStore, legacyData } from "./clientStore";
+import { clientApi, connectStore, legacyData, previewBackup } from "./clientStore";
 
 // Only the publishable key belongs in the public bundle. RLS enforces ownership.
 const db = createClient("https://mdskrjjchejkifjvcdgr.supabase.co", "sb_publishable_RfcEUIzNYRSJuk6zft6rhQ_9YpUV3y9", {
@@ -79,21 +80,55 @@ export function Cloud({ children }) {
 
 export function Backups({ save }) {
   const [versions, setVersions] = useState([]);
-  async function restore(model) {
+  const [preview, setPreview] = useState(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  function compare(model, source) {
+    setMessage("");
+    const current = previewBackup(clientApi.exportModel());
+    const next = previewBackup(model);
+    setPreview({ current, next, source });
+  }
+  async function restore() {
     if (!confirm("¿Guardar esta copia como nueva versión en tu cuenta? Reemplazará la vista actual.")) return;
-    await save(() => clientApi.restore(model));
-    setVersions([]);
+    setBusy(true);
+    try {
+      await save(() => clientApi.restore(preview.next.model, preview.next.revision));
+      setVersions([]);
+      setPreview(null);
+      setMessage("Copia guardada. Verifica tus saldos al volver a entrar.");
+    } catch (e) { setMessage(e.message); }
+    finally { setBusy(false); }
   }
   return <section>
     <h2>Recuperación</h2>
     <p>Guarda tus archivos JSON en privado. Contienen los datos completos sin cifrar.</p>
+    {message && <p role="status">{message}</p>}
+    {preview && <section aria-label="Comparar copia">
+      <h3>Revisar {preview.source}</h3>
+      <p>La copia sustituirá todos los datos de esta cuenta. No se combinarán los movimientos.</p>
+      <div style={{overflowX:"auto"}}>
+        <table>
+          <thead><tr><th>Concepto</th><th>Actual</th><th>Copia</th></tr></thead>
+          <tbody>
+            {["Deudas", "Cuentas", "Movimientos", "Posibles duplicados"].map((label,i) =>
+              <tr key={label}><th scope="row">{label}</th><td>{preview.current.counts[i]}</td><td>{preview.next.counts[i]}</td></tr>)}
+            {["Deuda total", "Liquidez", "Ahorros", "Inversiones", "Patrimonio neto"].map((label,i) =>
+              <tr key={label}><th scope="row">{label}</th><td>{money(preview.current.amounts[i])}</td><td>{money(preview.next.amounts[i])}</td></tr>)}
+          </tbody>
+        </table>
+      </div>
+      <button className="button" disabled={busy} onClick={restore}>Guardar copia en mi cuenta</button>
+      <button className="button ghost" disabled={busy} onClick={() => setPreview(null)}>Cancelar</button>
+    </section>}
+    <fieldset disabled={busy || !!preview}>
     <label>Importar JSON del panel <input type="file" accept=".json" onChange={async event => {
       const file = event.target.files[0];
       event.target.value = "";
       if (!file) return;
       try {
         if (file.size > 8000000) throw new Error("Archivo demasiado grande");
-        await restore(JSON.parse(await file.text()));
+        compare(JSON.parse(await file.text()), file.name);
       } catch (e) { alert("No se pudo importar. " + e.message); }
     }} /></label>
     <button className="button ghost" onClick={async () => {
@@ -107,9 +142,10 @@ export function Backups({ save }) {
         try {
           const version = await readRevision(row.revision);
           if (!version) throw new Error("La versión ha caducado.");
-          await restore(version.model);
+          compare(version.model, "versión " + row.revision);
         } catch (e) { alert(e.message); }
       }}>Restaurar v{row.revision} · {new Date(row.saved_at).toLocaleString()}</button>
     </p>)}
+    </fieldset>
   </section>;
 }
