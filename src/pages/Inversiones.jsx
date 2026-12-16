@@ -11,19 +11,42 @@ const CLASSES = [
   ["otro", "Otro"],
 ];
 
+function formatPct(value) {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return `${Math.round(value * 1000) / 10}%`;
+}
+
 export default function Inversiones({ state, save }) {
-  const inv = state.investments || { rows: [], totalValue: 0, totalCost: null, totalGain: null, count: 0 };
+  const inv = state.investments || {
+    rows: [],
+    totalValue: 0,
+    totalCost: null,
+    totalGain: null,
+    count: 0,
+    accounts: { rows: [], count: 0 },
+    goals: { rows: [], count: 0 },
+  };
+  const accounts = inv.accounts?.rows || [];
+  const goals = inv.goals?.rows || [];
+
+  const [accountName, setAccountName] = useState("");
   const [name, setName] = useState("");
   const [assetClass, setAssetClass] = useState("acciones");
   const [currentValue, setCurrentValue] = useState("");
   const [costBasis, setCostBasis] = useState("");
+  const [investmentAccountId, setInvestmentAccountId] = useState("");
+  const [goalName, setGoalName] = useState("");
+  const [goalTarget, setGoalTarget] = useState("");
+  const [goalDate, setGoalDate] = useState("");
+  const [goalAccountId, setGoalAccountId] = useState("");
 
   return (
     <main>
       <h1>Inversiones</h1>
       <p className="sub">
-        Valor de mercado (amarillo) por posición. No cuenta como ingreso del mes; el ahorro del ledger sigue en Mes.
-        Los aportes de efectivo puedes anotarlos como transferencia en Cuentas si quieres mover saldos.
+        Valor de mercado (amarillo) por posición, agrupado en <strong>cuentas de inversión</strong> (broker o bucket).
+        Las metas miden progreso contra el MTM. No cuenta como ingreso del mes; el ahorro del ledger sigue en Mes.
+        Las cuentas líquidas (banco/efectivo) viven en <a href="#/cuentas">Cuentas</a>.
       </p>
 
       <section className="stats" aria-label="Totales de inversiones">
@@ -40,7 +63,89 @@ export default function Inversiones({ state, save }) {
           <div className="label">Ganancia / pérdida</div>
           <div className="value">{inv.totalGain == null ? "—" : money(inv.totalGain)}</div>
         </article>
+        <article className="kpi">
+          <div className="label">Cuentas / metas</div>
+          <div className="value">{accounts.length} / {goals.length}</div>
+          <p className="sub">Buckets y objetivos</p>
+        </article>
       </section>
+
+      <h2>Cuentas de inversión</h2>
+      <p className="hint">Broker o bucket (ej. Robinhood, Vault). Distintas de las cuentas líquidas.</p>
+      <form
+        className="add-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const next = accountName.trim();
+          if (!next) return;
+          save(() => api.createInvestmentAccount({ name: next })).then(() => {
+            setAccountName("");
+          }).catch(() => {});
+        }}
+      >
+        <input
+          className="edit grow"
+          aria-label="Nombre de la cuenta de inversión"
+          placeholder="Nueva cuenta (ej. Robinhood)"
+          value={accountName}
+          onChange={(event) => setAccountName(event.target.value)}
+        />
+        <button type="submit">Agregar cuenta</button>
+      </form>
+
+      {accounts.length === 0 ? (
+        <p className="hint">Sin cuentas de inversión. Las posiciones pueden quedar sin cuenta.</p>
+      ) : (
+        <div className="table-wrap table-cards">
+          <table>
+            <thead>
+              <tr>
+                <th>Cuenta</th>
+                <th>Valor</th>
+                <th>Posiciones</th>
+                <th>Notas</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {accounts.map((account) => (
+                <tr key={account.id}>
+                  <td className="name" data-label="Cuenta">
+                    <Edit
+                      label={`Nombre de ${account.name}`}
+                      value={account.name}
+                      onSave={(value) => save(() => api.patchInvestmentAccount(account.id, { name: value }))}
+                    />
+                  </td>
+                  <td className="num calc" data-label="Valor">{money(account.totalValue)}</td>
+                  <td className="num" data-label="Posiciones">{account.count}</td>
+                  <td data-label="Notas">
+                    <Edit
+                      label={`Notas de ${account.name}`}
+                      value={account.notes}
+                      placeholder="Notas"
+                      onSave={(value) => save(() => api.patchInvestmentAccount(account.id, { notes: value }))}
+                    />
+                  </td>
+                  <td data-label="">
+                    <button
+                      className="danger"
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`¿Eliminar ${account.name}? Las posiciones quedan sin cuenta.`)) {
+                          save(() => api.deleteInvestmentAccount(account.id));
+                        }
+                      }}
+                    >
+                      Quitar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <h2>Nueva posición</h2>
       <form
@@ -54,6 +159,7 @@ export default function Inversiones({ state, save }) {
             assetClass,
             currentValue: currentValue === "" ? null : currentValue,
             costBasis: costBasis === "" ? null : costBasis,
+            investmentAccountId: investmentAccountId === "" ? null : investmentAccountId,
           })).then(() => {
             setName("");
             setCurrentValue("");
@@ -64,6 +170,15 @@ export default function Inversiones({ state, save }) {
         <input className="edit grow" aria-label="Nombre de la inversión" placeholder="Nombre (ej. VOO)" value={name} onChange={(event) => setName(event.target.value)} />
         <select className="edit" aria-label="Clase de activo" value={assetClass} onChange={(event) => setAssetClass(event.target.value)}>
           {CLASSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <select
+          className="edit"
+          aria-label="Cuenta de inversión"
+          value={investmentAccountId}
+          onChange={(event) => setInvestmentAccountId(event.target.value)}
+        >
+          <option value="">Sin cuenta</option>
+          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
         </select>
         <input className="edit" aria-label="Valor actual" placeholder="Valor actual" inputMode="decimal" value={currentValue} onChange={(event) => setCurrentValue(event.target.value)} />
         <input className="edit" aria-label="Costo base" placeholder="Costo base" inputMode="decimal" value={costBasis} onChange={(event) => setCostBasis(event.target.value)} />
@@ -79,6 +194,7 @@ export default function Inversiones({ state, save }) {
             <thead>
               <tr>
                 <th>Nombre</th>
+                <th>Cuenta</th>
                 <th>Clase</th>
                 <th>Valor actual</th>
                 <th>Costo base</th>
@@ -92,6 +208,19 @@ export default function Inversiones({ state, save }) {
                 <tr key={row.id}>
                   <td className="name" data-label="Nombre">
                     <Edit label={`Nombre de ${row.name}`} value={row.name} onSave={(value) => save(() => api.patchInvestment(row.id, { name: value }))} />
+                  </td>
+                  <td data-label="Cuenta">
+                    <select
+                      className="edit"
+                      aria-label={`Cuenta de ${row.name}`}
+                      value={row.investmentAccountId ?? ""}
+                      onChange={(event) => save(() => api.patchInvestment(row.id, {
+                        investmentAccountId: event.target.value === "" ? null : event.target.value,
+                      }))}
+                    >
+                      <option value="">Sin cuenta</option>
+                      {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+                    </select>
                   </td>
                   <td data-label="Clase">
                     <select
@@ -132,6 +261,157 @@ export default function Inversiones({ state, save }) {
           </table>
         </div>
       )}
+
+      <h2>Metas</h2>
+      <p className="hint">Progreso = valor MTM del alcance ÷ monto meta. Sin cuenta = todo el portafolio.</p>
+      <form
+        className="add-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const next = goalName.trim();
+          if (!next || goalTarget === "") return;
+          save(() => api.createInvestmentGoal({
+            name: next,
+            targetAmount: goalTarget,
+            targetDate: goalDate || null,
+            investmentAccountId: goalAccountId === "" ? null : goalAccountId,
+          })).then(() => {
+            setGoalName("");
+            setGoalTarget("");
+            setGoalDate("");
+            setGoalAccountId("");
+          }).catch(() => {});
+        }}
+      >
+        <input
+          className="edit grow"
+          aria-label="Nombre de la meta"
+          placeholder="Meta (ej. Emergency ETF)"
+          value={goalName}
+          onChange={(event) => setGoalName(event.target.value)}
+        />
+        <input
+          className="edit"
+          aria-label="Monto meta"
+          placeholder="Monto meta"
+          inputMode="decimal"
+          value={goalTarget}
+          onChange={(event) => setGoalTarget(event.target.value)}
+          required
+        />
+        <input
+          className="edit"
+          type="date"
+          aria-label="Fecha meta (opcional)"
+          value={goalDate}
+          onChange={(event) => setGoalDate(event.target.value)}
+        />
+        <select
+          className="edit"
+          aria-label="Cuenta de la meta"
+          value={goalAccountId}
+          onChange={(event) => setGoalAccountId(event.target.value)}
+        >
+          <option value="">Todo el portafolio</option>
+          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+        </select>
+        <button type="submit">Agregar meta</button>
+      </form>
+
+      {goals.length === 0 ? (
+        <p className="hint">Sin metas todavía.</p>
+      ) : (
+        <div className="table-wrap table-cards">
+          <table>
+            <thead>
+              <tr>
+                <th>Meta</th>
+                <th>Alcance</th>
+                <th>Actual</th>
+                <th>Objetivo</th>
+                <th>Progreso</th>
+                <th>Falta</th>
+                <th>Fecha</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {goals.map((goal) => (
+                <tr key={goal.id}>
+                  <td className="name" data-label="Meta">
+                    <Edit
+                      label={`Nombre de ${goal.name}`}
+                      value={goal.name}
+                      onSave={(value) => save(() => api.patchInvestmentGoal(goal.id, { name: value }))}
+                    />
+                  </td>
+                  <td data-label="Alcance">
+                    <select
+                      className="edit"
+                      aria-label={`Alcance de ${goal.name}`}
+                      value={goal.investmentAccountId ?? ""}
+                      onChange={(event) => save(() => api.patchInvestmentGoal(goal.id, {
+                        investmentAccountId: event.target.value === "" ? null : event.target.value,
+                      }))}
+                    >
+                      <option value="">Todo el portafolio</option>
+                      {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+                    </select>
+                  </td>
+                  <td className="num calc" data-label="Actual">{money(goal.scopeValue)}</td>
+                  <td data-label="Objetivo">
+                    <Edit
+                      kind="number"
+                      label={`Objetivo de ${goal.name}`}
+                      value={goal.targetAmount}
+                      onSave={(value) => save(() => api.patchInvestmentGoal(goal.id, { targetAmount: value }))}
+                    />
+                  </td>
+                  <td data-label="Progreso">
+                    <div className="goal-progress" aria-label={`Progreso ${formatPct(goal.progressPct)}`}>
+                      <div className="goal-progress-track">
+                        <span
+                          className="goal-progress-bar"
+                          style={{ width: `${Math.min(100, Math.max(0, (goal.progressPct || 0) * 100))}%` }}
+                        />
+                      </div>
+                      <span>{formatPct(goal.progressPct)}</span>
+                    </div>
+                  </td>
+                  <td className={`num ${goal.remaining != null && goal.remaining <= 0 ? "ok-text" : ""}`} data-label="Falta">
+                    {goal.remaining == null ? "—" : goal.remaining <= 0 ? "¡Listo!" : money(goal.remaining)}
+                  </td>
+                  <td data-label="Fecha">
+                    <input
+                      className="edit"
+                      type="date"
+                      aria-label={`Fecha de ${goal.name}`}
+                      value={goal.targetDate || ""}
+                      onChange={(event) => save(() => api.patchInvestmentGoal(goal.id, {
+                        targetDate: event.target.value || null,
+                      }))}
+                    />
+                  </td>
+                  <td data-label="">
+                    <button
+                      className="danger"
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`¿Eliminar meta ${goal.name}?`)) {
+                          save(() => api.deleteInvestmentGoal(goal.id));
+                        }
+                      }}
+                    >
+                      Quitar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       <p className="footer-note">Los campos amarillos se editan. Prop firms van en su propia página.</p>
     </main>
   );

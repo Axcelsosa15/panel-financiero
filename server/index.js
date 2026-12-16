@@ -302,6 +302,15 @@ function optionalAccountId(value) {
   return id;
 }
 
+function optionalInvestmentAccountId(value) {
+  if (isEmpty(value)) return null;
+  const id = Number(value);
+  if (!Number.isInteger(id)) fail("Cuenta de inversión no válida");
+  const account = db.prepare("SELECT id FROM investment_account WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!account) fail("Cuenta de inversión no válida");
+  return id;
+}
+
 app.post("/api/accounts", (req, res) => {
   const name = String(req.body?.name || "").trim();
   if (!name) fail("Ponle nombre a la cuenta");
@@ -406,14 +415,110 @@ app.delete("/api/prop-evals/:id", (req, res) => {
   sendState(req, res);
 });
 
+app.post("/api/investment-accounts", (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  if (!name) fail("Ponle nombre a la cuenta de inversión");
+  const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM investment_account WHERE household_id = ?").get(HOUSEHOLD_ID).n;
+  db.prepare("INSERT INTO investment_account (household_id, name, notes, sort_order) VALUES (?, ?, ?, ?)").run(
+    HOUSEHOLD_ID,
+    name,
+    optionalText(req.body?.notes),
+    sort,
+  );
+  sendState(req, res);
+});
+
+app.patch("/api/investment-accounts/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare("SELECT * FROM investment_account WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!row) fail("No encontré esa cuenta de inversión", 404);
+  const body = req.body || {};
+  let name = row.name;
+  if ("name" in body) {
+    name = String(body.name || "").trim();
+    if (!name) fail("Ponle nombre a la cuenta de inversión");
+  }
+  db.prepare("UPDATE investment_account SET name=?, notes=? WHERE id=?").run(
+    name,
+    "notes" in body ? optionalText(body.notes) : row.notes,
+    id,
+  );
+  sendState(req, res);
+});
+
+app.delete("/api/investment-accounts/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare("SELECT id FROM investment_account WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!row) fail("No encontré esa cuenta de inversión", 404);
+  db.prepare("UPDATE investment SET investment_account_id = NULL WHERE household_id = ? AND investment_account_id = ?")
+    .run(HOUSEHOLD_ID, id);
+  db.prepare("UPDATE investment_goal SET investment_account_id = NULL WHERE household_id = ? AND investment_account_id = ?")
+    .run(HOUSEHOLD_ID, id);
+  db.prepare("DELETE FROM investment_account WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  sendState(req, res);
+});
+
+app.post("/api/investment-goals", (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  if (!name) fail("Ponle nombre a la meta");
+  const targetAmount = optionalNumber(req.body?.targetAmount);
+  if (targetAmount == null || targetAmount <= 0) fail("La meta necesita un monto mayor que cero");
+  const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM investment_goal WHERE household_id = ?").get(HOUSEHOLD_ID).n;
+  db.prepare(`INSERT INTO investment_goal (household_id, name, target_amount, target_date, investment_account_id, notes, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+    HOUSEHOLD_ID,
+    name,
+    targetAmount,
+    optionalDate(req.body?.targetDate),
+    optionalInvestmentAccountId(req.body?.investmentAccountId),
+    optionalText(req.body?.notes),
+    sort,
+  );
+  sendState(req, res);
+});
+
+app.patch("/api/investment-goals/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare("SELECT * FROM investment_goal WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!row) fail("No encontré esa meta", 404);
+  const body = req.body || {};
+  let name = row.name;
+  let targetAmount = row.target_amount;
+  if ("name" in body) {
+    name = String(body.name || "").trim();
+    if (!name) fail("Ponle nombre a la meta");
+  }
+  if ("targetAmount" in body) {
+    targetAmount = optionalNumber(body.targetAmount);
+    if (targetAmount == null || targetAmount <= 0) fail("La meta necesita un monto mayor que cero");
+  }
+  db.prepare(`UPDATE investment_goal SET name=?, target_amount=?, target_date=?, investment_account_id=?, notes=? WHERE id=?`).run(
+    name,
+    targetAmount,
+    "targetDate" in body ? optionalDate(body.targetDate) : row.target_date,
+    "investmentAccountId" in body ? optionalInvestmentAccountId(body.investmentAccountId) : row.investment_account_id,
+    "notes" in body ? optionalText(body.notes) : row.notes,
+    id,
+  );
+  sendState(req, res);
+});
+
+app.delete("/api/investment-goals/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare("SELECT id FROM investment_goal WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!row) fail("No encontré esa meta", 404);
+  db.prepare("DELETE FROM investment_goal WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  sendState(req, res);
+});
+
 app.post("/api/investments", (req, res) => {
   const name = String(req.body?.name || "").trim();
   if (!name) fail("Ponle nombre a la inversión");
   const assetClass = req.body?.assetClass || "otro";
   if (!ASSET_CLASSES.has(assetClass)) fail("Clase de activo no válida");
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM investment WHERE household_id = ?").get(HOUSEHOLD_ID).n;
-  db.prepare(`INSERT INTO investment (household_id, name, asset_class, current_value, cost_basis, notes, sort_order)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+  db.prepare(`INSERT INTO investment (household_id, name, asset_class, current_value, cost_basis, notes, sort_order, investment_account_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
     HOUSEHOLD_ID,
     name,
     assetClass,
@@ -421,6 +526,7 @@ app.post("/api/investments", (req, res) => {
     optionalNumber(req.body?.costBasis),
     optionalText(req.body?.notes),
     sort,
+    optionalInvestmentAccountId(req.body?.investmentAccountId),
   );
   sendState(req, res);
 });
@@ -440,12 +546,13 @@ app.patch("/api/investments/:id", (req, res) => {
     if (!ASSET_CLASSES.has(body.assetClass)) fail("Clase de activo no válida");
     assetClass = body.assetClass;
   }
-  db.prepare(`UPDATE investment SET name=?, asset_class=?, current_value=?, cost_basis=?, notes=? WHERE id=?`).run(
+  db.prepare(`UPDATE investment SET name=?, asset_class=?, current_value=?, cost_basis=?, notes=?, investment_account_id=? WHERE id=?`).run(
     name,
     assetClass,
     "currentValue" in body ? optionalNumber(body.currentValue) : row.current_value,
     "costBasis" in body ? optionalNumber(body.costBasis) : row.cost_basis,
     "notes" in body ? optionalText(body.notes) : row.notes,
+    "investmentAccountId" in body ? optionalInvestmentAccountId(body.investmentAccountId) : row.investment_account_id,
     id,
   );
   sendState(req, res);

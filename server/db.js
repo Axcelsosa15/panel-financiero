@@ -107,6 +107,13 @@ export function openDb(file = process.env.DB_PATH || defaultPath) {
       notes TEXT,
       sort_order INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS investment_account (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      notes TEXT,
+      sort_order INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS investment (
       id INTEGER PRIMARY KEY,
       household_id INTEGER NOT NULL,
@@ -114,6 +121,17 @@ export function openDb(file = process.env.DB_PATH || defaultPath) {
       asset_class TEXT NOT NULL DEFAULT 'otro',
       current_value REAL,
       cost_basis REAL,
+      notes TEXT,
+      sort_order INTEGER NOT NULL,
+      investment_account_id INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS investment_goal (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      target_amount REAL,
+      target_date TEXT,
+      investment_account_id INTEGER,
       notes TEXT,
       sort_order INTEGER NOT NULL
     );
@@ -137,6 +155,29 @@ function migrateSchema(db) {
   if (!txnCols.has("account_id")) db.exec("ALTER TABLE txn ADD COLUMN account_id INTEGER");
   if (!txnCols.has("transfer_group_id")) db.exec("ALTER TABLE txn ADD COLUMN transfer_group_id INTEGER");
   if (!txnCols.has("transfer_leg")) db.exec("ALTER TABLE txn ADD COLUMN transfer_leg TEXT");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS investment_account (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      notes TEXT,
+      sort_order INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS investment_goal (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      target_amount REAL,
+      target_date TEXT,
+      investment_account_id INTEGER,
+      notes TEXT,
+      sort_order INTEGER NOT NULL
+    );
+  `);
+  const invCols = new Set(db.prepare("PRAGMA table_info(investment)").all().map((column) => column.name));
+  if (!invCols.has("investment_account_id")) {
+    db.exec("ALTER TABLE investment ADD COLUMN investment_account_id INTEGER");
+  }
 }
 
 function seedIfEmpty(db) {
@@ -228,9 +269,14 @@ export function loadModel(db, householdId = 1) {
     propEvals: db.prepare(`SELECT id, firm_name AS firmName, label, cost, purchase_date AS purchaseDate, status,
       payout_amount AS payoutAmount, payout_date AS payoutDate, notes, sort_order AS sortOrder
       FROM prop_eval WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
+    investmentAccounts: db.prepare(`SELECT id, name, notes, sort_order AS sortOrder
+      FROM investment_account WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
     investments: db.prepare(`SELECT id, name, asset_class AS assetClass, current_value AS currentValue,
-      cost_basis AS costBasis, notes, sort_order AS sortOrder
+      cost_basis AS costBasis, notes, sort_order AS sortOrder, investment_account_id AS investmentAccountId
       FROM investment WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
+    investmentGoals: db.prepare(`SELECT id, name, target_amount AS targetAmount, target_date AS targetDate,
+      investment_account_id AS investmentAccountId, notes, sort_order AS sortOrder
+      FROM investment_goal WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
     txns: db.prepare(`SELECT id, month_id AS monthId, week, section, name, txn_date AS date, amount, notes, paid, method, sort_order AS sortOrder,
       account_id AS accountId, transfer_group_id AS transferGroupId, transfer_leg AS transferLeg
       FROM txn WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),

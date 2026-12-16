@@ -88,7 +88,21 @@ function seedToModel(data) {
     notes: payment.notes ?? null,
     sortOrder: index + 1,
   }));
-  return { household, settings, categories, debts, budgetLines, months, accounts: [], propEvals: [], investments: [], txns, manualPayments };
+  return {
+    household,
+    settings,
+    categories,
+    debts,
+    budgetLines,
+    months,
+    accounts: [],
+    propEvals: [],
+    investmentAccounts: [],
+    investments: [],
+    investmentGoals: [],
+    txns,
+    manualPayments,
+  };
 }
 
 const model = seedToModel(seed);
