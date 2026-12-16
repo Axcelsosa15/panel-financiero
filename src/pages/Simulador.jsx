@@ -23,19 +23,19 @@ export default function Simulador({ state, save }) {
         </div>
         <p className="sub tower-brief">Desde Deudas · arranca el mes siguiente</p>
       </header>
-      <div className="month-row">
-        <label>
-          Pago extra mensual ($)
+      <div className="month-row herramientas-controls">
+        <label className="herramientas-field">
+          <span className="muted">Pago extra mensual ($)</span>
           <EditNumber state={state} save={save} />
         </label>
-        <label>
-          Estrategia
+        <label className="herramientas-field">
+          <span className="muted">Estrategia</span>
           <select className="edit" aria-label="Estrategia" value={state.settings.strategy} onChange={(event) => save(() => api.patchSettings({ strategy: event.target.value }))}>
             <option>Avalancha</option>
             <option>Bola de nieve</option>
           </select>
         </label>
-        <span className="hint">Avalancha = APR alto · nieve = balance bajo · vacío = $0</span>
+        <p className="hint herramientas-hint">Avalancha = APR alto · nieve = balance bajo · vacío = $0</p>
       </div>
       <section className="ops-strip" aria-label="Indicadores del simulador">
         <article className="ops-cell">
@@ -90,7 +90,7 @@ export default function Simulador({ state, save }) {
       ) : (
         <>
           <h2>Estrategia vs mínimo</h2>
-          <div className="chart-card">
+          <div className="chart-card chart-card-sparse">
             <LineChart
               label="Estrategia vs mínimo"
               series={series}
@@ -157,20 +157,18 @@ export default function Simulador({ state, save }) {
 
 function EditNumber({ state, save }) {
   return (
-    <span style={{ display: "block", width: 160, marginTop: 4 }}>
-      <input
-        className="edit"
-        aria-label="Pago extra mensual"
-        placeholder="Vacío = $0"
-        defaultValue={state.settings.extraPayment ?? ""}
-        key={state.settings.extraPayment ?? "empty"}
-        onBlur={(event) => {
-          const text = event.target.value.trim();
-          const current = state.settings.extraPayment == null ? "" : String(state.settings.extraPayment);
-          if (text === current) return;
-          save(() => api.patchSettings({ extraPayment: text === "" ? null : text }));
-        }}
-      />
-    </span>
+    <input
+      className="edit herramientas-input"
+      aria-label="Pago extra mensual"
+      placeholder="Vacío = $0"
+      defaultValue={state.settings.extraPayment ?? ""}
+      key={state.settings.extraPayment ?? "empty"}
+      onBlur={(event) => {
+        const text = event.target.value.trim();
+        const current = state.settings.extraPayment == null ? "" : String(state.settings.extraPayment);
+        if (text === current) return;
+        save(() => api.patchSettings({ extraPayment: text === "" ? null : text }));
+      }}
+    />
   );
 }
