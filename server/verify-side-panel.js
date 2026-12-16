@@ -6,6 +6,7 @@ import {
   isSideRail,
   railMark,
   sideCollapsedWrapClass,
+  sideConexionesDockClass,
   sidePanelClassName,
 } from "../src/sidePanelMode.js";
 
@@ -28,6 +29,10 @@ check("wrap class when expanded", sideCollapsedWrapClass({ sideCollapsed: false 
 
 check("panel class open+rail", sidePanelClassName({ open: true, rail: true }), "side-panel is-open is-rail");
 check("panel class closed", sidePanelClassName({ open: false, rail: false }), "side-panel");
+
+check("conexiones dock open", sideConexionesDockClass({ open: true }), "side-conexiones-dock is-open");
+check("conexiones dock closed", sideConexionesDockClass({ open: false }), "side-conexiones-dock");
+check("conexiones dock rail", sideConexionesDockClass({ open: true, rail: true }), "side-conexiones-dock is-open is-rail");
 
 check("rail mark Resumen", railMark("Resumen"), "R");
 check("rail mark Equity", railMark("Equity"), "E");

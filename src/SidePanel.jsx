@@ -74,7 +74,12 @@ export default function SidePanel({
           onToggleHidden={onToggleHidden}
         />
 
-        <SideConexiones route={route} state={state} onNavigate={onClose} />
+        <SideConexiones
+          route={route}
+          state={state}
+          onNavigate={onClose}
+          rail={rail}
+        />
       </aside>
     </>
   );
