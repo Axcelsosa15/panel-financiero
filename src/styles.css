@@ -1340,6 +1340,47 @@ kbd.kbd {
 .goals-strip .goal-progress-track {
   height: 8px;
 }
+.goals-strip-meta {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.kpi-spark {
+  display: block;
+  margin-top: 8px;
+}
+.sparkline {
+  display: block;
+  max-width: 100%;
+}
+.balance-chart {
+  margin: 18px 0;
+  padding: 16px;
+}
+.balance-chart .composition-title {
+  margin-bottom: 6px;
+}
+.kind-subtotals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.kind-subtotals li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--card);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  font-size: 0.95rem;
+}
+.kind-subtotals strong {
+  color: var(--ink);
+}
 
 @media (max-width: 700px) {
   .cmd-overlay {

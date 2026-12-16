@@ -1,5 +1,25 @@
-import { money } from "../format";
+import { money, moneyWhole } from "../format";
 import EmptyState from "../EmptyState";
+import { Legend, LineChart, Sparkline } from "../ui";
+
+const KIND_LABEL = {
+  efectivo: "Efectivo",
+  banco: "Banco",
+  tarjeta: "Tarjeta",
+  otro: "Otro",
+};
+
+function groupAccountsByKind(accounts) {
+  const map = new Map();
+  for (const account of accounts) {
+    const kind = account.kind || "otro";
+    const prev = map.get(kind) || { kind, label: KIND_LABEL[kind] || kind, count: 0, total: 0 };
+    prev.count += 1;
+    prev.total += Number(account.balance) || 0;
+    map.set(kind, prev);
+  }
+  return [...map.values()].sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+}
 
 export default function Balance({ state }) {
   const bal = state.balance || {
@@ -14,7 +34,9 @@ export default function Balance({ state }) {
   const investments = state.investments?.rows || [];
   const debts = state.debts?.rows || [];
   const goals = state.investments?.goals?.rows || [];
+  const invAccounts = state.investments?.accounts?.rows || [];
   const bare = accounts.length === 0 && investments.length === 0 && debts.length === 0;
+  const kindTotals = groupAccountsByKind(accounts);
 
   const parts = [
     { id: "liquid", label: "Líquido", value: Math.max(0, Number(bal.liquid) || 0), color: "#176485" },
@@ -22,6 +44,22 @@ export default function Balance({ state }) {
     { id: "debt", label: "Deudas", value: Math.max(0, Number(bal.debts) || 0), color: "#8f2f12" },
   ];
   const compositionTotal = parts.reduce((sum, part) => sum + part.value, 0);
+
+  const annualRows = state.annual?.rows || [];
+  const flowSeries = [
+    { name: "Flujo neto", color: "#176485", values: annualRows.map((row) => row.flow) },
+    { name: "Flujo acumulado", color: "#d36b2c", values: annualRows.map((row) => row.cumulative) },
+  ];
+  const flowLabels = annualRows.map((row) => String(row.label || "").slice(0, 3));
+  const debtChart = (state.simulator?.chart || []).slice(0, 25);
+  const debtSeries = debtChart.length > 1
+    ? [
+      { name: "Estrategia", color: "#176485", values: debtChart.map((point) => point.strategy) },
+      { name: "Solo mínimo", color: "#c4503a", dash: "6 4", values: debtChart.map((point) => point.minimum) },
+    ]
+    : [];
+  const flowSpark = annualRows.map((row) => row.flow);
+  const debtSpark = debtChart.map((point) => point.strategy);
 
   return (
     <main>
@@ -54,12 +92,26 @@ export default function Balance({ state }) {
         <article className="kpi">
           <div className="label">Deudas</div>
           <div className="value">{money(bal.debts)}</div>
-          <p className="sub"><a href="#/deudas">Detalle</a></p>
+          <p className="sub">
+            <a href="#/deudas">Detalle</a>
+            {debtSpark.length > 1 ? (
+              <span className="kpi-spark">
+                <Sparkline values={debtSpark} color="#8f2f12" label="Tendencia de deuda (estrategia)" />
+              </span>
+            ) : null}
+          </p>
         </article>
         <article className={`kpi ${bal.netWorth >= 0 ? "good" : ""}`}>
           <div className="label">Patrimonio neto</div>
           <div className="value">{money(bal.netWorth)}</div>
-          <p className="sub">Líquido + inversiones − deudas</p>
+          <p className="sub">
+            Líquido + inversiones − deudas
+            {flowSpark.length > 1 ? (
+              <span className="kpi-spark">
+                <Sparkline values={flowSpark} color="#176485" label="Flujo neto por mes" />
+              </span>
+            ) : null}
+          </p>
         </article>
       </section>
 
@@ -91,26 +143,64 @@ export default function Balance({ state }) {
         </section>
       ) : null}
 
+      {annualRows.length > 1 ? (
+        <section className="chart-card balance-chart" aria-label="Flujo anual">
+          <h2 className="composition-title">Flujo del plan (meses)</h2>
+          <p className="hint">No es historial de patrimonio neto (aún no hay snapshots); muestra flujo y acumulado del plan.</p>
+          <LineChart series={flowSeries} labels={flowLabels} labelEvery={Math.max(1, Math.ceil(flowLabels.length / 8))} />
+          <Legend series={flowSeries} />
+        </section>
+      ) : null}
+
+      {debtSeries.length ? (
+        <section className="chart-card balance-chart" aria-label="Trayectoria de deudas">
+          <h2 className="composition-title">Trayectoria de deudas (24 meses)</h2>
+          <p className="hint">
+            Misma proyección que el <a href="#/simulador">Simulador</a>
+            {state.simulator?.freeLabel ? ` · libre ~ ${state.simulator.freeLabel}` : ""}.
+          </p>
+          <LineChart
+            series={debtSeries}
+            labels={debtChart.map((point) => point.month)}
+            labelEvery={Math.max(1, Math.ceil(debtChart.length / 6))}
+          />
+          <Legend series={debtSeries} />
+        </section>
+      ) : null}
+
       {goals.length > 0 ? (
         <section className="panel goals-strip" aria-label="Metas de inversión">
-          <h2 className="composition-title">Metas</h2>
+          <h2 className="composition-title">Metas de inversión</h2>
           <ul className="goals-strip-list">
-            {goals.slice(0, 4).map((goal) => {
+            {goals.map((goal) => {
               const pct = Math.min(100, Math.max(0, (goal.progressPct || 0) * 100));
+              const over = goal.remaining != null && goal.remaining <= 0;
               return (
                 <li key={goal.id}>
                   <div className="goals-strip-row">
-                    <span>{goal.name}</span>
-                    <span className="muted">{Math.round(pct)}%</span>
+                    <span>
+                      {goal.name}
+                      <span className="muted"> · {goal.accountName || "Todo el portafolio"}</span>
+                    </span>
+                    <span className={over ? "ok-text" : "muted"}>{Math.round(pct)}%</span>
                   </div>
                   <div className="goal-progress-track">
                     <span className="goal-progress-bar" style={{ width: `${pct}%` }} />
                   </div>
+                  <p className="goals-strip-meta">
+                    {money(goal.scopeValue)} / {money(goal.targetAmount)}
+                    {goal.remaining == null
+                      ? ""
+                      : over
+                        ? " · ¡Meta alcanzada!"
+                        : ` · falta ${money(goal.remaining)}`}
+                    {goal.targetDate ? ` · meta ${goal.targetDate}` : ""}
+                  </p>
                 </li>
               );
             })}
           </ul>
-          <p className="hint"><a href="#/inversiones">Ver todas en Inversiones</a></p>
+          <p className="hint"><a href="#/inversiones">Editar metas en Inversiones</a></p>
         </section>
       ) : null}
 
@@ -125,6 +215,13 @@ export default function Balance({ state }) {
           <div className="value">{bal.withoutAccount}</div>
           <p className="sub">Con monto; no afectan el líquido hasta asignar cuenta</p>
         </article>
+        {invAccounts.length ? (
+          <article className="kpi">
+            <div className="label">Cuentas de inversión</div>
+            <div className="value">{invAccounts.length}</div>
+            <p className="sub">{moneyWhole(invAccounts.reduce((sum, row) => sum + (Number(row.totalValue) || 0), 0))} MTM</p>
+          </article>
+        ) : null}
       </section>
 
       <h2>Cuentas</h2>
@@ -136,20 +233,33 @@ export default function Balance({ state }) {
           actionLabel="Ir a Cuentas"
         />
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Cuenta</th><th>Tipo</th><th>Saldo</th></tr></thead>
-            <tbody>
-              {accounts.map((account) => (
-                <tr key={account.id}>
-                  <td>{account.name}</td>
-                  <td className="muted">{account.kind}</td>
-                  <td className="num">{money(account.balance)}</td>
-                </tr>
+        <>
+          {kindTotals.length > 1 ? (
+            <ul className="kind-subtotals" aria-label="Subtotales por tipo">
+              {kindTotals.map((row) => (
+                <li key={row.kind}>
+                  <span>{row.label}</span>
+                  <span className="muted">{row.count}</span>
+                  <strong>{money(row.total)}</strong>
+                </li>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </ul>
+          ) : null}
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Cuenta</th><th>Tipo</th><th>Saldo</th></tr></thead>
+              <tbody>
+                {accounts.map((account) => (
+                  <tr key={account.id}>
+                    <td>{account.name}</td>
+                    <td className="muted">{KIND_LABEL[account.kind] || account.kind}</td>
+                    <td className="num">{money(account.balance)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       <h2>Inversiones</h2>
