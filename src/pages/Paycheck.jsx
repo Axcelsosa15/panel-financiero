@@ -1,6 +1,6 @@
 import { Audit, Emergency } from "../FinancialHealth";
 import DebtComparison from "../DebtComparison";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
 import "../paycheck.css";
@@ -14,10 +14,30 @@ const fields = [
 ];
 const usd = value => money(value,{digits:2});
 
+/** Fingerprint of store data that should refresh suggested cash/payday. */
+function stateSyncKey(state) {
+  return [
+    state.today,
+    (state.accounts.rows || []).map((a) => `${a.id}:${a.balance}`).join(","),
+    (state.debts.rows || []).map((d) => `${d.id}:${d.currentBalance}:${d.nextDue}:${d.minPayment}`).join(","),
+    (state.budget?.fijo?.lines || []).map((l) => `${l.id}:${l.monthlyAmount}:${l.nextDue}:${l.dueDay}`).join(","),
+    (state.ledger || []).map((m) => `${m.month?.id}:${(m.transactions || []).length}`).join(","),
+  ].join("|");
+}
+
 export default function Paycheck({state}) {
   const [input,setInput] = useState(()=>paycheckDefaults(state));
   const [weeks,setWeeks] = useState(4);
   const [days,setDays] = useState(30);
+  const syncKey = useMemo(() => stateSyncKey(state), [state]);
+  const prevSync = useRef(syncKey);
+  useEffect(() => {
+    if (prevSync.current === syncKey) return;
+    prevSync.current = syncKey;
+    const next = paycheckDefaults(state);
+    // Merge: refresh suggested cash/payday from store; keep user planning fields.
+    setInput((prev) => ({ ...prev, cash: next.cash, payday: next.payday }));
+  }, [syncKey, state]);
   const plan = useMemo(()=>planPaycheck(state,input),[state,input]);
   const horizon = plan.horizons?.find(h=>h.days===days);
   const shortage = plan.shortfall > 0;
