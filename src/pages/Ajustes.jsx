@@ -99,29 +99,29 @@ export default function Ajustes({ state, uiPrefs, onUiPrefsChange }) {
             const active = resolved.paletteId === palette.id && !resolved.isCustomized;
             const swatch = palette.tokens;
             return (
-              <button
-                key={palette.id}
-                type="button"
-                role="listitem"
-                className={`palette-swatch${active ? " is-active" : ""}`}
-                aria-pressed={active}
-                disabled={!canEditPalette}
-                onClick={() => selectPalette(palette.id)}
-              >
-                <span className="palette-swatch-bar" aria-hidden="true">
-                  <span style={{ background: swatch.primary }} />
-                  <span style={{ background: swatch.background }} />
-                  <span style={{ background: swatch.surface }} />
-                  <span style={{ background: swatch.textPrimary }} />
-                  <span style={{ background: swatch.positive }} />
-                  <span style={{ background: swatch.warning }} />
-                  <span style={{ background: swatch.negative }} />
-                </span>
-                <span className="palette-swatch-meta">
-                  <span className="palette-swatch-name">{palette.name}</span>
-                  <span className="palette-swatch-blurb">{palette.blurb}</span>
-                </span>
-              </button>
+              <div key={palette.id} role="listitem">
+                <button
+                  type="button"
+                  className={`palette-swatch${active ? " is-active" : ""}`}
+                  aria-pressed={active}
+                  disabled={!canEditPalette}
+                  onClick={() => selectPalette(palette.id)}
+                >
+                  <span className="palette-swatch-bar" aria-hidden="true">
+                    <span style={{ background: swatch.primary }} />
+                    <span style={{ background: swatch.background }} />
+                    <span style={{ background: swatch.surface }} />
+                    <span style={{ background: swatch.textPrimary }} />
+                    <span style={{ background: swatch.positive }} />
+                    <span style={{ background: swatch.warning }} />
+                    <span style={{ background: swatch.negative }} />
+                  </span>
+                  <span className="palette-swatch-meta">
+                    <span className="palette-swatch-name">{palette.name}</span>
+                    <span className="palette-swatch-blurb">{palette.blurb}</span>
+                  </span>
+                </button>
+              </div>
             );
           })}
         </div>

@@ -286,6 +286,20 @@ export default function Semana({ state, save, route }) {
                     {txn.ledgerMark && LEDGER_MARK_LABEL[txn.ledgerMark] ? (
                       <span className={`pill mark mark-${txn.ledgerMark}`}>{LEDGER_MARK_LABEL[txn.ledgerMark]}</span>
                     ) : null}
+                    {txn.control ? (
+                      <span className={txn.control.startsWith("Semana") ? "pill ok" : "pill warn"}>
+                        {txn.control}
+                      </span>
+                    ) : null}
+                    {txn.control?.startsWith("Va en Semana") ? (
+                      <button
+                        className="ghost txn-action"
+                        type="button"
+                        onClick={() => save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}
+                      >
+                        Mover
+                      </button>
+                    ) : null}
                     <button
                       className="danger"
                       type="button"

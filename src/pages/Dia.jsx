@@ -102,7 +102,7 @@ export default function Dia({ state, save, route }) {
         </div>
         <p className="sub tower-brief">
           {outside
-            ? "Fecha fuera del mes · se guarda en semana 1"
+            ? "Fecha fuera del mes · no se puede agregar aquí"
             : `Semana ${effectiveWeek}`}
         </p>
       </header>
@@ -125,7 +125,13 @@ export default function Dia({ state, save, route }) {
             Ver semana {effectiveWeek}
           </a>
         ) : null}
-        <a className="ledger-week-link" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
+        <a
+          className={day === state.today ? "ledger-week-link is-active" : "ledger-week-link"}
+          href={`#/mes/${current.id}/dia/${state.today}`}
+          aria-current={day === state.today ? "page" : undefined}
+        >
+          Hoy
+        </a>
       </div>
 
       <section className="ops-strip ops-strip-compact" aria-label="Totales del día">
@@ -164,6 +170,7 @@ export default function Dia({ state, save, route }) {
         className="add-form"
         onSubmit={async (event) => {
           event.preventDefault();
+          if (outside) return;
           const next = name.trim();
           const nextAccountId = accountId === "" ? null : Number(accountId);
           if (!(await guardLedgerName(next, sectionId, nextAccountId))) return;
@@ -181,12 +188,12 @@ export default function Dia({ state, save, route }) {
           }).catch(() => {});
         }}
       >
-        <select className="edit" aria-label="Sección" value={sectionId} onChange={(event) => setSectionId(event.target.value)}>
+        <select className="edit" aria-label="Sección" value={sectionId} disabled={outside} onChange={(event) => setSectionId(event.target.value)}>
           {SECTIONS.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
         </select>
-        <input className="edit grow" list="dia-names" aria-label={section.name} placeholder={section.name} value={name} onChange={(event) => setName(event.target.value)} />
-        <input className="edit" aria-label="Monto" placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
-        <select className="edit txn-account" aria-label="Cuenta" value={accountId} onChange={(event) => setAccountId(event.target.value)}>
+        <input className="edit grow" list="dia-names" aria-label={section.name} placeholder={section.name} value={name} disabled={outside} onChange={(event) => setName(event.target.value)} />
+        <input className="edit" aria-label="Monto" placeholder="Monto" inputMode="decimal" value={amount} disabled={outside} onChange={(event) => setAmount(event.target.value)} />
+        <select className="edit txn-account" aria-label="Cuenta" value={accountId} disabled={outside} onChange={(event) => setAccountId(event.target.value)}>
           <option value="">Sin cuenta</option>
           {accounts.map((account) => (
             <option key={account.id} value={account.id}>
@@ -194,7 +201,7 @@ export default function Dia({ state, save, route }) {
             </option>
           ))}
         </select>
-        <button type="submit">Agregar</button>
+        <button type="submit" disabled={outside}>Agregar</button>
         <datalist id="dia-names">{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
       </form>
 

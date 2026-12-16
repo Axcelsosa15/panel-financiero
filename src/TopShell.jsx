@@ -88,7 +88,7 @@ export default function TopShell({
             type="button"
             className={shellCollapsed ? "edit-toggle is-on" : "edit-toggle"}
             aria-pressed={shellCollapsed}
-            aria-controls="shell-strip"
+            aria-controls={!shellCollapsed && stats.length ? "shell-strip" : undefined}
             title={shellCollapsed ? "Mostrar panel superior" : "Ocultar panel superior"}
             onClick={onToggleShell}
           >

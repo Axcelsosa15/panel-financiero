@@ -31,7 +31,7 @@ export default function PropFirms({ state, save }) {
 
       <section className="ops-strip ops-strip-compact" aria-label="Resumen fondeo">
         <article className="ops-cell">
-          <div className="ops-label">Capital</div>
+          <div className="ops-label">Gastado</div>
           <div className="ops-value">{money(props.spent)}</div>
           <div className="ops-meta">{props.count} evaluación(es)</div>
         </article>

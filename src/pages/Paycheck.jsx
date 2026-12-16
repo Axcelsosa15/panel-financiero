@@ -31,12 +31,19 @@ export default function Paycheck({state}) {
   const [days,setDays] = useState(30);
   const syncKey = useMemo(() => stateSyncKey(state), [state]);
   const prevSync = useRef(syncKey);
+  const suggestedPayday = useRef(input.payday);
   useEffect(() => {
     if (prevSync.current === syncKey) return;
     prevSync.current = syncKey;
     const next = paycheckDefaults(state);
-    // Merge: refresh suggested cash/payday from store; keep user planning fields.
-    setInput((prev) => ({ ...prev, cash: next.cash, payday: next.payday }));
+    // Refresh suggested cash; only roll payday if the user still has the last suggestion.
+    setInput((prev) => {
+      if (prev.payday === suggestedPayday.current) {
+        suggestedPayday.current = next.payday;
+        return { ...prev, cash: next.cash, payday: next.payday };
+      }
+      return { ...prev, cash: next.cash };
+    });
   }, [syncKey, state]);
   const plan = useMemo(()=>planPaycheck(state,input),[state,input]);
   const horizon = plan.horizons?.find(h=>h.days===days);
@@ -47,7 +54,13 @@ export default function Paycheck({state}) {
   return <main className="tower paycheck">
     <header className="tower-head">
       <div><p className="tower-eyebrow">Flujo · {fecha(state.today)}</p><h1>Cheque</h1></div>
-      <button className="button ghost" onClick={()=>{setInput(paycheckDefaults(state));setWeeks(4);setDays(30);}}>Restablecer escenario</button>
+      <button className="button ghost" onClick={()=>{
+        const next = paycheckDefaults(state);
+        suggestedPayday.current = next.payday;
+        setInput(next);
+        setWeeks(4);
+        setDays(30);
+      }}>Restablecer escenario</button>
     </header>
     <div className="pay-grid">
       <div>
