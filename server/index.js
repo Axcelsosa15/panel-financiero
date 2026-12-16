@@ -2,7 +2,7 @@ import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDb, loadModel, HOUSEHOLD_ID } from "./db.js";
-import { asDate, compute, monthLabel, weekOf } from "./finance.js";
+import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
 import { buildWorkbook } from "./export.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -15,7 +15,7 @@ const ACCOUNT_KINDS = new Set(["efectivo", "banco", "tarjeta", "otro"]);
 const PROP_STATUSES = new Set(["activa", "aprobada", "pagada", "quemada"]);
 const ASSET_CLASSES = new Set(["efectivo_broker", "acciones", "fondos", "crypto", "otro"]);
 const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
-const BUDGET_GROUPS = new Set(["fijo", "variable", "ahorro", "deuda"]);
+const BUDGET_GROUPS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 
 function fail(message, status = 400) {
   const error = new Error(message);
@@ -246,9 +246,13 @@ app.post("/api/budget", (req, res) => {
   const name = String(req.body?.name || "").trim();
   if (!BUDGET_GROUPS.has(group)) fail("Grupo de presupuesto no válido");
   if (!name) fail("Escribe la categoría");
+  const week = "week" in (req.body || {}) ? optionalBudgetWeek(req.body.week) : null;
+  if ("week" in (req.body || {}) && req.body.week != null && req.body.week !== "" && week == null) {
+    fail("La semana tiene que ser 1, 2, 3 o 4");
+  }
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM budget_line WHERE household_id = ? AND grp = ?").get(HOUSEHOLD_ID, group).n;
-  db.prepare("INSERT INTO budget_line (household_id, grp, name, monthly_amount, due_day, sort_order) VALUES (?, ?, ?, ?, ?, ?)").run(
-    HOUSEHOLD_ID, group, name, optionalNumber(req.body?.monthlyAmount), group === "fijo" ? optionalDay(req.body?.dueDay) : null, sort,
+  db.prepare("INSERT INTO budget_line (household_id, grp, name, monthly_amount, due_day, week, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    HOUSEHOLD_ID, group, name, optionalNumber(req.body?.monthlyAmount), group === "fijo" ? optionalDay(req.body?.dueDay) : null, week, sort,
   );
   sendState(req, res);
 });
@@ -261,7 +265,12 @@ app.patch("/api/budget/:id", (req, res) => {
   if (!name) fail("La categoría no puede quedar vacía");
   const amount = "monthlyAmount" in (req.body || {}) ? optionalNumber(req.body.monthlyAmount) : line.monthly_amount;
   const due = line.grp === "fijo" && "dueDay" in (req.body || {}) ? optionalDay(req.body.dueDay) : line.due_day;
-  db.prepare("UPDATE budget_line SET name = ?, monthly_amount = ?, due_day = ? WHERE id = ?").run(name, amount, due, id);
+  let week = line.week;
+  if ("week" in (req.body || {})) {
+    week = optionalBudgetWeek(req.body.week);
+    if (req.body.week != null && req.body.week !== "" && week == null) fail("La semana tiene que ser 1, 2, 3 o 4");
+  }
+  db.prepare("UPDATE budget_line SET name = ?, monthly_amount = ?, due_day = ?, week = ? WHERE id = ?").run(name, amount, due, week, id);
   sendState(req, res);
 });
 

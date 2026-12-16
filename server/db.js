@@ -58,6 +58,7 @@ export function openDb(file = process.env.DB_PATH || defaultPath) {
       name TEXT NOT NULL,
       monthly_amount REAL,
       due_day INTEGER,
+      week INTEGER,
       sort_order INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS month (
@@ -178,6 +179,8 @@ function migrateSchema(db) {
   if (!invCols.has("investment_account_id")) {
     db.exec("ALTER TABLE investment ADD COLUMN investment_account_id INTEGER");
   }
+  const budgetCols = new Set(db.prepare("PRAGMA table_info(budget_line)").all().map((column) => column.name));
+  if (!budgetCols.has("week")) db.exec("ALTER TABLE budget_line ADD COLUMN week INTEGER");
 }
 
 function seedIfEmpty(db) {
@@ -211,9 +214,11 @@ function seedIfEmpty(db) {
         debt.settlementOffer, debt.settlementDeadline, debt.decision, debt.sourceRow, debt.sortOrder,
       );
     }
-    const insertBudget = db.prepare(`INSERT INTO budget_line (household_id, grp, name, monthly_amount, due_day, sort_order)
-      VALUES (?, ?, ?, ?, ?, ?)`);
-    for (const line of seed.budget) insertBudget.run(hid, line.group, line.name, line.monthlyAmount, line.dueDay, line.sortOrder);
+    const insertBudget = db.prepare(`INSERT INTO budget_line (household_id, grp, name, monthly_amount, due_day, week, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    for (const line of seed.budget) {
+      insertBudget.run(hid, line.group, line.name, line.monthlyAmount, line.dueDay, line.week ?? null, line.sortOrder);
+    }
     const insertMonth = db.prepare(`INSERT INTO month (household_id, label, year, month, kind, sort_order)
       VALUES (?, ?, ?, ?, ?, ?)`);
     for (const month of seed.months) insertMonth.run(hid, month.label, month.year, month.month, month.kind, month.sortOrder);
@@ -259,9 +264,10 @@ export function loadModel(db, householdId = 1) {
       in_collection AS inCollection, collector, collection_date AS collectionDate, settlement_offer AS settlementOffer,
       settlement_deadline AS settlementDeadline, decision, source_row AS sourceRow, sort_order AS sortOrder
       FROM debt WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
-    budgetLines: db.prepare(`SELECT id, grp AS grp, name, monthly_amount AS monthlyAmount, due_day AS dueDay, sort_order AS sortOrder
+    budgetLines: db.prepare(`SELECT id, grp AS grp, name, monthly_amount AS monthlyAmount, due_day AS dueDay, week, sort_order AS sortOrder
       FROM budget_line WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({
-      id: row.id, group: row.grp, name: row.name, monthlyAmount: row.monthlyAmount, dueDay: row.dueDay, sortOrder: row.sortOrder,
+      id: row.id, group: row.grp, name: row.name, monthlyAmount: row.monthlyAmount, dueDay: row.dueDay,
+      week: row.week == null ? null : Number(row.week), sortOrder: row.sortOrder,
     })),
     months: db.prepare(`SELECT id, label, year, month, kind, sort_order AS sortOrder FROM month WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
     accounts: db.prepare(`SELECT id, name, kind, opening_balance AS openingBalance, sort_order AS sortOrder

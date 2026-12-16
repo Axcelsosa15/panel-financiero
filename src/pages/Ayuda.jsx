@@ -41,7 +41,7 @@ export default function Ayuda({ state, save }) {
   if (incomplete.length) gaps.push(`Deudas incompletas: ${incomplete.map((debt) => debt.name).join(", ")}. Falta balance, APR, pago mínimo o día límite.`);
   const noDue = state.budget.fijo.lines.filter((line) => line.dueDay == null);
   if (noDue.length) gaps.push(`Gastos fijos sin día de pago: ${noDue.map((line) => line.name).join(", ")}.`);
-  for (const [group, title] of [["variable", "variables"], ["ahorro", "ahorro"], ["deuda", "pago de deuda"]]) {
+  for (const [group, title] of [["ingreso", "ingresos"], ["variable", "variables"], ["ahorro", "ahorro"], ["deuda", "pago de deuda"]]) {
     if (state.budget[group].lines.length === 0) gaps.push(`El presupuesto de ${title} está vacío.`);
   }
   if (state.settings.emergencyFund == null) gaps.push("El fondo de emergencia está vacío. Se llena en Detalle.");
@@ -54,7 +54,7 @@ export default function Ayuda({ state, save }) {
       <ol>
         <li>En <a href="#/deudas">Deudas</a> llena balance actual, APR, pago mínimo y día límite. El APR se escribe en por ciento: 21 es 21%.</li>
         <li>En <a href="#/mes">Mes</a> anota ingresos, gastos, ahorro y pagos. El nombre tiene que coincidir con la deuda o la categoría para que sume.</li>
-        <li>En <a href="#/presupuesto">Presupuesto</a> pon el monto mensual. En fijos, el día de pago entra a Próximos pagos.</li>
+        <li>En <a href="#/presupuesto">Presupuesto</a> planea ingresos y gastos por mes o por semana (1–4). En fijos, el día de pago entra a Próximos pagos.</li>
         <li>En <a href="#/simulador">Simulador</a> cambia el pago extra y la estrategia. Avalancha ataca el APR más alto. Bola de nieve ataca el balance más chico.</li>
         <li>AUTO en Resumen es el mes de hoy. El historial no se elige ahí: se abre desde Mes o Resumen anual.</li>
         <li>Atajos: <kbd className="kbd">Ctrl</kbd>/<kbd className="kbd">⌘</kbd><kbd className="kbd">K</kbd> o <kbd className="kbd">/</kbd> salto rápido · <kbd className="kbd">n</kbd> captura de hoy · <kbd className="kbd">f</kbd> buscar en Mes/Semana/Día. Exporta CSV desde Mes o Balance.</li>

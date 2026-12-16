@@ -146,12 +146,13 @@ function isTransfer(txn) {
   return txn.section === "transferencia" || txn.transferGroupId != null;
 }
 
-function sumNamed(txns, name, monthId = undefined) {
+function sumNamed(txns, name, monthId = undefined, week = undefined) {
   let total = 0;
   for (const txn of txns) {
     if (isTransfer(txn)) continue;
     if ((txn.name || "") !== name) continue;
     if (monthId !== undefined && txn.monthId !== monthId) continue;
+    if (week != null && Number(txn.week) !== Number(week)) continue;
     total += num(txn.amount);
   }
   return total;
@@ -375,6 +376,20 @@ function budgetStatus(amount, spent) {
   if (spent > amount) return "⚠ Te pasaste";
   if (spent >= 0.9 * amount) return "Cuidado";
   return "OK";
+}
+
+function incomeStatus(amount, actual) {
+  if (isBlank(amount) || Number(amount) === 0) return "";
+  if (actual >= Number(amount)) return "OK";
+  if (actual >= 0.9 * Number(amount)) return "Casi";
+  return "Falta";
+}
+
+export function optionalBudgetWeek(value) {
+  if (isBlank(value)) return null;
+  const week = Number(value);
+  if (![1, 2, 3, 4].includes(week)) return null;
+  return week;
 }
 
 function sortKey(debt, strategy) {
@@ -647,25 +662,29 @@ export function compute(model, todayInput) {
   const collectionOffers = inCollection.reduce((sum, debt) => sum + num(debt.settlementOffer), 0);
 
   const activeId = active?.id;
-  function spentOf(name) {
+  function spentOf(name, week = undefined) {
     if (!name || !activeId) return 0;
-    return sumNamed(txns, name, activeId);
+    return sumNamed(txns, name, activeId, week);
   }
-  const budgetGroups = ["fijo", "variable", "ahorro", "deuda"];
+  const expenseBudgetGroups = ["fijo", "variable", "ahorro", "deuda"];
+  const budgetGroups = ["ingreso", ...expenseBudgetGroups];
   const budget = {};
   for (const group of budgetGroups) {
     const lines = model.budgetLines
       .filter((line) => line.group === group)
-      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+      .sort((a, b) => (a.week ?? 0) - (b.week ?? 0) || a.sortOrder - b.sortOrder || a.id - b.id)
       .map((line) => {
-        const spent = spentOf(line.name);
+        const week = line.week == null || line.week === "" ? null : Number(line.week);
+        const spent = spentOf(line.name, week);
         const due = group === "fijo" ? nextDue(today, line.dueDay) : null;
+        const amount = line.monthlyAmount;
         return {
           ...line,
+          week,
           spent,
-          difference: isBlank(line.monthlyAmount) ? null : Number(line.monthlyAmount) - spent,
-          used: isBlank(line.monthlyAmount) || Number(line.monthlyAmount) === 0 ? null : spent / Number(line.monthlyAmount),
-          status: budgetStatus(line.monthlyAmount, spent),
+          difference: isBlank(amount) ? null : Number(amount) - spent,
+          used: isBlank(amount) || Number(amount) === 0 ? null : spent / Number(amount),
+          status: group === "ingreso" ? incomeStatus(amount, spent) : budgetStatus(amount, spent),
           nextDue: due ? isoDate(due) : null,
           daysUntil: due ? daysBetween(today, due) : null,
         };
@@ -674,8 +693,32 @@ export function compute(model, todayInput) {
     const spent = lines.reduce((sum, line) => sum + num(line.spent), 0);
     budget[group] = { lines, amount, spent, difference: amount - spent };
   }
-  const budgetTotal = budgetGroups.reduce((sum, group) => sum + budget[group].amount, 0);
-  const budgetSpent = budgetGroups.reduce((sum, group) => sum + budget[group].spent, 0);
+  const budgetTotal = expenseBudgetGroups.reduce((sum, group) => sum + budget[group].amount, 0);
+  const budgetSpent = expenseBudgetGroups.reduce((sum, group) => sum + budget[group].spent, 0);
+  const budgetIncome = budget.ingreso.amount;
+  const budgetIncomeActual = budget.ingreso.spent;
+  const budgetWeeks = [null, 1, 2, 3, 4].map((week) => {
+    const ranges = active && week != null ? weekRange(active.year, active.month, week) : null;
+    const groups = {};
+    for (const group of budgetGroups) {
+      const lines = budget[group].lines.filter((line) => (week == null ? line.week == null : line.week === week));
+      const amount = lines.reduce((sum, line) => sum + num(line.monthlyAmount), 0);
+      const spent = lines.reduce((sum, line) => sum + num(line.spent), 0);
+      groups[group] = { lines, amount, spent, difference: amount - spent };
+    }
+    const expenseAmount = expenseBudgetGroups.reduce((sum, group) => sum + groups[group].amount, 0);
+    const expenseSpent = expenseBudgetGroups.reduce((sum, group) => sum + groups[group].spent, 0);
+    return {
+      week,
+      from: ranges ? isoDate(ranges.from) : null,
+      to: ranges ? isoDate(ranges.to) : null,
+      groups,
+      income: groups.ingreso.amount,
+      incomeActual: groups.ingreso.spent,
+      amount: expenseAmount,
+      spent: expenseSpent,
+    };
+  });
 
   const upcomingRaw = [];
   debtRows.forEach((debt, index) => {
@@ -940,6 +983,9 @@ export function compute(model, todayInput) {
     budget,
     budgetTotal,
     budgetSpent,
+    budgetIncome,
+    budgetIncomeActual,
+    budgetWeeks,
     upcoming: {
       windowDays,
       rows: upcoming,

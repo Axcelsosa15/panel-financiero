@@ -3,7 +3,7 @@
  * Same finance math as the Node server; persists in localStorage.
  */
 import seed from "../server/seed-data.json";
-import { asDate, compute, monthLabel, weekOf } from "../server/finance.js";
+import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 
 const STORAGE_KEY = "panel-financiero-model-v1";
 const HOUSEHOLD_ID = 1;
@@ -13,7 +13,7 @@ const ACCOUNT_KINDS = new Set(["efectivo", "banco", "tarjeta", "otro"]);
 const PROP_STATUSES = new Set(["activa", "aprobada", "pagada", "quemada"]);
 const ASSET_CLASSES = new Set(["efectivo_broker", "acciones", "fondos", "crypto", "otro"]);
 const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
-const BUDGET_GROUPS = new Set(["fijo", "variable", "ahorro", "deuda"]);
+const BUDGET_GROUPS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 
 function fail(message) {
   throw new Error(message);
@@ -101,6 +101,7 @@ function seedToModel(data) {
     name: line.name,
     monthlyAmount: line.monthlyAmount ?? null,
     dueDay: line.dueDay ?? null,
+    week: line.week == null ? null : Number(line.week),
     sortOrder: line.sortOrder,
   }));
   const months = data.months.map((month, index) => ({
@@ -170,6 +171,10 @@ function migrateModel(model) {
   }
   for (const row of model.investments) {
     if (!("investmentAccountId" in row)) row.investmentAccountId = null;
+  }
+  for (const line of model.budgetLines || []) {
+    if (!("week" in line)) line.week = null;
+    else if (line.week != null) line.week = Number(line.week);
   }
   return model;
 }
@@ -422,6 +427,10 @@ export const clientApi = {
       const name = String(body.name || "").trim();
       if (!BUDGET_GROUPS.has(group)) fail("Grupo de presupuesto no válido");
       if (!name) fail("Escribe la categoría");
+      const week = "week" in body ? optionalBudgetWeek(body.week) : null;
+      if ("week" in body && body.week != null && body.week !== "" && week == null) {
+        fail("La semana tiene que ser 1, 2, 3 o 4");
+      }
       const sortOrder = Math.max(0, ...model.budgetLines.filter((line) => line.group === group).map((line) => line.sortOrder || 0)) + 1;
       model.budgetLines.push({
         id: nextId(model.budgetLines),
@@ -429,6 +438,7 @@ export const clientApi = {
         name,
         monthlyAmount: optionalNumber(body.monthlyAmount),
         dueDay: group === "fijo" ? optionalDay(body.dueDay) : null,
+        week,
         sortOrder,
       });
     }));
@@ -443,6 +453,11 @@ export const clientApi = {
       line.name = name;
       if ("monthlyAmount" in body) line.monthlyAmount = optionalNumber(body.monthlyAmount);
       if (line.group === "fijo" && "dueDay" in body) line.dueDay = optionalDay(body.dueDay);
+      if ("week" in body) {
+        const week = optionalBudgetWeek(body.week);
+        if (body.week != null && body.week !== "" && week == null) fail("La semana tiene que ser 1, 2, 3 o 4");
+        line.week = week;
+      }
     }));
   },
 
