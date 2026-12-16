@@ -398,10 +398,10 @@ export default function Equity({ state, save }) {
                       {CLASSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                   </td>
-                  <td data-label="Valor actual">
+                  <td data-label="Valor">
                     <Edit kind="number" label={`Valor de ${row.name}`} value={row.currentValue} onSave={(value) => save(() => api.patchInvestment(row.id, { currentValue: value }))} />
                   </td>
-                  <td data-label="Costo base">
+                  <td data-label="Costo">
                     <Edit kind="number" label={`Costo de ${row.name}`} value={row.costBasis} onSave={(value) => save(() => api.patchInvestment(row.id, { costBasis: value }))} />
                   </td>
                   <td className={`num ${row.gain != null && row.gain >= 0 ? "ok-text" : row.gain != null ? "warn-text" : ""}`} data-label="G/P">
