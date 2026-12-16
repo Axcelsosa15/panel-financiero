@@ -144,6 +144,16 @@ check("client apr ok", restored.debts.rows.find((row) => row.name === "Carro").a
 check("client total paid", restored.debts.totalPaid, 845);
 check("client free", restored.simulator.freeLabel, "Jun-2029");
 
+await clientApi.patchDebt(carroId, { overdueOverride: 88 });
+const withOverride = await clientApi.state();
+const carroOver = withOverride.debts.rows.find((row) => row.name === "Carro");
+check("client overdue override", carroOver.overdueAmount, 88);
+check("client overdue override flag", carroOver.overdue, true);
+await clientApi.patchDebt(carroId, { overdueOverride: null });
+const cleared = await clientApi.state();
+check("client clear overdue override", cleared.debts.rows.find((row) => row.name === "Carro").overdueOverride, null);
+check("client override clear keeps paid", cleared.debts.totalPaid, 845);
+
 try { db.close?.(); } catch { /* ignore */ }
 fs.rmSync(dbFile, { force: true });
 fs.rmSync(`${dbFile}-wal`, { force: true });

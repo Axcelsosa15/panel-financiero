@@ -137,6 +137,22 @@ const beforeDue = compute(model, new Date(2026, 11, 3));
 check("before due day not overdue", beforeDue.debts.rows.find((d) => d.name === "Carro").overdue, false);
 check("before due overdue count", beforeDue.debts.overdueCount, 0);
 
+const overrideModel = {
+  ...model,
+  debts: model.debts.map((debt) => (debt.name === "Carro" ? { ...debt, overdueOverride: 100 } : debt)),
+};
+const overridden = compute(overrideModel, today);
+const carroOverride = overridden.debts.rows.find((d) => d.name === "Carro");
+check("carro overdue override amount", carroOverride.overdueAmount, 100);
+check("carro overdue override flag", carroOverride.overdue, true);
+check("overdue total with override", overridden.debts.overdueTotal, 1065.71 - 621 + 100);
+check("override keeps total paid", overridden.debts.totalPaid, 845);
+const clearedOverride = compute({
+  ...model,
+  debts: model.debts.map((debt) => (debt.name === "Carro" ? { ...debt, overdueOverride: null } : debt)),
+}, today);
+check("clear override restores amount", clearedOverride.debts.rows.find((d) => d.name === "Carro").overdueAmount, 621);
+
 const closed = monthsIfConstantPayment(24873.16, 0.21, 621);
 check("closed form carro near 69.6", Math.abs(closed - 69.59) < 0.05, true);
 

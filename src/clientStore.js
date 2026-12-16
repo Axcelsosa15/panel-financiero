@@ -94,6 +94,7 @@ function seedToModel(data) {
     settlementOffer: debt.settlementOffer ?? null,
     settlementDeadline: debt.settlementDeadline ?? null,
     decision: debt.decision ?? null,
+    overdueOverride: debt.overdueOverride ?? null,
     sourceRow: debt.sourceRow,
     sortOrder: debt.sortOrder,
   }));
@@ -348,6 +349,7 @@ export const clientApi = {
         settlementOffer: null,
         settlementDeadline: null,
         decision: null,
+        overdueOverride: null,
         sourceRow,
         sortOrder,
       });
@@ -383,6 +385,7 @@ export const clientApi = {
       if ("settlementOffer" in body) debt.settlementOffer = optionalNumber(body.settlementOffer);
       if ("settlementDeadline" in body) debt.settlementDeadline = optionalDate(body.settlementDeadline);
       if ("decision" in body) debt.decision = optionalText(body.decision);
+      if ("overdueOverride" in body) debt.overdueOverride = optionalNumber(body.overdueOverride);
     }));
   },
 

@@ -2782,6 +2782,13 @@ kbd.kbd {
   gap: 1px;
   line-height: 1.15;
 }
+.deudas-dinero-atrasado .edit {
+  max-width: 6.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--warning);
+}
 .deudas-dinero-monto {
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -2793,17 +2800,27 @@ kbd.kbd {
 }
 .deudas-dinero-block {
   display: grid;
-  gap: 2px;
-  max-width: 16rem;
+  gap: 4px;
+  max-width: 18rem;
   margin: 0 0 10px;
   padding: 6px 10px;
   border-left: 2px solid var(--warning);
   background: var(--surface);
   border-radius: 0 6px 6px 0;
 }
-.deudas-dinero-block .ops-value {
+.deudas-dinero-block .edit {
+  max-width: 8.5rem;
+  font-weight: 700;
   color: var(--warning);
-  margin: 2px 0;
+}
+.deudas-dinero-drivers {
+  margin: 2px 0 0;
+  gap: 6px;
+}
+.deudas-dinero-drivers .edit {
+  max-width: 5.5rem;
+  font-weight: 500;
+  color: inherit;
 }
 @media (max-width: 700px) {
   .deudas-dinero-atrasado { align-items: flex-start; }

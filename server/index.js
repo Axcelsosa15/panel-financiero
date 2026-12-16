@@ -165,6 +165,7 @@ app.patch("/api/debts/:id", (req, res) => {
     settlement_offer: debt.settlement_offer,
     settlement_deadline: debt.settlement_deadline,
     decision: debt.decision,
+    overdue_override: debt.overdue_override,
   };
   if ("name" in body) {
     const name = String(body.name || "").trim();
@@ -192,12 +193,14 @@ app.patch("/api/debts/:id", (req, res) => {
   if ("settlementOffer" in body) next.settlement_offer = optionalNumber(body.settlementOffer);
   if ("settlementDeadline" in body) next.settlement_deadline = optionalDate(body.settlementDeadline);
   if ("decision" in body) next.decision = optionalText(body.decision);
+  if ("overdueOverride" in body) next.overdue_override = optionalNumber(body.overdueOverride);
   db.prepare(`UPDATE debt SET name=?, debt_type=?, original_balance=?, current_balance=?, apr=?, min_payment=?, due_day=?,
-    status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?
+    status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?,
+    overdue_override=?
     WHERE id=?`).run(
     next.name, next.debt_type, next.original_balance, next.current_balance, next.apr, next.min_payment, next.due_day,
     next.status, next.notes, next.in_collection, next.collector, next.collection_date, next.settlement_offer,
-    next.settlement_deadline, next.decision, id,
+    next.settlement_deadline, next.decision, next.overdue_override, id,
   );
   sendState(req, res);
 });
