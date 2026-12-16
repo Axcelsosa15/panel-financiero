@@ -1,12 +1,12 @@
 /** Chart / SVG palette aligned with CSS semantic tokens in styles.css. */
 export const themeColors = {
-  primary: "#1D4ED8",
-  primaryHover: "#1E40AF",
+  primary: "#0F766E",
+  primaryHover: "#0D5F59",
   positive: "#047857",
-  savings: "#0F766E",
+  savings: "#0891B2",
   negative: "#B42318",
-  warning: "#9A3412",
-  accent: "#C2410C",
-  textSecondary: "#475569",
-  border: "#DCE3EB",
+  warning: "#A16207",
+  accent: "#155E75",
+  textSecondary: "#4A5D68",
+  border: "#C9D6DB",
 };
