@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
-import { SECTIONS } from "./ledgerSections";
+import { SECTIONS, TRANSFER_SECTION } from "./ledgerSections";
 
-const SECTION_CHIPS = [{ id: "all", title: "Todas" }, ...SECTIONS];
+const SECTION_CHIPS = [{ id: "all", title: "Todas" }, ...SECTIONS, TRANSFER_SECTION];
 
 /**
  * Search + section chips + bulk bar for ledger pages.

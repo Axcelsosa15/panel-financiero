@@ -1340,6 +1340,20 @@ tr.missing td { background: var(--editable); }
 .txn-action { width: auto; }
 .pill.ok { background: var(--positive-bg); color: var(--positive); }
 .pill.warn { background: var(--warning-bg); color: var(--warning); }
+.pill.mark {
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+  color: var(--muted);
+  font-weight: 600;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+}
+.pill.mark-transferencia { color: var(--text); }
+.pill.mark-compra_tarjeta { color: var(--warning); }
+.pill.mark-pago_deuda { color: var(--accent); }
+.txn-account {
+  min-width: 7.5rem;
+  max-width: 11rem;
+}
 .check {
   display: flex;
   gap: 6px;

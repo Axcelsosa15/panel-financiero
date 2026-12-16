@@ -3,6 +3,8 @@
  * APR is stored as a decimal fraction (0.21 = 21%).
  */
 
+import { countsTowardDebtPaid, isCardPurchase, isTransfer, accountsById } from "./ledgerRules.js";
+
 export const APR_MIN = 0;
 export const APR_MAX = 1;
 
@@ -55,15 +57,31 @@ function amountOf(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-function isTransfer(txn) {
-  return txn?.section === "transferencia" || txn?.transferGroupId != null || txn?.transfer_group_id != null;
-}
-
 /** True if any non-transfer txn uses this exact name. */
 export function nameHasMesTxn(txns, name) {
   const target = String(name || "").trim();
   if (!target) return false;
   return (txns || []).some((txn) => !isTransfer(txn) && (txn.name || "") === target);
+}
+
+/** True if a card-purchase txn uses this exact name. */
+export function nameHasCardPurchase(txns, name, accounts = []) {
+  const target = String(name || "").trim();
+  if (!target) return false;
+  const byId = accountsById(accounts);
+  return (txns || []).some((txn) => (txn.name || "") === target && isCardPurchase(txn, byId));
+}
+
+/** True if a non-card-purchase mes txn (typically deuda payoff) uses this name. */
+export function nameHasDebtPayoffTxn(txns, name, accounts = []) {
+  const target = String(name || "").trim();
+  if (!target) return false;
+  const byId = accountsById(accounts);
+  return (txns || []).some((txn) => {
+    if ((txn.name || "") !== target) return false;
+    if (isTransfer(txn)) return false;
+    return countsTowardDebtPaid(txn, byId) && txn.section === "deuda";
+  });
 }
 
 /** True if any manual payment targets this debt name. */
@@ -77,7 +95,8 @@ export function nameHasManualPayment(payments, name) {
  * Debts (or name overlaps) where both mes txns and pagos sueltos would sum into totalPaid.
  * @returns {{ name: string, txnTotal: number, manualTotal: number }[]}
  */
-export function doubleCountRisks({ debts = [], txns = [], manualPayments = [] } = {}) {
+export function doubleCountRisks({ debts = [], txns = [], manualPayments = [], accounts = [] } = {}) {
+  const byId = accountsById(accounts);
   const names = new Set();
   for (const debt of debts) {
     if (debt?.name) names.add(debt.name);
@@ -92,6 +111,7 @@ export function doubleCountRisks({ debts = [], txns = [], manualPayments = [] } 
     let txnTotal = 0;
     for (const txn of txns) {
       if (isTransfer(txn)) continue;
+      if (!countsTowardDebtPaid(txn, byId)) continue;
       if ((txn.name || "") !== name) continue;
       txnTotal += amountOf(txn.amount);
     }
