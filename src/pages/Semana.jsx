@@ -5,7 +5,7 @@ import { Edit } from "../ui";
 import { SECTIONS, LEDGER_MARK_LABEL, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
-import { mesDoubleCountConfirmMessage, nameHasManualPayment } from "../../server/validation.js";
+import { confirmLedgerName } from "../ledgerConfirm.js";
 
 export default function Semana({ state, save, route }) {
   const { current, ledger } = resolveMonth(state, route);
@@ -40,6 +40,18 @@ export default function Semana({ state, save, route }) {
   const methods = (state.categories || [])
     .filter((category) => category.group === "metodo")
     .map((category) => category.name);
+  const allTxns = ledger?.transactions || weekItems;
+
+  async function guardLedgerName(next, sectionKey, accountId) {
+    return confirmLedgerName({
+      next,
+      section: sectionKey,
+      accountId,
+      txns: allTxns,
+      accounts,
+      manualPayments: state.manualPayments,
+    });
+  }
 
   if (!current || !ledger) {
     return (
@@ -151,12 +163,11 @@ export default function Semana({ state, save, route }) {
       <h2>Agregar movimiento</h2>
       <form
         className="add-form"
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault();
           const next = name.trim();
-          if (next && nameHasManualPayment(state.manualPayments, next)) {
-            if (!window.confirm(mesDoubleCountConfirmMessage(next))) return;
-          }
+          const nextAccountId = accountId === "" ? null : Number(accountId);
+          if (!(await guardLedgerName(next, sectionId, nextAccountId))) return;
           save(() => api.createTxn({
             monthId: current.id,
             week: weekNum,
@@ -164,7 +175,7 @@ export default function Semana({ state, save, route }) {
             name: next || null,
             amount: amount === "" ? null : amount,
             date: date || null,
-            accountId: accountId === "" ? null : Number(accountId),
+            accountId: nextAccountId,
           })).then(() => {
             setName("");
             setAmount("");
@@ -239,8 +250,8 @@ export default function Semana({ state, save, route }) {
                       value={txn.name}
                       onSave={async (value) => {
                         const next = String(value || "").trim();
-                        if (next && nameHasManualPayment(state.manualPayments, next)) {
-                          if (!window.confirm(mesDoubleCountConfirmMessage(next))) throw new Error("cancelado");
+                        if (!(await guardLedgerName(next, sec.id, txn.accountId))) {
+                          throw new Error("cancelado");
                         }
                         await save(() => api.patchTxn(txn.id, { name: value }));
                       }}
@@ -250,6 +261,26 @@ export default function Semana({ state, save, route }) {
                     {sec.id === "fijo" ? (
                       <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
                     ) : null}
+                    <select
+                      className="edit txn-account"
+                      aria-label="Cuenta"
+                      value={txn.accountId ?? ""}
+                      onChange={async (event) => {
+                        const nextAccountId = event.target.value === "" ? null : Number(event.target.value);
+                        if (txn.name && !(await guardLedgerName(txn.name, sec.id, nextAccountId))) {
+                          event.target.value = txn.accountId ?? "";
+                          return;
+                        }
+                        save(() => api.patchTxn(txn.id, { accountId: nextAccountId }));
+                      }}
+                    >
+                      <option value="">Sin cuenta</option>
+                      {accounts.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}
+                        </option>
+                      ))}
+                    </select>
                     <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
                     <Edit label="Método" list="pay-methods-semana" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />
                     {txn.ledgerMark && LEDGER_MARK_LABEL[txn.ledgerMark] ? (

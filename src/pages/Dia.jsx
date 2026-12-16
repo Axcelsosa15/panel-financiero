@@ -6,7 +6,7 @@ import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
-import { mesDoubleCountConfirmMessage, nameHasManualPayment } from "../../server/validation.js";
+import { confirmLedgerName } from "../ledgerConfirm.js";
 
 export default function Dia({ state, save, route }) {
   const { current, ledger } = resolveMonth(state, route);
@@ -14,15 +14,18 @@ export default function Dia({ state, save, route }) {
   const [sectionId, setSectionId] = useState("variable");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
+  const [accountId, setAccountId] = useState("");
   const [query, setQuery] = useState("");
   const [filterSection, setFilterSection] = useState("all");
   const [selected, setSelected] = useState(() => clearSelection());
 
+  const accounts = state.accounts?.rows || [];
+  const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
   const dayItems = useMemo(
-    () => (ledger?.transactions || []).filter(
+    () => allTxns.filter(
       (txn) => txn.date === day && txn.section !== "transferencia" && !txn.transferGroupId,
     ),
-    [ledger, day],
+    [allTxns, day],
   );
   const visible = useMemo(
     () => filterTxns(dayItems, { query, sectionId: filterSection }),
@@ -34,6 +37,17 @@ export default function Dia({ state, save, route }) {
   }, [selected, visible]);
   const canMarkPaid = selectedVisible.some((id) => dayItems.find((row) => row.id === id)?.section === "fijo");
   const filtering = Boolean(query.trim()) || filterSection !== "all";
+
+  async function guardLedgerName(next, sectionKey, nextAccountId) {
+    return confirmLedgerName({
+      next,
+      section: sectionKey,
+      accountId: nextAccountId,
+      txns: allTxns,
+      accounts,
+      manualPayments: state.manualPayments,
+    });
+  }
 
   const parsed = asDate(day);
   const weekNum = current && parsed ? weekOf(parsed, current.year, current.month) : 0;
@@ -148,15 +162,19 @@ export default function Dia({ state, save, route }) {
       <h2>Agregar</h2>
       <form
         className="add-form"
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault();
+          const next = name.trim();
+          const nextAccountId = accountId === "" ? null : Number(accountId);
+          if (!(await guardLedgerName(next, sectionId, nextAccountId))) return;
           save(() => api.createTxn({
             monthId: current.id,
             week: effectiveWeek,
             section: sectionId,
-            name: name.trim() || null,
+            name: next || null,
             amount: amount === "" ? null : amount,
             date: day,
+            accountId: nextAccountId,
           })).then(() => {
             setName("");
             setAmount("");
@@ -168,6 +186,14 @@ export default function Dia({ state, save, route }) {
         </select>
         <input className="edit grow" list="dia-names" aria-label={section.name} placeholder={section.name} value={name} onChange={(event) => setName(event.target.value)} />
         <input className="edit" aria-label="Monto" placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        <select className="edit txn-account" aria-label="Cuenta" value={accountId} onChange={(event) => setAccountId(event.target.value)}>
+          <option value="">Sin cuenta</option>
+          {accounts.map((account) => (
+            <option key={account.id} value={account.id}>
+              {account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}
+            </option>
+          ))}
+        </select>
         <button type="submit">Agregar</button>
         <datalist id="dia-names">{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
       </form>
@@ -212,8 +238,8 @@ export default function Dia({ state, save, route }) {
                 value={txn.name}
                 onSave={async (value) => {
                   const next = String(value || "").trim();
-                  if (next && nameHasManualPayment(state.manualPayments, next)) {
-                    if (!window.confirm(mesDoubleCountConfirmMessage(next))) throw new Error("cancelado");
+                  if (!(await guardLedgerName(next, txn.section, txn.accountId))) {
+                    throw new Error("cancelado");
                   }
                   await save(() => api.patchTxn(txn.id, { name: value }));
                 }}
@@ -222,6 +248,26 @@ export default function Dia({ state, save, route }) {
               {txn.section === "fijo" ? (
                 <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
               ) : null}
+              <select
+                className="edit txn-account"
+                aria-label="Cuenta"
+                value={txn.accountId ?? ""}
+                onChange={async (event) => {
+                  const nextAccountId = event.target.value === "" ? null : Number(event.target.value);
+                  if (txn.name && !(await guardLedgerName(txn.name, txn.section, nextAccountId))) {
+                    event.target.value = txn.accountId ?? "";
+                    return;
+                  }
+                  save(() => api.patchTxn(txn.id, { accountId: nextAccountId }));
+                }}
+              >
+                <option value="">Sin cuenta</option>
+                {accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}
+                  </option>
+                ))}
+              </select>
               <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
               <button
                 className="danger"
