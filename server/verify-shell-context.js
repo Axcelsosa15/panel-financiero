@@ -32,10 +32,10 @@ const state = {
 };
 
 const ctx = shellContext("/mes", state);
-check("context page Mensual", ctx.page, "Mensual");
+check("context page Mes", ctx.page, "Mes");
 check("context month", ctx.month, "Mar-2026");
 check("context household", ctx.household, "Casa Axcel");
-check("context groupTitle Flujo de caja", ctx.groupTitle, "Flujo de caja");
+check("context groupTitle Flujo", ctx.groupTitle, "Flujo");
 
 const flujo = shellStripStats("/", state);
 check("flujo strip length", flujo.length, 3);

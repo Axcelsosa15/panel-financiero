@@ -66,13 +66,13 @@ export default function Equity({ state, save }) {
     <main className="tower equity-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Patrimonio neto · torre</p>
-          <h1>Capital propio</h1>
+          <p className="tower-eyebrow">Patrimonio · torre</p>
+          <h1>Capital</h1>
         </div>
         <p className="sub tower-brief">Inversiones MTM + ahorros</p>
       </header>
 
-      <section className="ops-strip" aria-label="Indicadores Capital propio">
+      <section className="ops-strip" aria-label="Indicadores Capital">
         <article className="ops-cell">
           <div className="ops-label">Productivo</div>
           <div className="ops-value">{money(equity.productive)}</div>

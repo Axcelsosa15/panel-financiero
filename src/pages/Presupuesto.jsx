@@ -12,7 +12,7 @@ function allBudgetLines(state) {
 
 const GROUPS = [
   ["ingreso", "Ingresos", ""],
-  ["fijo", "Gastos fijos", "Día → Por venir · mismo nombre que deuda = no duplica"],
+  ["fijo", "Gastos fijos", "Día → Próximos · mismo nombre que deuda = no duplica"],
   ["variable", "Gastos variables", ""],
   ["ahorro", "Ahorro", ""],
   ["deuda", "Pago de deuda", "Nombre exacto de la deuda"],
@@ -49,7 +49,7 @@ export default function Presupuesto({ state, save, route }) {
     <main className="tower presupuesto-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Flujo de caja · torre</p>
+          <p className="tower-eyebrow">Flujo · torre</p>
           <h1>Presupuesto</h1>
         </div>
         <p className="sub tower-brief">{active?.label || "—"}</p>

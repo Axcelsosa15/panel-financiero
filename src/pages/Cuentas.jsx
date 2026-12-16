@@ -37,7 +37,7 @@ export default function Cuentas({ state, save }) {
     <main className="tower cuentas-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Patrimonio neto · torre</p>
+          <p className="tower-eyebrow">Patrimonio · torre</p>
           <h1>Cuentas</h1>
         </div>
         <p className="sub tower-brief">Saldos líquidos</p>
@@ -98,9 +98,9 @@ export default function Cuentas({ state, save }) {
           title="Sin cuentas"
           body="Agrega Banco o Efectivo."
           actionHref="#/balance"
-          actionLabel="Ver Balance general"
+          actionLabel="Ver Balance"
           secondaryHref="#/equity"
-          secondaryLabel="Ir a Capital propio"
+          secondaryLabel="Ir a Capital"
         />
       ) : (
         <div className="table-wrap table-cards">

@@ -24,10 +24,10 @@ export default function Categorias({ state, save }) {
     <main className="tower categorias-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Laboratorio · torre</p>
+          <p className="tower-eyebrow">Herramientas · torre</p>
           <h1>Categorías</h1>
         </div>
-        <p className="sub tower-brief">Listas de Mensual y Presupuesto</p>
+        <p className="sub tower-brief">Listas de Mes y Presupuesto</p>
       </header>
 
       <section className="ops-strip" aria-label="Conteo de categorías">
@@ -73,11 +73,11 @@ export default function Categorias({ state, save }) {
       {state.categories.length === 0 ? (
         <EmptyState
           title="Sin categorías"
-          body="Agrega nombres en cada grupo; Mensual y Presupuesto los usan en las listas."
+          body="Agrega nombres en cada grupo; Mes y Presupuesto los usan en las listas."
           actionHref="#/presupuesto"
           actionLabel="Ir a Presupuesto"
           secondaryHref="#/mes"
-          secondaryLabel="Ir a Mensual"
+          secondaryLabel="Ir a Mes"
         />
       ) : null}
       <div className="cols">

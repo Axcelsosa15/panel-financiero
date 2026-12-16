@@ -75,8 +75,8 @@ export default function Balance({ state }) {
     <main className="tower balance-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Patrimonio neto · torre</p>
-          <h1>Balance general</h1>
+          <p className="tower-eyebrow">Patrimonio · torre</p>
+          <h1>Balance</h1>
         </div>
         <p className="sub tower-brief">
           Líquido + inversiones + ahorros − deudas
@@ -119,7 +119,7 @@ export default function Balance({ state }) {
           actionHref="#/cuentas"
           actionLabel="Agregar cuenta"
           secondaryHref="#/equity"
-          secondaryLabel="Ir a Capital propio"
+          secondaryLabel="Ir a Capital"
         />
       ) : null}
 
@@ -144,12 +144,12 @@ export default function Balance({ state }) {
         <article className="ops-cell">
           <div className="ops-label">Inversiones</div>
           <div className="ops-value">{money(bal.investments)}</div>
-          <div className="ops-meta"><a href="#/equity">Capital propio · posiciones</a></div>
+          <div className="ops-meta"><a href="#/equity">Capital · posiciones</a></div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Ahorros</div>
           <div className="ops-value">{money(bal.savings)}</div>
-          <div className="ops-meta"><a href="#/equity">Capital propio · yield</a></div>
+          <div className="ops-meta"><a href="#/equity">Capital · yield</a></div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Pasivos</div>
@@ -166,7 +166,7 @@ export default function Balance({ state }) {
         <article className={`ops-cell ${bal.propNet >= 0 ? "ops-good" : ""}`}>
           <div className="ops-label">Prop net</div>
           <div className="ops-value">{money(bal.propNet)}</div>
-          <div className="ops-meta"><a href="#/prop-firms">Mesas de fondeo</a></div>
+          <div className="ops-meta"><a href="#/prop-firms">Fondeo</a></div>
         </article>
       </section>
 
@@ -272,13 +272,13 @@ export default function Balance({ state }) {
               );
             })}
           </ul>
-          <p className="hint"><a href="#/equity">Editar metas en Capital propio</a></p>
+          <p className="hint"><a href="#/equity">Editar metas en Capital</a></p>
         </section>
       ) : null}
 
       <section className="stats">
         <article className="kpi">
-          <div className="label">Mesas de fondeo (neto)</div>
+          <div className="label">Fondeo (neto)</div>
           <div className="value">{money(bal.propNet)}</div>
           <p className="sub"><a href="#/prop-firms">Pagos − costos</a></p>
         </article>
@@ -338,9 +338,9 @@ export default function Balance({ state }) {
       {investments.length === 0 ? (
         <EmptyState
           title="Sin posiciones"
-          body="Edita MTM en Capital propio."
+          body="Edita MTM en Capital."
           actionHref="#/equity"
-          actionLabel="Ir a Capital propio"
+          actionLabel="Ir a Capital"
         />
       ) : (
         <div className="table-wrap">

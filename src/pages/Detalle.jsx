@@ -13,7 +13,7 @@ export default function Detalle({ state, save }) {
     <main className="tower detalle-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Flujo de caja · torre</p>
+          <p className="tower-eyebrow">Flujo · torre</p>
           <h1>Movimientos</h1>
         </div>
         <p className="sub tower-brief">

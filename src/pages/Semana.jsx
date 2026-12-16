@@ -46,10 +46,10 @@ export default function Semana({ state, save, route }) {
       <main className="tower semana-tower">
         <header className="tower-head">
           <div>
-            <p className="tower-eyebrow">Flujo de caja · torre</p>
+            <p className="tower-eyebrow">Flujo · torre</p>
             <h1>Semana</h1>
           </div>
-          <p className="sub tower-brief">No hay meses. Crea uno en <a href="#/mes">Mensual</a>.</p>
+          <p className="sub tower-brief">No hay meses. Crea uno en <a href="#/mes">Mes</a>.</p>
         </header>
       </main>
     );
@@ -59,7 +59,7 @@ export default function Semana({ state, save, route }) {
       <main className="tower semana-tower">
         <header className="tower-head">
           <div>
-            <p className="tower-eyebrow">Flujo de caja · torre</p>
+            <p className="tower-eyebrow">Flujo · torre</p>
             <h1>Semana</h1>
           </div>
           <p className="sub tower-brief">Semana no válida. <a href={`#/mes/${current.id}`}>Volver al mes</a></p>
@@ -93,7 +93,7 @@ export default function Semana({ state, save, route }) {
       <header className="tower-head">
         <div className="toolbar tower-head-bar">
           <div>
-            <p className="tower-eyebrow">Flujo de caja · torre</p>
+            <p className="tower-eyebrow">Flujo · torre</p>
             <h1>Semana {weekNum}</h1>
           </div>
           <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>

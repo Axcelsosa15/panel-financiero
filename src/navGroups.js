@@ -1,6 +1,6 @@
 /**
  * Spanish nav / Categorías page map — product rooms:
- * Flujo de caja · Patrimonio neto · Laboratorio
+ * Flujo · Patrimonio · Herramientas
  *
  * Link tuples: [href, label, railMark]
  * railMark = short unique glyph for the collapsed desktop rail.
@@ -8,41 +8,41 @@
 export const NAV_GROUPS = [
   {
     id: "flujo",
-    title: "Flujo de caja",
+    title: "Flujo",
     blurb: "Hub, mes y planeación",
     links: [
       ["/", "Panorama", "Rs"],
       ["/detalle", "Movimientos", "Dt"],
-      ["/mes", "Mensual", "Me"],
+      ["/mes", "Mes", "Me"],
       ["/presupuesto", "Presupuesto", "Pb"],
-      ["/proximos", "Por venir", "Px"],
+      ["/proximos", "Próximos", "Px"],
       ["/anual", "Anual", "An"],
-      ["/cheque", "Mi nómina", "Mn"],
+      ["/cheque", "Cheque", "Ch"],
     ],
-    notes: ["Semana y Día se abren desde Mensual."],
+    notes: ["Semana y Día se abren desde Mes."],
   },
   {
     id: "patrimonio",
-    title: "Patrimonio neto",
+    title: "Patrimonio",
     blurb: "Neto, deudas y activos",
     links: [
       ["/cuentas", "Cuentas", "Cu"],
       ["/deudas", "Pasivos", "Du"],
-      ["/balance", "Balance general", "Ba"],
-      ["/equity", "Capital propio", "Eq"],
-      ["/prop-firms", "Mesas de fondeo", "Pf"],
+      ["/balance", "Balance", "Ba"],
+      ["/equity", "Capital", "Eq"],
+      ["/prop-firms", "Fondeo", "Pf"],
     ],
     notes: [],
   },
   {
     id: "herramientas",
-    title: "Laboratorio",
+    title: "Herramientas",
     blurb: "Listas, simulación y ajustes",
     links: [
       ["/ayuda", "Guía", "Ay"],
       ["/simulador", "Simulador", "Si"],
       ["/categorias", "Categorías", "Ca"],
-      ["/ajustes", "Configuración", "Aj"],
+      ["/ajustes", "Ajustes", "Aj"],
     ],
     notes: [],
   },
