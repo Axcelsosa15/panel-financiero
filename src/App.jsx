@@ -9,6 +9,9 @@ import {
   saveNavPrefs,
   toggleNavHidden,
 } from "./navPrefs";
+import { loadUiPrefs, saveUiPrefs, toggleDensity } from "./uiPrefs";
+import CommandPalette from "./CommandPalette";
+import QuickAddFab from "./QuickAddFab";
 import Resumen from "./pages/Resumen";
 import Detalle from "./pages/Detalle";
 import Mes from "./pages/Mes";
@@ -56,6 +59,14 @@ function pageFor(route) {
   return Resumen;
 }
 
+function isTypingTarget(target) {
+  if (!target || !(target instanceof Element)) return false;
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (target.isContentEditable) return true;
+  return Boolean(target.closest("[contenteditable='true']"));
+}
+
 export default function App() {
   const route = useRoute();
   const [state, setState] = useState(null);
@@ -64,6 +75,9 @@ export default function App() {
   const [navOpen, setNavOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [navPrefs, setNavPrefs] = useState(() => loadNavPrefs());
+  const [uiPrefs, setUiPrefs] = useState(() => loadUiPrefs());
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
 
   const reload = useCallback(async () => {
     setState(await api.state());
@@ -95,6 +109,55 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [editMode]);
 
+  const openPalette = useCallback(() => {
+    setQuickAddOpen(false);
+    setPaletteOpen(true);
+  }, []);
+
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
+
+  const openQuickAdd = useCallback(() => {
+    setPaletteOpen(false);
+    setQuickAddOpen(true);
+  }, []);
+
+  const closeQuickAdd = useCallback(() => setQuickAddOpen(false), []);
+
+  const applyDensity = useCallback((next) => {
+    const saved = saveUiPrefs(next);
+    setUiPrefs(saved);
+  }, []);
+
+  const flipDensity = useCallback(() => {
+    setUiPrefs((prev) => saveUiPrefs(toggleDensity(prev)));
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.defaultPrevented) return;
+      const metaK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k";
+      if (metaK) {
+        event.preventDefault();
+        if (paletteOpen) closePalette();
+        else openPalette();
+        return;
+      }
+      if (paletteOpen || quickAddOpen || editMode) return;
+      if (isTypingTarget(event.target)) return;
+      if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        openPalette();
+        return;
+      }
+      if (event.key.toLowerCase() === "n" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        openQuickAdd();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [paletteOpen, quickAddOpen, editMode, openPalette, closePalette, openQuickAdd]);
+
   async function save(action) {
     setBusy(true);
     setError("");
@@ -119,9 +182,16 @@ export default function App() {
     [navPrefs, editMode],
   );
 
+  const density = uiPrefs.density || "comfortable";
+  const wrapClass = [
+    "wrap",
+    editMode ? "is-editing" : "",
+    density === "compact" ? "density-compact" : "",
+  ].filter(Boolean).join(" ");
+
   const Page = pageFor(route);
   return (
-    <div className={editMode ? "wrap is-editing" : "wrap"}>
+    <div className={wrapClass}>
       <header className="topbar">
         <a className="brand" href="#/">Panel financiero</a>
         <div className="topbar-actions">
@@ -129,6 +199,24 @@ export default function App() {
             {state ? `${state.household.name} · Hoy ${fecha(state.today)}` : "Cargando"}
             {busy ? <span className="busy"> · Guardando…</span> : null}
           </div>
+          <button
+            type="button"
+            className="ghost cmd-trigger"
+            aria-label="Salto rápido"
+            title="Salto rápido (Ctrl/⌘K)"
+            onClick={openPalette}
+          >
+            Buscar
+          </button>
+          <button
+            type="button"
+            className={density === "compact" ? "edit-toggle is-on" : "edit-toggle"}
+            aria-pressed={density === "compact"}
+            title="Densidad de la interfaz"
+            onClick={() => applyDensity(toggleDensity(uiPrefs))}
+          >
+            {density === "compact" ? "Compacta" : "Cómoda"}
+          </button>
           <button
             type="button"
             className={editMode ? "edit-toggle is-on" : "edit-toggle"}
@@ -241,6 +329,25 @@ export default function App() {
       </nav>
       {error ? <div className="error" role="alert">{error}</div> : null}
       {state ? <Page state={state} save={save} route={route} editMode={editMode} /> : <p className="loading">Cargando el panel…</p>}
+
+      {state ? (
+        <QuickAddFab
+          open={quickAddOpen}
+          onOpen={openQuickAdd}
+          onClose={closeQuickAdd}
+          state={state}
+          save={save}
+        />
+      ) : null}
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={closePalette}
+        state={state}
+        onOpenQuickAdd={openQuickAdd}
+        onToggleDensity={flipDensity}
+        density={density}
+      />
     </div>
   );
 }
