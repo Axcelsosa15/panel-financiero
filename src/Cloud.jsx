@@ -1,34 +1,60 @@
 import { money } from "./format";
-import { useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { clientApi, connectStore, legacyData, previewBackup } from "./clientStore";
+import { panelRemote } from "./panelRemote";
+import { currentRevision, refreshStore, previewLegacy, clientApi, connectStore, legacyData, previewBackup } from "./clientStore";
 
 // Only the publishable key belongs in the public bundle. RLS enforces ownership.
 const db = createClient("https://mdskrjjchejkifjvcdgr.supabase.co", "sb_publishable_RfcEUIzNYRSJuk6zft6rhQ_9YpUV3y9", {
   auth: { persistSession: false, detectSessionInUrl: false, autoRefreshToken: true }
 });
 
-const table = () => db.from("panel_revisions");
-const adapter = {
-  async insert(revision, model) {
-    const { error } = await table().insert({ revision, model });
-    if (error?.code === "23505") throw new Error("Otra sesión guardó primero. Vuelve a entrar para cargar los cambios antes de editar.");
-    if (error) throw new Error("No se confirmó el guardado. Comprueba tu conexión y vuelve a entrar.");
-  }
-};
-
-async function readRevision(number) {
-  let query = table().select("revision,model").order("revision", { ascending: false }).limit(1);
-  if (number != null) query = query.eq("revision", number);
-  const { data, error } = await query.maybeSingle();
-  if (error) throw new Error("No se pudo cargar el panel. Vuelve a entrar.");
-  return data;
-}
+const adapter = panelRemote(db);
 
 export function Cloud({ children }) {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [generation, setGeneration] = useState(0);
+  const [notice, setNotice] = useState("");
+  const [syncing, setSyncing] = useState(false);
+
+  useEffect(() => {
+    if (!email) return;
+    let active = true;
+    let checking = false;
+    async function check() {
+      if (document.hidden || checking) return;
+      checking = true;
+      try {
+        const [head] = await adapter.list(1);
+        if (active && head?.revision > currentRevision()) setNotice("Hay cambios en otro dispositivo. Pulsa Sincronizar.");
+      } catch {
+        if (active) setNotice("No se pudo comprobar si hay cambios. Pulsa Sincronizar para reintentar.");
+      } finally { checking = false; }
+    }
+    const timer = setInterval(check, 60000);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("online", check);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("online", check);
+    };
+  }, [email, generation]);
+
+  async function sync() {
+    if (!confirm("¿Cargar la última versión? Si hay cambios, se cerrarán los formularios sin guardar.")) return;
+    setSyncing(true);
+    try {
+      const changed = await refreshStore();
+      if (changed) setGeneration(n => n + 1);
+      setNotice(changed ? "Se cargó la versión " + currentRevision() : "El panel está al día.");
+    } catch (e) { setNotice(e.message); }
+    finally { setSyncing(false); }
+  }
+
   async function login(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -39,7 +65,7 @@ export function Cloud({ children }) {
         email: form.get("email").trim(), password: form.get("password")
       });
       if (error) throw new Error("No se pudo iniciar sesión. Revisa tus credenciales y conexión.");
-      connectStore(adapter, await readRevision());
+      connectStore(adapter, await adapter.read());
       setEmail(data.user.email);
     } catch (e) {
       setError(e.message);
@@ -47,12 +73,14 @@ export function Cloud({ children }) {
   }
   if (email) return <>
     <div className="cloud-bar">
+      <span role="status">{notice}</span>
       <span>Panel privado · {email}</span>
+      <button type="button" className="button ghost" disabled={syncing} onClick={sync}>{syncing ? "Consultando…" : "Sincronizar"}</button>
       <button type="button" className="button ghost" onClick={async () => {
         try { await db.auth.signOut({ scope: "local" }); } finally { location.reload(); }
       }}>Cerrar sesión</button>
     </div>
-    {children}
+    <Fragment key={generation}>{children}</Fragment>
   </>;
   return <main className="cloud-login">
     <h1>Panel financiero</h1>
@@ -122,6 +150,12 @@ export function Backups({ save }) {
       <button className="button ghost" disabled={busy} onClick={() => setPreview(null)}>Cancelar</button>
     </section>}
     <fieldset disabled={busy || !!preview}>
+    <button type="button" className="button ghost" onClick={() => {
+      try {
+        setMessage("");
+        setPreview({ current: previewBackup(clientApi.exportModel()), next: previewLegacy(), source: "datos de este navegador" });
+      } catch (e) { setMessage(e.message); }
+    }}>Revisar datos de este navegador</button>
     <label>Importar JSON del panel <input type="file" accept=".json" onChange={async event => {
       const file = event.target.files[0];
       event.target.value = "";
@@ -132,15 +166,16 @@ export function Backups({ save }) {
       } catch (e) { alert("No se pudo importar. " + e.message); }
     }} /></label>
     <button className="button ghost" onClick={async () => {
-      const { data, error } = await table().select("revision,saved_at").order("revision", {ascending:false}).limit(10);
-      if (error) return alert("No se pudo consultar el historial.");
-      if (!data.length) return alert("Aún no hay versiones guardadas.");
-      setVersions(data);
+      try {
+        const data = await adapter.list();
+        setVersions(data);
+        setMessage(data.length ? "" : "Aún no hay versiones guardadas.");
+      } catch (e) { setMessage(e.message); }
     }}>Ver últimas 10 versiones</button>
     {versions.map(row => <p key={row.revision}>
       <button className="button ghost" onClick={async () => {
         try {
-          const version = await readRevision(row.revision);
+          const version = await adapter.read(row.revision);
           if (!version) throw new Error("La versión ha caducado.");
           compare(version.model, "versión " + row.revision);
         } catch (e) { alert(e.message); }

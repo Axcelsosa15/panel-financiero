@@ -118,7 +118,7 @@ export default function Ayuda({ state, save }) {
       </div>
       <p>
         {isClientStore
-          ? "Supabase guarda cada cambio. Vuelve a entrar para ver cambios de otro dispositivo."
+          ? "Supabase guarda cada cambio. Pulsa Sincronizar para ver cambios de otro dispositivo."
           : "Un hogar en este servidor · datos locales."}
       </p>
       <div className="gap">

@@ -245,6 +245,33 @@ export function connectStore(adapter, latest) {
   remote = adapter;
 }
 
+export function currentRevision() {
+  return revision;
+}
+
+export async function refreshStore() {
+  if (!remote || pending) fail("Espera a que termine el guardado.");
+  const start = revision;
+  const source = remote;
+  const latest = await source.read();
+  if (pending || revision !== start || remote !== source) fail("El panel cambió durante la consulta. Vuelve a sincronizar.");
+  if (!latest && start === 0) return false;
+  if (!Number.isSafeInteger(latest?.revision) || latest.revision < start) fail("Versión remota inválida. Se conservó la vista actual.");
+  if (latest.revision === start) return false;
+  connectStore(source, latest);
+  return true;
+}
+
+export function previewLegacy() {
+  const raw = legacyData();
+  if (raw === null) fail("No hay datos anteriores en este navegador.");
+  try {
+    return previewBackup(JSON.parse(raw));
+  } catch {
+    fail("No se pudo interpretar la copia local. Se conservó intacta.");
+  }
+}
+
 export function legacyData() {
   return localStorage.getItem(STORAGE_KEY);
 }
