@@ -6,10 +6,62 @@ export default function Detalle({ state, save }) {
   const dash = state.dashboard;
   const k = state.kpis;
   const active = state.activeMonth?.label || "—";
+  const flowOk = String(state.traffic.flow || "").startsWith("OK");
+  const coverageOk = String(state.traffic.coverage || "").startsWith("OK");
+
   return (
-    <main>
-      <h1>Vista detallada</h1>
-      <p className="sub">El mes se elige en Resumen. Ahora mismo es {active}. Hoy {fecha(state.today)}.</p>
+    <main className="tower detalle-tower">
+      <header className="tower-head">
+        <div>
+          <p className="tower-eyebrow">Flujo · torre</p>
+          <h1>Vista detallada</h1>
+        </div>
+        <p className="sub tower-brief">
+          Tablero de métricas del mes elegido en Resumen. Ahora: {active}. Hoy {fecha(state.today)}.
+        </p>
+      </header>
+
+      <section className="ops-strip" aria-label="Indicadores clave">
+        <article className={`ops-cell ${dash.flow >= 0 ? "ops-good" : "ops-warn"}`}>
+          <div className="ops-label">Flujo neto</div>
+          <div className="ops-value">{money(dash.flow)}</div>
+          <div className="ops-meta">Ingreso − todo lo demás</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Ingreso</div>
+          <div className="ops-value">{money(dash.income)}</div>
+          <div className="ops-meta">Fijos {money(dash.fixed)} · vars {money(dash.variable)}</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Deuda total</div>
+          <div className="ops-value">{money(dash.totalBalance)}</div>
+          <div className="ops-meta">Mín {money(dash.totalMin)} · APR {pct(dash.weightedApr, 1)}</div>
+        </article>
+        <article className="ops-cell ops-warn">
+          <div className="ops-label">Interés / mes</div>
+          <div className="ops-value">{money(dash.interestMonth)}</div>
+          <div className="ops-meta">Pago deudas {money(dash.debtPaid)}</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Ahorro</div>
+          <div className="ops-value">{money(dash.savings)}</div>
+          <div className="ops-meta">{pct(k.savingsRate, 1)} del ingreso</div>
+        </article>
+        <article className="ops-cell ops-good">
+          <div className="ops-label">Libre de deudas</div>
+          <div className="ops-value ops-value-sm">{dash.freeLabel}</div>
+          <div className="ops-meta">Presupuesto queda {money(k.budgetLeft)}</div>
+        </article>
+      </section>
+
+      <section className="traffic-board" aria-label="Semáforo">
+        <span className={`traffic-chip ${flowOk ? "traffic-ok" : "traffic-warn"}`}>Flujo · {state.traffic.flow}</span>
+        <span className={`traffic-chip ${coverageOk ? "traffic-ok" : "traffic-warn"}`}>Cobertura · {state.traffic.coverage}</span>
+        <span className={`traffic-chip ${state.debts.collections.count ? "traffic-warn" : ""}`}>
+          Colección {state.debts.collections.count}
+        </span>
+        <span className="traffic-chip">Días {k.elapsed}/{k.elapsed + k.remaining}</span>
+      </section>
 
       <h2>Métricas</h2>
       <section className="panel" style={{ padding: "4px 16px" }}>
@@ -26,12 +78,6 @@ export default function Detalle({ state, save }) {
         <Metric label="% del ingreso que se va en el pago mínimo" value={dash.income ? pct(dash.totalMin / dash.income, 1) : "0%"} />
         <Metric label="Cuentas en colección" value={String(state.debts.collections.count)} />
         <Metric label="Deuda total en colección" value={money(state.debts.collections.balance)} />
-      </section>
-
-      <h2>Semáforo</h2>
-      <section className="panel" style={{ padding: "4px 16px" }}>
-        <Metric label="Flujo neto del mes" value={state.traffic.flow} />
-        <Metric label="Deudas que no se pagan solas" value={state.traffic.coverage} />
       </section>
 
       <h2>Sugerencias</h2>

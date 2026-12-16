@@ -7,13 +7,63 @@ export default function Anual({ state }) {
     { name: "Ingreso", color: "#1a6f93", values: annual.rows.map((row) => row.ingreso) },
     { name: "Flujo neto", color: "#d36b2c", values: annual.rows.map((row) => row.flow) },
   ];
+  const withData = annual.rows.filter((row) => row.hasData).length;
+  const savingsRate = annual.average.ingreso ? pct(annual.average.ahorro / annual.average.ingreso, 1) : "Sin datos";
+
   return (
-    <main>
-      <h1>Resumen anual</h1>
-      <p className="sub">
-        Solo entran los meses del plan. El historial (Sep y Oct 2026) se muestra aparte y no entra en totales, promedios ni tendencia.
-        Meses con datos: {annual.average.months}.
-      </p>
+    <main className="tower anual-tower">
+      <header className="tower-head">
+        <div>
+          <p className="tower-eyebrow">Flujo · torre</p>
+          <h1>Resumen anual</h1>
+        </div>
+        <p className="sub tower-brief">
+          Solo entran los meses del plan. El historial (Sep y Oct 2026) se muestra aparte y no entra en totales, promedios ni tendencia.
+          Meses con datos: {annual.average.months}.
+        </p>
+      </header>
+
+      <section className="ops-strip" aria-label="Indicadores anuales">
+        <article className="ops-cell">
+          <div className="ops-label">Ingreso YTD</div>
+          <div className="ops-value">{money(annual.ytd.ingreso)}</div>
+          <div className="ops-meta">Hasta {state.activeMonth?.label || "hoy"}</div>
+        </article>
+        <article className={`ops-cell ${annual.ytd.flow >= 0 ? "ops-good" : "ops-warn"}`}>
+          <div className="ops-label">Flujo YTD</div>
+          <div className="ops-value">{money(annual.ytd.flow)}</div>
+          <div className="ops-meta">Ahorro YTD {money(annual.ytd.ahorro)}</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Promedio ingreso</div>
+          <div className="ops-value">{annual.average.months ? money(annual.average.ingreso) : "—"}</div>
+          <div className="ops-meta">{annual.average.months} mes(es) con datos</div>
+        </article>
+        <article className={`ops-cell ${annual.average.months && annual.average.flow >= 0 ? "ops-good" : annual.average.months ? "ops-warn" : ""}`}>
+          <div className="ops-label">Promedio flujo</div>
+          <div className="ops-value">{annual.average.months ? money(annual.average.flow) : "—"}</div>
+          <div className="ops-meta">Ahorro avg {savingsRate}</div>
+        </article>
+        <article className="ops-cell ops-good">
+          <div className="ops-label">Mejor mes</div>
+          <div className="ops-value ops-value-sm">{annual.best || "—"}</div>
+          <div className="ops-meta">Peor: {annual.worst || "—"}</div>
+        </article>
+        <article className={`ops-cell ${annual.negative ? "ops-warn" : ""}`}>
+          <div className="ops-label">Flujo negativo</div>
+          <div className="ops-value">{annual.negative}</div>
+          <div className="ops-meta">Pronóstico {annual.forecast == null ? "—" : money(annual.forecast)}</div>
+        </article>
+      </section>
+
+      <section className="traffic-board" aria-label="Estado del plan">
+        <span className="traffic-chip traffic-ok">Con datos {withData}</span>
+        <span className="traffic-chip">Plan {annual.rows.length} mes(es)</span>
+        <span className={`traffic-chip ${annual.negative ? "traffic-warn" : "traffic-ok"}`}>Negativos {annual.negative}</span>
+        <span className="traffic-chip">Pendiente {annual.slope == null ? "—" : money(annual.slope)}</span>
+        <span className="traffic-chip">Historial {annual.history.length}</span>
+      </section>
+
       <div className="table-wrap">
         <table>
           <thead>
@@ -65,7 +115,7 @@ export default function Anual({ state }) {
       <section className="panel" style={{ padding: "4px 16px" }}>
         <div className="metric"><span>Promedio mensual de ingreso (meses con datos)</span><b>{annual.average.months ? money(annual.average.ingreso) : "Sin datos"}</b></div>
         <div className="metric"><span>Promedio de flujo neto</span><b>{annual.average.months ? money(annual.average.flow) : "Sin datos"}</b></div>
-        <div className="metric"><span>Tasa de ahorro promedio</span><b>{annual.average.ingreso ? pct(annual.average.ahorro / annual.average.ingreso, 1) : "Sin datos"}</b></div>
+        <div className="metric"><span>Tasa de ahorro promedio</span><b>{savingsRate}</b></div>
         <div className="metric"><span>Mejor mes</span><b>{annual.best || "—"}</b></div>
         <div className="metric"><span>Peor mes</span><b>{annual.worst || "—"}</b></div>
         <div className="metric"><span>Meses con flujo negativo</span><b>{annual.negative}</b></div>

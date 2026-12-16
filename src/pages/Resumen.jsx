@@ -9,10 +9,22 @@ export default function Resumen({ state, save }) {
     { name: "Ingreso", color: "#1a6f93", values: state.annual.rows.map((row) => row.ingreso) },
     { name: "Flujo neto", color: "#d36b2c", values: state.annual.rows.map((row) => row.flow) },
   ];
+  const alertWarn = state.alerts.filter((alert) => alert.count > 0).length;
+  const alertOk = state.alerts.length - alertWarn;
+
   return (
-    <main>
-      <h1>Mi panel financiero</h1>
-      <p className="sub">Mes en uso: {label} · Hoy: {state.today.split("-").reverse().join("/")}</p>
+    <main className="tower resumen-tower">
+      <header className="tower-head">
+        <div>
+          <p className="tower-eyebrow">Flujo · torre</p>
+          <h1>Resumen</h1>
+        </div>
+        <p className="sub tower-brief">
+          Sala de control del mes en uso: {label} · Hoy {state.today.split("-").reverse().join("/")}.
+          Lo amarillo se edita; el resto se calcula.
+        </p>
+      </header>
+
       <div className="month-row">
         <strong>Mes a ver:</strong>
         <select
@@ -27,47 +39,46 @@ export default function Resumen({ state, save }) {
         <span className="hint">AUTO = el mes de hoy. Elige otro mes para verlo.</span>
       </div>
 
-      <section className="kpis" aria-label="Indicadores del mes">
-        <article className="kpi">
-          <div className="label">Ingreso del mes</div>
-          <div className="value">{moneyWhole(dash.income, true)}</div>
-          <p className="sub">Mes {label}</p>
+      <section className="ops-strip" aria-label="Indicadores del mes">
+        <article className="ops-cell">
+          <div className="ops-label">Ingreso</div>
+          <div className="ops-value">{moneyWhole(dash.income, true)}</div>
+          <div className="ops-meta">Mes {label}</div>
         </article>
-        <article className="kpi">
-          <div className="label">Gastos del mes</div>
-          <div className="value">{moneyWhole(dash.expenses, true)}</div>
-          <p className="sub">Fijos + variables + deudas</p>
+        <article className="ops-cell">
+          <div className="ops-label">Gastos</div>
+          <div className="ops-value">{moneyWhole(dash.expenses, true)}</div>
+          <div className="ops-meta">Fijos + variables + deudas</div>
         </article>
-        <article className="kpi">
-          <div className="label">Flujo neto</div>
-          <div className="value">{moneyWhole(dash.flow, true)}</div>
-          <p className="sub">{dash.flow >= 0 ? "Te sobra este mes" : "Te falta este mes"}</p>
+        <article className={`ops-cell ${dash.flow >= 0 ? "ops-good" : "ops-warn"}`}>
+          <div className="ops-label">Flujo neto</div>
+          <div className="ops-value">{moneyWhole(dash.flow, true)}</div>
+          <div className="ops-meta">{dash.flow >= 0 ? "Te sobra este mes" : "Te falta este mes"}</div>
         </article>
-        <article className="kpi">
-          <div className="label">Ahorro del mes</div>
-          <div className="value">{moneyWhole(dash.savings, true)}</div>
-          <p className="sub">{pct(dash.savingsRate, 0)} de tu ingreso</p>
+        <article className="ops-cell">
+          <div className="ops-label">Ahorro</div>
+          <div className="ops-value">{moneyWhole(dash.savings, true)}</div>
+          <div className="ops-meta">{pct(dash.savingsRate, 0)} del ingreso</div>
         </article>
-        <article className="kpi">
-          <div className="label">Deuda total</div>
-          <div className="value">{moneyWhole(dash.totalBalance)}</div>
-          <p className="sub">Interés: {moneyWhole(dash.interestMonth)} al mes</p>
+        <article className="ops-cell">
+          <div className="ops-label">Deuda total</div>
+          <div className="ops-value">{moneyWhole(dash.totalBalance)}</div>
+          <div className="ops-meta">Interés {moneyWhole(dash.interestMonth)}/mes · mín {moneyWhole(dash.totalMin)}</div>
         </article>
-        <article className="kpi">
-          <div className="label">Pago mínimo mensual</div>
-          <div className="value">{moneyWhole(dash.totalMin)}</div>
-          <p className="sub">APR promedio {pct(dash.weightedApr, 1)}</p>
+        <article className="ops-cell ops-good">
+          <div className="ops-label">Libre de deudas</div>
+          <div className="ops-value ops-value-sm">{dash.freeLabel}</div>
+          <div className="ops-meta">Por pagar 15d: {moneyWhole(dash.due15, true)} ({dash.due15Count})</div>
         </article>
-        <article className="kpi good">
-          <div className="label">Libre de deudas</div>
-          <div className="value">{dash.freeLabel}</div>
-          <p className="sub">Interés total {moneyWhole(dash.simulatorInterest)}</p>
-        </article>
-        <article className="kpi">
-          <div className="label">Por pagar en 15 días</div>
-          <div className="value">{moneyWhole(dash.due15, true)}</div>
-          <p className="sub">{dash.due15Count} pago(s) pendiente(s)</p>
-        </article>
+      </section>
+
+      <section className="traffic-board" aria-label="Alertas resumidas">
+        <span className={`traffic-chip ${alertWarn ? "traffic-warn" : "traffic-ok"}`}>
+          Revisar {alertWarn}
+        </span>
+        <span className="traffic-chip traffic-ok">Bien {alertOk}</span>
+        <span className="traffic-chip">APR {pct(dash.weightedApr, 1)}</span>
+        <span className="traffic-chip">Ventana 15d · {dash.due15Count} pago(s)</span>
       </section>
 
       <h2>Alertas</h2>
