@@ -8,6 +8,17 @@ export function Edit({ value, onSave, placeholder = "", kind = "text", list, lab
   useEffect(() => {
     setText(kind === "number" ? inputNumber(value) : (value ?? ""));
   }, [value, kind]);
+
+  async function commit() {
+    const next = text;
+    if (next === display) return;
+    try {
+      await onSave(kind === "number" ? (next.trim() === "" ? null : next.trim()) : next);
+    } catch {
+      setText(display);
+    }
+  }
+
   return (
     <input
       className="edit"
@@ -17,14 +28,11 @@ export function Edit({ value, onSave, placeholder = "", kind = "text", list, lab
       aria-label={label || placeholder || "Editable"}
       value={text}
       onChange={(event) => setText(event.target.value)}
-      onBlur={async () => {
-        const next = text;
-        if (next === display) return;
-        try {
-          await onSave(kind === "number" ? (next.trim() === "" ? null : next.trim()) : next);
-        } catch {
-          setText(display);
-        }
+      onBlur={() => { commit(); }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        event.currentTarget.blur();
       }}
     />
   );
