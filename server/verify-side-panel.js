@@ -33,6 +33,8 @@ check("rail mark Resumen", railMark("Resumen"), "R");
 check("rail mark Equity", railMark("Equity"), "E");
 check("rail mark empty", railMark(""), "·");
 check("rail mark keeps accent", railMark("Área"), "Á");
+check("rail mark explicit wins", railMark("Resumen", "Rs"), "Rs");
+check("rail mark explicit trimmed", railMark("Mes", " Me "), "Me");
 
 if (failures.length) {
   console.error("\nSide panel mode checks failed:");

@@ -11,7 +11,10 @@ export default function SideConexiones({ route, state, onNavigate }) {
   return (
     <section className="side-conexiones" aria-label="Conexiones">
       <div className="side-conexiones-head">
-        <h2 className="side-conexiones-title">Conexiones</h2>
+        <div className="side-conexiones-titles">
+          <h2 className="side-conexiones-title">Conexiones</h2>
+          <p className="side-conexiones-hint">Saltos de esta página</p>
+        </div>
         <a
           className="side-conexiones-all"
           href="#/ajustes"
@@ -21,7 +24,6 @@ export default function SideConexiones({ route, state, onNavigate }) {
           Ajustes
         </a>
       </div>
-      <p className="side-conexiones-hint">Saltos relacionados con esta página</p>
       <a
         className="side-conexiones-rail"
         href="#/ajustes"

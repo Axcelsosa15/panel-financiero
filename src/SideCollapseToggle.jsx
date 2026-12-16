@@ -1,5 +1,6 @@
 /**
  * Desktop-only collapse / expand control for the side panel rail.
+ * Strong bordered affordance — not a quiet ghost control.
  */
 export default function SideCollapseToggle({ rail, onToggle }) {
   if (typeof onToggle !== "function") return null;
@@ -8,7 +9,7 @@ export default function SideCollapseToggle({ rail, onToggle }) {
     <div className="side-panel-toolbar">
       <button
         type="button"
-        className="ghost side-collapse-toggle"
+        className={rail ? "side-collapse-toggle is-rail" : "side-collapse-toggle"}
         aria-pressed={rail}
         aria-controls="main-side-panel"
         title={rail ? "Expandir panel lateral" : "Colapsar panel lateral"}
@@ -16,7 +17,7 @@ export default function SideCollapseToggle({ rail, onToggle }) {
         onClick={onToggle}
       >
         <span className="side-collapse-icon" aria-hidden="true">
-          {rail ? "▶" : "◀"}
+          {rail ? "»" : "«"}
         </span>
         <span className="side-collapse-label">
           {rail ? "Expandir" : "Colapsar"}
