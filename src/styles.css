@@ -2584,17 +2584,23 @@ kbd.kbd {
 
 .composition,
 .goals-strip {
-  margin: 18px 0;
-  padding: 16px;
+  margin: var(--section-gap) 0;
+  padding: var(--rhythm) 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
 .composition-title {
-  margin: 0 0 12px;
-  font-size: 1.1rem;
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+  font-family: var(--font-display);
+  color: var(--blue-deep);
+  font-weight: 650;
+  letter-spacing: -0.015em;
 }
 .composition-bar {
   display: flex;
-  height: 14px;
-  border-radius: 999px;
+  height: 10px;
+  border-radius: 2px;
   overflow: hidden;
   background: var(--line-soft);
 }
@@ -2606,12 +2612,12 @@ kbd.kbd {
 .composition-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 18px;
+  gap: 8px 16px;
   list-style: none;
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   padding: 0;
   color: var(--ink-soft);
-  font-size: 0.95rem;
+  font-size: 0.9rem;
 }
 .composition-legend li {
   display: inline-flex;
@@ -2619,20 +2625,21 @@ kbd.kbd {
   gap: 8px;
 }
 .composition-legend i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
 }
 .composition-legend strong {
   font-weight: 700;
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 .goals-strip-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 12px;
+  gap: 10px;
 }
 .goals-strip-row {
   display: flex;
@@ -2642,12 +2649,13 @@ kbd.kbd {
   font-weight: 650;
 }
 .goals-strip .goal-progress-track {
-  height: 8px;
+  height: 6px;
+  border-radius: 2px;
 }
 .goals-strip-meta {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.86rem;
 }
 .kpi-spark {
   display: block;
@@ -2658,8 +2666,10 @@ kbd.kbd {
   max-width: 100%;
 }
 .balance-chart {
-  margin: 18px 0;
-  padding: 16px;
+  margin: var(--section-gap) 0;
+  padding: var(--rhythm) 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
 .balance-chart .composition-title {
   margin-bottom: 6px;
@@ -2667,23 +2677,25 @@ kbd.kbd {
 .kind-subtotals {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 18px;
+  gap: 8px 14px;
   list-style: none;
-  margin: 0 0 12px;
+  margin: 0 0 var(--rhythm);
   padding: 0;
 }
 .kind-subtotals li {
   display: inline-flex;
   align-items: baseline;
   gap: 8px;
-  padding: 8px 12px;
-  background: var(--card);
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-sm);
-  font-size: 0.95rem;
+  padding: 4px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 0;
+  font-size: 0.92rem;
 }
 .kind-subtotals strong {
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 700px) {
@@ -2813,37 +2825,47 @@ kbd.kbd {
 .traffic-board {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 calc(var(--space) * 1.25);
+  gap: 6px 10px;
+  margin: 0 0 var(--section-gap);
+  padding: 2px 0 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
 }
 .traffic-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: 2px 0;
   font-size: 0.82rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--ink-soft);
-  background: var(--card);
-  border: 1px solid var(--card-edge);
-  border-radius: 4px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   letter-spacing: 0.01em;
 }
 .traffic-chip.traffic-ok {
   color: var(--positive);
-  background: var(--positive-bg);
-  border-color: color-mix(in srgb, var(--positive) 28%, var(--border));
+  background: transparent;
+  border-bottom-color: color-mix(in srgb, var(--positive) 55%, transparent);
 }
 .traffic-chip.traffic-warn {
   color: var(--negative);
-  background: var(--negative-bg);
-  border-color: color-mix(in srgb, var(--negative) 28%, var(--border));
+  background: transparent;
+  border-bottom-color: color-mix(in srgb, var(--negative) 55%, transparent);
 }
 .traffic-chip.traffic-warning {
   color: var(--warning);
-  background: var(--warning-bg);
-  border-color: color-mix(in srgb, var(--warning) 28%, var(--border));
+  background: transparent;
+  border-bottom-color: color-mix(in srgb, var(--warning) 55%, transparent);
+}
+.deudas-tower .guard-hint,
+.mes-tower .guard-hint {
+  margin: 0 0 var(--rhythm);
+  padding: 8px 0;
+  border-top: 1px solid color-mix(in srgb, var(--negative) 22%, var(--border));
+  border-bottom: 1px solid color-mix(in srgb, var(--negative) 22%, var(--border));
 }
 
 /* Resumen hub — ATC overview (rooms → KPIs → next actions) */
