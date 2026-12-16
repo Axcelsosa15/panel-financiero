@@ -1,3 +1,4 @@
+import DebtComparison from "../DebtComparison";
 import { useMemo, useState } from "react";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
@@ -5,7 +6,8 @@ import "../paycheck.css";
 
 const fields = [
   ["cash","Banco y efectivo hoy"],["payday","Próximo cobro"],
-  ["net","Cheque neto semanal"],["essentials","Gastos hasta cobrar"],
+  ["net","Cheque neto habitual"],["hours","Horas extra del próximo cheque"],
+  ["hourlyNet","Neto por hora extra"],["essentials","Gastos hasta cobrar"],
   ["weekly","Gastos por semana después"],["floor","Saldo mínimo protegido"],
   ["extra","Pago extra hoy"]
 ];
@@ -31,6 +33,7 @@ export default function Paycheck({state}) {
           <input type={key==="payday"?"date":"number"} step={key==="payday"?1:"0.01"} placeholder="0.00" value={input[key]}
             onChange={e=>setInput({...input,[key]:e.target.value})}/>
         </label>)}
+        <p>Las horas extra solo se suman al próximo depósito. Usa la tarifa neta después de descuentos.</p>
         <p>Incluye comida, transporte, atrasos y otros gastos sin fecha. Los fijos con fecha y los mínimos de deuda se descuentan aparte.</p>
         <p>Simulación temporal. Al salir se descartan los cambios.</p>
         <a href="#/cuentas">Revisar cuentas</a> · <a href="#/presupuesto">Presupuesto</a>
@@ -50,11 +53,14 @@ export default function Paycheck({state}) {
             <div className="pay-line"><span>Vencimientos hasta cobrar</span><b>− {usd(plan.due)}</b></div>
             <div className="pay-line"><span>Gastos y pago extra</span><b>− {usd(Number(input.essentials)+Number(input.extra))}</b></div>
             <div className="pay-line"><span>Saldo protegido</span><b>− {usd(input.floor)}</b></div>
+            <div className="pay-line"><span>Próximo cheque · incluye {usd(plan.overtime)} extra</span><b>{usd(plan.nextDeposit)}</b></div>
             <p>Los vencimientos del día de cobro se reservan antes del depósito.</p>
             {plan.margin30<0 && <div className="pay-alert">En 30 días podrías quedar {usd(-plan.margin30)} por debajo del saldo protegido. Primer cruce el {fecha(plan.horizons[1].gap)}.</div>}
           </section>
+          <DebtComparison state={state} payment={Number(input.extra)} margin={plan.margin30} incomplete={plan.warnings.length>0 || state.accounts.withoutAccount>0} />
           <section className="pay-box">
             <h2>Proyección de liquidez</h2>
+            <p>Esta vista conserva los mínimos aunque el extra liquide una deuda. El comparador calcula el efecto por separado.</p>
             <div className="pay-terms">{plan.horizons.map(h=><button key={h.days} aria-pressed={h.days===days} onClick={()=>setDays(h.days)}>
               {h.days} días <b>{usd(h.balance)}</b></button>)}</div>
             <p>Saldo más bajo <strong>{usd(horizon.low)}</strong> · {horizon.gap?"Bajo el mínimo el "+fecha(horizon.gap):"Sin cruces del mínimo"}</p>
@@ -63,7 +69,7 @@ export default function Paycheck({state}) {
               {rows.map(row=><article key={row.date}>
                 <div className="pay-line"><b>{fecha(row.date)}</b><b className={row.balance<Number(input.floor)?"pay-red":""}>{usd(row.balance)}</b></div>
                 {row.items.map((item,i)=><div className="pay-line" key={i}><span>{item.name}</span><span>− {usd(item.amount)}</span></div>)}
-                {row.payday && <><div className="pay-line"><span>Cheque neto</span><span>+ {usd(input.net)}</span></div>
+                {row.payday && <><div className="pay-line"><span>Cheque neto</span><span>+ {usd(row.deposit)}</span></div>
                   <div className="pay-line"><span>Reserva semanal</span><span>− {usd(input.weekly)}</span></div></>}
               </article>)}
               {!rows.length && <p>Sin eventos en este periodo.</p>}

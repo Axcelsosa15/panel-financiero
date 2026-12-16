@@ -12,7 +12,7 @@ export function paycheckDefaults(state) {
   return {
     cash: cash.length ? String(dollars(cash.reduce((sum,a)=>sum+cents(a.balance),0))) : "",
     payday: isoDate(offset(today,(5 - today.getDay() + 7) % 7 || 7)),
-    net: "", essentials: "", weekly: "", floor: "0", extra: "0"
+    net: "", hours:"0", hourlyNet:"0", essentials: "", weekly: "", floor: "0", extra: "0"
   };
 }
 
@@ -70,13 +70,16 @@ export function planPaycheck(state, input) {
   if (!payday || isoDate(payday) !== input.payday || payday <= today || payday > offset(today,7))
     return {error:"Elige el próximo cobro entre mañana y los próximos 7 días.",warnings};
   const amounts = {};
-  for (const key of ["cash","net","essentials","weekly","floor","extra"]) {
+  for (const key of ["cash","net","essentials","weekly","floor","extra","hours","hourlyNet"]) {
     const raw = String(input[key] ?? "").trim();
     if (!/^-?\d+(\.\d{1,2})?$/.test(raw) || Math.abs(Number(raw)) > 1e9 || (key !== "cash" && Number(raw)<0))
       return {error:"Completa los importes en dólares, con hasta dos decimales. Usa 0 si no aplica.",warnings};
     amounts[key] = cents(raw);
   }
   const {cash,net,essentials,weekly,floor,extra} = amounts;
+  if (amounts.hours > 16800 || (amounts.hours > 0 && !amounts.hourlyNet))
+    return {error:"Revisa las horas extra y el importe neto por hora.", warnings};
+  const overtime = Math.round(amounts.hours * amounts.hourlyNet / 100);
   const events = new Map();
   for (const bill of bills) {
     const start = asDate(bill.date);
@@ -108,15 +111,16 @@ export function planPaycheck(state, input) {
     // Reserve bills on payday before the deposit clears.
     if (date <= input.payday) due += cost;
     const paydayNow = date === next;
+    const deposit = paydayNow ? net + (date === input.payday ? overtime : 0) : 0;
     if (paydayNow) {
-      balance += net - weekly;
+      balance += deposit - weekly;
       next = isoDate(offset(day,7));
       check(date);
     }
-    if (cost || paydayNow) timeline.push({date,items:items.map(t=>({...t,amount:dollars(t.amount)})),payday:paydayNow,balance:dollars(balance)});
+    if (cost || paydayNow) timeline.push({date,items:items.map(t=>({...t,amount:dollars(t.amount)})),payday:paydayNow,deposit:dollars(deposit),balance:dollars(balance)});
     if ([7,30,90,365].includes(i+1)) horizons.push({days:i+1,balance:dollars(balance),low:dollars(lowest),gap:firstGap});
   }
   const free = cash - essentials - extra - due - floor;
-  return {due:dollars(due),available:dollars(Math.max(0,free)),shortfall:dollars(Math.max(0,-free)),
+  return {overtime:dollars(overtime),nextDeposit:dollars(net+overtime),due:dollars(due),available:dollars(Math.max(0,free)),shortfall:dollars(Math.max(0,-free)),
     margin30:dollars(horizons[1].low-floor),timeline,horizons,warnings};
 }

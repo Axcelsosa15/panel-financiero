@@ -16,3 +16,8 @@
 .pay-events article {padding:8px 4px;border-top:1px solid var(--border)}
 .pay-events span {color:var(--muted)}
 @media(max-width:900px){.pay-grid{grid-template-columns:minmax(0,1fr)}.pay-box{padding:14px}}
+.debt-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:10px}
+.debt-options article {background:var(--background);padding:14px;border-radius:12px;min-width:0}
+.debt-options h3 {font-size:15px;margin:0 0 8px}
+.debt-options article>b {font-size:19px;color:var(--primary)}
+.debt-options summary {cursor:pointer;font-size:14px;color:var(--primary)}
