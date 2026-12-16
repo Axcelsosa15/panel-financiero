@@ -53,6 +53,7 @@ function seedToModel(data) {
     name: line.name,
     monthlyAmount: line.monthlyAmount ?? null,
     dueDay: line.dueDay ?? null,
+    week: line.week == null ? null : Number(line.week),
     sortOrder: line.sortOrder,
   }));
   const months = data.months.map((month, index) => ({

@@ -50,6 +50,11 @@ check("upcoming rows", state.upcoming.rows.length, 6);
 check("first upcoming", state.upcoming.rows[0].name, "Carro");
 check("income zero", state.dashboard.income, 0);
 check("budget fixed", state.budget.fijo.amount, 1971);
+check("budget ingreso group", state.budget.ingreso.amount, 0);
+check("budget income kpi", state.budgetIncome, 0);
+check("budget weeks buckets", state.budgetWeeks.length, 5);
+check("budget mes lines", state.budgetWeeks.find((row) => row.week == null).groups.fijo.lines.length, state.budget.fijo.lines.length);
+check("budget total excludes ingreso", state.budgetTotal, 1971);
 check("no income alert", state.alerts[6].count, 1);
 check("incomplete alert", state.alerts[5].count, 6);
 check("over income alert", state.alerts[7].count, 0);
@@ -178,6 +183,47 @@ check("inv untagged still sums", compute({
     { id: 1, name: "Cash", assetClass: "efectivo_broker", currentValue: 100, costBasis: null, notes: null, sortOrder: 1 },
   ],
 }, today).investments.totalValue, 100);
+
+const weeklyBudgetModel = {
+  ...model,
+  budgetLines: [
+    ...model.budgetLines,
+    { id: 9001, group: "ingreso", name: "Nómina", monthlyAmount: 1000, dueDay: null, week: 1, sortOrder: 100 },
+    { id: 9002, group: "variable", name: "Comida", monthlyAmount: 200, dueDay: null, week: 1, sortOrder: 101 },
+    { id: 9003, group: "variable", name: "Comida", monthlyAmount: 150, dueDay: null, week: 2, sortOrder: 102 },
+  ],
+  txns: [
+    ...model.txns,
+    {
+      id: 91001, monthId: dic.id, week: 1, section: "ingreso", name: "Nómina", date: "2026-12-03",
+      amount: 1000, notes: null, paid: null, method: null, sortOrder: 1,
+      accountId: null, transferGroupId: null, transferLeg: null,
+    },
+    {
+      id: 91002, monthId: dic.id, week: 1, section: "variable", name: "Comida", date: "2026-12-04",
+      amount: 80, notes: null, paid: null, method: null, sortOrder: 2,
+      accountId: null, transferGroupId: null, transferLeg: null,
+    },
+    {
+      id: 91003, monthId: dic.id, week: 2, section: "variable", name: "Comida", date: "2026-12-10",
+      amount: 40, notes: null, paid: null, method: null, sortOrder: 3,
+      accountId: null, transferGroupId: null, transferLeg: null,
+    },
+  ],
+};
+const weeklyBudget = compute(weeklyBudgetModel, today);
+const week1 = weeklyBudget.budgetWeeks.find((row) => row.week === 1);
+const week2 = weeklyBudget.budgetWeeks.find((row) => row.week === 2);
+const comidaW1 = week1.groups.variable.lines.find((line) => line.name === "Comida");
+const comidaW2 = week2.groups.variable.lines.find((line) => line.name === "Comida");
+const nomina = week1.groups.ingreso.lines.find((line) => line.name === "Nómina");
+check("week ingreso planned", week1.income, 1000);
+check("week ingreso actual", week1.incomeActual, 1000);
+check("week ingreso status", nomina.status, "OK");
+check("week1 comida spent", comidaW1.spent, 80);
+check("week2 comida spent", comidaW2.spent, 40);
+check("week budget total still expenses only", weeklyBudget.budgetTotal, 1971 + 200 + 150);
+check("week keeps debt paid", weeklyBudget.debts.totalPaid, 845);
 
 check("balance debts", state.balance.debts, state.debts.totalBalance);
 check("balance net worth", state.balance.netWorth, state.balance.liquid + state.balance.investments - state.balance.debts);

@@ -50,12 +50,12 @@ export async function buildWorkbook(state) {
   ]));
 
   const budgetRows = [];
-  for (const group of ["fijo", "variable", "ahorro", "deuda"]) {
+  for (const group of ["ingreso", "fijo", "variable", "ahorro", "deuda"]) {
     for (const line of state.budget[group].lines) {
-      budgetRows.push([group, line.name, line.monthlyAmount, line.dueDay, line.spent, line.difference, line.status]);
+      budgetRows.push([group, line.name, line.week, line.monthlyAmount, line.dueDay, line.spent, line.difference, line.status]);
     }
   }
-  addSheet(workbook, "Presupuesto", ["Grupo", "Categoría", "Presupuesto", "Día de pago", "Gastado", "Diferencia", "Estado"], budgetRows);
+  addSheet(workbook, "Presupuesto", ["Grupo", "Categoría", "Semana", "Presupuesto", "Día de pago", "Gastado/Recibido", "Diferencia", "Estado"], budgetRows);
 
   const txns = [];
   for (const month of state.ledger) {
