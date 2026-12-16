@@ -1,3 +1,4 @@
+import { Audit, Emergency } from "../FinancialHealth";
 import DebtComparison from "../DebtComparison";
 import { useMemo, useState } from "react";
 import { fechaCorta, fecha, money } from "../format";
@@ -15,6 +16,7 @@ const usd = value => money(value,{digits:2});
 
 export default function Paycheck({state}) {
   const [input,setInput] = useState(()=>paycheckDefaults(state));
+  const [weeks,setWeeks] = useState(4);
   const [days,setDays] = useState(30);
   const plan = useMemo(()=>planPaycheck(state,input),[state,input]);
   const horizon = plan.horizons?.find(h=>h.days===days);
@@ -23,9 +25,10 @@ export default function Paycheck({state}) {
   return <main className="tower paycheck">
     <header className="tower-head">
       <div><p className="tower-eyebrow">Flujo · {fecha(state.today)}</p><h1>Mi cheque</h1></div>
-      <button className="button ghost" onClick={()=>setInput(paycheckDefaults(state))}>Restablecer escenario</button>
+      <button className="button ghost" onClick={()=>{setInput(paycheckDefaults(state));setWeeks(4);setDays(30);}}>Restablecer escenario</button>
     </header>
     <div className="pay-grid">
+      <div>
       <section className="pay-box">
         <h2>Plan semanal</h2>
         <p>Confirma el saldo real de hoy. Se excluyen tarjetas y otras cuentas. Si ya cobraste, incluye el depósito en el saldo.</p>
@@ -38,6 +41,8 @@ export default function Paycheck({state}) {
         <p>Simulación temporal. Al salir se descartan los cambios.</p>
         <a href="#/cuentas">Revisar cuentas</a> · <a href="#/presupuesto">Presupuesto</a>
       </section>
+      <Audit state={state} />
+      </div>
       <div>
         {plan.warnings.length>0 && <div className="pay-alert" role="alert">
           <strong>Estimación incompleta</strong>
@@ -57,6 +62,7 @@ export default function Paycheck({state}) {
             <p>Los vencimientos del día de cobro se reservan antes del depósito.</p>
             {plan.margin30<0 && <div className="pay-alert">En 30 días podrías quedar {usd(-plan.margin30)} por debajo del saldo protegido. Primer cruce el {fecha(plan.horizons[1].gap)}.</div>}
           </section>
+          <Emergency state={state} input={input} plan={plan} weeks={weeks} setWeeks={setWeeks} />
           <DebtComparison state={state} payment={Number(input.extra)} margin={plan.margin30} incomplete={plan.warnings.length>0 || state.accounts.withoutAccount>0} />
           <section className="pay-box">
             <h2>Proyección de liquidez</h2>

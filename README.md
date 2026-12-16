@@ -39,3 +39,7 @@ En Mi cheque, el neto habitual se repite semanalmente. Las horas extra se multip
 El comparador aplica el pago único a los saldos actuales y compara cada estrategia con su propia versión sin ese pago. Mantiene la suma inicial de mínimos como presupuesto mensual, reasignando los importes liberados. La híbrida comienza por la deuda más pequeña y continúa por APR descendente. No hay límite de quince filas. Una tasa cero es válida. Si falta saldo, tasa o mínimo de una deuda activa, el comparador pide completar los datos.
 
 La simulación empieza el próximo mes, con interés mensual y un horizonte máximo de 360 meses. Los ahorros quedan sin estimar si no se alcanza la liquidación dentro del horizonte. No incorpora comisiones, nuevas compras ni cambios de tasa. La vista de liquidez conserva los vencimientos previstos, incluso si el escenario de amortización extingue una deuda. Los escenarios no efectúan pagos.
+
+## Mantenimiento
+
+[Guía de integración, fórmulas y pruebas](docs/panel-coordination.md)
