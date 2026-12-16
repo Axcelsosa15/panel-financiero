@@ -103,7 +103,9 @@ Las pruebas usan el 16 de diciembre de 2026 y tienen que dar:
 
 Para volver a esa semilla en local: detén la app, borra `data/panel.db` y vuelve a arrancar. En Pages: **Cómo usar → Restaurar semilla** (o borra el localStorage del sitio).
 
-Desde Cómo usar se descarga Excel o JSON.
+Desde Cómo usar se descarga Excel o JSON, y se puede **importar** un JSON del mismo formato (con «Reemplazar todo» + confirmación).
+
+**Copia de `data/panel.db`:** en el runtime local (Node/SQLite), detén la app y copia el archivo `data/panel.db` a un sitio seguro. Eso respalda el hogar completo; el JSON exportado es la alternativa portable (también en Pages / localStorage).
 
 ---
 

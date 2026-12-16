@@ -1,9 +1,10 @@
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openDb, loadModel, HOUSEHOLD_ID } from "./db.js";
+import { openDb, loadModel, replaceModel, HOUSEHOLD_ID } from "./db.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
 import { buildWorkbook } from "./export.js";
+import { normalizeImportModel } from "./importModel.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const db = openDb();
@@ -785,6 +786,14 @@ app.get("/api/export.json", (_req, res) => {
   const model = loadModel(db);
   res.setHeader("Content-Disposition", "attachment; filename=\"panel-financiero.json\"");
   res.json(model);
+});
+
+app.post("/api/import", (req, res) => {
+  const replace = Boolean(req.body?.replace);
+  if (!replace) fail("Marca «Reemplazar todo» para restaurar el JSON");
+  const model = normalizeImportModel(req.body?.model ?? req.body);
+  replaceModel(db, model, HOUSEHOLD_ID);
+  sendState(req, res);
 });
 
 const dist = path.join(root, "dist");

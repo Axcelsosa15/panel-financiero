@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import { api, isClientStore } from "../api";
 import { Edit } from "../ui";
 
@@ -35,7 +36,18 @@ async function downloadXlsx() {
   URL.revokeObjectURL(url);
 }
 
+function readFileAsText(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("No se pudo leer el archivo"));
+    reader.readAsText(file);
+  });
+}
+
 export default function Ayuda({ state, save }) {
+  const fileRef = useRef(null);
+  const [replaceAll, setReplaceAll] = useState(false);
   const gaps = [];
   const incomplete = state.debts.rows.filter((debt) => debt.incomplete);
   if (incomplete.length) gaps.push(`Deudas incompletas: ${incomplete.map((debt) => debt.name).join(", ")}. Falta balance, APR, pago mínimo o día límite.`);
@@ -46,6 +58,22 @@ export default function Ayuda({ state, save }) {
   }
   if (state.settings.emergencyFund == null) gaps.push("El fondo de emergencia está vacío. Se llena en Detalle.");
   if (state.dashboard.income === 0) gaps.push(`El mes en uso (${state.activeMonth?.label || "—"}) todavía no tiene ingresos.`);
+
+  async function importJsonFile(file) {
+    if (!file) return;
+    if (!replaceAll) {
+      throw new Error("Marca «Reemplazar todo» para restaurar el JSON");
+    }
+    if (!window.confirm("¿Reemplazar todos los datos con este JSON? No se puede deshacer.")) return;
+    const text = await readFileAsText(file);
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new Error("JSON no válido");
+    }
+    await save(() => api.importModel(parsed, { replace: true }));
+  }
 
   return (
     <main className="tower help ayuda-tower">
@@ -116,7 +144,7 @@ export default function Ayuda({ state, save }) {
       <p>
         {isClientStore
           ? "Pages: semilla del libro en este navegador (localStorage). Borrar datos del sitio restaura la semilla."
-          : "Un hogar en este servidor · datos locales."}
+          : "Un hogar en este servidor · datos locales. Copia de seguridad: detén la app y copia data/panel.db."}
       </p>
       <div className="gap">
         <button type="button" className="button" onClick={() => downloadXlsx().catch((error) => alert(error.message || "No se pudo exportar"))}>
@@ -137,6 +165,46 @@ export default function Ayuda({ state, save }) {
             Restaurar semilla
           </button>
         ) : null}
+      </div>
+
+      <h2>Importar JSON</h2>
+      <p className="hint">Mismo formato que «Descargar JSON». Reemplazar todo borra lo actual.</p>
+      <div className="gap" style={{ alignItems: "center" }}>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={replaceAll}
+            onChange={(event) => setReplaceAll(event.target.checked)}
+          />
+          Reemplazar todo
+        </label>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          aria-label="Archivo JSON"
+          style={{ maxWidth: "16rem" }}
+        />
+        <button
+          type="button"
+          className="button ghost"
+          disabled={!replaceAll}
+          onClick={() => {
+            const file = fileRef.current?.files?.[0];
+            if (!file) {
+              alert("Elige un archivo JSON");
+              return;
+            }
+            importJsonFile(file)
+              .then(() => {
+                if (fileRef.current) fileRef.current.value = "";
+                setReplaceAll(false);
+              })
+              .catch((error) => alert(error.message || "No se pudo importar"));
+          }}
+        >
+          Importar
+        </button>
       </div>
     </main>
   );

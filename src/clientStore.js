@@ -4,6 +4,7 @@
  */
 import seed from "../server/seed-data.json" with { type: "json" };
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
+import { normalizeImportModel } from "../server/importModel.js";
 
 const STORAGE_KEY = "panel-financiero-model-v1";
 const HOUSEHOLD_ID = 1;
@@ -266,6 +267,13 @@ export const clientApi = {
 
   exportModel() {
     return clone(loadModel());
+  },
+
+  importModel(raw, { replace = false } = {}) {
+    if (!replace) fail("Marca «Reemplazar todo» para restaurar el JSON");
+    const model = normalizeImportModel(raw);
+    persist(model);
+    return Promise.resolve(statePayload(model));
   },
 
   resetToSeed() {
