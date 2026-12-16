@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { inputNumber, moneyWhole, roundHalfAway } from "./format";
+import { themeColors } from "./themeColors";
 
 export function Edit({ value, onSave, placeholder = "", kind = "text", list, label }) {
   const display = kind === "number" ? inputNumber(value) : (value ?? "");
@@ -92,7 +93,7 @@ export function Legend({ series }) {
 }
 
 /** Compact trend polyline for KPI / Balance strips. */
-export function Sparkline({ values, color = "#176485", width = 120, height = 36, label }) {
+export function Sparkline({ values, color = themeColors.primary, width = 120, height = 36, label }) {
   const nums = (values || []).map(Number).filter((value) => Number.isFinite(value));
   if (nums.length < 2) return null;
   let min = Math.min(...nums);
