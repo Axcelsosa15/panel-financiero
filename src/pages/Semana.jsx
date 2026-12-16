@@ -38,13 +38,28 @@ export default function Semana({ state, save, route }) {
     .map((category) => category.name);
 
   if (!current || !ledger) {
-    return <main><h1>Semana</h1><p>No hay meses. Crea uno en <a href="#/mes">Mes</a>.</p></main>;
+    return (
+      <main className="tower semana-tower">
+        <header className="tower-head">
+          <div>
+            <p className="tower-eyebrow">Flujo · torre</p>
+            <h1>Semana</h1>
+          </div>
+          <p className="sub tower-brief">No hay meses. Crea uno en <a href="#/mes">Mes</a>.</p>
+        </header>
+      </main>
+    );
   }
   if (![1, 2, 3, 4].includes(weekNum) || !week) {
     return (
-      <main>
-        <h1>Semana</h1>
-        <p>Semana no válida. <a href={`#/mes/${current.id}`}>Volver al mes</a></p>
+      <main className="tower semana-tower">
+        <header className="tower-head">
+          <div>
+            <p className="tower-eyebrow">Flujo · torre</p>
+            <h1>Semana</h1>
+          </div>
+          <p className="sub tower-brief">Semana no válida. <a href={`#/mes/${current.id}`}>Volver al mes</a></p>
+        </header>
       </main>
     );
   }
@@ -67,15 +82,22 @@ export default function Semana({ state, save, route }) {
     setSelected(clearSelection());
   }
 
+  const weekSpend = week.fijo + week.variable + week.deuda;
+
   return (
-    <main>
-      <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Semana {weekNum}</h1>
-        <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>
-      </div>
-      <p className="sub">
-        {fechaCorta(week.from)} – {fechaCorta(week.to)} · Anota ingresos y gastos rápido. Las transferencias no entran en el sobrante.
-      </p>
+    <main className="tower semana-tower">
+      <header className="tower-head">
+        <div className="toolbar" style={{ margin: 0, width: "100%" }}>
+          <div>
+            <p className="tower-eyebrow">Flujo · torre</p>
+            <h1 style={{ margin: 0 }}>Semana {weekNum}</h1>
+          </div>
+          <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>
+        </div>
+        <p className="sub tower-brief">
+          {fechaCorta(week.from)} – {fechaCorta(week.to)} · Anota ingresos y gastos rápido. Las transferencias no entran en el sobrante.
+        </p>
+      </header>
 
       <nav className="month-row" aria-label="Otras semanas">
         {[1, 2, 3, 4].map((num) => (
@@ -91,11 +113,35 @@ export default function Semana({ state, save, route }) {
         <a className="button ghost" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
       </nav>
 
-      <section className="stats" aria-label="Totales de la semana">
-        <article className="kpi"><div className="label">Ingreso</div><div className="value">{money(week.ingreso)}</div></article>
-        <article className="kpi"><div className="label">Gastos</div><div className="value">{money(week.fijo + week.variable + week.deuda)}</div></article>
-        <article className="kpi"><div className="label">Ahorro</div><div className="value">{money(week.ahorro)}</div></article>
-        <article className="kpi"><div className="label">Sobrante</div><div className="value">{money(week.flow)}</div></article>
+      <section className="ops-strip ops-strip-compact" aria-label="Totales de la semana">
+        <article className="ops-cell">
+          <div className="ops-label">Ingreso</div>
+          <div className="ops-value">{money(week.ingreso)}</div>
+          <div className="ops-meta">{flowItems.length} movimiento(s)</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Gastos</div>
+          <div className="ops-value">{money(weekSpend)}</div>
+          <div className="ops-meta">Fijos + vars + deudas</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Ahorro</div>
+          <div className="ops-value">{money(week.ahorro)}</div>
+          <div className="ops-meta">Ledger semana</div>
+        </article>
+        <article className={`ops-cell ${week.flow >= 0 ? "ops-good" : "ops-warn"}`}>
+          <div className="ops-label">Sobrante</div>
+          <div className="ops-value">{money(week.flow)}</div>
+          <div className="ops-meta">Sin transferencias</div>
+        </article>
+      </section>
+
+      <section className="traffic-board" aria-label="Estado de la semana">
+        <span className={`traffic-chip ${week.flow >= 0 ? "traffic-ok" : "traffic-warn"}`}>
+          Flujo {week.flow >= 0 ? "OK" : "alerta"}
+        </span>
+        <span className="traffic-chip">Semana {weekNum}/4</span>
+        {filtering ? <span className="traffic-chip traffic-warn">Filtro activo</span> : null}
       </section>
 
       <h2>Agregar movimiento</h2>
