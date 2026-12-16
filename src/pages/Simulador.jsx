@@ -18,6 +18,7 @@ export default function Simulador({ state, save }) {
         <div>
           <p className="tower-eyebrow">Herramientas · torre</p>
           <h1>Simulador</h1>
+          <a href="#/cheque">Comparar un pago único en Mi cheque</a>
         </div>
         <p className="sub tower-brief">Desde Deudas · arranca el mes siguiente</p>
       </header>
@@ -49,16 +50,16 @@ export default function Simulador({ state, save }) {
         <article className="ops-cell">
           <div className="ops-label">Solo mínimo</div>
           <div className="ops-value ops-value-sm">{sim.minimumMonthsLabel}</div>
-          <div className="ops-meta">Interés {moneyWhole(sim.minimumInterest)}</div>
+          <div className="ops-meta">{sim.minimumMonths == null ? "Interés total sin determinar" : "Interés " + moneyWhole(sim.minimumInterest)}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Interés estrategia</div>
-          <div className="ops-value">{moneyWhole(sim.interest)}</div>
+          <div className="ops-value">{sim.months == null ? "—" : moneyWhole(sim.interest)}</div>
           <div className="ops-meta">{state.settings.strategy}</div>
         </article>
         <article className="ops-cell ops-good">
           <div className="ops-label">Ahorro intereses</div>
-          <div className="ops-value">{moneyWhole(sim.savings)}</div>
+          <div className="ops-value">{sim.monthsSaved == null ? "—" : moneyWhole(sim.savings)}</div>
           <div className="ops-meta">Meses ahorrados: {sim.monthsSaved == null ? "—" : sim.monthsSaved}</div>
         </article>
         <article className={`ops-cell ${sim.withoutBalance.length ? "ops-warn" : ""}`}>
@@ -102,10 +103,10 @@ export default function Simulador({ state, save }) {
                 <td className="num">{row.minPayment == null ? "—" : money(row.minPayment)}</td>
                 <td>{row.payoff ?? "Más de 30 años"}</td>
                 <td>{row.payoffLabel || "—"}</td>
-                <td className="num">{row.interest ? moneyWhole(row.interest) : "—"}</td>
+                <td className="num">{row.payoff != null ? moneyWhole(row.interest) : "—"}</td>
                 <td>{row.minimumPayoff ?? "No se liquida"}</td>
                 <td>{row.minimumPayoff ? row.minimumPayoffLabel : "—"}</td>
-                <td className="num">{row.minimumInterest ? moneyWhole(row.minimumInterest) : "—"}</td>
+                <td className="num">{row.minimumPayoff != null ? moneyWhole(row.minimumInterest) : "—"}</td>
               </tr>
             ))}
           </tbody>

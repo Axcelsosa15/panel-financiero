@@ -1,0 +1,64 @@
+import { findDuplicates } from "./clientStore.js";
+import { roundHalfAway } from "../server/finance.js";
+
+const cents = amount => Math.round(roundHalfAway(Number(amount),2)*100);
+const dayIndex = iso => Date.parse(iso)/86400000;
+
+// Reuse the calendar, but remove every deposit, including overtime.
+// The reserve is assessed separately because it may already be in checking.
+export function emergencyPlan(state, input, plan, weeks) {
+  if (plan.error || ![4,8,13,26].includes(weeks)) return null;
+  const start = dayIndex(state.today);
+  const cash = cents(input.cash) - cents(input.extra);
+  const reserve = state.kpis.emergencyFund == null ? null : cents(state.kpis.emergencyFund);
+  let spent = cents(input.essentials);
+  let target = spent;
+  let gap = spent > cash ? state.today : null;
+  let fundGap = reserve != null && spent > reserve ? state.today : null;
+  for (const event of plan.timeline) {
+    const cost = event.items.reduce((sum,item)=>sum+cents(item.amount),0) +
+      (event.payday ? cents(input.weekly) : 0);
+    spent += cost;
+    if (dayIndex(event.date)-start < 7*weeks) target += cost;
+    if (!gap && spent > cash) gap = event.date;
+    if (reserve != null && !fundGap && spent > reserve) fundGap = event.date;
+  }
+  const days = date => date ? dayIndex(date)-start : 365;
+  const minimums = state.debts.rows.filter(row=>row.currentBalance>0)
+    .reduce((sum,d)=>sum+cents(d.minPayment || 0),0);
+  const income = cents(input.net)*52;
+  const missingMin = state.debts.rows.some(d=>d.currentBalance==null || (d.currentBalance>0 && !(d.minPayment>0)));
+  return {
+    cashDays:days(gap), gap, fundDays:reserve==null ? null : days(fundGap),
+    target:target/100, reserve:reserve==null ? null : reserve/100,
+    missing:reserve==null ? null : Math.max(0,target-reserve)/100,
+    progress:reserve==null || !target ? null : Math.min(1,reserve/target),
+    debtRatio:!income || missingMin ? null : minimums*12/income,
+    annualMargin:(income-spent)/100,
+    noCosts:spent===0
+  };
+}
+
+export function auditPanel(state) {
+  const rows = state.ledger.flatMap(m=>m.transactions);
+  const entries = [];
+  function issue(count,label,href,detail) {
+    if (count) entries.push({count,label,href,detail});
+  }
+  const duplicates = findDuplicates(rows);
+  issue(duplicates.length,"Posibles duplicados","#/ayuda",duplicates.slice(0,3).map(([a,b])=>a.name+" #"+a.id+" / #"+b.id).join(" · "));
+  issue(state.accounts.withoutAccount,"Movimientos sin cuenta","#/mes","Comprueba el saldo inicial.");
+  const future = rows.filter(t=>t.date>state.today && t.amount!=null && t.accountId!=null);
+  issue(future.length,"Movimientos futuros ya incluidos en saldos","#/cuentas","Usa el saldo conciliado de hoy.");
+  const broken = rows.filter(t=>t.amount!=null && !t.date);
+  issue(broken.length,"Movimientos sin fecha","#/mes","No se pueden ubicar en el calendario.");
+  const missing = state.debts.rows.filter(d=>d.currentBalance==null || (d.currentBalance>0 && (d.apr==null || !(d.minPayment>0) || !d.dueDay)));
+  issue(missing.length,"Deudas incompletas","#/deudas",missing.map(d=>d.name).join(" · "));
+  const fixed = state.budget.fijo.lines.filter(l=>!l.dueDay || !(l.monthlyAmount>0));
+  issue(fixed.length,"Gastos fijos sin día o importe","#/presupuesto",fixed.map(l=>l.name).join(" · "));
+  const over = ["fijo","variable"].flatMap(k=>state.budget[k].lines)
+    .filter(l=>l.monthlyAmount!=null && cents(l.spent)>cents(l.monthlyAmount));
+  issue(over.length,"Partidas sobre presupuesto · "+(state.activeMonth?.label || "mes activo"),"#/presupuesto",over.map(l=>l.name).join(" · "));
+  issue(state.kpis.emergencyFund==null ? 1:0,"Fondo sin registrar","#/detalle","Registra el saldo disponible del fondo.");
+  return entries;
+}

@@ -456,13 +456,19 @@ export function optionalBudgetWeek(value) {
   return week;
 }
 
-function sortKey(debt, strategy) {
-  if (!debt.name || !(Number(debt.currentBalance) > 0)) return null;
-  const balance = roundHalfAway(Number(debt.currentBalance), 0);
-  const aprPart = roundHalfAway((1 - num(debt.apr)) * 100000, 0);
-  const row = debt.sourceRow || debt.id || 0;
-  if (strategy === "Bola de nieve") return balance * 100000000 + aprPart * 100 + row;
-  return aprPart * 1000000000 + balance * 100 + row;
+export function orderDebts(debts, strategy) {
+  const active = debts.filter(d => d.name && Number(d.currentBalance) > 0);
+  const tie = (a,b) => (a.sourceRow || a.id || 0) - (b.sourceRow || b.id || 0);
+  const rate = (a,b) => num(b.apr) - num(a.apr);
+  const balance = (a,b) => Number(a.currentBalance) - Number(b.currentBalance);
+  const snow = (a,b) => balance(a,b) || rate(a,b) || tie(a,b);
+  const avalanche = (a,b) => rate(a,b) || balance(a,b) || tie(a,b);
+  if (strategy === "Bola de nieve") return active.sort(snow);
+  if (strategy === "Híbrida" && active.length) {
+    const first = active.sort(snow).shift();
+    return [first, ...active.sort(avalanche)];
+  }
+  return active.sort(avalanche);
 }
 
 /**
@@ -470,12 +476,7 @@ function sortKey(debt, strategy) {
  * se aplica en el orden de la estrategia. 360 meses como máximo, umbral $0.005.
  */
 export function simulate({ debts, strategy, extra, start }) {
-  const ordered = debts
-    .map((debt) => ({ debt, key: sortKey(debt, strategy) }))
-    .filter((item) => item.key != null)
-    .sort((a, b) => a.key - b.key)
-    .slice(0, 15)
-    .map((item) => item.debt);
+  const ordered = orderDebts(debts, strategy);
 
   if (!ordered.length) return emptySimulation(strategy, extra, start, debts);
 
