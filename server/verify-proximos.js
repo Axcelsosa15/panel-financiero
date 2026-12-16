@@ -26,8 +26,11 @@ globalThis.localStorage = {
   },
 };
 
-clientApi.resetToSeed();
+await clientApi.resetToSeed();
 const today = new Date();
+await clientApi.createBudget({ group: "fijo", name: "Ejemplo", dueDay: today.getDate(), monthlyAmount: 100 });
+await clientApi.createDebt({ name: "Prueba" });
+await clientApi.patchDebt(1, { currentBalance: 500, minPayment: 50, dueDay: today.getDate(), apr: 0.1 });
 
 const baseline = await clientApi.state();
 check("seed upcoming rows", baseline.upcoming.rows.length > 0, true);
@@ -59,6 +62,7 @@ const patched = afterPatch.upcoming.rows.find((row) => row.id === created.id && 
 check("patch amount", patched?.amount, 99);
 
 const debtRow = afterPatch.upcoming.rows.find((row) => row.source === "deuda");
+check("deuda presente", Boolean(debtRow), true);
 if (debtRow) {
   const prevAmount = debtRow.amount;
   await clientApi.patchDebt(debtRow.id, { minPayment: 123.45 });

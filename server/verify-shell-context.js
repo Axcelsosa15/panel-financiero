@@ -19,7 +19,7 @@ check("group herramientas ayuda", shellGroup("/ayuda"), "herramientas");
 check("group herramientas ajustes", shellGroup("/ajustes"), "herramientas");
 
 const state = {
-  household: { name: "Casa Axcel" },
+  household: { name: "Casa Demo" },
   today: "2026-03-15",
   activeMonth: { id: 3, label: "Mar-2026" },
   dashboard: {
@@ -34,7 +34,7 @@ const state = {
 const ctx = shellContext("/mes", state);
 check("context page Mes", ctx.page, "Mes");
 check("context month", ctx.month, "Mar-2026");
-check("context household", ctx.household, "Casa Axcel");
+check("context household", ctx.household, "Casa Demo");
 check("context groupTitle Flujo", ctx.groupTitle, "Flujo");
 
 const flujo = shellStripStats("/", state);

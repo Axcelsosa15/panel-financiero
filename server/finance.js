@@ -1,7 +1,7 @@
 /**
  * Cálculos del panel, traducidos de las fórmulas del libro
  * Panel_Financiero (Dic-2026 v5). Las celdas vacías siguen vacías (null).
- * Un pago cuenta para una deuda cuando el nombre coincide, en cualquier
+ * Un pago cuenta para una deuda cuando el nombre coincide, salvo ingresos, en cualquier
  * sección del mes — igual que el SUMIF de la columna A.
  */
 
@@ -674,16 +674,17 @@ export function compute(model, todayInput) {
   const avalancheRank = ranks(model.debts, (debt) => (isBlank(debt.currentBalance) ? null : num(debt.apr)), true);
   const snowballRank = ranks(model.debts, (debt) => (isBlank(debt.currentBalance) ? null : Number(debt.currentBalance)), false);
 
+  const paymentTxns = txns.filter(txn => txn.section !== "ingreso");
   const debtRows = model.debts.map((debt, index) => {
-    const paidAllTxns = debt.name ? sumNamed(txns, debt.name) : 0;
+    const paidAllTxns = debt.name ? sumNamed(paymentTxns, debt.name) : 0;
     const paidManual = debt.name
       ? model.manualPayments.reduce((sum, payment) => sum + ((payment.debtName || "") === debt.name ? num(payment.amount) : 0), 0)
       : 0;
     const totalPaid = debt.name ? paidAllTxns + paidManual : null;
-    const paymentThisMonth = debt.name && active ? sumNamed(txns, debt.name, active.id) : debt.name ? 0 : null;
+    const paymentThisMonth = debt.name && active ? sumNamed(paymentTxns, debt.name, active.id) : debt.name ? 0 : null;
     const due = debt.name ? nextDue(today, debt.dueDay) : null;
     const dueMonth = due ? months.find((month) => month.year === due.getFullYear() && month.month === due.getMonth() + 1) : null;
-    const paidInDueMonth = debt.name && due ? (dueMonth ? sumNamed(txns, debt.name, dueMonth.id) : 0) : null;
+    const paidInDueMonth = debt.name && due ? (dueMonth ? sumNamed(paymentTxns, debt.name, dueMonth.id) : 0) : null;
     const status = debt.name ? paymentStatus(debt.currentBalance, debt.minPayment, paidInDueMonth, Boolean(due)) : "";
     const monthlyInterest = isBlank(debt.currentBalance) ? null : Number(debt.currentBalance) * num(debt.apr) / 12;
     const monthsToPayoff = monthsIfConstantPayment(debt.currentBalance, debt.apr, paymentThisMonth);

@@ -808,6 +808,6 @@ app.use((error, _req, res, _next) => {
 });
 
 const port = Number(process.env.PORT || 8787);
-app.listen(port, "0.0.0.0", () => {
+app.listen(port, "127.0.0.1", () => {
   console.log(`Panel financiero en http://127.0.0.1:${port}`);
 });

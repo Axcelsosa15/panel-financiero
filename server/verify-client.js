@@ -1,124 +1,59 @@
-/**
- * Verifies the Pages/client seed path (same workbook seed + finance math)
- * without SQLite — mirrors what first-run localStorage gets on github.io.
- */
-import { compute } from "./finance.js";
-import seed from "./seed-data.json" with { type: "json" };
+import assert from "node:assert/strict";
+import { clientApi as api, connectStore, findDuplicates, validateModel } from "../src/clientStore.js";
+import seed from "./seed-data.json" with {type:"json"};
+import { initialData } from "./initial.js";
 
-const failures = [];
-function check(name, actual, expected) {
-  const ok = Object.is(actual, expected) || (typeof expected === "number" && typeof actual === "number" && Math.abs(actual - expected) < 1e-6);
-  if (!ok) failures.push(`${name}: expected ${expected}, got ${actual}`);
-  else console.log(`ok  ${name}`);
+for (const key of ["debts","budget","transactions","manualPayments"]) assert.deepEqual(seed[key], []);
+assert.equal(initialData(new Date(2026,11,31)).months[1].label,"Ene-2027");
+const storage = new Map();
+globalThis.localStorage = {
+  getItem: k => storage.get(k) ?? null,
+  setItem: (k,v) => storage.set(k,v)
+};
+const key = "panel-financiero-model-v1";
+for (const raw of ["{", "{}", ""]) {
+  storage.set(key, raw);
+  assert.throws(() => api.exportModel());
+  assert.equal(storage.get(key), raw);
 }
-
-function seedToModel(data) {
-  const household = { id: 1, name: data.settings.householdName || "Mi hogar" };
-  const settings = {
-    monthChoice: data.settings.monthChoice || "AUTO",
-    extraPayment: data.settings.extraPayment ?? null,
-    strategy: data.settings.strategy || "Avalancha",
-    windowDays: data.settings.windowDays || 30,
-    emergencyFund: data.settings.emergencyFund ?? null,
-  };
-  const categories = data.categories.map((category, index) => ({
-    id: index + 1,
-    group: category.group,
-    name: category.name,
-    sortOrder: category.sortOrder,
-  }));
-  const debts = data.debts.map((debt, index) => ({
-    id: index + 1,
-    name: debt.name,
-    debtType: debt.debtType ?? null,
-    originalBalance: debt.originalBalance ?? null,
-    currentBalance: debt.currentBalance ?? null,
-    apr: debt.apr ?? null,
-    minPayment: debt.minPayment ?? null,
-    dueDay: debt.dueDay ?? null,
-    status: debt.status ?? null,
-    notes: debt.notes ?? null,
-    inCollection: debt.inCollection ?? null,
-    collector: debt.collector ?? null,
-    collectionDate: debt.collectionDate ?? null,
-    settlementOffer: debt.settlementOffer ?? null,
-    settlementDeadline: debt.settlementDeadline ?? null,
-    decision: debt.decision ?? null,
-    sourceRow: debt.sourceRow,
-    sortOrder: debt.sortOrder,
-  }));
-  const budgetLines = data.budget.map((line, index) => ({
-    id: index + 1,
-    group: line.group,
-    name: line.name,
-    monthlyAmount: line.monthlyAmount ?? null,
-    dueDay: line.dueDay ?? null,
-    week: line.week == null ? null : Number(line.week),
-    sortOrder: line.sortOrder,
-  }));
-  const months = data.months.map((month, index) => ({
-    id: index + 1,
-    label: month.label,
-    year: month.year,
-    month: month.month,
-    kind: month.kind,
-    sortOrder: month.sortOrder,
-  }));
-  const monthIds = new Map(months.map((month) => [month.label, month.id]));
-  const txns = data.transactions.map((txn, index) => ({
-    id: index + 1,
-    monthId: monthIds.get(txn.monthLabel),
-    week: txn.week,
-    section: txn.section,
-    name: txn.name ?? null,
-    date: txn.date ?? null,
-    amount: txn.amount ?? null,
-    notes: txn.notes ?? null,
-    paid: txn.paid ? 1 : null,
-    method: txn.method ?? null,
-    sortOrder: txn.sortOrder,
-    accountId: null,
-    transferGroupId: null,
-    transferLeg: null,
-  }));
-  const manualPayments = data.manualPayments.map((payment, index) => ({
-    id: index + 1,
-    debtName: payment.debtName ?? null,
-    date: payment.date ?? null,
-    amount: payment.amount ?? null,
-    notes: payment.notes ?? null,
-    sortOrder: index + 1,
-  }));
-  return {
-    household,
-    settings,
-    categories,
-    debts,
-    budgetLines,
-    months,
-    accounts: [],
-    propEvals: [],
-    investmentAccounts: [],
-    investments: [],
-    investmentGoals: [],
-    savings: [],
-    txns,
-    manualPayments,
-  };
-}
-
-const model = seedToModel(seed);
-const today = new Date(2026, 11, 16);
-const state = compute(model, today);
-
-check("client seed total paid", state.debts.totalPaid, 845);
-check("client seed debt-free", state.simulator.freeLabel, "Jun-2029");
-check("client seed sim months", state.simulator.months, 30);
-check("client seed debt total", state.debts.totalBalance, 30129.16);
-
-if (failures.length) {
-  console.error("\nFAILED client seed");
-  for (const failure of failures) console.error("  " + failure);
-  process.exit(1);
-}
-console.log("\nClient seed checks passed ($845, Jun-2029)");
+storage.clear();
+const blank = api.exportModel();
+assert.equal(blank.months.length,12);
+assert.equal((await api.state()).debts.totalBalance,0);
+const txn = {monthId:1,week:1,section:"fijo",name:"Test",date:"2026-12-03",amount:20};
+await api.createTxn(txn);
+const previous = storage.get(key);
+await api.createTxn(txn);
+assert.equal(storage.get(key + "-previous"), previous);
+const old = api.exportModel();
+assert.equal(findDuplicates(old.txns).length,1);
+assert.equal(findDuplicates([...old.txns.slice(0,1), {...old.txns[1],accountId:2}]).length,0);
+assert.equal(findDuplicates(old.txns.map(t=>({...t,section:"transferencia"}))).length,0);
+assert.throws(()=>validateModel({...old,txns:[old.txns[0],old.txns[0]]}));
+assert.throws(()=>validateModel({...old,months:[]}));
+assert.throws(()=>validateModel({...old,accounts:"invalid"}));
+const writes = [];
+let reject = false;
+const adapter = {async insert(revision,model) {
+  if (reject) throw new Error("conflict");
+  writes.push({revision,model:structuredClone(model)});
+}};
+connectStore(adapter,null);
+assert.equal(api.exportModel().txns.length,0);
+await api.restore(old);
+assert.deepEqual(writes[0],{revision:1,model:old});
+reject = true;
+await assert.rejects(api.patchSettings({householdName:"Never saved"}),/conflict/);
+assert.deepEqual(api.exportModel(),old);
+reject = false;
+await api.patchSettings({householdName:"Saved"});
+assert.equal(writes[1].revision,2);
+connectStore(adapter,writes[1]);
+assert.equal(api.exportModel().household.name,"Saved");
+await api.restore(writes[0].model);
+assert.equal(writes[2].revision,3);
+assert.deepEqual(api.exportModel(),old);
+assert.deepEqual(JSON.parse(storage.get(key)),old);
+assert.throws(()=>api.restore({}),/Hogar/);
+assert.equal(writes.length,3);
+console.log("OK: empty start, damaged storage, backups, duplicates, conflict, reload and restore");

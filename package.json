@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Panel financiero editable: la versión web del libro de Excel de Axcel.",
+  "description": "Panel financiero personal con SQLite o Supabase.",
   "engines": {
     "node": ">=22"
   },
@@ -23,6 +23,7 @@
     "test:csv": "node server/verify-csv.js"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "react": "^18.3.1",

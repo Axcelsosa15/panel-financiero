@@ -1,3 +1,5 @@
+import { Backups } from "../Cloud";
+import { findDuplicates } from "../clientStore";
 import { api, isClientStore } from "../api";
 import { Edit } from "../ui";
 
@@ -37,6 +39,7 @@ async function downloadXlsx() {
 
 export default function Ayuda({ state, save }) {
   const gaps = [];
+  const pairs = findDuplicates(state.ledger.flatMap(month => month.transactions || []));
   const incomplete = state.debts.rows.filter((debt) => debt.incomplete);
   if (incomplete.length) gaps.push(`Deudas incompletas: ${incomplete.map((debt) => debt.name).join(", ")}. Falta balance, APR, pago mínimo o día límite.`);
   const noDue = state.budget.fijo.lines.filter((line) => line.dueDay == null);
@@ -66,7 +69,7 @@ export default function Ayuda({ state, save }) {
         <article className="ops-cell">
           <div className="ops-label">Hogar</div>
           <div className="ops-value ops-value-sm">{state.household.name || "—"}</div>
-          <div className="ops-meta">{isClientStore ? "Pages · localStorage" : "Servidor local"}</div>
+          <div className="ops-meta">{isClientStore ? "Supabase" : "Servidor local"}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Mes activo</div>
@@ -115,7 +118,7 @@ export default function Ayuda({ state, save }) {
       </div>
       <p>
         {isClientStore
-          ? "Pages: semilla del libro en este navegador (localStorage). Borrar datos del sitio restaura la semilla."
+          ? "Supabase guarda cada cambio. Vuelve a entrar para ver cambios de otro dispositivo."
           : "Un hogar en este servidor · datos locales."}
       </p>
       <div className="gap">
@@ -125,19 +128,13 @@ export default function Ayuda({ state, save }) {
         <button type="button" className="button ghost" onClick={() => downloadJson().catch((error) => alert(error.message || "No se pudo exportar"))}>
           Descargar JSON
         </button>
-        {isClientStore ? (
-          <button
-            type="button"
-            className="button ghost"
-            onClick={() => {
-              if (!window.confirm("¿Volver a la semilla del libro? Se pierden los cambios de este navegador.")) return;
-              save(() => Promise.resolve(api.resetToSeed()));
-            }}
-          >
-            Restaurar semilla
-          </button>
-        ) : null}
       </div>
+      {isClientStore && <Backups save={save} />}
+      {pairs.length > 0 && <section>
+        <h2>Posibles duplicados ({pairs.length})</h2>
+        <p>Revisa los movimientos antes de eliminar alguno.</p>
+        {pairs.map(([a,b]) => <p key={b.id}>{a.date} · {a.name} · {a.amount} · #{a.id} y #{b.id}</p>)}
+      </section>}
     </main>
   );
 }

@@ -13,7 +13,7 @@ export default defineConfig({
   base: process.env.VITE_BASE || "/",
   plugins: [react()],
   server: {
-    host: true,
+    host: "127.0.0.1",
     port: 5173,
     allowedHosts: codespaceAllowedHosts(),
     proxy: {

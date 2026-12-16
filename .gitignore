@@ -7,3 +7,12 @@ data/*.db-shm
 
 .env
 .env.*
+
+/data/*
+!/data/.gitkeep
+*.sqlite*
+*.db*
+panel-financiero*.json
+panel-anterior*.json
+*.xlsx
+*.csv

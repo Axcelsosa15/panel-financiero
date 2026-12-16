@@ -1,8 +1,8 @@
 /**
  * Client-side model + CRUD for GitHub Pages (static hosting).
- * Same finance math as the Node server; persists in localStorage.
+ * Same finance math as the Node server; uses a session cache for authenticated Pages.
  */
-import seed from "../server/seed-data.json" with { type: "json" };
+import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 
 const STORAGE_KEY = "panel-financiero-model-v1";
@@ -181,21 +181,86 @@ function migrateModel(model) {
   return model;
 }
 
-function loadModel() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed?.household && parsed?.settings && Array.isArray(parsed?.debts)) {
-        return migrateModel(parsed);
+let remote = null;
+let cached = null;
+let revision = 0;
+let pending = false;
+
+export function validateModel(input) {
+  const model = clone(input);
+  const object = value => value && typeof value === "object" && !Array.isArray(value);
+  if (!object(model?.household) || typeof model.household.name !== "string" || !object(model.settings)) fail("Hogar no válido");
+  const optional = ["accounts", "propEvals", "investmentAccounts", "investments", "investmentGoals", "savings"];
+  const required = ["months", "debts", "categories", "budgetLines", "txns", "manualPayments"];
+  for (const key of [...required, ...optional]) {
+    if (optional.includes(key) && !(key in model)) continue;
+    const rows = model[key];
+    if (!Array.isArray(rows)) fail("Falta una lista válida de " + key);
+    const seen = new Set();
+    for (const row of rows) {
+      if (!object(row) || !Number.isSafeInteger(row.id) || row.id <= 0 || seen.has(row.id)) fail("Identificador inválido en " + key);
+      seen.add(row.id);
+      for (const value of Object.values(row)) {
+        if (value !== null && !["number","string","boolean"].includes(typeof value)) fail("Campo inválido en " + key);
+      }
+      if (row.name != null && typeof row.name !== "string") fail("Nombre no válido");
+      for (const field of ["amount","currentBalance","originalBalance","apr","minPayment","monthlyAmount","openingBalance"]) {
+        if (row[field] != null && !Number.isFinite(row[field])) fail("Importe inválido en " + key);
       }
     }
-  } catch {
-    // Fall through to seed.
   }
-  const model = seedToModel(seed);
-  persist(model);
+  const months = new Set(model.months.map(m => m.id));
+  if (model.txns.some(t => !months.has(t.monthId))) fail("Movimiento sin mes");
+  migrateModel(model);
+  statePayload(model);
   return model;
+}
+
+export function findDuplicates(txns) {
+  const seen = new Map(), pairs = [];
+  for (const t of txns) {
+    if (!t.date || !t.name || t.amount == null || t.transferGroupId != null || t.section === "transferencia") continue;
+    const key = JSON.stringify([t.date, t.section, t.name.trim().toLowerCase(), t.amount, t.accountId ?? null]);
+    if (seen.has(key)) pairs.push([seen.get(key), t]);
+    else seen.set(key, t);
+  }
+  return pairs;
+}
+
+export function connectStore(adapter, latest) {
+  const next = latest ? validateModel(latest.model) : seedToModel(initialData());
+  cached = next;
+  revision = latest?.revision ?? 0;
+  remote = adapter;
+}
+
+export function legacyData() {
+  return localStorage.getItem(STORAGE_KEY);
+}
+
+function loadModel() {
+  if (remote) return clone(cached);
+  const raw = legacyData();
+  if (raw !== null) return validateModel(JSON.parse(raw));
+  return seedToModel(initialData());
+}
+
+async function commit(model, result) {
+  if (pending) fail("Hay otro guardado en curso. Espera y vuelve a intentar.");
+  const payload = result ?? statePayload(model);
+  if (remote) {
+    pending = true;
+    try {
+      await remote.insert(revision + 1, model);
+      cached = model;
+      revision++;
+    } finally { pending = false; }
+  } else {
+    const raw = legacyData();
+    if (raw !== null) localStorage.setItem(STORAGE_KEY + "-previous", raw);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(model));
+  }
+  return payload;
 }
 
 function requireAccount(model, value) {
@@ -212,10 +277,6 @@ function requireInvestmentAccount(model, value) {
     fail("Cuenta de inversión no válida");
   }
   return id;
-}
-
-function persist(model) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(model));
 }
 
 function statePayload(model, extra = {}) {
@@ -257,8 +318,7 @@ function renameUses(model, oldName, newName, { section = null } = {}) {
 function mutate(fn) {
   const model = loadModel();
   const result = fn(model);
-  persist(model);
-  return result ?? statePayload(model);
+  return commit(model, result);
 }
 
 export const clientApi = {
@@ -268,10 +328,11 @@ export const clientApi = {
     return clone(loadModel());
   },
 
+  restore(model) { return commit(validateModel(model)); },
+
   resetToSeed() {
-    const model = seedToModel(seed);
-    persist(model);
-    return statePayload(model);
+    const model = seedToModel(initialData());
+    return commit(model);
   },
 
   state() {

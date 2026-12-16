@@ -1,3 +1,4 @@
+import { initialData } from "./initial.js";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -204,7 +205,7 @@ function migrateSchema(db) {
 function seedIfEmpty(db) {
   const row = db.prepare("SELECT COUNT(*) AS n FROM household").get();
   if (row.n > 0) return;
-  const seed = JSON.parse(fs.readFileSync(path.join(here, "seed-data.json"), "utf8"));
+  const seed = initialData();
   const hid = 1;
   db.exec("BEGIN");
   try {
