@@ -106,6 +106,9 @@ export default function App() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const [mobileDrawer, setMobileDrawer] = useState(() => (
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 700px)").matches : false
+  ));
   const [editMode, setEditMode] = useState(false);
   const [navPrefs, setNavPrefs] = useState(() => loadNavPrefs());
   const [uiPrefs, setUiPrefs] = useState(() => loadUiPrefs());
@@ -130,9 +133,18 @@ export default function App() {
     return () => window.cancelAnimationFrame(frame);
   }, [state, route, anchor]);
 
+  // Close drawer on route *or* same-page anchor changes (e.g. #/cuentas#transferencia).
   useEffect(() => {
     setNavOpen(false);
-  }, [route]);
+  }, [route, anchor]);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 700px)");
+    const sync = () => setMobileDrawer(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     if (!navOpen) return undefined;
@@ -249,6 +261,26 @@ export default function App() {
     shellCollapsed ? "shell-collapsed" : "",
   ].filter(Boolean).join(" ");
 
+  // Sticky side panel offset = measured sticky header height (not a fixed rem guess).
+  useEffect(() => {
+    const shell = document.querySelector(".shell-top");
+    if (!shell) return undefined;
+    const root = document.documentElement;
+    const apply = () => {
+      const height = Math.ceil(shell.getBoundingClientRect().height);
+      root.style.setProperty("--shell-offset", `${height}px`);
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(shell);
+    window.addEventListener("resize", apply);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", apply);
+      root.style.removeProperty("--shell-offset");
+    };
+  }, [shellCollapsed, density, state, route, editMode]);
+
   const Page = pageFor(route);
   return (
     <div className={wrapClass}>
@@ -303,6 +335,7 @@ export default function App() {
           editMode={editMode}
           navPrefs={navPrefs}
           onUpdateNavPrefs={updateNavPrefs}
+          mobileDrawer={mobileDrawer}
         />
 
         <div className="app-main">

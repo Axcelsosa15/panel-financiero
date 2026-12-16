@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import DataLinks from "./DataLinks";
 import { buildDataLinks } from "./dataLinks";
 import { linkIsActive } from "./navGroups";
@@ -19,8 +20,20 @@ export default function SidePanel({
   editMode,
   navPrefs,
   onUpdateNavPrefs,
+  mobileDrawer,
 }) {
+  const panelRef = useRef(null);
   const connectionCount = state ? buildDataLinks(route, state).length : 0;
+  const drawerClosed = Boolean(mobileDrawer && !open);
+
+  // React 18: set inert via DOM so closed mobile drawer is removed from focus/AT.
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return undefined;
+    if (drawerClosed) el.setAttribute("inert", "");
+    else el.removeAttribute("inert");
+    return undefined;
+  }, [drawerClosed]);
 
   return (
     <>
@@ -33,9 +46,11 @@ export default function SidePanel({
         />
       ) : null}
       <aside
+        ref={panelRef}
         id="main-side-panel"
         className={open ? "side-panel is-open" : "side-panel"}
         aria-label="Navegación y conexiones"
+        aria-hidden={drawerClosed ? true : undefined}
       >
         <div className="side-panel-head">
           <p className="side-panel-title">Menú</p>
@@ -63,6 +78,7 @@ export default function SidePanel({
                         className={active ? "active" : ""}
                         href={`#${href}`}
                         aria-current={active ? "page" : undefined}
+                        onClick={onClose}
                       >
                         {label}
                       </a>
@@ -77,6 +93,7 @@ export default function SidePanel({
                         className={active ? "active" : ""}
                         href={`#${href}`}
                         aria-current={active ? "page" : undefined}
+                        onClick={onClose}
                       >
                         {label}
                       </a>
@@ -117,7 +134,12 @@ export default function SidePanel({
         <section className="side-conexiones" aria-label="Conexiones">
           <div className="side-conexiones-head">
             <h2 className="side-conexiones-title">Conexiones</h2>
-            <a className="side-conexiones-all" href="#/ajustes" title="Catálogo completo en Ajustes">
+            <a
+              className="side-conexiones-all"
+              href="#/ajustes"
+              title="Catálogo completo en Ajustes"
+              onClick={onClose}
+            >
               Ajustes
             </a>
           </div>
@@ -125,11 +147,11 @@ export default function SidePanel({
           {!state ? (
             <p className="hint side-conexiones-empty">Cargando saltos…</p>
           ) : connectionCount ? (
-            <DataLinks route={route} state={state} label="" />
+            <DataLinks route={route} state={state} label="" onNavigate={onClose} />
           ) : (
             <p className="hint side-conexiones-empty">
               Sin saltos aquí. Ver catálogo en{" "}
-              <a href="#/ajustes">Ajustes</a>.
+              <a href="#/ajustes" onClick={onClose}>Ajustes</a>.
             </p>
           )}
         </section>
