@@ -6,8 +6,8 @@ export default function DataLinks({ route, state, label = "Conexiones" }) {
   if (!links.length) return null;
 
   return (
-    <nav className="data-links" aria-label={label}>
-      <span className="data-links-label">{label}</span>
+    <nav className="data-links" aria-label={label || "Conexiones"}>
+      {label ? <span className="data-links-label">{label}</span> : null}
       <div className="data-links-row">
         {links.map((link) => (
           <a key={link.id} className="data-link" href={link.href} title={link.hint || link.label}>

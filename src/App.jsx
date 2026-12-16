@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
-import { NAV_GROUPS, activeNavLabel, linkIsActive } from "./navGroups";
+import { NAV_GROUPS, activeNavLabel } from "./navGroups";
 import {
   applyNavPrefs,
   loadNavPrefs,
-  moveNavLink,
   saveNavPrefs,
-  toggleNavHidden,
 } from "./navPrefs";
 import { loadUiPrefs, saveUiPrefs, toggleDensity, toggleShellCollapsed } from "./uiPrefs";
 import CommandPalette from "./CommandPalette";
 import QuickAddFab from "./QuickAddFab";
+import SidePanel from "./SidePanel";
 import TopShell from "./TopShell";
 import Resumen from "./pages/Resumen";
 import Detalle from "./pages/Detalle";
@@ -141,7 +140,11 @@ export default function App() {
       if (event.key === "Escape") setNavOpen(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.documentElement.classList.add("side-panel-open");
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.documentElement.classList.remove("side-panel-open");
+    };
   }, [navOpen]);
 
   useEffect(() => {
@@ -267,7 +270,7 @@ export default function App() {
       {editMode ? (
         <div className="edit-banner" role="status">
           <p>
-            Modo edición: reordena u oculta páginas en la barra (↑ ↓ Ocultar). Los campos amarillos de esta
+            Modo edición: reordena u oculta páginas en el panel lateral (↑ ↓ Ocultar). Los campos amarillos de esta
             pantalla son editables al salir de este modo. Preferencias de menú: solo en este navegador.
             <span className="edit-banner-keys"> Esc = Listo</span>
           </p>
@@ -276,94 +279,41 @@ export default function App() {
           </button>
         </div>
       ) : null}
-      <button
-        type="button"
-        className="nav-toggle"
-        aria-expanded={navOpen}
-        aria-controls="main-nav"
-        onClick={() => setNavOpen((open) => !open)}
-      >
-        <span>{navOpen ? "Cerrar menú" : "Menú"}</span>
-        <span className="nav-toggle-meta" aria-hidden="true">
-          {navOpen ? "▲" : "▼"} · {activeNavLabel(route)}
-        </span>
-      </button>
-      <nav id="main-nav" className={navOpen ? "nav is-open" : "nav"} aria-label="Secciones">
-        {navGroups.map((group) => (
-          <div className="nav-group" key={group.id}>
-            <p className="nav-group-title">{group.title}</p>
-            <div className="nav-group-links">
-              {group.links.map((link) => {
-                const { href, label, hidden } = link;
-                const active = linkIsActive(href, route);
-                if (!editMode) {
-                  return (
-                    <a
-                      key={href}
-                      className={active ? "active" : ""}
-                      href={`#${href}`}
-                      aria-current={active ? "page" : undefined}
-                    >
-                      {label}
-                    </a>
-                  );
-                }
-                return (
-                  <div
-                    key={href}
-                    className={hidden ? "nav-edit-item is-hidden" : "nav-edit-item"}
-                  >
-                    <a
-                      className={active ? "active" : ""}
-                      href={`#${href}`}
-                      aria-current={active ? "page" : undefined}
-                    >
-                      {label}
-                    </a>
-                    <div className="nav-edit-controls">
-                      <button
-                        type="button"
-                        className="ghost nav-edit-btn"
-                        aria-label={`Subir ${label}`}
-                        onClick={() => updateNavPrefs(moveNavLink(navPrefs, href, -1))}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        className="ghost nav-edit-btn"
-                        aria-label={`Bajar ${label}`}
-                        onClick={() => updateNavPrefs(moveNavLink(navPrefs, href, 1))}
-                      >
-                        ↓
-                      </button>
-                      <button
-                        type="button"
-                        className="ghost nav-edit-btn"
-                        aria-label={hidden ? `Mostrar ${label}` : `Ocultar ${label}`}
-                        onClick={() => updateNavPrefs(toggleNavHidden(navPrefs, href))}
-                      >
-                        {hidden ? "Mostrar" : "Ocultar"}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-        {navOpen ? (
-          <button
-            type="button"
-            className="nav-close ghost"
-            onClick={() => setNavOpen(false)}
-          >
-            Cerrar
-          </button>
-        ) : null}
-      </nav>
-      {error ? <div className="error" role="alert">{error}</div> : null}
-      {state ? <Page state={state} save={save} route={route} editMode={editMode} /> : <p className="loading">Cargando el panel…</p>}
+
+      <div className="app-body">
+        <button
+          type="button"
+          className="nav-toggle"
+          aria-expanded={navOpen}
+          aria-controls="main-side-panel"
+          onClick={() => setNavOpen((open) => !open)}
+        >
+          <span>{navOpen ? "Cerrar menú" : "Menú"}</span>
+          <span className="nav-toggle-meta" aria-hidden="true">
+            {navOpen ? "◀" : "▶"} · {activeNavLabel(route)}
+          </span>
+        </button>
+
+        <SidePanel
+          open={navOpen}
+          onClose={() => setNavOpen(false)}
+          route={route}
+          state={state}
+          navGroups={navGroups}
+          editMode={editMode}
+          navPrefs={navPrefs}
+          onUpdateNavPrefs={updateNavPrefs}
+        />
+
+        <div className="app-main">
+          {error ? <div className="error" role="alert">{error}</div> : null}
+          {state ? (
+            <Page state={state} save={save} route={route} editMode={editMode} />
+          ) : (
+            <p className="loading">Cargando el panel…</p>
+          )}
+        </div>
+      </div>
 
       {state ? (
         <QuickAddFab
