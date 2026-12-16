@@ -4,6 +4,8 @@ import { fecha } from "./format";
 import Resumen from "./pages/Resumen";
 import Detalle from "./pages/Detalle";
 import Mes from "./pages/Mes";
+import Semana from "./pages/Semana";
+import Dia from "./pages/Dia";
 import Deudas from "./pages/Deudas";
 import Presupuesto from "./pages/Presupuesto";
 import Categorias from "./pages/Categorias";
@@ -42,6 +44,8 @@ function useRoute() {
 function pageFor(route) {
   if (route === "/" || route === "") return Resumen;
   if (route.startsWith("/detalle")) return Detalle;
+  if (/^\/mes\/\d+\/semana\/\d+/.test(route)) return Semana;
+  if (/^\/mes\/\d+\/dia\//.test(route)) return Dia;
   if (route.startsWith("/mes")) return Mes;
   if (route.startsWith("/cuentas")) return Cuentas;
   if (route.startsWith("/prop-firms")) return PropFirms;

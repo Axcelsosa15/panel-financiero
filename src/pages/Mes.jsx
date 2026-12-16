@@ -2,31 +2,38 @@ import { useState } from "react";
 import { api } from "../api";
 import { fechaCorta, money } from "../format";
 import { Edit } from "../ui";
-
-const SECTIONS = [
-  { id: "ingreso", title: "Ingresos", name: "Fuente", group: "ingreso" },
-  { id: "fijo", title: "Gastos fijos", name: "Categoría", group: "fijo" },
-  { id: "variable", title: "Gastos variables", name: "Categoría", group: "variable" },
-  { id: "ahorro", title: "Ahorro", name: "Destino", group: "ahorro" },
-  { id: "deuda", title: "Pago de deuda", name: "Deuda", group: "deuda" },
-];
+import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
 
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
 export default function Mes({ state, save, route }) {
-  const all = [...state.months.plan, ...state.months.history];
-  const requested = Number(route.split("/")[2]);
-  const current = all.find((month) => month.id === requested) || state.activeMonth || all[0];
-  const ledger = state.ledger.find((item) => item.month.id === current?.id);
-  const [year, setYear] = useState(2028);
-  const [month, setMonth] = useState(1);
+  const { current, ledger } = resolveMonth(state, route);
+  const todayParts = String(state.today || "").split("-").map(Number);
+  const [year, setYear] = useState(todayParts[0] || new Date().getFullYear());
+  const [month, setMonth] = useState(todayParts[1] || 1);
   const [history, setHistory] = useState(false);
-  if (!current || !ledger) return <main><h1>Mes</h1><p>No hay meses. Agrega uno.</p></main>;
 
-  function options(section) {
-    if (section.id === "deuda") return state.debts.rows.map((debt) => debt.name);
-    return state.categories.filter((category) => category.group === section.group).map((category) => category.name);
+  if (!current || !ledger) {
+    return (
+      <main>
+        <h1>Mes</h1>
+        <p className="sub">No hay meses todavía. Crea el primero:</p>
+        <form
+          className="add-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save(() => api.createMonth({ year: Number(year), month: Number(month), kind: history ? "history" : "plan" }));
+          }}
+        >
+          <select className="edit" aria-label="Mes nuevo" value={month} onChange={(event) => setMonth(event.target.value)}>{MONTHS.map((item, index) => <option key={item} value={index + 1}>{item}</option>)}</select>
+          <input className="edit" aria-label="Año" type="number" min="2000" max="2100" value={year} onChange={(event) => setYear(event.target.value)} />
+          <label className="check"><input type="checkbox" checked={history} onChange={(event) => setHistory(event.target.checked)} /> Es historial</label>
+          <button type="submit">Agregar mes</button>
+        </form>
+      </main>
+    );
   }
+
   const methods = state.categories.filter((category) => category.group === "metodo").map((category) => category.name);
 
   return (
@@ -43,6 +50,20 @@ export default function Mes({ state, save, route }) {
         </select>
       </div>
       {current.kind === "history" ? <p className="hint">Historial: no entra en Resumen ni en el resumen anual, pero sus pagos sí cuentan en el total pagado de cada deuda.</p> : null}
+
+      <nav className="month-row" aria-label="Vistas del mes">
+        {[1, 2, 3, 4].map((num) => {
+          const week = ledger.weeks.find((item) => item.week === num);
+          return (
+            <a key={num} className="button ghost" href={`#/mes/${current.id}/semana/${num}`}>
+              Semana {num}
+              <span className="muted"> · {fechaCorta(week.from)}</span>
+            </a>
+          );
+        })}
+        <a className="button" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
+      </nav>
+
       <section className="stats">
         <article className="kpi"><div className="label">Ingreso</div><div className="value">{money(ledger.ingreso)}</div></article>
         <article className="kpi"><div className="label">Fijos</div><div className="value">{money(ledger.fijo)}</div></article>
@@ -54,13 +75,18 @@ export default function Mes({ state, save, route }) {
 
       {ledger.weeks.map((week) => (
         <section className="week" key={week.week}>
-          <h3>Semana {week.week} <span className="muted">· {fechaCorta(week.from)} – {fechaCorta(week.to)}</span></h3>
+          <h3>
+            <a href={`#/mes/${current.id}/semana/${week.week}`}>Semana {week.week}</a>
+            {" "}
+            <span className="muted">· {fechaCorta(week.from)} – {fechaCorta(week.to)}</span>
+          </h3>
           {SECTIONS.map((section) => {
             const rows = week.items.filter((txn) => txn.section === section.id);
             const listId = `${section.id}-w${week.week}`;
             return (
               <div className="block" key={section.id}>
                 <h4>{section.title}</h4>
+                {rows.length === 0 ? <p className="hint">Sin movimientos. <button className="ghost" type="button" onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}>Agregar</button></p> : null}
                 {rows.map((txn) => (
                   <div className={section.id === "fijo" ? "txn fijo" : "txn"} key={txn.id}>
                     <Edit label={section.name} list={listId} placeholder={section.name} value={txn.name} onSave={(value) => save(() => api.patchTxn(txn.id, { name: value }))} />
@@ -77,11 +103,11 @@ export default function Mes({ state, save, route }) {
                         <button className="ghost" type="button" onClick={() => save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}>Mover</button>
                       ) : null}
                     </span>
-                    <button className="danger" type="button" onClick={() => save(() => api.deleteTxn(txn.id))}>Quitar</button>
+                    <button className="danger" type="button" onClick={() => { if (window.confirm("¿Quitar este movimiento?")) save(() => api.deleteTxn(txn.id)); }}>Quitar</button>
                   </div>
                 ))}
-                <button className="ghost" type="button" onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}>Agregar</button>
-                <datalist id={listId}>{options(section).map((option) => <option key={option} value={option} />)}</datalist>
+                {rows.length > 0 ? <button className="ghost" type="button" onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}>Agregar</button> : null}
+                <datalist id={listId}>{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
               </div>
             );
           })}
@@ -97,7 +123,7 @@ export default function Mes({ state, save, route }) {
           <tbody>
             {ledger.weeks.map((week) => (
               <tr key={week.week}>
-                <td>Semana {week.week}</td>
+                <td><a href={`#/mes/${current.id}/semana/${week.week}`}>Semana {week.week}</a></td>
                 <td className="num">{money(week.ingreso)}</td>
                 <td className="num">{money(week.fijo)}</td>
                 <td className="num">{money(week.variable)}</td>
