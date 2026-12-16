@@ -198,6 +198,18 @@ a { color: var(--blue); }
   font-weight: 650;
   line-height: 1.4;
 }
+.shell-top.is-collapsed {
+  padding-bottom: 8px;
+}
+.shell-top.is-collapsed .shell-context {
+  display: none;
+}
+.shell-top.is-collapsed .brand {
+  font-size: 1.12rem;
+}
+.wrap.shell-collapsed {
+  --shell-sticky-top: 0px;
+}
 .shell-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1506,6 +1518,65 @@ kbd.kbd {
 .empty-state .button {
   display: inline-flex;
   text-decoration: none;
+}
+.empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+}
+
+.data-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0 0 14px;
+  padding: 8px 0 2px;
+}
+.data-links-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-right: 2px;
+}
+.data-links-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.data-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--line) 85%, var(--blue) 15%);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 70%, var(--card));
+  color: var(--blue-deep);
+  font-size: 0.88rem;
+  font-weight: 650;
+  text-decoration: none;
+  line-height: 1.3;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+.data-link:hover,
+.data-link:focus-visible {
+  border-color: var(--blue);
+  background: var(--card);
+  color: var(--blue);
+}
+#transferencia,
+#ahorros,
+#posiciones {
+  scroll-margin-top: 5.5rem;
+}
+.wrap.shell-collapsed #transferencia,
+.wrap.shell-collapsed #ahorros,
+.wrap.shell-collapsed #posiciones {
+  scroll-margin-top: 3.5rem;
 }
 
 .composition,

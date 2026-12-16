@@ -1,5 +1,5 @@
 /**
- * Client-only UI prefs (density). Separate from the finance model — localStorage per browser.
+ * Client-only UI prefs (density + shell collapse). Separate from the finance model — localStorage per browser.
  */
 
 export const UI_PREFS_KEY = "panel-financiero-ui-prefs-v1";
@@ -8,7 +8,8 @@ export const DENSITIES = ["comfortable", "compact"];
 
 export function normalizeUiPrefs(raw) {
   const density = DENSITIES.includes(raw?.density) ? raw.density : "comfortable";
-  return { density };
+  const shellCollapsed = Boolean(raw?.shellCollapsed);
+  return { density, shellCollapsed };
 }
 
 export function loadUiPrefs(storage = globalThis.localStorage) {
@@ -32,9 +33,17 @@ export function saveUiPrefs(prefs, storage = globalThis.localStorage) {
 }
 
 export function toggleDensity(prefs) {
-  const current = normalizeUiPrefs(prefs).density;
+  const current = normalizeUiPrefs(prefs);
   return normalizeUiPrefs({
-    ...prefs,
-    density: current === "compact" ? "comfortable" : "compact",
+    ...current,
+    density: current.density === "compact" ? "comfortable" : "compact",
+  });
+}
+
+export function toggleShellCollapsed(prefs) {
+  const current = normalizeUiPrefs(prefs);
+  return normalizeUiPrefs({
+    ...current,
+    shellCollapsed: !current.shellCollapsed,
   });
 }

@@ -1,6 +1,7 @@
 import { api } from "../api";
 import { fecha, money, pct } from "../format";
 import { Edit, formatPayoff } from "../ui";
+import DataLinks from "../DataLinks";
 
 export default function Detalle({ state, save }) {
   const dash = state.dashboard;
@@ -20,6 +21,8 @@ export default function Detalle({ state, save }) {
           Tablero de métricas del mes elegido en Resumen. Ahora: {active}. Hoy {fecha(state.today)}.
         </p>
       </header>
+
+      <DataLinks route="/detalle" state={state} />
 
       <section className="ops-strip" aria-label="Indicadores clave">
         <article className={`ops-cell ${dash.flow >= 0 ? "ops-good" : "ops-warn"}`}>

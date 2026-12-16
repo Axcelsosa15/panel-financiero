@@ -1,18 +1,33 @@
 /** Build Spanish command-palette items from nav + active month context. */
 import { FLAT_LINKS } from "./navGroups.js";
+import { buildDataLinks } from "./dataLinks.js";
+
+/**
+ * Navigate to a panel hash href (`#/path` or `#/path#anchor`).
+ */
+export function goHash(href) {
+  const next = String(href || "#/");
+  window.location.hash = next.startsWith("#") ? next : `#${next}`;
+}
 
 /**
  * @param {object} options
  * @param {object|null} options.state
+ * @param {string} [options.route]
  * @param {() => void} [options.onOpenQuickAdd]
  * @param {() => void} [options.onToggleDensity]
+ * @param {() => void} [options.onToggleShell]
  * @param {string} [options.density]
+ * @param {boolean} [options.shellCollapsed]
  */
 export function buildCommandItems({
   state,
+  route = "/",
   onOpenQuickAdd,
   onToggleDensity,
+  onToggleShell,
   density = "comfortable",
+  shellCollapsed = false,
 } = {}) {
   const items = [];
 
@@ -26,9 +41,7 @@ export function buildCommandItems({
       label,
       hint: href === "/" ? "Resumen" : href.slice(1),
       keywords,
-      run: () => {
-        window.location.hash = `#${href}`;
-      },
+      run: () => goHash(`#${href}`),
     });
   }
 
@@ -41,9 +54,7 @@ export function buildCommandItems({
       label: `Hoy (${today})`,
       hint: month.label,
       keywords: ["hoy", "dia", "día", today, month.label],
-      run: () => {
-        window.location.hash = `#/mes/${month.id}/dia/${today}`;
-      },
+      run: () => goHash(`#/mes/${month.id}/dia/${today}`),
     });
     for (let week = 1; week <= 4; week += 1) {
       items.push({
@@ -52,9 +63,15 @@ export function buildCommandItems({
         label: `Semana ${week}`,
         hint: month.label,
         keywords: ["semana", String(week), month.label],
-        run: () => {
-          window.location.hash = `#/mes/${month.id}/semana/${week}`;
-        },
+        run: () => goHash(`#/mes/${month.id}/semana/${week}`),
+      });
+      items.push({
+        id: `budget:semana-${week}`,
+        group: "Presupuesto",
+        label: `Plan semana ${week}`,
+        hint: "Presupuesto",
+        keywords: ["presupuesto", "plan", "semana", String(week)],
+        run: () => goHash(`#/presupuesto/${week}`),
       });
     }
     items.push({
@@ -63,9 +80,18 @@ export function buildCommandItems({
       label: `Mes ${month.label}`,
       hint: "Ledger completo",
       keywords: ["mes", month.label],
-      run: () => {
-        window.location.hash = `#/mes/${month.id}`;
-      },
+      run: () => goHash(`#/mes/${month.id}`),
+    });
+  }
+
+  for (const link of buildDataLinks(route, state)) {
+    items.push({
+      id: `jump:${link.id}`,
+      group: "Conexiones",
+      label: link.label,
+      hint: link.hint || "Salto",
+      keywords: [link.label, link.hint, "conexion", "conexión", "salto"].filter(Boolean),
+      run: () => goHash(link.href),
     });
   }
 
@@ -89,6 +115,17 @@ export function buildCommandItems({
       hint: density === "compact" ? "Ahora compacta" : "Ahora cómoda",
       keywords: ["densidad", "compacta", "comoda", "cómoda", "density"],
       run: onToggleDensity,
+    });
+  }
+
+  if (typeof onToggleShell === "function") {
+    items.push({
+      id: "action:shell",
+      group: "Acciones",
+      label: shellCollapsed ? "Expandir panel superior" : "Colapsar panel superior",
+      hint: shellCollapsed ? "Ahora colapsado" : "Ahora expandido",
+      keywords: ["colapsar", "expandir", "header", "panel", "shell", "cabecera"],
+      run: onToggleShell,
     });
   }
 

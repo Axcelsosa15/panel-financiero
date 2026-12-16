@@ -8,7 +8,7 @@ import {
   saveNavPrefs,
   toggleNavHidden,
 } from "./navPrefs";
-import { loadUiPrefs, saveUiPrefs, toggleDensity } from "./uiPrefs";
+import { loadUiPrefs, saveUiPrefs, toggleDensity, toggleShellCollapsed } from "./uiPrefs";
 import CommandPalette from "./CommandPalette";
 import QuickAddFab from "./QuickAddFab";
 import TopShell from "./TopShell";
@@ -29,24 +29,44 @@ import PropFirms from "./pages/PropFirms";
 import Equity from "./pages/Equity";
 import Balance from "./pages/Balance";
 
+/** Split `#/path#anchor` into path + optional section id. */
+function parseHashRoute(raw) {
+  const full = raw || "/";
+  const cut = full.indexOf("#");
+  if (cut === -1) return { path: full || "/", anchor: "" };
+  return { path: full.slice(0, cut) || "/", anchor: full.slice(cut + 1) };
+}
+
+function scrollToHashAnchor(anchor) {
+  if (!anchor) return;
+  window.requestAnimationFrame(() => {
+    document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+
 function useRoute() {
   const [route, setRoute] = useState(() => {
     const raw = window.location.hash.replace(/^#/, "") || "/";
-    if (raw.startsWith("/inversiones")) {
+    const { path } = parseHashRoute(raw);
+    if (path.startsWith("/inversiones")) {
       window.location.replace(`${window.location.pathname}${window.location.search}#/equity`);
       return "/equity";
     }
-    return raw;
+    return path;
   });
   useEffect(() => {
+    const { anchor } = parseHashRoute(window.location.hash.replace(/^#/, "") || "/");
+    scrollToHashAnchor(anchor);
     const onChange = () => {
       const raw = window.location.hash.replace(/^#/, "") || "/";
-      if (raw.startsWith("/inversiones")) {
+      const { path, anchor: nextAnchor } = parseHashRoute(raw);
+      if (path.startsWith("/inversiones")) {
         window.location.replace(`${window.location.pathname}${window.location.search}#/equity`);
         setRoute("/equity");
         return;
       }
-      setRoute(raw);
+      setRoute(path);
+      scrollToHashAnchor(nextAnchor);
     };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
@@ -147,6 +167,10 @@ export default function App() {
     setUiPrefs((prev) => saveUiPrefs(toggleDensity(prev)));
   }, []);
 
+  const flipShell = useCallback(() => {
+    setUiPrefs((prev) => saveUiPrefs(toggleShellCollapsed(prev)));
+  }, []);
+
   useEffect(() => {
     const onKey = (event) => {
       if (event.defaultPrevented) return;
@@ -205,10 +229,12 @@ export default function App() {
   );
 
   const density = uiPrefs.density || "comfortable";
+  const shellCollapsed = Boolean(uiPrefs.shellCollapsed);
   const wrapClass = [
     "wrap",
     editMode ? "is-editing" : "",
     density === "compact" ? "density-compact" : "",
+    shellCollapsed ? "shell-collapsed" : "",
   ].filter(Boolean).join(" ");
 
   const Page = pageFor(route);
@@ -220,8 +246,10 @@ export default function App() {
         busy={busy}
         density={density}
         editMode={editMode}
+        shellCollapsed={shellCollapsed}
         onOpenPalette={openPalette}
         onToggleDensity={() => applyDensity(toggleDensity(uiPrefs))}
+        onToggleShell={flipShell}
         onToggleEdit={() => {
           setEditMode((on) => !on);
           if (!editMode) setNavOpen(true);
@@ -342,9 +370,12 @@ export default function App() {
         open={paletteOpen}
         onClose={closePalette}
         state={state}
+        route={route}
         onOpenQuickAdd={openQuickAdd}
         onToggleDensity={flipDensity}
+        onToggleShell={flipShell}
         density={density}
+        shellCollapsed={shellCollapsed}
       />
     </div>
   );

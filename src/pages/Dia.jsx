@@ -6,6 +6,7 @@ import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
+import DataLinks from "../DataLinks";
 
 export default function Dia({ state, save, route }) {
   const { current, ledger } = resolveMonth(state, route);
@@ -92,6 +93,8 @@ export default function Dia({ state, save, route }) {
             : ` Semana ${effectiveWeek} del mes.`}
         </p>
       </header>
+
+      <DataLinks route={route} state={state} />
 
       <div className="month-row">
         <label>

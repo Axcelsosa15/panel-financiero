@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { api } from "../api";
 import { aprInput, fecha, money, pct } from "../format";
 import { Edit, formatPayoff } from "../ui";
+import DataLinks from "../DataLinks";
 
 export default function Deudas({ state, save }) {
   const [name, setName] = useState("");
@@ -41,6 +42,8 @@ export default function Deudas({ state, save }) {
           el resto se calcula. Histórico pagado: <strong>{money(debts.totalPaid)}</strong>.
         </p>
       </header>
+
+      <DataLinks route="/deudas" state={state} />
 
       <section className="ops-strip" aria-label="Indicadores de deudas">
         <article className="ops-cell">

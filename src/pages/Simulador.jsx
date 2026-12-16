@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { money, moneyWhole, pct } from "../format";
 import { Legend, LineChart } from "../ui";
+import DataLinks from "../DataLinks";
 
 export default function Simulador({ state, save }) {
   const sim = state.simulator;
@@ -22,6 +23,7 @@ export default function Simulador({ state, save }) {
           Usa el balance, el APR y el pago mínimo de Deudas. El mes de inicio es el primer día del mes siguiente.
         </p>
       </header>
+      <DataLinks route="/simulador" state={state} />
       <div className="month-row">
         <label>
           Pago extra mensual ($)

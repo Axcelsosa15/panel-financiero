@@ -3,6 +3,7 @@ import { api } from "../api";
 import { money } from "../format";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
+import DataLinks from "../DataLinks";
 
 const KINDS = [
   ["efectivo", "Efectivo"],
@@ -47,6 +48,8 @@ export default function Cuentas({ state, save }) {
           La cuenta en un movimiento es opcional.
         </p>
       </header>
+
+      <DataLinks route="/cuentas" state={state} />
 
       <section className="ops-strip ops-strip-compact" aria-label="Totales de cuentas">
         <article className="ops-cell">
@@ -104,6 +107,8 @@ export default function Cuentas({ state, save }) {
           body="Agrega Banco o Efectivo arriba para registrar transferencias y alimentar el Balance."
           actionHref="#/balance"
           actionLabel="Ver Balance"
+          secondaryHref="#/equity"
+          secondaryLabel="Ir a Equity"
         />
       ) : (
         <div className="table-wrap table-cards">
@@ -160,8 +165,11 @@ export default function Cuentas({ state, save }) {
         </div>
       )}
 
-      <h2>Transferencia</h2>
-      <p className="hint">Crea dos movimientos enlazados (salida y entrada). No cambian el flujo del mes.</p>
+      <h2 id="transferencia">Transferencia</h2>
+      <p className="hint">
+        Crea dos movimientos enlazados (salida y entrada). No cambian el flujo del mes.
+        {" "}Para patrimonio productivo usa <a href="#/equity">Equity</a>.
+      </p>
       <form
         className="add-form"
         onSubmit={(event) => {
