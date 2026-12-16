@@ -91,10 +91,10 @@ export default function Semana({ state, save, route }) {
   return (
     <main className="tower semana-tower">
       <header className="tower-head">
-        <div className="toolbar" style={{ margin: 0, width: "100%" }}>
+        <div className="toolbar tower-head-bar">
           <div>
             <p className="tower-eyebrow">Flujo · torre</p>
-            <h1 style={{ margin: 0 }}>Semana {weekNum}</h1>
+            <h1>Semana {weekNum}</h1>
           </div>
           <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>
         </div>
@@ -103,18 +103,18 @@ export default function Semana({ state, save, route }) {
         </p>
       </header>
 
-      <nav className="month-row" aria-label="Otras semanas">
+      <nav className="month-row ledger-week-nav" aria-label="Otras semanas">
         {[1, 2, 3, 4].map((num) => (
           <a
             key={num}
-            className={num === weekNum ? "button" : "button ghost"}
+            className={num === weekNum ? "ledger-week-link is-active" : "ledger-week-link"}
             href={`#/mes/${current.id}/semana/${num}`}
             aria-current={num === weekNum ? "page" : undefined}
           >
             Semana {num}
           </a>
         ))}
-        <a className="button ghost" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
+        <a className="ledger-week-link" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
       </nav>
 
       <section className="ops-strip ops-strip-compact" aria-label="Totales de la semana">
@@ -207,7 +207,9 @@ export default function Semana({ state, save, route }) {
         canMarkPaid={canMarkPaid}
       />
       {weekItems.length === 0 ? (
-        <p className="hint">Semana vacía. Agrega un movimiento arriba.</p>
+        <div className="week-empty">
+          <p className="week-empty-copy">Semana vacía. Agrega un movimiento arriba.</p>
+        </div>
       ) : visible.length === 0 ? (
         <p className="hint">Sin coincidencias.</p>
       ) : (
