@@ -44,7 +44,17 @@ export default function Dia({ state, save, route }) {
   const ahorro = dayItems.filter((txn) => txn.section === "ahorro").reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
 
   if (!current || !ledger) {
-    return <main><h1>Día</h1><p>No hay meses. Crea uno en <a href="#/mes">Mes</a>.</p></main>;
+    return (
+      <main className="tower dia-tower">
+        <header className="tower-head">
+          <div>
+            <p className="tower-eyebrow">Flujo · torre</p>
+            <h1>Día</h1>
+          </div>
+          <p className="sub tower-brief">No hay meses. Crea uno en <a href="#/mes">Mes</a>.</p>
+        </header>
+      </main>
+    );
   }
 
   async function bulkDelete() {
@@ -66,17 +76,22 @@ export default function Dia({ state, save, route }) {
   }
 
   return (
-    <main>
-      <div className="toolbar">
-        <h1 style={{ margin: 0 }}>Día {fecha(day)}</h1>
-        <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>
-      </div>
-      <p className="sub">
-        Entrada rápida para un solo día.
-        {outside
-          ? " La fecha no cae en este mes del calendario; se guardará en semana 1 (ajusta en Mes si hace falta)."
-          : ` Semana ${effectiveWeek} del mes.`}
-      </p>
+    <main className="tower dia-tower">
+      <header className="tower-head">
+        <div className="toolbar" style={{ margin: 0, width: "100%" }}>
+          <div>
+            <p className="tower-eyebrow">Flujo · torre</p>
+            <h1 style={{ margin: 0 }}>Día {fecha(day)}</h1>
+          </div>
+          <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>
+        </div>
+        <p className="sub tower-brief">
+          Entrada rápida para un solo día.
+          {outside
+            ? " La fecha no cae en este mes del calendario; se guardará en semana 1 (ajusta en Mes si hace falta)."
+            : ` Semana ${effectiveWeek} del mes.`}
+        </p>
+      </header>
 
       <div className="month-row">
         <label>
@@ -95,11 +110,35 @@ export default function Dia({ state, save, route }) {
         <a className="button ghost" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
       </div>
 
-      <section className="stats" aria-label="Totales del día">
-        <article className="kpi"><div className="label">Ingreso</div><div className="value">{money(ingreso)}</div></article>
-        <article className="kpi"><div className="label">Gastos</div><div className="value">{money(gasto)}</div></article>
-        <article className="kpi"><div className="label">Ahorro</div><div className="value">{money(ahorro)}</div></article>
-        <article className="kpi"><div className="label">Movimientos</div><div className="value">{dayItems.length}</div></article>
+      <section className="ops-strip ops-strip-compact" aria-label="Totales del día">
+        <article className="ops-cell">
+          <div className="ops-label">Ingreso</div>
+          <div className="ops-value">{money(ingreso)}</div>
+          <div className="ops-meta">Del día</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Gastos</div>
+          <div className="ops-value">{money(gasto)}</div>
+          <div className="ops-meta">Fijos + vars + deudas</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Ahorro</div>
+          <div className="ops-value">{money(ahorro)}</div>
+          <div className="ops-meta">Ledger día</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Movimientos</div>
+          <div className="ops-value">{dayItems.length}</div>
+          <div className="ops-meta">Sin transferencias</div>
+        </article>
+      </section>
+
+      <section className="traffic-board" aria-label="Estado del día">
+        <span className={`traffic-chip ${outside ? "traffic-warn" : "traffic-ok"}`}>
+          {outside ? "Fuera de mes" : `Semana ${effectiveWeek}`}
+        </span>
+        <span className="traffic-chip">{dayItems.length ? `${dayItems.length} fila(s)` : "Vacío"}</span>
+        {filtering ? <span className="traffic-chip traffic-warn">Filtro activo</span> : null}
       </section>
 
       <h2>Agregar</h2>

@@ -39,9 +39,14 @@ export default function Mes({ state, save, route }) {
 
   if (!current || !ledger) {
     return (
-      <main>
-        <h1>Mes</h1>
-        <p className="sub">No hay meses todavía. Crea el primero:</p>
+      <main className="tower mes-tower">
+        <header className="tower-head">
+          <div>
+            <p className="tower-eyebrow">Flujo · torre</p>
+            <h1>Mes</h1>
+          </div>
+          <p className="sub tower-brief">No hay meses todavía. Crea el primero:</p>
+        </header>
         <form
           className="add-form"
           onSubmit={(event) => {
@@ -80,18 +85,26 @@ export default function Mes({ state, save, route }) {
   }
 
   return (
-    <main>
-      <div className="toolbar">
-        <h1 style={{ margin: 0 }}>{current.label}</h1>
-        <select className="edit" aria-label="Elegir mes" value={current.id} onChange={(event) => { window.location.hash = `#/mes/${event.target.value}`; }}>
-          <optgroup label="Plan">
-            {state.months.plan.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-          </optgroup>
-          <optgroup label="Historial">
-            {state.months.history.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-          </optgroup>
-        </select>
-      </div>
+    <main className="tower mes-tower">
+      <header className="tower-head">
+        <div className="toolbar" style={{ margin: 0, width: "100%" }}>
+          <div>
+            <p className="tower-eyebrow">Flujo · torre</p>
+            <h1 style={{ margin: 0 }}>{current.label}</h1>
+          </div>
+          <select className="edit" aria-label="Elegir mes" value={current.id} onChange={(event) => { window.location.hash = `#/mes/${event.target.value}`; }}>
+            <optgroup label="Plan">
+              {state.months.plan.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </optgroup>
+            <optgroup label="Historial">
+              {state.months.history.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </optgroup>
+          </select>
+        </div>
+        <p className="sub tower-brief">
+          Libro del mes: ingreso, fijos, variables, ahorro y pagos. Semana y Día se abren desde aquí.
+        </p>
+      </header>
       {current.kind === "history" ? <p className="hint">Historial: no entra en Resumen ni en el resumen anual, pero sus pagos sí cuentan en el total pagado de cada deuda.</p> : null}
 
       <nav className="month-row" aria-label="Vistas del mes">
@@ -118,13 +131,46 @@ export default function Mes({ state, save, route }) {
         </button>
       </nav>
 
-      <section className="stats">
-        <article className="kpi"><div className="label">Ingreso</div><div className="value">{money(ledger.ingreso)}</div></article>
-        <article className="kpi"><div className="label">Fijos</div><div className="value">{money(ledger.fijo)}</div></article>
-        <article className="kpi"><div className="label">Variables</div><div className="value">{money(ledger.variable)}</div></article>
-        <article className="kpi"><div className="label">Ahorro</div><div className="value">{money(ledger.ahorro)}</div></article>
-        <article className="kpi"><div className="label">Deudas</div><div className="value">{money(ledger.deuda)}</div></article>
-        <article className="kpi"><div className="label">Sobrante</div><div className="value">{money(ledger.flow)}</div></article>
+      <section className="ops-strip" aria-label="Totales del mes">
+        <article className="ops-cell">
+          <div className="ops-label">Ingreso</div>
+          <div className="ops-value">{money(ledger.ingreso)}</div>
+          <div className="ops-meta">{flowTxns.length} movimiento(s)</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Fijos</div>
+          <div className="ops-value">{money(ledger.fijo)}</div>
+          <div className="ops-meta">Gastos fijos</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Variables</div>
+          <div className="ops-value">{money(ledger.variable)}</div>
+          <div className="ops-meta">Gastos variables</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Ahorro</div>
+          <div className="ops-value">{money(ledger.ahorro)}</div>
+          <div className="ops-meta">Ledger del mes</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Deudas</div>
+          <div className="ops-value">{money(ledger.deuda)}</div>
+          <div className="ops-meta">Pagos anotados</div>
+        </article>
+        <article className={`ops-cell ${ledger.flow >= 0 ? "ops-good" : "ops-warn"}`}>
+          <div className="ops-label">Sobrante</div>
+          <div className="ops-value">{money(ledger.flow)}</div>
+          <div className="ops-meta">Ingreso − salidas</div>
+        </article>
+      </section>
+
+      <section className="traffic-board" aria-label="Estado del libro">
+        <span className={`traffic-chip ${ledger.flow >= 0 ? "traffic-ok" : "traffic-warn"}`}>
+          Flujo {ledger.flow >= 0 ? "OK" : "alerta"}
+        </span>
+        <span className="traffic-chip">{current.kind === "history" ? "Historial" : "Plan"}</span>
+        <span className="traffic-chip">Semanas 4</span>
+        {filtering ? <span className="traffic-chip traffic-warn">Filtro activo</span> : null}
       </section>
 
       <LedgerTools
