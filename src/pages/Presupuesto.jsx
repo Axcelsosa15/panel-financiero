@@ -55,10 +55,10 @@ export default function Presupuesto({ state, save, route }) {
         <p className="sub tower-brief">{active?.label || "—"}</p>
       </header>
 
-      <nav className="month-row" aria-label="Semanas del presupuesto">
+      <nav className="month-row ledger-week-nav" aria-label="Semanas del presupuesto">
         <button
           type="button"
-          className={selectedWeek == null ? "button" : "button ghost"}
+          className={selectedWeek == null ? "ledger-week-link is-active" : "ledger-week-link"}
           aria-current={selectedWeek == null ? "page" : undefined}
           onClick={() => selectWeek("mes")}
         >
@@ -70,7 +70,7 @@ export default function Presupuesto({ state, save, route }) {
             <button
               key={num}
               type="button"
-              className={selectedWeek === num ? "button" : "button ghost"}
+              className={selectedWeek === num ? "ledger-week-link is-active" : "ledger-week-link"}
               aria-current={selectedWeek === num ? "page" : undefined}
               onClick={() => selectWeek(String(num))}
             >
@@ -80,11 +80,11 @@ export default function Presupuesto({ state, save, route }) {
           );
         })}
         {active && selectedWeek != null ? (
-          <a className="button ghost" href={`#/mes/${active.id}/semana/${selectedWeek}`}>
+          <a className="ledger-week-link" href={`#/mes/${active.id}/semana/${selectedWeek}`}>
             Ver real semana {selectedWeek}
           </a>
         ) : active ? (
-          <a className="button ghost" href={`#/mes/${active.id}`}>Ver mes</a>
+          <a className="ledger-week-link" href={`#/mes/${active.id}`}>Ver mes</a>
         ) : null}
       </nav>
 

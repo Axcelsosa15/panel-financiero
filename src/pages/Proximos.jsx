@@ -49,16 +49,16 @@ export default function Proximos({ state, save }) {
         </p>
       </header>
 
-      <div className="month-row">
-        <span>Ventana (días)</span>
-        <span style={{ width: 120 }}>
+      <div className="month-row herramientas-controls">
+        <label className="herramientas-field">
+          <span className="muted">Ventana (días)</span>
           <Edit
             kind="number"
             label="Ventana en días"
             value={state.settings.windowDays}
             onSave={(value) => save(() => api.patchSettings({ windowDays: value == null ? 30 : Math.round(Number(value)) }))}
           />
-        </span>
+        </label>
       </div>
 
       <section className="ops-strip ops-strip-compact" aria-label="Ventanas de pago">
