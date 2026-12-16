@@ -2,7 +2,7 @@
  * Client-side model + CRUD for GitHub Pages (static hosting).
  * Same finance math as the Node server; persists in localStorage.
  */
-import seed from "../server/seed-data.json";
+import seed from "../server/seed-data.json" with { type: "json" };
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 
 const STORAGE_KEY = "panel-financiero-model-v1";
