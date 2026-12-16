@@ -10,6 +10,7 @@ function codespaceAllowedHosts() {
 }
 
 export default defineConfig({
+  base: process.env.VITE_BASE || "/",
   plugins: [react()],
   server: {
     host: true,

@@ -1,0 +1,501 @@
+/**
+ * Client-side model + CRUD for GitHub Pages (static hosting).
+ * Same finance math as the Node server; persists in localStorage.
+ */
+import seed from "../server/seed-data.json";
+import { compute, monthLabel } from "../server/finance.js";
+
+const STORAGE_KEY = "panel-financiero-model-v1";
+const HOUSEHOLD_ID = 1;
+
+const SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
+const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
+const BUDGET_GROUPS = new Set(["fijo", "variable", "ahorro", "deuda"]);
+
+function fail(message) {
+  throw new Error(message);
+}
+
+function isEmpty(value) {
+  return value == null || value === "";
+}
+
+function optionalNumber(value) {
+  if (isEmpty(value)) return null;
+  let text = String(value).trim().replace(/\s/g, "");
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) text = text.replace(/,/g, "");
+  else text = text.replace(",", ".");
+  const number = Number(text);
+  if (!Number.isFinite(number)) fail("Número no válido");
+  return number;
+}
+
+function optionalText(value) {
+  if (isEmpty(value)) return null;
+  return String(value);
+}
+
+function optionalDate(value) {
+  if (isEmpty(value)) return null;
+  const text = String(value).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) fail("Fecha no válida");
+  return text;
+}
+
+function optionalDay(value) {
+  if (isEmpty(value)) return null;
+  const day = Number(value);
+  if (!Number.isInteger(day) || day < 1 || day > 31) fail("El día tiene que estar entre 1 y 31");
+  return day;
+}
+
+function nextId(rows) {
+  let max = 0;
+  for (const row of rows) {
+    if (row.id > max) max = row.id;
+  }
+  return max + 1;
+}
+
+function seedToModel(data) {
+  const household = { id: HOUSEHOLD_ID, name: data.settings.householdName || "Mi hogar" };
+  const settings = {
+    monthChoice: data.settings.monthChoice || "AUTO",
+    extraPayment: data.settings.extraPayment ?? null,
+    strategy: data.settings.strategy || "Avalancha",
+    windowDays: data.settings.windowDays || 30,
+    emergencyFund: data.settings.emergencyFund ?? null,
+  };
+  const categories = data.categories.map((category, index) => ({
+    id: index + 1,
+    group: category.group,
+    name: category.name,
+    sortOrder: category.sortOrder,
+  }));
+  const debts = data.debts.map((debt, index) => ({
+    id: index + 1,
+    name: debt.name,
+    debtType: debt.debtType ?? null,
+    originalBalance: debt.originalBalance ?? null,
+    currentBalance: debt.currentBalance ?? null,
+    apr: debt.apr ?? null,
+    minPayment: debt.minPayment ?? null,
+    dueDay: debt.dueDay ?? null,
+    status: debt.status ?? null,
+    notes: debt.notes ?? null,
+    inCollection: debt.inCollection ?? null,
+    collector: debt.collector ?? null,
+    collectionDate: debt.collectionDate ?? null,
+    settlementOffer: debt.settlementOffer ?? null,
+    settlementDeadline: debt.settlementDeadline ?? null,
+    decision: debt.decision ?? null,
+    sourceRow: debt.sourceRow,
+    sortOrder: debt.sortOrder,
+  }));
+  const budgetLines = data.budget.map((line, index) => ({
+    id: index + 1,
+    group: line.group,
+    name: line.name,
+    monthlyAmount: line.monthlyAmount ?? null,
+    dueDay: line.dueDay ?? null,
+    sortOrder: line.sortOrder,
+  }));
+  const months = data.months.map((month, index) => ({
+    id: index + 1,
+    label: month.label,
+    year: month.year,
+    month: month.month,
+    kind: month.kind,
+    sortOrder: month.sortOrder,
+  }));
+  const monthIds = new Map(months.map((month) => [month.label, month.id]));
+  const txns = data.transactions.map((txn, index) => ({
+    id: index + 1,
+    monthId: monthIds.get(txn.monthLabel),
+    week: txn.week,
+    section: txn.section,
+    name: txn.name ?? null,
+    date: txn.date ?? null,
+    amount: txn.amount ?? null,
+    notes: txn.notes ?? null,
+    paid: txn.paid ? 1 : null,
+    method: txn.method ?? null,
+    sortOrder: txn.sortOrder,
+  }));
+  const manualPayments = data.manualPayments.map((payment, index) => ({
+    id: index + 1,
+    debtName: payment.debtName ?? null,
+    date: payment.date ?? null,
+    amount: payment.amount ?? null,
+    notes: payment.notes ?? null,
+    sortOrder: index + 1,
+  }));
+  return { household, settings, categories, debts, budgetLines, months, txns, manualPayments };
+}
+
+function clone(value) {
+  return structuredClone(value);
+}
+
+function loadModel() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.household && parsed?.settings && Array.isArray(parsed?.debts)) return parsed;
+    }
+  } catch {
+    // Fall through to seed.
+  }
+  const model = seedToModel(seed);
+  persist(model);
+  return model;
+}
+
+function persist(model) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(model));
+}
+
+function statePayload(model, extra = {}) {
+  const state = compute(model, new Date());
+  return {
+    ...state,
+    household: model.household,
+    settings: model.settings,
+    manualPayments: model.manualPayments,
+    ...extra,
+  };
+}
+
+function renameUses(model, oldName, newName, { section = null } = {}) {
+  if (!oldName || oldName === newName) return;
+  if (section) {
+    for (const txn of model.txns) {
+      if (txn.section === section && txn.name === oldName) txn.name = newName;
+    }
+    for (const line of model.budgetLines) {
+      if (line.group === section && line.name === oldName) line.name = newName;
+    }
+    return;
+  }
+  for (const txn of model.txns) {
+    if (txn.name === oldName) txn.name = newName;
+  }
+  for (const payment of model.manualPayments) {
+    if (payment.debtName === oldName) payment.debtName = newName;
+  }
+  for (const line of model.budgetLines) {
+    if (line.name === oldName) line.name = newName;
+  }
+  for (const category of model.categories) {
+    if (category.name === oldName) category.name = newName;
+  }
+}
+
+function mutate(fn) {
+  const model = loadModel();
+  const result = fn(model);
+  persist(model);
+  return result ?? statePayload(model);
+}
+
+export const clientApi = {
+  isClientStore: true,
+
+  exportModel() {
+    return clone(loadModel());
+  },
+
+  resetToSeed() {
+    const model = seedToModel(seed);
+    persist(model);
+    return statePayload(model);
+  },
+
+  state() {
+    return Promise.resolve(statePayload(loadModel()));
+  },
+
+  patchSettings(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      if ("monthChoice" in body) {
+        let monthChoice = String(body.monthChoice || "AUTO");
+        if (monthChoice !== "AUTO") {
+          const month = model.months.find((row) => row.label === monthChoice && row.kind === "plan");
+          if (!month) fail("Ese mes no está en el plan");
+        }
+        model.settings.monthChoice = monthChoice;
+      }
+      if ("extraPayment" in body) {
+        const extra = optionalNumber(body.extraPayment);
+        if (extra != null && extra < 0) fail("El pago extra no puede ser negativo");
+        model.settings.extraPayment = extra;
+      }
+      if ("strategy" in body) {
+        if (!["Avalancha", "Bola de nieve"].includes(body.strategy)) fail("Estrategia no válida");
+        model.settings.strategy = body.strategy;
+      }
+      if ("windowDays" in body) {
+        const days = Number(body.windowDays);
+        if (!Number.isInteger(days) || days < 1 || days > 366) fail("La ventana tiene que estar entre 1 y 366 días");
+        model.settings.windowDays = days;
+      }
+      if ("emergencyFund" in body) {
+        const emergency = optionalNumber(body.emergencyFund);
+        if (emergency != null && emergency < 0) fail("El fondo no puede ser negativo");
+        model.settings.emergencyFund = emergency;
+      }
+      if ("householdName" in body) {
+        const name = String(body.householdName || "").trim();
+        if (!name) fail("El hogar necesita un nombre");
+        model.household.name = name;
+      }
+    }));
+  },
+
+  createDebt(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const name = String(body.name || "").trim();
+      if (!name) fail("Escribe el nombre de la deuda");
+      if (model.debts.some((debt) => debt.name === name)) fail("Ya existe una deuda con ese nombre");
+      const sourceRow = Math.max(17, ...model.debts.map((debt) => debt.sourceRow || 0)) + 1;
+      const sortOrder = Math.max(0, ...model.debts.map((debt) => debt.sortOrder || 0)) + 1;
+      model.debts.push({
+        id: nextId(model.debts),
+        name,
+        debtType: null,
+        originalBalance: null,
+        currentBalance: null,
+        apr: null,
+        minPayment: null,
+        dueDay: null,
+        status: null,
+        notes: null,
+        inCollection: null,
+        collector: null,
+        collectionDate: null,
+        settlementOffer: null,
+        settlementDeadline: null,
+        decision: null,
+        sourceRow,
+        sortOrder,
+      });
+    }));
+  },
+
+  patchDebt(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const debt = model.debts.find((row) => row.id === Number(id));
+      if (!debt) fail("No encontré esa deuda");
+      if ("name" in body) {
+        const name = String(body.name || "").trim();
+        if (!name) fail("El nombre no puede quedar vacío");
+        if (model.debts.some((row) => row.name === name && row.id !== debt.id)) fail("Ya existe una deuda con ese nombre");
+        if (name !== debt.name) renameUses(model, debt.name, name);
+        debt.name = name;
+      }
+      if ("debtType" in body) debt.debtType = optionalText(body.debtType);
+      if ("originalBalance" in body) debt.originalBalance = optionalNumber(body.originalBalance);
+      if ("currentBalance" in body) debt.currentBalance = optionalNumber(body.currentBalance);
+      if ("apr" in body) debt.apr = optionalNumber(body.apr);
+      if ("minPayment" in body) debt.minPayment = optionalNumber(body.minPayment);
+      if ("dueDay" in body) debt.dueDay = optionalDay(body.dueDay);
+      if ("status" in body) debt.status = optionalText(body.status);
+      if ("notes" in body) debt.notes = optionalText(body.notes);
+      if ("inCollection" in body) {
+        if (isEmpty(body.inCollection)) debt.inCollection = null;
+        else if (!["No", "Sí"].includes(body.inCollection)) fail("En colección usa Sí o No");
+        else debt.inCollection = body.inCollection;
+      }
+      if ("collector" in body) debt.collector = optionalText(body.collector);
+      if ("collectionDate" in body) debt.collectionDate = optionalDate(body.collectionDate);
+      if ("settlementOffer" in body) debt.settlementOffer = optionalNumber(body.settlementOffer);
+      if ("settlementDeadline" in body) debt.settlementDeadline = optionalDate(body.settlementDeadline);
+      if ("decision" in body) debt.decision = optionalText(body.decision);
+    }));
+  },
+
+  deleteDebt(id) {
+    return Promise.resolve(mutate((model) => {
+      model.debts = model.debts.filter((debt) => debt.id !== Number(id));
+    }));
+  },
+
+  createCategory(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const group = body.group;
+      const name = String(body.name || "").trim();
+      if (!GROUPS.has(group)) fail("Grupo de categoría no válido");
+      if (!name) fail("Escribe el nombre");
+      if (model.categories.some((category) => category.group === group && category.name === name)) fail("Esa categoría ya existe");
+      const sortOrder = Math.max(0, ...model.categories.filter((category) => category.group === group).map((category) => category.sortOrder || 0)) + 1;
+      model.categories.push({ id: nextId(model.categories), group, name, sortOrder });
+    }));
+  },
+
+  patchCategory(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const category = model.categories.find((row) => row.id === Number(id));
+      if (!category) fail("No encontré esa categoría");
+      const name = String(body.name || "").trim();
+      if (!name) fail("El nombre no puede quedar vacío");
+      if (name !== category.name) {
+        if (model.categories.some((row) => row.group === category.group && row.name === name && row.id !== category.id)) {
+          fail("Esa categoría ya existe");
+        }
+        if (category.group === "metodo") {
+          for (const txn of model.txns) {
+            if (txn.method === category.name) txn.method = name;
+          }
+        } else {
+          renameUses(model, category.name, name, { section: category.group });
+        }
+      }
+      category.name = name;
+    }));
+  },
+
+  deleteCategory(id) {
+    return Promise.resolve(mutate((model) => {
+      model.categories = model.categories.filter((category) => category.id !== Number(id));
+    }));
+  },
+
+  createBudget(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const group = body.group;
+      const name = String(body.name || "").trim();
+      if (!BUDGET_GROUPS.has(group)) fail("Grupo de presupuesto no válido");
+      if (!name) fail("Escribe la categoría");
+      const sortOrder = Math.max(0, ...model.budgetLines.filter((line) => line.group === group).map((line) => line.sortOrder || 0)) + 1;
+      model.budgetLines.push({
+        id: nextId(model.budgetLines),
+        group,
+        name,
+        monthlyAmount: optionalNumber(body.monthlyAmount),
+        dueDay: group === "fijo" ? optionalDay(body.dueDay) : null,
+        sortOrder,
+      });
+    }));
+  },
+
+  patchBudget(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const line = model.budgetLines.find((row) => row.id === Number(id));
+      if (!line) fail("No encontré esa línea");
+      const name = "name" in body ? String(body.name || "").trim() : line.name;
+      if (!name) fail("La categoría no puede quedar vacía");
+      line.name = name;
+      if ("monthlyAmount" in body) line.monthlyAmount = optionalNumber(body.monthlyAmount);
+      if (line.group === "fijo" && "dueDay" in body) line.dueDay = optionalDay(body.dueDay);
+    }));
+  },
+
+  deleteBudget(id) {
+    return Promise.resolve(mutate((model) => {
+      model.budgetLines = model.budgetLines.filter((line) => line.id !== Number(id));
+    }));
+  },
+
+  createMonth(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const year = Number(body.year);
+      const month = Number(body.month);
+      const kind = body.kind === "history" ? "history" : "plan";
+      if (!Number.isInteger(year) || year < 2000 || year > 2100) fail("Año no válido");
+      if (!Number.isInteger(month) || month < 1 || month > 12) fail("Mes no válido");
+      const label = kind === "history" ? `Hist ${monthLabel(year, month)}` : monthLabel(year, month);
+      if (model.months.some((row) => row.label === label)) fail("Ese mes ya existe");
+      const sortOrder = year * 100 + month + (kind === "history" ? 100000 : 0);
+      const created = { id: nextId(model.months), label, year, month, kind, sortOrder };
+      model.months.push(created);
+      return statePayload(model, { createdMonthId: created.id });
+    }));
+  },
+
+  deleteMonth(id) {
+    return Promise.resolve(mutate((model) => {
+      const monthId = Number(id);
+      model.txns = model.txns.filter((txn) => txn.monthId !== monthId);
+      model.months = model.months.filter((month) => month.id !== monthId);
+    }));
+  },
+
+  createTxn(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const monthId = Number(body.monthId);
+      const week = Number(body.week);
+      const section = body.section;
+      if (!model.months.some((month) => month.id === monthId)) fail("Mes no válido");
+      if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+      if (!SECTIONS.has(section)) fail("Sección no válida");
+      const sortOrder = Math.max(0, ...model.txns.filter((txn) => txn.monthId === monthId && txn.week === week && txn.section === section).map((txn) => txn.sortOrder || 0)) + 1;
+      model.txns.push({
+        id: nextId(model.txns),
+        monthId,
+        week,
+        section,
+        name: optionalText(body.name),
+        date: optionalDate(body.date),
+        amount: optionalNumber(body.amount),
+        notes: optionalText(body.notes),
+        paid: body.paid ? 1 : null,
+        method: optionalText(body.method),
+        sortOrder,
+      });
+    }));
+  },
+
+  patchTxn(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const txn = model.txns.find((row) => row.id === Number(id));
+      if (!txn) fail("No encontré ese movimiento");
+      const week = "week" in body ? Number(body.week) : txn.week;
+      if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+      txn.week = week;
+      if ("name" in body) txn.name = optionalText(body.name);
+      if ("date" in body) txn.date = optionalDate(body.date);
+      if ("amount" in body) txn.amount = optionalNumber(body.amount);
+      if ("notes" in body) txn.notes = optionalText(body.notes);
+      if ("paid" in body) txn.paid = body.paid ? 1 : null;
+      if ("method" in body) txn.method = optionalText(body.method);
+    }));
+  },
+
+  deleteTxn(id) {
+    return Promise.resolve(mutate((model) => {
+      model.txns = model.txns.filter((txn) => txn.id !== Number(id));
+    }));
+  },
+
+  createPayment(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const sortOrder = Math.max(0, ...model.manualPayments.map((payment) => payment.sortOrder || 0)) + 1;
+      model.manualPayments.push({
+        id: nextId(model.manualPayments),
+        debtName: optionalText(body.debtName),
+        date: optionalDate(body.date),
+        amount: optionalNumber(body.amount),
+        notes: optionalText(body.notes),
+        sortOrder,
+      });
+    }));
+  },
+
+  patchPayment(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const payment = model.manualPayments.find((row) => row.id === Number(id));
+      if (!payment) fail("No encontré ese pago");
+      if ("debtName" in body) payment.debtName = optionalText(body.debtName);
+      if ("date" in body) payment.date = optionalDate(body.date);
+      if ("amount" in body) payment.amount = optionalNumber(body.amount);
+      if ("notes" in body) payment.notes = optionalText(body.notes);
+    }));
+  },
+
+  deletePayment(id) {
+    return Promise.resolve(mutate((model) => {
+      model.manualPayments = model.manualPayments.filter((payment) => payment.id !== Number(id));
+    }));
+  },
+};

@@ -10,22 +10,25 @@ Web app for Axcel’s Excel workbook. Yellow fields are editable in the browser;
 
 ---
 
-## Página de GitHub Pages / GitHub Pages landing
+## GitHub Pages (panel completo / full panel)
 
-Hay una **landing estática** en `docs/` (no es la app completa):
+Tras activar Pages, la URL típica es:
 
-- Tras activar Pages (Actions): típ. `https://axcelsosa15.github.io/panel-financiero/`
-- Incluye el botón **Abrir en Codespaces** y explica por qué `github.io` no puede correr el panel con CRUD.
+**https://axcelsosa15.github.io/panel-financiero/**
 
-**Activar una vez / Enable once:** repo → **Settings → Pages → Build and deployment → Source: GitHub Actions**. El workflow `.github/workflows/pages.yml` publica `docs/` al hacer push a `main` (o con *workflow_dispatch*).
+Ahí se abre el **panel completo** (Resumen, Detalle, Mes, Deudas, Presupuesto, Categorías, Próximos, Simulador, Anual, Cómo usar):
 
-> **Limitación / Limitation:** GitHub Pages solo sirve HTML estático. Esta app necesita **Node + SQLite** (`data/panel.db`) con API de lectura/escritura. Un demo estático de la UI contra JSON sería engañoso (los campos amarillos y el CRUD fallarían). Para **CRUD completo en una URL `*.github.io`** hace falta un backend hospedado aparte — dilo si quieres ese camino.
+- Primera visita: semilla del libro (`server/seed-data.json`) — total pagado **$845**, libre de deudas **Jun-2029**
+- Campos amarillos editables; los cambios se guardan en **localStorage** de ese navegador
+- Sin auth y sin servidor Node en Pages (la lógica de `finance.js` corre en el cliente)
+
+**Activar una vez / Enable once:** repo → **Settings → Pages → Build and deployment → Source: GitHub Actions**. El workflow `.github/workflows/pages.yml` hace `npm run build:pages` (base `/panel-financiero/`) y publica `dist/` al hacer push a `main` (o *workflow_dispatch*). Si la URL sigue en 404, falta ese paso o la aprobación del environment `github-pages`.
 
 ---
 
-## Abrir en GitHub Codespaces (app completa / full app)
+## Abrir en GitHub Codespaces (Node + SQLite)
 
-1. Usa el badge de arriba, la landing de Pages, o en el repo: **Code → Codespaces → Create codespace on `main`**.  
+1. Usa el badge de arriba o en el repo: **Code → Codespaces → Create codespace on `main`**.  
 2. Espera a que termine `postCreateCommand` (`npm ci`). Node 22; puertos **5173** y **8787**.  
 3. En la terminal del codespace:
 
@@ -74,25 +77,36 @@ Abre http://127.0.0.1:8787
 
 Si la carpeta `dist` ya está generada, puedes omitir `npm run build` y usar solo `npm ci` + `npm start`.
 
+### Build estático para Pages / Static Pages build
+
+```bash
+npm run build:pages
+```
+
+Genera `dist/` con `base` `/panel-financiero/` y almacén cliente (`VITE_CLIENT_STORE=1`).
+
 ---
 
 ## Comprobar los datos del libro / Verify seed data
 
 ```bash
 npm test
+npm run test:client
 ```
 
-La prueba usa el 16 de diciembre de 2026 y tiene que dar:
+Las pruebas usan el 16 de diciembre de 2026 y tienen que dar:
 
 - total pagado histórico: $845
 - libre de deudas con avalancha: Jun-2029
 
-Para volver a esa semilla, detén la app, borra `data/panel.db` y vuelve a arrancar. / To reset to the seed, stop the app, delete `data/panel.db`, and start again.
+`npm test` usa SQLite. `npm run test:client` usa la misma semilla en memoria (camino de GitHub Pages).
 
-Desde Cómo usar se descarga Excel o JSON. También en `/api/export.xlsx` y `/api/export.json`.
+Para volver a esa semilla en local: detén la app, borra `data/panel.db` y vuelve a arrancar. En Pages: **Cómo usar → Restaurar semilla** (o borra el localStorage del sitio).
+
+Desde Cómo usar se descarga Excel o JSON.
 
 ---
 
 ## Privacidad / Privacy
 
-El seed incluye un snapshot financiero de ejemplo. No publiques la app (API abierta) en internet sin auth. / The seed includes a sample finance snapshot. Do not expose the open API on the public internet without auth.
+El seed público en Pages es un snapshot de demostración del libro (no un hogar vacío). Los cambios quedan solo en el navegador del visitante. La API Node local no lleva auth: no la expongas en internet abierta.

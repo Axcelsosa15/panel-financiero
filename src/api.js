@@ -1,3 +1,7 @@
+import { clientApi } from "./clientStore";
+
+const useClientStore = import.meta.env.VITE_CLIENT_STORE === "1";
+
 async function request(url, options = {}) {
   const response = await fetch(url, {
     ...options,
@@ -17,7 +21,8 @@ async function request(url, options = {}) {
   return data;
 }
 
-export const api = {
+const serverApi = {
+  isClientStore: false,
   state: () => request("/api/state"),
   patchSettings: (body) => request("/api/settings", { method: "PATCH", body }),
   createDebt: (body) => request("/api/debts", { method: "POST", body }),
@@ -38,3 +43,6 @@ export const api = {
   patchPayment: (id, body) => request(`/api/payments/${id}`, { method: "PATCH", body }),
   deletePayment: (id) => request(`/api/payments/${id}`, { method: "DELETE" }),
 };
+
+export const api = useClientStore ? clientApi : serverApi;
+export const isClientStore = useClientStore;
