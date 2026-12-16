@@ -81,6 +81,17 @@ export function openDb(file = process.env.DB_PATH || defaultPath) {
       notes TEXT,
       paid INTEGER,
       method TEXT,
+      sort_order INTEGER NOT NULL,
+      account_id INTEGER,
+      transfer_group_id INTEGER,
+      transfer_leg TEXT
+    );
+    CREATE TABLE IF NOT EXISTS account (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'otro',
+      opening_balance REAL,
       sort_order INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS manual_payment (
@@ -93,8 +104,16 @@ export function openDb(file = process.env.DB_PATH || defaultPath) {
       sort_order INTEGER NOT NULL
     );
   `);
+  migrateSchema(db);
   seedIfEmpty(db);
   return db;
+}
+
+function migrateSchema(db) {
+  const txnCols = new Set(db.prepare("PRAGMA table_info(txn)").all().map((column) => column.name));
+  if (!txnCols.has("account_id")) db.exec("ALTER TABLE txn ADD COLUMN account_id INTEGER");
+  if (!txnCols.has("transfer_group_id")) db.exec("ALTER TABLE txn ADD COLUMN transfer_group_id INTEGER");
+  if (!txnCols.has("transfer_leg")) db.exec("ALTER TABLE txn ADD COLUMN transfer_leg TEXT");
 }
 
 function seedIfEmpty(db) {
@@ -181,7 +200,10 @@ export function loadModel(db, householdId = 1) {
       id: row.id, group: row.grp, name: row.name, monthlyAmount: row.monthlyAmount, dueDay: row.dueDay, sortOrder: row.sortOrder,
     })),
     months: db.prepare(`SELECT id, label, year, month, kind, sort_order AS sortOrder FROM month WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
-    txns: db.prepare(`SELECT id, month_id AS monthId, week, section, name, txn_date AS date, amount, notes, paid, method, sort_order AS sortOrder
+    accounts: db.prepare(`SELECT id, name, kind, opening_balance AS openingBalance, sort_order AS sortOrder
+      FROM account WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
+    txns: db.prepare(`SELECT id, month_id AS monthId, week, section, name, txn_date AS date, amount, notes, paid, method, sort_order AS sortOrder,
+      account_id AS accountId, transfer_group_id AS transferGroupId, transfer_leg AS transferLeg
       FROM txn WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
     manualPayments: db.prepare(`SELECT id, debt_name AS debtName, pay_date AS date, amount, notes, sort_order AS sortOrder
       FROM manual_payment WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
