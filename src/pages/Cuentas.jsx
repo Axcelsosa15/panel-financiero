@@ -28,25 +28,54 @@ export default function Cuentas({ state, save }) {
   const [monthId, setMonthId] = useState(String(defaultMonthId));
   const [notes, setNotes] = useState("");
 
-  return (
-    <main>
-      <h1>Cuentas</h1>
-      <p className="sub">
-        Saldos líquidos por cuenta. Una transferencia mueve dinero entre cuentas y <strong>no cuenta como ingreso ni gasto</strong>.
-        La cuenta en un movimiento es opcional.
-      </p>
+  const kindCounts = KINDS.map(([value, label]) => ({
+    value,
+    label,
+    count: accounts.filter((account) => (account.kind || "otro") === value).length,
+  })).filter((row) => row.count > 0);
+  const without = state.accounts?.withoutAccount ?? 0;
 
-      <section className="stats" aria-label="Totales de cuentas">
-        <article className="kpi">
-          <div className="label">Líquido total</div>
-          <div className="value">{money(state.accounts?.totalLiquid ?? 0)}</div>
-          <p className="sub">{accounts.length} cuenta(s)</p>
+  return (
+    <main className="tower cuentas-tower">
+      <header className="tower-head">
+        <div>
+          <p className="tower-eyebrow">Patrimonio · torre</p>
+          <h1>Cuentas</h1>
+        </div>
+        <p className="sub tower-brief">
+          Saldos líquidos por cuenta. Una transferencia mueve dinero entre cuentas y <strong>no cuenta como ingreso ni gasto</strong>.
+          La cuenta en un movimiento es opcional.
+        </p>
+      </header>
+
+      <section className="ops-strip ops-strip-compact" aria-label="Totales de cuentas">
+        <article className="ops-cell">
+          <div className="ops-label">Líquido total</div>
+          <div className="ops-value">{money(state.accounts?.totalLiquid ?? 0)}</div>
+          <div className="ops-meta">{accounts.length} cuenta(s)</div>
         </article>
-        <article className="kpi">
-          <div className="label">Sin cuenta asignada</div>
-          <div className="value">{state.accounts?.withoutAccount ?? 0}</div>
-          <p className="sub">Movimientos con monto (no transferencias)</p>
+        <article className={`ops-cell ${without ? "ops-warn" : ""}`}>
+          <div className="ops-label">Sin cuenta</div>
+          <div className="ops-value">{without}</div>
+          <div className="ops-meta">Movimientos con monto</div>
         </article>
+        <article className="ops-cell">
+          <div className="ops-label">Transferencias</div>
+          <div className="ops-value">{transfers.length}</div>
+          <div className="ops-meta">No suman al flujo</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Tipos activos</div>
+          <div className="ops-value">{kindCounts.length}</div>
+          <div className="ops-meta">{kindCounts.map((row) => row.label).join(" · ") || "—"}</div>
+        </article>
+      </section>
+
+      <section className="traffic-board" aria-label="Estado de cuentas">
+        {kindCounts.map((row) => (
+          <span className="traffic-chip" key={row.value}>{row.label} {row.count}</span>
+        ))}
+        <span className={`traffic-chip ${without ? "traffic-warn" : "traffic-ok"}`}>Sin cuenta {without}</span>
       </section>
 
       <h2>Tus cuentas</h2>
