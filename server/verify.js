@@ -171,12 +171,22 @@ check("balance liquid", richBalance.balance.liquid, 1000);
 check("balance with inv", richBalance.balance.investments, 7000);
 check("balance net", richBalance.balance.netWorth, 1000 + 7000 - richBalance.debts.totalBalance);
 
+function cleanupTempDb() {
+  try {
+    db.close();
+  } catch {
+    // already closed
+  }
+  fs.rmSync(dbFile, { force: true });
+  fs.rmSync(`${dbFile}-wal`, { force: true });
+  fs.rmSync(`${dbFile}-shm`, { force: true });
+}
+
 if (failures.length) {
   console.error("\nFAILED");
   for (const failure of failures) console.error("  " + failure);
+  cleanupTempDb();
   process.exit(1);
 }
 console.log("\nAll checks passed");
-fs.rmSync(dbFile, { force: true });
-fs.rmSync(`${dbFile}-wal`, { force: true });
-fs.rmSync(`${dbFile}-shm`, { force: true });
+cleanupTempDb();
