@@ -148,43 +148,38 @@ export default function Mes({ state, save, route }) {
         <article className="ops-cell">
           <div className="ops-label">Ingreso</div>
           <div className="ops-value">{money(ledger.ingreso)}</div>
-          <div className="ops-meta">{flowTxns.length} movimiento(s)</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Fijos</div>
           <div className="ops-value">{money(ledger.fijo)}</div>
-          <div className="ops-meta">Gastos fijos</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Variables</div>
           <div className="ops-value">{money(ledger.variable)}</div>
-          <div className="ops-meta">Gastos variables</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Ahorro</div>
           <div className="ops-value">{money(ledger.ahorro)}</div>
-          <div className="ops-meta">Ledger del mes</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Deudas</div>
           <div className="ops-value">{money(ledger.deuda)}</div>
-          <div className="ops-meta">Pagos anotados</div>
         </article>
         <article className={`ops-cell ${ledger.flow >= 0 ? "ops-good" : "ops-warn"}`}>
           <div className="ops-label">Sobrante</div>
           <div className="ops-value">{money(ledger.flow)}</div>
-          <div className="ops-meta">Ingreso − salidas</div>
         </article>
       </section>
 
-      <section className="traffic-board" aria-label="Estado del libro">
-        <span className={`traffic-chip ${ledger.flow >= 0 ? "traffic-ok" : "traffic-warn"}`}>
-          Flujo {ledger.flow >= 0 ? "OK" : "alerta"}
-        </span>
-        <span className="traffic-chip">{current.kind === "history" ? "Historial" : "Plan"}</span>
-        <span className="traffic-chip">Semanas 4</span>
-        {filtering ? <span className="traffic-chip traffic-warn">Filtro activo</span> : null}
-      </section>
+      {filtering ? (
+        <p className="hint traffic-filter">
+          Filtro activo · {visible.length} de {flowTxns.length} movimiento(s).
+          {" "}
+          <button type="button" className="ghost" onClick={() => { setQuery(""); setSectionId("all"); }}>
+            Quitar filtros
+          </button>
+        </p>
+      ) : null}
 
       <LedgerTools
         query={query}
@@ -199,19 +194,11 @@ export default function Mes({ state, save, route }) {
         onBulkMarkPaid={bulkMarkPaid}
         canMarkPaid={canMarkPaid}
       />
-      {filtering ? (
-        <p className="hint">
-          Mostrando {visible.length} de {flowTxns.length} movimiento(s).
-          {" "}
-          <button type="button" className="ghost" onClick={() => { setQuery(""); setSectionId("all"); }}>
-            Quitar filtros
-          </button>
-        </p>
-      ) : null}
 
       {ledger.weeks.map((week) => {
         const weekVisible = visible.filter((txn) => txn.week === week.week);
         if (filtering && weekVisible.length === 0) return null;
+        const weekEmpty = weekVisible.length === 0;
         return (
           <section className="week" key={week.week}>
             <h3>
@@ -219,49 +206,98 @@ export default function Mes({ state, save, route }) {
               {" "}
               <span className="muted">· {fechaCorta(week.from)} – {fechaCorta(week.to)}</span>
             </h3>
-            {SECTIONS.map((section) => {
-              if (sectionId !== "all" && sectionId !== section.id) return null;
-              const rows = weekVisible.filter((txn) => txn.section === section.id);
-              const listId = `${section.id}-w${week.week}`;
-              if (filtering && rows.length === 0) return null;
-              return (
-                <div className="block" key={section.id}>
-                  <h4>{section.title}</h4>
-                  {rows.length === 0 ? <p className="hint">Sin movimientos. <button className="ghost" type="button" onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}>Agregar</button></p> : null}
-                  {rows.map((txn) => (
-                    <div className={section.id === "fijo" ? "txn fijo has-select" : "txn has-select"} key={txn.id}>
-                      <label className="txn-select check">
-                        <input
-                          type="checkbox"
-                          checked={selected.has(txn.id)}
-                          aria-label={`Seleccionar ${txn.name || section.title}`}
-                          onChange={() => setSelected((prev) => toggleId(prev, txn.id))}
-                        />
-                      </label>
-                      <Edit label={section.name} list={listId} placeholder={section.name} value={txn.name} onSave={(value) => save(() => api.patchTxn(txn.id, { name: value }))} />
-                      <input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} />
-                      <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
-                      {section.id === "fijo" ? (
-                        <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
-                      ) : null}
-                      <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
-                      <Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />
-                      {txn.control ? (
-                        <span className={txn.control.startsWith("Semana") ? "pill ok" : "pill warn"}>
-                          {txn.control}
-                        </span>
-                      ) : <span className="muted" />}
-                      {txn.control?.startsWith("Va en Semana") ? (
-                        <button className="ghost txn-action" type="button" onClick={() => save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}>Mover</button>
-                      ) : null}
-                      <button className="danger txn-action" type="button" onClick={() => { if (window.confirm("¿Quitar este movimiento?")) save(() => api.deleteTxn(txn.id)); }}>Quitar</button>
-                    </div>
-                  ))}
-                  {!filtering && rows.length > 0 ? <button className="ghost" type="button" onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}>Agregar</button> : null}
-                  <datalist id={listId}>{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
+            {weekEmpty && !filtering ? (
+              <div className="week-empty">
+                <p className="week-empty-copy">Semana vacía. Empieza por Ingresos.</p>
+                <div className="week-empty-actions">
+                  <button
+                    type="button"
+                    onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: "ingreso" }))}
+                  >
+                    Agregar ingreso
+                  </button>
+                  <a className="button ghost" href={`#/mes/${current.id}/semana/${week.week}`}>
+                    Abrir semana
+                  </a>
                 </div>
-              );
-            })}
+              </div>
+            ) : (
+              <>
+                {SECTIONS.map((section) => {
+                  if (sectionId !== "all" && sectionId !== section.id) return null;
+                  const rows = weekVisible.filter((txn) => txn.section === section.id);
+                  const listId = `${section.id}-w${week.week}`;
+                  if (rows.length === 0) return null;
+                  return (
+                    <div className="block" key={section.id}>
+                      <h4>{section.title}</h4>
+                      {rows.map((txn) => (
+                        <div className={section.id === "fijo" ? "txn fijo has-select" : "txn has-select"} key={txn.id}>
+                          <label className="txn-select check">
+                            <input
+                              type="checkbox"
+                              checked={selected.has(txn.id)}
+                              aria-label={`Seleccionar ${txn.name || section.title}`}
+                              onChange={() => setSelected((prev) => toggleId(prev, txn.id))}
+                            />
+                          </label>
+                          <Edit label={section.name} list={listId} placeholder={section.name} value={txn.name} onSave={(value) => save(() => api.patchTxn(txn.id, { name: value }))} />
+                          <input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} />
+                          <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
+                          {section.id === "fijo" ? (
+                            <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
+                          ) : null}
+                          <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
+                          <Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />
+                          {txn.control ? (
+                            <span className={txn.control.startsWith("Semana") ? "pill ok" : "pill warn"}>
+                              {txn.control}
+                            </span>
+                          ) : <span className="muted" />}
+                          {txn.control?.startsWith("Va en Semana") ? (
+                            <button className="ghost txn-action" type="button" onClick={() => save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}>Mover</button>
+                          ) : null}
+                          <button
+                            className="danger txn-action"
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm("¿Quitar este movimiento?")) save(() => api.deleteTxn(txn.id));
+                            }}
+                          >
+                            Quitar
+                          </button>
+                        </div>
+                      ))}
+                      {!filtering ? (
+                        <button
+                          className="ghost"
+                          type="button"
+                          onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}
+                        >
+                          Agregar
+                        </button>
+                      ) : null}
+                      <datalist id={listId}>{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
+                    </div>
+                  );
+                })}
+                {!filtering && SECTIONS.some((section) => !weekVisible.some((txn) => txn.section === section.id)) ? (
+                  <p className="week-add">
+                    <span className="muted">Agregar:</span>
+                    {SECTIONS.filter((section) => !weekVisible.some((txn) => txn.section === section.id)).map((section) => (
+                      <button
+                        key={section.id}
+                        className="ghost"
+                        type="button"
+                        onClick={() => save(() => api.createTxn({ monthId: current.id, week: week.week, section: section.id }))}
+                      >
+                        {section.title}
+                      </button>
+                    ))}
+                  </p>
+                ) : null}
+              </>
+            )}
             {!filtering ? <p className="hint">Sobrante de la semana: {money(week.flow)}</p> : null}
           </section>
         );
