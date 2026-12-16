@@ -96,7 +96,7 @@ export default function Semana({ state, save, route }) {
           <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>
         </div>
         <p className="sub tower-brief">
-          {fechaCorta(week.from)} – {fechaCorta(week.to)} · Anota ingresos y gastos rápido. Las transferencias no entran en el sobrante.
+          {fechaCorta(week.from)} – {fechaCorta(week.to)} · sin transferencias en el sobrante
         </p>
       </header>
 
@@ -190,7 +190,7 @@ export default function Semana({ state, save, route }) {
         canMarkPaid={canMarkPaid}
       />
       {flowItems.length === 0 ? (
-        <p className="hint">Semana vacía. Empieza por un ingreso o un gasto variable arriba.</p>
+        <p className="hint">Semana vacía. Agrega un movimiento arriba.</p>
       ) : visible.length === 0 ? (
         <p className="hint">Ningún movimiento coincide con el filtro.</p>
       ) : (

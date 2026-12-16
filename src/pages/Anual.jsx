@@ -19,8 +19,7 @@ export default function Anual({ state }) {
           <h1>Resumen anual</h1>
         </div>
         <p className="sub tower-brief">
-          Solo entran los meses del plan. El historial (Sep y Oct 2026) se muestra aparte y no entra en totales, promedios ni tendencia.
-          Meses con datos: {annual.average.months}.
+          Solo meses del plan · {annual.average.months} con datos. Historial aparte.
         </p>
       </header>
 
@@ -116,14 +115,14 @@ export default function Anual({ state }) {
 
       <h2>Indicadores</h2>
       <section className="panel" style={{ padding: "4px 16px" }}>
-        <div className="metric"><span>Promedio mensual de ingreso (meses con datos)</span><b>{annual.average.months ? money(annual.average.ingreso) : "Sin datos"}</b></div>
-        <div className="metric"><span>Promedio de flujo neto</span><b>{annual.average.months ? money(annual.average.flow) : "Sin datos"}</b></div>
-        <div className="metric"><span>Tasa de ahorro promedio</span><b>{savingsRate}</b></div>
+        <div className="metric"><span>Ingreso avg</span><b>{annual.average.months ? money(annual.average.ingreso) : "Sin datos"}</b></div>
+        <div className="metric"><span>Flujo avg</span><b>{annual.average.months ? money(annual.average.flow) : "Sin datos"}</b></div>
+        <div className="metric"><span>Ahorro avg</span><b>{savingsRate}</b></div>
         <div className="metric"><span>Mejor mes</span><b>{annual.best || "—"}</b></div>
         <div className="metric"><span>Peor mes</span><b>{annual.worst || "—"}</b></div>
-        <div className="metric"><span>Meses con flujo negativo</span><b>{annual.negative}</b></div>
-        <div className="metric"><span>Pendiente del flujo</span><b>{annual.slope == null ? "Faltan datos" : money(annual.slope)}</b></div>
-        <div className="metric"><span>Pronóstico del mes siguiente</span><b>{annual.forecast == null ? "Faltan datos" : money(annual.forecast)}</b></div>
+        <div className="metric"><span>Flujo negativo</span><b>{annual.negative}</b></div>
+        <div className="metric"><span>Pendiente</span><b>{annual.slope == null ? "Faltan datos" : money(annual.slope)}</b></div>
+        <div className="metric"><span>Pronóstico próximo</span><b>{annual.forecast == null ? "Faltan datos" : money(annual.forecast)}</b></div>
       </section>
 
       <h2>Ingreso y flujo</h2>
@@ -133,7 +132,7 @@ export default function Anual({ state }) {
       </div>
 
       <h2>Historial anterior</h2>
-      <p className="hint">Estos meses no entran en el panel de 12 meses. Sus pagos sí cuentan en el total pagado de cada deuda.</p>
+      <p className="hint">Fuera del plan de 12 meses; los pagos sí suman al total pagado.</p>
       <div className="table-wrap">
         <table>
           <thead><tr><th>Mes</th><th>Ingreso</th><th>Gastado</th><th>Ahorro</th><th>Flujo</th></tr></thead>

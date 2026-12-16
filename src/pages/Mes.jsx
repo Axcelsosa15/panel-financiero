@@ -103,11 +103,11 @@ export default function Mes({ state, save, route }) {
           </select>
         </div>
         <p className="sub tower-brief">
-          Libro del mes: ingreso, fijos, variables, ahorro y pagos. Semana y Día se abren desde aquí.
+          Ingreso, fijos, variables, ahorro y pagos
         </p>
       </header>
       <DataLinks route={route || "/mes"} state={state} />
-      {current.kind === "history" ? <p className="hint">Historial: no entra en Resumen ni en el resumen anual, pero sus pagos sí cuentan en el total pagado de cada deuda.</p> : null}
+      {current.kind === "history" ? <p className="hint">Historial: fuera de Resumen/anual; los pagos sí suman.</p> : null}
 
       <nav className="month-row" aria-label="Vistas del mes">
         {[1, 2, 3, 4].map((num) => {

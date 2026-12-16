@@ -12,7 +12,7 @@ export const NAV_GROUPS = [
       ["/proximos", "Próximos pagos"],
       ["/anual", "Resumen anual"],
     ],
-    notes: ["Semana y Día se abren desde Mes (no van en el menú principal)."],
+    notes: ["Semana y Día se abren desde Mes."],
   },
   {
     id: "patrimonio",

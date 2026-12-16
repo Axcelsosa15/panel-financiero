@@ -46,8 +46,7 @@ export default function Proximos({ state, save }) {
           <h1>Próximos pagos</h1>
         </div>
         <p className="sub tower-brief">
-          Edita aquí los próximos: deudas (pago mínimo + día límite) y gastos fijos (monto + día de pago).
-          Hoy {fecha(state.today)}.
+          Deudas y fijos · hoy {fecha(state.today)}
         </p>
       </header>
 
@@ -98,8 +97,7 @@ export default function Proximos({ state, save }) {
 
       <h2>Agregar pago</h2>
       <p className="hint">
-        Crea un gasto fijo con día de pago. Aparece en la lista si cae dentro de la ventana.
-        Las deudas se agregan en <a href="#/deudas">Deudas</a>.
+        Gasto fijo + día · deudas en <a href="#/deudas">Deudas</a>
       </p>
       <form
         className="add-form"

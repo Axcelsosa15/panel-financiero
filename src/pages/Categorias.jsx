@@ -27,7 +27,7 @@ export default function Categorias({ state, save }) {
           <h1>Categorías</h1>
         </div>
         <p className="sub tower-brief">
-          Estos nombres alimentan las listas del mes y del presupuesto. Al renombrar, se actualizan los movimientos de ese grupo que usaban el nombre anterior.
+          Nombres para Mes y Presupuesto · renombrar actualiza movimientos
         </p>
       </header>
 
@@ -55,8 +55,8 @@ export default function Categorias({ state, save }) {
         <span className="traffic-chip">Deudas {debtNames}</span>
       </section>
 
-      <h2>Páginas del panel</h2>
-      <p className="hint">El menú está agrupado en Flujo, Patrimonio y Herramientas para encontrar cada pantalla más fácil.</p>
+      <h2>Páginas</h2>
+      <p className="hint">Flujo · Patrimonio · Herramientas</p>
       <div className="cols page-map">
         {NAV_GROUPS.map((group) => (
           <section className="col" key={group.id}>
@@ -81,7 +81,7 @@ export default function Categorias({ state, save }) {
         ))}
       </div>
       <h2>Pago de deuda</h2>
-      <p className="hint">Sale de la lista de deudas. Para cambiar un nombre, edítalo en Deudas.</p>
+      <p className="hint">Desde Deudas · edita el nombre allá.</p>
       <ul>
         {state.debts.rows.map((debt) => <li key={debt.id}>{debt.name}</li>)}
       </ul>
