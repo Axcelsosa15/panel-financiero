@@ -212,8 +212,7 @@ export default function Balance({ state }) {
 
       {annualRows.length > 1 ? (
         <section className="chart-card balance-chart" aria-label="Flujo anual">
-          <h2 className="composition-title">Flujo del plan (meses)</h2>
-          <p className="hint">Flujo y acumulado del plan (sin snapshots de patrimonio).</p>
+          <h2 className="composition-title">Flujo del plan</h2>
           <LineChart series={flowSeries} labels={flowLabels} labelEvery={Math.max(1, Math.ceil(flowLabels.length / 8))} />
           <Legend series={flowSeries} />
         </section>
@@ -221,11 +220,12 @@ export default function Balance({ state }) {
 
       {debtSeries.length ? (
         <section className="chart-card balance-chart" aria-label="Trayectoria de deudas">
-          <h2 className="composition-title">Trayectoria de deudas (24 meses)</h2>
-          <p className="hint">
-            Igual que <a href="#/simulador">Simulador</a>
-            {state.simulator?.freeLabel ? ` · libre ~ ${state.simulator.freeLabel}` : ""}
-          </p>
+          <h2 className="composition-title">
+            Deudas · 24 meses
+            {state.simulator?.freeLabel ? (
+              <span className="muted"> · libre ~ {state.simulator.freeLabel}</span>
+            ) : null}
+          </h2>
           <LineChart
             series={debtSeries}
             labels={debtChart.map((point) => point.month)}
@@ -329,11 +329,11 @@ export default function Balance({ state }) {
         </>
       )}
 
-      <h2>Equity · posiciones</h2>
+      <h2>Posiciones</h2>
       {investments.length === 0 ? (
         <EmptyState
           title="Sin posiciones"
-          body="Edita MTM en Equity (no es ingreso del mes)."
+          body="Edita MTM en Equity."
           actionHref="#/equity"
           actionLabel="Ir a Equity"
         />

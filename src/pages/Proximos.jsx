@@ -95,9 +95,9 @@ export default function Proximos({ state, save }) {
         <span className="traffic-chip">15d · {upcoming.count15}</span>
       </section>
 
-      <h2>Agregar pago</h2>
+      <h2>Agregar</h2>
       <p className="hint">
-        Gasto fijo + día · deudas en <a href="#/deudas">Deudas</a>
+        Fijo + día · deudas en <a href="#/deudas">Deudas</a>
       </p>
       <form
         className="add-form"
@@ -147,7 +147,7 @@ export default function Proximos({ state, save }) {
         ))}
       </datalist>
 
-      <h2>Calendario de pagos</h2>
+      <h2>Calendario</h2>
       <div className="table-wrap table-cards">
         <table>
           <thead>
@@ -169,7 +169,7 @@ export default function Proximos({ state, save }) {
                 <td colSpan={9}>
                   <EmptyState
                     title="Sin próximos"
-                    body="Gasto fijo arriba, o día límite en Deudas / Presupuesto."
+                    body="Fijo arriba, o día en Deudas."
                     actionHref="#/deudas"
                     actionLabel="Ir a Deudas"
                     secondaryHref="#/presupuesto"

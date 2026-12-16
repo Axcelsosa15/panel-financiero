@@ -26,9 +26,7 @@ export default function Categorias({ state, save }) {
           <p className="tower-eyebrow">Herramientas · torre</p>
           <h1>Categorías</h1>
         </div>
-        <p className="sub tower-brief">
-          Nombres para Mes y Presupuesto · renombrar actualiza movimientos
-        </p>
+        <p className="sub tower-brief">Listas de Mes y Presupuesto</p>
       </header>
 
       <section className="ops-strip" aria-label="Conteo de categorías">
@@ -56,32 +54,27 @@ export default function Categorias({ state, save }) {
       </section>
 
       <h2>Páginas</h2>
-      <p className="hint">Flujo · Patrimonio · Herramientas</p>
       <div className="cols page-map">
         {NAV_GROUPS.map((group) => (
           <section className="col" key={group.id}>
             <h3>{group.title}</h3>
-            <p className="hint" style={{ marginTop: 0 }}>{group.blurb}</p>
             <ul className="page-map-list">
               {group.links.map(([href, label]) => (
                 <li key={href}><a href={`#${href}`}>{label}</a></li>
               ))}
             </ul>
-            {group.notes?.map((note) => (
-              <p className="hint" key={note}>{note}</p>
-            ))}
           </section>
         ))}
       </div>
 
-      <h2>Nombres para el ledger</h2>
+      <h2>Nombres</h2>
       <div className="cols">
         {GROUPS.map(([group, title]) => (
           <Column key={group} group={group} title={title} state={state} save={save} />
         ))}
       </div>
       <h2>Pago de deuda</h2>
-      <p className="hint">Desde Deudas · edita el nombre allá.</p>
+      <p className="hint">Editar en Deudas</p>
       <ul>
         {state.debts.rows.map((debt) => <li key={debt.id}>{debt.name}</li>)}
       </ul>

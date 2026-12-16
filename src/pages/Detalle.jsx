@@ -66,36 +66,21 @@ export default function Detalle({ state, save }) {
         <span className="traffic-chip">Días {k.elapsed}/{k.elapsed + k.remaining}</span>
       </section>
 
-      <h2>Métricas</h2>
-      <section className="panel" style={{ padding: "4px 16px" }}>
-        <Metric label="Ingreso" value={money(dash.income)} />
-        <Metric label="Fijos" value={money(dash.fixed)} />
-        <Metric label="Variables" value={money(dash.variable)} />
-        <Metric label="Ahorro" value={money(dash.savings)} />
-        <Metric label="Pago a deudas" value={money(dash.debtPaid)} />
-        <Metric label="Flujo neto" value={money(dash.flow)} />
-        <Metric label="Deuda pendiente" value={money(dash.totalBalance)} />
-        <Metric label="Mínimo mensual" value={money(dash.totalMin)} />
-        <Metric label="APR ponderado" value={pct(dash.weightedApr, 1)} />
-        <Metric label="Interés / mes" value={money(dash.interestMonth)} />
-        <Metric label="Mínimo ÷ ingreso" value={dash.income ? pct(dash.totalMin / dash.income, 1) : "0%"} />
-        <Metric label="En colección" value={String(state.debts.collections.count)} />
-        <Metric label="Deuda en colección" value={money(state.debts.collections.balance)} />
-      </section>
-
       <h2>Sugerencias</h2>
       {state.suggestions.map((text) => (
         <p key={text} className={text.startsWith("Tus números") ? "suggest good" : "suggest"}>{text}</p>
       ))}
 
-      <h2>Indicadores</h2>
+      <h2>Ratios</h2>
       <section className="panel" style={{ padding: "4px 16px" }}>
-        <Metric label="Tasa de ahorro" value={pct(k.savingsRate, 1)} />
+        <Metric label="Ahorro %" value={pct(k.savingsRate, 1)} />
         <Metric label="Deudas ÷ ingreso" value={pct(k.debtPayRate, 1)} />
-        <Metric label="Mínimos ÷ ingreso avg" value={k.minVsAverageIncome == null ? "Sin datos" : pct(k.minVsAverageIncome, 1)} />
+        <Metric label="Mín ÷ ingreso avg" value={k.minVsAverageIncome == null ? "Sin datos" : pct(k.minVsAverageIncome, 1)} />
         <Metric label="Deuda ÷ ingreso anual" value={k.debtVsAnnualIncome == null ? "Sin datos" : pct(k.debtVsAnnualIncome, 1)} />
+        <Metric label="Mín ÷ ingreso" value={dash.income ? pct(dash.totalMin / dash.income, 1) : "0%"} />
+        <Metric label="Colección" value={`${state.debts.collections.count} · ${money(state.debts.collections.balance)}`} />
         <div className="metric">
-          <span>Fondo de emergencia</span>
+          <span>Fondo emergencia</span>
           <span style={{ width: 160 }}>
             <Edit
               kind="number"
@@ -106,18 +91,14 @@ export default function Detalle({ state, save }) {
             />
           </span>
         </div>
-        <Metric label="Gasto mensual avg" value={state.annual.average.months ? money(k.averageSpend) : "Sin datos"} />
         <Metric label="Meses de fondo" value={k.emergencyMonths == null ? "Sin fondo" : String(Math.round(k.emergencyMonths * 10) / 10)} />
-        <Metric label="Días del mes" value={`${k.elapsed} / ${k.remaining}`} />
-        <Metric label="Gasto diario avg" value={money(k.dailySpend)} />
-        <Metric label="Presupuesto" value={money(k.budgetTotal)} />
-        <Metric label="Presupuesto restante" value={money(k.budgetLeft)} />
-        <Metric label="Gasto/día (presupuesto)" value={k.dailyBudget == null ? (k.remaining <= 0 ? "Mes cerrado" : "Llena el presupuesto") : money(k.dailyBudget)} />
+        <Metric label="Gasto/día" value={money(k.dailySpend)} />
+        <Metric label="Presupuesto queda" value={money(k.budgetLeft)} />
+        <Metric label="Gasto/día plan" value={k.dailyBudget == null ? (k.remaining <= 0 ? "Mes cerrado" : "Sin plan") : money(k.dailyBudget)} />
         <Metric label="Libre / día" value={k.dailyFree == null ? "Mes cerrado" : money(k.dailyFree)} />
-        <Metric label="Libre de deudas" value={dash.freeLabel} />
       </section>
 
-      <h2>Tendencia mensual</h2>
+      <h2>Tendencia</h2>
       <div className="table-wrap">
         <table>
           <thead>
@@ -140,7 +121,7 @@ export default function Detalle({ state, save }) {
           </tbody>
         </table>
       </div>
-      <p className="hint">Libre con pagos de este mes: {formatPayoff(state.debts.rows.some((debt) => typeof debt.monthsToPayoff === "number") ? Math.max(...state.debts.rows.filter((debt) => typeof debt.monthsToPayoff === "number").map((debt) => debt.monthsToPayoff)) : (state.debts.paymentThisMonth ? "Nunca (pago < interés)" : "Sin pagos"))}</p>
+      <p className="hint">Payoff este ritmo: {formatPayoff(state.debts.rows.some((debt) => typeof debt.monthsToPayoff === "number") ? Math.max(...state.debts.rows.filter((debt) => typeof debt.monthsToPayoff === "number").map((debt) => debt.monthsToPayoff)) : (state.debts.paymentThisMonth ? "Nunca" : "Sin pagos"))}</p>
     </main>
   );
 }

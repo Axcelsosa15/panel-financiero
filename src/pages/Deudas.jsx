@@ -167,9 +167,9 @@ export default function Deudas({ state, save }) {
           <div className="ops-meta">Liquidación</div>
         </article>
       </div>
-      <p className="hint">Si el pago no cubre el interés, no baja sola. Ofertas &lt;50% suelen negociarse. <a href="#/simulador">Simular</a>.</p>
+      <p className="hint">Pago &lt; interés → no baja. <a href="#/simulador">Simular</a>.</p>
 
-      <h2>Detalle, notas y colecciones</h2>
+      <h2>Detalle y colección</h2>
       {debts.rows.map((debt) => (
         <details key={debt.id} className="block">
           <summary><strong>{debt.name}</strong> · interés {debt.monthlyInterest == null ? "—" : money(debt.monthlyInterest)} · vence {fecha(debt.nextDue)} · meses con el pago de este mes: {formatPayoff(debt.monthsToPayoff)} · avalancha {debt.avalancheRank ?? "—"} · nieve {debt.snowballRank ?? "—"}</summary>
@@ -195,7 +195,7 @@ export default function Deudas({ state, save }) {
       ))}
 
       <h2>Pagos sueltos</h2>
-      <p className="hint">Solo si no están en el mes (si no, se duplican).</p>
+      <p className="hint">Solo si no están en el mes.</p>
       <button type="button" onClick={() => save(() => api.createPayment({}))}>Agregar pago suelto</button>
       <div className="table-wrap" style={{ marginTop: 10 }}>
         <table>

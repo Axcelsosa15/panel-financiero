@@ -9,7 +9,7 @@ export default function Anual({ state }) {
     { name: "Flujo neto", color: "#d36b2c", values: annual.rows.map((row) => row.flow) },
   ];
   const withData = annual.rows.filter((row) => row.hasData).length;
-  const savingsRate = annual.average.ingreso ? pct(annual.average.ahorro / annual.average.ingreso, 1) : "Sin datos";
+  const savingsRate = annual.average.ingreso ? pct(annual.average.ahorro / annual.average.ingreso, 1) : "—";
 
   return (
     <main className="tower anual-tower">
@@ -19,7 +19,7 @@ export default function Anual({ state }) {
           <h1>Resumen anual</h1>
         </div>
         <p className="sub tower-brief">
-          Solo meses del plan · {annual.average.months} con datos. Historial aparte.
+          {annual.average.months} meses con datos · historial aparte
         </p>
       </header>
 
@@ -44,7 +44,7 @@ export default function Anual({ state }) {
         <article className={`ops-cell ${annual.average.months && annual.average.flow >= 0 ? "ops-good" : annual.average.months ? "ops-warn" : ""}`}>
           <div className="ops-label">Promedio flujo</div>
           <div className="ops-value">{annual.average.months ? money(annual.average.flow) : "—"}</div>
-          <div className="ops-meta">Ahorro avg {savingsRate}</div>
+          <div className="ops-meta">Ahorro {savingsRate}</div>
         </article>
         <article className="ops-cell ops-good">
           <div className="ops-label">Mejor mes</div>
@@ -113,26 +113,14 @@ export default function Anual({ state }) {
         </table>
       </div>
 
-      <h2>Indicadores</h2>
-      <section className="panel" style={{ padding: "4px 16px" }}>
-        <div className="metric"><span>Ingreso avg</span><b>{annual.average.months ? money(annual.average.ingreso) : "Sin datos"}</b></div>
-        <div className="metric"><span>Flujo avg</span><b>{annual.average.months ? money(annual.average.flow) : "Sin datos"}</b></div>
-        <div className="metric"><span>Ahorro avg</span><b>{savingsRate}</b></div>
-        <div className="metric"><span>Mejor mes</span><b>{annual.best || "—"}</b></div>
-        <div className="metric"><span>Peor mes</span><b>{annual.worst || "—"}</b></div>
-        <div className="metric"><span>Flujo negativo</span><b>{annual.negative}</b></div>
-        <div className="metric"><span>Pendiente</span><b>{annual.slope == null ? "Faltan datos" : money(annual.slope)}</b></div>
-        <div className="metric"><span>Pronóstico próximo</span><b>{annual.forecast == null ? "Faltan datos" : money(annual.forecast)}</b></div>
-      </section>
-
       <h2>Ingreso y flujo</h2>
       <div className="chart-card">
         <LineChart series={series} labels={annual.rows.map((row) => row.label.slice(0, 3))} />
         <Legend series={series} />
       </div>
 
-      <h2>Historial anterior</h2>
-      <p className="hint">Fuera del plan de 12 meses; los pagos sí suman al total pagado.</p>
+      <h2>Historial</h2>
+      <p className="hint">Fuera del plan · pagos sí suman</p>
       <div className="table-wrap">
         <table>
           <thead><tr><th>Mes</th><th>Ingreso</th><th>Gastado</th><th>Ahorro</th><th>Flujo</th></tr></thead>

@@ -96,7 +96,7 @@ export default function Semana({ state, save, route }) {
           <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>
         </div>
         <p className="sub tower-brief">
-          {fechaCorta(week.from)} – {fechaCorta(week.to)} · sin transferencias en el sobrante
+          {fechaCorta(week.from)} – {fechaCorta(week.to)}
         </p>
       </header>
 
@@ -192,7 +192,7 @@ export default function Semana({ state, save, route }) {
       {flowItems.length === 0 ? (
         <p className="hint">Semana vacía. Agrega un movimiento arriba.</p>
       ) : visible.length === 0 ? (
-        <p className="hint">Ningún movimiento coincide con el filtro.</p>
+        <p className="hint">Sin coincidencias.</p>
       ) : (
         SECTIONS.map((sec) => {
           if (filterSection !== "all" && filterSection !== sec.id) return null;

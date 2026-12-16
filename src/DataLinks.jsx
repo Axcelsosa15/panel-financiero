@@ -1,7 +1,7 @@
 import { buildDataLinks } from "./dataLinks";
 
 /** Compact jump rail — one job: move between related pages. */
-export default function DataLinks({ route, state, label = "Conexiones" }) {
+export default function DataLinks({ route, state, label = "Ir a" }) {
   const links = buildDataLinks(route, state);
   if (!links.length) return null;
 

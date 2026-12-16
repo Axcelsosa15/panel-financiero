@@ -187,7 +187,7 @@ export default function Dia({ state, save, route }) {
       {dayItems.length === 0 ? (
         <p className="hint">Día vacío. Agrega un movimiento arriba.</p>
       ) : visible.length === 0 ? (
-        <p className="hint">Ningún movimiento coincide con el filtro.</p>
+        <p className="hint">Sin coincidencias.</p>
       ) : (
         visible.map((txn) => {
           const sec = SECTIONS.find((item) => item.id === txn.section) || SECTIONS[0];
