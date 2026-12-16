@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { api } from "../api";
-import { aprInput, fecha, money, pct } from "../format";
+import { aprInput, fecha, money, pct, statusIsOk, statusText } from "../format";
 import { Edit, formatPayoff } from "../ui";
 import { doubleCountConfirmMessage } from "../../server/validation.js";
 
@@ -184,7 +184,7 @@ export default function Deudas({ state, save }) {
                 <td className="num calc" data-label="Pagado">{money(debt.totalPaid)}</td>
                 <td
                   className={
-                    debt.paymentStatus === "Pagado ✓" || debt.paymentStatus === "Liquidada"
+                    statusIsOk(debt.paymentStatus)
                       ? "ok-text"
                       : debt.inCollection === "Sí" || debt.inCollection === "Si"
                         ? "warn-text"
@@ -194,7 +194,7 @@ export default function Deudas({ state, save }) {
                   }
                   data-label="Estado"
                 >
-                  {debt.paymentStatus || "—"}
+                  {statusText(debt.paymentStatus)}
                 </td>
                 <td
                   className="num calc"

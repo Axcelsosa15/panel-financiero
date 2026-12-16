@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { money, pct, fechaCorta } from "../format";
+import { money, pct, fechaCorta, statusIsOk, statusIsWarn, statusText } from "../format";
 import { Edit } from "../ui";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
@@ -59,6 +59,7 @@ export default function Presupuesto({ state, save, route }) {
         <button
           type="button"
           className={selectedWeek == null ? "button" : "button ghost"}
+          aria-current={selectedWeek == null ? "page" : undefined}
           onClick={() => selectWeek("mes")}
         >
           Mes
@@ -70,6 +71,7 @@ export default function Presupuesto({ state, save, route }) {
               key={num}
               type="button"
               className={selectedWeek === num ? "button" : "button ghost"}
+              aria-current={selectedWeek === num ? "page" : undefined}
               onClick={() => selectWeek(String(num))}
             >
               Semana {num}
@@ -199,7 +201,9 @@ function Lines({ group, lines, week, state, save }) {
                 <td className="num">{money(line.spent)}</td>
                 <td className="num">{line.difference == null ? "—" : money(line.difference)}</td>
                 <td className="num">{line.used == null ? "—" : pct(line.used, 0)}</td>
-                <td className={line.status.startsWith("⚠") || line.status === "Falta" ? "warn-text" : line.status === "OK" ? "ok-text" : ""}>{line.status || "—"}</td>
+                <td className={statusIsWarn(line.status) ? "warn-text" : statusIsOk(line.status) ? "ok-text" : ""}>
+                  {statusText(line.status)}
+                </td>
                 <td><button className="danger" type="button" onClick={() => save(() => api.deleteBudget(line.id))}>Quitar</button></td>
               </tr>
             ))}
