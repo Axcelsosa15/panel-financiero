@@ -33,3 +33,14 @@ export function sidePanelClassName({ open = false, rail = false } = {}) {
     .filter(Boolean)
     .join(" ");
 }
+
+/** Conexiones sticky-dock classes (expanded board + optional rail). */
+export function sideConexionesDockClass({ open = true, rail = false } = {}) {
+  return [
+    "side-conexiones-dock",
+    open ? "is-open" : "",
+    rail ? "is-rail" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
