@@ -9,8 +9,10 @@ export default function CommandPalette({
   onOpenQuickAdd,
   onToggleDensity,
   onToggleShell,
+  onToggleSide,
   density,
   shellCollapsed = false,
+  sideCollapsed = false,
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -23,10 +25,22 @@ export default function CommandPalette({
       onOpenQuickAdd,
       onToggleDensity,
       onToggleShell,
+      onToggleSide,
       density,
       shellCollapsed,
+      sideCollapsed,
     }),
-    [state, route, onOpenQuickAdd, onToggleDensity, onToggleShell, density, shellCollapsed],
+    [
+      state,
+      route,
+      onOpenQuickAdd,
+      onToggleDensity,
+      onToggleShell,
+      onToggleSide,
+      density,
+      shellCollapsed,
+      sideCollapsed,
+    ],
   );
   const filtered = useMemo(() => filterCommandItems(items, query), [items, query]);
 
