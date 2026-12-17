@@ -1,0 +1,188 @@
+/** Read-only calendar and account relationship selectors. No new ledger or balance store. */
+const DAY = 86400000;
+const cents = (value) => value == null || value === "" || !Number.isFinite(Number(value)) ? null : Math.round(Number(value) * 100);
+const dollars = (value) => value / 100;
+const idOf = (id) => id == null ? null : String(id);
+const OUT = new Set(["fijo", "variable", "deuda", "ahorro"]);
+
+export function validDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
+}
+
+export function shiftDay(date, offset) {
+  return new Date(Date.parse(date + "T00:00:00Z") + offset * DAY).toISOString().slice(0, 10);
+}
+
+export function monthBounds(date) {
+  const [y, m] = date.split("-").map(Number);
+  return { from: date.slice(0, 7) + "-01", to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) };
+}
+
+export function shiftMonth(date, delta) {
+  const [y, m, d] = date.split("-").map(Number);
+  const month = new Date(Date.UTC(y, m - 1 + delta, 1)).toISOString().slice(0, 10);
+  return month.slice(0, 8) + String(Math.min(d, Number(monthBounds(month).to.slice(-2)))).padStart(2, "0");
+}
+
+export function calendarRange(date, mode = "month") {
+  const target = mode === "week" ? date : monthBounds(date).from;
+  const weekday = (new Date(target + "T00:00:00Z").getUTCDay() + 6) % 7;
+  const start = shiftDay(target, -weekday);
+  const count = mode === "week" ? 7 : 42;
+  const days = Array.from({ length: count }, (_, i) => shiftDay(start, i));
+  return { days, from: mode === "week" ? days[0] : monthBounds(date).from, to: mode === "week" ? days[6] : monthBounds(date).to };
+}
+
+function normalEvent(source, fields, today) {
+  const date = validDate(fields.date) ? fields.date : null;
+  return { source, ...fields, date, future: Boolean(date && date > today), amount: cents(fields.amount) == null ? null : dollars(cents(fields.amount)),
+    accountIds: (fields.accountIds || []).filter((id) => id != null).map(idOf) };
+}
+
+/** One row per recorded movement, one per transfer group, one per unconfirmed
+ * plan, one per outstanding scheduled installment. Paid plans are already in
+ * the ledger and are deliberately not emitted again. */
+export function buildCalendarEvents(state) {
+  const events = [];
+  const accounts = new Set((state.accounts?.rows || []).map(a => idOf(a.id)));
+  const txns = (state.ledger || []).flatMap(m => (m.transactions || []).map(t => ({ ...t, monthId: t.monthId ?? m.month?.id })));
+  const txnById = new Map(txns.map(t => [String(t.id), t]));
+  for (const t of txns) {
+    if (t.transferGroupId != null || t.section === "transferencia") continue;
+    if (cents(t.amount) == null && !validDate(t.date) && !t.notes) continue;
+    const account = idOf(t.accountId);
+    events.push(normalEvent("ledger", {
+      id: "txn:" + t.monthId + ":" + t.id, entityId: t.id, name: t.name || t.notes || "Movimiento sin concepto", date: t.date, time: t.time, amount: t.amount,
+      section: t.section, kind: t.date > state.today ? "booked" : "actual",
+      accountIds: accounts.has(account) ? [account] : [], unassigned: !accounts.has(account),
+      href: t.monthId && validDate(t.date) ? "#/mes/" + t.monthId + "/dia/" + t.date : "#/detalle",
+      note: t.notes || null,
+    }, state.today));
+  }
+  for (const t of state.transfers || []) {
+    const from = idOf(t.fromAccountId), to = idOf(t.toAccountId);
+    const out = txnById.get(String(t.outId)), inn = txnById.get(String(t.inId));
+    const complete = accounts.has(from) && accounts.has(to) && from !== to && t.outId != null && t.inId != null && Boolean(out && inn) && cents(out.amount) === cents(inn.amount) && out.date === inn.date;
+    events.push(normalEvent("transfer", {
+      id: "transfer:" + t.groupId, entityId: t.groupId, name: (t.fromName || "Sin origen") + " → " + (t.toName || "Sin destino"), date: t.date,
+      time: out?.time || inn?.time || null, amount: t.amount, section: "transferencia", kind: "transfer", complete, from, to,
+      accountIds: [from, to].filter(a => accounts.has(a)), unassigned: !complete, href: "#/cuentas#transferencia", note: t.notes || null,
+    }, state.today));
+  }
+  for (const p of state.plans?.pending || []) {
+    if (p.paid || p.paidTxnId != null) continue;
+    const account = idOf(p.accountId);
+    events.push(normalEvent("plan", {
+      id: "plan:" + p.id, entityId: p.id, name: p.name || p.category || "Previsto sin concepto", date: p.dueDate, time: p.dueTime,
+      amount: p.amount, section: p.section, kind: "planned", accountIds: accounts.has(account) ? [account] : [], unassigned: !accounts.has(account),
+      href: "#/metas", note: p.notes || null,
+    }, state.today));
+  }
+  for (const due of state.upcoming?.rows || []) {
+    if (due.status === "Pagado ✓" || (due.remaining != null && Number(due.remaining) <= 0)) continue;
+    events.push(normalEvent("due", {
+      id: "due:" + due.key, entityId: due.id, name: due.name || "Vencimiento sin concepto", date: due.date, time: null, amount: due.remaining,
+      section: due.source === "deuda" ? "deuda" : "fijo", kind: "due", accountIds: [], unassigned: true,
+      href: "#/proximos", note: due.status,
+    }, state.today));
+  }
+  return events.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (a.time || "99").localeCompare(b.time || "99") || a.name.localeCompare(b.name));
+}
+
+export function filterCalendarEvents(events, { account = "all", kind = "all", query = "" } = {}) {
+  const q = query.trim().toLocaleLowerCase("es");
+  return events.filter(e => (account === "all" || (account === "none" ? e.unassigned : e.accountIds.includes(String(account))))
+    && (kind === "all" || kind === e.kind)
+    && (!q || [e.name, e.note, e.section].some(value => String(value || "").toLocaleLowerCase("es").includes(q))));
+}
+
+export function groupByDate(events) {
+  const result = new Map();
+  for (const event of events) {
+    if (!event.date) continue;
+    if (!result.has(event.date)) result.set(event.date, []);
+    result.get(event.date).push(event);
+  }
+  return result;
+}
+
+export function periodSummary(events, from, to) {
+  const sum = { actualIncome: 0, actualOut: 0, bookedIncome: 0, bookedOut: 0, plannedIncome: 0, plannedOut: 0, due: 0, transfer: 0, unknown: 0, count: 0 };
+  for (const e of events) {
+    if (!e.date || e.date < from || e.date > to) continue;
+    sum.count++;
+    const value = cents(e.amount);
+    if (value == null) { sum.unknown++; continue; }
+    if (e.kind === "due") sum.due += value;
+    else if (e.kind === "transfer") sum.transfer += value;
+    else if (["actual", "booked", "planned"].includes(e.kind)) {
+      if (e.section === "ingreso") sum[e.kind + "Income"] += value;
+      else if (OUT.has(e.section)) sum[e.kind + "Out"] += value;
+    }
+  }
+  for (const key of Object.keys(sum)) if (key !== "count" && key !== "unknown") sum[key] = dollars(sum[key]);
+  return sum;
+}
+
+/** Actual directed transfer edges, grouped once. No inferred links based on names. */
+export function buildAccountEdges(events, from, to, today) {
+  const edges = new Map();
+  for (const e of events) {
+    if (e.kind !== "transfer" || !e.complete || !e.date || e.date > today || (from && e.date < from) || (to && e.date > to)) continue;
+    const value = cents(e.amount);
+    if (value == null || value <= 0) continue;
+    const key = e.from + ">" + e.to;
+    const edge = edges.get(key) || { id: key, from: e.from, to: e.to, cents: 0, count: 0, latest: e.date };
+    edge.cents += value; edge.count++; if (e.date > edge.latest) edge.latest = e.date;
+    edges.set(key, edge);
+  }
+  return [...edges.values()].map(({ cents: value, ...edge }) => ({ ...edge, amount: dollars(value) })).sort((a, b) => b.amount - a.amount || a.id.localeCompare(b.id));
+}
+
+export function accountDelta(account, txn) {
+  const amount = cents(txn.amount) || 0;
+  const card = account.kind === "tarjeta";
+  if (txn.transferGroupId != null || txn.section === "transferencia") {
+    return txn.transferLeg === "out" ? (card ? amount : -amount) : txn.transferLeg === "in" ? (card ? -amount : amount) : 0;
+  }
+  if (txn.section === "ingreso") return amount;
+  if (!OUT.has(txn.section)) return 0;
+  return card && ["fijo", "variable"].includes(txn.section) ? amount : -amount;
+}
+
+/** Estimated recorded balance at today, then only explicitly assigned future
+ * entries through horizon. Due rows remain separate (no known funding account
+ * and might overlap a hand-entered plan). */
+export function projectAccounts(state, horizon) {
+  const accounts = state.accounts?.rows || [];
+  const txns = (state.ledger || []).flatMap(m => m.transactions || []);
+  const result = accounts.map(account => {
+    const id = idOf(account.id);
+    const future = txns.filter(t => idOf(t.accountId) === id && validDate(t.date) && t.date > state.today);
+    const current = (cents(account.balance) || 0) - future.reduce((sum, t) => sum + accountDelta(account, t), 0);
+    const booked = future.filter(t => t.date <= horizon).reduce((sum, t) => sum + accountDelta(account, t), 0);
+    const planned = (state.plans?.pending || []).filter(p => !p.paid && p.paidTxnId == null && idOf(p.accountId) === id && validDate(p.dueDate) && p.dueDate >= state.today && p.dueDate <= horizon && cents(p.amount) != null)
+      .reduce((sum, p) => sum + accountDelta(account, p), 0);
+    return { ...account, id, current: dollars(current), booked: dollars(booked), planned: dollars(planned), projected: dollars(current + booked + planned) };
+  });
+  const liquid = result.filter(a => a.kind !== "tarjeta");
+  return {
+    accounts: result, currentLiquid: dollars(liquid.reduce((sum, a) => sum + cents(a.current), 0)),
+    projectedLiquid: dollars(liquid.reduce((sum, a) => sum + cents(a.projected), 0)),
+    unassignedPlans: (state.plans?.pending || []).filter(p => !p.paid && p.paidTxnId == null && validDate(p.dueDate) && p.dueDate >= state.today && p.dueDate <= horizon && (!accounts.some(a => idOf(a.id) === idOf(p.accountId)) || cents(p.amount) == null)).length,
+    undatedLedger: txns.filter(t => !validDate(t.date) && cents(t.amount) != null).length,
+  };
+}
+
+export function findPotentialOverlaps(events) {
+  const normalize = (name) => String(name || "").trim().toLocaleLowerCase("es").normalize("NFD").replace(/\p{Diacritic}/gu, "");
+  const dues = new Map();
+  for (const e of events) if (e.kind === "due" && e.date && e.amount != null) {
+    const key = JSON.stringify([normalize(e.name), e.date, cents(e.amount)]);
+    dues.set(key, e);
+  }
+  return events.filter(e => e.kind === "planned" && e.section !== "ingreso" && e.date && e.amount != null)
+    .map(e => ({ plan: e, due: dues.get(JSON.stringify([normalize(e.name), e.date, cents(e.amount)])) })).filter(r => r.due);
+}

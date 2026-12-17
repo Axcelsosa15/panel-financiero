@@ -5,7 +5,8 @@
  * ("#/deudas", "#/mes/12"). Aquí se traducen a la pestaña nueva que muestra
  * la misma página ("#/plan/pasivos", "#/plan/mes/12"), para no salir del
  * diseño nuevo. Las herramientas (Panorama, Simulador, Etapas, Ajustes…)
- * siguen abriendo el panel completo, igual que en «Más».
+ * también tienen pestaña ("#/herramientas/simulador"), así que ya no hay
+ * ningún salto al panel completo salvo el del pie, que es deliberado.
  */
 import { buildDataLinks } from "../dataLinks.js";
 import { FLOWS, FULL_VIEWS } from "./routes.js";
@@ -22,6 +23,25 @@ export function toSimplePath(legacyPath) {
     if (path.startsWith(`${target.legacy}/`)) return target.path + path.slice(target.legacy.length);
   }
   return null;
+}
+
+/**
+ * Enlace del panel clásico al diseño nuevo: la misma página si tiene pestaña
+ * ("/proximos" → "#/metas/proximos"), y si no, el inicio del diseño nuevo.
+ */
+export function newDesignHref(route) {
+  const path = (route || "/").split("#")[0];
+  return `#${toSimplePath(path) || "/hoy"}`;
+}
+
+/**
+ * Enlace del diseño nuevo al panel clásico: la misma página allá
+ * ("#/plan/mes/12" → "#/mes/12", "#/metas/apartar" → "#/proximos").
+ * Sin equivalente (Más), Panorama.
+ * @param {object|null} current  lo que devuelve simpleRoute()
+ */
+export function classicHref(current) {
+  return `#${current?.legacy || current?.tab?.classic || "/panorama"}`;
 }
 
 /** "#/deudas" → "#/plan/pasivos"; "#/equity#ahorros" → "#/patrimonio/capital#ahorros". Sin pestaña: igual. */
@@ -81,6 +101,16 @@ function nativeLinks(page, state) {
       { id: "cuentas", href: "#/patrimonio", label: "Cuentas", hint: "Saldo líquido" },
       { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto" },
     ],
+    "herramientas/categorias": [
+      { id: "ajustes", href: "#/herramientas/ajustes", label: "Ajustes", hint: "Catálogo y preferencias" },
+      { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto", hint: "Dónde se usan" },
+      { id: "movimientos", href: "#/plan/movimientos", label: "Movimientos", hint: "Lo anotado por categoría" },
+    ],
+    "herramientas/guia": [
+      { id: "ajustes", href: "#/herramientas/ajustes", label: "Ajustes", hint: "Respaldo y conexiones" },
+      { id: "etapas", href: "#/herramientas/etapas", label: "Etapas", hint: "Plan financiero" },
+      { id: "panorama", href: "#/herramientas", label: "Panorama", hint: "Todo junto" },
+    ],
     "metas/ideas": [
       { id: "apartar", href: "#/metas/apartar", label: "Apartar", hint: "Ponerle fecha y monto" },
       { id: "simulador", href: "#/simulador", label: "Simulador", hint: "Probar antes de decidir" },
@@ -104,7 +134,10 @@ const CONTEXT = {
 export function simpleConexiones(current, state, hashPath = "") {
   if (!current || !current.page || current.page === "mas") return [];
   const context = current.legacy || CONTEXT[current.page];
-  const raw = context ? buildDataLinks(context, state) : nativeLinks(current.page, state) || [];
+  // Categorías y Guía no tienen enlaces en dataLinks.js: ahí mandan los de la
+  // pestaña, para que ninguna pantalla del marco quede sin salida lateral.
+  const fromContext = context ? buildDataLinks(context, state) : [];
+  const raw = fromContext.length ? fromContext : nativeLinks(current.page, state) || [];
   const here = (hashPath || "").replace(/\/+$/, "");
   const seen = new Set();
   const out = [];

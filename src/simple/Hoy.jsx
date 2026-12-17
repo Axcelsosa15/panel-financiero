@@ -1,9 +1,13 @@
 import { useState } from "react";
 import { api } from "../api";
 import GastoRapido from "./GastoRapido";
+import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
 import {
+  activeLedger,
+  categoryBars,
   longDate,
+  monthName,
   money,
   pendingTxns,
   shortDate,
@@ -30,15 +34,29 @@ export default function Hoy({ tab, state, save }) {
     );
   }
   if (tab === "cierre") return <Cierre state={state} save={save} />;
-  return <Resumen state={state} />;
+  return <Resumen state={state} save={save} />;
 }
 
-function Resumen({ state }) {
+function Resumen({ state, save }) {
   const summary = simpleSummary(state);
   const moves = todayTxns(state);
   const pending = pendingTxns(state);
   const nextItem = nextThing(state);
   const closed = Boolean(state.journal?.today);
+  const worst = summary.over ? mostOver(state) : null;
+  const [creating, setCreating] = useState(false);
+  const [year, month] = String(state.today).split("-").map(Number);
+  const createMonth = async () => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      await save(() => api.createMonth({ year, month, kind: "plan" }));
+    } catch {
+      // save() enseña el error.
+    } finally {
+      setCreating(false);
+    }
+  };
 
   return (
     <div className="s-stack">
@@ -62,7 +80,7 @@ function Resumen({ state }) {
           </div>
           <p className="s-hero-foot">
             {summary.over
-              ? "Te pasaste del presupuesto. Revisa en qué categoría."
+              ? `Te pasaste por ${money(-summary.left)}.${worst ? ` Donde más: ${worst.name}, ${money(worst.spent - worst.limit)} por encima.` : ""}`
               : `Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.`}
             {" "}<a href={hrefOf("/plan/presupuesto")}>Ver presupuesto →</a>
           </p>
@@ -70,8 +88,13 @@ function Resumen({ state }) {
       ) : (
         <section className="s-card">
           <p className="s-eyebrow">Este mes</p>
-          <p>No hay un mes de {state.today.slice(0, 7)} en tu plan, así que no puedo calcular lo que te queda.</p>
-          <a className="s-link" href="#/mes">Crear el mes en el panel completo →</a>
+          <p>Todavía no creas {monthName(month)} {year} en tu plan, así que no puedo calcular lo que te queda.</p>
+          <div className="s-actions-inline">
+            <button type="button" className="s-primary" disabled={creating} onClick={createMonth}>
+              {creating ? "Creando…" : `Crear ${monthName(month)}`}
+            </button>
+            <a className="s-link" href={hrefOf("/plan/mes")}>Ver mis meses →</a>
+          </div>
         </section>
       )}
 
@@ -85,19 +108,7 @@ function Resumen({ state }) {
           ) : null}
         </header>
         {moves.length ? (
-          <ul className="s-list">
-            {moves.map((txn) => (
-              <li key={txn.id}>
-                <span className="s-list-main">
-                  <strong>{txn.notes || txn.name || "Gasto"}</strong>
-                  <small>{txn.name || "Sin categoría"}{txn.section === "ingreso" ? " · ingreso" : ""}</small>
-                </span>
-                <span className={txn.section === "ingreso" ? "s-amount-in" : "s-amount-out"}>
-                  {txn.section === "ingreso" ? "+" : "−"}{money(txn.amount, { cents: !Number.isInteger(Number(txn.amount)) })}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <TxnEditList state={state} save={save} rows={moves} month={activeLedger(state)?.month} label="Movimientos de hoy" />
         ) : (
           <p className="s-empty">Aún no anotas nada hoy. <a href={hrefOf("/hoy/anotar")}>Anotar un gasto →</a></p>
         )}
@@ -113,7 +124,7 @@ function Resumen({ state }) {
             <>
               <p className="s-big">{nextItem.name}</p>
               <p className="s-muted">
-                {money(nextItem.amount)} · {nextItem.days === 0 ? "hoy" : nextItem.days < 0 ? "vencido" : `en ${nextItem.days} días`} ({shortDate(nextItem.date)})
+                {money(nextItem.amount)} · {whenText(nextItem.days, nextItem.date)}
               </p>
             </>
           ) : (
@@ -135,6 +146,21 @@ function Resumen({ state }) {
   );
 }
 
+/** «hoy», «mañana», «en 4 días (21 dic)» o «venció el 15 dic». */
+function whenText(days, date) {
+  if (days < 0) return `venció el ${shortDate(date)}`;
+  if (days === 0) return "hoy";
+  if (days === 1) return `mañana (${shortDate(date)})`;
+  return `en ${days} días (${shortDate(date)})`;
+}
+
+/** La categoría con límite que más se pasó este mes, o null. */
+function mostOver(state) {
+  const over = categoryBars(state).filter((bar) => bar.over);
+  over.sort((a, b) => (b.spent - b.limit) - (a.spent - a.limit));
+  return over[0] || null;
+}
+
 /** Lo primero que viene en 7 días: un gasto planeado o un pago de deuda. */
 function nextThing(state) {
   const items = [
@@ -143,6 +169,18 @@ function nextThing(state) {
   ].filter((item) => item.days != null && item.days <= 7);
   items.sort((a, b) => a.days - b.days);
   return items[0] || null;
+}
+
+/** « En 30 días: 4 planeados y 1 impulsivo.» o nada si aún no hay cierres. */
+function last30Text(last30) {
+  const parts = [
+    [last30?.planeado || 0, "planeado", "planeados"],
+    [last30?.impulsivo || 0, "impulsivo", "impulsivos"],
+    [last30?.ambos || 0, "mixto", "mixtos"],
+  ].filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+  if (!parts.length) return "";
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} y ${parts[parts.length - 1]}` : parts[0];
+  return ` En 30 días: ${list}.`;
 }
 
 export function WeekStrip({ week }) {
@@ -203,6 +241,9 @@ function Cierre({ state, save }) {
                 </button>
               ))}
             </div>
+            {mood && MOODS.find((option) => option.id === mood)?.hint ? (
+              <p className="s-muted">{MOODS.find((option) => option.id === mood).hint}.</p>
+            ) : null}
             {showNote ? (
               <label className="s-field">
                 <span>Nota</span>
@@ -229,7 +270,7 @@ function Cierre({ state, save }) {
         <WeekStrip week={journal.week} />
         <p className="s-muted">
           {journal.streak > 0 ? `Llevas ${journal.streak} ${journal.streak === 1 ? "día" : "días"} seguidos cerrando.` : "Empieza hoy tu racha."}
-          {" "}En 30 días: {journal.last30?.planeado || 0} planeados, {journal.last30?.impulsivo || 0} impulsivos, {journal.last30?.ambos || 0} mixtos.
+          {last30Text(journal.last30)}
         </p>
         <p className="s-legend">
           <span className="s-dot is-planeado" /> Planeado <span className="s-dot is-impulsivo" /> Impulsivo <span className="s-dot is-ambos" /> Ambos

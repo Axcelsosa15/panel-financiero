@@ -80,6 +80,7 @@ export function openDb(file = process.env.DB_PATH || defaultPath) {
       section TEXT NOT NULL,
       name TEXT,
       txn_date TEXT,
+      txn_time TEXT,
       amount REAL,
       notes TEXT,
       paid INTEGER,
@@ -163,7 +164,10 @@ export function openDb(file = process.env.DB_PATH || defaultPath) {
 }
 
 function migrateSchema(db) {
+  const settingsCols = new Set(db.prepare("PRAGMA table_info(settings)").all().map((column) => column.name));
+  if (!settingsCols.has("paycheck_json")) db.exec("ALTER TABLE settings ADD COLUMN paycheck_json TEXT");
   const txnCols = new Set(db.prepare("PRAGMA table_info(txn)").all().map((column) => column.name));
+  if (!txnCols.has("txn_time")) db.exec("ALTER TABLE txn ADD COLUMN txn_time TEXT");
   if (!txnCols.has("account_id")) db.exec("ALTER TABLE txn ADD COLUMN account_id INTEGER");
   if (!txnCols.has("transfer_group_id")) db.exec("ALTER TABLE txn ADD COLUMN transfer_group_id INTEGER");
   if (!txnCols.has("transfer_leg")) db.exec("ALTER TABLE txn ADD COLUMN transfer_leg TEXT");
@@ -216,6 +220,9 @@ function migrateSchema(db) {
       note TEXT
     );
   `);
+  const planCols = new Set(db.prepare("PRAGMA table_info(plan)").all().map((col) => col.name));
+  if (!planCols.has("account_id")) db.exec("ALTER TABLE plan ADD COLUMN account_id INTEGER");
+  if (!planCols.has("due_time")) db.exec("ALTER TABLE plan ADD COLUMN due_time TEXT");
   const invCols = new Set(db.prepare("PRAGMA table_info(investment)").all().map((column) => column.name));
   if (!invCols.has("investment_account_id")) {
     db.exec("ALTER TABLE investment ADD COLUMN investment_account_id INTEGER");
@@ -290,6 +297,15 @@ function seedIfEmpty(db) {
   }
 }
 
+function parsePaycheck(text) {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 export function loadModel(db, householdId = 1) {
   const household = { ...db.prepare("SELECT id, name FROM household WHERE id = ?").get(householdId) };
   const settingsRow = { ...db.prepare("SELECT * FROM settings WHERE household_id = ?").get(householdId) };
@@ -301,6 +317,7 @@ export function loadModel(db, householdId = 1) {
       strategy: settingsRow.strategy,
       windowDays: settingsRow.window_days,
       emergencyFund: settingsRow.emergency_fund,
+      paycheck: parsePaycheck(settingsRow.paycheck_json),
     },
     categories: db.prepare("SELECT id, grp, name, sort_order AS sortOrder FROM category WHERE household_id = ? ORDER BY sort_order, id").all(householdId).map((row) => ({
       id: row.id, group: row.grp, name: row.name, sortOrder: row.sortOrder,
@@ -332,12 +349,12 @@ export function loadModel(db, householdId = 1) {
       FROM investment_goal WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
     savings: db.prepare(`SELECT id, name, balance, apr, notes, sort_order AS sortOrder
       FROM saving WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
-    txns: db.prepare(`SELECT id, month_id AS monthId, week, section, name, txn_date AS date, amount, notes, paid, method, sort_order AS sortOrder,
+    txns: db.prepare(`SELECT id, month_id AS monthId, week, section, name, txn_date AS date, txn_time AS time, amount, notes, paid, method, sort_order AS sortOrder,
       account_id AS accountId, transfer_group_id AS transferGroupId, transfer_leg AS transferLeg
       FROM txn WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
     manualPayments: db.prepare(`SELECT id, debt_name AS debtName, pay_date AS date, amount, notes, sort_order AS sortOrder
       FROM manual_payment WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
-    plans: db.prepare(`SELECT id, name, amount, due_date AS dueDate, saved, section, category, notes,
+    plans: db.prepare(`SELECT id, name, amount, due_date AS dueDate, due_time AS dueTime, account_id AS accountId, saved, section, category, notes,
       paid_txn_id AS paidTxnId, paid_date AS paidDate, sort_order AS sortOrder
       FROM plan WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
     journal: db.prepare(`SELECT id, entry_date AS date, mood, note
@@ -395,14 +412,15 @@ export function replaceModel(db, model, householdId = 1) {
 
     // Always use householdId; JSON ids must not orphan children on hid.
     db.prepare("INSERT INTO household (id, name) VALUES (?, ?)").run(hid, model.household.name);
-    db.prepare(`INSERT INTO settings (household_id, month_choice, extra_payment, strategy, window_days, emergency_fund)
-      VALUES (?, ?, ?, ?, ?, ?)`).run(
+    db.prepare(`INSERT INTO settings (household_id, month_choice, extra_payment, strategy, window_days, emergency_fund, paycheck_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
       hid,
       model.settings.monthChoice || "AUTO",
       model.settings.extraPayment,
       model.settings.strategy || "Avalancha",
       model.settings.windowDays || 30,
       model.settings.emergencyFund,
+      model.settings.paycheck ? JSON.stringify(model.settings.paycheck) : null,
     );
 
     const insertCat = db.prepare("INSERT INTO category (id, household_id, grp, name, sort_order) VALUES (?, ?, ?, ?, ?)");
@@ -487,12 +505,12 @@ export function replaceModel(db, model, householdId = 1) {
 
     const insertTxn = db.prepare(`INSERT INTO txn (
       id, household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order,
-      account_id, transfer_group_id, transfer_leg
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      account_id, transfer_group_id, transfer_leg, txn_time
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const txn of model.txns) {
       insertTxn.run(
         txn.id, hid, txn.monthId, txn.week, txn.section, txn.name, txn.date, txn.amount,
-        txn.notes, txn.paid, txn.method, txn.sortOrder, txn.accountId, txn.transferGroupId, txn.transferLeg,
+        txn.notes, txn.paid, txn.method, txn.sortOrder, txn.accountId, txn.transferGroupId, txn.transferLeg, txn.time ?? null,
       );
     }
 
@@ -515,10 +533,10 @@ export function replaceModel(db, model, householdId = 1) {
 /** Inserta los gastos planeados (las filas del hogar ya deben estar borradas). */
 export function writePlans(db, plans, hid = 1) {
   const insert = db.prepare(`INSERT INTO plan (id, household_id, name, amount, due_date, saved, section, category, notes,
-    paid_txn_id, paid_date, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    paid_txn_id, paid_date, sort_order, account_id, due_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   for (const plan of plans) {
     insert.run(plan.id, hid, plan.name, plan.amount ?? null, plan.dueDate ?? null, plan.saved ?? null, plan.section,
-      plan.category ?? null, plan.notes ?? null, plan.paidTxnId ?? null, plan.paidDate ?? null, plan.sortOrder);
+      plan.category ?? null, plan.notes ?? null, plan.paidTxnId ?? null, plan.paidDate ?? null, plan.sortOrder, plan.accountId ?? null, plan.dueTime ?? null);
   }
 }
 

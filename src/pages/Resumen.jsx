@@ -2,7 +2,7 @@ import { Review } from "../Review";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
 import DashboardWorkspace from "../DashboardWorkspace";
-import { moneyWhole } from "../format";
+import { cuenta, moneyWhole } from "../format";
 import {
   opsTone,
   panoramaKpis,
@@ -31,12 +31,16 @@ function buildRooms(state) {
 
   const noIncome = alertCount(state.alerts, "sin ingresos");
   const overIncome = alertCount(state.alerts, "por encima del ingreso");
-  const flujoWarn = dash.flow <= 0 || noIncome > 0 || overIncome > 0;
+  const flujoWarn = dash.flow < 0 || overIncome > 0;
+  const flujoCaution = !flujoWarn && (noIncome > 0 || dash.flow === 0);
+  const spent = Number(dash.fixed || 0) + Number(dash.variable || 0) + Number(dash.debtPaid || 0) + Number(dash.savings || 0);
   const flujoStatus = noIncome > 0
-    ? "Sin ingresos en el mes"
+    ? (spent > 0 ? `Sin ingresos anotados · salieron ${moneyWhole(spent)}` : "Sin movimientos anotados este mes")
     : dash.flow > 0
-      ? "Flujo · positivo"
-      : "Flujo · negativo";
+      ? `Sobran ${moneyWhole(dash.flow)} este mes`
+      : dash.flow < 0
+        ? `Faltan ${moneyWhole(-dash.flow)} este mes`
+        : "Entra lo mismo que sale";
 
   const incomplete = debts.incomplete || 0;
   const collections = debts.collections?.count || 0;
@@ -44,22 +48,22 @@ function buildRooms(state) {
   let patrimonioStatus = `Neto ${moneyWhole(balance.netWorth ?? 0)}`;
   if (collections > 0) {
     patrimonioLevel = "warn";
-    patrimonioStatus = `Colección · ${collections}`;
+    patrimonioStatus = `${cuenta(collections, "deuda", "deudas")} en colección`;
   } else if (incomplete > 0) {
     patrimonioLevel = "caution";
-    patrimonioStatus = `Datos incompletos · ${incomplete}`;
+    patrimonioStatus = `${cuenta(incomplete, "deuda", "deudas")} con datos incompletos`;
   }
 
   const count7 = upcoming.count7 || 0;
   const count15 = upcoming.count15 || 0;
   let proximosLevel = "ok";
-  let proximosStatus = "Nada en 7 días";
+  let proximosStatus = "Nada que pagar en 7 días";
   if (count7 > 0) {
     proximosLevel = "warn";
-    proximosStatus = `7d · ${count7} pendiente(s)`;
+    proximosStatus = `${cuenta(count7, "pago", "pagos")} en los próximos 7 días`;
   } else if (count15 > 0) {
     proximosLevel = "caution";
-    proximosStatus = `15d · ${count15} pendiente(s)`;
+    proximosStatus = `${cuenta(count15, "pago", "pagos")} en los próximos 15 días`;
   }
 
   return [
@@ -67,7 +71,7 @@ function buildRooms(state) {
       id: "flujo",
       label: "Flujo",
       status: flujoStatus,
-      level: flujoWarn ? "warn" : "ok",
+      level: flujoWarn ? "warn" : flujoCaution ? "caution" : "ok",
       href: mesHref,
       hrefLabel: "Mes",
       secondaryHref: "#/detalle",
@@ -90,6 +94,8 @@ function buildRooms(state) {
       level: proximosLevel,
       href: "#/proximos",
       hrefLabel: "Pagos",
+      secondaryHref: "#/cheque",
+      secondaryLabel: "Cheque",
     },
   ];
 }
@@ -154,8 +160,11 @@ function buildNextActions(state) {
     push(`sug-${index}`, suggestion, href, label);
   }
 
+  const emptyMonth = (state.suggestions || []).some((text) => text.startsWith("Todavía no anotas movimientos"));
   const ranked = (state.alerts || [])
     .filter((alert) => alert.count > 0)
+    // Con el mes vacío ya se pide anotar el ingreso; no se repite con otras palabras.
+    .filter((alert) => !(emptyMonth && alert.title.includes("sin ingresos")))
     .sort((a, b) => b.count - a.count);
 
   for (const alert of ranked) {
@@ -215,7 +224,7 @@ export default function Resumen({ state, save }) {
           value={state.settings.monthChoice}
           onChange={(event) => save(() => api.patchSettings({ monthChoice: event.target.value }))}
         >
-          <option value="AUTO">AUTO</option>
+          <option value="AUTO">Automático (el mes de hoy)</option>
           {state.months.plan.map((month) => (
             <option key={month.id} value={month.label}>{month.label}</option>
           ))}
@@ -225,11 +234,13 @@ export default function Resumen({ state, save }) {
       {bare ? (
         <EmptyState
           title="Empezar"
-          body="Hogar vacío: agrega un pasivo o cuenta, o importa un JSON en Guía."
-          actionHref="#/deudas"
-          actionLabel="Empezar · Pasivos"
+          body="Todavía no hay datos. Empieza por tu cuenta de banco: Cheque y la liquidez diaria salen de su saldo. También puedes agregar una deuda o importar un respaldo JSON."
+          actionHref="#/cuentas"
+          actionLabel="Agregar una cuenta"
+          extraHref="#/deudas"
+          extraLabel="Agregar una deuda"
           secondaryHref="#/ayuda#importar"
-          secondaryLabel="Importar JSON"
+          secondaryLabel="Importar respaldo"
         />
       ) : null}
 

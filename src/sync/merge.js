@@ -118,7 +118,32 @@ function mergeIdList(base, local, remote) {
  * @param {object} remote      la nube
  */
 export function mergeModels(base, local, remote) {
-  return dedupeMonths(mergeObject(isPlainObject(base) ? base : {}, local, remote));
+  const common = isPlainObject(base) ? base : {};
+  // Un id nuevo puede coincidir entre aparatos sin conexión. Renombrar la
+  // fila remota ANTES de unir listas conserva también sus relaciones.
+  let incoming = remote;
+  for (const [key, foreignKey, collections] of [
+    ["months", "monthId", ["txns"]],
+    ["accounts", "accountId", ["txns", "plans"]],
+    ["txns", "paidTxnId", ["plans"]],
+  ]) {
+    const shared = byId(common[key] || []);
+    const here = byId(local[key] || []);
+    const rows = incoming[key] || [];
+    const moves = new Map();
+    let max = Math.max(0, ...[...here.values(), ...rows, ...shared.values()].map((r) => Number(r.id) || 0));
+    for (const row of rows) {
+      const id = String(row.id);
+      if (!shared.has(id) && here.has(id) && !sameValue(here.get(id), row)) moves.set(id, ++max);
+    }
+    if (!moves.size) continue;
+    incoming = { ...incoming, [key]: rows.map((row) => moves.has(String(row.id)) ? { ...row, id: moves.get(String(row.id)) } : row) };
+    for (const collection of collections) {
+      if (!Array.isArray(incoming[collection])) continue;
+      incoming[collection] = incoming[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
+    }
+  }
+  return dedupeMonths(mergeObject(common, local, incoming));
 }
 
 /**

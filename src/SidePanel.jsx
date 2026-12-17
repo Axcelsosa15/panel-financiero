@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import SideCollapseToggle from "./SideCollapseToggle";
 import SideConexiones from "./SideConexiones";
 import SideNav from "./SideNav";
+import { newDesignHref } from "./simple/links.js";
 import { isSideRail, sidePanelClassName } from "./sidePanelMode";
 
 /**
@@ -66,6 +67,12 @@ export default function SidePanel({
         </div>
 
         <SideCollapseToggle rail={rail} onToggle={onToggleCollapsed} />
+
+        {rail ? null : (
+          <a className="side-new-design" href={newDesignHref(route)} onClick={onClose}>
+            ← Volver al diseño nuevo
+          </a>
+        )}
 
         <SideNav
           navGroups={navGroups}

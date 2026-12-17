@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import TxnAccountField from "../TxnAccountField";
+import { accountBody, blankAccount, localTime } from "../txnCapture.js";
+import { confirmLedgerName } from "../ledgerConfirm.js";
 import { api } from "../api";
 import { asDate, weekOf } from "../../server/finance.js";
 import { expenseCategories, money, parseIso } from "./simpleModel.js";
@@ -15,7 +18,7 @@ export function monthForDate(state, iso) {
 }
 
 /** Construye el movimiento que guarda el gasto rápido. Sin categoría va a Pendientes. */
-export function quickTxnBody(state, { amount, category, notes, date }) {
+export function quickTxnBody(state, { amount, category, notes, date, time, method, account = blankAccount(), direction = "variable" }) {
   const value = Number(String(amount).replace(",", "."));
   if (!Number.isFinite(value) || value <= 0) return { error: "Pon un monto mayor que cero" };
   const month = monthForDate(state, date);
@@ -24,10 +27,13 @@ export function quickTxnBody(state, { amount, category, notes, date }) {
     body: {
       monthId: month.id,
       week: weekOf(asDate(date), month.year, month.month) || 1,
-      section: category?.group || "variable",
+      section: category?.group || direction,
       name: category?.name || null,
       amount: Math.round(value * 100) / 100,
       date,
+      time: time || null,
+      method: method?.trim() || null,
+      ...accountBody(account),
       notes: notes?.trim() || null,
     },
   };
@@ -63,11 +69,18 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
   const [category, setCategory] = useState(null);
   const [notes, setNotes] = useState("");
   const [date, setDate] = useState(state.today);
+  const [time, setTime] = useState(() => localTime());
+  const [account, setAccount] = useState(blankAccount);
+  const [method, setMethod] = useState("");
+  const [planned, setPlanned] = useState(false);
+  const [direction, setDirection] = useState("variable");
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
-  const categories = expenseCategories(state);
+  const categories = direction === "variable" ? expenseCategories(state)
+    : direction === "deuda" ? (state.debts?.rows || []).map((d) => ({ name: d.name, group: "deuda" }))
+    : (state.categories || []).filter((c) => c.group === direction);
 
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus({ preventScroll: true });
@@ -89,7 +102,11 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
   const submit = async (event) => {
     event?.preventDefault();
     if (busy) return;
-    const check = quickTxnBody(state, { amount, category, notes, date });
+    if (!date || (!planned && date > state.today)) { setProblem("Para fechas futuras, usa Previsto."); return; }
+    if (direction === "deuda" && !category?.name) { setProblem("Elige el acreedor en Categoría."); setShowDetails(true); return; }
+    if (planned && !notes.trim() && !category?.name) { setProblem("Pon un concepto para identificar el movimiento previsto."); return; }
+    const input = { amount, category, notes, date, time, method, account, direction };
+    const check = quickTxnBody(state, input);
     if (check.error && !check.missingMonth) {
       setProblem(check.error);
       return;
@@ -97,18 +114,32 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
     setBusy(true);
     try {
       let body = check.body;
+      if (planned) {
+        const value = Number(String(amount).replace(",", "."));
+        await save(() => api.createPlan({ name: notes.trim() || category.name, amount: value, dueDate: date, dueTime: time || null, section: category?.group || direction, category: category?.name || null, ...accountBody(account) }));
+        body = { amount: value, name: notes.trim() || category?.name };
+      } else {
+      if (!(await confirmLedgerName({ next: category?.name, section: category?.group || direction, accountId: account.accountId, accounts: state.accounts?.rows, txns: (state.ledger || []).flatMap((m) => m.transactions || []), manualPayments: state.manualPayments }))) return;
       await save(async () => {
         const fresh = await ensurePlanMonths(state, [date]);
-        const built = quickTxnBody(fresh, { amount, category, notes, date });
+        const built = quickTxnBody(fresh, input);
         if (built.error) throw new Error(built.error);
         body = built.body;
         return api.createTxn(body);
       });
-      setMessage(`Guardado: ${money(body.amount, { cents: !Number.isInteger(body.amount) })}${body.name ? ` en ${body.name}` : " · pendiente de categoría"}.`);
+      }
+      const kind = category?.group || direction;
+      const where = body.name ? `${kind === "ingreso" ? " de" : " en"} ${body.name}` : ["variable", "fijo"].includes(kind) && !planned ? " · queda en Pendientes para ponerle categoría" : "";
+      setMessage(`${planned ? "Previsto" : "Guardado"}: ${money(body.amount, { cents: !Number.isInteger(body.amount) })}${where}.`);
       setAmount("");
       setNotes("");
       setCategory(null);
       setDate(state.today);
+      setTime(localTime());
+      setAccount(blankAccount());
+      setMethod("");
+      setPlanned(false);
+      setDirection("variable");
       setShowDetails(false);
       onSaved?.(body);
     } catch {
@@ -120,7 +151,13 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
 
   return (
     <form className="s-quick" onSubmit={submit} aria-label="Gasto rápido">
-      <p className="s-quick-lead">Pon el monto. Lo demás puede esperar.</p>
+      <div className="s-capture-modes" role="group" aria-label="Estado del movimiento">
+        <button type="button" className={planned ? "s-chip" : "s-chip is-on"} aria-pressed={!planned} onClick={() => { setPlanned(false); setDate(state.today); setTime(localTime()); }}>Realizado</button>
+        <button type="button" className={planned ? "s-chip is-on" : "s-chip"} aria-pressed={planned} onClick={() => { setPlanned(true); setTime(""); setShowDetails(true); }}>Previsto</button>
+      </div>
+      <div className="s-capture-modes" role="group" aria-label="Dirección del movimiento">
+        {[["variable", "Salida"], ["ingreso", "Entrada"], ["deuda", "Deuda"], ["ahorro", "Ahorro"]].map(([id, label]) => <button key={id} type="button" className={direction === id ? "s-chip is-on" : "s-chip"} aria-pressed={direction === id} onClick={() => { setDirection(id); setCategory(null); if (id === "deuda") setShowDetails(true); }}>{label}</button>)}
+      </div>
 
       <label className="s-amount" htmlFor="s-quick-amount">
         <span className="s-amount-label">
@@ -144,6 +181,11 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
         </span>
       </label>
 
+      <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} />
+      <div className="s-capture-datetime">
+        <label className="s-field"><span>{planned ? "Fecha prevista" : "Fecha"}</span><input type="date" value={date} max={planned ? undefined : state.today} required onChange={(event) => { setDate(event.target.value); setTime(!planned && event.target.value === state.today ? localTime() : ""); }} /></label>
+        <label className="s-field"><span>{planned ? "Hora prevista (opcional)" : "Hora"}</span><input type="time" step="1" value={time} onChange={(event) => setTime(event.target.value)} /></label>
+      </div>
       <button
         type="button"
         className="s-details-toggle"
@@ -157,11 +199,18 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
       {showDetails ? (
         <div className="s-details">
           <label className="s-field">
-            <span>¿En qué fue?</span>
+            <span>Concepto / nota</span>
             <input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Café, gasolina, farmacia…" />
           </label>
           <div className="s-field">
             <span>Categoría</span>
+            {!categories.length ? (
+              <p className="s-muted">
+                {direction === "deuda"
+                  ? <>No tienes deudas guardadas. <a href={hrefOf("/plan/pasivos")}>Agregar una en Pasivos →</a></>
+                  : <>No tienes categorías de {direction === "ingreso" ? "entradas" : direction === "ahorro" ? "ahorro" : "gastos"}. <a href={hrefOf("/herramientas/categorias")}>Agregar en Categorías →</a></>}
+              </p>
+            ) : null}
             <div className="s-chips" role="group" aria-label="Categoría">
               {categories.map((option) => {
                 const active = category?.name === option.name && category?.group === option.group;
@@ -179,16 +228,12 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
               })}
             </div>
           </div>
-          <label className="s-field">
-            <span>Fecha</span>
-            <input type="date" value={date} onChange={(event) => setDate(event.target.value || state.today)} />
-          </label>
+          {!planned ? <label className="s-field"><span>Método de pago</span><input value={method} onChange={(event) => setMethod(event.target.value)} placeholder="ACH, débito, tarjeta…" /></label> : null}
         </div>
       ) : null}
 
       <p className="s-hint">
-        {date === state.today ? "Se guarda con fecha de hoy." : "Se guarda con la fecha que elegiste."}{" "}
-        Si no eliges categoría, aparecerá en Pendientes.
+        {planned ? "Se guarda en Metas · Próximos. No cambia el saldo hasta confirmarlo." : "La cuenta y la hora se guardan con el movimiento. Puedes completar lo pendiente después."}
       </p>
 
       <div className="s-keypad" aria-hidden="true">
@@ -203,7 +248,7 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
       {message ? <p className="s-done" role="status">{message}</p> : null}
 
       <button type="submit" className="s-primary s-wide" disabled={busy || !amount}>
-        {busy ? "Guardando…" : "Guardar gasto"}
+        {busy ? "Guardando…" : planned ? "Guardar previsto" : direction === "ingreso" ? "Guardar ingreso" : direction === "deuda" || direction === "ahorro" ? "Guardar movimiento" : "Guardar gasto"}
       </button>
       <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Plan →</a>
     </form>

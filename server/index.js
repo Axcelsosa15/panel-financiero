@@ -20,6 +20,7 @@ import { buildWorkbook } from "./export.js";
 import { normalizeImportModel } from "./importModel.js";
 import { createUndoHistory } from "./undoHistory.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
+import { normalizePaycheck } from "./paycheckSettings.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -33,6 +34,8 @@ import {
   optionalDay as parseOptionalDay,
   optionalMonths as parseOptionalMonths,
   optionalText,
+  optionalTime,
+  parseNewTxnAccount,
 } from "./fieldParsers.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -174,14 +177,19 @@ app.patch("/api/settings", (req, res) => {
   }
   // Validar el nombre ANTES de escribir: antes, un nombre vacío devolvía error
   // con los ajustes ya guardados, así que la UI mostraba el fallo y el cambio igual entraba.
+  let paycheckJson = current.paycheck_json ?? null;
+  if ("paycheck" in body) {
+    const paycheck = normalizePaycheck(body.paycheck, fail);
+    paycheckJson = paycheck ? JSON.stringify(paycheck) : null;
+  }
   let householdName = null;
   if ("householdName" in body) {
     householdName = String(body.householdName || "").trim();
     if (!householdName) fail("El hogar necesita un nombre");
   }
   tx(db, () => {
-    db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?
-      WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, HOUSEHOLD_ID);
+    db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?, paycheck_json = ?
+      WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, paycheckJson, HOUSEHOLD_ID);
     if (householdName != null) {
       db.prepare("UPDATE household SET name = ? WHERE id = ?").run(householdName, HOUSEHOLD_ID);
     }
@@ -430,6 +438,14 @@ function optionalInvestmentAccountId(value) {
   return id;
 }
 
+// Ejecutar dentro de tx(): una cuenta nueva y su movimiento son una sola escritura.
+function txnAccount(body) {
+  if (body.newAccount == null) return optionalAccountId(body.accountId);
+  const input = parseNewTxnAccount(body, db.prepare("SELECT name FROM account WHERE household_id = ?").all(HOUSEHOLD_ID), fail);
+  const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM account WHERE household_id = ?").get(HOUSEHOLD_ID).n;
+  return Number(db.prepare("INSERT INTO account (household_id, name, kind, opening_balance, sort_order) VALUES (?, ?, ?, ?, ?)").run(HOUSEHOLD_ID, input.name, input.kind, input.openingBalance, sort).lastInsertRowid);
+}
+
 app.post("/api/accounts", (req, res) => {
   const name = String(req.body?.name || "").trim();
   if (!name) fail("Ponle nombre a la cuenta");
@@ -469,7 +485,7 @@ app.delete("/api/accounts/:id", (req, res) => {
   const account = db.prepare("SELECT id FROM account WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!account) fail("No encontré esa cuenta", 404);
   const used = db.prepare("SELECT COUNT(*) AS n FROM txn WHERE household_id = ? AND account_id = ?").get(HOUSEHOLD_ID, id).n;
-  if (used > 0) fail("Quita o cambia los movimientos de esa cuenta antes de borrarla");
+  if (used || db.prepare("SELECT COUNT(*) AS n FROM plan WHERE household_id = ? AND account_id = ?").get(HOUSEHOLD_ID, id).n) fail("Quita o cambia los movimientos y planes de esa cuenta antes de borrarla");
   recordUndo("account");
   db.prepare("DELETE FROM account WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
@@ -748,6 +764,7 @@ app.post("/api/transfers", (req, res) => {
   const month = db.prepare("SELECT * FROM month WHERE id = ? AND household_id = ?").get(monthId, HOUSEHOLD_ID);
   if (!month) fail("Mes no válido");
   const date = optionalDate(req.body?.date);
+  const time = optionalTime(req.body?.time, fail);
   let week = Number(req.body?.week);
   if (date) {
     const parsed = asDate(date);
@@ -762,12 +779,12 @@ app.post("/api/transfers", (req, res) => {
   const sortOut = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = 'transferencia'").get(monthId, week).n;
   const insert = db.prepare(`INSERT INTO txn (
     household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order,
-    account_id, transfer_group_id, transfer_leg
-  ) VALUES (?, ?, ?, 'transferencia', ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)`);
+    account_id, transfer_group_id, transfer_leg, txn_time
+  ) VALUES (?, ?, ?, 'transferencia', ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)`);
   // Las dos patas van juntas o no va ninguna: media transferencia descuadra los saldos.
   tx(db, () => {
-    insert.run(HOUSEHOLD_ID, monthId, week, `→ ${toName}`, date, amount, notes, sortOut, fromAccountId, groupId, "out");
-    insert.run(HOUSEHOLD_ID, monthId, week, `← ${fromName}`, date, amount, notes, sortOut + 1, toAccountId, groupId, "in");
+    insert.run(HOUSEHOLD_ID, monthId, week, `→ ${toName}`, date, amount, notes, sortOut, fromAccountId, groupId, "out", time);
+    insert.run(HOUSEHOLD_ID, monthId, week, `← ${fromName}`, date, amount, notes, sortOut + 1, toAccountId, groupId, "in", time);
   });
   sendState(req, res);
 });
@@ -789,10 +806,12 @@ app.post("/api/txns", (req, res) => {
   if (!month) fail("Mes no válido");
   if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
   if (!SECTIONS.has(section)) fail("Sección no válida");
-  const accountId = optionalAccountId(req.body?.accountId);
+  const time = optionalTime(req.body?.time, fail);
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = ?").get(monthId, week, section).n;
-  db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)`).run(
+  tx(db, () => {
+  const accountId = txnAccount(req.body || {});
+  db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg, txn_time)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`).run(
     HOUSEHOLD_ID, monthId, week, section,
     optionalText(req.body?.name),
     optionalDate(req.body?.date),
@@ -802,7 +821,9 @@ app.post("/api/txns", (req, res) => {
     optionalText(req.body?.method),
     sort,
     accountId,
+    time,
   );
+  });
   sendState(req, res);
 });
 
@@ -820,32 +841,38 @@ app.patch("/api/txns/:id", (req, res) => {
     }
     return currentWeek;
   };
+  const time = "time" in body ? optionalTime(body.time, fail) : txn.txn_time;
   if (txn.transfer_group_id != null) {
+    if (body.newAccount != null) fail("No puedes cambiar la cuenta de una transferencia por separado");
+    tx(db, () => {
     if ("amount" in body) {
       const amount = optionalNumber(body.amount);
       if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
       db.prepare("UPDATE txn SET amount=? WHERE household_id = ? AND transfer_group_id = ?").run(amount, HOUSEHOLD_ID, txn.transfer_group_id);
     }
-    if ("date" in body || "week" in body || "notes" in body) {
+    if ("date" in body || "week" in body || "notes" in body || "time" in body) {
       const date = "date" in body ? optionalDate(body.date) : txn.txn_date;
       const week = weekFromDateOrBody(txn.week, date);
       if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
-      db.prepare("UPDATE txn SET week=?, txn_date=?, notes=? WHERE household_id = ? AND transfer_group_id = ?").run(
+      db.prepare("UPDATE txn SET week=?, txn_date=?, notes=?, txn_time=? WHERE household_id = ? AND transfer_group_id = ?").run(
         week,
         date,
         "notes" in body ? optionalText(body.notes) : txn.notes,
+        time,
         HOUSEHOLD_ID,
         txn.transfer_group_id,
       );
     }
+    });
     sendState(req, res);
     return;
   }
   const date = "date" in body ? optionalDate(body.date) : txn.txn_date;
   const week = weekFromDateOrBody(txn.week, date);
   if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
-  const accountId = "accountId" in body ? optionalAccountId(body.accountId) : txn.account_id;
-  db.prepare(`UPDATE txn SET week=?, name=?, txn_date=?, amount=?, notes=?, paid=?, method=?, account_id=? WHERE id=?`).run(
+  tx(db, () => {
+  const accountId = "accountId" in body || body.newAccount != null ? txnAccount(body) : txn.account_id;
+  db.prepare(`UPDATE txn SET week=?, name=?, txn_date=?, amount=?, notes=?, paid=?, method=?, account_id=?, txn_time=? WHERE id=?`).run(
     week,
     "name" in body ? optionalText(body.name) : txn.name,
     date,
@@ -854,8 +881,10 @@ app.patch("/api/txns/:id", (req, res) => {
     "paid" in body ? (body.paid ? 1 : null) : txn.paid,
     "method" in body ? optionalText(body.method) : txn.method,
     accountId,
+    time,
     id,
   );
+  });
   sendState(req, res);
 });
 
@@ -899,12 +928,23 @@ function saveJournal(entries) {
 }
 
 app.post("/api/plans", (req, res) => {
-  savePlans(addPlan(currentPlans(), req.body || {}, fail));
+  tx(db, () => {
+    const body = req.body || {};
+    const plans = addPlan(currentPlans(), { ...body, accountId: txnAccount(body) }, fail);
+    db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writePlans(db, plans, HOUSEHOLD_ID);
+  });
   sendState(req, res);
 });
 
 app.patch("/api/plans/:id", (req, res) => {
-  savePlans(updatePlan(currentPlans(), req.params.id, req.body || {}, fail));
+  tx(db, () => {
+    const body = req.body || {};
+    const fields = "accountId" in body || body.newAccount != null ? { ...body, accountId: txnAccount(body) } : body;
+    const plans = updatePlan(currentPlans(), req.params.id, fields, fail);
+    db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writePlans(db, plans, HOUSEHOLD_ID);
+  });
   sendState(req, res);
 });
 
@@ -928,14 +968,15 @@ app.post("/api/plans/:id/pay", (req, res) => {
   const month = db.prepare(`SELECT id, year, month FROM month WHERE household_id = ? AND year = ? AND month = ?
     ORDER BY CASE kind WHEN 'plan' THEN 0 ELSE 1 END, id LIMIT 1`).get(HOUSEHOLD_ID, year, monthNumber);
   if (!month) fail("No hay un mes creado para esa fecha. Créalo primero en el panel completo.");
-  const accountId = optionalAccountId(req.body?.accountId);
   const week = weekOf(asDate(txn.date), month.year, month.month) || 1;
   tx(db, () => {
+    const body = req.body || {};
+    const accountId = txnAccount("accountId" in body || body.newAccount != null ? body : { accountId: plan.accountId });
     const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = ?")
       .get(month.id, week, txn.section).n;
-    const result = db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?, NULL, NULL)`).run(
-      HOUSEHOLD_ID, month.id, week, txn.section, txn.name, txn.date, txn.amount, txn.notes, sort, accountId,
+    const result = db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg, txn_time)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?, NULL, NULL, ?)`).run(
+      HOUSEHOLD_ID, month.id, week, txn.section, txn.name, txn.date, txn.amount, txn.notes, sort, accountId, txn.time,
     );
     const next = markPlanPaid(plans, plan.id, Number(result.lastInsertRowid), txn.date);
     db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);

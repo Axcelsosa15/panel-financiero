@@ -104,6 +104,18 @@ async function check(viewport, label, maxHeight) {
       assert.ok(!crumb.includes(group), `${label}: la migaja «${crumb}» repite el grupo «${group}»`);
     }
 
+    // 4b) El panel clásico tiene salida visible al diseño nuevo, a la misma página.
+    if (viewport.width > 980) {
+      const href = await page.getAttribute(".shell-new-design", "href");
+      assert.equal(href, "#/herramientas", `${label}: el enlace al diseño nuevo apunta a ${href}`);
+    }
+    if (viewport.width > 980) {
+      await page.click(".shell-new-design");
+      await page.waitForFunction(() => window.location.hash === "#/herramientas");
+      await page.goto(`${base}#/panorama`);
+      await page.getByRole("heading", { name: "Panorama", exact: true }).waitFor();
+    }
+
     // 5) El menú guarda los ajustes y se puede cerrar.
     await page.click(".shell-menu-trigger");
     await page.waitForSelector(".shell-menu-sheet");

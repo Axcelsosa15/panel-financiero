@@ -4,8 +4,8 @@ import {useState} from "react";
 export default function CycleLog({state,save}){
   const [filter,setFilter]=useState("");
   if(!api.changeCycle) return null;
-  return <details className="pay-box" id="historial-cuotas"><summary>Historial local · últimos 30 ajustes individuales</summary>
-    <p>Solo en este navegador. Importar otro modelo sustituye el historial.</p>
+  return <details className="pay-box" id="historial-cuotas"><summary>Últimos 30 cambios que hiciste a mano en pagos</summary>
+    <p>Se guarda solo en este navegador. Si importas un archivo JSON, esta lista se reemplaza.</p>
     <input type="search" className="edit" placeholder="Mes, fecha o nombre" aria-label="Filtrar historial" value={filter} onChange={e=>setFilter(e.target.value)}/>
     {(state.cycleHistory||[]).map(({source,id,at,before,after,month},i)=>{
       const item=(source==="deuda"?state.debts.rows:state.budget.fijo.lines).find(t=>t.id===id);

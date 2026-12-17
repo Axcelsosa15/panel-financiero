@@ -14,10 +14,13 @@ raw.transactions.push({monthLabel:first.label,week:1,section:"ingreso",name:"Sal
 raw.budget.push({group:"ingreso",name:"Salario QA",monthlyAmount:2000,sortOrder:1});
 const model=seedToModel(raw);
 model.accounts.push({id:101,name:"Banco QA",kind:"banco",openingBalance:900,sortOrder:1});
+model.accounts.push({id:102,name:"Tarjeta QA",kind:"tarjeta",openingBalance:250,sortOrder:2});
+model.txns.push({id:9001,monthId:model.months[0].id,week:1,section:"transferencia",name:"Transferencia QA",date,time:"09:30:00",amount:40,accountId:101,transferGroupId:9001,transferLeg:"out",sortOrder:2},
+  {id:9002,monthId:model.months[0].id,week:1,section:"transferencia",name:"Transferencia QA",date,time:"09:30:00",amount:40,accountId:102,transferGroupId:9001,transferLeg:"in",sortOrder:3});
 const dataKey="panel-financiero-model-v1";
 const routes=[
   ["/panorama","panorama"],["/detalle","movimientos"],["/mes","mes"],["/mes/1/semana/1","semana"],[`/mes/1/dia/${date}`,"dia"],
-  ["/presupuesto","presupuesto"],["/proximos","proximos"],["/anual","anual"],["/cheque","cheque"],["/cuentas","cuentas"],
+  ["/presupuesto","presupuesto"],["/proximos","proximos"],["/mapa-financiero","mapa-financiero"],["/anual","anual"],["/cheque","cheque"],["/cuentas","cuentas"],
   ["/deudas","pasivos"],["/balance","balance"],["/equity","capital"],["/prop-firms","fondeo"],["/etapas","etapas"],["/simulador","simulador"]
 ];
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
@@ -131,6 +134,75 @@ try{
     assert.equal(await p.evaluate(k=>localStorage.getItem(k),dataKey),original,`${id}: customization mutated finance model`);
     console.log("PASS desktop panel route",id);
   }
+  root=await go(p,"/mapa-financiero","mapa-financiero");
+  assert.equal(await root.locator(".fm-account-node").count(),2);
+  assert.equal(await root.locator(".fm-flow-row").count(),1);
+  await root.locator(".fm-account-node").filter({hasText:"Banco QA"}).click();
+  assert.equal(await p.getByLabel("Filtrar por cuenta").inputValue(),"101");
+  await root.getByRole("button",{name:"Matriz",exact:true}).click();
+  assert.equal(await root.locator(".fm-matrix-linked").count(),1);
+  await root.getByRole("button",{name:"Flujos",exact:true}).click();
+  await p.getByRole("button",{name:"Semana",exact:true}).click();
+  assert.equal(await root.locator(".fm-day").count(),7);
+  await p.getByRole("button",{name:"Mes",exact:true}).click();
+  assert.equal(await root.locator(".fm-day").count(),42);
+  await root.locator(`.fm-day[data-date="${date}"]`).click();
+  await root.getByRole("button",{name:"+ Previsto",exact:true}).click();
+  const form=root.getByRole("form",{name:"Nuevo movimiento previsto"});
+  await form.getByLabel("Concepto").fill("Futuro mapa QA");
+  await form.getByLabel("Monto (USD)").fill("125.50");
+  await form.getByLabel("Hora prevista").fill("15:30");
+  await form.getByLabel("Tipo",{exact:true}).selectOption("ingreso");
+  assert.equal(await form.getByLabel("Cuenta prevista").inputValue(),"101");
+  await form.getByRole("button",{name:"Guardar previsto"}).click();
+  const event=root.locator(".fm-agenda-event").filter({hasText:"Futuro mapa QA"});
+  await event.waitFor();
+  assert.equal(await event.locator(".fm-event-time").innerText(),"15:30");
+  const saved=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),dataKey);
+  assert.equal(saved.txns.length,model.txns.length,"plan must not post a ledger transaction");
+  const plan=saved.plans.find(x=>x.name==="Futuro mapa QA");
+  assert.equal(plan.accountId,101);
+  assert.equal(plan.amount,125.50);
+  await event.getByRole("button",{name:"Mover",exact:true}).click();
+  const newDate=date.slice(0,8)+"02";
+  await event.getByLabel("Nueva fecha de Futuro mapa QA").fill(newDate);
+  await event.getByRole("button",{name:"Guardar fecha",exact:true}).click();
+  await root.locator(`.fm-day[data-date="${newDate}"][aria-pressed="true"]`).waitFor();
+  await p.reload();
+  await root.locator(`.fm-day[data-date="${newDate}"]`).click();
+  await root.locator(".fm-agenda-event").filter({hasText:"Futuro mapa QA"}).waitFor();
+  await assertGeometry(p,root,"map interaction");
+  await p.screenshot({path:"qa-screenshots/12-panel-mapa-financiero-interactive.png",fullPage:true});
+  console.log("PASS financial map interaction: transfer, matrix, filters, week/month, planned capture with time, reschedule, persistence");
+  // Create a synthetic same-day shortfall, inspect daily forecast, and verify
+  // that changing scenario controls does not write to the finance model.
+  await p.getByRole("button",{name:"Hoy",exact:true}).click();
+  const todayDate=await root.locator(".fm-today").getAttribute("data-date");
+  await root.getByRole("button",{name:"+ Previsto",exact:true}).click();
+  const cashForm=root.getByRole("form",{name:"Nuevo movimiento previsto"});
+  await cashForm.getByLabel("Concepto").fill("Déficit QA");
+  await cashForm.getByLabel("Monto (USD)").fill("5000");
+  await cashForm.getByLabel("Hora prevista").fill("06:00");
+  await cashForm.getByLabel("Cuenta prevista").selectOption("101");
+  await cashForm.getByRole("button",{name:"Guardar previsto"}).click();
+  await root.locator(".fm-agenda-event").filter({hasText:"Déficit QA"}).waitFor();
+  const liquidity=root.locator('[data-panel="liquidity"]');
+  await liquidity.locator(".lt-risk-banner").filter({hasText:"Banco QA"}).waitFor();
+  const storedBefore=await p.evaluate(k=>localStorage.getItem(k),dataKey);
+  assert.equal(await liquidity.locator(".lt-day-row").count(),14);
+  await liquidity.getByLabel("Horizonte de liquidez").selectOption("7");
+  assert.equal(await liquidity.locator(".lt-day-row").count(),7);
+  await liquidity.getByLabel("Cuenta de liquidez").selectOption("101");
+  await liquidity.getByLabel("Solo riesgos").check();
+  await liquidity.locator(`[data-liquidity-date="${todayDate}"]`).click();
+  assert.match(await liquidity.locator(".lt-inspector").innerText(),/Cuentas en riesgo/);
+  await liquidity.getByRole("button",{name:"Ver agenda",exact:true}).click();
+  assert.equal(await p.getByLabel("Filtrar por cuenta").inputValue(),"101");
+  await root.locator(".fm-agenda-event").filter({hasText:"Déficit QA"}).waitFor();
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),dataKey),storedBefore);
+  await assertGeometry(p,root,"liquidity controls");
+  await liquidity.screenshot({path:"qa-screenshots/14-liquidity-timeline-desktop.png"});
+  console.log("PASS liquidity interaction: horizon, account, risk filter, agenda navigation, unchanged model");
   assert.deepEqual(desktop.errors,[]);
   await desktop.context.close();
 
@@ -144,7 +216,7 @@ try{
     await root.locator(".pw-panel").nth(1).locator(".pw-control-top button").first().click();
     assert.equal((await order(root))[0],before[1]);
     await assertGeometry(m,root,id+" mobile edit",true);
-    if(["etapas","presupuesto","mes"].includes(id)){
+    if(["etapas","presupuesto","mes","mapa-financiero"].includes(id)){
       await m.evaluate(()=>window.scrollTo(0,0));
       await m.screenshot({path:`qa-screenshots/13-panel-${id}-mobile.png`,fullPage:true});
     }
@@ -153,5 +225,5 @@ try{
   }
   assert.deepEqual(mobile.errors,[]);
   await mobile.context.close();
-  console.log("PASS 16 page workspaces: placement, resizing, legacy migration, persistent isolated prefs, draft state, no collisions, desktop/mobile geometry");
+  console.log("PASS 17 page workspaces: placement, resizing, legacy migration, persistent isolated prefs, draft state, no collisions, desktop/mobile geometry");
 }finally{await browser.close()}

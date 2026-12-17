@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { openDb, loadModel, replaceModel } from "./db.js";
+import { clientApi } from "../src/clientStore.js";
+import { normalizeImportModel } from "./importModel.js";
+import { optionalTime } from "./fieldParsers.js";
+import { localTime } from "../src/txnCapture.js";
+import { mergeModels } from "../src/sync/merge.js";
+
+const memory = new Map();
+Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+  getItem: (key) => memory.get(key) ?? null,
+  setItem: (key, value) => memory.set(key, String(value)),
+  removeItem: (key) => memory.delete(key),
+} });
+const fail = (msg) => { throw new Error(msg); };
+assert.equal(optionalTime("09:30", fail), "09:30:00");
+assert.equal(optionalTime(null, fail), null);
+assert.throws(() => optionalTime("24:00", fail), /Hora/);
+assert.equal(localTime(new Date(2026, 0, 1, 9, 2, 3)), "09:02:03");
+
+let state = await clientApi.state();
+const month = state.months.plan.find((m) => m.year === +state.today.slice(0,4) && m.month === +state.today.slice(5,7)) || state.activeMonth;
+const body = { monthId: month.id, week: 1, section: "variable", amount: 12, date: state.today, time: "09:30:12", method: "Visa", newAccount: { name: "Card QA", kind: "tarjeta", openingBalance: 0 } };
+state = await clientApi.createTxn(body);
+let model = clientApi.exportModel();
+const card = model.accounts.find((a) => a.name === "Card QA");
+const txn = model.txns.find((t) => t.accountId === card.id);
+assert.equal(txn.time, "09:30:12");
+assert.equal(state.accounts.rows.find((a) => a.id === card.id).balance, 12);
+assert.equal(txn.method, "Visa");
+await assert.rejects(async () => clientApi.createTxn({ ...body, newAccount: { name: "No orphan", kind: "banco" }, time: "25:00" }), /Hora/);
+assert.ok(!clientApi.exportModel().accounts.some((a) => a.name === "No orphan"));
+await clientApi.patchTxn(txn.id, { time: "09:31", newAccount: { name: "Bank QA", kind: "banco", openingBalance: 100 } });
+model = clientApi.exportModel();
+const bank = model.accounts.find((a) => a.name === "Bank QA");
+assert.equal(model.txns.find((t) => t.id === txn.id).accountId, bank.id);
+assert.equal(model.txns.find((t) => t.id === txn.id).time, "09:31:00");
+state = await clientApi.state();
+assert.equal(state.accounts.rows.find((a) => a.id === card.id).balance, 0);
+assert.equal(state.accounts.rows.find((a) => a.id === bank.id).balance, 88);
+const countBefore = model.txns.length;
+state = await clientApi.createPlan({ name: "Payroll QA", section: "ingreso", amount: 250, dueDate: state.today, dueTime: "14:00", accountId: bank.id });
+const plan = state.plans.incoming[0];
+assert.equal(plan.dueTime, "14:00:00");
+assert.equal(state.plans.totalExpectedIncome, 250);
+assert.equal(state.plans.totalMissing, 0);
+assert.equal(clientApi.exportModel().txns.length, countBefore);
+assert.equal(state.accounts.rows.find((a) => a.id === bank.id).balance, 88);
+await assert.rejects(async () => clientApi.setAsidePlan(plan.id, 20), /ingreso/);
+state = await clientApi.payPlan(plan.id, { date: state.today, time: "14:05" });
+assert.equal(state.plans.totalExpectedIncome, 0);
+assert.equal(state.accounts.rows.find((a) => a.id === bank.id).balance, 338);
+assert.equal(clientApi.exportModel().txns.length, countBefore + 1);
+await assert.rejects(async () => clientApi.payPlan(plan.id, { date: state.today }), /ya está/);
+model = clientApi.exportModel();
+assert.equal(model.txns.find((t) => t.id === model.plans.find((p) => p.id === plan.id).paidTxnId).time, "14:05:00");
+const normal = normalizeImportModel(model);
+assert.equal(normal.txns.find((t) => t.id === txn.id).time, "09:31:00");
+assert.equal(normal.plans.find((p) => p.id === plan.id).accountId, bank.id);
+const db = openDb(":memory:");
+replaceModel(db, normal);
+const restored = loadModel(db);
+assert.equal(restored.txns.find((t) => t.id === txn.id).time, "09:31:00");
+assert.equal(restored.plans.find((p) => p.id === plan.id).dueTime, "14:00:00");
+assert.equal(restored.plans.find((p) => p.id === plan.id).accountId, bank.id);
+db.close();
+const synced = mergeModels(normal, { ...normal, txns: normal.txns.map((t) => t.id === txn.id ? { ...t, time: "09:32:00" } : t) }, { ...normal, txns: normal.txns.map((t) => t.id === txn.id ? { ...t, notes: "sync" } : t) });
+assert.equal(synced.txns.find((t) => t.id === txn.id).time, "09:32:00");
+assert.equal(synced.txns.find((t) => t.id === txn.id).notes, "sync");
+console.log("PASS captura: hora, cuenta, tarjeta, atomicidad, previsión, confirmación única, SQLite, JSON y sync");
+
+const base = { accounts: [], txns: [], plans: [], months: [] };
+const left = { ...base, accounts: [{ id: 1, name: "A" }], txns: [{ id: 2, accountId: 1, amount: 5 }], plans: [{ id: 3, accountId: 1, paidTxnId: 2 }] };
+const right = { ...base, accounts: [{ id: 1, name: "B" }], txns: [{ id: 2, accountId: 1, amount: 8 }], plans: [{ id: 4, accountId: 1, paidTxnId: 2 }] };
+const combined = mergeModels(base, left, right);
+const remotePlan = combined.plans.find((p) => p.id === 4);
+assert.equal(combined.accounts.find((a) => a.id === remotePlan.accountId).name, "B");
+assert.equal(combined.txns.find((t) => t.id === remotePlan.paidTxnId).accountId, remotePlan.accountId);
+assert.equal(combined.txns.find((t) => t.id === remotePlan.paidTxnId).amount, 8);
+console.log("PASS relaciones: IDs coincidentes en dos dispositivos conservan las cuentas correctas");

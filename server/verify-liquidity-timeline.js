@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { buildLiquidityTimeline } from "../src/liquidityTimeline.js";
+import { projectAccounts } from "../src/financialMap.js";
+const today="2026-12-17", tomorrow="2026-12-18", later="2026-12-19";
+const txns=[
+  {id:1,section:"transferencia",date:tomorrow,time:"09:00",transferGroupId:10,transferLeg:"out",accountId:1,amount:80},
+  {id:2,section:"transferencia",date:tomorrow,time:"09:00",transferGroupId:10,transferLeg:"in",accountId:2,amount:80},
+  {id:3,section:"variable",date:later,accountId:1,amount:400},
+  {id:4,section:"variable",date:tomorrow,accountId:3,amount:60},
+  {id:5,section:"ingreso",date:"2027-01-01",accountId:1,amount:1000}, // beyond range but removed from baseline
+];
+const state={today,accounts:{rows:[
+  {id:1,name:"Checking",kind:"banco",balance:620},{id:2,name:"Savings bank",kind:"banco",balance:280},{id:3,name:"Card",kind:"tarjeta",balance:360}
+]},ledger:[{month:{id:1},transactions:txns}],transfers:[{groupId:10,outId:1,inId:2,fromAccountId:1,toAccountId:2,date:tomorrow,amount:80}],plans:{pending:[
+  {id:1,name:"Rent",dueDate:today,dueTime:"08:00",section:"fijo",accountId:1,amount:120},
+  {id:2,name:"Payroll",dueDate:today,dueTime:"14:00",section:"ingreso",accountId:1,amount:160},
+  {id:3,name:"Deposit",dueDate:later,section:"ingreso",accountId:2,amount:300},
+  {id:4,name:"Unassigned expense",dueDate:tomorrow,section:"variable",amount:50},
+  {id:5,name:"Unassigned income",dueDate:tomorrow,section:"ingreso",amount:100},
+  {id:6,name:"Past due",dueDate:"2026-12-16",section:"fijo",accountId:1,amount:45},
+  {id:7,name:"Unknown date",section:"fijo",accountId:1,amount:25},
+  {id:8,name:"Unknown amount",dueDate:tomorrow,section:"fijo",accountId:1,amount:null},
+  {id:9,name:"Paid",dueDate:tomorrow,section:"fijo",accountId:1,amount:100,paidTxnId:4},
+]},upcoming:{rows:[{key:"r",name:"Rent",date:today,remaining:120,status:"Pendiente"},{key:"paid",date:today,remaining:0,status:"Pagado ✓"},{key:"unknown",date:later,remaining:null,status:"Pendiente"}]}};
+const unchanged=JSON.stringify(state);
+const pool=buildLiquidityTimeline(state,3);
+assert.equal(pool.start,300);
+assert.equal(pool.horizon,later);
+assert.deepEqual(pool.rows.map(r=>[r.opening,r.closing,r.minimum,r.incoming,r.outgoing]),[[300,340,180,160,120],[340,340,340,0,0],[340,240,-60,300,400]]);
+assert.equal(pool.nextIncome.name,"Payroll");
+assert.equal(pool.nextIncome.before,180);
+assert.equal(pool.minBeforeIncome,180);
+assert.equal(pool.firstDeficit,later);
+assert.equal(pool.firstAccountDeficit.date,today);
+assert.equal(pool.firstAccountDeficit.accounts[0].minimum,-20);
+assert.equal(pool.rows[2].unknownTime,true);
+assert.equal(pool.minimum,-60);
+assert.equal(pool.closing,projectAccounts(state,later).projectedLiquid);
+assert.equal(pool.accounts.length,2);
+assert.equal(pool.excluded.dueOut,120);
+assert.equal(pool.excluded.dueUnknown,1);
+assert.deepEqual([pool.excluded.unassignedOut,pool.excluded.unassignedIn,pool.excluded.unknownAmount,pool.excluded.undated,pool.excluded.overdueOut],[50,100,1,1,45]);
+const focused=buildLiquidityTimeline(state,3,"1");
+assert.equal(focused.start,100);
+assert.equal(focused.minBeforeIncome,-20);
+assert.equal(focused.firstDeficit,today);
+assert.equal(focused.closing,-340);
+assert.equal(focused.rows[1].outgoing,80);
+assert.equal(buildLiquidityTimeline(state,3,"3").focus,"all");
+assert.equal(buildLiquidityTimeline({...state,plans:{pending:[]}},1).nextIncome,null);
+assert.equal(buildLiquidityTimeline({...state,plans:{pending:[]}},1).nextFriday,tomorrow);
+assert.equal(buildLiquidityTimeline({...state,accounts:{rows:[]}},1).start,0);
+const sameTime={...state,plans:{pending:[{id:11,dueDate:today,dueTime:"00:00",section:"ingreso",accountId:1,amount:100},{id:12,dueDate:today,section:"variable",accountId:1,amount:200}]}};
+assert.equal(buildLiquidityTimeline(sameTime,1,"1").minimum,-100,"unknown debit precedes known midnight credit");
+const cardPay={...state,ledger:[{month:{id:1},transactions:[{id:1,section:"transferencia",date:tomorrow,amount:50,accountId:1,transferGroupId:22,transferLeg:"out"},{id:2,section:"transferencia",date:tomorrow,amount:50,accountId:3,transferGroupId:22,transferLeg:"in"}]}],transfers:[{groupId:22,outId:1,inId:2,fromAccountId:1,toAccountId:3,date:tomorrow,amount:50}],plans:{pending:[]},accounts:{rows:[{id:1,name:"Bank",kind:"banco",balance:50},{id:3,name:"Card",kind:"tarjeta",balance:250}]}};
+assert.deepEqual(buildLiquidityTimeline(cardPay,2).rows.map(r=>[r.closing,r.outgoing]),[[100,0],[50,50]]);
+assert.equal(JSON.stringify(state),unchanged,"no finance mutations");
+console.log("PASS liquidity timeline: exact daily reconciliation, same-day temporary deficit, before-income floor, atomic transfers, credit vs cash, excluded obligations, read-only forecast");

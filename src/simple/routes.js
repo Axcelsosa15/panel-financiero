@@ -1,8 +1,13 @@
 /**
  * Mapa del modo simple (fase 1 del plan en docs/plan-rediseno.md).
  *
- * Cuatro flujos con pestañas. Cada flujo abre siempre en su primera pestaña,
- * así nunca hay que escoger para empezar.
+ * Cinco flujos con pestañas. Cada flujo abre siempre en su primera pestaña,
+ * así nunca hay que escoger para empezar. Herramientas también: Panorama,
+ * Simulador, Etapas, Categorías, Ajustes y Guía se abren DENTRO del marco,
+ * no expulsan al panel completo (ese sigue en sus rutas viejas).
+ *
+ * `classic` (pestañas sin `legacy`) es la página del panel completo que más se
+ * le parece: a ella lleva el pie «Panel completo →».
  *
  * Una pestaña con `legacy` abre una página del panel completo DENTRO de este
  * marco: `legacy` es la ruta vieja que esa página entiende ("/mes", "/deudas"…).
@@ -16,10 +21,10 @@ export const FLOWS = [
     label: "Hoy",
     hint: "Lo que queda, lo que anotas y tu rutina",
     tabs: [
-      { id: "resumen", label: "Resumen", path: "/hoy" },
-      { id: "anotar", label: "Anotar", path: "/hoy/anotar" },
-      { id: "cierre", label: "Cierre", path: "/hoy/cierre" },
-      { id: "rutina", label: "Rutina", path: "/rutina" },
+      { id: "resumen", label: "Resumen", path: "/hoy", classic: "/panorama" },
+      { id: "anotar", label: "Anotar", path: "/hoy/anotar", classic: "/detalle" },
+      { id: "cierre", label: "Cierre", path: "/hoy/cierre", classic: "/detalle" },
+      { id: "rutina", label: "Rutina", path: "/rutina", classic: "/panorama" },
     ],
   },
   {
@@ -27,9 +32,9 @@ export const FLOWS = [
     label: "Plan",
     hint: "Presupuesto, mes, deudas y cheque",
     tabs: [
-      { id: "varios", label: "Varios gastos", path: "/plan" },
-      { id: "pendientes", label: "Pendientes", path: "/plan/pendientes" },
-      { id: "presupuesto", label: "Presupuesto", path: "/plan/presupuesto" },
+      { id: "varios", label: "Varios gastos", path: "/plan", classic: "/mes" },
+      { id: "pendientes", label: "Pendientes", path: "/plan/pendientes", classic: "/mes" },
+      { id: "presupuesto", label: "Presupuesto", path: "/plan/presupuesto", classic: "/presupuesto" },
       { id: "mes", label: "Mes", path: "/plan/mes", legacy: "/mes" },
       { id: "movimientos", label: "Movimientos", path: "/plan/movimientos", legacy: "/detalle" },
       { id: "pasivos", label: "Pasivos", path: "/plan/pasivos", legacy: "/deudas" },
@@ -41,9 +46,9 @@ export const FLOWS = [
     label: "Metas",
     hint: "Lo que viene y lo que apartas",
     tabs: [
-      { id: "proximos", label: "Próximos", path: "/metas" },
-      { id: "apartar", label: "Apartar", path: "/metas/apartar" },
-      { id: "ideas", label: "Ideas sin fecha", path: "/metas/ideas" },
+      { id: "proximos", label: "Próximos", path: "/metas", classic: "/proximos" },
+      { id: "apartar", label: "Apartar", path: "/metas/apartar", classic: "/proximos" },
+      { id: "ideas", label: "Ideas sin fecha", path: "/metas/ideas", classic: "/proximos" },
       { id: "anual", label: "Anual", path: "/metas/anual", legacy: "/anual" },
     ],
   },
@@ -58,6 +63,19 @@ export const FLOWS = [
       { id: "fondeo", label: "Fondeo", path: "/patrimonio/fondeo", legacy: "/prop-firms" },
     ],
   },
+  {
+    id: "herramientas",
+    label: "Herramientas",
+    hint: "Panorama, simulador, etapas y ajustes",
+    tabs: [
+      { id: "panorama", label: "Panorama", path: "/herramientas", legacy: "/panorama" },
+      { id: "simulador", label: "Simulador", path: "/herramientas/simulador", legacy: "/simulador" },
+      { id: "etapas", label: "Etapas", path: "/herramientas/etapas", legacy: "/etapas" },
+      { id: "categorias", label: "Categor\u00edas", path: "/herramientas/categorias", legacy: "/categorias" },
+      { id: "ajustes", label: "Ajustes", path: "/herramientas/ajustes", legacy: "/ajustes" },
+      { id: "guia", label: "Gu\u00eda", path: "/herramientas/guia", legacy: "/ayuda" },
+    ],
+  },
 ];
 
 /**
@@ -65,22 +83,27 @@ export const FLOWS = [
  * propia (para no repetir nombres): se llega con el enlace «ver completo».
  */
 export const FULL_VIEWS = [
+  { flow: "patrimonio", tab: "cuentas", path: "/patrimonio/mapa-financiero", legacy: "/mapa-financiero", label: "Mapa financiero" },
   { flow: "plan", tab: "presupuesto", path: "/plan/presupuesto/completo", legacy: "/presupuesto", label: "Presupuesto completo" },
   { flow: "metas", tab: "proximos", path: "/metas/proximos", legacy: "/proximos", label: "Próximos completo" },
 ];
 
 /**
- * Herramientas: se abren en el panel completo, igual que siempre.
- * Desde ahí, la pestaña Hoy del menú trae de vuelta.
+ * Pista de cada pestaña de Herramientas, para la lista de «Más».
+ * Vive aparte de FLOWS porque solo este flujo necesita explicar para qué sirve
+ * cada pestaña: las de Plan o Metas se entienden por su nombre.
  */
-export const TOOLS = [
-  { href: "/panorama", label: "Panorama", hint: "Todo junto en una pantalla, con paneles que puedes mover" },
-  { href: "/simulador", label: "Simulador", hint: "Prueba escenarios antes de decidir" },
-  { href: "/etapas", label: "Etapas", hint: "Plan maestro: estabilidad, emergencia y crecimiento" },
-  { href: "/categorias", label: "Categorías", hint: "Mapa de páginas y categorías" },
-  { href: "/ajustes", label: "Ajustes", hint: "Conexiones, respaldo y preferencias" },
-  { href: "/ayuda", label: "Guía", hint: "Cómo usar el panel" },
-];
+export const TOOL_HINTS = {
+  panorama: "Todo junto en una pantalla, con paneles que puedes mover",
+  simulador: "Prueba escenarios antes de decidir",
+  etapas: "Plan maestro: estabilidad, emergencia y crecimiento",
+  categorias: "Mapa de p\u00e1ginas y categor\u00edas",
+  ajustes: "Conexiones, respaldo y preferencias",
+  guia: "C\u00f3mo usar el panel",
+};
+
+/** Flujos que viven dentro de «Más» en el teléfono (no caben en la barra de abajo). */
+export const IN_MAS = ["patrimonio", "herramientas"];
 
 /** Rutas de la versión anterior del modo simple que ahora tienen otro nombre. */
 const RENAMED = [

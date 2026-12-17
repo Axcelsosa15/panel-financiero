@@ -18,6 +18,25 @@ export const ASSET_CLASSES = new Set(["efectivo_broker", "acciones", "fondos", "
 export const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
 export const BUDGET_GROUPS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 
+/** Hora local del movimiento, independiente de la fecha contable. */
+export function optionalTime(value, fail) {
+  if (isEmpty(value)) return null;
+  if (typeof value !== "string" || !/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value)) fail("Hora no válida");
+  return value.length === 5 ? value + ":00" : value;
+}
+
+/** Alta desde un movimiento: se valida antes de crear y vincular. */
+export function parseNewTxnAccount(body, accounts, fail) {
+  if (!isEmpty(body.accountId)) fail("Elige una cuenta existente o crea una nueva, no ambas");
+  const input = body.newAccount;
+  if (!input || typeof input !== "object" || Array.isArray(input)) fail("Cuenta nueva no válida");
+  const name = String(input.name || "").trim();
+  if (!name) fail("Ponle nombre a la cuenta");
+  if (!ACCOUNT_KINDS.has(input.kind)) fail("Tipo de cuenta no válido");
+  if (accounts.some((a) => a.name.trim().toLowerCase() === name.toLowerCase())) fail("Ya existe una cuenta con ese nombre; selecciónala");
+  return { name, kind: input.kind, openingBalance: optionalNumber(input.openingBalance, fail) };
+}
+
 export function isEmpty(value) {
   return value == null || value === "";
 }

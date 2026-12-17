@@ -2,12 +2,20 @@ import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
-import { money, moneyWhole, pct } from "../format";
+import { money, moneyWhole, pct, cuenta } from "../format";
+
+function listaNombres(names) {
+  if (names.length <= 1) return names[0] || "";
+  return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+}
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
 
 export default function Simulador({ state, save }) {
   const sim = state.simulator;
+  const noMinimum = (state.debts?.rows || [])
+    .filter((debt) => Number(debt.currentBalance) > 0 && !(Number(debt.minPayment) > 0))
+    .map((debt) => debt.name);
   const [open, setOpen] = useState(false);
   const series = [
     { name: "Deuda total (estrategia)", color: themeColors.primary, values: sim.chart.map((point) => point.strategy) },
@@ -18,11 +26,11 @@ export default function Simulador({ state, save }) {
     <main className="tower simulador-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Herramientas · torre</p>
+          <p className="tower-eyebrow">Herramientas</p>
           <h1>Simulador</h1>
           <a href="#/cheque">Comparar un pago único en Cheque</a>
         </div>
-        <p className="sub tower-brief">Desde Pasivos · arranca el mes siguiente</p>
+        <p className="sub tower-brief">Usa tus deudas de Pasivos y empieza el mes que viene</p>
       </header>
       <div className="month-row herramientas-controls">
         <label className="herramientas-field">
@@ -36,7 +44,7 @@ export default function Simulador({ state, save }) {
             <option>Bola de nieve</option>
           </select>
         </label>
-        <p className="hint herramientas-hint">Avalancha = APR alto · nieve = balance bajo · vacío = $0</p>
+        <p className="hint herramientas-hint">Avalancha paga primero el interés más alto. Bola de nieve paga primero el saldo más chico. Si dejas el pago extra vacío, cuenta como $0.</p>
       </div>
       <PanelWorkspace page="simulador">
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
@@ -44,42 +52,44 @@ export default function Simulador({ state, save }) {
         <article className="ops-cell">
           <div className="ops-label">Inicio</div>
           <div className="ops-value ops-value-sm">{sim.startLabel}</div>
-          <div className="ops-meta">Presupuesto {moneyWhole(sim.budget)}/mes</div>
+          <div className="ops-meta">Pagas {moneyWhole(sim.budget)} al mes</div>
         </article>
         <article className="ops-cell ops-good">
-          <div className="ops-label">Libre en</div>
-          <div className="ops-value ops-value-sm">{sim.monthsLabel}</div>
-          <div className="ops-meta">{sim.freeLabel}</div>
+          <div className="ops-label">Sin deudas en</div>
+          <div className="ops-value ops-value-sm">{/^\d+$/.test(String(sim.monthsLabel)) ? cuenta(Number(sim.monthsLabel), "mes", "meses") : sim.monthsLabel}</div>
+          <div className="ops-meta">{sim.freeLabel ? `Para ${sim.freeLabel}` : "—"}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Solo mínimo</div>
-          <div className="ops-value ops-value-sm">{sim.minimumMonthsLabel}</div>
-          <div className="ops-meta">{sim.minimumMonths == null ? "Interés total sin determinar" : "Interés " + moneyWhole(sim.minimumInterest)}</div>
+          <div className="ops-value ops-value-sm">{/^\d+$/.test(String(sim.minimumMonthsLabel)) ? cuenta(Number(sim.minimumMonthsLabel), "mes", "meses") : sim.minimumMonthsLabel}</div>
+          <div className={sim.minimumMonths == null && noMinimum.length ? "ops-meta warn-text" : "ops-meta"}>{sim.minimumMonths == null
+            ? (noMinimum.length ? `${listaNombres(noMinimum)} ${noMinimum.length === 1 ? "no tiene" : "no tienen"} pago mínimo, así que con solo mínimos nunca se paga${noMinimum.length === 1 ? "" : "n"}` : "No se puede calcular el interés total")
+            : "Pagarías " + moneyWhole(sim.minimumInterest) + " de interés"}</div>
         </article>
         <article className="ops-cell">
-          <div className="ops-label">Interés estrategia</div>
+          <div className="ops-label">Interés con tu plan</div>
           <div className="ops-value">{sim.months == null ? "—" : moneyWhole(sim.interest)}</div>
           <div className="ops-meta">{state.settings.strategy}</div>
         </article>
         <article className="ops-cell ops-good">
-          <div className="ops-label">Ahorro intereses</div>
+          <div className="ops-label">Te ahorras en interés</div>
           <div className="ops-value">{sim.monthsSaved == null ? "—" : moneyWhole(sim.savings)}</div>
-          <div className="ops-meta">Meses ahorrados: {sim.monthsSaved == null ? "—" : sim.monthsSaved}</div>
+          <div className="ops-meta">{sim.monthsSaved == null ? "Se compara cuando todas las deudas tengan pago mínimo" : `Terminas ${cuenta(sim.monthsSaved, "mes", "meses")} antes`}</div>
         </article>
         <article className={`ops-cell ${sim.withoutBalance.length ? "ops-warn" : ""}`}>
-          <div className="ops-label">Simuladas</div>
+          <div className="ops-label">Deudas incluidas</div>
           <div className="ops-value">{sim.count}</div>
-          <div className="ops-meta">Sin balance {sim.withoutBalance.length}</div>
+          <div className="ops-meta">{sim.withoutBalance.length ? `${cuenta(sim.withoutBalance.length, "sin saldo, no entra", "sin saldo, no entran")}` : "Todas tienen saldo"}</div>
         </article>
       </section>
       <section className="traffic-board" aria-label="Estado del simulador">
-        <span className="traffic-chip traffic-ok">Libre {sim.freeLabel}</span>
+        <span className="traffic-chip traffic-ok">Sin deudas en {sim.freeLabel || "—"}</span>
         <span className="traffic-chip">{state.settings.strategy}</span>
         <span className={`traffic-chip ${sim.withoutBalance.length ? "traffic-warn" : ""}`}>
-          Sin balance {sim.withoutBalance.length}
+          {sim.withoutBalance.length ? cuenta(sim.withoutBalance.length, "deuda sin saldo", "deudas sin saldo") : "Todas con saldo"}
         </span>
       </section>
-      <p className="hint">{sim.count} simuladas · {sim.withoutBalance.length} sin balance (no incluidas){sim.withoutBalance.length ? `: ${sim.withoutBalance.join(", ")}` : ""}.</p>
+      <p className="hint">{cuenta(sim.count, "deuda", "deudas")} en la simulación.{sim.withoutBalance.length ? ` Sin saldo, no entran: ${sim.withoutBalance.join(", ")}. Anota su saldo en Pasivos para incluirlas.` : ""}</p>
 
         </WorkspacePanel>
         <WorkspacePanel id="empty" label="Estado de simulación" enabled={sim.count === 0} minSpan={4}>

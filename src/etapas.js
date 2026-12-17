@@ -65,10 +65,10 @@ export function financialStages(state, cash = null) {
       name: "Emergencia", description: "Ordenar obligaciones y proteger el próximo cheque.",
       action: "Revisar pagos y saldo antes del viernes.", href: "#/cheque",
       criteria: [
-        criterion("Inventario de pasivos completo", check(debtKnown, debtComplete), debtKnown ? incomplete + " activos incompletos" : "Registra los saldos o conserva las deudas liquidadas", "#/deudas"),
+        criterion("Inventario de pasivos completo", check(debtKnown, debtComplete), debtKnown ? (incomplete === 1 ? "1 deuda incompleta" : incomplete + " deudas incompletas") : "Anota el saldo de cada deuda, o deja en $0 las que ya pagaste", "#/deudas"),
         criterion("Presupuesto registrado", check(plan != null && plan > 0, true), fmt(plan), "#/presupuesto"),
-        criterion("Sin atrasos registrados", check(debtComplete && overdue != null, overdue === 0), overdue == null ? "Sin datos" : overdue + " atrasos", "#/deudas"),
-        criterion("Saldo para vencimientos de 7 días", check(cash != null && due7 != null && debtComplete, cash >= due7 && cash >= 0), fmt(cash) + " / " + fmt(due7), "#/cheque"),
+        criterion("Sin atrasos registrados", check(debtComplete && overdue != null, overdue === 0), overdue == null ? "Sin datos" : overdue === 1 ? "1 atraso" : overdue + " atrasos", "#/deudas"),
+        criterion("Saldo para vencimientos de 7 días", check(cash != null && due7 != null && debtComplete, cash >= due7 && cash >= 0), cash == null ? "Anota tu saldo en Cuentas" : "Tienes " + fmt(cash) + " · vencen " + fmt(due7 ?? 0), "#/cheque"),
       ],
     },
     {
@@ -85,7 +85,7 @@ export function financialStages(state, cash = null) {
       action: "Comparar estrategias y actualizar saldos después de cada pago.", href: "#/simulador",
       criteria: [
         criterion("Sin saldo de deuda registrado", check(debtComplete, total === 0), fmt(total), "#/deudas"),
-        criterion("Sin cuentas en colección registradas", check(debtComplete && collections != null, collections === 0), collections == null ? "Sin datos" : collections + " cuentas", "#/deudas"),
+        criterion("Sin cuentas en colección registradas", check(debtComplete && collections != null, collections === 0), collections == null ? "Sin datos" : collections === 1 ? "1 cuenta" : collections + " cuentas", "#/deudas"),
       ],
     },
     {

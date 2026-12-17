@@ -1,0 +1,130 @@
+import { useState } from "react";
+import TxnAccountField from "../TxnAccountField";
+import { accountBody } from "../txnCapture.js";
+import { confirmLedgerName } from "../ledgerConfirm.js";
+import { api } from "../api";
+import { Edit } from "../ui";
+import { expenseCategories, money, shortDate } from "./simpleModel.js";
+
+const pad = (value) => String(value).padStart(2, "0");
+
+/** Primer y último día del mes del movimiento: la fecha no puede salir de su mes. */
+function monthRange(month) {
+  if (!month?.year || !month?.month) return {};
+  const last = new Date(month.year, month.month, 0).getDate();
+  return { min: `${month.year}-${pad(month.month)}-01`, max: `${month.year}-${pad(month.month)}-${pad(last)}` };
+}
+
+const cents = (amount) => ({ cents: !Number.isInteger(Number(amount)) });
+
+/**
+ * Lista de movimientos que se editan ahí mismo: toca uno y cambia concepto,
+ * categoría, monto, fecha o cuenta. Los cambios se guardan al editar; confirma la cuenta con Guardar cuenta.
+ */
+export default function TxnEditList({ state, save, rows, month, showDate = false, label = "Movimientos" }) {
+  const [openId, setOpenId] = useState(null);
+  const [accountDraft, setAccountDraft] = useState(null);
+  const [savingAccount, setSavingAccount] = useState(false);
+  const accounts = state.accounts?.rows || [];
+  const categories = expenseCategories(state);
+
+
+  return (
+    <ul className="s-list s-txn-list" aria-label={label}>
+      {rows.map((txn) => {
+        const range = monthRange((state.months?.plan || []).find((m) => m.id === txn.monthId) || month);
+        const open = openId === txn.id;
+        const isIn = txn.section === "ingreso";
+        const title = txn.notes || txn.name || (isIn ? "Ingreso" : "Gasto");
+        const options = categories.filter((option) => option.group === txn.section);
+        const pickable = txn.section === "variable" || txn.section === "fijo";
+        const inList = !txn.name || options.some((option) => option.name === txn.name);
+        const patch = (body) => save(() => api.patchTxn(txn.id, body));
+        const account = accounts.find((a) => a.id === txn.accountId);
+        const choice = accountDraft || { accountId: String(txn.accountId ?? ""), newAccount: null };
+        const commitAccount = async () => {
+          if (savingAccount) return;
+          setSavingAccount(true);
+          try {
+            if (!(await confirmLedgerName({ next: txn.name, section: txn.section, accountId: choice.accountId, accounts, txns: (state.ledger || []).flatMap((m) => m.transactions || []), manualPayments: state.manualPayments }))) return;
+            await patch(accountBody(choice));
+            setAccountDraft(null);
+          } catch {} finally { setSavingAccount(false); }
+        };
+        return (
+          <li key={txn.id} className={`s-txn${open ? " is-open" : ""}`}>
+            <button
+              type="button"
+              className="s-txn-row"
+              aria-expanded={open}
+              aria-label={`${open ? "Cerrar" : "Editar"} ${title}, ${money(txn.amount, cents(txn.amount))}`}
+              onClick={() => { setAccountDraft(null); setOpenId(open ? null : txn.id); }}
+            >
+              {showDate ? <span className="s-date-chip">{shortDate(txn.date)}</span> : null}
+              <span className="s-list-main">
+                <strong>{title}</strong>
+                <small>{txn.name || "Sin categoría"} · {account?.name || "Sin cuenta"}{txn.time ? ` · ${txn.time.slice(0, 5)}` : ""}{isIn ? " · ingreso" : ""}</small>
+              </span>
+              <span className={isIn ? "s-amount-in" : "s-amount-out"}>
+                {isIn ? "+" : "−"}{money(txn.amount, cents(txn.amount))}
+              </span>
+              <span className="s-txn-edit" aria-hidden="true">{open ? "Cerrar" : "Editar"}</span>
+            </button>
+            {open ? (
+              <div className="s-txn-form">
+                <label className="is-wide">
+                  <span>Concepto</span>
+                  <Edit label="Concepto" placeholder="Súper, gasolina…" value={txn.notes} onSave={(value) => patch({ notes: value })} />
+                </label>
+                <label>
+                  <span>Monto</span>
+                  <Edit kind="number" label="Monto" placeholder="0.00" value={txn.amount} onSave={(value) => patch({ amount: value })} />
+                </label>
+                <label>
+                  <span>Fecha</span>
+                  <input
+                    type="date"
+                    aria-label="Fecha"
+                    min={range.min}
+                    max={range.max}
+                    value={txn.date || ""}
+                    onChange={(event) => { if (event.target.value) patch({ date: event.target.value }); }}
+                  />
+                </label>
+                <label><span>Hora</span><input type="time" step="1" aria-label="Hora" value={txn.time || ""} onChange={(e) => patch({ time: e.target.value || null }).catch(() => {})} /></label>
+                <label>
+                  <span>Categoría</span>
+                  {pickable ? (
+                    <select aria-label="Categoría" value={txn.name || ""} onChange={(event) => patch({ name: event.target.value || null })}>
+                      <option value="">Sin categoría</option>
+                      {inList ? null : <option value={txn.name}>{txn.name}</option>}
+                      {options.map((option) => <option key={option.name} value={option.name}>{option.name}</option>)}
+                    </select>
+                  ) : (
+                    <Edit label="Categoría" placeholder="Nombre" value={txn.name} onSave={(value) => patch({ name: value })} />
+                  )}
+                </label>
+                <div className="is-wide">
+                  <TxnAccountField accounts={accounts} value={choice} onChange={setAccountDraft} disabled={savingAccount} />
+                  {accountDraft ? <button type="button" className="s-primary s-small" disabled={savingAccount || (choice.newAccount && !choice.newAccount.name.trim())} onClick={commitAccount}>{savingAccount ? "Guardando…" : "Guardar cuenta"}</button> : null}
+                </div>
+                <label className="is-wide"><span>Método</span><Edit label="Método de pago" value={txn.method} placeholder="ACH, débito…" onSave={(value) => patch({ method: value })} /></label>
+                <div className="s-txn-actions">
+                  <button type="button" className="s-ghost" onClick={() => { setAccountDraft(null); setOpenId(null); }}>Listo</button>
+                  <button
+                    type="button"
+                    className="s-ghost is-danger"
+                    onClick={() => { setOpenId(null); save(() => api.deleteTxn(txn.id)); }}
+                  >
+                    Quitar
+                  </button>
+                </div>
+                <p className="s-hint is-wide">Cada cambio se guarda al salir del campo. Si quitas uno por error, toca Deshacer.</p>
+              </div>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

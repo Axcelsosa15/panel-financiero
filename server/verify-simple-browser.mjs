@@ -34,6 +34,12 @@ const routes = [
   ["/patrimonio/balance", "Patrimonio"],
   ["/patrimonio/capital", "Patrimonio"],
   ["/patrimonio/fondeo", "Patrimonio"],
+  ["/herramientas", "Herramientas"],
+  ["/herramientas/simulador", "Herramientas"],
+  ["/herramientas/etapas", "Herramientas"],
+  ["/herramientas/categorias", "Herramientas"],
+  ["/herramientas/ajustes", "Herramientas"],
+  ["/herramientas/guia", "Herramientas"],
   ["/mas", "Más"],
 ];
 
@@ -91,21 +97,39 @@ try {
   await p.getByRole("heading", { name: /Pendientes · [1-9]/ }).waitFor();
   await p.getByText("$12.50", { exact: true }).waitFor();
 
-  // Un gasto en un mes que nadie creó todavía: el mes se crea solo.
+  // Hoy: el movimiento se edita ahí mismo.
+  await p.goto(`${base}/hoy`);
+  const hoyList = p.getByRole("list", { name: "Movimientos de hoy" });
+  await hoyList.getByRole("button", { name: /Editar .*\$12\.50/ }).click();
+  await hoyList.getByLabel("Concepto").fill("Café QA");
+  await hoyList.getByLabel("Monto").fill("14");
+  await hoyList.getByLabel("Monto").press("Enter");
+  await hoyList.getByRole("button", { name: /Café QA, \$14/ }).waitFor();
+  await noOverflow(p, "/hoy con un movimiento abierto");
+  await hoyList.getByRole("button", { name: "Listo" }).click();
+
+  // Un previsto nace desde la captura y no altera el libro.
   await p.goto(`${base}/hoy`);
   await p.getByRole("button", { name: "+ Gasto rápido", exact: true }).click();
   const later = p.getByRole("dialog", { name: "Gasto rápido" });
+  await later.getByRole("button", { name: "Previsto", exact: true }).click();
+  await later.getByRole("button", { name: "Entrada", exact: true }).click();
   await later.getByLabel(/Monto/).fill("9");
-  await later.getByRole("button", { name: /Añadir detalles/ }).click();
-  await later.getByLabel("Fecha").fill("2030-03-04");
-  await later.getByRole("button", { name: "Guardar gasto" }).click();
+  await later.getByLabel("Concepto / nota").fill("Ingreso previsto QA");
+  await later.getByLabel("Fecha prevista").fill("2030-03-04");
+  await later.getByLabel(/Hora prevista/).fill("13:15:00");
+  await later.getByLabel("Cuenta", { exact: true }).selectOption("new");
+  await later.getByLabel("Nombre de la cuenta").fill("Cuenta QA");
+  await later.getByRole("button", { name: "Guardar previsto" }).click();
   await later.waitFor({ state: "detached" });
   const created = await p.evaluate(() => {
     const model = JSON.parse(localStorage.getItem("panel-financiero-model-v1"));
-    const month = model.months.find((row) => row.year === 2030 && row.month === 3 && row.kind === "plan");
-    return Boolean(month) && model.txns.some((txn) => txn.monthId === month.id && txn.amount === 9);
+    const plan = model.plans.find((row) => row.name === "Ingreso previsto QA");
+    return plan?.section === "ingreso" && plan.dueTime === "13:15:00"
+      && model.accounts.some((a) => a.id === plan.accountId && a.name === "Cuenta QA")
+      && !model.txns.some((t) => t.amount === 9);
   });
-  assert.ok(created, "el gasto de un mes nuevo crea el mes y queda guardado");
+  assert.ok(created, "un ingreso previsto se vincula a su cuenta sin mover el saldo");
 
   // Cierre del día.
   await p.goto(`${base}/hoy/cierre`);
@@ -121,6 +145,11 @@ try {
   await p.getByLabel("Fecha (opcional)").fill(`${today.slice(0, 8)}28`);
   await p.getByRole("button", { name: "Guardar plan" }).click();
   await p.getByText("Seguro QA").first().waitFor();
+  await p.getByRole("listitem").filter({ hasText: "Seguro QA" }).getByRole("button", { name: "Editar", exact: true }).click();
+  await p.getByLabel("Nombre", { exact: true }).fill("Seguro QA editado");
+  await p.getByLabel("Nombre", { exact: true }).press("Enter");
+  await p.getByText("Seguro QA editado").first().waitFor();
+  await p.getByRole("button", { name: "Listo" }).click();
   await p.goto(`${base}/metas/apartar`);
   await p.getByRole("button", { name: "+$50" }).first().click();
   await p.getByText(/Faltan \$250/).waitFor();
@@ -148,8 +177,33 @@ try {
   await p.goto(`${base}/hoy`);
   await p.getByRole("navigation", { name: "Conexiones", exact: true }).getByRole("link", { name: "Pendientes" }).click();
   await p.waitForFunction(() => window.location.hash === "#/plan/pendientes");
-  // Un enlace viejo dentro de una página envuelta abre su pestaña nueva.
+  // Mes es nativo: sin el marco viejo, con su barra de meses y su registro.
   await p.goto(`${base}/plan/mes`);
+  await p.locator(".s-mes, .s-mes-create").first().waitFor();
+  assert.equal(await p.locator(".s-legacy .tower").count(), 0, "Mes ya no envuelve la página vieja");
+  if (await p.getByRole("region", { name: "Elegir mes" }).count()) {
+    await p.getByRole("region", { name: "Totales del mes" }).waitFor();
+    await p.getByRole("region", { name: "Registro de movimientos" }).waitFor();
+    await p.getByRole("link", { name: /Vista clásica/ }).waitFor();
+    // Semana y Día también son nativos, dentro de Mes.
+    await p.locator(".s-mes-week-head a[href*='/semana/']").first().click();
+    await p.getByRole("region", { name: "Totales de la semana" }).waitFor();
+    assert.equal(await p.locator(".s-legacy .tower").count(), 0, "Semana ya no envuelve la página vieja");
+    const addWeek = p.getByRole("region", { name: "Agregar a la semana" });
+    await addWeek.getByLabel("Categoría").fill("Semana QA");
+    await addWeek.getByLabel("Monto").fill("7");
+    await addWeek.getByRole("button", { name: "Agregar" }).click();
+    await p.getByRole("region", { name: "Movimientos de la semana" }).locator("input[value='Semana QA']").waitFor();
+    await noOverflow(p, "semana nativa");
+    await p.goto(`${base}/plan/mes`);
+    await p.getByRole("region", { name: "Elegir mes" }).getByRole("link", { name: "Hoy", exact: true }).click();
+    await p.getByRole("region", { name: "Totales del día" }).waitFor();
+    await p.getByRole("region", { name: "Movimientos del día" }).waitFor();
+    assert.equal(await p.locator(".s-legacy .tower").count(), 0, "Día ya no envuelve la página vieja");
+    await noOverflow(p, "día nativo");
+  }
+  // Un enlace viejo dentro de una página envuelta abre su pestaña nueva.
+  await p.goto(`${base}/plan/movimientos`);
   await p.locator(".s-legacy").waitFor();
   await p.evaluate(() => {
     const link = document.createElement("a");
@@ -160,6 +214,155 @@ try {
   await p.getByRole("link", { name: "Ir a pasivos (prueba)" }).click();
   await p.waitForFunction(() => window.location.hash === "#/plan/pasivos");
   assert.equal(await p.locator(".side-nav").count(), 0, "sigue en el modo simple");
+
+  // Herramientas dentro del marco: sin menú lateral y sin salir del diseño nuevo.
+  for (const path of ["/herramientas", "/herramientas/simulador", "/herramientas/etapas", "/herramientas/categorias", "/herramientas/ajustes", "/herramientas/guia"]) {
+    await p.goto(`${base}${path}`);
+    await p.getByRole("heading", { name: "Herramientas", exact: true, level: 1 }).waitFor();
+    await p.locator(".s-legacy").waitFor();
+    assert.equal(await p.locator(".side-nav").count(), 0, `${path} no trae el menú del panel completo`);
+  }
+  // La migaja de la torre no se cuela en el marco: diría «Herramientas · torre»
+  // debajo de un título que ya dice «Herramientas».
+  // Se comprueba que la migaja ESTÁ y no se ve: si solo se contaran las
+  // visibles, la prueba seguiría en verde el día que la página deje de pintarla
+  // (como pasó con Mes, ya nativo) y dejaría de vigilar nada.
+  for (const [path, label] of [["/herramientas/ajustes", "Herramientas"], ["/plan/movimientos", "una pestaña que ya existía"]]) {
+    await p.goto(`${base}${path}`);
+    await p.locator(".s-legacy").waitFor();
+    const eyebrow = p.locator(".s-legacy .tower-eyebrow");
+    assert.ok(await eyebrow.count() > 0, `${label}: la página sigue pintando su migaja`);
+    assert.equal(await p.locator(".s-legacy .tower-eyebrow:visible").count(), 0, `${label}: la migaja de la torre no se ve dentro del marco`);
+  }
+  // Fuera del marco sigue estando: es la migaja del panel completo.
+  await p.goto(`${base}/ajustes`);
+  await p.locator(".side-nav").waitFor();
+  assert.ok(await p.locator(".tower-eyebrow").first().isVisible(), "el panel completo conserva su migaja");
+
+  // Ajustes dentro del marco no ofrece lo que ahí no pasa: vistas guardadas,
+  // distribución del workspace y paleta mueven el menú lateral y la rejilla del
+  // panel completo, y `.simple` lleva sus propios colores en simple.css.
+  await p.goto(`${base}/herramientas/ajustes`);
+  await p.locator(".s-legacy").waitFor();
+  // Por selector, no por texto: el aviso que los sustituye nombra los tres
+  // bloques para decir dónde viven, así que buscarlos por texto se engancharía
+  // en esa misma frase y la prueba mediría el aviso en vez de los bloques.
+  const BLOQUES_DEL_PANEL = [
+    [".workspace-settings", "Distribución del espacio"],
+    [".apariencia-block", "Apariencia / Colores"],
+    ["details.pay-box > summary:has-text('Vistas guardadas')", "Vistas guardadas"],
+  ];
+  for (const [selector, label] of BLOQUES_DEL_PANEL) {
+    assert.equal(await p.locator(selector).count(), 0, `«${label}» no se ofrece dentro del marco`);
+  }
+  // Lo que sí sirve ahí sigue estando.
+  await p.getByRole("heading", { name: "Conexiones", exact: true }).waitFor();
+  // Y dice dónde viven los que se fueron, con un enlace que SALE del marco:
+  // traducirlo lo devolvería a esta misma pestaña.
+  await p.getByRole("link", { name: /Abrir Ajustes en el panel completo/ }).click();
+  await p.waitForFunction(() => window.location.hash === "#/ajustes");
+  await p.locator(".side-nav").waitFor();
+  // Fuera del marco los tres bloques siguen intactos.
+  for (const [selector, label] of BLOQUES_DEL_PANEL) {
+    assert.ok(await p.locator(selector).count() > 0, `«${label}» sigue en el panel completo`);
+  }
+  assert.equal(await p.locator(".ajustes-fuera-del-marco").count(), 0, "el aviso del marco no sale en el panel completo");
+
+  // Las pestañas de Herramientas se recorren sin salir del marco.
+  await p.goto(`${base}/herramientas`);
+  await p
+    .getByRole("navigation", { name: "Pestañas de Herramientas", exact: true })
+    .getByRole("link", { name: "Etapas", exact: true })
+    .click();
+  await p.waitForFunction(() => window.location.hash === "#/herramientas/etapas");
+  assert.equal(await p.locator(".side-nav").count(), 0, "las pestañas de Herramientas no expulsan");
+  // Las conexiones de una herramienta tampoco expulsan.
+  const toolLinks = p.getByRole("navigation", { name: "Conexiones", exact: true });
+  await toolLinks.waitFor();
+  assert.equal(await toolLinks.locator("a[href='#/deudas'], a[href='#/cheque'], a[href='#/presupuesto']").count(), 0, "las conexiones de Etapas ya son del modo simple");
+  // «Más» lleva a Herramientas, no al panel completo.
+  await p.goto(`${base}/mas`);
+  await p.getByRole("link", { name: /^Simulador/ }).click();
+  await p.waitForFunction(() => window.location.hash === "#/herramientas/simulador");
+  await p.getByRole("heading", { name: "Herramientas", exact: true, level: 1 }).waitFor();
+  await p.screenshot({ path: "qa-screenshots/44-simple-herramientas.png", fullPage: true });
+
+  // Las pestañas viejas: cada panel es una tarjeta y sus funciones siguen ahí.
+  const viejas = [
+    ["/plan/movimientos", "movimientos"], ["/plan/pasivos", "pasivos"],
+    ["/metas/anual", "anual"], ["/patrimonio", "cuentas"], ["/patrimonio/balance", "balance"],
+    ["/patrimonio/capital", "capital"], ["/patrimonio/fondeo", "fondeo"],
+  ];
+  for (const [route, name] of viejas) {
+    await p.goto(`${base}${route}`);
+    await p.locator(".s-legacy .pw-panel").first().waitFor();
+    const look = await p.evaluate(() => {
+      const frame = getComputedStyle(document.querySelector(".s-legacy"));
+      const panel = getComputedStyle(document.querySelector(".s-legacy .pw-panel"));
+      return { frame: frame.backgroundColor, panel: panel.backgroundColor, radius: panel.borderTopLeftRadius };
+    });
+    assert.equal(look.frame, "rgba(0, 0, 0, 0)", `${route}: sin marco blanco alrededor`);
+    assert.equal(look.panel, "rgb(255, 255, 255)", `${route}: panel en tarjeta`);
+    assert.equal(look.radius, "16px", `${route}: tarjeta redondeada`);
+    assert.ok(await p.getByRole("button", { name: "Personalizar layout" }).first().isVisible(), `${route}: los paneles se siguen moviendo`);
+    await noOverflow(p, route);
+    await p.screenshot({ path: `qa-screenshots/50-vieja-${name}.png`, fullPage: true });
+  }
+
+  // Cheque es nativo: primero lo que puedes gastar y recuerda tu cheque en este navegador.
+  await p.goto(`${base}/plan/cheque`);
+  const chequeHero = p.getByRole("region", { name: "Disponible hasta el cobro" });
+  await chequeHero.waitFor();
+  assert.equal(await p.locator(".s-legacy .pw-panel").count(), 0, "Cheque ya no usa el marco viejo");
+  const plan = p.getByRole("region", { name: "Plan semanal" });
+  await plan.getByLabel("Banco y efectivo hoy").fill("800");
+  await plan.getByLabel("Cheque neto habitual").fill("500");
+  await plan.getByLabel("Gastos hasta cobrar").fill("100");
+  await plan.getByLabel("Gastos por semana después").fill("200");
+  await p.getByRole("region", { name: "Proyección de liquidez" }).waitFor();
+  await p.getByRole("region", { name: "Comparador de deudas" }).waitFor();
+  await p.getByRole("region", { name: "Fondo de emergencia" }).waitFor();
+  await p.getByRole("region", { name: "Auditoría de datos" }).waitFor();
+  assert.match(await chequeHero.locator(".s-hero-number").innerText(), /\$/, "el disponible sale en dólares");
+  await noOverflow(p, "/plan/cheque");
+  await p.screenshot({ path: "qa-screenshots/52-cheque.png", fullPage: true });
+  // Se guarda con el hogar (no en el navegador) poco después de escribir.
+  await p.waitForTimeout(1500);
+  assert.equal(await p.evaluate(() => localStorage.getItem("cheque-escenario")), null, "el escenario ya no vive solo en este navegador");
+  assert.equal(await p.locator(".s-foot a", { hasText: "Panel completo" }).getAttribute("href"), "#/cheque", "el pie abre Cheque en el panel completo");
+  await p.reload();
+  assert.equal(await p.getByRole("region", { name: "Plan semanal" }).getByLabel("Cheque neto habitual").inputValue(), "500", "el cheque se recuerda");
+  // El panel clásico ve el mismo escenario.
+  await p.goto(`${base}/cheque`);
+  await p.getByRole("button", { name: "Restablecer escenario" }).waitFor();
+  assert.equal(await p.getByLabel("Cheque neto habitual").inputValue(), "500", "el panel clásico comparte el cheque");
+  assert.equal(await p.getByLabel("Gastos por semana después").inputValue(), "200", "el panel clásico comparte los gastos por semana");
+  await p.goto(`${base}/plan/cheque`);
+  await p.getByRole("region", { name: "Plan semanal" }).waitFor();
+  await p.getByRole("button", { name: "Restablecer escenario" }).click();
+  assert.equal(await p.getByRole("region", { name: "Plan semanal" }).getByLabel("Cheque neto habitual").inputValue(), "", "restablecer vuelve a empezar");
+
+  // Presupuesto completo es nativo: Queda primero y los cinco grupos con todas sus funciones.
+  await p.goto(`${base}/plan/presupuesto/completo`);
+  await p.getByRole("region", { name: "Indicadores de presupuesto" }).waitFor();
+  assert.equal(await p.locator(".s-legacy .pw-panel").count(), 0, "Presupuesto completo ya no usa el marco viejo");
+  for (const title of ["Ingresos", "Gastos fijos", "Gastos variables", "Ahorro", "Pago de deuda"]) {
+    await p.getByRole("region", { name: title, exact: true }).waitFor();
+  }
+  const ingresos = p.getByRole("region", { name: "Ingresos", exact: true });
+  await ingresos.getByLabel("Nueva línea de ingreso").fill("Bono QA");
+  await ingresos.getByRole("button", { name: "Agregar" }).click();
+  const quitarQa = ingresos.getByRole("button", { name: "Quitar Bono QA" });
+  await quitarQa.waitFor();
+  await noOverflow(p, "/plan/presupuesto/completo");
+  await p.screenshot({ path: "qa-screenshots/54-presupuesto-completo.png", fullPage: true });
+  await quitarQa.click();
+  await quitarQa.waitFor({ state: "detached" });
+  await p.getByRole("navigation", { name: "Semanas del presupuesto" }).getByRole("link", { name: /^Semana 2/ }).click();
+  await p.waitForFunction(() => location.hash === "#/plan/presupuesto/completo/2");
+  assert.equal(await p.locator(".s-budget-weeks [aria-current='page']").innerText().then((text) => text.startsWith("Semana 2")), true, "la semana elegida se marca");
+  assert.match(await p.getByRole("region", { name: "Indicadores de presupuesto" }).innerText(), /Semana 2/, "los indicadores siguen la semana");
+  assert.equal(await p.getByLabel("Nueva línea de ingreso").getAttribute("placeholder"), "Agregar a semana 2");
 
   // El panel completo sigue en #/panorama.
   await p.goto(`${base}/panorama`);
@@ -178,10 +381,38 @@ try {
     await m.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
     await noOverflow(m, route);
   }
+  for (const route of ["/plan/movimientos", "/patrimonio/balance"]) {
+    await m.goto(`${base}${route}`);
+    await m.locator(".s-legacy .pw-panel").first().waitFor();
+    await m.screenshot({ path: `qa-screenshots/51-vieja-movil${route.replaceAll("/", "-")}.png`, fullPage: true });
+  }
+  await m.goto(`${base}/plan/cheque`);
+  const mPlan = m.getByRole("region", { name: "Plan semanal" });
+  // El modelo de prueba no trae cuentas de banco: sin saldo no hay plan.
+  await mPlan.getByLabel("Banco y efectivo hoy").fill("800");
+  await mPlan.getByLabel("Cheque neto habitual").fill("500");
+  await mPlan.getByLabel("Gastos hasta cobrar").fill("100");
+  await mPlan.getByLabel("Gastos por semana después").fill("200");
+  await m.getByRole("region", { name: "Proyección de liquidez" }).waitFor();
+  await noOverflow(m, "/plan/cheque con datos");
+  await m.screenshot({ path: "qa-screenshots/53-cheque-movil.png", fullPage: true });
+  await m.goto(`${base}/plan/presupuesto/completo`);
+  await m.getByRole("region", { name: "Gastos fijos", exact: true }).waitFor();
+  await noOverflow(m, "/plan/presupuesto/completo móvil");
+  await m.screenshot({ path: "qa-screenshots/55-presupuesto-movil.png", fullPage: true });
   await m.goto(`${base}/hoy`);
   await m.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   assert.ok(await m.getByRole("navigation", { name: "Flujos (abajo)" }).isVisible(), "barra inferior en móvil");
   await m.screenshot({ path: "qa-screenshots/42-simple-hoy-mobile.png", fullPage: true });
+  await m.goto(`${base}/herramientas/ajustes`);
+  await m.getByRole("heading", { name: "Herramientas", exact: true, level: 1 }).waitFor();
+  assert.equal(
+    await m.getByRole("navigation", { name: "Flujos (abajo)" }).locator('a[aria-current="page"]').innerText(),
+    "Más",
+    "en el teléfono, Herramientas se marca dentro de «Más»",
+  );
+  await m.screenshot({ path: "qa-screenshots/45-simple-herramientas-mobile.png", fullPage: true });
+  await m.goto(`${base}/hoy`);
   await m.getByRole("button", { name: "Gasto rápido", exact: true }).click();
   await m.getByRole("dialog", { name: "Gasto rápido" }).waitFor();
   await m.screenshot({ path: "qa-screenshots/43-simple-gasto-mobile.png" });

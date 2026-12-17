@@ -67,7 +67,7 @@ try {
   await page.getByRole("button", { name: "Listo", exact: true }).click();
   await page.goto(base + "#/ajustes");
   await page.getByRole("heading", { name: "Ajustes", exact: true }).waitFor();
-  await page.getByLabel("Ancho del workspace").selectOption("focused");
+  await page.getByLabel("Ancho del área de trabajo").selectOption("focused");
   assert.equal(await page.locator(".wrap").evaluate(node => node.classList.contains("workspace-focused")), true);
   await page.getByRole("button", { name: "Restaurar distribución" }).click();
   assert.equal(await page.locator(".wrap").evaluate(node => node.classList.contains("workspace-fluid")), true);

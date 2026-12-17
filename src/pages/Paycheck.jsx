@@ -5,6 +5,7 @@ import DebtComparison from "../DebtComparison";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
+import { savedScenario, useSharedScenario } from "../paycheckScenario";
 import "../paycheck.css";
 
 const fields = [
@@ -27,8 +28,10 @@ function stateSyncKey(state) {
   ].join("|");
 }
 
-export default function Paycheck({state}) {
-  const [input,setInput] = useState(()=>paycheckDefaults(state));
+export default function Paycheck({state, save}) {
+  const [input,setInput] = useState(()=>({...paycheckDefaults(state), ...savedScenario(state)}));
+  // Mismo escenario que el diseño nuevo: se guarda con el hogar.
+  useSharedScenario(state, save, input, setInput);
   const [weeks,setWeeks] = useState(4);
   const [days,setDays] = useState(30);
   const syncKey = useMemo(() => stateSyncKey(state), [state]);
@@ -77,7 +80,7 @@ export default function Paycheck({state}) {
         </label>)}
         <p>Las horas extra solo se suman al próximo depósito. Usa la tarifa neta después de descuentos.</p>
         <p>Incluye comida, transporte, atrasos y otros gastos sin fecha. Los fijos con fecha y los mínimos de deuda se descuentan aparte.</p>
-        <p>Simulación temporal. Al salir se descartan los cambios.</p>
+        <p>El cheque, el neto por hora, los gastos y el saldo mínimo se guardan y se comparten con el diseño nuevo y tus otros aparatos.</p>
         <a href="#/cuentas">Revisar cuentas</a> · <a href="#/presupuesto">Presupuesto</a>
       </section>
       </WorkspacePanel>
@@ -87,7 +90,7 @@ export default function Paycheck({state}) {
           <p>Revisa los importes o fechas excluidos antes de gastar.</p>
           {plan.warnings.join(" · ")} <a href="#/deudas">Ver Pasivos</a>
         </div>}
-        {withoutAccount > 0 && <p className="pay-alert" role="alert">{withoutAccount} movimientos sin cuenta. No se consideran pagos para el disponible hasta que indiques la cuenta líquida.</p>}
+        {withoutAccount > 0 && <p className="pay-alert" role="alert">{withoutAccount === 1 ? "1 movimiento sin cuenta. No se considera pago" : `${withoutAccount} movimientos sin cuenta. No se consideran pagos`} para el disponible hasta que indiques la cuenta líquida. <a href="#/detalle#sin-cuenta">Asignar cuenta</a></p>}
         {plan.error ? <section className="pay-box"><h2>Disponible hasta el cobro</h2><p role="status">{plan.error}</p></section> : (
           <section className="pay-box" aria-live="polite">
             <div className="tower-eyebrow">{shortage?"Falta para cubrir el plan":incomplete?"Margen provisional":"Disponible estimado"} · hasta el {fechaCorta(input.payday)}</div>
@@ -96,7 +99,7 @@ export default function Paycheck({state}) {
             <div className="pay-line"><span>Vencimientos hasta cobrar</span><b>− {usd(plan.due)}</b></div>
             <div className="pay-line"><span>Gastos y pago extra</span><b>− {usd(Number(input.essentials)+Number(input.extra))}</b></div>
             <div className="pay-line"><span>Saldo protegido</span><b>− {usd(input.floor)}</b></div>
-            <div className="pay-line"><span>Próximo cheque · incluye {usd(plan.overtime)} extra</span><b>{usd(plan.nextDeposit)}</b></div>
+            <div className="pay-line"><span>Próximo cheque{plan.overtime > 0 ? ` · incluye ${usd(plan.overtime)} de horas extra` : ""}</span><b>{usd(plan.nextDeposit)}</b></div>
             <p>Los vencimientos del día de cobro se reservan antes del depósito.</p>
             {plan.margin30<0 && <div className="pay-alert">En 30 días podrías quedar {usd(-plan.margin30)} por debajo del saldo protegido. Primer cruce el {fecha(plan.horizons[1].gap)}.</div>}
           </section>

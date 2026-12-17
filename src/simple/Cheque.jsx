@@ -1,0 +1,276 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Weekly, Purchase } from "../Weekly";
+import { Audit, Emergency } from "../FinancialHealth";
+import DebtComparison from "../DebtComparison";
+import { fechaCorta, fecha, money } from "../format";
+import { paycheckDefaults, planPaycheck } from "../paycheck";
+import { savedScenario, useSharedScenario } from "../paycheckScenario";
+import { toSimpleHref } from "./links.js";
+import "../paycheck.css";
+
+/**
+ * Cheque con el diseño nuevo. Hace lo mismo que la página vieja (#/cheque):
+ * plan semanal, disponible hasta el cobro, reparto de cuatro cheques,
+ * simulador de compra, auditoría, fondo de emergencia, comparador de deudas y
+ * proyección de liquidez. Cambia el orden (primero lo que puedes gastar) y
+ * recuerda en este navegador los datos que se repiten cada semana, para no
+ * escribirlos otra vez cada vez que entras.
+ */
+
+const GROUPS = [
+  {
+    title: "Hoy",
+    fields: [
+      ["cash", "Banco y efectivo hoy", "Saldo real. Sin tarjetas. Si ya cobraste, inclúyelo."],
+      ["payday", "Próximo cobro", ""],
+      ["extra", "Pago extra hoy", ""],
+    ],
+  },
+  {
+    title: "Tu cheque",
+    fields: [
+      ["net", "Cheque neto habitual", ""],
+      ["hours", "Horas extra del próximo cheque", "Solo se suman al próximo depósito."],
+      ["hourlyNet", "Neto por hora extra", "Después de descuentos."],
+    ],
+  },
+  {
+    title: "Gastos",
+    fields: [
+      ["essentials", "Gastos hasta cobrar", "Comida, transporte y gastos sin fecha. Fijos y mínimos se descuentan aparte."],
+      ["weekly", "Gastos por semana después", ""],
+      ["floor", "Saldo mínimo protegido", ""],
+    ],
+  },
+];
+
+const usd = (value) => money(value, { digits: 2 });
+
+/** Huella de los datos que cambian el saldo y la fecha sugeridos. */
+function stateSyncKey(state) {
+  return [
+    state.today,
+    (state.accounts.rows || []).map((a) => `${a.id}:${a.balance}`).join(","),
+    (state.debts.rows || []).map((d) => `${d.id}:${d.currentBalance}:${d.nextDue}:${d.minPayment}`).join(","),
+    (state.budget?.fijo?.lines || []).map((l) => `${l.id}:${l.monthlyAmount}:${l.nextDue}:${l.dueDay}`).join(","),
+    (state.ledger || []).map((m) => `${m.month?.id}:${(m.transactions || []).length}`).join(","),
+  ].join("|");
+}
+
+export default function Cheque({ state, save }) {
+  const [input, setInput] = useState(() => ({ ...paycheckDefaults(state), ...savedScenario(state) }));
+  const [weeks, setWeeks] = useState(4);
+  const [days, setDays] = useState(30);
+  const syncKey = useMemo(() => stateSyncKey(state), [state]);
+  const prevSync = useRef(syncKey);
+  const suggestedPayday = useRef(input.payday);
+
+  useEffect(() => {
+    if (prevSync.current === syncKey) return;
+    prevSync.current = syncKey;
+    const next = paycheckDefaults(state);
+    // El saldo sugerido se refresca; la fecha solo si sigue siendo la sugerida.
+    setInput((prev) => {
+      if (prev.payday === suggestedPayday.current) {
+        suggestedPayday.current = next.payday;
+        return { ...prev, cash: next.cash, payday: next.payday };
+      }
+      return { ...prev, cash: next.cash };
+    });
+  }, [syncKey, state]);
+
+  // El escenario se guarda con el hogar: lo ven el panel clásico y el móvil.
+  useSharedScenario(state, save, input, setInput);
+
+  function reset() {
+    const next = paycheckDefaults(state);
+    suggestedPayday.current = next.payday;
+    setInput(next);
+    setWeeks(4);
+    setDays(30);
+  }
+
+  const plan = useMemo(() => planPaycheck(state, input), [state, input]);
+  const horizon = plan.horizons?.find((h) => h.days === days);
+  const shortage = plan.shortfall > 0;
+  const withoutAccount = state.accounts?.withoutAccount || 0;
+  const incomplete = (plan.warnings?.length || 0) > 0 || withoutAccount > 0;
+  const rows = plan.timeline?.filter((row) => Date.parse(row.date) - Date.parse(state.today) < days * 86400000) || [];
+  const heroLabel = shortage ? "Falta para cubrir el plan" : incomplete ? "Margen provisional" : "Disponible para gastar";
+
+  /** Los enlaces de las piezas viejas (auditoría, fondo, comparador) abren su pestaña nueva. */
+  function keepInFrame(event) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest?.(".s-legacy-inline a[href^='#/']");
+    if (!link || link.target) return;
+    const href = link.getAttribute("href");
+    const mapped = toSimpleHref(href);
+    if (mapped === href) return;
+    event.preventDefault();
+    window.location.hash = mapped.slice(1);
+  }
+
+  return (
+    <div className="s-stack s-cheque" onClick={keepInFrame}>
+      {plan.error ? (
+        <section className="s-hero is-compact" aria-label="Disponible hasta el cobro">
+          <p className="s-eyebrow">Disponible hasta el cobro</p>
+          <p role="status">{plan.error}</p>
+        </section>
+      ) : (
+        <section className={`s-hero s-cheque-hero${shortage ? " is-over" : ""}`} aria-label="Disponible hasta el cobro" aria-live="polite">
+          <div className="s-cheque-hero-top">
+            <div>
+              <p className="s-eyebrow">{heroLabel} · hasta el {fechaCorta(input.payday)}</p>
+              <p className="s-hero-number">{usd(shortage ? plan.shortfall : plan.available)}</p>
+            </div>
+            <button type="button" className="s-ghost" onClick={reset}>Restablecer escenario</button>
+          </div>
+          <dl className="s-cheque-lines">
+            <div><dt>Banco y efectivo</dt><dd>{usd(input.cash)}</dd></div>
+            <div><dt>Vencimientos hasta cobrar</dt><dd>− {usd(plan.due)}</dd></div>
+            <div><dt>Gastos y pago extra</dt><dd>− {usd(Number(input.essentials) + Number(input.extra))}</dd></div>
+            <div><dt>Saldo protegido</dt><dd>− {usd(input.floor)}</dd></div>
+            <div><dt>Próximo cheque{plan.overtime > 0 ? ` · incluye ${usd(plan.overtime)} de horas extra` : ""}</dt><dd>{usd(plan.nextDeposit)}</dd></div>
+          </dl>
+          <p className="s-hero-foot">Los vencimientos del día de cobro se reservan antes del depósito.</p>
+        </section>
+      )}
+
+      {plan.warnings?.length > 0 && (
+        <div className="s-alert s-cheque-warn" role="alert">
+          <span>
+            Estimación incompleta: revisa los importes o fechas excluidos antes de gastar. {plan.warnings.join(" · ")}
+          </span>
+          <a className="s-link" href="#/plan/pasivos">Ver Pasivos</a>
+        </div>
+      )}
+      {withoutAccount > 0 && (
+        <div className="s-alert s-cheque-warn" role="alert">
+          <span>
+            {withoutAccount === 1 ? "1 movimiento sin cuenta. No cuenta" : `${withoutAccount} movimientos sin cuenta. No cuentan`} como pagos
+            hasta que indiques la cuenta líquida.
+          </span>
+          <a className="s-link" href={toSimpleHref("#/detalle#sin-cuenta")}>Asignar cuenta</a>
+        </div>
+      )}
+      {!plan.error && plan.margin30 < 0 && (
+        <div className="s-alert s-cheque-warn" role="alert">
+          <span>En 30 días podrías quedar {usd(-plan.margin30)} por debajo del saldo protegido. Primer cruce el {fecha(plan.horizons[1].gap)}.</span>
+        </div>
+      )}
+
+      <section className="s-card" aria-label="Plan semanal">
+        <div className="s-card-head">
+          <h2>Plan semanal</h2>
+          <span className="s-muted">
+            <a className="s-link" href="#/patrimonio">Revisar cuentas</a> · <a className="s-link" href="#/plan/presupuesto">Presupuesto</a>
+          </span>
+        </div>
+        <div className="s-cheque-groups">
+          {GROUPS.map((group) => (
+            <fieldset key={group.title} className="s-cheque-group">
+              <legend>{group.title}</legend>
+              {group.fields.map(([key, title, hint]) => (
+                <label key={key} className="s-field">
+                  <span>{title}</span>
+                  <input
+                    type={key === "payday" ? "date" : "number"}
+                    inputMode={key === "payday" ? undefined : "decimal"}
+                    step={key === "payday" ? 1 : "0.01"}
+                    placeholder="0.00"
+                    value={input[key]}
+                    onChange={(event) => setInput({ ...input, [key]: event.target.value })}
+                  />
+                  {hint ? <small className="s-hint">{hint}</small> : null}
+                </label>
+              ))}
+            </fieldset>
+          ))}
+        </div>
+        <p className="s-hint">
+          Simulación: no registra movimientos. Tu cheque, tus gastos y el saldo protegido se guardan con tu hogar,
+          así que los ves igual en el móvil y en el panel clásico. El saldo y la fecha salen de tus cuentas.
+        </p>
+      </section>
+
+      {!plan.error && (
+        <section className="s-card" aria-label="Proyección de liquidez">
+          <div className="s-card-head">
+            <h2>Proyección de liquidez</h2>
+          </div>
+          <div className="s-seg" role="group" aria-label="Periodo de la proyección">
+            {plan.horizons.map((h) => (
+              <button key={h.days} type="button" className={h.days === days ? "is-on" : ""} aria-pressed={h.days === days} onClick={() => setDays(h.days)}>
+                {h.days} días · {usd(h.balance)}
+              </button>
+            ))}
+          </div>
+          <p>
+            Saldo más bajo <strong>{usd(horizon.low)}</strong> ·{" "}
+            {horizon.gap ? `Bajo el mínimo el ${fecha(horizon.gap)}` : "Sin cruces del mínimo"}
+          </p>
+          <ol className="s-cheque-events" tabIndex={0} aria-label="Calendario de cobros y pagos">
+            {rows.map((row) => (
+              <li key={row.date}>
+                <div className="s-cheque-event-head">
+                  <b>{fecha(row.date)}</b>
+                  <b className={row.balance < Number(input.floor) ? "is-low" : ""}>{usd(row.balance)}</b>
+                </div>
+                {row.items.map((item, i) => (
+                  <div className="s-cheque-event-line" key={i}><span>{item.name}</span><span>− {usd(item.amount)}</span></div>
+                ))}
+                {row.payday && (
+                  <>
+                    <div className="s-cheque-event-line is-in"><span>Cheque neto</span><span>+ {usd(row.deposit)}</span></div>
+                    <div className="s-cheque-event-line"><span>Reserva semanal</span><span>− {usd(input.weekly)}</span></div>
+                  </>
+                )}
+              </li>
+            ))}
+            {!rows.length && <li className="s-empty">Sin eventos en este periodo.</li>}
+          </ol>
+          <p className="s-hint">
+            Conserva los mínimos aunque el extra liquide una deuda; el comparador calcula ese efecto aparte. Se repiten
+            el cheque, los gastos semanales, los fijos y los mínimos mensuales. Los periodos incluyen hoy.
+          </p>
+        </section>
+      )}
+
+      {!plan.error && (
+        <div className="s-grid-2">
+          <section className="s-card" aria-label="Reparto de cheques">
+            <h2>Reparto y compras</h2>
+            <div className="s-legacy s-legacy-inline s-cheque-tools">
+              <Weekly plan={plan} input={input} />
+              <Purchase plan={plan} input={input} today={state.today} />
+            </div>
+          </section>
+          <section className="s-card" aria-label="Fondo de emergencia">
+            <div className="s-legacy s-legacy-inline">
+              <Emergency state={state} input={input} plan={plan} weeks={weeks} setWeeks={setWeeks} />
+            </div>
+          </section>
+        </div>
+      )}
+
+      {!plan.error && (
+        <section className="s-card" aria-label="Comparador de deudas">
+          <div className="s-legacy s-legacy-inline">
+            <DebtComparison state={state} payment={Number(input.extra)} margin={plan.margin30} incomplete={incomplete} />
+          </div>
+        </section>
+      )}
+
+      <section className="s-card" aria-label="Auditoría de datos">
+        <div className="s-legacy s-legacy-inline">
+          <Audit state={state} />
+        </div>
+      </section>
+
+      <p className="s-muted s-week-foot">
+        <a className="s-link" href="#/cheque">Vista clásica con paneles movibles →</a>
+      </p>
+    </div>
+  );
+}

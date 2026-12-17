@@ -2,7 +2,7 @@ import { PlanButton } from "../PaymentPlan";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { money, pct, fechaCorta, statusIsOk, statusIsWarn, statusText } from "../format";
+import { money, pct, fechaCorta, cuenta, statusIsOk, statusIsWarn, statusText } from "../format";
 import { Edit } from "../ui";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
@@ -14,10 +14,10 @@ function allBudgetLines(state) {
 
 const GROUPS = [
   ["ingreso", "Ingresos", ""],
-  ["fijo", "Gastos fijos", "Día → Próximos · mismo nombre que deuda = no duplica"],
+  ["fijo", "Gastos fijos", "Con día de pago, el gasto aparece en Próximos. Si se llama igual que una deuda, no se cuenta dos veces."],
   ["variable", "Gastos variables", ""],
   ["ahorro", "Ahorro", ""],
-  ["deuda", "Pago de deuda", "Nombre exacto de la deuda"],
+  ["deuda", "Pago de deuda", "Usa el mismo nombre que tiene la deuda en Pasivos para que el pago cuente ahí."],
 ];
 
 function weekFromRoute(route) {
@@ -46,12 +46,20 @@ export default function Presupuesto({ state, save, route }) {
   const actualSpend = selectedWeek == null ? state.budgetSpent : weekBucket.spent;
   const remaining = plannedSpend - actualSpend;
   const over = remaining < 0;
+  const planGap = plannedIncome - plannedSpend;
+  const usedShare = plannedSpend > 0 ? actualSpend / plannedSpend : null;
+  const incomeMeta = plannedIncome === 0 && plannedSpend > 0
+    ? `Planea tu ingreso: el plan gasta ${money(plannedSpend)}`
+    : planGap < 0
+      ? `El plan gasta ${money(-planGap)} más de lo que entra`
+      : `Recibido ${money(actualIncome)} · sobran ${money(planGap)} en el plan`;
+  const planShort = plannedIncome === 0 ? plannedSpend > 0 : planGap < 0;
 
   return (
     <main className="tower presupuesto-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Flujo · torre</p>
+          <p className="tower-eyebrow">Flujo de dinero</p>
           <h1>Presupuesto</h1>
         </div>
         <p className="sub tower-brief">{active?.label || "—"}</p>
@@ -94,19 +102,19 @@ export default function Presupuesto({ state, save, route }) {
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Indicadores de presupuesto">
         <article className="ops-cell">
-          <div className="ops-label">Ingreso plan</div>
+          <div className="ops-label">Ingreso planeado</div>
           <div className="ops-value">{money(plannedIncome)}</div>
-          <div className="ops-meta">Recibido {money(actualIncome)}</div>
+          <div className={planShort ? "ops-meta warn-text" : "ops-meta"}>{incomeMeta}</div>
         </article>
         <article className="ops-cell">
-          <div className="ops-label">Gasto plan</div>
+          <div className="ops-label">Gasto planeado</div>
           <div className="ops-value">{money(plannedSpend)}</div>
-          <div className="ops-meta">Gastado {money(actualSpend)}</div>
+          <div className="ops-meta">Gastado {money(actualSpend)}{usedShare == null ? "" : ` · ${pct(usedShare, 0)} del plan`}</div>
         </article>
         <article className={`ops-cell ${over ? "ops-warn" : "ops-good"}`}>
-          <div className="ops-label">Queda</div>
-          <div className="ops-value">{money(remaining)}</div>
-          <div className="ops-meta">{over ? "Sobre presupuesto" : "Dentro del plan"}</div>
+          <div className="ops-label">{over ? "Te pasaste" : "Queda por gastar"}</div>
+          <div className="ops-value">{money(Math.abs(remaining))}</div>
+          <div className="ops-meta">{plannedSpend === 0 ? "Sin gastos planeados todavía" : over ? "Gastaste más de lo planeado" : "Dentro del plan"}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Vista</div>
@@ -120,7 +128,8 @@ export default function Presupuesto({ state, save, route }) {
           {over ? "Sobre plan" : "Dentro del plan"}
         </span>
         <span className="traffic-chip">{selectedWeek == null ? "Mes completo" : `Semana ${selectedWeek}`}</span>
-        <span className="traffic-chip">Ingreso real {money(actualIncome)}</span>
+        <span className="traffic-chip">Ingreso recibido {money(actualIncome)}</span>
+        {planShort ? <span className="traffic-chip traffic-warn">El plan no está cubierto por el ingreso</span> : null}
       </section>
 
         </WorkspacePanel>
@@ -139,7 +148,9 @@ export default function Presupuesto({ state, save, route }) {
               save={save}
             />
             <p className="hint muted">
-              {money(bucket.amount)} plan · {money(bucket.spent)} {actualLabel} · Δ {money(bucket.difference)}
+              {(bucket.lines || []).length === 0 ? "Sin líneas todavía." : <>{cuenta((bucket.lines || []).length, "línea", "líneas")} · {money(bucket.amount)} planeado · {money(bucket.spent)} {actualLabel} · {group === "ingreso"
+                ? (bucket.spent >= bucket.amount ? `${money(bucket.spent - bucket.amount)} por encima` : `faltan ${money(bucket.amount - bucket.spent)}`)
+                : (bucket.difference < 0 ? `te pasaste ${money(-bucket.difference)}` : `quedan ${money(bucket.difference)}`)}</>}
             </p>
           </WorkspacePanel>
         );
@@ -168,8 +179,8 @@ function Lines({ group, lines, week, state, save }) {
               <th>Plan</th>
               {group === "fijo" ? <th>Día</th> : null}
               <th>{actualHeader}</th>
-              <th>Δ</th>
-              <th>%</th>
+              <th>Diferencia</th>
+              <th>% del plan</th>
               <th>Estado</th>
               <th></th>
             </tr>

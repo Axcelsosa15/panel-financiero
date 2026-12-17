@@ -4,7 +4,7 @@ import PagarButton from "../PagoDeuda";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
-import { aprInput, fecha, money, pct, statusIsOk, statusText } from "../format";
+import { aprInput, fecha, money, pct, statusIsOk, statusText, cuenta } from "../format";
 import EmptyState from "../EmptyState";
 import TableWorkspace from "../TableWorkspace";
 import { Edit, formatPayoff } from "../ui";
@@ -17,7 +17,7 @@ const COL_CREDITORS = [
   { id: 'min', label: 'Mínimo', width: 88 },
   { id: 'day', label: 'Día', width: 88 },
   { id: 'month', label: 'Este mes', width: 88 },
-  { id: 'paid', label: 'Pagado', width: 88 },
+  { id: 'paid', label: 'Pagado total', width: 96 },
   { id: 'status', label: 'Estado', width: 96 },
   { id: 'months', label: 'Meses atraso', width: 104 },
   { id: 'overdue', label: 'Atrasado', width: 112 },
@@ -60,7 +60,7 @@ function MesesAtrasoCell({ debt, save }) {
         onSave={(value) => save(() => api.patchDebt(debt.id, { overdueMonths: value }))}
       />
       {debt.overdueMonths == null && debt.monthsOverdue ? (
-        <span className="deudas-dinero-dias muted">ciclo</span>
+        <span className="deudas-dinero-dias muted" title="Calculado con la fecha límite de este mes">calculado</span>
       ) : null}
     </span>
   );
@@ -154,6 +154,7 @@ function CreditorDetail({ debt, save }) {
 export default function Deudas({ state, save }) {
   const [name, setName] = useState("");
   const debts = state.debts;
+  const missingBalances = debts.rows.filter((debt) => debt.currentBalance == null).length;
   const pendingName = useRef(null);
   const expandedRow = useRef(null);
   const [opened, setOpened] = useState(null);
@@ -233,7 +234,7 @@ export default function Deudas({ state, save }) {
       <PanelWorkspace page="pasivos" title="Vista de pasivos">
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
           <dl className="liability-stats" aria-label="Indicadores de pasivos">
-            <div><dt>Saldo total</dt><dd>{money(debts.totalBalance)}</dd></div>
+            <div><dt>Saldo total{missingBalances ? ` · faltan ${cuenta(missingBalances, "saldo", "saldos")}` : ""}</dt><dd>{money(debts.totalBalance)}</dd></div>
             <div><dt>Mínimos al mes</dt><dd>{money(debts.totalMin)}</dd></div>
             <div><dt>Pagado este mes</dt><dd>{money(debts.paymentThisMonth)}</dd></div>
             <div className={traffic.overdue ? "caution-text" : ""}><dt>Atrasado · {traffic.overdue}{debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}</dt><dd>{money(debts.overdueTotal)}</dd></div>
@@ -325,7 +326,7 @@ export default function Deudas({ state, save }) {
                 <td data-col="min" data-label="Mínimo"><Edit kind="number" label={`Mínimo de ${debt.name}`} value={debt.minPayment} onSave={(value) => save(() => api.patchDebt(debt.id, { minPayment: value }))} /></td>
                 <td data-col="day" data-label="Día"><Edit kind="number" label={`Día de ${debt.name}`} value={debt.dueDay} onSave={(value) => save(() => api.patchDebt(debt.id, { dueDay: value }))} /></td>
                 <td data-col="month" className="num calc" data-label="Este mes">{money(debt.paymentThisMonth)}</td>
-                <td data-col="paid" className="num calc" data-label="Pagado">{money(debt.totalPaid)}</td>
+                <td data-col="paid" className="num calc" data-label="Pagado total">{money(debt.totalPaid)}</td>
                 <td data-col="status"
                   className={
                     statusIsOk(debt.paymentStatus)
@@ -373,7 +374,7 @@ export default function Deudas({ state, save }) {
               <td data-col="min" className="num" data-label="Mínimo">{money(debts.totalMin)}</td>
               <td data-col="day" data-label=""></td>
               <td data-col="month" className="num" data-label="Este mes">{money(debts.paymentThisMonth)}</td>
-              <td data-col="paid" className="num" data-label="Pagado">{money(debts.totalPaid)}</td>
+              <td data-col="paid" className="num" data-label="Pagado total">{money(debts.totalPaid)}</td>
               <td data-col="status" data-label=""></td>
               <td data-col="months" className="num" data-label="Meses atraso">
                 {debts.overdueMonthsMax ? (
@@ -386,7 +387,7 @@ export default function Deudas({ state, save }) {
                 {debts.overdueCount ? (
                   <span className="deudas-dinero-atrasado">
                     <span className="deudas-dinero-monto caution-text">{money(debts.overdueTotal)}</span>
-                    <span className="deudas-dinero-dias muted">{debts.overdueCount} deuda(s)</span>
+                    <span className="deudas-dinero-dias muted">{cuenta(debts.overdueCount, "deuda", "deudas")}</span>
                   </span>
                 ) : (
                   <span className="muted">—</span>

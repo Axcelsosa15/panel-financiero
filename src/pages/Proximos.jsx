@@ -3,7 +3,7 @@ import { PlanButton } from "../PaymentPlan";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
-import { fecha, money, statusIsOk, statusText } from "../format";
+import { fecha, money, statusIsOk, statusText, cuenta } from "../format";
 import { Edit } from "../ui";
 
 export default function Proximos({ state, save, onPayment }) {
@@ -30,6 +30,7 @@ export default function Proximos({ state, save, onPayment }) {
         (filter === "pending" && row.status !== "Pagado ✓") ||
         (filter === "late" && row.days < 0)),
   );
+  const lateCount = upcoming.rows.filter((row) => row.days < 0 && row.status !== "Pagado ✓").length;
   if (sort === "amount") rows.sort((a, b) => b.remaining - a.remaining);
   if (sort === "name") rows.sort((a, b) => a.name.localeCompare(b.name, "es"));
 
@@ -41,7 +42,7 @@ export default function Proximos({ state, save, onPayment }) {
           <h1>Próximos</h1>
         </div>
         <p className="sub tower-brief">
-          Pasivos y fijos · hoy {fecha(state.today)}
+          Deudas y gastos fijos por pagar · hoy {fecha(state.today)}
         </p>
       </header>
 
@@ -74,20 +75,20 @@ export default function Proximos({ state, save, onPayment }) {
               <div className="ops-value">
                 {money(upcoming.sum7, { dashZero: true })}
               </div>
-              <div className="ops-meta">{upcoming.count7} pago(s)</div>
+              <div className="ops-meta">{upcoming.count7 ? cuenta(upcoming.count7, "pago", "pagos") : "Nada que pagar esta semana"}</div>
             </article>
             <article className="ops-cell">
               <div className="ops-label">Hasta 15 días</div>
               <div className="ops-value">
                 {money(upcoming.sum15, { dashZero: true })}
               </div>
-              <div className="ops-meta">{upcoming.count15} pago(s)</div>
+              <div className="ops-meta">{upcoming.count15 ? cuenta(upcoming.count15, "pago", "pagos") : "Nada que pagar"}</div>
             </article>
             <article className="ops-cell">
-              <div className="ops-label">En la ventana</div>
+              <div className="ops-label">Próximos {state.settings.windowDays || 30} días</div>
               <div className="ops-value">{money(upcoming.sumAll)}</div>
               <div className="ops-meta">
-                {upcoming.rows.length} vencimientos
+                {cuenta(upcoming.rows.length, "vencimiento", "vencimientos")}
               </div>
             </article>
             <article
@@ -95,13 +96,13 @@ export default function Proximos({ state, save, onPayment }) {
             >
               <div className="ops-label">Pendientes</div>
               <div className="ops-value">{pending}</div>
-              <div className="ops-meta">Pagados {paid}</div>
+              <div className={lateCount ? "ops-meta warn-text" : "ops-meta"}>{lateCount ? `${cuenta(lateCount, "vencido", "vencidos")} · ` : ""}{cuenta(paid, "pagado", "pagados")}</div>
             </article>
           </section>
 
           <p className="hint">
-            Los totales incluyen cuotas vencidas del mes en curso y descuentan
-            los abonos registrados.
+            Los totales incluyen lo que venció este mes y no has pagado, y
+            ya restan los abonos que anotaste.
           </p>
         </WorkspacePanel>
         <WorkspacePanel id="create" label="Programar pagos" minSpan={6}>

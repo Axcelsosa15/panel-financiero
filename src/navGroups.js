@@ -9,7 +9,7 @@ export const NAV_GROUPS = [
   {
     id: "flujo",
     title: "Flujo",
-    blurb: "Hub, mes y planeación",
+    blurb: "El día a día, el mes y lo que planeas gastar",
     links: [
       // Hoy lleva al modo simple (Hoy · Organizar · Futuro), con los mismos datos.
       ["/hoy", "Hoy", "Ho"],
@@ -18,6 +18,7 @@ export const NAV_GROUPS = [
       ["/mes", "Mes", "Me"],
       ["/presupuesto", "Presupuesto", "Pb"],
       ["/proximos", "Próximos", "Px"],
+      ["/mapa-financiero", "Mapa financiero", "Mf"],
       ["/anual", "Anual", "An"],
       ["/cheque", "Cheque", "Ch"],
     ],
@@ -26,7 +27,7 @@ export const NAV_GROUPS = [
   {
     id: "patrimonio",
     title: "Patrimonio",
-    blurb: "Neto, deudas y activos",
+    blurb: "Lo que tienes, lo que debes y tus ahorros",
     links: [
       ["/cuentas", "Cuentas", "Cu"],
       ["/deudas", "Pasivos", "Du"],
@@ -40,7 +41,7 @@ export const NAV_GROUPS = [
   {
     id: "herramientas",
     title: "Herramientas",
-    blurb: "Listas, simulación y ajustes",
+    blurb: "Guía, simulador, nombres y apariencia",
     links: [
       ["/ayuda", "Guía", "Ay"],
       ["/simulador", "Simulador", "Si"],

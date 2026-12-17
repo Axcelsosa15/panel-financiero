@@ -1,7 +1,7 @@
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
-import { fecha, money } from "../format";
+import { fecha, money, cuenta } from "../format";
 import { asDate, weekOf } from "../../server/finance.js";
 import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
@@ -58,13 +58,23 @@ export default function Dia({ state, save, route }) {
   const ingreso = dayItems.filter((txn) => txn.section === "ingreso").reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
   const gasto = dayItems.filter((txn) => ["fijo", "variable", "deuda"].includes(txn.section)).reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
   const ahorro = dayItems.filter((txn) => txn.section === "ahorro").reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
+  const monthToDate = allTxns
+    .filter((txn) => txn.date && txn.date <= day && ["fijo", "variable", "deuda"].includes(txn.section) && !txn.transferGroupId)
+    .reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
+  const shiftDay = (iso, delta) => {
+    const [y, m, d] = String(iso).split("-").map(Number);
+    if (!y || !m || !d) return null;
+    return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
+  };
+  const prevDay = shiftDay(day, -1);
+  const nextDay = shiftDay(day, 1);
 
   if (!current || !ledger) {
     return (
       <main className="tower dia-tower">
         <header className="tower-head">
           <div>
-            <p className="tower-eyebrow">Flujo · torre</p>
+            <p className="tower-eyebrow">Flujo de dinero</p>
             <h1>Día</h1>
           </div>
           <p className="sub tower-brief">No hay meses. Crea uno en <a href="#/mes">Mes</a>.</p>
@@ -75,19 +85,27 @@ export default function Dia({ state, save, route }) {
 
   async function bulkDelete() {
     if (!selectedVisible.length) return;
-    if (!window.confirm(`¿Quitar ${selectedVisible.length} movimiento(s)?`)) return;
-    await save(async () => {
-      for (const id of selectedVisible) await api.deleteTxn(id);
-    });
+    if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
+    try {
+      await save(async () => {
+        for (const id of selectedVisible) await api.deleteTxn(id);
+      });
+    } catch {
+      return; // el aviso de error ya se muestra; la selección queda para reintentar
+    }
     setSelected(clearSelection());
   }
 
   async function bulkMarkPaid() {
     const fijoIds = selectedVisible.filter((id) => dayItems.find((row) => row.id === id)?.section === "fijo");
     if (!fijoIds.length) return;
-    await save(async () => {
-      for (const id of fijoIds) await api.patchTxn(id, { paid: true });
-    });
+    try {
+      await save(async () => {
+        for (const id of fijoIds) await api.patchTxn(id, { paid: true });
+      });
+    } catch {
+      return; // el aviso de error ya se muestra; la selección queda para reintentar
+    }
     setSelected(clearSelection());
   }
 
@@ -96,7 +114,7 @@ export default function Dia({ state, save, route }) {
       <header className="tower-head">
         <div className="toolbar tower-head-bar">
           <div>
-            <p className="tower-eyebrow">Flujo · torre</p>
+            <p className="tower-eyebrow">Flujo de dinero</p>
             <h1>Día {fecha(day)}</h1>
           </div>
           <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>
@@ -121,6 +139,8 @@ export default function Dia({ state, save, route }) {
             }}
           />
         </label>
+        {prevDay ? <a className="ledger-week-link" href={`#/mes/${current.id}/dia/${prevDay}`} aria-label="Día anterior">← Anterior</a> : null}
+        {nextDay ? <a className="ledger-week-link" href={`#/mes/${current.id}/dia/${nextDay}`} aria-label="Día siguiente">Siguiente →</a> : null}
         {!outside ? (
           <a className="ledger-week-link" href={`#/mes/${current.id}/semana/${effectiveWeek}`}>
             Ver semana {effectiveWeek}
@@ -146,25 +166,25 @@ export default function Dia({ state, save, route }) {
         <article className="ops-cell">
           <div className="ops-label">Gastos</div>
           <div className="ops-value">{money(gasto)}</div>
-          <div className="ops-meta">Fijos + vars + deudas</div>
+          <div className="ops-meta">Fijos, variables y deudas</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Ahorro</div>
           <div className="ops-value">{money(ahorro)}</div>
-          <div className="ops-meta">Ledger día</div>
+          <div className="ops-meta">Guardado este día</div>
         </article>
         <article className="ops-cell">
-          <div className="ops-label">Movimientos</div>
-          <div className="ops-value">{dayItems.length}</div>
-          <div className="ops-meta">Sin transferencias</div>
+          <div className="ops-label">Gastado en el mes</div>
+          <div className="ops-value">{money(monthToDate)}</div>
+          <div className="ops-meta">Hasta este día, sin transferencias</div>
         </article>
       </section>
 
       <section className="traffic-board" aria-label="Estado del día">
         <span className={`traffic-chip ${outside ? "traffic-warn" : "traffic-ok"}`}>
-          {outside ? "Fuera de mes" : `Semana ${effectiveWeek}`}
+          {outside ? "Fuera de este mes" : `Semana ${effectiveWeek}`}
         </span>
-        <span className="traffic-chip">{dayItems.length ? `${dayItems.length} fila(s)` : "Vacío"}</span>
+        <span className="traffic-chip">{dayItems.length ? cuenta(dayItems.length, "movimiento", "movimientos") : "Sin movimientos"}</span>
         {filtering ? <span className="traffic-chip traffic-warn">Filtro activo</span> : null}
       </section>
         </WorkspacePanel>
@@ -256,6 +276,7 @@ export default function Dia({ state, save, route }) {
                   await save(() => api.patchTxn(txn.id, { name: value }));
                 }}
               />
+              <label>Hora <input className="edit" aria-label="Hora" type="time" step="1" value={txn.time || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { time: event.target.value || null })).catch(() => {})} /></label>
               <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
               {txn.section === "fijo" ? (
                 <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>

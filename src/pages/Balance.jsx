@@ -1,5 +1,5 @@
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { money, moneyWhole } from "../format";
+import { money, moneyWhole, cuenta } from "../format";
 import EmptyState from "../EmptyState";
 import { Legend, LineChart, Sparkline } from "../ui";
 import { themeColors } from "../themeColors";
@@ -57,6 +57,7 @@ export default function Balance({ state }) {
   const compositionTotal = parts.reduce((sum, part) => sum + part.value, 0);
 
   const annualRows = state.annual?.rows || [];
+  const flowHasData = annualRows.length > 1 && annualRows.some((row) => row.hasData);
   const flowSeries = [
     { name: "Flujo neto", color: themeColors.primary, values: annualRows.map((row) => row.flow) },
     { name: "Flujo acumulado", color: themeColors.accent, values: annualRows.map((row) => row.cumulative) },
@@ -76,7 +77,7 @@ export default function Balance({ state }) {
     <main className="tower balance-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Patrimonio · torre</p>
+          <p className="tower-eyebrow">Patrimonio</p>
           <h1>Balance</h1>
         </div>
         <p className="sub tower-brief">
@@ -131,7 +132,9 @@ export default function Balance({ state }) {
           <div className="ops-label">Patrimonio neto</div>
           <div className="ops-value">{money(bal.netWorth)}</div>
           <div className="ops-meta">
-            Líq + inv + ahorros − deudas
+            {accounts.length === 0 && investments.length === 0 && savingsRows.length === 0
+              ? "Solo cuenta deudas: aún no anotas cuentas ni ahorros"
+              : "Lo que tienes menos lo que debes"}
             {flowSpark.length > 1 ? (
               <span className="kpi-spark">
                 <Sparkline values={flowSpark} color={themeColors.primary} label="Flujo neto por mes" />
@@ -147,18 +150,18 @@ export default function Balance({ state }) {
         <article className="ops-cell">
           <div className="ops-label">Inversiones</div>
           <div className="ops-value">{money(bal.investments)}</div>
-          <div className="ops-meta"><a href="#/equity">Capital · posiciones</a></div>
+          <div className="ops-meta"><a href="#/equity">{cuenta(investments.length, "posición", "posiciones")} en Capital</a></div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Ahorros</div>
           <div className="ops-value">{money(bal.savings)}</div>
-          <div className="ops-meta"><a href="#/equity">Capital · yield</a></div>
+          <div className="ops-meta"><a href="#/equity">{cuenta(savingsRows.length, "fondo", "fondos")} en Capital</a></div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Pasivos</div>
           <div className="ops-value">{money(bal.debts)}</div>
           <div className="ops-meta">
-            <a href="#/deudas">Pasivos</a>
+            <a href="#/deudas">{cuenta(debts.length, "deuda", "deudas")}</a>
             {debtSpark.length > 1 ? (
               <span className="kpi-spark">
                 <Sparkline values={debtSpark} color={themeColors.primary} label="Tendencia de deuda (estrategia)" />
@@ -167,21 +170,21 @@ export default function Balance({ state }) {
           </div>
         </article>
         <article className={`ops-cell ${bal.propNet >= 0 ? "ops-good" : ""}`}>
-          <div className="ops-label">Prop net</div>
+          <div className="ops-label">Fondeo neto</div>
           <div className="ops-value">{money(bal.propNet)}</div>
-          <div className="ops-meta"><a href="#/prop-firms">Fondeo</a></div>
+          <div className="ops-meta"><a href="#/prop-firms">Pagos recibidos menos lo gastado</a></div>
         </article>
       </section>
 
       <section className="traffic-board" aria-label="Estado de patrimonio">
         <span className={`traffic-chip ${bal.netWorth >= 0 ? "traffic-ok" : "traffic-warn"}`}>
-          Neto {bal.netWorth >= 0 ? "OK" : "alerta"}
+          {bal.netWorth >= 0 ? "Tienes más de lo que debes" : "Debes más de lo que tienes"}
         </span>
-        <span className="traffic-chip">Cuentas {accounts.length}</span>
-        <span className="traffic-chip">Posiciones {investments.length}</span>
-        <span className="traffic-chip">Ahorros {savingsRows.length}</span>
-        <span className="traffic-chip">Pasivos {debts.length}</span>
-        {bal.withoutAccount ? <span className="traffic-chip traffic-warn">Sin cuenta {bal.withoutAccount}</span> : null}
+        <span className="traffic-chip">{cuenta(accounts.length, "cuenta", "cuentas")}</span>
+        <span className="traffic-chip">{cuenta(investments.length, "posición", "posiciones")}</span>
+        <span className="traffic-chip">{cuenta(savingsRows.length, "ahorro", "ahorros")}</span>
+        <span className="traffic-chip">{cuenta(debts.length, "deuda", "deudas")}</span>
+        {bal.withoutAccount ? <span className="traffic-chip traffic-warn">{cuenta(bal.withoutAccount, "movimiento", "movimientos")} sin cuenta</span> : null}
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="composition" label="Composición" minSpan={4} enabled={compositionTotal > 0}>
@@ -213,8 +216,8 @@ export default function Balance({ state }) {
         </section>
       ) : null}
         </WorkspacePanel>
-        <WorkspacePanel id="flow" label="Flujo del plan" minSpan={6} enabled={annualRows.length > 1}>
-      {annualRows.length > 1 ? (
+        <WorkspacePanel id="flow" label="Flujo del plan" minSpan={6} enabled={flowHasData}>
+      {flowHasData ? (
         <section className="chart-card balance-chart" aria-label="Flujo anual">
           <h2 className="composition-title">Flujo del plan</h2>
           <LineChart
@@ -231,9 +234,9 @@ export default function Balance({ state }) {
       {debtSeries.length ? (
         <section className="chart-card balance-chart" aria-label="Trayectoria de deudas">
           <h2 className="composition-title">
-            Pasivos · 24 meses
+            Deudas en los próximos 24 meses
             {state.simulator?.freeLabel ? (
-              <span className="muted"> · libre ~ {state.simulator.freeLabel}</span>
+              <span className="muted"> · libre de deudas cerca de {state.simulator.freeLabel}</span>
             ) : null}
           </h2>
           <LineChart
@@ -288,18 +291,18 @@ export default function Balance({ state }) {
         <article className="kpi">
           <div className="label">Fondeo (neto)</div>
           <div className="value">{money(bal.propNet)}</div>
-          <p className="sub"><a href="#/prop-firms">Pagos − costos</a></p>
+          <p className="sub"><a href="#/prop-firms">Pagos recibidos menos lo gastado</a></p>
         </article>
         <article className="kpi">
           <div className="label">Movimientos sin cuenta</div>
           <div className="value">{bal.withoutAccount}</div>
-          <p className="sub">Sin cuenta asignada</p>
+          <p className="sub">{bal.withoutAccount ? "Asígnales una cuenta para que cuenten en tus saldos" : "Todos tienen cuenta"}</p>
         </article>
         {invAccounts.length ? (
           <article className="kpi">
             <div className="label">Cuentas de inversión</div>
             <div className="value">{invAccounts.length}</div>
-            <p className="sub">{moneyWhole(invAccounts.reduce((sum, row) => sum + (Number(row.totalValue) || 0), 0))} MTM</p>
+            <p className="sub">{moneyWhole(invAccounts.reduce((sum, row) => sum + (Number(row.totalValue) || 0), 0))} a valor de hoy</p>
           </article>
         ) : null}
       </section>
@@ -309,7 +312,7 @@ export default function Balance({ state }) {
       {accounts.length === 0 ? (
         <EmptyState
           title="Sin cuentas líquidas"
-          body="Efectivo, banco o tarjeta."
+          body="Agrega tu banco, efectivo o tarjeta con su saldo de hoy."
           actionHref="#/cuentas"
           actionLabel="Ir a Cuentas"
         />
@@ -348,7 +351,7 @@ export default function Balance({ state }) {
       {investments.length === 0 ? (
         <EmptyState
           title="Sin posiciones"
-          body="Edita MTM en Capital."
+          body="Anota tus acciones, fondos o crypto en Capital con su valor de hoy."
           actionHref="#/equity"
           actionLabel="Ir a Capital"
         />

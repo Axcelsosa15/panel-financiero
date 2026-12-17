@@ -1,0 +1,216 @@
+import { useState } from "react";
+import { PlanButton } from "../PaymentPlan";
+import { api } from "../api";
+import { money, pct, fechaCorta, statusIsOk, statusIsWarn, statusText } from "../format";
+import { Edit } from "../ui";
+import { routeWeek } from "../dataLinks";
+import { findDuplicateBudgetLine } from "../../server/validation.js";
+import { hrefOf } from "./routes.js";
+import { toSimpleHref } from "./links.js";
+
+/**
+ * Presupuesto completo con el diseño nuevo. Tiene todo lo de la página vieja:
+ * filtro Mes / Semana 1-4, indicadores, los cinco grupos con sus líneas
+ * editables, día de pago y cuotas de los fijos, y el aviso de duplicados.
+ */
+
+const BASE = "/plan/presupuesto/completo";
+
+const GROUPS = [
+  ["ingreso", "Ingresos", ""],
+  ["fijo", "Gastos fijos", "Día → Próximos · mismo nombre que deuda = no duplica"],
+  ["variable", "Gastos variables", ""],
+  ["ahorro", "Ahorro", ""],
+  ["deuda", "Pago de deuda", "Nombre exacto de la deuda"],
+];
+
+function allBudgetLines(state) {
+  const groups = state.budget || {};
+  return Object.values(groups).flatMap((group) => group.lines || []);
+}
+
+export default function PresupuestoCompleto({ state, save, route }) {
+  const week = routeWeek(route);
+  const selectedWeek = week == null ? null : Number(week);
+  const active = state.activeMonth;
+  const weekBucket = (state.budgetWeeks || []).find((item) => item.week === selectedWeek)
+    || { groups: {}, income: 0, incomeActual: 0, amount: 0, spent: 0 };
+  const plannedIncome = selectedWeek == null ? state.budgetIncome : weekBucket.income;
+  const actualIncome = selectedWeek == null ? state.budgetIncomeActual : weekBucket.incomeActual;
+  const plannedSpend = selectedWeek == null ? state.budgetTotal : weekBucket.amount;
+  const actualSpend = selectedWeek == null ? state.budgetSpent : weekBucket.spent;
+  const remaining = plannedSpend - actualSpend;
+  const over = remaining < 0;
+  const vista = selectedWeek == null ? "Mes" : `Semana ${selectedWeek}`;
+
+  const realHref = active
+    ? toSimpleHref(selectedWeek != null ? `#/mes/${active.id}/semana/${selectedWeek}` : `#/mes/${active.id}`)
+    : null;
+
+  return (
+    <div className="s-stack s-budget-full">
+      <a className="s-link s-legacy-back" href={hrefOf("/plan/presupuesto")}>← Volver a Presupuesto</a>
+
+      <section className={`s-hero${over ? " is-over" : ""}`} aria-label="Indicadores de presupuesto">
+        <p className="s-eyebrow">Queda · {vista} · {active?.label || "Sin mes"}</p>
+        <p className="s-hero-number">{money(remaining)}</p>
+        <p className="s-hero-foot">{over ? "Sobre presupuesto" : "Dentro del plan"}</p>
+        <dl className="s-cheque-lines">
+          <div><dt>Ingreso plan</dt><dd>{money(plannedIncome)}</dd></div>
+          <div><dt>Recibido</dt><dd>{money(actualIncome)}</dd></div>
+          <div><dt>Gasto plan</dt><dd>{money(plannedSpend)}</dd></div>
+          <div><dt>Gastado</dt><dd>{money(actualSpend)}</dd></div>
+        </dl>
+        <ul className="s-budget-chips" aria-label="Estado del presupuesto">
+          <li className={over ? "is-warn" : "is-ok"}>{over ? "Sobre plan" : "Dentro del plan"}</li>
+          <li>{selectedWeek == null ? "Mes completo" : `Semana ${selectedWeek}`}</li>
+          <li>Ingreso real {money(actualIncome)}</li>
+        </ul>
+      </section>
+
+      <nav className="s-budget-weeks" aria-label="Semanas del presupuesto">
+        <div className="s-seg">
+          <a href={hrefOf(BASE)} className={selectedWeek == null ? "is-on" : ""} aria-current={selectedWeek == null ? "page" : undefined}>Mes</a>
+          {[1, 2, 3, 4].map((num) => {
+            const meta = (state.budgetWeeks || []).find((item) => item.week === num);
+            return (
+              <a
+                key={num}
+                href={hrefOf(`${BASE}/${num}`)}
+                className={selectedWeek === num ? "is-on" : ""}
+                aria-current={selectedWeek === num ? "page" : undefined}
+              >
+                Semana {num}
+                {meta?.from ? <span className="s-muted"> · {fechaCorta(meta.from)}</span> : null}
+              </a>
+            );
+          })}
+        </div>
+        {realHref ? (
+          <a className="s-link" href={realHref}>{selectedWeek != null ? `Ver real semana ${selectedWeek}` : "Ver mes"} →</a>
+        ) : null}
+      </nav>
+
+      {GROUPS.map(([group, title, note]) => {
+        const bucket = weekBucket.groups?.[group] || { lines: [], amount: 0, spent: 0, difference: 0 };
+        const actualLabel = group === "ingreso" ? "recibido" : "gastado";
+        return (
+          <section key={group} className="s-card s-budget-group" aria-label={title}>
+            <header className="s-card-head">
+              <h2>{title}</h2>
+              <span className="s-muted">{money(bucket.amount)} plan</span>
+            </header>
+            {note ? <p className="s-hint">{note}</p> : null}
+            <Lines group={group} lines={bucket.lines || []} week={selectedWeek} state={state} save={save} />
+            <p className="s-hint s-budget-sum">
+              {money(bucket.amount)} plan · {money(bucket.spent)} {actualLabel} · Δ {money(bucket.difference)}
+            </p>
+          </section>
+        );
+      })}
+
+      <a className="s-link" href="#/presupuesto">Vista clásica con paneles movibles →</a>
+    </div>
+  );
+}
+
+function Lines({ group, lines, week, state, save }) {
+  const [name, setName] = useState("");
+  const names = group === "deuda"
+    ? (state.debts?.rows || []).map((debt) => debt.name)
+    : (state.categories || []).filter((category) => category.group === group).map((category) => category.name);
+  const amountLabel = week == null ? "Monto" : `Semana ${week}`;
+  const actualHeader = group === "ingreso" ? "Recibido" : "Gastado";
+  const colSpan = group === "fijo" ? 8 : 7;
+
+  return (
+    <>
+      <div className="s-budget-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Categoría</th>
+              <th>Plan</th>
+              {group === "fijo" ? <th>Día</th> : null}
+              <th>{actualHeader}</th>
+              <th>Δ</th>
+              <th>%</th>
+              <th>Estado</th>
+              <th><span className="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.length === 0 ? <tr><td colSpan={colSpan} className="s-muted">Sin líneas en este periodo.</td></tr> : null}
+            {lines.map((line) => (
+              <tr key={line.id}>
+                <td className="s-budget-name" data-label="Categoría">
+                  <Edit
+                    label="Categoría"
+                    list={`s-budget-${group}`}
+                    value={line.name}
+                    onSave={async (value) => {
+                      const next = String(value || "").trim();
+                      const dup = findDuplicateBudgetLine(allBudgetLines(state), {
+                        name: next,
+                        group,
+                        week: line.week ?? week,
+                        excludeId: line.id,
+                      });
+                      let allowDuplicate = false;
+                      if (dup) {
+                        if (!window.confirm(`Ya existe «${next}» en este periodo. ¿Guardar de todos modos?`)) {
+                          throw new Error("cancelado");
+                        }
+                        allowDuplicate = true;
+                      }
+                      await save(() => api.patchBudget(line.id, { name: value, allowDuplicate }));
+                    }}
+                  />
+                </td>
+                <td data-label="Plan"><Edit kind="number" label={amountLabel} value={line.monthlyAmount} onSave={(value) => save(() => api.patchBudget(line.id, { monthlyAmount: value }))} /></td>
+                {group === "fijo" ? (
+                  <td className="s-budget-due" data-label="Día de pago">
+                    <Edit kind="number" label="Día de pago" value={line.dueDay} onSave={(value) => save(() => api.patchBudget(line.id, { dueDay: value }))} />
+                    <PlanButton item={line} source="fijo" today={state.today} save={save} />
+                  </td>
+                ) : null}
+                <td className="num" data-label={actualHeader}>{money(line.spent)}</td>
+                <td className="num" data-label="Diferencia">{line.difference == null ? "—" : money(line.difference)}</td>
+                <td className="num" data-label="% del plan">{line.used == null ? "—" : pct(line.used, 0)}</td>
+                <td data-label="Estado" className={statusIsWarn(line.status) ? "is-warn" : statusIsOk(line.status) ? "is-ok" : ""}>
+                  {statusText(line.status)}
+                </td>
+                <td className="s-budget-remove">
+                  <button className="s-ghost" type="button" aria-label={`Quitar ${line.name}`} onClick={() => save(() => api.deleteBudget(line.id)).catch(() => {})}>Quitar</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <form className="s-add-line" onSubmit={(event) => {
+        event.preventDefault();
+        const next = name.trim();
+        if (!next) return;
+        const dup = findDuplicateBudgetLine(allBudgetLines(state), { name: next, group, week });
+        let allowDuplicate = false;
+        if (dup) {
+          if (!window.confirm(`Ya existe «${next}» en este periodo. ¿Crear de todos modos?`)) return;
+          allowDuplicate = true;
+        }
+        setName("");
+        save(() => api.createBudget({ group, name: next, week, allowDuplicate })).catch(() => {});
+      }}>
+        <input
+          list={`s-budget-${group}`}
+          aria-label={`Nueva línea de ${group}`}
+          placeholder={week == null ? "Agregar al mes" : `Agregar a semana ${week}`}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <button type="submit" className="s-ghost">Agregar</button>
+      </form>
+      <datalist id={`s-budget-${group}`}>{names.map((item) => <option key={item} value={item} />)}</datalist>
+    </>
+  );
+}

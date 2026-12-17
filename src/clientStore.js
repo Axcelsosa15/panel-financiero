@@ -10,6 +10,7 @@ import { validatePlan } from "../server/installments.js";
 import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 import { normalizeImportModel } from "../server/importModel.js";
+import { normalizePaycheck } from "../server/paycheckSettings.js";
 import {
   nextIdAbove,
   addPlan,
@@ -37,6 +38,8 @@ import {
   optionalDay as parseOptionalDay,
   optionalMonths as parseOptionalMonths,
   optionalText,
+  optionalTime,
+  parseNewTxnAccount,
 } from "../server/fieldParsers.js";
 import {
   MODEL_VERSION,
@@ -87,6 +90,7 @@ export function seedToModel(data) {
     strategy: data.settings.strategy || "Avalancha",
     windowDays: data.settings.windowDays || 30,
     emergencyFund: data.settings.emergencyFund ?? null,
+    paycheck: data.settings.paycheck ?? null,
   };
   const categories = data.categories.map((category, index) => ({
     id: index + 1,
@@ -141,6 +145,7 @@ export function seedToModel(data) {
     section: txn.section,
     name: txn.name ?? null,
     date: txn.date ?? null,
+    time: txn.time ?? null,
     amount: txn.amount ?? null,
     notes: txn.notes ?? null,
     paid: txn.paid ? 1 : null,
@@ -197,6 +202,7 @@ export function migrateModel(model) {
   if (!Array.isArray(model.plans)) model.plans = [];
   if (!Array.isArray(model.journal)) model.journal = [];
   for (const txn of model.txns) {
+    if (!("time" in txn)) txn.time = null;
     if (!("accountId" in txn)) txn.accountId = null;
     if (!("transferGroupId" in txn)) txn.transferGroupId = null;
     if (!("transferLeg" in txn)) txn.transferLeg = null;
@@ -250,6 +256,14 @@ function requireAccount(model, value) {
   if (isEmpty(value)) return null;
   const id = Number(value);
   if (!Number.isInteger(id) || !model.accounts.some((account) => account.id === id)) fail("Cuenta no válida");
+  return id;
+}
+
+function txnAccount(model, body) {
+  if (body.newAccount == null) return requireAccount(model, body.accountId);
+  const input = parseNewTxnAccount(body, model.accounts, fail);
+  const id = nextId(model.accounts);
+  model.accounts.push({ id, ...input, sortOrder: Math.max(0, ...model.accounts.map((a) => a.sortOrder || 0)) + 1 });
   return id;
 }
 
@@ -507,6 +521,9 @@ export const clientApi = {
         if (emergency != null && emergency < 0) fail("El fondo no puede ser negativo");
         model.settings.emergencyFund = emergency;
       }
+      if ("paycheck" in body) {
+        model.settings.paycheck = normalizePaycheck(body.paycheck, fail);
+      }
       if ("householdName" in body) {
         const name = String(body.householdName || "").trim();
         if (!name) fail("El hogar necesita un nombre");
@@ -747,7 +764,7 @@ export const clientApi = {
     return Promise.resolve(mutateDestructive("account", (model) => {
       const accountId = Number(id);
       if (!model.accounts.some((account) => account.id === accountId)) fail("No encontré esa cuenta");
-      if (model.txns.some((txn) => txn.accountId === accountId)) {
+      if (model.txns.some((txn) => txn.accountId === accountId) || model.plans.some((plan) => plan.accountId === accountId)) {
         fail("Quita o cambia los movimientos de esa cuenta antes de borrarla");
       }
       model.accounts = model.accounts.filter((account) => account.id !== accountId);
@@ -994,6 +1011,7 @@ export const clientApi = {
       const month = model.months.find((row) => row.id === monthId);
       if (!month) fail("Mes no válido");
       const date = optionalDate(body.date);
+      const time = optionalTime(body.time, fail);
       let week = Number(body.week);
       if (date) {
         const fromDate = weekOf(asDate(date), month.year, month.month);
@@ -1012,6 +1030,7 @@ export const clientApi = {
         section: "transferencia",
         name: `→ ${toName}`,
         date,
+        time,
         amount,
         notes,
         paid: null,
@@ -1028,6 +1047,7 @@ export const clientApi = {
         section: "transferencia",
         name: `← ${fromName}`,
         date,
+        time,
         amount,
         notes,
         paid: null,
@@ -1065,12 +1085,13 @@ export const clientApi = {
         section,
         name: optionalText(body.name),
         date: optionalDate(body.date),
+        time: optionalTime(body.time, fail),
         amount: optionalNumber(body.amount),
         notes: optionalText(body.notes),
         paid: body.paid ? 1 : null,
         method: optionalText(body.method),
         sortOrder,
-        accountId: requireAccount(model, body.accountId),
+        accountId: txnAccount(model, body),
         transferGroupId: null,
         transferLeg: null,
       });
@@ -1094,19 +1115,21 @@ export const clientApi = {
       if (!txn) fail("No encontré ese movimiento");
       const month = model.months.find((row) => row.id === txn.monthId);
       if (txn.transferGroupId != null) {
+        if (body.newAccount != null) fail("No puedes cambiar la cuenta de una transferencia por separado");
         const legs = model.txns.filter((row) => row.transferGroupId === txn.transferGroupId);
         if ("amount" in body) {
           const amount = optionalNumber(body.amount);
           if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
           for (const leg of legs) leg.amount = amount;
         }
-        if ("date" in body || "week" in body || "notes" in body) {
+        if ("date" in body || "week" in body || "notes" in body || "time" in body) {
           const date = "date" in body ? optionalDate(body.date) : txn.date;
           const week = weekFromDateOrBody(body, txn.week, date, month);
           if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
           for (const leg of legs) {
             leg.week = week;
             if ("date" in body) leg.date = date;
+            if ("time" in body) leg.time = optionalTime(body.time, fail);
             if ("notes" in body) leg.notes = optionalText(body.notes);
           }
         }
@@ -1118,11 +1141,12 @@ export const clientApi = {
       txn.week = week;
       if ("name" in body) txn.name = optionalText(body.name);
       if ("date" in body) txn.date = date;
+      if ("time" in body) txn.time = optionalTime(body.time, fail);
       if ("amount" in body) txn.amount = optionalNumber(body.amount);
       if ("notes" in body) txn.notes = optionalText(body.notes);
       if ("paid" in body) txn.paid = body.paid ? 1 : null;
       if ("method" in body) txn.method = optionalText(body.method);
-      if ("accountId" in body) txn.accountId = requireAccount(model, body.accountId);
+      if ("accountId" in body || body.newAccount != null) txn.accountId = txnAccount(model, body);
     }));
   },
 
@@ -1171,13 +1195,15 @@ export const clientApi = {
   // --- Modo simple: gastos planeados y cierre del día (reglas en plansJournal.js) ---
   createPlan(body = {}) {
     return Promise.resolve(mutate((model) => {
-      model.plans = addPlan(livePlans(model), body, fail);
+      const accountId = txnAccount(model, body);
+      model.plans = addPlan(livePlans(model), { ...body, accountId }, fail);
     }));
   },
 
   patchPlan(id, body = {}) {
     return Promise.resolve(mutate((model) => {
-      model.plans = updatePlan(livePlans(model), id, body, fail);
+      const fields = "accountId" in body || body.newAccount != null ? { ...body, accountId: txnAccount(model, body) } : body;
+      model.plans = updatePlan(livePlans(model), id, fields, fail);
     }));
   },
 
@@ -1205,12 +1231,13 @@ export const clientApi = {
         section: txn.section,
         name: txn.name,
         date: txn.date,
+        time: txn.time,
         amount: txn.amount,
         notes: txn.notes,
         paid: 1,
         method: null,
         sortOrder,
-        accountId: requireAccount(model, body.accountId),
+        accountId: txnAccount(model, "accountId" in body || body.newAccount != null ? body : { accountId: plan.accountId }),
         transferGroupId: null,
         transferLeg: null,
       });

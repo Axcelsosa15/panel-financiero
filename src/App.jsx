@@ -37,6 +37,7 @@ import Paycheck from "./pages/Paycheck";
 import Presupuesto from "./pages/Presupuesto";
 import Categorias from "./pages/Categorias";
 import Proximos from "./pages/Proximos";
+import FinancialMap from "./pages/FinancialMap";
 import Simulador from "./pages/Simulador";
 import Anual from "./pages/Anual";
 import Ayuda from "./pages/Ayuda";
@@ -48,6 +49,7 @@ import Balance from "./pages/Balance";
 import Etapas from "./pages/Etapas";
 import SimpleApp from "./simple/SimpleApp";
 import { isSimpleRoute, renamedPath, simpleRoute } from "./simple/routes.js";
+import { sessionTrail } from "./simple/navMemory.js";
 
 import { parseHashRoute } from "./hashRoute";
 import { isStatePayload } from "./statePayload";
@@ -74,8 +76,16 @@ function useRoute() {
   ));
 
   useEffect(() => {
+    // El rastro (navMemory) sabe si se volvió atrás, para devolver el scroll.
+    let shown = initial.path;
+    sessionTrail.note(shown);
     const onChange = () => {
       const { path, anchor: nextAnchor } = readHashParts();
+      if (path !== shown) {
+        sessionTrail.saveScroll(shown, window.scrollY);
+        sessionTrail.note(path);
+        shown = path;
+      }
       if (path.startsWith("/inversiones")) {
         window.location.replace(`${window.location.pathname}${window.location.search}#/equity`);
         setRoute("/equity");
@@ -113,6 +123,7 @@ function pageFor(route, { strict = false } = {}) {
   if (route.startsWith("/presupuesto")) return Presupuesto;
   if (route.startsWith("/categorias")) return Categorias;
   if (route.startsWith("/proximos")) return Proximos;
+  if (route === "/mapa-financiero") return FinancialMap;
   if (route.startsWith("/simulador")) return Simulador;
   if (route.startsWith("/anual")) return Anual;
   if (route.startsWith("/ajustes")) return Ajustes;
@@ -173,9 +184,27 @@ export default function App() {
   }, [reload]);
 
   // New pages start at the top; section links retain their own anchor behavior.
+  // Al volver atrás, la página vuelve a donde la dejaste (cuando ya hay datos que pintar).
   useEffect(() => {
-    if (!anchor) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  }, [route, anchor]);
+    if (anchor) return undefined;
+    const saved = sessionTrail.cameBack() ? sessionTrail.scrollOf(route) : null;
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    if (!saved || !state) return undefined;
+    let timer = 0;
+    const frame = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: saved, left: 0, behavior: "instant" });
+      // Las páginas que pintan en dos tiempos (gráficas, tablas) crecen después.
+      timer = window.setTimeout(() => {
+        if (window.scrollY < saved - 4) window.scrollTo({ top: saved, left: 0, behavior: "instant" });
+      }, 120);
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+    // state solo importa en la primera carga; después no debe re-disparar el scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route, anchor, Boolean(state)]);
 
   // Defer section scroll until the data-backed page has rendered (not the loading placeholder).
   // Also covers same-page hash changes once state is already loaded.
@@ -407,7 +436,11 @@ export default function App() {
 
   if (simpleMode) {
     // Pestañas del modo simple que abren una página del panel completo dentro
-    // del marco nuevo (Mes, Pasivos, Cuentas…). Reciben las mismas props que allá.
+    // del marco nuevo (Mes, Pasivos, Cuentas…). Reciben las mismas props que allá,
+    // más `inFrame`: una página envuelta no tiene alrededor el menú lateral, la
+    // cabecera ni la rejilla del panel completo, así que la que ofrezca ajustes
+    // DE ese alrededor (Ajustes) necesita saberlo para no prometer lo que ahí no
+    // pasa. El panel completo no lo pasa: sin la prop, nada cambia.
     const simple = simpleRoute(route);
     const LegacyPage = simple?.legacy ? pageFor(simple.legacy) : null;
     const legacy = LegacyPage && state ? (
@@ -424,6 +457,7 @@ export default function App() {
           editMode={false}
           uiPrefs={uiPrefs}
           onUiPrefsChange={applyUiPrefs}
+          inFrame
         />
         <QuickAddFab payment={payment} open={quickAddOpen} onClose={closeQuickAdd} state={state} save={save} />
       </>

@@ -1,7 +1,7 @@
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
-import { money } from "../format";
+import { money, cuenta } from "../format";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
 
@@ -24,10 +24,10 @@ export default function PropFirms({ state, save }) {
     <main className="tower propfirms-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Patrimonio · torre</p>
+          <p className="tower-eyebrow">Patrimonio</p>
           <h1>Fondeo</h1>
         </div>
-        <p className="sub tower-brief">Evaluaciones · fuera del flujo</p>
+        <p className="sub tower-brief">Evaluaciones de fondeo · no entran en el flujo del mes</p>
       </header>
 
       <PanelWorkspace page="fondeo" title="Distribución de paneles">
@@ -36,30 +36,30 @@ export default function PropFirms({ state, save }) {
         <article className="ops-cell">
           <div className="ops-label">Gastado</div>
           <div className="ops-value">{money(props.spent)}</div>
-          <div className="ops-meta">{props.count} evaluación(es)</div>
+          <div className="ops-meta">En {cuenta(props.count, "evaluación", "evaluaciones")}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Aprobadas</div>
           <div className="ops-value">{props.passed}</div>
-          <div className="ops-meta">{props.aprobada} aprobada(s) · {props.pagada} pagada(s)</div>
+          <div className="ops-meta">{props.count ? `Apruebas ${Math.round((props.passed / props.count) * 100)}% · ` : ""}{cuenta(props.pagada, "con pago", "con pago")}</div>
         </article>
         <article className={`ops-cell ${props.quemada ? "ops-warn" : ""}`}>
           <div className="ops-label">Quemadas</div>
           <div className="ops-value">{props.quemada}</div>
-          <div className="ops-meta">{props.activa} activa(s)</div>
+          <div className="ops-meta">{props.activa ? `${cuenta(props.activa, "sigue activa", "siguen activas")}` : "Ninguna activa ahora"}</div>
         </article>
         <article className={`ops-cell ${props.net >= 0 ? "ops-good" : "ops-warn"}`}>
-          <div className="ops-label">Pagos / neto</div>
+          <div className="ops-label">Pagos recibidos</div>
           <div className="ops-value">{money(props.payouts)}</div>
-          <div className="ops-meta">Neto ≈ {money(props.net)}</div>
+          <div className="ops-meta">{props.net >= 0 ? `Ganancia neta ${money(props.net)}` : `Pérdida neta ${money(-props.net)}`}</div>
         </article>
       </section>
 
       <section className="traffic-board" aria-label="Estado fondeo">
-        <span className="traffic-chip">Activa {props.activa}</span>
-        <span className="traffic-chip traffic-ok">Aprobada {props.aprobada}</span>
-        <span className="traffic-chip traffic-ok">Pagada {props.pagada}</span>
-        <span className={`traffic-chip ${props.quemada ? "traffic-warn" : ""}`}>Quemada {props.quemada}</span>
+        <span className="traffic-chip">{cuenta(props.activa, "activa", "activas")}</span>
+        <span className="traffic-chip traffic-ok">{cuenta(props.aprobada, "aprobada", "aprobadas")}</span>
+        <span className="traffic-chip traffic-ok">{cuenta(props.pagada, "pagada", "pagadas")}</span>
+        <span className={`traffic-chip ${props.quemada ? "traffic-warn" : ""}`}>{cuenta(props.quemada, "quemada", "quemadas")}</span>
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="create" label="Nueva evaluación" minSpan={6}>

@@ -1,24 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import LoadingSkeleton from "../LoadingSkeleton";
+import Cheque from "./Cheque";
 import Futuro from "./Futuro";
 import GastoRapido from "./GastoRapido";
 import Hoy from "./Hoy";
 import Mas from "./Mas";
+import MesPlan from "./MesPlan";
+import { DiaPlan, SemanaPlan } from "./SemanaDia.jsx";
 import Organizar from "./Organizar";
+import PresupuestoCompleto from "./PresupuestoCompleto";
 import Rutina from "./Rutina";
-import { simpleConexiones, toSimpleHref } from "./links.js";
-import { FLOWS, FULL_VIEWS, hrefOf, simpleRoute } from "./routes.js";
+import { classicHref, simpleConexiones, toSimpleHref } from "./links.js";
+import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import { longDate } from "./simpleModel.js";
+import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import "./simple.css";
 
 const PAGES = { hoy: Hoy, plan: Organizar, metas: Futuro };
 
-/** En el teléfono, Patrimonio y las herramientas viven en «Más». */
-const BOTTOM = ["hoy", "plan", "metas"];
+/** En el teléfono, Patrimonio y Herramientas viven en «Más» (IN_MAS). */
+const BOTTOM = FLOWS.map((flow) => flow.id).filter((id) => !IN_MAS.includes(id));
 
 /**
- * Modo simple: 4 flujos (Hoy, Plan, Metas, Patrimonio) y «Más».
+ * Modo simple: 5 flujos (Hoy, Plan, Metas, Patrimonio, Herramientas) y «Más».
  * Usa el mismo estado y el mismo save() que el panel completo, así que todo lo
  * que se anota aquí aparece allá y al revés.
  *
@@ -54,6 +59,11 @@ export default function SimpleApp({
     active?.scrollIntoView?.({ block: "nearest", inline: "center" });
   }, [route]);
 
+  // Cada flujo recuerda su última pestaña (Plan → vuelve a la semana que tenías abierta).
+  useEffect(() => {
+    sessionTabs.remember(route);
+  }, [route]);
+
   const flow = current?.flow || null;
   const onMas = current?.page === "mas";
   const Page = flow ? PAGES[flow.id] : null;
@@ -64,11 +74,48 @@ export default function SimpleApp({
 
   const conexiones = state ? simpleConexiones(current, state, route) : [];
 
+  // Transición: entre pestañas del mismo flujo la página entra de lado (según
+  // hacia dónde está la pestaña); al cambiar de flujo, sube suave.
+  const motion = useRef({ page: null, flow: null, index: -1, dir: "up" });
+  const pageKey = current?.page || "none";
+  if (motion.current.page !== pageKey) {
+    const index = flow && current?.tab ? flow.tabs.findIndex((tab) => tab.id === current.tab.id) : -1;
+    const sameFlow = flow && motion.current.flow === flow.id && motion.current.index >= 0 && index >= 0;
+    const dir = motion.current.page == null ? "none" : sameFlow ? (index > motion.current.index ? "left" : "right") : "up";
+    motion.current = { page: pageKey, flow: flow?.id || null, index, dir };
+  }
+
+  // «← Volver a…»: la pantalla de la que llegaste, si era del diseño nuevo y no
+  // está ya a la vista en la barra de pestañas (otro flujo, una semana, un día…).
+  const previous = sessionTrail.previous();
+  const previousLabel = previous ? routeLabel(previous) : null;
+  const fullBack = current?.full ? current.tab.path : null;
+  const showBack = Boolean(
+    previousLabel
+    && previous !== (route || "").replace(/\/+$/, "")
+    && previous !== fullBack
+    // Una pestaña del mismo flujo ya está a un toque en la barra de pestañas.
+    && !(flow && flow.tabs.some((tab) => tab.path === previous)),
+  );
+
+  function goBack(event) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    // El historial del navegador ya tiene esa pantalla: volver con él deja el
+    // botón Atrás del teléfono en orden y devuelve el scroll donde estaba.
+    if (window.history.length > 1) {
+      event.preventDefault();
+      window.history.back();
+    }
+  }
+
   /** Los enlaces de una página vieja dentro del marco abren su pestaña nueva, no el panel completo. */
   function keepInFrame(event) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest?.("a[href^='#/']");
     if (!link || link.target) return;
+    // Un enlace que lleva al panel completo a propósito (el de Ajustes) no se
+    // traduce: traducirlo lo devolvería a la pestaña desde la que se pulsó.
+    if (link.dataset?.salirDelMarco != null) return;
     const href = link.getAttribute("href");
     const mapped = toSimpleHref(href);
     if (mapped === href) return;
@@ -78,7 +125,18 @@ export default function SimpleApp({
 
   let body = null;
   if (onMas) body = <Mas />;
-  else if (current?.legacy) {
+  else if (current?.tab?.id === "mes" && /^\/mes(\/\d+)?$/.test(current.legacy || "")) {
+    // Mes, Semana y Día reconstruidos: nativos del diseño nuevo.
+    body = state ? <MesPlan state={state} save={save} route={current.legacy} /> : null;
+  } else if (current?.tab?.id === "mes" && /^\/mes\/\d+\/semana\/\d+$/.test(current.legacy || "")) {
+    body = state ? <SemanaPlan key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
+  } else if (current?.tab?.id === "mes" && /^\/mes\/\d+\/dia\/\d{4}-\d{2}-\d{2}$/.test(current.legacy || "")) {
+    body = state ? <DiaPlan key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
+  } else if (current?.tab?.id === "cheque" && current.legacy === "/cheque") {
+    body = state ? <Cheque state={state} save={save} /> : null;
+  } else if (current?.full?.tab === "presupuesto" && /^\/presupuesto(\/[1-4])?$/.test(current.legacy || "")) {
+    body = state ? <PresupuestoCompleto key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
+  } else if (current?.legacy) {
     body = (
       <div className="s-legacy" onClick={keepInFrame}>
         {current.full ? (
@@ -99,7 +157,7 @@ export default function SimpleApp({
             {FLOWS.map((item) => (
               <a
                 key={item.id}
-                href={hrefOf(item.tabs[0].path)}
+                href={hrefOf(sessionTabs.pathFor(item, flow?.id || null))}
                 aria-current={flow?.id === item.id ? "page" : undefined}
               >
                 {item.label}
@@ -161,7 +219,19 @@ export default function SimpleApp({
 
         {!state && !loadError ? <LoadingSkeleton /> : null}
 
-        {state || onMas ? body : null}
+        {showBack ? (
+          <p className="s-trail">
+            <a className="s-trail-back" href={hrefOf(previous)} onClick={goBack}>
+              <span aria-hidden="true">←</span> Volver a {previousLabel}
+            </a>
+          </p>
+        ) : null}
+
+        {state || onMas ? (
+          <div className={`s-view is-${motion.current.dir}`} key={pageKey}>
+            {body}
+          </div>
+        ) : null}
 
         {conexiones.length ? (
           <nav className="s-conexiones" aria-label="Conexiones">
@@ -185,7 +255,7 @@ export default function SimpleApp({
         <footer className="s-foot">
           <a href={hrefOf("/rutina")} aria-current={current?.tab?.id === "rutina" ? "page" : undefined}>Tu rutina</a>
           <span aria-hidden="true">·</span>
-          <a href="#/panorama">Panel completo →</a>
+          <a href={classicHref(current)} title="Sale del diseño nuevo y abre esta misma página en el panel completo, con su menú lateral">Panel completo →</a>
           {syncText ? (
             <>
               <span aria-hidden="true">·</span>
@@ -199,14 +269,14 @@ export default function SimpleApp({
         {FLOWS.filter((item) => BOTTOM.includes(item.id)).map((item) => (
           <a
             key={item.id}
-            href={hrefOf(item.tabs[0].path)}
+            href={hrefOf(sessionTabs.pathFor(item, flow?.id || null))}
             aria-current={flow?.id === item.id ? "page" : undefined}
           >
             <span className="s-flow-dot" aria-hidden="true" />
             {item.label}
           </a>
         ))}
-        <a href={hrefOf("/mas")} aria-current={onMas || flow?.id === "patrimonio" ? "page" : undefined}>
+        <a href={hrefOf("/mas")} aria-current={onMas || IN_MAS.includes(flow?.id) ? "page" : undefined}>
           <span className="s-flow-dot" aria-hidden="true" />
           Más
         </a>

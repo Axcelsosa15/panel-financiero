@@ -100,7 +100,11 @@ check("ytd income", state.annual.ytd.ingreso, 0);
 check("elapsed", state.kpis.elapsed, 16);
 check("remaining", state.kpis.remaining, 16);
 check("daily budget", state.kpis.dailyBudget, 1971 / 16);
-check("suggestions", state.suggestions.length, 3);
+// Mes sin movimientos: no se acusa de gastar de más ni de no ahorrar; se pide empezar por el ingreso.
+check("suggestions", state.suggestions.length, 2);
+check("empty month suggestion", state.suggestions[0].startsWith("Todavía no anotas movimientos"), true);
+check("empty month traffic", state.traffic.flow, "Sin movimientos todavía");
+check("days in month", state.kpis.daysInMonth, 31);
 
 const snow = compute({ ...model, settings: { ...model.settings, strategy: "Bola de nieve" } }, today);
 check("snow months", snow.simulator.months, 31);

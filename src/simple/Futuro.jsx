@@ -1,5 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import TxnAccountField from "../TxnAccountField";
+import { accountBody, localTime } from "../txnCapture.js";
+import { ensurePlanMonths } from "./GastoRapido";
 import { api } from "../api";
+import { Edit } from "../ui";
 import { hrefOf } from "./routes.js";
 import { expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
 
@@ -90,24 +94,92 @@ function PlanForm({ state, save, undated = false, onDone }) {
   );
 }
 
+/** Cambiar un plan ahí mismo: cada campo se guarda al salir de él. */
+function PlanEdit({ plan, state, save, undated = false, onClose }) {
+  const categories = plan.section === "deuda" ? (state.debts?.rows || []).map((d) => ({ name: d.name, group: "deuda" }))
+    : ["ingreso", "ahorro"].includes(plan.section) ? (state.categories || []).filter((c) => c.group === plan.section)
+    : expenseCategories(state);
+  const [account, setAccount] = useState({ accountId: String(plan.accountId ?? ""), newAccount: null });
+  const [accountChanged, setAccountChanged] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const patch = (body) => save(() => api.patchPlan(plan.id, body));
+  const current = plan.category ? `${plan.section || "variable"}:${plan.category}` : "";
+  return (
+    <div className="s-txn-form" aria-label={`Editar ${plan.name}`}>
+      <label className="is-wide">
+        <span>Nombre</span>
+        <Edit label="Nombre" placeholder="Nombre" value={plan.name} onSave={(value) => patch({ name: value })} />
+      </label>
+      <label>
+        <span>Monto</span>
+        <Edit kind="number" label="Monto" placeholder="0" value={plan.amount} onSave={(value) => patch({ amount: value })} />
+      </label>
+      {undated ? null : (
+        <>
+          {plan.section !== "ingreso" ? <label>
+            <span>Ya apartaste</span>
+            <Edit kind="number" label="Ya apartaste" placeholder="0" value={plan.saved} onSave={(value) => patch({ saved: value })} />
+          </label> : null}
+          <label>
+            <span>Fecha</span>
+            <input type="date" aria-label="Fecha" value={plan.dueDate || ""} onChange={(event) => patch({ dueDate: event.target.value || null })} />
+          </label>
+          <label><span>Hora prevista</span><input type="time" step="1" aria-label="Hora prevista" value={plan.dueTime || ""} onChange={(e) => patch({ dueTime: e.target.value || null }).catch(() => {})} /></label>
+          <div className="is-wide"><TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={(choice) => { setAccount(choice); setAccountChanged(true); }} disabled={busy} />
+            {accountChanged ? <button type="button" className="s-primary s-small" disabled={busy || (account.newAccount && !account.newAccount.name.trim())} onClick={async () => { setBusy(true); try { const result = await patch(accountBody(account)); const updated = result?.plans?.rows?.find((p) => p.id === plan.id); setAccount({ accountId: String(updated?.accountId ?? ""), newAccount: null }); setAccountChanged(false); } catch {} finally { setBusy(false); } }}>Guardar cuenta</button> : null}
+          </div>
+          <label>
+            <span>Categoría</span>
+            <select
+              aria-label="Categoría"
+              value={current}
+              onChange={(event) => {
+                const picked = categories.find((option) => `${option.group}:${option.name}` === event.target.value) || null;
+                patch({ category: picked?.name || null, section: picked?.group || plan.section || "variable" });
+              }}
+            >
+              <option value="">Sin categoría</option>
+              {current && !categories.some((option) => `${option.group}:${option.name}` === current) ? <option value={current}>{plan.category}</option> : null}
+              {categories.map((option) => (
+                <option key={`${option.group}:${option.name}`} value={`${option.group}:${option.name}`}>{option.name}{option.group === "fijo" ? " (fijo)" : ""}</option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
+      <label className="is-wide">
+        <span>Nota</span>
+        <Edit label="Nota" placeholder="Opcional" value={plan.notes} onSave={(value) => patch({ notes: value })} />
+      </label>
+      <div className="s-txn-actions">
+        <button type="button" className="s-ghost" onClick={onClose}>Listo</button>
+      </div>
+    </div>
+  );
+}
+
 function Proximos({ state, save }) {
   const plans = state.plans || { dated: [], undated: [], paid: [], totalPlanned: 0, totalSaved: 0, totalMissing: 0 };
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showPaid, setShowPaid] = useState(false);
+  const [editId, setEditId] = useState(null);
+  const [confirmPlan, setConfirmPlan] = useState(null);
   const groups = plansByMonth(plans);
   const bills = upcomingBills(state, 45);
   const next = plans.next;
 
-  const pay = (plan) => run(save, () => api.payPlan(plan.id, { date: state.today }), setBusy);
+  const pay = (plan) => setConfirmPlan(plan);
   const remove = (plan) => run(save, () => api.deletePlan(plan.id), setBusy);
 
   return (
     <div className="s-stack">
       <div className="s-page-actions">
-        <p className="s-muted">Planeado no es pagado: nada de esto cuenta como gasto hasta que lo marcas pagado.</p>
+        <p className="s-muted">Las entradas y salidas previstas no cambian tu saldo hasta que las confirmas.</p>
         {adding ? null : <button type="button" className="s-primary" onClick={() => setAdding(true)}>+ Planear gasto</button>}
       </div>
+      <a className="s-link" href={hrefOf("/hoy/anotar")}>+ Registrar entrada o salida prevista →</a>
+      {confirmPlan ? <ConfirmPlan key={confirmPlan.id} plan={confirmPlan} state={state} save={save} onClose={() => setConfirmPlan(null)} /> : null}
       {adding ? (
         <section className="s-card" aria-label="Nuevo gasto planeado">
           <PlanForm state={state} save={save} onDone={() => setAdding(false)} />
@@ -131,6 +203,16 @@ function Proximos({ state, save }) {
         </div>
       </div>
 
+      <section className="s-card" aria-label="Ingresos esperados">
+        <header className="s-card-head"><h2>Entradas esperadas</h2><strong className="s-amount-in">{money(plans.totalExpectedIncome || 0)}</strong></header>
+        {(plans.incoming || []).length ? <ul className="s-list">{plans.incoming.map((plan) => <li key={plan.id}>
+          <span className="s-date-chip">{plan.dueDate ? shortDate(plan.dueDate) : "Sin fecha"}</span>
+          <span className="s-list-main"><strong>{plan.name}</strong><small>{plan.dueTime?.slice(0, 5) || "Sin hora"} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.overdue ? " · Atrasado" : ""}</small></span>
+          <strong className="s-amount-in">+{money(plan.amount)}</strong>
+          <span className="s-row-actions"><button type="button" className="s-ghost s-small" onClick={() => setEditId(editId === plan.id ? null : plan.id)}>Editar</button><button type="button" className="s-ghost s-small" disabled={busy} onClick={() => pay(plan)}>Recibido</button><button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button></span>
+          {editId === plan.id ? <PlanEdit key={plan.id} plan={plan} state={state} save={save} onClose={() => setEditId(null)} /> : null}
+        </li>)}</ul> : <p className="s-empty">No hay entradas previstas.</p>}
+      </section>
       {next ? (
         <section className="s-hero is-compact" aria-labelledby="s-first-title">
           <p className="s-eyebrow" id="s-first-title">Primero en la lista</p>
@@ -160,13 +242,15 @@ function Proximos({ state, save }) {
                     <span className="s-date-chip">{shortDate(plan.dueDate)}</span>
                     <span className="s-list-main">
                       <strong>{plan.name}</strong>
-                      <small>{plan.amount != null ? `${money(plan.saved)} de ${money(plan.amount)} apartado` : "Sin monto"}{plan.category ? ` · ${plan.category}` : ""}</small>
+                      <small>{plan.amount != null ? `${money(plan.saved)} de ${money(plan.amount)} apartado` : "Sin monto"}{plan.category ? ` · ${plan.category}` : ""} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.dueTime ? ` · ${plan.dueTime.slice(0,5)}` : ""}</small>
                     </span>
                     <span className={`s-pill ${status.tone}`}>{status.label}</span>
                     <span className="s-row-actions">
-                      <button type="button" className="s-ghost s-small" disabled={busy || plan.amount == null} onClick={() => pay(plan)} title="Crea el gasto de hoy en Movimientos">Pagado</button>
+                      <button type="button" className="s-ghost s-small" aria-expanded={editId === plan.id} onClick={() => setEditId(editId === plan.id ? null : plan.id)}>{editId === plan.id ? "Cerrar" : "Editar"}</button>
+                      <button type="button" className="s-ghost s-small" disabled={busy} onClick={() => pay(plan)} title="Confirma fecha, monto y cuenta reales">Pagado</button>
                       <button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button>
                     </span>
+                    {editId === plan.id ? <PlanEdit plan={plan} state={state} save={save} onClose={() => setEditId(null)} /> : null}
                   </li>
                 );
               })}
@@ -188,18 +272,19 @@ function Proximos({ state, save }) {
               <li key={bill.key}>
                 <span className="s-date-chip">{shortDate(bill.date)}</span>
                 <span className="s-list-main"><strong>{bill.name}</strong></span>
-                <span className={bill.overdue ? "s-pill is-bad" : "s-amount-out"}>{bill.overdue ? "Vencido" : money(bill.amount)}</span>
+                {bill.overdue ? <span className="s-pill is-bad">Vencido</span> : null}
+                <span className="s-amount-out">{money(bill.amount)}</span>
               </li>
             ))}
           </ul>
-          <a className="s-link" href="#/proximos">Ver todos en el panel completo →</a>
+          <a className="s-link" href={hrefOf("/metas/proximos")}>Ver todos →</a>
         </section>
       ) : null}
 
       {plans.paid.length ? (
         <section className="s-card s-soft">
           <button type="button" className="s-details-toggle" aria-expanded={showPaid} onClick={() => setShowPaid((open) => !open)}>
-            Pagados · {plans.paid.length} <span aria-hidden="true">{showPaid ? "−" : "+"}</span>
+            Confirmados · {plans.paid.length} <span aria-hidden="true">{showPaid ? "−" : "+"}</span>
           </button>
           {showPaid ? (
             <ul className="s-list">
@@ -219,7 +304,7 @@ function Proximos({ state, save }) {
 }
 
 function Apartar({ state, save }) {
-  const plans = (state.plans?.pending || []).filter((plan) => plan.amount != null);
+  const plans = (state.plans?.pending || []).filter((plan) => plan.section !== "ingreso" && plan.amount != null);
   const [custom, setCustom] = useState({});
   const [busy, setBusy] = useState(false);
   const aside = (plan, amount) => run(save, () => api.setAsidePlan(plan.id, amount), setBusy);
@@ -239,7 +324,7 @@ function Apartar({ state, save }) {
             <div className="s-bar is-thin"><span style={{ width: `${pct}%` }} /></div>
             <p className="s-muted">{plan.missing > 0 ? `Faltan ${money(plan.missing)}.` : "Ya tienes todo apartado."}</p>
             <div className="s-actions-inline">
-              {[10, 25, 50].map((step) => (
+              {[10, 25, 50].filter((step) => !(plan.missing > 0 && step >= plan.missing)).map((step) => (
                 <button type="button" key={step} className="s-chip" disabled={busy} onClick={() => aside(plan, step)}>+{money(step)}</button>
               ))}
               {plan.missing > 0 ? (
@@ -279,6 +364,7 @@ function Ideas({ state, save }) {
   const ideas = state.plans?.undated || [];
   const [dates, setDates] = useState({});
   const [busy, setBusy] = useState(false);
+  const [editId, setEditId] = useState(null);
 
   return (
     <div className="s-stack s-narrow">
@@ -314,8 +400,10 @@ function Ideas({ state, save }) {
                   >
                     Ponerle fecha
                   </button>
+                  <button type="button" className="s-ghost s-small" aria-expanded={editId === idea.id} onClick={() => setEditId(editId === idea.id ? null : idea.id)}>{editId === idea.id ? "Cerrar" : "Editar"}</button>
                   <button type="button" className="s-icon" aria-label={`Quitar ${idea.name}`} disabled={busy} onClick={() => run(save, () => api.deletePlan(idea.id), setBusy)}>×</button>
                 </span>
+                {editId === idea.id ? <PlanEdit plan={idea} state={state} save={save} undated onClose={() => setEditId(null)} /> : null}
               </li>
             ))}
           </ul>
@@ -323,4 +411,34 @@ function Ideas({ state, save }) {
       ) : null}
     </div>
   );
+}
+
+/** Confirmar convierte una previsión en exactamente un movimiento real. */
+function ConfirmPlan({ plan, state, save, onClose }) {
+  const [amount, setAmount] = useState(String(plan.amount ?? ""));
+  const [date, setDate] = useState(state.today);
+  const [time, setTime] = useState(() => localTime());
+  const [account, setAccount] = useState({ accountId: String(plan.accountId ?? ""), newAccount: null });
+  const [busy, setBusy] = useState(false);
+  const ref = useRef(null);
+  // El botón «Pagado» puede estar muy abajo en la lista: trae el formulario a la vista.
+  useEffect(() => { ref.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); }, []);
+  return <section className="s-card" aria-label="Confirmar movimiento previsto" ref={ref}>
+    <h2>{plan.section === "ingreso" ? "Confirmar ingreso" : "Confirmar pago"} · {plan.name}</h2>
+    <form className="s-plan-form" onSubmit={async (e) => {
+      e.preventDefault();
+      if (busy) return;
+      setBusy(true);
+      try {
+        await save(async () => { await ensurePlanMonths(state, [date]); return api.payPlan(plan.id, { amount, date, time: time || null, ...accountBody(account) }); });
+        onClose();
+      } catch {} finally { setBusy(false); }
+    }}>
+      <label className="s-field"><span>Monto real</span><input inputMode="decimal" value={amount} required onChange={(e) => setAmount(e.target.value)} /></label>
+      <label className="s-field"><span>Fecha real</span><input type="date" value={date} max={state.today} required onChange={(e) => { setDate(e.target.value); setTime(e.target.value === state.today ? localTime() : ""); }} /></label>
+      <label className="s-field"><span>Hora (opcional)</span><input type="time" step="1" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+      <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} />
+      <div className="s-actions"><button type="button" className="s-ghost" onClick={onClose}>Cancelar</button><button type="submit" className="s-primary" disabled={busy}>Confirmar movimiento</button></div>
+    </form>
+  </section>;
 }
