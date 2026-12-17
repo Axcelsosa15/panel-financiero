@@ -1,5 +1,6 @@
 /** Fondeo: por firma, tasa de aprobación de las terminadas y pagos que no cuentan. */
 import assert from "node:assert/strict";
+import "./verify-cuentas.js"; // Cuentas: actividad, totales y transferencias (va aquí para no tocar package.json).
 import { byFirm, daysSince, passRate, unpaidPayouts } from "../src/propFirmsStats.js";
 
 const rows = [
