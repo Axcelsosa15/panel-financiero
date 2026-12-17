@@ -144,7 +144,7 @@ export default function Ayuda({ state, save }) {
         <li><a href="#/simulador">Simulador</a>: extra + Avalancha (APR) o Nieve (balance bajo).</li>
         <li>AUTO en Panorama = mes de hoy. Historial desde Mes o Anual.</li>
         <li>Panel lateral: Flujo · Patrimonio · Herramientas + Conexiones. Catálogo en <a href="#/ajustes">Ajustes</a>. Preferencias de orden/ocultar solo en este navegador.</li>
-        <li>Atajos: <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd> salto · <kbd className="kbd">n</kbd> hoy · <kbd className="kbd">f</kbd> filtro.</li>
+        <li>Atajos: <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd> salto · <kbd className="kbd">n</kbd> hoy · <kbd className="kbd">f</kbd> filtro · <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">Z</kbd> deshacer la última baja.</li>
       </ol>
       <h2>Qué falta</h2>
       {gaps.length === 0 ? <p className="suggest good">Sin huecos.</p> : gaps.map((gap) => <p key={gap} className="suggest">{gap}</p>)}

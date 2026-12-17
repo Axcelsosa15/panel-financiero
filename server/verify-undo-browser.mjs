@@ -8,6 +8,8 @@
  *  - El borrado múltiple del libro es UN gesto: la barra dice cuántas filas
  *    cayeron y deshacer las devuelve todas, no la última.
  *  - El texto concuerda: «Se quitó el movimiento» / «Se quitaron 8 movimientos».
+ *  - Ctrl/⌘+Z deshace la baja SOLO fuera de un campo de texto: dentro, esa
+ *    tecla tiene que seguir deshaciendo lo tecleado.
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -135,8 +137,34 @@ try {
   await page.waitForSelector(".undo-bar", { state: "detached" });
   assert.equal(await remaining(), ROWS - 1, "descartar no debe revivir la fila");
 
+  // --- atajo Ctrl/⌘+Z -------------------------------------------------------
+  // Lo que de verdad puede salir mal aquí es secuestrar la tecla: dentro de un
+  // campo, Ctrl+Z tiene que deshacer lo tecleado, no borrar la última baja.
+  await page.evaluate(() => {
+    const target = [...document.querySelectorAll(".txn button.danger")].find((button) => {
+      const row = button.closest(".txn");
+      return row && [...row.querySelectorAll("input")].some((field) => field.value === "Prueba 2");
+    });
+    target?.click();
+  });
+  await page.waitForSelector(".undo-bar");
+  const beforeShortcut = await remaining();
+
+  const field = page.locator(".txn input").first();
+  await field.focus();
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(400);
+  assert.ok(await page.isVisible(".undo-bar"), "con el foco en un campo, Ctrl+Z no debe deshacer la baja");
+  assert.equal(await remaining(), beforeShortcut, "Ctrl+Z dentro de un campo tocó el libro");
+
+  // Fuera del campo sí: el atajo es el mismo botón.
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("Control+z");
+  await page.waitForSelector(".undo-bar", { state: "detached" });
+  assert.equal(await remaining(), beforeShortcut + 1, "Ctrl+Z fuera de un campo no deshizo");
+
   assert.deepEqual(pageErrors, [], "la página lanzó errores");
-  console.log("PASS deshacer en el navegador: fila, borrado múltiple y descartar");
+  console.log("PASS deshacer en el navegador: fila, borrado múltiple, descartar y Ctrl+Z");
 } finally {
   await browser.close();
 }

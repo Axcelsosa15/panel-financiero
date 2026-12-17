@@ -172,6 +172,10 @@ aparece una barra con **Deshacer** y **Descartar**.
   cero— está el respaldo de arriba, que sí sobrevive.
 - Una baja que el servidor rechaza (404) **no** deja deshacer pendiente: la
   barra no dice «Se quitó» de algo que sigue ahí.
+- **Atajo `Ctrl`/`⌘`+`Z`**, pero solo con el foco fuera de un campo de texto:
+  dentro, esa tecla tiene que seguir deshaciendo lo tecleado, que es lo que el
+  navegador ya hace gratis y lo que se espera. La prueba de navegador cubre las
+  dos mitades, incluida la negativa.
 
 `npm run test:undo` fija la agrupación en los dos runtimes,
 `npm run test:api` el camino real por HTTP con la cabecera, y

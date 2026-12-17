@@ -247,38 +247,6 @@ export default function App() {
     setUiPrefs((prev) => saveUiPrefs(toggleSideCollapsed(prev)));
   }, []);
 
-  useEffect(() => {
-    const onKey = (event) => {
-      if (event.defaultPrevented) return;
-      const metaK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k";
-      if (metaK) {
-        event.preventDefault();
-        if (paletteOpen) closePalette();
-        else openPalette();
-        return;
-      }
-      if (paletteOpen || quickAddOpen || editMode) return;
-      if (isTypingTarget(event.target)) return;
-      if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault();
-        openPalette();
-        return;
-      }
-      if (event.key.toLowerCase() === "n" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault();
-        openQuickAdd();
-        return;
-      }
-      if (event.key.toLowerCase() === "f" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        const onLedger = route === "/mes" || route.startsWith("/mes/");
-        if (!onLedger) return;
-        event.preventDefault();
-        window.dispatchEvent(new CustomEvent("panel:focus-ledger-search"));
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen, quickAddOpen, editMode, openPalette, closePalette, openQuickAdd, route]);
 
   /**
    * Guarda y deja el panel con el estado nuevo.
@@ -308,6 +276,62 @@ export default function App() {
       setBusy(false);
     }
   }, [reload]);
+
+  /** Lo que pinta la barra de deshacer, o null si no hay nada que deshacer. */
+  const undoInfo = state?.undo || null;
+
+  const runUndo = useCallback(() => {
+    save(() => api.undo()).catch(() => {});
+  }, [save]);
+
+  const dismissUndo = useCallback(() => {
+    save(() => api.clearUndo()).catch(() => {});
+  }, [save]);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.defaultPrevented) return;
+      const metaK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k";
+      if (metaK) {
+        event.preventDefault();
+        if (paletteOpen) closePalette();
+        else openPalette();
+        return;
+      }
+      // Ctrl/⌘+Z deshace la última baja. Va antes del corte por modo edición
+      // porque las filas se quitan estando en edición, pero DESPUÉS de mirar si
+      // el foco está en un campo: ahí esa tecla tiene que seguir deshaciendo lo
+      // tecleado, que es lo que el navegador ya hace y lo que se espera.
+      const metaZ = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z";
+      if (metaZ) {
+        if (isTypingTarget(event.target)) return;
+        if (!undoInfo || busy) return;
+        event.preventDefault();
+        runUndo();
+        return;
+      }
+      if (paletteOpen || quickAddOpen || editMode) return;
+      if (isTypingTarget(event.target)) return;
+      if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        openPalette();
+        return;
+      }
+      if (event.key.toLowerCase() === "n" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        openQuickAdd();
+        return;
+      }
+      if (event.key.toLowerCase() === "f" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const onLedger = route === "/mes" || route.startsWith("/mes/");
+        if (!onLedger) return;
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent("panel:focus-ledger-search"));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [paletteOpen, quickAddOpen, editMode, openPalette, closePalette, openQuickAdd, route, undoInfo, busy, runUndo]);
 
   const handleMoveNavLink = useCallback((href, delta) => {
     setNavPrefs((prev) => saveNavPrefs(moveNavLink(prev, href, delta)));
@@ -424,23 +448,19 @@ export default function App() {
               </button>
             </div>
           ) : null}
-          {state?.undo ? (
+          {undoInfo ? (
             <div className="undo-bar" role="status">
               <span className="undo-bar-text">
-                {state.undo.count === 1 ? "Se quitó" : "Se quitaron"} {state.undo.label}.
+                {undoInfo.count === 1 ? "Se quitó" : "Se quitaron"} {undoInfo.label}.
               </span>
-              <button
-                type="button"
-                className="button"
-                onClick={() => { save(() => api.undo()).catch(() => {}); }}
-              >
-                Deshacer
-              </button>
-              <button
-                type="button"
-                className="ghost undo-bar-dismiss"
-                onClick={() => { save(() => api.clearUndo()).catch(() => {}); }}
-              >
+              <button type="button" className="button" onClick={runUndo}>Deshacer</button>
+              {/* El atajo va fuera del botón: dentro ensuciaría su nombre
+                  accesible («Deshacer ⌘/CtrlZ»). aria-hidden porque es una
+                  pista visual, y oculto en pantallas sin teclado. */}
+              <span className="undo-bar-hint" aria-hidden="true">
+                <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">Z</kbd>
+              </span>
+              <button type="button" className="ghost undo-bar-dismiss" onClick={dismissUndo}>
                 Descartar
               </button>
             </div>

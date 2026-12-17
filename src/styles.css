@@ -1117,6 +1117,8 @@ a { color: var(--blue); }
 .undo-bar-text { flex: 1 1 14rem; min-width: 0; }
 .undo-bar .button { flex: 0 0 auto; }
 .undo-bar-dismiss { flex: 0 0 auto; }
+.undo-bar-hint { flex: 0 0 auto; opacity: 0.75; }
+@media (max-width: 720px), (hover: none) { .undo-bar-hint { display: none; } }
 
 main { animation: fade-in 0.32s ease; }
 @keyframes fade-in {
