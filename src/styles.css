@@ -1039,7 +1039,66 @@ a { color: var(--blue); }
   border-radius: var(--radius-sm);
   margin: 0 0 14px;
   border: 1px solid color-mix(in srgb, var(--negative) 28%, var(--border));
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
 }
+
+.error-text { flex: 1 1 auto; min-width: 0; }
+
+.error-dismiss {
+  flex: 0 0 auto;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+}
+
+.error-dismiss:hover { background: color-mix(in srgb, var(--negative) 14%, transparent); }
+.error-dismiss:focus-visible { outline: 2px solid var(--negative); outline-offset: 1px; }
+
+/* Primera carga fallida: en vez de un esqueleto eterno, un reintento. */
+.load-failure {
+  max-width: 48rem;
+  margin: 24px auto;
+  padding: 20px 22px;
+  border: 1px solid color-mix(in srgb, var(--negative) 28%, var(--border));
+  border-radius: var(--radius);
+  background: var(--card, var(--negative-bg));
+}
+
+.load-failure h1 { margin: 0 0 8px; font-size: 1.15rem; }
+.load-failure-detail { margin: 0 0 10px; color: var(--negative); }
+.load-failure .hint { margin: 0 0 16px; max-width: none; }
+
+/* Hash escrito a mano que no existe. */
+.route-unknown {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--warning) 32%, var(--border));
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+/* Deshacer tras importar / empezar de cero. */
+.backup-notice {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--warning) 28%, var(--border));
+  background: var(--warning-bg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.backup-notice-text { flex: 1 1 16rem; min-width: 0; }
 
 main { animation: fade-in 0.32s ease; }
 @keyframes fade-in {

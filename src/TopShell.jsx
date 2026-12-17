@@ -5,6 +5,7 @@ export default function TopShell({
   route,
   state,
   busy,
+  loadFailed = false,
   density,
   editMode,
   shellCollapsed,
@@ -65,7 +66,7 @@ export default function TopShell({
                 <span className="shell-today">Hoy {fecha(state.today)}</span>
               </>
             ) : (
-              <span className="shell-today">Cargando…</span>
+              <span className="shell-today">{loadFailed ? "Sin cargar" : "Cargando…"}</span>
             )}
             {busy ? <span className="busy"> · Guardando…</span> : null}
           </p>

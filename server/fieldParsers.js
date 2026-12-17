@@ -1,0 +1,59 @@
+/**
+ * Parseo y enums compartidos por los dos almacenes.
+ *
+ * Antes este bloque estaba duplicado palabra por palabra en server/index.js y
+ * src/clientStore.js. Esa copia es la causa de fondo de los desajustes entre el
+ * runtime Node (SQLite) y el de Pages (localStorage): cambiar una regla en un
+ * lado dejaba el otro aceptando datos distintos. Aquí hay una sola versión.
+ *
+ * Cada parser recibe `fail` porque el error es distinto en cada runtime:
+ * el servidor le cuelga un status HTTP y el cliente solo lanza. Es el mismo
+ * patrón que ya usaba validation.js (assertApr).
+ */
+
+export const SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
+export const ACCOUNT_KINDS = new Set(["efectivo", "banco", "tarjeta", "otro"]);
+export const PROP_STATUSES = new Set(["activa", "aprobada", "pagada", "quemada"]);
+export const ASSET_CLASSES = new Set(["efectivo_broker", "acciones", "fondos", "crypto", "otro"]);
+export const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
+export const BUDGET_GROUPS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
+
+export function isEmpty(value) {
+  return value == null || value === "";
+}
+
+/**
+ * Número opcional tolerante con lo que se teclea de verdad:
+ * «1,234.56» (miles con coma) y «1,5» (coma decimal) entran igual.
+ * @param {(message: string) => never} fail
+ */
+export function optionalNumber(value, fail) {
+  if (isEmpty(value)) return null;
+  let text = String(value).trim().replace(/\s/g, "");
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) text = text.replace(/,/g, "");
+  else text = text.replace(",", ".");
+  const number = Number(text);
+  if (!Number.isFinite(number)) fail("Número no válido");
+  return number;
+}
+
+export function optionalText(value) {
+  if (isEmpty(value)) return null;
+  return String(value);
+}
+
+/** @param {(message: string) => never} fail */
+export function optionalDate(value, fail) {
+  if (isEmpty(value)) return null;
+  const text = String(value).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) fail("Fecha no válida");
+  return text;
+}
+
+/** @param {(message: string) => never} fail */
+export function optionalDay(value, fail) {
+  if (isEmpty(value)) return null;
+  const day = Number(value);
+  if (!Number.isInteger(day) || day < 1 || day > 31) fail("El día tiene que estar entre 1 y 31");
+  return day;
+}

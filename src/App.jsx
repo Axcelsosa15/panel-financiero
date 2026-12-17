@@ -86,7 +86,12 @@ function useRoute() {
   return { route, anchor };
 }
 
-function pageFor(route) {
+/** Rutas que el panel sabe servir. Lo que no case es un hash escrito a mano. */
+export function isKnownRoute(route) {
+  return pageFor(route, { strict: true }) != null;
+}
+
+function pageFor(route, { strict = false } = {}) {
   if (route === "/" || route === "") return Resumen;
   if (route === "/etapas") return Etapas;
   if (route.startsWith("/balance")) return Balance;
@@ -106,7 +111,7 @@ function pageFor(route) {
   if (route.startsWith("/anual")) return Anual;
   if (route.startsWith("/ajustes")) return Ajustes;
   if (route.startsWith("/ayuda")) return Ayuda;
-  return Resumen;
+  return strict ? null : Resumen;
 }
 
 function isTypingTarget(target) {
@@ -121,6 +126,7 @@ export default function App() {
   const { route, anchor } = useRoute();
   const [state, setState] = useState(null);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [navPrefs, setNavPrefs] = useState(() => loadNavPrefs());
@@ -139,9 +145,16 @@ export default function App() {
     setState(await api.state());
   }, []);
 
-  useEffect(() => {
-    reload().catch((loadError) => setError(loadError.message));
+  // La primera carga puede fallar (API caída, almacenamiento del navegador ilegible).
+  // Antes quedaba el esqueleto para siempre; ahora el fallo se puede reintentar.
+  const loadInitial = useCallback(() => {
+    setLoadError("");
+    reload().catch((failure) => setLoadError(failure.message || "No se pudo cargar el panel"));
   }, [reload]);
+
+  useEffect(() => {
+    loadInitial();
+  }, [loadInitial]);
 
   // New pages start at the top; section links retain their own anchor behavior.
   useEffect(() => {
@@ -315,6 +328,7 @@ export default function App() {
         route={route}
         state={state}
         busy={busy}
+        loadFailed={Boolean(!state && loadError)}
         density={density}
         editMode={editMode}
         shellCollapsed={shellCollapsed}
@@ -369,20 +383,48 @@ export default function App() {
           onToggleCollapsed={flipSide}
         />
 
-        <div className="app-main" aria-busy={state ? undefined : "true"}>
-          {error ? <div className="error" role="alert">{error}</div> : null}
+        <div className="app-main" aria-busy={state || loadError ? undefined : "true"}>
+          {error ? (
+            <div className="error" role="alert">
+              <span className="error-text">{error}</span>
+              <button type="button" className="error-dismiss" onClick={() => setError("")} aria-label="Cerrar aviso">
+                ✕
+              </button>
+            </div>
+          ) : null}
+          {!state && loadError ? (
+            <div className="load-failure" role="alert">
+              <h1>No se pudo cargar el panel</h1>
+              <p className="load-failure-detail">{loadError}</p>
+              <p className="hint">
+                Si el aviso habla del almacenamiento del navegador, tus datos NO se borraron: siguen guardados y se
+                pueden rescatar desde las herramientas de desarrollo del navegador.
+              </p>
+              <button type="button" className="button" onClick={loadInitial}>
+                Reintentar
+              </button>
+            </div>
+          ) : null}
           {state ? (
-            <Page
-              state={state}
-              save={save}
-              route={route}
-              editMode={editMode}
-              uiPrefs={uiPrefs}
-              onUiPrefsChange={applyUiPrefs}
-            />
-          ) : (
-            <LoadingSkeleton />
-          )}
+            <>
+              {!isKnownRoute(route) ? (
+                <div className="route-unknown" role="status">
+                  <strong>«#{route}» no existe.</strong> Te dejé en Panorama. Abre el menú o pulsa{" "}
+                  <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd>
+                  <kbd className="kbd">K</kbd> para saltar a una página.
+                </div>
+              ) : null}
+              <Page
+                state={state}
+                save={save}
+                route={route}
+                editMode={editMode}
+                uiPrefs={uiPrefs}
+                onUiPrefsChange={applyUiPrefs}
+              />
+            </>
+          ) : null}
+          {!state && !loadError ? <LoadingSkeleton /> : null}
         </div>
       </div>
 

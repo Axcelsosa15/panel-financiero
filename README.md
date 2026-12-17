@@ -108,11 +108,28 @@ Las pruebas usan el 16 de diciembre de 2026 y tienen que dar:
 
 `npm test` usa SQLite con la semilla del libro. `npm run test:client` comprueba esa fixture en memoria y el hogar vacío de primera visita en Pages.
 
+Pruebas sueltas útiles:
+
+```bash
+npm run test:storage   # cuarentena, cuota, respaldo y parsers compartidos
+npm run test:api       # 404s, escrituras atómicas y respaldo previo a importar (levanta el servidor)
+```
+
 Para volver a la semilla del libro en local: detén la app, borra `data/panel.db` y vuelve a arrancar. En Pages: **Guía → Empezar de cero** (hogar vacío) o borra el localStorage del sitio; para restaurar datos usa **Importar JSON**.
 
 Desde Guía se descarga Excel o JSON, y se puede **importar** un JSON del mismo formato (con «Reemplazar todo» + confirmación).
 
 **Copia de `data/panel.db`:** en el runtime local (Node/SQLite), detén la app y copia el archivo `data/panel.db` a un sitio seguro. Eso respalda el hogar completo; el JSON exportado es la alternativa portable (también en Pages / localStorage).
+
+### Red de seguridad de los datos
+
+El panel no borra datos que no puede leer y deja por dónde volver tras una operación destructiva.
+
+- **Payload ilegible (Pages):** si lo guardado en `localStorage` no es JSON válido o no tiene la forma esperada, el panel **no lo sobrescribe**. Aparta una copia en `panel-financiero-model-v1.cuarentena` y muestra «No se pudo cargar el panel» con un botón **Reintentar**. Los datos se rescatan desde las herramientas de desarrollo del navegador (Application → Local Storage).
+- **Almacenamiento lleno o bloqueado:** la escritura fallida da un mensaje concreto («descarga el JSON…») y lo que ya estaba guardado sigue intacto.
+- **Deshacer (Pages):** `Importar JSON` y `Empezar de cero` guardan antes un respaldo en `panel-financiero-model-v1.respaldo`. Guía muestra entonces **Deshacer** / **Descartar**.
+- **Respaldo previo a importar (Node):** `POST /api/import` vuelca el hogar actual en `data/backups/panel-antes-de-importar-<fecha>.json` antes de reemplazar nada, y devuelve esa ruta en `backupPath`. Esa carpeta está en `.gitignore`: contiene datos personales.
+- **Escrituras atómicas (Node):** transferencias, renombrar deuda o categoría, borrar un mes o una cuenta de inversión y guardar ajustes van dentro de una transacción SQLite. Una operación que falla a medias no deja media transferencia ni pagos huérfanos.
 
 ---
 

@@ -8,52 +8,45 @@ import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
+import {
+  ACCOUNT_KINDS,
+  ASSET_CLASSES,
+  BUDGET_GROUPS,
+  GROUPS,
+  PROP_STATUSES,
+  SECTIONS,
+  isEmpty,
+  optionalNumber as parseOptionalNumber,
+  optionalDate as parseOptionalDate,
+  optionalDay as parseOptionalDay,
+  optionalText,
+} from "../server/fieldParsers.js";
+import {
+  MODEL_VERSION,
+  clearBackup,
+  readBackup,
+  readModel,
+  writeBackup,
+  writeModel,
+} from "./storageSafety.js";
 
-const STORAGE_KEY = "panel-financiero-model-v1";
 const HOUSEHOLD_ID = 1;
-
-const SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
-const ACCOUNT_KINDS = new Set(["efectivo", "banco", "tarjeta", "otro"]);
-const PROP_STATUSES = new Set(["activa", "aprobada", "pagada", "quemada"]);
-const ASSET_CLASSES = new Set(["efectivo_broker", "acciones", "fondos", "crypto", "otro"]);
-const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
-const BUDGET_GROUPS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 
 function fail(message) {
   throw new Error(message);
 }
 
-function isEmpty(value) {
-  return value == null || value === "";
-}
-
+/** Adaptadores locales: los parsers compartidos reciben el `fail` de este runtime. */
 function optionalNumber(value) {
-  if (isEmpty(value)) return null;
-  let text = String(value).trim().replace(/\s/g, "");
-  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) text = text.replace(/,/g, "");
-  else text = text.replace(",", ".");
-  const number = Number(text);
-  if (!Number.isFinite(number)) fail("Número no válido");
-  return number;
-}
-
-function optionalText(value) {
-  if (isEmpty(value)) return null;
-  return String(value);
+  return parseOptionalNumber(value, fail);
 }
 
 function optionalDate(value) {
-  if (isEmpty(value)) return null;
-  const text = String(value).slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) fail("Fecha no válida");
-  return text;
+  return parseOptionalDate(value, fail);
 }
 
 function optionalDay(value) {
-  if (isEmpty(value)) return null;
-  const day = Number(value);
-  if (!Number.isInteger(day) || day < 1 || day > 31) fail("El día tiene que estar entre 1 y 31");
-  return day;
+  return parseOptionalDay(value, fail);
 }
 
 function nextId(rows) {
@@ -189,6 +182,7 @@ export function migrateModel(model) {
     if (!("week" in line)) line.week = null;
     else if (line.week != null) line.week = Number(line.week);
   }
+  model.version = MODEL_VERSION;
   return model;
 }
 
@@ -211,18 +205,16 @@ function weekFromDateOrBody(body, currentWeek, date, month) {
   return currentWeek;
 }
 
+/**
+ * Lee el hogar guardado.
+ * Un payload ilegible NO se sobrescribe: se pone en cuarentena y el error sube a la UI,
+ * porque en Pages el navegador es el único sitio donde viven estos datos.
+ * @throws {StorageError} cuando hay algo guardado que no se puede interpretar
+ */
 function loadModel() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed?.household && parsed?.settings && Array.isArray(parsed?.debts)) {
-        return migrateModel(parsed);
-      }
-    }
-  } catch {
-    // Fall through to empty household.
-  }
+  const read = readModel();
+  if (read.status === "ok") return migrateModel(read.raw);
+  if (read.status === "corrupto") throw read.error;
   const model = seedToModel(initialData());
   persist(model);
   return model;
@@ -245,7 +237,7 @@ function requireInvestmentAccount(model, value) {
 }
 
 function persist(model) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(model));
+  return writeModel(model);
 }
 
 function statePayload(model, extra = {}) {
@@ -284,6 +276,20 @@ function renameUses(model, oldName, newName, { section = null } = {}) {
   }
 }
 
+/**
+ * Guarda el hogar actual antes de reemplazarlo entero.
+ * Nunca bloquea la operación que el usuario pidió: si el respaldo no cabe, sigue.
+ */
+function snapshotCurrent(label) {
+  try {
+    const read = readModel();
+    if (read.status !== "ok") return null;
+    return writeBackup(read.raw, { label });
+  } catch {
+    return null;
+  }
+}
+
 function mutate(fn) {
   const model = loadModel();
   const result = fn(model);
@@ -314,6 +320,7 @@ export const clientApi = {
   importModel(raw, { replace = false } = {}) {
     if (!replace) fail("Marca «Reemplazar todo» para restaurar el JSON");
     const model = normalizeImportModel(raw);
+    snapshotCurrent("antes de importar JSON");
     persist(model);
     return Promise.resolve(statePayload(model));
   },
@@ -321,8 +328,31 @@ export const clientApi = {
   /** Reset Pages storage to an empty household (not the personal golden fixture). */
   resetToSeed() {
     const model = seedToModel(initialData());
+    snapshotCurrent("antes de empezar de cero");
     persist(model);
     return statePayload(model);
+  },
+
+  /** Respaldo recuperable de la última operación destructiva, o null. */
+  backupInfo() {
+    const entry = readBackup();
+    if (!entry) return null;
+    return { savedAt: entry.savedAt, label: entry.label };
+  },
+
+  /** Deshace la última operación destructiva restaurando ese respaldo. */
+  restoreBackup() {
+    const entry = readBackup();
+    if (!entry) fail("No hay respaldo que restaurar");
+    const model = migrateModel(entry.model);
+    persist(model);
+    clearBackup();
+    return Promise.resolve(statePayload(model));
+  },
+
+  discardBackup() {
+    clearBackup();
+    return Promise.resolve(statePayload(loadModel()));
   },
 
   state() {

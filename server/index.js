@@ -1,23 +1,30 @@
 import express from "express";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openDb, loadModel, replaceModel, HOUSEHOLD_ID } from "./db.js";
+import { openDb, loadModel, replaceModel, tx, HOUSEHOLD_ID } from "./db.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
 import { buildWorkbook } from "./export.js";
 import { normalizeImportModel } from "./importModel.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
+import {
+  ACCOUNT_KINDS,
+  ASSET_CLASSES,
+  BUDGET_GROUPS,
+  GROUPS,
+  PROP_STATUSES,
+  SECTIONS,
+  isEmpty,
+  optionalNumber as parseOptionalNumber,
+  optionalDate as parseOptionalDate,
+  optionalDay as parseOptionalDay,
+  optionalText,
+} from "./fieldParsers.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const db = openDb();
 const app = express();
 app.use(express.json({ limit: "2mb" }));
-
-const SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
-const ACCOUNT_KINDS = new Set(["efectivo", "banco", "tarjeta", "otro"]);
-const PROP_STATUSES = new Set(["activa", "aprobada", "pagada", "quemada"]);
-const ASSET_CLASSES = new Set(["efectivo_broker", "acciones", "fondos", "crypto", "otro"]);
-const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
-const BUDGET_GROUPS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 
 function fail(message, status = 400) {
   const error = new Error(message);
@@ -25,37 +32,17 @@ function fail(message, status = 400) {
   throw error;
 }
 
-function isEmpty(value) {
-  return value == null || value === "";
-}
-
+/** Adaptadores locales: los parsers compartidos reciben el `fail` de este runtime. */
 function optionalNumber(value) {
-  if (isEmpty(value)) return null;
-  let text = String(value).trim().replace(/\s/g, "");
-  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) text = text.replace(/,/g, "");
-  else text = text.replace(",", ".");
-  const number = Number(text);
-  if (!Number.isFinite(number)) fail("Número no válido");
-  return number;
-}
-
-function optionalText(value) {
-  if (isEmpty(value)) return null;
-  return String(value);
+  return parseOptionalNumber(value, fail);
 }
 
 function optionalDate(value) {
-  if (isEmpty(value)) return null;
-  const text = String(value).slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) fail("Fecha no válida");
-  return text;
+  return parseOptionalDate(value, fail);
 }
 
 function optionalDay(value) {
-  if (isEmpty(value)) return null;
-  const day = Number(value);
-  if (!Number.isInteger(day) || day < 1 || day > 31) fail("El día tiene que estar entre 1 y 31");
-  return day;
+  return parseOptionalDay(value, fail);
 }
 
 function statePayload() {
@@ -124,13 +111,20 @@ app.patch("/api/settings", (req, res) => {
     emergency = optionalNumber(body.emergencyFund);
     if (emergency != null && emergency < 0) fail("El fondo no puede ser negativo");
   }
-  db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?
-    WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, HOUSEHOLD_ID);
+  // Validar el nombre ANTES de escribir: antes, un nombre vacío devolvía error
+  // con los ajustes ya guardados, así que la UI mostraba el fallo y el cambio igual entraba.
+  let householdName = null;
   if ("householdName" in body) {
-    const name = String(body.householdName || "").trim();
-    if (!name) fail("El hogar necesita un nombre");
-    db.prepare("UPDATE household SET name = ? WHERE id = ?").run(name, HOUSEHOLD_ID);
+    householdName = String(body.householdName || "").trim();
+    if (!householdName) fail("El hogar necesita un nombre");
   }
+  tx(db, () => {
+    db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?
+      WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, HOUSEHOLD_ID);
+    if (householdName != null) {
+      db.prepare("UPDATE household SET name = ? WHERE id = ?").run(householdName, HOUSEHOLD_ID);
+    }
+  });
   sendState(req, res);
 });
 
@@ -167,12 +161,13 @@ app.patch("/api/debts/:id", (req, res) => {
     decision: debt.decision,
     overdue_override: debt.overdue_override,
   };
+  let renameFrom = null;
   if ("name" in body) {
     const name = String(body.name || "").trim();
     if (!name) fail("El nombre no puede quedar vacío");
     const exists = db.prepare("SELECT id FROM debt WHERE household_id = ? AND name = ? AND id != ?").get(HOUSEHOLD_ID, name, id);
     if (exists) fail("Ya existe una deuda con ese nombre");
-    if (name !== debt.name) renameUses(debt.name, name);
+    if (name !== debt.name) renameFrom = debt.name;
     next.name = name;
   }
   if ("debtType" in body) next.debt_type = optionalText(body.debtType);
@@ -194,19 +189,27 @@ app.patch("/api/debts/:id", (req, res) => {
   if ("settlementDeadline" in body) next.settlement_deadline = optionalDate(body.settlementDeadline);
   if ("decision" in body) next.decision = optionalText(body.decision);
   if ("overdueOverride" in body) next.overdue_override = optionalNumber(body.overdueOverride);
-  db.prepare(`UPDATE debt SET name=?, debt_type=?, original_balance=?, current_balance=?, apr=?, min_payment=?, due_day=?,
-    status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?,
-    overdue_override=?
-    WHERE id=?`).run(
-    next.name, next.debt_type, next.original_balance, next.current_balance, next.apr, next.min_payment, next.due_day,
-    next.status, next.notes, next.in_collection, next.collector, next.collection_date, next.settlement_offer,
-    next.settlement_deadline, next.decision, next.overdue_override, id,
-  );
+  // Renombrar toca deuda + movimientos + pagos sueltos + presupuesto + categorías:
+  // a medias dejaría pagos huérfanos que ya no suman al total pagado.
+  tx(db, () => {
+    if (renameFrom) renameUses(renameFrom, next.name);
+    db.prepare(`UPDATE debt SET name=?, debt_type=?, original_balance=?, current_balance=?, apr=?, min_payment=?, due_day=?,
+      status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?,
+      overdue_override=?
+      WHERE id=?`).run(
+      next.name, next.debt_type, next.original_balance, next.current_balance, next.apr, next.min_payment, next.due_day,
+      next.status, next.notes, next.in_collection, next.collector, next.collection_date, next.settlement_offer,
+      next.settlement_deadline, next.decision, next.overdue_override, id,
+    );
+  });
   sendState(req, res);
 });
 
 app.delete("/api/debts/:id", (req, res) => {
-  db.prepare("DELETE FROM debt WHERE id = ? AND household_id = ?").run(Number(req.params.id), HOUSEHOLD_ID);
+  const id = Number(req.params.id);
+  const debt = db.prepare("SELECT id FROM debt WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!debt) fail("No encontré esa deuda", 404);
+  db.prepare("DELETE FROM debt WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
 
@@ -231,18 +234,26 @@ app.patch("/api/categories/:id", (req, res) => {
   if (name !== category.name) {
     const exists = db.prepare("SELECT id FROM category WHERE household_id = ? AND grp = ? AND name = ? AND id != ?").get(HOUSEHOLD_ID, category.grp, name, id);
     if (exists) fail("Esa categoría ya existe");
-    if (category.grp === "metodo") {
-      db.prepare("UPDATE txn SET method = ? WHERE household_id = ? AND method = ?").run(name, HOUSEHOLD_ID, category.name);
-    } else {
-      renameUses(category.name, name, { section: category.grp });
-    }
   }
-  db.prepare("UPDATE category SET name = ? WHERE id = ?").run(name, id);
+  // Renombrar arrastra movimientos y presupuesto: una sola unidad.
+  tx(db, () => {
+    if (name !== category.name) {
+      if (category.grp === "metodo") {
+        db.prepare("UPDATE txn SET method = ? WHERE household_id = ? AND method = ?").run(name, HOUSEHOLD_ID, category.name);
+      } else {
+        renameUses(category.name, name, { section: category.grp });
+      }
+    }
+    db.prepare("UPDATE category SET name = ? WHERE id = ?").run(name, id);
+  });
   sendState(req, res);
 });
 
 app.delete("/api/categories/:id", (req, res) => {
-  db.prepare("DELETE FROM category WHERE id = ? AND household_id = ?").run(Number(req.params.id), HOUSEHOLD_ID);
+  const id = Number(req.params.id);
+  const category = db.prepare("SELECT id FROM category WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!category) fail("No encontré esa categoría", 404);
+  db.prepare("DELETE FROM category WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
 
@@ -296,7 +307,10 @@ app.patch("/api/budget/:id", (req, res) => {
 });
 
 app.delete("/api/budget/:id", (req, res) => {
-  db.prepare("DELETE FROM budget_line WHERE id = ? AND household_id = ?").run(Number(req.params.id), HOUSEHOLD_ID);
+  const id = Number(req.params.id);
+  const line = db.prepare("SELECT id FROM budget_line WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!line) fail("No encontré esa línea", 404);
+  db.prepare("DELETE FROM budget_line WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
 
@@ -318,8 +332,13 @@ app.post("/api/months", (req, res) => {
 
 app.delete("/api/months/:id", (req, res) => {
   const id = Number(req.params.id);
-  db.prepare("DELETE FROM txn WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
-  db.prepare("DELETE FROM month WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  const month = db.prepare("SELECT id FROM month WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!month) fail("No encontré ese mes", 404);
+  // Borrar el mes y sus movimientos juntos: si no, quedan movimientos sin mes.
+  tx(db, () => {
+    db.prepare("DELETE FROM txn WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+    db.prepare("DELETE FROM month WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  });
   sendState(req, res);
 });
 
@@ -480,11 +499,14 @@ app.delete("/api/investment-accounts/:id", (req, res) => {
   const id = Number(req.params.id);
   const row = db.prepare("SELECT id FROM investment_account WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!row) fail("No encontré esa cuenta de inversión", 404);
-  db.prepare("UPDATE investment SET investment_account_id = NULL WHERE household_id = ? AND investment_account_id = ?")
-    .run(HOUSEHOLD_ID, id);
-  db.prepare("UPDATE investment_goal SET investment_account_id = NULL WHERE household_id = ? AND investment_account_id = ?")
-    .run(HOUSEHOLD_ID, id);
-  db.prepare("DELETE FROM investment_account WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  // Desligar inversiones y metas antes de borrar la cuenta: todo o nada.
+  tx(db, () => {
+    db.prepare("UPDATE investment SET investment_account_id = NULL WHERE household_id = ? AND investment_account_id = ?")
+      .run(HOUSEHOLD_ID, id);
+    db.prepare("UPDATE investment_goal SET investment_account_id = NULL WHERE household_id = ? AND investment_account_id = ?")
+      .run(HOUSEHOLD_ID, id);
+    db.prepare("DELETE FROM investment_account WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  });
   sendState(req, res);
 });
 
@@ -666,8 +688,11 @@ app.post("/api/transfers", (req, res) => {
     household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order,
     account_id, transfer_group_id, transfer_leg
   ) VALUES (?, ?, ?, 'transferencia', ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)`);
-  insert.run(HOUSEHOLD_ID, monthId, week, `→ ${toName}`, date, amount, notes, sortOut, fromAccountId, groupId, "out");
-  insert.run(HOUSEHOLD_ID, monthId, week, `← ${fromName}`, date, amount, notes, sortOut + 1, toAccountId, groupId, "in");
+  // Las dos patas van juntas o no va ninguna: media transferencia descuadra los saldos.
+  tx(db, () => {
+    insert.run(HOUSEHOLD_ID, monthId, week, `→ ${toName}`, date, amount, notes, sortOut, fromAccountId, groupId, "out");
+    insert.run(HOUSEHOLD_ID, monthId, week, `← ${fromName}`, date, amount, notes, sortOut + 1, toAccountId, groupId, "in");
+  });
   sendState(req, res);
 });
 
@@ -798,7 +823,10 @@ app.patch("/api/payments/:id", (req, res) => {
 });
 
 app.delete("/api/payments/:id", (req, res) => {
-  db.prepare("DELETE FROM manual_payment WHERE id = ? AND household_id = ?").run(Number(req.params.id), HOUSEHOLD_ID);
+  const id = Number(req.params.id);
+  const payment = db.prepare("SELECT id FROM manual_payment WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
+  if (!payment) fail("No encontré ese pago", 404);
+  db.prepare("DELETE FROM manual_payment WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
 
@@ -819,12 +847,33 @@ app.get("/api/export.json", (_req, res) => {
   res.json(model);
 });
 
+/**
+ * Vuelca el hogar actual a data/backups antes de reemplazarlo.
+ * Importar es irreversible y borra todas las tablas; esto deja por dónde volver.
+ * @returns {string|null} ruta del respaldo, o null si no se pudo escribir
+ */
+function writeImportBackup() {
+  try {
+    const dir = path.join(root, "data", "backups");
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const file = path.join(dir, `panel-antes-de-importar-${stamp}.json`);
+    fs.writeFileSync(file, JSON.stringify(loadModel(db), null, 2));
+    return path.relative(root, file);
+  } catch (error) {
+    // Un respaldo que falla no debe impedir la importación que el usuario pidió.
+    console.error("No se pudo escribir el respaldo previo a importar:", error);
+    return null;
+  }
+}
+
 app.post("/api/import", (req, res) => {
   const replace = Boolean(req.body?.replace);
   if (!replace) fail("Marca «Reemplazar todo» para restaurar el JSON");
   const model = normalizeImportModel(req.body?.model ?? req.body);
+  const backup = writeImportBackup();
   replaceModel(db, model, HOUSEHOLD_ID);
-  sendState(req, res);
+  res.json({ ...statePayload(), backupPath: backup });
 });
 
 const dist = path.join(root, "dist");
