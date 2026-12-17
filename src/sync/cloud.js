@@ -19,6 +19,7 @@ import { clientApi, setPersistListener } from "../clientStore.js";
 import { STORAGE_KEY } from "../storageSafety.js";
 import { setIdFloor } from "../../server/plansJournal.js";
 import { mergeModels, modelCounts, sameValue } from "./merge.js";
+import { CONFIRM_PENDING, START_FAILED, authMessage, isNetworkFailure } from "./authMessages.js";
 
 const META_KEY = `${STORAGE_KEY}.sync`;
 const CONFIG_KEY = `${STORAGE_KEY}.supabase`;
@@ -157,7 +158,7 @@ export async function signIn(email, password) {
   const supabase = await getClient();
   if (!supabase) throw new Error("Primero conecta tu proyecto de Supabase.");
   const { error } = await supabase.auth.signInWithPassword({ email: String(email).trim(), password });
-  if (error) throw new Error(authMessage(error));
+  if (error) throw new Error(authMessage(error, "entrar"));
   await start();
 }
 
@@ -165,9 +166,9 @@ export async function signUp(email, password) {
   const supabase = await getClient();
   if (!supabase) throw new Error("Primero conecta tu proyecto de Supabase.");
   const { data, error } = await supabase.auth.signUp({ email: String(email).trim(), password });
-  if (error) throw new Error(authMessage(error));
+  if (error) throw new Error(authMessage(error, "crear"));
   if (!data.session) {
-    setStatus({ state: "signed-out", message: "Cuenta creada. Si Supabase pide confirmar el correo, confírmalo y luego entra aquí." });
+    setStatus({ state: "signed-out", message: CONFIRM_PENDING });
     return;
   }
   await start();
@@ -262,21 +263,7 @@ function takeBackLocal(owner) {
   localStorage.removeItem(STASH_PREFIX + owner);
 }
 
-function authMessage(error) {
-  const text = String(error?.message || "");
-  if (/invalid login/i.test(text)) return "Correo o contraseña no coinciden.";
-  if (/not confirmed/i.test(text)) return "Falta confirmar el correo en Supabase.";
-  if (/signups not allowed|signup.*disabled/i.test(text)) return "Este panel no acepta cuentas nuevas ahora. Pídele a quien lo administra que te cree una.";
-  if (/password/i.test(text)) return "La contraseña necesita al menos 6 caracteres.";
-  return text || "No se pudo entrar.";
-}
-
 /* ---------- sincronizar ---------- */
-
-function isNetworkError(error) {
-  const text = String(error?.message || error || "");
-  return /failed to fetch|networkerror|load failed|network request failed/i.test(text);
-}
 
 /** Lo que dice Supabase, en palabras que dicen qué hacer. */
 export function syncErrorMessage(error) {
@@ -383,7 +370,7 @@ export async function syncNow() {
     if (result === "ok") setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "", choice: null });
     else if (result === "retry") setStatus({ state: "error", message: "La nube cambió varias veces seguidas. Vuelve a intentar." });
   } catch (error) {
-    if (isNetworkError(error)) setStatus({ state: "offline", message: "Sin conexión con Supabase. Lo que anotes se sube al volver." });
+    if (isNetworkFailure(error)) setStatus({ state: "offline", message: "Sin conexión con Supabase. Lo que anotes se sube al volver." });
     else setStatus({ state: "error", message: syncErrorMessage(error) });
   } finally {
     running = false;
@@ -465,7 +452,9 @@ export async function start() {
   try {
     supabase = await getClient();
   } catch {
-    setStatus({ state: "error", message: "No se pudo cargar Supabase." });
+    // `signed-out` y no `error`: así la pantalla de entrada sigue al frente en
+    // vez de abrir el panel sin saber de quién son los datos.
+    setStatus({ state: "signed-out", email: "", message: "No se pudo cargar Supabase. Revisa tu internet y vuelve a intentar." });
     return;
   }
   if (!authWired) {
@@ -480,8 +469,23 @@ export async function start() {
       }
     });
   }
-  const { data } = await supabase.auth.getSession();
-  const session = data?.session;
+  // Si Supabase no contesta (sin internet, proyecto pausado), la pantalla de
+  // entrada NO se puede quedar en «Abriendo tu panel…» para siempre: cae en
+  // «entra con tu cuenta» para que la persona pueda intentar a mano.
+  let session = null;
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    session = data?.session || null;
+  } catch (error) {
+    userId = null;
+    setStatus({
+      state: "signed-out",
+      email: "",
+      message: isNetworkFailure(error) ? authMessage(error) : START_FAILED,
+    });
+    return;
+  }
   if (!session) {
     userId = null;
     setStatus({ state: "signed-out", email: "" });

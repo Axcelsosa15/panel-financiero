@@ -51,3 +51,25 @@ que puedes restaurar en Guía.
 - Si cambiaste cosas en los dos aparatos sin internet, une las dos: lo nuevo
   de cada lado entra; si el mismo dato cambió en los dos, gana el aparato que
   sincroniza último.
+
+## Si no puedes entrar
+
+Casi siempre es el paso 3 de arriba sin hacer: **Confirm email** sigue
+encendido en el proyecto.
+
+| Lo que ves | Qué pasa | Cómo se arregla |
+| --- | --- | --- |
+| «Supabase no dejó mandar el correo de confirmación, así que la cuenta no se creó» | Con **Confirm email** encendido, un proyecto gratuito solo manda 2 correos por hora, y solo a las direcciones del equipo del proyecto. Al pasarse, Supabase rechaza el registro y la cuenta **no** queda creada. | Apaga **Confirm email** en **Authentication → Sign In / Providers → Email**. O crea la cuenta a mano en **Authentication → Users → Add user**, marcando **Auto Confirm User**. |
+| «Falta confirmar el correo» | La cuenta existe pero el correo nunca llegó. | Lo mismo de arriba; para una cuenta que ya existe, confírmala desde **Authentication → Users**. |
+| «Correo o contraseña no coinciden» | La cuenta no existe (puede que un registro se haya caído por lo de arriba) o la contraseña está mal. | Revisa en **Authentication → Users** si el correo está en la lista. |
+| «Este panel no acepta cuentas nuevas ahora» | **Allow new users to sign up** está apagado (paso 6). | Es lo esperado: quien administra el panel crea las cuentas a mano. |
+
+Para comprobar cómo está el proyecto sin abrir el navegador, con tu Project URL
+y tu clave publishable:
+
+```bash
+curl -s "https://TU-PROYECTO.supabase.co/auth/v1/settings" -H "apikey: TU-CLAVE-PUBLISHABLE"
+```
+
+En la respuesta, `"mailer_autoconfirm": true` significa que se puede entrar sin
+esperar correos; `false` significa que **Confirm email** sigue encendido.
