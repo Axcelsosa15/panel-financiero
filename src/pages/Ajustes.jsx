@@ -1,6 +1,7 @@
 import Views from "../Views";
 import CycleLog from "../CycleLog";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import "./ajustes.css";
 import { buildAllDataLinkGroups } from "../dataLinks";
 import {
   COLOR_PALETTES,
@@ -12,6 +13,12 @@ import {
   pickKeyTokens,
   resolvePaletteTokens,
 } from "../colorPalettes";
+import {
+  customizedFields,
+  filterLinkGroups,
+  layoutIsDefault,
+  parseHexDraft,
+} from "../ajustesStats";
 
 /**
  * Ajustes — Conexiones + Apariencia / Colores.
@@ -33,6 +40,12 @@ import {
 export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame = false }) {
   const groups = buildAllDataLinkGroups(state);
   const jumpCount = groups.reduce((sum, group) => sum + group.links.length, 0);
+  const [linkQuery, setLinkQuery] = useState("");
+  const shown = useMemo(() => filterLinkGroups(groups, linkQuery), [groups, linkQuery]);
+  // Lo que la persona va escribiendo en cada casilla de color. Antes la casilla
+  // estaba atada al color guardado y cada tecla que no formaba un color completo
+  // se borraba: solo se podía pegar, nunca escribir.
+  const [hexDrafts, setHexDrafts] = useState({});
 
   const paletteId = uiPrefs?.paletteId || DEFAULT_PALETTE_ID;
   const paletteTokens = uiPrefs?.paletteTokens || null;
@@ -47,6 +60,13 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
 
   const contrastIssues = useMemo(() => paletteContrastIssues(resolved.tokens), [resolved.tokens]);
   const canEditPalette = typeof onUiPrefsChange === "function";
+  const basePalette = getPaletteById(resolved.paletteId);
+  const changedFields = useMemo(
+    () => customizedFields(basePalette.tokens, paletteTokens, KEY_TOKEN_FIELDS),
+    [basePalette, paletteTokens],
+  );
+  const colorsAreDefault = resolved.paletteId === DEFAULT_PALETTE_ID && !resolved.isCustomized;
+  const layoutDefault = layoutIsDefault(uiPrefs);
 
   function selectPalette(id) {
     if (!canEditPalette) return;
@@ -66,8 +86,24 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
     });
   }
 
+  function resetToken(field) {
+    if (!canEditPalette) return;
+    setHexDrafts((drafts) => ({ ...drafts, [field]: undefined }));
+    tweakToken(field, basePalette.tokens[field]);
+  }
+
+  function backToPalette() {
+    if (!canEditPalette) return;
+    setHexDrafts({});
+    onUiPrefsChange({ ...(uiPrefs || {}), paletteId: resolved.paletteId, paletteTokens: null });
+  }
+
   function resetColors() {
     if (!canEditPalette) return;
+    if (resolved.isCustomized && !window.confirm(
+      `Vas a quitar ${changedFields.length === 1 ? "el color que cambiaste" : `los ${changedFields.length} colores que cambiaste`} y volver a la paleta de siempre. ¿Sigo?`,
+    )) return;
+    setHexDrafts({});
     onUiPrefsChange({
       ...(uiPrefs || {}),
       paletteId: DEFAULT_PALETTE_ID,
@@ -108,6 +144,18 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
           <div className="ops-value ops-value-sm">{state.activeMonth?.label || "—"}</div>
           <div className="ops-meta">Los atajos de semana abren este mes</div>
         </article>
+        {inFrame ? null : (
+          <article className="ops-cell">
+            <div className="ops-label">Colores</div>
+            <div className="ops-value ops-value-sm">{basePalette.name}</div>
+            <div className="ops-meta">
+              {changedFields.length
+                ? `${changedFields.length === 1 ? "1 color cambiado" : `${changedFields.length} colores cambiados`} a mano`
+                : "Tal como viene la paleta"}
+              {contrastIssues.length ? ` · ${contrastIssues.length === 1 ? "1 par se lee mal" : `${contrastIssues.length} pares se leen mal`}` : ""}
+            </div>
+          </article>
+        )}
       </section>
 
       {inFrame ? (
@@ -141,7 +189,10 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
           <input id="workspace-nav-width" type="range" min="200" max="320" step="4" value={uiPrefs?.navWidth || 232} disabled={!canEditPalette}
             onChange={event => onUiPrefsChange({ ...uiPrefs, navWidth: Number(event.target.value) })} />
         </div>
-        <button type="button" className="ghost" disabled={!canEditPalette} onClick={() => onUiPrefsChange({ ...uiPrefs, workspaceWidth: "fluid", navWidth: 232 })}>Restaurar distribución</button>
+        <button type="button" className="ghost" disabled={!canEditPalette || layoutDefault} onClick={() => onUiPrefsChange({ ...uiPrefs, workspaceWidth: "fluid", navWidth: 232 })}>Restaurar distribución</button>
+        <p className="hint ajustes-layout-note">
+          {layoutDefault ? "Está como viene de fábrica: ancho adaptable y menú de 232px." : "La cambiaste. «Restaurar distribución» la deja como venía."}
+        </p>
       </section>
 
       <section className="apariencia-block" aria-labelledby="apariencia-heading">
@@ -149,11 +200,12 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
           <div>
             <h2 id="apariencia-heading">Apariencia / Colores</h2>
             <p className="hint">
-              Elige una paleta o ajusta cada color. Cambia todo el panel y se queda en este navegador.
+              Elige una paleta o ajusta cada color. Cambia todo el panel y se queda solo en este navegador:
+              en el móvil lo eliges aparte.
             </p>
           </div>
           {canEditPalette ? (
-            <button type="button" className="ghost apariencia-reset" onClick={resetColors}>
+            <button type="button" className="ghost apariencia-reset" onClick={resetColors} disabled={colorsAreDefault}>
               Restablecer colores
             </button>
           ) : null}
@@ -192,62 +244,139 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
         </div>
 
         {resolved.isCustomized ? (
-          <p className="hint apariencia-custom-note" role="status">
-            Tokens personalizados sobre «{COLOR_PALETTES.find((p) => p.id === resolved.paletteId)?.name || resolved.paletteId}».
-          </p>
+          <div className="hint apariencia-custom-note" role="status">
+            <span>
+              Cambiaste {changedFields.length === 1 ? "1 color" : `${changedFields.length} colores`} de la paleta
+              «{basePalette.name}»: {changedFields.map((field) => KEY_TOKEN_LABELS[field]).join(", ")}.
+            </span>
+            {canEditPalette ? (
+              <button type="button" className="ghost" onClick={backToPalette}>
+                Volver a «{basePalette.name}» sin cambios
+              </button>
+            ) : null}
+          </div>
         ) : null}
 
         {!!contrastIssues.length && (
           <div className="palette-contrast-warning" role="status">
-            <strong>Contraste insuficiente</strong>
-            <p>Estos pares no alcanzan 4.5:1 para texto normal. Ajusta sus colores o restaura la paleta.</p>
+            <strong>Algunos textos se van a leer mal</strong>
+            <p>Estos pares de colores no llegan al contraste mínimo (4.5:1) para leer texto normal. Cambia uno de los dos o vuelve a la paleta.</p>
             <ul>{contrastIssues.map(issue => <li key={issue.label}>{issue.label}: {issue.ratio.toFixed(2)}:1</li>)}</ul>
           </div>
         )}
-        <div className="token-tweak" aria-label="Ajustar tokens clave">
-          {KEY_TOKEN_FIELDS.map((field) => (
-            <label key={field} className="token-tweak-row">
-              <span className="token-tweak-label">{KEY_TOKEN_LABELS[field]}</span>
-              <span className="token-tweak-controls">
-                <input
-                  type="color"
-                  value={normalizeColorInput(keyTokens[field])}
-                  disabled={!canEditPalette}
-                  aria-label={`${KEY_TOKEN_LABELS[field]} color`}
-                  onChange={(event) => tweakToken(field, event.target.value)}
-                />
-                <input
-                  type="text"
-                  className="token-tweak-hex"
-                  spellCheck={false}
-                  value={keyTokens[field] || ""}
-                  disabled={!canEditPalette}
-                  aria-label={`${KEY_TOKEN_LABELS[field]} hex`}
-                  onChange={(event) => {
-                    const next = event.target.value.trim();
-                    if (/^#[0-9a-fA-F]{6}$/.test(next)) tweakToken(field, next);
-                  }}
-                />
-              </span>
-            </label>
-          ))}
+        <div className="token-tweak" role="group" aria-label="Ajustar colores clave">
+          {KEY_TOKEN_FIELDS.map((field) => {
+            const label = KEY_TOKEN_LABELS[field];
+            const changed = changedFields.includes(field);
+            const draft = hexDrafts[field];
+            const draftBad = draft !== undefined && parseHexDraft(draft) === null;
+            const hexId = `token-hex-${field}`;
+            return (
+              <div key={field} className={`token-tweak-row${changed ? " is-changed" : ""}`}>
+                <label className="token-tweak-label" htmlFor={hexId}>
+                  {label}
+                  {changed ? <span className="token-tweak-flag">cambiado</span> : null}
+                </label>
+                <span className="token-tweak-controls">
+                  <input
+                    type="color"
+                    value={normalizeColorInput(keyTokens[field])}
+                    disabled={!canEditPalette}
+                    aria-label={`${label}: elegir color`}
+                    onChange={(event) => {
+                      setHexDrafts((drafts) => ({ ...drafts, [field]: undefined }));
+                      tweakToken(field, event.target.value);
+                    }}
+                  />
+                  <input
+                    id={hexId}
+                    type="text"
+                    className={`token-tweak-hex${draftBad ? " is-bad" : ""}`}
+                    spellCheck={false}
+                    autoComplete="off"
+                    maxLength={7}
+                    value={draft ?? keyTokens[field] ?? ""}
+                    disabled={!canEditPalette}
+                    aria-label={`${label}: código del color`}
+                    aria-invalid={draftBad || undefined}
+                    title="Escribe el código, por ejemplo #1F6F78 o #1af"
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setHexDrafts((drafts) => ({ ...drafts, [field]: value }));
+                      const parsed = parseHexDraft(value);
+                      if (parsed && value.replace(/^#/, "").length === 6) tweakToken(field, parsed);
+                    }}
+                    onBlur={() => {
+                      const parsed = parseHexDraft(draft);
+                      if (parsed) tweakToken(field, parsed);
+                      setHexDrafts((drafts) => ({ ...drafts, [field]: undefined }));
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.currentTarget.blur();
+                      if (event.key === "Escape") setHexDrafts((drafts) => ({ ...drafts, [field]: undefined }));
+                    }}
+                  />
+                  {changed && canEditPalette ? (
+                    <button
+                      type="button"
+                      className="ghost token-tweak-undo"
+                      aria-label={`${label}: volver al color de la paleta`}
+                      title={`Volver a ${basePalette.tokens[field]}`}
+                      onClick={() => resetToken(field)}
+                    >
+                      Quitar
+                    </button>
+                  ) : null}
+                </span>
+              </div>
+            );
+          })}
         </div>
+        <p className="hint token-tweak-help">
+          Puedes escribir el código con o sin «#», y también la forma corta de 3 cifras. Si no es un color
+          completo, al salir de la casilla vuelve al color que había.
+        </p>
       </section>
       </>
       )}
 
-      <h2>Conexiones</h2>
+      <h2 id="conexiones">Conexiones</h2>
       <p className="hint">
         Todos los atajos entre páginas. El panel lateral muestra solo los de la página donde estás;
         aquí está la lista completa. También puedes buscarlos con ⌘/Ctrl+K.
       </p>
+      <div className="conexiones-search">
+        <label htmlFor="conexiones-q">Buscar atajo</label>
+        <input
+          id="conexiones-q"
+          type="search"
+          className="edit"
+          placeholder="Página o atajo, por ejemplo «pagos»"
+          value={linkQuery}
+          onChange={(event) => setLinkQuery(event.target.value)}
+        />
+        {linkQuery ? (
+          <>
+            <span className="hint" role="status">
+              {shown.linkCount === 1 ? "1 atajo" : `${shown.linkCount} atajos`} de {jumpCount}
+            </span>
+            <button type="button" className="ghost" onClick={() => setLinkQuery("")}>Ver todos</button>
+          </>
+        ) : null}
+      </div>
+
+      {linkQuery && !shown.groups.length ? (
+        <p className="hint conexiones-empty">
+          Ningún atajo dice «{linkQuery.trim()}». Prueba con el nombre de la página, como «Mes» o «Pasivos».
+        </p>
+      ) : null}
 
       <div className="conexiones-board" role="list">
-        {groups.map((group) => (
+        {shown.groups.map((group) => (
           <section className="conexiones-group" key={group.id} role="listitem">
             <header className="conexiones-group-head">
               <h3>{group.title}</h3>
-              <a className="conexiones-open" href={`#${group.route.split("#")[0]}`}>
+              <a className="conexiones-open" href={`#${group.route.split("#")[0]}`} aria-label={`Abrir ${group.title}`}>
                 Abrir
               </a>
             </header>
