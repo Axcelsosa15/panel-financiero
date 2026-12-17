@@ -33,3 +33,7 @@
   .etapas-criteria li { grid-template-columns: minmax(0,1fr) auto; }
   .etapas-criteria li .etapas-tag { grid-column: 1 / -1; justify-self: start; }
 }
+.etapas-missing { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.etapas-missing li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.etapas-missing a { display: inline-flex; align-items: center; min-height: 32px; }
+.etapas-week-total { margin: 10px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
