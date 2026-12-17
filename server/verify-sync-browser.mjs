@@ -196,7 +196,7 @@ try {
   await signOut(other.page);
   const stashed = () => other.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("panel-financiero-model-v1.pendiente.")));
   assert.equal((await stashed()).length, 1, "el respaldo queda aparte, no se pierde sin preguntar");
-  const otherCard = other.page.locator(".s-sync");
+  const otherCard = other.page.getByRole("form", { name: "Entrar" });
   await otherCard.getByText("queda el respaldo de Guía").waitFor();
   await otherCard.getByRole("button", { name: "Borrar lo guardado en este aparato" }).click();
   await otherCard.getByRole("button", { name: "Sí, borrar de este aparato" }).click();

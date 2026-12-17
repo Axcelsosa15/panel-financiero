@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { deviceCopies, forgetConfig, forgetDeviceCopies, getConfig, resolveFirstLink, saveConfig, signIn, signOut, signUp, syncNow } from "./cloud.js";
+import { forgetConfig, getConfig, resolveFirstLink, saveConfig, signIn, signOut, signUp, syncNow } from "./cloud.js";
 import useSyncStatus, { syncLabel } from "./useSyncStatus.js";
+import ForgetDeviceCopies from "./ForgetDeviceCopies.jsx";
 
 function when(iso) {
   if (!iso) return "";
@@ -24,7 +25,6 @@ export default function SyncCard() {
   const [key, setKey] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmForget, setConfirmForget] = useState(false);
 
   async function run(fn) {
     setBusy(true);
@@ -124,19 +124,7 @@ export default function SyncCard() {
       </header>
       {body}
       {status.state === "signed-out" && status.message && <p className="s-muted">{status.message}</p>}
-      {status.state === "signed-out" && deviceCopies() > 0 && (
-        confirmForget ? (
-          <div className="s-stack">
-            <p>Se borra de este aparato lo que no se alcanzó a subir y el respaldo de Guía. Lo que está en tu cuenta no se toca.</p>
-            <div className="s-actions-inline">
-              <button className="s-primary" type="button" onClick={() => { forgetDeviceCopies(); setConfirmForget(false); }}>Sí, borrar de este aparato</button>
-              <button className="s-ghost" type="button" onClick={() => setConfirmForget(false)}>No</button>
-            </div>
-          </div>
-        ) : (
-          <button className="s-link-btn" type="button" onClick={() => setConfirmForget(true)}>Borrar lo guardado en este aparato</button>
-        )
-      )}
+      {status.state === "signed-out" ? <ForgetDeviceCopies/> : null}
       {error && <p className="s-error" role="alert">{error}</p>}
     </section>
   );
