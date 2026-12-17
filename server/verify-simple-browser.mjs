@@ -216,6 +216,35 @@ try {
   await p.locator(".side-nav").waitFor();
   assert.ok(await p.locator(".tower-eyebrow").first().isVisible(), "el panel completo conserva su migaja");
 
+  // Ajustes dentro del marco no ofrece lo que ahí no pasa: vistas guardadas,
+  // distribución del workspace y paleta mueven el menú lateral y la rejilla del
+  // panel completo, y `.simple` lleva sus propios colores en simple.css.
+  await p.goto(`${base}/herramientas/ajustes`);
+  await p.locator(".s-legacy").waitFor();
+  // Por selector, no por texto: el aviso que los sustituye nombra los tres
+  // bloques para decir dónde viven, así que buscarlos por texto se engancharía
+  // en esa misma frase y la prueba mediría el aviso en vez de los bloques.
+  const BLOQUES_DEL_PANEL = [
+    [".workspace-settings", "Distribución del espacio"],
+    [".apariencia-block", "Apariencia / Colores"],
+    ["details.pay-box > summary:has-text('Vistas guardadas')", "Vistas guardadas"],
+  ];
+  for (const [selector, label] of BLOQUES_DEL_PANEL) {
+    assert.equal(await p.locator(selector).count(), 0, `«${label}» no se ofrece dentro del marco`);
+  }
+  // Lo que sí sirve ahí sigue estando.
+  await p.getByRole("heading", { name: "Conexiones", exact: true }).waitFor();
+  // Y dice dónde viven los que se fueron, con un enlace que SALE del marco:
+  // traducirlo lo devolvería a esta misma pestaña.
+  await p.getByRole("link", { name: /Abrir Ajustes en el panel completo/ }).click();
+  await p.waitForFunction(() => window.location.hash === "#/ajustes");
+  await p.locator(".side-nav").waitFor();
+  // Fuera del marco los tres bloques siguen intactos.
+  for (const [selector, label] of BLOQUES_DEL_PANEL) {
+    assert.ok(await p.locator(selector).count() > 0, `«${label}» sigue en el panel completo`);
+  }
+  assert.equal(await p.locator(".ajustes-fuera-del-marco").count(), 0, "el aviso del marco no sale en el panel completo");
+
   // Las pestañas de Herramientas se recorren sin salir del marco.
   await p.goto(`${base}/herramientas`);
   await p

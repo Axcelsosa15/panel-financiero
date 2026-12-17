@@ -407,7 +407,11 @@ export default function App() {
 
   if (simpleMode) {
     // Pestañas del modo simple que abren una página del panel completo dentro
-    // del marco nuevo (Mes, Pasivos, Cuentas…). Reciben las mismas props que allá.
+    // del marco nuevo (Mes, Pasivos, Cuentas…). Reciben las mismas props que allá,
+    // más `inFrame`: una página envuelta no tiene alrededor el menú lateral, la
+    // cabecera ni la rejilla del panel completo, así que la que ofrezca ajustes
+    // DE ese alrededor (Ajustes) necesita saberlo para no prometer lo que ahí no
+    // pasa. El panel completo no lo pasa: sin la prop, nada cambia.
     const simple = simpleRoute(route);
     const LegacyPage = simple?.legacy ? pageFor(simple.legacy) : null;
     const legacy = LegacyPage && state ? (
@@ -424,6 +428,7 @@ export default function App() {
           editMode={false}
           uiPrefs={uiPrefs}
           onUiPrefsChange={applyUiPrefs}
+          inFrame
         />
         <QuickAddFab payment={payment} open={quickAddOpen} onClose={closeQuickAdd} state={state} save={save} />
       </>
