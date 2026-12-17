@@ -1,0 +1,61 @@
+/**
+ * Memoria de navegación del diseño nuevo (src/simple/navMemory.js):
+ *  - El rastro reconoce un «volver» y guarda el scroll de cada pantalla.
+ *  - Cada flujo recuerda su última pestaña; tocar el flujo abierto lleva a la primera.
+ *  - El chip «← Volver a…» nombra la pantalla con flujo, pestaña y semana/día.
+ */
+import assert from "node:assert/strict";
+import { createTabMemory, createTrail, routeLabel } from "../src/simple/navMemory.js";
+import { FLOWS } from "../src/simple/routes.js";
+
+const trail = createTrail();
+assert.equal(trail.note("/hoy"), false);
+assert.equal(trail.previous(), null);
+assert.equal(trail.note("/plan/mes/12"), false);
+trail.saveScroll("/plan/mes/12", 640);
+assert.equal(trail.note("/plan/pasivos"), false);
+assert.equal(trail.previous(), "/plan/mes/12");
+assert.equal(trail.note("/plan/mes/12/"), true, "volver a la anterior cuenta como «volver»");
+assert.equal(trail.cameBack(), true);
+assert.equal(trail.scrollOf("/plan/mes/12"), 640);
+assert.equal(trail.previous(), "/hoy");
+assert.equal(trail.note("/plan/mes/12"), true, "la misma ruta otra vez no cambia nada");
+assert.equal(trail.note("/metas"), false);
+assert.equal(trail.cameBack(), false);
+assert.equal(trail.scrollOf("/metas"), null);
+for (let i = 0; i < 100; i += 1) trail.note(i % 2 ? "/hoy/anotar" : `/plan/mes/${i}`);
+assert.ok(trail.size() <= 60, "el rastro no crece sin límite");
+console.log("ok  rastro: volver atrás y scroll");
+
+const data = {};
+const store = { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = String(v); } };
+const tabs = createTabMemory(store);
+const plan = FLOWS.find((flow) => flow.id === "plan");
+const hoy = FLOWS.find((flow) => flow.id === "hoy");
+assert.equal(tabs.pathFor(plan, "hoy"), "/plan", "sin memoria: primera pestaña");
+tabs.remember("/plan/mes/12/semana/2");
+assert.equal(tabs.pathFor(plan, "hoy"), "/plan/mes/12/semana/2", "vuelve a la semana que tenías");
+assert.equal(tabs.pathFor(plan, "plan"), "/plan", "en el mismo flujo: primera pestaña");
+tabs.remember("/hoy/cierre");
+assert.equal(tabs.pathFor(hoy, "plan"), "/hoy/cierre");
+assert.equal(tabs.pathFor(plan, "hoy"), "/plan/mes/12/semana/2", "cada flujo guarda lo suyo");
+tabs.remember("/deudas");
+assert.equal(tabs.pathFor(plan, null), "/plan/mes/12/semana/2", "rutas del panel completo no se guardan");
+data["panel.simple.lastTab"] = JSON.stringify({ plan: "/metas/apartar" });
+assert.equal(tabs.pathFor(plan, null), "/plan", "una ruta guardada de otro flujo se ignora");
+data["panel.simple.lastTab"] = "{roto";
+assert.equal(tabs.pathFor(plan, null), "/plan", "memoria ilegible: primera pestaña");
+console.log("ok  última pestaña de cada flujo");
+
+assert.equal(routeLabel("/hoy"), "Hoy · Resumen");
+assert.equal(routeLabel("/plan/pasivos"), "Plan · Pasivos");
+assert.equal(routeLabel("/plan/mes/12/semana/2"), "Plan · Mes · Semana 2");
+assert.equal(routeLabel("/plan/mes/12/dia/2026-12-05"), "Plan · Mes · Día 5/12");
+assert.equal(routeLabel("/plan/presupuesto/completo"), "Presupuesto completo");
+assert.equal(routeLabel("/mas"), "Más");
+assert.equal(routeLabel("/deudas"), null, "el panel completo no tiene chip");
+for (const flow of FLOWS) {
+  for (const tab of flow.tabs) assert.ok(routeLabel(tab.path), `etiqueta para ${tab.path}`);
+}
+console.log("ok  nombres para «Volver a…»");
+console.log("PASS nav-memory");
