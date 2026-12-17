@@ -1,3 +1,4 @@
+import { money } from "./format";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { asDate, weekOf } from "../server/finance.js";
@@ -58,7 +59,8 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  const canSubmit = Boolean(month?.id && today);
+  const sameMonth = !payment || date.slice(0, 7) === payment.date.slice(0, 7);
+  const canSubmit = Boolean(month?.id && today && sameMonth);
 
   async function submit(event) {
     event.preventDefault();
@@ -156,7 +158,9 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
             )}
             {!canSubmit ? (
               <p className="hint">
-                No hay libro para esa fecha. Crea o elige un mes en{" "}
+                {!sameMonth
+                  ? "Este abono corresponde a otro mes. Elige una fecha del mes de la cuota o regístralo en "
+                  : "No hay libro para esa fecha. Crea o elige un mes en "}
                 <a href="#/mes">Mes</a>.
               </p>
             ) : (
@@ -168,6 +172,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                   <select
                     className="edit"
                     aria-label="Sección"
+                    disabled={!!payment}
                     value={sectionId}
                     onChange={(event) => setSectionId(event.target.value)}
                   >
@@ -184,6 +189,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                     list="fab-names"
                     aria-label={section.name}
                     placeholder={section.name}
+                    readOnly={!!payment}
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                   />
@@ -210,6 +216,27 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                       </option>
                     ))}
                   </select>
+                  {payment && (
+                    <div style={{ flexBasis: "100%" }} aria-live="polite">
+                      {Number(amount) > 0 && (
+                        <strong>
+                          {Number(amount) > payment.remaining
+                            ? "Excede esta cuota por " +
+                              money(Number(amount) - payment.remaining)
+                            : "Saldo de la cuota al guardar · " +
+                              money(payment.remaining - Number(amount))}
+                        </strong>
+                      )}
+                      {!["banco", "efectivo"].includes(
+                        accounts.find((a) => a.id === Number(accountId))?.kind,
+                      ) && (
+                        <p className="hint">
+                          Sin banco o efectivo, Cheque seguirá reservando este
+                          importe.
+                        </p>
+                      )}
+                    </div>
+                  )}
                   {!payment && (
                     <label>
                       <input

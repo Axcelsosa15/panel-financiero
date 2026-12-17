@@ -252,6 +252,44 @@ function Editor({ item, source, today, save, close }) {
           </strong>
         )}
         {error && <p role="alert">{error}</p>}
+        {item && (
+          <details>
+            <summary>Más acciones</summary>
+            <p className="hint">
+              Eliminar el concepto lo quita de{" "}
+              {debt ? "Pasivos" : "Presupuesto"} junto con todas sus cuotas.
+            </p>
+            <button
+              className="danger"
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                if (
+                  !window.confirm(
+                    "¿Eliminar " +
+                      item.name +
+                      " y todas sus cuotas de " +
+                      (debt ? "Pasivos" : "Presupuesto") +
+                      "?",
+                  )
+                )
+                  return;
+                setBusy(true);
+                try {
+                  await save(() =>
+                    debt ? api.deleteDebt(item.id) : api.deleteBudget(item.id),
+                  );
+                  close();
+                } catch (e) {
+                  setError(e.message);
+                  setBusy(false);
+                }
+              }}
+            >
+              Eliminar concepto
+            </button>
+          </details>
+        )}
         <footer>
           {item?.plan && (
             <button

@@ -4,10 +4,6 @@ import { useState } from "react";
 import { api } from "../api";
 import { fecha, money, statusIsOk, statusText } from "../format";
 import { Edit } from "../ui";
-function deleteUpcoming(row) {
-  if (row.source === "deuda") return api.deleteDebt(row.id);
-  return api.deleteBudget(row.id);
-}
 
 export default function Proximos({ state, save, onPayment }) {
   const upcoming = state.upcoming;
@@ -255,25 +251,6 @@ export default function Proximos({ state, save, onPayment }) {
                           >
                             Editar
                           </PlanButton>
-                          <button
-                            className="ghost"
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  "¿Eliminar " +
-                                    row.name +
-                                    " y todas sus cuotas de " +
-                                    (row.source === "deuda"
-                                      ? "Pasivos"
-                                      : "Presupuesto") +
-                                    "?",
-                                )
-                              )
-                                save(() => deleteUpcoming(row));
-                            }}
-                          >
-                            Eliminar concepto
-                          </button>
                         </div>
                       </td>
                     </tr>

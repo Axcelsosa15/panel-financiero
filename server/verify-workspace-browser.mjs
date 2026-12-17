@@ -76,9 +76,10 @@ try {
 
   const mobile = await openPage(390, 844);
   await assertNoPageOverflow(mobile.page);
-  await mobile.page.getByRole("button", { name: "Agregar ingreso o gasto de hoy" }).click();
-  const quickDialog = mobile.page.getByRole("dialog", { name: "Captura rápida de hoy" });
+  await mobile.page.getByRole("button", { name: "Agregar movimiento" }).click();
+  const quickDialog = mobile.page.getByRole("dialog", { name: "Captura rápida" });
   await quickDialog.waitFor();
+  await quickDialog.getByLabel("Fecha del movimiento").waitFor();
   await quickDialog.getByRole("button", { name: "Cerrar" }).click();
   await quickDialog.waitFor({ state: "hidden" });
   await mobile.page.screenshot({ path: "qa-screenshots/03-mobile-panorama.png", fullPage: true });

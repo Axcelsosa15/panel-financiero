@@ -36,8 +36,6 @@ dialog.pf-plan {
   gap: 8px;
 }
 .pf-plan footer {
-  position: sticky;
-  bottom: 0;
   background: var(--surface);
   padding: 8px 0;
 }

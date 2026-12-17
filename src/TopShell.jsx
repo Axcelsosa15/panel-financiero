@@ -34,7 +34,7 @@ export default function TopShell({
           </a>
           {state && (
             <button type="button" className="workspace-button quick-add-header"
-              aria-label="Agregar ingreso o gasto de hoy"
+              aria-label="Agregar movimiento"
               aria-expanded={quickAddOpen}
               aria-controls={quickAddOpen ? "quick-add-sheet" : undefined}
               onClick={onToggleQuickAdd}>
