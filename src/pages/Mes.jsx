@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
 import { fechaCorta, money } from "../format";
@@ -189,6 +190,8 @@ export default function Mes({ state, save, route }) {
         </button>
       </nav>
 
+      <PanelWorkspace page="mes" title="Distribución de paneles">
+        <WorkspacePanel id="metrics" label="Totales del mes" minSpan={4}>
       <section className="ops-strip" aria-label="Totales del mes">
         <article className="ops-cell">
           <div className="ops-label">Ingreso</div>
@@ -215,7 +218,8 @@ export default function Mes({ state, save, route }) {
           <div className="ops-value">{money(ledger.flow)}</div>
         </article>
       </section>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="transactions" label="Registro de movimientos" minSpan={6}>
       {filtering ? (
         <p className="hint traffic-filter">
           Filtro activo · {visible.length} de {allTxns.length} movimiento(s).
@@ -424,7 +428,8 @@ export default function Mes({ state, save, route }) {
         <p className="hint">Sin coincidencias.</p>
       ) : null}
       <datalist id="pay-methods">{methods.map((method) => <option key={method} value={method} />)}</datalist>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="weeks" label="Resumen por semana" minSpan={6}>
       <h2>Por semana</h2>
       <TableWorkspace id="weeks" title="Resumen por semana" columns={COL_WEEKS}>
             {ledger.weeks.map((week) => (
@@ -448,7 +453,8 @@ export default function Mes({ state, save, route }) {
               <td data-col="flow" className="num" data-label="Sobrante">{money(ledger.flow)}</td>
             </tr>
           </TableWorkspace>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="months" label="Gestionar meses" minSpan={6}>
       <h2>Otro mes</h2>
       <form className="add-form" onSubmit={createAndOpenMonth}>
         {createFields}
@@ -465,6 +471,8 @@ export default function Mes({ state, save, route }) {
           Eliminar este mes
         </button>
       </form>
+        </WorkspacePanel>
+      </PanelWorkspace>
     </main>
   );
 }
