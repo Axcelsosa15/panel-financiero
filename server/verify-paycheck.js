@@ -421,7 +421,7 @@ function blankModel(over = {}) {
   });
   assert.equal(p.due, 1000);
   assert.equal(p.available, 0);
-  assert.ok(p.warnings.some((w) => w.includes("vencido") && w.includes("Gastos hasta cobrar")));
+  assert.ok(p.warnings.some((w) => w.includes("venció el") && w.includes("Gastos hasta cobrar")));
 }
 
 const server = await createServer({

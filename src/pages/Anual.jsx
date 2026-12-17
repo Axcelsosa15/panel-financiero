@@ -20,7 +20,7 @@ export default function Anual({ state }) {
           <h1>Resumen anual</h1>
         </div>
         <p className="sub tower-brief">
-          {annual.average.months} meses con datos · historial aparte
+          {cuenta(withData, "mes", "meses")} con datos en el plan · {cuenta(annual.history.length, "mes", "meses")} de historial
         </p>
       </header>
 
@@ -28,43 +28,43 @@ export default function Anual({ state }) {
         <WorkspacePanel id="metrics" label="Indicadores anuales" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores anuales">
         <article className="ops-cell">
-          <div className="ops-label">Ingreso YTD</div>
+          <div className="ops-label">Ingreso en el año</div>
           <div className="ops-value">{money(annual.ytd.ingreso)}</div>
           <div className="ops-meta">Hasta {state.activeMonth?.label || "hoy"}</div>
         </article>
         <article className={`ops-cell ${annual.ytd.flow >= 0 ? "ops-good" : "ops-warn"}`}>
-          <div className="ops-label">Flujo YTD</div>
+          <div className="ops-label">{annual.ytd.flow >= 0 ? "Sobrante en el año" : "Faltante en el año"}</div>
           <div className="ops-value">{money(annual.ytd.flow)}</div>
-          <div className="ops-meta">Ahorro YTD {money(annual.ytd.ahorro)}</div>
+          <div className="ops-meta">Ahorrado en el año {money(annual.ytd.ahorro)}</div>
         </article>
         <article className="ops-cell">
-          <div className="ops-label">Promedio ingreso</div>
+          <div className="ops-label">Ingreso promedio</div>
           <div className="ops-value">{annual.average.months ? money(annual.average.ingreso) : "—"}</div>
           <div className="ops-meta">{cuenta(annual.average.months, "mes", "meses")} con datos</div>
         </article>
         <article className={`ops-cell ${annual.average.months && annual.average.flow >= 0 ? "ops-good" : annual.average.months ? "ops-warn" : ""}`}>
-          <div className="ops-label">Promedio flujo</div>
+          <div className="ops-label">Sobrante promedio</div>
           <div className="ops-value">{annual.average.months ? money(annual.average.flow) : "—"}</div>
-          <div className="ops-meta">Ahorro {savingsRate}</div>
+          <div className="ops-meta">{annual.average.months ? `Ahorras ${savingsRate} del ingreso` : "Sin meses con datos"}</div>
         </article>
-        <article className="ops-cell ops-good">
+        <article className={annual.best ? "ops-cell ops-good" : "ops-cell"}>
           <div className="ops-label">Mejor mes</div>
           <div className="ops-value ops-value-sm">{annual.best || "—"}</div>
-          <div className="ops-meta">Peor: {annual.worst || "—"}</div>
+          <div className="ops-meta">{annual.best ? `El más flojo: ${annual.worst}` : "Aparece cuando anotes movimientos"}</div>
         </article>
         <article className={`ops-cell ${annual.negative ? "ops-warn" : ""}`}>
-          <div className="ops-label">Flujo negativo</div>
+          <div className="ops-label">Meses en negativo</div>
           <div className="ops-value">{annual.negative}</div>
-          <div className="ops-meta">Pronóstico {annual.forecast == null ? "—" : money(annual.forecast)}</div>
+          <div className="ops-meta">{annual.forecast == null ? "Con 2 meses de datos estimo el próximo" : `Próximo mes estimado: ${money(annual.forecast)}`}</div>
         </article>
       </section>
 
       <section className="traffic-board" aria-label="Estado del plan">
-        <span className="traffic-chip traffic-ok">Con datos {withData}</span>
+        <span className={`traffic-chip ${withData ? "traffic-ok" : ""}`}>{cuenta(withData, "mes", "meses")} con datos</span>
         <span className="traffic-chip">Plan de {cuenta(annual.rows.length, "mes", "meses")}</span>
-        <span className={`traffic-chip ${annual.negative ? "traffic-warn" : "traffic-ok"}`}>Negativos {annual.negative}</span>
-        <span className="traffic-chip">Pendiente {annual.slope == null ? "—" : money(annual.slope)}</span>
-        <span className="traffic-chip">Historial {annual.history.length}</span>
+        <span className={`traffic-chip ${annual.negative ? "traffic-warn" : "traffic-ok"}`}>{annual.negative ? `${cuenta(annual.negative, "mes", "meses")} en negativo` : "Ningún mes en negativo"}</span>
+        <span className="traffic-chip">{annual.slope == null ? "Tendencia: faltan datos" : Math.abs(annual.slope) < 0.5 ? "Tendencia: estable" : annual.slope > 0 ? `Tendencia: sube ${money(annual.slope)} al mes` : `Tendencia: baja ${money(-annual.slope)} al mes`}</span>
+        <span className="traffic-chip">{cuenta(annual.history.length, "mes", "meses")} de historial</span>
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="months" label="Plan anual" minSpan={6}>
@@ -90,7 +90,7 @@ export default function Anual({ state }) {
               </tr>
             ))}
             <tr>
-              <td><strong>Total</strong></td>
+              <td><strong>Total del plan</strong></td>
               <td className="num">{money(annual.totals.ingreso)}</td>
               <td className="num">{money(annual.totals.fijo)}</td>
               <td className="num">{money(annual.totals.variable)}</td>
@@ -117,18 +117,18 @@ export default function Anual({ state }) {
         </WorkspacePanel>
         <WorkspacePanel id="flow" label="Ingreso y flujo" minSpan={6}>
       <h2>Ingreso y flujo</h2>
-      <div className="chart-card">
+      {withData === 0 ? <p className="muted">Todavía no hay meses con movimientos en el plan. La gráfica aparece cuando anotes el primero.</p> : <div className="chart-card">
         <LineChart
           label="Ingreso y flujo anual"
           series={series}
           labels={annual.rows.map((row) => row.label.slice(0, 3))}
         />
         <Legend series={series} />
-      </div>
+      </div>}
         </WorkspacePanel>
         <WorkspacePanel id="history" label="Historial" minSpan={6}>
       <h2>Historial</h2>
-      <p className="hint">Fuera del plan · pagos sí suman</p>
+      <p className="hint">Meses anteriores al plan. No entran en los totales de arriba, pero los pagos de deuda que anotaste ahí sí cuentan en tus deudas.</p>
       <div className="table-wrap">
         <table>
           <thead><tr><th>Mes</th><th>Ingreso</th><th>Gastado</th><th>Ahorro</th><th>Flujo</th></tr></thead>

@@ -49,6 +49,14 @@ jobs:
           node server/verify-simple-browser.mjs
           SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs
           node server/verify-sync-browser.mjs
+      - name: Mobile audit (iPhone size)
+        if: always()
+        run: |
+          if ! curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null; then
+            VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview-2.log 2>&1 &
+            for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
+          fi
+          MOBILE_STRICT=1 node server/verify-mobile-audit-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
