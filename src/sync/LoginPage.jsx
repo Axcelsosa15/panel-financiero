@@ -1,27 +1,57 @@
 import { useState } from "react";
-import { signIn, signUp } from "./cloud.js";
+import { sendPasswordReset, setNewPassword, signIn, signUp } from "./cloud.js";
 import "../simple/simple.css";
+
+const TITLES = {
+  entrar: "Entra a tu cuenta",
+  crear: "Crear cuenta",
+  olvide: "Recupera tu contraseña",
+  nueva: "Pon tu contraseña nueva",
+};
+
+const INTROS = {
+  entrar: "Cada persona ve solo su propio panel. Usa la misma cuenta en el móvil y en la computadora.",
+  crear: "Cada persona usa su propio correo. Lo que anote será solo suyo.",
+  olvide: "Te mandamos un correo con un enlace. Ábrelo en este mismo navegador para poner una contraseña nueva.",
+  nueva: "Escribe la contraseña que vas a usar desde ahora en todos tus aparatos.",
+};
+
+const BUTTONS = { entrar: "Entrar", crear: "Crear cuenta", olvide: "Mandar el correo", nueva: "Guardar y entrar" };
 
 /**
  * Página de entrada: cada persona entra con su correo y contraseña y ve solo
  * su propio panel. Se muestra antes del panel cuando hay proyecto de Supabase
- * y nadie ha entrado en este aparato.
+ * y nadie ha entrado en este aparato. También sirve para recuperar la contraseña.
  */
 export default function LoginPage({ status }) {
-  const [mode, setMode] = useState("entrar");
+  const [picked, setPicked] = useState("entrar");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const checking = status.state === "off";
-  const creating = mode === "crear";
+  const mode = status.state === "recovery" ? "nueva" : picked;
+  const needsEmail = mode !== "nueva";
+  const needsPassword = mode !== "olvide";
+
+  function go(next) {
+    setPicked(next);
+    setError("");
+    setNotice("");
+  }
 
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
     setError("");
+    setNotice("");
     try {
-      if (creating) await signUp(email, password);
+      if (mode === "crear") await signUp(email, password);
+      else if (mode === "olvide") {
+        await sendPasswordReset(email);
+        setNotice("Listo. Si ese correo tiene cuenta, te llega un enlace en unos minutos. Revisa también el correo no deseado.");
+      } else if (mode === "nueva") await setNewPassword(password);
       else await signIn(email, password);
     } catch (failure) {
       setError(failure?.message || "No se pudo entrar.");
@@ -29,6 +59,8 @@ export default function LoginPage({ status }) {
       setBusy(false);
     }
   }
+
+  const message = error ? null : notice || status.message;
 
   return (
     <div className="simple s-login-page">
@@ -39,45 +71,44 @@ export default function LoginPage({ status }) {
             <h1 id="s-login-title">Abriendo tu panel…</h1>
           </section>
         ) : (
-          <form className="s-card s-login-card s-stack" onSubmit={submit} aria-label={creating ? "Crear cuenta" : "Entrar"}>
+          <form className="s-card s-login-card s-stack" onSubmit={submit} aria-label={TITLES[mode]}>
             <div className="s-stack-sm">
-              <h1 id="s-login-title">{creating ? "Crear cuenta" : "Entra a tu cuenta"}</h1>
-              <p className="s-muted">
-                {creating
-                  ? "Cada persona usa su propio correo. Lo que anote será solo suyo."
-                  : "Cada persona ve solo su propio panel. Usa la misma cuenta en el móvil y en la computadora."}
-              </p>
+              <h1 id="s-login-title">{TITLES[mode]}</h1>
+              <p className="s-muted">{INTROS[mode]}</p>
             </div>
-            <label className="s-field">
-              <span>Correo</span>
-              <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required />
-            </label>
-            <label className="s-field">
-              <span>Contraseña</span>
-              <input
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                autoComplete={creating ? "new-password" : "current-password"}
-                minLength={6}
-                required
-              />
-            </label>
+            {needsEmail ? (
+              <label className="s-field">
+                <span>Correo</span>
+                <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required />
+              </label>
+            ) : null}
+            {needsPassword ? (
+              <label className="s-field">
+                <span>{mode === "nueva" ? "Contraseña nueva" : "Contraseña"}</span>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete={mode === "entrar" ? "current-password" : "new-password"}
+                  minLength={6}
+                  required
+                />
+              </label>
+            ) : null}
             <button className="s-primary" type="submit" disabled={busy}>
-              {busy ? "Un momento…" : creating ? "Crear cuenta" : "Entrar"}
+              {busy ? "Un momento…" : BUTTONS[mode]}
             </button>
             {error ? <p className="s-error" role="alert">{error}</p> : null}
-            {!error && status.message ? <p className="s-muted" role="status">{status.message}</p> : null}
-            <button
-              className="s-link-btn"
-              type="button"
-              onClick={() => {
-                setMode(creating ? "entrar" : "crear");
-                setError("");
-              }}
-            >
-              {creating ? "Ya tengo cuenta: entrar" : "¿Primera vez? Crear cuenta"}
-            </button>
+            {message ? <p className="s-muted" role="status">{message}</p> : null}
+            {mode === "entrar" ? (
+              <>
+                <button className="s-link-btn" type="button" onClick={() => go("olvide")}>¿Olvidaste tu contraseña?</button>
+                <button className="s-link-btn" type="button" onClick={() => go("crear")}>¿Primera vez? Crear cuenta</button>
+              </>
+            ) : null}
+            {mode === "crear" || mode === "olvide" ? (
+              <button className="s-link-btn" type="button" onClick={() => go("entrar")}>Ya tengo cuenta: entrar</button>
+            ) : null}
           </form>
         )}
       </main>
