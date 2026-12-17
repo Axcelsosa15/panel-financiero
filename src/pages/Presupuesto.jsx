@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { money, pct, fechaCorta, statusIsOk, statusIsWarn, statusText } from "../format";
@@ -88,6 +89,8 @@ export default function Presupuesto({ state, save, route }) {
         ) : null}
       </nav>
 
+      <PanelWorkspace page="presupuesto">
+        <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Indicadores de presupuesto">
         <article className="ops-cell">
           <div className="ops-label">Ingreso plan</div>
@@ -119,11 +122,12 @@ export default function Presupuesto({ state, save, route }) {
         <span className="traffic-chip">Ingreso real {money(actualIncome)}</span>
       </section>
 
+        </WorkspacePanel>
       {GROUPS.map(([group, title, note]) => {
         const bucket = weekBucket.groups?.[group] || { lines: [], amount: 0, spent: 0, difference: 0 };
         const actualLabel = group === "ingreso" ? "recibido" : "gastado";
         return (
-          <section key={group}>
+          <WorkspacePanel key={group} id={group} label={title} minSpan={6}>
             <h2>{title}</h2>
             {note ? <p className="hint">{note}</p> : null}
             <Lines
@@ -136,9 +140,10 @@ export default function Presupuesto({ state, save, route }) {
             <p className="hint muted">
               {money(bucket.amount)} plan · {money(bucket.spent)} {actualLabel} · Δ {money(bucket.difference)}
             </p>
-          </section>
+          </WorkspacePanel>
         );
       })}
+      </PanelWorkspace>
     </main>
   );
 }
