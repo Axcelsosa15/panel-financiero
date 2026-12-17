@@ -82,7 +82,7 @@ function audit() {
     if (interactive) {
       const inlineLink = tag === "A" && s.display === "inline" && /^(P|LI|SPAN|SMALL|DD|TD)$/.test(n.parentElement?.tagName || "");
       const box = tag === "INPUT" && /^(checkbox|radio)$/.test(n.type);
-      if (!inlineLink && !box && (r.height < 32 || r.width < 24)) out.small.push(`${desc(n)} ${Math.round(r.width)}×${Math.round(r.height)}`);
+      if (!inlineLink && !box && (Math.round(r.height) < 32 || Math.round(r.width) < 24)) out.small.push(`${desc(n)} ${Math.round(r.width)}×${Math.round(r.height)}`);
     }
     if ((tag === "INPUT" && !/^(checkbox|radio|range|hidden|color|file)$/.test(n.type)) || tag === "SELECT" || tag === "TEXTAREA") {
       if (parseFloat(s.fontSize) < 16) out.zoom.push(`${desc(n)} ${s.fontSize}`);
