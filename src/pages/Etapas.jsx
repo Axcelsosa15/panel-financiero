@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { money } from "../format";
 import { liquidCashToday } from "../paycheck.js";
 import { financialStages } from "../etapas.js";
@@ -19,6 +20,8 @@ export default function Etapas({ state }) {
         <div><p className="tower-eyebrow">Patrimonio</p><h1>Plan financiero</h1></div>
         <p className="sub tower-brief">Revisión semanal · viernes a jueves</p>
       </header>
+      <PanelWorkspace page="etapas" title="Distribución de paneles">
+        <WorkspacePanel id="current" label="Etapa actual" minSpan={5}>
       <section className="etapas-focus" aria-label="Etapa actual">
         <div>
           <p className="ops-label">Etapa actual</p>
@@ -32,12 +35,16 @@ export default function Etapas({ state }) {
           <span>Etapas cumplidas</span>
         </div>
       </section>
+        </WorkspacePanel>
+        <WorkspacePanel id="metrics" label="Indicadores del plan" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Indicadores del plan">
         <article className="ops-cell"><div className="ops-label">Pasivos</div><div className="ops-value">{displayMoney(plan.total)}</div><a href="#/deudas">Actualizar saldos</a></article>
         <article className="ops-cell"><div className="ops-label">Fondo de emergencia</div><div className="ops-value">{displayMoney(plan.reserve)}</div><a href="#/detalle">Actualizar fondo</a></article>
         <article className="ops-cell"><div className="ops-label">Cobertura</div><div className="ops-value">{plan.reserveWeeks == null ? "—" : plan.reserveWeeks.toFixed(1)}</div><div className="ops-meta">Semanas de gasto registrado</div></article>
         <article className="ops-cell"><div className="ops-label">Semanas sin déficit</div><div className="ops-value">{plan.positive}/4</div><div className="ops-meta">{plan.recorded}/4 con ingreso</div></article>
       </section>
+        </WorkspacePanel>
+        <WorkspacePanel id="weeks" label="Últimas 4 semanas" minSpan={5}>
       <section aria-labelledby="etapas-week-heading" className="panel etapas-week">
         <h2 id="etapas-week-heading">Últimas 4 semanas cerradas</h2>
         <div className="etapas-weeks">
@@ -52,6 +59,8 @@ export default function Etapas({ state }) {
         </div>
         <p className="hint">Flujo = ingresos − gastos − pagos de deuda − ahorro. No incluye transferencias ni fechas futuras.</p>
       </section>
+        </WorkspacePanel>
+        <WorkspacePanel id="stages" label="Etapas del plan" minSpan={6}>
       <section aria-label="Etapas del plan" className="etapas-list">
         {plan.stages.map((stage, i) => (
           <article key={stage.name} className={"etapas-stage panel etapas-" + stage.status}>
@@ -75,6 +84,8 @@ export default function Etapas({ state }) {
         ))}
       </section>
       <p className="hint">Progreso orientativo según registros del panel. Revisa que todos los ingresos, gastos, pasivos y saldos estén conciliados. Las etapas se recalculan y pueden retroceder; no se ejecutan pagos. Las metas de 1 y 13 semanas son criterios iniciales del plan.</p>
+        </WorkspacePanel>
+      </PanelWorkspace>
     </main>
   );
 }

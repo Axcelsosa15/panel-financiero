@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
 import { fecha, money, statusIsOk, statusText } from "../format";
@@ -61,6 +62,8 @@ export default function Proximos({ state, save }) {
         </label>
       </div>
 
+      <PanelWorkspace page="proximos" title="Distribución de paneles">
+        <WorkspacePanel id="metrics" label="Ventanas de pago" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Ventanas de pago">
         <article className="ops-cell">
           <div className="ops-label">En 7 días</div>
@@ -91,7 +94,8 @@ export default function Proximos({ state, save }) {
         <span className="traffic-chip">7d · {upcoming.count7}</span>
         <span className="traffic-chip">15d · {upcoming.count15}</span>
       </section>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="create" label="Agregar vencimiento" minSpan={6}>
       <h2>Agregar</h2>
       <p className="hint">
         Fijo + día aquí · o edita día/mínimo en <a href="#/deudas">Pasivos</a>
@@ -145,7 +149,8 @@ export default function Proximos({ state, save }) {
           <option key={item} value={item} />
         ))}
       </datalist>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="calendar" label="Calendario" minSpan={6}>
       <h2>Calendario</h2>
       <div className="table-wrap table-cards">
         <table>
@@ -236,6 +241,8 @@ export default function Proximos({ state, save }) {
           </tbody>
         </table>
       </div>
+        </WorkspacePanel>
+      </PanelWorkspace>
     </main>
   );
 }

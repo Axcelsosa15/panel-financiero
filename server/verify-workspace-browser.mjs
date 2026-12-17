@@ -44,7 +44,7 @@ async function assertNoPageOverflow(page) {
 try {
   const desktop = await openPage(1440, 900);
   const { page } = desktop;
-  const readOrder = () => page.locator(".workspace-module").evaluateAll(nodes => nodes.map(node => node.dataset.module));
+  const readOrder = () => page.locator(".pw-panel").evaluateAll(nodes => nodes.map(node => node.dataset.panel));
   assert.deepEqual(await readOrder(), ["kpis", "rooms", "actions", "signals"]);
   await assertNoPageOverflow(page);
   const original = await page.evaluate(key => localStorage.getItem(key), key);
@@ -52,9 +52,9 @@ try {
   await page.getByRole("button", { name: "Personalizar layout" }).click();
   await page.getByRole("button", { name: "Mover Indicadores después" }).click();
   assert.deepEqual(await readOrder(), ["rooms", "kpis", "actions", "signals"]);
-  await page.getByRole("combobox", { name: "Ancho de Indicadores" }).selectOption("half");
-  assert.equal(await page.locator('[data-module="kpis"]').evaluate(node => node.classList.contains("width-half")), true);
-  await page.locator('[data-module="actions"] .module-drag').dragTo(page.locator('[data-module="rooms"]'));
+  await page.getByRole("combobox", { name: "Ancho de Indicadores" }).selectOption("6");
+  assert.equal(await page.locator('[data-panel="kpis"]').evaluate(node => node.dataset.span === "6"), true);
+  await page.locator('[data-panel="actions"] .pw-drag').dragTo(page.locator('[data-panel="rooms"]'));
   assert.deepEqual(await readOrder(), ["actions", "rooms", "kpis", "signals"]);
   await page.screenshot({ path: "qa-screenshots/02-desktop-customize.png", fullPage: true });
   await page.reload();
@@ -62,7 +62,7 @@ try {
   assert.deepEqual(await readOrder(), ["actions", "rooms", "kpis", "signals"]);
   assert.equal(await page.evaluate(key => localStorage.getItem(key), key), original);
   await page.getByRole("button", { name: "Personalizar layout" }).click();
-  await page.getByRole("button", { name: "Restaurar", exact: true }).click();
+  await page.getByRole("button", { name: "Restaurar layout", exact: true }).click();
   assert.deepEqual(await readOrder(), ["kpis", "rooms", "actions", "signals"]);
   await page.getByRole("button", { name: "Listo", exact: true }).click();
   await page.goto(base + "#/ajustes");

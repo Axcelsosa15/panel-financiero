@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
@@ -37,6 +38,8 @@ export default function Simulador({ state, save }) {
         </label>
         <p className="hint herramientas-hint">Avalancha = APR alto · nieve = balance bajo · vacío = $0</p>
       </div>
+      <PanelWorkspace page="simulador">
+        <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores del simulador">
         <article className="ops-cell">
           <div className="ops-label">Inicio</div>
@@ -78,6 +81,8 @@ export default function Simulador({ state, save }) {
       </section>
       <p className="hint">{sim.count} simuladas · {sim.withoutBalance.length} sin balance (no incluidas){sim.withoutBalance.length ? `: ${sim.withoutBalance.join(", ")}` : ""}.</p>
 
+        </WorkspacePanel>
+        <WorkspacePanel id="empty" label="Estado de simulación" enabled={sim.count === 0} minSpan={4}>
       {sim.count === 0 ? (
         <EmptyState
           title="Nada que simular"
@@ -87,8 +92,9 @@ export default function Simulador({ state, save }) {
           secondaryHref="#/presupuesto"
           secondaryLabel="Ir a Presupuesto"
         />
-      ) : (
-        <>
+      ) : null}
+        </WorkspacePanel>
+        <WorkspacePanel id="chart" label="Estrategia vs mínimo" enabled={sim.count > 0} minSpan={6}>
           <h2>Estrategia vs mínimo</h2>
           <div className="chart-card chart-card-sparse">
             <LineChart
@@ -100,6 +106,8 @@ export default function Simulador({ state, save }) {
             <Legend series={series} />
           </div>
 
+        </WorkspacePanel>
+        <WorkspacePanel id="order" label="Orden de ataque" enabled={sim.count > 0} minSpan={6}>
           <h2>Orden de ataque</h2>
           <div className="table-wrap">
             <table>
@@ -130,6 +138,8 @@ export default function Simulador({ state, save }) {
             </table>
           </div>
 
+        </WorkspacePanel>
+        <WorkspacePanel id="projection" label="Proyección" enabled={sim.count > 0} minSpan={6}>
           <h2>Proyección</h2>
           <div className="table-wrap">
             <table>
@@ -149,8 +159,8 @@ export default function Simulador({ state, save }) {
             </table>
           </div>
           <button className="ghost" type="button" onClick={() => setOpen((value) => !value)}>{open ? "Ver menos" : "Ver 120 meses"}</button>
-        </>
-      )}
+        </WorkspacePanel>
+      </PanelWorkspace>
     </main>
   );
 }

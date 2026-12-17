@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
 import { aprInput, money, pct } from "../format";
@@ -72,6 +73,8 @@ export default function Equity({ state, save }) {
         <p className="sub tower-brief">Inversiones MTM + ahorros</p>
       </header>
 
+      <PanelWorkspace page="capital" title="Distribución de paneles">
+        <WorkspacePanel id="metrics" label="Indicadores de capital" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores Capital">
         <article className="ops-cell">
           <div className="ops-label">Productivo</div>
@@ -104,7 +107,8 @@ export default function Equity({ state, save }) {
           <div className="ops-meta">al 100% · ledger mes {money(equity.monthAhorro)}</div>
         </article>
       </section>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="savings" label="Ahorros" minSpan={6}>
       <h2 id="ahorros">Ahorros</h2>
       <p className="hint">
         APR · <a href="#/cuentas#transferencia">transferir</a>
@@ -230,7 +234,8 @@ export default function Equity({ state, save }) {
           </table>
         </div>
       )}
-
+        </WorkspacePanel>
+        <WorkspacePanel id="accounts" label="Cuentas de inversión" minSpan={6}>
       <h2>Cuentas</h2>
       <p className="hint">Broker / bucket</p>
       <form
@@ -307,7 +312,8 @@ export default function Equity({ state, save }) {
           </table>
         </div>
       )}
-
+        </WorkspacePanel>
+        <WorkspacePanel id="positions" label="Posiciones" minSpan={6}>
       <h2>Posiciones</h2>
       <form
         className="add-form"
@@ -422,7 +428,8 @@ export default function Equity({ state, save }) {
           </table>
         </div>
       )}
-
+        </WorkspacePanel>
+        <WorkspacePanel id="goals" label="Metas" minSpan={6}>
       <h2>Metas</h2>
       <form
         className="add-form"
@@ -571,7 +578,8 @@ export default function Equity({ state, save }) {
           </table>
         </div>
       )}
-
+        </WorkspacePanel>
+      </PanelWorkspace>
     </main>
   );
 }
