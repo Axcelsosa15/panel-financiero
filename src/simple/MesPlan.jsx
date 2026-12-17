@@ -132,6 +132,7 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
       </div>
       <div className="s-mrow-meta">
         {accountName ? <span>{accountName}</span> : null}
+        {txn.time ? <span>{txn.time.slice(0, 5)}</span> : null}
         {txn.method ? <span>{txn.method}</span> : null}
         {txn.notes ? <span className="s-mrow-note">{txn.notes}</span> : null}
         {txn.ledgerMark && LEDGER_MARK_LABEL[txn.ledgerMark] ? <span className="s-pill">{LEDGER_MARK_LABEL[txn.ledgerMark]}</span> : null}
@@ -159,6 +160,7 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
               ))}
             </select>
           </label>
+          <label><span>Hora local</span><input type="time" step="1" aria-label="Hora" value={txn.time || ""} onChange={(e) => save(() => api.patchTxn(txn.id, { time: e.target.value || null })).catch(() => {})} /></label>
           <label>
             <span>Método</span>
             <Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />
@@ -295,7 +297,7 @@ export default function MesPlan({ state, save, route }) {
   }
 
   function exportCsv() {
-    const headers = ["Semana", "Sección", "Fecha", "Nombre", "Monto", "Pagado", "Método", "Notas"];
+    const headers = ["Semana", "Sección", "Fecha", "Nombre", "Monto", "Pagado", "Método", "Notas", "Hora", "Cuenta ID"];
     downloadCsv(`mes-${current.label}.csv`, rowsToCsv(headers, monthTxnsToRows(ledger)));
   }
 

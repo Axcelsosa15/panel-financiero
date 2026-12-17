@@ -1,4 +1,7 @@
 import { useState } from "react";
+import TxnAccountField from "../TxnAccountField";
+import { accountBody } from "../txnCapture.js";
+import { confirmLedgerName } from "../ledgerConfirm.js";
 import { api } from "../api";
 import { Edit } from "../ui";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
@@ -16,17 +19,20 @@ const cents = (amount) => ({ cents: !Number.isInteger(Number(amount)) });
 
 /**
  * Lista de movimientos que se editan ahí mismo: toca uno y cambia concepto,
- * categoría, monto, fecha o cuenta. Cada cambio se guarda al salir del campo.
+ * categoría, monto, fecha o cuenta. Los cambios se guardan al editar; confirma la cuenta con Guardar cuenta.
  */
 export default function TxnEditList({ state, save, rows, month, showDate = false, label = "Movimientos" }) {
   const [openId, setOpenId] = useState(null);
+  const [accountDraft, setAccountDraft] = useState(null);
+  const [savingAccount, setSavingAccount] = useState(false);
   const accounts = state.accounts?.rows || [];
   const categories = expenseCategories(state);
-  const range = monthRange(month);
+
 
   return (
     <ul className="s-list s-txn-list" aria-label={label}>
       {rows.map((txn) => {
+        const range = monthRange((state.months?.plan || []).find((m) => m.id === txn.monthId) || month);
         const open = openId === txn.id;
         const isIn = txn.section === "ingreso";
         const title = txn.notes || txn.name || (isIn ? "Ingreso" : "Gasto");
@@ -34,6 +40,17 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
         const pickable = txn.section === "variable" || txn.section === "fijo";
         const inList = !txn.name || options.some((option) => option.name === txn.name);
         const patch = (body) => save(() => api.patchTxn(txn.id, body));
+        const account = accounts.find((a) => a.id === txn.accountId);
+        const choice = accountDraft || { accountId: String(txn.accountId ?? ""), newAccount: null };
+        const commitAccount = async () => {
+          if (savingAccount) return;
+          setSavingAccount(true);
+          try {
+            if (!(await confirmLedgerName({ next: txn.name, section: txn.section, accountId: choice.accountId, accounts, txns: (state.ledger || []).flatMap((m) => m.transactions || []), manualPayments: state.manualPayments }))) return;
+            await patch(accountBody(choice));
+            setAccountDraft(null);
+          } catch {} finally { setSavingAccount(false); }
+        };
         return (
           <li key={txn.id} className={`s-txn${open ? " is-open" : ""}`}>
             <button
@@ -41,12 +58,12 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
               className="s-txn-row"
               aria-expanded={open}
               aria-label={`${open ? "Cerrar" : "Editar"} ${title}, ${money(txn.amount, cents(txn.amount))}`}
-              onClick={() => setOpenId(open ? null : txn.id)}
+              onClick={() => { setAccountDraft(null); setOpenId(open ? null : txn.id); }}
             >
               {showDate ? <span className="s-date-chip">{shortDate(txn.date)}</span> : null}
               <span className="s-list-main">
                 <strong>{title}</strong>
-                <small>{txn.name || "Sin categoría"}{isIn ? " · ingreso" : ""}</small>
+                <small>{txn.name || "Sin categoría"} · {account?.name || "Sin cuenta"}{txn.time ? ` · ${txn.time.slice(0, 5)}` : ""}{isIn ? " · ingreso" : ""}</small>
               </span>
               <span className={isIn ? "s-amount-in" : "s-amount-out"}>
                 {isIn ? "+" : "−"}{money(txn.amount, cents(txn.amount))}
@@ -74,6 +91,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                     onChange={(event) => { if (event.target.value) patch({ date: event.target.value }); }}
                   />
                 </label>
+                <label><span>Hora local</span><input type="time" step="1" aria-label="Hora" value={txn.time || ""} onChange={(e) => patch({ time: e.target.value || null }).catch(() => {})} /></label>
                 <label>
                   <span>Categoría</span>
                   {pickable ? (
@@ -86,23 +104,13 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                     <Edit label="Categoría" placeholder="Nombre" value={txn.name} onSave={(value) => patch({ name: value })} />
                   )}
                 </label>
-                {accounts.length ? (
-                  <label>
-                    <span>Cuenta</span>
-                    <select
-                      aria-label="Cuenta"
-                      value={txn.accountId ?? ""}
-                      onChange={(event) => patch({ accountId: event.target.value === "" ? null : Number(event.target.value) })}
-                    >
-                      <option value="">Sin cuenta</option>
-                      {accounts.map((account) => (
-                        <option key={account.id} value={account.id}>{account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}</option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null}
+                <div className="is-wide">
+                  <TxnAccountField accounts={accounts} value={choice} onChange={setAccountDraft} disabled={savingAccount} />
+                  {accountDraft ? <button type="button" className="s-primary s-small" disabled={savingAccount || (choice.newAccount && !choice.newAccount.name.trim())} onClick={commitAccount}>{savingAccount ? "Guardando…" : "Guardar cuenta"}</button> : null}
+                </div>
+                <label className="is-wide"><span>Método</span><Edit label="Método de pago" value={txn.method} placeholder="ACH, débito…" onSave={(value) => patch({ method: value })} /></label>
                 <div className="s-txn-actions">
-                  <button type="button" className="s-ghost" onClick={() => setOpenId(null)}>Listo</button>
+                  <button type="button" className="s-ghost" onClick={() => { setAccountDraft(null); setOpenId(null); }}>Listo</button>
                   <button
                     type="button"
                     className="s-ghost is-danger"

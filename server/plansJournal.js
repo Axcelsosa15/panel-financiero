@@ -9,9 +9,9 @@
  * en ningún total del mes hasta que se marca como pagado; en ese momento se
  * crea UN movimiento normal y el plan queda enlazado a él.
  */
-import { optionalDate, optionalNumber, optionalText } from "./fieldParsers.js";
+import { optionalDate, optionalNumber, optionalText, optionalTime } from "./fieldParsers.js";
 
-export const PLAN_SECTIONS = new Set(["fijo", "variable", "ahorro", "deuda"]);
+export const PLAN_SECTIONS = new Set(["fijo", "variable", "ahorro", "deuda", "ingreso"]);
 export const JOURNAL_MOODS = new Set(["planeado", "impulsivo", "ambos"]);
 
 let idFloor = () => 0;
@@ -43,6 +43,8 @@ export function normalizePlan(item, index = 0) {
     name: String(item.name || "").trim(),
     amount: item.amount ?? null,
     dueDate: item.dueDate ?? null,
+    dueTime: item.dueTime ?? null,
+    accountId: item.accountId ?? null,
     saved: item.saved ?? null,
     section: PLAN_SECTIONS.has(item.section) ? item.section : "variable",
     category: item.category ?? null,
@@ -71,13 +73,16 @@ function readPlanFields(body, fail, current = {}) {
   const saved = has("saved") ? optionalNumber(body.saved, fail) : current.saved ?? null;
   if (saved != null && saved < 0) fail("Lo apartado no puede ser negativo");
   const section = has("section") ? body.section : current.section || "variable";
-  if (!PLAN_SECTIONS.has(section)) fail("Tipo de gasto no válido");
+  if (!PLAN_SECTIONS.has(section)) fail("Tipo de movimiento no válido");
+  if (section === "ingreso" && saved > 0) fail("Un ingreso esperado no se puede apartar antes de recibirlo");
   return {
     name,
     amount,
     saved,
     section,
     dueDate: has("dueDate") ? optionalDate(body.dueDate, fail) : current.dueDate ?? null,
+    dueTime: has("dueTime") ? optionalTime(body.dueTime, fail) : current.dueTime ?? null,
+    accountId: has("accountId") ? body.accountId : current.accountId ?? null,
     category: has("category") ? optionalText(body.category) : current.category ?? null,
     notes: has("notes") ? optionalText(body.notes) : current.notes ?? null,
   };
@@ -106,6 +111,7 @@ export function setAsidePlan(plans, id, delta, fail) {
   const step = optionalNumber(delta, fail);
   if (step == null || step === 0) fail("Indica cuánto apartar");
   const current = plans[index];
+  if (current.section === "ingreso") fail("No puedes apartar un ingreso que aún no recibiste");
   const next = [...plans];
   next[index] = { ...current, saved: Math.max(0, cents((current.saved || 0) + step)) };
   return next;
@@ -133,9 +139,10 @@ export function planPayment(plans, id, body = {}, fail) {
     plan,
     txn: {
       section: plan.section,
-      name: plan.category || null,
+      name: plan.category || (plan.section === "ingreso" ? plan.name : null),
       amount,
       date,
+      time: optionalTime(body.time, fail),
       notes: plan.name,
     },
   };
@@ -196,10 +203,11 @@ export function buildPlans(plans, today) {
   const rows = (plans || []).map((plan) => {
     const amount = plan.amount == null ? null : Number(plan.amount);
     const saved = Number(plan.saved) || 0;
-    const missing = amount == null ? null : Math.max(0, cents(amount - saved));
+    const missing = plan.section === "ingreso" ? 0 : amount == null ? null : Math.max(0, cents(amount - saved));
     const paid = plan.paidTxnId != null;
     let status = "por_apartar";
     if (paid) status = "pagado";
+    else if (plan.section === "ingreso") status = "esperado";
     else if (amount != null && saved >= amount) status = "listo";
     else if (saved > 0) status = "parcial";
     const days = plan.dueDate ? Math.round((parseIso(plan.dueDate) - parseIso(todayIso)) / 86400000) : null;
@@ -213,18 +221,22 @@ export function buildPlans(plans, today) {
       if (b.dueDate) return 1;
       return a.sortOrder - b.sortOrder;
     });
-  const dated = pending.filter((row) => row.dueDate);
-  const undated = pending.filter((row) => !row.dueDate);
+  const incoming = pending.filter((row) => row.section === "ingreso");
+  const outgoing = pending.filter((row) => row.section !== "ingreso");
+  const dated = outgoing.filter((row) => row.dueDate);
+  const undated = outgoing.filter((row) => !row.dueDate);
   const sum = (list, key) => cents(list.reduce((total, row) => total + (Number(row[key]) || 0), 0));
   const firstMissing = dated.find((row) => (row.missing ?? 0) > 0) || null;
   return {
     rows,
     pending,
+    incoming,
+    totalExpectedIncome: sum(incoming, "amount"),
     dated,
     undated,
     paid: rows.filter((row) => row.paid).sort((a, b) => String(b.paidDate).localeCompare(String(a.paidDate))),
     totalPlanned: sum(dated, "amount"),
-    totalSaved: sum(pending, "saved"),
+    totalSaved: sum(outgoing, "saved"),
     totalMissing: sum(dated, "missing"),
     next: firstMissing,
     overdue: dated.filter((row) => row.overdue).length,

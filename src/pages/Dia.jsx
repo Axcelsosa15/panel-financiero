@@ -256,6 +256,7 @@ export default function Dia({ state, save, route }) {
                   await save(() => api.patchTxn(txn.id, { name: value }));
                 }}
               />
+              <label>Hora <input className="edit" aria-label="Hora" type="time" step="1" value={txn.time || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { time: event.target.value || null })).catch(() => {})} /></label>
               <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
               {txn.section === "fijo" ? (
                 <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>

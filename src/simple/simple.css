@@ -1400,3 +1400,14 @@
   .s-budget-due .edit { max-width: none; flex: 1 1 70px; }
   .s-budget-remove button { min-height: 44px; }
 }
+
+/* On-the-go capture: compact, readable account and date/time controls. */
+.s-capture-modes { display: flex; gap: 8px; flex-wrap: wrap; }
+.s-capture-modes > button { flex: 1; min-height: 44px; }
+.s-capture-datetime { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.txn-account-picker { display: grid; gap: 8px; min-width: 0; }
+.txn-account-picker label { display: grid; gap: 4px; min-width: 0; }
+.txn-account-picker input, .txn-account-picker select, .s-capture-datetime input { width: 100%; min-width: 0; }
+.txn-account-new { display: grid; gap: 8px; border: 1px solid var(--s-border, #ddd); border-radius: 10px; padding: 10px; }
+.s-txn-form .txn-account-picker + button { margin-top: 8px; }
+@media (max-width: 360px) { .s-capture-datetime { grid-template-columns: 1fr; } }
