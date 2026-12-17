@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { Audit, Emergency } from "../FinancialHealth";
 import DebtComparison from "../DebtComparison";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -62,8 +63,8 @@ export default function Paycheck({state}) {
         setDays(30);
       }}>Restablecer escenario</button>
     </header>
-    <div className="pay-grid">
-      <div>
+    <PanelWorkspace page="cheque">
+      <WorkspacePanel id="plan" label="Plan semanal" span={5} minSpan={4}>
       <section className="pay-box">
         <h2>Plan semanal</h2>
         <p>Confirma el saldo real de hoy. Se excluyen tarjetas y otras cuentas. Si ya cobraste, incluye el depósito en el saldo.</p>
@@ -76,16 +77,15 @@ export default function Paycheck({state}) {
         <p>Simulación temporal. Al salir se descartan los cambios.</p>
         <a href="#/cuentas">Revisar cuentas</a> · <a href="#/presupuesto">Presupuesto</a>
       </section>
-      <Audit state={state} />
-      </div>
-      <div>
+      </WorkspacePanel>
+      <WorkspacePanel id="available" label="Disponible hasta el cobro" span={7} minSpan={4}>
         {plan.warnings.length>0 && <div className="pay-alert" role="alert">
           <strong>Estimación incompleta</strong>
           <p>Revisa los importes o fechas excluidos antes de gastar.</p>
           {plan.warnings.join(" · ")} <a href="#/deudas">Ver Pasivos</a>
         </div>}
         {withoutAccount > 0 && <p className="pay-alert" role="alert">{withoutAccount} movimientos sin cuenta. No se consideran pagos para el disponible hasta que indiques la cuenta líquida.</p>}
-        {plan.error ? <section className="pay-box"><h2>Disponible hasta el cobro</h2><p role="status">{plan.error}</p></section> : <>
+        {plan.error ? <section className="pay-box"><h2>Disponible hasta el cobro</h2><p role="status">{plan.error}</p></section> : (
           <section className="pay-box" aria-live="polite">
             <div className="tower-eyebrow">{shortage?"Falta para cubrir el plan":incomplete?"Margen provisional":"Disponible estimado"} · hasta el {fechaCorta(input.payday)}</div>
             <strong className={shortage?"pay-hero pay-red":"pay-hero"}>{usd(shortage?plan.shortfall:plan.available)}</strong>
@@ -97,8 +97,17 @@ export default function Paycheck({state}) {
             <p>Los vencimientos del día de cobro se reservan antes del depósito.</p>
             {plan.margin30<0 && <div className="pay-alert">En 30 días podrías quedar {usd(-plan.margin30)} por debajo del saldo protegido. Primer cruce el {fecha(plan.horizons[1].gap)}.</div>}
           </section>
-          <Emergency state={state} input={input} plan={plan} weeks={weeks} setWeeks={setWeeks} />
-          <DebtComparison state={state} payment={Number(input.extra)} margin={plan.margin30} incomplete={incomplete} />
+        )}
+      </WorkspacePanel>
+      <WorkspacePanel id="audit" label="Auditoría de datos" span={5} minSpan={4}><Audit state={state} /></WorkspacePanel>
+      <WorkspacePanel id="emergency" label="Fondo de emergencia" span={7} minSpan={4} enabled={!plan.error}>
+        {!plan.error && <Emergency state={state} input={input} plan={plan} weeks={weeks} setWeeks={setWeeks} />}
+      </WorkspacePanel>
+      <WorkspacePanel id="comparison" label="Comparador de deudas" minSpan={6} enabled={!plan.error}>
+        {!plan.error && <DebtComparison state={state} payment={Number(input.extra)} margin={plan.margin30} incomplete={incomplete} />}
+      </WorkspacePanel>
+      <WorkspacePanel id="projection" label="Proyección de liquidez" minSpan={6} enabled={!plan.error}>
+        {!plan.error && (
           <section className="pay-box">
             <h2>Proyección de liquidez</h2>
             <p>Esta vista conserva los mínimos aunque el extra liquide una deuda. El comparador calcula el efecto por separado.</p>
@@ -116,8 +125,8 @@ export default function Paycheck({state}) {
               {!rows.length && <p>Sin eventos en este periodo.</p>}
             </div>
           </section>
-        </>}
-      </div>
-    </div>
+        )}
+      </WorkspacePanel>
+    </PanelWorkspace>
   </main>;
 }
