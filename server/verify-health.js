@@ -84,12 +84,13 @@ try {
   assert.match(renderToString(createElement(Emergency, { state, input, plan, weeks: 4 })), /25\/12\/2026/);
   assert.match(renderToString(createElement(Audit, { state: dirty })), /duplicados/);
   const { Review } = await server.ssrLoadModule("/src/Review.jsx");
-  const review = renderToString(createElement(Review, { state: mixed, anchor: "duplicados", save: () => {} }));
+  // React SSR inserts HTML comments between adjacent dynamic text nodes.
+  const review = renderToString(createElement(Review, { state: mixed, anchor: "duplicados", save: () => {} })).replaceAll("<!-- -->", "");
   assert.match(review, /Pares similares \(2\)/);
   assert.match(review, /Coincidencia con cuenta por resolver/);
   assert.match(review, /Asignar cuenta a 4/);
   assert.match(review, /Editar #4/);
-  const unassigned = renderToString(createElement(Review, { state: mixed, anchor: "sin-cuenta", save: () => {} }));
+  const unassigned = renderToString(createElement(Review, { state: mixed, anchor: "sin-cuenta", save: () => {} })).replaceAll("<!-- -->", "");
   assert.match(unassigned, /Sin cuenta \(2\)/);
   assert.match(unassigned, /Comparar coincidencia antes de asignar/);
 } finally {
