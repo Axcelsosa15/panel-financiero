@@ -85,18 +85,26 @@ export default function Semana({ state, save, route }) {
   async function bulkDelete() {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${selectedVisible.length} movimiento(s)?`)) return;
-    await save(async () => {
-      for (const id of selectedVisible) await api.deleteTxn(id);
-    });
+    try {
+      await save(async () => {
+        for (const id of selectedVisible) await api.deleteTxn(id);
+      });
+    } catch {
+      return; // el aviso de error ya se muestra; la selección queda para reintentar
+    }
     setSelected(clearSelection());
   }
 
   async function bulkMarkPaid() {
     const fijoIds = selectedVisible.filter((id) => flowItems.find((row) => row.id === id)?.section === "fijo");
     if (!fijoIds.length) return;
-    await save(async () => {
-      for (const id of fijoIds) await api.patchTxn(id, { paid: true });
-    });
+    try {
+      await save(async () => {
+        for (const id of fijoIds) await api.patchTxn(id, { paid: true });
+      });
+    } catch {
+      return; // el aviso de error ya se muestra; la selección queda para reintentar
+    }
     setSelected(clearSelection());
   }
 
