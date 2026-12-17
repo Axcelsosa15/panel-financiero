@@ -11,6 +11,8 @@ export const NAV_GROUPS = [
     title: "Flujo",
     blurb: "Hub, mes y planeación",
     links: [
+      // Hoy lleva al modo simple (Hoy · Organizar · Futuro), con los mismos datos.
+      ["/hoy", "Hoy", "Ho"],
       ["/panorama", "Panorama", "Rs"],
       ["/detalle", "Movimientos", "Dt"],
       ["/mes", "Mes", "Me"],

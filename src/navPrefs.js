@@ -34,6 +34,12 @@ export function normalizePrefs(raw) {
     order.push(href);
     seen.add(href);
   }
+  // Hoy (el modo simple) es nuevo: en preferencias guardadas antes no viene,
+  // así que entra primero en vez de quedar al final de la lista.
+  if (Array.isArray(raw?.order) && !seen.has("/hoy") && catalogSet.has("/hoy")) {
+    order.unshift("/hoy");
+    seen.add("/hoy");
+  }
   for (const href of catalog) {
     if (!seen.has(href)) order.push(href);
   }
