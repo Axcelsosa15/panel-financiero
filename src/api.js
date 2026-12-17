@@ -41,6 +41,7 @@ const serverApi = {
   importModel: (model, options = {}) => request("/api/import", { method: "POST", body: { model, ...options } }),
   reviewDuplicate: (body) => request("/api/reconciliation/reviews", { method: "POST", body }),
   patchSettings: (body) => request("/api/settings", { method: "PATCH", body }),
+  editInstallment: (body) => request("/api/installments/change", { method:"POST", body }),
   createDebt: (body) => request("/api/debts", { method: "POST", body }),
   patchDebt: (id, body) => request(`/api/debts/${id}`, { method: "PATCH", body }),
   deleteDebt: (id) => request(`/api/debts/${id}`, { method: "DELETE" }),

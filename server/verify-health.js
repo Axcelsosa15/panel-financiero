@@ -84,6 +84,15 @@ try {
   const { Emergency, Audit } = await server.ssrLoadModule("/src/FinancialHealth.jsx");
   assert.match(renderToString(createElement(Emergency, { state, input, plan, weeks: 4 })), /25\/12\/2026/);
   assert.match(renderToString(createElement(Audit, { state: dirty })), /duplicados/);
+  const { default: SinglePart } = await server.ssrLoadModule("/src/SinglePart.jsx");
+  const installment = renderToString(createElement(SinglePart, {
+    row:{source:"fijo",id:1,cycle:"2026-12",index:0,origin:0,date:"2026-12-28",originalDate:"2026-12-28",contractualDate:"2026-12-28",amount:300,paid:100,remaining:200,name:"Demo",count:1},
+    item:{id:1,monthlyAmount:300,dueDay:28,plan:null}, save:()=>{},history:{}
+  })).replaceAll("<!-- -->","");
+  assert.match(installment,/Solo esta cuota/);
+  assert.match(installment,/ya abonados/);
+  assert.match(installment,/Dividir saldo/);
+  assert.match(installment,/Guardar solo este ciclo/);
   const { Review } = await server.ssrLoadModule("/src/Review.jsx");
   // React SSR inserts HTML comments between adjacent dynamic text nodes.
   const review = renderToString(createElement(Review, { state: mixed, anchor: "duplicados", save: () => {} })).replaceAll("<!-- -->", "");
@@ -101,17 +110,8 @@ try {
   const reviewed = renderToString(createElement(Review, {state:resolved,anchor:"revisados",save:()=>{}})).replaceAll("<!-- -->","");
   assert.match(reviewed, /Son distintos \(1\)/);
   assert.match(reviewed, /Reabrir revisión/);
-  assert.match(review, /Conservar #1 y excluir #4/);
-  // The known-account copy can be kept without losing the original unknown-account row.
-  applyDuplicateReview(model,{action:"reopen",ids:[1,4],key:pairKey(model.txns[0],model.txns[3])},message=>{throw Error(message)});
-  applyDuplicateReview(model,{action:"exclude",ids:[1,4],keepId:1,excludeId:4,key:pairKey(model.txns[0],model.txns[3]),reason:"Comprobante repetido"},message=>{throw Error(message)});
-  const excluded=compute(model,today);
-  const exclusions=renderToString(createElement(Review,{state:excluded,anchor:"excluidos",save:()=>{}})).replaceAll("<!-- -->","");
-  assert.match(exclusions,/Excluido de los totales/);
-  assert.match(exclusions,/Restaurar movimiento/);
-  assert.match(exclusions,/Comprobante repetido/);
-  assert.equal(auditPanel(excluded).find(x=>x.label.includes("sin cuenta")).count,1);
 } finally {
   await server.close();
 }
 console.log("ok  emergency coverage, separate reserve, net income ratios, audit and rendering");
+

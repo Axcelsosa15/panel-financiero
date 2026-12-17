@@ -1,5 +1,6 @@
 import {assignBatch} from "./batch.js";
 import {recordCycle} from "./cycleHistory.js";
+import { applyInstallmentChange } from "../server/installmentChanges.js";
 /**
  * Client-side model + CRUD for GitHub Pages (static hosting).
  * Same finance math as the Node server; persists in localStorage.
@@ -1113,6 +1114,13 @@ export const clientApi = {
       const inverse=assignBatch(model,expected,accountId);
       return statePayload(model,{inverse});
     }));
+  },
+
+  editInstallment(body) {
+    const next=mutate(model=>{applyInstallmentChange(model,body,fail);});
+    // An earlier full-household undo could silently erase the new schedule.
+    undoHistory.clear();
+    return Promise.resolve({...next,undo:undoHistory.info()});
   },
 
   changeCycle(source,id,before,after,month) {
