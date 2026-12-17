@@ -74,3 +74,38 @@
 .pw-actions .pw-jump { width:auto; max-width:min(220px,100%); min-height:36px; }
 .pw-panel:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
 .pw-panel { scroll-margin-top:calc(var(--shell-offset, 90px) + 12px); }
+
+@media (max-width: 700px) {
+  /* Reserve space for the sticky menu when jumping to a workspace panel. */
+  .app-main .pw-panel { scroll-margin-top: calc(var(--shell-offset) + 60px); }
+}
+@container pw-panel (max-width: 760px) {
+  .tower .table-wrap.budget-lines table, .budget-lines tbody { display: block; min-width: 0; width: 100%; }
+  .budget-lines thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .budget-lines tbody tr {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px; padding: 12px;
+  }
+  .budget-lines tbody tr + tr { border-top: 2px solid var(--border); }
+  .pw-content .budget-lines tbody td {
+    display: block; padding: 0; min-width: 0; border: 0;
+    white-space: normal; text-align: left; overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .budget-lines td[data-label]::before {
+    display: block; content: attr(data-label); color: var(--text-secondary);
+    font-size: .84rem; font-weight: 600; margin-bottom: 4px;
+  }
+  .budget-lines :is(.budget-name, .budget-remove, td[colspan]) { grid-column: 1 / -1; }
+  .budget-lines td .edit { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; }
+  .budget-lines td button { min-height: 44px; }
+  .budget-lines .budget-due button { margin-top: 6px; width: 100%; padding-inline: 3px; }
+  .budget-lines .budget-remove button { float: right; }
+}
+@container pw-panel (max-width: 460px) {
+  .tw-toolbar-fields select.edit { flex: 1 1 165px; }
+  .tw-toolbar-fields .edit { font-size: 16px; min-height: 44px; }
+}

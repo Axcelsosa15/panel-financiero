@@ -160,7 +160,7 @@ function Lines({ group, lines, week, state, save }) {
 
   return (
     <>
-      <div className="table-wrap">
+      <div className="table-wrap budget-lines">
         <table>
           <thead>
             <tr>
@@ -178,7 +178,7 @@ function Lines({ group, lines, week, state, save }) {
             {lines.length === 0 ? <tr><td colSpan={colSpan} className="muted">Sin líneas en este periodo.</td></tr> : null}
             {lines.map((line) => (
               <tr key={line.id}>
-                <td>
+                <td className="budget-name" data-label="Categoría">
                   <Edit
                     label="Categoría"
                     list={`budget-${group}`}
@@ -202,15 +202,15 @@ function Lines({ group, lines, week, state, save }) {
                     }}
                   />
                 </td>
-                <td><Edit kind="number" label={amountLabel} value={line.monthlyAmount} onSave={(value) => save(() => api.patchBudget(line.id, { monthlyAmount: value }))} /></td>
-                {group === "fijo" ? <td><Edit kind="number" label="Día de pago" value={line.dueDay} onSave={(value) => save(() => api.patchBudget(line.id, { dueDay: value }))} /><PlanButton item={line} source="fijo" today={state.today} save={save} /></td> : null}
-                <td className="num">{money(line.spent)}</td>
-                <td className="num">{line.difference == null ? "—" : money(line.difference)}</td>
-                <td className="num">{line.used == null ? "—" : pct(line.used, 0)}</td>
-                <td className={statusIsWarn(line.status) ? "warn-text" : statusIsOk(line.status) ? "ok-text" : ""}>
+                <td data-label="Plan"><Edit kind="number" label={amountLabel} value={line.monthlyAmount} onSave={(value) => save(() => api.patchBudget(line.id, { monthlyAmount: value }))} /></td>
+                {group === "fijo" ? <td className="budget-due" data-label="Día de pago"><Edit kind="number" label="Día de pago" value={line.dueDay} onSave={(value) => save(() => api.patchBudget(line.id, { dueDay: value }))} /><PlanButton item={line} source="fijo" today={state.today} save={save} /></td> : null}
+                <td className="num" data-label={actualHeader}>{money(line.spent)}</td>
+                <td className="num" data-label="Diferencia">{line.difference == null ? "—" : money(line.difference)}</td>
+                <td className="num" data-label="% del plan">{line.used == null ? "—" : pct(line.used, 0)}</td>
+                <td data-label="Estado" className={statusIsWarn(line.status) ? "warn-text" : statusIsOk(line.status) ? "ok-text" : ""}>
                   {statusText(line.status)}
                 </td>
-                <td><button className="danger" type="button" onClick={() => save(() => api.deleteBudget(line.id))}>Quitar</button></td>
+                <td className="budget-remove"><button className="danger" type="button" onClick={() => save(() => api.deleteBudget(line.id))}>Quitar</button></td>
               </tr>
             ))}
           </tbody>

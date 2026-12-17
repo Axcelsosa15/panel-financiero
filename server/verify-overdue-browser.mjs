@@ -83,7 +83,7 @@ try {
   assert.equal(await stored(), 4, "los meses no se guardaron");
   const fila = clean(await page.locator("tbody tr").first().innerText());
   assert.match(fila, /4 meses/, `la fila no dice los meses: «${fila}»`);
-  const chip = clean(await page.locator(".traffic-chip", { hasText: "Atrasado" }).innerText());
+  const chip = clean(await page.locator(".liability-stats > div", { hasText: "Atrasado" }).innerText());
   assert.match(chip, new RegExp(`\\$${MIN * 4}`), `el semáforo no cobra 4 mínimos: «${chip}»`);
   assert.match(chip, /hasta 4 meses/, `el semáforo no dice el peor atraso: «${chip}»`);
   const total = clean(await page.locator("tr.table-total td[data-col='months']").innerText());
@@ -93,8 +93,9 @@ try {
   // --- cero meses es al día ------------------------------------------------
   await escribirMeses(0);
   assert.equal(await stored(), 0, "el cero no se guardó");
-  const alDia = clean(await page.locator(".traffic-chip", { hasText: "Atrasado" }).innerText());
-  assert.equal(alDia, "Atrasado 0", `cero meses tiene que dejarla al día: «${alDia}»`);
+  const alDia = clean(await page.locator(".liability-stats > div", { hasText: "Atrasado" }).innerText());
+  assert.match(alDia, /^Atrasado · 0(?!\d)/, `cero meses tiene que dejarla al día: «${alDia}»`);
+  assert.doesNotMatch(alDia, /meses/, `cero meses no debe mostrar atraso: «${alDia}»`);
   console.log("ok  cero meses deja la deuda al día");
 
   assert.equal(pageErrors.length, 0, `errores en la página: ${pageErrors.join(" | ")}`);
