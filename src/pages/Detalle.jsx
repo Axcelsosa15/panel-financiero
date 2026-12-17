@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { api } from "../api";
 import { fecha, money, pct } from "../format";
 import { Edit, formatPayoff } from "../ui";
@@ -32,6 +33,8 @@ export default function Detalle({ state, save }) {
         </p>
       </header>
 
+      <PanelWorkspace page="movimientos" title="Distribución de paneles">
+        <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores clave">
         <article className={`ops-cell ${dash.flow >= 0 ? "ops-good" : "ops-warn"}`}>
           <div className="ops-label">Flujo neto</div>
@@ -73,12 +76,14 @@ export default function Detalle({ state, save }) {
         </span>
         <span className="traffic-chip">Días {k.elapsed}/{k.elapsed + k.remaining}</span>
       </section>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="suggestions" label="Sugerencias" minSpan={4}>
       <h2>Sugerencias</h2>
       {state.suggestions.map((text) => (
         <p key={text} className={text.startsWith("Tus números") ? "suggest good" : "suggest"}>{text}</p>
       ))}
-
+        </WorkspacePanel>
+        <WorkspacePanel id="ratios" label="Ratios" minSpan={4}>
       <h2>Ratios</h2>
       <section className="panel" style={{ padding: "4px 16px" }}>
         <Metric label="Ahorro %" value={pct(k.savingsRate, 1)} />
@@ -105,7 +110,8 @@ export default function Detalle({ state, save }) {
         <Metric label="Gasto/día plan" value={k.dailyBudget == null ? (k.remaining <= 0 ? "Mes cerrado" : "Sin plan") : money(k.dailyBudget)} />
         <Metric label="Libre / día" value={k.dailyFree == null ? "Mes cerrado" : money(k.dailyFree)} />
       </section>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="trends" label="Tendencia" minSpan={6}>
       <h2>Tendencia</h2>
       <TableWorkspace id="trends" title="Tendencia mensual" columns={COL_TRENDS}>
             {state.annual.rows.map((row) => (
@@ -123,6 +129,8 @@ export default function Detalle({ state, save }) {
             ))}
           </TableWorkspace>
       <p className="hint">Payoff este ritmo: {formatPayoff(state.debts.rows.some((debt) => typeof debt.monthsToPayoff === "number") ? Math.max(...state.debts.rows.filter((debt) => typeof debt.monthsToPayoff === "number").map((debt) => debt.monthsToPayoff)) : (state.debts.paymentThisMonth ? "Nunca" : "Sin pagos"))}</p>
+        </WorkspacePanel>
+      </PanelWorkspace>
     </main>
   );
 }
