@@ -206,7 +206,6 @@ export default function Resumen({ state, save }) {
           <a className="workspace-button is-primary" href="#/cheque">Planificar cheque</a>
         </div>
       </header>
-      <Review state={state} />
 
       <div className="month-row">
         <strong>Mes a ver:</strong>
@@ -289,6 +288,7 @@ export default function Resumen({ state, save }) {
         </ul>
       </section>),
       }} />
+      <Review state={state} />
     </main>
   );
 }
