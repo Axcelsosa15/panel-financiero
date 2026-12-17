@@ -22,7 +22,7 @@ const server=await createServer({optimizeDeps:{noDiscovery:true,include:[]},serv
 try{
 for(const [page,match] of Object.entries({Resumen:"Pares similares",Detalle:"Editar #1",Proximos:"Solo esta cuota",Mes:"Vencimientos de",Semana:"Vencimientos de",Paycheck:"Plan semanal",Ajustes:"Vistas guardadas"})){
  const C=(await server.ssrLoadModule('/src/pages/'+page+'.jsx')).default;
- const html=renderToString(createElement(C,{state,route:'/mes/'+m.months[0].id+'/semana/3',anchor:"duplicados",uiPrefs:{}}));
+ const html=renderToString(createElement(C,{state,route:'/mes/'+m.months[0].id+'/semana/3',anchor:"duplicados",uiPrefs:{},save:()=>{}}));
  assert.ok(html.replace(/<[^>]*>/g,"").includes(match),page);console.log(page,"OK");
 }
 const {Purchase,Weekly}=await server.ssrLoadModule("/src/Weekly.jsx");

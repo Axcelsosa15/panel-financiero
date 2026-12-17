@@ -1,3 +1,4 @@
+import { resolveExclusions } from "./reconciliationReviews.js";
 import { partsFor, applyCredit } from "./installments.js";
 import { buildJournal, buildPlans, unlinkDeletedTxns } from "./plansJournal.js";
 /**
@@ -348,7 +349,8 @@ function buildAccounts(model, txns) {
         balance,
       };
     });
-  const withoutAccount = txns.filter((txn) => !isTransfer(txn) && !isBlank(txn.amount) && txn.accountId == null).length;
+  const knownAccountIds = new Set(rows.map(row => row.id));
+  const withoutAccount = txns.filter((txn) => !isTransfer(txn) && !isBlank(txn.amount) && !knownAccountIds.has(txn.accountId)).length;
   // Líquido = todo excepto tarjeta (la tarjeta es deuda/crédito, no cash).
   const liquidRows = rows.filter((row) => !isCardAccount(row));
   return {
@@ -819,7 +821,8 @@ export function compute(model, todayInput) {
     active = plan.find((month) => month.year === today.getFullYear() && month.month === today.getMonth() + 1) || null;
   }
   const monthById = new Map(months.map((month) => [month.id, month]));
-  const txns = model.txns;
+  const reconciliation = resolveExclusions(model);
+  const txns = reconciliation.effectiveTxns;
   const planTotals = plan.map((month) => ({ month, ...monthTotals(txns, month.id) }));
   const historyTotals = history.map((month) => ({ month, ...monthTotals(txns, month.id) }));
   const activeTotals = active ? monthTotals(txns, active.id) : { ingreso: 0, fijo: 0, variable: 0, ahorro: 0, deuda: 0, flow: 0, spent: 0, hasData: false };
@@ -1011,8 +1014,11 @@ export function compute(model, todayInput) {
       if (!parts && !standard) continue;
       const date = parts?.at(-1).date ?? item.nextDue;
       if (daysBetween(today, asDate(date)) > windowDays && !parts) continue;
+      const cycle=parts ? month : date.slice(0,7);
+      const [cy,cm]=cycle.split("-").map(Number);
+      const contractualDate=item.dueDay ? cycle+"-"+String(Math.min(Number(item.dueDay),new Date(cy,cm,0).getDate())).padStart(2,"0") : null;
       bills.push({
-        key: source + ":" + item.id + ":" + date, id: item.id, source, order,
+        key: source + ":" + item.id + ":" + date, cycle, cycleKey: source+":"+item.id+":"+cycle, contractualDate, id: item.id, source, order,
         name: item.name, type: source === "deuda" ? "Deuda" : "Gasto fijo",
         dueDay: item.dueDay ?? null, week: item.week, date, kind: source,
         amount: isBlank(amount) ? null : Number(amount), parts,
@@ -1035,6 +1041,9 @@ export function compute(model, todayInput) {
     return rows.map(part => ({
       ...bill, ...part, week, key: bill.key + ":" + part.index, count: rows.length,
       days: daysBetween(today, asDate(part.date)),
+      originalDate:part.originalDate??bill.date,
+      origin:part.origin??0,
+      contractualLate:!!bill.contractualDate&&bill.contractualDate<isoDate(today)&&part.remaining>0,
       remaining: part.amount == null ? null : part.remaining,
       status: paymentStatus(null,part.amount,parts ? part.paid : paid,true),
     }));
@@ -1235,6 +1244,9 @@ export function compute(model, todayInput) {
 
   return {
     today: isoDate(today),
+    reconciliationReviews: model.settings.reconciliationReviews || {},
+    reconciliationExclusions: reconciliation.records,
+    reconciliationConflictKeys: [...reconciliation.conflictKeys],
     activeMonth: active,
     months: { plan, history },
     monthChoice: choice || "AUTO",

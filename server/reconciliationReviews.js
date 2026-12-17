@@ -1,0 +1,199 @@
+/**
+ * Persistent, reversible reconciliation decisions. Each event has its own
+ * UUID so concurrent offline decisions merge field-by-field instead of replacing
+ * the complete history. A reopening cancels only decisions it has observed.
+ */
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const validId = id => Number.isSafeInteger(id) && id > 0;
+export const isTransfer = t => t.section === "transferencia" || t.transferGroupId != null;
+export const hasAmount = t => t.amount != null && t.amount !== "";
+export const baseKey = t => JSON.stringify([t.date, t.section, String(t.name || "").trim().toLowerCase(), t.amount]);
+export const eligible = t => !isTransfer(t) && t.date && String(t.name || "").trim() && hasAmount(t);
+export const hasKnownAccount = (t, accountIds) => t.accountId != null && accountIds.has(t.accountId);
+export function isCandidate(a, b, accountIds) {
+  return a.id !== b.id && eligible(a) && eligible(b) && baseKey(a) === baseKey(b) &&
+    (!hasKnownAccount(a, accountIds) || !hasKnownAccount(b, accountIds) || a.accountId === b.accountId);
+}
+const evidence = t => [t.id, t.monthId, t.week ?? null, t.section, t.name ?? null,
+  t.date ?? null, t.amount ?? null, t.accountId ?? null, t.time ?? null,
+  t.method ?? null, t.notes ?? null, Boolean(t.paid), t.sortOrder ?? null];
+export const pairKey = (a, b) => JSON.stringify([a, b].sort((x,y) => x.id - y.id).map(evidence));
+
+export function normalizeReviewEvents(raw, fail = () => {}) {
+  if (raw == null) return {};
+  if (typeof raw !== "object" || Array.isArray(raw)) { fail("Historial de conciliación no válido"); return {}; }
+  const out = {};
+  for (const [id, event] of Object.entries(raw)) {
+    const common = uuid.test(id) && event && typeof event === "object" &&
+      typeof event.at === "string" && Number.isFinite(Date.parse(event.at));
+    let clean = null;
+    if (common && ["distinct","exclude"].includes(event.action) && Array.isArray(event.ids) &&
+        event.ids.length === 2 && event.ids.every(validId) && event.ids[0] < event.ids[1] &&
+        typeof event.key === "string") {
+      try {
+        const pair = JSON.parse(event.key);
+        if (Array.isArray(pair) && pair.length === 2 && pair.every((row,i) =>
+          Array.isArray(row) && row.length === 13 && row[0] === event.ids[i])) {
+          if (event.action === "distinct") clean = { action: "distinct", ids: [...event.ids], key: event.key, at: event.at };
+          else if (event.ids.includes(event.keepId) && event.ids.includes(event.excludeId) && event.keepId !== event.excludeId &&
+              typeof event.reason === "string" && event.reason.trim() && event.reason.length <= 300) {
+            clean = { action: "exclude", ids: [...event.ids], key: event.key, at: event.at,
+              keepId: event.keepId, excludeId: event.excludeId, reason: event.reason.trim() };
+          }
+        }
+      } catch { /* Invalid evidence must never suppress a candidate. */ }
+    }
+    if (common && event.action === "reopen" && Array.isArray(event.targets) &&
+        event.targets.length > 0 && event.targets.every(id => typeof id === "string" && uuid.test(id))) {
+      clean = { action: "reopen", targets: [...new Set(event.targets)], at: event.at };
+    }
+    if (clean) out[id] = clean;
+    else fail("Evento de conciliación no válido");
+  }
+  return out;
+}
+
+function activeEvents(raw) {
+  const events = normalizeReviewEvents(raw);
+  const cancelled = new Set(Object.values(events).filter(e => e.action === "reopen").flatMap(e => e.targets));
+  return Object.entries(events).filter(([id,e]) => ["distinct","exclude"].includes(e.action) && !cancelled.has(id));
+}
+export function activeReviewIndex(raw) {
+  const active = new Map();
+  for (const [id,event] of activeEvents(raw)) {
+    if (event.action !== "distinct") continue;
+    if (!active.has(event.key)) active.set(event.key, []);
+    active.get(event.key).push(id);
+  }
+  return active;
+}
+function append(model, event) {
+  const events = normalizeReviewEvents(model.settings.reconciliationReviews);
+  events[crypto.randomUUID()] = { ...event, at: new Date().toISOString() };
+  model.settings.reconciliationReviews = events;
+}
+
+/** Only a verified keeper can replace a duplicate. A linked payment stays intact. */
+export function exclusionBlocker(keep, exclude, accounts, plans = []) {
+  if (!keep || !exclude) return "Falta uno de los registros.";
+  const accountIds = new Set((accounts || []).map(a => a.id));
+  if (!isCandidate(keep,exclude,accountIds)) return "Ya no son movimientos comparables.";
+  if (keep.name !== exclude.name) return "Iguala exactamente el concepto antes de excluir; el presupuesto y las deudas usan ese nombre.";
+  if (exclude.paid && !keep.paid) return "Conserva el registro marcado como pagado o corrige su estado primero.";
+  if (!hasKnownAccount(keep,accountIds)) return "El registro que conservas necesita una cuenta válida.";
+  if (keep.monthId !== exclude.monthId || keep.week !== exclude.week) return "Los registros pertenecen a periodos distintos; corrige su periodo primero.";
+  if (!["ingreso","fijo","variable","ahorro","deuda"].includes(exclude.section) ||
+      typeof exclude.amount !== "number" || !Number.isFinite(exclude.amount) || exclude.amount <= 0)
+    return "El importe o la sección no son válidos para excluir.";
+  if ((plans || []).some(p => p.paidTxnId === exclude.id)) return "Este registro confirma el pago de un plan. Conserva ese pago o corrige su vínculo.";
+  return null;
+}
+
+/**
+ * Effective ledger: validated exclusions never mutate the underlying rows.
+ * Conflicting offline decisions are disabled, never resolved by deleting money.
+ * A keeper can justify several exclusions; an excluded row cannot be a keeper.
+ */
+export function resolveExclusions(model) {
+  const rows = model.txns || [];
+  const byId = new Map(rows.map(t => [t.id,t]));
+  const events = activeEvents(model.settings?.reconciliationReviews);
+  const distinctKeys = new Set(events.filter(([,e])=>e.action === "distinct").map(([,e])=>e.key));
+  const grouped = new Map();
+  for (const [id,event] of events) {
+    if (event.action !== "exclude") continue;
+    const groupKey = JSON.stringify([event.key,event.keepId,event.excludeId]);
+    if (!grouped.has(groupKey)) {
+      const keep = byId.get(event.keepId) || null, exclude = byId.get(event.excludeId) || null;
+      const blocker = !keep || !exclude || pairKey(keep,exclude) !== event.key
+        ? "La evidencia cambió o ya no está disponible."
+        : exclusionBlocker(keep,exclude,model.accounts,model.plans);
+      grouped.set(groupKey,{...event,eventIds:[],keep,exclude,status:blocker ? "stale" : "active",blocker});
+    }
+    grouped.get(groupKey).eventIds.push(id);
+  }
+  const records = [...grouped.values()];
+  const valid = records.filter(e=>e.status === "active");
+  const keepers = new Set(valid.map(e=>e.keepId));
+  const exclusionsById = new Map();
+  for (const e of valid) {
+    if (!exclusionsById.has(e.excludeId)) exclusionsById.set(e.excludeId,new Set());
+    exclusionsById.get(e.excludeId).add(e.keepId);
+  }
+  const excluded = new Set(exclusionsById.keys());
+  const conflictKeys = new Set();
+  for (const e of valid) {
+    if (distinctKeys.has(e.key) || keepers.has(e.excludeId) || excluded.has(e.keepId) ||
+        exclusionsById.get(e.excludeId).size > 1) {
+      e.status = "conflict";
+      e.blocker = "Decisiones incompatibles entre dispositivos. Ambos registros vuelven a contar hasta resolverlas.";
+      conflictKeys.add(e.key);
+    }
+  }
+  const excludedIds = new Set(records.filter(e=>e.status === "active").map(e=>e.excludeId));
+  return { records, excludedIds, conflictKeys, effectiveTxns: rows.filter(t=>!excludedIds.has(t.id)) };
+}
+
+/** Re-check the pair against current data, rather than trusting stale UI. */
+export function applyDuplicateReview(model, body, fail) {
+  const { action, ids, key, keepId, excludeId, eventIds } = body || {};
+  if (action === "restore") {
+    if (!Array.isArray(eventIds) || !eventIds.length || !eventIds.every(id=>typeof id === "string" && uuid.test(id)))
+      return fail("Exclusión no válida");
+    const requested = new Set(eventIds);
+    // Cancelling one side of a conflict must not silently activate another side.
+    const conflicts = resolveExclusions(model).records.filter(e=>e.status === "conflict");
+    const idsInConflict = new Set(conflicts.filter(e=>e.eventIds.some(id=>requested.has(id))).flatMap(e=>e.ids));
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const e of conflicts) if (e.ids.some(id=>idsInConflict.has(id))) {
+        for (const id of e.ids) if (!idsInConflict.has(id)) { idsInConflict.add(id); changed = true; }
+        for (const id of e.eventIds) requested.add(id);
+      }
+    }
+    const targets = activeEvents(model.settings.reconciliationReviews).filter(([id,e])=>e.action === "exclude" && requested.has(id)).map(([id])=>id);
+    if (targets.length) append(model,{ action:"reopen", targets });
+    return;
+  }
+  if (!["distinct","reopen","exclude"].includes(action) || !Array.isArray(ids) ||
+      ids.length !== 2 || !ids.every(validId) || ids[0] === ids[1] || typeof key !== "string")
+    return fail("Decisión de conciliación no válida");
+  const a = model.txns.find(t => t.id === ids[0]);
+  const b = model.txns.find(t => t.id === ids[1]);
+  const accountIds = new Set(model.accounts.map(a => a.id));
+  if (!a || !b || !isCandidate(a,b,accountIds) || pairKey(a,b) !== key)
+    return fail("La coincidencia cambió. Actualiza la revisión antes de decidir.", 409);
+  const targets = activeReviewIndex(model.settings.reconciliationReviews).get(key) || [];
+  const projection = resolveExclusions(model);
+  if (action === "exclude") {
+    const keep = [a,b].find(t=>t.id===keepId), exclude = [a,b].find(t=>t.id===excludeId);
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    if (!keep || !exclude || keepId === excludeId || !reason || reason.length > 300) return fail("Selecciona los dos registros y escribe un motivo.");
+    const blocker = exclusionBlocker(keep,exclude,model.accounts,model.plans);
+    if (blocker) return fail(blocker,409);
+    if (targets.length) return fail("Primero reabre la decisión de que son distintos.",409);
+    const related = projection.records.filter(e=>e.status !== "stale" && (e.keepId === excludeId || e.excludeId === keepId || e.excludeId === excludeId));
+    if (related.length) {
+      if (related.every(e=>e.status === "active" && e.key === key && e.keepId === keepId && e.excludeId === excludeId)) return;
+      return fail("Existe una exclusión relacionada. Restáurala antes de continuar.",409);
+    }
+    append(model,{action,ids:[...ids].sort((a,b)=>a-b),key,keepId,excludeId,reason});
+    return;
+  }
+  if (action === "distinct" && (projection.excludedIds.has(a.id) || projection.excludedIds.has(b.id) || projection.conflictKeys.has(key)))
+    return fail("Primero resuelve la exclusión relacionada.",409);
+  if (action === "distinct" && !targets.length)
+    append(model, { action, ids: [...ids].sort((a,b) => a-b), key });
+  if (action === "reopen" && projection.conflictKeys.has(key)) return fail("Cancela las exclusiones en conflicto primero.",409);
+  if (action === "reopen" && targets.length)
+    append(model, { action, targets });
+}
+
+/** A deleted transaction cannot confer its previous review to a reused ID. */
+export function invalidateDeletedReviews(model, ids) {
+  const deleted = new Set(ids);
+  const targets = activeEvents(model.settings.reconciliationReviews)
+    .filter(([,e]) => e.ids.some(id => deleted.has(id))).map(([id]) => id);
+  if (targets.length) append(model, { action: "reopen", targets });
+}
