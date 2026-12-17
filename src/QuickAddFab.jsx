@@ -6,7 +6,7 @@ import { SECTIONS, sectionOptions } from "./ledgerSections";
 
 const QUICK_SECTIONS = SECTIONS.filter((section) => ["ingreso", "variable", "fijo"].includes(section.id));
 
-export default function QuickAddFab({ open, onOpen, onClose, state, save }) {
+export default function QuickAddFab({ open, onClose, state, save }) {
   const [sectionId, setSectionId] = useState("variable");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
@@ -75,17 +75,6 @@ export default function QuickAddFab({ open, onOpen, onClose, state, save }) {
 
   return (
     <>
-      <button
-        type="button"
-        className="fab"
-        aria-expanded={open}
-        aria-controls="quick-add-sheet"
-        aria-label="Agregar ingreso o gasto de hoy"
-        onClick={() => (open ? onClose() : onOpen())}
-      >
-        <span aria-hidden="true">{open ? "×" : "+"}</span>
-      </button>
-
       {open ? (
         <div
           className="fab-overlay"
