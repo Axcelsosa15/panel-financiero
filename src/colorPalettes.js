@@ -111,20 +111,20 @@ function mixHex(aHex, bHex, t) {
 const SEED_DEFAULTS = {
   primary: "#0F766E",
   primaryHover: "#0D5F59",
-  primarySubtle: "#E6F5F3",
-  background: "#F0F4F5",
+  primarySubtle: "#E9F5F1",
+  background: "#F5F7FA",
   surface: "#FFFFFF",
-  surfaceSecondary: "#E6EEF0",
-  border: "#C9D6DB",
-  textPrimary: "#0F1C24",
-  textSecondary: "#4A5D68",
+  surfaceSecondary: "#EDF1F5",
+  border: "#D7DEE6",
+  textPrimary: "#172436",
+  textSecondary: "#526174",
   positive: "#047857",
   positiveBg: "#ECFDF5",
   warning: "#A16207",
   warningBg: "#FFFBEB",
   negative: "#B42318",
   negativeBg: "#FEF3F2",
-  editable: "#FEF3C7",
+  editable: "#FFF7E0",
   editableText: "#422006",
   editableBorder: "#B45309",
   accent: "#155E75",
@@ -190,7 +190,7 @@ export const COLOR_PALETTES = [
   {
     id: "slate-teal",
     name: "Pizarra + teal",
-    blurb: "Default torre / ops",
+    blurb: "Neutro financiero · predeterminado",
     tokens: DEFAULT_TOKENS,
   },
   {
@@ -445,6 +445,76 @@ export function isKnownPaletteId(id) {
   return COLOR_PALETTES.some((p) => p.id === id);
 }
 
+/** WCAG relative luminance for palette diagnostics and visible button labels. */
+export function contrastRatio(foreground, background) {
+  function luminance(hex) {
+    const c = parseHex(hex);
+    if (!c) return NaN;
+    const f = channel => {
+      const v = channel / 255;
+      return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+    };
+    return .2126 * f(c.r) + .7152 * f(c.g) + .0722 * f(c.b);
+  }
+  const a = luminance(foreground), b = luminance(background);
+  return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+}
+export function foregroundOn(color) {
+  return contrastRatio("#FFFFFF", color) >= contrastRatio("#000000", color) ? "#FFFFFF" : "#000000";
+}
+
+/** Only report tested text/background pairs; do not advertise full accessibility compliance. */
+export function paletteContrastIssues(tokens) {
+  const pairs = [
+    ["Texto / fondo", tokens.textPrimary, tokens.background],
+    ["Texto / tarjeta", tokens.textPrimary, tokens.surface],
+    ["Texto secundario / fondo", tokens.textSecondary, tokens.background],
+    ["Texto secundario / tarjeta", tokens.textSecondary, tokens.surface],
+    ["Enlaces / tarjeta", tokens.primary, tokens.surface],
+    ["Enlaces / fondo", tokens.primary, tokens.background],
+    ["Positivo / tarjeta", tokens.positive, tokens.surface],
+    ["Negativo / tarjeta", tokens.negative, tokens.surface],
+    ["Aviso / tarjeta", tokens.warning, tokens.surface],
+    ["Texto editable", tokens.editableText, tokens.editable],
+    ["Botón primario", foregroundOn(tokens.primary), tokens.primary],
+  ];
+  return pairs.map(([label, fg, bg]) => ({ label, ratio: contrastRatio(fg, bg) }))
+    .filter(item => !Number.isFinite(item.ratio) || item.ratio < 4.5);
+}
+
+function deriveCustomized(base, overrides) {
+  const next = { ...base, ...overrides };
+  const changed = key => Object.hasOwn(overrides, key) && overrides[key] !== base[key];
+  if (changed("textPrimary") || changed("surface")) {
+    next.textSecondary = mixHex(next.textPrimary, next.surface, .30);
+  }
+  if (changed("surface") || changed("background")) {
+    next.surfaceSecondary = mixHex(next.surface, next.background, .76);
+    next.border = mixHex(next.surface, next.textPrimary, .16);
+  }
+  // Tints follow the user's actual surface, including darker custom surfaces.
+  if (changed("primary") || changed("surface")) {
+    next.primaryHover = mixHex(next.primary, next.textPrimary, .14);
+    next.primarySubtle = mixHex(next.surface, next.primary, .12);
+    next.accent = mixHex(next.primary, next.textPrimary, .28);
+    next.savings = mixHex(next.primary, next.positive, .35);
+  }
+  if (changed("positive") || changed("surface")) {
+    next.positiveBg = mixHex(next.surface, next.positive, .10);
+  }
+  if (changed("warning") || changed("surface")) {
+    next.warningBg = mixHex(next.surface, next.warning, .10);
+  }
+  if (changed("negative") || changed("surface")) {
+    next.negativeBg = mixHex(next.surface, next.negative, .10);
+  }
+  if (changed("editable")) {
+    next.editableText = foregroundOn(next.editable);
+    next.editableBorder = mixHex(next.editable, next.editableText, .44);
+  }
+  return expandTokens(next);
+}
+
 /** Pick only key token fields from a token object. */
 export function pickKeyTokens(tokens) {
   const out = {};
@@ -469,7 +539,7 @@ export function resolvePaletteTokens(prefs) {
   }
   return {
     paletteId: id,
-    tokens: expandTokens(overrides, base),
+    tokens: deriveCustomized(base, overrides),
     isCustomized: true,
   };
 }
@@ -492,6 +562,8 @@ export function applyColorPalette(tokens, root = typeof document !== "undefined"
     }
     root.style.setProperty("--ink-rgb", rgbChannels(full.textPrimary));
     root.style.setProperty("--primary-rgb", rgbChannels(full.primary));
+    root.style.setProperty("--on-primary", foregroundOn(full.primary));
+    root.style.setProperty("--on-primary-hover", foregroundOn(full.primaryHover));
   }
   syncThemeColors(full);
   return full;
@@ -505,6 +577,8 @@ export function clearInlinePalette(root = typeof document !== "undefined" ? docu
     }
     root.style.removeProperty("--ink-rgb");
     root.style.removeProperty("--primary-rgb");
+    root.style.removeProperty("--on-primary");
+    root.style.removeProperty("--on-primary-hover");
   }
   syncThemeColors(DEFAULT_TOKENS);
   return DEFAULT_TOKENS;
@@ -519,3 +593,4 @@ export function applyPaletteFromPrefs(prefs, root) {
   applyColorPalette(tokens, root);
   return { paletteId, tokens, isCustomized };
 }
+

@@ -8,8 +8,8 @@ export const DEFAULT_THEME_COLORS = {
   negative: "#B42318",
   warning: "#A16207",
   accent: "#155E75",
-  textSecondary: "#4A5D68",
-  border: "#C9D6DB",
+  textSecondary: "#526174",
+  border: "#D7DEE6",
 };
 
 /** Mutable chart colors — updated when a palette is applied. */
@@ -32,3 +32,4 @@ export function syncThemeColors(tokens) {
   themeColors.border = tokens.border || DEFAULT_THEME_COLORS.border;
   return themeColors;
 }
+

@@ -3,6 +3,9 @@
  */
 import {
   COLOR_PALETTES,
+  contrastRatio,
+  foregroundOn,
+  paletteContrastIssues,
   CSS_TOKEN_MAP,
   DEFAULT_PALETTE_ID,
   DEFAULT_TOKENS,
@@ -155,9 +158,26 @@ check(
   true,
 );
 
+/* Phase 4: named themes and actual derived custom tokens. */
+check("black vs white ratio", contrastRatio("#000000", "#FFFFFF"), 21);
+check("button on light brand", foregroundOn("#EEEEEE"), "#000000");
+check("button on dark brand", foregroundOn("#0F766E"), "#FFFFFF");
+for (const palette of COLOR_PALETTES) {
+  check(`${palette.id} tested text pairs meet 4.5:1`, paletteContrastIssues(palette.tokens), []);
+}
+const changed = resolvePaletteTokens({ paletteId: "ocean", paletteTokens: { primary: "#EEEEEE", warning: "#DDEEFF" } }).tokens;
+check("custom primary updates hover", changed.primaryHover !== ocean.tokens.primaryHover, true);
+check("custom primary updates subtle", changed.primarySubtle !== ocean.tokens.primarySubtle, true);
+check("custom warning updates tint", changed.warningBg !== ocean.tokens.warningBg, true);
+check("contrast reports low-contrast custom links", paletteContrastIssues(changed).some(issue => issue.label === "Enlaces / tarjeta"), true);
+applyColorPalette(changed, fakeRoot);
+check("applies readable button foreground", props.get("--on-primary"), "#000000");
+clearInlinePalette(fakeRoot);
+check("clears custom button foreground", props.has("--on-primary"), false);
 if (failures.length) {
   console.error("\nColor palette checks failed:");
   for (const line of failures) console.error(`  - ${line}`);
   process.exit(1);
 }
 console.log("\nAll color palette checks passed.");
+

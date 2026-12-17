@@ -40,6 +40,7 @@ jobs:
           done
           node server/verify-workspace-browser.mjs
           node server/verify-panel-browser.mjs
+          node server/verify-design-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -47,3 +48,4 @@ jobs:
           path: qa-screenshots/
           if-no-files-found: warn
           retention-days: 7
+

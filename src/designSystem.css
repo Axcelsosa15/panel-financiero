@@ -1,0 +1,163 @@
+/* Panel Financiero — shared visual primitives. Geometry and user layout live in the
+   workspace stylesheets; this layer owns presentation, not finance or grid state. */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "DejaVu Sans", sans-serif;
+  --font-display: var(--font-sans);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --ds-radius-card: 12px;
+  --ds-radius-control: 8px;
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-control-border: color-mix(in srgb, var(--text-secondary) 68%, var(--surface));
+  --ds-divider: color-mix(in srgb, var(--border) 80%, var(--surface));
+  --ds-elevation: 0 1px 3px rgba(var(--ink-rgb), .045);
+  --on-primary: #fff;
+  --on-primary-hover: #fff;
+  --ds-text-small: .82rem;
+  --ds-text-body: .93rem;
+  --ds-text-label: .80rem;
+}
+body { font-family: var(--font-sans); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font-family: inherit; }
+button { color: var(--on-primary); }
+button, .button, .workspace-button, .edit { border-radius: var(--ds-radius-control); }
+a { text-underline-offset: 3px; }
+::selection { background: var(--primary-subtle); color: var(--text-primary); }
+
+.wrap .shell-top { box-shadow: var(--ds-elevation); }
+.brand { color: var(--text-primary); font-weight: 730; }
+.brand-mark { background: var(--primary); border: 0; width: 28px; height: 28px; border-radius: 8px; padding: 6px; flex: 0 0 auto; }
+.brand-mark-bar { background: var(--on-primary); }
+.shell-context { color: var(--text-secondary); gap: 3px 6px; }
+.shell-page { color: var(--text-primary); font-weight: 650; }
+.shell-group { color: var(--text-secondary); }
+.shell-strip { gap: 8px 16px; }
+.shell-stat { padding: 3px 0; }
+.shell-stat + .shell-stat { border-inline-start: 1px solid var(--ds-divider); padding-inline-start: 14px; }
+.shell-stat-label { font-weight: 550; font-size: .77rem; }
+.shell-stat-value { font-weight: 720; font-size: 1.04rem; overflow-wrap: anywhere; white-space: normal; }
+.shell-stat-hint { font-size: .77rem; white-space: normal; }
+.brand-row .quick-add-header, .workspace-button.is-primary, button:not([class]), .button:not(.ghost) { color: var(--on-primary); }
+.brand-row .quick-add-header, .workspace-button.is-primary { background: var(--primary); border-color: var(--primary); }
+.brand-row .quick-add-header:hover, .workspace-button.is-primary:hover { color: var(--on-primary-hover); background: var(--primary-hover); }
+button:not([class]):hover, .button:not(.ghost):hover { color: var(--on-primary-hover); }
+.topbar-actions .ghost, .topbar-actions .edit-toggle { font-size: .84rem; font-weight: 620; }
+.topbar-actions .ghost:not(:hover), .topbar-actions .edit-toggle:not(.is-on):not(:hover) { color: var(--text-primary); }
+.cmd-kbd { border-radius: 5px; background: var(--background); }
+.edit-toggle.is-on { background: var(--primary-subtle); border-color: var(--primary); color: var(--primary-hover); }
+
+/* Navigation: a single selected-state color; semantic green/red/amber remain for financial states. */
+.side-panel { box-shadow: var(--ds-elevation); border-radius: var(--ds-radius-card); border-left-width: 1px; }
+.nav-group { border-bottom-color: var(--ds-divider); }
+.nav-group-head { padding-block: 7px 4px; }
+.nav-group-title { font-size: .73rem; letter-spacing: .065em; font-weight: 700; }
+.nav-group-links { gap: 2px; }
+.nav a { gap: 9px; font-size: .88rem; font-weight: 540; padding-inline: 8px; border-left-width: 2px; }
+.nav a .nav-link-full { overflow: hidden; text-overflow: ellipsis; }
+.nav-icon { flex: 0 0 20px; width: 20px; height: 20px; color: currentColor; }
+.nav-icon-fallback { text-align: center; font-size: .75rem; }
+.nav.side-nav .nav-group a[aria-current="page"] { color: var(--primary-hover); background: var(--primary-subtle); border-left-color: var(--primary); box-shadow: none; font-weight: 680; }
+.side-panel.is-rail .nav.side-nav .nav-group a[aria-current="page"] { border-bottom-color: var(--primary); }
+.side-panel.is-rail .nav a { padding-inline: 2px; gap: 0; }
+.side-panel .nav-edit-item a { gap: 5px; }
+.side-panel .nav-edit-item .nav-icon { width: 16px; height: 16px; flex-basis: 16px; }
+
+/* Headings, numeric hierarchy and shared surfaces. */
+.tower-head { border-bottom-color: var(--ds-divider); padding-block: 5px 15px; gap: 10px; }
+.tower-head h1, .app-main h1 { font-size: clamp(1.8rem, 2.4vw, 2.4rem); line-height: 1.15; font-weight: 740; letter-spacing: -.035em; }
+.tower-eyebrow { font-size: .72rem; text-transform: none; letter-spacing: .02em; font-weight: 620; }
+.tower-brief, .sub, .hint { color: var(--text-secondary); font-size: .88rem; }
+.tower h2, h2 { font-size: 1.12rem; letter-spacing: -.018em; font-weight: 690; }
+.tower h2 { border-color: var(--ds-divider); }
+.panel, .chart-card, .table-wrap, .kpi, .resumen-hub .pw-panel:not([data-panel="kpis"]), .etapas-focus, .tw-config {
+  border-radius: var(--ds-radius-card);
+  box-shadow: var(--ds-elevation);
+}
+.kpi, .ops-cell { border-radius: var(--ds-radius-card); border: 1px solid var(--border); box-shadow: var(--ds-elevation); background: var(--surface); }
+.ops-cell { border-top: 3px solid var(--border); }
+.ops-cell.ops-good { border-left-color: var(--border); border-top-color: var(--positive); }
+.ops-cell.ops-warn { border-left-color: var(--border); border-top-color: var(--negative); }
+.ops-cell.ops-caution { border-left-color: var(--border); border-top-color: var(--warning); }
+.ops-label, .kpi .label { font-size: var(--ds-text-label); font-weight: 580; letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
+.ops-value, .kpi .value, .pay-hero { font-weight: 720; font-variant-numeric: tabular-nums lining-nums; letter-spacing: -.035em; }
+.ops-meta, .kpi .sub { font-size: .80rem; color: var(--text-secondary); line-height: 1.4; white-space: normal; overflow: visible; }
+.kpi .value { margin-top: 7px; }
+.resumen-hub .pw-panel .ops-value:not(.ops-value-sm) { font-size: clamp(1.22rem, 1.9vw, 1.85rem); }
+.resumen-hub .pw-panel:not([data-panel="kpis"]) { padding: 16px; }
+.resumen-hub .pw-panel h2 { font-size: 1.08rem; }
+.resumen-hub .pw-panel .room-row, .resumen-hub .pw-panel .signal-row, .resumen-hub .pw-panel .next-action-row { border-color: var(--ds-divider); }
+.resumen-hub .pw-panel .room-links a, .resumen-hub .pw-panel .signal-link, .resumen-hub .pw-panel .next-action-link {
+  color: var(--primary-hover); font-weight: 620;
+}
+.pw-label { font-size: .84rem; font-weight: 600; }
+.pw-toolbar .workspace-button { border-color: var(--ds-control-border); }
+.pw-controls, .module-controls { background: var(--background); border-radius: var(--ds-radius-control); }
+.pw-control-fields select, .module-controls select { border-color: var(--ds-control-border); }
+.pw-panel.is-configuring { outline-offset: -1px; }
+.pw-resize { border-color: var(--ds-control-border); }
+
+/* Controls: distinguish editable money cells from neutral search/filter controls. */
+button.ghost, .button.ghost, .workspace-button:not(.is-primary), .edit-toggle { border-color: var(--ds-control-border); }
+button.ghost:hover, .button.ghost:hover, .workspace-button:not(.is-primary):hover { border-color: var(--primary); background: var(--primary-subtle); }
+button.danger { border-color: color-mix(in srgb, var(--negative) 60%, var(--surface)); }
+button:disabled { cursor: not-allowed; }
+.edit { font-weight: 550; border-radius: 6px; }
+input.edit[type="search"], .tw-toolbar-fields select.edit, .month-row .month-select, .ledger-tools-row .edit {
+  background: var(--surface); color: var(--text-primary); border-color: var(--ds-control-border);
+}
+input::placeholder, textarea::placeholder { opacity: .85; }
+button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--primary); outline-offset: 2px;
+}
+.nav a:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); outline: 0; }
+table { font-variant-numeric: tabular-nums lining-nums; }
+.table-wrap th, .tw-table thead th, .tw-table thead th:first-child { background: var(--surface-secondary); color: var(--text-primary); font-weight: 650; }
+.table-wrap td { border-top-color: var(--ds-divider); font-size: .88rem; }
+.tw-table tr.table-total td { background: var(--surface-secondary); border-top-color: var(--ds-control-border); }
+.tw-table td:focus-within { background: var(--primary-subtle); }
+.tw-resize::after { background: var(--ds-control-border); }
+.traffic-chip { font-weight: 650; letter-spacing: 0; }
+.etapas-stage .traffic-chip { border: 0; border-radius: 999px; padding: 3px 9px; background: var(--surface-secondary); }
+.etapas-stage .traffic-ok { background: var(--positive-bg); color: var(--positive); }
+.etapas-stage .traffic-warning { background: var(--warning-bg); color: var(--warning); }
+.etapas-stage-index { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.etapas-current .etapas-stage-index { background: var(--primary-subtle); color: var(--primary-hover); }
+.etapas-focus { background: var(--surface); border-left: 4px solid var(--primary); }
+.etapas-focus h2 { font-size: clamp(1.25rem, 2vw, 1.7rem); }
+.etapas-week-card { background: var(--background); }
+.palette-contrast-warning { border: 1px solid var(--warning); background: var(--warning-bg); color: var(--warning); border-radius: var(--ds-radius-control); padding: 12px; margin-block: 12px; }
+.palette-contrast-warning p, .palette-contrast-warning ul { margin: 5px 0; }
+.palette-contrast-warning ul { padding-left: 20px; font-size: .86rem; }
+.chart { display: block; width: 100%; height: auto; }
+.chart .gridline { stroke: var(--ds-divider); }
+.chart .zero-line { stroke: var(--ds-control-border); stroke-dasharray: 4 4; }
+.chart .tick { font-size: 12px; font-variant-numeric: tabular-nums; }
+.legend { gap: 8px 18px; font-size: .82rem; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { height: 0; width: 20px; margin: 0; background: transparent; border-top: 3px solid currentColor; }
+
+.density-compact .ops-cell { min-height: 76px; padding: 8px 10px; }
+.density-compact .kpi { min-height: 88px; }
+.density-compact .tower-head h1, .density-compact .app-main h1 { font-size: 1.65rem; }
+.density-compact .nav a { font-size: .83rem; }
+@media (max-width: 700px) {
+  .app-main .tower-head h1, .app-main h1 { font-size: 1.65rem; }
+  .shell-stat + .shell-stat { padding-inline-start: 7px; }
+  .shell-stat-label, .shell-stat-hint { font-size: .73rem; }
+  .shell-stat-value { font-size: .91rem; }
+  .ops-cell, .resumen-hub .pw-panel[data-panel="kpis"] .ops-cell { padding: 12px 10px; min-height: 92px; }
+  .resumen-hub .pw-panel:not([data-panel="kpis"]) { padding: 13px; }
+  .resumen-hub .pw-panel .ops-value:not(.ops-value-sm) { font-size: 1.22rem; }
+  .nav a { min-height: 44px; }
+  .density-compact .nav a { min-height: 44px; }
+  .density-compact .ops-cell { min-height: 76px; }
+}
+@media (forced-colors: active) {
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid Highlight; }
+  .nav.side-nav a[aria-current="page"] { border: 2px solid Highlight; }
+}
