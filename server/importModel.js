@@ -6,8 +6,9 @@
 const STRATEGIES = new Set(["Avalancha", "Bola de nieve"]);
 
 import { optionalTime } from "./fieldParsers.js";
-import { validatePlan } from "./installments.js";
+import { validatePlan, normalizeInstallmentHistory } from "./installments.js";
 import { normalizeJournalEntry, normalizePlan } from "./plansJournal.js";
+import { normalizeReviewEvents } from "./reconciliationReviews.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
 function fail(message) {
   const error = new Error(message);
@@ -68,6 +69,8 @@ export function normalizeImportModel(raw) {
     windowDays,
     emergencyFund: settingsIn.emergencyFund == null || settingsIn.emergencyFund === "" ? null : Number(settingsIn.emergencyFund),
     paycheck: normalizePaycheck(settingsIn.paycheck, fail),
+    ...(settingsIn.installmentHistory != null ? { installmentHistory: normalizeInstallmentHistory(settingsIn.installmentHistory, fail) } : {}),
+    ...(settingsIn.reconciliationReviews != null ? { reconciliationReviews: normalizeReviewEvents(settingsIn.reconciliationReviews, fail) } : {}),
   };
   if (settings.extraPayment != null && !Number.isFinite(settings.extraPayment)) fail("Pago extra no válido");
   if (settings.emergencyFund != null && !Number.isFinite(settings.emergencyFund)) fail("Fondo de emergencia no válido");

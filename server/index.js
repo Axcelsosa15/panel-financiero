@@ -1,4 +1,6 @@
 import { validatePlan } from "./installments.js";
+import { applyInstallmentChange } from "./installmentChanges.js";
+import { applyDuplicateReview, invalidateDeletedReviews } from "./reconciliationReviews.js";
 import express from "express";
 import fs from "node:fs";
 import path from "node:path";
@@ -142,6 +144,34 @@ app.get("/api/health", (_req, res) => {
 });
 
 app.get("/api/state", sendState);
+
+function saveReviewEvents(model) {
+  if (model.settings.reconciliationReviews == null) return;
+  db.prepare("UPDATE settings SET reconciliation_json = ? WHERE household_id = ?")
+    .run(JSON.stringify(model.settings.reconciliationReviews), HOUSEHOLD_ID);
+}
+
+app.post("/api/reconciliation/reviews", (req, res) => {
+  tx(db, () => {
+    const model = loadModel(db);
+    applyDuplicateReview(model, req.body, fail);
+    saveReviewEvents(model);
+  });
+  if (["exclude","restore"].includes(req.body?.action)) undoHistory.clear();
+  sendState(req, res);
+});
+
+app.post("/api/installments/change", (req,res)=>{
+  tx(db,()=>{
+    const model=loadModel(db);
+    const result=applyInstallmentChange(model,req.body,fail);
+    const sql=result.source==="deuda" ? "UPDATE debt SET plan=? WHERE id=? AND household_id=?" : "UPDATE budget_line SET plan=? WHERE id=? AND household_id=?";
+    db.prepare(sql).run(JSON.stringify(result.plan),result.id,HOUSEHOLD_ID);
+    db.prepare("UPDATE settings SET installment_history_json=? WHERE household_id=?").run(JSON.stringify(result.history),HOUSEHOLD_ID);
+  });
+  undoHistory.clear();
+  sendState(req,res);
+});
 
 app.patch("/api/settings", (req, res) => {
   const body = req.body || {};
@@ -414,6 +444,9 @@ app.delete("/api/months/:id", (req, res) => {
   // Borrar el mes y sus movimientos juntos: si no, quedan movimientos sin mes.
   recordUndo("month");
   tx(db, () => {
+    const model = loadModel(db);
+    invalidateDeletedReviews(model, model.txns.filter(t => t.monthId === id).map(t => t.id));
+    saveReviewEvents(model);
     db.prepare("DELETE FROM txn WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
     db.prepare("DELETE FROM month WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   });
@@ -898,7 +931,12 @@ app.delete("/api/txns/:id", (req, res) => {
   if (txn.transfer_group_id != null) {
     db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, txn.transfer_group_id);
   } else {
-    db.prepare("DELETE FROM txn WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+    tx(db, () => {
+      const model = loadModel(db);
+      invalidateDeletedReviews(model, [id]);
+      saveReviewEvents(model);
+      db.prepare("DELETE FROM txn WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+    });
   }
   sendState(req, res);
 });

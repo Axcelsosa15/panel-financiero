@@ -1,4 +1,4 @@
-import { findDuplicates } from "./clientStore.js";
+import { reconciliationFindings } from "./reconciliation.js";
 import { roundHalfAway } from "../server/finance.js";
 
 const cents = amount => Math.round(roundHalfAway(Number(amount),2)*100);
@@ -40,18 +40,17 @@ export function emergencyPlan(state, input, plan, weeks) {
 }
 
 export function auditPanel(state) {
-  const rows = state.ledger.flatMap(m=>m.transactions);
+  const { rows, duplicatePairs: duplicates, withoutAccount, withoutDate } = reconciliationFindings(state);
   const entries = [];
   function issue(count,label,href,detail) {
     if (count) entries.push({count,label,href,detail});
   }
-  const duplicates = findDuplicates(rows);
+  issue((state.reconciliationExclusions || []).filter(e=>e.status !== "active").length,"Exclusiones por resolver","#/detalle#excluidos","La evidencia cambió o hay decisiones incompatibles. Los movimientos vuelven a contar.");
   issue(duplicates.length,"Posibles duplicados","#/detalle#duplicados",duplicates.slice(0,3).map(([a,b])=>a.name+" #"+a.id+" / #"+b.id).join(" · "));
-  issue(state.accounts.withoutAccount,"Movimientos sin cuenta","#/detalle#sin-cuenta","Comprueba el saldo inicial.");
+  issue(withoutAccount.length,"Movimientos sin cuenta","#/detalle#sin-cuenta","Asigna o corrige la cuenta y comprueba el saldo inicial.");
   const future = rows.filter(t=>t.date>state.today && t.amount!=null && t.accountId!=null);
   issue(future.length,"Movimientos futuros ya incluidos en saldos","#/cuentas","Usa el saldo conciliado de hoy.");
-  const broken = rows.filter(t=>t.amount!=null && !t.date);
-  issue(broken.length,"Movimientos sin fecha","#/detalle#sin-fecha","No se pueden ubicar en el calendario.");
+  issue(withoutDate.length,"Movimientos sin fecha","#/detalle#sin-fecha","No se pueden ubicar en el calendario.");
   const missing = state.debts.rows.filter(d=>d.currentBalance==null || (d.currentBalance>0 && (d.apr==null || !(d.minPayment>0) || !d.dueDay)));
   issue(missing.length,"Pasivos incompletos","#/deudas",missing.map(d=>d.name).join(" · "));
   const fixed = state.budget.fijo.lines.filter(l=>!l.dueDay || !(l.monthlyAmount>0));

@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { applyDuplicateReview, pairKey, resolveExclusions, invalidateDeletedReviews } from "./reconciliationReviews.js";
+import { normalizeImportModel } from "./importModel.js";
+import { openDb, loadModel, replaceModel } from "./db.js";
+import { clientApi } from "../src/clientStore.js";
+import { compute } from "./finance.js";
+import { reconciliationFindings } from "../src/reconciliation.js";
+import { mergeModels } from "../src/sync/merge.js";
+
+const row=(id,patch={})=>({id,monthId:1,week:2,section:"variable",name:"Demo",date:"2026-12-10",amount:25,accountId:1,sortOrder:id,...patch});
+const fixture=(txns=[row(1),row(2),row(3)],kind="banco")=>normalizeImportModel({
+  household:{id:1,name:"Test only"},settings:{},
+  months:[{id:1,label:"Dic-2026",year:2026,month:12,kind:"plan",sortOrder:1}],
+  accounts:[{id:1,name:"Demo",kind,openingBalance:100,sortOrder:1}],txns
+});
+const base=fixture();
+const fail=message=>{throw Error(message)};
+const today=new Date(2026,11,17);
+const state=m=>compute(m,today);
+const candidates=m=>reconciliationFindings(state(m)).duplicatePairs;
+const body=(m,keepId=1,excludeId=2)=>({action:"exclude",ids:[keepId,excludeId],keepId,excludeId,
+  key:pairKey(m.txns.find(t=>t.id===keepId),m.txns.find(t=>t.id===excludeId)),reason:"Same receipt"});
+const exclude=(m,a,b)=>applyDuplicateReview(m,body(m,a,b),fail);
+const restore=(m,record)=>applyDuplicateReview(m,{action:"restore",eventIds:record.eventIds},fail);
+
+const m=structuredClone(base);
+const prior=state(m);
+exclude(m);
+let result=state(m);
+assert.equal(prior.dashboard.variable,75);
+assert.equal(result.dashboard.variable,50);
+assert.equal(result.dashboard.flow,prior.dashboard.flow+25);
+assert.equal(result.accounts.rows[0].balance,prior.accounts.rows[0].balance+25);
+assert.equal(result.balance.netWorth,prior.balance.netWorth+25);
+assert.equal(result.annual.rows.find(r=>r.monthId===1).variable,50);
+assert.deepEqual(result.ledger[0].transactions.map(t=>t.id),[1,3]);
+assert.deepEqual(m.txns,base.txns,"raw evidence must never change");
+assert.equal(candidates(m).length,1);
+assert.equal(result.reconciliationExclusions[0].excludeId,2);
+assert.equal(result.reconciliationExclusions[0].status,"active");
+assert.equal(result.reconciliationExclusions[0].reason,"Same receipt");
+exclude(m); // idempotent
+assert.equal(Object.keys(m.settings.reconciliationReviews).length,1);
+const backup=normalizeImportModel(JSON.parse(JSON.stringify(m)));
+assert.deepEqual(state(backup).dashboard,result.dashboard);
+assert.deepEqual(backup.txns,base.txns);
+restore(m,result.reconciliationExclusions[0]);
+assert.deepEqual(state(m).dashboard,prior.dashboard);
+assert.deepEqual(state(m).accounts,prior.accounts);
+assert.equal(Object.keys(m.settings.reconciliationReviews).length,2,"restoration appends evidence");
+assert.equal(candidates(m).length,3);
+
+const unassigned=fixture([row(1),row(2,{accountId:null})]);
+assert.throws(()=>exclude(unassigned,2,1),/cuenta válida/);
+const original=state(unassigned);
+exclude(unassigned);
+assert.equal(state(unassigned).accounts.withoutAccount,0);
+assert.equal(state(unassigned).accounts.totalLiquid,original.accounts.totalLiquid);
+assert.equal(state(unassigned).dashboard.variable,25);
+
+const income=fixture([row(1,{section:"ingreso"}),row(2,{section:"ingreso"})]);
+exclude(income);
+assert.equal(state(income).dashboard.income,25);
+assert.equal(state(income).accounts.rows[0].balance,125);
+const card=fixture([row(1),row(2)],"tarjeta");
+exclude(card);
+assert.equal(state(card).accounts.rows[0].balance,125,"card liability is reduced by one purchase");
+assert.equal(state(card).dashboard.variable,25);
+
+const linked=structuredClone(base);
+linked.plans=[{id:1,name:"Linked",paidTxnId:2}];
+assert.throws(()=>exclude(linked),/confirma el pago/);
+exclude(linked,2,1);
+assert.equal(resolveExclusions(linked).excludedIds.has(1),true);
+assert.equal(resolveExclusions(linked).excludedIds.has(2),false);
+const period=structuredClone(base);period.txns[1].week=3;
+assert.throws(()=>exclude(period),/periodos distintos/);
+const differentName=fixture([row(1),row(2,{name:"DEMO"})]);
+assert.throws(()=>exclude(differentName),/concepto/);
+const paid=fixture([row(1),row(2,{paid:1})]);
+assert.throws(()=>exclude(paid),/marcado como pagado/);
+exclude(paid,2,1);
+assert.equal(resolveExclusions(paid).excludedIds.has(1),true);
+const invalid=structuredClone(base);
+assert.throws(()=>applyDuplicateReview(invalid,{...body(invalid),reason:" "},fail),/motivo/);
+assert.throws(()=>applyDuplicateReview(invalid,{...body(invalid),key:"bad"},fail),/cambió/);
+
+const edited=structuredClone(backup);
+edited.txns[0].notes="Edited after review";
+assert.equal(state(edited).reconciliationExclusions[0].status,"stale");
+assert.equal(state(edited).dashboard.variable,75);
+restore(edited,state(edited).reconciliationExclusions[0]);
+assert.equal(state(edited).reconciliationExclusions.length,0);
+const removed=structuredClone(backup);
+invalidateDeletedReviews(removed,[2]);removed.txns=removed.txns.filter(t=>t.id!==2);
+removed.txns.push({...base.txns[1]});
+assert.equal(resolveExclusions(removed).excludedIds.size,0,"reused ID must never inherit an exclusion");
+const newLink=structuredClone(backup);newLink.plans=[{id:1,paidTxnId:2}];
+assert.equal(resolveExclusions(newLink).excludedIds.size,0,"sync cannot orphan a newly linked payment");
+
+// Opposite and chained exclusions from two offline devices cannot remove records.
+for(const [a,b] of [[2,1],[2,3],[3,2]]) {
+  const left=structuredClone(base),right=structuredClone(base);
+  exclude(left);exclude(right,a,b);
+  const merged=mergeModels(base,left,right);
+  assert.equal(state(merged).dashboard.variable,75);
+  assert.equal(state(merged).reconciliationExclusions.filter(e=>e.status==="conflict").length,2);
+  restore(merged,state(merged).reconciliationExclusions[0]);
+  assert.equal(state(merged).reconciliationExclusions.length,0);
+  assert.equal(state(merged).dashboard.variable,75);
+}
+const sameKeeper=structuredClone(base);
+exclude(sameKeeper,1,2);exclude(sameKeeper,1,3);
+assert.equal(state(sameKeeper).dashboard.variable,25,"one legitimate record may explain two duplicate imports");
+const distinct=structuredClone(base);
+applyDuplicateReview(distinct,{...body(distinct),action:"distinct"},fail);
+assert.throws(()=>exclude(distinct),/reabre/);
+const both=mergeModels(base,backup,distinct);
+assert.equal(state(both).dashboard.variable,75);
+assert.equal(state(both).reconciliationExclusions[0].status,"conflict");
+assert.equal(candidates(both).length,3,"conflicting distinct decision cannot conceal candidate");
+assert.throws(()=>applyDuplicateReview(both,{...body(both),action:"reopen"},fail),/Cancela/);
+
+const mem=new Map();
+globalThis.localStorage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,String(v)),removeItem:k=>mem.delete(k)};
+await clientApi.importModel(base,{replace:true});
+let persisted=await clientApi.reviewDuplicate(body(clientApi.exportModel()));
+assert.equal(persisted.dashboard.variable,50);
+assert.equal(clientApi.exportModel().txns.length,3);
+assert.equal((await clientApi.state()).reconciliationExclusions[0].status,"active");
+await clientApi.reviewDuplicate({action:"restore",eventIds:persisted.reconciliationExclusions[0].eventIds});
+assert.equal((await clientApi.state()).dashboard.variable,75);
+delete globalThis.localStorage;
+
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),"panel-exclude-")),dbPath=path.join(dir,"test.db");
+try {
+  let db=openDb(dbPath);
+  try {replaceModel(db,backup);} finally {db.close();}
+  db=openDb(dbPath);
+  try {
+    const raw=loadModel(db);
+    assert.equal(raw.txns.length,3);
+    assert.equal(state(raw).dashboard.variable,50);
+    restore(raw,state(raw).reconciliationExclusions[0]);
+    replaceModel(db,raw);
+    assert.equal(state(loadModel(db)).dashboard.variable,75);
+  } finally {db.close();}
+} finally {fs.rmSync(dir,{recursive:true,force:true});}
+console.log("PASS reversible exclusions: ledger, balance, budget flow, backup, link guards, concurrent conflicts, browser and SQLite");

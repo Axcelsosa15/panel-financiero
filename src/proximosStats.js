@@ -25,7 +25,7 @@ export function matchesFilter(row, filter) {
     case "all": return true;
     case "paid": return row.status === PAID;
     case "pending": return row.status !== PAID;
-    case "late": return row.days < 0 && row.status !== PAID;
+    case "late": return (row.days < 0 || Boolean(row.contractualLate)) && row.status !== PAID;
     default: return row.source === filter;
   }
 }

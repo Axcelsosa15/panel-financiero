@@ -210,7 +210,7 @@ export default function Proximos({ state, save, onPayment }) {
                     (r) =>
                       r.id === row.id &&
                       r.source === row.source &&
-                      r.date.slice(0, 7) === row.date.slice(0, 7) &&
+                      r.cycleKey === row.cycleKey &&
                       r.remaining > 0,
                   );
                   const entry = sources.find(
@@ -223,6 +223,7 @@ export default function Proximos({ state, save, onPayment }) {
                         <small className={row.days < 0 && row.status !== PAID ? "pf-note warn-text" : "pf-note"}>
                           {whenLabel(row.days)}
                         </small>
+                        {row.contractualDate && row.contractualDate!==row.date && <small className="pf-note">Contractual {fecha(row.contractualDate)}{row.contractualLate?" · vencido":""}</small>}
                       </td>
                       <td data-label="Concepto" className="name">
                         {row.name}
@@ -254,7 +255,7 @@ export default function Proximos({ state, save, onPayment }) {
                               Registrar
                             </button>
                           )}
-                          <SinglePart key={row.date+row.note} row={row} item={entry?.item} save={save}/>
+                          <SinglePart key={row.key+":"+row.date+":"+row.paid+":"+row.remaining} row={row} item={entry?.item} save={save} history={state.settings?.installmentHistory}/>
                           <PlanButton
                             {...entry}
                             today={state.today}

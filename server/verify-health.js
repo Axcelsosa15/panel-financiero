@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { applyDuplicateReview, pairKey } from "./reconciliationReviews.js";
 import { compute } from "./finance.js";
 import { paycheckDefaults, planPaycheck } from "../src/paycheck.js";
 import { emergencyPlan, auditPanel } from "../src/financialHealth.js";
@@ -65,6 +66,15 @@ assert.equal(audit.find((x) => x.label.includes("futuros")).count, 2);
 assert.equal(audit.find((x) => x.label.includes("sin fecha")).count, 1);
 assert.equal(audit.find((x) => x.label.includes("sin cuenta")).count, 1);
 assert.equal(emergencyPlan(dirty, input, plan, 4).missing, null);
+// A movement lacking an account can duplicate one that is already assigned.
+model.txns.push({ ...t, id: 4, accountId: null });
+const mixed = compute(model, today);
+assert.equal(auditPanel(mixed).find(x => x.label.includes("duplicados")).count, 3);
+assert.equal(auditPanel(mixed).find(x => x.label.includes("sin cuenta")).count, 2);
+assert.equal(mixed.accounts.withoutAccount, 2);
+const orphaned = compute({ ...model, txns: [...model.txns, { ...t, id: 5, accountId: 999, date: "2026-12-24" }] }, today);
+assert.equal(orphaned.accounts.withoutAccount, 3);
+assert.equal(auditPanel(orphaned).find(x => x.label.includes("sin cuenta")).count, 3);
 const server = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
   server: { middlewareMode: true, hmr: false },
@@ -74,7 +84,34 @@ try {
   const { Emergency, Audit } = await server.ssrLoadModule("/src/FinancialHealth.jsx");
   assert.match(renderToString(createElement(Emergency, { state, input, plan, weeks: 4 })), /25\/12\/2026/);
   assert.match(renderToString(createElement(Audit, { state: dirty })), /duplicados/);
+  const { default: SinglePart } = await server.ssrLoadModule("/src/SinglePart.jsx");
+  const installment = renderToString(createElement(SinglePart, {
+    row:{source:"fijo",id:1,cycle:"2026-12",index:0,origin:0,date:"2026-12-28",originalDate:"2026-12-28",contractualDate:"2026-12-28",amount:300,paid:100,remaining:200,name:"Demo",count:1},
+    item:{id:1,monthlyAmount:300,dueDay:28,plan:null}, save:()=>{},history:{}
+  })).replaceAll("<!-- -->","");
+  assert.match(installment,/Solo esta cuota/);
+  assert.match(installment,/ya abonados/);
+  assert.match(installment,/Dividir saldo/);
+  assert.match(installment,/Guardar solo este ciclo/);
+  const { Review } = await server.ssrLoadModule("/src/Review.jsx");
+  // React SSR inserts HTML comments between adjacent dynamic text nodes.
+  const review = renderToString(createElement(Review, { state: mixed, anchor: "duplicados", save: () => {} })).replaceAll("<!-- -->", "");
+  assert.match(review, /Pares similares <b>3<\/b>/);
+  assert.match(review, /Coincidencia con cuenta por resolver/);
+  assert.match(review, /Asignar cuenta a 4/);
+  assert.match(review, /Editar #4/);
+  const unassigned = renderToString(createElement(Review, { state: mixed, anchor: "sin-cuenta", save: () => {} })).replaceAll("<!-- -->", "");
+  assert.match(unassigned, /Sin cuenta <b>2<\/b>/);
+  assert.match(unassigned, /Comparar coincidencia antes de asignar/);
+  assert.match(review, /Son distintos/);
+  applyDuplicateReview(model, {action:"distinct", ids:[1,4], key:pairKey(model.txns[0],model.txns[3])}, message=>{throw Error(message)});
+  const resolved = compute(model,today);
+  assert.equal(auditPanel(resolved).find(x=>x.label.includes("duplicados")).count,2);
+  const reviewed = renderToString(createElement(Review, {state:resolved,anchor:"revisados",save:()=>{}})).replaceAll("<!-- -->","");
+  assert.match(reviewed, /Son distintos <b>1<\/b>/);
+  assert.match(reviewed, /Reabrir revisión/);
 } finally {
   await server.close();
 }
 console.log("ok  emergency coverage, separate reserve, net income ratios, audit and rendering");
+
