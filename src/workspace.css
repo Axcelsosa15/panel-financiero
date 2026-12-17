@@ -250,14 +250,23 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   :root { --workspace-padding: 12px; --workspace-gap: 12px; }
   .wrap.workspace-fluid, .wrap.workspace-focused { padding-top: 10px; }
   .wrap .shell-top { margin-top: -10px; padding-block: 8px; }
-  .topbar { align-items: stretch; gap: 8px; }
-  .brand-row { justify-content: space-between; }
-  .brand-row .quick-add-header { min-height: 44px; }
-  .topbar-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; gap: 5px; }
-  .topbar-actions .ghost, .topbar-actions .edit-toggle { min-height: 44px; justify-content: center; padding-inline: 3px; font-size: .8rem; }
-  .shell-strip { gap: 6px; }
-  .shell-stat-value { font-size: .9rem; white-space: normal; overflow-wrap: anywhere; }
-  .shell-stat-hint { white-space: normal; }
+  /* Una sola fila: marca, «+ Nuevo», Buscar y el menú. La rejilla de 4 columnas
+     a todo el ancho que había aquí se hizo para los cuatro botones de antes
+     (Buscar, Densidad, Colapsar, Editar); con tres controles obligaba a una
+     segunda fila de 44px medio vacía. */
+  .topbar { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .brand-row { flex: 0 1 auto; flex-wrap: nowrap; gap: 8px; min-width: 0; }
+  .brand-row .quick-add-header { min-height: 44px; white-space: nowrap; }
+  .topbar-actions { display: flex; flex-wrap: nowrap; width: auto; margin-left: auto; gap: 6px; }
+  .topbar-actions .ghost, .topbar-actions .edit-toggle { min-height: 44px; justify-content: center; padding-inline: 10px; font-size: .8rem; white-space: nowrap; }
+  /* En el móvil la cifra es lo que importa; el pie («Saldo», «0 pago(s)») es
+     caption que costaba una tercera línea por baldosa. Etiqueta y valor en una
+     sola línea bajan la tira de 85px a ~34px. */
+  .shell-strip { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .shell-stat { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .shell-stat-label { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shell-stat-value { font-size: .95rem; white-space: nowrap; }
+  .shell-stat-hint { display: none; }
   .shell-context { flex-wrap: wrap; }
   .shell-today { width: auto; margin: 0; }
   .nav-toggle { min-height: 44px; position: sticky; top: var(--shell-offset); z-index: 39; }
@@ -277,7 +286,8 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 }
 @media (max-width: 360px) {
   .ops-strip { grid-template-columns: minmax(0, 1fr); }
-  .topbar-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* En lo más estrecho, «Buscar» cede su texto antes de partir la fila. */
+  .topbar-actions .cmd-trigger { padding-inline: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

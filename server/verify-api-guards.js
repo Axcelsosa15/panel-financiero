@@ -236,6 +236,37 @@ try {
     }
   });
 
+  await check("PATCH de meses atrasados valida y guarda", async () => {
+    const created = await call("POST", "/api/debts", { name: "Atrasos HTTP" });
+    assert.equal(created.status, 200);
+    const target = (() => {
+      const db = openReadOnly();
+      try {
+        return db.prepare("SELECT id FROM debt WHERE name = ?").get("Atrasos HTTP");
+      } finally {
+        db.close();
+      }
+    })();
+    const bad = await call("PATCH", `/api/debts/${target.id}`, { overdueMonths: 2.5 });
+    assert.equal(bad.status, 400, "los decimales no son meses");
+    const ok = await call("PATCH", `/api/debts/${target.id}`, {
+      currentBalance: 1200,
+      minPayment: 150,
+      overdueMonths: 4,
+    });
+    assert.equal(ok.status, 200);
+    const row = ok.data.debts.rows.find((debt) => debt.name === "Atrasos HTTP");
+    assert.equal(row.overdueMonths, 4);
+    assert.equal(row.monthsOverdue, 4);
+    assert.equal(row.overdueAmount, 600, "mínimo 150 por cuatro meses");
+    const db = openReadOnly();
+    try {
+      assert.equal(db.prepare("SELECT overdue_months FROM debt WHERE id = ?").get(target.id).overdue_months, 4);
+    } finally {
+      db.close();
+    }
+  });
+
   // --- contrato de save(): la API devuelve estados adoptables ---------------
   await check("cada respuesta de escritura es un estado que save() puede adoptar", async () => {
     const accountsNow = (() => {

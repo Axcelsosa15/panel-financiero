@@ -1,3 +1,4 @@
+import { Review } from "../Review";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
 import DashboardWorkspace from "../DashboardWorkspace";
@@ -287,6 +288,8 @@ export default function Resumen({ state, save }) {
         </ul>
       </section>),
       }} />
+      <Review state={state} />
     </main>
   );
 }
+

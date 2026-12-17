@@ -508,6 +508,7 @@ export default function App() {
                 </div>
               ) : null}
               <Page
+                anchor={anchor}
                 onPayment={row=>{setPayment(row);openQuickAdd();}}
                 state={state}
                 save={save}
@@ -548,3 +549,4 @@ export default function App() {
     </div>
   );
 }
+

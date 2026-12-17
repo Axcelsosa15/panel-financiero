@@ -1,3 +1,4 @@
+import SinglePart from "../SinglePart";
 import { PlanButton } from "../PaymentPlan";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
@@ -244,12 +245,13 @@ export default function Proximos({ state, save, onPayment }) {
                               Registrar
                             </button>
                           )}
+                          <SinglePart key={row.date+row.note} row={row} item={entry?.item} save={save}/>
                           <PlanButton
                             {...entry}
                             today={state.today}
                             save={save}
                           >
-                            Editar
+                            Editar serie
                           </PlanButton>
                         </div>
                       </td>
@@ -264,3 +266,4 @@ export default function Proximos({ state, save, onPayment }) {
     </main>
   );
 }
+

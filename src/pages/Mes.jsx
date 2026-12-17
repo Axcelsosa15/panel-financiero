@@ -1,3 +1,5 @@
+import BatchAccount from "../BatchAccount";
+import DueCalendar from "../DueCalendar";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
@@ -152,6 +154,7 @@ export default function Mes({ state, save, route }) {
           Ingreso, gastos, transferencias y pagos · sin doble conteo
         </p>
       </header>
+      <DueCalendar {...{state,save,current}}/>
       {current.kind === "history" ? <p className="hint">Historial · pagos sí suman</p> : null}
       {cardRisks.length > 0 ? (
         <p className="hint guard-hint" role="status">
@@ -244,6 +247,7 @@ export default function Mes({ state, save, route }) {
         canMarkPaid={canMarkPaid}
       />
 
+      <BatchAccount key={current.id} rows={visible.filter(t=>selected.has(t.id))} accounts={accounts} save={save}/>
       {ledger.weeks.map((week) => {
         const weekVisible = visible.filter((txn) => txn.week === week.week);
         const weekFlow = weekVisible.filter((txn) => txn.section !== "transferencia" && !txn.transferGroupId);
@@ -283,7 +287,7 @@ export default function Mes({ state, save, route }) {
                     <div className="block" key={section.id}>
                       <h4>{section.title}</h4>
                       {rows.map((txn) => (
-                        <div className={section.id === "fijo" ? "txn txn-workspace fijo has-select" : "txn txn-workspace has-select"} key={txn.id}>
+                        <div className={section.id === "fijo" ? "txn txn-workspace fijo has-select" : "txn txn-workspace has-select"} key={txn.id} id={"mov-"+txn.id}>
                           <label className="txn-select check">
                             <input
                               type="checkbox"
@@ -370,7 +374,7 @@ export default function Mes({ state, save, route }) {
                     <h4>Transferencias</h4>
                     <p className="hint">No suman al flujo neto · solo mueven saldos</p>
                     {weekTransfers.map((txn) => (
-                      <div className="txn txn-workspace txn-transfer has-select" key={txn.id}>
+                      <div className="txn txn-workspace txn-transfer has-select" key={txn.id} id={"mov-"+txn.id}>
                         <label className="txn-select check">
                           <input
                             type="checkbox"
@@ -476,3 +480,4 @@ export default function Mes({ state, save, route }) {
     </main>
   );
 }
+

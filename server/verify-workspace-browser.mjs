@@ -103,7 +103,7 @@ try {
   await tp.getByRole("heading", { name: "Pasivos", exact: true }).waitFor();
   const creditors = tp.locator('[data-table-id="creditors"]');
   const headers = () => creditors.locator("thead th").evaluateAll(nodes => nodes.map(node => node.dataset.col));
-  const initialColumns = ["name","balance","apr","min","day","month","paid","status","overdue","actions"];
+  const initialColumns = ["name","balance","apr","min","day","month","paid","status","months","overdue","actions"];
   assert.deepEqual(await headers(), initialColumns);
   const names = () => creditors.locator('tbody tr:not(.table-total) td[data-col="name"] input').evaluateAll(nodes => nodes.map(node => node.value));
   assert.deepEqual(await names(), ["Banco prueba A","Banco prueba B"]);
@@ -121,7 +121,7 @@ try {
   await tp.screenshot({ path: "qa-screenshots/05-desktop-creditors.png", fullPage: true });
   await creditors.getByRole("button", { name: /Columnas/ }).click();
   await creditors.getByRole("button", { name: "Mover APR % antes" }).click();
-  assert.deepEqual(await headers(), ["name","apr","balance","min","day","month","paid","status","overdue","actions"]);
+  assert.deepEqual(await headers(), ["name","apr","balance","min","day","month","paid","status","months","overdue","actions"]);
   await creditors.getByLabel("Mostrar Día").uncheck();
   assert.equal(await creditors.locator('th[data-col="day"]').count(), 0);
   assert.equal(await creditors.locator('tbody td[data-col="day"]').count(), 0);

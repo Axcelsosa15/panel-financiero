@@ -1,0 +1,151 @@
+/**
+ * Cabecera: presupuesto de alto y de controles. Solo en CI.
+ *
+ * Por qué existe: la barra superior es sticky y está en todas las pantallas, así
+ * que cada cosa que alguien le añade se la quita al contenido para siempre.
+ * Llegó a tener seis controles —de los cuales cuatro eran ajustes de la propia
+ * interfaz— y a comerse el 25% de la pantalla de un móvil antes de enseñar un
+ * solo dato.
+ *
+ * Lo que fija:
+ *  - Presupuesto de alto: ≤170px en móvil de 390px y ≤180px en escritorio, con
+ *    las tres cifras puestas, que es el caso peor. Medido hoy: 163px en móvil
+ *    (la tira cae a dos líneas) y 166px en escritorio; con una sola cifra el
+ *    móvil baja a 128px. Antes de esto eran 213px. El margen es estrecho a
+ *    propósito: es un trinquete contra que la cabecera vuelva a crecer. Se
+ *    descartó meter las cifras en un carrusel horizontal para dejarlo en una
+ *    línea: en un panel financiero es mejor ver los tres números que esconder
+ *    dos detrás de un gesto.
+ *  - Presupuesto de controles: como mucho tres botones visibles arriba, y los
+ *    ajustes de la vista detrás del menú, no sueltos en la barra.
+ *  - La barra es UNA fila en móvil, no dos.
+ *  - El menú abre, trae sus tres ajustes, cierra con Escape y con un clic fuera.
+ *  - La migaja no repite el grupo de navegación.
+ */
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+
+const base = "http://127.0.0.1:4173/panel-financiero/";
+const key = "panel-financiero-model-v1";
+
+// El caso peor para el alto: las tres cifras con valor.
+const seed = initialData();
+seed.debts.push({
+  name: "Banco prueba", currentBalance: 1200, originalBalance: 1400,
+  apr: 0.15, minPayment: 50, dueDay: 28, sortOrder: 1,
+});
+const firstMonth = seed.months[0];
+const day = `${firstMonth.year}-${String(firstMonth.month).padStart(2, "0")}-20`;
+seed.transactions.push(
+  { monthLabel: firstMonth.label, week: 1, section: "ingreso", name: "Salario prueba", date: day, amount: 2400, sortOrder: 1 },
+  { monthLabel: firstMonth.label, week: 1, section: "fijo", name: "Renta prueba", date: day, amount: 900, sortOrder: 2 },
+);
+const model = seedToModel(seed);
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+
+async function check(viewport, label, maxHeight) {
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(String(error)));
+  await page.addInitScript(({ storageKey, payload }) => {
+    localStorage.setItem(storageKey, JSON.stringify(payload));
+  }, { storageKey: key, payload: model });
+
+  try {
+    await page.goto(`${base}#/panorama`);
+    await page.getByRole("heading", { name: "Panorama", exact: true }).waitFor();
+    await page.waitForTimeout(600);
+
+    const stats = await page.locator(".shell-stat").count();
+    assert.equal(stats, 3, `${label}: esperaba las tres cifras para medir el caso peor, hay ${stats}`);
+
+    // 1) Presupuesto de alto.
+    const height = await page.evaluate(() =>
+      Math.round(document.querySelector(".shell-top").getBoundingClientRect().height));
+    assert.ok(
+      height <= maxHeight,
+      `${label}: la cabecera mide ${height}px y el presupuesto es ${maxHeight}px. `
+      + "Si hace falta más sitio arriba, quita algo antes de subir este número.",
+    );
+
+    // 2) Presupuesto de controles: arriba solo lo que es trabajo.
+    const visible = await page.evaluate(() =>
+      [...document.querySelectorAll(".topbar button, .topbar a.brand")]
+        .filter((el) => el.getBoundingClientRect().height > 0)
+        .map((el) => (el.getAttribute("aria-label") || el.textContent).replace(/\s+/g, " ").trim()));
+    const buttons = visible.filter((name) => !name.startsWith("Panel financiero"));
+    assert.ok(
+      buttons.length <= 3,
+      `${label}: ${buttons.length} controles arriba (${buttons.join(", ")}); el presupuesto es 3.`,
+    );
+    for (const gone of ["Compacta", "Cómoda", "Colapsar", "Expandir", "Editar"]) {
+      assert.ok(
+        !buttons.includes(gone),
+        `${label}: «${gone}» volvió a la barra; los ajustes de la vista van en el menú.`,
+      );
+    }
+
+    // 3) Una sola fila en móvil.
+    const rows = await page.evaluate(() => {
+      const bar = document.querySelector(".topbar").getBoundingClientRect();
+      const brand = document.querySelector(".brand-row").getBoundingClientRect();
+      return Math.round(bar.height / Math.max(1, brand.height));
+    });
+    assert.equal(rows, 1, `${label}: la barra ocupa ${rows} filas`);
+
+    // 4) La migaja no repite el grupo de navegación.
+    const crumb = await page.evaluate(() =>
+      document.querySelector(".shell-context").textContent.replace(/\s+/g, " ").trim());
+    for (const group of ["Flujo", "Patrimonio", "Herramientas"]) {
+      assert.ok(!crumb.includes(group), `${label}: la migaja «${crumb}» repite el grupo «${group}»`);
+    }
+
+    // 5) El menú guarda los ajustes y se puede cerrar.
+    await page.click(".shell-menu-trigger");
+    await page.waitForSelector(".shell-menu-sheet");
+    const items = await page.locator(".shell-menu-sheet [role=menuitem]").allTextContents();
+    assert.equal(items.length, 3, `${label}: el menú tiene ${items.length} ajustes`);
+    for (const wanted of ["Densidad", "Panel superior", "Personalizar"]) {
+      assert.ok(items.some((text) => text.includes(wanted)), `${label}: falta «${wanted}» en el menú`);
+    }
+    assert.equal(
+      await page.getAttribute(".shell-menu-trigger", "aria-expanded"), "true",
+      `${label}: el disparador no anuncia que está abierto`,
+    );
+
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".shell-menu-sheet", { state: "detached" });
+
+    await page.click(".shell-menu-trigger");
+    await page.waitForSelector(".shell-menu-sheet");
+    await page.mouse.click(viewport.width / 2, Math.round(viewport.height * 0.8));
+    await page.waitForSelector(".shell-menu-sheet", { state: "detached" });
+
+    // 6) Un ajuste del menú sigue funcionando de verdad.
+    await page.click(".shell-menu-trigger");
+    await page.click(".shell-menu-sheet [role=menuitem]:has-text('Densidad')");
+    await page.waitForTimeout(400);
+    const dense = await page.evaluate(() =>
+      document.querySelector(".wrap")?.className.includes("density-compact")
+      || document.body.className.includes("density-compact"));
+    assert.ok(dense, `${label}: cambiar la densidad desde el menú no hizo nada`);
+    assert.equal(await page.locator(".shell-menu-sheet").count(), 0, `${label}: el menú no se cerró al elegir`);
+
+    assert.deepEqual(pageErrors, [], `${label}: la página lanzó errores`);
+    console.log(`ok  ${label}: cabecera ${height}px (presupuesto ${maxHeight}), ${buttons.length} controles`);
+  } finally {
+    await context.close();
+  }
+}
+
+try {
+  await check({ width: 390, height: 844 }, "móvil 390px", 170);
+  await check({ width: 1440, height: 900 }, "escritorio", 180);
+  console.log("PASS cabecera: presupuesto de alto y de controles, menú de ajustes");
+} finally {
+  await browser.close();
+}

@@ -1,3 +1,5 @@
+import {assignBatch} from "./batch.js";
+import {recordCycle} from "./cycleHistory.js";
 /**
  * Client-side model + CRUD for GitHub Pages (static hosting).
  * Same finance math as the Node server; persists in localStorage.
@@ -32,6 +34,7 @@ import {
   optionalNumber as parseOptionalNumber,
   optionalDate as parseOptionalDate,
   optionalDay as parseOptionalDay,
+  optionalMonths as parseOptionalMonths,
   optionalText,
 } from "../server/fieldParsers.js";
 import {
@@ -60,6 +63,10 @@ function optionalDate(value) {
 
 function optionalDay(value) {
   return parseOptionalDay(value, fail);
+}
+
+function optionalMonths(value) {
+  return parseOptionalMonths(value, fail);
 }
 
 function nextId(rows) {
@@ -104,6 +111,7 @@ export function seedToModel(data) {
     settlementDeadline: debt.settlementDeadline ?? null,
     decision: debt.decision ?? null,
     overdueOverride: debt.overdueOverride ?? null,
+    overdueMonths: debt.overdueMonths ?? null,
     sourceRow: debt.sourceRow,
     sortOrder: debt.sortOrder,
   }));
@@ -264,6 +272,7 @@ function statePayload(model, extra = {}) {
     household: model.household,
     settings: model.settings,
     manualPayments: model.manualPayments,
+    cycleHistory: model.cycleHistory || [],
     // Viaja con el estado para que save() lo adopte sin una llamada extra.
     undo: undoHistory.info(),
     ...extra,
@@ -482,6 +491,7 @@ export const clientApi = {
         settlementDeadline: null,
         decision: null,
         overdueOverride: null,
+        overdueMonths: null,
         sourceRow,
         sortOrder,
       });
@@ -519,6 +529,7 @@ export const clientApi = {
       if ("settlementDeadline" in body) debt.settlementDeadline = optionalDate(body.settlementDeadline);
       if ("decision" in body) debt.decision = optionalText(body.decision);
       if ("overdueOverride" in body) debt.overdueOverride = optionalNumber(body.overdueOverride);
+      if ("overdueMonths" in body) debt.overdueMonths = optionalMonths(body.overdueMonths);
     }));
   },
 
@@ -1015,6 +1026,17 @@ export const clientApi = {
         transferLeg: null,
       });
     }));
+  },
+
+  batchAccount(expected,accountId){
+    return Promise.resolve(mutate(model=>{
+      const inverse=assignBatch(model,expected,accountId);
+      return statePayload(model,{inverse});
+    }));
+  },
+
+  changeCycle(source,id,before,after,month) {
+    return Promise.resolve(mutate(model=>recordCycle(model,source,id,before,after,month)));
   },
 
   patchTxn(id, body = {}) {

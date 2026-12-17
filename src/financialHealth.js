@@ -46,12 +46,12 @@ export function auditPanel(state) {
     if (count) entries.push({count,label,href,detail});
   }
   const duplicates = findDuplicates(rows);
-  issue(duplicates.length,"Posibles duplicados","#/ayuda",duplicates.slice(0,3).map(([a,b])=>a.name+" #"+a.id+" / #"+b.id).join(" · "));
-  issue(state.accounts.withoutAccount,"Movimientos sin cuenta","#/mes","Comprueba el saldo inicial.");
+  issue(duplicates.length,"Posibles duplicados","#/detalle#duplicados",duplicates.slice(0,3).map(([a,b])=>a.name+" #"+a.id+" / #"+b.id).join(" · "));
+  issue(state.accounts.withoutAccount,"Movimientos sin cuenta","#/detalle#sin-cuenta","Comprueba el saldo inicial.");
   const future = rows.filter(t=>t.date>state.today && t.amount!=null && t.accountId!=null);
   issue(future.length,"Movimientos futuros ya incluidos en saldos","#/cuentas","Usa el saldo conciliado de hoy.");
   const broken = rows.filter(t=>t.amount!=null && !t.date);
-  issue(broken.length,"Movimientos sin fecha","#/mes","No se pueden ubicar en el calendario.");
+  issue(broken.length,"Movimientos sin fecha","#/detalle#sin-fecha","No se pueden ubicar en el calendario.");
   const missing = state.debts.rows.filter(d=>d.currentBalance==null || (d.currentBalance>0 && (d.apr==null || !(d.minPayment>0) || !d.dueDay)));
   issue(missing.length,"Pasivos incompletos","#/deudas",missing.map(d=>d.name).join(" · "));
   const fixed = state.budget.fijo.lines.filter(l=>!l.dueDay || !(l.monthlyAmount>0));
@@ -62,3 +62,4 @@ export function auditPanel(state) {
   issue(state.kpis.emergencyFund==null ? 1:0,"Fondo sin registrar","#/detalle","Registra el saldo disponible del fondo.");
   return entries;
 }
+

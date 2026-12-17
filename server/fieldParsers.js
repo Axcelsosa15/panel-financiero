@@ -57,3 +57,17 @@ export function optionalDay(value, fail) {
   if (!Number.isInteger(day) || day < 1 || day > 31) fail("El día tiene que estar entre 1 y 31");
   return day;
 }
+
+/**
+ * Meses de atraso: entero 0–600 (50 años). No acepta decimales: «2.5 meses
+ * atrasado» no existe como dato, se redondea al ciclo vencido.
+ * @param {(message: string) => never} fail
+ */
+export function optionalMonths(value, fail) {
+  if (isEmpty(value)) return null;
+  const months = Number(value);
+  if (!Number.isInteger(months) || months < 0 || months > 600) {
+    fail("Los meses atrasados tienen que ser un entero entre 0 y 600");
+  }
+  return months;
+}
