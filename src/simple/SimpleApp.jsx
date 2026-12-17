@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import LoadingSkeleton from "../LoadingSkeleton";
+import Cheque from "./Cheque";
 import Futuro from "./Futuro";
 import GastoRapido from "./GastoRapido";
 import Hoy from "./Hoy";
@@ -90,6 +91,8 @@ export default function SimpleApp({
     body = state ? <SemanaPlan key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
   } else if (current?.tab?.id === "mes" && /^\/mes\/\d+\/dia\/\d{4}-\d{2}-\d{2}$/.test(current.legacy || "")) {
     body = state ? <DiaPlan key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
+  } else if (current?.tab?.id === "cheque" && current.legacy === "/cheque") {
+    body = state ? <Cheque state={state} /> : null;
   } else if (current?.legacy) {
     body = (
       <div className="s-legacy" onClick={keepInFrame}>

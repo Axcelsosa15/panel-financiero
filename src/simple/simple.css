@@ -1333,3 +1333,33 @@
   .simple .s-legacy .tower-head h1 { font-size: 1.2rem; }
   .simple .s-legacy .pw-toolbar { justify-content: flex-start; }
 }
+
+/* ── Cheque con el diseño nuevo ── */
+.s-cheque-hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.simple .s-cheque-hero .s-ghost { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.3); color: #fff; }
+.s-cheque-lines { display: grid; gap: 4px; margin: 0; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.18); }
+.s-cheque-lines div { display: flex; justify-content: space-between; gap: 12px; }
+.s-cheque-lines dt { opacity: 0.85; min-width: 0; }
+.s-cheque-lines dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.simple .s-cheque-warn { margin-bottom: 0; }
+.simple .s-cheque-warn a { color: inherit !important; text-decoration: underline; }
+.s-cheque-groups { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.s-cheque-group { display: grid; gap: 10px; align-content: start; margin: 0; padding: 12px 14px 14px; border: 1px solid var(--s-line); border-radius: 14px; background: #fafbf7; min-width: 0; }
+.s-cheque-group legend { padding: 0 6px; font-weight: 700; font-size: 0.85rem; color: var(--s-green-2); }
+.simple .s-cheque-group input { width: 100%; min-width: 0; }
+.simple .s-cheque .s-seg { flex-wrap: wrap; }
+.simple .s-cheque .s-seg button { font-variant-numeric: tabular-nums; }
+.s-cheque-events { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 420px; overflow-y: auto; }
+.s-cheque-events li { border: 1px solid var(--s-line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 3px; }
+.s-cheque-event-head,
+.s-cheque-event-line { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.s-cheque-event-line { color: var(--s-muted); font-size: 0.9rem; }
+.s-cheque-event-line span:last-child { white-space: nowrap; }
+.s-cheque-event-line.is-in { color: var(--s-good); }
+.s-cheque-events .is-low { color: var(--s-bad); }
+.s-cheque-tools { display: grid; gap: 10px; }
+.simple .s-cheque .s-legacy-inline .pay-box { border: 0; padding: 0; background: transparent; box-shadow: none; }
+.simple .s-cheque .s-legacy-inline h2 { font-size: 1.05rem; color: var(--s-ink); margin: 0 0 8px; }
+@media (max-width: 760px) {
+  .s-cheque-lines div { font-size: 0.92rem; }
+}

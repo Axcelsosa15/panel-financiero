@@ -282,7 +282,7 @@ try {
 
   // Las pestañas viejas: cada panel es una tarjeta y sus funciones siguen ahí.
   const viejas = [
-    ["/plan/movimientos", "movimientos"], ["/plan/pasivos", "pasivos"], ["/plan/cheque", "cheque"],
+    ["/plan/movimientos", "movimientos"], ["/plan/pasivos", "pasivos"],
     ["/metas/anual", "anual"], ["/patrimonio", "cuentas"], ["/patrimonio/balance", "balance"],
     ["/patrimonio/capital", "capital"], ["/patrimonio/fondeo", "fondeo"],
   ];
@@ -302,6 +302,27 @@ try {
     await p.screenshot({ path: `qa-screenshots/50-vieja-${name}.png`, fullPage: true });
   }
 
+  // Cheque es nativo: primero lo que puedes gastar y recuerda tu cheque en este navegador.
+  await p.goto(`${base}/plan/cheque`);
+  const chequeHero = p.getByRole("region", { name: "Disponible hasta el cobro" });
+  await chequeHero.waitFor();
+  assert.equal(await p.locator(".s-legacy .pw-panel").count(), 0, "Cheque ya no usa el marco viejo");
+  const plan = p.getByRole("region", { name: "Plan semanal" });
+  await plan.getByLabel("Cheque neto habitual").fill("500");
+  await plan.getByLabel("Gastos hasta cobrar").fill("100");
+  await plan.getByLabel("Gastos por semana después").fill("200");
+  await p.getByRole("region", { name: "Proyección de liquidez" }).waitFor();
+  await p.getByRole("region", { name: "Comparador de deudas" }).waitFor();
+  await p.getByRole("region", { name: "Fondo de emergencia" }).waitFor();
+  await p.getByRole("region", { name: "Auditoría de datos" }).waitFor();
+  assert.match(await chequeHero.locator(".s-hero-number").innerText(), /\$/, "el disponible sale en dólares");
+  await noOverflow(p, "/plan/cheque");
+  await p.screenshot({ path: "qa-screenshots/52-cheque.png", fullPage: true });
+  await p.reload();
+  assert.equal(await p.getByRole("region", { name: "Plan semanal" }).getByLabel("Cheque neto habitual").inputValue(), "500", "el cheque se recuerda");
+  await p.getByRole("button", { name: "Restablecer escenario" }).click();
+  assert.equal(await p.getByRole("region", { name: "Plan semanal" }).getByLabel("Cheque neto habitual").inputValue(), "", "restablecer vuelve a empezar");
+
   // El panel completo sigue en #/panorama.
   await p.goto(`${base}/panorama`);
   await p.getByRole("heading", { name: "Panorama", exact: true }).waitFor();
@@ -319,11 +340,19 @@ try {
     await m.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
     await noOverflow(m, route);
   }
-  for (const route of ["/plan/movimientos", "/plan/cheque", "/patrimonio/balance"]) {
+  for (const route of ["/plan/movimientos", "/patrimonio/balance"]) {
     await m.goto(`${base}${route}`);
     await m.locator(".s-legacy .pw-panel").first().waitFor();
     await m.screenshot({ path: `qa-screenshots/51-vieja-movil${route.replaceAll("/", "-")}.png`, fullPage: true });
   }
+  await m.goto(`${base}/plan/cheque`);
+  const mPlan = m.getByRole("region", { name: "Plan semanal" });
+  await mPlan.getByLabel("Cheque neto habitual").fill("500");
+  await mPlan.getByLabel("Gastos hasta cobrar").fill("100");
+  await mPlan.getByLabel("Gastos por semana después").fill("200");
+  await m.getByRole("region", { name: "Proyección de liquidez" }).waitFor();
+  await noOverflow(m, "/plan/cheque con datos");
+  await m.screenshot({ path: "qa-screenshots/53-cheque-movil.png", fullPage: true });
   await m.goto(`${base}/hoy`);
   await m.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   assert.ok(await m.getByRole("navigation", { name: "Flujos (abajo)" }).isVisible(), "barra inferior en móvil");
