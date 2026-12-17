@@ -1,3 +1,4 @@
+import { partsFor, applyCredit } from "../server/installments.js";
 import {
   allocateNamedPayments,
   asDate,
@@ -96,6 +97,12 @@ function obligations(state) {
       warnings.push(d.name || "Deuda sin nombre");
       continue;
     }
+    if (d.plan && partsFor(d.plan, state.today.slice(0,7))) {
+      const day = d.dueDay || 1;
+      bills.push({ key: "deuda:" + d.id, name: d.name, day, week: d.week,
+        date: state.today, amount: cents(d.minPayment), kind: "deuda", plan: d.plan });
+      continue;
+    }
     if (d.overdue && (d.overdueAmount == null || d.overdueAmount > 0)) {
       const overdueAmt = d.overdueAmount == null ? d.minPayment : d.overdueAmount;
       if (overdueAmt > 0) {
@@ -116,7 +123,7 @@ function obligations(state) {
     }
     bills.push({
       key: `debt:${d.id}`,
-      name: d.name,
+      name: d.name, plan: d.plan,
       date: d.nextDue,
       day: d.dueDay,
       amount: cents(d.minPayment),
@@ -127,6 +134,12 @@ function obligations(state) {
   for (const line of state.budget.fijo.lines) {
     if (debts.has(line.name)) {
       warnings.push(line.name + " (también en Pasivos, se excluye el fijo)");
+      continue;
+    }
+    if (line.plan && partsFor(line.plan, state.today.slice(0,7))) {
+      const day = line.dueDay || 1;
+      bills.push({ key: "fijo:" + line.id, name: line.name, day, week: line.week,
+        date: state.today, amount: cents(line.monthlyAmount), kind: "fijo", plan: line.plan });
       continue;
     }
     if (!(line.monthlyAmount > 0) || !line.name) {
@@ -170,7 +183,7 @@ function obligations(state) {
     }
     fixed.set(key, {
       key: `fijo:${line.id ?? key}`,
-      name: line.name,
+      name: line.name, plan: line.plan,
       date: line.nextDue,
       day: line.dueDay,
       week: line.week,
@@ -227,7 +240,7 @@ function expandBillSlots(bills) {
       );
       const date = isoDate(due);
       slots.push({
-        key: `${bill.key}|${date}`,
+        key: `${bill.key}|${date}`, parts: partsFor(bill.plan,date.slice(0,7)),
         name: bill.name,
         date,
         day: bill.day,
@@ -281,10 +294,13 @@ export function planPaycheck(state, input) {
   const events = new Map();
   for (const slot of slots) {
     const paid = cents(paidMap.get(slot.key) || 0);
-    const cost = Math.max(0, slot.cents - paid);
-    if (!cost) continue;
-    if (!events.has(slot.date)) events.set(slot.date, []);
-    events.get(slot.date).push({ name: slot.name, amount: cost });
+    const parts = slot.parts || [{ date: slot.date, amount: slot.amount }];
+    for (const part of applyCredit(parts, dollars(paid))) {
+      const date = part.date < state.today ? state.today : part.date;
+      if (!part.remaining) continue;
+      if (!events.has(date)) events.set(date, []);
+      events.get(date).push({ name: slot.name, amount: cents(part.remaining) });
+    }
   }
 
   let balance = cash - essentials - extra;

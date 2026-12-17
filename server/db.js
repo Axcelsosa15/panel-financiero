@@ -202,6 +202,8 @@ function migrateSchema(db) {
   const budgetCols = new Set(db.prepare("PRAGMA table_info(budget_line)").all().map((column) => column.name));
   if (!budgetCols.has("week")) db.exec("ALTER TABLE budget_line ADD COLUMN week INTEGER");
   const debtCols = new Set(db.prepare("PRAGMA table_info(debt)").all().map((column) => column.name));
+  if (!debtCols.has("plan")) db.exec("ALTER TABLE debt ADD COLUMN plan TEXT");
+  if (!budgetCols.has("plan")) db.exec("ALTER TABLE budget_line ADD COLUMN plan TEXT");
   if (!debtCols.has("overdue_override")) db.exec("ALTER TABLE debt ADD COLUMN overdue_override REAL");
   if (!debtCols.has("overdue_months")) db.exec("ALTER TABLE debt ADD COLUMN overdue_months INTEGER");
 }
@@ -282,15 +284,15 @@ export function loadModel(db, householdId = 1) {
     categories: db.prepare("SELECT id, grp, name, sort_order AS sortOrder FROM category WHERE household_id = ? ORDER BY sort_order, id").all(householdId).map((row) => ({
       id: row.id, group: row.grp, name: row.name, sortOrder: row.sortOrder,
     })),
-    debts: db.prepare(`SELECT id, name, debt_type AS debtType, original_balance AS originalBalance,
+    debts: db.prepare(`SELECT id, plan, name, debt_type AS debtType, original_balance AS originalBalance,
       current_balance AS currentBalance, apr, min_payment AS minPayment, due_day AS dueDay, status, notes,
       in_collection AS inCollection, collector, collection_date AS collectionDate, settlement_offer AS settlementOffer,
       settlement_deadline AS settlementDeadline, decision, overdue_override AS overdueOverride,
       overdue_months AS overdueMonths, source_row AS sourceRow, sort_order AS sortOrder
-      FROM debt WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
-    budgetLines: db.prepare(`SELECT id, grp AS grp, name, monthly_amount AS monthlyAmount, due_day AS dueDay, week, sort_order AS sortOrder
+      FROM debt WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row, plan: JSON.parse(row.plan) })),
+    budgetLines: db.prepare(`SELECT id, plan, grp AS grp, name, monthly_amount AS monthlyAmount, due_day AS dueDay, week, sort_order AS sortOrder
       FROM budget_line WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({
-      id: row.id, group: row.grp, name: row.name, monthlyAmount: row.monthlyAmount, dueDay: row.dueDay,
+      id: row.id, plan: JSON.parse(row.plan), group: row.grp, name: row.name, monthlyAmount: row.monthlyAmount, dueDay: row.dueDay,
       week: row.week == null ? null : Number(row.week), sortOrder: row.sortOrder,
     })),
     months: db.prepare(`SELECT id, label, year, month, kind, sort_order AS sortOrder FROM month WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
@@ -394,10 +396,12 @@ export function replaceModel(db, model, householdId = 1) {
       );
     }
 
+    for (const debt of model.debts) if (debt.plan) db.prepare("UPDATE debt SET plan=? WHERE id=?").run(JSON.stringify(debt.plan), debt.id);
     const insertBudget = db.prepare(`INSERT INTO budget_line (id, household_id, grp, name, monthly_amount, due_day, week, sort_order)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const line of model.budgetLines) {
       insertBudget.run(line.id, hid, line.group, line.name, line.monthlyAmount, line.dueDay, line.week ?? null, line.sortOrder);
+      if (line.plan) db.prepare("UPDATE budget_line SET plan=? WHERE id=?").run(JSON.stringify(line.plan), line.id);
     }
 
     const insertMonth = db.prepare(`INSERT INTO month (id, household_id, label, year, month, kind, sort_order)

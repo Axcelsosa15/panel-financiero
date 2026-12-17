@@ -84,3 +84,36 @@ if (failures.length) {
   process.exit(1);
 }
 console.log("\nPróximos pagos entry checks passed");
+
+{
+  const { default: assert } = await import("node:assert/strict");
+  const { validatePlan, partsFor, applyCredit } = await import("./installments.js");
+  const { compute } = await import("./finance.js");
+  const { initialData } = await import("./initial.js");
+  const { seedToModel } = await import("../src/clientStore.js");
+  const { planPaycheck, paycheckDefaults } = await import("../src/paycheck.js");
+  const today = new Date(2026,11,17);
+  const fixture = seedToModel(initialData(today));
+  const parts = [{date:"2026-12-31",amount:50},{date:"2026-12-16",amount:50.01}];
+  const plan = validatePlan({repeat:true,parts},100.01);
+  assert.throws(()=>validatePlan({parts},99));
+  assert.throws(()=>validatePlan({parts:[{date:"2026-02-29",amount:1}]},1));
+  assert.throws(()=>validatePlan({parts:[parts[0],{date:"2027-01-01",amount:50.01}]},100.01));
+  assert.equal(partsFor(plan,"2027-02")[1].date,"2027-02-28");
+  assert.equal(partsFor({...plan,repeat:false},"2027-01"),null);
+  assert.deepEqual(applyCredit(plan.parts,60).map(p=>p.remaining),[0,40.01]);
+  fixture.settings.windowDays=15;
+  fixture.budgetLines=[{id:1,group:"fijo",name:"Renta",monthlyAmount:100.01,dueDay:31,plan}];
+  fixture.accounts=[{id:1,kind:"banco",name:"Banco",openingBalance:300}];
+  fixture.txns=[{id:1,monthId:fixture.months[0].id,date:"2026-12-16",name:"Renta",section:"fijo",accountId:1,amount:25,week:3}];
+  const state=compute(fixture,today);
+  assert.equal(state.upcoming.sumAll,75.01);
+  assert.equal(state.upcoming.sum7,25.01);
+  assert.equal(state.upcoming.rows.length,2);
+  const flow=planPaycheck(state,{...paycheckDefaults(state),payday:"2026-12-18",net:"500",essentials:"0",weekly:"0",floor:"0"});
+  assert.equal(flow.due,25.01);
+  fixture.debts=[{id:2,name:"Renta",currentBalance:500,minPayment:100.01,dueDay:31,plan}];
+  fixture.txns[0].section="deuda";
+  assert.equal(compute(fixture,today).upcoming.sumAll,75.01);
+  console.log("PASS cuotas, fechas, abonos y reserva semanal");
+}

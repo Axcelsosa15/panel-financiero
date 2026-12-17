@@ -4,6 +4,7 @@
  * First visit / reset → empty household (categories + 12 plan months).
  * Personal workbook goldens live in server/seed-data.json for SQLite tests only.
  */
+import { validatePlan } from "../server/installments.js";
 import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 import { normalizeImportModel } from "../server/importModel.js";
@@ -495,6 +496,7 @@ export const clientApi = {
       if ("currentBalance" in body) debt.currentBalance = optionalNumber(body.currentBalance);
       if ("apr" in body) debt.apr = assertApr(optionalNumber(body.apr), fail);
       if ("minPayment" in body) debt.minPayment = optionalNumber(body.minPayment);
+      debt.plan = validatePlan("plan" in body ? body.plan : debt.plan, debt.minPayment, fail);
       if ("dueDay" in body) debt.dueDay = optionalDay(body.dueDay);
       if ("status" in body) debt.status = optionalText(body.status);
       if ("notes" in body) debt.notes = optionalText(body.notes);
@@ -578,6 +580,7 @@ export const clientApi = {
         group,
         name,
         monthlyAmount: optionalNumber(body.monthlyAmount),
+        plan: group === "fijo" ? validatePlan(body.plan, optionalNumber(body.monthlyAmount), fail) : null,
         dueDay: group === "fijo" ? optionalDay(body.dueDay) : null,
         week,
         sortOrder,
@@ -603,6 +606,7 @@ export const clientApi = {
       }
       line.name = name;
       if ("monthlyAmount" in body) line.monthlyAmount = optionalNumber(body.monthlyAmount);
+      if (line.group === "fijo") line.plan = validatePlan("plan" in body ? body.plan : line.plan, line.monthlyAmount, fail);
       if (line.group === "fijo" && "dueDay" in body) line.dueDay = optionalDay(body.dueDay);
       if ("week" in body) line.week = week;
     }));
