@@ -4,8 +4,9 @@ Fecha: 17 dic 2026 · Rama base: `claude/rediseno-simple` (PR #86, borrador)
 
 ## La regla que manda
 
-Más funciones sí, pero **nunca más de 5 pestañas por flujo** y **una sola acción principal por pantalla**.
-Lo que se usa poco vive en **Herramientas**. Si una pantalla necesita explicación, está mal diseñada.
+**No se elimina ninguna función ni pestaña** (pedido de Axcel, 17 dic). Todo se reorganiza y recibe el diseño nuevo.
+Cada flujo muestra **hasta 6 pestañas** con desplazamiento lateral, y cada pantalla tiene **una sola acción principal**.
+Las rutas viejas siguen funcionando para siempre (redirigen a su lugar nuevo).
 
 ## Lo que ya existe (se reusa, no se reescribe)
 
@@ -27,13 +28,42 @@ Eso permite abrirlas **dentro** del diseño nuevo sin reescribirlas. Esa es la c
 
 | Flujo | Pestañas |
 |---|---|
-| **Hoy** (diario de conducta) | Resumen · Anotar · Cierre · Patrones · Retos |
-| **Plan** (presupuesto y deudas) | Mes · Movimientos · Deudas · Cheque · Pagos fijos |
-| **Metas** | Metas · Fondo de emergencia · Próximos · Ideas sin fecha · Patrimonio |
-| **Herramientas** (menú aparte) | Anual · Simulador · Etapas · Categorías · Ajustes · Guía · Panel clásico |
+| **Hoy** (diario de conducta) | Resumen · Anotar · Cierre · Rutina · Patrones · Retos |
+| **Plan** (presupuesto y deudas) | Mes (con Semana y Día dentro) · Movimientos · Presupuesto · Pasivos · Cheque · Pagos fijos |
+| **Metas** | Metas · Fondo de emergencia · Próximos · Ideas sin fecha · Anual |
+| **Patrimonio** | Cuentas · Balance · Capital · Fondeo |
+| **Herramientas** (menú aparte) | Panorama · Simulador · Etapas · Categorías · Ajustes · Guía |
 
-En el teléfono: barra inferior Hoy · Plan · [+] · Metas, y Herramientas en el logo/menú.
-Las pestañas de cada flujo se desplazan de lado si no caben (con indicador), nunca se cortan.
+En el teléfono: barra inferior Hoy · Plan · [+] · Metas · Más (Patrimonio y Herramientas).
+Las pestañas se desplazan de lado si no caben (con indicador), nunca se cortan.
+
+### Dónde queda cada pantalla actual (ninguna se pierde)
+
+| Hoy en el menú | Ruta | Lugar nuevo |
+|---|---|---|
+| Panorama | /panorama | Herramientas › Panorama |
+| Movimientos | /detalle | Plan › Movimientos |
+| Mes (+ Semana, Día) | /mes… | Plan › Mes |
+| Presupuesto | /presupuesto | Plan › Presupuesto |
+| Próximos | /proximos | Metas › Próximos |
+| Anual | /anual | Metas › Anual |
+| Cheque | /cheque | Plan › Cheque |
+| Cuentas | /cuentas | Patrimonio › Cuentas |
+| Pasivos | /deudas | Plan › Pasivos |
+| Balance | /balance | Patrimonio › Balance |
+| Capital | /equity | Patrimonio › Capital |
+| Fondeo | /prop-firms | Patrimonio › Fondeo |
+| Etapas | /etapas | Herramientas › Etapas |
+| Guía | /ayuda | Herramientas › Guía |
+| Simulador | /simulador | Herramientas › Simulador |
+| Categorías | /categorias | Herramientas › Categorías |
+| Ajustes | /ajustes | Herramientas › Ajustes |
+| Hoy, Anotar, Cierre (nuevo) | /hoy… | Hoy |
+| Organizar, Pendientes (nuevo) | /organizar… | Plan › Mes y Movimientos |
+| Futuro, Apartar, Ideas (nuevo) | /futuro… | Metas |
+| Rutina (nuevo) | /rutina | Hoy › Rutina |
+
+Una prueba automática (`verify-mapa.js`, fase 1) recorre esta tabla: cada ruta vieja abre su pantalla dentro del diseño nuevo.
 
 ## Fase 0: antes de tocar nada (sin código)
 
@@ -48,17 +78,18 @@ Las pestañas de cada flujo se desplazan de lado si no caben (con indicador), nu
 **Meta:** una sola app. Nada se borra, todo se encuentra.
 
 - Renombrar Organizar → **Plan** y Futuro → **Metas** (rutas nuevas `/plan/*`, `/metas/*`; las viejas `/organizar/*` y `/futuro/*` redirigen).
-- Pestañas nuevas que **envuelven páginas viejas** dentro del diseño nuevo:
-  - Plan/Mes → `Mes.jsx` · Plan/Movimientos → `Detalle.jsx` · Plan/Deudas → `Deudas.jsx` · Plan/Cheque → `Paycheck.jsx`
-  - Metas/Patrimonio → `Balance.jsx` (con enlaces a Cuentas, Capital y Fondeo)
-- Menú **Herramientas**: Anual, Simulador, Etapas, Categorías, Ajustes, Guía y "Panel clásico" (`/panorama`).
+- Pestañas nuevas que **envuelven páginas viejas** dentro del diseño nuevo, siguiendo la tabla "Dónde queda cada pantalla actual":
+  - Plan → `Mes.jsx`, `Detalle.jsx`, `Presupuesto.jsx`, `Deudas.jsx`, `Paycheck.jsx`
+  - Metas → `Proximos.jsx`, `Anual.jsx` (Metas y Fondo de emergencia llegan en la fase 3)
+  - Patrimonio (flujo nuevo) → `Cuentas.jsx`, `Balance.jsx`, `Equity.jsx`, `PropFirms.jsx`
+- Menú **Herramientas**: Panorama, Simulador, Etapas, Categorías, Ajustes y Guía.
 - Rutas viejas (`/mes`, `/deudas`, `/cheque`, etc.) siguen abriendo lo mismo, pero dentro del marco nuevo.
 - Estilos: las páginas viejas se pintan dentro de `.simple .legacy`, con un CSS puente que solo ajusta fondo, tipografía y márgenes. No se toca `styles.css`.
 
 **Archivos:** `src/simple/routes.js`, `SimpleApp.jsx`, `simple.css`, `src/App.jsx` (decidir modo por ruta), `navGroups.js`, `commandItems.js`.
-**Pruebas:** ampliar `verify-simple-browser.mjs` (cada ruta nueva abre, sin desborde a 390 px, sin errores); `verify-panel-browser.mjs` sigue pasando con las rutas viejas.
+**Pruebas:** nuevo `verify-mapa.js` (las 17 rutas del menú actual y Semana/Día abren dentro del marco nuevo); ampliar `verify-simple-browser.mjs` (cada ruta nueva abre, sin desborde a 390 px, sin errores); `verify-panel-browser.mjs` sigue pasando con las rutas viejas.
 **Riesgo:** estilos viejos que se cuelan (tablas de 560 px en el teléfono). Mitigación: la prueba de desborde ya existe y dice qué elemento se sale.
-**Terminado cuando:** puedes llegar a cualquier función desde Hoy/Plan/Metas/Herramientas sin ver el menú lateral viejo.
+**Terminado cuando:** puedes llegar a cualquier función desde Hoy/Plan/Metas/Patrimonio/Herramientas sin ver el menú lateral viejo.
 
 ## Fase 2: Plan con cara nueva (riesgo medio)
 
@@ -91,11 +122,11 @@ Las pestañas de cada flujo se desplazan de lado si no caben (con indicador), nu
 **Pruebas:** nueva `verify-conducta.js`; el flujo de 48 h en el navegador con reloj fijo.
 **Riesgo:** mostrar patrones con muy pocos datos engaña. Mitigación: no mostrar patrones con menos de 14 días de diario.
 
-## Fase 5: limpieza (solo con tu sí)
+## Fase 5: pulido visual (sin borrar nada)
 
-- Quitar el menú lateral viejo y el "Panel clásico".
-- Unir páginas repetidas (Semana y Día dentro de Mes).
-- Borrar CSS que ya no se usa.
+- Pasar el diseño nuevo (tarjetas, tipografía, colores) pantalla por pantalla a las que solo tienen el puente de la fase 1.
+- Semana y Día se quedan como vistas dentro de Mes; no se borran.
+- Solo se quita CSS que ninguna pantalla usa, comprobado por las pruebas. Ninguna función ni pestaña se retira.
 
 ## Reglas para tener menos problemas
 
