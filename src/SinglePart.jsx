@@ -16,7 +16,7 @@ export default function SinglePart({row,item,save}) {
       const plan=revisePart(item.plan,row.index,{date,note},debt?item.minPayment:item.monthlyAmount);
       if(!confirm(row.name+" · "+row.date+" → "+date+" · Solo esta cuota. ¿Guardar?")) return;
       setBusy(true);
-      await save(()=>debt?api.patchDebt(item.id,{plan}):api.patchBudget(item.id,{plan}));
+      await save(()=>api.changeCycle?api.changeCycle(row.source,item.id,item.plan,plan,month):debt?api.patchDebt(item.id,{plan}):api.patchBudget(item.id,{plan}));
     } catch(e){setError(e.message)} finally {setBusy(false)}
   }
   return <details><summary>Solo esta cuota</summary>

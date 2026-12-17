@@ -1,3 +1,4 @@
+import {recordCycle} from "./cycleHistory.js";
 /**
  * Client-side model + CRUD for GitHub Pages (static hosting).
  * Same finance math as the Node server; persists in localStorage.
@@ -249,6 +250,7 @@ function statePayload(model, extra = {}) {
     household: model.household,
     settings: model.settings,
     manualPayments: model.manualPayments,
+    cycleHistory: model.cycleHistory || [],
     // Viaja con el estado para que save() lo adopte sin una llamada extra.
     undo: undoHistory.info(),
     ...extra,
@@ -1002,6 +1004,10 @@ export const clientApi = {
     }));
   },
 
+  changeCycle(source,id,before,after,month) {
+    return Promise.resolve(mutate(model=>recordCycle(model,source,id,before,after,month)));
+  },
+
   patchTxn(id, body = {}) {
     return Promise.resolve(mutate((model) => {
       const txn = model.txns.find((row) => row.id === Number(id));
@@ -1083,3 +1089,4 @@ export const clientApi = {
     }));
   },
 };
+
