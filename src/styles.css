@@ -3411,6 +3411,17 @@ kbd.kbd {
   background: transparent;
   border-bottom-color: color-mix(in srgb, var(--warning) 55%, transparent);
 }
+/* Fondeo: chips de estado que filtran, aviso de pagos que no cuentan y total. */
+.pf-filter button.traffic-chip { cursor: pointer; min-height: 32px; }
+.pf-filter button.traffic-chip[aria-pressed="true"] { color: var(--ink); border-bottom-color: currentColor; }
+.propfirms-tower .pf-pending { display: grid; gap: 6px; max-width: none; margin: var(--rhythm, 12px) 0 0; padding: 8px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.propfirms-tower .pf-pending p { margin: 0; }
+.propfirms-tower .pf-pending ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.propfirms-tower .pf-pending li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.propfirms-tower .pf-age { display: block; font-size: 0.78rem; margin-top: 2px; }
+.propfirms-tower td.pf-pos { color: var(--positive); }
+.propfirms-tower td.pf-neg { color: var(--negative); }
+.propfirms-tower tr.table-total td { font-weight: 700; border-top: 1px solid var(--line, rgba(0, 0, 0, 0.12)); }
 .deudas-tower .guard-hint,
 .mes-tower .guard-hint {
   margin: 0 0 var(--rhythm);
