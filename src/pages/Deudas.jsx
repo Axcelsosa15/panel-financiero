@@ -8,15 +8,15 @@ import { doubleCountConfirmMessage } from "../../server/validation.js";
 
 const COL_CREDITORS = [
   { id: 'name', label: 'Acreedor', width: 188, required: true, pin: 'start' },
-  { id: 'balance', label: 'Balance', width: 126 },
-  { id: 'apr', label: 'APR %', width: 94 },
-  { id: 'min', label: 'Mínimo', width: 114 },
+  { id: 'balance', label: 'Balance', width: 114 },
+  { id: 'apr', label: 'APR %', width: 88 },
+  { id: 'min', label: 'Mínimo', width: 100 },
   { id: 'day', label: 'Día', width: 88 },
-  { id: 'month', label: 'Este mes', width: 115 },
-  { id: 'paid', label: 'Pagado', width: 115 },
-  { id: 'status', label: 'Estado', width: 134 },
-  { id: 'overdue', label: 'Dinero atrasado', width: 155 },
-  { id: 'actions', label: 'Acciones', width: 98, required: true, pin: 'end' },
+  { id: 'month', label: 'Este mes', width: 100 },
+  { id: 'paid', label: 'Pagado', width: 100 },
+  { id: 'status', label: 'Estado', width: 108 },
+  { id: 'overdue', label: 'Dinero atrasado', width: 136 },
+  { id: 'actions', label: 'Acciones', width: 88, required: true, pin: 'end' },
 ];
 const COL_MANUAL_PAYMENTS = [
   { id: 'name', label: 'Deuda', width: 200, required: true, pin: 'start' },
