@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
 import { money } from "../format";
@@ -29,6 +30,8 @@ export default function PropFirms({ state, save }) {
         <p className="sub tower-brief">Evaluaciones · fuera del flujo</p>
       </header>
 
+      <PanelWorkspace page="fondeo" title="Distribución de paneles">
+        <WorkspacePanel id="metrics" label="Resumen de fondeo" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Resumen fondeo">
         <article className="ops-cell">
           <div className="ops-label">Gastado</div>
@@ -58,7 +61,8 @@ export default function PropFirms({ state, save }) {
         <span className="traffic-chip traffic-ok">Pagada {props.pagada}</span>
         <span className={`traffic-chip ${props.quemada ? "traffic-warn" : ""}`}>Quemada {props.quemada}</span>
       </section>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="create" label="Nueva evaluación" minSpan={6}>
       <h2>Nueva evaluación</h2>
       <form
         className="add-form"
@@ -89,7 +93,8 @@ export default function PropFirms({ state, save }) {
         </select>
         <button type="submit">Agregar</button>
       </form>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="evaluations" label="Evaluaciones" minSpan={6}>
       <h2>Evaluaciones</h2>
       {props.rows.length === 0 ? (
         <EmptyState
@@ -181,7 +186,8 @@ export default function PropFirms({ state, save }) {
           </table>
         </div>
       )}
-
+        </WorkspacePanel>
+      </PanelWorkspace>
     </main>
   );
 }
