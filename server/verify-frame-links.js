@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { CLASSIC_ATTR, applyFrameLinks, frameHref } from "../src/simple/frameLinks.js";
 import { allSimplePaths, simpleRoute } from "../src/simple/routes.js";
+import { classicHref } from "../src/simple/links.js";
 
 /** Ancla de mentira con lo justo que mira frameLinks.js. */
 function anchor(href, { dataset = {}, target = "" } = {}) {
@@ -120,5 +121,52 @@ for (const file of readdirSync(dir).filter((name) => name.endsWith(".jsx"))) {
 }
 assert.ok(salidas >= 5, `esperaba al menos 5 salidas marcadas, encontré ${salidas}`);
 console.log(`ok  las ${salidas} salidas al panel clásico llevan su marca`);
+
+/* --- el panel clásico no debe enlazar a pantallas que solo sirve el marco --- */
+
+// Un enlace escrito en código que pinta el panel clásico y que apunta a una
+// ruta del marco expulsa al usuario al diseño nuevo sin avisar — el reflejo de
+// la fuga que arregla este archivo. Si esa pantalla tiene equivalente clásico,
+// hay que escribir la ruta vieja: funciona en el panel y el marco la reescribe
+// sola. Pasó de verdad en LiquidityTimeline, que tenía dos enlaces pegados, uno
+// al panel («Revisar vencimientos») y otro al marco («Revisar previstos»).
+//
+// Estas tres son saltos al diseño nuevo a propósito, porque esas pantallas no
+// existen en el panel clásico; lo dice su propio texto.
+const SALTOS_DELIBERADOS = new Map([
+  ["#/", "el logo del panel: «volver al modo simple»"],
+  ["#/hoy/anotar", "Hoy › Anotar solo existe en el diseño nuevo"],
+  ["#/mas", "Más (sincronizar móvil y computadora) solo existe en el diseño nuevo"],
+]);
+
+function jsxDe(dir) {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".jsx"))
+    .map((entry) => [entry.name, readFileSync(new URL(entry.name, dir), "utf8")]);
+}
+
+const clasico = [
+  ...jsxDe(new URL("../src/", import.meta.url)).map(([name, body]) => [`src/${name}`, body]),
+  ...jsxDe(new URL("../src/pages/", import.meta.url)).map(([name, body]) => [`src/pages/${name}`, body]),
+];
+assert.ok(clasico.length > 20, `esperaba los .jsx del panel clásico, encontré ${clasico.length}`);
+
+let revisados = 0;
+for (const [file, source] of clasico) {
+  for (const match of source.matchAll(/href="(#\/[^"]*)"/g)) {
+    const href = match[1];
+    if (SALTOS_DELIBERADOS.has(href)) continue;
+    const path = href.slice(1).split("#")[0];
+    const target = simpleRoute(path);
+    assert.ok(
+      !target,
+      `${file}: «${href}» es una ruta del marco, así que desde el panel clásico expulsa al diseño nuevo.\n`
+      + `    Escribe «${classicHref(target)}»: funciona en el panel y el marco la reescribe sola.\n`
+      + "    Si el salto es a propósito, añádelo a SALTOS_DELIBERADOS con su motivo.",
+    );
+    revisados += 1;
+  }
+}
+console.log(`ok  ${revisados} enlaces del panel clásico se quedan en el panel clásico`);
 
 console.log("Frame link checks passed.");
