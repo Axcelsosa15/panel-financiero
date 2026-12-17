@@ -83,6 +83,7 @@ try {
   await p.getByRole("button", { name: "+ Planear gasto" }).click();
   await p.getByLabel("¿Qué vas a pagar?").fill("Seguro QA");
   await p.getByLabel("Monto").fill("300");
+  await p.getByLabel("Fecha (opcional)").fill(`${today.slice(0, 8)}28`);
   await p.getByRole("button", { name: "Guardar plan" }).click();
   await p.getByText("Seguro QA").first().waitFor();
   await p.goto(`${base}/futuro/apartar`);
