@@ -144,6 +144,37 @@ Desde Guía se descarga Excel o JSON, y se puede **importar** un JSON del mismo 
 
 **Copia de `data/panel.db`:** en el runtime local (Node/SQLite), detén la app y copia el archivo `data/panel.db` a un sitio seguro. Eso respalda el hogar completo; el JSON exportado es la alternativa portable (también en Pages / localStorage).
 
+### La cabecera: presupuesto de alto y de controles
+
+La barra superior es sticky y sale en todas las pantallas, así que lo que se le
+añade se le quita al contenido para siempre. Había llegado a seis controles
+—cuatro de ellos ajustes de la propia interfaz— y al **25% de la pantalla de un
+móvil** antes de enseñar un solo dato.
+
+| | antes | ahora |
+|---|---|---|
+| Alto (móvil 390px, 3 cifras) | 213px | **163px** |
+| Alto (móvil, 1 cifra) | 213px | **128px** |
+| Controles visibles arriba | 6 | **3** |
+
+Tres reglas, y `server/verify-topshell-browser.mjs` (en CI) falla si se rompen:
+
+- **Arriba solo va lo que es trabajo**: «+ Nuevo» y «Buscar». Densidad, panel
+  superior y personalizar son ajustes de la vista y viven en el menú `⋯`. El
+  botón «Listo» sí vuelve a la barra en modo edición: es un estado del que hay
+  que poder salir de un toque.
+- **Nada se dice dos veces.** La migaja ya no repite el grupo de navegación
+  («Flujo», «Patrimonio»): lo dicen el antetítulo de la página y el menú. La
+  página sí se queda, porque la cabecera es sticky y el `<h1>` se va al hacer
+  scroll.
+- **Una cifra sin valor no se pinta.** Las baldosas que valían «—» costaban
+  ~130px sin decir nada. `$0` sí se muestra: cero es un dato.
+
+En móvil la barra es **una sola fila** (marca, «+ Nuevo», Buscar, `⋯`) y las
+cifras van en una línea cada una, sin su pie. La rejilla de cuatro columnas a
+todo el ancho que había en `workspace.css` se hizo para los cuatro botones
+viejos y obligaba a una segunda fila medio vacía.
+
 ### Desplazamiento de un mes cargado
 
 Un mes con 360 movimientos es un documento de ~60.000px en escritorio y
@@ -240,3 +271,55 @@ Guía corta de integración: [docs/panel-coordination.md](docs/panel-coordinatio
 ## Privacidad / Privacy
 
 El seed público en Pages es un snapshot de demostración del libro (no un hogar vacío). Los cambios quedan solo en el navegador del visitante. La API Node local no lleva auth: no la expongas en internet abierta.
+
+## Meses de atraso en una deuda
+
+El ciclo de pago solo mira el mes en curso. Por sí solo nunca puede decir que
+una deuda lleva cuatro meses sin pagarse: como mucho marca «vencido hace 11
+días» y cobra **un** mínimo. El dato que falta lo pone la persona en la columna
+**Meses atraso** de Pasivos:
+
+| Valor | Qué hace |
+| --- | --- |
+| vacío | manda el ciclo: vencido = 1 mes |
+| `N ≥ 1` | manda sobre el ciclo, y vale **aunque la deuda no tenga día de pago** |
+| `0` | «al día», sin tener que registrar el pago |
+
+El monto atrasado pasa a ser `mínimo × meses − lo pagado en el ciclo`. El ajuste
+manual de **Dinero atrasado** sigue ganando a ese cálculo, y una deuda saldada
+(balance ≤ 0) nunca cobra atraso aunque queden meses apuntados.
+
+El semáforo y la fila de totales muestran el peor atraso de la cartera, y el
+plan de Cheque avisa con los meses en vez de con la fecha del ciclo.
+
+`npm run test:overdue` fija el cálculo en los dos runtimes; la suite de
+navegador `server/verify-overdue-browser.mjs` fija que la columna sea editable
+aunque el ciclo no marque atraso (si no, no habría forma de apuntar un atraso
+viejo).
+
+## Registrar un pago de una deuda
+
+Cada acreedor tiene un botón **Pagar** en Pasivos. La decisión que importa ahí
+no es el botón, es **dónde escribe**: el proyecto ya tenía dos sitios donde
+cabe un pago, y usar los dos a la vez es justo lo que el motor marca como
+`doubleCountRisk`.
+
+| Camino | A dónde llega |
+| --- | --- |
+| Movimiento del libro, sección «deuda» | Mes, Día, Pagado, Estado, el ciclo que decide el atraso, el flujo del mes, el plan de Cheque y el saldo de la cuenta que elijas |
+| Pago suelto | solo al total pagado de la deuda |
+
+El botón escribe **un** movimiento del libro, que es el camino que llega a
+todas partes, y nada más. Además baja los meses de atraso por mínimos enteros
+cubiertos (pagar $600 con un mínimo de $150 baja cuatro meses), porque si no,
+la deuda seguiría diciendo «4 meses atrasado» después de ponerse al día.
+
+Lo que **no** hace: tocar el balance de la deuda. Ese campo lo llevas tú y el
+panel ya calcula el «balance después» restando lo pagado; decrementarlo aquí lo
+contaría dos veces.
+
+Si la fecha que eliges no tiene mes en el libro, el guardado se bloquea con un
+aviso en vez de caer a ciegas en el mes activo.
+
+`npm run test:pago` fija las reglas; `server/verify-pago-browser.mjs` fija en
+CI que un pago deje un solo movimiento y que aparezca en Mes.

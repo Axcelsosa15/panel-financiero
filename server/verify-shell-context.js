@@ -50,6 +50,18 @@ check("patrimonio free label", patrimonio[1].value, "Jun-2029");
 const empty = shellStripStats("/", null);
 check("no state empty strip", empty, []);
 
+// Una baldosa que vale «—» no dice nada y aun así se comía ~130px de pantalla
+// en un móvil, justo encima del contenido.
+const sinDatos = {
+  activeMonth: { id: 12, label: "Dic-2026" },
+  dashboard: { flow: 0, due15: 0, due15Count: 0, totalBalance: 0 },
+};
+const filtradas = shellStripStats("/", sinDatos);
+check("sin flujo no hay baldosa de flujo", filtradas.some((s) => s.id === "flow"), false);
+check("sin pagos no hay baldosa de pagos", filtradas.some((s) => s.id === "due"), false);
+check("deuda en cero sí se muestra ($0 es un dato)", filtradas.some((s) => s.id === "debt"), true);
+check("ninguna baldosa vale «—»", filtradas.every((s) => s.value !== "—"), true);
+
 if (failures.length) {
   console.error("FAIL shell-context\n" + failures.join("\n"));
   process.exit(1);

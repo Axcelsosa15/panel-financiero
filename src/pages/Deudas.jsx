@@ -1,5 +1,6 @@
 import "./pasivos.css";
 import { PlanButton } from "../PaymentPlan";
+import PagarButton from "../PagoDeuda";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
@@ -18,8 +19,9 @@ const COL_CREDITORS = [
   { id: 'month', label: 'Este mes', width: 88 },
   { id: 'paid', label: 'Pagado', width: 88 },
   { id: 'status', label: 'Estado', width: 96 },
+  { id: 'months', label: 'Meses atraso', width: 104 },
   { id: 'overdue', label: 'Atrasado', width: 112 },
-  { id: 'actions', label: 'Cuotas', width: 96, required: true, pin: 'end' },
+  { id: 'actions', label: 'Acciones', width: 168, required: true, pin: 'end' },
 ];
 const COL_MANUAL_PAYMENTS = [
   { id: 'name', label: 'Deuda', width: 200, required: true, pin: 'start' },
@@ -45,6 +47,25 @@ function namePaidInMes(state, name) {
   return false;
 }
 
+/** Cuántos meses lleva sin pagarse. Editable siempre: el ciclo solo ve un mes. */
+function MesesAtrasoCell({ debt, save }) {
+  const saldada = debt.currentBalance != null && debt.currentBalance <= 0;
+  return (
+    <span className="deudas-dinero-atrasado">
+      <Edit
+        kind="number"
+        label={`Meses atrasados de ${debt.name}`}
+        placeholder={saldada ? "—" : "0"}
+        value={debt.overdueMonths}
+        onSave={(value) => save(() => api.patchDebt(debt.id, { overdueMonths: value }))}
+      />
+      {debt.overdueMonths == null && debt.monthsOverdue ? (
+        <span className="deudas-dinero-dias muted">ciclo</span>
+      ) : null}
+    </span>
+  );
+}
+
 /** Primary: monto atrasado editable (override). Days stay secondary. */
 function DineroAtrasadoCell({ debt, save }) {
   if (!debt.overdue) {
@@ -59,7 +80,9 @@ function DineroAtrasadoCell({ debt, save }) {
         value={debt.overdueAmount}
         onSave={(value) => save(() => api.patchDebt(debt.id, { overdueOverride: value }))}
       />
-      {debt.daysOverdue != null ? (
+      {debt.monthsOverdue > 1 ? (
+        <span className="deudas-dinero-dias muted">{debt.monthsOverdue} meses</span>
+      ) : debt.daysOverdue != null ? (
         <span className="deudas-dinero-dias muted">{debt.daysOverdue} d</span>
       ) : null}
     </span>
@@ -82,6 +105,7 @@ function CreditorDetail({ debt, save }) {
       {debt.overdue && (
         <p className="credit-alert">
           Venció el {fecha(debt.cycleDue)} · {debt.daysOverdue ?? "—"} días de atraso ·
+          {debt.monthsOverdue > 1 ? ` ${debt.monthsOverdue} meses sin pagar ·` : ""}
           {" "}Abonado en el ciclo {money(debt.paidInCycle)}
           {debt.overdueOverride != null ? " · Atraso ajustado manualmente" : ""}
         </p>
@@ -212,7 +236,7 @@ export default function Deudas({ state, save }) {
             <div><dt>Saldo total</dt><dd>{money(debts.totalBalance)}</dd></div>
             <div><dt>Mínimos al mes</dt><dd>{money(debts.totalMin)}</dd></div>
             <div><dt>Pagado este mes</dt><dd>{money(debts.paymentThisMonth)}</dd></div>
-            <div className={traffic.overdue ? "caution-text" : ""}><dt>Atrasado · {traffic.overdue}</dt><dd>{money(debts.overdueTotal)}</dd></div>
+            <div className={traffic.overdue ? "caution-text" : ""}><dt>Atrasado · {traffic.overdue}{debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}</dt><dd>{money(debts.overdueTotal)}</dd></div>
           </dl>
         </WorkspacePanel>
         <WorkspacePanel id="creditors" label="Acreedores" minSpan={6}>
@@ -316,6 +340,9 @@ export default function Deudas({ state, save }) {
                 >
                   {debt.overdue ? "Atrasado" : statusText(debt.paymentStatus)}
                 </td>
+                <td data-col="months" className="num" data-label="Meses atraso">
+                  <MesesAtrasoCell debt={debt} save={save} />
+                </td>
                 <td data-col="overdue"
                   className="num"
                   data-label="Dinero atrasado"
@@ -324,6 +351,7 @@ export default function Deudas({ state, save }) {
                   <DineroAtrasadoCell debt={debt} save={save} />
                 </td>
                 <td data-col="actions" data-label="">
+                  <PagarButton debt={debt} state={state} save={save} />
                   <PlanButton item={debt} source="deuda" today={state.today} save={save}>
                     {debt.plan ? "Editar cuotas" : "Dividir"}
                   </PlanButton>
@@ -347,6 +375,13 @@ export default function Deudas({ state, save }) {
               <td data-col="month" className="num" data-label="Este mes">{money(debts.paymentThisMonth)}</td>
               <td data-col="paid" className="num" data-label="Pagado">{money(debts.totalPaid)}</td>
               <td data-col="status" data-label=""></td>
+              <td data-col="months" className="num" data-label="Meses atraso">
+                {debts.overdueMonthsMax ? (
+                  <span className="caution-text">{debts.overdueMonthsMax} máx.</span>
+                ) : (
+                  <span className="muted">—</span>
+                )}
+              </td>
               <td data-col="overdue" className="num" data-label="Dinero atrasado">
                 {debts.overdueCount ? (
                   <span className="deudas-dinero-atrasado">

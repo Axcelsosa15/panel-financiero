@@ -23,6 +23,7 @@ import {
   optionalNumber as parseOptionalNumber,
   optionalDate as parseOptionalDate,
   optionalDay as parseOptionalDay,
+  optionalMonths as parseOptionalMonths,
   optionalText,
 } from "../server/fieldParsers.js";
 import {
@@ -51,6 +52,10 @@ function optionalDate(value) {
 
 function optionalDay(value) {
   return parseOptionalDay(value, fail);
+}
+
+function optionalMonths(value) {
+  return parseOptionalMonths(value, fail);
 }
 
 function nextId(rows) {
@@ -95,6 +100,7 @@ export function seedToModel(data) {
     settlementDeadline: debt.settlementDeadline ?? null,
     decision: debt.decision ?? null,
     overdueOverride: debt.overdueOverride ?? null,
+    overdueMonths: debt.overdueMonths ?? null,
     sourceRow: debt.sourceRow,
     sortOrder: debt.sortOrder,
   }));
@@ -470,6 +476,7 @@ export const clientApi = {
         settlementDeadline: null,
         decision: null,
         overdueOverride: null,
+        overdueMonths: null,
         sourceRow,
         sortOrder,
       });
@@ -507,6 +514,7 @@ export const clientApi = {
       if ("settlementDeadline" in body) debt.settlementDeadline = optionalDate(body.settlementDeadline);
       if ("decision" in body) debt.decision = optionalText(body.decision);
       if ("overdueOverride" in body) debt.overdueOverride = optionalNumber(body.overdueOverride);
+      if ("overdueMonths" in body) debt.overdueMonths = optionalMonths(body.overdueMonths);
     }));
   },
 

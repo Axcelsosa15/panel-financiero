@@ -147,7 +147,9 @@ table { font-variant-numeric: tabular-nums lining-nums; }
 .density-compact .nav a { font-size: .83rem; }
 @media (max-width: 700px) {
   .app-main .tower-head h1, .app-main h1 { font-size: 1.65rem; }
-  .shell-stat + .shell-stat { padding-inline-start: 7px; }
+  /* La tira fluye en varias líneas en el móvil: un borde al inicio de la
+     segunda línea queda colgando sin nada que separar. El hueco ya separa. */
+  .shell-stat + .shell-stat { border-inline-start: 0; padding-inline-start: 0; }
   .shell-stat-label, .shell-stat-hint { font-size: .73rem; }
   .shell-stat-value { font-size: .91rem; }
   .ops-cell, .resumen-hub .pw-panel[data-panel="kpis"] .ops-cell { padding: 12px 10px; min-height: 92px; }
