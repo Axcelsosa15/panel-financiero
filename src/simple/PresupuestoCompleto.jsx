@@ -109,7 +109,7 @@ export default function PresupuestoCompleto({ state, save, route }) {
         );
       })}
 
-      <a className="s-link" href="#/presupuesto">Vista clásica con paneles movibles →</a>
+      <a className="s-link" href="#/presupuesto" data-salir-del-marco="">Vista clásica con paneles movibles →</a>
     </div>
   );
 }

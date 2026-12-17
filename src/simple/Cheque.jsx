@@ -98,20 +98,8 @@ export default function Cheque({ state, save }) {
   const rows = plan.timeline?.filter((row) => Date.parse(row.date) - Date.parse(state.today) < days * 86400000) || [];
   const heroLabel = shortage ? "Falta para cubrir el plan" : incomplete ? "Margen provisional" : "Disponible para gastar";
 
-  /** Los enlaces de las piezas viejas (auditoría, fondo, comparador) abren su pestaña nueva. */
-  function keepInFrame(event) {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = event.target.closest?.(".s-legacy-inline a[href^='#/']");
-    if (!link || link.target) return;
-    const href = link.getAttribute("href");
-    const mapped = toSimpleHref(href);
-    if (mapped === href) return;
-    event.preventDefault();
-    window.location.hash = mapped.slice(1);
-  }
-
   return (
-    <div className="s-stack s-cheque" onClick={keepInFrame}>
+    <div className="s-stack s-cheque">
       {plan.error ? (
         <section className="s-hero is-compact" aria-label="Disponible hasta el cobro">
           <p className="s-eyebrow">Disponible hasta el cobro</p>
@@ -269,7 +257,7 @@ export default function Cheque({ state, save }) {
       </section>
 
       <p className="s-muted s-week-foot">
-        <a className="s-link" href="#/cheque">Vista clásica con paneles movibles →</a>
+        <a className="s-link" href="#/cheque" data-salir-del-marco="">Vista clásica con paneles movibles →</a>
       </p>
     </div>
   );
