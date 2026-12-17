@@ -1,6 +1,7 @@
 /**
  * Unit checks for named color palettes + CSS token application.
  */
+import "./verify-ajustes.js";
 import {
   COLOR_PALETTES,
   contrastRatio,
