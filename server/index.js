@@ -3,7 +3,18 @@ import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openDb, loadModel, replaceModel, tx, HOUSEHOLD_ID } from "./db.js";
+import { openDb, loadModel, replaceModel, tx, writePlans, writeJournal, HOUSEHOLD_ID } from "./db.js";
+import {
+  addPlan,
+  markPlanPaid,
+  planPayment,
+  removeJournal,
+  removePlan,
+  setAsidePlan,
+  unlinkDeletedTxns,
+  updatePlan,
+  upsertJournal,
+} from "./plansJournal.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
 import { buildWorkbook } from "./export.js";
 import { normalizeImportModel } from "./importModel.js";
@@ -852,6 +863,88 @@ app.delete("/api/txns/:id", (req, res) => {
   } else {
     db.prepare("DELETE FROM txn WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   }
+  sendState(req, res);
+});
+
+/*
+ * Gastos planeados y cierre del día (modo simple). Las reglas viven en
+ * plansJournal.js para que el runtime del navegador aplique exactamente las
+ * mismas; aquí solo se carga, se aplica y se reescribe la tabla.
+ */
+function currentPlans() {
+  const model = loadModel(db);
+  return unlinkDeletedTxns(model.plans, model.txns.map((txn) => txn.id));
+}
+
+function savePlans(plans) {
+  tx(db, () => {
+    db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writePlans(db, plans, HOUSEHOLD_ID);
+  });
+}
+
+function saveJournal(entries) {
+  tx(db, () => {
+    db.prepare("DELETE FROM journal WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writeJournal(db, entries, HOUSEHOLD_ID);
+  });
+}
+
+app.post("/api/plans", (req, res) => {
+  savePlans(addPlan(currentPlans(), req.body || {}, fail));
+  sendState(req, res);
+});
+
+app.patch("/api/plans/:id", (req, res) => {
+  savePlans(updatePlan(currentPlans(), req.params.id, req.body || {}, fail));
+  sendState(req, res);
+});
+
+app.post("/api/plans/:id/aside", (req, res) => {
+  savePlans(setAsidePlan(currentPlans(), req.params.id, req.body?.amount, fail));
+  sendState(req, res);
+});
+
+app.delete("/api/plans/:id", (req, res) => {
+  const plans = currentPlans();
+  const next = removePlan(plans, req.params.id, (message) => fail(message, 404));
+  recordUndo("plan");
+  savePlans(next);
+  sendState(req, res);
+});
+
+app.post("/api/plans/:id/pay", (req, res) => {
+  const plans = currentPlans();
+  const { plan, txn } = planPayment(plans, req.params.id, req.body || {}, fail);
+  const [year, monthNumber] = txn.date.split("-").map(Number);
+  const month = db.prepare(`SELECT id, year, month FROM month WHERE household_id = ? AND year = ? AND month = ?
+    ORDER BY CASE kind WHEN 'plan' THEN 0 ELSE 1 END, id LIMIT 1`).get(HOUSEHOLD_ID, year, monthNumber);
+  if (!month) fail("No hay un mes creado para esa fecha. Créalo primero en el panel completo.");
+  const accountId = optionalAccountId(req.body?.accountId);
+  const week = weekOf(asDate(txn.date), month.year, month.month) || 1;
+  tx(db, () => {
+    const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = ?")
+      .get(month.id, week, txn.section).n;
+    const result = db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?, NULL, NULL)`).run(
+      HOUSEHOLD_ID, month.id, week, txn.section, txn.name, txn.date, txn.amount, txn.notes, sort, accountId,
+    );
+    const next = markPlanPaid(plans, plan.id, Number(result.lastInsertRowid), txn.date);
+    db.prepare("DELETE FROM plan WHERE household_id = ?").run(HOUSEHOLD_ID);
+    writePlans(db, next, HOUSEHOLD_ID);
+  });
+  sendState(req, res);
+});
+
+app.put("/api/journal", (req, res) => {
+  saveJournal(upsertJournal(loadModel(db).journal, req.body || {}, fail));
+  sendState(req, res);
+});
+
+app.delete("/api/journal/:date", (req, res) => {
+  const next = removeJournal(loadModel(db).journal, req.params.date, (message) => fail(message, 404));
+  recordUndo("journal");
+  saveJournal(next);
   sendState(req, res);
 });
 

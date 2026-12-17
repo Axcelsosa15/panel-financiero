@@ -84,7 +84,7 @@ const items = buildCommandItems({
   shellCollapsed: false,
   sideCollapsed: false,
 });
-check("has resumen", items.some((item) => item.id === "nav:/"), true);
+check("has resumen", items.some((item) => item.id === "nav:/panorama"), true);
 check("has hoy", items.some((item) => item.id === "ledger:hoy"), true);
 check("has semana 2", items.some((item) => item.id === "ledger:semana-2"), true);
 check("has budget week", items.some((item) => item.id === "budget:semana-2"), true);

@@ -193,6 +193,27 @@ function migrateSchema(db) {
       notes TEXT,
       sort_order INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS plan (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      amount REAL,
+      due_date TEXT,
+      saved REAL,
+      section TEXT NOT NULL,
+      category TEXT,
+      notes TEXT,
+      paid_txn_id INTEGER,
+      paid_date TEXT,
+      sort_order INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS journal (
+      id INTEGER PRIMARY KEY,
+      household_id INTEGER NOT NULL,
+      entry_date TEXT NOT NULL,
+      mood TEXT,
+      note TEXT
+    );
   `);
   const invCols = new Set(db.prepare("PRAGMA table_info(investment)").all().map((column) => column.name));
   if (!invCols.has("investment_account_id")) {
@@ -314,6 +335,11 @@ export function loadModel(db, householdId = 1) {
       FROM txn WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
     manualPayments: db.prepare(`SELECT id, debt_name AS debtName, pay_date AS date, amount, notes, sort_order AS sortOrder
       FROM manual_payment WHERE household_id = ?`).all(householdId).map((row) => ({ ...row })),
+    plans: db.prepare(`SELECT id, name, amount, due_date AS dueDate, saved, section, category, notes,
+      paid_txn_id AS paidTxnId, paid_date AS paidDate, sort_order AS sortOrder
+      FROM plan WHERE household_id = ? ORDER BY sort_order, id`).all(householdId).map((row) => ({ ...row })),
+    journal: db.prepare(`SELECT id, entry_date AS date, mood, note
+      FROM journal WHERE household_id = ? ORDER BY entry_date`).all(householdId).map((row) => ({ ...row })),
   };
 }
 
@@ -347,6 +373,8 @@ export function replaceModel(db, model, householdId = 1) {
     for (const table of [
       "txn",
       "manual_payment",
+      "plan",
+      "journal",
       "budget_line",
       "category",
       "debt",
@@ -472,11 +500,29 @@ export function replaceModel(db, model, householdId = 1) {
       insertPay.run(payment.id, hid, payment.debtName, payment.date, payment.amount, payment.notes, payment.sortOrder);
     }
 
+    writePlans(db, model.plans || [], hid);
+    writeJournal(db, model.journal || [], hid);
+
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
   }
+}
+
+/** Inserta los gastos planeados (las filas del hogar ya deben estar borradas). */
+export function writePlans(db, plans, hid = 1) {
+  const insert = db.prepare(`INSERT INTO plan (id, household_id, name, amount, due_date, saved, section, category, notes,
+    paid_txn_id, paid_date, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  for (const plan of plans) {
+    insert.run(plan.id, hid, plan.name, plan.amount ?? null, plan.dueDate ?? null, plan.saved ?? null, plan.section,
+      plan.category ?? null, plan.notes ?? null, plan.paidTxnId ?? null, plan.paidDate ?? null, plan.sortOrder);
+  }
+}
+
+export function writeJournal(db, entries, hid = 1) {
+  const insert = db.prepare("INSERT INTO journal (id, household_id, entry_date, mood, note) VALUES (?, ?, ?, ?, ?)");
+  for (const entry of entries) insert.run(entry.id, hid, entry.date, entry.mood ?? null, entry.note ?? null);
 }
 
 export const HOUSEHOLD_ID = 1;

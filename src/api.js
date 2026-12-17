@@ -77,6 +77,13 @@ const serverApi = {
   createPayment: (body) => request("/api/payments", { method: "POST", body }),
   patchPayment: (id, body) => request(`/api/payments/${id}`, { method: "PATCH", body }),
   deletePayment: (id) => request(`/api/payments/${id}`, { method: "DELETE" }),
+  createPlan: (body) => request("/api/plans", { method: "POST", body }),
+  patchPlan: (id, body) => request(`/api/plans/${id}`, { method: "PATCH", body }),
+  setAsidePlan: (id, amount) => request(`/api/plans/${id}/aside`, { method: "POST", body: { amount } }),
+  payPlan: (id, body) => request(`/api/plans/${id}/pay`, { method: "POST", body }),
+  deletePlan: (id) => request(`/api/plans/${id}`, { method: "DELETE" }),
+  saveJournal: (body) => request("/api/journal", { method: "PUT", body }),
+  deleteJournal: (date) => request(`/api/journal/${date}`, { method: "DELETE" }),
 };
 
 export const api = useClientStore ? clientApi : serverApi;

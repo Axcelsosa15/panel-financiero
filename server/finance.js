@@ -1,4 +1,5 @@
 import { partsFor, applyCredit } from "./installments.js";
+import { buildJournal, buildPlans, unlinkDeletedTxns } from "./plansJournal.js";
 /**
  * Cálculos del panel, traducidos de las fórmulas del libro
  * Panel_Financiero (Dic-2026 v5). Las celdas vacías siguen vacías (null).
@@ -1294,6 +1295,9 @@ export function compute(model, todayInput) {
       cardPurchasePayoffRisks: cardRisks,
       transferPayoffRisks: transferRisks,
     },
+    // Modo simple: lo planeado nunca suma a los totales del mes (planeado no es pagado).
+    plans: buildPlans(unlinkDeletedTxns(model.plans || [], txns.map((txn) => txn.id)), today),
+    journal: buildJournal(model.journal || [], today),
     budget,
     budgetTotal,
     budgetSpent,

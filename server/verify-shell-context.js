@@ -10,7 +10,7 @@ function check(name, actual, expected) {
   else console.log(`ok  ${name}`);
 }
 
-check("group flujo resumen", shellGroup("/"), "flujo");
+check("group flujo resumen", shellGroup("/panorama"), "flujo");
 check("group flujo mes", shellGroup("/mes/3/semana/1"), "flujo");
 check("group patrimonio etapas", shellGroup("/etapas"), "patrimonio");
 check("group patrimonio balance", shellGroup("/balance"), "patrimonio");
@@ -38,7 +38,7 @@ check("context month", ctx.month, "Mar-2026");
 check("context household", ctx.household, "Casa Axcel");
 check("context groupTitle Flujo", ctx.groupTitle, "Flujo");
 
-const flujo = shellStripStats("/", state);
+const flujo = shellStripStats("/panorama", state);
 check("flujo strip length", flujo.length, 3);
 check("flujo first id", flujo[0].id, "flow");
 check("flujo has due", flujo.some((s) => s.id === "due"), true);
@@ -47,7 +47,7 @@ const patrimonio = shellStripStats("/deudas", state);
 check("patrimonio first id", patrimonio[0].id, "debt");
 check("patrimonio free label", patrimonio[1].value, "Jun-2029");
 
-const empty = shellStripStats("/", null);
+const empty = shellStripStats("/panorama", null);
 check("no state empty strip", empty, []);
 
 if (failures.length) {

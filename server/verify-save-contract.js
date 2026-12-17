@@ -86,6 +86,8 @@ const mutations = [
   ["createInvestmentGoal", () => clientApi.createInvestmentGoal({ name: "Meta", targetAmount: 1000 })],
   ["createSaving", () => clientApi.createSaving({ name: "Ahorro", balance: 20 })],
   ["createPayment", () => clientApi.createPayment({ debtName: "Deuda prueba", amount: 5, date: "2026-12-01" })],
+  ["createPlan", () => clientApi.createPlan({ name: "Plan prueba", amount: 100, dueDate: "2026-12-28" })],
+  ["saveJournal", () => clientApi.saveJournal({ date: "2026-12-16", mood: "planeado" })],
 ];
 
 for (const [name, run] of mutations) {
@@ -116,6 +118,14 @@ await check("los patch y delete devuelven un estado completo", async () => {
   const saving = (await clientApi.state()).savings.rows[0];
   assert.ok(isStatePayload(await clientApi.patchSaving(saving.id, { balance: 30 })));
   assert.ok(isStatePayload(await clientApi.deleteSaving(saving.id)));
+
+  const plan = (await clientApi.state()).plans.pending.find((row) => row.name === "Plan prueba");
+  assert.ok(plan, "falta el gasto planeado de prueba");
+  assert.ok(isStatePayload(await clientApi.patchPlan(plan.id, { notes: "x" })));
+  assert.ok(isStatePayload(await clientApi.setAsidePlan(plan.id, 20)));
+  assert.ok(isStatePayload(await clientApi.payPlan(plan.id, { date: "2026-12-16" })));
+  assert.ok(isStatePayload(await clientApi.deletePlan(plan.id)));
+  assert.ok(isStatePayload(await clientApi.deleteJournal("2026-12-16")));
 });
 
 // Respaldo / deshacer también pasan por save().

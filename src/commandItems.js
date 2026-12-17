@@ -62,11 +62,20 @@ export function buildCommandItems({
       id: `nav:${href}`,
       group: "Ir a",
       label,
-      hint: href === "/" ? "Panorama" : href.slice(1),
+      hint: href.slice(1),
       keywords,
       run: () => goHash(`#${href}`),
     });
   }
+
+  items.push({
+    id: "simple:hoy",
+    group: "Ir a",
+    label: "Modo simple (Hoy · Organizar · Futuro)",
+    hint: "hoy",
+    keywords: ["simple", "hoy", "organizar", "futuro", "rutina", "gasto rápido", "inicio"],
+    run: () => goHash("#/hoy"),
+  });
 
   const month = state?.activeMonth;
   const today = state?.today;

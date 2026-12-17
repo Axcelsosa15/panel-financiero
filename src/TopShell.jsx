@@ -24,7 +24,7 @@ export default function TopShell({
       <header className="topbar">
         <div className="brand-block">
           <div className="brand-row">
-          <a className="brand" href="#/" aria-label="Panel financiero — inicio">
+          <a className="brand" href="#/" aria-label="Panel financiero — volver al modo simple">
             <span className="brand-mark" aria-hidden="true">
               <span className="brand-mark-bar" />
               <span className="brand-mark-bar short" />

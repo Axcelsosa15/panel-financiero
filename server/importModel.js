@@ -6,6 +6,7 @@
 const STRATEGIES = new Set(["Avalancha", "Bola de nieve"]);
 
 import { validatePlan } from "./installments.js";
+import { normalizeJournalEntry, normalizePlan } from "./plansJournal.js";
 function fail(message) {
   const error = new Error(message);
   error.status = 400;
@@ -244,6 +245,12 @@ export function normalizeImportModel(raw) {
     };
   });
 
+  // Respaldos viejos no traen estas listas: entran vacías.
+  const plans = asArray(data.plans, "plans").map((row, index) => normalizePlan(asObject(row, "gasto planeado"), index))
+    .filter((plan) => plan.name);
+  const journal = asArray(data.journal, "journal").map((row, index) => normalizeJournalEntry(asObject(row, "cierre"), index))
+    .filter((entry) => entry.date);
+
   if (monthChoice !== "AUTO" && !months.some((month) => month.label === monthChoice && month.kind === "plan")) {
     fail("Ese mes no está en el plan");
   }
@@ -263,5 +270,7 @@ export function normalizeImportModel(raw) {
     savings,
     txns,
     manualPayments,
+    plans,
+    journal,
   };
 }

@@ -31,7 +31,7 @@ async function openPage(width, height) {
   await page.addInitScript(({ key, model }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
   }, { key, model });
-  await page.goto(base + "#/");
+  await page.goto(base + "#/panorama");
   await page.getByRole("heading", { name: "Panorama", exact: true }).waitFor();
   return { context, page, errors };
 }

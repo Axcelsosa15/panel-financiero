@@ -16,6 +16,8 @@ export function allHrefs() {
 
 function remapLegacyHref(href) {
   if (href === "/inversiones") return "/equity";
+  // Panorama dejó la raíz al modo simple (Hoy): las preferencias viejas lo traen como "/".
+  if (href === "/") return "/panorama";
   return href;
 }
 
