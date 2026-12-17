@@ -1,5 +1,6 @@
 import { api } from "../api";
 import EmptyState from "../EmptyState";
+import DashboardWorkspace from "../DashboardWorkspace";
 import { moneyWhole } from "../format";
 import {
   opsTone,
@@ -196,13 +197,13 @@ export default function Resumen({ state, save }) {
     <main className="tower resumen-tower resumen-hub">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Flujo · torre · hub</p>
           <h1>Panorama</h1>
-          <div className="month-row"><a href="#/cheque">Planificar Cheque →</a><a href="#/etapas">Plan financiero →</a></div>
+          <p className="sub tower-brief">Mes {label} · {state.today.split("-").reverse().join("/")}</p>
         </div>
-        <p className="sub tower-brief">
-          Mes {label} · hoy {state.today.split("-").reverse().join("/")}
-        </p>
+        <div className="panorama-header-actions">
+          <a className="workspace-button" href="#/etapas">Plan financiero</a>
+          <a className="workspace-button is-primary" href="#/cheque">Planificar cheque</a>
+        </div>
       </header>
 
       <div className="month-row">
@@ -231,7 +232,18 @@ export default function Resumen({ state, save }) {
         />
       ) : null}
 
-      <section className="room-board" aria-label="Estado de salas">
+      <DashboardWorkspace modules={{
+        kpis: (<section className="ops-strip ops-strip-compact" aria-label="Indicadores del hub">
+        {kpis.map((kpi) => (
+          <article key={kpi.id} className={`ops-cell ${opsTone(kpi.level)}`}>
+            <div className="ops-label">{kpi.label}</div>
+            <div className={`ops-value${kpi.valueSm ? " ops-value-sm" : ""}`}>{kpi.value}</div>
+            <div className="ops-meta">{kpi.meta}</div>
+          </article>
+        ))}
+      </section>),
+        rooms: (<section className="room-board" aria-label="Estado de salas">
+        <h2>Estado general</h2>
         {rooms.map((room) => (
           <article key={room.id} className="room-row">
             <div className="room-main">
@@ -246,20 +258,8 @@ export default function Resumen({ state, save }) {
             </div>
           </article>
         ))}
-      </section>
-
-      <section className="ops-strip ops-strip-compact" aria-label="Indicadores del hub">
-        {kpis.map((kpi) => (
-          <article key={kpi.id} className={`ops-cell ${opsTone(kpi.level)}`}>
-            <div className="ops-label">{kpi.label}</div>
-            <div className={`ops-value${kpi.valueSm ? " ops-value-sm" : ""}`}>{kpi.value}</div>
-            <div className="ops-meta">{kpi.meta}</div>
-          </article>
-        ))}
-      </section>
-
-      {!bare ? (
-        <section className="signal-board" aria-label="Señales de comportamiento">
+      </section>),
+        signals: bare ? null : (<section className="signal-board" aria-label="Señales de comportamiento">
           <h2 className="signal-board-title">Señales</h2>
           <ul className="signal-list">
             {signals.map((signal) => (
@@ -274,10 +274,8 @@ export default function Resumen({ state, save }) {
               </li>
             ))}
           </ul>
-        </section>
-      ) : null}
-
-      <section className="next-actions" aria-label="Próximas acciones">
+        </section>),
+        actions: (<section className="next-actions" aria-label="Próximas acciones">
         <h2 className="next-actions-title">Próximas acciones</h2>
         <ul className="next-actions-list">
           {nextActions.map((action) => (
@@ -287,7 +285,8 @@ export default function Resumen({ state, save }) {
             </li>
           ))}
         </ul>
-      </section>
+      </section>),
+      }} />
     </main>
   );
 }
