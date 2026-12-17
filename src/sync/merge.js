@@ -1,0 +1,128 @@
+/**
+ * Unión de tres vías del hogar: la base (lo último que ambos lados vieron en la
+ * nube), lo de este aparato y lo de la nube.
+ *
+ * Reglas, por cada lista con `id` (movimientos, planes, deudas…):
+ *  - Algo nuevo en un solo lado entra.
+ *  - Algo borrado en un lado y sin cambios en el otro se borra.
+ *  - Algo borrado en un lado pero cambiado en el otro se queda (no perder datos).
+ *  - Cambiado en un solo lado: gana el cambio. Cambiado en los dos: se unen los
+ *    campos y, si chocan, gana este aparato.
+ *  - Mismo id nuevo en los dos lados con datos distintos: entran los dos; el de
+ *    la nube recibe un id nuevo.
+ * Todo lo demás (ajustes, hogar) se une campo por campo con las mismas reglas.
+ */
+
+function isPlainObject(value) {
+  return value != null && typeof value === "object" && !Array.isArray(value);
+}
+
+export function sameValue(a, b) {
+  if (a === b) return true;
+  if (typeof a !== typeof b || a == null || b == null || typeof a !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) return false;
+    return a.every((item, index) => sameValue(item, b[index]));
+  }
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && sameValue(a[key], b[key]));
+}
+
+function isIdList(value) {
+  return Array.isArray(value) && value.length > 0 && value.every((item) => isPlainObject(item) && item.id != null);
+}
+
+function mergeValue(base, local, remote) {
+  if (sameValue(local, remote)) return local;
+  if (sameValue(local, base)) return remote;
+  if (sameValue(remote, base)) return local;
+  const lists = [base, local, remote].filter((value) => value !== undefined);
+  if (lists.length && lists.every((value) => Array.isArray(value)) && lists.some(isIdList)
+    && lists.every((value) => value.length === 0 || isIdList(value))) {
+    return mergeIdList(base || [], local || [], remote || []);
+  }
+  if (isPlainObject(local) && isPlainObject(remote)) {
+    return mergeObject(isPlainObject(base) ? base : {}, local, remote);
+  }
+  return local;
+}
+
+function mergeObject(base, local, remote) {
+  const out = {};
+  const keys = new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)]);
+  for (const key of keys) {
+    const inLocal = Object.prototype.hasOwnProperty.call(local, key);
+    const inRemote = Object.prototype.hasOwnProperty.call(remote, key);
+    if (!inLocal && !inRemote) continue;
+    if (!inRemote) {
+      // La nube lo quitó: se va solo si aquí no cambió.
+      if (Object.prototype.hasOwnProperty.call(base, key) && sameValue(local[key], base[key])) continue;
+      out[key] = local[key];
+      continue;
+    }
+    if (!inLocal) {
+      if (Object.prototype.hasOwnProperty.call(base, key) && sameValue(remote[key], base[key])) continue;
+      out[key] = remote[key];
+      continue;
+    }
+    out[key] = mergeValue(base[key], local[key], remote[key]);
+  }
+  return out;
+}
+
+function byId(list) {
+  const map = new Map();
+  for (const item of list) map.set(String(item.id), item);
+  return map;
+}
+
+function mergeIdList(base, local, remote) {
+  const baseMap = byId(base);
+  const localMap = byId(local);
+  const remoteMap = byId(remote);
+  const out = [];
+  const reId = [];
+  // Orden: el de este aparato, luego lo que solo trae la nube.
+  const order = [...localMap.keys(), ...[...remoteMap.keys()].filter((id) => !localMap.has(id))];
+  for (const id of order) {
+    const b = baseMap.get(id);
+    const l = localMap.get(id);
+    const r = remoteMap.get(id);
+    if (l && r) {
+      if (!b && !sameValue(l, r)) {
+        out.push(l);
+        reId.push(r);
+        continue;
+      }
+      out.push(mergeValue(b, l, r));
+    } else if (l) {
+      if (b && sameValue(l, b)) continue; // la nube lo borró
+      out.push(l);
+    } else if (r) {
+      if (b && sameValue(r, b)) continue; // este aparato lo borró
+      out.push(r);
+    }
+  }
+  if (reId.length) {
+    let max = out.reduce((top, item) => Math.max(top, Number(item.id) || 0), 0);
+    for (const item of reId) out.push({ ...item, id: ++max });
+  }
+  return out;
+}
+
+/**
+ * @param {object|null} base   lo último sincronizado (null si nunca)
+ * @param {object} local       este aparato
+ * @param {object} remote      la nube
+ */
+export function mergeModels(base, local, remote) {
+  return mergeObject(isPlainObject(base) ? base : {}, local, remote);
+}
+
+/** Cuántas cosas trae un hogar, para que la persona elija con números. */
+export function modelCounts(model) {
+  const count = (key) => (Array.isArray(model?.[key]) ? model[key].length : 0);
+  return { movimientos: count("txns"), planes: count("plans"), deudas: count("debts"), cuentas: count("accounts") };
+}

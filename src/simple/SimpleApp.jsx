@@ -8,6 +8,7 @@ import Organizar from "./Organizar";
 import Rutina from "./Rutina";
 import { FLOWS, FULL_VIEWS, hrefOf, simpleRoute } from "./routes.js";
 import { longDate } from "./simpleModel.js";
+import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import "./simple.css";
 
 const PAGES = { hoy: Hoy, plan: Organizar, metas: Futuro };
@@ -37,6 +38,8 @@ export default function SimpleApp({
   onRetry,
 }) {
   const current = simpleRoute(route);
+  const sync = useSyncStatus();
+  const syncText = syncLabel(sync);
   const [sheetOpen, setSheetOpen] = useState(false);
   const tabsRef = useRef(null);
 
@@ -155,6 +158,12 @@ export default function SimpleApp({
           <a href={hrefOf("/rutina")} aria-current={current?.tab?.id === "rutina" ? "page" : undefined}>Tu rutina</a>
           <span aria-hidden="true">·</span>
           <a href="#/panorama">Panel completo →</a>
+          {syncText ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <a href={hrefOf("/mas")} className={`s-sync-chip is-${sync.state}`}>{syncText}</a>
+            </>
+          ) : null}
         </footer>
       </div>
 

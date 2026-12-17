@@ -1,4 +1,6 @@
 import { FLOWS, TOOLS, hrefOf } from "./routes.js";
+import { isClientStore } from "../api.js";
+import SyncCard from "../sync/SyncCard.jsx";
 
 /**
  * «Más»: lo que no cabe en la barra de abajo del teléfono.
@@ -9,6 +11,7 @@ export default function Mas() {
   const patrimonio = FLOWS.find((flow) => flow.id === "patrimonio");
   return (
     <div className="s-stack">
+      {isClientStore ? <SyncCard/> : null}
       <section className="s-card" aria-labelledby="s-mas-patrimonio">
         <header className="s-card-head">
           <h2 id="s-mas-patrimonio">Patrimonio</h2>
