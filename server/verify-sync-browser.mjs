@@ -7,6 +7,8 @@
  *  4. Un aparato con datos propios elige: usar la nube (lo suyo queda en respaldo).
  *  5. Varias personas en un aparato: al cerrar sesión el panel se vacía, otra
  *     persona entra y ve solo lo suyo, y al volver la primera recupera lo suyo.
+ *  6. Errores de entrada: correo que ya tiene cuenta, contraseña equivocada,
+ *     y recuperar la contraseña con el enlace del correo.
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -25,10 +27,12 @@ const model = seedToModel(raw);
 const rows = new Map();
 const userId = "00000000-0000-0000-0000-0000000000aa";
 const users = new Map([["axcel@ejemplo.com", userId], ["maria@ejemplo.com", "00000000-0000-0000-0000-0000000000bb"]]);
+const passwords = new Map();
+const recoverRequests = [];
 const cors = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "*",
-  "access-control-allow-methods": "GET,POST,PATCH,OPTIONS",
+  "access-control-allow-methods": "GET,POST,PATCH,PUT,OPTIONS",
   "access-control-expose-headers": "*",
 };
 function json(route, status, body) {
@@ -45,9 +49,12 @@ async function fakeSupabase(route) {
   if (method === "OPTIONS") return route.fulfill({ status: 200, headers: cors, body: "" });
   if (url.pathname === "/auth/v1/token") {
     const body = JSON.parse(request.postData() || "{}");
-    const refresh = url.searchParams.get("grant_type") === "refresh_token";
-    if (!refresh && body.password !== "clave-de-prueba") return json(route, 400, { error: "invalid_grant", error_description: "Invalid login credentials", msg: "Invalid login credentials" });
-    const email = refresh ? [...users.keys()].find((mail) => `refresco-${users.get(mail)}` === body.refresh_token) : body.email;
+    const grant = url.searchParams.get("grant_type");
+    const refresh = grant === "refresh_token";
+    const pkce = grant === "pkce";
+    if (pkce && (body.auth_code !== "codigo-bueno" || !body.code_verifier)) return json(route, 400, { error_code: "flow_state_not_found", msg: "invalid flow state" });
+    if (!refresh && !pkce && body.password !== (passwords.get(body.email) || "clave-de-prueba")) return json(route, 400, { error: "invalid_grant", error_description: "Invalid login credentials", msg: "Invalid login credentials" });
+    const email = pkce ? recoverRequests.at(-1)?.email : refresh ? [...users.keys()].find((mail) => `refresco-${users.get(mail)}` === body.refresh_token) : body.email;
     const id = users.get(email);
     if (!id) return json(route, 400, { error: "invalid_grant", error_description: "Invalid login credentials", msg: "Invalid login credentials" });
     // El reloj de la página está fijo: la sesión vence muy lejos para no depender de él.
@@ -55,6 +62,23 @@ async function fakeSupabase(route) {
       access_token: "token-falso", token_type: "bearer", expires_in: 3600 * 24 * 365, expires_at: 4102444800, refresh_token: `refresco-${id}`,
       user: { id, aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
     });
+  }
+  if (url.pathname === "/auth/v1/signup") {
+    const body = JSON.parse(request.postData() || "{}");
+    // Como Supabase: un correo repetido no da error, da un usuario sin identidades.
+    if (users.has(body.email)) return json(route, 200, { id: "otro-id", aud: "authenticated", role: "", email: body.email, identities: [], app_metadata: {}, user_metadata: {} });
+    return json(route, 422, { error_code: "signup_disabled", msg: "Signups not allowed for this instance" });
+  }
+  if (url.pathname === "/auth/v1/recover") {
+    const body = JSON.parse(request.postData() || "{}");
+    recoverRequests.push({ email: body.email, redirectTo: url.searchParams.get("redirect_to"), challenge: body.code_challenge });
+    return json(route, 200, {});
+  }
+  if (url.pathname === "/auth/v1/user" && method === "PUT") {
+    const body = JSON.parse(request.postData() || "{}");
+    const email = recoverRequests.at(-1)?.email;
+    passwords.set(email, body.password);
+    return json(route, 200, { id: users.get(email), aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: {} });
   }
   if (url.pathname === "/auth/v1/logout") return route.fulfill({ status: 204, headers: cors, body: "" });
   if (url.pathname === "/rest/v1/panel_state") {
@@ -194,7 +218,47 @@ try {
   await pc.page.getByText("$7.25", { exact: true }).first().waitFor({ timeout: 15000 });
   assert.ok(!maria45.test(await localModel(pc.page)), "Axcel no ve lo de María");
 
-  for (const item of [pc, phone, other]) assert.deepEqual(item.errors, []);
+  // 6. Errores de entrada en un aparato nuevo.
+  const fresh = await device(390, 844, null);
+  await fresh.page.goto(`${base}/hoy`);
+  let form = fresh.page.getByRole("form", { name: "Entrar" });
+  await form.getByRole("button", { name: "¿Primera vez? Crear cuenta" }).click();
+  form = fresh.page.getByRole("form", { name: "Crear cuenta" });
+  await form.getByLabel("Correo").fill("axcel@ejemplo.com");
+  await form.getByLabel("Contraseña").fill("otra-clave");
+  await form.getByRole("button", { name: "Crear cuenta" }).click();
+  await form.getByRole("alert").filter({ hasText: "Ese correo ya tiene cuenta" }).waitFor();
+  await form.getByRole("button", { name: "Ya tengo cuenta: entrar" }).click();
+  form = fresh.page.getByRole("form", { name: "Entrar" });
+  await form.getByLabel("Correo").fill("axcel@ejemplo.com");
+  await form.getByLabel("Contraseña").fill("no-es-esta");
+  await form.getByRole("button", { name: "Entrar" }).click();
+  await form.getByRole("alert").filter({ hasText: "¿Olvidaste tu contraseña?" }).waitFor();
+  await form.getByRole("button", { name: "¿Olvidaste tu contraseña?" }).click();
+  form = fresh.page.getByRole("form", { name: "Recupera tu contraseña" });
+  await form.getByLabel("Correo").fill("axcel@ejemplo.com");
+  await form.getByRole("button", { name: "Mandar el correo" }).click();
+  await form.getByText("te llega un enlace").waitFor();
+  const asked = recoverRequests.at(-1);
+  assert.equal(asked?.email, "axcel@ejemplo.com", "se pidió el correo de recuperación");
+  assert.equal(asked.redirectTo, "http://127.0.0.1:4173/panel-financiero/", "el enlace vuelve al panel");
+  assert.ok(asked.challenge, "el enlace usa código (funciona con las rutas del panel)");
+  // Un enlace vencido avisa y deja pedir otro.
+  await fresh.page.goto("http://127.0.0.1:4173/panel-financiero/?error=access_denied&error_code=otp_expired#/hoy");
+  await fresh.page.getByRole("form", { name: "Entrar" }).getByText("ya no sirve").waitFor();
+  assert.equal(new URL(fresh.page.url()).search, "", "la dirección queda limpia");
+  // El enlace bueno abre el paso de contraseña nueva y luego el panel.
+  await fresh.page.goto("http://127.0.0.1:4173/panel-financiero/?code=codigo-bueno#/mas");
+  form = fresh.page.getByRole("form", { name: "Pon tu contraseña nueva" });
+  await form.getByLabel("Contraseña nueva").fill("clave-nueva-123");
+  await form.getByRole("button", { name: "Guardar y entrar" }).click();
+  await fresh.page.locator(".s-sync").getByText("Sincronizado").first().waitFor({ timeout: 15000 });
+  assert.equal(passwords.get("axcel@ejemplo.com"), "clave-nueva-123", "la contraseña nueva quedó guardada");
+  assert.equal(new URL(fresh.page.url()).search, "", "sin el código en la dirección");
+  await fresh.page.goto(`${base}/plan/pendientes`);
+  await fresh.page.getByText("$7.25", { exact: true }).first().waitFor({ timeout: 15000 });
+
+  for (const item of [pc, phone, other, fresh]) assert.deepEqual(item.errors, []);
   console.log("Sync browser checks passed.");
 } finally {
   await browser.close();

@@ -51,3 +51,14 @@ que puedes restaurar en Guía.
 - Si cambiaste cosas en los dos aparatos sin internet, une las dos: lo nuevo
   de cada lado entra; si el mismo dato cambió en los dos, gana el aparato que
   sincroniza último.
+
+## Si alguien olvida su contraseña
+
+En la página de entrada toca **¿Olvidaste tu contraseña?**, escribe el correo y abre el enlace que llega **en el mismo navegador**. El panel pide la contraseña nueva y entra.
+
+Para que el enlace vuelva al panel (y no a `localhost`), en Supabase ve a **Authentication → URL Configuration** y:
+
+- pon la dirección del panel en **Site URL**;
+- agrega esa misma dirección en **Redirect URLs** (una por cada lugar donde abras el panel, por ejemplo la de Vercel y la de GitHub Pages).
+
+Si alguien toca **Crear cuenta** con un correo que ya existe, el panel avisa que ese correo ya tiene cuenta.

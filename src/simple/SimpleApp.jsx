@@ -6,6 +6,7 @@ import Hoy from "./Hoy";
 import Mas from "./Mas";
 import Organizar from "./Organizar";
 import Rutina from "./Rutina";
+import { simpleConexiones, toSimpleHref } from "./links.js";
 import { FLOWS, FULL_VIEWS, hrefOf, simpleRoute } from "./routes.js";
 import { longDate } from "./simpleModel.js";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
@@ -61,11 +62,25 @@ export default function SimpleApp({
     ? FULL_VIEWS.find((view) => view.flow === flow.id && view.tab === current.tab.id)
     : null;
 
+  const conexiones = state ? simpleConexiones(current, state, route) : [];
+
+  /** Los enlaces de una página vieja dentro del marco abren su pestaña nueva, no el panel completo. */
+  function keepInFrame(event) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest?.("a[href^='#/']");
+    if (!link || link.target) return;
+    const href = link.getAttribute("href");
+    const mapped = toSimpleHref(href);
+    if (mapped === href) return;
+    event.preventDefault();
+    window.location.hash = mapped.slice(1);
+  }
+
   let body = null;
   if (onMas) body = <Mas />;
   else if (current?.legacy) {
     body = (
-      <div className="s-legacy">
+      <div className="s-legacy" onClick={keepInFrame}>
         {current.full ? (
           <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
         ) : null}
@@ -147,6 +162,19 @@ export default function SimpleApp({
         {!state && !loadError ? <LoadingSkeleton /> : null}
 
         {state || onMas ? body : null}
+
+        {conexiones.length ? (
+          <nav className="s-conexiones" aria-label="Conexiones">
+            <span className="s-conexiones-label">Conexiones</span>
+            <div className="s-conexiones-row">
+              {conexiones.map((link) => (
+                <a key={link.id + link.href} className="s-conexion" href={link.href} title={link.hint || link.label}>
+                  {link.label}
+                </a>
+              ))}
+            </div>
+          </nav>
+        ) : null}
 
         {state && fullView ? (
           <p className="s-full-link">

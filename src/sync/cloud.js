@@ -107,7 +107,7 @@ async function getClient() {
   const { createClient } = await import("@supabase/supabase-js");
   authWired = false;
   client = createClient(config.url, config.key, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: AUTH_KEY },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: AUTH_KEY, flowType: "pkce" },
   });
   clientConfigKey = cacheKey;
   return client;
@@ -166,11 +166,56 @@ export async function signUp(email, password) {
   if (!supabase) throw new Error("Primero conecta tu proyecto de Supabase.");
   const { data, error } = await supabase.auth.signUp({ email: String(email).trim(), password });
   if (error) throw new Error(authMessage(error));
+  // Supabase no da error si el correo ya existe: devuelve un usuario sin identidades.
+  if (!data.session && Array.isArray(data.user?.identities) && data.user.identities.length === 0) {
+    throw new Error(ALREADY_REGISTERED);
+  }
   if (!data.session) {
     setStatus({ state: "signed-out", message: "Cuenta creada. Si Supabase pide confirmar el correo, confírmalo y luego entra aquí." });
     return;
   }
   await start();
+}
+
+/* ---------- recuperar la contraseña ---------- */
+
+const ALREADY_REGISTERED = "Ese correo ya tiene cuenta. Entra con tu contraseña, o toca «¿Olvidaste tu contraseña?».";
+
+/** Manda el correo para poner una contraseña nueva. El enlace vuelve a esta misma página. */
+export async function sendPasswordReset(email) {
+  const supabase = await getClient();
+  if (!supabase) throw new Error("Primero conecta tu proyecto de Supabase.");
+  const redirectTo = window.location.origin + window.location.pathname;
+  const { error } = await supabase.auth.resetPasswordForEmail(String(email).trim(), { redirectTo });
+  if (error) throw new Error(authMessage(error));
+}
+
+/** Pone la contraseña nueva después de abrir el enlace del correo, y abre el panel. */
+export async function setNewPassword(password) {
+  const supabase = await getClient();
+  if (!supabase) throw new Error("Primero conecta tu proyecto de Supabase.");
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw new Error(authMessage(error));
+  await start({ skipRecovery: true });
+}
+
+/** Lee y quita de la dirección lo que dejó el enlace del correo (?code= o ?error=). */
+function takeRecoveryFromUrl() {
+  let params;
+  try {
+    params = new URLSearchParams(window.location.search);
+  } catch {
+    return null;
+  }
+  const code = params.get("code");
+  const failed = params.get("error_code") || params.get("error");
+  if (!code && !failed) return null;
+  try {
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+  } catch {
+    // nada
+  }
+  return { code, failed };
 }
 
 async function waitIdle(limitMs = 10_000) {
@@ -264,7 +309,10 @@ function takeBackLocal(owner) {
 
 function authMessage(error) {
   const text = String(error?.message || "");
-  if (/invalid login/i.test(text)) return "Correo o contraseña no coinciden.";
+  if (/invalid login/i.test(text)) return "Correo o contraseña no coinciden. Si no la recuerdas, toca «¿Olvidaste tu contraseña?».";
+  if (/already registered|already exists/i.test(text)) return ALREADY_REGISTERED;
+  if (/rate limit|too many|security purposes/i.test(text)) return "Supabase pide esperar un poco antes de mandar otro correo. Prueba en unos minutos.";
+  if (/same.*password|different from the old/i.test(text)) return "La contraseña nueva tiene que ser distinta de la anterior.";
   if (/not confirmed/i.test(text)) return "Falta confirmar el correo en Supabase.";
   if (/signups not allowed|signup.*disabled/i.test(text)) return "Este panel no acepta cuentas nuevas ahora. Pídele a quien lo administra que te cree una.";
   if (/password/i.test(text)) return "La contraseña necesita al menos 6 caracteres.";
@@ -455,7 +503,7 @@ function wire() {
 }
 
 /** Arranca al abrir el panel: si hay proyecto y sesión, baja y sube. */
-export async function start() {
+export async function start({ skipRecovery = false } = {}) {
   wire();
   if (!getConfig()) {
     setStatus({ state: "needs-config" });
@@ -480,8 +528,21 @@ export async function start() {
       }
     });
   }
+  const recovery = skipRecovery ? null : takeRecoveryFromUrl();
+  if (recovery?.code) {
+    const { error } = await supabase.auth.exchangeCodeForSession(recovery.code);
+    if (!error) {
+      setStatus({ state: "recovery", message: "" });
+      return;
+    }
+    recovery.failed = "codigo";
+  }
   const { data } = await supabase.auth.getSession();
   const session = data?.session;
+  if (recovery?.failed && !session) {
+    setStatus({ state: "signed-out", email: "", message: "El enlace para cambiar la contraseña ya no sirve. Pide otro desde «¿Olvidaste tu contraseña?» y ábrelo en este mismo navegador." });
+    return;
+  }
   if (!session) {
     userId = null;
     setStatus({ state: "signed-out", email: "" });

@@ -137,6 +137,30 @@ try {
   await p.goto(`${base}/mes`);
   await p.locator(".side-nav").waitFor();
 
+  // Conexiones: cada pestaña salta a sus pestañas relacionadas sin salir del diseño nuevo.
+  await p.goto(`${base}/plan/pasivos`);
+  const conexiones = p.getByRole("navigation", { name: "Conexiones", exact: true });
+  await conexiones.waitFor();
+  assert.equal(await conexiones.locator("a[href='#/deudas']").count(), 0, "las conexiones no mandan al panel completo");
+  await conexiones.getByRole("link", { name: "Cheque", exact: true }).click();
+  await p.waitForFunction(() => window.location.hash === "#/plan/cheque");
+  await p.getByRole("heading", { name: "Plan", exact: true, level: 1 }).waitFor();
+  await p.goto(`${base}/hoy`);
+  await p.getByRole("navigation", { name: "Conexiones", exact: true }).getByRole("link", { name: "Pendientes" }).click();
+  await p.waitForFunction(() => window.location.hash === "#/plan/pendientes");
+  // Un enlace viejo dentro de una página envuelta abre su pestaña nueva.
+  await p.goto(`${base}/plan/mes`);
+  await p.locator(".s-legacy").waitFor();
+  await p.evaluate(() => {
+    const link = document.createElement("a");
+    link.href = "#/deudas";
+    link.textContent = "Ir a pasivos (prueba)";
+    document.querySelector(".s-legacy").appendChild(link);
+  });
+  await p.getByRole("link", { name: "Ir a pasivos (prueba)" }).click();
+  await p.waitForFunction(() => window.location.hash === "#/plan/pasivos");
+  assert.equal(await p.locator(".side-nav").count(), 0, "sigue en el modo simple");
+
   // El panel completo sigue en #/panorama.
   await p.goto(`${base}/panorama`);
   await p.getByRole("heading", { name: "Panorama", exact: true }).waitFor();
