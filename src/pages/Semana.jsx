@@ -1,3 +1,4 @@
+import DueCalendar from "../DueCalendar";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
@@ -116,6 +117,7 @@ export default function Semana({ state, save, route }) {
         </p>
       </header>
 
+      <DueCalendar {...{state,save,current,week}}/>
       <nav className="month-row ledger-week-nav" aria-label="Otras semanas">
         {[1, 2, 3, 4].map((num) => (
           <a
@@ -369,3 +371,4 @@ export default function Semana({ state, save, route }) {
     </main>
   );
 }
+

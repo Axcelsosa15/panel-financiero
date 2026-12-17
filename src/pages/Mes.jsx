@@ -1,3 +1,4 @@
+import DueCalendar from "../DueCalendar";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
@@ -152,6 +153,7 @@ export default function Mes({ state, save, route }) {
           Ingreso, gastos, transferencias y pagos · sin doble conteo
         </p>
       </header>
+      <DueCalendar {...{state,save,current}}/>
       {current.kind === "history" ? <p className="hint">Historial · pagos sí suman</p> : null}
       {cardRisks.length > 0 ? (
         <p className="hint guard-hint" role="status">
