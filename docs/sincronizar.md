@@ -62,3 +62,45 @@ Para que el enlace vuelva al panel (y no a `localhost`), en Supabase ve a **Auth
 - agrega esa misma dirección en **Redirect URLs** (una por cada lugar donde abras el panel, por ejemplo la de Vercel y la de GitHub Pages).
 
 Si alguien toca **Crear cuenta** con un correo que ya existe, el panel avisa que ese correo ya tiene cuenta.
+
+## Si no puedes entrar
+
+### Antes que nada: ¿qué dirección estás abriendo?
+
+La entrada con correo y contraseña **solo existe en la versión publicada en
+GitHub Pages**, porque la URL y la clave de Supabase se meten en el build ahí
+(`.github/workflows/pages.yml`):
+
+    https://axcelsosa15.github.io/panel-financiero/
+
+Si abres una dirección `*.vercel.app` del proyecto y te sale una pantalla de
+entrada **de Vercel** (dice «Login – Vercel» y te manda a `vercel.com/login`),
+eso no es el panel: es la **protección de despliegue** de Vercel. Solo entra
+quien tenga cuenta en ese equipo de Vercel, así que tu familia nunca va a poder.
+Se apaga en **Vercel → el proyecto → Settings → Deployment Protection →
+Vercel Authentication**. Ojo: ese build tampoco lleva la configuración de
+Supabase, así que aunque la apagues, ahí no habrá sincronización hasta poner
+`VITE_CLIENT_STORE`, `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en los
+ajustes del proyecto de Vercel.
+
+### Y después: el ajuste de Supabase
+
+Casi siempre es el paso 3 de arriba sin hacer: **Confirm email** sigue
+encendido en el proyecto.
+
+| Lo que ves | Qué pasa | Cómo se arregla |
+| --- | --- | --- |
+| «Supabase no dejó mandar el correo de confirmación, así que la cuenta no se creó» | Con **Confirm email** encendido, un proyecto gratuito solo manda 2 correos por hora, y solo a las direcciones del equipo del proyecto. Al pasarse, Supabase rechaza el registro y la cuenta **no** queda creada. | Apaga **Confirm email** en **Authentication → Sign In / Providers → Email**. O crea la cuenta a mano en **Authentication → Users → Add user**, marcando **Auto Confirm User**. |
+| «Falta confirmar el correo» | La cuenta existe pero el correo nunca llegó. | Lo mismo de arriba; para una cuenta que ya existe, confírmala desde **Authentication → Users**. |
+| «Correo o contraseña no coinciden» | La cuenta no existe (puede que un registro se haya caído por lo de arriba) o la contraseña está mal. | Revisa en **Authentication → Users** si el correo está en la lista. |
+| «Este panel no acepta cuentas nuevas ahora» | **Allow new users to sign up** está apagado (paso 6). | Es lo esperado: quien administra el panel crea las cuentas a mano. |
+
+Para comprobar cómo está el proyecto sin abrir el navegador, con tu Project URL
+y tu clave publishable:
+
+```bash
+curl -s "https://TU-PROYECTO.supabase.co/auth/v1/settings" -H "apikey: TU-CLAVE-PUBLISHABLE"
+```
+
+En la respuesta, `"mailer_autoconfirm": true` significa que se puede entrar sin
+esperar correos; `false` significa que **Confirm email** sigue encendido.

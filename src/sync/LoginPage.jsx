@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { sendPasswordReset, setNewPassword, signIn, signUp } from "./cloud.js";
+import { useEffect, useState } from "react";
+import { sendPasswordReset, setNewPassword, signIn, signUp, start } from "./cloud.js";
 import "../simple/simple.css";
 
 const TITLES = {
@@ -32,10 +32,22 @@ export default function LoginPage({ status }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [slow, setSlow] = useState(false);
   const checking = status.state === "off";
   const mode = status.state === "recovery" ? "nueva" : picked;
   const needsEmail = mode !== "nueva";
   const needsPassword = mode !== "olvide";
+
+  // Si Supabase tarda demasiado en contestar, no dejamos a la persona mirando
+  // «Abriendo tu panel…» sin salida: le damos un botón para volver a intentar.
+  useEffect(() => {
+    if (!checking) {
+      setSlow(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setSlow(true), 6000);
+    return () => clearTimeout(timer);
+  }, [checking]);
 
   function go(next) {
     setPicked(next);
@@ -69,8 +81,16 @@ export default function LoginPage({ status }) {
       <main className="s-login" aria-labelledby="s-login-title">
         <p className="s-login-brand">Panel financiero</p>
         {checking ? (
-          <section className="s-card s-login-card" role="status">
+          <section className="s-card s-login-card s-stack" role="status">
             <h1 id="s-login-title">Abriendo tu panel…</h1>
+            {slow ? (
+              <>
+                <p className="s-muted">Supabase está tardando en contestar.</p>
+                <button className="s-primary" type="button" onClick={() => { setSlow(false); start().catch(() => {}); }}>
+                  Volver a intentar
+                </button>
+              </>
+            ) : null}
           </section>
         ) : (
           <form className="s-card s-login-card s-stack" onSubmit={submit} aria-label={FORM_NAMES[mode]}>
