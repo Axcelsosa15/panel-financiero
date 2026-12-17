@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
 import { Edit } from "../ui";
 import { NAV_GROUPS } from "../navGroups";
 import { cuenta } from "../format";
+import { categoryUsage, isDuplicateName } from "../categoriasStats";
 
 const GROUPS = [
   ["fijo", "Gastos fijos"],
@@ -12,14 +13,28 @@ const GROUPS = [
   ["ingreso", "Fuentes de ingreso"],
   ["metodo", "Métodos de pago"],
 ];
+const TITLE = Object.fromEntries(GROUPS);
+
+function usageText(use) {
+  const parts = [];
+  if (use.txns) parts.push(cuenta(use.txns, "movimiento", "movimientos"));
+  if (use.budget) parts.push(use.budget === 1 ? "en presupuesto" : `${use.budget} líneas de presupuesto`);
+  return parts.length ? `Usada en ${parts.join(" y ")}` : "Sin usar todavía";
+}
 
 export default function Categorias({ state, save }) {
-  const counts = GROUPS.map(([group, title]) => ({
-    group,
-    title,
-    count: state.categories.filter((category) => category.group === group).length,
-  }));
+  const usage = useMemo(() => categoryUsage(state), [state]);
+  const counts = GROUPS.map(([group, title]) => {
+    const rows = state.categories.filter((category) => category.group === group);
+    const unused = rows.filter((category) => {
+      const use = usage.of(group, category.name);
+      return !use.txns && !use.budget;
+    }).length;
+    return { group, title, count: rows.length, unused };
+  });
   const debtNames = state.debts.rows.length;
+  const totalUnused = counts.reduce((sum, row) => sum + row.unused, 0);
+  const missing = usage.missing;
 
   return (
     <main className="tower categorias-tower">
@@ -36,7 +51,10 @@ export default function Categorias({ state, save }) {
           <article className="ops-cell" key={row.group}>
             <div className="ops-label">{row.title}</div>
             <div className="ops-value">{row.count}</div>
-            <div className="ops-meta">{row.count ? cuenta(row.count, "nombre para elegir", "nombres para elegir") : "Todavía sin nombres"}</div>
+            <div className="ops-meta">
+              {row.count ? cuenta(row.count, "nombre para elegir", "nombres para elegir") : "Todavía sin nombres"}
+              {row.unused ? ` · ${row.unused} sin usar` : ""}
+            </div>
           </article>
         ))}
         <article className="ops-cell">
@@ -48,12 +66,31 @@ export default function Categorias({ state, save }) {
 
       <section className="traffic-board" aria-label="Grupos">
         {counts.map((row) => (
-          <span className={`traffic-chip ${row.count ? "" : "traffic-warn"}`} key={row.group}>
+          <a className={`traffic-chip ${row.count ? "" : "traffic-warn"}`} href={`#/categorias#cat-${row.group}`} key={row.group}>
             {row.count ? `${row.title}: ${row.count}` : `${row.title}: vacío`}
-          </span>
+          </a>
         ))}
-        <span className="traffic-chip">Deudas: {debtNames}</span>
+        <a className="traffic-chip" href="#/categorias#cat-deuda">Deudas: {debtNames}</a>
+        {missing.length ? (
+          <a className="traffic-chip traffic-warn" href="#/categorias#cat-faltan">{cuenta(missing.length, "nombre usado fuera de la lista", "nombres usados fuera de la lista")}</a>
+        ) : null}
       </section>
+
+      {missing.length ? (
+        <section className="guard-hint cat-missing" id="cat-faltan" aria-label="Nombres usados fuera de la lista">
+          <h2>Usados pero no están en la lista</h2>
+          <p className="hint">Aparecen en tus movimientos o en Presupuesto, pero no los puedes elegir al anotar. Agrégalos con un toque.</p>
+          <ul className="cat-missing-list">
+            {missing.slice(0, 12).map((row) => (
+              <li key={`${row.group}|${row.name}`}>
+                <span><strong>{row.name}</strong> · {TITLE[row.group]} · {usageText(row)}</span>
+                <button type="button" onClick={() => save(() => api.createCategory({ group: row.group, name: row.name }))}>Agregar</button>
+              </li>
+            ))}
+          </ul>
+          {missing.length > 12 ? <p className="hint">Y {cuenta(missing.length - 12, "nombre más", "nombres más")}.</p> : null}
+        </section>
+      ) : null}
 
       <h2>Mapa de páginas</h2>
       <div className="cols page-map">
@@ -80,13 +117,15 @@ export default function Categorias({ state, save }) {
           secondaryHref="#/mes"
           secondaryLabel="Ir a Mes"
         />
-      ) : null}
+      ) : (
+        <p className="hint">Cambiar un nombre aquí también lo cambia en tus movimientos y en Presupuesto. {totalUnused ? `${cuenta(totalUnused, "nombre no se ha usado", "nombres no se han usado")} todavía.` : ""}</p>
+      )}
       <div className="cols">
         {GROUPS.map(([group, title]) => (
-          <Column key={group} group={group} title={title} state={state} save={save} />
+          <Column key={group} group={group} title={title} state={state} save={save} usage={usage} />
         ))}
       </div>
-      <h2>Pago de deuda</h2>
+      <h2 id="cat-deuda">Pago de deuda</h2>
       <p className="hint">Estos nombres vienen de tus deudas. Para cambiarlos, edítalos en <a href="#/deudas">Pasivos</a>.</p>
       {state.debts.rows.length === 0 ? (
         <EmptyState
@@ -98,7 +137,7 @@ export default function Categorias({ state, save }) {
           secondaryLabel="Ir a Presupuesto"
         />
       ) : (
-        <ul>
+        <ul className="cat-debts">
           {state.debts.rows.map((debt) => <li key={debt.id}>{debt.name}</li>)}
         </ul>
       )}
@@ -106,34 +145,59 @@ export default function Categorias({ state, save }) {
   );
 }
 
-function Column({ group, title, state, save }) {
+function Column({ group, title, state, save, usage }) {
   const [name, setName] = useState("");
   const rows = state.categories.filter((category) => category.group === group);
+  const duplicate = name.trim() && isDuplicateName(state.categories, group, name);
   return (
-    <section className="col">
-      <h3>{title}</h3>
+    <section className="col" id={`cat-${group}`}>
+      <h3>{title} <span className="cat-count">{rows.length}</span></h3>
       {rows.length === 0 ? (
         <p className="hint empty-column-hint">Sin nombres. Agrega el primero abajo.</p>
       ) : (
         <div className="stack">
-          {rows.map((category) => (
-            <div className="inline" key={category.id}>
-              <Edit label={title} value={category.name} onSave={(value) => save(() => api.patchCategory(category.id, { name: value }))} />
-              <button className="danger" type="button" onClick={() => save(() => api.deleteCategory(category.id))}>×</button>
-            </div>
-          ))}
+          {rows.map((category) => {
+            const use = usage.of(group, category.name);
+            const used = use.txns || use.budget;
+            return (
+              <div className="cat-row" key={category.id}>
+                <div className="inline">
+                  <Edit label={title} value={category.name} onSave={(value) => save(() => api.patchCategory(category.id, { name: value }))} />
+                  <button
+                    className="danger cat-delete"
+                    type="button"
+                    aria-label={`Borrar ${category.name}`}
+                    title={`Borrar ${category.name}`}
+                    onClick={() => {
+                      if (used && !window.confirm(`«${category.name}» está ${usageText(use).toLowerCase()}. Si la borras, esos movimientos se quedan con el nombre, pero ya no podrás elegirlo al anotar. ¿Borrarla?`)) return;
+                      save(() => api.deleteCategory(category.id));
+                    }}
+                  >×</button>
+                </div>
+                <span className={`cat-use ${used ? "" : "cat-unused"}`}>{usageText(use)}</span>
+              </div>
+            );
+          })}
         </div>
       )}
       <form className="add-form" onSubmit={(event) => {
         event.preventDefault();
         const next = name.trim();
-        if (!next) return;
+        if (!next || duplicate) return;
         setName("");
         save(() => api.createCategory({ group, name: next }));
       }}>
-        <input className="edit" aria-label={`Nueva categoría de ${title}`} placeholder="Agregar" value={name} onChange={(event) => setName(event.target.value)} />
-        <button type="submit">+</button>
+        <input
+          className="edit"
+          aria-label={`Nueva categoría de ${title}`}
+          aria-invalid={duplicate ? "true" : undefined}
+          placeholder="Agregar"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <button type="submit" disabled={!name.trim() || Boolean(duplicate)} aria-label={`Agregar a ${title}`}>+</button>
       </form>
+      {duplicate ? <p className="hint cat-dup" role="status">Ese nombre ya está en {title}.</p> : null}
     </section>
   );
 }
