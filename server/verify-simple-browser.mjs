@@ -315,6 +315,7 @@ try {
   await chequeHero.waitFor();
   assert.equal(await p.locator(".s-legacy .pw-panel").count(), 0, "Cheque ya no usa el marco viejo");
   const plan = p.getByRole("region", { name: "Plan semanal" });
+  await plan.getByLabel("Banco y efectivo hoy").fill("800");
   await plan.getByLabel("Cheque neto habitual").fill("500");
   await plan.getByLabel("Gastos hasta cobrar").fill("100");
   await plan.getByLabel("Gastos por semana después").fill("200");
@@ -376,6 +377,8 @@ try {
   }
   await m.goto(`${base}/plan/cheque`);
   const mPlan = m.getByRole("region", { name: "Plan semanal" });
+  // El modelo de prueba no trae cuentas de banco: sin saldo no hay plan.
+  await mPlan.getByLabel("Banco y efectivo hoy").fill("800");
   await mPlan.getByLabel("Cheque neto habitual").fill("500");
   await mPlan.getByLabel("Gastos hasta cobrar").fill("100");
   await mPlan.getByLabel("Gastos por semana después").fill("200");
