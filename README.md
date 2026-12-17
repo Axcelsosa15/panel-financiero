@@ -10,6 +10,10 @@ Web app for Axcel’s Excel workbook. Yellow fields are editable in the browser;
 
 ---
 
+## Vista previa de Vercel (rama de pruebas)
+
+`npm run build:preview` compila el panel estático con almacenamiento del navegador, desde la raíz del dominio. `vercel.json` selecciona este comando: `npm run build` corresponde al modo Express/SQLite y no funciona en alojamiento exclusivamente estático. La preview no comparte localStorage con GitHub Pages ni con otras URLs de deploy. No importar datos reales para validar una rama de prueba.
+
 ## GitHub Pages (panel completo / full panel)
 
 Tras activar Pages, la URL típica es:
