@@ -154,7 +154,14 @@ dialog.pf-plan {
   .pf-part label { grid-column: 1 / -1; }
   .pf-plan .pf-tools button { flex: 1 0 auto; }
 }
-@media (max-height: 330px) {
+@media (max-height: 420px) {
+  dialog.pf-plan { max-height: 100dvh; }
+  .pf-plan form { max-height: calc(100dvh - 2px); }
+  .pf-plan :is(header, footer) { padding-block: 4px; }
+  .pf-plan footer { padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+  .pf-plan .pf-content { scroll-padding: 4px; }
+}
+@media (max-height: 240px) {
   dialog.pf-plan { overflow: auto; }
   .pf-plan form { max-height: none; grid-template-rows: auto; }
 }

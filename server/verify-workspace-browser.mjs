@@ -215,6 +215,8 @@ try {
   await plan.getByLabel("Fecha 1").fill("2026-12-05");
   await plan.getByText("+ Fecha", { exact: true }).click();
   await plan.getByText("Cuota 2 sin fecha").waitFor();
+  await plan.locator('input[type="date"]:focus').waitFor();
+  assert.ok(await plan.getByLabel("Fecha 2").evaluate(n => n === document.activeElement));
   assert.ok(await submit.isDisabled());
   await plan.getByText("Repartir por igual").click();
   assert.equal(await plan.getByLabel("Cuota 1 ($)").inputValue(), "50.01");
@@ -224,13 +226,13 @@ try {
   assert.ok(await submit.isDisabled());
   await plan.getByLabel("Fecha 2").fill("2026-12-12");
   assert.ok(await submit.isEnabled());
-  for (const width of [320, 390, 1024]) {
-    await mp.setViewportSize({ width, height: 620 });
+  for (const [width, height] of [[320,568], [390,844], [390,460], [430,932], [568,320], [844,390], [1024,620]]) {
+    await mp.setViewportSize({ width, height });
     await plan.getByLabel("Concepto", { exact: true }).focus();
     const top = await submit.boundingBox();
     await plan.getByLabel("Frecuencia del plan").focus();
     const bottom = await submit.boundingBox();
-    assert.ok(top.y > 0 && top.y + top.height <= 620 && top.y === bottom.y);
+    assert.ok(top.y > 0 && top.y + top.height <= height && top.y === bottom.y);
     assert.ok(await plan.locator(".pf-content").evaluate(n => n.scrollWidth <= n.clientWidth + 1));
   }
   await plan.getByRole("button", { name: "Cerrar" }).click();

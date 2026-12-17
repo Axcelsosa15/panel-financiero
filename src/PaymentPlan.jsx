@@ -45,6 +45,15 @@ function Editor({ item, source, today, save, close }) {
     node.showModal();
     return () => node.close();
   }, []);
+  const lastDate = useRef(null);
+  const previousCount = useRef(parts.length);
+  useEffect(() => {
+    if (parts.length > previousCount.current) {
+      lastDate.current?.focus({ preventScroll: true });
+      lastDate.current?.closest(".pf-part")?.scrollIntoView({ block: "start" });
+    }
+    previousCount.current = parts.length;
+  }, [parts.length]);
   const cents = Math.round(Number(amount) * 100);
   const gap =
     cents -
@@ -178,6 +187,7 @@ function Editor({ item, source, today, save, close }) {
                 Fecha {i + 1}
                 <input
                   className="edit"
+                  ref={i === parts.length - 1 ? lastDate : null}
                   type="date"
                   required
                   value={part.date}
@@ -247,10 +257,11 @@ function Editor({ item, source, today, save, close }) {
               onChange={(e) => setRepeat(e.target.value === "monthly")}
             >
               <option value="once">Solo el mes elegido</option>
-              <option value="monthly">Cada mes desde la primera fecha</option>
+              <option value="monthly">Cada mes</option>
             </select>
           </label>
           <p className="hint">
+            {repeat && "El plan empieza en el mes de la primera cuota. "}
             Fuera del plan se usa el día de vencimiento mensual. En meses cortos
             se usa el último día disponible. Guardar reemplaza el plan anterior
             sin registrar movimientos.
