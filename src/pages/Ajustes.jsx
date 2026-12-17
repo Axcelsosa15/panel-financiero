@@ -100,9 +100,6 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
 
   function resetColors() {
     if (!canEditPalette) return;
-    if (resolved.isCustomized && !window.confirm(
-      `Vas a quitar ${changedFields.length === 1 ? "el color que cambiaste" : `los ${changedFields.length} colores que cambiaste`} y volver a la paleta de siempre. ¿Sigo?`,
-    )) return;
     setHexDrafts({});
     onUiPrefsChange({
       ...(uiPrefs || {}),
@@ -259,8 +256,8 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
 
         {!!contrastIssues.length && (
           <div className="palette-contrast-warning" role="status">
-            <strong>Algunos textos se van a leer mal</strong>
-            <p>Estos pares de colores no llegan al contraste mínimo (4.5:1) para leer texto normal. Cambia uno de los dos o vuelve a la paleta.</p>
+            <strong>Contraste insuficiente</strong>
+            <p>Algunos textos se van a leer mal: estos pares de colores no llegan al mínimo de 4.5:1 para texto normal. Cambia uno de los dos o vuelve a la paleta.</p>
             <ul>{contrastIssues.map(issue => <li key={issue.label}>{issue.label}: {issue.ratio.toFixed(2)}:1</li>)}</ul>
           </div>
         )}
