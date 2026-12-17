@@ -30,9 +30,9 @@ const STEPS = [
     when: "Una vez por semana",
     time: "10 a 15 minutos",
     title: "Organiza y mira lo que viene",
-    text: "En Organizar: registra lo que falte de un tirón, revisa el presupuesto y asigna los pendientes. Después pasa a Futuro: aparta para lo que viene.",
-    go: { label: "Abrir Organizar", path: "/organizar" },
-    then: { label: "Luego Futuro", path: "/futuro" },
+    text: "En Plan: registra lo que falte de un tirón, revisa el presupuesto, asigna los pendientes y mira tus deudas. Después pasa a Metas: aparta para lo que viene.",
+    go: { label: "Abrir Plan", path: "/plan" },
+    then: { label: "Luego Metas", path: "/metas" },
   },
 ];
 
@@ -69,14 +69,14 @@ export default function Rutina() {
         <section className="s-card">
           <h3>Si hoy no puedes revisar</h3>
           <p className="s-muted">
-            Anota solo el monto. Todo lo que quede sin categoría espera en Organizar → Pendientes hasta tu revisión
+            Anota solo el monto. Todo lo que quede sin categoría espera en Plan → Pendientes hasta tu revisión
             semanal. No se pierde nada.
           </p>
         </section>
         <section className="s-card">
           <h3>Planeado no es pagado</h3>
           <p className="s-muted">
-            Lo que pones en Futuro no cuenta como gasto. Apartar tampoco mueve dinero: solo anota cuánto separaste.
+            Lo que pones en Metas no cuenta como gasto. Apartar tampoco mueve dinero: solo anota cuánto separaste.
             Cuando lo pagas, lo marcas y entra a tus movimientos.
           </p>
         </section>
@@ -97,8 +97,9 @@ export default function Rutina() {
           ))}
         </ul>
         <p className="s-muted">
-          Lo demás (deudas, cuentas, trading, simulador, año completo) sigue en el <a href="#/panorama">panel completo</a>,
-          igual que antes. No se borró nada.
+          Las herramientas (Panorama, simulador, etapas, categorías, ajustes y guía) están en{" "}
+          <a href={hrefOf("/mas")}>Más</a> y abren en el <a href="#/panorama">panel completo</a>, igual que antes.
+          No se borró nada.
         </p>
       </section>
     </div>

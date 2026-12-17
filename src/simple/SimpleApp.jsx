@@ -3,23 +3,31 @@ import LoadingSkeleton from "../LoadingSkeleton";
 import Futuro from "./Futuro";
 import GastoRapido from "./GastoRapido";
 import Hoy from "./Hoy";
+import Mas from "./Mas";
 import Organizar from "./Organizar";
 import Rutina from "./Rutina";
-import { FLOWS, hrefOf, simpleRoute } from "./routes.js";
+import { FLOWS, FULL_VIEWS, hrefOf, simpleRoute } from "./routes.js";
 import { longDate } from "./simpleModel.js";
 import "./simple.css";
 
-const PAGES = { hoy: Hoy, organizar: Organizar, futuro: Futuro };
+const PAGES = { hoy: Hoy, plan: Organizar, metas: Futuro };
+
+/** En el teléfono, Patrimonio y las herramientas viven en «Más». */
+const BOTTOM = ["hoy", "plan", "metas"];
 
 /**
- * Modo simple: 3 flujos (Hoy, Organizar, Futuro) con 3 pestañas cada uno.
+ * Modo simple: 4 flujos (Hoy, Plan, Metas, Patrimonio) y «Más».
  * Usa el mismo estado y el mismo save() que el panel completo, así que todo lo
  * que se anota aquí aparece allá y al revés.
+ *
+ * `legacy` es una página del panel completo ya armada por App (Mes, Pasivos,
+ * Cuentas…) para las pestañas que la envuelven.
  */
 export default function SimpleApp({
   state,
   save,
   route,
+  legacy,
   error,
   onDismissError,
   undoInfo,
@@ -30,14 +38,39 @@ export default function SimpleApp({
 }) {
   const current = simpleRoute(route);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const tabsRef = useRef(null);
 
   useEffect(() => {
     setSheetOpen(false);
   }, [route]);
 
+  // Con 7 pestañas no caben todas en el teléfono: la activa siempre a la vista.
+  useEffect(() => {
+    const active = tabsRef.current?.querySelector('[aria-current="page"]');
+    active?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [route]);
+
   const flow = current?.flow || null;
+  const onMas = current?.page === "mas";
   const Page = flow ? PAGES[flow.id] : null;
-  const title = flow ? flow.label : "Tu rutina";
+  const title = flow ? flow.label : "Más";
+  const fullView = !current?.legacy && flow && current.tab
+    ? FULL_VIEWS.find((view) => view.flow === flow.id && view.tab === current.tab.id)
+    : null;
+
+  let body = null;
+  if (onMas) body = <Mas />;
+  else if (current?.legacy) {
+    body = (
+      <div className="s-legacy">
+        {current.full ? (
+          <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
+        ) : null}
+        {legacy}
+      </div>
+    );
+  } else if (current?.tab?.id === "rutina") body = <Rutina />;
+  else if (Page) body = <Page tab={current.tab.id} state={state} save={save} />;
 
   return (
     <div className="simple">
@@ -54,6 +87,7 @@ export default function SimpleApp({
                 {item.label}
               </a>
             ))}
+            <a href={hrefOf("/mas")} aria-current={onMas ? "page" : undefined}>Más</a>
           </nav>
           <button type="button" className="s-primary s-quick-btn" onClick={() => setSheetOpen(true)} disabled={!state}>
             + Gasto rápido
@@ -68,7 +102,7 @@ export default function SimpleApp({
             <h1>{title}</h1>
           </div>
           {flow ? (
-            <nav className="s-seg s-subtabs" aria-label={`Pestañas de ${flow.label}`}>
+            <nav className="s-seg s-subtabs" aria-label={`Pestañas de ${flow.label}`} ref={tabsRef}>
               {flow.tabs.map((tab) => (
                 <a
                   key={tab.id}
@@ -109,19 +143,23 @@ export default function SimpleApp({
 
         {!state && !loadError ? <LoadingSkeleton /> : null}
 
-        {state ? (
-          Page ? <Page tab={current.tab.id} state={state} save={save} /> : <Rutina />
+        {state || onMas ? body : null}
+
+        {state && fullView ? (
+          <p className="s-full-link">
+            <a className="s-link" href={hrefOf(fullView.path)}>Ver {fullView.label.toLowerCase()} →</a>
+          </p>
         ) : null}
 
         <footer className="s-foot">
-          <a href={hrefOf("/rutina")} aria-current={!flow ? "page" : undefined}>Tu rutina</a>
+          <a href={hrefOf("/rutina")} aria-current={current?.tab?.id === "rutina" ? "page" : undefined}>Tu rutina</a>
           <span aria-hidden="true">·</span>
           <a href="#/panorama">Panel completo →</a>
         </footer>
       </div>
 
       <nav className="s-flows s-flows-bottom" aria-label="Flujos (abajo)">
-        {FLOWS.map((item) => (
+        {FLOWS.filter((item) => BOTTOM.includes(item.id)).map((item) => (
           <a
             key={item.id}
             href={hrefOf(item.tabs[0].path)}
@@ -131,6 +169,10 @@ export default function SimpleApp({
             {item.label}
           </a>
         ))}
+        <a href={hrefOf("/mas")} aria-current={onMas || flow?.id === "patrimonio" ? "page" : undefined}>
+          <span className="s-flow-dot" aria-hidden="true" />
+          Más
+        </a>
         <button type="button" className="s-bottom-add" onClick={() => setSheetOpen(true)} disabled={!state} aria-label="Gasto rápido">
           +
         </button>

@@ -49,7 +49,7 @@ function Resumen({ state }) {
             Todavía no tienes límites de presupuesto, así que no puedo decirte cuánto te queda.
             {summary.spent > 0 ? ` Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.` : ""}
           </p>
-          <a className="s-link" href={hrefOf("/organizar/presupuesto")}>Poner mis límites →</a>
+          <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner mis límites →</a>
         </section>
       ) : summary.hasMonth ? (
         <section className={summary.over ? "s-hero is-over" : "s-hero"} aria-labelledby="s-left-title">
@@ -64,7 +64,7 @@ function Resumen({ state }) {
             {summary.over
               ? "Te pasaste del presupuesto. Revisa en qué categoría."
               : `Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.`}
-            {" "}<a href={hrefOf("/organizar/presupuesto")}>Ver presupuesto →</a>
+            {" "}<a href={hrefOf("/plan/presupuesto")}>Ver presupuesto →</a>
           </p>
         </section>
       ) : (
@@ -79,7 +79,7 @@ function Resumen({ state }) {
         <header className="s-card-head">
           <h2 id="s-today-title">Movimientos de hoy</h2>
           {pending.length ? (
-            <a className="s-badge is-warn" href={hrefOf("/organizar/pendientes")}>
+            <a className="s-badge is-warn" href={hrefOf("/plan/pendientes")}>
               {pending.length} sin categoría
             </a>
           ) : null}
@@ -102,7 +102,7 @@ function Resumen({ state }) {
           <p className="s-empty">Aún no anotas nada hoy. <a href={hrefOf("/hoy/anotar")}>Anotar un gasto →</a></p>
         )}
         {pending.length ? (
-          <a className="s-link" href={hrefOf("/organizar/pendientes")}>Revisar pendientes →</a>
+          <a className="s-link" href={hrefOf("/plan/pendientes")}>Revisar pendientes →</a>
         ) : null}
       </section>
 
@@ -119,7 +119,7 @@ function Resumen({ state }) {
           ) : (
             <p className="s-muted">Nada en los próximos 7 días.</p>
           )}
-          <a className="s-link" href={hrefOf("/futuro")}>Ver Futuro →</a>
+          <a className="s-link" href={hrefOf("/metas")}>Ver Metas →</a>
         </section>
         <section className="s-card s-soft" aria-labelledby="s-close-title">
           <p className="s-eyebrow" id="s-close-title">Cierre del día</p>

@@ -16,13 +16,25 @@ const routes = [
   ["/hoy", "Hoy"],
   ["/hoy/anotar", "Hoy"],
   ["/hoy/cierre", "Hoy"],
-  ["/organizar", "Organizar"],
-  ["/organizar/presupuesto", "Organizar"],
-  ["/organizar/pendientes", "Organizar"],
-  ["/futuro", "Futuro"],
-  ["/futuro/apartar", "Futuro"],
-  ["/futuro/ideas", "Futuro"],
-  ["/rutina", "Tu rutina"],
+  ["/rutina", "Hoy"],
+  ["/plan", "Plan"],
+  ["/plan/pendientes", "Plan"],
+  ["/plan/presupuesto", "Plan"],
+  ["/plan/presupuesto/completo", "Plan"],
+  ["/plan/mes", "Plan"],
+  ["/plan/movimientos", "Plan"],
+  ["/plan/pasivos", "Plan"],
+  ["/plan/cheque", "Plan"],
+  ["/metas", "Metas"],
+  ["/metas/apartar", "Metas"],
+  ["/metas/ideas", "Metas"],
+  ["/metas/anual", "Metas"],
+  ["/metas/proximos", "Metas"],
+  ["/patrimonio", "Patrimonio"],
+  ["/patrimonio/balance", "Patrimonio"],
+  ["/patrimonio/capital", "Patrimonio"],
+  ["/patrimonio/fondeo", "Patrimonio"],
+  ["/mas", "Más"],
 ];
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
@@ -75,7 +87,7 @@ try {
   await sheet.getByLabel(/Monto/).fill("12.5");
   await sheet.getByRole("button", { name: "Guardar gasto" }).click();
   await sheet.waitFor({ state: "detached" });
-  await p.goto(`${base}/organizar/pendientes`);
+  await p.goto(`${base}/plan/pendientes`);
   await p.getByRole("heading", { name: /Pendientes · [1-9]/ }).waitFor();
   await p.getByText("$12.50", { exact: true }).waitFor();
 
@@ -85,18 +97,29 @@ try {
   await p.getByRole("button", { name: "Guardar cierre" }).click();
   await p.getByRole("button", { name: "Cambiar" }).waitFor();
 
-  // Futuro: un plan con fecha y apartar algo.
-  await p.goto(`${base}/futuro`);
+  // Metas: un plan con fecha y apartar algo.
+  await p.goto(`${base}/metas`);
   await p.getByRole("button", { name: "+ Planear gasto" }).click();
   await p.getByLabel("¿Qué vas a pagar?").fill("Seguro QA");
   await p.getByLabel("Monto").fill("300");
   await p.getByLabel("Fecha (opcional)").fill(`${today.slice(0, 8)}28`);
   await p.getByRole("button", { name: "Guardar plan" }).click();
   await p.getByText("Seguro QA").first().waitFor();
-  await p.goto(`${base}/futuro/apartar`);
+  await p.goto(`${base}/metas/apartar`);
   await p.getByRole("button", { name: "+$50" }).first().click();
   await p.getByText(/Faltan \$250/).waitFor();
   await p.screenshot({ path: "qa-screenshots/41-simple-apartar.png", fullPage: true });
+
+  // Los nombres viejos llevan a los nuevos.
+  await p.goto(`${base}/organizar/pendientes`);
+  await p.waitForURL(/#\/plan\/pendientes$/);
+  await p.goto(`${base}/futuro`);
+  await p.waitForURL(/#\/metas$/);
+  await p.getByRole("heading", { name: "Metas", exact: true, level: 1 }).waitFor();
+
+  // Las rutas viejas siguen abriendo el panel completo, con su menú.
+  await p.goto(`${base}/mes`);
+  await p.locator(".side-nav").waitFor();
 
   // El panel completo sigue en #/panorama.
   await p.goto(`${base}/panorama`);
