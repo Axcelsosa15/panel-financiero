@@ -1,8 +1,10 @@
 /**
  * Mapa del modo simple (fase 1 del plan en docs/plan-rediseno.md).
  *
- * Cuatro flujos con pestañas. Cada flujo abre siempre en su primera pestaña,
- * así nunca hay que escoger para empezar.
+ * Cinco flujos con pestañas. Cada flujo abre siempre en su primera pestaña,
+ * así nunca hay que escoger para empezar. Herramientas también: Panorama,
+ * Simulador, Etapas, Categorías, Ajustes y Guía se abren DENTRO del marco,
+ * no expulsan al panel completo (ese sigue en sus rutas viejas).
  *
  * Una pestaña con `legacy` abre una página del panel completo DENTRO de este
  * marco: `legacy` es la ruta vieja que esa página entiende ("/mes", "/deudas"…).
@@ -58,6 +60,19 @@ export const FLOWS = [
       { id: "fondeo", label: "Fondeo", path: "/patrimonio/fondeo", legacy: "/prop-firms" },
     ],
   },
+  {
+    id: "herramientas",
+    label: "Herramientas",
+    hint: "Panorama, simulador, etapas y ajustes",
+    tabs: [
+      { id: "panorama", label: "Panorama", path: "/herramientas", legacy: "/panorama" },
+      { id: "simulador", label: "Simulador", path: "/herramientas/simulador", legacy: "/simulador" },
+      { id: "etapas", label: "Etapas", path: "/herramientas/etapas", legacy: "/etapas" },
+      { id: "categorias", label: "Categor\u00edas", path: "/herramientas/categorias", legacy: "/categorias" },
+      { id: "ajustes", label: "Ajustes", path: "/herramientas/ajustes", legacy: "/ajustes" },
+      { id: "guia", label: "Gu\u00eda", path: "/herramientas/guia", legacy: "/ayuda" },
+    ],
+  },
 ];
 
 /**
@@ -70,17 +85,21 @@ export const FULL_VIEWS = [
 ];
 
 /**
- * Herramientas: se abren en el panel completo, igual que siempre.
- * Desde ahí, la pestaña Hoy del menú trae de vuelta.
+ * Pista de cada pestaña de Herramientas, para la lista de «Más».
+ * Vive aparte de FLOWS porque solo este flujo necesita explicar para qué sirve
+ * cada pestaña: las de Plan o Metas se entienden por su nombre.
  */
-export const TOOLS = [
-  { href: "/panorama", label: "Panorama", hint: "Todo junto en una pantalla, con paneles que puedes mover" },
-  { href: "/simulador", label: "Simulador", hint: "Prueba escenarios antes de decidir" },
-  { href: "/etapas", label: "Etapas", hint: "Plan maestro: estabilidad, emergencia y crecimiento" },
-  { href: "/categorias", label: "Categorías", hint: "Mapa de páginas y categorías" },
-  { href: "/ajustes", label: "Ajustes", hint: "Conexiones, respaldo y preferencias" },
-  { href: "/ayuda", label: "Guía", hint: "Cómo usar el panel" },
-];
+export const TOOL_HINTS = {
+  panorama: "Todo junto en una pantalla, con paneles que puedes mover",
+  simulador: "Prueba escenarios antes de decidir",
+  etapas: "Plan maestro: estabilidad, emergencia y crecimiento",
+  categorias: "Mapa de p\u00e1ginas y categor\u00edas",
+  ajustes: "Conexiones, respaldo y preferencias",
+  guia: "C\u00f3mo usar el panel",
+};
+
+/** Flujos que viven dentro de «Más» en el teléfono (no caben en la barra de abajo). */
+export const IN_MAS = ["patrimonio", "herramientas"];
 
 /** Rutas de la versión anterior del modo simple que ahora tienen otro nombre. */
 const RENAMED = [

@@ -34,6 +34,12 @@ const routes = [
   ["/patrimonio/balance", "Patrimonio"],
   ["/patrimonio/capital", "Patrimonio"],
   ["/patrimonio/fondeo", "Patrimonio"],
+  ["/herramientas", "Herramientas"],
+  ["/herramientas/simulador", "Herramientas"],
+  ["/herramientas/etapas", "Herramientas"],
+  ["/herramientas/categorias", "Herramientas"],
+  ["/herramientas/ajustes", "Herramientas"],
+  ["/herramientas/guia", "Herramientas"],
   ["/mas", "Más"],
 ];
 
@@ -186,6 +192,49 @@ try {
   await p.waitForFunction(() => window.location.hash === "#/plan/pasivos");
   assert.equal(await p.locator(".side-nav").count(), 0, "sigue en el modo simple");
 
+  // Herramientas dentro del marco: sin menú lateral y sin salir del diseño nuevo.
+  for (const path of ["/herramientas", "/herramientas/simulador", "/herramientas/etapas", "/herramientas/categorias", "/herramientas/ajustes", "/herramientas/guia"]) {
+    await p.goto(`${base}${path}`);
+    await p.getByRole("heading", { name: "Herramientas", exact: true, level: 1 }).waitFor();
+    await p.locator(".s-legacy").waitFor();
+    assert.equal(await p.locator(".side-nav").count(), 0, `${path} no trae el menú del panel completo`);
+  }
+  // La migaja de la torre no se cuela en el marco: diría «Herramientas · torre»
+  // debajo de un título que ya dice «Herramientas».
+  // Se comprueba que la migaja ESTÁ y no se ve: si solo se contaran las
+  // visibles, la prueba seguiría en verde el día que la página deje de pintarla
+  // (como pasó con Mes, ya nativo) y dejaría de vigilar nada.
+  for (const [path, label] of [["/herramientas/ajustes", "Herramientas"], ["/plan/movimientos", "una pestaña que ya existía"]]) {
+    await p.goto(`${base}${path}`);
+    await p.locator(".s-legacy").waitFor();
+    const eyebrow = p.locator(".s-legacy .tower-eyebrow");
+    assert.ok(await eyebrow.count() > 0, `${label}: la página sigue pintando su migaja`);
+    assert.equal(await p.locator(".s-legacy .tower-eyebrow:visible").count(), 0, `${label}: la migaja de la torre no se ve dentro del marco`);
+  }
+  // Fuera del marco sigue estando: es la migaja del panel completo.
+  await p.goto(`${base}/ajustes`);
+  await p.locator(".side-nav").waitFor();
+  assert.ok(await p.locator(".tower-eyebrow").first().isVisible(), "el panel completo conserva su migaja");
+
+  // Las pestañas de Herramientas se recorren sin salir del marco.
+  await p.goto(`${base}/herramientas`);
+  await p
+    .getByRole("navigation", { name: "Pestañas de Herramientas", exact: true })
+    .getByRole("link", { name: "Etapas", exact: true })
+    .click();
+  await p.waitForFunction(() => window.location.hash === "#/herramientas/etapas");
+  assert.equal(await p.locator(".side-nav").count(), 0, "las pestañas de Herramientas no expulsan");
+  // Las conexiones de una herramienta tampoco expulsan.
+  const toolLinks = p.getByRole("navigation", { name: "Conexiones", exact: true });
+  await toolLinks.waitFor();
+  assert.equal(await toolLinks.locator("a[href='#/deudas'], a[href='#/cheque'], a[href='#/presupuesto']").count(), 0, "las conexiones de Etapas ya son del modo simple");
+  // «Más» lleva a Herramientas, no al panel completo.
+  await p.goto(`${base}/mas`);
+  await p.getByRole("link", { name: /^Simulador/ }).click();
+  await p.waitForFunction(() => window.location.hash === "#/herramientas/simulador");
+  await p.getByRole("heading", { name: "Herramientas", exact: true, level: 1 }).waitFor();
+  await p.screenshot({ path: "qa-screenshots/44-simple-herramientas.png", fullPage: true });
+
   // El panel completo sigue en #/panorama.
   await p.goto(`${base}/panorama`);
   await p.getByRole("heading", { name: "Panorama", exact: true }).waitFor();
@@ -207,6 +256,15 @@ try {
   await m.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   assert.ok(await m.getByRole("navigation", { name: "Flujos (abajo)" }).isVisible(), "barra inferior en móvil");
   await m.screenshot({ path: "qa-screenshots/42-simple-hoy-mobile.png", fullPage: true });
+  await m.goto(`${base}/herramientas/ajustes`);
+  await m.getByRole("heading", { name: "Herramientas", exact: true, level: 1 }).waitFor();
+  assert.equal(
+    await m.getByRole("navigation", { name: "Flujos (abajo)" }).locator('a[aria-current="page"]').innerText(),
+    "Más",
+    "en el teléfono, Herramientas se marca dentro de «Más»",
+  );
+  await m.screenshot({ path: "qa-screenshots/45-simple-herramientas-mobile.png", fullPage: true });
+  await m.goto(`${base}/hoy`);
   await m.getByRole("button", { name: "Gasto rápido", exact: true }).click();
   await m.getByRole("dialog", { name: "Gasto rápido" }).waitFor();
   await m.screenshot({ path: "qa-screenshots/43-simple-gasto-mobile.png" });
