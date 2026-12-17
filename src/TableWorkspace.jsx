@@ -27,7 +27,7 @@ export default function TableWorkspace({ id, title, columns, children, toolbar }
       {editing && (
         <div className="tw-config" id={panelId}>
           <div className="tw-config-head">
-            <div><strong>Personalizar columnas</strong><p className="muted">Arrastra o usa las flechas. Ajusta el ancho y muestra solo lo necesario.</p></div>
+            <div><strong>Personalizar columnas</strong><p className="muted">Arrastra o usa las flechas. El ancho se aplica a la vista de tabla; en tarjetas se conserva el orden y la visibilidad.</p></div>
             <button type="button" className="ghost" onClick={() => update(normalizeTableLayout(columns, null))}>Restaurar columnas</button>
           </div>
           <div className="tw-config-list">
