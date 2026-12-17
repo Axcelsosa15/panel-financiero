@@ -83,7 +83,7 @@ export function buildCalendarEvents(state) {
   for (const due of state.upcoming?.rows || []) {
     if (due.status === "Pagado ✓" || (due.remaining != null && Number(due.remaining) <= 0)) continue;
     events.push(normalEvent("due", {
-      id: "due:" + due.key, entityId: due.id, name: due.name, date: due.date, time: null, amount: due.remaining,
+      id: "due:" + due.key, entityId: due.id, name: due.name || "Vencimiento sin concepto", date: due.date, time: null, amount: due.remaining,
       section: due.source === "deuda" ? "deuda" : "fijo", kind: "due", accountIds: [], unassigned: true,
       href: "#/proximos", note: due.status,
     }, state.today));
@@ -141,7 +141,7 @@ export function buildAccountEdges(events, from, to, today) {
   return [...edges.values()].map(({ cents: value, ...edge }) => ({ ...edge, amount: dollars(value) })).sort((a, b) => b.amount - a.amount || a.id.localeCompare(b.id));
 }
 
-function accountDelta(account, txn) {
+export function accountDelta(account, txn) {
   const amount = cents(txn.amount) || 0;
   const card = account.kind === "tarjeta";
   if (txn.transferGroupId != null || txn.section === "transferencia") {
