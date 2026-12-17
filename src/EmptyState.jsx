@@ -1,4 +1,4 @@
-/** Guided empty panel — one primary CTA, optional secondary jump. */
+/** Guided empty panel — one primary CTA, optional secondary and extra jumps. */
 export default function EmptyState({
   title,
   body,
@@ -6,6 +6,8 @@ export default function EmptyState({
   actionLabel,
   secondaryHref,
   secondaryLabel,
+  extraHref,
+  extraLabel,
 }) {
   return (
     <div className="empty-state" role="status">
@@ -18,6 +20,9 @@ export default function EmptyState({
           ) : null}
           {secondaryHref && secondaryLabel ? (
             <a className="button ghost" href={secondaryHref}>{secondaryLabel}</a>
+          ) : null}
+          {extraHref && extraLabel ? (
+            <a className="button ghost" href={extraHref}>{extraLabel}</a>
           ) : null}
         </div>
       ) : null}

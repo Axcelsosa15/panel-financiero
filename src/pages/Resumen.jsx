@@ -94,6 +94,8 @@ function buildRooms(state) {
       level: proximosLevel,
       href: "#/proximos",
       hrefLabel: "Pagos",
+      secondaryHref: "#/cheque",
+      secondaryLabel: "Cheque",
     },
   ];
 }
@@ -232,9 +234,11 @@ export default function Resumen({ state, save }) {
       {bare ? (
         <EmptyState
           title="Empezar"
-          body="Todavía no hay datos: agrega una deuda o una cuenta, o importa un respaldo JSON desde Ayuda."
-          actionHref="#/deudas"
-          actionLabel="Agregar una deuda"
+          body="Todavía no hay datos. Empieza por tu cuenta de banco: Cheque y la liquidez diaria salen de su saldo. También puedes agregar una deuda o importar un respaldo JSON."
+          actionHref="#/cuentas"
+          actionLabel="Agregar una cuenta"
+          extraHref="#/deudas"
+          extraLabel="Agregar una deuda"
           secondaryHref="#/ayuda#importar"
           secondaryLabel="Importar respaldo"
         />

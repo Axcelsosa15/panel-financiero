@@ -131,7 +131,7 @@ export default function Cheque({ state, save }) {
             <div><dt>Vencimientos hasta cobrar</dt><dd>− {usd(plan.due)}</dd></div>
             <div><dt>Gastos y pago extra</dt><dd>− {usd(Number(input.essentials) + Number(input.extra))}</dd></div>
             <div><dt>Saldo protegido</dt><dd>− {usd(input.floor)}</dd></div>
-            <div><dt>Próximo cheque · incluye {usd(plan.overtime)} extra</dt><dd>{usd(plan.nextDeposit)}</dd></div>
+            <div><dt>Próximo cheque{plan.overtime > 0 ? ` · incluye ${usd(plan.overtime)} de horas extra` : ""}</dt><dd>{usd(plan.nextDeposit)}</dd></div>
           </dl>
           <p className="s-hero-foot">Los vencimientos del día de cobro se reservan antes del depósito.</p>
         </section>
@@ -147,7 +147,11 @@ export default function Cheque({ state, save }) {
       )}
       {withoutAccount > 0 && (
         <div className="s-alert s-cheque-warn" role="alert">
-          <span>{withoutAccount} movimientos sin cuenta. No cuentan como pagos hasta que indiques la cuenta líquida.</span>
+          <span>
+            {withoutAccount === 1 ? "1 movimiento sin cuenta. No cuenta" : `${withoutAccount} movimientos sin cuenta. No cuentan`} como pagos
+            hasta que indiques la cuenta líquida.
+          </span>
+          <a className="s-link" href={toSimpleHref("#/detalle#sin-cuenta")}>Asignar cuenta</a>
         </div>
       )}
       {!plan.error && plan.margin30 < 0 && (
@@ -185,8 +189,8 @@ export default function Cheque({ state, save }) {
           ))}
         </div>
         <p className="s-hint">
-          Simulación: no registra movimientos. Tu cheque, tus gastos y el saldo protegido se recuerdan en este
-          navegador; el saldo y la fecha salen de tus cuentas.
+          Simulación: no registra movimientos. Tu cheque, tus gastos y el saldo protegido se guardan con tu hogar,
+          así que los ves igual en el móvil y en el panel clásico. El saldo y la fecha salen de tus cuentas.
         </p>
       </section>
 
