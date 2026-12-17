@@ -110,7 +110,7 @@ export default function SyncCard() {
         {status.message && <p className="s-muted">{status.message}</p>}
         <div className="s-actions-inline">
           <button className="s-ghost s-small" type="button" disabled={busy || status.state === "syncing"} onClick={() => run(() => syncNow())}>Sincronizar ahora</button>
-          <button className="s-link-btn" type="button" disabled={busy} onClick={() => run(() => signOut())}>Salir</button>
+          <button className="s-link-btn" type="button" disabled={busy} onClick={() => run(() => signOut())}>Cerrar sesión</button>
         </div>
       </div>
     );

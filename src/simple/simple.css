@@ -704,3 +704,11 @@
 .s-error { color: var(--s-bad); font-weight: 600; margin: 0; }
 .s-sync-chip.is-error,
 .s-sync-chip.is-choose { color: var(--s-bad); }
+
+/* Página de entrada (una cuenta por persona). */
+.s-login-page { display: grid; place-items: center; padding: 24px 16px; }
+.s-login { width: min(420px, 100%); display: grid; gap: 16px; }
+.s-login-brand { font-weight: 750; color: var(--s-green); letter-spacing: -0.01em; text-align: center; font-size: 1.05rem; }
+.s-login-card { padding: 24px; }
+.s-login-card .s-primary { width: 100%; }
+.s-login-card .s-link-btn { justify-self: center; }

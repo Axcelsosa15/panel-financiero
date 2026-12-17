@@ -16,9 +16,28 @@ baja tu hogar de una fila privada en Supabase.
 6. Cuando ya tengas tu cuenta: **Authentication → Sign In / Providers** →
    apaga **Allow new users to sign up**, para que nadie más abra cuentas en tu proyecto.
 
+## Varias personas
+
+Cada persona tiene su propia cuenta y su propio panel: las reglas RLS solo
+dejan que cada cuenta lea y cambie su fila de `panel_state`.
+
+Dos maneras de crear las cuentas:
+
+- **Tú las creas (recomendado):** deja apagado **Allow new users to sign up** y
+  crea cada cuenta en **Authentication → Users → Add user → Create new user**
+  (marca **Auto Confirm User**). Le das a cada persona su correo y contraseña.
+- **Cada quien se registra:** deja prendido **Allow new users to sign up**. En la
+  página de entrada aparece **¿Primera vez? Crear cuenta**. Cualquiera que tenga
+  el link puede abrir una cuenta (vacía, sin ver la de nadie).
+
+En un aparato compartido: **Más → Cerrar sesión**. El panel de esa persona sale
+del aparato (ya está en la nube) y vuelve la página de entrada. Si algo no se
+alcanzó a subir (sin internet), queda guardado aparte a su nombre y se sube la
+próxima vez que entre.
+
 ## En cada aparato
 
-Más → Sincronizar → **Entrar** con tu correo y contraseña. La versión publicada ya trae
+La versión publicada abre en la página de entrada: **Entrar** con tu correo y contraseña. La versión publicada ya trae
 el proyecto `mdskrjjchejkifjvcdgr` puesto (en `.github/workflows/pages.yml`).
 
 La primera vez, si este aparato y la nube tienen datos distintos, el panel
