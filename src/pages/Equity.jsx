@@ -70,16 +70,16 @@ export default function Equity({ state, save }) {
           <p className="tower-eyebrow">Patrimonio</p>
           <h1>Capital</h1>
         </div>
-        <p className="sub tower-brief">Inversiones MTM + ahorros</p>
+        <p className="sub tower-brief">Inversiones a valor de hoy y ahorros que dan interés</p>
       </header>
 
       <PanelWorkspace page="capital" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Indicadores de capital" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores Capital">
         <article className="ops-cell">
-          <div className="ops-label">Productivo</div>
+          <div className="ops-label">Dinero trabajando</div>
           <div className="ops-value">{money(equity.productive)}</div>
-          <div className="ops-meta">Inv + ahorros</div>
+          <div className="ops-meta">Inversiones más ahorros</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Inversiones</div>
@@ -92,26 +92,26 @@ export default function Equity({ state, save }) {
           <div className="ops-meta">{cuenta(savings.count, "fondo", "fondos")}</div>
         </article>
         <article className={`ops-cell ${equity.gain != null && equity.gain >= 0 ? "ops-good" : equity.gain != null ? "ops-warn" : ""}`}>
-          <div className="ops-label">G/P MTM</div>
+          <div className="ops-label">{equity.gain != null && equity.gain < 0 ? "Pérdida" : "Ganancia"}</div>
           <div className="ops-value">{equity.gain == null ? "—" : money(equity.gain)}</div>
-          <div className="ops-meta">vs costo base</div>
+          <div className="ops-meta">{equity.gain == null ? "Anota cuánto pagaste para verla" : "Frente a lo que pagaste"}</div>
         </article>
         <article className="ops-cell">
-          <div className="ops-label">Yield anual est.</div>
+          <div className="ops-label">Interés al año</div>
           <div className="ops-value">{equity.estimatedAnnualYield == null ? "—" : money(equity.estimatedAnnualYield)}</div>
-          <div className="ops-meta">{equity.bestYield ? `Mejor: ${equity.bestYield.name} ${pct(equity.bestYield.apr, 1)}` : "Sin APR en ahorros"}</div>
+          <div className="ops-meta">{equity.bestYield ? `Mejor: ${equity.bestYield.name} ${pct(equity.bestYield.apr, 1)}` : "Agrega el % de interés a tus ahorros"}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Metas</div>
           <div className="ops-value">{equity.goalsOnTrack}/{equity.goalsCount}</div>
-          <div className="ops-meta">al 100% · ledger mes {money(equity.monthAhorro)}</div>
+          <div className="ops-meta">{equity.goalsCount ? "cumplidas" : "Sin metas todavía"} · ahorraste {money(equity.monthAhorro)} este mes</div>
         </article>
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="savings" label="Ahorros" minSpan={6}>
       <h2 id="ahorros">Ahorros</h2>
       <p className="hint">
-        APR · <a href="#/cuentas#transferencia">transferir</a>
+        Anota cada ahorro con su % de interés al año. Para mover dinero, usa <a href="#/cuentas#transferencia">una transferencia</a>.
       </p>
       <form
         className="add-form"
@@ -157,7 +157,7 @@ export default function Equity({ state, save }) {
       </form>
 
       {savings.rows.length === 0 ? (
-        <p className="hint">Sin ahorros. Agrega un bucket con APR.</p>
+        <p className="hint">Sin ahorros todavía. Agrega uno con su % de interés.</p>
       ) : (
         <div className="table-wrap table-cards">
           <table>
@@ -237,7 +237,7 @@ export default function Equity({ state, save }) {
         </WorkspacePanel>
         <WorkspacePanel id="accounts" label="Cuentas de inversión" minSpan={6}>
       <h2>Cuentas</h2>
-      <p className="hint">Broker / bucket</p>
+      <p className="hint">Tu bróker o la cuenta donde guardas cada inversión.</p>
       <form
         className="add-form"
         onSubmit={(event) => {

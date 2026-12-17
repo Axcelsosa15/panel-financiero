@@ -41,7 +41,7 @@ export default function Etapas({ state }) {
         <article className="ops-cell"><div className="ops-label">Pasivos</div><div className="ops-value">{displayMoney(plan.total)}</div><a href="#/deudas">Actualizar saldos</a></article>
         <article className="ops-cell"><div className="ops-label">Fondo de emergencia</div><div className="ops-value">{displayMoney(plan.reserve)}</div><a href="#/detalle">Actualizar fondo</a></article>
         <article className="ops-cell"><div className="ops-label">Cobertura</div><div className="ops-value">{plan.reserveWeeks == null ? "—" : plan.reserveWeeks.toFixed(1)}</div><div className="ops-meta">Semanas de gasto registrado</div></article>
-        <article className="ops-cell"><div className="ops-label">Semanas sin déficit</div><div className="ops-value">{plan.positive}/4</div><div className="ops-meta">{plan.recorded}/4 con ingreso</div></article>
+        <article className="ops-cell"><div className="ops-label">Semanas sin déficit</div><div className="ops-value">{plan.positive} de 4</div><div className="ops-meta">{plan.recorded} de 4 con ingreso anotado</div></article>
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="weeks" label="Últimas 4 semanas" minSpan={5}>

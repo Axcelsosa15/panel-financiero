@@ -41,31 +41,31 @@ export default function Cuentas({ state, save }) {
           <p className="tower-eyebrow">Patrimonio</p>
           <h1>Cuentas</h1>
         </div>
-        <p className="sub tower-brief">Saldos líquidos</p>
+        <p className="sub tower-brief">Banco, efectivo y tarjetas: el dinero que puedes usar</p>
       </header>
 
       <PanelWorkspace page="cuentas" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Totales de cuentas" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Totales de cuentas">
         <article className="ops-cell">
-          <div className="ops-label">Líquido total</div>
+          <div className="ops-label">Dinero disponible</div>
           <div className="ops-value">{money(state.accounts?.totalLiquid ?? 0)}</div>
           <div className="ops-meta">{cuenta(accounts.length, "cuenta", "cuentas")}</div>
         </article>
         <article className={`ops-cell ${without ? "ops-warn" : ""}`}>
-          <div className="ops-label">Sin cuenta</div>
+          <div className="ops-label">Movimientos sin cuenta</div>
           <div className="ops-value">{without}</div>
-          <div className="ops-meta">Movimientos con monto</div>
+          <div className="ops-meta">{without ? "No cambian ningún saldo hasta que les pongas cuenta" : "Todos tienen cuenta"}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Transferencias</div>
           <div className="ops-value">{transfers.length}</div>
-          <div className="ops-meta">No suman al flujo</div>
+          <div className="ops-meta">Mueven dinero entre tus cuentas; no cuentan como gasto</div>
         </article>
         <article className="ops-cell">
-          <div className="ops-label">Tipos activos</div>
+          <div className="ops-label">Tipos de cuenta</div>
           <div className="ops-value">{kindCounts.length}</div>
-          <div className="ops-meta">{kindCounts.map((row) => row.label).join(" · ") || "—"}</div>
+          <div className="ops-meta">{kindCounts.map((row) => row.label).join(" · ") || "Aún no agregas cuentas"}</div>
         </article>
       </section>
 
@@ -73,7 +73,7 @@ export default function Cuentas({ state, save }) {
         {kindCounts.map((row) => (
           <span className="traffic-chip" key={row.value}>{row.label} {row.count}</span>
         ))}
-        <span className={`traffic-chip ${without ? "traffic-warn" : "traffic-ok"}`}>Sin cuenta {without}</span>
+        <span className={`traffic-chip ${without ? "traffic-warn" : "traffic-ok"}`}>{without ? `${cuenta(without, "movimiento", "movimientos")} sin cuenta` : "Todos los movimientos con cuenta"}</span>
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="accounts" label="Cuentas" minSpan={6}>
