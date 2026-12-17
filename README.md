@@ -144,6 +144,37 @@ Desde Guía se descarga Excel o JSON, y se puede **importar** un JSON del mismo 
 
 **Copia de `data/panel.db`:** en el runtime local (Node/SQLite), detén la app y copia el archivo `data/panel.db` a un sitio seguro. Eso respalda el hogar completo; el JSON exportado es la alternativa portable (también en Pages / localStorage).
 
+### La cabecera: presupuesto de alto y de controles
+
+La barra superior es sticky y sale en todas las pantallas, así que lo que se le
+añade se le quita al contenido para siempre. Había llegado a seis controles
+—cuatro de ellos ajustes de la propia interfaz— y al **25% de la pantalla de un
+móvil** antes de enseñar un solo dato.
+
+| | antes | ahora |
+|---|---|---|
+| Alto (móvil 390px, 3 cifras) | 213px | **163px** |
+| Alto (móvil, 1 cifra) | 213px | **128px** |
+| Controles visibles arriba | 6 | **3** |
+
+Tres reglas, y `server/verify-topshell-browser.mjs` (en CI) falla si se rompen:
+
+- **Arriba solo va lo que es trabajo**: «+ Nuevo» y «Buscar». Densidad, panel
+  superior y personalizar son ajustes de la vista y viven en el menú `⋯`. El
+  botón «Listo» sí vuelve a la barra en modo edición: es un estado del que hay
+  que poder salir de un toque.
+- **Nada se dice dos veces.** La migaja ya no repite el grupo de navegación
+  («Flujo», «Patrimonio»): lo dicen el antetítulo de la página y el menú. La
+  página sí se queda, porque la cabecera es sticky y el `<h1>` se va al hacer
+  scroll.
+- **Una cifra sin valor no se pinta.** Las baldosas que valían «—» costaban
+  ~130px sin decir nada. `$0` sí se muestra: cero es un dato.
+
+En móvil la barra es **una sola fila** (marca, «+ Nuevo», Buscar, `⋯`) y las
+cifras van en una línea cada una, sin su pie. La rejilla de cuatro columnas a
+todo el ancho que había en `workspace.css` se hizo para los cuatro botones
+viejos y obligaba a una segunda fila medio vacía.
+
 ### Desplazamiento de un mes cargado
 
 Un mes con 360 movimientos es un documento de ~60.000px en escritorio y

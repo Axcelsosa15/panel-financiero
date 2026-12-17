@@ -125,11 +125,18 @@ a { color: var(--blue); }
   align-items: flex-start;
   padding-bottom: 0;
 }
-.brand-block {
+/* .brand-block desapareció: la línea de contexto salió de .topbar para que esa
+   fuera una sola fila. Lo que queda es la fila de marca, que ahora comparte
+   línea con las acciones y por eso tiene que poder encogerse. */
+.brand-row {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
+}
+.shell-top .shell-context {
+  margin-top: 6px;
 }
 .brand {
   display: inline-flex;
@@ -231,6 +238,69 @@ a { color: var(--blue); }
   align-items: center;
   gap: 8px;
 }
+
+/* Menú de ajustes de la vista. Se superpone en vez de empujar: si cambiara el
+   alto de la cabecera, --shell-offset se recalcularía y volveríamos a pagar el
+   coste de estilo que costó quitar. */
+.shell-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+.shell-menu-trigger {
+  min-width: 2.75rem;
+  font-size: 1.15rem;
+  line-height: 1;
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+}
+.shell-menu-sheet {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 14rem;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--card, var(--surface));
+  box-shadow: var(--shadow-lift, 0 10px 30px rgba(0, 0, 0, 0.14));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.shell-menu-who {
+  margin: 2px 8px 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line, var(--border));
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.shell-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.shell-menu-item:hover,
+.shell-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--blue) 10%, transparent);
+}
+.shell-menu-value {
+  color: var(--muted);
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
 .cmd-kbd {
   display: inline-block;
   padding: 1px 6px;
@@ -256,9 +326,14 @@ a { color: var(--blue); }
   --shell-sticky-top: 0px;
 }
 .shell-strip {
+  /* Columnas al contenido, no tres fijas a todo el ancho: con una sola cifra
+     quedaba abandonada en la esquina, y con tres obligaba a barrer 1.440px de
+     ojo. Agrupadas a la izquierda se leen de una ojeada. */
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px 12px;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  justify-content: start;
+  gap: 8px clamp(24px, 4vw, 56px);
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid color-mix(in srgb, var(--line-soft) 90%, transparent);
@@ -1833,15 +1908,42 @@ details.block[open] summary { margin-bottom: 8px; }
     padding-right: max(12px, env(safe-area-inset-right, 0px));
   }
   .topbar {
-    flex-direction: column;
-    gap: 10px;
-    align-items: stretch;
+    /* Una sola fila: marca, «+ Nuevo», Buscar y el menú. Apilado dejaba dos
+       filas de 44px con más de la mitad vacía. */
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .brand-text {
+    /* En el móvil ya sabes en qué app estás: la marca gráfica basta y el
+       nombre se comía el espacio que necesitan las acciones. */
+    display: none;
+  }
+  .brand-row {
+    gap: 8px;
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  /* Una fila sola: nada de aquí puede crecer hasta partirla. */
+  .topbar .quick-add-header,
+  .topbar-actions .cmd-trigger,
+  .topbar-actions .edit-toggle {
+    padding-top: 9px;
+    padding-bottom: 9px;
+    white-space: nowrap;
   }
   .topbar-actions {
-    width: 100%;
-    justify-content: flex-start;
+    width: auto;
+    margin-left: auto;
+    justify-content: flex-end;
     align-items: center;
-    gap: 8px;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .quick-add-header {
+    white-space: nowrap;
   }
   .who {
     display: none;

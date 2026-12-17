@@ -43,6 +43,7 @@ jobs:
           node server/verify-design-browser.mjs
           node server/verify-undo-browser.mjs
           node server/verify-scroll-browser.mjs
+          node server/verify-topshell-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
