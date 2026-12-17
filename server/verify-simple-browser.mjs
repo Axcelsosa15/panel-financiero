@@ -201,12 +201,16 @@ try {
   }
   // La migaja de la torre no se cuela en el marco: diría «Herramientas · torre»
   // debajo de un título que ya dice «Herramientas».
-  await p.goto(`${base}/herramientas/ajustes`);
-  await p.locator(".s-legacy").waitFor();
-  assert.equal(await p.locator(".s-legacy .tower-eyebrow:visible").count(), 0, "la migaja de la torre se oculta dentro del marco");
-  await p.goto(`${base}/plan/mes`);
-  await p.locator(".s-legacy").waitFor();
-  assert.equal(await p.locator(".s-legacy .tower-eyebrow:visible").count(), 0, "tampoco en las pestañas que ya existían");
+  // Se comprueba que la migaja ESTÁ y no se ve: si solo se contaran las
+  // visibles, la prueba seguiría en verde el día que la página deje de pintarla
+  // (como pasó con Mes, ya nativo) y dejaría de vigilar nada.
+  for (const [path, label] of [["/herramientas/ajustes", "Herramientas"], ["/plan/movimientos", "una pestaña que ya existía"]]) {
+    await p.goto(`${base}${path}`);
+    await p.locator(".s-legacy").waitFor();
+    const eyebrow = p.locator(".s-legacy .tower-eyebrow");
+    assert.ok(await eyebrow.count() > 0, `${label}: la página sigue pintando su migaja`);
+    assert.equal(await p.locator(".s-legacy .tower-eyebrow:visible").count(), 0, `${label}: la migaja de la torre no se ve dentro del marco`);
+  }
   // Fuera del marco sigue estando: es la migaja del panel completo.
   await p.goto(`${base}/ajustes`);
   await p.locator(".side-nav").waitFor();
