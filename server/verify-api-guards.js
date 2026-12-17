@@ -8,6 +8,8 @@
  *  - Una transferencia siempre deja dos patas o ninguna.
  *  - Renombrar una deuda arrastra movimientos y pagos sueltos de forma atómica.
  *  - Importar con «Reemplazar todo» deja un respaldo en disco antes de borrar.
+ *  - El deshacer se agrupa por gesto vía la cabecera X-Undo-Group: quitar 12
+ *    movimientos se deshace de una vez y devuelve los doce, no uno.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -35,10 +37,13 @@ function check(name, fn) {
     });
 }
 
-async function call(method, route, body) {
+async function call(method, route, body, group) {
+  const headers = { "Content-Type": "application/json" };
+  // Mismo grupo en varias peticiones = un solo deshacer, igual que hace save().
+  if (group) headers["X-Undo-Group"] = group;
   const response = await fetch(`${BASE}${route}`, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: body == null ? undefined : JSON.stringify(body),
   });
   const text = await response.text();
@@ -257,6 +262,103 @@ try {
       assert.equal(response.status, 200, `${label} respondió ${response.status}`);
       assert.ok(isStatePayload(response.data), `${label} no devolvió un estado adoptable`);
     }
+  });
+
+  // --- deshacer por acción, del lado servidor -------------------------------
+  // El agrupado vive en la cabecera X-Undo-Group, así que aquí se prueba lo que
+  // de verdad puede romperse: que «quitar 12» devuelva los 12 y no uno solo.
+  await check("quitar un movimiento se deshace y vuelve con sus datos", async () => {
+    const month = (await call("GET", "/api/state")).data.activeMonth.id;
+    const created = await call("POST", "/api/txns", {
+      monthId: month, week: 1, section: "variable", name: "Deshacer uno", amount: 77,
+    }, "alta");
+    assert.equal(created.status, 200);
+    const txn = created.data.ledger.flatMap((w) => w.transactions || [])
+      .find((t) => t.name === "Deshacer uno");
+    assert.ok(txn, "no se creó el movimiento de prueba");
+    assert.equal(created.data.undo, null, "crear no es una baja");
+
+    const removed = await call("DELETE", `/api/txns/${txn.id}`, null, "baja-1");
+    assert.equal(removed.status, 200);
+    assert.equal(removed.data.undo.label, "el movimiento");
+    assert.equal(removed.data.undo.count, 1);
+
+    const undone = await call("POST", "/api/undo", null, "deshacer-1");
+    assert.equal(undone.status, 200);
+    assert.ok(isStatePayload(undone.data), "deshacer también devuelve estado adoptable");
+    const back = undone.data.ledger.flatMap((w) => w.transactions || [])
+      .find((t) => t.name === "Deshacer uno");
+    assert.ok(back, "el movimiento no volvió");
+    assert.equal(back.amount, 77, "volvió sin su importe");
+    assert.equal(undone.data.undo, null, "deshacer consume el deshacer");
+
+    await call("DELETE", `/api/txns/${back.id}`, null, "limpieza");
+    await call("POST", "/api/undo/clear");
+  });
+
+  await check("quitar 12 movimientos en un gesto se deshace de una vez", async () => {
+    const month = (await call("GET", "/api/state")).data.activeMonth.id;
+    for (let i = 0; i < 12; i += 1) {
+      const made = await call("POST", "/api/txns", {
+        monthId: month, week: 1, section: "variable", name: `Lote ${i}`, amount: 5 + i,
+      }, "alta-lote");
+      assert.equal(made.status, 200, `no se creó Lote ${i}`);
+    }
+    const lote = (state) => state.ledger.flatMap((w) => w.transactions || [])
+      .filter((t) => (t.name || "").startsWith("Lote "));
+    const before = (await call("GET", "/api/state")).data;
+    const ids = lote(before).map((t) => t.id);
+    assert.equal(ids.length, 12);
+
+    // Un solo gesto del usuario: misma cabecera en las doce peticiones.
+    let last = null;
+    for (const id of ids) {
+      last = await call("DELETE", `/api/txns/${id}`, null, "gesto-lote");
+      assert.equal(last.status, 200);
+    }
+    assert.equal(lote(last.data).length, 0, "las doce tenían que irse");
+    assert.equal(last.data.undo.label, "12 movimientos");
+    assert.equal(last.data.undo.count, 12);
+
+    const undone = await call("POST", "/api/undo", null, "deshacer-lote");
+    assert.equal(undone.status, 200);
+    assert.equal(lote(undone.data).length, 12, "deshacer tenía que devolver los DOCE, no uno");
+    const five = lote(undone.data).find((t) => t.name === "Lote 5");
+    assert.equal(five.amount, 10, "volvió sin su importe");
+
+    for (const txn of lote(undone.data)) await call("DELETE", `/api/txns/${txn.id}`, null, "limpieza-lote");
+    await call("POST", "/api/undo/clear");
+  });
+
+  await check("una baja rechazada no deja deshacer pendiente", async () => {
+    const response = await call("DELETE", "/api/txns/999999", null, "baja-invalida");
+    assert.equal(response.status, 404);
+    const state = (await call("GET", "/api/state")).data;
+    assert.equal(state.undo, null, "un 404 no debe ofrecer deshacer");
+  });
+
+  await check("deshacer sin nada que deshacer responde 404", async () => {
+    const response = await call("POST", "/api/undo");
+    assert.equal(response.status, 404);
+    assert.match(response.data.error, /No hay nada que deshacer/);
+  });
+
+  await check("descartar el deshacer lo quita del estado", async () => {
+    const month = (await call("GET", "/api/state")).data.activeMonth.id;
+    const created = await call("POST", "/api/txns", {
+      monthId: month, week: 1, section: "variable", name: "Descartable", amount: 3,
+    }, "alta-descartable");
+    const txn = created.data.ledger.flatMap((w) => w.transactions || [])
+      .find((t) => t.name === "Descartable");
+    const removed = await call("DELETE", `/api/txns/${txn.id}`, null, "baja-descartable");
+    assert.ok(removed.data.undo, "debería haber deshacer");
+    const cleared = await call("POST", "/api/undo/clear", null, "descartar");
+    assert.equal(cleared.status, 200);
+    assert.equal(cleared.data.undo, null);
+    assert.ok(isStatePayload(cleared.data), "descartar también devuelve estado adoptable");
+    const after = (await call("GET", "/api/state")).data;
+    assert.equal(after.ledger.flatMap((w) => w.transactions || [])
+      .filter((t) => t.name === "Descartable").length, 0, "descartar no debe revivir la fila");
   });
 
   // --- importar deja respaldo en disco -------------------------------------

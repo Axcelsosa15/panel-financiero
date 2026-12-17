@@ -6,6 +6,7 @@ import { openDb, loadModel, replaceModel, tx, HOUSEHOLD_ID } from "./db.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
 import { buildWorkbook } from "./export.js";
 import { normalizeImportModel } from "./importModel.js";
+import { createUndoHistory } from "./undoHistory.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
 import {
   ACCOUNT_KINDS,
@@ -45,6 +46,47 @@ function optionalDay(value) {
   return parseOptionalDay(value, fail);
 }
 
+/**
+ * Deshacer de la última acción destructiva (memoria del proceso, profundidad 1).
+ * Se pierde al reiniciar: para lo irreversible está data/backups.
+ */
+const undoHistory = createUndoHistory(() => loadModel(db));
+
+/**
+ * El cliente manda el mismo X-Undo-Group en todas las peticiones de una misma
+ * acción, así que «quitar 12 movimientos» son 12 DELETE pero una sola foto.
+ */
+app.use((req, _res, next) => {
+  const group = req.get("X-Undo-Group");
+  undoHistory.begin(group || null);
+  pendingUndoRollback = null;
+  next();
+});
+
+/** Registra una baja ANTES de ejecutarla, para que la foto sea del estado previo. */
+/**
+ * Registra una baja para poder deshacerla. Va DESPUÉS de los guardias de la
+ * ruta (el 404), porque la foto tiene que ser del estado previo a la baja y no
+ * queremos ofrecer «Deshacer» de algo que no pasó. Si aun así la ruta revienta
+ * más adelante (error de base de datos), el manejador de errores revierte el
+ * registro con `rollbackUndo`.
+ */
+let pendingUndoRollback = null;
+function recordUndo(kind) {
+  const rollback = undoHistory.record(kind);
+  const previous = pendingUndoRollback;
+  pendingUndoRollback = () => {
+    rollback();
+    if (previous) previous();
+  };
+}
+function rollbackUndo() {
+  if (!pendingUndoRollback) return;
+  const rollback = pendingUndoRollback;
+  pendingUndoRollback = null;
+  rollback();
+}
+
 function statePayload() {
   const model = loadModel(db);
   const state = compute(model, new Date());
@@ -53,6 +95,8 @@ function statePayload() {
     household: model.household,
     settings: model.settings,
     manualPayments: model.manualPayments,
+    // Viaja con el estado para que save() lo adopte sin una llamada extra.
+    undo: undoHistory.info(),
   };
 }
 
@@ -209,6 +253,7 @@ app.delete("/api/debts/:id", (req, res) => {
   const id = Number(req.params.id);
   const debt = db.prepare("SELECT id FROM debt WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!debt) fail("No encontré esa deuda", 404);
+  recordUndo("debt");
   db.prepare("DELETE FROM debt WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
@@ -253,6 +298,7 @@ app.delete("/api/categories/:id", (req, res) => {
   const id = Number(req.params.id);
   const category = db.prepare("SELECT id FROM category WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!category) fail("No encontré esa categoría", 404);
+  recordUndo("category");
   db.prepare("DELETE FROM category WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
@@ -310,6 +356,7 @@ app.delete("/api/budget/:id", (req, res) => {
   const id = Number(req.params.id);
   const line = db.prepare("SELECT id FROM budget_line WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!line) fail("No encontré esa línea", 404);
+  recordUndo("budget");
   db.prepare("DELETE FROM budget_line WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
@@ -335,6 +382,7 @@ app.delete("/api/months/:id", (req, res) => {
   const month = db.prepare("SELECT id FROM month WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!month) fail("No encontré ese mes", 404);
   // Borrar el mes y sus movimientos juntos: si no, quedan movimientos sin mes.
+  recordUndo("month");
   tx(db, () => {
     db.prepare("DELETE FROM txn WHERE month_id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
     db.prepare("DELETE FROM month WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
@@ -400,6 +448,7 @@ app.delete("/api/accounts/:id", (req, res) => {
   if (!account) fail("No encontré esa cuenta", 404);
   const used = db.prepare("SELECT COUNT(*) AS n FROM txn WHERE household_id = ? AND account_id = ?").get(HOUSEHOLD_ID, id).n;
   if (used > 0) fail("Quita o cambia los movimientos de esa cuenta antes de borrarla");
+  recordUndo("account");
   db.prepare("DELETE FROM account WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
@@ -460,6 +509,7 @@ app.delete("/api/prop-evals/:id", (req, res) => {
   const id = Number(req.params.id);
   const row = db.prepare("SELECT id FROM prop_eval WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!row) fail("No encontré esa evaluación", 404);
+  recordUndo("propEval");
   db.prepare("DELETE FROM prop_eval WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
@@ -500,6 +550,7 @@ app.delete("/api/investment-accounts/:id", (req, res) => {
   const row = db.prepare("SELECT id FROM investment_account WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!row) fail("No encontré esa cuenta de inversión", 404);
   // Desligar inversiones y metas antes de borrar la cuenta: todo o nada.
+  recordUndo("investmentAccount");
   tx(db, () => {
     db.prepare("UPDATE investment SET investment_account_id = NULL WHERE household_id = ? AND investment_account_id = ?")
       .run(HOUSEHOLD_ID, id);
@@ -559,6 +610,7 @@ app.delete("/api/investment-goals/:id", (req, res) => {
   const id = Number(req.params.id);
   const row = db.prepare("SELECT id FROM investment_goal WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!row) fail("No encontré esa meta", 404);
+  recordUndo("investmentGoal");
   db.prepare("DELETE FROM investment_goal WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
@@ -614,6 +666,7 @@ app.delete("/api/investments/:id", (req, res) => {
   const id = Number(req.params.id);
   const row = db.prepare("SELECT id FROM investment WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!row) fail("No encontré esa inversión", 404);
+  recordUndo("investment");
   db.prepare("DELETE FROM investment WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
@@ -657,6 +710,7 @@ app.delete("/api/savings/:id", (req, res) => {
   const id = Number(req.params.id);
   const row = db.prepare("SELECT id FROM saving WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!row) fail("No encontré ese ahorro", 404);
+  recordUndo("saving");
   db.prepare("DELETE FROM saving WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
@@ -700,6 +754,7 @@ app.delete("/api/transfers/:groupId", (req, res) => {
   const groupId = Number(req.params.groupId);
   const count = db.prepare("SELECT COUNT(*) AS n FROM txn WHERE household_id = ? AND transfer_group_id = ?").get(HOUSEHOLD_ID, groupId).n;
   if (!count) fail("No encontré esa transferencia", 404);
+  recordUndo("transfer");
   db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, groupId);
   sendState(req, res);
 });
@@ -786,6 +841,9 @@ app.delete("/api/txns/:id", (req, res) => {
   const id = Number(req.params.id);
   const txn = db.prepare("SELECT * FROM txn WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!txn) fail("No encontré ese movimiento", 404);
+  // Las dos ramas tienen que quedar registradas: borrar un movimiento suelto es
+  // el caso común y sin esto se quedaba fuera del deshacer.
+  recordUndo(txn.transfer_group_id != null ? "transfer" : "txn");
   if (txn.transfer_group_id != null) {
     db.prepare("DELETE FROM txn WHERE household_id = ? AND transfer_group_id = ?").run(HOUSEHOLD_ID, txn.transfer_group_id);
   } else {
@@ -826,6 +884,7 @@ app.delete("/api/payments/:id", (req, res) => {
   const id = Number(req.params.id);
   const payment = db.prepare("SELECT id FROM manual_payment WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!payment) fail("No encontré ese pago", 404);
+  recordUndo("payment");
   db.prepare("DELETE FROM manual_payment WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   sendState(req, res);
 });
@@ -845,6 +904,19 @@ app.get("/api/export.json", (_req, res) => {
   const model = loadModel(db);
   res.setHeader("Content-Disposition", "attachment; filename=\"panel-financiero.json\"");
   res.json(model);
+});
+
+app.post("/api/undo", (req, res) => {
+  const model = undoHistory.take();
+  if (!model) fail("No hay nada que deshacer", 404);
+  undoHistory.clear();
+  replaceModel(db, model, HOUSEHOLD_ID);
+  sendState(req, res);
+});
+
+app.post("/api/undo/clear", (req, res) => {
+  undoHistory.clear();
+  sendState(req, res);
 });
 
 /**
@@ -891,6 +963,7 @@ app.use((req, res) => {
 });
 
 app.use((error, _req, res, _next) => {
+  rollbackUndo();
   const status = error.status || 500;
   if (status >= 500) console.error(error);
   res.status(status).json({ error: error.message || "Error" });

@@ -41,6 +41,7 @@ jobs:
           node server/verify-workspace-browser.mjs
           node server/verify-panel-browser.mjs
           node server/verify-design-browser.mjs
+          node server/verify-undo-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1100,6 +1100,24 @@ a { color: var(--blue); }
 
 .backup-notice-text { flex: 1 1 16rem; min-width: 0; }
 
+/* Deshacer la última baja. Aparece bajo el encabezado, no flota, para que no
+   tape filas ni desaparezca sola antes de que la persona reaccione. */
+.undo-bar {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--blue) 30%, var(--border));
+  background: color-mix(in srgb, var(--blue) 8%, var(--card, transparent));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.undo-bar-text { flex: 1 1 14rem; min-width: 0; }
+.undo-bar .button { flex: 0 0 auto; }
+.undo-bar-dismiss { flex: 0 0 auto; }
+
 main { animation: fade-in 0.32s ease; }
 @keyframes fade-in {
   from { opacity: 0; transform: translateY(6px); }

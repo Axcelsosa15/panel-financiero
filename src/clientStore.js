@@ -7,6 +7,7 @@
 import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 import { normalizeImportModel } from "../server/importModel.js";
+import { createUndoHistory } from "../server/undoHistory.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import {
   ACCOUNT_KINDS,
@@ -247,6 +248,8 @@ function statePayload(model, extra = {}) {
     household: model.household,
     settings: model.settings,
     manualPayments: model.manualPayments,
+    // Viaja con el estado para que save() lo adopte sin una llamada extra.
+    undo: undoHistory.info(),
     ...extra,
   };
 }
@@ -290,11 +293,33 @@ function snapshotCurrent(label) {
   }
 }
 
+/** Deshacer de la última acción destructiva (memoria, profundidad 1). */
+const undoHistory = createUndoHistory(() => clone(loadModel()));
+
 function mutate(fn) {
   const model = loadModel();
   const result = fn(model);
   persist(model);
   return result ?? statePayload(model);
+}
+
+/**
+ * Como mutate(), pero deja foto para deshacer.
+ * La foto se toma ANTES de tocar el modelo y una sola vez por acción del
+ * usuario, así que «quitar 12 movimientos» se deshace de una.
+ * @param {string} kind  tipo de baja, de UNDO_KINDS
+ */
+function mutateDestructive(kind, fn) {
+  // La foto se toma antes de mutar, así que hay que registrar antes de saber si
+  // la baja es válida. Si `fn` rechaza (p. ej. un id que ya no existe) se
+  // revierte el registro: la barra no debe decir «Se quitó» de algo que sigue.
+  const rollback = undoHistory.record(kind);
+  try {
+    return mutate(fn);
+  } catch (error) {
+    rollback();
+    throw error;
+  }
 }
 
 /** Possible duplicate ledger rows (same day/section/name/amount/account). */
@@ -331,6 +356,26 @@ export const clientApi = {
     snapshotCurrent("antes de empezar de cero");
     persist(model);
     return statePayload(model);
+  },
+
+  /** Abre una acción del usuario: todo lo que pase dentro es un solo deshacer. */
+  beginUndoGroup(group) {
+    undoHistory.begin(group);
+  },
+
+  /** Deshace la última acción destructiva restaurando la foto previa. */
+  undo() {
+    const model = undoHistory.take();
+    if (!model) fail("No hay nada que deshacer");
+    undoHistory.clear();
+    persist(model);
+    return Promise.resolve(statePayload(model));
+  },
+
+  /** Descarta el deshacer pendiente sin tocar los datos. */
+  clearUndo() {
+    undoHistory.clear();
+    return Promise.resolve(statePayload(loadModel()));
   },
 
   /** Respaldo recuperable de la última operación destructiva, o null. */
@@ -461,7 +506,7 @@ export const clientApi = {
   },
 
   deleteDebt(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("debt", (model) => {
       model.debts = model.debts.filter((debt) => debt.id !== Number(id));
     }));
   },
@@ -501,7 +546,7 @@ export const clientApi = {
   },
 
   deleteCategory(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("category", (model) => {
       model.categories = model.categories.filter((category) => category.id !== Number(id));
     }));
   },
@@ -556,7 +601,7 @@ export const clientApi = {
   },
 
   deleteBudget(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("budget", (model) => {
       model.budgetLines = model.budgetLines.filter((line) => line.id !== Number(id));
     }));
   },
@@ -578,7 +623,7 @@ export const clientApi = {
   },
 
   deleteMonth(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("month", (model) => {
       const monthId = Number(id);
       model.txns = model.txns.filter((txn) => txn.monthId !== monthId);
       model.months = model.months.filter((month) => month.id !== monthId);
@@ -620,7 +665,7 @@ export const clientApi = {
   },
 
   deleteAccount(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("account", (model) => {
       const accountId = Number(id);
       if (!model.accounts.some((account) => account.id === accountId)) fail("No encontré esa cuenta");
       if (model.txns.some((txn) => txn.accountId === accountId)) {
@@ -675,7 +720,7 @@ export const clientApi = {
   },
 
   deletePropEval(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("propEval", (model) => {
       const before = model.propEvals.length;
       model.propEvals = model.propEvals.filter((row) => row.id !== Number(id));
       if (model.propEvals.length === before) fail("No encontré esa evaluación");
@@ -710,7 +755,7 @@ export const clientApi = {
   },
 
   deleteInvestmentAccount(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("investmentAccount", (model) => {
       const accountId = Number(id);
       const before = model.investmentAccounts.length;
       model.investmentAccounts = model.investmentAccounts.filter((row) => row.id !== accountId);
@@ -764,7 +809,7 @@ export const clientApi = {
   },
 
   deleteInvestmentGoal(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("investmentGoal", (model) => {
       const before = model.investmentGoals.length;
       model.investmentGoals = model.investmentGoals.filter((row) => row.id !== Number(id));
       if (model.investmentGoals.length === before) fail("No encontré esa meta");
@@ -812,7 +857,7 @@ export const clientApi = {
   },
 
   deleteInvestment(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("investment", (model) => {
       const before = model.investments.length;
       model.investments = model.investments.filter((row) => row.id !== Number(id));
       if (model.investments.length === before) fail("No encontré esa inversión");
@@ -851,7 +896,7 @@ export const clientApi = {
   },
 
   deleteSaving(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("saving", (model) => {
       const before = model.savings.length;
       model.savings = model.savings.filter((row) => row.id !== Number(id));
       if (model.savings.length === before) fail("No encontré ese ahorro");
@@ -917,7 +962,7 @@ export const clientApi = {
   },
 
   deleteTransfer(groupId) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("transfer", (model) => {
       const id = Number(groupId);
       const before = model.txns.length;
       model.txns = model.txns.filter((txn) => txn.transferGroupId !== id);
@@ -992,7 +1037,7 @@ export const clientApi = {
   },
 
   deleteTxn(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("txn", (model) => {
       const txn = model.txns.find((row) => row.id === Number(id));
       if (!txn) fail("No encontré ese movimiento");
       if (txn.transferGroupId != null) {
@@ -1029,7 +1074,7 @@ export const clientApi = {
   },
 
   deletePayment(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("payment", (model) => {
       model.manualPayments = model.manualPayments.filter((payment) => payment.id !== Number(id));
     }));
   },

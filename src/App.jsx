@@ -292,6 +292,9 @@ export default function App() {
   const save = useCallback(async (action) => {
     setBusy(true);
     setError("");
+    // Un identificador por gesto del usuario: todo lo que la acción haga dentro
+    // (p. ej. doce bajas de un borrado múltiple) se deshace de una sola vez.
+    api.beginUndoGroup?.(`a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
     try {
       const result = await action();
       if (isStatePayload(result)) setState(result);
@@ -301,6 +304,7 @@ export default function App() {
       setError(saveError.message || "No se pudo guardar");
       throw saveError;
     } finally {
+      api.beginUndoGroup?.(null);
       setBusy(false);
     }
   }, [reload]);
@@ -417,6 +421,27 @@ export default function App() {
               </p>
               <button type="button" className="button" onClick={loadInitial}>
                 Reintentar
+              </button>
+            </div>
+          ) : null}
+          {state?.undo ? (
+            <div className="undo-bar" role="status">
+              <span className="undo-bar-text">
+                {state.undo.count === 1 ? "Se quitó" : "Se quitaron"} {state.undo.label}.
+              </span>
+              <button
+                type="button"
+                className="button"
+                onClick={() => { save(() => api.undo()).catch(() => {}); }}
+              >
+                Deshacer
+              </button>
+              <button
+                type="button"
+                className="ghost undo-bar-dismiss"
+                onClick={() => { save(() => api.clearUndo()).catch(() => {}); }}
+              >
+                Descartar
               </button>
             </div>
           ) : null}

@@ -114,6 +114,7 @@ Pruebas sueltas útiles:
 npm run test:storage   # cuarentena, cuota, respaldo y parsers compartidos
 npm run test:api       # 404s, escrituras atómicas y respaldo previo a importar (levanta el servidor)
 npm run test:save      # cada acción devuelve un estado que save() puede adoptar
+npm run test:undo      # agrupación por gesto, bajas múltiples y alcance del deshacer
 ```
 
 ### Rendimiento de una edición
@@ -152,6 +153,31 @@ El panel no borra datos que no puede leer y deja por dónde volver tras una oper
 - **Deshacer (Pages):** `Importar JSON` y `Empezar de cero` guardan antes un respaldo en `panel-financiero-model-v1.respaldo`. Guía muestra entonces **Deshacer** / **Descartar**.
 - **Respaldo previo a importar (Node):** `POST /api/import` vuelca el hogar actual en `data/backups/panel-antes-de-importar-<fecha>.json` antes de reemplazar nada, y devuelve esa ruta en `backupPath`. Esa carpeta está en `.gitignore`: contiene datos personales.
 - **Escrituras atómicas (Node):** transferencias, renombrar deuda o categoría, borrar un mes o una cuenta de inversión y guardar ajustes van dentro de una transacción SQLite. Una operación que falla a medias no deja media transferencia ni pagos huérfanos.
+
+### Deshacer una baja
+
+Al quitar una fila —movimiento, pasivo, categoría, línea de presupuesto, mes,
+cuenta, evaluación, inversión, meta, ahorro, transferencia o pago suelto—
+aparece una barra con **Deshacer** y **Descartar**.
+
+- **Se agrupa por gesto, no por fila.** «Quitar 8 movimientos» son 8 bajas
+  seguidas, pero un solo deshacer: `save()` abre un grupo y lo manda en la
+  cabecera `X-Undo-Group` (Node) o por `beginUndoGroup()` (Pages), y
+  `server/undoHistory.js` guarda **una** foto, la del estado previo al gesto.
+  Sin eso, deshacer devolvería una fila y parecería que funcionó.
+- **Solo bajas.** Editar un campo no entra: el valor anterior sigue a la vista y
+  se vuelve a teclear; una fila borrada no.
+- **Profundidad 1 y en memoria.** Se pierde al recargar la página o al
+  reiniciar el proceso. Para lo irreversible de verdad —importar, empezar de
+  cero— está el respaldo de arriba, que sí sobrevive.
+- Una baja que el servidor rechaza (404) **no** deja deshacer pendiente: la
+  barra no dice «Se quitó» de algo que sigue ahí.
+
+`npm run test:undo` fija la agrupación en los dos runtimes,
+`npm run test:api` el camino real por HTTP con la cabecera, y
+`server/verify-undo-browser.mjs` (en CI) el botón de la fila, el borrado
+múltiple y la concordancia del texto («Se quitó el movimiento» frente a
+«Se quitaron 8 movimientos»).
 
 ---
 
