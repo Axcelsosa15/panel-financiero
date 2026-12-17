@@ -117,3 +117,8 @@
 @container (max-width: 680px) {
   .tw-table .tw-resize { display: none; }
 }
+
+/* Search and filters change the view, not financial data; reserve the editable tint for actual values. */
+.tw-toolbar-fields .edit { background: var(--surface); color: var(--text-primary); border-color: var(--border); }
+.tw-config-list { max-height: min(52vh, 400px); overflow-y: auto; scrollbar-width: thin; padding-right: 4px; }
+.tw-config-row:last-child { border-bottom: 0; }
