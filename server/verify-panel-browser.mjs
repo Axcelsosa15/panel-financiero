@@ -174,6 +174,35 @@ try{
   await assertGeometry(p,root,"map interaction");
   await p.screenshot({path:"qa-screenshots/12-panel-mapa-financiero-interactive.png",fullPage:true});
   console.log("PASS financial map interaction: transfer, matrix, filters, week/month, planned capture with time, reschedule, persistence");
+  // Create a synthetic same-day shortfall, inspect daily forecast, and verify
+  // that changing scenario controls does not write to the finance model.
+  await p.getByRole("button",{name:"Hoy",exact:true}).click();
+  const todayDate=await root.locator(".fm-today").getAttribute("data-date");
+  await root.getByRole("button",{name:"+ Previsto",exact:true}).click();
+  const cashForm=root.getByRole("form",{name:"Nuevo movimiento previsto"});
+  await cashForm.getByLabel("Concepto").fill("Déficit QA");
+  await cashForm.getByLabel("Monto (USD)").fill("5000");
+  await cashForm.getByLabel("Hora prevista").fill("06:00");
+  await cashForm.getByLabel("Cuenta prevista").selectOption("101");
+  await cashForm.getByRole("button",{name:"Guardar previsto"}).click();
+  await root.locator(".fm-agenda-event").filter({hasText:"Déficit QA"}).waitFor();
+  const liquidity=root.locator('[data-panel="liquidity"]');
+  await liquidity.locator(".lt-risk-banner").filter({hasText:"Banco QA"}).waitFor();
+  const storedBefore=await p.evaluate(k=>localStorage.getItem(k),dataKey);
+  assert.equal(await liquidity.locator(".lt-day-row").count(),14);
+  await liquidity.getByLabel("Horizonte de liquidez").selectOption("7");
+  assert.equal(await liquidity.locator(".lt-day-row").count(),7);
+  await liquidity.getByLabel("Cuenta de liquidez").selectOption("101");
+  await liquidity.getByLabel("Solo riesgos").check();
+  await liquidity.locator(`[data-liquidity-date="${todayDate}"]`).click();
+  assert.match(await liquidity.locator(".lt-inspector").innerText(),/Cuentas en riesgo/);
+  await liquidity.getByRole("button",{name:"Ver agenda",exact:true}).click();
+  assert.equal(await p.getByLabel("Filtrar por cuenta").inputValue(),"101");
+  await root.locator(".fm-agenda-event").filter({hasText:"Déficit QA"}).waitFor();
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),dataKey),storedBefore);
+  await assertGeometry(p,root,"liquidity controls");
+  await liquidity.screenshot({path:"qa-screenshots/14-liquidity-timeline-desktop.png"});
+  console.log("PASS liquidity interaction: horizon, account, risk filter, agenda navigation, unchanged model");
   assert.deepEqual(desktop.errors,[]);
   await desktop.context.close();
 

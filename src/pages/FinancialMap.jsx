@@ -5,6 +5,7 @@ import { money, fechaCorta } from "../format";
 import { SECTIONS, sectionOptions } from "../ledgerSections";
 import { buildCalendarEvents, buildAccountEdges, calendarRange, filterCalendarEvents, findPotentialOverlaps, groupByDate, periodSummary, projectAccounts, shiftDay, shiftMonth } from "../financialMap";
 import "./financialMap.css";
+import LiquidityTimeline from "./LiquidityTimeline";
 
 const KINDS = { banco: "Banco", efectivo: "Efectivo", tarjeta: "Tarjeta de crédito", otro: "Otra cuenta" };
 const EVENTS = { actual: "Realizado", booked: "Registrado futuro", planned: "Previsto", due: "Vencimiento", transfer: "Transferencia" };
@@ -209,6 +210,9 @@ export default function FinancialMap({ state, save }) {
           {overlaps.length > 0 && <span title={overlaps.map(o=>o.plan.name).join(", ")}>{overlaps.length} posible(s) coincidencia(s) entre previstos y vencimientos; no se suman automáticamente</span>}
           {sum.unknown > 0 && <span>{sum.unknown} evento(s) del período sin importe</span>}
         </div>}
+      </WorkspacePanel>
+      <WorkspacePanel id="liquidity" label="Liquidez diaria" minSpan={6}>
+        <LiquidityTimeline state={state} onOpenDay={(day,scope)=>{changeDay(day);setAccount(scope);setKind("all");setQuery(""); requestAnimationFrame(()=>document.querySelector('[data-panel="agenda"]')?.scrollIntoView({block:"start",behavior:"auto"}));}} />
       </WorkspacePanel>
       <WorkspacePanel id="calendar" label="Calendario financiero" span={8} minSpan={6}>
         <div className="fm-heading fm-wrap"><h2>Calendario</h2><label className="fm-checkbox"><input type="checkbox" checked={showFriday} onChange={e=>setShowFriday(e.target.checked)} /> Marcar viernes</label></div>
