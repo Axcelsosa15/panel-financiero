@@ -31,7 +31,7 @@ Ahí se abre el **panel completo**, con menú lateral en tres salas:
 - Primera visita: **hogar vacío** (categorías + 12 meses de plan) — sin libro personal. Empezar en Panorama o importar JSON en Guía
 - Campos amarillos editables; los cambios se guardan en **localStorage** de ese navegador
 - Sin auth y sin servidor Node en Pages (la lógica de `finance.js` corre en el cliente)
-- La semilla del libro (`server/seed-data.json`, total pagado **$845** / libre **Jun-2029**) queda como fixture de pruebas y arranque SQLite local
+- La semilla de ejemplo con datos inventados (`server/seed-data.json`, total pagado **$745** / libre **Jul-2029**) queda como fixture de pruebas y arranque SQLite local
 
 **Activar una vez / Enable once:** repo → **Settings → Pages → Build and deployment → Source: GitHub Actions**. El workflow `.github/workflows/pages.yml` hace `npm run build:pages` (base `/panel-financiero/`) y publica `dist/` al hacer push a `main` (o *workflow_dispatch*). Si la URL sigue en 404, falta ese paso o la aprobación del environment `github-pages`.
 
@@ -107,10 +107,10 @@ npm run test:client
 
 Las pruebas usan el 16 de diciembre de 2026 y tienen que dar:
 
-- total pagado histórico: $845
-- libre de deudas con avalancha: Jun-2029
+- total pagado histórico: $745
+- libre de deudas con avalancha: Jul-2029
 
-`npm test` usa SQLite con la semilla del libro. `npm run test:client` comprueba esa fixture en memoria y el hogar vacío de primera visita en Pages.
+`npm test` usa SQLite con la semilla de ejemplo (datos inventados). `npm run test:client` comprueba esa fixture en memoria y el hogar vacío de primera visita en Pages.
 
 Pruebas sueltas útiles:
 

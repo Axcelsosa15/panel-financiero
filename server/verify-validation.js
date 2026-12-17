@@ -69,10 +69,10 @@ check("exclude self", findDuplicateBudgetLine(lines, { name: "Carro", group: "fi
 check("cross group ok", findDuplicateBudgetLine(lines, { name: "Gas", group: "fijo", week: null }), null);
 
 const risks = doubleCountRisks({
-  debts: [{ name: "Carro" }, { name: "Affirm 1" }],
+  debts: [{ name: "Carro" }, { name: "Plazos 1" }],
   txns: [
     { name: "Carro", amount: 100, section: "deuda" },
-    { name: "Affirm 1", amount: 50, section: "deuda" },
+    { name: "Plazos 1", amount: 50, section: "deuda" },
     { name: "Carro", amount: 20, section: "transferencia", transferGroupId: 1 },
   ],
   manualPayments: [
@@ -94,8 +94,8 @@ const model = loadModel(db);
 const today = new Date(2026, 11, 16);
 const state = compute(model, today);
 check("seed no double count", (state.debts.doubleCountRisks || []).length, 0);
-check("seed total paid", state.debts.totalPaid, 845);
-check("seed free", state.simulator.freeLabel, "Jun-2029");
+check("seed total paid", state.debts.totalPaid, 745);
+check("seed free", state.simulator.freeLabel, "Jul-2029");
 
 const overlapModel = {
   ...model,
@@ -107,7 +107,7 @@ const overlapModel = {
 const overlap = compute(overlapModel, today);
 check("overlap risk flagged", overlap.debts.rows.find((row) => row.name === "Carro").doubleCountRisk, true);
 check("overlap list", overlap.debts.doubleCountRisks.some((row) => row.name === "Carro"), true);
-check("overlap preserves paid math", overlap.debts.rows.find((row) => row.name === "Carro").totalPaid, 650 + 25);
+check("overlap preserves paid math", overlap.debts.rows.find((row) => row.name === "Carro").totalPaid, 570 + 25);
 
 globalThis.localStorage = {
   store: new Map(),
@@ -141,11 +141,11 @@ const dups = afterDup.budget.fijo.lines.filter(
 check("client allowDuplicate", dups.length >= 2, true);
 
 const carroId = afterDup.debts.rows.find((row) => row.name === "Carro").id;
-await clientApi.patchDebt(carroId, { apr: 0.21 });
+await clientApi.patchDebt(carroId, { apr: 0.189 });
 const restored = await clientApi.state();
-check("client apr ok", restored.debts.rows.find((row) => row.name === "Carro").apr, 0.21);
-check("client total paid", restored.debts.totalPaid, 845);
-check("client free", restored.simulator.freeLabel, "Jun-2029");
+check("client apr ok", restored.debts.rows.find((row) => row.name === "Carro").apr, 0.189);
+check("client total paid", restored.debts.totalPaid, 745);
+check("client free", restored.simulator.freeLabel, "Jul-2029");
 
 await clientApi.patchDebt(carroId, { overdueOverride: 88 });
 const withOverride = await clientApi.state();
@@ -155,7 +155,7 @@ check("client overdue override flag", carroOver.overdue, true);
 await clientApi.patchDebt(carroId, { overdueOverride: null });
 const cleared = await clientApi.state();
 check("client clear overdue override", cleared.debts.rows.find((row) => row.name === "Carro").overdueOverride, null);
-check("client override clear keeps paid", cleared.debts.totalPaid, 845);
+check("client override clear keeps paid", cleared.debts.totalPaid, 745);
 
 try { db.close?.(); } catch { /* ignore */ }
 fs.rmSync(dbFile, { force: true });
