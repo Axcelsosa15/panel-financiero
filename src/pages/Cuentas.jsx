@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
 import { money } from "../format";
@@ -43,6 +44,8 @@ export default function Cuentas({ state, save }) {
         <p className="sub tower-brief">Saldos líquidos</p>
       </header>
 
+      <PanelWorkspace page="cuentas" title="Distribución de paneles">
+        <WorkspacePanel id="metrics" label="Totales de cuentas" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Totales de cuentas">
         <article className="ops-cell">
           <div className="ops-label">Líquido total</div>
@@ -72,7 +75,8 @@ export default function Cuentas({ state, save }) {
         ))}
         <span className={`traffic-chip ${without ? "traffic-warn" : "traffic-ok"}`}>Sin cuenta {without}</span>
       </section>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="accounts" label="Cuentas" minSpan={6}>
       <h2>Cuentas</h2>
       <form
         className="add-form"
@@ -156,7 +160,8 @@ export default function Cuentas({ state, save }) {
           </table>
         </div>
       )}
-
+        </WorkspacePanel>
+        <WorkspacePanel id="transfer" label="Nueva transferencia" minSpan={6}>
       <h2 id="transferencia">Transferencia</h2>
       <form
         className="add-form"
@@ -193,7 +198,8 @@ export default function Cuentas({ state, save }) {
         <input className="edit grow" aria-label="Notas de transferencia" placeholder="Notas" value={notes} onChange={(event) => setNotes(event.target.value)} />
         <button type="submit" disabled={accounts.length < 2}>Transferir</button>
       </form>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="history" label="Transferencias" minSpan={6}>
       <h2>Transferencias</h2>
       {transfers.length === 0 ? (
         <p className="hint">No hay transferencias todavía.</p>
@@ -237,7 +243,8 @@ export default function Cuentas({ state, save }) {
           </table>
         </div>
       )}
-
+        </WorkspacePanel>
+      </PanelWorkspace>
     </main>
   );
 }
