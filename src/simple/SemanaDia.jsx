@@ -1,0 +1,493 @@
+import { useMemo, useState } from "react";
+import BatchAccount from "../BatchAccount";
+import DueCalendar from "../DueCalendar";
+import { api } from "../api";
+import { fecha, fechaCorta } from "../format";
+import { confirmLedgerName } from "../ledgerConfirm.js";
+import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
+import { SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
+import { asDate, weekOf } from "../../server/finance.js";
+import { TransferRow, TxnRow } from "./MesPlan.jsx";
+import { money } from "./simpleModel.js";
+
+/**
+ * Semana y Día con el diseño nuevo, dentro del Mes reconstruido.
+ * Hacen todo lo que hacen las páginas viejas (que siguen en #/mes/N/semana/S
+ * y #/mes/N/dia/F, con sus paneles movibles): totales, vencimientos de la
+ * semana, cambiar de semana o de día, agregar un movimiento, buscar, filtrar,
+ * seleccionar en grupo, marcar pagado, quitar, editar cada fila y mover a la
+ * semana correcta.
+ */
+
+const FILTERS = [{ id: "all", title: "Todo" }, ...SECTIONS, TRANSFER_SECTION];
+const SPEND_IDS = ["fijo", "variable", "deuda"];
+const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+const isTransfer = (txn) => txn.section === "transferencia" || txn.transferGroupId != null;
+const sum = (rows) => rows.reduce((total, txn) => total + num(txn.amount), 0);
+
+function useLedger(state, items, allTxns) {
+  const [query, setQuery] = useState("");
+  const [sectionId, setSectionId] = useState("all");
+  const [selected, setSelected] = useState(() => clearSelection());
+  const [openIds, setOpenIds] = useState(() => new Set());
+  const visible = useMemo(() => filterTxns(items, { query, sectionId }), [items, query, sectionId]);
+  const visibleIds = useMemo(() => new Set(visible.map((txn) => txn.id)), [visible]);
+  const selectedVisible = useMemo(() => [...selected].filter((id) => visibleIds.has(id)), [selected, visibleIds]);
+  const accounts = state.accounts?.rows || [];
+  const guard = (nextName, section, accountId) => confirmLedgerName({
+    next: nextName,
+    section,
+    accountId,
+    txns: allTxns,
+    accounts,
+    manualPayments: state.manualPayments,
+  });
+  return {
+    query, setQuery, sectionId, setSectionId, selected, setSelected, openIds, setOpenIds,
+    visible, selectedVisible, accounts, guard,
+    filtering: Boolean(query.trim()) || sectionId !== "all",
+  };
+}
+
+function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfers, batchKey }) {
+  const { query, setQuery, sectionId, setSectionId, selected, setSelected, openIds, setOpenIds, visible, selectedVisible, accounts, guard, filtering } = ledgerState;
+  const methods = (state.categories || []).filter((category) => category.group === "metodo").map((category) => category.name);
+  const canMarkPaid = selectedVisible.some((id) => items.find((row) => row.id === id)?.section === "fijo");
+  const toggle = (id) => setSelected((prev) => toggleId(prev, id));
+  const toggleOpen = (id) => setOpenIds((prev) => toggleId(prev, id));
+  const filters = showTransfers ? FILTERS : FILTERS.filter((item) => item.id !== "transferencia");
+  const flow = visible.filter((txn) => !isTransfer(txn));
+  const transfers = showTransfers ? visible.filter(isTransfer) : [];
+
+  async function bulkDelete() {
+    if (!selectedVisible.length) return;
+    if (!window.confirm(`¿Quitar ${selectedVisible.length} movimiento(s)?`)) return;
+    await save(async () => { for (const id of selectedVisible) await api.deleteTxn(id); });
+    setSelected(clearSelection());
+  }
+
+  async function bulkMarkPaid() {
+    const ids = selectedVisible.filter((id) => items.find((row) => row.id === id)?.section === "fijo");
+    if (!ids.length) return;
+    await save(async () => { for (const id of ids) await api.patchTxn(id, { paid: true }); });
+    setSelected(clearSelection());
+  }
+
+  return (
+    <section className="s-card s-mes-ledger" aria-label={label}>
+      <div className="s-card-head">
+        <h3>Movimientos</h3>
+        <span className="s-muted">{items.length} en total</span>
+      </div>
+      <div className="s-mes-tools">
+        <input type="search" aria-label="Buscar movimientos" placeholder="Buscar nombre, nota, monto…" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <div className="s-mes-filters" role="group" aria-label="Filtrar por sección">
+          {filters.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`s-chip${sectionId === item.id ? " is-on" : ""}`}
+              aria-pressed={sectionId === item.id}
+              onClick={() => setSectionId(item.id)}
+            >
+              {item.id === "all" ? "Todo" : item.title}
+            </button>
+          ))}
+        </div>
+      </div>
+      {filtering ? (
+        <p className="s-note">
+          Filtro activo: {visible.length} de {items.length} movimiento(s).{" "}
+          <button type="button" className="s-link-btn" onClick={() => { setQuery(""); setSectionId("all"); }}>Quitar filtros</button>
+        </p>
+      ) : null}
+      <div className="s-mes-select" role="toolbar" aria-label="Acciones en grupo">
+        {selectedVisible.length ? (
+          <>
+            <strong>{selectedVisible.length} seleccionado(s)</strong>
+            {canMarkPaid ? <button type="button" className="s-ghost" onClick={bulkMarkPaid}>Marcar pagado</button> : null}
+            <button type="button" className="s-ghost is-danger" onClick={bulkDelete}>Quitar</button>
+            <button type="button" className="s-link-btn" onClick={() => setSelected(clearSelection())}>Limpiar</button>
+          </>
+        ) : (
+          <button type="button" className="s-link-btn" onClick={() => setSelected(new Set(visible.map((txn) => txn.id)))} disabled={!visible.length}>
+            Seleccionar los {visible.length} visibles
+          </button>
+        )}
+      </div>
+      {selectedVisible.length ? (
+        <div className="s-legacy s-legacy-inline">
+          <BatchAccount key={batchKey} rows={visible.filter((txn) => selected.has(txn.id))} accounts={accounts} save={save} />
+        </div>
+      ) : null}
+
+      {items.length === 0 ? (
+        <div className="s-mes-empty"><p>{emptyText}</p></div>
+      ) : visible.length === 0 ? (
+        <p className="s-muted">Sin coincidencias.</p>
+      ) : (
+        <>
+          {SECTIONS.map((section) => {
+            if (sectionId !== "all" && sectionId !== section.id) return null;
+            const rows = flow.filter((txn) => txn.section === section.id);
+            if (!rows.length) return null;
+            const listId = `s-${section.id}-${batchKey}`;
+            return (
+              <div className={`s-mes-block is-${section.id}`} key={section.id}>
+                <div className="s-mes-block-head">
+                  <h5>{section.title}</h5>
+                  <span>{money(sum(rows))}</span>
+                </div>
+                <ul className="s-mrows">
+                  {rows.map((txn) => (
+                    <TxnRow
+                      key={txn.id}
+                      txn={txn}
+                      section={section}
+                      listId={listId}
+                      accounts={accounts}
+                      selected={selected.has(txn.id)}
+                      onToggle={() => toggle(txn.id)}
+                      open={openIds.has(txn.id)}
+                      onOpen={() => toggleOpen(txn.id)}
+                      save={save}
+                      guard={guard}
+                    />
+                  ))}
+                </ul>
+                <datalist id={listId}>{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
+              </div>
+            );
+          })}
+          {(sectionId === "all" || sectionId === "transferencia") && transfers.length ? (
+            <div className="s-mes-block is-transferencia">
+              <div className="s-mes-block-head">
+                <h5>Transferencias</h5>
+                <span className="s-muted">No suman al sobrante, solo mueven saldos</span>
+              </div>
+              <ul className="s-mrows">
+                {transfers.map((txn) => (
+                  <TransferRow key={txn.id} txn={txn} accounts={accounts} selected={selected.has(txn.id)} onToggle={() => toggle(txn.id)} save={save} />
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </>
+      )}
+      <datalist id="pay-methods">{methods.map((method) => <option key={method} value={method} />)}</datalist>
+    </section>
+  );
+}
+
+function AddForm({ state, save, current, week, fixedDate, disabled, guard, label }) {
+  const accounts = state.accounts?.rows || [];
+  const [sectionId, setSectionId] = useState("variable");
+  const [name, setName] = useState("");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(fixedDate || state.today || "");
+  const [accountId, setAccountId] = useState("");
+  const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
+  const listId = `s-add-${current.id}`;
+  return (
+    <section className="s-card" aria-label={label}>
+      <div className="s-card-head">
+        <h3>Agregar movimiento</h3>
+        {accounts.length >= 2 ? <a className="s-link" href="#/patrimonio#transferencia">Transferencia →</a> : null}
+      </div>
+      {disabled ? <p className="s-note is-warn">Esta fecha está fuera del mes: elige un día del mes para agregar.</p> : null}
+      <form
+        className="s-plan-form s-week-add"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (disabled) return;
+          const next = name.trim();
+          const nextAccountId = accountId === "" ? null : Number(accountId);
+          if (!(await guard(next, sectionId, nextAccountId))) return;
+          save(() => api.createTxn({
+            monthId: current.id,
+            week,
+            section: sectionId,
+            name: next || null,
+            amount: amount === "" ? null : amount,
+            date: (fixedDate || date) || null,
+            accountId: nextAccountId,
+          })).then(() => {
+            setName("");
+            setAmount("");
+          }).catch(() => {});
+        }}
+      >
+        <label className="s-field">
+          <span>Sección</span>
+          <select aria-label="Sección" value={sectionId} disabled={disabled} onChange={(event) => setSectionId(event.target.value)}>
+            {SECTIONS.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+          </select>
+        </label>
+        <label className="s-field">
+          <span>{section.name}</span>
+          <input list={listId} aria-label={section.name} placeholder={section.name} value={name} disabled={disabled} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <label className="s-field">
+          <span>Monto</span>
+          <input aria-label="Monto" placeholder="0.00" inputMode="decimal" value={amount} disabled={disabled} onChange={(event) => setAmount(event.target.value)} />
+        </label>
+        {fixedDate ? null : (
+          <label className="s-field">
+            <span>Fecha</span>
+            <input type="date" aria-label="Fecha" value={date} onChange={(event) => setDate(event.target.value)} />
+          </label>
+        )}
+        <label className="s-field">
+          <span>Cuenta</span>
+          <select aria-label="Cuenta" value={accountId} disabled={disabled} onChange={(event) => setAccountId(event.target.value)}>
+            <option value="">Sin cuenta</option>
+            {accounts.map((account) => (
+              <option key={account.id} value={account.id}>{account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}</option>
+            ))}
+          </select>
+        </label>
+        <div className="s-actions">
+          <button type="submit" className="s-primary" disabled={disabled}>Agregar</button>
+        </div>
+        <datalist id={listId}>{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
+      </form>
+    </section>
+  );
+}
+
+function Totals({ label, eyebrow, flow, ingreso, gasto, ahorro, extra }) {
+  return (
+    <section className={`s-hero s-mes-hero${flow < 0 ? " is-over" : ""}`} aria-label={label}>
+      <div className="s-mes-hero-top">
+        <div>
+          <p className="s-eyebrow">{eyebrow}</p>
+          <p className="s-hero-number">{money(flow)}</p>
+          <p className="s-hero-foot">Entra {money(ingreso)} · sale {money(gasto)}</p>
+        </div>
+        {extra}
+      </div>
+      <ul className="s-mes-legend s-week-legend">
+        <li className="is-ingreso"><span>Ingreso</span><strong>{money(ingreso)}</strong></li>
+        <li className="is-variable"><span>Gastos</span><strong>{money(gasto)}</strong></li>
+        <li className="is-ahorro"><span>Ahorro</span><strong>{money(ahorro)}</strong></li>
+      </ul>
+    </section>
+  );
+}
+
+function NoMonths({ title }) {
+  return (
+    <div className="s-stack s-mes s-week-page">
+      <section className="s-card">
+        <h2>{title}</h2>
+        <p className="s-muted">Todavía no hay meses. <a className="s-link" href="#/plan/mes">Crea uno en Mes →</a></p>
+      </section>
+    </div>
+  );
+}
+
+export function SemanaPlan({ state, save, route }) {
+  const { current, ledger } = resolveMonth(state, route);
+  const weekNum = Number(route.split("/")[4]);
+  const week = ledger?.weeks?.find((item) => item.week === weekNum);
+  const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
+  const items = useMemo(() => week?.items || [], [week]);
+  const ledgerState = useLedger(state, items, allTxns);
+
+  if (!current || !ledger) return <NoMonths title="Semana" />;
+  if (!week) {
+    return (
+      <div className="s-stack s-mes s-week-page">
+        <section className="s-card">
+          <h2>Semana no válida</h2>
+          <p className="s-muted"><a className="s-link" href={`#/plan/mes/${current.id}`}>Volver a {current.label} →</a></p>
+        </section>
+      </div>
+    );
+  }
+
+  const todayWeek = weekOf(asDate(state.today), current.year, current.month);
+  const flowItems = items.filter((txn) => !isTransfer(txn));
+  const gasto = SPEND_IDS.reduce((total, id) => total + num(week[id]), 0);
+  const weeks = ledger.weeks.map((item) => item.week);
+  const prev = weeks.includes(weekNum - 1) ? weekNum - 1 : null;
+  const next = weeks.includes(weekNum + 1) ? weekNum + 1 : null;
+  const fijos = flowItems.filter((txn) => txn.section === "fijo");
+  const fijosPaid = fijos.filter((txn) => txn.paid === 1).length;
+
+  return (
+    <div className="s-stack s-mes s-week-page">
+      <section className="s-mes-bar" aria-label="Elegir semana">
+        <a className={`s-icon-btn${prev ? "" : " is-off"}`} href={prev ? `#/plan/mes/${current.id}/semana/${prev}` : undefined} aria-label={prev ? `Semana anterior: ${prev}` : "No hay semana anterior"} aria-disabled={!prev}>‹</a>
+        <div className="s-mes-title">
+          <h2>Semana {weekNum}</h2>
+          <span className="s-muted">{fechaCorta(week.from)} – {fechaCorta(week.to)}</span>
+          {todayWeek === weekNum ? <span className="s-pill is-good">Hoy</span> : null}
+        </div>
+        <a className={`s-icon-btn${next ? "" : " is-off"}`} href={next ? `#/plan/mes/${current.id}/semana/${next}` : undefined} aria-label={next ? `Semana siguiente: ${next}` : "No hay semana siguiente"} aria-disabled={!next}>›</a>
+        <div className="s-mes-bar-actions">
+          <a className="s-ghost" href={`#/plan/mes/${current.id}`}>← {current.label}</a>
+        </div>
+      </section>
+
+      <nav className="s-seg s-mes-weeks" aria-label="Otras semanas">
+        {ledger.weeks.map((item) => (
+          <a
+            key={item.week}
+            className={item.week === weekNum ? "is-on" : ""}
+            href={`#/plan/mes/${current.id}/semana/${item.week}`}
+            aria-current={item.week === weekNum ? "page" : undefined}
+          >
+            Semana {item.week}{todayWeek === item.week ? " · hoy" : ""}
+            <small>{fechaCorta(item.from)} · {money(item.flow)}</small>
+          </a>
+        ))}
+        {todayWeek ? <a href={`#/plan/mes/${current.id}/dia/${state.today}`}>Hoy<small>ver el día</small></a> : null}
+      </nav>
+
+      <Totals
+        label="Totales de la semana"
+        eyebrow={`Sobrante de la semana · ${week.flow >= 0 ? "va bien" : "en alerta"}`}
+        flow={week.flow}
+        ingreso={week.ingreso}
+        gasto={gasto}
+        ahorro={week.ahorro}
+        extra={(
+          <div className="s-mes-paid">
+            <strong>{flowItems.length}</strong>
+            <span>movimientos en el flujo</span>
+            {fijos.length ? <small>{fijosPaid} de {fijos.length} fijos pagados</small> : <small>sin contar transferencias</small>}
+          </div>
+        )}
+      />
+
+      <div className="s-grid-2">
+        <AddForm
+          key={`${current.id}-${weekNum}`}
+          state={state}
+          save={save}
+          current={current}
+          week={weekNum}
+          guard={ledgerState.guard}
+          label="Agregar a la semana"
+        />
+        <section className="s-card">
+          <div className="s-card-head">
+            <h3>Vencimientos</h3>
+            <a className="s-link" href="#/metas/proximos">Ver próximos →</a>
+          </div>
+          <div className="s-legacy s-legacy-inline"><DueCalendar state={state} save={save} current={current} week={week} /></div>
+        </section>
+      </div>
+
+      <Ledger
+        state={state}
+        save={save}
+        items={items}
+        ledgerState={ledgerState}
+        label="Movimientos de la semana"
+        emptyText="Semana vacía. Agrega un movimiento arriba."
+        showTransfers
+        batchKey={`w${current.id}-${weekNum}`}
+      />
+
+      <p className="s-muted s-week-foot">
+        <a className="s-link" href={`#/mes/${current.id}/semana/${weekNum}`}>Vista clásica con paneles movibles →</a>
+      </p>
+    </div>
+  );
+}
+
+export function DiaPlan({ state, save, route }) {
+  const { current, ledger } = resolveMonth(state, route);
+  const day = route.split("/")[4] || state.today;
+  const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
+  const items = useMemo(() => allTxns.filter((txn) => txn.date === day && !isTransfer(txn)), [allTxns, day]);
+  const ledgerState = useLedger(state, items, allTxns);
+
+  if (!current || !ledger) return <NoMonths title="Día" />;
+
+  const parsed = asDate(day);
+  const weekNum = parsed ? weekOf(parsed, current.year, current.month) : 0;
+  const outside = !weekNum;
+  const effectiveWeek = weekNum || 1;
+  const ingreso = sum(items.filter((txn) => txn.section === "ingreso"));
+  const gasto = sum(items.filter((txn) => SPEND_IDS.includes(txn.section)));
+  const ahorro = sum(items.filter((txn) => txn.section === "ahorro"));
+  const shift = (days) => {
+    const base = asDate(day);
+    if (!base) return null;
+    const next = new Date(base.getTime());
+    next.setDate(next.getDate() + days);
+    const iso = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`;
+    return `#/plan/mes/${current.id}/dia/${iso}`;
+  };
+  const prevHref = shift(-1);
+  const nextHref = shift(1);
+
+  return (
+    <div className="s-stack s-mes s-week-page">
+      <section className="s-mes-bar" aria-label="Elegir día">
+        <a className={`s-icon-btn${prevHref ? "" : " is-off"}`} href={prevHref || undefined} aria-label="Día anterior">‹</a>
+        <div className="s-mes-title">
+          <h2>{fecha(day)}</h2>
+          <span className={`s-pill ${outside ? "is-warn" : "is-good"}`}>{outside ? "Fuera del mes" : `Semana ${effectiveWeek}`}</span>
+        </div>
+        <a className={`s-icon-btn${nextHref ? "" : " is-off"}`} href={nextHref || undefined} aria-label="Día siguiente">›</a>
+        <input
+          type="date"
+          aria-label="Cambiar día"
+          value={day}
+          onChange={(event) => { if (event.target.value) window.location.hash = `#/plan/mes/${current.id}/dia/${event.target.value}`; }}
+        />
+        <div className="s-mes-bar-actions">
+          {!outside ? <a className="s-ghost" href={`#/plan/mes/${current.id}/semana/${effectiveWeek}`}>Ver semana {effectiveWeek}</a> : null}
+          {day !== state.today ? <a className="s-ghost" href={`#/plan/mes/${current.id}/dia/${state.today}`}>Hoy</a> : null}
+          <a className="s-ghost" href={`#/plan/mes/${current.id}`}>← {current.label}</a>
+        </div>
+      </section>
+
+      <Totals
+        label="Totales del día"
+        eyebrow={day === state.today ? "Neto de hoy" : "Neto del día"}
+        flow={ingreso - gasto - ahorro}
+        ingreso={ingreso}
+        gasto={gasto}
+        ahorro={ahorro}
+        extra={(
+          <div className="s-mes-paid">
+            <strong>{items.length}</strong>
+            <span>{items.length === 1 ? "movimiento" : "movimientos"}</span>
+            <small>sin contar transferencias</small>
+          </div>
+        )}
+      />
+
+      <AddForm
+        key={`${current.id}-${day}`}
+        state={state}
+        save={save}
+        current={current}
+        week={effectiveWeek}
+        fixedDate={day}
+        disabled={outside}
+        guard={ledgerState.guard}
+        label="Agregar al día"
+      />
+
+      <Ledger
+        state={state}
+        save={save}
+        items={items}
+        ledgerState={ledgerState}
+        label="Movimientos del día"
+        emptyText="Día vacío. Agrega un movimiento arriba."
+        batchKey={`d${current.id}-${day}`}
+      />
+
+      <p className="s-muted s-week-foot">
+        <a className="s-link" href={`#/mes/${current.id}/dia/${day}`}>Vista clásica con paneles movibles →</a>
+      </p>
+    </div>
+  );
+}

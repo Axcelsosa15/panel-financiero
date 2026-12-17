@@ -1134,3 +1134,17 @@
   .s-txn-form { grid-template-columns: 1fr; }
   .s-txn-edit { display: none; }
 }
+
+/* ---------- Semana y Día dentro de Mes ---------- */
+.simple .s-mes-weeks a { display: grid; gap: 1px; text-align: left; white-space: nowrap; }
+.s-week-legend { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.simple .s-mes-bar input[type="date"] { width: auto; min-width: 150px; }
+.simple .s-mes-title .s-muted { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.s-week-add { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.s-week-foot { text-align: right; }
+@media (max-width: 760px) {
+  .s-mes-title { flex-wrap: wrap; }
+  .simple .s-mes-bar input[type="date"] { order: 5; flex: 1 1 100%; }
+  .s-week-legend { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .s-week-foot { text-align: left; }
+}
