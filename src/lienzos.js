@@ -1,0 +1,174 @@
+/**
+ * Registro de lienzos — paso 1 de la Opción A del ADR-001.
+ *
+ * «Lienzo» = cada pantalla del panel, sea pestaña del diseño nuevo o página del
+ * panel clásico.
+ *
+ * HOY ESTE ARCHIVO NO MANDA. Se generó **desde** las tablas vivas
+ * (`navGroups.js`, `simple/routes.js`) y `server/verify-lienzos.js` afirma que
+ * lo que se deriva de aquí es idéntico a ellas. Cero cambio de comportamiento:
+ * ningún componente lo consume todavía. El paso 2 del ADR invierte la
+ * dirección — las tablas pasarían a derivarse de aquí — y es otra decisión.
+ *
+ * Campos de un lienzo:
+ *   simple   ruta de la pestaña en el diseño nuevo (siempre existe)
+ *   wraps    ruta vieja que esta pestaña ENVUELVE dentro del marco
+ *   akin     pestaña nativa, sin página vieja propia: la página del panel
+ *            clásico que más se le parece, a la que lleva «Panel completo →»
+ *   nav      cómo aparece en el menú del panel clásico, si aparece
+ *   within   vista completa: dentro de qué pestaña vive
+ *   toolHint pista de la pestaña en la lista de «Más»
+ *
+ * Un lienzo tiene `wraps` o `akin`, nunca los dos.
+ *
+ * OJO con los nombres: en `simple/routes.js` el campo `classic` significa
+ * «página parecida» (lo que aquí es `akin`) y `legacy` significa «página que
+ * envuelve» (lo que aquí es `wraps`). Aquí se llaman distinto a propósito,
+ * porque `classic` para las dos cosas es justo la confusión que este registro
+ * viene a quitar.
+ */
+/** Salas del menú clásico, en orden; `links` son ids de lienzo, en orden. */
+export const SALAS = [
+  {
+    id: "flujo",
+    title: "Flujo",
+    blurb: "El día a día, el mes y lo que planeas gastar",
+    notes: ["Semana y Día se abren desde Mes."],
+    links: ["resumen", "panorama", "movimientos", "mes", "presupuesto-completo", "proximos-completo", "mapa-financiero", "anual", "cheque"],
+  },
+  {
+    id: "patrimonio",
+    title: "Patrimonio",
+    blurb: "Lo que tienes, lo que debes y tus ahorros",
+    notes: [],
+    links: ["cuentas", "pasivos", "balance", "capital", "fondeo", "etapas"],
+  },
+  {
+    id: "herramientas",
+    title: "Herramientas",
+    blurb: "Guía, simulador, nombres y apariencia",
+    notes: [],
+    links: ["guia", "simulador", "categorias", "ajustes"],
+  },
+];
+
+/** Flujos del diseño nuevo, en orden; `tabs` son ids de lienzo, en orden. */
+export const FLUJOS = [
+  { id: "hoy", label: "Hoy", hint: "Lo que queda, lo que anotas y tu rutina", tabs: ["resumen", "anotar", "cierre", "rutina"] },
+  { id: "plan", label: "Plan", hint: "Presupuesto, mes, deudas y cheque", tabs: ["varios", "pendientes", "presupuesto", "mes", "movimientos", "pasivos", "cheque"] },
+  { id: "metas", label: "Metas", hint: "Lo que viene y lo que apartas", tabs: ["proximos", "apartar", "ideas", "anual"] },
+  { id: "patrimonio", label: "Patrimonio", hint: "Cuentas, balance, capital y fondeo", tabs: ["cuentas", "balance", "capital", "fondeo"] },
+  { id: "herramientas", label: "Herramientas", hint: "Panorama, simulador, etapas y ajustes", tabs: ["panorama", "simulador", "etapas", "categorias", "ajustes", "guia"] },
+];
+
+/** Lienzos que son «vista completa» dentro de otra pestaña, en orden. */
+export const VISTAS_COMPLETAS = ["mapa-financiero", "presupuesto-completo", "proximos-completo"];
+
+/** Flujos que viven dentro de «Más» en el teléfono. */
+export const EN_MAS = ["patrimonio", "herramientas"];
+
+/** Un objeto por pantalla. */
+export const LIENZOS = [
+  { id: "resumen", label: "Resumen", flow: "hoy", simple: "/hoy", akin: "/panorama", nav: { href: "/hoy", label: "Hoy", rail: "Ho", room: "flujo" } },
+  { id: "anotar", label: "Anotar", flow: "hoy", simple: "/hoy/anotar", akin: "/detalle" },
+  { id: "cierre", label: "Cierre", flow: "hoy", simple: "/hoy/cierre", akin: "/detalle" },
+  { id: "rutina", label: "Rutina", flow: "hoy", simple: "/rutina", akin: "/panorama" },
+  { id: "varios", label: "Varios gastos", flow: "plan", simple: "/plan", akin: "/mes" },
+  { id: "pendientes", label: "Pendientes", flow: "plan", simple: "/plan/pendientes", akin: "/mes" },
+  { id: "presupuesto", label: "Presupuesto", flow: "plan", simple: "/plan/presupuesto", akin: "/presupuesto" },
+  { id: "mes", label: "Mes", flow: "plan", simple: "/plan/mes", wraps: "/mes", nav: { href: "/mes", label: "Mes", rail: "Me", room: "flujo" } },
+  { id: "movimientos", label: "Movimientos", flow: "plan", simple: "/plan/movimientos", wraps: "/detalle", nav: { href: "/detalle", label: "Movimientos", rail: "Dt", room: "flujo" } },
+  { id: "pasivos", label: "Pasivos", flow: "plan", simple: "/plan/pasivos", wraps: "/deudas", nav: { href: "/deudas", label: "Pasivos", rail: "Du", room: "patrimonio" } },
+  { id: "cheque", label: "Cheque", flow: "plan", simple: "/plan/cheque", wraps: "/cheque", nav: { href: "/cheque", label: "Cheque", rail: "Ch", room: "flujo" } },
+  { id: "proximos", label: "Próximos", flow: "metas", simple: "/metas", akin: "/proximos" },
+  { id: "apartar", label: "Apartar", flow: "metas", simple: "/metas/apartar", akin: "/proximos" },
+  { id: "ideas", label: "Ideas sin fecha", flow: "metas", simple: "/metas/ideas", akin: "/proximos" },
+  { id: "anual", label: "Anual", flow: "metas", simple: "/metas/anual", wraps: "/anual", nav: { href: "/anual", label: "Anual", rail: "An", room: "flujo" } },
+  { id: "cuentas", label: "Cuentas", flow: "patrimonio", simple: "/patrimonio", wraps: "/cuentas", nav: { href: "/cuentas", label: "Cuentas", rail: "Cu", room: "patrimonio" } },
+  { id: "balance", label: "Balance", flow: "patrimonio", simple: "/patrimonio/balance", wraps: "/balance", nav: { href: "/balance", label: "Balance", rail: "Ba", room: "patrimonio" } },
+  { id: "capital", label: "Capital", flow: "patrimonio", simple: "/patrimonio/capital", wraps: "/equity", nav: { href: "/equity", label: "Capital", rail: "Eq", room: "patrimonio" } },
+  { id: "fondeo", label: "Fondeo", flow: "patrimonio", simple: "/patrimonio/fondeo", wraps: "/prop-firms", nav: { href: "/prop-firms", label: "Fondeo", rail: "Pf", room: "patrimonio" } },
+  { id: "panorama", label: "Panorama", flow: "herramientas", simple: "/herramientas", wraps: "/panorama", toolHint: "Todo junto en una pantalla, con paneles que puedes mover", nav: { href: "/panorama", label: "Panorama", rail: "Rs", room: "flujo" } },
+  { id: "simulador", label: "Simulador", flow: "herramientas", simple: "/herramientas/simulador", wraps: "/simulador", toolHint: "Prueba escenarios antes de decidir", nav: { href: "/simulador", label: "Simulador", rail: "Si", room: "herramientas" } },
+  { id: "etapas", label: "Etapas", flow: "herramientas", simple: "/herramientas/etapas", wraps: "/etapas", toolHint: "Plan maestro: estabilidad, emergencia y crecimiento", nav: { href: "/etapas", label: "Etapas", rail: "Et", room: "patrimonio" } },
+  { id: "categorias", label: "Categorías", flow: "herramientas", simple: "/herramientas/categorias", wraps: "/categorias", toolHint: "Mapa de páginas y categorías", nav: { href: "/categorias", label: "Categorías", rail: "Ca", room: "herramientas" } },
+  { id: "ajustes", label: "Ajustes", flow: "herramientas", simple: "/herramientas/ajustes", wraps: "/ajustes", toolHint: "Conexiones, respaldo y preferencias", nav: { href: "/ajustes", label: "Ajustes", rail: "Aj", room: "herramientas" } },
+  { id: "guia", label: "Guía", flow: "herramientas", simple: "/herramientas/guia", wraps: "/ayuda", toolHint: "Cómo usar el panel", nav: { href: "/ayuda", label: "Guía", rail: "Ay", room: "herramientas" } },
+  { id: "mapa-financiero", label: "Mapa financiero", flow: "patrimonio", simple: "/patrimonio/mapa-financiero", wraps: "/mapa-financiero", within: "cuentas", nav: { href: "/mapa-financiero", label: "Mapa financiero", rail: "Mf", room: "flujo" } },
+  { id: "presupuesto-completo", label: "Presupuesto completo", flow: "plan", simple: "/plan/presupuesto/completo", wraps: "/presupuesto", within: "presupuesto", nav: { href: "/presupuesto", label: "Presupuesto", rail: "Pb", room: "flujo" } },
+  { id: "proximos-completo", label: "Próximos completo", flow: "metas", simple: "/metas/proximos", wraps: "/proximos", within: "proximos", nav: { href: "/proximos", label: "Próximos", rail: "Px", room: "flujo" } },
+];
+
+// ---------------------------------------------------------------------------
+// Índices y consultas
+// ---------------------------------------------------------------------------
+
+const POR_ID = new Map(LIENZOS.map((l) => [l.id, l]));
+
+/** Un lienzo por su id; undefined si no existe. */
+export function lienzo(id) {
+  return POR_ID.get(id);
+}
+
+/** El lienzo que envuelve esa ruta vieja ("/deudas" → pasivos); null si ninguno. */
+export function porRutaClasica(path) {
+  return LIENZOS.find((l) => l.wraps === path) || null;
+}
+
+/** El lienzo de esa ruta del marco ("/plan/pasivos" → pasivos); null si ninguna. */
+export function porRutaSimple(path) {
+  return LIENZOS.find((l) => l.simple === path) || null;
+}
+
+// ---------------------------------------------------------------------------
+// Derivaciones — lo que hoy vive escrito a mano en los catálogos.
+// `server/verify-lienzos.js` comprueba que esto es idéntico a las tablas vivas.
+// ---------------------------------------------------------------------------
+
+/** Reconstruye `NAV_GROUPS` de `src/navGroups.js`. */
+export function derivarNavGroups() {
+  return SALAS.map((sala) => ({
+    id: sala.id,
+    title: sala.title,
+    blurb: sala.blurb,
+    links: sala.links.map((id) => {
+      const l = POR_ID.get(id);
+      return [l.nav.href, l.nav.label, l.nav.rail];
+    }),
+    notes: [...sala.notes],
+  }));
+}
+
+/** Reconstruye `FLOWS` de `src/simple/routes.js`. */
+export function derivarFlows() {
+  return FLUJOS.map((flujo) => ({
+    id: flujo.id,
+    label: flujo.label,
+    hint: flujo.hint,
+    tabs: flujo.tabs
+      .map((id) => {
+        const l = POR_ID.get(id);
+        return {
+          id: l.id,
+          label: l.label,
+          path: l.simple,
+          ...(l.wraps ? { legacy: l.wraps } : { classic: l.akin }),
+        };
+      }),
+  }));
+}
+
+/** Reconstruye `FULL_VIEWS` de `src/simple/routes.js`. */
+export function derivarFullViews() {
+  return VISTAS_COMPLETAS.map((id) => {
+    const l = POR_ID.get(id);
+    return { flow: l.flow, tab: l.within, path: l.simple, legacy: l.wraps, label: l.label };
+  });
+}
+
+/** Reconstruye `TOOL_HINTS` de `src/simple/routes.js`. */
+export function derivarToolHints() {
+  const hints = {};
+  for (const l of LIENZOS) if (l.toolHint) hints[l.id] = l.toolHint;
+  return hints;
+}
