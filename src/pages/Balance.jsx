@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { money, moneyWhole } from "../format";
 import EmptyState from "../EmptyState";
 import { Legend, LineChart, Sparkline } from "../ui";
@@ -123,6 +124,8 @@ export default function Balance({ state }) {
         />
       ) : null}
 
+      <PanelWorkspace page="balance" title="Distribución de paneles">
+        <WorkspacePanel id="metrics" label="Patrimonio" minSpan={4}>
       <section className="ops-strip" aria-label="Patrimonio">
         <article className={`ops-cell ${bal.netWorth >= 0 ? "ops-good" : "ops-warn"}`}>
           <div className="ops-label">Patrimonio neto</div>
@@ -180,7 +183,8 @@ export default function Balance({ state }) {
         <span className="traffic-chip">Pasivos {debts.length}</span>
         {bal.withoutAccount ? <span className="traffic-chip traffic-warn">Sin cuenta {bal.withoutAccount}</span> : null}
       </section>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="composition" label="Composición" minSpan={4} enabled={compositionTotal > 0}>
       {compositionTotal > 0 ? (
         <section className="panel composition" aria-label="Composición">
           <h2 className="composition-title">Composición</h2>
@@ -208,7 +212,8 @@ export default function Balance({ state }) {
           </ul>
         </section>
       ) : null}
-
+        </WorkspacePanel>
+        <WorkspacePanel id="flow" label="Flujo del plan" minSpan={6} enabled={annualRows.length > 1}>
       {annualRows.length > 1 ? (
         <section className="chart-card balance-chart" aria-label="Flujo anual">
           <h2 className="composition-title">Flujo del plan</h2>
@@ -221,7 +226,8 @@ export default function Balance({ state }) {
           <Legend series={flowSeries} />
         </section>
       ) : null}
-
+        </WorkspacePanel>
+        <WorkspacePanel id="debt" label="Trayectoria de pasivos" minSpan={6} enabled={debtSeries.length > 0}>
       {debtSeries.length ? (
         <section className="chart-card balance-chart" aria-label="Trayectoria de deudas">
           <h2 className="composition-title">
@@ -239,7 +245,8 @@ export default function Balance({ state }) {
           <Legend series={debtSeries} />
         </section>
       ) : null}
-
+        </WorkspacePanel>
+        <WorkspacePanel id="goals" label="Metas de inversión" minSpan={4} enabled={goals.length > 0}>
       {goals.length > 0 ? (
         <section className="panel goals-strip" aria-label="Metas de inversión">
           <h2 className="composition-title">Metas de inversión</h2>
@@ -275,7 +282,8 @@ export default function Balance({ state }) {
           <p className="hint"><a href="#/equity">Editar metas en Capital</a></p>
         </section>
       ) : null}
-
+        </WorkspacePanel>
+        <WorkspacePanel id="additional" label="Otros indicadores" minSpan={4}>
       <section className="stats">
         <article className="kpi">
           <div className="label">Fondeo (neto)</div>
@@ -295,7 +303,8 @@ export default function Balance({ state }) {
           </article>
         ) : null}
       </section>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="accounts" label="Cuentas" minSpan={6}>
       <h2>Cuentas</h2>
       {accounts.length === 0 ? (
         <EmptyState
@@ -333,7 +342,8 @@ export default function Balance({ state }) {
           </div>
         </>
       )}
-
+        </WorkspacePanel>
+        <WorkspacePanel id="positions" label="Posiciones" minSpan={6}>
       <h2>Posiciones</h2>
       {investments.length === 0 ? (
         <EmptyState
@@ -359,7 +369,8 @@ export default function Balance({ state }) {
           </table>
         </div>
       )}
-
+        </WorkspacePanel>
+        <WorkspacePanel id="liabilities" label="Pasivos principales" minSpan={4}>
       <h2>Pasivos (top)</h2>
       {debts.length === 0 ? (
         <p className="hint">Sin deudas.</p>
@@ -381,7 +392,8 @@ export default function Balance({ state }) {
           </table>
         </div>
       )}
-
+        </WorkspacePanel>
+      </PanelWorkspace>
     </main>
   );
 }
