@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import { Edit } from "../ui";
 import { hrefOf } from "./routes.js";
 import { expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
 
@@ -90,11 +91,67 @@ function PlanForm({ state, save, undated = false, onDone }) {
   );
 }
 
+/** Cambiar un plan ahí mismo: cada campo se guarda al salir de él. */
+function PlanEdit({ plan, state, save, undated = false, onClose }) {
+  const categories = expenseCategories(state);
+  const patch = (body) => save(() => api.patchPlan(plan.id, body));
+  const current = plan.category ? `${plan.section || "variable"}:${plan.category}` : "";
+  return (
+    <div className="s-txn-form" aria-label={`Editar ${plan.name}`}>
+      <label className="is-wide">
+        <span>Nombre</span>
+        <Edit label="Nombre" placeholder="Nombre" value={plan.name} onSave={(value) => patch({ name: value })} />
+      </label>
+      <label>
+        <span>Monto</span>
+        <Edit kind="number" label="Monto" placeholder="0" value={plan.amount} onSave={(value) => patch({ amount: value })} />
+      </label>
+      {undated ? null : (
+        <>
+          <label>
+            <span>Ya apartaste</span>
+            <Edit kind="number" label="Ya apartaste" placeholder="0" value={plan.saved} onSave={(value) => patch({ saved: value })} />
+          </label>
+          <label>
+            <span>Fecha</span>
+            <input type="date" aria-label="Fecha" value={plan.dueDate || ""} onChange={(event) => patch({ dueDate: event.target.value || null })} />
+          </label>
+          <label>
+            <span>Categoría</span>
+            <select
+              aria-label="Categoría"
+              value={current}
+              onChange={(event) => {
+                const picked = categories.find((option) => `${option.group}:${option.name}` === event.target.value) || null;
+                patch({ category: picked?.name || null, section: picked?.group || plan.section || "variable" });
+              }}
+            >
+              <option value="">Sin categoría</option>
+              {current && !categories.some((option) => `${option.group}:${option.name}` === current) ? <option value={current}>{plan.category}</option> : null}
+              {categories.map((option) => (
+                <option key={`${option.group}:${option.name}`} value={`${option.group}:${option.name}`}>{option.name}{option.group === "fijo" ? " (fijo)" : ""}</option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
+      <label className="is-wide">
+        <span>Nota</span>
+        <Edit label="Nota" placeholder="Opcional" value={plan.notes} onSave={(value) => patch({ notes: value })} />
+      </label>
+      <div className="s-txn-actions">
+        <button type="button" className="s-ghost" onClick={onClose}>Listo</button>
+      </div>
+    </div>
+  );
+}
+
 function Proximos({ state, save }) {
   const plans = state.plans || { dated: [], undated: [], paid: [], totalPlanned: 0, totalSaved: 0, totalMissing: 0 };
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showPaid, setShowPaid] = useState(false);
+  const [editId, setEditId] = useState(null);
   const groups = plansByMonth(plans);
   const bills = upcomingBills(state, 45);
   const next = plans.next;
@@ -164,9 +221,11 @@ function Proximos({ state, save }) {
                     </span>
                     <span className={`s-pill ${status.tone}`}>{status.label}</span>
                     <span className="s-row-actions">
-                      <button type="button" className="s-ghost s-small" disabled={busy || plan.amount == null} onClick={() => pay(plan)} title="Crea el gasto de hoy en Movimientos">Pagado</button>
+                      <button type="button" className="s-ghost s-small" aria-expanded={editId === plan.id} onClick={() => setEditId(editId === plan.id ? null : plan.id)}>{editId === plan.id ? "Cerrar" : "Editar"}</button>
+                      <button type="button" className="s-ghost s-small" disabled={busy || plan.amount == null} onClick={() => pay(plan)} title={plan.amount == null ? "Ponle monto con Editar para poder marcarlo pagado" : "Crea el gasto de hoy en Movimientos"}>Pagado</button>
                       <button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button>
                     </span>
+                    {editId === plan.id ? <PlanEdit plan={plan} state={state} save={save} onClose={() => setEditId(null)} /> : null}
                   </li>
                 );
               })}
@@ -192,7 +251,7 @@ function Proximos({ state, save }) {
               </li>
             ))}
           </ul>
-          <a className="s-link" href="#/proximos">Ver todos en el panel completo →</a>
+          <a className="s-link" href={hrefOf("/metas/proximos")}>Ver todos →</a>
         </section>
       ) : null}
 
@@ -279,6 +338,7 @@ function Ideas({ state, save }) {
   const ideas = state.plans?.undated || [];
   const [dates, setDates] = useState({});
   const [busy, setBusy] = useState(false);
+  const [editId, setEditId] = useState(null);
 
   return (
     <div className="s-stack s-narrow">
@@ -314,8 +374,10 @@ function Ideas({ state, save }) {
                   >
                     Ponerle fecha
                   </button>
+                  <button type="button" className="s-ghost s-small" aria-expanded={editId === idea.id} onClick={() => setEditId(editId === idea.id ? null : idea.id)}>{editId === idea.id ? "Cerrar" : "Editar"}</button>
                   <button type="button" className="s-icon" aria-label={`Quitar ${idea.name}`} disabled={busy} onClick={() => run(save, () => api.deletePlan(idea.id), setBusy)}>×</button>
                 </span>
+                {editId === idea.id ? <PlanEdit plan={idea} state={state} save={save} undated onClose={() => setEditId(null)} /> : null}
               </li>
             ))}
           </ul>

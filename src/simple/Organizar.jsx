@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { api } from "../api";
 import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { hrefOf } from "./routes.js";
+import TxnEditList from "./TxnEdit";
 import {
   activeLedger,
   categoryBars,
@@ -154,7 +155,7 @@ function Varios({ state, save }) {
         {done ? <p className="s-done" role="status">{done}</p> : null}
       </form>
 
-      <Movimientos state={state} />
+      <Movimientos state={state} save={save} />
     </div>
   );
 }
@@ -166,7 +167,7 @@ const RANGES = [
 ];
 
 /** Lo anotado en el mes, con Hoy / Semana como filtros (antes eran páginas aparte). */
-function Movimientos({ state }) {
+function Movimientos({ state, save }) {
   const [range, setRange] = useState("semana");
   const ledger = activeLedger(state);
   const rows = useMemo(() => {
@@ -202,25 +203,12 @@ function Movimientos({ state }) {
         </div>
       </header>
       {shown.length ? (
-        <ul className="s-list">
-          {shown.map((txn) => (
-            <li key={txn.id}>
-              <span className="s-date-chip">{shortDate(txn.date)}</span>
-              <span className="s-list-main">
-                <strong>{txn.notes || txn.name || "Gasto"}</strong>
-                <small>{txn.name || "Sin categoría"}</small>
-              </span>
-              <span className={txn.section === "ingreso" ? "s-amount-in" : "s-amount-out"}>
-                {txn.section === "ingreso" ? "+" : "−"}{money(txn.amount, { cents: !Number.isInteger(Number(txn.amount)) })}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <TxnEditList state={state} save={save} rows={shown} month={ledger?.month} showDate label="Movimientos del periodo" />
       ) : (
         <p className="s-empty">Nada anotado en este periodo.</p>
       )}
-      {rows.length > shown.length ? <p className="s-muted">Y {rows.length - shown.length} más. Todo el detalle está en el panel completo.</p> : null}
-      <a className="s-link" href="#/detalle">Editar en el panel completo →</a>
+      {rows.length > shown.length ? <p className="s-muted">Y {rows.length - shown.length} más. Todo el detalle está en Plan → Mes.</p> : null}
+      <a className="s-link" href={hrefOf("/plan/mes")}>Ver todo el mes →</a>
     </section>
   );
 }
@@ -291,14 +279,25 @@ function Presupuesto({ state, save }) {
                 <div className="s-bars-head">
                   <strong>{bar.name}{bar.group === "fijo" ? <small> · fijo</small> : null}</strong>
                   {editing ? (
-                    <label className="s-inline-input">
-                      <span className="sr-only">Límite de {bar.name}</span>
-                      $<input
-                        inputMode="decimal"
-                        value={limits[bar.id] ?? (bar.limit || "")}
-                        onChange={(event) => setLimits((current) => ({ ...current, [bar.id]: event.target.value.replace(/[^0-9.,]/g, "") }))}
-                      />
-                    </label>
+                    <span className="s-actions-inline">
+                      <label className="s-inline-input">
+                        <span className="sr-only">Límite de {bar.name}</span>
+                        $<input
+                          inputMode="decimal"
+                          value={limits[bar.id] ?? (bar.limit || "")}
+                          onChange={(event) => setLimits((current) => ({ ...current, [bar.id]: event.target.value.replace(/[^0-9.,]/g, "") }))}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="s-icon"
+                        aria-label={`Quitar ${bar.name} del presupuesto`}
+                        disabled={busy}
+                        onClick={() => save(() => api.deleteBudget(bar.id)).catch(() => {})}
+                      >
+                        ×
+                      </button>
+                    </span>
                   ) : (
                     <span>{money(bar.spent)} <span className="s-muted">de {bar.limit ? money(bar.limit) : "sin límite"}</span></span>
                   )}

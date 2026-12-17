@@ -97,6 +97,17 @@ try {
   await p.getByRole("heading", { name: /Pendientes · [1-9]/ }).waitFor();
   await p.getByText("$12.50", { exact: true }).waitFor();
 
+  // Hoy: el movimiento se edita ahí mismo.
+  await p.goto(`${base}/hoy`);
+  const hoyList = p.getByRole("list", { name: "Movimientos de hoy" });
+  await hoyList.getByRole("button", { name: /Editar .*\$12\.50/ }).click();
+  await hoyList.getByLabel("Concepto").fill("Café QA");
+  await hoyList.getByLabel("Monto").fill("14");
+  await hoyList.getByLabel("Monto").press("Enter");
+  await hoyList.getByRole("button", { name: /Café QA, \$14/ }).waitFor();
+  await noOverflow(p, "/hoy con un movimiento abierto");
+  await hoyList.getByRole("button", { name: "Listo" }).click();
+
   // Un gasto en un mes que nadie creó todavía: el mes se crea solo.
   await p.goto(`${base}/hoy`);
   await p.getByRole("button", { name: "+ Gasto rápido", exact: true }).click();
@@ -127,6 +138,11 @@ try {
   await p.getByLabel("Fecha (opcional)").fill(`${today.slice(0, 8)}28`);
   await p.getByRole("button", { name: "Guardar plan" }).click();
   await p.getByText("Seguro QA").first().waitFor();
+  await p.getByRole("listitem").filter({ hasText: "Seguro QA" }).getByRole("button", { name: "Editar", exact: true }).click();
+  await p.getByLabel("Nombre", { exact: true }).fill("Seguro QA editado");
+  await p.getByLabel("Nombre", { exact: true }).press("Enter");
+  await p.getByText("Seguro QA editado").first().waitFor();
+  await p.getByRole("button", { name: "Listo" }).click();
   await p.goto(`${base}/metas/apartar`);
   await p.getByRole("button", { name: "+$50" }).first().click();
   await p.getByText(/Faltan \$250/).waitFor();
@@ -154,8 +170,17 @@ try {
   await p.goto(`${base}/hoy`);
   await p.getByRole("navigation", { name: "Conexiones", exact: true }).getByRole("link", { name: "Pendientes" }).click();
   await p.waitForFunction(() => window.location.hash === "#/plan/pendientes");
-  // Un enlace viejo dentro de una página envuelta abre su pestaña nueva.
+  // Mes es nativo: sin el marco viejo, con su barra de meses y su registro.
   await p.goto(`${base}/plan/mes`);
+  await p.locator(".s-mes, .s-mes-create").first().waitFor();
+  assert.equal(await p.locator(".s-legacy .tower").count(), 0, "Mes ya no envuelve la página vieja");
+  if (await p.getByRole("region", { name: "Elegir mes" }).count()) {
+    await p.getByRole("region", { name: "Totales del mes" }).waitFor();
+    await p.getByRole("region", { name: "Registro de movimientos" }).waitFor();
+    await p.getByRole("link", { name: /Vista clásica/ }).waitFor();
+  }
+  // Un enlace viejo dentro de una página envuelta abre su pestaña nueva.
+  await p.goto(`${base}/plan/movimientos`);
   await p.locator(".s-legacy").waitFor();
   await p.evaluate(() => {
     const link = document.createElement("a");
