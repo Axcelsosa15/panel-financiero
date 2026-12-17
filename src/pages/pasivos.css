@@ -181,3 +181,7 @@
   .deudas-tower [data-table-id="creditors"] .tw-table tbody tr.table-total td.num { text-align: left; }
   .deudas-tower [data-table-id="creditors"] .tw-table tbody tr.table-total .deudas-dinero-atrasado { align-items: flex-start; }
 }
+.deudas-incomplete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; }
+.deudas-incomplete button, .deudas-tower .credit-create button { min-height: 32px; }
+.deudas-tower .guard-hint a { display: inline-flex; align-items: center; min-height: 32px; }
+.deudas-tower .credit-create .guard-hint { flex-basis: 100%; margin: 4px 0 0; }

@@ -4,6 +4,7 @@ import { api } from "../api";
 import { fecha, money, pct } from "../format";
 import { Edit, formatPayoff } from "../ui";
 import TableWorkspace from "../TableWorkspace";
+import { trendTotals, payoffLabel } from "../movimientosStats.js";
 
 const COL_TRENDS = [
   { id: 'month', label: 'Mes', width: 136, required: true, pin: 'start' },
@@ -22,6 +23,9 @@ export default function Detalle({ state, save, anchor }) {
   const flowText = String(state.traffic.flow || "");
   const flowTone = flowText.startsWith("OK") ? "traffic-ok" : flowText.startsWith("ALERTA") ? "traffic-warn" : flowText.startsWith("Justo") ? "traffic-warning" : "";
   const coverageOk = String(state.traffic.coverage || "").startsWith("OK");
+  const trend = trendTotals(state.annual.rows);
+  const payoff = payoffLabel(state.debts.rows, state.debts.paymentThisMonth);
+  const collections = state.debts.collections;
 
   return (
     <main className="tower detalle-tower">
@@ -34,7 +38,7 @@ export default function Detalle({ state, save, anchor }) {
           {active} · hoy {fecha(state.today)}{" · "}<a className="tw-transaction-link" href="#/mes">Editar transacciones del mes →</a>
         </p>
       </header>
-      <Review state={state} save={save} anchor={anchor} />
+      <Review state={state} save={save} anchor={anchor} showClear />
 
       <PanelWorkspace page="movimientos" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
@@ -42,46 +46,47 @@ export default function Detalle({ state, save, anchor }) {
         <article className={`ops-cell ${dash.flow >= 0 ? "ops-good" : "ops-warn"}`}>
           <div className="ops-label">Flujo neto</div>
           <div className="ops-value">{money(dash.flow)}</div>
-          <div className="ops-meta">Ingreso − gastos</div>
+          <div className="ops-meta">{dash.flow >= 0 ? "Te queda después de gastos, ahorro y deudas" : "Gastas más de lo que entra"}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Ingreso</div>
           <div className="ops-value">{money(dash.income)}</div>
-          <div className="ops-meta">Fijos {money(dash.fixed)} · vars {money(dash.variable)}</div>
+          <div className="ops-meta">Fijos {money(dash.fixed)} · variables {money(dash.variable)}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Deuda total</div>
           <div className="ops-value">{money(dash.totalBalance)}</div>
-          <div className="ops-meta">Mín {money(dash.totalMin)} · APR {pct(dash.weightedApr, 1)}</div>
+          <div className="ops-meta">Mínimo {money(dash.totalMin)} · interés anual {pct(dash.weightedApr, 1)} · <a href="#/deudas">Ver deudas</a></div>
         </article>
-        <article className="ops-cell ops-warn">
+        <article className={`ops-cell ${dash.interestMonth > 0 ? "ops-warn" : ""}`}>
           <div className="ops-label">Interés / mes</div>
           <div className="ops-value">{money(dash.interestMonth)}</div>
-          <div className="ops-meta">Pago deudas {money(dash.debtPaid)}</div>
+          <div className="ops-meta">Pagado a deudas este mes {money(dash.debtPaid)}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Ahorro</div>
           <div className="ops-value">{money(dash.savings)}</div>
           <div className="ops-meta">{dash.income ? `${pct(k.savingsRate, 1)} del ingreso` : "Sin ingreso anotado"}</div>
         </article>
-        <article className="ops-cell ops-good">
+        <article className={`ops-cell ${dash.totalBalance > 0 ? "" : "ops-good"}`}>
           <div className="ops-label">Libre de deudas</div>
           <div className="ops-value ops-value-sm">{dash.freeLabel}</div>
-          <div className="ops-meta">Presupuesto queda {money(k.budgetLeft)}</div>
+          <div className="ops-meta">Al presupuesto le quedan {money(k.budgetLeft)}</div>
         </article>
       </section>
 
       <section className="traffic-board" aria-label="Semáforo">
-        <span className={`traffic-chip ${flowTone}`}>Flujo · {state.traffic.flow}</span>
-        <span className={`traffic-chip ${coverageOk ? "traffic-ok" : "traffic-warn"}`}>Cobertura · {state.traffic.coverage}</span>
-        <span className={`traffic-chip ${state.debts.collections.count ? "traffic-warn" : ""}`}>
-          Colección {state.debts.collections.count}
-        </span>
+        <a href="#/mes" className={`traffic-chip ${flowTone}`}>Flujo · {state.traffic.flow}</a>
+        <a href="#/deudas" className={`traffic-chip ${coverageOk ? "traffic-ok" : "traffic-warn"}`}>Cobertura · {state.traffic.coverage}</a>
+        <a href="#/deudas" className={`traffic-chip ${collections.count ? "traffic-warn" : ""}`}>
+          En cobranza {collections.count}
+        </a>
         <span className="traffic-chip">Día {k.elapsed} de {k.daysInMonth}</span>
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="suggestions" label="Sugerencias" minSpan={4}>
       <h2>Sugerencias</h2>
+      {!state.suggestions.length && <p className="suggest good">Sin sugerencias por ahora. Tus números de este mes no muestran alertas.</p>}
       {state.suggestions.map((text) => (
         <p key={text} className={text.startsWith("Tus números") ? "suggest good" : "suggest"}>{text}</p>
       ))}
@@ -89,14 +94,14 @@ export default function Detalle({ state, save, anchor }) {
         <WorkspacePanel id="ratios" label="Ratios" minSpan={4}>
       <h2>Ratios</h2>
       <section className="panel" style={{ padding: "4px 16px" }}>
-        <Metric label="Ahorro %" value={dash.income ? pct(k.savingsRate, 1) : "Sin ingreso"} />
-        <Metric label="Deudas ÷ ingreso" value={dash.income ? pct(k.debtPayRate, 1) : "Sin ingreso"} />
-        <Metric label="Mín ÷ ingreso avg" value={k.minVsAverageIncome == null ? "Sin datos" : pct(k.minVsAverageIncome, 1)} />
-        <Metric label="Deuda ÷ ingreso anual" value={k.debtVsAnnualIncome == null ? "Sin datos" : pct(k.debtVsAnnualIncome, 1)} />
-        <Metric label="Mín ÷ ingreso" value={dash.income ? pct(dash.totalMin / dash.income, 1) : "Sin ingreso"} />
-        <Metric label="Colección" value={`${state.debts.collections.count} · ${money(state.debts.collections.balance)}`} />
+        <Metric label="Ahorro del ingreso" value={dash.income ? pct(k.savingsRate, 1) : "Sin ingreso"} />
+        <Metric label="Pago a deudas del ingreso" value={dash.income ? pct(k.debtPayRate, 1) : "Sin ingreso"} />
+        <Metric label="Mínimos del ingreso promedio" value={k.minVsAverageIncome == null ? "Sin datos" : pct(k.minVsAverageIncome, 1)} />
+        <Metric label="Deuda frente al ingreso anual" value={k.debtVsAnnualIncome == null ? "Sin datos" : pct(k.debtVsAnnualIncome, 1)} />
+        <Metric label="Mínimos del ingreso del mes" value={dash.income ? pct(dash.totalMin / dash.income, 1) : "Sin ingreso"} />
+        <Metric label="En cobranza" value={`${collections.count} · ${money(collections.balance)}`} />
         <div className="metric">
-          <span>Fondo emergencia</span>
+          <span>Fondo de emergencia</span>
           <span style={{ width: 160 }}>
             <Edit
               kind="number"
@@ -107,19 +112,19 @@ export default function Detalle({ state, save, anchor }) {
             />
           </span>
         </div>
-        <Metric label="Meses de fondo" value={k.emergencyMonths == null ? "Sin fondo" : String(Math.round(k.emergencyMonths * 10) / 10)} />
-        <Metric label="Gasto/día" value={money(k.dailySpend)} />
-        <Metric label="Presupuesto queda" value={money(k.budgetLeft)} />
-        <Metric label="Gasto/día plan" value={k.dailyBudget == null ? (k.remaining <= 0 ? "Mes cerrado" : "Sin plan") : money(k.dailyBudget)} />
-        <Metric label="Libre / día" value={k.dailyFree == null ? "Mes cerrado" : money(k.dailyFree)} />
+        <Metric label="Meses que cubre el fondo" value={k.emergencyMonths == null ? "Sin fondo" : String(Math.round(k.emergencyMonths * 10) / 10) + " meses"} />
+        <Metric label="Gasto por día" value={money(k.dailySpend)} />
+        <Metric label="Le queda al presupuesto" value={money(k.budgetLeft)} />
+        <Metric label="Puedes gastar por día" value={k.dailyBudget == null ? (k.remaining <= 0 ? "Mes cerrado" : "Sin plan") : money(k.dailyBudget)} />
+        <Metric label="Libre por día" value={k.dailyFree == null ? "Mes cerrado" : money(k.dailyFree)} />
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="trends" label="Tendencia" minSpan={6}>
       <h2>Tendencia</h2>
       <TableWorkspace id="trends" title="Tendencia mensual" columns={COL_TRENDS}>
             {state.annual.rows.map((row) => (
-              <tr key={row.label}>
-                <td data-col="month">{row.label}</td>
+              <tr key={row.label} className={!row.hasData ? "trend-empty" : row.label === active ? "trend-current" : undefined}>
+                <td data-col="month">{row.label}{row.label === active && <small className="trend-tag"> actual</small>}{!row.hasData && <small className="trend-tag"> sin datos</small>}</td>
                 <td data-col="income" className="num">{money(row.ingreso)}</td>
                 <td data-col="fixed" className="num">{money(row.fijo)}</td>
                 <td data-col="variable" className="num">{money(row.variable)}</td>
@@ -130,8 +135,17 @@ export default function Detalle({ state, save, anchor }) {
                 </td>
               </tr>
             ))}
+            {trend.months > 1 && <tr className="table-total">
+              <td data-col="month">Promedio de {trend.months} meses</td>
+              <td data-col="income" className="num">{money(trend.average.ingreso)}</td>
+              <td data-col="fixed" className="num">{money(trend.average.fijo)}</td>
+              <td data-col="variable" className="num">{money(trend.average.variable)}</td>
+              <td data-col="savings" className="num">{money(trend.average.ahorro)}</td>
+              <td data-col="debt" className="num">{money(trend.average.deuda)}</td>
+              <td data-col="flow" className={`num ${trend.average.flow < 0 ? "warn-text" : ""}`}>{money(trend.average.flow)}</td>
+            </tr>}
           </TableWorkspace>
-      <p className="hint">Payoff este ritmo: {formatPayoff(state.debts.rows.some((debt) => typeof debt.monthsToPayoff === "number") ? Math.max(...state.debts.rows.filter((debt) => typeof debt.monthsToPayoff === "number").map((debt) => debt.monthsToPayoff)) : (state.debts.paymentThisMonth ? "Nunca" : "Sin pagos"))}</p>
+      <p className="hint">Al ritmo de pago actual terminas tus deudas en: <b>{formatPayoff(payoff)}</b>.{trend.negative > 0 && <> {trend.negative === 1 ? "1 mes cerró" : `${trend.negative} meses cerraron`} con flujo negativo.</>}</p>
         </WorkspacePanel>
       </PanelWorkspace>
     </main>

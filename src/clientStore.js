@@ -1,5 +1,6 @@
 import {assignBatch} from "./batch.js";
 import {recordCycle} from "./cycleHistory.js";
+import { applyInstallmentChange } from "../server/installmentChanges.js";
 /**
  * Client-side model + CRUD for GitHub Pages (static hosting).
  * Same finance math as the Node server; persists in localStorage.
@@ -9,6 +10,7 @@ import {recordCycle} from "./cycleHistory.js";
 import { validatePlan } from "../server/installments.js";
 import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
+import { applyDuplicateReview, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
 import {
@@ -492,6 +494,14 @@ export const clientApi = {
     return Promise.resolve(statePayload(loadModel()));
   },
 
+  reviewDuplicate(body = {}) {
+    const next = mutate(model => applyDuplicateReview(model, body, fail));
+    // An older whole-household undo snapshot predates the financial decision.
+    // Use the explicit restoration action instead of inadvertently erasing it.
+    if (["exclude","restore"].includes(body.action)) { undoHistory.clear(); return Promise.resolve({...next,undo:undoHistory.info()}); }
+    return Promise.resolve(next);
+  },
+
   patchSettings(body = {}) {
     return Promise.resolve(mutate((model) => {
       if ("monthChoice" in body) {
@@ -721,6 +731,7 @@ export const clientApi = {
   deleteMonth(id) {
     return Promise.resolve(mutateDestructive("month", (model) => {
       const monthId = Number(id);
+      invalidateDeletedReviews(model, model.txns.filter(t => t.monthId === monthId).map(t => t.id));
       model.txns = model.txns.filter((txn) => txn.monthId !== monthId);
       model.months = model.months.filter((month) => month.id !== monthId);
     }));
@@ -1105,6 +1116,13 @@ export const clientApi = {
     }));
   },
 
+  editInstallment(body) {
+    const next=mutate(model=>{applyInstallmentChange(model,body,fail);});
+    // An earlier full-household undo could silently erase the new schedule.
+    undoHistory.clear();
+    return Promise.resolve({...next,undo:undoHistory.info()});
+  },
+
   changeCycle(source,id,before,after,month) {
     return Promise.resolve(mutate(model=>recordCycle(model,source,id,before,after,month)));
   },
@@ -1157,6 +1175,7 @@ export const clientApi = {
       if (txn.transferGroupId != null) {
         model.txns = model.txns.filter((row) => row.transferGroupId !== txn.transferGroupId);
       } else {
+        invalidateDeletedReviews(model, [Number(id)]);
         model.txns = model.txns.filter((row) => row.id !== Number(id));
       }
     }));

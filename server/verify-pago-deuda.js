@@ -18,6 +18,7 @@ import { compute } from "./finance.js";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { mesDeFecha, mesesTrasPago, montoSugerido } from "../src/debtPayment.js";
+import "./verify-deudas-detalle.js";
 
 const failures = [];
 const pending = [];
