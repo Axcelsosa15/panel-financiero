@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import "./verify-ayuda.js";
 import { compute } from "./finance.js";
 import { paycheckDefaults, planPaycheck } from "../src/paycheck.js";
 import { createServer } from "vite";
