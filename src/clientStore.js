@@ -10,6 +10,17 @@ import { validatePlan } from "../server/installments.js";
 import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 import { normalizeImportModel } from "../server/importModel.js";
+import {
+  addPlan,
+  markPlanPaid,
+  planPayment,
+  removeJournal,
+  removePlan,
+  setAsidePlan,
+  unlinkDeletedTxns,
+  updatePlan,
+  upsertJournal,
+} from "../server/plansJournal.js";
 import { createUndoHistory } from "../server/undoHistory.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import {
@@ -161,6 +172,8 @@ export function seedToModel(data) {
     savings: [],
     txns,
     manualPayments,
+    plans: [],
+    journal: [],
   };
 }
 
@@ -180,6 +193,8 @@ export function migrateModel(model) {
   if (!Array.isArray(model.manualPayments)) model.manualPayments = [];
   if (!Array.isArray(model.categories)) model.categories = [];
   if (!Array.isArray(model.months)) model.months = [];
+  if (!Array.isArray(model.plans)) model.plans = [];
+  if (!Array.isArray(model.journal)) model.journal = [];
   for (const txn of model.txns) {
     if (!("accountId" in txn)) txn.accountId = null;
     if (!("transferGroupId" in txn)) txn.transferGroupId = null;
@@ -1104,5 +1119,75 @@ export const clientApi = {
       model.manualPayments = model.manualPayments.filter((payment) => payment.id !== Number(id));
     }));
   },
+  // --- Modo simple: gastos planeados y cierre del día (reglas en plansJournal.js) ---
+  createPlan(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      model.plans = addPlan(livePlans(model), body, fail);
+    }));
+  },
+
+  patchPlan(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      model.plans = updatePlan(livePlans(model), id, body, fail);
+    }));
+  },
+
+  setAsidePlan(id, amount) {
+    return Promise.resolve(mutate((model) => {
+      model.plans = setAsidePlan(livePlans(model), id, amount, fail);
+    }));
+  },
+
+  payPlan(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const plans = livePlans(model);
+      const { plan, txn } = planPayment(plans, id, body, fail);
+      const [year, monthNumber] = txn.date.split("-").map(Number);
+      const candidates = model.months.filter((month) => month.year === year && month.month === monthNumber);
+      const month = candidates.find((row) => row.kind === "plan") || candidates[0];
+      if (!month) fail("No hay un mes creado para esa fecha. Créalo primero en el panel completo.");
+      const week = weekOf(asDate(txn.date), month.year, month.month) || 1;
+      const txnId = nextId(model.txns);
+      const sortOrder = Math.max(0, ...model.txns.filter((row) => row.monthId === month.id && row.week === week && row.section === txn.section).map((row) => row.sortOrder || 0)) + 1;
+      model.txns.push({
+        id: txnId,
+        monthId: month.id,
+        week,
+        section: txn.section,
+        name: txn.name,
+        date: txn.date,
+        amount: txn.amount,
+        notes: txn.notes,
+        paid: 1,
+        method: null,
+        sortOrder,
+        accountId: requireAccount(model, body.accountId),
+        transferGroupId: null,
+        transferLeg: null,
+      });
+      model.plans = markPlanPaid(plans, plan.id, txnId, txn.date);
+    }));
+  },
+
+  deletePlan(id) {
+    return Promise.resolve(mutateDestructive("plan", (model) => {
+      model.plans = removePlan(livePlans(model), id, fail);
+    }));
+  },
+
+  saveJournal(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      model.journal = upsertJournal(model.journal, body, fail);
+    }));
+  },
+
+  deleteJournal(date) {
+    return Promise.resolve(mutateDestructive("journal", (model) => {
+      model.journal = removeJournal(model.journal, date, fail);
+    }));
+  },
 };
 
+function livePlans(model) {
+  return unlinkDeletedTxns(model.plans || [], model.txns.map((txn) => txn.id));
+}

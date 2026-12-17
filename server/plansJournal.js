@@ -1,0 +1,255 @@
+/**
+ * Gastos planeados (Futuro) y cierre del día (diario de conducta).
+ *
+ * Las dos piezas nuevas del modo simple. Viven aquí, como funciones puras sobre
+ * arreglos, para que los dos runtimes (SQLite y localStorage) apliquen las
+ * mismas reglas: cada runtime carga el arreglo, llama a la función y guarda.
+ *
+ * Regla de oro de Futuro: planeado no es pagado. Un gasto planeado no cuenta
+ * en ningún total del mes hasta que se marca como pagado; en ese momento se
+ * crea UN movimiento normal y el plan queda enlazado a él.
+ */
+import { optionalDate, optionalNumber, optionalText } from "./fieldParsers.js";
+
+export const PLAN_SECTIONS = new Set(["fijo", "variable", "ahorro", "deuda"]);
+export const JOURNAL_MOODS = new Set(["planeado", "impulsivo", "ambos"]);
+
+function nextId(rows) {
+  return rows.reduce((max, row) => Math.max(max, Number(row.id) || 0), 0) + 1;
+}
+
+function cents(value) {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+/** Normaliza un plan leído de cualquier lado (JSON importado, SQLite, localStorage). */
+export function normalizePlan(item, index = 0) {
+  return {
+    id: Number(item.id ?? index + 1),
+    name: String(item.name || "").trim(),
+    amount: item.amount ?? null,
+    dueDate: item.dueDate ?? null,
+    saved: item.saved ?? null,
+    section: PLAN_SECTIONS.has(item.section) ? item.section : "variable",
+    category: item.category ?? null,
+    notes: item.notes ?? null,
+    paidTxnId: item.paidTxnId ?? null,
+    paidDate: item.paidDate ?? null,
+    sortOrder: Number(item.sortOrder ?? index + 1),
+  };
+}
+
+export function normalizeJournalEntry(item, index = 0) {
+  return {
+    id: Number(item.id ?? index + 1),
+    date: item.date ?? null,
+    mood: JOURNAL_MOODS.has(item.mood) ? item.mood : null,
+    note: item.note ?? null,
+  };
+}
+
+function readPlanFields(body, fail, current = {}) {
+  const has = (key) => key in body;
+  const name = has("name") ? String(body.name || "").trim() : current.name;
+  if (!name) fail("Ponle nombre al gasto planeado");
+  const amount = has("amount") ? optionalNumber(body.amount, fail) : current.amount ?? null;
+  if (amount != null && amount < 0) fail("El monto no puede ser negativo");
+  const saved = has("saved") ? optionalNumber(body.saved, fail) : current.saved ?? null;
+  if (saved != null && saved < 0) fail("Lo apartado no puede ser negativo");
+  const section = has("section") ? body.section : current.section || "variable";
+  if (!PLAN_SECTIONS.has(section)) fail("Tipo de gasto no válido");
+  return {
+    name,
+    amount,
+    saved,
+    section,
+    dueDate: has("dueDate") ? optionalDate(body.dueDate, fail) : current.dueDate ?? null,
+    category: has("category") ? optionalText(body.category) : current.category ?? null,
+    notes: has("notes") ? optionalText(body.notes) : current.notes ?? null,
+  };
+}
+
+/** Añade un plan. Devuelve el arreglo nuevo. */
+export function addPlan(plans, body = {}, fail) {
+  const fields = readPlanFields(body, fail);
+  const sortOrder = plans.reduce((max, row) => Math.max(max, row.sortOrder || 0), 0) + 1;
+  return [...plans, { id: nextId(plans), ...fields, paidTxnId: null, paidDate: null, sortOrder }];
+}
+
+export function updatePlan(plans, id, body = {}, fail) {
+  const index = plans.findIndex((row) => row.id === Number(id));
+  if (index < 0) fail("No encontré ese gasto planeado");
+  const current = plans[index];
+  const next = [...plans];
+  next[index] = { ...current, ...readPlanFields(body, fail, current) };
+  return next;
+}
+
+/** Suma (o resta, si es negativo) a lo apartado sin bajar de cero. */
+export function setAsidePlan(plans, id, delta, fail) {
+  const index = plans.findIndex((row) => row.id === Number(id));
+  if (index < 0) fail("No encontré ese gasto planeado");
+  const step = optionalNumber(delta, fail);
+  if (step == null || step === 0) fail("Indica cuánto apartar");
+  const current = plans[index];
+  const next = [...plans];
+  next[index] = { ...current, saved: Math.max(0, cents((current.saved || 0) + step)) };
+  return next;
+}
+
+export function removePlan(plans, id, fail) {
+  if (!plans.some((row) => row.id === Number(id))) fail("No encontré ese gasto planeado");
+  return plans.filter((row) => row.id !== Number(id));
+}
+
+/**
+ * Prepara el pago de un plan: valida y devuelve el movimiento que hay que crear.
+ * El runtime inserta el movimiento y luego llama a markPlanPaid con su id.
+ * @returns {{ plan: object, txn: { section, name, amount, date, notes } }}
+ */
+export function planPayment(plans, id, body = {}, fail) {
+  const plan = plans.find((row) => row.id === Number(id));
+  if (!plan) fail("No encontré ese gasto planeado");
+  if (plan.paidTxnId != null) fail("Ese gasto ya está marcado como pagado");
+  const amount = "amount" in body ? optionalNumber(body.amount, fail) : plan.amount;
+  if (amount == null || amount <= 0) fail("Pon el monto que pagaste");
+  const date = optionalDate(body.date, fail);
+  if (!date) fail("Falta la fecha del pago");
+  return {
+    plan,
+    txn: {
+      section: plan.section,
+      name: plan.category || null,
+      amount,
+      date,
+      notes: plan.name,
+    },
+  };
+}
+
+export function markPlanPaid(plans, id, txnId, date) {
+  return plans.map((row) => (row.id === Number(id) ? { ...row, paidTxnId: txnId, paidDate: date } : row));
+}
+
+/** Si se borra el movimiento de un pago, el plan vuelve a estar pendiente. */
+export function unlinkDeletedTxns(plans, liveTxnIds) {
+  const live = new Set(liveTxnIds);
+  return plans.map((row) => (row.paidTxnId != null && !live.has(row.paidTxnId)
+    ? { ...row, paidTxnId: null, paidDate: null }
+    : row));
+}
+
+/** Crea o reemplaza la entrada del diario de ese día (una por día). */
+export function upsertJournal(entries, body = {}, fail) {
+  const date = optionalDate(body.date, fail);
+  if (!date) fail("Falta el día del cierre");
+  const mood = isBlank(body.mood) ? null : body.mood;
+  if (mood != null && !JOURNAL_MOODS.has(mood)) fail("Elige planeado, impulsivo o ambos");
+  const note = optionalText(typeof body.note === "string" ? body.note.trim() : body.note);
+  if (mood == null && note == null) fail("Marca cómo te fue o escribe una nota");
+  const existing = entries.find((row) => row.date === date);
+  if (existing) return entries.map((row) => (row.date === date ? { ...row, mood, note } : row));
+  return [...entries, { id: nextId(entries), date, mood, note }];
+}
+
+export function removeJournal(entries, date, fail) {
+  if (!entries.some((row) => row.date === date)) fail("No hay cierre para ese día");
+  return entries.filter((row) => row.date !== date);
+}
+
+function isBlank(value) {
+  return value == null || value === "";
+}
+
+function isoOf(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function parseIso(text) {
+  const [y, m, d] = String(text).slice(0, 10).split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/**
+ * Bloque `plans` del estado: lo planeado sin pagar, ordenado por fecha, con lo
+ * que falta apartar. Lo ya pagado se queda aparte para no ensuciar la lista.
+ */
+export function buildPlans(plans, today) {
+  const todayIso = isoOf(today);
+  const rows = (plans || []).map((plan) => {
+    const amount = plan.amount == null ? null : Number(plan.amount);
+    const saved = Number(plan.saved) || 0;
+    const missing = amount == null ? null : Math.max(0, cents(amount - saved));
+    const paid = plan.paidTxnId != null;
+    let status = "por_apartar";
+    if (paid) status = "pagado";
+    else if (amount != null && saved >= amount) status = "listo";
+    else if (saved > 0) status = "parcial";
+    const days = plan.dueDate ? Math.round((parseIso(plan.dueDate) - parseIso(todayIso)) / 86400000) : null;
+    return { ...plan, amount, saved, missing, paid, status, days, overdue: !paid && days != null && days < 0 };
+  });
+  const pending = rows
+    .filter((row) => !row.paid)
+    .sort((a, b) => {
+      if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate) || a.sortOrder - b.sortOrder;
+      if (a.dueDate) return -1;
+      if (b.dueDate) return 1;
+      return a.sortOrder - b.sortOrder;
+    });
+  const dated = pending.filter((row) => row.dueDate);
+  const undated = pending.filter((row) => !row.dueDate);
+  const sum = (list, key) => cents(list.reduce((total, row) => total + (Number(row[key]) || 0), 0));
+  const firstMissing = dated.find((row) => (row.missing ?? 0) > 0) || null;
+  return {
+    rows,
+    pending,
+    dated,
+    undated,
+    paid: rows.filter((row) => row.paid).sort((a, b) => String(b.paidDate).localeCompare(String(a.paidDate))),
+    totalPlanned: sum(dated, "amount"),
+    totalSaved: sum(pending, "saved"),
+    totalMissing: sum(dated, "missing"),
+    next: firstMissing,
+    overdue: dated.filter((row) => row.overdue).length,
+  };
+}
+
+/**
+ * Bloque `journal`: los últimos siete días con su marca, cuántos días seguidos
+ * llevas cerrando y el reparto planeado / impulsivo de los últimos 30.
+ */
+export function buildJournal(entries, today) {
+  const byDate = new Map((entries || []).filter((row) => row.date).map((row) => [row.date, row]));
+  const week = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+    const iso = isoOf(day);
+    const entry = byDate.get(iso) || null;
+    week.push({ date: iso, weekday: day.getDay(), mood: entry?.mood || null, note: entry?.note || null, closed: Boolean(entry) });
+  }
+  // La racha cuenta desde ayer si hoy aún no se cerró: no se pierde a media tarde.
+  let streak = 0;
+  let cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (!byDate.has(isoOf(cursor))) cursor.setDate(cursor.getDate() - 1);
+  while (byDate.has(isoOf(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  const counts = { planeado: 0, impulsivo: 0, ambos: 0 };
+  const since = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29);
+  for (const row of byDate.values()) {
+    const day = parseIso(row.date);
+    if (day < since || day > today) continue;
+    if (row.mood && row.mood in counts) counts[row.mood] += 1;
+  }
+  return {
+    today: byDate.get(isoOf(today)) || null,
+    week,
+    streak,
+    last30: counts,
+    total: byDate.size,
+  };
+}

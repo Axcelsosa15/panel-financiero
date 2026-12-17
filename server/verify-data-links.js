@@ -80,7 +80,7 @@ const balance = buildDataLinks("/balance", state);
 check("balance jumps count", balance.length >= 4, true);
 check("balance → deudas", balance.some((link) => link.href === "#/deudas"), true);
 
-const resumen = buildDataLinks("/", state);
+const resumen = buildDataLinks("/panorama", state);
 check("resumen → mes", resumen.some((link) => link.href === "#/mes/7"), true);
 check("resumen → equity", resumen.some((link) => link.href === "#/equity"), true);
 check(

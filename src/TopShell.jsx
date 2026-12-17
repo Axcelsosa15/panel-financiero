@@ -53,7 +53,7 @@ export default function TopShell({
             derecha. La línea de contexto se sacó fuera porque dentro obligaba a
             apilar en móvil y dejaba dos filas de 44px medio vacías. */}
         <div className="brand-row">
-          <a className="brand" href="#/" aria-label="Panel financiero — inicio">
+          <a className="brand" href="#/" aria-label="Panel financiero — volver al modo simple">
             <span className="brand-mark" aria-hidden="true">
               <span className="brand-mark-bar" />
               <span className="brand-mark-bar short" />

@@ -16,7 +16,7 @@ const model=seedToModel(raw);
 model.accounts.push({id:101,name:"Banco QA",kind:"banco",openingBalance:900,sortOrder:1});
 const dataKey="panel-financiero-model-v1";
 const routes=[
-  ["/","panorama"],["/detalle","movimientos"],["/mes","mes"],["/mes/1/semana/1","semana"],[`/mes/1/dia/${date}`,"dia"],
+  ["/panorama","panorama"],["/detalle","movimientos"],["/mes","mes"],["/mes/1/semana/1","semana"],[`/mes/1/dia/${date}`,"dia"],
   ["/presupuesto","presupuesto"],["/proximos","proximos"],["/anual","anual"],["/cheque","cheque"],["/cuentas","cuentas"],
   ["/deudas","pasivos"],["/balance","balance"],["/equity","capital"],["/prop-firms","fondeo"],["/etapas","etapas"],["/simulador","simulador"]
 ];
@@ -62,7 +62,7 @@ async function assertGeometry(page,root,tag,mobile=false) {
 try{
   const desktop=await open(1440,900,true);
   const p=desktop.page;
-  let root=await go(p,"/","panorama");
+  let root=await go(p,"/panorama","panorama");
   const original=await p.evaluate(k=>localStorage.getItem(k),dataKey);
   assert.deepEqual(await order(root),["signals","kpis","rooms","actions"]);
   assert.equal(await root.locator('[data-panel="signals"]').getAttribute("data-span"),"4");

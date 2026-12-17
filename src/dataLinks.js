@@ -54,7 +54,7 @@ export function buildDataLinks(route, state) {
   const onDeudas = path.startsWith("/deudas");
   const onProximos = path.startsWith("/proximos");
   const onSimulador = path.startsWith("/simulador");
-  const onResumen = path === "/" || path === "";
+  const onResumen = path === "/panorama";
   const onDetalle = path.startsWith("/detalle");
   const onAnual = path.startsWith("/anual");
   const onCheque = path === "/cheque" || path.startsWith("/cheque/");
@@ -127,7 +127,7 @@ export function buildDataLinks(route, state) {
     push("equity", "#/equity", "Capital");
     push("deudas", "#/deudas", "Pasivos");
     push("prop", "#/prop-firms", "Fondeo");
-    push("resumen", "#/", "Panorama");
+    push("resumen", "#/panorama", "Panorama");
   }
 
   if (onProp) {
@@ -173,14 +173,14 @@ export function buildDataLinks(route, state) {
 
   if (onAnual) {
     push("mes", monthId ? `#/mes/${monthId}` : "#/mes", "Mes activo", monthLabel);
-    push("resumen", "#/", "Panorama");
+    push("resumen", "#/panorama", "Panorama");
     push("balance", "#/balance", "Balance");
   }
 
   if (path.startsWith("/ajustes")) {
     push("ayuda", "#/ayuda", "Guía");
     push("categorias", "#/categorias", "Categorías");
-    push("resumen", "#/", "Panorama");
+    push("resumen", "#/panorama", "Panorama");
   }
 
   return links;
@@ -193,7 +193,7 @@ export function buildDataLinks(route, state) {
 export function buildAllDataLinkGroups(state) {
   const monthId = state?.activeMonth?.id;
   const contexts = [
-    { id: "resumen", title: "Panorama / Movimientos", route: "/" },
+    { id: "resumen", title: "Panorama / Movimientos", route: "/panorama" },
     { id: "mes", title: "Mes", route: monthId ? `/mes/${monthId}` : "/mes" },
     { id: "semana", title: "Semana", route: monthId ? `/mes/${monthId}/semana/1` : "/mes" },
     { id: "presupuesto", title: "Presupuesto", route: "/presupuesto/1" },

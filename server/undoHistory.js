@@ -32,6 +32,8 @@ const LABELS = {
   investmentGoal: ["la meta", "%d metas"],
   saving: ["el ahorro", "%d ahorros"],
   payment: ["el pago suelto", "%d pagos sueltos"],
+  plan: ["el gasto planeado", "%d gastos planeados"],
+  journal: ["el cierre del día", "%d cierres"],
 };
 
 /** Tipos de baja que este historial sabe nombrar. */

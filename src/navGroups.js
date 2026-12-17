@@ -11,7 +11,7 @@ export const NAV_GROUPS = [
     title: "Flujo",
     blurb: "Hub, mes y planeación",
     links: [
-      ["/", "Panorama", "Rs"],
+      ["/panorama", "Panorama", "Rs"],
       ["/detalle", "Movimientos", "Dt"],
       ["/mes", "Mes", "Me"],
       ["/presupuesto", "Presupuesto", "Pb"],
@@ -52,7 +52,7 @@ export const NAV_GROUPS = [
 export const FLAT_LINKS = NAV_GROUPS.flatMap((group) => group.links);
 
 export function linkIsActive(href, route) {
-  if (href === "/") return route === "/" || route === "";
+  if (href === "/panorama") return route === "/panorama";
   if (href === "/mes") return route === "/mes" || route.startsWith("/mes/");
   return route === href || route.startsWith(`${href}/`);
 }

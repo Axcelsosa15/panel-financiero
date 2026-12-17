@@ -56,7 +56,7 @@ async function check(viewport, label, maxHeight) {
   }, { storageKey: key, payload: model });
 
   try {
-    await page.goto(`${base}#/`);
+    await page.goto(`${base}#/panorama`);
     await page.getByRole("heading", { name: "Panorama", exact: true }).waitFor();
     await page.waitForTimeout(600);
 

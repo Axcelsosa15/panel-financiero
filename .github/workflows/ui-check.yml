@@ -46,6 +46,7 @@ jobs:
           node server/verify-topshell-browser.mjs
           node server/verify-overdue-browser.mjs
           node server/verify-pago-browser.mjs
+          node server/verify-simple-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

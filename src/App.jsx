@@ -43,6 +43,8 @@ import PropFirms from "./pages/PropFirms";
 import Equity from "./pages/Equity";
 import Balance from "./pages/Balance";
 import Etapas from "./pages/Etapas";
+import SimpleApp from "./simple/SimpleApp";
+import { isSimpleRoute } from "./simple/routes.js";
 
 import { parseHashRoute } from "./hashRoute";
 import { isStatePayload } from "./statePayload";
@@ -93,7 +95,7 @@ export function isKnownRoute(route) {
 }
 
 function pageFor(route, { strict = false } = {}) {
-  if (route === "/" || route === "") return Resumen;
+  if (route === "/panorama") return Resumen;
   if (route === "/etapas") return Etapas;
   if (route.startsWith("/balance")) return Balance;
   if (route.startsWith("/detalle")) return Detalle;
@@ -291,9 +293,20 @@ export default function App() {
     save(() => api.clearUndo()).catch(() => {});
   }, [save]);
 
+  const simpleMode = isSimpleRoute(route);
+
   useEffect(() => {
     const onKey = (event) => {
       if (event.defaultPrevented) return;
+      // En el modo simple solo vale deshacer: la paleta, «n» y «/» son del
+      // panel completo y aquí abrirían cosas que no se ven.
+      if (simpleMode) {
+        const undoKey = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z";
+        if (!undoKey || isTypingTarget(event.target) || !undoInfo || busy) return;
+        event.preventDefault();
+        runUndo();
+        return;
+      }
       const metaK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k";
       if (metaK) {
         event.preventDefault();
@@ -334,7 +347,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [paletteOpen, quickAddOpen, editMode, openPalette, closePalette, openQuickAdd, route, undoInfo, busy, runUndo]);
+  }, [simpleMode, paletteOpen, quickAddOpen, editMode, openPalette, closePalette, openQuickAdd, route, undoInfo, busy, runUndo]);
 
   const handleMoveNavLink = useCallback((href, delta) => {
     setNavPrefs((prev) => saveNavPrefs(moveNavLink(prev, href, delta)));
@@ -366,6 +379,23 @@ export default function App() {
   // guardado. El ResizeObserver del hook ya capta cualquier cambio de altura
   // que provoquen los datos nuevos.
   useShellOffset({ shellCollapsed, density, route, editMode });
+
+  if (simpleMode) {
+    return (
+      <SimpleApp
+        state={state}
+        save={save}
+        route={route}
+        error={error}
+        onDismissError={() => setError("")}
+        undoInfo={undoInfo}
+        runUndo={runUndo}
+        dismissUndo={dismissUndo}
+        loadError={loadError}
+        onRetry={loadInitial}
+      />
+    );
+  }
 
   const Page = pageFor(route);
   return (
