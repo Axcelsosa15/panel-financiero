@@ -96,19 +96,19 @@ try {
   const { Review } = await server.ssrLoadModule("/src/Review.jsx");
   // React SSR inserts HTML comments between adjacent dynamic text nodes.
   const review = renderToString(createElement(Review, { state: mixed, anchor: "duplicados", save: () => {} })).replaceAll("<!-- -->", "");
-  assert.match(review, /Pares similares \(3\)/);
+  assert.match(review, /Pares similares <b>3<\/b>/);
   assert.match(review, /Coincidencia con cuenta por resolver/);
   assert.match(review, /Asignar cuenta a 4/);
   assert.match(review, /Editar #4/);
   const unassigned = renderToString(createElement(Review, { state: mixed, anchor: "sin-cuenta", save: () => {} })).replaceAll("<!-- -->", "");
-  assert.match(unassigned, /Sin cuenta \(2\)/);
+  assert.match(unassigned, /Sin cuenta <b>2<\/b>/);
   assert.match(unassigned, /Comparar coincidencia antes de asignar/);
   assert.match(review, /Son distintos/);
   applyDuplicateReview(model, {action:"distinct", ids:[1,4], key:pairKey(model.txns[0],model.txns[3])}, message=>{throw Error(message)});
   const resolved = compute(model,today);
   assert.equal(auditPanel(resolved).find(x=>x.label.includes("duplicados")).count,2);
   const reviewed = renderToString(createElement(Review, {state:resolved,anchor:"revisados",save:()=>{}})).replaceAll("<!-- -->","");
-  assert.match(reviewed, /Son distintos \(1\)/);
+  assert.match(reviewed, /Son distintos <b>1<\/b>/);
   assert.match(reviewed, /Reabrir revisión/);
 } finally {
   await server.close();

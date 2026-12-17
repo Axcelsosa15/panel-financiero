@@ -7,7 +7,7 @@ import { isTransfer, hasAmount, baseKey, eligible, hasKnownAccount, pairKey, act
 export function reconciliationFindings(state) {
   const accounts = new Map((state.accounts?.rows || []).map(a => [a.id, a]));
   const rows = (state.ledger || []).flatMap(m =>
-    (m.transactions || []).map(t => ({ ...t, monthId: m.month.id }))
+    (m.transactions || []).map(t => ({ ...t, monthId: m.month.id, monthLabel: m.month.label, monthYear: m.month.year, monthNum: m.month.month }))
   );
   const hasAccount = t => hasKnownAccount(t, accounts);
   const withoutAccount = rows.filter(t => !isTransfer(t) && hasAmount(t) && !hasAccount(t));

@@ -1,0 +1,41 @@
+// Read-only helpers for Movimientos (Detalle) and its Conciliación block.
+const num = v => Number(v) || 0;
+const round = n => Math.round(n * 100) / 100;
+
+export const REVIEW_LABELS = { duplicados: "Pares similares", "sin-cuenta": "Sin cuenta", "sin-fecha": "Sin fecha" };
+
+export function reviewGroups(state, findDuplicates) {
+  const rows = (state.ledger || []).flatMap(m => (m.transactions || []).map(t => ({ ...t, monthId: m.month.id, monthLabel: m.month.label, monthYear: m.month.year, monthNum: m.month.month })));
+  const isTransfer = t => t.section === "transferencia" || t.transferGroupId != null;
+  return [
+    ["duplicados", REVIEW_LABELS.duplicados, findDuplicates(rows)],
+    ["sin-cuenta", REVIEW_LABELS["sin-cuenta"], rows.filter(t => t.amount != null && t.accountId == null && !isTransfer(t)).map(t => [t])],
+    ["sin-fecha", REVIEW_LABELS["sin-fecha"], rows.filter(t => t.amount != null && !t.date).map(t => [t])],
+  ];
+}
+
+export const pendingCount = groups => groups.reduce((sum, g) => sum + g[2].length, 0);
+
+const KEYS = ["ingreso", "fijo", "variable", "ahorro", "deuda", "flow"];
+export function trendTotals(rows) {
+  const withData = (rows || []).filter(r => r.hasData);
+  const total = Object.fromEntries(KEYS.map(k => [k, round(withData.reduce((s, r) => s + num(r[k]), 0))]));
+  const months = withData.length;
+  const average = Object.fromEntries(KEYS.map(k => [k, months ? round(total[k] / months) : 0]));
+  return { total, average, months, negative: withData.filter(r => num(r.flow) < 0).length };
+}
+
+export function payoffLabel(debts, paymentThisMonth) {
+  const months = (debts || []).map(d => d.monthsToPayoff).filter(m => typeof m === "number");
+  if (months.length) return Math.max(...months);
+  return paymentThisMonth ? "Nunca" : "Sin pagos";
+}
+
+// First and last day of a 1-based month, as ISO dates, so a new date stays in its month.
+export function monthRange(year, month) {
+  const y = Number(year), m = Number(month);
+  if (!y || !m) return { min: undefined, max: undefined };
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const pad = n => String(n).padStart(2, "0");
+  return { min: `${y}-${pad(m)}-01`, max: `${y}-${pad(m)}-${pad(last)}` };
+}

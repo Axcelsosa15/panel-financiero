@@ -3,9 +3,12 @@ import { pairKey, exclusionBlocker } from "../server/reconciliationReviews.js";
 import { reconciliationFindings } from "./reconciliation.js";
 import { money, fecha } from "./format";
 import { api } from "./api";
+import { monthRange } from "./movimientosStats.js";
 
-export function Review({state, anchor, save}) {
+export function Review({state, anchor, save, showClear = false}) {
   const [pending, setPending] = useState(null);
+  const [bulkAccount, setBulkAccount] = useState("");
+  const [dates, setDates] = useState({});
   const [selection,setSelection] = useState(null);
   const [reason,setReason] = useState("");
   const findings = reconciliationFindings(state);
@@ -20,8 +23,29 @@ export function Review({state, anchor, save}) {
     ["sin-fecha", "Sin fecha", withoutDate.map(t => [t])]
   ];
   const active = groups.find(([id]) => id === anchor);
-  if (!active && !groups.some(g => g[2].length)) return null;
+  // Lo que falta revisar: coincidencias abiertas, sin cuenta y sin fecha (no las ya decididas).
+  const toReview = duplicatePairs.length + withoutAccount.length + withoutDate.length;
+  if (!active && !groups.some(g => g[2].length)) return showClear && <p className="rev-clear" role="status">Conciliación al día: sin pares repetidos, sin movimientos sin cuenta y sin movimientos sin fecha.</p>;
   const accounts = state.accounts.rows;
+  const nameOf = id => findings.accounts.get(id)?.name || (id == null ? "Sin cuenta" : "Cuenta no disponible");
+
+  function assignAll() {
+    const accountId = Number(bulkAccount);
+    if (!save || pending !== null || !accountId || !withoutAccount.length) return;
+    const flagged = withoutAccount.filter(t => duplicateIds.has(t.id)).length;
+    if (!confirm("¿Asignar " + withoutAccount.length + " movimientos sin cuenta a " + nameOf(accountId) + " y recalcular el saldo?" +
+      (flagged ? "\n\n" + flagged + " tienen una coincidencia pendiente. Revisa primero «Pares similares»; asignarlos podría duplicar el efecto en el saldo." : ""))) return;
+    setPending("bulk");
+    save(async () => { let result; for (const t of withoutAccount) result = await api.patchTxn(t.id, { accountId }); return result; })
+      .then(() => setBulkAccount("")).catch(() => {}).finally(() => setPending(null));
+  }
+
+  function setDate(t) {
+    const date = dates[t.id];
+    if (!save || pending !== null || !date) return;
+    setPending(t.id);
+    save(() => api.patchTxn(t.id, { date })).then(() => setDates(d => ({ ...d, [t.id]: "" }))).catch(() => {}).finally(() => setPending(null));
+  }
 
   async function assign(t, rawId) {
     const account = accounts.find(a => String(a.id) === rawId);
@@ -110,19 +134,25 @@ export function Review({state, anchor, save}) {
     </div>;
   }
 
-  return <section className="pay-box" id={active?.[0]}>
-    <h2>Conciliación · todos los meses</h2>
-    <nav aria-label="Alertas de conciliación" style={{display:"flex",gap:16,flexWrap:"wrap"}}>
+  return <section className="pay-box rev-box" id={active?.[0]}>
+    <h2>Conciliación · todos los meses <small>{toReview ? toReview+" por revisar" : "al día"}</small></h2>
+    <nav className="rev-nav" aria-label="Alertas de conciliación">
       {groups.map(([id,label,list]) => <a key={id} href={"#/detalle#"+id}
-        aria-current={active?.[0] === id ? "page" : undefined}>{label} ({list.length})</a>)}
+        aria-current={active?.[0] === id ? "page" : undefined}
+        className={"rev-tab"+(active?.[0]===id?" rev-tab-on":"")+(list.length?"":" rev-tab-empty")}>{label} <b>{list.length}</b></a>)}
     </nav>
-    {!!withoutAccount.length && <p role="status">Disponible provisional hasta corregir las cuentas.</p>}
+    {!active && <p className="hint">Toca un filtro para ver y arreglar esos movimientos.</p>}
+    {!!withoutAccount.length && <p role="status" className="rev-note">El disponible es provisional hasta que asignes cuenta a {withoutAccount.length === 1 ? "1 movimiento" : withoutAccount.length+" movimientos"} ({money(withoutAccount.reduce((s,t)=>s+(Number(t.amount)||0),0))}).</p>}
     {!active && !!duplicatePairs.length && <p>Revisa las coincidencias antes de asignar cuentas o corregir registros.</p>}
     {active && <>
       <h3>{active[1]}</h3>
       {anchor === "duplicados" && <p>Coinciden fecha, concepto, importe y sección, con la misma cuenta o una cuenta por resolver. Son candidatos, no duplicados confirmados. Compara el comprobante, hora y método; no se elimina nada automáticamente.</p>}
       {anchor === "revisados" && <p>Confirmaste que estos movimientos son distintos. Ambos cuentan en tus saldos; puedes reabrir cualquier coincidencia.</p>}
       {anchor === "excluidos" && <p>Una exclusión conserva ambos registros. Si cambia la evidencia o hay conflicto, el registro vuelve a contar hasta resolverlo.</p>}
+      {anchor === "sin-cuenta" && withoutAccount.length > 1 && accounts.length > 0 && save && <div className="rev-bulk">
+        <select className="edit" aria-label="Cuenta para todos" value={bulkAccount} onChange={e=>setBulkAccount(e.target.value)}><option value="">Elegir cuenta para todos</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>
+        <button type="button" className="ghost" disabled={!bulkAccount || pending !== null} onClick={assignAll}>{pending === "bulk" ? "Guardando…" : "Asignar los "+withoutAccount.length}</button>
+      </div>}
       {!active[2].length && <p>Sin pendientes en este filtro.</p>}
       {anchor === "excluidos" ? exclusions.map(event=><div key={event.eventIds[0]} style={{borderBottom:"1px solid currentColor",paddingBlock:12}}>
         <strong>{event.status === "active" ? "Excluido de los totales" : "En revisión · no se aplica"} · #{event.excludeId}</strong>
@@ -131,12 +161,12 @@ export function Review({state, anchor, save}) {
         {event.blocker && <p role="alert">{event.blocker}</p>}
         {event.keep && <a href={"#/mes/"+event.keep.monthId+"#mov-"+event.keep.id}>Ver registro conservado</a>}
         {" "}{save && <button type="button" className="btn" disabled={pending !== null} onClick={()=>restore(event)}>{event.status === "conflict" ? "Cancelar exclusiones en conflicto" : event.status === "active" ? "Restaurar movimiento" : "Cancelar decisión"}</button>}
-      </div>) : active[2].map(pair => <div key={pair.map(t => t.id).join("-")} style={{borderBottom:"1px solid currentColor",paddingBlock:12}}>
+      </div>) : active[2].map(pair => <div key={pair.map(t => t.id).join("-")} className="rev-row" style={{display:"block"}}>
         {pair.length === 2 && <p><strong>{pair.some(t => unresolvedIds.has(t.id)) ? "Coincidencia con cuenta por resolver" : "Coincidencia en la misma cuenta"}</strong></p>}
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,220px),1fr))",gap:12}}>
           {pair.map(t => <div key={t.id} style={{overflowWrap:"anywhere"}}>
             <strong>#{t.id} · {t.name || "Sin concepto"} · {money(t.amount,{digits:2})}</strong>
-            <p>{t.date ? fecha(t.date) : "Sin fecha"} {t.time || ""} · {t.section || "Sin sección"} · {findings.accounts.get(t.accountId)?.name || (t.accountId == null ? "Sin cuenta" : "Cuenta no disponible")}</p>
+            <p>{t.monthLabel ? t.monthLabel+" · " : ""}{t.date ? fecha(t.date) : "Sin fecha"} {t.time || ""} · {t.section || "Sin sección"} · {nameOf(t.accountId)}</p>
             <p>Método: {t.method || "Sin registrar"} · Nota: {t.notes || "Sin nota"}</p>
             {unresolvedIds.has(t.id) && anchor !== "duplicados" && duplicateIds.has(t.id) &&
               <p><a href="#/detalle#duplicados">Comparar coincidencia antes de asignar →</a></p>}
@@ -146,7 +176,9 @@ export function Review({state, anchor, save}) {
                   <option value="">{pending === t.id ? "Guardando…" : "Asignar cuenta"}</option>
                   {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
-              : <p><a href="#/cuentas">Crear una cuenta</a> para conciliar.</p>)}
+              : <p>Primero <a href="#/cuentas#nueva-cuenta">agrega una cuenta</a> para poder asignarla.</p>)}
+            {anchor === "sin-fecha" && save && <><input type="date" className="edit" {...monthRange(t.monthYear,t.monthNum)} aria-label={"Fecha para "+t.id} value={dates[t.id]||""} onChange={e=>setDates(d=>({...d,[t.id]:e.target.value}))}/>
+              <button type="button" className="ghost" disabled={!dates[t.id] || pending !== null} onClick={()=>setDate(t)}>{pending === t.id ? "Guardando…" : "Poner fecha"}</button></>}
             {" "}<a href={"#/mes/"+t.monthId+"#mov-"+t.id}>Editar #{t.id}</a>
           </div>)}
         </div>

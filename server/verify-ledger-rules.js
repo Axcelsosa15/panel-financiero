@@ -2,6 +2,7 @@
  * Transfer vs card-purchase vs debt-payoff accounting rules.
  */
 import { compute } from "./finance.js";
+import "./verify-movimientos.js";
 import {
   cardPurchasePayoffRisks,
   countsTowardDebtPaid,
