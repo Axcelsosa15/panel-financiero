@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
 import { aprInput, fecha, money, pct, statusIsOk, statusText } from "../format";
@@ -164,6 +165,8 @@ export default function Deudas({ state, save }) {
         </p>
       </header>
 
+      <PanelWorkspace page="pasivos" title="Distribución de paneles">
+        <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores de pasivos">
         <article className="ops-cell">
           <div className="ops-label">Balance</div>
@@ -208,7 +211,8 @@ export default function Deudas({ state, save }) {
         <span className={`traffic-chip ${traffic.liquidated ? "traffic-ok" : ""}`}>Liquidada {traffic.liquidated}</span>
         <span className={`traffic-chip ${traffic.collection ? "traffic-warn" : ""}`}>Colección {traffic.collection}</span>
       </section>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="creditors" label="Acreedores" minSpan={6}>
       <form
         className="add-form"
         onSubmit={(event) => {
@@ -301,7 +305,8 @@ export default function Deudas({ state, save }) {
             </tr>
           </TableWorkspace>
       )}
-
+        </WorkspacePanel>
+        <WorkspacePanel id="strategy" label="Estrategia" minSpan={4}>
       <h2>Estrategia</h2>
       <div className="ops-strip ops-strip-compact" aria-label="Estrategia de pago">
         <article className="ops-cell">
@@ -326,7 +331,8 @@ export default function Deudas({ state, save }) {
         </article>
       </div>
       <p className="hint">Pago &lt; interés → no baja. <a href="#/simulador">Simular</a>.</p>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="details" label="Detalle y colección" minSpan={6}>
       <h2>Detalle y colección</h2>
       {debts.rows.map((debt) => (
         <details key={debt.id} className="block">
@@ -367,7 +373,8 @@ export default function Deudas({ state, save }) {
           </p>
         </details>
       ))}
-
+        </WorkspacePanel>
+        <WorkspacePanel id="payments" label="Pagos sueltos" minSpan={6}>
       <h2>Pagos sueltos</h2>
       <p className="hint">Solo si no están en el mes.</p>
       {(debts.doubleCountRisks || []).length > 0 ? (
@@ -416,6 +423,8 @@ export default function Deudas({ state, save }) {
       <datalist id="debt-names">
         {debts.rows.map((debt) => <option key={debt.id} value={debt.name} />)}
       </datalist>
+        </WorkspacePanel>
+      </PanelWorkspace>
     </main>
   );
 }
