@@ -686,6 +686,12 @@
   border: 1px solid var(--s-line);
   border-radius: 16px;
 }
+
+/* La migaja de la torre («Flujo · torre», «Herramientas · torre») nombra el
+   menú lateral del panel completo, que aquí no existe: dentro del marco miente
+   («Flujo» bajo el título «Plan») y en Herramientas repite el título palabra
+   por palabra. Fuera del marco se queda como está. */
+.s-legacy .tower-eyebrow { display: none; }
 .s-legacy-back { display: inline-block; margin-bottom: 12px; }
 .s-legacy table { max-width: 100%; }
 

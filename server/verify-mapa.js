@@ -1,5 +1,5 @@
 /**
- * Mapa de la fase 1: un solo menú (Hoy · Plan · Metas · Patrimonio · Más).
+ * Mapa de la fase 1: un solo menú (Hoy · Plan · Metas · Patrimonio · Herramientas · Más).
  *
  * Lo que fija este archivo:
  *  - Cada ruta del modo simple resuelve a su flujo y pestaña.
@@ -9,7 +9,7 @@
  *  - Las rutas viejas (/mes, /deudas…) siguen siendo del panel completo.
  */
 import assert from "node:assert/strict";
-import { FLOWS, FULL_VIEWS, TOOLS, allSimplePaths, isSimpleRoute, renamedPath, simpleRoute } from "../src/simple/routes.js";
+import { FLOWS, FULL_VIEWS, IN_MAS, TOOL_HINTS, allSimplePaths, isSimpleRoute, renamedPath, simpleRoute } from "../src/simple/routes.js";
 
 // Rutas que entiende pageFor() en src/App.jsx (copia a mano: App.jsx es JSX y Node no lo importa).
 const FULL_PANEL = ["/panorama", "/etapas", "/balance", "/detalle", "/mes", "/cuentas", "/equity", "/prop-firms", "/deudas", "/cheque", "/presupuesto", "/categorias", "/proximos", "/simulador", "/anual", "/ajustes", "/ayuda"];
@@ -25,11 +25,11 @@ for (const path of allSimplePaths()) {
 const paths = allSimplePaths();
 assert.equal(new Set(paths).size, paths.length, "rutas únicas");
 
-// Cada página vieja tiene lugar: envuelta en una pestaña, en una vista completa o en Herramientas.
+// Cada página vieja tiene lugar: envuelta en una pestaña o en una vista completa.
+// Ya no hay lista de herramientas aparte: Herramientas es un flujo como los demás.
 const placed = new Set([
   ...FLOWS.flatMap((flow) => flow.tabs.map((tab) => tab.legacy).filter(Boolean)),
   ...FULL_VIEWS.map((view) => view.legacy),
-  ...TOOLS.map((tool) => tool.href),
 ]);
 for (const route of FULL_PANEL) assert.ok(placed.has(route), `${route} tiene lugar en el menú nuevo`);
 for (const route of placed) assert.ok(FULL_PANEL.includes(route), `${route} existe en el panel completo`);
@@ -46,6 +46,21 @@ assert.equal(simpleRoute("/metas/proximos").legacy, "/proximos");
 assert.equal(simpleRoute("/metas/proximos").tab.id, "proximos");
 assert.equal(simpleRoute("/patrimonio/capital").legacy, "/equity");
 assert.equal(simpleRoute("/").page, "hoy/resumen");
+
+// Herramientas dentro del marco: cada una envuelve su página y ninguna queda suelta.
+assert.equal(simpleRoute("/herramientas").legacy, "/panorama");
+assert.equal(simpleRoute("/herramientas").tab.id, "panorama");
+assert.equal(simpleRoute("/herramientas/simulador").legacy, "/simulador");
+assert.equal(simpleRoute("/herramientas/etapas").legacy, "/etapas");
+assert.equal(simpleRoute("/herramientas/categorias").legacy, "/categorias");
+assert.equal(simpleRoute("/herramientas/ajustes").legacy, "/ajustes");
+assert.equal(simpleRoute("/herramientas/guia").legacy, "/ayuda");
+assert.equal(simpleRoute("/herramientas/").tab.id, "panorama", "barra final ignorada");
+const tools = FLOWS.find((flow) => flow.id === "herramientas");
+assert.ok(tools.tabs.length <= 6, "hasta 6 pestañas por flujo (docs/plan-rediseno.md)");
+for (const tab of tools.tabs) assert.ok(TOOL_HINTS[tab.id], `${tab.id} tiene pista para «Más»`);
+// Los flujos de «Más» existen: si se renombra uno, el teléfono se queda sin ellos.
+for (const id of IN_MAS) assert.ok(FLOWS.some((flow) => flow.id === id), `${id} es un flujo`);
 assert.equal(simpleRoute("/plan/").tab.id, "varios", "barra final ignorada");
 
 // Nombres viejos → nuevos.

@@ -7,18 +7,18 @@ import Mas from "./Mas";
 import Organizar from "./Organizar";
 import Rutina from "./Rutina";
 import { simpleConexiones, toSimpleHref } from "./links.js";
-import { FLOWS, FULL_VIEWS, hrefOf, simpleRoute } from "./routes.js";
+import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import { longDate } from "./simpleModel.js";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import "./simple.css";
 
 const PAGES = { hoy: Hoy, plan: Organizar, metas: Futuro };
 
-/** En el teléfono, Patrimonio y las herramientas viven en «Más». */
-const BOTTOM = ["hoy", "plan", "metas"];
+/** En el teléfono, Patrimonio y Herramientas viven en «Más» (IN_MAS). */
+const BOTTOM = FLOWS.map((flow) => flow.id).filter((id) => !IN_MAS.includes(id));
 
 /**
- * Modo simple: 4 flujos (Hoy, Plan, Metas, Patrimonio) y «Más».
+ * Modo simple: 5 flujos (Hoy, Plan, Metas, Patrimonio, Herramientas) y «Más».
  * Usa el mismo estado y el mismo save() que el panel completo, así que todo lo
  * que se anota aquí aparece allá y al revés.
  *
@@ -185,7 +185,7 @@ export default function SimpleApp({
         <footer className="s-foot">
           <a href={hrefOf("/rutina")} aria-current={current?.tab?.id === "rutina" ? "page" : undefined}>Tu rutina</a>
           <span aria-hidden="true">·</span>
-          <a href="#/panorama">Panel completo →</a>
+          <a href="#/panorama" title="Sale del diseño nuevo y abre el panel completo con su menú lateral">Panel completo →</a>
           {syncText ? (
             <>
               <span aria-hidden="true">·</span>
@@ -206,7 +206,7 @@ export default function SimpleApp({
             {item.label}
           </a>
         ))}
-        <a href={hrefOf("/mas")} aria-current={onMas || flow?.id === "patrimonio" ? "page" : undefined}>
+        <a href={hrefOf("/mas")} aria-current={onMas || IN_MAS.includes(flow?.id) ? "page" : undefined}>
           <span className="s-flow-dot" aria-hidden="true" />
           Más
         </a>

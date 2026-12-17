@@ -32,7 +32,7 @@ Eso permite abrirlas **dentro** del diseño nuevo sin reescribirlas. Esa es la c
 | **Plan** (presupuesto y deudas) | Mes (con Semana y Día dentro) · Movimientos · Presupuesto · Pasivos · Cheque · Pagos fijos |
 | **Metas** | Metas · Fondo de emergencia · Próximos · Ideas sin fecha · Anual |
 | **Patrimonio** | Cuentas · Balance · Capital · Fondeo |
-| **Herramientas** (menú aparte) | Panorama · Simulador · Etapas · Categorías · Ajustes · Guía |
+| **Herramientas** | Panorama · Simulador · Etapas · Categorías · Ajustes · Guía |
 
 En el teléfono: barra inferior Hoy · Plan · [+] · Metas · Más (Patrimonio y Herramientas).
 Las pestañas se desplazan de lado si no caben (con indicador), nunca se cortan.
@@ -82,14 +82,46 @@ Una prueba automática (`verify-mapa.js`, fase 1) recorre esta tabla: cada ruta 
   - Plan → `Mes.jsx`, `Detalle.jsx`, `Presupuesto.jsx`, `Deudas.jsx`, `Paycheck.jsx`
   - Metas → `Proximos.jsx`, `Anual.jsx` (Metas y Fondo de emergencia llegan en la fase 3)
   - Patrimonio (flujo nuevo) → `Cuentas.jsx`, `Balance.jsx`, `Equity.jsx`, `PropFirms.jsx`
-- Menú **Herramientas**: Panorama, Simulador, Etapas, Categorías, Ajustes y Guía.
+- Flujo **Herramientas**: Panorama, Simulador, Etapas, Categorías, Ajustes y Guía, cada una
+  envuelta en su pestaña (`/herramientas`, `/herramientas/simulador`…). **No es un menú aparte**:
+  es un flujo como Plan o Metas. Vivía fuera del marco y cada herramienta expulsaba al panel
+  completo; volver costaba encontrar «Hoy» en el menú de allá.
 - Rutas viejas (`/mes`, `/deudas`, `/cheque`, etc.) siguen abriendo lo mismo, pero dentro del marco nuevo.
 - Estilos: las páginas viejas se pintan dentro de `.simple .legacy`, con un CSS puente que solo ajusta fondo, tipografía y márgenes. No se toca `styles.css`.
 
 **Archivos:** `src/simple/routes.js`, `SimpleApp.jsx`, `simple.css`, `src/App.jsx` (decidir modo por ruta), `navGroups.js`, `commandItems.js`.
 **Pruebas:** nuevo `verify-mapa.js` (las 17 rutas del menú actual y Semana/Día abren dentro del marco nuevo); ampliar `verify-simple-browser.mjs` (cada ruta nueva abre, sin desborde a 390 px, sin errores); `verify-panel-browser.mjs` sigue pasando con las rutas viejas.
 **Riesgo:** estilos viejos que se cuelan (tablas de 560 px en el teléfono). Mitigación: la prueba de desborde ya existe y dice qué elemento se sale.
-**Terminado cuando:** puedes llegar a cualquier función desde Hoy/Plan/Metas/Patrimonio/Herramientas sin ver el menú lateral viejo.
+**Terminado cuando:** puedes llegar a cualquier función desde Hoy/Plan/Metas/Patrimonio/Herramientas sin ver el menú lateral viejo. ✅
+
+### Herramientas dentro del marco (17 dic)
+
+La única salida al panel completo es ahora el pie («Panel completo →»), que es deliberada.
+Lo que cambió:
+
+| | antes | ahora |
+|---|---|---|
+| Abrir el Simulador desde el teléfono | Más → Simulador → **panel completo** (menú lateral, otra cabecera) | Más → Herramientas → Simulador, dentro del marco |
+| Volver | buscar «Hoy» en el menú lateral del panel completo | la barra de abajo nunca se fue |
+| Conexiones que expulsaban | `#/simulador`, `#/etapas`, `#/panorama`, `#/ayuda` | todas traducidas a su pestaña |
+
+Tres decisiones, con su prueba:
+
+- **Herramientas es un flujo, no una lista.** `TOOLS` desaparece de `routes.js`; en su lugar hay
+  un quinto flujo con seis pestañas (el máximo que fija este plan) y `TOOL_HINTS` para la lista
+  de «Más». `verify-mapa.js` comprueba que cada pestaña envuelve una página que el panel completo
+  conoce y que ninguna queda sin pista.
+- **Lo que vive en «Más» se declara una vez.** `IN_MAS = ["patrimonio", "herramientas"]`: de ahí
+  salen la lista de «Más», qué flujos quedan fuera de la barra de abajo y cuándo «Más» se marca
+  como activo. Antes eran tres listas sueltas que había que acordarse de tocar a la vez.
+- **La migaja de la torre no entra.** `.s-legacy .tower-eyebrow { display: none }`. Esa línea
+  («Flujo · torre», «Herramientas · torre») nombra el menú lateral del panel completo: dentro del
+  marco mentía en Mes («Flujo» bajo el título «Plan») y en Herramientas repetía el título palabra
+  por palabra. Fuera del marco sigue igual, y la prueba de navegador fija las dos mitades.
+
+**Lo que NO se arregló:** Ajustes sigue ofreciendo dentro del marco preferencias del menú lateral
+que ahí no se ven (ancho del menú, restaurar distribución). Siguen valiendo al abrir el panel
+completo, así que se quedan hasta que Ajustes se reescriba.
 
 ## Fase 2: Plan con cara nueva (riesgo medio)
 
