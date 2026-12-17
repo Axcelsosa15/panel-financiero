@@ -712,3 +712,22 @@
 .s-login-card { padding: 24px; }
 .s-login-card .s-primary { width: 100%; }
 .s-login-card .s-link-btn { justify-self: center; }
+
+/* Conexiones: saltos a las pestañas relacionadas, sin salir del diseño nuevo. */
+.s-conexiones { margin: 20px 0 0; display: grid; gap: 8px; }
+.s-conexiones-label { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--s-muted); }
+.s-conexiones-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-conexion {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--s-line, rgba(0, 0, 0, 0.12));
+  background: var(--s-card, #fff);
+  color: inherit;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 14px;
+}
+.s-conexion:hover, .s-conexion:focus-visible { border-color: var(--s-lime-ink); }

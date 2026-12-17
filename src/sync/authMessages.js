@@ -1,13 +1,19 @@
 /**
- * Lo que Supabase contesta al entrar o crear cuenta, dicho en palabras que
- * digan qué hacer. Vive aparte de cloud.js para poder probarlo en Node sin
- * navegador (server/verify-login.js).
+ * Lo que Supabase contesta al entrar, crear cuenta o cambiar la contraseña,
+ * dicho en palabras que digan qué hacer. Vive aparte de cloud.js para poder
+ * probarlo en Node sin navegador (server/verify-login.js).
  *
  * El caso que más duele: en un proyecto gratuito Supabase solo manda 2 correos
  * por hora y solo a las direcciones del equipo del proyecto. Con «Confirm
  * email» encendido, crear cuenta falla con `over_email_send_rate_limit` y la
- * cuenta NI SIQUIERA se crea. Por eso ese mensaje dice dónde se apaga.
+ * cuenta NI SIQUIERA se crea — esperar no arregla nada, hay que apagar el
+ * ajuste. En cambio, al pedir el correo para recuperar la contraseña, el mismo
+ * límite sí se pasa esperando. Por eso cada intención tiene su mensaje.
  */
+
+/** "entrar" | "crear" | "olvide" | "nueva" */
+
+export const ALREADY_REGISTERED = "Ese correo ya tiene cuenta. Entra con tu contraseña, o toca «¿Olvidaste tu contraseña?».";
 
 /** Cuando no hay internet o Supabase no contesta. */
 export function isNetworkFailure(error) {
@@ -16,8 +22,8 @@ export function isNetworkFailure(error) {
 }
 
 /**
- * @param {{code?: string, message?: string, status?: number}|null} error
- * @param {"entrar"|"crear"} [intent]
+ * @param {{code?: string, error_code?: string, message?: string}|null} error
+ * @param {"entrar"|"crear"|"olvide"|"nueva"} [intent]
  * @returns {string} mensaje en español, listo para mostrar
  */
 export function authMessage(error, intent = "entrar") {
@@ -28,8 +34,11 @@ export function authMessage(error, intent = "entrar") {
   if (isNetworkFailure(error)) {
     return "No se pudo hablar con Supabase. Revisa tu internet y vuelve a intentar.";
   }
-  if (is("over_email_send_rate_limit", /email rate limit|rate limit exceeded/i)) {
-    return "Supabase no dejó mandar el correo de confirmación, así que la cuenta no se creó. Apaga «Confirm email» en Supabase → Authentication → Sign In / Providers → Email, o pide que te creen la cuenta a mano con «Auto Confirm User».";
+  if (is("over_email_send_rate_limit", /email rate limit|rate limit exceeded|security purposes|too many/i)) {
+    // Al crear cuenta el registro se cae del todo; al pedir un enlace, no.
+    return intent === "crear"
+      ? "Supabase no dejó mandar el correo de confirmación, así que la cuenta no se creó. Apaga «Confirm email» en Supabase → Authentication → Sign In / Providers → Email, o pide que te creen la cuenta a mano con «Auto Confirm User»."
+      : "Supabase pide esperar un poco antes de mandar otro correo. Prueba en unos minutos.";
   }
   if (is("over_request_rate_limit", /too many requests/i)) {
     return "Demasiados intentos seguidos. Espera un minuto y vuelve a intentar.";
@@ -37,18 +46,21 @@ export function authMessage(error, intent = "entrar") {
   if (is("email_not_confirmed", /email not confirmed|not confirmed/i)) {
     return "Falta confirmar el correo. Si nunca llegó, apaga «Confirm email» en Supabase o pide que confirmen tu cuenta desde Authentication → Users.";
   }
-  if (is("user_already_exists", /already registered|user already exists/i)) {
-    return "Ese correo ya tiene cuenta. Entra con tu contraseña en vez de crear una nueva.";
+  if (is("user_already_exists", /already registered|already exists/i)) {
+    return ALREADY_REGISTERED;
+  }
+  if (is("same_password", /same.*password|different from the old/i)) {
+    return "La contraseña nueva tiene que ser distinta de la anterior.";
   }
   if (is("invalid_credentials", /invalid login|invalid credentials/i)) {
     return intent === "crear"
       ? "No se pudo crear la cuenta con esos datos. Revisa el correo y la contraseña."
-      : "Correo o contraseña no coinciden. Si nunca creaste la cuenta, usa «Crear cuenta».";
+      : "Correo o contraseña no coinciden. Si no la recuerdas, toca «¿Olvidaste tu contraseña?».";
   }
   if (is("signup_disabled", /signups not allowed|signup.*disabled/i)) {
     return "Este panel no acepta cuentas nuevas ahora. Pídele a quien lo administra que te cree una.";
   }
-  if (is("weak_password", /password should be|weak password|password.*6/i)) {
+  if (is("weak_password", /password should be|weak password|password/i)) {
     return "La contraseña necesita al menos 6 caracteres.";
   }
   if (is("email_address_invalid", /invalid email|email address.*invalid/i)) {

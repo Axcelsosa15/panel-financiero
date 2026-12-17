@@ -19,7 +19,7 @@ import { clientApi, setPersistListener } from "../clientStore.js";
 import { STORAGE_KEY } from "../storageSafety.js";
 import { setIdFloor } from "../../server/plansJournal.js";
 import { mergeModels, modelCounts, sameValue } from "./merge.js";
-import { CONFIRM_PENDING, START_FAILED, authMessage, isNetworkFailure } from "./authMessages.js";
+import { ALREADY_REGISTERED, CONFIRM_PENDING, START_FAILED, authMessage, isNetworkFailure } from "./authMessages.js";
 
 const META_KEY = `${STORAGE_KEY}.sync`;
 const CONFIG_KEY = `${STORAGE_KEY}.supabase`;
@@ -108,7 +108,7 @@ async function getClient() {
   const { createClient } = await import("@supabase/supabase-js");
   authWired = false;
   client = createClient(config.url, config.key, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: AUTH_KEY },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: AUTH_KEY, flowType: "pkce" },
   });
   clientConfigKey = cacheKey;
   return client;
@@ -167,11 +167,54 @@ export async function signUp(email, password) {
   if (!supabase) throw new Error("Primero conecta tu proyecto de Supabase.");
   const { data, error } = await supabase.auth.signUp({ email: String(email).trim(), password });
   if (error) throw new Error(authMessage(error, "crear"));
+  // Supabase no da error si el correo ya existe: devuelve un usuario sin identidades.
+  if (!data.session && Array.isArray(data.user?.identities) && data.user.identities.length === 0) {
+    throw new Error(ALREADY_REGISTERED);
+  }
   if (!data.session) {
     setStatus({ state: "signed-out", message: CONFIRM_PENDING });
     return;
   }
   await start();
+}
+
+/* ---------- recuperar la contraseña ---------- */
+
+/** Manda el correo para poner una contraseña nueva. El enlace vuelve a esta misma página. */
+export async function sendPasswordReset(email) {
+  const supabase = await getClient();
+  if (!supabase) throw new Error("Primero conecta tu proyecto de Supabase.");
+  const redirectTo = window.location.origin + window.location.pathname;
+  const { error } = await supabase.auth.resetPasswordForEmail(String(email).trim(), { redirectTo });
+  if (error) throw new Error(authMessage(error, "olvide"));
+}
+
+/** Pone la contraseña nueva después de abrir el enlace del correo, y abre el panel. */
+export async function setNewPassword(password) {
+  const supabase = await getClient();
+  if (!supabase) throw new Error("Primero conecta tu proyecto de Supabase.");
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw new Error(authMessage(error, "nueva"));
+  await start({ skipRecovery: true });
+}
+
+/** Lee y quita de la dirección lo que dejó el enlace del correo (?code= o ?error=). */
+function takeRecoveryFromUrl() {
+  let params;
+  try {
+    params = new URLSearchParams(window.location.search);
+  } catch {
+    return null;
+  }
+  const code = params.get("code");
+  const failed = params.get("error_code") || params.get("error");
+  if (!code && !failed) return null;
+  try {
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+  } catch {
+    // nada
+  }
+  return { code, failed };
 }
 
 async function waitIdle(limitMs = 10_000) {
@@ -442,7 +485,7 @@ function wire() {
 }
 
 /** Arranca al abrir el panel: si hay proyecto y sesión, baja y sube. */
-export async function start() {
+export async function start({ skipRecovery = false } = {}) {
   wire();
   if (!getConfig()) {
     setStatus({ state: "needs-config" });
@@ -469,6 +512,15 @@ export async function start() {
       }
     });
   }
+  const recovery = skipRecovery ? null : takeRecoveryFromUrl();
+  if (recovery?.code) {
+    const { error } = await supabase.auth.exchangeCodeForSession(recovery.code);
+    if (!error) {
+      setStatus({ state: "recovery", message: "" });
+      return;
+    }
+    recovery.failed = "codigo";
+  }
   // Si Supabase no contesta (sin internet, proyecto pausado), la pantalla de
   // entrada NO se puede quedar en «Abriendo tu panel…» para siempre: cae en
   // «entra con tu cuenta» para que la persona pueda intentar a mano.
@@ -484,6 +536,10 @@ export async function start() {
       email: "",
       message: isNetworkFailure(error) ? authMessage(error) : START_FAILED,
     });
+    return;
+  }
+  if (recovery?.failed && !session) {
+    setStatus({ state: "signed-out", email: "", message: "El enlace para cambiar la contraseña ya no sirve. Pide otro desde «¿Olvidaste tu contraseña?» y ábrelo en este mismo navegador." });
     return;
   }
   if (!session) {

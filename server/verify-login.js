@@ -7,7 +7,7 @@
  * en inglés de Supabase, que no le dice a nadie qué hacer.
  */
 import assert from "node:assert/strict";
-import { CONFIRM_PENDING, START_FAILED, authMessage, isNetworkFailure } from "../src/sync/authMessages.js";
+import { ALREADY_REGISTERED, CONFIRM_PENDING, START_FAILED, authMessage, isNetworkFailure } from "../src/sync/authMessages.js";
 
 // 1. Límite de correos: hay que apagar «Confirm email».
 {
@@ -34,20 +34,38 @@ import { CONFIRM_PENDING, START_FAILED, authMessage, isNetworkFailure } from "..
   console.log("ok  el correo sin confirmar explica la salida");
 }
 
-// 4. Contraseña mala al entrar manda a «Crear cuenta»; al crear, no.
+// 4. Contraseña mala al entrar manda a recuperarla; al crear, no.
 {
   const entrar = authMessage({ code: "invalid_credentials", message: "Invalid login credentials" }, "entrar");
   assert.match(entrar, /no coinciden/);
-  assert.match(entrar, /Crear cuenta/);
+  assert.match(entrar, /Olvidaste tu contraseña/);
   const crear = authMessage({ code: "invalid_credentials", message: "Invalid login credentials" }, "crear");
-  assert.doesNotMatch(crear, /Crear cuenta/);
-  console.log("ok  «no coinciden» solo ofrece crear cuenta al entrar");
+  assert.doesNotMatch(crear, /Olvidaste tu contraseña/);
+  console.log("ok  «no coinciden» solo ofrece recuperar al entrar");
+}
+
+// 4b. El mismo límite de correos NO se cuenta igual según para qué era:
+//     al crear cuenta no hay cuenta y esperar no sirve; al pedir el enlace, sí.
+{
+  const limite = { code: "over_email_send_rate_limit", message: "email rate limit exceeded" };
+  assert.match(authMessage(limite, "crear"), /no se creó/);
+  assert.match(authMessage(limite, "olvide"), /unos minutos/);
+  assert.doesNotMatch(authMessage(limite, "olvide"), /no se creó/);
+  console.log("ok  el límite de correos se cuenta distinto al crear que al recuperar");
+}
+
+// 4c. Lo que main añadió sigue en pie tras mover los mensajes de sitio.
+{
+  assert.match(authMessage({ message: "User already registered" }, "crear"), /Olvidaste tu contraseña/);
+  assert.match(authMessage({ message: "New password should be different from the old password" }, "nueva"), /distinta de la anterior/);
+  console.log("ok  correo repetido y contraseña repetida conservan su aviso");
 }
 
 // 5. Correo ya registrado: entrar, no crear otra.
 {
   const message = authMessage({ code: "user_already_exists", message: "User already registered" }, "crear");
   assert.match(message, /ya tiene cuenta/);
+  assert.equal(message, ALREADY_REGISTERED);
   console.log("ok  un correo repetido manda a entrar");
 }
 

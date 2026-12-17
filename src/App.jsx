@@ -401,7 +401,7 @@ export default function App() {
   useShellOffset({ shellCollapsed, density, route, editMode });
 
   // Con proyecto de Supabase, cada persona entra con su cuenta antes de ver el panel.
-  if (isClientStore && getSyncConfig() && (sync.state === "off" || sync.state === "signed-out")) {
+  if (isClientStore && getSyncConfig() && (sync.state === "off" || sync.state === "signed-out" || sync.state === "recovery")) {
     return <LoginPage status={sync} />;
   }
 
