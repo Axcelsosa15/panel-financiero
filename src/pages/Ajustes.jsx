@@ -79,6 +79,24 @@ export default function Ajustes({ state, uiPrefs, onUiPrefsChange }) {
         </article>
       </section>
 
+      <section className="workspace-settings panel" aria-labelledby="workspace-settings-heading">
+        <h2 id="workspace-settings-heading">Distribución del espacio</h2>
+        <div className="workspace-setting-row">
+          <label htmlFor="workspace-width">Ancho del workspace</label>
+          <select id="workspace-width" value={uiPrefs?.workspaceWidth || "fluid"} disabled={!canEditPalette}
+            onChange={event => onUiPrefsChange({ ...uiPrefs, workspaceWidth: event.target.value })}>
+            <option value="fluid">Ancho adaptable</option>
+            <option value="focused">Vista centrada</option>
+          </select>
+        </div>
+        <div className="workspace-setting-row">
+          <label htmlFor="workspace-nav-width">Ancho del menú (escritorio): {uiPrefs?.navWidth || 232}px</label>
+          <input id="workspace-nav-width" type="range" min="200" max="320" step="4" value={uiPrefs?.navWidth || 232} disabled={!canEditPalette}
+            onChange={event => onUiPrefsChange({ ...uiPrefs, navWidth: Number(event.target.value) })} />
+        </div>
+        <button type="button" className="ghost" disabled={!canEditPalette} onClick={() => onUiPrefsChange({ ...uiPrefs, workspaceWidth: "fluid", navWidth: 232 })}>Restaurar distribución</button>
+      </section>
+
       <section className="apariencia-block" aria-labelledby="apariencia-heading">
         <header className="apariencia-head">
           <div>
