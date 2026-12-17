@@ -1392,7 +1392,7 @@
 .s-budget-sum { margin: 0; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
   .s-budget-table { overflow: visible; margin: 0; }
-  .s-budget-table table, .s-budget-table tbody { display: block; width: 100%; }
+  .s-budget-table table, .s-budget-table tbody { display: block; width: 100%; min-width: 0; }
   .s-budget-table thead { display: none; }
   .s-budget-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--s-line); }
   .s-budget-table tbody td { display: block; border: 0; padding: 0; text-align: left; min-width: 0; }
