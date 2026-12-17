@@ -1220,6 +1220,13 @@ h2 {
 }
 .sub, .hint { color: var(--muted); margin: 0 0 var(--rhythm); max-width: 48ch; font-size: 0.94rem; line-height: 1.4; }
 .guard-hint { color: var(--warn); max-width: 56ch; }
+/* Anual: mes actual, meses con faltante y filas de total. */
+.anual-tower td.anual-neg { color: var(--negative); }
+.anual-tower tr.anual-active td { background: color-mix(in srgb, var(--primary, currentColor) 8%, transparent); }
+.anual-tower tr.anual-row-neg td:first-child { box-shadow: inset 3px 0 0 var(--negative); }
+.anual-tower tr.anual-empty td { color: var(--ink-soft, inherit); }
+.anual-tower .anual-badge { display: inline-block; margin-left: 8px; font-size: 0.74rem; font-weight: 700; color: var(--primary, inherit); }
+.anual-tower tr.table-total td { font-weight: 700; border-top: 1px solid var(--border); }
 .footer-note {
   color: var(--muted);
   margin-top: 36px;
