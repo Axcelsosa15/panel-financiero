@@ -1889,6 +1889,15 @@ details.block[open] summary { margin-bottom: 8px; }
 .empty-column-hint {
   margin: 0 0 8px;
 }
+/* Cuentas: cambio desde el saldo inicial, uso y transferencias revisadas */
+.cuentas-tower .cta-pos { color: var(--positive); }
+.cuentas-tower .cta-neg { color: var(--negative); }
+.cuentas-tower .cta-warn { color: var(--warning); }
+.cuentas-tower .cta-note { display: block; font-size: 0.75rem; color: var(--muted); font-weight: 400; }
+.cuentas-tower .cta-swap { min-width: 36px; min-height: 32px; padding: 0 8px; }
+.cuentas-tower .add-form button:disabled { opacity: 0.45; cursor: not-allowed; }
+.cuentas-tower .ops-meta a { display: inline-flex; align-items: center; min-height: 32px; }
+.cuentas-tower tr.table-total td { font-weight: 600; border-top: 2px solid var(--border); }
 
 @media (max-width: 980px) {
   .kpis, .links, .cols { grid-template-columns: 1fr 1fr; }
