@@ -1,3 +1,4 @@
+import { resolveExclusions } from "./reconciliationReviews.js";
 import { partsFor, applyCredit } from "./installments.js";
 import { buildJournal, buildPlans, unlinkDeletedTxns } from "./plansJournal.js";
 /**
@@ -820,7 +821,8 @@ export function compute(model, todayInput) {
     active = plan.find((month) => month.year === today.getFullYear() && month.month === today.getMonth() + 1) || null;
   }
   const monthById = new Map(months.map((month) => [month.id, month]));
-  const txns = model.txns;
+  const reconciliation = resolveExclusions(model);
+  const txns = reconciliation.effectiveTxns;
   const planTotals = plan.map((month) => ({ month, ...monthTotals(txns, month.id) }));
   const historyTotals = history.map((month) => ({ month, ...monthTotals(txns, month.id) }));
   const activeTotals = active ? monthTotals(txns, active.id) : { ingreso: 0, fijo: 0, variable: 0, ahorro: 0, deuda: 0, flow: 0, spent: 0, hasData: false };
@@ -1237,6 +1239,8 @@ export function compute(model, todayInput) {
   return {
     today: isoDate(today),
     reconciliationReviews: model.settings.reconciliationReviews || {},
+    reconciliationExclusions: reconciliation.records,
+    reconciliationConflictKeys: [...reconciliation.conflictKeys],
     activeMonth: active,
     months: { plan, history },
     monthChoice: choice || "AUTO",

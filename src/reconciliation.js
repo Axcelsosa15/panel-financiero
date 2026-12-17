@@ -23,10 +23,12 @@ export function reconciliationFindings(state) {
     bucket.get(accountKey).push(t);
   }
   const active = activeReviewIndex(state.reconciliationReviews ?? state.settings?.reconciliationReviews);
+  const conflicts = new Set(state.reconciliationConflictKeys || []);
   const duplicatePairs = [], reviewedPairs = [];
   function add(a,b) {
     const pair = [a,b];
-    (active.has(pairKey(a,b)) ? reviewedPairs : duplicatePairs).push(pair);
+    const key = pairKey(a,b);
+    (active.has(key) && !conflicts.has(key) ? reviewedPairs : duplicatePairs).push(pair);
   }
   for (const bucket of buckets.values()) {
     // Compare every pair: dismissing A/B may never conceal a genuine B/C duplicate.

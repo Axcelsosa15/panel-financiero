@@ -494,7 +494,11 @@ export const clientApi = {
   },
 
   reviewDuplicate(body = {}) {
-    return Promise.resolve(mutate(model => applyDuplicateReview(model, body, fail)));
+    const next = mutate(model => applyDuplicateReview(model, body, fail));
+    // An older whole-household undo snapshot predates the financial decision.
+    // Use the explicit restoration action instead of inadvertently erasing it.
+    if (["exclude","restore"].includes(body.action)) { undoHistory.clear(); return Promise.resolve({...next,undo:undoHistory.info()}); }
+    return Promise.resolve(next);
   },
 
   patchSettings(body = {}) {

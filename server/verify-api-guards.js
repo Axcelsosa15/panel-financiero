@@ -431,6 +431,36 @@ try {
     await call("POST","/api/undo/clear");
   });
 
+  await check("excluir y restaurar un duplicado conserva el original en respaldo", async () => {
+    const {data:before} = await call("GET","/api/state");
+    const account = before.accounts.rows.find(a=>a.kind==="banco");
+    assert.ok(account);
+    const spec={monthId:before.activeMonth.id,week:1,section:"variable",name:"Fixture exclusión PF-01B2",date:"2026-12-01",amount:12,accountId:account.id};
+    assert.equal((await call("POST","/api/txns",spec)).status,200);
+    const {status,data:pending}=await call("POST","/api/txns",spec);
+    assert.equal(status,200);
+    const pair=reconciliationFindings(pending).duplicatePairs.find(p=>p.every(t=>t.name===spec.name));
+    assert.ok(pair);
+    const ids=pair.map(t=>t.id);
+    const action={action:"exclude",ids,key:pairKey(...pair),keepId:ids[0],excludeId:ids[1],reason:"Comprobante repetido"};
+    const excluded=await call("POST","/api/reconciliation/reviews",action);
+    assert.equal(excluded.status,200);
+    assert.equal(excluded.data.dashboard.variable,pending.dashboard.variable-12);
+    assert.equal(excluded.data.accounts.rows.find(a=>a.id===account.id).balance,pending.accounts.rows.find(a=>a.id===account.id).balance+12);
+    const record=excluded.data.reconciliationExclusions.find(e=>e.excludeId===ids[1]);
+    assert.equal(record.status,"active");
+    assert.deepEqual(excluded.data.ledger.flatMap(m=>m.transactions).filter(t=>ids.includes(t.id)).map(t=>t.id),[ids[0]]);
+    const backup=await call("GET","/api/export.json");
+    assert.equal(backup.data.txns.filter(t=>ids.includes(t.id)).length,2);
+    assert.ok((await call("GET","/api/state")).data.reconciliationExclusions.some(e=>e.excludeId===ids[1] && e.status==="active"));
+    const restored=await call("POST","/api/reconciliation/reviews",{action:"restore",eventIds:record.eventIds});
+    assert.equal(restored.status,200);
+    assert.deepEqual(restored.data.dashboard,pending.dashboard);
+    assert.deepEqual(restored.data.accounts,pending.accounts);
+    for(const id of ids) assert.equal((await call("DELETE","/api/txns/"+id)).status,200);
+    await call("POST","/api/undo/clear");
+  });
+
   await check("importar sin «Reemplazar todo» se rechaza", async () => {
     const response = await call("POST", "/api/import", { model: {} });
     assert.equal(response.status, 400);

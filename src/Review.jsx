@@ -1,17 +1,21 @@
 import { useState } from "react";
-import { pairKey } from "../server/reconciliationReviews.js";
+import { pairKey, exclusionBlocker } from "../server/reconciliationReviews.js";
 import { reconciliationFindings } from "./reconciliation.js";
 import { money, fecha } from "./format";
 import { api } from "./api";
 
 export function Review({state, anchor, save}) {
   const [pending, setPending] = useState(null);
+  const [selection,setSelection] = useState(null);
+  const [reason,setReason] = useState("");
   const findings = reconciliationFindings(state);
   const { duplicatePairs, reviewedPairs, duplicateIds, withoutAccount, withoutDate } = findings;
   const unresolvedIds = new Set(withoutAccount.map(t => t.id));
+  const exclusions = state.reconciliationExclusions || [];
   const groups = [
     ["duplicados", "Pares similares", duplicatePairs],
     ["revisados", "Son distintos", reviewedPairs],
+    ["excluidos", "Exclusiones", exclusions],
     ["sin-cuenta", "Sin cuenta", withoutAccount.map(t => [t])],
     ["sin-fecha", "Sin fecha", withoutDate.map(t => [t])]
   ];
@@ -46,6 +50,66 @@ export function Review({state, anchor, save}) {
     finally { setPending(null); }
   }
 
+  function beginExclusion(pair, keepId) {
+    setSelection({key:pairKey(...pair),keepId});
+    setReason("");
+  }
+
+  function blockerFor(pair, keepId) {
+    const keep = pair.find(t=>t.id===keepId), exclude = pair.find(t=>t.id!==keepId);
+    const blocker = exclusionBlocker(keep,exclude,accounts,state.plans?.rows || []);
+    if (blocker) return blocker;
+    if (exclusions.some(e=>e.status !== "stale" && (e.keepId === exclude.id || e.excludeId === keep.id || e.excludeId === exclude.id)))
+      return "Primero restaura la exclusión relacionada.";
+    return null;
+  }
+
+  async function confirmExclusion(pair) {
+    if (!save || pending !== null || !selection || selection.key !== pairKey(...pair) || !reason.trim() || blockerFor(pair,selection.keepId)) return;
+    setPending(selection.key);
+    try {
+      await save(()=>api.reviewDuplicate({action:"exclude",ids:pair.map(t=>t.id),key:selection.key,
+        keepId:selection.keepId,excludeId:pair.find(t=>t.id!==selection.keepId).id,reason:reason.trim()}));
+      setSelection(null); setReason("");
+    } catch { /* App displays error, keep the confirmation open. */ }
+    finally { setPending(null); }
+  }
+
+  async function restore(event) {
+    if (!save || pending !== null) return;
+    const message = event.status === "conflict" ? "¿Cancelar las exclusiones incompatibles relacionadas? Ningún movimiento se eliminará." :
+      "¿Cancelar esta exclusión? Si estaba aplicada, el movimiento volverá a contar en todos los totales.";
+    if (!confirm(message)) return;
+    setPending(event.eventIds[0]);
+    try { await save(()=>api.reviewDuplicate({action:"restore",eventIds:event.eventIds})); }
+    catch { /* App displays error. */ }
+    finally { setPending(null); }
+  }
+
+  function exclusionPreview(pair) {
+    if (selection?.key !== pairKey(...pair)) return null;
+    const excluded = pair.find(t=>t.id!==selection.keepId);
+    const month = state.ledger.find(m=>m.month.id===excluded.monthId);
+    const account = findings.accounts.get(excluded.accountId);
+    const amount = Number(excluded.amount);
+    const flowDelta = excluded.section === "ingreso" ? -amount : amount;
+    const accountDelta = account?.kind === "tarjeta" && ["ingreso","fijo","variable"].includes(excluded.section) ? -amount : flowDelta;
+    const blocker = blockerFor(pair,selection.keepId);
+    return <div className="pay-box" style={{marginTop:12,padding:12}}>
+      <h4>Conservar #{selection.keepId} · Excluir #{excluded.id}</h4>
+      <p>El registro excluido se conserva como evidencia, pero no participa en los cálculos.</p>
+      {month && <p>Flujo de {month.month.label}: <strong>{money(month.flow,{digits:2})} → {money(month.flow+flowDelta,{digits:2})}</strong></p>}
+      {account ? <p>Saldo registrado · {account.name}: <strong>{money(account.balance,{digits:2})} → {money(account.balance+accountDelta,{digits:2})}</strong></p> : <p>Sin cuenta válida: el saldo de cuenta no cambia.</p>}
+      <label>Motivo de la exclusión<textarea className="edit" style={{display:"block",width:"100%",boxSizing:"border-box"}} rows={2} maxLength={300} value={reason}
+        placeholder="Ej. Se importó dos veces el mismo comprobante" onChange={e=>setReason(e.target.value)}/></label>
+      {blocker && <p role="alert">{blocker}</p>}
+      <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:10}}>
+        <button type="button" className="btn" disabled={pending !== null || !reason.trim() || !!blocker} onClick={()=>confirmExclusion(pair)}>Confirmar exclusión</button>
+        <button type="button" className="btn" disabled={pending !== null} onClick={()=>{setSelection(null);setReason("");}}>Cancelar</button>
+      </div>
+    </div>;
+  }
+
   return <section className="pay-box" id={active?.[0]}>
     <h2>Conciliación · todos los meses</h2>
     <nav aria-label="Alertas de conciliación" style={{display:"flex",gap:16,flexWrap:"wrap"}}>
@@ -58,8 +122,16 @@ export function Review({state, anchor, save}) {
       <h3>{active[1]}</h3>
       {anchor === "duplicados" && <p>Coinciden fecha, concepto, importe y sección, con la misma cuenta o una cuenta por resolver. Son candidatos, no duplicados confirmados. Compara el comprobante, hora y método; no se elimina nada automáticamente.</p>}
       {anchor === "revisados" && <p>Confirmaste que estos movimientos son distintos. Ambos cuentan en tus saldos; puedes reabrir cualquier coincidencia.</p>}
+      {anchor === "excluidos" && <p>Una exclusión conserva ambos registros. Si cambia la evidencia o hay conflicto, el registro vuelve a contar hasta resolverlo.</p>}
       {!active[2].length && <p>Sin pendientes en este filtro.</p>}
-      {active[2].map(pair => <div key={pair.map(t => t.id).join("-")} style={{borderBottom:"1px solid currentColor",paddingBlock:12}}>
+      {anchor === "excluidos" ? exclusions.map(event=><div key={event.eventIds[0]} style={{borderBottom:"1px solid currentColor",paddingBlock:12}}>
+        <strong>{event.status === "active" ? "Excluido de los totales" : "En revisión · no se aplica"} · #{event.excludeId}</strong>
+        <p>{event.exclude?.name || "Registro no disponible"} · {event.exclude?.date ? fecha(event.exclude.date) : "Sin fecha"} · {event.exclude ? money(event.exclude.amount,{digits:2}) : "Sin importe"} · Conservado #{event.keepId}</p>
+        <p>Motivo: {event.reason} · {fecha(event.at.slice(0,10))}</p>
+        {event.blocker && <p role="alert">{event.blocker}</p>}
+        {event.keep && <a href={"#/mes/"+event.keep.monthId+"#mov-"+event.keep.id}>Ver registro conservado</a>}
+        {" "}{save && <button type="button" className="btn" disabled={pending !== null} onClick={()=>restore(event)}>{event.status === "conflict" ? "Cancelar exclusiones en conflicto" : event.status === "active" ? "Restaurar movimiento" : "Cancelar decisión"}</button>}
+      </div>) : active[2].map(pair => <div key={pair.map(t => t.id).join("-")} style={{borderBottom:"1px solid currentColor",paddingBlock:12}}>
         {pair.length === 2 && <p><strong>{pair.some(t => unresolvedIds.has(t.id)) ? "Coincidencia con cuenta por resolver" : "Coincidencia en la misma cuenta"}</strong></p>}
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,220px),1fr))",gap:12}}>
           {pair.map(t => <div key={t.id} style={{overflowWrap:"anywhere"}}>
@@ -82,6 +154,14 @@ export function Review({state, anchor, save}) {
           onClick={() => decide(pair, anchor === "revisados" ? "reopen" : "distinct")}>
           {pending === pairKey(...pair) ? "Guardando…" : anchor === "revisados" ? "Reabrir revisión" : "Son distintos"}
         </button>}
+        {anchor === "duplicados" && pair.length === 2 && save && <>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
+            {pair.map(keep=><button key={keep.id} type="button" className="btn" disabled={pending !== null || !!blockerFor(pair,keep.id)}
+              title={blockerFor(pair,keep.id) || "Seleccionar el registro correcto"} onClick={()=>beginExclusion(pair,keep.id)}>Conservar #{keep.id} y excluir #{pair.find(t=>t.id!==keep.id).id}</button>)}
+          </div>
+          {pair.every(t=>blockerFor(pair,t.id)) && <p>{blockerFor(pair,pair[0].id)} {blockerFor(pair,pair[1].id)!==blockerFor(pair,pair[0].id) ? blockerFor(pair,pair[1].id) : ""}</p>}
+          {exclusionPreview(pair)}
+        </>}
       </div>)}
     </>}
   </section>;

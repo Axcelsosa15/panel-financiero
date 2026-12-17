@@ -101,6 +101,16 @@ try {
   const reviewed = renderToString(createElement(Review, {state:resolved,anchor:"revisados",save:()=>{}})).replaceAll("<!-- -->","");
   assert.match(reviewed, /Son distintos \(1\)/);
   assert.match(reviewed, /Reabrir revisión/);
+  assert.match(review, /Conservar #1 y excluir #4/);
+  // The known-account copy can be kept without losing the original unknown-account row.
+  applyDuplicateReview(model,{action:"reopen",ids:[1,4],key:pairKey(model.txns[0],model.txns[3])},message=>{throw Error(message)});
+  applyDuplicateReview(model,{action:"exclude",ids:[1,4],keepId:1,excludeId:4,key:pairKey(model.txns[0],model.txns[3]),reason:"Comprobante repetido"},message=>{throw Error(message)});
+  const excluded=compute(model,today);
+  const exclusions=renderToString(createElement(Review,{state:excluded,anchor:"excluidos",save:()=>{}})).replaceAll("<!-- -->","");
+  assert.match(exclusions,/Excluido de los totales/);
+  assert.match(exclusions,/Restaurar movimiento/);
+  assert.match(exclusions,/Comprobante repetido/);
+  assert.equal(auditPanel(excluded).find(x=>x.label.includes("sin cuenta")).count,1);
 } finally {
   await server.close();
 }

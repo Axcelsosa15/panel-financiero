@@ -45,6 +45,7 @@ export function auditPanel(state) {
   function issue(count,label,href,detail) {
     if (count) entries.push({count,label,href,detail});
   }
+  issue((state.reconciliationExclusions || []).filter(e=>e.status !== "active").length,"Exclusiones por resolver","#/detalle#excluidos","La evidencia cambió o hay decisiones incompatibles. Los movimientos vuelven a contar.");
   issue(duplicates.length,"Posibles duplicados","#/detalle#duplicados",duplicates.slice(0,3).map(([a,b])=>a.name+" #"+a.id+" / #"+b.id).join(" · "));
   issue(withoutAccount.length,"Movimientos sin cuenta","#/detalle#sin-cuenta","Asigna o corrige la cuenta y comprueba el saldo inicial.");
   const future = rows.filter(t=>t.date>state.today && t.amount!=null && t.accountId!=null);

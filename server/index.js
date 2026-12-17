@@ -156,6 +156,7 @@ app.post("/api/reconciliation/reviews", (req, res) => {
     applyDuplicateReview(model, req.body, fail);
     saveReviewEvents(model);
   });
+  if (["exclude","restore"].includes(req.body?.action)) undoHistory.clear();
   sendState(req, res);
 });
 

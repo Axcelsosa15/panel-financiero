@@ -3,13 +3,14 @@ import { useState } from "react";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
 import { money, moneyWhole, pct, cuenta } from "../format";
+import { Legend, LineChart } from "../ui";
+import { themeColors } from "../themeColors";
+import { extraScenarios, parseExtra } from "../simuladorScenarios";
 
 function listaNombres(names) {
   if (names.length <= 1) return names[0] || "";
   return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
 }
-import { Legend, LineChart } from "../ui";
-import { themeColors } from "../themeColors";
 
 export default function Simulador({ state, save }) {
   const sim = state.simulator;
@@ -17,6 +18,16 @@ export default function Simulador({ state, save }) {
     .filter((debt) => Number(debt.currentBalance) > 0 && !(Number(debt.minPayment) > 0))
     .map((debt) => debt.name);
   const [open, setOpen] = useState(false);
+  const scenarios = sim.count > 0 ? extraScenarios(state) : [];
+  const noApr = (state.debts?.rows || [])
+    .filter((debt) => Number(debt.currentBalance) > 0 && (debt.apr == null || debt.apr === ""))
+    .map((debt) => debt.name);
+  const orderTotals = sim.rows.reduce((acc, row) => ({
+    balance: acc.balance + (Number(row.balance) || 0),
+    min: acc.min + (Number(row.minPayment) || 0),
+    interest: acc.interest + (row.payoff != null ? Number(row.interest) || 0 : 0),
+  }), { balance: 0, min: 0, interest: 0 });
+  const setExtra = (value) => save(() => api.patchSettings({ extraPayment: value }));
   const series = [
     { name: "Deuda total (estrategia)", color: themeColors.primary, values: sim.chart.map((point) => point.strategy) },
     { name: "Deuda total (solo mínimo)", color: themeColors.accent, dash: "6 4", values: sim.chart.map((point) => point.minimum) },
@@ -90,6 +101,9 @@ export default function Simulador({ state, save }) {
         </span>
       </section>
       <p className="hint">{cuenta(sim.count, "deuda", "deudas")} en la simulación.{sim.withoutBalance.length ? ` Sin saldo, no entran: ${sim.withoutBalance.join(", ")}. Anota su saldo en Pasivos para incluirlas.` : ""}</p>
+      {noApr.length > 0 && (
+        <p className="hint warn-text">{listaNombres(noApr)} {noApr.length === 1 ? "no tiene" : "no tienen"} interés anotado, así que cuenta{noApr.length === 1 ? "" : "n"} como 0% y el interés total sale más bajo. <a href="#/deudas">Anotar en Pasivos</a></p>
+      )}
 
         </WorkspacePanel>
         <WorkspacePanel id="empty" label="Estado de simulación" enabled={sim.count === 0} minSpan={4}>
@@ -103,6 +117,30 @@ export default function Simulador({ state, save }) {
           secondaryLabel="Ir a Presupuesto"
         />
       ) : null}
+        </WorkspacePanel>
+        <WorkspacePanel id="whatif" label="¿Y si pagas más?" enabled={scenarios.length > 0} minSpan={6}>
+          <h2>¿Y si pagas más?</h2>
+          <p className="hint">Mismo plan ({state.settings.strategy}) con más pago extra cada mes. Hoy pones {moneyWhole(Number(state.settings.extraPayment) || 0)} de extra.</p>
+          <div className="table-wrap table-cards">
+            <table>
+              <thead>
+                <tr><th>Extra al mes</th><th>Sin deudas en</th><th>Antes que hoy</th><th>Interés que te ahorras</th><th></th></tr>
+              </thead>
+              <tbody>
+                {scenarios.map((row) => (
+                  <tr key={row.step}>
+                    <td className="name" data-label="Extra al mes">{moneyWhole(row.extra)} <span className="muted">(+{moneyWhole(row.step)})</span></td>
+                    <td data-label="Sin deudas en">{row.months == null ? "Más de 30 años" : `${cuenta(row.months, "mes", "meses")}${row.freeLabel ? ` · ${row.freeLabel}` : ""}`}</td>
+                    <td data-label="Antes que hoy">{row.monthsSooner == null ? "—" : row.monthsSooner === 0 ? "Igual" : cuenta(row.monthsSooner, "mes", "meses")}</td>
+                    <td data-label="Interés que te ahorras" className="num">{row.interestSaved == null ? "—" : moneyWhole(row.interestSaved)}</td>
+                    <td data-label="">
+                      <button type="button" className="ghost" onClick={() => setExtra(String(row.extra))}>Usar {moneyWhole(row.extra)}</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </WorkspacePanel>
         <WorkspacePanel id="chart" label="Estrategia vs mínimo" enabled={sim.count > 0} minSpan={6}>
           <h2>Estrategia vs mínimo</h2>
@@ -119,7 +157,8 @@ export default function Simulador({ state, save }) {
         </WorkspacePanel>
         <WorkspacePanel id="order" label="Orden de ataque" enabled={sim.count > 0} minSpan={6}>
           <h2>Orden de ataque</h2>
-          <div className="table-wrap">
+          {sim.rows[0] && <p className="hint">El extra va primero a <strong>{sim.rows[0].name}</strong>. Cuando se liquida, su mínimo y el extra pasan a la siguiente.</p>}
+          <div className="table-wrap table-cards">
             <table>
               <thead>
                 <tr>
@@ -130,20 +169,35 @@ export default function Simulador({ state, save }) {
               </thead>
               <tbody>
                 {sim.rows.map((row, index) => (
-                  <tr key={row.id}>
-                    <td>{index + 1}</td>
-                    <td>{row.name}</td>
-                    <td className="num">{money(row.balance)}</td>
-                    <td className="num">{row.apr == null ? "—" : pct(row.apr, 1)}</td>
-                    <td className="num">{row.minPayment == null ? "—" : money(row.minPayment)}</td>
-                    <td>{row.payoff ?? "Más de 30 años"}</td>
-                    <td>{row.payoffLabel || "—"}</td>
-                <td className="num">{row.payoff != null ? moneyWhole(row.interest) : "—"}</td>
-                <td>{row.minimumPayoff ?? "No se liquida"}</td>
-                <td>{row.minimumPayoff ? row.minimumPayoffLabel : "—"}</td>
-                <td className="num">{row.minimumPayoff != null ? moneyWhole(row.minimumInterest) : "—"}</td>
+                  <tr key={row.id} className={index === 0 ? "sim-focus" : ""}>
+                    <td data-label="#">{index + 1}</td>
+                    <td className="name" data-label="Deuda">{row.name}</td>
+                    <td className="num" data-label="Balance">{money(row.balance)}</td>
+                    <td className="num" data-label="APR">{row.apr == null ? "—" : pct(row.apr, 1)}</td>
+                    <td className="num" data-label="Mínimo">{row.minPayment == null ? "—" : money(row.minPayment)}</td>
+                    <td data-label="Mes">{row.payoff ?? "Más de 30 años"}</td>
+                    <td data-label="Fecha">{row.payoffLabel || "—"}</td>
+                    <td className="num" data-label="Interés">{row.payoff != null ? moneyWhole(row.interest) : "—"}</td>
+                    <td data-label="Mes mín">{row.minimumPayoff ?? "No se liquida"}</td>
+                    <td data-label="Fecha mín">{row.minimumPayoff ? row.minimumPayoffLabel : "—"}</td>
+                    <td className="num" data-label="Interés mín">{row.minimumPayoff != null ? moneyWhole(row.minimumInterest) : "—"}</td>
                   </tr>
                 ))}
+                {sim.rows.length > 1 && (
+                  <tr className="table-total">
+                    <td data-label="#"></td>
+                    <td className="name" data-label="Total">Total</td>
+                    <td className="num" data-label="Balance">{money(orderTotals.balance)}</td>
+                    <td data-label="APR"></td>
+                    <td className="num" data-label="Mínimos">{money(orderTotals.min)}</td>
+                    <td data-label="Mes">{sim.months ?? "—"}</td>
+                    <td data-label="Fecha">{sim.freeLabel || "—"}</td>
+                    <td className="num" data-label="Interés">{sim.months == null ? "—" : moneyWhole(sim.interest)}</td>
+                    <td data-label="Mes mín">{sim.minimumMonths ?? "—"}</td>
+                    <td data-label="Fecha mín"></td>
+                    <td className="num" data-label="Interés mín">{sim.minimumMonths == null ? "—" : moneyWhole(sim.minimumInterest)}</td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -151,24 +205,26 @@ export default function Simulador({ state, save }) {
         </WorkspacePanel>
         <WorkspacePanel id="projection" label="Proyección" enabled={sim.count > 0} minSpan={6}>
           <h2>Proyección</h2>
-          <div className="table-wrap">
+          <div className="table-wrap table-cards">
             <table>
               <thead><tr><th>Mes #</th><th>Fecha</th><th>Deuda</th><th>Solo mín</th><th>Pagado</th><th>Interés</th></tr></thead>
               <tbody>
                 {shown.map((row) => (
-                  <tr key={row.month}>
-                    <td>{row.month}</td>
-                    <td>{row.label}</td>
-                    <td className="num">{moneyWhole(row.strategy)}</td>
-                    <td className="num">{moneyWhole(row.minimum)}</td>
-                    <td className="num">{moneyWhole(row.paid)}</td>
-                    <td className="num">{moneyWhole(row.interest)}</td>
+                  <tr key={row.month} className={row.strategy <= 0.005 && row.month === sim.months ? "sim-focus" : ""}>
+                    <td data-label="Mes #">{row.month}</td>
+                    <td className="name" data-label="Fecha">{row.label}</td>
+                    <td className="num" data-label="Deuda">{moneyWhole(row.strategy)}</td>
+                    <td className="num" data-label="Solo mín">{moneyWhole(row.minimum)}</td>
+                    <td className="num" data-label="Pagado">{moneyWhole(row.paid)}</td>
+                    <td className="num" data-label="Interés">{moneyWhole(row.interest)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <button className="ghost" type="button" onClick={() => setOpen((value) => !value)}>{open ? "Ver menos" : "Ver 120 meses"}</button>
+          {sim.projection.length > 12 && (
+            <button className="ghost" type="button" onClick={() => setOpen((value) => !value)}>{open ? "Ver solo 12 meses" : `Ver los ${sim.projection.length} meses`}</button>
+          )}
         </WorkspacePanel>
       </PanelWorkspace>
     </main>
@@ -183,10 +239,27 @@ function EditNumber({ state, save }) {
       placeholder="Vacío = $0"
       defaultValue={state.settings.extraPayment ?? ""}
       key={state.settings.extraPayment ?? "empty"}
+      inputMode="decimal"
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          event.currentTarget.value = state.settings.extraPayment ?? "";
+          event.currentTarget.blur();
+        }
+      }}
       onBlur={(event) => {
-        const text = event.target.value.trim();
+        const text = parseExtra(event.target.value);
+        if (text === null) {
+          event.target.setCustomValidity("Escribe un número, por ejemplo 150");
+          event.target.reportValidity();
+          event.target.setCustomValidity("");
+          return;
+        }
         const current = state.settings.extraPayment == null ? "" : String(state.settings.extraPayment);
-        if (text === current) return;
+        if (text === current) {
+          event.target.value = current;
+          return;
+        }
         save(() => api.patchSettings({ extraPayment: text === "" ? null : text }));
       }}
     />

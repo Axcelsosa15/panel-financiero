@@ -4,7 +4,7 @@ import { liquidCashToday } from "../paycheck.js";
 import { financialStages } from "../etapas.js";
 import "./etapas.css";
 
-const statusLabel = { complete: "Cumplida", current: "En curso", locked: "Siguiente" };
+const statusLabel = { complete: "Cumplida", current: "En curso", locked: "Más adelante" };
 const criterionLabel = { ok: "Cumple", pending: "Pendiente", unknown: "Sin datos" };
 const displayMoney = (n) => n == null ? "—" : money(n);
 const shortDate = (s) => s.slice(5).split("-").reverse().join("/");
@@ -14,6 +14,10 @@ export default function Etapas({ state }) {
   const cash = cashRaw === "" ? null : Number(cashRaw);
   const plan = financialStages(state, Number.isFinite(cash) ? cash : null);
   const current = plan.current;
+  const firstLocked = plan.stages.findIndex((stage) => stage.status === "locked");
+  const missing = current ? current.criteria.filter((c) => c.result !== "ok") : [];
+  const closed = plan.weeks.filter((w) => w.count);
+  const fourWeeks = closed.reduce((sum, w) => sum + (Number(w.flow) || 0), 0);
   return (
     <main className="tower etapas-tower">
       <header className="tower-head">
@@ -27,6 +31,16 @@ export default function Etapas({ state }) {
           <p className="ops-label">Etapa actual</p>
           <h2>{current?.name || "Crecimiento continuo"}</h2>
           <p>{current?.action || "Mantén los criterios y revisa tus objetivos periódicamente."}</p>
+          {missing.length > 0 && (
+            <ul className="etapas-missing" aria-label="Lo que falta en esta etapa">
+              {missing.map((c) => (
+                <li key={c.label}>
+                  <span className={"etapas-tag etapas-tag-" + c.result}>{criterionLabel[c.result]}</span>{" "}
+                  <a href={c.href}>{c.label}</a>
+                </li>
+              ))}
+            </ul>
+          )}
           <a className="button" href={current?.href || "#/equity"}>{current ? "Abrir próxima acción" : "Revisar capital"}</a>
         </div>
         <div className="etapas-progress">
@@ -40,7 +54,7 @@ export default function Etapas({ state }) {
       <section className="ops-strip ops-strip-compact" aria-label="Indicadores del plan">
         <article className="ops-cell"><div className="ops-label">Pasivos</div><div className="ops-value">{displayMoney(plan.total)}</div><a href="#/deudas">Actualizar saldos</a></article>
         <article className="ops-cell"><div className="ops-label">Fondo de emergencia</div><div className="ops-value">{displayMoney(plan.reserve)}</div><a href="#/detalle">Actualizar fondo</a></article>
-        <article className="ops-cell"><div className="ops-label">Cobertura</div><div className="ops-value">{plan.reserveWeeks == null ? "—" : plan.reserveWeeks.toFixed(1)}</div><div className="ops-meta">Semanas de gasto registrado</div></article>
+        <article className="ops-cell"><div className="ops-label">Cobertura</div><div className="ops-value">{plan.reserveWeeks == null ? "—" : `${plan.reserveWeeks.toFixed(1)} sem`}</div><div className="ops-meta">{plan.reserveWeeks == null ? "Anota gastos y el fondo para calcularla" : "Semanas de gasto registrado"}</div></article>
         <article className="ops-cell"><div className="ops-label">Semanas sin déficit</div><div className="ops-value">{plan.positive} de 4</div><div className="ops-meta">{plan.recorded} de 4 con ingreso anotado</div></article>
       </section>
         </WorkspacePanel>
@@ -57,6 +71,11 @@ export default function Etapas({ state }) {
             </article>
           ))}
         </div>
+        {closed.length > 0 && (
+          <p className={"etapas-week-total " + (fourWeeks < 0 ? "warn-text" : "ok-text")}>
+            {closed.length === 1 ? "En la semana con movimientos" : `En ${closed.length} semanas con movimientos`}: {money(fourWeeks)}{closed.length > 1 ? ` · ${money(fourWeeks / closed.length)} por semana` : ""}
+          </p>
+        )}
         <p className="hint">Flujo = ingresos − gastos − pagos de deuda − ahorro. No incluye transferencias ni fechas futuras.</p>
       </section>
         </WorkspacePanel>
@@ -67,7 +86,7 @@ export default function Etapas({ state }) {
             <div className="etapas-stage-head">
               <div className="etapas-stage-index" aria-hidden="true">{String(i + 1).padStart(2, "0")}</div>
               <div><h2>{stage.name}</h2><p>{stage.description}</p></div>
-              <span className={"traffic-chip " + (stage.status === "complete" ? "traffic-ok" : stage.status === "current" ? "traffic-warning" : "")}>{statusLabel[stage.status]}</span>
+              <span className={"traffic-chip " + (stage.status === "complete" ? "traffic-ok" : stage.status === "current" ? "traffic-warning" : "")}>{i === firstLocked ? "Siguiente" : statusLabel[stage.status]}</span>
             </div>
             <div className="etapas-stage-meter"><progress max={stage.criteria.length} value={stage.done} aria-label={"Criterios de " + stage.name} /><span>{stage.done}/{stage.criteria.length}</span></div>
             <ul className="etapas-criteria">
