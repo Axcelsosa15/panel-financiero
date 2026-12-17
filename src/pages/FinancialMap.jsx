@@ -78,9 +78,9 @@ function PlanCreate({ date, account, state, save, onDone }) {
       <label>Monto (USD)<input className="edit" required inputMode="decimal" value={form.amount} onChange={patch("amount")} placeholder="0.00" /></label>
       <label>Fecha prevista<input className="edit" type="date" required value={form.date} onChange={patch("date")} /></label>
       <label>Hora prevista<input className="edit" type="time" value={form.time} onChange={patch("time")} /></label>
-      <label>Tipo<select className="edit" value={form.section} onChange={patch("section")}>{SECTIONS.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
-      <label>{form.section === "deuda" ? "Acreedor" : "Categoría"}<select className="edit" required={form.section === "deuda"} value={form.category} onChange={patch("category")}><option value="">Sin categoría</option>{categories.map(n => <option key={n} value={n}>{n}</option>)}</select></label>
-      <label>Cuenta prevista<select className="edit" value={form.account} onChange={patch("account")}><option value="">Por asignar</option>{(state.accounts?.rows || []).map(a => <option key={a.id} value={a.id}>{a.name} · {KINDS[a.kind] || a.kind}</option>)}</select></label>
+      <label>Tipo<select aria-label="Tipo" className="edit" value={form.section} onChange={patch("section")}>{SECTIONS.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
+      <label>{form.section === "deuda" ? "Acreedor" : "Categoría"}<select aria-label={form.section === "deuda" ? "Acreedor" : "Categoría"} className="edit" required={form.section === "deuda"} value={form.category} onChange={patch("category")}><option value="">Sin categoría</option>{categories.map(n => <option key={n} value={n}>{n}</option>)}</select></label>
+      <label>Cuenta prevista<select aria-label="Cuenta prevista" className="edit" value={form.account} onChange={patch("account")}><option value="">Por asignar</option>{(state.accounts?.rows || []).map(a => <option key={a.id} value={a.id}>{a.name} · {KINDS[a.kind] || a.kind}</option>)}</select></label>
     </div>
     {error && <p role="alert" className="fm-negative">{error}</p>}
     <div className="fm-heading fm-form-footer"><span className="hint">El previsto no cambia el libro hasta confirmarlo.</span><button type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar previsto"}</button></div>
