@@ -42,6 +42,27 @@ La primera vez, si este aparato y la nube tienen datos distintos, el panel
 pregunta cuáles usar. Si eliges la nube, lo del aparato queda en un respaldo
 que puedes restaurar en Guía.
 
+## Correrlo en tu computadora
+
+La versión publicada ya trae el proyecto puesto en `.github/workflows/pages.yml`.
+Para que `npm run dev` y `npm run build:pages` en tu máquina también lo traigan,
+pon lo mismo en un archivo `.env.local` en la raíz (ese archivo no se sube al
+repo):
+
+```
+VITE_SUPABASE_URL=https://TU-PROYECTO.supabase.co
+VITE_SUPABASE_ANON_KEY=TU-CLAVE
+```
+
+Son los nombres que lee `src/sync/cloud.js`, y tienen que empezar con `VITE_`
+porque esto es Vite. Las guías de Supabase para Next.js dicen
+`NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: con esos
+nombres Vite no expone nada y el panel vuelve a pedir la URL y la clave a mano
+sin decir por qué.
+
+Sin `.env.local` no se rompe nada: el panel las pide una vez y las guarda en ese
+aparato.
+
 ## Cómo se comporta
 
 - Sube unos segundos después de cada cambio; baja al abrir, al volver a la
