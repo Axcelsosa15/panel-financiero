@@ -126,3 +126,4 @@
   .fm-flow-row { padding:5px; gap:3px; }
   .fm-flow-track strong { font-size:.7rem; }
 }
+.fm-legend .fm-legend-letters { margin-left:auto; font-style:italic; }
