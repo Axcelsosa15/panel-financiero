@@ -7,7 +7,7 @@
  *    y todas abren una ruta que el modo simple entiende.
  */
 import assert from "node:assert/strict";
-import { simpleConexiones, toSimpleHref, toSimplePath } from "../src/simple/links.js";
+import { classicHref, simpleConexiones, toSimpleHref, toSimplePath } from "../src/simple/links.js";
 import { FLOWS, FULL_VIEWS, simpleRoute } from "../src/simple/routes.js";
 
 assert.equal(toSimpleHref("#/deudas"), "#/plan/pasivos");
@@ -25,6 +25,23 @@ assert.equal(toSimpleHref("#/mesada"), "#/mesada", "no confunde /mes con /mesada
 assert.equal(toSimpleHref("https://ejemplo.com"), "https://ejemplo.com");
 assert.equal(toSimplePath("/deudas/"), "/plan/pasivos");
 console.log("ok  rutas viejas → pestañas nuevas");
+
+// El pie «Panel completo →» abre la misma página en el panel clásico.
+assert.equal(classicHref(simpleRoute("/plan/mes/12/semana/2")), "#/mes/12/semana/2");
+assert.equal(classicHref(simpleRoute("/plan/pasivos")), "#/deudas");
+assert.equal(classicHref(simpleRoute("/plan/cheque")), "#/cheque");
+assert.equal(classicHref(simpleRoute("/plan/presupuesto/completo/3")), "#/presupuesto/3");
+assert.equal(classicHref(simpleRoute("/metas/apartar")), "#/proximos");
+assert.equal(classicHref(simpleRoute("/hoy/anotar")), "#/detalle");
+assert.equal(classicHref(simpleRoute("/herramientas/simulador")), "#/simulador");
+assert.equal(classicHref(simpleRoute("/mas")), "#/panorama");
+for (const flow of FLOWS) {
+  for (const tab of flow.tabs) {
+    const href = classicHref(simpleRoute(tab.path));
+    assert.equal(simpleRoute(href.slice(1)), null, `${tab.path}: el pie abre una ruta del panel clásico (${href})`);
+  }
+}
+console.log("ok  pie: misma página en el panel completo");
 
 const state = { activeMonth: { id: 12, label: "Diciembre" } };
 const pages = [

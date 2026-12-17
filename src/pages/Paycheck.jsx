@@ -5,6 +5,7 @@ import DebtComparison from "../DebtComparison";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
+import { savedScenario, useSharedScenario } from "../paycheckScenario";
 import "../paycheck.css";
 
 const fields = [
@@ -27,8 +28,10 @@ function stateSyncKey(state) {
   ].join("|");
 }
 
-export default function Paycheck({state}) {
-  const [input,setInput] = useState(()=>paycheckDefaults(state));
+export default function Paycheck({state, save}) {
+  const [input,setInput] = useState(()=>({...paycheckDefaults(state), ...savedScenario(state)}));
+  // Mismo escenario que el diseño nuevo: se guarda con el hogar.
+  useSharedScenario(state, save, input, setInput);
   const [weeks,setWeeks] = useState(4);
   const [days,setDays] = useState(30);
   const syncKey = useMemo(() => stateSyncKey(state), [state]);
@@ -77,7 +80,7 @@ export default function Paycheck({state}) {
         </label>)}
         <p>Las horas extra solo se suman al próximo depósito. Usa la tarifa neta después de descuentos.</p>
         <p>Incluye comida, transporte, atrasos y otros gastos sin fecha. Los fijos con fecha y los mínimos de deuda se descuentan aparte.</p>
-        <p>Simulación temporal. Al salir se descartan los cambios.</p>
+        <p>El cheque, el neto por hora, los gastos y el saldo mínimo se guardan y se comparten con el diseño nuevo y tus otros aparatos.</p>
         <a href="#/cuentas">Revisar cuentas</a> · <a href="#/presupuesto">Presupuesto</a>
       </section>
       </WorkspacePanel>

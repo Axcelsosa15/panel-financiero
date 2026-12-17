@@ -139,6 +139,18 @@ try {
     assert.equal(response.data.household.name, "Casa");
   });
 
+  await check("PATCH del escenario de Cheque guarda y se comparte", async () => {
+    const bad = await call("PATCH", "/api/settings", { paycheck: { net: -5 } });
+    assert.equal(bad.status, 400, "un importe negativo se rechaza");
+    const response = await call("PATCH", "/api/settings", { paycheck: { net: 500, weekly: "200", essentials: "" } });
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.data.settings.paycheck, { net: 500, hourlyNet: null, essentials: null, weekly: 200, floor: null });
+    const again = (await call("GET", "/api/state")).data;
+    assert.equal(again.settings.paycheck.net, 500, "se lee igual al volver");
+    const cleared = await call("PATCH", "/api/settings", { paycheck: null });
+    assert.equal(cleared.data.settings.paycheck, null, "restablecer lo borra");
+  });
+
   // --- transferencias: dos patas o ninguna --------------------------------
   const banco = await call("POST", "/api/accounts", { name: "Banco", kind: "banco", openingBalance: 500 });
   const efectivo = await call("POST", "/api/accounts", { name: "Efectivo", kind: "efectivo", openingBalance: 100 });

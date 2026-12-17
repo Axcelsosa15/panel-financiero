@@ -34,6 +34,16 @@ export function newDesignHref(route) {
   return `#${toSimplePath(path) || "/hoy"}`;
 }
 
+/**
+ * Enlace del diseño nuevo al panel clásico: la misma página allá
+ * ("#/plan/mes/12" → "#/mes/12", "#/metas/apartar" → "#/proximos").
+ * Sin equivalente (Más), Panorama.
+ * @param {object|null} current  lo que devuelve simpleRoute()
+ */
+export function classicHref(current) {
+  return `#${current?.legacy || current?.tab?.classic || "/panorama"}`;
+}
+
 /** "#/deudas" → "#/plan/pasivos"; "#/equity#ahorros" → "#/patrimonio/capital#ahorros". Sin pestaña: igual. */
 export function toSimpleHref(href) {
   if (typeof href !== "string" || !href.startsWith("#/")) return href;
