@@ -10,6 +10,10 @@
  *  - si los dos lados cambiaron, une con merge.js en vez de pisar.
  * `rev` sube en cada escritura; una escritura con un `rev` viejo no entra, así
  * dos aparatos nunca se pisan en silencio.
+ *
+ * Varias personas pueden usar el mismo aparato: cada una entra con su cuenta.
+ * Al salir, su hogar se quita del aparato (ya está en la nube) y lo que no se
+ * alcanzó a subir queda aparte, a su nombre, hasta que vuelva a entrar.
  */
 import { clientApi, setPersistListener } from "../clientStore.js";
 import { STORAGE_KEY } from "../storageSafety.js";
@@ -19,6 +23,8 @@ import { mergeModels, modelCounts, sameValue } from "./merge.js";
 const META_KEY = `${STORAGE_KEY}.sync`;
 const CONFIG_KEY = `${STORAGE_KEY}.supabase`;
 const AUTH_KEY = "panel-financiero-auth";
+/** Lo que una persona dejó sin subir (o su respaldo) mientras otra usa el aparato. */
+const STASH_PREFIX = `${STORAGE_KEY}.pendiente.`;
 const TABLE = "panel_state";
 export const SYNC_EVENT = "panel-sync-applied";
 
@@ -167,19 +173,100 @@ export async function signUp(email, password) {
   await start();
 }
 
+async function waitIdle(limitMs = 10_000) {
+  const until = Date.now() + limitMs;
+  while (running && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 100));
+}
+
 export async function signOut() {
   const supabase = await getClient();
-  if (supabase) await supabase.auth.signOut();
-  userId = null;
+  const owner = userId;
+  // Antes de salir, subir lo pendiente para que no quede nada en el aparato.
+  if (owner) {
+    clearTimeout(pushTimer);
+    pushTimer = null;
+    await waitIdle();
+    if (readMeta().dirty) {
+      await syncNow();
+      await waitIdle();
+    }
+  }
+  userId = null; // así el aviso de «sesión cerrada» no se dispara por esta salida
   setIdFloor(null);
-  setStatus({ state: "signed-out", email: "", message: "Saliste. Lo de este aparato sigue aquí.", choice: null });
+  // Solo este aparato: el móvil o la computadora de la misma persona siguen dentro.
+  if (supabase) await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+  const kept = putAwayLocal(owner);
+  setStatus({
+    state: "signed-out",
+    email: "",
+    choice: null,
+    message: kept ? "Saliste. Lo que no se alcanzó a subir queda guardado en este aparato y se sube cuando vuelvas a entrar." : "Saliste. Tus datos quedan en tu cuenta.",
+  });
+}
+
+/* ---------- varias personas en un aparato ---------- */
+
+function readStash(owner) {
+  try {
+    return JSON.parse(localStorage.getItem(STASH_PREFIX + owner) || "null");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Quita del aparato el hogar de quien sale y deja uno vacío.
+ * Si había cambios sin subir (o un respaldo), se guardan aparte a su nombre.
+ * @returns {boolean} si quedó algo guardado aparte con cambios sin subir
+ */
+function putAwayLocal(owner) {
+  const meta = readMeta();
+  const who = meta.userId || owner;
+  const pending = Boolean(meta.dirty) || meta.baseRev == null;
+  const { model, backup } = clientApi.takeOutForSignOut();
+  const keepModel = pending && model && !isBlankModel(model);
+  if (who && (keepModel || backup)) {
+    const stash = {
+      model: keepModel ? model : null,
+      meta: keepModel && meta.userId === who && meta.baseRev != null ? meta : null,
+      backup: backup || null,
+    };
+    try {
+      localStorage.setItem(STASH_PREFIX + who, JSON.stringify(stash));
+    } catch {
+      // Sin espacio: queda en el respaldo del aparato como último recurso.
+      if (keepModel) clientApi.restoreBackupEntry({ model, label: "sin subir al salir" });
+    }
+  }
+  try {
+    localStorage.removeItem(META_KEY);
+  } catch {
+    // nada
+  }
+  window.dispatchEvent(new CustomEvent(SYNC_EVENT));
+  return Boolean(who && keepModel);
+}
+
+/** Al entrar: si otra persona dejó su hogar aquí, se aparta; si esta persona dejó algo, vuelve. */
+function takeBackLocal(owner) {
+  const meta = readMeta();
+  if (meta.userId && meta.userId !== owner) putAwayLocal(meta.userId);
+  const stash = readStash(owner);
+  if (!stash) return;
+  if (stash.model && !isBlankModel(clientApi.exportModel())) return; // no pisar lo que ya hay
+  if (stash.model) {
+    applyModel(stash.model);
+    writeMeta(stash.meta || {});
+  }
+  if (stash.backup) clientApi.restoreBackupEntry(stash.backup);
+  localStorage.removeItem(STASH_PREFIX + owner);
 }
 
 function authMessage(error) {
   const text = String(error?.message || "");
   if (/invalid login/i.test(text)) return "Correo o contraseña no coinciden.";
   if (/not confirmed/i.test(text)) return "Falta confirmar el correo en Supabase.";
-  if (/signups not allowed|signup.*disabled/i.test(text)) return "Este proyecto ya no acepta cuentas nuevas. Entra con la que creaste.";
+  if (/signups not allowed|signup.*disabled/i.test(text)) return "Este panel no acepta cuentas nuevas ahora. Pídele a quien lo administra que te cree una.";
   if (/password/i.test(text)) return "La contraseña necesita al menos 6 caracteres.";
   return text || "No se pudo entrar.";
 }
@@ -385,8 +472,10 @@ export async function start() {
     authWired = true;
     supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT" && userId) {
+        const owner = userId;
         userId = null;
         setIdFloor(null);
+        putAwayLocal(owner);
         setStatus({ state: "signed-out", email: "", message: "Tu sesión se cerró. Entra otra vez para seguir sincronizando.", choice: null });
       }
     });
@@ -399,6 +488,7 @@ export async function start() {
     return;
   }
   userId = session.user.id;
+  takeBackLocal(userId);
   setIdFloor(() => Date.now());
   setStatus({ email: session.user.email || "" });
   await syncNow();

@@ -5,6 +5,8 @@
  *  2. El móvil vacío entra: baja el hogar de la nube.
  *  3. Un gasto rápido anotado en el móvil llega a la computadora.
  *  4. Un aparato con datos propios elige: usar la nube (lo suyo queda en respaldo).
+ *  5. Varias personas en un aparato: al cerrar sesión el panel se vacía, otra
+ *     persona entra y ve solo lo suyo, y al volver la primera recupera lo suyo.
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -22,6 +24,7 @@ const model = seedToModel(raw);
 // ---- Supabase falso: una fila por usuario ----
 const rows = new Map();
 const userId = "00000000-0000-0000-0000-0000000000aa";
+const users = new Map([["axcel@ejemplo.com", userId], ["maria@ejemplo.com", "00000000-0000-0000-0000-0000000000bb"]]);
 const cors = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "*",
@@ -44,10 +47,13 @@ async function fakeSupabase(route) {
     const body = JSON.parse(request.postData() || "{}");
     const refresh = url.searchParams.get("grant_type") === "refresh_token";
     if (!refresh && body.password !== "clave-de-prueba") return json(route, 400, { error: "invalid_grant", error_description: "Invalid login credentials", msg: "Invalid login credentials" });
+    const email = refresh ? [...users.keys()].find((mail) => `refresco-${users.get(mail)}` === body.refresh_token) : body.email;
+    const id = users.get(email);
+    if (!id) return json(route, 400, { error: "invalid_grant", error_description: "Invalid login credentials", msg: "Invalid login credentials" });
     // El reloj de la página está fijo: la sesión vence muy lejos para no depender de él.
     return json(route, 200, {
-      access_token: "token-falso", token_type: "bearer", expires_in: 3600 * 24 * 365, expires_at: 4102444800, refresh_token: "refresco",
-      user: { id: userId, aud: "authenticated", role: "authenticated", email: body.email || "axcel@ejemplo.com", app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
+      access_token: "token-falso", token_type: "bearer", expires_in: 3600 * 24 * 365, expires_at: 4102444800, refresh_token: `refresco-${id}`,
+      user: { id, aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
     });
   }
   if (url.pathname === "/auth/v1/logout") return route.fulfill({ status: 204, headers: cors, body: "" });
@@ -95,13 +101,25 @@ async function device(width, height, seed) {
   return { context, page, errors };
 }
 
-async function signIn(page) {
+/** Con proyecto de Supabase, el panel abre en la página de entrada. */
+async function signIn(page, email = "axcel@ejemplo.com") {
   await page.goto(`${base}/mas`);
-  const card = page.locator(".s-sync");
-  await card.getByRole("heading", { name: "Sincronizar móvil y computadora" }).waitFor();
-  await card.getByLabel("Correo").fill("axcel@ejemplo.com");
-  await card.getByLabel("Contraseña").fill("clave-de-prueba");
-  await card.getByRole("button", { name: "Entrar" }).click();
+  const form = page.getByRole("form", { name: "Entrar" });
+  await form.getByRole("heading", { name: "Entra a tu cuenta" }).waitFor();
+  await form.getByLabel("Correo").fill(email);
+  await form.getByLabel("Contraseña").fill("clave-de-prueba");
+  await form.getByRole("button", { name: "Entrar" }).click();
+  await page.locator(".s-sync").getByRole("heading", { name: "Sincronizar móvil y computadora" }).waitFor();
+}
+
+async function signOut(page) {
+  await page.goto(`${base}/mas`);
+  await page.locator(".s-sync").getByRole("button", { name: "Cerrar sesión" }).click();
+  await page.getByRole("form", { name: "Entrar" }).waitFor();
+}
+
+function localModel(page) {
+  return page.evaluate((key) => localStorage.getItem(key) || "", key);
 }
 
 async function quickAdd(page, amount) {
@@ -138,9 +156,9 @@ try {
   await pc.page.goto(`${base}/plan/pendientes`);
   await pc.page.getByText("$7.25", { exact: true }).first().waitFor({ timeout: 15000 });
 
-  // 4. Un aparato con datos propios elige usar la nube.
-  const other = await device(1280, 800, null);
-  await quickAdd(other.page, "3.10");
+  // 4. Un aparato con datos propios (anotados antes de conectar) elige usar la nube.
+  const ownData = JSON.parse(JSON.stringify(rows.get(userId).model).replaceAll("7.25", "3.1"));
+  const other = await device(1280, 800, ownData);
   await signIn(other.page);
   const card = other.page.locator(".s-sync");
   await card.getByRole("button", { name: "Usar lo de la nube" }).click();
@@ -149,6 +167,32 @@ try {
   await other.page.getByText("$7.25", { exact: true }).first().waitFor();
   const backup = await other.page.evaluate(() => localStorage.getItem("panel-financiero-model-v1.respaldo"));
   assert.ok(backup && backup.includes("3.1"), "lo de este aparato quedó en el respaldo");
+
+  // 5. Varias personas en la computadora.
+  await signOut(pc.page);
+  assert.ok(!(await localModel(pc.page)).includes("7.25"), "al cerrar sesión no queda el panel de Axcel en el aparato");
+  assert.equal(await pc.page.evaluate(() => localStorage.getItem("panel-financiero-model-v1.sync")), null, "sin metadatos de la cuenta anterior");
+  await signIn(pc.page, "maria@ejemplo.com");
+  await pc.page.locator(".s-sync").getByText("Sincronizado").first().waitFor();
+  await pc.page.locator(".s-sync").getByText("maria@ejemplo.com").waitFor();
+  const mariaId = users.get("maria@ejemplo.com");
+  assert.equal(rows.get(mariaId)?.rev, 1, "María tiene su propia fila");
+  assert.ok(!JSON.stringify(rows.get(mariaId).model).includes("7.25"), "María no recibe los datos de Axcel");
+  assert.ok(JSON.stringify(rows.get(userId).model).includes("7.25"), "la fila de Axcel sigue igual");
+  await quickAdd(pc.page, "4.50");
+  await pc.page.waitForFunction(() => {
+    const meta = JSON.parse(localStorage.getItem("panel-financiero-model-v1.sync") || "{}");
+    return meta.dirty === false && meta.baseRev >= 2;
+  }, null, { timeout: 15000 });
+  const maria45 = /"amount":4\.5\b/;
+  assert.ok(maria45.test(JSON.stringify(rows.get(mariaId).model)), "el gasto de María está en su fila");
+  assert.ok(!maria45.test(JSON.stringify(rows.get(userId).model)), "y no en la de Axcel");
+  await signOut(pc.page);
+  await signIn(pc.page);
+  await pc.page.locator(".s-sync").getByText("Sincronizado").first().waitFor();
+  await pc.page.goto(`${base}/plan/pendientes`);
+  await pc.page.getByText("$7.25", { exact: true }).first().waitFor({ timeout: 15000 });
+  assert.ok(!maria45.test(await localModel(pc.page)), "Axcel no ve lo de María");
 
   for (const item of [pc, phone, other]) assert.deepEqual(item.errors, []);
   console.log("Sync browser checks passed.");
