@@ -1372,6 +1372,10 @@
 .s-budget-weeks { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .simple .s-budget-weeks .s-seg { flex-wrap: wrap; }
 .s-budget-group .s-card-head span { font-variant-numeric: tabular-nums; }
+.s-budget-full,
+.s-budget-full > *,
+.s-budget-group > * { min-width: 0; max-width: 100%; }
+.s-budget-full { grid-template-columns: minmax(0, 1fr); }
 .s-budget-table { overflow-x: auto; margin: 0 -4px; }
 .s-budget-table table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .s-budget-table th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--s-muted); font-weight: 700; padding: 6px 8px; background: #f6f7f2; white-space: nowrap; }
@@ -1390,12 +1394,14 @@
   .s-budget-table { overflow: visible; margin: 0; }
   .s-budget-table table, .s-budget-table tbody { display: block; width: 100%; }
   .s-budget-table thead { display: none; }
-  .s-budget-table tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--s-line); }
+  .s-budget-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--s-line); }
   .s-budget-table tbody td { display: block; border: 0; padding: 0; text-align: left; min-width: 0; }
   .s-budget-table tbody td.num { text-align: left; }
   .s-budget-table td[data-label]::before { display: block; content: attr(data-label); color: var(--s-muted); font-size: 0.72rem; font-weight: 700; text-transform: uppercase; }
   .s-budget-table :is(.s-budget-name, .s-budget-remove, td[colspan]) { grid-column: 1 / -1; }
-  .s-budget-table .edit { min-width: 0; min-height: 44px; font-size: 16px; }
+  .s-budget-table .edit,
+  .s-budget-table .s-budget-name .edit { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; }
+  .simple .s-budget-full .s-add-line > input { min-width: 0; }
   .s-budget-due { flex-wrap: wrap; }
   .s-budget-due .edit { max-width: none; flex: 1 1 70px; }
   .s-budget-remove button { min-height: 44px; }
