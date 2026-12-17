@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
 import { fechaCorta, money } from "../format";
@@ -129,6 +130,8 @@ export default function Semana({ state, save, route }) {
         <a className="ledger-week-link" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
       </nav>
 
+      <PanelWorkspace page="semana" title="Distribución de paneles">
+        <WorkspacePanel id="metrics" label="Totales semanales" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Totales de la semana">
         <article className="ops-cell">
           <div className="ops-label">Ingreso</div>
@@ -159,7 +162,8 @@ export default function Semana({ state, save, route }) {
         <span className="traffic-chip">Semana {weekNum}/4</span>
         {filtering ? <span className="traffic-chip traffic-warn">Filtro activo</span> : null}
       </section>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="capture" label="Agregar movimiento" minSpan={6}>
       <h2>Agregar movimiento</h2>
       <form
         className="add-form"
@@ -202,7 +206,8 @@ export default function Semana({ state, save, route }) {
         ) : null}
         <datalist id="semana-names">{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
       </form>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="transactions" label="Movimientos" minSpan={6}>
       <h2>Movimientos</h2>
       <LedgerTools
         query={query}
@@ -359,6 +364,8 @@ export default function Semana({ state, save, route }) {
         </p>
       ) : null}
       <datalist id="pay-methods-semana">{methods.map((method) => <option key={method} value={method} />)}</datalist>
+        </WorkspacePanel>
+      </PanelWorkspace>
     </main>
   );
 }
