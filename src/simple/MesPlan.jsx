@@ -266,6 +266,7 @@ export default function MesPlan({ state, save, route }) {
   }
 
   const week = weekPick ?? "all";
+  const overCount = plan.filter((row) => row.limit > 0 && row.spent > row.limit).length;
   const filtering = Boolean(query.trim()) || sectionId !== "all";
   const methods = state.categories.filter((category) => category.group === "metodo").map((category) => category.name);
   const cardRisks = state.debts?.cardPurchasePayoffRisks || [];
@@ -387,6 +388,7 @@ export default function MesPlan({ state, save, route }) {
         <section className="s-card">
           <div className="s-card-head">
             <h3>Plan por categoría</h3>
+            {overCount ? <span className="s-pill is-warn">{cuenta(overCount, "pasada", "pasadas")}</span> : null}
             <a className="s-link" href="#/plan/presupuesto">Editar límites →</a>
           </div>
           {plan.length === 0 ? (
@@ -408,7 +410,7 @@ export default function MesPlan({ state, save, route }) {
               })}
             </ul>
           )}
-          {plan.length > 8 ? <p className="s-muted">Y {plan.length - 8} más en Presupuesto.</p> : null}
+          {plan.length > 8 ? <p className="s-muted">Y {plan.length - 8} más. <a className="s-link" href="#/plan/presupuesto">Ver todas en Presupuesto →</a></p> : null}
         </section>
         <section className="s-card">
           <div className="s-card-head">

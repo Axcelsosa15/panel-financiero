@@ -31,7 +31,7 @@ function Calendar({ days, date, today, range, byDate, onDay, showFriday }) {
         const outside = iso < range.from || iso > range.to;
         const friday = showFriday && dateObj(iso).getUTCDay() === 5;
         const kinds = [...new Set(rows.map(e => e.kind))];
-        const aria = longDay.format(dateObj(iso)) + ", " + rows.length + " eventos" + (friday ? ", viernes de referencia" : "");
+        const aria = longDay.format(dateObj(iso)) + ", " + cuenta(rows.length, "evento", "eventos") + (friday ? ", viernes de referencia" : "");
         return <button className={`fm-day ${outside ? "fm-outside" : ""} ${iso === date ? "fm-selected" : ""} ${iso === today ? "fm-today" : ""}`}
           type="button" role="button" key={iso} aria-label={aria} aria-pressed={iso === date} data-date={iso} onClick={() => onDay(iso)}>
           <span className="fm-day-head"><strong>{Number(iso.slice(-2))}</strong>{rows.length > 0 && <span className="fm-day-count">{rows.length}</span>}</span>
@@ -47,7 +47,7 @@ function Calendar({ days, date, today, range, byDate, onDay, showFriday }) {
         </button>;
       })}
     </div>
-    <div className="fm-legend">{Object.entries(EVENTS).map(([kind,label]) => <span key={kind}><i className={"fm-dot fm-kind-" + kind}/>{label}</span>)}{showFriday && <span><i className="fm-friday">Vie</i> Referencia de cobro</span>}</div>
+    <div className="fm-legend">{Object.entries(EVENTS).map(([kind,label]) => <span key={kind}><i className={"fm-dot fm-kind-" + kind}/>{label}</span>)}{showFriday && <span><i className="fm-friday">Vie</i> Referencia de cobro</span>}<span className="fm-legend-letters">En cada día: P previsto · V vencimiento · R registrado futuro</span></div>
   </section>;
 }
 
@@ -61,7 +61,8 @@ function PlanCreate({ date, account, state, save, onDone }) {
   async function submit(event) {
     event.preventDefault(); if (saving) return;
     setError("");
-    const amount = Math.round(Number(form.amount.replace(",", ".")) * 100) / 100;
+    const raw = form.amount.trim().replace(/[$\s]/g, "");
+    const amount = Math.round(Number(raw.includes(".") ? raw.replace(/,/g, "") : raw.replace(",", ".")) * 100) / 100;
     const name = form.name.trim() || form.category;
     if (!name || !form.date || !Number.isFinite(amount) || amount <= 0) { setError("Indica concepto, fecha y monto positivo."); return; }
     if (form.section === "deuda" && !form.category) { setError("Selecciona el acreedor para que el pago futuro tenga la relación correcta."); return; }
@@ -83,6 +84,7 @@ function PlanCreate({ date, account, state, save, onDone }) {
       <label>{form.section === "deuda" ? "Acreedor" : "Categoría"}<select aria-label={form.section === "deuda" ? "Acreedor" : "Categoría"} className="edit" required={form.section === "deuda"} value={form.category} onChange={patch("category")}><option value="">Sin categoría</option>{categories.map(n => <option key={n} value={n}>{n}</option>)}</select></label>
       <label>Cuenta prevista<select aria-label="Cuenta prevista" className="edit" value={form.account} onChange={patch("account")}><option value="">Por asignar</option>{(state.accounts?.rows || []).map(a => <option key={a.id} value={a.id}>{a.name} · {KINDS[a.kind] || a.kind}</option>)}</select></label>
     </div>
+    {form.section === "deuda" && categories.length === 0 && <p className="hint">Todavía no tienes deudas para elegir como acreedor. <a href="#/deudas">Agregar deuda en Pasivos</a></p>}
     {error && <p role="alert" className="fm-negative">{error}</p>}
     <div className="fm-heading fm-form-footer"><span className="hint">El previsto no cambia el libro hasta confirmarlo.</span><button type="submit" disabled={saving}>{saving ? "Guardando…" : "Guardar previsto"}</button></div>
   </form>;
@@ -140,7 +142,7 @@ function Connections({ accounts, edges, selected, onSelect, scope, setScope }) {
     </div>
     {focus && <div className="fm-focus-flow">
       <div><span>Recibió</span><strong className="fm-positive">{money(incoming)}</strong></div>
-      <span className="fm-focus-arrow" aria-hidden="true">→</span><div className="fm-focus-center"><strong>{focus.name}</strong><span>{visible.length} relaciones</span></div><span className="fm-focus-arrow" aria-hidden="true">→</span>
+      <span className="fm-focus-arrow" aria-hidden="true">→</span><div className="fm-focus-center"><strong>{focus.name}</strong><span>{cuenta(visible.length, "relación", "relaciones")}</span></div><span className="fm-focus-arrow" aria-hidden="true">→</span>
       <div><span>Envió</span><strong>{money(outgoing)}</strong></div>
     </div>}
     {!visible.length && <p className="fm-empty">No hay transferencias vinculadas en esta selección. <a href="#/cuentas#transferencia">Registrar transferencia</a></p>}
@@ -227,7 +229,7 @@ export default function FinancialMap({ state, save }) {
       <WorkspacePanel id="accounts" label="Mapa de cuentas" minSpan={6}>
         <div className="fm-heading fm-wrap"><div><h2>Mapa de cuentas</h2><p className="hint">Selecciona una cuenta para conectar el calendario y sus transferencias.</p></div><button type="button" className="ghost" onClick={() => setAccount("all")}>Todas</button></div>
         {accounts.length > 0 ? <div className="fm-node-grid">{accounts.map(a => <AccountNode key={a.id} account={a} selected={account===a.id} onSelect={selectAccount} edges={edges} horizon={horizon}/>)}</div> : <p className="fm-empty">Todavía no tienes cuentas en el libro. <a href="#/cuentas">Agregar cuenta</a></p>}
-        <button type="button" className={"fm-unassigned"+(account==="none"?" fm-node-selected":"")} aria-pressed={account==="none"} onClick={()=>selectAccount("none")}><span>Sin cuenta asignada</span><strong>{state.accounts?.withoutAccount ?? 0} movimientos del libro</strong></button>
+        <button type="button" className={"fm-unassigned"+(account==="none"?" fm-node-selected":"")} aria-pressed={account==="none"} onClick={()=>selectAccount("none")}><span>Sin cuenta asignada</span><strong>{cuenta(state.accounts?.withoutAccount ?? 0, "movimiento", "movimientos")} del libro</strong></button>
         <Connections accounts={accounts} edges={edges} selected={account} onSelect={selectAccount} scope={scope} setScope={setScope}/>
         {(investmentAccounts.length > 0 || savings.length > 0 || propFirms.length > 0) && <div className="fm-capital"><div className="fm-heading"><h3>Capital, ahorros y fondeo</h3><a href="#/equity">Ver Capital</a></div><p className="hint">Estos registros pertenecen a bases independientes del libro. No se les atribuyen transferencias ni flujos sin una relación registrada.</p><div className="fm-node-grid">
           {investmentAccounts.map(a=><a className="fm-capital-node" href="#/equity" key={"invest:"+a.id}><span>Cuenta de inversión · {a.count} posiciones</span><strong>{a.name}</strong><b>{money(a.totalValue)}</b></a>)}

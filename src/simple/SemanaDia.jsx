@@ -180,13 +180,14 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
   );
 }
 
-function AddForm({ state, save, current, week, fixedDate, disabled, guard, label }) {
+function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled, guard, label }) {
   const accounts = state.accounts?.rows || [];
+  const startDate = fixedDate || defaultDate || state.today || "";
   const [sectionId, setSectionId] = useState("variable");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(fixedDate || state.today || "");
-  const [time, setTime] = useState(() => (fixedDate || state.today) === state.today ? localTime() : "");
+  const [date, setDate] = useState(startDate);
+  const [time, setTime] = useState(() => startDate === state.today ? localTime() : "");
   const [accountId, setAccountId] = useState("");
   const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
   const listId = `s-add-${current.id}`;
@@ -359,7 +360,7 @@ export function SemanaPlan({ state, save, route }) {
         extra={(
           <div className="s-mes-paid">
             <strong>{flowItems.length}</strong>
-            <span>movimientos en el flujo</span>
+            <span>{flowItems.length === 1 ? "movimiento en el flujo" : "movimientos en el flujo"}</span>
             {fijos.length ? <small>{fijosPaid} de {fijos.length} fijos pagados</small> : <small>sin contar transferencias</small>}
           </div>
         )}
@@ -372,6 +373,7 @@ export function SemanaPlan({ state, save, route }) {
           save={save}
           current={current}
           week={weekNum}
+          defaultDate={state.today >= week.from && state.today <= week.to ? state.today : week.from}
           guard={ledgerState.guard}
           label="Agregar a la semana"
         />
