@@ -1,3 +1,4 @@
+import {Weekly,Purchase} from "../Weekly";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { Audit, Emergency } from "../FinancialHealth";
 import DebtComparison from "../DebtComparison";
@@ -63,6 +64,8 @@ export default function Paycheck({state}) {
         setDays(30);
       }}>Restablecer escenario</button>
     </header>
+    {!plan.error && <Weekly plan={plan} input={input}/>}
+    {!plan.error && <Purchase plan={plan} input={input} today={state.today}/>}
     <PanelWorkspace page="cheque">
       <WorkspacePanel id="plan" label="Plan semanal" span={5} minSpan={4}>
       <section className="pay-box">
@@ -130,3 +133,4 @@ export default function Paycheck({state}) {
     </PanelWorkspace>
   </main>;
 }
+

@@ -84,6 +84,7 @@ function Editor({ item, source, today, save, close }) {
     setBusy(true);
     setError("");
     try {
+      if (item?.plan?.cycles && !confirm("Reemplazar la serie elimina los ajustes individuales. ¿Continuar?")) {setBusy(false); return;}
       const plan = reset ? null : validatePlan({ repeat, parts }, amount);
       const dueDay =
         day || Number(plan?.parts.at(-1).date.slice(-2)) || item?.dueDay;
@@ -343,3 +344,4 @@ function Editor({ item, source, today, save, close }) {
     document.body,
   );
 }
+

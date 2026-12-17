@@ -1,3 +1,5 @@
+import Views from "../Views";
+import CycleLog from "../CycleLog";
 import { useMemo } from "react";
 import { buildAllDataLinkGroups } from "../dataLinks";
 import {
@@ -12,7 +14,7 @@ import {
 } from "../colorPalettes";
 
 /** Ajustes — Conexiones + Apariencia / Colores. */
-export default function Ajustes({ state, uiPrefs, onUiPrefsChange }) {
+export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange }) {
   const groups = buildAllDataLinkGroups(state);
   const jumpCount = groups.reduce((sum, group) => sum + group.links.length, 0);
 
@@ -66,6 +68,8 @@ export default function Ajustes({ state, uiPrefs, onUiPrefsChange }) {
         </div>
         <p className="sub tower-brief">Apariencia y catálogo de Conexiones</p>
       </header>
+      <Views/>
+      <CycleLog state={state} save={save}/>
 
       <section className="ops-strip ops-strip-compact" aria-label="Estado de conexiones">
         <article className="ops-cell">
@@ -233,4 +237,5 @@ function normalizeColorInput(hex) {
   if (typeof hex === "string" && /^#[0-9a-fA-F]{6}$/i.test(hex)) return hex.toLowerCase();
   return "#000000";
 }
+
 

@@ -1,3 +1,4 @@
+import { Review } from "../Review";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { api } from "../api";
 import { fecha, money, pct } from "../format";
@@ -14,7 +15,7 @@ const COL_TRENDS = [
   { id: 'flow', label: 'Flujo neto', width: 132 },
 ];
 
-export default function Detalle({ state, save }) {
+export default function Detalle({ state, save, anchor }) {
   const dash = state.dashboard;
   const k = state.kpis;
   const active = state.activeMonth?.label || "—";
@@ -32,6 +33,7 @@ export default function Detalle({ state, save }) {
           {active} · hoy {fecha(state.today)}{" · "}<a className="tw-transaction-link" href="#/mes">Editar transacciones del mes →</a>
         </p>
       </header>
+      <Review state={state} save={save} anchor={anchor} />
 
       <PanelWorkspace page="movimientos" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
@@ -138,3 +140,4 @@ export default function Detalle({ state, save }) {
 function Metric({ label, value }) {
   return <div className="metric"><span>{label}</span><b>{value}</b></div>;
 }
+
