@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { applyDuplicateReview, pairKey } from "./reconciliationReviews.js";
 import { compute } from "./finance.js";
 import { paycheckDefaults, planPaycheck } from "../src/paycheck.js";
 import { emergencyPlan, auditPanel } from "../src/financialHealth.js";
@@ -68,7 +69,7 @@ assert.equal(emergencyPlan(dirty, input, plan, 4).missing, null);
 // A movement lacking an account can duplicate one that is already assigned.
 model.txns.push({ ...t, id: 4, accountId: null });
 const mixed = compute(model, today);
-assert.equal(auditPanel(mixed).find(x => x.label.includes("duplicados")).count, 2);
+assert.equal(auditPanel(mixed).find(x => x.label.includes("duplicados")).count, 3);
 assert.equal(auditPanel(mixed).find(x => x.label.includes("sin cuenta")).count, 2);
 assert.equal(mixed.accounts.withoutAccount, 2);
 const orphaned = compute({ ...model, txns: [...model.txns, { ...t, id: 5, accountId: 999, date: "2026-12-24" }] }, today);
@@ -86,13 +87,20 @@ try {
   const { Review } = await server.ssrLoadModule("/src/Review.jsx");
   // React SSR inserts HTML comments between adjacent dynamic text nodes.
   const review = renderToString(createElement(Review, { state: mixed, anchor: "duplicados", save: () => {} })).replaceAll("<!-- -->", "");
-  assert.match(review, /Pares similares \(2\)/);
+  assert.match(review, /Pares similares \(3\)/);
   assert.match(review, /Coincidencia con cuenta por resolver/);
   assert.match(review, /Asignar cuenta a 4/);
   assert.match(review, /Editar #4/);
   const unassigned = renderToString(createElement(Review, { state: mixed, anchor: "sin-cuenta", save: () => {} })).replaceAll("<!-- -->", "");
   assert.match(unassigned, /Sin cuenta \(2\)/);
   assert.match(unassigned, /Comparar coincidencia antes de asignar/);
+  assert.match(review, /Son distintos/);
+  applyDuplicateReview(model, {action:"distinct", ids:[1,4], key:pairKey(model.txns[0],model.txns[3])}, message=>{throw Error(message)});
+  const resolved = compute(model,today);
+  assert.equal(auditPanel(resolved).find(x=>x.label.includes("duplicados")).count,2);
+  const reviewed = renderToString(createElement(Review, {state:resolved,anchor:"revisados",save:()=>{}})).replaceAll("<!-- -->","");
+  assert.match(reviewed, /Son distintos \(1\)/);
+  assert.match(reviewed, /Reabrir revisión/);
 } finally {
   await server.close();
 }

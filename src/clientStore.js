@@ -9,6 +9,7 @@ import {recordCycle} from "./cycleHistory.js";
 import { validatePlan } from "../server/installments.js";
 import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
+import { applyDuplicateReview, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
 import {
@@ -492,6 +493,10 @@ export const clientApi = {
     return Promise.resolve(statePayload(loadModel()));
   },
 
+  reviewDuplicate(body = {}) {
+    return Promise.resolve(mutate(model => applyDuplicateReview(model, body, fail)));
+  },
+
   patchSettings(body = {}) {
     return Promise.resolve(mutate((model) => {
       if ("monthChoice" in body) {
@@ -721,6 +726,7 @@ export const clientApi = {
   deleteMonth(id) {
     return Promise.resolve(mutateDestructive("month", (model) => {
       const monthId = Number(id);
+      invalidateDeletedReviews(model, model.txns.filter(t => t.monthId === monthId).map(t => t.id));
       model.txns = model.txns.filter((txn) => txn.monthId !== monthId);
       model.months = model.months.filter((month) => month.id !== monthId);
     }));
@@ -1157,6 +1163,7 @@ export const clientApi = {
       if (txn.transferGroupId != null) {
         model.txns = model.txns.filter((row) => row.transferGroupId !== txn.transferGroupId);
       } else {
+        invalidateDeletedReviews(model, [Number(id)]);
         model.txns = model.txns.filter((row) => row.id !== Number(id));
       }
     }));

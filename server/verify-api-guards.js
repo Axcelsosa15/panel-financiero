@@ -17,6 +17,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pairKey } from "./reconciliationReviews.js";
+import { reconciliationFindings } from "../src/reconciliation.js";
 import { isStatePayload } from "../src/statePayload.js";
 
 const PORT = Number(process.env.VERIFY_PORT || 8791);
@@ -405,6 +407,30 @@ try {
   });
 
   // --- importar deja respaldo en disco -------------------------------------
+  await check("conciliación persiste y reabre sin afectar el saldo", async () => {
+    const { data: before } = await call("GET","/api/state");
+    const name = "Prueba conciliación PF-01B";
+    const spec = { monthId: before.activeMonth.id, week: 1, section: "variable", name, date:"2026-12-01", amount: 1, accountId:null };
+    assert.equal((await call("POST","/api/txns",spec)).status,200);
+    const { status, data: pending } = await call("POST","/api/txns",spec);
+    assert.equal(status,200);
+    const pair = reconciliationFindings(pending).duplicatePairs.find(p=>p.every(t=>t.name===name));
+    assert.ok(pair);
+    const body = { action:"distinct",ids:pair.map(t=>t.id),key:pairKey(...pair) };
+    assert.equal((await call("POST","/api/reconciliation/reviews",{...body,key:"stale"})).status,409);
+    const marked = await call("POST","/api/reconciliation/reviews",body);
+    assert.equal(marked.status,200);
+    assert.deepEqual(marked.data.dashboard,pending.dashboard);
+    assert.deepEqual(marked.data.accounts,pending.accounts);
+    const read=await call("GET","/api/state");
+    assert.ok(reconciliationFindings(read.data).reviewedPairs.some(p=>p.every(t=>t.name===name)));
+    const reopened=await call("POST","/api/reconciliation/reviews",{...body,action:"reopen"});
+    assert.equal(reopened.status,200);
+    assert.ok(reconciliationFindings(reopened.data).duplicatePairs.some(p=>p.every(t=>t.name===name)));
+    for(const id of body.ids) assert.equal((await call("DELETE","/api/txns/"+id)).status,200);
+    await call("POST","/api/undo/clear");
+  });
+
   await check("importar sin «Reemplazar todo» se rechaza", async () => {
     const response = await call("POST", "/api/import", { model: {} });
     assert.equal(response.status, 400);

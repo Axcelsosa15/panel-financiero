@@ -15,7 +15,7 @@ assert.deepEqual(pairs(found([row(1), row(2, { accountId: 2 })])), []);
 assert.deepEqual(pairs(found([row(1), row(2, { accountId: null })])), [[1, 2]]);
 assert.deepEqual(pairs(found([row(1), row(2, { accountId: 999 })])), [[1, 2]]);
 assert.deepEqual(pairs(found([row(1), row(2, { accountId: 2 }), row(3, { accountId: null })])), [[1, 3], [2, 3]]);
-assert.deepEqual(pairs(found([row(1), row(2), row(3)])), [[1, 2], [1, 3]]);
+assert.deepEqual(pairs(found([row(1), row(2), row(3)])), [[1, 2], [1, 3], [2, 3]]);
 assert.deepEqual(pairs(found([row(1), row(2, { date: "2026-12-18" }), row(3, { amount: 76 }), row(4, { section: "ingreso" })])), []);
 assert.equal(found([row(1, { accountId: null, section: "transferencia" }), row(2, { accountId: null, transferGroupId: 4 })]).withoutAccount.length, 0);
 assert.equal(found([row(1), row(2, { transferGroupId: 4 })]).duplicatePairs.length, 0);

@@ -1236,6 +1236,7 @@ export function compute(model, todayInput) {
 
   return {
     today: isoDate(today),
+    reconciliationReviews: model.settings.reconciliationReviews || {},
     activeMonth: active,
     months: { plan, history },
     monthChoice: choice || "AUTO",

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { pairKey } from "../server/reconciliationReviews.js";
 import { reconciliationFindings } from "./reconciliation.js";
 import { money, fecha } from "./format";
 import { api } from "./api";
@@ -6,10 +7,11 @@ import { api } from "./api";
 export function Review({state, anchor, save}) {
   const [pending, setPending] = useState(null);
   const findings = reconciliationFindings(state);
-  const { duplicatePairs, duplicateIds, withoutAccount, withoutDate } = findings;
+  const { duplicatePairs, reviewedPairs, duplicateIds, withoutAccount, withoutDate } = findings;
   const unresolvedIds = new Set(withoutAccount.map(t => t.id));
   const groups = [
     ["duplicados", "Pares similares", duplicatePairs],
+    ["revisados", "Son distintos", reviewedPairs],
     ["sin-cuenta", "Sin cuenta", withoutAccount.map(t => [t])],
     ["sin-fecha", "Sin fecha", withoutDate.map(t => [t])]
   ];
@@ -32,6 +34,18 @@ export function Review({state, anchor, save}) {
     finally { setPending(null); }
   }
 
+  async function decide(pair, action) {
+    if (!save || pending !== null) return;
+    const message = action === "distinct"
+      ? "¿Confirmas que estos dos registros son movimientos distintos? Ambos seguirán incluidos en tus saldos y podrás reabrir la revisión."
+      : "¿Volver a revisar esta coincidencia? No se modificará ningún movimiento.";
+    if (!confirm(message)) return;
+    setPending(pairKey(...pair));
+    try { await save(() => api.reviewDuplicate({ action, ids: pair.map(t => t.id), key: pairKey(...pair) })); }
+    catch { /* App displays the error. */ }
+    finally { setPending(null); }
+  }
+
   return <section className="pay-box" id={active?.[0]}>
     <h2>Conciliación · todos los meses</h2>
     <nav aria-label="Alertas de conciliación" style={{display:"flex",gap:16,flexWrap:"wrap"}}>
@@ -43,6 +57,7 @@ export function Review({state, anchor, save}) {
     {active && <>
       <h3>{active[1]}</h3>
       {anchor === "duplicados" && <p>Coinciden fecha, concepto, importe y sección, con la misma cuenta o una cuenta por resolver. Son candidatos, no duplicados confirmados. Compara el comprobante, hora y método; no se elimina nada automáticamente.</p>}
+      {anchor === "revisados" && <p>Confirmaste que estos movimientos son distintos. Ambos cuentan en tus saldos; puedes reabrir cualquier coincidencia.</p>}
       {!active[2].length && <p>Sin pendientes en este filtro.</p>}
       {active[2].map(pair => <div key={pair.map(t => t.id).join("-")} style={{borderBottom:"1px solid currentColor",paddingBlock:12}}>
         {pair.length === 2 && <p><strong>{pair.some(t => unresolvedIds.has(t.id)) ? "Coincidencia con cuenta por resolver" : "Coincidencia en la misma cuenta"}</strong></p>}
@@ -63,6 +78,10 @@ export function Review({state, anchor, save}) {
             {" "}<a href={"#/mes/"+t.monthId+"#mov-"+t.id}>Editar #{t.id}</a>
           </div>)}
         </div>
+        {pair.length === 2 && save && <button type="button" className="btn" style={{marginTop:12}} disabled={pending !== null}
+          onClick={() => decide(pair, anchor === "revisados" ? "reopen" : "distinct")}>
+          {pending === pairKey(...pair) ? "Guardando…" : anchor === "revisados" ? "Reabrir revisión" : "Son distintos"}
+        </button>}
       </div>)}
     </>}
   </section>;
