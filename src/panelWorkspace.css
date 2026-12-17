@@ -71,3 +71,6 @@
 .resumen-hub .pw-panel[data-panel="kpis"] .ops-cell { min-height: 106px; padding: 15px; }
 .resumen-hub .pw-panel .ops-value { font-size: clamp(1.18rem, 2vw, 1.7rem); }
 .resumen-hub .pw-panel .ops-value-sm { font-size: 1.1rem; }
+.pw-actions .pw-jump { width:auto; max-width:min(220px,100%); min-height:36px; }
+.pw-panel:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.pw-panel { scroll-margin-top:calc(var(--shell-offset, 90px) + 12px); }

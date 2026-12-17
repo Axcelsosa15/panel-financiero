@@ -1,3 +1,4 @@
+import { partsFor, applyCredit } from "./installments.js";
 /**
  * Cálculos del panel, traducidos de las fórmulas del libro
  * Panel_Financiero (Dic-2026 v5). Las celdas vacías siguen vacías (null).
@@ -1001,66 +1002,52 @@ export function compute(model, todayInput) {
     };
   });
 
-  const upcomingRaw = [];
-  debtRows.forEach((debt, index) => {
-    if (!debt.nextDue || debt.paymentStatus === "Liquidada") return;
-    upcomingRaw.push({
-      id: debt.id,
-      source: "deuda",
-      order: index,
-      name: debt.name,
-      type: "Deuda",
-      date: debt.nextDue,
-      days: debt.daysUntil,
-      dueDay: debt.dueDay ?? null,
-      amount: isBlank(debt.minPayment) ? null : Number(debt.minPayment),
-      status: debt.paymentStatus,
-    });
-  });
-  const fijoUpcoming = [];
-  budget.fijo.lines.forEach((line, index) => {
-    if (!line.name || !line.nextDue) return;
-    if (debtNames.has(line.name)) return;
-    fijoUpcoming.push({
-      id: line.id,
-      source: "fijo",
-      order: 1000 + index,
-      name: line.name,
-      type: "Gasto fijo",
-      date: line.nextDue,
-      days: line.daysUntil,
-      dueDay: line.dueDay ?? null,
-      amount: isBlank(line.monthlyAmount) ? null : Number(line.monthlyAmount),
-      week: line.week,
-      status: "Pendiente",
-    });
-  });
-  if (fijoUpcoming.length) {
-    const fijoBills = fijoUpcoming.map((row) => ({
-      key: `fijo:${row.id}`,
-      name: row.name,
-      date: row.date,
-      amount: num(row.amount),
-      week: row.week,
-      kind: "fijo",
-    }));
-    const allocated = allocateNamedPayments(fijoBills, txns);
-    for (const row of fijoUpcoming) {
-      const paid = num(allocated.get(`fijo:${row.id}`));
-      if (!isBlank(row.amount) && Number(row.amount) > 0 && paid >= Number(row.amount)) row.status = "Pagado ✓";
-      else if (paid > 0) row.status = "Pago parcial";
-      delete row.week;
-      upcomingRaw.push(row);
+  const windowDays = Number(model.settings.windowDays || 30);
+  const bills = [];
+  function schedule(item, source, order, amount) {
+    if (!item.name || (!item.nextDue && !item.plan)) return;
+    for (let i = 0; i <= (item.plan ? 13 : 0); i++) {
+      const month = isoDate(new Date(today.getFullYear(), today.getMonth()+i, 1)).slice(0,7);
+      const parts = partsFor(item.plan, month);
+      const standard = item.nextDue && (!item.plan || item.nextDue.startsWith(month));
+      if (!parts && !standard) continue;
+      const date = parts?.at(-1).date ?? item.nextDue;
+      if (daysBetween(today, asDate(date)) > windowDays && !parts) continue;
+      bills.push({
+        key: source + ":" + item.id + ":" + date, id: item.id, source, order,
+        name: item.name, type: source === "deuda" ? "Deuda" : "Gasto fijo",
+        dueDay: item.dueDay ?? null, week: item.week, date, kind: source,
+        amount: isBlank(amount) ? null : Number(amount), parts,
+      });
     }
   }
-  const windowDays = Number(model.settings.windowDays || 30);
+  debtRows.forEach((d,i) => {
+    if (isBlank(d.currentBalance) || Number(d.currentBalance)>0) schedule(d,"deuda",i,d.minPayment);
+  });
+  budget.fijo.lines.forEach((line,i) => {
+    if (!debtNames.has(line.name)) schedule(line,"fijo",1000+i,line.monthlyAmount);
+  });
+  const credits = new Map([
+    ...allocateNamedPayments(bills.filter(b => b.kind === "deuda"), txns, debtPaidOpts),
+    ...allocateNamedPayments(bills.filter(b => b.kind === "fijo"), txns),
+  ]);
+  const upcomingRaw = bills.flatMap(({ parts, week, kind, ...bill }) => {
+    const paid = num(credits.get(bill.key));
+    const rows = applyCredit(parts ?? [{date:bill.date,amount:bill.amount}], paid);
+    return rows.map(part => ({
+      ...bill, ...part, week, key: bill.key + ":" + part.index, count: rows.length,
+      days: daysBetween(today, asDate(part.date)),
+      remaining: part.amount == null ? null : part.remaining,
+      status: paymentStatus(null,part.amount,parts ? part.paid : paid,true),
+    }));
+  });
   const upcoming = upcomingRaw
-    .filter((item) => item.days != null && item.days >= 0 && item.days <= windowDays)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
+    .filter(item => item.days <= windowDays && (item.days >= 0 || item.remaining > 0))
+    .sort((a,b) => a.date.localeCompare(b.date) || a.order-b.order);
   function sumUpcoming(maxDays) {
     return upcoming
       .filter((item) => item.days <= maxDays && item.status !== "Pagado ✓" && !isBlank(item.amount))
-      .reduce((sum, item) => sum + Number(item.amount), 0);
+      .reduce((sum, item) => sum + Math.round(item.remaining*100), 0)/100;
   }
   function countUpcoming(maxDays) {
     return upcoming.filter((item) => item.days <= maxDays && item.status !== "Pagado ✓").length;
@@ -1128,7 +1115,7 @@ export function compute(model, todayInput) {
   const incomplete = debtRows.filter((debt) => debt.incomplete);
   const noIncome = income === 0 ? 1 : 0;
   const overIncome = activeTotals.fijo + activeTotals.variable + activeTotals.deuda > income ? 1 : 0;
-  const firstUpcoming = upcoming[0];
+  const firstUpcoming = upcoming.find(row => row.status !== "Pagado ✓");
 
   const alerts = [
     {
@@ -1318,7 +1305,7 @@ export function compute(model, todayInput) {
       rows: upcoming,
       sum7: sumUpcoming(7),
       sum15: sumUpcoming(15),
-      sumAll: upcoming.filter((item) => item.status !== "Pagado ✓" && !isBlank(item.amount)).reduce((sum, item) => sum + Number(item.amount), 0),
+      sumAll: upcoming.filter((item) => item.status !== "Pagado ✓" && !isBlank(item.amount)).reduce((sum, item) => sum + Math.round(item.remaining*100), 0)/100,
       count7: countUpcoming(7),
       count15: countUpcoming(15),
     },

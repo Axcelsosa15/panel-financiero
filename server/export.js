@@ -78,8 +78,8 @@ export async function buildWorkbook(state) {
     ...state.annual.history.map((row) => [row.label, row.ingreso, "", "", row.ahorro, "", row.flow, "Historial"]),
   ]);
 
-  addSheet(workbook, "Próximos pagos", ["Fecha", "Días", "Concepto", "Tipo", "Monto", "Estado"], state.upcoming.rows.map((row) => [
-    row.date, row.days, row.name, row.type, row.amount, row.status,
+  addSheet(workbook, "Próximos pagos", ["Fecha", "Días", "Concepto", "Tipo", "Monto", "Estado", "Abonado", "Saldo", "Nota"], state.upcoming.rows.map((row) => [
+    row.date, row.days, row.name, row.type, row.amount, row.status, row.paid, row.remaining, row.note,
   ]));
 
   addSheet(workbook, "Categorías", ["Grupo", "Nombre"], state.categories.map((category) => [category.group, category.name]));

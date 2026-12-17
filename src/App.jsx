@@ -133,6 +133,7 @@ export default function App() {
   const [navPrefs, setNavPrefs] = useState(() => loadNavPrefs());
   const [uiPrefs, setUiPrefs] = useState(() => loadUiPrefs());
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [payment,setPayment] = useState(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const {
     open: navOpen,
@@ -207,6 +208,7 @@ export default function App() {
   }, [editMode]);
 
   const openPalette = useCallback(() => {
+    setPayment(null);
     setQuickAddOpen(false);
     setPaletteOpen(true);
   }, []);
@@ -219,6 +221,7 @@ export default function App() {
   }, []);
 
   const closeQuickAdd = useCallback(() => {
+    setPayment(null);
     setQuickAddOpen(false);
     window.requestAnimationFrame(() => document.querySelector(".quick-add-header")?.focus({ preventScroll: true }));
   }, []);
@@ -475,6 +478,7 @@ export default function App() {
                 </div>
               ) : null}
               <Page
+                onPayment={row=>{setPayment(row);openQuickAdd();}}
                 state={state}
                 save={save}
                 route={route}
@@ -490,6 +494,7 @@ export default function App() {
 
       {state ? (
         <QuickAddFab
+          payment={payment}
           open={quickAddOpen}
           onClose={closeQuickAdd}
           state={state}
