@@ -68,6 +68,9 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange }) {
         </div>
         <p className="sub tower-brief">Apariencia y catálogo de Conexiones</p>
       </header>
+      <p className="sub">
+        <a href="#/mas">Sincronizar móvil y computadora →</a>
+      </p>
       <Views/>
       <CycleLog state={state} save={save}/>
 

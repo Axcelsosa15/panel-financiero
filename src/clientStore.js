@@ -11,6 +11,7 @@ import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import {
+  nextIdAbove,
   addPlan,
   markPlanPaid,
   planPayment,
@@ -74,7 +75,7 @@ function nextId(rows) {
   for (const row of rows) {
     if (row.id > max) max = row.id;
   }
-  return max + 1;
+  return nextIdAbove(max);
 }
 
 /** Build a client model from seed/fixture JSON (also used by verify* with the golden workbook). */
@@ -261,8 +262,23 @@ function requireInvestmentAccount(model, value) {
   return id;
 }
 
-function persist(model) {
-  return writeModel(model);
+let persistListener = null;
+
+/** La sincronización escucha cada guardado local para subirlo a la nube. */
+export function setPersistListener(fn) {
+  persistListener = typeof fn === "function" ? fn : null;
+}
+
+function persist(model, { fromSync = false } = {}) {
+  const saved = writeModel(model);
+  if (!fromSync && persistListener) {
+    try {
+      persistListener();
+    } catch {
+      // La nube nunca debe romper un guardado local.
+    }
+  }
+  return saved;
 }
 
 function statePayload(model, extra = {}) {
@@ -365,6 +381,19 @@ export const clientApi = {
 
   exportModel() {
     return clone(loadModel());
+  },
+
+  /** Pone en este aparato el hogar que llegó de la nube (sin volver a subirlo). */
+  applySyncedModel(raw) {
+    const model = migrateModel(clone(raw));
+    undoHistory.clear();
+    persist(model, { fromSync: true });
+    return statePayload(model);
+  },
+
+  /** Guarda un respaldo recuperable (Guía → Restaurar) antes de que la nube lo reemplace. */
+  backupCurrent(label) {
+    return snapshotCurrent(label);
   },
 
   importModel(raw, { replace = false } = {}) {

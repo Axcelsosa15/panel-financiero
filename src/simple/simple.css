@@ -697,3 +697,10 @@
   .s-flows-bottom a:nth-of-type(3) { grid-column: 4; grid-row: 1; }
   .s-flows-bottom a:nth-of-type(4) { grid-column: 5; grid-row: 1; }
 }
+
+/* ---------- Sincronización ---------- */
+.s-sync-form input { width: 100%; }
+.s-sync-choice { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.s-error { color: var(--s-bad); font-weight: 600; margin: 0; }
+.s-sync-chip.is-error,
+.s-sync-chip.is-choose { color: var(--s-bad); }

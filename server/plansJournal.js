@@ -14,8 +14,22 @@ import { optionalDate, optionalNumber, optionalText } from "./fieldParsers.js";
 export const PLAN_SECTIONS = new Set(["fijo", "variable", "ahorro", "deuda"]);
 export const JOURNAL_MOODS = new Set(["planeado", "impulsivo", "ambos"]);
 
+let idFloor = () => 0;
+
+/**
+ * Con la sincronización activa, los ids nuevos parten de la hora actual para que
+ * dos aparatos sin conexión no inventen el mismo id. Sin ella, siguen 1, 2, 3…
+ */
+export function setIdFloor(fn) {
+  idFloor = typeof fn === "function" ? fn : () => 0;
+}
+
+export function nextIdAbove(max) {
+  return Math.max(max + 1, Number(idFloor()) || 0);
+}
+
 function nextId(rows) {
-  return rows.reduce((max, row) => Math.max(max, Number(row.id) || 0), 0) + 1;
+  return nextIdAbove(rows.reduce((max, row) => Math.max(max, Number(row.id) || 0), 0));
 }
 
 function cents(value) {

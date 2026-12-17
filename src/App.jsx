@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import { api, isClientStore } from "./api";
+import { SYNC_EVENT, start as startSync } from "./sync/cloud.js";
 import { NAV_GROUPS, activeNavLabel } from "./navGroups";
 import {
   applyNavPrefs,
@@ -159,6 +160,15 @@ export default function App() {
   useEffect(() => {
     loadInitial();
   }, [loadInitial]);
+
+  // Sincronización (solo versión del navegador): al llegar datos de la nube, recargar.
+  useEffect(() => {
+    if (!isClientStore) return undefined;
+    const onSynced = () => { reload().catch(() => {}); };
+    window.addEventListener(SYNC_EVENT, onSynced);
+    startSync().catch(() => {});
+    return () => window.removeEventListener(SYNC_EVENT, onSynced);
+  }, [reload]);
 
   // New pages start at the top; section links retain their own anchor behavior.
   useEffect(() => {
