@@ -49,7 +49,9 @@ async function open(width, height) {
   page.on("pageerror", (error) => errors.push(String(error).slice(0, 200)));
   page.on("console", (msg) => { if (msg.type() === "error") errors.push(`console: ${msg.text().slice(0, 200)}`); });
   page.on("dialog", (dialog) => dialog.dismiss().catch(() => {}));
+  page.on("response", (res) => { if (res.status() >= 400) errors.push(`HTTP ${res.status()} ${res.url().slice(0, 160)}`); });
   await page.addInitScript(({ key, model }) => {
+    if (!/^https?:$/.test(location.protocol)) return;
     if (!sessionStorage.getItem("qa-seeded")) {
       localStorage.clear();
       localStorage.setItem(key, JSON.stringify(model));
