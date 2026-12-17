@@ -178,6 +178,22 @@ try {
     await p.getByRole("region", { name: "Totales del mes" }).waitFor();
     await p.getByRole("region", { name: "Registro de movimientos" }).waitFor();
     await p.getByRole("link", { name: /Vista clásica/ }).waitFor();
+    // Semana y Día también son nativos, dentro de Mes.
+    await p.locator(".s-mes-week-head a[href*='/semana/']").first().click();
+    await p.getByRole("region", { name: "Totales de la semana" }).waitFor();
+    assert.equal(await p.locator(".s-legacy .tower").count(), 0, "Semana ya no envuelve la página vieja");
+    const addWeek = p.getByRole("region", { name: "Agregar a la semana" });
+    await addWeek.getByLabel("Categoría").fill("Semana QA");
+    await addWeek.getByLabel("Monto").fill("7");
+    await addWeek.getByRole("button", { name: "Agregar" }).click();
+    await p.getByRole("region", { name: "Movimientos de la semana" }).locator("input[value='Semana QA']").waitFor();
+    await noOverflow(p, "semana nativa");
+    await p.goto(`${base}/plan/mes`);
+    await p.getByRole("region", { name: "Elegir mes" }).getByRole("link", { name: "Hoy", exact: true }).click();
+    await p.getByRole("region", { name: "Totales del día" }).waitFor();
+    await p.getByRole("region", { name: "Movimientos del día" }).waitFor();
+    assert.equal(await p.locator(".s-legacy .tower").count(), 0, "Día ya no envuelve la página vieja");
+    await noOverflow(p, "día nativo");
   }
   // Un enlace viejo dentro de una página envuelta abre su pestaña nueva.
   await p.goto(`${base}/plan/movimientos`);

@@ -82,7 +82,7 @@ function CreateMonth({ save, today, compact }) {
   );
 }
 
-function TxnRow({ txn, section, listId, accounts, selected, onToggle, open, onOpen, save, guard }) {
+export function TxnRow({ txn, section, listId, accounts, selected, onToggle, open, onOpen, save, guard }) {
   const name = txn.name || section.title;
   const accountName = accounts.find((row) => row.id === txn.accountId)?.name;
   return (
@@ -187,7 +187,7 @@ function TxnRow({ txn, section, listId, accounts, selected, onToggle, open, onOp
   );
 }
 
-function TransferRow({ txn, accounts, selected, onToggle, save }) {
+export function TransferRow({ txn, accounts, selected, onToggle, save }) {
   return (
     <li className="s-mrow is-transfer" id={`mov-${txn.id}`}>
       <div className="s-mrow-main">
