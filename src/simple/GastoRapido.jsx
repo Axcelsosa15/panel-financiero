@@ -178,7 +178,7 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
       <button type="submit" className="s-primary s-wide" disabled={busy || !amount}>
         {busy ? "Guardando…" : "Guardar gasto"}
       </button>
-      <a className="s-link s-center" href={hrefOf("/organizar")}>¿Varios gastos? Ve a Organizar →</a>
+      <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Plan →</a>
     </form>
   );
 }

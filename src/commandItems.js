@@ -58,7 +58,7 @@ export function buildCommandItems({
     if (href === "/equity") keywords.push("inversiones", "ahorros", "patrimonio");
     if (href === "/deudas") keywords.push("pasivos", "apr", "torre");
     if (href === "/ajustes") keywords.push("conexiones", "saltos", "settings");
-    if (href === "/hoy") keywords.push("modo simple", "simple", "organizar", "futuro", "rutina", "gasto rápido", "inicio");
+    if (href === "/hoy") keywords.push("modo simple", "simple", "plan", "metas", "organizar", "futuro", "rutina", "gasto rápido", "inicio");
     items.push({
       id: `nav:${href}`,
       group: "Ir a",

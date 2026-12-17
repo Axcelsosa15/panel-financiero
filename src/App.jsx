@@ -44,7 +44,7 @@ import Equity from "./pages/Equity";
 import Balance from "./pages/Balance";
 import Etapas from "./pages/Etapas";
 import SimpleApp from "./simple/SimpleApp";
-import { isSimpleRoute } from "./simple/routes.js";
+import { isSimpleRoute, renamedPath, simpleRoute } from "./simple/routes.js";
 
 import { parseHashRoute } from "./hashRoute";
 import { isStatePayload } from "./statePayload";
@@ -295,6 +295,13 @@ export default function App() {
 
   const simpleMode = isSimpleRoute(route);
 
+  // Organizar ahora es Plan y Futuro ahora es Metas: los enlaces viejos siguen
+  // sirviendo y la barra de direcciones muestra el nombre nuevo.
+  useEffect(() => {
+    const next = renamedPath(route);
+    if (next && next !== route) window.location.replace(`#${next}`);
+  }, [route]);
+
   useEffect(() => {
     const onKey = (event) => {
       if (event.defaultPrevented) return;
@@ -381,8 +388,31 @@ export default function App() {
   useShellOffset({ shellCollapsed, density, route, editMode });
 
   if (simpleMode) {
+    // Pestañas del modo simple que abren una página del panel completo dentro
+    // del marco nuevo (Mes, Pasivos, Cuentas…). Reciben las mismas props que allá.
+    const simple = simpleRoute(route);
+    const LegacyPage = simple?.legacy ? pageFor(simple.legacy) : null;
+    const legacy = LegacyPage && state ? (
+      <>
+        <LegacyPage
+          anchor={anchor}
+          onPayment={(row) => {
+            setPayment(row);
+            openQuickAdd();
+          }}
+          state={state}
+          save={save}
+          route={simple.legacy}
+          editMode={false}
+          uiPrefs={uiPrefs}
+          onUiPrefsChange={applyUiPrefs}
+        />
+        <QuickAddFab payment={payment} open={quickAddOpen} onClose={closeQuickAdd} state={state} save={save} />
+      </>
+    ) : null;
     return (
       <SimpleApp
+        legacy={legacy}
         state={state}
         save={save}
         route={route}

@@ -136,7 +136,7 @@ function Proximos({ state, save }) {
           <p className="s-eyebrow" id="s-first-title">Primero en la lista</p>
           <p className="s-big">{next.name}</p>
           <p>Faltan {money(next.missing)} por apartar antes del {shortDate(next.dueDate)}{next.overdue ? " (ya pasó la fecha)" : ""}.</p>
-          <a href={hrefOf("/futuro/apartar")}>Apartar ahora →</a>
+          <a href={hrefOf("/metas/apartar")}>Apartar ahora →</a>
         </section>
       ) : null}
 
@@ -144,7 +144,7 @@ function Proximos({ state, save }) {
         <header className="s-card-head">
           <h2 id="s-next-list">Próximos gastos</h2>
           {plans.undated.length ? (
-            <a className="s-link" href={hrefOf("/futuro/ideas")}>Sin fecha · {plans.undated.length} {plans.undated.length === 1 ? "idea guardada" : "ideas guardadas"} →</a>
+            <a className="s-link" href={hrefOf("/metas/ideas")}>Sin fecha · {plans.undated.length} {plans.undated.length === 1 ? "idea guardada" : "ideas guardadas"} →</a>
           ) : null}
         </header>
         {groups.length ? groups.map((group) => (
@@ -268,7 +268,7 @@ function Apartar({ state, save }) {
         );
       }) : (
         <section className="s-card">
-          <p className="s-empty">No hay gastos planeados con monto. <a href={hrefOf("/futuro")}>Planear uno →</a></p>
+          <p className="s-empty">No hay gastos planeados con monto. <a href={hrefOf("/metas")}>Planear uno →</a></p>
         </section>
       )}
     </div>
