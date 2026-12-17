@@ -16,6 +16,8 @@ const INTROS = {
   nueva: "Escribe la contraseña que vas a usar desde ahora en todos tus aparatos.",
 };
 
+const FORM_NAMES = { entrar: "Entrar", crear: "Crear cuenta", olvide: "Recupera tu contraseña", nueva: "Pon tu contraseña nueva" };
+
 const BUTTONS = { entrar: "Entrar", crear: "Crear cuenta", olvide: "Mandar el correo", nueva: "Guardar y entrar" };
 
 /**
@@ -71,7 +73,7 @@ export default function LoginPage({ status }) {
             <h1 id="s-login-title">Abriendo tu panel…</h1>
           </section>
         ) : (
-          <form className="s-card s-login-card s-stack" onSubmit={submit} aria-label={TITLES[mode]}>
+          <form className="s-card s-login-card s-stack" onSubmit={submit} aria-label={FORM_NAMES[mode]}>
             <div className="s-stack-sm">
               <h1 id="s-login-title">{TITLES[mode]}</h1>
               <p className="s-muted">{INTROS[mode]}</p>
