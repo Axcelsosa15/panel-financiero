@@ -55,6 +55,8 @@ body {
 .app-main { min-width: 0; }
 .resumen-hub { container-type: inline-size; }
 .app-main > main { min-width: 0; }
+/* Route focus is programmatic; interactive controls retain their visible focus. */
+.app-main h1[tabindex="-1"]:focus { outline: none; }
 .app-main [id] { scroll-margin-top: calc(var(--shell-offset) + 12px); }
 .nav-group-head { border-left: 0; padding: 7px 8px 3px; }
 .nav-group-title {
@@ -165,7 +167,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
 }
 .workspace-module {
   min-width: 0;
@@ -177,9 +179,15 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 }
 .workspace-module.width-half { grid-column: span 3; }
 .workspace-module.width-third { grid-column: span 2; }
-.workspace-module[data-module="kpis"] { padding: 0; background: transparent; border: 0; }
+.workspace-module[data-module="kpis"] { padding: 0; background: transparent; border: 0; container-type: inline-size; }
 .workspace-module .module-content { min-width: 0; }
-.workspace-module .ops-strip { margin: 0; }
+.workspace-module .ops-strip { margin: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container (max-width: 620px) {
+  .workspace-module .ops-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 285px) {
+  .workspace-module .ops-strip { grid-template-columns: minmax(0, 1fr); }
+}
 .workspace-module .ops-cell { min-height: 106px; padding: 15px; }
 .workspace-module .ops-value { font-size: clamp(1.2rem, 2vw, 1.7rem); }
 .workspace-module .ops-value-sm { font-size: 1.1rem; }
@@ -240,14 +248,14 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   .wrap.workspace-fluid, .wrap.workspace-focused { padding-top: 10px; }
   .wrap .shell-top { margin-top: -10px; padding-block: 8px; }
   .topbar { align-items: stretch; gap: 8px; }
-  .topbar-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-  .topbar-actions .ghost, .topbar-actions .edit-toggle { min-height: 44px; justify-content: center; }
+  .topbar-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; gap: 5px; }
+  .topbar-actions .ghost, .topbar-actions .edit-toggle { min-height: 44px; justify-content: center; padding-inline: 3px; font-size: .8rem; }
   .shell-strip { gap: 6px; }
   .shell-stat-value { font-size: .9rem; white-space: normal; overflow-wrap: anywhere; }
   .shell-stat-hint { white-space: normal; }
   .shell-context { flex-wrap: wrap; }
   .shell-today { width: auto; margin: 0; }
-  .nav-toggle { min-height: 44px; }
+  .nav-toggle { min-height: 44px; position: sticky; top: var(--shell-offset); z-index: 39; }
   .tower-head { gap: 10px; margin-bottom: 12px; padding-bottom: 12px; }
   .tower-head h1, h1 { font-size: 1.65rem; }
   .panorama-header-actions { width: 100%; }
@@ -262,6 +270,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 }
 @media (max-width: 360px) {
   .ops-strip { grid-template-columns: minmax(0, 1fr); }
+  .topbar-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
