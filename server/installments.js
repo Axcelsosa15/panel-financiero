@@ -50,11 +50,25 @@ export function validatePlan(
     return fail(
       "Las cuotas deben sumar el total mensual. Ajusta el plan en Próximos.",
     );
-  return { repeat: plan.repeat === true, parts };
+  const result = { repeat: plan.repeat === true, parts };
+  if (plan.cycles != null) {
+    if (typeof plan.cycles !== "object" || Array.isArray(plan.cycles)) return fail("Ciclos inválidos");
+    const cycles = {};
+    for (const [month, rows] of Object.entries(plan.cycles)) {
+      const clean = validatePlan({parts:rows},total,fail).parts;
+      const base = partsFor(result,month);
+      if (!base || clean.length!==parts.length || clean.some((p,i)=>p.date.slice(0,7)!==month || p.amount!==parts[i].amount))
+        return fail("El ajuste debe conservar ciclo e importes.");
+      cycles[month]=clean;
+    }
+    result.cycles=cycles;
+  }
+  return result;
 }
 
 export function partsFor(plan, month) {
   if (!plan) return null;
+  if (plan.cycles?.[month]) return plan.cycles[month];
   const first = plan.parts[0].date.slice(0, 7);
   if (month < first || (!plan.repeat && month !== first)) return null;
   const [year, m] = month.split("-").map(Number);
@@ -82,4 +96,15 @@ export function applyCredit(parts, paid) {
       remaining: (cents - used) / 100,
     };
   });
+}
+
+
+// Keep the allocation order intact. Credit is consumed in chronological order.
+export function revisePart(plan, index, patch, total) {
+  const month = patch.date.slice(0,7);
+  const parts = partsFor(plan,month);
+  if (!parts?.[index] || (index && parts[index-1].date>patch.date) || parts[index+1]?.date<patch.date)
+    throw Error("Mantén la cuota entre las fechas vecinas del mismo ciclo.");
+  const changed = parts.map((p,i)=>i===index ? {...p,date:patch.date,note:patch.note} : p);
+  return validatePlan({...plan, cycles:{...plan.cycles,[month]:changed}},total);
 }
