@@ -47,7 +47,7 @@ async function chartGeometry(page) {
 }
 try {
   const desktop=await open(1440,900),p=desktop.page;
-  await p.goto(base+"/");
+  await p.goto(base+"/panorama");
   await p.getByRole("heading",{name:"Panorama",exact:true}).waitFor();
   const original=await p.evaluate(key=>localStorage.getItem(key),key);
   assert.deepEqual(await tokens(p),DEFAULT_TOKENS,"CSS and default JS tokens must match");

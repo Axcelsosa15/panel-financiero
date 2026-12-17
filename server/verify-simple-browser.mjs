@@ -1,0 +1,118 @@
+/** Modo simple en navegador real (escritorio y móvil); modelo sintético. */
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+
+const base = "http://127.0.0.1:4173/panel-financiero/#";
+const key = "panel-financiero-model-v1";
+const raw = initialData();
+const month = raw.months[0];
+// Reloj fijo dentro del primer mes del modelo, para que el gasto rápido tenga mes.
+const today = `${month.year}-${String(month.month).padStart(2, "0")}-15`;
+const model = seedToModel(raw);
+const routes = [
+  ["/hoy", "Hoy"],
+  ["/hoy/anotar", "Hoy"],
+  ["/hoy/cierre", "Hoy"],
+  ["/organizar", "Organizar"],
+  ["/organizar/presupuesto", "Organizar"],
+  ["/organizar/pendientes", "Organizar"],
+  ["/futuro", "Futuro"],
+  ["/futuro/apartar", "Futuro"],
+  ["/futuro/ideas", "Futuro"],
+  ["/rutina", "Tu rutina"],
+];
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+await mkdir("qa-screenshots", { recursive: true });
+
+async function open(width, height) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.addInitScript(({ key, model }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+  }, { key, model });
+  return { context, page, errors };
+}
+
+async function noOverflow(page) {
+  const actual = await page.evaluate(() => ({ v: innerWidth, w: document.documentElement.scrollWidth }));
+  assert.ok(actual.w <= actual.v + 2, JSON.stringify(actual));
+}
+
+try {
+  const desktop = await open(1440, 900);
+  const p = desktop.page;
+
+  // La raíz abre Hoy, no el panel completo.
+  await p.goto(`${base}/`);
+  await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+  assert.equal(await p.locator(".side-nav").count(), 0, "el modo simple no lleva el menú lateral");
+  for (const [route, title] of routes) {
+    await p.goto(`${base}${route}`);
+    await p.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
+    await noOverflow(p);
+  }
+  await p.goto(`${base}/hoy`);
+  await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+  await p.screenshot({ path: "qa-screenshots/40-simple-hoy.png", fullPage: true });
+
+  // Gasto rápido: solo el monto. Sin categoría queda en Pendientes.
+  await p.getByRole("button", { name: "+ Gasto rápido", exact: true }).click();
+  const sheet = p.getByRole("dialog", { name: "Gasto rápido" });
+  await sheet.getByLabel(/Monto/).fill("12.5");
+  await sheet.getByRole("button", { name: "Guardar gasto" }).click();
+  await sheet.waitFor({ state: "detached" });
+  await p.goto(`${base}/organizar/pendientes`);
+  await p.getByRole("heading", { name: /Pendientes · [1-9]/ }).waitFor();
+  await p.getByText("$12.50", { exact: true }).waitFor();
+
+  // Cierre del día.
+  await p.goto(`${base}/hoy/cierre`);
+  await p.getByRole("button", { name: /Impulsivos/ }).click();
+  await p.getByRole("button", { name: "Guardar cierre" }).click();
+  await p.getByRole("button", { name: "Cambiar" }).waitFor();
+
+  // Futuro: un plan con fecha y apartar algo.
+  await p.goto(`${base}/futuro`);
+  await p.getByRole("button", { name: "+ Planear gasto" }).click();
+  await p.getByLabel("¿Qué vas a pagar?").fill("Seguro QA");
+  await p.getByLabel("Monto").fill("300");
+  await p.getByRole("button", { name: "Guardar plan" }).click();
+  await p.getByText("Seguro QA").first().waitFor();
+  await p.goto(`${base}/futuro/apartar`);
+  await p.getByRole("button", { name: "+$50" }).first().click();
+  await p.getByText(/Faltan \$250/).waitFor();
+  await p.screenshot({ path: "qa-screenshots/41-simple-apartar.png", fullPage: true });
+
+  // El panel completo sigue en #/panorama.
+  await p.goto(`${base}/panorama`);
+  await p.getByRole("heading", { name: "Panorama", exact: true }).waitFor();
+  assert.deepEqual(desktop.errors, []);
+  await desktop.context.close();
+
+  const mobile = await open(390, 844);
+  const m = mobile.page;
+  for (const [route, title] of routes) {
+    await m.goto(`${base}${route}`);
+    await m.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
+    await noOverflow(m);
+  }
+  await m.goto(`${base}/hoy`);
+  await m.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+  assert.ok(await m.getByRole("navigation", { name: "Flujos (abajo)" }).isVisible(), "barra inferior en móvil");
+  await m.screenshot({ path: "qa-screenshots/42-simple-hoy-mobile.png", fullPage: true });
+  await m.getByRole("button", { name: "Gasto rápido", exact: true }).click();
+  await m.getByRole("dialog", { name: "Gasto rápido" }).waitFor();
+  await m.screenshot({ path: "qa-screenshots/43-simple-gasto-mobile.png" });
+  assert.deepEqual(mobile.errors, []);
+  await mobile.context.close();
+  console.log("Simple browser checks passed.");
+} finally {
+  await browser.close();
+}
