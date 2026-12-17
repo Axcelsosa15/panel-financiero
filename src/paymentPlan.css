@@ -93,3 +93,68 @@ dialog.pf-plan {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Only the fields scroll. Keep the summary and submit action in view. */
+body:has(dialog.pf-plan[open]) { overflow: hidden; }
+dialog.pf-plan {
+  --inset: clamp(14px, 3vw, 22px);
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 20px 64px rgba(10, 20, 35, .2);
+}
+.pf-plan form {
+  max-height: calc(90dvh - 2px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.pf-plan .pf-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 14px;
+  padding: var(--inset);
+}
+.pf-plan :is(header, footer) {
+  flex-wrap: nowrap;
+  padding: 10px var(--inset);
+}
+.pf-plan header { border-bottom: 1px solid var(--border); }
+.pf-plan h2 { font-size: 1.1rem; }
+.pf-plan footer { border-top: 1px solid var(--border); }
+.pf-plan footer button { flex: none; }
+.pf-status {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.pf-status span { font-size: .78rem; color: var(--text-secondary); }
+.pf-status [role="alert"] { color: var(--negative); max-height: 16dvh; overflow: auto; }
+.pf-plan .pf-tools { margin: 0; }
+.pf-plan summary { cursor: pointer; padding-block: 10px; }
+.pf-plan details button { margin-block: 8px; }
+@media (max-width: 560px) {
+  dialog.pf-plan {
+    width: 100%;
+    max-width: 100%;
+    max-height: 96dvh;
+    margin: auto 0 0;
+    border-radius: 18px 18px 0 0;
+  }
+  .pf-plan form { max-height: calc(96dvh - 2px); }
+  .pf-plan footer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .pf-plan :is(button, .edit) { min-height: 44px; }
+  .pf-plan .edit { font-size: 16px; }
+  .pf-plan .pf-part { grid-template-columns: minmax(0, 1fr) auto; }
+  .pf-part label { grid-column: 1 / -1; }
+  .pf-plan .pf-tools button { flex: 1 0 auto; }
+}
+@media (max-height: 330px) {
+  dialog.pf-plan { overflow: auto; }
+  .pf-plan form { max-height: none; grid-template-rows: auto; }
+}

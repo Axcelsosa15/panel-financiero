@@ -205,6 +205,36 @@ try {
   const mobileStyles = await mp.locator(".txn-workspace").evaluateAll(rows => rows.map(row => { const c = getComputedStyle(row); return [c.gridTemplateColumns, c.borderTopWidth, c.paddingLeft]; }));
   assert.deepEqual(mobileStyles[0], mobileStyles[1], "Mobile fixed expenses must match income cards");
   await mp.screenshot({ path: "qa-screenshots/10-mobile-month.png", fullPage: true });
+  await mp.goto(base + "#/proximos");
+  const beforePlan = await mp.evaluate(key => localStorage.getItem(key), key);
+  await mp.getByRole("button", { name: "+ Gasto fijo", exact: true }).click();
+  const plan = mp.getByRole("dialog", { name: "Nuevo gasto fijo" });
+  const submit = plan.getByRole("button", { name: "Guardar plan" });
+  await plan.getByLabel("Concepto", { exact: true }).fill("Prueba de cuotas");
+  await plan.getByLabel("Total mensual").fill("100.01");
+  await plan.getByLabel("Fecha 1").fill("2026-12-05");
+  await plan.getByText("+ Fecha", { exact: true }).click();
+  await plan.getByText("Cuota 2 sin fecha").waitFor();
+  assert.ok(await submit.isDisabled());
+  await plan.getByText("Repartir por igual").click();
+  assert.equal(await plan.getByLabel("Cuota 1 ($)").inputValue(), "50.01");
+  assert.equal(await plan.getByLabel("Cuota 2 ($)").inputValue(), "50");
+  await plan.getByLabel("Fecha 2").fill("2027-01-12");
+  await plan.getByText("Cuota 2 fuera del mes").waitFor();
+  assert.ok(await submit.isDisabled());
+  await plan.getByLabel("Fecha 2").fill("2026-12-12");
+  assert.ok(await submit.isEnabled());
+  for (const width of [320, 390, 1024]) {
+    await mp.setViewportSize({ width, height: 620 });
+    await plan.getByLabel("Concepto", { exact: true }).focus();
+    const top = await submit.boundingBox();
+    await plan.getByLabel("Frecuencia del plan").focus();
+    const bottom = await submit.boundingBox();
+    assert.ok(top.y > 0 && top.y + top.height <= 620 && top.y === bottom.y);
+    assert.ok(await plan.locator(".pf-content").evaluate(n => n.scrollWidth <= n.clientWidth + 1));
+  }
+  await plan.getByRole("button", { name: "Cerrar" }).click();
+  assert.equal(await mp.evaluate(key => localStorage.getItem(key), key), beforePlan);
   assert.deepEqual(mobileTables.errors, []);
   await mobileTables.context.close();
   console.log("PASS configurable tables: search, sort, reorder, hide, pointer and keyboard resize, persistence, reset, real edits, mobile overflow and isolated finance data");

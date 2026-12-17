@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "./api";
 import { money } from "./format";
 import { validatePlan } from "../server/installments.js";
@@ -48,6 +49,15 @@ function Editor({ item, source, today, save, close }) {
   const gap =
     cents -
     parts.reduce((sum, p) => sum + Math.round(Number(p.amount) * 100), 0);
+  const incomplete = parts.findIndex(p => !p.date || !(Number(p.amount) > 0));
+  const otherMonth = parts.findIndex(p => p.date && parts[0].date &&
+    p.date.slice(0, 7) !== parts[0].date.slice(0, 7));
+  const issue = !name.trim() ? "Indica el concepto"
+    : !(cents > 0) ? "Indica el total mensual"
+    : incomplete >= 0 ? `Cuota ${incomplete + 1} sin ${parts[incomplete].date ? "importe" : "fecha"}`
+    : otherMonth >= 0 ? `Cuota ${otherMonth + 1} fuera del mes`
+    : gap ? (gap > 0 ? "Falta " : "Sobra ") + money(Math.abs(gap) / 100)
+    : "";
   const change = (i, patch) =>
     setParts(parts.map((p, j) => (i === j ? { ...p, ...patch } : p)));
   function distribute() {
@@ -90,7 +100,7 @@ function Editor({ item, source, today, save, close }) {
       setBusy(false);
     }
   }
-  return (
+  return createPortal(
     <dialog
       className="pf-plan"
       ref={dialog}
@@ -101,6 +111,7 @@ function Editor({ item, source, today, save, close }) {
       }}
     >
       <form
+        onChange={() => setError("")}
         onSubmit={(e) => {
           e.preventDefault();
           commit();
@@ -117,202 +128,207 @@ function Editor({ item, source, today, save, close }) {
             Cerrar
           </button>
         </header>
-        <label>
-          Concepto
-          <input
-            className="edit"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <div className="pf-pair">
+        <div className="pf-content">
           <label>
-            {debt ? "Mínimo mensual" : "Total mensual"} ($)
+            Concepto
             <input
               className="edit"
               required
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                if (parts.length === 1) change(0, { amount: e.target.value });
-              }}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
             />
           </label>
-          <label>
-            Día de vencimiento
-            <input
-              className="edit"
-              type="number"
-              min="1"
-              max="31"
-              placeholder="Última cuota"
-              value={day}
-              onChange={(e) => setDay(e.target.value)}
-            />
-          </label>
-        </div>
-        <p className="hint">
-          El vencimiento sigue siendo la fecha límite. Programa los abonos de un
-          mismo mes. Los pagos registrados se aplican primero a la cuota más
-          antigua.
-        </p>
-        {parts.map((part, i) => (
-          <div key={i} className="pf-part">
+          <div className="pf-pair">
             <label>
-              Fecha {i + 1}
-              <input
-                className="edit"
-                type="date"
-                required
-                value={part.date}
-                onChange={(e) => change(i, { date: e.target.value })}
-              />
-            </label>
-            <label>
-              Cuota {i + 1} ($)
+              {debt ? "Mínimo mensual" : "Total mensual"} ($)
               <input
                 className="edit"
                 required
+                inputMode="decimal"
                 type="number"
                 min="0.01"
                 step="0.01"
-                value={part.amount}
-                onChange={(e) => change(i, { amount: e.target.value })}
+                value={amount}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  if (parts.length === 1) change(0, { amount: e.target.value });
+                }}
               />
             </label>
-            <input
-              className="edit"
-              placeholder="Nota opcional"
-              aria-label={"Nota " + (i + 1)}
-              maxLength={120}
-              value={part.note}
-              onChange={(e) => change(i, { note: e.target.value })}
-            />
+            <label>
+              Día de vencimiento
+              <input
+                className="edit"
+                inputMode="numeric"
+                type="number"
+                min="1"
+                max="31"
+                placeholder="Última cuota"
+                value={day}
+                onChange={(e) => setDay(e.target.value)}
+              />
+            </label>
+          </div>
+          <p className="hint">
+            Elige fechas del mismo mes. Cada abono cubre primero la cuota más antigua.
+          </p>
+          {parts.map((part, i) => (
+            <div key={i} className="pf-part">
+              <label>
+                Fecha {i + 1}
+                <input
+                  className="edit"
+                  type="date"
+                  required
+                  value={part.date}
+                  onChange={(e) => change(i, { date: e.target.value })}
+                />
+              </label>
+              <label>
+                Cuota {i + 1} ($)
+                <input
+                  className="edit"
+                  required
+                  inputMode="decimal"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={part.amount}
+                  onChange={(e) => change(i, { amount: e.target.value })}
+                />
+              </label>
+              <input
+                className="edit"
+                placeholder="Nota opcional"
+                aria-label={"Nota " + (i + 1)}
+                maxLength={120}
+                value={part.note}
+                onChange={(e) => change(i, { note: e.target.value })}
+              />
+              <button
+                type="button"
+                className="ghost"
+                aria-label={`Quitar cuota ${i + 1}`}
+                disabled={parts.length === 1}
+                onClick={() => setParts(parts.filter((_, j) => i !== j))}
+              >
+                Quitar
+              </button>
+            </div>
+          ))}
+          <div className="pf-tools">
             <button
-              type="button"
               className="ghost"
-              disabled={parts.length === 1}
-              onClick={() => setParts(parts.filter((_, j) => i !== j))}
+              type="button"
+              disabled={parts.length >= 31}
+              onClick={() =>
+                setParts([
+                  ...parts,
+                  { date: "", amount: gap > 0 ? gap / 100 : "", note: "" },
+                ])
+              }
             >
-              Quitar
+              + Fecha
+            </button>
+            <button
+              className="ghost"
+              type="button"
+              disabled={cents < parts.length}
+              onClick={distribute}
+            >
+              Repartir por igual
             </button>
           </div>
-        ))}
-        <div className="pf-tools">
-          <button
-            className="ghost"
-            type="button"
-            disabled={parts.length >= 31}
-            onClick={() =>
-              setParts([
-                ...parts,
-                { date: "", amount: gap > 0 ? gap / 100 : "", note: "" },
-              ])
-            }
-          >
-            + Fecha
-          </button>
-          <button
-            className="ghost"
-            type="button"
-            disabled={!cents}
-            onClick={distribute}
-          >
-            Repartir por igual
-          </button>
-          <strong aria-live="polite">
-            {gap
-              ? (gap > 0 ? "Falta " : "Sobra ") + money(Math.abs(gap) / 100)
-              : money(cents / 100) + " asignados"}
-          </strong>
-        </div>
-        <label>
-          Frecuencia del plan
-          <select
-            className="edit"
-            value={repeat ? "monthly" : "once"}
-            onChange={(e) => setRepeat(e.target.value === "monthly")}
-          >
-            <option value="once">Solo el mes elegido</option>
-            <option value="monthly">Cada mes desde la primera fecha</option>
-          </select>
-        </label>
-        <p className="hint">
-          Fuera del plan se usa el día de vencimiento mensual. En meses cortos
-          se usa el último día disponible. Guardar reemplaza el plan anterior
-          sin registrar movimientos.
-        </p>
-        {day && parts.some((p) => Number(p.date.slice(-2)) > Number(day)) && (
-          <strong className="caution-text">
-            Hay cuotas después del vencimiento.
-          </strong>
-        )}
-        {error && <p role="alert">{error}</p>}
-        {item && (
-          <details>
-            <summary>Más acciones</summary>
-            <p className="hint">
-              Eliminar el concepto lo quita de{" "}
-              {debt ? "Pasivos" : "Presupuesto"} junto con todas sus cuotas.
-            </p>
-            <button
-              className="danger"
-              type="button"
-              disabled={busy}
-              onClick={async () => {
-                if (
-                  !window.confirm(
-                    "¿Eliminar " +
-                      item.name +
-                      " y todas sus cuotas de " +
-                      (debt ? "Pasivos" : "Presupuesto") +
-                      "?",
-                  )
-                )
-                  return;
-                setBusy(true);
-                try {
-                  await save(() =>
-                    debt ? api.deleteDebt(item.id) : api.deleteBudget(item.id),
-                  );
-                  close();
-                } catch (e) {
-                  setError(e.message);
-                  setBusy(false);
-                }
-              }}
+          <label>
+            Frecuencia del plan
+            <select
+              className="edit"
+              value={repeat ? "monthly" : "once"}
+              onChange={(e) => setRepeat(e.target.value === "monthly")}
             >
-              Eliminar concepto
-            </button>
-          </details>
-        )}
-        <footer>
-          {item?.plan && (
-            <button
-              className="ghost"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                if (
-                  confirm(
-                    "¿Volver al vencimiento mensual sin borrar movimientos?",
-                  )
-                )
-                  commit(true);
-              }}
-            >
-              Quitar plan
-            </button>
+              <option value="once">Solo el mes elegido</option>
+              <option value="monthly">Cada mes desde la primera fecha</option>
+            </select>
+          </label>
+          <p className="hint">
+            Fuera del plan se usa el día de vencimiento mensual. En meses cortos
+            se usa el último día disponible. Guardar reemplaza el plan anterior
+            sin registrar movimientos.
+          </p>
+          {day && parts.some((p) => Number(p.date.slice(-2)) > Number(day)) && (
+            <strong className="caution-text">
+              Hay cuotas después del vencimiento.
+            </strong>
           )}
-          <button disabled={busy || gap !== 0 || !name.trim()}>
+          {item && (
+            <details>
+              <summary>Más acciones</summary>
+              {item?.plan && (
+                <button
+                  className="ghost"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "¿Volver al vencimiento mensual sin borrar movimientos?",
+                      )
+                    )
+                      commit(true);
+                  }}
+                >
+                  Quitar plan
+                </button>
+              )}
+              <p className="hint">
+                Eliminar el concepto lo quita de{" "}
+                {debt ? "Pasivos" : "Presupuesto"} junto con todas sus cuotas.
+              </p>
+              <button
+                className="danger"
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  if (
+                    !window.confirm(
+                      "¿Eliminar " +
+                        item.name +
+                        " y todas sus cuotas de " +
+                        (debt ? "Pasivos" : "Presupuesto") +
+                        "?",
+                    )
+                  )
+                    return;
+                  setBusy(true);
+                  try {
+                    await save(() =>
+                      debt ? api.deleteDebt(item.id) : api.deleteBudget(item.id),
+                    );
+                    close();
+                  } catch (e) {
+                    setError(e.message);
+                    setBusy(false);
+                  }
+                }}
+              >
+                Eliminar concepto
+              </button>
+            </details>
+          )}
+        </div>
+        <footer>
+          <div className="pf-status" aria-live="polite">
+            <span>{parts.length} {parts.length === 1 ? "cuota" : "cuotas"} · {repeat ? "Mensual" : "Una vez"}</span>
+            {error ? <p role="alert">{error}</p> : (
+              <strong>{issue || money(cents / 100) + " asignados"}</strong>
+            )}
+          </div>
+          <button disabled={busy || !!issue}>
             Guardar plan
           </button>
         </footer>
       </form>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
