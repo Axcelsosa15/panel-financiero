@@ -119,9 +119,33 @@ Tres decisiones, con su prueba:
   marco mentía en Mes («Flujo» bajo el título «Plan») y en Herramientas repetía el título palabra
   por palabra. Fuera del marco sigue igual, y la prueba de navegador fija las dos mitades.
 
-**Lo que NO se arregló:** Ajustes sigue ofreciendo dentro del marco preferencias del menú lateral
-que ahí no se ven (ancho del menú, restaurar distribución). Siguen valiendo al abrir el panel
-completo, así que se quedan hasta que Ajustes se reescriba.
+### Ajustes deja de ofrecer lo que ahí no pasa (17 dic)
+
+Tres bloques de `pages/Ajustes.jsx` solo mueven el alrededor del panel completo, que dentro del
+marco no existe:
+
+| Bloque | Qué mueve | Dentro del marco |
+|---|---|---|
+| Vistas guardadas | paneles, columnas, colores, densidad | nada |
+| Distribución del espacio | ancho del workspace y del menú lateral | nada |
+| Apariencia / Colores | tokens CSS del panel completo | nada: `.simple` codifica su paleta en `simple.css` |
+
+El tercero era el peor: su propio texto promete «se aplica a todo el panel» mientras no cambiaba
+un píxel de lo que la persona tenía delante.
+
+- **No se esconden con CSS.** Esconderlos dejaría a la persona sin saber adónde fueron, que es el
+  mismo problema con otra cara. En su lugar va una línea que dice dónde viven y un enlace que
+  lleva ahí.
+- **La página sabe dónde está.** `App.jsx` pasa `inFrame` a las páginas envueltas. El panel
+  completo no lo pasa: sin la prop, nada cambia. Es la única señal nueva, y solo Ajustes la lee.
+- **El enlace de salida no se traduce.** `keepInFrame` convierte los enlaces viejos en pestañas;
+  a este le devolvería la suya y daría una vuelta sobre sí mismo. `data-salir-del-marco` lo exime.
+- **El pie de la cabecera deja de prometer «Apariencia»** dentro del marco, porque ya no está ahí.
+
+La prueba de navegador busca los tres bloques **por selector, no por texto**: el aviso que los
+sustituye los nombra para decir dónde viven, así que buscarlos por texto mediría el aviso en vez
+de los bloques. Fija que dentro del marco no estén, que el enlace salga de verdad (`#/ajustes`,
+con menú lateral) y que fuera del marco los tres sigan intactos.
 
 ## Fase 2: Plan con cara nueva (riesgo medio)
 

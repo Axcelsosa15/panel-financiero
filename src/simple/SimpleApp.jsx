@@ -71,6 +71,9 @@ export default function SimpleApp({
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest?.("a[href^='#/']");
     if (!link || link.target) return;
+    // Un enlace que lleva al panel completo a propósito (el de Ajustes) no se
+    // traduce: traducirlo lo devolvería a la pestaña desde la que se pulsó.
+    if (link.dataset?.salirDelMarco != null) return;
     const href = link.getAttribute("href");
     const mapped = toSimpleHref(href);
     if (mapped === href) return;

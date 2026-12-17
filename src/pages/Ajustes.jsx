@@ -13,8 +13,24 @@ import {
   resolvePaletteTokens,
 } from "../colorPalettes";
 
-/** Ajustes — Conexiones + Apariencia / Colores. */
-export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange }) {
+/**
+ * Ajustes — Conexiones + Apariencia / Colores.
+ *
+ * `inFrame` = esta página está envuelta en una pestaña del modo simple. Ahí no
+ * hay menú lateral, ni rejilla del workspace, ni la paleta del panel completo:
+ * `.simple` codifica sus propios colores en `simple.css`. Tres bloques de esta
+ * página solo mueven ese alrededor, así que dentro del marco no cambiaban nada
+ * de lo que la persona tenía delante:
+ *
+ *   - Vistas guardadas (paneles, columnas, colores, densidad)
+ *   - Distribución del espacio (ancho del workspace y del menú)
+ *   - Apariencia / Colores — cuyo propio texto promete «se aplica a todo el panel»
+ *
+ * No se borran ni se esconden: se sustituyen por una línea que dice dónde viven
+ * y un enlace que lleva ahí. Esconderlos dejaría a la persona sin saber adónde
+ * fueron, que es el mismo problema con otra cara.
+ */
+export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame = false }) {
   const groups = buildAllDataLinkGroups(state);
   const jumpCount = groups.reduce((sum, group) => sum + group.links.length, 0);
 
@@ -66,12 +82,14 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange }) {
           <p className="tower-eyebrow">Herramientas · torre</p>
           <h1>Ajustes</h1>
         </div>
-        <p className="sub tower-brief">Apariencia y catálogo de Conexiones</p>
+        {/* Dentro del marco la apariencia ya no se toca aquí: el pie de la
+            cabecera no puede seguir prometiéndola. */}
+        <p className="sub tower-brief">{inFrame ? "Catálogo de Conexiones" : "Apariencia y catálogo de Conexiones"}</p>
       </header>
       <p className="sub">
         <a href="#/mas">Sincronizar móvil y computadora →</a>
       </p>
-      <Views/>
+      {inFrame ? null : <Views/>}
       <CycleLog state={state} save={save}/>
 
       <section className="ops-strip ops-strip-compact" aria-label="Estado de conexiones">
@@ -92,6 +110,22 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange }) {
         </article>
       </section>
 
+      {inFrame ? (
+        <section className="panel ajustes-fuera-del-marco" aria-labelledby="ajustes-fuera-heading">
+          <h2 id="ajustes-fuera-heading">Apariencia y distribución: en el panel completo</h2>
+          <p className="hint">
+            Las paletas de color, el ancho del menú y las vistas guardadas son del panel completo:
+            cambian su menú lateral y su rejilla, que aquí no están. Este diseño lleva sus propios
+            colores, así que tocarlos desde aquí no cambiaría nada de lo que ves.
+          </p>
+          <p>
+            <a className="button ghost" href="#/ajustes" data-salir-del-marco="">
+              Abrir Ajustes en el panel completo →
+            </a>
+          </p>
+        </section>
+      ) : (
+      <>
       <section className="workspace-settings panel" aria-labelledby="workspace-settings-heading">
         <h2 id="workspace-settings-heading">Distribución del espacio</h2>
         <div className="workspace-setting-row">
@@ -199,6 +233,8 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange }) {
           ))}
         </div>
       </section>
+      </>
+      )}
 
       <h2>Conexiones</h2>
       <p className="hint">
