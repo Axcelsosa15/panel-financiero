@@ -280,6 +280,28 @@ try {
   await p.getByRole("heading", { name: "Herramientas", exact: true, level: 1 }).waitFor();
   await p.screenshot({ path: "qa-screenshots/44-simple-herramientas.png", fullPage: true });
 
+  // Las pestañas viejas: cada panel es una tarjeta y sus funciones siguen ahí.
+  const viejas = [
+    ["/plan/movimientos", "movimientos"], ["/plan/pasivos", "pasivos"], ["/plan/cheque", "cheque"],
+    ["/metas/anual", "anual"], ["/patrimonio", "cuentas"], ["/patrimonio/balance", "balance"],
+    ["/patrimonio/capital", "capital"], ["/patrimonio/fondeo", "fondeo"],
+  ];
+  for (const [route, name] of viejas) {
+    await p.goto(`${base}${route}`);
+    await p.locator(".s-legacy .pw-panel").first().waitFor();
+    const look = await p.evaluate(() => {
+      const frame = getComputedStyle(document.querySelector(".s-legacy"));
+      const panel = getComputedStyle(document.querySelector(".s-legacy .pw-panel"));
+      return { frame: frame.backgroundColor, panel: panel.backgroundColor, radius: panel.borderTopLeftRadius };
+    });
+    assert.equal(look.frame, "rgba(0, 0, 0, 0)", `${route}: sin marco blanco alrededor`);
+    assert.equal(look.panel, "rgb(255, 255, 255)", `${route}: panel en tarjeta`);
+    assert.equal(look.radius, "16px", `${route}: tarjeta redondeada`);
+    assert.ok(await p.getByRole("button", { name: "Personalizar layout" }).first().isVisible(), `${route}: los paneles se siguen moviendo`);
+    await noOverflow(p, route);
+    await p.screenshot({ path: `qa-screenshots/50-vieja-${name}.png`, fullPage: true });
+  }
+
   // El panel completo sigue en #/panorama.
   await p.goto(`${base}/panorama`);
   await p.getByRole("heading", { name: "Panorama", exact: true }).waitFor();
@@ -296,6 +318,11 @@ try {
     await m.goto(`${base}${route}`);
     await m.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
     await noOverflow(m, route);
+  }
+  for (const route of ["/plan/movimientos", "/plan/cheque", "/patrimonio/balance"]) {
+    await m.goto(`${base}${route}`);
+    await m.locator(".s-legacy .pw-panel").first().waitFor();
+    await m.screenshot({ path: `qa-screenshots/51-vieja-movil${route.replaceAll("/", "-")}.png`, fullPage: true });
   }
   await m.goto(`${base}/hoy`);
   await m.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();

@@ -1154,3 +1154,182 @@
   .s-week-legend { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .s-week-foot { text-align: left; }
 }
+
+/* ── Pestañas viejas con el diseño nuevo ─────────────────────────────────
+   Movimientos, Pasivos, Cheque, Anual y Patrimonio (Cuentas, Balance,
+   Capital, Fondeo) siguen siendo las mismas páginas, con todas sus funciones
+   y sus paneles movibles. Aquí solo cambian de piel: cada panel pasa a ser una
+   tarjeta, las cifras van en fichas, las tablas y los botones usan la paleta
+   nueva. Las piezas que viven dentro de una página nueva (.s-legacy-inline)
+   quedan igual. */
+.simple .s-legacy:not(.s-legacy-inline) {
+  --muted: var(--s-muted);
+  --blue: var(--s-green-2);
+  --blue-deep: var(--s-green);
+  --blue-bright: var(--s-green-2);
+  --line: var(--s-line);
+  --line-soft: #eef0ea;
+  --font-display: inherit;
+  --ds-elevation: var(--s-shadow-1);
+}
+/* Solo las páginas con paneles pierden el marco blanco: cada panel ya es su
+   propia tarjeta. Las demás siguen dentro de su tarjeta de siempre. */
+.simple .s-legacy:not(.s-legacy-inline):has(.pw-workspace) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 2px;
+  overflow-x: auto;
+}
+.simple .s-legacy:not(.s-legacy-inline):has(.pw-workspace) > main { padding: 0; max-width: none; margin: 0; }
+
+/* Encabezado de la página: título y nota corta, sin raya ni caja. */
+.simple .s-legacy .tower-head { border: 0; padding: 0; margin: 0 0 14px; gap: 2px; }
+.simple .s-legacy .tower-head h1 { font-size: 1.35rem; font-weight: 750; letter-spacing: -0.015em; margin: 0; color: var(--s-ink); }
+.simple .s-legacy .tower-head .sub,
+.simple .s-legacy .tower-head .tower-brief { margin: 0; color: var(--s-muted); font-size: 0.92rem; max-width: none; }
+.simple .s-legacy .tower-head a { color: var(--s-green-2); font-weight: 600; }
+
+/* La barra de distribución de paneles: pequeña y a un lado. */
+.simple .s-legacy .pw-workspace { margin-block: 0; }
+.simple .s-legacy .pw-toolbar { justify-content: flex-end; margin-bottom: 10px; }
+.simple .s-legacy .pw-label { display: none; }
+.simple .s-legacy .pw-actions { gap: 6px; }
+.simple .s-legacy .pw-actions .edit,
+.simple .s-legacy .pw-actions button { min-height: 34px; padding: 4px 12px; font-size: 0.85rem; border-radius: 999px; }
+.simple .s-legacy .workspace-button { background: #fff; color: var(--s-ink); border: 1px solid var(--s-line); font-weight: 600; }
+.simple .s-legacy .workspace-button[aria-expanded="true"] { background: var(--s-lime); border-color: var(--s-lime-ink); color: var(--s-lime-ink); }
+
+/* Cada panel es una tarjeta. */
+.simple .s-legacy .pw-grid { gap: 16px; }
+.simple .s-legacy .pw-panel {
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius);
+  box-shadow: var(--s-shadow-1);
+  padding: 18px 20px;
+}
+.simple .s-legacy .pw-panel.is-configuring { padding: 12px 14px 26px; }
+.simple .s-legacy .pw-content h2,
+.simple .s-legacy .pay-box > h2,
+.simple .s-legacy .pay-box h2:first-child {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--s-ink);
+  letter-spacing: -0.01em;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+}
+.simple .s-legacy .pw-content h2:not(:first-child) { margin-top: 18px; }
+.simple .s-legacy h3 { color: var(--s-ink); }
+.simple .s-legacy .hint,
+.simple .s-legacy .sub { color: var(--s-muted); }
+
+/* Lo que va fuera de los paneles (revisión, selector de mes) también va en tarjeta. */
+.simple .s-legacy > main > .pay-box,
+.simple .s-legacy > main > section.pay-box {
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius);
+  box-shadow: var(--s-shadow-1);
+  padding: 16px 20px;
+  margin: 0 0 16px;
+}
+.simple .s-legacy > main > .month-row { margin: 0 0 14px; }
+
+/* Cifras: fichas suaves, la cifra grande y la etiqueta arriba. */
+.simple .s-legacy .ops-strip { gap: 10px; border: 0; background: transparent; padding: 0; }
+.simple .s-legacy .ops-cell,
+.simple .s-legacy .kpi {
+  background: #fafbf7;
+  border: 1px solid var(--s-line);
+  border-radius: 14px;
+  box-shadow: none;
+  padding: 12px 14px;
+}
+.simple .s-legacy .ops-label,
+.simple .s-legacy .kpi .label { color: var(--s-muted); font-size: 0.8rem; font-weight: 600; }
+.simple .s-legacy .ops-value,
+.simple .s-legacy .kpi .value { color: var(--s-ink); font-weight: 750; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.simple .s-legacy .ops-meta { color: var(--s-muted); font-size: 0.8rem; }
+.simple .s-legacy .ops-good { background: var(--s-good-bg); border-color: #cfe3d3; }
+.simple .s-legacy .ops-good .ops-value { color: var(--s-good); }
+.simple .s-legacy .ops-warn { background: var(--s-warn-bg); border-color: #f1dcbc; }
+.simple .s-legacy .ops-warn .ops-value { color: var(--s-bad); }
+
+/* Semáforo: chips redondos. */
+.simple .s-legacy .traffic-board { gap: 6px; border: 0; padding: 0; background: transparent; margin-top: 12px; }
+.simple .s-legacy .traffic-chip {
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--s-ink);
+  padding: 4px 12px;
+  font-size: 0.82rem;
+}
+.simple .s-legacy .traffic-ok { background: var(--s-good-bg); border-color: #cfe3d3; color: var(--s-good); }
+.simple .s-legacy .traffic-warn { background: var(--s-warn-bg); border-color: #f1dcbc; color: var(--s-warn); }
+.simple .s-legacy .traffic-warning,
+.simple .s-legacy .traffic-bad,
+.simple .s-legacy .traffic-danger { background: var(--s-bad-bg); border-color: #f0c9c5; color: var(--s-bad); }
+
+/* Tablas: encabezado discreto, filas con raya fina, cifras alineadas. */
+.simple .s-legacy .table-wrap { border: 1px solid var(--s-line); border-radius: 12px; background: #fff; }
+.simple .s-legacy table { font-variant-numeric: tabular-nums; }
+.simple .s-legacy th {
+  background: #f6f7f2;
+  color: var(--s-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--s-line);
+}
+.simple .s-legacy td { padding: 8px 10px; border-top: 1px solid #eef0ea; }
+.simple .s-legacy tbody tr:hover td { background: #fafbf7; }
+.simple .s-legacy td a { color: var(--s-green-2); font-weight: 600; text-decoration: none; }
+.simple .s-legacy td a:hover { text-decoration: underline; }
+
+/* Botones y campos con la forma del diseño nuevo. */
+.simple .s-legacy button:not(.ghost):not(.workspace-button):not(.pw-resize):not(.danger),
+.simple .s-legacy .button:not(.ghost) {
+  background: var(--s-green);
+  border-color: var(--s-green);
+  color: #fff;
+  border-radius: 999px;
+  font-weight: 650;
+}
+.simple .s-legacy button:not(.ghost):not(.workspace-button):not(.pw-resize):not(.danger):hover,
+.simple .s-legacy .button:not(.ghost):hover { background: var(--s-green-2); }
+.simple .s-legacy button.ghost,
+.simple .s-legacy .button.ghost {
+  background: #fff;
+  border: 1px solid var(--s-line);
+  color: var(--s-ink);
+  border-radius: 999px;
+  font-weight: 600;
+}
+.simple .s-legacy button.ghost:hover,
+.simple .s-legacy .button.ghost:hover { border-color: var(--s-green-2); }
+.simple .s-legacy button.danger { border-radius: 999px; }
+.simple .s-legacy .edit,
+.simple .s-legacy input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.simple .s-legacy select,
+.simple .s-legacy textarea { border-radius: 10px; border-color: var(--s-line); }
+.simple .s-legacy .edit:focus,
+.simple .s-legacy input:focus,
+.simple .s-legacy select:focus { outline: 3px solid var(--s-lime); border-color: var(--s-green-2); }
+
+/* Gráficas y cajas sueltas: sin marco doble dentro de la tarjeta. */
+.simple .s-legacy .pw-content .chart-card,
+.simple .s-legacy .pw-content .panel,
+.simple .s-legacy .pw-content .pay-box { border-radius: 12px; border-color: var(--s-line); box-shadow: none; }
+.simple .s-legacy .pw-content > .pay-box:only-child { border: 0; padding: 0; background: transparent; }
+
+@media (max-width: 760px) {
+  .simple .s-legacy .pw-panel { padding: 14px; border-radius: 14px; }
+  .simple .s-legacy .tower-head h1 { font-size: 1.2rem; }
+  .simple .s-legacy .pw-toolbar { justify-content: flex-start; }
+}
