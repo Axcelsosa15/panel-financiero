@@ -1,0 +1,183 @@
+/* Keep the creditor list and its editable detail in one visual surface. */
+.deudas-tower .tower-head, .credit-title, .credit-create {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.deudas-tower .tower-head { margin-bottom: 0; padding-bottom: 8px; border: 0; }
+.deudas-tower .tower-head a { font-size: .9rem; font-weight: 600; }
+.deudas-tower .pw-label { display: none; }
+.deudas-tower .pw-toolbar { justify-content: flex-end; }
+.deudas-tower .pw-panel:not([data-panel="metrics"]) .pw-content,
+.deudas-tower .liability-stats {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.deudas-tower .pw-panel:not([data-panel="metrics"]) .pw-content { padding: clamp(10px, 1.35vw, 18px); }
+.deudas-tower .pw-content h2 { border: 0; padding: 0; margin: 0; font-size: 1.12rem; }
+.deudas-tower .liability-stats, .credit-facts, .credit-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  margin: 0;
+  text-align: left;
+}
+.liability-stats div { padding: 14px 16px; }
+.liability-stats div + div { border-left: 1px solid var(--border); }
+.liability-stats dt, .credit-facts dt, .credit-fields label {
+  color: var(--text-secondary);
+  font-size: .86rem;
+  font-weight: 600;
+}
+.liability-stats dd, .credit-facts dd {
+  margin: 3px 0 0;
+  font-weight: 650;
+  font-size: clamp(1.05rem, 2.1cqi, 1.5rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.liability-stats div:first-child dd { color: var(--primary); }
+.credit-title h2 span { color: var(--text-secondary); font-size: .9rem; padding-left: 4px; }
+.credit-create { padding: 12px 0; }
+.credit-create .edit { flex: 1 1 170px; min-width: 0; }
+.deudas-tower .tw-workspace { margin: 14px 0 0; }
+.deudas-tower .tw-toolbar { margin-bottom: 12px; }
+.deudas-tower [data-table-id="creditors"] .tw-scroll { border-radius: 9px; margin: 0; }
+.deudas-tower .credit-row td { padding: 6px; font-variant-numeric: tabular-nums; }
+.deudas-tower .credit-row td .edit {
+  min-width: 0;
+  width: 100%;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-primary);
+}
+.deudas-tower .credit-row td .edit:is(:hover,:focus),
+.deudas-tower .credit-row.expanded td .edit,
+.is-editing .deudas-tower .credit-row td .edit {
+  border-color: var(--border);
+  background: var(--editable);
+  color: var(--editable-text);
+}
+.credit-name { display: flex; align-items: center; gap: 3px; }
+.credit-name .edit { flex: 1; font-weight: 650; }
+.deudas-tower .credit-toggle.ghost {
+  padding: 0;
+  width: 32px;
+  min-width: 32px;
+  border: 0;
+  background: var(--primary-subtle);
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.credit-chevron { display: inline-block; font-size: 1.4rem; line-height: 1; }
+.credit-toggle[aria-expanded="true"] .credit-chevron { transform: rotate(90deg); }
+.deudas-tower .credit-mobile { display: none; }
+.deudas-tower .credit-row td[data-col="actions"] button { font-size: .83rem; padding: 5px; white-space: normal; }
+.deudas-tower .credit-row.expanded td, .deudas-tower .credit-extra td:first-child {
+  background: var(--surface-secondary);
+}
+.deudas-tower .credit-extra td:first-child { position: static; padding: 0; white-space: normal; }
+.credit-detail {
+  position: sticky;
+  left: 0;
+  width: min(100%, calc(100cqi - 18px));
+  box-sizing: border-box;
+  padding: 16px;
+  text-align: left;
+  container-type: inline-size;
+}
+.credit-facts, .credit-fields { gap: 12px; }
+.credit-facts dd { font-size: .96rem; }
+.credit-fields label { display: grid; gap: 4px; min-width: 0; }
+.deudas-tower .credit-fields .edit { width: 100%; min-width: 0; }
+.credit-notes { grid-column: 1 / -1; }
+.credit-detail h3 { margin: 16px 0 10px; font-size: 1rem; }
+.credit-alert { background: var(--warning-bg); color: var(--warning); padding: 8px; border-radius: 6px; }
+.credit-detail .danger { margin-top: 14px; }
+.deudas-tower [data-panel="strategy"] .ops-strip { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.deudas-tower [data-panel="strategy"] .ops-cell { min-height: 0; padding: 10px; }
+.deudas-tower [data-panel="payments"] .hint, .deudas-tower [data-panel="strategy"] .hint { margin: 8px 0 12px; }
+@container pw-panel (max-width: 660px) {
+  .deudas-tower .liability-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .liability-stats div { padding: 10px; }
+  .liability-stats div:nth-child(3) { border-left: 0; }
+  .liability-stats div:nth-child(n+3) { border-top: 1px solid var(--border); }
+  .credit-title button, .credit-create :is(button,input) { min-height: 44px; }
+}
+@container (max-width: 680px) {
+  .deudas-tower [data-table-id="creditors"] .tw-scroll { border: 1px solid var(--border); }
+  .deudas-tower [data-table-id="creditors"] tbody { gap: 0; }
+  .deudas-tower [data-table-id="creditors"] tbody tr {
+    border: none;
+    border-radius: 0;
+    padding: 10px;
+  }
+  .deudas-tower [data-table-id="creditors"] tbody tr + tr { border-top: 1px solid var(--border); }
+  .deudas-tower .tw-table tbody tr.credit-row:not(.expanded) td:not([data-col="name"]),
+  .deudas-tower .tw-table tbody tr.credit-row:not(.expanded) .credit-name .edit,
+  .deudas-tower .tw-table tbody tr.credit-row td[data-col="name"]::before { display: none; }
+  .credit-name { flex-direction: column; align-items: stretch; gap: 8px; }
+  .deudas-tower .credit-toggle.ghost {
+    display: grid;
+    grid-template-columns: 16px minmax(0,1fr) auto;
+    gap: 6px;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    color: var(--text-primary);
+  }
+  .credit-chevron { color: var(--primary); }
+  .deudas-tower .credit-mobile { display: block; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .credit-mobile small { display: block; color: var(--text-secondary); font-size: .8rem; font-weight: 500; }
+  .credit-toggle > strong { text-align: right; max-width: 10ch; }
+  .deudas-tower .tw-table .credit-row .edit, .deudas-tower .credit-fields .edit { font-size: 16px; min-height: 44px; }
+  .deudas-tower .tw-table tbody tr.credit-extra { background: var(--surface-secondary); }
+  .deudas-tower .credit-detail { position: static; padding: 0; width: 100%; }
+  .deudas-tower .credit-extra td::before { display: none; }
+  .deudas-tower [data-table-id="creditors"] .tw-table tbody tr.table-total { font-size: .9rem; }
+}
+@container (max-width: 610px) {
+  .credit-fields, .credit-facts { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .credit-fields label:has(input[type="date"]) { grid-column: 1/-1; }
+}
+@media (max-width: 700px) {
+  .deudas-tower .pw-actions { width: 100%; }
+  .deudas-tower .pw-actions .pw-jump { flex: 1; width: 0; min-width: 90px; min-height: 44px; }
+  .deudas-tower .pw-actions .workspace-button { font-size: .85rem; padding-inline: 8px; }
+}
+.deudas-tower .credit-filters { display: none; }
+.deudas-tower .credit-row td:is([data-col="balance"],[data-col="min"],[data-col="apr"]) input { text-align: right; }
+.deudas-tower .credit-row td[data-col="day"] input { text-align: center; }
+.deudas-tower .credit-row td .edit { padding-inline: 5px; }
+@container (max-width: 680px) {
+  .deudas-tower [data-table-id="creditors"] .tw-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 6px;
+  }
+  .deudas-tower [data-table-id="creditors"] .tw-toolbar-fields { display: contents; }
+  .deudas-tower [data-table-id="creditors"] .tw-toolbar .edit { grid-column: 1/-1; width: 100%; min-height: 44px; }
+  .deudas-tower [data-table-id="creditors"] .tw-toolbar .credit-fold { display: none; }
+  .deudas-tower .credit-filters, .deudas-tower [data-table-id="creditors"] .tw-configure {
+    display: flex;
+    grid-row: 2;
+    min-height: 44px;
+    justify-content: center;
+    font-size: .85rem;
+    padding: 6px 9px;
+  }
+  .deudas-tower .tw-table tbody tr.credit-row.expanded { background: var(--surface-secondary); }
+  .deudas-tower .credit-mobile .caution-text { color: var(--warning); }
+  .deudas-tower .tw-table tbody tr.credit-row.expanded td:not([data-pin]) { text-align: left; }
+  .deudas-tower .credit-row .deudas-dinero-atrasado { align-items: stretch; }
+}
+
+.deudas-tower .credit-row .edit { scroll-margin-top: calc(var(--shell-offset) + 55px); }
+@container (max-width: 680px) {
+  .deudas-tower [data-table-id="creditors"] .tw-table tbody tr.table-total td.num { text-align: left; }
+  .deudas-tower [data-table-id="creditors"] .tw-table tbody tr.table-total .deudas-dinero-atrasado { align-items: flex-start; }
+}
