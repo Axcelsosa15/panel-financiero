@@ -90,10 +90,11 @@ export default function PagarButton({ debt, state, save }) {
         >
           <div className="fab-sheet pago-sheet" role="dialog" aria-modal="true" aria-label={`Pago de ${debt.name}`}>
             <div className="fab-sheet-head">
-              <h2>Pagar {debt.name}</h2>
+              <h2>Pagar</h2>
               <button type="button" className="ghost" onClick={() => setOpen(false)}>Cerrar</button>
             </div>
             <p className="sub">
+              <strong>{debt.name}</strong>{" · "}
               {debt.overdue && Number(debt.overdueAmount) > 0
                 ? `Atrasado ${money(debt.overdueAmount)}`
                 : `Mínimo ${debt.minPayment == null ? "sin definir" : money(debt.minPayment)}`}
