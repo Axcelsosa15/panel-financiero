@@ -11,15 +11,30 @@
   }
 
   /* Zonas de toque cómodas (al menos 40px) sin cambiar el diseño de escritorio. */
-  .brand { min-width: 40px; min-height: 40px; }
-  .shell-month { display: inline-flex; align-items: center; min-height: 40px; }
+  /* En la cabecera se agranda el área de toque con relleno y margen negativo, sin hacerla más alta. */
+  .brand { padding: 6px; margin: -6px; }
+  .shell-month {
+    display: inline-block;
+    padding-block: 11px;
+    margin-block: -11px;
+    border-bottom: 0;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--blue) 35%, transparent);
+    text-underline-offset: 3px;
+  }
   :where(main, .s-main) summary { padding-block: 9px; }
   .conexiones-open { display: inline-flex; align-items: center; min-height: 40px; padding-inline: 8px; }
   .fm-period-nav button { min-width: 44px; }
+  .fm-page button.fm-small { min-height: 36px; }
+  .etapas-criteria a, .etapas-stage-action a { display: inline-flex; align-items: center; min-height: 40px; padding-inline: 6px; }
+  .ayuda-file { min-height: 40px; padding-block: 8px; }
+  input[type="range"] { min-height: 32px; }
+  .token-tweak input[type="color"] { min-height: 36px; min-width: 36px; }
 
   /* Enlaces dentro de una línea de texto: se agranda el área que se toca, no el espacio que ocupan. */
   :where(main, .s-main) a:not([class]),
   .tw-transaction-link,
+  .next-action-link,
   .s-link {
     padding-block: 10px;
   }
@@ -32,7 +47,16 @@
   .simple .s-foot { flex-wrap: wrap; gap: 0 14px; }
   .simple .s-foot a { display: inline-flex; align-items: center; min-height: 44px; }
   .simple .s-flows-bottom a { min-height: 44px; align-content: center; }
+  .simple a.s-tag { min-height: 34px; padding-inline: 12px; }
+
+  /* Filas de Mes en el modo simple: el monto no le quita el ancho al nombre ni a la fecha. */
+  .simple .s-mrow-main { grid-template-columns: 24px minmax(0, 1fr) minmax(104px, 38%); }
+  .simple .s-mrow input, .simple .s-mrow-amount { min-width: 0; }
+
+  /* Nombres largos (por ejemplo, de deudas) se leen completos en vez de cortarse con «…». */
+  .simple .s-list-main strong { white-space: normal; overflow-wrap: anywhere; }
 
   /* Fechas y notas de la gráfica de liquidez: legibles en pantalla chica. */
   .lt-chart-dates, .lt-chart-legend, .lt-chart-scale, .lt-day-labels { font-size: .75rem; }
+  .fm-day-count, .fm-friday { font-size: .7rem; }
 }

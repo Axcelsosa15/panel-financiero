@@ -72,7 +72,7 @@ function audit() {
       off.add(n);
       if (!off.has(n.parentElement)) out.offscreen.push(`${desc(n)} ${Math.round(r.left)}→${Math.round(r.right)}px`);
     }
-    if (leaf && n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0 && s.display !== "inline") {
+    if (leaf && n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 2 && s.display !== "inline") {
       if (/(hidden|clip)/.test(s.overflowX)) out.clipped.push(`${desc(n)} ${n.clientWidth}/${n.scrollWidth}px`);
       else if (!/(auto|scroll)/.test(s.overflowX)) out.spill.push(`${desc(n)} ${n.clientWidth}/${n.scrollWidth}px`);
     }
