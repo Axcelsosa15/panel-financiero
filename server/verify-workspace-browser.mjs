@@ -9,7 +9,7 @@ const base = "http://127.0.0.1:4173/panel-financiero/";
 const model = seedToModel(initialData());
 model.accounts.push({ id: 101, name: "Cuenta de prueba", kind: "banco", openingBalance: 450, sortOrder: 1 });
 const key = "panel-financiero-model-v1";
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 await mkdir("qa-screenshots", { recursive: true });
 
 async function openPage(width, height) {
