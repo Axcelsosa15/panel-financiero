@@ -33,6 +33,7 @@ let again = false;
 let pushTimer = null;
 let pollTimer = null;
 let wired = false;
+let authWired = false;
 
 function setStatus(patch) {
   status = { ...status, ...patch };
@@ -98,6 +99,7 @@ async function getClient() {
   const cacheKey = `${config.url}|${config.key}`;
   if (client && clientConfigKey === cacheKey) return client;
   const { createClient } = await import("@supabase/supabase-js");
+  authWired = false;
   client = createClient(config.url, config.key, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: AUTH_KEY },
   });
@@ -183,6 +185,25 @@ function authMessage(error) {
 }
 
 /* ---------- sincronizar ---------- */
+
+function isNetworkError(error) {
+  const text = String(error?.message || error || "");
+  return /failed to fetch|networkerror|load failed|network request failed/i.test(text);
+}
+
+/** Lo que dice Supabase, en palabras que dicen qué hacer. */
+export function syncErrorMessage(error) {
+  const code = String(error?.code || "");
+  const text = String(error?.message || "");
+  if (code === "42P01" || code === "PGRST205" || /panel_state/.test(text) && /does not exist|could not find/i.test(text)) {
+    return "Falta la tabla en Supabase: corre supabase/schema.sql en el SQL Editor de tu proyecto.";
+  }
+  if (code === "42501" || /row-level security/i.test(text)) {
+    return "Supabase no dejó guardar: revisa que corriste completo supabase/schema.sql (las reglas de acceso).";
+  }
+  if (/jwt|refresh token|not authenticated/i.test(text)) return "Tu sesión venció. Sal y vuelve a entrar.";
+  return text || "No se pudo sincronizar.";
+}
 
 async function fetchRow(supabase) {
   const { data, error } = await supabase.from(TABLE).select("rev, model, updated_at, device").eq("user_id", userId).maybeSingle();
@@ -275,7 +296,8 @@ export async function syncNow() {
     if (result === "ok") setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "", choice: null });
     else if (result === "retry") setStatus({ state: "error", message: "La nube cambió varias veces seguidas. Vuelve a intentar." });
   } catch (error) {
-    setStatus({ state: "error", message: error?.message || "No se pudo sincronizar." });
+    if (isNetworkError(error)) setStatus({ state: "offline", message: "Sin conexión con Supabase. Lo que anotes se sube al volver." });
+    else setStatus({ state: "error", message: syncErrorMessage(error) });
   } finally {
     running = false;
     if (again) {
@@ -308,7 +330,18 @@ export async function resolveFirstLink(choice) {
 
 function schedulePush(delay = 1500) {
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => syncNow(), delay);
+  pushTimer = setTimeout(() => {
+    pushTimer = null;
+    syncNow();
+  }, delay);
+}
+
+/** Al cerrar o esconder la app (muy común en el móvil), sube ya lo pendiente. */
+function flushPending() {
+  if (!pushTimer) return;
+  clearTimeout(pushTimer);
+  pushTimer = null;
+  syncNow();
 }
 
 function onLocalWrite() {
@@ -324,7 +357,9 @@ function wire() {
   setPersistListener(onLocalWrite);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") syncNow();
+    else flushPending();
   });
+  window.addEventListener("pagehide", flushPending);
   window.addEventListener("online", () => syncNow());
   window.addEventListener("focus", () => syncNow());
   pollTimer = setInterval(() => {
@@ -345,6 +380,16 @@ export async function start() {
   } catch {
     setStatus({ state: "error", message: "No se pudo cargar Supabase." });
     return;
+  }
+  if (!authWired) {
+    authWired = true;
+    supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT" && userId) {
+        userId = null;
+        setIdFloor(null);
+        setStatus({ state: "signed-out", email: "", message: "Tu sesión se cerró. Entra otra vez para seguir sincronizando.", choice: null });
+      }
+    });
   }
   const { data } = await supabase.auth.getSession();
   const session = data?.session;

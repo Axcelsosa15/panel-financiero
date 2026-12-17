@@ -16,10 +16,10 @@ export function monthForDate(state, iso) {
 
 /** Construye el movimiento que guarda el gasto rápido. Sin categoría va a Pendientes. */
 export function quickTxnBody(state, { amount, category, notes, date }) {
-  const month = monthForDate(state, date);
-  if (!month) return { error: "No hay un mes creado para esa fecha. Créalo en el panel completo (Mes)." };
   const value = Number(String(amount).replace(",", "."));
   if (!Number.isFinite(value) || value <= 0) return { error: "Pon un monto mayor que cero" };
+  const month = monthForDate(state, date);
+  if (!month) return { error: "No hay un mes creado para esa fecha.", missingMonth: true };
   return {
     body: {
       monthId: month.id,
@@ -31,6 +31,26 @@ export function quickTxnBody(state, { amount, category, notes, date }) {
       notes: notes?.trim() || null,
     },
   };
+}
+
+/**
+ * Crea el mes del plan que falte para cada fecha (por ejemplo, el primer gasto
+ * de enero) y devuelve el estado nuevo. Así anotar nunca se traba por un mes
+ * que nadie creó todavía.
+ */
+export async function ensurePlanMonths(state, dates) {
+  let current = state;
+  const done = new Set();
+  for (const iso of dates) {
+    if (monthForDate(current, iso)) continue;
+    const date = parseIso(iso);
+    const year = date.getFullYear();
+    const month = date.getMonth() + 1;
+    if (done.has(`${year}-${month}`)) continue;
+    done.add(`${year}-${month}`);
+    current = await api.createMonth({ year, month, kind: "plan" });
+  }
+  return current;
 }
 
 /**
@@ -69,14 +89,21 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
   const submit = async (event) => {
     event?.preventDefault();
     if (busy) return;
-    const { body, error } = quickTxnBody(state, { amount, category, notes, date });
-    if (error) {
-      setProblem(error);
+    const check = quickTxnBody(state, { amount, category, notes, date });
+    if (check.error && !check.missingMonth) {
+      setProblem(check.error);
       return;
     }
     setBusy(true);
     try {
-      await save(() => api.createTxn(body));
+      let body = check.body;
+      await save(async () => {
+        const fresh = await ensurePlanMonths(state, [date]);
+        const built = quickTxnBody(fresh, { amount, category, notes, date });
+        if (built.error) throw new Error(built.error);
+        body = built.body;
+        return api.createTxn(body);
+      });
       setMessage(`Guardado: ${money(body.amount, { cents: !Number.isInteger(body.amount) })}${body.name ? ` en ${body.name}` : " · pendiente de categoría"}.`);
       setAmount("");
       setNotes("");
