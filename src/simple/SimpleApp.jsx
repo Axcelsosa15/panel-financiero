@@ -10,7 +10,9 @@ import { DiaPlan, SemanaPlan } from "./SemanaDia.jsx";
 import Organizar from "./Organizar";
 import PresupuestoCompleto from "./PresupuestoCompleto";
 import Rutina from "./Rutina";
-import { classicHref, simpleConexiones, toSimpleHref } from "./links.js";
+import { classicHref, simpleConexiones } from "./links.js";
+import { frameHref } from "./frameLinks.js";
+import { useFrameLinks } from "./useFrameLinks.js";
 import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import { longDate } from "./simpleModel.js";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
@@ -47,6 +49,12 @@ export default function SimpleApp({
   const syncText = syncLabel(sync);
   const [sheetOpen, setSheetOpen] = useState(false);
   const tabsRef = useRef(null);
+  // Los enlaces de toda pieza vieja del marco (la página envuelta y las
+  // incrustadas dentro de páginas nuevas, como el calendario de Mes) se
+  // reescriben a su pestaña nueva AL PINTAR, no al pulsar: así ⌘+clic, clic
+  // central y «abrir en pestaña nueva» tampoco expulsan al panel clásico.
+  // Va en la raíz del marco porque las piezas incrustadas no tenían red alguna.
+  const frameRef = useRef(null);
 
   useEffect(() => {
     setSheetOpen(false);
@@ -58,6 +66,8 @@ export default function SimpleApp({
     active?.scrollIntoView?.({ block: "nearest", inline: "center" });
   }, [route]);
 
+  useFrameLinks(frameRef, route);
+
   const flow = current?.flow || null;
   const onMas = current?.page === "mas";
   const Page = flow ? PAGES[flow.id] : null;
@@ -68,17 +78,16 @@ export default function SimpleApp({
 
   const conexiones = state ? simpleConexiones(current, state, route) : [];
 
-  /** Los enlaces de una página vieja dentro del marco abren su pestaña nueva, no el panel completo. */
+  /**
+   * Red de seguridad por si un enlace se pinta antes de que lo reescriba
+   * `useFrameLinks` (navegador sin MutationObserver). Con el href ya corregido
+   * esto no hace nada: `frameHref` devuelve null cuando no hay que tocarlo.
+   */
   function keepInFrame(event) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest?.("a[href^='#/']");
-    if (!link || link.target) return;
-    // Un enlace que lleva al panel completo a propósito (el de Ajustes) no se
-    // traduce: traducirlo lo devolvería a la pestaña desde la que se pulsó.
-    if (link.dataset?.salirDelMarco != null) return;
-    const href = link.getAttribute("href");
-    const mapped = toSimpleHref(href);
-    if (mapped === href) return;
+    const mapped = frameHref(link);
+    if (!mapped) return;
     event.preventDefault();
     window.location.hash = mapped.slice(1);
   }
@@ -98,7 +107,7 @@ export default function SimpleApp({
     body = state ? <PresupuestoCompleto key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
   } else if (current?.legacy) {
     body = (
-      <div className="s-legacy" onClick={keepInFrame}>
+      <div className="s-legacy">
         {current.full ? (
           <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
         ) : null}
@@ -109,7 +118,7 @@ export default function SimpleApp({
   else if (Page) body = <Page tab={current.tab.id} state={state} save={save} />;
 
   return (
-    <div className="simple">
+    <div className="simple" ref={frameRef} onClick={keepInFrame}>
       <header className="s-top">
         <div className="s-top-inner">
           <a className="s-logo" href={hrefOf("/hoy")} aria-label="Inicio: Hoy">P.</a>
@@ -203,7 +212,7 @@ export default function SimpleApp({
         <footer className="s-foot">
           <a href={hrefOf("/rutina")} aria-current={current?.tab?.id === "rutina" ? "page" : undefined}>Tu rutina</a>
           <span aria-hidden="true">·</span>
-          <a href={classicHref(current)} title="Sale del diseño nuevo y abre esta misma página en el panel completo, con su menú lateral">Panel completo →</a>
+          <a href={classicHref(current)} data-salir-del-marco="" title="Sale del diseño nuevo y abre esta misma página en el panel completo, con su menú lateral">Panel completo →</a>
           {syncText ? (
             <>
               <span aria-hidden="true">·</span>

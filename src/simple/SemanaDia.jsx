@@ -398,7 +398,7 @@ export function SemanaPlan({ state, save, route }) {
       />
 
       <p className="s-muted s-week-foot">
-        <a className="s-link" href={`#/mes/${current.id}/semana/${weekNum}`}>Vista clásica con paneles movibles →</a>
+        <a className="s-link" href={`#/mes/${current.id}/semana/${weekNum}`} data-salir-del-marco="">Vista clásica con paneles movibles →</a>
       </p>
     </div>
   );
@@ -492,7 +492,7 @@ export function DiaPlan({ state, save, route }) {
       />
 
       <p className="s-muted s-week-foot">
-        <a className="s-link" href={`#/mes/${current.id}/dia/${day}`}>Vista clásica con paneles movibles →</a>
+        <a className="s-link" href={`#/mes/${current.id}/dia/${day}`} data-salir-del-marco="">Vista clásica con paneles movibles →</a>
       </p>
     </div>
   );

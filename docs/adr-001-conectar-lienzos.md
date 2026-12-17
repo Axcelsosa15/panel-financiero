@@ -1,6 +1,7 @@
 # ADR-001: Un solo registro de lienzos para conectar todas las pantallas
 
-**Estado:** Propuesto
+**Estado:** Decidido — **Opción B** (17 dic 2026). La Opción A queda documentada aquí para
+cuando el coste por cambio vuelva a doler.
 **Fecha:** 17 dic 2026
 **Decide:** Axcel
 **Alcance:** `src/navGroups.js`, `src/simple/routes.js`, `src/dataLinks.js`, `src/simple/links.js`, `src/commandItems.js`, `src/App.jsx`, `src/simple/SimpleApp.jsx`
@@ -62,7 +63,19 @@ es que esté roto: es el coste por cambio y la fuga del marco.
 
 ---
 
-## Decisión
+## Decisión tomada
+
+**Opción B: tapar la fuga, conservar los dos marcos.** Axcel eligió no unificar la navegación:
+el panel clásico sigue siendo una cáscara paralela. Lo implementado está en la sección
+«Qué se hizo (Opción B)» al final.
+
+Al implementarla salió a la luz que **la fuga era más ancha de lo que decía este diagnóstico**:
+además del ⌘+clic sobre la página envuelta, las **piezas viejas incrustadas dentro de páginas
+nuevas** (el calendario de vencimientos en Mes y en Semana/Día) no tenían ninguna red — se
+escapaban al panel clásico **con un clic normal**. Por eso la reescritura quedó en la raíz del
+marco y no solo en `.s-legacy`.
+
+## Decisión descartada (Opción A, para más adelante)
 
 Un **registro único de lienzos** (`src/lienzos.js`) como única fuente de verdad, del que se
 **derivan** menú, flujos, ruta→componente, conexiones, paleta de comandos y traducción. Y un
@@ -193,3 +206,30 @@ pasa con `inFrame` en Ajustes cuando ya no haya dos marcos.
 5. [ ] Paso 4 — Invariantes del grafo en pruebas (sin lienzos huérfanos, sin aristas rotas, sin
        autoenlaces) y `startViewTransition` en el cambio de lienzo.
 6. [ ] Medir antes y después: archivos tocados para añadir un lienzo de prueba.
+
+---
+
+## Qué se hizo (Opción B)
+
+| Pieza | Qué hace |
+|---|---|
+| `src/simple/frameLinks.js` | `frameHref(anchor)` decide qué `href` toca poner; `applyFrameLinks(root)` reescribe. Puro, sin React, para que lo pruebe Node sin `node_modules`. |
+| `src/simple/useFrameLinks.js` | `useLayoutEffect` + `MutationObserver`: deja los enlaces corregidos **antes de pintar** y los mantiene cuando React vuelve a escribir. |
+| `src/simple/SimpleApp.jsx` | El enganche va en la **raíz del marco** (`.simple`), no en `.s-legacy`: así cubre también las piezas incrustadas. `keepInFrame` queda como red para navegadores sin `MutationObserver`. |
+| `src/simple/Cheque.jsx` | Se borra su copia local del interceptor: la raíz ya lo cubre. |
+| `data-salir-del-marco` | Marca las **6** salidas deliberadas al panel clásico (5 «Vista clásica», 1 «Panel completo →») para que la reescritura no las convierta en enlaces que no llevan a ninguna parte. |
+| `server/verify-frame-links.js` | 20 rutas viejas aterrizan dentro del marco · las 29 rutas del marco no se tocan · idempotencia · y un barrido del código que exige la marca a todo enlace que promete el panel clásico. |
+
+**Por qué al pintar y no al pulsar:** reescribir el `href` sirve a todo lo que el navegador hace
+por su cuenta — ⌘+clic, clic central, «abrir en pestaña nueva», «copiar dirección del enlace» — y
+de paso arregla algo que nadie había contado: **la barra de estado del navegador mentía** al pasar
+el ratón, porque mostraba la ruta vieja.
+
+**Comprobado en Chromium** sobre el build de producción, 7 rutas del marco: 35 enlaces reescritos,
+**0 fugas**; un ⌘+clic real aterriza en el marco (`marco=true, panelClásico=false`); y las salidas
+deliberadas siguen llegando al panel clásico. `npm test`, `npm run test:client`, `npm run build` y
+`npm run build:pages` en verde.
+
+**Lo que B no arregla** (sigue siendo el argumento de A): los 5 catálogos de enlaces, los 74 `href`
+literales y el coste de 5 archivos por lienzo nuevo. Un lienzo nuevo con piezas incrustadas hereda
+la red automáticamente —eso sí lo gana B—, pero sus conexiones se siguen escribiendo a mano.
