@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { api } from "../api";
-import { quickTxnBody } from "./GastoRapido";
+import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { hrefOf } from "./routes.js";
 import {
   activeLedger,
@@ -62,22 +62,30 @@ function Varios({ state, save }) {
   const submit = async (event) => {
     event.preventDefault();
     if (busy || !filled.length) return;
-    const bodies = [];
+    const entries = [];
     for (const [index, row] of filled.entries()) {
       const category = categories.find((option) => `${option.group}:${option.name}` === row.category) || null;
-      const { body, error } = quickTxnBody(state, { amount: row.amount, category, notes: row.notes, date: row.date || state.today });
-      if (error) {
+      const entry = { amount: row.amount, category, notes: row.notes, date: row.date || state.today };
+      const { error, missingMonth } = quickTxnBody(state, entry);
+      if (error && !missingMonth) {
         setProblem(`Fila ${rows.indexOf(row) + 1 || index + 1}: ${error}`);
         return;
       }
-      bodies.push(body);
+      entries.push(entry);
     }
     setBusy(true);
+    const bodies = [];
     try {
       // Una sola acción: si una fila falla, el error sale arriba y las demás ya quedaron.
       await save(async () => {
+        const fresh = await ensurePlanMonths(state, entries.map((entry) => entry.date));
         let result = null;
-        for (const body of bodies) result = await api.createTxn(body);
+        for (const entry of entries) {
+          const { body, error } = quickTxnBody(fresh, entry);
+          if (error) throw new Error(error);
+          bodies.push(body);
+          result = await api.createTxn(body);
+        }
         return result;
       });
       setDone(`Guardaste ${bodies.length} ${bodies.length === 1 ? "gasto" : "gastos"} por ${money(bodies.reduce((sum, body) => sum + body.amount, 0))}.`);

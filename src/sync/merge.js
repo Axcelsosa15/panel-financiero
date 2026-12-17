@@ -118,7 +118,31 @@ function mergeIdList(base, local, remote) {
  * @param {object} remote      la nube
  */
 export function mergeModels(base, local, remote) {
-  return mergeObject(isPlainObject(base) ? base : {}, local, remote);
+  return dedupeMonths(mergeObject(isPlainObject(base) ? base : {}, local, remote));
+}
+
+/**
+ * Si los dos aparatos crearon el mismo mes sin internet (p. ej. el primer gasto
+ * de enero en el móvil y en la computadora), quedan dos meses con la misma
+ * etiqueta. Se deja el de id menor y todo lo que apuntaba al otro pasa a él.
+ */
+export function dedupeMonths(model) {
+  if (!isPlainObject(model) || !Array.isArray(model.months)) return model;
+  const keep = new Map();
+  const moved = new Map();
+  for (const month of [...model.months].sort((a, b) => Number(a.id) - Number(b.id))) {
+    const key = `${month.kind || "plan"}|${month.label}`;
+    if (keep.has(key)) moved.set(month.id, keep.get(key));
+    else keep.set(key, month.id);
+  }
+  if (!moved.size) return model;
+  const next = { ...model, months: model.months.filter((month) => !moved.has(month.id)) };
+  for (const [key, value] of Object.entries(next)) {
+    if (key === "months" || !Array.isArray(value)) continue;
+    if (!value.some((item) => isPlainObject(item) && moved.has(item.monthId))) continue;
+    next[key] = value.map((item) => (isPlainObject(item) && moved.has(item.monthId) ? { ...item, monthId: moved.get(item.monthId) } : item));
+  }
+  return next;
 }
 
 /** Cuántas cosas trae un hogar, para que la persona elija con números. */

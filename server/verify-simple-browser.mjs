@@ -91,6 +91,22 @@ try {
   await p.getByRole("heading", { name: /Pendientes · [1-9]/ }).waitFor();
   await p.getByText("$12.50", { exact: true }).waitFor();
 
+  // Un gasto en un mes que nadie creó todavía: el mes se crea solo.
+  await p.goto(`${base}/hoy`);
+  await p.getByRole("button", { name: "+ Gasto rápido", exact: true }).click();
+  const later = p.getByRole("dialog", { name: "Gasto rápido" });
+  await later.getByLabel(/Monto/).fill("9");
+  await later.getByRole("button", { name: /Añadir detalles/ }).click();
+  await later.getByLabel("Fecha").fill("2030-03-04");
+  await later.getByRole("button", { name: "Guardar gasto" }).click();
+  await later.waitFor({ state: "detached" });
+  const created = await p.evaluate(() => {
+    const model = JSON.parse(localStorage.getItem("panel-financiero-model-v1"));
+    const month = model.months.find((row) => row.year === 2030 && row.month === 3 && row.kind === "plan");
+    return Boolean(month) && model.txns.some((txn) => txn.monthId === month.id && txn.amount === 9);
+  });
+  assert.ok(created, "el gasto de un mes nuevo crea el mes y queda guardado");
+
   // Cierre del día.
   await p.goto(`${base}/hoy/cierre`);
   await p.getByRole("button", { name: /Impulsivos/ }).click();

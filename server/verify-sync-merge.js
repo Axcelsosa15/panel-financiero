@@ -92,4 +92,19 @@ const clone = (value) => structuredClone(value);
   console.log("ok  sin base no se pierde nada");
 }
 
+// 7. El mismo mes creado en los dos aparatos sin internet queda uno solo.
+{
+  const start = { months: [{ id: 1, label: "Dic 2026", year: 2026, month: 12, kind: "plan" }], txns: [] };
+  const phone = clone(start);
+  phone.months.push({ id: 1767300000000, label: "Ene 2027", year: 2027, month: 1, kind: "plan" });
+  phone.txns.push({ id: 1767300000001, monthId: 1767300000000, name: "Café", amount: 4 });
+  const pc = clone(start);
+  pc.months.push({ id: 1767300500000, label: "Ene 2027", year: 2027, month: 1, kind: "plan" });
+  pc.txns.push({ id: 1767300500001, monthId: 1767300500000, name: "Gasolina", amount: 40 });
+  const merged = mergeModels(start, phone, pc);
+  assert.equal(merged.months.filter((m) => m.label === "Ene 2027").length, 1);
+  assert.deepEqual(merged.txns.map((t) => t.monthId), [1767300000000, 1767300000000]);
+  console.log("ok  mismo mes creado en los dos aparatos queda uno");
+}
+
 console.log("\nPASS sincronización");
