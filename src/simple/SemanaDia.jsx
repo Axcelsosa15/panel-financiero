@@ -240,7 +240,7 @@ function AddForm({ state, save, current, week, fixedDate, disabled, guard, label
             <input type="date" aria-label="Fecha" value={date} onChange={(event) => { setDate(event.target.value); setTime(event.target.value === state.today ? localTime() : ""); }} />
           </label>
         )}
-        <label className="s-field"><span>Hora local</span><input type="time" step="1" aria-label="Hora" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+        <label className="s-field"><span>Hora</span><input type="time" step="1" aria-label="Hora" value={time} onChange={(e) => setTime(e.target.value)} /></label>
         <label className="s-field">
           <span>Cuenta</span>
           <select aria-label="Cuenta" value={accountId} disabled={disabled} onChange={(event) => setAccountId(event.target.value)}>

@@ -173,7 +173,7 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
               ))}
             </select>
           </label>
-          <label><span>Hora local</span><input type="time" step="1" aria-label="Hora" value={txn.time || ""} onChange={(e) => save(() => api.patchTxn(txn.id, { time: e.target.value || null })).catch(() => {})} /></label>
+          <label><span>Hora</span><input type="time" step="1" aria-label="Hora" value={txn.time || ""} onChange={(e) => save(() => api.patchTxn(txn.id, { time: e.target.value || null })).catch(() => {})} /></label>
           <label>
             <span>Método</span>
             <Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />

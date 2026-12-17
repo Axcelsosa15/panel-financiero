@@ -205,9 +205,9 @@ function Movimientos({ state, save }) {
       {shown.length ? (
         <TxnEditList state={state} save={save} rows={shown} month={ledger?.month} showDate label="Movimientos del periodo" />
       ) : (
-        <p className="s-empty">Nada anotado en este periodo.</p>
+        <p className="s-empty">Nada anotado en este periodo. <a href={hrefOf("/hoy/anotar")}>Anotar un gasto →</a></p>
       )}
-      {rows.length > shown.length ? <p className="s-muted">Y {rows.length - shown.length} más. Todo el detalle está en Plan → Mes.</p> : null}
+      {rows.length > shown.length ? <p className="s-muted">Y {rows.length - shown.length} más en el mes.</p> : null}
       <a className="s-link" href={hrefOf("/plan/mes")}>Ver todo el mes →</a>
     </section>
   );
@@ -322,7 +322,7 @@ function Presupuesto({ state, save }) {
             <button type="submit" className="s-ghost" disabled={busy || !newLine.category || !newLine.amount}>Añadir</button>
           </form>
         ) : null}
-        <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas siguen en el panel completo.</p>
+        <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas están en <a href={hrefOf("/plan/presupuesto/completo")}>Presupuesto completo</a>.</p>
       </section>
     </div>
   );

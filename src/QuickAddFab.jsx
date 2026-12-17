@@ -216,7 +216,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                     onChange={(event) => setAmount(event.target.value)}
                   />
                   <TxnAccountField accounts={accounts} value={account} onChange={setAccount} disabled={saving} />
-                  <label>Hora local <input type="time" step="1" className="edit" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+                  <label>Hora <input type="time" step="1" className="edit" value={time} onChange={(e) => setTime(e.target.value)} /></label>
                   <input className="edit" aria-label="Notas" placeholder="Notas (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
                   <input className="edit" aria-label="Método de pago" placeholder="Método (opcional)" value={method} onChange={(e) => setMethod(e.target.value)} />
                   {payment && (
