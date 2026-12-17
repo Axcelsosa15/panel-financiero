@@ -28,16 +28,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:client
-      # Deja el proyecto de Supabase ya puesto en el panel publicado, para no
-      # pegar URL y clave en cada aparato. No son secretos: la clave publicable
-      # viaja dentro del bundle (cualquiera la ve) y lo que protege los datos es
-      # RLS, no esconder la clave. Por eso van en Variables, no en Secrets:
-      # Settings -> Secrets and variables -> Actions -> Variables.
-      # Si faltan, el build sale igual y el panel pide URL y clave a mano.
       - run: npm run build:pages
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          # Proyecto de Supabase del panel. La URL y la clave publishable son
+          # públicas por diseño: lo que protege los datos son las reglas RLS
+          # de supabase/schema.sql. Solo la versión publicada las lleva; las
+          # pruebas de los PR siguen usando un Supabase falso.
+          VITE_SUPABASE_URL: https://mdskrjjchejkifjvcdgr.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_RfcEUIzNYRSJuk6zft6rhQ_9YpUV3y9
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

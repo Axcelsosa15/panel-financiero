@@ -16,32 +16,28 @@ baja tu hogar de una fila privada en Supabase.
 6. Cuando ya tengas tu cuenta: **Authentication → Sign In / Providers** →
    apaga **Allow new users to sign up**, para que nadie más abra cuentas en tu proyecto.
 
-## Dejarlo ya puesto en el panel publicado (opcional)
+## Correrlo en tu computadora
 
-Para no pegar URL y clave en cada aparato, guárdalas en el repo:
-**Settings → Secrets and variables → Actions → Variables → New repository variable**,
-dos veces:
-
-- `VITE_SUPABASE_URL` → la Project URL.
-- `VITE_SUPABASE_ANON_KEY` → la clave anon / publishable.
-
-El deploy de Pages las mete en el build, así el panel publicado ya sabe a qué
-proyecto hablar y solo pide **Entrar**. Van en *Variables* y no en *Secrets* a
-propósito: la clave publicable viaja dentro del bundle y cualquiera puede verla;
-lo que protege tus datos es RLS. Si no las pones, no se rompe nada: el panel
-sigue pidiendo URL y clave a mano.
-
-Para correrlo en tu computadora, lo mismo va en un archivo `.env.local`
-(no se sube al repo):
+El panel publicado ya trae el proyecto puesto en `.github/workflows/pages.yml`.
+Para que `npm run dev` y `npm run build:pages` también lo traigan, pon lo mismo
+en un archivo `.env.local` en la raíz (ese archivo no se sube al repo):
 
 ```
 VITE_SUPABASE_URL=https://TU-PROYECTO.supabase.co
 VITE_SUPABASE_ANON_KEY=TU-CLAVE
 ```
 
+Son los nombres que lee `src/sync/cloud.js`. Tienen que empezar con `VITE_`
+porque esto es Vite: un `NEXT_PUBLIC_...` (lo que dicen las guías de Next.js de
+Supabase) se queda en nada y el panel vuelve a pedir URL y clave a mano.
+
+Sin `.env.local` no se rompe nada: el panel pide la URL y la clave una vez y las
+guarda en ese aparato.
+
 ## En cada aparato
 
-Más → Sincronizar → (URL y clave si no vienen ya en la app) → **Entrar**.
+Más → Sincronizar → **Entrar** con tu correo y contraseña. La versión publicada ya trae
+el proyecto `mdskrjjchejkifjvcdgr` puesto (en `.github/workflows/pages.yml`).
 
 La primera vez, si este aparato y la nube tienen datos distintos, el panel
 pregunta cuáles usar. Si eliges la nube, lo del aparato queda en un respaldo
