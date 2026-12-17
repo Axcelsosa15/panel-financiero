@@ -9,6 +9,7 @@ import EmptyState from "../EmptyState";
 import TableWorkspace from "../TableWorkspace";
 import { Edit, formatPayoff } from "../ui";
 import { doubleCountConfirmMessage } from "../../server/validation.js";
+import { isDuplicateDebt, debtProgress, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
 
 const COL_CREDITORS = [
   { id: 'name', label: 'Acreedor', width: 188, required: true, pin: 'start' },
@@ -89,7 +90,8 @@ function DineroAtrasadoCell({ debt, save }) {
   );
 }
 
-function CreditorDetail({ debt, save }) {
+function CreditorDetail({ debt, save, today }) {
+  const offerNote = deadlineNote(debt.settlementDeadline, today);
   return (
     <div className="credit-detail" role="group" aria-label={`Detalle de ${debt.name}`}>
       <dl className="credit-facts">
@@ -99,8 +101,8 @@ function CreditorDetail({ debt, save }) {
         <div><dt>Pagado</dt><dd>{pct(debt.percentPaid, 1)}</dd></div>
         <div><dt>Plazo con el pago del mes</dt><dd>{formatPayoff(debt.monthsToPayoff)}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
         <div><dt>Interés proyectado</dt><dd>{money(debt.projectedInterest)}</dd></div>
-        <div><dt>Orden por APR</dt><dd>{debt.avalancheRank ?? "—"}</dd></div>
-        <div><dt>Orden por saldo</dt><dd>{debt.snowballRank ?? "—"}</dd></div>
+        <div><dt>Turno por interés (avalancha)</dt><dd>{debt.avalancheRank ?? "—"}</dd></div>
+        <div><dt>Turno por saldo (bola de nieve)</dt><dd>{debt.snowballRank ?? "—"}</dd></div>
       </dl>
       {debt.overdue && (
         <p className="credit-alert">
@@ -110,6 +112,7 @@ function CreditorDetail({ debt, save }) {
           {debt.overdueOverride != null ? " · Atraso ajustado manualmente" : ""}
         </p>
       )}
+      {offerNote && <p className="credit-alert" role="status">{offerNote} Oferta: {money(debt.settlementOffer)}.</p>}
       <h3>Datos y cobranza</h3>
       <div className="credit-fields">
           <label>Tipo
@@ -121,9 +124,9 @@ function CreditorDetail({ debt, save }) {
           <label>Estado
             <Edit label={`Estado de ${debt.name}`} placeholder="Estado" value={debt.status} onSave={(value) => save(() => api.patchDebt(debt.id, { status: value }))} />
           </label>
-          <label>En colección
+          <label>En cobranza
             <select className="edit" aria-label={`Colección de ${debt.name}`} value={debt.inCollection || ""} onChange={(event) => save(() => api.patchDebt(debt.id, { inCollection: event.target.value }))}>
-              <option value="">En colección…</option>
+              <option value="">¿En cobranza?</option>
               <option value="No">No</option>
               <option value="Sí">Sí</option>
             </select>
@@ -155,6 +158,9 @@ export default function Deudas({ state, save }) {
   const [name, setName] = useState("");
   const debts = state.debts;
   const missingBalances = debts.rows.filter((debt) => debt.currentBalance == null).length;
+  const progress = debtProgress(debts.rows);
+  const nextDue = nextDueDebt(debts.rows, state.today);
+  const loosePaid = paymentsTotal(state.manualPayments);
   const pendingName = useRef(null);
   const expandedRow = useRef(null);
   const [opened, setOpened] = useState(null);
@@ -237,8 +243,12 @@ export default function Deudas({ state, save }) {
             <div><dt>Saldo total{missingBalances ? ` · faltan ${cuenta(missingBalances, "saldo", "saldos")}` : ""}</dt><dd>{money(debts.totalBalance)}</dd></div>
             <div><dt>Mínimos al mes</dt><dd>{money(debts.totalMin)}</dd></div>
             <div><dt>Pagado este mes</dt><dd>{money(debts.paymentThisMonth)}</dd></div>
+            <div><dt>Interés al mes</dt><dd>{money(debts.interestMonth)}</dd></div>
+            {nextDue && <div><dt>Próximo vencimiento · {nextDue.days === 0 ? "hoy" : nextDue.days === 1 ? "mañana" : `en ${nextDue.days} días`}</dt><dd>{nextDue.name}{nextDue.amount != null ? ` · ${money(nextDue.amount)}` : ""}{nextDue.sameDay > 1 ? ` y ${nextDue.sameDay - 1} más` : ""}</dd></div>}
+            {progress.share != null && <div><dt>Ya pagado de lo original · {cuenta(progress.counted, "deuda", "deudas")}</dt><dd>{pct(progress.share, 0)} · {money(progress.paid)}</dd></div>}
             <div className={traffic.overdue ? "caution-text" : ""}><dt>Atrasado · {traffic.overdue}{debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}</dt><dd>{money(debts.overdueTotal)}</dd></div>
           </dl>
+          {traffic.incomplete > 0 && <p className="hint deudas-incomplete">{cuenta(traffic.incomplete, "acreedor tiene", "acreedores tienen")} datos por completar. <button type="button" className="ghost" onClick={() => { setStatusFilter("incomplete"); setFiltersOpen(true); }}>Ver incompletos</button></p>}
         </WorkspacePanel>
         <WorkspacePanel id="creditors" label="Acreedores" minSpan={6}>
           <div className="credit-title">
@@ -267,7 +277,8 @@ export default function Deudas({ state, save }) {
               }
             }}>
               <input className="edit" autoFocus aria-label="Nombre de la deuda nueva" placeholder="Nombre del acreedor" value={name} onChange={event => setName(event.target.value)} />
-              <button disabled={!name.trim() || busy} type="submit">Agregar deuda</button>
+              <button disabled={!name.trim() || busy || isDuplicateDebt(debts.rows, name)} type="submit">Agregar deuda</button>
+              {isDuplicateDebt(debts.rows, name) && <p className="hint guard-hint" role="status">Ya tienes un acreedor llamado así. Usa otro nombre o ábrelo en la lista.</p>}
             </form>
           )}
       {debts.rows.length === 0 ? (
@@ -293,14 +304,14 @@ export default function Deudas({ state, save }) {
             <option value="partial">Pago parcial ({traffic.partial})</option>
             <option value="paid">Pagados ({traffic.paid})</option>
             <option value="liquidated">Liquidados ({traffic.liquidated})</option>
-            <option value="collection">En colección ({traffic.collection})</option>
+            <option value="collection">En cobranza ({traffic.collection})</option>
             <option value="incomplete">Incompletos ({traffic.incomplete})</option>
           </select>
           <select className={filtersOpen ? "edit" : "edit credit-fold"} aria-label="Orden de acreedores" value={sort} onChange={event => setSort(event.target.value)}>
             <option value="original">Orden original</option><option value="name">Nombre A–Z</option><option value="balance">Mayor balance</option><option value="apr">Mayor APR</option>
           </select>
         </>}>
-            {visibleDebts.length === 0 ? <tr><td colSpan={10} className="tw-empty"><span>No hay acreedores con esos filtros.</span> <button className="ghost" type="button" onClick={resetFilters}>Limpiar filtros</button></td></tr> : null}
+            {visibleDebts.length === 0 ? <tr><td colSpan={COL_CREDITORS.length} className="tw-empty"><span>No hay acreedores con esos filtros.</span> <button className="ghost" type="button" onClick={resetFilters}>Limpiar filtros</button></td></tr> : null}
             {visibleDebts.flatMap(debt => {
               const expanded = opened === debt.id;
               return [
@@ -361,7 +372,7 @@ export default function Deudas({ state, save }) {
               expanded && (
                 <tr className="credit-extra" key={`detail-${debt.id}`}>
                   <td colSpan={COL_CREDITORS.length} data-label="">
-                    <CreditorDetail debt={debt} save={save} />
+                    <CreditorDetail debt={debt} save={save} today={state.today} />
                   </td>
                 </tr>
               ),
@@ -405,42 +416,42 @@ export default function Deudas({ state, save }) {
         <article className="ops-cell">
           <div className="ops-label">Mayor APR</div>
           <div className="ops-value ops-value-sm">{debts.highest?.name || "—"}</div>
-          <div className="ops-meta">{debts.highest ? pct(debts.highest.apr, 1) : "Mayor APR"}</div>
+          <div className="ops-meta">{debts.highest ? `${pct(debts.highest.apr, 1)} · conviene pagarla primero para ahorrar interés` : "Sin APR anotado"}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Menor saldo</div>
           <div className="ops-value ops-value-sm">{debts.smallest?.name || "—"}</div>
-          <div className="ops-meta">{debts.smallest ? money(debts.smallest.balance) : "Balance más chico"}</div>
+          <div className="ops-meta">{debts.smallest ? `${money(debts.smallest.balance)} · la más rápida de cerrar` : "Sin saldo anotado"}</div>
         </article>
         <article className="ops-cell">
-          <div className="ops-label">En colección</div>
+          <div className="ops-label">En cobranza</div>
           <div className="ops-value">{debts.collections.count}</div>
           <div className="ops-meta">{money(debts.collections.balance)}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Ofertas</div>
           <div className="ops-value">{money(debts.collections.offers)}</div>
-          <div className="ops-meta">Liquidación</div>
+          <div className="ops-meta">Ofertas de liquidación anotadas</div>
         </article>
       </div>
       <p className="hint"><a href="#/simulador">Comparar estrategias →</a></p>
         </WorkspacePanel>
         <WorkspacePanel id="payments" label="Pagos sueltos" span={6} minSpan={6}>
       <h2>Pagos sueltos</h2>
-      <p className="hint">Registra aquí solo pagos que no figuren en Mes.</p>
+      <p className="hint">Registra aquí solo pagos que no figuren en Mes.{state.manualPayments.length > 0 ? ` ${cuenta(state.manualPayments.length, "pago", "pagos")} · ${money(loosePaid)} en total.` : ""}</p>
       {(debts.doubleCountRisks || []).length > 0 ? (
         <p className="hint guard-hint" role="status">
-          Posible doble conteo: {(debts.doubleCountRisks || []).map((row) => row.name).join(", ")} (mes + pago suelto).
+          Posible doble conteo: {(debts.doubleCountRisks || []).map((row) => row.name).join(", ")} aparece en Mes y como pago suelto. Quita uno de los dos. <a href="#/mes">Revisar Mes</a>
         </p>
       ) : null}
       {(debts.cardPurchasePayoffRisks || []).length > 0 ? (
         <p className="hint guard-hint" role="status">
-          Compra tarjeta + payoff: {(debts.cardPurchasePayoffRisks || []).map((row) => row.name).join(", ")}.
+          Compra con tarjeta y pago total de la misma tarjeta: {(debts.cardPurchasePayoffRisks || []).map((row) => row.name).join(", ")}. Revisa que no cuentes el gasto dos veces. <a href="#/mes">Revisar Mes</a>
         </p>
       ) : null}
       {(debts.transferPayoffRisks || []).length > 0 ? (
         <p className="hint guard-hint" role="status">
-          Transferencia a tarjeta + pago deuda: {(debts.transferPayoffRisks || []).map((row) => row.name).join(", ")}.
+          Transferencia a la tarjeta y además pago de deuda: {(debts.transferPayoffRisks || []).map((row) => row.name).join(", ")}. Puede ser el mismo pago anotado dos veces. <a href="#/cuentas">Revisar Cuentas</a>
         </p>
       ) : null}
       <button type="button" onClick={() => save(() => api.createPayment({}))}>Agregar pago suelto</button>
@@ -464,9 +475,16 @@ export default function Deudas({ state, save }) {
                 <td data-col="date" data-label="Fecha"><input className="edit" type="date" aria-label="Fecha del pago suelto" value={payment.date || ""} onChange={(event) => save(() => api.patchPayment(payment.id, { date: event.target.value }))} /></td>
                 <td data-col="amount" data-label="Monto"><Edit kind="number" label="Monto del pago suelto" value={payment.amount} onSave={(value) => save(() => api.patchPayment(payment.id, { amount: value }))} /></td>
                 <td data-col="notes" data-label="Notas"><Edit label="Notas del pago suelto" value={payment.notes} onSave={(value) => save(() => api.patchPayment(payment.id, { notes: value }))} /></td>
-                <td data-col="actions" data-label=""><button className="danger" type="button" onClick={() => save(() => api.deletePayment(payment.id))}>Quitar</button></td>
+                <td data-col="actions" data-label=""><button className="danger" type="button" aria-label={`Quitar pago suelto de ${payment.debtName || "deuda sin nombre"}`} onClick={() => { if (window.confirm(`¿Quitar el pago suelto de ${payment.debtName || "deuda sin nombre"}${payment.amount != null ? ` por ${money(payment.amount)}` : ""}${payment.date ? ` del ${fecha(payment.date)}` : ""}?`)) save(() => api.deletePayment(payment.id)); }}>Quitar</button></td>
               </tr>
             ))}
+            {state.manualPayments.length > 1 && <tr className="table-total">
+              <td data-col="name" data-label=""><strong>Total</strong></td>
+              <td data-col="date" data-label=""></td>
+              <td data-col="amount" className="num" data-label="Monto">{money(loosePaid)}</td>
+              <td data-col="notes" data-label=""></td>
+              <td data-col="actions" data-label=""></td>
+            </tr>}
           </TableWorkspace>}
       <datalist id="debt-names">
         {debts.rows.map((debt) => <option key={debt.id} value={debt.name} />)}
