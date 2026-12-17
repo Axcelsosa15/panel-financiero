@@ -8,7 +8,7 @@ La unidad de decisión es el cheque semanal. El panel responde cuánto se puede 
 
 - Persistencia: dual storage intacta — Express/SQLite local + Pages `clientStore`/localStorage.
 - Auth: ninguna. No depende del PR #34 ni de revisiones en la nube.
-- Semilla y goldens: Total Pagado **$845**, Debt-Free **Jun-2029** (no vaciar `server/seed-data.json`).
+- Semilla y goldens: Total Pagado **$745**, Debt-Free **Jul-2029** (no vaciar `server/seed-data.json`).
 - UI: un ítem Flujo («Cheque») + enlace en Panorama; sin sobrecargar la torre.
 
 ## Piezas
