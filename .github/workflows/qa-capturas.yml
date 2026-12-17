@@ -1,0 +1,35 @@
+name: QA capturas (temporal)
+on:
+  push:
+    branches: [claude/qa-capturas]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build:pages
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.52.0
+      - name: Chromium
+        run: |
+          if command -v google-chrome >/dev/null; then echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"; else npx playwright install --with-deps chromium; fi
+      - name: Capturas
+        env:
+          QA_ROUTES: /hoy,/hoy/anotar,/hoy/cierre,/rutina,/plan,/plan/pendientes,/plan/presupuesto,/plan/mes,/plan/movimientos,/plan/pasivos,/plan/cheque,/metas,/metas/apartar,/metas/ideas,/metas/anual,/metas/proximos,/patrimonio,/patrimonio/balance,/patrimonio/capital,/patrimonio/fondeo,/mas
+          QA_OUT: /tmp/qa
+        run: |
+          VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/p.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ >/dev/null && break; sleep 1; done
+          node server/qa-gallery.mjs
+      - name: Guardar capturas en la rama qa-capturas-salida
+        run: |
+          cd /tmp/qa
+          git init -q -b out && git add -A
+          git -c user.name=qa -c user.email=qa@users.noreply.github.com commit -q -m "capturas ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" out:claude/qa-capturas-salida
