@@ -49,6 +49,7 @@ import Balance from "./pages/Balance";
 import Etapas from "./pages/Etapas";
 import SimpleApp from "./simple/SimpleApp";
 import { isSimpleRoute, renamedPath, simpleRoute } from "./simple/routes.js";
+import { sessionTrail } from "./simple/navMemory.js";
 
 import { parseHashRoute } from "./hashRoute";
 import { isStatePayload } from "./statePayload";
@@ -75,8 +76,16 @@ function useRoute() {
   ));
 
   useEffect(() => {
+    // El rastro (navMemory) sabe si se volvió atrás, para devolver el scroll.
+    let shown = initial.path;
+    sessionTrail.note(shown);
     const onChange = () => {
       const { path, anchor: nextAnchor } = readHashParts();
+      if (path !== shown) {
+        sessionTrail.saveScroll(shown, window.scrollY);
+        sessionTrail.note(path);
+        shown = path;
+      }
       if (path.startsWith("/inversiones")) {
         window.location.replace(`${window.location.pathname}${window.location.search}#/equity`);
         setRoute("/equity");
@@ -175,9 +184,27 @@ export default function App() {
   }, [reload]);
 
   // New pages start at the top; section links retain their own anchor behavior.
+  // Al volver atrás, la página vuelve a donde la dejaste (cuando ya hay datos que pintar).
   useEffect(() => {
-    if (!anchor) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  }, [route, anchor]);
+    if (anchor) return undefined;
+    const saved = sessionTrail.cameBack() ? sessionTrail.scrollOf(route) : null;
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    if (!saved || !state) return undefined;
+    let timer = 0;
+    const frame = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: saved, left: 0, behavior: "instant" });
+      // Las páginas que pintan en dos tiempos (gráficas, tablas) crecen después.
+      timer = window.setTimeout(() => {
+        if (window.scrollY < saved - 4) window.scrollTo({ top: saved, left: 0, behavior: "instant" });
+      }, 120);
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+    // state solo importa en la primera carga; después no debe re-disparar el scroll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route, anchor, Boolean(state)]);
 
   // Defer section scroll until the data-backed page has rendered (not the loading placeholder).
   // Also covers same-page hash changes once state is already loaded.

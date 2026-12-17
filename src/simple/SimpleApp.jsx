@@ -13,6 +13,7 @@ import Rutina from "./Rutina";
 import { classicHref, simpleConexiones, toSimpleHref } from "./links.js";
 import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import { longDate } from "./simpleModel.js";
+import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import "./simple.css";
 
@@ -58,6 +59,11 @@ export default function SimpleApp({
     active?.scrollIntoView?.({ block: "nearest", inline: "center" });
   }, [route]);
 
+  // Cada flujo recuerda su última pestaña (Plan → vuelve a la semana que tenías abierta).
+  useEffect(() => {
+    sessionTabs.remember(route);
+  }, [route]);
+
   const flow = current?.flow || null;
   const onMas = current?.page === "mas";
   const Page = flow ? PAGES[flow.id] : null;
@@ -67,6 +73,40 @@ export default function SimpleApp({
     : null;
 
   const conexiones = state ? simpleConexiones(current, state, route) : [];
+
+  // Transición: entre pestañas del mismo flujo la página entra de lado (según
+  // hacia dónde está la pestaña); al cambiar de flujo, sube suave.
+  const motion = useRef({ page: null, flow: null, index: -1, dir: "up" });
+  const pageKey = current?.page || "none";
+  if (motion.current.page !== pageKey) {
+    const index = flow && current?.tab ? flow.tabs.findIndex((tab) => tab.id === current.tab.id) : -1;
+    const sameFlow = flow && motion.current.flow === flow.id && motion.current.index >= 0 && index >= 0;
+    const dir = motion.current.page == null ? "none" : sameFlow ? (index > motion.current.index ? "left" : "right") : "up";
+    motion.current = { page: pageKey, flow: flow?.id || null, index, dir };
+  }
+
+  // «← Volver a…»: la pantalla de la que llegaste, si era del diseño nuevo y no
+  // está ya a la vista en la barra de pestañas (otro flujo, una semana, un día…).
+  const previous = sessionTrail.previous();
+  const previousLabel = previous ? routeLabel(previous) : null;
+  const fullBack = current?.full ? current.tab.path : null;
+  const showBack = Boolean(
+    previousLabel
+    && previous !== (route || "").replace(/\/+$/, "")
+    && previous !== fullBack
+    // Una pestaña del mismo flujo ya está a un toque en la barra de pestañas.
+    && !(flow && flow.tabs.some((tab) => tab.path === previous)),
+  );
+
+  function goBack(event) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    // El historial del navegador ya tiene esa pantalla: volver con él deja el
+    // botón Atrás del teléfono en orden y devuelve el scroll donde estaba.
+    if (window.history.length > 1) {
+      event.preventDefault();
+      window.history.back();
+    }
+  }
 
   /** Los enlaces de una página vieja dentro del marco abren su pestaña nueva, no el panel completo. */
   function keepInFrame(event) {
@@ -117,7 +157,7 @@ export default function SimpleApp({
             {FLOWS.map((item) => (
               <a
                 key={item.id}
-                href={hrefOf(item.tabs[0].path)}
+                href={hrefOf(sessionTabs.pathFor(item, flow?.id || null))}
                 aria-current={flow?.id === item.id ? "page" : undefined}
               >
                 {item.label}
@@ -179,7 +219,19 @@ export default function SimpleApp({
 
         {!state && !loadError ? <LoadingSkeleton /> : null}
 
-        {state || onMas ? body : null}
+        {showBack ? (
+          <p className="s-trail">
+            <a className="s-trail-back" href={hrefOf(previous)} onClick={goBack}>
+              <span aria-hidden="true">←</span> Volver a {previousLabel}
+            </a>
+          </p>
+        ) : null}
+
+        {state || onMas ? (
+          <div className={`s-view is-${motion.current.dir}`} key={pageKey}>
+            {body}
+          </div>
+        ) : null}
 
         {conexiones.length ? (
           <nav className="s-conexiones" aria-label="Conexiones">
@@ -217,7 +269,7 @@ export default function SimpleApp({
         {FLOWS.filter((item) => BOTTOM.includes(item.id)).map((item) => (
           <a
             key={item.id}
-            href={hrefOf(item.tabs[0].path)}
+            href={hrefOf(sessionTabs.pathFor(item, flow?.id || null))}
             aria-current={flow?.id === item.id ? "page" : undefined}
           >
             <span className="s-flow-dot" aria-hidden="true" />
