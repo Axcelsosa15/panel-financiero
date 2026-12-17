@@ -40,9 +40,16 @@ async function open(width, height) {
   return { context, page, errors };
 }
 
-async function noOverflow(page) {
-  const actual = await page.evaluate(() => ({ v: innerWidth, w: document.documentElement.scrollWidth }));
-  assert.ok(actual.w <= actual.v + 2, JSON.stringify(actual));
+async function noOverflow(page, label = "") {
+  const actual = await page.evaluate(() => {
+    const v = innerWidth;
+    const wide = [...document.querySelectorAll(".simple *")]
+      .filter((node) => node.getBoundingClientRect().right > v + 2)
+      .slice(0, 6)
+      .map((node) => `${node.tagName.toLowerCase()}.${[...node.classList].join(".")} ${Math.round(node.getBoundingClientRect().width)}px`);
+    return { v, w: document.documentElement.scrollWidth, wide };
+  });
+  assert.ok(actual.w <= actual.v + 2, `${label} ${JSON.stringify(actual)}`);
 }
 
 try {
@@ -56,7 +63,7 @@ try {
   for (const [route, title] of routes) {
     await p.goto(`${base}${route}`);
     await p.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
-    await noOverflow(p);
+    await noOverflow(p, route);
   }
   await p.goto(`${base}/hoy`);
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
@@ -102,7 +109,7 @@ try {
   for (const [route, title] of routes) {
     await m.goto(`${base}${route}`);
     await m.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
-    await noOverflow(m);
+    await noOverflow(m, route);
   }
   await m.goto(`${base}/hoy`);
   await m.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
