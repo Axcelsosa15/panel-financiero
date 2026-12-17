@@ -1,9 +1,20 @@
 /** Client-side CSV helpers (Pages + local). No server round-trip. */
 
+/** Un número simple («-12.50», «+3») se queda como número en la hoja de cálculo. */
+const PLAIN_NUMBER = /^[-+]?\d+(?:[.,]\d+)?$/;
+/** Lo que Excel, Sheets o LibreOffice leen como fórmula si va al principio de la celda. */
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+/**
+ * Escapa una celda para CSV. Si el texto empieza como una fórmula («=HYPERLINK(...)»,
+ * «+cmd», «@SUM»), se le pone un apóstrofo delante para que la hoja lo muestre como
+ * texto y no lo ejecute al abrir el archivo (inyección de fórmulas, CWE-1236).
+ */
 export function escapeCsvCell(value) {
   if (value == null) return "";
-  const text = String(value);
-  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  let text = String(value);
+  if (typeof value === "string" && FORMULA_START.test(text) && !PLAIN_NUMBER.test(text)) text = `'${text}`;
+  if (/[",\n\r\t]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 

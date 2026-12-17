@@ -74,8 +74,14 @@ npm ci
 npm run dev
 ```
 
-- UI: http://127.0.0.1:5173/ (Vite; en Windows a veces solo vía IPv6 `localhost`)
+- UI: http://127.0.0.1:5173/
 - API: http://127.0.0.1:8787/
+
+Por defecto la UI y la API solo responden en esta computadora: la API no pide
+contraseña, así que no se abre a la wifi. Para abrirla desde el móvil en tu red
+de casa, arráncalo con `PANEL_HOST=0.0.0.0 npm run dev` (o `PANEL_HOST=0.0.0.0 npm start`).
+Cualquiera en esa misma red podrá leer y cambiar los datos mientras esté abierto.
+En Codespaces se abre solo, porque el puerto reenviado ya es privado de tu cuenta.
 
 ### Producción local / Local production-like
 

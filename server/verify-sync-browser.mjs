@@ -192,6 +192,18 @@ try {
   const backup = await other.page.evaluate(() => localStorage.getItem("panel-financiero-model-v1.respaldo"));
   assert.ok(backup && backup.includes("3.1"), "lo de este aparato quedó en el respaldo");
 
+  // 4b. Al salir, lo que solo está en este aparato (el respaldo) se avisa y se puede borrar.
+  await signOut(other.page);
+  const stashed = () => other.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("panel-financiero-model-v1.pendiente.")));
+  assert.equal((await stashed()).length, 1, "el respaldo queda aparte, no se pierde sin preguntar");
+  const otherCard = other.page.locator(".s-sync");
+  await otherCard.getByText("queda el respaldo de Guía").waitFor();
+  await otherCard.getByRole("button", { name: "Borrar lo guardado en este aparato" }).click();
+  await otherCard.getByRole("button", { name: "Sí, borrar de este aparato" }).click();
+  await otherCard.getByText("ya no queda ninguna copia").waitFor();
+  assert.deepEqual(await stashed(), [], "borrado: no queda copia en el aparato");
+  assert.ok(!(await localModel(other.page)).includes("3.1"), "ni en el hogar visible");
+
   // 5. Varias personas en la computadora.
   await signOut(pc.page);
   assert.ok(!(await localModel(pc.page)).includes("7.25"), "al cerrar sesión no queda el panel de Axcel en el aparato");

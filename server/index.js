@@ -1153,6 +1153,12 @@ app.use((error, _req, res, _next) => {
 });
 
 const port = Number(process.env.PORT || 8787);
-app.listen(port, "0.0.0.0", () => {
-  console.log(`Panel financiero en http://127.0.0.1:${port}`);
+// Solo esta computadora por defecto: la API no tiene contraseña, así que no se abre a
+// la red (wifi del trabajo, de un café...). Para usarla desde el móvil en tu red de
+// casa: PANEL_HOST=0.0.0.0 npm start. En Codespaces el puerto ya es privado de tu cuenta.
+const host = process.env.PANEL_HOST || (process.env.CODESPACE_NAME ? "0.0.0.0" : "127.0.0.1");
+app.listen(port, host, () => {
+  const shown = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
+  console.log(`Panel financiero en http://${shown}:${port}`);
+  if (process.env.PANEL_HOST && shown !== host) console.log(`Abierto a la red (PANEL_HOST=${host}): cualquiera en tu wifi puede leer y cambiar los datos.`);
 });
