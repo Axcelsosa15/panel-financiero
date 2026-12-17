@@ -704,3 +704,140 @@
 .s-error { color: var(--s-bad); font-weight: 600; margin: 0; }
 .s-sync-chip.is-error,
 .s-sync-chip.is-choose { color: var(--s-bad); }
+
+/* Página de entrada (una cuenta por persona). */
+.s-login-page { display: grid; place-items: center; padding: 24px 16px; }
+.s-login { width: min(420px, 100%); display: grid; gap: 16px; }
+.s-login-brand { font-weight: 750; color: var(--s-green); letter-spacing: -0.01em; text-align: center; font-size: 1.05rem; }
+.s-login-card { padding: 24px; }
+.s-login-card .s-primary { width: 100%; }
+.s-login-card .s-link-btn { justify-self: center; }
+
+/* Conexiones: saltos a las pestañas relacionadas, sin salir del diseño nuevo. */
+.s-conexiones { margin: 20px 0 0; display: grid; gap: 8px; }
+.s-conexiones-label { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--s-muted); }
+.s-conexiones-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-conexion {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--s-line, rgba(0, 0, 0, 0.12));
+  background: var(--s-card, #fff);
+  color: inherit;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 14px;
+}
+.s-conexion:hover, .s-conexion:focus-visible { border-color: var(--s-lime-ink); }
+
+/* ---------- Definición: más contraste, profundidad y jerarquía ---------- */
+.simple {
+  --s-line: #dde1d6;
+  --s-line-strong: #c9cfc2;
+  --s-shadow-1: 0 1px 2px rgba(23, 33, 29, 0.06), 0 1px 1px rgba(23, 33, 29, 0.03);
+  --s-shadow-2: 0 10px 24px -12px rgba(23, 33, 29, 0.22), 0 2px 4px rgba(23, 33, 29, 0.05);
+  --s-ring: 0 0 0 3px rgba(47, 84, 70, 0.28);
+  text-rendering: optimizeLegibility;
+}
+
+/* Enfoque visible con teclado en todo el diseño nuevo. */
+.simple :focus-visible:not(.s-legacy *) { outline: 2px solid var(--s-green-2); outline-offset: 2px; }
+
+/* Barra de arriba: borde nítido y sombra suave al desplazarse. */
+.simple .s-top { border-bottom: 1px solid var(--s-line); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6), var(--s-shadow-1); }
+.simple .s-flows-top { box-shadow: var(--s-shadow-1); }
+.simple .s-flows-top a:not([aria-current="page"]) { color: var(--s-muted); }
+.simple .s-flows-top a:not([aria-current="page"]):hover { color: var(--s-ink); background: #f1f3ec; }
+.simple .s-flows-top a[aria-current="page"] { color: #fff; box-shadow: inset 0 -2px 0 var(--s-lime); }
+
+/* Títulos: más peso y menos espacio entre letras. */
+.simple h1:not(.s-legacy *) { letter-spacing: -0.025em; font-weight: 800; }
+.simple .s-eyebrow { color: var(--s-muted); }
+
+/* Pestañas: la activa resalta y las demás quedan en segundo plano. */
+.simple .s-seg { background: #e6e9e0; box-shadow: inset 0 1px 2px rgba(23, 33, 29, 0.06); }
+.simple .s-seg a:not(.is-on),
+.simple .s-seg button:not(.is-on) { color: var(--s-muted); }
+.simple .s-seg a:not(.is-on):hover,
+.simple .s-seg button:not(.is-on):hover { color: var(--s-ink); background: rgba(255, 255, 255, 0.55); }
+.simple .s-seg .is-on { color: var(--s-green); box-shadow: 0 1px 3px rgba(23, 33, 29, 0.14), 0 0 0 1px rgba(23, 33, 29, 0.04); }
+.simple .s-subtabs { scroll-snap-type: x proximity; scroll-padding-inline: 12px; scrollbar-width: none; }
+.simple .s-subtabs::-webkit-scrollbar { display: none; }
+.simple .s-subtabs a { scroll-snap-align: center; }
+
+/* Tarjetas y números: profundidad ligera y cifras alineadas. */
+.simple .s-card,
+.simple .s-stat { border-color: var(--s-line); box-shadow: var(--s-shadow-1); }
+.simple a.s-card:hover,
+.simple .s-mas-item:hover { box-shadow: var(--s-shadow-2); }
+.simple .s-stat { align-content: start; gap: 4px; padding: 16px 18px; }
+.simple .s-stat span { font-size: 0.8rem; letter-spacing: 0.01em; }
+.simple .s-stat strong { line-height: 1.15; }
+.simple .s-stats,
+.simple .s-tr,
+.simple table:not(.s-legacy *) { font-variant-numeric: tabular-nums; }
+.simple .s-hero { box-shadow: var(--s-shadow-2); }
+
+/* Botones: respuesta al tocar y borde más claro. */
+.simple .s-primary { box-shadow: 0 1px 2px rgba(23, 33, 29, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.08); transition: background 0.15s ease, transform 0.05s ease; }
+.simple .s-primary:active:not(:disabled),
+.simple .s-ghost:active:not(:disabled),
+.simple .s-conexion:active { transform: translateY(1px); }
+.simple .s-ghost { border-color: var(--s-line-strong); }
+.simple .s-ghost:hover:not(:disabled) { border-color: var(--s-green-2); }
+
+/* Conexiones y enlace al detalle completo. */
+.simple .s-conexiones { margin-top: 28px; padding-top: 18px; border-top: 1px dashed var(--s-line-strong); }
+.simple .s-conexion { box-shadow: var(--s-shadow-1); transition: border-color 0.15s ease, background 0.15s ease; }
+.simple .s-conexion:hover { background: #f6f9ec; }
+.simple .s-full-link { margin: 14px 0 0; }
+
+/* Pie: no se rompe en el teléfono. */
+.simple .s-foot { flex-wrap: wrap; align-items: center; row-gap: 6px; text-align: center; }
+
+/* Páginas del panel completo dentro del marco: misma paleta que el diseño nuevo. */
+.simple .s-legacy {
+  --background: var(--s-bg);
+  --surface: #fff;
+  --surface-secondary: #f6f7f2;
+  --border: var(--s-line);
+  --text-primary: var(--s-ink);
+  --text-secondary: var(--s-muted);
+  --primary: var(--s-green);
+  --primary-hover: var(--s-green-2);
+  --primary-subtle: #edf2e4;
+  --primary-rgb: 33, 59, 50;
+  --ink-rgb: 23, 33, 29;
+  --accent: var(--s-green-2);
+  --positive: var(--s-good);
+  --positive-bg: var(--s-good-bg);
+  --negative: var(--s-bad);
+  --negative-bg: var(--s-bad-bg);
+  --warning: var(--s-warn);
+  --warning-bg: var(--s-warn-bg);
+  --radius: 14px;
+  --ds-radius-card: 14px;
+  --ds-radius-control: 10px;
+  border-radius: var(--s-radius);
+  box-shadow: var(--s-shadow-1);
+  padding: 20px;
+}
+
+@media (max-width: 760px) {
+  .simple { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .simple .s-flows-bottom {
+    background: rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: saturate(1.4) blur(10px);
+    backdrop-filter: saturate(1.4) blur(10px);
+    box-shadow: 0 -6px 18px -12px rgba(23, 33, 29, 0.25);
+  }
+  .simple .s-legacy { padding: 12px; border-radius: 14px; }
+  .simple .s-foot { gap: 6px 10px; font-size: 0.88rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .simple .s-primary,
+  .simple .s-conexion { transition: none; }
+}

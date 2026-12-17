@@ -10,15 +10,22 @@
  *  - si los dos lados cambiaron, une con merge.js en vez de pisar.
  * `rev` sube en cada escritura; una escritura con un `rev` viejo no entra, así
  * dos aparatos nunca se pisan en silencio.
+ *
+ * Varias personas pueden usar el mismo aparato: cada una entra con su cuenta.
+ * Al salir, su hogar se quita del aparato (ya está en la nube) y lo que no se
+ * alcanzó a subir queda aparte, a su nombre, hasta que vuelva a entrar.
  */
 import { clientApi, setPersistListener } from "../clientStore.js";
 import { STORAGE_KEY } from "../storageSafety.js";
 import { setIdFloor } from "../../server/plansJournal.js";
 import { mergeModels, modelCounts, sameValue } from "./merge.js";
+import { ALREADY_REGISTERED, CONFIRM_PENDING, START_FAILED, authMessage, isNetworkFailure } from "./authMessages.js";
 
 const META_KEY = `${STORAGE_KEY}.sync`;
 const CONFIG_KEY = `${STORAGE_KEY}.supabase`;
 const AUTH_KEY = "panel-financiero-auth";
+/** Lo que una persona dejó sin subir (o su respaldo) mientras otra usa el aparato. */
+const STASH_PREFIX = `${STORAGE_KEY}.pendiente.`;
 const TABLE = "panel_state";
 export const SYNC_EVENT = "panel-sync-applied";
 
@@ -101,7 +108,7 @@ async function getClient() {
   const { createClient } = await import("@supabase/supabase-js");
   authWired = false;
   client = createClient(config.url, config.key, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: AUTH_KEY },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: AUTH_KEY, flowType: "pkce" },
   });
   clientConfigKey = cacheKey;
   return client;
@@ -151,7 +158,7 @@ export async function signIn(email, password) {
   const supabase = await getClient();
   if (!supabase) throw new Error("Primero conecta tu proyecto de Supabase.");
   const { error } = await supabase.auth.signInWithPassword({ email: String(email).trim(), password });
-  if (error) throw new Error(authMessage(error));
+  if (error) throw new Error(authMessage(error, "entrar"));
   await start();
 }
 
@@ -159,37 +166,147 @@ export async function signUp(email, password) {
   const supabase = await getClient();
   if (!supabase) throw new Error("Primero conecta tu proyecto de Supabase.");
   const { data, error } = await supabase.auth.signUp({ email: String(email).trim(), password });
-  if (error) throw new Error(authMessage(error));
+  if (error) throw new Error(authMessage(error, "crear"));
+  // Supabase no da error si el correo ya existe: devuelve un usuario sin identidades.
+  if (!data.session && Array.isArray(data.user?.identities) && data.user.identities.length === 0) {
+    throw new Error(ALREADY_REGISTERED);
+  }
   if (!data.session) {
-    setStatus({ state: "signed-out", message: "Cuenta creada. Si Supabase pide confirmar el correo, confírmalo y luego entra aquí." });
+    setStatus({ state: "signed-out", message: CONFIRM_PENDING });
     return;
   }
   await start();
 }
 
-export async function signOut() {
+/* ---------- recuperar la contraseña ---------- */
+
+/** Manda el correo para poner una contraseña nueva. El enlace vuelve a esta misma página. */
+export async function sendPasswordReset(email) {
   const supabase = await getClient();
-  if (supabase) await supabase.auth.signOut();
-  userId = null;
-  setIdFloor(null);
-  setStatus({ state: "signed-out", email: "", message: "Saliste. Lo de este aparato sigue aquí.", choice: null });
+  if (!supabase) throw new Error("Primero conecta tu proyecto de Supabase.");
+  const redirectTo = window.location.origin + window.location.pathname;
+  const { error } = await supabase.auth.resetPasswordForEmail(String(email).trim(), { redirectTo });
+  if (error) throw new Error(authMessage(error, "olvide"));
 }
 
-function authMessage(error) {
-  const text = String(error?.message || "");
-  if (/invalid login/i.test(text)) return "Correo o contraseña no coinciden.";
-  if (/not confirmed/i.test(text)) return "Falta confirmar el correo en Supabase.";
-  if (/signups not allowed|signup.*disabled/i.test(text)) return "Este proyecto ya no acepta cuentas nuevas. Entra con la que creaste.";
-  if (/password/i.test(text)) return "La contraseña necesita al menos 6 caracteres.";
-  return text || "No se pudo entrar.";
+/** Pone la contraseña nueva después de abrir el enlace del correo, y abre el panel. */
+export async function setNewPassword(password) {
+  const supabase = await getClient();
+  if (!supabase) throw new Error("Primero conecta tu proyecto de Supabase.");
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw new Error(authMessage(error, "nueva"));
+  await start({ skipRecovery: true });
+}
+
+/** Lee y quita de la dirección lo que dejó el enlace del correo (?code= o ?error=). */
+function takeRecoveryFromUrl() {
+  let params;
+  try {
+    params = new URLSearchParams(window.location.search);
+  } catch {
+    return null;
+  }
+  const code = params.get("code");
+  const failed = params.get("error_code") || params.get("error");
+  if (!code && !failed) return null;
+  try {
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+  } catch {
+    // nada
+  }
+  return { code, failed };
+}
+
+async function waitIdle(limitMs = 10_000) {
+  const until = Date.now() + limitMs;
+  while (running && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 100));
+}
+
+export async function signOut() {
+  const supabase = await getClient();
+  const owner = userId;
+  // Antes de salir, subir lo pendiente para que no quede nada en el aparato.
+  if (owner) {
+    clearTimeout(pushTimer);
+    pushTimer = null;
+    await waitIdle();
+    if (readMeta().dirty) {
+      await syncNow();
+      await waitIdle();
+    }
+  }
+  userId = null; // así el aviso de «sesión cerrada» no se dispara por esta salida
+  setIdFloor(null);
+  // Solo este aparato: el móvil o la computadora de la misma persona siguen dentro.
+  if (supabase) await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+  const kept = putAwayLocal(owner);
+  setStatus({
+    state: "signed-out",
+    email: "",
+    choice: null,
+    message: kept ? "Saliste. Lo que no se alcanzó a subir queda guardado en este aparato y se sube cuando vuelvas a entrar." : "Saliste. Tus datos quedan en tu cuenta.",
+  });
+}
+
+/* ---------- varias personas en un aparato ---------- */
+
+function readStash(owner) {
+  try {
+    return JSON.parse(localStorage.getItem(STASH_PREFIX + owner) || "null");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Quita del aparato el hogar de quien sale y deja uno vacío.
+ * Si había cambios sin subir (o un respaldo), se guardan aparte a su nombre.
+ * @returns {boolean} si quedó algo guardado aparte con cambios sin subir
+ */
+function putAwayLocal(owner) {
+  const meta = readMeta();
+  const who = meta.userId || owner;
+  const pending = Boolean(meta.dirty) || meta.baseRev == null;
+  const { model, backup } = clientApi.takeOutForSignOut();
+  const keepModel = pending && model && !isBlankModel(model);
+  if (who && (keepModel || backup)) {
+    const stash = {
+      model: keepModel ? model : null,
+      meta: keepModel && meta.userId === who && meta.baseRev != null ? meta : null,
+      backup: backup || null,
+    };
+    try {
+      localStorage.setItem(STASH_PREFIX + who, JSON.stringify(stash));
+    } catch {
+      // Sin espacio: queda en el respaldo del aparato como último recurso.
+      if (keepModel) clientApi.restoreBackupEntry({ model, label: "sin subir al salir" });
+    }
+  }
+  try {
+    localStorage.removeItem(META_KEY);
+  } catch {
+    // nada
+  }
+  window.dispatchEvent(new CustomEvent(SYNC_EVENT));
+  return Boolean(who && keepModel);
+}
+
+/** Al entrar: si otra persona dejó su hogar aquí, se aparta; si esta persona dejó algo, vuelve. */
+function takeBackLocal(owner) {
+  const meta = readMeta();
+  if (meta.userId && meta.userId !== owner) putAwayLocal(meta.userId);
+  const stash = readStash(owner);
+  if (!stash) return;
+  if (stash.model && !isBlankModel(clientApi.exportModel())) return; // no pisar lo que ya hay
+  if (stash.model) {
+    applyModel(stash.model);
+    writeMeta(stash.meta || {});
+  }
+  if (stash.backup) clientApi.restoreBackupEntry(stash.backup);
+  localStorage.removeItem(STASH_PREFIX + owner);
 }
 
 /* ---------- sincronizar ---------- */
-
-function isNetworkError(error) {
-  const text = String(error?.message || error || "");
-  return /failed to fetch|networkerror|load failed|network request failed/i.test(text);
-}
 
 /** Lo que dice Supabase, en palabras que dicen qué hacer. */
 export function syncErrorMessage(error) {
@@ -296,7 +413,7 @@ export async function syncNow() {
     if (result === "ok") setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "", choice: null });
     else if (result === "retry") setStatus({ state: "error", message: "La nube cambió varias veces seguidas. Vuelve a intentar." });
   } catch (error) {
-    if (isNetworkError(error)) setStatus({ state: "offline", message: "Sin conexión con Supabase. Lo que anotes se sube al volver." });
+    if (isNetworkFailure(error)) setStatus({ state: "offline", message: "Sin conexión con Supabase. Lo que anotes se sube al volver." });
     else setStatus({ state: "error", message: syncErrorMessage(error) });
   } finally {
     running = false;
@@ -368,7 +485,7 @@ function wire() {
 }
 
 /** Arranca al abrir el panel: si hay proyecto y sesión, baja y sube. */
-export async function start() {
+export async function start({ skipRecovery = false } = {}) {
   wire();
   if (!getConfig()) {
     setStatus({ state: "needs-config" });
@@ -378,27 +495,60 @@ export async function start() {
   try {
     supabase = await getClient();
   } catch {
-    setStatus({ state: "error", message: "No se pudo cargar Supabase." });
+    // `signed-out` y no `error`: así la pantalla de entrada sigue al frente en
+    // vez de abrir el panel sin saber de quién son los datos.
+    setStatus({ state: "signed-out", email: "", message: "No se pudo cargar Supabase. Revisa tu internet y vuelve a intentar." });
     return;
   }
   if (!authWired) {
     authWired = true;
     supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT" && userId) {
+        const owner = userId;
         userId = null;
         setIdFloor(null);
+        putAwayLocal(owner);
         setStatus({ state: "signed-out", email: "", message: "Tu sesión se cerró. Entra otra vez para seguir sincronizando.", choice: null });
       }
     });
   }
-  const { data } = await supabase.auth.getSession();
-  const session = data?.session;
+  const recovery = skipRecovery ? null : takeRecoveryFromUrl();
+  if (recovery?.code) {
+    const { error } = await supabase.auth.exchangeCodeForSession(recovery.code);
+    if (!error) {
+      setStatus({ state: "recovery", message: "" });
+      return;
+    }
+    recovery.failed = "codigo";
+  }
+  // Si Supabase no contesta (sin internet, proyecto pausado), la pantalla de
+  // entrada NO se puede quedar en «Abriendo tu panel…» para siempre: cae en
+  // «entra con tu cuenta» para que la persona pueda intentar a mano.
+  let session = null;
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    session = data?.session || null;
+  } catch (error) {
+    userId = null;
+    setStatus({
+      state: "signed-out",
+      email: "",
+      message: isNetworkFailure(error) ? authMessage(error) : START_FAILED,
+    });
+    return;
+  }
+  if (recovery?.failed && !session) {
+    setStatus({ state: "signed-out", email: "", message: "El enlace para cambiar la contraseña ya no sirve. Pide otro desde «¿Olvidaste tu contraseña?» y ábrelo en este mismo navegador." });
+    return;
+  }
   if (!session) {
     userId = null;
     setStatus({ state: "signed-out", email: "" });
     return;
   }
   userId = session.user.id;
+  takeBackLocal(userId);
   setIdFloor(() => Date.now());
   setStatus({ email: session.user.email || "" });
   await syncNow();

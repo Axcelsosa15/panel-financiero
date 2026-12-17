@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, isClientStore } from "./api";
-import { SYNC_EVENT, start as startSync } from "./sync/cloud.js";
+import { SYNC_EVENT, getConfig as getSyncConfig, start as startSync } from "./sync/cloud.js";
+import LoginPage from "./sync/LoginPage.jsx";
+import useSyncStatus from "./sync/useSyncStatus.js";
 import { NAV_GROUPS, activeNavLabel } from "./navGroups";
 import {
   applyNavPrefs,
@@ -304,6 +306,7 @@ export default function App() {
   }, [save]);
 
   const simpleMode = isSimpleRoute(route);
+  const sync = useSyncStatus();
 
   // Organizar ahora es Plan y Futuro ahora es Metas: los enlaces viejos siguen
   // sirviendo y la barra de direcciones muestra el nombre nuevo.
@@ -396,6 +399,11 @@ export default function App() {
   // guardado. El ResizeObserver del hook ya capta cualquier cambio de altura
   // que provoquen los datos nuevos.
   useShellOffset({ shellCollapsed, density, route, editMode });
+
+  // Con proyecto de Supabase, cada persona entra con su cuenta antes de ver el panel.
+  if (isClientStore && getSyncConfig() && (sync.state === "off" || sync.state === "signed-out" || sync.state === "recovery")) {
+    return <LoginPage status={sync} />;
+  }
 
   if (simpleMode) {
     // Pestañas del modo simple que abren una página del panel completo dentro

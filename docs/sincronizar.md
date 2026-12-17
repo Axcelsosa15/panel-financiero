@@ -16,32 +16,54 @@ baja tu hogar de una fila privada en Supabase.
 6. Cuando ya tengas tu cuenta: **Authentication → Sign In / Providers** →
    apaga **Allow new users to sign up**, para que nadie más abra cuentas en tu proyecto.
 
+## Varias personas
+
+Cada persona tiene su propia cuenta y su propio panel: las reglas RLS solo
+dejan que cada cuenta lea y cambie su fila de `panel_state`.
+
+Dos maneras de crear las cuentas:
+
+- **Tú las creas (recomendado):** deja apagado **Allow new users to sign up** y
+  crea cada cuenta en **Authentication → Users → Add user → Create new user**
+  (marca **Auto Confirm User**). Le das a cada persona su correo y contraseña.
+- **Cada quien se registra:** deja prendido **Allow new users to sign up**. En la
+  página de entrada aparece **¿Primera vez? Crear cuenta**. Cualquiera que tenga
+  el link puede abrir una cuenta (vacía, sin ver la de nadie).
+
+En un aparato compartido: **Más → Cerrar sesión**. El panel de esa persona sale
+del aparato (ya está en la nube) y vuelve la página de entrada. Si algo no se
+alcanzó a subir (sin internet), queda guardado aparte a su nombre y se sube la
+próxima vez que entre.
+
+## En cada aparato
+
+La versión publicada abre en la página de entrada: **Entrar** con tu correo y contraseña. La versión publicada ya trae
+el proyecto `mdskrjjchejkifjvcdgr` puesto (en `.github/workflows/pages.yml`).
+
+La primera vez, si este aparato y la nube tienen datos distintos, el panel
+pregunta cuáles usar. Si eliges la nube, lo del aparato queda en un respaldo
+que puedes restaurar en Guía.
+
 ## Correrlo en tu computadora
 
-El panel publicado ya trae el proyecto puesto en `.github/workflows/pages.yml`.
-Para que `npm run dev` y `npm run build:pages` también lo traigan, pon lo mismo
-en un archivo `.env.local` en la raíz (ese archivo no se sube al repo):
+La versión publicada ya trae el proyecto puesto en `.github/workflows/pages.yml`.
+Para que `npm run dev` y `npm run build:pages` en tu máquina también lo traigan,
+pon lo mismo en un archivo `.env.local` en la raíz (ese archivo no se sube al
+repo):
 
 ```
 VITE_SUPABASE_URL=https://TU-PROYECTO.supabase.co
 VITE_SUPABASE_ANON_KEY=TU-CLAVE
 ```
 
-Son los nombres que lee `src/sync/cloud.js`. Tienen que empezar con `VITE_`
-porque esto es Vite: un `NEXT_PUBLIC_...` (lo que dicen las guías de Next.js de
-Supabase) se queda en nada y el panel vuelve a pedir URL y clave a mano.
+Son los nombres que lee `src/sync/cloud.js`, y tienen que empezar con `VITE_`
+porque esto es Vite. Las guías de Supabase para Next.js dicen
+`NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: con esos
+nombres Vite no expone nada y el panel vuelve a pedir la URL y la clave a mano
+sin decir por qué.
 
-Sin `.env.local` no se rompe nada: el panel pide la URL y la clave una vez y las
-guarda en ese aparato.
-
-## En cada aparato
-
-Más → Sincronizar → **Entrar** con tu correo y contraseña. La versión publicada ya trae
-el proyecto `mdskrjjchejkifjvcdgr` puesto (en `.github/workflows/pages.yml`).
-
-La primera vez, si este aparato y la nube tienen datos distintos, el panel
-pregunta cuáles usar. Si eliges la nube, lo del aparato queda en un respaldo
-que puedes restaurar en Guía.
+Sin `.env.local` no se rompe nada: el panel las pide una vez y las guarda en ese
+aparato.
 
 ## Cómo se comporta
 
@@ -50,3 +72,56 @@ que puedes restaurar en Guía.
 - Si cambiaste cosas en los dos aparatos sin internet, une las dos: lo nuevo
   de cada lado entra; si el mismo dato cambió en los dos, gana el aparato que
   sincroniza último.
+
+## Si alguien olvida su contraseña
+
+En la página de entrada toca **¿Olvidaste tu contraseña?**, escribe el correo y abre el enlace que llega **en el mismo navegador**. El panel pide la contraseña nueva y entra.
+
+Para que el enlace vuelva al panel (y no a `localhost`), en Supabase ve a **Authentication → URL Configuration** y:
+
+- pon la dirección del panel en **Site URL**;
+- agrega esa misma dirección en **Redirect URLs** (una por cada lugar donde abras el panel, por ejemplo la de Vercel y la de GitHub Pages).
+
+Si alguien toca **Crear cuenta** con un correo que ya existe, el panel avisa que ese correo ya tiene cuenta.
+
+## Si no puedes entrar
+
+### Antes que nada: ¿qué dirección estás abriendo?
+
+La entrada con correo y contraseña **solo existe en la versión publicada en
+GitHub Pages**, porque la URL y la clave de Supabase se meten en el build ahí
+(`.github/workflows/pages.yml`):
+
+    https://axcelsosa15.github.io/panel-financiero/
+
+Si abres una dirección `*.vercel.app` del proyecto y te sale una pantalla de
+entrada **de Vercel** (dice «Login – Vercel» y te manda a `vercel.com/login`),
+eso no es el panel: es la **protección de despliegue** de Vercel. Solo entra
+quien tenga cuenta en ese equipo de Vercel, así que tu familia nunca va a poder.
+Se apaga en **Vercel → el proyecto → Settings → Deployment Protection →
+Vercel Authentication**. Ojo: ese build tampoco lleva la configuración de
+Supabase, así que aunque la apagues, ahí no habrá sincronización hasta poner
+`VITE_CLIENT_STORE`, `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en los
+ajustes del proyecto de Vercel.
+
+### Y después: el ajuste de Supabase
+
+Casi siempre es el paso 3 de arriba sin hacer: **Confirm email** sigue
+encendido en el proyecto.
+
+| Lo que ves | Qué pasa | Cómo se arregla |
+| --- | --- | --- |
+| «Supabase no dejó mandar el correo de confirmación, así que la cuenta no se creó» | Con **Confirm email** encendido, un proyecto gratuito solo manda 2 correos por hora, y solo a las direcciones del equipo del proyecto. Al pasarse, Supabase rechaza el registro y la cuenta **no** queda creada. | Apaga **Confirm email** en **Authentication → Sign In / Providers → Email**. O crea la cuenta a mano en **Authentication → Users → Add user**, marcando **Auto Confirm User**. |
+| «Falta confirmar el correo» | La cuenta existe pero el correo nunca llegó. | Lo mismo de arriba; para una cuenta que ya existe, confírmala desde **Authentication → Users**. |
+| «Correo o contraseña no coinciden» | La cuenta no existe (puede que un registro se haya caído por lo de arriba) o la contraseña está mal. | Revisa en **Authentication → Users** si el correo está en la lista. |
+| «Este panel no acepta cuentas nuevas ahora» | **Allow new users to sign up** está apagado (paso 6). | Es lo esperado: quien administra el panel crea las cuentas a mano. |
+
+Para comprobar cómo está el proyecto sin abrir el navegador, con tu Project URL
+y tu clave publishable:
+
+```bash
+curl -s "https://TU-PROYECTO.supabase.co/auth/v1/settings" -H "apikey: TU-CLAVE-PUBLISHABLE"
+```
+
+En la respuesta, `"mailer_autoconfirm": true` significa que se puede entrar sin
+esperar correos; `false` significa que **Confirm email** sigue encendido.

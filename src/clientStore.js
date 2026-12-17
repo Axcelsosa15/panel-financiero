@@ -391,6 +391,26 @@ export const clientApi = {
     return statePayload(model);
   },
 
+  /**
+   * Al cerrar sesión: saca de este aparato el hogar de la persona que sale y
+   * deja uno vacío para la siguiente. Devuelve lo que había para guardarlo aparte.
+   */
+  takeOutForSignOut() {
+    const read = readModel();
+    const model = read.status === "ok" ? read.raw : null;
+    const backup = readBackup();
+    undoHistory.clear();
+    persist(seedToModel(initialData()), { fromSync: true });
+    clearBackup();
+    return { model, backup };
+  },
+
+  /** Devuelve el respaldo de una persona cuando vuelve a entrar en este aparato. */
+  restoreBackupEntry(entry) {
+    if (!entry || !entry.model) return;
+    writeBackup(entry.model, { label: entry.label || "" });
+  },
+
   /** Guarda un respaldo recuperable (Guía → Restaurar) antes de que la nube lo reemplace. */
   backupCurrent(label) {
     return snapshotCurrent(label);
