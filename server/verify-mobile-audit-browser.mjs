@@ -99,7 +99,7 @@ function coveredAtBottom() {
     return (s.position === "fixed" || s.position === "sticky") && r.height > 0 && r.bottom >= innerHeight - 4 && r.top > innerHeight / 2;
   });
   if (!fixed.length) return "";
-  const items = [...document.querySelectorAll("main button, main a[href], main input, main select")].filter((n) => {
+  const items = [...document.querySelectorAll(":is(main, .s-main) :is(button, a[href], input, select)")].filter((n) => {
     const r = n.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && !fixed.some((f) => f.contains(n));
   });
@@ -132,7 +132,7 @@ try {
     try {
       await page.goto("about:blank");
       await page.goto(base + route);
-      await page.locator("main").first().waitFor();
+      await page.locator("main, .s-main").first().waitFor();
       await page.waitForTimeout(250);
     } catch (error) {
       note("NO ABRE", route, String(error.message).split("\n")[0].slice(0, 140));

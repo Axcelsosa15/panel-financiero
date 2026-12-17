@@ -7,6 +7,7 @@ import "./workspace.css";
 import "./tableWorkspace.css";
 import "./panelWorkspace.css";
 import "./designSystem.css";
+import "./mobile.css";
 
 /* Apply saved palette before first paint to avoid a flash of the stylesheet default. */
 applyPaletteFromPrefs(loadUiPrefs());

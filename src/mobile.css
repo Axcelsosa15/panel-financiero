@@ -1,0 +1,38 @@
+/*
+ * Ajustes solo para teléfono (hasta 760px de ancho).
+ * Los revisa server/verify-mobile-audit-browser.mjs.
+ */
+@media (max-width: 760px) {
+  /* El iPhone hace zoom al tocar un campo con letra menor a 16px; con 16px no lo hace. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Zonas de toque cómodas (al menos 40px) sin cambiar el diseño de escritorio. */
+  .brand { min-width: 40px; min-height: 40px; }
+  .shell-month { display: inline-flex; align-items: center; min-height: 40px; }
+  :where(main, .s-main) summary { padding-block: 9px; }
+  .conexiones-open { display: inline-flex; align-items: center; min-height: 40px; padding-inline: 8px; }
+  .fm-period-nav button { min-width: 44px; }
+
+  /* Enlaces dentro de una línea de texto: se agranda el área que se toca, no el espacio que ocupan. */
+  :where(main, .s-main) a:not([class]),
+  .tw-transaction-link,
+  .s-link {
+    padding-block: 10px;
+  }
+  :where(main, .s-main) p a:not([class]),
+  :where(main, .s-main) li a:not([class]) {
+    padding-block: 0;
+  }
+
+  /* Pie del modo simple y barra de abajo. */
+  .simple .s-foot { flex-wrap: wrap; gap: 0 14px; }
+  .simple .s-foot a { display: inline-flex; align-items: center; min-height: 44px; }
+  .simple .s-flows-bottom a { min-height: 44px; align-content: center; }
+
+  /* Fechas y notas de la gráfica de liquidez: legibles en pantalla chica. */
+  .lt-chart-dates, .lt-chart-legend, .lt-chart-scale, .lt-day-labels { font-size: .75rem; }
+}
