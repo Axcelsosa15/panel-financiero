@@ -5,6 +5,7 @@
 
 const STRATEGIES = new Set(["Avalancha", "Bola de nieve"]);
 
+import { optionalTime } from "./fieldParsers.js";
 import { validatePlan } from "./installments.js";
 import { normalizeJournalEntry, normalizePlan } from "./plansJournal.js";
 function fail(message) {
@@ -223,6 +224,7 @@ export function normalizeImportModel(raw) {
       section: String(item.section || ""),
       name: item.name ?? null,
       date: item.date ?? item.txn_date ?? null,
+      time: optionalTime(item.time ?? item.txn_time, fail),
       amount: item.amount ?? null,
       notes: item.notes ?? null,
       paid: item.paid ? 1 : item.paid === 0 ? 0 : item.paid ?? null,
@@ -247,7 +249,12 @@ export function normalizeImportModel(raw) {
   });
 
   // Respaldos viejos no traen estas listas: entran vacías.
-  const plans = asArray(data.plans, "plans").map((row, index) => normalizePlan(asObject(row, "gasto planeado"), index))
+  const plans = asArray(data.plans, "plans").map((row, index) => {
+    const plan = normalizePlan(asObject(row, "movimiento planeado"), index);
+    const accountId = optionalId(plan.accountId);
+    if (accountId != null && !accounts.some((a) => a.id === accountId)) fail("Cuenta de movimiento planeado no válida");
+    return { ...plan, accountId, dueTime: optionalTime(plan.dueTime, fail) };
+  })
     .filter((plan) => plan.name);
   const journal = asArray(data.journal, "journal").map((row, index) => normalizeJournalEntry(asObject(row, "cierre"), index))
     .filter((entry) => entry.date);

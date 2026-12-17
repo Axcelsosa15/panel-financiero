@@ -184,7 +184,7 @@ export default function Mes({ state, save, route }) {
           type="button"
           className="ghost ledger-export"
           onClick={() => {
-            const headers = ["Semana", "Sección", "Fecha", "Nombre", "Monto", "Pagado", "Método", "Notas"];
+            const headers = ["Semana", "Sección", "Fecha", "Nombre", "Monto", "Pagado", "Método", "Notas", "Hora", "Cuenta ID"];
             const rows = monthTxnsToRows(ledger);
             downloadCsv(`mes-${current.label}.csv`, rowsToCsv(headers, rows));
           }}

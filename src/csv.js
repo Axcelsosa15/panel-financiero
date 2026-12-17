@@ -41,6 +41,8 @@ export function monthTxnsToRows(ledger) {
     txn.paid === 1 ? "1" : "",
     txn.method || "",
     txn.notes || "",
+    txn.time || "",
+    txn.accountId ?? "",
   ]);
 }
 
