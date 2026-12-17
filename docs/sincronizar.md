@@ -6,15 +6,13 @@ baja tu hogar de una fila privada en Supabase.
 ## Una sola vez
 
 1. Crea una cuenta gratis en supabase.com y un proyecto nuevo (región: East US).
-2. **SQL Editor → New query**: pega `supabase/schema.sql` y dale **Run**.
-3. **Authentication → Sign In / Providers → Email**: apaga **Confirm email**
-   (es un proyecto solo tuyo; así entras sin esperar correos).
+2. Aplica las migraciones versionadas de [`supabase/migrations/`](../supabase/migrations/) en orden solo a un proyecto nuevo; consulta [`supabase/README.md`](../supabase/README.md). No vuelvas a ejecutar migraciones que ya estén registradas en producción.
+3. Para registro público, mantén **Confirm email** encendido y configura un proveedor SMTP propio; el correo predeterminado de Supabase no está diseñado para usuarios externos.
 4. **Settings → API**: copia la **Project URL** y la clave **anon / publishable**.
    Esa clave es pública por diseño; lo que protege tus datos es RLS.
 5. En el panel: **Más → Sincronizar móvil y computadora** → pega la URL y la
    clave → **Crear cuenta** con tu correo y una contraseña.
-6. Cuando ya tengas tu cuenta: **Authentication → Sign In / Providers** →
-   apaga **Allow new users to sign up**, para que nadie más abra cuentas en tu proyecto.
+6. En **Authentication → Sign In / Providers**, elige si permites registro público. Si está permitido, mantén la confirmación de correo y configura SMTP para entregar los mensajes.
 
 ## Varias personas
 
@@ -28,7 +26,7 @@ Dos maneras de crear las cuentas:
   (marca **Auto Confirm User**). Le das a cada persona su correo y contraseña.
 - **Cada quien se registra:** deja prendido **Allow new users to sign up**. En la
   página de entrada aparece **¿Primera vez? Crear cuenta**. Cualquiera que tenga
-  el link puede abrir una cuenta (vacía, sin ver la de nadie).
+  el link puede solicitar una cuenta (vacía, sin ver la de nadie) tras confirmar su email. Necesitas SMTP propio si los usuarios no pertenecen a tu organización.
 
 En un aparato compartido: **Más → Cerrar sesión**. El panel de esa persona sale
 del aparato (ya está en la nube) y vuelve la página de entrada. Si algo no se
@@ -51,6 +49,7 @@ que puedes restaurar en Guía.
 - Si cambiaste cosas en los dos aparatos sin internet, une las dos: lo nuevo
   de cada lado entra; si el mismo dato cambió en los dos, gana el aparato que
   sincroniza último.
+- El servidor exige revisiones consecutivas y guarda la hora UTC real de cada guardado. Cada escritura exitosa tiene una copia del modelo completo en `panel_revisions` (hasta 10 por cuenta). El historial es privado y de solo lectura desde el cliente; no es una copia externa ni implica una pantalla de restauración.
 
 ## Si alguien olvida su contraseña
 
@@ -85,15 +84,14 @@ ajustes del proyecto de Vercel.
 
 ### Y después: el ajuste de Supabase
 
-Casi siempre es el paso 3 de arriba sin hacer: **Confirm email** sigue
-encendido en el proyecto.
+Con el registro público, el correo de confirmación debe llegar correctamente. El servicio predeterminado solo envía a miembros de la organización y limita el envío a dos correos por hora. Configura [SMTP propio](https://supabase.com/docs/guides/auth/auth-smtp) para permitir usuarios externos.
 
 | Lo que ves | Qué pasa | Cómo se arregla |
 | --- | --- | --- |
-| «Supabase no dejó mandar el correo de confirmación, así que la cuenta no se creó» | Con **Confirm email** encendido, un proyecto gratuito solo manda 2 correos por hora, y solo a las direcciones del equipo del proyecto. Al pasarse, Supabase rechaza el registro y la cuenta **no** queda creada. | Apaga **Confirm email** en **Authentication → Sign In / Providers → Email**. O crea la cuenta a mano en **Authentication → Users → Add user**, marcando **Auto Confirm User**. |
-| «Falta confirmar el correo» | La cuenta existe pero el correo nunca llegó. | Lo mismo de arriba; para una cuenta que ya existe, confírmala desde **Authentication → Users**. |
+| «Supabase no dejó mandar el correo de confirmación, así que la cuenta no se creó» | El servicio de correo predeterminado está limitado a 2 correos por hora y a los miembros de la organización. | Configura SMTP propio y vuelve a intentar. Para una cuenta administrada, existe **Authentication → Users → Add user**. |
+| «Falta confirmar el correo» | La cuenta existe pero el correo nunca llegó. | Verifica la entrega SMTP y reenvía la confirmación. Para cuentas administradas, verifica su identidad antes de confirmar manualmente. |
 | «Correo o contraseña no coinciden» | La cuenta no existe (puede que un registro se haya caído por lo de arriba) o la contraseña está mal. | Revisa en **Authentication → Users** si el correo está en la lista. |
-| «Este panel no acepta cuentas nuevas ahora» | **Allow new users to sign up** está apagado (paso 6). | Es lo esperado: quien administra el panel crea las cuentas a mano. |
+| «Este panel no acepta cuentas nuevas ahora» | **Allow new users to sign up** está apagado. | Es lo esperado: quien administra el panel crea las cuentas a mano. |
 
 Para comprobar cómo está el proyecto sin abrir el navegador, con tu Project URL
 y tu clave publishable:
