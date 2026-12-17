@@ -144,6 +144,36 @@ Desde Guía se descarga Excel o JSON, y se puede **importar** un JSON del mismo 
 
 **Copia de `data/panel.db`:** en el runtime local (Node/SQLite), detén la app y copia el archivo `data/panel.db` a un sitio seguro. Eso respalda el hogar completo; el JSON exportado es la alternativa portable (también en Pages / localStorage).
 
+### Desplazamiento de un mes cargado
+
+Un mes con 360 movimientos es un documento de ~60.000px en escritorio y
+~173.000px en un móvil de 390px: 205 pantallas. Antes el navegador construía
+**~27.000 objetos de layout** y gastaba ~0,5 s de recálculo de estilo para
+pintar sobre todo lo que nadie estaba mirando.
+
+`content-visibility: auto` en `.txn` deja que se salte estilo, layout y pintado
+de las filas fuera de pantalla. Medido con 360 movimientos:
+
+| | antes | ahora |
+|---|---|---|
+| Objetos de layout (escritorio) | 27.143 | 2.183 |
+| Objetos de layout (móvil 390px) | 27.216 | 1.654 |
+| Recálculo de estilo | 501 ms / 407 ms | 25 ms / 22 ms |
+| Layout | 99 ms / 81 ms | 35 ms / 26 ms |
+
+**La trampa está en `contain-intrinsic-size`.** No vale el alto de la fila: en
+Chromium una fila saltada acaba midiendo *la estimación + 22px*, así que el
+valor es el alto real menos ~22 (129px en escritorio para una fila de 150,5px;
+440px en móvil para una de ~460). Si no coincide, la barra de desplazamiento
+miente y pega saltos mientras bajas, que es peor que el problema original. Con
+los valores actuales el documento queda a 0,3-0,4% del alto real, y
+`server/verify-scroll-browser.mjs` (en CI) falla si alguien cambia el alto de la
+fila y la estimación se queda atrás.
+
+El scroll en sí **no** generaba trabajo de hilo principal: medido con rueda
+real, 8.000px de recorrido dan 0 recálculos de estilo y 0 layouts. El coste
+estaba en construir y mantener el documento entero, no en moverlo.
+
 ### Red de seguridad de los datos
 
 El panel no borra datos que no puede leer y deja por dónde volver tras una operación destructiva.
