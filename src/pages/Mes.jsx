@@ -283,7 +283,7 @@ export default function Mes({ state, save, route }) {
                     <div className="block" key={section.id}>
                       <h4>{section.title}</h4>
                       {rows.map((txn) => (
-                        <div className={section.id === "fijo" ? "txn txn-workspace fijo has-select" : "txn txn-workspace has-select"} key={txn.id}>
+                        <div className={section.id === "fijo" ? "txn txn-workspace fijo has-select" : "txn txn-workspace has-select"} key={txn.id} id={"mov-"+txn.id}>
                           <label className="txn-select check">
                             <input
                               type="checkbox"
@@ -370,7 +370,7 @@ export default function Mes({ state, save, route }) {
                     <h4>Transferencias</h4>
                     <p className="hint">No suman al flujo neto · solo mueven saldos</p>
                     {weekTransfers.map((txn) => (
-                      <div className="txn txn-workspace txn-transfer has-select" key={txn.id}>
+                      <div className="txn txn-workspace txn-transfer has-select" key={txn.id} id={"mov-"+txn.id}>
                         <label className="txn-select check">
                           <input
                             type="checkbox"
@@ -476,3 +476,4 @@ export default function Mes({ state, save, route }) {
     </main>
   );
 }
+
