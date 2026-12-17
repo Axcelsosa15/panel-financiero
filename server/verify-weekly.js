@@ -33,3 +33,10 @@ const undo=assignBatch(store,expected,5);
 assert.equal(store.txns[1].accountId,5);
 assignBatch(store,undo,null);
 assert.equal(store.txns[1].accountId,null);
+import {capture,restore} from "../src/views.js";
+const storage={"panel-financiero-model-v1":"protected","panel-financiero-panel-layout-v2:mes":"[]",
+ getItem(k){return this[k]},setItem(k,v){this[k]=v},removeItem(k){delete this[k]}};
+assert.equal(Object.keys(capture(storage)).length,1);
+restore(storage,{"panel-financiero-model-v1":"unsafe"});
+assert.equal(storage["panel-financiero-model-v1"],"protected");
+console.log("PASS weekly integrations");

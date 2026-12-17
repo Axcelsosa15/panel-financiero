@@ -1,3 +1,4 @@
+import Views from "../Views";
 import CycleLog from "../CycleLog";
 import { useMemo } from "react";
 import { buildAllDataLinkGroups } from "../dataLinks";
@@ -67,6 +68,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange }) {
         </div>
         <p className="sub tower-brief">Apariencia y catálogo de Conexiones</p>
       </header>
+      <Views/>
       <CycleLog state={state} save={save}/>
 
       <section className="ops-strip ops-strip-compact" aria-label="Estado de conexiones">
