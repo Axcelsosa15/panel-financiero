@@ -10,7 +10,7 @@ import { DiaPlan, SemanaPlan } from "./SemanaDia.jsx";
 import Organizar from "./Organizar";
 import PresupuestoCompleto from "./PresupuestoCompleto";
 import Rutina from "./Rutina";
-import { simpleConexiones, toSimpleHref } from "./links.js";
+import { classicHref, simpleConexiones, toSimpleHref } from "./links.js";
 import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import { longDate } from "./simpleModel.js";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
@@ -93,7 +93,7 @@ export default function SimpleApp({
   } else if (current?.tab?.id === "mes" && /^\/mes\/\d+\/dia\/\d{4}-\d{2}-\d{2}$/.test(current.legacy || "")) {
     body = state ? <DiaPlan key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
   } else if (current?.tab?.id === "cheque" && current.legacy === "/cheque") {
-    body = state ? <Cheque state={state} /> : null;
+    body = state ? <Cheque state={state} save={save} /> : null;
   } else if (current?.full?.tab === "presupuesto" && /^\/presupuesto(\/[1-4])?$/.test(current.legacy || "")) {
     body = state ? <PresupuestoCompleto key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
   } else if (current?.legacy) {
@@ -203,7 +203,7 @@ export default function SimpleApp({
         <footer className="s-foot">
           <a href={hrefOf("/rutina")} aria-current={current?.tab?.id === "rutina" ? "page" : undefined}>Tu rutina</a>
           <span aria-hidden="true">·</span>
-          <a href="#/panorama" title="Sale del diseño nuevo y abre el panel completo con su menú lateral">Panel completo →</a>
+          <a href={classicHref(current)} title="Sale del diseño nuevo y abre esta misma página en el panel completo, con su menú lateral">Panel completo →</a>
           {syncText ? (
             <>
               <span aria-hidden="true">·</span>

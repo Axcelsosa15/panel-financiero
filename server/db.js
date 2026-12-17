@@ -164,6 +164,8 @@ export function openDb(file = process.env.DB_PATH || defaultPath) {
 }
 
 function migrateSchema(db) {
+  const settingsCols = new Set(db.prepare("PRAGMA table_info(settings)").all().map((column) => column.name));
+  if (!settingsCols.has("paycheck_json")) db.exec("ALTER TABLE settings ADD COLUMN paycheck_json TEXT");
   const txnCols = new Set(db.prepare("PRAGMA table_info(txn)").all().map((column) => column.name));
   if (!txnCols.has("txn_time")) db.exec("ALTER TABLE txn ADD COLUMN txn_time TEXT");
   if (!txnCols.has("account_id")) db.exec("ALTER TABLE txn ADD COLUMN account_id INTEGER");
@@ -295,6 +297,15 @@ function seedIfEmpty(db) {
   }
 }
 
+function parsePaycheck(text) {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 export function loadModel(db, householdId = 1) {
   const household = { ...db.prepare("SELECT id, name FROM household WHERE id = ?").get(householdId) };
   const settingsRow = { ...db.prepare("SELECT * FROM settings WHERE household_id = ?").get(householdId) };
@@ -306,6 +317,7 @@ export function loadModel(db, householdId = 1) {
       strategy: settingsRow.strategy,
       windowDays: settingsRow.window_days,
       emergencyFund: settingsRow.emergency_fund,
+      paycheck: parsePaycheck(settingsRow.paycheck_json),
     },
     categories: db.prepare("SELECT id, grp, name, sort_order AS sortOrder FROM category WHERE household_id = ? ORDER BY sort_order, id").all(householdId).map((row) => ({
       id: row.id, group: row.grp, name: row.name, sortOrder: row.sortOrder,
@@ -400,14 +412,15 @@ export function replaceModel(db, model, householdId = 1) {
 
     // Always use householdId; JSON ids must not orphan children on hid.
     db.prepare("INSERT INTO household (id, name) VALUES (?, ?)").run(hid, model.household.name);
-    db.prepare(`INSERT INTO settings (household_id, month_choice, extra_payment, strategy, window_days, emergency_fund)
-      VALUES (?, ?, ?, ?, ?, ?)`).run(
+    db.prepare(`INSERT INTO settings (household_id, month_choice, extra_payment, strategy, window_days, emergency_fund, paycheck_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
       hid,
       model.settings.monthChoice || "AUTO",
       model.settings.extraPayment,
       model.settings.strategy || "Avalancha",
       model.settings.windowDays || 30,
       model.settings.emergencyFund,
+      model.settings.paycheck ? JSON.stringify(model.settings.paycheck) : null,
     );
 
     const insertCat = db.prepare("INSERT INTO category (id, household_id, grp, name, sort_order) VALUES (?, ?, ?, ?, ?)");

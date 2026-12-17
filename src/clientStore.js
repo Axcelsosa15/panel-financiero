@@ -10,6 +10,7 @@ import { validatePlan } from "../server/installments.js";
 import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 import { normalizeImportModel } from "../server/importModel.js";
+import { normalizePaycheck } from "../server/paycheckSettings.js";
 import {
   nextIdAbove,
   addPlan,
@@ -89,6 +90,7 @@ export function seedToModel(data) {
     strategy: data.settings.strategy || "Avalancha",
     windowDays: data.settings.windowDays || 30,
     emergencyFund: data.settings.emergencyFund ?? null,
+    paycheck: data.settings.paycheck ?? null,
   };
   const categories = data.categories.map((category, index) => ({
     id: index + 1,
@@ -518,6 +520,9 @@ export const clientApi = {
         const emergency = optionalNumber(body.emergencyFund);
         if (emergency != null && emergency < 0) fail("El fondo no puede ser negativo");
         model.settings.emergencyFund = emergency;
+      }
+      if ("paycheck" in body) {
+        model.settings.paycheck = normalizePaycheck(body.paycheck, fail);
       }
       if ("householdName" in body) {
         const name = String(body.householdName || "").trim();

@@ -326,8 +326,19 @@ try {
   assert.match(await chequeHero.locator(".s-hero-number").innerText(), /\$/, "el disponible sale en dólares");
   await noOverflow(p, "/plan/cheque");
   await p.screenshot({ path: "qa-screenshots/52-cheque.png", fullPage: true });
+  // Se guarda con el hogar (no en el navegador) poco después de escribir.
+  await p.waitForTimeout(1500);
+  assert.equal(await p.evaluate(() => localStorage.getItem("cheque-escenario")), null, "el escenario ya no vive solo en este navegador");
+  assert.equal(await p.locator(".s-foot a", { hasText: "Panel completo" }).getAttribute("href"), "#/cheque", "el pie abre Cheque en el panel completo");
   await p.reload();
   assert.equal(await p.getByRole("region", { name: "Plan semanal" }).getByLabel("Cheque neto habitual").inputValue(), "500", "el cheque se recuerda");
+  // El panel clásico ve el mismo escenario.
+  await p.goto(`${base}/cheque`);
+  await p.getByRole("button", { name: "Restablecer escenario" }).waitFor();
+  assert.equal(await p.getByLabel("Cheque neto habitual").inputValue(), "500", "el panel clásico comparte el cheque");
+  assert.equal(await p.getByLabel("Gastos por semana después").inputValue(), "200", "el panel clásico comparte los gastos por semana");
+  await p.goto(`${base}/plan/cheque`);
+  await p.getByRole("region", { name: "Plan semanal" }).waitFor();
   await p.getByRole("button", { name: "Restablecer escenario" }).click();
   assert.equal(await p.getByRole("region", { name: "Plan semanal" }).getByLabel("Cheque neto habitual").inputValue(), "", "restablecer vuelve a empezar");
 

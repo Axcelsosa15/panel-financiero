@@ -4,6 +4,7 @@ import { Audit, Emergency } from "../FinancialHealth";
 import DebtComparison from "../DebtComparison";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
+import { savedScenario, useSharedScenario } from "../paycheckScenario";
 import { toSimpleHref } from "./links.js";
 import "../paycheck.css";
 
@@ -43,27 +44,7 @@ const GROUPS = [
   },
 ];
 
-/** Lo que se repite cada semana y vale la pena recordar. El saldo y la fecha salen de tus datos. */
-const KEEP = ["net", "hourlyNet", "essentials", "weekly", "floor"];
-const STORE = "cheque-escenario";
 const usd = (value) => money(value, { digits: 2 });
-
-function readSaved() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORE) || "{}");
-    return Object.fromEntries(KEEP.filter((key) => typeof saved[key] === "string").map((key) => [key, saved[key]]));
-  } catch {
-    return {};
-  }
-}
-
-function writeSaved(input) {
-  try {
-    localStorage.setItem(STORE, JSON.stringify(Object.fromEntries(KEEP.map((key) => [key, input[key]]))));
-  } catch {
-    /* Sin almacenamiento: el escenario vive mientras la página esté abierta. */
-  }
-}
 
 /** Huella de los datos que cambian el saldo y la fecha sugeridos. */
 function stateSyncKey(state) {
@@ -76,8 +57,8 @@ function stateSyncKey(state) {
   ].join("|");
 }
 
-export default function Cheque({ state }) {
-  const [input, setInput] = useState(() => ({ ...paycheckDefaults(state), ...readSaved() }));
+export default function Cheque({ state, save }) {
+  const [input, setInput] = useState(() => ({ ...paycheckDefaults(state), ...savedScenario(state) }));
   const [weeks, setWeeks] = useState(4);
   const [days, setDays] = useState(30);
   const syncKey = useMemo(() => stateSyncKey(state), [state]);
@@ -98,7 +79,8 @@ export default function Cheque({ state }) {
     });
   }, [syncKey, state]);
 
-  useEffect(() => writeSaved(input), [input]);
+  // El escenario se guarda con el hogar: lo ven el panel clásico y el móvil.
+  useSharedScenario(state, save, input, setInput);
 
   function reset() {
     const next = paycheckDefaults(state);

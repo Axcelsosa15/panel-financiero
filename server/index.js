@@ -20,6 +20,7 @@ import { buildWorkbook } from "./export.js";
 import { normalizeImportModel } from "./importModel.js";
 import { createUndoHistory } from "./undoHistory.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
+import { normalizePaycheck } from "./paycheckSettings.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -176,14 +177,19 @@ app.patch("/api/settings", (req, res) => {
   }
   // Validar el nombre ANTES de escribir: antes, un nombre vacío devolvía error
   // con los ajustes ya guardados, así que la UI mostraba el fallo y el cambio igual entraba.
+  let paycheckJson = current.paycheck_json ?? null;
+  if ("paycheck" in body) {
+    const paycheck = normalizePaycheck(body.paycheck, fail);
+    paycheckJson = paycheck ? JSON.stringify(paycheck) : null;
+  }
   let householdName = null;
   if ("householdName" in body) {
     householdName = String(body.householdName || "").trim();
     if (!householdName) fail("El hogar necesita un nombre");
   }
   tx(db, () => {
-    db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?
-      WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, HOUSEHOLD_ID);
+    db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?, paycheck_json = ?
+      WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, paycheckJson, HOUSEHOLD_ID);
     if (householdName != null) {
       db.prepare("UPDATE household SET name = ? WHERE id = ?").run(householdName, HOUSEHOLD_ID);
     }

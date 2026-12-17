@@ -6,6 +6,9 @@
  * Simulador, Etapas, Categorías, Ajustes y Guía se abren DENTRO del marco,
  * no expulsan al panel completo (ese sigue en sus rutas viejas).
  *
+ * `classic` (pestañas sin `legacy`) es la página del panel completo que más se
+ * le parece: a ella lleva el pie «Panel completo →».
+ *
  * Una pestaña con `legacy` abre una página del panel completo DENTRO de este
  * marco: `legacy` es la ruta vieja que esa página entiende ("/mes", "/deudas"…).
  * Lo que venga después de la ruta de la pestaña se le pasa igual
@@ -18,10 +21,10 @@ export const FLOWS = [
     label: "Hoy",
     hint: "Lo que queda, lo que anotas y tu rutina",
     tabs: [
-      { id: "resumen", label: "Resumen", path: "/hoy" },
-      { id: "anotar", label: "Anotar", path: "/hoy/anotar" },
-      { id: "cierre", label: "Cierre", path: "/hoy/cierre" },
-      { id: "rutina", label: "Rutina", path: "/rutina" },
+      { id: "resumen", label: "Resumen", path: "/hoy", classic: "/panorama" },
+      { id: "anotar", label: "Anotar", path: "/hoy/anotar", classic: "/detalle" },
+      { id: "cierre", label: "Cierre", path: "/hoy/cierre", classic: "/detalle" },
+      { id: "rutina", label: "Rutina", path: "/rutina", classic: "/panorama" },
     ],
   },
   {
@@ -29,9 +32,9 @@ export const FLOWS = [
     label: "Plan",
     hint: "Presupuesto, mes, deudas y cheque",
     tabs: [
-      { id: "varios", label: "Varios gastos", path: "/plan" },
-      { id: "pendientes", label: "Pendientes", path: "/plan/pendientes" },
-      { id: "presupuesto", label: "Presupuesto", path: "/plan/presupuesto" },
+      { id: "varios", label: "Varios gastos", path: "/plan", classic: "/mes" },
+      { id: "pendientes", label: "Pendientes", path: "/plan/pendientes", classic: "/mes" },
+      { id: "presupuesto", label: "Presupuesto", path: "/plan/presupuesto", classic: "/presupuesto" },
       { id: "mes", label: "Mes", path: "/plan/mes", legacy: "/mes" },
       { id: "movimientos", label: "Movimientos", path: "/plan/movimientos", legacy: "/detalle" },
       { id: "pasivos", label: "Pasivos", path: "/plan/pasivos", legacy: "/deudas" },
@@ -43,9 +46,9 @@ export const FLOWS = [
     label: "Metas",
     hint: "Lo que viene y lo que apartas",
     tabs: [
-      { id: "proximos", label: "Próximos", path: "/metas" },
-      { id: "apartar", label: "Apartar", path: "/metas/apartar" },
-      { id: "ideas", label: "Ideas sin fecha", path: "/metas/ideas" },
+      { id: "proximos", label: "Próximos", path: "/metas", classic: "/proximos" },
+      { id: "apartar", label: "Apartar", path: "/metas/apartar", classic: "/proximos" },
+      { id: "ideas", label: "Ideas sin fecha", path: "/metas/ideas", classic: "/proximos" },
       { id: "anual", label: "Anual", path: "/metas/anual", legacy: "/anual" },
     ],
   },
