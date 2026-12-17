@@ -1105,6 +1105,22 @@ a { color: var(--blue); }
   padding-left: 1.1rem;
 }
 .page-map-list li { margin: 4px 0; }
+/* Categorías: uso de cada nombre, faltantes y borrar con aviso */
+.categorias-tower .cat-row { display: flex; flex-direction: column; gap: 2px; }
+.categorias-tower .cat-use { font-size: 0.78rem; color: var(--muted); padding-left: 2px; }
+.categorias-tower .cat-unused { color: var(--warning); }
+.categorias-tower .cat-count { font-size: 0.8rem; color: var(--muted); font-weight: 500; }
+.categorias-tower .cat-delete { min-width: 32px; min-height: 32px; }
+.categorias-tower .add-form button { min-width: 32px; min-height: 32px; }
+.categorias-tower .add-form button:disabled { opacity: 0.45; cursor: not-allowed; }
+.categorias-tower .cat-dup { color: var(--warning); margin-top: -6px; }
+.categorias-tower .cat-missing { margin: 14px 0; max-width: none; }
+.categorias-tower .cat-missing h2 { margin-top: 0; }
+.categorias-tower .cat-missing-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.categorias-tower .cat-missing-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; color: var(--text-primary); }
+.categorias-tower .cat-missing-list button { min-height: 32px; }
+.categorias-tower .cat-debts { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; }
+.categorias-tower .cat-debts li { border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; }
 
 .busy { color: var(--blue); font-size: 0.92rem; }
 .error {
