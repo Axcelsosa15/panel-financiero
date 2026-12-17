@@ -5,6 +5,7 @@ import { loadUiPrefs } from "./uiPrefs";
 import "./styles.css";
 import "./workspace.css";
 import "./tableWorkspace.css";
+import "./panelWorkspace.css";
 
 /* Apply saved palette before first paint to avoid a flash of the stylesheet default. */
 applyPaletteFromPrefs(loadUiPrefs());
