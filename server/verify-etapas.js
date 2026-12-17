@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import "./verify-simulador.js"; // Simulador: escenarios de pago extra (va junto a Etapas para no tocar package.json).
+import "./verify-categorias.js"; // Categorías: uso de cada nombre y nombres sin lista.
 import { closedWeeks, financialStages } from "../src/etapas.js";
 const empty = { today: "2026-12-16", ledger: [], debts: { rows: [], overdueCount: 0, collections: { count: 0 } } };
 assert.equal(financialStages(empty, null).complete, 0);

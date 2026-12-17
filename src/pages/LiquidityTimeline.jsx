@@ -1,10 +1,13 @@
 import { useMemo, useState } from "react";
 import { money, fechaCorta } from "../format";
 import { buildLiquidityTimeline } from "../liquidityTimeline";
+import { relativeDay, cushionNeeded, stepDay, dayChange, riskDays } from "../liquidezStats";
 import "./liquidityTimeline.css";
 
 const rangeOptions=[7,14,30,60,90];
 const moneyClass = n => n < 0 ? "fm-negative" : "";
+const signClass = n => n < 0 ? "fm-negative" : n > 0 ? "fm-positive" : "";
+const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + money(Math.abs(n));
 function LiquidityChart({ rows, active, onPick }) {
   const values=rows.flatMap(r=>[r.closing,r.minimum,r.opening]);
   const high=Math.max(0,...values), low=Math.min(0,...values), spread=Math.max(1,high-low);
@@ -46,8 +49,13 @@ export default function LiquidityTimeline({state, onOpenDay}) {
   const earliestRisk=[timeline.firstDeficit,timeline.firstAccountDeficit?.date].filter(Boolean).sort()[0];
   const excluded=timeline.excluded;
   const hasAccounts=timeline.accounts.length>0;
+  const cushion=cushionNeeded(timeline);
+  const riskCount=riskDays(timeline.rows);
+  const focusName=timeline.focus==="all"?"todas las cuentas líquidas":(timeline.accounts.find(a=>String(a.id)===String(timeline.focus))?.name||"una cuenta");
+  const prevDay=stepDay(visibleRows,day.date,-1), nextDay=stepDay(visibleRows,day.date,1);
+  const change=dayChange(day), horizonChange=Math.round((timeline.closing-timeline.start)*100)/100;
   return <section className="lt-panel" aria-label="Proyección diaria de liquidez">
-    <div className="fm-heading fm-wrap"><div><h2>Liquidez diaria</h2><p className="hint">{fechaCorta(timeline.today)} – {fechaCorta(timeline.horizon)} · proyección desde hoy</p></div>
+    <div className="fm-heading fm-wrap"><div><h2>Liquidez diaria</h2><p className="hint">{fechaCorta(timeline.today)} – {fechaCorta(timeline.horizon)} · proyección desde hoy para {focusName}</p></div>
       <div className="lt-controls">
         <label className="fm-control">Horizonte<select aria-label="Horizonte de liquidez" className="edit" value={days} onChange={e=>setDays(+e.target.value)}>{rangeOptions.map(n=><option key={n} value={n}>{n} días</option>)}</select></label>
         <label className="fm-control">Cuenta líquida<select aria-label="Cuenta de liquidez" className="edit" value={timeline.focus} onChange={e=>setAccount(e.target.value)}><option value="all">Todas las líquidas</option>{timeline.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
@@ -57,21 +65,22 @@ export default function LiquidityTimeline({state, onOpenDay}) {
       <div className="lt-kpis">
         <article><span>Disponible registrado</span><strong>{money(timeline.start)}</strong><small>Hoy, sin crédito</small></article>
         <article><span>{next?"Mínimo antes del ingreso":"Mínimo del horizonte"}</span><strong className={moneyClass(timeline.minBeforeIncome)}>{money(timeline.minBeforeIncome)}</strong><small>{next?"Hasta "+fechaCorta(next.date):"No hay ingreso con fecha y cuenta"}</small></article>
-        <article><span>Próximo ingreso</span><strong>{next?money(next.amount):"Sin registrar"}</strong><small>{next?fechaCorta(next.date)+" · "+next.name+(next.kind==="planned"?" (previsto)":" (registrado futuro)"):"Viernes de referencia: "+fechaCorta(timeline.nextFriday)}</small></article>
-        <article><span>Primer riesgo de liquidez</span><strong className={timeline.firstDeficit||timeline.firstAccountDeficit?"fm-negative":""}>{earliestRisk?fechaCorta(earliestRisk):"Sin déficit"}</strong><small>{earliestRisk&&earliestRisk===timeline.firstDeficit?"Saldo conjunto inferior a cero":earliestRisk?"Una cuenta quedaría en negativo":"Según movimientos asignados"}</small></article>
+        <article><span>Próximo ingreso</span><strong>{next?money(next.amount):"Sin registrar"}</strong><small>{next?fechaCorta(next.date)+" ("+relativeDay(timeline.today,next.date)+") · "+next.name+(next.kind==="planned"?" (previsto)":" (registrado futuro)"):"Viernes de referencia: "+fechaCorta(timeline.nextFriday)}</small></article>
+        <article><span>Primer riesgo de liquidez</span><strong className={timeline.firstDeficit||timeline.firstAccountDeficit?"fm-negative":""}>{earliestRisk?fechaCorta(earliestRisk):"Sin déficit"}</strong><small>{earliestRisk?relativeDay(timeline.today,earliestRisk)+" · ":""}{earliestRisk&&earliestRisk===timeline.firstDeficit?"Saldo conjunto inferior a cero":earliestRisk?"Una cuenta quedaría en negativo":"Según movimientos asignados"}</small></article>
       </div>
       <LiquidityChart rows={timeline.rows} active={day.date} onPick={setActive}/>
-      <div className="lt-snapshot"><div><span>Saldo al final del horizonte</span><strong className={moneyClass(timeline.closing)}>{money(timeline.closing)}</strong></div><div><span>Menor saldo proyectado · {fechaCorta(timeline.minimumDate)}</span><strong className={moneyClass(timeline.minimum)}>{money(timeline.minimum)}</strong></div><div><span>Días con riesgo</span><strong className={risks.length?"fm-negative":""}>{risks.length}/{days}</strong></div></div>
+      <div className="lt-snapshot"><div><span>Saldo al final del horizonte</span><strong className={moneyClass(timeline.closing)}>{money(timeline.closing)}</strong></div><div><span>Menor saldo proyectado · {fechaCorta(timeline.minimumDate)}</span><strong className={moneyClass(timeline.minimum)}>{money(timeline.minimum)}</strong></div><div><span>Cambio en el horizonte</span><strong className={signClass(horizonChange)}>{signed(horizonChange)}</strong></div><div><span>Días con riesgo</span><strong className={riskCount?"fm-negative":""}>{riskCount}/{timeline.rows.length}</strong></div></div>
+      {(cushion.total>0||cushion.accounts.length>0)&&<div className="lt-cushion" role="status"><strong>{cushion.total>0?<>Te faltan {money(cushion.total)} para no quedar en negativo el {fechaCorta(cushion.date)} ({relativeDay(timeline.today,cushion.date)}).</>:<>El total aguanta, pero {cushion.accounts.length===1?"una cuenta necesita fondos":"algunas cuentas necesitan fondos"} el {fechaCorta(cushion.accountDate)}.</>}</strong>{cushion.accounts.length>0&&<span>{cushion.accounts.map(a=>a.name+": faltan "+money(a.need)).join(" · ")}</span>}<span className="lt-cushion-actions"><a href="#/cuentas">Mover dinero entre cuentas</a><a href="#/metas">Mover o recortar previstos</a></span></div>}
       {timeline.firstAccountDeficit&&<p className="lt-risk-banner" role="status">Primera cuenta en riesgo: {timeline.firstAccountDeficit.accounts.map(a=>a.name+" "+money(a.minimum)).join(" · ")} el {fechaCorta(timeline.firstAccountDeficit.date)}. Aunque el total sea positivo, las cuentas pueden necesitar fondos.</p>}
       <div className="lt-details">
         <div className="lt-day-list"><div className="fm-heading fm-wrap"><h3>Desglose por día</h3><label className="fm-checkbox"><input type="checkbox" checked={onlyRisk} onChange={e=>{setOnlyRisk(e.target.checked);if(e.target.checked&&risks.length&&!risks.some(r=>r.date===day.date))setActive(risks[0].date);}}/> Solo riesgos</label></div>
           <div className="lt-list-scroll" aria-label="Saldos proyectados por día">
             <div className="lt-day-labels"><span>Fecha</span><span>Cierre</span><span>Mínimo</span><span>Riesgo</span></div>
-            {visibleRows.length?visibleRows.map(r=><button type="button" key={r.date} aria-pressed={r.date===day.date} aria-label={"Liquidez "+r.date} data-liquidity-date={r.date} className={"lt-day-row"+(r.date===day.date?" lt-active":"")} onClick={()=>setActive(r.date)}><span>{fechaCorta(r.date)}</span><strong className={moneyClass(r.closing)}>{money(r.closing)}</strong><span className={moneyClass(r.minimum)}>{money(r.minimum)}</span><span className={r.minimum<0||r.risks.length?"lt-risk-label":"lt-safe-label"}>{r.minimum<0?"Total":r.risks.length?"Cuenta":"—"}</span></button>):<p className="fm-empty">No hay días con riesgo en estos {days} días. Ni el total ni ninguna cuenta queda en negativo.</p>}
+            {visibleRows.length?visibleRows.map(r=><button type="button" key={r.date} aria-pressed={r.date===day.date} aria-label={"Liquidez "+r.date} data-liquidity-date={r.date} className={"lt-day-row"+(r.date===day.date?" lt-active":"")} onClick={()=>setActive(r.date)}><span>{fechaCorta(r.date)}{r.date===timeline.today&&<em className="lt-today"> hoy</em>}</span><strong className={moneyClass(r.closing)}>{money(r.closing)}</strong><span className={moneyClass(r.minimum)}>{money(r.minimum)}</span><span className={r.minimum<0||r.risks.length?"lt-risk-label":"lt-safe-label"}>{r.minimum<0?"Total":r.risks.length?"Cuenta":"—"}</span></button>):<p className="fm-empty">No hay días con riesgo en estos {days} días. Ni el total ni ninguna cuenta queda en negativo.</p>}
           </div>
         </div>
-        <article className="lt-inspector"><div className="fm-heading"><h3>{fechaCorta(day.date)}</h3><button className="ghost fm-small" type="button" onClick={()=>onOpenDay(day.date,timeline.focus)}>Ver agenda</button></div>
-          <dl><div><dt>Saldo inicial</dt><dd>{money(day.opening)}</dd></div><div><dt>Entradas netas</dt><dd className="fm-positive">+{money(day.incoming)}</dd></div><div><dt>Salidas netas</dt><dd className="fm-negative">−{money(day.outgoing)}</dd></div><div><dt>Saldo mínimo estimado</dt><dd className={moneyClass(day.minimum)}>{money(day.minimum)}</dd></div><div><dt>Saldo al cierre</dt><dd className={moneyClass(day.closing)}>{money(day.closing)}</dd></div></dl>
+        <article className="lt-inspector"><div className="fm-heading lt-inspector-head"><div className="lt-step"><button type="button" className="ghost lt-step-btn" aria-label="Día anterior" disabled={!prevDay} onClick={()=>prevDay&&setActive(prevDay)}>‹</button><h3>{fechaCorta(day.date)} <small>{relativeDay(timeline.today,day.date)}</small></h3><button type="button" className="ghost lt-step-btn" aria-label="Día siguiente" disabled={!nextDay} onClick={()=>nextDay&&setActive(nextDay)}>›</button></div><button className="ghost fm-small" type="button" onClick={()=>onOpenDay(day.date,timeline.focus)}>Ver agenda</button></div>
+          <dl><div><dt>Saldo inicial</dt><dd>{money(day.opening)}</dd></div><div><dt>Entradas netas</dt><dd className={day.incoming>0?"fm-positive":""}>{day.incoming>0?"+":""}{money(day.incoming)}</dd></div><div><dt>Salidas netas</dt><dd className={day.outgoing>0?"fm-negative":""}>{day.outgoing>0?"−":""}{money(day.outgoing)}</dd></div><div><dt>Cambio del día</dt><dd className={signClass(change)}>{signed(change)}</dd></div><div><dt>Saldo mínimo estimado</dt><dd className={moneyClass(day.minimum)}>{money(day.minimum)}</dd></div><div><dt>Saldo al cierre</dt><dd className={moneyClass(day.closing)}>{money(day.closing)}</dd></div></dl>
           {day.risks.length>0&&<div className="lt-account-risks"><strong>Cuentas en riesgo</strong>{day.risks.map(a=><p key={a.id}>{a.name} <b className="fm-negative">{money(a.minimum)}</b></p>)}</div>}
           <p className="hint">{day.events===0?"Sin movimientos este día: el saldo pasa igual al siguiente.":<>{day.events === 1 ? "1 movimiento vinculado" : `${day.events} movimientos vinculados`}. {day.unknownTime?"Sin hora: las salidas se prueban primero y las entradas al final.":"Ordenado según horas registradas."}</>}</p>
         </article>
@@ -79,12 +88,12 @@ export default function LiquidityTimeline({state, onOpenDay}) {
       <div className="lt-coverage">
         <h3>Fuera del cálculo <span>(todas las cuentas)</span></h3>
         <div className="lt-coverage-grid">
-          <div><span>Vencimientos pendientes hasta el horizonte</span><strong>{money(excluded.dueOut)}</strong><small>{excluded.due} obligaciones · {excluded.dueUnknown} sin monto</small></div>
-          <div><span>Previstos vencidos sin confirmar</span><strong>{money(excluded.overdueOut)}</strong><small>{excluded.overdue} movimientos</small></div>
-          <div><span>Movimientos sin cuenta vinculada</span><strong>{money(excluded.unassignedOut)} salidas</strong><small>{money(excluded.unassignedIn)} ingresos · {excluded.unassigned} movimientos</small></div>
+          <div><span>Vencimientos pendientes hasta el horizonte</span><strong>{money(excluded.dueOut)}</strong><small>{excluded.due} obligaciones · {excluded.dueUnknown} sin monto{excluded.due>0&&<> · <a href="#/proximos">Revisar</a></>}</small></div>
+          <div><span>Previstos vencidos sin confirmar</span><strong>{money(excluded.overdueOut)}</strong><small>{excluded.overdue} movimientos{excluded.overdue>0&&<> · <a href="#/metas">Confirmar o mover</a></>}</small></div>
+          <div><span>Movimientos sin cuenta vinculada</span><strong>{money(excluded.unassignedOut)} salidas</strong><small>{money(excluded.unassignedIn)} ingresos · {excluded.unassigned} movimientos{excluded.unassigned>0&&<> · <a href="#/detalle#sin-cuenta">Asignar cuenta</a></>}</small></div>
           <div><span>Previstos sin fecha o monto</span><strong>{excluded.undated+excluded.unknownAmount}</strong><small>{excluded.undated+excluded.unknownAmount>0?<a href="#/metas">Completar en Próximos</a>:"Todo completo"}</small></div>
         </div>
-        {excluded.incompleteTransfer>0&&<p className="lt-risk-banner">{excluded.incompleteTransfer === 1 ? "1 parte de una transferencia incompleta incluida" : `${excluded.incompleteTransfer} partes de transferencias incompletas incluidas`} según el libro; revisa Cuentas.</p>}
+        {excluded.incompleteTransfer>0&&<p className="lt-risk-banner">{excluded.incompleteTransfer === 1 ? "1 parte de una transferencia incompleta incluida" : `${excluded.incompleteTransfer} partes de transferencias incompletas incluidas`} según el libro. <a href="#/cuentas">Revisar en Cuentas</a></p>}
         <p className="hint">No se restan obligaciones sin cuenta para evitar duplicar pagos que ya anotaste como previstos. Esta proyección no garantiza disponibilidad real; no incluye saldos bancarios en vivo, crédito ni ingresos sin registrar. <a href="#/proximos">Revisar vencimientos</a> · <a href="#/metas">Revisar previstos</a></p>
       </div>
     </>}

@@ -12,6 +12,13 @@ const CLASSES = [
   ["otro", "Otro"],
 ];
 
+/** "4,5", "4.5 %", "4.5%" → 0.045; vacío o ilegible → null (no guarda NaN). */
+function aprFromInput(value) {
+  if (value == null || String(value).trim() === "") return null;
+  const number = Number(String(value).replace(/[%\s]/g, "").replace(",", "."));
+  return Number.isFinite(number) ? number / 100 : null;
+}
+
 function formatPct(value) {
   if (value == null || !Number.isFinite(value)) return "—";
   return `${Math.round(value * 1000) / 10}%`;
@@ -48,6 +55,7 @@ export default function Equity({ state, save }) {
   };
   const accounts = inv.accounts?.rows || [];
   const goals = inv.goals?.rows || [];
+  const withoutAccount = inv.rows.filter((row) => !row.investmentAccountId).length;
 
   const [accountName, setAccountName] = useState("");
   const [name, setName] = useState("");
@@ -94,7 +102,13 @@ export default function Equity({ state, save }) {
         <article className={`ops-cell ${equity.gain != null && equity.gain >= 0 ? "ops-good" : equity.gain != null ? "ops-warn" : ""}`}>
           <div className="ops-label">{equity.gain != null && equity.gain < 0 ? "Pérdida" : "Ganancia"}</div>
           <div className="ops-value">{equity.gain == null ? "—" : money(equity.gain)}</div>
-          <div className="ops-meta">{equity.gain == null ? "Anota cuánto pagaste para verla" : "Frente a lo que pagaste"}</div>
+          <div className="ops-meta">
+            {equity.gain == null
+              ? "Anota cuánto pagaste para verla"
+              : inv.totalCost > 0
+                ? `${equity.gain >= 0 ? "+" : ""}${formatPct(equity.gain / inv.totalCost)} frente a lo que pagaste`
+                : "Frente a lo que pagaste"}
+          </div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Interés al año</div>
@@ -122,7 +136,7 @@ export default function Equity({ state, save }) {
           save(() => api.createSaving({
             name: next,
             balance: savingBalance === "" ? null : savingBalance,
-            apr: savingApr === "" ? null : Number(String(savingApr).replace(",", ".")) / 100,
+            apr: aprFromInput(savingApr),
           })).then(() => {
             setSavingName("");
             setSavingBalance("");
@@ -193,9 +207,7 @@ export default function Equity({ state, save }) {
                     <Edit
                       label={`APR de ${row.name}`}
                       value={aprInput(row.apr)}
-                      onSave={(value) => save(() => api.patchSaving(row.id, {
-                        apr: value == null || value === "" ? null : Number(String(value).replace(",", ".")) / 100,
-                      }))}
+                      onSave={(value) => save(() => api.patchSaving(row.id, { apr: aprFromInput(value) }))}
                     />
                   </td>
                   <td className="num calc" data-label="Yield/año">
@@ -298,7 +310,12 @@ export default function Equity({ state, save }) {
                       className="danger"
                       type="button"
                       onClick={() => {
-                        if (window.confirm(`¿Eliminar ${account.name}? Las posiciones quedan sin cuenta.`)) {
+                        const note = account.count === 1
+                          ? "Su posición queda sin cuenta."
+                          : account.count
+                            ? `Sus ${account.count} posiciones quedan sin cuenta.`
+                            : "No tiene posiciones.";
+                        if (window.confirm(`¿Eliminar ${account.name}? ${note}`)) {
                           save(() => api.deleteInvestmentAccount(account.id));
                         }
                       }}
@@ -308,13 +325,25 @@ export default function Equity({ state, save }) {
                   </td>
                 </tr>
               ))}
+              {accounts.length > 1 || withoutAccount ? (
+                <tr className="table-total">
+                  <td data-label=""><strong>Total</strong></td>
+                  <td className="num" data-label="Valor">{money(accounts.reduce((sum, account) => sum + (Number(account.totalValue) || 0), 0))}</td>
+                  <td className="num" data-label="Posiciones">
+                    {accounts.reduce((sum, account) => sum + (Number(account.count) || 0), 0)}
+                    {withoutAccount ? <span className="muted"> · {withoutAccount} sin cuenta</span> : null}
+                  </td>
+                  <td data-label=""></td>
+                  <td data-label=""></td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
         </div>
       )}
         </WorkspacePanel>
         <WorkspacePanel id="positions" label="Posiciones" minSpan={6}>
-      <h2>Posiciones</h2>
+      <h2 id="posiciones">Posiciones</h2>
       <form
         className="add-form"
         onSubmit={(event) => {
@@ -352,9 +381,8 @@ export default function Equity({ state, save }) {
         <button type="submit">Agregar</button>
       </form>
 
-      <h2 id="posiciones">Posiciones</h2>
       {inv.rows.length === 0 ? (
-        <p className="hint">Sin posiciones todavía.</p>
+        <p className="hint">Sin posiciones todavía. Agrega la primera con el formulario de arriba, con su valor de hoy.</p>
       ) : (
         <div className="table-wrap table-cards">
           <table>
@@ -424,6 +452,18 @@ export default function Equity({ state, save }) {
                   </td>
                 </tr>
               ))}
+              <tr className="table-total">
+                <td data-label=""><strong>Total</strong></td>
+                <td data-label="">{withoutAccount ? <span className="muted">{withoutAccount} sin cuenta</span> : null}</td>
+                <td data-label=""></td>
+                <td className="num" data-label="Valor">{money(inv.totalValue)}</td>
+                <td className="num" data-label="Costo">{inv.totalCost == null ? "—" : money(inv.totalCost)}</td>
+                <td className={`num ${inv.totalGain != null && inv.totalGain >= 0 ? "ok-text" : inv.totalGain != null ? "warn-text" : ""}`} data-label="G/P">
+                  {inv.totalGain == null ? "—" : money(inv.totalGain)}
+                </td>
+                <td data-label=""></td>
+                <td data-label=""></td>
+              </tr>
             </tbody>
           </table>
         </div>

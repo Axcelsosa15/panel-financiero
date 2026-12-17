@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { buildLiquidityTimeline } from "../src/liquidityTimeline.js";
 import { projectAccounts } from "../src/financialMap.js";
+import "./verify-liquidez.js";
 const today="2026-12-17", tomorrow="2026-12-18", later="2026-12-19";
 const txns=[
   {id:1,section:"transferencia",date:tomorrow,time:"09:00",transferGroupId:10,transferLeg:"out",accountId:1,amount:80},

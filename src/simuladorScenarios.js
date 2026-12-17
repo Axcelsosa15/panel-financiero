@@ -1,0 +1,37 @@
+/**
+ * «¿Y si pagas más?»: corre el mismo simulador del servidor con el pago extra
+ * de hoy más 50, 100 y 200 al mes, para ver cuánto antes terminas y cuánto
+ * interés te ahorras. Mismo inicio (el mes que viene) y misma estrategia.
+ */
+import { asDate, simulate } from "../server/finance.js";
+
+export const EXTRA_STEPS = [50, 100, 200];
+
+export function parseExtra(text) {
+  const clean = String(text ?? "").replace(/[$\s]/g, "").replace(/,(?=\d{3}(\D|$))/g, "").replace(",", ".");
+  if (clean === "") return "";
+  const value = Number(clean);
+  return Number.isFinite(value) && value >= 0 ? String(value) : null;
+}
+
+export function extraScenarios(state, steps = EXTRA_STEPS) {
+  const debts = state?.debts?.rows || [];
+  if (!debts.some((debt) => Number(debt.currentBalance) > 0)) return [];
+  const today = asDate(state.today) || new Date();
+  const start = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+  const strategy = state.settings?.strategy === "Bola de nieve" ? "Bola de nieve" : "Avalancha";
+  const base = Number(state.settings?.extraPayment) || 0;
+  const now = simulate({ debts, strategy, extra: base, start });
+  return steps.map((step) => {
+    const run = simulate({ debts, strategy, extra: base + step, start });
+    return {
+      step,
+      extra: base + step,
+      months: run.months,
+      freeLabel: run.freeLabel,
+      interest: run.months == null ? null : run.interest,
+      monthsSooner: run.months != null && now.months != null ? now.months - run.months : null,
+      interestSaved: run.months != null && now.months != null ? now.interest - run.interest : null,
+    };
+  });
+}

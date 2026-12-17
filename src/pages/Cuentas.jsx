@@ -1,7 +1,8 @@
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
-import { money, cuenta } from "../format";
+import { money, cuenta, fecha } from "../format";
+import { accountActivity, accountTotals, parseAmount, transferIssue, transfersTotal } from "../cuentasStats";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
 
@@ -33,6 +34,16 @@ export default function Cuentas({ state, save }) {
     count: accounts.filter((account) => (account.kind || "otro") === value).length,
   })).filter((row) => row.count > 0);
   const without = state.accounts?.withoutAccount ?? 0;
+  const activity = accountActivity(state);
+  const totals = accountTotals(accounts);
+  const issue = transferIssue({ fromId, toId, amount, accountCount: accounts.length });
+  const showIssue = accounts.length < 2 || fromId || toId || amount;
+  const openingValue = parseAmount(opening);
+  const openingBad = Number.isNaN(openingValue);
+  const nameTaken = name.trim() && accounts.some((account) => account.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const monthLabel = Object.fromEntries(months.map((month) => [month.id, month.label]));
+  const transferRows = [...transfers].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  const change = totals.liquid - totals.liquidOpening;
 
   return (
     <main className="tower cuentas-tower">
@@ -50,12 +61,24 @@ export default function Cuentas({ state, save }) {
         <article className="ops-cell">
           <div className="ops-label">Dinero disponible</div>
           <div className="ops-value">{money(state.accounts?.totalLiquid ?? 0)}</div>
-          <div className="ops-meta">{cuenta(accounts.length, "cuenta", "cuentas")}</div>
+          <div className="ops-meta">
+            {cuenta(accounts.length - totals.cardCount, "cuenta", "cuentas")} sin contar tarjetas
+            {accounts.length ? ` · ${change >= 0 ? "+" : "−"}${money(Math.abs(change))} desde el saldo inicial` : ""}
+          </div>
         </article>
+        {totals.cardCount ? (
+          <article className={`ops-cell ${totals.cards > 0 ? "ops-warn" : ""}`}>
+            <div className="ops-label">En tarjetas</div>
+            <div className="ops-value">{money(totals.cards)}</div>
+            <div className="ops-meta">{totals.cards > 0 ? "Lo que debes; no cuenta como disponible" : "No debes nada en tarjetas"}</div>
+          </article>
+        ) : null}
         <article className={`ops-cell ${without ? "ops-warn" : ""}`}>
           <div className="ops-label">Movimientos sin cuenta</div>
           <div className="ops-value">{without}</div>
-          <div className="ops-meta">{without ? "No cambian ningún saldo hasta que les pongas cuenta" : "Todos tienen cuenta"}</div>
+          <div className="ops-meta">
+            {without ? <>No cambian ningún saldo hasta que les pongas cuenta · <a href="#/detalle#sin-cuenta">Asignar</a></> : "Todos tienen cuenta"}
+          </div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Transferencias</div>
@@ -73,34 +96,49 @@ export default function Cuentas({ state, save }) {
         {kindCounts.map((row) => (
           <span className="traffic-chip" key={row.value}>{row.label} {row.count}</span>
         ))}
-        <span className={`traffic-chip ${without ? "traffic-warn" : "traffic-ok"}`}>{without ? `${cuenta(without, "movimiento", "movimientos")} sin cuenta` : "Todos los movimientos con cuenta"}</span>
+        {without ? (
+          <a className="traffic-chip traffic-warn" href="#/detalle#sin-cuenta">{cuenta(without, "movimiento", "movimientos")} sin cuenta · asignar</a>
+        ) : (
+          <span className="traffic-chip traffic-ok">Todos los movimientos con cuenta</span>
+        )}
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="accounts" label="Cuentas" minSpan={6}>
-      <h2>Cuentas</h2>
+      <h2 id="nueva-cuenta">Cuentas</h2>
       <form
         className="add-form"
         onSubmit={(event) => {
           event.preventDefault();
           const next = name.trim();
-          if (!next) return;
+          if (!next || nameTaken || openingBad) return;
           setName("");
           setOpening("");
-          save(() => api.createAccount({ name: next, kind, openingBalance: opening === "" ? null : opening }));
+          save(() => api.createAccount({ name: next, kind, openingBalance: openingValue == null ? null : openingValue }));
         }}
       >
         <input className="edit grow" aria-label="Nombre de la cuenta" placeholder="Nueva cuenta" value={name} onChange={(event) => setName(event.target.value)} />
         <select className="edit" aria-label="Tipo de cuenta" value={kind} onChange={(event) => setKind(event.target.value)}>
           {KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
-        <input className="edit" aria-label="Saldo inicial" placeholder="Saldo inicial" inputMode="decimal" value={opening} onChange={(event) => setOpening(event.target.value)} />
-        <button type="submit">Agregar cuenta</button>
+        <input
+          className="edit"
+          aria-label="Saldo inicial"
+          aria-invalid={openingBad ? "true" : undefined}
+          placeholder={kind === "tarjeta" ? "Lo que debes hoy" : "Saldo inicial"}
+          inputMode="decimal"
+          value={opening}
+          onChange={(event) => setOpening(event.target.value)}
+        />
+        <button type="submit" disabled={!name.trim() || Boolean(nameTaken) || openingBad}>Agregar cuenta</button>
       </form>
+      {nameTaken ? <p className="hint cta-warn" role="status">Ya tienes una cuenta con ese nombre.</p> : null}
+      {openingBad ? <p className="hint cta-warn" role="status">El saldo inicial tiene que ser un número, por ejemplo 250 o 1,250.50.</p> : null}
+      {kind === "tarjeta" && !nameTaken && !openingBad ? <p className="hint">En una tarjeta, el saldo es lo que debes. No suma a tu dinero disponible.</p> : null}
 
       {accounts.length === 0 ? (
         <EmptyState
           title="Sin cuentas"
-          body="Agrega Banco o Efectivo."
+          body="Agrega tu banco o tu efectivo arriba con lo que tienen hoy. Desde ahí, cada movimiento con cuenta mueve su saldo."
           actionHref="#/balance"
           actionLabel="Ver Balance"
           secondaryHref="#/equity"
@@ -115,6 +153,8 @@ export default function Cuentas({ state, save }) {
                 <th>Tipo</th>
                 <th>Inicial</th>
                 <th>Actual</th>
+                <th>Cambio</th>
+                <th>Uso</th>
                 <th></th>
               </tr>
             </thead>
@@ -142,13 +182,41 @@ export default function Cuentas({ state, save }) {
                       onSave={(value) => save(() => api.patchAccount(account.id, { openingBalance: value }))}
                     />
                   </td>
-                  <td className="num calc" data-label="Actual">{money(account.balance)}</td>
+                  <td className="num calc" data-label={account.kind === "tarjeta" ? "Debes" : "Actual"}>
+                    {money(account.balance)}
+                    {account.kind === "tarjeta" ? <span className="cta-note">Lo que debes</span> : null}
+                  </td>
+                  {(() => {
+                    const diff = (Number(account.balance) || 0) - (Number(account.openingBalance) || 0);
+                    const good = account.kind === "tarjeta" ? diff <= 0 : diff >= 0;
+                    return (
+                      <td className={`num ${diff === 0 ? "muted" : good ? "cta-pos" : "cta-neg"}`} data-label="Cambio">
+                        {diff === 0 ? "Sin cambio" : `${diff > 0 ? "+" : "−"}${money(Math.abs(diff))}`}
+                      </td>
+                    );
+                  })()}
+                  {(() => {
+                    const use = activity(account.id);
+                    return (
+                      <td className="muted" data-label="Uso">
+                        {use.txns || use.transfers
+                          ? `${cuenta(use.txns, "movimiento", "movimientos")}${use.transfers ? ` · ${cuenta(use.transfers, "transferencia", "transferencias")}` : ""}${use.lastDate ? ` · último ${fecha(use.lastDate)}` : ""}`
+                          : "Sin movimientos"}
+                      </td>
+                    );
+                  })()}
                   <td data-label="">
                     <button
                       className="danger"
                       type="button"
+                      aria-label={`Quitar ${account.name}`}
                       onClick={() => {
-                        if (window.confirm(`¿Eliminar ${account.name}?`)) save(() => api.deleteAccount(account.id));
+                        const use = activity(account.id);
+                        if (use.txns || use.transfers) {
+                          window.alert(`No puedo quitar ${account.name}: tiene ${cuenta(use.txns + use.transfers, "movimiento", "movimientos")}. Primero cámbialos a otra cuenta en Detalle.`);
+                          return;
+                        }
+                        if (window.confirm(`¿Quitar ${account.name}? No tiene movimientos, así que ningún saldo cambia.`)) save(() => api.deleteAccount(account.id));
                       }}
                     >
                       Quitar
@@ -156,6 +224,17 @@ export default function Cuentas({ state, save }) {
                   </td>
                 </tr>
               ))}
+              <tr className="table-total">
+                <td data-label="Total">Disponible</td>
+                <td data-label="">{totals.cardCount ? "Sin tarjetas" : ""}</td>
+                <td className="num" data-label="Inicial">{money(totals.liquidOpening)}</td>
+                <td className="num" data-label="Actual">{money(totals.liquid)}</td>
+                <td className={`num ${change === 0 ? "muted" : change > 0 ? "cta-pos" : "cta-neg"}`} data-label="Cambio">
+                  {change === 0 ? "Sin cambio" : `${change > 0 ? "+" : "−"}${money(Math.abs(change))}`}
+                </td>
+                <td data-label="">{totals.cardCount ? `Tarjetas: ${money(totals.cards)}` : ""}</td>
+                <td data-label=""></td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -167,11 +246,11 @@ export default function Cuentas({ state, save }) {
         className="add-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!fromId || !toId || !monthId) return;
+          if (issue || !monthId) return;
           save(() => api.createTransfer({
             fromAccountId: Number(fromId),
             toAccountId: Number(toId),
-            amount,
+            amount: parseAmount(amount),
             date: date || null,
             monthId: Number(monthId),
             week: 1,
@@ -184,11 +263,19 @@ export default function Cuentas({ state, save }) {
       >
         <select className="edit" aria-label="Cuenta origen" value={fromId} onChange={(event) => setFromId(event.target.value)} required>
           <option value="">Desde…</option>
-          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {money(account.balance)}</option>)}
         </select>
+        <button
+          className="ghost cta-swap"
+          type="button"
+          aria-label="Invertir origen y destino"
+          title="Invertir origen y destino"
+          disabled={!fromId && !toId}
+          onClick={() => { setFromId(toId); setToId(fromId); }}
+        >⇄</button>
         <select className="edit" aria-label="Cuenta destino" value={toId} onChange={(event) => setToId(event.target.value)} required>
           <option value="">Hacia…</option>
-          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+          {accounts.filter((account) => String(account.id) !== String(fromId)).map((account) => <option key={account.id} value={account.id}>{account.name} · {money(account.balance)}</option>)}
         </select>
         <input className="edit" aria-label="Monto a transferir" placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required />
         <input className="edit" type="date" aria-label="Fecha de transferencia" value={date} onChange={(event) => setDate(event.target.value)} />
@@ -196,19 +283,28 @@ export default function Cuentas({ state, save }) {
           {months.map((month) => <option key={month.id} value={month.id}>{month.label}</option>)}
         </select>
         <input className="edit grow" aria-label="Notas de transferencia" placeholder="Notas" value={notes} onChange={(event) => setNotes(event.target.value)} />
-        <button type="submit" disabled={accounts.length < 2}>Transferir</button>
+        <button type="submit" disabled={Boolean(issue)}>Transferir</button>
       </form>
+      {showIssue && issue ? (
+        <p className="hint cta-warn" role="status">
+          {issue}
+          {accounts.length < 2 ? <> <a href="#/cuentas#nueva-cuenta">Agregar cuenta</a></> : null}
+        </p>
+      ) : (
+        <p className="hint">Una transferencia mueve dinero entre tus cuentas. No cuenta como gasto ni como ingreso.</p>
+      )}
         </WorkspacePanel>
         <WorkspacePanel id="history" label="Transferencias" minSpan={6}>
       <h2>Transferencias</h2>
       {transfers.length === 0 ? (
-        <p className="hint">No hay transferencias todavía.</p>
+        <p className="hint">No hay transferencias todavía. Úsalas cuando pases dinero del banco al efectivo o pagues la tarjeta desde el banco.</p>
       ) : (
         <div className="table-wrap table-cards">
           <table>
             <thead>
               <tr>
                 <th>Fecha</th>
+                <th>Mes</th>
                 <th>Desde</th>
                 <th>Hacia</th>
                 <th>Monto</th>
@@ -217,9 +313,10 @@ export default function Cuentas({ state, save }) {
               </tr>
             </thead>
             <tbody>
-              {transfers.map((transfer) => (
+              {transferRows.map((transfer) => (
                 <tr key={transfer.groupId}>
-                  <td data-label="Fecha">{transfer.date || "—"}</td>
+                  <td data-label="Fecha">{fecha(transfer.date)}</td>
+                  <td className="muted" data-label="Mes">{monthLabel[transfer.monthId] || "—"}</td>
                   <td data-label="Desde">{transfer.fromName}</td>
                   <td data-label="Hacia">{transfer.toName}</td>
                   <td className="num" data-label="Monto">{money(transfer.amount)}</td>
@@ -229,7 +326,7 @@ export default function Cuentas({ state, save }) {
                       className="danger"
                       type="button"
                       onClick={() => {
-                        if (window.confirm("¿Eliminar esta transferencia (ambos lados)?")) {
+                        if (window.confirm(`¿Quitar la transferencia de ${money(transfer.amount)} de ${transfer.fromName} a ${transfer.toName}? Se borran los dos lados y los saldos vuelven a como estaban.`)) {
                           save(() => api.deleteTransfer(transfer.groupId));
                         }
                       }}
@@ -239,6 +336,17 @@ export default function Cuentas({ state, save }) {
                   </td>
                 </tr>
               ))}
+              {transferRows.length > 1 ? (
+                <tr className="table-total">
+                  <td data-label="Total">Total</td>
+                  <td data-label="">{cuenta(transferRows.length, "transferencia", "transferencias")}</td>
+                  <td data-label=""></td>
+                  <td data-label=""></td>
+                  <td className="num" data-label="Monto">{money(transfersTotal(transferRows))}</td>
+                  <td data-label=""></td>
+                  <td data-label=""></td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
         </div>

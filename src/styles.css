@@ -1105,6 +1105,22 @@ a { color: var(--blue); }
   padding-left: 1.1rem;
 }
 .page-map-list li { margin: 4px 0; }
+/* Categorías: uso de cada nombre, faltantes y borrar con aviso */
+.categorias-tower .cat-row { display: flex; flex-direction: column; gap: 2px; }
+.categorias-tower .cat-use { font-size: 0.78rem; color: var(--muted); padding-left: 2px; }
+.categorias-tower .cat-unused { color: var(--warning); }
+.categorias-tower .cat-count { font-size: 0.8rem; color: var(--muted); font-weight: 500; }
+.categorias-tower .cat-delete { min-width: 32px; min-height: 32px; }
+.categorias-tower .add-form button { min-width: 32px; min-height: 32px; }
+.categorias-tower .add-form button:disabled { opacity: 0.45; cursor: not-allowed; }
+.categorias-tower .cat-dup { color: var(--warning); margin-top: -6px; }
+.categorias-tower .cat-missing { margin: 14px 0; max-width: none; }
+.categorias-tower .cat-missing h2 { margin-top: 0; }
+.categorias-tower .cat-missing-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.categorias-tower .cat-missing-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; color: var(--text-primary); }
+.categorias-tower .cat-missing-list button { min-height: 32px; }
+.categorias-tower .cat-debts { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; }
+.categorias-tower .cat-debts li { border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; }
 
 .busy { color: var(--blue); font-size: 0.92rem; }
 .error {
@@ -1220,6 +1236,13 @@ h2 {
 }
 .sub, .hint { color: var(--muted); margin: 0 0 var(--rhythm); max-width: 48ch; font-size: 0.94rem; line-height: 1.4; }
 .guard-hint { color: var(--warn); max-width: 56ch; }
+/* Anual: mes actual, meses con faltante y filas de total. */
+.anual-tower td.anual-neg { color: var(--negative); }
+.anual-tower tr.anual-active td { background: color-mix(in srgb, var(--primary, currentColor) 8%, transparent); }
+.anual-tower tr.anual-row-neg td:first-child { box-shadow: inset 3px 0 0 var(--negative); }
+.anual-tower tr.anual-empty td { color: var(--ink-soft, inherit); }
+.anual-tower .anual-badge { display: inline-block; margin-left: 8px; font-size: 0.74rem; font-weight: 700; color: var(--primary, inherit); }
+.anual-tower tr.table-total td { font-weight: 700; border-top: 1px solid var(--border); }
 .footer-note {
   color: var(--muted);
   margin-top: 36px;
@@ -1625,6 +1648,10 @@ button.ledger-week-link[aria-current="page"] {
   font-size: 0.9rem;
   font-weight: 650;
 }
+/* Simulador: deuda que recibe el extra, mes en que terminas y fila de total. */
+.simulador-tower tr.sim-focus td { background: color-mix(in srgb, var(--positive) 10%, transparent); }
+.simulador-tower tr.sim-focus td:first-child { box-shadow: inset 3px 0 0 var(--positive); }
+.simulador-tower tr.table-total td { font-weight: 700; border-top: 1px solid var(--border); }
 .dia-tower .txn.has-select {
   grid-template-columns: auto auto 1.2fr 0.75fr auto 1fr auto;
 }
@@ -1878,6 +1905,15 @@ details.block[open] summary { margin-bottom: 8px; }
 .empty-column-hint {
   margin: 0 0 8px;
 }
+/* Cuentas: cambio desde el saldo inicial, uso y transferencias revisadas */
+.cuentas-tower .cta-pos { color: var(--positive); }
+.cuentas-tower .cta-neg { color: var(--negative); }
+.cuentas-tower .cta-warn { color: var(--warning); }
+.cuentas-tower .cta-note { display: block; font-size: 0.75rem; color: var(--muted); font-weight: 400; }
+.cuentas-tower .cta-swap { min-width: 36px; min-height: 32px; padding: 0 8px; }
+.cuentas-tower .add-form button:disabled { opacity: 0.45; cursor: not-allowed; }
+.cuentas-tower .ops-meta a { display: inline-flex; align-items: center; min-height: 32px; }
+.cuentas-tower tr.table-total td { font-weight: 600; border-top: 2px solid var(--border); }
 
 @media (max-width: 980px) {
   .kpis, .links, .cols { grid-template-columns: 1fr 1fr; }
@@ -3411,6 +3447,17 @@ kbd.kbd {
   background: transparent;
   border-bottom-color: color-mix(in srgb, var(--warning) 55%, transparent);
 }
+/* Fondeo: chips de estado que filtran, aviso de pagos que no cuentan y total. */
+.pf-filter button.traffic-chip { cursor: pointer; min-height: 32px; }
+.pf-filter button.traffic-chip[aria-pressed="true"] { color: var(--ink); border-bottom-color: currentColor; }
+.propfirms-tower .pf-pending { display: grid; gap: 6px; max-width: none; margin: var(--rhythm, 12px) 0 0; padding: 8px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.propfirms-tower .pf-pending p { margin: 0; }
+.propfirms-tower .pf-pending ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.propfirms-tower .pf-pending li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.propfirms-tower .pf-age { display: block; font-size: 0.78rem; margin-top: 2px; }
+.propfirms-tower td.pf-pos { color: var(--positive); }
+.propfirms-tower td.pf-neg { color: var(--negative); }
+.propfirms-tower tr.table-total td { font-weight: 700; border-top: 1px solid var(--line, rgba(0, 0, 0, 0.12)); }
 .deudas-tower .guard-hint,
 .mes-tower .guard-hint {
   margin: 0 0 var(--rhythm);
@@ -3761,3 +3808,9 @@ kbd.kbd {
     display: none;
   }
 }
+
+/* Balance y Capital: filas de total y chips que llevan a arreglar algo. */
+a.traffic-chip { text-decoration: none; cursor: pointer; min-height: 32px; }
+a.traffic-chip:hover { text-decoration: underline; }
+.balance-tower tr.table-total td,
+.equity-tower tr.table-total td { font-weight: 700; border-top: 1px solid var(--line, rgba(0, 0, 0, 0.12)); }

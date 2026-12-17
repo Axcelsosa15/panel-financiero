@@ -3,12 +3,26 @@ import { money, pct, cuenta } from "../format";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
 
+const tone = (value) => (Number(value) < 0 ? "anual-neg" : "");
+const signed = (value) => (Number(value) > 0 ? `+${money(value)}` : money(value));
+
 export default function Anual({ state }) {
   const annual = state.annual;
   const series = [
     { name: "Ingreso", color: themeColors.primary, values: annual.rows.map((row) => row.ingreso) },
+    { name: "Gastos", color: themeColors.negative, dash: "4 3", values: annual.rows.map((row) => (Number(row.fijo) || 0) + (Number(row.variable) || 0)) },
     { name: "Flujo neto", color: themeColors.accent, values: annual.rows.map((row) => row.flow) },
   ];
+  const activeId = state.activeMonth?.id;
+  const dataRows = annual.rows.filter((row) => row.hasData);
+  const bestRow = dataRows.reduce((best, row) => (!best || row.flow > best.flow ? row : best), null);
+  const worstRow = dataRows.reduce((worst, row) => (!worst || row.flow < worst.flow ? row : worst), null);
+  const historyTotals = annual.history.reduce((acc, row) => ({
+    ingreso: acc.ingreso + (Number(row.ingreso) || 0),
+    spent: acc.spent + (Number(row.spent) || 0),
+    ahorro: acc.ahorro + (Number(row.ahorro) || 0),
+    flow: acc.flow + (Number(row.flow) || 0),
+  }), { ingreso: 0, spent: 0, ahorro: 0, flow: 0 });
   const withData = annual.rows.filter((row) => row.hasData).length;
   const savingsRate = annual.average.ingreso ? pct(annual.average.ahorro / annual.average.ingreso, 1) : "—";
 
@@ -50,7 +64,9 @@ export default function Anual({ state }) {
         <article className={annual.best ? "ops-cell ops-good" : "ops-cell"}>
           <div className="ops-label">Mejor mes</div>
           <div className="ops-value ops-value-sm">{annual.best || "—"}</div>
-          <div className="ops-meta">{annual.best ? `El más flojo: ${annual.worst}` : "Aparece cuando anotes movimientos"}</div>
+          <div className="ops-meta">{annual.best
+            ? `${bestRow && bestRow.label === annual.best ? `${signed(bestRow.flow)} · ` : ""}El más flojo: ${annual.worst}${worstRow && worstRow.label === annual.worst ? ` (${signed(worstRow.flow)})` : ""}`
+            : "Aparece cuando anotes movimientos"}</div>
         </article>
         <article className={`ops-cell ${annual.negative ? "ops-warn" : ""}`}>
           <div className="ops-label">Meses en negativo</div>
@@ -68,7 +84,9 @@ export default function Anual({ state }) {
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="months" label="Plan anual" minSpan={6}>
-      <div className="table-wrap">
+      <h2>Plan mes a mes</h2>
+      <p className="hint">Toca un mes para abrirlo. Los meses en rojo cerraron con faltante.</p>
+      <div className="table-wrap table-cards">
         <table>
           <thead>
             <tr>
@@ -76,40 +94,44 @@ export default function Anual({ state }) {
             </tr>
           </thead>
           <tbody>
-            {annual.rows.map((row) => (
-              <tr key={row.label}>
-                <td><a href={`#/mes/${row.monthId}`}>{row.label}</a></td>
-                <td className="num">{money(row.ingreso)}</td>
-                <td className="num">{money(row.fijo)}</td>
-                <td className="num">{money(row.variable)}</td>
-                <td className="num">{money(row.ahorro)}</td>
-                <td className="num">{money(row.deuda)}</td>
-                <td className="num">{money(row.flow)}</td>
-                <td className="num">{money(row.cumulative)}</td>
-                <td>{row.hasData ? "Con datos" : "Sin datos"}</td>
+            {annual.rows.map((row) => {
+              const isActive = activeId != null && row.monthId === activeId;
+              const classes = [isActive ? "anual-active" : "", row.hasData && row.flow < 0 ? "anual-row-neg" : "", row.hasData ? "" : "anual-empty"].filter(Boolean).join(" ");
+              return (
+              <tr key={row.label} className={classes}>
+                <td className="name" data-label="Mes"><a href={`#/mes/${row.monthId}`}>{row.label}</a>{isActive ? <span className="anual-badge">Este mes</span> : null}</td>
+                <td className="num" data-label="Ingreso">{money(row.ingreso)}</td>
+                <td className="num" data-label="Fijos">{money(row.fijo)}</td>
+                <td className="num" data-label="Variables">{money(row.variable)}</td>
+                <td className="num" data-label="Ahorro">{money(row.ahorro)}</td>
+                <td className="num" data-label="Deuda">{money(row.deuda)}</td>
+                <td className={`num ${tone(row.flow)}`} data-label="Flujo">{money(row.flow)}</td>
+                <td className={`num ${tone(row.cumulative)}`} data-label="Acumulado">{money(row.cumulative)}</td>
+                <td data-label="Datos">{row.hasData ? "Con datos" : "Sin datos"}</td>
               </tr>
-            ))}
-            <tr>
-              <td><strong>Total del plan</strong></td>
-              <td className="num">{money(annual.totals.ingreso)}</td>
-              <td className="num">{money(annual.totals.fijo)}</td>
-              <td className="num">{money(annual.totals.variable)}</td>
-              <td className="num">{money(annual.totals.ahorro)}</td>
-              <td className="num">{money(annual.totals.deuda)}</td>
-              <td className="num">{money(annual.totals.flow)}</td>
-              <td></td>
-              <td></td>
+              );
+            })}
+            <tr className="table-total">
+              <td className="name" data-label="Total"><strong>Total del plan</strong></td>
+              <td className="num" data-label="Ingreso">{money(annual.totals.ingreso)}</td>
+              <td className="num" data-label="Fijos">{money(annual.totals.fijo)}</td>
+              <td className="num" data-label="Variables">{money(annual.totals.variable)}</td>
+              <td className="num" data-label="Ahorro">{money(annual.totals.ahorro)}</td>
+              <td className="num" data-label="Deuda">{money(annual.totals.deuda)}</td>
+              <td className={`num ${tone(annual.totals.flow)}`} data-label="Flujo">{money(annual.totals.flow)}</td>
+              <td data-label=""></td>
+              <td data-label=""></td>
             </tr>
-            <tr>
-              <td><strong>Año hasta {state.activeMonth?.label || "hoy"}</strong></td>
-              <td className="num">{money(annual.ytd.ingreso)}</td>
-              <td className="num">{money(annual.ytd.fijo)}</td>
-              <td className="num">{money(annual.ytd.variable)}</td>
-              <td className="num">{money(annual.ytd.ahorro)}</td>
-              <td className="num">{money(annual.ytd.deuda)}</td>
-              <td className="num">{money(annual.ytd.flow)}</td>
-              <td></td>
-              <td></td>
+            <tr className="table-total">
+              <td className="name" data-label="Hasta ahora"><strong>Año hasta {state.activeMonth?.label || "hoy"}</strong></td>
+              <td className="num" data-label="Ingreso">{money(annual.ytd.ingreso)}</td>
+              <td className="num" data-label="Fijos">{money(annual.ytd.fijo)}</td>
+              <td className="num" data-label="Variables">{money(annual.ytd.variable)}</td>
+              <td className="num" data-label="Ahorro">{money(annual.ytd.ahorro)}</td>
+              <td className="num" data-label="Deuda">{money(annual.ytd.deuda)}</td>
+              <td className={`num ${tone(annual.ytd.flow)}`} data-label="Flujo">{money(annual.ytd.flow)}</td>
+              <td data-label=""></td>
+              <td data-label=""></td>
             </tr>
           </tbody>
         </table>
@@ -129,20 +151,29 @@ export default function Anual({ state }) {
         <WorkspacePanel id="history" label="Historial" minSpan={6}>
       <h2>Historial</h2>
       <p className="hint">Meses anteriores al plan. No entran en los totales de arriba, pero los pagos de deuda que anotaste ahí sí cuentan en tus deudas.</p>
-      <div className="table-wrap">
+      <div className="table-wrap table-cards">
         <table>
           <thead><tr><th>Mes</th><th>Ingreso</th><th>Gastado</th><th>Ahorro</th><th>Flujo</th></tr></thead>
           <tbody>
-            {annual.history.length === 0 ? <tr><td colSpan={5}>Sin historial.</td></tr> : null}
+            {annual.history.length === 0 ? <tr><td colSpan={5} data-label="">Sin historial todavía. Los meses anteriores al plan aparecen aquí.</td></tr> : null}
             {annual.history.map((row) => (
-              <tr key={row.label}>
-                <td><a href={`#/mes/${row.monthId}`}>{row.label}</a></td>
-                <td className="num">{money(row.ingreso)}</td>
-                <td className="num">{money(row.spent)}</td>
-                <td className="num">{money(row.ahorro)}</td>
-                <td className="num">{money(row.flow)}</td>
+              <tr key={row.label} className={row.flow < 0 ? "anual-row-neg" : ""}>
+                <td className="name" data-label="Mes"><a href={`#/mes/${row.monthId}`}>{row.label}</a></td>
+                <td className="num" data-label="Ingreso">{money(row.ingreso)}</td>
+                <td className="num" data-label="Gastado">{money(row.spent)}</td>
+                <td className="num" data-label="Ahorro">{money(row.ahorro)}</td>
+                <td className={`num ${tone(row.flow)}`} data-label="Flujo">{money(row.flow)}</td>
               </tr>
             ))}
+            {annual.history.length > 1 && (
+              <tr className="table-total">
+                <td className="name" data-label="Total"><strong>Total del historial</strong></td>
+                <td className="num" data-label="Ingreso">{money(historyTotals.ingreso)}</td>
+                <td className="num" data-label="Gastado">{money(historyTotals.spent)}</td>
+                <td className="num" data-label="Ahorro">{money(historyTotals.ahorro)}</td>
+                <td className={`num ${tone(historyTotals.flow)}`} data-label="Flujo">{money(historyTotals.flow)}</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

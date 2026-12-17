@@ -611,7 +611,7 @@ export default function MesPlan({ state, save, route }) {
         <h3>Otro mes</h3>
         <CreateMonth save={save} today={state.today} months={state.months} compact />
         <div className="s-mes-manage">
-          <a className="s-link" href={`#/mes/${current.id}`}>Vista clásica con paneles movibles →</a>
+          <a className="s-link" href={`#/mes/${current.id}`} data-salir-del-marco="">Vista clásica con paneles movibles →</a>
           <button type="button" className="s-ghost is-danger" onClick={deleteMonth}>Eliminar {current.label}</button>
         </div>
       </section>
