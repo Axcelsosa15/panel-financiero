@@ -16,6 +16,29 @@ baja tu hogar de una fila privada en Supabase.
 6. Cuando ya tengas tu cuenta: **Authentication → Sign In / Providers** →
    apaga **Allow new users to sign up**, para que nadie más abra cuentas en tu proyecto.
 
+## Dejarlo ya puesto en el panel publicado (opcional)
+
+Para no pegar URL y clave en cada aparato, guárdalas en el repo:
+**Settings → Secrets and variables → Actions → Variables → New repository variable**,
+dos veces:
+
+- `VITE_SUPABASE_URL` → la Project URL.
+- `VITE_SUPABASE_ANON_KEY` → la clave anon / publishable.
+
+El deploy de Pages las mete en el build, así el panel publicado ya sabe a qué
+proyecto hablar y solo pide **Entrar**. Van en *Variables* y no en *Secrets* a
+propósito: la clave publicable viaja dentro del bundle y cualquiera puede verla;
+lo que protege tus datos es RLS. Si no las pones, no se rompe nada: el panel
+sigue pidiendo URL y clave a mano.
+
+Para correrlo en tu computadora, lo mismo va en un archivo `.env.local`
+(no se sube al repo):
+
+```
+VITE_SUPABASE_URL=https://TU-PROYECTO.supabase.co
+VITE_SUPABASE_ANON_KEY=TU-CLAVE
+```
+
 ## En cada aparato
 
 Más → Sincronizar → (URL y clave si no vienen ya en la app) → **Entrar**.
