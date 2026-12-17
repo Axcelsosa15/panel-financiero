@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { api } from "../api";
-import { money, fechaCorta } from "../format";
+import { money, fechaCorta, cuenta } from "../format";
 import { SECTIONS, sectionOptions } from "../ledgerSections";
 import { buildCalendarEvents, buildAccountEdges, calendarRange, filterCalendarEvents, findPotentialOverlaps, groupByDate, periodSummary, projectAccounts, shiftDay, shiftMonth } from "../financialMap";
 import "./financialMap.css";
@@ -204,11 +204,11 @@ export default function FinancialMap({ state, save }) {
         </div>
         <p className="fm-projection-note">La proyección parte del saldo registrado a hoy; incluye movimientos futuros vinculados y excluye vencimientos sin cuenta, vencidos no confirmados y previsiones sin importe o fecha. No es un saldo bancario en vivo.{sum.bookedIncome || sum.bookedOut ? " Registrado futuro: " + money(sum.bookedIncome - sum.bookedOut) + "." : ""}</p>
         {(projection.unassignedPlans > 0 || projection.undatedLedger > 0 || negativeForecasts.length > 0 || overlaps.length > 0 || sum.unknown > 0) && <div className="fm-warnings" role="status">
-          {negativeForecasts.length > 0 && <span>{negativeForecasts.length} cuenta(s) con saldo proyectado negativo: {negativeForecasts.map(a => a.name).join(", ")}</span>}
-          {projection.unassignedPlans > 0 && <span>{projection.unassignedPlans} previsto(s) sin cuenta o monto en la proyección</span>}
-          {projection.undatedLedger > 0 && <span>{projection.undatedLedger} movimiento(s) sin fecha; el saldo base los incluye</span>}
-          {overlaps.length > 0 && <span title={overlaps.map(o=>o.plan.name).join(", ")}>{overlaps.length} posible(s) coincidencia(s) entre previstos y vencimientos; no se suman automáticamente</span>}
-          {sum.unknown > 0 && <span>{sum.unknown} evento(s) del período sin importe</span>}
+          {negativeForecasts.length > 0 && <span>{negativeForecasts.length === 1 ? "1 cuenta con saldo proyectado negativo" : `${negativeForecasts.length} cuentas con saldo proyectado negativo`}: {negativeForecasts.map(a => a.name).join(", ")}</span>}
+          {projection.unassignedPlans > 0 && <span>{cuenta(projection.unassignedPlans, "previsto", "previstos")} sin cuenta o monto en la proyección</span>}
+          {projection.undatedLedger > 0 && <span>{cuenta(projection.undatedLedger, "movimiento", "movimientos")} sin fecha; el saldo base los incluye</span>}
+          {overlaps.length > 0 && <span title={overlaps.map(o=>o.plan.name).join(", ")}>{overlaps.length === 1 ? "1 posible coincidencia" : `${overlaps.length} posibles coincidencias`} entre previstos y vencimientos; no se suman automáticamente</span>}
+          {sum.unknown > 0 && <span>{cuenta(sum.unknown, "evento", "eventos")} del período sin importe</span>}
         </div>}
       </WorkspacePanel>
       <WorkspacePanel id="liquidity" label="Liquidez diaria" minSpan={6}>
@@ -219,7 +219,7 @@ export default function FinancialMap({ state, save }) {
         <Calendar days={range.days} date={date} today={state.today} range={range} byDate={byDate} onDay={changeDay} showFriday={showFriday}/>
       </WorkspacePanel>
       <WorkspacePanel id="agenda" label="Agenda del día" span={4} minSpan={4}>
-        <div className="fm-heading fm-wrap"><div><h2>{longDay.format(dateObj(date))}</h2><span className="muted">{dayEvents.length} evento(s) · {focus ? focus.name : account === "none" ? "Sin asignar" : "Todas las cuentas"}</span></div><button type="button" onClick={()=>setAdding(x=>!x)} aria-expanded={adding}>+ Previsto</button></div>
+        <div className="fm-heading fm-wrap"><div><h2>{longDay.format(dateObj(date))}</h2><span className="muted">{cuenta(dayEvents.length, "evento", "eventos")} · {focus ? focus.name : account === "none" ? "Sin asignar" : "Todas las cuentas"}</span></div><button type="button" onClick={()=>setAdding(x=>!x)} aria-expanded={adding}>+ Previsto</button></div>
         {adding && <PlanCreate key={date+"|"+account} date={date} account={account} state={state} save={save} onDone={d=>{setAdding(false); if(d) {setKind("all");setQuery("");setAccount("all");setDate(d);}}}/>}
         {dayEvents.length ? <ul className="fm-agenda">{dayEvents.map(e => <AgendaEvent key={e.id} event={e} accounts={accounts} save={save} onMove={changeDay}/>)}</ul> : <p className="fm-empty">No hay eventos para este día y filtro. <a href="#/hoy/anotar">Registrar movimiento realizado</a></p>}
         {undated.length > 0 && <div className="fm-undated"><button type="button" className="ghost" aria-expanded={showUndated} onClick={() => setShowUndated(x=>!x)}>Sin fecha · {undated.length}</button>{showUndated && <ul className="fm-agenda">{undated.slice(0,50).map(e=><AgendaEvent key={e.id} event={e} accounts={accounts} save={save} onMove={changeDay}/>)}</ul>}</div>}

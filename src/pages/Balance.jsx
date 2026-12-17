@@ -76,7 +76,7 @@ export default function Balance({ state }) {
     <main className="tower balance-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Patrimonio · torre</p>
+          <p className="tower-eyebrow">Patrimonio</p>
           <h1>Balance</h1>
         </div>
         <p className="sub tower-brief">

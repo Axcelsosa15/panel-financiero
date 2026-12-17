@@ -79,7 +79,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
     <main className="tower ajustes-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Herramientas · torre</p>
+          <p className="tower-eyebrow">Herramientas</p>
           <h1>Ajustes</h1>
         </div>
         {/* Dentro del marco la apariencia ya no se toca aquí: el pie de la

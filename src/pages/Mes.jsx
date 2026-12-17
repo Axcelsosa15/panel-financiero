@@ -3,7 +3,7 @@ import DueCalendar from "../DueCalendar";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
-import { fechaCorta, money } from "../format";
+import { fechaCorta, money, cuenta } from "../format";
 import { Edit } from "../ui";
 import { SECTIONS, LEDGER_MARK_LABEL, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
@@ -100,6 +100,10 @@ export default function Mes({ state, save, route }) {
     }
   }
 
+  const shareOfIncome = (value) => (Number(ledger?.ingreso) > 0
+    ? `${Math.round((Number(value) || 0) / Number(ledger.ingreso) * 100)}% del ingreso`
+    : "Sin ingreso para comparar");
+
   const createFields = (
     <>
       <select className="edit" aria-label="Mes nuevo" value={month} onChange={(event) => setMonth(event.target.value)}>{MONTHS.map((item, index) => <option key={item} value={index + 1}>{item}</option>)}</select>
@@ -115,7 +119,7 @@ export default function Mes({ state, save, route }) {
       <main className="tower mes-tower">
         <header className="tower-head">
           <div>
-            <p className="tower-eyebrow">Flujo · torre</p>
+            <p className="tower-eyebrow">Flujo de dinero</p>
             <h1>Mes</h1>
           </div>
           <p className="sub tower-brief">No hay meses todavía. Crea el primero:</p>
@@ -132,7 +136,7 @@ export default function Mes({ state, save, route }) {
 
   async function bulkDelete() {
     if (!selectedVisible.length) return;
-    if (!window.confirm(`¿Quitar ${selectedVisible.length} movimiento(s)?`)) return;
+    if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     try {
       await save(async () => {
         for (const id of selectedVisible) await api.deleteTxn(id);
@@ -161,7 +165,7 @@ export default function Mes({ state, save, route }) {
       <header className="tower-head">
         <div className="toolbar tower-head-bar">
           <div>
-            <p className="tower-eyebrow">Flujo · torre</p>
+            <p className="tower-eyebrow">Flujo de dinero</p>
             <h1>{current.label}</h1>
           </div>
           <select className="edit" aria-label="Elegir mes" value={current.id} onChange={(event) => { window.location.hash = `#/mes/${event.target.value}`; }}>
@@ -222,33 +226,39 @@ export default function Mes({ state, save, route }) {
         <article className="ops-cell">
           <div className="ops-label">Ingreso</div>
           <div className="ops-value">{money(ledger.ingreso)}</div>
+          <div className="ops-meta">{ledger.ingreso ? "Todo lo que entró" : "Sin ingreso anotado"}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Fijos</div>
           <div className="ops-value">{money(ledger.fijo)}</div>
+          <div className="ops-meta">{shareOfIncome(ledger.fijo)}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Variables</div>
           <div className="ops-value">{money(ledger.variable)}</div>
+          <div className="ops-meta">{shareOfIncome(ledger.variable)}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Ahorro</div>
           <div className="ops-value">{money(ledger.ahorro)}</div>
+          <div className="ops-meta">{shareOfIncome(ledger.ahorro)}</div>
         </article>
         <article className="ops-cell">
-          <div className="ops-label">Pasivos</div>
+          <div className="ops-label">Pago de deuda</div>
           <div className="ops-value">{money(ledger.deuda)}</div>
+          <div className="ops-meta">{shareOfIncome(ledger.deuda)}</div>
         </article>
         <article className={`ops-cell ${ledger.flow >= 0 ? "ops-good" : "ops-warn"}`}>
           <div className="ops-label">Sobrante</div>
           <div className="ops-value">{money(ledger.flow)}</div>
+          <div className="ops-meta">{ledger.flow < 0 ? "Sale más de lo que entra" : "Ingreso menos todo lo demás"}</div>
         </article>
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="transactions" label="Registro de movimientos" minSpan={6}>
       {filtering ? (
         <p className="hint traffic-filter">
-          Filtro activo · {visible.length} de {allTxns.length} movimiento(s).
+          Filtro activo · {visible.length} de {cuenta(allTxns.length, "movimiento", "movimientos")}.
           {" "}
           <button type="button" className="ghost" onClick={() => { setQuery(""); setSectionId("all"); }}>
             Quitar filtros

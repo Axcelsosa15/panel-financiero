@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { asDate, weekOf } from "../server/finance.js";
 import { mesDeFecha, mesesTrasPago, montoSugerido } from "./debtPayment.js";
-import { money } from "./format";
+import { money, cuenta } from "./format";
 
 /**
  * Hoja de «pagar» de Pasivos. Las reglas (dónde escribe, cuánto baja el
@@ -141,7 +141,7 @@ export default function PagarButton({ debt, state, save }) {
               <p className="hint">
                 Se guarda como movimiento de deuda en <strong>{month.label}</strong>, así que cuenta en Mes, Pagado,
                 Estado, el flujo del mes y el plan de Cheque.
-                {quedan != null ? ` El atraso baja de ${debt.overdueMonths} a ${quedan} mes(es).` : ""}
+                {quedan != null ? ` El atraso baja de ${cuenta(debt.overdueMonths, "mes", "meses")} a ${cuenta(quedan, "mes", "meses")}.` : ""}
                 {" "}El balance de la deuda no se toca: ese campo lo llevas tú.
               </p>
             )}

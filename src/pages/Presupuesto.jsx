@@ -51,7 +51,7 @@ export default function Presupuesto({ state, save, route }) {
     <main className="tower presupuesto-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Flujo · torre</p>
+          <p className="tower-eyebrow">Flujo de dinero</p>
           <h1>Presupuesto</h1>
         </div>
         <p className="sub tower-brief">{active?.label || "—"}</p>

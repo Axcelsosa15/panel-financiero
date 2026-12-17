@@ -72,7 +72,7 @@ export default function LiquidityTimeline({state, onOpenDay}) {
         <article className="lt-inspector"><div className="fm-heading"><h3>{fechaCorta(day.date)}</h3><button className="ghost fm-small" type="button" onClick={()=>onOpenDay(day.date,timeline.focus)}>Ver agenda</button></div>
           <dl><div><dt>Saldo inicial</dt><dd>{money(day.opening)}</dd></div><div><dt>Entradas netas</dt><dd className="fm-positive">+{money(day.incoming)}</dd></div><div><dt>Salidas netas</dt><dd className="fm-negative">−{money(day.outgoing)}</dd></div><div><dt>Saldo mínimo estimado</dt><dd className={moneyClass(day.minimum)}>{money(day.minimum)}</dd></div><div><dt>Saldo al cierre</dt><dd className={moneyClass(day.closing)}>{money(day.closing)}</dd></div></dl>
           {day.risks.length>0&&<div className="lt-account-risks"><strong>Cuentas en riesgo</strong>{day.risks.map(a=><p key={a.id}>{a.name} <b className="fm-negative">{money(a.minimum)}</b></p>)}</div>}
-          <p className="hint">{day.events} movimiento(s) vinculado(s). {day.unknownTime?"Sin hora: las salidas se prueban primero y las entradas al final.":"Ordenado según horas registradas."}</p>
+          <p className="hint">{day.events === 1 ? "1 movimiento vinculado" : `${day.events} movimientos vinculados`}. {day.unknownTime?"Sin hora: las salidas se prueban primero y las entradas al final.":"Ordenado según horas registradas."}</p>
         </article>
       </div>
       <div className="lt-coverage">
@@ -83,7 +83,7 @@ export default function LiquidityTimeline({state, onOpenDay}) {
           <div><span>Movimientos sin cuenta vinculada</span><strong>{money(excluded.unassignedOut)} salidas</strong><small>{money(excluded.unassignedIn)} ingresos · {excluded.unassigned} movimientos</small></div>
           <div><span>Previstos sin fecha o monto</span><strong>{excluded.undated+excluded.unknownAmount}</strong><small>Completar datos</small></div>
         </div>
-        {excluded.incompleteTransfer>0&&<p className="lt-risk-banner">{excluded.incompleteTransfer} pata(s) de transferencia incompleta incluidas según el libro; revisa Cuentas.</p>}
+        {excluded.incompleteTransfer>0&&<p className="lt-risk-banner">{excluded.incompleteTransfer === 1 ? "1 parte de una transferencia incompleta incluida" : `${excluded.incompleteTransfer} partes de transferencias incompletas incluidas`} según el libro; revisa Cuentas.</p>}
         <p className="hint">No se restan obligaciones sin cuenta para evitar duplicar pagos que ya anotaste como previstos. Esta proyección no garantiza disponibilidad real; no incluye saldos bancarios en vivo, crédito ni ingresos sin registrar. <a href="#/proximos">Revisar vencimientos</a> · <a href="#/metas">Revisar previstos</a></p>
       </div>
     </>}

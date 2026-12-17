@@ -2,7 +2,7 @@ import DueCalendar from "../DueCalendar";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
-import { fechaCorta, money } from "../format";
+import { fechaCorta, money, cuenta } from "../format";
 import { Edit } from "../ui";
 import { SECTIONS, LEDGER_MARK_LABEL, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
@@ -60,7 +60,7 @@ export default function Semana({ state, save, route }) {
       <main className="tower semana-tower">
         <header className="tower-head">
           <div>
-            <p className="tower-eyebrow">Flujo · torre</p>
+            <p className="tower-eyebrow">Flujo de dinero</p>
             <h1>Semana</h1>
           </div>
           <p className="sub tower-brief">No hay meses. Crea uno en <a href="#/mes">Mes</a>.</p>
@@ -73,7 +73,7 @@ export default function Semana({ state, save, route }) {
       <main className="tower semana-tower">
         <header className="tower-head">
           <div>
-            <p className="tower-eyebrow">Flujo · torre</p>
+            <p className="tower-eyebrow">Flujo de dinero</p>
             <h1>Semana</h1>
           </div>
           <p className="sub tower-brief">Semana no válida. <a href={`#/mes/${current.id}`}>Volver al mes</a></p>
@@ -84,7 +84,7 @@ export default function Semana({ state, save, route }) {
 
   async function bulkDelete() {
     if (!selectedVisible.length) return;
-    if (!window.confirm(`¿Quitar ${selectedVisible.length} movimiento(s)?`)) return;
+    if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     try {
       await save(async () => {
         for (const id of selectedVisible) await api.deleteTxn(id);
@@ -109,13 +109,16 @@ export default function Semana({ state, save, route }) {
   }
 
   const weekSpend = week.fijo + week.variable + week.deuda;
+  const prevWeek = ledger.weeks?.find((item) => item.week === weekNum - 1);
+  const prevSpend = prevWeek ? prevWeek.fijo + prevWeek.variable + prevWeek.deuda : null;
+  const spendDelta = prevSpend != null && (prevSpend > 0 || weekSpend > 0) ? weekSpend - prevSpend : null;
 
   return (
     <main className="tower semana-tower">
       <header className="tower-head">
         <div className="toolbar tower-head-bar">
           <div>
-            <p className="tower-eyebrow">Flujo · torre</p>
+            <p className="tower-eyebrow">Flujo de dinero</p>
             <h1>Semana {weekNum}</h1>
           </div>
           <a className="button ghost" href={`#/mes/${current.id}`}>← {current.label}</a>
@@ -146,30 +149,36 @@ export default function Semana({ state, save, route }) {
         <article className="ops-cell">
           <div className="ops-label">Ingreso</div>
           <div className="ops-value">{money(week.ingreso)}</div>
-          <div className="ops-meta">{flowItems.length} en flujo</div>
+          <div className="ops-meta">{cuenta(flowItems.length, "movimiento", "movimientos")}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Gastos</div>
           <div className="ops-value">{money(weekSpend)}</div>
-          <div className="ops-meta">Fijos + vars + deudas</div>
+          <div className="ops-meta">
+            {spendDelta == null
+              ? "Fijos, variables y deudas"
+              : spendDelta === 0
+                ? `Igual que la semana ${weekNum - 1}`
+                : `${money(Math.abs(spendDelta))} ${spendDelta > 0 ? "más" : "menos"} que la semana ${weekNum - 1}`}
+          </div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Ahorro</div>
           <div className="ops-value">{money(week.ahorro)}</div>
-          <div className="ops-meta">Ledger semana</div>
+          <div className="ops-meta">Guardado esta semana</div>
         </article>
         <article className={`ops-cell ${week.flow >= 0 ? "ops-good" : "ops-warn"}`}>
           <div className="ops-label">Sobrante</div>
           <div className="ops-value">{money(week.flow)}</div>
-          <div className="ops-meta">Sin transferencias</div>
+          <div className="ops-meta">Sin contar transferencias</div>
         </article>
       </section>
 
       <section className="traffic-board" aria-label="Estado de la semana">
         <span className={`traffic-chip ${week.flow >= 0 ? "traffic-ok" : "traffic-warn"}`}>
-          Flujo {week.flow >= 0 ? "OK" : "alerta"}
+          {!flowItems.length ? "Sin movimientos" : week.flow > 0 ? "Sobra dinero" : week.flow < 0 ? "Sale más de lo que entra" : "Entra lo mismo que sale"}
         </span>
-        <span className="traffic-chip">Semana {weekNum}/4</span>
+        <span className="traffic-chip">Semana {weekNum} de 4</span>
         {filtering ? <span className="traffic-chip traffic-warn">Filtro activo</span> : null}
       </section>
         </WorkspacePanel>

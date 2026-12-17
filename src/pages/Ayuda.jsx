@@ -101,7 +101,7 @@ export default function Ayuda({ state, save }) {
     <main className="tower help ayuda-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Herramientas · torre</p>
+          <p className="tower-eyebrow">Herramientas</p>
           <h1>Guía</h1>
         </div>
         <p className="sub tower-brief">Amarillo = editar · el resto se calcula</p>

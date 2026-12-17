@@ -3,7 +3,7 @@ import { PlanButton } from "../PaymentPlan";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
-import { fecha, money, statusIsOk, statusText } from "../format";
+import { fecha, money, statusIsOk, statusText, cuenta } from "../format";
 import { Edit } from "../ui";
 
 export default function Proximos({ state, save, onPayment }) {
@@ -74,14 +74,14 @@ export default function Proximos({ state, save, onPayment }) {
               <div className="ops-value">
                 {money(upcoming.sum7, { dashZero: true })}
               </div>
-              <div className="ops-meta">{upcoming.count7} pago(s)</div>
+              <div className="ops-meta">{cuenta(upcoming.count7, "pago", "pagos")}</div>
             </article>
             <article className="ops-cell">
               <div className="ops-label">Hasta 15 días</div>
               <div className="ops-value">
                 {money(upcoming.sum15, { dashZero: true })}
               </div>
-              <div className="ops-meta">{upcoming.count15} pago(s)</div>
+              <div className="ops-meta">{cuenta(upcoming.count15, "pago", "pagos")}</div>
             </article>
             <article className="ops-cell">
               <div className="ops-label">En la ventana</div>

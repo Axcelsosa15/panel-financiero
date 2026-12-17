@@ -82,3 +82,9 @@ export function statusIsOk(value) {
   const text = String(value || "");
   return text === "OK" || text === "Pagado ✓" || text === "Pagado" || text === "Liquidada";
 }
+
+/** "1 pago" / "3 pagos": número con la palabra en singular o plural. */
+export function cuenta(n, uno, varios) {
+  const value = Number(n) || 0;
+  return `${value} ${value === 1 ? uno : varios}`;
+}

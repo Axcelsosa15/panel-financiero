@@ -18,7 +18,7 @@ export default function Simulador({ state, save }) {
     <main className="tower simulador-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Herramientas · torre</p>
+          <p className="tower-eyebrow">Herramientas</p>
           <h1>Simulador</h1>
           <a href="#/cheque">Comparar un pago único en Cheque</a>
         </div>

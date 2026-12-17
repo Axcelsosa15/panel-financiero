@@ -3,7 +3,7 @@ import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
 import { localTime } from "../txnCapture.js";
 import { api } from "../api";
-import { fecha, fechaCorta } from "../format";
+import { fecha, fechaCorta, cuenta } from "../format";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import { SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
@@ -62,7 +62,7 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
 
   async function bulkDelete() {
     if (!selectedVisible.length) return;
-    if (!window.confirm(`¿Quitar ${selectedVisible.length} movimiento(s)?`)) return;
+    if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     await save(async () => { for (const id of selectedVisible) await api.deleteTxn(id); });
     setSelected(clearSelection());
   }
@@ -98,14 +98,14 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
       </div>
       {filtering ? (
         <p className="s-note">
-          Filtro activo: {visible.length} de {items.length} movimiento(s).{" "}
+          Filtro activo: {visible.length} de {cuenta(items.length, "movimiento", "movimientos")}.{" "}
           <button type="button" className="s-link-btn" onClick={() => { setQuery(""); setSectionId("all"); }}>Quitar filtros</button>
         </p>
       ) : null}
       <div className="s-mes-select" role="toolbar" aria-label="Acciones en grupo">
         {selectedVisible.length ? (
           <>
-            <strong>{selectedVisible.length} seleccionado(s)</strong>
+            <strong>{cuenta(selectedVisible.length, "seleccionado", "seleccionados")}</strong>
             {canMarkPaid ? <button type="button" className="s-ghost" onClick={bulkMarkPaid}>Marcar pagado</button> : null}
             <button type="button" className="s-ghost is-danger" onClick={bulkDelete}>Quitar</button>
             <button type="button" className="s-link-btn" onClick={() => setSelected(clearSelection())}>Limpiar</button>
