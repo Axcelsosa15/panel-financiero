@@ -128,15 +128,23 @@ console.log(`ok  las ${salidas} salidas al panel clásico llevan su marca`);
 // ruta del marco expulsa al usuario al diseño nuevo sin avisar — el reflejo de
 // la fuga que arregla este archivo. Si esa pantalla tiene equivalente clásico,
 // hay que escribir la ruta vieja: funciona en el panel y el marco la reescribe
-// sola. Pasó de verdad en LiquidityTimeline, que tenía dos enlaces pegados, uno
-// al panel («Revisar vencimientos») y otro al marco («Revisar previstos»).
+// sola.
 //
-// Estas tres son saltos al diseño nuevo a propósito, porque esas pantallas no
-// existen en el panel clásico; lo dice su propio texto.
+// Pero «tiene equivalente clásico» hay que comprobarlo, no suponerlo. Estos
+// cuatro saltan al diseño nuevo a propósito, porque esa pantalla NO existe en
+// el panel clásico. Cada uno con su prueba, para que nadie los "arregle" como
+// se intentó con el de los previstos:
 const SALTOS_DELIBERADOS = new Map([
-  ["#/", "el logo del panel: «volver al modo simple»"],
+  ["#/", "el logo del panel: «volver al modo simple» (lo dice su aria-label)"],
   ["#/hoy/anotar", "Hoy › Anotar solo existe en el diseño nuevo"],
   ["#/mas", "Más (sincronizar móvil y computadora) solo existe en el diseño nuevo"],
+  // Los previstos (state.plans) solo se crean y editan en el diseño nuevo:
+  // src/simple/Futuro.jsx tiene PlanForm y PlanEdit, incluidos los que no
+  // tienen fecha. Ninguna página del panel clásico menciona state.plans
+  // siquiera — Próximos pinta state.upcoming, que son deudas y gastos fijos,
+  // otra cosa. Mandar estos enlaces a #/proximos deja al usuario en una
+  // pantalla donde lo que venía a completar no aparece.
+  ["#/metas", "los previstos sin fecha o sin monto solo se editan en Metas (Futuro.jsx)"],
 ]);
 
 function jsxDe(dir) {

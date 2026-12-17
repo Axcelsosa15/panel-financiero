@@ -82,10 +82,10 @@ export default function LiquidityTimeline({state, onOpenDay}) {
           <div><span>Vencimientos pendientes hasta el horizonte</span><strong>{money(excluded.dueOut)}</strong><small>{excluded.due} obligaciones · {excluded.dueUnknown} sin monto</small></div>
           <div><span>Previstos vencidos sin confirmar</span><strong>{money(excluded.overdueOut)}</strong><small>{excluded.overdue} movimientos</small></div>
           <div><span>Movimientos sin cuenta vinculada</span><strong>{money(excluded.unassignedOut)} salidas</strong><small>{money(excluded.unassignedIn)} ingresos · {excluded.unassigned} movimientos</small></div>
-          <div><span>Previstos sin fecha o monto</span><strong>{excluded.undated+excluded.unknownAmount}</strong><small>{excluded.undated+excluded.unknownAmount>0?<a href="#/proximos">Completar en Próximos</a>:"Todo completo"}</small></div>
+          <div><span>Previstos sin fecha o monto</span><strong>{excluded.undated+excluded.unknownAmount}</strong><small>{excluded.undated+excluded.unknownAmount>0?<a href="#/metas">Completar en Próximos</a>:"Todo completo"}</small></div>
         </div>
         {excluded.incompleteTransfer>0&&<p className="lt-risk-banner">{excluded.incompleteTransfer === 1 ? "1 parte de una transferencia incompleta incluida" : `${excluded.incompleteTransfer} partes de transferencias incompletas incluidas`} según el libro; revisa Cuentas.</p>}
-        <p className="hint">No se restan obligaciones sin cuenta para evitar duplicar pagos que ya anotaste como previstos. Esta proyección no garantiza disponibilidad real; no incluye saldos bancarios en vivo, crédito ni ingresos sin registrar. <a href="#/proximos">Revisar vencimientos y previstos</a></p>
+        <p className="hint">No se restan obligaciones sin cuenta para evitar duplicar pagos que ya anotaste como previstos. Esta proyección no garantiza disponibilidad real; no incluye saldos bancarios en vivo, crédito ni ingresos sin registrar. <a href="#/proximos">Revisar vencimientos</a> · <a href="#/metas">Revisar previstos</a></p>
       </div>
     </>}
   </section>;
