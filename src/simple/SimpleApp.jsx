@@ -8,6 +8,7 @@ import Mas from "./Mas";
 import MesPlan from "./MesPlan";
 import { DiaPlan, SemanaPlan } from "./SemanaDia.jsx";
 import Organizar from "./Organizar";
+import PresupuestoCompleto from "./PresupuestoCompleto";
 import Rutina from "./Rutina";
 import { simpleConexiones, toSimpleHref } from "./links.js";
 import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
@@ -93,6 +94,8 @@ export default function SimpleApp({
     body = state ? <DiaPlan key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
   } else if (current?.tab?.id === "cheque" && current.legacy === "/cheque") {
     body = state ? <Cheque state={state} /> : null;
+  } else if (current?.full?.tab === "presupuesto" && /^\/presupuesto(\/[1-4])?$/.test(current.legacy || "")) {
+    body = state ? <PresupuestoCompleto key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
   } else if (current?.legacy) {
     body = (
       <div className="s-legacy" onClick={keepInFrame}>
