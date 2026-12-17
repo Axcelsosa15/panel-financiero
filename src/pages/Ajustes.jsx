@@ -282,7 +282,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
                     type="color"
                     value={normalizeColorInput(keyTokens[field])}
                     disabled={!canEditPalette}
-                    aria-label={`${label}: elegir color`}
+                    aria-label={`${label} color`}
                     onChange={(event) => {
                       setHexDrafts((drafts) => ({ ...drafts, [field]: undefined }));
                       tweakToken(field, event.target.value);
@@ -297,7 +297,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
                     maxLength={7}
                     value={draft ?? keyTokens[field] ?? ""}
                     disabled={!canEditPalette}
-                    aria-label={`${label}: código del color`}
+                    aria-label={`${label} hex`}
                     aria-invalid={draftBad || undefined}
                     title="Escribe el código, por ejemplo #1F6F78 o #1af"
                     onChange={(event) => {
