@@ -12,6 +12,8 @@ export default function TopShell({
   onToggleDensity,
   onToggleEdit,
   onToggleShell,
+  quickAddOpen,
+  onToggleQuickAdd,
 }) {
   const ctx = shellContext(route, state);
   const stats = shellCollapsed ? [] : shellStripStats(route, state);
@@ -20,6 +22,7 @@ export default function TopShell({
     <div className={shellCollapsed ? "shell-top is-collapsed" : "shell-top"}>
       <header className="topbar">
         <div className="brand-block">
+          <div className="brand-row">
           <a className="brand" href="#/" aria-label="Panel financiero — inicio">
             <span className="brand-mark" aria-hidden="true">
               <span className="brand-mark-bar" />
@@ -28,6 +31,16 @@ export default function TopShell({
             </span>
             <span className="brand-text">Panel financiero</span>
           </a>
+          {state && (
+            <button type="button" className="workspace-button quick-add-header"
+              aria-label="Agregar ingreso o gasto de hoy"
+              aria-expanded={quickAddOpen}
+              aria-controls={quickAddOpen ? "quick-add-sheet" : undefined}
+              onClick={onToggleQuickAdd}>
+              + Nuevo
+            </button>
+          )}
+          </div>
           <p className="shell-context">
             <span className="shell-page">{ctx.page}</span>
             <span className="shell-sep" aria-hidden="true">
