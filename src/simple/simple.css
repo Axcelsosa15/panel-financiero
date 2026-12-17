@@ -1085,3 +1085,52 @@
   .s-mes-tr > [data-label]::before { content: attr(data-label); color: var(--s-muted); font-weight: 600; }
   .s-mes-tr.is-total { border: 2px solid var(--s-line-strong); border-radius: 10px; }
 }
+
+/* ---------- Editar al instante (Hoy, Varios gastos, Metas) ---------- */
+.s-list > li { flex-wrap: wrap; }
+.s-txn-list > li { display: grid; gap: 0; padding: 0; }
+.simple .s-txn-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 6px;
+  margin: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+}
+.simple .s-txn-row:hover { background: #f4f6ef; }
+.s-txn.is-open .s-txn-row { background: #f4f6ef; }
+.s-txn-edit {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--s-green-2);
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--s-line);
+  white-space: nowrap;
+}
+.s-txn-form {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  padding: 12px 6px 14px;
+  border-top: 1px dashed var(--s-line);
+}
+.s-txn-form label { display: grid; gap: 4px; font-size: 0.8rem; font-weight: 700; color: var(--s-muted); }
+.s-txn-form .is-wide { grid-column: 1 / -1; }
+.simple .s-txn-form input,
+.simple .s-txn-form select { width: 100%; font-weight: 500; color: var(--s-ink); background: #fff; }
+.s-txn-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.s-txn-form .s-hint { margin: 0; }
+@media (max-width: 760px) {
+  .s-txn-form { grid-template-columns: 1fr; }
+  .s-txn-edit { display: none; }
+}

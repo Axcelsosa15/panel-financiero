@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { api } from "../api";
 import GastoRapido from "./GastoRapido";
+import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
 import {
+  activeLedger,
   longDate,
   money,
   pendingTxns,
@@ -30,10 +32,10 @@ export default function Hoy({ tab, state, save }) {
     );
   }
   if (tab === "cierre") return <Cierre state={state} save={save} />;
-  return <Resumen state={state} />;
+  return <Resumen state={state} save={save} />;
 }
 
-function Resumen({ state }) {
+function Resumen({ state, save }) {
   const summary = simpleSummary(state);
   const moves = todayTxns(state);
   const pending = pendingTxns(state);
@@ -71,7 +73,7 @@ function Resumen({ state }) {
         <section className="s-card">
           <p className="s-eyebrow">Este mes</p>
           <p>No hay un mes de {state.today.slice(0, 7)} en tu plan, así que no puedo calcular lo que te queda.</p>
-          <a className="s-link" href="#/mes">Crear el mes en el panel completo →</a>
+          <a className="s-link" href={hrefOf("/plan/mes")}>Crear el mes en Plan → Mes →</a>
         </section>
       )}
 
@@ -85,19 +87,7 @@ function Resumen({ state }) {
           ) : null}
         </header>
         {moves.length ? (
-          <ul className="s-list">
-            {moves.map((txn) => (
-              <li key={txn.id}>
-                <span className="s-list-main">
-                  <strong>{txn.notes || txn.name || "Gasto"}</strong>
-                  <small>{txn.name || "Sin categoría"}{txn.section === "ingreso" ? " · ingreso" : ""}</small>
-                </span>
-                <span className={txn.section === "ingreso" ? "s-amount-in" : "s-amount-out"}>
-                  {txn.section === "ingreso" ? "+" : "−"}{money(txn.amount, { cents: !Number.isInteger(Number(txn.amount)) })}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <TxnEditList state={state} save={save} rows={moves} month={activeLedger(state)?.month} label="Movimientos de hoy" />
         ) : (
           <p className="s-empty">Aún no anotas nada hoy. <a href={hrefOf("/hoy/anotar")}>Anotar un gasto →</a></p>
         )}
