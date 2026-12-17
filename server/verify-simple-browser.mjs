@@ -148,8 +148,17 @@ try {
   await p.goto(`${base}/hoy`);
   await p.getByRole("navigation", { name: "Conexiones", exact: true }).getByRole("link", { name: "Pendientes" }).click();
   await p.waitForFunction(() => window.location.hash === "#/plan/pendientes");
-  // Un enlace viejo dentro de una página envuelta abre su pestaña nueva.
+  // Mes es nativo: sin el marco viejo, con su barra de meses y su registro.
   await p.goto(`${base}/plan/mes`);
+  await p.locator(".s-mes, .s-mes-create").first().waitFor();
+  assert.equal(await p.locator(".s-legacy .tower").count(), 0, "Mes ya no envuelve la página vieja");
+  if (await p.getByRole("region", { name: "Elegir mes" }).count()) {
+    await p.getByRole("region", { name: "Totales del mes" }).waitFor();
+    await p.getByRole("region", { name: "Registro de movimientos" }).waitFor();
+    await p.getByRole("link", { name: /Vista clásica/ }).waitFor();
+  }
+  // Un enlace viejo dentro de una página envuelta abre su pestaña nueva.
+  await p.goto(`${base}/plan/movimientos`);
   await p.locator(".s-legacy").waitFor();
   await p.evaluate(() => {
     const link = document.createElement("a");

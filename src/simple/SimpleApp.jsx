@@ -4,6 +4,7 @@ import Futuro from "./Futuro";
 import GastoRapido from "./GastoRapido";
 import Hoy from "./Hoy";
 import Mas from "./Mas";
+import MesPlan from "./MesPlan";
 import Organizar from "./Organizar";
 import Rutina from "./Rutina";
 import { simpleConexiones, toSimpleHref } from "./links.js";
@@ -78,7 +79,10 @@ export default function SimpleApp({
 
   let body = null;
   if (onMas) body = <Mas />;
-  else if (current?.legacy) {
+  else if (current?.tab?.id === "mes" && /^\/mes(\/\d+)?$/.test(current.legacy || "")) {
+    // Mes reconstruido: nativo del diseño nuevo. Semana y Día siguen dentro del marco.
+    body = state ? <MesPlan state={state} save={save} route={current.legacy} /> : null;
+  } else if (current?.legacy) {
     body = (
       <div className="s-legacy" onClick={keepInFrame}>
         {current.full ? (
