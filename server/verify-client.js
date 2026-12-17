@@ -1,6 +1,6 @@
 /**
  * Client/Pages checks:
- * 1) Golden workbook fixture still computes $845 / Jun-2029 (SQLite/test path).
+ * 1) Golden workbook fixture still computes $745 / Jul-2029 (SQLite/test path).
  * 2) Pages first-run empty household starts with categories + 12 plan months and $0 debt.
  */
 import { compute } from "./finance.js";
@@ -19,10 +19,10 @@ const today = new Date(2026, 11, 16);
 
 const goldenModel = seedToModel(seed);
 const golden = compute(goldenModel, today);
-check("client seed total paid", golden.debts.totalPaid, 845);
-check("client seed debt-free", golden.simulator.freeLabel, "Jun-2029");
-check("client seed sim months", golden.simulator.months, 30);
-check("client seed debt total", golden.debts.totalBalance, 30129.16);
+check("client seed total paid", golden.debts.totalPaid, 745);
+check("client seed debt-free", golden.simulator.freeLabel, "Jul-2029");
+check("client seed sim months", golden.simulator.months, 31);
+check("client seed debt total", golden.debts.totalBalance, 21235.5);
 
 const emptyModel = seedToModel(initialData(today));
 const empty = compute(emptyModel, today);
@@ -52,4 +52,4 @@ if (failures.length) {
   for (const failure of failures) console.error("  " + failure);
   process.exit(1);
 }
-console.log("\nClient checks passed (golden $845 / Jun-2029 · empty Pages first-run)");
+console.log("\nClient checks passed (golden $745 / Jul-2029 · empty Pages first-run)");

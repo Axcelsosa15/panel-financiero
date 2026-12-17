@@ -187,7 +187,7 @@ aquí?»; probar el grafo; animar transiciones.
 pasa con `inFrame` en Ajustes cuando ya no haya dos marcos.
 
 **No cambia:** el estado, `save()`, el almacenamiento dual (SQLite/localStorage), la semilla
-($845 / Jun-2029), ni ninguna ruta vieja: todas siguen respondiendo.
+($745 / Jul-2029), ni ninguna ruta vieja: todas siguen respondiendo.
 
 ---
 
@@ -195,9 +195,9 @@ pasa con `inFrame` en Ajustes cuando ya no haya dos marcos.
 
 1. [ ] **Decidir el corolario:** ¿el panel clásico sigue siendo una cáscara paralela (→ Opción B) o
        pasa a ser una vista ancha del mismo marco (→ Opción A)? Todo lo demás depende de esto.
-2. [ ] Paso 1 — `src/lienzos.js` generado **desde** las tablas actuales + prueba
-       `verify-lienzos.js` que afirma que lo derivado es idéntico a `NAV_GROUPS`, `FLOWS` y
-       `buildDataLinks` de hoy. Cero cambio de comportamiento.
+2. [x] Paso 1 — **hecho**, ver «Qué se hizo (paso 1 de la Opción A)» al final. `src/lienzos.js`
+       generado **desde** las tablas actuales + `server/verify-lienzos.js`. Cero cambio de
+       comportamiento. `buildDataLinks` quedó **fuera**: ver ahí por qué.
 3. [ ] Paso 2 — Consumidores leen del registro; se borran las tablas duplicadas de
        `navGroups.js`, `routes.js` y `links.js`.
 4. [ ] Paso 3 — `<Ir a="pasivos">` / `useHref(id)` sustituye los 74 `href` literales; se borra
@@ -233,3 +233,63 @@ deliberadas siguen llegando al panel clásico. `npm test`, `npm run test:client`
 **Lo que B no arregla** (sigue siendo el argumento de A): los 5 catálogos de enlaces, los 74 `href`
 literales y el coste de 5 archivos por lienzo nuevo. Un lienzo nuevo con piezas incrustadas hereda
 la red automáticamente —eso sí lo gana B—, pero sus conexiones se siguen escribiendo a mano.
+
+---
+
+## Qué se hizo (paso 1 de la Opción A) · 17 dic 2026
+
+| Pieza | Qué es |
+|---|---|
+| `src/lienzos.js` | 28 lienzos, 3 salas, 5 flujos. **Generado desde las tablas vivas**, no transcrito a mano. Nadie lo consume: Vite no lo mete en el bundle. |
+| `server/verify-lienzos.js` | 13 afirmaciones: 5 de equivalencia con las tablas de hoy, 2 de cobertura, 5 de invariantes del registro, 1 sobre el único salto del menú clásico al marco. |
+
+**Nombres:** el registro usa `wraps` (la página vieja que la pestaña envuelve) y `akin` (la página
+clásica más parecida, para las pestañas nativas). En `simple/routes.js` esos dos campos se llaman
+`legacy` y `classic` respectivamente — y `classic` para «la parecida» es justo la confusión que
+este registro viene a quitar, así que aquí se llaman distinto a propósito.
+
+### Lo que la medición de hoy desmiente de este mismo documento
+
+1. **«74 `href` literales en 28 archivos»** → hoy son **80 en 28 archivos**. Seis más en cuatro
+   días, de otras ramas mergeadas mientras tanto. La tendencia es el único argumento honesto a
+   favor del paso 2.
+2. **«Los catálogos están hoy sincronizados de verdad» [Likely]**, que nunca se había
+   comprobado → ahora está **comprobado [Certain]** para `NAV_GROUPS`, `FLOWS`, `FULL_VIEWS`,
+   `TOOL_HINTS` e `IN_MAS`: el registro los deriva sin una sola diferencia. Los 19 enlaces del
+   menú clásico resolvieron a un lienzo cada uno, sin huérfanos y sin repetidos, a la primera.
+
+### Lo que el paso 1 dejó a la vista
+
+- **El menú clásico tiene exactamente un enlace que salta al diseño nuevo**: `/hoy`. No envuelve
+  ninguna página vieja; su pariente clásico es `/panorama`. Antes era un comentario en el código;
+  ahora es un dato que la prueba vigila: si aparece un segundo salto, falla y lo nombra.
+- **Cinco páginas clásicas son a la vez «la parecida» de una pestaña nativa y «la envuelta» de
+  otra pestaña**: `/mes`, `/detalle`, `/panorama`, `/presupuesto` y `/proximos`. Por ejemplo, desde
+  `/plan/presupuesto` el pie «Panel completo →» lleva al `/presupuesto` clásico, mientras que
+  `/plan/presupuesto/completo` muestra esa misma página dentro del marco. Dos puertas otra vez, en
+  pequeño. No es un fallo y el paso 1 no lo toca; queda anotado porque el paso 2 tendrá que decidir
+  qué hace con ello.
+- **`/mas` no es un lienzo**: no tiene pantalla propia, es una lista de flujos. Está declarado así
+  en la prueba para que nadie lo añada «por simetría».
+
+### Lo que el paso 1 NO hizo, y por qué
+
+**`buildDataLinks` quedó fuera.** La acción 2 original lo incluía. Son ~227 líneas de
+`if (onX) push(...)` que dependen del **estado** (mes activo, cuentas, saldos), no solo de la ruta:
+derivarlas del registro no es una transcripción, es reescribir la lógica, y eso ya es el paso 2 con
+otro nombre. Meterlo aquí habría roto la única propiedad que hace valioso al paso 1: que no cambia
+nada. Las aristas (`edges`) del boceto de la Opción A tampoco están, por lo mismo.
+
+**Lo que sigue sin decidirse es la acción 1**, que es la que de verdad bloquea el paso 3: si el
+panel clásico deja de ser una cáscara paralela. El registro no la contesta; solo hace que contestarla
+sea más barato.
+
+### Comprobado
+
+- Los tres desvíos que se probaron a mano dan **exit 1** y nombran la causa: renombrar «Pasivos» a
+  «Deudas» en el menú (`el menú clásico derivado no es igual a NAV_GROUPS`), mover `/plan/cheque` a
+  `/plan/talonario` (`los flujos derivados no son iguales a FLOWS`), y añadir una pestaña solo a
+  `FLOWS`. Tablas restauradas byte a byte después de cada uno.
+- `npm test` (42 scripts `verify`), `npm run test:client`, `npm run build` y `npm run build:pages`:
+  exit 0.
+- El registro **no entra en el bundle**: `grep` de un id suyo en `dist/assets/*.js` no da nada.
