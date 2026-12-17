@@ -1,5 +1,5 @@
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { money, moneyWhole, cuenta } from "../format";
+import { money, moneyWhole, cuenta, fecha } from "../format";
 import EmptyState from "../EmptyState";
 import { Legend, LineChart, Sparkline } from "../ui";
 import { themeColors } from "../themeColors";
@@ -14,6 +14,14 @@ const KIND_LABEL = {
   efectivo: "Efectivo",
   banco: "Banco",
   tarjeta: "Tarjeta",
+  otro: "Otro",
+};
+
+const CLASS_LABEL = {
+  efectivo_broker: "Efectivo en broker",
+  acciones: "Acciones",
+  fondos: "Fondos",
+  crypto: "Crypto",
   otro: "Otro",
 };
 
@@ -184,7 +192,11 @@ export default function Balance({ state }) {
         <span className="traffic-chip">{cuenta(investments.length, "posición", "posiciones")}</span>
         <span className="traffic-chip">{cuenta(savingsRows.length, "ahorro", "ahorros")}</span>
         <span className="traffic-chip">{cuenta(debts.length, "deuda", "deudas")}</span>
-        {bal.withoutAccount ? <span className="traffic-chip traffic-warn">{cuenta(bal.withoutAccount, "movimiento", "movimientos")} sin cuenta</span> : null}
+        {bal.withoutAccount ? (
+          <a className="traffic-chip traffic-warn" href="#/detalle#sin-cuenta">
+            {cuenta(bal.withoutAccount, "movimiento", "movimientos")} sin cuenta · asignar
+          </a>
+        ) : null}
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="composition" label="Composición" minSpan={4} enabled={compositionTotal > 0}>
@@ -210,6 +222,7 @@ export default function Balance({ state }) {
                 <i style={{ background: part.color }} />
                 {part.label}
                 <strong>{money(part.value)}</strong>
+                {part.value > 0 ? <span className="muted"> · {Math.round((part.value / compositionTotal) * 100)}%</span> : null}
               </li>
             ))}
           </ul>
@@ -276,7 +289,7 @@ export default function Balance({ state }) {
                       : over
                         ? " · ¡Meta alcanzada!"
                         : ` · falta ${money(goal.remaining)}`}
-                    {goal.targetDate ? ` · meta ${goal.targetDate}` : ""}
+                    {goal.targetDate ? ` · para el ${fecha(goal.targetDate)}` : ""}
                   </p>
                 </li>
               );
@@ -296,7 +309,11 @@ export default function Balance({ state }) {
         <article className="kpi">
           <div className="label">Movimientos sin cuenta</div>
           <div className="value">{bal.withoutAccount}</div>
-          <p className="sub">{bal.withoutAccount ? "Asígnales una cuenta para que cuenten en tus saldos" : "Todos tienen cuenta"}</p>
+          <p className="sub">
+            {bal.withoutAccount
+              ? <a href="#/detalle#sin-cuenta">Asígnales una cuenta para que cuenten en tus saldos</a>
+              : "Todos tienen cuenta"}
+          </p>
         </article>
         {invAccounts.length ? (
           <article className="kpi">
@@ -340,6 +357,13 @@ export default function Balance({ state }) {
                     <td className="num">{money(account.balance)}</td>
                   </tr>
                 ))}
+                {accounts.length > 1 ? (
+                  <tr className="table-total">
+                    <td><strong>Total</strong></td>
+                    <td />
+                    <td className="num">{money(accounts.reduce((sum, account) => sum + (Number(account.balance) || 0), 0))}</td>
+                  </tr>
+                ) : null}
               </tbody>
             </table>
           </div>
@@ -358,16 +382,28 @@ export default function Balance({ state }) {
       ) : (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Nombre</th><th>Cuenta</th><th>Clase</th><th>Valor</th></tr></thead>
+            <thead><tr><th>Nombre</th><th>Cuenta</th><th>Clase</th><th>Valor</th><th>G/P</th></tr></thead>
             <tbody>
               {investments.map((row) => (
                 <tr key={row.id}>
                   <td>{row.name}</td>
                   <td className="muted">{row.accountName || "Sin cuenta"}</td>
-                  <td className="muted">{row.assetClass}</td>
+                  <td className="muted">{CLASS_LABEL[row.assetClass] || row.assetClass}</td>
                   <td className="num">{money(row.currentValue)}</td>
+                  <td className={`num ${row.gain != null && row.gain >= 0 ? "ok-text" : row.gain != null ? "warn-text" : "muted"}`}>
+                    {row.gain == null ? "—" : money(row.gain)}
+                  </td>
                 </tr>
               ))}
+              {investments.length > 1 ? (
+                <tr className="table-total">
+                  <td><strong>Total</strong></td>
+                  <td />
+                  <td />
+                  <td className="num">{money(state.investments?.totalValue)}</td>
+                  <td className="num">{state.investments?.totalGain == null ? "—" : money(state.investments.totalGain)}</td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
         </div>
@@ -376,7 +412,7 @@ export default function Balance({ state }) {
         <WorkspacePanel id="liabilities" label="Pasivos principales" minSpan={4}>
       <h2>Pasivos (top)</h2>
       {debts.length === 0 ? (
-        <p className="hint">Sin deudas.</p>
+        <p className="hint">Sin deudas anotadas. <a href="#/deudas">Agregar en Pasivos</a></p>
       ) : (
         <div className="table-wrap">
           <table>
@@ -395,6 +431,11 @@ export default function Balance({ state }) {
           </table>
         </div>
       )}
+      {debts.length > 8 ? (
+        <p className="hint">Y {cuenta(debts.length - 8, "deuda más", "deudas más")}. <a href="#/deudas">Ver todas en Pasivos →</a></p>
+      ) : debts.length ? (
+        <p className="hint"><a href="#/deudas">Mínimos y fechas en Pasivos →</a></p>
+      ) : null}
         </WorkspacePanel>
       </PanelWorkspace>
     </main>
