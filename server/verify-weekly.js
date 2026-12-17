@@ -7,3 +7,8 @@ assert.equal(partsFor(next,"2027-03")[1].date,"2027-03-31");
 assert.equal(partsFor(base,"2027-02")[1].date,"2027-02-28");
 assert.throws(()=>revisePart(base,1,{date:"2027-02-03"},100));
 assert.throws(()=>revisePart(base,1,{date:"2027-02-31"},100));
+import {distribute} from "../src/weekly.js";
+assert.deepEqual(distribute([15000,11000,14000],24000).result,[8000,8000,8000]);
+assert.deepEqual(distribute([15000,11000],24000).result,[13000,11000]);
+assert.equal(distribute([15000,7000],24000).remaining,2000);
+assert.deepEqual(distribute([5000,5000,5000],10000).result,[3333,3333,3334]);
