@@ -53,3 +53,7 @@
   .lt-controls .fm-control { max-width:none; }
   .lt-chart { min-height:100px; }
 }
+.lt-hit { fill:transparent; cursor:pointer; }
+.lt-hit:hover { fill:var(--primary-subtle); opacity:.5; }
+.lt-minimum-line, .lt-risk-dot { pointer-events:none; }
+.lt-chart-legend .lt-chart-tip { margin-left:auto; font-style:italic; }
