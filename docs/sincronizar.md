@@ -18,7 +18,8 @@ baja tu hogar de una fila privada en Supabase.
 
 ## En cada aparato
 
-Más → Sincronizar → (URL y clave si no vienen ya en la app) → **Entrar**.
+Más → Sincronizar → **Entrar** con tu correo y contraseña. La versión publicada ya trae
+el proyecto `mdskrjjchejkifjvcdgr` puesto (en `.github/workflows/pages.yml`).
 
 La primera vez, si este aparato y la nube tienen datos distintos, el panel
 pregunta cuáles usar. Si eliges la nube, lo del aparato queda en un respaldo
