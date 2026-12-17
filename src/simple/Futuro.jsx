@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import TxnAccountField from "../TxnAccountField";
 import { accountBody, localTime } from "../txnCapture.js";
 import { ensurePlanMonths } from "./GastoRapido";
@@ -207,7 +207,7 @@ function Proximos({ state, save }) {
         <header className="s-card-head"><h2>Entradas esperadas</h2><strong className="s-amount-in">{money(plans.totalExpectedIncome || 0)}</strong></header>
         {(plans.incoming || []).length ? <ul className="s-list">{plans.incoming.map((plan) => <li key={plan.id}>
           <span className="s-date-chip">{plan.dueDate ? shortDate(plan.dueDate) : "Sin fecha"}</span>
-          <span className="s-list-main"><strong>{plan.name}</strong><small>{plan.dueTime?.slice(0, 5) || "Sin hora"} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.overdue ? " · Vencido" : ""}</small></span>
+          <span className="s-list-main"><strong>{plan.name}</strong><small>{plan.dueTime?.slice(0, 5) || "Sin hora"} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.overdue ? " · Atrasado" : ""}</small></span>
           <strong className="s-amount-in">+{money(plan.amount)}</strong>
           <span className="s-row-actions"><button type="button" className="s-ghost s-small" onClick={() => setEditId(editId === plan.id ? null : plan.id)}>Editar</button><button type="button" className="s-ghost s-small" disabled={busy} onClick={() => pay(plan)}>Recibido</button><button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button></span>
           {editId === plan.id ? <PlanEdit key={plan.id} plan={plan} state={state} save={save} onClose={() => setEditId(null)} /> : null}
@@ -272,7 +272,8 @@ function Proximos({ state, save }) {
               <li key={bill.key}>
                 <span className="s-date-chip">{shortDate(bill.date)}</span>
                 <span className="s-list-main"><strong>{bill.name}</strong></span>
-                <span className={bill.overdue ? "s-pill is-bad" : "s-amount-out"}>{bill.overdue ? "Vencido" : money(bill.amount)}</span>
+                {bill.overdue ? <span className="s-pill is-bad">Vencido</span> : null}
+                <span className="s-amount-out">{money(bill.amount)}</span>
               </li>
             ))}
           </ul>
@@ -323,7 +324,7 @@ function Apartar({ state, save }) {
             <div className="s-bar is-thin"><span style={{ width: `${pct}%` }} /></div>
             <p className="s-muted">{plan.missing > 0 ? `Faltan ${money(plan.missing)}.` : "Ya tienes todo apartado."}</p>
             <div className="s-actions-inline">
-              {[10, 25, 50].map((step) => (
+              {[10, 25, 50].filter((step) => !(plan.missing > 0 && step >= plan.missing)).map((step) => (
                 <button type="button" key={step} className="s-chip" disabled={busy} onClick={() => aside(plan, step)}>+{money(step)}</button>
               ))}
               {plan.missing > 0 ? (
@@ -419,7 +420,10 @@ function ConfirmPlan({ plan, state, save, onClose }) {
   const [time, setTime] = useState(() => localTime());
   const [account, setAccount] = useState({ accountId: String(plan.accountId ?? ""), newAccount: null });
   const [busy, setBusy] = useState(false);
-  return <section className="s-card" aria-label="Confirmar movimiento previsto">
+  const ref = useRef(null);
+  // El botón «Pagado» puede estar muy abajo en la lista: trae el formulario a la vista.
+  useEffect(() => { ref.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); }, []);
+  return <section className="s-card" aria-label="Confirmar movimiento previsto" ref={ref}>
     <h2>{plan.section === "ingreso" ? "Confirmar ingreso" : "Confirmar pago"} · {plan.name}</h2>
     <form className="s-plan-form" onSubmit={async (e) => {
       e.preventDefault();
@@ -432,7 +436,7 @@ function ConfirmPlan({ plan, state, save, onClose }) {
     }}>
       <label className="s-field"><span>Monto real</span><input inputMode="decimal" value={amount} required onChange={(e) => setAmount(e.target.value)} /></label>
       <label className="s-field"><span>Fecha real</span><input type="date" value={date} max={state.today} required onChange={(e) => { setDate(e.target.value); setTime(e.target.value === state.today ? localTime() : ""); }} /></label>
-      <label className="s-field"><span>Hora local</span><input type="time" step="1" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+      <label className="s-field"><span>Hora (opcional)</span><input type="time" step="1" value={time} onChange={(e) => setTime(e.target.value)} /></label>
       <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} />
       <div className="s-actions"><button type="button" className="s-ghost" onClick={onClose}>Cancelar</button><button type="submit" className="s-primary" disabled={busy}>Confirmar movimiento</button></div>
     </form>

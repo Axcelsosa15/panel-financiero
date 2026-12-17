@@ -128,7 +128,9 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
         return api.createTxn(body);
       });
       }
-      setMessage(`${planned ? "Previsto" : "Guardado"}: ${money(body.amount, { cents: !Number.isInteger(body.amount) })}${body.name ? ` en ${body.name}` : " · pendiente de categoría"}.`);
+      const kind = category?.group || direction;
+      const where = body.name ? `${kind === "ingreso" ? " de" : " en"} ${body.name}` : ["variable", "fijo"].includes(kind) && !planned ? " · queda en Pendientes para ponerle categoría" : "";
+      setMessage(`${planned ? "Previsto" : "Guardado"}: ${money(body.amount, { cents: !Number.isInteger(body.amount) })}${where}.`);
       setAmount("");
       setNotes("");
       setCategory(null);
@@ -182,7 +184,7 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
       <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} />
       <div className="s-capture-datetime">
         <label className="s-field"><span>{planned ? "Fecha prevista" : "Fecha"}</span><input type="date" value={date} max={planned ? undefined : state.today} required onChange={(event) => { setDate(event.target.value); setTime(!planned && event.target.value === state.today ? localTime() : ""); }} /></label>
-        <label className="s-field"><span>{planned ? "Hora prevista (opcional)" : "Hora local"}</span><input type="time" step="1" value={time} onChange={(event) => setTime(event.target.value)} /></label>
+        <label className="s-field"><span>{planned ? "Hora prevista (opcional)" : "Hora"}</span><input type="time" step="1" value={time} onChange={(event) => setTime(event.target.value)} /></label>
       </div>
       <button
         type="button"
@@ -202,6 +204,13 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
           </label>
           <div className="s-field">
             <span>Categoría</span>
+            {!categories.length ? (
+              <p className="s-muted">
+                {direction === "deuda"
+                  ? <>No tienes deudas guardadas. <a href={hrefOf("/plan/pasivos")}>Agregar una en Pasivos →</a></>
+                  : <>No tienes categorías de {direction === "ingreso" ? "entradas" : direction === "ahorro" ? "ahorro" : "gastos"}. <a href={hrefOf("/herramientas/categorias")}>Agregar en Categorías →</a></>}
+              </p>
+            ) : null}
             <div className="s-chips" role="group" aria-label="Categoría">
               {categories.map((option) => {
                 const active = category?.name === option.name && category?.group === option.group;

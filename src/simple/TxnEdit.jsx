@@ -91,7 +91,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                     onChange={(event) => { if (event.target.value) patch({ date: event.target.value }); }}
                   />
                 </label>
-                <label><span>Hora local</span><input type="time" step="1" aria-label="Hora" value={txn.time || ""} onChange={(e) => patch({ time: e.target.value || null }).catch(() => {})} /></label>
+                <label><span>Hora</span><input type="time" step="1" aria-label="Hora" value={txn.time || ""} onChange={(e) => patch({ time: e.target.value || null }).catch(() => {})} /></label>
                 <label>
                   <span>Categoría</span>
                   {pickable ? (
