@@ -61,11 +61,11 @@
 .lt-cushion span { color:var(--text-secondary); }
 .lt-cushion .lt-cushion-actions { display:flex; flex-wrap:wrap; gap:4px 14px; }
 .lt-cushion-actions a, .lt-coverage-grid small a, .lt-risk-banner a { display:inline-flex; align-items:center; min-height:32px; }
-.lt-today { font-style:normal; font-size:.62rem; font-weight:700; color:var(--primary); text-transform:uppercase; }
+.lt-today { font-style:normal; font-size:.75rem; font-weight:700; color:var(--primary); text-transform:uppercase; }
 .lt-inspector-head { flex-wrap:wrap; gap:6px; }
 .lt-step { display:flex; align-items:center; gap:4px; min-width:0; }
 .lt-step h3 { margin:0; }
-.lt-step h3 small { font-size:.68rem; font-weight:500; color:var(--text-secondary); }
+.lt-step h3 small { font-size:.75rem; font-weight:500; color:var(--text-secondary); }
 .lt-panel .lt-step-btn { min-width:32px; min-height:32px; padding:0 6px; font-size:1.05rem; line-height:1; }
 .lt-panel .lt-step-btn:disabled { opacity:.35; cursor:default; }
 .fm-page .lt-inspector .fm-small { min-height:32px; }
