@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
 import { fecha, money } from "../format";
@@ -134,6 +135,8 @@ export default function Dia({ state, save, route }) {
         </a>
       </div>
 
+      <PanelWorkspace page="dia" title="Distribución de paneles">
+        <WorkspacePanel id="metrics" label="Totales del día" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Totales del día">
         <article className="ops-cell">
           <div className="ops-label">Ingreso</div>
@@ -164,7 +167,8 @@ export default function Dia({ state, save, route }) {
         <span className="traffic-chip">{dayItems.length ? `${dayItems.length} fila(s)` : "Vacío"}</span>
         {filtering ? <span className="traffic-chip traffic-warn">Filtro activo</span> : null}
       </section>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="capture" label="Agregar movimiento" minSpan={6}>
       <h2>Agregar</h2>
       <form
         className="add-form"
@@ -204,7 +208,8 @@ export default function Dia({ state, save, route }) {
         <button type="submit" disabled={outside}>Agregar</button>
         <datalist id="dia-names">{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
       </form>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="transactions" label="Movimientos del día" minSpan={6}>
       <h2>De este día</h2>
       <LedgerTools
         query={query}
@@ -294,6 +299,8 @@ export default function Dia({ state, save, route }) {
           <button type="button" className="ghost" onClick={() => { setQuery(""); setFilterSection("all"); }}>Quitar filtros</button>
         </p>
       ) : null}
+        </WorkspacePanel>
+      </PanelWorkspace>
     </main>
   );
 }
