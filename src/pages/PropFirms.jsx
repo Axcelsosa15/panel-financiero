@@ -1,9 +1,10 @@
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
-import { money, cuenta } from "../format";
+import { money, cuenta, fecha } from "../format";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
+import { byFirm, daysSince, passRate, unpaidPayouts } from "../propFirmsStats";
 
 const STATUSES = [
   ["activa", "Activa"],
@@ -11,6 +12,10 @@ const STATUSES = [
   ["pagada", "Pagada"],
   ["quemada", "Quemada"],
 ];
+const PLURAL = { activa: "activas", aprobada: "aprobadas", pagada: "pagadas", quemada: "quemadas" };
+const CHIP_TONE = { activa: "", aprobada: "traffic-ok", pagada: "traffic-ok", quemada: "traffic-warn" };
+
+const pct = (value) => `${Math.round(value * 100)}%`;
 
 export default function PropFirms({ state, save }) {
   const props = state.propFirms || { rows: [], spent: 0, payouts: 0, net: 0, quemada: 0, passed: 0, count: 0, activa: 0, aprobada: 0, pagada: 0 };
@@ -19,6 +24,23 @@ export default function PropFirms({ state, save }) {
   const [cost, setCost] = useState("");
   const [purchaseDate, setPurchaseDate] = useState(state.today || "");
   const [status, setStatus] = useState("activa");
+  const [filter, setFilter] = useState("todas");
+
+  const rows = props.rows || [];
+  const rate = passRate(rows);
+  const finished = props.passed + props.quemada;
+  const firms = byFirm(rows);
+  const pending = unpaidPayouts(rows);
+  const pendingTotal = pending.reduce((sum, row) => sum + (Number(row.payoutAmount) || 0), 0);
+  const shown = filter === "todas" ? rows : rows.filter((row) => row.status === filter);
+  const shownCost = shown.reduce((sum, row) => sum + (Number(row.cost) || 0), 0);
+  const shownPaid = shown.reduce((sum, row) => sum + (row.status === "pagada" ? Number(row.payoutAmount) || 0 : 0), 0);
+  const firmList = [...new Set(rows.map((row) => String(row.firmName || "").trim()).filter(Boolean))];
+
+  const markPaid = (row) => save(() => api.patchPropEval(row.id, {
+    status: "pagada",
+    ...(row.payoutDate ? {} : { payoutDate: state.today || null }),
+  }));
 
   return (
     <main className="tower propfirms-tower">
@@ -36,12 +58,12 @@ export default function PropFirms({ state, save }) {
         <article className="ops-cell">
           <div className="ops-label">Gastado</div>
           <div className="ops-value">{money(props.spent)}</div>
-          <div className="ops-meta">En {cuenta(props.count, "evaluación", "evaluaciones")}</div>
+          <div className="ops-meta">En {cuenta(props.count, "evaluación", "evaluaciones")}{props.count ? ` · ${money(props.spent / props.count)} cada una` : ""}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Aprobadas</div>
           <div className="ops-value">{props.passed}</div>
-          <div className="ops-meta">{props.count ? `Apruebas ${Math.round((props.passed / props.count) * 100)}% · ` : ""}{cuenta(props.pagada, "con pago", "con pago")}</div>
+          <div className="ops-meta">{rate === null ? "Ninguna terminada todavía" : `Apruebas ${pct(rate)} de ${cuenta(finished, "terminada", "terminadas")}`} · {cuenta(props.pagada, "con pago", "con pago")}</div>
         </article>
         <article className={`ops-cell ${props.quemada ? "ops-warn" : ""}`}>
           <div className="ops-label">Quemadas</div>
@@ -55,15 +77,43 @@ export default function PropFirms({ state, save }) {
         </article>
       </section>
 
-      <section className="traffic-board" aria-label="Estado fondeo">
-        <span className="traffic-chip">{cuenta(props.activa, "activa", "activas")}</span>
-        <span className="traffic-chip traffic-ok">{cuenta(props.aprobada, "aprobada", "aprobadas")}</span>
-        <span className="traffic-chip traffic-ok">{cuenta(props.pagada, "pagada", "pagadas")}</span>
-        <span className={`traffic-chip ${props.quemada ? "traffic-warn" : ""}`}>{cuenta(props.quemada, "quemada", "quemadas")}</span>
+      <section className="traffic-board pf-filter" role="group" aria-label="Filtrar evaluaciones por estado">
+        <button type="button" className="traffic-chip" aria-pressed={filter === "todas"} onClick={() => setFilter("todas")}>
+          {cuenta(props.count, "en total", "en total")}
+        </button>
+        {STATUSES.map(([value]) => (
+          <button
+            key={value}
+            type="button"
+            className={`traffic-chip ${value === "quemada" ? (props.quemada ? CHIP_TONE[value] : "") : CHIP_TONE[value]}`}
+            aria-pressed={filter === value}
+            onClick={() => setFilter(filter === value ? "todas" : value)}
+          >
+            {cuenta(props[value] || 0, value, PLURAL[value])}
+          </button>
+        ))}
       </section>
+
+      {pending.length > 0 && (
+        <section className="guard-hint pf-pending" aria-label="Pagos que no cuentan">
+          <p>
+            {pending.length === 1
+              ? `Anotaste un pago de ${money(pendingTotal)} en una evaluación que no está marcada «Pagada», así que no suma en Pagos recibidos.`
+              : `Anotaste ${money(pendingTotal)} en ${pending.length} evaluaciones que no están marcadas «Pagada», así que no suman en Pagos recibidos.`}
+          </p>
+          <ul>
+            {pending.map((row) => (
+              <li key={row.id}>
+                <span>{row.firmName}{row.label ? ` · ${row.label}` : ""} · {money(row.payoutAmount)}</span>
+                <button type="button" onClick={() => markPaid(row)}>Marcar pagada</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
         </WorkspacePanel>
         <WorkspacePanel id="create" label="Nueva evaluación" minSpan={6}>
-      <h2>Nueva evaluación</h2>
+      <h2 id="nueva">Nueva evaluación</h2>
       <form
         className="add-form"
         onSubmit={(event) => {
@@ -84,7 +134,10 @@ export default function PropFirms({ state, save }) {
           }).catch(() => {});
         }}
       >
-        <input className="edit grow" aria-label="Nombre de la prop firm" placeholder="Prop firm (ej. FTMO)" value={firmName} onChange={(event) => setFirmName(event.target.value)} />
+        <input className="edit grow" aria-label="Nombre de la prop firm" placeholder="Prop firm (ej. FTMO)" list="pf-firm-names" value={firmName} onChange={(event) => setFirmName(event.target.value)} />
+        <datalist id="pf-firm-names">
+          {firmList.map((name) => <option key={name} value={name} />)}
+        </datalist>
         <input className="edit" aria-label="Etiqueta o tamaño" placeholder="Etiqueta / tamaño" value={label} onChange={(event) => setLabel(event.target.value)} />
         <input className="edit" aria-label="Costo de la compra" placeholder="Costo" inputMode="decimal" value={cost} onChange={(event) => setCost(event.target.value)} />
         <input className="edit" type="date" aria-label="Fecha de compra" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} />
@@ -93,19 +146,59 @@ export default function PropFirms({ state, save }) {
         </select>
         <button type="submit">Agregar</button>
       </form>
+      <p className="hint">Un pago solo suma en Pagos recibidos cuando la evaluación está marcada «Pagada».</p>
+        </WorkspacePanel>
+        <WorkspacePanel id="firms" label="Por firma" minSpan={6} enabled={firms.length > 0}>
+      <h2>Por firma</h2>
+      <div className="table-wrap table-cards">
+        <table>
+          <thead>
+            <tr>
+              <th>Firma</th>
+              <th>Evaluaciones</th>
+              <th>Gastado</th>
+              <th>Pagos</th>
+              <th>Neto</th>
+              <th>Apruebas</th>
+            </tr>
+          </thead>
+          <tbody>
+            {firms.map((firm) => (
+              <tr key={firm.name} className={firm.net < 0 && firm.activa === 0 ? "missing" : ""}>
+                <td className="name" data-label="Firma">{firm.name}</td>
+                <td data-label="Evaluaciones">{firm.count}{firm.activa ? ` · ${cuenta(firm.activa, "activa", "activas")}` : ""}</td>
+                <td data-label="Gastado">{money(firm.spent)}</td>
+                <td data-label="Pagos">{money(firm.payouts)}</td>
+                <td data-label="Neto" className={firm.net >= 0 ? "pf-pos" : "pf-neg"}>{firm.net >= 0 ? money(firm.net) : `−${money(-firm.net)}`}</td>
+                <td data-label="Apruebas">{firm.rate === null ? "—" : `${pct(firm.rate)} de ${firm.passed + firm.quemada}`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
         </WorkspacePanel>
         <WorkspacePanel id="evaluations" label="Evaluaciones" minSpan={6}>
       <h2>Evaluaciones</h2>
-      {props.rows.length === 0 ? (
+      {rows.length === 0 ? (
         <EmptyState
           title="Sin evaluaciones"
-          body="Agrega la primera compra arriba."
-          actionHref="#/balance"
-          actionLabel="Ver Balance"
+          body="Anota la primera compra en Nueva evaluación."
+          actionHref="#/prop-firms#nueva"
+          actionLabel="Agregar evaluación"
           secondaryHref="#/equity"
           secondaryLabel="Ir a Capital"
         />
       ) : (
+        <>
+        {filter !== "todas" && (
+          <p className="hint">
+            Mostrando {cuenta(shown.length, PLURAL[filter].replace(/s$/, ""), PLURAL[filter])} de {props.count}.{" "}
+            <button type="button" className="ghost" onClick={() => setFilter("todas")}>Ver todas</button>
+          </p>
+        )}
+        {shown.length === 0 ? (
+          <p className="hint">No hay evaluaciones {PLURAL[filter]}.</p>
+        ) : (
         <div className="table-wrap table-cards">
           <table>
             <thead>
@@ -122,7 +215,10 @@ export default function PropFirms({ state, save }) {
               </tr>
             </thead>
             <tbody>
-              {props.rows.map((row) => (
+              {shown.map((row) => {
+                const days = row.status === "activa" ? daysSince(row.purchaseDate, state.today) : null;
+                const notCounted = row.status !== "pagada" && Number(row.payoutAmount) > 0;
+                return (
                 <tr key={row.id} className={row.status === "quemada" ? "missing" : ""}>
                   <td className="name" data-label="Firma">
                     <Edit label={`Firma ${row.firmName}`} value={row.firmName} onSave={(value) => save(() => api.patchPropEval(row.id, { firmName: value }))} />
@@ -141,6 +237,7 @@ export default function PropFirms({ state, save }) {
                       value={row.purchaseDate || ""}
                       onChange={(event) => save(() => api.patchPropEval(row.id, { purchaseDate: event.target.value || null }))}
                     />
+                    {days !== null && <span className="hint pf-age">{days === 0 ? "Comprada hoy" : `Activa hace ${cuenta(days, "día", "días")}`}</span>}
                   </td>
                   <td data-label="Estado">
                     <select
@@ -154,6 +251,7 @@ export default function PropFirms({ state, save }) {
                   </td>
                   <td data-label="Pago">
                     <Edit kind="number" label={`Pago de ${row.firmName}`} value={row.payoutAmount} onSave={(value) => save(() => api.patchPropEval(row.id, { payoutAmount: value }))} />
+                    {notCounted && <span className="hint pf-age">No cuenta hasta marcarla «Pagada»</span>}
                   </td>
                   <td data-label="Fecha pago">
                     <input
@@ -172,7 +270,8 @@ export default function PropFirms({ state, save }) {
                       className="danger"
                       type="button"
                       onClick={() => {
-                        if (window.confirm(`¿Eliminar ${row.firmName}${row.label ? ` (${row.label})` : ""}?`)) {
+                        const extra = row.status === "pagada" && Number(row.payoutAmount) > 0 ? ` Su pago de ${money(row.payoutAmount)} deja de sumar.` : "";
+                        if (window.confirm(`¿Eliminar ${row.firmName}${row.label ? ` (${row.label})` : ""}${row.purchaseDate ? ` del ${fecha(row.purchaseDate)}` : ""}?${extra}`)) {
                           save(() => api.deletePropEval(row.id));
                         }
                       }}
@@ -181,10 +280,26 @@ export default function PropFirms({ state, save }) {
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
+              {shown.length > 1 && (
+                <tr className="table-total">
+                  <td className="name" data-label="Total">Total</td>
+                  <td data-label="Evaluaciones">{cuenta(shown.length, "evaluación", "evaluaciones")}</td>
+                  <td data-label="Costo">{money(shownCost)}</td>
+                  <td data-label="Compra"></td>
+                  <td data-label="Estado"></td>
+                  <td data-label="Pagos que cuentan">{money(shownPaid)}</td>
+                  <td data-label="Fecha pago"></td>
+                  <td data-label="Notas"></td>
+                  <td data-label=""></td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
+        )}
+        </>
       )}
         </WorkspacePanel>
       </PanelWorkspace>
