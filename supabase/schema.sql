@@ -1,5 +1,6 @@
 -- Sincronización del panel financiero.
--- Pégalo una vez en Supabase → SQL Editor → New query → Run.
+-- Bootstrap legado: para proyectos nuevos usar supabase/migrations/ en orden.
+-- No volver a ejecutar SQL de migraciones ya registradas; consultar supabase/README.md.
 -- Una fila por persona con todo el hogar; RLS deja que cada quien vea y cambie solo la suya.
 
 create table if not exists public.panel_state (

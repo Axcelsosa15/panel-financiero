@@ -63,3 +63,4 @@ create trigger snapshot_panel_state_after_write
 insert into public.panel_revisions(owner_id, revision, saved_at, model)
 select user_id, rev, updated_at, model from public.panel_state
 on conflict (owner_id, revision) do nothing;
+
