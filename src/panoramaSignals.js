@@ -2,7 +2,7 @@
  * Panorama hub KPIs + behavioral-finance signals.
  * Pure reads from compute() state — no store writes, no finance math changes.
  */
-import { moneyWhole, pct } from "./format.js";
+import { moneyWhole, pct, cuenta } from "./format.js";
 import { liquidCashToday } from "./paycheck.js";
 
 function num(value) {
@@ -84,7 +84,7 @@ export function paydayPressure(state) {
   let level = "ok";
   let status = count7 === 0
     ? "Nada urgente en 7 días"
-    : `${count7} pago(s) · ${moneyWhole(due7)}`;
+    : `${cuenta(count7, "pago", "pagos")} · ${moneyWhole(due7)}`;
 
   if (count7 > 0 && cash == null) {
     level = "caution";
@@ -238,7 +238,7 @@ export function habitSignal(state) {
       value: String(negative),
       meta: "Meses −",
       level: "caution",
-      status: `${negative} mes(es) con flujo negativo en el plan`,
+      status: `${cuenta(negative, "mes", "meses")} con flujo negativo en el plan`,
       streak,
       href: "#/anual",
     };

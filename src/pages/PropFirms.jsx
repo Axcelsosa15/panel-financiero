@@ -1,7 +1,7 @@
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
-import { money } from "../format";
+import { money, cuenta } from "../format";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
 
@@ -24,7 +24,7 @@ export default function PropFirms({ state, save }) {
     <main className="tower propfirms-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Patrimonio · torre</p>
+          <p className="tower-eyebrow">Patrimonio</p>
           <h1>Fondeo</h1>
         </div>
         <p className="sub tower-brief">Evaluaciones · fuera del flujo</p>
@@ -36,17 +36,17 @@ export default function PropFirms({ state, save }) {
         <article className="ops-cell">
           <div className="ops-label">Gastado</div>
           <div className="ops-value">{money(props.spent)}</div>
-          <div className="ops-meta">{props.count} evaluación(es)</div>
+          <div className="ops-meta">{cuenta(props.count, "evaluación", "evaluaciones")}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Aprobadas</div>
           <div className="ops-value">{props.passed}</div>
-          <div className="ops-meta">{props.aprobada} aprobada(s) · {props.pagada} pagada(s)</div>
+          <div className="ops-meta">{cuenta(props.aprobada, "aprobada", "aprobadas")} · {cuenta(props.pagada, "pagada", "pagadas")}</div>
         </article>
         <article className={`ops-cell ${props.quemada ? "ops-warn" : ""}`}>
           <div className="ops-label">Quemadas</div>
           <div className="ops-value">{props.quemada}</div>
-          <div className="ops-meta">{props.activa} activa(s)</div>
+          <div className="ops-meta">{cuenta(props.activa, "activa", "activas")}</div>
         </article>
         <article className={`ops-cell ${props.net >= 0 ? "ops-good" : "ops-warn"}`}>
           <div className="ops-label">Pagos / neto</div>

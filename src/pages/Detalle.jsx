@@ -19,14 +19,15 @@ export default function Detalle({ state, save, anchor }) {
   const dash = state.dashboard;
   const k = state.kpis;
   const active = state.activeMonth?.label || "—";
-  const flowOk = String(state.traffic.flow || "").startsWith("OK");
+  const flowText = String(state.traffic.flow || "");
+  const flowTone = flowText.startsWith("OK") ? "traffic-ok" : flowText.startsWith("ALERTA") ? "traffic-warn" : flowText.startsWith("Justo") ? "traffic-warning" : "";
   const coverageOk = String(state.traffic.coverage || "").startsWith("OK");
 
   return (
     <main className="tower detalle-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Flujo · torre</p>
+          <p className="tower-eyebrow">Flujo de dinero</p>
           <h1>Movimientos</h1>
         </div>
         <p className="sub tower-brief">
@@ -61,7 +62,7 @@ export default function Detalle({ state, save, anchor }) {
         <article className="ops-cell">
           <div className="ops-label">Ahorro</div>
           <div className="ops-value">{money(dash.savings)}</div>
-          <div className="ops-meta">{pct(k.savingsRate, 1)} del ingreso</div>
+          <div className="ops-meta">{dash.income ? `${pct(k.savingsRate, 1)} del ingreso` : "Sin ingreso anotado"}</div>
         </article>
         <article className="ops-cell ops-good">
           <div className="ops-label">Libre de deudas</div>
@@ -71,12 +72,12 @@ export default function Detalle({ state, save, anchor }) {
       </section>
 
       <section className="traffic-board" aria-label="Semáforo">
-        <span className={`traffic-chip ${flowOk ? "traffic-ok" : "traffic-warn"}`}>Flujo · {state.traffic.flow}</span>
+        <span className={`traffic-chip ${flowTone}`}>Flujo · {state.traffic.flow}</span>
         <span className={`traffic-chip ${coverageOk ? "traffic-ok" : "traffic-warn"}`}>Cobertura · {state.traffic.coverage}</span>
         <span className={`traffic-chip ${state.debts.collections.count ? "traffic-warn" : ""}`}>
           Colección {state.debts.collections.count}
         </span>
-        <span className="traffic-chip">Días {k.elapsed}/{k.elapsed + k.remaining}</span>
+        <span className="traffic-chip">Día {k.elapsed} de {k.daysInMonth}</span>
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="suggestions" label="Sugerencias" minSpan={4}>
@@ -88,11 +89,11 @@ export default function Detalle({ state, save, anchor }) {
         <WorkspacePanel id="ratios" label="Ratios" minSpan={4}>
       <h2>Ratios</h2>
       <section className="panel" style={{ padding: "4px 16px" }}>
-        <Metric label="Ahorro %" value={pct(k.savingsRate, 1)} />
-        <Metric label="Deudas ÷ ingreso" value={pct(k.debtPayRate, 1)} />
+        <Metric label="Ahorro %" value={dash.income ? pct(k.savingsRate, 1) : "Sin ingreso"} />
+        <Metric label="Deudas ÷ ingreso" value={dash.income ? pct(k.debtPayRate, 1) : "Sin ingreso"} />
         <Metric label="Mín ÷ ingreso avg" value={k.minVsAverageIncome == null ? "Sin datos" : pct(k.minVsAverageIncome, 1)} />
         <Metric label="Deuda ÷ ingreso anual" value={k.debtVsAnnualIncome == null ? "Sin datos" : pct(k.debtVsAnnualIncome, 1)} />
-        <Metric label="Mín ÷ ingreso" value={dash.income ? pct(dash.totalMin / dash.income, 1) : "0%"} />
+        <Metric label="Mín ÷ ingreso" value={dash.income ? pct(dash.totalMin / dash.income, 1) : "Sin ingreso"} />
         <Metric label="Colección" value={`${state.debts.collections.count} · ${money(state.debts.collections.balance)}`} />
         <div className="metric">
           <span>Fondo emergencia</span>

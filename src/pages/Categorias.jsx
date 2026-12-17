@@ -24,7 +24,7 @@ export default function Categorias({ state, save }) {
     <main className="tower categorias-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Herramientas · torre</p>
+          <p className="tower-eyebrow">Herramientas</p>
           <h1>Categorías</h1>
         </div>
         <p className="sub tower-brief">Listas de Mes y Presupuesto</p>

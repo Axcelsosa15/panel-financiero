@@ -4,7 +4,7 @@ import PagarButton from "../PagoDeuda";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
-import { aprInput, fecha, money, pct, statusIsOk, statusText } from "../format";
+import { aprInput, fecha, money, pct, statusIsOk, statusText, cuenta } from "../format";
 import EmptyState from "../EmptyState";
 import TableWorkspace from "../TableWorkspace";
 import { Edit, formatPayoff } from "../ui";
@@ -386,7 +386,7 @@ export default function Deudas({ state, save }) {
                 {debts.overdueCount ? (
                   <span className="deudas-dinero-atrasado">
                     <span className="deudas-dinero-monto caution-text">{money(debts.overdueTotal)}</span>
-                    <span className="deudas-dinero-dias muted">{debts.overdueCount} deuda(s)</span>
+                    <span className="deudas-dinero-dias muted">{cuenta(debts.overdueCount, "deuda", "deudas")}</span>
                   </span>
                 ) : (
                   <span className="muted">—</span>

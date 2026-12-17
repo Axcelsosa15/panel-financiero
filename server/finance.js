@@ -1098,10 +1098,13 @@ export function compute(model, todayInput) {
 
   const income = activeTotals.ingreso;
   const suggestions = [];
-  if (activeTotals.flow <= 0) suggestions.push("Estás gastando más de lo que ganas este mes. Recorta gasto variable o busca ingreso extra esta semana.");
+  const activeMoved = num(activeTotals.ingreso) + num(activeTotals.fijo) + num(activeTotals.variable) + num(activeTotals.deuda) + num(activeTotals.ahorro) > 0;
+  if (!activeMoved) suggestions.push("Todavía no anotas movimientos este mes. Empieza por tu ingreso para ver cuánto te queda.");
+  else if (activeTotals.flow < 0) suggestions.push("Estás gastando más de lo que ganas este mes. Recorta gasto variable o busca ingreso extra esta semana.");
+  else if (activeTotals.flow === 0) suggestions.push("Este mes sale exactamente lo que entra. Cualquier gasto extra te deja en negativo.");
   const debtRatio = income ? totalMin / income : 0;
   if (debtRatio > 0.36) suggestions.push("Tu deuda consume más del 36% de tu ingreso (umbral de riesgo). Prioriza avalancha y considera negociar con acreedores.");
-  if (activeTotals.ahorro === 0) suggestions.push("No registraste ahorro este mes. Mete aunque sea $20 al fondo de emergencia.");
+  if (activeMoved && activeTotals.ahorro === 0) suggestions.push("No registraste ahorro este mes. Mete aunque sea $20 al fondo de emergencia.");
   if (inCollection.length > 0) suggestions.push("Tienes cuentas en colección. Revisa las ofertas de liquidación en Pasivos antes de que venzan.");
   if (interestMonth > 150) suggestions.push("Estás pagando más de $150 al mes solo en interés. Ataca primero la deuda de mayor APR.");
   const healthy = activeTotals.flow > 0 && debtRatio <= 0.36 && activeTotals.ahorro > 0 && inCollection.length === 0;
@@ -1146,12 +1149,12 @@ export function compute(model, todayInput) {
     {
       title: "Deudas con datos incompletos",
       count: incomplete.length,
-      detail: incomplete.length === 0 ? "Completas" : "Llena las celdas amarillas en Pasivos (balance, APR, pago mínimo, día límite)",
+      detail: incomplete.length === 0 ? "Completas" : `Completa en Pasivos lo que falta de ${incomplete.length === 1 ? "1 deuda" : `${incomplete.length} deudas`}: saldo, APR, pago mínimo o día límite`,
     },
     {
       title: "Mes en uso sin ingresos registrados",
       count: noIncome,
-      detail: noIncome === 0 ? "Hay ingresos" : `Aún no hay ingresos en la pestaña ${active?.label || monthLabel(today.getFullYear(), today.getMonth() + 1)}`,
+      detail: noIncome === 0 ? "Hay ingresos" : `Aún no anotas ingresos en ${active?.label || monthLabel(today.getFullYear(), today.getMonth() + 1)}`,
     },
     {
       title: "Gasto del mes por encima del ingreso",
@@ -1257,7 +1260,7 @@ export function compute(model, todayInput) {
     suggestions,
     healthy,
     traffic: {
-      flow: activeTotals.flow > 0 ? "OK — estás positivo" : "ALERTA — gastas más de lo que entra",
+      flow: !activeMoved ? "Sin movimientos todavía" : activeTotals.flow > 0 ? "OK — estás positivo" : activeTotals.flow < 0 ? "ALERTA — gastas más de lo que entra" : "Justo — entra lo mismo que sale",
       coverage: num(activeTotals.deuda) === 0 && debtRows.every((debt) => num(debt.paymentThisMonth) === 0)
         ? "Sin pagos a deudas en el mes activo"
         : uncovered.length === 0

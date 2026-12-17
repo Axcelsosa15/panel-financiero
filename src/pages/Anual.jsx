@@ -1,5 +1,5 @@
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { money, pct } from "../format";
+import { money, pct, cuenta } from "../format";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
 
@@ -16,7 +16,7 @@ export default function Anual({ state }) {
     <main className="tower anual-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Flujo · torre</p>
+          <p className="tower-eyebrow">Flujo de dinero</p>
           <h1>Resumen anual</h1>
         </div>
         <p className="sub tower-brief">
@@ -40,7 +40,7 @@ export default function Anual({ state }) {
         <article className="ops-cell">
           <div className="ops-label">Promedio ingreso</div>
           <div className="ops-value">{annual.average.months ? money(annual.average.ingreso) : "—"}</div>
-          <div className="ops-meta">{annual.average.months} mes(es) con datos</div>
+          <div className="ops-meta">{cuenta(annual.average.months, "mes", "meses")} con datos</div>
         </article>
         <article className={`ops-cell ${annual.average.months && annual.average.flow >= 0 ? "ops-good" : annual.average.months ? "ops-warn" : ""}`}>
           <div className="ops-label">Promedio flujo</div>
@@ -61,7 +61,7 @@ export default function Anual({ state }) {
 
       <section className="traffic-board" aria-label="Estado del plan">
         <span className="traffic-chip traffic-ok">Con datos {withData}</span>
-        <span className="traffic-chip">Plan {annual.rows.length} mes(es)</span>
+        <span className="traffic-chip">Plan de {cuenta(annual.rows.length, "mes", "meses")}</span>
         <span className={`traffic-chip ${annual.negative ? "traffic-warn" : "traffic-ok"}`}>Negativos {annual.negative}</span>
         <span className="traffic-chip">Pendiente {annual.slope == null ? "—" : money(annual.slope)}</span>
         <span className="traffic-chip">Historial {annual.history.length}</span>

@@ -1,7 +1,7 @@
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
-import { aprInput, money, pct } from "../format";
+import { aprInput, money, pct, cuenta } from "../format";
 import { Edit } from "../ui";
 
 const CLASSES = [
@@ -67,7 +67,7 @@ export default function Equity({ state, save }) {
     <main className="tower equity-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Patrimonio · torre</p>
+          <p className="tower-eyebrow">Patrimonio</p>
           <h1>Capital</h1>
         </div>
         <p className="sub tower-brief">Inversiones MTM + ahorros</p>
@@ -84,12 +84,12 @@ export default function Equity({ state, save }) {
         <article className="ops-cell">
           <div className="ops-label">Inversiones</div>
           <div className="ops-value">{money(equity.investments)}</div>
-          <div className="ops-meta">{inv.count} posición(es)</div>
+          <div className="ops-meta">{cuenta(inv.count, "posición", "posiciones")}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Ahorros</div>
           <div className="ops-value">{money(equity.savings)}</div>
-          <div className="ops-meta">{savings.count} bucket(s)</div>
+          <div className="ops-meta">{cuenta(savings.count, "fondo", "fondos")}</div>
         </article>
         <article className={`ops-cell ${equity.gain != null && equity.gain >= 0 ? "ops-good" : equity.gain != null ? "ops-warn" : ""}`}>
           <div className="ops-label">G/P MTM</div>

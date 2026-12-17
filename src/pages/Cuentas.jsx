@@ -1,7 +1,7 @@
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
-import { money } from "../format";
+import { money, cuenta } from "../format";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
 
@@ -38,7 +38,7 @@ export default function Cuentas({ state, save }) {
     <main className="tower cuentas-tower">
       <header className="tower-head">
         <div>
-          <p className="tower-eyebrow">Patrimonio · torre</p>
+          <p className="tower-eyebrow">Patrimonio</p>
           <h1>Cuentas</h1>
         </div>
         <p className="sub tower-brief">Saldos líquidos</p>
@@ -50,7 +50,7 @@ export default function Cuentas({ state, save }) {
         <article className="ops-cell">
           <div className="ops-label">Líquido total</div>
           <div className="ops-value">{money(state.accounts?.totalLiquid ?? 0)}</div>
-          <div className="ops-meta">{accounts.length} cuenta(s)</div>
+          <div className="ops-meta">{cuenta(accounts.length, "cuenta", "cuentas")}</div>
         </article>
         <article className={`ops-cell ${without ? "ops-warn" : ""}`}>
           <div className="ops-label">Sin cuenta</div>
