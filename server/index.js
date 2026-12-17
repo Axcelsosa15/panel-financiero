@@ -19,6 +19,7 @@ import {
   optionalNumber as parseOptionalNumber,
   optionalDate as parseOptionalDate,
   optionalDay as parseOptionalDay,
+  optionalMonths as parseOptionalMonths,
   optionalText,
 } from "./fieldParsers.js";
 
@@ -44,6 +45,10 @@ function optionalDate(value) {
 
 function optionalDay(value) {
   return parseOptionalDay(value, fail);
+}
+
+function optionalMonths(value) {
+  return parseOptionalMonths(value, fail);
 }
 
 /**
@@ -204,6 +209,7 @@ app.patch("/api/debts/:id", (req, res) => {
     settlement_deadline: debt.settlement_deadline,
     decision: debt.decision,
     overdue_override: debt.overdue_override,
+    overdue_months: debt.overdue_months,
   };
   let renameFrom = null;
   if ("name" in body) {
@@ -233,17 +239,18 @@ app.patch("/api/debts/:id", (req, res) => {
   if ("settlementDeadline" in body) next.settlement_deadline = optionalDate(body.settlementDeadline);
   if ("decision" in body) next.decision = optionalText(body.decision);
   if ("overdueOverride" in body) next.overdue_override = optionalNumber(body.overdueOverride);
+  if ("overdueMonths" in body) next.overdue_months = optionalMonths(body.overdueMonths);
   // Renombrar toca deuda + movimientos + pagos sueltos + presupuesto + categorías:
   // a medias dejaría pagos huérfanos que ya no suman al total pagado.
   tx(db, () => {
     if (renameFrom) renameUses(renameFrom, next.name);
     db.prepare(`UPDATE debt SET name=?, debt_type=?, original_balance=?, current_balance=?, apr=?, min_payment=?, due_day=?,
       status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?,
-      overdue_override=?
+      overdue_override=?, overdue_months=?
       WHERE id=?`).run(
       next.name, next.debt_type, next.original_balance, next.current_balance, next.apr, next.min_payment, next.due_day,
       next.status, next.notes, next.in_collection, next.collector, next.collection_date, next.settlement_offer,
-      next.settlement_deadline, next.decision, next.overdue_override, id,
+      next.settlement_deadline, next.decision, next.overdue_override, next.overdue_months, id,
     );
   });
   sendState(req, res);

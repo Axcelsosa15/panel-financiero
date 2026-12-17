@@ -1,0 +1,104 @@
+/**
+ * Meses de atraso en el navegador, contra la build de Pages. Solo en CI.
+ *
+ * Lo que fija este archivo, y que ningún test de Node puede ver:
+ *  - La columna «Meses atraso» es EDITABLE aunque la deuda no esté marcada
+ *    como atrasada. Si solo apareciera con el ciclo vencido, no habría forma
+ *    de apuntar un atraso viejo: el dato que falta es justo ese.
+ *  - Teclear 4 cobra el mínimo por cuatro, no uno, y la fila lo dice.
+ *  - Teclear 0 deja la deuda al día sin tener que registrar el pago.
+ *  - El semáforo y la fila de totales muestran el peor atraso.
+ */
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+
+const base = "http://127.0.0.1:4173/panel-financiero/";
+const key = "panel-financiero-model-v1";
+const MIN = 150;
+
+const model = seedToModel(initialData());
+model.debts.push({
+  id: 1 + model.debts.reduce((top, debt) => Math.max(top, debt.id), 0),
+  name: "Tarjeta atrasada",
+  debtType: null,
+  originalBalance: null,
+  currentBalance: 4800,
+  apr: 0.24,
+  minPayment: MIN,
+  // Sin día de pago a propósito: el ciclo no puede marcarla, solo los meses.
+  dueDay: null,
+  status: null,
+  notes: null,
+  inCollection: null,
+  collector: null,
+  collectionDate: null,
+  settlementOffer: null,
+  settlementDeadline: null,
+  decision: null,
+  overdueOverride: null,
+  overdueMonths: null,
+  sourceRow: 18,
+  sortOrder: 1,
+});
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
+const page = await context.newPage();
+const pageErrors = [];
+page.on("pageerror", (error) => pageErrors.push(String(error)));
+await page.addInitScript(({ storageKey, payload }) => {
+  localStorage.setItem(storageKey, JSON.stringify(payload));
+}, { storageKey: key, payload: model });
+
+/** Lo que el almacén guarda de verdad, no lo que se ve. */
+const stored = () => page.evaluate((storageKey) => {
+  const debt = JSON.parse(localStorage.getItem(storageKey)).debts.find((row) => row.name === "Tarjeta atrasada");
+  return debt ? debt.overdueMonths : "no-está";
+}, key);
+
+const clean = (text) => (text || "").replace(/\s+/g, " ").trim();
+
+async function escribirMeses(value) {
+  const cell = page.locator('td[data-col="months"]').first();
+  const input = cell.locator("input").first();
+  await input.fill(String(value));
+  await input.press("Enter");
+  await page.waitForTimeout(350);
+}
+
+try {
+  await page.goto(`${base}#/deudas`);
+  await page.waitForSelector('td[data-col="months"]');
+
+  // --- editable sin estar atrasada -----------------------------------------
+  const antes = clean(await page.locator("tbody tr").first().innerText());
+  assert.doesNotMatch(antes, /meses/, `la deuda no debería empezar atrasada: «${antes}»`);
+  const editables = await page.locator('td[data-col="months"] input').count();
+  assert.ok(editables >= 1, "la columna de meses tiene que ser editable aunque el ciclo no marque atraso");
+
+  // --- cuatro meses cobran cuatro mínimos ----------------------------------
+  await escribirMeses(4);
+  assert.equal(await stored(), 4, "los meses no se guardaron");
+  const fila = clean(await page.locator("tbody tr").first().innerText());
+  assert.match(fila, /4 meses/, `la fila no dice los meses: «${fila}»`);
+  const chip = clean(await page.locator(".traffic-chip", { hasText: "Atrasado" }).innerText());
+  assert.match(chip, new RegExp(`\\$${MIN * 4}`), `el semáforo no cobra 4 mínimos: «${chip}»`);
+  assert.match(chip, /hasta 4 meses/, `el semáforo no dice el peor atraso: «${chip}»`);
+  const total = clean(await page.locator("tr.table-total td[data-col='months']").innerText());
+  assert.match(total, /4 m/, `la fila de totales no dice el peor atraso: «${total}»`);
+  console.log(`ok  4 meses sin día de pago: fila «${fila.slice(0, 60)}», semáforo «${chip}»`);
+
+  // --- cero meses es al día ------------------------------------------------
+  await escribirMeses(0);
+  assert.equal(await stored(), 0, "el cero no se guardó");
+  const alDia = clean(await page.locator(".traffic-chip", { hasText: "Atrasado" }).innerText());
+  assert.equal(alDia, "Atrasado 0", `cero meses tiene que dejarla al día: «${alDia}»`);
+  console.log("ok  cero meses deja la deuda al día");
+
+  assert.equal(pageErrors.length, 0, `errores en la página: ${pageErrors.join(" | ")}`);
+  console.log("\nPASS meses de atraso en el navegador");
+} finally {
+  await browser.close();
+}

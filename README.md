@@ -271,3 +271,28 @@ Guía corta de integración: [docs/panel-coordination.md](docs/panel-coordinatio
 ## Privacidad / Privacy
 
 El seed público en Pages es un snapshot de demostración del libro (no un hogar vacío). Los cambios quedan solo en el navegador del visitante. La API Node local no lleva auth: no la expongas en internet abierta.
+
+## Meses de atraso en una deuda
+
+El ciclo de pago solo mira el mes en curso. Por sí solo nunca puede decir que
+una deuda lleva cuatro meses sin pagarse: como mucho marca «vencido hace 11
+días» y cobra **un** mínimo. El dato que falta lo pone la persona en la columna
+**Meses atraso** de Pasivos:
+
+| Valor | Qué hace |
+| --- | --- |
+| vacío | manda el ciclo: vencido = 1 mes |
+| `N ≥ 1` | manda sobre el ciclo, y vale **aunque la deuda no tenga día de pago** |
+| `0` | «al día», sin tener que registrar el pago |
+
+El monto atrasado pasa a ser `mínimo × meses − lo pagado en el ciclo`. El ajuste
+manual de **Dinero atrasado** sigue ganando a ese cálculo, y una deuda saldada
+(balance ≤ 0) nunca cobra atraso aunque queden meses apuntados.
+
+El semáforo y la fila de totales muestran el peor atraso de la cartera, y el
+plan de Cheque avisa con los meses en vez de con la fecha del ciclo.
+
+`npm run test:overdue` fija el cálculo en los dos runtimes; la suite de
+navegador `server/verify-overdue-browser.mjs` fija que la columna sea editable
+aunque el ciclo no marque atraso (si no, no habría forma de apuntar un atraso
+viejo).

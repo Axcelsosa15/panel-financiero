@@ -154,40 +154,33 @@ function cycleDue(today, dueDay) {
 }
 
 /**
- * Atrasado: past this month's due day, balance still open, and unpaid / under minimum.
- * Amount = remaining minimum for the cycle (null when no mínimo).
+ * Atrasado: ciclo vencido y sin cubrir, o meses de atraso apuntados a mano.
+ *
+ * El ciclo solo ve el mes en curso, así que por sí solo nunca puede decir que
+ * una deuda lleva cuatro meses sin pagarse: `overdueMonths` es ese dato, el que
+ * la persona sí conoce. Reglas:
+ *   - `overdueMonths >= 1` manda sobre el ciclo (y vale sin día de pago).
+ *   - `overdueMonths === 0` es «al día», sin tener que registrar el pago.
+ *   - vacío deja mandar al ciclo: vencido = 1 mes.
+ * Monto = mínimo × meses − lo pagado en el ciclo (null cuando no hay mínimo).
  */
-function debtOverdue({ today, dueDay, balance, minPayment, paidInCycle }) {
+function debtOverdue({ today, dueDay, balance, minPayment, paidInCycle, overdueMonths }) {
   const due = cycleDue(today, dueDay);
-  if (!due) {
-    return { overdue: false, daysOverdue: null, overdueAmount: null, cycleDue: null };
-  }
-  if (!isBlank(balance) && Number(balance) <= 0) {
-    return { overdue: false, daysOverdue: null, overdueAmount: null, cycleDue: due };
-  }
-  if (today <= due) {
-    return { overdue: false, daysOverdue: null, overdueAmount: null, cycleDue: due };
-  }
+  const clear = () => ({ overdue: false, daysOverdue: null, monthsOverdue: 0, overdueAmount: null, cycleDue: due });
+  const manual = isBlank(overdueMonths) ? null : Math.trunc(Number(overdueMonths));
+  // Saldada: no hay atraso que cobrar aunque queden meses apuntados.
+  if (!isBlank(balance) && Number(balance) <= 0) return clear();
+  if (manual === 0) return clear();
   const paid = num(paidInCycle);
-  if (isBlank(minPayment)) {
-    if (paid > 0) {
-      return { overdue: false, daysOverdue: null, overdueAmount: null, cycleDue: due };
-    }
-    return {
-      overdue: true,
-      daysOverdue: daysBetween(due, today),
-      overdueAmount: null,
-      cycleDue: due,
-    };
-  }
-  const min = Number(minPayment);
-  if (min === 0 ? paid > 0 : paid >= min) {
-    return { overdue: false, daysOverdue: null, overdueAmount: null, cycleDue: due };
-  }
+  const min = isBlank(minPayment) ? null : Number(minPayment);
+  const cycleOverdue = Boolean(due) && today > due && (min === null || min === 0 ? paid <= 0 : paid < min);
+  const months = manual != null && manual > 0 ? manual : (cycleOverdue ? 1 : 0);
+  if (months < 1) return clear();
   return {
     overdue: true,
-    daysOverdue: daysBetween(due, today),
-    overdueAmount: Math.max(0, min - paid),
+    daysOverdue: due && today > due ? daysBetween(due, today) : null,
+    monthsOverdue: months,
+    overdueAmount: min === null ? null : Math.max(0, min * months - paid),
     cycleDue: due,
   };
 }
@@ -869,8 +862,9 @@ export function compute(model, todayInput) {
           balance: debt.currentBalance,
           minPayment: debt.minPayment,
           paidInCycle,
+          overdueMonths: debt.overdueMonths,
         })
-      : { overdue: false, daysOverdue: null, overdueAmount: null, cycleDue: null };
+      : { overdue: false, daysOverdue: null, monthsOverdue: 0, overdueAmount: null, cycleDue: null };
     let overdueAmount = overdueInfo.overdueAmount;
     if (overdueInfo.overdue && !isBlank(debt.overdueOverride)) {
       overdueAmount = Math.max(0, Number(debt.overdueOverride));
@@ -897,8 +891,10 @@ export function compute(model, todayInput) {
       incomplete,
       overdue: overdueInfo.overdue,
       daysOverdue: overdueInfo.daysOverdue,
+      monthsOverdue: overdueInfo.monthsOverdue,
       overdueAmount,
       overdueOverride: isBlank(debt.overdueOverride) ? null : Number(debt.overdueOverride),
+      overdueMonths: isBlank(debt.overdueMonths) ? null : Math.trunc(Number(debt.overdueMonths)),
       cycleDue: overdueInfo.cycleDue ? isoDate(overdueInfo.cycleDue) : null,
     };
   });
@@ -941,6 +937,7 @@ export function compute(model, todayInput) {
   const overdueRows = debtRows.filter((debt) => debt.overdue);
   const overdueCount = overdueRows.length;
   const overdueTotal = overdueRows.reduce((sum, debt) => sum + num(debt.overdueAmount), 0);
+  const overdueMonthsMax = overdueRows.reduce((worst, debt) => Math.max(worst, num(debt.monthsOverdue)), 0);
 
   const activeId = active?.id;
   function spentOf(name, week = undefined) {
@@ -1298,6 +1295,7 @@ export function compute(model, todayInput) {
       incomplete: incomplete.length,
       overdueCount,
       overdueTotal,
+      overdueMonthsMax,
       doubleCountRisks: doubleCountRisks({
         debts: model.debts,
         txns,

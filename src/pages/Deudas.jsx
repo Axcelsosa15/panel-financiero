@@ -16,6 +16,7 @@ const COL_CREDITORS = [
   { id: 'month', label: 'Este mes', width: 100 },
   { id: 'paid', label: 'Pagado', width: 100 },
   { id: 'status', label: 'Estado', width: 108 },
+  { id: 'months', label: 'Meses atraso', width: 118 },
   { id: 'overdue', label: 'Dinero atrasado', width: 136 },
   { id: 'actions', label: 'Acciones', width: 88, required: true, pin: 'end' },
 ];
@@ -43,6 +44,25 @@ function namePaidInMes(state, name) {
   return false;
 }
 
+/** Cuántos meses lleva sin pagarse. Editable siempre: el ciclo solo ve un mes. */
+function MesesAtrasoCell({ debt, save }) {
+  const saldada = debt.currentBalance != null && debt.currentBalance <= 0;
+  return (
+    <span className="deudas-dinero-atrasado">
+      <Edit
+        kind="number"
+        label={`Meses atrasados de ${debt.name}`}
+        placeholder={saldada ? "—" : "0"}
+        value={debt.overdueMonths}
+        onSave={(value) => save(() => api.patchDebt(debt.id, { overdueMonths: value }))}
+      />
+      {debt.overdueMonths == null && debt.monthsOverdue ? (
+        <span className="deudas-dinero-dias muted">ciclo</span>
+      ) : null}
+    </span>
+  );
+}
+
 /** Primary: monto atrasado editable (override). Days stay secondary. */
 function DineroAtrasadoCell({ debt, save }) {
   if (!debt.overdue) {
@@ -57,7 +77,9 @@ function DineroAtrasadoCell({ debt, save }) {
         value={debt.overdueAmount}
         onSave={(value) => save(() => api.patchDebt(debt.id, { overdueOverride: value }))}
       />
-      {debt.daysOverdue != null ? (
+      {debt.monthsOverdue > 1 ? (
+        <span className="deudas-dinero-dias muted">{debt.monthsOverdue} meses</span>
+      ) : debt.daysOverdue != null ? (
         <span className="deudas-dinero-dias muted">{debt.daysOverdue} d</span>
       ) : null}
     </span>
@@ -68,7 +90,9 @@ function DineroAtrasadoCell({ debt, save }) {
 function DineroAtrasadoBlock({ debt, save }) {
   if (!debt.overdue) return null;
   const metaBits = [];
+  if (debt.monthsOverdue > 1) metaBits.push(`${debt.monthsOverdue} meses`);
   if (debt.overdueOverride != null) metaBits.push("ajuste manual");
+  else if (debt.overdueMonths > 1) metaBits.push(`mínimo × ${debt.overdueMonths}`);
   else if (debt.overdueAmount == null) metaBits.push("vencido sin mínimo");
   else metaBits.push("mínimo vencido");
   if (debt.cycleDue) metaBits.push(fecha(debt.cycleDue));
@@ -88,6 +112,13 @@ function DineroAtrasadoBlock({ debt, save }) {
         onSave={(value) => save(() => api.patchDebt(debt.id, { overdueOverride: value }))}
       />
       <div className="deudas-dinero-drivers add-form">
+        <Edit
+          kind="number"
+          label={`Meses atrasados de ${debt.name}`}
+          placeholder="Meses"
+          value={debt.overdueMonths}
+          onSave={(value) => save(() => api.patchDebt(debt.id, { overdueMonths: value }))}
+        />
         <Edit
           kind="number"
           label={`Mínimo de ${debt.name}`}
@@ -206,6 +237,7 @@ export default function Deudas({ state, save }) {
         <span className={`traffic-chip ${traffic.overdue ? "traffic-warning" : ""}`}>
           Atrasado {traffic.overdue}
           {traffic.overdue ? ` · ${money(debts.overdueTotal)}` : ""}
+          {debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}
         </span>
         <span className="traffic-chip">Parcial {traffic.partial}</span>
         <span className={`traffic-chip ${traffic.liquidated ? "traffic-ok" : ""}`}>Liquidada {traffic.liquidated}</span>
@@ -272,6 +304,9 @@ export default function Deudas({ state, save }) {
                 >
                   {statusText(debt.paymentStatus)}
                 </td>
+                <td data-col="months" className="num" data-label="Meses atraso">
+                  <MesesAtrasoCell debt={debt} save={save} />
+                </td>
                 <td data-col="overdue"
                   className="num"
                   data-label="Dinero atrasado"
@@ -291,6 +326,13 @@ export default function Deudas({ state, save }) {
               <td data-col="month" className="num" data-label="Este mes">{money(debts.paymentThisMonth)}</td>
               <td data-col="paid" className="num" data-label="Pagado">{money(debts.totalPaid)}</td>
               <td data-col="status" data-label=""></td>
+              <td data-col="months" className="num" data-label="Meses atraso">
+                {debts.overdueMonthsMax ? (
+                  <span className="caution-text">{debts.overdueMonthsMax} máx.</span>
+                ) : (
+                  <span className="muted">—</span>
+                )}
+              </td>
               <td data-col="overdue" className="num" data-label="Dinero atrasado">
                 {debts.overdueCount ? (
                   <span className="deudas-dinero-atrasado">
@@ -345,6 +387,7 @@ export default function Deudas({ state, save }) {
                 {" · "}
                 <span className="caution-text">
                   dinero atrasado {debt.overdueAmount == null ? "sin mín." : money(debt.overdueAmount)}
+                  {debt.monthsOverdue > 1 ? ` (${debt.monthsOverdue} meses)` : ""}
                 </span>
               </>
             ) : null}

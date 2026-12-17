@@ -99,9 +99,10 @@ function obligations(state) {
     if (d.overdue && (d.overdueAmount == null || d.overdueAmount > 0)) {
       const overdueAmt = d.overdueAmount == null ? d.minPayment : d.overdueAmount;
       if (overdueAmt > 0) {
-        warnings.push(
-          `${d.name} vencido el ${d.cycleDue || "ciclo actual"}; inclúyelo en Gastos hasta cobrar`,
-        );
+        const atraso = d.monthsOverdue > 1
+          ? `${d.name} lleva ${d.monthsOverdue} meses atrasado`
+          : `${d.name} vencido el ${d.cycleDue || "ciclo actual"}`;
+        warnings.push(`${atraso}; inclúyelo en Gastos hasta cobrar`);
         bills.push({
           key: `debt-od:${d.id}`,
           name: d.name,

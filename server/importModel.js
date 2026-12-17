@@ -97,6 +97,7 @@ export function normalizeImportModel(raw) {
       settlementDeadline: item.settlementDeadline ?? null,
       decision: item.decision ?? null,
       overdueOverride: item.overdueOverride ?? null,
+      overdueMonths: item.overdueMonths ?? null,
       sourceRow: Number(item.sourceRow ?? index + 17),
       sortOrder: Number(item.sortOrder ?? index + 1),
     };

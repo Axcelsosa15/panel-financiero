@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Panel financiero editable: la versión web del libro de Excel de Axcel.",
+  "description": "Panel financiero editable: la versi\u00f3n web del libro de Excel de Axcel.",
   "engines": {
     "node": ">=22"
   },
@@ -12,7 +12,7 @@
     "build": "vite build",
     "build:pages": "VITE_CLIENT_STORE=1 VITE_BASE=/panel-financiero/ vite build",
     "start": "node server/index.js",
-    "test": "node server/verify.js && node server/verify-nav-prefs.js && node server/verify-ui-prefs.js && node server/verify-color-palettes.js && node server/verify-side-panel.js && node server/verify-ledger-filter.js && node server/verify-csv.js && node server/verify-shell-context.js && node server/verify-data-links.js && node server/verify-proximos.js && node server/verify-import.js && node server/verify-validation.js && node server/verify-paycheck.js && node server/verify-scenarios.js && node server/verify-health.js && node server/verify-ledger-rules.js && node server/verify-ledger-confirm.js && node server/verify-panorama.js && node server/verify-etapas.js && node server/verify-dashboard-layout.js && node server/verify-table-layout.js && node server/verify-panel-layout.js && node server/verify-storage-safety.js && node server/verify-api-guards.js && node server/verify-save-contract.js && node server/verify-undo.js",
+    "test": "node server/verify.js && node server/verify-nav-prefs.js && node server/verify-ui-prefs.js && node server/verify-color-palettes.js && node server/verify-side-panel.js && node server/verify-ledger-filter.js && node server/verify-csv.js && node server/verify-shell-context.js && node server/verify-data-links.js && node server/verify-proximos.js && node server/verify-import.js && node server/verify-validation.js && node server/verify-paycheck.js && node server/verify-scenarios.js && node server/verify-health.js && node server/verify-ledger-rules.js && node server/verify-ledger-confirm.js && node server/verify-panorama.js && node server/verify-etapas.js && node server/verify-dashboard-layout.js && node server/verify-table-layout.js && node server/verify-panel-layout.js && node server/verify-storage-safety.js && node server/verify-api-guards.js && node server/verify-save-contract.js && node server/verify-undo.js && node server/verify-overdue-months.js",
     "test:layout": "node server/verify-dashboard-layout.js",
     "test:panorama": "node server/verify-panorama.js",
     "test:ledger-rules": "node server/verify-ledger-rules.js",
@@ -33,7 +33,8 @@
     "test:storage": "node server/verify-storage-safety.js",
     "test:api": "node server/verify-api-guards.js",
     "test:save": "node server/verify-save-contract.js",
-    "test:undo": "node server/verify-undo.js"
+    "test:undo": "node server/verify-undo.js",
+    "test:overdue": "node server/verify-overdue-months.js"
   },
   "dependencies": {
     "exceljs": "^4.4.0",
