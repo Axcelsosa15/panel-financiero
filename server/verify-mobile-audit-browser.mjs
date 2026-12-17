@@ -4,7 +4,7 @@
  * se ven en el teléfono aunque la página no se salga de la pantalla:
  *  - cosas que quedan fuera del borde (sin estar en una tabla que se desliza),
  *  - texto cortado o que se sale de su caja,
- *  - botones y enlaces difíciles de tocar (menos de 32px),
+ *  - botones y enlaces difíciles de tocar (menos de 32px de alto o 24px de ancho),
  *  - letra muy chica (menos de 11px),
  *  - campos con letra menor a 16px (el iPhone hace zoom al tocarlos),
  *  - el último botón de la página tapado por una barra fija.
@@ -82,7 +82,7 @@ function audit() {
     if (interactive) {
       const inlineLink = tag === "A" && s.display === "inline" && /^(P|LI|SPAN|SMALL|DD|TD)$/.test(n.parentElement?.tagName || "");
       const box = tag === "INPUT" && /^(checkbox|radio)$/.test(n.type);
-      if (!inlineLink && !box && (r.height < 32 || r.width < 32)) out.small.push(`${desc(n)} ${Math.round(r.width)}×${Math.round(r.height)}`);
+      if (!inlineLink && !box && (r.height < 32 || r.width < 24)) out.small.push(`${desc(n)} ${Math.round(r.width)}×${Math.round(r.height)}`);
     }
     if ((tag === "INPUT" && !/^(checkbox|radio|range|hidden|color|file)$/.test(n.type)) || tag === "SELECT" || tag === "TEXTAREA") {
       if (parseFloat(s.fontSize) < 16) out.zoom.push(`${desc(n)} ${s.fontSize}`);

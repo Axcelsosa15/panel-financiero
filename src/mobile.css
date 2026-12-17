@@ -26,6 +26,7 @@
   .conexiones-open { display: inline-flex; align-items: center; min-height: 40px; padding-inline: 8px; }
   .fm-period-nav button { min-width: 44px; }
   .fm-page button.fm-small { min-height: 36px; }
+  :where(main) button.ghost { min-height: 36px; }
   .etapas-criteria a, .etapas-stage-action a { display: inline-flex; align-items: center; min-height: 40px; padding-inline: 6px; }
   .ayuda-file { min-height: 40px; padding-block: 8px; }
   input[type="range"] { min-height: 32px; }
@@ -35,6 +36,7 @@
   :where(main, .s-main) a:not([class]),
   .tw-transaction-link,
   .next-action-link,
+  .signal-link,
   .s-link {
     padding-block: 10px;
   }
@@ -59,4 +61,5 @@
   /* Fechas y notas de la gráfica de liquidez: legibles en pantalla chica. */
   .lt-chart-dates, .lt-chart-legend, .lt-chart-scale, .lt-day-labels { font-size: .75rem; }
   .fm-day-count, .fm-friday { font-size: .7rem; }
+  .fm-legend { font-size: .75rem; }
 }
