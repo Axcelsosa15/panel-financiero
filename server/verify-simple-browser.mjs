@@ -101,6 +101,10 @@ try {
   // El panel completo sigue en #/panorama.
   await p.goto(`${base}/panorama`);
   await p.getByRole("heading", { name: "Panorama", exact: true }).waitFor();
+  // Desde el panel completo, la pestaña Hoy del menú vuelve al modo simple.
+  await p.locator(".side-nav a[href='#/hoy']").click();
+  await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+  assert.equal(await p.locator(".side-nav").count(), 0, "Hoy abre el modo simple");
   assert.deepEqual(desktop.errors, []);
   await desktop.context.close();
 

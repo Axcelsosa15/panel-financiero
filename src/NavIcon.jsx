@@ -1,5 +1,6 @@
 /* Functional navigation glyphs: local, dependency-free, consistent 24px grid. */
 const paths = {
+  "/hoy": "M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
   "/panorama": "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   "/detalle": "M4 7h16M4 12h16M4 17h16M8 4v6M16 9v6M10 14v6",
   "/mes": "M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M8 14h2M14 14h2M8 17h2",

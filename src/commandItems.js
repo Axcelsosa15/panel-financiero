@@ -58,6 +58,7 @@ export function buildCommandItems({
     if (href === "/equity") keywords.push("inversiones", "ahorros", "patrimonio");
     if (href === "/deudas") keywords.push("pasivos", "apr", "torre");
     if (href === "/ajustes") keywords.push("conexiones", "saltos", "settings");
+    if (href === "/hoy") keywords.push("modo simple", "simple", "organizar", "futuro", "rutina", "gasto rápido", "inicio");
     items.push({
       id: `nav:${href}`,
       group: "Ir a",
@@ -67,15 +68,6 @@ export function buildCommandItems({
       run: () => goHash(`#${href}`),
     });
   }
-
-  items.push({
-    id: "simple:hoy",
-    group: "Ir a",
-    label: "Modo simple (Hoy · Organizar · Futuro)",
-    hint: "hoy",
-    keywords: ["simple", "hoy", "organizar", "futuro", "rutina", "gasto rápido", "inicio"],
-    run: () => goHash("#/hoy"),
-  });
 
   const month = state?.activeMonth;
   const today = state?.today;
