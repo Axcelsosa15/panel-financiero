@@ -1,6 +1,17 @@
 import { api } from "../api";
 import { fecha, money, pct } from "../format";
 import { Edit, formatPayoff } from "../ui";
+import TableWorkspace from "../TableWorkspace";
+
+const COL_TRENDS = [
+  { id: 'month', label: 'Mes', width: 136, required: true, pin: 'start' },
+  { id: 'income', label: 'Ingreso', width: 122 },
+  { id: 'fixed', label: 'Fijos', width: 108 },
+  { id: 'variable', label: 'Variables', width: 112 },
+  { id: 'savings', label: 'Ahorro', width: 112 },
+  { id: 'debt', label: 'Deuda', width: 112 },
+  { id: 'flow', label: 'Flujo neto', width: 132 },
+];
 
 export default function Detalle({ state, save }) {
   const dash = state.dashboard;
@@ -17,7 +28,7 @@ export default function Detalle({ state, save }) {
           <h1>Movimientos</h1>
         </div>
         <p className="sub tower-brief">
-          {active} · hoy {fecha(state.today)}
+          {active} · hoy {fecha(state.today)}{" · "}<a className="tw-transaction-link" href="#/mes">Editar transacciones del mes →</a>
         </p>
       </header>
 
@@ -96,30 +107,21 @@ export default function Detalle({ state, save }) {
       </section>
 
       <h2>Tendencia</h2>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Mes</th><th>Ingreso</th><th>Fijos</th><th>Variables</th><th>Ahorro</th><th>Deuda</th><th>Flujo neto</th>
-            </tr>
-          </thead>
-          <tbody>
+      <TableWorkspace id="trends" title="Tendencia mensual" columns={COL_TRENDS}>
             {state.annual.rows.map((row) => (
               <tr key={row.label}>
-                <td>{row.label}</td>
-                <td className="num">{money(row.ingreso)}</td>
-                <td className="num">{money(row.fijo)}</td>
-                <td className="num">{money(row.variable)}</td>
-                <td className="num">{money(row.ahorro)}</td>
-                <td className="num">{money(row.deuda)}</td>
-                <td className={`num ${row.flow < 0 ? "warn-text" : ""}`} title={row.flow < 0 ? "Flujo negativo" : undefined}>
+                <td data-col="month">{row.label}</td>
+                <td data-col="income" className="num">{money(row.ingreso)}</td>
+                <td data-col="fixed" className="num">{money(row.fijo)}</td>
+                <td data-col="variable" className="num">{money(row.variable)}</td>
+                <td data-col="savings" className="num">{money(row.ahorro)}</td>
+                <td data-col="debt" className="num">{money(row.deuda)}</td>
+                <td data-col="flow" className={`num ${row.flow < 0 ? "warn-text" : ""}`} title={row.flow < 0 ? "Flujo negativo" : undefined}>
                   {money(row.flow)}
                 </td>
               </tr>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </TableWorkspace>
       <p className="hint">Payoff este ritmo: {formatPayoff(state.debts.rows.some((debt) => typeof debt.monthsToPayoff === "number") ? Math.max(...state.debts.rows.filter((debt) => typeof debt.monthsToPayoff === "number").map((debt) => debt.monthsToPayoff)) : (state.debts.paymentThisMonth ? "Nunca" : "Sin pagos"))}</p>
     </main>
   );

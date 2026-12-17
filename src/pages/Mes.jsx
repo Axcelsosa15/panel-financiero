@@ -5,11 +5,26 @@ import { Edit } from "../ui";
 import { SECTIONS, LEDGER_MARK_LABEL, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
+import TableWorkspace from "../TableWorkspace";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { asDate, weekOf } from "../../server/finance.js";
 
+const COL_WEEKS = [
+  { id: 'week', label: 'Semana', width: 148, required: true, pin: 'start' },
+  { id: 'income', label: 'Ingreso', width: 118 },
+  { id: 'fixed', label: 'Fijo', width: 108 },
+  { id: 'variable', label: 'Variable', width: 112 },
+  { id: 'savings', label: 'Ahorro', width: 112 },
+  { id: 'debt', label: 'Deuda', width: 112 },
+  { id: 'flow', label: 'Sobrante', width: 128 },
+];
+
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
+function TxnField({ field, label, children }) {
+  return <div className={`txn-field txn-field-${field}`}><span className="txn-field-label" aria-hidden="true">{label}</span>{children}</div>;
+}
 
 function MarkPill({ mark }) {
   if (!mark || !LEDGER_MARK_LABEL[mark]) return null;
@@ -264,7 +279,7 @@ export default function Mes({ state, save, route }) {
                     <div className="block" key={section.id}>
                       <h4>{section.title}</h4>
                       {rows.map((txn) => (
-                        <div className={section.id === "fijo" ? "txn fijo has-select" : "txn has-select"} key={txn.id}>
+                        <div className={section.id === "fijo" ? "txn txn-workspace fijo has-select" : "txn txn-workspace has-select"} key={txn.id}>
                           <label className="txn-select check">
                             <input
                               type="checkbox"
@@ -273,7 +288,7 @@ export default function Mes({ state, save, route }) {
                               onChange={() => setSelected((prev) => toggleId(prev, txn.id))}
                             />
                           </label>
-                          <Edit
+                          <TxnField field="name" label={section.name}><Edit
                             label={section.name}
                             list={listId}
                             placeholder={section.name}
@@ -285,13 +300,13 @@ export default function Mes({ state, save, route }) {
                               }
                               await save(() => api.patchTxn(txn.id, { name: value }));
                             }}
-                          />
-                          <input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} />
-                          <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
+                          /></TxnField>
+                          <TxnField field="date" label="Fecha"><input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} /></TxnField>
+                          <TxnField field="amount" label="Monto"><Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} /></TxnField>
                           {section.id === "fijo" ? (
-                            <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
+                            <label className="check txn-field-paid"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
                           ) : null}
-                          <select
+                          <TxnField field="account" label="Cuenta"><select
                             className="edit txn-account"
                             aria-label="Cuenta"
                             value={txn.accountId ?? ""}
@@ -310,10 +325,10 @@ export default function Mes({ state, save, route }) {
                                 {account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}
                               </option>
                             ))}
-                          </select>
-                          <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
-                          <Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} />
-                          <MarkPill mark={txn.ledgerMark} />
+                          </select></TxnField>
+                          <TxnField field="notes" label="Notas"><Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} /></TxnField>
+                          <TxnField field="method" label="Método"><Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} /></TxnField>
+                          <div className="txn-workspace-actions"><MarkPill mark={txn.ledgerMark} />
                           {txn.control ? (
                             <span className={txn.control.startsWith("Semana") ? "pill ok" : "pill warn"}>
                               {txn.control}
@@ -330,7 +345,7 @@ export default function Mes({ state, save, route }) {
                             }}
                           >
                             Quitar
-                          </button>
+                          </button></div>
                         </div>
                       ))}
                       {!filtering ? (
@@ -351,7 +366,7 @@ export default function Mes({ state, save, route }) {
                     <h4>Transferencias</h4>
                     <p className="hint">No suman al flujo neto · solo mueven saldos</p>
                     {weekTransfers.map((txn) => (
-                      <div className="txn has-select" key={txn.id}>
+                      <div className="txn txn-workspace txn-transfer has-select" key={txn.id}>
                         <label className="txn-select check">
                           <input
                             type="checkbox"
@@ -360,12 +375,12 @@ export default function Mes({ state, save, route }) {
                             onChange={() => setSelected((prev) => toggleId(prev, txn.id))}
                           />
                         </label>
-                        <span className="txn-name">{txn.name || "Transferencia"}</span>
-                        <input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} />
-                        <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
-                        <span className="muted">{accounts.find((row) => row.id === txn.accountId)?.name || "Cuenta"}</span>
-                        <Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} />
-                        <MarkPill mark="transferencia" />
+                        <TxnField field="name" label="Transferencia"><span className="txn-name">{txn.name || "Transferencia"}</span></TxnField>
+                        <TxnField field="date" label="Fecha"><input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} /></TxnField>
+                        <TxnField field="amount" label="Monto"><Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} /></TxnField>
+                        <TxnField field="account" label="Cuenta"><span className="muted">{accounts.find((row) => row.id === txn.accountId)?.name || "Cuenta"}</span></TxnField>
+                        <TxnField field="notes" label="Notas"><Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} /></TxnField>
+                        <div className="txn-workspace-actions"><MarkPill mark="transferencia" />
                         <button
                           className="danger txn-action"
                           type="button"
@@ -376,7 +391,7 @@ export default function Mes({ state, save, route }) {
                           }}
                         >
                           Quitar
-                        </button>
+                        </button></div>
                       </div>
                     ))}
                   </div>
@@ -411,33 +426,28 @@ export default function Mes({ state, save, route }) {
       <datalist id="pay-methods">{methods.map((method) => <option key={method} value={method} />)}</datalist>
 
       <h2>Por semana</h2>
-      <div className="table-wrap table-cards">
-        <table>
-          <thead><tr><th>Semana</th><th>Ingreso</th><th>Fijo</th><th>Variable</th><th>Ahorro</th><th>Deuda</th><th>Sobrante</th></tr></thead>
-          <tbody>
+      <TableWorkspace id="weeks" title="Resumen por semana" columns={COL_WEEKS}>
             {ledger.weeks.map((week) => (
               <tr key={week.week}>
-                <td data-label="Semana"><a href={`#/mes/${current.id}/semana/${week.week}`}>Semana {week.week}</a></td>
-                <td className="num" data-label="Ingreso">{money(week.ingreso)}</td>
-                <td className="num" data-label="Fijo">{money(week.fijo)}</td>
-                <td className="num" data-label="Variable">{money(week.variable)}</td>
-                <td className="num" data-label="Ahorro">{money(week.ahorro)}</td>
-                <td className="num" data-label="Deuda">{money(week.deuda)}</td>
-                <td className="num" data-label="Sobrante">{money(week.flow)}</td>
+                <td data-col="week" data-label="Semana"><a href={`#/mes/${current.id}/semana/${week.week}`}>Semana {week.week}</a></td>
+                <td data-col="income" className="num" data-label="Ingreso">{money(week.ingreso)}</td>
+                <td data-col="fixed" className="num" data-label="Fijo">{money(week.fijo)}</td>
+                <td data-col="variable" className="num" data-label="Variable">{money(week.variable)}</td>
+                <td data-col="savings" className="num" data-label="Ahorro">{money(week.ahorro)}</td>
+                <td data-col="debt" className="num" data-label="Deuda">{money(week.deuda)}</td>
+                <td data-col="flow" className="num" data-label="Sobrante">{money(week.flow)}</td>
               </tr>
             ))}
             <tr className="table-total">
-              <td data-label=""><strong>Total</strong></td>
-              <td className="num" data-label="Ingreso">{money(ledger.ingreso)}</td>
-              <td className="num" data-label="Fijo">{money(ledger.fijo)}</td>
-              <td className="num" data-label="Variable">{money(ledger.variable)}</td>
-              <td className="num" data-label="Ahorro">{money(ledger.ahorro)}</td>
-              <td className="num" data-label="Deuda">{money(ledger.deuda)}</td>
-              <td className="num" data-label="Sobrante">{money(ledger.flow)}</td>
+              <td data-col="week" data-label=""><strong>Total</strong></td>
+              <td data-col="income" className="num" data-label="Ingreso">{money(ledger.ingreso)}</td>
+              <td data-col="fixed" className="num" data-label="Fijo">{money(ledger.fijo)}</td>
+              <td data-col="variable" className="num" data-label="Variable">{money(ledger.variable)}</td>
+              <td data-col="savings" className="num" data-label="Ahorro">{money(ledger.ahorro)}</td>
+              <td data-col="debt" className="num" data-label="Deuda">{money(ledger.deuda)}</td>
+              <td data-col="flow" className="num" data-label="Sobrante">{money(ledger.flow)}</td>
             </tr>
-          </tbody>
-        </table>
-      </div>
+          </TableWorkspace>
 
       <h2>Otro mes</h2>
       <form className="add-form" onSubmit={createAndOpenMonth}>
