@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { FLOWS, FULL_VIEWS, IN_MAS, TOOL_HINTS, allSimplePaths, isSimpleRoute, renamedPath, simpleRoute } from "../src/simple/routes.js";
 
 // Rutas que entiende pageFor() en src/App.jsx (copia a mano: App.jsx es JSX y Node no lo importa).
-const FULL_PANEL = ["/panorama", "/etapas", "/balance", "/detalle", "/mes", "/cuentas", "/equity", "/prop-firms", "/deudas", "/cheque", "/presupuesto", "/categorias", "/proximos", "/simulador", "/anual", "/ajustes", "/ayuda"];
+const FULL_PANEL = ["/panorama", "/etapas", "/balance", "/detalle", "/mes", "/cuentas", "/equity", "/prop-firms", "/deudas", "/cheque", "/presupuesto", "/categorias", "/proximos", "/mapa-financiero", "/simulador", "/anual", "/ajustes", "/ayuda"];
 
 for (const path of allSimplePaths()) {
   const hit = simpleRoute(path);
@@ -45,6 +45,7 @@ assert.equal(simpleRoute("/plan/presupuesto/completo").tab.id, "presupuesto");
 assert.equal(simpleRoute("/metas/proximos").legacy, "/proximos");
 assert.equal(simpleRoute("/metas/proximos").tab.id, "proximos");
 assert.equal(simpleRoute("/patrimonio/capital").legacy, "/equity");
+assert.equal(simpleRoute("/patrimonio/mapa-financiero").legacy, "/mapa-financiero");
 assert.equal(simpleRoute("/").page, "hoy/resumen");
 
 // Herramientas dentro del marco: cada una envuelve su página y ninguna queda suelta.
