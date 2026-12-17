@@ -1615,6 +1615,31 @@ button.ledger-week-link[aria-current="page"] {
   border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   transition: background 140ms ease;
 }
+/*
+ * Un mes cargado son cientos de filas: con 360 movimientos el documento mide
+ * ~60.000px en escritorio y ~173.000px en un móvil de 390px (205 pantallas),
+ * con ~27.000 objetos de layout y medio segundo de recálculo de estilo solo
+ * para pintar lo que nadie está mirando. `content-visibility: auto` deja que el
+ * navegador se salte estilo, layout y pintado de las filas fuera de pantalla.
+ *
+ * `contain-intrinsic-size` es la parte delicada: si la altura estimada no
+ * coincide con la real, la barra de desplazamiento miente y da saltos mientras
+ * bajas, que es justo lo que se quería arreglar. El valor NO es la altura de la
+ * fila: dimensiona la caja de contenido, y medido en Chromium una fila saltada
+ * acaba midiendo la estimación + 22px. Por eso 129 y no 150 (fila real 150,5px
+ * en escritorio) y 440 y no 460 en móvil. Con esos valores el documento queda a
+ * 0,3-0,4% del alto real; `verify-scroll-browser.mjs` falla si alguien cambia el
+ * alto de la fila y la estimación se queda atrás.
+ *
+ * El `auto` de delante hace además que el navegador recuerde la altura REAL de
+ * cada fila una vez pintada, así que el error solo afecta a filas por las que
+ * todavía no has pasado.
+ */
+.txn {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 129px;
+}
+
 .txn:last-child {
   border-bottom-color: transparent;
 }
@@ -1787,6 +1812,11 @@ details.block[open] summary { margin-bottom: 8px; }
 }
 
 @media (max-width: 700px) {
+  /* En móvil la fila se apila: 445-490px medidos (media 460). Menos los 22px
+     que Chromium añade sobre la estimación → 440. Con la de escritorio la barra
+     de desplazamiento pegaría saltos al bajar. */
+  .txn { contain-intrinsic-size: auto 440px; }
+
   .wrap {
     padding: 14px 12px 56px;
     padding-left: max(12px, env(safe-area-inset-left, 0px));
