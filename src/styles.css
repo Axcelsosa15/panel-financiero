@@ -3763,7 +3763,7 @@ kbd.kbd {
 }
 
 /* Balance y Capital: filas de total y chips que llevan a arreglar algo. */
-a.traffic-chip { text-decoration: none; cursor: pointer; }
+a.traffic-chip { text-decoration: none; cursor: pointer; min-height: 32px; }
 a.traffic-chip:hover { text-decoration: underline; }
 .balance-tower tr.table-total td,
 .equity-tower tr.table-total td { font-weight: 700; border-top: 1px solid var(--line, rgba(0, 0, 0, 0.12)); }
