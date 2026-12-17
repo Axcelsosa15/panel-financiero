@@ -129,4 +129,102 @@ begin
   reset role;
 end $$;
 rollback;
-select 'PASS: cloud CAS, legacy compatibility, validation, RLS, restore, projections, quality, retention' as result;
+
+-- Duplicates excluded in Conciliación (#122) stop counting in the projections.
+-- The key below is exactly what pairKey() in server/reconciliationReviews.js
+-- produces for txns 1 and 2, so the SQL rules are checked against the app's.
+begin;
+insert into auth.users(id) values ('50000000-0000-0000-0000-000000000005');
+do $$
+declare
+  owner uuid := '50000000-0000-0000-0000-000000000005';
+  pair text := '[[1,1,3,"deuda","Debt","2026-12-17",10,1,null,null,null,false,null],[2,1,3,"deuda","Debt","2026-12-17",10,1,null,null,null,false,null]]';
+  base jsonb := '{
+    "household":{"id":1,"name":"Synthetic"},"settings":{},
+    "categories":[],"debts":[],"budgetLines":[],"months":[{"id":1}],
+    "accounts":[{"id":1,"name":"Test bank"}],"manualPayments":[],
+    "txns":[
+      {"id":1,"monthId":1,"week":3,"section":"deuda","name":"Debt","amount":10,"date":"2026-12-17","accountId":1},
+      {"id":2,"monthId":1,"week":3,"section":"deuda","name":"Debt","amount":10,"date":"2026-12-17","accountId":1},
+      {"id":3,"monthId":1,"week":3,"section":"variable","name":"Other","amount":5,"date":"2026-12-17","accountId":1}
+    ],
+    "plans":[],"journal":[]
+  }';
+  ex jsonb;
+  m jsonb;
+  rev bigint := 0;
+  procedure_total numeric;
+begin
+  ex := jsonb_build_object('11111111-1111-4111-8111-111111111111', jsonb_build_object(
+    'action','exclude','ids',jsonb_build_array(1,2),'key',pair,'at','2026-12-17T20:00:00.000Z',
+    'keepId',1,'excludeId',2,'reason','Same charge imported twice'));
+  perform set_config('request.jwt.claim.sub',owner::text,true);
+  set local role authenticated;
+
+  -- No decision: both rows count and both are flagged as possible duplicates.
+  rev := (public.panel_commit(owner,rev,base,'test')->>'revision')::bigint;
+  select sum(recorded_amount) into procedure_total from public.panel_weekly_activity;
+  if procedure_total <> 25 then raise exception 'baseline total: %',procedure_total; end if;
+  if (select count(*) from public.panel_data_issues where code='possible_duplicate') <> 2 then raise exception 'baseline duplicates'; end if;
+
+  -- Active exclusion: the copy stops counting, the row itself is kept.
+  m := jsonb_set(base,'{settings,reconciliationReviews}',ex);
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select count(*) from public.panel_transactions) <> 3 then raise exception 'excluded row was dropped'; end if;
+  if (select array_agg(record_id order by record_id) from public.panel_transactions where is_excluded_duplicate) <> array['2']
+    then raise exception 'wrong excluded row'; end if;
+  if not exists (select 1 from public.panel_excluded_transactions where record_id='2' and keep_record_id='1'
+    and reason='Same charge imported twice') then raise exception 'exclusion view'; end if;
+  select sum(recorded_amount) into procedure_total from public.panel_weekly_activity;
+  if procedure_total <> 15 then raise exception 'exclusion total: %',procedure_total; end if;
+  if exists (select 1 from public.panel_data_issues where code='possible_duplicate') then raise exception 'excluded copy still flagged'; end if;
+
+  -- A reopen with an invalid target is ignored, as in the app.
+  m := jsonb_set(m,'{settings,reconciliationReviews,22222222-2222-4222-8222-222222222222}',
+    '{"action":"reopen","targets":["not-a-uuid"],"at":"2026-12-17T21:00:00.000Z"}');
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select sum(recorded_amount) from public.panel_weekly_activity) <> 15 then raise exception 'invalid reopen applied'; end if;
+
+  -- A valid reopen brings the row back.
+  m := jsonb_set(m,'{settings,reconciliationReviews,22222222-2222-4222-8222-222222222222}',
+    '{"action":"reopen","targets":["11111111-1111-4111-8111-111111111111"],"at":"2026-12-17T21:00:00.000Z"}');
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select sum(recorded_amount) from public.panel_weekly_activity) <> 25 then raise exception 'reopen ignored'; end if;
+
+  -- Stale evidence: a field changed after the decision, so both count again.
+  m := jsonb_set(jsonb_set(base,'{settings,reconciliationReviews}',ex),'{txns,1,notes}','"edited later"');
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select sum(recorded_amount) from public.panel_weekly_activity) <> 25 then raise exception 'stale exclusion applied'; end if;
+
+  -- Conflicting decisions from two devices: nothing is excluded.
+  m := jsonb_set(jsonb_set(base,'{settings,reconciliationReviews}',ex),
+    '{settings,reconciliationReviews,33333333-3333-4333-8333-333333333333}',
+    jsonb_build_object('action','distinct','ids',jsonb_build_array(1,2),'key',pair,'at','2026-12-17T22:00:00.000Z'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select sum(recorded_amount) from public.panel_weekly_activity) <> 25 then raise exception 'conflict applied'; end if;
+
+  -- A copy that confirms a plan payment is never excluded.
+  m := jsonb_set(jsonb_set(base,'{settings,reconciliationReviews}',ex),'{plans}','[{"id":1,"paidTxnId":2}]');
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select sum(recorded_amount) from public.panel_weekly_activity) <> 25 then raise exception 'plan payment excluded'; end if;
+
+  -- Malformed evidence never breaks the views.
+  m := jsonb_set(base,'{settings,reconciliationReviews}',jsonb_set(ex,'{11111111-1111-4111-8111-111111111111,key}','"[[1,"'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select sum(recorded_amount) from public.panel_weekly_activity) <> 25 then raise exception 'malformed key applied'; end if;
+  if (select count(*) from public.panel_excluded_transactions) <> 0 then raise exception 'malformed key listed'; end if;
+
+  -- Another owner never sees these exclusions.
+  perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+  if (select count(*) from public.panel_excluded_transactions) <> 0 then raise exception 'Cross-user exclusions'; end if;
+  reset role;
+
+  if has_schema_privilege('anon','panel_read','USAGE')
+    or has_schema_privilege('authenticated','panel_private','USAGE')
+    or has_function_privilege('anon','panel_read.reconciliation_exclusions(jsonb)','EXECUTE')
+    or has_table_privilege('anon','public.panel_excluded_transactions','SELECT') then
+    raise exception 'Unsafe read helper privileges';
+  end if;
+end $$;
+rollback;
+select 'PASS: cloud CAS, legacy compatibility, validation, RLS, restore, projections, quality, retention, duplicate exclusions' as result;

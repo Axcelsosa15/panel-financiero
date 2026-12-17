@@ -28,9 +28,10 @@ All endpoints use the authenticated user's JWT and existing RLS. Never embed a s
 | RPC panel_restore_revision(owner, expected revision, source revision, device) | Restore a retained snapshot as a **new** revision; rejects stale updates/no snapshot. |
 | panel_state | Current household/settings and canonical model; compatible existing writes. |
 | panel_records | Read-only projection by collection and record ID, e.g. debts, budgets, accounts, transactions, investments, goals, prop firms, savings, planned payments, journal, months and categories. |
-| panel_transactions | Read-only indexed shape: transaction ID, month, week, date, amount, source account and transfer metadata. SQL numeric preserves exact JSON number values. |
-| panel_weekly_activity | Recorded totals by month/week/section, excluding transfers. Not available-to-spend, taxable income, account balance, or a combined cash-flow metric. |
-| panel_data_issues | Non-destructive candidates: transactions without an account, orphan accounts/months, duplicates, matching debt manual payments, incomplete transfers and stale plan payment links. |
+| panel_transactions | Read-only indexed shape: transaction ID, month, week, date, amount, source account and transfer metadata, plus `is_excluded_duplicate`. SQL numeric preserves exact JSON number values. |
+| panel_excluded_transactions | Duplicates the person excluded in Conciliación (`settings.reconciliationReviews`), with the record kept and the reason. Recomputed with the same rules as `resolveExclusions()` in `server/reconciliationReviews.js`: reopened, stale, blocked or conflicting decisions exclude nothing. Rows are never deleted. |
+| panel_weekly_activity | Recorded totals by month/week/section, excluding transfers and excluded duplicates. Not available-to-spend, taxable income, account balance, or a combined cash-flow metric. |
+| panel_data_issues | Non-destructive candidates: transactions without an account, orphan accounts/months, duplicates, matching debt manual payments, incomplete transfers and stale plan payment links. Excluded duplicates are not flagged again. |
 | panel_change_log | Last 200 revisions with server time, device, previous revision and changed top-level keys. |
 | panel_revisions | Last 10 immutable, full snapshots. |
 
@@ -58,5 +59,5 @@ PostgREST client names: `p_owner_id`, `p_expected_rev`, `p_model`, `p_device`, `
 
 `server/verify-cloud-backend.js` checks the adapter contract and narrow fallback.
 `supabase/verify_backend_upgrade.sql` protects existing state and prior snapshots during upgrade.
-`supabase/verify_backend_foundation.sql` checks RLS, cross-account access, CAS, invalid payloads, old-client writes, restore, projected totals, transfer/duplicate warnings, retention limits.
+`supabase/verify_backend_foundation.sql` checks RLS, cross-account access, CAS, invalid payloads, old-client writes, restore, projected totals, transfer/duplicate warnings, duplicate exclusions (active, reopened, stale, conflicting, plan-linked, malformed), retention limits. The read helpers live in schema `panel_read`, which only `authenticated` can use; `panel_private` stays closed.
 `.github/workflows/backend-check.yml` uses PostgreSQL 17 with synthetic data only. No production credentials or financial records.

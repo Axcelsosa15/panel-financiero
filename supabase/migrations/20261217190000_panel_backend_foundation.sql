@@ -165,6 +165,188 @@ $$;
 revoke all on function public.panel_restore_revision(uuid,bigint,bigint,text) from public, anon, authenticated;
 grant execute on function public.panel_restore_revision(uuid,bigint,bigint,text) to authenticated;
 
+-- Read-only helpers for the views below. They only read the jsonb they are
+-- given, so authenticated may run them; panel_private stays closed.
+create schema panel_read;
+revoke all on schema panel_read from public, anon, authenticated;
+grant usage on schema panel_read to authenticated;
+
+create function panel_read.try_jsonb(p text) returns jsonb
+language plpgsql immutable parallel safe set search_path = '' as $$
+begin
+  return p::jsonb;
+exception when others then
+  return null; -- malformed evidence must never break a view or hide a row
+end;
+$$;
+
+-- Same rules as Boolean(x) in the client.
+create function panel_read.truthy(p jsonb) returns boolean
+language sql immutable parallel safe set search_path = '' as $$
+  select case jsonb_typeof(p)
+    when 'boolean' then p = 'true'::jsonb
+    when 'number' then (p #>> '{}')::numeric <> 0
+    when 'string' then (p #>> '{}') <> ''
+    when 'object' then true
+    when 'array' then true
+    else false end
+$$;
+
+-- A positive safe integer id, or null.
+create function panel_read.safe_id(p jsonb) returns numeric
+language sql immutable parallel safe set search_path = '' as $$
+  select case when jsonb_typeof(p) = 'number'
+    and (p #>> '{}')::numeric between 1 and 9007199254740991
+    and trunc((p #>> '{}')::numeric) = (p #>> '{}')::numeric
+    then (p #>> '{}')::numeric end
+$$;
+
+-- Mirrors evidence() in server/reconciliationReviews.js: if any of these
+-- fields changed after the decision, the exclusion no longer applies.
+create function panel_read.txn_evidence(t jsonb) returns jsonb
+language sql immutable parallel safe set search_path = '' as $$
+  select jsonb_build_array(
+    coalesce(t->'id','null'::jsonb), coalesce(t->'monthId','null'::jsonb),
+    coalesce(t->'week','null'::jsonb), coalesce(t->'section','null'::jsonb),
+    coalesce(t->'name','null'::jsonb), coalesce(t->'date','null'::jsonb),
+    coalesce(t->'amount','null'::jsonb), coalesce(t->'accountId','null'::jsonb),
+    coalesce(t->'time','null'::jsonb), coalesce(t->'method','null'::jsonb),
+    coalesce(t->'notes','null'::jsonb), to_jsonb(panel_read.truthy(t->'paid')),
+    coalesce(t->'sortOrder','null'::jsonb))
+$$;
+
+-- Mirrors eligible() in server/reconciliationReviews.js.
+create function panel_read.txn_eligible(t jsonb) returns boolean
+language sql immutable parallel safe set search_path = '' as $$
+  select t->'section' is distinct from '"transferencia"'::jsonb
+    and coalesce(t->'transferGroupId','null'::jsonb) = 'null'::jsonb
+    and panel_read.truthy(t->'date')
+    and panel_read.truthy(t->'name') and (t->'name' #>> '{}') !~ '^\s*$'
+    and coalesce(t->'amount','null'::jsonb) not in ('null'::jsonb, '""'::jsonb)
+$$;
+
+-- Duplicate exclusions the app counts as active, recomputed from the stored
+-- review history (settings.reconciliationReviews). Mirrors resolveExclusions():
+-- reopened, stale, blocked or conflicting decisions exclude nothing.
+create function panel_read.reconciliation_exclusions(p_model jsonb)
+returns table(record_id text, keep_record_id text, reason text)
+language sql immutable parallel safe set search_path = '' as $$
+with ev as (
+  select e.key as event_id, e.value as v
+  from jsonb_each(case when jsonb_typeof(p_model->'settings'->'reconciliationReviews') = 'object'
+    then p_model->'settings'->'reconciliationReviews' else '{}'::jsonb end) e
+  where e.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    and jsonb_typeof(e.value) = 'object'
+    and jsonb_typeof(e.value->'at') = 'string'
+    and (e.value->>'at') ~ '^\d{4}-\d{2}-\d{2}'
+),
+reopens as (
+  select v->'targets' as targets from ev
+  where v->>'action' = 'reopen' and jsonb_typeof(v->'targets') = 'array'
+    and (case when jsonb_typeof(v->'targets') = 'array' then jsonb_array_length(v->'targets') end) > 0
+    and not exists (
+      select 1 from jsonb_array_elements(case when jsonb_typeof(v->'targets') = 'array'
+        then v->'targets' else '[]'::jsonb end) x
+      where jsonb_typeof(x) <> 'string'
+        or (x #>> '{}') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+),
+cancelled as (
+  select distinct x #>> '{}' as event_id from reopens, jsonb_array_elements(targets) x
+),
+decisions as (
+  select ev.event_id, ev.v, ev.v->>'action' as action, ev.v->>'key' as key_text,
+    panel_read.try_jsonb(ev.v->>'key') as k,
+    panel_read.safe_id(ev.v->'ids'->0) as id0, panel_read.safe_id(ev.v->'ids'->1) as id1
+  from ev
+  where ev.v->>'action' in ('distinct','exclude')
+    and jsonb_typeof(ev.v->'key') = 'string'
+    and jsonb_typeof(ev.v->'ids') = 'array'
+    and (case when jsonb_typeof(ev.v->'ids') = 'array' then jsonb_array_length(ev.v->'ids') end) = 2
+    and not exists (select 1 from cancelled c where c.event_id = ev.event_id)
+),
+valid_decisions as (
+  select * from decisions d
+  where d.id0 is not null and d.id1 is not null and d.id0 < d.id1
+    and jsonb_typeof(d.k) = 'array' and jsonb_array_length(d.k) = 2
+    and jsonb_typeof(d.k->0) = 'array' and jsonb_typeof(d.k->1) = 'array'
+    and (case when jsonb_typeof(d.k->0) = 'array' then jsonb_array_length(d.k->0) end) = 13
+    and (case when jsonb_typeof(d.k->1) = 'array' then jsonb_array_length(d.k->1) end) = 13
+    and d.k->0->0 = d.v->'ids'->0 and d.k->1->0 = d.v->'ids'->1
+    and (d.action = 'distinct' or (
+      panel_read.safe_id(d.v->'keepId') in (d.id0,d.id1)
+      and panel_read.safe_id(d.v->'excludeId') in (d.id0,d.id1)
+      and panel_read.safe_id(d.v->'keepId') <> panel_read.safe_id(d.v->'excludeId')
+      and jsonb_typeof(d.v->'reason') = 'string'
+      and btrim(d.v->>'reason') <> '' and char_length(d.v->>'reason') <= 300))
+),
+distinct_keys as (
+  select distinct key_text from valid_decisions where action = 'distinct'
+),
+txns as (
+  select x as t from jsonb_array_elements(case when jsonb_typeof(p_model->'txns') = 'array'
+    then p_model->'txns' else '[]'::jsonb end) x
+),
+account_ids as (
+  select a->'id' as id from jsonb_array_elements(case when jsonb_typeof(p_model->'accounts') = 'array'
+    then p_model->'accounts' else '[]'::jsonb end) a
+),
+plan_links as (
+  select p->'paidTxnId' as txn_id from jsonb_array_elements(case when jsonb_typeof(p_model->'plans') = 'array'
+    then p_model->'plans' else '[]'::jsonb end) p
+),
+excludes as (
+  select d.key_text, d.k, d.id0,
+    panel_read.safe_id(d.v->'keepId') as keep_id,
+    panel_read.safe_id(d.v->'excludeId') as exclude_id,
+    min(btrim(d.v->>'reason')) as reason
+  from valid_decisions d where d.action = 'exclude'
+  group by 1,2,3,4,5
+),
+checked as (
+  select e.*, kt.t as keep, xt.t as excl,
+    coalesce(kt.t->'accountId','null'::jsonb) <> 'null'::jsonb
+      and exists (select 1 from account_ids a where a.id = kt.t->'accountId') as keep_known,
+    coalesce(xt.t->'accountId','null'::jsonb) <> 'null'::jsonb
+      and exists (select 1 from account_ids a where a.id = xt.t->'accountId') as excl_known
+  from excludes e
+  join txns kt on panel_read.safe_id(kt.t->'id') = e.keep_id
+  join txns xt on panel_read.safe_id(xt.t->'id') = e.exclude_id
+),
+valid as (
+  select c.* from checked c
+  where c.k = case when c.keep_id = c.id0
+      then jsonb_build_array(panel_read.txn_evidence(c.keep), panel_read.txn_evidence(c.excl))
+      else jsonb_build_array(panel_read.txn_evidence(c.excl), panel_read.txn_evidence(c.keep)) end
+    -- isCandidate()
+    and panel_read.txn_eligible(c.keep) and panel_read.txn_eligible(c.excl)
+    and coalesce(c.keep->'date','null'::jsonb) = coalesce(c.excl->'date','null'::jsonb)
+    and coalesce(c.keep->'section','null'::jsonb) = coalesce(c.excl->'section','null'::jsonb)
+    and coalesce(c.keep->'amount','null'::jsonb) = coalesce(c.excl->'amount','null'::jsonb)
+    and lower(btrim(c.keep->'name' #>> '{}')) = lower(btrim(c.excl->'name' #>> '{}'))
+    and (not c.keep_known or not c.excl_known or c.keep->'accountId' = c.excl->'accountId')
+    -- exclusionBlocker()
+    and c.keep->'name' = c.excl->'name'
+    and not (panel_read.truthy(c.excl->'paid') and not panel_read.truthy(c.keep->'paid'))
+    and c.keep_known
+    and c.keep->'monthId' is not distinct from c.excl->'monthId'
+    and c.keep->'week' is not distinct from c.excl->'week'
+    and c.excl->>'section' in ('ingreso','fijo','variable','ahorro','deuda')
+    and jsonb_typeof(c.excl->'section') = 'string'
+    and jsonb_typeof(c.excl->'amount') = 'number'
+    and (case when jsonb_typeof(c.excl->'amount') = 'number' then (c.excl->>'amount')::numeric end) > 0
+    and not exists (select 1 from plan_links p where p.txn_id = c.excl->'id')
+)
+-- Decisions that contradict each other exclude nothing until resolved.
+select v.excl->>'id', v.keep->>'id', v.reason from valid v
+where not exists (select 1 from distinct_keys dk where dk.key_text = v.key_text)
+  and not exists (select 1 from valid o where o.keep_id = v.exclude_id)
+  and not exists (select 1 from valid o where o.exclude_id = v.keep_id)
+  and not exists (select 1 from valid o where o.exclude_id = v.exclude_id and o.keep_id <> v.keep_id)
+$$;
+
+revoke all on all functions in schema panel_read from public, anon, authenticated;
+grant execute on all functions in schema panel_read to authenticated;
+
 -- Relational read model for the entire panel, without a second writable copy.
 -- security_invoker means queries enforce panel_state RLS, including through
 -- nested views. No risky casts of legacy strings; malformed lists appear empty.
@@ -174,13 +356,20 @@ select s.user_id, s.rev as revision, c.collection,
 from public.panel_state s
 cross join (values ('categories'),('debts'),('budgetLines'),('months'),('accounts'),
   ('propEvals'),('investmentAccounts'),('investments'),('investmentGoals'),('savings'),
-  ('txns'),('manualPayments'),('plans'),('journal'),('cycleHistory'),('reconciliationReviews')) c(collection)
+  ('txns'),('manualPayments'),('plans'),('journal'),('cycleHistory')) c(collection)
 cross join lateral jsonb_array_elements(
   case when jsonb_typeof(s.model->c.collection) = 'array' then s.model->c.collection else '[]'::jsonb end
 ) with ordinality e(data,position);
 
+-- Duplicates the person excluded in Conciliación. The rows stay intact; they
+-- only stop counting, exactly like the app's effective ledger.
+create view public.panel_excluded_transactions with (security_invoker = true) as
+select s.user_id, s.rev as revision, x.record_id, x.keep_record_id, x.reason
+from public.panel_state s
+cross join lateral panel_read.reconciliation_exclusions(s.model) x;
+
 create view public.panel_transactions with (security_invoker = true) as
-select user_id, revision, record_id, data->>'monthId' as month_id,
+select p.user_id, p.revision, p.record_id, data->>'monthId' as month_id,
   case when jsonb_typeof(data->'week')='number' then (data->>'week')::numeric end as week,
   data->>'date' as transaction_date, data->>'time' as transaction_time,
   data->>'section' as section, data->>'name' as name,
@@ -188,15 +377,17 @@ select user_id, revision, record_id, data->>'monthId' as month_id,
   data->>'accountId' as account_id, data->>'transferGroupId' as transfer_group_id,
   data->>'transferLeg' as transfer_leg, data->>'paid' as paid,
   coalesce(data->>'section'='transferencia',false) or data->>'transferGroupId' is not null
-    or data->>'transfer_group_id' is not null as is_transfer
-from public.panel_records where collection='txns';
+    or data->>'transfer_group_id' is not null as is_transfer,
+  exists (select 1 from public.panel_excluded_transactions x
+    where x.user_id=p.user_id and x.record_id=p.record_id) as is_excluded_duplicate
+from public.panel_records p where collection='txns';
 
 -- Recorded amounts, not available balance or cash-flow. Keep sections separate
 -- and exclude transfers: a card purchase and payoff are NOT added as expense.
 create view public.panel_weekly_activity with (security_invoker = true) as
 select user_id, revision, month_id, week, section, count(*) as record_count,
   count(amount) as amount_count, sum(amount) as recorded_amount
-from public.panel_transactions where not is_transfer and week between 1 and 6
+from public.panel_transactions where not is_transfer and not is_excluded_duplicate and week between 1 and 6
 group by user_id, revision, month_id, week, section;
 
 -- Non-destructive data quality warnings (duplicates are candidates, not proof).
@@ -205,7 +396,7 @@ with t as (select * from public.panel_transactions),
   r as (select * from public.panel_records),
   duplicate_candidates as (
     select t.*, count(*) over (partition by user_id,transaction_date,amount,section,name,account_id) as occurrences
-    from t where not is_transfer and amount is not null and transaction_date is not null
+    from t where not is_transfer and not is_excluded_duplicate and amount is not null and transaction_date is not null
   ),
   valid_transfers as (
     select user_id,transfer_group_id from t where transfer_group_id is not null
@@ -230,7 +421,7 @@ select t.user_id,t.revision,'possible_duplicate','txns',t.record_id,'warning'
 from duplicate_candidates t where occurrences>1
 union all
 select t.user_id,t.revision,'possible_duplicate_debt_payment','txns',t.record_id,'warning'
-from t where not t.is_transfer and t.section='deuda' and t.amount is not null and t.transaction_date is not null
+from t where not t.is_transfer and not t.is_excluded_duplicate and t.section='deuda' and t.amount is not null and t.transaction_date is not null
   and exists (select 1 from r where r.user_id=t.user_id and r.collection='manualPayments'
     and r.data->>'debtName'=t.name and r.data->>'date'=t.transaction_date
     and case when jsonb_typeof(r.data->'amount')='number' then (r.data->>'amount')::numeric end=t.amount)
@@ -245,6 +436,6 @@ where r.collection='plans' and r.data->>'paidTxnId' is not null
   and not exists (select 1 from t where t.user_id=r.user_id and t.record_id=r.data->>'paidTxnId');
 
 revoke all on public.panel_records, public.panel_transactions, public.panel_weekly_activity,
-  public.panel_data_issues from public, anon, authenticated;
+  public.panel_data_issues, public.panel_excluded_transactions from public, anon, authenticated;
 grant select on public.panel_records, public.panel_transactions, public.panel_weekly_activity,
-  public.panel_data_issues to authenticated;
+  public.panel_data_issues, public.panel_excluded_transactions to authenticated;
