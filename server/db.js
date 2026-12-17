@@ -316,6 +316,28 @@ export function loadModel(db, householdId = 1) {
 }
 
 /** Wipe household rows and rewrite from a normalized export-shaped model (replace-all). */
+/**
+ * Corre fn dentro de una transacción SQLite.
+ * node:sqlite (DatabaseSync) no trae helper de transacciones, así que se hace a mano.
+ * Un endpoint que escribe en más de una tabla tiene que pasar por aquí: si falla a
+ * medias, el hogar queda consistente en vez de con una transferencia de una sola pata.
+ */
+export function tx(db, fn) {
+  db.exec("BEGIN");
+  try {
+    const result = fn();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      // Si el ROLLBACK falla, el error original es el que importa.
+    }
+    throw error;
+  }
+}
+
 export function replaceModel(db, model, householdId = 1) {
   const hid = householdId;
   db.exec("BEGIN");

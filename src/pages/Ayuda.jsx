@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isClientStore } from "../api";
 import { Edit } from "../ui";
 
@@ -45,9 +45,30 @@ function readFileAsText(file) {
   });
 }
 
+function backupStamp(savedAt) {
+  if (!savedAt) return "";
+  const date = new Date(savedAt);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
+}
+
 export default function Ayuda({ state, save }) {
   const fileRef = useRef(null);
   const [replaceAll, setReplaceAll] = useState(false);
+  const [backup, setBackup] = useState(null);
+
+  // Respaldo que dejan «Importar JSON» y «Empezar de cero» (solo en Pages/localStorage).
+  const refreshBackup = useCallback(() => {
+    if (!isClientStore || !api.backupInfo) {
+      setBackup(null);
+      return;
+    }
+    setBackup(api.backupInfo());
+  }, []);
+
+  useEffect(() => {
+    refreshBackup();
+  }, [refreshBackup, state]);
   const gaps = [];
   const incomplete = state.debts.rows.filter((debt) => debt.incomplete);
   if (incomplete.length) gaps.push(`Pasivos incompletos: ${incomplete.map((debt) => debt.name).join(", ")}. Falta balance, APR, pago mínimo o día límite.`);
@@ -73,6 +94,7 @@ export default function Ayuda({ state, save }) {
       throw new Error("JSON no válido");
     }
     await save(() => api.importModel(parsed, { replace: true }));
+    refreshBackup();
   }
 
   return (
@@ -122,7 +144,7 @@ export default function Ayuda({ state, save }) {
         <li><a href="#/simulador">Simulador</a>: extra + Avalancha (APR) o Nieve (balance bajo).</li>
         <li>AUTO en Panorama = mes de hoy. Historial desde Mes o Anual.</li>
         <li>Panel lateral: Flujo · Patrimonio · Herramientas + Conexiones. Catálogo en <a href="#/ajustes">Ajustes</a>. Preferencias de orden/ocultar solo en este navegador.</li>
-        <li>Atajos: <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd> salto · <kbd className="kbd">n</kbd> hoy · <kbd className="kbd">f</kbd> filtro.</li>
+        <li>Atajos: <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd> salto · <kbd className="kbd">n</kbd> hoy · <kbd className="kbd">f</kbd> filtro · <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">Z</kbd> deshacer la última baja.</li>
       </ol>
       <h2>Qué falta</h2>
       {gaps.length === 0 ? <p className="suggest good">Sin huecos.</p> : gaps.map((gap) => <p key={gap} className="suggest">{gap}</p>)}
@@ -159,14 +181,45 @@ export default function Ayuda({ state, save }) {
             type="button"
             className="button ghost"
             onClick={() => {
-              if (!window.confirm("¿Empezar de cero con un hogar vacío? Se pierden los cambios de este navegador.")) return;
-              save(() => Promise.resolve(api.resetToSeed()));
+              if (!window.confirm("¿Empezar de cero con un hogar vacío? Se guarda un respaldo para poder deshacerlo.")) return;
+              save(() => Promise.resolve(api.resetToSeed())).then(refreshBackup, () => {});
             }}
           >
             Empezar de cero
           </button>
         ) : null}
       </div>
+
+      {backup ? (
+        <div className="backup-notice" role="status">
+          <span className="backup-notice-text">
+            <strong>Hay un respaldo recuperable</strong>
+            {backup.label ? ` (${backup.label})` : ""}
+            {backupStamp(backup.savedAt) ? ` del ${backupStamp(backup.savedAt)}` : ""}. Restaurarlo devuelve el hogar
+            tal como estaba justo antes de esa operación.
+          </span>
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              if (!window.confirm("¿Restaurar el respaldo? Se pierde lo que haya ahora en este navegador.")) return;
+              save(() => api.restoreBackup()).then(refreshBackup, () => {});
+            }}
+          >
+            Deshacer
+          </button>
+          <button
+            type="button"
+            className="button ghost"
+            onClick={() => {
+              if (!window.confirm("¿Descartar el respaldo? Deja de poder deshacerse.")) return;
+              save(() => api.discardBackup()).then(refreshBackup, () => {});
+            }}
+          >
+            Descartar
+          </button>
+        </div>
+      ) : null}
 
       <h2 id="importar">Importar JSON</h2>
       <p className="hint">Mismo formato que «Descargar JSON». Reemplazar todo borra lo actual.</p>

@@ -108,11 +108,80 @@ Las pruebas usan el 16 de diciembre de 2026 y tienen que dar:
 
 `npm test` usa SQLite con la semilla del libro. `npm run test:client` comprueba esa fixture en memoria y el hogar vacío de primera visita en Pages.
 
+Pruebas sueltas útiles:
+
+```bash
+npm run test:storage   # cuarentena, cuota, respaldo y parsers compartidos
+npm run test:api       # 404s, escrituras atómicas y respaldo previo a importar (levanta el servidor)
+npm run test:save      # cada acción devuelve un estado que save() puede adoptar
+npm run test:undo      # agrupación por gesto, bajas múltiples y alcance del deshacer
+```
+
+### Rendimiento de una edición
+
+Guardar un campo cuesta ~90 ms en un mes con 360 movimientos (~1.800 campos
+editables, ~10.000 nodos). Antes eran ~370 ms. Dos reglas que lo sostienen:
+
+- **`--shell-offset` vive en `<html>`.** Cada escritura invalida el estilo del
+  documento entero y cada `getBoundingClientRect` fuerza un layout síncrono. Por
+  eso `useShellOffset` no lleva `state` en sus dependencias (cambia en cada
+  edición) y tolera 1px: el indicador «Guardando…» hace crecer la línea de
+  contexto ~1,14px durante un frame, y reaccionar a ese píxel costaba >100 ms
+  por edición. Si añades algo que escriba variables CSS en la raíz durante un
+  guardado, vuelve a medir.
+- **`save()` adopta el estado que devuelve la acción** en vez de volver a
+  pedirlo. Todos los endpoints devuelven el estado recalculado; `isStatePayload`
+  lo comprueba por forma y, si no encaja, recarga. `npm run test:save` fija ese
+  contrato en los dos runtimes: si un método nuevo devuelve otra cosa, falla ahí
+  en vez de dejar el panel con medio estado.
+
+El cuello de botella no es el cálculo financiero: `compute()` sobre el libro son
+~1 ms, y ~1,7 ms con 12× los movimientos.
+
 Para volver a la semilla del libro en local: detén la app, borra `data/panel.db` y vuelve a arrancar. En Pages: **Guía → Empezar de cero** (hogar vacío) o borra el localStorage del sitio; para restaurar datos usa **Importar JSON**.
 
 Desde Guía se descarga Excel o JSON, y se puede **importar** un JSON del mismo formato (con «Reemplazar todo» + confirmación).
 
 **Copia de `data/panel.db`:** en el runtime local (Node/SQLite), detén la app y copia el archivo `data/panel.db` a un sitio seguro. Eso respalda el hogar completo; el JSON exportado es la alternativa portable (también en Pages / localStorage).
+
+### Red de seguridad de los datos
+
+El panel no borra datos que no puede leer y deja por dónde volver tras una operación destructiva.
+
+- **Payload ilegible (Pages):** si lo guardado en `localStorage` no es JSON válido o no tiene la forma esperada, el panel **no lo sobrescribe**. Aparta una copia en `panel-financiero-model-v1.cuarentena` y muestra «No se pudo cargar el panel» con un botón **Reintentar**. Los datos se rescatan desde las herramientas de desarrollo del navegador (Application → Local Storage).
+- **Almacenamiento lleno o bloqueado:** la escritura fallida da un mensaje concreto («descarga el JSON…») y lo que ya estaba guardado sigue intacto.
+- **Deshacer (Pages):** `Importar JSON` y `Empezar de cero` guardan antes un respaldo en `panel-financiero-model-v1.respaldo`. Guía muestra entonces **Deshacer** / **Descartar**.
+- **Respaldo previo a importar (Node):** `POST /api/import` vuelca el hogar actual en `data/backups/panel-antes-de-importar-<fecha>.json` antes de reemplazar nada, y devuelve esa ruta en `backupPath`. Esa carpeta está en `.gitignore`: contiene datos personales.
+- **Escrituras atómicas (Node):** transferencias, renombrar deuda o categoría, borrar un mes o una cuenta de inversión y guardar ajustes van dentro de una transacción SQLite. Una operación que falla a medias no deja media transferencia ni pagos huérfanos.
+
+### Deshacer una baja
+
+Al quitar una fila —movimiento, pasivo, categoría, línea de presupuesto, mes,
+cuenta, evaluación, inversión, meta, ahorro, transferencia o pago suelto—
+aparece una barra con **Deshacer** y **Descartar**.
+
+- **Se agrupa por gesto, no por fila.** «Quitar 8 movimientos» son 8 bajas
+  seguidas, pero un solo deshacer: `save()` abre un grupo y lo manda en la
+  cabecera `X-Undo-Group` (Node) o por `beginUndoGroup()` (Pages), y
+  `server/undoHistory.js` guarda **una** foto, la del estado previo al gesto.
+  Sin eso, deshacer devolvería una fila y parecería que funcionó.
+- **Solo bajas.** Editar un campo no entra: el valor anterior sigue a la vista y
+  se vuelve a teclear; una fila borrada no.
+- **Profundidad 1 y en memoria.** Se pierde al recargar la página o al
+  reiniciar el proceso. Para lo irreversible de verdad —importar, empezar de
+  cero— está el respaldo de arriba, que sí sobrevive.
+- Una baja que el servidor rechaza (404) **no** deja deshacer pendiente: la
+  barra no dice «Se quitó» de algo que sigue ahí.
+- **Atajo `Ctrl`/`⌘`+`Z`**, pero solo con el foco fuera de un campo de texto:
+  dentro, esa tecla tiene que seguir deshaciendo lo tecleado, que es lo que el
+  navegador ya hace gratis y lo que se espera. La prueba de navegador cubre las
+  dos mitades, incluida la negativa.
+
+`npm run test:undo` fija la agrupación en los dos runtimes,
+`npm run test:api` el camino real por HTTP con la cabecera, y
+`server/verify-undo-browser.mjs` (en CI) el botón de la fila, el borrado
+múltiple y la concordancia del texto («Se quitó el movimiento» frente a
+«Se quitaron 8 movimientos»).
 
 ---
 

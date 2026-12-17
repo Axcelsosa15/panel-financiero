@@ -2,10 +2,21 @@ import { clientApi } from "./clientStore";
 
 const useClientStore = import.meta.env.VITE_CLIENT_STORE === "1";
 
+/**
+ * Identificador de la acción del usuario en curso.
+ * Va en cada petición para que el servidor agrupe un gesto (p. ej. «quitar 12
+ * movimientos» = 12 DELETE) en un solo deshacer, con una sola foto previa.
+ */
+let undoGroup = null;
+
 async function request(url, options = {}) {
   const response = await fetch(url, {
     ...options,
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    headers: {
+      "Content-Type": "application/json",
+      ...(undoGroup ? { "X-Undo-Group": undoGroup } : {}),
+      ...(options.headers || {}),
+    },
     body: options.body == null ? undefined : JSON.stringify(options.body),
   });
   const text = await response.text();
@@ -23,6 +34,9 @@ async function request(url, options = {}) {
 
 const serverApi = {
   isClientStore: false,
+  beginUndoGroup: (group) => { undoGroup = group || null; },
+  undo: () => request("/api/undo", { method: "POST" }),
+  clearUndo: () => request("/api/undo/clear", { method: "POST" }),
   state: () => request("/api/state"),
   importModel: (model, options = {}) => request("/api/import", { method: "POST", body: { model, ...options } }),
   patchSettings: (body) => request("/api/settings", { method: "PATCH", body }),

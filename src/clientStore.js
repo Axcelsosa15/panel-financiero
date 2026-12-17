@@ -7,53 +7,47 @@
 import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 import { normalizeImportModel } from "../server/importModel.js";
+import { createUndoHistory } from "../server/undoHistory.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
+import {
+  ACCOUNT_KINDS,
+  ASSET_CLASSES,
+  BUDGET_GROUPS,
+  GROUPS,
+  PROP_STATUSES,
+  SECTIONS,
+  isEmpty,
+  optionalNumber as parseOptionalNumber,
+  optionalDate as parseOptionalDate,
+  optionalDay as parseOptionalDay,
+  optionalText,
+} from "../server/fieldParsers.js";
+import {
+  MODEL_VERSION,
+  clearBackup,
+  readBackup,
+  readModel,
+  writeBackup,
+  writeModel,
+} from "./storageSafety.js";
 
-const STORAGE_KEY = "panel-financiero-model-v1";
 const HOUSEHOLD_ID = 1;
-
-const SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
-const ACCOUNT_KINDS = new Set(["efectivo", "banco", "tarjeta", "otro"]);
-const PROP_STATUSES = new Set(["activa", "aprobada", "pagada", "quemada"]);
-const ASSET_CLASSES = new Set(["efectivo_broker", "acciones", "fondos", "crypto", "otro"]);
-const GROUPS = new Set(["fijo", "variable", "ahorro", "ingreso", "metodo"]);
-const BUDGET_GROUPS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 
 function fail(message) {
   throw new Error(message);
 }
 
-function isEmpty(value) {
-  return value == null || value === "";
-}
-
+/** Adaptadores locales: los parsers compartidos reciben el `fail` de este runtime. */
 function optionalNumber(value) {
-  if (isEmpty(value)) return null;
-  let text = String(value).trim().replace(/\s/g, "");
-  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) text = text.replace(/,/g, "");
-  else text = text.replace(",", ".");
-  const number = Number(text);
-  if (!Number.isFinite(number)) fail("Número no válido");
-  return number;
-}
-
-function optionalText(value) {
-  if (isEmpty(value)) return null;
-  return String(value);
+  return parseOptionalNumber(value, fail);
 }
 
 function optionalDate(value) {
-  if (isEmpty(value)) return null;
-  const text = String(value).slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) fail("Fecha no válida");
-  return text;
+  return parseOptionalDate(value, fail);
 }
 
 function optionalDay(value) {
-  if (isEmpty(value)) return null;
-  const day = Number(value);
-  if (!Number.isInteger(day) || day < 1 || day > 31) fail("El día tiene que estar entre 1 y 31");
-  return day;
+  return parseOptionalDay(value, fail);
 }
 
 function nextId(rows) {
@@ -189,6 +183,7 @@ export function migrateModel(model) {
     if (!("week" in line)) line.week = null;
     else if (line.week != null) line.week = Number(line.week);
   }
+  model.version = MODEL_VERSION;
   return model;
 }
 
@@ -211,18 +206,16 @@ function weekFromDateOrBody(body, currentWeek, date, month) {
   return currentWeek;
 }
 
+/**
+ * Lee el hogar guardado.
+ * Un payload ilegible NO se sobrescribe: se pone en cuarentena y el error sube a la UI,
+ * porque en Pages el navegador es el único sitio donde viven estos datos.
+ * @throws {StorageError} cuando hay algo guardado que no se puede interpretar
+ */
 function loadModel() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed?.household && parsed?.settings && Array.isArray(parsed?.debts)) {
-        return migrateModel(parsed);
-      }
-    }
-  } catch {
-    // Fall through to empty household.
-  }
+  const read = readModel();
+  if (read.status === "ok") return migrateModel(read.raw);
+  if (read.status === "corrupto") throw read.error;
   const model = seedToModel(initialData());
   persist(model);
   return model;
@@ -245,7 +238,7 @@ function requireInvestmentAccount(model, value) {
 }
 
 function persist(model) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(model));
+  return writeModel(model);
 }
 
 function statePayload(model, extra = {}) {
@@ -255,6 +248,8 @@ function statePayload(model, extra = {}) {
     household: model.household,
     settings: model.settings,
     manualPayments: model.manualPayments,
+    // Viaja con el estado para que save() lo adopte sin una llamada extra.
+    undo: undoHistory.info(),
     ...extra,
   };
 }
@@ -284,11 +279,47 @@ function renameUses(model, oldName, newName, { section = null } = {}) {
   }
 }
 
+/**
+ * Guarda el hogar actual antes de reemplazarlo entero.
+ * Nunca bloquea la operación que el usuario pidió: si el respaldo no cabe, sigue.
+ */
+function snapshotCurrent(label) {
+  try {
+    const read = readModel();
+    if (read.status !== "ok") return null;
+    return writeBackup(read.raw, { label });
+  } catch {
+    return null;
+  }
+}
+
+/** Deshacer de la última acción destructiva (memoria, profundidad 1). */
+const undoHistory = createUndoHistory(() => clone(loadModel()));
+
 function mutate(fn) {
   const model = loadModel();
   const result = fn(model);
   persist(model);
   return result ?? statePayload(model);
+}
+
+/**
+ * Como mutate(), pero deja foto para deshacer.
+ * La foto se toma ANTES de tocar el modelo y una sola vez por acción del
+ * usuario, así que «quitar 12 movimientos» se deshace de una.
+ * @param {string} kind  tipo de baja, de UNDO_KINDS
+ */
+function mutateDestructive(kind, fn) {
+  // La foto se toma antes de mutar, así que hay que registrar antes de saber si
+  // la baja es válida. Si `fn` rechaza (p. ej. un id que ya no existe) se
+  // revierte el registro: la barra no debe decir «Se quitó» de algo que sigue.
+  const rollback = undoHistory.record(kind);
+  try {
+    return mutate(fn);
+  } catch (error) {
+    rollback();
+    throw error;
+  }
 }
 
 /** Possible duplicate ledger rows (same day/section/name/amount/account). */
@@ -314,6 +345,7 @@ export const clientApi = {
   importModel(raw, { replace = false } = {}) {
     if (!replace) fail("Marca «Reemplazar todo» para restaurar el JSON");
     const model = normalizeImportModel(raw);
+    snapshotCurrent("antes de importar JSON");
     persist(model);
     return Promise.resolve(statePayload(model));
   },
@@ -321,8 +353,51 @@ export const clientApi = {
   /** Reset Pages storage to an empty household (not the personal golden fixture). */
   resetToSeed() {
     const model = seedToModel(initialData());
+    snapshotCurrent("antes de empezar de cero");
     persist(model);
     return statePayload(model);
+  },
+
+  /** Abre una acción del usuario: todo lo que pase dentro es un solo deshacer. */
+  beginUndoGroup(group) {
+    undoHistory.begin(group);
+  },
+
+  /** Deshace la última acción destructiva restaurando la foto previa. */
+  undo() {
+    const model = undoHistory.take();
+    if (!model) fail("No hay nada que deshacer");
+    undoHistory.clear();
+    persist(model);
+    return Promise.resolve(statePayload(model));
+  },
+
+  /** Descarta el deshacer pendiente sin tocar los datos. */
+  clearUndo() {
+    undoHistory.clear();
+    return Promise.resolve(statePayload(loadModel()));
+  },
+
+  /** Respaldo recuperable de la última operación destructiva, o null. */
+  backupInfo() {
+    const entry = readBackup();
+    if (!entry) return null;
+    return { savedAt: entry.savedAt, label: entry.label };
+  },
+
+  /** Deshace la última operación destructiva restaurando ese respaldo. */
+  restoreBackup() {
+    const entry = readBackup();
+    if (!entry) fail("No hay respaldo que restaurar");
+    const model = migrateModel(entry.model);
+    persist(model);
+    clearBackup();
+    return Promise.resolve(statePayload(model));
+  },
+
+  discardBackup() {
+    clearBackup();
+    return Promise.resolve(statePayload(loadModel()));
   },
 
   state() {
@@ -431,7 +506,7 @@ export const clientApi = {
   },
 
   deleteDebt(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("debt", (model) => {
       model.debts = model.debts.filter((debt) => debt.id !== Number(id));
     }));
   },
@@ -471,7 +546,7 @@ export const clientApi = {
   },
 
   deleteCategory(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("category", (model) => {
       model.categories = model.categories.filter((category) => category.id !== Number(id));
     }));
   },
@@ -526,7 +601,7 @@ export const clientApi = {
   },
 
   deleteBudget(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("budget", (model) => {
       model.budgetLines = model.budgetLines.filter((line) => line.id !== Number(id));
     }));
   },
@@ -548,7 +623,7 @@ export const clientApi = {
   },
 
   deleteMonth(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("month", (model) => {
       const monthId = Number(id);
       model.txns = model.txns.filter((txn) => txn.monthId !== monthId);
       model.months = model.months.filter((month) => month.id !== monthId);
@@ -590,7 +665,7 @@ export const clientApi = {
   },
 
   deleteAccount(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("account", (model) => {
       const accountId = Number(id);
       if (!model.accounts.some((account) => account.id === accountId)) fail("No encontré esa cuenta");
       if (model.txns.some((txn) => txn.accountId === accountId)) {
@@ -645,7 +720,7 @@ export const clientApi = {
   },
 
   deletePropEval(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("propEval", (model) => {
       const before = model.propEvals.length;
       model.propEvals = model.propEvals.filter((row) => row.id !== Number(id));
       if (model.propEvals.length === before) fail("No encontré esa evaluación");
@@ -680,7 +755,7 @@ export const clientApi = {
   },
 
   deleteInvestmentAccount(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("investmentAccount", (model) => {
       const accountId = Number(id);
       const before = model.investmentAccounts.length;
       model.investmentAccounts = model.investmentAccounts.filter((row) => row.id !== accountId);
@@ -734,7 +809,7 @@ export const clientApi = {
   },
 
   deleteInvestmentGoal(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("investmentGoal", (model) => {
       const before = model.investmentGoals.length;
       model.investmentGoals = model.investmentGoals.filter((row) => row.id !== Number(id));
       if (model.investmentGoals.length === before) fail("No encontré esa meta");
@@ -782,7 +857,7 @@ export const clientApi = {
   },
 
   deleteInvestment(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("investment", (model) => {
       const before = model.investments.length;
       model.investments = model.investments.filter((row) => row.id !== Number(id));
       if (model.investments.length === before) fail("No encontré esa inversión");
@@ -821,7 +896,7 @@ export const clientApi = {
   },
 
   deleteSaving(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("saving", (model) => {
       const before = model.savings.length;
       model.savings = model.savings.filter((row) => row.id !== Number(id));
       if (model.savings.length === before) fail("No encontré ese ahorro");
@@ -887,7 +962,7 @@ export const clientApi = {
   },
 
   deleteTransfer(groupId) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("transfer", (model) => {
       const id = Number(groupId);
       const before = model.txns.length;
       model.txns = model.txns.filter((txn) => txn.transferGroupId !== id);
@@ -962,7 +1037,7 @@ export const clientApi = {
   },
 
   deleteTxn(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("txn", (model) => {
       const txn = model.txns.find((row) => row.id === Number(id));
       if (!txn) fail("No encontré ese movimiento");
       if (txn.transferGroupId != null) {
@@ -999,7 +1074,7 @@ export const clientApi = {
   },
 
   deletePayment(id) {
-    return Promise.resolve(mutate((model) => {
+    return Promise.resolve(mutateDestructive("payment", (model) => {
       model.manualPayments = model.manualPayments.filter((payment) => payment.id !== Number(id));
     }));
   },
