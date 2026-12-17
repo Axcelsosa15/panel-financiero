@@ -3,6 +3,7 @@ import { api } from "../api";
 import EmptyState from "../EmptyState";
 import { Edit } from "../ui";
 import { NAV_GROUPS } from "../navGroups";
+import { cuenta } from "../format";
 
 const GROUPS = [
   ["fijo", "Gastos fijos"],
@@ -27,7 +28,7 @@ export default function Categorias({ state, save }) {
           <p className="tower-eyebrow">Herramientas</p>
           <h1>Categorías</h1>
         </div>
-        <p className="sub tower-brief">Listas de Mes y Presupuesto</p>
+        <p className="sub tower-brief">Los nombres que eliges al anotar en Mes y al planear en Presupuesto</p>
       </header>
 
       <section className="ops-strip" aria-label="Conteo de categorías">
@@ -35,26 +36,26 @@ export default function Categorias({ state, save }) {
           <article className="ops-cell" key={row.group}>
             <div className="ops-label">{row.title}</div>
             <div className="ops-value">{row.count}</div>
-            <div className="ops-meta">Nombres en listas</div>
+            <div className="ops-meta">{row.count ? cuenta(row.count, "nombre para elegir", "nombres para elegir") : "Todavía sin nombres"}</div>
           </article>
         ))}
         <article className="ops-cell">
-          <div className="ops-label">Pasivos</div>
+          <div className="ops-label">Deudas</div>
           <div className="ops-value">{debtNames}</div>
-          <div className="ops-meta">Desde Pasivos</div>
+          <div className="ops-meta">Sus nombres se cambian en Pasivos</div>
         </article>
       </section>
 
       <section className="traffic-board" aria-label="Grupos">
         {counts.map((row) => (
           <span className={`traffic-chip ${row.count ? "" : "traffic-warn"}`} key={row.group}>
-            {row.title.split(" ").slice(-1)[0]} {row.count}
+            {row.count ? `${row.title}: ${row.count}` : `${row.title}: vacío`}
           </span>
         ))}
-        <span className="traffic-chip">Pasivos {debtNames}</span>
+        <span className="traffic-chip">Deudas: {debtNames}</span>
       </section>
 
-      <h2>Páginas</h2>
+      <h2>Mapa de páginas</h2>
       <div className="cols page-map">
         {NAV_GROUPS.map((group) => (
           <section className="col" key={group.id}>
@@ -73,7 +74,7 @@ export default function Categorias({ state, save }) {
       {state.categories.length === 0 ? (
         <EmptyState
           title="Sin categorías"
-          body="Agrega nombres en cada grupo; Mes y Presupuesto los usan en las listas."
+          body="Agrega nombres en cada grupo. Luego los eliges al anotar en Mes y al planear en Presupuesto."
           actionHref="#/presupuesto"
           actionLabel="Ir a Presupuesto"
           secondaryHref="#/mes"
@@ -86,11 +87,11 @@ export default function Categorias({ state, save }) {
         ))}
       </div>
       <h2>Pago de deuda</h2>
-      <p className="hint">Editar en Pasivos</p>
+      <p className="hint">Estos nombres vienen de tus deudas. Para cambiarlos, edítalos en <a href="#/deudas">Pasivos</a>.</p>
       {state.debts.rows.length === 0 ? (
         <EmptyState
-          title="Sin pasivos en la lista"
-          body="Los nombres de pago a deuda salen de Pasivos."
+          title="Todavía no anotas deudas"
+          body="Cuando agregues una deuda en Pasivos, su nombre aparece aquí para anotar pagos."
           actionHref="#/deudas"
           actionLabel="Ir a Pasivos"
           secondaryHref="#/presupuesto"

@@ -84,7 +84,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
         </div>
         {/* Dentro del marco la apariencia ya no se toca aquí: el pie de la
             cabecera no puede seguir prometiéndola. */}
-        <p className="sub tower-brief">{inFrame ? "Catálogo de Conexiones" : "Apariencia y catálogo de Conexiones"}</p>
+        <p className="sub tower-brief">{inFrame ? "Catálogo de Conexiones" : "Apariencia, vistas guardadas y atajos entre páginas"}</p>
       </header>
       <p className="sub">
         <a href="#/mas">Sincronizar móvil y computadora →</a>
@@ -94,19 +94,19 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
 
       <section className="ops-strip ops-strip-compact" aria-label="Estado de conexiones">
         <article className="ops-cell">
-          <div className="ops-label">Contextos</div>
+          <div className="ops-label">Páginas conectadas</div>
           <div className="ops-value">{groups.length}</div>
-          <div className="ops-meta">Páginas con saltos</div>
+          <div className="ops-meta">Tienen atajos a otras páginas</div>
         </article>
         <article className="ops-cell">
-          <div className="ops-label">Saltos</div>
+          <div className="ops-label">Atajos</div>
           <div className="ops-value">{jumpCount}</div>
-          <div className="ops-meta">Enlaces listados</div>
+          <div className="ops-meta">En la lista de abajo</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Mes activo</div>
           <div className="ops-value ops-value-sm">{state.activeMonth?.label || "—"}</div>
-          <div className="ops-meta">Deep links de semana</div>
+          <div className="ops-meta">Los atajos de semana abren este mes</div>
         </article>
       </section>
 
@@ -129,7 +129,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
       <section className="workspace-settings panel" aria-labelledby="workspace-settings-heading">
         <h2 id="workspace-settings-heading">Distribución del espacio</h2>
         <div className="workspace-setting-row">
-          <label htmlFor="workspace-width">Ancho del workspace</label>
+          <label htmlFor="workspace-width">Ancho del área de trabajo</label>
           <select id="workspace-width" value={uiPrefs?.workspaceWidth || "fluid"} disabled={!canEditPalette}
             onChange={event => onUiPrefsChange({ ...uiPrefs, workspaceWidth: event.target.value })}>
             <option value="fluid">Ancho adaptable</option>
@@ -149,7 +149,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
           <div>
             <h2 id="apariencia-heading">Apariencia / Colores</h2>
             <p className="hint">
-              Paletas con nombre y ajuste de tokens. Se aplica a todo el panel (CSS) y queda en este navegador.
+              Elige una paleta o ajusta cada color. Cambia todo el panel y se queda en este navegador.
             </p>
           </div>
           {canEditPalette ? (
@@ -238,8 +238,8 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
 
       <h2>Conexiones</h2>
       <p className="hint">
-        Catálogo completo de saltos entre páginas. El panel lateral muestra las conexiones de la página
-        actual; aquí está la lista entera (también en ⌘/Ctrl+K).
+        Todos los atajos entre páginas. El panel lateral muestra solo los de la página donde estás;
+        aquí está la lista completa. También puedes buscarlos con ⌘/Ctrl+K.
       </p>
 
       <div className="conexiones-board" role="list">
