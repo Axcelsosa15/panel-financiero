@@ -5,6 +5,7 @@
 
 const STRATEGIES = new Set(["Avalancha", "Bola de nieve"]);
 
+import { validatePlan } from "./installments.js";
 function fail(message) {
   const error = new Error(message);
   error.status = 400;
@@ -87,6 +88,7 @@ export function normalizeImportModel(raw) {
       currentBalance: item.currentBalance ?? null,
       apr: item.apr ?? null,
       minPayment: item.minPayment ?? null,
+      plan: validatePlan(item.plan, item.minPayment, fail),
       dueDay: item.dueDay ?? null,
       status: item.status ?? null,
       notes: item.notes ?? null,
@@ -108,6 +110,7 @@ export function normalizeImportModel(raw) {
       id: requireId(item.id, index + 1),
       group: String(item.group || ""),
       name: String(item.name || "").trim(),
+      plan: validatePlan(item.plan, item.monthlyAmount, fail),
       monthlyAmount: item.monthlyAmount ?? null,
       dueDay: item.dueDay ?? null,
       week: item.week == null || item.week === "" ? null : Number(item.week),

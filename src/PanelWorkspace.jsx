@@ -15,6 +15,7 @@ export default function PanelWorkspace({ page, title = "Distribución de paneles
   const specs = descriptors.map(({ props }) => ({ id: props.id, span: props.span, start: props.start, minSpan: props.minSpan ?? 4 }));
   const byId = new Map(descriptors.map(child => [child.props.id, child.props]));
   const [layout, setLayout] = useState(() => loadPanelLayout(page, specs, undefined, legacyKey));
+  const [previousLayout,setPreviousLayout] = useState(null);
   const [editing, setEditing] = useState(false);
   const [target, setTarget] = useState(null);
   const [announcement, setAnnouncement] = useState("");
@@ -27,6 +28,7 @@ export default function PanelWorkspace({ page, title = "Distribución de paneles
   const visibleIndex = new Map(visible.map((item, i) => [item.id, i]));
 
   function update(transform, message) {
+    setPreviousLayout(current);
     setLayout(previous => savePanelLayout(page, specs, transform(normalizePanelLayout(specs, previous))));
     if (message) setAnnouncement(message);
   }
@@ -81,6 +83,19 @@ export default function PanelWorkspace({ page, title = "Distribución de paneles
       <div className="pw-toolbar">
         <div className="pw-label">{title}</div>
         <div className="pw-actions">
+          {visible.length>1 && <select className="edit pw-jump" value="" aria-label="Ir a panel" onChange={event=>{
+            const panel = Array.from(grid.current.children).find(node=>node.dataset.panel===event.target.value);
+            panel?.focus({preventScroll:true});
+            panel?.scrollIntoView({block:"start"});
+          }}>
+            <option value="">Ir a panel…</option>
+            {visible.map(({id})=><option key={id} value={id}>{byId.get(id).label}</option>)}
+          </select>}
+          {editing && <>
+            <button type="button" className="ghost" onClick={()=>update(rows=>rows.map(row=>({...row,start:0,span:12,minHeight:0})),"Una columna.")}>Una columna</button>
+            <button type="button" className="ghost" onClick={()=>update(rows=>rows.map(row=>({...row,start:0,span:Math.max(6,byId.get(row.id).minSpan||4),minHeight:0})),"Dos columnas donde haya espacio.")}>Dos columnas</button>
+            <button type="button" className="ghost" disabled={!previousLayout} onClick={()=>{update(()=>previousLayout,"Último cambio revertido.");setPreviousLayout(null);}}>Deshacer diseño</button>
+          </>}
           {editing && <button type="button" className="ghost" onClick={() => update(() => normalizePanelLayout(specs, null), "Distribución restaurada.")}>Restaurar layout</button>}
           <button type="button" className="workspace-button" aria-expanded={editing} aria-controls={controlsId} onClick={() => { setEditing(value => !value); stopDrag(); }}>
             {editing ? "Listo" : "Personalizar layout"}
@@ -98,7 +113,7 @@ export default function PanelWorkspace({ page, title = "Distribución de paneles
           const minSpan = descriptor.minSpan ?? 4;
           const heightOptions = steps.includes(item.minHeight) ? steps : [...steps, item.minHeight].sort((a,b)=>a-b);
           return (
-            <section className={`pw-panel${editing ? " is-configuring" : ""}${item.minHeight ? " has-min-height" : ""}${target === item.id ? " is-drop-target" : ""}`}
+            <section tabIndex={-1} className={`pw-panel${editing ? " is-configuring" : ""}${item.minHeight ? " has-min-height" : ""}${target === item.id ? " is-drop-target" : ""}`}
               aria-label={descriptor.label} key={item.id} data-panel={item.id} data-span={item.span} data-start={item.start} data-min-height={item.minHeight}
               style={{
                 "--pw-span": item.span, "--pw-start": item.start || "auto",

@@ -1,3 +1,4 @@
+import { validatePlan } from "./installments.js";
 import express from "express";
 import fs from "node:fs";
 import path from "node:path";
@@ -239,11 +240,11 @@ app.patch("/api/debts/:id", (req, res) => {
     if (renameFrom) renameUses(renameFrom, next.name);
     db.prepare(`UPDATE debt SET name=?, debt_type=?, original_balance=?, current_balance=?, apr=?, min_payment=?, due_day=?,
       status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?,
-      overdue_override=?
+      overdue_override=?, plan=?
       WHERE id=?`).run(
       next.name, next.debt_type, next.original_balance, next.current_balance, next.apr, next.min_payment, next.due_day,
       next.status, next.notes, next.in_collection, next.collector, next.collection_date, next.settlement_offer,
-      next.settlement_deadline, next.decision, next.overdue_override, id,
+      next.settlement_deadline, next.decision, next.overdue_override, JSON.stringify(validatePlan("plan" in body ? body.plan : JSON.parse(debt.plan), next.min_payment, fail)), id,
     );
   });
   sendState(req, res);
@@ -320,8 +321,9 @@ app.post("/api/budget", (req, res) => {
     if (findDuplicateBudgetLine(existing, { name, group, week })) fail(budgetDuplicateMessage());
   }
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM budget_line WHERE household_id = ? AND grp = ?").get(HOUSEHOLD_ID, group).n;
-  db.prepare("INSERT INTO budget_line (household_id, grp, name, monthly_amount, due_day, week, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+  db.prepare("INSERT INTO budget_line (household_id, grp, name, monthly_amount, due_day, week, sort_order, plan) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
     HOUSEHOLD_ID, group, name, optionalNumber(body.monthlyAmount), group === "fijo" ? optionalDay(body.dueDay) : null, week, sort,
+    group === "fijo" ? JSON.stringify(validatePlan(body.plan, optionalNumber(body.monthlyAmount), fail)) : null,
   );
   sendState(req, res);
 });
@@ -348,7 +350,8 @@ app.patch("/api/budget/:id", (req, res) => {
       fail(budgetDuplicateMessage());
     }
   }
-  db.prepare("UPDATE budget_line SET name = ?, monthly_amount = ?, due_day = ?, week = ? WHERE id = ?").run(name, amount, due, week, id);
+  db.prepare("UPDATE budget_line SET name = ?, monthly_amount = ?, due_day = ?, week = ?, plan = ? WHERE id = ?").run(name, amount, due, week,
+    JSON.stringify(validatePlan("plan" in body ? body.plan : JSON.parse(line.plan), amount, fail)), id);
   sendState(req, res);
 });
 

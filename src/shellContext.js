@@ -1,4 +1,4 @@
-import { moneyWhole } from "./format.js";
+import { money, moneyWhole } from "./format.js";
 import { activeNavLabel } from "./navGroups.js";
 
 /** Route groups for context-aware shell strip. */
@@ -60,14 +60,14 @@ export function shellStripStats(route, state) {
   if (group === "herramientas") {
     return [
       { id: "month", label: "Mes en uso", value: month, hint: "Activo" },
-      { id: "due", label: "Por pagar 15d", value: moneyWhole(dash.due15, true), hint: `${dash.due15Count || 0} pago(s)` },
+      { id: "due", label: "Por pagar 15d", value: money(dash.due15, { dashZero: true }), hint: `${dash.due15Count || 0} pago(s)` },
       { id: "free", label: "Libre de deudas", value: dash.freeLabel || "—", hint: "Simulador" },
     ];
   }
 
   return [
     { id: "flow", label: "Flujo neto", value: moneyWhole(dash.flow, true), hint: month },
-    { id: "due", label: "Por pagar 15d", value: moneyWhole(dash.due15, true), hint: `${dash.due15Count || 0} pago(s)` },
+    { id: "due", label: "Por pagar 15d", value: money(dash.due15, { dashZero: true }), hint: `${dash.due15Count || 0} pago(s)` },
     { id: "debt", label: "Deuda total", value: moneyWhole(dash.totalBalance), hint: "Saldo" },
   ];
 }

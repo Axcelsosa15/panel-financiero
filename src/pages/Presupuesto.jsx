@@ -1,3 +1,4 @@
+import { PlanButton } from "../PaymentPlan";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useEffect, useState } from "react";
 import { api } from "../api";
@@ -202,7 +203,7 @@ function Lines({ group, lines, week, state, save }) {
                   />
                 </td>
                 <td><Edit kind="number" label={amountLabel} value={line.monthlyAmount} onSave={(value) => save(() => api.patchBudget(line.id, { monthlyAmount: value }))} /></td>
-                {group === "fijo" ? <td><Edit kind="number" label="Día de pago" value={line.dueDay} onSave={(value) => save(() => api.patchBudget(line.id, { dueDay: value }))} /></td> : null}
+                {group === "fijo" ? <td><Edit kind="number" label="Día de pago" value={line.dueDay} onSave={(value) => save(() => api.patchBudget(line.id, { dueDay: value }))} /><PlanButton item={line} source="fijo" today={state.today} save={save} /></td> : null}
                 <td className="num">{money(line.spent)}</td>
                 <td className="num">{line.difference == null ? "—" : money(line.difference)}</td>
                 <td className="num">{line.used == null ? "—" : pct(line.used, 0)}</td>
