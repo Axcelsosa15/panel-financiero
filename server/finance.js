@@ -348,7 +348,8 @@ function buildAccounts(model, txns) {
         balance,
       };
     });
-  const withoutAccount = txns.filter((txn) => !isTransfer(txn) && !isBlank(txn.amount) && txn.accountId == null).length;
+  const knownAccountIds = new Set(rows.map(row => row.id));
+  const withoutAccount = txns.filter((txn) => !isTransfer(txn) && !isBlank(txn.amount) && !knownAccountIds.has(txn.accountId)).length;
   // Líquido = todo excepto tarjeta (la tarjeta es deuda/crédito, no cash).
   const liquidRows = rows.filter((row) => !isCardAccount(row));
   return {

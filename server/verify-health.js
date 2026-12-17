@@ -65,6 +65,15 @@ assert.equal(audit.find((x) => x.label.includes("futuros")).count, 2);
 assert.equal(audit.find((x) => x.label.includes("sin fecha")).count, 1);
 assert.equal(audit.find((x) => x.label.includes("sin cuenta")).count, 1);
 assert.equal(emergencyPlan(dirty, input, plan, 4).missing, null);
+// A movement lacking an account can duplicate one that is already assigned.
+model.txns.push({ ...t, id: 4, accountId: null });
+const mixed = compute(model, today);
+assert.equal(auditPanel(mixed).find(x => x.label.includes("duplicados")).count, 2);
+assert.equal(auditPanel(mixed).find(x => x.label.includes("sin cuenta")).count, 2);
+assert.equal(mixed.accounts.withoutAccount, 2);
+const orphaned = compute({ ...model, txns: [...model.txns, { ...t, id: 5, accountId: 999, date: "2026-12-24" }] }, today);
+assert.equal(orphaned.accounts.withoutAccount, 3);
+assert.equal(auditPanel(orphaned).find(x => x.label.includes("sin cuenta")).count, 3);
 const server = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
   server: { middlewareMode: true, hmr: false },
@@ -74,6 +83,15 @@ try {
   const { Emergency, Audit } = await server.ssrLoadModule("/src/FinancialHealth.jsx");
   assert.match(renderToString(createElement(Emergency, { state, input, plan, weeks: 4 })), /25\/12\/2026/);
   assert.match(renderToString(createElement(Audit, { state: dirty })), /duplicados/);
+  const { Review } = await server.ssrLoadModule("/src/Review.jsx");
+  const review = renderToString(createElement(Review, { state: mixed, anchor: "duplicados", save: () => {} }));
+  assert.match(review, /Pares similares \(2\)/);
+  assert.match(review, /Coincidencia con cuenta por resolver/);
+  assert.match(review, /Asignar cuenta a 4/);
+  assert.match(review, /Editar #4/);
+  const unassigned = renderToString(createElement(Review, { state: mixed, anchor: "sin-cuenta", save: () => {} }));
+  assert.match(unassigned, /Sin cuenta \(2\)/);
+  assert.match(unassigned, /Comparar coincidencia antes de asignar/);
 } finally {
   await server.close();
 }
