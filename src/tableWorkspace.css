@@ -73,7 +73,7 @@
 @media (prefers-reduced-motion: reduce) { .tw-workspace * { scroll-behavior: auto; } }
 
 /* Actual monthly transaction editor: visible labels, aligned controls, safe wrap. */
-.mes-tower .txn-workspace {
+.mes-tower .txn.txn-workspace.has-select {
   display: grid;
   grid-template-columns: 28px repeat(11,minmax(0,1fr));
   align-items: end;
@@ -85,7 +85,7 @@
   background: var(--surface);
   min-width: 0;
 }
-.mes-tower .txn-workspace:focus-within { border-color: var(--primary); background: var(--surface); }
+.mes-tower .txn.txn-workspace.has-select:focus-within { border-color: var(--primary); background: var(--surface); }
 .txn-workspace .txn-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .txn-workspace .txn-field-label { color: var(--muted); font-size: .76rem; font-weight: 650; }
 .txn-workspace .txn-field .edit, .txn-workspace .txn-field select.edit { width: 100%; min-width: 0; max-width: 100%; }
@@ -103,7 +103,7 @@
 .txn-workspace .txn-workspace-actions button { width: auto; }
 .txn-transfer .txn-field-notes { grid-column: 2 / 9; }
 @media (max-width: 1050px) {
-  .mes-tower .txn-workspace { grid-template-columns: 24px repeat(2,minmax(0,1fr)); gap: 8px; overflow: visible; }
+  .mes-tower .txn.txn-workspace.has-select { grid-template-columns: 24px repeat(2,minmax(0,1fr)); gap: 8px; overflow: visible; }
   .txn-workspace .txn-field-name { grid-column: 2 / 4; grid-row: 1; }
   .txn-workspace .txn-field-date { grid-column: 2; grid-row: 2; }
   .txn-workspace .txn-field-amount { grid-column: 3; grid-row: 2; }
@@ -122,3 +122,5 @@
 .tw-toolbar-fields .edit { background: var(--surface); color: var(--text-primary); border-color: var(--border); }
 .tw-config-list { max-height: min(52vh, 400px); overflow-y: auto; scrollbar-width: thin; padding-right: 4px; }
 .tw-config-row:last-child { border-bottom: 0; }
+
+.mes-tower .ledger-search { background: var(--surface); color: var(--text-primary); border-color: var(--border); }
