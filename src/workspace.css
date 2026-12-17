@@ -256,6 +256,8 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   .shell-context { flex-wrap: wrap; }
   .shell-today { width: auto; margin: 0; }
   .nav-toggle { min-height: 44px; position: sticky; top: var(--shell-offset); z-index: 39; }
+  .app-main [id], .wrap.shell-collapsed #transferencia, .wrap.shell-collapsed #ahorros, .wrap.shell-collapsed #posiciones { scroll-margin-top: calc(var(--shell-offset) + 56px); }
+  .app-main .week h3 { top: calc(var(--shell-offset) + 48px); }
   .tower-head { gap: 10px; margin-bottom: 12px; padding-bottom: 12px; }
   .tower-head h1, h1 { font-size: 1.65rem; }
   .panorama-header-actions { width: 100%; }
