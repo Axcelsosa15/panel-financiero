@@ -143,6 +143,11 @@ export default function App() {
     reload().catch((loadError) => setError(loadError.message));
   }, [reload]);
 
+  // New pages start at the top; section links retain their own anchor behavior.
+  useEffect(() => {
+    if (!anchor) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [route, anchor]);
+
   // Defer section scroll until the data-backed page has rendered (not the loading placeholder).
   // Also covers same-page hash changes once state is already loaded.
   useEffect(() => {
@@ -199,7 +204,10 @@ export default function App() {
     setQuickAddOpen(true);
   }, []);
 
-  const closeQuickAdd = useCallback(() => setQuickAddOpen(false), []);
+  const closeQuickAdd = useCallback(() => {
+    setQuickAddOpen(false);
+    window.requestAnimationFrame(() => document.querySelector(".quick-add-header")?.focus({ preventScroll: true }));
+  }, []);
 
   const applyUiPrefs = useCallback((next) => {
     const saved = saveUiPrefs(next);
@@ -291,6 +299,7 @@ export default function App() {
   const sideCollapsed = Boolean(uiPrefs.sideCollapsed);
   const wrapClass = [
     "wrap",
+    uiPrefs.workspaceWidth === "focused" ? "workspace-focused" : "workspace-fluid",
     editMode ? "is-editing" : "",
     density === "compact" ? "density-compact" : "",
     shellCollapsed ? "shell-collapsed" : "",
@@ -301,7 +310,7 @@ export default function App() {
 
   const Page = pageFor(route);
   return (
-    <div className={wrapClass}>
+    <div className={wrapClass} style={{ "--workspace-nav-width": uiPrefs.navWidth + "px" }}>
       <TopShell
         route={route}
         state={state}
@@ -312,6 +321,8 @@ export default function App() {
         onOpenPalette={openPalette}
         onToggleDensity={() => applyDensity(toggleDensity(uiPrefs))}
         onToggleShell={flipShell}
+        quickAddOpen={quickAddOpen}
+        onToggleQuickAdd={quickAddOpen ? closeQuickAdd : openQuickAdd}
         onToggleEdit={() => {
           setEditMode((on) => !on);
           if (!editMode) openDrawer();
@@ -378,7 +389,6 @@ export default function App() {
       {state ? (
         <QuickAddFab
           open={quickAddOpen}
-          onOpen={openQuickAdd}
           onClose={closeQuickAdd}
           state={state}
           save={save}

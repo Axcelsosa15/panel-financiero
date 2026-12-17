@@ -25,7 +25,9 @@ export function normalizeUiPrefs(raw) {
   const sideCollapsed = Boolean(raw?.sideCollapsed);
   const paletteId = isKnownPaletteId(raw?.paletteId) ? raw.paletteId : DEFAULT_PALETTE_ID;
   const paletteTokens = normalizePaletteTokens(raw?.paletteTokens);
-  return { density, shellCollapsed, sideCollapsed, paletteId, paletteTokens };
+  const workspaceWidth = raw?.workspaceWidth === "focused" ? "focused" : "fluid";
+  const navWidth = Number.isFinite(raw?.navWidth) ? Math.max(200, Math.min(320, Math.round(raw.navWidth))) : 232;
+  return { density, shellCollapsed, sideCollapsed, paletteId, paletteTokens, workspaceWidth, navWidth };
 }
 
 export function loadUiPrefs(storage = globalThis.localStorage) {
