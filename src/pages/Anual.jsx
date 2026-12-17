@@ -1,3 +1,4 @@
+import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { money, pct } from "../format";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
@@ -23,6 +24,8 @@ export default function Anual({ state }) {
         </p>
       </header>
 
+      <PanelWorkspace page="anual" title="Distribución de paneles">
+        <WorkspacePanel id="metrics" label="Indicadores anuales" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores anuales">
         <article className="ops-cell">
           <div className="ops-label">Ingreso YTD</div>
@@ -63,7 +66,8 @@ export default function Anual({ state }) {
         <span className="traffic-chip">Pendiente {annual.slope == null ? "—" : money(annual.slope)}</span>
         <span className="traffic-chip">Historial {annual.history.length}</span>
       </section>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="months" label="Plan anual" minSpan={6}>
       <div className="table-wrap">
         <table>
           <thead>
@@ -110,7 +114,8 @@ export default function Anual({ state }) {
           </tbody>
         </table>
       </div>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="flow" label="Ingreso y flujo" minSpan={6}>
       <h2>Ingreso y flujo</h2>
       <div className="chart-card">
         <LineChart
@@ -120,7 +125,8 @@ export default function Anual({ state }) {
         />
         <Legend series={series} />
       </div>
-
+        </WorkspacePanel>
+        <WorkspacePanel id="history" label="Historial" minSpan={6}>
       <h2>Historial</h2>
       <p className="hint">Fuera del plan · pagos sí suman</p>
       <div className="table-wrap">
@@ -140,6 +146,8 @@ export default function Anual({ state }) {
           </tbody>
         </table>
       </div>
+        </WorkspacePanel>
+      </PanelWorkspace>
     </main>
   );
 }
