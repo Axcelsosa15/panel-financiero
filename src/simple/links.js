@@ -25,6 +25,15 @@ export function toSimplePath(legacyPath) {
   return null;
 }
 
+/**
+ * Enlace del panel clásico al diseño nuevo: la misma página si tiene pestaña
+ * ("/proximos" → "#/metas/proximos"), y si no, el inicio del diseño nuevo.
+ */
+export function newDesignHref(route) {
+  const path = (route || "/").split("#")[0];
+  return `#${toSimplePath(path) || "/hoy"}`;
+}
+
 /** "#/deudas" → "#/plan/pasivos"; "#/equity#ahorros" → "#/patrimonio/capital#ahorros". Sin pestaña: igual. */
 export function toSimpleHref(href) {
   if (typeof href !== "string" || !href.startsWith("#/")) return href;

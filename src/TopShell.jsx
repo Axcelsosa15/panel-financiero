@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fecha } from "./format";
 import { shellContext, shellStripStats } from "./shellContext";
+import { newDesignHref } from "./simple/links.js";
 
 export default function TopShell({
   route,
@@ -151,6 +152,11 @@ export default function TopShell({
             <span className="shell-today">{loadFailed ? "Sin cargar" : "Cargando…"}</span>
           )}
           {busy ? <span className="busy"> · Guardando…</span> : null}
+          {/* El panel clásico se queda igual; este enlace lleva a la misma
+              página en el diseño nuevo (o al inicio si no tiene pestaña). */}
+          <a className="shell-new-design" href={newDesignHref(route)}>
+            Ir al diseño nuevo →
+          </a>
         </p>
 
       {!shellCollapsed && stats.length ? (
