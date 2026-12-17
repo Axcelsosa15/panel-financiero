@@ -20,3 +20,21 @@ jobs:
       - run: npm test
       - run: npm run test:client
       - run: npm run build:pages
+      - name: Install pinned browser test runner
+        run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.52.0
+      - run: npx playwright install chromium
+      - name: Verify desktop and mobile workspace
+        run: |
+          VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview.log 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null; then break; fi
+            sleep 1
+          done
+          node server/verify-workspace-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: workspace-screenshots
+          path: qa-screenshots/
+          if-no-files-found: warn
+          retention-days: 7
