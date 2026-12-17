@@ -3,28 +3,28 @@
    * Tower ops palette — cool slate surfaces + teal signal.
    * Light, readable, sparse. Not purple, not cream/terracotta, not broadsheet.
    */
-  --background: #F0F4F5;
+  --background: #F5F7FA;
   --surface: #FFFFFF;
-  --surface-secondary: #E6EEF0;
-  --border: #C9D6DB;
-  --text-primary: #0F1C24;
-  --text-secondary: #4A5D68;
+  --surface-secondary: #EDF1F5;
+  --border: #D7DEE6;
+  --text-primary: #172436;
+  --text-secondary: #526174;
   --primary: #0F766E;
   --primary-hover: #0D5F59;
-  --primary-subtle: #E6F5F3;
+  --primary-subtle: #E9F5F1;
   --positive: #047857;
   --positive-bg: #ECFDF5;
   --negative: #B42318;
   --negative-bg: #FEF3F2;
   --warning: #A16207;
   --warning-bg: #FFFBEB;
-  --editable: #FEF3C7;
+  --editable: #FFF7E0;
   --editable-text: #422006;
   --editable-border: #B45309;
   /* Chart / secondary accent (cyan signal, distinct from primary teal) */
   --accent: #155E75;
   --savings: #0891B2;
-  --ink-rgb: 15, 28, 36;
+  --ink-rgb: 23, 36, 54;
   --primary-rgb: 15, 118, 110;
 
   /* Legacy aliases → semantic tokens */
@@ -3502,3 +3502,4 @@ kbd.kbd {
   }
   * { transition: none !important; }
 }
+

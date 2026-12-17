@@ -5,6 +5,8 @@ import {
   DEFAULT_PALETTE_ID,
   KEY_TOKEN_FIELDS,
   KEY_TOKEN_LABELS,
+  getPaletteById,
+  paletteContrastIssues,
   pickKeyTokens,
   resolvePaletteTokens,
 } from "../colorPalettes";
@@ -25,6 +27,7 @@ export default function Ajustes({ state, uiPrefs, onUiPrefsChange }) {
     [resolved.tokens],
   );
 
+  const contrastIssues = useMemo(() => paletteContrastIssues(resolved.tokens), [resolved.tokens]);
   const canEditPalette = typeof onUiPrefsChange === "function";
 
   function selectPalette(id) {
@@ -34,11 +37,14 @@ export default function Ajustes({ state, uiPrefs, onUiPrefsChange }) {
 
   function tweakToken(field, value) {
     if (!canEditPalette) return;
-    const next = { ...keyTokens, [field]: value };
+    const next = { ...(paletteTokens || {}) };
+    const normalized = value.toUpperCase();
+    if (normalized === getPaletteById(paletteId).tokens[field]) delete next[field];
+    else next[field] = normalized;
     onUiPrefsChange({
       ...(uiPrefs || {}),
       paletteId,
-      paletteTokens: next,
+      paletteTokens: Object.keys(next).length ? next : null,
     });
   }
 
@@ -107,7 +113,7 @@ export default function Ajustes({ state, uiPrefs, onUiPrefsChange }) {
           </div>
           {canEditPalette ? (
             <button type="button" className="ghost apariencia-reset" onClick={resetColors}>
-              Restablecer default
+              Restablecer colores
             </button>
           ) : null}
         </header>
@@ -150,6 +156,13 @@ export default function Ajustes({ state, uiPrefs, onUiPrefsChange }) {
           </p>
         ) : null}
 
+        {!!contrastIssues.length && (
+          <div className="palette-contrast-warning" role="status">
+            <strong>Contraste insuficiente</strong>
+            <p>Estos pares no alcanzan 4.5:1 para texto normal. Ajusta sus colores o restaura la paleta.</p>
+            <ul>{contrastIssues.map(issue => <li key={issue.label}>{issue.label}: {issue.ratio.toFixed(2)}:1</li>)}</ul>
+          </div>
+        )}
         <div className="token-tweak" aria-label="Ajustar tokens clave">
           {KEY_TOKEN_FIELDS.map((field) => (
             <label key={field} className="token-tweak-row">
@@ -220,3 +233,4 @@ function normalizeColorInput(hex) {
   if (typeof hex === "string" && /^#[0-9a-fA-F]{6}$/i.test(hex)) return hex.toLowerCase();
   return "#000000";
 }
+

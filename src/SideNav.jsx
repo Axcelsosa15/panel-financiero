@@ -1,5 +1,6 @@
 import { linkIsActive } from "./navGroups";
 import { railMark } from "./sidePanelMode";
+import NavIcon from "./NavIcon";
 
 /**
  * Secciones nav inside the side panel — browse + optional edit controls.
@@ -39,7 +40,7 @@ export default function SideNav({
                     aria-current={active ? "page" : undefined}
                     onClick={onNavigate}
                   >
-                    <span className="nav-link-rail" aria-hidden="true">{mark}</span>
+                    <NavIcon href={href} fallback={mark} />
                     <span className="nav-link-full">{label}</span>
                   </a>
                 );
@@ -57,7 +58,7 @@ export default function SideNav({
                     aria-current={active ? "page" : undefined}
                     onClick={onNavigate}
                   >
-                    <span className="nav-link-rail" aria-hidden="true">{mark}</span>
+                    <NavIcon href={href} fallback={mark} />
                     <span className="nav-link-full">{label}</span>
                   </a>
                   <div className="nav-edit-controls">
@@ -95,3 +96,4 @@ export default function SideNav({
     </nav>
   );
 }
+
