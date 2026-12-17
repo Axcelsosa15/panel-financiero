@@ -1,0 +1,35 @@
+.etapas-tower { display: grid; gap: var(--section-gap); }
+.etapas-tower .tower-head,.etapas-tower .ops-strip { margin: 0; }
+.etapas-focus { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, 220px); gap: 20px; align-items: center; padding: 22px; background: var(--primary-subtle); border: 1px solid var(--border); border-radius: var(--radius); }
+.etapas-focus h2,.etapas-week h2,.etapas-stage h2 { margin: 0; }
+.etapas-focus p { margin: 4px 0 12px; }
+.etapas-progress { display: grid; gap: 6px; color: var(--text-secondary); }
+.etapas-progress strong { font-size: 2rem; color: var(--primary); font-variant-numeric: tabular-nums; }
+.etapas-tower progress { width: 100%; height: 8px; accent-color: var(--primary); }
+.etapas-weeks { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; margin-top: 12px; }
+.etapas-week-card { display: grid; gap: 4px; border: 1px solid var(--border); background: var(--surface-secondary); border-radius: var(--radius-sm); padding: 12px; min-width: 0; }
+.etapas-week-card strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.etapas-week-card span { font-size: .82rem; color: var(--text-secondary); }
+.etapas-list { display: grid; gap: 12px; }
+.etapas-stage { margin: 0; padding: 16px; border-left: 3px solid var(--border); }
+.etapas-stage.etapas-current { border-left-color: var(--primary); }
+.etapas-stage.etapas-complete { border-left-color: var(--positive); }
+.etapas-stage-head { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: start; gap: 12px; }
+.etapas-stage-head h2 { font-size: 1.3rem; }
+.etapas-stage-head p { margin: 3px 0; color: var(--text-secondary); }
+.etapas-stage-index { font-weight: 700; color: var(--primary); padding: 5px 8px; background: var(--surface-secondary); border-radius: var(--radius-sm); }
+.etapas-stage-meter { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; margin: 10px 0; color: var(--text-secondary); font-size: .9rem; }
+.etapas-criteria { list-style: none; padding: 0; margin: 0; }
+.etapas-criteria li { display: grid; grid-template-columns: 90px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.etapas-tag { border-radius: 4px; font-size: .78rem; padding: 3px 5px; text-align: center; background: var(--surface-secondary); color: var(--text-secondary); }
+.etapas-tag-ok { background: var(--positive-bg); color: var(--positive); }
+.etapas-tag-pending { background: var(--warning-bg); color: var(--warning); }
+.etapas-stage-action { margin: 8px 0 0; color: var(--primary); }
+@media(max-width:700px) {
+  .etapas-focus { grid-template-columns: 1fr; padding: 16px; gap: 12px; }
+  .etapas-weeks { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .etapas-stage-head { grid-template-columns: auto minmax(0,1fr); }
+  .etapas-stage-head .traffic-chip { grid-column: 2; justify-self: start; }
+  .etapas-criteria li { grid-template-columns: minmax(0,1fr) auto; }
+  .etapas-criteria li .etapas-tag { grid-column: 1 / -1; justify-self: start; }
+}

@@ -77,7 +77,7 @@ const flujoDefault = defaultApplied.find((g) => g.id === "flujo");
 const patrimonioDefault = defaultApplied.find((g) => g.id === "patrimonio");
 const herramientasDefault = defaultApplied.find((g) => g.id === "herramientas");
 check("default flujo order", flujoDefault.links.map((l) => l.href), ["/", "/detalle", "/mes", "/presupuesto", "/proximos", "/anual", "/cheque"]);
-check("default patrimonio order", patrimonioDefault.links.map((l) => l.href), ["/cuentas", "/deudas", "/balance", "/equity", "/prop-firms"]);
+check("default patrimonio order", patrimonioDefault.links.map((l) => l.href), ["/cuentas", "/deudas", "/balance", "/equity", "/prop-firms", "/etapas"]);
 check("default herramientas order", herramientasDefault.links.map((l) => l.href), ["/ayuda", "/simulador", "/categorias", "/ajustes"]);
 
 if (failures.length) {

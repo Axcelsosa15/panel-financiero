@@ -31,6 +31,7 @@ export const NAV_GROUPS = [
       ["/balance", "Balance", "Ba"],
       ["/equity", "Capital", "Eq"],
       ["/prop-firms", "Fondeo", "Pf"],
+      ["/etapas", "Etapas", "Et"],
     ],
     notes: [],
   },

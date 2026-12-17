@@ -42,6 +42,7 @@ import Cuentas from "./pages/Cuentas";
 import PropFirms from "./pages/PropFirms";
 import Equity from "./pages/Equity";
 import Balance from "./pages/Balance";
+import Etapas from "./pages/Etapas";
 
 import { parseHashRoute } from "./hashRoute";
 
@@ -87,6 +88,7 @@ function useRoute() {
 
 function pageFor(route) {
   if (route === "/" || route === "") return Resumen;
+  if (route === "/etapas") return Etapas;
   if (route.startsWith("/balance")) return Balance;
   if (route.startsWith("/detalle")) return Detalle;
   if (/^\/mes\/\d+\/semana\/\d+/.test(route)) return Semana;

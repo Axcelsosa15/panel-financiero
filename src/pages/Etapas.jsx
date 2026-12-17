@@ -1,0 +1,80 @@
+import { money } from "../format";
+import { liquidCashToday } from "../paycheck.js";
+import { financialStages } from "../etapas.js";
+import "./etapas.css";
+
+const statusLabel = { complete: "Cumplida", current: "En curso", locked: "Siguiente" };
+const criterionLabel = { ok: "Cumple", pending: "Pendiente", unknown: "Sin datos" };
+const displayMoney = (n) => n == null ? "—" : money(n);
+const shortDate = (s) => s.slice(5).split("-").reverse().join("/");
+
+export default function Etapas({ state }) {
+  const cashRaw = liquidCashToday(state);
+  const cash = cashRaw === "" ? null : Number(cashRaw);
+  const plan = financialStages(state, Number.isFinite(cash) ? cash : null);
+  const current = plan.current;
+  return (
+    <main className="tower etapas-tower">
+      <header className="tower-head">
+        <div><p className="tower-eyebrow">Patrimonio</p><h1>Plan financiero</h1></div>
+        <p className="sub tower-brief">Revisión semanal · viernes a jueves</p>
+      </header>
+      <section className="etapas-focus" aria-label="Etapa actual">
+        <div>
+          <p className="ops-label">Etapa actual</p>
+          <h2>{current?.name || "Crecimiento continuo"}</h2>
+          <p>{current?.action || "Mantén los criterios y revisa tus objetivos periódicamente."}</p>
+          <a className="button" href={current?.href || "#/equity"}>{current ? "Abrir próxima acción" : "Revisar capital"}</a>
+        </div>
+        <div className="etapas-progress">
+          <strong>{plan.complete} / {plan.stages.length}</strong>
+          <progress max={plan.stages.length} value={plan.complete} aria-label="Etapas cumplidas" />
+          <span>Etapas cumplidas</span>
+        </div>
+      </section>
+      <section className="ops-strip ops-strip-compact" aria-label="Indicadores del plan">
+        <article className="ops-cell"><div className="ops-label">Pasivos</div><div className="ops-value">{displayMoney(plan.total)}</div><a href="#/deudas">Actualizar saldos</a></article>
+        <article className="ops-cell"><div className="ops-label">Fondo de emergencia</div><div className="ops-value">{displayMoney(plan.reserve)}</div><a href="#/detalle">Actualizar fondo</a></article>
+        <article className="ops-cell"><div className="ops-label">Cobertura</div><div className="ops-value">{plan.reserveWeeks == null ? "—" : plan.reserveWeeks.toFixed(1)}</div><div className="ops-meta">Semanas de gasto registrado</div></article>
+        <article className="ops-cell"><div className="ops-label">Semanas sin déficit</div><div className="ops-value">{plan.positive}/4</div><div className="ops-meta">{plan.recorded}/4 con ingreso</div></article>
+      </section>
+      <section aria-labelledby="etapas-week-heading" className="panel etapas-week">
+        <h2 id="etapas-week-heading">Últimas 4 semanas cerradas</h2>
+        <div className="etapas-weeks">
+          {plan.weeks.map(w => (
+            <article key={w.start} className="etapas-week-card">
+              <div className="ops-label">{shortDate(w.start)} – {shortDate(w.end)}</div>
+              <strong className={!w.hasIncome ? "" : w.flow < 0 ? "warn-text" : "ok-text"}>{w.count ? money(w.flow) : "—"}</strong>
+              <span>{w.hasIncome ? "Ingreso " + money(w.income) : "Sin ingreso registrado"}</span>
+              <span>{w.count ? "Salidas " + money(w.out) : "Sin movimientos"}</span>
+            </article>
+          ))}
+        </div>
+        <p className="hint">Flujo = ingresos − gastos − pagos de deuda − ahorro. No incluye transferencias ni fechas futuras.</p>
+      </section>
+      <section aria-label="Etapas del plan" className="etapas-list">
+        {plan.stages.map((stage, i) => (
+          <article key={stage.name} className={"etapas-stage panel etapas-" + stage.status}>
+            <div className="etapas-stage-head">
+              <div className="etapas-stage-index" aria-hidden="true">{String(i + 1).padStart(2, "0")}</div>
+              <div><h2>{stage.name}</h2><p>{stage.description}</p></div>
+              <span className={"traffic-chip " + (stage.status === "complete" ? "traffic-ok" : stage.status === "current" ? "traffic-warning" : "")}>{statusLabel[stage.status]}</span>
+            </div>
+            <div className="etapas-stage-meter"><progress max={stage.criteria.length} value={stage.done} aria-label={"Criterios de " + stage.name} /><span>{stage.done}/{stage.criteria.length}</span></div>
+            <ul className="etapas-criteria">
+              {stage.criteria.map(c => (
+                <li key={c.label}>
+                  <span className={"etapas-tag etapas-tag-" + c.result}>{criterionLabel[c.result]}</span>
+                  <div><strong>{c.label}</strong><div className="ops-meta">{c.detail}</div></div>
+                  <a href={c.href} aria-label={"Revisar: " + c.label}>Revisar</a>
+                </li>
+              ))}
+            </ul>
+            {stage.status === "current" && <p className="etapas-stage-action">{stage.action} <a href={stage.href}>Abrir</a></p>}
+          </article>
+        ))}
+      </section>
+      <p className="hint">Progreso orientativo según registros del panel. Revisa que todos los ingresos, gastos, pasivos y saldos estén conciliados. Las etapas se recalculan y pueden retroceder; no se ejecutan pagos. Las metas de 1 y 13 semanas son criterios iniciales del plan.</p>
+    </main>
+  );
+}

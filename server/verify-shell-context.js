@@ -12,6 +12,7 @@ function check(name, actual, expected) {
 
 check("group flujo resumen", shellGroup("/"), "flujo");
 check("group flujo mes", shellGroup("/mes/3/semana/1"), "flujo");
+check("group patrimonio etapas", shellGroup("/etapas"), "patrimonio");
 check("group patrimonio balance", shellGroup("/balance"), "patrimonio");
 check("group patrimonio equity", shellGroup("/equity"), "patrimonio");
 check("group patrimonio deudas", shellGroup("/deudas"), "patrimonio");
