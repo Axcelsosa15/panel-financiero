@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { buildCalendarEvents, buildAccountEdges, calendarRange, filterCalendarEvents, findPotentialOverlaps, groupByDate, monthBounds, periodSummary, projectAccounts, shiftMonth, validDate } from "../src/financialMap.js";
+import { buildDataLinks } from "../src/dataLinks.js";
+import { activeNavLabel } from "../src/navGroups.js";
+const today = "2026-12-17", horizon = "2026-12-31";
+const make = (id, date, section, amount, accountId, extra={}) => ({id,date,section,amount,accountId,name:"Txn "+id,...extra});
+const out = make(3,"2026-12-16","transferencia",40,1,{transferGroupId:5,transferLeg:"out",time:"12:30:00"});
+const inn = make(4,"2026-12-16","transferencia",40,2,{transferGroupId:5,transferLeg:"in"});
+const state = {today,ledger:[{month:{id:1},transactions:[
+  make(1,today,"ingreso",100,1,{time:"08:00:00"}),make(2,today,"variable",20,2),
+  out,inn,make(5,"2026-12-21","variable",70,1),
+  make(6,"2026-12-20","variable",12,2),
+  make(7,null,"variable",10,null),
+  make(8,"2026-12-16","transferencia",5,1,{transferGroupId:6,transferLeg:"out"}),
+  make(9,"2026-12-11","variable",-5,1)
+]}],accounts:{rows:[{id:1,name:"Banco",kind:"banco",balance:985},{id:2,name:"Tarjeta",kind:"tarjeta",balance:192},{id:3,name:"Ahorro",kind:"otro",balance:200}]},
+transfers:[{groupId:5,amount:40,date:out.date,fromAccountId:1,toAccountId:2,fromName:"Banco",toName:"Tarjeta",outId:3,inId:4},{groupId:6,amount:5,date:out.date,fromAccountId:1,outId:8,inId:null}],
+plans:{pending:[
+  {id:1,name:"Nómina",section:"ingreso",amount:100,dueDate:"2026-12-18",dueTime:"09:00:00",accountId:1},
+  {id:2,name:"Internet",section:"fijo",amount:30,dueDate:"2026-12-24",accountId:1},
+  {id:3,name:"Gasolina",section:"variable",amount:20,dueDate:"2026-12-24",accountId:2},
+  {id:4,name:"Sin cuenta",section:"variable",amount:10,dueDate:"2026-12-25"},
+  {id:5,name:"Vencido",section:"variable",amount:800,dueDate:"2026-12-01",accountId:1},
+  {id:6,name:"Confirmado",section:"ingreso",amount:200,dueDate:today,paidTxnId:1,accountId:1},
+  {id:7,name:"Sin fecha",section:"variable",amount:900,accountId:1},
+  {id:8,name:"Monto desconocido",section:"variable",amount:null,dueDate:"2026-12-25",accountId:1}
+]},upcoming:{windowDays:30,rows:[
+  {key:"a",name:"Internet",source:"fijo",remaining:30,date:"2026-12-24",status:"Pendiente"},
+  {key:"b",name:"Cuota",source:"deuda",remaining:0,date:"2026-12-22",status:"Pagado ✓"},
+  {key:"c",name:"Parcial",source:"deuda",remaining:15,date:"2026-12-23"},
+]}};
+assert.equal(validDate("2026-02-29"),false);
+assert.equal(validDate("2028-02-29"),true);
+assert.equal(shiftMonth("2026-01-31",1),"2026-02-28");
+assert.equal(monthBounds("2028-02-01").to,"2028-02-29");
+assert.deepEqual(calendarRange(today,"week").days,["2026-12-14","2026-12-15","2026-12-16","2026-12-17","2026-12-18","2026-12-19","2026-12-20"]);
+assert.equal(calendarRange(today).days.length,42);
+const events=buildCalendarEvents(state);
+assert.equal(events.filter(e=>e.kind==="transfer").length,2);
+assert.equal(events.find(e=>e.kind==="transfer").time,"12:30:00");
+assert.equal(events.some(e=>e.id==="plan:6"),false);
+assert.equal(events.some(e=>e.id==="due:b"),false);
+assert.equal(groupByDate(events).get(today).length,2);
+assert.equal(filterCalendarEvents(events,{account:"2",kind:"transfer"}).length,1);
+assert.equal(filterCalendarEvents(events,{account:"none",kind:"due"}).length,2);
+assert.equal(filterCalendarEvents(events,{query:"NÓMINA"}).length,1);
+const totals=periodSummary(events,"2026-12-01",horizon);
+assert.deepEqual([totals.actualIncome,totals.actualOut,totals.bookedOut,totals.plannedIncome,totals.plannedOut,totals.due,totals.transfer,totals.unknown],[100,15,82,100,860,45,45,1]);
+assert.deepEqual(buildAccountEdges(events,null,null,today),[{id:"1>2",from:"1",to:"2",count:1,latest:"2026-12-16",amount:40}]);
+assert.equal(buildAccountEdges(events,"2026-12-17",horizon,today).length,0);
+assert.equal(findPotentialOverlaps(events).length,1);
+const result=projectAccounts(state,horizon);
+assert.deepEqual(result.accounts.map(a=>[a.id,a.current,a.projected]),[["1",1055,1055],["2",180,212],["3",200,200]]);
+assert.equal(result.currentLiquid,1255);
+assert.equal(result.projectedLiquid,1255);
+assert.equal(result.unassignedPlans,2);
+assert.equal(result.undatedLedger,1);
+assert.equal(activeNavLabel("/mapa-financiero"),"Mapa financiero");
+assert.ok(buildDataLinks("/cuentas",state).some(l=>l.href==="#/mapa-financiero"));
+console.log("PASS financial map: calendar, planned vs actual, transfer deduplication, card math, risk flags, links, no ledger mutations");

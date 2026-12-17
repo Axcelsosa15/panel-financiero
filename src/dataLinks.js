@@ -59,6 +59,14 @@ export function buildDataLinks(route, state) {
   const onAnual = path.startsWith("/anual");
   const onCheque = path === "/cheque" || path.startsWith("/cheque/");
 
+  if (path === "/mapa-financiero") {
+    push("cuentas", "#/cuentas", "Cuentas", "Gestionar conexiones");
+    push("proximos", "#/proximos", "Próximos", "Vencimientos");
+    push("cheque", "#/cheque", "Cheque", "Liquidez semanal");
+    push("equity", "#/equity", "Capital");
+  }
+  if (onCuentas || onProximos || onCheque || onResumen) push("mapa-financiero", "#/mapa-financiero", "Mapa financiero", "Calendario y conexiones");
+
   if (path === "/etapas") {
     push("cheque", "#/cheque", "Cheque", "Revisión semanal");
     push("deudas", "#/deudas", "Pasivos");
@@ -199,6 +207,7 @@ export function buildAllDataLinkGroups(state) {
     { id: "presupuesto", title: "Presupuesto", route: "/presupuesto/1" },
     { id: "cheque", title: "Cheque", route: "/cheque" },
     { id: "cuentas", title: "Cuentas", route: "/cuentas" },
+    { id: "mapa-financiero", title: "Mapa financiero", route: "/mapa-financiero" },
     { id: "equity", title: "Capital", route: "/equity" },
     { id: "balance", title: "Balance", route: "/balance" },
     { id: "prop", title: "Fondeo", route: "/prop-firms" },

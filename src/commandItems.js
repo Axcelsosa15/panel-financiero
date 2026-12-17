@@ -54,6 +54,7 @@ export function buildCommandItems({
         "ingreso",
       );
     }
+    if (href === "/mapa-financiero") keywords.push("calendario", "mapa", "cuentas", "transferencias", "flujo", "agenda", "proyección");
     if (href === "/etapas") keywords.push("plan maestro", "metas", "emergencia", "estabilidad", "crecimiento");
     if (href === "/equity") keywords.push("inversiones", "ahorros", "patrimonio");
     if (href === "/deudas") keywords.push("pasivos", "apr", "torre");

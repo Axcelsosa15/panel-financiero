@@ -72,14 +72,14 @@ check("edit mode marks hidden", ayuda?.hidden, true);
 
 const reordered = applyNavPrefs(NAV_GROUPS, moved, { includeHidden: false });
 const flujo = reordered.find((g) => g.id === "flujo");
-check("flujo order after move", flujo.links.map((l) => l.href), ["/hoy", "/panorama", "/mes", "/detalle", "/presupuesto", "/proximos", "/anual", "/cheque"]);
-check("flujo marks preserved", flujo.links.map((l) => l.mark), ["Ho", "Rs", "Me", "Dt", "Pb", "Px", "An", "Ch"]);
+check("flujo order after move", flujo.links.map((l) => l.href), ["/hoy", "/panorama", "/mes", "/detalle", "/presupuesto", "/proximos", "/mapa-financiero", "/anual", "/cheque"]);
+check("flujo marks preserved", flujo.links.map((l) => l.mark), ["Ho", "Rs", "Me", "Dt", "Pb", "Px", "Mf", "An", "Ch"]);
 
 const defaultApplied = applyNavPrefs(NAV_GROUPS, defaults, { includeHidden: false });
 const flujoDefault = defaultApplied.find((g) => g.id === "flujo");
 const patrimonioDefault = defaultApplied.find((g) => g.id === "patrimonio");
 const herramientasDefault = defaultApplied.find((g) => g.id === "herramientas");
-check("default flujo order", flujoDefault.links.map((l) => l.href), ["/hoy", "/panorama", "/detalle", "/mes", "/presupuesto", "/proximos", "/anual", "/cheque"]);
+check("default flujo order", flujoDefault.links.map((l) => l.href), ["/hoy", "/panorama", "/detalle", "/mes", "/presupuesto", "/proximos", "/mapa-financiero", "/anual", "/cheque"]);
 check("default patrimonio order", patrimonioDefault.links.map((l) => l.href), ["/cuentas", "/deudas", "/balance", "/equity", "/prop-firms", "/etapas"]);
 check("default herramientas order", herramientasDefault.links.map((l) => l.href), ["/ayuda", "/simulador", "/categorias", "/ajustes"]);
 

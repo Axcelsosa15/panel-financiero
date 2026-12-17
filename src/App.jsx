@@ -37,6 +37,7 @@ import Paycheck from "./pages/Paycheck";
 import Presupuesto from "./pages/Presupuesto";
 import Categorias from "./pages/Categorias";
 import Proximos from "./pages/Proximos";
+import FinancialMap from "./pages/FinancialMap";
 import Simulador from "./pages/Simulador";
 import Anual from "./pages/Anual";
 import Ayuda from "./pages/Ayuda";
@@ -113,6 +114,7 @@ function pageFor(route, { strict = false } = {}) {
   if (route.startsWith("/presupuesto")) return Presupuesto;
   if (route.startsWith("/categorias")) return Categorias;
   if (route.startsWith("/proximos")) return Proximos;
+  if (route === "/mapa-financiero") return FinancialMap;
   if (route.startsWith("/simulador")) return Simulador;
   if (route.startsWith("/anual")) return Anual;
   if (route.startsWith("/ajustes")) return Ajustes;

@@ -80,6 +80,7 @@ export const FLOWS = [
  * propia (para no repetir nombres): se llega con el enlace «ver completo».
  */
 export const FULL_VIEWS = [
+  { flow: "patrimonio", tab: "cuentas", path: "/patrimonio/mapa-financiero", legacy: "/mapa-financiero", label: "Mapa financiero" },
   { flow: "plan", tab: "presupuesto", path: "/plan/presupuesto/completo", legacy: "/presupuesto", label: "Presupuesto completo" },
   { flow: "metas", tab: "proximos", path: "/metas/proximos", legacy: "/proximos", label: "Próximos completo" },
 ];
