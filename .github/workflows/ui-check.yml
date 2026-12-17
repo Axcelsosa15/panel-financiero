@@ -47,6 +47,7 @@ jobs:
           node server/verify-overdue-browser.mjs
           node server/verify-pago-browser.mjs
           node server/verify-simple-browser.mjs
+          SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs
           node server/verify-sync-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()

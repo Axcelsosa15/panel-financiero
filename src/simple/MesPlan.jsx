@@ -8,7 +8,7 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import { LEDGER_MARK_LABEL, SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
 import { Edit } from "../ui";
-import { asDate, weekOf } from "../../server/finance.js";
+import { asDate, monthLabel, weekOf } from "../../server/finance.js";
 import { money } from "./simpleModel.js";
 
 /**
@@ -58,15 +58,28 @@ function planVsReal(state, txns) {
   return rows.sort((a, b) => (b.limit > 0) - (a.limit > 0) || b.spent / (b.limit || 1) - a.spent / (a.limit || 1));
 }
 
-function CreateMonth({ save, today, compact }) {
+function CreateMonth({ save, today, months, compact }) {
   const parts = String(today || "").split("-").map(Number);
   const [year, setYear] = useState(parts[0] || new Date().getFullYear());
   const [month, setMonth] = useState(parts[1] || 1);
   const [history, setHistory] = useState(false);
 
+  const label = history ? `Hist ${monthLabel(Number(year), Number(month))}` : monthLabel(Number(year), Number(month));
+  const existing = [...(months?.plan || []), ...(months?.history || [])].find((item) => item.label === label);
+
   async function submit(event) {
     event.preventDefault();
-    const result = await save(() => api.createMonth({ year: Number(year), month: Number(month), kind: history ? "history" : "plan" }));
+    if (existing) {
+      // Ese mes ya está: se abre en vez de mostrar un error.
+      window.location.hash = `#/plan/mes/${existing.id}`;
+      return;
+    }
+    let result;
+    try {
+      result = await save(() => api.createMonth({ year: Number(year), month: Number(month), kind: history ? "history" : "plan" }));
+    } catch {
+      return; // el aviso de error ya se muestra
+    }
     if (result?.createdMonthId != null) window.location.hash = `#/plan/mes/${result.createdMonthId}`;
   }
 
@@ -77,7 +90,7 @@ function CreateMonth({ save, today, compact }) {
       </select>
       <input aria-label="Año" type="number" min="2000" max="2100" value={year} onChange={(event) => setYear(event.target.value)} />
       <label className="s-check"><input type="checkbox" checked={history} onChange={(event) => setHistory(event.target.checked)} /> Es historial</label>
-      <button type="submit" className="s-primary">Agregar mes</button>
+      <button type="submit" className="s-primary">{existing ? "Abrir mes" : "Agregar mes"}</button>
     </form>
   );
 }
@@ -246,7 +259,7 @@ export default function MesPlan({ state, save, route }) {
         <section className="s-card">
           <h2>Todavía no hay meses</h2>
           <p className="s-muted">Crea el primero para empezar a planificar.</p>
-          <CreateMonth save={save} today={state.today} />
+          <CreateMonth save={save} today={state.today} months={state.months} />
         </section>
       </div>
     );
@@ -594,7 +607,7 @@ export default function MesPlan({ state, save, route }) {
 
       <section className="s-card s-soft" aria-label="Gestionar meses">
         <h3>Otro mes</h3>
-        <CreateMonth save={save} today={state.today} compact />
+        <CreateMonth save={save} today={state.today} months={state.months} compact />
         <div className="s-mes-manage">
           <a className="s-link" href={`#/mes/${current.id}`}>Vista clásica con paneles movibles →</a>
           <button type="button" className="s-ghost is-danger" onClick={deleteMonth}>Eliminar {current.label}</button>

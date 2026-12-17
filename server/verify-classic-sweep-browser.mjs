@@ -1,0 +1,140 @@
+/**
+ * Barrido del panel clásico: abre cada página, pulsa cada botón y revisa cada
+ * enlace. Busca fallas que una prueba dirigida no ve:
+ *  - errores de JavaScript al abrir o al pulsar algo,
+ *  - avisos de error («No se pudo…») que salen solos al pulsar un botón,
+ *  - enlaces internos que llevan a una página que no existe,
+ *  - páginas que se salen de la pantalla en el teléfono.
+ * Solo datos sintéticos. Los diálogos de confirmar se cancelan, así que nada se borra.
+ */
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+import { simpleRoute } from "../src/simple/routes.js";
+
+const base = "http://127.0.0.1:4173/panel-financiero/#";
+const raw = initialData();
+const first = raw.months[0];
+const date = `${first.year}-${String(first.month).padStart(2, "0")}-03`;
+raw.debts.push({ name: "Deuda QA", currentBalance: 1500, originalBalance: 2000, apr: 0.16, minPayment: 80, dueDay: 16, sortOrder: 1 });
+raw.transactions.push({ monthLabel: first.label, week: 1, section: "ingreso", name: "Salario QA", date, amount: 540, sortOrder: 1 });
+raw.transactions.push({ monthLabel: first.label, week: 1, section: "variable", name: "Comida QA", date, amount: 25, sortOrder: 2 });
+raw.budget.push({ group: "ingreso", name: "Salario QA", monthlyAmount: 2000, sortOrder: 1 });
+raw.budget.push({ group: "fijo", name: "Renta QA", monthlyAmount: 600, dueDay: 5, sortOrder: 2 });
+const model = seedToModel(raw);
+model.accounts.push({ id: 101, name: "Banco QA", kind: "banco", openingBalance: 900, sortOrder: 1 });
+const monthId = model.months[0].id;
+
+const ROUTES = [
+  "/panorama", "/detalle", "/mes", `/mes/${monthId}`, `/mes/${monthId}/semana/1`, `/mes/${monthId}/dia/${date}`,
+  "/presupuesto", "/presupuesto/2", "/proximos", "/mapa-financiero", "/anual", "/cheque", "/cuentas", "/deudas",
+  "/balance", "/equity", "/prop-firms", "/etapas", "/simulador", "/categorias", "/ajustes", "/ayuda",
+];
+const CLASSIC = /^\/(panorama|etapas|balance|detalle|mes|cuentas|equity|inversiones|prop-firms|deudas|cheque|presupuesto|categorias|proximos|mapa-financiero|simulador|anual|ajustes|ayuda)(\/|$)/;
+const known = (path) => Boolean(simpleRoute(path)) || CLASSIC.test(path);
+/** Botones que sacan de la página o cierran la sesión: se revisan aparte. */
+const SKIP = /cerrar sesión|salir|descargar|exportar|importar|imprimir/i;
+
+const findings = [];
+const note = (kind, route, detail) => findings.push(`${kind.padEnd(10)} ${route}  ${detail}`);
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+
+async function open(width, height) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error).slice(0, 200)));
+  page.on("console", (msg) => { if (msg.type() === "error") errors.push(`console: ${msg.text().slice(0, 200)}`); });
+  page.on("dialog", (dialog) => dialog.dismiss().catch(() => {}));
+  page.on("response", (res) => { if (res.status() >= 400) errors.push(`HTTP ${res.status()} ${res.url().slice(0, 160)}`); });
+  await page.addInitScript(({ key, model }) => {
+    if (!/^https?:$/.test(location.protocol)) return;
+    if (!sessionStorage.getItem("qa-seeded")) {
+      localStorage.clear();
+      localStorage.setItem(key, JSON.stringify(model));
+      sessionStorage.setItem("qa-seeded", "1");
+    }
+  }, { key: "panel-financiero-model-v1", model });
+  return { context, page, errors };
+}
+
+async function reset(page, route) {
+  if (!page.url().startsWith("http")) await page.goto(base + "/panorama");
+  await page.evaluate(({ key, model }) => localStorage.setItem(key, JSON.stringify(model)), { key: "panel-financiero-model-v1", model });
+  await page.goto("about:blank");
+  await page.goto(base + route);
+  await page.locator("main").first().waitFor();
+  await page.waitForTimeout(150);
+}
+
+async function errorBanner(page) {
+  const banner = page.locator(".error[role=alert] .error-text, .load-failure");
+  if (!(await banner.count())) return "";
+  return (await banner.first().innerText()).trim();
+}
+
+try {
+  // --- Escritorio: errores, enlaces y cada botón --------------------------
+  const desk = await open(1440, 900);
+  const p = desk.page;
+  for (const route of ROUTES) {
+    desk.errors.length = 0;
+    await reset(p, route);
+    for (const e of desk.errors.splice(0)) note("ERROR", route, `al abrir: ${e}`);
+    const opening = await errorBanner(p);
+    if (opening) note("AVISO", route, `al abrir: ${opening}`);
+
+    const hrefs = await p.locator("main a[href^='#/']").evaluateAll((nodes) => [...new Set(nodes.map((n) => n.getAttribute("href")))]);
+    for (const href of hrefs) {
+      const path = href.slice(1).split("#")[0].split("?")[0];
+      if (!known(path)) note("ENLACE", route, `lleva a una página que no existe: ${href}`);
+    }
+
+    const labels = await p.locator("main button:visible").evaluateAll((nodes) =>
+      nodes.map((n) => (n.getAttribute("aria-label") || n.textContent || "").trim().replace(/\s+/g, " ")).filter(Boolean));
+    const unique = [...new Set(labels)].filter((label) => !SKIP.test(label)).slice(0, 45);
+    for (const label of unique) {
+      const button = p.locator("main button:visible").filter({ hasText: label }).first();
+      const byLabel = p.locator(`main button[aria-label="${label.replace(/"/g, '\\"')}"]:visible`).first();
+      const target = (await byLabel.count()) ? byLabel : button;
+      if (!(await target.count())) continue;
+      if (await target.isDisabled().catch(() => true)) continue;
+      try {
+        await target.click({ timeout: 2500 });
+        await p.waitForTimeout(250);
+      } catch (error) {
+        note("CLIC", route, `«${label}» no se deja pulsar: ${String(error.message).split("\n")[0].slice(0, 120)}`);
+      }
+      for (const e of desk.errors.splice(0)) note("ERROR", route, `al pulsar «${label}»: ${e}`);
+      const banner = await errorBanner(p);
+      if (banner) note("AVISO", route, `al pulsar «${label}»: ${banner}`);
+      const now = await p.evaluate(() => location.hash.slice(1));
+      if (!known(now.split("#")[0].split("?")[0] || "/")) note("NAVEGA", route, `«${label}» lleva a ${now}`);
+      await reset(p, route);
+      desk.errors.length = 0;
+    }
+    console.log(`ok  ${route}: ${hrefs.length} enlaces, ${unique.length} botones`);
+  }
+  await desk.context.close();
+
+  // --- Teléfono: errores y desborde ---------------------------------------
+  const phone = await open(390, 844);
+  for (const route of ROUTES) {
+    phone.errors.length = 0;
+    await reset(phone.page, route);
+    for (const e of phone.errors.splice(0)) note("ERROR", route, `móvil: ${e}`);
+    const size = await phone.page.evaluate(() => ({ v: innerWidth, w: document.documentElement.scrollWidth }));
+    if (size.w > size.v + 2) note("DESBORDE", route, `móvil: ${size.w}px de ancho en ${size.v}px`);
+  }
+  await phone.context.close();
+} finally {
+  await browser.close();
+}
+
+console.log(`\n--- ${findings.length} hallazgos ---`);
+for (const line of findings) console.log(line);
+if (process.env.SWEEP_STRICT === "1") assert.equal(findings.length, 0, "el barrido encontró fallas");
+console.log("\nClassic sweep done.");

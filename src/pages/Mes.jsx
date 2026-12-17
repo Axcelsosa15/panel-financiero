@@ -11,7 +11,7 @@ import LedgerTools from "../LedgerTools";
 import TableWorkspace from "../TableWorkspace";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
 import { confirmLedgerName } from "../ledgerConfirm.js";
-import { asDate, weekOf } from "../../server/finance.js";
+import { asDate, monthLabel, weekOf } from "../../server/finance.js";
 
 const COL_WEEKS = [
   { id: 'week', label: 'Semana', width: 148, required: true, pin: 'start' },
@@ -73,13 +73,28 @@ export default function Mes({ state, save, route }) {
     });
   }
 
+  const newLabel = history ? `Hist ${monthLabel(Number(year), Number(month))}` : monthLabel(Number(year), Number(month));
+  const existingMonth = [...(state.months?.plan || []), ...(state.months?.history || [])].find((item) => item.label === newLabel);
+  const monthExists = Boolean(existingMonth);
+
   async function createAndOpenMonth(event) {
     event.preventDefault();
-    const result = await save(() => api.createMonth({
-      year: Number(year),
-      month: Number(month),
-      kind: history ? "history" : "plan",
-    }));
+    const existing = existingMonth;
+    if (existing) {
+      // Ese mes ya está: se abre en vez de mostrar un error.
+      window.location.hash = `#/mes/${existing.id}`;
+      return;
+    }
+    let result;
+    try {
+      result = await save(() => api.createMonth({
+        year: Number(year),
+        month: Number(month),
+        kind: history ? "history" : "plan",
+      }));
+    } catch {
+      return; // el aviso de error ya se muestra
+    }
     if (result?.createdMonthId != null) {
       window.location.hash = `#/mes/${result.createdMonthId}`;
     }
@@ -90,7 +105,7 @@ export default function Mes({ state, save, route }) {
       <select className="edit" aria-label="Mes nuevo" value={month} onChange={(event) => setMonth(event.target.value)}>{MONTHS.map((item, index) => <option key={item} value={index + 1}>{item}</option>)}</select>
       <input className="edit" aria-label="Año" type="number" min="2000" max="2100" value={year} onChange={(event) => setYear(event.target.value)} />
       <label className="check"><input type="checkbox" checked={history} onChange={(event) => setHistory(event.target.checked)} /> Es historial</label>
-      <button type="submit">Agregar mes</button>
+      <button type="submit">{monthExists ? "Abrir mes" : "Agregar mes"}</button>
     </>
   );
 
@@ -118,18 +133,26 @@ export default function Mes({ state, save, route }) {
   async function bulkDelete() {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${selectedVisible.length} movimiento(s)?`)) return;
-    await save(async () => {
-      for (const id of selectedVisible) await api.deleteTxn(id);
-    });
+    try {
+      await save(async () => {
+        for (const id of selectedVisible) await api.deleteTxn(id);
+      });
+    } catch {
+      return; // el aviso de error ya se muestra; la selección queda para reintentar
+    }
     setSelected(clearSelection());
   }
 
   async function bulkMarkPaid() {
     const fijoIds = selectedVisible.filter((id) => allTxns.find((row) => row.id === id)?.section === "fijo");
     if (!fijoIds.length) return;
-    await save(async () => {
-      for (const id of fijoIds) await api.patchTxn(id, { paid: true });
-    });
+    try {
+      await save(async () => {
+        for (const id of fijoIds) await api.patchTxn(id, { paid: true });
+      });
+    } catch {
+      return; // el aviso de error ya se muestra; la selección queda para reintentar
+    }
     setSelected(clearSelection());
   }
 
