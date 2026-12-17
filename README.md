@@ -296,3 +296,30 @@ plan de Cheque avisa con los meses en vez de con la fecha del ciclo.
 navegador `server/verify-overdue-browser.mjs` fija que la columna sea editable
 aunque el ciclo no marque atraso (si no, no habría forma de apuntar un atraso
 viejo).
+
+## Registrar un pago de una deuda
+
+Cada acreedor tiene un botón **Pagar** en Pasivos. La decisión que importa ahí
+no es el botón, es **dónde escribe**: el proyecto ya tenía dos sitios donde
+cabe un pago, y usar los dos a la vez es justo lo que el motor marca como
+`doubleCountRisk`.
+
+| Camino | A dónde llega |
+| --- | --- |
+| Movimiento del libro, sección «deuda» | Mes, Día, Pagado, Estado, el ciclo que decide el atraso, el flujo del mes, el plan de Cheque y el saldo de la cuenta que elijas |
+| Pago suelto | solo al total pagado de la deuda |
+
+El botón escribe **un** movimiento del libro, que es el camino que llega a
+todas partes, y nada más. Además baja los meses de atraso por mínimos enteros
+cubiertos (pagar $600 con un mínimo de $150 baja cuatro meses), porque si no,
+la deuda seguiría diciendo «4 meses atrasado» después de ponerse al día.
+
+Lo que **no** hace: tocar el balance de la deuda. Ese campo lo llevas tú y el
+panel ya calcula el «balance después» restando lo pagado; decrementarlo aquí lo
+contaría dos veces.
+
+Si la fecha que eliges no tiene mes en el libro, el guardado se bloquea con un
+aviso en vez de caer a ciegas en el mes activo.
+
+`npm run test:pago` fija las reglas; `server/verify-pago-browser.mjs` fija en
+CI que un pago deje un solo movimiento y que aparezca en Mes.

@@ -1,4 +1,5 @@
 import { PlanButton } from "../PaymentPlan";
+import PagarButton from "../PagoDeuda";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
@@ -19,7 +20,7 @@ const COL_CREDITORS = [
   { id: 'status', label: 'Estado', width: 108 },
   { id: 'months', label: 'Meses atraso', width: 118 },
   { id: 'overdue', label: 'Dinero atrasado', width: 136 },
-  { id: 'actions', label: 'Acciones', width: 88, required: true, pin: 'end' },
+  { id: 'actions', label: 'Acciones', width: 150, required: true, pin: 'end' },
 ];
 const COL_MANUAL_PAYMENTS = [
   { id: 'name', label: 'Deuda', width: 200, required: true, pin: 'start' },
@@ -315,7 +316,7 @@ export default function Deudas({ state, save }) {
                 >
                   <DineroAtrasadoCell debt={debt} save={save} />
                 </td>
-                <td data-col="actions" data-label=""><button className="danger" type="button" onClick={() => { if (window.confirm(`¿Eliminar ${debt.name}? Los movimientos se quedan.`)) save(() => api.deleteDebt(debt.id)); }}>Quitar</button></td>
+                <td data-col="actions" data-label=""><PagarButton debt={debt} state={state} save={save} /><button className="danger" type="button" onClick={() => { if (window.confirm(`¿Eliminar ${debt.name}? Los movimientos se quedan.`)) save(() => api.deleteDebt(debt.id)); }}>Quitar</button></td>
               </tr>
             ))}
             <tr className="table-total">

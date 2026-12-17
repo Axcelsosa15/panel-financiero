@@ -3714,3 +3714,8 @@ kbd.kbd {
   * { transition: none !important; }
 }
 
+
+/* Pagar una deuda: dos botones en la celda de acciones y la hoja del pago. */
+.deudas-pagar { margin-inline-end: 6px; }
+.pago-sheet .pago-form { align-items: center; }
+.pago-sheet .pago-form .edit { min-width: 0; }

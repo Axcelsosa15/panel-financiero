@@ -171,7 +171,7 @@ const creada = await clientApi.createDebt({ name: "Atrasada de prueba" });
 const nuevaId = creada.debts.rows.find((debt) => debt.name === "Atrasada de prueba").id;
 await clientApi.patchDebt(nuevaId, { currentBalance: 1000, minPayment: 100, dueDay: 1 });
 
-check("Pages guarda los meses y los cobra igual", async () => {
+await check("Pages guarda los meses y los cobra igual", async () => {
   const state = await clientApi.patchDebt(nuevaId, { overdueMonths: 3 });
   const debt = state.debts.rows.find((row) => row.id === nuevaId);
   assert.equal(debt.overdueMonths, 3);
@@ -179,14 +179,14 @@ check("Pages guarda los meses y los cobra igual", async () => {
   assert.equal(debt.overdueAmount, 300);
 });
 
-check("Pages rechaza meses con decimales", async () => {
+await check("Pages rechaza meses con decimales", async () => {
   await assert.rejects(
     async () => clientApi.patchDebt(nuevaId, { overdueMonths: 1.5 }),
     /entero entre 0 y 600/,
   );
 });
 
-check("Pages borra los meses con el campo vacío", async () => {
+await check("Pages borra los meses con el campo vacío", async () => {
   const state = await clientApi.patchDebt(nuevaId, { overdueMonths: "" });
   assert.equal(state.debts.rows.find((row) => row.id === nuevaId).overdueMonths, null);
 });
