@@ -15,6 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { isStatePayload } from "../src/statePayload.js";
 
 const PORT = Number(process.env.VERIFY_PORT || 8791);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -230,6 +231,34 @@ try {
     }
   });
 
+  // --- contrato de save(): la API devuelve estados adoptables ---------------
+  await check("cada respuesta de escritura es un estado que save() puede adoptar", async () => {
+    const accountsNow = (() => {
+      const db = openReadOnly();
+      try {
+        return db.prepare("SELECT id FROM account ORDER BY id").all();
+      } finally {
+        db.close();
+      }
+    })();
+    const responses = [
+      ["GET /api/state", await call("GET", "/api/state")],
+      ["PATCH /api/settings", await call("PATCH", "/api/settings", { windowDays: 30 })],
+      ["POST /api/categories", await call("POST", "/api/categories", { group: "variable", name: "Cat API" })],
+      ["POST /api/txns", await call("POST", "/api/txns", {
+        monthId, week: 2, section: "variable", name: "Mov API", amount: 7,
+      })],
+      ["POST /api/savings", await call("POST", "/api/savings", { name: "Ahorro API", balance: 5 })],
+      ["POST /api/transfers", await call("POST", "/api/transfers", {
+        fromAccountId: accountsNow[0].id, toAccountId: accountsNow[1].id, amount: 5, monthId, week: 2,
+      })],
+    ];
+    for (const [label, response] of responses) {
+      assert.equal(response.status, 200, `${label} respondió ${response.status}`);
+      assert.ok(isStatePayload(response.data), `${label} no devolvió un estado adoptable`);
+    }
+  });
+
   // --- importar deja respaldo en disco -------------------------------------
   await check("importar sin «Reemplazar todo» se rechaza", async () => {
     const response = await call("POST", "/api/import", { model: {} });
@@ -241,6 +270,7 @@ try {
     const response = await call("POST", "/api/import", { replace: true, model: current });
     assert.equal(response.status, 200);
     assert.ok(response.data.backupPath, "la respuesta debe decir dónde quedó el respaldo");
+    assert.ok(isStatePayload(response.data), "la respuesta de importar también la adopta save()");
     const file = path.join(root, response.data.backupPath);
     assert.ok(fs.existsSync(file), `no existe el respaldo ${response.data.backupPath}`);
     const saved = JSON.parse(fs.readFileSync(file, "utf8"));

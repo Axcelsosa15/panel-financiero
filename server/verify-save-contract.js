@@ -1,0 +1,137 @@
+/**
+ * Contrato de save(): toda acción de escritura devuelve un estado completo.
+ *
+ * save() adopta lo que devuelve la acción en vez de pedir el estado otra vez
+ * (antes cada edición hacía el trabajo dos veces; en Node, una petición HTTP
+ * entera de más). Eso solo es correcto mientras cada método del almacén
+ * devuelva un payload que isStatePayload reconozca. Este archivo lo fija:
+ * si alguien añade un método que devuelve otra cosa, se entera aquí y no
+ * dejando el panel con medio estado.
+ */
+import assert from "node:assert/strict";
+import { isStatePayload } from "../src/statePayload.js";
+import { clientApi, seedToModel } from "../src/clientStore.js";
+import { initialData } from "./initial.js";
+import { compute } from "./finance.js";
+
+const checks = [];
+function check(name, fn) {
+  return Promise.resolve()
+    .then(fn)
+    .then(() => checks.push(`ok  ${name}`))
+    .catch((error) => {
+      checks.push(`FAIL ${name}: ${error.message}`);
+      process.exitCode = 1;
+    });
+}
+
+// --- isStatePayload rechaza lo que no es un estado -------------------------
+
+await check("isStatePayload acepta la salida de compute()", () => {
+  const state = compute(seedToModel(initialData(new Date(2026, 11, 16))), new Date(2026, 11, 16));
+  assert.equal(isStatePayload({ ...state, household: {}, settings: {} }), true);
+});
+
+await check("isStatePayload rechaza lo que no es estado", () => {
+  for (const value of [
+    null,
+    undefined,
+    "ok",
+    42,
+    [],
+    {},
+    { today: "2026-12-16" },
+    { today: "2026-12-16" }, // sin el resto
+    { today: "2026-12-16", dashboard: {}, debts: { rows: [] }, budget: {}, simulator: {}, ledger: [], months: [] }, // months array, no objeto
+    { today: "2026-12-16", dashboard: {}, debts: {}, budget: {}, simulator: {}, ledger: [], months: { plan: [] } }, // debts sin rows
+    { dashboard: {}, debts: { rows: [] }, budget: {}, simulator: {}, ledger: [], months: { plan: [] } }, // sin today
+  ]) {
+    assert.equal(isStatePayload(value), false, `debería rechazar ${JSON.stringify(value)}`);
+  }
+});
+
+await check("isStatePayload acepta un estado con claves extra (backupPath)", () => {
+  const state = compute(seedToModel(initialData(new Date(2026, 11, 16))), new Date(2026, 11, 16));
+  assert.equal(isStatePayload({ ...state, backupPath: "data/backups/x.json" }), true);
+});
+
+// --- el almacén de navegador cumple el contrato ----------------------------
+
+/** localStorage de mentira para poder ejercitar clientApi en Node. */
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (key) => (store.has(key) ? store.get(key) : null),
+  setItem: (key, value) => store.set(key, String(value)),
+  removeItem: (key) => store.delete(key),
+};
+
+const seedState = await clientApi.state();
+assert.ok(isStatePayload(seedState), "el estado inicial tiene que ser un estado válido");
+
+const monthId = seedState.activeMonth.id;
+
+/** Cada entrada: nombre, llamada. Todas tienen que devolver un estado completo. */
+const mutations = [
+  ["patchSettings", () => clientApi.patchSettings({ windowDays: 45 })],
+  ["createDebt", () => clientApi.createDebt({ name: "Deuda prueba" })],
+  ["createCategory", () => clientApi.createCategory({ group: "variable", name: "Cat prueba" })],
+  ["createBudget", () => clientApi.createBudget({ group: "variable", name: "Linea prueba", monthlyAmount: 10 })],
+  ["createMonth", () => clientApi.createMonth({ year: 2028, month: 3, kind: "plan" })],
+  ["createAccount", () => clientApi.createAccount({ name: "Cuenta A", kind: "banco", openingBalance: 100 })],
+  ["createAccount (2)", () => clientApi.createAccount({ name: "Cuenta B", kind: "efectivo", openingBalance: 50 })],
+  ["createTxn", () => clientApi.createTxn({ monthId, week: 1, section: "variable", name: "Mov prueba", amount: 12 })],
+  ["createPropEval", () => clientApi.createPropEval({ firmName: "FTMO", cost: 100 })],
+  ["createInvestmentAccount", () => clientApi.createInvestmentAccount({ name: "Broker" })],
+  ["createInvestment", () => clientApi.createInvestment({ name: "ETF", assetClass: "fondos", currentValue: 10 })],
+  ["createInvestmentGoal", () => clientApi.createInvestmentGoal({ name: "Meta", targetAmount: 1000 })],
+  ["createSaving", () => clientApi.createSaving({ name: "Ahorro", balance: 20 })],
+  ["createPayment", () => clientApi.createPayment({ debtName: "Deuda prueba", amount: 5, date: "2026-12-01" })],
+];
+
+for (const [name, run] of mutations) {
+  await check(`${name} devuelve un estado completo`, async () => {
+    const result = await run();
+    assert.ok(isStatePayload(result), `${name} devolvió algo que save() no reconoce`);
+  });
+}
+
+// Transferencia necesita las dos cuentas ya creadas.
+await check("createTransfer devuelve un estado completo", async () => {
+  const state = await clientApi.state();
+  const accounts = state.accounts.rows;
+  const result = await clientApi.createTransfer({
+    fromAccountId: accounts[0].id, toAccountId: accounts[1].id, amount: 10, monthId, week: 1,
+  });
+  assert.ok(isStatePayload(result));
+});
+
+// Los patch / delete sobre lo recién creado.
+await check("los patch y delete devuelven un estado completo", async () => {
+  const state = await clientApi.state();
+  const debt = state.debts.rows.find((row) => row.name === "Deuda prueba");
+  assert.ok(debt, "falta la deuda de prueba");
+  assert.ok(isStatePayload(await clientApi.patchDebt(debt.id, { notes: "x" })));
+  assert.ok(isStatePayload(await clientApi.deleteDebt(debt.id)));
+
+  const saving = (await clientApi.state()).savings.rows[0];
+  assert.ok(isStatePayload(await clientApi.patchSaving(saving.id, { balance: 30 })));
+  assert.ok(isStatePayload(await clientApi.deleteSaving(saving.id)));
+});
+
+// Respaldo / deshacer también pasan por save().
+await check("resetToSeed, restoreBackup y discardBackup devuelven estado", async () => {
+  assert.ok(isStatePayload(await clientApi.resetToSeed()));
+  assert.ok(clientApi.backupInfo(), "resetToSeed tiene que dejar respaldo");
+  assert.ok(isStatePayload(await clientApi.restoreBackup()));
+  assert.equal(clientApi.backupInfo(), null, "restaurar consume el respaldo");
+  assert.ok(isStatePayload(await clientApi.discardBackup()));
+});
+
+await check("importModel devuelve un estado completo", async () => {
+  const model = clientApi.exportModel();
+  assert.ok(isStatePayload(await clientApi.importModel(model, { replace: true })));
+});
+
+for (const line of checks) console.log(line);
+if (process.exitCode) console.error("\nFalló el contrato de save().");
+else console.log("\nPASS save contract: cada acción devuelve un estado que save() puede adoptar");

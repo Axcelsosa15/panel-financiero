@@ -113,7 +113,29 @@ Pruebas sueltas útiles:
 ```bash
 npm run test:storage   # cuarentena, cuota, respaldo y parsers compartidos
 npm run test:api       # 404s, escrituras atómicas y respaldo previo a importar (levanta el servidor)
+npm run test:save      # cada acción devuelve un estado que save() puede adoptar
 ```
+
+### Rendimiento de una edición
+
+Guardar un campo cuesta ~90 ms en un mes con 360 movimientos (~1.800 campos
+editables, ~10.000 nodos). Antes eran ~370 ms. Dos reglas que lo sostienen:
+
+- **`--shell-offset` vive en `<html>`.** Cada escritura invalida el estilo del
+  documento entero y cada `getBoundingClientRect` fuerza un layout síncrono. Por
+  eso `useShellOffset` no lleva `state` en sus dependencias (cambia en cada
+  edición) y tolera 1px: el indicador «Guardando…» hace crecer la línea de
+  contexto ~1,14px durante un frame, y reaccionar a ese píxel costaba >100 ms
+  por edición. Si añades algo que escriba variables CSS en la raíz durante un
+  guardado, vuelve a medir.
+- **`save()` adopta el estado que devuelve la acción** en vez de volver a
+  pedirlo. Todos los endpoints devuelven el estado recalculado; `isStatePayload`
+  lo comprueba por forma y, si no encaja, recarga. `npm run test:save` fija ese
+  contrato en los dos runtimes: si un método nuevo devuelve otra cosa, falla ahí
+  en vez de dejar el panel con medio estado.
+
+El cuello de botella no es el cálculo financiero: `compute()` sobre el libro son
+~1 ms, y ~1,7 ms con 12× los movimientos.
 
 Para volver a la semilla del libro en local: detén la app, borra `data/panel.db` y vuelve a arrancar. En Pages: **Guía → Empezar de cero** (hogar vacío) o borra el localStorage del sitio; para restaurar datos usa **Importar JSON**.
 

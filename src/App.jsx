@@ -45,6 +45,7 @@ import Balance from "./pages/Balance";
 import Etapas from "./pages/Etapas";
 
 import { parseHashRoute } from "./hashRoute";
+import { isStatePayload } from "./statePayload";
 
 function readHashParts() {
   return parseHashRoute(window.location.hash.replace(/^#/, "") || "/");
@@ -279,12 +280,22 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [paletteOpen, quickAddOpen, editMode, openPalette, closePalette, openQuickAdd, route]);
 
-  async function save(action) {
+  /**
+   * Guarda y deja el panel con el estado nuevo.
+   *
+   * Todos los endpoints (Node y almacén de navegador) ya devuelven el estado
+   * recalculado, así que se adopta esa respuesta en vez de volver a pedirlo:
+   * antes cada edición hacía el trabajo dos veces (en Node, una petición HTTP
+   * de más con su carga y recálculo completos). Si una acción devuelve otra
+   * cosa, se recarga como antes.
+   */
+  const save = useCallback(async (action) => {
     setBusy(true);
     setError("");
     try {
       const result = await action();
-      await reload();
+      if (isStatePayload(result)) setState(result);
+      else await reload();
       return result;
     } catch (saveError) {
       setError(saveError.message || "No se pudo guardar");
@@ -292,7 +303,7 @@ export default function App() {
     } finally {
       setBusy(false);
     }
-  }
+  }, [reload]);
 
   const handleMoveNavLink = useCallback((href, delta) => {
     setNavPrefs((prev) => saveNavPrefs(moveNavLink(prev, href, delta)));
@@ -319,7 +330,11 @@ export default function App() {
     sideCollapsedWrapClass({ sideCollapsed, editMode }),
   ].filter(Boolean).join(" ");
 
-  useShellOffset({ shellCollapsed, density, state, route, editMode });
+  // `state` NO va aquí: cambia en cada edición y hacía que el efecto se
+  // reiniciara, reescribiendo --shell-offset en <html> varias veces por
+  // guardado. El ResizeObserver del hook ya capta cualquier cambio de altura
+  // que provoquen los datos nuevos.
+  useShellOffset({ shellCollapsed, density, route, editMode });
 
   const Page = pageFor(route);
   return (
