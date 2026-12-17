@@ -19,3 +19,8 @@ assert.throws(()=>recordCycle(model,"deuda",1,base,next,"2027-02"));
 recordCycle(model,"deuda",1,next,base,"2027-02");
 assert.equal(model.cycleHistory.length,2);
 assert.deepEqual(model.debts[0].plan,base);
+import {simulate} from "../src/weekly.js";
+const scenario=simulate({timeline:[{date:"2026-12-18",items:[],deposit:100,payday:true}]},
+{cash:70,essentials:0,extra:0,floor:0,weekly:0},"2026-12-17","2026-12-18","90");
+assert.equal(scenario.low,-2000);
+assert.equal(scenario.viable,"2026-12-19");

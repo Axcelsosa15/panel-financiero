@@ -12,3 +12,20 @@ export function Weekly({plan,input}){
     </section>)}
   </details>;
 }
+
+import {useState} from "react";
+import {simulate} from "./weekly";
+export function Purchase({plan,input,today}){
+  const [price,setPrice]=useState("");
+  const [date,setDate]=useState(today);
+  const result=simulate(plan,input,today,date,price);
+  return <details className="pay-box"><summary>Simular una compra · 365 días</summary>
+    <p>Un pago antes del depósito. Saldo combinado, sin registrar movimientos.</p>
+    <label>Precio USD <input className="edit" type="number" min=".01" step=".01" value={price} onChange={e=>setPrice(e.target.value)}/></label>
+    <label>Fecha <input className="edit" type="date" min={today} value={date} onChange={e=>setDate(e.target.value)}/></label>
+    {result?<div role="status"><p>Mínimo base {usd(result.base)} → con compra {usd(result.low)}</p>
+      <p>Primer día bajo el mínimo protegido · {result.gap?.date||"ninguno"} {result.gap?.items.map(t=>t.name).join(", ")}</p>
+      <p>Primera fecha viable desde la elegida · {result.viable||"ninguna en la proyección"}</p>
+    </div>:<p>Indica un precio positivo en centavos o dólares y una fecha dentro de los próximos 365 días.</p>}
+  </details>;
+}
