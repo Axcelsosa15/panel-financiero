@@ -128,6 +128,7 @@ try {
   assert.ok((await headers()).indexOf("paid") < (await headers()).indexOf("min"));
   await creditors.getByLabel("Ancho de Balance", { exact: true }).press("End");
   assert.equal(await creditors.locator('th[data-col="balance"] .tw-resize').getAttribute("aria-valuenow"), "440");
+  await tp.evaluate(() => window.scrollTo(0, 0));
   await tp.screenshot({ path: "qa-screenshots/06-desktop-columns.png", fullPage: true });
   await creditors.getByRole("button", { name: "Listo", exact: true }).click();
   const resizeGrip = creditors.locator('th[data-col="name"] .tw-resize');
@@ -165,7 +166,7 @@ try {
   await trends.getByLabel("Mostrar Fijos").uncheck();
   assert.equal(await trends.locator('th[data-col="fixed"]').count(), 0);
   await tp.getByRole("link", { name: /Editar transacciones del mes/ }).click();
-  await tp.getByRole("heading", { name: "Mes", exact: true }).waitFor();
+  await tp.getByRole("heading", { name: firstMonth.label, exact: true }).waitFor();
   await tp.locator(".txn-workspace").first().waitFor();
   await tp.locator('[data-table-id="weeks"]').waitFor();
   await assertNoPageOverflow(tp);
@@ -192,7 +193,7 @@ try {
   await mp.screenshot({ path: "qa-screenshots/09-mobile-columns.png", fullPage: true });
   await mc.getByRole("button", { name: "Listo", exact: true }).click();
   await mp.goto(base + "#/mes");
-  await mp.getByRole("heading", { name: "Mes", exact: true }).waitFor();
+  await mp.getByRole("heading", { name: firstMonth.label, exact: true }).waitFor();
   await mp.locator(".txn-workspace").first().waitFor();
   await assertNoPageOverflow(mp);
   await mp.screenshot({ path: "qa-screenshots/10-mobile-month.png", fullPage: true });
