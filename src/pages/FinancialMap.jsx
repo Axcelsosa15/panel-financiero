@@ -196,11 +196,11 @@ export default function FinancialMap({ state, save }) {
     <PanelWorkspace page="mapa-financiero" title="Distribución de paneles">
       <WorkspacePanel id="summary" label="Resumen del período" minSpan={6}>
         <div className="fm-summary">
-          <article><span>Flujo realizado</span><strong className={cx(sum.actualIncome - sum.actualOut)}>{money(sum.actualIncome - sum.actualOut)}</strong><small>{signedMoney(sum.actualIncome)} · {signedMoney(-sum.actualOut)}</small></article>
-          <article><span>Previsto neto</span><strong>{money(sum.plannedIncome - sum.plannedOut)}</strong><small>+{money(sum.plannedIncome)} · −{money(sum.plannedOut)}</small></article>
-          <article><span>Vencimientos pendientes</span><strong className={sum.due > 0 ? "fm-negative" : ""}>{money(sum.due)}</strong><small>Según ventana de Próximos · {state.upcoming?.windowDays ?? "—"} días</small></article>
-          <article><span>{focus ? "Saldo de " + focus.name : "Liquidez registrada a hoy"}</span><strong>{money(focus ? focus.current : projection.currentLiquid)}</strong><small>{focus ? KINDS[focus.kind] : "Sin tarjetas · todas las cuentas"}</small></article>
-          <article><span>Proyección asignada · {fechaCorta(horizon)}</span><strong className={(!focus || focus.kind !== "tarjeta") ? cx(focus ? focus.projected : projection.projectedLiquid) : ""}>{money(focus ? focus.projected : projection.projectedLiquid)}</strong><small>Solo registrados futuros y previstos con cuenta</small></article>
+          <article><span>Flujo realizado</span><strong className={cx(sum.actualIncome - sum.actualOut)}>{money(sum.actualIncome - sum.actualOut)}</strong><small>Entró {money(sum.actualIncome)} · salió {money(sum.actualOut)}</small></article>
+          <article><span>Previsto neto</span><strong>{money(sum.plannedIncome - sum.plannedOut)}</strong><small>Entraría {money(sum.plannedIncome)} · saldría {money(sum.plannedOut)}</small></article>
+          <article><span>Vencimientos pendientes</span><strong className={sum.due > 0 ? "fm-negative" : ""}>{money(sum.due)}</strong><small>Vencen en este período, según Próximos</small></article>
+          <article><span>{focus ? "Saldo de " + focus.name : "Dinero disponible hoy"}</span><strong>{money(focus ? focus.current : projection.currentLiquid)}</strong><small>{focus ? KINDS[focus.kind] : "Banco y efectivo, sin tarjetas"}</small></article>
+          <article><span>Saldo estimado al {fechaCorta(horizon)}</span><strong className={(!focus || focus.kind !== "tarjeta") ? cx(focus ? focus.projected : projection.projectedLiquid) : ""}>{money(focus ? focus.projected : projection.projectedLiquid)}</strong><small>Solo movimientos con cuenta asignada</small></article>
         </div>
         <p className="fm-projection-note">La proyección parte del saldo registrado a hoy; incluye movimientos futuros vinculados y excluye vencimientos sin cuenta, vencidos no confirmados y previsiones sin importe o fecha. No es un saldo bancario en vivo.{sum.bookedIncome || sum.bookedOut ? " Registrado futuro: " + money(sum.bookedIncome - sum.bookedOut) + "." : ""}</p>
         {(projection.unassignedPlans > 0 || projection.undatedLedger > 0 || negativeForecasts.length > 0 || overlaps.length > 0 || sum.unknown > 0) && <div className="fm-warnings" role="status">

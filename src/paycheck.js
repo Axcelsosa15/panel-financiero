@@ -7,6 +7,8 @@ import {
   roundHalfAway,
 } from "../server/finance.js";
 
+import { fechaCorta } from "./format.js";
+
 const cents = (n) => Math.round(roundHalfAway(Number(n), 2) * 100);
 const dollars = (n) => n / 100;
 function offset(date, days) {
@@ -108,7 +110,7 @@ function obligations(state) {
       if (overdueAmt > 0) {
         const atraso = d.monthsOverdue > 1
           ? `${d.name} lleva ${d.monthsOverdue} meses atrasado`
-          : `${d.name} vencido el ${d.cycleDue || "ciclo actual"}`;
+          : `${d.name} venció el ${d.cycleDue ? fechaCorta(d.cycleDue) : "ciclo actual"}`;
         warnings.push(`${atraso}; inclúyelo en Gastos hasta cobrar`);
         bills.push({
           key: `debt-od:${d.id}`,
@@ -154,7 +156,7 @@ function obligations(state) {
       const remaining = Math.max(0, Number(line.monthlyAmount) - paidCycle);
       if (remaining > 0) {
         warnings.push(
-          `${line.name} vencido el ${isoDate(cycle)}; inclúyelo en Gastos hasta cobrar`,
+          `${line.name} venció el ${fechaCorta(isoDate(cycle))}; inclúyelo en Gastos hasta cobrar`,
         );
         bills.push({
           key: `fijo-od:${line.id || line.name}:${yyyyMm}`,
