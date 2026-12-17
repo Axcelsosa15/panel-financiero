@@ -54,6 +54,26 @@ que puedes restaurar en Guía.
 
 ## Si no puedes entrar
 
+### Antes que nada: ¿qué dirección estás abriendo?
+
+La entrada con correo y contraseña **solo existe en la versión publicada en
+GitHub Pages**, porque la URL y la clave de Supabase se meten en el build ahí
+(`.github/workflows/pages.yml`):
+
+    https://axcelsosa15.github.io/panel-financiero/
+
+Si abres una dirección `*.vercel.app` del proyecto y te sale una pantalla de
+entrada **de Vercel** (dice «Login – Vercel» y te manda a `vercel.com/login`),
+eso no es el panel: es la **protección de despliegue** de Vercel. Solo entra
+quien tenga cuenta en ese equipo de Vercel, así que tu familia nunca va a poder.
+Se apaga en **Vercel → el proyecto → Settings → Deployment Protection →
+Vercel Authentication**. Ojo: ese build tampoco lleva la configuración de
+Supabase, así que aunque la apagues, ahí no habrá sincronización hasta poner
+`VITE_CLIENT_STORE`, `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` en los
+ajustes del proyecto de Vercel.
+
+### Y después: el ajuste de Supabase
+
 Casi siempre es el paso 3 de arriba sin hacer: **Confirm email** sigue
 encendido en el proyecto.
 
