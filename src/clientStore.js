@@ -1,3 +1,4 @@
+import {assignBatch} from "./batch.js";
 import {recordCycle} from "./cycleHistory.js";
 /**
  * Client-side model + CRUD for GitHub Pages (static hosting).
@@ -1001,6 +1002,13 @@ export const clientApi = {
         transferGroupId: null,
         transferLeg: null,
       });
+    }));
+  },
+
+  batchAccount(expected,accountId){
+    return Promise.resolve(mutate(model=>{
+      const inverse=assignBatch(model,expected,accountId);
+      return statePayload(model,{inverse});
     }));
   },
 

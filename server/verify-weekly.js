@@ -24,3 +24,12 @@ const scenario=simulate({timeline:[{date:"2026-12-18",items:[],deposit:100,payda
 {cash:70,essentials:0,extra:0,floor:0,weekly:0},"2026-12-17","2026-12-18","90");
 assert.equal(scenario.low,-2000);
 assert.equal(scenario.viable,"2026-12-19");
+import {assignBatch,signature} from "../src/batch.js";
+const store={accounts:[{id:5}],txns:[1,2].map(id=>({id,amount:5,accountId:null}))};
+const expected=store.txns.map(t=>({id:t.id,signature:signature(t)}));
+assert.throws(()=>assignBatch(store,[expected[0],{id:9}],5));
+assert.equal(store.txns[0].accountId,null);
+const undo=assignBatch(store,expected,5);
+assert.equal(store.txns[1].accountId,5);
+assignBatch(store,undo,null);
+assert.equal(store.txns[1].accountId,null);

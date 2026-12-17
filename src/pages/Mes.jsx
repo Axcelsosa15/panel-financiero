@@ -1,3 +1,4 @@
+import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
@@ -246,6 +247,7 @@ export default function Mes({ state, save, route }) {
         canMarkPaid={canMarkPaid}
       />
 
+      <BatchAccount key={current.id} rows={visible.filter(t=>selected.has(t.id))} accounts={accounts} save={save}/>
       {ledger.weeks.map((week) => {
         const weekVisible = visible.filter((txn) => txn.week === week.week);
         const weekFlow = weekVisible.filter((txn) => txn.section !== "transferencia" && !txn.transferGroupId);
