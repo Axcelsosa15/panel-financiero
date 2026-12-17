@@ -41,7 +41,16 @@ export function shellContext(route, state) {
 }
 
 /**
- * Three quick stats for the shell strip — read-only dashboard fields only.
+ * Una cifra que vale «—» no dice nada y aun así se come ~130px de pantalla en
+ * un móvil, justo encima del contenido. Si no hay valor, no hay baldosa.
+ */
+function hasValue(stat) {
+  return Boolean(stat.value) && stat.value !== "—";
+}
+
+/**
+ * Hasta tres cifras rápidas para la tira del shell — solo campos de lectura del
+ * dashboard. Las que no tengan valor se descartan.
  */
 export function shellStripStats(route, state) {
   const dash = state?.dashboard;
@@ -54,7 +63,7 @@ export function shellStripStats(route, state) {
       { id: "debt", label: "Deuda total", value: moneyWhole(dash.totalBalance), hint: "Saldo" },
       { id: "free", label: "Libre de deudas", value: dash.freeLabel || "—", hint: "Meta" },
       { id: "flow", label: "Flujo neto", value: moneyWhole(dash.flow, true), hint: month },
-    ];
+    ].filter(hasValue);
   }
 
   if (group === "herramientas") {
@@ -62,12 +71,12 @@ export function shellStripStats(route, state) {
       { id: "month", label: "Mes en uso", value: month, hint: "Activo" },
       { id: "due", label: "Por pagar 15d", value: money(dash.due15, { dashZero: true }), hint: `${dash.due15Count || 0} pago(s)` },
       { id: "free", label: "Libre de deudas", value: dash.freeLabel || "—", hint: "Simulador" },
-    ];
+    ].filter(hasValue);
   }
 
   return [
     { id: "flow", label: "Flujo neto", value: moneyWhole(dash.flow, true), hint: month },
     { id: "due", label: "Por pagar 15d", value: money(dash.due15, { dashZero: true }), hint: `${dash.due15Count || 0} pago(s)` },
     { id: "debt", label: "Deuda total", value: moneyWhole(dash.totalBalance), hint: "Saldo" },
-  ];
+  ].filter(hasValue);
 }
