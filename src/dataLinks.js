@@ -59,6 +59,17 @@ export function buildDataLinks(route, state) {
   const onAnual = path.startsWith("/anual");
   const onCheque = path === "/cheque" || path.startsWith("/cheque/");
 
+  if (path === "/etapas") {
+    push("cheque", "#/cheque", "Cheque", "Revisión semanal");
+    push("deudas", "#/deudas", "Pasivos");
+    push("presupuesto", "#/presupuesto", "Presupuesto");
+    push("balance", "#/balance", "Balance");
+    push("equity", "#/equity", "Capital");
+  }
+  if (onResumen || onBalance || onDeudas || onCheque) {
+    push("etapas", "#/etapas", "Etapas", "Plan financiero");
+  }
+
   if (onMes || onSemana || onDia) {
     if (week != null) {
       push("presupuesto-week", `#/presupuesto/${week}`, `Plan semana ${week}`, "Presupuesto");
@@ -195,6 +206,7 @@ export function buildAllDataLinkGroups(state) {
     { id: "proximos", title: "Próximos", route: "/proximos" },
     { id: "simulador", title: "Simulador", route: "/simulador" },
     { id: "anual", title: "Anual", route: "/anual" },
+    { id: "etapas", title: "Etapas", route: "/etapas" },
   ];
 
   return contexts

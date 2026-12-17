@@ -5,6 +5,7 @@ import { activeNavLabel } from "./navGroups.js";
 export function shellGroup(route) {
   if (!route) return "flujo";
   if (
+    route.startsWith("/etapas") ||
     route.startsWith("/balance") ||
     route.startsWith("/cuentas") ||
     route.startsWith("/equity") ||

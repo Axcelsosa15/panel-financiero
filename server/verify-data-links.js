@@ -99,6 +99,9 @@ check("proximos → cheque", proximos.some((link) => link.href === "#/cheque"), 
 const ajustes = buildDataLinks("/ajustes", state);
 check("ajustes has ayuda", ajustes.some((link) => link.href === "#/ayuda"), true);
 
+const etapas = buildDataLinks("/etapas", state);
+check("etapas → cheque", etapas.some((link) => link.href === "#/cheque"), true);
+check("resumen → etapas", resumen.some((link) => link.href === "#/etapas"), true);
 const catalog = buildAllDataLinkGroups(state);
 check("catalog has groups", catalog.length >= 8, true);
 check(

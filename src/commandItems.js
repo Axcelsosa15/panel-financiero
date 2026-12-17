@@ -54,6 +54,7 @@ export function buildCommandItems({
         "ingreso",
       );
     }
+    if (href === "/etapas") keywords.push("plan maestro", "metas", "emergencia", "estabilidad", "crecimiento");
     if (href === "/equity") keywords.push("inversiones", "ahorros", "patrimonio");
     if (href === "/deudas") keywords.push("pasivos", "apr", "torre");
     if (href === "/ajustes") keywords.push("conexiones", "saltos", "settings");

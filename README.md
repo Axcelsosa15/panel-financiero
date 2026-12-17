@@ -19,7 +19,7 @@ Tras activar Pages, la URL típica es:
 Ahí se abre el **panel completo**, con menú lateral en tres salas:
 
 - **Flujo:** Panorama, Movimientos, Mes, Presupuesto, Próximos, Anual, Cheque
-- **Patrimonio:** Cuentas, Pasivos, Balance, Capital, Fondeo
+- **Patrimonio:** Cuentas, Pasivos, Balance, Capital, Fondeo, Etapas
 - **Herramientas:** Guía, Simulador, Categorías, Ajustes
 
 (Semana y Día se abren desde Mes. Preferencias de orden/ocultar del menú: solo en ese navegador.)
@@ -115,6 +115,10 @@ Desde Guía se descarga Excel o JSON, y se puede **importar** un JSON del mismo 
 **Copia de `data/panel.db`:** en el runtime local (Node/SQLite), detén la app y copia el archivo `data/panel.db` a un sitio seguro. Eso respalda el hogar completo; el JSON exportado es la alternativa portable (también en Pages / localStorage).
 
 ---
+
+## Etapas del plan financiero
+
+`#/etapas` muestra el progreso calculado con los datos registrados: emergencia, estabilidad, deuda, protección y crecimiento. Las últimas cuatro semanas completas se agrupan de viernes a jueves, independientemente del mes seleccionado. Los objetivos son reglas orientativas del panel, no certificaciones de salud financiera; verifica que todos los movimientos, saldos y pasivos estén registrados. No se escriben datos ni se ejecutan pagos desde esta página.
 
 ## Cheque
 
