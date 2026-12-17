@@ -6,6 +6,7 @@ const paths = {
   "/mes": "M3 5h18v16H3zM7 3v4M17 3v4M3 10h18M8 14h2M14 14h2M8 17h2",
   "/presupuesto": "M5 3h14v18H5zM8 7h8M8 11h3M8 15h3M14 11h2M14 15h2M8 18h8",
   "/proximos": "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 7v5l3 2",
+  "/mapa-financiero": "M3 3h7v7H3zM14 14h7v7h-7zM10 6h7v8M6 10v7h8M14 6l3 3 3-3M6 14l3 3-3 3",
   "/anual": "M3 20h18M5 17v-5h3v5M11 17V8h3v9M17 17V4h3v13",
   "/cheque": "M3 5h18v14H3zM3 9h18M6 14h5M15 14l2 2 3-4",
   "/cuentas": "M3 7l9-4 9 4M5 9h14M6 10v7M12 10v7M18 10v7M3 19h18",

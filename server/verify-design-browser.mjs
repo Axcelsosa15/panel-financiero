@@ -51,7 +51,7 @@ try {
   await p.getByRole("heading",{name:"Panorama",exact:true}).waitFor();
   const original=await p.evaluate(key=>localStorage.getItem(key),key);
   assert.deepEqual(await tokens(p),DEFAULT_TOKENS,"CSS and default JS tokens must match");
-  assert.equal(await p.locator(".side-nav a .nav-icon").count(),18);
+  assert.equal(await p.locator(".side-nav a .nav-icon").count(),19);
   assert.equal(await p.locator('.side-nav a[aria-current="page"]').count(),1);
   await noOverflow(p);
   await p.screenshot({path:"qa-screenshots/14-design-panorama.png"});
@@ -101,5 +101,5 @@ try {
   await m.screenshot({path:"qa-screenshots/18-design-mobile-etapas.png"});
   assert.deepEqual(mobile.errors,[]);
   await mobile.context.close();
-  console.log("PASS design system: 12 presets, custom contrast + persistence, 18 nav glyphs, chart sizing, preserved finance model");
+  console.log("PASS design system: 12 presets, custom contrast + persistence, 19 nav glyphs, chart sizing, preserved finance model");
 } finally { await browser.close(); }

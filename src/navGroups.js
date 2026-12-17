@@ -18,6 +18,7 @@ export const NAV_GROUPS = [
       ["/mes", "Mes", "Me"],
       ["/presupuesto", "Presupuesto", "Pb"],
       ["/proximos", "Próximos", "Px"],
+      ["/mapa-financiero", "Mapa financiero", "Mf"],
       ["/anual", "Anual", "An"],
       ["/cheque", "Cheque", "Ch"],
     ],
