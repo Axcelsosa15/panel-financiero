@@ -1,3 +1,5 @@
+import TxnAccountField from "./TxnAccountField";
+import { accountBody, blankAccount, localTime } from "./txnCapture.js";
 import { money } from "./format";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
@@ -13,7 +15,10 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
   const [sectionId, setSectionId] = useState("variable");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
-  const [accountId, setAccountId] = useState("");
+  const [account, setAccount] = useState(blankAccount);
+  const [time, setTime] = useState("");
+  const [notes, setNotes] = useState("");
+  const [method, setMethod] = useState("");
   const amountRef = useRef(null);
   const [date, setDate] = useState("");
   const [again, setAgain] = useState(false);
@@ -42,7 +47,10 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
     setSectionId(payment?.source || "variable");
     setName(payment?.name || "");
     setAmount(payment?.remaining ?? "");
-    setAccountId("");
+    setAccount(blankAccount());
+    setTime(payment && !payment.date.startsWith(today.slice(0, 7)) ? "" : localTime());
+    setNotes("");
+    setMethod("");
     const id = window.requestAnimationFrame(() => amountRef.current?.focus());
     return () => window.cancelAnimationFrame(id);
   }, [open, payment, today]);
@@ -72,7 +80,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
     setSaving(true);
     try {
       const next = name.trim();
-      const nextAccountId = accountId === "" ? null : Number(accountId);
+      const nextAccountId = account.accountId === "" ? null : Number(account.accountId);
       if (
         !(await confirmLedgerName({
           next,
@@ -103,12 +111,16 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
           name: next || null,
           amount: amount === "" ? null : amount,
           date,
-          accountId: nextAccountId,
+          ...accountBody(account),
+          time: time || null, notes: notes.trim() || null, method: method.trim() || null,
         }),
       );
       setName("");
       setAmount("");
-      setAccountId("");
+      setAccount(blankAccount());
+      setNotes("");
+      setMethod("");
+      setTime(date === today ? localTime() : "");
       if (!again) onClose();
       else amountRef.current?.focus();
     } catch {
@@ -141,13 +153,14 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                 Cerrar
               </button>
             </div>
+            {!payment ? <a href="#/hoy/anotar" onClick={onClose}>Registrar entrada o salida prevista →</a> : null}
             <label>
               Fecha del movimiento{" "}
               <input
                 type="date"
                 className="edit"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => { setDate(e.target.value); setTime(e.target.value === today ? localTime() : ""); }}
               />
             </label>
             {payment && (
@@ -202,20 +215,10 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
                   />
-                  <select
-                    className="edit txn-account"
-                    aria-label="Cuenta"
-                    value={accountId}
-                    onChange={(event) => setAccountId(event.target.value)}
-                  >
-                    <option value="">Sin cuenta</option>
-                    {accounts.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.name}
-                        {account.kind === "tarjeta" ? " · tarjeta" : ""}
-                      </option>
-                    ))}
-                  </select>
+                  <TxnAccountField accounts={accounts} value={account} onChange={setAccount} disabled={saving} />
+                  <label>Hora local <input type="time" step="1" className="edit" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+                  <input className="edit" aria-label="Notas" placeholder="Notas (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
+                  <input className="edit" aria-label="Método de pago" placeholder="Método (opcional)" value={method} onChange={(e) => setMethod(e.target.value)} />
                   {payment && (
                     <div style={{ flexBasis: "100%" }} aria-live="polite">
                       {Number(amount) > 0 && (
@@ -228,7 +231,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                         </strong>
                       )}
                       {!["banco", "efectivo"].includes(
-                        accounts.find((a) => a.id === Number(accountId))?.kind,
+                        account.newAccount?.kind || accounts.find((a) => a.id === Number(account.accountId))?.kind,
                       ) && (
                         <p className="hint">
                           Sin banco o efectivo, Cheque seguirá reservando este

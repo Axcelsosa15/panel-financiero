@@ -184,7 +184,7 @@ export default function Mes({ state, save, route }) {
           type="button"
           className="ghost ledger-export"
           onClick={() => {
-            const headers = ["Semana", "Sección", "Fecha", "Nombre", "Monto", "Pagado", "Método", "Notas"];
+            const headers = ["Semana", "Sección", "Fecha", "Nombre", "Monto", "Pagado", "Método", "Notas", "Hora", "Cuenta ID"];
             const rows = monthTxnsToRows(ledger);
             downloadCsv(`mes-${current.label}.csv`, rowsToCsv(headers, rows));
           }}
@@ -309,7 +309,7 @@ export default function Mes({ state, save, route }) {
                               await save(() => api.patchTxn(txn.id, { name: value }));
                             }}
                           /></TxnField>
-                          <TxnField field="date" label="Fecha"><input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} /></TxnField>
+                          <TxnField field="date" label="Fecha"><input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} /><input className="edit" aria-label="Hora" type="time" step="1" value={txn.time || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { time: event.target.value || null })).catch(() => {})} /></TxnField>
                           <TxnField field="amount" label="Monto"><Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} /></TxnField>
                           {section.id === "fijo" ? (
                             <label className="check txn-field-paid"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>

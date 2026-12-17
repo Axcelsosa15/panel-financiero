@@ -80,10 +80,9 @@ export function simpleSummary(state) {
 
 /** Lo anotado hoy (todas las secciones salvo transferencias). */
 export function todayTxns(state) {
-  const ledger = activeLedger(state);
-  return realTxns(ledger?.transactions)
+  return (state.ledger || []).filter((m) => m.month.kind === "plan").flatMap((m) => realTxns(m.transactions))
     .filter((txn) => txn.date === state.today)
-    .sort((a, b) => b.id - a.id);
+    .sort((a, b) => String(b.time || "").localeCompare(String(a.time || "")) || b.id - a.id);
 }
 
 /**

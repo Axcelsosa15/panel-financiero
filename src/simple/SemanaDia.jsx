@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
+import { localTime } from "../txnCapture.js";
 import { api } from "../api";
 import { fecha, fechaCorta } from "../format";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -185,6 +186,7 @@ function AddForm({ state, save, current, week, fixedDate, disabled, guard, label
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(fixedDate || state.today || "");
+  const [time, setTime] = useState(() => (fixedDate || state.today) === state.today ? localTime() : "");
   const [accountId, setAccountId] = useState("");
   const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
   const listId = `s-add-${current.id}`;
@@ -210,6 +212,7 @@ function AddForm({ state, save, current, week, fixedDate, disabled, guard, label
             name: next || null,
             amount: amount === "" ? null : amount,
             date: (fixedDate || date) || null,
+            time: time || null,
             accountId: nextAccountId,
           })).then(() => {
             setName("");
@@ -234,9 +237,10 @@ function AddForm({ state, save, current, week, fixedDate, disabled, guard, label
         {fixedDate ? null : (
           <label className="s-field">
             <span>Fecha</span>
-            <input type="date" aria-label="Fecha" value={date} onChange={(event) => setDate(event.target.value)} />
+            <input type="date" aria-label="Fecha" value={date} onChange={(event) => { setDate(event.target.value); setTime(event.target.value === state.today ? localTime() : ""); }} />
           </label>
         )}
+        <label className="s-field"><span>Hora local</span><input type="time" step="1" aria-label="Hora" value={time} onChange={(e) => setTime(e.target.value)} /></label>
         <label className="s-field">
           <span>Cuenta</span>
           <select aria-label="Cuenta" value={accountId} disabled={disabled} onChange={(event) => setAccountId(event.target.value)}>

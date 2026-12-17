@@ -108,21 +108,28 @@ try {
   await noOverflow(p, "/hoy con un movimiento abierto");
   await hoyList.getByRole("button", { name: "Listo" }).click();
 
-  // Un gasto en un mes que nadie creó todavía: el mes se crea solo.
+  // Un previsto nace desde la captura y no altera el libro.
   await p.goto(`${base}/hoy`);
   await p.getByRole("button", { name: "+ Gasto rápido", exact: true }).click();
   const later = p.getByRole("dialog", { name: "Gasto rápido" });
+  await later.getByRole("button", { name: "Previsto", exact: true }).click();
+  await later.getByRole("button", { name: "Entrada", exact: true }).click();
   await later.getByLabel(/Monto/).fill("9");
-  await later.getByRole("button", { name: /Añadir detalles/ }).click();
-  await later.getByLabel("Fecha").fill("2030-03-04");
-  await later.getByRole("button", { name: "Guardar gasto" }).click();
+  await later.getByLabel("Concepto / nota").fill("Ingreso previsto QA");
+  await later.getByLabel("Fecha prevista").fill("2030-03-04");
+  await later.getByLabel(/Hora prevista/).fill("13:15:00");
+  await later.getByLabel("Cuenta", { exact: true }).selectOption("new");
+  await later.getByLabel("Nombre de la cuenta").fill("Cuenta QA");
+  await later.getByRole("button", { name: "Guardar previsto" }).click();
   await later.waitFor({ state: "detached" });
   const created = await p.evaluate(() => {
     const model = JSON.parse(localStorage.getItem("panel-financiero-model-v1"));
-    const month = model.months.find((row) => row.year === 2030 && row.month === 3 && row.kind === "plan");
-    return Boolean(month) && model.txns.some((txn) => txn.monthId === month.id && txn.amount === 9);
+    const plan = model.plans.find((row) => row.name === "Ingreso previsto QA");
+    return plan?.section === "ingreso" && plan.dueTime === "13:15:00"
+      && model.accounts.some((a) => a.id === plan.accountId && a.name === "Cuenta QA")
+      && !model.txns.some((t) => t.amount === 9);
   });
-  assert.ok(created, "el gasto de un mes nuevo crea el mes y queda guardado");
+  assert.ok(created, "un ingreso previsto se vincula a su cuenta sin mover el saldo");
 
   // Cierre del día.
   await p.goto(`${base}/hoy/cierre`);

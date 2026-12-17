@@ -60,10 +60,10 @@ export async function buildWorkbook(state) {
   const txns = [];
   for (const month of state.ledger) {
     for (const txn of month.transactions) {
-      txns.push([month.month.label, month.month.kind, txn.week, txn.section, txn.name, txn.date, txn.amount, txn.notes, txn.paid ? "Sí" : "", txn.method]);
+      txns.push([month.month.label, month.month.kind, txn.week, txn.section, txn.name, txn.date, txn.amount, txn.notes, txn.paid ? "Sí" : "", txn.method, txn.time ?? "", state.accounts?.rows?.find((a) => a.id === txn.accountId)?.name || ""]);
     }
   }
-  addSheet(workbook, "Movimientos", ["Mes", "Tipo de mes", "Semana", "Sección", "Nombre", "Fecha", "Monto", "Notas", "Pagado", "Método"], txns);
+  addSheet(workbook, "Movimientos", ["Mes", "Tipo de mes", "Semana", "Sección", "Nombre", "Fecha", "Monto", "Notas", "Pagado", "Método", "Hora", "Cuenta"], txns);
 
   addSheet(workbook, "Simulador", [
     "Orden", "Deuda", "Balance", "APR", "Pago mínimo", "Mes estrategia", "Fecha estrategia", "Interés estrategia",
