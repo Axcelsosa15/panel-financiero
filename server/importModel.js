@@ -11,6 +11,7 @@ import { normalizeJournalEntry, normalizePlan } from "./plansJournal.js";
 import { normalizeReviewEvents } from "./reconciliationReviews.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { normalizeRetos } from "./retosSettings.js";
+import { optionalMood } from "./txnMood.js";
 function fail(message) {
   const error = new Error(message);
   error.status = 400;
@@ -232,6 +233,7 @@ export function normalizeImportModel(raw) {
       name: item.name ?? null,
       date: item.date ?? item.txn_date ?? null,
       time: optionalTime(item.time ?? item.txn_time, fail),
+      mood: optionalMood(item.mood, fail),
       amount: item.amount ?? null,
       notes: item.notes ?? null,
       paid: item.paid ? 1 : item.paid === 0 ? 0 : item.paid ?? null,

@@ -14,6 +14,7 @@ import { applyDuplicateReview, invalidateDeletedReviews } from "../server/reconc
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos, leerRetos } from "../server/retosSettings.js";
+import { leerMood, optionalMood } from "../server/txnMood.js";
 import {
   nextIdAbove,
   addPlan,
@@ -150,6 +151,7 @@ export function seedToModel(data) {
     name: txn.name ?? null,
     date: txn.date ?? null,
     time: txn.time ?? null,
+    mood: leerMood(txn.mood),
     amount: txn.amount ?? null,
     notes: txn.notes ?? null,
     paid: txn.paid ? 1 : null,
@@ -212,6 +214,7 @@ export function migrateModel(model) {
   }
   for (const txn of model.txns) {
     if (!("time" in txn)) txn.time = null;
+    txn.mood = leerMood(txn.mood);
     if (!("accountId" in txn)) txn.accountId = null;
     if (!("transferGroupId" in txn)) txn.transferGroupId = null;
     if (!("transferLeg" in txn)) txn.transferLeg = null;
@@ -1054,6 +1057,7 @@ export const clientApi = {
         name: `→ ${toName}`,
         date,
         time,
+        mood: null,
         amount,
         notes,
         paid: null,
@@ -1071,6 +1075,7 @@ export const clientApi = {
         name: `← ${fromName}`,
         date,
         time,
+        mood: null,
         amount,
         notes,
         paid: null,
@@ -1109,6 +1114,7 @@ export const clientApi = {
         name: optionalText(body.name),
         date: optionalDate(body.date),
         time: optionalTime(body.time, fail),
+        mood: optionalMood(body.mood, fail),
         amount: optionalNumber(body.amount),
         notes: optionalText(body.notes),
         paid: body.paid ? 1 : null,
@@ -1146,6 +1152,7 @@ export const clientApi = {
       const month = model.months.find((row) => row.id === txn.monthId);
       if (txn.transferGroupId != null) {
         if (body.newAccount != null) fail("No puedes cambiar la cuenta de una transferencia por separado");
+        if (body.mood != null && body.mood !== "") fail("Una transferencia no lleva emoción");
         const legs = model.txns.filter((row) => row.transferGroupId === txn.transferGroupId);
         if ("amount" in body) {
           const amount = optionalNumber(body.amount);
@@ -1172,6 +1179,7 @@ export const clientApi = {
       if ("name" in body) txn.name = optionalText(body.name);
       if ("date" in body) txn.date = date;
       if ("time" in body) txn.time = optionalTime(body.time, fail);
+      if ("mood" in body) txn.mood = optionalMood(body.mood, fail);
       if ("amount" in body) txn.amount = optionalNumber(body.amount);
       if ("notes" in body) txn.notes = optionalText(body.notes);
       if ("paid" in body) txn.paid = body.paid ? 1 : null;
@@ -1263,6 +1271,7 @@ export const clientApi = {
         name: txn.name,
         date: txn.date,
         time: txn.time,
+        mood: leerMood(txn.mood),
         amount: txn.amount,
         notes: txn.notes,
         paid: 1,

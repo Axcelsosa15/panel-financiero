@@ -17,6 +17,7 @@
  * se ignoran; nada devuelve NaN y nada lanza con un estado vacío.
  */
 import { RETO_DIAS, normalizeRetos } from "../../server/retosSettings.js";
+import { TXN_MOODS, TXN_MOOD_LABEL, leerMood } from "../../server/txnMood.js";
 
 export const MIN_DIAS_PATRONES = 14;
 export const ESPERA_HORAS = 48;
@@ -110,7 +111,7 @@ function gastos(state) {
       if (amount <= 0) continue;
       const date = String(txn.date || "").slice(0, 10);
       if (!esDia(date)) continue;
-      out.push({ date, amount, section: txn.section, name: String(txn.name || "").trim() || "Sin categoría", time: txn.time });
+      out.push({ date, amount, section: txn.section, name: String(txn.name || "").trim() || "Sin categoría", time: txn.time, mood: leerMood(txn.mood) });
     }
   }
   return out;
@@ -129,13 +130,25 @@ function hora(time) {
  * Patrones de los últimos 90 días. Con menos de 14 días registrados se queda
  * escondido (`visible: false`): dos o tres días no dicen nada y un patrón
  * falso hace más daño que ninguno.
+ *
+ * Un día cuenta como registrado si tiene marca de Cierre o algún gasto con la
+ * emoción anotada. Cada gasto usa su propia emoción cuando la tiene; si no la
+ * tiene, la marca de Cierre de su día hace de respaldo (impulsivo o ambos).
+ * La marca del día manda sobre el día entero porque es la única que puede
+ * decir «planeado»; un día sin marca pero con emociones anotadas cuenta como
+ * impulsivo.
  */
 export function patrones(state, today) {
   const hoy = hoyDe(state, today);
-  const vacio = { visible: false, dias: 0, faltan: MIN_DIAS_PATRONES, porDia: [], peorDia: null, categorias: [], franjas: [], promedio: null };
+  const vacio = { visible: false, dias: 0, faltan: MIN_DIAS_PATRONES, porDia: [], peorDia: null, categorias: [], franjas: [], promedio: null, emociones: [], conEmocion: 0, porRespaldo: 0 };
   if (!hoy) return vacio;
   const desde = sumaDias(hoy, -89);
-  const dias = [...marcas(state)].filter(([date]) => date >= desde && date <= hoy);
+  const enRango = gastos(state).filter((row) => row.date >= desde && row.date <= hoy);
+  const estado = new Map([...marcas(state)].filter(([date]) => date >= desde && date <= hoy));
+  for (const row of enRango) {
+    if (row.mood && !estado.has(row.date)) estado.set(row.date, "impulsivo");
+  }
+  const dias = [...estado].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const registrados = dias.length;
   if (registrados < MIN_DIAS_PATRONES) return { ...vacio, dias: registrados, faltan: MIN_DIAS_PATRONES - registrados };
 
@@ -157,7 +170,11 @@ export function patrones(state, today) {
     ? conDatos.reduce((best, slot) => (slot.impulsivos / slot.registrados > best.impulsivos / best.registrados ? slot : best))
     : null;
 
-  const enImpulso = gastos(state).filter((row) => impulsivos.has(row.date));
+  // Gastos de impulso: los que tienen emoción anotada y, de los que no, los de
+  // días marcados como impulsivos en Cierre.
+  const conEmocion = enRango.filter((row) => row.mood);
+  const porRespaldo = enRango.filter((row) => !row.mood && impulsivo(estado.get(row.date)));
+  const enImpulso = [...conEmocion, ...porRespaldo];
   const porCategoria = new Map();
   for (const row of enImpulso) {
     const k = `${row.section}:${key(row.name)}`;
@@ -181,7 +198,18 @@ export function patrones(state, today) {
   }
   for (const slot of franjas) slot.total = cents(slot.total);
 
-  const total = (set) => cents(gastos(state).filter((row) => set.has(row.date)).reduce((sum, row) => sum + row.amount, 0));
+  const emociones = TXN_MOODS.map((id) => {
+    const rows = conEmocion.filter((row) => row.mood === id);
+    const cats = new Map();
+    for (const row of rows) cats.set(row.name, (cats.get(row.name) || 0) + row.amount);
+    const top = [...cats].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "es"))[0];
+    const total = cents(rows.reduce((sum, row) => sum + row.amount, 0));
+    return { id, label: TXN_MOOD_LABEL[id], total, count: rows.length, promedio: rows.length ? cents(total / rows.length) : 0, categoria: top ? top[0] : null };
+  })
+    .filter((row) => row.count > 0)
+    .sort((a, b) => b.total - a.total || TXN_MOODS.indexOf(a.id) - TXN_MOODS.indexOf(b.id));
+
+  const total = (set) => cents(enRango.filter((row) => set.has(row.date)).reduce((sum, row) => sum + row.amount, 0));
   const promedio = {
     impulsivo: impulsivos.size ? cents(total(impulsivos) / impulsivos.size) : null,
     planeado: planeados.size ? cents(total(planeados) / planeados.size) : null,
@@ -197,6 +225,9 @@ export function patrones(state, today) {
     categorias,
     franjas: franjas.some((slot) => slot.count > 0) ? franjas : [],
     promedio,
+    emociones,
+    conEmocion: conEmocion.length,
+    porRespaldo: porRespaldo.length,
   };
 }
 

@@ -23,6 +23,7 @@ import { normalizeImportModel } from "./importModel.js";
 import { createUndoHistory } from "./undoHistory.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
+import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos } from "./retosSettings.js";
 import {
   ACCOUNT_KINDS,
@@ -846,11 +847,12 @@ app.post("/api/txns", (req, res) => {
   if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
   if (!SECTIONS.has(section)) fail("Sección no válida");
   const time = optionalTime(req.body?.time, fail);
+  const mood = optionalMood(req.body?.mood, fail);
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = ?").get(monthId, week, section).n;
   tx(db, () => {
   const accountId = txnAccount(req.body || {});
-  db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg, txn_time)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`).run(
+  db.prepare(`INSERT INTO txn (household_id, month_id, week, section, name, txn_date, amount, notes, paid, method, sort_order, account_id, transfer_group_id, transfer_leg, txn_time, mood)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`).run(
     HOUSEHOLD_ID, monthId, week, section,
     optionalText(req.body?.name),
     optionalDate(req.body?.date),
@@ -861,6 +863,7 @@ app.post("/api/txns", (req, res) => {
     sort,
     accountId,
     time,
+    mood,
   );
   });
   sendState(req, res);
@@ -883,6 +886,7 @@ app.patch("/api/txns/:id", (req, res) => {
   const time = "time" in body ? optionalTime(body.time, fail) : txn.txn_time;
   if (txn.transfer_group_id != null) {
     if (body.newAccount != null) fail("No puedes cambiar la cuenta de una transferencia por separado");
+    if (body.mood != null && body.mood !== "") fail("Una transferencia no lleva emoción");
     tx(db, () => {
     if ("amount" in body) {
       const amount = optionalNumber(body.amount);
@@ -911,7 +915,8 @@ app.patch("/api/txns/:id", (req, res) => {
   if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
   tx(db, () => {
   const accountId = "accountId" in body || body.newAccount != null ? txnAccount(body) : txn.account_id;
-  db.prepare(`UPDATE txn SET week=?, name=?, txn_date=?, amount=?, notes=?, paid=?, method=?, account_id=?, txn_time=? WHERE id=?`).run(
+  const mood = "mood" in body ? optionalMood(body.mood, fail) : leerMood(txn.mood);
+  db.prepare(`UPDATE txn SET week=?, name=?, txn_date=?, amount=?, notes=?, paid=?, method=?, account_id=?, txn_time=?, mood=? WHERE id=?`).run(
     week,
     "name" in body ? optionalText(body.name) : txn.name,
     date,
@@ -921,6 +926,7 @@ app.patch("/api/txns/:id", (req, res) => {
     "method" in body ? optionalText(body.method) : txn.method,
     accountId,
     time,
+    mood,
     id,
   );
   });
