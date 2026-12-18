@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import LoadingSkeleton from "../LoadingSkeleton";
 import DayClock, { DayNotice } from "../DayClock.jsx";
 import Cheque from "./Cheque";
+import DeudasEncabezado from "./DeudasEncabezado";
 import Futuro from "./Futuro";
 import GastoRapido from "./GastoRapido";
 import Hoy from "./Hoy";
@@ -182,6 +183,19 @@ export default function SimpleApp({
     body = state ? <Cheque state={state} save={save} /> : null;
   } else if (current?.full?.tab === "presupuesto" && /^\/presupuesto(\/[1-4])?$/.test(current.legacy || "")) {
     body = state ? <PresupuestoCompleto key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
+  } else if (current?.tab?.id === "pasivos" && current.legacy === "/deudas") {
+    // Pasivos: encabezado nuevo (total, mínimo y fecha libre) y la página completa debajo, sin cambios.
+    body = (
+      <div className="s-stack">
+        {state ? <DeudasEncabezado state={state} /> : null}
+        <div className="s-legacy">
+          {current.full ? (
+            <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
+          ) : null}
+          {legacy}
+        </div>
+      </div>
+    );
   } else if (current?.legacy) {
     body = (
       <div className="s-legacy">
