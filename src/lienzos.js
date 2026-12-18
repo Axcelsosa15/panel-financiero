@@ -1,14 +1,27 @@
 /**
- * Registro de lienzos — paso 1 de la Opción A del ADR-001.
+ * Registro de lienzos — pasos 1 y 2 de la Opción A del ADR-001.
  *
  * «Lienzo» = cada pantalla del panel, sea pestaña del diseño nuevo o página del
  * panel clásico.
  *
- * HOY ESTE ARCHIVO NO MANDA. Se generó **desde** las tablas vivas
- * (`navGroups.js`, `simple/routes.js`) y `server/verify-lienzos.js` afirma que
- * lo que se deriva de aquí es idéntico a ellas. Cero cambio de comportamiento:
- * ningún componente lo consume todavía. El paso 2 del ADR invierte la
- * dirección — las tablas pasarían a derivarse de aquí — y es otra decisión.
+ * ESTE ARCHIVO MANDA. Añadir, mover o renombrar una pantalla del menú o de las
+ * pestañas se hace AQUÍ, no en las tablas: `navGroups.js` deriva de aquí
+ * `NAV_GROUPS`, y `simple/routes.js` deriva `FLOWS`, `FULL_VIEWS`, `TOOL_HINTS`
+ * y `EN_MAS`. `simple/links.js` come de rebote, porque deriva de
+ * `FLOWS`/`FULL_VIEWS`.
+ *
+ * Y cuando cambies la navegación a propósito, actualiza también
+ * `server/golden-nav.js` a mano: `verify-lienzos.js` compara lo derivado contra
+ * esa instantánea y rompe `npm test` si no coinciden. Ese es su trabajo — que
+ * un cambio de navegación sea deliberado y no un descuido.
+ *
+ * Lo que NO deriva de aquí, y sigue a mano: `pageFor()` en `App.jsx` (la cadena
+ * de `if`), `buildDataLinks` en `dataLinks.js` y `commandItems.js`.
+ *
+ * Los `href` del código siguen siendo literales y seguirán siéndolo: la acción 1
+ * del ADR-001 se decidió por la cáscara paralela, así que el paso 3 (resolver el
+ * destino por id) queda descartado. Este registro describe la navegación; no
+ * resuelve enlaces. De eso se encarga `simple/frameLinks.js` al pintar.
  *
  * Campos de un lienzo:
  *   simple   ruta de la pestaña en el diseño nuevo (siempre existe)

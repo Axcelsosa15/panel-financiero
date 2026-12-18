@@ -1,6 +1,10 @@
 /**
  * Mapa del modo simple (fase 1 del plan en docs/plan-rediseno.md).
  *
+ * Las tablas ya no se escriben aquí: `FLOWS`, `FULL_VIEWS`, `TOOL_HINTS` y
+ * `EN_MAS` se DERIVAN de `src/lienzos.js`, que es la fuente de verdad. Para
+ * añadir, mover o renombrar una pestaña, edita ese archivo, no este.
+ *
  * Seis flujos con pestañas (mapa de pestañas, 18 dic: Plan se parte en
  * Presupuesto y Deudas). Cada flujo abre siempre en su primera pestaña,
  * así nunca hay que escoger para empezar. Herramientas también: Panorama,
