@@ -1,0 +1,136 @@
+import { hrefOf } from "./routes.js";
+import { money, shortDate } from "./simpleModel.js";
+import { FONDO_SEMANAS, resumenMetas } from "./metasResumen.js";
+import Senales from "./Senales";
+import { senalesMetas } from "./senales.js";
+
+/**
+ * Metas › Resumen de metas. Solo muestra y enlaza: cada tarjeta lleva a la
+ * página donde ese dato vive y se edita (ver src/simple/metasResumen.js).
+ */
+export default function ResumenMetas({ state }) {
+  const { etapa, fondo, metas, deuda, links } = resumenMetas(state);
+  const pct = (fraction) => `${Math.round((fraction ?? 0) * 100)}%`;
+
+  return (
+    <div className="s-stack s-resumen-metas">
+      <div className="s-page-actions">
+        <p className="s-muted">Lo que vive en Etapas, Capital y Cheque, junto en una pantalla. Cada dato se cambia en su página.</p>
+      </div>
+
+      <div className="s-stats">
+        <div className="s-stat">
+          <span>Etapa actual</span>
+          <strong>{etapa.known ? etapa.name : "Sin datos"}</strong>
+          <small>{etapa.known && etapa.total ? `${etapa.done} de ${etapa.total} criterios cumplidos` : "Revisa Etapas"}</small>
+        </div>
+        <div className={fondo.firstStep === false ? "s-stat is-warn" : "s-stat"}>
+          <span>Fondo de emergencia</span>
+          <strong>{fondo.reserve == null ? "Sin anotar" : money(fondo.reserve)}</strong>
+          <small>{fondo.weeks == null ? "Faltan semanas de gasto para medirlo" : `Cubre ${fondo.weeks.toFixed(1)} semanas de gasto`}</small>
+        </div>
+        <div className={metas.late ? "s-stat is-warn" : "s-stat"}>
+          <span>Metas de inversión</span>
+          <strong>{metas.count ? `${metas.done} de ${metas.count}` : "Ninguna"}</strong>
+          <small>{metas.count ? `Faltan ${money(metas.totalMissing)}` : "Se crean en Capital"}</small>
+        </div>
+      </div>
+
+      <Senales title="Cómo vas" signals={senalesMetas(state)} here="#/metas/resumen" />
+
+      <section className="s-card" aria-labelledby="s-rm-etapa">
+        <header className="s-card-head">
+          <h2 id="s-rm-etapa">Etapa del plan</h2>
+          {etapa.known && etapa.stages ? <span className="s-muted">{etapa.complete} de {etapa.stages} etapas cumplidas</span> : null}
+        </header>
+        {etapa.known ? (
+          <>
+            <p className="s-big">{etapa.name}</p>
+            {etapa.action ? <p>{etapa.action}</p> : null}
+            {etapa.total ? (
+              <div className="s-bar" role="img" aria-label={`Criterios cumplidos: ${etapa.done} de ${etapa.total}`}>
+                <span style={{ width: pct(etapa.total ? etapa.done / etapa.total : 0) }} />
+              </div>
+            ) : null}
+            {etapa.missing.length ? (
+              <ul className="s-rm-missing" aria-label="Lo que falta en esta etapa">
+                {etapa.missing.map((label) => <li key={label}>{label}</li>)}
+              </ul>
+            ) : null}
+          </>
+        ) : (
+          <p className="s-empty">No se pudo calcular la etapa con los datos de hoy.</p>
+        )}
+        <a className="s-link" href={hrefOf(links.etapas)}>Ver Etapas →</a>
+      </section>
+
+      <section className="s-card" aria-labelledby="s-rm-fondo">
+        <header className="s-card-head">
+          <h2 id="s-rm-fondo">Fondo de emergencia</h2>
+          {fondo.reserve != null ? <strong>{money(fondo.reserve)}</strong> : null}
+        </header>
+        {fondo.reserve == null ? (
+          <p className="s-empty">Todavía no anotas cuánto tienes de fondo.</p>
+        ) : fondo.target == null ? (
+          <p className="s-muted">Para medirlo hacen falta 4 semanas completas con ingreso y gastos anotados.</p>
+        ) : (
+          <>
+            <p>
+              La meta de {FONDO_SEMANAS.completa} semanas de gasto es {money(fondo.target)}.
+              {" "}{fondo.missing > 0 ? `Faltan ${money(fondo.missing)}.` : "Ya la tienes."}
+            </p>
+            <div className="s-bar" role="img" aria-label={`Fondo de emergencia: ${pct(fondo.progress)} de la meta`}>
+              <span style={{ width: pct(fondo.progress) }} />
+            </div>
+          </>
+        )}
+        <p className="s-rm-links">
+          <a className="s-link" href={hrefOf(links.cheque)}>Ver en Cheque →</a>
+          <a className="s-link" href={hrefOf(links.etapas)}>Ver en Etapas →</a>
+        </p>
+      </section>
+
+      <section className="s-card" aria-labelledby="s-rm-metas">
+        <header className="s-card-head">
+          <h2 id="s-rm-metas">Metas de inversión</h2>
+          {metas.count ? <strong>{money(metas.totalTarget)}</strong> : null}
+        </header>
+        {metas.count ? (
+          <ul className="s-list">
+            {metas.rows.map((goal) => (
+              <li key={goal.id}>
+                <span className="s-date-chip">{goal.date ? shortDate(goal.date) : "Sin fecha"}</span>
+                <span className="s-list-main">
+                  <strong>{goal.name}</strong>
+                  <small>
+                    {goal.done ? "Cumplida" : goal.remaining != null ? `Faltan ${money(goal.remaining)}` : "Sin objetivo"}
+                    {goal.late ? " · Ya pasó la fecha" : ""}
+                  </small>
+                  {goal.progress != null ? (
+                    <span className="s-bar is-thin" role="img" aria-label={`Progreso de ${goal.name}: ${pct(goal.progress)}`}>
+                      <span style={{ width: pct(goal.progress) }} />
+                    </span>
+                  ) : null}
+                </span>
+                <strong>{goal.target != null ? money(goal.target) : "—"}</strong>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="s-empty">No tienes metas de inversión todavía.</p>
+        )}
+        <p className="s-rm-links">
+          <a className="s-link s-rm-main" href={hrefOf(links.capital)}>{metas.count ? "Cambiar metas en Capital →" : "Crear una meta en Capital →"}</a>
+          <a className="s-link" href={hrefOf(links.balance)}>Ver en Balance →</a>
+        </p>
+      </section>
+
+      {deuda.count ? (
+        <p className="s-muted s-rm-deuda">
+          Mientras debas {deuda.total != null ? money(deuda.total) : "algo"} en {deuda.count} {deuda.count === 1 ? "deuda" : "deudas"}, las metas compiten con tus pagos.
+          {" "}<a className="s-link" href={hrefOf(links.simulador)}>Probar en el Simulador →</a>
+        </p>
+      ) : null}
+    </div>
+  );
+}

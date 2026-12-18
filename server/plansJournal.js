@@ -245,7 +245,8 @@ export function buildPlans(plans, today) {
 
 /**
  * Bloque `journal`: los últimos siete días con su marca, cuántos días seguidos
- * llevas cerrando y el reparto planeado / impulsivo de los últimos 30.
+ * llevas cerrando, el reparto planeado / impulsivo de los últimos 30 y la
+ * marca de cada día de los últimos 90 (`history`).
  */
 export function buildJournal(entries, today) {
   const byDate = new Map((entries || []).filter((row) => row.date).map((row) => [row.date, row]));
@@ -271,11 +272,22 @@ export function buildJournal(entries, today) {
     if (day < since || day > today) continue;
     if (row.mood && row.mood in counts) counts[row.mood] += 1;
   }
+  // Los últimos 90 días con marca, del más viejo al más nuevo: es lo que lee
+  // Hoy › Patrones. Solo fecha y marca; la nota se queda en Cierre.
+  const since90 = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 89);
+  const history = [...byDate.values()]
+    .filter((row) => {
+      const day = parseIso(row.date);
+      return day && day >= since90 && day <= today && row.mood in counts;
+    })
+    .map((row) => ({ date: row.date, mood: row.mood }))
+    .sort((a, b) => a.date.localeCompare(b.date));
   return {
     today: byDate.get(isoOf(today)) || null,
     week,
     streak,
     last30: counts,
     total: byDate.size,
+    history,
   };
 }

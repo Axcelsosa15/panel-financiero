@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
 import { api } from "../api";
+import { confirmLedgerName } from "../ledgerConfirm.js";
 import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { hrefOf } from "./routes.js";
+import Senales from "./Senales";
+import { senalesPresupuesto } from "./senales.js";
 import TxnEditList from "./TxnEdit";
 import {
   activeLedger,
@@ -73,6 +76,15 @@ function Varios({ state, save }) {
         return;
       }
       entries.push(entry);
+    }
+    // Regla 6 del mapa: el mismo aviso de doble conteo que Anotar, el botón + y Mes.
+    const txns = (state.ledger || []).flatMap((m) => m.transactions || []);
+    const asked = new Set();
+    for (const entry of entries) {
+      const name = entry.category?.name;
+      if (!name || asked.has(`${entry.category.group}:${name}`)) continue;
+      asked.add(`${entry.category.group}:${name}`);
+      if (!(await confirmLedgerName({ next: name, section: entry.category.group, accountId: null, accounts: state.accounts?.rows || [], txns, manualPayments: state.manualPayments || [] }))) return;
     }
     setBusy(true);
     const bodies = [];
@@ -260,6 +272,7 @@ function Presupuesto({ state, save }) {
   return (
     <div className="s-stack">
       <Stats state={state} />
+      <Senales title="Fondeo este mes" signals={senalesPresupuesto(state)} here="#/plan/presupuesto" />
       <section className="s-card" aria-labelledby="s-budget-title">
         <header className="s-card-head">
           <h2 id="s-budget-title">Presupuesto por categoría</h2>

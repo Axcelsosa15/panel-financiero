@@ -1,0 +1,133 @@
+/**
+ * Retos y lista de espera de 48 h (Hoy › Retos), guardados con el hogar.
+ *
+ * Viven en los ajustes, como el escenario de Cheque, para que viajen con el
+ * respaldo, la importación y la nube sin tabla nueva. Lo que se guarda es lo
+ * que la persona decidió; el avance (días limpios, cuánto llevas gastado, si ya
+ * pasaron las 48 h) se calcula al abrir la pestaña y nunca se guarda.
+ *
+ * Nada de aquí es dinero: una compra en espera no es gasto hasta que se anota
+ * en Hoy › Anotar, por el mismo camino que cualquier otro gasto.
+ *
+ * Lo usan los dos runtimes (server/index.js y src/clientStore.js) y la
+ * importación (server/importModel.js), así que un JSON viejo sin `retos` entra
+ * igual y uno con basura falla con un mensaje claro en vez de guardarse.
+ */
+
+export const RETO_TIPOS = ["sin-impulsos", "categoria"];
+export const RETO_DIAS = [3, 7, 14, 21, 30];
+export const ESPERA_DECISIONES = ["comprar", "no"];
+export const MAX_RETOS = 60;
+export const MAX_ESPERA = 120;
+const SECCIONES = ["fijo", "variable"];
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?$/;
+
+function isDay(value) {
+  if (typeof value !== "string" || !ISO_DAY.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d;
+}
+
+function isMoment(value) {
+  return typeof value === "string" && ISO_TIME.test(value) && Number.isFinite(Date.parse(value));
+}
+
+function text(value, max) {
+  const out = String(value ?? "").replace(/\s+/g, " ").trim();
+  return out.length > max ? out.slice(0, max).trim() : out;
+}
+
+function positiveId(value, used, fail, what) {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id < 1) fail(`${what} sin id válido`);
+  if (used.has(id)) fail(`${what} con id repetido`);
+  used.add(id);
+  return id;
+}
+
+function money(value, fail, what, { optional = false } = {}) {
+  if (value == null || value === "") {
+    if (optional) return null;
+    fail(`${what}: falta el monto`);
+  }
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) fail(`${what}: el monto tiene que ser un número de 0 o más`);
+  return Math.round(number * 100) / 100;
+}
+
+function normalizeReto(raw, used, fail) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail("Un reto no es válido");
+  const id = positiveId(raw.id, used, fail, "Un reto");
+  if (!RETO_TIPOS.includes(raw.tipo)) fail("Tipo de reto no válido");
+  if (!isDay(raw.inicio)) fail("El reto necesita una fecha de inicio");
+  const dias = Number(raw.dias);
+  if (!RETO_DIAS.includes(dias)) fail(`Un reto dura ${RETO_DIAS.join(", ")} días`);
+  const out = { id, tipo: raw.tipo, inicio: raw.inicio, dias, dejado: raw.dejado === true };
+  if (raw.tipo === "categoria") {
+    const categoria = text(raw.categoria, 80);
+    if (!categoria) fail("El reto de categoría necesita la categoría");
+    const seccion = SECCIONES.includes(raw.seccion) ? raw.seccion : "variable";
+    out.categoria = categoria;
+    out.seccion = seccion;
+    out.limite = money(raw.limite, fail, "El reto de categoría");
+  }
+  return out;
+}
+
+function normalizeEspera(raw, used, fail) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail("Una compra en espera no es válida");
+  const id = positiveId(raw.id, used, fail, "Una compra en espera");
+  const nombre = text(raw.nombre, 80);
+  if (!nombre) fail("Escribe qué quieres comprar");
+  if (!isMoment(raw.creado)) fail("La compra en espera necesita la hora en que la anotaste");
+  const decision = raw.decision == null ? null : raw.decision;
+  if (decision != null && !ESPERA_DECISIONES.includes(decision)) fail("Decisión no válida");
+  const decidido = decision == null ? null : (isDay(raw.decidido) ? raw.decidido : null);
+  if (decision != null && !decidido) fail("La decisión necesita su fecha");
+  return {
+    id,
+    nombre,
+    monto: money(raw.monto, fail, "La compra en espera", { optional: true }),
+    creado: raw.creado,
+    decision,
+    decidido,
+  };
+}
+
+/**
+ * @param {unknown} raw  { retos: [...], espera: [...] } o null
+ * @param {(message: string) => never} fail
+ * @returns {{ retos: object[], espera: object[] } | null}  null cuando no hay nada
+ */
+export function normalizeRetos(raw, fail) {
+  if (raw == null) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) fail("Los retos no son válidos");
+  const retosIn = raw.retos == null ? [] : raw.retos;
+  const esperaIn = raw.espera == null ? [] : raw.espera;
+  if (!Array.isArray(retosIn) || !Array.isArray(esperaIn)) fail("Los retos no son válidos");
+  if (retosIn.length > MAX_RETOS) fail(`Caben hasta ${MAX_RETOS} retos`);
+  if (esperaIn.length > MAX_ESPERA) fail(`Caben hasta ${MAX_ESPERA} compras en espera`);
+  const retoIds = new Set();
+  const esperaIds = new Set();
+  const retos = retosIn.map((row) => normalizeReto(row, retoIds, fail));
+  const espera = esperaIn.map((row) => normalizeEspera(row, esperaIds, fail));
+  if (!retos.length && !espera.length) return null;
+  return { retos, espera };
+}
+
+/**
+ * Lectura tolerante para lo que ya está guardado: si algo viejo o roto no pasa
+ * la validación, la pestaña arranca vacía en vez de tumbar el panel entero.
+ */
+export function leerRetos(raw) {
+  try {
+    return normalizeRetos(raw, (message) => {
+      throw new Error(message);
+    });
+  } catch {
+    return null;
+  }
+}

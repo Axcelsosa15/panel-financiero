@@ -16,7 +16,8 @@ export function toSimplePath(legacyPath) {
   const path = (legacyPath || "").replace(/\/+$/, "") || "/";
   const targets = [
     ...FULL_VIEWS.map((view) => ({ legacy: view.legacy, path: view.path })),
-    ...FLOWS.flatMap((flow) => flow.tabs.filter((tab) => tab.legacy).map((tab) => ({ legacy: tab.legacy, path: tab.path }))),
+    // Una segunda entrada (alias) no se elige: "/simulador" va a Herramientas.
+    ...FLOWS.flatMap((flow) => flow.tabs.filter((tab) => tab.legacy && !tab.alias).map((tab) => ({ legacy: tab.legacy, path: tab.path }))),
   ];
   for (const target of targets) {
     if (path === target.legacy) return target.path;
@@ -84,6 +85,23 @@ function nativeLinks(page, state) {
       { id: "hoy", href: "#/hoy", label: "Resumen de hoy" },
       { id: "cierre", href: "#/hoy/cierre", label: "Cierre del día" },
     ],
+    "hoy/patrones": [
+      { id: "cierre", href: "#/hoy/cierre", label: "Cierre del día", hint: "De aquí salen los patrones" },
+      { id: "retos", href: "#/hoy/retos", label: "Retos", hint: "Convierte un patrón en reto" },
+      { id: "panorama", href: "#/herramientas", label: "Panorama", hint: "Todo junto" },
+      { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto" },
+    ],
+    "hoy/retos": [
+      { id: "patrones", href: "#/hoy/patrones", label: "Patrones", hint: "Lo que se repite" },
+      { id: "anotar", href: "#/hoy/anotar", label: "Anotar", hint: "Si decides comprar" },
+      { id: "cierre", href: "#/hoy/cierre", label: "Cierre del día", hint: "Marca cómo fue el día" },
+    ],
+    "deudas/pagos-fijos": [
+      { id: "pasivos", href: "#/plan/pasivos", label: "Pasivos", hint: "Mínimos y fechas" },
+      { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto", hint: "Fijos del mes" },
+      { id: "proximos", href: "#/metas", label: "Próximos", hint: "Lo que viene" },
+      { id: "cheque", href: "#/plan/cheque", label: "Cheque", hint: "Hasta el cobro" },
+    ],
     "plan/varios": [
       { id: "pendientes", href: "#/plan/pendientes", label: "Pendientes", hint: "Por pagar" },
       { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto" },
@@ -110,6 +128,12 @@ function nativeLinks(page, state) {
       { id: "ajustes", href: "#/herramientas/ajustes", label: "Ajustes", hint: "Respaldo y conexiones" },
       { id: "etapas", href: "#/herramientas/etapas", label: "Etapas", hint: "Plan financiero" },
       { id: "panorama", href: "#/herramientas", label: "Panorama", hint: "Todo junto" },
+    ],
+    "metas/resumen-metas": [
+      { id: "etapas", href: "#/herramientas/etapas", label: "Etapas", hint: "Plan financiero" },
+      { id: "capital", href: "#/patrimonio/capital", label: "Capital", hint: "Metas de inversión" },
+      { id: "cheque", href: "#/plan/cheque", label: "Cheque", hint: "Fondo de emergencia" },
+      { id: "pasivos", href: "#/plan/pasivos", label: "Pasivos", hint: "Lo que debes" },
     ],
     "metas/ideas": [
       { id: "apartar", href: "#/metas/apartar", label: "Apartar", hint: "Ponerle fecha y monto" },
