@@ -13,6 +13,7 @@ import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../serv
 import { applyDuplicateReview, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
+import { normalizeRetos, leerRetos } from "../server/retosSettings.js";
 import {
   nextIdAbove,
   addPlan,
@@ -93,6 +94,7 @@ export function seedToModel(data) {
     windowDays: data.settings.windowDays || 30,
     emergencyFund: data.settings.emergencyFund ?? null,
     paycheck: data.settings.paycheck ?? null,
+    ...(leerRetos(data.settings.retos) ? { retos: leerRetos(data.settings.retos) } : {}),
   };
   const categories = data.categories.map((category, index) => ({
     id: index + 1,
@@ -203,6 +205,11 @@ export function migrateModel(model) {
   if (!Array.isArray(model.months)) model.months = [];
   if (!Array.isArray(model.plans)) model.plans = [];
   if (!Array.isArray(model.journal)) model.journal = [];
+  if (model.settings && "retos" in model.settings) {
+    const retos = leerRetos(model.settings.retos);
+    if (retos) model.settings.retos = retos;
+    else delete model.settings.retos;
+  }
   for (const txn of model.txns) {
     if (!("time" in txn)) txn.time = null;
     if (!("accountId" in txn)) txn.accountId = null;
@@ -533,6 +540,11 @@ export const clientApi = {
       }
       if ("paycheck" in body) {
         model.settings.paycheck = normalizePaycheck(body.paycheck, fail);
+      }
+      if ("retos" in body) {
+        const retos = normalizeRetos(body.retos, fail);
+        if (retos) model.settings.retos = retos;
+        else delete model.settings.retos;
       }
       if ("householdName" in body) {
         const name = String(body.householdName || "").trim();

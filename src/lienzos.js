@@ -58,13 +58,13 @@ export const SALAS = [
 
 /** Flujos del diseño nuevo, en orden; `tabs` son ids de lienzo, en orden. */
 export const FLUJOS = [
-  { id: "hoy", label: "Hoy", hint: "Lo que queda, lo que anotas y tu rutina", tabs: ["resumen", "anotar", "cierre", "rutina"] },
+  { id: "hoy", label: "Hoy", hint: "Lo que queda, lo que anotas, tu rutina y tus hábitos", tabs: ["resumen", "anotar", "cierre", "rutina", "patrones", "retos"] },
   // «plan» se muestra como Presupuesto (mapa de pestañas, 18 dic): el id y las
   // rutas /plan/* no cambian para que ningún enlace ni marcador se rompa.
   { id: "plan", label: "Presupuesto", hint: "Varios gastos, pendientes, mes y cheque", tabs: ["varios", "pendientes", "presupuesto", "mes", "movimientos", "cheque"] },
   // Deudas sale de Plan: Pasivos es lo único que cambia de flujo. Sus rutas
   // siguen bajo /plan/* («/deudas» ya es la ruta vieja de Pasivos).
-  { id: "deudas", label: "Deudas", hint: "Pasivos y simulador de pagos", tabs: ["pasivos", "simulador"] },
+  { id: "deudas", label: "Deudas", hint: "Pasivos, pagos fijos y simulador de pagos", tabs: ["pasivos", "pagos-fijos", "simulador"] },
   { id: "metas", label: "Metas", hint: "Resumen, lo que viene y lo que apartas", tabs: ["resumen-metas", "proximos", "apartar", "ideas", "anual"] },
   { id: "patrimonio", label: "Patrimonio", hint: "Cuentas, balance, capital y fondeo", tabs: ["cuentas", "balance", "capital", "fondeo"] },
   { id: "herramientas", label: "Herramientas", hint: "Panorama, simulador, etapas y ajustes", tabs: ["panorama", "simulador", "etapas", "categorias", "ajustes", "guia"] },
@@ -82,12 +82,15 @@ export const LIENZOS = [
   { id: "anotar", label: "Anotar", flow: "hoy", simple: "/hoy/anotar", akin: "/detalle" },
   { id: "cierre", label: "Cierre", flow: "hoy", simple: "/hoy/cierre", akin: "/detalle" },
   { id: "rutina", label: "Rutina", flow: "hoy", simple: "/rutina", akin: "/panorama" },
+  { id: "patrones", label: "Patrones", flow: "hoy", simple: "/hoy/patrones", akin: "/panorama" },
+  { id: "retos", label: "Retos", flow: "hoy", simple: "/hoy/retos", akin: "/panorama" },
   { id: "varios", label: "Varios gastos", flow: "plan", simple: "/plan", akin: "/mes" },
   { id: "pendientes", label: "Pendientes", flow: "plan", simple: "/plan/pendientes", akin: "/mes" },
   { id: "presupuesto", label: "Presupuesto", flow: "plan", simple: "/plan/presupuesto", akin: "/presupuesto" },
   { id: "mes", label: "Mes", flow: "plan", simple: "/plan/mes", wraps: "/mes", nav: { href: "/mes", label: "Mes", rail: "Me", room: "flujo" } },
   { id: "movimientos", label: "Movimientos", flow: "plan", simple: "/plan/movimientos", wraps: "/detalle", nav: { href: "/detalle", label: "Movimientos", rail: "Dt", room: "flujo" } },
   { id: "pasivos", label: "Pasivos", flow: "deudas", simple: "/plan/pasivos", wraps: "/deudas", nav: { href: "/deudas", label: "Pasivos", rail: "Du", room: "patrimonio" } },
+  { id: "pagos-fijos", label: "Pagos fijos", flow: "deudas", simple: "/plan/pagos-fijos", akin: "/proximos" },
   { id: "cheque", label: "Cheque", flow: "plan", simple: "/plan/cheque", wraps: "/cheque", nav: { href: "/cheque", label: "Cheque", rail: "Ch", room: "flujo" } },
   { id: "resumen-metas", label: "Resumen de metas", flow: "metas", simple: "/metas/resumen", akin: "/etapas" },
   { id: "proximos", label: "Próximos", flow: "metas", simple: "/metas", akin: "/proximos" },

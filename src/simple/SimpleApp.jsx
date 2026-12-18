@@ -8,6 +8,9 @@ import Mas from "./Mas";
 import MesPlan from "./MesPlan";
 import { DiaPlan, SemanaPlan } from "./SemanaDia.jsx";
 import Organizar from "./Organizar";
+import PagosFijos from "./PagosFijos";
+import Patrones from "./Patrones";
+import Retos from "./Retos";
 import PresupuestoCompleto from "./PresupuestoCompleto";
 import Rutina from "./Rutina";
 import { classicHref, simpleConexiones } from "./links.js";
@@ -19,7 +22,19 @@ import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import "./simple.css";
 
-const PAGES = { hoy: Hoy, plan: Organizar, metas: Futuro };
+/** Deudas solo tiene una pestaña nativa: las otras dos envuelven páginas viejas. */
+function DeudasPage({ state, save }) {
+  return <PagosFijos state={state} save={save} />;
+}
+
+/** Hoy reparte sus pestañas nuevas aquí para no crecer Hoy.jsx. */
+function HoyPage({ tab, state, save }) {
+  if (tab === "patrones") return <Patrones state={state} />;
+  if (tab === "retos") return <Retos state={state} save={save} />;
+  return <Hoy tab={tab} state={state} save={save} />;
+}
+
+const PAGES = { hoy: HoyPage, plan: Organizar, deudas: DeudasPage, metas: Futuro };
 
 /**
  * En el teléfono, Patrimonio y Herramientas viven en «Más» (IN_MAS).

@@ -1,0 +1,140 @@
+import { useState } from "react";
+import { api } from "../api";
+import { confirmLedgerName } from "../ledgerConfirm.js";
+import PagarButton from "../PagoDeuda";
+import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
+import { hrefOf } from "./routes.js";
+import { money, shortDate } from "./simpleModel.js";
+import { ESTADO_LABEL, pagoFijoTxn, pagosFijos } from "./pagosFijos.js";
+
+const TONO = { vencido: "is-bad", hoy: "is-warn", parcial: "is-warn", pendiente: "", pagado: "is-good" };
+
+function cuando(item) {
+  if (item.estado === "pagado") return "Ya está anotado";
+  if (item.dias == null) return "";
+  if (item.dias === 0) return "Vence hoy";
+  if (item.dias < 0) return `Venció hace ${-item.dias} ${-item.dias === 1 ? "día" : "días"}`;
+  return `En ${item.dias} ${item.dias === 1 ? "día" : "días"}`;
+}
+
+/**
+ * Deudas › Pagos fijos. Lee lo que ya existe (deudas y fijos con día) y solo
+ * escribe cuando tocas "Marcar pagado", por el mismo camino que Anotar.
+ */
+export default function PagosFijos({ state, save }) {
+  const data = pagosFijos(state);
+  const debtsById = new Map((state?.debts?.rows || []).map((row) => [row.id, row]));
+  const [busy, setBusy] = useState(null);
+
+  const pagarFijo = async (item) => {
+    const entry = pagoFijoTxn(item, data.today);
+    if (!entry) return;
+    const txns = (state?.ledger || []).flatMap((month) => month.transactions || []);
+    if (!(await confirmLedgerName({ next: item.nombre, section: "fijo", accountId: null, accounts: state?.accounts?.rows || [], txns, manualPayments: state?.manualPayments || [] }))) return;
+    setBusy(item.key);
+    try {
+      await save(async () => {
+        const fresh = await ensurePlanMonths(state, [entry.date]);
+        const { body, error } = quickTxnBody(fresh, entry);
+        if (error) throw new Error(error);
+        return api.createTxn(body);
+      });
+    } catch {
+      // save() ya enseña el error arriba.
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="s-stack s-pagos-fijos">
+      <div className="s-page-actions">
+        <p className="s-muted">Lo que pagas igual cada mes: mínimos de tus deudas y fijos con día de pago. Marcar pagado lo anota como un gasto más.</p>
+      </div>
+
+      <div className="s-stats">
+        <div className="s-stat">
+          <span>Este mes</span>
+          <strong>{money(data.total)}</strong>
+          <small>{data.items.length} {data.items.length === 1 ? "pago" : "pagos"}</small>
+        </div>
+        <div className="s-stat">
+          <span>Ya pagado</span>
+          <strong>{money(data.pagado)}</strong>
+          <small>{data.items.filter((item) => item.estado === "pagado").length} completos</small>
+        </div>
+        <div className={data.vencidos ? "s-stat is-warn" : "s-stat"}>
+          <span>Falta</span>
+          <strong>{money(data.falta)}</strong>
+          <small>{data.vencidos ? `${data.vencidos} ${data.vencidos === 1 ? "vencido" : "vencidos"}` : data.hoyCount ? `${data.hoyCount} vence hoy` : "Nada vencido"}</small>
+        </div>
+      </div>
+
+      <section className="s-card" aria-labelledby="s-pf-title">
+        <header className="s-card-head">
+          <h2 id="s-pf-title">Calendario del mes</h2>
+        </header>
+        {data.items.length ? (
+          <ul className="s-list s-pf-list">
+            {data.items.map((item) => {
+              const debt = item.tipo === "deuda" ? debtsById.get(item.id) : null;
+              return (
+                <li key={item.key} className={`s-pf-row is-${item.estado}`}>
+                  <span className="s-date-chip">{item.fecha ? shortDate(item.fecha) : "—"}</span>
+                  <span className="s-list-main">
+                    <strong>{item.nombre}</strong>
+                    <small>{item.tipo === "deuda" ? "Deuda" : "Fijo"} · {cuando(item)}{item.estado === "parcial" ? ` · faltan ${money(item.falta)}` : ""}</small>
+                  </span>
+                  <span className={`s-pill ${TONO[item.estado]}`}>{ESTADO_LABEL[item.estado]}</span>
+                  <span className="s-amount-out">{money(item.monto)}</span>
+                  {item.estado !== "pagado" ? (
+                    <span className="s-pf-action">
+                      {debt ? <PagarButton debt={debt} state={state} save={save} /> : item.tipo === "fijo" && item.falta > 0 ? (
+                        <button type="button" className="s-ghost s-pf-pay" disabled={busy != null} onClick={() => pagarFijo(item)} aria-label={`Marcar pagado ${item.nombre} por ${money(item.falta)}`}>
+                          {busy === item.key ? "Anotando…" : "Marcar pagado"}
+                        </button>
+                      ) : null}
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="s-empty">No hay pagos con día este mes. Ponle día de pago a tus deudas en Pasivos o a tus fijos en Presupuesto.</p>
+        )}
+      </section>
+
+      {data.duplicados.length ? (
+        <section className="s-card s-soft" aria-labelledby="s-pf-dup">
+          <header className="s-card-head"><h2 id="s-pf-dup">Contado una sola vez</h2></header>
+          <p className="s-muted">Estos fijos se llaman igual que una deuda. Aquí cuenta la deuda para no sumar el pago dos veces.</p>
+          <ul className="s-list">
+            {data.duplicados.map((row) => (
+              <li key={`dup:${row.id}`}><span className="s-list-main"><strong>{row.nombre}</strong></span><span className="s-amount-out">{money(row.monto)}</span></li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {data.sinDia.length ? (
+        <section className="s-card s-soft" aria-labelledby="s-pf-sindia">
+          <header className="s-card-head"><h2 id="s-pf-sindia">Sin día de pago</h2></header>
+          <p className="s-muted">No entran al calendario hasta que tengan día.</p>
+          <ul className="s-list">
+            {data.sinDia.map((row) => (
+              <li key={`${row.tipo}:${row.id}`}>
+                <span className="s-list-main"><strong>{row.nombre}</strong><small>{row.tipo === "deuda" ? "Deuda" : "Fijo"}</small></span>
+                <span className="s-amount-out">{money(row.monto)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="s-actions-inline">
+            <a className="s-link" href={hrefOf("/plan/pasivos")}>Ir a Pasivos →</a>
+            <a className="s-link" href={hrefOf("/plan/presupuesto")}>Ir a Presupuesto →</a>
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}

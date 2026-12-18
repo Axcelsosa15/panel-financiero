@@ -10,6 +10,7 @@ import { validatePlan, normalizeInstallmentHistory } from "./installments.js";
 import { normalizeJournalEntry, normalizePlan } from "./plansJournal.js";
 import { normalizeReviewEvents } from "./reconciliationReviews.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
+import { normalizeRetos } from "./retosSettings.js";
 function fail(message) {
   const error = new Error(message);
   error.status = 400;
@@ -69,6 +70,7 @@ export function normalizeImportModel(raw) {
     windowDays,
     emergencyFund: settingsIn.emergencyFund == null || settingsIn.emergencyFund === "" ? null : Number(settingsIn.emergencyFund),
     paycheck: normalizePaycheck(settingsIn.paycheck, fail),
+    ...(normalizeRetos(settingsIn.retos, fail) ? { retos: normalizeRetos(settingsIn.retos, fail) } : {}),
     ...(settingsIn.installmentHistory != null ? { installmentHistory: normalizeInstallmentHistory(settingsIn.installmentHistory, fail) } : {}),
     ...(settingsIn.reconciliationReviews != null ? { reconciliationReviews: normalizeReviewEvents(settingsIn.reconciliationReviews, fail) } : {}),
   };

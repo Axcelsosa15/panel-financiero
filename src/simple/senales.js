@@ -22,6 +22,7 @@ import {
   avalancheProgress,
   bufferHealth,
   budgetPace,
+  habitSignal,
   paydayPressure,
   positiveFlowStreak,
 } from "../panoramaSignals.js";
@@ -366,6 +367,17 @@ export function senalesMetas(state) {
 /** Presupuesto › Cheque: presión antes del cobro y liquidez de 14 días. */
 export function senalesCheque(state) {
   return junta(state, [paydayPressure, liquidez14]);
+}
+
+/**
+ * Hoy › Patrones: el hábito de Panorama (partidas sobre plan o racha), la racha
+ * de flujo positivo y, si compraste evaluaciones este mes, lo que costaron.
+ */
+export function senalesPatrones(state) {
+  const costo = seguro(costoEvaluaciones, state);
+  const fns = [habitSignal, rachaFlujo];
+  if (costo && costo.count > 0) fns.push(costoEvaluaciones);
+  return junta(state, fns);
 }
 
 /** Presupuesto › Presupuesto: lo que se va en evaluaciones, solo si compraste alguna este mes. */

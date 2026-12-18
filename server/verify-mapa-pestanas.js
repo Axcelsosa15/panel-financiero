@@ -124,15 +124,26 @@ const deudas = FLOWS.find((flow) => flow.id === "deudas");
 assert.ok(deudas, "falta el flujo Deudas");
 assert.deepEqual(deudas.tabs.map((tab) => [tab.id, tab.path, tab.legacy]), [
   ["pasivos", "/plan/pasivos", "/deudas"],
+  ["pagos-fijos", "/plan/pagos-fijos", undefined],
   ["simulador", "/plan/simulador", "/simulador"],
 ]);
+assert.equal(simpleRoute("/plan/pagos-fijos").flow.id, "deudas", "Pagos fijos vive en Deudas");
+assert.equal(simpleRoute("/plan/pagos-fijos").legacy, undefined, "Pagos fijos es nativo: no envuelve nada");
 const herramientas = FLOWS.find((flow) => flow.id === "herramientas");
 const simA = deudas.tabs.find((tab) => tab.id === "simulador");
 const simB = herramientas.tabs.find((tab) => tab.id === "simulador");
 assert.equal(simA.legacy, simB.legacy, "el Simulador de Deudas y el de Herramientas tienen que ser la misma página");
 assert.equal(simA.alias, true);
 assert.ok(!simB.alias, "la casa del Simulador sigue siendo Herramientas");
-ok("Deudas: Pasivos y el mismo Simulador que Herramientas");
+ok("Deudas: Pasivos, Pagos fijos y el mismo Simulador que Herramientas");
+
+const hoy = FLOWS.find((flow) => flow.id === "hoy");
+assert.deepEqual(hoy.tabs.map((tab) => tab.id), ["resumen", "anotar", "cierre", "rutina", "patrones", "retos"]);
+for (const path of ["/hoy/patrones", "/hoy/retos"]) {
+  assert.equal(simpleRoute(path).flow.id, "hoy", `${path} vive en Hoy`);
+  assert.equal(simpleRoute(path).legacy, undefined, `${path} es nativa: no envuelve nada`);
+}
+ok("Hoy: Resumen, Anotar, Cierre, Rutina, Patrones y Retos");
 
 const metas = FLOWS.find((flow) => flow.id === "metas");
 assert.deepEqual(metas.tabs.map((tab) => tab.id), ["resumen-metas", "proximos", "apartar", "ideas", "anual"]);

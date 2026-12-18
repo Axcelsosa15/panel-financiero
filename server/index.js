@@ -23,6 +23,7 @@ import { normalizeImportModel } from "./importModel.js";
 import { createUndoHistory } from "./undoHistory.js";
 import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
+import { normalizeRetos } from "./retosSettings.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -212,14 +213,19 @@ app.patch("/api/settings", (req, res) => {
     const paycheck = normalizePaycheck(body.paycheck, fail);
     paycheckJson = paycheck ? JSON.stringify(paycheck) : null;
   }
+  let retosJson = current.retos_json ?? null;
+  if ("retos" in body) {
+    const retos = normalizeRetos(body.retos, fail);
+    retosJson = retos ? JSON.stringify(retos) : null;
+  }
   let householdName = null;
   if ("householdName" in body) {
     householdName = String(body.householdName || "").trim();
     if (!householdName) fail("El hogar necesita un nombre");
   }
   tx(db, () => {
-    db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?, paycheck_json = ?
-      WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, paycheckJson, HOUSEHOLD_ID);
+    db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?, paycheck_json = ?, retos_json = ?
+      WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, paycheckJson, retosJson, HOUSEHOLD_ID);
     if (householdName != null) {
       db.prepare("UPDATE household SET name = ? WHERE id = ?").run(householdName, HOUSEHOLD_ID);
     }

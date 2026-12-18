@@ -32,14 +32,14 @@ Actualizado el 18 dic con el mapa de pestañas (ver «Mapa de pestañas, 18 dic�
 
 | Flujo | Pestañas |
 |---|---|
-| **Hoy** (diario de conducta) | Resumen · Anotar · Cierre · Rutina · Patrones* · Retos* |
+| **Hoy** (diario de conducta) | Resumen · Anotar · Cierre · Rutina · Patrones · Retos |
 | **Presupuesto** (id y rutas `/plan`) | Varios gastos · Pendientes · Presupuesto · Mes (con Semana y Día dentro) · Movimientos · Cheque |
-| **Deudas** (rutas `/plan/pasivos`, `/plan/simulador`) | Pasivos · Pagos fijos* · Simulador (la misma página que en Herramientas) |
+| **Deudas** (rutas `/plan/pasivos`, `/plan/simulador`) | Pasivos · Pagos fijos · Simulador (la misma página que en Herramientas) |
 | **Metas** | Resumen de metas · Próximos · Apartar · Ideas sin fecha · Anual |
 | **Patrimonio** | Cuentas · Balance · Capital · Fondeo |
 | **Herramientas** | Panorama · Simulador · Etapas · Categorías · Ajustes · Guía |
 
-\* Por construir (Patrones y Retos en la fase 4, Pagos fijos en la fase 2).
+Patrones, Retos y Pagos fijos ya están construidas (18 dic, segunda parte del PR #143; ver fases 2 y 4).
 
 En el teléfono: barra inferior Hoy · Presupuesto · [+] · Deudas · Metas · Más (Patrimonio y Herramientas).
 Las pestañas se desplazan de lado si no caben (con indicador), nunca se cortan.
@@ -104,7 +104,7 @@ Siguen la sección «Conexiones entre pestañas» del mapa: cada dato se escribe
 - **Doble conteo de evaluaciones:** el costo sale de Fondeo y nunca se suma al presupuesto. Si la cuota también está anotada en el libro (mismo monto, a 3 días o menos, con el nombre de la firma o una palabra de fondeo), la señal lo dice para que no la anotes otra vez.
 - **Regla 6:** Varios gastos ahora pide la misma confirmación de doble conteo (`confirmLedgerName`) que Anotar, el botón + y Mes.
 - **Prueba:** `server/verify-senales.js` (estado real, números conocidos, 12 estados con basura, que nada escriba y que las pestañas las pinten).
-- **Sin construir todavía:** Patrón a reto, Hábito y Patrones dependen de las pestañas Patrones y Retos (fase 4). El historial de cambios junto a Pasivos se queda en Ajustes por ahora.
+- **Construidas el 18 dic (segunda parte):** Patrón a reto (Retos sugiere un reto con la categoría que se disparó), Hábito (tarjeta en Patrones) y la tarjeta de Conexiones de Patrones. El historial de cambios junto a Pasivos se queda en Ajustes por ahora.
 
 ## Fase 0: antes de tocar nada (sin código)
 
@@ -199,6 +199,8 @@ con menú lateral) y que fuera del marco los tres sigan intactos.
 
 **Datos nuevos:** ninguno.
 **Pruebas:** `verify-paycheck.js` y la prueba de deudas siguen iguales; nueva `verify-pagos-fijos.js` (vence hoy, vencido, pagado, mes sin día).
+
+> **Hecho, 18 dic (PR #143):** solo Pagos fijos de esta fase. `src/simple/pagosFijos.js` lee las deudas (ciclo que ya calcula `finance.js`) y las líneas fijas con día; lo pagado de un fijo sale del libro del mes (sección fijo, mismo nombre, sin transferencias), no de `txn.paid`. «Marcar pagado» anota lo que falta por el mismo camino que Hoy › Anotar (`confirmLedgerName`, `quickTxnBody`, `createTxn`); las deudas usan el botón Pagar de Pasivos. Una línea fija con el nombre de una deuda se cuenta una vez y se avisa. Lo que no tiene día sale aparte con enlaces para ponérselo. El encabezado nuevo de Deudas, Mes y Cheque siguen pendientes.
 **Riesgo:** pagos fijos duplicados si una deuda también está como línea de presupuesto. Mitigación: deduplicar por nombre y avisar.
 
 ## Fase 3: Metas completas (riesgo medio)
@@ -222,6 +224,12 @@ con menú lateral) y que fuera del marco los tres sigan intactos.
 **Datos nuevos:** `txn.mood` (opcional) y tabla `challenge` (tipo, inicio, meta, estado) + `wishlist` (nombre, monto, fecha, decisión). Ambos en los dos runtimes, con deshacer.
 **Pruebas:** nueva `verify-conducta.js`; el flujo de 48 h en el navegador con reloj fijo.
 **Riesgo:** mostrar patrones con muy pocos datos engaña. Mitigación: no mostrar patrones con menos de 14 días de diario.
+
+> **Hecho, 18 dic (PR #143):** Patrones, Hábito y Retos, con cambios frente a lo de arriba:
+> - **Sin `txn.mood` todavía.** Patrones usa la marca del día de Cierre (planeado / impulsivo / ambos) y no la emoción por gasto. La pregunta «¿qué sentías?» en Anotar queda pendiente.
+> - **Sin tablas nuevas.** Retos y la lista de 48 h viven en `settings.retos` (columna `retos_json` en SQLite, migración automática), como el escenario de Cheque, así viajan con el respaldo, la importación y la nube. Validación única en `server/retosSettings.js`; lo guardado roto se lee como vacío en vez de tumbar el panel.
+> - **Sin deshacer propio.** «Dejar» un reto no lo borra y «Cambiar» en la lista de 48 h vuelve a pedir la decisión. Nada de esto es dinero: comprar algo de la lista se anota en Anotar.
+> - **Prueba:** `server/verify-conducta.js` (umbral de 14 días, cuentas por día, categoría y hora, retos, 48 h con reloj fijo en Node, reto sugerido, basura e ida y vuelta por Pages, importación y SQLite). La revisión en móvil recorre las tres pestañas nuevas.
 
 ## Fase 5: pulido visual (sin borrar nada)
 

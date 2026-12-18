@@ -1500,3 +1500,36 @@
 .s-senal-items li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .s-senal-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; font-size: .86rem; }
 .s-list-main small { white-space: normal; }
+
+/* ---------- Deudas › Pagos fijos ---------- */
+.s-pf-list > li { flex-wrap: wrap; }
+.s-pf-list .s-list-main strong { white-space: normal; overflow-wrap: anywhere; }
+.s-pf-action { flex-basis: 100%; display: flex; justify-content: flex-end; }
+.s-pf-action .deudas-pagar,
+.s-pf-pay { min-height: 44px; margin: 0; }
+.s-pf-row.is-pagado .s-list-main strong { color: var(--s-muted); }
+
+/* ---------- Hoy › Patrones ---------- */
+.s-pat-bars > li { grid-template-columns: 92px 1fr auto; align-items: center; gap: 10px; }
+.s-pat-bars small { color: var(--s-muted); font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+.s-pat-label { font-weight: 600; font-size: 0.92rem; }
+.s-pat-sub { font-size: 0.95rem; margin: 6px 0 0; }
+
+/* ---------- Hoy › Retos ---------- */
+.s-reto-list .s-list-main,
+.s-espera-list .s-list-main { gap: 4px; }
+.s-reto-list .s-list-main strong,
+.s-espera-list .s-list-main strong { white-space: normal; overflow-wrap: anywhere; }
+.s-reto-form { margin-top: 14px; }
+.s-reto-form .s-seg { grid-column: 1 / -1; justify-self: start; }
+.s-reto-form .s-seg button { min-height: 40px; }
+.s-reto-dejar { min-height: 40px; }
+.s-espera-actions { flex-wrap: wrap; justify-content: flex-end; }
+.s-espera-actions .s-small { min-height: 40px; }
+.s-espera-anotar { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.s-espera-cambiar { min-height: 44px; min-width: 44px; }
+.s-espera-list > li.is-no .s-list-main strong { color: var(--s-muted); }
+@media (max-width: 420px) {
+  .s-pat-bars > li { grid-template-columns: 78px 1fr auto; }
+  .s-espera-actions { flex-basis: 100%; }
+}

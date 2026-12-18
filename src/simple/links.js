@@ -85,6 +85,23 @@ function nativeLinks(page, state) {
       { id: "hoy", href: "#/hoy", label: "Resumen de hoy" },
       { id: "cierre", href: "#/hoy/cierre", label: "Cierre del día" },
     ],
+    "hoy/patrones": [
+      { id: "cierre", href: "#/hoy/cierre", label: "Cierre del día", hint: "De aquí salen los patrones" },
+      { id: "retos", href: "#/hoy/retos", label: "Retos", hint: "Convierte un patrón en reto" },
+      { id: "panorama", href: "#/herramientas", label: "Panorama", hint: "Todo junto" },
+      { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto" },
+    ],
+    "hoy/retos": [
+      { id: "patrones", href: "#/hoy/patrones", label: "Patrones", hint: "Lo que se repite" },
+      { id: "anotar", href: "#/hoy/anotar", label: "Anotar", hint: "Si decides comprar" },
+      { id: "cierre", href: "#/hoy/cierre", label: "Cierre del día", hint: "Marca cómo fue el día" },
+    ],
+    "deudas/pagos-fijos": [
+      { id: "pasivos", href: "#/plan/pasivos", label: "Pasivos", hint: "Mínimos y fechas" },
+      { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto", hint: "Fijos del mes" },
+      { id: "proximos", href: "#/metas", label: "Próximos", hint: "Lo que viene" },
+      { id: "cheque", href: "#/plan/cheque", label: "Cheque", hint: "Hasta el cobro" },
+    ],
     "plan/varios": [
       { id: "pendientes", href: "#/plan/pendientes", label: "Pendientes", hint: "Por pagar" },
       { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto" },
