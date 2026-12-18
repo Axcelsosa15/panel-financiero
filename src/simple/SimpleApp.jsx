@@ -11,6 +11,7 @@ import MesPlan from "./MesPlan";
 import { DiaPlan, SemanaPlan } from "./SemanaDia.jsx";
 import Organizar from "./Organizar";
 import PagosFijos from "./PagosFijos";
+import PatrimonioEncabezado from "./PatrimonioEncabezado";
 import Patrones from "./Patrones";
 import Retos from "./Retos";
 import PresupuestoCompleto from "./PresupuestoCompleto";
@@ -157,6 +158,20 @@ export default function SimpleApp({
 
   let body = null;
   if (onMas) body = <Mas />;
+  else if (current?.tab?.id === "cuentas" && current.legacy === "/cuentas") {
+    // Patrimonio › Cuentas (fase 3): tarjetas de patrimonio arriba y la página de siempre debajo, sin cambios.
+    body = (
+      <div className="s-stack">
+        {state ? <PatrimonioEncabezado state={state} /> : null}
+        <div className="s-legacy">
+          {current.full ? (
+            <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
+          ) : null}
+          {legacy}
+        </div>
+      </div>
+    );
+  }
   else if (current?.tab?.id === "mes" && /^\/mes(\/\d+)?$/.test(current.legacy || "")) {
     // Mes, Semana y Día reconstruidos: nativos del diseño nuevo.
     body = state ? <MesPlan state={state} save={save} route={current.legacy} /> : null;

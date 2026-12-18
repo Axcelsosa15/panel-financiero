@@ -216,6 +216,13 @@ con menú lateral) y que fuera del marco los tres sigan intactos.
 **Pruebas:** contrato de guardado (`verify-save-contract.js`) para el campo nuevo; importar/exportar JSON viejo sin el campo.
 **Riesgo:** un JSON exportado antes no trae el campo. Mitigación: `importModel.js` lo rellena.
 
+> **Hecho, 18 dic (fase 3, sin pestañas nuevas ni datos nuevos):**
+> - **Metas:** en Resumen de metas cada meta con fecha por delante dice cuánto apartar por semana y por cuántas semanas (lo que falta entre las semanas que quedan, contando la de hoy). Las cumplidas o vencidas no piden monto; las que no tienen fecha piden ponerla en Capital. La tarjeta de arriba suma el total por semana. Crear y editar sigue en Capital, que ya lo hace.
+> - **Fondo de emergencia:** muestra los días de gasto que cubre, sacados de las mismas semanas que calcula Etapas.
+> - **Patrimonio:** Patrimonio › Cuentas abre con cinco tarjetas (neto, efectivo, inversiones y ahorro, deudas, fondeo) tomadas de `state.balance`, lo mismo que Balance; cada una enlaza a su página completa. La página de Cuentas sigue entera debajo.
+> - **`investment_goal.saved` no hizo falta:** el progreso ya sale del valor de la cuenta ligada (`scopeValue`).
+> - **Prueba:** `server/verify-resumen-metas.js` (semanas y montos con fechas fijas, metas vencidas y sin fecha, días del fondo, tarjetas iguales a Balance, estados rotos y enlaces).
+
 ## Fase 4: Hoy como diario de conducta (riesgo medio)
 
 - **Anotar:** al guardar, preguntar opcional "¿qué sentías?" (aburrido, estresado, feliz, cansado, social). Se guarda en el gasto, no obliga.

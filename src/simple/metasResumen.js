@@ -103,8 +103,33 @@ function fondoDe(state, etapa) {
     target,
     missing: target != null && reserve != null ? Math.max(0, target - reserve) : null,
     progress: target != null && reserve != null ? clamp01(reserve / target) : null,
+    // Días de gasto que cubre el fondo (fase 3): las mismas semanas de Etapas, en días enteros.
+    days: weeks != null && weeks >= 0 ? Math.floor(weeks * 7) : null,
     firstStep: weeks != null ? weeks >= FONDO_SEMANAS.primera : null,
   };
+}
+
+/** Días enteros de `from` a `to` (AAAA-MM-DD), contados en UTC para que el horario de verano no mueva nada. */
+export function diasEntre(from, to) {
+  if (!isoDay(from) || !isoDay(to)) return null;
+  const [y1, m1, d1] = from.split("-").map(Number);
+  const [y2, m2, d2] = to.split("-").map(Number);
+  const days = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+  return Number.isFinite(days) ? days : null;
+}
+
+/**
+ * Cuánto apartar cada semana para llegar a la fecha (fase 3). Null cuando no
+ * aplica: meta cumplida, sin fecha, fecha ya pasada o sin monto que falte.
+ * La semana en curso cuenta, así que el día de la fecha todavía es 1 semana.
+ */
+export function apartarPorSemana(remaining, date, today) {
+  const falta = finite(remaining);
+  if (falta == null || falta <= 0) return { weeksLeft: null, weekly: null };
+  const days = diasEntre(today, date);
+  if (days == null || days < 0) return { weeksLeft: null, weekly: null };
+  const weeksLeft = Math.max(1, Math.ceil(days / 7));
+  return { weeksLeft, weekly: falta / weeksLeft };
 }
 
 function metaDe(row, index, today) {
@@ -115,15 +140,20 @@ function metaDe(row, index, today) {
   const remainingRaw = finite(row.remaining);
   const remaining = remainingRaw ?? (target != null && current != null ? target - current : null);
   const date = isoDay(row.targetDate);
+  const left = remaining == null ? null : Math.max(0, remaining);
+  const done = progress != null ? progress >= 1 : remaining != null && remaining <= 0 && target != null;
+  const plan = done ? { weeksLeft: null, weekly: null } : apartarPorSemana(left, date, today);
   return {
     id: row.id ?? `meta-${index}`,
     name: text(row.name, "Meta sin nombre"),
     current,
     target,
     progress,
-    remaining: remaining == null ? null : Math.max(0, remaining),
-    done: progress != null ? progress >= 1 : remaining != null && remaining <= 0 && target != null,
+    remaining: left,
+    done,
     date,
+    weeksLeft: plan.weeksLeft,
+    weekly: plan.weekly,
     late: Boolean(date && isoDay(today) && date < today && !(progress != null && progress >= 1)),
   };
 }
@@ -148,6 +178,7 @@ function metasDe(state, today) {
   });
   const totalTarget = goals.reduce((sum, g) => sum + (g.target ?? 0), 0);
   const totalMissing = goals.reduce((sum, g) => sum + (g.remaining ?? 0), 0);
+  const weeklyTotal = goals.reduce((sum, g) => sum + (g.weekly ?? 0), 0);
   return {
     rows: goals,
     count: goals.length,
@@ -155,6 +186,9 @@ function metasDe(state, today) {
     late: goals.filter((g) => g.late).length,
     totalTarget,
     totalMissing,
+    // Suma de lo que hay que apartar por semana en las metas con fecha por delante.
+    weeklyTotal,
+    sinFecha: goals.filter((g) => !g.done && !g.date && (g.remaining ?? 0) > 0).length,
   };
 }
 

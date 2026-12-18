@@ -27,12 +27,15 @@ export default function ResumenMetas({ state }) {
         <div className={fondo.firstStep === false ? "s-stat is-warn" : "s-stat"}>
           <span>Fondo de emergencia</span>
           <strong>{fondo.reserve == null ? "Sin anotar" : money(fondo.reserve)}</strong>
-          <small>{fondo.weeks == null ? "Faltan semanas de gasto para medirlo" : `Cubre ${fondo.weeks.toFixed(1)} semanas de gasto`}</small>
+          <small>{fondo.weeks == null ? "Faltan semanas de gasto para medirlo" : `Cubre ${fondo.days} ${fondo.days === 1 ? "día" : "días"} de gasto (${fondo.weeks.toFixed(1)} semanas)`}</small>
         </div>
         <div className={metas.late ? "s-stat is-warn" : "s-stat"}>
           <span>Metas de inversión</span>
           <strong>{metas.count ? `${metas.done} de ${metas.count}` : "Ninguna"}</strong>
-          <small>{metas.count ? `Faltan ${money(metas.totalMissing)}` : "Se crean en Capital"}</small>
+          <small>
+            {metas.count ? `Faltan ${money(metas.totalMissing)}` : "Se crean en Capital"}
+            {metas.weeklyTotal > 0 ? ` · aparta ${money(metas.weeklyTotal)} por semana` : ""}
+          </small>
         </div>
       </div>
 
@@ -75,6 +78,7 @@ export default function ResumenMetas({ state }) {
           <p className="s-muted">Para medirlo hacen falta 4 semanas completas con ingreso y gastos anotados.</p>
         ) : (
           <>
+            {fondo.days != null ? <p>Hoy cubre {fondo.days} {fondo.days === 1 ? "día" : "días"} de gasto.</p> : null}
             <p>
               La meta de {FONDO_SEMANAS.completa} semanas de gasto es {money(fondo.target)}.
               {" "}{fondo.missing > 0 ? `Faltan ${money(fondo.missing)}.` : "Ya la tienes."}
@@ -106,6 +110,13 @@ export default function ResumenMetas({ state }) {
                     {goal.done ? "Cumplida" : goal.remaining != null ? `Faltan ${money(goal.remaining)}` : "Sin objetivo"}
                     {goal.late ? " · Ya pasó la fecha" : ""}
                   </small>
+                  {goal.weekly != null ? (
+                    <small className="s-rm-semana">
+                      Aparta {money(goal.weekly)} por semana{goal.weeksLeft > 1 ? ` durante ${goal.weeksLeft} semanas` : " esta semana"} para llegar a la fecha.
+                    </small>
+                  ) : !goal.done && !goal.date && goal.remaining > 0 ? (
+                    <small className="s-rm-semana">Ponle fecha en Capital para saber cuánto apartar por semana.</small>
+                  ) : null}
                   {goal.progress != null ? (
                     <span className="s-bar is-thin" role="img" aria-label={`Progreso de ${goal.name}: ${pct(goal.progress)}`}>
                       <span style={{ width: pct(goal.progress) }} />

@@ -1487,6 +1487,10 @@
 .s-rm-main { font-weight: 700; }
 .s-resumen-metas .s-list-main .s-bar { margin-top: 6px; }
 .s-rm-deuda { margin: 0; }
+.s-list-main .s-rm-semana { color: var(--s-ink); font-weight: 600; margin-top: 4px; }
+/* Patrimonio › Cuentas (fase 3): tarjetas encima de la página de siempre. */
+.s-patrimonio-head .s-stat small { line-height: 1.45; }
+.s-patrimonio-head .s-stat small .s-link { white-space: nowrap; }
 
 /* Conexiones de solo lectura (src/simple/senales.js, mapa de pestañas 18 dic). */
 .s-senales .s-list > li { align-items: flex-start; }
