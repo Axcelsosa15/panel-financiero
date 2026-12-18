@@ -1,0 +1,68 @@
+import { useMemo } from "react";
+import { hrefOf } from "./routes.js";
+import { money } from "./simpleModel.js";
+import { encabezadoDeudas } from "./deudasEncabezado.js";
+
+/**
+ * Encabezado de Deudas › Pasivos: total, mínimo del mes y fecha libre con la
+ * estrategia elegida; debajo, las tres estrategias con el mismo pago extra.
+ * La página de Pasivos completa sigue debajo, sin cambios.
+ */
+export default function DeudasEncabezado({ state }) {
+  const h = useMemo(() => encabezadoDeudas(state), [state]);
+
+  if (h.vacio) {
+    return (
+      <section className="s-hero is-compact s-deudas-hero" aria-label="Resumen de deudas">
+        <p className="s-eyebrow">Deudas</p>
+        <p className="s-big">Sin deudas con saldo</p>
+        <p className="s-hero-foot">Cuando agregues una abajo, aquí verás el total, el mínimo y la fecha en que quedas libre.</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="s-hero s-deudas-hero" aria-label="Resumen de deudas">
+      <dl className="s-deudas-cifras">
+        <div>
+          <dt className="s-eyebrow">Total que debes</dt>
+          <dd className="s-deudas-num">{money(h.total)}</dd>
+          <dd className="s-deudas-sub">{h.count === 1 ? "1 deuda" : `${h.count} deudas`}</dd>
+        </div>
+        <div>
+          <dt className="s-eyebrow">Mínimo del mes</dt>
+          <dd className="s-deudas-num">{money(h.minimo)}</dd>
+          <dd className="s-deudas-sub">{h.extra > 0 ? `+ ${money(h.extra)} de extra` : "sin pago extra"}</dd>
+        </div>
+        <div>
+          <dt className="s-eyebrow">Libre en</dt>
+          <dd className="s-deudas-num">{h.libre || "—"}</dd>
+          <dd className="s-deudas-sub">{h.estrategia}{h.meses ? ` · ${h.meses} meses` : ""}</dd>
+        </div>
+      </dl>
+
+      {h.faltan.length ? (
+        <p className="s-hero-foot">Falta APR o mínimo en {h.faltan.join(", ")}; se cuenta como 0, igual que en el Simulador. Complétalo abajo para que la fecha sea exacta.</p>
+      ) : null}
+      {h.opciones.length && h.libre == null ? (
+        <p className="s-hero-foot">Con estos pagos no quedas libre en 30 años. Sube el pago extra en el Simulador.</p>
+      ) : null}
+
+      {h.opciones.length ? (
+        <ul className="s-deudas-estrategias" aria-label="Las tres estrategias con el mismo pago">
+          {h.opciones.map((o) => (
+            <li key={o.strategy} className={o.elegida ? "is-elegida" : ""}>
+              <span>{o.strategy}{o.elegida ? " · la tuya" : ""}</span>
+              <strong>{o.libre || "Más de 30 años"}</strong>
+              <small>{o.interes == null ? "interés sin calcular" : `${money(o.interes)} en intereses`}</small>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <p className="s-hero-foot">
+        <a href={hrefOf("/plan/simulador")}>Cambiar estrategia o pago extra en el Simulador →</a>
+      </p>
+    </section>
+  );
+}
