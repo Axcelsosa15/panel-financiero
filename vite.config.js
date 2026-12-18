@@ -12,6 +12,10 @@ function codespaceAllowedHosts() {
 export default defineConfig({
   base: process.env.VITE_BASE || "/",
   plugins: [react()],
+  // Momento en que se construyó esta versión: Ajustes → Actualizaciones lo muestra.
+  define: {
+    __PANEL_BUILT_AT__: JSON.stringify(new Date().toISOString()),
+  },
   server: {
     // Solo esta computadora por defecto (la API detrás del proxy no tiene contraseña).
     // PANEL_HOST=0.0.0.0 npm run dev la abre a tu red; en Codespaces el puerto ya es privado.

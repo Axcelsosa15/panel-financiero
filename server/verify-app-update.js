@@ -1,0 +1,118 @@
+/** Pruebas de src/appUpdate.js (Ajustes → Buscar actualizaciones). */
+import assert from "node:assert/strict";
+import {
+  afterReloadResult,
+  assetsFromDocument,
+  assetsFromHtml,
+  buildLabel,
+  checkForUpdate,
+  compareAssets,
+  documentUrl,
+  fingerprint,
+} from "../src/appUpdate.js";
+
+// Así sale index.html de `vite build` con la base de GitHub Pages.
+const pagesHtml = `<!doctype html><html><head>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%3E" />
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3" rel="stylesheet" />
+  <script type="module" crossorigin src="/panel-financiero/assets/index-AbC123.js"></script>
+  <link rel="modulepreload" crossorigin href="/panel-financiero/assets/vendor-Zz99.js">
+  <link rel="stylesheet" crossorigin href="/panel-financiero/assets/index-Css1.css">
+</head><body><div id="root"></div></body></html>`;
+// Lo mismo publicado en Vercel (base "/").
+const vercelHtml = pagesHtml.replaceAll("/panel-financiero/assets/", "/assets/");
+
+const expected = ["assets/index-AbC123.js", "assets/index-Css1.css", "assets/vendor-Zz99.js"];
+assert.deepEqual(assetsFromHtml(pagesHtml), expected);
+assert.deepEqual(assetsFromHtml(vercelHtml), expected, "la base no cambia la comparación");
+assert.deepEqual(assetsFromHtml(""), []);
+assert.deepEqual(assetsFromHtml(null), []);
+// Modo desarrollo: no hay archivos con huella.
+assert.deepEqual(assetsFromHtml('<script type="module" src="/src/main.jsx"></script>'), []);
+// Texto suelto que menciona assets/ fuera de una etiqueta no cuenta.
+assert.deepEqual(assetsFromHtml("<p>assets/otro-1.js</p>"), []);
+// Comillas simples y sin repetir.
+assert.deepEqual(
+  assetsFromHtml("<script src='/assets/a-1.js'></script><script src='/assets/a-1.js'></script>"),
+  ["assets/a-1.js"],
+);
+
+// Página abierta: lee del DOM (doble falso con lo justo).
+const fakeDoc = {
+  querySelectorAll: () => [
+    { getAttribute: (n) => (n === "src" ? "/panel-financiero/assets/index-AbC123.js" : null) },
+    { getAttribute: (n) => (n === "href" ? "https://panel.example/panel-financiero/assets/index-Css1.css" : null) },
+    { getAttribute: (n) => (n === "href" ? "/panel-financiero/assets/vendor-Zz99.js" : null) },
+    { getAttribute: (n) => (n === "href" ? "https://fonts.googleapis.com/css2" : null) },
+  ],
+};
+assert.deepEqual(assetsFromDocument(fakeDoc), expected);
+assert.deepEqual(assetsFromDocument(null), []);
+
+assert.equal(compareAssets(expected, [...expected]), "same");
+assert.equal(compareAssets(expected, ["assets/index-NUEVO.js", "assets/index-Css1.css", "assets/vendor-Zz99.js"]), "new");
+// Solo cambió el CSS: también es versión nueva.
+assert.equal(compareAssets(expected, ["assets/index-AbC123.js", "assets/index-Css2.css", "assets/vendor-Zz99.js"]), "new");
+assert.equal(compareAssets([], expected), "unknown");
+assert.equal(compareAssets(expected, []), "unknown");
+
+assert.equal(
+  documentUrl({ origin: "https://axcelsosa15.github.io", pathname: "/panel-financiero/", search: "", hash: "#/ajustes" }),
+  "https://axcelsosa15.github.io/panel-financiero/",
+  "el #ruta no viaja al servidor",
+);
+assert.equal(documentUrl({ origin: "https://x.vercel.app", pathname: "/", search: "?a=1" }), "https://x.vercel.app/?a=1");
+assert.equal(documentUrl(null), "");
+
+function fakeFetch(body, { ok = true, fail = false } = {}) {
+  const calls = [];
+  const impl = async (url, init) => {
+    calls.push({ url, init });
+    if (fail) throw new TypeError("Failed to fetch");
+    return { ok, text: async () => body };
+  };
+  return { impl, calls };
+}
+
+const url = "https://axcelsosa15.github.io/panel-financiero/";
+{
+  const { impl, calls } = fakeFetch(pagesHtml);
+  const result = await checkForUpdate({ fetchImpl: impl, url, current: expected });
+  assert.equal(result.status, "same");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, url);
+  assert.equal(calls[0].init.cache, "reload", "salta la caché y deja la página nueva guardada para la recarga");
+}
+{
+  const nuevo = pagesHtml.replace("index-AbC123.js", "index-Nuevo77.js");
+  const { impl } = fakeFetch(nuevo);
+  const result = await checkForUpdate({ fetchImpl: impl, url, current: expected });
+  assert.equal(result.status, "new");
+  assert.ok(result.published.includes("assets/index-Nuevo77.js"));
+}
+{
+  const { impl } = fakeFetch("", { fail: true });
+  assert.equal((await checkForUpdate({ fetchImpl: impl, url, current: expected })).status, "offline");
+}
+{
+  const { impl } = fakeFetch("Not found", { ok: false });
+  assert.equal((await checkForUpdate({ fetchImpl: impl, url, current: expected })).status, "error");
+}
+{
+  // Un portal de wifi u otra página que no es el panel: no se recarga a ciegas.
+  const { impl } = fakeFetch("<html><body>Inicia sesión en el wifi</body></html>");
+  assert.equal((await checkForUpdate({ fetchImpl: impl, url, current: expected })).status, "unknown");
+}
+
+// Después de recargar.
+const nuevoAssets = ["assets/index-Nuevo77.js", "assets/index-Css1.css"];
+assert.equal(afterReloadResult(null, expected), null, "sin búsqueda previa no se dice nada");
+assert.equal(afterReloadResult(fingerprint(nuevoAssets), nuevoAssets), "updated");
+assert.equal(afterReloadResult(fingerprint(nuevoAssets), expected), "still-old");
+assert.equal(afterReloadResult(fingerprint(nuevoAssets), []), null);
+
+assert.equal(buildLabel(""), "");
+assert.equal(buildLabel("no es fecha"), "");
+assert.ok(buildLabel("2026-12-18T07:30:00.000Z").includes("2026"));
+
+console.log("PASS app-update");
