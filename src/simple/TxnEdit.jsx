@@ -5,6 +5,7 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { api } from "../api";
 import { Edit } from "../ui";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
+import { hora12 } from "../format";
 
 const pad = (value) => String(value).padStart(2, "0");
 
@@ -63,7 +64,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
               {showDate ? <span className="s-date-chip">{shortDate(txn.date)}</span> : null}
               <span className="s-list-main">
                 <strong>{title}</strong>
-                <small>{txn.name || "Sin categoría"} · {account?.name || "Sin cuenta"}{txn.time ? ` · ${txn.time.slice(0, 5)}` : ""}{isIn ? " · ingreso" : ""}</small>
+                <small>{txn.name || "Sin categoría"} · {account?.name || "Sin cuenta"}{txn.time ? ` · ${hora12(txn.time)}` : ""}{isIn ? " · ingreso" : ""}</small>
               </span>
               <span className={isIn ? "s-amount-in" : "s-amount-out"}>
                 {isIn ? "+" : "−"}{money(txn.amount, cents(txn.amount))}

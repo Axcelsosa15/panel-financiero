@@ -3,7 +3,7 @@ import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
 import { api } from "../api";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
-import { fechaCorta, cuenta } from "../format";
+import { fechaCorta, cuenta, hora12 } from "../format";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
 import { LEDGER_MARK_LABEL, SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
@@ -145,7 +145,7 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
       </div>
       <div className="s-mrow-meta">
         {accountName ? <span>{accountName}</span> : null}
-        {txn.time ? <span>{txn.time.slice(0, 5)}</span> : null}
+        {txn.time ? <span>{hora12(txn.time)}</span> : null}
         {txn.method ? <span>{txn.method}</span> : null}
         {txn.notes ? <span className="s-mrow-note">{txn.notes}</span> : null}
         {txn.ledgerMark && LEDGER_MARK_LABEL[txn.ledgerMark] ? <span className="s-pill">{LEDGER_MARK_LABEL[txn.ledgerMark]}</span> : null}

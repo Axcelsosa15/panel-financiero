@@ -10,6 +10,7 @@ import {
   documentUrl,
   fingerprint,
 } from "../src/appUpdate.js";
+import { hora12 } from "../src/format.js";
 
 // Así sale index.html de `vite build` con la base de GitHub Pages.
 const pagesHtml = `<!doctype html><html><head>
@@ -117,5 +118,15 @@ assert.ok(buildLabel("2026-12-18T07:30:00.000Z").includes("2026"));
 // Formato de 12 horas: 7:30 PM en UTC sale con a. m./p. m., nunca 19:30.
 assert.match(buildLabel("2026-12-18T19:30:00.000Z"), /[ap]\.\s?m\./);
 assert.ok(!/\b1[3-9]:|\b2[0-3]:/.test(buildLabel("2026-12-18T19:30:00.000Z")));
+
+// Todas las horas guardadas (HH:MM o HH:MM:SS) se muestran en 12 horas.
+assert.equal(hora12("00:05"), "12:05 a. m.");
+assert.equal(hora12("09:30:00"), "9:30 a. m.");
+assert.equal(hora12("12:00"), "12:00 p. m.");
+assert.equal(hora12("18:45:59"), "6:45 p. m.");
+assert.equal(hora12("23:59"), "11:59 p. m.");
+assert.equal(hora12(""), "");
+assert.equal(hora12(null), "");
+assert.equal(hora12("25:00"), "");
 
 console.log("PASS app-update");

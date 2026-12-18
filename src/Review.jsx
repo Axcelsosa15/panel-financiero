@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { pairKey, exclusionBlocker } from "../server/reconciliationReviews.js";
 import { reconciliationFindings } from "./reconciliation.js";
-import { money, fecha } from "./format";
+import { money, fecha, hora12 } from "./format";
 import { api } from "./api";
 import { monthRange } from "./movimientosStats.js";
 
@@ -166,7 +166,7 @@ export function Review({state, anchor, save, showClear = false}) {
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,220px),1fr))",gap:12}}>
           {pair.map(t => <div key={t.id} style={{overflowWrap:"anywhere"}}>
             <strong>#{t.id} · {t.name || "Sin concepto"} · {money(t.amount,{digits:2})}</strong>
-            <p>{t.monthLabel ? t.monthLabel+" · " : ""}{t.date ? fecha(t.date) : "Sin fecha"} {t.time || ""} · {t.section || "Sin sección"} · {nameOf(t.accountId)}</p>
+            <p>{t.monthLabel ? t.monthLabel+" · " : ""}{t.date ? fecha(t.date) : "Sin fecha"} {hora12(t.time)} · {t.section || "Sin sección"} · {nameOf(t.accountId)}</p>
             <p>Método: {t.method || "Sin registrar"} · Nota: {t.notes || "Sin nota"}</p>
             {unresolvedIds.has(t.id) && anchor !== "duplicados" && duplicateIds.has(t.id) &&
               <p><a href="#/detalle#duplicados">Comparar coincidencia antes de asignar →</a></p>}

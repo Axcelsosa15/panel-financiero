@@ -53,7 +53,7 @@ function backupStamp(savedAt) {
   if (!savedAt) return "";
   const date = new Date(savedAt);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
+  return date.toLocaleString("es", { dateStyle: "medium", timeStyle: "short", hour12: true });
 }
 
 export default function Ayuda({ state, save }) {

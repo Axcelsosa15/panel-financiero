@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {api} from "./api";
-import {money,fecha} from "./format";
+import {money,fecha,hora12} from "./format";
 import {editablePlan,installmentKey} from "../server/installmentChanges.js";
 import {splitRemaining,installmentHeads,conflictingInstallmentHeads} from "../server/installments.js";
 
@@ -41,7 +41,7 @@ export default function SinglePart({row,item,save,history}) {
   }
   if(conflict) return <details className="pay-box" style={{padding:10}}><summary>Conflicto de calendario · revisar</summary>
     <p role="alert">Dos dispositivos guardaron propuestas distintas. No se perdió ninguna propuesta ni se modificó el importe total.</p>
-    {heads.map(h=><div key={h.key}><strong>{h.at.slice(0,10)} {h.at.slice(11,16)} UTC</strong><p>{h.after.map(p=>fecha(p.date)+" · "+money(p.amount,{digits:2})).join(" / ")}</p></div>)}
+    {heads.map(h=><div key={h.key}><strong>{h.at.slice(0,10)} {hora12(h.at.slice(11,16))} UTC</strong><p>{h.after.map(p=>fecha(p.date)+" · "+money(p.amount,{digits:2})).join(" / ")}</p></div>)}
     <button type="button" disabled={busy} onClick={resolve}>Conservar calendario visible</button>{error&&<p role="alert">{error}</p>}
   </details>;
   const late=!!row.contractualDate&&parts.some(p=>p.date>row.contractualDate);
