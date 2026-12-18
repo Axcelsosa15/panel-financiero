@@ -114,5 +114,8 @@ assert.equal(afterReloadResult(fingerprint(nuevoAssets), []), null);
 assert.equal(buildLabel(""), "");
 assert.equal(buildLabel("no es fecha"), "");
 assert.ok(buildLabel("2026-12-18T07:30:00.000Z").includes("2026"));
+// Formato de 12 horas: 7:30 PM en UTC sale con a. m./p. m., nunca 19:30.
+assert.match(buildLabel("2026-12-18T19:30:00.000Z"), /[ap]\.\s?m\./);
+assert.ok(!/\b1[3-9]:|\b2[0-3]:/.test(buildLabel("2026-12-18T19:30:00.000Z")));
 
 console.log("PASS app-update");

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import LoadingSkeleton from "../LoadingSkeleton";
+import DayClock, { DayNotice } from "../DayClock.jsx";
 import Cheque from "./Cheque";
 import DeudasEncabezado from "./DeudasEncabezado";
 import Futuro from "./Futuro";
@@ -65,6 +66,7 @@ export default function SimpleApp({
   dismissUndo,
   loadError,
   onRetry,
+  day = null,
 }) {
   const current = simpleRoute(route);
   const sync = useSyncStatus();
@@ -208,6 +210,9 @@ export default function SimpleApp({
             ))}
             <a href={hrefOf("/mas")} aria-current={onMas ? "page" : undefined}>Más</a>
           </nav>
+          {state ? (
+            <DayClock today={state.today} switching={Boolean(day?.switching)} onMidnight={day?.check} variant="simple" />
+          ) : null}
           <button type="button" className="s-primary s-quick-btn" onClick={() => setSheetOpen(true)} disabled={!state}>
             + Gasto rápido
           </button>
@@ -235,6 +240,8 @@ export default function SimpleApp({
             </nav>
           ) : null}
         </div>
+
+        <DayNotice day={day?.notice} onDismiss={day?.dismiss} variant="simple" />
 
         {error ? (
           <div className="s-alert" role="alert">

@@ -27,7 +27,7 @@ function readExpected() {
 }
 
 function timeNow() {
-  return new Date().toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" });
+  return new Date().toLocaleTimeString("es", { hour: "numeric", minute: "2-digit", hour12: true });
 }
 
 /**

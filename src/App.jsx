@@ -25,6 +25,8 @@ import QuickAddFab from "./QuickAddFab";
 import SidePanel from "./SidePanel";
 import { sideCollapsedWrapClass } from "./sidePanelMode";
 import TopShell from "./TopShell";
+import { DayNotice } from "./DayClock.jsx";
+import { useDayRollover } from "./useDayRollover.js";
 import { useMobileDrawer } from "./useMobileDrawer";
 import { useShellOffset } from "./useShellOffset";
 import Resumen from "./pages/Resumen";
@@ -162,6 +164,9 @@ export default function App() {
   const reload = useCallback(async () => {
     setState(await api.state());
   }, []);
+
+  // A las 12:00 AM el panel pasa solo al día nuevo y avisa (reloj de arriba).
+  const day = useDayRollover(state?.today || null, reload);
 
   // La primera carga puede fallar (API caída, almacenamiento del navegador ilegible).
   // Antes quedaba el esqueleto para siempre; ahora el fallo se puede reintentar.
@@ -464,6 +469,8 @@ export default function App() {
     ) : null;
     return (
       <SimpleApp
+        key={`dia-${day.epoch}`}
+        day={day}
         legacy={legacy}
         state={state}
         save={save}
@@ -495,6 +502,7 @@ export default function App() {
         onToggleShell={flipShell}
         quickAddOpen={quickAddOpen}
         onToggleQuickAdd={quickAddOpen ? closeQuickAdd : openQuickAdd}
+        day={day}
         onToggleEdit={() => {
           setEditMode((on) => !on);
           if (!editMode) openDrawer();
@@ -550,6 +558,7 @@ export default function App() {
               </button>
             </div>
           ) : null}
+          <DayNotice day={day.notice} onDismiss={day.dismiss} variant="classic" />
           {!state && loadError ? (
             <div className="load-failure" role="alert">
               <h1>No se pudo cargar el panel</h1>
@@ -590,6 +599,7 @@ export default function App() {
                 </div>
               ) : null}
               <Page
+                key={`dia-${day.epoch}`}
                 anchor={anchor}
                 onPayment={row=>{setPayment(row);openQuickAdd();}}
                 state={state}
@@ -607,6 +617,7 @@ export default function App() {
 
       {state ? (
         <QuickAddFab
+          key={`dia-${day.epoch}`}
           payment={payment}
           open={quickAddOpen}
           onClose={closeQuickAdd}
