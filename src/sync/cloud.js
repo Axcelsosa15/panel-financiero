@@ -15,6 +15,7 @@
  * Al salir, su hogar se quita del aparato (ya está en la nube) y lo que no se
  * alcanzó a subir queda aparte, a su nombre, hasta que vuelva a entrar.
  */
+import { commitPanelModel } from "./backend.js";
 import { clientApi, setPersistListener } from "../clientStore.js";
 import { STORAGE_KEY } from "../storageSafety.js";
 import { setIdFloor } from "../../server/plansJournal.js";
@@ -355,51 +356,47 @@ export function syncErrorMessage(error) {
   const code = String(error?.code || "");
   const text = String(error?.message || "");
   if (code === "42P01" || code === "PGRST205" || /panel_state/.test(text) && /does not exist|could not find/i.test(text)) {
-    return "Falta la tabla en Supabase: corre supabase/schema.sql en el SQL Editor de tu proyecto.";
+    return "Falta una tabla en Supabase: verifica las migraciones registradas en supabase/README.md.";
   }
   if (code === "42501" || /row-level security/i.test(text)) {
-    return "Supabase no dejó guardar: revisa que corriste completo supabase/schema.sql (las reglas de acceso).";
+    return "Supabase no dejó guardar: verifica tu sesión y las reglas de acceso.";
   }
   if (/jwt|refresh token|not authenticated/i.test(text)) return "Tu sesión venció. Sal y vuelve a entrar.";
   return text || "No se pudo sincronizar.";
 }
 
-async function fetchRow(supabase) {
-  const { data, error } = await supabase.from(TABLE).select("rev, model, updated_at, device").eq("user_id", userId).maybeSingle();
+async function fetchRow(supabase, owner) {
+  const { data, error } = await supabase.from(TABLE).select("rev, model, updated_at, device").eq("user_id", owner).maybeSingle();
   if (error) throw error;
   return data;
 }
 
-async function pushModel(supabase, model, expectedRev) {
-  const { data, error } = await supabase
-    .from(TABLE)
-    .update({ model, rev: expectedRev + 1, updated_at: new Date().toISOString(), device: deviceLabel() })
-    .eq("user_id", userId)
-    .eq("rev", expectedRev)
-    .select("rev");
-  if (error) throw error;
-  return Array.isArray(data) && data.length > 0;
+async function pushModel(supabase, owner, model, expectedRev) {
+  if (userId !== owner) return false;
+  return commitPanelModel(supabase, owner, model, expectedRev, deviceLabel());
 }
 
-async function runOnce(supabase) {
+async function runOnce(supabase, owner) {
+  if (userId !== owner) return "cancelled";
   const meta = readMeta();
   const writesAtStart = writes;
   const local = clientApi.exportModel();
-  const row = await fetchRow(supabase);
-  const sameUser = meta.userId === userId;
+  const row = await fetchRow(supabase, owner);
+  if (userId !== owner) return "cancelled";
+  if (writes !== writesAtStart) return "retry";
+  const sameUser = meta.userId === owner;
 
   if (!row) {
-    const { error } = await supabase.from(TABLE).insert({ user_id: userId, model: local, rev: 1, device: deviceLabel() });
-    if (error) throw error;
-    writeMeta({ userId, baseRev: 1, base: local, dirty: writes !== writesAtStart });
+    if (!(await pushModel(supabase, owner, local, 0))) return "retry";
+    if (userId !== owner) return "cancelled";
+    writeMeta({ userId: owner, baseRev: 1, base: local, dirty: writes !== writesAtStart });
     return "ok";
   }
 
   if (!sameUser || meta.baseRev == null) {
-    // Primera vez de este aparato con una nube que ya tiene datos.
     if (sameValue(local, row.model) || isBlankModel(local)) {
       if (!sameValue(local, row.model)) applyModel(row.model);
-      writeMeta({ userId, baseRev: row.rev, base: row.model, dirty: false });
+      writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
       return "ok";
     }
     setStatus({
@@ -411,23 +408,23 @@ async function runOnce(supabase) {
 
   if (row.rev === meta.baseRev) {
     if (!meta.dirty) return "ok";
-    if (await pushModel(supabase, local, row.rev)) {
-      writeMeta({ userId, baseRev: row.rev + 1, base: local, dirty: writes !== writesAtStart });
+    if (await pushModel(supabase, owner, local, row.rev)) {
+      if (userId !== owner) return "cancelled";
+      writeMeta({ userId: owner, baseRev: row.rev + 1, base: local, dirty: writes !== writesAtStart });
       return "ok";
     }
     return "retry";
   }
 
-  // La nube cambió desde la última vez.
   const next = meta.dirty ? mergeModels(meta.base || null, local, row.model) : row.model;
-  if (writes !== writesAtStart) return "retry"; // se guardó algo aquí mientras bajaba: volver a empezar
   if (!sameValue(next, local)) applyModel(next);
   if (sameValue(next, row.model)) {
-    writeMeta({ userId, baseRev: row.rev, base: row.model, dirty: false });
+    writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
     return "ok";
   }
-  if (await pushModel(supabase, next, row.rev)) {
-    writeMeta({ userId, baseRev: row.rev + 1, base: next, dirty: writes !== writesAtStart });
+  if (await pushModel(supabase, owner, next, row.rev)) {
+    if (userId !== owner) return "cancelled";
+    writeMeta({ userId: owner, baseRev: row.rev + 1, base: next, dirty: writes !== writesAtStart });
     return "ok";
   }
   return "retry";
@@ -439,8 +436,10 @@ export async function syncNow() {
     again = true;
     return;
   }
+  const owner = userId;
   const supabase = await getClient();
-  if (!supabase) return;
+  if (!supabase || userId !== owner) return;
+  if (running) { again = true; return; }
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     setStatus({ state: "offline", message: "Sin internet. Lo que anotes se sube al volver." });
     return;
@@ -450,11 +449,13 @@ export async function syncNow() {
   try {
     let result = "retry";
     for (let attempt = 0; attempt < 4 && result === "retry"; attempt += 1) {
-      result = await runOnce(supabase);
+      result = await runOnce(supabase, owner);
     }
+    if (userId !== owner) return;
     if (result === "ok") setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "", choice: null });
     else if (result === "retry") setStatus({ state: "error", message: "La nube cambió varias veces seguidas. Vuelve a intentar." });
   } catch (error) {
+    if (userId !== owner) return;
     if (isNetworkFailure(error)) setStatus({ state: "offline", message: "Sin conexión con Supabase. Lo que anotes se sube al volver." });
     else setStatus({ state: "error", message: syncErrorMessage(error) });
   } finally {
@@ -468,21 +469,35 @@ export async function syncNow() {
 
 /** La persona eligió qué hogar manda la primera vez que conecta este aparato. */
 export async function resolveFirstLink(choice) {
+  const owner = userId;
+  const shown = status.choice;
   const supabase = await getClient();
-  if (!supabase || !userId || !status.choice) return;
-  const row = await fetchRow(supabase);
+  if (!supabase || !owner || userId !== owner || !shown) return;
+  const writesAtStart = writes;
+  const row = await fetchRow(supabase, owner);
+  if (userId !== owner) return;
   if (!row) return syncNow();
+  if (row.rev !== shown.rev || writes !== writesAtStart) {
+    setStatus({
+      state: "choose", message: "Los datos cambiaron. Revisa de nuevo antes de elegir.",
+      choice: { rev: row.rev, device: row.device || "otro aparato",
+        local: modelCounts(clientApi.exportModel()), cloud: modelCounts(row.model) },
+    });
+    return;
+  }
   if (choice === "cloud") {
     clientApi.backupCurrent("antes de usar lo de la nube");
     applyModel(row.model);
-    writeMeta({ userId, baseRev: row.rev, base: row.model, dirty: false });
+    writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
   } else {
     const local = clientApi.exportModel();
-    if (!(await pushModel(supabase, local, row.rev))) {
+    if (!(await pushModel(supabase, owner, local, row.rev))) {
+      if (userId !== owner) return;
       setStatus({ state: "error", message: "La nube cambió mientras elegías. Vuelve a intentar." });
       return;
     }
-    writeMeta({ userId, baseRev: row.rev + 1, base: local, dirty: false });
+    if (userId !== owner) return;
+    writeMeta({ userId: owner, baseRev: row.rev + 1, base: local, dirty: writes !== writesAtStart });
   }
   setStatus({ state: "ok", choice: null, lastSync: new Date().toISOString(), message: "" });
 }
@@ -600,3 +615,4 @@ export function stopForTests() {
   clearInterval(pollTimer);
   clearTimeout(pushTimer);
 }
+

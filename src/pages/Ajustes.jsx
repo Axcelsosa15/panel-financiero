@@ -1,5 +1,6 @@
 import Views from "../Views";
 import CycleLog from "../CycleLog";
+import UpdateCheck from "../UpdateCheck";
 import { useMemo, useState } from "react";
 import "./ajustes.css";
 import { buildAllDataLinkGroups } from "../dataLinks";
@@ -122,6 +123,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
       <p className="sub">
         <a href="#/mas">Sincronizar móvil y computadora →</a>
       </p>
+      <UpdateCheck/>
       {inFrame ? null : <Views/>}
       <CycleLog state={state} save={save}/>
 

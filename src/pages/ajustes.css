@@ -36,3 +36,40 @@
 .ajustes-tower .token-tweak-help,
 .ajustes-tower .ajustes-layout-note { margin: 8px 0 0; }
 .ajustes-tower #conexiones { scroll-margin-top: 5.5rem; }
+
+/* Actualizaciones: buscar una versión nueva publicada y recargar */
+.ajustes-tower .ajustes-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0 0 var(--rhythm, 12px);
+}
+.ajustes-tower .ajustes-update h2 { margin: 0 0 4px; }
+.ajustes-tower .ajustes-update-text { flex: 1 1 18rem; min-width: 0; }
+.ajustes-tower .ajustes-update-text .hint { margin: 0; }
+.ajustes-tower .ajustes-update-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+.ajustes-tower .ajustes-update-action button { min-height: 40px; }
+.ajustes-tower .ajustes-update-status {
+  margin: 0;
+  max-width: 34ch;
+  font-size: .88rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.ajustes-tower .ajustes-update-status:empty { display: none; }
+.ajustes-tower .ajustes-update-status.is-ok { color: var(--positive, var(--text-primary)); }
+.ajustes-tower .ajustes-update-status.is-warn { color: var(--warning, var(--text-primary)); }
+@media (max-width: 640px) {
+  .ajustes-tower .ajustes-update-action { width: 100%; }
+  .ajustes-tower .ajustes-update-action button { width: 100%; }
+  .ajustes-tower .ajustes-update-status { max-width: none; }
+}
