@@ -6,6 +6,8 @@ import { money, pct, fechaCorta, cuenta, statusIsOk, statusIsWarn, statusText } 
 import { Edit } from "../ui";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
+import { biggestOverrun, linesTotals, missingDueDay, weekStatus, weeklyLinesOf } from "../presupuestoStats";
+import "./presupuesto.css";
 
 function allBudgetLines(state) {
   const groups = state.budget || {};
@@ -54,6 +56,8 @@ export default function Presupuesto({ state, save, route }) {
       ? `El plan gasta ${money(-planGap)} más de lo que entra`
       : `Recibido ${money(actualIncome)} · sobran ${money(planGap)} en el plan`;
   const planShort = plannedIncome === 0 ? plannedSpend > 0 : planGap < 0;
+  const worst = biggestOverrun(weekBucket.groups);
+  const GROUP_TITLES = Object.fromEntries(GROUPS.map(([id, title]) => [id, title]));
 
   return (
     <main className="tower presupuesto-tower">
@@ -86,6 +90,7 @@ export default function Presupuesto({ state, save, route }) {
             >
               Semana {num}
               {meta?.from ? <span className="muted"> · {fechaCorta(meta.from)}</span> : null}
+              {weekStatus(meta) === "over" ? <span className="budget-week-over"> · pasada</span> : null}
             </button>
           );
         })}
@@ -121,6 +126,15 @@ export default function Presupuesto({ state, save, route }) {
           <div className="ops-value ops-value-sm">{selectedWeek == null ? "Mes" : `Semana ${selectedWeek}`}</div>
           <div className="ops-meta">{active?.label || "Sin mes"}</div>
         </article>
+        <article className={`ops-cell ${worst ? "ops-warn" : ""}`}>
+          <div className="ops-label">Lo que más se pasó</div>
+          <div className="ops-value ops-value-sm">{worst ? worst.name : "Nada"}</div>
+          <div className="ops-meta">
+            {worst
+              ? <>{money(worst.over)} sobre el plan en <a href={`#budget-${worst.group}`}>{GROUP_TITLES[worst.group]}</a></>
+              : "Ninguna línea de gasto pasa su plan"}
+          </div>
+        </article>
       </section>
 
       <section className="traffic-board" aria-label="Estado del presupuesto">
@@ -138,8 +152,14 @@ export default function Presupuesto({ state, save, route }) {
         const actualLabel = group === "ingreso" ? "recibido" : "gastado";
         return (
           <WorkspacePanel key={group} id={group} label={title} minSpan={6}>
-            <h2>{title}</h2>
+            <h2 id={`budget-${group}`}>{title}</h2>
             {note ? <p className="hint">{note}</p> : null}
+            <GroupNotes
+              group={group}
+              bucketLines={bucket.lines || []}
+              allLines={state.budget?.[group]?.lines || []}
+              selectedWeek={selectedWeek}
+            />
             <Lines
               group={group}
               lines={bucket.lines || []}
@@ -168,6 +188,8 @@ function Lines({ group, lines, week, state, save }) {
   const amountLabel = week == null ? "Monto" : `Semana ${week}`;
   const actualHeader = group === "ingreso" ? "Recibido" : "Gastado";
   const colSpan = group === "fijo" ? 8 : 7;
+  const totals = linesTotals(lines);
+  const groupTitle = GROUPS.find(([id]) => id === group)?.[1] || group;
 
   return (
     <>
@@ -221,10 +243,37 @@ function Lines({ group, lines, week, state, save }) {
                 <td data-label="Estado" className={statusIsWarn(line.status) ? "warn-text" : statusIsOk(line.status) ? "ok-text" : ""}>
                   {statusText(line.status)}
                 </td>
-                <td className="budget-remove"><button className="danger" type="button" onClick={() => save(() => api.deleteBudget(line.id))}>Quitar</button></td>
+                <td className="budget-remove">
+                  <button
+                    className="danger"
+                    type="button"
+                    aria-label={`Quitar ${line.name || "línea sin nombre"}`}
+                    onClick={() => {
+                      const plan = Number(line.monthlyAmount) || 0;
+                      const detail = plan ? ` (plan ${money(plan)})` : "";
+                      if (!window.confirm(`¿Quitar «${line.name || "línea sin nombre"}»${detail} del presupuesto? Los movimientos que ya anotaste no se borran.`)) return;
+                      save(() => api.deleteBudget(line.id));
+                    }}
+                  >
+                    Quitar
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
+          {lines.length > 1 ? (
+            <tfoot>
+              <tr className="table-total">
+                <th scope="row">Total</th>
+                <td className="num" data-label="Plan">{money(totals.plan)}</td>
+                {group === "fijo" ? <td /> : null}
+                <td className="num" data-label={actualHeader}>{money(totals.spent)}</td>
+                <td className="num" data-label="Diferencia">{money(totals.difference)}</td>
+                <td className="num" data-label="% del plan">{totals.used == null ? "—" : pct(totals.used, 0)}</td>
+                <td colSpan={2} />
+              </tr>
+            </tfoot>
+          ) : null}
         </table>
       </div>
       <form className="add-form" onSubmit={(event) => {
@@ -248,9 +297,47 @@ function Lines({ group, lines, week, state, save }) {
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <button type="submit">Agregar</button>
+        <button type="submit" disabled={!name.trim()} aria-label={`Agregar a ${groupTitle}`}>Agregar</button>
       </form>
       <datalist id={`budget-${group}`}>{names.map((item) => <option key={item} value={item} />)}</datalist>
     </>
+  );
+}
+
+/**
+ * Avisos de un grupo: líneas sin monto, gastos fijos sin día (no salen en
+ * Próximos) y, en la vista de Mes, las líneas que viven en una semana y por
+ * eso no aparecen en esta tabla.
+ */
+function GroupNotes({ group, bucketLines, allLines, selectedWeek }) {
+  const totals = linesTotals(bucketLines);
+  const noDay = group === "fijo" ? missingDueDay(bucketLines) : [];
+  const weekly = selectedWeek == null ? weeklyLinesOf(allLines) : [];
+  if (!totals.withoutPlan && !noDay.length && !weekly.length) return null;
+  return (
+    <ul className="budget-notes">
+      {totals.withoutPlan ? (
+        <li>{cuenta(totals.withoutPlan, "línea no tiene", "líneas no tienen")} monto planeado: escribe cuánto esperas en la columna Plan.</li>
+      ) : null}
+      {noDay.length ? (
+        <li>
+          {noDay.length === 1 ? `«${noDay[0].name}» no tiene día de pago` : `${noDay.length} gastos fijos no tienen día de pago`}
+          {": no salen en "}<a href="#/proximos">Próximos</a>.
+        </li>
+      ) : null}
+      {weekly.length ? (
+        <li>
+          {"También hay líneas por semana que no se ven aquí: "}
+          {weekly.map((item, index) => (
+            <span key={item.week}>
+              {index ? ", " : ""}
+              <a href={`#/presupuesto/${item.week}`}>semana {item.week}</a>
+              {` (${cuenta(item.count, "línea", "líneas")}, ${money(item.plan)})`}
+            </span>
+          ))}
+          .
+        </li>
+      ) : null}
+    </ul>
   );
 }
