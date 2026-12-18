@@ -73,3 +73,31 @@
   .day-clock.is-simple .day-clock-time { font-size: 0.92rem; }
   .day-clock.is-classic .day-clock-time { display: none; }
 }
+
+/* Panel completo en pantallas estrechas: la línea de contexto no puede pasar
+   a una segunda fila, porque la cabecera tiene presupuesto de alto (ver
+   server/verify-topshell-browser.mjs). «Hoy» y el reloj no se encogen; si
+   falta sitio, se recortan con «…» la página y el mes, que siguen siendo
+   enlaces y se ven completos en el menú. */
+@media (max-width: 980px) {
+  .shell-top .shell-context {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    overflow: hidden;
+    min-width: 0;
+  }
+  .shell-top .shell-context > .shell-page,
+  .shell-top .shell-context > .shell-month,
+  .shell-top .shell-context > .busy {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .shell-top .shell-context > .shell-sep { flex: 0 0 auto; }
+  .shell-top .shell-context > .shell-today {
+    flex: 0 0 auto;
+    width: auto;
+    margin: 0;
+  }
+}
