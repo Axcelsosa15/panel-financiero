@@ -49,6 +49,7 @@ jobs:
           node server/verify-simple-browser.mjs
           SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs
           node server/verify-sync-browser.mjs
+          node server/verify-update-browser.mjs
       - name: Mobile audit (iPhone size)
         if: always()
         run: |
