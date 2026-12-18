@@ -214,7 +214,8 @@ Opción B los añadió y nadie volvió a actualizar esta línea.
 3. [x] Paso 2 — **hecho para `navGroups.js` y `routes.js`**, ver «Qué se hizo (paso 2)» al final.
        `links.js` no tenía tabla propia que borrar: deriva de `FLOWS`/`FULL_VIEWS`, así que ya
        come del registro de rebote.
-4. [—] Paso 3 — **descartado por la acción 1.** Sustituir los 80 `href` literales por
+4. [—] Paso 3 — **descartado por la acción 1.** Sustituir los `href` literales (101 al cerrar
+       el 18 dic) por
        `<Ir a="pasivos">` / `useHref(id)` solo tiene sentido si el destino se resuelve contra un
        marco único; con dos cáscaras, cada `href` tiene dos respuestas correctas y el componente
        tendría que preguntar en cuál está, que es exactamente lo que ya hace `applyFrameLinks` al
@@ -270,9 +271,10 @@ este registro viene a quitar, así que aquí se llaman distinto a propósito.
 
 ### Lo que la medición de hoy desmiente de este mismo documento
 
-1. **«74 `href` literales en 28 archivos»** → hoy son **80 en 28 archivos**. Seis más en cuatro
-   días, de otras ramas mergeadas mientras tanto. La tendencia es el único argumento honesto a
-   favor del paso 2.
+1. **«74 `href` literales en 28 archivos»** → el 17 dic eran **80 en 28 archivos**. Seis más en
+   cuatro días, de otras ramas mergeadas mientras tanto. La tendencia es el único argumento
+   honesto a favor del paso 2. (Esa cifra también quedó atrás: el recuento vigente, y cómo
+   rehacerlo, están en «La respuesta a la acción 1».)
 2. **«Los catálogos están hoy sincronizados de verdad» [Likely]**, que nunca se había
    comprobado → ahora está **comprobado [Certain]** para `NAV_GROUPS`, `FLOWS`, `FULL_VIEWS`,
    `TOOL_HINTS` e `IN_MAS`: el registro los deriva sin una sola diferencia. Los 19 enlaces del
@@ -443,7 +445,7 @@ El coste por pantalla que midió la acción 6 —**5 archivos**— deja de ser u
 pasa a ser **el estado estable**. La Opción A prometía bajarlo; la Opción A ya no llega. Quien
 añada un lienzo seguirá tocando cinco sitios, y la instantánea dorada
 (`server/golden-nav.js`) seguirá habiendo que actualizarla a mano en cada cambio deliberado de
-navegación. Eso es lo que se compra a cambio de no reescribir 30 archivos.
+navegación. Eso es lo que se compra a cambio de no reescribir 31 archivos.
 
 ### Por qué el paso 3 no tiene sentido bajo B
 
@@ -451,7 +453,7 @@ El paso 3 proponía sustituir los `href` literales por `<Ir a="pasivos">` / `use
 funciona cuando un id tiene **un** destino. Con dos cáscaras, `pasivos` tiene dos destinos
 correctos a la vez (`#/deudas` en el panel, `#/plan/pasivos` en el marco), así que el componente
 tendría que preguntar en cuál está para decidir — que es exactamente lo que `applyFrameLinks` ya
-hace al pintar, sin tocar ni un `href` del código. El paso 3 sería cambiar 30 archivos para
+hace al pintar, sin tocar ni un `href` del código. El paso 3 sería cambiar 31 archivos para
 resolver otra vez un problema ya resuelto.
 
 Corolarios directos, y ya no provisionales:
@@ -462,11 +464,28 @@ Corolarios directos, y ya no provisionales:
   de decir «este salto al panel clásico es a propósito»: los cinco pies «Vista clásica con paneles
   movibles →» (`Cheque`, `MesPlan`, `PresupuestoCompleto`, `SemanaDia`×2), el «Panel completo →»
   de `SimpleApp.jsx` y el de `src/pages/Ajustes.jsx:167`.
-- **Los `href` literales se quedan.** Medidos hoy: **100 ocurrencias de `href="#/…"` en 30
-  archivos, 28 rutas distintas**; de esas, **80 están en el panel clásico** (`src/*.jsx` y
-  `src/pages/*.jsx`) y son las que cuenta `verify-frame-links.js`. Este documento venía diciendo
-  «80 en 28 archivos», que mezclaba el recuento del panel clásico con el total de archivos: el
-  número correcto está arriba.
+- **Los `href` literales se quedan.** Medidos sobre `18f1f72` (main del 18 dic, con los PR #145,
+  #148, #149 y #150 dentro): **101 ocurrencias de `href="#/…"` en 31 archivos, 28 rutas
+  distintas**. De esas, **89 están en el panel clásico** (`src/*.jsx` y `src/pages/*.jsx`, 27
+  archivos), y de esas 89 `verify-frame-links.js` revisa **81**: las **8** restantes son los
+  saltos declarados a propósito en `SALTOS_DELIBERADOS` (`#/`×1, `#/hoy/anotar`×2, `#/mas`×1,
+  `#/metas`×4). 89 − 8 = 81; la cuenta cierra.
+
+  Este documento ha dicho tres cifras distintas para esto (74, 80 y 100), y las tres fueron
+  ciertas el día que se midieron. **No te fíes de la de arriba: vuelve a contar.**
+
+  Cómo falló la de 100, que es el modo de fallo a evitar: se midió sobre la base de la rama y se
+  commiteó después de mergear `main`, sin volver a contar. Nació desfasada, en el mismo PR que
+  corregía otras dos cifras desfasadas. Mide justo antes de escribir, no justo antes de empezar.
+
+  ```bash
+  # total en src/, archivos y rutas distintas
+  grep -rho 'href="#/[^"]*"' src/ | wc -l
+  grep -rl  'href="#/' src/ | wc -l
+  grep -rho 'href="#/[^"]*"' src/ | sort -u | wc -l
+  # las que revisa la prueba
+  node server/verify-frame-links.js | grep 'enlaces del panel'
+  ```
 
 ### Lo que sobrevive del trabajo del registro
 
