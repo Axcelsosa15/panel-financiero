@@ -15,7 +15,9 @@ import { initialData } from "./initial.js";
 import { compute } from "./finance.js";
 import { seedToModel } from "../src/clientStore.js";
 import { simpleRoute } from "../src/simple/routes.js";
-import { FONDO_SEMANAS, RESUMEN_LINKS, clamp01, finite, isoToday, resumenMetas } from "../src/simple/metasResumen.js";
+import { FONDO_SEMANAS, RESUMEN_LINKS, apartarPorSemana, clamp01, diasEntre, finite, isoToday, resumenMetas } from "../src/simple/metasResumen.js";
+import { PATRIMONIO_LINKS, resumenPatrimonio } from "../src/simple/patrimonioResumen.js";
+import { readFileSync } from "node:fs";
 
 function ok(msg) {
   console.log("ok ", msg);
@@ -163,6 +165,93 @@ const negativa = resumenMetas({ debts: { rows: [{ currentBalance: -50 }] } }, TO
 assert.equal(negativa.deuda.total, 0, "un saldo negativo no resta deuda");
 assert.doesNotThrow(() => resumenMetas({}, "no-es-fecha"));
 ok(`${basura.length} estados rotos: ninguno hace fallar la pestaña ni pinta NaN`);
+
+// --- 5b. Fase 3: cuánto apartar por semana y días que cubre el fondo -----------
+
+assert.equal(diasEntre("2026-12-18", "2026-12-25"), 7);
+assert.equal(diasEntre("2026-12-18", "2027-03-08"), 80, "cruza año y horario de verano sin perder un día");
+assert.equal(diasEntre("2026-12-18", "2026-12-18"), 0);
+assert.equal(diasEntre("x", "2026-12-18"), null);
+assert.deepEqual(apartarPorSemana(700, "2026-12-25", TODAY), { weeksLeft: 1, weekly: 700 }, "a 7 días es una semana");
+assert.deepEqual(apartarPorSemana(800, "2026-12-26", TODAY), { weeksLeft: 2, weekly: 400 }, "un día más ya es otra semana");
+assert.deepEqual(apartarPorSemana(300, TODAY, TODAY), { weeksLeft: 1, weekly: 300 }, "el día de la fecha todavía cuenta");
+assert.deepEqual(apartarPorSemana(300, "2026-12-17", TODAY), { weeksLeft: null, weekly: null }, "fecha pasada: no se inventa un monto");
+assert.deepEqual(apartarPorSemana(0, "2027-01-30", TODAY), { weeksLeft: null, weekly: null }, "nada que falte, nada que apartar");
+assert.deepEqual(apartarPorSemana(300, null, TODAY), { weeksLeft: null, weekly: null });
+assert.deepEqual(apartarPorSemana("abc", "2027-01-30", TODAY), { weeksLeft: null, weekly: null });
+
+const conFechas = resumenMetas({
+  investments: { goals: [
+    { id: 1, name: "Moto", targetAmount: 2000, scopeValue: 600, targetDate: "2027-01-29" },
+    { id: 2, name: "Viaje RD", targetAmount: 1500, scopeValue: 1500, targetDate: "2027-01-01" },
+    { id: 3, name: "Curso", targetAmount: 900, scopeValue: 100 },
+    { id: 4, name: "Tarde", targetAmount: 500, scopeValue: 100, targetDate: "2026-11-01" },
+  ] },
+}, TODAY);
+const porId = Object.fromEntries(conFechas.metas.rows.map((g) => [g.id, g]));
+assert.equal(porId[1].weeksLeft, 6, "del 18 dic al 29 ene son 42 días: 6 semanas");
+assert.ok(Math.abs(porId[1].weekly - 1400 / 6) < 1e-9, "faltan 1,400 en 6 semanas");
+assert.equal(porId[2].weekly, null, "una meta cumplida no pide apartar nada");
+assert.equal(porId[3].weekly, null, "sin fecha no hay monto por semana");
+assert.equal(porId[4].weekly, null, "con la fecha pasada tampoco");
+assert.equal(porId[4].late, true);
+assert.ok(Math.abs(conFechas.metas.weeklyTotal - 1400 / 6) < 1e-9, "el total por semana solo suma las metas con fecha por delante");
+assert.equal(conFechas.metas.sinFecha, 1, "cuenta las metas abiertas sin fecha para pedirla");
+sinNumerosRotos(conFechas);
+
+const realFase3 = resumenMetas(lleno, TODAY);
+if (realFase3.fondo.weeks != null) {
+  assert.equal(realFase3.fondo.days, Math.floor(realFase3.fondo.weeks * 7), "los días salen de las mismas semanas que Etapas");
+}
+for (const goal of realFase3.metas.rows) {
+  if (goal.weekly != null) {
+    assert.ok(goal.weekly > 0 && goal.weeksLeft >= 1);
+    assert.ok(Math.abs(goal.weekly * goal.weeksLeft - goal.remaining) < 1e-6, `${goal.name}: semanas por monto da lo que falta`);
+  }
+}
+ok("fase 3: monto por semana hasta la fecha, metas cumplidas o vencidas sin monto, días que cubre el fondo");
+
+// --- 5c. Fase 3: Patrimonio en tarjetas -----------------------------------------
+
+const tarjetas = resumenPatrimonio(lleno);
+assert.deepEqual(tarjetas.map((c) => c.id), ["neto", "efectivo", "capital", "deudas", "fondeo"]);
+const porTarjeta = Object.fromEntries(tarjetas.map((c) => [c.id, c]));
+assert.equal(porTarjeta.neto.value, lleno.balance.netWorth, "el neto es el mismo número que Balance");
+assert.equal(porTarjeta.efectivo.value, lleno.balance.liquid);
+assert.equal(porTarjeta.capital.value, lleno.balance.investments + lleno.balance.savings);
+assert.equal(porTarjeta.deudas.value, Math.max(0, lleno.balance.debts));
+assert.equal(porTarjeta.fondeo.value, lleno.balance.propNet);
+assert.ok(
+  Math.abs(porTarjeta.efectivo.value + porTarjeta.capital.value - porTarjeta.deudas.value - porTarjeta.neto.value) < 1e-6,
+  "efectivo + inversiones y ahorro - deudas = neto; el fondeo queda fuera, como en Balance",
+);
+sinNumerosRotos(tarjetas);
+for (const roto of [undefined, null, {}, { balance: null }, { balance: "x" }, { balance: { liquid: "abc", netWorth: NaN, debts: -20, propNet: Infinity } }]) {
+  let cards;
+  assert.doesNotThrow(() => { cards = resumenPatrimonio(roto); });
+  assert.equal(cards.length, 5);
+  sinNumerosRotos(cards);
+}
+assert.equal(resumenPatrimonio({ balance: { debts: -20 } })[3].value, 0, "un saldo de deuda negativo no se pinta como deuda negativa");
+assert.equal(resumenPatrimonio({ balance: { netWorth: -50 } })[0].warn, true, "neto negativo se marca");
+for (const [name, path] of Object.entries(PATRIMONIO_LINKS)) {
+  assert.ok(simpleRoute(path)?.tab, `la tarjeta «${name}» (${path}) no abre ninguna pestaña`);
+}
+assert.ok(Object.isFrozen(PATRIMONIO_LINKS));
+for (const card of tarjetas) {
+  if (card.link) assert.ok(Object.values(PATRIMONIO_LINKS).includes(card.link));
+}
+assert.equal(simpleRoute("/patrimonio").legacy, "/cuentas", "las tarjetas van encima de Cuentas");
+
+// Las vistas pintan lo nuevo y Cuentas sigue entera debajo (nada se quita).
+const app = readFileSync(new URL("../src/simple/SimpleApp.jsx", import.meta.url), "utf8");
+assert.match(app, /current\?\.tab\?\.id === "cuentas" && current\.legacy === "\/cuentas"/);
+assert.match(app, /<PatrimonioEncabezado state=\{state\} \/>[\s\S]{0,400}\{legacy\}/, "la página de Cuentas se sigue pintando completa debajo");
+const vista = readFileSync(new URL("../src/simple/ResumenMetas.jsx", import.meta.url), "utf8");
+assert.match(vista, /goal\.weekly/);
+assert.match(vista, /fondo\.days/);
+assert.match(vista, /metas\.weeklyTotal/);
+ok("fase 3: patrimonio en cinco tarjetas con los números de Balance, enlaces que existen y Cuentas intacta debajo");
 
 // --- 6. Enlaces ---------------------------------------------------------------
 
