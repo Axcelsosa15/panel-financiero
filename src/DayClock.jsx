@@ -43,7 +43,11 @@ export default function DayClock({ today, switching = false, onMidnight, variant
     if (behind && onMidnight) onMidnight();
   }, [behind, onMidnight]);
 
-  const status = behind || switching ? "Pasando al día nuevo…" : `Cierre en ${countdownText(left)}`;
+  // «Cierre en» va aparte: en el panel completo de un teléfono se esconde y
+  // queda solo la cuenta, para que la línea de «Hoy» quepa en una fila.
+  const status = behind || switching
+    ? "Pasando al día nuevo…"
+    : <><span className="day-clock-word">Cierre en </span>{countdownText(left)}</>;
   const label = behind || switching
     ? `Son las ${clockText(now, { seconds: false })}. Pasando al día nuevo.`
     : `Son las ${clockText(now, { seconds: false })}. Faltan ${countdownWords(left)} para el cierre del día.`;

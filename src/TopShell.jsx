@@ -149,7 +149,9 @@ export default function TopShell({
                 ·
               </span>
               <span className="shell-today">
-                Hoy {fecha(state.today)}
+                {/* En el teléfono el año se esconde para que la línea quepa. */}
+                Hoy {fecha(state.today).slice(0, 5)}
+                <span className="shell-today-year">{fecha(state.today).slice(5)}</span>
                 {/* Reloj y cuenta regresiva a las 12:00 AM, en la misma línea
                     que «Hoy» para no darle otra fila a la cabecera. */}
                 <span className="shell-sep" aria-hidden="true"> · </span>
