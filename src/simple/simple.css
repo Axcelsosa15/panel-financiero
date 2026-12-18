@@ -1535,3 +1535,21 @@
   .s-pat-bars > li { grid-template-columns: 78px 1fr auto; }
   .s-espera-actions { flex-basis: 100%; }
 }
+
+/* ── Deudas › Pasivos: encabezado con las 3 cifras ── */
+.s-deudas-cifras { display: grid; gap: 14px 18px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin: 0; }
+.s-deudas-cifras > div { display: grid; gap: 2px; min-width: 0; }
+.s-deudas-cifras dd { margin: 0; overflow-wrap: anywhere; }
+.s-deudas-num { font-size: clamp(1.5rem, 6vw, 2.1rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.s-deudas-sub { opacity: 0.85; font-size: 0.88rem; }
+.s-deudas-estrategias { list-style: none; margin: 0; padding: 10px 0 0; border-top: 1px solid rgba(255, 255, 255, 0.18); display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.s-deudas-estrategias li { display: grid; gap: 2px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); min-width: 0; }
+.s-deudas-estrategias li.is-elegida { background: rgba(255, 255, 255, 0.16); border-color: var(--s-lime); }
+.s-deudas-estrategias span { font-size: 0.82rem; opacity: 0.9; }
+.s-deudas-estrategias strong { font-variant-numeric: tabular-nums; }
+.s-deudas-estrategias small { opacity: 0.8; }
+
+/* ── Cheque: encabezado «Este cheque va así» ── */
+.s-cheque-head { display: grid; gap: 4px; }
+.s-cheque-head h2 { margin: 0; font-size: 1.25rem; }
+.s-cheque-head p { margin: 0; color: var(--s-muted); }
