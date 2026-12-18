@@ -28,13 +28,20 @@ Eso permite abrirlas **dentro** del diseño nuevo sin reescribirlas. Esa es la c
 
 | Flujo | Pestañas |
 |---|---|
+Actualizado el 18 dic con el mapa de pestañas (ver «Mapa de pestañas, 18 dic» abajo).
+
+| Flujo | Pestañas |
+|---|---|
 | **Hoy** (diario de conducta) | Resumen · Anotar · Cierre · Rutina · Patrones · Retos |
-| **Plan** (presupuesto y deudas) | Mes (con Semana y Día dentro) · Movimientos · Presupuesto · Pasivos · Cheque · Pagos fijos |
-| **Metas** | Metas · Fondo de emergencia · Próximos · Ideas sin fecha · Anual |
+| **Presupuesto** (id y rutas `/plan`) | Varios gastos · Pendientes · Presupuesto · Mes (con Semana y Día dentro) · Movimientos · Cheque |
+| **Deudas** (rutas `/plan/pasivos`, `/plan/simulador`) | Pasivos · Pagos fijos · Simulador (la misma página que en Herramientas) |
+| **Metas** | Resumen de metas · Próximos · Apartar · Ideas sin fecha · Anual |
 | **Patrimonio** | Cuentas · Balance · Capital · Fondeo |
 | **Herramientas** | Panorama · Simulador · Etapas · Categorías · Ajustes · Guía |
 
-En el teléfono: barra inferior Hoy · Plan · [+] · Metas · Más (Patrimonio y Herramientas).
+Patrones, Retos y Pagos fijos ya están construidas (18 dic, segunda parte del PR #143; ver fases 2 y 4).
+
+En el teléfono: barra inferior Hoy · Presupuesto · [+] · Deudas · Metas · Más (Patrimonio y Herramientas).
 Las pestañas se desplazan de lado si no caben (con indicador), nunca se cortan.
 
 ### Dónde queda cada pantalla actual (ninguna se pierde)
@@ -42,28 +49,62 @@ Las pestañas se desplazan de lado si no caben (con indicador), nunca se cortan.
 | Hoy en el menú | Ruta | Lugar nuevo |
 |---|---|---|
 | Panorama | /panorama | Herramientas › Panorama |
-| Movimientos | /detalle | Plan › Movimientos |
-| Mes (+ Semana, Día) | /mes… | Plan › Mes |
-| Presupuesto | /presupuesto | Plan › Presupuesto |
+| Movimientos | /detalle | Presupuesto › Movimientos |
+| Mes (+ Semana, Día) | /mes… | Presupuesto › Mes |
+| Presupuesto | /presupuesto | Presupuesto › Presupuesto |
 | Próximos | /proximos | Metas › Próximos |
 | Anual | /anual | Metas › Anual |
-| Cheque | /cheque | Plan › Cheque |
+| Cheque | /cheque | Presupuesto › Cheque |
 | Cuentas | /cuentas | Patrimonio › Cuentas |
-| Pasivos | /deudas | Plan › Pasivos |
+| Pasivos | /deudas | Deudas › Pasivos |
 | Balance | /balance | Patrimonio › Balance |
 | Capital | /equity | Patrimonio › Capital |
 | Fondeo | /prop-firms | Patrimonio › Fondeo |
 | Etapas | /etapas | Herramientas › Etapas |
 | Guía | /ayuda | Herramientas › Guía |
-| Simulador | /simulador | Herramientas › Simulador |
+| Simulador | /simulador | Herramientas › Simulador, y también Deudas › Simulador |
 | Categorías | /categorias | Herramientas › Categorías |
 | Ajustes | /ajustes | Herramientas › Ajustes |
 | Hoy, Anotar, Cierre (nuevo) | /hoy… | Hoy |
-| Organizar, Pendientes (nuevo) | /organizar… | Plan › Mes y Movimientos |
-| Futuro, Apartar, Ideas (nuevo) | /futuro… | Metas |
+| Organizar, Varios gastos, Pendientes (nuevo) | /organizar, /plan… | Presupuesto › Varios gastos y Pendientes |
+| Futuro, Apartar, Ideas (nuevo) | /futuro… | Metas › Próximos, Apartar e Ideas |
+| Resumen de metas (nuevo, 18 dic) | /metas/resumen | Metas › Resumen de metas |
 | Rutina (nuevo) | /rutina | Hoy › Rutina |
 
-Una prueba automática (`verify-mapa.js`, fase 1) recorre esta tabla: cada ruta vieja abre su pantalla dentro del diseño nuevo.
+Una prueba automática (`verify-mapa.js`, fase 1) recorre esta tabla: cada ruta vieja abre su pantalla dentro del diseño nuevo. Desde el 18 dic, `verify-mapa-pestanas.js` además compara contra una foto de main tomada antes del cambio: cada ruta que existía abre la misma pestaña y la misma página.
+
+## Mapa de pestañas, 18 dic
+
+Axcel aprobó el mapa de pestañas (Claude Doc «Mapa de pestañas · panel-financiero»). Regla: no se elimina ninguna pestaña ni función; solo se reorganiza.
+
+- **Plan se parte en dos.** Presupuesto (Varios gastos, Pendientes, Presupuesto, Mes, Movimientos, Cheque) y Deudas (Pasivos, Simulador; luego Pagos fijos). Presupuesto conserva el id `plan` y todas las rutas `/plan/*`, así ningún enlace ni marcador se rompe.
+- **Simulador en dos sitios.** `/plan/simulador` (Deudas) y `/herramientas/simulador` (Herramientas) abren la misma página. En `src/lienzos.js` es una segunda entrada (`alsoIn`), no una copia; la ruta vieja `/simulador` sigue llevando a Herramientas.
+- **Resumen de metas.** Pestaña nueva y nativa en `/metas/resumen`, primera de Metas. Solo lee (`src/simple/metasResumen.js`, nunca lanza) y enlaza a Etapas, Capital, Balance y Cheque.
+- **Barra de abajo:** Hoy · Presupuesto · [+] · Deudas · Metas · Más.
+- **Pruebas nuevas:** `verify-mapa-pestanas.js` (nada se perdió), `verify-resumen-metas.js` (estados vacíos y con basura), `verify-pendientes-conteo.js` (un gasto sin categoría cuenta una sola vez: en el mes desde que se anota, en la barra de su categoría solo al clasificarlo en Pendientes).
+
+### Conexiones de solo lectura (18 dic)
+
+Siguen la sección «Conexiones entre pestañas» del mapa: cada dato se escribe en un solo lugar y las demás pestañas solo lo leen. Viven en `src/simple/senales.js` (funciones puras, sin React) y se pintan con `src/simple/Senales.jsx`.
+
+| Señal | Lee de | Se ve en |
+|---|---|---|
+| Ritmo del presupuesto (`budgetPace`) | Libro y límites | Hoy › Resumen |
+| Presión antes del cobro (`paydayPressure`) | Cuentas y Próximos | Hoy › Resumen y Cheque |
+| Deuda atrasada (nueva) | Pasivos | Hoy › Resumen |
+| Vence esta semana (nueva) | Próximos y gastos fijos, de hoy a 7 días | Hoy › Resumen |
+| Etapa actual | Etapas | Hoy › Resumen (y Resumen de metas) |
+| Avance en la deuda, Colchón | Pasivos, Cuentas | Resumen de metas |
+| Racha de flujo (`positiveFlowStreak`) | Anual | Resumen de metas |
+| Pagos de fondeo (solo «Pagada») | Fondeo | Resumen de metas, con enlaces a Balance, Capital y Anual |
+| Liquidez 14 días (`buildLiquidityTimeline`) | Cuentas, Próximos y planes | Cheque |
+| Costo de evaluaciones (nueva) | Fondeo, por fecha de compra | Presupuesto, solo si compraste alguna este mes |
+
+- **Protección:** cada señal corre dentro de `seguro()` (si lanza, se esconde) y pasa por `normaliza()` (textos, nivel conocido y un enlace a una pestaña que existe). Ninguna escribe ni cambia un total.
+- **Doble conteo de evaluaciones:** el costo sale de Fondeo y nunca se suma al presupuesto. Si la cuota también está anotada en el libro (mismo monto, a 3 días o menos, con el nombre de la firma o una palabra de fondeo), la señal lo dice para que no la anotes otra vez.
+- **Regla 6:** Varios gastos ahora pide la misma confirmación de doble conteo (`confirmLedgerName`) que Anotar, el botón + y Mes.
+- **Prueba:** `server/verify-senales.js` (estado real, números conocidos, 12 estados con basura, que nada escriba y que las pestañas las pinten).
+- **Construidas el 18 dic (segunda parte):** Patrón a reto (Retos sugiere un reto con la categoría que se disparó), Hábito (tarjeta en Patrones) y la tarjeta de Conexiones de Patrones. El historial de cambios junto a Pasivos se queda en Ajustes por ahora.
 
 ## Fase 0: antes de tocar nada (sin código)
 
@@ -147,7 +188,9 @@ sustituye los nombra para decir dónde viven, así que buscarlos por texto medir
 de los bloques. Fija que dentro del marco no estén, que el enlace salga de verdad (`#/ajustes`,
 con menú lateral) y que fuera del marco los tres sigan intactos.
 
-## Fase 2: Plan con cara nueva (riesgo medio)
+## Fase 2: Presupuesto y Deudas con cara nueva (riesgo medio)
+
+> 18 dic: Pagos fijos va dentro de **Deudas**, entre Pasivos y Simulador.
 
 - **Deudas:** encabezado nuevo con 3 cifras (total que debes, pago mínimo del mes, fecha en que quedas libre según la estrategia elegida). Debajo, la comparación Avalancha/Bola de nieve/Híbrida que ya existe.
 - **Pagos fijos (nueva vista, sin datos nuevos):** lista del mes con `budget_line.due_day` + `debt.due_day`: qué vence, cuándo, cuánto y si ya está pagado (cruce con `txn.paid`). Botón "Marcar pagado" que crea el movimiento.
@@ -156,9 +199,14 @@ con menú lateral) y que fuera del marco los tres sigan intactos.
 
 **Datos nuevos:** ninguno.
 **Pruebas:** `verify-paycheck.js` y la prueba de deudas siguen iguales; nueva `verify-pagos-fijos.js` (vence hoy, vencido, pagado, mes sin día).
+
+> **Hecho, 18 dic (PR #143):** solo Pagos fijos de esta fase. `src/simple/pagosFijos.js` lee las deudas (ciclo que ya calcula `finance.js`) y las líneas fijas con día; lo pagado de un fijo sale del libro del mes (sección fijo, mismo nombre, sin transferencias), no de `txn.paid`. «Marcar pagado» anota lo que falta por el mismo camino que Hoy › Anotar (`confirmLedgerName`, `quickTxnBody`, `createTxn`); las deudas usan el botón Pagar de Pasivos. Una línea fija con el nombre de una deuda se cuenta una vez y se avisa. Lo que no tiene día sale aparte con enlaces para ponérselo. El encabezado nuevo de Deudas, Mes y Cheque siguen pendientes.
+> **Hecho, 18 dic (fase 2, resto):** encabezado de Deudas arriba de Pasivos (`src/simple/deudasEncabezado.js` + `DeudasEncabezado.jsx`): total que debes y mínimo del mes (solo deudas con saldo) y fecha en que quedas libre con la estrategia y el pago extra del Simulador (mismo `simulate()`, misma fecha). Debajo, Avalancha, Bola de nieve e Híbrida con el mismo pago; una deuda sin APR o mínimo cuenta 0, igual que el Simulador, y se nombra. La página de Pasivos sigue entera debajo. Cheque: encabezado «Este cheque va así» con una frase que sale del mismo `planPaycheck` (`src/simple/chequeResumen.js`). Mes ya tenía el plan por categoría antes de los movimientos; no se movió nada. Prueba: `verify-fase2.js`.
 **Riesgo:** pagos fijos duplicados si una deuda también está como línea de presupuesto. Mitigación: deduplicar por nombre y avisar.
 
 ## Fase 3: Metas completas (riesgo medio)
+
+> 18 dic: las pestañas «Metas» y «Fondo de emergencia» de esta fase ya no se crean. Las reemplaza **Metas › Resumen de metas**, que muestra la etapa, el fondo y las metas de inversión y enlaza a donde viven (Etapas, Cheque, Capital) sin moverlos. Lo de abajo queda como idea para enriquecer esas páginas, no como pestañas nuevas.
 
 - **Metas:** usa `investment_goal`. Por meta: cuánto falta, cuánto apartar por semana para llegar a la fecha, barra de progreso. Crear y editar desde aquí.
 - **Fondo de emergencia:** meta especial ligada a `settings.emergencyFund`; muestra cuántos días de gastos cubre (ya lo calcula `financialHealth.js`).
@@ -177,6 +225,13 @@ con menú lateral) y que fuera del marco los tres sigan intactos.
 **Datos nuevos:** `txn.mood` (opcional) y tabla `challenge` (tipo, inicio, meta, estado) + `wishlist` (nombre, monto, fecha, decisión). Ambos en los dos runtimes, con deshacer.
 **Pruebas:** nueva `verify-conducta.js`; el flujo de 48 h en el navegador con reloj fijo.
 **Riesgo:** mostrar patrones con muy pocos datos engaña. Mitigación: no mostrar patrones con menos de 14 días de diario.
+
+> **Hecho, 18 dic (PR #143):** Patrones, Hábito y Retos, con cambios frente a lo de arriba:
+> - **`txn.mood` hecho (mismo PR).** Anotar pregunta «¿Cómo te sentías?» con cinco botones de un toque (aburrido, estresado, feliz, cansado, con gente), solo en gastos ya hechos y sin obligar. Se guarda en el gasto en los dos runtimes (columna `mood` en SQLite con migración automática, Pages, importación JSON; la nube lo lleva en el JSON). Lista y validación únicas en `server/txnMood.js`: al escribir se rechaza lo que no está en la lista y al leer lo raro queda en null. Una transferencia no lleva emoción.
+> - **Patrones usa la emoción cuando existe.** Cada gasto con emoción cuenta por su emoción; los que no la tienen usan la marca del día de Cierre como respaldo. Un día cuenta como registrado si tiene marca de Cierre o algún gasto con emoción. Tarjeta nueva «Por emoción» (total, promedio y categoría que más pesa por emoción). Prueba: `server/verify-txn-mood.js`.
+> - **Sin tablas nuevas.** Retos y la lista de 48 h viven en `settings.retos` (columna `retos_json` en SQLite, migración automática), como el escenario de Cheque, así viajan con el respaldo, la importación y la nube. Validación única en `server/retosSettings.js`; lo guardado roto se lee como vacío en vez de tumbar el panel.
+> - **Sin deshacer propio.** «Dejar» un reto no lo borra y «Cambiar» en la lista de 48 h vuelve a pedir la decisión. Nada de esto es dinero: comprar algo de la lista se anota en Anotar.
+> - **Prueba:** `server/verify-conducta.js` (umbral de 14 días, cuentas por día, categoría y hora, retos, 48 h con reloj fijo en Node, reto sugerido, basura e ida y vuelta por Pages, importación y SQLite). La revisión en móvil recorre las tres pestañas nuevas.
 
 ## Fase 5: pulido visual (sin borrar nada)
 

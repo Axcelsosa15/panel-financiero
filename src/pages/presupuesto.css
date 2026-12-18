@@ -1,0 +1,18 @@
+/* Presupuesto: avisos por grupo, totales y semanas pasadas */
+.presupuesto-tower .budget-notes {
+  margin: 0 0 10px;
+  padding-left: 1.1rem;
+  color: var(--text-secondary);
+  font-size: .86rem;
+}
+.presupuesto-tower .budget-notes li { margin: 2px 0; }
+.presupuesto-tower .budget-notes a,
+.presupuesto-tower .ops-meta a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+.presupuesto-tower .budget-week-over { color: var(--negative); font-weight: 600; }
+.presupuesto-tower .table-total th,
+.presupuesto-tower .table-total td { font-weight: 650; }
+.presupuesto-tower h2[id^="budget-"] { scroll-margin-top: 5.5rem; }

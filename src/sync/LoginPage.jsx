@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { sendPasswordReset, setNewPassword, signIn, signUp, start } from "./cloud.js";
+import ForgetDeviceCopies from "./ForgetDeviceCopies.jsx";
 import "../simple/simple.css";
 
 const TITLES = {
@@ -122,6 +123,7 @@ export default function LoginPage({ status }) {
             </button>
             {error ? <p className="s-error" role="alert">{error}</p> : null}
             {message ? <p className="s-muted" role="status">{message}</p> : null}
+            {mode === "entrar" ? <ForgetDeviceCopies/> : null}
             {mode === "entrar" ? (
               <>
                 <button className="s-link-btn" type="button" onClick={() => go("olvide")}>¿Olvidaste tu contraseña?</button>

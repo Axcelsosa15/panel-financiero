@@ -140,11 +140,17 @@ export const NAV_GROUPS_DORADO = [
     }
   ];
 
+// 18 dic 2026 (mapa de pestañas): Plan se muestra como «Presupuesto» con
+// Varios gastos y Cheque; nace Deudas (Pasivos + el mismo Simulador de
+// Herramientas, marcado alias) y Metas abre en «Resumen de metas». Cambio a
+// propósito, actualizado a mano como pide verify-lienzos.js.
+// 18 dic (segunda parte): Hoy suma Patrones y Retos; Deudas suma Pagos fijos
+// entre Pasivos y Simulador. Nada se quita ni cambia de ruta.
 export const FLOWS_DORADO = [
     {
       "id": "hoy",
       "label": "Hoy",
-      "hint": "Lo que queda, lo que anotas y tu rutina",
+      "hint": "Lo que queda, lo que anotas, tu rutina y tus hábitos",
       "tabs": [
         {
           "id": "resumen",
@@ -169,13 +175,25 @@ export const FLOWS_DORADO = [
           "label": "Rutina",
           "path": "/rutina",
           "classic": "/panorama"
+        },
+        {
+          "id": "patrones",
+          "label": "Patrones",
+          "path": "/hoy/patrones",
+          "classic": "/panorama"
+        },
+        {
+          "id": "retos",
+          "label": "Retos",
+          "path": "/hoy/retos",
+          "classic": "/panorama"
         }
       ]
     },
     {
       "id": "plan",
-      "label": "Plan",
-      "hint": "Presupuesto, mes, deudas y cheque",
+      "label": "Presupuesto",
+      "hint": "Varios gastos, pendientes, mes y cheque",
       "tabs": [
         {
           "id": "varios",
@@ -208,12 +226,6 @@ export const FLOWS_DORADO = [
           "legacy": "/detalle"
         },
         {
-          "id": "pasivos",
-          "label": "Pasivos",
-          "path": "/plan/pasivos",
-          "legacy": "/deudas"
-        },
-        {
           "id": "cheque",
           "label": "Cheque",
           "path": "/plan/cheque",
@@ -222,10 +234,42 @@ export const FLOWS_DORADO = [
       ]
     },
     {
+      "id": "deudas",
+      "label": "Deudas",
+      "hint": "Pasivos, pagos fijos y simulador de pagos",
+      "tabs": [
+        {
+          "id": "pasivos",
+          "label": "Pasivos",
+          "path": "/plan/pasivos",
+          "legacy": "/deudas"
+        },
+        {
+          "id": "pagos-fijos",
+          "label": "Pagos fijos",
+          "path": "/plan/pagos-fijos",
+          "classic": "/proximos"
+        },
+        {
+          "id": "simulador",
+          "label": "Simulador",
+          "path": "/plan/simulador",
+          "legacy": "/simulador",
+          "alias": true
+        }
+      ]
+    },
+    {
       "id": "metas",
       "label": "Metas",
-      "hint": "Lo que viene y lo que apartas",
+      "hint": "Resumen, lo que viene y lo que apartas",
       "tabs": [
+        {
+          "id": "resumen-metas",
+          "label": "Resumen de metas",
+          "path": "/metas/resumen",
+          "classic": "/etapas"
+        },
         {
           "id": "proximos",
           "label": "Próximos",

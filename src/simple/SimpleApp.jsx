@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import LoadingSkeleton from "../LoadingSkeleton";
+import DayClock, { DayNotice } from "../DayClock.jsx";
 import Cheque from "./Cheque";
+import DeudasEncabezado from "./DeudasEncabezado";
 import Futuro from "./Futuro";
 import GastoRapido from "./GastoRapido";
 import Hoy from "./Hoy";
@@ -8,6 +10,9 @@ import Mas from "./Mas";
 import MesPlan from "./MesPlan";
 import { DiaPlan, SemanaPlan } from "./SemanaDia.jsx";
 import Organizar from "./Organizar";
+import PagosFijos from "./PagosFijos";
+import Patrones from "./Patrones";
+import Retos from "./Retos";
 import PresupuestoCompleto from "./PresupuestoCompleto";
 import Rutina from "./Rutina";
 import { classicHref, simpleConexiones } from "./links.js";
@@ -19,13 +24,30 @@ import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import "./simple.css";
 
-const PAGES = { hoy: Hoy, plan: Organizar, metas: Futuro };
+/** Deudas solo tiene una pestaña nativa: las otras dos envuelven páginas viejas. */
+function DeudasPage({ state, save }) {
+  return <PagosFijos state={state} save={save} />;
+}
 
-/** En el teléfono, Patrimonio y Herramientas viven en «Más» (IN_MAS). */
+/** Hoy reparte sus pestañas nuevas aquí para no crecer Hoy.jsx. */
+function HoyPage({ tab, state, save }) {
+  if (tab === "patrones") return <Patrones state={state} />;
+  if (tab === "retos") return <Retos state={state} save={save} />;
+  return <Hoy tab={tab} state={state} save={save} />;
+}
+
+const PAGES = { hoy: HoyPage, plan: Organizar, deudas: DeudasPage, metas: Futuro };
+
+/**
+ * En el teléfono, Patrimonio y Herramientas viven en «Más» (IN_MAS).
+ * Barra de abajo: Hoy · Presupuesto · [+] · Deudas · Metas · Más. El orden de
+ * las columnas lo pone simple.css; aquí solo sale qué flujos van.
+ */
 const BOTTOM = FLOWS.map((flow) => flow.id).filter((id) => !IN_MAS.includes(id));
 
 /**
- * Modo simple: 5 flujos (Hoy, Plan, Metas, Patrimonio, Herramientas) y «Más».
+ * Modo simple: 6 flujos (Hoy, Presupuesto, Deudas, Metas, Patrimonio,
+ * Herramientas) y «Más». Presupuesto conserva el id «plan» y sus rutas /plan/*.
  * Usa el mismo estado y el mismo save() que el panel completo, así que todo lo
  * que se anota aquí aparece allá y al revés.
  *
@@ -44,6 +66,7 @@ export default function SimpleApp({
   dismissUndo,
   loadError,
   onRetry,
+  day = null,
 }) {
   const current = simpleRoute(route);
   const sync = useSyncStatus();
@@ -145,6 +168,19 @@ export default function SimpleApp({
     body = state ? <Cheque state={state} save={save} /> : null;
   } else if (current?.full?.tab === "presupuesto" && /^\/presupuesto(\/[1-4])?$/.test(current.legacy || "")) {
     body = state ? <PresupuestoCompleto key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
+  } else if (current?.tab?.id === "pasivos" && current.legacy === "/deudas") {
+    // Pasivos: encabezado nuevo (total, mínimo y fecha libre) y la página completa debajo, sin cambios.
+    body = (
+      <div className="s-stack">
+        {state ? <DeudasEncabezado state={state} /> : null}
+        <div className="s-legacy">
+          {current.full ? (
+            <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
+          ) : null}
+          {legacy}
+        </div>
+      </div>
+    );
   } else if (current?.legacy) {
     body = (
       <div className="s-legacy">
@@ -174,6 +210,9 @@ export default function SimpleApp({
             ))}
             <a href={hrefOf("/mas")} aria-current={onMas ? "page" : undefined}>Más</a>
           </nav>
+          {state ? (
+            <DayClock today={state.today} switching={Boolean(day?.switching)} onMidnight={day?.check} variant="simple" />
+          ) : null}
           <button type="button" className="s-primary s-quick-btn" onClick={() => setSheetOpen(true)} disabled={!state}>
             + Gasto rápido
           </button>
@@ -201,6 +240,8 @@ export default function SimpleApp({
             </nav>
           ) : null}
         </div>
+
+        <DayNotice day={day?.notice} onDismiss={day?.dismiss} variant="simple" />
 
         {error ? (
           <div className="s-alert" role="alert">
@@ -282,12 +323,12 @@ export default function SimpleApp({
             aria-current={flow?.id === item.id ? "page" : undefined}
           >
             <span className="s-flow-dot" aria-hidden="true" />
-            {item.label}
+            <span className="s-flow-label">{item.label}</span>
           </a>
         ))}
         <a href={hrefOf("/mas")} aria-current={onMas || IN_MAS.includes(flow?.id) ? "page" : undefined}>
           <span className="s-flow-dot" aria-hidden="true" />
-          Más
+          <span className="s-flow-label">Más</span>
         </a>
         <button type="button" className="s-bottom-add" onClick={() => setSheetOpen(true)} disabled={!state} aria-label="Gasto rápido">
           +

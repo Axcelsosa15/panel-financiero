@@ -6,6 +6,9 @@ import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
 import { savedScenario, useSharedScenario } from "../paycheckScenario";
 import { toSimpleHref } from "./links.js";
+import Senales from "./Senales";
+import { senalesCheque } from "./senales.js";
+import { resumenCheque } from "./chequeResumen.js";
 import "../paycheck.css";
 
 /**
@@ -98,8 +101,14 @@ export default function Cheque({ state, save }) {
   const rows = plan.timeline?.filter((row) => Date.parse(row.date) - Date.parse(state.today) < days * 86400000) || [];
   const heroLabel = shortage ? "Falta para cubrir el plan" : incomplete ? "Margen provisional" : "Disponible para gastar";
 
+  const resumen = resumenCheque(plan, input, usd, fechaCorta);
+
   return (
     <div className="s-stack s-cheque">
+      <header className="s-cheque-head">
+        <h2>Este cheque va así</h2>
+        {resumen ? <p>{resumen}</p> : null}
+      </header>
       {plan.error ? (
         <section className="s-hero is-compact" aria-label="Disponible hasta el cobro">
           <p className="s-eyebrow">Disponible hasta el cobro</p>
@@ -147,6 +156,8 @@ export default function Cheque({ state, save }) {
           <span>En 30 días podrías quedar {usd(-plan.margin30)} por debajo del saldo protegido. Primer cruce el {fecha(plan.horizons[1].gap)}.</span>
         </div>
       )}
+
+      <Senales title="Antes del cobro" signals={senalesCheque(state)} here="#/plan/cheque" />
 
       <section className="s-card" aria-label="Plan semanal">
         <div className="s-card-head">
