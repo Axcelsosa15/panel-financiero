@@ -1,0 +1,46 @@
+name: Backend integrity
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: panel_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d panel_test"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: test-only
+      PGDATABASE: panel_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check browser cloud adapter
+        run: node server/verify-cloud-backend.js
+      - name: Apply migrations to disposable PostgreSQL
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/test_bootstrap.sql
+          for migration in supabase/migrations/*.sql; do
+            if [[ "$migration" == *panel_backend_foundation.sql ]]; then
+              psql -v ON_ERROR_STOP=1 -f supabase/test_upgrade_fixture.sql
+            fi
+            psql -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          psql -v ON_ERROR_STOP=1 -f supabase/verify_backend_upgrade.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/verify_backend_foundation.sql
+          bash supabase/verify_backend_concurrency.sh

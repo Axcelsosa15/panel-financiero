@@ -1,0 +1,17 @@
+/* Guía: cada dato que falta lleva su enlace para arreglarlo */
+.ayuda-tower .ayuda-gap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.ayuda-tower .ayuda-gap-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ayuda-tower .ayuda-import-state { margin-top: 6px; }
+.ayuda-tower #que-falta { scroll-margin-top: 72px; }
