@@ -206,7 +206,8 @@ pasa con `inFrame` en Ajustes cuando ya no haya dos marcos.
        aterriza en el marco.
 5. [ ] Paso 4 — Invariantes del grafo en pruebas (sin lienzos huérfanos, sin aristas rotas, sin
        autoenlaces) y `startViewTransition` en el cambio de lienzo.
-6. [ ] Medir antes y después: archivos tocados para añadir un lienzo de prueba.
+6. [x] **Medido, y el resultado desmiente la justificación del paso 2.** Ver «La medición de la
+       acción 6» al final: siguen siendo **5 archivos**, antes y después.
 
 ---
 
@@ -353,3 +354,58 @@ dependen del estado, no solo de la ruta. `links.js` no tenía tabla propia que b
 - Primer intento del navegador: todo en blanco. No era la app — el último build había sido
   `build:pages`, que escribe `dist/` con `base=/panel-financiero/`. Queda anotado porque volverá a
   pasar: para mirar en el navegador hay que reconstruir con `npm run build` a secas.
+
+---
+
+## La medición de la acción 6 · 18 dic 2026
+
+Se añadió un lienzo de prueba de verdad (`pruebamedicion`, pestaña nativa) y se contaron los
+archivos que hubo que tocar hasta que la pantalla existiera. Luego se revirtió todo.
+
+### El resultado: mi afirmación del paso 2 era falsa
+
+El PR del paso 2 decía que «añadir una pantalla toca un objeto en vez de dos tablas en dos
+archivos». **No es cierto.** El recuento real:
+
+| Qué hay que tocar | Antes del paso 2 | Después |
+|---|---|---|
+| Catálogo de navegación | `navGroups.js` + `simple/routes.js` | `src/lienzos.js` |
+| Instantánea de la prueba | — | **`server/golden-nav.js`** |
+| Conexiones de la pestaña | `simple/links.js` | `simple/links.js` |
+| Despacho a componente | `simple/SimpleApp.jsx` | `simple/SimpleApp.jsx` |
+| El componente en sí | archivo nuevo | archivo nuevo |
+| **Total** | **5** | **5** |
+
+**La instantánea dorada se comió exactamente el ahorro.** El paso 2 juntó dos archivos en uno y
+añadió uno nuevo. Cinco antes, cinco después.
+
+Lo que el paso 2 **sí** gana, y hay que decirlo sin inflarlo: antes se podía añadir una pestaña a
+`FLOWS` y olvidarse de `navGroups.js`, y nada lo impedía. Ahora la identidad de la pantalla se
+define en un sitio y la instantánea obliga a notar el cambio. Es una mejora de **consistencia**, no
+de **esfuerzo**. Quien quiera menos trabajo por pantalla no lo encontrará aquí.
+
+### Dos cosas que la medición destapó y que no estaban escritas en ninguna parte
+
+1. **Hay un tope de 6 pestañas por flujo**, afirmado en `server/verify-mapa.js:61` citando
+   `docs/plan-rediseno.md`. El primer intento puso la pantalla de prueba en Herramientas, que ya
+   tenía 6, y la prueba falló. El registro **no** codifica esa regla: se descubre chocando con
+   ella. Candidato claro a invariante del registro, si alguien sigue con esto.
+2. **`patrimonio` y `herramientas` no tienen componente de flujo**: `PAGES` en `SimpleApp.jsx:22`
+   solo mapea `hoy`, `plan` y `metas`, porque todas las pestañas de los otros dos envuelven páginas
+   viejas. Añadir una pestaña **nativa** a Patrimonio o Herramientas exige crear ese componente de
+   flujo desde cero, no solo una rama dentro de uno que ya existe. El coste de «añadir una pantalla»
+   no es uniforme: depende del flujo, y eso no estaba medido ni dicho.
+
+### Lo que la medición confirma que sí funciona
+
+Con solo 3 archivos tocados (registro, conexiones, instantánea) y **sin escribir un componente**, la
+pestaña ya aparecía en la barra de Patrimonio, navegaba, y pintaba sus Conexiones («Cuentas»,
+«Balance»), con **0 errores de JS**. Lo que faltaba era únicamente el contenido propio. Así que el
+cableado sí sale del registro; lo que no sale, y nunca iba a salir, es la pantalla.
+
+### Honestidad sobre el método
+
+Las pruebas pasaron en verde con 3 archivos, **con la pantalla sin contenido**. Si me hubiera
+quedado en `npm test` habría dado la medición por buena y habría escrito «3 archivos». Lo que
+descubrió que faltaban dos fue abrir el navegador y mirar qué pintaba. Es el mismo patrón que la
+regresión de Liquidez del PR #127: la prueba dice que el enlace existe, no que lleve a algo útil.
