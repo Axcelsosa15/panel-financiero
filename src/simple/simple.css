@@ -1498,7 +1498,9 @@
 .s-senal-go { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -10px -8px -10px 0; text-decoration: none; }
 .s-senal-items { list-style: none; margin: 4px 0 0; padding: 0; color: var(--s-muted); font-size: .86rem; }
 .s-senal-items li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.s-senal-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; font-size: .86rem; }
+.s-senal-links { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 0; font-size: .86rem; }
+/* Área de toque de 44 px en el teléfono sin ocupar más espacio en la línea. */
+.s-senal-links a { display: inline-flex; align-items: center; min-height: 44px; min-width: 32px; }
 .s-list-main small { white-space: normal; }
 
 /* ---------- Deudas › Pagos fijos ---------- */
