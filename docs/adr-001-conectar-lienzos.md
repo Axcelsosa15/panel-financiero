@@ -198,8 +198,9 @@ pasa con `inFrame` en Ajustes cuando ya no haya dos marcos.
 2. [x] Paso 1 — **hecho**, ver «Qué se hizo (paso 1 de la Opción A)» al final. `src/lienzos.js`
        generado **desde** las tablas actuales + `server/verify-lienzos.js`. Cero cambio de
        comportamiento. `buildDataLinks` quedó **fuera**: ver ahí por qué.
-3. [ ] Paso 2 — Consumidores leen del registro; se borran las tablas duplicadas de
-       `navGroups.js`, `routes.js` y `links.js`.
+3. [x] Paso 2 — **hecho para `navGroups.js` y `routes.js`**, ver «Qué se hizo (paso 2)» al final.
+       `links.js` no tenía tabla propia que borrar: deriva de `FLOWS`/`FULL_VIEWS`, así que ya
+       come del registro de rebote.
 4. [ ] Paso 3 — `<Ir a="pasivos">` / `useHref(id)` sustituye los 74 `href` literales; se borra
        `keepInFrame` y con él la fuga de ⌘+clic. Prueba: abrir en pestaña nueva desde el marco
        aterriza en el marco.
@@ -293,3 +294,62 @@ sea más barato.
 - `npm test` (42 scripts `verify`), `npm run test:client`, `npm run build` y `npm run build:pages`:
   exit 0.
 - El registro **no entra en el bundle**: `grep` de un id suyo en `dist/assets/*.js` no da nada.
+
+---
+
+## Qué se hizo (paso 2) · 18 dic 2026
+
+Se invirtió la dirección: `navGroups.js` y `simple/routes.js` ya no llevan sus tablas escritas a
+mano, las **derivan** de `src/lienzos.js`. El registro pasó de documentación inerte a fuente de
+verdad.
+
+### El número incómodo, primero
+
+**El total de líneas subió, no bajó.**
+
+| | Antes | Ahora |
+|---|---|---|
+| Los cinco catálogos | 815 | **709** |
+| `src/lienzos.js` | — | **174** |
+| `server/golden-nav.js` (datos de prueba) | — | **368** |
+| **Total** | **815** | **1.251** |
+
+Quien venda este paso como «menos código» miente. Lo que cambia no es el tamaño: es que **añadir
+una pantalla toca un objeto en vez de dos tablas en dos archivos**. Si ese cambio no te vale 436
+líneas, el paso 2 no te compensa, y era mejor quedarse en el paso 1.
+
+### La trampa que había que resolver antes de tocar nada
+
+En cuanto las tablas se derivan del registro, `verify-lienzos.js` comparaba **lo derivado contra lo
+derivado**: una tautología que se queda verde para siempre y no vigila nada. El paso 2 habría
+destruido en silencio la única red que el paso 1 construyó.
+
+Por eso el primer commit del paso no borra nada: congela `server/golden-nav.js`, las tablas de hoy
+como **literales**, tomadas de `cc547c7` cuando aún estaban escritas a mano y con la prueba del
+paso 1 en verde contra ellas. Esa instantánea no se deriva de nada, así que sigue siendo una
+referencia externa de verdad.
+
+**Y tiene un precio que hay que decir:** cambiar la navegación a propósito ahora exige editar **dos**
+sitios, el registro y la instantánea. Es deliberado —que un cambio de navegación aparezca en el
+diff es la mitad del valor— pero es una fricción nueva, no un regalo.
+
+### Lo que NO se tocó
+
+`dataLinks.js` (227 líneas) y `commandItems.js` (182) siguen igual, por lo mismo que en el paso 1:
+dependen del estado, no solo de la ruta. `links.js` no tenía tabla propia que borrar —deriva de
+`FLOWS` y `FULL_VIEWS`—, así que come del registro sin tocarlo.
+
+### Comprobado
+
+- **La prueba sigue sabiendo ponerse roja**, que era lo único que podía invalidar el paso. Tres
+  desvíos introducidos en el **registro** (no en las tablas): renombrar el lienzo `pasivos`, mover
+  la ruta de `cheque`, y quitar un lienzo del orden de una sala. Los tres: **exit 1** contra la
+  instantánea, con la causa nombrada. Registro restaurado byte a byte después de cada uno.
+- `npm test` (43 scripts), `test:client`, `build` y `build:pages`: exit 0.
+- **En Chromium, contra el servidor real con datos** (`/api/state` 200, deuda $30.129, libre
+  Jun-2029): los 18 enlaces del menú con su etiqueta exacta, las 18 rutas clásicas pintando
+  contenido real (1.100–5.000 caracteres), las 5 barras de pestañas con sus nombres y su orden, y
+  **0 errores de JS**.
+- Primer intento del navegador: todo en blanco. No era la app — el último build había sido
+  `build:pages`, que escribe `dist/` con `base=/panel-financiero/`. Queda anotado porque volverá a
+  pasar: para mirar en el navegador hay que reconstruir con `npm run build` a secas.
