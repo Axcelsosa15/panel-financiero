@@ -81,6 +81,18 @@ async function fakeSupabase(route) {
     return json(route, 200, { id: users.get(email), aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: {} });
   }
   if (url.pathname === "/auth/v1/logout") return route.fulfill({ status: 204, headers: cors, body: "" });
+  if (url.pathname === "/rest/v1/rpc/panel_commit" && method === "POST") {
+    const body = JSON.parse(request.postData() || "{}");
+    const row = rows.get(body.p_owner_id);
+    const currentRev = row?.rev ?? 0;
+    if (currentRev !== body.p_expected_rev) {
+      return json(route, 200, { applied: false, revision: row?.rev ?? null, updatedAt: row?.updated_at ?? null });
+    }
+    const saved = { user_id: body.p_owner_id, model: body.p_model, rev: currentRev + 1,
+      device: body.p_device, updated_at: new Date().toISOString() };
+    rows.set(body.p_owner_id, saved);
+    return json(route, 200, { applied: true, revision: saved.rev, updatedAt: saved.updated_at });
+  }
   if (url.pathname === "/rest/v1/panel_state") {
     const accept = request.headers()["accept"] || "";
     if (method === "GET") {
@@ -286,3 +298,4 @@ try {
 } finally {
   await browser.close();
 }
+

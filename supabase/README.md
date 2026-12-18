@@ -22,3 +22,7 @@ Verificado en el proyecto alojado el 17 de diciembre de 2026: migración registr
 ## Auth
 
 La URL de producción es https://axcelsosa15.github.io/panel-financiero/. Agregarla como Site URL y redirect exacto. Conservar las alternativas que el administrador haya autorizado. El registro público con correo de confirmación necesita un SMTP de producción para entregar correo a usuarios externos.
+
+## Backend Foundation (propuesto)
+
+La siguiente migración pertenece al PR de backend y no debe considerarse aplicada hasta comprobar el registro remoto. Ver contrato, alcance y gates en [BACKEND.md](BACKEND.md). Los archivos `test_*.sql` y `verify_backend_*.sql` se ejecutan exclusivamente en una base descartable.
