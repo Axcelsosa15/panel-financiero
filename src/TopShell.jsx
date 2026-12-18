@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { fecha } from "./format";
 import { shellContext, shellStripStats } from "./shellContext";
 import { newDesignHref } from "./simple/links.js";
+import DayClock from "./DayClock.jsx";
 
 export default function TopShell({
   route,
@@ -17,6 +18,7 @@ export default function TopShell({
   onToggleShell,
   quickAddOpen,
   onToggleQuickAdd,
+  day = null,
 }) {
   const ctx = shellContext(route, state);
   const stats = shellCollapsed ? [] : shellStripStats(route, state);
@@ -146,7 +148,15 @@ export default function TopShell({
               <span className="shell-sep shell-sep-today" aria-hidden="true">
                 ·
               </span>
-              <span className="shell-today">Hoy {fecha(state.today)}</span>
+              <span className="shell-today">
+                {/* En el teléfono el año se esconde para que la línea quepa. */}
+                Hoy {fecha(state.today).slice(0, 5)}
+                <span className="shell-today-year">{fecha(state.today).slice(5)}</span>
+                {/* Reloj y cuenta regresiva a las 12:00 AM, en la misma línea
+                    que «Hoy» para no darle otra fila a la cabecera. */}
+                <span className="shell-sep" aria-hidden="true"> · </span>
+                <DayClock today={state.today} switching={Boolean(day?.switching)} onMidnight={day?.check} variant="classic" />
+              </span>
             </>
           ) : (
             <span className="shell-today">{loadFailed ? "Sin cargar" : "Cargando…"}</span>
