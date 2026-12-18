@@ -241,12 +241,50 @@ export async function signOut() {
   // Solo este aparato: el móvil o la computadora de la misma persona siguen dentro.
   if (supabase) await supabase.auth.signOut({ scope: "local" }).catch(() => {});
   const kept = putAwayLocal(owner);
+  const messages = {
+    pending: "Saliste. Lo que no se alcanzó a subir queda guardado en este aparato y se sube cuando vuelvas a entrar. Si este aparato no es tuyo, puedes borrarlo abajo.",
+    backup: "Saliste. Tus datos quedan en tu cuenta. En este aparato queda el respaldo de Guía para restaurarlo cuando vuelvas. Si este aparato no es tuyo, puedes borrarlo abajo.",
+  };
   setStatus({
     state: "signed-out",
     email: "",
     choice: null,
-    message: kept ? "Saliste. Lo que no se alcanzó a subir queda guardado en este aparato y se sube cuando vuelvas a entrar." : "Saliste. Tus datos quedan en tu cuenta.",
+    message: messages[kept] || "Saliste. Tus datos quedan en tu cuenta y no queda copia en este aparato.",
   });
+}
+
+/** Claves de lo que se guardó aparte al salir (cambios sin subir o el respaldo de Guía). */
+function stashKeys() {
+  const keys = [];
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(STASH_PREFIX)) keys.push(key);
+    }
+  } catch {
+    // sin acceso al almacenamiento: no hay nada que listar
+  }
+  return keys;
+}
+
+/** Cuántas personas dejaron algo guardado aparte en este aparato al salir. */
+export function deviceCopies() {
+  return stashKeys().length;
+}
+
+/**
+ * Borra de este aparato lo que se guardó aparte al salir. Lo que ya estaba en la
+ * nube sigue allí; lo que no se alcanzó a subir y el respaldo de Guía se pierden.
+ */
+export function forgetDeviceCopies() {
+  for (const key of stashKeys()) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // nada
+    }
+  }
+  setStatus({ state: "signed-out", email: "", choice: null, message: "Borrado. En este aparato ya no queda ninguna copia de tus datos." });
 }
 
 /* ---------- varias personas en un aparato ---------- */
@@ -261,8 +299,10 @@ function readStash(owner) {
 
 /**
  * Quita del aparato el hogar de quien sale y deja uno vacío.
- * Si había cambios sin subir (o un respaldo), se guardan aparte a su nombre.
- * @returns {boolean} si quedó algo guardado aparte con cambios sin subir
+ * Si había cambios sin subir (o un respaldo), se guardan aparte a su nombre: son
+ * datos que no están en la nube, así que no se tiran sin preguntar. Lo que ya está
+ * en la nube no se copia.
+ * @returns {"pending"|"backup"|null} qué quedó guardado aparte
  */
 function putAwayLocal(owner) {
   const meta = readMeta();
@@ -289,7 +329,9 @@ function putAwayLocal(owner) {
     // nada
   }
   window.dispatchEvent(new CustomEvent(SYNC_EVENT));
-  return Boolean(who && keepModel);
+  if (!who) return null;
+  if (keepModel) return "pending";
+  return backup ? "backup" : null;
 }
 
 /** Al entrar: si otra persona dejó su hogar aquí, se aparta; si esta persona dejó algo, vuelve. */

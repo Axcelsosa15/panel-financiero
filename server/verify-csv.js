@@ -19,6 +19,16 @@ check("plain", escapeCsvCell("hola"), "hola");
 check("comma", escapeCsvCell("a,b"), '"a,b"');
 check("quote", escapeCsvCell('di"ce'), '"di""ce"');
 check("null", escapeCsvCell(null), "");
+check("formula =", escapeCsvCell("=HYPERLINK(\"http://x\")"), '"\'=HYPERLINK(""http://x"")"');
+check("formula +", escapeCsvCell("+cmd"), "'+cmd");
+check("formula -", escapeCsvCell("-2+3"), "'-2+3");
+check("formula @", escapeCsvCell("@SUM(A1)"), "'@SUM(A1)");
+check("formula tab", escapeCsvCell("\t=1"), '"\'\t=1"');
+check("formula cr", escapeCsvCell("\r=1"), '"\'\r=1"');
+check("negative number stays", escapeCsvCell(-12.5), "-12.5");
+check("negative text number stays", escapeCsvCell("-12.50"), "-12.50");
+check("plus text number stays", escapeCsvCell("+3"), "+3");
+check("formula in txn name", monthTxnsToRows({ transactions: [{ week: 1, section: "variable", name: "=1+1", amount: -5 }] }).map((r) => r.map(escapeCsvCell))[0].slice(3, 5), ["'=1+1", "-5"]);
 
 const csv = rowsToCsv(["A", "B"], [["1", "x,y"], ["2", null]]);
 check("csv header", csv.split("\n")[0], "A,B");

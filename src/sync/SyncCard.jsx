@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { forgetConfig, getConfig, resolveFirstLink, saveConfig, signIn, signOut, signUp, syncNow } from "./cloud.js";
 import useSyncStatus, { syncLabel } from "./useSyncStatus.js";
+import ForgetDeviceCopies from "./ForgetDeviceCopies.jsx";
 
 function when(iso) {
   if (!iso) return "";
@@ -123,6 +124,7 @@ export default function SyncCard() {
       </header>
       {body}
       {status.state === "signed-out" && status.message && <p className="s-muted">{status.message}</p>}
+      {status.state === "signed-out" ? <ForgetDeviceCopies/> : null}
       {error && <p className="s-error" role="alert">{error}</p>}
     </section>
   );

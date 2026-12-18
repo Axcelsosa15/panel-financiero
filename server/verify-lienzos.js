@@ -1,16 +1,22 @@
 /**
- * Paso 1 de la Opción A (ADR-001): el registro de lienzos deriva EXACTAMENTE
- * las tablas que hoy se mantienen a mano.
+ * Pasos 1 y 2 de la Opción A (ADR-001): `src/lienzos.js` es la fuente de verdad
+ * de la navegación, y lo que produce no se ha movido ni un byte.
  *
- * Esta prueba es lo único que hace honesto a `src/lienzos.js`. Mientras pase,
- * el registro es una vista fiel de `navGroups.js` y `simple/routes.js`, y el
- * paso 2 (invertir la dirección: que las tablas se deriven del registro) puede
- * hacerse sin cambiar comportamiento. El día que alguien edite una tabla y no
- * el registro, esta prueba falla y dice exactamente qué se desvió.
+ * CONTRA QUÉ SE COMPARA, Y POR QUÉ IMPORTA: desde el paso 2, `navGroups.js` y
+ * `simple/routes.js` DERIVAN sus tablas del registro. Compararlas contra el
+ * registro sería comparar lo derivado contra lo derivado: una tautología que se
+ * queda verde para siempre. Por eso se comparan contra `server/golden-nav.js`,
+ * que son esas mismas tablas congeladas como literales de cuando aún se
+ * escribían a mano, con esta prueba en verde contra ellas.
+ *
+ * Un cambio de navegación a propósito hace fallar esta prueba, y hay que
+ * actualizar la instantánea a mano. Es deliberado: que un cambio de navegación
+ * se vea en el diff es la mitad del valor.
  *
  * Sin DOM y sin node_modules, como el resto de server/verify-*.js.
  */
 import assert from "node:assert/strict";
+import { NAV_GROUPS_DORADO, FLOWS_DORADO, FULL_VIEWS_DORADO, TOOL_HINTS_DORADO, IN_MAS_DORADO } from "./golden-nav.js";
 import { NAV_GROUPS, FLAT_LINKS } from "../src/navGroups.js";
 import { FLOWS, FULL_VIEWS, TOOL_HINTS, IN_MAS, allSimplePaths, isSimpleRoute } from "../src/simple/routes.js";
 import { toSimplePath } from "../src/simple/links.js";
@@ -26,21 +32,30 @@ function ok(msg) {
 
 // --- 1. Equivalencia con las tablas vivas -----------------------------------
 
-assert.deepStrictEqual(derivarNavGroups(), NAV_GROUPS, "el menú clásico derivado no es igual a NAV_GROUPS");
+assert.deepStrictEqual(derivarNavGroups(), NAV_GROUPS_DORADO, "el menú clásico derivado no es igual a la instantánea dorada");
 ok(`NAV_GROUPS derivado: ${NAV_GROUPS.length} salas, ${FLAT_LINKS.length} enlaces, idéntico`);
 
-assert.deepStrictEqual(derivarFlows(), FLOWS, "los flujos derivados no son iguales a FLOWS");
+assert.deepStrictEqual(derivarFlows(), FLOWS_DORADO, "los flujos derivados no son iguales a la instantánea dorada");
 const nTabs = FLOWS.reduce((n, f) => n + f.tabs.length, 0);
 ok(`FLOWS derivado: ${FLOWS.length} flujos, ${nTabs} pestañas, idéntico`);
 
-assert.deepStrictEqual(derivarFullViews(), FULL_VIEWS, "las vistas completas derivadas no son iguales a FULL_VIEWS");
+assert.deepStrictEqual(derivarFullViews(), FULL_VIEWS_DORADO, "las vistas completas derivadas no son iguales a la instantánea dorada");
 ok(`FULL_VIEWS derivado: ${FULL_VIEWS.length} vistas, idéntico`);
 
-assert.deepStrictEqual(derivarToolHints(), TOOL_HINTS, "las pistas de herramientas derivadas no son iguales a TOOL_HINTS");
+assert.deepStrictEqual(derivarToolHints(), TOOL_HINTS_DORADO, "las pistas de herramientas derivadas no son iguales a la instantánea dorada");
 ok(`TOOL_HINTS derivado: ${Object.keys(TOOL_HINTS).length} pistas, idéntico`);
 
-assert.deepStrictEqual(EN_MAS, IN_MAS, "EN_MAS no coincide con IN_MAS");
+assert.deepStrictEqual(EN_MAS, IN_MAS_DORADO, "EN_MAS no coincide con la instantánea dorada");
 ok("EN_MAS idéntico a IN_MAS");
+
+// Y, por si alguien reintroduce una tabla escrita a mano en medio: lo que la
+// app exporta de verdad tiene que seguir siendo lo mismo que la instantánea.
+assert.deepStrictEqual(NAV_GROUPS, NAV_GROUPS_DORADO, "navGroups.js ya no exporta lo mismo que la instantánea");
+assert.deepStrictEqual(FLOWS, FLOWS_DORADO, "simple/routes.js ya no exporta los mismos flujos que la instantánea");
+assert.deepStrictEqual(FULL_VIEWS, FULL_VIEWS_DORADO, "simple/routes.js ya no exporta las mismas vistas completas");
+assert.deepStrictEqual(TOOL_HINTS, TOOL_HINTS_DORADO, "simple/routes.js ya no exporta las mismas pistas");
+assert.deepStrictEqual(IN_MAS, IN_MAS_DORADO, "simple/routes.js ya no exporta el mismo IN_MAS");
+ok("lo que la app exporta de verdad coincide con la instantánea, venga de donde venga");
 
 // --- 2. El registro cubre todo lo que existe --------------------------------
 

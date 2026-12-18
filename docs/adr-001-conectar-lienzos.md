@@ -198,14 +198,16 @@ pasa con `inFrame` en Ajustes cuando ya no haya dos marcos.
 2. [x] Paso 1 — **hecho**, ver «Qué se hizo (paso 1 de la Opción A)» al final. `src/lienzos.js`
        generado **desde** las tablas actuales + `server/verify-lienzos.js`. Cero cambio de
        comportamiento. `buildDataLinks` quedó **fuera**: ver ahí por qué.
-3. [ ] Paso 2 — Consumidores leen del registro; se borran las tablas duplicadas de
-       `navGroups.js`, `routes.js` y `links.js`.
+3. [x] Paso 2 — **hecho para `navGroups.js` y `routes.js`**, ver «Qué se hizo (paso 2)» al final.
+       `links.js` no tenía tabla propia que borrar: deriva de `FLOWS`/`FULL_VIEWS`, así que ya
+       come del registro de rebote.
 4. [ ] Paso 3 — `<Ir a="pasivos">` / `useHref(id)` sustituye los 74 `href` literales; se borra
        `keepInFrame` y con él la fuga de ⌘+clic. Prueba: abrir en pestaña nueva desde el marco
        aterriza en el marco.
 5. [ ] Paso 4 — Invariantes del grafo en pruebas (sin lienzos huérfanos, sin aristas rotas, sin
        autoenlaces) y `startViewTransition` en el cambio de lienzo.
-6. [ ] Medir antes y después: archivos tocados para añadir un lienzo de prueba.
+6. [x] **Medido, y el resultado desmiente la justificación del paso 2.** Ver «La medición de la
+       acción 6» al final: siguen siendo **5 archivos**, antes y después.
 
 ---
 
@@ -293,3 +295,117 @@ sea más barato.
 - `npm test` (42 scripts `verify`), `npm run test:client`, `npm run build` y `npm run build:pages`:
   exit 0.
 - El registro **no entra en el bundle**: `grep` de un id suyo en `dist/assets/*.js` no da nada.
+
+---
+
+## Qué se hizo (paso 2) · 18 dic 2026
+
+Se invirtió la dirección: `navGroups.js` y `simple/routes.js` ya no llevan sus tablas escritas a
+mano, las **derivan** de `src/lienzos.js`. El registro pasó de documentación inerte a fuente de
+verdad.
+
+### El número incómodo, primero
+
+**El total de líneas subió, no bajó.**
+
+| | Antes | Ahora |
+|---|---|---|
+| Los cinco catálogos | 815 | **709** |
+| `src/lienzos.js` | — | **174** |
+| `server/golden-nav.js` (datos de prueba) | — | **368** |
+| **Total** | **815** | **1.251** |
+
+Quien venda este paso como «menos código» miente. Lo que cambia no es el tamaño: es que **añadir
+una pantalla toca un objeto en vez de dos tablas en dos archivos**. Si ese cambio no te vale 436
+líneas, el paso 2 no te compensa, y era mejor quedarse en el paso 1.
+
+### La trampa que había que resolver antes de tocar nada
+
+En cuanto las tablas se derivan del registro, `verify-lienzos.js` comparaba **lo derivado contra lo
+derivado**: una tautología que se queda verde para siempre y no vigila nada. El paso 2 habría
+destruido en silencio la única red que el paso 1 construyó.
+
+Por eso el primer commit del paso no borra nada: congela `server/golden-nav.js`, las tablas de hoy
+como **literales**, tomadas de `cc547c7` cuando aún estaban escritas a mano y con la prueba del
+paso 1 en verde contra ellas. Esa instantánea no se deriva de nada, así que sigue siendo una
+referencia externa de verdad.
+
+**Y tiene un precio que hay que decir:** cambiar la navegación a propósito ahora exige editar **dos**
+sitios, el registro y la instantánea. Es deliberado —que un cambio de navegación aparezca en el
+diff es la mitad del valor— pero es una fricción nueva, no un regalo.
+
+### Lo que NO se tocó
+
+`dataLinks.js` (227 líneas) y `commandItems.js` (182) siguen igual, por lo mismo que en el paso 1:
+dependen del estado, no solo de la ruta. `links.js` no tenía tabla propia que borrar —deriva de
+`FLOWS` y `FULL_VIEWS`—, así que come del registro sin tocarlo.
+
+### Comprobado
+
+- **La prueba sigue sabiendo ponerse roja**, que era lo único que podía invalidar el paso. Tres
+  desvíos introducidos en el **registro** (no en las tablas): renombrar el lienzo `pasivos`, mover
+  la ruta de `cheque`, y quitar un lienzo del orden de una sala. Los tres: **exit 1** contra la
+  instantánea, con la causa nombrada. Registro restaurado byte a byte después de cada uno.
+- `npm test` (43 scripts), `test:client`, `build` y `build:pages`: exit 0.
+- **En Chromium, contra el servidor real con datos** (`/api/state` 200, deuda $30.129, libre
+  Jun-2029): los 18 enlaces del menú con su etiqueta exacta, las 18 rutas clásicas pintando
+  contenido real (1.100–5.000 caracteres), las 5 barras de pestañas con sus nombres y su orden, y
+  **0 errores de JS**.
+- Primer intento del navegador: todo en blanco. No era la app — el último build había sido
+  `build:pages`, que escribe `dist/` con `base=/panel-financiero/`. Queda anotado porque volverá a
+  pasar: para mirar en el navegador hay que reconstruir con `npm run build` a secas.
+
+---
+
+## La medición de la acción 6 · 18 dic 2026
+
+Se añadió un lienzo de prueba de verdad (`pruebamedicion`, pestaña nativa) y se contaron los
+archivos que hubo que tocar hasta que la pantalla existiera. Luego se revirtió todo.
+
+### El resultado: mi afirmación del paso 2 era falsa
+
+El PR del paso 2 decía que «añadir una pantalla toca un objeto en vez de dos tablas en dos
+archivos». **No es cierto.** El recuento real:
+
+| Qué hay que tocar | Antes del paso 2 | Después |
+|---|---|---|
+| Catálogo de navegación | `navGroups.js` + `simple/routes.js` | `src/lienzos.js` |
+| Instantánea de la prueba | — | **`server/golden-nav.js`** |
+| Conexiones de la pestaña | `simple/links.js` | `simple/links.js` |
+| Despacho a componente | `simple/SimpleApp.jsx` | `simple/SimpleApp.jsx` |
+| El componente en sí | archivo nuevo | archivo nuevo |
+| **Total** | **5** | **5** |
+
+**La instantánea dorada se comió exactamente el ahorro.** El paso 2 juntó dos archivos en uno y
+añadió uno nuevo. Cinco antes, cinco después.
+
+Lo que el paso 2 **sí** gana, y hay que decirlo sin inflarlo: antes se podía añadir una pestaña a
+`FLOWS` y olvidarse de `navGroups.js`, y nada lo impedía. Ahora la identidad de la pantalla se
+define en un sitio y la instantánea obliga a notar el cambio. Es una mejora de **consistencia**, no
+de **esfuerzo**. Quien quiera menos trabajo por pantalla no lo encontrará aquí.
+
+### Dos cosas que la medición destapó y que no estaban escritas en ninguna parte
+
+1. **Hay un tope de 6 pestañas por flujo**, afirmado en `server/verify-mapa.js:61` citando
+   `docs/plan-rediseno.md`. El primer intento puso la pantalla de prueba en Herramientas, que ya
+   tenía 6, y la prueba falló. El registro **no** codifica esa regla: se descubre chocando con
+   ella. Candidato claro a invariante del registro, si alguien sigue con esto.
+2. **`patrimonio` y `herramientas` no tienen componente de flujo**: `PAGES` en `SimpleApp.jsx:22`
+   solo mapea `hoy`, `plan` y `metas`, porque todas las pestañas de los otros dos envuelven páginas
+   viejas. Añadir una pestaña **nativa** a Patrimonio o Herramientas exige crear ese componente de
+   flujo desde cero, no solo una rama dentro de uno que ya existe. El coste de «añadir una pantalla»
+   no es uniforme: depende del flujo, y eso no estaba medido ni dicho.
+
+### Lo que la medición confirma que sí funciona
+
+Con solo 3 archivos tocados (registro, conexiones, instantánea) y **sin escribir un componente**, la
+pestaña ya aparecía en la barra de Patrimonio, navegaba, y pintaba sus Conexiones («Cuentas»,
+«Balance»), con **0 errores de JS**. Lo que faltaba era únicamente el contenido propio. Así que el
+cableado sí sale del registro; lo que no sale, y nunca iba a salir, es la pantalla.
+
+### Honestidad sobre el método
+
+Las pruebas pasaron en verde con 3 archivos, **con la pantalla sin contenido**. Si me hubiera
+quedado en `npm test` habría dado la medición por buena y habría escrito «3 archivos». Lo que
+descubrió que faltaban dos fue abrir el navegador y mirar qué pintaba. Es el mismo patrón que la
+regresión de Liquidez del PR #127: la prueba dice que el enlace existe, no que lleve a algo útil.
