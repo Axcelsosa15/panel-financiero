@@ -7,6 +7,7 @@ import { Edit } from "../ui";
 import { hrefOf } from "./routes.js";
 import ResumenMetas from "./ResumenMetas.jsx";
 import { expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
+import { hora12 } from "../format";
 
 const STATUS = {
   listo: { label: "Listo", tone: "is-good" },
@@ -209,7 +210,7 @@ function Proximos({ state, save }) {
         <header className="s-card-head"><h2>Entradas esperadas</h2><strong className="s-amount-in">{money(plans.totalExpectedIncome || 0)}</strong></header>
         {(plans.incoming || []).length ? <ul className="s-list">{plans.incoming.map((plan) => <li key={plan.id}>
           <span className="s-date-chip">{plan.dueDate ? shortDate(plan.dueDate) : "Sin fecha"}</span>
-          <span className="s-list-main"><strong>{plan.name}</strong><small>{plan.dueTime?.slice(0, 5) || "Sin hora"} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.overdue ? " · Atrasado" : ""}</small></span>
+          <span className="s-list-main"><strong>{plan.name}</strong><small>{hora12(plan.dueTime) || "Sin hora"} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.overdue ? " · Atrasado" : ""}</small></span>
           <strong className="s-amount-in">+{money(plan.amount)}</strong>
           <span className="s-row-actions"><button type="button" className="s-ghost s-small" onClick={() => setEditId(editId === plan.id ? null : plan.id)}>Editar</button><button type="button" className="s-ghost s-small" disabled={busy} onClick={() => pay(plan)}>Recibido</button><button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button></span>
           {editId === plan.id ? <PlanEdit key={plan.id} plan={plan} state={state} save={save} onClose={() => setEditId(null)} /> : null}
@@ -244,7 +245,7 @@ function Proximos({ state, save }) {
                     <span className="s-date-chip">{shortDate(plan.dueDate)}</span>
                     <span className="s-list-main">
                       <strong>{plan.name}</strong>
-                      <small>{plan.amount != null ? `${money(plan.saved)} de ${money(plan.amount)} apartado` : "Sin monto"}{plan.category ? ` · ${plan.category}` : ""} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.dueTime ? ` · ${plan.dueTime.slice(0,5)}` : ""}</small>
+                      <small>{plan.amount != null ? `${money(plan.saved)} de ${money(plan.amount)} apartado` : "Sin monto"}{plan.category ? ` · ${plan.category}` : ""} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.dueTime ? ` · ${hora12(plan.dueTime)}` : ""}</small>
                     </span>
                     <span className={`s-pill ${status.tone}`}>{status.label}</span>
                     <span className="s-row-actions">

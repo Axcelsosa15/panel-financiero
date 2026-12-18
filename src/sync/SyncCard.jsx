@@ -5,7 +5,7 @@ import ForgetDeviceCopies from "./ForgetDeviceCopies.jsx";
 
 function when(iso) {
   if (!iso) return "";
-  return new Date(iso).toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString("es", { hour: "numeric", minute: "2-digit", hour12: true });
 }
 
 function Counts({ counts }) {

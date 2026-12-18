@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { api } from "../api";
-import { money, fechaCorta, cuenta } from "../format";
+import { money, fechaCorta, cuenta, hora12 } from "../format";
 import { SECTIONS, sectionOptions } from "../ledgerSections";
 import { buildCalendarEvents, buildAccountEdges, calendarRange, filterCalendarEvents, findPotentialOverlaps, groupByDate, periodSummary, projectAccounts, shiftDay, shiftMonth } from "../financialMap";
 import "./financialMap.css";
@@ -102,7 +102,7 @@ function AgendaEvent({ event, accounts, save, onMove }) {
   }
   return <li className="fm-agenda-event">
     <div className="fm-event-main">
-      <div className="fm-event-label"><EventPill kind={event.kind}/>{event.time && <span className="fm-event-time">{event.time.slice(0, 5)}</span>}{event.kind === "transfer" && event.future && <span className="muted">Futura</span>}</div>
+      <div className="fm-event-label"><EventPill kind={event.kind}/>{event.time && <span className="fm-event-time">{hora12(event.time)}</span>}{event.kind === "transfer" && event.future && <span className="muted">Futura</span>}</div>
       <strong className="fm-event-name">{event.name}</strong>
       <span className="fm-event-meta">{event.kind === "transfer" ? event.complete ? "Transferencia entre cuentas" : "Conexión incompleta" : event.accountIds.length ? event.accountIds.map(id => nameOf(accounts, id)).join(" · ") : event.kind === "due" ? "Cuenta de pago no asignada" : "Sin cuenta"}{event.note && event.note !== event.name ? " · " + event.note : ""}</span>
     </div>
