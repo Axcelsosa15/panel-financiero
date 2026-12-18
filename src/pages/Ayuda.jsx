@@ -3,6 +3,8 @@ import { api, isClientStore } from "../api";
 import { Edit } from "../ui";
 import useSyncStatus from "../sync/useSyncStatus.js";
 import { cuenta } from "../format";
+import { collectGaps, importBlocker } from "../ayudaStats";
+import "./ayuda.css";
 
 async function downloadJson() {
   const model = isClientStore && api.exportModel ? api.exportModel() : null;
@@ -61,6 +63,7 @@ export default function Ayuda({ state, save }) {
   const storageLabel = !isClientStore ? "Servidor local" : cloudOn ? "En la nube con tu cuenta" : "Solo en este navegador";
   const [replaceAll, setReplaceAll] = useState(false);
   const [backup, setBackup] = useState(null);
+  const [fileName, setFileName] = useState("");
 
   // Respaldo que dejan «Importar JSON» y «Empezar de cero» (solo en Pages/localStorage).
   const refreshBackup = useCallback(() => {
@@ -74,16 +77,9 @@ export default function Ayuda({ state, save }) {
   useEffect(() => {
     refreshBackup();
   }, [refreshBackup, state]);
-  const gaps = [];
+  const gaps = collectGaps(state);
   const incomplete = state.debts.rows.filter((debt) => debt.incomplete);
-  if (incomplete.length) gaps.push(`Pasivos incompletos: ${incomplete.map((debt) => debt.name).join(", ")}. Les falta saldo, interés, pago mínimo o día límite.`);
-  const noDue = state.budget.fijo.lines.filter((line) => line.dueDay == null);
-  if (noDue.length) gaps.push(`Gastos fijos sin día de pago: ${noDue.map((line) => line.name).join(", ")}.`);
-  for (const [group, title] of [["ingreso", "ingresos"], ["variable", "variables"], ["ahorro", "ahorro"], ["deuda", "pago de deuda"]]) {
-    if (state.budget[group].lines.length === 0) gaps.push(`El presupuesto de ${title} está vacío.`);
-  }
-  if (state.settings.emergencyFund == null) gaps.push("El fondo de emergencia está vacío. Se llena en Movimientos.");
-  if (state.dashboard.income === 0) gaps.push(`El mes en uso (${state.activeMonth?.label || "—"}) todavía no tiene ingresos.`);
+  const blocker = importBlocker({ replaceAll, fileName });
 
   async function importJsonFile(file) {
     if (!file) return;
@@ -151,8 +147,17 @@ export default function Ayuda({ state, save }) {
         <li>El menú lateral agrupa las páginas en Flujo, Patrimonio y Herramientas, con atajos a páginas relacionadas. La lista completa de atajos está en <a href="#/ajustes">Ajustes</a>. El orden y lo que ocultas se guarda solo en este navegador.</li>
         <li>Atajos: <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd> buscar página · <kbd className="kbd">n</kbd> ir a hoy · <kbd className="kbd">f</kbd> filtrar · <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">Z</kbd> deshacer la última baja.</li>
       </ol>
-      <h2>Qué falta</h2>
-      {gaps.length === 0 ? <p className="suggest good">No falta nada.</p> : gaps.map((gap) => <p key={gap} className="suggest">{gap}</p>)}
+      <h2 id="que-falta">Qué falta</h2>
+      {gaps.length === 0 ? (
+        <p className="suggest good">No falta nada.</p>
+      ) : (
+        gaps.map((gap) => (
+          <p key={gap.key} className="suggest ayuda-gap">
+            <span>{gap.text}</span>
+            <a className="ayuda-gap-link" href={gap.href}>{gap.link}</a>
+          </p>
+        ))
+      )}
       <h2>Reglas</h2>
       <ul>
         <li>Un movimiento cuenta como pago de una deuda si se llama exactamente igual, en cualquier sección y también en el historial.</li>
@@ -245,11 +250,12 @@ export default function Ayuda({ state, save }) {
           type="file"
           accept="application/json,.json"
           aria-label="Archivo JSON"
+          onChange={(event) => setFileName(event.target.files?.[0]?.name || "")}
         />
         <button
           type="button"
           className="button ghost"
-          disabled={!replaceAll}
+          disabled={Boolean(blocker)}
           onClick={() => {
             const file = fileRef.current?.files?.[0];
             if (!file) {
@@ -259,6 +265,7 @@ export default function Ayuda({ state, save }) {
             importJsonFile(file)
               .then(() => {
                 if (fileRef.current) fileRef.current.value = "";
+                setFileName("");
                 setReplaceAll(false);
               })
               .catch((error) => alert(error.message || "No se pudo importar"));
@@ -267,6 +274,9 @@ export default function Ayuda({ state, save }) {
           Importar
         </button>
       </div>
+      <p className="hint ayuda-import-state" role="status">
+        {blocker || `Listo para importar «${fileName}».${isClientStore ? " Antes de reemplazar se guarda un respaldo que puedes deshacer." : ""}`}
+      </p>
     </main>
   );
 }
