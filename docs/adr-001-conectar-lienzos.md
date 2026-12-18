@@ -69,13 +69,18 @@ es que esté roto: es el coste por cambio y la fuga del marco.
 el panel clásico sigue siendo una cáscara paralela. Lo implementado está en la sección
 «Qué se hizo (Opción B)» al final.
 
+**Confirmado el 18 dic 2026**, ya con los pasos 1 y 2 del registro mergeados: preguntada otra vez
+la acción 1, la respuesta sigue siendo **cáscara paralela (B)**. Eso cierra el paso 3 y deja el
+registro como fuente de las tablas, no como paso intermedio hacia un marco único. Ver «La
+respuesta a la acción 1» al final.
+
 Al implementarla salió a la luz que **la fuga era más ancha de lo que decía este diagnóstico**:
 además del ⌘+clic sobre la página envuelta, las **piezas viejas incrustadas dentro de páginas
 nuevas** (el calendario de vencimientos en Mes y en Semana/Día) no tenían ninguna red — se
 escapaban al panel clásico **con un clic normal**. Por eso la reescritura quedó en la raíz del
 marco y no solo en `.s-legacy`.
 
-## Decisión descartada (Opción A, para más adelante)
+## Decisión descartada (Opción A — descartada en su corolario, absorbida en sus dos primeros pasos)
 
 Un **registro único de lienzos** (`src/lienzos.js`) como única fuente de verdad, del que se
 **derivan** menú, flujos, ruta→componente, conexiones, paleta de comandos y traducción. Y un
@@ -176,6 +181,10 @@ Dos cosas distintas se esconden en «smooth», y conviene no confundirlas:
 
 ## Consecuencias
 
+> **Nota del 18 dic 2026.** Esta sección describe las consecuencias de la **Opción A completa**.
+> Con la acción 1 respondida «cáscara paralela», las de los pasos 3 y 4 ya no llegan: ver «La
+> respuesta a la acción 1» al final para lo que de verdad queda en pie.
+
 **Se vuelve más fácil:** añadir una pantalla; renombrar una ruta; auditar «¿desde dónde se llega
 aquí?»; probar el grafo; animar transiciones.
 
@@ -183,8 +192,11 @@ aquí?»; probar el grafo; animar transiciones.
 (indirección nueva); y mientras dure la migración hay dos fuentes de verdad a la vez.
 
 **Habrá que revisar:** el pie «Panel completo →» (pasa a ser «vista ancha» del mismo lienzo); los
-`data-salir-del-marco` (dejan de hacer falta: hoy solo hay uno, en `pages/Ajustes.jsx:122`); y qué
-pasa con `inFrame` en Ajustes cuando ya no haya dos marcos.
+`data-salir-del-marco` (dejarían de hacer falta); y qué pasa con `inFrame` en Ajustes cuando ya no
+haya dos marcos. **Corregido el 18 dic 2026:** aquí decía «hoy solo hay uno, en
+`pages/Ajustes.jsx:122`». Eran siete, en seis archivos —los cinco pies «Vista clásica con paneles
+movibles →», el «Panel completo →» de `SimpleApp.jsx` y el de `Ajustes.jsx`—, porque el paso de la
+Opción B los añadió y nadie volvió a actualizar esta línea.
 
 **No cambia:** el estado, `save()`, el almacenamiento dual (SQLite/localStorage), la semilla
 ($745 / Jul-2029), ni ninguna ruta vieja: todas siguen respondiendo.
@@ -193,19 +205,25 @@ pasa con `inFrame` en Ajustes cuando ya no haya dos marcos.
 
 ## Acciones
 
-1. [ ] **Decidir el corolario:** ¿el panel clásico sigue siendo una cáscara paralela (→ Opción B) o
-       pasa a ser una vista ancha del mismo marco (→ Opción A)? Todo lo demás depende de esto.
+1. [x] **Decidido el corolario (18 dic 2026): cáscara paralela (→ Opción B).** El panel clásico
+       no pasa a ser una vista ancha del marco. Con eso, el paso 3 queda descartado y el registro
+       se queda en lo que ya hace: derivar las tablas de navegación.
 2. [x] Paso 1 — **hecho**, ver «Qué se hizo (paso 1 de la Opción A)» al final. `src/lienzos.js`
        generado **desde** las tablas actuales + `server/verify-lienzos.js`. Cero cambio de
        comportamiento. `buildDataLinks` quedó **fuera**: ver ahí por qué.
 3. [x] Paso 2 — **hecho para `navGroups.js` y `routes.js`**, ver «Qué se hizo (paso 2)» al final.
        `links.js` no tenía tabla propia que borrar: deriva de `FLOWS`/`FULL_VIEWS`, así que ya
        come del registro de rebote.
-4. [ ] Paso 3 — `<Ir a="pasivos">` / `useHref(id)` sustituye los 74 `href` literales; se borra
-       `keepInFrame` y con él la fuga de ⌘+clic. Prueba: abrir en pestaña nueva desde el marco
-       aterriza en el marco.
-5. [ ] Paso 4 — Invariantes del grafo en pruebas (sin lienzos huérfanos, sin aristas rotas, sin
-       autoenlaces) y `startViewTransition` en el cambio de lienzo.
+4. [—] Paso 3 — **descartado por la acción 1.** Sustituir los 80 `href` literales por
+       `<Ir a="pasivos">` / `useHref(id)` solo tiene sentido si el destino se resuelve contra un
+       marco único; con dos cáscaras, cada `href` tiene dos respuestas correctas y el componente
+       tendría que preguntar en cuál está, que es exactamente lo que ya hace `applyFrameLinks` al
+       pintar. `keepInFrame` **se queda** como red de seguridad, y los siete
+       `data-salir-del-marco` **siguen haciendo falta**.
+5. [ ] Paso 4 — **sigue en pie, y es lo único que queda.** Las invariantes del grafo (sin lienzos
+       huérfanos, sin aristas rotas, sin autoenlaces) no dependen de unificar los marcos: se
+       comprueban sobre `src/lienzos.js`, que ya está en `main`. `startViewTransition` en el
+       cambio de lienzo es independiente de todo esto.
 6. [x] **Medido, y el resultado desmiente la justificación del paso 2.** Ver «La medición de la
        acción 6» al final: siguen siendo **5 archivos**, antes y después.
 
@@ -409,3 +427,66 @@ Las pruebas pasaron en verde con 3 archivos, **con la pantalla sin contenido**. 
 quedado en `npm test` habría dado la medición por buena y habría escrito «3 archivos». Lo que
 descubrió que faltaban dos fue abrir el navegador y mirar qué pintaba. Es el mismo patrón que la
 regresión de Liquidez del PR #127: la prueba dice que el enlace existe, no que lleve a algo útil.
+
+---
+
+## La respuesta a la acción 1 · 18 dic 2026
+
+Preguntada otra vez, ya con los pasos 1 y 2 en `main`, la respuesta es **cáscara paralela (Opción
+B)**. El panel clásico no pasa a ser una vista ancha del marco. Esto es una decisión, no un
+aplazamiento: cierra el paso 3 y fija como permanente lo que hasta ahora se escribía aquí como
+transitorio.
+
+### Lo incómodo primero
+
+El coste por pantalla que midió la acción 6 —**5 archivos**— deja de ser una cifra de transición y
+pasa a ser **el estado estable**. La Opción A prometía bajarlo; la Opción A ya no llega. Quien
+añada un lienzo seguirá tocando cinco sitios, y la instantánea dorada
+(`server/golden-nav.js`) seguirá habiendo que actualizarla a mano en cada cambio deliberado de
+navegación. Eso es lo que se compra a cambio de no reescribir 30 archivos.
+
+### Por qué el paso 3 no tiene sentido bajo B
+
+El paso 3 proponía sustituir los `href` literales por `<Ir a="pasivos">` / `useHref(id)`. Eso
+funciona cuando un id tiene **un** destino. Con dos cáscaras, `pasivos` tiene dos destinos
+correctos a la vez (`#/deudas` en el panel, `#/plan/pasivos` en el marco), así que el componente
+tendría que preguntar en cuál está para decidir — que es exactamente lo que `applyFrameLinks` ya
+hace al pintar, sin tocar ni un `href` del código. El paso 3 sería cambiar 30 archivos para
+resolver otra vez un problema ya resuelto.
+
+Corolarios directos, y ya no provisionales:
+
+- **`keepInFrame` se queda.** Era «se borra en el paso 3». Sigue como red de seguridad detrás de
+  la reescritura al pintar.
+- **Los siete `data-salir-del-marco` se quedan.** Eran «dejan de hacer falta». Son la única forma
+  de decir «este salto al panel clásico es a propósito»: los cinco pies «Vista clásica con paneles
+  movibles →» (`Cheque`, `MesPlan`, `PresupuestoCompleto`, `SemanaDia`×2), el «Panel completo →»
+  de `SimpleApp.jsx` y el de `src/pages/Ajustes.jsx:167`.
+- **Los `href` literales se quedan.** Medidos hoy: **100 ocurrencias de `href="#/…"` en 30
+  archivos, 28 rutas distintas**; de esas, **80 están en el panel clásico** (`src/*.jsx` y
+  `src/pages/*.jsx`) y son las que cuenta `verify-frame-links.js`. Este documento venía diciendo
+  «80 en 28 archivos», que mezclaba el recuento del panel clásico con el total de archivos: el
+  número correcto está arriba.
+
+### Lo que sobrevive del trabajo del registro
+
+`src/lienzos.js` **no** queda huérfano, que era el riesgo real de cerrar el paso 2 a medias:
+
+- `navGroups.js` y `simple/routes.js` derivan de él (`NAV_GROUPS`, `FLOWS`, `FULL_VIEWS`,
+  `TOOL_HINTS`, `EN_MAS`). No son tablas paralelas: son funciones del registro.
+- `simple/links.js` come de él de rebote, porque deriva de `FLOWS`/`FULL_VIEWS`.
+- `verify-lienzos.js` (14 aserciones) rompe `npm test` cuando lo derivado se aparta de la
+  instantánea dorada. Probado con tres divergencias inventadas: exit 1 con la causa nombrada.
+
+Lo que **no** deriva del registro y seguirá a mano: `pageFor()` en `App.jsx` (la cadena de 20
+`if`), `buildDataLinks` (~227 líneas de `if (onX) push(...)`) y `commandItems.js`. La razón de
+dejar `buildDataLinks` fuera está en «Lo que el paso 1 NO hizo, y por qué».
+
+### Lo único que queda abierto
+
+El **paso 4**, y solo su primera mitad: invariantes del grafo sobre `src/lienzos.js` (ningún lienzo
+huérfano, ninguna arista rota, ningún autoenlace). No depende de unificar los marcos y se comprueba
+sobre un archivo que ya está en `main`. La segunda mitad (`startViewTransition` en el cambio de
+lienzo) es un cambio de animación independiente de toda esta discusión.
+
+Nadie ha pedido ninguna de las dos. Quedan apuntadas, no empezadas.
