@@ -1,0 +1,75 @@
+/* Reloj con cuenta regresiva al cierre del día (DayClock.jsx). */
+.day-clock {
+  display: inline-grid;
+  justify-items: end;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 0;
+}
+.day-clock-time {
+  font-weight: 700;
+  font-size: 0.98rem;
+  letter-spacing: 0.01em;
+}
+.day-clock-left {
+  font-size: 0.74rem;
+  font-weight: 600;
+  opacity: 0.72;
+}
+.day-clock.is-last-hour .day-clock-left { opacity: 1; color: #b4690e; }
+.day-clock.is-switching .day-clock-left { opacity: 1; color: #2f6b3f; }
+
+/* Diseño nuevo: va en la barra de arriba, a la derecha. */
+.day-clock.is-simple {
+  margin-left: auto;
+  padding: 4px 12px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--s-line, #e3e6de);
+  color: var(--s-ink, #17211d);
+}
+.day-clock.is-simple + .s-quick-btn { margin-left: 0; }
+
+/* Panel completo: dentro de la línea de contexto, en una sola fila. */
+.day-clock.is-classic {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.day-clock.is-classic .day-clock-time { font-size: inherit; }
+.day-clock.is-classic .day-clock-left { font-size: 0.85em; }
+
+/* Aviso de día nuevo. */
+.day-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #e4f1e6;
+  color: #17211d;
+  border: 1px solid #b9dcc0;
+}
+.day-notice-close {
+  flex: 0 0 auto;
+  min-width: 40px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.day-notice-close:hover { background: rgba(0, 0, 0, 0.06); }
+.day-notice.is-classic { margin: 0 0 12px; }
+
+@media (max-width: 760px) {
+  .day-clock.is-simple { padding: 3px 10px; }
+  .day-clock.is-simple .day-clock-time { font-size: 0.92rem; }
+  .day-clock.is-classic .day-clock-time { display: none; }
+}

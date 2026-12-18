@@ -1,0 +1,128 @@
+/**
+ * Reloj de arriba y paso al día nuevo a las 12:00 AM, en navegador real.
+ * Solo en CI (necesita `vite preview` y Chromium). Modelo sintético.
+ *
+ * Lo que fija:
+ *  1) iPhone, diseño nuevo, panel abierto a las 11:59:40 PM: el reloj cuenta
+ *     hacia las 12:00 AM, a la medianoche el panel entero pasa solo al día
+ *     nuevo (fecha de arriba, formulario de Gasto rápido) y sale el aviso.
+ *  2) Escritorio, panel completo, con el teléfono «dormido»: la hora salta de
+ *     10 PM a 7 AM sin que corran los temporizadores; al volver a la app el
+ *     panel se pone al día solo y avisa.
+ *  3) Nada se sale de la pantalla del iPhone y el reloj cabe en la barra.
+ */
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+
+const base = "http://127.0.0.1:4173/panel-financiero/#";
+const key = "panel-financiero-model-v1";
+const model = seedToModel(initialData());
+const ny = (text) => new Date(`${text}-05:00`);
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+await mkdir("qa-screenshots", { recursive: true });
+
+async function open(options, time) {
+  const context = await browser.newContext({
+    deviceScaleFactor: 1,
+    reducedMotion: "reduce",
+    timezoneId: "America/New_York",
+    locale: "es-US",
+    ...options,
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.addInitScript(({ key, model }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+  }, { key, model });
+  await page.clock.install({ time });
+  return { context, page, errors };
+}
+
+async function noOverflow(page, label) {
+  const actual = await page.evaluate(() => ({ v: innerWidth, w: document.documentElement.scrollWidth }));
+  assert.ok(actual.w <= actual.v + 2, `${label}: algo se sale de la pantalla ${JSON.stringify(actual)}`);
+}
+
+const text = async (locator) => (await locator.textContent()).replace(/\s+/g, " ").trim();
+
+try {
+  // 1) iPhone, diseño nuevo, en vivo a la medianoche.
+  const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, ny("2026-12-18T23:59:40"));
+  const p = phone.page;
+  await p.goto(`${base}/hoy`);
+  const clock = p.locator(".s-top .day-clock");
+  await clock.waitFor();
+  const eyebrow = p.locator(".s-page-head .s-eyebrow");
+  assert.match(await text(eyebrow), /viernes 18 de diciembre/, "antes de medianoche el panel dice viernes 18");
+  assert.match(await text(clock), /11:59:\d\d PM/, "el reloj muestra la hora");
+  assert.match(await text(clock), /Cierre en 0:00:\d\d/, "cuenta regresiva a las 12:00 AM");
+  assert.match(await clock.getAttribute("aria-label"), /para el cierre del día/, "lector de pantalla");
+
+  // El reloj cabe en la barra del iPhone, junto a la «P.», sin dar otra fila.
+  const box = await clock.boundingBox();
+  const top = await p.locator(".s-top").boundingBox();
+  assert.ok(box && box.x >= 0 && box.x + box.width <= 390 + 1, `iPhone: el reloj cabe (${JSON.stringify(box)})`);
+  assert.ok(top.height <= 64, `iPhone: la barra de arriba mide ${top.height}px (máximo 64)`);
+  await noOverflow(p, "iPhone antes");
+  await p.locator(".s-top").screenshot({ path: "qa-screenshots/70-reloj-iphone.png" });
+
+  // Un formulario abierto con la fecha de hoy.
+  await p.getByRole("button", { name: "Gasto rápido" }).last().click();
+  const sheetDate = p.locator(".s-sheet input[type=date]");
+  await sheetDate.waitFor();
+  assert.equal(await sheetDate.inputValue(), "2026-12-18");
+
+  // Pasa la medianoche.
+  await p.clock.runFor(30_000);
+  const notice = p.locator(".day-notice");
+  await notice.filter({ hasText: "sábado 19 de diciembre" }).waitFor();
+  assert.match(await text(eyebrow), /sábado 19 de diciembre/, "después de medianoche la fecha de arriba cambió sola");
+  assert.match(await text(clock), /12:00:\d\d AM/);
+  assert.match(await text(clock), /Cierre en 23:59:\d\d/, "la cuenta empieza el día nuevo");
+  assert.equal(await p.locator(".s-sheet").count(), 0, "el formulario con la fecha vieja se cerró");
+  await p.getByRole("button", { name: "Gasto rápido" }).last().click();
+  await sheetDate.waitFor();
+  assert.equal(await sheetDate.inputValue(), "2026-12-19", "el formulario nuevo trae la fecha nueva");
+  await p.keyboard.press("Escape");
+  await noOverflow(p, "iPhone después");
+  await p.screenshot({ path: "qa-screenshots/71-dia-nuevo-iphone.png" });
+
+  // El aviso se cierra.
+  await p.getByRole("button", { name: "Cerrar aviso de día nuevo" }).click();
+  await notice.waitFor({ state: "detached" });
+  assert.deepEqual(phone.errors, []);
+  await phone.context.close();
+
+  // 2) Escritorio, panel completo, con los temporizadores dormidos.
+  const desk = await open({ viewport: { width: 1440, height: 900 } }, ny("2026-12-18T22:00:00"));
+  const d = desk.page;
+  await d.goto(`${base}/panorama`);
+  const deskClock = d.locator(".shell-top .day-clock");
+  await deskClock.waitFor();
+  const today = d.locator(".shell-today");
+  assert.match(await text(today), /Hoy 18\/12\/2026/);
+  assert.match(await text(deskClock), /10:00:\d\d PM/);
+  assert.match(await text(deskClock), /Cierre en 1:59:\d\d|Cierre en 2:00:00/);
+  await d.locator(".shell-context").screenshot({ path: "qa-screenshots/72-reloj-escritorio.png" });
+
+  // La hora salta (pantalla apagada toda la noche) y la app vuelve a primer plano.
+  await d.clock.setSystemTime(ny("2026-12-19T07:00:00"));
+  await d.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await d.locator(".day-notice").filter({ hasText: "sábado 19 de diciembre" }).waitFor();
+  assert.match(await text(today), /Hoy 19\/12\/2026/, "el panel completo también pasó al día nuevo");
+  await d.clock.runFor(2_000);
+  assert.match(await text(deskClock), /7:00:\d\d AM/);
+  assert.match(await text(deskClock), /Cierre en 1[67]:\d\d:\d\d/);
+  await noOverflow(d, "escritorio");
+  assert.deepEqual(desk.errors, []);
+  await desk.context.close();
+
+  console.log("verify-dayclock-browser: ok");
+} finally {
+  await browser.close();
+}
