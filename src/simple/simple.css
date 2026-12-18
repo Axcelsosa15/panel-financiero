@@ -581,7 +581,7 @@
     background: #fff;
     border-top: 1px solid var(--s-line);
   }
-  /* Hoy · Organizar · [+] · Futuro */
+  /* Base de 4 columnas; abajo (bloque «Hoy · Presupuesto…») se pasa a 6. */
   .s-flows-bottom a:nth-of-type(3) { grid-column: 4; grid-row: 1; }
   .s-flows-bottom .s-bottom-add { grid-column: 3; grid-row: 1; }
   .s-flows-bottom a {
@@ -698,10 +698,28 @@
 @media (max-width: 760px) {
   .s-subtabs a { flex: 0 0 auto; }
   .s-legacy { padding: 10px; border-radius: 12px; }
-  /* Hoy · Plan · [+] · Metas · Más */
-  .s-flows-bottom { grid-template-columns: 1fr 1fr 64px 1fr 1fr; }
+  /* Hoy · Presupuesto · [+] · Deudas · Metas · Más (mapa de pestañas, 18 dic).
+     Columnas «minmax(0, 1fr)» para que «Presupuesto» no empuje a las demás
+     en un teléfono de 360 px: la palabra se encoge antes que la barra. */
+  .s-flows-bottom {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 56px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    padding-left: 6px;
+    padding-right: 6px;
+    column-gap: 2px;
+  }
+  .s-flows-bottom a { font-size: 0.74rem; min-width: 0; }
+  .s-flows-bottom .s-flow-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .s-flows-bottom a:nth-of-type(3) { grid-column: 4; grid-row: 1; }
   .s-flows-bottom a:nth-of-type(4) { grid-column: 5; grid-row: 1; }
+  .s-flows-bottom a:nth-of-type(5) { grid-column: 6; grid-row: 1; }
+  .s-flows-bottom .s-bottom-add { width: 52px; height: 52px; }
+}
+
+/* Seis flujos y «Más» arriba: entre 761 y 1000 px las píldoras se aprietan y,
+   si aun así no caben, la barra se desplaza en vez de salirse de la pantalla. */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .s-flows-top { overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .s-flows-top a { padding: 8px 11px; white-space: nowrap; font-size: 0.92rem; }
 }
 
 /* ---------- Sincronización ---------- */
@@ -1461,3 +1479,10 @@
   .simple .s-view.is-left,
   .simple .s-view.is-right { animation: none; }
 }
+
+/* ---------- Metas › Resumen de metas (18 dic) ---------- */
+.s-rm-missing { margin: 8px 0 0; padding-left: 18px; color: var(--s-muted); display: grid; gap: 2px; }
+.s-rm-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; }
+.s-rm-main { font-weight: 700; }
+.s-resumen-metas .s-list-main .s-bar { margin-top: 6px; }
+.s-rm-deuda { margin: 0; }

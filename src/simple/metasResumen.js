@@ -1,0 +1,183 @@
+/**
+ * Resumen de metas (mapa de pestañas, 18 dic): Metas › Resumen de metas.
+ *
+ * SOLO MUESTRA Y ENLAZA. Lo que resume vive en su lugar de siempre y ahí se
+ * edita: la etapa en Herramientas › Etapas, las metas de inversión en
+ * Patrimonio › Capital (repetidas en Balance) y el fondo de emergencia en
+ * Presupuesto › Cheque (y como criterio de Etapas). Esta pestaña va en lugar de
+ * las pestañas «Metas» y «Fondo de emergencia» que la fase 3 del plan iba a
+ * crear, para no tener dos pantallas que digan lo mismo.
+ *
+ * Hecho para no romperse: cualquier dato que falte, venga vacío o venga roto
+ * (texto donde va un número, NaN, Infinity, filas nulas) se trata como «sin
+ * datos» y la pestaña se sigue pintando. `server/verify-resumen-metas.js` lo
+ * prueba con estados vacíos y con basura.
+ */
+import { financialStages } from "../etapas.js";
+import { liquidCashToday } from "../paycheck.js";
+
+/** Rutas del marco a las que lleva cada tarjeta. Una sola fuente para la pestaña y sus pruebas. */
+export const RESUMEN_LINKS = Object.freeze({
+  etapas: "/herramientas/etapas",
+  capital: "/patrimonio/capital",
+  balance: "/patrimonio/balance",
+  cheque: "/plan/cheque",
+  pasivos: "/plan/pasivos",
+  simulador: "/plan/simulador",
+});
+
+/** Semanas de gasto que piden las etapas: 1 para Estabilidad, 13 para Protección. */
+export const FONDO_SEMANAS = Object.freeze({ primera: 1, completa: 13 });
+
+/** Número finito o null. "" y null son «sin dato», no cero. */
+export function finite(raw) {
+  if (raw == null || raw === "" || typeof raw === "boolean") return null;
+  const n = typeof raw === "number" ? raw : Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Fracción entre 0 y 1, o null si no se puede saber. */
+export function clamp01(raw) {
+  const n = finite(raw);
+  if (n == null) return null;
+  return Math.min(1, Math.max(0, n));
+}
+
+function rowsOf(list) {
+  if (Array.isArray(list)) return list.filter((row) => row && typeof row === "object");
+  if (list && Array.isArray(list.rows)) return list.rows.filter((row) => row && typeof row === "object");
+  return [];
+}
+
+function text(raw, fallback) {
+  return typeof raw === "string" && raw.trim() ? raw.trim() : fallback;
+}
+
+function isoDay(raw) {
+  return typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
+}
+
+/** Efectivo líquido de hoy, o null si no hay cuentas o el dato no sirve. */
+function cashToday(state) {
+  try {
+    return finite(liquidCashToday(state));
+  } catch {
+    return null;
+  }
+}
+
+function etapaDe(state) {
+  let plan;
+  try {
+    plan = financialStages(state, cashToday(state));
+  } catch {
+    return { known: false, name: null, action: null, done: 0, total: 0, complete: 0, stages: 0, missing: [] };
+  }
+  const stages = Array.isArray(plan?.stages) ? plan.stages : [];
+  const current = plan?.current || null;
+  const criteria = Array.isArray(current?.criteria) ? current.criteria : [];
+  return {
+    known: true,
+    // Sin etapa en curso = todas cumplidas.
+    name: current ? text(current.name, "Etapa sin nombre") : "Crecimiento continuo",
+    action: current ? text(current.action, null) : "Mantén los criterios y revisa tus objetivos de vez en cuando.",
+    done: criteria.filter((c) => c?.result === "ok").length,
+    total: criteria.length,
+    complete: finite(plan?.complete) ?? 0,
+    stages: stages.length,
+    missing: criteria.filter((c) => c && c.result !== "ok").map((c) => text(c.label, "Criterio")).slice(0, 3),
+    weeklySpend: finite(plan?.weeklySpend),
+    reserveWeeks: finite(plan?.reserveWeeks),
+  };
+}
+
+function fondoDe(state, etapa) {
+  const reserve = finite(state?.kpis?.emergencyFund);
+  const weeks = etapa.known ? etapa.reserveWeeks : null;
+  const weeklySpend = etapa.known ? etapa.weeklySpend : null;
+  const target = weeklySpend != null && weeklySpend > 0 ? weeklySpend * FONDO_SEMANAS.completa : null;
+  return {
+    reserve,
+    weeks: weeks != null && weeks >= 0 ? weeks : null,
+    weeklySpend,
+    target,
+    missing: target != null && reserve != null ? Math.max(0, target - reserve) : null,
+    progress: target != null && reserve != null ? clamp01(reserve / target) : null,
+    firstStep: weeks != null ? weeks >= FONDO_SEMANAS.primera : null,
+  };
+}
+
+function metaDe(row, index, today) {
+  const target = finite(row.targetAmount);
+  const current = finite(row.scopeValue);
+  const computed = target != null && target > 0 && current != null ? current / target : null;
+  const progress = clamp01(finite(row.progressPct) ?? computed);
+  const remainingRaw = finite(row.remaining);
+  const remaining = remainingRaw ?? (target != null && current != null ? target - current : null);
+  const date = isoDay(row.targetDate);
+  return {
+    id: row.id ?? `meta-${index}`,
+    name: text(row.name, "Meta sin nombre"),
+    current,
+    target,
+    progress,
+    remaining: remaining == null ? null : Math.max(0, remaining),
+    done: progress != null ? progress >= 1 : remaining != null && remaining <= 0 && target != null,
+    date,
+    late: Boolean(date && isoDay(today) && date < today && !(progress != null && progress >= 1)),
+  };
+}
+
+/** Hoy en hora local, como AAAA-MM-DD. */
+export function isoToday(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function metasDe(state, today) {
+  const rows = rowsOf(state?.investments?.goals);
+  const goals = rows.map((row, index) => metaDe(row, index, today));
+  // Primero las que tienen fecha (la más cercana arriba), luego las cumplidas al final.
+  goals.sort((a, b) => {
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    if (a.date && b.date) return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
+    if (a.date !== b.date) return a.date ? -1 : 1;
+    return 0;
+  });
+  const totalTarget = goals.reduce((sum, g) => sum + (g.target ?? 0), 0);
+  const totalMissing = goals.reduce((sum, g) => sum + (g.remaining ?? 0), 0);
+  return {
+    rows: goals,
+    count: goals.length,
+    done: goals.filter((g) => g.done).length,
+    late: goals.filter((g) => g.late).length,
+    totalTarget,
+    totalMissing,
+  };
+}
+
+function deudaDe(state) {
+  const rows = rowsOf(state?.debts);
+  const known = rows.length > 0 && rows.every((row) => finite(row.currentBalance) != null);
+  const total = known ? rows.reduce((sum, row) => sum + Math.max(0, finite(row.currentBalance)), 0) : null;
+  return { count: rows.filter((row) => (finite(row.currentBalance) ?? 0) > 0).length, total, known };
+}
+
+/**
+ * Todo lo que pinta la pestaña, ya limpio. Nunca lanza.
+ * @param {object} state  el mismo estado que reciben las demás pestañas
+ * @param {string} [today] AAAA-MM-DD; por defecto, hoy en hora local
+ */
+export function resumenMetas(state, today = isoToday()) {
+  const safe = state && typeof state === "object" ? state : {};
+  const etapa = etapaDe(safe);
+  return {
+    etapa,
+    fondo: fondoDe(safe, etapa),
+    metas: metasDe(safe, isoDay(today)),
+    deuda: deudaDe(safe),
+    links: RESUMEN_LINKS,
+  };
+}

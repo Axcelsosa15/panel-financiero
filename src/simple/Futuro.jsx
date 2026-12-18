@@ -5,6 +5,7 @@ import { ensurePlanMonths } from "./GastoRapido";
 import { api } from "../api";
 import { Edit } from "../ui";
 import { hrefOf } from "./routes.js";
+import ResumenMetas from "./ResumenMetas.jsx";
 import { expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
 
 const STATUS = {
@@ -14,6 +15,7 @@ const STATUS = {
 };
 
 export default function Futuro({ tab, state, save }) {
+  if (tab === "resumen-metas") return <ResumenMetas state={state} />;
   if (tab === "apartar") return <Apartar state={state} save={save} />;
   if (tab === "ideas") return <Ideas state={state} save={save} />;
   return <Proximos state={state} save={save} />;

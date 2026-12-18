@@ -1,5 +1,6 @@
 /**
- * Mapa de la fase 1: un solo menú (Hoy · Plan · Metas · Patrimonio · Herramientas · Más).
+ * Mapa de la fase 1: un solo menú. Desde el 18 dic: Hoy · Presupuesto · Deudas ·
+ * Metas · Patrimonio · Herramientas · Más (ver también verify-mapa-pestanas.js).
  *
  * Lo que fija este archivo:
  *  - Cada ruta del modo simple resuelve a su flujo y pestaña.

@@ -140,6 +140,10 @@ export const NAV_GROUPS_DORADO = [
     }
   ];
 
+// 18 dic 2026 (mapa de pestañas): Plan se muestra como «Presupuesto» con
+// Varios gastos y Cheque; nace Deudas (Pasivos + el mismo Simulador de
+// Herramientas, marcado alias) y Metas abre en «Resumen de metas». Cambio a
+// propósito, actualizado a mano como pide verify-lienzos.js.
 export const FLOWS_DORADO = [
     {
       "id": "hoy",
@@ -174,8 +178,8 @@ export const FLOWS_DORADO = [
     },
     {
       "id": "plan",
-      "label": "Plan",
-      "hint": "Presupuesto, mes, deudas y cheque",
+      "label": "Presupuesto",
+      "hint": "Varios gastos, pendientes, mes y cheque",
       "tabs": [
         {
           "id": "varios",
@@ -208,12 +212,6 @@ export const FLOWS_DORADO = [
           "legacy": "/detalle"
         },
         {
-          "id": "pasivos",
-          "label": "Pasivos",
-          "path": "/plan/pasivos",
-          "legacy": "/deudas"
-        },
-        {
           "id": "cheque",
           "label": "Cheque",
           "path": "/plan/cheque",
@@ -222,10 +220,36 @@ export const FLOWS_DORADO = [
       ]
     },
     {
+      "id": "deudas",
+      "label": "Deudas",
+      "hint": "Pasivos y simulador de pagos",
+      "tabs": [
+        {
+          "id": "pasivos",
+          "label": "Pasivos",
+          "path": "/plan/pasivos",
+          "legacy": "/deudas"
+        },
+        {
+          "id": "simulador",
+          "label": "Simulador",
+          "path": "/plan/simulador",
+          "legacy": "/simulador",
+          "alias": true
+        }
+      ]
+    },
+    {
       "id": "metas",
       "label": "Metas",
-      "hint": "Lo que viene y lo que apartas",
+      "hint": "Resumen, lo que viene y lo que apartas",
       "tabs": [
+        {
+          "id": "resumen-metas",
+          "label": "Resumen de metas",
+          "path": "/metas/resumen",
+          "classic": "/etapas"
+        },
         {
           "id": "proximos",
           "label": "Próximos",

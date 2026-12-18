@@ -17,15 +17,17 @@ const routes = [
   ["/hoy/anotar", "Hoy"],
   ["/hoy/cierre", "Hoy"],
   ["/rutina", "Hoy"],
-  ["/plan", "Plan"],
-  ["/plan/pendientes", "Plan"],
-  ["/plan/presupuesto", "Plan"],
-  ["/plan/presupuesto/completo", "Plan"],
-  ["/plan/mes", "Plan"],
-  ["/plan/movimientos", "Plan"],
-  ["/plan/pasivos", "Plan"],
-  ["/plan/cheque", "Plan"],
+  ["/plan", "Presupuesto"],
+  ["/plan/pendientes", "Presupuesto"],
+  ["/plan/presupuesto", "Presupuesto"],
+  ["/plan/presupuesto/completo", "Presupuesto"],
+  ["/plan/mes", "Presupuesto"],
+  ["/plan/movimientos", "Presupuesto"],
+  ["/plan/pasivos", "Deudas"],
+  ["/plan/simulador", "Deudas"],
+  ["/plan/cheque", "Presupuesto"],
   ["/metas", "Metas"],
+  ["/metas/resumen", "Metas"],
   ["/metas/apartar", "Metas"],
   ["/metas/ideas", "Metas"],
   ["/metas/anual", "Metas"],
@@ -173,7 +175,7 @@ try {
   assert.equal(await conexiones.locator("a[href='#/deudas']").count(), 0, "las conexiones no mandan al panel completo");
   await conexiones.getByRole("link", { name: "Cheque", exact: true }).click();
   await p.waitForFunction(() => window.location.hash === "#/plan/cheque");
-  await p.getByRole("heading", { name: "Plan", exact: true, level: 1 }).waitFor();
+  await p.getByRole("heading", { name: "Presupuesto", exact: true, level: 1 }).waitFor();
   await p.goto(`${base}/hoy`);
   await p.getByRole("navigation", { name: "Conexiones", exact: true }).getByRole("link", { name: "Pendientes" }).click();
   await p.waitForFunction(() => window.location.hash === "#/plan/pendientes");
@@ -403,6 +405,19 @@ try {
   await m.goto(`${base}/hoy`);
   await m.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   assert.ok(await m.getByRole("navigation", { name: "Flujos (abajo)" }).isVisible(), "barra inferior en móvil");
+  {
+    // Mapa de pestañas (18 dic): Hoy · Presupuesto · [+] · Deudas · Metas · Más,
+    // en ese orden en la pantalla, todo dentro del ancho y sin cortar nada.
+    const bar = m.getByRole("navigation", { name: "Flujos (abajo)" });
+    const items = await bar.locator("a, .s-bottom-add").evaluateAll((nodes) => nodes.map((node) => {
+      const box = node.getBoundingClientRect();
+      return { text: node.innerText.trim(), x: box.left + box.width / 2, left: box.left, right: box.right };
+    }));
+    const ordered = [...items].sort((a, b) => a.x - b.x).map((item) => item.text);
+    assert.deepEqual(ordered, ["Hoy", "Presupuesto", "+", "Deudas", "Metas", "Más"], "orden de la barra de abajo");
+    const width = await m.evaluate(() => document.documentElement.clientWidth);
+    for (const item of items) assert.ok(item.left >= 0 && item.right <= width + 0.5, `«${item.text}» se sale de la barra de abajo`);
+  }
   await m.screenshot({ path: "qa-screenshots/42-simple-hoy-mobile.png", fullPage: true });
   await m.goto(`${base}/herramientas/ajustes`);
   await m.getByRole("heading", { name: "Herramientas", exact: true, level: 1 }).waitFor();

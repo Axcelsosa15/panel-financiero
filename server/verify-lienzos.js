@@ -60,7 +60,8 @@ ok("lo que la app exporta de verdad coincide con la instantánea, venga de donde
 // --- 2. El registro cubre todo lo que existe --------------------------------
 
 const rutasSimple = allSimplePaths().filter((p) => p !== "/mas");
-const enRegistro = LIENZOS.map((l) => l.simple).sort();
+// Un lienzo con `alsoIn` (el Simulador, también en Deudas) aporta su segunda ruta.
+const enRegistro = LIENZOS.flatMap((l) => (l.alsoIn ? [l.simple, l.alsoIn.simple] : [l.simple])).sort();
 assert.deepStrictEqual(enRegistro, [...rutasSimple].sort(), "hay rutas del marco fuera del registro, o al revés");
 ok(`cubre las ${rutasSimple.length} rutas del marco (/mas no es un lienzo: no tiene pantalla propia)`);
 
@@ -74,8 +75,8 @@ ok(`los ${FLAT_LINKS.length} enlaces del menú clásico tienen lienzo`);
 
 const ids = LIENZOS.map((l) => l.id);
 assert.equal(new Set(ids).size, ids.length, "hay ids de lienzo repetidos");
-const rutas = LIENZOS.map((l) => l.simple);
-assert.equal(new Set(rutas).size, rutas.length, "hay dos lienzos con la misma ruta del marco");
+const rutas = LIENZOS.flatMap((l) => (l.alsoIn ? [l.simple, l.alsoIn.simple] : [l.simple]));
+assert.equal(new Set(rutas).size, rutas.length, "hay dos lienzos (o una segunda entrada) con la misma ruta del marco");
 const envueltas = LIENZOS.filter((l) => l.wraps).map((l) => l.wraps);
 assert.equal(new Set(envueltas).size, envueltas.length, "dos lienzos envuelven la misma ruta vieja");
 ok(`${ids.length} lienzos: ids, rutas del marco y rutas envueltas, todas únicas`);
@@ -90,7 +91,10 @@ ok("cada lienzo envuelve una página vieja O es nativo, nunca las dos");
 for (const flujo of FLUJOS) {
   for (const id of flujo.tabs) {
     assert.ok(lienzo(id), `el flujo «${flujo.id}» lista la pestaña «${id}», que no está en el registro`);
-    assert.equal(lienzo(id).flow, flujo.id, `«${id}» está en el flujo «${flujo.id}» pero se declara de «${lienzo(id).flow}»`);
+    const l = lienzo(id);
+    const enSuCasa = l.flow === flujo.id;
+    const segunda = l.alsoIn?.flow === flujo.id;
+    assert.ok(enSuCasa || segunda, `«${id}» está en el flujo «${flujo.id}» pero se declara de «${l.flow}» y no tiene alsoIn ahí`);
   }
 }
 for (const sala of SALAS) {
@@ -109,6 +113,25 @@ for (const id of VISTAS_COMPLETAS) {
   assert.ok(l.wraps, `la vista completa «${id}» tiene que envolver una página vieja`);
 }
 ok(`las ${VISTAS_COMPLETAS.length} vistas completas viven dentro de una pestaña real`);
+
+// --- 3b. Segundas entradas (alsoIn): la misma página, no una copia -----------
+
+for (const l of LIENZOS.filter((x) => x.alsoIn)) {
+  const casa = FLUJOS.find((f) => f.id === l.flow);
+  const otro = FLUJOS.find((f) => f.id === l.alsoIn.flow);
+  assert.ok(otro, `«${l.id}» tiene una segunda entrada en «${l.alsoIn.flow}», que no existe`);
+  assert.notEqual(l.alsoIn.flow, l.flow, `la segunda entrada de «${l.id}» está en su mismo flujo`);
+  assert.ok(casa.tabs.includes(l.id), `«${l.id}» no sale en su flujo «${l.flow}»`);
+  assert.ok(otro.tabs.includes(l.id), `«${l.id}» declara alsoIn en «${otro.id}» pero ese flujo no lo lista`);
+  const tab = FLOWS.find((f) => f.id === otro.id).tabs.find((t) => t.id === l.id);
+  assert.equal(tab.path, l.alsoIn.simple, `la pestaña de «${l.id}» en «${otro.id}» no usa su ruta alsoIn`);
+  assert.equal(tab.alias, true, `la pestaña de «${l.id}» en «${otro.id}» no va marcada como alias`);
+  assert.equal(tab.legacy || null, l.wraps || null, `la segunda entrada de «${l.id}» no envuelve la misma página`);
+  // La ruta vieja sigue llevando a la casa, no a la segunda entrada.
+  if (l.wraps) assert.equal(toSimplePath(l.wraps), l.simple, `«${l.wraps}» ya no lleva a la casa de «${l.id}»`);
+  assert.equal(porRutaSimple(l.alsoIn.simple)?.id, l.id, `«${l.alsoIn.simple}» no se reconoce como «${l.id}»`);
+}
+ok("segundas entradas: misma página, ruta propia, marcada alias, y la ruta vieja sigue yendo a su casa");
 
 // --- 4. El registro coincide con cómo se traduce hoy -------------------------
 

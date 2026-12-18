@@ -16,7 +16,8 @@ export function toSimplePath(legacyPath) {
   const path = (legacyPath || "").replace(/\/+$/, "") || "/";
   const targets = [
     ...FULL_VIEWS.map((view) => ({ legacy: view.legacy, path: view.path })),
-    ...FLOWS.flatMap((flow) => flow.tabs.filter((tab) => tab.legacy).map((tab) => ({ legacy: tab.legacy, path: tab.path }))),
+    // Una segunda entrada (alias) no se elige: "/simulador" va a Herramientas.
+    ...FLOWS.flatMap((flow) => flow.tabs.filter((tab) => tab.legacy && !tab.alias).map((tab) => ({ legacy: tab.legacy, path: tab.path }))),
   ];
   for (const target of targets) {
     if (path === target.legacy) return target.path;
@@ -110,6 +111,12 @@ function nativeLinks(page, state) {
       { id: "ajustes", href: "#/herramientas/ajustes", label: "Ajustes", hint: "Respaldo y conexiones" },
       { id: "etapas", href: "#/herramientas/etapas", label: "Etapas", hint: "Plan financiero" },
       { id: "panorama", href: "#/herramientas", label: "Panorama", hint: "Todo junto" },
+    ],
+    "metas/resumen-metas": [
+      { id: "etapas", href: "#/herramientas/etapas", label: "Etapas", hint: "Plan financiero" },
+      { id: "capital", href: "#/patrimonio/capital", label: "Capital", hint: "Metas de inversión" },
+      { id: "cheque", href: "#/plan/cheque", label: "Cheque", hint: "Fondo de emergencia" },
+      { id: "pasivos", href: "#/plan/pasivos", label: "Pasivos", hint: "Lo que debes" },
     ],
     "metas/ideas": [
       { id: "apartar", href: "#/metas/apartar", label: "Apartar", hint: "Ponerle fecha y monto" },

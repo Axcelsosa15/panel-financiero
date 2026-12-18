@@ -21,11 +21,16 @@ import "./simple.css";
 
 const PAGES = { hoy: Hoy, plan: Organizar, metas: Futuro };
 
-/** En el teléfono, Patrimonio y Herramientas viven en «Más» (IN_MAS). */
+/**
+ * En el teléfono, Patrimonio y Herramientas viven en «Más» (IN_MAS).
+ * Barra de abajo: Hoy · Presupuesto · [+] · Deudas · Metas · Más. El orden de
+ * las columnas lo pone simple.css; aquí solo sale qué flujos van.
+ */
 const BOTTOM = FLOWS.map((flow) => flow.id).filter((id) => !IN_MAS.includes(id));
 
 /**
- * Modo simple: 5 flujos (Hoy, Plan, Metas, Patrimonio, Herramientas) y «Más».
+ * Modo simple: 6 flujos (Hoy, Presupuesto, Deudas, Metas, Patrimonio,
+ * Herramientas) y «Más». Presupuesto conserva el id «plan» y sus rutas /plan/*.
  * Usa el mismo estado y el mismo save() que el panel completo, así que todo lo
  * que se anota aquí aparece allá y al revés.
  *
@@ -282,12 +287,12 @@ export default function SimpleApp({
             aria-current={flow?.id === item.id ? "page" : undefined}
           >
             <span className="s-flow-dot" aria-hidden="true" />
-            {item.label}
+            <span className="s-flow-label">{item.label}</span>
           </a>
         ))}
         <a href={hrefOf("/mas")} aria-current={onMas || IN_MAS.includes(flow?.id) ? "page" : undefined}>
           <span className="s-flow-dot" aria-hidden="true" />
-          Más
+          <span className="s-flow-label">Más</span>
         </a>
         <button type="button" className="s-bottom-add" onClick={() => setSheetOpen(true)} disabled={!state} aria-label="Gasto rápido">
           +

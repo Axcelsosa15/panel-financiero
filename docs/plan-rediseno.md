@@ -28,13 +28,20 @@ Eso permite abrirlas **dentro** del diseño nuevo sin reescribirlas. Esa es la c
 
 | Flujo | Pestañas |
 |---|---|
-| **Hoy** (diario de conducta) | Resumen · Anotar · Cierre · Rutina · Patrones · Retos |
-| **Plan** (presupuesto y deudas) | Mes (con Semana y Día dentro) · Movimientos · Presupuesto · Pasivos · Cheque · Pagos fijos |
-| **Metas** | Metas · Fondo de emergencia · Próximos · Ideas sin fecha · Anual |
+Actualizado el 18 dic con el mapa de pestañas (ver «Mapa de pestañas, 18 dic» abajo).
+
+| Flujo | Pestañas |
+|---|---|
+| **Hoy** (diario de conducta) | Resumen · Anotar · Cierre · Rutina · Patrones* · Retos* |
+| **Presupuesto** (id y rutas `/plan`) | Varios gastos · Pendientes · Presupuesto · Mes (con Semana y Día dentro) · Movimientos · Cheque |
+| **Deudas** (rutas `/plan/pasivos`, `/plan/simulador`) | Pasivos · Pagos fijos* · Simulador (la misma página que en Herramientas) |
+| **Metas** | Resumen de metas · Próximos · Apartar · Ideas sin fecha · Anual |
 | **Patrimonio** | Cuentas · Balance · Capital · Fondeo |
 | **Herramientas** | Panorama · Simulador · Etapas · Categorías · Ajustes · Guía |
 
-En el teléfono: barra inferior Hoy · Plan · [+] · Metas · Más (Patrimonio y Herramientas).
+\* Por construir (Patrones y Retos en la fase 4, Pagos fijos en la fase 2).
+
+En el teléfono: barra inferior Hoy · Presupuesto · [+] · Deudas · Metas · Más (Patrimonio y Herramientas).
 Las pestañas se desplazan de lado si no caben (con indicador), nunca se cortan.
 
 ### Dónde queda cada pantalla actual (ninguna se pierde)
@@ -42,28 +49,39 @@ Las pestañas se desplazan de lado si no caben (con indicador), nunca se cortan.
 | Hoy en el menú | Ruta | Lugar nuevo |
 |---|---|---|
 | Panorama | /panorama | Herramientas › Panorama |
-| Movimientos | /detalle | Plan › Movimientos |
-| Mes (+ Semana, Día) | /mes… | Plan › Mes |
-| Presupuesto | /presupuesto | Plan › Presupuesto |
+| Movimientos | /detalle | Presupuesto › Movimientos |
+| Mes (+ Semana, Día) | /mes… | Presupuesto › Mes |
+| Presupuesto | /presupuesto | Presupuesto › Presupuesto |
 | Próximos | /proximos | Metas › Próximos |
 | Anual | /anual | Metas › Anual |
-| Cheque | /cheque | Plan › Cheque |
+| Cheque | /cheque | Presupuesto › Cheque |
 | Cuentas | /cuentas | Patrimonio › Cuentas |
-| Pasivos | /deudas | Plan › Pasivos |
+| Pasivos | /deudas | Deudas › Pasivos |
 | Balance | /balance | Patrimonio › Balance |
 | Capital | /equity | Patrimonio › Capital |
 | Fondeo | /prop-firms | Patrimonio › Fondeo |
 | Etapas | /etapas | Herramientas › Etapas |
 | Guía | /ayuda | Herramientas › Guía |
-| Simulador | /simulador | Herramientas › Simulador |
+| Simulador | /simulador | Herramientas › Simulador, y también Deudas › Simulador |
 | Categorías | /categorias | Herramientas › Categorías |
 | Ajustes | /ajustes | Herramientas › Ajustes |
 | Hoy, Anotar, Cierre (nuevo) | /hoy… | Hoy |
-| Organizar, Pendientes (nuevo) | /organizar… | Plan › Mes y Movimientos |
-| Futuro, Apartar, Ideas (nuevo) | /futuro… | Metas |
+| Organizar, Varios gastos, Pendientes (nuevo) | /organizar, /plan… | Presupuesto › Varios gastos y Pendientes |
+| Futuro, Apartar, Ideas (nuevo) | /futuro… | Metas › Próximos, Apartar e Ideas |
+| Resumen de metas (nuevo, 18 dic) | /metas/resumen | Metas › Resumen de metas |
 | Rutina (nuevo) | /rutina | Hoy › Rutina |
 
-Una prueba automática (`verify-mapa.js`, fase 1) recorre esta tabla: cada ruta vieja abre su pantalla dentro del diseño nuevo.
+Una prueba automática (`verify-mapa.js`, fase 1) recorre esta tabla: cada ruta vieja abre su pantalla dentro del diseño nuevo. Desde el 18 dic, `verify-mapa-pestanas.js` además compara contra una foto de main tomada antes del cambio: cada ruta que existía abre la misma pestaña y la misma página.
+
+## Mapa de pestañas, 18 dic
+
+Axcel aprobó el mapa de pestañas (Claude Doc «Mapa de pestañas · panel-financiero»). Regla: no se elimina ninguna pestaña ni función; solo se reorganiza.
+
+- **Plan se parte en dos.** Presupuesto (Varios gastos, Pendientes, Presupuesto, Mes, Movimientos, Cheque) y Deudas (Pasivos, Simulador; luego Pagos fijos). Presupuesto conserva el id `plan` y todas las rutas `/plan/*`, así ningún enlace ni marcador se rompe.
+- **Simulador en dos sitios.** `/plan/simulador` (Deudas) y `/herramientas/simulador` (Herramientas) abren la misma página. En `src/lienzos.js` es una segunda entrada (`alsoIn`), no una copia; la ruta vieja `/simulador` sigue llevando a Herramientas.
+- **Resumen de metas.** Pestaña nueva y nativa en `/metas/resumen`, primera de Metas. Solo lee (`src/simple/metasResumen.js`, nunca lanza) y enlaza a Etapas, Capital, Balance y Cheque.
+- **Barra de abajo:** Hoy · Presupuesto · [+] · Deudas · Metas · Más.
+- **Pruebas nuevas:** `verify-mapa-pestanas.js` (nada se perdió), `verify-resumen-metas.js` (estados vacíos y con basura), `verify-pendientes-conteo.js` (un gasto sin categoría cuenta una sola vez: en el mes desde que se anota, en la barra de su categoría solo al clasificarlo en Pendientes).
 
 ## Fase 0: antes de tocar nada (sin código)
 
@@ -147,7 +165,9 @@ sustituye los nombra para decir dónde viven, así que buscarlos por texto medir
 de los bloques. Fija que dentro del marco no estén, que el enlace salga de verdad (`#/ajustes`,
 con menú lateral) y que fuera del marco los tres sigan intactos.
 
-## Fase 2: Plan con cara nueva (riesgo medio)
+## Fase 2: Presupuesto y Deudas con cara nueva (riesgo medio)
+
+> 18 dic: Pagos fijos va dentro de **Deudas**, entre Pasivos y Simulador.
 
 - **Deudas:** encabezado nuevo con 3 cifras (total que debes, pago mínimo del mes, fecha en que quedas libre según la estrategia elegida). Debajo, la comparación Avalancha/Bola de nieve/Híbrida que ya existe.
 - **Pagos fijos (nueva vista, sin datos nuevos):** lista del mes con `budget_line.due_day` + `debt.due_day`: qué vence, cuándo, cuánto y si ya está pagado (cruce con `txn.paid`). Botón "Marcar pagado" que crea el movimiento.
@@ -159,6 +179,8 @@ con menú lateral) y que fuera del marco los tres sigan intactos.
 **Riesgo:** pagos fijos duplicados si una deuda también está como línea de presupuesto. Mitigación: deduplicar por nombre y avisar.
 
 ## Fase 3: Metas completas (riesgo medio)
+
+> 18 dic: las pestañas «Metas» y «Fondo de emergencia» de esta fase ya no se crean. Las reemplaza **Metas › Resumen de metas**, que muestra la etapa, el fondo y las metas de inversión y enlaza a donde viven (Etapas, Cheque, Capital) sin moverlos. Lo de abajo queda como idea para enriquecer esas páginas, no como pestañas nuevas.
 
 - **Metas:** usa `investment_goal`. Por meta: cuánto falta, cuánto apartar por semana para llegar a la fecha, barra de progreso. Crear y editar desde aquí.
 - **Fondo de emergencia:** meta especial ligada a `settings.emergencyFund`; muestra cuántos días de gastos cubre (ya lo calcula `financialHealth.js`).
