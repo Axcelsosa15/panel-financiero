@@ -77,10 +77,13 @@
 /* Panel completo en el teléfono: la línea de contexto tiene que caber en una
    fila (presupuesto de alto en server/verify-topshell-browser.mjs) y sin
    recortar el nombre de la página ni el mes (server/verify-mobile-audit-browser.mjs).
-   Por eso aquí queda «Hoy 18/12 · 2:13:05»: sin el año, sin la hora y sin
-   «Cierre en»; el título y la etiqueta accesible siguen diciendo qué es. */
+   Por eso aquí queda «Hoy 18/12 · 2h 13m»: sin el año, sin la hora, sin
+   «Cierre en» y sin segundos; el título y la etiqueta accesible siguen
+   diciendo qué es. La cuenta va con «h» y «m» para que no se lea como una
+   hora sin AM/PM. */
 @media (max-width: 760px) {
   .shell-today-year { display: none; }
-  .day-clock.is-classic .day-clock-word { display: none; }
+  .day-clock.is-classic .day-clock-word,
+  .day-clock.is-classic .day-clock-seconds { display: none; }
   .day-clock.is-classic .day-clock-left { font-weight: 700; opacity: 1; }
 }

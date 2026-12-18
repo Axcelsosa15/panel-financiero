@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   clockText,
+  countdownParts,
   countdownText,
   countdownWords,
   dayKey,
@@ -42,12 +43,18 @@ assert.equal(msToMidnight(at(2026, 11, 1, 0, 0, 0)), 25 * 3_600_000, "1 nov 2026
 assert.equal(msToMidnight(at(2027, 3, 14, 12, 0, 0)), 12 * 3_600_000, "después del cambio, cuenta en hora real");
 
 // Texto de la cuenta regresiva.
-assert.equal(countdownText(10_000), "0:00:10");
-assert.equal(countdownText(9_001), "0:00:10", "redondea hacia arriba: no marca 0 antes de tiempo");
-assert.equal(countdownText(3 * 3_600_000 + 7 * 60_000 + 42_000), "3:07:42");
-assert.equal(countdownText(24 * 3_600_000), "24:00:00");
-assert.equal(countdownText(0), "0:00:00");
-assert.equal(countdownText(-5), "0:00:00");
+assert.equal(countdownText(10_000), "10s");
+assert.equal(countdownText(9_001), "10s", "redondea hacia arriba: no marca 0 antes de tiempo");
+assert.equal(countdownText(3 * 3_600_000 + 7 * 60_000 + 42_000), "3h 07m 42s");
+assert.deepEqual(countdownParts(3 * 3_600_000 + 7 * 60_000 + 42_000), { main: "3h 07m", seconds: " 42s" });
+assert.equal(countdownText(17 * 60_000 + 5_000), "17m 05s");
+assert.equal(countdownText(60_000), "1m 00s");
+assert.equal(countdownText(3_600_000), "1h 00m 00s");
+// Una duración nunca debe parecer una hora sin AM/PM («3:07:42»).
+for (const ms of [5_000, 61_000, 3_600_000, 86_399_000]) assert.ok(!countdownText(ms).includes(":"), countdownText(ms));
+assert.equal(countdownText(24 * 3_600_000), "24h 00m 00s");
+assert.equal(countdownText(0), "0s");
+assert.equal(countdownText(-5), "0s");
 assert.equal(countdownWords(3 * 3_600_000 + 7 * 60_000), "3 h 7 min");
 assert.equal(countdownWords(2 * 3_600_000), "2 h");
 assert.equal(countdownWords(30_000), "1 min");
