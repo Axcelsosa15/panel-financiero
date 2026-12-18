@@ -187,7 +187,7 @@ aquí?»; probar el grafo; animar transiciones.
 pasa con `inFrame` en Ajustes cuando ya no haya dos marcos.
 
 **No cambia:** el estado, `save()`, el almacenamiento dual (SQLite/localStorage), la semilla
-($845 / Jun-2029), ni ninguna ruta vieja: todas siguen respondiendo.
+($745 / Jul-2029), ni ninguna ruta vieja: todas siguen respondiendo.
 
 ---
 

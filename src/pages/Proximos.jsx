@@ -28,9 +28,9 @@ export default function Proximos({ state, save, onPayment }) {
         filter === row.source ||
         (filter === "paid" && row.status === "Pagado ✓") ||
         (filter === "pending" && row.status !== "Pagado ✓") ||
-        (filter === "late" && row.days < 0)),
+        (filter === "late" && (row.days < 0 || row.contractualLate))),
   );
-  const lateCount = upcoming.rows.filter((row) => row.days < 0 && row.status !== "Pagado ✓").length;
+  const lateCount = upcoming.rows.filter((row) => (row.days < 0 || row.contractualLate) && row.status !== "Pagado ✓").length;
   if (sort === "amount") rows.sort((a, b) => b.remaining - a.remaining);
   if (sort === "name") rows.sort((a, b) => a.name.localeCompare(b.name, "es"));
 
@@ -198,7 +198,7 @@ export default function Proximos({ state, save, onPayment }) {
                     (r) =>
                       r.id === row.id &&
                       r.source === row.source &&
-                      r.date.slice(0, 7) === row.date.slice(0, 7) &&
+                      r.cycleKey === row.cycleKey &&
                       r.remaining > 0,
                   );
                   const entry = sources.find(
@@ -215,6 +215,7 @@ export default function Proximos({ state, save, onPayment }) {
                               ? "Hoy"
                               : "En " + row.days + " días"}
                         </small>
+                        {row.contractualDate && row.contractualDate!==row.date && <small className="pf-note">Contractual {fecha(row.contractualDate)}{row.contractualLate?" · vencido":""}</small>}
                       </td>
                       <td data-label="Concepto" className="name">
                         {row.name}
@@ -246,7 +247,7 @@ export default function Proximos({ state, save, onPayment }) {
                               Registrar
                             </button>
                           )}
-                          <SinglePart key={row.date+row.note} row={row} item={entry?.item} save={save}/>
+                          <SinglePart key={row.key+":"+row.date+":"+row.paid+":"+row.remaining} row={row} item={entry?.item} save={save} history={state.settings?.installmentHistory}/>
                           <PlanButton
                             {...entry}
                             today={state.today}

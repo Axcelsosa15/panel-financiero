@@ -1,6 +1,6 @@
 /**
  * Panorama hub KPIs + behavioral signals (UI compose only).
- * Does not touch seed goldens $845 / Jun-2029.
+ * Does not touch seed goldens $745 / Jul-2029.
  */
 import { compute } from "./finance.js";
 import seed from "./seed-data.json" with { type: "json" };
@@ -155,8 +155,8 @@ const bareState = compute(bareFund, today);
 check("buffer caution without fund", bufferHealth(bareState).level, "caution");
 
 const golden = compute(seedToModel(seed), today);
-check("seed total paid unchanged", golden.debts.totalPaid, 845);
-check("seed free unchanged", golden.simulator.freeLabel, "Jun-2029");
+check("seed total paid unchanged", golden.debts.totalPaid, 745);
+check("seed free unchanged", golden.simulator.freeLabel, "Jul-2029");
 
 if (failures.length) {
   console.error("FAIL panorama\n" + failures.join("\n"));

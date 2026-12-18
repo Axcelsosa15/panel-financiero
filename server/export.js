@@ -65,6 +65,11 @@ export async function buildWorkbook(state) {
   }
   addSheet(workbook, "Movimientos", ["Mes", "Tipo de mes", "Semana", "Sección", "Nombre", "Fecha", "Monto", "Notas", "Pagado", "Método", "Hora", "Cuenta"], txns);
 
+  const exclusions = state.reconciliationExclusions || [];
+  if (exclusions.length) addSheet(workbook, "Revisión exclusiones", ["Estado", "Conservado ID", "Excluido ID", "Concepto", "Fecha", "Monto", "Motivo", "Registro de decisión", "Aviso"], exclusions.map(e=>[
+    e.status === "active" ? "Excluido de los totales" : "No aplicado", e.keepId, e.excludeId, e.exclude?.name ?? "", e.exclude?.date ?? "", e.exclude?.amount ?? "", e.reason, e.at, e.blocker || ""
+  ]));
+
   addSheet(workbook, "Simulador", [
     "Orden", "Deuda", "Balance", "APR", "Pago mínimo", "Mes estrategia", "Fecha estrategia", "Interés estrategia",
     "Mes solo mínimo", "Fecha solo mínimo", "Interés solo mínimo",
