@@ -48,12 +48,16 @@ assert.equal(tabs.pathFor(plan, null), "/plan", "memoria ilegible: primera pesta
 console.log("ok  última pestaña de cada flujo");
 
 assert.equal(routeLabel("/hoy"), "Hoy · Resumen");
-assert.equal(routeLabel("/plan/pasivos"), "Plan · Pasivos");
-assert.equal(routeLabel("/plan/mes/12/semana/2"), "Plan · Mes · Semana 2");
-assert.equal(routeLabel("/plan/mes/12/dia/2026-12-05"), "Plan · Mes · Día 5/12");
+assert.equal(routeLabel("/plan/pasivos"), "Deudas · Pasivos");
+assert.equal(routeLabel("/plan/mes/12/semana/2"), "Presupuesto · Mes · Semana 2");
+assert.equal(routeLabel("/plan/mes/12/dia/2026-12-05"), "Presupuesto · Mes · Día 5/12");
 assert.equal(routeLabel("/plan/presupuesto/completo"), "Presupuesto completo");
 assert.equal(routeLabel("/mas"), "Más");
 assert.equal(routeLabel("/deudas"), null, "el panel completo no tiene chip");
+// El Simulador vive en dos flujos: el nombre dice desde cuál llegaste.
+assert.equal(routeLabel("/plan/simulador"), "Deudas · Simulador");
+assert.equal(routeLabel("/herramientas/simulador"), "Herramientas · Simulador");
+assert.equal(routeLabel("/metas/resumen"), "Metas · Resumen de metas");
 for (const flow of FLOWS) {
   for (const tab of flow.tabs) assert.ok(routeLabel(tab.path), `etiqueta para ${tab.path}`);
 }

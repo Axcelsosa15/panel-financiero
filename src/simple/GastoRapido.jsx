@@ -6,6 +6,7 @@ import { api } from "../api";
 import { asDate, weekOf } from "../../server/finance.js";
 import { expenseCategories, money, parseIso } from "./simpleModel.js";
 import { hrefOf } from "./routes.js";
+import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 
@@ -18,7 +19,7 @@ export function monthForDate(state, iso) {
 }
 
 /** Construye el movimiento que guarda el gasto rápido. Sin categoría va a Pendientes. */
-export function quickTxnBody(state, { amount, category, notes, date, time, method, account = blankAccount(), direction = "variable" }) {
+export function quickTxnBody(state, { amount, category, notes, date, time, method, account = blankAccount(), direction = "variable", mood = null }) {
   const value = Number(String(amount).replace(",", "."));
   if (!Number.isFinite(value) || value <= 0) return { error: "Pon un monto mayor que cero" };
   const month = monthForDate(state, date);
@@ -35,6 +36,7 @@ export function quickTxnBody(state, { amount, category, notes, date, time, metho
       method: method?.trim() || null,
       ...accountBody(account),
       notes: notes?.trim() || null,
+      mood: mood || null,
     },
   };
 }
@@ -74,6 +76,7 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
   const [method, setMethod] = useState("");
   const [planned, setPlanned] = useState(false);
   const [direction, setDirection] = useState("variable");
+  const [mood, setMood] = useState(null);
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -81,6 +84,8 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
   const categories = direction === "variable" ? expenseCategories(state)
     : direction === "deuda" ? (state.debts?.rows || []).map((d) => ({ name: d.name, group: "deuda" }))
     : (state.categories || []).filter((c) => c.group === direction);
+  // La emoción solo se pregunta en gastos ya hechos: un toque y opcional.
+  const askMood = !planned && direction === "variable";
 
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus({ preventScroll: true });
@@ -105,7 +110,7 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
     if (!date || (!planned && date > state.today)) { setProblem("Para fechas futuras, usa Previsto."); return; }
     if (direction === "deuda" && !category?.name) { setProblem("Elige el acreedor en Categoría."); setShowDetails(true); return; }
     if (planned && !notes.trim() && !category?.name) { setProblem("Pon un concepto para identificar el movimiento previsto."); return; }
-    const input = { amount, category, notes, date, time, method, account, direction };
+    const input = { amount, category, notes, date, time, method, account, direction, mood: askMood ? mood : null };
     const check = quickTxnBody(state, input);
     if (check.error && !check.missingMonth) {
       setProblem(check.error);
@@ -140,6 +145,7 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
       setMethod("");
       setPlanned(false);
       setDirection("variable");
+      setMood(null);
       setShowDetails(false);
       onSaved?.(body);
     } catch {
@@ -180,6 +186,25 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
           />
         </span>
       </label>
+
+      {askMood ? (
+        <div className="s-field s-mood">
+          <span id="s-quick-mood">¿Cómo te sentías? <span className="s-muted">· Opcional</span></span>
+          <div className="s-chips" role="group" aria-labelledby="s-quick-mood">
+            {TXN_MOODS.map((id) => (
+              <button
+                type="button"
+                key={id}
+                className={mood === id ? "s-chip is-on" : "s-chip"}
+                aria-pressed={mood === id}
+                onClick={() => setMood(mood === id ? null : id)}
+              >
+                {TXN_MOOD_LABEL[id]}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} />
       <div className="s-capture-datetime">

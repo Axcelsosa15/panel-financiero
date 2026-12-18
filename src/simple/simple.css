@@ -581,7 +581,7 @@
     background: #fff;
     border-top: 1px solid var(--s-line);
   }
-  /* Hoy · Organizar · [+] · Futuro */
+  /* Base de 4 columnas; abajo (bloque «Hoy · Presupuesto…») se pasa a 6. */
   .s-flows-bottom a:nth-of-type(3) { grid-column: 4; grid-row: 1; }
   .s-flows-bottom .s-bottom-add { grid-column: 3; grid-row: 1; }
   .s-flows-bottom a {
@@ -698,10 +698,29 @@
 @media (max-width: 760px) {
   .s-subtabs a { flex: 0 0 auto; }
   .s-legacy { padding: 10px; border-radius: 12px; }
-  /* Hoy · Plan · [+] · Metas · Más */
-  .s-flows-bottom { grid-template-columns: 1fr 1fr 64px 1fr 1fr; }
+  /* Hoy · Presupuesto · [+] · Deudas · Metas · Más (mapa de pestañas, 18 dic).
+     «Presupuesto» mide unos 84 px; su columna (1.6fr) le da 94 px en un
+     teléfono de 390 px y 86 px en uno de 360, sin achicar la letra por debajo
+     de 11 px. Las demás palabras caben de sobra en 1fr. */
+  .s-flows-bottom {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 52px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    padding-left: 4px;
+    padding-right: 4px;
+    column-gap: 0;
+  }
+  .s-flows-bottom a { font-size: 0.74rem; min-width: 0; }
+  .s-flows-bottom .s-flow-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .s-flows-bottom a:nth-of-type(3) { grid-column: 4; grid-row: 1; }
   .s-flows-bottom a:nth-of-type(4) { grid-column: 5; grid-row: 1; }
+  .s-flows-bottom a:nth-of-type(5) { grid-column: 6; grid-row: 1; }
+  .s-flows-bottom .s-bottom-add { width: 52px; height: 52px; }
+}
+
+/* Seis flujos y «Más» arriba: entre 761 y 1000 px las píldoras se aprietan y,
+   si aun así no caben, la barra se desplaza en vez de salirse de la pantalla. */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .s-flows-top { overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .s-flows-top a { padding: 8px 11px; white-space: nowrap; font-size: 0.92rem; }
 }
 
 /* ---------- Sincronización ---------- */
@@ -1460,4 +1479,59 @@
   .simple .s-view.is-up,
   .simple .s-view.is-left,
   .simple .s-view.is-right { animation: none; }
+}
+
+/* ---------- Metas › Resumen de metas (18 dic) ---------- */
+.s-rm-missing { margin: 8px 0 0; padding-left: 18px; color: var(--s-muted); display: grid; gap: 2px; }
+.s-rm-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; }
+.s-rm-main { font-weight: 700; }
+.s-resumen-metas .s-list-main .s-bar { margin-top: 6px; }
+.s-rm-deuda { margin: 0; }
+
+/* Conexiones de solo lectura (src/simple/senales.js, mapa de pestañas 18 dic). */
+.s-senales .s-list > li { align-items: flex-start; }
+.s-senal-dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--s-good); }
+.s-senal.is-caution .s-senal-dot { background: var(--s-warn); }
+.s-senal.is-warn .s-senal-dot { background: var(--s-bad); }
+.s-senal-value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-senal.is-warn .s-senal-value { color: var(--s-bad); }
+.s-senal-go { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -10px -8px -10px 0; text-decoration: none; }
+.s-senal-items { list-style: none; margin: 4px 0 0; padding: 0; color: var(--s-muted); font-size: .86rem; }
+.s-senal-items li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-senal-links { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 0; font-size: .86rem; }
+/* Área de toque de 44 px en el teléfono sin ocupar más espacio en la línea. */
+.s-senal-links a { display: inline-flex; align-items: center; min-height: 44px; min-width: 32px; }
+.s-list-main small { white-space: normal; }
+
+/* ---------- Deudas › Pagos fijos ---------- */
+.s-pf-list > li { flex-wrap: wrap; }
+.s-pf-list .s-list-main strong { white-space: normal; overflow-wrap: anywhere; }
+.s-pf-action { flex-basis: 100%; display: flex; justify-content: flex-end; }
+.s-pf-action .deudas-pagar,
+.s-pf-pay { min-height: 44px; margin: 0; }
+.s-pf-row.is-pagado .s-list-main strong { color: var(--s-muted); }
+
+/* ---------- Hoy › Patrones ---------- */
+.s-pat-bars > li { grid-template-columns: 92px 1fr auto; align-items: center; gap: 10px; }
+.s-pat-bars small { color: var(--s-muted); font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+.s-pat-label { font-weight: 600; font-size: 0.92rem; }
+.s-pat-sub { font-size: 0.95rem; margin: 6px 0 0; }
+
+/* ---------- Hoy › Retos ---------- */
+.s-reto-list .s-list-main,
+.s-espera-list .s-list-main { gap: 4px; }
+.s-reto-list .s-list-main strong,
+.s-espera-list .s-list-main strong { white-space: normal; overflow-wrap: anywhere; }
+.s-reto-form { margin-top: 14px; }
+.s-reto-form .s-seg { grid-column: 1 / -1; justify-self: start; }
+.s-reto-form .s-seg button { min-height: 40px; }
+.s-reto-dejar { min-height: 40px; }
+.s-espera-actions { flex-wrap: wrap; justify-content: flex-end; }
+.s-espera-actions .s-small { min-height: 40px; }
+.s-espera-anotar { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.s-espera-cambiar { min-height: 44px; min-width: 44px; }
+.s-espera-list > li.is-no .s-list-main strong { color: var(--s-muted); }
+@media (max-width: 420px) {
+  .s-pat-bars > li { grid-template-columns: 78px 1fr auto; }
+  .s-espera-actions { flex-basis: 100%; }
 }

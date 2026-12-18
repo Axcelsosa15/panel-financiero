@@ -40,6 +40,7 @@ const ROUTES = [
   "/metas", "/metas/apartar", "/metas/ideas", "/metas/anual", "/metas/proximos", "/patrimonio",
   "/patrimonio/balance", "/patrimonio/capital", "/patrimonio/fondeo", "/herramientas", "/herramientas/simulador",
   "/herramientas/etapas", "/herramientas/categorias", "/herramientas/ajustes", "/herramientas/guia", "/mas",
+  "/hoy/patrones", "/hoy/retos", "/plan/pagos-fijos", "/plan/simulador", "/metas/resumen",
 ];
 
 const findings = [];

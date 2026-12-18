@@ -1,0 +1,468 @@
+/**
+ * Hoy › Patrones y Hoy › Retos: lo que se aprende de tu diario y tu libro.
+ *
+ * Todo aquí es de solo lectura salvo los mutadores del final, que devuelven
+ * el objeto `retos` nuevo para guardarlo con patchSettings({ retos }). Nada de
+ * aquí anota gasto: una compra en espera que decides hacer se anota en
+ * Hoy › Anotar, por el mismo camino que cualquier otro gasto.
+ *
+ * Fuentes (ninguna se cambia):
+ *  - state.journal.history: la marca de cada día de los últimos 90
+ *    (planeado / impulsivo / ambos), escrita en Hoy › Cierre.
+ *  - state.ledger: los movimientos, para ver en qué se va el dinero los días
+ *    impulsivos y cuánto llevas en la categoría de un reto.
+ *  - state.settings.retos: los retos y la lista de 48 h que tú creaste.
+ *
+ * Reglas de no romperse: fechas malas, montos raros o listas que no son listas
+ * se ignoran; nada devuelve NaN y nada lanza con un estado vacío.
+ */
+import { RETO_DIAS, normalizeRetos } from "../../server/retosSettings.js";
+import { TXN_MOODS, TXN_MOOD_LABEL, leerMood } from "../../server/txnMood.js";
+
+export const MIN_DIAS_PATRONES = 14;
+export const ESPERA_HORAS = 48;
+const MOODS = ["planeado", "impulsivo", "ambos"];
+const DIAS_SEMANA = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+const FRANJAS = [
+  { id: "madrugada", label: "Madrugada", from: 0, to: 5 },
+  { id: "manana", label: "Mañana", from: 5, to: 12 },
+  { id: "tarde", label: "Tarde", from: 12, to: 18 },
+  { id: "noche", label: "Noche", from: 18, to: 24 },
+];
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+// --- utilidades ---------------------------------------------------------------
+
+function num(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function cents(value) {
+  return Math.round(num(value) * 100) / 100;
+}
+
+export function esDia(iso) {
+  if (typeof iso !== "string" || !ISO.test(iso)) return false;
+  const [y, m, d] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
+function utc(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+/** "2026-12-18" + n días. */
+export function sumaDias(iso, n) {
+  const date = new Date(utc(iso) + n * 86400000);
+  return date.toISOString().slice(0, 10);
+}
+
+export function diasEntre(from, to) {
+  return Math.round((utc(to) - utc(from)) / 86400000);
+}
+
+function weekday(iso) {
+  return new Date(utc(iso)).getUTCDay();
+}
+
+function key(name) {
+  return String(name || "").trim().toLocaleLowerCase("es");
+}
+
+function isTransfer(txn) {
+  return txn?.transferGroupId != null || txn?.transferLeg != null;
+}
+
+function hoyDe(state, today) {
+  const value = today ?? state?.today;
+  return esDia(value) ? value : null;
+}
+
+/** Marca de cada día registrado: Map(fecha → mood). Toma `history` y, por si acaso, `week`. */
+export function marcas(state) {
+  const out = new Map();
+  const journal = state?.journal || {};
+  const rows = [
+    ...(Array.isArray(journal.history) ? journal.history : []),
+    ...(Array.isArray(journal.week) ? journal.week : []),
+  ];
+  for (const row of rows) {
+    if (!row || !esDia(row.date) || !MOODS.includes(row.mood)) continue;
+    out.set(row.date, row.mood);
+  }
+  return out;
+}
+
+function impulsivo(mood) {
+  return mood === "impulsivo" || mood === "ambos";
+}
+
+/** Gastos reales (fijo o variable, sin transferencias, monto > 0, fecha válida). */
+function gastos(state) {
+  const out = [];
+  for (const month of Array.isArray(state?.ledger) ? state.ledger : []) {
+    for (const txn of Array.isArray(month?.transactions) ? month.transactions : []) {
+      if (!txn || isTransfer(txn)) continue;
+      if (txn.section !== "variable" && txn.section !== "fijo") continue;
+      const amount = num(txn.amount);
+      if (amount <= 0) continue;
+      const date = String(txn.date || "").slice(0, 10);
+      if (!esDia(date)) continue;
+      out.push({ date, amount, section: txn.section, name: String(txn.name || "").trim() || "Sin categoría", time: txn.time, mood: leerMood(txn.mood) });
+    }
+  }
+  return out;
+}
+
+function hora(time) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(String(time || ""));
+  if (!match) return null;
+  const h = Number(match[1]);
+  return h >= 0 && h <= 23 ? h : null;
+}
+
+// --- Patrones -------------------------------------------------------------------
+
+/**
+ * Patrones de los últimos 90 días. Con menos de 14 días registrados se queda
+ * escondido (`visible: false`): dos o tres días no dicen nada y un patrón
+ * falso hace más daño que ninguno.
+ *
+ * Un día cuenta como registrado si tiene marca de Cierre o algún gasto con la
+ * emoción anotada. Cada gasto usa su propia emoción cuando la tiene; si no la
+ * tiene, la marca de Cierre de su día hace de respaldo (impulsivo o ambos).
+ * La marca del día manda sobre el día entero porque es la única que puede
+ * decir «planeado»; un día sin marca pero con emociones anotadas cuenta como
+ * impulsivo.
+ */
+export function patrones(state, today) {
+  const hoy = hoyDe(state, today);
+  const vacio = { visible: false, dias: 0, faltan: MIN_DIAS_PATRONES, porDia: [], peorDia: null, categorias: [], franjas: [], promedio: null, emociones: [], conEmocion: 0, porRespaldo: 0 };
+  if (!hoy) return vacio;
+  const desde = sumaDias(hoy, -89);
+  const enRango = gastos(state).filter((row) => row.date >= desde && row.date <= hoy);
+  const estado = new Map([...marcas(state)].filter(([date]) => date >= desde && date <= hoy));
+  for (const row of enRango) {
+    if (row.mood && !estado.has(row.date)) estado.set(row.date, "impulsivo");
+  }
+  const dias = [...estado].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const registrados = dias.length;
+  if (registrados < MIN_DIAS_PATRONES) return { ...vacio, dias: registrados, faltan: MIN_DIAS_PATRONES - registrados };
+
+  const porDia = DIAS_SEMANA.map((label, index) => ({ index, label, registrados: 0, impulsivos: 0 }));
+  const impulsivos = new Set();
+  const planeados = new Set();
+  for (const [date, mood] of dias) {
+    const slot = porDia[weekday(date)];
+    slot.registrados += 1;
+    if (impulsivo(mood)) {
+      slot.impulsivos += 1;
+      impulsivos.add(date);
+    } else {
+      planeados.add(date);
+    }
+  }
+  const conDatos = porDia.filter((slot) => slot.registrados >= 2 && slot.impulsivos > 0);
+  const peorDia = conDatos.length
+    ? conDatos.reduce((best, slot) => (slot.impulsivos / slot.registrados > best.impulsivos / best.registrados ? slot : best))
+    : null;
+
+  // Gastos de impulso: los que tienen emoción anotada y, de los que no, los de
+  // días marcados como impulsivos en Cierre.
+  const conEmocion = enRango.filter((row) => row.mood);
+  const porRespaldo = enRango.filter((row) => !row.mood && impulsivo(estado.get(row.date)));
+  const enImpulso = [...conEmocion, ...porRespaldo];
+  const porCategoria = new Map();
+  for (const row of enImpulso) {
+    const k = `${row.section}:${key(row.name)}`;
+    const entry = porCategoria.get(k) || { name: row.name, section: row.section, total: 0, count: 0 };
+    entry.total += row.amount;
+    entry.count += 1;
+    porCategoria.set(k, entry);
+  }
+  const categorias = [...porCategoria.values()]
+    .map((row) => ({ ...row, total: cents(row.total) }))
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "es"))
+    .slice(0, 5);
+
+  const franjas = FRANJAS.map((franja) => ({ id: franja.id, label: franja.label, total: 0, count: 0 }));
+  for (const row of enImpulso) {
+    const h = hora(row.time);
+    if (h == null) continue;
+    const slot = franjas[FRANJAS.findIndex((franja) => h >= franja.from && h < franja.to)];
+    slot.total += row.amount;
+    slot.count += 1;
+  }
+  for (const slot of franjas) slot.total = cents(slot.total);
+
+  const emociones = TXN_MOODS.map((id) => {
+    const rows = conEmocion.filter((row) => row.mood === id);
+    const cats = new Map();
+    for (const row of rows) cats.set(row.name, (cats.get(row.name) || 0) + row.amount);
+    const top = [...cats].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "es"))[0];
+    const total = cents(rows.reduce((sum, row) => sum + row.amount, 0));
+    return { id, label: TXN_MOOD_LABEL[id], total, count: rows.length, promedio: rows.length ? cents(total / rows.length) : 0, categoria: top ? top[0] : null };
+  })
+    .filter((row) => row.count > 0)
+    .sort((a, b) => b.total - a.total || TXN_MOODS.indexOf(a.id) - TXN_MOODS.indexOf(b.id));
+
+  const total = (set) => cents(enRango.filter((row) => set.has(row.date)).reduce((sum, row) => sum + row.amount, 0));
+  const promedio = {
+    impulsivo: impulsivos.size ? cents(total(impulsivos) / impulsivos.size) : null,
+    planeado: planeados.size ? cents(total(planeados) / planeados.size) : null,
+  };
+
+  return {
+    visible: true,
+    dias: registrados,
+    faltan: 0,
+    impulsivos: impulsivos.size,
+    porDia,
+    peorDia: peorDia ? { label: peorDia.label, impulsivos: peorDia.impulsivos, registrados: peorDia.registrados } : null,
+    categorias,
+    franjas: franjas.some((slot) => slot.count > 0) ? franjas : [],
+    promedio,
+    emociones,
+    conEmocion: conEmocion.length,
+    porRespaldo: porRespaldo.length,
+  };
+}
+
+/** Tarjeta Hábito: cuántos días registraste y cuántos fueron impulsivos (30 días). */
+export function habito(state, today) {
+  const hoy = hoyDe(state, today);
+  if (!hoy) return { registrados: 0, impulsivos: 0, planeados: 0, racha: 0 };
+  const desde = sumaDias(hoy, -29);
+  let registrados = 0;
+  let impulsivos = 0;
+  for (const [date, mood] of marcas(state)) {
+    if (date < desde || date > hoy) continue;
+    registrados += 1;
+    if (impulsivo(mood)) impulsivos += 1;
+  }
+  const racha = Math.max(0, Math.trunc(num(state?.journal?.streak)));
+  return { registrados, impulsivos, planeados: registrados - impulsivos, racha };
+}
+
+// --- Retos -----------------------------------------------------------------------
+
+/** Lo guardado, ya revisado. Nunca lanza: algo roto cuenta como vacío. */
+export function retosGuardados(state) {
+  try {
+    return normalizeRetos(state?.settings?.retos ?? null, (message) => {
+      throw new Error(message);
+    }) || { retos: [], espera: [] };
+  } catch {
+    return { retos: [], espera: [] };
+  }
+}
+
+function gastadoEn(state, { categoria, seccion }, desde, hasta) {
+  const k = key(categoria);
+  return cents(gastos(state)
+    .filter((row) => row.section === seccion && key(row.name) === k && row.date >= desde && row.date <= hasta)
+    .reduce((sum, row) => sum + row.amount, 0));
+}
+
+/**
+ * Cómo va un reto hoy. Estados: por-empezar, en-curso, logrado, roto, dejado,
+ * sin-datos (terminó hace más de 90 días y el diario ya no llega tan atrás).
+ */
+export function progresoReto(reto, state, today) {
+  const hoy = hoyDe(state, today);
+  if (!reto || !hoy || !esDia(reto.inicio)) return { estado: "sin-datos" };
+  const dias = RETO_DIAS.includes(Number(reto.dias)) ? Number(reto.dias) : 7;
+  const fin = sumaDias(reto.inicio, dias - 1);
+  const base = { fin, dias };
+  if (reto.dejado) return { ...base, estado: "dejado" };
+  if (reto.inicio > hoy) return { ...base, estado: "por-empezar", empiezaEn: diasEntre(hoy, reto.inicio) };
+  const hasta = fin < hoy ? fin : hoy;
+  const dia = diasEntre(reto.inicio, hasta) + 1;
+  const faltan = Math.max(0, diasEntre(hoy, fin));
+
+  if (reto.tipo === "categoria") {
+    const limite = cents(reto.limite);
+    const gastado = gastadoEn(state, reto, reto.inicio, hasta);
+    const out = { ...base, dia, faltan, gastado, limite, restante: cents(Math.max(0, limite - gastado)) };
+    if (gastado > limite + 0.005) return { ...out, estado: "roto" };
+    return { ...out, estado: fin < hoy ? "logrado" : "en-curso" };
+  }
+
+  if (diasEntre(fin, hoy) > 89) return { ...base, estado: "sin-datos" };
+  const map = marcas(state);
+  let limpios = 0;
+  let sinMarca = 0;
+  let rotoEl = null;
+  for (let i = 0; i < dia; i += 1) {
+    const date = sumaDias(reto.inicio, i);
+    const mood = map.get(date);
+    if (!mood) {
+      if (date !== hoy) sinMarca += 1;
+      continue;
+    }
+    if (impulsivo(mood)) {
+      rotoEl = date;
+      break;
+    }
+    limpios += 1;
+  }
+  const out = { ...base, dia, faltan, limpios, sinMarca };
+  if (rotoEl) return { ...out, estado: "roto", rotoEl };
+  return { ...out, estado: fin < hoy ? "logrado" : "en-curso" };
+}
+
+/** Los retos con su avance, los activos primero. */
+export function listaRetos(state, today) {
+  const orden = { "en-curso": 0, "por-empezar": 1, logrado: 2, roto: 3, "sin-datos": 4, dejado: 5 };
+  return retosGuardados(state).retos
+    .map((reto) => ({ reto, progreso: progresoReto(reto, state, today) }))
+    .sort((a, b) => (orden[a.progreso.estado] ?? 9) - (orden[b.progreso.estado] ?? 9) || String(b.reto.inicio).localeCompare(String(a.reto.inicio)));
+}
+
+// --- Lista de espera de 48 h --------------------------------------------------------
+
+function ms(value) {
+  if (value instanceof Date) return value.getTime();
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
+/**
+ * Una compra en espera: esperando (aún no pasan 48 h), decide (ya pasaron y no
+ * has decidido), comprar (decidiste comprar: falta anotarla en Anotar) o no.
+ */
+export function estadoEspera(item, now) {
+  const creado = ms(item?.creado);
+  const ahora = ms(now);
+  if (!Number.isFinite(creado) || !Number.isFinite(ahora)) return { estado: "decide", horasFaltan: 0 };
+  if (item.decision === "comprar") return { estado: "comprar" };
+  if (item.decision === "no") return { estado: "no" };
+  const listo = creado + ESPERA_HORAS * 3600000;
+  if (ahora < listo) return { estado: "esperando", horasFaltan: Math.max(1, Math.ceil((listo - ahora) / 3600000)) };
+  return { estado: "decide", horasFaltan: 0 };
+}
+
+export function listaEspera(state, now) {
+  const orden = { decide: 0, esperando: 1, comprar: 2, no: 3 };
+  const items = retosGuardados(state).espera.map((item) => ({ item, ...estadoEspera(item, now) }));
+  items.sort((a, b) => (orden[a.estado] - orden[b.estado]) || String(b.item.creado).localeCompare(String(a.item.creado)));
+  const ahorrado = cents(items.filter((row) => row.estado === "no").reduce((sum, row) => sum + num(row.item.monto), 0));
+  return {
+    items,
+    ahorrado,
+    noCompradas: items.filter((row) => row.estado === "no").length,
+    porDecidir: items.filter((row) => row.estado === "decide").length,
+  };
+}
+
+// --- De patrón a reto ----------------------------------------------------------------
+
+/**
+ * La categoría variable que se disparó esta semana: los últimos 7 días contra
+ * el promedio semanal de las 3 semanas anteriores (1.5 veces más y al menos
+ * $20 de diferencia). Si ninguna se disparó, la primera partida variable que
+ * ya se pasó del plan. Nada si ya tienes un reto activo en esa categoría.
+ */
+export function sugerenciaReto(state, today) {
+  const hoy = hoyDe(state, today);
+  if (!hoy) return null;
+  const activos = new Set(listaRetos(state, hoy)
+    .filter(({ reto, progreso }) => reto.tipo === "categoria" && (progreso.estado === "en-curso" || progreso.estado === "por-empezar"))
+    .map(({ reto }) => `${reto.seccion}:${key(reto.categoria)}`));
+
+  const inicio7 = sumaDias(hoy, -6);
+  const inicio28 = sumaDias(hoy, -27);
+  const semana = new Map();
+  const antes = new Map();
+  for (const row of gastos(state)) {
+    if (row.section !== "variable" || row.date > hoy || row.date < inicio28) continue;
+    const k = key(row.name);
+    const target = row.date >= inicio7 ? semana : antes;
+    const entry = target.get(k) || { name: row.name, total: 0 };
+    entry.total += row.amount;
+    target.set(k, entry);
+  }
+  let best = null;
+  for (const [k, entry] of semana) {
+    if (activos.has(`variable:${k}`)) continue;
+    const promedio = (antes.get(k)?.total || 0) / 3;
+    const brecha = entry.total - promedio;
+    if (entry.total > promedio * 1.5 && brecha >= 20 && (!best || brecha > best.brecha)) {
+      best = { categoria: entry.name, semana: cents(entry.total), promedio: cents(promedio), brecha: cents(brecha) };
+    }
+  }
+  if (best) {
+    return {
+      motivo: "subio",
+      categoria: best.categoria,
+      seccion: "variable",
+      semana: best.semana,
+      promedio: best.promedio,
+      limite: Math.max(0, Math.round(best.promedio)),
+      dias: 7,
+    };
+  }
+  const pasada = (state?.budget?.variable?.lines || [])
+    .find((line) => line?.status === "⚠ Te pasaste" && String(line.name || "").trim() && !activos.has(`variable:${key(line.name)}`));
+  if (pasada) {
+    return {
+      motivo: "pasado",
+      categoria: String(pasada.name).trim(),
+      seccion: "variable",
+      semana: null,
+      promedio: null,
+      limite: Math.max(0, Math.round(num(pasada.monthlyAmount) / 4)),
+      dias: 7,
+    };
+  }
+  return null;
+}
+
+// --- Mutadores (devuelven el objeto nuevo; nadie guarda aquí) ---------------------------
+
+function siguienteId(list) {
+  return list.reduce((max, row) => Math.max(max, num(row.id)), 0) + 1;
+}
+
+function revisa(next) {
+  return normalizeRetos(next, (message) => {
+    throw new Error(message);
+  });
+}
+
+export function crearReto(state, { tipo, dias = 7, categoria, seccion = "variable", limite }, today) {
+  const hoy = hoyDe(state, today);
+  if (!hoy) throw new Error("No sé qué día es hoy");
+  const actual = retosGuardados(state);
+  const reto = { id: siguienteId(actual.retos), tipo, inicio: hoy, dias: Number(dias), dejado: false };
+  if (tipo === "categoria") Object.assign(reto, { categoria, seccion, limite });
+  return revisa({ retos: [...actual.retos, reto], espera: actual.espera });
+}
+
+export function dejarReto(state, id) {
+  const actual = retosGuardados(state);
+  return revisa({ retos: actual.retos.map((row) => (row.id === id ? { ...row, dejado: true } : row)), espera: actual.espera });
+}
+
+export function agregarEspera(state, { nombre, monto }, now) {
+  const actual = retosGuardados(state);
+  const creado = now instanceof Date ? now.toISOString() : String(now || "");
+  const item = { id: siguienteId(actual.espera), nombre, monto: monto === "" ? null : monto, creado, decision: null, decidido: null };
+  return revisa({ retos: actual.retos, espera: [...actual.espera, item] });
+}
+
+/** decision: "comprar", "no" o null (cambiar de idea: vuelve a pedir decisión). */
+export function decidirEspera(state, id, decision, today) {
+  const hoy = hoyDe(state, today);
+  if (decision != null && !hoy) throw new Error("No sé qué día es hoy");
+  const actual = retosGuardados(state);
+  return revisa({
+    retos: actual.retos,
+    espera: actual.espera.map((row) => (row.id === id
+      ? { ...row, decision: decision ?? null, decidido: decision == null ? null : hoy }
+      : row)),
+  });
+}

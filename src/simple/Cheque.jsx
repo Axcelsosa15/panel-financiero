@@ -6,6 +6,8 @@ import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
 import { savedScenario, useSharedScenario } from "../paycheckScenario";
 import { toSimpleHref } from "./links.js";
+import Senales from "./Senales";
+import { senalesCheque } from "./senales.js";
 import "../paycheck.css";
 
 /**
@@ -147,6 +149,8 @@ export default function Cheque({ state, save }) {
           <span>En 30 días podrías quedar {usd(-plan.margin30)} por debajo del saldo protegido. Primer cruce el {fecha(plan.horizons[1].gap)}.</span>
         </div>
       )}
+
+      <Senales title="Antes del cobro" signals={senalesCheque(state)} here="#/plan/cheque" />
 
       <section className="s-card" aria-label="Plan semanal">
         <div className="s-card-head">

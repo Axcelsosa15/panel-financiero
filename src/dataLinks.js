@@ -66,6 +66,9 @@ export function buildDataLinks(route, state) {
     push("equity", "#/equity", "Capital");
   }
   if (onCuentas || onProximos || onCheque || onResumen) push("mapa-financiero", "#/mapa-financiero", "Mapa financiero", "Calendario y conexiones");
+  // Panorama ↔ Patrones (mapa de pestañas): el hábito de Panorama se explica
+  // con tu diario en Hoy › Patrones. Abre el marco, como el enlace «Hoy» del menú.
+  if (onResumen) push("patrones", "#/hoy/patrones", "Patrones", "Lo que se repite en tu diario");
 
   if (path === "/etapas") {
     push("cheque", "#/cheque", "Cheque", "Revisión semanal");

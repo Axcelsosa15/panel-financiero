@@ -1,7 +1,8 @@
 /**
  * Mapa del modo simple (fase 1 del plan en docs/plan-rediseno.md).
  *
- * Cinco flujos con pestañas. Cada flujo abre siempre en su primera pestaña,
+ * Seis flujos con pestañas (mapa de pestañas, 18 dic: Plan se parte en
+ * Presupuesto y Deudas). Cada flujo abre siempre en su primera pestaña,
  * así nunca hay que escoger para empezar. Herramientas también: Panorama,
  * Simulador, Etapas, Categorías, Ajustes y Guía se abren DENTRO del marco,
  * no expulsan al panel completo (ese sigue en sus rutas viejas).

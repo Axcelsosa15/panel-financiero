@@ -3,6 +3,8 @@ import { api } from "../api";
 import GastoRapido from "./GastoRapido";
 import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
+import Senales from "./Senales";
+import { senalesHoy } from "./senales.js";
 import {
   activeLedger,
   categoryBars,
@@ -97,6 +99,8 @@ function Resumen({ state, save }) {
           </div>
         </section>
       )}
+
+      <Senales title="De otras pestañas" signals={senalesHoy(state)} here="#/hoy" />
 
       <section className="s-card" aria-labelledby="s-today-title">
         <header className="s-card-head">
