@@ -699,13 +699,14 @@
   .s-subtabs a { flex: 0 0 auto; }
   .s-legacy { padding: 10px; border-radius: 12px; }
   /* Hoy · Presupuesto · [+] · Deudas · Metas · Más (mapa de pestañas, 18 dic).
-     Columnas «minmax(0, 1fr)» para que «Presupuesto» no empuje a las demás
-     en un teléfono de 360 px: la palabra se encoge antes que la barra. */
+     «Presupuesto» mide unos 84 px; su columna (1.6fr) le da 94 px en un
+     teléfono de 390 px y 86 px en uno de 360, sin achicar la letra por debajo
+     de 11 px. Las demás palabras caben de sobra en 1fr. */
   .s-flows-bottom {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 56px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
-    padding-left: 6px;
-    padding-right: 6px;
-    column-gap: 2px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 52px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    padding-left: 4px;
+    padding-right: 4px;
+    column-gap: 0;
   }
   .s-flows-bottom a { font-size: 0.74rem; min-width: 0; }
   .s-flows-bottom .s-flow-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

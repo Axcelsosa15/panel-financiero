@@ -417,6 +417,15 @@ try {
     assert.deepEqual(ordered, ["Hoy", "Presupuesto", "+", "Deudas", "Metas", "Más"], "orden de la barra de abajo");
     const width = await m.evaluate(() => document.documentElement.clientWidth);
     for (const item of items) assert.ok(item.left >= 0 && item.right <= width + 0.5, `«${item.text}» se sale de la barra de abajo`);
+    // Ninguna palabra de la barra se corta, ni en 390 px ni en un teléfono de 360 px.
+    for (const size of [390, 360]) {
+      await m.setViewportSize({ width: size, height: 800 });
+      const cut = await bar.locator(".s-flow-label").evaluateAll((nodes) => nodes
+        .filter((node) => node.scrollWidth > node.clientWidth + 1)
+        .map((node) => `${node.innerText} ${node.clientWidth}/${node.scrollWidth}px`));
+      assert.deepEqual(cut, [], `barra de abajo a ${size} px: palabras cortadas`);
+    }
+    await m.setViewportSize({ width: 390, height: 844 });
   }
   await m.screenshot({ path: "qa-screenshots/42-simple-hoy-mobile.png", fullPage: true });
   await m.goto(`${base}/herramientas/ajustes`);
