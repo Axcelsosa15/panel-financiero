@@ -214,6 +214,22 @@ begin
   if (select sum(recorded_amount) from public.panel_weekly_activity) <> 25 then raise exception 'malformed key applied'; end if;
   if (select count(*) from public.panel_excluded_transactions) <> 0 then raise exception 'malformed key listed'; end if;
 
+  -- Malformed IDs, scalar keys, invalid timestamps and noncanonical key
+  -- serialization must fail open, even if the rest of the evidence matches.
+  m := jsonb_set(base,'{settings,reconciliationReviews}',jsonb_set(ex,'{11111111-1111-4111-8111-111111111111,ids}','["oops",2]'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select sum(recorded_amount) from public.panel_weekly_activity) <> 25 then raise exception 'malformed IDs applied'; end if;
+  m := jsonb_set(base,'{settings,reconciliationReviews}',jsonb_set(ex,'{11111111-1111-4111-8111-111111111111,key}','"17"'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select sum(recorded_amount) from public.panel_weekly_activity) <> 25 then raise exception 'scalar key applied'; end if;
+  m := jsonb_set(base,'{settings,reconciliationReviews}',jsonb_set(ex,'{11111111-1111-4111-8111-111111111111,at}','"2026-99-99T20:00:00.000Z"'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select sum(recorded_amount) from public.panel_weekly_activity) <> 25 then raise exception 'invalid timestamp applied'; end if;
+  m := jsonb_set(base,'{settings,reconciliationReviews}',jsonb_set(ex,'{11111111-1111-4111-8111-111111111111,key}',to_jsonb(' ' || pair)));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select sum(recorded_amount) from public.panel_weekly_activity) <> 25 then raise exception 'noncanonical key applied'; end if;
+  if (select count(*) from public.panel_transactions) <> 3 then raise exception 'malformed event removed records'; end if;
+
   -- Another owner never sees these exclusions.
   perform set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
   if (select count(*) from public.panel_excluded_transactions) <> 0 then raise exception 'Cross-user exclusions'; end if;
@@ -228,3 +244,4 @@ begin
 end $$;
 rollback;
 select 'PASS: cloud CAS, legacy compatibility, validation, RLS, restore, projections, quality, retention, duplicate exclusions' as result;
+

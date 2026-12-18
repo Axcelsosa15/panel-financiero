@@ -195,10 +195,58 @@ $$;
 -- A positive safe integer id, or null.
 create function panel_read.safe_id(p jsonb) returns numeric
 language sql immutable parallel safe set search_path = '' as $$
-  select case when jsonb_typeof(p) = 'number'
-    and (p #>> '{}')::numeric between 1 and 9007199254740991
-    and trunc((p #>> '{}')::numeric) = (p #>> '{}')::numeric
-    then (p #>> '{}')::numeric end
+  select case when jsonb_typeof(p) = 'number' then
+    case when (p #>> '{}')::numeric between 1 and 9007199254740991
+      and trunc((p #>> '{}')::numeric) = (p #>> '{}')::numeric
+      then (p #>> '{}')::numeric end
+    end
+$$;
+
+-- App-generated events use ISO timestamps. Invalid dates or ambiguous imported
+-- timestamps fail open: they cannot hide a financial movement.
+create function panel_read.valid_event_time(p text) returns boolean
+language plpgsql immutable parallel safe set search_path = '' as $$
+begin
+  if p is null or p !~ '^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2}))?$' then
+    return false;
+  end if;
+  if char_length(p)=10 then
+    perform p::date;
+  else
+    perform p::timestamptz;
+  end if;
+  return true;
+exception when others then
+  return false;
+end;
+$$;
+
+-- Exact compact evidence for the scalar arrays emitted by JSON.stringify.
+-- If an imported key contains non-scalar fields or cannot be matched exactly,
+-- leave both records visible rather than guessing which one to hide.
+create function panel_read.compact_pair_key(p jsonb) returns text
+language sql immutable parallel safe set search_path = '' as $$
+with pair as (
+  select row_data, row_pos
+  from jsonb_array_elements(case when jsonb_typeof(p)='array' then p else '[]'::jsonb end)
+    with ordinality r(row_data,row_pos)
+),
+fields as (
+  select row_pos, field, field_pos
+  from pair cross join lateral jsonb_array_elements(
+    case when jsonb_typeof(row_data)='array' then row_data else '[]'::jsonb end
+  ) with ordinality f(field,field_pos)
+),
+packed as (
+  select row_pos, '[' || string_agg(
+    case when jsonb_typeof(field)='number' then trim_scale((field #>> '{}')::numeric)::text
+      else field::text end, ',' order by field_pos) || ']' as row_text
+  from fields group by row_pos
+  having count(*)=13 and bool_and(jsonb_typeof(field) not in ('array','object'))
+)
+select case when count(*)=2 and (select count(*) from pair)=2
+  then '[' || string_agg(row_text,',' order by row_pos) || ']' end
+from packed
 $$;
 
 -- Mirrors evidence() in server/reconciliationReviews.js: if any of these
@@ -238,7 +286,7 @@ with ev as (
   where e.key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     and jsonb_typeof(e.value) = 'object'
     and jsonb_typeof(e.value->'at') = 'string'
-    and (e.value->>'at') ~ '^\d{4}-\d{2}-\d{2}'
+    and panel_read.valid_event_time(e.value->>'at')
 ),
 reopens as (
   select v->'targets' as targets from ev
@@ -267,7 +315,8 @@ decisions as (
 valid_decisions as (
   select * from decisions d
   where d.id0 is not null and d.id1 is not null and d.id0 < d.id1
-    and jsonb_typeof(d.k) = 'array' and jsonb_array_length(d.k) = 2
+    and (case when jsonb_typeof(d.k)='array' then jsonb_array_length(d.k) end) = 2
+    and d.key_text = panel_read.compact_pair_key(d.k)
     and jsonb_typeof(d.k->0) = 'array' and jsonb_typeof(d.k->1) = 'array'
     and (case when jsonb_typeof(d.k->0) = 'array' then jsonb_array_length(d.k->0) end) = 13
     and (case when jsonb_typeof(d.k->1) = 'array' then jsonb_array_length(d.k->1) end) = 13
@@ -439,3 +488,4 @@ revoke all on public.panel_records, public.panel_transactions, public.panel_week
   public.panel_data_issues, public.panel_excluded_transactions from public, anon, authenticated;
 grant select on public.panel_records, public.panel_transactions, public.panel_weekly_activity,
   public.panel_data_issues, public.panel_excluded_transactions to authenticated;
+
