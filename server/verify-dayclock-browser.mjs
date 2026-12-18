@@ -60,7 +60,7 @@ try {
   const eyebrow = p.locator(".s-page-head .s-eyebrow");
   assert.match(await text(eyebrow), /viernes 18 de diciembre/, "antes de medianoche el panel dice viernes 18");
   assert.match(await text(clock), /11:59:\d\d PM/, "el reloj muestra la hora");
-  assert.match(await text(clock), /Cierre en 0:00:\d\d/, "cuenta regresiva a las 12:00 AM");
+  assert.match(await text(clock), /Cierre en \d\ds/, "cuenta regresiva a las 12:00 AM");
   assert.match(await clock.getAttribute("aria-label"), /para el cierre del día/, "lector de pantalla");
 
   // El reloj cabe en la barra del iPhone, junto a la «P.», sin dar otra fila.
@@ -83,7 +83,7 @@ try {
   await notice.filter({ hasText: "sábado 19 de diciembre" }).waitFor();
   assert.match(await text(eyebrow), /sábado 19 de diciembre/, "después de medianoche la fecha de arriba cambió sola");
   assert.match(await text(clock), /12:00:\d\d AM/);
-  assert.match(await text(clock), /Cierre en 23:59:\d\d/, "la cuenta empieza el día nuevo");
+  assert.match(await text(clock), /Cierre en 23h 59m \d\ds/, "la cuenta empieza el día nuevo");
   assert.equal(await p.locator(".s-sheet").count(), 0, "el formulario con la fecha vieja se cerró");
   await p.getByRole("button", { name: "Gasto rápido" }).last().click();
   await sheetDate.waitFor();
@@ -107,7 +107,7 @@ try {
   const today = d.locator(".shell-today");
   assert.match(await text(today), /Hoy 18\/12\/2026/);
   assert.match(await text(deskClock), /10:00:\d\d PM/);
-  assert.match(await text(deskClock), /Cierre en 1:59:\d\d|Cierre en 2:00:00/);
+  assert.match(await text(deskClock), /Cierre en 1h 59m \d\ds|Cierre en 2h 00m 00s/);
   await d.locator(".shell-context").screenshot({ path: "qa-screenshots/72-reloj-escritorio.png" });
 
   // La hora salta (pantalla apagada toda la noche) y la app vuelve a primer plano.
@@ -117,10 +117,30 @@ try {
   assert.match(await text(today), /Hoy 19\/12\/2026/, "el panel completo también pasó al día nuevo");
   await d.clock.runFor(2_000);
   assert.match(await text(deskClock), /7:00:\d\d AM/);
-  assert.match(await text(deskClock), /Cierre en 1[67]:\d\d:\d\d/);
+  assert.match(await text(deskClock), /Cierre en 1[67]h \d\dm \d\ds/);
   await noOverflow(d, "escritorio");
   assert.deepEqual(desk.errors, []);
   await desk.context.close();
+
+  // 3) iPhone, panel completo: la línea de «Hoy» va en una fila y la cuenta
+  // se lee como duración («2h 00m»), nunca como una hora sin AM/PM.
+  const classic = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, ny("2026-12-18T22:00:00"));
+  const c = classic.page;
+  await c.goto(`${base}/mapa-financiero`);
+  const line = c.locator(".shell-top .shell-today");
+  await line.waitFor();
+  const visible = (await line.innerText()).replace(/\s+/g, " ").trim();
+  assert.match(visible, /^Hoy 18\/12 · (2h 00m|1h 59m)$/, `línea de Hoy en el teléfono: «${visible}»`);
+  assert.ok(!/\d:\d\d(?!\s?[AP]M)/.test(visible), `una hora sin AM/PM en «${visible}»`);
+  const rows = await c.evaluate(() => {
+    const ctx = document.querySelector(".shell-top .shell-context");
+    const lineHeight = parseFloat(getComputedStyle(ctx).lineHeight) || 18;
+    return Math.round(ctx.getBoundingClientRect().height / lineHeight);
+  });
+  assert.equal(rows, 1, "la línea de contexto del panel completo cabe en una fila");
+  await c.locator(".shell-top").screenshot({ path: "qa-screenshots/73-reloj-iphone-completo.png" });
+  assert.deepEqual(classic.errors, []);
+  await classic.context.close();
 
   console.log("verify-dayclock-browser: ok");
 } finally {

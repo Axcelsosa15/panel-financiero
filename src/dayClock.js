@@ -24,13 +24,27 @@ export function msToMidnight(now = new Date()) {
   return Math.max(1, nextMidnight(now) - now);
 }
 
-/** «3:07:42» (horas:minutos:segundos). Redondea hacia arriba para no marcar 0:00:00 antes de tiempo. */
-export function countdownText(ms) {
+/**
+ * Partes de la cuenta regresiva, como duración y no como hora: «3h 07m» y
+ * aparte « 42s». Una duración escrita «3:07:42» se lee como una hora sin AM/PM,
+ * y en el panel todas las horas van en 12 horas. Redondea hacia arriba para no
+ * marcar 0 antes de tiempo. En el último minuto solo hay segundos («45s»).
+ */
+export function countdownParts(ms) {
   const total = Math.max(0, Math.ceil(ms / 1000));
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
-  return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  const ss = `${String(s).padStart(2, "0")}s`;
+  if (h) return { main: `${h}h ${String(m).padStart(2, "0")}m`, seconds: ` ${ss}` };
+  if (m) return { main: `${m}m`, seconds: ` ${ss}` };
+  return { main: `${s}s`, seconds: "" };
+}
+
+/** «3h 07m 42s», «17m 05s» o «45s». */
+export function countdownText(ms) {
+  const { main, seconds } = countdownParts(ms);
+  return main + seconds;
 }
 
 /** Igual que countdownText pero en palabras, para lectores de pantalla: «3 h 7 min». */
