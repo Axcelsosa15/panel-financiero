@@ -3,6 +3,7 @@
  * via clientStore (gasto fijo) and debt patches affect the calendar.
  * Loads the golden workbook fixture (not Pages empty first-run).
  */
+import "./verify-proximos-detalle.js";
 import { clientApi, seedToModel } from "../src/clientStore.js";
 import golden from "./seed-data.json" with { type: "json" };
 

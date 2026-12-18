@@ -1,0 +1,7 @@
+/* Próximos: enlaces y siguiente pago */
+.proximos-tower .proximos-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+.proximos-tower .pf-tools button.ghost { min-height: 32px; }

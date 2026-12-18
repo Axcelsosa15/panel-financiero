@@ -5,10 +5,12 @@ import { useState } from "react";
 import { api } from "../api";
 import { fecha, money, statusIsOk, statusText, cuenta } from "../format";
 import { Edit } from "../ui";
+import { PAID, filterCounts, filterRows, nextPayment, whenLabel } from "../proximosStats";
+import "./proximos.css";
 
 export default function Proximos({ state, save, onPayment }) {
   const upcoming = state.upcoming;
-  const paid = upcoming.rows.filter((row) => row.status === "Pagado ✓").length;
+  const paid = upcoming.rows.filter((row) => row.status === PAID).length;
   const pending = upcoming.rows.length - paid;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
@@ -21,16 +23,12 @@ export default function Proximos({ state, save, onPayment }) {
   ];
   const [key, setKey] = useState("");
   const selected = sources.find((x) => x.source + x.item.id === key);
-  const rows = upcoming.rows.filter(
-    (row) =>
-      row.name.toLowerCase().includes(query.trim().toLowerCase()) &&
-      (filter === "all" ||
-        filter === row.source ||
-        (filter === "paid" && row.status === "Pagado ✓") ||
-        (filter === "pending" && row.status !== "Pagado ✓") ||
-        (filter === "late" && (row.days < 0 || row.contractualLate))),
-  );
-  const lateCount = upcoming.rows.filter((row) => (row.days < 0 || row.contractualLate) && row.status !== "Pagado ✓").length;
+  const rows = filterRows(upcoming.rows, query, filter);
+  const counts = filterCounts(upcoming.rows);
+  const lateCount = counts.late;
+  const next = nextPayment(upcoming.rows);
+  const filtersOn = query.trim() !== "" || filter !== "all";
+  const windowDays = state.settings.windowDays || 30;
   if (sort === "amount") rows.sort((a, b) => b.remaining - a.remaining);
   if (sort === "name") rows.sort((a, b) => a.name.localeCompare(b.name, "es"));
 
@@ -48,7 +46,7 @@ export default function Proximos({ state, save, onPayment }) {
 
       <div className="month-row herramientas-controls">
         <label className="herramientas-field">
-          <span className="muted">Ventana (días)</span>
+          <span className="muted">Mostrar los próximos (días)</span>
           <Edit
             kind="number"
             label="Ventana en días"
@@ -91,6 +89,13 @@ export default function Proximos({ state, save, onPayment }) {
                 {cuenta(upcoming.rows.length, "vencimiento", "vencimientos")}
               </div>
             </article>
+            <article className={`ops-cell ${next && next.days < 0 ? "ops-warn" : ""}`}>
+              <div className="ops-label">Siguiente pago</div>
+              <div className="ops-value ops-value-sm">{next ? next.name : "Nada pendiente"}</div>
+              <div className="ops-meta">
+                {next ? `${money(next.remaining)} · ${whenLabel(next.days).toLowerCase()} (${fecha(next.date)})` : `Nada por pagar en ${windowDays} días`}
+              </div>
+            </article>
             <article
               className={`ops-cell ${pending ? "ops-caution" : "ops-good"}`}
             >
@@ -120,16 +125,17 @@ export default function Proximos({ state, save, onPayment }) {
               <option value="">Elegir deuda o gasto existente</option>
               {sources.map(({ item, source }) => (
                 <option key={source + item.id} value={source + item.id}>
-                  {item.name} · {source} {item.week ? " · S" + item.week : ""}{" "}
-                  {item.plan ? " · " + item.plan.parts.length + " cuotas" : ""}
+                  {item.name} · {source === "deuda" ? "deuda" : "gasto fijo"}
+                  {item.week ? ` · semana ${item.week}` : ""}
+                  {item.plan ? ` · ${cuenta(item.plan.parts.length, "cuota", "cuotas")}` : ""}
                 </option>
               ))}
             </select>
             {selected && (
               <PlanButton {...selected} today={state.today} save={save} />
             )}
-            <a href="#/deudas">Pasivos</a>
-            <a href="#/presupuesto">Presupuesto</a>
+            <a className="proximos-link" href="#/deudas">Pasivos</a>
+            <a className="proximos-link" href="#/presupuesto">Presupuesto</a>
           </div>
         </WorkspacePanel>
         <WorkspacePanel id="calendar" label="Calendario" minSpan={6}>
@@ -149,12 +155,12 @@ export default function Proximos({ state, save, onPayment }) {
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
-              <option value="all">Todos</option>
-              <option value="pending">Pendientes</option>
-              <option value="late">Vencidos</option>
-              <option value="paid">Pagados</option>
-              <option value="deuda">Deudas</option>
-              <option value="fijo">Gastos fijos</option>
+              <option value="all">Todos ({counts.all})</option>
+              <option value="pending">Pendientes ({counts.pending})</option>
+              <option value="late">Vencidos sin pagar ({counts.late})</option>
+              <option value="paid">Pagados ({counts.paid})</option>
+              <option value="deuda">Deudas ({counts.deuda})</option>
+              <option value="fijo">Gastos fijos ({counts.fijo})</option>
             </select>
             <select
               className="edit"
@@ -166,11 +172,16 @@ export default function Proximos({ state, save, onPayment }) {
               <option value="amount">Mayor saldo</option>
               <option value="name">Concepto A–Z</option>
             </select>
-            <strong>
-              {rows.length} visibles ·{" "}
+            <strong role="status">
+              {cuenta(rows.length, "visible", "visibles")} ·{" "}
               {money(rows.reduce((sum, r) => sum + (r.remaining || 0), 0))} por
               pagar
             </strong>
+            {filtersOn ? (
+              <button type="button" className="ghost" onClick={() => { setQuery(""); setFilter("all"); }}>
+                Quitar filtros
+              </button>
+            ) : null}
           </div>
           <div className="table-wrap table-cards">
             <table>
@@ -188,8 +199,9 @@ export default function Proximos({ state, save, onPayment }) {
                 {!rows.length && (
                   <tr>
                     <td colSpan={6}>
-                      Sin resultados. Revisa los filtros o amplía la ventana de
-                      días.
+                      {upcoming.rows.length
+                        ? "Ningún pago coincide con la búsqueda o el filtro."
+                        : `No tienes pagos en los próximos ${windowDays} días. Para ver más adelante, sube el número de días arriba.`}
                     </td>
                   </tr>
                 )}
@@ -208,12 +220,8 @@ export default function Proximos({ state, save, onPayment }) {
                     <tr key={row.key}>
                       <td data-label="Fecha">
                         {fecha(row.date)}
-                        <small className="pf-note">
-                          {row.days < 0
-                            ? "Vencido"
-                            : row.days === 0
-                              ? "Hoy"
-                              : "En " + row.days + " días"}
+                        <small className={row.days < 0 && row.status !== PAID ? "pf-note warn-text" : "pf-note"}>
+                          {whenLabel(row.days)}
                         </small>
                         {row.contractualDate && row.contractualDate!==row.date && <small className="pf-note">Contractual {fecha(row.contractualDate)}{row.contractualLate?" · vencido":""}</small>}
                       </td>
@@ -243,7 +251,7 @@ export default function Proximos({ state, save, onPayment }) {
                       <td data-label="Acciones">
                         <div className="pf-tools">
                           {firstPending === row && (
-                            <button onClick={() => onPayment(row)}>
+                            <button type="button" onClick={() => onPayment(row)} aria-label={`Registrar pago de ${row.name}`}>
                               Registrar
                             </button>
                           )}
