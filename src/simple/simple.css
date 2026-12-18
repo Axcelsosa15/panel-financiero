@@ -1486,3 +1486,16 @@
 .s-rm-main { font-weight: 700; }
 .s-resumen-metas .s-list-main .s-bar { margin-top: 6px; }
 .s-rm-deuda { margin: 0; }
+
+/* Conexiones de solo lectura (src/simple/senales.js, mapa de pestañas 18 dic). */
+.s-senales .s-list > li { align-items: flex-start; }
+.s-senal-dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--s-good); }
+.s-senal.is-caution .s-senal-dot { background: var(--s-warn); }
+.s-senal.is-warn .s-senal-dot { background: var(--s-bad); }
+.s-senal-value { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-senal.is-warn .s-senal-value { color: var(--s-bad); }
+.s-senal-go { flex: none; text-decoration: none; padding: 0 4px; }
+.s-senal-items { list-style: none; margin: 4px 0 0; padding: 0; color: var(--s-muted); font-size: .86rem; }
+.s-senal-items li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-senal-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; font-size: .86rem; }
+.s-list-main small { white-space: normal; }

@@ -1,6 +1,8 @@
 import { hrefOf } from "./routes.js";
 import { money, shortDate } from "./simpleModel.js";
 import { FONDO_SEMANAS, resumenMetas } from "./metasResumen.js";
+import Senales from "./Senales";
+import { senalesMetas } from "./senales.js";
 
 /**
  * Metas › Resumen de metas. Solo muestra y enlaza: cada tarjeta lleva a la
@@ -33,6 +35,8 @@ export default function ResumenMetas({ state }) {
           <small>{metas.count ? `Faltan ${money(metas.totalMissing)}` : "Se crean en Capital"}</small>
         </div>
       </div>
+
+      <Senales title="Cómo vas" signals={senalesMetas(state)} here="#/metas/resumen" />
 
       <section className="s-card" aria-labelledby="s-rm-etapa">
         <header className="s-card-head">

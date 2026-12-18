@@ -83,6 +83,29 @@ Axcel aprobó el mapa de pestañas (Claude Doc «Mapa de pestañas · panel-fina
 - **Barra de abajo:** Hoy · Presupuesto · [+] · Deudas · Metas · Más.
 - **Pruebas nuevas:** `verify-mapa-pestanas.js` (nada se perdió), `verify-resumen-metas.js` (estados vacíos y con basura), `verify-pendientes-conteo.js` (un gasto sin categoría cuenta una sola vez: en el mes desde que se anota, en la barra de su categoría solo al clasificarlo en Pendientes).
 
+### Conexiones de solo lectura (18 dic)
+
+Siguen la sección «Conexiones entre pestañas» del mapa: cada dato se escribe en un solo lugar y las demás pestañas solo lo leen. Viven en `src/simple/senales.js` (funciones puras, sin React) y se pintan con `src/simple/Senales.jsx`.
+
+| Señal | Lee de | Se ve en |
+|---|---|---|
+| Ritmo del presupuesto (`budgetPace`) | Libro y límites | Hoy › Resumen |
+| Presión antes del cobro (`paydayPressure`) | Cuentas y Próximos | Hoy › Resumen y Cheque |
+| Deuda atrasada (nueva) | Pasivos | Hoy › Resumen |
+| Vence esta semana (nueva) | Próximos y gastos fijos, de hoy a 7 días | Hoy › Resumen |
+| Etapa actual | Etapas | Hoy › Resumen (y Resumen de metas) |
+| Avance en la deuda, Colchón | Pasivos, Cuentas | Resumen de metas |
+| Racha de flujo (`positiveFlowStreak`) | Anual | Resumen de metas |
+| Pagos de fondeo (solo «Pagada») | Fondeo | Resumen de metas, con enlaces a Balance, Capital y Anual |
+| Liquidez 14 días (`buildLiquidityTimeline`) | Cuentas, Próximos y planes | Cheque |
+| Costo de evaluaciones (nueva) | Fondeo, por fecha de compra | Presupuesto, solo si compraste alguna este mes |
+
+- **Protección:** cada señal corre dentro de `seguro()` (si lanza, se esconde) y pasa por `normaliza()` (textos, nivel conocido y un enlace a una pestaña que existe). Ninguna escribe ni cambia un total.
+- **Doble conteo de evaluaciones:** el costo sale de Fondeo y nunca se suma al presupuesto. Si la cuota también está anotada en el libro (mismo monto, a 3 días o menos, con el nombre de la firma o una palabra de fondeo), la señal lo dice para que no la anotes otra vez.
+- **Regla 6:** Varios gastos ahora pide la misma confirmación de doble conteo (`confirmLedgerName`) que Anotar, el botón + y Mes.
+- **Prueba:** `server/verify-senales.js` (estado real, números conocidos, 12 estados con basura, que nada escriba y que las pestañas las pinten).
+- **Sin construir todavía:** Patrón a reto, Hábito y Patrones dependen de las pestañas Patrones y Retos (fase 4). El historial de cambios junto a Pasivos se queda en Ajustes por ahora.
+
 ## Fase 0: antes de tocar nada (sin código)
 
 1. **Decidir los PRs 34, 81 y 84.** Chocan con #86 en `App.jsx`, `clientStore.js`, `db.js`, `finance.js`, `index.js`, `package.json`.
