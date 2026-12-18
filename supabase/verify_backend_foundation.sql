@@ -243,5 +243,99 @@ begin
   end if;
 end $$;
 rollback;
-select 'PASS: cloud CAS, legacy compatibility, validation, RLS, restore, projections, quality, retention, duplicate exclusions' as result;
+-- Pairs marked "son distintos" in Conciliación stop being flagged as possible
+-- duplicates, exactly like reconciliationFindings() moves them to reviewedPairs.
+-- Keys are what pairKey() in server/reconciliationReviews.js produces.
+begin;
+insert into auth.users(id) values ('60000000-0000-0000-0000-000000000006');
+do $$
+declare
+  owner uuid := '60000000-0000-0000-0000-000000000006';
+  pair text := '[[1,1,3,"deuda","Debt","2026-12-17",10,1,null,null,null,false,null],[2,1,3,"deuda","Debt","2026-12-17",10,1,null,null,null,false,null]]';
+  base jsonb := '{
+    "household":{"id":1,"name":"Synthetic"},"settings":{},
+    "categories":[],"debts":[],"budgetLines":[],"months":[{"id":1}],
+    "accounts":[{"id":1,"name":"Test bank"}],"manualPayments":[],
+    "txns":[
+      {"id":1,"monthId":1,"week":3,"section":"deuda","name":"Debt","amount":10,"date":"2026-12-17","accountId":1},
+      {"id":2,"monthId":1,"week":3,"section":"deuda","name":"Debt","amount":10,"date":"2026-12-17","accountId":1},
+      {"id":3,"monthId":1,"week":3,"section":"variable","name":"Other","amount":5,"date":"2026-12-17","accountId":1}
+    ],
+    "plans":[],"journal":[]
+  }';
+  distinct_event jsonb;
+  m jsonb;
+  rev bigint := 0;
+  flagged text[];
+begin
+  distinct_event := jsonb_build_object('44444444-4444-4444-8444-444444444444', jsonb_build_object(
+    'action','distinct','ids',jsonb_build_array(1,2),'key',pair,'at','2026-12-17T20:00:00.000Z'));
+  perform set_config('request.jwt.claim.sub',owner::text,true);
+  set local role authenticated;
+
+  -- Marked distinct: no longer a possible duplicate, and both still count.
+  m := jsonb_set(base,'{settings,reconciliationReviews}',distinct_event);
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if exists (select 1 from public.panel_data_issues where code='possible_duplicate') then raise exception 'distinct pair still flagged'; end if;
+  if (select sum(recorded_amount) from public.panel_weekly_activity) <> 25 then raise exception 'distinct pair changed totals'; end if;
+  if exists (select 1 from public.panel_transactions where is_excluded_duplicate) then raise exception 'distinct pair excluded a row'; end if;
+
+  -- Reopened: flagged again.
+  m := jsonb_set(m,'{settings,reconciliationReviews,55555555-5555-4555-8555-555555555555}',
+    '{"action":"reopen","targets":["44444444-4444-4444-8444-444444444444"],"at":"2026-12-17T21:00:00.000Z"}');
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select count(*) from public.panel_data_issues where code='possible_duplicate') <> 2 then raise exception 'reopened pair not flagged'; end if;
+
+  -- Stale evidence: a row changed after the decision, so it is flagged again.
+  m := jsonb_set(jsonb_set(base,'{settings,reconciliationReviews}',distinct_event),'{txns,1,notes}','"edited later"');
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select count(*) from public.panel_data_issues where code='possible_duplicate') <> 2 then raise exception 'stale distinct applied'; end if;
+
+  -- Conflict with an exclusion of the same pair: both count and both are flagged.
+  m := jsonb_set(jsonb_set(base,'{settings,reconciliationReviews}',distinct_event),
+    '{settings,reconciliationReviews,66666666-6666-4666-8666-666666666666}',
+    jsonb_build_object('action','exclude','ids',jsonb_build_array(1,2),'key',pair,'at','2026-12-17T22:00:00.000Z',
+      'keepId',1,'excludeId',2,'reason','Same charge imported twice'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select count(*) from public.panel_data_issues where code='possible_duplicate') <> 2 then raise exception 'conflicting distinct applied'; end if;
+  if (select sum(recorded_amount) from public.panel_weekly_activity) <> 25 then raise exception 'conflict changed totals'; end if;
+
+  -- A third copy: dismissing 1/2 never hides 1/4 or 2/4.
+  m := jsonb_set(jsonb_set(base,'{settings,reconciliationReviews}',distinct_event),'{txns,3}',
+    '{"id":4,"monthId":1,"week":3,"section":"deuda","name":"Debt","amount":10,"date":"2026-12-17","accountId":1}');
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  select array_agg(record_id order by record_id) into flagged from public.panel_data_issues where code='possible_duplicate';
+  if flagged is distinct from array['1','2','4'] then raise exception 'third copy: %',flagged; end if;
+  -- With 1/4 also marked distinct, only 2/4 remains open.
+  m := jsonb_set(m,'{settings,reconciliationReviews,77777777-7777-4777-8777-777777777777}',
+    jsonb_build_object('action','distinct','ids',jsonb_build_array(1,4),'at','2026-12-17T22:30:00.000Z',
+      'key','[[1,1,3,"deuda","Debt","2026-12-17",10,1,null,null,null,false,null],[4,1,3,"deuda","Debt","2026-12-17",10,1,null,null,null,false,null]]'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  select array_agg(record_id order by record_id) into flagged from public.panel_data_issues where code='possible_duplicate';
+  if flagged is distinct from array['2','4'] then raise exception 'partial review: %',flagged; end if;
+
+  -- Malformed or noncanonical keys fail open: the pair stays flagged.
+  m := jsonb_set(base,'{settings,reconciliationReviews}',jsonb_set(distinct_event,'{44444444-4444-4444-8444-444444444444,key}','"[[1,"'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select count(*) from public.panel_data_issues where code='possible_duplicate') <> 2 then raise exception 'malformed distinct applied'; end if;
+  m := jsonb_set(base,'{settings,reconciliationReviews}',jsonb_set(distinct_event,'{44444444-4444-4444-8444-444444444444,key}',to_jsonb(' ' || pair)));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if (select count(*) from public.panel_data_issues where code='possible_duplicate') <> 2 then raise exception 'noncanonical distinct applied'; end if;
+
+  -- Another owner's decisions never hide this owner's candidates, and vice versa.
+  m := jsonb_set(base,'{settings,reconciliationReviews}',distinct_event);
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  perform set_config('request.jwt.claim.sub','10000000-0000-0000-0000-000000000001',true);
+  if exists (select 1 from public.panel_data_issues) then raise exception 'Cross-user issues'; end if;
+  reset role;
+
+  if has_function_privilege('anon','panel_read.reconciliation_reviewed_pairs(jsonb)','EXECUTE')
+    or has_function_privilege('anon','panel_read.reconciliation_decisions(jsonb)','EXECUTE')
+    or not has_table_privilege('authenticated','public.panel_data_issues','SELECT')
+    or has_table_privilege('anon','public.panel_data_issues','SELECT') then
+    raise exception 'Unsafe reviewed-pair privileges';
+  end if;
+end $$;
+rollback;
+select 'PASS: cloud CAS, legacy compatibility, validation, RLS, restore, projections, quality, retention, duplicate exclusions, reviewed pairs' as result;
 
