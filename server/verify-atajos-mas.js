@@ -1,0 +1,29 @@
+/**
+ * Atajos de «Más» (arquitectura de información, cambio F, 19 dic 2026).
+ * Cada atajo abre una pantalla que existe, dentro del diseño nuevo, y «Más»
+ * los pinta arriba sin quitar Patrimonio ni Herramientas.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { ATAJOS } from "../src/simple/atajos.js";
+import { isSimpleRoute, simpleRoute } from "../src/simple/routes.js";
+
+const ok = (msg) => console.log("ok ", msg);
+
+assert.deepEqual(ATAJOS.map((a) => a.id), ["liquidez", "fondo", "datos"]);
+for (const atajo of ATAJOS) {
+  assert.ok(atajo.path, `«${atajo.label}» no tiene ruta`);
+  assert.ok(isSimpleRoute(atajo.path), `«${atajo.label}» saca del diseño nuevo (${atajo.path})`);
+  assert.ok(simpleRoute(atajo.path), `«${atajo.label}» no abre ninguna pestaña`);
+}
+assert.equal(ATAJOS.find((a) => a.id === "liquidez").path, "/patrimonio/mapa-financiero");
+assert.equal(ATAJOS.find((a) => a.id === "fondo").path, "/metas/resumen");
+assert.equal(ATAJOS.find((a) => a.id === "datos").path, "/herramientas/guia");
+ok("los 3 atajos abren su pantalla de siempre dentro del marco");
+
+const mas = readFileSync(new URL("../src/simple/Mas.jsx", import.meta.url), "utf8");
+assert.ok(mas.indexOf("ATAJOS.") < mas.indexOf("IN_MAS.map"), "los atajos van arriba de Patrimonio y Herramientas");
+assert.match(mas, /IN_MAS\.map/, "Más sigue listando Patrimonio y Herramientas");
+ok("Más pinta los atajos arriba y conserva sus listas");
+
+console.log("PASS atajos-mas");

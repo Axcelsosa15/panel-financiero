@@ -305,6 +305,11 @@ try {
   await p.waitForFunction(() => window.location.hash === "#/herramientas/simulador");
   await p.getByRole("heading", { name: "Herramientas", exact: true, level: 1 }).waitFor();
   await p.screenshot({ path: "qa-screenshots/44-simple-herramientas.png", fullPage: true });
+  // Atajos de «Más» (cambio F): Liquidez diaria abre el Mapa financiero dentro del marco.
+  await p.goto(`${base}/mas`);
+  await p.getByRole("link", { name: /^Liquidez diaria/ }).click();
+  await p.waitForFunction(() => window.location.hash === "#/patrimonio/mapa-financiero");
+  assert.equal(await p.locator(".side-nav").count(), 0, "el atajo no saca del diseño nuevo");
 
   // Las pestañas viejas: cada panel es una tarjeta y sus funciones siguen ahí.
   const viejas = [
