@@ -143,7 +143,48 @@ export function mergeModels(base, local, remote) {
       incoming[collection] = incoming[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
     }
   }
+  incoming = separateTransferGroups(common, local, incoming);
   return dedupeMonths(mergeObject(common, local, incoming));
+}
+
+/** Grupo de transferencia -> ids de sus patas. */
+function transferGroups(model) {
+  const groups = new Map();
+  for (const row of Array.isArray(model?.txns) ? model.txns : []) {
+    if (!isPlainObject(row) || row.transferGroupId == null) continue;
+    const key = String(row.transferGroupId);
+    if (!groups.has(key)) groups.set(key, new Set());
+    groups.get(key).add(String(row.id));
+  }
+  return groups;
+}
+
+/**
+ * Dos aparatos pueden crear cada uno una transferencia nueva con el mismo
+ * número de grupo antes de sincronizar. Unidas, las cuatro patas quedarían en
+ * un grupo y borrar o editar una tocaría la otra. Si un grupo nuevo de la nube
+ * choca con uno de este aparato que tiene otras patas, el de la nube recibe un
+ * número nuevo.
+ */
+function separateTransferGroups(base, local, remote) {
+  const shared = transferGroups(base);
+  const here = transferGroups(local);
+  const there = transferGroups(remote);
+  const moves = new Map();
+  let max = Math.max(0, ...[...shared.keys(), ...here.keys(), ...there.keys()].map((key) => Number(key) || 0));
+  for (const [key, legs] of there) {
+    if (shared.has(key) || !here.has(key)) continue;
+    const mine = here.get(key);
+    if ([...legs].some((id) => mine.has(id))) continue; // es el mismo grupo
+    moves.set(key, ++max);
+  }
+  if (!moves.size) return remote;
+  return {
+    ...remote,
+    txns: remote.txns.map((row) => (isPlainObject(row) && moves.has(String(row.transferGroupId))
+      ? { ...row, transferGroupId: moves.get(String(row.transferGroupId)) }
+      : row)),
+  };
 }
 
 /**
