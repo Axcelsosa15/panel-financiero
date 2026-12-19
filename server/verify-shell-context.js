@@ -1,7 +1,7 @@
 /**
  * Unit checks for sticky shell context + strip stats (UI only).
  */
-import { shellContext, shellGroup, shellStripStats } from "../src/shellContext.js";
+import { shellContext, shellGroup, shellGroupTitle, shellStripStats } from "../src/shellContext.js";
 
 const failures = [];
 function check(name, actual, expected) {
@@ -36,7 +36,17 @@ const ctx = shellContext("/mes", state);
 check("context page Mes", ctx.page, "Mes");
 check("context month", ctx.month, "Mar-2026");
 check("context household", ctx.household, "Casa Axcel");
-check("context groupTitle Flujo", ctx.groupTitle, "Flujo");
+check("context groupTitle Presupuesto", ctx.groupTitle, "Presupuesto");
+
+// El nombre del grupo es el mismo flujo que en el diseño nuevo (cambio A, 19 dic).
+check("título Pasivos es Deudas", shellGroupTitle("/deudas"), "Deudas");
+check("título Panorama es Herramientas", shellGroupTitle("/panorama"), "Herramientas");
+check("título Próximos es Metas", shellGroupTitle("/proximos"), "Metas");
+check("título Anual es Metas", shellGroupTitle("/anual"), "Metas");
+check("título Etapas es Herramientas", shellGroupTitle("/etapas"), "Herramientas");
+check("título Mapa financiero es Patrimonio", shellGroupTitle("/mapa-financiero"), "Patrimonio");
+check("título Semana es Presupuesto", shellGroupTitle("/mes/3/semana/1"), "Presupuesto");
+check("título ruta desconocida", shellGroupTitle("/no-existe"), "Hoy");
 
 const flujo = shellStripStats("/panorama", state);
 check("flujo strip length", flujo.length, 3);

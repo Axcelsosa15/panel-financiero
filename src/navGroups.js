@@ -1,6 +1,6 @@
 /**
- * Spanish nav / Categorías page map — product rooms:
- * Flujo · Patrimonio · Herramientas
+ * Spanish nav / Categorías page map — los mismos seis flujos del diseño nuevo:
+ * Hoy · Presupuesto · Deudas · Metas · Patrimonio · Herramientas
  *
  * Link tuples: [href, label, railMark]
  * railMark = short unique glyph for the collapsed desktop rail.
