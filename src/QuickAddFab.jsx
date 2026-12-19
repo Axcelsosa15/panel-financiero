@@ -2,6 +2,8 @@ import TxnAccountField from "./TxnAccountField";
 import { accountBody, blankAccount, localTime } from "./txnCapture.js";
 import { money } from "./format";
 import { useEffect, useRef, useState } from "react";
+import { mensajeFechaLejana, mesCreable } from "./planMonths.js";
+import { ensurePlanMonths, monthForDate } from "./simple/GastoRapido";
 import { api } from "./api";
 import { asDate, weekOf } from "../server/finance.js";
 import { confirmLedgerName } from "./ledgerConfirm.js";
@@ -68,7 +70,10 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
   }, [open, onClose]);
 
   const sameMonth = !payment || date.slice(0, 7) === payment.date.slice(0, 7);
-  const canSubmit = Boolean(month?.id && today && sameMonth);
+  // Sin mes en el libro: se crea al guardar, como en Gasto rápido, salvo que la
+  // fecha esté a más de un año de hoy (un año mal tecleado no inventa un mes).
+  const creable = !month?.id && Boolean(date) && mesCreable(today, date);
+  const canSubmit = Boolean((month?.id || creable) && today && sameMonth);
 
   async function submit(event) {
     event.preventDefault();
@@ -93,7 +98,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
       )
         return;
       const parsed = asDate(date);
-      const weekNum = parsed ? weekOf(parsed, month.year, month.month) : 0;
+      const weekNum = parsed ? weekOf(parsed, Number(date.slice(0, 4)), Number(date.slice(5, 7))) : 0;
       const week = weekNum || 1;
       if (payment?.week && week !== payment.week) {
         window.alert(
@@ -103,9 +108,12 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
         );
         return;
       }
-      await save(() =>
-        api.createTxn({
-          monthId: month.id,
+      await save(async () => {
+        const fresh = month?.id ? null : await ensurePlanMonths(state, [date]);
+        const target = month?.id ? month : monthForDate(fresh, date);
+        if (!target) throw new Error("No hay un mes del libro para esa fecha.");
+        return api.createTxn({
+          monthId: target.id,
           week,
           section: sectionId,
           name: next || null,
@@ -113,8 +121,8 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
           date,
           ...accountBody(account),
           time: time || null, notes: notes.trim() || null, method: method.trim() || null,
-        }),
-      );
+        });
+      });
       setName("");
       setAmount("");
       setAccount(blankAccount());
@@ -172,14 +180,13 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
             {!canSubmit ? (
               <p className="hint">
                 {!sameMonth
-                  ? "Este abono corresponde a otro mes. Elige una fecha del mes de la cuota o regístralo en "
-                  : "No hay libro para esa fecha. Crea o elige un mes en "}
-                <a href="#/mes">Mes</a>.
+                  ? <>Este abono corresponde a otro mes. Elige una fecha del mes de la cuota o regístralo en <a href="#/mes">Mes</a>.</>
+                  : date ? mensajeFechaLejana(date) : "Elige la fecha del movimiento."}
               </p>
             ) : (
               <>
                 <p className="sub">
-                  {month.label} · {date}
+                  {month?.label || `${date.slice(0, 7)} · se crea en tu plan al guardar`} · {date}
                 </p>
                 <form className="add-form fab-form" onSubmit={submit}>
                   <select
@@ -262,7 +269,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                 <p className="hint">
                   Atajo: abre con el botón + · también desde salto rápido
                   (Ctrl/⌘K).{" "}
-                  <a href={`#/mes/${month.id}/dia/${date}`}>Ver Día</a>
+                  {month?.id ? <a href={`#/mes/${month.id}/dia/${date}`}>Ver Día</a> : null}
                 </p>
               </>
             )}

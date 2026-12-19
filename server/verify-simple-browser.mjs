@@ -105,8 +105,13 @@ try {
   await p.getByRole("button", { name: "+ Gasto rápido", exact: true }).click();
   const sheet = p.getByRole("dialog", { name: "Gasto rápido" });
   await sheet.getByLabel(/Monto/).fill("12.5");
+  // Un toque fuera con el monto escrito no cierra la hoja ni borra el monto.
+  await p.mouse.click(5, 5);
+  assert.equal(await sheet.getByLabel(/Monto/).inputValue(), "12.5", "un toque fuera no borra lo escrito");
   await sheet.getByRole("button", { name: "Guardar gasto" }).click();
   await sheet.waitFor({ state: "detached" });
+  // El «Guardado» se ve fuera de la hoja.
+  await p.getByRole("status").filter({ hasText: "Guardado: $12.50" }).waitFor();
   await p.goto(`${base}/plan/pendientes`);
   await p.getByRole("heading", { name: /Pendientes · [1-9]/ }).waitFor();
   await p.getByText("$12.50", { exact: true }).waitFor();
