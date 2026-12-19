@@ -337,5 +337,68 @@ begin
   end if;
 end $$;
 rollback;
-select 'PASS: cloud CAS, legacy compatibility, validation, RLS, restore, projections, quality, retention, duplicate exclusions, reviewed pairs' as result;
+-- Possible duplicates follow the app's rule (reconciliationFindings): names
+-- compare trimmed and case-insensitive, a row without a valid account matches
+-- any account, and rows without a name are never candidates.
+begin;
+insert into auth.users(id) values ('60000000-0000-0000-0000-000000000007');
+do $$
+declare
+  owner uuid := '60000000-0000-0000-0000-000000000007';
+  base jsonb := '{
+    "household":{"id":1,"name":"Synthetic"},"settings":{},
+    "categories":[],"debts":[],"budgetLines":[],"months":[{"id":1}],
+    "accounts":[{"id":1,"name":"Bank A"},{"id":2,"name":"Bank B"}],"manualPayments":[],
+    "txns":[], "plans":[],"journal":[]
+  }';
+  a jsonb := '{"id":1,"monthId":1,"week":3,"section":"variable","name":"Uber","amount":12,"date":"2026-12-17","accountId":1}';
+  m jsonb;
+  rev bigint := 0;
+  flagged text[];
+begin
+  perform set_config('request.jwt.claim.sub',owner::text,true);
+  set local role authenticated;
+
+  -- Same name with other spacing and case: flagged, like the app.
+  m := jsonb_set(base,'{txns}',jsonb_build_array(a, a || '{"id":2,"name":" uber "}'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  select array_agg(record_id order by record_id) into flagged from public.panel_data_issues where code='possible_duplicate';
+  if flagged is distinct from array['1','2'] then raise exception 'case/space names: %',flagged; end if;
+
+  -- Marked "son distintos" with the app's key: no longer flagged.
+  m := jsonb_set(m,'{settings,reconciliationReviews}',jsonb_build_object('88888888-8888-4888-8888-888888888888',
+    jsonb_build_object('action','distinct','ids',jsonb_build_array(1,2),'at','2026-12-17T20:00:00.000Z',
+      'key','[[1,1,3,"variable","Uber","2026-12-17",12,1,null,null,null,false,null],[2,1,3,"variable"," uber ","2026-12-17",12,1,null,null,null,false,null]]')));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if exists (select 1 from public.panel_data_issues where code='possible_duplicate') then raise exception 'reviewed case pair still flagged'; end if;
+
+  -- One row without an account matches a row on a known account.
+  m := jsonb_set(base,'{txns}',jsonb_build_array(a, (a || '{"id":2}'::jsonb) - 'accountId'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  select array_agg(record_id order by record_id) into flagged from public.panel_data_issues where code='possible_duplicate';
+  if flagged is distinct from array['1','2'] then raise exception 'missing account: %',flagged; end if;
+
+  -- An account id that does not exist counts as no account.
+  m := jsonb_set(base,'{txns}',jsonb_build_array(a, a || '{"id":2,"accountId":99}'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  select array_agg(record_id order by record_id) into flagged from public.panel_data_issues where code='possible_duplicate';
+  if flagged is distinct from array['1','2'] then raise exception 'unknown account: %',flagged; end if;
+
+  -- Two different known accounts: not a duplicate.
+  m := jsonb_set(base,'{txns}',jsonb_build_array(a, a || '{"id":2,"accountId":2}'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if exists (select 1 from public.panel_data_issues where code='possible_duplicate') then raise exception 'different accounts flagged'; end if;
+
+  -- Blank names are never candidates.
+  m := jsonb_set(base,'{txns}',jsonb_build_array(a || '{"name":"  "}', a || '{"id":2,"name":"  "}'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if exists (select 1 from public.panel_data_issues where code='possible_duplicate') then raise exception 'blank names flagged'; end if;
+
+  -- Different names stay apart.
+  m := jsonb_set(base,'{txns}',jsonb_build_array(a, a || '{"id":2,"name":"Lyft"}'));
+  rev := (public.panel_commit(owner,rev,m,'test')->>'revision')::bigint;
+  if exists (select 1 from public.panel_data_issues where code='possible_duplicate') then raise exception 'different names flagged'; end if;
+end $$;
+rollback;
+select 'PASS: cloud CAS, legacy compatibility, validation, RLS, restore, projections, quality, retention, duplicate exclusions, reviewed pairs, duplicate rule like the app' as result;
 
