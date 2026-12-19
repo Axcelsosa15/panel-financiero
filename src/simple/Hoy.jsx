@@ -7,6 +7,7 @@ import Senales from "./Senales";
 import { senalesHoy } from "./senales.js";
 import { CORTE_HORA, cierreDefault, cierreOpciones } from "./cierreDia.js";
 import { useDraftGuard } from "../draftGuard.js";
+import { HOY_WIDGETS, isWidgetShown, loadHoyWidgets, saveHoyWidgets, toggleHoyWidget } from "./hoyWidgets.js";
 import {
   activeLedger,
   categoryBars,
@@ -49,6 +50,9 @@ function Resumen({ state, save }) {
   const closed = Boolean(state.journal?.today);
   const worst = summary.over ? mostOver(state) : null;
   const [creating, setCreating] = useState(false);
+  const [widgets, setWidgets] = useState(() => loadHoyWidgets());
+  const shown = (id) => isWidgetShown(widgets, id);
+  const toggleWidget = (id) => setWidgets((current) => saveHoyWidgets(toggleHoyWidget(current, id)));
   const [year, month] = String(state.today).split("-").map(Number);
   const createMonth = async () => {
     if (creating) return;
@@ -64,10 +68,14 @@ function Resumen({ state, save }) {
 
   return (
     <div className="s-stack s-hoy-resumen">
-      {/* Lo que pide atención va arriba y solo; lo que está en orden, plegado abajo. */}
-      <Senales title="Necesita atención" signals={senalesHoy(state)} here="#/hoy" solo="alertas" />
+      <WidgetsEditor prefs={widgets} onToggle={toggleWidget} />
 
-      {summary.hasMonth && summary.budget <= 0 ? (
+      {/* Lo que pide atención va arriba y solo; lo que está en orden, plegado abajo. */}
+      {shown("atencion") ? (
+        <Senales title="Necesita atención" signals={senalesHoy(state)} here="#/hoy" solo="alertas" />
+      ) : null}
+
+      {!shown("mes") ? null : summary.hasMonth && summary.budget <= 0 ? (
         <section className="s-card" aria-labelledby="s-left-title">
           <p className="s-eyebrow" id="s-left-title">Te queda este mes</p>
           <p>
@@ -171,6 +179,51 @@ function mostOver(state) {
   const over = categoryBars(state).filter((bar) => bar.over);
   over.sort((a, b) => (b.spent - b.limit) - (a.spent - a.limit));
   return over[0] || null;
+}
+
+/**
+ * «Editar widgets»: quita o pone las tarjetas de arriba de Mi día. Solo cambia
+ * lo que ves en este aparato; nada se borra.
+ */
+function WidgetsEditor({ prefs, onToggle }) {
+  const [open, setOpen] = useState(false);
+  const hiddenCount = HOY_WIDGETS.filter((widget) => !isWidgetShown(prefs, widget.id)).length;
+  return (
+    <div className="s-widgets">
+      <button
+        type="button"
+        className="s-link-btn s-widgets-toggle"
+        aria-expanded={open}
+        aria-controls="s-widgets-panel"
+        onClick={() => setOpen((value) => !value)}
+      >
+        {open ? "Listo" : hiddenCount ? `Editar widgets · ${hiddenCount} oculto${hiddenCount === 1 ? "" : "s"}` : "Editar widgets"}
+      </button>
+      {open ? (
+        <section className="s-card s-widgets-panel" id="s-widgets-panel" aria-label="Widgets de Mi día">
+          <p className="s-hint">Toca un widget para quitarlo o ponerlo. Solo cambia lo que ves aquí; tus datos no se tocan.</p>
+          <ul className="s-widgets-list">
+            {HOY_WIDGETS.map((widget) => {
+              const on = isWidgetShown(prefs, widget.id);
+              return (
+                <li key={widget.id}>
+                  <button
+                    type="button"
+                    className={on ? "s-chip is-on" : "s-chip"}
+                    aria-pressed={on}
+                    onClick={() => onToggle(widget.id)}
+                  >
+                    {on ? "✓ " : "+ "}{widget.label}
+                  </button>
+                  <span className="s-muted">{widget.hint}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
 }
 
 /** Lo primero que viene en 7 días: un gasto planeado o un pago de deuda. */
