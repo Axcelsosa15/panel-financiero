@@ -17,7 +17,7 @@
  */
 import { commitPanelModel, listPanelChanges, listPanelSnapshots, restorePanelRevision } from "./backend.js";
 import { describeVersions, restoreBlocker } from "./versions.js";
-import { clientApi, setPersistListener } from "../clientStore.js";
+import { clientApi, isBlankHousehold, setPersistListener } from "../clientStore.js";
 import { STORAGE_KEY } from "../storageSafety.js";
 import { setIdFloor } from "../../server/plansJournal.js";
 import { mergeModels, modelCounts, sameValue } from "./merge.js";
@@ -146,11 +146,8 @@ function deviceLabel() {
   }
 }
 
-/** Un hogar "vacío": nada anotado todavía (solo categorías y meses del plan). */
-export function isBlankModel(model) {
-  const keys = ["txns", "plans", "debts", "accounts", "budgetLines", "savings", "investments", "propEvals", "journal", "manualPayments", "investmentAccounts", "investmentGoals"];
-  return keys.every((key) => !Array.isArray(model?.[key]) || model[key].length === 0);
-}
+/** Un hogar "vacío": la misma definición que usa el respaldo (clientStore). */
+export const isBlankModel = isBlankHousehold;
 
 /**
  * Sin red, o con Supabase sin contestar (proyecto pausado), el panel no se
@@ -518,7 +515,14 @@ export async function resolveFirstLink(choice) {
     return;
   }
   if (choice === "cloud") {
-    clientApi.backupCurrent("antes de usar lo de la nube");
+    const backup = clientApi.backupCurrent("antes de usar lo de la nube");
+    if (backup === "failed" || backup === "unreadable") {
+      setStatus({
+        state: "error",
+        message: "No pude guardar un respaldo de lo de este aparato, así que no lo reemplacé con lo de la nube. Libera espacio o descarga el JSON y vuelve a intentar.",
+      });
+      return;
+    }
     applyModel(row.model);
     writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
   } else {
