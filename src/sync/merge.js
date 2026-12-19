@@ -126,6 +126,7 @@ export function mergeModels(base, local, remote) {
     ["months", "monthId", ["txns"]],
     ["accounts", "accountId", ["txns", "plans"]],
     ["txns", "paidTxnId", ["plans"]],
+    ["investmentAccounts", "investmentAccountId", ["investments", "investmentGoals"]],
   ]) {
     const shared = byId(common[key] || []);
     const here = byId(local[key] || []);
@@ -144,7 +145,47 @@ export function mergeModels(base, local, remote) {
     }
   }
   incoming = separateTransferGroups(common, local, incoming);
-  return dedupeMonths(mergeObject(common, local, incoming));
+  const merged = dedupeMonths(mergeObject(common, local, incoming));
+  return mergeCycleHistory(common, local, incoming, dedupeJournalDays(merged));
+}
+
+/**
+ * Un cierre del día por fecha. Si los dos aparatos cerraron el mismo día sin
+ * verse, quedaban dos cierres con la misma fecha. Gana el de este aparato, como
+ * en cualquier otro choque (la lista unida trae primero los de este aparato).
+ */
+export function dedupeJournalDays(model) {
+  if (!isPlainObject(model) || !Array.isArray(model.journal)) return model;
+  const seen = new Set();
+  const journal = model.journal.filter((entry) => {
+    if (!isPlainObject(entry) || !entry.date) return true;
+    if (seen.has(entry.date)) return false;
+    seen.add(entry.date);
+    return true;
+  });
+  return journal.length === model.journal.length ? model : { ...model, journal };
+}
+
+/**
+ * El historial de cambios de cuotas no tiene ids: si cambió en los dos
+ * aparatos, la unión normal se quedaba solo con el de este aparato. Aquí se
+ * juntan las entradas de los dos lados, sin repetir, la más nueva primero.
+ */
+function mergeCycleHistory(base, local, remote, merged) {
+  const mine = Array.isArray(local?.cycleHistory) ? local.cycleHistory : null;
+  const theirs = Array.isArray(remote?.cycleHistory) ? remote.cycleHistory : null;
+  if (!mine || !theirs || sameValue(mine, theirs)) return merged;
+  const before = Array.isArray(base?.cycleHistory) ? base.cycleHistory : [];
+  if (sameValue(mine, before) || sameValue(theirs, before)) return merged;
+  const seen = new Set();
+  const all = [...mine, ...theirs].filter((entry) => {
+    const key = JSON.stringify(entry);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  all.sort((a, b) => String(b?.at || "").localeCompare(String(a?.at || "")));
+  return { ...merged, cycleHistory: all.slice(0, 30) };
 }
 
 /** Grupo de transferencia -> ids de sus patas. */
