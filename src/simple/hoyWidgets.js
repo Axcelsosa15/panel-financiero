@@ -13,6 +13,9 @@ export const HOY_WIDGETS_KEY = "panel-financiero-hoy-widgets-v1";
 export const HOY_WIDGETS = [
   { id: "atencion", label: "Necesita atención", hint: "Deudas atrasadas y lo que pide que lo mires" },
   { id: "mes", label: "Te queda este mes", hint: "Tu presupuesto del mes y lo que llevas gastado" },
+  { id: "tope-dia", label: "Topes de hoy", hint: "Lo que te queda hoy en cada categoría con tope de día" },
+  { id: "tope-semana", label: "Topes de la semana", hint: "Lo que te queda de lunes a domingo en cada categoría" },
+  { id: "tope-mes", label: "Topes del mes", hint: "Lo que te queda este mes en cada categoría con límite" },
 ];
 
 const KNOWN = new Set(HOY_WIDGETS.map((widget) => widget.id));

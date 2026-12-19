@@ -1,0 +1,160 @@
+/**
+ * Topes por categoría: cuánto te queda hoy, esta semana y este mes en cada
+ * categoría. Cálculos puros (sin React) para Hoy › Mi día y sus pruebas.
+ *
+ * - Mes: el límite de la categoría en Presupuesto (la misma línea de siempre).
+ * - Día y semana: los topes guardados en settings.topes (server/topesSettings.js).
+ * - El día va de 12:00 AM a 12:00 AM, como el resto del panel.
+ * - La semana va de lunes a domingo y cruza de mes si hace falta.
+ * - Lo gastado son los movimientos de fijo y variable con ese nombre de
+ *   categoría, en los meses del plan, sin transferencias. Nada se guarda.
+ */
+import { leerTopes } from "../../server/topesSettings.js";
+import { categoryBars } from "./simpleModel.js";
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+function num(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function cents(value) {
+  return Math.round(num(value) * 100) / 100;
+}
+
+function key(name) {
+  return String(name || "").trim().toLocaleLowerCase("es");
+}
+
+function utc(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+function plusDays(iso, n) {
+  return new Date(utc(iso) + n * 86400000).toISOString().slice(0, 10);
+}
+
+/** Lunes y domingo de la semana de `iso`. */
+export function semanaDe(iso) {
+  if (!ISO.test(String(iso || ""))) return null;
+  const weekday = new Date(utc(iso)).getUTCDay(); // 0 = domingo
+  const desde = plusDays(iso, -((weekday + 6) % 7));
+  return { desde, hasta: plusDays(desde, 6) };
+}
+
+/** Topes guardados, ya revisados. Nunca lanza: algo roto cuenta como vacío. */
+export function topesGuardados(state) {
+  return leerTopes(state?.settings?.topes ?? null) || [];
+}
+
+/** Gastos de fijo y variable en los meses del plan, sin transferencias. */
+function gastos(state) {
+  const out = [];
+  for (const month of Array.isArray(state?.ledger) ? state.ledger : []) {
+    if (month?.month?.kind && month.month.kind !== "plan") continue;
+    for (const txn of Array.isArray(month?.transactions) ? month.transactions : []) {
+      if (!txn || txn.transferGroupId != null || txn.transferLeg != null) continue;
+      if (txn.section !== "variable" && txn.section !== "fijo") continue;
+      const amount = num(txn.amount);
+      const date = String(txn.date || "").slice(0, 10);
+      if (amount <= 0 || !ISO.test(date)) continue;
+      out.push({ date, amount, section: txn.section, name: key(txn.name) });
+    }
+  }
+  return out;
+}
+
+function medida(tope, gastado) {
+  if (tope == null) return null;
+  const limite = cents(tope);
+  const g = cents(gastado);
+  return {
+    tope: limite,
+    gastado: g,
+    queda: cents(limite - g),
+    over: g > limite + 0.005,
+    pct: limite > 0 ? Math.min(100, Math.round((g / limite) * 100)) : g > 0 ? 100 : 0,
+  };
+}
+
+/**
+ * Una fila por categoría que tiene algún tope (día, semana o mes):
+ * { categoria, seccion, dia, semana, mes } donde cada periodo es
+ * { tope, gastado, queda, over, pct } o null si no tiene tope.
+ */
+export function topesHoy(state, today = state?.today) {
+  const hoy = ISO.test(String(today || "")) ? today : null;
+  const semana = hoy ? semanaDe(hoy) : null;
+  const rows = new Map();
+  const id = (seccion, categoria) => `${seccion}:${key(categoria)}`;
+
+  for (const bar of categoryBars(state)) {
+    if (!(bar.limit > 0)) continue;
+    rows.set(id(bar.group, bar.name), {
+      categoria: bar.name,
+      seccion: bar.group,
+      dia: null,
+      semana: null,
+      mes: medida(bar.limit, bar.spent),
+    });
+  }
+  for (const tope of topesGuardados(state)) {
+    const k = id(tope.seccion, tope.categoria);
+    const row = rows.get(k) || { categoria: tope.categoria, seccion: tope.seccion, dia: null, semana: null, mes: null };
+    row.topeDia = tope.dia;
+    row.topeSemana = tope.semana;
+    rows.set(k, row);
+  }
+
+  const all = hoy ? gastos(state) : [];
+  const out = [];
+  for (const row of rows.values()) {
+    const mine = all.filter((g) => g.section === row.seccion && g.name === key(row.categoria));
+    const sum = (desde, hasta) => mine.filter((g) => g.date >= desde && g.date <= hasta).reduce((s, g) => s + g.amount, 0);
+    const { topeDia, topeSemana, ...rest } = row;
+    out.push({
+      ...rest,
+      dia: hoy && topeDia != null ? medida(topeDia, sum(hoy, hoy)) : null,
+      semana: semana && topeSemana != null ? medida(topeSemana, sum(semana.desde, semana.hasta)) : null,
+    });
+  }
+  return out.sort((a, b) => a.categoria.localeCompare(b.categoria, "es"));
+}
+
+/** Las filas que tienen tope en ese periodo ("dia", "semana" o "mes"), las pasadas primero. */
+export function topesDe(rows, periodo) {
+  return (rows || [])
+    .filter((row) => row[periodo])
+    .sort((a, b) => Number(b[periodo].over) - Number(a[periodo].over) || b[periodo].pct - a[periodo].pct);
+}
+
+/** Totales de un periodo: suma de topes y de lo gastado en las categorías con tope. */
+export function totalDe(rows, periodo) {
+  const list = topesDe(rows, periodo);
+  const tope = cents(list.reduce((s, row) => s + row[periodo].tope, 0));
+  const gastado = cents(list.reduce((s, row) => s + row[periodo].gastado, 0));
+  return { count: list.length, tope, gastado, queda: cents(tope - gastado), over: gastado > tope + 0.005 };
+}
+
+/**
+ * Lo que se manda al guardar «Editar límites»: los topes de día y semana del
+ * formulario encima de los que ya había. Una categoría con los dos vacíos se
+ * quita; las que no salen en el formulario se quedan como estaban.
+ */
+export function topesConCambios(actuales, cambios) {
+  const map = new Map();
+  const id = (row) => `${row.seccion}:${key(row.categoria)}`;
+  for (const row of actuales || []) map.set(id(row), { ...row });
+  for (const change of cambios || []) {
+    const k = id(change);
+    const prev = map.get(k) || { categoria: change.categoria, seccion: change.seccion, dia: null, semana: null };
+    const next = { ...prev };
+    if ("dia" in change) next.dia = change.dia === "" ? null : change.dia;
+    if ("semana" in change) next.semana = change.semana === "" ? null : change.semana;
+    if (next.dia == null && next.semana == null) map.delete(k);
+    else map.set(k, next);
+  }
+  return [...map.values()];
+}
