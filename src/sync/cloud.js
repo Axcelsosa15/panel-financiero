@@ -15,7 +15,8 @@
  * Al salir, su hogar se quita del aparato (ya está en la nube) y lo que no se
  * alcanzó a subir queda aparte, a su nombre, hasta que vuelva a entrar.
  */
-import { commitPanelModel } from "./backend.js";
+import { commitPanelModel, listPanelChanges, listPanelSnapshots, restorePanelRevision } from "./backend.js";
+import { describeVersions, restoreBlocker } from "./versions.js";
 import { clientApi, setPersistListener } from "../clientStore.js";
 import { STORAGE_KEY } from "../storageSafety.js";
 import { setIdFloor } from "../../server/plansJournal.js";
@@ -616,3 +617,62 @@ export function stopForTests() {
   clearTimeout(pushTimer);
 }
 
+
+/* ---------- volver a una versión guardada ---------- */
+
+/** Versiones que guarda la nube (más nueva primero), con aparato y qué cambió. */
+export async function listCloudVersions() {
+  const supabase = await getClient();
+  const owner = userId;
+  if (!supabase || !owner) throw new Error(restoreBlocker({ signedIn: false }));
+  const [snapshots, changes, row] = await Promise.all([
+    listPanelSnapshots(supabase, owner),
+    listPanelChanges(supabase, owner, 200).catch(() => []),
+    fetchRow(supabase, owner),
+  ]);
+  return describeVersions(snapshots, changes, row?.rev ?? null);
+}
+
+/**
+ * Vuelve a una versión guardada. No borra nada: la versión vieja se guarda como
+ * una versión NUEVA, así que lo de ahora sigue en la lista y se puede volver.
+ * Antes deja un respaldo local (Guía → Restaurar) y no deja hacerlo con
+ * cambios sin subir, para no perderlos.
+ */
+export async function restoreCloudVersion(sourceRev) {
+  const supabase = await getClient();
+  const owner = userId;
+  clearTimeout(pushTimer);
+  pushTimer = null;
+  await waitIdle();
+  if (readMeta().dirty && owner) {
+    await syncNow();
+    await waitIdle();
+  }
+  const blocked = restoreBlocker({ signedIn: Boolean(supabase && owner), dirty: Boolean(readMeta().dirty), syncState: running ? "syncing" : status.state });
+  if (blocked) throw new Error(blocked);
+  running = true;
+  setStatus({ state: "syncing", message: "" });
+  try {
+    const row = await fetchRow(supabase, owner);
+    if (!row) throw new Error("La nube no tiene datos todavía.");
+    clientApi.backupCurrent(`antes de volver a una versión guardada (${row.rev})`);
+    const result = await restorePanelRevision(supabase, owner, row.rev, Number(sourceRev), deviceLabel());
+    if (!result.applied) throw new Error("La nube cambió mientras elegías. Vuelve a abrir la lista e intenta otra vez.");
+    const fresh = await fetchRow(supabase, owner);
+    if (userId !== owner || !fresh) return null;
+    applyModel(fresh.model);
+    writeMeta({ userId: owner, baseRev: fresh.rev, base: fresh.model, dirty: false });
+    setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "" });
+    return fresh.rev;
+  } catch (error) {
+    if (/no longer available/i.test(String(error?.message))) {
+      setStatus({ state: "ok", message: "" });
+      throw new Error("Esa versión ya no está guardada en la nube.");
+    }
+    setStatus({ state: "error", message: syncErrorMessage(error) });
+    throw error;
+  } finally {
+    running = false;
+  }
+}

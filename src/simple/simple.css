@@ -7,13 +7,13 @@
   --s-bg: #f3f4ef;
   --s-card: #ffffff;
   --s-ink: #17211d;
-  --s-muted: #67716c;
+  --s-muted: #5a635e;
   --s-line: #e3e6de;
   --s-green: #213b32;
   --s-green-2: #2f5446;
   --s-lime: #e1efb0;
   --s-lime-ink: #3b5113;
-  --s-warn: #b4690e;
+  --s-warn: #9a5a0b;
   --s-warn-bg: #fdf1df;
   --s-bad: #b3261e;
   --s-bad-bg: #fbe5e3;
@@ -963,7 +963,7 @@
 .s-mes-ledger { gap: 16px; }
 .simple .s-mes-weeks { display: flex; width: 100%; }
 .simple .s-mes-weeks button { display: grid; gap: 1px; text-align: left; white-space: nowrap; }
-.simple .s-mes-weeks small { font-weight: 500; font-size: 0.75rem; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.simple .s-mes-weeks small { font-weight: 500; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .s-mes-tools { display: grid; gap: 10px; }
 .simple .s-mes-tools input[type="search"] { width: 100%; }
 .s-mes-filters { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1602,3 +1602,170 @@
   .s-search-backdrop { place-items: start stretch; padding-top: 0; }
   .s-search { border-radius: 0 0 20px 20px; max-height: 85vh; }
 }
+
+/* ---------- Jerarquía visual (19 dic 2026) ----------
+   Doc «Jerarquía visual del panel financiero». Nada se quita: solo cambia
+   orden, tamaño, color y peso. */
+
+/* El botón + y la barra de abajo. Las reglas generales `.simple button:not(.s-legacy *)`
+   y `.simple a:not(.s-legacy *)` pesaban más que las de la barra: el + quedaba
+   en tinta sobre verde oscuro (1.4:1) y todas las etiquetas del mismo color. */
+@media (max-width: 760px) {
+  .simple .s-flows-bottom .s-bottom-add {
+    color: var(--s-lime);
+    font-size: 1.8rem;
+    font-weight: 700;
+    line-height: 1;
+    box-shadow: var(--s-shadow-2);
+  }
+  .simple .s-flows-bottom a { color: var(--s-muted); }
+  .simple .s-flows-bottom a[aria-current="page"] { color: var(--s-green); }
+}
+
+/* Etiquetas pequeñas sobre los bloques oscuros: el gris daba 2.4:1. */
+.simple .s-hero .s-eyebrow,
+.simple .s-hero dt { color: #b7c7bd; }
+
+/* Título de cada flujo en la misma tinta que el resto. */
+.simple h1:not(.s-legacy *) { color: var(--s-ink); }
+
+/* Reloj: se queda completo, pero sin caja ni negrita para no ganarle al título. */
+.simple .day-clock.is-simple {
+  flex: 0 0 auto;
+  background: transparent;
+  border-color: transparent;
+  padding: 2px 4px;
+}
+.simple .day-clock.is-simple .day-clock-time { font-weight: 600; font-size: 0.9rem; color: var(--s-muted); }
+.simple .day-clock.is-simple .day-clock-left { font-size: 0.72rem; font-weight: 500; }
+.simple .s-quick-btn { flex: 0 0 auto; white-space: nowrap; }
+.simple .s-logo { flex: 0 0 auto; }
+@media (min-width: 1001px) and (max-width: 1240px) {
+  .simple .s-flows-top a { padding: 8px 13px; }
+}
+
+/* «← Volver a…»: enlace discreto en vez de píldora; sigue en el mismo lugar. */
+.simple .s-trail-back {
+  background: transparent;
+  padding: 4px 0;
+  color: var(--s-muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+.simple .s-trail-back:hover { background: transparent; color: var(--s-ink); text-decoration: underline; }
+
+/* Pantallas envueltas: los campos dejan el crema (que parece aviso) y pasan a
+   blanco con borde. El crema queda para los avisos. */
+.simple .s-legacy {
+  --editable: #fff;
+  --editable-text: var(--s-ink);
+  --editable-border: var(--s-line-strong);
+  --yellow: #fff;
+  --yellow-ink: var(--s-ink);
+  --yellow-edge: var(--s-line-strong);
+}
+
+/* Herramientas de la pantalla (Ir a panel…, Personalizar layout) después de los
+   datos. Mientras personalizas, vuelven arriba junto a las instrucciones. */
+.simple .s-legacy .pw-workspace { display: flex; flex-direction: column; }
+.simple .s-legacy .pw-workspace > .pw-grid { order: 1; }
+.simple .s-legacy .pw-workspace > .pw-toolbar { order: 2; margin-top: 12px; opacity: 0.85; }
+.simple .s-legacy .pw-workspace:has(.pw-instructions) > .pw-toolbar { order: 0; margin-top: 0; opacity: 1; }
+.simple .s-legacy .pw-workspace > .pw-instructions { order: 0; }
+.simple .s-legacy .pw-workspace > .workspace-feedback { order: 3; }
+
+/* Movimientos: los indicadores primero; la conciliación debajo. */
+.simple .s-legacy .detalle-tower { display: flex; flex-direction: column; }
+.simple .s-legacy .detalle-tower > .rev-box { order: 1; margin-top: 16px; }
+
+/* Hoy › Resumen: alertas arriba y solas; lo que está en orden, en una línea. */
+.simple .s-senales.is-alerta { border-color: #efc6c1; background: #fffafa; }
+.simple .s-senales.is-alerta .s-card-head h2 { color: var(--s-bad); }
+.simple .s-senales.is-plegada > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin: -8px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.simple .s-senales.is-plegada > summary::-webkit-details-marker { display: none; }
+.simple .s-senales.is-plegada > summary h2 { font-size: 1rem; }
+.simple .s-senales.is-plegada > summary .s-muted::after { content: " ▾"; }
+.simple .s-senales.is-plegada[open] > summary { margin-bottom: 8px; }
+.simple .s-senales.is-plegada[open] > summary .s-muted::after { content: " ▴"; }
+/* En escritorio la cifra no queda a 900 px de su etiqueta. */
+@media (min-width: 761px) {
+  .simple .s-hoy-resumen { max-width: 760px; }
+}
+
+/* Cheque: la cifra primero; los avisos en una línea que se abre. */
+.simple .s-cheque-warn-list { flex: 1; min-width: 0; }
+.simple .s-cheque-warn-list > summary { cursor: pointer; list-style: none; }
+.simple .s-cheque-warn-list > summary::-webkit-details-marker { display: none; }
+.simple .s-cheque-warn-more { text-decoration: underline; white-space: nowrap; }
+.simple .s-cheque-warn-list[open] .s-cheque-warn-more { display: none; }
+.simple .s-cheque-warn-list ul { margin: 8px 0 0; padding-left: 18px; font-weight: 400; font-size: 0.9rem; }
+.simple .s-cheque-warn-list li + li { margin-top: 2px; }
+
+/* Presupuesto y Varios gastos: Disponible primero y grande, sin tarjeta suelta. */
+.simple .s-stats-main { grid-template-columns: 1fr 1fr; }
+.simple .s-stats-main .s-stat.is-main { grid-column: 1 / -1; }
+.simple .s-stats-main .s-stat.is-main strong { font-size: 2.1rem; letter-spacing: -0.02em; }
+.simple .s-stats-main .s-stat:not(.is-main) strong { font-size: 1.15rem; }
+
+/* Varios gastos: el formulario primero; la revisión semanal, neutra y después. */
+.simple .s-stack:has(> .s-review) > * { order: 3; }
+.simple .s-stack:has(> .s-review) > form { order: 0; }
+.simple .s-stack:has(> .s-review) > .s-stats { order: 1; }
+.simple .s-stack:has(> .s-review) > .s-review { order: 2; background: #fff; color: var(--s-ink); border: 1px solid var(--s-line); }
+.simple .s-review .s-eyebrow { display: block; margin-bottom: 2px; }
+
+/* Pasivos: el aviso de APR fuera del bloque oscuro; estrategias en una fila compacta. */
+.simple .s-deudas-falta {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--s-warn-bg);
+  color: var(--s-warn);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.simple .s-deudas-estrategias { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.simple .s-deudas-estrategias li { padding: 6px 8px; }
+.simple .s-deudas-estrategias li:not(.is-elegida) { opacity: 0.8; }
+.simple .s-deudas-estrategias strong { font-size: 0.95rem; }
+.simple .s-deudas-estrategias small { font-size: 0.75rem; }
+
+/* Una sola acción fuerte por pantalla: las demás, como enlace normal. */
+.simple .s-link.s-link-quiet { color: var(--s-ink); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Patrimonio › Cuentas: el neto manda; efectivo y deudas después; lo demás, más chico. */
+.simple .s-patrimonio-head .s-stats { grid-template-columns: 1fr 1fr; }
+.simple .s-patrimonio-head .s-stat.is-neto { grid-column: 1 / -1; }
+.simple .s-patrimonio-head .s-stat.is-neto strong { font-size: 2.2rem; }
+.simple .s-patrimonio-head .s-stat.is-efectivo,
+.simple .s-patrimonio-head .s-stat.is-deudas { order: 1; }
+.simple .s-patrimonio-head .s-stat.is-capital,
+.simple .s-patrimonio-head .s-stat.is-fondeo { order: 2; }
+.simple .s-patrimonio-head .s-stat.is-capital strong,
+.simple .s-patrimonio-head .s-stat.is-fondeo strong { font-size: 1.2rem; }
+@media (min-width: 761px) {
+  .simple .s-patrimonio-head .s-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Rutina: los cuatro momentos mandan; la introducción, en segundo plano. */
+.simple .s-routine > .s-card.s-soft:first-child .s-muted { font-size: 0.88rem; }
+
+/* Panorama y Simulador: los botones de la cabecera y las explicaciones, más
+   discretos para que las cifras se vean primero. */
+.simple .s-legacy .panorama-header-actions .workspace-button { padding: 6px 12px; font-size: 0.85rem; min-height: 36px; }
+.simple .s-legacy .resumen-hub .month-row { font-size: 0.9rem; }
+.simple .s-legacy .herramientas-hint { font-size: 0.82rem; color: var(--s-muted); }
+
+/* Versiones guardadas en la nube (Más → Sincronizar) */
+.s-cloud-version-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.s-cloud-version-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--s-line, rgba(127, 127, 127, 0.2)); }
+.s-cloud-version-list li > span:first-child { min-width: 0; overflow-wrap: anywhere; }

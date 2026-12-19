@@ -27,8 +27,13 @@ export default function Organizar({ tab, state, save }) {
 
 function Stats({ state }) {
   const summary = simpleSummary(state);
+  // Disponible es la respuesta: va primero y grande; las otras dos la explican.
   return (
-    <div className="s-stats">
+    <div className="s-stats s-stats-main">
+      <div className={summary.over ? "s-stat is-over is-main" : "s-stat is-good is-main"}>
+        <span>Disponible</span>
+        <strong>{money(summary.left)}</strong>
+      </div>
       <div className="s-stat">
         <span>Presupuesto de {summary.monthLabel || "este mes"}</span>
         <strong>{money(summary.budget)}</strong>
@@ -37,10 +42,6 @@ function Stats({ state }) {
         <span>Ya gastaste</span>
         <strong>{summary.usedPct}%</strong>
         <small>{money(summary.spent)}</small>
-      </div>
-      <div className={summary.over ? "s-stat is-over" : "s-stat is-good"}>
-        <span>Disponible</span>
-        <strong>{money(summary.left)}</strong>
       </div>
     </div>
   );
