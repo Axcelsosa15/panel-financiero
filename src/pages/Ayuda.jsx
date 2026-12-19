@@ -4,7 +4,7 @@ import { isBlankHousehold } from "../clientStore";
 import { Edit } from "../ui";
 import useSyncStatus from "../sync/useSyncStatus.js";
 import { amPm, cuenta } from "../format";
-import { collectGaps, destructiveConfirm, importBlocker } from "../ayudaStats";
+import { cloudOnFor, collectGaps, destructiveConfirm, importBlocker } from "../ayudaStats";
 import "./ayuda.css";
 
 async function downloadJson() {
@@ -60,7 +60,7 @@ function backupStamp(savedAt) {
 export default function Ayuda({ state, save }) {
   const fileRef = useRef(null);
   const sync = useSyncStatus();
-  const cloudOn = isClientStore && ["ok", "syncing", "offline", "choose"].includes(sync?.state);
+  const cloudOn = isClientStore && cloudOnFor(sync);
   const storageLabel = !isClientStore ? "Servidor local" : cloudOn ? "En la nube con tu cuenta" : "Solo en este navegador";
   const [replaceAll, setReplaceAll] = useState(false);
   const [backup, setBackup] = useState(null);

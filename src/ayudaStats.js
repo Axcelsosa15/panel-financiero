@@ -92,3 +92,14 @@ export function destructiveConfirm(kind, { cloudOn = false, clientStore = true, 
     : " Antes se guarda una copia del hogar actual en data/backups.";
   return `${lead}${cloud}${safety}${tip}`;
 }
+
+/**
+ * ¿Este aparato está conectado a la cuenta? Hay sesión (email) aunque la
+ * sincronización esté en error u offline: lo que se anote se sube al volver,
+ * así que los avisos destructivos deben decir que también cambia en la nube.
+ * Sin sesión no hay nube, aunque el estado diga «offline» (apertura local).
+ */
+export function cloudOnFor(sync) {
+  if (!sync?.email) return false;
+  return !["signed-out", "needs-config", "off"].includes(sync.state);
+}

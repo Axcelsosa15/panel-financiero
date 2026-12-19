@@ -158,7 +158,8 @@ export function writeBackup(model, { storage, label = "" } = {}) {
     store.setItem(BACKUP_KEY, JSON.stringify(entry));
     return entry;
   } catch {
-    // Un respaldo que no cabe no debe bloquear la operación que el usuario pidió.
+    // Devuelve null; quien llama decide si bloquea (requireSnapshot sí bloquea:
+    // sin respaldo no se reemplaza el hogar).
     return null;
   }
 }
