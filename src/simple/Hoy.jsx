@@ -5,6 +5,8 @@ import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
 import Senales from "./Senales";
 import { senalesHoy } from "./senales.js";
+import { CORTE_HORA, cierreDefault, cierreOpciones } from "./cierreDia.js";
+import { useDraftGuard } from "../draftGuard.js";
 import {
   activeLedger,
   categoryBars,
@@ -205,71 +207,30 @@ export function WeekStrip({ week }) {
 }
 
 function Cierre({ state, save }) {
-  const existing = state.journal?.today || null;
-  const [mood, setMood] = useState(existing?.mood || null);
-  const [note, setNote] = useState(existing?.note || "");
-  const [showNote, setShowNote] = useState(Boolean(existing?.note));
-  const [editing, setEditing] = useState(!existing);
-  const [busy, setBusy] = useState(false);
   const journal = state.journal || { week: [], streak: 0, last30: {} };
-
-  const submit = async (event) => {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    try {
-      await save(() => api.saveJournal({ date: state.today, mood, note }));
-      setEditing(false);
-    } catch {
-      // save() enseña el error.
-    } finally {
-      setBusy(false);
-    }
-  };
+  const options = cierreOpciones(journal.week, state.today);
+  const [day, setDay] = useState(() => cierreDefault(state.today));
+  const picked = options.find((option) => option.date === day) || options[0] || { date: state.today, closed: false };
 
   return (
     <div className="s-stack s-narrow">
       <section className="s-card" aria-labelledby="s-cierre-title">
-        <p className="s-eyebrow">{longDate(state.today)} · 1 min · opcional</p>
-        <h2 id="s-cierre-title">¿Cómo fueron tus gastos hoy?</h2>
-        {editing ? (
-          <form onSubmit={submit} className="s-stack-sm">
-            <div className="s-chips" role="group" aria-label="Cómo fueron tus gastos">
-              {MOODS.map((option) => (
-                <button
-                  type="button"
-                  key={option.id}
-                  className={mood === option.id ? "s-chip is-on" : "s-chip"}
-                  aria-pressed={mood === option.id}
-                  title={option.hint || undefined}
-                  onClick={() => setMood(mood === option.id ? null : option.id)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            {mood && MOODS.find((option) => option.id === mood)?.hint ? (
-              <p className="s-muted">{MOODS.find((option) => option.id === mood).hint}.</p>
-            ) : null}
-            {showNote ? (
-              <label className="s-field">
-                <span>Nota</span>
-                <textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Qué pasó, qué te hizo gastar…" />
-              </label>
-            ) : (
-              <button type="button" className="s-ghost" onClick={() => setShowNote(true)}>+ Escribir una nota</button>
-            )}
-            <button type="submit" className="s-primary" disabled={busy || (!mood && !note.trim())}>
-              {busy ? "Guardando…" : "Guardar cierre"}
-            </button>
-          </form>
-        ) : (
-          <div className="s-stack-sm">
-            <p className="s-big">{MOOD_LABEL[existing?.mood] || "Cierre guardado"}</p>
-            {existing?.note ? <p className="s-quote">{existing.note}</p> : null}
-            <button type="button" className="s-ghost" onClick={() => setEditing(true)}>Cambiar</button>
-          </div>
-        )}
+        <p className="s-eyebrow">1 min · opcional</p>
+        <h2 id="s-cierre-title">¿Cómo fueron tus gastos{picked.date === state.today ? " hoy" : ""}?</h2>
+        <label className="s-field">
+          <span>Día del cierre</span>
+          <select value={picked.date} onChange={(event) => setDay(event.target.value)}>
+            {options.map((option) => (
+              <option key={option.date} value={option.date}>
+                {option.label}{option.closed ? " · cerrado" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        {picked.date !== state.today && cierreDefault(state.today) === picked.date ? (
+          <p className="s-muted">Antes de las {CORTE_HORA}:00 AM se propone el día anterior, por si cierras tu día después de medianoche.</p>
+        ) : null}
+        <CierreForm key={`${picked.date}-${picked.closed}`} date={picked.date} existing={picked.closed ? { mood: picked.mood, note: picked.note } : null} save={save} />
       </section>
 
       <section className="s-card s-soft" aria-labelledby="s-track-title">
@@ -284,5 +245,89 @@ function Cierre({ state, save }) {
         </p>
       </section>
     </div>
+  );
+}
+
+function CierreForm({ date, existing, save }) {
+  const [mood, setMood] = useState(existing?.mood || null);
+  const [note, setNote] = useState(existing?.note || "");
+  const [showNote, setShowNote] = useState(Boolean(existing?.note));
+  const [editing, setEditing] = useState(!existing);
+  const [busy, setBusy] = useState(false);
+  useDraftGuard(editing && (mood !== (existing?.mood || null) || note.trim() !== (existing?.note || "").trim()));
+
+  const submit = async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      await save(() => api.saveJournal({ date, mood, note }));
+      setEditing(false);
+    } catch {
+      // save() enseña el error.
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await save(() => api.deleteJournal(date));
+    } catch {
+      // save() enseña el error.
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <div className="s-stack-sm">
+        <p className="s-big">{MOOD_LABEL[existing?.mood] || "Cierre guardado"}</p>
+        {existing?.note ? <p className="s-quote">{existing.note}</p> : null}
+        <div className="s-actions-inline">
+          <button type="button" className="s-ghost" onClick={() => setEditing(true)}>Cambiar</button>
+          <button type="button" className="s-link-btn" disabled={busy} onClick={remove}>Quitar cierre</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="s-stack-sm">
+      <div className="s-chips" role="group" aria-label="Cómo fueron tus gastos">
+        {MOODS.map((option) => (
+          <button
+            type="button"
+            key={option.id}
+            className={mood === option.id ? "s-chip is-on" : "s-chip"}
+            aria-pressed={mood === option.id}
+            title={option.hint || undefined}
+            onClick={() => setMood(mood === option.id ? null : option.id)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      {mood && MOODS.find((option) => option.id === mood)?.hint ? (
+        <p className="s-muted">{MOODS.find((option) => option.id === mood).hint}.</p>
+      ) : null}
+      {showNote ? (
+        <label className="s-field">
+          <span>Nota</span>
+          <textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Qué pasó, qué te hizo gastar…" />
+        </label>
+      ) : (
+        <button type="button" className="s-ghost" onClick={() => setShowNote(true)}>+ Escribir una nota</button>
+      )}
+      <div className="s-actions-inline">
+        <button type="submit" className="s-primary" disabled={busy || (!mood && !note.trim())}>
+          {busy ? "Guardando…" : "Guardar cierre"}
+        </button>
+        {existing ? <button type="button" className="s-ghost" onClick={() => { setMood(existing.mood || null); setNote(existing.note || ""); setEditing(false); }}>Cancelar</button> : null}
+      </div>
+    </form>
   );
 }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { api } from "../api";
+import { useDraftGuard } from "../draftGuard.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { hrefOf } from "./routes.js";
@@ -57,6 +58,7 @@ function Varios({ state, save }) {
   const [busy, setBusy] = useState(false);
   const review = weekReview(state);
   const filled = rows.filter((row) => String(row.amount).trim() !== "");
+  useDraftGuard(rows.some((row) => String(row.amount).trim() !== "" || row.notes.trim() !== ""));
 
   const update = (key, patch) => {
     setDone("");
