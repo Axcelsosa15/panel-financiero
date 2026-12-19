@@ -751,7 +751,11 @@ a { color: var(--blue); }
   border-left: 3px solid var(--line);
   margin: 0 0 2px;
 }
-.nav-group[data-group="flujo"] .nav-group-head {
+.nav-group[data-group="flujo"] .nav-group-head,
+.nav-group[data-group="hoy"] .nav-group-head,
+.nav-group[data-group="plan"] .nav-group-head,
+.nav-group[data-group="deudas"] .nav-group-head,
+.nav-group[data-group="metas"] .nav-group-head {
   border-left-color: var(--primary);
 }
 .nav-group[data-group="patrimonio"] .nav-group-head {
@@ -770,7 +774,11 @@ a { color: var(--blue); }
   color: var(--ink);
   line-height: 1.25;
 }
-.nav-group[data-group="flujo"] .nav-group-title { color: var(--primary-hover); }
+.nav-group[data-group="flujo"] .nav-group-title,
+.nav-group[data-group="hoy"] .nav-group-title,
+.nav-group[data-group="plan"] .nav-group-title,
+.nav-group[data-group="deudas"] .nav-group-title,
+.nav-group[data-group="metas"] .nav-group-title { color: var(--primary-hover); }
 .nav-group[data-group="patrimonio"] .nav-group-title { color: var(--positive); }
 .nav-group[data-group="herramientas"] .nav-group-title { color: var(--warning); }
 .nav-group-blurb {
@@ -2167,7 +2175,11 @@ details.block[open] summary { margin-bottom: 8px; }
     padding: 0 6px 4px;
     margin: 0 0 2px;
   }
-  .side-panel.is-rail .nav-group[data-group="flujo"] .nav-group-head {
+  .side-panel.is-rail .nav-group[data-group="flujo"] .nav-group-head,
+  .side-panel.is-rail .nav-group[data-group="hoy"] .nav-group-head,
+  .side-panel.is-rail .nav-group[data-group="plan"] .nav-group-head,
+  .side-panel.is-rail .nav-group[data-group="deudas"] .nav-group-head,
+  .side-panel.is-rail .nav-group[data-group="metas"] .nav-group-head {
     border-left-color: var(--primary);
   }
   .side-panel.is-rail .nav-group[data-group="patrimonio"] .nav-group-head {
@@ -2267,7 +2279,15 @@ details.block[open] summary { margin-bottom: 8px; }
     border-bottom-color: transparent;
   }
   .side-panel.is-rail .nav-group[data-group="flujo"] a.active,
-  .side-panel.is-rail .nav-group[data-group="flujo"] a[aria-current="page"] {
+  .side-panel.is-rail .nav-group[data-group="flujo"] a[aria-current="page"],
+  .side-panel.is-rail .nav-group[data-group="hoy"] a.active,
+  .side-panel.is-rail .nav-group[data-group="hoy"] a[aria-current="page"],
+  .side-panel.is-rail .nav-group[data-group="plan"] a.active,
+  .side-panel.is-rail .nav-group[data-group="plan"] a[aria-current="page"],
+  .side-panel.is-rail .nav-group[data-group="deudas"] a.active,
+  .side-panel.is-rail .nav-group[data-group="deudas"] a[aria-current="page"],
+  .side-panel.is-rail .nav-group[data-group="metas"] a.active,
+  .side-panel.is-rail .nav-group[data-group="metas"] a[aria-current="page"] {
     border-left-color: var(--primary);
   }
   .side-panel.is-rail .nav-group[data-group="patrimonio"] a.active,
