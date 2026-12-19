@@ -5,9 +5,9 @@ import { api } from "../api";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
 import { fechaCorta, cuenta, hora12 } from "../format";
 import { confirmLedgerName } from "../ledgerConfirm.js";
-import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
+import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import { LEDGER_MARK_LABEL, SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
-import { Edit } from "../ui";
+import { DateEdit, Edit } from "../ui";
 import { asDate, monthLabel, weekOf } from "../../server/finance.js";
 import { money } from "./simpleModel.js";
 
@@ -117,13 +117,7 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
             }}
           />
         </div>
-        <input
-          className="s-mrow-date"
-          type="date"
-          aria-label="Fecha"
-          value={txn.date || ""}
-          onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))}
-        />
+        <DateEdit className="s-mrow-date" label="Fecha" value={txn.date} onSave={(value) => save(() => api.patchTxn(txn.id, { date: value }))} />
         <div className="s-mrow-amount">
           <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
         </div>
@@ -210,7 +204,7 @@ export function TransferRow({ txn, accounts, selected, onToggle, save }) {
           <input type="checkbox" checked={selected} aria-label={`Seleccionar ${txn.name || "transferencia"}`} onChange={onToggle} />
         </label>
         <div className="s-mrow-name"><strong>{txn.name || "Transferencia"}</strong></div>
-        <input className="s-mrow-date" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} />
+        <DateEdit className="s-mrow-date" label="Fecha" value={txn.date} onSave={(value) => save(() => api.patchTxn(txn.id, { date: value }))} />
         <div className="s-mrow-amount">
           <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
         </div>
@@ -299,7 +293,11 @@ export default function MesPlan({ state, save, route }) {
   async function bulkDelete() {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
-    await save(async () => { for (const id of selectedVisible) await api.deleteTxn(id); });
+    try {
+      await save(async () => { for (const id of deletableIds(selectedVisible, visible)) await api.deleteTxn(id); });
+    } catch {
+      return; // save() ya enseña el error; la selección queda para reintentar
+    }
     setSelected(clearSelection());
   }
 

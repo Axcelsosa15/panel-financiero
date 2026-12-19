@@ -35,3 +35,23 @@ export function selectAllIds(ids) {
 export function clearSelection() {
   return new Set();
 }
+
+/**
+ * Ids a borrar de una selección: una sola pata por transferencia.
+ * Borrar una pata ya quita las dos, así que la segunda daba «No encontré ese
+ * movimiento» después de que todo se había borrado bien.
+ */
+export function deletableIds(ids, txns) {
+  const byId = new Map((txns || []).map((txn) => [txn.id, txn]));
+  const groups = new Set();
+  const out = [];
+  for (const id of ids) {
+    const group = byId.get(id)?.transferGroupId;
+    if (group != null) {
+      if (groups.has(group)) continue;
+      groups.add(group);
+    }
+    out.push(id);
+  }
+  return out;
+}

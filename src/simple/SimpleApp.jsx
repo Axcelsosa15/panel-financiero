@@ -20,6 +20,7 @@ import { classicHref, simpleConexiones } from "./links.js";
 import { frameHref } from "./frameLinks.js";
 import { useFrameLinks } from "./useFrameLinks.js";
 import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
+import Buscador, { useBuscadorAtajo } from "./Buscador.jsx";
 import { longDate } from "./simpleModel.js";
 import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
@@ -73,6 +74,8 @@ export default function SimpleApp({
   const sync = useSyncStatus();
   const syncText = syncLabel(sync);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  useBuscadorAtajo(setSearchOpen);
   const tabsRef = useRef(null);
   // Los enlaces de toda pieza vieja del marco (la página envuelta y las
   // incrustadas dentro de páginas nuevas, como el calendario de Mes) se
@@ -228,6 +231,9 @@ export default function SimpleApp({
           {state ? (
             <DayClock today={state.today} switching={Boolean(day?.switching)} onMidnight={day?.check} variant="simple" />
           ) : null}
+          <button type="button" className="s-icon s-search-btn" onClick={() => setSearchOpen(true)} aria-label="Buscar en el panel" title="Buscar (Ctrl+K)">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
+          </button>
           <button type="button" className="s-primary s-quick-btn" onClick={() => setSheetOpen(true)} disabled={!state}>
             + Gasto rápido
           </button>
@@ -349,6 +355,8 @@ export default function SimpleApp({
           +
         </button>
       </nav>
+
+      {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} /> : null}
 
       {sheetOpen && state ? (
         <QuickSheet onClose={() => setSheetOpen(false)}>

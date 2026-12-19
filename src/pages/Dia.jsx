@@ -5,7 +5,7 @@ import { fecha, money, cuenta } from "../format";
 import { asDate, weekOf } from "../../server/finance.js";
 import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
-import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
+import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 
@@ -88,7 +88,7 @@ export default function Dia({ state, save, route }) {
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     try {
       await save(async () => {
-        for (const id of selectedVisible) await api.deleteTxn(id);
+        for (const id of deletableIds(selectedVisible, visible)) await api.deleteTxn(id);
       });
     } catch {
       return; // el aviso de error ya se muestra; la selección queda para reintentar

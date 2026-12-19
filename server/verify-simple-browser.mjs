@@ -89,6 +89,18 @@ try {
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   await p.screenshot({ path: "qa-screenshots/40-simple-hoy.png", fullPage: true });
 
+  // Buscador (arquitectura de información, cambio B): Ctrl+K abre y Enter lleva
+  // a la primera pantalla que coincide, sin salir del diseño nuevo.
+  await p.keyboard.press("Control+k");
+  const buscador = p.getByRole("dialog", { name: "Buscar en el panel" });
+  await buscador.getByLabel("Buscar una pantalla").fill("cierre");
+  await buscador.getByLabel("Buscar una pantalla").press("Enter");
+  await buscador.waitFor({ state: "detached" });
+  await p.waitForFunction(() => window.location.hash === "#/hoy/cierre");
+  assert.equal(await p.locator(".side-nav").count(), 0, "el buscador no saca del diseño nuevo");
+  await p.goto(`${base}/hoy`);
+  await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+
   // Gasto rápido: solo el monto. Sin categoría queda en Pendientes.
   await p.getByRole("button", { name: "+ Gasto rápido", exact: true }).click();
   const sheet = p.getByRole("dialog", { name: "Gasto rápido" });
@@ -440,6 +452,23 @@ try {
   await m.getByRole("button", { name: "Gasto rápido", exact: true }).click();
   await m.getByRole("dialog", { name: "Gasto rápido" }).waitFor();
   await m.screenshot({ path: "qa-screenshots/43-simple-gasto-mobile.png" });
+  // Buscador en el teléfono: la lupa se ve arriba y lleva a Liquidez diaria
+  // (vive en el Mapa financiero) sin pasar por Más › Cuentas.
+  // Primero se cierra la hoja de Gasto rápido del paso anterior: cambiar solo
+  // el hash no recarga la página, así que la hoja seguiría abierta encima.
+  await m.keyboard.press("Escape");
+  await m.getByRole("dialog", { name: "Gasto rápido" }).waitFor({ state: "detached" });
+  await m.goto(`${base}/hoy`);
+  await m.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+  const lupa = m.getByRole("button", { name: "Buscar en el panel", exact: true });
+  assert.ok(await lupa.isVisible(), "la lupa se ve en el teléfono");
+  await lupa.click();
+  const buscadorMovil = m.getByRole("dialog", { name: "Buscar en el panel" });
+  await buscadorMovil.getByLabel("Buscar una pantalla").fill("liquidez");
+  await noOverflow(m, "buscador móvil");
+  await m.screenshot({ path: "qa-screenshots/56-buscador-movil.png" });
+  await buscadorMovil.getByRole("link", { name: /Mapa financiero/ }).click();
+  await m.waitForFunction(() => window.location.hash === "#/patrimonio/mapa-financiero");
   assert.deepEqual(mobile.errors, []);
   await mobile.context.close();
   console.log("Simple browser checks passed.");

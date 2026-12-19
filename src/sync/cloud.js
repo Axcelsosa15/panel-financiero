@@ -15,12 +15,13 @@
  * Al salir, su hogar se quita del aparato (ya está en la nube) y lo que no se
  * alcanzó a subir queda aparte, a su nombre, hasta que vuelva a entrar.
  */
-import { commitPanelModel } from "./backend.js";
+import { commitPanelModel, listPanelChanges, listPanelSnapshots, restorePanelRevision } from "./backend.js";
+import { describeVersions, restoreBlocker } from "./versions.js";
 import { clientApi, setPersistListener } from "../clientStore.js";
 import { STORAGE_KEY } from "../storageSafety.js";
 import { setIdFloor } from "../../server/plansJournal.js";
 import { mergeModels, modelCounts, sameValue } from "./merge.js";
-import { ALREADY_REGISTERED, CONFIRM_PENDING, START_FAILED, authMessage, isNetworkFailure } from "./authMessages.js";
+import { ALREADY_REGISTERED, CONFIRM_PENDING, START_FAILED, OFFLINE_LOCAL, authMessage, canOpenOffline, isNetworkFailure } from "./authMessages.js";
 
 const META_KEY = `${STORAGE_KEY}.sync`;
 const CONFIG_KEY = `${STORAGE_KEY}.supabase`;
@@ -42,6 +43,9 @@ let pushTimer = null;
 let pollTimer = null;
 let wired = false;
 let authWired = false;
+/** Abierto con lo de este aparato porque Supabase no contestó al arrancar. */
+let offlineLocal = false;
+let retrying = false;
 
 function setStatus(patch) {
   status = { ...status, ...patch };
@@ -146,6 +150,31 @@ function deviceLabel() {
 export function isBlankModel(model) {
   const keys = ["txns", "plans", "debts", "accounts", "budgetLines", "savings", "investments", "propEvals", "journal", "manualPayments", "investmentAccounts", "investmentGoals"];
   return keys.every((key) => !Array.isArray(model?.[key]) || model[key].length === 0);
+}
+
+/**
+ * Sin red, o con Supabase sin contestar (proyecto pausado), el panel no se
+ * queda en «Entra a tu cuenta»: si este aparato ya tiene el hogar de quien
+ * entró la última vez (y no salió), se abre con lo guardado aquí. Lo que se
+ * anote queda marcado para subir, y al volver la conexión se entra solo y se
+ * une con la nube como siempre. Un aparato donde nadie ha entrado sigue
+ * pidiendo la cuenta.
+ * @returns {boolean} si se abrió con lo local
+ */
+function openOffline() {
+  const meta = readMeta();
+  if (!meta.userId) return false;
+  offlineLocal = true;
+  userId = null;
+  setStatus({ state: "offline", email: "", choice: null, message: OFFLINE_LOCAL });
+  return true;
+}
+
+/** Vuelve a intentar entrar (al recuperar internet, al volver a la app, cada minuto). */
+function retryStart() {
+  if (retrying) return;
+  retrying = true;
+  start().catch(() => {}).finally(() => { retrying = false; });
 }
 
 function applyModel(model) {
@@ -431,7 +460,10 @@ async function runOnce(supabase, owner) {
 }
 
 export async function syncNow() {
-  if (!userId) return;
+  if (!userId) {
+    if (offlineLocal) retryStart();
+    return;
+  }
   if (running) {
     again = true;
     return;
@@ -552,8 +584,9 @@ export async function start({ skipRecovery = false } = {}) {
   try {
     supabase = await getClient();
   } catch {
-    // `signed-out` y no `error`: así la pantalla de entrada sigue al frente en
-    // vez de abrir el panel sin saber de quién son los datos.
+    // Sin la librería de Supabase (sin internet al abrir): si el aparato ya
+    // tiene el hogar de quien entró, se abre con eso; si no, se pide la cuenta.
+    if (openOffline()) return;
     setStatus({ state: "signed-out", email: "", message: "No se pudo cargar Supabase. Revisa tu internet y vuelve a intentar." });
     return;
   }
@@ -588,6 +621,7 @@ export async function start({ skipRecovery = false } = {}) {
     session = data?.session || null;
   } catch (error) {
     userId = null;
+    if (canOpenOffline(error) && openOffline()) return;
     setStatus({
       state: "signed-out",
       email: "",
@@ -604,6 +638,7 @@ export async function start({ skipRecovery = false } = {}) {
     setStatus({ state: "signed-out", email: "" });
     return;
   }
+  offlineLocal = false;
   userId = session.user.id;
   takeBackLocal(userId);
   setIdFloor(() => Date.now());
@@ -616,3 +651,62 @@ export function stopForTests() {
   clearTimeout(pushTimer);
 }
 
+
+/* ---------- volver a una versión guardada ---------- */
+
+/** Versiones que guarda la nube (más nueva primero), con aparato y qué cambió. */
+export async function listCloudVersions() {
+  const supabase = await getClient();
+  const owner = userId;
+  if (!supabase || !owner) throw new Error(restoreBlocker({ signedIn: false }));
+  const [snapshots, changes, row] = await Promise.all([
+    listPanelSnapshots(supabase, owner),
+    listPanelChanges(supabase, owner, 200).catch(() => []),
+    fetchRow(supabase, owner),
+  ]);
+  return describeVersions(snapshots, changes, row?.rev ?? null);
+}
+
+/**
+ * Vuelve a una versión guardada. No borra nada: la versión vieja se guarda como
+ * una versión NUEVA, así que lo de ahora sigue en la lista y se puede volver.
+ * Antes deja un respaldo local (Guía → Restaurar) y no deja hacerlo con
+ * cambios sin subir, para no perderlos.
+ */
+export async function restoreCloudVersion(sourceRev) {
+  const supabase = await getClient();
+  const owner = userId;
+  clearTimeout(pushTimer);
+  pushTimer = null;
+  await waitIdle();
+  if (readMeta().dirty && owner) {
+    await syncNow();
+    await waitIdle();
+  }
+  const blocked = restoreBlocker({ signedIn: Boolean(supabase && owner), dirty: Boolean(readMeta().dirty), syncState: running ? "syncing" : status.state });
+  if (blocked) throw new Error(blocked);
+  running = true;
+  setStatus({ state: "syncing", message: "" });
+  try {
+    const row = await fetchRow(supabase, owner);
+    if (!row) throw new Error("La nube no tiene datos todavía.");
+    clientApi.backupCurrent(`antes de volver a una versión guardada (${row.rev})`);
+    const result = await restorePanelRevision(supabase, owner, row.rev, Number(sourceRev), deviceLabel());
+    if (!result.applied) throw new Error("La nube cambió mientras elegías. Vuelve a abrir la lista e intenta otra vez.");
+    const fresh = await fetchRow(supabase, owner);
+    if (userId !== owner || !fresh) return null;
+    applyModel(fresh.model);
+    writeMeta({ userId: owner, baseRev: fresh.rev, base: fresh.model, dirty: false });
+    setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "" });
+    return fresh.rev;
+  } catch (error) {
+    if (/no longer available/i.test(String(error?.message))) {
+      setStatus({ state: "ok", message: "" });
+      throw new Error("Esa versión ya no está guardada en la nube.");
+    }
+    setStatus({ state: "error", message: syncErrorMessage(error) });
+    throw error;
+  } finally {
+    running = false;
+  }
+}
