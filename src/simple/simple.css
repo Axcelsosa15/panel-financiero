@@ -1557,3 +1557,8 @@
 .s-cheque-head { display: grid; gap: 4px; }
 .s-cheque-head h2 { margin: 0; font-size: 1.25rem; }
 .s-cheque-head p { margin: 0; color: var(--s-muted); }
+
+/* Versiones guardadas en la nube (Más → Sincronizar) */
+.s-cloud-version-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.s-cloud-version-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--s-line, rgba(127, 127, 127, 0.2)); }
+.s-cloud-version-list li > span:first-child { min-width: 0; overflow-wrap: anywhere; }

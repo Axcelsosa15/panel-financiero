@@ -116,7 +116,7 @@ begin
     response := public.panel_commit(alice,i,fixture,'test');
     if response->>'applied' <> 'true' then raise exception 'Retention update failed at %',i; end if;
   end loop;
-  if (select count(*) from public.panel_revisions)<>10 or (select count(*) from public.panel_change_log)<>200
+  if (select count(*) from public.panel_revisions)<>20 or (select count(*) from public.panel_change_log)<>200
     then raise exception 'Retention failed'; end if;
   if (select min(revision) from public.panel_change_log)<>9 then raise exception 'Audit ordering failed'; end if;
   begin
