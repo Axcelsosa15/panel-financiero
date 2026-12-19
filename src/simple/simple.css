@@ -1769,3 +1769,17 @@
 .s-cloud-version-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .s-cloud-version-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--s-line, rgba(127, 127, 127, 0.2)); }
 .s-cloud-version-list li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+
+/* Buscador + cabecera de escritorio (cambio B junto con jerarquía visual):
+   la lupa ocupa sitio en la misma fila que los flujos, el reloj y «+ Gasto
+   rápido», y desde la jerarquía visual nada de eso se encoge. Se recorta un
+   poco el aire para que quepa a 1440 px, y si una pantalla más angosta no
+   alcanza, la barra de flujos se desplaza en vez de salirse de la página. */
+@media (min-width: 761px) {
+  .simple .s-top-inner { gap: 12px; }
+  .simple .s-search-btn { width: 40px; height: 40px; flex: 0 0 auto; }
+  .simple .s-flows-top { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+}
+@media (min-width: 1241px) {
+  .simple .s-flows-top a { padding: 8px 16px; }
+}
