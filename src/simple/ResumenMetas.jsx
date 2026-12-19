@@ -17,11 +17,11 @@ export default function ResumenMetas({ state, save }) {
   return (
     <div className="s-stack s-resumen-metas">
       <div className="s-page-actions">
-        <p className="s-muted">Lo que vive en Etapas, Capital y Cheque, junto en una pantalla. Cada dato se cambia en su página.</p>
+        <p className="s-hint">Lo que vive en Etapas, Capital y Cheque, junto en una pantalla. Cada dato se cambia en su página.</p>
       </div>
 
-      <div className="s-stats">
-        <div className="s-stat">
+      <div className="s-stats s-stats-main">
+        <div className="s-stat is-main">
           <span>Etapa actual</span>
           <strong>{etapa.known ? etapa.name : "Sin datos"}</strong>
           <small>{etapa.known && etapa.total ? `${etapa.done} de ${etapa.total} criterios cumplidos` : "Revisa Etapas"}</small>

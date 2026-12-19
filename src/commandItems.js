@@ -1,4 +1,6 @@
 /** Build Spanish command-palette items from nav + active month context. */
+import { buildSearchIndex, normaliza, PALABRAS } from "./simple/buscador.js";
+import { lienzo as lienzoPorId } from "./lienzos.js";
 import { FLAT_LINKS } from "./navGroups.js";
 import { buildDataLinks } from "./dataLinks.js";
 
@@ -67,6 +69,23 @@ export function buildCommandItems({
       hint: href.slice(1),
       keywords,
       run: () => goHash(`#${href}`),
+    });
+  }
+
+  // Pestañas que solo existen en el diseño nuevo (Anotar, Cierre, Pendientes,
+  // Pagos fijos, Apartar…): antes Ctrl+K solo conocía las 19 del menú clásico.
+  // Salen del mismo índice que el buscador del diseño nuevo (cambio B, 19 dic).
+  const enMenu = new Set(FLAT_LINKS.map(([href]) => href));
+  for (const entry of buildSearchIndex()) {
+    const lienzo = lienzoPorId(entry.id);
+    if (lienzo?.nav && enMenu.has(lienzo.nav.href)) continue;
+    items.push({
+      id: `lienzo:${entry.id}`,
+      group: "Ir a",
+      label: entry.label,
+      hint: entry.where,
+      keywords: [entry.label, entry.where, ...(PALABRAS[entry.id] || [])],
+      run: () => goHash(`#${entry.path}`),
     });
   }
 
@@ -168,15 +187,14 @@ export function buildCommandItems({
   return items;
 }
 
-/** Case-insensitive filter; empty query keeps all. */
+/** Filtro sin mayúsculas ni acentos («limites» encuentra «Límites»); vacío deja todo. */
 export function filterCommandItems(items, query) {
-  const q = String(query || "").trim().toLowerCase();
+  const q = normaliza(query);
   if (!q) return items;
   return items.filter((item) => {
-    const hay = [item.label, item.hint, item.group, ...(item.keywords || [])]
+    const hay = normaliza([item.label, item.hint, item.group, ...(item.keywords || [])]
       .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
+      .join(" "));
     return hay.includes(q);
   });
 }

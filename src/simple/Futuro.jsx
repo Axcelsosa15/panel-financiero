@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import TxnAccountField from "../TxnAccountField";
 import { accountBody, localTime } from "../txnCapture.js";
 import { ensurePlanMonths } from "./GastoRapido";
@@ -38,6 +39,7 @@ function PlanForm({ state, save, undated = false, onDone }) {
   const categories = expenseCategories(state);
   const [form, setForm] = useState({ name: "", amount: "", dueDate: "", category: "", saved: "" });
   const [busy, setBusy] = useState(false);
+  useDraftGuard(Boolean(form.name.trim() || String(form.amount).trim()));
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
 
   const submit = async (event) => {
@@ -181,7 +183,7 @@ function Proximos({ state, save }) {
         <p className="s-muted">Las entradas y salidas previstas no cambian tu saldo hasta que las confirmas.</p>
         {adding ? null : <button type="button" className="s-primary" onClick={() => setAdding(true)}>+ Planear gasto</button>}
       </div>
-      <a className="s-link" href={hrefOf("/hoy/anotar")}>+ Registrar entrada o salida prevista →</a>
+      <a className="s-link s-link-quiet" href={hrefOf("/hoy/anotar")}>+ Registrar entrada o salida prevista →</a>
       {confirmPlan ? <ConfirmPlan key={confirmPlan.id} plan={confirmPlan} state={state} save={save} onClose={() => setConfirmPlan(null)} /> : null}
       {adding ? (
         <section className="s-card" aria-label="Nuevo gasto planeado">
@@ -189,7 +191,11 @@ function Proximos({ state, save }) {
         </section>
       ) : null}
 
-      <div className="s-stats">
+      <div className="s-stats s-stats-main">
+        <div className={plans.totalMissing > 0 ? "s-stat is-warn is-main" : "s-stat is-good is-main"}>
+          <span>Falta apartar</span>
+          <strong>{money(plans.totalMissing)}</strong>
+        </div>
         <div className="s-stat">
           <span>Previsto</span>
           <strong>{money(plans.totalPlanned)}</strong>
@@ -199,10 +205,6 @@ function Proximos({ state, save }) {
           <span>Ya apartado</span>
           <strong>{money(plans.totalSaved)}</strong>
           <small>No cuenta como gasto</small>
-        </div>
-        <div className={plans.totalMissing > 0 ? "s-stat is-warn" : "s-stat is-good"}>
-          <span>Falta apartar</span>
-          <strong>{money(plans.totalMissing)}</strong>
         </div>
       </div>
 

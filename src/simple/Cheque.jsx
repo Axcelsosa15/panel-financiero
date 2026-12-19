@@ -112,7 +112,8 @@ export default function Cheque({ state, save }) {
       {plan.error ? (
         <section className="s-hero is-compact" aria-label="Disponible hasta el cobro">
           <p className="s-eyebrow">Disponible hasta el cobro</p>
-          <p role="status">{plan.error}</p>
+          <p className="s-hero-number" aria-hidden="true">—</p>
+          <p className="s-hero-foot" role="status">{plan.error} Los campos están en Plan semanal, más abajo.</p>
         </section>
       ) : (
         <section className={`s-hero s-cheque-hero${shortage ? " is-over" : ""}`} aria-label="Disponible hasta el cobro" aria-live="polite">
@@ -136,9 +137,15 @@ export default function Cheque({ state, save }) {
 
       {plan.warnings?.length > 0 && (
         <div className="s-alert s-cheque-warn" role="alert">
-          <span>
-            Estimación incompleta: revisa los importes o fechas excluidos antes de gastar. {plan.warnings.join(" · ")}
-          </span>
+          {/* Una línea primero; la lista completa se abre al tocarla. */}
+          <details className="s-cheque-warn-list">
+            <summary>
+              Estimación incompleta: {plan.warnings.length === 1 ? "1 aviso" : `${plan.warnings.length} avisos`} sobre importes o fechas. Revísalos antes de gastar. <span className="s-cheque-warn-more">Ver lista</span>
+            </summary>
+            <ul>
+              {plan.warnings.map((warning, index) => <li key={`${index}-${warning}`}>{warning}</li>)}
+            </ul>
+          </details>
           <a className="s-link" href="#/plan/pasivos">Ver Pasivos</a>
         </div>
       )}

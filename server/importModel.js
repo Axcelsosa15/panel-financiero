@@ -5,7 +5,7 @@
 
 const STRATEGIES = new Set(["Avalancha", "Bola de nieve"]);
 
-import { optionalTime } from "./fieldParsers.js";
+import { optionalAmount, optionalTime, SECTIONS } from "./fieldParsers.js";
 import { validatePlan, normalizeInstallmentHistory } from "./installments.js";
 import { normalizeJournalEntry, normalizePlan } from "./plansJournal.js";
 import { normalizeReviewEvents } from "./reconciliationReviews.js";
@@ -35,6 +35,44 @@ function optionalId(value) {
   if (!Number.isInteger(id) || id < 1) fail("Id no válido");
   return id;
 }
+
+/**
+ * Monto opcional: número, texto con número («12», «1,234.50») o vacío.
+ * Un texto que no es número se rechaza: antes entraba tal cual y el total del
+ * mes lo pegaba como texto («30» + «12» = «3012»).
+ */
+function money(value, label, options) {
+  if (typeof value === "number" && !Number.isFinite(value)) fail(`${label}: monto no válido`);
+  // La misma regla que al anotar a mano: sin negativos, 2 decimales y tope.
+  return optionalAmount(value, (message) => fail(
+    message === "Número no válido" ? `${label}: monto no válido («${String(value).slice(0, 20)}»)` : `${label}: ${message.toLowerCase()}`,
+  ), options);
+}
+
+/** Fecha real AAAA-MM-DD (no 31 de febrero) o vacía. */
+function realDate(value, label) {
+  if (value == null || value === "") return null;
+  const text = String(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  const [year, month, day] = match ? match.slice(1).map(Number) : [];
+  const date = match ? new Date(Date.UTC(year, month - 1, day)) : null;
+  if (!date || date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    fail(`${label}: fecha no válida («${text.slice(0, 20)}»)`);
+  }
+  return text;
+}
+
+/** La nube rechaza ids repetidos en una lista; mejor avisarlo antes de reemplazar nada. */
+function assertUniqueIds(rows, label) {
+  const seen = new Set();
+  for (const row of rows) {
+    if (seen.has(row.id)) fail(`El JSON tiene dos ${label} con el mismo id (${row.id})`);
+    seen.add(row.id);
+  }
+}
+
+const TXN_SECTIONS = new Set([...SECTIONS, "transferencia"]);
+const TRANSFER_LEGS = new Set(["out", "in"]);
 
 function requireId(value, fallback) {
   const id = optionalId(value);
@@ -94,18 +132,18 @@ export function normalizeImportModel(raw) {
       id: requireId(item.id, index + 1),
       name: String(item.name || "").trim(),
       debtType: item.debtType ?? null,
-      originalBalance: item.originalBalance ?? null,
-      currentBalance: item.currentBalance ?? null,
+      originalBalance: money(item.originalBalance, `Deuda «${item.name || index + 1}»`),
+      currentBalance: money(item.currentBalance, `Deuda «${item.name || index + 1}»`),
       apr: item.apr ?? null,
-      minPayment: item.minPayment ?? null,
-      plan: validatePlan(item.plan, item.minPayment, fail),
+      minPayment: money(item.minPayment, `Deuda «${item.name || index + 1}»`),
+      plan: validatePlan(item.plan, money(item.minPayment, "Deuda"), fail),
       dueDay: item.dueDay ?? null,
       status: item.status ?? null,
       notes: item.notes ?? null,
       inCollection: item.inCollection ?? null,
       collector: item.collector ?? null,
       collectionDate: item.collectionDate ?? null,
-      settlementOffer: item.settlementOffer ?? null,
+      settlementOffer: money(item.settlementOffer, `Deuda «${item.name || index + 1}»`),
       settlementDeadline: item.settlementDeadline ?? null,
       decision: item.decision ?? null,
       overdueOverride: item.overdueOverride ?? null,
@@ -121,8 +159,8 @@ export function normalizeImportModel(raw) {
       id: requireId(item.id, index + 1),
       group: String(item.group || ""),
       name: String(item.name || "").trim(),
-      plan: validatePlan(item.plan, item.monthlyAmount, fail),
-      monthlyAmount: item.monthlyAmount ?? null,
+      plan: validatePlan(item.plan, money(item.monthlyAmount, "Presupuesto"), fail),
+      monthlyAmount: money(item.monthlyAmount, `Presupuesto «${item.name || index + 1}»`),
       dueDay: item.dueDay ?? null,
       week: item.week == null || item.week === "" ? null : Number(item.week),
       sortOrder: Number(item.sortOrder ?? index + 1),
@@ -147,7 +185,7 @@ export function normalizeImportModel(raw) {
       id: requireId(item.id, index + 1),
       name: String(item.name || "").trim(),
       kind: String(item.kind || "otro"),
-      openingBalance: item.openingBalance ?? null,
+      openingBalance: money(item.openingBalance, `Cuenta «${item.name || index + 1}»`, { allowNegative: true }),
       sortOrder: Number(item.sortOrder ?? index + 1),
     };
   });
@@ -158,10 +196,10 @@ export function normalizeImportModel(raw) {
       id: requireId(item.id, index + 1),
       firmName: String(item.firmName || "").trim(),
       label: item.label ?? null,
-      cost: item.cost ?? null,
+      cost: money(item.cost, "Evaluación"),
       purchaseDate: item.purchaseDate ?? null,
       status: String(item.status || "activa"),
-      payoutAmount: item.payoutAmount ?? null,
+      payoutAmount: money(item.payoutAmount, "Evaluación"),
       payoutDate: item.payoutDate ?? null,
       notes: item.notes ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
@@ -184,8 +222,8 @@ export function normalizeImportModel(raw) {
       id: requireId(item.id, index + 1),
       name: String(item.name || "").trim(),
       assetClass: String(item.assetClass || "otro"),
-      currentValue: item.currentValue ?? null,
-      costBasis: item.costBasis ?? null,
+      currentValue: money(item.currentValue, "Inversión"),
+      costBasis: money(item.costBasis, "Inversión"),
       notes: item.notes ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
       investmentAccountId: optionalId(item.investmentAccountId),
@@ -197,7 +235,7 @@ export function normalizeImportModel(raw) {
     return {
       id: requireId(item.id, index + 1),
       name: String(item.name || "").trim(),
-      targetAmount: item.targetAmount ?? null,
+      targetAmount: money(item.targetAmount, "Meta"),
       targetDate: item.targetDate ?? null,
       investmentAccountId: optionalId(item.investmentAccountId),
       notes: item.notes ?? null,
@@ -210,7 +248,7 @@ export function normalizeImportModel(raw) {
     return {
       id: requireId(item.id, index + 1),
       name: String(item.name || "").trim(),
-      balance: item.balance ?? null,
+      balance: money(item.balance, "Ahorro"),
       apr: item.apr ?? null,
       notes: item.notes ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
@@ -225,23 +263,33 @@ export function normalizeImportModel(raw) {
       monthId = monthByLabel.get(String(item.monthLabel));
     }
     if (monthId == null) fail(`Movimiento sin mes: ${item.name || index + 1}`);
+    const label = `Movimiento «${item.name || index + 1}»`;
+    if (!months.some((month) => month.id === monthId)) fail(`${label}: su mes no está en el JSON`);
+    const week = Number(item.week);
+    if (![1, 2, 3, 4].includes(week)) fail(`${label}: la semana tiene que ser 1, 2, 3 o 4`);
+    const section = String(item.section || "");
+    if (!TXN_SECTIONS.has(section)) fail(`${label}: sección no válida («${section.slice(0, 20)}»)`);
+    const accountId = optionalId(item.accountId);
+    if (accountId != null && !accounts.some((account) => account.id === accountId)) fail(`${label}: su cuenta no está en el JSON`);
+    const transferLeg = item.transferLeg ?? null;
+    if (transferLeg != null && !TRANSFER_LEGS.has(transferLeg)) fail(`${label}: pata de transferencia no válida`);
     return {
       id: requireId(item.id, index + 1),
       monthId,
-      week: Number(item.week),
-      section: String(item.section || ""),
+      week,
+      section,
       name: item.name ?? null,
-      date: item.date ?? item.txn_date ?? null,
+      date: realDate(item.date ?? item.txn_date, label),
       time: optionalTime(item.time ?? item.txn_time, fail),
       mood: optionalMood(item.mood, fail),
-      amount: item.amount ?? null,
+      amount: money(item.amount, label),
       notes: item.notes ?? null,
       paid: item.paid ? 1 : item.paid === 0 ? 0 : item.paid ?? null,
       method: item.method ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
-      accountId: optionalId(item.accountId),
+      accountId,
       transferGroupId: optionalId(item.transferGroupId),
-      transferLeg: item.transferLeg ?? null,
+      transferLeg,
     };
   });
 
@@ -250,8 +298,8 @@ export function normalizeImportModel(raw) {
     return {
       id: requireId(item.id, index + 1),
       debtName: item.debtName ?? null,
-      date: item.date ?? item.pay_date ?? null,
-      amount: item.amount ?? null,
+      date: realDate(item.date ?? item.pay_date, "Pago suelto"),
+      amount: money(item.amount, "Pago suelto"),
       notes: item.notes ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
     };
@@ -271,6 +319,13 @@ export function normalizeImportModel(raw) {
   if (monthChoice !== "AUTO" && !months.some((month) => month.label === monthChoice && month.kind === "plan")) {
     fail("Ese mes no está en el plan");
   }
+
+  for (const [rows, label] of [
+    [categories, "categorías"], [debts, "deudas"], [budgetLines, "líneas de presupuesto"], [months, "meses"],
+    [accounts, "cuentas"], [propEvals, "evaluaciones"], [investmentAccounts, "cuentas de inversión"],
+    [investments, "inversiones"], [investmentGoals, "metas"], [savings, "ahorros"], [txns, "movimientos"],
+    [manualPayments, "pagos sueltos"], [plans, "gastos planeados"], [journal, "cierres del día"],
+  ]) assertUniqueIds(rows, label);
 
   return {
     household,

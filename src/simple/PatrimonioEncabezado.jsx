@@ -12,7 +12,7 @@ export default function PatrimonioEncabezado({ state }) {
     <section className="s-patrimonio-head" aria-label="Tu patrimonio en cifras">
       <div className="s-stats">
         {cards.map((card) => (
-          <div key={card.id} className={card.warn ? "s-stat is-warn" : "s-stat"}>
+          <div key={card.id} className={`s-stat is-${card.id}${card.warn ? " is-warn" : ""}`}>
             <span>{card.label}</span>
             <strong>{card.value == null ? "Sin datos" : money(card.value)}</strong>
             <small>
