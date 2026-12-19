@@ -1558,6 +1558,51 @@
 .s-cheque-head h2 { margin: 0; font-size: 1.25rem; }
 .s-cheque-head p { margin: 0; color: var(--s-muted); }
 
+/* ── Buscador (arquitectura de información, cambio B) ── */
+.s-search-btn {
+  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--s-ink);
+  background: transparent;
+}
+.s-icon.s-search-btn:hover:not(:disabled) { background: #f1f3ec; color: var(--s-ink); }
+.day-clock.is-simple + .s-search-btn,
+.s-search-btn + .s-quick-btn { margin-left: 0; }
+.s-search-backdrop { place-items: start center; padding-top: 12vh; }
+.s-search { align-content: start; }
+.s-search-input {
+  width: 100%;
+  min-height: 48px;
+  font-size: 1rem;
+}
+.s-search-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.s-search-results a {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  text-decoration: none;
+  color: var(--s-ink);
+  min-height: 44px;
+}
+.s-search-results a.is-on { background: #f1f3ec; box-shadow: inset 3px 0 0 var(--s-green); }
+.s-search-results .s-muted { font-size: 0.85rem; }
+.s-search-empty { margin: 0; }
+@media (max-width: 760px) {
+  .s-search-backdrop { place-items: start stretch; padding-top: 0; }
+  .s-search { border-radius: 0 0 20px 20px; max-height: 85vh; }
+}
+
 /* ---------- Jerarquía visual (19 dic 2026) ----------
    Doc «Jerarquía visual del panel financiero». Nada se quita: solo cambia
    orden, tamaño, color y peso. */
@@ -1724,3 +1769,17 @@
 .s-cloud-version-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .s-cloud-version-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--s-line, rgba(127, 127, 127, 0.2)); }
 .s-cloud-version-list li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+
+/* Buscador + cabecera de escritorio (cambio B junto con jerarquía visual):
+   la lupa ocupa sitio en la misma fila que los flujos, el reloj y «+ Gasto
+   rápido», y desde la jerarquía visual nada de eso se encoge. Se recorta un
+   poco el aire para que quepa a 1440 px, y si una pantalla más angosta no
+   alcanza, la barra de flujos se desplaza en vez de salirse de la página. */
+@media (min-width: 761px) {
+  .simple .s-top-inner { gap: 12px; }
+  .simple .s-search-btn { width: 40px; height: 40px; flex: 0 0 auto; }
+  .simple .s-flows-top { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+}
+@media (min-width: 1241px) {
+  .simple .s-flows-top a { padding: 8px 16px; }
+}
