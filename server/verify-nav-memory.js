@@ -47,11 +47,11 @@ data["panel.simple.lastTab"] = "{roto";
 assert.equal(tabs.pathFor(plan, null), "/plan", "memoria ilegible: primera pestaña");
 console.log("ok  última pestaña de cada flujo");
 
-assert.equal(routeLabel("/hoy"), "Hoy · Resumen");
+assert.equal(routeLabel("/hoy"), "Hoy · Mi día");
 assert.equal(routeLabel("/plan/pasivos"), "Deudas · Pasivos");
 assert.equal(routeLabel("/plan/mes/12/semana/2"), "Presupuesto · Mes · Semana 2");
 assert.equal(routeLabel("/plan/mes/12/dia/2026-12-05"), "Presupuesto · Mes · Día 5/12");
-assert.equal(routeLabel("/plan/presupuesto/completo"), "Presupuesto completo");
+assert.equal(routeLabel("/plan/presupuesto/completo"), "Límites por semana");
 assert.equal(routeLabel("/mas"), "Más");
 assert.equal(routeLabel("/deudas"), null, "el panel completo no tiene chip");
 // El Simulador vive en dos flujos: el nombre dice desde cuál llegaste.

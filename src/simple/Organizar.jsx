@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { api } from "../api";
+import { useDraftGuard } from "../draftGuard.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { hrefOf } from "./routes.js";
@@ -27,8 +28,13 @@ export default function Organizar({ tab, state, save }) {
 
 function Stats({ state }) {
   const summary = simpleSummary(state);
+  // Disponible es la respuesta: va primero y grande; las otras dos la explican.
   return (
-    <div className="s-stats">
+    <div className="s-stats s-stats-main">
+      <div className={summary.over ? "s-stat is-over is-main" : "s-stat is-good is-main"}>
+        <span>Disponible</span>
+        <strong>{money(summary.left)}</strong>
+      </div>
       <div className="s-stat">
         <span>Presupuesto de {summary.monthLabel || "este mes"}</span>
         <strong>{money(summary.budget)}</strong>
@@ -37,10 +43,6 @@ function Stats({ state }) {
         <span>Ya gastaste</span>
         <strong>{summary.usedPct}%</strong>
         <small>{money(summary.spent)}</small>
-      </div>
-      <div className={summary.over ? "s-stat is-over" : "s-stat is-good"}>
-        <span>Disponible</span>
-        <strong>{money(summary.left)}</strong>
       </div>
     </div>
   );
@@ -56,6 +58,7 @@ function Varios({ state, save }) {
   const [busy, setBusy] = useState(false);
   const review = weekReview(state);
   const filled = rows.filter((row) => String(row.amount).trim() !== "");
+  useDraftGuard(rows.some((row) => String(row.amount).trim() !== "" || row.notes.trim() !== ""));
 
   const update = (key, patch) => {
     setDone("");
@@ -66,13 +69,25 @@ function Varios({ state, save }) {
   const submit = async (event) => {
     event.preventDefault();
     if (busy || !filled.length) return;
+    // Una fila con concepto pero sin monto ya no se tira sin avisar.
+    const sinMonto = rows.findIndex((row) => String(row.amount).trim() === "" && row.notes.trim() !== "");
+    if (sinMonto >= 0) {
+      setProblem(`Fila ${sinMonto + 1}: falta el monto. Escríbelo o quita la fila.`);
+      return;
+    }
     const entries = [];
     for (const [index, row] of filled.entries()) {
       const category = categories.find((option) => `${option.group}:${option.name}` === row.category) || null;
-      const entry = { amount: row.amount, category, notes: row.notes, date: row.date || state.today };
+      const entry = { key: row.key, amount: row.amount, category, notes: row.notes, date: row.date || state.today };
+      const where = `Fila ${rows.indexOf(row) + 1 || index + 1}`;
+      // Misma regla que Anotar: aquí van gastos ya hechos; lo futuro va como Previsto.
+      if (entry.date > state.today) {
+        setProblem(`${where}: la fecha es futura. Para eso usa Previsto en Anotar.`);
+        return;
+      }
       const { error, missingMonth } = quickTxnBody(state, entry);
       if (error && !missingMonth) {
-        setProblem(`Fila ${rows.indexOf(row) + 1 || index + 1}: ${error}`);
+        setProblem(`${where}: ${error}`);
         return;
       }
       entries.push(entry);
@@ -88,6 +103,7 @@ function Varios({ state, save }) {
     }
     setBusy(true);
     const bodies = [];
+    const savedKeys = [];
     try {
       // Una sola acción: si una fila falla, el error sale arriba y las demás ya quedaron.
       await save(async () => {
@@ -96,15 +112,24 @@ function Varios({ state, save }) {
         for (const entry of entries) {
           const { body, error } = quickTxnBody(fresh, entry);
           if (error) throw new Error(error);
-          bodies.push(body);
           result = await api.createTxn(body);
+          bodies.push(body);
+          savedKeys.push(entry.key);
         }
         return result;
       });
       setDone(`Guardaste ${bodies.length} ${bodies.length === 1 ? "gasto" : "gastos"} por ${money(bodies.reduce((sum, body) => sum + body.amount, 0))}.`);
       setRows([blankRow(state.today), blankRow(state.today), blankRow(state.today)]);
     } catch {
-      // save() enseña el error.
+      // save() enseña el error. Las filas que sí se guardaron salen del
+      // formulario: si no, al tocar Guardar otra vez se duplicaban.
+      if (savedKeys.length) {
+        setRows((current) => {
+          const left = current.filter((row) => !savedKeys.includes(row.key));
+          return left.length ? left : [blankRow(state.today)];
+        });
+        setDone(`Se guardaron ${savedKeys.length} de ${entries.length}. Revisa las filas que quedan y vuelve a guardar.`);
+      }
     } finally {
       setBusy(false);
     }
@@ -144,7 +169,7 @@ function Varios({ state, save }) {
                   </option>
                 ))}
               </select>
-              <input aria-label={`Fecha, fila ${index + 1}`} type="date" value={row.date} onChange={(event) => update(row.key, { date: event.target.value })} />
+              <input aria-label={`Fecha, fila ${index + 1}`} type="date" max={state.today} value={row.date} onChange={(event) => update(row.key, { date: event.target.value })} />
               <button
                 type="button"
                 className="s-icon"
@@ -335,7 +360,7 @@ function Presupuesto({ state, save }) {
             <button type="submit" className="s-ghost" disabled={busy || !newLine.category || !newLine.amount}>Añadir</button>
           </form>
         ) : null}
-        <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas están en <a href={hrefOf("/plan/presupuesto/completo")}>Presupuesto completo</a>.</p>
+        <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas están en <a href={hrefOf("/plan/presupuesto/completo")}>Límites por semana</a>.</p>
       </section>
     </div>
   );

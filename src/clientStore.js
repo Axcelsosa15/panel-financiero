@@ -28,7 +28,7 @@ import {
   upsertJournal,
 } from "../server/plansJournal.js";
 import { createUndoHistory } from "../server/undoHistory.js";
-import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
+import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -38,6 +38,7 @@ import {
   SECTIONS,
   isEmpty,
   optionalNumber as parseOptionalNumber,
+  optionalAmount as parseOptionalAmount,
   optionalDate as parseOptionalDate,
   optionalDay as parseOptionalDay,
   optionalMonths as parseOptionalMonths,
@@ -63,6 +64,10 @@ function fail(message) {
 /** Adaptadores locales: los parsers compartidos reciben el `fail` de este runtime. */
 function optionalNumber(value) {
   return parseOptionalNumber(value, fail);
+}
+
+function optionalAmount(value, options) {
+  return parseOptionalAmount(value, fail, options);
 }
 
 function optionalDate(value) {
@@ -350,23 +355,49 @@ function renameUses(model, oldName, newName, { section = null } = {}) {
  * Guarda el hogar actual antes de reemplazarlo entero.
  * Nunca bloquea la operación que el usuario pidió: si el respaldo no cabe, sigue.
  */
+/** Listas que hacen que un hogar tenga algo anotado (las categorías y meses del plan vienen solos). */
+const HOUSEHOLD_LISTS = ["txns", "plans", "debts", "accounts", "budgetLines", "savings", "investments", "propEvals", "journal", "manualPayments", "investmentAccounts", "investmentGoals"];
+
+/** Un hogar sin nada anotado todavía (solo categorías y meses del plan). */
+export function isBlankHousehold(model) {
+  return HOUSEHOLD_LISTS.every((key) => !Array.isArray(model?.[key]) || model[key].length === 0);
+}
+
+/**
+ * Guarda el hogar actual como respaldo antes de una operación que lo reemplaza.
+ * Hay un solo espacio de respaldo: un hogar vacío NO pisa uno que ya existe
+ * (empezar de cero y luego importar un JSON equivocado borraba lo único que
+ * quedaba de los datos de verdad).
+ * @returns {"saved"|"kept"|"unreadable"|"failed"}
+ */
 function snapshotCurrent(label) {
+  let read;
   try {
-    const read = readModel();
-    if (read.status !== "ok") return null;
-    return writeBackup(read.raw, { label });
+    read = readModel();
   } catch {
-    return null;
+    return "unreadable";
+  }
+  if (read.status !== "ok") return "unreadable";
+  if (isBlankHousehold(read.raw) && readBackup()) return "kept";
+  return writeBackup(read.raw, { label }) ? "saved" : "failed";
+}
+
+/** No reemplaza nada si el respaldo prometido no se pudo guardar. */
+function requireSnapshot(label) {
+  if (snapshotCurrent(label) === "failed") {
+    fail("No pude guardar el respaldo antes de seguir porque el almacenamiento del navegador está lleno. No se cambió nada: descarga el JSON y libera espacio.");
   }
 }
 
 /** Deshacer de la última acción destructiva (memoria, profundidad 1). */
 const undoHistory = createUndoHistory(() => clone(loadModel()));
 
-function mutate(fn) {
+function mutate(fn, { destructive = false } = {}) {
   const model = loadModel();
   const result = fn(model);
   persist(model);
+  // Un guardado que no es baja invalida la foto de deshacer de otra acción.
+  if (!destructive) undoHistory.noteWrite();
   return result ?? statePayload(model);
 }
 
@@ -382,7 +413,7 @@ function mutateDestructive(kind, fn) {
   // revierte el registro: la barra no debe decir «Se quitó» de algo que sigue.
   const rollback = undoHistory.record(kind);
   try {
-    return mutate(fn);
+    return mutate(fn, { destructive: true });
   } catch (error) {
     rollback();
     throw error;
@@ -445,7 +476,7 @@ export const clientApi = {
   importModel(raw, { replace = false } = {}) {
     if (!replace) fail("Marca «Reemplazar todo» para restaurar el JSON");
     const model = normalizeImportModel(raw);
-    snapshotCurrent("antes de importar JSON");
+    requireSnapshot("antes de importar JSON");
     persist(model);
     return Promise.resolve(statePayload(model));
   },
@@ -453,7 +484,7 @@ export const clientApi = {
   /** Reset Pages storage to an empty household (not the personal golden fixture). */
   resetToSeed() {
     const model = seedToModel(initialData());
-    snapshotCurrent("antes de empezar de cero");
+    requireSnapshot("antes de empezar de cero");
     persist(model);
     return statePayload(model);
   },
@@ -523,7 +554,7 @@ export const clientApi = {
         model.settings.monthChoice = monthChoice;
       }
       if ("extraPayment" in body) {
-        const extra = optionalNumber(body.extraPayment);
+        const extra = optionalAmount(body.extraPayment);
         if (extra != null && extra < 0) fail("El pago extra no puede ser negativo");
         model.settings.extraPayment = extra;
       }
@@ -537,7 +568,7 @@ export const clientApi = {
         model.settings.windowDays = days;
       }
       if ("emergencyFund" in body) {
-        const emergency = optionalNumber(body.emergencyFund);
+        const emergency = optionalAmount(body.emergencyFund);
         if (emergency != null && emergency < 0) fail("El fondo no puede ser negativo");
         model.settings.emergencyFund = emergency;
       }
@@ -601,10 +632,10 @@ export const clientApi = {
         debt.name = name;
       }
       if ("debtType" in body) debt.debtType = optionalText(body.debtType);
-      if ("originalBalance" in body) debt.originalBalance = optionalNumber(body.originalBalance);
-      if ("currentBalance" in body) debt.currentBalance = optionalNumber(body.currentBalance);
+      if ("originalBalance" in body) debt.originalBalance = optionalAmount(body.originalBalance);
+      if ("currentBalance" in body) debt.currentBalance = optionalAmount(body.currentBalance);
       if ("apr" in body) debt.apr = assertApr(optionalNumber(body.apr), fail);
-      if ("minPayment" in body) debt.minPayment = optionalNumber(body.minPayment);
+      if ("minPayment" in body) debt.minPayment = optionalAmount(body.minPayment);
       debt.plan = validatePlan("plan" in body ? body.plan : debt.plan, debt.minPayment, fail);
       if ("dueDay" in body) debt.dueDay = optionalDay(body.dueDay);
       if ("status" in body) debt.status = optionalText(body.status);
@@ -616,10 +647,10 @@ export const clientApi = {
       }
       if ("collector" in body) debt.collector = optionalText(body.collector);
       if ("collectionDate" in body) debt.collectionDate = optionalDate(body.collectionDate);
-      if ("settlementOffer" in body) debt.settlementOffer = optionalNumber(body.settlementOffer);
+      if ("settlementOffer" in body) debt.settlementOffer = optionalAmount(body.settlementOffer);
       if ("settlementDeadline" in body) debt.settlementDeadline = optionalDate(body.settlementDeadline);
       if ("decision" in body) debt.decision = optionalText(body.decision);
-      if ("overdueOverride" in body) debt.overdueOverride = optionalNumber(body.overdueOverride);
+      if ("overdueOverride" in body) debt.overdueOverride = optionalAmount(body.overdueOverride);
       if ("overdueMonths" in body) debt.overdueMonths = optionalMonths(body.overdueMonths);
     }));
   },
@@ -688,8 +719,8 @@ export const clientApi = {
         id: nextId(model.budgetLines),
         group,
         name,
-        monthlyAmount: optionalNumber(body.monthlyAmount),
-        plan: group === "fijo" ? validatePlan(body.plan, optionalNumber(body.monthlyAmount), fail) : null,
+        monthlyAmount: optionalAmount(body.monthlyAmount),
+        plan: group === "fijo" ? validatePlan(body.plan, optionalAmount(body.monthlyAmount), fail) : null,
         dueDay: group === "fijo" ? optionalDay(body.dueDay) : null,
         week,
         sortOrder,
@@ -714,7 +745,7 @@ export const clientApi = {
         }
       }
       line.name = name;
-      if ("monthlyAmount" in body) line.monthlyAmount = optionalNumber(body.monthlyAmount);
+      if ("monthlyAmount" in body) line.monthlyAmount = optionalAmount(body.monthlyAmount);
       if (line.group === "fijo") line.plan = validatePlan("plan" in body ? body.plan : line.plan, line.monthlyAmount, fail);
       if (line.group === "fijo" && "dueDay" in body) line.dueDay = optionalDay(body.dueDay);
       if ("week" in body) line.week = week;
@@ -763,7 +794,7 @@ export const clientApi = {
         id: nextId(model.accounts),
         name,
         kind,
-        openingBalance: optionalNumber(body.openingBalance),
+        openingBalance: optionalAmount(body.openingBalance, { allowNegative: true }),
         sortOrder,
       });
     }));
@@ -782,7 +813,7 @@ export const clientApi = {
         if (!ACCOUNT_KINDS.has(body.kind)) fail("Tipo de cuenta no válido");
         account.kind = body.kind;
       }
-      if ("openingBalance" in body) account.openingBalance = optionalNumber(body.openingBalance);
+      if ("openingBalance" in body) account.openingBalance = optionalAmount(body.openingBalance, { allowNegative: true });
     }));
   },
 
@@ -808,10 +839,10 @@ export const clientApi = {
         id: nextId(model.propEvals),
         firmName,
         label: optionalText(body.label),
-        cost: optionalNumber(body.cost),
+        cost: optionalAmount(body.cost),
         purchaseDate: optionalDate(body.purchaseDate),
         status,
-        payoutAmount: optionalNumber(body.payoutAmount),
+        payoutAmount: optionalAmount(body.payoutAmount),
         payoutDate: optionalDate(body.payoutDate),
         notes: optionalText(body.notes),
         sortOrder,
@@ -829,13 +860,13 @@ export const clientApi = {
         row.firmName = firmName;
       }
       if ("label" in body) row.label = optionalText(body.label);
-      if ("cost" in body) row.cost = optionalNumber(body.cost);
+      if ("cost" in body) row.cost = optionalAmount(body.cost);
       if ("purchaseDate" in body) row.purchaseDate = optionalDate(body.purchaseDate);
       if ("status" in body) {
         if (!PROP_STATUSES.has(body.status)) fail("Estado no válido");
         row.status = body.status;
       }
-      if ("payoutAmount" in body) row.payoutAmount = optionalNumber(body.payoutAmount);
+      if ("payoutAmount" in body) row.payoutAmount = optionalAmount(body.payoutAmount);
       if ("payoutDate" in body) row.payoutDate = optionalDate(body.payoutDate);
       if ("notes" in body) row.notes = optionalText(body.notes);
     }));
@@ -895,7 +926,7 @@ export const clientApi = {
     return Promise.resolve(mutate((model) => {
       const name = String(body.name || "").trim();
       if (!name) fail("Ponle nombre a la meta");
-      const targetAmount = optionalNumber(body.targetAmount);
+      const targetAmount = optionalAmount(body.targetAmount);
       if (targetAmount == null || targetAmount <= 0) fail("La meta necesita un monto mayor que cero");
       const sortOrder = Math.max(0, ...model.investmentGoals.map((row) => row.sortOrder || 0)) + 1;
       model.investmentGoals.push({
@@ -920,7 +951,7 @@ export const clientApi = {
         row.name = name;
       }
       if ("targetAmount" in body) {
-        const targetAmount = optionalNumber(body.targetAmount);
+        const targetAmount = optionalAmount(body.targetAmount);
         if (targetAmount == null || targetAmount <= 0) fail("La meta necesita un monto mayor que cero");
         row.targetAmount = targetAmount;
       }
@@ -949,8 +980,8 @@ export const clientApi = {
         id: nextId(model.investments),
         name,
         assetClass,
-        currentValue: optionalNumber(body.currentValue),
-        costBasis: optionalNumber(body.costBasis),
+        currentValue: optionalAmount(body.currentValue),
+        costBasis: optionalAmount(body.costBasis),
         notes: optionalText(body.notes),
         sortOrder,
         investmentAccountId: requireInvestmentAccount(model, body.investmentAccountId),
@@ -971,8 +1002,8 @@ export const clientApi = {
         if (!ASSET_CLASSES.has(body.assetClass)) fail("Clase de activo no válida");
         row.assetClass = body.assetClass;
       }
-      if ("currentValue" in body) row.currentValue = optionalNumber(body.currentValue);
-      if ("costBasis" in body) row.costBasis = optionalNumber(body.costBasis);
+      if ("currentValue" in body) row.currentValue = optionalAmount(body.currentValue);
+      if ("costBasis" in body) row.costBasis = optionalAmount(body.costBasis);
       if ("notes" in body) row.notes = optionalText(body.notes);
       if ("investmentAccountId" in body) row.investmentAccountId = requireInvestmentAccount(model, body.investmentAccountId);
     }));
@@ -994,7 +1025,7 @@ export const clientApi = {
       model.savings.push({
         id: nextId(model.savings),
         name,
-        balance: optionalNumber(body.balance),
+        balance: optionalAmount(body.balance),
         apr: assertApr(optionalNumber(body.apr), fail),
         notes: optionalText(body.notes),
         sortOrder,
@@ -1011,7 +1042,7 @@ export const clientApi = {
         if (!name) fail("Ponle nombre al ahorro");
         row.name = name;
       }
-      if ("balance" in body) row.balance = optionalNumber(body.balance);
+      if ("balance" in body) row.balance = optionalAmount(body.balance);
       if ("apr" in body) row.apr = assertApr(optionalNumber(body.apr), fail);
       if ("notes" in body) row.notes = optionalText(body.notes);
     }));
@@ -1031,12 +1062,13 @@ export const clientApi = {
       const toAccountId = requireAccount(model, body.toAccountId);
       if (fromAccountId == null || toAccountId == null) fail("Elige cuenta de origen y destino");
       if (fromAccountId === toAccountId) fail("Origen y destino tienen que ser distintas");
-      const amount = optionalNumber(body.amount);
+      const amount = optionalAmount(body.amount);
       if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
       const monthId = Number(body.monthId);
       const month = model.months.find((row) => row.id === monthId);
       if (!month) fail("Mes no válido");
       const date = optionalDate(body.date);
+      assertDateInMonth(date, month, fail);
       const time = optionalTime(body.time, fail);
       let week = Number(body.week);
       if (date) {
@@ -1047,7 +1079,9 @@ export const clientApi = {
       const notes = optionalText(body.notes);
       const fromName = model.accounts.find((account) => account.id === fromAccountId).name;
       const toName = model.accounts.find((account) => account.id === toAccountId).name;
-      const transferGroupId = Math.max(0, ...model.txns.map((txn) => txn.transferGroupId || 0)) + 1;
+      // Con hora como piso (igual que los ids), dos aparatos que crean una
+      // transferencia antes de sincronizar no comparten grupo.
+      const transferGroupId = nextIdAbove(Math.max(0, ...model.txns.map((txn) => txn.transferGroupId || 0)));
       const sortOrder = Math.max(0, ...model.txns.filter((txn) => txn.monthId === monthId && txn.week === week && txn.section === "transferencia").map((txn) => txn.sortOrder || 0)) + 1;
       model.txns.push({
         id: nextId(model.txns),
@@ -1105,6 +1139,7 @@ export const clientApi = {
       if (!model.months.some((month) => month.id === monthId)) fail("Mes no válido");
       if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
       if (!SECTIONS.has(section)) fail("Sección no válida");
+      assertDateInMonth(optionalDate(body.date), model.months.find((month) => month.id === monthId), fail);
       const sortOrder = Math.max(0, ...model.txns.filter((txn) => txn.monthId === monthId && txn.week === week && txn.section === section).map((txn) => txn.sortOrder || 0)) + 1;
       model.txns.push({
         id: nextId(model.txns),
@@ -1115,7 +1150,7 @@ export const clientApi = {
         date: optionalDate(body.date),
         time: optionalTime(body.time, fail),
         mood: optionalMood(body.mood, fail),
-        amount: optionalNumber(body.amount),
+        amount: optionalAmount(body.amount),
         notes: optionalText(body.notes),
         paid: body.paid ? 1 : null,
         method: optionalText(body.method),
@@ -1155,12 +1190,13 @@ export const clientApi = {
         if (body.mood != null && body.mood !== "") fail("Una transferencia no lleva emoción");
         const legs = model.txns.filter((row) => row.transferGroupId === txn.transferGroupId);
         if ("amount" in body) {
-          const amount = optionalNumber(body.amount);
+          const amount = optionalAmount(body.amount);
           if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
           for (const leg of legs) leg.amount = amount;
         }
         if ("date" in body || "week" in body || "notes" in body || "time" in body) {
           const date = "date" in body ? optionalDate(body.date) : txn.date;
+          if ("date" in body) assertDateInMonth(date, month, fail);
           const week = weekFromDateOrBody(body, txn.week, date, month);
           if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
           for (const leg of legs) {
@@ -1173,6 +1209,7 @@ export const clientApi = {
         return;
       }
       const date = "date" in body ? optionalDate(body.date) : txn.date;
+      if ("date" in body) assertDateInMonth(date, month, fail);
       const week = weekFromDateOrBody(body, txn.week, date, month);
       if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
       txn.week = week;
@@ -1180,7 +1217,7 @@ export const clientApi = {
       if ("date" in body) txn.date = date;
       if ("time" in body) txn.time = optionalTime(body.time, fail);
       if ("mood" in body) txn.mood = optionalMood(body.mood, fail);
-      if ("amount" in body) txn.amount = optionalNumber(body.amount);
+      if ("amount" in body) txn.amount = optionalAmount(body.amount);
       if ("notes" in body) txn.notes = optionalText(body.notes);
       if ("paid" in body) txn.paid = body.paid ? 1 : null;
       if ("method" in body) txn.method = optionalText(body.method);
@@ -1208,7 +1245,7 @@ export const clientApi = {
         id: nextId(model.manualPayments),
         debtName: optionalText(body.debtName),
         date: optionalDate(body.date),
-        amount: optionalNumber(body.amount),
+        amount: optionalAmount(body.amount),
         notes: optionalText(body.notes),
         sortOrder,
       });
@@ -1221,7 +1258,7 @@ export const clientApi = {
       if (!payment) fail("No encontré ese pago");
       if ("debtName" in body) payment.debtName = optionalText(body.debtName);
       if ("date" in body) payment.date = optionalDate(body.date);
-      if ("amount" in body) payment.amount = optionalNumber(body.amount);
+      if ("amount" in body) payment.amount = optionalAmount(body.amount);
       if ("notes" in body) payment.notes = optionalText(body.notes);
     }));
   },

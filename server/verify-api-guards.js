@@ -461,6 +461,27 @@ try {
     await call("POST","/api/undo/clear");
   });
 
+  await check("la fecha de un movimiento no sale de su mes (Node)", async () => {
+    const state = (await call("GET", "/api/state")).data;
+    const month = state.activeMonth;
+    const pad = (n) => String(n).padStart(2, "0");
+    const inMonth = `${month.year}-${pad(month.month)}-10`;
+    const created = await call("POST", "/api/txns", { monthId: month.id, week: 2, section: "variable", name: "Fecha guard", amount: 5, date: inMonth });
+    assert.equal(created.status, 200);
+    const txn = created.data.ledger.flatMap((w) => w.transactions || []).find((t) => t.name === "Fecha guard");
+    for (const bad of [`0002-${pad(month.month)}-10`, `${month.year + 1}-03-05`]) {
+      const response = await call("PATCH", `/api/txns/${txn.id}`, { date: bad });
+      assert.equal(response.status, 400, `${bad} debía rechazarse`);
+      assert.match(response.data.error, /tiene que ser de/);
+    }
+    const after = (await call("GET", "/api/state")).data.ledger.flatMap((w) => w.transactions || []).find((t) => t.id === txn.id);
+    assert.equal(after.date, inMonth, "la fecha anterior sigue igual");
+    const outside = await call("POST", "/api/txns", { monthId: month.id, week: 1, section: "variable", name: "Fuera", amount: 1, date: `${month.year + 1}-01-02` });
+    assert.equal(outside.status, 400, "crear con fecha de otro mes se rechaza");
+    assert.equal((await call("DELETE", `/api/txns/${txn.id}`)).status, 200);
+    await call("POST", "/api/undo/clear");
+  });
+
   await check("importar sin «Reemplazar todo» se rechaza", async () => {
     const response = await call("POST", "/api/import", { model: {} });
     assert.equal(response.status, 400);

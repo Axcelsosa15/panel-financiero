@@ -10,6 +10,8 @@
  *
  * Alcance deliberado: solo bajas. Editar un campo no entra, porque el valor
  * anterior sigue a la vista y se vuelve a teclear; una fila borrada no.
+ * Cualquier guardado de otra acción (anotar, editar) quita el deshacer, porque
+ * la foto ya no incluye ese cambio.
  *
  * La foto vive en memoria y es de profundidad 1: se pierde al recargar la
  * página (navegador) o al reiniciar el proceso (Node). Para lo irreversible de
@@ -121,6 +123,19 @@ export function createUndoHistory(snapshot) {
     /** El modelo a restaurar, o null. No borra la entrada: eso lo hace clear(). */
     take() {
       return entry ? entry.model : null;
+    },
+
+    /**
+     * Avisa que se guardó algo que no es una baja. Si viene de otra acción del
+     * usuario, la foto ya no sirve: restaurarla borraría en silencio lo que se
+     * anotó después (quitar A, anotar C, deshacer => C desaparecía). Dentro de
+     * la misma acción que tomó la foto, la foto sigue valiendo.
+     */
+    noteWrite() {
+      if (!entry) return;
+      if (currentGroup && currentGroup === snapshotGroup) return;
+      entry = null;
+      snapshotGroup = null;
     },
 
     clear() {

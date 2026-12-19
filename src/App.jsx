@@ -558,7 +558,7 @@ export default function App() {
               </button>
             </div>
           ) : null}
-          <DayNotice day={day.notice} onDismiss={day.dismiss} variant="classic" />
+          <DayNotice day={day.notice} onDismiss={day.dismiss} variant="classic" waiting={Boolean(day.waiting)} />
           {!state && loadError ? (
             <div className="load-failure" role="alert">
               <h1>No se pudo cargar el panel</h1>
