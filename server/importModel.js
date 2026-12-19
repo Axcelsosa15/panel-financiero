@@ -75,7 +75,7 @@ function assertUniqueIds(rows, label) {
 const TXN_SECTIONS = new Set([...SECTIONS, "transferencia"]);
 const KNOWN_SETTINGS = new Set([
   "householdName", "monthChoice", "extraPayment", "strategy", "windowDays", "emergencyFund",
-  "paycheck", "retos", "installmentHistory", "reconciliationReviews",
+  "paycheck", "retos", "topes", "installmentHistory", "reconciliationReviews",
 ]);
 const TRANSFER_LEGS = new Set(["out", "in"]);
 

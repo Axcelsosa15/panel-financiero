@@ -370,7 +370,8 @@ function settingsAreDefault(model) {
     && (s.windowDays ?? 30) === 30
     && s.emergencyFund == null
     && s.paycheck == null
-    && !s.retos;
+    && !s.retos
+    && !s.topes;
 }
 
 /** Categorías de fábrica, sin renombrar, agregar ni quitar ninguna. */
