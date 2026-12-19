@@ -132,6 +132,7 @@ export default function PagosFijos({ state, save }) {
           <div className="s-actions-inline">
             <a className="s-link" href={hrefOf("/plan/pasivos")}>Ir a Pasivos →</a>
             <a className="s-link" href={hrefOf("/plan/presupuesto")}>Ir a Presupuesto →</a>
+            <a className="s-link" href={hrefOf("/metas")}>Todo lo que viene, en Próximos →</a>
           </div>
         </section>
       ) : null}

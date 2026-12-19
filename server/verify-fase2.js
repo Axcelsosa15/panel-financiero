@@ -134,7 +134,8 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   const app = readFileSync(new URL("../src/simple/SimpleApp.jsx", import.meta.url), "utf8");
   assert.match(app, /current\?\.tab\?\.id === "pasivos" && current\.legacy === "\/deudas"/);
   const branch = app.slice(app.indexOf('current?.tab?.id === "pasivos"'), app.indexOf("} else if (current?.legacy)"));
-  assert.match(branch, /<DeudasEncabezado state=\{state\} \/>/);
+  // Desde el cambio C (19 dic) recibe save: tu estrategia y tu pago extra se cambian ahí.
+  assert.match(branch, /<DeudasEncabezado state=\{state\} save=\{save\} \/>/);
   assert.match(branch, /\{legacy\}/, "la página de Pasivos sigue debajo");
   const cheque = readFileSync(new URL("../src/simple/Cheque.jsx", import.meta.url), "utf8");
   assert.match(cheque, /<h2>Este cheque va así<\/h2>/);

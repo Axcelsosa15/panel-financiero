@@ -6,7 +6,9 @@ import { api } from "../api";
 import { asDate, weekOf } from "../../server/finance.js";
 import { expenseCategories, money, parseIso } from "./simpleModel.js";
 import { hrefOf } from "./routes.js";
+import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
+import { useDraftGuard } from "../draftGuard.js";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 
@@ -54,6 +56,7 @@ export async function ensurePlanMonths(state, dates) {
     const date = parseIso(iso);
     const year = date.getFullYear();
     const month = date.getMonth() + 1;
+    if (!mesCreable(current?.today || state?.today, iso)) throw new Error(mensajeFechaLejana(iso));
     if (done.has(`${year}-${month}`)) continue;
     done.add(`${year}-${month}`);
     current = await api.createMonth({ year, month, kind: "plan" });
@@ -65,7 +68,7 @@ export async function ensurePlanMonths(state, dates) {
  * Anotar un gasto en 2 toques: monto y guardar. Lo demás es opcional.
  * Se usa en la pestaña Hoy · Anotar y en la hoja «Gasto rápido».
  */
-export default function GastoRapido({ state, save, onSaved, autoFocus = false }) {
+export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoFocus = false }) {
   const [amount, setAmount] = useState("");
   const [showDetails, setShowDetails] = useState(false);
   const [category, setCategory] = useState(null);
@@ -81,6 +84,7 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
+  useDraftGuard(Boolean(amount || notes.trim()));
   const categories = direction === "variable" ? expenseCategories(state)
     : direction === "deuda" ? (state.debts?.rows || []).map((d) => ({ name: d.name, group: "deuda" }))
     : (state.categories || []).filter((c) => c.group === direction);
@@ -90,6 +94,12 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus({ preventScroll: true });
   }, [autoFocus]);
+
+  // La hoja de Gasto rápido no se cierra con un toque fuera si ya escribiste algo.
+  const dirty = Boolean(amount || notes.trim());
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   const press = (key) => {
     setProblem("");
@@ -135,7 +145,8 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
       }
       const kind = category?.group || direction;
       const where = body.name ? `${kind === "ingreso" ? " de" : " en"} ${body.name}` : ["variable", "fijo"].includes(kind) && !planned ? " · queda en Pendientes para ponerle categoría" : "";
-      setMessage(`${planned ? "Previsto" : "Guardado"}: ${money(body.amount, { cents: !Number.isInteger(body.amount) })}${where}.`);
+      const text = `${planned ? "Previsto" : "Guardado"}: ${money(body.amount, { cents: !Number.isInteger(body.amount) })}${where}.`;
+      setMessage(text);
       setAmount("");
       setNotes("");
       setCategory(null);
@@ -147,7 +158,7 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
       setDirection("variable");
       setMood(null);
       setShowDetails(false);
-      onSaved?.(body);
+      onSaved?.(body, text);
     } catch {
       // save() ya enseña el error arriba.
     } finally {

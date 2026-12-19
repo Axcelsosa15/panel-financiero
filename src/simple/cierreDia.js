@@ -1,0 +1,40 @@
+/**
+ * Qué día cierra el Cierre (Hoy › Cierre).
+ *
+ * El panel cambia de día a las 12:00 AM, pero quien trabaja de noche cierra
+ * «su día» después de medianoche. Antes de la hora de corte (5:00 AM) el
+ * Cierre propone el día anterior; siempre se puede escoger cualquiera de los
+ * últimos 7 días. Funciones puras: se prueban sin navegador.
+ */
+import { isoOf, longDate, parseIso } from "./simpleModel.js";
+
+/** Antes de esta hora local el Cierre propone el día anterior. */
+export const CORTE_HORA = 5;
+
+function dayKey(now) {
+  return isoOf(now);
+}
+
+export function diaAnterior(iso) {
+  const date = parseIso(iso);
+  return isoOf(new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1));
+}
+
+/** El día que el Cierre propone al abrirse. */
+export function cierreDefault(today, now = new Date()) {
+  if (today && dayKey(now) === today && now.getHours() < CORTE_HORA) return diaAnterior(today);
+  return today;
+}
+
+/** Los últimos 7 días, del más nuevo al más viejo, con su nombre para escoger. */
+export function cierreOpciones(week, today) {
+  const ayer = today ? diaAnterior(today) : null;
+  return [...(week || [])]
+    .filter((day) => day?.date && (!today || day.date <= today))
+    .reverse()
+    .map((day) => {
+      const fecha = longDate(day.date);
+      const label = day.date === today ? `Hoy, ${fecha}` : day.date === ayer ? `Ayer, ${fecha}` : fecha.charAt(0).toUpperCase() + fecha.slice(1);
+      return { date: day.date, label, closed: Boolean(day.closed), mood: day.mood || null, note: day.note || null };
+    });
+}

@@ -137,3 +137,19 @@ export function mesDoubleCountConfirmMessage(name) {
   const label = name ? ` «${name}»` : "";
   return `Ese nombre${label} ya tiene un pago suelto. Registrarlo también en el mes puede doblar el total pagado. ¿Continuar?`;
 }
+
+const MONTH_NAMES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+/**
+ * Un movimiento vive en un mes del libro: su fecha tiene que caer en ese mes.
+ * Antes una fecha de otro mes (o el año «0002» al teclear) se guardaba y el
+ * movimiento seguía contando en su mes con una fecha que no era suya.
+ * @param {string|null} date  "YYYY-MM-DD" ya validada (o null: sin fecha vale)
+ * @param {{year:number, month:number}|null} month
+ */
+export function assertDateInMonth(date, month, fail) {
+  if (!date || !month) return;
+  const [year, monthNumber] = String(date).split("-").map(Number);
+  if (year === Number(month.year) && monthNumber === Number(month.month)) return;
+  fail(`La fecha tiene que ser de ${MONTH_NAMES[month.month - 1]} ${month.year}, el mes de este movimiento. Para otro mes, quítalo y anótalo allá.`);
+}

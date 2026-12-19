@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import TxnAccountField from "../TxnAccountField";
 import { accountBody, localTime } from "../txnCapture.js";
 import { ensurePlanMonths } from "./GastoRapido";
@@ -16,7 +17,7 @@ const STATUS = {
 };
 
 export default function Futuro({ tab, state, save }) {
-  if (tab === "resumen-metas") return <ResumenMetas state={state} />;
+  if (tab === "resumen-metas") return <ResumenMetas state={state} save={save} />;
   if (tab === "apartar") return <Apartar state={state} save={save} />;
   if (tab === "ideas") return <Ideas state={state} save={save} />;
   return <Proximos state={state} save={save} />;
@@ -38,6 +39,7 @@ function PlanForm({ state, save, undated = false, onDone }) {
   const categories = expenseCategories(state);
   const [form, setForm] = useState({ name: "", amount: "", dueDate: "", category: "", saved: "" });
   const [busy, setBusy] = useState(false);
+  useDraftGuard(Boolean(form.name.trim() || String(form.amount).trim()));
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
 
   const submit = async (event) => {

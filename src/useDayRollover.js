@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dayKey, isPastPanelDay, msToMidnight } from "./dayClock.js";
+import { hasDrafts, onDraftsChange } from "./draftGuard.js";
 
 /** Cada cuánto se revisa además del temporizador de medianoche (el teléfono duerme los temporizadores). */
 const CHECK_EVERY_MS = 20_000;
@@ -50,15 +51,34 @@ export function useDayRollover(today, reload) {
 
   // El aviso sale cuando el estado del panel ya trae el día nuevo, venga de
   // esta recarga, de un guardado o de la nube: así nunca avisa antes de tiempo.
+  // Las páginas vuelven a nacer (epoch) para tomar la fecha nueva, pero no
+  // mientras haya un formulario a medio llenar: eso borraba lo que estabas
+  // escribiendo a medianoche. Se espera a que lo guardes o lo dejes.
   const shownBefore = useRef(today);
+  const [pendingRebirth, setPendingRebirth] = useState(false);
   useEffect(() => {
     const before = shownBefore.current;
     shownBefore.current = today;
     if (before && today && today > before) {
       setNotice(today);
-      setEpoch((value) => value + 1);
+      if (hasDrafts()) setPendingRebirth(true);
+      else setEpoch((value) => value + 1);
     }
   }, [today]);
+
+  useEffect(() => {
+    if (!pendingRebirth) return undefined;
+    const apply = (anyDraft) => {
+      if (anyDraft) return;
+      setPendingRebirth(false);
+      setEpoch((value) => value + 1);
+    };
+    if (!hasDrafts()) {
+      apply(false);
+      return undefined;
+    }
+    return onDraftsChange(apply);
+  }, [pendingRebirth]);
 
   // Temporizador exacto a la próxima medianoche; se rearma cuando cambia el día del panel.
   useEffect(() => {
@@ -88,5 +108,5 @@ export function useDayRollover(today, reload) {
 
   const dismiss = useCallback(() => setNotice(null), []);
 
-  return { switching, notice, epoch, check, dismiss };
+  return { switching, notice, epoch, waiting: pendingRebirth, check, dismiss };
 }
