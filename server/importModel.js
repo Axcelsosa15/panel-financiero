@@ -5,7 +5,7 @@
 
 const STRATEGIES = new Set(["Avalancha", "Bola de nieve"]);
 
-import { optionalNumber, optionalTime, SECTIONS } from "./fieldParsers.js";
+import { optionalAmount, optionalTime, SECTIONS } from "./fieldParsers.js";
 import { validatePlan, normalizeInstallmentHistory } from "./installments.js";
 import { normalizeJournalEntry, normalizePlan } from "./plansJournal.js";
 import { normalizeReviewEvents } from "./reconciliationReviews.js";
@@ -41,9 +41,12 @@ function optionalId(value) {
  * Un texto que no es número se rechaza: antes entraba tal cual y el total del
  * mes lo pegaba como texto («30» + «12» = «3012»).
  */
-function money(value, label) {
+function money(value, label, options) {
   if (typeof value === "number" && !Number.isFinite(value)) fail(`${label}: monto no válido`);
-  return optionalNumber(value, () => fail(`${label}: monto no válido («${String(value).slice(0, 20)}»)`));
+  // La misma regla que al anotar a mano: sin negativos, 2 decimales y tope.
+  return optionalAmount(value, (message) => fail(
+    message === "Número no válido" ? `${label}: monto no válido («${String(value).slice(0, 20)}»)` : `${label}: ${message.toLowerCase()}`,
+  ), options);
 }
 
 /** Fecha real AAAA-MM-DD (no 31 de febrero) o vacía. */
@@ -182,7 +185,7 @@ export function normalizeImportModel(raw) {
       id: requireId(item.id, index + 1),
       name: String(item.name || "").trim(),
       kind: String(item.kind || "otro"),
-      openingBalance: money(item.openingBalance, `Cuenta «${item.name || index + 1}»`),
+      openingBalance: money(item.openingBalance, `Cuenta «${item.name || index + 1}»`, { allowNegative: true }),
       sortOrder: Number(item.sortOrder ?? index + 1),
     };
   });

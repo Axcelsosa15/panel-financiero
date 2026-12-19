@@ -55,6 +55,19 @@ const txnId = clientApi.exportModel().txns.at(-1).id;
 await rejectsP("editar a negativo", () => clientApi.patchTxn(txnId, { amount: "-1" }), /negativo/);
 console.log("ok  Pages: la misma regla en movimientos, deudas, pagos, presupuesto, planes y cuentas");
 
+// --- Importar usa la misma regla ----------------------------------------------
+{
+  const { normalizeImportModel } = await import("./importModel.js");
+  const base = clientApi.exportModel();
+  const withAmount = (amount) => ({ ...structuredClone(base), txns: [{ id: 1, monthId, week: 1, section: "variable", name: "X", amount }] });
+  assert.throws(() => normalizeImportModel(withAmount(-5)), /negativo/);
+  assert.throws(() => normalizeImportModel(withAmount(12.345)), /2 decimales/);
+  assert.equal(normalizeImportModel(withAmount("19.99")).txns[0].amount, 19.99);
+  const redAccount = { ...structuredClone(base), txns: [], accounts: [{ id: 1, name: "B", kind: "banco", openingBalance: -200 }] };
+  assert.equal(normalizeImportModel(redAccount).accounts[0].openingBalance, -200);
+  console.log("ok  Importar: la misma regla de montos");
+}
+
 // --- Node ----------------------------------------------------------------------
 const PORT = Number(process.env.VERIFY_PORT || 8798);
 const BASE = `http://127.0.0.1:${PORT}`;
