@@ -21,7 +21,7 @@ import { clientApi, setPersistListener } from "../clientStore.js";
 import { STORAGE_KEY } from "../storageSafety.js";
 import { setIdFloor } from "../../server/plansJournal.js";
 import { mergeModels, modelCounts, sameValue } from "./merge.js";
-import { ALREADY_REGISTERED, CONFIRM_PENDING, START_FAILED, authMessage, isNetworkFailure } from "./authMessages.js";
+import { ALREADY_REGISTERED, CONFIRM_PENDING, START_FAILED, OFFLINE_LOCAL, authMessage, canOpenOffline, isNetworkFailure } from "./authMessages.js";
 
 const META_KEY = `${STORAGE_KEY}.sync`;
 const CONFIG_KEY = `${STORAGE_KEY}.supabase`;
@@ -43,6 +43,9 @@ let pushTimer = null;
 let pollTimer = null;
 let wired = false;
 let authWired = false;
+/** Abierto con lo de este aparato porque Supabase no contestó al arrancar. */
+let offlineLocal = false;
+let retrying = false;
 
 function setStatus(patch) {
   status = { ...status, ...patch };
@@ -147,6 +150,31 @@ function deviceLabel() {
 export function isBlankModel(model) {
   const keys = ["txns", "plans", "debts", "accounts", "budgetLines", "savings", "investments", "propEvals", "journal", "manualPayments", "investmentAccounts", "investmentGoals"];
   return keys.every((key) => !Array.isArray(model?.[key]) || model[key].length === 0);
+}
+
+/**
+ * Sin red, o con Supabase sin contestar (proyecto pausado), el panel no se
+ * queda en «Entra a tu cuenta»: si este aparato ya tiene el hogar de quien
+ * entró la última vez (y no salió), se abre con lo guardado aquí. Lo que se
+ * anote queda marcado para subir, y al volver la conexión se entra solo y se
+ * une con la nube como siempre. Un aparato donde nadie ha entrado sigue
+ * pidiendo la cuenta.
+ * @returns {boolean} si se abrió con lo local
+ */
+function openOffline() {
+  const meta = readMeta();
+  if (!meta.userId) return false;
+  offlineLocal = true;
+  userId = null;
+  setStatus({ state: "offline", email: "", choice: null, message: OFFLINE_LOCAL });
+  return true;
+}
+
+/** Vuelve a intentar entrar (al recuperar internet, al volver a la app, cada minuto). */
+function retryStart() {
+  if (retrying) return;
+  retrying = true;
+  start().catch(() => {}).finally(() => { retrying = false; });
 }
 
 function applyModel(model) {
@@ -432,7 +460,10 @@ async function runOnce(supabase, owner) {
 }
 
 export async function syncNow() {
-  if (!userId) return;
+  if (!userId) {
+    if (offlineLocal) retryStart();
+    return;
+  }
   if (running) {
     again = true;
     return;
@@ -553,8 +584,9 @@ export async function start({ skipRecovery = false } = {}) {
   try {
     supabase = await getClient();
   } catch {
-    // `signed-out` y no `error`: así la pantalla de entrada sigue al frente en
-    // vez de abrir el panel sin saber de quién son los datos.
+    // Sin la librería de Supabase (sin internet al abrir): si el aparato ya
+    // tiene el hogar de quien entró, se abre con eso; si no, se pide la cuenta.
+    if (openOffline()) return;
     setStatus({ state: "signed-out", email: "", message: "No se pudo cargar Supabase. Revisa tu internet y vuelve a intentar." });
     return;
   }
@@ -589,6 +621,7 @@ export async function start({ skipRecovery = false } = {}) {
     session = data?.session || null;
   } catch (error) {
     userId = null;
+    if (canOpenOffline(error) && openOffline()) return;
     setStatus({
       state: "signed-out",
       email: "",
@@ -605,6 +638,7 @@ export async function start({ skipRecovery = false } = {}) {
     setStatus({ state: "signed-out", email: "" });
     return;
   }
+  offlineLocal = false;
   userId = session.user.id;
   takeBackLocal(userId);
   setIdFloor(() => Date.now());
