@@ -21,7 +21,7 @@ import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "./finan
 import { buildWorkbook } from "./export.js";
 import { normalizeImportModel } from "./importModel.js";
 import { createUndoHistory } from "./undoHistory.js";
-import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
+import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos } from "./retosSettings.js";
@@ -804,6 +804,7 @@ app.post("/api/transfers", (req, res) => {
   const month = db.prepare("SELECT * FROM month WHERE id = ? AND household_id = ?").get(monthId, HOUSEHOLD_ID);
   if (!month) fail("Mes no válido");
   const date = optionalDate(req.body?.date);
+  assertDateInMonth(date, month, fail);
   const time = optionalTime(req.body?.time, fail);
   let week = Number(req.body?.week);
   if (date) {
@@ -842,10 +843,11 @@ app.post("/api/txns", (req, res) => {
   const monthId = Number(req.body?.monthId);
   const week = Number(req.body?.week);
   const section = req.body?.section;
-  const month = db.prepare("SELECT id FROM month WHERE id = ? AND household_id = ?").get(monthId, HOUSEHOLD_ID);
+  const month = db.prepare("SELECT id, year, month FROM month WHERE id = ? AND household_id = ?").get(monthId, HOUSEHOLD_ID);
   if (!month) fail("Mes no válido");
   if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
   if (!SECTIONS.has(section)) fail("Sección no válida");
+  assertDateInMonth(optionalDate(req.body?.date), month, fail);
   const time = optionalTime(req.body?.time, fail);
   const mood = optionalMood(req.body?.mood, fail);
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = ?").get(monthId, week, section).n;
@@ -895,6 +897,7 @@ app.patch("/api/txns/:id", (req, res) => {
     }
     if ("date" in body || "week" in body || "notes" in body || "time" in body) {
       const date = "date" in body ? optionalDate(body.date) : txn.txn_date;
+      if ("date" in body) assertDateInMonth(date, month, fail);
       const week = weekFromDateOrBody(txn.week, date);
       if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
       db.prepare("UPDATE txn SET week=?, txn_date=?, notes=?, txn_time=? WHERE household_id = ? AND transfer_group_id = ?").run(
@@ -911,6 +914,7 @@ app.patch("/api/txns/:id", (req, res) => {
     return;
   }
   const date = "date" in body ? optionalDate(body.date) : txn.txn_date;
+  if ("date" in body) assertDateInMonth(date, month, fail);
   const week = weekFromDateOrBody(txn.week, date);
   if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
   tx(db, () => {
