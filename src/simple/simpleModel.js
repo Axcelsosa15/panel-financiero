@@ -186,9 +186,11 @@ export function weekReview(state) {
 export function money(value, { cents = false } = {}) {
   const number = num(value);
   const sign = number < 0 ? "−" : "";
+  // Con centavos, siempre dos decimales: «$21,235.50», nunca «$21,235.5».
+  const whole = !cents && Number.isInteger(Math.round(Math.abs(number) * 100) / 100);
   const text = Math.abs(number).toLocaleString("en-US", {
-    minimumFractionDigits: cents ? 2 : 0,
-    maximumFractionDigits: cents ? 2 : Number.isInteger(number) ? 0 : 2,
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
   });
   return `${sign}$${text}`;
 }
