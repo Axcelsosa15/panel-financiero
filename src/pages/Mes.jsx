@@ -4,9 +4,9 @@ import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
 import { fechaCorta, money, cuenta } from "../format";
-import { Edit } from "../ui";
+import { DateEdit, Edit } from "../ui";
 import { SECTIONS, LEDGER_MARK_LABEL, resolveMonth, sectionOptions } from "../ledgerSections";
-import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
+import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
 import TableWorkspace from "../TableWorkspace";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
@@ -139,7 +139,7 @@ export default function Mes({ state, save, route }) {
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     try {
       await save(async () => {
-        for (const id of selectedVisible) await api.deleteTxn(id);
+        for (const id of deletableIds(selectedVisible, visible)) await api.deleteTxn(id);
       });
     } catch {
       return; // el aviso de error ya se muestra; la selección queda para reintentar
@@ -342,7 +342,7 @@ export default function Mes({ state, save, route }) {
                               await save(() => api.patchTxn(txn.id, { name: value }));
                             }}
                           /></TxnField>
-                          <TxnField field="date" label="Fecha"><input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} /></TxnField>
+                          <TxnField field="date" label="Fecha"><DateEdit label="Fecha" value={txn.date} onSave={(value) => save(() => api.patchTxn(txn.id, { date: value }))} /></TxnField>
                           <TxnField field="amount" label="Monto"><Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} /></TxnField>
                           {section.id === "fijo" ? (
                             <label className="check txn-field-paid"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
@@ -417,7 +417,7 @@ export default function Mes({ state, save, route }) {
                           />
                         </label>
                         <TxnField field="name" label="Transferencia"><span className="txn-name">{txn.name || "Transferencia"}</span></TxnField>
-                        <TxnField field="date" label="Fecha"><input className="edit" type="date" aria-label="Fecha" value={txn.date || ""} onChange={(event) => save(() => api.patchTxn(txn.id, { date: event.target.value }))} /></TxnField>
+                        <TxnField field="date" label="Fecha"><DateEdit label="Fecha" value={txn.date} onSave={(value) => save(() => api.patchTxn(txn.id, { date: value }))} /></TxnField>
                         <TxnField field="amount" label="Monto"><Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} /></TxnField>
                         <TxnField field="account" label="Cuenta"><span className="muted">{accounts.find((row) => row.id === txn.accountId)?.name || "Cuenta"}</span></TxnField>
                         <TxnField field="notes" label="Notas"><Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} /></TxnField>

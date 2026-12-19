@@ -56,6 +56,27 @@ export function optionalNumber(value, fail) {
   return number;
 }
 
+/** Tope de un monto: nadie anota más de cien millones en este panel. */
+export const AMOUNT_MAX = 100_000_000;
+
+/**
+ * Monto de dinero con la misma regla en todo el panel (los dos almacenes, cada
+ * formulario y el JSON importado): número opcional, sin negativos salvo donde
+ * se pide (saldo inicial de una cuenta, mover lo apartado), máximo 2 decimales
+ * y un tope. Antes cada formulario decidía: unos quitaban el «-», otros no.
+ * @param {(message: string) => never} fail
+ * @param {{ allowNegative?: boolean }} [options]
+ */
+export function optionalAmount(value, fail, { allowNegative = false } = {}) {
+  const number = optionalNumber(value, fail);
+  if (number == null) return null;
+  if (number < 0 && !allowNegative) fail("El monto no puede ser negativo");
+  if (Math.abs(number) > AMOUNT_MAX) fail("Ese monto es demasiado grande (máximo $100,000,000)");
+  const cents = Math.round(number * 100);
+  if (Math.abs(cents - number * 100) > 1e-6) fail("Usa máximo 2 decimales en el monto");
+  return cents / 100;
+}
+
 export function optionalText(value) {
   if (isEmpty(value)) return null;
   return String(value);

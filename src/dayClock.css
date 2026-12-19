@@ -17,7 +17,7 @@
   font-weight: 600;
   opacity: 0.72;
 }
-.day-clock.is-last-hour .day-clock-left { opacity: 1; color: #b4690e; }
+.day-clock.is-last-hour .day-clock-left { opacity: 1; color: var(--s-warn, #9a5a0b); }
 .day-clock.is-switching .day-clock-left { opacity: 1; color: #2f6b3f; }
 
 /* Diseño nuevo: va en la barra de arriba, a la derecha. */

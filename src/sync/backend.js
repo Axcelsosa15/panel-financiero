@@ -44,7 +44,7 @@ export async function listPanelChanges(supabase, ownerId, limit = 50) {
 export async function listPanelSnapshots(supabase, ownerId) {
   const { data, error } = await supabase.from("panel_revisions")
     .select("revision,saved_at").eq("owner_id", ownerId)
-    .order("revision", { ascending: false }).limit(10);
+    .order("revision", { ascending: false }).limit(60);
   if (error) throw error;
   return data || [];
 }

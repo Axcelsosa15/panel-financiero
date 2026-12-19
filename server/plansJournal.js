@@ -9,7 +9,7 @@
  * en ningún total del mes hasta que se marca como pagado; en ese momento se
  * crea UN movimiento normal y el plan queda enlazado a él.
  */
-import { optionalDate, optionalNumber, optionalText, optionalTime } from "./fieldParsers.js";
+import { optionalAmount, optionalDate, optionalNumber, optionalText, optionalTime } from "./fieldParsers.js";
 
 export const PLAN_SECTIONS = new Set(["fijo", "variable", "ahorro", "deuda", "ingreso"]);
 export const JOURNAL_MOODS = new Set(["planeado", "impulsivo", "ambos"]);
@@ -68,9 +68,9 @@ function readPlanFields(body, fail, current = {}) {
   const has = (key) => key in body;
   const name = has("name") ? String(body.name || "").trim() : current.name;
   if (!name) fail("Ponle nombre al gasto planeado");
-  const amount = has("amount") ? optionalNumber(body.amount, fail) : current.amount ?? null;
+  const amount = has("amount") ? optionalAmount(body.amount, fail) : current.amount ?? null;
   if (amount != null && amount < 0) fail("El monto no puede ser negativo");
-  const saved = has("saved") ? optionalNumber(body.saved, fail) : current.saved ?? null;
+  const saved = has("saved") ? optionalAmount(body.saved, fail) : current.saved ?? null;
   if (saved != null && saved < 0) fail("Lo apartado no puede ser negativo");
   const section = has("section") ? body.section : current.section || "variable";
   if (!PLAN_SECTIONS.has(section)) fail("Tipo de movimiento no válido");
@@ -108,7 +108,7 @@ export function updatePlan(plans, id, body = {}, fail) {
 export function setAsidePlan(plans, id, delta, fail) {
   const index = plans.findIndex((row) => row.id === Number(id));
   if (index < 0) fail("No encontré ese gasto planeado");
-  const step = optionalNumber(delta, fail);
+  const step = optionalAmount(delta, fail, { allowNegative: true });
   if (step == null || step === 0) fail("Indica cuánto apartar");
   const current = plans[index];
   if (current.section === "ingreso") fail("No puedes apartar un ingreso que aún no recibiste");
@@ -131,7 +131,7 @@ export function planPayment(plans, id, body = {}, fail) {
   const plan = plans.find((row) => row.id === Number(id));
   if (!plan) fail("No encontré ese gasto planeado");
   if (plan.paidTxnId != null) fail("Ese gasto ya está marcado como pagado");
-  const amount = "amount" in body ? optionalNumber(body.amount, fail) : plan.amount;
+  const amount = "amount" in body ? optionalAmount(body.amount, fail) : plan.amount;
   if (amount == null || amount <= 0) fail("Pon el monto que pagaste");
   const date = optionalDate(body.date, fail);
   if (!date) fail("Falta la fecha del pago");
