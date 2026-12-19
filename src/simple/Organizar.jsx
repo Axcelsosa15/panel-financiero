@@ -335,7 +335,7 @@ function Presupuesto({ state, save }) {
             <button type="submit" className="s-ghost" disabled={busy || !newLine.category || !newLine.amount}>Añadir</button>
           </form>
         ) : null}
-        <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas están en <a href={hrefOf("/plan/presupuesto/completo")}>Presupuesto completo</a>.</p>
+        <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas están en <a href={hrefOf("/plan/presupuesto/completo")}>Límites por semana</a>.</p>
       </section>
     </div>
   );

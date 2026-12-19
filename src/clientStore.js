@@ -368,10 +368,12 @@ function snapshotCurrent(label) {
 /** Deshacer de la última acción destructiva (memoria, profundidad 1). */
 const undoHistory = createUndoHistory(() => clone(loadModel()));
 
-function mutate(fn) {
+function mutate(fn, { destructive = false } = {}) {
   const model = loadModel();
   const result = fn(model);
   persist(model);
+  // Un guardado que no es baja invalida la foto de deshacer de otra acción.
+  if (!destructive) undoHistory.noteWrite();
   return result ?? statePayload(model);
 }
 
@@ -387,7 +389,7 @@ function mutateDestructive(kind, fn) {
   // revierte el registro: la barra no debe decir «Se quitó» de algo que sigue.
   const rollback = undoHistory.record(kind);
   try {
-    return mutate(fn);
+    return mutate(fn, { destructive: true });
   } catch (error) {
     rollback();
     throw error;
@@ -1052,7 +1054,9 @@ export const clientApi = {
       const notes = optionalText(body.notes);
       const fromName = model.accounts.find((account) => account.id === fromAccountId).name;
       const toName = model.accounts.find((account) => account.id === toAccountId).name;
-      const transferGroupId = Math.max(0, ...model.txns.map((txn) => txn.transferGroupId || 0)) + 1;
+      // Con hora como piso (igual que los ids), dos aparatos que crean una
+      // transferencia antes de sincronizar no comparten grupo.
+      const transferGroupId = nextIdAbove(Math.max(0, ...model.txns.map((txn) => txn.transferGroupId || 0)));
       const sortOrder = Math.max(0, ...model.txns.filter((txn) => txn.monthId === monthId && txn.week === week && txn.section === "transferencia").map((txn) => txn.sortOrder || 0)) + 1;
       model.txns.push({
         id: nextId(model.txns),
