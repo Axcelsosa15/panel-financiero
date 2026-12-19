@@ -1,6 +1,7 @@
 import { FLOWS, IN_MAS, TOOL_HINTS, hrefOf } from "./routes.js";
 import { isClientStore } from "../api.js";
 import SyncCard from "../sync/SyncCard.jsx";
+import { ATAJOS } from "./atajos.js";
 
 /**
  * «Más»: los flujos que no caben en la barra de abajo del teléfono.
@@ -9,11 +10,32 @@ import SyncCard from "../sync/SyncCard.jsx";
  * DENTRO del marco nuevo. Antes las herramientas saltaban al panel completo y
  * había que volver por el menú de allá; ahora el panel completo es una salida
  * deliberada (el pie: «Panel completo →»), no un efecto secundario.
+ *
+ * Arriba, tres atajos a lo que vivía hondo (cambio F, 19 dic): Liquidez diaria,
+ * fondo de emergencia y tus datos. Abren su pantalla de siempre.
  */
 export default function Mas() {
   return (
     <div className="s-stack">
       {isClientStore ? <SyncCard/> : null}
+      <section className="s-card" aria-labelledby="s-mas-atajos">
+        <header className="s-card-head">
+          <h2 id="s-mas-atajos">Atajos</h2>
+        </header>
+        <ul className="s-mas-list">
+          {ATAJOS.filter((atajo) => atajo.path).map((atajo) => (
+            <li key={atajo.id}>
+              <a className="s-mas-item" href={hrefOf(atajo.path)}>
+                <span>
+                  <strong>{atajo.label}</strong>
+                  <span className="s-muted s-mas-hint">{atajo.hint}</span>
+                </span>
+                <span aria-hidden="true">→</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
       {IN_MAS.map((id) => {
         const flow = FLOWS.find((item) => item.id === id);
         if (!flow) return null;
