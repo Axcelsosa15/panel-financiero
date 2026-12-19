@@ -3,7 +3,7 @@ import TxnAccountField from "../TxnAccountField";
 import { accountBody } from "../txnCapture.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { api } from "../api";
-import { Edit } from "../ui";
+import { DateEdit, Edit } from "../ui";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
 import { hora12 } from "../format";
 
@@ -83,14 +83,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                 </label>
                 <label>
                   <span>Fecha</span>
-                  <input
-                    type="date"
-                    aria-label="Fecha"
-                    min={range.min}
-                    max={range.max}
-                    value={txn.date || ""}
-                    onChange={(event) => { if (event.target.value) patch({ date: event.target.value }); }}
-                  />
+                  <DateEdit className="" label="Fecha" min={range.min} max={range.max} value={txn.date} onSave={(value) => patch({ date: value })} />
                 </label>
                 <label><span>Hora</span><input type="time" step="1" aria-label="Hora" value={txn.time || ""} onChange={(e) => patch({ time: e.target.value || null }).catch(() => {})} /></label>
                 <label>

@@ -5,7 +5,7 @@ import { localTime } from "../txnCapture.js";
 import { api } from "../api";
 import { fecha, fechaCorta, cuenta } from "../format";
 import { confirmLedgerName } from "../ledgerConfirm.js";
-import { clearSelection, filterTxns, toggleId } from "../ledgerFilter";
+import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import { SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
 import { asDate, weekOf } from "../../server/finance.js";
 import { TransferRow, TxnRow } from "./MesPlan.jsx";
@@ -63,7 +63,11 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
   async function bulkDelete() {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
-    await save(async () => { for (const id of selectedVisible) await api.deleteTxn(id); });
+    try {
+      await save(async () => { for (const id of deletableIds(selectedVisible, visible)) await api.deleteTxn(id); });
+    } catch {
+      return; // save() ya enseña el error; la selección queda para reintentar
+    }
     setSelected(clearSelection());
   }
 
