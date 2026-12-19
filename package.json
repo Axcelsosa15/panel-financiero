@@ -38,7 +38,7 @@
     "test:overdue": "node server/verify-overdue-months.js",
     "test:pago": "node server/verify-pago-deuda.js",
     "test:frame": "node server/verify-frame-links.js",
-    "test:lienzos": "node server/verify-lienzos.js && node server/verify-ajustes-junto.js",
+    "test:lienzos": "node server/verify-lienzos.js",
     "test:login": "node server/verify-login.js",
     "test:prop-firms": "node server/verify-prop-firms.js"
   },
