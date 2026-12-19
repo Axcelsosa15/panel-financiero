@@ -363,10 +363,12 @@ function snapshotCurrent(label) {
 /** Deshacer de la última acción destructiva (memoria, profundidad 1). */
 const undoHistory = createUndoHistory(() => clone(loadModel()));
 
-function mutate(fn) {
+function mutate(fn, { destructive = false } = {}) {
   const model = loadModel();
   const result = fn(model);
   persist(model);
+  // Un guardado que no es baja invalida la foto de deshacer de otra acción.
+  if (!destructive) undoHistory.noteWrite();
   return result ?? statePayload(model);
 }
 
@@ -382,7 +384,7 @@ function mutateDestructive(kind, fn) {
   // revierte el registro: la barra no debe decir «Se quitó» de algo que sigue.
   const rollback = undoHistory.record(kind);
   try {
-    return mutate(fn);
+    return mutate(fn, { destructive: true });
   } catch (error) {
     rollback();
     throw error;
