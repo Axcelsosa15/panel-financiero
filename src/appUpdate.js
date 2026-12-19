@@ -13,6 +13,8 @@
  * navegador (server/verify-app-update.js).
  */
 
+import { amPm } from "./format.js";
+
 /** Recuerda, entre la recarga y la página nueva, qué versión se esperaba. */
 export const UPDATE_EXPECTED_KEY = "panel-financiero-update-expected";
 
@@ -130,14 +132,14 @@ export function buildLabel(iso, locale = "es") {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   try {
-    return date.toLocaleString(locale, {
+    return amPm(date.toLocaleString(locale, {
       day: "numeric",
       month: "short",
       year: "numeric",
       hour: "numeric",
       hour12: true,
       minute: "2-digit",
-    });
+    }));
   } catch {
     return date.toISOString().slice(0, 16).replace("T", " ");
   }

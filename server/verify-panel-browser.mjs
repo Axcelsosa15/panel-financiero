@@ -157,7 +157,7 @@ try{
   await form.getByRole("button",{name:"Guardar previsto"}).click();
   const event=root.locator(".fm-agenda-event").filter({hasText:"Futuro mapa QA"});
   await event.waitFor();
-  assert.equal(await event.locator(".fm-event-time").innerText(),"3:30 p. m.");
+  assert.equal(await event.locator(".fm-event-time").innerText(),"3:30 PM");
   const saved=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),dataKey);
   assert.equal(saved.txns.length,model.txns.length,"plan must not post a ledger transaction");
   const plan=saved.plans.find(x=>x.name==="Futuro mapa QA");

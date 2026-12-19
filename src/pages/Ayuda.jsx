@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isClientStore } from "../api";
 import { Edit } from "../ui";
 import useSyncStatus from "../sync/useSyncStatus.js";
-import { cuenta } from "../format";
+import { amPm, cuenta } from "../format";
 import { collectGaps, importBlocker } from "../ayudaStats";
 import "./ayuda.css";
 
@@ -53,7 +53,7 @@ function backupStamp(savedAt) {
   if (!savedAt) return "";
   const date = new Date(savedAt);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("es", { dateStyle: "medium", timeStyle: "short", hour12: true });
+  return amPm(date.toLocaleString("es", { dateStyle: "medium", timeStyle: "short", hour12: true }));
 }
 
 export default function Ayuda({ state, save }) {
