@@ -68,3 +68,27 @@ export function importBlocker({ replaceAll, fileName }) {
   if (!replaceAll) return "Marca «Reemplazar todo» para poder importar.";
   return null;
 }
+
+/**
+ * Texto de confirmación de Empezar de cero, Importar y Restaurar respaldo.
+ * Con la cuenta conectada estas operaciones no se quedan en «este navegador»:
+ * se suben a la nube y llegan al móvil y a la computadora, así que el aviso lo
+ * dice. También avisa cuando el respaldo nuevo reemplaza uno que ya había.
+ * @param {"reset"|"import"|"restore"} kind
+ * @param {{cloudOn?: boolean, clientStore?: boolean, backup?: {label?: string}|null, replacesBackup?: boolean}} context
+ */
+export function destructiveConfirm(kind, { cloudOn = false, clientStore = true, backup = null, replacesBackup = false } = {}) {
+  const cloud = cloudOn ? " También se cambia en la nube y en tus otros aparatos (móvil y computadora)." : "";
+  const tip = cloudOn ? " Si no descargaste el JSON hoy, cancela y toca «Descargar JSON» primero." : "";
+  const older = replacesBackup && backup
+    ? ` Ese respaldo reemplaza el que ya tenías${backup.label ? ` (${backup.label})` : ""}.`
+    : "";
+  if (kind === "restore") {
+    return `¿Restaurar el respaldo? Se pierde lo que hay ahora${cloudOn ? " aquí, en la nube y en tus otros aparatos." : " en este navegador."}`;
+  }
+  const lead = kind === "reset" ? "¿Empezar de cero con un hogar vacío?" : "¿Reemplazar todos los datos con este JSON?";
+  const safety = clientStore
+    ? ` Antes se guarda un respaldo en este navegador para poder deshacerlo.${older}`
+    : " Antes se guarda una copia del hogar actual en data/backups.";
+  return `${lead}${cloud}${safety}${tip}`;
+}

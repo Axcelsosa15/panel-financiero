@@ -355,13 +355,37 @@ function renameUses(model, oldName, newName, { section = null } = {}) {
  * Guarda el hogar actual antes de reemplazarlo entero.
  * Nunca bloquea la operación que el usuario pidió: si el respaldo no cabe, sigue.
  */
+/** Listas que hacen que un hogar tenga algo anotado (las categorías y meses del plan vienen solos). */
+const HOUSEHOLD_LISTS = ["txns", "plans", "debts", "accounts", "budgetLines", "savings", "investments", "propEvals", "journal", "manualPayments", "investmentAccounts", "investmentGoals"];
+
+/** Un hogar sin nada anotado todavía (solo categorías y meses del plan). */
+export function isBlankHousehold(model) {
+  return HOUSEHOLD_LISTS.every((key) => !Array.isArray(model?.[key]) || model[key].length === 0);
+}
+
+/**
+ * Guarda el hogar actual como respaldo antes de una operación que lo reemplaza.
+ * Hay un solo espacio de respaldo: un hogar vacío NO pisa uno que ya existe
+ * (empezar de cero y luego importar un JSON equivocado borraba lo único que
+ * quedaba de los datos de verdad).
+ * @returns {"saved"|"kept"|"unreadable"|"failed"}
+ */
 function snapshotCurrent(label) {
+  let read;
   try {
-    const read = readModel();
-    if (read.status !== "ok") return null;
-    return writeBackup(read.raw, { label });
+    read = readModel();
   } catch {
-    return null;
+    return "unreadable";
+  }
+  if (read.status !== "ok") return "unreadable";
+  if (isBlankHousehold(read.raw) && readBackup()) return "kept";
+  return writeBackup(read.raw, { label }) ? "saved" : "failed";
+}
+
+/** No reemplaza nada si el respaldo prometido no se pudo guardar. */
+function requireSnapshot(label) {
+  if (snapshotCurrent(label) === "failed") {
+    fail("No pude guardar el respaldo antes de seguir porque el almacenamiento del navegador está lleno. No se cambió nada: descarga el JSON y libera espacio.");
   }
 }
 
@@ -452,7 +476,7 @@ export const clientApi = {
   importModel(raw, { replace = false } = {}) {
     if (!replace) fail("Marca «Reemplazar todo» para restaurar el JSON");
     const model = normalizeImportModel(raw);
-    snapshotCurrent("antes de importar JSON");
+    requireSnapshot("antes de importar JSON");
     persist(model);
     return Promise.resolve(statePayload(model));
   },
@@ -460,7 +484,7 @@ export const clientApi = {
   /** Reset Pages storage to an empty household (not the personal golden fixture). */
   resetToSeed() {
     const model = seedToModel(initialData());
-    snapshotCurrent("antes de empezar de cero");
+    requireSnapshot("antes de empezar de cero");
     persist(model);
     return statePayload(model);
   },
