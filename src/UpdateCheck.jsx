@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import useSyncStatus from "./sync/useSyncStatus.js";
+import { amPm } from "./format.js";
 import {
   UPDATE_EXPECTED_KEY,
   afterReloadResult,
@@ -27,7 +28,7 @@ function readExpected() {
 }
 
 function timeNow() {
-  return new Date().toLocaleTimeString("es", { hour: "numeric", minute: "2-digit", hour12: true });
+  return amPm(new Date().toLocaleTimeString("es", { hour: "numeric", minute: "2-digit", hour12: true }));
 }
 
 /**

@@ -10,7 +10,7 @@ import {
   documentUrl,
   fingerprint,
 } from "../src/appUpdate.js";
-import { hora12 } from "../src/format.js";
+import { amPm, hora12 } from "../src/format.js";
 
 // Así sale index.html de `vite build` con la base de GitHub Pages.
 const pagesHtml = `<!doctype html><html><head>
@@ -115,18 +115,22 @@ assert.equal(afterReloadResult(fingerprint(nuevoAssets), []), null);
 assert.equal(buildLabel(""), "");
 assert.equal(buildLabel("no es fecha"), "");
 assert.ok(buildLabel("2026-12-18T07:30:00.000Z").includes("2026"));
-// Formato de 12 horas: 7:30 PM en UTC sale con a. m./p. m., nunca 19:30.
-assert.match(buildLabel("2026-12-18T19:30:00.000Z"), /[ap]\.\s?m\./);
+// Formato de 12 horas con AM/PM como el reloj, nunca 19:30 ni «p. m.».
+assert.match(buildLabel("2026-12-18T19:30:00.000Z"), /\b[AP]M\b/);
+assert.ok(!/[ap]\.\s?m\./.test(buildLabel("2026-12-18T19:30:00.000Z")));
 assert.ok(!/\b1[3-9]:|\b2[0-3]:/.test(buildLabel("2026-12-18T19:30:00.000Z")));
 
 // Todas las horas guardadas (HH:MM o HH:MM:SS) se muestran en 12 horas.
-assert.equal(hora12("00:05"), "12:05 a. m.");
-assert.equal(hora12("09:30:00"), "9:30 a. m.");
-assert.equal(hora12("12:00"), "12:00 p. m.");
-assert.equal(hora12("18:45:59"), "6:45 p. m.");
-assert.equal(hora12("23:59"), "11:59 p. m.");
+assert.equal(hora12("00:05"), "12:05 AM");
+assert.equal(hora12("09:30:00"), "9:30 AM");
+assert.equal(hora12("12:00"), "12:00 PM");
+assert.equal(hora12("18:45:59"), "6:45 PM");
+assert.equal(hora12("23:59"), "11:59 PM");
 assert.equal(hora12(""), "");
 assert.equal(hora12(null), "");
 assert.equal(hora12("25:00"), "");
+assert.equal(amPm("18 dic 2026, 3:05\u202fp.\u00a0m."), "18 dic 2026, 3:05\u202fPM");
+assert.equal(amPm("9:30 a. m."), "9:30 AM");
+assert.equal(amPm("sin hora"), "sin hora");
 
 console.log("PASS app-update");

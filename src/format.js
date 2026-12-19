@@ -59,14 +59,19 @@ export function aprInput(value) {
   return String(percent);
 }
 
-/** "14:05" o "14:05:30" → "2:05 p. m." (formato de 12 horas). Devuelve "" si no es una hora. */
+/** Cambia «a. m.»/«p. m.» de las fechas del navegador por «AM»/«PM», como el reloj. */
+export function amPm(text) {
+  return String(text ?? "").replace(/\b([ap])\.[\s\u00a0\u202f]?m\./gi, (_, letter) => `${letter.toUpperCase()}M`);
+}
+
+/** "14:05" o "14:05:30" → "2:05 PM" (formato de 12 horas). Devuelve "" si no es una hora. */
 export function hora12(value) {
   const match = /^(\d{1,2}):(\d{2})/.exec(String(value ?? ""));
   if (!match) return "";
   const h24 = Number(match[1]);
   if (h24 > 23 || Number(match[2]) > 59) return "";
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  return `${h12}:${match[2]} ${h24 < 12 ? "a. m." : "p. m."}`;
+  return `${h12}:${match[2]} ${h24 < 12 ? "AM" : "PM"}`;
 }
 
 export function hoy(iso) {

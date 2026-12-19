@@ -2,10 +2,11 @@ import { useState } from "react";
 import { forgetConfig, getConfig, resolveFirstLink, saveConfig, signIn, signOut, signUp, syncNow } from "./cloud.js";
 import useSyncStatus, { syncLabel } from "./useSyncStatus.js";
 import ForgetDeviceCopies from "./ForgetDeviceCopies.jsx";
+import { amPm } from "../format.js";
 
 function when(iso) {
   if (!iso) return "";
-  return new Date(iso).toLocaleTimeString("es", { hour: "numeric", minute: "2-digit", hour12: true });
+  return amPm(new Date(iso).toLocaleTimeString("es", { hour: "numeric", minute: "2-digit", hour12: true }));
 }
 
 function Counts({ counts }) {
