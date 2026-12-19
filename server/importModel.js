@@ -73,6 +73,10 @@ function assertUniqueIds(rows, label) {
 }
 
 const TXN_SECTIONS = new Set([...SECTIONS, "transferencia"]);
+const KNOWN_SETTINGS = new Set([
+  "householdName", "monthChoice", "extraPayment", "strategy", "windowDays", "emergencyFund",
+  "paycheck", "retos", "installmentHistory", "reconciliationReviews",
+]);
 const TRANSFER_LEGS = new Set(["out", "in"]);
 
 function requireId(value, fallback) {
@@ -103,7 +107,11 @@ export function normalizeImportModel(raw) {
     id: requireId(householdIn.id, 1),
     name,
   };
+  // Ajustes que Importar no conoce (de versiones nuevas del panel) se conservan
+  // tal cual; los conocidos se validan abajo y mandan.
+  const extraSettings = Object.fromEntries(Object.entries(settingsIn).filter(([key]) => !KNOWN_SETTINGS.has(key)));
   const settings = {
+    ...extraSettings,
     monthChoice,
     extraPayment: settingsIn.extraPayment == null || settingsIn.extraPayment === "" ? null : Number(settingsIn.extraPayment),
     strategy,
@@ -329,7 +337,13 @@ export function normalizeImportModel(raw) {
     [manualPayments, "pagos sueltos"], [plans, "gastos planeados"], [journal, "cierres del día"],
   ]) assertUniqueIds(rows, label);
 
+  // Historial de cambios de cuotas: antes se perdía al importar.
+  const cycleHistory = asArray(data.cycleHistory, "cycleHistory")
+    .filter((entry) => entry && typeof entry === "object" && !Array.isArray(entry))
+    .slice(0, 30);
+
   return {
+    ...(cycleHistory.length ? { cycleHistory } : {}),
     household,
     settings,
     categories,

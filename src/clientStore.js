@@ -358,16 +358,43 @@ function renameUses(model, oldName, newName, { section = null } = {}) {
   }
 }
 
-/**
- * Guarda el hogar actual antes de reemplazarlo entero.
- * Nunca bloquea la operación que el usuario pidió: si el respaldo no cabe, sigue.
- */
-/** Listas que hacen que un hogar tenga algo anotado (las categorías y meses del plan vienen solos). */
-const HOUSEHOLD_LISTS = ["txns", "plans", "debts", "accounts", "budgetLines", "savings", "investments", "propEvals", "journal", "manualPayments", "investmentAccounts", "investmentGoals"];
+/** Listas que hacen que un hogar tenga algo anotado. */
+const HOUSEHOLD_LISTS = ["txns", "plans", "debts", "accounts", "budgetLines", "savings", "investments", "propEvals", "journal", "manualPayments", "investmentAccounts", "investmentGoals", "cycleHistory"];
 
-/** Un hogar sin nada anotado todavía (solo categorías y meses del plan). */
+/** Ajustes tal como vienen de fábrica (seed-empty): tocar cualquiera ya es dato del usuario. */
+function settingsAreDefault(model) {
+  const s = model?.settings || {};
+  return (s.monthChoice ?? "AUTO") === "AUTO"
+    && s.extraPayment == null
+    && (s.strategy ?? "Avalancha") === "Avalancha"
+    && (s.windowDays ?? 30) === 30
+    && s.emergencyFund == null
+    && s.paycheck == null
+    && !s.retos;
+}
+
+/** Categorías de fábrica, sin renombrar, agregar ni quitar ninguna. */
+function categoriesAreSeed(model) {
+  if (!Array.isArray(model?.categories)) return true;
+  const signature = (rows) => rows.map((c) => `${c.group}|${c.name}`).sort().join("\n");
+  return signature(model.categories) === signature(initialData().categories);
+}
+
+/**
+ * Un hogar sin nada anotado todavía: listas vacías, ajustes de fábrica, nombre
+ * de fábrica y categorías de fábrica. Un hogar solo con ajustes (fondo de
+ * emergencia, estrategia, cheque) NO está vacío: es dato del usuario y no se
+ * puede pisar en silencio ni tratar como descartable al sincronizar.
+ */
 export function isBlankHousehold(model) {
-  return HOUSEHOLD_LISTS.every((key) => !Array.isArray(model?.[key]) || model[key].length === 0);
+  const name = model?.household?.name;
+  const monthsArePlan = !Array.isArray(model?.months)
+    || (model.months.length <= 12 && model.months.every((m) => !m.kind || m.kind === "plan"));
+  return HOUSEHOLD_LISTS.every((key) => !Array.isArray(model?.[key]) || model[key].length === 0)
+    && settingsAreDefault(model)
+    && categoriesAreSeed(model)
+    && monthsArePlan
+    && (name == null || name === "" || name === "Mi hogar");
 }
 
 /**
@@ -375,7 +402,10 @@ export function isBlankHousehold(model) {
  * Hay un solo espacio de respaldo: un hogar vacío NO pisa uno que ya existe
  * (empezar de cero y luego importar un JSON equivocado borraba lo único que
  * quedaba de los datos de verdad).
- * @returns {"saved"|"kept"|"unreadable"|"failed"}
+ * @returns {"saved"|"kept"|"empty"|"unreadable"|"failed"}
+ *   empty: no había hogar guardado, no hay nada que respaldar.
+ *   unreadable: hay algo guardado que no se puede leer (corrupto); reemplazarlo
+ *   destruiría la única copia, así que quien llama debe parar.
  */
 function snapshotCurrent(label) {
   let read;
@@ -384,6 +414,7 @@ function snapshotCurrent(label) {
   } catch {
     return "unreadable";
   }
+  if (read.status === "vacio") return "empty";
   if (read.status !== "ok") return "unreadable";
   if (isBlankHousehold(read.raw) && readBackup()) return "kept";
   return writeBackup(read.raw, { label }) ? "saved" : "failed";
@@ -391,8 +422,12 @@ function snapshotCurrent(label) {
 
 /** No reemplaza nada si el respaldo prometido no se pudo guardar. */
 function requireSnapshot(label) {
-  if (snapshotCurrent(label) === "failed") {
+  const result = snapshotCurrent(label);
+  if (result === "failed") {
     fail("No pude guardar el respaldo antes de seguir porque el almacenamiento del navegador está lleno. No se cambió nada: descarga el JSON y libera espacio.");
+  }
+  if (result === "unreadable") {
+    fail("Lo guardado en este navegador no se puede leer, así que no lo reemplacé: podría ser la única copia de tus datos. No se cambió nada.");
   }
 }
 
