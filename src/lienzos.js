@@ -44,28 +44,59 @@
  * porque `classic` para las dos cosas es justo la confusión que este registro
  * viene a quitar.
  */
-/** Salas del menú clásico, en orden; `links` son ids de lienzo, en orden. */
+/**
+ * Salas del menú clásico, en orden; `links` son ids de lienzo, en orden.
+ *
+ * Desde el 19 dic (arquitectura de información, cambio A) las salas son los
+ * MISMOS seis flujos del diseño nuevo, con el mismo id y el mismo nombre: una
+ * pantalla está en el mismo grupo la abras desde la barra lateral del panel
+ * completo o desde las pestañas. Antes eran tres salas (Flujo, Patrimonio,
+ * Herramientas) y seis pantallas caían en un grupo distinto en cada menú.
+ * Simulador vive en Herramientas, su flujo principal; su segunda entrada
+ * (Deudas) es solo del diseño nuevo.
+ */
 export const SALAS = [
   {
-    id: "flujo",
-    title: "Flujo",
-    blurb: "El día a día, el mes y lo que planeas gastar",
+    id: "hoy",
+    title: "Hoy",
+    blurb: "Lo que queda, lo que anotas, tu rutina y tus hábitos",
+    notes: [],
+    links: ["resumen"],
+  },
+  {
+    id: "plan",
+    title: "Presupuesto",
+    blurb: "Límites, el mes, los movimientos y el cheque",
     notes: ["Semana y Día se abren desde Mes."],
-    links: ["resumen", "panorama", "movimientos", "mes", "presupuesto-completo", "proximos-completo", "mapa-financiero", "anual", "cheque"],
+    links: ["presupuesto-completo", "mes", "movimientos", "cheque"],
+  },
+  {
+    id: "deudas",
+    title: "Deudas",
+    blurb: "Lo que debes y cómo lo pagas",
+    notes: [],
+    links: ["pasivos"],
+  },
+  {
+    id: "metas",
+    title: "Metas",
+    blurb: "Lo que viene y el año completo",
+    notes: [],
+    links: ["proximos-completo", "anual"],
   },
   {
     id: "patrimonio",
     title: "Patrimonio",
-    blurb: "Lo que tienes, lo que debes y tus ahorros",
+    blurb: "Lo que tienes y tus ahorros",
     notes: [],
-    links: ["cuentas", "pasivos", "balance", "capital", "fondeo", "etapas"],
+    links: ["cuentas", "mapa-financiero", "balance", "capital", "fondeo"],
   },
   {
     id: "herramientas",
     title: "Herramientas",
-    blurb: "Guía, simulador, nombres y apariencia",
+    blurb: "Panorama, simulador, etapas, nombres y apariencia",
     notes: [],
-    links: ["guia", "simulador", "categorias", "ajustes"],
+    links: ["panorama", "simulador", "etapas", "categorias", "ajustes", "guia"],
   },
 ];
 
@@ -91,7 +122,7 @@ export const EN_MAS = ["patrimonio", "herramientas"];
 
 /** Un objeto por pantalla. */
 export const LIENZOS = [
-  { id: "resumen", label: "Resumen", flow: "hoy", simple: "/hoy", akin: "/panorama", nav: { href: "/hoy", label: "Hoy", rail: "Ho", room: "flujo" } },
+  { id: "resumen", label: "Mi día", flow: "hoy", simple: "/hoy", akin: "/panorama", nav: { href: "/hoy", label: "Hoy", rail: "Ho", room: "hoy" } },
   { id: "anotar", label: "Anotar", flow: "hoy", simple: "/hoy/anotar", akin: "/detalle" },
   { id: "cierre", label: "Cierre", flow: "hoy", simple: "/hoy/cierre", akin: "/detalle" },
   { id: "rutina", label: "Rutina", flow: "hoy", simple: "/rutina", akin: "/panorama" },
@@ -99,30 +130,30 @@ export const LIENZOS = [
   { id: "retos", label: "Retos", flow: "hoy", simple: "/hoy/retos", akin: "/panorama" },
   { id: "varios", label: "Varios gastos", flow: "plan", simple: "/plan", akin: "/mes" },
   { id: "pendientes", label: "Pendientes", flow: "plan", simple: "/plan/pendientes", akin: "/mes" },
-  { id: "presupuesto", label: "Presupuesto", flow: "plan", simple: "/plan/presupuesto", akin: "/presupuesto" },
-  { id: "mes", label: "Mes", flow: "plan", simple: "/plan/mes", wraps: "/mes", nav: { href: "/mes", label: "Mes", rail: "Me", room: "flujo" } },
-  { id: "movimientos", label: "Movimientos", flow: "plan", simple: "/plan/movimientos", wraps: "/detalle", nav: { href: "/detalle", label: "Movimientos", rail: "Dt", room: "flujo" } },
-  { id: "pasivos", label: "Pasivos", flow: "deudas", simple: "/plan/pasivos", wraps: "/deudas", nav: { href: "/deudas", label: "Pasivos", rail: "Du", room: "patrimonio" } },
+  { id: "presupuesto", label: "Límites", flow: "plan", simple: "/plan/presupuesto", akin: "/presupuesto" },
+  { id: "mes", label: "Mes", flow: "plan", simple: "/plan/mes", wraps: "/mes", nav: { href: "/mes", label: "Mes", rail: "Me", room: "plan" } },
+  { id: "movimientos", label: "Movimientos", flow: "plan", simple: "/plan/movimientos", wraps: "/detalle", nav: { href: "/detalle", label: "Movimientos", rail: "Dt", room: "plan" } },
+  { id: "pasivos", label: "Pasivos", flow: "deudas", simple: "/plan/pasivos", wraps: "/deudas", nav: { href: "/deudas", label: "Pasivos", rail: "Du", room: "deudas" } },
   { id: "pagos-fijos", label: "Pagos fijos", flow: "deudas", simple: "/plan/pagos-fijos", akin: "/proximos" },
-  { id: "cheque", label: "Cheque", flow: "plan", simple: "/plan/cheque", wraps: "/cheque", nav: { href: "/cheque", label: "Cheque", rail: "Ch", room: "flujo" } },
+  { id: "cheque", label: "Cheque", flow: "plan", simple: "/plan/cheque", wraps: "/cheque", nav: { href: "/cheque", label: "Cheque", rail: "Ch", room: "plan" } },
   { id: "resumen-metas", label: "Resumen de metas", flow: "metas", simple: "/metas/resumen", akin: "/etapas" },
   { id: "proximos", label: "Próximos", flow: "metas", simple: "/metas", akin: "/proximos" },
   { id: "apartar", label: "Apartar", flow: "metas", simple: "/metas/apartar", akin: "/proximos" },
   { id: "ideas", label: "Ideas sin fecha", flow: "metas", simple: "/metas/ideas", akin: "/proximos" },
-  { id: "anual", label: "Anual", flow: "metas", simple: "/metas/anual", wraps: "/anual", nav: { href: "/anual", label: "Anual", rail: "An", room: "flujo" } },
+  { id: "anual", label: "Anual", flow: "metas", simple: "/metas/anual", wraps: "/anual", nav: { href: "/anual", label: "Anual", rail: "An", room: "metas" } },
   { id: "cuentas", label: "Cuentas", flow: "patrimonio", simple: "/patrimonio", wraps: "/cuentas", nav: { href: "/cuentas", label: "Cuentas", rail: "Cu", room: "patrimonio" } },
   { id: "balance", label: "Balance", flow: "patrimonio", simple: "/patrimonio/balance", wraps: "/balance", nav: { href: "/balance", label: "Balance", rail: "Ba", room: "patrimonio" } },
   { id: "capital", label: "Capital", flow: "patrimonio", simple: "/patrimonio/capital", wraps: "/equity", nav: { href: "/equity", label: "Capital", rail: "Eq", room: "patrimonio" } },
   { id: "fondeo", label: "Fondeo", flow: "patrimonio", simple: "/patrimonio/fondeo", wraps: "/prop-firms", nav: { href: "/prop-firms", label: "Fondeo", rail: "Pf", room: "patrimonio" } },
-  { id: "panorama", label: "Panorama", flow: "herramientas", simple: "/herramientas", wraps: "/panorama", toolHint: "Todo junto en una pantalla, con paneles que puedes mover", nav: { href: "/panorama", label: "Panorama", rail: "Rs", room: "flujo" } },
+  { id: "panorama", label: "Panorama", flow: "herramientas", simple: "/herramientas", wraps: "/panorama", toolHint: "Todo junto en una pantalla, con paneles que puedes mover", nav: { href: "/panorama", label: "Panorama", rail: "Rs", room: "herramientas" } },
   { id: "simulador", label: "Simulador", flow: "herramientas", simple: "/herramientas/simulador", wraps: "/simulador", alsoIn: { flow: "deudas", simple: "/plan/simulador" }, toolHint: "Prueba escenarios antes de decidir", nav: { href: "/simulador", label: "Simulador", rail: "Si", room: "herramientas" } },
-  { id: "etapas", label: "Etapas", flow: "herramientas", simple: "/herramientas/etapas", wraps: "/etapas", toolHint: "Plan maestro: estabilidad, emergencia y crecimiento", nav: { href: "/etapas", label: "Etapas", rail: "Et", room: "patrimonio" } },
+  { id: "etapas", label: "Etapas", flow: "herramientas", simple: "/herramientas/etapas", wraps: "/etapas", toolHint: "Plan maestro: estabilidad, emergencia y crecimiento", nav: { href: "/etapas", label: "Etapas", rail: "Et", room: "herramientas" } },
   { id: "categorias", label: "Categorías", flow: "herramientas", simple: "/herramientas/categorias", wraps: "/categorias", toolHint: "Mapa de páginas y categorías", nav: { href: "/categorias", label: "Categorías", rail: "Ca", room: "herramientas" } },
   { id: "ajustes", label: "Ajustes", flow: "herramientas", simple: "/herramientas/ajustes", wraps: "/ajustes", toolHint: "Conexiones, respaldo y preferencias", nav: { href: "/ajustes", label: "Ajustes", rail: "Aj", room: "herramientas" } },
   { id: "guia", label: "Guía", flow: "herramientas", simple: "/herramientas/guia", wraps: "/ayuda", toolHint: "Cómo usar el panel", nav: { href: "/ayuda", label: "Guía", rail: "Ay", room: "herramientas" } },
-  { id: "mapa-financiero", label: "Mapa financiero", flow: "patrimonio", simple: "/patrimonio/mapa-financiero", wraps: "/mapa-financiero", within: "cuentas", nav: { href: "/mapa-financiero", label: "Mapa financiero", rail: "Mf", room: "flujo" } },
-  { id: "presupuesto-completo", label: "Presupuesto completo", flow: "plan", simple: "/plan/presupuesto/completo", wraps: "/presupuesto", within: "presupuesto", nav: { href: "/presupuesto", label: "Presupuesto", rail: "Pb", room: "flujo" } },
-  { id: "proximos-completo", label: "Próximos completo", flow: "metas", simple: "/metas/proximos", wraps: "/proximos", within: "proximos", nav: { href: "/proximos", label: "Próximos", rail: "Px", room: "flujo" } },
+  { id: "mapa-financiero", label: "Mapa financiero", flow: "patrimonio", simple: "/patrimonio/mapa-financiero", wraps: "/mapa-financiero", within: "cuentas", nav: { href: "/mapa-financiero", label: "Mapa financiero", rail: "Mf", room: "patrimonio" } },
+  { id: "presupuesto-completo", label: "Límites por semana", flow: "plan", simple: "/plan/presupuesto/completo", wraps: "/presupuesto", within: "presupuesto", nav: { href: "/presupuesto", label: "Límites por semana", rail: "Pb", room: "plan" } },
+  { id: "proximos-completo", label: "Próximos completo", flow: "metas", simple: "/metas/proximos", wraps: "/proximos", within: "proximos", nav: { href: "/proximos", label: "Próximos", rail: "Px", room: "metas" } },
 ];
 
 // ---------------------------------------------------------------------------

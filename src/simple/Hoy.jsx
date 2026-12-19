@@ -63,7 +63,10 @@ function Resumen({ state, save }) {
   };
 
   return (
-    <div className="s-stack">
+    <div className="s-stack s-hoy-resumen">
+      {/* Lo que pide atención va arriba y solo; lo que está en orden, plegado abajo. */}
+      <Senales title="Necesita atención" signals={senalesHoy(state)} here="#/hoy" solo="alertas" />
+
       {summary.hasMonth && summary.budget <= 0 ? (
         <section className="s-card" aria-labelledby="s-left-title">
           <p className="s-eyebrow" id="s-left-title">Te queda este mes</p>
@@ -101,8 +104,6 @@ function Resumen({ state, save }) {
           </div>
         </section>
       )}
-
-      <Senales title="De otras pestañas" signals={senalesHoy(state)} here="#/hoy" />
 
       <section className="s-card" aria-labelledby="s-today-title">
         <header className="s-card-head">
@@ -148,6 +149,8 @@ function Resumen({ state, save }) {
           <a className="s-link" href={hrefOf("/hoy/cierre")}>{closed ? "Ver cierre →" : "Hacer el cierre →"}</a>
         </section>
       </div>
+
+      <Senales title="De otras pestañas" signals={senalesHoy(state)} here="#/hoy" solo="enOrden" />
     </div>
   );
 }

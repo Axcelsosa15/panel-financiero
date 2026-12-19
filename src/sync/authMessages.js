@@ -21,6 +21,21 @@ export function isNetworkFailure(error) {
   return /failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(text);
 }
 
+/** Lo que dice la sincronización cuando el panel abrió con lo guardado en el aparato. */
+export const OFFLINE_LOCAL = "Sin conexión con Supabase. Ves lo guardado en este aparato y lo que anotes se sube al volver.";
+
+/**
+ * ¿El fallo al arrancar es de conexión (y no una sesión rechazada)?
+ * Sin internet, un proyecto pausado o un 5xx de Supabase dejan abrir con lo
+ * local; un «refresh token» inválido o revocado no: ahí hay que volver a entrar.
+ */
+export function canOpenOffline(error) {
+  if (!error) return false;
+  if (error.name === "AuthRetryableFetchError") return true;
+  if (Number(error.status) >= 500) return true;
+  return isNetworkFailure(error);
+}
+
 /**
  * @param {{code?: string, error_code?: string, message?: string}|null} error
  * @param {"entrar"|"crear"|"olvide"|"nueva"} [intent]

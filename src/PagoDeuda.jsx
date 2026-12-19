@@ -3,6 +3,8 @@ import { api } from "./api";
 import { asDate, weekOf } from "../server/finance.js";
 import { mesDeFecha, mesesTrasPago, montoSugerido } from "./debtPayment.js";
 import { money, cuenta } from "./format";
+import { mesCreable } from "./planMonths.js";
+import { ensurePlanMonths, monthForDate } from "./simple/GastoRapido";
 
 /**
  * Hoja de «pagar» de Pasivos. Las reglas (dónde escribe, cuánto baja el
@@ -41,18 +43,22 @@ export default function PagarButton({ debt, state, save }) {
   }, [open]);
 
   const month = mesDeFecha(state, date);
+  // Sin mes: se crea al guardar si la fecha está a un año o menos de hoy.
+  const creable = !month && Boolean(date) && mesCreable(state?.today, date);
   const monto = amount === "" ? null : Number(String(amount).replace(",", "."));
   const montoOk = Number.isFinite(monto) && monto > 0;
   const quedan = montoOk ? mesesTrasPago(debt, monto) : null;
 
   async function submit(event) {
     event.preventDefault();
-    if (!month || !montoOk) return;
+    if ((!month && !creable) || !montoOk) return;
     const parsed = asDate(date);
-    const week = (parsed ? weekOf(parsed, month.year, month.month) : 0) || 1;
+    const week = (parsed ? weekOf(parsed, parsed.getFullYear(), parsed.getMonth() + 1) : 0) || 1;
     await save(async () => {
+      const target = month || monthForDate(await ensurePlanMonths(state, [date]), date);
+      if (!target) throw new Error("No hay un mes del libro para esa fecha.");
       let last = await api.createTxn({
-        monthId: month.id,
+        monthId: target.id,
         week,
         section: "deuda",
         name: debt.name,
@@ -131,11 +137,16 @@ export default function PagarButton({ debt, state, save }) {
                   </option>
                 ))}
               </select>
-              <button type="submit" disabled={!month || !montoOk}>Registrar pago</button>
+              <button type="submit" disabled={(!month && !creable) || !montoOk}>Registrar pago</button>
             </form>
-            {!month ? (
+            {!month && !creable ? (
               <p className="hint caution-text">
-                No hay un mes del libro para esa fecha. Crea el mes en <a href="#/mes">Mes</a> o elige otra fecha.
+                No hay un mes del libro para esa fecha y está a más de un año de hoy. Revisa el año antes de guardar.
+              </p>
+            ) : !month ? (
+              <p className="hint">
+                Ese mes todavía no está en tu plan: se crea al guardar y el pago cuenta en Mes, Pagado, Estado, el flujo del mes y el plan de Cheque.
+                {quedan != null ? ` El atraso baja de ${cuenta(debt.overdueMonths, "mes", "meses")} a ${cuenta(quedan, "mes", "meses")}.` : ""}
               </p>
             ) : (
               <p className="hint">

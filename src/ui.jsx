@@ -38,6 +38,46 @@ export function Edit({ value, onSave, placeholder = "", kind = "text", list, lab
   );
 }
 
+/**
+ * Fecha que se guarda al salir del campo (o con Enter), no en cada tecla.
+ * Al teclear el año en la computadora el navegador da fechas válidas a medio
+ * escribir (0002, 0020, 0202…) y cada una se guardaba. Si el guardado falla
+ * (fecha fuera del mes), el campo vuelve a la fecha que había.
+ */
+export function DateEdit({ value, onSave, label = "Fecha", className = "edit", min, max, required = true }) {
+  const shown = value || "";
+  const [text, setText] = useState(shown);
+  useEffect(() => { setText(value || ""); }, [value]);
+
+  async function commit() {
+    if (text === shown) return;
+    if (!text && required) { setText(shown); return; }
+    try {
+      await onSave(text || null);
+    } catch {
+      setText(shown);
+    }
+  }
+
+  return (
+    <input
+      className={className}
+      type="date"
+      aria-label={label}
+      min={min}
+      max={max}
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={() => { commit(); }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        event.currentTarget.blur();
+      }}
+    />
+  );
+}
+
 export function LineChart({ series, labels, labelEvery = 1, label = "Gráfico de líneas" }) {
   const chartRef = useRef(null);
   const [width, setWidth] = useState(720);

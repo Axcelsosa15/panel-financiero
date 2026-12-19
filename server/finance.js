@@ -293,7 +293,7 @@ function monthTotals(txns, monthId) {
   const totals = { ingreso: 0, fijo: 0, variable: 0, ahorro: 0, deuda: 0 };
   for (const txn of txns) {
     if (txn.monthId !== monthId || isBlank(txn.amount) || isTransfer(txn)) continue;
-    if (totals[txn.section] != null) totals[txn.section] += txn.amount;
+    if (totals[txn.section] != null) totals[txn.section] += num(txn.amount);
   }
   const flow = totals.ingreso - totals.fijo - totals.variable - totals.ahorro - totals.deuda;
   const spent = totals.fijo + totals.variable + totals.deuda;

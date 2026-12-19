@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isClientStore } from "../api";
+import { isBlankHousehold } from "../clientStore";
 import { Edit } from "../ui";
 import useSyncStatus from "../sync/useSyncStatus.js";
 import { amPm, cuenta } from "../format";
-import { collectGaps, importBlocker } from "../ayudaStats";
+import { collectGaps, destructiveConfirm, importBlocker } from "../ayudaStats";
 import "./ayuda.css";
 
 async function downloadJson() {
@@ -80,13 +81,21 @@ export default function Ayuda({ state, save }) {
   const gaps = collectGaps(state);
   const incomplete = state.debts.rows.filter((debt) => debt.incomplete);
   const blocker = importBlocker({ replaceAll, fileName });
+  // Un hogar vacío no pisa el respaldo que ya hay (clientStore), así que solo
+  // se avisa de reemplazarlo cuando lo de ahora tiene algo anotado.
+  const confirmText = (kind) => destructiveConfirm(kind, {
+    cloudOn,
+    clientStore: isClientStore,
+    backup,
+    replacesBackup: Boolean(backup && isClientStore && api.exportModel && !isBlankHousehold(api.exportModel())),
+  });
 
   async function importJsonFile(file) {
     if (!file) return;
     if (!replaceAll) {
       throw new Error("Marca «Reemplazar todo» para restaurar el JSON");
     }
-    if (!window.confirm("¿Reemplazar todos los datos con este JSON? No se puede deshacer.")) return;
+    if (!window.confirm(confirmText("import"))) return;
     const text = await readFileAsText(file);
     let parsed;
     try {
@@ -193,7 +202,7 @@ export default function Ayuda({ state, save }) {
             type="button"
             className="button ghost"
             onClick={() => {
-              if (!window.confirm("¿Empezar de cero con un hogar vacío? Se guarda un respaldo para poder deshacerlo.")) return;
+              if (!window.confirm(confirmText("reset"))) return;
               save(() => Promise.resolve(api.resetToSeed())).then(refreshBackup, () => {});
             }}
           >
@@ -214,7 +223,7 @@ export default function Ayuda({ state, save }) {
             type="button"
             className="button"
             onClick={() => {
-              if (!window.confirm("¿Restaurar el respaldo? Se pierde lo que haya ahora en este navegador.")) return;
+              if (!window.confirm(confirmText("restore"))) return;
               save(() => api.restoreBackup()).then(refreshBackup, () => {});
             }}
           >
@@ -234,7 +243,7 @@ export default function Ayuda({ state, save }) {
       ) : null}
 
       <h2 id="importar">Importar JSON</h2>
-      <p className="hint">Mismo formato que «Descargar JSON». Reemplazar todo borra lo actual.</p>
+      <p className="hint">Mismo formato que «Descargar JSON». Reemplazar todo borra lo actual{cloudOn ? ", también en la nube y en tus otros aparatos" : ""}.</p>
       <div className="gap ayuda-import-row">
         <label className="check">
           <input

@@ -22,6 +22,7 @@ export default function DeudasEncabezado({ state }) {
   }
 
   return (
+    <>
     <section className="s-hero s-deudas-hero" aria-label="Resumen de deudas">
       <dl className="s-deudas-cifras">
         <div>
@@ -41,9 +42,6 @@ export default function DeudasEncabezado({ state }) {
         </div>
       </dl>
 
-      {h.faltan.length ? (
-        <p className="s-hero-foot">Falta APR o mínimo en {h.faltan.join(", ")}; se cuenta como 0, igual que en el Simulador. Complétalo abajo para que la fecha sea exacta.</p>
-      ) : null}
       {h.opciones.length && h.libre == null ? (
         <p className="s-hero-foot">Con estos pagos no quedas libre en 30 años. Sube el pago extra en el Simulador.</p>
       ) : null}
@@ -64,5 +62,10 @@ export default function DeudasEncabezado({ state }) {
         <a href={hrefOf("/plan/simulador")}>Cambiar estrategia o pago extra en el Simulador →</a>
       </p>
     </section>
+    {/* El aviso va fuera del bloque oscuro para no competir con las cifras. */}
+    {h.faltan.length ? (
+      <p className="s-deudas-falta">Falta APR o mínimo en {h.faltan.join(", ")}; se cuenta como 0, igual que en el Simulador. Complétalo abajo para que la fecha sea exacta.</p>
+    ) : null}
+    </>
   );
 }
