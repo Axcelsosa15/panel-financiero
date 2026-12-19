@@ -53,6 +53,7 @@ const SUITES = [
   "server/verify-liquidity-timeline.js",
   "server/verify-mapa.js",
   "server/verify-sync-merge.js",
+  "server/verify-union-extra.js",
   "server/verify-overdue-months.js",
   "server/verify-pago-deuda.js",
   "server/verify-simple-links.js",
