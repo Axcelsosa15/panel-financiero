@@ -1,7 +1,10 @@
 import { money, moneyWhole, cuenta } from "./format.js";
-import { activeNavLabel } from "./navGroups.js";
+import { NAV_GROUPS, activeNavLabel, linkIsActive } from "./navGroups.js";
 
-/** Route groups for context-aware shell strip. */
+/**
+ * Qué cifras muestra la tira del shell. Es un agrupamiento de CIFRAS, no de
+ * menú: el nombre del grupo que ve el usuario sale de `shellGroupTitle`.
+ */
 export function shellGroup(route) {
   if (!route) return "flujo";
   if (
@@ -27,6 +30,17 @@ export function shellGroup(route) {
 }
 
 /**
+ * Nombre del grupo del menú donde vive la ruta: el mismo flujo que en el
+ * diseño nuevo (Hoy, Presupuesto, Deudas, Metas, Patrimonio, Herramientas),
+ * porque las salas del menú clásico ya son esos seis flujos.
+ */
+export function shellGroupTitle(route) {
+  const path = route || "/";
+  const group = NAV_GROUPS.find((item) => item.links.some(([href]) => linkIsActive(href, path)));
+  return group?.title || "Hoy";
+}
+
+/**
  * Compact page + month context for the sticky shell (Spanish).
  */
 export function shellContext(route, state) {
@@ -35,8 +49,7 @@ export function shellContext(route, state) {
   const household = state?.household?.name || "";
   const today = state?.today || "";
   const group = shellGroup(route);
-  const groupTitle =
-    group === "patrimonio" ? "Patrimonio" : group === "herramientas" ? "Herramientas" : "Flujo";
+  const groupTitle = shellGroupTitle(route);
   return { page, month, household, today, group, groupTitle };
 }
 
