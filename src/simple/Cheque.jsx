@@ -233,6 +233,7 @@ export default function Cheque({ state, save }) {
             Conserva los mínimos aunque el extra liquide una deuda; el comparador calcula ese efecto aparte. Se repiten
             el cheque, los gastos semanales, los fijos y los mínimos mensuales. Los periodos incluyen hoy.
           </p>
+          <a className="s-link" href="#/patrimonio/mapa-financiero">Liquidez día por día en el Mapa financiero →</a>
         </section>
       )}
 
@@ -258,6 +259,7 @@ export default function Cheque({ state, save }) {
           <div className="s-legacy s-legacy-inline">
             <DebtComparison state={state} payment={Number(input.extra)} margin={plan.margin30} incomplete={incomplete} />
           </div>
+          <a className="s-link" href="#/plan/pasivos">Tu estrategia de deudas se elige en Deudas › Pasivos →</a>
         </section>
       )}
 

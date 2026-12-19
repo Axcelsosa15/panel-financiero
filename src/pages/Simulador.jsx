@@ -55,7 +55,7 @@ export default function Simulador({ state, save }) {
             <option>Bola de nieve</option>
           </select>
         </label>
-        <p className="hint herramientas-hint">Avalancha paga primero el interés más alto. Bola de nieve paga primero el saldo más chico. Si dejas el pago extra vacío, cuenta como $0.</p>
+        <p className="hint herramientas-hint">Avalancha paga primero el interés más alto. Bola de nieve paga primero el saldo más chico. Si dejas el pago extra vacío, cuenta como $0. La estrategia y el pago extra son tu plan real: también se cambian en Deudas › Pasivos.</p>
       </div>
       <PanelWorkspace page="simulador">
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>

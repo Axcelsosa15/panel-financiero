@@ -1552,6 +1552,12 @@
 .s-deudas-estrategias span { font-size: 0.82rem; opacity: 0.9; }
 .s-deudas-estrategias strong { font-variant-numeric: tabular-nums; }
 .s-deudas-estrategias small { opacity: 0.8; }
+/* Tu plan (cambio C, 19 dic): estrategia y pago extra junto a lo que mueven. */
+.s-deudas-plan { display: grid; gap: 10px 14px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.18); }
+.s-deudas-plan .s-field > span { color: rgba(255, 255, 255, 0.85); }
+.s-deudas-plan input, .s-deudas-plan select { width: 100%; min-height: 44px; }
+.s-rm-fondo-edit { margin-top: 4px; }
+.s-rm-fondo-edit small { font-size: 0.82rem; }
 
 /* ── Cheque: encabezado «Este cheque va así» ── */
 .s-cheque-head { display: grid; gap: 4px; }

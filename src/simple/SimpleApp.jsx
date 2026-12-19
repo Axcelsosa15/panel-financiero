@@ -187,7 +187,7 @@ export default function SimpleApp({
     // Pasivos: encabezado nuevo (total, mínimo y fecha libre) y la página completa debajo, sin cambios.
     body = (
       <div className="s-stack">
-        {state ? <DeudasEncabezado state={state} /> : null}
+        {state ? <DeudasEncabezado state={state} save={save} /> : null}
         <div className="s-legacy">
           {current.full ? (
             <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
