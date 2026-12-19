@@ -7,6 +7,8 @@ import Senales from "./Senales";
 import { senalesHoy } from "./senales.js";
 import { CORTE_HORA, cierreDefault, cierreOpciones } from "./cierreDia.js";
 import { useDraftGuard } from "../draftGuard.js";
+import TopesWidget from "./TopesWidget";
+import { topesHoy } from "./topes.js";
 import { HOY_WIDGETS, isWidgetShown, loadHoyWidgets, saveHoyWidgets, toggleHoyWidget } from "./hoyWidgets.js";
 import {
   activeLedger,
@@ -52,6 +54,7 @@ function Resumen({ state, save }) {
   const [creating, setCreating] = useState(false);
   const [widgets, setWidgets] = useState(() => loadHoyWidgets());
   const shown = (id) => isWidgetShown(widgets, id);
+  const topes = topesHoy(state);
   const toggleWidget = (id) => setWidgets((current) => saveHoyWidgets(toggleHoyWidget(current, id)));
   const [year, month] = String(state.today).split("-").map(Number);
   const createMonth = async () => {
@@ -112,6 +115,10 @@ function Resumen({ state, save }) {
           </div>
         </section>
       )}
+
+      {["dia", "semana", "mes"].map((periodo) => (shown(`tope-${periodo}`)
+        ? <TopesWidget key={periodo} periodo={periodo} rows={topes} today={state.today} />
+        : null))}
 
       <section className="s-card" aria-labelledby="s-today-title">
         <header className="s-card-head">

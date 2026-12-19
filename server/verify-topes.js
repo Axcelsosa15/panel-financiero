@@ -1,0 +1,195 @@
+/**
+ * Topes por categoría de día, semana y mes (server/topesSettings.js,
+ * src/simple/topes.js) y sus widgets en Hoy.
+ *
+ * Lo que fija este archivo:
+ *  - Mes = el límite de la categoría en Presupuesto; día y semana, los topes guardados.
+ *  - El día es el día del panel; la semana va de lunes a domingo y cruza de mes.
+ *  - Solo cuenta fijo/variable con el nombre de la categoría (sin importar mayúsculas),
+ *    en la sección del tope, sin transferencias.
+ *  - Guardar topes no toca nada más; una fila sin día ni semana se quita.
+ *  - Ida y vuelta: Pages (clientStore), importación JSON y SQLite, con base vieja.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { readFileSync } from "node:fs";
+import { leerTopes, normalizeTopes } from "./topesSettings.js";
+import { normalizeImportModel } from "./importModel.js";
+import { loadModel, openDb, replaceModel } from "./db.js";
+import { semanaDe, topesConCambios, topesDe, topesHoy, totalDe } from "../src/simple/topes.js";
+import { HOY_WIDGETS } from "../src/simple/hoyWidgets.js";
+
+const checks = [];
+function ok(name) {
+  checks.push(`ok  ${name}`);
+}
+const fail = (message) => {
+  throw new Error(message);
+};
+
+// --- 1. Guardado -----------------------------------------------------------------
+
+assert.equal(normalizeTopes(null, fail), null);
+assert.equal(normalizeTopes([], fail), null);
+assert.deepEqual(
+  normalizeTopes([{ categoria: "  Comida ", seccion: "variable", dia: "20", semana: 100.456 }], fail),
+  [{ categoria: "Comida", seccion: "variable", dia: 20, semana: 100.46 }],
+);
+assert.deepEqual(normalizeTopes([{ categoria: "Gas", dia: "", semana: null }], fail), null, "sin topes no se guarda");
+assert.equal(normalizeTopes([{ categoria: "Gas", seccion: "otra", dia: 5 }], fail)[0].seccion, "variable");
+assert.throws(() => normalizeTopes([{ categoria: "Comida", dia: -1 }], fail), /0 o más/);
+assert.throws(() => normalizeTopes([{ categoria: "Comida", dia: "abc" }], fail), /0 o más/);
+assert.throws(() => normalizeTopes([{ categoria: "Comida", semana: 200000000 }], fail), /100,000,000/);
+assert.throws(() => normalizeTopes([{ categoria: "", dia: 1 }], fail), /categoría/);
+assert.throws(() => normalizeTopes([{ categoria: "Comida", dia: 1 }, { categoria: "comida", semana: 2 }], fail), /dos topes/);
+assert.throws(() => normalizeTopes({ categoria: "Comida" }, fail), /no son válidos/);
+assert.equal(leerTopes([{ categoria: "x", dia: -5 }]), null, "lo roto se lee como vacío");
+ok("normalizeTopes valida, redondea y suelta filas vacías");
+
+// --- 2. Cálculo --------------------------------------------------------------------
+
+assert.deepEqual(semanaDe("2026-12-18"), { desde: "2026-12-14", hasta: "2026-12-20" }, "viernes");
+assert.deepEqual(semanaDe("2026-12-14"), { desde: "2026-12-14", hasta: "2026-12-20" }, "lunes");
+assert.deepEqual(semanaDe("2026-12-20"), { desde: "2026-12-14", hasta: "2026-12-20" }, "domingo");
+assert.deepEqual(semanaDe("2027-01-02"), { desde: "2026-12-28", hasta: "2027-01-03" }, "cruza de año");
+assert.equal(semanaDe("no"), null);
+ok("la semana va de lunes a domingo");
+
+const txn = (id, date, name, amount, section = "variable", extra = {}) => ({ id, date, name, amount, section, ...extra });
+const state = {
+  today: "2027-01-02",
+  settings: {
+    topes: [
+      { categoria: "Comida", seccion: "variable", dia: 20, semana: 100 },
+      { categoria: "Gasolina", seccion: "variable", dia: null, semana: 60 },
+      { categoria: "Seguro", seccion: "fijo", dia: 5, semana: null },
+    ],
+  },
+  budget: {
+    variable: { lines: [{ id: 1, name: "Comida", monthlyAmount: 400, spent: 35 }, { id: 2, name: "Ropa", monthlyAmount: 0, spent: 0 }] },
+    fijo: { lines: [{ id: 3, name: "Renta", monthlyAmount: 900, spent: 950 }] },
+  },
+  ledger: [
+    { month: { id: 12, kind: "plan" }, transactions: [
+      txn(1, "2026-12-28", "Comida", 30),
+      txn(2, "2026-12-31", "comida ", 15),
+      txn(3, "2026-12-27", "Comida", 500, "variable"), // domingo anterior: fuera de la semana
+      txn(4, "2026-12-30", "Gasolina", 40),
+      txn(5, "2026-12-30", "Comida", 999, "variable", { transferGroupId: 7 }), // transferencia: no cuenta
+    ] },
+    { month: { id: 13, kind: "plan" }, transactions: [
+      txn(6, "2027-01-02", "Comida", 25),
+      txn(7, "2027-01-02", "Comida", 10, "fijo"), // otra sección
+      txn(8, "2027-01-02", "Gasolina", 30),
+      txn(9, "2027-01-02", "Comida", 0),
+    ] },
+    { month: { id: 99, kind: "historial" }, transactions: [txn(10, "2027-01-02", "Comida", 777)] },
+  ],
+};
+const rows = topesHoy(state);
+const byName = Object.fromEntries(rows.map((row) => [row.categoria, row]));
+assert.deepEqual(Object.keys(byName).sort(), ["Comida", "Gasolina", "Renta", "Seguro"], "Ropa sin límite no sale");
+
+assert.deepEqual(byName.Comida.dia, { tope: 20, gastado: 25, queda: -5, over: true, pct: 100 });
+assert.deepEqual(byName.Comida.semana, { tope: 100, gastado: 70, queda: 30, over: false, pct: 70 }, "30 + 15 + 25, cruzando de mes");
+assert.deepEqual(byName.Comida.mes, { tope: 400, gastado: 35, queda: 365, over: false, pct: 9 }, "el mes sale del límite de Presupuesto");
+assert.equal(byName.Gasolina.dia, null);
+assert.deepEqual(byName.Gasolina.semana, { tope: 60, gastado: 70, queda: -10, over: true, pct: 100 });
+assert.equal(byName.Gasolina.mes, null, "sin línea en Presupuesto no hay tope de mes");
+assert.deepEqual(byName.Seguro.dia, { tope: 5, gastado: 0, queda: 5, over: false, pct: 0 });
+assert.equal(byName.Renta.mes.over, true);
+ok("día, semana (lunes a domingo, cruzando de mes) y mes por categoría");
+
+assert.deepEqual(topesDe(rows, "semana").map((row) => row.categoria), ["Gasolina", "Comida"], "las pasadas primero");
+assert.deepEqual(totalDe(rows, "dia"), { count: 2, tope: 25, gastado: 25, queda: 0, over: false });
+assert.deepEqual(totalDe(rows, "semana"), { count: 2, tope: 160, gastado: 140, queda: 20, over: false });
+assert.deepEqual(totalDe([], "mes"), { count: 0, tope: 0, gastado: 0, queda: 0, over: false });
+ok("topesDe ordena y totalDe suma");
+
+for (const junk of [{}, { today: "x" }, { today: "2027-01-02", settings: { topes: "basura" }, ledger: "x" }]) {
+  const list = topesHoy(junk);
+  assert.ok(Array.isArray(list));
+  assert.ok(!JSON.stringify(list).includes("NaN"));
+}
+ok("estados vacíos o con basura no lanzan ni dan NaN");
+
+// --- 3. Cambios desde «Editar límites» -------------------------------------------
+
+const actuales = state.settings.topes;
+let next = topesConCambios(actuales, [{ categoria: "comida", seccion: "variable", dia: "25" }]);
+assert.equal(next.length, 3);
+assert.deepEqual(next.find((row) => row.categoria === "Comida"), { categoria: "Comida", seccion: "variable", dia: "25", semana: 100 }, "la semana se queda");
+next = topesConCambios(actuales, [{ categoria: "Gasolina", seccion: "variable", semana: "" }]);
+assert.ok(!next.some((row) => row.categoria === "Gasolina"), "sin día ni semana se quita");
+next = topesConCambios(actuales, [{ categoria: "Ropa", seccion: "variable", dia: "10", semana: "" }]);
+assert.deepEqual(next.at(-1), { categoria: "Ropa", seccion: "variable", dia: "10", semana: null });
+assert.deepEqual(normalizeTopes(next, fail).at(-1), { categoria: "Ropa", seccion: "variable", dia: 10, semana: null });
+ok("topesConCambios cambia solo lo tocado y quita lo vaciado");
+
+for (const id of ["atencion", "mes", "tope-dia", "tope-semana", "tope-mes"]) {
+  assert.ok(HOY_WIDGETS.some((widget) => widget.id === id), id);
+}
+ok("los topes son widgets de Hoy que se quitan y se ponen");
+
+// --- 4. Ida y vuelta: Pages (clientStore) ------------------------------------------
+
+const good = [{ categoria: "Comida", seccion: "variable", dia: 20, semana: 100 }];
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (key) => (store.has(key) ? store.get(key) : null),
+  setItem: (key, value) => store.set(key, String(value)),
+  removeItem: (key) => store.delete(key),
+};
+const { clientApi, seedToModel } = await import("../src/clientStore.js");
+const guardado = await clientApi.patchSettings({ topes: good });
+assert.deepEqual(guardado.settings.topes, good);
+assert.deepEqual((await clientApi.state()).settings.topes, good, "los topes no sobrevivieron la recarga");
+await assert.rejects(async () => clientApi.patchSettings({ topes: [{ categoria: "Comida", dia: -2 }] }), /0 o más/);
+assert.deepEqual((await clientApi.state()).settings.topes, good, "un guardado malo borró lo anterior");
+await clientApi.patchSettings({ strategy: "Avalancha" });
+assert.deepEqual((await clientApi.state()).settings.topes, good, "guardar otro ajuste borró los topes");
+const vacio = await clientApi.patchSettings({ topes: null });
+assert.equal(vacio.settings.topes, undefined);
+ok("Pages: guardar, recargar, rechazar basura sin perder lo anterior y vaciar");
+
+const seed = JSON.parse(readFileSync(new URL("./seed-data.json", import.meta.url), "utf8"));
+const conBasura = structuredClone(seed);
+conBasura.settings = { ...(conBasura.settings || {}), topes: [{ categoria: "x", dia: "nope" }] };
+assert.equal(seedToModel(conBasura).settings.topes, undefined);
+const conBuenos = structuredClone(seed);
+conBuenos.settings = { ...(conBuenos.settings || {}), topes: good };
+assert.deepEqual(seedToModel(conBuenos).settings.topes, good);
+ok("seedToModel toma topes buenos y suelta los rotos");
+
+// --- 5. Ida y vuelta: importación y SQLite -----------------------------------------
+
+const dbFile = path.join(os.tmpdir(), `panel-topes-verify-${process.pid}.db`);
+fs.rmSync(dbFile, { force: true });
+try {
+  let db = openDb(dbFile);
+  const exported = loadModel(db);
+  assert.equal(exported.settings.topes, undefined);
+  const imported = normalizeImportModel({ ...exported, settings: { ...exported.settings, topes: good } });
+  assert.deepEqual(imported.settings.topes, good);
+  assert.throws(() => normalizeImportModel({ ...exported, settings: { ...exported.settings, topes: [{ categoria: "a", dia: -1 }] } }), /0 o más/);
+  assert.equal(normalizeImportModel({ ...exported, settings: { ...exported.settings } }).settings.topes, undefined, "un JSON viejo sin topes entra igual");
+  replaceModel(db, imported);
+  assert.deepEqual(loadModel(db).settings.topes, good, "SQLite no devolvió los topes");
+  db.exec("UPDATE settings SET topes_json = '[{\"categoria\":\"\"}]'");
+  assert.equal(loadModel(db).settings.topes, undefined, "un valor roto en la base tumbó la carga");
+  db.exec("ALTER TABLE settings DROP COLUMN topes_json");
+  db.close();
+  db = openDb(dbFile);
+  const cols = db.prepare("PRAGMA table_info(settings)").all().map((row) => row.name);
+  assert.ok(cols.includes("topes_json"), "la migración local no agregó topes_json");
+  db.close();
+} finally {
+  fs.rmSync(dbFile, { force: true });
+}
+const serverSrc = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+assert.ok(/normalizeTopes\(body\.topes/.test(serverSrc), "PATCH /api/settings no valida los topes");
+ok("importación JSON y SQLite: ida y vuelta, basura rechazada y base vieja migrada");
+
+console.log(checks.join("\n"));

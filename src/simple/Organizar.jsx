@@ -6,6 +6,7 @@ import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { hrefOf } from "./routes.js";
 import Senales from "./Senales";
 import { senalesPresupuesto } from "./senales.js";
+import { topesConCambios, topesGuardados } from "./topes.js";
 import TxnEditList from "./TxnEdit";
 import {
   activeLedger,
@@ -254,24 +255,35 @@ function Presupuesto({ state, save }) {
   const bars = categoryBars(state);
   const [editing, setEditing] = useState(false);
   const [limits, setLimits] = useState({});
+  const [caps, setCaps] = useState({});
   const [busy, setBusy] = useState(false);
+  const saved = topesGuardados(state);
+  const capKey = (bar) => `${bar.group}:${bar.name.trim().toLocaleLowerCase("es")}`;
+  const savedCap = (bar) => saved.find((row) => `${row.seccion}:${row.categoria.toLocaleLowerCase("es")}` === capKey(bar)) || null;
+  const capValue = (bar, field) => caps[bar.id]?.[field] ?? (savedCap(bar)?.[field] ?? "");
+  const setCap = (bar, field, value) => setCaps((current) => ({ ...current, [bar.id]: { ...current[bar.id], [field]: value.replace(/[^0-9.,]/g, "").replace(",", ".") } }));
   const [newLine, setNewLine] = useState({ category: "", amount: "" });
   const lineNames = new Set(bars.map((bar) => `${bar.group}:${bar.name}`));
   const free = expenseCategories(state).filter((option) => !lineNames.has(`${option.group}:${option.name}`));
 
   const saveLimits = async () => {
     const changed = bars.filter((bar) => bar.id in limits && Number(limits[bar.id]) !== bar.limit);
+    const capChanges = bars
+      .filter((bar) => bar.id in caps)
+      .map((bar) => ({ categoria: bar.name, seccion: bar.group, ...caps[bar.id] }));
     setBusy(true);
     try {
-      if (changed.length) {
+      if (changed.length || capChanges.length) {
         await save(async () => {
           let result = null;
           for (const bar of changed) result = await api.patchBudget(bar.id, { monthlyAmount: limits[bar.id] });
+          if (capChanges.length) result = await api.patchSettings({ topes: topesConCambios(saved, capChanges) });
           return result;
         });
       }
       setEditing(false);
       setLimits({});
+      setCaps({});
     } catch {
       // save() enseña el error.
     } finally {
@@ -303,7 +315,7 @@ function Presupuesto({ state, save }) {
           <h2 id="s-budget-title">Presupuesto por categoría</h2>
           {editing ? (
             <div className="s-actions-inline">
-              <button type="button" className="s-ghost" onClick={() => { setEditing(false); setLimits({}); }}>Cancelar</button>
+              <button type="button" className="s-ghost" onClick={() => { setEditing(false); setLimits({}); setCaps({}); }}>Cancelar</button>
               <button type="button" className="s-primary" disabled={busy} onClick={saveLimits}>Guardar límites</button>
             </div>
           ) : (
@@ -342,6 +354,22 @@ function Presupuesto({ state, save }) {
                 </div>
                 <div className="s-bar is-thin"><span style={{ width: `${bar.pct}%` }} /></div>
                 {bar.over ? <small className="s-problem-text">Te pasaste por {money(-bar.left)}</small> : null}
+                {editing ? (
+                  <span className="s-actions-inline s-topes-inputs">
+                    <label className="s-inline-input">
+                      <span>Día</span>
+                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de día de ${bar.name}`} value={capValue(bar, "dia")} onChange={(event) => setCap(bar, "dia", event.target.value)} />
+                    </label>
+                    <label className="s-inline-input">
+                      <span>Semana</span>
+                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de semana de ${bar.name}`} value={capValue(bar, "semana")} onChange={(event) => setCap(bar, "semana", event.target.value)} />
+                    </label>
+                  </span>
+                ) : savedCap(bar) ? (
+                  <small className="s-muted">
+                    {[savedCap(bar).dia != null ? `Día ${money(savedCap(bar).dia)}` : null, savedCap(bar).semana != null ? `Semana ${money(savedCap(bar).semana)}` : null].filter(Boolean).join(" · ")}
+                  </small>
+                ) : null}
               </li>
             ))}
           </ul>

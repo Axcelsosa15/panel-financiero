@@ -25,6 +25,7 @@ import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateM
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos } from "./retosSettings.js";
+import { normalizeTopes } from "./topesSettings.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -239,14 +240,19 @@ app.patch("/api/settings", (req, res) => {
     const retos = normalizeRetos(body.retos, fail);
     retosJson = retos ? JSON.stringify(retos) : null;
   }
+  let topesJson = current.topes_json ?? null;
+  if ("topes" in body) {
+    const topes = normalizeTopes(body.topes, fail);
+    topesJson = topes ? JSON.stringify(topes) : null;
+  }
   let householdName = null;
   if ("householdName" in body) {
     householdName = String(body.householdName || "").trim();
     if (!householdName) fail("El hogar necesita un nombre");
   }
   tx(db, () => {
-    db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?, paycheck_json = ?, retos_json = ?
-      WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, paycheckJson, retosJson, HOUSEHOLD_ID);
+    db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?, paycheck_json = ?, retos_json = ?, topes_json = ?
+      WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, paycheckJson, retosJson, topesJson, HOUSEHOLD_ID);
     if (householdName != null) {
       db.prepare("UPDATE household SET name = ? WHERE id = ?").run(householdName, HOUSEHOLD_ID);
     }

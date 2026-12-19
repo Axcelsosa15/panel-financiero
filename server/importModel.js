@@ -11,6 +11,7 @@ import { normalizeJournalEntry, normalizePlan } from "./plansJournal.js";
 import { normalizeReviewEvents } from "./reconciliationReviews.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { normalizeRetos } from "./retosSettings.js";
+import { normalizeTopes } from "./topesSettings.js";
 import { optionalMood } from "./txnMood.js";
 function fail(message) {
   const error = new Error(message);
@@ -110,6 +111,7 @@ export function normalizeImportModel(raw) {
     emergencyFund: settingsIn.emergencyFund == null || settingsIn.emergencyFund === "" ? null : Number(settingsIn.emergencyFund),
     paycheck: normalizePaycheck(settingsIn.paycheck, fail),
     ...(normalizeRetos(settingsIn.retos, fail) ? { retos: normalizeRetos(settingsIn.retos, fail) } : {}),
+    ...(normalizeTopes(settingsIn.topes, fail) ? { topes: normalizeTopes(settingsIn.topes, fail) } : {}),
     ...(settingsIn.installmentHistory != null ? { installmentHistory: normalizeInstallmentHistory(settingsIn.installmentHistory, fail) } : {}),
     ...(settingsIn.reconciliationReviews != null ? { reconciliationReviews: normalizeReviewEvents(settingsIn.reconciliationReviews, fail) } : {}),
   };

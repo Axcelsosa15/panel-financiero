@@ -14,6 +14,7 @@ import { applyDuplicateReview, invalidateDeletedReviews } from "../server/reconc
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos, leerRetos } from "../server/retosSettings.js";
+import { normalizeTopes, leerTopes } from "../server/topesSettings.js";
 import { leerMood, optionalMood } from "../server/txnMood.js";
 import {
   nextIdAbove,
@@ -101,6 +102,7 @@ export function seedToModel(data) {
     emergencyFund: data.settings.emergencyFund ?? null,
     paycheck: data.settings.paycheck ?? null,
     ...(leerRetos(data.settings.retos) ? { retos: leerRetos(data.settings.retos) } : {}),
+    ...(leerTopes(data.settings.topes) ? { topes: leerTopes(data.settings.topes) } : {}),
   };
   const categories = data.categories.map((category, index) => ({
     id: index + 1,
@@ -216,6 +218,11 @@ export function migrateModel(model) {
     const retos = leerRetos(model.settings.retos);
     if (retos) model.settings.retos = retos;
     else delete model.settings.retos;
+  }
+  if (model.settings && "topes" in model.settings) {
+    const topes = leerTopes(model.settings.topes);
+    if (topes) model.settings.topes = topes;
+    else delete model.settings.topes;
   }
   for (const txn of model.txns) {
     if (!("time" in txn)) txn.time = null;
@@ -579,6 +586,11 @@ export const clientApi = {
         const retos = normalizeRetos(body.retos, fail);
         if (retos) model.settings.retos = retos;
         else delete model.settings.retos;
+      }
+      if ("topes" in body) {
+        const topes = normalizeTopes(body.topes, fail);
+        if (topes) model.settings.topes = topes;
+        else delete model.settings.topes;
       }
       if ("householdName" in body) {
         const name = String(body.householdName || "").trim();
