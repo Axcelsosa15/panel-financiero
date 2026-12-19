@@ -454,6 +454,10 @@ try {
   await m.screenshot({ path: "qa-screenshots/43-simple-gasto-mobile.png" });
   // Buscador en el teléfono: la lupa se ve arriba y lleva a Liquidez diaria
   // (vive en el Mapa financiero) sin pasar por Más › Cuentas.
+  // Primero se cierra la hoja de Gasto rápido del paso anterior: cambiar solo
+  // el hash no recarga la página, así que la hoja seguiría abierta encima.
+  await m.keyboard.press("Escape");
+  await m.getByRole("dialog", { name: "Gasto rápido" }).waitFor({ state: "detached" });
   await m.goto(`${base}/hoy`);
   await m.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   const lupa = m.getByRole("button", { name: "Buscar en el panel", exact: true });
