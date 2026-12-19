@@ -80,10 +80,17 @@ const undoHistory = createUndoHistory(() => loadModel(db));
  * El cliente manda el mismo X-Undo-Group en todas las peticiones de una misma
  * acción, así que «quitar 12 movimientos» son 12 DELETE pero una sola foto.
  */
-app.use((req, _res, next) => {
+app.use((req, res, next) => {
   const group = req.get("X-Undo-Group");
   undoHistory.begin(group || null);
   pendingUndoRollback = null;
+  // Un guardado que no es baja (anotar, editar) invalida la foto de deshacer
+  // de otra acción: restaurarla borraría lo que se guardó después.
+  if (req.method !== "GET" && req.path.startsWith("/api/") && !req.path.startsWith("/api/undo")) {
+    res.on("finish", () => {
+      if (res.statusCode < 400 && !recordedThisRequest.has(req)) undoHistory.noteWrite();
+    });
+  }
   next();
 });
 
@@ -96,7 +103,15 @@ app.use((req, _res, next) => {
  * registro con `rollbackUndo`.
  */
 let pendingUndoRollback = null;
+/** Peticiones que registraron una baja: esas no invalidan su propia foto. */
+const recordedThisRequest = new WeakSet();
+let currentRequest = null;
+app.use((req, _res, next) => {
+  currentRequest = req;
+  next();
+});
 function recordUndo(kind) {
+  if (currentRequest) recordedThisRequest.add(currentRequest);
   const rollback = undoHistory.record(kind);
   const previous = pendingUndoRollback;
   pendingUndoRollback = () => {
