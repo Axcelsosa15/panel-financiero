@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import { api } from "../api";
+import { Edit } from "../ui";
 import { hrefOf } from "./routes.js";
 import { money } from "./simpleModel.js";
 import { encabezadoDeudas } from "./deudasEncabezado.js";
@@ -7,8 +9,13 @@ import { encabezadoDeudas } from "./deudasEncabezado.js";
  * Encabezado de Deudas › Pasivos: total, mínimo del mes y fecha libre con la
  * estrategia elegida; debajo, las tres estrategias con el mismo pago extra.
  * La página de Pasivos completa sigue debajo, sin cambios.
+ *
+ * Desde el 19 dic (arquitectura de información, cambio C) tu estrategia y tu
+ * pago extra se cambian también aquí, junto a lo que mueven. Son el MISMO ajuste
+ * del hogar que cambia el Simulador (`settings.strategy`, `settings.extraPayment`):
+ * otra entrada, no una copia.
  */
-export default function DeudasEncabezado({ state }) {
+export default function DeudasEncabezado({ state, save }) {
   const h = useMemo(() => encabezadoDeudas(state), [state]);
 
   if (h.vacio) {
@@ -58,8 +65,34 @@ export default function DeudasEncabezado({ state }) {
         </ul>
       ) : null}
 
+      {save ? (
+        <div className="s-deudas-plan" role="group" aria-label="Tu plan de pago">
+          <label className="s-field">
+            <span>Tu estrategia</span>
+            <select
+              aria-label="Tu estrategia"
+              value={state?.settings?.strategy === "Bola de nieve" ? "Bola de nieve" : "Avalancha"}
+              onChange={(event) => save(() => api.patchSettings({ strategy: event.target.value }))}
+            >
+              <option>Avalancha</option>
+              <option>Bola de nieve</option>
+            </select>
+          </label>
+          <label className="s-field">
+            <span>Pago extra al mes</span>
+            <Edit
+              kind="number"
+              label="Pago extra al mes"
+              placeholder="0"
+              value={state?.settings?.extraPayment}
+              onSave={(value) => save(() => api.patchSettings({ extraPayment: value }))}
+            />
+          </label>
+        </div>
+      ) : null}
+
       <p className="s-hero-foot">
-        <a href={hrefOf("/plan/simulador")}>Cambiar estrategia o pago extra en el Simulador →</a>
+        <a href={hrefOf("/plan/simulador")}>Probar otros pagos en el Simulador →</a>
       </p>
     </section>
     {/* El aviso va fuera del bloque oscuro para no competir con las cifras. */}

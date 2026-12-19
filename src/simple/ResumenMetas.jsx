@@ -1,3 +1,5 @@
+import { api } from "../api";
+import { Edit } from "../ui";
 import { hrefOf } from "./routes.js";
 import { money, shortDate } from "./simpleModel.js";
 import { FONDO_SEMANAS, resumenMetas } from "./metasResumen.js";
@@ -8,7 +10,7 @@ import { senalesMetas } from "./senales.js";
  * Metas › Resumen de metas. Solo muestra y enlaza: cada tarjeta lleva a la
  * página donde ese dato vive y se edita (ver src/simple/metasResumen.js).
  */
-export default function ResumenMetas({ state }) {
+export default function ResumenMetas({ state, save }) {
   const { etapa, fondo, metas, deuda, links } = resumenMetas(state);
   const pct = (fraction) => `${Math.round((fraction ?? 0) * 100)}%`;
 
@@ -88,6 +90,19 @@ export default function ResumenMetas({ state }) {
             </div>
           </>
         )}
+        {save ? (
+          <label className="s-field s-rm-fondo-edit">
+            <span>Cuánto tienes hoy en el fondo</span>
+            <Edit
+              kind="number"
+              label="Fondo de emergencia"
+              placeholder="Vacío"
+              value={state?.settings?.emergencyFund}
+              onSave={(value) => save(() => api.patchSettings({ emergencyFund: value }))}
+            />
+            <small className="s-muted">Es el mismo número de Presupuesto › Movimientos › Ratios: cambiarlo aquí lo cambia también en Cheque y en Etapas.</small>
+          </label>
+        ) : null}
         <p className="s-rm-links">
           <a className="s-link" href={hrefOf(links.cheque)}>Ver en Cheque →</a>
           <a className="s-link" href={hrefOf(links.etapas)}>Ver en Etapas →</a>

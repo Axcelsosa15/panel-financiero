@@ -119,9 +119,12 @@ function Resumen({ state, save }) {
         ) : (
           <p className="s-empty">Aún no anotas nada hoy. <a href={hrefOf("/hoy/anotar")}>Anotar un gasto →</a></p>
         )}
-        {pending.length ? (
-          <a className="s-link" href={hrefOf("/plan/pendientes")}>Revisar pendientes →</a>
-        ) : null}
+        <p className="s-actions-inline">
+          {pending.length ? (
+            <a className="s-link" href={hrefOf("/plan/pendientes")}>Revisar pendientes →</a>
+          ) : null}
+          <a className="s-link" href={hrefOf("/plan/movimientos")}>Todos tus movimientos →</a>
+        </p>
       </section>
 
       <div className="s-grid-2">

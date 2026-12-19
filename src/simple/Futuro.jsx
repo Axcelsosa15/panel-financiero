@@ -17,7 +17,7 @@ const STATUS = {
 };
 
 export default function Futuro({ tab, state, save }) {
-  if (tab === "resumen-metas") return <ResumenMetas state={state} />;
+  if (tab === "resumen-metas") return <ResumenMetas state={state} save={save} />;
   if (tab === "apartar") return <Apartar state={state} save={save} />;
   if (tab === "ideas") return <Ideas state={state} save={save} />;
   return <Proximos state={state} save={save} />;
