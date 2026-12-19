@@ -106,6 +106,14 @@ Siguen la sección «Conexiones entre pestañas» del mapa: cada dato se escribe
 - **Prueba:** `server/verify-senales.js` (estado real, números conocidos, 12 estados con basura, que nada escriba y que las pestañas las pinten).
 - **Construidas el 18 dic (segunda parte):** Patrón a reto (Retos sugiere un reto con la categoría que se disparó), Hábito (tarjeta en Patrones) y la tarjeta de Conexiones de Patrones. El historial de cambios junto a Pasivos se queda en Ajustes por ahora.
 
+## Arquitectura de información, 19 dic
+
+Axcel eligió la dirección «Eso y el iPhone» del Claude Doc «Arquitectura de información del panel financiero» (cambios A a G). Regla de siempre: nada se quita.
+
+- **A. Un solo orden.** Las salas del menú clásico son ahora los mismos 6 flujos (mismo id y nombre). Panorama, Próximos, Mapa financiero, Anual, Pasivos y Etapas cambian de sala para coincidir. Simulador sigue en Herramientas en el menú clásico. `server/golden-nav.js` se actualizó a mano.
+- **D. Nombres sin choque.** Hoy › Resumen → «Mi día»; Presupuesto › Presupuesto → «Límites»; Presupuesto completo → «Límites por semana». Ids y rutas no cambian.
+- Pendientes en sus propios PR: B (buscador en todo el panel), C y G (ajustes junto a su dato, «ver en…»), E y F (tus datos en Ajustes, atajos en Más).
+
 ## Fase 0: antes de tocar nada (sin código)
 
 1. **Decidir los PRs 34, 81 y 84.** Chocan con #86 en `App.jsx`, `clientStore.js`, `db.js`, `finance.js`, `index.js`, `package.json`.
