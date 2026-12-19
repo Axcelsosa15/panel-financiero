@@ -1789,3 +1789,10 @@
 @media (min-width: 1241px) {
   .simple .s-flows-top a { padding: 8px 16px; }
 }
+/* ---------- Hoy · Mi día: widgets que se quitan y se ponen ---------- */
+.s-widgets { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.s-widgets-toggle { font-size: 0.9rem; }
+.s-widgets-panel { width: 100%; }
+.s-widgets-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.s-widgets-list li { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.s-widgets-list .s-muted { font-size: 0.85rem; }
