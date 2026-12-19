@@ -256,7 +256,7 @@ export default function SimpleApp({
           ) : null}
         </div>
 
-        <DayNotice day={day?.notice} onDismiss={day?.dismiss} variant="simple" />
+        <DayNotice day={day?.notice} onDismiss={day?.dismiss} variant="simple" waiting={Boolean(day?.waiting)} />
 
         {error ? (
           <div className="s-alert" role="alert">

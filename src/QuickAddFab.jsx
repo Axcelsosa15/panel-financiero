@@ -2,6 +2,7 @@ import TxnAccountField from "./TxnAccountField";
 import { accountBody, blankAccount, localTime } from "./txnCapture.js";
 import { money } from "./format";
 import { useEffect, useRef, useState } from "react";
+import { useDraftGuard } from "./draftGuard.js";
 import { api } from "./api";
 import { asDate, weekOf } from "../server/finance.js";
 import { confirmLedgerName } from "./ledgerConfirm.js";
@@ -23,6 +24,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
   const [date, setDate] = useState("");
   const [again, setAgain] = useState(false);
   const [saving, setSaving] = useState(false);
+  useDraftGuard(Boolean(open && (String(amount).trim() || name.trim() || notes.trim())));
   const month = state?.ledger?.find(
     ({ month: m }) =>
       m.kind === "plan" &&

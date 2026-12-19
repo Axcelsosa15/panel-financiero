@@ -68,12 +68,16 @@ export default function DayClock({ today, switching = false, onMidnight, variant
 }
 
 /** Aviso de que todo el panel ya pasó al día nuevo. */
-export function DayNotice({ day, onDismiss, variant = "simple" }) {
+export function DayNotice({ day, onDismiss, variant = "simple", waiting = false }) {
   if (!day) return null;
   return (
     <div className={`day-notice is-${variant}`} role="status">
       <span>
-        <strong>Día nuevo.</strong> El panel ya muestra el {longDate(day).toLowerCase()} en todas las pestañas.
+        {waiting ? (
+          <><strong>Día nuevo.</strong> Lo que estás escribiendo sigue ahí. Las pestañas pasan al {longDate(day).toLowerCase()} cuando lo guardes o lo dejes.</>
+        ) : (
+          <><strong>Día nuevo.</strong> El panel ya muestra el {longDate(day).toLowerCase()} en todas las pestañas.</>
+        )}
       </span>
       <button type="button" className="day-notice-close" onClick={onDismiss} aria-label="Cerrar aviso de día nuevo">
         ×

@@ -71,20 +71,27 @@ try {
   await noOverflow(p, "iPhone antes");
   await p.locator(".s-top").screenshot({ path: "qa-screenshots/70-reloj-iphone.png" });
 
-  // Un formulario abierto con la fecha de hoy.
+  // Un formulario abierto con la fecha de hoy y un monto a medio escribir.
   await p.getByRole("button", { name: "Gasto rápido" }).last().click();
   const sheetDate = p.locator(".s-sheet input[type=date]");
   await sheetDate.waitFor();
   assert.equal(await sheetDate.inputValue(), "2026-12-18");
+  await p.locator("#s-quick-amount").fill("7");
 
-  // Pasa la medianoche.
+  // Pasa la medianoche: lo escrito no se pierde.
   await p.clock.runFor(30_000);
   const notice = p.locator(".day-notice");
   await notice.filter({ hasText: "sábado 19 de diciembre" }).waitFor();
-  assert.match(await text(eyebrow), /sábado 19 de diciembre/, "después de medianoche la fecha de arriba cambió sola");
+  assert.match(await text(notice), /Lo que estás escribiendo sigue ahí/, "el aviso dice que el formulario espera");
+  assert.equal(await p.locator("#s-quick-amount").inputValue(), "7", "a medianoche no se borra lo que escribías");
   assert.match(await text(clock), /12:00:\d\d AM/);
   assert.match(await text(clock), /Cierre en 23h 59m \d\ds/, "la cuenta empieza el día nuevo");
-  assert.equal(await p.locator(".s-sheet").count(), 0, "el formulario con la fecha vieja se cerró");
+
+  // Al dejar el formulario, las pestañas pasan al día nuevo.
+  await p.keyboard.press("Escape");
+  assert.equal(await p.locator(".s-sheet").count(), 0, "el formulario se cerró al dejarlo");
+  await notice.filter({ hasText: "ya muestra el sábado 19 de diciembre" }).waitFor();
+  assert.match(await text(eyebrow), /sábado 19 de diciembre/, "después de medianoche la fecha de arriba cambió sola");
   await p.getByRole("button", { name: "Gasto rápido" }).last().click();
   await sheetDate.waitFor();
   assert.equal(await sheetDate.inputValue(), "2026-12-19", "el formulario nuevo trae la fecha nueva");

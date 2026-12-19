@@ -7,6 +7,7 @@ import { asDate, weekOf } from "../../server/finance.js";
 import { expenseCategories, money, parseIso } from "./simpleModel.js";
 import { hrefOf } from "./routes.js";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
+import { useDraftGuard } from "../draftGuard.js";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 
@@ -81,6 +82,7 @@ export default function GastoRapido({ state, save, onSaved, autoFocus = false })
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
+  useDraftGuard(Boolean(amount || notes.trim()));
   const categories = direction === "variable" ? expenseCategories(state)
     : direction === "deuda" ? (state.debts?.rows || []).map((d) => ({ name: d.name, group: "deuda" }))
     : (state.categories || []).filter((c) => c.group === direction);
