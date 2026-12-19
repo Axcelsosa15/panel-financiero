@@ -76,6 +76,9 @@ export default function SimpleApp({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   useBuscadorAtajo(setSearchOpen);
+  const [sheetDirty, setSheetDirty] = useState(false);
+  // La hoja se cierra al guardar; el «Guardado: $X» se queda aquí para verlo.
+  const [savedNote, setSavedNote] = useState("");
   const tabsRef = useRef(null);
   // Los enlaces de toda pieza vieja del marco (la página envuelta y las
   // incrustadas dentro de páginas nuevas, como el calendario de Mes) se
@@ -86,7 +89,12 @@ export default function SimpleApp({
 
   useEffect(() => {
     setSheetOpen(false);
+    setSavedNote("");
   }, [route]);
+
+  useEffect(() => {
+    if (!sheetOpen) setSheetDirty(false);
+  }, [sheetOpen]);
 
   // Con 7 pestañas no caben todas en el teléfono: la activa siempre a la vista.
   useEffect(() => {
@@ -271,6 +279,13 @@ export default function SimpleApp({
           </div>
         ) : null}
 
+        {savedNote ? (
+          <div className="s-undo s-saved-note" role="status">
+            <span>{savedNote}</span>
+            <button type="button" className="s-ghost s-small" onClick={() => setSavedNote("")}>Cerrar</button>
+          </div>
+        ) : null}
+
         {undoInfo ? (
           <div className="s-undo" role="status">
             <span>{undoInfo.count === 1 ? "Se quitó" : "Se quitaron"} {undoInfo.label}.</span>
@@ -359,15 +374,24 @@ export default function SimpleApp({
       {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} /> : null}
 
       {sheetOpen && state ? (
-        <QuickSheet onClose={() => setSheetOpen(false)}>
-          <GastoRapido state={state} save={save} autoFocus onSaved={() => setSheetOpen(false)} />
+        <QuickSheet onClose={() => setSheetOpen(false)} keepOnBackdrop={sheetDirty}>
+          <GastoRapido
+            state={state}
+            save={save}
+            autoFocus
+            onDirtyChange={setSheetDirty}
+            onSaved={(_body, text) => {
+              setSheetOpen(false);
+              if (text) setSavedNote(text);
+            }}
+          />
         </QuickSheet>
       ) : null}
     </div>
   );
 }
 
-function QuickSheet({ onClose, children }) {
+function QuickSheet({ onClose, children, keepOnBackdrop = false }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -383,7 +407,14 @@ function QuickSheet({ onClose, children }) {
   }, [onClose]);
 
   return (
-    <div className="s-sheet-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div
+      className="s-sheet-backdrop"
+      onMouseDown={(event) => {
+        // Con un monto o una nota escritos, un toque fuera no borra nada: se
+        // cierra con × o Escape, que son a propósito.
+        if (event.target === event.currentTarget && !keepOnBackdrop) onClose();
+      }}
+    >
       <div className="s-sheet" role="dialog" aria-modal="true" aria-labelledby="s-sheet-title" ref={ref}>
         <header className="s-card-head">
           <h2 id="s-sheet-title">Gasto rápido</h2>
