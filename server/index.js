@@ -34,6 +34,7 @@ import {
   SECTIONS,
   isEmpty,
   optionalNumber as parseOptionalNumber,
+  optionalAmount as parseOptionalAmount,
   optionalDate as parseOptionalDate,
   optionalDay as parseOptionalDay,
   optionalMonths as parseOptionalMonths,
@@ -56,6 +57,10 @@ function fail(message, status = 400) {
 /** Adaptadores locales: los parsers compartidos reciben el `fail` de este runtime. */
 function optionalNumber(value) {
   return parseOptionalNumber(value, fail);
+}
+
+function optionalAmount(value, options) {
+  return parseOptionalAmount(value, fail, options);
 }
 
 function optionalDate(value) {
@@ -191,7 +196,7 @@ app.patch("/api/settings", (req, res) => {
     }
   }
   if ("extraPayment" in body) {
-    extra = optionalNumber(body.extraPayment);
+    extra = optionalAmount(body.extraPayment);
     if (extra != null && extra < 0) fail("El pago extra no puede ser negativo");
   }
   if ("strategy" in body) {
@@ -204,7 +209,7 @@ app.patch("/api/settings", (req, res) => {
     windowDays = days;
   }
   if ("emergencyFund" in body) {
-    emergency = optionalNumber(body.emergencyFund);
+    emergency = optionalAmount(body.emergencyFund);
     if (emergency != null && emergency < 0) fail("El fondo no puede ser negativo");
   }
   // Validar el nombre ANTES de escribir: antes, un nombre vacío devolvía error
@@ -278,10 +283,10 @@ app.patch("/api/debts/:id", (req, res) => {
     next.name = name;
   }
   if ("debtType" in body) next.debt_type = optionalText(body.debtType);
-  if ("originalBalance" in body) next.original_balance = optionalNumber(body.originalBalance);
-  if ("currentBalance" in body) next.current_balance = optionalNumber(body.currentBalance);
+  if ("originalBalance" in body) next.original_balance = optionalAmount(body.originalBalance);
+  if ("currentBalance" in body) next.current_balance = optionalAmount(body.currentBalance);
   if ("apr" in body) next.apr = assertApr(optionalNumber(body.apr), fail);
-  if ("minPayment" in body) next.min_payment = optionalNumber(body.minPayment);
+  if ("minPayment" in body) next.min_payment = optionalAmount(body.minPayment);
   if ("dueDay" in body) next.due_day = optionalDay(body.dueDay);
   if ("status" in body) next.status = optionalText(body.status);
   if ("notes" in body) next.notes = optionalText(body.notes);
@@ -292,10 +297,10 @@ app.patch("/api/debts/:id", (req, res) => {
   }
   if ("collector" in body) next.collector = optionalText(body.collector);
   if ("collectionDate" in body) next.collection_date = optionalDate(body.collectionDate);
-  if ("settlementOffer" in body) next.settlement_offer = optionalNumber(body.settlementOffer);
+  if ("settlementOffer" in body) next.settlement_offer = optionalAmount(body.settlementOffer);
   if ("settlementDeadline" in body) next.settlement_deadline = optionalDate(body.settlementDeadline);
   if ("decision" in body) next.decision = optionalText(body.decision);
-  if ("overdueOverride" in body) next.overdue_override = optionalNumber(body.overdueOverride);
+  if ("overdueOverride" in body) next.overdue_override = optionalAmount(body.overdueOverride);
   if ("overdueMonths" in body) next.overdue_months = optionalMonths(body.overdueMonths);
   // Renombrar toca deuda + movimientos + pagos sueltos + presupuesto + categorías:
   // a medias dejaría pagos huérfanos que ya no suman al total pagado.
@@ -386,8 +391,8 @@ app.post("/api/budget", (req, res) => {
   }
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM budget_line WHERE household_id = ? AND grp = ?").get(HOUSEHOLD_ID, group).n;
   db.prepare("INSERT INTO budget_line (household_id, grp, name, monthly_amount, due_day, week, sort_order, plan) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
-    HOUSEHOLD_ID, group, name, optionalNumber(body.monthlyAmount), group === "fijo" ? optionalDay(body.dueDay) : null, week, sort,
-    group === "fijo" ? JSON.stringify(validatePlan(body.plan, optionalNumber(body.monthlyAmount), fail)) : null,
+    HOUSEHOLD_ID, group, name, optionalAmount(body.monthlyAmount), group === "fijo" ? optionalDay(body.dueDay) : null, week, sort,
+    group === "fijo" ? JSON.stringify(validatePlan(body.plan, optionalAmount(body.monthlyAmount), fail)) : null,
   );
   sendState(req, res);
 });
@@ -399,7 +404,7 @@ app.patch("/api/budget/:id", (req, res) => {
   const body = req.body || {};
   const name = "name" in body ? String(body.name || "").trim() : line.name;
   if (!name) fail("La categoría no puede quedar vacía");
-  const amount = "monthlyAmount" in body ? optionalNumber(body.monthlyAmount) : line.monthly_amount;
+  const amount = "monthlyAmount" in body ? optionalAmount(body.monthlyAmount) : line.monthly_amount;
   const due = line.grp === "fijo" && "dueDay" in body ? optionalDay(body.dueDay) : line.due_day;
   let week = line.week;
   if ("week" in body) {
@@ -491,7 +496,7 @@ app.post("/api/accounts", (req, res) => {
   if (!name) fail("Ponle nombre a la cuenta");
   const kind = req.body?.kind || "otro";
   if (!ACCOUNT_KINDS.has(kind)) fail("Tipo de cuenta no válido");
-  const opening = optionalNumber(req.body?.openingBalance);
+  const opening = optionalAmount(req.body?.openingBalance, { allowNegative: true });
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM account WHERE household_id = ?").get(HOUSEHOLD_ID).n;
   db.prepare("INSERT INTO account (household_id, name, kind, opening_balance, sort_order) VALUES (?, ?, ?, ?, ?)").run(
     HOUSEHOLD_ID, name, kind, opening, sort,
@@ -515,7 +520,7 @@ app.patch("/api/accounts/:id", (req, res) => {
     if (!ACCOUNT_KINDS.has(body.kind)) fail("Tipo de cuenta no válido");
     kind = body.kind;
   }
-  if ("openingBalance" in body) opening = optionalNumber(body.openingBalance);
+  if ("openingBalance" in body) opening = optionalAmount(body.openingBalance, { allowNegative: true });
   db.prepare("UPDATE account SET name=?, kind=?, opening_balance=? WHERE id=?").run(name, kind, opening, id);
   sendState(req, res);
 });
@@ -543,10 +548,10 @@ app.post("/api/prop-evals", (req, res) => {
     HOUSEHOLD_ID,
     firmName,
     optionalText(req.body?.label),
-    optionalNumber(req.body?.cost),
+    optionalAmount(req.body?.cost),
     optionalDate(req.body?.purchaseDate),
     status,
-    optionalNumber(req.body?.payoutAmount),
+    optionalAmount(req.body?.payoutAmount),
     optionalDate(req.body?.payoutDate),
     optionalText(req.body?.notes),
     sort,
@@ -572,10 +577,10 @@ app.patch("/api/prop-evals/:id", (req, res) => {
   db.prepare(`UPDATE prop_eval SET firm_name=?, label=?, cost=?, purchase_date=?, status=?, payout_amount=?, payout_date=?, notes=? WHERE id=?`).run(
     firmName,
     "label" in body ? optionalText(body.label) : row.label,
-    "cost" in body ? optionalNumber(body.cost) : row.cost,
+    "cost" in body ? optionalAmount(body.cost) : row.cost,
     "purchaseDate" in body ? optionalDate(body.purchaseDate) : row.purchase_date,
     status,
-    "payoutAmount" in body ? optionalNumber(body.payoutAmount) : row.payout_amount,
+    "payoutAmount" in body ? optionalAmount(body.payoutAmount) : row.payout_amount,
     "payoutDate" in body ? optionalDate(body.payoutDate) : row.payout_date,
     "notes" in body ? optionalText(body.notes) : row.notes,
     id,
@@ -642,7 +647,7 @@ app.delete("/api/investment-accounts/:id", (req, res) => {
 app.post("/api/investment-goals", (req, res) => {
   const name = String(req.body?.name || "").trim();
   if (!name) fail("Ponle nombre a la meta");
-  const targetAmount = optionalNumber(req.body?.targetAmount);
+  const targetAmount = optionalAmount(req.body?.targetAmount);
   if (targetAmount == null || targetAmount <= 0) fail("La meta necesita un monto mayor que cero");
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM investment_goal WHERE household_id = ?").get(HOUSEHOLD_ID).n;
   db.prepare(`INSERT INTO investment_goal (household_id, name, target_amount, target_date, investment_account_id, notes, sort_order)
@@ -670,7 +675,7 @@ app.patch("/api/investment-goals/:id", (req, res) => {
     if (!name) fail("Ponle nombre a la meta");
   }
   if ("targetAmount" in body) {
-    targetAmount = optionalNumber(body.targetAmount);
+    targetAmount = optionalAmount(body.targetAmount);
     if (targetAmount == null || targetAmount <= 0) fail("La meta necesita un monto mayor que cero");
   }
   db.prepare(`UPDATE investment_goal SET name=?, target_amount=?, target_date=?, investment_account_id=?, notes=? WHERE id=?`).run(
@@ -704,8 +709,8 @@ app.post("/api/investments", (req, res) => {
     HOUSEHOLD_ID,
     name,
     assetClass,
-    optionalNumber(req.body?.currentValue),
-    optionalNumber(req.body?.costBasis),
+    optionalAmount(req.body?.currentValue),
+    optionalAmount(req.body?.costBasis),
     optionalText(req.body?.notes),
     sort,
     optionalInvestmentAccountId(req.body?.investmentAccountId),
@@ -731,8 +736,8 @@ app.patch("/api/investments/:id", (req, res) => {
   db.prepare(`UPDATE investment SET name=?, asset_class=?, current_value=?, cost_basis=?, notes=?, investment_account_id=? WHERE id=?`).run(
     name,
     assetClass,
-    "currentValue" in body ? optionalNumber(body.currentValue) : row.current_value,
-    "costBasis" in body ? optionalNumber(body.costBasis) : row.cost_basis,
+    "currentValue" in body ? optionalAmount(body.currentValue) : row.current_value,
+    "costBasis" in body ? optionalAmount(body.costBasis) : row.cost_basis,
     "notes" in body ? optionalText(body.notes) : row.notes,
     "investmentAccountId" in body ? optionalInvestmentAccountId(body.investmentAccountId) : row.investment_account_id,
     id,
@@ -756,7 +761,7 @@ app.post("/api/savings", (req, res) => {
   db.prepare("INSERT INTO saving (household_id, name, balance, apr, notes, sort_order) VALUES (?, ?, ?, ?, ?, ?)").run(
     HOUSEHOLD_ID,
     name,
-    optionalNumber(req.body?.balance),
+    optionalAmount(req.body?.balance),
     assertApr(optionalNumber(req.body?.apr), fail),
     optionalText(req.body?.notes),
     sort,
@@ -776,7 +781,7 @@ app.patch("/api/savings/:id", (req, res) => {
   }
   db.prepare("UPDATE saving SET name=?, balance=?, apr=?, notes=? WHERE id=?").run(
     name,
-    "balance" in body ? optionalNumber(body.balance) : row.balance,
+    "balance" in body ? optionalAmount(body.balance) : row.balance,
     "apr" in body ? assertApr(optionalNumber(body.apr), fail) : row.apr,
     "notes" in body ? optionalText(body.notes) : row.notes,
     id,
@@ -798,7 +803,7 @@ app.post("/api/transfers", (req, res) => {
   const toAccountId = optionalAccountId(req.body?.toAccountId);
   if (fromAccountId == null || toAccountId == null) fail("Elige cuenta de origen y destino");
   if (fromAccountId === toAccountId) fail("Origen y destino tienen que ser distintas");
-  const amount = optionalNumber(req.body?.amount);
+  const amount = optionalAmount(req.body?.amount);
   if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
   const monthId = Number(req.body?.monthId);
   const month = db.prepare("SELECT * FROM month WHERE id = ? AND household_id = ?").get(monthId, HOUSEHOLD_ID);
@@ -856,7 +861,7 @@ app.post("/api/txns", (req, res) => {
     HOUSEHOLD_ID, monthId, week, section,
     optionalText(req.body?.name),
     optionalDate(req.body?.date),
-    optionalNumber(req.body?.amount),
+    optionalAmount(req.body?.amount),
     optionalText(req.body?.notes),
     req.body?.paid ? 1 : null,
     optionalText(req.body?.method),
@@ -889,7 +894,7 @@ app.patch("/api/txns/:id", (req, res) => {
     if (body.mood != null && body.mood !== "") fail("Una transferencia no lleva emoción");
     tx(db, () => {
     if ("amount" in body) {
-      const amount = optionalNumber(body.amount);
+      const amount = optionalAmount(body.amount);
       if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
       db.prepare("UPDATE txn SET amount=? WHERE household_id = ? AND transfer_group_id = ?").run(amount, HOUSEHOLD_ID, txn.transfer_group_id);
     }
@@ -920,7 +925,7 @@ app.patch("/api/txns/:id", (req, res) => {
     week,
     "name" in body ? optionalText(body.name) : txn.name,
     date,
-    "amount" in body ? optionalNumber(body.amount) : txn.amount,
+    "amount" in body ? optionalAmount(body.amount) : txn.amount,
     "notes" in body ? optionalText(body.notes) : txn.notes,
     "paid" in body ? (body.paid ? 1 : null) : txn.paid,
     "method" in body ? optionalText(body.method) : txn.method,
@@ -1053,7 +1058,7 @@ app.post("/api/payments", (req, res) => {
     HOUSEHOLD_ID,
     optionalText(req.body?.debtName),
     optionalDate(req.body?.date),
-    optionalNumber(req.body?.amount),
+    optionalAmount(req.body?.amount),
     optionalText(req.body?.notes),
     sort,
   );
@@ -1068,7 +1073,7 @@ app.patch("/api/payments/:id", (req, res) => {
   db.prepare("UPDATE manual_payment SET debt_name=?, pay_date=?, amount=?, notes=? WHERE id=?").run(
     "debtName" in body ? optionalText(body.debtName) : payment.debt_name,
     "date" in body ? optionalDate(body.date) : payment.pay_date,
-    "amount" in body ? optionalNumber(body.amount) : payment.amount,
+    "amount" in body ? optionalAmount(body.amount) : payment.amount,
     "notes" in body ? optionalText(body.notes) : payment.notes,
     id,
   );
