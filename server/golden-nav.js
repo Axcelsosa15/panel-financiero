@@ -14,28 +14,37 @@
  * Cambiar la navegación a propósito (añadir una pestaña, renombrar un enlace)
  * exige actualizar este archivo a mano, y eso es deliberado: que un cambio de
  * navegación se vea en el diff es la mitad del valor.
+ *
+ * Cambios deliberados desde entonces:
+ * - 19 dic 2026 (arquitectura de información, cambios A y D): el menú clásico
+ *   pasa de 3 salas a los mismos 6 flujos del diseño nuevo, y se renombran
+ *   «Resumen» → «Mi día», «Presupuesto» (pestaña) → «Límites» y «Presupuesto
+ *   completo» → «Límites por semana». Ninguna pestaña ni ruta se quitó.
  */
 
 export const NAV_GROUPS_DORADO = [
     {
-      "id": "flujo",
-      "title": "Flujo",
-      "blurb": "El día a día, el mes y lo que planeas gastar",
+      "id": "hoy",
+      "title": "Hoy",
+      "blurb": "Lo que queda, lo que anotas, tu rutina y tus hábitos",
       "links": [
         [
           "/hoy",
           "Hoy",
           "Ho"
-        ],
+        ]
+      ],
+      "notes": []
+    },
+    {
+      "id": "plan",
+      "title": "Presupuesto",
+      "blurb": "Límites, el mes, los movimientos y el cheque",
+      "links": [
         [
-          "/panorama",
-          "Panorama",
-          "Rs"
-        ],
-        [
-          "/detalle",
-          "Movimientos",
-          "Dt"
+          "/presupuesto",
+          "Límites por semana",
+          "Pb"
         ],
         [
           "/mes",
@@ -43,24 +52,9 @@ export const NAV_GROUPS_DORADO = [
           "Me"
         ],
         [
-          "/presupuesto",
-          "Presupuesto",
-          "Pb"
-        ],
-        [
-          "/proximos",
-          "Próximos",
-          "Px"
-        ],
-        [
-          "/mapa-financiero",
-          "Mapa financiero",
-          "Mf"
-        ],
-        [
-          "/anual",
-          "Anual",
-          "An"
+          "/detalle",
+          "Movimientos",
+          "Dt"
         ],
         [
           "/cheque",
@@ -73,9 +67,40 @@ export const NAV_GROUPS_DORADO = [
       ]
     },
     {
+      "id": "deudas",
+      "title": "Deudas",
+      "blurb": "Lo que debes y cómo lo pagas",
+      "links": [
+        [
+          "/deudas",
+          "Pasivos",
+          "Du"
+        ]
+      ],
+      "notes": []
+    },
+    {
+      "id": "metas",
+      "title": "Metas",
+      "blurb": "Lo que viene y el año completo",
+      "links": [
+        [
+          "/proximos",
+          "Próximos",
+          "Px"
+        ],
+        [
+          "/anual",
+          "Anual",
+          "An"
+        ]
+      ],
+      "notes": []
+    },
+    {
       "id": "patrimonio",
       "title": "Patrimonio",
-      "blurb": "Lo que tienes, lo que debes y tus ahorros",
+      "blurb": "Lo que tienes y tus ahorros",
       "links": [
         [
           "/cuentas",
@@ -83,9 +108,9 @@ export const NAV_GROUPS_DORADO = [
           "Cu"
         ],
         [
-          "/deudas",
-          "Pasivos",
-          "Du"
+          "/mapa-financiero",
+          "Mapa financiero",
+          "Mf"
         ],
         [
           "/balance",
@@ -101,11 +126,6 @@ export const NAV_GROUPS_DORADO = [
           "/prop-firms",
           "Fondeo",
           "Pf"
-        ],
-        [
-          "/etapas",
-          "Etapas",
-          "Et"
         ]
       ],
       "notes": []
@@ -113,17 +133,22 @@ export const NAV_GROUPS_DORADO = [
     {
       "id": "herramientas",
       "title": "Herramientas",
-      "blurb": "Guía, simulador, nombres y apariencia",
+      "blurb": "Panorama, simulador, etapas, nombres y apariencia",
       "links": [
         [
-          "/ayuda",
-          "Guía",
-          "Ay"
+          "/panorama",
+          "Panorama",
+          "Rs"
         ],
         [
           "/simulador",
           "Simulador",
           "Si"
+        ],
+        [
+          "/etapas",
+          "Etapas",
+          "Et"
         ],
         [
           "/categorias",
@@ -134,6 +159,11 @@ export const NAV_GROUPS_DORADO = [
           "/ajustes",
           "Ajustes",
           "Aj"
+        ],
+        [
+          "/ayuda",
+          "Guía",
+          "Ay"
         ]
       ],
       "notes": []
@@ -146,6 +176,8 @@ export const NAV_GROUPS_DORADO = [
 // propósito, actualizado a mano como pide verify-lienzos.js.
 // 18 dic (segunda parte): Hoy suma Patrones y Retos; Deudas suma Pagos fijos
 // entre Pasivos y Simulador. Nada se quita ni cambia de ruta.
+// 19 dic 2026 (arquitectura de información): «Resumen» → «Mi día» y la
+// pestaña «Presupuesto» → «Límites». Mismas rutas, mismos ids.
 export const FLOWS_DORADO = [
     {
       "id": "hoy",
@@ -154,7 +186,7 @@ export const FLOWS_DORADO = [
       "tabs": [
         {
           "id": "resumen",
-          "label": "Resumen",
+          "label": "Mi día",
           "path": "/hoy",
           "classic": "/panorama"
         },
@@ -209,7 +241,7 @@ export const FLOWS_DORADO = [
         },
         {
           "id": "presupuesto",
-          "label": "Presupuesto",
+          "label": "Límites",
           "path": "/plan/presupuesto",
           "classic": "/presupuesto"
         },
@@ -385,7 +417,7 @@ export const FULL_VIEWS_DORADO = [
       "tab": "presupuesto",
       "path": "/plan/presupuesto/completo",
       "legacy": "/presupuesto",
-      "label": "Presupuesto completo"
+      "label": "Límites por semana"
     },
     {
       "flow": "metas",
