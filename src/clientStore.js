@@ -28,7 +28,7 @@ import {
   upsertJournal,
 } from "../server/plansJournal.js";
 import { createUndoHistory } from "../server/undoHistory.js";
-import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
+import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -1044,6 +1044,7 @@ export const clientApi = {
       const month = model.months.find((row) => row.id === monthId);
       if (!month) fail("Mes no válido");
       const date = optionalDate(body.date);
+      assertDateInMonth(date, month, fail);
       const time = optionalTime(body.time, fail);
       let week = Number(body.week);
       if (date) {
@@ -1114,6 +1115,7 @@ export const clientApi = {
       if (!model.months.some((month) => month.id === monthId)) fail("Mes no válido");
       if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
       if (!SECTIONS.has(section)) fail("Sección no válida");
+      assertDateInMonth(optionalDate(body.date), model.months.find((month) => month.id === monthId), fail);
       const sortOrder = Math.max(0, ...model.txns.filter((txn) => txn.monthId === monthId && txn.week === week && txn.section === section).map((txn) => txn.sortOrder || 0)) + 1;
       model.txns.push({
         id: nextId(model.txns),
@@ -1170,6 +1172,7 @@ export const clientApi = {
         }
         if ("date" in body || "week" in body || "notes" in body || "time" in body) {
           const date = "date" in body ? optionalDate(body.date) : txn.date;
+          if ("date" in body) assertDateInMonth(date, month, fail);
           const week = weekFromDateOrBody(body, txn.week, date, month);
           if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
           for (const leg of legs) {
@@ -1182,6 +1185,7 @@ export const clientApi = {
         return;
       }
       const date = "date" in body ? optionalDate(body.date) : txn.date;
+      if ("date" in body) assertDateInMonth(date, month, fail);
       const week = weekFromDateOrBody(body, txn.week, date, month);
       if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
       txn.week = week;

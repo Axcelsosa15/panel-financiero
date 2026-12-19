@@ -9,9 +9,13 @@
 | 20261217152423 | panel_state_integrity_and_automatic_revisions | aplicada |
 | 20261217190000 | panel_backend_foundation | aplicada |
 | 20261218094826 | panel_reviewed_duplicate_pairs | aplicada |
-| 20261219030000 | panel_revisions_daily_retention | propuesta: no aplicar sin el sí de Axcel |
+| 20261219023130 | panel_duplicates_like_app | aplicada |
+| 20261219030000 | panel_revisions_daily_retention | aplicada (por la integración de GitHub al unir #168) |
+| 20261219034854 | panel_revisions_daily_retention | aplicada (repetición idempotente de la anterior) |
 
 Para un proyecto nuevo, aplicar las migraciones en orden usando la herramienta oficial de migraciones de Supabase; no usar solo `schema.sql`, que conserva el bootstrap anterior para compatibilidad.
+
+**Ojo:** unir a `main` un PR que agrega un archivo en `migrations/` lo aplica en el proyecto real por la integración de GitHub de Supabase. Una migración que necesita el sí de alguien tiene que esperar ese sí antes de unir el PR, no después.
 
 ## Contrato de sincronización
 
