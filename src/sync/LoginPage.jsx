@@ -80,10 +80,15 @@ export default function LoginPage({ status }) {
   return (
     <div className="simple s-login-page">
       <main className="s-login" aria-labelledby="s-login-title">
-        <p className="s-login-brand">Panel financiero</p>
+        <div className="s-login-brand">
+          <span className="s-login-mark" aria-hidden="true">P.</span>
+          <p>Panel financiero</p>
+        </div>
         {checking ? (
-          <section className="s-card s-login-card s-stack" role="status">
+          <section className="s-card s-login-card s-login-opening s-stack" role="status">
             <h1 id="s-login-title">Abriendo tu panel…</h1>
+            <p className="s-muted">Un momento: estamos trayendo tus cuentas y movimientos.</p>
+            <span className="s-login-dots" aria-hidden="true"><i /><i /><i /></span>
             {slow ? (
               <>
                 <p className="s-muted">Supabase está tardando en contestar.</p>

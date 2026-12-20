@@ -61,4 +61,29 @@ assert.match(rule(".s-chip.is-on:hover:not(:disabled)"), /background:\s*var\(--s
 assert.match(rule(".simple .s-flows-bottom .s-bottom-add:hover"), /background:\s*var\(--s-green-2\)/, "el botón + debe seguir verde al tocarlo");
 ok("ningún botón del modo simple queda negro e ilegible tras tocarlo en el iPhone");
 
+// --- El teclado se lee tras tocarlo (captura del 19 dic, 11:42 PM) ---------
+// La tecla ⌫ quedaba blanca sobre fondo claro: designSystem.css pinta de
+// blanco el texto de todo botón sin clase en :hover y ganaba el empate de
+// especificidad porque va después en el paquete.
+assert.match(
+  rule(".simple button:not(.s-legacy *):not(.s-primary):not(.s-bottom-add):not(.is-on):not(.s-undo *):hover"),
+  /color:\s*inherit/,
+  "falta anular el color blanco de button:not([class]):hover dentro del modo simple",
+);
+assert.match(rule(".s-keypad button"), /color:\s*var\(--s-ink\)/, "las teclas deben llevar tinta oscura propia");
+assert.match(rule(".s-keypad button:active"), /color:\s*var\(--s-lime-ink\)/, "la tecla presionada debe leerse sobre el lima");
+const gastoRapido = readFileSync(new URL("../src/simple/GastoRapido.jsx", import.meta.url), "utf8");
+assert.match(gastoRapido, /key === "⌫" \? \(/, "la tecla de borrar debe ser un ícono SVG, no el glifo ⌫ que Safari pintaba blanco");
+assert.match(gastoRapido, /stroke="currentColor"/, "el ícono de borrar debe tomar el color de la tecla");
+ok("el teclado de Gasto rápido se lee antes y después de tocarlo");
+
+// --- Inicio («Abriendo tu panel…») con marca y espera visible --------------
+const login = readFileSync(new URL("../src/sync/LoginPage.jsx", import.meta.url), "utf8");
+assert.match(login, /s-login-mark/, "la entrada debe mostrar la marca P. como la cabecera");
+assert.match(login, /s-login-dots/, "la espera de «Abriendo tu panel…» debe verse en movimiento");
+assert.match(rule(".s-login-mark"), /background:\s*var\(--s-green\)/, "la marca de entrada debe ser verde como el logo");
+assert.match(css, /@keyframes s-login-dot/, "faltan los puntos animados de la espera");
+assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.s-login-dots i \{ animation: none/, "la espera debe respetar reduced-motion");
+ok("el inicio muestra la marca y una espera visible sin marear");
+
 console.log("\n✓ verify-simple-iphone en verde.");
