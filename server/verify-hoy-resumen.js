@@ -14,13 +14,19 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  COLORES_CATEGORIA,
+  colorCategoria,
   contextoMes,
   destinoProximo,
+  estadoRitmoHoy,
+  ordenarAtencion,
   partirTopes,
   presupuestoRitmo,
   resumenMovimientosHoy,
   senalesSinEco,
   textoContextoMes,
+  topeDestacado,
+  urgenciaProximo,
   textoTopesVacios,
 } from "../src/simple/hoyResumen.js";
 
@@ -138,6 +144,47 @@ check("atención sin eco: el ritmo no repite el héroe, las alertas reales se qu
   assert.deepEqual(senalesSinEco(signals, false), signals);
   assert.deepEqual(senalesSinEco(null, true), []);
   assert.deepEqual(senalesSinEco(undefined, false), []);
+});
+
+check("estado del ritmo de hoy: bien, apretado y pasado con texto", () => {
+  const ritmo = { porDia: 50.57, porSemana: 354, exceso: 0 };
+  assert.deepEqual(estadoRitmoHoy(ritmo, 30.5), { nivel: "bien", etiqueta: "Vas bien hoy", salio: 30.5, quedaHoy: 20.07, pct: 60 });
+  assert.equal(estadoRitmoHoy(ritmo, 45).nivel, "apretado");
+  assert.equal(estadoRitmoHoy(ritmo, 50.57).nivel, "apretado", "justo en el día no es pasado");
+  const pasado = estadoRitmoHoy(ritmo, 65.5);
+  assert.equal(pasado.nivel, "pasado");
+  assert.equal(pasado.quedaHoy, -14.93);
+  assert.equal(estadoRitmoHoy({ porDia: 0, porSemana: 0, exceso: 25 }, 10).etiqueta, "Pasado este mes");
+  assert.equal(estadoRitmoHoy(null, 10), null, "sin ritmo no se inventa estado");
+});
+
+check("atención ordenada por urgencia y urgencia de lo próximo", () => {
+  const orden = ordenarAtencion([
+    { id: "semana", level: "ok" },
+    { id: "payday", level: "caution" },
+    { id: "atraso", level: "warn" },
+    { id: "otra", level: "caution" },
+  ]);
+  assert.deepEqual(orden.map((s) => s.id), ["atraso", "payday", "otra", "semana"]);
+  assert.deepEqual(urgenciaProximo(-1), { nivel: "warn", etiqueta: "Vencido" });
+  assert.deepEqual(urgenciaProximo(0), { nivel: "warn", etiqueta: "Hoy" });
+  assert.deepEqual(urgenciaProximo(1), { nivel: "caution", etiqueta: "Mañana" });
+  assert.deepEqual(urgenciaProximo(3), { nivel: "caution", etiqueta: "En 3 días" });
+  assert.deepEqual(urgenciaProximo(6), { nivel: "ok", etiqueta: "En 6 días" });
+});
+
+check("tope destacado y color de categoría estable", () => {
+  const list = [
+    { seccion: "variable", categoria: "Alimentos", mes: { pct: 34, over: false } },
+    { seccion: "fijo", categoria: "Vivienda", mes: { pct: 100, over: false } },
+    { seccion: "variable", categoria: "Transporte", mes: { pct: 6, over: false } },
+  ];
+  assert.equal(topeDestacado(list, "mes"), "fijo:Vivienda");
+  const conPasado = [...list, { seccion: "variable", categoria: "Ocio", mes: { pct: 100, over: true } }];
+  assert.equal(topeDestacado(conPasado, "mes"), "variable:Ocio", "el pasado gana al que está justo");
+  assert.equal(topeDestacado(list.slice(0, 1), "mes"), null);
+  assert.equal(colorCategoria("Alimentos"), colorCategoria("alimentos"), "misma categoría, mismo color");
+  assert.ok(COLORES_CATEGORIA.includes(colorCategoria("Transporte")));
 });
 
 check("orden en pantalla: lo de hoy antes que el detalle, editar al final", () => {

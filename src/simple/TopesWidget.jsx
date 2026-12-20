@@ -1,6 +1,7 @@
 import { hrefOf } from "./routes.js";
 import { money, monthName } from "./simpleModel.js";
 import { semanaDe, topesDe, totalDe } from "./topes.js";
+import { colorCategoria, topeDestacado } from "./hoyResumen.js";
 
 const TITULO = { dia: "Topes de hoy", semana: "Topes de la semana", mes: "Topes del mes" };
 const VACIO = {
@@ -23,10 +24,12 @@ export default function TopesWidget({ periodo, rows, today }) {
   const total = totalDe(rows, periodo);
   const id = `s-topes-${periodo}`;
   const semana = periodo === "semana" ? semanaDe(today) : null;
+  // La categoría más cerca de su límite se destaca; el resto va igual.
+  const destacado = topeDestacado(list, periodo);
   const editar = <a className="s-link" href={hrefOf("/plan/presupuesto")}>{list.length ? "Cambiar topes →" : "Poner topes →"}</a>;
 
   return (
-    <section className={`s-card s-topes${total.over ? " is-over" : ""}`} aria-labelledby={id}>
+    <section className={`s-card s-topes s-widget s-widget-topes${total.over ? " is-over" : ""}`} aria-labelledby={id}>
       <header className="s-card-head">
         <h2 id={id}>{TITULO[periodo]}</h2>
         {list.length ? (
@@ -40,16 +43,22 @@ export default function TopesWidget({ periodo, rows, today }) {
         <ul className="s-bars">
           {list.map((row) => {
             const m = row[periodo];
+            const esDestacado = destacado === `${row.seccion}:${row.categoria}`;
+            const nivel = m.over ? "pasado" : m.pct >= 80 ? "apretado" : "bien";
             return (
-              <li key={`${row.seccion}:${row.categoria}`} className={m.over ? "is-over" : ""}>
+              <li key={`${row.seccion}:${row.categoria}`} className={`${m.over ? "is-over " : ""}${esDestacado ? "is-destacado" : ""}`}>
                 <div className="s-bars-head">
-                  <strong>{row.categoria}{row.seccion === "fijo" ? <small> · fijo</small> : null}</strong>
+                  <strong>
+                    <span className="s-cat-dot" style={{ background: colorCategoria(row.categoria) }} aria-hidden="true" />
+                    {row.categoria}{row.seccion === "fijo" ? <small> · fijo</small> : null}
+                    {esDestacado ? <span className={`s-tope-badge is-${nivel}`}>{m.over ? "Pasado" : "Más cerca del límite"}</span> : null}
+                  </strong>
                   <span>
                     {m.over ? <span className="s-problem-text">Pasado {money(-m.queda)}</span> : `Quedan ${money(m.queda)}`}
                     {" "}<span className="s-muted">de {money(m.tope)}</span>
                   </span>
                 </div>
-                <div className="s-bar is-thin" role="img" aria-label={`${row.categoria}: usaste ${m.pct}% del tope`}>
+                <div className={`s-bar is-thin is-${nivel}`} role="img" aria-label={`${row.categoria}: usaste ${m.pct}% del tope`}>
                   <span style={{ width: `${m.pct}%` }} />
                 </div>
               </li>

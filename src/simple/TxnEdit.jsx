@@ -22,7 +22,7 @@ const cents = (amount) => ({ cents: !Number.isInteger(Number(amount)) });
  * Lista de movimientos que se editan ahí mismo: toca uno y cambia concepto,
  * categoría, monto, fecha o cuenta. Los cambios se guardan al editar; confirma la cuenta con Guardar cuenta.
  */
-export default function TxnEditList({ state, save, rows, month, showDate = false, label = "Movimientos" }) {
+export default function TxnEditList({ state, save, rows, month, showDate = false, label = "Movimientos", colorCategoria = null }) {
   const [openId, setOpenId] = useState(null);
   const [accountDraft, setAccountDraft] = useState(null);
   const [savingAccount, setSavingAccount] = useState(false);
@@ -62,6 +62,9 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
               onClick={() => { setAccountDraft(null); setOpenId(open ? null : txn.id); }}
             >
               {showDate ? <span className="s-date-chip">{shortDate(txn.date)}</span> : null}
+              {colorCategoria && txn.name ? (
+                <span className="s-cat-dot" style={{ background: colorCategoria(txn.name) }} aria-hidden="true" />
+              ) : null}
               <span className="s-list-main">
                 <strong>{title}</strong>
                 <small>{txn.name || "Sin categoría"} · {account?.name || "Sin cuenta"}{txn.time ? ` · ${hora12(txn.time)}` : ""}{isIn ? " · ingreso" : ""}</small>
