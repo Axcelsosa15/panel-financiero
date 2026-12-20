@@ -112,4 +112,11 @@ assert.match(rule(".s-chip"), /min-height:\s*42px/, "los chips deben poder tocar
 assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.simple \*/, "el modo simple debe respetar reduced-motion en todo");
 ok("pestañas con aviso de scroll, toques cómodos y reduced-motion");
 
+// --- Segunda ronda: ningún toque principal bajo 40px ------------------------
+assert.match(rule(".s-logo"), /width:\s*42px/, "el logo debe poder tocarse (42px)");
+assert.match(css, /\.s-seg a,\n\.s-seg button \{[^}]*min-height:\s*42px/, "las pestañas deben poder tocarse (42px)");
+assert.match(rule(".s-conexion"), /min-height:\s*42px/, "las conexiones deben poder tocarse (42px)");
+assert.match(rule(".s-link"), /min-height:\s*40px/, "los enlaces de acción deben poder tocarse (40px)");
+ok("logo, pestañas, conexiones y enlaces con toque cómodo");
+
 console.log("\n✓ verify-simple-iphone en verde.");
