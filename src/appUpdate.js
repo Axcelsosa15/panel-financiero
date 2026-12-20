@@ -18,6 +18,25 @@ import { amPm } from "./format.js";
 /** Recuerda, entre la recarga y la página nueva, qué versión se esperaba. */
 export const UPDATE_EXPECTED_KEY = "panel-financiero-update-expected";
 
+/** Recuerda qué versión ya se intentó cargar sola, para no recargar en círculo. */
+export const AUTO_UPDATE_TRIED_KEY = "panel-financiero-auto-update-tried";
+
+/**
+ * Qué hacer cuando la revisión automática encuentra otra versión publicada.
+ * Recargar solo si no hay nada a medio escribir ni una subida en curso; con
+ * un borrador abierto se ofrece el botón y la persona decide. Si ya se
+ * recargó buscando esa misma versión y el navegador siguió con la anterior,
+ * no se insiste: queda el botón de Ajustes.
+ * @returns {"reload"|"offer"|"wait"|"none"}
+ */
+export function autoUpdateDecision({ status, draft = false, syncing = false, tried = null, published = [] } = {}) {
+  if (status !== "new" || !published?.length) return "none";
+  if (tried && tried === fingerprint(published)) return "none";
+  if (draft) return "offer";
+  if (syncing) return "wait";
+  return "reload";
+}
+
 const ASSET_RE = /assets\/[^"'\s>?#]+\.(?:js|css)/g;
 
 /**

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   afterReloadResult,
   assetsFromDocument,
+  autoUpdateDecision,
   assetsFromHtml,
   buildLabel,
   checkForUpdate,
@@ -132,5 +133,18 @@ assert.equal(hora12("25:00"), "");
 assert.equal(amPm("18 dic 2026, 3:05\u202fp.\u00a0m."), "18 dic 2026, 3:05\u202fPM");
 assert.equal(amPm("9:30 a. m."), "9:30 AM");
 assert.equal(amPm("sin hora"), "sin hora");
+
+// Actualización automática al abrir: recarga sola solo si no hay borrador ni
+// subida en curso, y nunca en círculo buscando la misma versión.
+const published = ["assets/index-NUEVO.js", "assets/index-Css1.css"];
+assert.equal(autoUpdateDecision({ status: "new", published }), "reload");
+assert.equal(autoUpdateDecision({ status: "new", draft: true, published }), "offer");
+assert.equal(autoUpdateDecision({ status: "new", syncing: true, published }), "wait");
+assert.equal(autoUpdateDecision({ status: "new", draft: true, syncing: true, published }), "offer");
+assert.equal(autoUpdateDecision({ status: "same", published }), "none");
+assert.equal(autoUpdateDecision({ status: "offline", published }), "none");
+assert.equal(autoUpdateDecision({ status: "new", published: [] }), "none");
+assert.equal(autoUpdateDecision({ status: "new", tried: fingerprint(published), published }), "none");
+assert.equal(autoUpdateDecision({ status: "new", tried: "assets/index-VIEJO.js", published }), "reload");
 
 console.log("PASS app-update");
