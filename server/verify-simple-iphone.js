@@ -1,0 +1,64 @@
+/**
+ * Modo simple en el iPhone: dos fallos vistos en capturas del 19 dic 2026.
+ *
+ *  - Fecha y hora se salían de su columna: Safari impone a los campos
+ *    date/time un ancho mínimo propio. Deben llevar appearance: none,
+ *    min-width: 0 y max-width: 100%, y las rejillas que los contienen
+ *    (Fecha/Hora de Anotar, filas de «Registrar varios gastos») columnas
+ *    minmax(0, 1fr) para poder encogerse.
+ *  - El botón tocado quedaba negro e ilegible: el `button:hover` global del
+ *    panel completo (verde casi negro) ganaba a los botones claros del modo
+ *    simple, cuyo texto es tinta oscura, y en el iPhone el :hover se queda
+ *    pegado tras tocar. El modo simple anula ese fondo y cada botón claro
+ *    (chip, ghost, «Añadir detalles», teclado) tiene su hover claro; el chip
+ *    activo sigue lima y el botón + de abajo sigue verde.
+ *
+ * Sin DOM y sin node_modules, como el resto de server/verify-*.js: fija las
+ * reglas CSS que sostienen lo anterior.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const css = readFileSync(new URL("../src/simple/simple.css", import.meta.url), "utf8");
+const ok = (label) => console.log(`ok  ${label}`);
+
+const rule = (selector) => {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(`${escaped}\\s*\\{([^}]*)\\}`).exec(css);
+  assert.ok(match, `falta la regla ${selector} en simple.css`);
+  return match[1];
+};
+
+// --- Fecha y hora caben en su columna -------------------------------------
+const dateTime = rule('.simple input[type="date"]:not(.s-legacy *),\n.simple input[type="time"]:not(.s-legacy *)');
+assert.match(dateTime, /-webkit-appearance:\s*none/, "fecha/hora sin -webkit-appearance: none: Safari les impone su ancho mínimo");
+assert.match(dateTime, /(?<!-webkit-)appearance:\s*none/, "fecha/hora sin appearance: none");
+assert.match(dateTime, /min-width:\s*0/, "fecha/hora sin min-width: 0 no se encogen");
+assert.match(dateTime, /max-width:\s*100%/, "fecha/hora sin max-width: 100% se salen de la tarjeta");
+ok("fecha y hora del modo simple obedecen el ancho de su columna en Safari");
+
+assert.match(rule(".s-field"), /min-width:\s*0/, ".s-field sin min-width: 0 empuja la rejilla Fecha/Hora");
+assert.match(rule(".s-field"), /grid-template-columns:\s*minmax\(0,\s*1fr\)/, ".s-field debe poder encoger su columna");
+assert.match(css, /\.s-capture-datetime \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/, "Fecha/Hora deben ser dos columnas que se encogen");
+assert.match(css, /grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 36px/, "la fila de varios gastos debe encoger monto y fecha en el teléfono");
+ok("las rejillas de Fecha/Hora y de varios gastos se encogen en el teléfono");
+
+// --- Ningún botón claro se pone negro al tocarlo ---------------------------
+assert.match(
+  rule(".simple :where(button:not(.s-legacy *)):hover"),
+  /background-color:\s*transparent/,
+  "falta anular el button:hover global dentro del modo simple",
+);
+for (const selector of [
+  ".s-chip:hover:not(:disabled):not(.is-on)",
+  ".s-ghost:hover:not(:disabled)",
+  ".s-details-toggle:hover",
+  ".s-keypad button:hover:not(:active)",
+]) {
+  assert.match(rule(selector), /background:\s*#[0-9a-f]{6}/i, `${selector} debe tener un hover claro propio`);
+}
+assert.match(rule(".s-chip.is-on:hover:not(:disabled)"), /background:\s*var\(--s-lime\)/, "el chip activo debe seguir lima al tocarlo");
+assert.match(rule(".simple .s-flows-bottom .s-bottom-add:hover"), /background:\s*var\(--s-green-2\)/, "el botón + debe seguir verde al tocarlo");
+ok("ningún botón del modo simple queda negro e ilegible tras tocarlo en el iPhone");
+
+console.log("\n✓ verify-simple-iphone en verde.");
