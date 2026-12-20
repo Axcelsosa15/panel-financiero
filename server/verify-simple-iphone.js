@@ -119,4 +119,9 @@ assert.match(rule(".s-conexion"), /min-height:\s*42px/, "las conexiones deben po
 assert.match(rule(".s-link"), /min-height:\s*40px/, "los enlaces de acción deben poder tocarse (40px)");
 ok("logo, pestañas, conexiones y enlaces con toque cómodo");
 
+// --- Tercera ronda: letra chica legible -------------------------------------
+assert.ok(!/font-size:\s*0\.72rem/.test(css), "ningún texto del modo simple por debajo de 0.78rem");
+assert.match(css, /\.day-clock-left \{ font-size: 0\.8rem/, "la cuenta regresiva del cierre debe leerse (0.8rem)");
+ok("sin letra por debajo de 0.78rem en el modo simple");
+
 console.log("\n✓ verify-simple-iphone en verde.");
