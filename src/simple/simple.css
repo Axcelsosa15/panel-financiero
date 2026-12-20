@@ -2021,6 +2021,15 @@
 .simple .s-list-side { display: grid; justify-items: end; gap: 2px; text-align: right; }
 .simple .s-topes-inputs select { min-height: 40px; }
 
+/* Notificaciones y widget (Más): reglas con toque cómodo y bloque del token. */
+.s-notif-reglas { border: 1px solid var(--s-border, #e3e6ee); border-radius: 14px; padding: 10px 12px; display: grid; gap: 4px; margin: 0; }
+.s-notif-reglas legend { font-size: 0.88rem; font-weight: 600; color: var(--s-muted); padding: 0 4px; }
+.s-notif-regla { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.s-notif-regla input { width: 22px; height: 22px; flex: 0 0 auto; }
+.s-notif-widget { border-top: 1px solid var(--s-border, #e3e6ee); margin-top: 14px; padding-top: 12px; display: grid; gap: 8px; }
+.s-notif-widget h3 { margin: 0; font-size: 1rem; }
+.s-notif-widget textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 0.8rem; }
+
 /* ---------- Hoy con color e inteligencia (20 dic 2026) ----------
    Paleta con sistema dentro de la identidad crema/verde/lima: cada widget
    lleva su acento, el estado del ritmo tiene color propio (bien lima,
