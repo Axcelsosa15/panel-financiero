@@ -61,8 +61,11 @@
 .simple textarea:focus-visible,
 .simple button:focus-visible,
 .simple a:focus-visible {
-  outline: 3px solid var(--s-lime);
+  /* Doble anillo: el lima solo se perdía sobre el fondo crema (1.1:1);
+     el verde se ve en claro y el halo lima en el héroe oscuro. */
+  outline: 3px solid var(--s-green-2);
   outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--s-lime);
   border-color: var(--s-green-2);
 }
 
@@ -2128,3 +2131,48 @@
 
 /* Atención: el valor también habla por nivel, no solo el punto. */
 .s-senal.is-caution .s-senal-value { color: var(--s-warn); }
+
+/* ---------- Editar widgets completo (20 dic 2026) ----------
+   Cada tarjeta de Mi día se puede quitar y poner. La fila entera es el
+   botón (toque cómodo), con el acento de color de su tarjeta y el estado
+   en texto, no solo en color. */
+.s-widgets-list { gap: 8px; }
+.s-widget-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid var(--s-line);
+  border-radius: 14px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.s-widget-row:hover { background: #f7f8f3; }
+.s-widget-row.is-on { border-color: var(--s-lime-ink); background: #f4f8e4; }
+.s-widget-row:not(.is-on) .s-widget-row-label,
+.s-widget-row:not(.is-on) .s-widget-row-hint { color: var(--s-muted); }
+.s-widget-row:not(.is-on) .s-widget-dot { opacity: 0.35; }
+.s-widget-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; }
+.s-widget-row-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.s-widget-row-label { font-weight: 700; }
+.s-widget-row-hint { color: var(--s-muted); font-size: 0.85rem; line-height: 1.35; }
+.s-widget-row-state {
+  flex: none;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--s-good-bg);
+  color: var(--s-good);
+}
+.s-widget-row:not(.is-on) .s-widget-row-state { background: #eceee7; color: var(--s-muted); }
+.s-widgets-reset { margin-top: 12px; min-height: 44px; }
+
+/* Lo próximo o Cierre solos (el otro oculto desde Editar widgets):
+   la tarjeta que queda ocupa todo el ancho, no media fila huérfana. */
+@media (max-width: 760px) {
+  .s-hoy-duo.is-solo { grid-template-columns: 1fr; }
+}
