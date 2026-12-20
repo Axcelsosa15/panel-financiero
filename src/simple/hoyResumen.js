@@ -80,6 +80,29 @@ export function resumenMovimientosHoy(moves) {
 }
 
 /**
+ * Movimientos de hoy sin empujar el resto de la pantalla: con muchos
+ * movimientos la lista crecía sin tope y Lo próximo, Cierre y los topes
+ * quedaban a más de dos pantallas. Se ven los primeros `limite` y el resto
+ * se resume en el botón de expandir (cuántos son y cuánto salió/entró),
+ * para decidir si vale abrirlos sin perder la cifra. Con `limite + 1` o
+ * menos se ven todos: esconder uno solo no ahorra nada. Expandido, todo.
+ */
+export function partirMovimientosHoy(moves, expandido = false, limite = 5) {
+  const rows = Array.isArray(moves) ? moves : [];
+  const tope = Number.isInteger(limite) && limite > 0 ? limite : 5;
+  if (expandido || rows.length <= tope + 1) {
+    return { visibles: rows, ocultos: 0, salioOcultos: 0, entroOcultos: 0 };
+  }
+  const resto = resumenMovimientosHoy(rows.slice(tope));
+  return {
+    visibles: rows.slice(0, tope),
+    ocultos: resto.count,
+    salioOcultos: resto.salio,
+    entroOcultos: resto.entro,
+  };
+}
+
+/**
  * Parte los widgets de topes que se ven en los que tienen datos (tarjeta
  * completa, como siempre) y los vacíos (una sola tarjeta de invitación, en
  * vez de tres tarjetas vacías repitiendo el mismo enlace).
