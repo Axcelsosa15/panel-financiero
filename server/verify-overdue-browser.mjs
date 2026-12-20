@@ -9,6 +9,7 @@
  *  - Teclear 0 deja la deuda al día sin tener que registrar el pago.
  *  - El semáforo y la fila de totales muestran el peor atraso.
  */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";

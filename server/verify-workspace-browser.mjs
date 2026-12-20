@@ -1,4 +1,5 @@
 /** End-to-end QA with synthetic data, against the Pages build. Run only in browser CI. */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";

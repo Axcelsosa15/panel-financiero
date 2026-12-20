@@ -12,6 +12,7 @@
  *    libro y no solo al total de la deuda.
  *  - Una fecha sin mes en el libro no se guarda a ciegas: el botón se bloquea.
  */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";

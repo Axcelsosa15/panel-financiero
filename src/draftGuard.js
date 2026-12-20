@@ -7,7 +7,7 @@
  * sin guardar, y el cambio de día espera a que lo guardes o lo dejes.
  * Sin React: el contador es un módulo y `useDraftGuard` es la cara para React.
  */
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 const dirty = new Set();
 const listeners = new Set();
@@ -45,10 +45,13 @@ export function clearDrafts() {
 export function useDraftGuard(isDirty) {
   const id = useRef(null);
   if (id.current == null) id.current = Symbol("borrador");
-  useEffect(() => {
+  // useLayoutEffect: el aviso de borrador llega en el mismo render que lo
+  // crea, sin esperar al efecto normal (una carrera dejaba cerrar la hoja
+  // de Gasto rápido con el monto escrito).
+  useLayoutEffect(() => {
     setDraft(id.current, Boolean(isDirty));
   }, [isDirty]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const key = id.current;
     return () => setDraft(key, false);
   }, []);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import TxnAccountField from "../TxnAccountField";
 import { accountBody, blankAccount, localTime } from "../txnCapture.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -96,8 +96,11 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   }, [autoFocus]);
 
   // La hoja de Gasto rápido no se cierra con un toque fuera si ya escribiste algo.
+  // useLayoutEffect y no useEffect: el aviso tiene que llegar antes de que
+  // el toque fuera se procese; con el efecto normal había una carrera y en
+  // CI la hoja se cerraba con el monto escrito (verify-simple-browser).
   const dirty = Boolean(amount || notes.trim());
-  useEffect(() => {
+  useLayoutEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 

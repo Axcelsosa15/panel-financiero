@@ -1,4 +1,5 @@
 /** Modo simple en navegador real (escritorio y móvil); modelo sintético. */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";

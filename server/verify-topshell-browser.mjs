@@ -22,6 +22,7 @@
  *  - El menú abre, trae sus tres ajustes, cierra con Escape y con un clic fuera.
  *  - La migaja no repite el grupo de navegación.
  */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";

@@ -20,6 +20,7 @@
  *  - Una fila muy abajo sigue siendo legible y editable (saltar el pintado no
  *    puede sacar la fila del DOM ni del foco).
  */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";

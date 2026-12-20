@@ -10,6 +10,7 @@
  *  - el último botón de la página tapado por una barra fija.
  * Solo datos sintéticos. Imprime la lista; con MOBILE_STRICT=1 falla si hay algo.
  */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
@@ -161,5 +162,5 @@ try {
 
 console.log(`\n--- ${findings.length} hallazgos móvil ---`);
 for (const line of findings) console.log(line);
-if (process.env.MOBILE_STRICT === "1") assert.equal(findings.length, 0, "la revisión en teléfono encontró problemas");
+if (process.env.MOBILE_STRICT === "1") assert.equal(findings.length, 0, `la revisión en teléfono encontró problemas: ${findings.slice(0, 6).join(" | ")}`);
 console.log("\nMobile audit done.");

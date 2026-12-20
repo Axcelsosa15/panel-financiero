@@ -3,6 +3,7 @@
  * iPhone. La versión publicada se simula interceptando la petición que hace
  * el botón; el resto lo sirve `vite preview` como siempre. Modelo sintético.
  */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";

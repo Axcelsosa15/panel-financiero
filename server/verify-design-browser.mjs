@@ -1,4 +1,5 @@
 /** Presentation QA; synthetic finance model only. */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";

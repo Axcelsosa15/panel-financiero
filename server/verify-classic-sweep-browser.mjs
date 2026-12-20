@@ -7,6 +7,7 @@
  *  - páginas que se salen de la pantalla en el teléfono.
  * Solo datos sintéticos. Los diálogos de confirmar se cancelan, así que nada se borra.
  */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
@@ -47,7 +48,17 @@ async function open(width, height) {
   page.setDefaultTimeout(6000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error).slice(0, 200)));
-  page.on("console", (msg) => { if (msg.type() === "error") errors.push(`console: ${msg.text().slice(0, 200)}`); });
+  page.on("console", (msg) => {
+    if (msg.type() !== "error") return;
+    // Un recurso externo que no carga (la fuente de Google Fonts) no es una
+    // falla de la app: el navegador lo avisa por consola y el barrido lo
+    // contaba como error en cada página, así que una red caída tumbaba el
+    // check entero. Los errores de JavaScript (pageerror), los de consola de
+    // la propia app y los HTTP >= 400 se siguen contando igual.
+    const where = msg.location()?.url || "";
+    if (/^https?:\/\//.test(where) && !where.startsWith("http://127.0.0.1")) return;
+    errors.push(`console: ${msg.text().slice(0, 200)}`);
+  });
   page.on("dialog", (dialog) => dialog.dismiss().catch(() => {}));
   page.on("response", (res) => { if (res.status() >= 400) errors.push(`HTTP ${res.status()} ${res.url().slice(0, 160)}`); });
   await page.addInitScript(({ key, model }) => {
@@ -136,5 +147,5 @@ try {
 
 console.log(`\n--- ${findings.length} hallazgos ---`);
 for (const line of findings) console.log(line);
-if (process.env.SWEEP_STRICT === "1") assert.equal(findings.length, 0, "el barrido encontró fallas");
+if (process.env.SWEEP_STRICT === "1") assert.equal(findings.length, 0, `el barrido encontró fallas: ${findings.slice(0, 6).join(" | ")}`);
 console.log("\nClassic sweep done.");

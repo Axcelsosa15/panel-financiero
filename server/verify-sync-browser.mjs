@@ -10,6 +10,7 @@
  *  6. Errores de entrada: correo que ya tiene cuenta, contraseña equivocada,
  *     y recuperar la contraseña con el enlace del correo.
  */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
