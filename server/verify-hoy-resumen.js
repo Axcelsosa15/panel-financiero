@@ -20,6 +20,7 @@ import {
   destinoProximo,
   estadoRitmoHoy,
   ordenarAtencion,
+  partirMovimientosHoy,
   partirTopes,
   presupuestoRitmo,
   resumenMovimientosHoy,
@@ -185,6 +186,29 @@ check("tope destacado y color de categoría estable", () => {
   assert.equal(topeDestacado(list.slice(0, 1), "mes"), null);
   assert.equal(colorCategoria("Alimentos"), colorCategoria("alimentos"), "misma categoría, mismo color");
   assert.ok(COLORES_CATEGORIA.includes(colorCategoria("Transporte")));
+});
+
+check("movimientos de hoy: se pliegan tras 5 y el resto se resume", () => {
+  const moves = Array.from({ length: 13 }, (_, i) => ({
+    section: i === 12 ? "ingreso" : "variable",
+    amount: i === 12 ? 1250 : 10 + i,
+  }));
+  const plegado = partirMovimientosHoy(moves, false);
+  assert.equal(plegado.visibles.length, 5);
+  assert.equal(plegado.ocultos, 8);
+  // Ocultos: 15+16+17+18+19+20+21 de salida y el ingreso de 1250 aparte.
+  assert.equal(plegado.salioOcultos, 126);
+  assert.equal(plegado.entroOcultos, 1250);
+  const abierto = partirMovimientosHoy(moves, true);
+  assert.equal(abierto.visibles.length, 13);
+  assert.equal(abierto.ocultos, 0);
+  // Con 6 o menos no se esconde nada: plegar uno solo no ahorra pantalla.
+  assert.equal(partirMovimientosHoy(moves.slice(0, 6), false).ocultos, 0);
+  assert.equal(partirMovimientosHoy(moves.slice(0, 7), false).ocultos, 2);
+  assert.deepEqual(partirMovimientosHoy(null, false), { visibles: [], ocultos: 0, salioOcultos: 0, entroOcultos: 0 });
+  const hoy = readFileSync(new URL("../src/simple/Hoy.jsx", import.meta.url), "utf8");
+  assert.ok(hoy.includes('className="s-hoy-moves-toggle"'), "falta el botón de expandir movimientos");
+  assert.ok(hoy.includes("aria-expanded={movimientosAbiertos}"), "el botón debe anunciar si está abierto");
 });
 
 check("orden en pantalla: lo de hoy antes que el detalle, editar al final", () => {

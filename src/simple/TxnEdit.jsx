@@ -42,6 +42,14 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
         const inList = !txn.name || options.some((option) => option.name === txn.name);
         const patch = (body) => save(() => api.patchTxn(txn.id, body));
         const account = accounts.find((a) => a.id === txn.accountId);
+        // Sin concepto el título ya es la categoría: repetirla en la línea
+        // de abajo («Alimentos / Alimentos · Sin cuenta») no aporta nada.
+        const detalle = [
+          txn.notes ? txn.name || "Sin categoría" : txn.name ? null : "Sin categoría",
+          account?.name || "Sin cuenta",
+          txn.time ? hora12(txn.time) : null,
+          isIn ? "ingreso" : null,
+        ].filter(Boolean).join(" · ");
         const choice = accountDraft || { accountId: String(txn.accountId ?? ""), newAccount: null };
         const commitAccount = async () => {
           if (savingAccount) return;
@@ -67,7 +75,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
               ) : null}
               <span className="s-list-main">
                 <strong>{title}</strong>
-                <small>{txn.name || "Sin categoría"} · {account?.name || "Sin cuenta"}{txn.time ? ` · ${hora12(txn.time)}` : ""}{isIn ? " · ingreso" : ""}</small>
+                <small>{detalle}</small>
               </span>
               <span className={isIn ? "s-amount-in" : "s-amount-out"}>
                 {isIn ? "+" : "−"}{money(txn.amount, cents(txn.amount))}

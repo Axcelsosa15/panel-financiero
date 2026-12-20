@@ -1970,6 +1970,21 @@
   text-decoration: none;
   white-space: nowrap;
 }
+/* Expandir Movimientos de hoy: ancho completo y con el acento teal del
+   widget, para que se entienda que hay más sin buscarlo. */
+.simple .s-hoy-moves-toggle {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid #bcd8d4;
+  border-radius: 14px;
+  background: #e9f3f1;
+  color: #175c58;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.simple .s-hoy-moves-toggle:hover { background: #ddefec; }
 .s-hoy-vacio { display: grid; gap: 6px; justify-items: start; padding: 4px 0; }
 .s-hoy-cta {
   display: inline-flex;

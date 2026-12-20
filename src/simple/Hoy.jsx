@@ -15,6 +15,7 @@ import {
   destinoProximo,
   estadoRitmoHoy,
   ordenarAtencion,
+  partirMovimientosHoy,
   partirTopes,
   presupuestoRitmo,
   resumenMovimientosHoy,
@@ -74,6 +75,7 @@ function Resumen({ state, save }) {
   const closed = Boolean(state.journal?.today);
   const worst = summary.over ? mostOver(state) : null;
   const [creating, setCreating] = useState(false);
+  const [movimientosAbiertos, setMovimientosAbiertos] = useState(false);
   const [widgets, setWidgets] = useState(() => loadHoyWidgets());
   const shown = (id) => isWidgetShown(widgets, id);
   const topes = topesHoy(state);
@@ -83,6 +85,7 @@ function Resumen({ state, save }) {
   const periodos = ["dia", "semana", "mes"].filter((periodo) => shown(`tope-${periodo}`));
   const topesPartidos = partirTopes(periodos, new Set(periodos.filter((periodo) => topesDe(topes, periodo).length)));
   const hoyTotal = resumenMovimientosHoy(moves);
+  const movimientos = partirMovimientosHoy(moves, movimientosAbiertos);
   const contextoMesHoy = contextoMes(summary, state.today, state.activeMonth);
   const contexto = textoContextoMes(contextoMesHoy);
   // Presupuesto por día y por semana: el ritmo para llegar a fin de mes con
@@ -218,7 +221,22 @@ function Resumen({ state, save }) {
           </div>
         ) : null}
         {moves.length ? (
-          <TxnEditList state={state} save={save} rows={moves} month={activeLedger(state)?.month} label="Movimientos de hoy" colorCategoria={colorCategoria} />
+          <>
+            <TxnEditList state={state} save={save} rows={movimientos.visibles} month={activeLedger(state)?.month} label="Movimientos de hoy" colorCategoria={colorCategoria} />
+            {movimientos.ocultos || movimientosAbiertos ? (
+              <button
+                type="button"
+                className="s-hoy-moves-toggle"
+                aria-expanded={movimientosAbiertos}
+                onClick={() => setMovimientosAbiertos((value) => !value)}
+              >
+                {movimientosAbiertos
+                  ? "Ver menos"
+                  : `Ver ${movimientos.ocultos} más${movimientos.salioOcultos > 0 ? ` · salieron ${money(movimientos.salioOcultos)}` : ""}${movimientos.entroOcultos > 0 ? ` · entró ${money(movimientos.entroOcultos)}` : ""}`}
+                <span aria-hidden="true">{movimientosAbiertos ? " ▴" : " ▾"}</span>
+              </button>
+            ) : null}
+          </>
         ) : (
           <div className="s-hoy-vacio">
             <p>Aún no anotas nada hoy.</p>
