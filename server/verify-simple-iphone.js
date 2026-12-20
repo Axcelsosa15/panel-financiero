@@ -104,4 +104,12 @@ assert.match(css, /@keyframes s-login-dot/, "faltan los puntos animados de la es
 assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.s-login-dots i \{ animation: none/, "la espera debe respetar reduced-motion");
 ok("el inicio muestra la marca y una espera visible sin marear");
 
+// --- Calidad en el teléfono -------------------------------------------------
+assert.match(css, /mask-image: linear-gradient\(90deg, #000 calc\(100% - 30px\), transparent\)/, "las pestañas deben desvanecerse a la derecha para avisar que hay más");
+assert.match(css, /padding-bottom: calc\(96px \+ env\(safe-area-inset-bottom\)\)/, "el contenido debe librar la barra inferior y el safe-area");
+assert.match(rule(".s-icon"), /width:\s*40px/, "los botones de ícono deben poder tocarse (40px)");
+assert.match(rule(".s-chip"), /min-height:\s*42px/, "los chips deben poder tocarse (42px)");
+assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.simple \*/, "el modo simple debe respetar reduced-motion en todo");
+ok("pestañas con aviso de scroll, toques cómodos y reduced-motion");
+
 console.log("\n✓ verify-simple-iphone en verde.");
