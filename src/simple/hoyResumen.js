@@ -32,6 +32,26 @@ export function contextoMes(summary, today, activeMonth) {
   return { pct, dias };
 }
 
+/**
+ * Presupuesto por día y por semana: el ritmo al que puede gastar lo que le
+ * queda del mes para llegar a fin de mes. Por día es el restante entre los
+ * días que quedan contando hoy; por semana, ese ritmo por 7 sin pasar del
+ * restante total (en el último día, la semana es todo lo que queda). No es
+ * un tope por categoría: es el ritmo general del mes.
+ *
+ * Sin límites mensuales (budget ≤ 0) o sin días conocidos (mirando otro mes)
+ * devuelve null: no se inventan cifras. Si ya se pasó, por día y por semana
+ * son $0 y `exceso` dice por cuánto, sin negativos confusos.
+ */
+export function presupuestoRitmo(summary, dias) {
+  const budget = num(summary?.budget);
+  if (budget <= 0 || !(dias >= 1)) return null;
+  const left = cents(summary?.left);
+  if (left <= 0) return { porDia: 0, porSemana: 0, exceso: left < 0 ? cents(-left) : 0 };
+  const porDia = left / dias;
+  return { porDia: cents(porDia), porSemana: cents(Math.min(left, porDia * 7)), exceso: 0 };
+}
+
 /** «70% usado · quedan 12 días, contando hoy» (o solo la parte que se sabe). */
 export function textoContextoMes(contexto) {
   const parts = [];

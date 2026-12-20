@@ -17,6 +17,7 @@ import {
   contextoMes,
   destinoProximo,
   partirTopes,
+  presupuestoRitmo,
   resumenMovimientosHoy,
   textoContextoMes,
   textoTopesVacios,
@@ -51,6 +52,41 @@ check("mirando otro mes no se cuentan los días de este", () => {
   assert.equal(textoContextoMes(contexto), "40% usado");
   assert.deepEqual(contextoMes({ budget: 0, spent: 0 }, "basura", null), { pct: null, dias: null });
   assert.equal(textoContextoMes({ pct: null, dias: null }), "");
+});
+
+check("presupuesto por día y semana: el ritmo para llegar a fin de mes", () => {
+  // Quedan $606.85 y 12 días contando hoy: $50.57 por día, $354 por semana.
+  assert.deepEqual(
+    presupuestoRitmo({ budget: 1995, left: 606.85 }, 12),
+    { porDia: 50.57, porSemana: 354, exceso: 0 },
+  );
+  // Quedan menos de 7 días: la semana no pasa del restante total.
+  assert.deepEqual(
+    presupuestoRitmo({ budget: 1000, left: 300 }, 3),
+    { porDia: 100, porSemana: 300, exceso: 0 },
+  );
+  // Último día del mes: hoy es todo el presupuesto que queda.
+  assert.deepEqual(
+    presupuestoRitmo({ budget: 1000, left: 42.5 }, 1),
+    { porDia: 42.5, porSemana: 42.5, exceso: 0 },
+  );
+});
+
+check("presupuesto por día y semana: pasado, sin límites y sin días", () => {
+  // Ya se pasó: $0 y el exceso aparte, sin negativos confusos.
+  assert.deepEqual(
+    presupuestoRitmo({ budget: 1000, left: -25.5 }, 10),
+    { porDia: 0, porSemana: 0, exceso: 25.5 },
+  );
+  assert.deepEqual(
+    presupuestoRitmo({ budget: 1000, left: 0 }, 10),
+    { porDia: 0, porSemana: 0, exceso: 0 },
+  );
+  // Sin límites mensuales no se inventan cifras.
+  assert.equal(presupuestoRitmo({ budget: 0, left: 0 }, 12), null);
+  // Mirando otro mes no hay días conocidos: tampoco.
+  assert.equal(presupuestoRitmo({ budget: 1000, left: 500 }, null), null);
+  assert.equal(presupuestoRitmo(null, 12), null);
 });
 
 check("total de hoy: salidas y entradas por separado, sin monto no suma", () => {
@@ -98,6 +134,9 @@ check("orden en pantalla: lo de hoy antes que el detalle, editar al final", () =
   ].map((marker) => hoy.indexOf(marker));
   assert.ok(orden.every((index) => index >= 0), `marcadores: ${orden.join(",")}`);
   assert.deepEqual([...orden].sort((a, b) => a - b), orden, "el orden de Hoy cambió");
+  // El presupuesto por día y por semana vive en el héroe, primera pantalla.
+  assert.ok(hoy.includes("Presupuesto por día"), "falta «Presupuesto por día» en el héroe");
+  assert.ok(hoy.includes("Presupuesto por semana"), "falta «Presupuesto por semana» en el héroe");
   // La acción principal se ve sin buscar el + de abajo.
   assert.ok(hoy.includes('className="s-ghost s-hoy-anotar"'), "falta «+ Anotar» en Movimientos de hoy");
   assert.ok(hoy.includes('className="s-primary s-hoy-cta"'), "falta la acción del estado vacío");

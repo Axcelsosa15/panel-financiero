@@ -1928,6 +1928,32 @@
   font-variant-numeric: tabular-nums;
 }
 .s-hero.is-over .s-hero-meta { color: #f3c1bb; }
+/* Presupuesto por día y por semana en el héroe: dos cifras protagonistas,
+   lado a lado también en el teléfono, con la nota de qué ritmo es. */
+.s-hero-ritmo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+.s-hero-ritmo-cifra { display: grid; gap: 2px; min-width: 0; }
+.s-hero-ritmo-cifra span {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--s-lime);
+}
+.s-hero.is-over .s-hero-ritmo-cifra span { color: #f3c1bb; }
+.s-hero-ritmo-cifra strong {
+  font-size: clamp(1.45rem, 6vw, 1.9rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.s-hero-ritmo-nota { grid-column: 1 / -1; font-size: 0.88rem; opacity: 0.85; }
 .s-hoy-moves-head { flex-wrap: nowrap; }
 .s-hoy-moves-head h2 { min-width: 0; }
 .s-hoy-moves-total { margin-top: -6px; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
@@ -1979,3 +2005,18 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Casillas y campos del marco: tamaño de dedo, no de ratón. */
+.simple input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--s-green);
+  flex: 0 0 auto;
+}
+.simple .s-check { min-height: 40px; }
+.simple .s-legacy .pw-jump { min-height: 42px; }
+.simple .s-legacy .conexiones-search input { min-height: 44px; }
+
+/* Presupuesto por cuenta: monto a la derecha, saldo debajo. */
+.simple .s-list-side { display: grid; justify-items: end; gap: 2px; text-align: right; }
+.simple .s-topes-inputs select { min-height: 40px; }

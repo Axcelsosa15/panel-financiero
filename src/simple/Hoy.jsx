@@ -13,6 +13,7 @@ import {
   contextoMes,
   destinoProximo,
   partirTopes,
+  presupuestoRitmo,
   resumenMovimientosHoy,
   textoContextoMes,
   textoTopesVacios,
@@ -69,7 +70,12 @@ function Resumen({ state, save }) {
   const periodos = ["dia", "semana", "mes"].filter((periodo) => shown(`tope-${periodo}`));
   const topesPartidos = partirTopes(periodos, new Set(periodos.filter((periodo) => topesDe(topes, periodo).length)));
   const hoyTotal = resumenMovimientosHoy(moves);
-  const contexto = textoContextoMes(contextoMes(summary, state.today, state.activeMonth));
+  const contextoMesHoy = contextoMes(summary, state.today, state.activeMonth);
+  const contexto = textoContextoMes(contextoMesHoy);
+  // Presupuesto por día y por semana: el ritmo para llegar a fin de mes con
+  // lo que queda. Va en el héroe, en la primera pantalla; los topes por
+  // categoría de abajo son otra cosa y se quedan como están.
+  const ritmo = presupuestoRitmo(summary, contextoMesHoy.dias);
   const destino = destinoProximo(nextItem);
   const toggleWidget = (id) => setWidgets((current) => saveHoyWidgets(toggleHoyWidget(current, id)));
   const [year, month] = String(state.today).split("-").map(Number);
@@ -113,6 +119,23 @@ function Resumen({ state, save }) {
             <span style={{ width: `${summary.usedPct}%` }} />
           </div>
           {contexto ? <p className="s-hero-meta">{contexto}</p> : null}
+          {ritmo ? (
+            <div className="s-hero-ritmo">
+              <p className="s-hero-ritmo-cifra">
+                <span>Presupuesto por día</span>
+                <strong>{money(ritmo.porDia)}</strong>
+              </p>
+              <p className="s-hero-ritmo-cifra">
+                <span>Presupuesto por semana</span>
+                <strong>{money(ritmo.porSemana)}</strong>
+              </p>
+              <p className="s-hero-ritmo-nota">
+                {ritmo.exceso > 0
+                  ? "Ya te pasaste del mes: el ritmo para lo que queda es $0."
+                  : "Es el ritmo para llegar a fin de mes con lo que te queda."}
+              </p>
+            </div>
+          ) : null}
           <p className="s-hero-foot">
             {summary.over
               ? `Te pasaste por ${money(-summary.left)}.${worst ? ` Donde más: ${worst.name}, ${money(worst.spent - worst.limit)} por encima.` : ""}`
