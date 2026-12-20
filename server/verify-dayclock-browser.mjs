@@ -11,6 +11,7 @@
  *     panel se pone al día solo y avisa.
  *  3) Nada se sale de la pantalla del iPhone y el reloj cabe en la barra.
  */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";

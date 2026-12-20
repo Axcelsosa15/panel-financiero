@@ -7,6 +7,7 @@
  *  - páginas que se salen de la pantalla en el teléfono.
  * Solo datos sintéticos. Los diálogos de confirmar se cancelan, así que nada se borra.
  */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
@@ -146,5 +147,5 @@ try {
 
 console.log(`\n--- ${findings.length} hallazgos ---`);
 for (const line of findings) console.log(line);
-if (process.env.SWEEP_STRICT === "1") assert.equal(findings.length, 0, "el barrido encontró fallas");
+if (process.env.SWEEP_STRICT === "1") assert.equal(findings.length, 0, `el barrido encontró fallas: ${findings.slice(0, 6).join(" | ")}`);
 console.log("\nClassic sweep done.");

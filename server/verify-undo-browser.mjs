@@ -11,6 +11,7 @@
  *  - Ctrl/⌘+Z deshace la baja SOLO fuera de un campo de texto: dentro, esa
  *    tecla tiene que seguir deshaciendo lo tecleado.
  */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";

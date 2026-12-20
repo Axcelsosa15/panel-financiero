@@ -1,4 +1,5 @@
 /** Browser QA for the shared page layouts. Only synthetic data, independent contexts. */
+import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
