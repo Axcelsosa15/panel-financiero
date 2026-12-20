@@ -23,7 +23,15 @@ import {
   urgenciaProximo,
   textoTopesVacios,
 } from "./hoyResumen.js";
-import { HOY_WIDGETS, isWidgetShown, loadHoyWidgets, saveHoyWidgets, toggleHoyWidget } from "./hoyWidgets.js";
+import {
+  HOY_WIDGETS,
+  hiddenHoyWidgetsCount,
+  isWidgetShown,
+  loadHoyWidgets,
+  resetHoyWidgets,
+  saveHoyWidgets,
+  toggleHoyWidget,
+} from "./hoyWidgets.js";
 import {
   activeLedger,
   categoryBars,
@@ -92,6 +100,7 @@ function Resumen({ state, save }) {
   const estadoHoy = estadoRitmoHoy(ritmo, hoyTotal.salio);
   const urgencia = nextItem ? urgenciaProximo(nextItem.days) : null;
   const toggleWidget = (id) => setWidgets((current) => saveHoyWidgets(toggleHoyWidget(current, id)));
+  const resetWidgets = () => setWidgets(() => saveHoyWidgets(resetHoyWidgets()));
   const [year, month] = String(state.today).split("-").map(Number);
   const createMonth = async () => {
     if (creating) return;
@@ -181,6 +190,7 @@ function Resumen({ state, save }) {
         </section>
       )}
 
+      {shown("movimientos") ? (
       <section className="s-card s-widget s-widget-movimientos" aria-labelledby="s-today-title">
         <header className="s-card-head s-hoy-moves-head">
           <h2 id="s-today-title">Movimientos de hoy</h2>
@@ -220,8 +230,11 @@ function Resumen({ state, save }) {
           <a className="s-link" href={hrefOf("/plan/movimientos")}>Todos tus movimientos →</a>
         </p>
       </section>
+      ) : null}
 
-      <div className="s-grid-2 s-hoy-duo">
+      {shown("proximo") || shown("cierre") ? (
+      <div className={`s-grid-2 s-hoy-duo${shown("proximo") && shown("cierre") ? "" : " is-solo"}`}>
+        {shown("proximo") ? (
         <section className="s-card s-soft s-widget s-widget-proximo" aria-labelledby="s-next-title">
           <p className="s-eyebrow" id="s-next-title">Lo próximo</p>
           {nextItem ? (
@@ -241,6 +254,8 @@ function Resumen({ state, save }) {
             <a className="s-link" href={hrefOf("/metas")}>Ver lo que viene →</a>
           )}
         </section>
+        ) : null}
+        {shown("cierre") ? (
         <section className="s-card s-soft s-widget s-widget-cierre" aria-labelledby="s-close-title">
           <p className="s-eyebrow" id="s-close-title">Cierre del día</p>
           <WeekStrip week={state.journal?.week || []} />
@@ -250,7 +265,9 @@ function Resumen({ state, save }) {
           </p>
           <a className="s-link" href={hrefOf("/hoy/cierre")}>{closed ? "Ver cierre →" : "Hacer el cierre →"}</a>
         </section>
+        ) : null}
       </div>
+      ) : null}
 
       {topesPartidos.conDatos.map((periodo) => (
         <TopesWidget key={periodo} periodo={periodo} rows={topes} today={state.today} />
@@ -266,9 +283,11 @@ function Resumen({ state, save }) {
         </section>
       ) : null}
 
-      <Senales title="De otras pestañas" signals={senales} here="#/hoy" solo="enOrden" />
+      {shown("otras") ? (
+        <Senales title="De otras pestañas" signals={senales} here="#/hoy" solo="enOrden" />
+      ) : null}
 
-      <WidgetsEditor prefs={widgets} onToggle={toggleWidget} />
+      <WidgetsEditor prefs={widgets} onToggle={toggleWidget} onReset={resetWidgets} />
     </div>
   );
 }
@@ -292,9 +311,9 @@ function mostOver(state) {
  * «Editar widgets»: quita o pone las tarjetas de arriba de Mi día. Solo cambia
  * lo que ves en este aparato; nada se borra.
  */
-function WidgetsEditor({ prefs, onToggle }) {
+function WidgetsEditor({ prefs, onToggle, onReset }) {
   const [open, setOpen] = useState(false);
-  const hiddenCount = HOY_WIDGETS.filter((widget) => !isWidgetShown(prefs, widget.id)).length;
+  const hiddenCount = hiddenHoyWidgetsCount(prefs);
   return (
     <div className="s-widgets">
       <button
@@ -308,7 +327,10 @@ function WidgetsEditor({ prefs, onToggle }) {
       </button>
       {open ? (
         <section className="s-card s-widgets-panel" id="s-widgets-panel" aria-label="Widgets de Mi día">
-          <p className="s-hint">Toca un widget para quitarlo o ponerlo. Solo cambia lo que ves aquí; tus datos no se tocan.</p>
+          <p className="s-hint">
+            Toca una tarjeta para quitarla o ponerla: se ven {HOY_WIDGETS.length - hiddenCount} de {HOY_WIDGETS.length}.
+            Solo cambia lo que ves aquí; tus datos no se tocan.
+          </p>
           <ul className="s-widgets-list">
             {HOY_WIDGETS.map((widget) => {
               const on = isWidgetShown(prefs, widget.id);
@@ -316,17 +338,27 @@ function WidgetsEditor({ prefs, onToggle }) {
                 <li key={widget.id}>
                   <button
                     type="button"
-                    className={on ? "s-chip is-on" : "s-chip"}
+                    className={on ? "s-widget-row is-on" : "s-widget-row"}
                     aria-pressed={on}
+                    aria-label={`${widget.label}: ${on ? "visible, tocar para ocultar" : "oculto, tocar para mostrar"}`}
                     onClick={() => onToggle(widget.id)}
                   >
-                    {on ? "✓ " : "+ "}{widget.label}
+                    <span className="s-widget-dot" style={{ background: widget.accent }} aria-hidden="true" />
+                    <span className="s-widget-row-text">
+                      <span className="s-widget-row-label">{widget.label}</span>
+                      <span className="s-widget-row-hint">{widget.hint}</span>
+                    </span>
+                    <span className="s-widget-row-state" aria-hidden="true">{on ? "✓ Visible" : "Oculto"}</span>
                   </button>
-                  <span className="s-muted">{widget.hint}</span>
                 </li>
               );
             })}
           </ul>
+          {hiddenCount ? (
+            <button type="button" className="s-ghost s-widgets-reset" onClick={onReset}>
+              Mostrar todos
+            </button>
+          ) : null}
         </section>
       ) : null}
     </div>

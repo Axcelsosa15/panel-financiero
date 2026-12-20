@@ -9,13 +9,23 @@
 
 export const HOY_WIDGETS_KEY = "panel-financiero-hoy-widgets-v1";
 
-/** En el orden en que salen en la pantalla. */
+/**
+ * En el orden en que salen en la pantalla: cada tarjeta de Mi día se puede
+ * quitar y poner, no solo algunas. `accent` es el color con el que la
+ * tarjeta se reconoce en la pantalla (el mismo de su borde/título), para
+ * encontrarla en el editor de un vistazo; acompaña al nombre, nunca lo
+ * sustituye.
+ */
 export const HOY_WIDGETS = [
-  { id: "atencion", label: "Necesita atención", hint: "Deudas atrasadas y lo que pide que lo mires" },
-  { id: "mes", label: "Te queda este mes", hint: "Tu presupuesto del mes y lo que llevas gastado" },
-  { id: "tope-dia", label: "Topes de hoy", hint: "Lo que te queda hoy en cada categoría con tope de día" },
-  { id: "tope-semana", label: "Topes de la semana", hint: "Lo que te queda de lunes a domingo en cada categoría" },
-  { id: "tope-mes", label: "Topes del mes", hint: "Lo que te queda este mes en cada categoría con límite" },
+  { id: "atencion", label: "Necesita atención", hint: "Deudas atrasadas y lo que pide que lo mires", accent: "#b3261e" },
+  { id: "mes", label: "Te queda este mes", hint: "Mes, presupuesto por día y por semana, y cómo vas hoy", accent: "#213b32" },
+  { id: "movimientos", label: "Movimientos de hoy", hint: "Lo anotado hoy y tu progreso del día", accent: "#1f6f6b" },
+  { id: "proximo", label: "Lo próximo", hint: "El próximo pago o gasto planeado, con su urgencia", accent: "#9a5a0b" },
+  { id: "cierre", label: "Cierre del día", hint: "Tu semana de cierres y la racha", accent: "#7a4a6e" },
+  { id: "tope-dia", label: "Topes de hoy", hint: "Lo que te queda hoy en cada categoría con tope de día", accent: "#5c7a2e" },
+  { id: "tope-semana", label: "Topes de la semana", hint: "Lo que te queda de lunes a domingo en cada categoría", accent: "#5c7a2e" },
+  { id: "tope-mes", label: "Topes del mes", hint: "Lo que te queda este mes en cada categoría con límite", accent: "#5c7a2e" },
+  { id: "otras", label: "De otras pestañas", hint: "Señales en orden de las demás pestañas", accent: "#46618c" },
 ];
 
 const KNOWN = new Set(HOY_WIDGETS.map((widget) => widget.id));
@@ -47,6 +57,16 @@ export function saveHoyWidgets(prefs, storage = globalThis.localStorage) {
 
 export function isWidgetShown(prefs, id) {
   return !normalizeHoyWidgets(prefs).hidden.includes(id);
+}
+
+/** Vuelve a mostrar todos los widgets, como la primera vez. */
+export function resetHoyWidgets() {
+  return { hidden: [] };
+}
+
+/** Cuántos widgets están ocultos ahora. */
+export function hiddenHoyWidgetsCount(prefs) {
+  return normalizeHoyWidgets(prefs).hidden.length;
 }
 
 /** Quita o pone un widget. Un id que no existe no cambia nada. */

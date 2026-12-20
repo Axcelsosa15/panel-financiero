@@ -11,9 +11,11 @@ import assert from "node:assert/strict";
 import {
   HOY_WIDGETS,
   HOY_WIDGETS_KEY,
+  hiddenHoyWidgetsCount,
   isWidgetShown,
   loadHoyWidgets,
   normalizeHoyWidgets,
+  resetHoyWidgets,
   saveHoyWidgets,
   toggleHoyWidget,
 } from "../src/simple/hoyWidgets.js";
@@ -71,6 +73,46 @@ check("sin localStorage (modo privado) sigue funcionando", () => {
   const broken = { getItem() { throw new Error("x"); }, setItem() { throw new Error("x"); } };
   assert.deepEqual(loadHoyWidgets(broken), { hidden: [] });
   assert.deepEqual(saveHoyWidgets({ hidden: ["mes"] }, broken), { hidden: ["mes"] });
+});
+
+check("cada tarjeta de Mi día se puede quitar y poner", () => {
+  const ids = HOY_WIDGETS.map((widget) => widget.id);
+  assert.deepEqual(ids, [
+    "atencion", "mes", "movimientos", "proximo", "cierre",
+    "tope-dia", "tope-semana", "tope-mes", "otras",
+  ]);
+  for (const widget of HOY_WIDGETS) {
+    assert.ok(widget.label && widget.hint && /^#[0-9a-f]{6}$/i.test(widget.accent), widget.id);
+    const prefs = toggleHoyWidget({ hidden: [] }, widget.id);
+    assert.equal(isWidgetShown(prefs, widget.id), false, widget.id);
+    assert.equal(isWidgetShown(toggleHoyWidget(prefs, widget.id), widget.id), true, widget.id);
+  }
+});
+
+check("la descripción del héroe menciona día y semana", () => {
+  const mes = HOY_WIDGETS.find((widget) => widget.id === "mes");
+  assert.match(mes.hint, /por día/);
+  assert.match(mes.hint, /por semana/);
+});
+
+check("mostrar todos restablece y el conteo de ocultos cuadra", () => {
+  const storage = memoryStorage();
+  let prefs = saveHoyWidgets({ hidden: ["movimientos", "cierre", "otras"] }, storage);
+  assert.equal(hiddenHoyWidgetsCount(prefs), 3);
+  prefs = saveHoyWidgets(resetHoyWidgets(), storage);
+  assert.equal(hiddenHoyWidgetsCount(prefs), 0);
+  for (const widget of HOY_WIDGETS) assert.equal(isWidgetShown(loadHoyWidgets(storage), widget.id), true, widget.id);
+});
+
+check("preferencias viejas no esconden los widgets nuevos", () => {
+  const prefs = loadHoyWidgets(memoryStorage({
+    [HOY_WIDGETS_KEY]: JSON.stringify({ hidden: ["atencion", "tope-mes"] }),
+  }));
+  assert.equal(isWidgetShown(prefs, "atencion"), false);
+  assert.equal(isWidgetShown(prefs, "movimientos"), true);
+  assert.equal(isWidgetShown(prefs, "proximo"), true);
+  assert.equal(isWidgetShown(prefs, "cierre"), true);
+  assert.equal(isWidgetShown(prefs, "otras"), true);
 });
 
 console.log(checks.join("\n"));
