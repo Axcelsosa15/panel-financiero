@@ -106,6 +106,22 @@ export function textoTopesVacios(vacios) {
 }
 
 /**
+ * Señales de Hoy sin eco del héroe. La señal «Ritmo del presupuesto» dice lo
+ * mismo que la tarjeta «Te queda este mes» justo debajo (quedan $607 · 70%
+ * del plan, encima de $606.85 y 70% usado): ocupaba la primera pantalla sin
+ * aportar una acción distinta. Cuando el héroe se ve, esa señal sobra en
+ * «Necesita atención» y en «De otras pestañas»; las demás alertas reales
+ * (cobro, deuda atrasada, vence esta semana) se quedan. Si el héroe está
+ * oculto o no hay límites, la señal se conserva: ahí sí es la única que
+ * habla del ritmo.
+ */
+export function senalesSinEco(signals, heroVisible) {
+  const list = Array.isArray(signals) ? signals : [];
+  if (!heroVisible) return list;
+  return list.filter((signal) => signal?.id !== "plan");
+}
+
+/**
  * A dónde lleva «Lo próximo» según de dónde salió: un gasto planeado vive en
  * Metas, una deuda en Pasivos y un gasto fijo en Pagos fijos. Antes todo
  * enlazaba a Metas, aunque fuera la renta.

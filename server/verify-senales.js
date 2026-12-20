@@ -252,9 +252,12 @@ ok("Anotar, el botón + y Varios gastos avisan del doble conteo antes de guardar
 
 // --- 8. Las pestañas pintan las señales y ninguna llama a la API -------------------
 
-for (const [path, fn] of [["simple/Hoy.jsx", "senalesHoy"], ["simple/ResumenMetas.jsx", "senalesMetas"], ["simple/Cheque.jsx", "senalesCheque"], ["simple/Organizar.jsx", "senalesPresupuesto"]]) {
+for (const [path, fn] of [["simple/ResumenMetas.jsx", "senalesMetas"], ["simple/Cheque.jsx", "senalesCheque"], ["simple/Organizar.jsx", "senalesPresupuesto"]]) {
   assert.match(fuente(path), new RegExp(`<Senales[^>]*signals=\\{${fn}\\(state\\)\\}`), `${path} pinta ${fn}`);
 }
+// Hoy pinta senalesHoy sin el eco del héroe (senalesSinEco, ver hoyResumen.js).
+assert.match(fuente("simple/Hoy.jsx"), /senalesSinEco\(senalesHoy\(state\), heroVisible\)/, "Hoy pinta senalesHoy sin eco");
+assert.match(fuente("simple/Hoy.jsx"), /<Senales[^>]*signals=\{senales\}/, "Hoy pinta sus señales");
 assert.doesNotMatch(fuente("simple/senales.js"), /\bapi\.|fetch\(|localStorage|\bsave\(/, "senales.js solo lee");
 assert.doesNotMatch(fuente("simple/Senales.jsx"), /\bapi\.|fetch\(|localStorage|\bsave\(/, "Senales.jsx solo lee");
 ok("Hoy, Resumen de metas, Cheque y Presupuesto pintan sus señales; ninguna escribe");

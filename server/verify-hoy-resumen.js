@@ -19,6 +19,7 @@ import {
   partirTopes,
   presupuestoRitmo,
   resumenMovimientosHoy,
+  senalesSinEco,
   textoContextoMes,
   textoTopesVacios,
 } from "../src/simple/hoyResumen.js";
@@ -118,6 +119,25 @@ check("lo próximo enlaza a la pestaña de donde salió", () => {
   assert.deepEqual(destinoProximo({ origen: "deuda" }), { href: "/plan/pasivos", label: "Ver Deudas →", tipo: "pago de deuda" });
   assert.deepEqual(destinoProximo({ origen: "fijo" }), { href: "/plan/pagos-fijos", label: "Ver pagos fijos →", tipo: "gasto fijo" });
   assert.equal(destinoProximo(null).href, "/metas");
+});
+
+check("atención sin eco: el ritmo no repite el héroe, las alertas reales se quedan", () => {
+  const signals = [
+    { id: "plan", level: "caution" },
+    { id: "payday", level: "caution" },
+    { id: "atraso", level: "warn" },
+    { id: "semana", level: "ok" },
+  ];
+  // Con el héroe a la vista, «Ritmo del presupuesto» sobra: misma cifra y
+  // mismo porcentaje que la tarjeta de abajo.
+  assert.deepEqual(
+    senalesSinEco(signals, true).map((s) => s.id),
+    ["payday", "atraso", "semana"],
+  );
+  // Héroe oculto o sin límites: la señal es la única que habla del ritmo.
+  assert.deepEqual(senalesSinEco(signals, false), signals);
+  assert.deepEqual(senalesSinEco(null, true), []);
+  assert.deepEqual(senalesSinEco(undefined, false), []);
 });
 
 check("orden en pantalla: lo de hoy antes que el detalle, editar al final", () => {
