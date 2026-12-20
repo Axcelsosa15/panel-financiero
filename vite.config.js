@@ -1,4 +1,5 @@
 import { defineConfig } from "vite";
+import { deflateSync } from "node:zlib";
 import react from "@vitejs/plugin-react";
 
 /** Exact Codespaces forwarded hostnames (Vite 6 host check). Avoid wildcard `.app.github.dev`. */
@@ -39,9 +40,104 @@ function contentSecurityPolicyMeta() {
   };
 }
 
+
+/**
+ * Iconos PWA generados en el build (180/192/512 + maskable) desde la marca
+ * del favicon: fondo azul marino y la línea de ritmo blanca. Se generan
+ * aquí porque el repo no guarda binarios y el manifest/iOS necesitan PNG.
+ */
+function crc32(buffer) {
+  let table = crc32.table;
+  if (!table) {
+    table = crc32.table = Array.from({ length: 256 }, (_, n) => {
+      let c = n;
+      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      return c >>> 0;
+    });
+  }
+  let crc = 0xffffffff;
+  for (const byte of buffer) crc = table[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, crc]);
+}
+
+function iconPng(size, { maskable = false } = {}) {
+  const bg = [0x1f, 0x3a, 0x5f];
+  const line = [0xff, 0xff, 0xff];
+  const dot = [0x7d, 0xe0, 0x8a];
+  const scale = maskable ? 0.78 : 0.92;
+  const offset = (1 - scale) / 2;
+  const points = [
+    [0.22, 0.70],
+    [0.43, 0.48],
+    [0.57, 0.62],
+    [0.78, 0.30],
+  ].map(([x, y]) => [offset + x * scale, offset + y * scale]);
+  const thickness = 0.045 * scale;
+  const distToSegment = (x, y, [ax, ay], [bx, by]) => {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(x - (ax + t * dx), y - (ay + t * dy));
+  };
+  const raw = Buffer.alloc(size * (1 + size * 3));
+  for (let row = 0; row < size; row += 1) {
+    const start = row * (1 + size * 3);
+    raw[start] = 0;
+    for (let col = 0; col < size; col += 1) {
+      const x = (col + 0.5) / size;
+      const y = (row + 0.5) / size;
+      let color = bg;
+      for (let i = 0; i < points.length - 1; i += 1) {
+        if (distToSegment(x, y, points[i], points[i + 1]) < thickness) color = line;
+      }
+      const [lx, ly] = points[points.length - 1];
+      if (Math.hypot(x - lx, y - ly) < thickness * 1.5) color = dot;
+      raw.set(color, start + 1 + col * 3);
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8; // bits por canal
+  ihdr[9] = 2; // RGB
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", deflateSync(raw)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+function pwaIcons() {
+  return {
+    name: "panel-pwa-icons",
+    apply: "build",
+    generateBundle() {
+      const icons = [
+        ["icons/icon-180.png", iconPng(180)],
+        ["icons/icon-192.png", iconPng(192)],
+        ["icons/icon-512.png", iconPng(512)],
+        ["icons/icon-maskable-512.png", iconPng(512, { maskable: true })],
+      ];
+      for (const [fileName, source] of icons) {
+        this.emitFile({ type: "asset", fileName, source });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: process.env.VITE_BASE || "/",
-  plugins: [react(), contentSecurityPolicyMeta()],
+  plugins: [react(), contentSecurityPolicyMeta(), pwaIcons()],
   // Momento en que se construyó esta versión: Ajustes → Actualizaciones lo muestra.
   define: {
     __PANEL_BUILT_AT__: JSON.stringify(new Date().toISOString()),

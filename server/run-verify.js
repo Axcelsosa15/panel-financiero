@@ -89,6 +89,7 @@ const SUITES = [
   "server/verify-hoy-resumen.js",
   "server/verify-simple-iphone.js",
   "server/verify-ritmo-snapshot.js",
+  "server/verify-ritmo-push.js",
 ];
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));

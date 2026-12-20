@@ -1,0 +1,138 @@
+/**
+ * Reglas de la notificación inteligente de ritmo: lógica pura, sin red.
+ * La usa la Edge Function `ritmo-push` y la prueba
+ * server/verify-ritmo-push.js. El contrato completo (anti-spam, silencio,
+ * prioridades) está en docs/notificaciones-ritmo.md.
+ */
+
+export const PRIORIDAD = ["mes-exceso", "umbral-100", "umbral-80", "manana-baja", "manana"];
+
+export const REGLAS_DEFECTO = {
+  manana: true,
+  "umbral-80": true,
+  "umbral-100": true,
+  "manana-baja": false,
+  "mes-exceso": true,
+};
+
+export function dinero(n) {
+  const valor = Math.abs(Number(n) || 0);
+  return (
+    "$" +
+    valor.toLocaleString("en-US", {
+      minimumFractionDigits: Number.isInteger(valor) ? 0 : 2,
+      maximumFractionDigits: 2,
+    })
+  );
+}
+
+/**
+ * Reglas que se disparan al pasar del snapshot anterior al nuevo (cruces).
+ * Cruzar = antes debajo del umbral y ahora encima; si ya estabas encima no
+ * se repite. Sin snapshot anterior no hay cruce que valga (primer guardado).
+ */
+export function reglasQueCruzan(antes, ahora) {
+  const reglas = [];
+  if (!antes || !ahora || ahora.estado === "sin-presupuesto") return reglas;
+  if (antes.fecha !== ahora.fecha) return reglas; // día nuevo: manda el reloj
+
+  const pctAntes = antes.hoy?.pctUsado ?? 0;
+  const pctAhora = ahora.hoy?.pctUsado ?? 0;
+
+  if (antes.mes.restante >= 0 && ahora.mes.restante < 0) {
+    reglas.push({
+      regla: "mes-exceso",
+      body: `El mes se pasó por ${dinero(ahora.excesoMes)}. Tu ritmo queda en $0 hasta que entre ingreso o ajustes límites.`,
+    });
+  } else if (pctAntes <= 100 && pctAhora > 100) {
+    const manana = ahora.manana?.presupuesto;
+    reglas.push({
+      regla: "umbral-100",
+      body:
+        manana == null
+          ? `Te pasaste hoy por ${dinero(-(ahora.hoy.queda ?? 0))}.`
+          : `Te pasaste hoy. Mañana tu día baja a ${dinero(manana)} para compensar.`,
+    });
+  } else if (pctAntes < 80 && pctAhora >= 80) {
+    reglas.push({
+      regla: "umbral-80",
+      body: `Llevas el ${pctAhora}% de tu día. Te quedan ${dinero(ahora.hoy.queda ?? 0)} para cerrar dentro de presupuesto.`,
+    });
+  }
+  return reglas;
+}
+
+/** Resumen de las 8:00 AM, si hay presupuesto y el snapshot es de hoy. */
+export function reglaManana(snapshot, fechaLocal) {
+  if (!snapshot || snapshot.estado === "sin-presupuesto") return null;
+  if (snapshot.fecha !== fechaLocal) return null;
+  if (snapshot.hoy?.queda == null) return null;
+  const dias = snapshot.mes.diasRestantes;
+  return {
+    regla: "manana",
+    body: `Hoy puedes gastar ${dinero(snapshot.hoy.queda)}. Te quedan ${dinero(snapshot.mes.restante)} del mes${dias ? ` (${dias} días)` : ""}.`,
+  };
+}
+
+/** Cierre 9:00 PM: mañana baja ≥ 20 % frente a lo que podías gastar hoy. */
+export function reglaCierre(snapshot, fechaLocal) {
+  if (!snapshot || snapshot.estado === "sin-presupuesto") return null;
+  if (snapshot.fecha !== fechaLocal) return null;
+  const hoy = snapshot.hoy?.presupuesto;
+  const manana = snapshot.manana?.presupuesto;
+  if (hoy == null || manana == null || hoy <= 0) return null;
+  if (manana >= hoy * 0.8) return null;
+  return {
+    regla: "manana-baja",
+    body: `Mañana tu día baja a ${dinero(manana)} (hoy era ${dinero(hoy)}) por lo gastado hoy.`,
+  };
+}
+
+/** Mes en exceso pendiente de avisar (para tras el silencio nocturno). */
+export function reglaMesExcesoPendiente(snapshot, fechaLocal) {
+  if (!snapshot || snapshot.fecha !== fechaLocal) return null;
+  if (!(snapshot.mes.restante < 0)) return null;
+  return {
+    regla: "mes-exceso",
+    body: `El mes se pasó por ${dinero(snapshot.excesoMes)}. Tu ritmo queda en $0 hasta que entre ingreso o ajustes límites.`,
+  };
+}
+
+/** Silencio 10:00 PM – 7:00 AM en la hora local de la suscripción. */
+export function enSilencio(horaLocal) {
+  return horaLocal >= 22 || horaLocal < 7;
+}
+
+/** Hora y fecha locales en una zona IANA, sin asumir la del servidor. */
+export function horaYFechaEnZona(zonaHoraria, ahora = new Date()) {
+  try {
+    const partes = new Intl.DateTimeFormat("en-CA", {
+      timeZone: zonaHoraria || "America/New_York",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(ahora);
+    const get = (tipo) => partes.find((parte) => parte.type === tipo)?.value;
+    return {
+      fecha: `${get("year")}-${get("month")}-${get("day")}`,
+      hora: Number(get("hour")) % 24,
+    };
+  } catch {
+    return { fecha: ahora.toISOString().slice(0, 10), hora: ahora.getUTCHours() };
+  }
+}
+
+/** Ordena candidatas por prioridad y corta al cupo que quede hoy. */
+export function ordenarPorPrioridad(candidatas, cupoRestante) {
+  return [...candidatas]
+    .sort((a, b) => PRIORIDAD.indexOf(a.regla) - PRIORIDAD.indexOf(b.regla))
+    .slice(0, Math.max(0, cupoRestante));
+}
+
+/** ¿La regla está encendida en esta suscripción? */
+export function reglaEncendida(reglas, regla) {
+  if (reglas && typeof reglas === "object" && regla in reglas) return Boolean(reglas[regla]);
+  return Boolean(REGLAS_DEFECTO[regla]);
+}

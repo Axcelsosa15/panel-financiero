@@ -720,3 +720,15 @@ export async function restoreCloudVersion(sourceRev) {
     running = false;
   }
 }
+
+/* ---------- para la tarjeta de notificaciones y widget ---------- */
+
+/** Cliente Supabase ya autenticado (o null si no hay proyecto conectado). */
+export async function clienteSupabase() {
+  return getClient();
+}
+
+/** Id de la persona con sesión en este aparato, o null. */
+export function usuarioActualId() {
+  return userId;
+}

@@ -1,0 +1,268 @@
+// Edge Function `ritmo-push`: envía la notificación inteligente de ritmo
+// por Web Push (VAPID). Reglas y anti-spam en ./reglas.js y en
+// docs/notificaciones-ritmo.md.
+//
+// Modos (POST JSON):
+//   { "modo": "cruces", "user_id": "..." }  — lo llama el panel tras guardar;
+//                                             evalúa 80 % / 100 % / mes-exceso.
+//   { "modo": "reloj" }                     — lo llama pg_cron cada hora con
+//                                             la service role key; resumen
+//                                             8 AM, cierre 9 PM y mes-exceso
+//                                             diferido tras el silencio.
+//   { "modo": "prueba", "user_id": "..." }  — botón «Enviar prueba» del panel.
+//
+// Autorización: la plataforma verifica el JWT (verify_jwt por defecto).
+// Aquí además se exige que el token sea del propio usuario o service role.
+//
+// Secretos (Supabase → Edge Functions → Secrets):
+//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (mailto:)
+// SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY los inyecta la plataforma.
+// La clave privada VAPID jamás va en el repo ni en el cliente.
+
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import webpush from "npm:web-push@3.6.7";
+import {
+  enSilencio,
+  horaYFechaEnZona,
+  ordenarPorPrioridad,
+  reglaCierre,
+  reglaEncendida,
+  reglaManana,
+  reglaMesExcesoPendiente,
+  reglasQueCruzan,
+} from "./reglas.js";
+
+type Suscripcion = {
+  id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  zona_horaria: string | null;
+  reglas: Record<string, boolean> | null;
+};
+
+const MAX_POR_DIA = 3;
+
+function supabaseAdmin() {
+  return createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+}
+
+/** Quién llama, según el JWT ya verificado por la plataforma. */
+function llamante(req: Request): { sub: string | null; role: string | null } {
+  const auth = req.headers.get("Authorization") || "";
+  const token = auth.replace(/^Bearer\s+/i, "");
+  try {
+    const payload = JSON.parse(
+      atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
+    );
+    return { sub: payload.sub ?? null, role: payload.role ?? null };
+  } catch {
+    return { sub: null, role: null };
+  }
+}
+
+function configurarVapid(): boolean {
+  const publica = Deno.env.get("VAPID_PUBLIC_KEY");
+  const privada = Deno.env.get("VAPID_PRIVATE_KEY");
+  const subject = Deno.env.get("VAPID_SUBJECT");
+  if (!publica || !privada || !subject) return false;
+  webpush.setVapidDetails(subject, publica, privada);
+  return true;
+}
+
+/** Envía a las suscripciones donde la regla está encendida. Borra las muertas. */
+async function enviar(
+  supabase: ReturnType<typeof supabaseAdmin>,
+  subs: Suscripcion[],
+  regla: string,
+  body: string,
+  fecha: string,
+): Promise<number> {
+  let enviadas = 0;
+  for (const sub of subs) {
+    if (!reglaEncendida(sub.reglas, regla)) continue;
+    try {
+      await webpush.sendNotification(
+        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        JSON.stringify({
+          title: "Panel · tu día",
+          body,
+          tag: `ritmo-${fecha}-${regla}`,
+          url: "./#hoy",
+          regla,
+        }),
+        { TTL: 60 * 60 * 6 },
+      );
+      enviadas += 1;
+    } catch (error) {
+      const status = (error as { statusCode?: number })?.statusCode;
+      if (status === 404 || status === 410) {
+        await supabase.from("push_subscriptions").delete().eq("id", sub.id);
+      }
+    }
+  }
+  return enviadas;
+}
+
+/**
+ * Evalúa candidatas para un usuario con anti-spam completo: silencio
+ * nocturno (mes-exceso se difiere, no se pierde), cupo de 3 al día y una
+ * vez por regla y día vía la clave primaria de notificaciones_enviadas.
+ */
+async function evaluar(
+  supabase: ReturnType<typeof supabaseAdmin>,
+  userId: string,
+  candidatas: { regla: string; body: string }[],
+  fecha: string,
+  horaLocal: number,
+): Promise<number> {
+  if (!candidatas.length) return 0;
+  const { data: subs } = await supabase
+    .from("push_subscriptions")
+    .select("id, endpoint, p256dh, auth, zona_horaria, reglas")
+    .eq("user_id", userId);
+  if (!subs?.length) return 0;
+
+  if (enSilencio(horaLocal)) {
+    // Todo se descarta salvo mes-exceso, que el reloj manda a las 7 AM
+    // (reglaMesExcesoPendiente); aquí no se registra nada.
+    return 0;
+  }
+
+  const { count } = await supabase
+    .from("notificaciones_enviadas")
+    .select("*", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("fecha", fecha);
+  const cupo = MAX_POR_DIA - (count ?? 0);
+  if (cupo <= 0) return 0;
+
+  let enviadas = 0;
+  for (const { regla, body } of ordenarPorPrioridad(candidatas, cupo)) {
+    // Sin ningún aparato con la regla encendida no se gasta el cupo ni se
+    // registra: si mañana la enciende, el aviso de mañana sí sale.
+    if (!subs.some((sub: Suscripcion) => reglaEncendida(sub.reglas, regla))) continue;
+    const { error } = await supabase
+      .from("notificaciones_enviadas")
+      .insert({ user_id: userId, regla, fecha });
+    if (error) continue; // ya se mandó hoy: no repetir
+    enviadas += await enviar(supabase, subs as Suscripcion[], regla, body, fecha);
+  }
+  return enviadas;
+}
+
+async function snapshotDe(
+  supabase: ReturnType<typeof supabaseAdmin>,
+  userId: string,
+) {
+  const { data } = await supabase
+    .from("ritmo_snapshot")
+    .select("snapshot, anterior")
+    .eq("user_id", userId)
+    .maybeSingle();
+  return data;
+}
+
+async function zonaDe(
+  supabase: ReturnType<typeof supabaseAdmin>,
+  userId: string,
+): Promise<string> {
+  const { data } = await supabase
+    .from("push_subscriptions")
+    .select("zona_horaria")
+    .eq("user_id", userId)
+    .limit(1)
+    .maybeSingle();
+  return data?.zona_horaria || "America/New_York";
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return new Response("solo POST", { status: 405 });
+  const { modo, user_id: userId } = await req.json().catch(() => ({}));
+  const quien = llamante(req);
+  const esServicio = quien.role === "service_role";
+
+  if (!configurarVapid()) {
+    return Response.json(
+      { error: "faltan-secretos-vapid", enviadas: 0 },
+      { status: 503 },
+    );
+  }
+  const supabase = supabaseAdmin();
+
+  if (modo === "cruces" || modo === "prueba") {
+    if (!userId || (!esServicio && quien.sub !== userId)) {
+      return Response.json({ error: "no-autorizado" }, { status: 403 });
+    }
+    if (modo === "prueba") {
+      const { data: subs } = await supabase
+        .from("push_subscriptions")
+        .select("id, endpoint, p256dh, auth, zona_horaria, reglas")
+        .eq("user_id", userId);
+      if (!subs?.length) return Response.json({ enviadas: 0, error: "sin-suscripcion" });
+      const { fecha } = horaYFechaEnZona(subs[0].zona_horaria || "America/New_York");
+      // La prueba ignora reglas y anti-spam: es un toque explícito del dueño.
+      let enviadas = 0;
+      for (const sub of subs as Suscripcion[]) {
+        try {
+          await webpush.sendNotification(
+            { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+            JSON.stringify({
+              title: "Panel · prueba",
+              body: "Así se verá tu aviso de ritmo. Todo funciona.",
+              tag: `ritmo-${fecha}-prueba`,
+              url: "./#hoy",
+              regla: "prueba",
+            }),
+          );
+          enviadas += 1;
+        } catch (error) {
+          const status = (error as { statusCode?: number })?.statusCode;
+          if (status === 404 || status === 410) {
+            await supabase.from("push_subscriptions").delete().eq("id", sub.id);
+          }
+        }
+      }
+      return Response.json({ enviadas });
+    }
+    const fila = await snapshotDe(supabase, userId);
+    if (!fila?.snapshot) return Response.json({ enviadas: 0 });
+    const zona = await zonaDe(supabase, userId);
+    const { fecha, hora } = horaYFechaEnZona(zona);
+    const candidatas = reglasQueCruzan(fila.anterior, fila.snapshot);
+    const enviadas = await evaluar(supabase, userId, candidatas, fecha, hora);
+    return Response.json({ enviadas });
+  }
+
+  if (modo === "reloj") {
+    if (!esServicio) return Response.json({ error: "no-autorizado" }, { status: 403 });
+    const { data: filas } = await supabase
+      .from("ritmo_snapshot")
+      .select("user_id, snapshot");
+    let enviadas = 0;
+    for (const fila of filas ?? []) {
+      const zona = await zonaDe(supabase, fila.user_id);
+      const { fecha, hora } = horaYFechaEnZona(zona);
+      const candidatas = [];
+      if (hora === 8) {
+        const manana = reglaManana(fila.snapshot, fecha);
+        if (manana) candidatas.push(manana);
+      }
+      if (hora === 21) {
+        const cierre = reglaCierre(fila.snapshot, fecha);
+        if (cierre) candidatas.push(cierre);
+      }
+      if (hora >= 7) {
+        const exceso = reglaMesExcesoPendiente(fila.snapshot, fecha);
+        if (exceso) candidatas.push(exceso);
+      }
+      enviadas += await evaluar(supabase, fila.user_id, candidatas, fecha, hora);
+    }
+    return Response.json({ enviadas });
+  }
+
+  return Response.json({ error: "modo-desconocido" }, { status: 400 });
+});
