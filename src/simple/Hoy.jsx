@@ -15,6 +15,7 @@ import {
   partirTopes,
   presupuestoRitmo,
   resumenMovimientosHoy,
+  senalesSinEco,
   textoContextoMes,
   textoTopesVacios,
 } from "./hoyResumen.js";
@@ -77,6 +78,11 @@ function Resumen({ state, save }) {
   // categoría de abajo son otra cosa y se quedan como están.
   const ritmo = presupuestoRitmo(summary, contextoMesHoy.dias);
   const destino = destinoProximo(nextItem);
+  // Sin eco: con el héroe a la vista, «Ritmo del presupuesto» repetía su
+  // cifra en «Necesita atención» y empujaba Movimientos fuera de la primera
+  // pantalla. Las alertas con acción propia se quedan.
+  const heroVisible = shown("mes") && summary.hasMonth && summary.budget > 0;
+  const senales = senalesSinEco(senalesHoy(state), heroVisible);
   const toggleWidget = (id) => setWidgets((current) => saveHoyWidgets(toggleHoyWidget(current, id)));
   const [year, month] = String(state.today).split("-").map(Number);
   const createMonth = async () => {
@@ -97,7 +103,7 @@ function Resumen({ state, save }) {
           lo que viene y el detalle por categoría. Editar widgets, al final:
           es una preferencia, no un dato. */}
       {shown("atencion") ? (
-        <Senales title="Necesita atención" signals={senalesHoy(state)} here="#/hoy" solo="alertas" />
+        <Senales title="Necesita atención" signals={senales} here="#/hoy" solo="alertas" />
       ) : null}
 
       {!shown("mes") ? null : summary.hasMonth && summary.budget <= 0 ? (
@@ -235,7 +241,7 @@ function Resumen({ state, save }) {
         </section>
       ) : null}
 
-      <Senales title="De otras pestañas" signals={senalesHoy(state)} here="#/hoy" solo="enOrden" />
+      <Senales title="De otras pestañas" signals={senales} here="#/hoy" solo="enOrden" />
 
       <WidgetsEditor prefs={widgets} onToggle={toggleWidget} />
     </div>
