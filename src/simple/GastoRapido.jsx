@@ -171,14 +171,6 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
 
   return (
     <form className="s-quick" onSubmit={submit} aria-label="Gasto rápido">
-      <div className="s-capture-modes" role="group" aria-label="Estado del movimiento">
-        <button type="button" className={planned ? "s-chip" : "s-chip is-on"} aria-pressed={!planned} onClick={() => { setPlanned(false); setDate(state.today); setTime(localTime()); }}>Realizado</button>
-        <button type="button" className={planned ? "s-chip is-on" : "s-chip"} aria-pressed={planned} onClick={() => { setPlanned(true); setTime(""); setShowDetails(true); }}>Previsto</button>
-      </div>
-      <div className="s-capture-modes" role="group" aria-label="Dirección del movimiento">
-        {[["variable", "Salida"], ["ingreso", "Entrada"], ["deuda", "Deuda"], ["ahorro", "Ahorro"]].map(([id, label]) => <button key={id} type="button" className={direction === id ? "s-chip is-on" : "s-chip"} aria-pressed={direction === id} onClick={() => { setDirection(id); setCategory(null); if (id === "deuda") setShowDetails(true); }}>{label}</button>)}
-      </div>
-
       <label className="s-amount" htmlFor="s-quick-amount">
         <span className="s-amount-label">
           Monto <span className="s-tag">Obligatorio</span>
@@ -201,24 +193,28 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         </span>
       </label>
 
-      {askMood ? (
-        <div className="s-field s-mood">
-          <span id="s-quick-mood">¿Cómo te sentías? <span className="s-muted">· Opcional</span></span>
-          <div className="s-chips" role="group" aria-labelledby="s-quick-mood">
-            {TXN_MOODS.map((id) => (
-              <button
-                type="button"
-                key={id}
-                className={mood === id ? "s-chip is-on" : "s-chip"}
-                aria-pressed={mood === id}
-                onClick={() => setMood(mood === id ? null : id)}
-              >
-                {TXN_MOOD_LABEL[id]}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      <div className="s-keypad" aria-hidden="true">
+        {KEYS.map((key) => (
+          <button type="button" tabIndex={-1} key={key} onClick={() => press(key)}>
+            {key === "⌫" ? (
+              /* Ícono y no el glifo ⌫: Safari lo pintaba blanco sobre fondo
+                 claro y la tecla de borrar no se veía. */
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20 5H9L2 12l7 7h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Z" />
+                <path d="m12 9 6 6M18 9l-6 6" />
+              </svg>
+            ) : key}
+          </button>
+        ))}
+      </div>
+
+      <div className="s-capture-modes" role="group" aria-label="Estado del movimiento">
+        <button type="button" className={planned ? "s-chip" : "s-chip is-on"} aria-pressed={!planned} onClick={() => { setPlanned(false); setDate(state.today); setTime(localTime()); }}>Realizado</button>
+        <button type="button" className={planned ? "s-chip is-on" : "s-chip"} aria-pressed={planned} onClick={() => { setPlanned(true); setTime(""); setShowDetails(true); }}>Previsto</button>
+      </div>
+      <div className="s-capture-modes" role="group" aria-label="Dirección del movimiento">
+        {[["variable", "Salida"], ["ingreso", "Entrada"], ["deuda", "Deuda"], ["ahorro", "Ahorro"]].map(([id, label]) => <button key={id} type="button" className={direction === id ? "s-chip is-on" : "s-chip"} aria-pressed={direction === id} onClick={() => { setDirection(id); setCategory(null); if (id === "deuda") setShowDetails(true); }}>{label}</button>)}
+      </div>
 
       <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} />
       <div className="s-capture-datetime">
@@ -268,27 +264,31 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
             </div>
           </div>
           {!planned ? <label className="s-field"><span>Método de pago</span><input value={method} onChange={(event) => setMethod(event.target.value)} placeholder="ACH, débito, tarjeta…" /></label> : null}
+      {askMood ? (
+        <div className="s-field s-mood">
+          <span id="s-quick-mood">¿Cómo te sentías? <span className="s-muted">· Opcional</span></span>
+          <div className="s-chips" role="group" aria-labelledby="s-quick-mood">
+            {TXN_MOODS.map((id) => (
+              <button
+                type="button"
+                key={id}
+                className={mood === id ? "s-chip is-on" : "s-chip"}
+                aria-pressed={mood === id}
+                onClick={() => setMood(mood === id ? null : id)}
+              >
+                {TXN_MOOD_LABEL[id]}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
         </div>
       ) : null}
 
       <p className="s-hint">
         {planned ? "Se guarda en Metas · Próximos. No cambia el saldo hasta confirmarlo." : "La cuenta y la hora se guardan con el movimiento. Puedes completar lo pendiente después."}
       </p>
-
-      <div className="s-keypad" aria-hidden="true">
-        {KEYS.map((key) => (
-          <button type="button" tabIndex={-1} key={key} onClick={() => press(key)}>
-            {key === "⌫" ? (
-              /* Ícono y no el glifo ⌫: Safari lo pintaba blanco sobre fondo
-                 claro y la tecla de borrar no se veía. */
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M20 5H9L2 12l7 7h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Z" />
-                <path d="m12 9 6 6M18 9l-6 6" />
-              </svg>
-            ) : key}
-          </button>
-        ))}
-      </div>
 
       {problem ? <p className="s-problem" role="alert">{problem}</p> : null}
       {message ? <p className="s-done" role="status">{message}</p> : null}

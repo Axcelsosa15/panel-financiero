@@ -77,6 +77,24 @@ assert.match(gastoRapido, /key === "⌫" \? \(/, "la tecla de borrar debe ser un
 assert.match(gastoRapido, /stroke="currentColor"/, "el ícono de borrar debe tomar el color de la tecla");
 ok("el teclado de Gasto rápido se lee antes y después de tocarlo");
 
+// --- La hoja reorganizada: monto y teclado juntos arriba -------------------
+const order = [
+  'className="s-amount"',
+  'className="s-keypad"',
+  'aria-label="Estado del movimiento"',
+  "<TxnAccountField",
+  'className="s-details-toggle"',
+  'className="s-primary s-wide"',
+].map((marker) => gastoRapido.indexOf(marker));
+assert.ok(order.every((pos) => pos >= 0), "falta una pieza de la hoja de Gasto rápido");
+assert.deepEqual([...order].sort((a, b) => a - b), order, "el orden debe ser monto, teclado, estado, cuenta, detalles y guardar");
+assert.ok(
+  gastoRapido.indexOf("¿Cómo te sentías?") > gastoRapido.indexOf("{showDetails ? ("),
+  "la emoción opcional vive dentro de «Añadir detalles», no entre el monto y la cuenta",
+);
+assert.match(rule(".s-quick > .s-primary"), /position:\s*sticky/, "guardar debe quedar pegado abajo de la hoja");
+ok("la hoja va monto → teclado → estado → cuenta → detalles → guardar pegado");
+
 // --- Inicio («Abriendo tu panel…») con marca y espera visible --------------
 const login = readFileSync(new URL("../src/sync/LoginPage.jsx", import.meta.url), "utf8");
 assert.match(login, /s-login-mark/, "la entrada debe mostrar la marca P. como la cabecera");
