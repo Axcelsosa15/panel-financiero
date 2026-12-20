@@ -145,6 +145,8 @@ export function upcomingBills(state, days = 45) {
       amount: num(row.remaining),
       days: row.days,
       overdue: row.days < 0,
+      // «Deuda» o «Gasto fijo»: Hoy enlaza cada uno a su pestaña.
+      type: row.type || null,
     }));
 }
 

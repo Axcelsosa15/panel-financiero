@@ -8,7 +8,16 @@ import { senalesHoy } from "./senales.js";
 import { CORTE_HORA, cierreDefault, cierreOpciones } from "./cierreDia.js";
 import { useDraftGuard } from "../draftGuard.js";
 import TopesWidget from "./TopesWidget";
-import { topesHoy } from "./topes.js";
+import { topesDe, topesHoy } from "./topes.js";
+import {
+  contextoMes,
+  destinoProximo,
+  partirTopes,
+  presupuestoRitmo,
+  resumenMovimientosHoy,
+  textoContextoMes,
+  textoTopesVacios,
+} from "./hoyResumen.js";
 import { HOY_WIDGETS, isWidgetShown, loadHoyWidgets, saveHoyWidgets, toggleHoyWidget } from "./hoyWidgets.js";
 import {
   activeLedger,
@@ -55,6 +64,19 @@ function Resumen({ state, save }) {
   const [widgets, setWidgets] = useState(() => loadHoyWidgets());
   const shown = (id) => isWidgetShown(widgets, id);
   const topes = topesHoy(state);
+  // Los topes con datos van en su tarjeta de siempre; los vacíos se juntan en
+  // una sola invitación al final, para que tres estados vacíos no empujen
+  // «Movimientos de hoy» fuera de la primera pantalla.
+  const periodos = ["dia", "semana", "mes"].filter((periodo) => shown(`tope-${periodo}`));
+  const topesPartidos = partirTopes(periodos, new Set(periodos.filter((periodo) => topesDe(topes, periodo).length)));
+  const hoyTotal = resumenMovimientosHoy(moves);
+  const contextoMesHoy = contextoMes(summary, state.today, state.activeMonth);
+  const contexto = textoContextoMes(contextoMesHoy);
+  // Presupuesto por día y por semana: el ritmo para llegar a fin de mes con
+  // lo que queda. Va en el héroe, en la primera pantalla; los topes por
+  // categoría de abajo son otra cosa y se quedan como están.
+  const ritmo = presupuestoRitmo(summary, contextoMesHoy.dias);
+  const destino = destinoProximo(nextItem);
   const toggleWidget = (id) => setWidgets((current) => saveHoyWidgets(toggleHoyWidget(current, id)));
   const [year, month] = String(state.today).split("-").map(Number);
   const createMonth = async () => {
@@ -71,9 +93,9 @@ function Resumen({ state, save }) {
 
   return (
     <div className="s-stack s-hoy-resumen">
-      <WidgetsEditor prefs={widgets} onToggle={toggleWidget} />
-
-      {/* Lo que pide atención va arriba y solo; lo que está en orden, plegado abajo. */}
+      {/* Orden de un vistazo: lo que pide atención, cuánto queda, lo de hoy,
+          lo que viene y el detalle por categoría. Editar widgets, al final:
+          es una preferencia, no un dato. */}
       {shown("atencion") ? (
         <Senales title="Necesita atención" signals={senalesHoy(state)} here="#/hoy" solo="alertas" />
       ) : null}
@@ -96,6 +118,24 @@ function Resumen({ state, save }) {
           <div className="s-bar" role="img" aria-label={`Usaste ${summary.usedPct}% del presupuesto`}>
             <span style={{ width: `${summary.usedPct}%` }} />
           </div>
+          {contexto ? <p className="s-hero-meta">{contexto}</p> : null}
+          {ritmo ? (
+            <div className="s-hero-ritmo">
+              <p className="s-hero-ritmo-cifra">
+                <span>Presupuesto por día</span>
+                <strong>{money(ritmo.porDia)}</strong>
+              </p>
+              <p className="s-hero-ritmo-cifra">
+                <span>Presupuesto por semana</span>
+                <strong>{money(ritmo.porSemana)}</strong>
+              </p>
+              <p className="s-hero-ritmo-nota">
+                {ritmo.exceso > 0
+                  ? "Ya te pasaste del mes: el ritmo para lo que queda es $0."
+                  : "Es el ritmo para llegar a fin de mes con lo que te queda."}
+              </p>
+            </div>
+          ) : null}
           <p className="s-hero-foot">
             {summary.over
               ? `Te pasaste por ${money(-summary.left)}.${worst ? ` Donde más: ${worst.name}, ${money(worst.spent - worst.limit)} por encima.` : ""}`
@@ -116,46 +156,59 @@ function Resumen({ state, save }) {
         </section>
       )}
 
-      {["dia", "semana", "mes"].map((periodo) => (shown(`tope-${periodo}`)
-        ? <TopesWidget key={periodo} periodo={periodo} rows={topes} today={state.today} />
-        : null))}
-
       <section className="s-card" aria-labelledby="s-today-title">
-        <header className="s-card-head">
+        <header className="s-card-head s-hoy-moves-head">
           <h2 id="s-today-title">Movimientos de hoy</h2>
-          {pending.length ? (
-            <a className="s-badge is-warn" href={hrefOf("/plan/pendientes")}>
-              {pending.length} sin categoría
-            </a>
-          ) : null}
+          <div className="s-hoy-moves-actions">
+            {pending.length ? (
+              <a className="s-badge is-warn" href={hrefOf("/plan/pendientes")}>
+                {pending.length} sin categoría
+              </a>
+            ) : null}
+            {moves.length ? (
+              <a className="s-ghost s-hoy-anotar" href={hrefOf("/hoy/anotar")}>+ Anotar</a>
+            ) : null}
+          </div>
         </header>
+        {moves.length ? (
+          <p className="s-muted s-hoy-moves-total">
+            {hoyTotal.count} {hoyTotal.count === 1 ? "movimiento" : "movimientos"}
+            {hoyTotal.salio > 0 ? ` · salieron ${money(hoyTotal.salio)}` : ""}
+            {hoyTotal.entro > 0 ? ` · entró ${money(hoyTotal.entro)}` : ""}
+          </p>
+        ) : null}
         {moves.length ? (
           <TxnEditList state={state} save={save} rows={moves} month={activeLedger(state)?.month} label="Movimientos de hoy" />
         ) : (
-          <p className="s-empty">Aún no anotas nada hoy. <a href={hrefOf("/hoy/anotar")}>Anotar un gasto →</a></p>
+          <div className="s-hoy-vacio">
+            <p>Aún no anotas nada hoy.</p>
+            <p className="s-muted">Anota el primer gasto y aquí verás el total del día.</p>
+            <a className="s-primary s-hoy-cta" href={hrefOf("/hoy/anotar")}>Anotar un gasto</a>
+          </div>
         )}
         <p className="s-actions-inline">
-          {pending.length ? (
-            <a className="s-link" href={hrefOf("/plan/pendientes")}>Revisar pendientes →</a>
-          ) : null}
           <a className="s-link" href={hrefOf("/plan/movimientos")}>Todos tus movimientos →</a>
         </p>
       </section>
 
-      <div className="s-grid-2">
+      <div className="s-grid-2 s-hoy-duo">
         <section className="s-card s-soft" aria-labelledby="s-next-title">
           <p className="s-eyebrow" id="s-next-title">Lo próximo</p>
           {nextItem ? (
             <>
               <p className="s-big">{nextItem.name}</p>
               <p className="s-muted">
-                {money(nextItem.amount)} · {whenText(nextItem.days, nextItem.date)}
+                {money(nextItem.amount)} · {whenText(nextItem.days, nextItem.date)} · {destino.tipo}
               </p>
             </>
           ) : (
             <p className="s-muted">Nada en los próximos 7 días.</p>
           )}
-          <a className="s-link" href={hrefOf("/metas")}>Ver Metas →</a>
+          {nextItem ? (
+            <a className="s-link" href={hrefOf(destino.href)}>{destino.label}</a>
+          ) : (
+            <a className="s-link" href={hrefOf("/metas")}>Ver lo que viene →</a>
+          )}
         </section>
         <section className="s-card s-soft" aria-labelledby="s-close-title">
           <p className="s-eyebrow" id="s-close-title">Cierre del día</p>
@@ -168,7 +221,23 @@ function Resumen({ state, save }) {
         </section>
       </div>
 
+      {topesPartidos.conDatos.map((periodo) => (
+        <TopesWidget key={periodo} periodo={periodo} rows={topes} today={state.today} />
+      ))}
+
+      {topesPartidos.vacios.length ? (
+        <section className="s-card s-soft s-topes-vacios" aria-labelledby="s-topes-vacios-title">
+          <h2 id="s-topes-vacios-title">Topes por categoría</h2>
+          <p className="s-muted">
+            {textoTopesVacios(topesPartidos.vacios)} Aquí verías cuánto te queda por categoría.
+          </p>
+          <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner topes →</a>
+        </section>
+      ) : null}
+
       <Senales title="De otras pestañas" signals={senalesHoy(state)} here="#/hoy" solo="enOrden" />
+
+      <WidgetsEditor prefs={widgets} onToggle={toggleWidget} />
     </div>
   );
 }
@@ -236,8 +305,8 @@ function WidgetsEditor({ prefs, onToggle }) {
 /** Lo primero que viene en 7 días: un gasto planeado o un pago de deuda. */
 function nextThing(state) {
   const items = [
-    ...(state.plans?.dated || []).map((plan) => ({ name: plan.name, amount: plan.missing ?? plan.amount, date: plan.dueDate, days: plan.days })),
-    ...upcomingBills(state, 7),
+    ...(state.plans?.dated || []).map((plan) => ({ name: plan.name, amount: plan.missing ?? plan.amount, date: plan.dueDate, days: plan.days, origen: "plan" })),
+    ...upcomingBills(state, 7).map((bill) => ({ ...bill, origen: bill.type === "Deuda" ? "deuda" : "fijo" })),
   ].filter((item) => item.days != null && item.days <= 7);
   items.sort((a, b) => a.days - b.days);
   return items[0] || null;
