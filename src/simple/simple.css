@@ -1914,6 +1914,60 @@
 .s-topes-inputs .s-inline-input span { color: var(--s-muted); font-size: 0.85rem; }
 .s-topes-inputs .s-inline-input input { width: 84px !important; }
 
+/* ---------- Hoy · Mi día: de un vistazo ----------
+   La cifra manda, lo de hoy va antes que el detalle por categoría y lo vacío
+   no ocupa pantalla: los topes sin datos se juntan en una invitación y
+   «Editar widgets» cierra la página en vez de abrirla. */
+.s-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--s-lime);
+  font-variant-numeric: tabular-nums;
+}
+.s-hero.is-over .s-hero-meta { color: #f3c1bb; }
+.s-hoy-moves-head { flex-wrap: nowrap; }
+.s-hoy-moves-head h2 { min-width: 0; }
+.s-hoy-moves-total { margin-top: -6px; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.s-hoy-moves-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.s-hoy-moves-actions .s-badge { min-height: 40px; padding: 6px 12px; }
+.s-hoy-anotar {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.s-hoy-vacio { display: grid; gap: 6px; justify-items: start; padding: 4px 0; }
+.s-hoy-cta {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 6px;
+  text-decoration: none;
+}
+.s-topes-vacios { gap: 6px; }
+.s-topes-vacios .s-link { justify-self: start; }
+/* «Necesita atención» en el teléfono: la nota «Se cambia en su pestaña»
+   empujaba el título a dos líneas; la flecha de cada fila ya lo dice. */
+@media (max-width: 760px) {
+  .s-hoy-resumen .s-senales.is-alerta .s-card-head .s-muted { display: none; }
+}
+.s-hoy-resumen .s-widgets { align-items: center; }
+/* Lo próximo y el cierre, lado a lado también en el teléfono: son dos datos
+   cortos y apilados empujaban el resto una pantalla más abajo. */
+@media (max-width: 760px) {
+  .s-hoy-duo { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .s-hoy-duo .s-card { padding: 16px; gap: 8px; }
+  .s-hoy-duo .s-big { font-size: 1.3rem; overflow-wrap: anywhere; }
+  .s-hoy-duo .s-muted { font-size: 0.92rem; }
+  .s-hoy-duo .s-week { gap: 3px; }
+  .s-hoy-duo .s-day-dot { width: 16px; height: 16px; }
+  .s-hoy-duo .s-link { font-size: 0.95rem; }
+}
+
 /* Calidad en el teléfono: menos movimiento si el sistema lo pide. */
 @media (prefers-reduced-motion: reduce) {
   .simple *,
