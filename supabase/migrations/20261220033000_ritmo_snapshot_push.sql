@@ -43,6 +43,9 @@ create table if not exists public.push_subscriptions (
   zona_horaria text,
   aparato text,
   reglas jsonb not null default '{}'::jsonb,
+  -- Clave pública VAPID con la que se creó la suscripción (es pública por
+  -- diseño): así otro aparato la lee de aquí sin variables de build.
+  vapid_public_key text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

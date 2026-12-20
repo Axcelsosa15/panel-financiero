@@ -83,18 +83,14 @@ supabase functions deploy ritmo-push
 
 (`SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` los inyecta la plataforma.)
 
-### 3. Clave pública en el build del panel
+### 3. Clave pública en el panel
 
-La clave pública VAPID entra al panel como `VITE_VAPID_PUBLIC_KEY`:
-
-- **GitHub Pages**: agregarla como variable del repo
-  (Settings → Secrets and variables → Actions → Variables, nombre
-  `VITE_VAPID_PUBLIC_KEY`) — el workflow `pages.yml` ya la lee de ahí.
-- **Vercel**: Project → Settings → Environment Variables, mismo nombre,
-  y redeploy.
-
-Sin esta clave, la tarjeta de Más dice exactamente que falta configurarla
-y no pide permiso de notificaciones.
+La clave pública VAPID se pega una vez en el panel: Más →
+Notificaciones y widget → «Clave pública VAPID». Queda guardada en este
+aparato y en tu suscripción, así que tus otros aparatos la leen de ahí.
+(Opcionalmente también puede venir del build como `VITE_VAPID_PUBLIC_KEY`;
+si está, manda esa.) Sin clave, la tarjeta dice exactamente que falta y
+no pide permiso de notificaciones.
 
 ### 4. Reloj para el resumen de mañana (y cierre)
 
