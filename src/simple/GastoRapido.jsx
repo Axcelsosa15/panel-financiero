@@ -278,7 +278,14 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       <div className="s-keypad" aria-hidden="true">
         {KEYS.map((key) => (
           <button type="button" tabIndex={-1} key={key} onClick={() => press(key)}>
-            {key}
+            {key === "⌫" ? (
+              /* Ícono y no el glifo ⌫: Safari lo pintaba blanco sobre fondo
+                 claro y la tecla de borrar no se veía. */
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20 5H9L2 12l7 7h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Z" />
+                <path d="m12 9 6 6M18 9l-6 6" />
+              </svg>
+            ) : key}
           </button>
         ))}
       </div>
