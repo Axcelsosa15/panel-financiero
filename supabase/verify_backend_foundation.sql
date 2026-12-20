@@ -400,5 +400,7 @@ begin
   if exists (select 1 from public.panel_data_issues where code='possible_duplicate') then raise exception 'different names flagged'; end if;
 end $$;
 rollback;
+-- Tablas de ritmo/push (migración 20261220033000): RLS y token del widget.
+\ir verify_ritmo.sql
 select 'PASS: cloud CAS, legacy compatibility, validation, RLS, restore, projections, quality, retention, duplicate exclusions, reviewed pairs, duplicate rule like the app' as result;
 

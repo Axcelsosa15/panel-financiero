@@ -12,6 +12,7 @@
 | 20261219023130 | panel_duplicates_like_app | aplicada |
 | 20261219030000 | panel_revisions_daily_retention | aplicada (por la integración de GitHub al unir #168) |
 | 20261219034854 | panel_revisions_daily_retention | aplicada (repetición idempotente de la anterior) |
+| 20261220033000 | ritmo_snapshot_push | se aplica al unir el PR que la agrega (tablas de ritmo/push, aditiva) |
 
 Para un proyecto nuevo, aplicar las migraciones en orden usando la herramienta oficial de migraciones de Supabase; no usar solo `schema.sql`, que conserva el bootstrap anterior para compatibilidad.
 
