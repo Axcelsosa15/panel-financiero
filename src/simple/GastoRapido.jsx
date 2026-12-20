@@ -9,6 +9,7 @@ import { hrefOf } from "./routes.js";
 import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
 import { useDraftGuard } from "../draftGuard.js";
+import { cuentaDeCategoria } from "./topes.js";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 
@@ -255,7 +256,15 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
                     key={`${option.group}:${option.name}`}
                     className={active ? "s-chip is-on" : "s-chip"}
                     aria-pressed={active}
-                    onClick={() => setCategory(active ? null : option)}
+                    onClick={() => {
+                      setCategory(active ? null : option);
+                      // Categoría conectada a una cuenta en Presupuesto:
+                      // esa cuenta queda elegida sola (si no pusiste otra).
+                      if (!active && !account.accountId && !account.newAccount) {
+                        const cuentaId = cuentaDeCategoria(state, option.group, option.name);
+                        if (cuentaId != null) setAccount({ accountId: String(cuentaId), newAccount: null });
+                      }
+                    }}
                   >
                     {option.name}
                   </button>

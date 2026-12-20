@@ -105,6 +105,7 @@ export function topesHoy(state, today = state?.today) {
     const row = rows.get(k) || { categoria: tope.categoria, seccion: tope.seccion, dia: null, semana: null, mes: null };
     row.topeDia = tope.dia;
     row.topeSemana = tope.semana;
+    row.cuentaId = tope.cuentaId ?? null;
     rows.set(k, row);
   }
 
@@ -153,8 +154,48 @@ export function topesConCambios(actuales, cambios) {
     const next = { ...prev };
     if ("dia" in change) next.dia = change.dia === "" ? null : change.dia;
     if ("semana" in change) next.semana = change.semana === "" ? null : change.semana;
-    if (next.dia == null && next.semana == null) map.delete(k);
+    if ("cuentaId" in change) next.cuentaId = change.cuentaId === "" || change.cuentaId == null ? null : Number(change.cuentaId);
+    if (next.dia == null && next.semana == null && next.cuentaId == null) map.delete(k);
     else map.set(k, next);
   }
   return [...map.values()];
+}
+
+/** Cuenta conectada a una categoría del presupuesto, o null. */
+export function cuentaDeCategoria(state, seccion, categoria) {
+  const row = topesGuardados(state).find(
+    (tope) => tope.seccion === seccion && key(tope.categoria) === key(categoria),
+  );
+  return row?.cuentaId ?? null;
+}
+
+/**
+ * Presupuesto agrupado por la cuenta de donde sale: cuánto del límite del
+ * mes le toca a cada cuenta y si su saldo alcanza. Las categorías sin
+ * cuenta van en una fila «Sin cuenta» al final.
+ */
+export function presupuestoPorCuenta(state) {
+  const accounts = state?.accounts?.rows || [];
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  const groups = new Map();
+  for (const bar of categoryBars(state)) {
+    const cuentaId = cuentaDeCategoria(state, bar.group, bar.name);
+    const account = cuentaId != null ? byId.get(cuentaId) : null;
+    const k = account ? `cuenta:${account.id}` : "sin-cuenta";
+    const row = groups.get(k) || {
+      cuentaId: account?.id ?? null,
+      nombre: account?.name || "Sin cuenta",
+      saldo: account ? cents(account.balance) : null,
+      limite: 0,
+      gastado: 0,
+      categorias: [],
+    };
+    row.limite = cents(row.limite + bar.limit);
+    row.gastado = cents(row.gastado + bar.spent);
+    row.categorias.push(bar.name);
+    groups.set(k, row);
+  }
+  return [...groups.values()]
+    .map((row) => ({ ...row, queda: cents(row.limite - row.gastado), alcanza: row.saldo == null ? null : row.saldo >= row.limite - row.gastado }))
+    .sort((a, b) => (a.cuentaId == null) - (b.cuentaId == null) || b.limite - a.limite);
 }

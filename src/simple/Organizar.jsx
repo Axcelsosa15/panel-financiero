@@ -6,7 +6,7 @@ import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { hrefOf } from "./routes.js";
 import Senales from "./Senales";
 import { senalesPresupuesto } from "./senales.js";
-import { topesConCambios, topesGuardados } from "./topes.js";
+import { presupuestoPorCuenta, topesConCambios, topesGuardados } from "./topes.js";
 import TxnEditList from "./TxnEdit";
 import {
   activeLedger,
@@ -262,6 +262,11 @@ function Presupuesto({ state, save }) {
   const savedCap = (bar) => saved.find((row) => `${row.seccion}:${row.categoria.toLocaleLowerCase("es")}` === capKey(bar)) || null;
   const capValue = (bar, field) => caps[bar.id]?.[field] ?? (savedCap(bar)?.[field] ?? "");
   const setCap = (bar, field, value) => setCaps((current) => ({ ...current, [bar.id]: { ...current[bar.id], [field]: value.replace(/[^0-9.,]/g, "").replace(",", ".") } }));
+  const accounts = state.accounts?.rows || [];
+  const cuentaValue = (bar) => caps[bar.id]?.cuentaId ?? (savedCap(bar)?.cuentaId ?? "");
+  const setCuenta = (bar, value) => setCaps((current) => ({ ...current, [bar.id]: { ...current[bar.id], cuentaId: value } }));
+  const cuentaNombre = (bar) => accounts.find((a) => a.id === savedCap(bar)?.cuentaId)?.name || null;
+  const porCuenta = presupuestoPorCuenta(state);
   const [newLine, setNewLine] = useState({ category: "", amount: "" });
   const lineNames = new Set(bars.map((bar) => `${bar.group}:${bar.name}`));
   const free = expenseCategories(state).filter((option) => !lineNames.has(`${option.group}:${option.name}`));
@@ -364,10 +369,17 @@ function Presupuesto({ state, save }) {
                       <span>Semana</span>
                       $<input inputMode="decimal" placeholder="—" aria-label={`Tope de semana de ${bar.name}`} value={capValue(bar, "semana")} onChange={(event) => setCap(bar, "semana", event.target.value)} />
                     </label>
+                    <label className="s-inline-input">
+                      <span>Sale de</span>
+                      <select aria-label={`Cuenta de donde sale ${bar.name}`} value={cuentaValue(bar)} onChange={(event) => setCuenta(bar, event.target.value)}>
+                        <option value="">Sin cuenta</option>
+                        {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                      </select>
+                    </label>
                   </span>
                 ) : savedCap(bar) ? (
                   <small className="s-muted">
-                    {[savedCap(bar).dia != null ? `Día ${money(savedCap(bar).dia)}` : null, savedCap(bar).semana != null ? `Semana ${money(savedCap(bar).semana)}` : null].filter(Boolean).join(" · ")}
+                    {[savedCap(bar).dia != null ? `Día ${money(savedCap(bar).dia)}` : null, savedCap(bar).semana != null ? `Semana ${money(savedCap(bar).semana)}` : null, cuentaNombre(bar) ? `Sale de ${cuentaNombre(bar)}` : null].filter(Boolean).join(" · ")}
                   </small>
                 ) : null}
               </li>
@@ -390,6 +402,34 @@ function Presupuesto({ state, save }) {
         ) : null}
         <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas están en <a href={hrefOf("/plan/presupuesto/completo")}>Límites por semana</a>.</p>
       </section>
+      {porCuenta.some((row) => row.cuentaId != null) ? (
+        <section className="s-card" aria-labelledby="s-por-cuenta-title">
+          <header className="s-card-head">
+            <h2 id="s-por-cuenta-title">Presupuesto por cuenta</h2>
+            <span className="s-muted">De dónde sale cada parte</span>
+          </header>
+          <ul className="s-list">
+            {porCuenta.map((row) => (
+              <li key={row.cuentaId ?? "sin-cuenta"}>
+                <span className="s-list-main">
+                  <strong>{row.nombre}</strong>
+                  <small>{row.categorias.join(", ")}</small>
+                </span>
+                <span className="s-list-side">
+                  <strong>{money(row.queda)} <span className="s-muted">de {money(row.limite)}</span></strong>
+                  {row.saldo != null ? (
+                    <small className={row.alcanza ? "s-muted" : "s-problem-text"}>
+                      Saldo {money(row.saldo)}{row.alcanza ? "" : " · no alcanza"}
+                    </small>
+                  ) : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <p className="s-hint">En «Editar límites» puedes conectar cada categoría a la cuenta de donde saldrá el dinero.</p>
+      )}
     </div>
   );
 }

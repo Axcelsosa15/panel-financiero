@@ -124,4 +124,10 @@ assert.ok(!/font-size:\s*0\.72rem/.test(css), "ningún texto del modo simple por
 assert.match(css, /\.day-clock-left \{ font-size: 0\.8rem/, "la cuenta regresiva del cierre debe leerse (0.8rem)");
 ok("sin letra por debajo de 0.78rem en el modo simple");
 
+// --- Cuarta ronda: casillas y campos del marco ------------------------------
+assert.match(css, /\.simple input\[type="checkbox"\] \{[^}]*width:\s*20px/, "las casillas deben poder tocarse (20px)");
+assert.match(css, /\.simple \.s-legacy \.pw-jump \{ min-height:\s*42px/, "«Ir a panel…» debe poder tocarse (42px)");
+assert.match(css, /conexiones-search input \{ min-height:\s*44px/, "buscar atajo debe poder tocarse (44px)");
+ok("casillas y campos del marco con tamaño de dedo");
+
 console.log("\n✓ verify-simple-iphone en verde.");
