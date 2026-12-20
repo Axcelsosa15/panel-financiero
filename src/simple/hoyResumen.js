@@ -131,3 +131,85 @@ export function destinoProximo(item) {
   if (item?.origen === "fijo") return { href: "/plan/pagos-fijos", label: "Ver pagos fijos →", tipo: "gasto fijo" };
   return { href: "/metas", label: "Ver Metas →", tipo: "gasto planeado" };
 }
+
+/**
+ * Estado del ritmo de hoy: cuánto llevas gastado hoy contra tu presupuesto
+ * del día (el ritmo del héroe) y cuánto te queda para hoy. Tres estados con
+ * color propio en la pantalla, siempre con texto: vas bien (<80% del día),
+ * apretado (80–100%) y pasado (>100% o mes ya pasado). Sin ritmo (sin
+ * límites o mirando otro mes) devuelve null: no se inventa un estado.
+ */
+export function estadoRitmoHoy(ritmo, salioHoy) {
+  if (!ritmo) return null;
+  const salio = cents(salioHoy);
+  if (ritmo.exceso > 0 || ritmo.porDia <= 0) {
+    return { nivel: "pasado", etiqueta: "Pasado este mes", salio, quedaHoy: 0, pct: 100 };
+  }
+  const pct = Math.round((salio / ritmo.porDia) * 100);
+  const nivel = salio > ritmo.porDia ? "pasado" : pct >= 80 ? "apretado" : "bien";
+  const etiqueta = nivel === "bien" ? "Vas bien hoy" : nivel === "apretado" ? "Apretado hoy" : "Pasado hoy";
+  return { nivel, etiqueta, salio, quedaHoy: cents(ritmo.porDia - salio), pct };
+}
+
+/** Atención ordenada por urgencia: primero lo grave (warn), luego aviso. */
+export function ordenarAtencion(signals) {
+  const peso = { warn: 0, caution: 1, ok: 2 };
+  return [...(Array.isArray(signals) ? signals : [])]
+    .sort((a, b) => (peso[a?.level] ?? 2) - (peso[b?.level] ?? 2));
+}
+
+/**
+ * Urgencia de «Lo próximo» según los días que faltan, con color y texto:
+ * vencido y hoy piden acción ya; mañana y en 2–3 días, ojo; el resto, en
+ * orden. El color nunca va solo: la etiqueta dice cuándo.
+ */
+export function urgenciaProximo(days) {
+  const d = Number(days);
+  if (!Number.isFinite(d)) return { nivel: "ok", etiqueta: "Sin fecha" };
+  if (d < 0) return { nivel: "warn", etiqueta: "Vencido" };
+  if (d === 0) return { nivel: "warn", etiqueta: "Hoy" };
+  if (d === 1) return { nivel: "caution", etiqueta: "Mañana" };
+  if (d <= 3) return { nivel: "caution", etiqueta: `En ${d} días` };
+  return { nivel: "ok", etiqueta: `En ${d} días` };
+}
+
+/**
+ * La categoría de topes más cerca de su límite (o pasada), para destacarla
+ * en vez de listar todo igual. Con menos de dos categorías no hay nada que
+ * destacar: devuelve null.
+ */
+export function topeDestacado(list, periodo) {
+  const rows = (Array.isArray(list) ? list : []).filter((row) => row?.[periodo]);
+  if (rows.length < 2) return null;
+  const mejor = [...rows].sort((a, b) => {
+    const ma = a[periodo];
+    const mb = b[periodo];
+    if (Boolean(ma.over) !== Boolean(mb.over)) return ma.over ? -1 : 1;
+    return num(mb.pct) - num(ma.pct);
+  })[0];
+  return mejor ? `${mejor.seccion}:${mejor.categoria}` : null;
+}
+
+/**
+ * Color por categoría, estable por nombre: la misma categoría siempre lleva
+ * el mismo punto en movimientos y topes. Paleta terrosa dentro de la
+ * identidad crema/verde/lima; el punto acompaña al nombre, nunca lo sustituye.
+ */
+export const COLORES_CATEGORIA = Object.freeze([
+  "#b3543f", // terracota
+  "#1f6f6b", // teal
+  "#9a5a0b", // mostaza oscuro
+  "#46618c", // azul pizarra
+  "#7a4a6e", // ciruela
+  "#5c7a2e", // oliva
+  "#a34a6b", // rosa arcilla
+  "#6b5436", // marrón
+]);
+
+export function colorCategoria(nombre) {
+  const texto = String(nombre || "").trim().toLocaleLowerCase("es");
+  if (!texto) return COLORES_CATEGORIA[0];
+  let hash = 0;
+  for (const ch of texto) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  return COLORES_CATEGORIA[hash % COLORES_CATEGORIA.length];
+}

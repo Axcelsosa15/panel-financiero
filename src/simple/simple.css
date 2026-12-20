@@ -2021,11 +2021,101 @@
 .simple .s-list-side { display: grid; justify-items: end; gap: 2px; text-align: right; }
 .simple .s-topes-inputs select { min-height: 40px; }
 
-/* Notificaciones y widget (Más): reglas con toque cómodo y bloque del token. */
-.s-notif-reglas { border: 1px solid var(--s-border, #e3e6ee); border-radius: 14px; padding: 10px 12px; display: grid; gap: 4px; margin: 0; }
-.s-notif-reglas legend { font-size: 0.88rem; font-weight: 600; color: var(--s-muted); padding: 0 4px; }
-.s-notif-regla { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
-.s-notif-regla input { width: 22px; height: 22px; flex: 0 0 auto; }
-.s-notif-widget { border-top: 1px solid var(--s-border, #e3e6ee); margin-top: 14px; padding-top: 12px; display: grid; gap: 8px; }
-.s-notif-widget h3 { margin: 0; font-size: 1rem; }
-.s-notif-widget textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 0.8rem; }
+/* ---------- Hoy con color e inteligencia (20 dic 2026) ----------
+   Paleta con sistema dentro de la identidad crema/verde/lima: cada widget
+   lleva su acento, el estado del ritmo tiene color propio (bien lima,
+   apretado ámbar, pasado rojo suave) y cada categoría su punto estable.
+   El color nunca va solo: siempre acompaña texto. */
+.simple {
+  --s-teal: #1f6f6b;
+  --s-plum: #7a4a6e;
+  --s-clay: #a34a34;
+  --s-amber: #f2c14e;
+  --s-rose: #f08a80;
+}
+.s-widget { border-top: 3px solid var(--s-line); }
+.s-widget-movimientos { border-top-color: var(--s-teal); }
+.s-widget-movimientos h2 { color: var(--s-teal); }
+.s-widget-proximo { border-top-color: var(--s-warn); }
+.s-widget-proximo .s-eyebrow { color: var(--s-warn); }
+.s-widget-cierre { border-top-color: var(--s-plum); }
+.s-widget-cierre .s-eyebrow { color: var(--s-plum); }
+.s-widget-topes { border-top-color: #5c7a2e; }
+.s-widget-topes h2 { color: #4a6423; }
+
+/* Estado del ritmo de hoy en el héroe: chip con punto de estado y texto. */
+.s-hero-estado {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  padding: 8px 12px;
+  justify-self: start;
+  max-width: 100%;
+}
+.s-estado-dot { flex: none; width: 10px; height: 10px; margin-top: 7px; border-radius: 50%; background: var(--s-lime); }
+.s-hero-estado.is-apretado .s-estado-dot { background: var(--s-amber); }
+.s-hero-estado.is-pasado .s-estado-dot { background: var(--s-rose); }
+.s-hero.is-ritmo-apretado .s-bar span { background: var(--s-amber); }
+.s-hero.is-ritmo-pasado .s-bar span,
+.s-hero.is-over .s-bar span { background: var(--s-rose); }
+
+/* Progreso de hoy contra el presupuesto del día, en Movimientos. */
+.s-hoy-progreso span { background: var(--s-teal); }
+.s-hoy-progreso.is-apretado span { background: #d99a16; }
+.s-hoy-progreso.is-pasado span { background: var(--s-bad); }
+
+/* Punto de categoría: mismo color en movimientos y topes. */
+.s-cat-dot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 8px;
+  vertical-align: baseline;
+}
+.s-bars-head strong .s-cat-dot { margin-right: 7px; }
+
+/* Topes: barra por nivel y la categoría destacada con su insignia. */
+.s-bars .s-bar.is-bien span { background: #5c7a2e; }
+.s-bars .s-bar.is-apretado span { background: #d99a16; }
+.s-bars .s-bar.is-pasado span { background: var(--s-bad); }
+.s-bars > li.is-destacado {
+  background: #fafbf7;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.s-tope-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  vertical-align: middle;
+  background: var(--s-warn-bg);
+  color: var(--s-warn);
+}
+.s-tope-badge.is-pasado { background: var(--s-bad-bg); color: var(--s-bad); }
+.s-tope-badge.is-bien { background: var(--s-good-bg); color: var(--s-good); }
+
+/* Urgencia de lo próximo: chip con texto, color según cercanía. */
+.s-urgencia {
+  justify-self: start;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: var(--s-good-bg);
+  color: var(--s-good);
+}
+.s-urgencia.is-caution { background: var(--s-warn-bg); color: var(--s-warn); }
+.s-urgencia.is-warn { background: var(--s-bad-bg); color: var(--s-bad); }
+
+/* Atención: el valor también habla por nivel, no solo el punto. */
+.s-senal.is-caution .s-senal-value { color: var(--s-warn); }

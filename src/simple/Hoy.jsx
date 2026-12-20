@@ -10,13 +10,17 @@ import { useDraftGuard } from "../draftGuard.js";
 import TopesWidget from "./TopesWidget";
 import { topesDe, topesHoy } from "./topes.js";
 import {
+  colorCategoria,
   contextoMes,
   destinoProximo,
+  estadoRitmoHoy,
+  ordenarAtencion,
   partirTopes,
   presupuestoRitmo,
   resumenMovimientosHoy,
   senalesSinEco,
   textoContextoMes,
+  urgenciaProximo,
   textoTopesVacios,
 } from "./hoyResumen.js";
 import { HOY_WIDGETS, isWidgetShown, loadHoyWidgets, saveHoyWidgets, toggleHoyWidget } from "./hoyWidgets.js";
@@ -82,7 +86,11 @@ function Resumen({ state, save }) {
   // cifra en «Necesita atención» y empujaba Movimientos fuera de la primera
   // pantalla. Las alertas con acción propia se quedan.
   const heroVisible = shown("mes") && summary.hasMonth && summary.budget > 0;
-  const senales = senalesSinEco(senalesHoy(state), heroVisible);
+  const senales = ordenarAtencion(senalesSinEco(senalesHoy(state), heroVisible));
+  // Estado del ritmo de hoy: el héroe y Movimientos reaccionan a cuánto
+  // llevas hoy contra tu presupuesto del día, con color y texto.
+  const estadoHoy = estadoRitmoHoy(ritmo, hoyTotal.salio);
+  const urgencia = nextItem ? urgenciaProximo(nextItem.days) : null;
   const toggleWidget = (id) => setWidgets((current) => saveHoyWidgets(toggleHoyWidget(current, id)));
   const [year, month] = String(state.today).split("-").map(Number);
   const createMonth = async () => {
@@ -116,7 +124,7 @@ function Resumen({ state, save }) {
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner mis límites →</a>
         </section>
       ) : summary.hasMonth ? (
-        <section className={summary.over ? "s-hero is-over" : "s-hero"} aria-labelledby="s-left-title">
+        <section className={`s-hero${summary.over ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title">
           <p className="s-eyebrow" id="s-left-title">Te queda este mes</p>
           <p className="s-hero-number">
             {money(summary.left)} <span>de {money(summary.budget)}</span>
@@ -125,6 +133,17 @@ function Resumen({ state, save }) {
             <span style={{ width: `${summary.usedPct}%` }} />
           </div>
           {contexto ? <p className="s-hero-meta">{contexto}</p> : null}
+          {estadoHoy ? (
+            <p className={`s-hero-estado is-${estadoHoy.nivel}`}>
+              <span className="s-estado-dot" aria-hidden="true" />
+              <span>{estadoHoy.etiqueta} · llevas {money(estadoHoy.salio)} de {money(ritmo.porDia)}
+              {estadoHoy.nivel === "pasado" && ritmo.exceso <= 0
+                ? ` · ${money(-estadoHoy.quedaHoy)} sobre tu día`
+                : estadoHoy.nivel !== "pasado"
+                  ? ` · te quedan ${money(estadoHoy.quedaHoy)} para hoy`
+                  : ""}</span>
+            </p>
+          ) : null}
           {ritmo ? (
             <div className="s-hero-ritmo">
               <p className="s-hero-ritmo-cifra">
@@ -162,7 +181,7 @@ function Resumen({ state, save }) {
         </section>
       )}
 
-      <section className="s-card" aria-labelledby="s-today-title">
+      <section className="s-card s-widget s-widget-movimientos" aria-labelledby="s-today-title">
         <header className="s-card-head s-hoy-moves-head">
           <h2 id="s-today-title">Movimientos de hoy</h2>
           <div className="s-hoy-moves-actions">
@@ -183,8 +202,13 @@ function Resumen({ state, save }) {
             {hoyTotal.entro > 0 ? ` · entró ${money(hoyTotal.entro)}` : ""}
           </p>
         ) : null}
+        {estadoHoy && ritmo.porDia > 0 ? (
+          <div className={`s-bar is-thin s-hoy-progreso is-${estadoHoy.nivel}`} role="img" aria-label={`Hoy llevas ${estadoHoy.pct}% de tu presupuesto del día`}>
+            <span style={{ width: `${Math.min(100, estadoHoy.pct)}%` }} />
+          </div>
+        ) : null}
         {moves.length ? (
-          <TxnEditList state={state} save={save} rows={moves} month={activeLedger(state)?.month} label="Movimientos de hoy" />
+          <TxnEditList state={state} save={save} rows={moves} month={activeLedger(state)?.month} label="Movimientos de hoy" colorCategoria={colorCategoria} />
         ) : (
           <div className="s-hoy-vacio">
             <p>Aún no anotas nada hoy.</p>
@@ -198,7 +222,7 @@ function Resumen({ state, save }) {
       </section>
 
       <div className="s-grid-2 s-hoy-duo">
-        <section className="s-card s-soft" aria-labelledby="s-next-title">
+        <section className="s-card s-soft s-widget s-widget-proximo" aria-labelledby="s-next-title">
           <p className="s-eyebrow" id="s-next-title">Lo próximo</p>
           {nextItem ? (
             <>
@@ -206,6 +230,7 @@ function Resumen({ state, save }) {
               <p className="s-muted">
                 {money(nextItem.amount)} · {whenText(nextItem.days, nextItem.date)} · {destino.tipo}
               </p>
+              {urgencia ? <p className={`s-urgencia is-${urgencia.nivel}`}>{urgencia.etiqueta}</p> : null}
             </>
           ) : (
             <p className="s-muted">Nada en los próximos 7 días.</p>
@@ -216,7 +241,7 @@ function Resumen({ state, save }) {
             <a className="s-link" href={hrefOf("/metas")}>Ver lo que viene →</a>
           )}
         </section>
-        <section className="s-card s-soft" aria-labelledby="s-close-title">
+        <section className="s-card s-soft s-widget s-widget-cierre" aria-labelledby="s-close-title">
           <p className="s-eyebrow" id="s-close-title">Cierre del día</p>
           <WeekStrip week={state.journal?.week || []} />
           <p className="s-muted">
