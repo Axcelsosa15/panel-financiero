@@ -121,7 +121,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
         <p className="sub tower-brief">{inFrame ? "Catálogo de Conexiones" : "Apariencia, vistas guardadas y atajos entre páginas"}</p>
       </header>
       <p className="sub">
-        <a href="#/mas">Sincronizar móvil y computadora →</a>
+        <a className="s-link" href="#/mas">Sincronizar móvil y computadora →</a>
       </p>
       <UpdateCheck/>
       {inFrame ? null : <Views/>}

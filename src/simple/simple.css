@@ -119,8 +119,8 @@
 .s-logo {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   border-radius: 12px;
   background: var(--s-green);
   color: var(--s-lime) !important;
@@ -197,7 +197,7 @@
 .s-big { font-size: 1.6rem; font-weight: 750; letter-spacing: -0.02em; }
 .s-empty { color: var(--s-muted); padding: 8px 0; }
 .s-hint { color: var(--s-muted); font-size: 0.9rem; }
-.s-link { font-weight: 600; color: var(--s-green-2) !important; text-decoration: none; }
+.s-link { display: inline-flex; align-items: center; min-height: 40px; font-weight: 600; color: var(--s-green-2) !important; text-decoration: none; }
 .s-link:hover { text-decoration: underline; }
 .s-quote {
   border-left: 3px solid var(--s-lime);
@@ -317,6 +317,9 @@
 .s-seg button {
   border: 0;
   background: transparent;
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
   padding: 8px 14px;
   border-radius: 9px;
   font-weight: 600;
@@ -844,7 +847,7 @@
 .s-conexion {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 42px;
   padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid var(--s-line, rgba(0, 0, 0, 0.12));
@@ -1561,7 +1564,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 32px;
+  min-height: 40px;
   padding: 4px 12px;
   border-radius: 999px;
   background: #eef2e8;
