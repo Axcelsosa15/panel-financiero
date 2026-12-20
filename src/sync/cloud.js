@@ -16,6 +16,7 @@
  * alcanzó a subir queda aparte, a su nombre, hasta que vuelva a entrar.
  */
 import { commitPanelModel, listPanelChanges, listPanelSnapshots, restorePanelRevision } from "./backend.js";
+import { olvidarSnapshotPublicado, publicarSnapshotRitmo } from "./ritmoSnapshotSync.js";
 import { describeVersions, restoreBlocker } from "./versions.js";
 import { clientApi, isBlankHousehold, setPersistListener } from "../clientStore.js";
 import { STORAGE_KEY } from "../storageSafety.js";
@@ -263,6 +264,7 @@ export async function signOut() {
     }
   }
   userId = null; // así el aviso de «sesión cerrada» no se dispara por esta salida
+  olvidarSnapshotPublicado();
   setIdFloor(null);
   // Solo este aparato: el móvil o la computadora de la misma persona siguen dentro.
   if (supabase) await supabase.auth.signOut({ scope: "local" }).catch(() => {});
@@ -481,7 +483,11 @@ export async function syncNow() {
       result = await runOnce(supabase, owner);
     }
     if (userId !== owner) return;
-    if (result === "ok") setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "", choice: null });
+    if (result === "ok") {
+      setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "", choice: null });
+      // Espejo para widget/notificaciones; si falla, no pasa nada.
+      publicarSnapshotRitmo(supabase, owner).catch(() => {});
+    }
     else if (result === "retry") setStatus({ state: "error", message: "La nube cambió varias veces seguidas. Vuelve a intentar." });
   } catch (error) {
     if (userId !== owner) return;
