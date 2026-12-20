@@ -1,6 +1,7 @@
 import { FLOWS, IN_MAS, TOOL_HINTS, hrefOf } from "./routes.js";
 import { isClientStore } from "../api.js";
 import SyncCard from "../sync/SyncCard.jsx";
+import NotificacionesWidget from "./NotificacionesWidget.jsx";
 import { ATAJOS } from "./atajos.js";
 
 /**
@@ -18,6 +19,7 @@ export default function Mas() {
   return (
     <div className="s-stack">
       {isClientStore ? <SyncCard/> : null}
+      {isClientStore ? <NotificacionesWidget/> : null}
       <section className="s-card" aria-labelledby="s-mas-atajos">
         <header className="s-card-head">
           <h2 id="s-mas-atajos">Atajos</h2>
