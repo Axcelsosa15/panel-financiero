@@ -50,9 +50,15 @@ export function normalizeTopes(raw, fail) {
     seen.add(id);
     const dia = amount(row.dia, fail, `Tope de día de ${categoria}`);
     const semana = amount(row.semana, fail, `Tope de semana de ${categoria}`);
-    // Sin ningún tope, la fila no dice nada: no se guarda.
-    if (dia == null && semana == null) continue;
-    out.push({ categoria, seccion, dia, semana });
+    // Cuenta de donde sale el dinero de esta categoría (id de accounts).
+    let cuentaId = null;
+    if (row.cuentaId != null && row.cuentaId !== "") {
+      cuentaId = Number(row.cuentaId);
+      if (!Number.isInteger(cuentaId) || cuentaId <= 0) fail(`Cuenta de ${categoria}: no es válida`);
+    }
+    // Sin tope ni cuenta, la fila no dice nada: no se guarda.
+    if (dia == null && semana == null && cuentaId == null) continue;
+    out.push({ categoria, seccion, dia, semana, cuentaId });
   }
   return out.length ? out : null;
 }

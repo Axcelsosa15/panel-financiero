@@ -1925,3 +1925,18 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Casillas y campos del marco: tamaño de dedo, no de ratón. */
+.simple input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--s-green);
+  flex: 0 0 auto;
+}
+.simple .s-check { min-height: 40px; }
+.simple .s-legacy .pw-jump { min-height: 42px; }
+.simple .s-legacy .conexiones-search input { min-height: 44px; }
+
+/* Presupuesto por cuenta: monto a la derecha, saldo debajo. */
+.simple .s-list-side { display: grid; justify-items: end; gap: 2px; text-align: right; }
+.simple .s-topes-inputs select { min-height: 40px; }

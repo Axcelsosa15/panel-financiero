@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { leerTopes, normalizeTopes } from "./topesSettings.js";
 import { normalizeImportModel } from "./importModel.js";
 import { loadModel, openDb, replaceModel } from "./db.js";
-import { semanaDe, topesConCambios, topesDe, topesHoy, totalDe } from "../src/simple/topes.js";
+import { cuentaDeCategoria, presupuestoPorCuenta, semanaDe, topesConCambios, topesDe, topesHoy, totalDe } from "../src/simple/topes.js";
 import { HOY_WIDGETS } from "../src/simple/hoyWidgets.js";
 
 const checks = [];
@@ -35,7 +35,7 @@ assert.equal(normalizeTopes(null, fail), null);
 assert.equal(normalizeTopes([], fail), null);
 assert.deepEqual(
   normalizeTopes([{ categoria: "  Comida ", seccion: "variable", dia: "20", semana: 100.456 }], fail),
-  [{ categoria: "Comida", seccion: "variable", dia: 20, semana: 100.46 }],
+  [{ categoria: "Comida", seccion: "variable", dia: 20, semana: 100.46, cuentaId: null }],
 );
 assert.deepEqual(normalizeTopes([{ categoria: "Gas", dia: "", semana: null }], fail), null, "sin topes no se guarda");
 assert.equal(normalizeTopes([{ categoria: "Gas", seccion: "otra", dia: 5 }], fail)[0].seccion, "variable");
@@ -125,8 +125,45 @@ next = topesConCambios(actuales, [{ categoria: "Gasolina", seccion: "variable", 
 assert.ok(!next.some((row) => row.categoria === "Gasolina"), "sin día ni semana se quita");
 next = topesConCambios(actuales, [{ categoria: "Ropa", seccion: "variable", dia: "10", semana: "" }]);
 assert.deepEqual(next.at(-1), { categoria: "Ropa", seccion: "variable", dia: "10", semana: null });
-assert.deepEqual(normalizeTopes(next, fail).at(-1), { categoria: "Ropa", seccion: "variable", dia: 10, semana: null });
+assert.deepEqual(normalizeTopes(next, fail).at(-1), { categoria: "Ropa", seccion: "variable", dia: 10, semana: null, cuentaId: null });
 ok("topesConCambios cambia solo lo tocado y quita lo vaciado");
+
+// --- 3b. Cuenta de donde sale el dinero ------------------------------------------
+
+assert.deepEqual(
+  normalizeTopes([{ categoria: "Comida", seccion: "variable", cuentaId: "7" }], fail),
+  [{ categoria: "Comida", seccion: "variable", dia: null, semana: null, cuentaId: 7 }],
+  "solo cuenta, sin topes, también se guarda",
+);
+assert.throws(() => normalizeTopes([{ categoria: "Comida", cuentaId: -1 }], fail), /Cuenta de Comida/);
+assert.throws(() => normalizeTopes([{ categoria: "Comida", cuentaId: 1.5 }], fail), /Cuenta de Comida/);
+next = topesConCambios(actuales, [{ categoria: "Gasolina", seccion: "variable", semana: "", cuentaId: 3 }]);
+assert.deepEqual(next.find((row) => row.categoria === "Gasolina"), { categoria: "Gasolina", seccion: "variable", dia: null, semana: null, cuentaId: 3 }, "vaciar el tope no quita la cuenta");
+next = topesConCambios(next, [{ categoria: "Gasolina", seccion: "variable", cuentaId: "" }]);
+assert.ok(!next.some((row) => row.categoria === "Gasolina"), "sin tope ni cuenta se quita");
+
+const conCuentas = {
+  ...state,
+  budget: { ...state.budget, fijo: { lines: [{ id: 3, name: "Renta", monthlyAmount: 900, spent: 100 }] } },
+  settings: { topes: [
+    { categoria: "Comida", seccion: "variable", dia: null, semana: null, cuentaId: 1 },
+    { categoria: "Renta", seccion: "fijo", dia: null, semana: null, cuentaId: 2 },
+  ] },
+  accounts: { rows: [
+    { id: 1, name: "Chase", kind: "banco", balance: 500 },
+    { id: 2, name: "Ally", kind: "banco", balance: 300 },
+  ] },
+};
+assert.equal(cuentaDeCategoria(conCuentas, "variable", "comida"), 1);
+assert.equal(cuentaDeCategoria(conCuentas, "variable", "Ropa"), null);
+const porCuenta = presupuestoPorCuenta(conCuentas);
+assert.deepEqual(porCuenta.map((row) => row.nombre), ["Ally", "Chase", "Sin cuenta"]);
+assert.deepEqual(
+  porCuenta.find((row) => row.nombre === "Chase"),
+  { cuentaId: 1, nombre: "Chase", saldo: 500, limite: 400, gastado: 35, categorias: ["Comida"], queda: 365, alcanza: true },
+);
+assert.equal(porCuenta.find((row) => row.nombre === "Ally").alcanza, false, "saldo 300 no cubre lo que queda de Renta");
+ok("cuenta por categoría: se guarda, agrupa el presupuesto y avisa si el saldo alcanza");
 
 for (const id of ["atencion", "mes", "tope-dia", "tope-semana", "tope-mes"]) {
   assert.ok(HOY_WIDGETS.some((widget) => widget.id === id), id);
@@ -135,7 +172,7 @@ ok("los topes son widgets de Hoy que se quitan y se ponen");
 
 // --- 4. Ida y vuelta: Pages (clientStore) ------------------------------------------
 
-const good = [{ categoria: "Comida", seccion: "variable", dia: 20, semana: 100 }];
+const good = [{ categoria: "Comida", seccion: "variable", dia: 20, semana: 100, cuentaId: null }];
 const store = new Map();
 globalThis.localStorage = {
   getItem: (key) => (store.has(key) ? store.get(key) : null),
