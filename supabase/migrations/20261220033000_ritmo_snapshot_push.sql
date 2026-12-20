@@ -18,6 +18,7 @@ create table if not exists public.ritmo_snapshot (
 );
 
 alter table public.ritmo_snapshot enable row level security;
+grant select, insert, update on table public.ritmo_snapshot to authenticated;
 
 drop policy if exists "leer lo mío" on public.ritmo_snapshot;
 create policy "leer lo mío" on public.ritmo_snapshot
@@ -51,6 +52,7 @@ create table if not exists public.push_subscriptions (
 );
 
 alter table public.push_subscriptions enable row level security;
+grant select, insert, update, delete on table public.push_subscriptions to authenticated;
 
 drop policy if exists "leer lo mío" on public.push_subscriptions;
 create policy "leer lo mío" on public.push_subscriptions
@@ -89,6 +91,7 @@ create table if not exists public.ritmo_tokens (
 );
 
 alter table public.ritmo_tokens enable row level security;
+grant select, insert, update, delete on table public.ritmo_tokens to authenticated;
 
 drop policy if exists "leer lo mío" on public.ritmo_tokens;
 create policy "leer lo mío" on public.ritmo_tokens
