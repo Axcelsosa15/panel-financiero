@@ -467,7 +467,19 @@
 }
 
 /* ---------- Gasto rápido ---------- */
-.s-quick { display: grid; gap: 14px; }
+/* Orden de la hoja: monto y teclado juntos arriba (como una calculadora),
+   luego estado/dirección, cuenta y fecha/hora, detalles opcionales y el
+   botón de guardar pegado abajo para no buscarlo al final del scroll. */
+.s-quick { display: grid; gap: 12px; }
+.s-quick > .s-primary {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  min-height: 52px;
+  box-shadow: 0 -10px 24px -12px rgba(23, 33, 29, 0.4), 0 10px 22px -12px rgba(33, 59, 50, 0.55);
+}
+/* Pegado abajo no puede ser translúcido: se vería el contenido a través. */
+.s-quick > .s-primary:disabled { opacity: 1; background: #d8ddd0; color: var(--s-muted) !important; }
 .s-quick-lead { color: var(--s-muted); }
 .s-amount { display: grid; gap: 6px; }
 .s-amount-label { display: flex; gap: 8px; align-items: center; font-weight: 600; }
@@ -495,7 +507,7 @@
 .simple .s-amount-field input:focus-visible { outline: none; }
 .s-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .s-keypad button {
-  min-height: 52px;
+  min-height: 56px;
   border: 1px solid var(--s-line);
   border-radius: 12px;
   background: #fff;
@@ -682,7 +694,7 @@
 }
 @media (max-width: 760px) {
   .s-sheet-backdrop { place-items: end stretch; padding: 0; }
-  .s-sheet { width: 100%; border-radius: 20px 20px 0 0; max-height: 92vh; }
+  .s-sheet { width: 100%; border-radius: 20px 20px 0 0; max-height: 92dvh; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
