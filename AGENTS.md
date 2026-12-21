@@ -7,7 +7,7 @@ Identidad: crema/verde/lima. No rediseñar sin que Axcel lo pida.
 - `src/simple/` modo simple (Hoy, Presupuesto, Más…), CSS en `src/simple/simple.css`
 - `src/pages/` páginas del modo completo · `src/sync/` sincronización Supabase
 - `src/styles.css` CSS legacy (3.903 líneas: nunca lo leas entero, busca con grep y lee rangos)
-- `server/verify-*.js` pruebas por área · `server/run-verify.js` corre las 79 suites
+- `server/verify-*.js` pruebas por área · `server/run-verify.js` corre las 80 suites
 - `CLAUDE.md` regla de merge (abajo resumida) · `docs/` guías puntuales
 
 ## Cómo trabajar gastando poco

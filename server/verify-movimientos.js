@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { reviewGroups, pendingCount, trendTotals, payoffLabel, monthRange, partirTendencia } from "../src/movimientosStats.js";
+import { reviewGroups, pendingCount, trendTotals, payoffLabel, monthRange, partirTendencia, esMovimientosVacio } from "../src/movimientosStats.js";
 
 const fakeDupes = rows => rows.length > 1 ? [[rows[0], rows[1]]] : [];
 const state = { ledger: [{ month: { id: 1, label: "Dic 2026" }, transactions: [
@@ -44,6 +44,25 @@ assert.equal(desplegada.ocultos, 0);
 assert.equal(partirTendencia(trendRows.slice(2), "Dic-2026").visibles.length, 2);
 assert.deepEqual(partirTendencia([], "Dic-2026"), { visibles: [], ocultos: 0 });
 assert.deepEqual(partirTendencia(null, "Dic-2026"), { visibles: [], ocultos: 0 });
+
+// Vacío de Movimientos: solo sin ningún dato; cualquier dato devuelve paneles.
+assert.equal(esMovimientosVacio({}, {}, 0), true);
+assert.equal(esMovimientosVacio(null, null, 0), true);
+assert.equal(esMovimientosVacio({}, {}, 1), false, "movimiento de otro mes: hay tendencia");
+assert.equal(esMovimientosVacio({ totalBalance: 500 }, {}, 0), false, "con deuda hay algo que mostrar");
+assert.equal(esMovimientosVacio({}, { budgetLeft: 300 }, 0), false, "con límite hay presupuesto");
+assert.equal(esMovimientosVacio({ income: 100 }, {}, 0), false);
+
+// Vacíos con siguiente acción: texto y enlace presentes en la fuente.
+const detalle = readFileSync(new URL("../src/pages/Detalle.jsx", import.meta.url), "utf8");
+assert.match(detalle, /Todavía no hay movimientos/, "Movimientos vacío se explica");
+assert.match(detalle, /Anotar el primer movimiento/, "Movimientos vacío ofrece anotar");
+const pagosFijos = readFileSync(new URL("../src/simple/PagosFijos.jsx", import.meta.url), "utf8");
+assert.match(pagosFijos, /Poner día en Pasivos/, "Pagos fijos vacío enlaza a Pasivos");
+assert.match(pagosFijos, /Poner día en Presupuesto/, "Pagos fijos vacío enlaza a Presupuesto");
+const futuro = readFileSync(new URL("../src/simple/Futuro.jsx", import.meta.url), "utf8");
+assert.match(futuro, /Planear el primer gasto/, "Próximos vacío ofrece planear");
+assert.match(futuro, /Registrar entrada prevista/, "Entradas vacío ofrece registrar");
 
 assert.equal(payoffLabel([{ monthsToPayoff: 3 }, { monthsToPayoff: 12 }, {}], 10), 12);
 assert.equal(payoffLabel([{}], 10), "Nunca");

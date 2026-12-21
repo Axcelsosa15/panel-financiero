@@ -143,7 +143,7 @@ export default function ResumenMetas({ state, save }) {
             ))}
           </ul>
         ) : (
-          <p className="s-empty">No tienes metas de inversión todavía.</p>
+          <p className="s-empty">No tienes metas de inversión todavía. Una meta pone objetivo y fecha a lo que apartas, y aquí verás cuánto falta por semana.</p>
         )}
         <p className="s-rm-links">
           <a className="s-link s-rm-main" href={hrefOf(links.capital)}>{metas.count ? "Cambiar metas en Capital →" : "Crear una meta en Capital →"}</a>

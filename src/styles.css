@@ -1888,6 +1888,10 @@ tr.trend-empty td { color: var(--text-secondary); }
   align-items: center;
   gap: 2px 10px;
 }
+.detalle-vacio { padding: 20px 16px; }
+.detalle-vacio h2 { margin: 0 0 8px; }
+.detalle-vacio p { margin: 0; color: var(--text-secondary); }
+.detalle-vacio-actions { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px !important; }
 .metric {
   display: flex;
   justify-content: space-between;

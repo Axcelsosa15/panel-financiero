@@ -217,6 +217,7 @@ function Proximos({ state, save }) {
         </section>
       ) : null}
 
+      {plans.dated.length || (plans.incoming || []).length ? (
       <div className="s-stats s-stats-main">
         <div className={plans.totalMissing > 0 ? "s-stat is-warn is-main" : "s-stat is-good is-main"}>
           <span>Falta apartar</span>
@@ -233,6 +234,7 @@ function Proximos({ state, save }) {
           <small>No cuenta como gasto</small>
         </div>
       </div>
+      ) : null}
 
       <section className="s-card" aria-label="Ingresos esperados">
         <header className="s-card-head"><h2>Entradas esperadas</h2><strong className="s-amount-in">{money(plans.totalExpectedIncome || 0)}</strong></header>
@@ -242,7 +244,12 @@ function Proximos({ state, save }) {
           <strong className="s-amount-in">+{money(plan.amount)}</strong>
           <span className="s-row-actions"><button type="button" className="s-ghost s-small" onClick={() => setEditId(editId === plan.id ? null : plan.id)}>Editar</button><button type="button" className="s-ghost s-small" disabled={busy} onClick={() => pay(plan)}>Recibido</button><button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button></span>
           {editId === plan.id ? <PlanEdit key={plan.id} plan={plan} state={state} save={save} onClose={() => setEditId(null)} /> : null}
-        </li>)}</ul> : <p className="s-empty">No hay entradas previstas.</p>}
+        </li>)}</ul> : (
+          <>
+            <p className="s-empty">No hay entradas previstas. Registra el próximo ingreso que esperas y aquí lo confirmas cuando llegue.</p>
+            <a className="s-link" href={hrefOf("/hoy/anotar")}>Registrar entrada prevista →</a>
+          </>
+        )}
       </section>
       {next ? (
         <section className="s-hero is-compact" aria-labelledby="s-first-title">
@@ -288,7 +295,10 @@ function Proximos({ state, save }) {
             </ul>
           </div>
         )) : (
-          <p className="s-empty">No tienes gastos planeados con fecha. Piensa en lo que viene: seguro, regalos, matrícula, mantenimiento del carro.</p>
+          <>
+            <p className="s-empty">No tienes gastos planeados con fecha. Piensa en lo que viene: seguro, regalos, matrícula, mantenimiento del carro.</p>
+            <button type="button" className="s-primary" onClick={() => { setAdding(true); window.scrollTo(0, 0); }}>Planear el primer gasto</button>
+          </>
         )}
       </section>
 

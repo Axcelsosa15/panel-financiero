@@ -429,7 +429,13 @@ try {
   }
   for (const route of ["/plan/movimientos", "/patrimonio/balance"]) {
     await m.goto(`${base}${route}`);
-    await m.locator(".s-legacy .pw-panel").first().waitFor();
+    if (route === "/plan/movimientos") {
+      // Hogar vacío: en vez de paneles en $0, tarjeta vacía con la acción.
+      await m.getByRole("heading", { name: "Todavía no hay movimientos" }).waitFor();
+      await m.getByRole("link", { name: /Anotar el primer movimiento/ }).waitFor();
+    } else {
+      await m.locator(".s-legacy .pw-panel").first().waitFor();
+    }
     await m.screenshot({ path: `qa-screenshots/51-vieja-movil${route.replaceAll("/", "-")}.png`, fullPage: true });
   }
   await m.goto(`${base}/plan/cheque`);
