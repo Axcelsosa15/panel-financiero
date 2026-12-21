@@ -160,7 +160,7 @@ function Column({ group, title, state, save, usage }) {
             const use = usage.of(group, category.name);
             const used = use.txns || use.budget;
             return (
-              <div className="cat-row" key={category.id}>
+              <div className="cat-row" key={category.id} id={`cat-item-${category.id}`}>
                 <div className="inline">
                   <Edit label={title} value={category.name} onSave={(value) => save(() => api.patchCategory(category.id, { name: value }))} />
                   <button

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { useDraftGuard } from "../draftGuard.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -9,6 +9,7 @@ import { senalesPresupuesto } from "./senales.js";
 import { colorCategoria } from "./hoyResumen.js";
 import { nivelBarra, presupuestoPorCuenta, textoQueda, topesConCambios, topesGuardados } from "./topes.js";
 import TxnEditList from "./TxnEdit";
+import { anchorRecordId } from "../hashRoute.js";
 import {
   activeLedger,
   categoryBars,
@@ -207,8 +208,16 @@ const RANGES = [
 
 /** Lo anotado en el mes, con Hoy / Semana como filtros (antes eran páginas aparte). */
 function Movimientos({ state, save }) {
-  const [range, setRange] = useState("semana");
+  const focusId = anchorRecordId("mov");
+  const [range, setRange] = useState(() => (focusId != null ? "mes" : "semana"));
   const ledger = activeLedger(state);
+
+  useEffect(() => {
+    const id = anchorRecordId("mov");
+    if (id == null) return;
+    const inMonth = (ledger?.transactions || []).some((txn) => txn.id === id);
+    if (inMonth) setRange("mes");
+  }, [ledger]);
   const rows = useMemo(() => {
     const all = (ledger?.transactions || []).filter((txn) => txn.transferGroupId == null && txn.amount != null);
     const today = parseIso(state.today);
@@ -221,7 +230,13 @@ function Movimientos({ state, save }) {
       })
       .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || b.id - a.id);
   }, [ledger, range, state.today]);
-  const shown = rows.slice(0, 40);
+  const shown = (() => {
+    const sliced = rows.slice(0, 40);
+    const id = anchorRecordId("mov");
+    if (id == null || sliced.some((txn) => txn.id === id)) return sliced;
+    const extra = rows.find((txn) => txn.id === id);
+    return extra ? [extra, ...sliced] : sliced;
+  })();
 
   return (
     <section className="s-card" aria-labelledby="s-moves-title">

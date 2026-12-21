@@ -1,18 +1,25 @@
 /**
  * Buscador del panel (arquitectura de información, cambio B, 19 dic 2026).
+ * Búsqueda global de datos (asignación #26).
  *
  * Comprueba, sin navegador, que:
  * - el índice tiene las 32 pantallas de `src/lienzos.js`, cada una una vez,
  *   con una ruta que abre dentro del diseño nuevo;
  * - cada pantalla se encuentra por su propio nombre, con o sin acentos;
  * - los temas sueltos llevan a la pantalla donde viven (liquidez, respaldo…);
- * - la paleta Ctrl+K del panel completo conoce las 32, no solo las 19 del menú.
+ * - la paleta Ctrl+K del panel completo conoce las 32, no solo las 19 del menú;
+ * - con datos, la misma búsqueda devuelve movimientos, deudas, cuentas,
+ *   categorías, gastos planeados y metas junto a las pantallas;
+ * - el texto ignora acentos, el monto acepta `45.20` y `45`, y el mes acepta
+ *   `marzo`;
+ * - cada resultado de dato abre el registro exacto.
  */
 import assert from "node:assert/strict";
 import { LIENZOS } from "../src/lienzos.js";
+import { anchorRecordId } from "../src/hashRoute.js";
 import { isSimpleRoute } from "../src/simple/routes.js";
-import { buildSearchIndex, normaliza, searchScreens } from "../src/simple/buscador.js";
-import { buildCommandItems, filterCommandItems } from "../src/commandItems.js";
+import { buildDataIndex, buildSearchIndex, normaliza, searchPanel, searchScreens } from "../src/simple/buscador.js";
+import { buildCommandItems, commandResults, dataCommandItem, filterCommandItems } from "../src/commandItems.js";
 
 const ok = (msg) => console.log("ok ", msg);
 
@@ -64,5 +71,99 @@ assert.ok(cierre.includes("lienzo:cierre"), "Ctrl+K encuentra Cierre");
 const categoria = filterCommandItems(items, "categoria").map((i) => i.id);
 assert.ok(categoria.includes("nav:/categorias"), "Ctrl+K ignora acentos: «categoria» encuentra Categorías");
 ok("Ctrl+K encuentra pestañas nuevas e ignora acentos");
+
+const hogar = {
+  today: "2026-12-15",
+  months: {
+    plan: [{ id: 12, label: "Dic-2026", year: 2026, month: 12, kind: "plan" }],
+    history: [{ id: 3, label: "Mar-2026", year: 2026, month: 3, kind: "history" }],
+  },
+  ledger: [
+    {
+      month: { id: 3, label: "Mar-2026", year: 2026, month: 3, kind: "history" },
+      transactions: [
+        { id: 41, monthId: 3, date: "2026-03-17", amount: 45.2, notes: "Pago tarjeta", name: "Tarjetas", section: "deuda" },
+        { id: 42, monthId: 3, date: "2026-03-02", amount: 145, notes: "Renta", name: "Vivienda", section: "fijo" },
+      ],
+    },
+    {
+      month: { id: 12, label: "Dic-2026", year: 2026, month: 12, kind: "plan" },
+      transactions: [
+        { id: 50, monthId: 12, date: "2026-12-10", amount: 80, notes: "Súper", name: "Alimentos", section: "variable" },
+      ],
+    },
+  ],
+  debts: { rows: [{ id: 7, name: "Visa Oro", currentBalance: 1200, nextDue: "2026-12-20" }] },
+  accounts: { rows: [{ id: 2, name: "Nómina", kind: "banco", balance: 500 }] },
+  categories: [{ id: 9, name: "Alimentos", group: "variable" }],
+  plans: { rows: [{ id: 4, name: "Seguro del carro", amount: 300, dueDate: "2027-03-01", category: "Seguros" }] },
+  investments: { goals: { rows: [{ id: 5, name: "Fondo viaje", targetAmount: 2000, targetDate: "2027-06-01" }] } },
+};
+const datos = buildDataIndex(hogar);
+const kinds = new Set(datos.map((item) => item.kind));
+for (const kind of ["movimiento", "deuda", "cuenta", "categoria", "planeado", "meta"]) {
+  assert.ok(kinds.has(kind), `el índice de datos no tiene ${kind}`);
+}
+assert.ok(datos.some((item) => item.recordId === 41), "el historial de marzo entra al índice");
+assert.ok(datos.some((item) => item.recordId === 50), "el mes del plan entra al índice");
+ok("el índice de datos cubre movimientos, deudas, cuentas, categorías, planes y metas");
+
+const ids = (q) => searchDataHits(q).map((item) => `${item.kind}:${item.recordId}`);
+function searchDataHits(q) {
+  return searchPanel(index, datos, q).flat.filter((item) => item.kind !== "pantalla");
+}
+assert.ok(ids("pago tarjeta").includes("movimiento:41"), "el texto encuentra el pago de tarjeta");
+assert.ok(ids("super").includes("movimiento:50"), "«super» encuentra «Súper» sin acento");
+assert.ok(ids("nomina").includes("cuenta:2"), "«nomina» encuentra «Nómina»");
+assert.deepEqual(ids("45.20"), ["movimiento:41"], "45.20 es el monto exacto");
+assert.ok(ids("45").includes("movimiento:41"), "45 encuentra 45.20");
+assert.ok(!ids("45").includes("movimiento:42"), "45 no encuentra 145");
+const marzo = ids("marzo");
+assert.ok(marzo.includes("movimiento:41") && marzo.includes("planeado:4"), "marzo encuentra el movimiento y el gasto planeado");
+assert.ok(!marzo.includes("movimiento:50"), "marzo no arrastra diciembre");
+assert.ok(ids("viaje").includes("meta:5"), "el nombre encuentra la meta");
+assert.ok(ids("visa").includes("deuda:7"), "el nombre encuentra la deuda");
+assert.ok(ids("alimentos").includes("categoria:9"), "el nombre encuentra la categoría");
+ok("texto sin acentos, monto y mes filtran el dato correcto");
+
+const junto = searchPanel(index, datos, "cuenta");
+assert.ok(junto.groups.some((group) => group.kind === "pantalla"), "«cuenta» sigue encontrando la pantalla");
+assert.ok(junto.groups.some((group) => group.kind === "cuenta"), "«cuenta» también encuentra las cuentas");
+assert.equal(junto.groups[0].kind, "pantalla", "las pantallas siguen primero");
+assert.equal(junto.flat[0].recordId, "cuentas", "Enter en «cuenta» sigue abriendo Cuentas");
+assert.equal(searchPanel(index, datos, "").flat.length, 8, "sin texto no vuelca los datos");
+assert.ok(searchPanel(index, datos, "").flat.every((item) => item.kind === "pantalla"));
+assert.equal(searchPanel(index, datos, "zzzz-nada").flat.length, 0);
+ok("pantallas y datos salen juntos, y el vacío sigue siendo solo pantallas");
+
+const pago = datos.find((item) => item.id === "movimiento:41");
+assert.equal(pago.path, "/plan/mes/3#mov-41");
+assert.equal(pago.classic, "/mes/3#mov-41");
+assert.equal(anchorRecordId("mov", `#${pago.path}`), 41);
+assert.equal(datos.find((item) => item.id === "deuda:7").path, "/plan/pasivos#deuda-7");
+assert.equal(datos.find((item) => item.id === "cuenta:2").classic, "/cuentas#cuenta-2");
+assert.equal(datos.find((item) => item.id === "categoria:9").path, "/herramientas/categorias#cat-item-9");
+assert.equal(datos.find((item) => item.id === "planeado:4").path, "/metas#plan-4");
+assert.equal(datos.find((item) => item.id === "meta:5").classic, "/equity#goal-5");
+assert.equal(anchorRecordId("deuda", "#/deudas#deuda-7"), 7);
+assert.equal(anchorRecordId("plan", "#/metas/ideas#plan-4"), 4);
+assert.equal(anchorRecordId("mov", "#/hoy"), null);
+ok("cada resultado abre el registro exacto");
+
+const conDatos = buildCommandItems({ state: hogar, route: "/panorama" });
+const paleta = commandResults(conDatos, hogar, "45.20");
+const comando = paleta.find((item) => item.id === "dato:movimiento:41");
+assert.ok(comando, "Ctrl+K encuentra el movimiento por monto");
+assert.equal(comando.href, "#/mes/3#mov-41");
+assert.match(comando.hint, /45\.20/);
+assert.match(comando.hint, /mar 2026/i);
+assert.equal(dataCommandItem(pago).group, "Movimientos");
+const cuentaPaleta = commandResults(conDatos, hogar, "cuenta");
+const primeraPantalla = cuentaPaleta.findIndex((item) => item.group === "Ir a");
+const primerDato = cuentaPaleta.findIndex((item) => item.id.startsWith("dato:"));
+assert.ok(primeraPantalla >= 0 && primerDato > primeraPantalla, "Ctrl+K deja las pantallas antes que los datos");
+assert.deepEqual(commandResults(conDatos, hogar, ""), filterCommandItems(conDatos, ""));
+assert.ok(!commandResults(conDatos, hogar, "cierre").some((item) => item.id.startsWith("dato:")), "«cierre» sigue siendo una pantalla");
+ok("Ctrl+K mezcla pantallas y datos sin perder el salto a la página");
 
 console.log("PASS buscador");

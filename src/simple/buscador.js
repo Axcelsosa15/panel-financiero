@@ -1,12 +1,14 @@
 /**
  * Buscador del panel (arquitectura de información, cambio B, 19 dic 2026).
+ * Búsqueda global de datos: asignación #26, 21 dic 2026.
  *
  * Funciones puras, sin React: arma un índice con TODAS las pantallas de
- * `src/lienzos.js` (las 32, no solo las 19 del menú clásico) y lo filtra por
- * lo que escribes. Lo usan el buscador del diseño nuevo (`Buscador.jsx`) y la
- * paleta Ctrl+K del panel completo (`commandItems.js`).
+ * `src/lienzos.js` (las 32, no solo las 19 del menú clásico) y, cuando hay
+ * estado, con movimientos, deudas, cuentas, categorías, gastos planeados y
+ * metas. Lo usan el buscador del diseño nuevo (`Buscador.jsx`) y la paleta
+ * Ctrl+K del panel completo (`commandItems.js`).
  *
- * Solo lee el registro de lienzos: no escribe nada ni toca tus datos.
+ * Solo lee: no escribe nada ni toca cálculos de dinero.
  */
 import { FLUJOS, LIENZOS } from "../lienzos.js";
 
@@ -96,11 +98,11 @@ export function buildSearchIndex() {
 }
 
 /**
- * Filtra el índice. Cada palabra de la búsqueda tiene que aparecer en el nombre
- * o en las pistas. Primero lo que empieza igual que el nombre, luego lo que lo
- * contiene, luego una pista idéntica («liquidez» → Mapa financiero antes que
- * «liquidez 14 dias» → Cheque), luego una pista que empieza así, y al final lo
- * que solo coincide en parte.
+ * Filtra el índice de pantallas. Cada palabra de la búsqueda tiene que aparecer
+ * en el nombre o en las pistas. Primero lo que empieza igual que el nombre,
+ * luego lo que lo contiene, luego una pista idéntica («liquidez» → Mapa
+ * financiero antes que «liquidez 14 dias» → Cheque), luego una pista que
+ * empieza así, y al final lo que solo coincide en parte.
  *
  * @param {ReturnType<typeof buildSearchIndex>} index
  * @param {string} query
@@ -123,4 +125,309 @@ export function searchScreens(index, query, limit = 8) {
   }
   hits.sort((a, b) => a.score - b.score || a.item.rank - b.item.rank);
   return hits.slice(0, limit).map((hit) => hit.item);
+}
+
+/** Orden de los grupos de datos en el buscador y en Ctrl+K. */
+export const DATA_GROUPS = [
+  { kind: "movimiento", label: "Movimientos" },
+  { kind: "deuda", label: "Deudas" },
+  { kind: "cuenta", label: "Cuentas" },
+  { kind: "categoria", label: "Categorías" },
+  { kind: "planeado", label: "Gastos planeados" },
+  { kind: "meta", label: "Metas" },
+];
+
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const GROUP_TITLE = {
+  fijo: "Gasto fijo",
+  variable: "Gasto variable",
+  ahorro: "Ahorro",
+  ingreso: "Ingreso",
+  metodo: "Método de pago",
+  deuda: "Deuda",
+};
+const ACCOUNT_KIND = {
+  efectivo: "Efectivo",
+  banco: "Banco",
+  tarjeta: "Tarjeta",
+  otro: "Otra cuenta",
+};
+
+function monthParts(year, month) {
+  const y = Number(year);
+  const m = Number(month);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return null;
+  return { year: y, month: m, name: MESES[m - 1] };
+}
+
+function monthFromIso(iso) {
+  const match = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return null;
+  const parts = monthParts(match[1], match[2]);
+  if (!parts) return null;
+  return { ...parts, day: Number(match[3]) };
+}
+
+function dateText(iso) {
+  const month = monthFromIso(iso);
+  if (!month) return "";
+  return `${month.day} ${month.name.slice(0, 3)} ${month.year}`;
+}
+
+function amountText(amount) {
+  if (amount == null || amount === "" || !Number.isFinite(Number(amount))) return "";
+  const n = Math.round(Number(amount) * 100) / 100;
+  const abs = Math.abs(n);
+  const digits = Number.isInteger(abs) ? 0 : 2;
+  const text = abs.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${n < 0 ? "−" : ""}$${text}`;
+}
+
+/** «45.20», «45,20» o «45». Con decimales es exacto; sin ellos, el peso entero. */
+export function parseAmountWord(word) {
+  const raw = String(word || "").replace(/^\$/, "");
+  if (!/^[\d.,]+$/.test(raw) || !/\d/.test(raw)) return null;
+  let normalized = raw;
+  let exact = false;
+  if (raw.includes(".") && raw.includes(",")) {
+    const decIsDot = raw.lastIndexOf(".") > raw.lastIndexOf(",");
+    normalized = raw.split(decIsDot ? "," : ".").join("").replace(decIsDot ? "." : ",", ".");
+    exact = true;
+  } else if (/^\d{1,3}([.,]\d{3})+$/.test(raw)) {
+    normalized = raw.replace(/[.,]/g, "");
+  } else if (/^\d+[.,]\d{1,2}$/.test(raw)) {
+    normalized = raw.replace(",", ".");
+    exact = true;
+  } else if (!/^\d+$/.test(raw)) return null;
+  const value = Number(normalized);
+  if (!Number.isFinite(value)) return null;
+  return { value, exact };
+}
+
+function amountMatches(item, spec) {
+  if (item.amount == null || item.amount === "" || !Number.isFinite(Number(item.amount))) return false;
+  const abs = Math.abs(Math.round(Number(item.amount) * 100) / 100);
+  if (spec.exact) return Math.round(abs * 100) === Math.round(Math.abs(spec.value) * 100);
+  return Math.trunc(abs) === Math.trunc(Math.abs(spec.value));
+}
+
+function textHas(haystack, word) {
+  if (!haystack.includes(word)) return false;
+  if (!/^\d/.test(word)) return true;
+  return new RegExp(`(?:^|[^\\d])${word}(?:[^\\d]|$)`).test(haystack);
+}
+
+function tokenMatches(item, word) {
+  const amount = parseAmountWord(word);
+  if (amount) return amountMatches(item, amount) || textHas(item.haystack, word);
+  if (MESES.includes(word)) return item.month?.name === word || textHas(item.haystack, word);
+  if (/^(19|20)\d{2}$/.test(word)) return String(item.month?.year || "") === word || textHas(item.haystack, word);
+  return textHas(item.haystack, word);
+}
+
+function entry(partial) {
+  const bits = [partial.label, partial.where, partial.dateText, ...(partial.extra || [])].filter(Boolean);
+  return {
+    kind: partial.kind,
+    id: `${partial.kind}:${partial.recordId}`,
+    recordId: partial.recordId,
+    label: partial.label,
+    label_n: normaliza(partial.label),
+    where: partial.where || "",
+    amount: partial.amount ?? null,
+    amountText: amountText(partial.amount),
+    date: partial.date || "",
+    dateText: partial.dateText || "",
+    month: partial.month || null,
+    path: partial.path,
+    classic: partial.classic,
+    haystack: normaliza(bits.join(" ")),
+  };
+}
+
+function txnTitle(txn) {
+  return txn.notes || txn.name || (txn.section === "ingreso" ? "Ingreso" : txn.section === "transferencia" || txn.transferGroupId != null ? "Transferencia" : "Gasto");
+}
+
+/**
+ * Índice de datos del hogar: movimientos de todos los meses (plan e historial),
+ * deudas, cuentas, categorías, gastos planeados y metas. No escribe nada.
+ */
+export function buildDataIndex(state) {
+  if (!state) return [];
+  const months = [...(state.months?.plan || []), ...(state.months?.history || [])];
+  const monthById = new Map(months.map((month) => [month.id, month]));
+  const accounts = state.accounts?.rows || [];
+  const accountName = new Map(accounts.map((account) => [account.id, account.name]));
+  const rows = [];
+
+  for (const block of state.ledger || []) {
+    const month = block.month || monthById.get(block.monthId) || {};
+    for (const txn of block.transactions || []) {
+      if (txn?.id == null) continue;
+      const when = monthFromIso(txn.date) || monthParts(month.year, month.month);
+      const monthId = txn.monthId ?? month.id;
+      if (monthId == null) continue;
+      rows.push(entry({
+        kind: "movimiento",
+        recordId: txn.id,
+        label: txnTitle(txn),
+        where: month.label || (when ? `${when.name} ${when.year}` : ""),
+        amount: txn.amount,
+        date: txn.date || "",
+        dateText: dateText(txn.date),
+        month: when,
+        extra: [txn.name, txn.notes, txn.method, accountName.get(txn.accountId), txn.section],
+        path: `/plan/mes/${monthId}#mov-${txn.id}`,
+        classic: `/mes/${monthId}#mov-${txn.id}`,
+      }));
+    }
+  }
+
+  for (const debt of state.debts?.rows || []) {
+    if (debt?.id == null || !debt.name) continue;
+    const when = monthFromIso(debt.nextDue);
+    rows.push(entry({
+      kind: "deuda",
+      recordId: debt.id,
+      label: debt.name,
+      where: "Pasivos",
+      amount: debt.currentBalance,
+      date: debt.nextDue || "",
+      dateText: dateText(debt.nextDue),
+      month: when,
+      extra: [debt.debtType, debt.status, debt.collector, "deuda", "acreedor"],
+      path: `/plan/pasivos#deuda-${debt.id}`,
+      classic: `/deudas#deuda-${debt.id}`,
+    }));
+  }
+
+  for (const account of accounts) {
+    if (account?.id == null || !account.name) continue;
+    rows.push(entry({
+      kind: "cuenta",
+      recordId: account.id,
+      label: account.name,
+      where: ACCOUNT_KIND[account.kind] || "Cuenta",
+      amount: account.balance,
+      extra: ["cuenta", account.kind, ACCOUNT_KIND[account.kind]],
+      path: `/patrimonio#cuenta-${account.id}`,
+      classic: `/cuentas#cuenta-${account.id}`,
+    }));
+  }
+
+  for (const category of state.categories || []) {
+    if (category?.id == null || !category.name) continue;
+    rows.push(entry({
+      kind: "categoria",
+      recordId: category.id,
+      label: category.name,
+      where: GROUP_TITLE[category.group] || "Categoría",
+      extra: ["categoria", category.group, GROUP_TITLE[category.group]],
+      path: `/herramientas/categorias#cat-item-${category.id}`,
+      classic: `/categorias#cat-item-${category.id}`,
+    }));
+  }
+
+  const plans = state.plans?.rows || [
+    ...(state.plans?.dated || []),
+    ...(state.plans?.undated || []),
+    ...(state.plans?.incoming || []),
+    ...(state.plans?.paid || []),
+  ];
+  const seenPlans = new Set();
+  for (const plan of plans) {
+    if (plan?.id == null || seenPlans.has(plan.id)) continue;
+    seenPlans.add(plan.id);
+    const when = monthFromIso(plan.dueDate || plan.paidDate);
+    const dated = Boolean(plan.dueDate);
+    rows.push(entry({
+      kind: "planeado",
+      recordId: plan.id,
+      label: plan.name || "Gasto planeado",
+      where: plan.paid ? "Confirmado" : dated ? "Próximos" : "Sin fecha",
+      amount: plan.amount,
+      date: plan.dueDate || plan.paidDate || "",
+      dateText: dateText(plan.dueDate || plan.paidDate),
+      month: when,
+      extra: [plan.category, plan.notes, plan.section, "planeado", "previsto"],
+      path: dated || plan.paid ? `/metas#plan-${plan.id}` : `/metas/ideas#plan-${plan.id}`,
+      classic: dated || plan.paid ? `/metas#plan-${plan.id}` : `/metas/ideas#plan-${plan.id}`,
+    }));
+  }
+
+  for (const goal of state.investments?.goals?.rows || []) {
+    if (goal?.id == null || !goal.name) continue;
+    const when = monthFromIso(goal.targetDate);
+    rows.push(entry({
+      kind: "meta",
+      recordId: goal.id,
+      label: goal.name,
+      where: goal.accountName || "Capital",
+      amount: goal.targetAmount,
+      date: goal.targetDate || "",
+      dateText: dateText(goal.targetDate),
+      month: when,
+      extra: [goal.notes, "meta", "objetivo"],
+      path: `/patrimonio/capital#goal-${goal.id}`,
+      classic: `/equity#goal-${goal.id}`,
+    }));
+  }
+
+  return rows;
+}
+
+/**
+ * Datos que coinciden con el texto (sin acentos), el monto o el mes.
+ * Sin texto no devuelve nada: el buscador vacío sigue mostrando pantallas.
+ */
+export function searchData(index, query, limit = 36) {
+  const q = normaliza(query);
+  if (!q) return [];
+  const words = q.split(" ").filter(Boolean);
+  const hits = [];
+  for (const item of index) {
+    if (!words.every((word) => tokenMatches(item, word))) continue;
+    const amount = words.length === 1 ? parseAmountWord(words[0]) : null;
+    let score = 4;
+    if (item.label_n.startsWith(q)) score = 0;
+    else if (item.label_n.includes(q)) score = 1;
+    else if (amount?.exact && amountMatches(item, amount)) score = 2;
+    else if (words.length === 1 && MESES.includes(words[0]) && item.month?.name === words[0]) score = 3;
+    hits.push({ item, score });
+  }
+  hits.sort((a, b) => a.score - b.score || String(b.item.date || "").localeCompare(String(a.item.date || "")) || a.item.label_n.localeCompare(b.item.label_n));
+  return hits.slice(0, limit).map((hit) => hit.item);
+}
+
+function screenHit(entry) {
+  return {
+    kind: "pantalla",
+    id: `pantalla:${entry.id}`,
+    recordId: entry.id,
+    label: entry.label,
+    where: entry.where,
+    amountText: "",
+    dateText: "",
+    path: entry.path,
+    classic: entry.path,
+  };
+}
+
+/**
+ * Pantallas y datos juntos, agrupados. Vacío: las primeras pantallas, como antes.
+ */
+export function searchPanel(screenIndex, dataIndex, query, { perGroup = 6, screens = 8 } = {}) {
+  const q = normaliza(query);
+  const groups = [];
+  const pages = searchScreens(screenIndex, query, screens).map(screenHit);
+  if (pages.length) groups.push({ kind: "pantalla", label: "Pantallas", items: pages });
+  if (q) {
+    const data = searchData(dataIndex, query, 400);
+    for (const group of DATA_GROUPS) {
+      const items = data.filter((item) => item.kind === group.kind).slice(0, perGroup);
+      if (items.length) groups.push({ kind: group.kind, label: group.label, items });
+    }
+  }
+  return { groups, flat: groups.flatMap((group) => group.items) };
 }

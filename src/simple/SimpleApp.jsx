@@ -371,7 +371,7 @@ export default function SimpleApp({
         </button>
       </nav>
 
-      {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} /> : null}
+      {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} state={state} /> : null}
 
       {sheetOpen && state ? (
         <QuickSheet onClose={() => setSheetOpen(false)} keepOnBackdrop={sheetDirty}>

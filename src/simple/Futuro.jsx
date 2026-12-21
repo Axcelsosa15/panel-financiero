@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { anchorRecordId } from "../hashRoute.js";
 import { useDraftGuard } from "../draftGuard.js";
 import TxnAccountField from "../TxnAccountField";
 import { accountBody, localTime } from "../txnCapture.js";
@@ -15,6 +16,24 @@ const STATUS = {
   parcial: { label: "Parcial", tone: "is-warn" },
   por_apartar: { label: "Por apartar", tone: "" },
 };
+
+function usePlanFocus(plans) {
+  const [editId, setEditId] = useState(() => anchorRecordId("plan"));
+  const [showPaid, setShowPaid] = useState(() => {
+    const id = anchorRecordId("plan");
+    return id != null && (plans?.paid || []).some((plan) => plan.id === id);
+  });
+  useEffect(() => {
+    const id = anchorRecordId("plan");
+    if (id == null) return;
+    setEditId(id);
+    if ((plans?.paid || []).some((plan) => plan.id === id)) setShowPaid(true);
+    window.requestAnimationFrame(() => {
+      document.getElementById(`plan-${id}`)?.scrollIntoView({ block: "center" });
+    });
+  }, [plans]);
+  return { editId, setEditId, showPaid, setShowPaid };
+}
 
 export default function Futuro({ tab, state, save }) {
   if (tab === "resumen-metas") return <ResumenMetas state={state} save={save} />;
@@ -167,8 +186,7 @@ function Proximos({ state, save }) {
   const plans = state.plans || { dated: [], undated: [], paid: [], totalPlanned: 0, totalSaved: 0, totalMissing: 0 };
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [showPaid, setShowPaid] = useState(false);
-  const [editId, setEditId] = useState(null);
+  const { editId, setEditId, showPaid, setShowPaid } = usePlanFocus(plans);
   const [confirmPlan, setConfirmPlan] = useState(null);
   const groups = plansByMonth(plans);
   const bills = upcomingBills(state, 45);
@@ -210,7 +228,7 @@ function Proximos({ state, save }) {
 
       <section className="s-card" aria-label="Ingresos esperados">
         <header className="s-card-head"><h2>Entradas esperadas</h2><strong className="s-amount-in">{money(plans.totalExpectedIncome || 0)}</strong></header>
-        {(plans.incoming || []).length ? <ul className="s-list">{plans.incoming.map((plan) => <li key={plan.id}>
+        {(plans.incoming || []).length ? <ul className="s-list">{plans.incoming.map((plan) => <li key={plan.id} id={`plan-${plan.id}`}>
           <span className="s-date-chip">{plan.dueDate ? shortDate(plan.dueDate) : "Sin fecha"}</span>
           <span className="s-list-main"><strong>{plan.name}</strong><small>{hora12(plan.dueTime) || "Sin hora"} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.overdue ? " · Atrasado" : ""}</small></span>
           <strong className="s-amount-in">+{money(plan.amount)}</strong>
@@ -243,7 +261,7 @@ function Proximos({ state, save }) {
               {group.rows.map((plan) => {
                 const status = plan.overdue ? { label: "Vencido", tone: "is-bad" } : STATUS[plan.status];
                 return (
-                  <li key={plan.id}>
+                  <li key={plan.id} id={`plan-${plan.id}`}>
                     <span className="s-date-chip">{shortDate(plan.dueDate)}</span>
                     <span className="s-list-main">
                       <strong>{plan.name}</strong>
@@ -294,7 +312,7 @@ function Proximos({ state, save }) {
           {showPaid ? (
             <ul className="s-list">
               {plans.paid.map((plan) => (
-                <li key={plan.id}>
+                <li key={plan.id} id={`plan-${plan.id}`}>
                   <span className="s-date-chip">{shortDate(plan.paidDate)}</span>
                   <span className="s-list-main"><strong>{plan.name}</strong><small>Ya está en Movimientos</small></span>
                   <span className="s-amount-out">{money(plan.amount)}</span>
@@ -369,7 +387,7 @@ function Ideas({ state, save }) {
   const ideas = state.plans?.undated || [];
   const [dates, setDates] = useState({});
   const [busy, setBusy] = useState(false);
-  const [editId, setEditId] = useState(null);
+  const { editId, setEditId } = usePlanFocus(state.plans);
 
   return (
     <div className="s-stack s-narrow">
@@ -384,7 +402,7 @@ function Ideas({ state, save }) {
         <section className="s-card">
           <ul className="s-list">
             {ideas.map((idea) => (
-              <li key={idea.id}>
+              <li key={idea.id} id={`plan-${idea.id}`}>
                 <span className="s-list-main">
                   <strong>{idea.name}</strong>
                   <small>{idea.amount != null ? money(idea.amount) : "Sin monto"}</small>

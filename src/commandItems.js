@@ -1,5 +1,5 @@
 /** Build Spanish command-palette items from nav + active month context. */
-import { buildSearchIndex, normaliza, PALABRAS } from "./simple/buscador.js";
+import { buildDataIndex, buildSearchIndex, DATA_GROUPS, normaliza, PALABRAS, searchData } from "./simple/buscador.js";
 import { lienzo as lienzoPorId } from "./lienzos.js";
 import { FLAT_LINKS } from "./navGroups.js";
 import { buildDataLinks } from "./dataLinks.js";
@@ -197,4 +197,35 @@ export function filterCommandItems(items, query) {
       .join(" "));
     return hay.includes(q);
   });
+}
+
+const DATA_GROUP_LABEL = Object.fromEntries(DATA_GROUPS.map((group) => [group.kind, group.label]));
+
+/** Un dato del índice, listo para la paleta: al ejecutarlo abre el registro. */
+export function dataCommandItem(entry) {
+  const hint = [entry.amountText, entry.dateText, entry.where].filter(Boolean).join(" · ");
+  return {
+    id: `dato:${entry.kind}:${entry.recordId}`,
+    group: DATA_GROUP_LABEL[entry.kind] || "Datos",
+    label: entry.label,
+    hint,
+    href: `#${entry.classic}`,
+    run: () => goHash(`#${entry.classic}`),
+  };
+}
+
+/**
+ * Pantallas y acciones de siempre, y con texto también los datos del hogar.
+ * Las pantallas van primero para que Enter siga abriendo la página que coincide.
+ * Vacío deja la lista de siempre: no vuelca todos los movimientos.
+ */
+export function commandResults(items, state, query) {
+  const pages = filterCommandItems(items, query);
+  if (!normaliza(query)) return pages;
+  const data = searchData(buildDataIndex(state), query, 400);
+  const grouped = [];
+  for (const group of DATA_GROUPS) {
+    grouped.push(...data.filter((entry) => entry.kind === group.kind).slice(0, 6).map(dataCommandItem));
+  }
+  return [...pages, ...grouped];
 }
