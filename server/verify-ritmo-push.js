@@ -132,6 +132,8 @@ check("PWA: manifest standalone relativo, precache versionado y push", () => {
   assert.match(sw, /__PANEL_PRECACHE__/);
   assert.match(sw, /PANEL_SKIP_WAITING/);
   assert.match(sw, /caches\.delete/);
+  assert.match(sw, /panel-shell-meta/);
+  assert.match(sw, /previous/);
   const main = readFileSync(new URL("../src/main.jsx", import.meta.url), "utf8");
   assert.match(main, /serviceWorker/);
   assert.match(main, /BASE_URL/);

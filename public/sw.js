@@ -6,11 +6,15 @@
    No mezcla dos versiones: cada build tiene su propia caché. La versión
    nueva se instala en segundo plano y solo toma el control cuando la
    página lo pide (al abrir o al aceptar la actualización). Al activarse
-   borra las cachés viejas. */
+   conserva la caché anterior, para que otra pestaña que sigue en el
+   build viejo pueda cargar sus propios archivos, y borra las más viejas. */
 
 const CACHE = "panel-precache-__PANEL_CACHE__";
 const PRECACHE = __PANEL_PRECACHE__;
 const SKIP_WAITING = "PANEL_SKIP_WAITING";
+// Guarda el nombre de la caché anterior: otra pestaña puede seguir con el
+// build viejo y todavía pedir un trozo que esa versión ya tenía precargado.
+const META = "panel-shell-meta";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(precache());
@@ -93,13 +97,31 @@ async function precache() {
 }
 
 async function activar() {
+  const meta = await caches.open(META);
+  const currentResponse = await meta.match("current");
+  const outgoing = currentResponse ? await currentResponse.text() : "";
   const keys = await caches.keys();
   await Promise.all(
     keys
-      .filter((key) => key.startsWith("panel-precache-") && key !== CACHE)
+      .filter((key) => key.startsWith("panel-precache-") && key !== CACHE && key !== outgoing)
       .map((key) => caches.delete(key)),
   );
+  if (outgoing && outgoing !== CACHE) await meta.put("previous", new Response(outgoing));
+  await meta.put("current", new Response(CACHE));
   await self.clients.claim();
+}
+
+async function matchCached(request) {
+  const cache = await caches.open(CACHE);
+  const hit = await cache.match(request, { ignoreSearch: true });
+  if (hit) return hit;
+  const meta = await caches.open(META);
+  const previousResponse = await meta.match("previous");
+  if (!previousResponse) return null;
+  const previousName = await previousResponse.text();
+  if (!previousName || previousName === CACHE) return null;
+  const previous = await caches.open(previousName);
+  return previous.match(request, { ignoreSearch: true });
 }
 
 async function responder(request) {
@@ -108,13 +130,13 @@ async function responder(request) {
     try {
       return await fetch(request);
     } catch {
-      return (await cache.match(request, { ignoreSearch: true }))
+      return (await matchCached(request))
         || (await cache.match("./index.html"))
         || (await cache.match(new URL("./", self.registration.scope)))
         || Response.error();
     }
   }
-  const cached = await cache.match(request, { ignoreSearch: true });
+  const cached = await matchCached(request);
   if (cached) return cached;
   return fetch(request);
 }
