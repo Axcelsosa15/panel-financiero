@@ -22,6 +22,7 @@ import {
   simpleSummary,
   weekReview,
 } from "./simpleModel.js";
+import "./pendientes.css";
 
 export default function Organizar({ tab, state, save }) {
   if (tab === "presupuesto") return <Presupuesto state={state} save={save} />;
@@ -495,7 +496,7 @@ function Pendientes({ state, save }) {
   };
 
   return (
-    <div className="s-stack s-narrow">
+    <div className="s-stack s-narrow s-pendientes">
       <section className="s-card" aria-labelledby="s-pending-title">
         <header className="s-card-head">
           <h2 id="s-pending-title">Pendientes · {rows.length}</h2>

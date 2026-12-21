@@ -63,6 +63,7 @@ const SUITES = [
   "server/verify-mapa-pestanas.js",
   "server/verify-resumen-metas.js",
   "server/verify-pendientes-conteo.js",
+  "server/verify-cierre-pendientes-ui.js",
   "server/verify-senales.js",
   "server/verify-pagos-fijos.js",
   "server/verify-conducta.js",
