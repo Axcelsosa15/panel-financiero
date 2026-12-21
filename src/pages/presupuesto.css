@@ -6,13 +6,48 @@
   font-size: .86rem;
 }
 .presupuesto-tower .budget-notes li { margin: 2px 0; }
-.presupuesto-tower .budget-notes a,
-.presupuesto-tower .ops-meta a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
-}
 .presupuesto-tower .budget-week-over { color: var(--negative); font-weight: 600; }
 .presupuesto-tower .table-total th,
 .presupuesto-tower .table-total td { font-weight: 650; }
 .presupuesto-tower h2[id^="budget-"] { scroll-margin-top: 5.5rem; }
+
+/* Toques ≥44px y letra ≥0.8rem, acotados a esta torre para no chocar con otras rondas. */
+.presupuesto-tower .tower-eyebrow { font-size: .8rem; }
+.presupuesto-tower .ledger-week-link,
+.presupuesto-tower button.ledger-week-link {
+  min-height: 44px;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+}
+.presupuesto-tower .traffic-chip {
+  min-height: 44px;
+  padding-block: 8px;
+  box-sizing: border-box;
+}
+.presupuesto-tower .budget-notes a,
+.presupuesto-tower .ops-meta a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.presupuesto-tower .ops-meta {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+}
+.presupuesto-tower .budget-lines th,
+.presupuesto-tower .table-total th {
+  font-size: .8rem;
+}
+.presupuesto-tower .edit,
+.presupuesto-tower .pw-jump,
+.presupuesto-tower .pw-actions .pw-jump {
+  min-height: 44px;
+}
+.presupuesto-tower button.danger,
+.presupuesto-tower .add-form button,
+.presupuesto-tower .budget-due button,
+.presupuesto-tower .workspace-button {
+  min-height: 44px;
+}
