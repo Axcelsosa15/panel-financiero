@@ -202,6 +202,7 @@
 .s-muted { color: var(--s-muted); }
 .s-big { font-size: 1.6rem; font-weight: 750; letter-spacing: -0.02em; }
 .s-empty { color: var(--s-muted); padding: 8px 0; }
+.simple input::placeholder, .simple textarea::placeholder { color: var(--s-muted); opacity: 1; }
 .s-hint { color: var(--s-muted); font-size: 0.9rem; }
 .s-link { display: inline-flex; align-items: center; min-height: 40px; font-weight: 600; color: var(--s-green-2) !important; text-decoration: none; }
 .s-link:hover { text-decoration: underline; }
@@ -268,7 +269,7 @@
 .s-primary:hover:not(:disabled) { background: var(--s-green-2); }
 .s-primary:disabled,
 .s-ghost:disabled,
-.s-chip:disabled { opacity: 0.45; cursor: not-allowed; }
+.s-chip:disabled { opacity: 0.65; cursor: not-allowed; }
 .s-wide { width: 100%; }
 .s-ghost {
   border: 1px solid var(--s-line);
@@ -291,7 +292,7 @@
   color: var(--s-muted);
 }
 .s-icon:hover:not(:disabled) { background: var(--s-bad-bg); color: var(--s-bad); }
-.s-icon:disabled { opacity: 0.3; }
+.s-icon:disabled { opacity: 0.6; }
 .s-link-btn { border: 0; background: none; color: var(--s-muted); text-decoration: underline; padding: 8px 6px; min-height: 40px; }
 .s-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .s-actions-inline { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -489,7 +490,7 @@
   box-shadow: 0 -10px 24px -12px rgba(23, 33, 29, 0.4), 0 10px 22px -12px rgba(33, 59, 50, 0.55);
 }
 /* Pegado abajo no puede ser translúcido: se vería el contenido a través. */
-.s-quick > .s-primary:disabled { opacity: 1; background: #d8ddd0; color: var(--s-muted) !important; }
+.s-quick > .s-primary:disabled { opacity: 1; background: #d8ddd0; color: #525c55 !important; }
 .s-quick-lead { color: var(--s-muted); }
 .s-amount { display: grid; gap: 6px; }
 .s-amount-label { display: flex; gap: 8px; align-items: center; font-weight: 600; }
@@ -1025,7 +1026,7 @@
   box-shadow: var(--s-shadow-1);
 }
 .simple .s-icon-btn:hover { border-color: var(--s-green-2); }
-.simple .s-icon-btn.is-off { opacity: 0.35; pointer-events: none; box-shadow: none; }
+.simple .s-icon-btn.is-off { opacity: 0.6; pointer-events: none; box-shadow: none; }
 .s-mes-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .simple .s-mes-title h2 { font-size: 1.45rem; font-weight: 800; letter-spacing: -0.02em; }
 .simple .s-mes-bar select { width: auto; min-width: 160px; }

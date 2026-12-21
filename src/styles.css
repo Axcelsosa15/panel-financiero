@@ -219,7 +219,7 @@ a { color: var(--blue); }
   color: var(--muted);
 }
 .shell-sep {
-  color: color-mix(in srgb, var(--muted) 55%, var(--line));
+  color: var(--muted);
   font-weight: 400;
 }
 .topbar-actions {
@@ -1130,7 +1130,7 @@ a { color: var(--blue); }
 .categorias-tower .cat-count { font-size: 0.8rem; color: var(--muted); font-weight: 500; }
 .categorias-tower .cat-delete { min-width: 32px; min-height: 32px; }
 .categorias-tower .add-form button { min-width: 32px; min-height: 32px; }
-.categorias-tower .add-form button:disabled { opacity: 0.45; cursor: not-allowed; }
+.categorias-tower .add-form button:disabled { opacity: 0.7; cursor: not-allowed; }
 .categorias-tower .cat-dup { color: var(--warning); margin-top: -6px; }
 .categorias-tower .cat-missing { margin: 14px 0; max-width: none; }
 .categorias-tower .cat-missing h2 { margin-top: 0; }
@@ -1409,7 +1409,7 @@ button.danger {
   min-height: 36px;
 }
 button.danger:hover { background: var(--negative-bg); }
-button:disabled { opacity: 0.6; cursor: wait; }
+button:disabled { opacity: 0.75; cursor: wait; }
 
 .edit {
   background: var(--yellow);
@@ -1982,7 +1982,7 @@ details.block[open] summary { margin-bottom: 8px; }
 .cuentas-tower .cta-warn { color: var(--warning); }
 .cuentas-tower .cta-note { display: block; font-size: 0.75rem; color: var(--muted); font-weight: 400; }
 .cuentas-tower .cta-swap { min-width: 36px; min-height: 32px; padding: 0 8px; }
-.cuentas-tower .add-form button:disabled { opacity: 0.45; cursor: not-allowed; }
+.cuentas-tower .add-form button:disabled { opacity: 0.7; cursor: not-allowed; }
 .cuentas-tower .ops-meta a { display: inline-flex; align-items: center; min-height: 32px; }
 .cuentas-tower tr.table-total td { font-weight: 600; border-top: 2px solid var(--border); }
 

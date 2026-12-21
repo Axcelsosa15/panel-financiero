@@ -30,7 +30,7 @@
 .pw-control-top, .pw-control-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
 .pw-control-top strong { flex: 1 1 70px; font-size: .82rem; overflow-wrap: anywhere; }
 .pw-control-top button { min-width: 44px; min-height: 44px; padding: 4px 7px; }
-.pw-control-top button:disabled { cursor: default; opacity: .45; }
+.pw-control-top button:disabled { cursor: default; opacity: .7; }
 .pw-control-fields label { display: flex; flex: 1 1 84px; flex-direction: column; font-size: .8rem; color: var(--muted); gap: 3px; min-width: 0; }
 .pw-control-fields select { appearance: auto; min-width: 0; width: 100%; min-height: 44px; font: inherit; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px; }
 .pw-drag { color: var(--muted); font-size: 1.4rem; cursor: grab; padding: 4px; line-height: 1; }
