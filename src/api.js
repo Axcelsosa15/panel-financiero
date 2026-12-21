@@ -86,6 +86,8 @@ const serverApi = {
   deletePlan: (id) => request(`/api/plans/${id}`, { method: "DELETE" }),
   saveJournal: (body) => request("/api/journal", { method: "PUT", body }),
   deleteJournal: (date) => request(`/api/journal/${date}`, { method: "DELETE" }),
+  listBackupCopies: () => request("/api/backups").then((data) => data?.copies || []),
+  restoreBackupCopy: (id) => request(`/api/backups/${encodeURIComponent(id)}/restore`, { method: "POST" }),
 };
 
 export const api = useClientStore ? clientApi : serverApi;

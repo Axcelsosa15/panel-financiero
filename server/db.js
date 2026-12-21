@@ -11,7 +11,11 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const defaultPath = path.join(here, "..", "data", "panel.db");
 
-export function openDb(file = process.env.DB_PATH || defaultPath) {
+export function databasePath() {
+  return process.env.DB_PATH || defaultPath;
+}
+
+export function openDb(file = databasePath()) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec(`

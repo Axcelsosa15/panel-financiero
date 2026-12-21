@@ -122,8 +122,8 @@
 .s-logo {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
   background: var(--s-green);
   color: var(--s-lime) !important;
@@ -139,6 +139,9 @@
   border-radius: 999px;
 }
 .s-flows-top a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   padding: 8px 18px;
   border-radius: 999px;
   text-decoration: none;
@@ -190,7 +193,7 @@
   gap: 8px 16px;
 }
 .s-eyebrow {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   font-weight: 700;
@@ -764,21 +767,28 @@
   .s-subtabs a { flex: 0 0 auto; }
   .s-legacy { padding: 10px; border-radius: 12px; }
   /* Hoy · Presupuesto · [+] · Deudas · Metas · Más (mapa de pestañas, 18 dic).
-     «Presupuesto» mide unos 84 px; su columna (1.6fr) le da 94 px en un
-     teléfono de 390 px y 86 px en uno de 360, sin achicar la letra por debajo
-     de 11 px. Las demás palabras caben de sobra en 1fr. */
+     «Presupuesto» a 0.8rem mide unos 91 px; su columna (1.6fr) le da 94 px en
+     un teléfono de 390 px. En 360 px «Presupuesto» y «Deudas» llevan un mínimo
+     en px para no cortarse, también con la fuente un poco más ancha de CI. */
   .s-flows-bottom {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 52px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
     padding-left: 4px;
     padding-right: 4px;
     column-gap: 0;
   }
-  .s-flows-bottom a { font-size: 0.74rem; min-width: 0; }
+  .s-flows-bottom a { font-size: 0.8rem; min-width: 0; }
   .s-flows-bottom .s-flow-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .s-flows-bottom a:nth-of-type(3) { grid-column: 4; grid-row: 1; }
   .s-flows-bottom a:nth-of-type(4) { grid-column: 5; grid-row: 1; }
   .s-flows-bottom a:nth-of-type(5) { grid-column: 6; grid-row: 1; }
   .s-flows-bottom .s-bottom-add { width: 52px; height: 52px; }
+}
+@media (max-width: 360px) {
+  .simple .s-flows-bottom {
+    grid-template-columns: minmax(0, 0.8fr) minmax(94px, 1.7fr) 52px minmax(58px, 1.15fr) minmax(0, 0.95fr) minmax(0, 0.85fr);
+    padding-left: 2px;
+    padding-right: 2px;
+  }
 }
 
 /* Seis flujos y «Más» arriba: entre 761 y 1000 px las píldoras se aprietan y,
@@ -845,12 +855,12 @@
 
 /* Conexiones: saltos a las pestañas relacionadas, sin salir del diseño nuevo. */
 .s-conexiones { margin: 20px 0 0; display: grid; gap: 8px; }
-.s-conexiones-label { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--s-muted); }
+.s-conexiones-label { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--s-muted); }
 .s-conexiones-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .s-conexion {
   display: inline-flex;
   align-items: center;
-  min-height: 42px;
+  min-height: 44px;
   padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid var(--s-line, rgba(0, 0, 0, 0.12));
@@ -1327,7 +1337,7 @@
 .simple .s-legacy .pw-label { display: none; }
 .simple .s-legacy .pw-actions { gap: 6px; }
 .simple .s-legacy .pw-actions .edit,
-.simple .s-legacy .pw-actions button { min-height: 34px; padding: 4px 12px; font-size: 0.85rem; border-radius: 999px; }
+.simple .s-legacy .pw-actions button { min-height: 44px; padding: 4px 12px; font-size: 0.85rem; border-radius: 999px; }
 .simple .s-legacy .workspace-button { background: #fff; color: var(--s-ink); border: 1px solid var(--s-line); font-weight: 600; }
 .simple .s-legacy .workspace-button[aria-expanded="true"] { background: var(--s-lime); border-color: var(--s-lime-ink); color: var(--s-lime-ink); }
 
@@ -1716,6 +1726,17 @@
 .s-search-results a.is-on { background: #f1f3ec; box-shadow: inset 3px 0 0 var(--s-green); }
 .s-search-results .s-muted { font-size: 0.85rem; }
 .s-search-empty { margin: 0; }
+.s-search-group-wrap { list-style: none; }
+.s-search-group {
+  margin: 8px 4px 2px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--s-muted);
+}
+.s-search-results a strong,
+.s-search-results a .s-muted { overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   .s-search-backdrop { place-items: start stretch; padding-top: 0; }
   .s-search { border-radius: 0 0 20px 20px; max-height: 85vh; }
@@ -1796,6 +1817,16 @@
 /* Movimientos: los indicadores primero; la conciliación debajo. */
 .simple .s-legacy .detalle-tower { display: flex; flex-direction: column; }
 .simple .s-legacy .detalle-tower > .rev-box { order: 1; margin-top: 16px; }
+.simple .s-legacy .detalle-tower .traffic-chip {
+  min-height: 44px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+}
+.simple .s-legacy .detalle-tower th,
+.simple .s-legacy .detalle-tower .tw-heading,
+.simple .s-legacy .detalle-tower .tw-count,
+.simple .s-legacy .detalle-tower .trend-tag,
+.simple .s-legacy .rev-box h2 small { font-size: 0.8rem; }
 
 /* Hoy › Resumen: alertas arriba y solas; lo que está en orden, en una línea. */
 .simple .s-senales.is-alerta { border-color: #efc6c1; background: #fffafa; }
@@ -1896,7 +1927,7 @@
    alcanza, la barra de flujos se desplaza en vez de salirse de la página. */
 @media (min-width: 761px) {
   .simple .s-top-inner { gap: 12px; }
-  .simple .s-search-btn { width: 40px; height: 40px; flex: 0 0 auto; }
+  .simple .s-search-btn { width: 44px; height: 44px; flex: 0 0 auto; }
   .simple .s-flows-top { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 }
 @media (min-width: 1241px) {
@@ -2032,7 +2063,7 @@
   flex: 0 0 auto;
 }
 .simple .s-check { min-height: 40px; }
-.simple .s-legacy .pw-jump { min-height: 42px; }
+.simple .s-legacy .pw-jump { min-height: 44px; }
 .simple .s-legacy .conexiones-search input { min-height: 44px; }
 
 /* Presupuesto por cuenta: monto a la derecha, saldo debajo. */

@@ -1,0 +1,131 @@
+/* Cuentas, Balance, Capital y Fondeo: toques ≥44px y letra ≥0.8rem.
+   main.tower sube la especificidad para ganar a styles.css, que llega después. */
+
+main.tower.cuentas-tower .tower-eyebrow,
+main.tower.balance-tower .tower-eyebrow,
+main.tower.equity-tower .tower-eyebrow,
+main.tower.propfirms-tower .tower-eyebrow {
+  font-size: .8rem;
+}
+
+main.tower.cuentas-tower .cta-note,
+main.tower.propfirms-tower .pf-age,
+main.tower.propfirms-tower .hint.pf-age {
+  font-size: .8rem;
+}
+
+main.tower.cuentas-tower .table-wrap th,
+main.tower.balance-tower .table-wrap th,
+main.tower.equity-tower .table-wrap th,
+main.tower.propfirms-tower .table-wrap th,
+main.tower.balance-tower .tick,
+main.tower.balance-tower .chart .tick {
+  font-size: .8rem;
+}
+
+.simple .s-legacy main.tower.cuentas-tower th,
+.simple .s-legacy main.tower.balance-tower th,
+.simple .s-legacy main.tower.equity-tower th,
+.simple .s-legacy main.tower.propfirms-tower th,
+.simple .s-legacy main.tower.cuentas-tower .table-wrap td[data-label]::before,
+.simple .s-legacy main.tower.balance-tower .table-wrap td[data-label]::before,
+.simple .s-legacy main.tower.equity-tower .table-wrap td[data-label]::before,
+.simple .s-legacy main.tower.propfirms-tower .table-wrap td[data-label]::before {
+  font-size: .8rem;
+}
+
+main.tower.cuentas-tower .edit,
+main.tower.balance-tower .edit,
+main.tower.equity-tower .edit,
+main.tower.propfirms-tower .edit,
+main.tower.cuentas-tower .pw-jump,
+main.tower.balance-tower .pw-jump,
+main.tower.equity-tower .pw-jump,
+main.tower.propfirms-tower .pw-jump,
+main.tower.cuentas-tower .pw-actions .pw-jump,
+main.tower.balance-tower .pw-actions .pw-jump,
+main.tower.equity-tower .pw-actions .pw-jump,
+main.tower.propfirms-tower .pw-actions .pw-jump,
+main.tower.cuentas-tower .workspace-button,
+main.tower.balance-tower .workspace-button,
+main.tower.equity-tower .workspace-button,
+main.tower.propfirms-tower .workspace-button,
+main.tower.cuentas-tower button,
+main.tower.balance-tower button,
+main.tower.equity-tower button,
+main.tower.propfirms-tower button,
+main.tower.cuentas-tower .button,
+main.tower.balance-tower .button,
+main.tower.equity-tower .button,
+main.tower.propfirms-tower .button,
+main.tower.cuentas-tower .empty-state .button,
+main.tower.balance-tower .empty-state .button,
+main.tower.equity-tower .empty-state .button,
+main.tower.propfirms-tower .empty-state .button {
+  min-height: 44px;
+}
+
+main.tower.propfirms-tower .edit {
+  min-width: 44px;
+}
+
+main.tower.cuentas-tower button.ghost.cta-swap {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+main.tower.cuentas-tower a.traffic-chip,
+main.tower.balance-tower a.traffic-chip,
+main.tower.propfirms-tower button.traffic-chip,
+main.tower.propfirms-tower .pf-filter button.traffic-chip {
+  min-height: 44px;
+  padding-block: 8px;
+  box-sizing: border-box;
+}
+
+main.tower.propfirms-tower button.traffic-chip:hover,
+main.tower.propfirms-tower button.traffic-chip:hover:not([aria-pressed="true"]) {
+  background: transparent;
+  color: var(--ink);
+}
+
+.simple .s-legacy main.tower.propfirms-tower button.traffic-chip:not(.ghost):not(.workspace-button):not(.pw-resize):not(.danger),
+.simple .s-legacy main.tower.propfirms-tower button.traffic-chip:not(.ghost):not(.workspace-button):not(.pw-resize):not(.danger):hover {
+  background: #fff;
+  color: var(--s-ink);
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+}
+
+.simple .s-legacy main.tower.propfirms-tower button.traffic-chip[aria-pressed="true"]:not(.ghost):not(.workspace-button):not(.pw-resize):not(.danger) {
+  background: var(--s-green);
+  color: #fff;
+  border-color: var(--s-green);
+}
+
+main.tower.cuentas-tower .ops-meta a,
+main.tower.balance-tower .ops-meta a,
+main.tower.equity-tower .ops-meta a,
+main.tower.propfirms-tower .ops-meta a,
+main.tower.cuentas-tower .hint a,
+main.tower.balance-tower .hint a,
+main.tower.equity-tower .hint a,
+main.tower.propfirms-tower .hint a,
+main.tower.cuentas-tower .sub a,
+main.tower.balance-tower .sub a {
+  display: inline-flex;
+  align-items: center;
+  padding-block: 12px;
+  margin-block: -12px;
+}
+
+.simple .s-legacy main.tower.cuentas-tower .pw-jump,
+.simple .s-legacy main.tower.balance-tower .pw-jump,
+.simple .s-legacy main.tower.equity-tower .pw-jump,
+.simple .s-legacy main.tower.propfirms-tower .pw-jump,
+.simple .s-legacy main.tower.cuentas-tower .workspace-button,
+.simple .s-legacy main.tower.balance-tower .workspace-button,
+.simple .s-legacy main.tower.equity-tower .workspace-button,
+.simple .s-legacy main.tower.propfirms-tower .workspace-button {
+  min-height: 44px;
+}

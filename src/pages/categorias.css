@@ -1,0 +1,29 @@
+/* Categorías: toques ≥44px y letra ≥0.8rem. Doble clase para ganar a styles.css. */
+.tower.categorias-tower .tower-eyebrow { font-size: .8rem; }
+.tower.categorias-tower .cat-use { font-size: .8rem; }
+.tower.categorias-tower a.traffic-chip {
+  min-height: 44px;
+  padding-block: 8px;
+  box-sizing: border-box;
+}
+.tower.categorias-tower .cat-delete,
+.tower.categorias-tower .add-form button,
+.tower.categorias-tower .cat-missing-list button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.tower.categorias-tower .edit,
+.tower.categorias-tower .button,
+.tower.categorias-tower button,
+.tower.categorias-tower .empty-state .button {
+  min-height: 44px;
+}
+.tower.categorias-tower .page-map-list a,
+.tower.categorias-tower p a,
+.tower.categorias-tower .hint a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+.s-legacy:has(.categorias-tower) .s-legacy-back { min-height: 44px; }

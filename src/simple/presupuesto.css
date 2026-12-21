@@ -1,0 +1,33 @@
+/* Presupuesto del modo simple: toques ≥44px y letra ≥0.8rem.
+   Selectores acotados a .s-budget-simple y .s-budget-full. */
+.s-budget-simple .s-hint a,
+.s-budget-full .s-link,
+.s-budget-simple .s-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.s-budget-simple .s-icon {
+  width: 44px;
+  height: 44px;
+}
+.s-budget-full .s-eyebrow {
+  font-size: 0.8rem;
+}
+.s-budget-full .s-budget-weeks .s-seg a {
+  min-height: 44px;
+}
+.s-budget-full .s-budget-table th,
+.s-budget-full .s-budget-table td[data-label]::before {
+  font-size: 0.8rem;
+}
+.s-budget-full .s-budget-chips li {
+  padding: 8px 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+}
+.s-budget-full .s-budget-due button {
+  min-height: 44px;
+}

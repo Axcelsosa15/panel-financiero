@@ -12,11 +12,13 @@
 
   /* Zonas de toque cómodas (al menos 40px) sin cambiar el diseño de escritorio. */
   /* En la cabecera se agranda el área de toque con relleno y margen negativo, sin hacerla más alta. */
-  .brand { padding: 6px; margin: -6px; }
+  .brand { padding: 8px; margin: -8px; min-width: 44px; min-height: 44px; }
   .shell-month {
-    display: inline-block;
-    padding-block: 11px;
-    margin-block: -11px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-block: 0;
+    margin-block: -12px;
     border-bottom: 0;
     text-decoration: underline;
     text-decoration-color: color-mix(in srgb, var(--blue) 35%, transparent);
@@ -27,6 +29,9 @@
   .fm-period-nav button { min-width: 44px; }
   .fm-page button.fm-small { min-height: 36px; }
   :where(main) button.ghost { min-height: 36px; }
+  .pw-toolbar button, .pw-controls button, .pw-toolbar select { min-height: 44px; }
+  .pw-control-top button { min-width: 44px; }
+  .rev-box button.ghost, .rev-box button.btn { min-height: 44px; }
   .etapas-criteria a, .etapas-stage-action a { display: inline-flex; align-items: center; min-height: 40px; padding-inline: 6px; }
   .ayuda-file { min-height: 40px; padding-block: 8px; }
   input[type="range"] { min-height: 32px; }

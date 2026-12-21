@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { accountActivity, accountTotals, parseAmount, transferIssue, transfersTotal } from "../src/cuentasStats.js";
 
 const state = { ledger: [{ month: { id: 1 }, transactions: [
@@ -31,4 +32,18 @@ assert.match(transferIssue({ accountCount: 2, fromId: "1", toId: "1", amount: "5
 assert.match(transferIssue({ accountCount: 2, fromId: "1", toId: "2", amount: "0" }), /mayor que cero/);
 assert.equal(transferIssue({ accountCount: 2, fromId: "1", toId: "2", amount: "25" }), "");
 assert.equal(transfersTotal([{ amount: 10 }, { amount: "5.5" }, { amount: null }]), 15.5);
+
+const css = readFileSync(new URL("../src/pages/patrimonio.css", import.meta.url), "utf8");
+const simpleCss = readFileSync(new URL("../src/simple/patrimonio.css", import.meta.url), "utf8");
+assert.match(css, /main\.tower\.cuentas-tower \.tower-eyebrow,[\s\S]*?font-size: \.8rem/, "la migaja de Cuentas debe leerse (0.8rem)");
+assert.match(css, /main\.tower\.cuentas-tower \.edit,[\s\S]*?min-height:\s*44px/, "los campos de Cuentas deben poder tocarse (44px)");
+assert.match(css, /main\.tower\.cuentas-tower button\.ghost\.cta-swap \{[\s\S]*?min-height:\s*44px/, "invertir origen y destino debe poder tocarse (44px)");
+assert.match(css, /main\.tower\.cuentas-tower a\.traffic-chip,[\s\S]*?min-height:\s*44px/, "el aviso de movimientos sin cuenta debe poder tocarse (44px)");
+assert.match(css, /main\.tower\.propfirms-tower button\.traffic-chip:hover[\s\S]*?background: transparent/, "el hover de un filtro de Fondeo no debe tapar el texto");
+assert.match(css, /button\.traffic-chip\[aria-pressed="true"\][\s\S]*?color: #fff/, "en el modo simple el filtro activo de Fondeo debe distinguirse");
+assert.match(css, /main\.tower\.balance-tower \.ops-meta a,[\s\S]*?min-height:\s*44px/, "los enlaces de Balance deben poder tocarse (44px)");
+assert.match(css, /main\.tower\.propfirms-tower button\.traffic-chip,[\s\S]*?min-height:\s*44px/, "los filtros de Fondeo deben poder tocarse (44px)");
+assert.match(css, /main\.tower\.cuentas-tower \.table-wrap th,[\s\S]*?font-size: \.8rem/, "los encabezados de Cuentas deben leerse (0.8rem)");
+assert.match(simpleCss, /\.s-patrimonio-head \.s-stat small \.s-link \{[\s\S]*?min-height:\s*44px/, "los enlaces de las cifras de Patrimonio deben poder tocarse (44px)");
+
 console.log("PASS cuentas");

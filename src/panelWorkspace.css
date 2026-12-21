@@ -29,13 +29,13 @@
 .pw-controls { display: grid; gap: 8px; padding: 7px 8px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-secondary); }
 .pw-control-top, .pw-control-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
 .pw-control-top strong { flex: 1 1 70px; font-size: .82rem; overflow-wrap: anywhere; }
-.pw-control-top button { min-width: 34px; min-height: 36px; padding: 4px 7px; }
+.pw-control-top button { min-width: 44px; min-height: 44px; padding: 4px 7px; }
 .pw-control-top button:disabled { cursor: default; opacity: .45; }
-.pw-control-fields label { display: flex; flex: 1 1 84px; flex-direction: column; font-size: .74rem; color: var(--muted); gap: 3px; min-width: 0; }
-.pw-control-fields select { appearance: auto; min-width: 0; width: 100%; min-height: 36px; font: inherit; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px; }
+.pw-control-fields label { display: flex; flex: 1 1 84px; flex-direction: column; font-size: .8rem; color: var(--muted); gap: 3px; min-width: 0; }
+.pw-control-fields select { appearance: auto; min-width: 0; width: 100%; min-height: 44px; font: inherit; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px; }
 .pw-drag { color: var(--muted); font-size: 1.4rem; cursor: grab; padding: 4px; line-height: 1; }
 .pw-drag:active { cursor: grabbing; }
-.pw-resize { position: absolute; bottom: 2px; right: 2px; display: grid; place-items: center; width: 32px; height: 24px; min-height: 24px; padding: 0; color: var(--primary); background: var(--surface-secondary); border: 1px solid var(--border); border-radius: 5px; cursor: nwse-resize; touch-action: none; user-select: none; font-size: 1rem; }
+.pw-resize { position: absolute; bottom: 2px; right: 2px; display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; color: var(--primary); background: var(--surface-secondary); border: 1px solid var(--border); border-radius: 5px; cursor: nwse-resize; touch-action: none; user-select: none; font-size: 1rem; }
 .pw-resize:hover, .pw-resize:focus-visible { background: var(--primary-subtle); border-color: var(--primary); }
 @container pw-workspace (max-width: 900px) {
   .pw-panel { grid-column: auto / span var(--pw-medium-span); }
@@ -46,7 +46,7 @@
   .pw-panel { grid-column: 1 / -1; min-height: 0; }
   .pw-panel.has-min-height:not(.is-configuring) { padding: 0; border: 0; background: transparent; }
   .pw-control-fields select, .pw-control-top button { min-height: 44px; }
-  .pw-toolbar .workspace-button, .pw-toolbar button { min-height: 44px; }
+  .pw-toolbar .workspace-button, .pw-toolbar button, .pw-toolbar select { min-height: 44px; }
 }
 @container pw-panel (max-width: 650px) {
   .pw-content .etapas-focus { grid-template-columns: minmax(0,1fr); padding: 16px; }
@@ -71,7 +71,10 @@
 .resumen-hub .pw-panel[data-panel="kpis"] .ops-cell { min-height: 106px; padding: 15px; }
 .resumen-hub .pw-panel .ops-value { font-size: clamp(1.18rem, 2vw, 1.7rem); }
 .resumen-hub .pw-panel .ops-value-sm { font-size: 1.1rem; }
-.pw-actions .pw-jump { width:auto; max-width:min(220px,100%); min-height:36px; }
+.pw-toolbar .workspace-button, .pw-toolbar button, .pw-toolbar select,
+.pw-workspace .pw-toolbar button.ghost, .pw-workspace .pw-controls button.ghost { min-height: 44px; }
+.pw-workspace .pw-control-top button.ghost { min-width: 44px; }
+.pw-actions .pw-jump { width:auto; max-width:min(220px,100%); min-height:44px; }
 .pw-panel:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
 .pw-panel { scroll-margin-top:calc(var(--shell-offset, 90px) + 12px); }
 
