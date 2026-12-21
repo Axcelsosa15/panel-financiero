@@ -161,6 +161,27 @@ export function topesConCambios(actuales, cambios) {
   return [...map.values()];
 }
 
+/**
+ * Nivel de una barra de categoría, igual que los topes de Hoy: pasado si se
+ * pasó del límite, apretado desde el 80% usado y bien por debajo. Sin
+ * límite no hay nivel (null): la barra no promete nada.
+ */
+export function nivelBarra(bar) {
+  if (!bar || !(num(bar.limit) > 0)) return null;
+  if (bar.over) return "pasado";
+  return num(bar.pct) >= 80 ? "apretado" : "bien";
+}
+
+/**
+ * Cómo se lee lo que queda, igual en Hoy, en Presupuesto por categoría y en
+ * Presupuesto por cuenta: «Quedan $40» o «Pasado $30», nunca un negativo
+ * suelto que se confunda con lo gastado.
+ */
+export function textoQueda(queda, formatear) {
+  const q = cents(queda);
+  return q < 0 ? `Pasado ${formatear(-q)}` : `Quedan ${formatear(q)}`;
+}
+
 /** Cuenta conectada a una categoría del presupuesto, o null. */
 export function cuentaDeCategoria(state, seccion, categoria) {
   const row = topesGuardados(state).find(
