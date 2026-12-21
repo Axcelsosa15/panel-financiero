@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api";
 import { useDraftGuard } from "../draftGuard.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -9,7 +9,6 @@ import { senalesPresupuesto } from "./senales.js";
 import { colorCategoria } from "./hoyResumen.js";
 import { nivelBarra, presupuestoPorCuenta, textoQueda, topesConCambios, topesGuardados } from "./topes.js";
 import TxnEditList from "./TxnEdit";
-import { anchorRecordId } from "../hashRoute.js";
 import "./presupuesto.css";
 import {
   activeLedger,
@@ -23,6 +22,7 @@ import {
   simpleSummary,
   weekReview,
 } from "./simpleModel.js";
+import "./pendientes.css";
 
 export default function Organizar({ tab, state, save }) {
   if (tab === "presupuesto") return <Presupuesto state={state} save={save} />;
@@ -209,16 +209,8 @@ const RANGES = [
 
 /** Lo anotado en el mes, con Hoy / Semana como filtros (antes eran páginas aparte). */
 function Movimientos({ state, save }) {
-  const focusId = anchorRecordId("mov");
-  const [range, setRange] = useState(() => (focusId != null ? "mes" : "semana"));
+  const [range, setRange] = useState("semana");
   const ledger = activeLedger(state);
-
-  useEffect(() => {
-    const id = anchorRecordId("mov");
-    if (id == null) return;
-    const inMonth = (ledger?.transactions || []).some((txn) => txn.id === id);
-    if (inMonth) setRange("mes");
-  }, [ledger]);
   const rows = useMemo(() => {
     const all = (ledger?.transactions || []).filter((txn) => txn.transferGroupId == null && txn.amount != null);
     const today = parseIso(state.today);
@@ -231,13 +223,7 @@ function Movimientos({ state, save }) {
       })
       .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || b.id - a.id);
   }, [ledger, range, state.today]);
-  const shown = (() => {
-    const sliced = rows.slice(0, 40);
-    const id = anchorRecordId("mov");
-    if (id == null || sliced.some((txn) => txn.id === id)) return sliced;
-    const extra = rows.find((txn) => txn.id === id);
-    return extra ? [extra, ...sliced] : sliced;
-  })();
+  const shown = rows.slice(0, 40);
 
   return (
     <section className="s-card" aria-labelledby="s-moves-title">
@@ -329,7 +315,7 @@ function Presupuesto({ state, save }) {
   };
 
   return (
-    <div className="s-stack">
+    <div className="s-stack s-budget-simple">
       <Stats state={state} />
       <Senales title="Fondeo este mes" signals={senalesPresupuesto(state)} here="#/plan/presupuesto" />
       <section className="s-card" aria-labelledby="s-budget-title">
@@ -442,7 +428,7 @@ function Presupuesto({ state, save }) {
             <button type="submit" className="s-ghost" disabled={busy || !newLine.category || !newLine.amount}>Añadir</button>
           </form>
         ) : null}
-        <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas están en <a href={hrefOf("/plan/presupuesto/completo")}>Límites por semana</a>.</p>
+        <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas están en <a className="s-link" href={hrefOf("/plan/presupuesto/completo")}>Límites por semana</a>.</p>
       </section>
       {porCuenta.some((row) => row.cuentaId != null) ? (
         <section className="s-card" aria-labelledby="s-por-cuenta-title">
@@ -510,7 +496,7 @@ function Pendientes({ state, save }) {
   };
 
   return (
-    <div className="s-stack s-narrow">
+    <div className="s-stack s-narrow s-pendientes">
       <section className="s-card" aria-labelledby="s-pending-title">
         <header className="s-card-head">
           <h2 id="s-pending-title">Pendientes · {rows.length}</h2>

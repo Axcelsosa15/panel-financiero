@@ -1,9 +1,8 @@
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "../api";
 import { aprInput, money, pct, cuenta } from "../format";
 import { Edit } from "../ui";
-import { anchorRecordId } from "../hashRoute.js";
 import "./patrimonio.css";
 
 const CLASSES = [
@@ -57,14 +56,6 @@ export default function Equity({ state, save }) {
   };
   const accounts = inv.accounts?.rows || [];
   const goals = inv.goals?.rows || [];
-  useEffect(() => {
-    const id = anchorRecordId("goal");
-    if (id == null) return undefined;
-    const frame = window.requestAnimationFrame(() => {
-      document.getElementById(`goal-${id}`)?.scrollIntoView({ block: "center" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [goals]);
   const withoutAccount = inv.rows.filter((row) => !row.investmentAccountId).length;
 
   const [accountName, setAccountName] = useState("");
@@ -554,7 +545,7 @@ export default function Equity({ state, save }) {
             </thead>
             <tbody>
               {goals.map((goal) => (
-                <tr key={goal.id} id={`goal-${goal.id}`}>
+                <tr key={goal.id}>
                   <td className="name" data-label="Meta">
                     <Edit
                       label={`Nombre de ${goal.name}`}
