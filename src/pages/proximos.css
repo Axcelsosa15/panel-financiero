@@ -1,7 +1,106 @@
-/* Próximos: enlaces y siguiente pago */
+/* Próximos: toques ≥44px, letra ≥0.8rem y lista de pagos más arriba en el teléfono. */
+
+.proximos-tower .tower-eyebrow {
+  font-size: 0.8rem;
+}
+
+.proximos-tower .table-wrap th {
+  font-size: 0.8rem;
+}
+
+.proximos-tower small:not(.pf-note) {
+  font-size: 0.8rem;
+}
+
 .proximos-tower .proximos-link {
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
+  min-height: 44px;
+  padding-inline: 4px;
 }
-.proximos-tower .pf-tools button.ghost { min-height: 32px; }
+
+.proximos-tower .pf-tools button,
+.proximos-tower .pf-tools button.ghost,
+.proximos-tower button:not(.pw-resize) {
+  min-height: 44px;
+}
+
+.proximos-tower .pf-tools .edit,
+.proximos-tower .edit,
+.proximos-tower select.edit,
+.proximos-tower input.edit {
+  min-height: 44px;
+  height: auto;
+  box-sizing: border-box;
+}
+
+.proximos-tower .pw-jump,
+.proximos-tower .pw-toolbar .workspace-button,
+.proximos-tower .pw-toolbar button {
+  min-height: 44px;
+}
+
+.proximos-tower details.pay-box > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+
+.proximos-tower .pay-box .edit,
+.proximos-tower .pay-box button {
+  min-height: 44px;
+}
+
+/* Encabezados de tabla del marco simple: el piso de 0.8rem, solo en esta torre. */
+.simple .s-legacy .proximos-tower .table-wrap th,
+.simple .s-legacy .proximos-tower th {
+  font-size: 0.8rem;
+}
+
+.simple .s-legacy .proximos-tower .pw-jump,
+.simple .s-legacy .proximos-tower .pw-toolbar .workspace-button,
+.simple .s-legacy .proximos-tower .pw-toolbar button {
+  min-height: 44px;
+}
+
+/* Pestaña Próximos del modo simple (/metas): toques y pastillas de esta vista. */
+.s-proximos .s-small,
+.s-proximos .s-ghost.s-small {
+  min-height: 44px;
+  padding: 8px 12px;
+}
+.s-proximos .s-icon {
+  width: 44px;
+  height: 44px;
+}
+.s-proximos .s-pill,
+.s-proximos .s-eyebrow {
+  font-size: 0.8rem;
+}
+
+@media (max-width: 760px) {
+  .proximos-tower .ops-cell {
+    min-height: 0;
+    padding: 10px 12px;
+  }
+
+  .proximos-tower .ops-strip {
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .proximos-tower .hint {
+    margin-block: 6px 0;
+  }
+
+  .proximos-tower .herramientas-controls {
+    margin-bottom: 8px;
+    padding-bottom: 8px;
+  }
+
+  .proximos-tower .table-wrap.table-cards button,
+  .proximos-tower .table-wrap.table-cards summary {
+    min-height: 44px;
+  }
+}
