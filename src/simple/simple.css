@@ -2145,6 +2145,9 @@
   color: var(--s-warn);
 }
 .s-tope-badge.is-pasado { background: var(--s-bad-bg); color: var(--s-bad); }
+/* «Cerca del límite» en la línea de detalle de Presupuesto: texto, no solo
+   color ámbar, y sin empujar el «Quedan» a otra línea. */
+.s-cerca { color: var(--s-warn); font-weight: 700; }
 .s-tope-badge.is-bien { background: var(--s-good-bg); color: var(--s-good); }
 
 /* Urgencia de lo próximo: chip con texto, color según cercanía. */
