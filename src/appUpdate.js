@@ -1,13 +1,15 @@
 /**
  * Buscar una versión nueva del panel publicado (GitHub Pages y Vercel).
  *
- * El panel no tiene service worker: lo único que puede quedar viejo es la
- * página que el navegador ya abrió. Vite le pone una huella a cada archivo que
- * publica (`assets/index-AbC123.js`, `assets/index-XyZ.css`), y esa huella
- * cambia cada vez que cambia el código. Así que basta con pedir la página
- * publicada sin caché y comparar sus archivos con los que tiene esta pestaña:
- * si son otros, hay una carga nueva. No hace falta ningún archivo de versión
- * aparte, y funciona igual en las dos direcciones donde se publica.
+ * Vite le pone una huella a cada archivo que publica (`assets/index-AbC123.js`,
+ * `assets/index-XyZ.css`), y esa huella cambia cada vez que cambia el código.
+ * Así que basta con pedir la página publicada sin caché y comparar sus archivos
+ * con los que tiene esta pestaña: si son otros, hay una carga nueva. No hace
+ * falta ningún archivo de versión aparte, y funciona igual en las dos
+ * direcciones donde se publica.
+ *
+ * El service worker precarga una versión entera. Antes de recargar se le pide
+ * que active la que está en espera, para no mezclar archivos de dos versiones.
  *
  * Todo lo de aquí es puro o recibe sus dependencias, para poder probarlo sin
  * navegador (server/verify-app-update.js).
@@ -91,12 +93,17 @@ export function compareAssets(current, published) {
   return fingerprint(current) === fingerprint(published) ? "same" : "new";
 }
 
+/** Mensaje que la página manda al service worker en espera para que tome el control. */
+export const SW_SKIP_WAITING = "PANEL_SKIP_WAITING";
+
 /**
  * Pide la página publicada saltándose la caché y la compara con esta pestaña.
  *
  * `cache: "reload"` va a la red y además deja la respuesta nueva en la caché
  * del navegador para esa misma dirección; así la recarga que sigue no puede
  * volver a servir la página vieja (GitHub Pages la guarda 10 minutos).
+ * El service worker no responde a esa petición: si no hay red, la búsqueda
+ * tiene que enterarse.
  *
  * @param {{ fetchImpl: typeof fetch, url: string, current: string[] }} deps
  * @returns {Promise<{ status: "same"|"new"|"unknown"|"offline"|"error", published: string[] }>}
@@ -146,6 +153,105 @@ export function afterReloadResult(expected, current) {
  * @param {string|undefined} iso momento en que se construyó la versión
  * @param {string} [locale]
  */
+/**
+ * ¿Hay un service worker nuevo instalado y esperando a tomar el control?
+ * @param {ServiceWorkerContainer} [serviceWorker]
+ */
+export async function hasWaitingWorker(serviceWorker = globalThis.navigator?.serviceWorker) {
+  if (!serviceWorker?.getRegistration) return false;
+  try {
+    const registration = await serviceWorker.getRegistration();
+    return Boolean(registration?.waiting || registration?.installing);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Activa el service worker nuevo y espera a que tome el control, para que la
+ * recarga siguiente sirva solo archivos de esa versión.
+ *
+ * Si no hay uno en espera, no hace nada: la recarga sigue como siempre.
+ * @returns {Promise<{ activated: boolean }>}
+ */
+export async function activateUpdatedWorker({
+  serviceWorker = globalThis.navigator?.serviceWorker,
+  timeoutMs = 12000,
+} = {}) {
+  if (!serviceWorker?.getRegistration) return { activated: false };
+  let registration;
+  try {
+    registration = await serviceWorker.getRegistration();
+  } catch {
+    return { activated: false };
+  }
+  if (!registration) return { activated: false };
+  if (typeof registration.update === "function") {
+    try {
+      await registration.update();
+    } catch {
+      // Sin red se activa lo que ya estuviera esperando, si lo hay.
+    }
+  }
+
+  const worker = await waitingWorker(registration, timeoutMs);
+  if (!worker || typeof worker.postMessage !== "function") return { activated: false };
+  // Ya tomó el control (primera instalación): no hay que esperar otro cambio.
+  if (worker.state === "activated") return { activated: Boolean(serviceWorker.controller) };
+
+  const changed = controllerChanged(serviceWorker, timeoutMs);
+  try {
+    worker.postMessage({ type: SW_SKIP_WAITING });
+  } catch {
+    return { activated: false };
+  }
+  return { activated: await changed };
+}
+
+async function waitingWorker(registration, timeoutMs) {
+  if (registration.waiting) return registration.waiting;
+  const installing = registration.installing;
+  if (!installing) return null;
+  if (installing.state === "installed") return registration.waiting || installing;
+  if (installing.state === "redundant") return null;
+  if (typeof installing.addEventListener !== "function") return null;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      installing.removeEventListener("statechange", onState);
+      resolve(registration.waiting || null);
+    }, timeoutMs);
+    function onState() {
+      if (installing.state === "installed") {
+        clearTimeout(timer);
+        installing.removeEventListener("statechange", onState);
+        resolve(registration.waiting || installing);
+      } else if (installing.state === "redundant") {
+        clearTimeout(timer);
+        installing.removeEventListener("statechange", onState);
+        resolve(null);
+      }
+    }
+    installing.addEventListener("statechange", onState);
+  });
+}
+
+function controllerChanged(serviceWorker, timeoutMs) {
+  if (typeof serviceWorker.addEventListener !== "function") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      serviceWorker.removeEventListener?.("controllerchange", onChange);
+      resolve(value);
+    };
+    const onChange = () => finish(true);
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    serviceWorker.addEventListener("controllerchange", onChange);
+  });
+}
+
 export function buildLabel(iso, locale = "es") {
   if (!iso) return "";
   const date = new Date(iso);

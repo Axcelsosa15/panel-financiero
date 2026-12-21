@@ -3,6 +3,7 @@ import useSyncStatus from "./sync/useSyncStatus.js";
 import { amPm } from "./format.js";
 import {
   UPDATE_EXPECTED_KEY,
+  activateUpdatedWorker,
   afterReloadResult,
   assetsFromDocument,
   buildLabel,
@@ -53,8 +54,16 @@ export default function UpdateCheck() {
       const timer = setTimeout(() => setTick((n) => n + 1), 500);
       return () => clearTimeout(timer);
     }
-    const timer = setTimeout(() => window.location.reload(), 400);
-    return () => clearTimeout(timer);
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      activateUpdatedWorker().finally(() => {
+        if (!cancelled) window.location.reload();
+      });
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [phase, sync?.state, tick]);
 
   async function check() {

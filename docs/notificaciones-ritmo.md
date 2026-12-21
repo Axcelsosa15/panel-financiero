@@ -18,7 +18,7 @@ decide iOS (típicamente cada 15–30 min).
 | --- | --- |
 | Productor del snapshot | `src/ritmoSnapshot.js` + `src/sync/ritmoSnapshotSync.js` |
 | Tablas y token del widget | migración `20261220033000_ritmo_snapshot_push.sql` |
-| PWA (manifest, iconos, service worker solo-push) | `public/` + `index.html` |
+| PWA (manifest, iconos, service worker: precarga + push) | `public/` + `index.html` |
 | Activar notificaciones y generar token | Más → Notificaciones y widget |
 | Envío | Edge Function `supabase/functions/ritmo-push/` |
 | Widget | `scriptable/PanelRitmoWidget.js` |

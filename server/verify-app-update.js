@@ -1,6 +1,8 @@
 /** Pruebas de src/appUpdate.js (Ajustes → Buscar actualizaciones). */
 import assert from "node:assert/strict";
 import {
+  SW_SKIP_WAITING,
+  activateUpdatedWorker,
   afterReloadResult,
   assetsFromDocument,
   autoUpdateDecision,
@@ -10,6 +12,7 @@ import {
   compareAssets,
   documentUrl,
   fingerprint,
+  hasWaitingWorker,
 } from "../src/appUpdate.js";
 import { amPm, hora12 } from "../src/format.js";
 
@@ -146,5 +149,65 @@ assert.equal(autoUpdateDecision({ status: "offline", published }), "none");
 assert.equal(autoUpdateDecision({ status: "new", published: [] }), "none");
 assert.equal(autoUpdateDecision({ status: "new", tried: fingerprint(published), published }), "none");
 assert.equal(autoUpdateDecision({ status: "new", tried: "assets/index-VIEJO.js", published }), "reload");
+
+// El service worker nuevo se activa antes de recargar, para no mezclar versiones.
+assert.equal(await hasWaitingWorker(null), false);
+assert.equal(await hasWaitingWorker({ getRegistration: async () => null }), false);
+assert.equal(await hasWaitingWorker({ getRegistration: async () => ({ waiting: {} }) }), true);
+assert.equal(await hasWaitingWorker({ getRegistration: async () => ({ installing: {} }) }), true);
+assert.equal(await hasWaitingWorker({ getRegistration: async () => { throw new Error("sin registro"); } }), false);
+assert.deepEqual(await activateUpdatedWorker({ serviceWorker: null }), { activated: false });
+assert.deepEqual(
+  await activateUpdatedWorker({ serviceWorker: { getRegistration: async () => null }, timeoutMs: 20 }),
+  { activated: false },
+);
+{
+  const messages = [];
+  const listeners = {};
+  const worker = { state: "installed", postMessage: (msg) => messages.push(msg) };
+  const serviceWorker = {
+    getRegistration: async () => ({ waiting: worker, update: async () => {} }),
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+    removeEventListener: (type) => { delete listeners[type]; },
+  };
+  const pending = activateUpdatedWorker({ serviceWorker, timeoutMs: 400 });
+  for (let i = 0; i < 20 && !messages.length; i += 1) await Promise.resolve();
+  assert.deepEqual(messages, [{ type: SW_SKIP_WAITING }]);
+  listeners.controllerchange();
+  assert.deepEqual(await pending, { activated: true });
+  assert.equal(listeners.controllerchange, undefined, "se suelta el listener al activar");
+}
+{
+  let onState;
+  const messages = [];
+  const worker = {
+    state: "installing",
+    postMessage: (msg) => messages.push(msg),
+    addEventListener: (type, fn) => { if (type === "statechange") onState = fn; },
+    removeEventListener: () => {},
+  };
+  const registration = { installing: worker, waiting: null, update: async () => {} };
+  const pending = activateUpdatedWorker({
+    serviceWorker: {
+      getRegistration: async () => registration,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    },
+    timeoutMs: 80,
+  });
+  for (let i = 0; i < 10 && !onState; i += 1) await Promise.resolve();
+  worker.state = "installed";
+  registration.waiting = worker;
+  onState();
+  for (let i = 0; i < 20 && !messages.length; i += 1) await Promise.resolve();
+  assert.deepEqual(messages, [{ type: SW_SKIP_WAITING }]);
+  assert.deepEqual(await pending, { activated: false }, "si no toma el control, la recarga sigue igual");
+}
+{
+  const serviceWorker = {
+    getRegistration: async () => ({ update: async () => { throw new TypeError("offline"); } }),
+  };
+  assert.deepEqual(await activateUpdatedWorker({ serviceWorker, timeoutMs: 20 }), { activated: false });
+}
 
 console.log("PASS app-update");
