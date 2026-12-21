@@ -264,4 +264,12 @@ assert.equal(simpleRoute(RESUMEN_LINKS.capital).legacy, "/equity", "Capital tien
 assert.equal(simpleRoute(RESUMEN_LINKS.etapas).legacy, "/etapas");
 ok("cada enlace del resumen abre una pestaña que existe, y Capital es donde se editan las metas");
 
+const metasCss = readFileSync(new URL("../src/simple/metas.css", import.meta.url), "utf8");
+assert.match(metasCss, /\.s-resumen-metas \.s-link,[\s\S]*?min-height:\s*44px/, "los enlaces del resumen de metas deben poder tocarse (44px)");
+assert.match(metasCss, /\.s-apartar \.s-chip \{[^}]*min-height:\s*44px/, "los atajos de Apartar deben poder tocarse (44px)");
+assert.match(metasCss, /\.s-ideas \.s-small,[\s\S]*?min-height:\s*44px/, "Editar en Ideas debe poder tocarse (44px)");
+assert.match(metasCss, /\.s-ideas \.s-icon \{[^}]*width:\s*44px/, "quitar una idea debe poder tocarse (44px)");
+assert.doesNotMatch(metasCss, /\.s-proximos/, "esta hoja no debe tocar la pestaña Próximos");
+ok("toques de Resumen, Apartar e Ideas a 44px, sin pisar Próximos");
+
 console.log("PASS resumen de metas: lee bien, nunca se rompe y no escribe nada");

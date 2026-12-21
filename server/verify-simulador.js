@@ -1,5 +1,6 @@
 /** Simulador: escenarios «¿Y si pagas más?» y lectura del pago extra. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { simulate } from "./finance.js";
 import { extraScenarios, parseExtra } from "../src/simuladorScenarios.js";
 
@@ -21,4 +22,15 @@ assert.equal(parseExtra("75,5"), "75.5");
 assert.equal(parseExtra(" "), "");
 assert.equal(parseExtra("-4"), null);
 assert.equal(parseExtra("abc"), null);
+
+const css = readFileSync(new URL("../src/pages/simulador.css", import.meta.url), "utf8");
+assert.match(css, /\.simulador-tower \.tower-eyebrow \{[^}]*font-size:\s*0\.8rem/, "la migaja del Simulador debe leerse (0.8rem)");
+assert.match(css, /\.simulador-tower \.tower-head a,[\s\S]*?min-height:\s*44px/, "el enlace a Cheque del Simulador debe poder tocarse (44px)");
+assert.match(css, /\.simulador-tower \.herramientas-input,[\s\S]*?min-height:\s*44px/, "los campos del Simulador deben poder tocarse (44px)");
+assert.match(css, /\.simulador-tower \.pw-jump,[\s\S]*?min-height:\s*44px/, "«Ir a panel» del Simulador debe poder tocarse (44px)");
+assert.match(css, /\.simulador-tower button\.ghost,[\s\S]*?min-height:\s*44px/, "los botones del Simulador deben poder tocarse (44px)");
+assert.match(css, /\.simulador-tower \.table-wrap th \{[^}]*font-size:\s*0\.8rem/, "los encabezados del Simulador deben leerse (0.8rem)");
+assert.match(css, /\.simple \.s-legacy \.simulador-tower \.pw-jump,[\s\S]*?min-height:\s*44px/, "en el modo simple «Ir a panel» del Simulador debe poder tocarse (44px)");
+assert.match(css, /\.simple \.s-legacy \.simulador-tower \.table-wrap th,[\s\S]*?font-size:\s*0\.8rem/, "en el modo simple los encabezados del Simulador deben leerse (0.8rem)");
+assert.match(css, /\.simulador-tower \.chart \.tick,[\s\S]*?font-size:\s*0\.8rem/, "las marcas de la gráfica del Simulador deben leerse (0.8rem)");
 console.log("PASS simulador");
