@@ -1,6 +1,8 @@
 /**
  * Unit checks for sticky shell context + strip stats (UI only).
  */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { shellContext, shellGroup, shellGroupTitle, shellStripStats } from "../src/shellContext.js";
 
 const failures = [];
@@ -76,4 +78,32 @@ if (failures.length) {
   console.error("FAIL shell-context\n" + failures.join("\n"));
   process.exit(1);
 }
+
+// Cromado compartido: toques ≥44px y letra ≥0.8rem.
+const styles = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+const workspace = readFileSync(new URL("../src/workspace.css", import.meta.url), "utf8");
+const design = readFileSync(new URL("../src/designSystem.css", import.meta.url), "utf8");
+const panels = readFileSync(new URL("../src/panelWorkspace.css", import.meta.url), "utf8");
+const clock = readFileSync(new URL("../src/dayClock.css", import.meta.url), "utf8");
+const mobile = readFileSync(new URL("../src/mobile.css", import.meta.url), "utf8");
+assert.match(workspace, /\.brand-row \.quick-add-header \{ min-height: 44px/, "«+ Nuevo» debe poder tocarse (44px)");
+assert.match(workspace, /\.edit-toggle, \.cmd-trigger \{[^}]*min-height: 44px/, "Buscar y el menú de la vista deben poder tocarse (44px)");
+assert.match(workspace, /\.nav a \{ min-height: 44px/, "los enlaces del menú deben poder tocarse (44px)");
+assert.match(workspace, /\.side-collapse-toggle \{ min-height: 44px/, "colapsar el panel lateral debe poder tocarse (44px)");
+assert.match(workspace, /\.workspace-button \{[^}]*min-height: 44px/, "«Personalizar layout» en escritorio debe poder tocarse (44px)");
+assert.match(styles, /\.shell-month \{[^}]*min-height: 44px/, "el mes del shell debe poder tocarse (44px)");
+assert.match(styles, /\.shell-new-design \{[^}]*min-height: 44px/, "«Ir al diseño nuevo» debe poder tocarse (44px)");
+assert.match(styles, /\.cmd-kbd \{[^}]*font-size: 0\.8rem/, "el atajo ⌘K debe leerse (0.8rem)");
+assert.match(styles, /\.nav-group-title \{[^}]*font-size: 0\.8rem/, "los títulos del menú deben leerse (0.8rem)");
+assert.match(styles, /\.side-conexiones-title \{[^}]*font-size: 0\.8rem/, "CONEXIONES del panel lateral debe leerse (0.8rem)");
+assert.match(styles, /\.side-conexiones-count \{[^}]*font-size: 0\.8rem/, "el conteo de Conexiones debe leerse (0.8rem)");
+assert.match(design, /\.shell-stat-label \{[^}]*font-size: \.8rem/, "las etiquetas de la tira deben leerse (0.8rem)");
+assert.match(design, /\.nav-group-title \{ font-size: \.8rem/, "los títulos del menú en el sistema visual deben leerse (0.8rem)");
+assert.match(panels, /\.pw-actions \.pw-jump \{[^}]*min-height:44px/, "«Ir a panel» debe poder tocarse (44px)");
+assert.match(panels, /\.pw-control-fields label \{[^}]*font-size: \.8rem/, "las etiquetas de Personalizar layout deben leerse (0.8rem)");
+assert.match(panels, /\.pw-resize \{[^}]*width: 44px; height: 44px/, "el asa de redimensionar debe poder tocarse (44px)");
+assert.match(clock, /\.day-clock-left \{[^}]*font-size: 0\.8rem/, "la cuenta regresiva debe leerse (0.8rem)");
+assert.match(clock, /\.day-clock\.is-classic \.day-clock-left \{ font-size: 0\.8rem/, "el cierre del día en el shell debe leerse (0.8rem)");
+assert.match(mobile, /\.shell-month \{[^}]*min-height: 44px/, "en el teléfono el mes del shell debe poder tocarse (44px)");
+assert.match(mobile, /\.pw-toolbar button, \.pw-controls button, \.pw-toolbar select \{ min-height: 44px/, "en el teléfono Personalizar layout debe poder tocarse (44px)");
 console.log("PASS shell-context");
