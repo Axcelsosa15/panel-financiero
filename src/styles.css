@@ -1826,22 +1826,23 @@ button.ledger-week-link[aria-current="page"] {
 }
 .suggest.good { background: var(--positive-bg); border-color: color-mix(in srgb, var(--positive) 28%, var(--border)); }
 /* Movimientos: conciliación y tendencia */
-.rev-box h2 small { font-size: .75rem; font-weight: 500; color: var(--text-secondary); margin-left: 6px; }
+.rev-box h2 small { font-size: .8rem; font-weight: 500; color: var(--text-secondary); margin-left: 6px; }
 .rev-nav { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
-.rev-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; text-decoration: none; }
+.rev-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 999px; text-decoration: none; }
 .rev-tab b { font-variant-numeric: tabular-nums; }
 .rev-tab-on { border-color: var(--primary); background: var(--primary-subtle); }
 .rev-tab-empty { color: var(--text-secondary); }
 .rev-note { border-left: 3px solid var(--warning); padding: 6px 10px; }
 .rev-bulk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 10px; }
-.rev-bulk button, .rev-actions button { min-height: 32px; }
+.rev-bulk button, .rev-actions button { min-height: 44px; }
 .rev-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; border-bottom: 1px solid var(--border); padding-block: 12px; }
 .rev-item { overflow-wrap: anywhere; }
 .rev-item p { margin: 4px 0; color: var(--text-secondary); }
+.rev-box a:not(.rev-tab) { display: inline-flex; align-items: center; min-height: 44px; }
 .rev-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.rev-actions a { display: inline-flex; align-items: center; min-height: 32px; }
+.rev-actions a { display: inline-flex; align-items: center; min-height: 44px; }
 .rev-clear { color: var(--text-secondary); border-left: 3px solid var(--positive); padding: 6px 10px; }
-.trend-tag { font-size: .75rem; color: var(--text-secondary); font-weight: 500; }
+.trend-tag { font-size: .8rem; color: var(--text-secondary); font-weight: 500; }
 tr.trend-current td { background: var(--primary-subtle); }
 tr.trend-empty td { color: var(--text-secondary); }
 /* Meses sin datos plegados: un toque grande los despliega, no 11 tarjetas $0. */
@@ -1854,7 +1855,29 @@ tr.trend-empty td { color: var(--text-secondary); }
 }
 .trend-toggle:hover { background: var(--primary-subtle); }
 .trend-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.detalle-tower .ops-meta a { display: inline-flex; align-items: center; min-height: 32px; }
+.detalle-tower .ops-meta a { display: inline-flex; align-items: center; min-height: 44px; }
+/* Movimientos: toques ≥44px y letra ≥0.8rem, como las rondas del teléfono. */
+.detalle-tower .tower-eyebrow { font-size: .8rem; }
+.detalle-tower .tw-count,
+.detalle-tower .tw-heading,
+.detalle-tower .tw-table thead th { font-size: .8rem; }
+.detalle-tower .traffic-chip,
+.detalle-tower a.traffic-chip {
+  min-height: 44px;
+  padding-block: 8px;
+  box-sizing: border-box;
+}
+.detalle-tower .tw-transaction-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.detalle-brief {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
 .metric {
   display: flex;
   justify-content: space-between;

@@ -9,6 +9,7 @@ import { hrefOf } from "./routes.js";
 import ResumenMetas from "./ResumenMetas.jsx";
 import { expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
 import { hora12 } from "../format";
+import "../pages/proximos.css";
 
 const STATUS = {
   listo: { label: "Listo", tone: "is-good" },
@@ -178,7 +179,7 @@ function Proximos({ state, save }) {
   const remove = (plan) => run(save, () => api.deletePlan(plan.id), setBusy);
 
   return (
-    <div className="s-stack">
+    <div className="s-stack s-proximos">
       <div className="s-page-actions">
         <p className="s-muted">Las entradas y salidas previstas no cambian tu saldo hasta que las confirmas.</p>
         {adding ? null : <button type="button" className="s-primary" onClick={() => setAdding(true)}>+ Planear gasto</button>}
