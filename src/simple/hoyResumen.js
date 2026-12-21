@@ -174,6 +174,23 @@ export function estadoRitmoHoy(ritmo, salioHoy) {
   return { nivel, etiqueta, salio, quedaHoy: cents(ritmo.porDia - salio), pct };
 }
 
+/**
+ * La píldora de estado del héroe en una línea corta: etiqueta y lo que
+ * queda (o lo que sobra) para hoy. Cuánto llevas ya lo dice «Movimientos
+ * de hoy» justo debajo y tu presupuesto del día está en el ritmo del
+ * propio héroe: repetir ambas cifras partía la píldora en dos líneas y
+ * empujaba los movimientos fuera de la primera pantalla.
+ * `formatear` es el money() de la pantalla; aquí no se formatea dinero.
+ */
+export function textoEstadoHoy(estado, ritmo, formatear) {
+  if (!estado) return "";
+  if (estado.nivel === "pasado") {
+    if (ritmo?.exceso > 0) return `${estado.etiqueta} · ritmo $0`;
+    return `${estado.etiqueta} · ${formatear(-estado.quedaHoy)} de más`;
+  }
+  return `${estado.etiqueta} · quedan ${formatear(estado.quedaHoy)}`;
+}
+
 /** Atención ordenada por urgencia: primero lo grave (warn), luego aviso. */
 export function ordenarAtencion(signals) {
   const peso = { warn: 0, caution: 1, ok: 2 };

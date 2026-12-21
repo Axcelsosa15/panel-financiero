@@ -2090,6 +2090,22 @@
 .s-hero.is-ritmo-pasado .s-bar span,
 .s-hero.is-over .s-bar span { background: var(--s-rose); }
 
+/* Héroe de Hoy compacto: medido en 390px ocupaba 447px y las filas de
+   «Movimientos de hoy» quedaban tras la barra inferior (en 360px, 492px).
+   Menos aire y textos de una línea, sin quitar cifra alguna: el día y la
+   semana siguen protagonistas y Movimientos entra en la primera pantalla.
+   Solo este héroe; los de Cheque/Deudas/Futuro no cambian. */
+.s-hoy-hero { padding: 20px; gap: 10px; }
+.s-hoy-hero .s-hero-ritmo { padding-top: 10px; }
+.s-hoy-hero .s-hero-foot { font-size: 0.95rem; }
+/* «Ver presupuesto» medía 22px de alto: toque de 40px sin crecer la tarjeta
+   (el relleno se compensa con margen negativo). */
+.s-hoy-hero .s-hero-foot-link {
+  display: inline-block;
+  padding: 10px 2px;
+  margin: -10px -2px;
+}
+
 /* Progreso de hoy contra el presupuesto del día, en Movimientos. */
 .s-hoy-progreso span { background: var(--s-teal); }
 .s-hoy-progreso.is-apretado span { background: #d99a16; }

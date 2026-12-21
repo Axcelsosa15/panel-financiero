@@ -21,6 +21,7 @@ import {
   resumenMovimientosHoy,
   senalesSinEco,
   textoContextoMes,
+  textoEstadoHoy,
   urgenciaProximo,
   textoTopesVacios,
 } from "./hoyResumen.js";
@@ -136,7 +137,7 @@ function Resumen({ state, save }) {
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner mis límites →</a>
         </section>
       ) : summary.hasMonth ? (
-        <section className={`s-hero${summary.over ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title">
+        <section className={`s-hero s-hoy-hero${summary.over ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title">
           <p className="s-eyebrow" id="s-left-title">Te queda este mes</p>
           <p className="s-hero-number">
             {money(summary.left)} <span>de {money(summary.budget)}</span>
@@ -148,12 +149,7 @@ function Resumen({ state, save }) {
           {estadoHoy ? (
             <p className={`s-hero-estado is-${estadoHoy.nivel}`}>
               <span className="s-estado-dot" aria-hidden="true" />
-              <span>{estadoHoy.etiqueta} · llevas {money(estadoHoy.salio)} de {money(ritmo.porDia)}
-              {estadoHoy.nivel === "pasado" && ritmo.exceso <= 0
-                ? ` · ${money(-estadoHoy.quedaHoy)} sobre tu día`
-                : estadoHoy.nivel !== "pasado"
-                  ? ` · te quedan ${money(estadoHoy.quedaHoy)} para hoy`
-                  : ""}</span>
+              <span>{textoEstadoHoy(estadoHoy, ritmo, money)}</span>
             </p>
           ) : null}
           {ritmo ? (
@@ -168,8 +164,8 @@ function Resumen({ state, save }) {
               </p>
               <p className="s-hero-ritmo-nota">
                 {ritmo.exceso > 0
-                  ? "Ya te pasaste del mes: el ritmo para lo que queda es $0."
-                  : "Es el ritmo para llegar a fin de mes con lo que te queda."}
+                  ? "Ya te pasaste del mes: tu ritmo es $0."
+                  : "Ritmo para llegar a fin de mes."}
               </p>
             </div>
           ) : null}
@@ -177,7 +173,7 @@ function Resumen({ state, save }) {
             {summary.over
               ? `Te pasaste por ${money(-summary.left)}.${worst ? ` Donde más: ${worst.name}, ${money(worst.spent - worst.limit)} por encima.` : ""}`
               : `Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.`}
-            {" "}<a href={hrefOf("/plan/presupuesto")}>Ver presupuesto →</a>
+            {" "}<a className="s-hero-foot-link" href={hrefOf("/plan/presupuesto")}>Ver presupuesto →</a>
           </p>
         </section>
       ) : (
