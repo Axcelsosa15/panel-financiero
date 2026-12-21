@@ -118,3 +118,20 @@ console.log("\nPróximos pagos entry checks passed");
   assert.equal(compute(fixture,today).upcoming.sumAll,75.01);
   console.log("PASS cuotas, fechas, abonos y reserva semanal");
 }
+
+{
+  const { default: assert } = await import("node:assert/strict");
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../src/pages/proximos.css", import.meta.url), "utf8");
+  assert.match(css, /\.proximos-tower \.proximos-link \{[^}]*min-height:\s*44px/, "los enlaces de Próximos deben poder tocarse (44px)");
+  assert.match(css, /\.proximos-tower \.pf-tools button\.ghost,[\s\S]*?min-height:\s*44px/, "los botones de Próximos deben poder tocarse (44px)");
+  assert.match(css, /\.proximos-tower details\.pay-box > summary \{[^}]*min-height:\s*44px/, "«Solo esta cuota» debe poder tocarse (44px)");
+  assert.match(css, /\.proximos-tower \.pw-jump,[\s\S]*?min-height:\s*44px/, "«Ir a panel» en Próximos debe poder tocarse (44px)");
+  assert.match(css, /\.proximos-tower \.tower-eyebrow \{[^}]*font-size:\s*0\.8rem/, "la migaja de Próximos debe leerse (0.8rem)");
+  assert.match(css, /\.proximos-tower \.table-wrap th \{[^}]*font-size:\s*0\.8rem/, "los encabezados de Próximos deben leerse (0.8rem)");
+  assert.match(css, /\.simple \.s-legacy \.proximos-tower \.table-wrap th,[\s\S]*?font-size:\s*0\.8rem/, "en el modo simple los encabezados de Próximos deben leerse (0.8rem)");
+  assert.match(css, /\.proximos-tower \.pw-panel\[data-panel="calendar"\] \{ order:\s*2/, "en el teléfono el calendario de Próximos debe ir delante de Programar pagos");
+  assert.match(css, /\.s-proximos \.s-small,[\s\S]*?min-height:\s*44px/, "Editar y Pagado de Próximos en modo simple deben poder tocarse (44px)");
+  assert.match(css, /\.s-proximos \.s-pill,[\s\S]*?font-size:\s*0\.8rem/, "las pastillas de Próximos en modo simple deben leerse (0.8rem)");
+  console.log("PASS proximos toques y letra");
+}
