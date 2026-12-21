@@ -2,6 +2,7 @@ import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { money, pct, cuenta } from "../format";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
+import "./anual.css";
 
 const tone = (value) => (Number(value) < 0 ? "anual-neg" : "");
 const signed = (value) => (Number(value) > 0 ? `+${money(value)}` : money(value));

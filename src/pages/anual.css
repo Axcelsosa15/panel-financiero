@@ -1,0 +1,27 @@
+/* Resumen anual: toques ≥44px y letra ≥0.8rem, acotados a esta torre.
+   main.anual-tower gana a reglas posteriores de styles/panelWorkspace/designSystem. */
+main.anual-tower .tower-eyebrow { font-size: .8rem; }
+main.anual-tower .anual-badge { font-size: .8rem; }
+main.anual-tower th,
+main.anual-tower .table-wrap th { font-size: .8rem; }
+main.anual-tower .chart .tick { font-size: .8rem; }
+main.anual-tower .pw-jump,
+main.anual-tower .pw-actions .pw-jump,
+main.anual-tower .pw-toolbar button,
+main.anual-tower .pw-actions button,
+main.anual-tower .workspace-button,
+main.anual-tower .pw-control-top button,
+main.anual-tower .pw-control-fields select {
+  min-height: 44px;
+}
+main.anual-tower .pw-control-top button {
+  min-width: 44px;
+}
+main.anual-tower .pw-control-fields label {
+  font-size: .8rem;
+}
+main.anual-tower td.name a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

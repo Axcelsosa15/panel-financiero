@@ -12,6 +12,7 @@ import TableWorkspace from "../TableWorkspace";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { asDate, monthLabel, weekOf } from "../../server/finance.js";
+import "./mes.css";
 
 const COL_WEEKS = [
   { id: 'week', label: 'Semana', width: 148, required: true, pin: 'start' },
