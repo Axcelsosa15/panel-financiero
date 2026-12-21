@@ -1844,6 +1844,16 @@ button.ledger-week-link[aria-current="page"] {
 .trend-tag { font-size: .75rem; color: var(--text-secondary); font-weight: 500; }
 tr.trend-current td { background: var(--primary-subtle); }
 tr.trend-empty td { color: var(--text-secondary); }
+/* Meses sin datos plegados: un toque grande los despliega, no 11 tarjetas $0. */
+.trend-toggle {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; min-height: 44px; margin-top: 10px; padding: 10px 14px;
+  border: 1px dashed var(--border); border-radius: var(--radius, 12px);
+  background: var(--surface); color: var(--primary);
+  font: inherit; font-weight: 650; cursor: pointer;
+}
+.trend-toggle:hover { background: var(--primary-subtle); }
+.trend-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .detalle-tower .ops-meta a { display: inline-flex; align-items: center; min-height: 32px; }
 .metric {
   display: flex;
