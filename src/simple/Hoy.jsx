@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { api } from "../api";
+import { api, isClientStore } from "../api";
+import { backupReminder, readLastDownload } from "../backupHistory";
+import { isBlankHousehold } from "../clientStore";
+import { downloadHouseholdJson } from "../downloadBackup";
 import GastoRapido from "./GastoRapido";
 import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
@@ -124,6 +127,7 @@ function Resumen({ state, save }) {
       {/* Orden de un vistazo: lo que pide atención, cuánto queda, lo de hoy,
           lo que viene y el detalle por categoría. Editar widgets, al final:
           es una preferencia, no un dato. */}
+      <RecordatorioRespaldo state={state} />
       {shown("atencion") ? (
         <Senales title="Necesita atención" signals={senales} here="#/hoy" solo="alertas" />
       ) : null}
@@ -304,6 +308,47 @@ function Resumen({ state, save }) {
 
       <WidgetsEditor prefs={widgets} onToggle={toggleWidget} onReset={resetWidgets} />
     </div>
+  );
+}
+
+function householdHasData(state) {
+  if (isClientStore && typeof api.exportModel === "function") {
+    try {
+      return !isBlankHousehold(api.exportModel());
+    } catch {
+      return false;
+    }
+  }
+  const moves = (state.ledger || []).reduce((count, month) => count + (month.transactions || []).length, 0);
+  return moves > 0 || (state.debts?.rows || []).length > 0;
+}
+
+/** Aviso suave en Hoy si hace más de 7 días que no se descarga un JSON. */
+function RecordatorioRespaldo({ state }) {
+  const [stamp, setStamp] = useState(() => readLastDownload());
+  const reminder = backupReminder({ lastDownload: stamp, now: new Date(), hasData: householdHasData(state) });
+  if (!reminder?.due) return null;
+  const text = reminder.never
+    ? "Todavía no descargas un respaldo. Si borras los datos de este sitio, se pierde lo que no esté en la nube."
+    : `Hace ${reminder.days} ${reminder.days === 1 ? "día" : "días"} que no descargas un respaldo.`;
+  return (
+    <section className="s-note" role="status" aria-label="Recordatorio de respaldo">
+      <p>{text}</p>
+      <div className="s-actions-inline">
+        <button
+          type="button"
+          className="s-ghost"
+          onClick={() => {
+            downloadHouseholdJson()
+              .then(() => setStamp(readLastDownload()))
+              .catch((error) => alert(error.message || "No se pudo exportar"));
+          }}
+        >
+          Descargar respaldo
+        </button>
+        <a className="s-link" href={`${hrefOf("/herramientas/guia")}#respaldos`}>Ver respaldos</a>
+      </div>
+    </section>
   );
 }
 
