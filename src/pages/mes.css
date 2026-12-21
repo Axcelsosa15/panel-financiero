@@ -1,0 +1,79 @@
+/* Mes clásico: toques ≥44px y letra ≥0.8rem, acotados a esta torre.
+   main.mes-tower gana a reglas posteriores de styles/tableWorkspace/panelWorkspace. */
+main.mes-tower .tower-eyebrow { font-size: .8rem; }
+main.mes-tower kbd.kbd { font-size: .8rem; }
+main.mes-tower .txn-workspace .txn-field-label { font-size: .8rem; }
+main.mes-tower .pill.mark { font-size: .8rem; }
+main.mes-tower .tw-count,
+main.mes-tower .tw-heading,
+main.mes-tower .tw-table thead th,
+main.mes-tower .table-wrap th { font-size: .8rem; }
+main.mes-tower .tw-table tbody td::before { font-size: .8rem; }
+
+main.mes-tower .ledger-week-link,
+main.mes-tower .ledger-export,
+main.mes-tower .chip,
+main.mes-tower .pw-jump,
+main.mes-tower .pw-actions .pw-jump,
+main.mes-tower .pw-toolbar button,
+main.mes-tower .pw-actions button,
+main.mes-tower .workspace-button,
+main.mes-tower .pw-control-top button,
+main.mes-tower .pw-control-fields select,
+main.mes-tower .tw-order button,
+main.mes-tower .edit,
+main.mes-tower button,
+main.mes-tower .button,
+main.mes-tower button.danger,
+main.mes-tower button.ghost,
+main.mes-tower .tw-configure,
+main.mes-tower summary,
+main.mes-tower .week h3 a,
+main.mes-tower .tw-table td a,
+main.mes-tower .pay-box a,
+main.mes-tower .week-add .ghost,
+main.mes-tower .week-empty-actions > * {
+  min-height: 44px;
+}
+main.mes-tower .ledger-week-link,
+main.mes-tower .week h3 a,
+main.mes-tower .tw-table td a,
+main.mes-tower .pay-box a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+}
+main.mes-tower summary {
+  display: flex;
+  align-items: center;
+}
+main.mes-tower .check,
+main.mes-tower .txn-select {
+  min-height: 44px;
+}
+@media (max-width: 1050px) {
+  main.mes-tower .txn-select {
+    min-width: 44px;
+    justify-content: center;
+  }
+  main.mes-tower .txn.txn-workspace.has-select,
+  main.mes-tower .pw-content .txn.txn-workspace.has-select {
+    grid-template-columns: 44px repeat(2, minmax(0, 1fr));
+  }
+}
+main.mes-tower .week-add .ghost {
+  padding: 8px 12px;
+}
+main.mes-tower .pw-control-top button,
+main.mes-tower .tw-order button {
+  min-width: 44px;
+}
+main.mes-tower .pw-control-fields label {
+  font-size: .8rem;
+}
+/* La fila de Mes creció con toques de 44px; la estimación de content-visibility
+   tiene que seguir el alto real menos ~22px, si no la barra de scroll miente. */
+main.mes-tower .txn { contain-intrinsic-size: auto 143px; }
+@media (max-width: 700px) {
+  main.mes-tower .txn { contain-intrinsic-size: auto 443px; }
+}
