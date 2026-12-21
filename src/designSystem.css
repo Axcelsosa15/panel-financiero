@@ -110,7 +110,9 @@ button:disabled { cursor: not-allowed; }
 input.edit[type="search"], .tw-toolbar-fields select.edit, .month-row .month-select, .ledger-tools-row .edit {
   background: var(--surface); color: var(--text-primary); border-color: var(--ds-control-border);
 }
-input::placeholder, textarea::placeholder { opacity: .85; }
+/* Placeholder con color propio: el gris del navegador a .85 quedaba en 4.31:1
+   sobre el fondo editable; --text-secondary da 5.91:1 ahí y 6.32:1 en blanco. */
+input::placeholder, textarea::placeholder { color: var(--text-secondary); opacity: 1; }
 button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible {
   outline: 2px solid var(--primary); outline-offset: 2px;
 }

@@ -68,7 +68,7 @@
 .lt-step h3 { margin:0; }
 .lt-step h3 small { font-size:.8rem; font-weight:500; color:var(--text-secondary); }
 .lt-panel .lt-step-btn { min-width:44px; min-height:44px; padding:0 6px; font-size:1.05rem; line-height:1; }
-.lt-panel .lt-step-btn:disabled { opacity:.35; cursor:default; }
+.lt-panel .lt-step-btn:disabled { opacity:.7; cursor:default; }
 .fm-page .lt-inspector .fm-small { min-height:44px; }
 .simple .s-legacy .lt-panel button.lt-day-row:not(.ghost):not(.workspace-button):not(.pw-resize):not(.danger),
 .simple .s-legacy .lt-panel button.lt-day-row:not(.ghost):not(.workspace-button):not(.pw-resize):not(.danger):hover {

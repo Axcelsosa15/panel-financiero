@@ -229,7 +229,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   border-radius: 6px;
   font-size: .8rem;
 }
-.module-controls button:disabled { opacity: .45; cursor: default; }
+.module-controls button:disabled { opacity: .7; cursor: default; }
 .module-drag { font-size: 1.4rem; line-height: 1; padding: 6px; cursor: grab; color: var(--muted); }
 .module-drag:active { cursor: grabbing; }
 .workspace-settings { padding: 16px; margin-bottom: 18px; }
