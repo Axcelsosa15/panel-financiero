@@ -1,0 +1,35 @@
+/* Deudas del modo simple: toques ≥44px y letra ≥0.8rem.
+   Selectores acotados a .s-deudas-hero, .s-deudas-falta y .s-deudas-page. */
+.s-deudas-hero .s-eyebrow,
+.s-deudas-page .s-deudas-hero .s-eyebrow {
+  font-size: 0.8rem;
+}
+.s-deudas-hero a,
+.s-deudas-hero .s-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.simple .s-deudas-page .s-legacy .pw-actions .edit,
+.simple .s-deudas-page .s-legacy .pw-actions button,
+.simple .s-deudas-page .s-legacy .pw-jump,
+.simple .s-deudas-page .s-legacy .workspace-button {
+  min-height: 44px;
+}
+.simple .s-deudas-page .s-legacy th,
+.simple .s-deudas-page .s-legacy .tw-heading,
+.simple .s-deudas-page .s-legacy .tw-count,
+.simple .s-deudas-page .s-legacy .tw-table tbody td::before {
+  font-size: 0.8rem;
+}
+.s-deudas-page .s-legacy .deudas-tower .hint a,
+.s-deudas-page .s-legacy .deudas-tower .tower-head a {
+  min-height: 44px;
+}
+/* El héroe hereda tinta blanca; el select quedaba blanco sobre blanco. */
+.simple .s-deudas-hero .s-deudas-plan select,
+.simple .s-deudas-hero .s-deudas-plan input,
+.simple .s-deudas-hero .s-deudas-plan .edit {
+  color: var(--s-ink);
+  background: #fff;
+}
