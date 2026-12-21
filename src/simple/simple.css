@@ -1726,6 +1726,17 @@
 .s-search-results a.is-on { background: #f1f3ec; box-shadow: inset 3px 0 0 var(--s-green); }
 .s-search-results .s-muted { font-size: 0.85rem; }
 .s-search-empty { margin: 0; }
+.s-search-group-wrap { list-style: none; }
+.s-search-group {
+  margin: 8px 4px 2px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--s-muted);
+}
+.s-search-results a strong,
+.s-search-results a .s-muted { overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   .s-search-backdrop { place-items: start stretch; padding-top: 0; }
   .s-search { border-radius: 0 0 20px 20px; max-height: 85vh; }

@@ -10,6 +10,7 @@ import TableWorkspace from "../TableWorkspace";
 import { Edit, formatPayoff } from "../ui";
 import { doubleCountConfirmMessage } from "../../server/validation.js";
 import { isDuplicateDebt, debtProgress, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
+import { anchorRecordId } from "../hashRoute.js";
 
 const COL_CREDITORS = [
   { id: 'name', label: 'Acreedor', width: 188, required: true, pin: 'start' },
@@ -163,7 +164,7 @@ export default function Deudas({ state, save }) {
   const loosePaid = paymentsTotal(state.manualPayments);
   const pendingName = useRef(null);
   const expandedRow = useRef(null);
-  const [opened, setOpened] = useState(null);
+  const [opened, setOpened] = useState(() => anchorRecordId("deuda"));
   const [adding, setAdding] = useState(false);
   useEffect(() => {
     if (!pendingName.current) return;
@@ -188,6 +189,21 @@ export default function Deudas({ state, save }) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [sort, setSort] = useState("original");
+  useEffect(() => {
+    const openFromHash = () => {
+      const id = anchorRecordId("deuda");
+      if (id == null) return;
+      setQuery("");
+      setStatusFilter("all");
+      setOpened(id);
+      window.requestAnimationFrame(() => {
+        document.getElementById(`deuda-${id}`)?.scrollIntoView({ block: "center" });
+      });
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, []);
   const visibleDebts = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("es");
     const rows = (debts.rows || []).filter(debt => {
@@ -315,7 +331,7 @@ export default function Deudas({ state, save }) {
             {visibleDebts.flatMap(debt => {
               const expanded = opened === debt.id;
               return [
-              <tr key={debt.id} ref={expanded ? expandedRow : null} className={`credit-row${expanded ? " expanded" : ""}${debt.incomplete ? " missing" : ""}`}>
+              <tr key={debt.id} id={`deuda-${debt.id}`} ref={expanded ? expandedRow : null} className={`credit-row${expanded ? " expanded" : ""}${debt.incomplete ? " missing" : ""}`}>
                 <td data-col="name" className="name" data-label="Acreedor">
                   <div className="credit-name">
                     <button type="button" className="ghost credit-toggle" aria-expanded={expanded}
