@@ -5,6 +5,7 @@ import { money, cuenta, fecha } from "../format";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
 import { byFirm, daysSince, passRate, unpaidPayouts } from "../propFirmsStats";
+import "./patrimonio.css";
 
 const STATUSES = [
   ["activa", "Activa"],

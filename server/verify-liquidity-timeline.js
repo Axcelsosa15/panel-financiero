@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildLiquidityTimeline } from "../src/liquidityTimeline.js";
 import { projectAccounts } from "../src/financialMap.js";
 import "./verify-liquidez.js";
@@ -56,4 +57,9 @@ assert.equal(buildLiquidityTimeline(sameTime,1,"1").minimum,-100,"unknown debit 
 const cardPay={...state,ledger:[{month:{id:1},transactions:[{id:1,section:"transferencia",date:tomorrow,amount:50,accountId:1,transferGroupId:22,transferLeg:"out"},{id:2,section:"transferencia",date:tomorrow,amount:50,accountId:3,transferGroupId:22,transferLeg:"in"}]}],transfers:[{groupId:22,outId:1,inId:2,fromAccountId:1,toAccountId:3,date:tomorrow,amount:50}],plans:{pending:[]},accounts:{rows:[{id:1,name:"Bank",kind:"banco",balance:50},{id:3,name:"Card",kind:"tarjeta",balance:250}]}};
 assert.deepEqual(buildLiquidityTimeline(cardPay,2).rows.map(r=>[r.closing,r.outgoing]),[[100,0],[50,50]]);
 assert.equal(JSON.stringify(state),unchanged,"no finance mutations");
+const ltCss = readFileSync(new URL("../src/pages/liquidityTimeline.css", import.meta.url), "utf8");
+assert.match(ltCss, /\.lt-kpis article span,\.lt-snapshot span \{ font-size:\.8rem/, "las etiquetas de liquidez deben leerse (0.8rem)");
+assert.match(ltCss, /\.lt-panel \.lt-step-btn \{ min-width:44px; min-height:44px/, "cambiar de día en liquidez debe poder tocarse (44px)");
+assert.match(ltCss, /\.lt-panel \.lt-day-row \{[^}]*min-height:44px/, "cada día de liquidez debe poder tocarse (44px)");
+assert.match(ltCss, /\.lt-day-labels \{ font-size:\.8rem/, "los encabezados del desglose de liquidez deben leerse (0.8rem)");
 console.log("PASS liquidity timeline: exact daily reconciliation, same-day temporary deficit, before-income floor, atomic transfers, credit vs cash, excluded obligations, read-only forecast");

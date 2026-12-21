@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { aprInput, money, pct, cuenta } from "../format";
 import { Edit } from "../ui";
+import "./patrimonio.css";
 
 const CLASSES = [
   ["efectivo_broker", "Efectivo en broker"],
