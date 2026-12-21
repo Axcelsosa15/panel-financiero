@@ -5,6 +5,7 @@ import { money, cuenta, fecha } from "../format";
 import { accountActivity, accountTotals, parseAmount, transferIssue, transfersTotal } from "../cuentasStats";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
+import "./patrimonio.css";
 
 const KINDS = [
   ["efectivo", "Efectivo"],
