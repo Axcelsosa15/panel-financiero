@@ -13,7 +13,7 @@
   letter-spacing: 0.01em;
 }
 .day-clock-left {
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   font-weight: 600;
   opacity: 0.72;
 }
@@ -38,7 +38,7 @@
   gap: 6px;
 }
 .day-clock.is-classic .day-clock-time { font-size: inherit; }
-.day-clock.is-classic .day-clock-left { font-size: 0.85em; }
+.day-clock.is-classic .day-clock-left { font-size: 0.8rem; }
 
 /* Aviso de día nuevo. */
 .day-notice {

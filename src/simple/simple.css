@@ -122,8 +122,8 @@
 .s-logo {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
   background: var(--s-green);
   color: var(--s-lime) !important;
@@ -139,6 +139,9 @@
   border-radius: 999px;
 }
 .s-flows-top a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   padding: 8px 18px;
   border-radius: 999px;
   text-decoration: none;
@@ -190,7 +193,7 @@
   gap: 8px 16px;
 }
 .s-eyebrow {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   font-weight: 700;
@@ -773,7 +776,7 @@
     padding-right: 4px;
     column-gap: 0;
   }
-  .s-flows-bottom a { font-size: 0.74rem; min-width: 0; }
+  .s-flows-bottom a { font-size: 0.8rem; min-width: 0; }
   .s-flows-bottom .s-flow-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .s-flows-bottom a:nth-of-type(3) { grid-column: 4; grid-row: 1; }
   .s-flows-bottom a:nth-of-type(4) { grid-column: 5; grid-row: 1; }
@@ -845,12 +848,12 @@
 
 /* Conexiones: saltos a las pestañas relacionadas, sin salir del diseño nuevo. */
 .s-conexiones { margin: 20px 0 0; display: grid; gap: 8px; }
-.s-conexiones-label { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--s-muted); }
+.s-conexiones-label { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--s-muted); }
 .s-conexiones-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .s-conexion {
   display: inline-flex;
   align-items: center;
-  min-height: 42px;
+  min-height: 44px;
   padding: 6px 14px;
   border-radius: 999px;
   border: 1px solid var(--s-line, rgba(0, 0, 0, 0.12));
@@ -1327,7 +1330,7 @@
 .simple .s-legacy .pw-label { display: none; }
 .simple .s-legacy .pw-actions { gap: 6px; }
 .simple .s-legacy .pw-actions .edit,
-.simple .s-legacy .pw-actions button { min-height: 34px; padding: 4px 12px; font-size: 0.85rem; border-radius: 999px; }
+.simple .s-legacy .pw-actions button { min-height: 44px; padding: 4px 12px; font-size: 0.85rem; border-radius: 999px; }
 .simple .s-legacy .workspace-button { background: #fff; color: var(--s-ink); border: 1px solid var(--s-line); font-weight: 600; }
 .simple .s-legacy .workspace-button[aria-expanded="true"] { background: var(--s-lime); border-color: var(--s-lime-ink); color: var(--s-lime-ink); }
 
@@ -1896,7 +1899,7 @@
    alcanza, la barra de flujos se desplaza en vez de salirse de la página. */
 @media (min-width: 761px) {
   .simple .s-top-inner { gap: 12px; }
-  .simple .s-search-btn { width: 40px; height: 40px; flex: 0 0 auto; }
+  .simple .s-search-btn { width: 44px; height: 44px; flex: 0 0 auto; }
   .simple .s-flows-top { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 }
 @media (min-width: 1241px) {
@@ -2032,7 +2035,7 @@
   flex: 0 0 auto;
 }
 .simple .s-check { min-height: 40px; }
-.simple .s-legacy .pw-jump { min-height: 42px; }
+.simple .s-legacy .pw-jump { min-height: 44px; }
 .simple .s-legacy .conexiones-search input { min-height: 44px; }
 
 /* Presupuesto por cuenta: monto a la derecha, saldo debajo. */

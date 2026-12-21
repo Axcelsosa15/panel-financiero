@@ -141,6 +141,8 @@ a { color: var(--blue); }
 .brand {
   display: inline-flex;
   align-items: center;
+  min-height: 44px;
+  min-width: 44px;
   gap: 10px;
   color: var(--blue-deep);
   font-family: var(--font-display);
@@ -200,6 +202,10 @@ a { color: var(--blue); }
   letter-spacing: 0.01em;
 }
 .shell-month {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -12px;
   color: var(--blue-deep);
   font-weight: 700;
   text-decoration: none;
@@ -283,6 +289,7 @@ a { color: var(--blue); }
   justify-content: space-between;
   gap: 12px;
   width: 100%;
+  min-height: 44px;
   padding: 9px 10px;
   border: 0;
   border-radius: calc(var(--radius-sm) - 2px);
@@ -309,7 +316,7 @@ a { color: var(--blue); }
   background: var(--card);
   color: var(--muted);
   font-family: var(--font-sans);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   font-weight: 650;
   line-height: 1.4;
 }
@@ -346,7 +353,7 @@ a { color: var(--blue); }
 .shell-stat-label {
   display: block;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 650;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -551,7 +558,7 @@ a { color: var(--blue); }
   letter-spacing: -0.015em;
 }
 .side-panel-close {
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 12px;
   font-weight: 700;
 }
@@ -568,7 +575,7 @@ a { color: var(--blue); }
   justify-content: center;
   gap: 8px;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 12px;
   font-weight: 700;
   color: var(--blue-deep);
@@ -614,7 +621,7 @@ a { color: var(--blue); }
   text-align: center;
   font-weight: 800;
   font-family: var(--font-sans);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   letter-spacing: 0.02em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -652,7 +659,7 @@ a { color: var(--blue); }
   justify-content: flex-start;
   gap: 8px;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 12px 10px;
   margin: 0;
   border: 0;
@@ -689,7 +696,7 @@ a { color: var(--blue); }
   border-radius: 4px;
   background: var(--primary-subtle);
   border: 1px solid var(--primary);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   font-weight: 800;
   letter-spacing: 0;
   text-transform: none;
@@ -767,7 +774,7 @@ a { color: var(--blue); }
 .nav-group-title {
   margin: 0;
   padding: 0 0 0 6px;
-  font-size: 0.7rem;
+  font-size: 0.8rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -784,7 +791,7 @@ a { color: var(--blue); }
 .nav-group-blurb {
   margin: 0;
   padding: 0 0 0 6px;
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   font-weight: 500;
   color: var(--muted);
   line-height: 1.3;
@@ -803,7 +810,7 @@ a { color: var(--blue); }
   font-weight: 600;
   font-size: 0.95rem;
   white-space: nowrap;
-  min-height: 36px;
+  min-height: 44px;
   padding: 6px 10px;
   border-radius: var(--radius-sm);
   border-left: 3px solid transparent;
@@ -887,7 +894,7 @@ a { color: var(--blue); }
 }
 .side-conexiones-title {
   margin: 0;
-  font-size: 0.7rem;
+  font-size: 0.8rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -896,7 +903,10 @@ a { color: var(--blue); }
 }
 .side-conexiones-all {
   flex: 0 0 auto;
-  font-size: 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.8rem;
   font-weight: 700;
   color: var(--blue-deep);
   text-decoration: none;
@@ -909,7 +919,7 @@ a { color: var(--blue); }
 }
 .side-conexiones-hint {
   margin: 2px 0 0;
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   color: var(--muted);
   line-height: 1.3;
 }
@@ -924,7 +934,7 @@ a { color: var(--blue); }
 }
 .side-conexiones .data-link {
   justify-content: flex-start;
-  min-height: 36px;
+  min-height: 44px;
   padding: 6px 8px;
   background: var(--surface);
   border: 1px solid var(--line-soft);
@@ -949,7 +959,7 @@ a { color: var(--blue); }
 .side-panel.is-rail .side-collapse-toggle {
   width: 100%;
   justify-content: center;
-  min-height: 42px;
+  min-height: 44px;
   padding: 8px 2px;
   gap: 0;
 }
@@ -987,7 +997,7 @@ a { color: var(--blue); }
 }
 .side-panel.is-rail .nav a {
   justify-content: center;
-  min-height: 34px;
+  min-height: 44px;
   padding: 6px 2px;
   border-left-width: 0;
   border-bottom: 2px solid transparent;
@@ -1058,7 +1068,7 @@ a { color: var(--blue); }
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 38px;
+  min-height: 44px;
   padding: 6px 2px;
   gap: 0;
   border-radius: 6px;
@@ -1095,12 +1105,12 @@ a { color: var(--blue); }
   position: absolute;
   top: -3px;
   right: -2px;
-  min-width: 1.15rem;
-  padding: 1px 4px;
+  min-width: 1.35rem;
+  padding: 1px 5px;
   border-radius: 999px;
   background: var(--warning);
   color: var(--surface);
-  font-size: 0.62rem;
+  font-size: 0.8rem;
   font-weight: 800;
   font-family: var(--font-sans);
   line-height: 1.2;
@@ -2035,10 +2045,10 @@ details.block[open] summary { margin-bottom: 8px; }
     font-size: 0.98rem;
   }
   .shell-stat-label {
-    font-size: 0.7rem;
+    font-size: 0.8rem;
   }
   .shell-stat-hint {
-    font-size: 0.72rem;
+    font-size: 0.8rem;
   }
   .shell-context {
     font-size: 0.86rem;
@@ -2275,7 +2285,7 @@ details.block[open] summary { margin-bottom: 8px; }
     border-radius: 4px;
     background: var(--primary-subtle);
     border: 1px solid var(--primary);
-    font-size: 0.72rem;
+    font-size: 0.8rem;
   }
   .side-panel.is-rail .nav a {
     justify-content: flex-start;
@@ -2717,11 +2727,11 @@ details.block[open] summary { margin-bottom: 8px; }
   gap: 10px;
 }
 .density-compact .nav a {
-  min-height: 34px;
+  min-height: 44px;
   padding: 6px 8px;
 }
 .density-compact .side-conexiones .data-link {
-  min-height: 34px;
+  min-height: 44px;
   padding: 6px 8px;
 }
 .density-compact th {
@@ -3827,6 +3837,10 @@ kbd.kbd {
 
 /* Enlaces del panel clásico al diseño nuevo: en la línea de contexto y arriba del menú. */
 .shell-new-design {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -12px;
   margin-left: auto;
   color: var(--blue-deep);
   font-weight: 650;
