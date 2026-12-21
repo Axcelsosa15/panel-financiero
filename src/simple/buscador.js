@@ -214,7 +214,9 @@ function amountMatches(item, spec) {
 function textHas(haystack, word) {
   if (!haystack.includes(word)) return false;
   if (!/^\d/.test(word)) return true;
-  return new RegExp(`(?:^|[^\\d])${word}(?:[^\\d]|$)`).test(haystack);
+  // La palabra puede traer metacaracteres («123(»): se escapa antes de la regex.
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^\\d])${escaped}(?:[^\\d]|$)`).test(haystack);
 }
 
 function tokenMatches(item, word) {
@@ -351,8 +353,9 @@ export function buildDataIndex(state) {
       dateText: dateText(plan.dueDate || plan.paidDate),
       month: when,
       extra: [plan.category, plan.notes, plan.section, "planeado", "previsto"],
-      path: dated || plan.paid ? `/metas#plan-${plan.id}` : `/metas/ideas#plan-${plan.id}`,
-      classic: dated || plan.paid ? `/metas#plan-${plan.id}` : `/metas/ideas#plan-${plan.id}`,
+      // Un ingreso esperado sin fecha vive en Próximos (incoming), no en Ideas.
+      path: dated || plan.paid || plan.section === "ingreso" ? `/metas#plan-${plan.id}` : `/metas/ideas#plan-${plan.id}`,
+      classic: dated || plan.paid || plan.section === "ingreso" ? `/metas#plan-${plan.id}` : `/metas/ideas#plan-${plan.id}`,
     }));
   }
 
@@ -423,7 +426,7 @@ export function searchPanel(screenIndex, dataIndex, query, { perGroup = 6, scree
   const pages = searchScreens(screenIndex, query, screens).map(screenHit);
   if (pages.length) groups.push({ kind: "pantalla", label: "Pantallas", items: pages });
   if (q) {
-    const data = searchData(dataIndex, query, 400);
+    const data = searchData(dataIndex, query, Number.POSITIVE_INFINITY);
     for (const group of DATA_GROUPS) {
       const items = data.filter((item) => item.kind === group.kind).slice(0, perGroup);
       if (items.length) groups.push({ kind: group.kind, label: group.label, items });

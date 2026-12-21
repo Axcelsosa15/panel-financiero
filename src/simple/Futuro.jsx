@@ -24,13 +24,19 @@ function usePlanFocus(plans) {
     return id != null && (plans?.paid || []).some((plan) => plan.id === id);
   });
   useEffect(() => {
-    const id = anchorRecordId("plan");
-    if (id == null) return;
-    setEditId(id);
-    if ((plans?.paid || []).some((plan) => plan.id === id)) setShowPaid(true);
-    window.requestAnimationFrame(() => {
-      document.getElementById(`plan-${id}`)?.scrollIntoView({ block: "center" });
-    });
+    const openFromHash = () => {
+      const id = anchorRecordId("plan");
+      if (id == null) return;
+      setEditId(id);
+      if ((plans?.paid || []).some((plan) => plan.id === id)) setShowPaid(true);
+      window.requestAnimationFrame(() => {
+        document.getElementById(`plan-${id}`)?.scrollIntoView({ block: "center" });
+      });
+    };
+    openFromHash();
+    // Ya estando en /metas, elegir otro plan solo cambia el ancla.
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
   }, [plans]);
   return { editId, setEditId, showPaid, setShowPaid };
 }

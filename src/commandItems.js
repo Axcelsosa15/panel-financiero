@@ -222,7 +222,7 @@ export function dataCommandItem(entry) {
 export function commandResults(items, state, query) {
   const pages = filterCommandItems(items, query);
   if (!normaliza(query)) return pages;
-  const data = searchData(buildDataIndex(state), query, 400);
+  const data = searchData(buildDataIndex(state), query, Number.POSITIVE_INFINITY);
   const grouped = [];
   for (const group of DATA_GROUPS) {
     grouped.push(...data.filter((entry) => entry.kind === group.kind).slice(0, 6).map(dataCommandItem));

@@ -10,6 +10,7 @@ import { colorCategoria } from "./hoyResumen.js";
 import { nivelBarra, presupuestoPorCuenta, textoQueda, topesConCambios, topesGuardados } from "./topes.js";
 import TxnEditList from "./TxnEdit";
 import { anchorRecordId } from "../hashRoute.js";
+import "./presupuesto.css";
 import {
   activeLedger,
   categoryBars,

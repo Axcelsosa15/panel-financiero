@@ -4,6 +4,7 @@ import { api } from "../api";
 import { aprInput, money, pct, cuenta } from "../format";
 import { Edit } from "../ui";
 import { anchorRecordId } from "../hashRoute.js";
+import "./patrimonio.css";
 
 const CLASSES = [
   ["efectivo_broker", "Efectivo en broker"],

@@ -166,4 +166,41 @@ assert.deepEqual(commandResults(conDatos, hogar, ""), filterCommandItems(conDato
 assert.ok(!commandResults(conDatos, hogar, "cierre").some((item) => item.id.startsWith("dato:")), "«cierre» sigue siendo una pantalla");
 ok("Ctrl+K mezcla pantallas y datos sin perder el salto a la página");
 
+// Hallazgos de revisión (Codex) que Cursor dejó sin resolver:
+// 1) un nombre con metacaracteres no revienta la búsqueda.
+const raro = buildDataIndex({
+  ...hogar,
+  accounts: { rows: [{ id: 8, name: "123(", kind: "banco", balance: 10 }] },
+});
+assert.ok(searchPanel(index, raro, "123(").flat.some((item) => item.kind === "cuenta" && item.recordId === 8), "«123(» encuentra la cuenta sin lanzar");
+// 2) el límite es por grupo: 401 movimientos no esconden la cuenta homónima.
+const muchos = buildDataIndex({
+  ...hogar,
+  ledger: [{
+    month: hogar.months.plan[0],
+    transactions: Array.from({ length: 401 }, (_, i) => ({ id: 1000 + i, monthId: 12, date: "2026-12-01", amount: 1, notes: "Nómina", name: "Ingreso", section: "ingreso" })),
+  }],
+});
+const nomina = searchPanel(index, muchos, "nomina");
+assert.ok(nomina.groups.some((group) => group.kind === "cuenta"), "la cuenta Nómina sobrevive a 401 movimientos homónimos");
+const hogarMuchos = {
+  ...hogar,
+  ledger: [{
+    month: hogar.months.plan[0],
+    transactions: Array.from({ length: 401 }, (_, i) => ({ id: 1000 + i, monthId: 12, date: "2026-12-01", amount: 1, notes: "Nómina", name: "Ingreso", section: "ingreso" })),
+  }],
+};
+assert.ok(
+  commandResults(buildCommandItems({ state: hogarMuchos, route: "/panorama" }), hogarMuchos, "nomina")
+    .some((item) => item.id === "dato:cuenta:2"),
+  "Ctrl+K tampoco esconde la cuenta tras 401 movimientos",
+);
+// 3) un ingreso esperado sin fecha abre en Próximos, no en Ideas.
+const ingresoSinFecha = buildDataIndex({
+  ...hogar,
+  plans: { rows: [{ id: 6, name: "Bono esperado", amount: 200, section: "ingreso" }] },
+}).find((item) => item.kind === "planeado");
+assert.equal(ingresoSinFecha.path, "/metas#plan-6", "ingreso sin fecha va a Próximos");
+ok("metacaracteres, límite por grupo e ingreso sin fecha (revisión Codex)");
+
 console.log("PASS buscador");

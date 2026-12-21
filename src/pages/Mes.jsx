@@ -1,7 +1,7 @@
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { fechaCorta, money, cuenta } from "../format";
 import { DateEdit, Edit } from "../ui";
@@ -11,6 +11,7 @@ import LedgerTools from "../LedgerTools";
 import TableWorkspace from "../TableWorkspace";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
 import { confirmLedgerName } from "../ledgerConfirm.js";
+import { anchorRecordId } from "../hashRoute.js";
 import { asDate, monthLabel, weekOf } from "../../server/finance.js";
 
 const COL_WEEKS = [
@@ -50,6 +51,20 @@ export default function Mes({ state, save, route }) {
     () => filterTxns(allTxns, { query, sectionId }),
     [allTxns, query, sectionId],
   );
+  useEffect(() => {
+    const openFromHash = () => {
+      const id = anchorRecordId("mov");
+      if (id == null || !allTxns.some((txn) => txn.id === id)) return;
+      setQuery("");
+      setSectionId("all");
+      window.requestAnimationFrame(() => {
+        document.getElementById(`mov-${id}`)?.scrollIntoView({ block: "center" });
+      });
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, [allTxns]);
   const visibleIds = useMemo(() => new Set(visible.map((txn) => txn.id)), [visible]);
   const selectedVisible = useMemo(
     () => [...selected].filter((id) => visibleIds.has(id)),
