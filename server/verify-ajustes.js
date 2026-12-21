@@ -1,5 +1,6 @@
 /** Pruebas de src/ajustesStats.js (página Ajustes). */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   plainText,
   filterLinkGroups,
@@ -45,5 +46,16 @@ assert.equal(layoutIsDefault({}), true);
 assert.equal(layoutIsDefault({ workspaceWidth: "fluid", navWidth: 232 }), true);
 assert.equal(layoutIsDefault({ workspaceWidth: "focused" }), false);
 assert.equal(layoutIsDefault({ navWidth: 260 }), false);
+
+// Toques y letra de Ajustes: atajos, colores y texto de la torre.
+const css = readFileSync(new URL("../src/pages/ajustes.css", import.meta.url), "utf8");
+assert.match(css, /\.tower\.ajustes-tower \.tower-eyebrow \{ font-size: \.8rem/, "la migaja de Ajustes debe leerse (0.8rem)");
+assert.match(css, /\.tower\.ajustes-tower \.palette-swatch-blurb \{ font-size: \.8rem/, "la descripción de paleta debe leerse (0.8rem)");
+assert.match(css, /\.tower\.ajustes-tower \.data-link \{[\s\S]*?min-height:\s*44px/, "los atajos de Conexiones deben poder tocarse (44px)");
+assert.match(css, /\.tower\.ajustes-tower \.conexiones-open \{[\s\S]*?min-height:\s*44px/, "«Abrir» de Conexiones debe poder tocarse (44px)");
+assert.match(css, /\.tower\.ajustes-tower \.token-tweak-controls input\[type="color"\] \{ min-height: 44px; min-width: 44px/, "el selector de color debe poder tocarse (44px)");
+assert.match(css, /\.tower\.ajustes-tower \.token-tweak-hex \{ min-height: 44px/, "el hex de color debe poder tocarse (44px)");
+assert.match(css, /\.tower\.ajustes-tower \.ajustes-update-action button \{ min-height: 44px/, "Buscar actualizaciones debe poder tocarse (44px)");
+assert.match(css, /\.tower\.ajustes-tower \.s-link,[\s\S]*?min-height:\s*44px/, "el enlace de sincronizar en Ajustes debe poder tocarse (44px)");
 
 console.log("PASS ajustes");
