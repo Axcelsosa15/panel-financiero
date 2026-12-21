@@ -6,6 +6,7 @@ import { hrefOf } from "./routes.js";
 import Senales from "./Senales";
 import { senalesHoy } from "./senales.js";
 import { CORTE_HORA, cierreDefault, cierreOpciones } from "./cierreDia.js";
+import "./cierre.css";
 import { useDraftGuard } from "../draftGuard.js";
 import TopesWidget from "./TopesWidget";
 import { topesDe, topesHoy } from "./topes.js";
@@ -422,7 +423,7 @@ function Cierre({ state, save }) {
   const picked = options.find((option) => option.date === day) || options[0] || { date: state.today, closed: false };
 
   return (
-    <div className="s-stack s-narrow">
+    <div className="s-stack s-narrow s-cierre">
       <section className="s-card" aria-labelledby="s-cierre-title">
         <p className="s-eyebrow">1 min · opcional</p>
         <h2 id="s-cierre-title">¿Cómo fueron tus gastos{picked.date === state.today ? " hoy" : ""}?</h2>

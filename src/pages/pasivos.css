@@ -64,8 +64,9 @@
 .credit-name .edit { flex: 1; font-weight: 650; }
 .deudas-tower .credit-toggle.ghost {
   padding: 0;
-  width: 32px;
-  min-width: 32px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border: 0;
   background: var(--primary-subtle);
   color: var(--primary);
@@ -144,6 +145,12 @@
   .credit-fields, .credit-facts { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
   .credit-fields label:has(input[type="date"]) { grid-column: 1/-1; }
 }
+@container (max-width: 420px) {
+  .deudas-tower .credit-fields,
+  .deudas-tower .credit-facts { grid-template-columns: minmax(0,1fr); }
+  .deudas-tower .credit-fields .edit,
+  .deudas-tower .credit-fields select { min-width: 0; }
+}
 @media (max-width: 700px) {
   .deudas-tower .pw-actions { width: 100%; }
   .deudas-tower .pw-actions .pw-jump { flex: 1; width: 0; min-width: 90px; min-height: 44px; }
@@ -182,6 +189,57 @@
   .deudas-tower [data-table-id="creditors"] .tw-table tbody tr.table-total .deudas-dinero-atrasado { align-items: flex-start; }
 }
 .deudas-incomplete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; }
-.deudas-incomplete button, .deudas-tower .credit-create button { min-height: 32px; }
-.deudas-tower .guard-hint a { display: inline-flex; align-items: center; min-height: 32px; }
+.deudas-tower .deudas-incomplete button,
+.deudas-tower .credit-create button { min-height: 44px; }
+.deudas-tower .guard-hint a { display: inline-flex; align-items: center; min-height: 44px; }
 .deudas-tower .credit-create .guard-hint { flex-basis: 100%; margin: 4px 0 0; }
+
+/* Toques ≥44px, letra ≥0.8rem y contraste de avisos, acotados a esta torre. */
+.deudas-tower .tower-head a,
+.deudas-tower .hint a,
+.deudas-tower p a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.deudas-tower .pw-jump,
+.deudas-tower .pw-actions .pw-jump,
+.deudas-tower .workspace-button,
+.deudas-tower .edit,
+.deudas-tower button,
+.deudas-tower button.ghost,
+.deudas-tower button.danger,
+.deudas-tower .button,
+.deudas-tower .empty-state .button,
+.deudas-tower .tw-configure,
+.deudas-tower .credit-filters {
+  min-height: 44px;
+}
+.deudas-tower .credit-row td .edit,
+.deudas-tower .credit-fields .edit,
+.deudas-tower .credit-create .edit {
+  min-height: 44px;
+}
+.deudas-tower .tw-table thead th,
+.deudas-tower .tw-heading,
+.deudas-tower .tw-count,
+.deudas-tower .tw-table tbody td::before,
+.deudas-tower .deudas-dinero-dias {
+  font-size: .8rem;
+}
+.deudas-tower .caution-text,
+.deudas-tower .credit-mobile .caution-text,
+.deudas-tower .deudas-dinero-monto.caution-text {
+  color: #854d0e;
+}
+.deudas-tower .pago-sheet button,
+.deudas-tower .pago-sheet .edit,
+.deudas-tower .pago-sheet select {
+  min-height: 44px;
+}
+.pf-plan-deuda :is(button, .edit, select, summary) {
+  min-height: 44px;
+}
+.pf-plan-deuda .pf-status span {
+  font-size: .8rem;
+}

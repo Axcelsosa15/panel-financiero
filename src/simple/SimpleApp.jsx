@@ -197,7 +197,7 @@ export default function SimpleApp({
   } else if (current?.tab?.id === "pasivos" && current.legacy === "/deudas") {
     // Pasivos: encabezado nuevo (total, mínimo y fecha libre) y la página completa debajo, sin cambios.
     body = (
-      <div className="s-stack">
+      <div className="s-stack s-deudas-page">
         {state ? <DeudasEncabezado state={state} save={save} /> : null}
         <div className="s-legacy">
           {current.full ? (

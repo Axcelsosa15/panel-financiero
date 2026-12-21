@@ -39,9 +39,9 @@ a { text-underline-offset: 3px; }
 .shell-strip { gap: 8px 16px; }
 .shell-stat { padding: 3px 0; }
 .shell-stat + .shell-stat { border-inline-start: 1px solid var(--ds-divider); padding-inline-start: 14px; }
-.shell-stat-label { font-weight: 550; font-size: .77rem; }
+.shell-stat-label { font-weight: 550; font-size: .8rem; }
 .shell-stat-value { font-weight: 720; font-size: 1.04rem; overflow-wrap: anywhere; white-space: normal; }
-.shell-stat-hint { font-size: .77rem; white-space: normal; }
+.shell-stat-hint { font-size: .8rem; white-space: normal; }
 .brand-row .quick-add-header, .workspace-button.is-primary, button:not([class]), .button:not(.ghost) { color: var(--on-primary); }
 .brand-row .quick-add-header, .workspace-button.is-primary { background: var(--primary); border-color: var(--primary); }
 .brand-row .quick-add-header:hover, .workspace-button.is-primary:hover { color: var(--on-primary-hover); background: var(--primary-hover); }
@@ -55,12 +55,12 @@ button:not([class]):hover, .button:not(.ghost):hover { color: var(--on-primary-h
 .side-panel { box-shadow: var(--ds-elevation); border-radius: var(--ds-radius-card); border-left-width: 1px; }
 .nav-group { border-bottom-color: var(--ds-divider); }
 .nav-group-head { padding-block: 7px 4px; }
-.nav-group-title { font-size: .73rem; letter-spacing: .065em; font-weight: 700; }
+.nav-group-title { font-size: .8rem; letter-spacing: .065em; font-weight: 700; }
 .nav-group-links { gap: 2px; }
 .nav a { gap: 9px; font-size: .88rem; font-weight: 540; padding-inline: 8px; border-left-width: 2px; }
 .nav a .nav-link-full { overflow: hidden; text-overflow: ellipsis; }
 .nav-icon { flex: 0 0 20px; width: 20px; height: 20px; color: currentColor; }
-.nav-icon-fallback { text-align: center; font-size: .75rem; }
+.nav-icon-fallback { text-align: center; font-size: .8rem; }
 .nav.side-nav .nav-group a[aria-current="page"] { color: var(--primary-hover); background: var(--primary-subtle); border-left-color: var(--primary); box-shadow: none; font-weight: 680; }
 .side-panel.is-rail .nav.side-nav .nav-group a[aria-current="page"] { border-bottom-color: var(--primary); }
 .side-panel.is-rail .nav a { padding-inline: 2px; gap: 0; }
@@ -150,7 +150,7 @@ table { font-variant-numeric: tabular-nums lining-nums; }
   /* La tira fluye en varias líneas en el móvil: un borde al inicio de la
      segunda línea queda colgando sin nada que separar. El hueco ya separa. */
   .shell-stat + .shell-stat { border-inline-start: 0; padding-inline-start: 0; }
-  .shell-stat-label, .shell-stat-hint { font-size: .73rem; }
+  .shell-stat-label, .shell-stat-hint { font-size: .8rem; }
   .shell-stat-value { font-size: .91rem; }
   .ops-cell, .resumen-hub .pw-panel[data-panel="kpis"] .ops-cell { padding: 12px 10px; min-height: 92px; }
   .resumen-hub .pw-panel:not([data-panel="kpis"]) { padding: 13px; }

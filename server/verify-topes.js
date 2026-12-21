@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { leerTopes, normalizeTopes } from "./topesSettings.js";
 import { normalizeImportModel } from "./importModel.js";
 import { loadModel, openDb, replaceModel } from "./db.js";
-import { cuentaDeCategoria, presupuestoPorCuenta, semanaDe, topesConCambios, topesDe, topesHoy, totalDe } from "../src/simple/topes.js";
+import { cuentaDeCategoria, nivelBarra, presupuestoPorCuenta, semanaDe, textoQueda, topesConCambios, topesDe, topesHoy, totalDe } from "../src/simple/topes.js";
 import { HOY_WIDGETS } from "../src/simple/hoyWidgets.js";
 
 const checks = [];
@@ -228,5 +228,22 @@ try {
 const serverSrc = readFileSync(new URL("./index.js", import.meta.url), "utf8");
 assert.ok(/normalizeTopes\(body\.topes/.test(serverSrc), "PATCH /api/settings no valida los topes");
 ok("importación JSON y SQLite: ida y vuelta, basura rechazada y base vieja migrada");
+
+// --- 6. Lectura de la barra en Presupuesto (igual que Hoy) ----------------------
+// Antes una categoría al 92% o al 100% se veía igual de verde que una al 6% y
+// el «$40 de $1,400» de Presupuesto por cuenta era lo que queda, no lo gastado.
+assert.equal(nivelBarra({ limit: 500, spent: 460, pct: 92, over: false }), "apretado");
+assert.equal(nivelBarra({ limit: 900, spent: 900, pct: 100, over: false }), "apretado", "justo en el límite avisa, no celebra");
+assert.equal(nivelBarra({ limit: 300, spent: 330, pct: 100, over: true }), "pasado");
+assert.equal(nivelBarra({ limit: 200, spent: 12.5, pct: 6, over: false }), "bien");
+assert.equal(nivelBarra({ limit: 500, spent: 400, pct: 80, over: false }), "apretado", "el 80% ya aprieta, como en Hoy");
+assert.equal(nivelBarra({ limit: 0, spent: 50, pct: 0, over: false }), null, "sin límite no hay nivel");
+assert.equal(nivelBarra(null), null);
+const fmt = (n) => `$${n}`;
+assert.equal(textoQueda(40, fmt), "Quedan $40");
+assert.equal(textoQueda(0, fmt), "Quedan $0");
+assert.equal(textoQueda(-30, fmt), "Pasado $30", "nunca un negativo suelto");
+assert.equal(textoQueda(-0.004, fmt), "Quedan $0", "el redondeo a centavos manda");
+ok("nivelBarra y textoQueda leen igual en Hoy, categoría y cuenta");
 
 console.log(checks.join("\n"));
