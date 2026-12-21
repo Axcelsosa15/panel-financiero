@@ -7,6 +7,7 @@ import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
 import { hrefOf } from "./routes.js";
 import { toSimpleHref } from "./links.js";
+import "./presupuesto.css";
 
 /**
  * Presupuesto completo con el diseño nuevo. Tiene todo lo de la página vieja:

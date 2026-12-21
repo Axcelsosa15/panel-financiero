@@ -112,7 +112,7 @@ function Editor({ item, source, today, save, close }) {
   }
   return createPortal(
     <dialog
-      className="pf-plan"
+      className={source === "deuda" ? "pf-plan pf-plan-deuda" : "pf-plan"}
       ref={dialog}
       aria-labelledby="pf-title"
       onCancel={(e) => {

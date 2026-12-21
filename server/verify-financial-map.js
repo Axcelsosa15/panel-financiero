@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildCalendarEvents, buildAccountEdges, calendarRange, filterCalendarEvents, findPotentialOverlaps, groupByDate, monthBounds, periodSummary, projectAccounts, shiftMonth, validDate } from "../src/financialMap.js";
 import { buildDataLinks } from "../src/dataLinks.js";
 import { activeNavLabel } from "../src/navGroups.js";
@@ -57,4 +58,10 @@ assert.equal(result.unassignedPlans,2);
 assert.equal(result.undatedLedger,1);
 assert.equal(activeNavLabel("/mapa-financiero"),"Mapa financiero");
 assert.ok(buildDataLinks("/cuentas",state).some(l=>l.href==="#/mapa-financiero"));
+const fmCss = readFileSync(new URL("../src/pages/financialMap.css", import.meta.url), "utf8");
+assert.match(fmCss, /\.fm-control \{[^}]*font-size:\.8rem/, "las etiquetas del mapa deben leerse (0.8rem)");
+assert.match(fmCss, /\.fm-page \.fm-period-nav button,[\s\S]*?min-height:\s*44px/, "los botones de período del mapa deben poder tocarse (44px)");
+assert.match(fmCss, /\.fm-control \.edit, \.fm-page \.edit \{[^}]*min-height:44px/, "los filtros del mapa deben poder tocarse (44px)");
+assert.match(fmCss, /\.simple \.s-legacy \.fm-page button\.fm-day:not\(\.ghost\)[\s\S]*?border-radius: 6px/, "en el modo simple el calendario debe seguir en celdas, no en pastillas");
+assert.match(fmCss, /\.fm-page \.fm-segment button:not\(\[class\]\)[\s\S]*?color: var\(--text-secondary\)/, "Semana y Matriz deben leerse sobre el fondo claro");
 console.log("PASS financial map: calendar, planned vs actual, transfer deduplication, card math, risk flags, links, no ledger mutations");

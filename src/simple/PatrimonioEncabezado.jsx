@@ -1,6 +1,7 @@
 import { hrefOf } from "./routes.js";
 import { money } from "./simpleModel.js";
 import { resumenPatrimonio } from "./patrimonioResumen.js";
+import "./patrimonio.css";
 
 /**
  * Patrimonio › Cuentas: cinco tarjetas arriba de la página de siempre.

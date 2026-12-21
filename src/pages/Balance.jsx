@@ -9,6 +9,7 @@ import {
   downloadCsv,
   rowsToCsv,
 } from "../csv";
+import "./patrimonio.css";
 
 const KIND_LABEL = {
   efectivo: "Efectivo",

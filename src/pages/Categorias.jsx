@@ -5,6 +5,7 @@ import { Edit } from "../ui";
 import { NAV_GROUPS } from "../navGroups";
 import { cuenta } from "../format";
 import { categoryUsage, isDuplicateName } from "../categoriasStats";
+import "./categorias.css";
 
 const GROUPS = [
   ["fijo", "Gastos fijos"],

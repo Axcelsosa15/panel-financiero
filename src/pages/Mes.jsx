@@ -13,6 +13,7 @@ import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { asDate, monthLabel, weekOf } from "../../server/finance.js";
+import "./mes.css";
 
 const COL_WEEKS = [
   { id: 'week', label: 'Semana', width: 148, required: true, pin: 'start' },

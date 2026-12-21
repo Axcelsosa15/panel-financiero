@@ -1,0 +1,4 @@
+/* Patrimonio › Cuentas: enlaces de las tarjetas de cifras a 44px. */
+.s-patrimonio-head .s-stat small .s-link {
+  min-height: 44px;
+}

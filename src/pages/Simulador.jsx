@@ -6,6 +6,7 @@ import { money, moneyWhole, pct, cuenta } from "../format";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
 import { extraScenarios, parseExtra } from "../simuladorScenarios";
+import "./simulador.css";
 
 function listaNombres(names) {
   if (names.length <= 1) return names[0] || "";

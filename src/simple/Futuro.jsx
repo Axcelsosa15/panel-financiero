@@ -10,6 +10,8 @@ import { hrefOf } from "./routes.js";
 import ResumenMetas from "./ResumenMetas.jsx";
 import { expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
 import { hora12 } from "../format";
+import "../pages/proximos.css";
+import "./metas.css";
 
 const STATUS = {
   listo: { label: "Listo", tone: "is-good" },
@@ -202,7 +204,7 @@ function Proximos({ state, save }) {
   const remove = (plan) => run(save, () => api.deletePlan(plan.id), setBusy);
 
   return (
-    <div className="s-stack">
+    <div className="s-stack s-proximos">
       <div className="s-page-actions">
         <p className="s-muted">Las entradas y salidas previstas no cambian tu saldo hasta que las confirmas.</p>
         {adding ? null : <button type="button" className="s-primary" onClick={() => setAdding(true)}>+ Planear gasto</button>}
@@ -339,7 +341,7 @@ function Apartar({ state, save }) {
   const aside = (plan, amount) => run(save, () => api.setAsidePlan(plan.id, amount), setBusy);
 
   return (
-    <div className="s-stack s-narrow">
+    <div className="s-stack s-narrow s-apartar">
       <p className="s-muted">Apartar no mueve dinero: solo anota cuánto separaste para cada cosa, para que sepas cuánto te falta.</p>
       {plans.length ? plans.map((plan) => {
         const pct = plan.amount > 0 ? Math.min(100, Math.round((plan.saved / plan.amount) * 100)) : 0;
@@ -396,7 +398,7 @@ function Ideas({ state, save }) {
   const { editId, setEditId } = usePlanFocus(state.plans);
 
   return (
-    <div className="s-stack s-narrow">
+    <div className="s-stack s-narrow s-ideas">
       <section className="s-card" aria-labelledby="s-ideas-title">
         <header className="s-card-head">
           <h2 id="s-ideas-title">Ideas sin fecha</h2>
