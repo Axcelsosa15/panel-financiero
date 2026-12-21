@@ -1,0 +1,80 @@
+/* Simulador: toques ≥44px y letra ≥0.8rem, acotados a esta torre. */
+
+.simulador-tower .tower-eyebrow {
+  font-size: 0.8rem;
+}
+
+.simulador-tower .tower-head a,
+.simulador-tower .hint a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.simulador-tower .herramientas-input,
+.simulador-tower .herramientas-field .edit,
+.simulador-tower .herramientas-field select,
+.simulador-tower select.edit,
+.simulador-tower input.edit {
+  min-height: 44px;
+  height: auto;
+  box-sizing: border-box;
+}
+
+.simulador-tower .pw-jump,
+.simulador-tower .pw-toolbar .workspace-button,
+.simulador-tower .pw-toolbar button,
+.simulador-tower .pw-actions .pw-jump,
+.simulador-tower .pw-actions button {
+  min-height: 44px;
+}
+
+.simulador-tower button.ghost,
+.simulador-tower .empty-state .button,
+.simulador-tower .table-wrap.table-cards button {
+  min-height: 44px;
+}
+
+.simulador-tower .table-wrap th {
+  font-size: 0.8rem;
+}
+
+.simulador-tower .chart .tick,
+.simulador-tower .tick {
+  font-size: 0.8rem;
+}
+
+/* El marco simple achica «Ir a panel» a 34px; aquí se recupera el toque. */
+.simple .s-legacy .simulador-tower .pw-jump,
+.simple .s-legacy .simulador-tower .pw-toolbar .workspace-button,
+.simple .s-legacy .simulador-tower .pw-toolbar button,
+.simple .s-legacy .simulador-tower .pw-actions .edit,
+.simple .s-legacy .simulador-tower .pw-actions button {
+  min-height: 44px;
+}
+
+.simple .s-legacy .simulador-tower .table-wrap th,
+.simple .s-legacy .simulador-tower th {
+  font-size: 0.8rem;
+}
+
+@media (max-width: 760px) {
+  .simulador-tower .ops-cell {
+    min-height: 0;
+    padding: 10px 12px;
+  }
+
+  .simulador-tower .ops-strip {
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .simulador-tower .herramientas-controls {
+    margin-bottom: 8px;
+    padding-bottom: 8px;
+  }
+
+  .simulador-tower .hint {
+    margin-block: 6px 0;
+  }
+}
