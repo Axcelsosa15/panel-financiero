@@ -69,6 +69,35 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:client
+      # La suite de navegador necesita la build sin credenciales de Supabase:
+      # con ellas horneadas, App muestra el login y las pruebas no entran.
+      # CHROME_BIN se escribe en un paso anterior; el mismo paso no lo ve.
+      - name: Build the test bundle for a manual publish
+        if: needs.gate.outputs.manual == 'true'
+        run: npm run build:pages
+      - name: Install pinned browser test runner
+        if: needs.gate.outputs.manual == 'true'
+        run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.52.0
+      - name: Prepare compatible Chromium
+        if: needs.gate.outputs.manual == 'true'
+        run: |
+          if command -v google-chrome >/dev/null; then
+            echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          elif command -v chromium >/dev/null; then
+            echo "CHROME_BIN=$(command -v chromium)" >> "$GITHUB_ENV"
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Verify before a manual publish
+        if: needs.gate.outputs.manual == 'true'
+        run: |
+          VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview.log 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null; then break; fi
+            sleep 1
+          done
+          bash .github/scripts/browser-verify.sh
+          MOBILE_STRICT=1 node server/verify-mobile-audit-browser.mjs
       - run: npm run build:pages
         env:
           # Proyecto de Supabase del panel. La URL y la clave publishable son
@@ -77,24 +106,6 @@ jobs:
           # pruebas de los PR siguen usando un Supabase falso.
           VITE_SUPABASE_URL: https://mdskrjjchejkifjvcdgr.supabase.co
           VITE_SUPABASE_ANON_KEY: sb_publishable_RfcEUIzNYRSJuk6zft6rhQ_9YpUV3y9
-      - name: Verify before a manual publish
-        if: needs.gate.outputs.manual == 'true'
-        run: |
-          npm install --no-save --package-lock=false --ignore-scripts playwright@1.52.0
-          if command -v google-chrome >/dev/null; then
-            echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"
-          elif command -v chromium >/dev/null; then
-            echo "CHROME_BIN=$(command -v chromium)" >> "$GITHUB_ENV"
-          else
-            npx playwright install --with-deps chromium
-          fi
-          VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview.log 2>&1 &
-          for i in {1..30}; do
-            if curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null; then break; fi
-            sleep 1
-          done
-          bash .github/scripts/browser-verify.sh
-          MOBILE_STRICT=1 node server/verify-mobile-audit-browser.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
