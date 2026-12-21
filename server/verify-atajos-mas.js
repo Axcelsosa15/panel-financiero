@@ -24,6 +24,12 @@ ok("los 3 atajos abren su pantalla de siempre dentro del marco");
 const mas = readFileSync(new URL("../src/simple/Mas.jsx", import.meta.url), "utf8");
 assert.ok(mas.indexOf("ATAJOS.") < mas.indexOf("IN_MAS.map"), "los atajos van arriba de Patrimonio y Herramientas");
 assert.match(mas, /IN_MAS\.map/, "Más sigue listando Patrimonio y Herramientas");
+assert.match(mas, /className="s-stack s-mas"/, "Más marca su propia raíz para el CSS de esta área");
 ok("Más pinta los atajos arriba y conserva sus listas");
+
+const masCss = readFileSync(new URL("../src/simple/mas.css", import.meta.url), "utf8");
+assert.match(masCss, /\.s-mas \.s-mas-item \{[\s\S]*?min-height:\s*44px/, "cada fila de Más debe poder tocarse (44px)");
+assert.doesNotMatch(masCss, /s-notif|s-sync|NotificacionesWidget|SyncCard/, "el CSS de Más no toca notificaciones ni sincronización");
+ok("Más deja toques de 44px sin tocar Ruta A ni sincronización");
 
 console.log("PASS atajos-mas");

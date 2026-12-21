@@ -1,0 +1,70 @@
+/* Metas › Resumen, Apartar e Ideas: toques ≥44px y letra ≥0.8rem.
+   No cubre /metas (Próximos) ni /metas/proximos. */
+
+.s-resumen-metas .s-link,
+.s-apartar .s-empty a,
+.s-ideas .s-empty a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.s-apartar .s-chip {
+  min-height: 44px;
+}
+
+.s-ideas .s-small,
+.s-ideas .s-ghost.s-small {
+  min-height: 44px;
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+
+.s-ideas .s-icon {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+}
+
+.s-ideas .s-row-actions input[type="date"] {
+  min-height: 44px;
+}
+
+.s-ideas .s-list > li {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.s-ideas .s-list-main {
+  flex: 1 1 10rem;
+  min-width: 8rem;
+}
+
+.s-ideas .s-list-main strong {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+}
+
+.s-resumen-metas .s-eyebrow,
+.s-apartar .s-eyebrow,
+.s-ideas .s-eyebrow {
+  font-size: 0.8rem;
+}
+
+@media (max-width: 760px) {
+  .s-ideas .s-row-actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .s-ideas .s-row-actions input[type="date"] {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+
+  .s-apartar .s-add-line {
+    align-items: stretch;
+  }
+}

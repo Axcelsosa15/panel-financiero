@@ -5,7 +5,9 @@ import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openDb, loadModel, replaceModel, tx, writePlans, writeJournal, HOUSEHOLD_ID } from "./db.js";
+import { openDb, databasePath, loadModel, replaceModel, tx, writePlans, writeJournal, HOUSEHOLD_ID } from "./db.js";
+import { captureDailyDbBackup, listDailyDbBackups, readDailyDbBackup } from "./dbBackups.js";
+import { exportJsonName, withFormatVersion } from "../src/backupHistory.js";
 import {
   addPlan,
   markPlanPaid,
@@ -45,8 +47,17 @@ import {
 } from "./fieldParsers.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const db = openDb();
+const dbPath = databasePath();
+const db = openDb(dbPath);
 const app = express();
+
+function snapshotDb() {
+  try {
+    captureDailyDbBackup(db, { dbPath });
+  } catch (error) {
+    console.error("No se pudo hacer la copia diaria de la base:", error);
+  }
+}
 app.use(express.json({ limit: "2mb" }));
 
 function fail(message, status = 400) {
@@ -86,6 +97,15 @@ const undoHistory = createUndoHistory(() => loadModel(db));
  * El cliente manda el mismo X-Undo-Group en todas las peticiones de una misma
  * acción, así que «quitar 12 movimientos» son 12 DELETE pero una sola foto.
  */
+app.use((req, res, next) => {
+  res.on("finish", () => {
+    if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return;
+    if (!req.path.startsWith("/api/") || res.statusCode >= 400) return;
+    snapshotDb();
+  });
+  next();
+});
+
 app.use((req, res, next) => {
   const group = req.get("X-Undo-Group");
   undoHistory.begin(group || null);
@@ -1126,9 +1146,22 @@ app.get("/api/export.xlsx", async (_req, res, next) => {
 });
 
 app.get("/api/export.json", (_req, res) => {
-  const model = loadModel(db);
-  res.setHeader("Content-Disposition", "attachment; filename=\"panel-financiero.json\"");
+  const model = withFormatVersion(loadModel(db));
+  res.setHeader("Content-Disposition", `attachment; filename="${exportJsonName()}"`);
   res.json(model);
+});
+
+app.get("/api/backups", (_req, res) => {
+  const copies = listDailyDbBackups().map(({ id, day, savedAt, txnCount }) => ({ id, day, savedAt, txnCount }));
+  res.json({ copies });
+});
+
+app.post("/api/backups/:id/restore", (req, res) => {
+  const model = readDailyDbBackup(req.params.id);
+  const backup = writeImportBackup();
+  if (!backup) fail("No pude guardar el respaldo antes de restaurar. No se cambió nada.");
+  replaceModel(db, model, HOUSEHOLD_ID);
+  res.json({ ...statePayload(), backupPath: backup });
 });
 
 app.post("/api/undo", (req, res) => {
@@ -1155,7 +1188,7 @@ function writeImportBackup() {
     fs.mkdirSync(dir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const file = path.join(dir, `panel-antes-de-importar-${stamp}.json`);
-    fs.writeFileSync(file, JSON.stringify(loadModel(db), null, 2));
+    fs.writeFileSync(file, JSON.stringify(withFormatVersion(loadModel(db)), null, 2));
     return path.relative(root, file);
   } catch (error) {
     // Un respaldo que falla no debe impedir la importación que el usuario pidió.
@@ -1193,6 +1226,8 @@ app.use((error, _req, res, _next) => {
   if (status >= 500) console.error(error);
   res.status(status).json({ error: error.message || "Error" });
 });
+
+snapshotDb();
 
 const port = Number(process.env.PORT || 8787);
 // Solo esta computadora por defecto: la API no tiene contraseña, así que no se abre a

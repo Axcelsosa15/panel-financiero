@@ -1,9 +1,16 @@
 # Deploy the full static panel (Vite + client localStorage) to GitHub Pages.
 # First time: Settings → Pages → Source = GitHub Actions (approve the environment if prompted).
+#
+# No publica en el push. Espera a que «PR quality check» (`verify`) termine
+# en success sobre ese mismo commit. Si verify falla, se cancela o no es un
+# push a main, este workflow queda en rojo y el sitio anterior sigue publicado.
+# Una publicación manual (workflow_dispatch) corre la misma suite antes de subir.
 name: Deploy GitHub Pages panel
 
 on:
-  push:
+  workflow_run:
+    workflows: ["PR quality check"]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -14,13 +21,47 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # No cancelar: un verify viejo que termina tarde no debe matar el despliegue
+  # del commit nuevo. El job deploy se niega a publicar un SHA que ya no es main.
+  cancel-in-progress: false
 
 jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+      manual: ${{ steps.pick.outputs.manual }}
+    steps:
+      - id: pick
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+            echo "manual=true" >> "$GITHUB_OUTPUT"
+            echo "Publicación manual: el job build corre verify antes de subir el artefacto."
+            exit 0
+          fi
+          echo "manual=false" >> "$GITHUB_OUTPUT"
+          echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "verify event=$RUN_EVENT conclusion=$CONCLUSION sha=$HEAD_SHA"
+          if [ "$RUN_EVENT" != "push" ] || [ "$CONCLUSION" != "success" ]; then
+            echo "::error title=Pages bloqueado::verify terminó en ${CONCLUSION:-sin veredicto} (evento ${RUN_EVENT:-desconocido}). No se publica."
+            exit 1
+          fi
+
   build:
-    runs-on: ubuntu-latest
+    needs: gate
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -28,6 +69,35 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:client
+      # La suite de navegador necesita la build sin credenciales de Supabase:
+      # con ellas horneadas, App muestra el login y las pruebas no entran.
+      # CHROME_BIN se escribe en un paso anterior; el mismo paso no lo ve.
+      - name: Build the test bundle for a manual publish
+        if: needs.gate.outputs.manual == 'true'
+        run: npm run build:pages
+      - name: Install pinned browser test runner
+        if: needs.gate.outputs.manual == 'true'
+        run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.52.0
+      - name: Prepare compatible Chromium
+        if: needs.gate.outputs.manual == 'true'
+        run: |
+          if command -v google-chrome >/dev/null; then
+            echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          elif command -v chromium >/dev/null; then
+            echo "CHROME_BIN=$(command -v chromium)" >> "$GITHUB_ENV"
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Verify before a manual publish
+        if: needs.gate.outputs.manual == 'true'
+        run: |
+          VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview.log 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null; then break; fi
+            sleep 1
+          done
+          bash .github/scripts/browser-verify.sh
+          MOBILE_STRICT=1 node server/verify-mobile-audit-browser.mjs
       - run: npm run build:pages
         env:
           # Proyecto de Supabase del panel. La URL y la clave publishable son
@@ -41,11 +111,27 @@ jobs:
           path: dist
 
   deploy:
-    needs: build
+    needs: [gate, build]
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+      - id: tip
+        if: needs.gate.outputs.manual != 'true'
+        run: |
+          git fetch origin main
+          tip="$(git rev-parse origin/main)"
+          echo "tip=$tip"
+          if [ "$tip" != "${{ needs.gate.outputs.sha }}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Pages no pisa un main más nuevo::main está en $tip y verify cubrió ${{ needs.gate.outputs.sha }}. No se publica este SHA."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - id: deployment
+        if: needs.gate.outputs.manual == 'true' || steps.tip.outputs.skip != 'true'
         uses: actions/deploy-pages@v4

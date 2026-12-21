@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { buildCommandItems, filterCommandItems } from "./commandItems";
+import { buildCommandItems, commandResults } from "./commandItems";
 
 export default function CommandPalette({
   open,
@@ -44,7 +44,7 @@ export default function CommandPalette({
       sideCollapsed,
     ],
   );
-  const filtered = useMemo(() => filterCommandItems(items, query), [items, query]);
+  const filtered = useMemo(() => commandResults(items, state, query), [items, state, query]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -137,7 +137,7 @@ export default function CommandPalette({
           ref={inputRef}
           className="cmd-input"
           type="search"
-          placeholder="Ir a página, Hoy, Semana…"
+          placeholder="Página, movimiento, monto, marzo…"
           aria-label="Buscar comando"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -145,7 +145,7 @@ export default function CommandPalette({
         />
         <ul className="cmd-list" role="listbox" aria-label="Resultados">
           {filtered.length === 0 ? (
-            <li className="cmd-empty">Sin coincidencias. Prueba “deudas”, “hoy” o “balance”.</li>
+            <li className="cmd-empty">Sin coincidencias. Prueba “deudas”, “45.20” o “marzo”.</li>
           ) : (
             filtered.map((item, index) => {
               const showGroup = item.group !== lastGroup;

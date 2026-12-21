@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isClientStore } from "../api";
 import { isBlankHousehold } from "../clientStore";
+import { downloadHouseholdJson } from "../downloadBackup";
 import { Edit } from "../ui";
 import useSyncStatus from "../sync/useSyncStatus.js";
 import { amPm, cuenta } from "../format";
@@ -8,18 +9,7 @@ import { cloudOnFor, collectGaps, destructiveConfirm, importBlocker } from "../a
 import "./ayuda.css";
 
 async function downloadJson() {
-  const model = isClientStore && api.exportModel ? api.exportModel() : null;
-  if (!model) {
-    window.location.href = "/api/export.json";
-    return;
-  }
-  const blob = new Blob([JSON.stringify(model, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "panel-financiero.json";
-  link.click();
-  URL.revokeObjectURL(url);
+  await downloadHouseholdJson();
 }
 
 async function downloadXlsx() {
@@ -64,6 +54,7 @@ export default function Ayuda({ state, save }) {
   const storageLabel = !isClientStore ? "Servidor local" : cloudOn ? "En la nube con tu cuenta" : "Solo en este navegador";
   const [replaceAll, setReplaceAll] = useState(false);
   const [backup, setBackup] = useState(null);
+  const [copies, setCopies] = useState([]);
   const [fileName, setFileName] = useState("");
 
   // Respaldo que dejan «Importar JSON» y «Empezar de cero» (solo en Pages/localStorage).
@@ -75,9 +66,22 @@ export default function Ayuda({ state, save }) {
     setBackup(api.backupInfo());
   }, []);
 
+  const refreshCopies = useCallback(() => {
+    const listed = api.listBackupCopies?.();
+    if (!listed) {
+      setCopies([]);
+      return;
+    }
+    Promise.resolve(listed).then(
+      (rows) => setCopies(Array.isArray(rows) ? rows : []),
+      () => setCopies([]),
+    );
+  }, []);
+
   useEffect(() => {
     refreshBackup();
-  }, [refreshBackup, state]);
+    refreshCopies();
+  }, [refreshBackup, refreshCopies, state]);
   const gaps = collectGaps(state);
   const incomplete = state.debts.rows.filter((debt) => debt.incomplete);
   const blocker = importBlocker({ replaceAll, fileName });
@@ -105,6 +109,15 @@ export default function Ayuda({ state, save }) {
     }
     await save(() => api.importModel(parsed, { replace: true }));
     refreshBackup();
+    refreshCopies();
+  }
+
+  async function restoreCopy(copy) {
+    if (!api.restoreBackupCopy) return;
+    if (!window.confirm(confirmText("restore"))) return;
+    await save(() => api.restoreBackupCopy(copy.id || copy.day));
+    refreshBackup();
+    refreshCopies();
   }
 
   return (
@@ -203,7 +216,10 @@ export default function Ayuda({ state, save }) {
             className="button ghost"
             onClick={() => {
               if (!window.confirm(confirmText("reset"))) return;
-              save(() => Promise.resolve(api.resetToSeed())).then(refreshBackup, () => {});
+              save(() => Promise.resolve(api.resetToSeed())).then(() => {
+                refreshBackup();
+                refreshCopies();
+              }, () => {});
             }}
           >
             Empezar de cero
@@ -224,7 +240,10 @@ export default function Ayuda({ state, save }) {
             className="button"
             onClick={() => {
               if (!window.confirm(confirmText("restore"))) return;
-              save(() => api.restoreBackup()).then(refreshBackup, () => {});
+              save(() => api.restoreBackup()).then(() => {
+                refreshBackup();
+                refreshCopies();
+              }, () => {});
             }}
           >
             Deshacer
@@ -241,6 +260,32 @@ export default function Ayuda({ state, save }) {
           </button>
         </div>
       ) : null}
+
+      <h2 id="respaldos">Respaldos</h2>
+      <p className="hint">
+        Se guarda sola una copia al día cuando hay cambios: las últimas 7, y la última de cada semana durante 8 semanas.
+        Un hogar vacío no las reemplaza.
+      </p>
+      {copies.length === 0 ? (
+        <p className="hint">Todavía no hay copias automáticas.</p>
+      ) : (
+        <ul className="ayuda-respaldos">
+          {copies.map((copy) => (
+            <li key={copy.id || copy.day} className="ayuda-respaldo">
+              <span className="ayuda-respaldo-text">
+                <strong>{backupStamp(copy.savedAt) || copy.day}</strong>
+                {" · "}
+                {copy.txnCount == null
+                  ? "copia de la base"
+                  : cuenta(copy.txnCount, "movimiento", "movimientos")}
+              </span>
+              <button type="button" className="button" onClick={() => restoreCopy(copy).catch((error) => alert(error.message || "No se pudo restaurar"))}>
+                Restaurar esta copia
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <h2 id="importar">Importar JSON</h2>
       <p className="hint">Mismo formato que «Descargar JSON». Reemplazar todo borra lo actual{cloudOn ? ", también en la nube y en tus otros aparatos" : ""}.</p>

@@ -44,7 +44,8 @@
     "test:fechas": "node server/verify-fechas-mes.js",
     "test:offline": "node server/verify-sync-offline.js",
     "test:respaldo": "node server/verify-guia-respaldo.js",
-    "test:cierre": "node server/verify-cierre-noche.js"
+    "test:cierre": "node server/verify-cierre-noche.js",
+    "test:perf": "node server/verify-perf-browser.mjs"
   },
   "dependencies": {
     "@fontsource-variable/source-serif-4": "^5.3.2",

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
 import { api } from "../api";
@@ -9,6 +9,7 @@ import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFil
 import { LEDGER_MARK_LABEL, SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
 import { DateEdit, Edit } from "../ui";
 import { asDate, monthLabel, weekOf } from "../../server/finance.js";
+import { anchorRecordId } from "../hashRoute.js";
 import { money } from "./simpleModel.js";
 
 /**
@@ -243,6 +244,28 @@ export default function MesPlan({ state, save, route }) {
   const accounts = state.accounts?.rows || [];
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
   const visible = useMemo(() => filterTxns(allTxns, { query, sectionId }), [allTxns, query, sectionId]);
+
+  useEffect(() => {
+    const openFromHash = () => {
+      const id = anchorRecordId("mov");
+      if (id == null || !allTxns.some((txn) => txn.id === id)) return;
+      setQuery("");
+      setSectionId("all");
+      setWeekPick("all");
+      setOpenIds((current) => {
+        if (current.has(id)) return current;
+        const next = new Set(current);
+        next.add(id);
+        return next;
+      });
+      window.requestAnimationFrame(() => {
+        document.getElementById(`mov-${id}`)?.scrollIntoView({ block: "center" });
+      });
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, [allTxns]);
   const visibleIds = useMemo(() => new Set(visible.map((txn) => txn.id)), [visible]);
   const selectedVisible = useMemo(() => [...selected].filter((id) => visibleIds.has(id)), [selected, visibleIds]);
   const plan = useMemo(() => (ledger ? planVsReal(state, allTxns) : []), [state, ledger, allTxns]);

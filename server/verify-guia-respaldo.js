@@ -12,15 +12,25 @@
  * 6) Si lo guardado está corrupto, no se reemplaza: podría ser la única copia.
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { cloudOnFor, destructiveConfirm } from "../src/ayudaStats.js";
+import { HISTORY_KEY, exportJsonName, recordDailyCopy, withFormatVersion } from "../src/backupHistory.js";
+import { seedToModel } from "../src/clientStore.js";
 import { STORAGE_KEY } from "../src/storageSafety.js";
+import { captureDailyDbBackup, dailyDbName, listDailyDbBackups, pruneDailyDbBackups, readDailyDbBackup } from "./dbBackups.js";
+import { openDb, replaceModel } from "./db.js";
+import { normalizeImportModel } from "./importModel.js";
+import { initialData } from "./initial.js";
 
 let full = false;
+let historyFull = false;
 const store = new Map();
 globalThis.localStorage = {
   getItem: (key) => (store.has(key) ? store.get(key) : null),
   setItem: (key, value) => {
-    if (full && key.endsWith(".respaldo")) {
+    if ((full && key.endsWith(".respaldo")) || (historyFull && key === HISTORY_KEY)) {
       const error = new Error("QuotaExceededError");
       error.name = "QuotaExceededError";
       throw error;
@@ -114,6 +124,119 @@ await check("un hogar solo con ajustes no está vacío", async () => {
   const withCycle = structuredClone(blank);
   withCycle.cycleHistory = [{ id: 1, at: "2026-12-19" }];
   assert.equal(isBlankHousehold(withCycle), false, "historial de ciclos es dato");
+});
+
+await check("restaurar una copia deja respaldo previo y devuelve esos movimientos", async () => {
+  await clientApi.resetToSeed();
+  store.delete(HISTORY_KEY);
+  let state = await clientApi.state();
+  state = await clientApi.createTxn({ monthId: state.activeMonth.id, week: 1, section: "variable", name: "Copia vieja", amount: 7 });
+  const older = clientApi.exportModel();
+  recordDailyCopy(older, { now: new Date(2026, 11, 14, 10) });
+  await clientApi.createTxn({ monthId: state.activeMonth.id, week: 1, section: "variable", name: "Lo de ahora", amount: 9 });
+  const copy = clientApi.listBackupCopies().find((row) => row.day === "2026-12-14");
+  assert.ok(copy, "la copia del 14 de diciembre sigue en el historial");
+  assert.equal(copy.txnCount, 1);
+  await clientApi.restoreBackupCopy(copy.id);
+  assert.equal(clientApi.backupInfo().label, "antes de restaurar una copia");
+  const names = clientApi.exportModel().txns.map((txn) => txn.name);
+  assert.deepEqual(names, ["Copia vieja"]);
+  assert.ok(clientApi.listBackupCopies().some((row) => row.day === "2026-12-14"), "restaurar no borra el historial");
+});
+
+await check("un hogar vacío no pisa el historial de copias", async () => {
+  const before = store.get(HISTORY_KEY);
+  await clientApi.resetToSeed();
+  assert.equal(store.get(HISTORY_KEY), before, "empezar de cero no reescribe las copias");
+  const copy = clientApi.listBackupCopies().find((row) => row.day === "2026-12-14");
+  assert.equal(copy.txnCount, 1);
+});
+
+await check("la cuota llena del historial no borra copias anteriores", async () => {
+  const before = store.get(HISTORY_KEY);
+  const daysBefore = clientApi.listBackupCopies().map((row) => row.day);
+  historyFull = true;
+  const state = await clientApi.state();
+  await clientApi.createTxn({ monthId: state.activeMonth.id, week: 1, section: "variable", name: "No entra en el historial", amount: 3 });
+  historyFull = false;
+  assert.equal(store.get(HISTORY_KEY), before, "un historial que no cabe se deja como estaba");
+  assert.deepEqual(clientApi.listBackupCopies().map((row) => row.day), daysBefore);
+});
+
+await check("importar un JSON sin formatVersion sigue funcionando", async () => {
+  const current = clientApi.exportModel();
+  const legacy = { ...current, txns: [...current.txns, { ...current.txns[0], id: 99, name: "Sin versión" }] };
+  delete legacy.formatVersion;
+  const normalized = normalizeImportModel(legacy);
+  assert.equal(normalized.formatVersion, undefined);
+  assert.ok(normalized.txns.some((txn) => txn.name === "Sin versión"));
+  const versioned = normalizeImportModel(withFormatVersion(legacy));
+  assert.ok(versioned.txns.some((txn) => txn.name === "Sin versión"));
+  assert.equal(exportJsonName(new Date(2026, 11, 21)), "panel-financiero-2026-12-21.json");
+});
+
+await check("la base local copia el día, no pisa con un hogar vacío y restaura", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "panel-db-backup-"));
+  const dbFile = path.join(dir, "panel.db");
+  const backupsDir = path.join(dir, "backups");
+  const database = openDb(dbFile);
+  try {
+    const now = new Date(2026, 11, 21, 12);
+    const saved = captureDailyDbBackup(database, { dbPath: dbFile, backupsDir, now });
+    assert.equal(saved.status, "saved");
+    const listed = listDailyDbBackups({ backupsDir });
+    assert.equal(listed.length, 1);
+    assert.ok(listed[0].txnCount > 0, "la copia cuenta los movimientos");
+    const bytes = fs.readFileSync(listed[0].file);
+    replaceModel(database, seedToModel(initialData(now)));
+    const skipped = captureDailyDbBackup(database, { dbPath: dbFile, backupsDir, now: new Date(2026, 11, 21, 18) });
+    assert.equal(skipped.status, "skipped-blank");
+    assert.deepEqual(fs.readFileSync(listed[0].file), bytes, "un hogar vacío no pisa la copia del día");
+
+    const good = readDailyDbBackup("2026-12-21", { backupsDir });
+    assert.ok(good.txns.length > 0);
+    replaceModel(database, good);
+    const failed = captureDailyDbBackup(database, { dbPath: path.join(dir, "no-existe.db"), backupsDir, now });
+    assert.equal(failed.status, "failed");
+    assert.deepEqual(fs.readFileSync(path.join(backupsDir, dailyDbName("2026-12-21"))), bytes, "un fallo no borra la copia anterior");
+
+    for (const day of ["2026-11-08", "2026-11-01", "2026-12-13", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]) {
+      fs.copyFileSync(listed[0].file, path.join(backupsDir, dailyDbName(day)));
+    }
+    const pruned = pruneDailyDbBackups({ backupsDir, now });
+    assert.ok(pruned.kept.includes("2026-12-21"));
+    assert.ok(pruned.kept.includes("2026-12-13"));
+    assert.ok(pruned.kept.includes("2026-11-08"));
+    assert.ok(pruned.removed.includes("2026-11-01"), "una semana fuera de las 8 se suelta");
+    const restored = readDailyDbBackup("2026-11-08", { backupsDir });
+    assert.ok(restored.household?.name, "restaurar lee el hogar de esa copia");
+  } finally {
+    database.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await check("restaurar una copia invalida el deshacer pendiente", async () => {
+  await clientApi.resetToSeed();
+  store.delete(HISTORY_KEY);
+  let state = await clientApi.state();
+  state = await clientApi.createTxn({ monthId: state.activeMonth.id, week: 1, section: "variable", name: "Copia guardada", amount: 5 });
+  recordDailyCopy(clientApi.exportModel(), { now: new Date(2026, 11, 14, 10) });
+  const txn = clientApi.exportModel().txns.find((row) => row.name === "Copia guardada");
+  clientApi.beginUndoGroup("borrado");
+  const afterDelete = await clientApi.deleteTxn(txn.id);
+  assert.ok(afterDelete.undo, "hay un deshacer pendiente tras borrar");
+  await clientApi.restoreBackupCopy("2026-12-14");
+  const after = await clientApi.state();
+  assert.equal(after.undo, null, "restaurar invalida el deshacer viejo");
+  assert.ok(clientApi.exportModel().txns.some((row) => row.name === "Copia guardada"));
+});
+
+await check("al cerrar sesión el historial no queda para la siguiente persona", async () => {
+  assert.ok(clientApi.listBackupCopies().length > 0, "hay copias antes de salir");
+  clientApi.takeOutForSignOut();
+  assert.deepEqual(clientApi.listBackupCopies(), [], "sin copias ajenas tras cerrar sesión");
+  assert.equal(store.has(HISTORY_KEY), false);
 });
 
 await check("si lo guardado está corrupto, no se reemplaza nada", async () => {

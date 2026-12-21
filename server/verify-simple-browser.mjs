@@ -117,6 +117,27 @@ try {
   await p.getByRole("heading", { name: /Pendientes · [1-9]/ }).waitFor();
   await p.getByText("$12.50", { exact: true }).waitFor();
 
+  // Búsqueda global: el monto abre el movimiento exacto, ya listo para editar.
+  await p.keyboard.press("Control+k");
+  const buscadorDato = p.getByRole("dialog", { name: "Buscar en el panel" });
+  await buscadorDato.getByLabel("Buscar una pantalla").fill("12.50");
+  await buscadorDato.getByText("Movimientos", { exact: true }).waitFor();
+  await buscadorDato.getByRole("link", { name: /12\.50/ }).click();
+  await p.waitForFunction(() => /^#\/plan\/mes\/\d+#mov-\d+$/.test(window.location.hash));
+  await p.locator(".s-mrow.is-open").waitFor();
+  await p.goto(`${base}/hoy`);
+  await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+
+  await p.keyboard.press("Control+k");
+  const buscadorCat = p.getByRole("dialog", { name: "Buscar en el panel" });
+  await buscadorCat.getByLabel("Buscar una pantalla").fill("alimentos");
+  await buscadorCat.getByText("Categorías", { exact: true }).waitFor();
+  await buscadorCat.getByRole("link", { name: /^Alimentos/ }).click();
+  await p.waitForFunction(() => window.location.hash === "#/herramientas/categorias#cat-item-3");
+  await p.locator("#cat-item-3").waitFor();
+  await p.goto(`${base}/hoy`);
+  await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+
   // Hoy: el movimiento se edita ahí mismo.
   await p.goto(`${base}/hoy`);
   const hoyList = p.getByRole("list", { name: "Movimientos de hoy" });
