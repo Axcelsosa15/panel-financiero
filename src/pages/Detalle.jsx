@@ -5,7 +5,7 @@ import { api } from "../api";
 import { fecha, money, pct } from "../format";
 import { Edit, formatPayoff } from "../ui";
 import TableWorkspace from "../TableWorkspace";
-import { trendTotals, payoffLabel, partirTendencia } from "../movimientosStats.js";
+import { trendTotals, payoffLabel, partirTendencia, esMovimientosVacio } from "../movimientosStats.js";
 
 const COL_TRENDS = [
   { id: 'month', label: 'Mes', width: 136, required: true, pin: 'start' },
@@ -30,6 +30,7 @@ export default function Detalle({ state, save, anchor }) {
   const vacios = state.annual.rows.filter((row) => !row.hasData && row.label !== active).length;
   const payoff = payoffLabel(state.debts.rows, state.debts.paymentThisMonth);
   const collections = state.debts.collections;
+  const vacio = esMovimientosVacio(dash, k, trend.months);
 
   return (
     <main className="tower detalle-tower">
@@ -43,6 +44,16 @@ export default function Detalle({ state, save, anchor }) {
           <a className="tw-transaction-link" href="#/mes">Editar transacciones del mes →</a>
         </p>
       </header>
+      {vacio ? (
+        <section className="panel detalle-vacio" aria-label="Sin movimientos todavía">
+          <h2>Todavía no hay movimientos</h2>
+          <p>Anota el primero y aquí verás tu flujo, los ratios y la tendencia mes a mes, sin paneles en $0.</p>
+          <p className="detalle-vacio-actions">
+            <a className="tw-transaction-link" href="#/hoy/anotar">Anotar el primer movimiento →</a>
+            <a className="tw-transaction-link" href="#/etapas">Anotar tu fondo de emergencia →</a>
+          </p>
+        </section>
+      ) : (<>
       <Review state={state} save={save} anchor={anchor} showClear />
 
       <PanelWorkspace page="movimientos" title="Distribución de paneles">
@@ -167,6 +178,7 @@ export default function Detalle({ state, save, anchor }) {
       <p className="hint">Al ritmo de pago actual terminas tus deudas en: <b>{formatPayoff(payoff)}</b>.{trend.negative > 0 && <> {trend.negative === 1 ? "1 mes cerró" : `${trend.negative} meses cerraron`} con flujo negativo.</>}</p>
         </WorkspacePanel>
       </PanelWorkspace>
+      </>)}
     </main>
   );
 }

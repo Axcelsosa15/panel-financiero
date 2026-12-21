@@ -536,7 +536,7 @@ export default function Equity({ state, save }) {
       </form>
 
       {goals.length === 0 ? (
-        <p className="hint">Sin metas todavía.</p>
+        <p className="hint">Sin metas todavía. Crea la primera con el formulario de arriba: nombre, objetivo y fecha.</p>
       ) : (
         <div className="table-wrap table-cards">
           <table>

@@ -52,6 +52,7 @@ export default function PagosFijos({ state, save }) {
         <p className="s-muted">Lo que pagas igual cada mes: mínimos de tus deudas y fijos con día de pago. Marcar pagado lo anota como un gasto más.</p>
       </div>
 
+      {data.items.length ? (
       <div className="s-stats">
         <div className="s-stat">
           <span>Este mes</span>
@@ -69,6 +70,7 @@ export default function PagosFijos({ state, save }) {
           <small>{data.vencidos ? `${data.vencidos} ${data.vencidos === 1 ? "vencido" : "vencidos"}` : data.hoyCount ? `${data.hoyCount} vence hoy` : "Nada vencido"}</small>
         </div>
       </div>
+      ) : null}
 
       <section className="s-card" aria-labelledby="s-pf-title">
         <header className="s-card-head">
@@ -101,7 +103,13 @@ export default function PagosFijos({ state, save }) {
             })}
           </ul>
         ) : (
-          <p className="s-empty">No hay pagos con día este mes. Ponle día de pago a tus deudas en Pasivos o a tus fijos en Presupuesto.</p>
+          <>
+            <p className="s-empty">No hay pagos con día este mes. Cuando una deuda o un fijo tenga día de pago, aquí verás su calendario y podrás marcarlo pagado.</p>
+            <div className="s-actions-inline">
+              <a className="s-link" href={hrefOf("/plan/pasivos")}>Poner día en Pasivos →</a>
+              <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner día en Presupuesto →</a>
+            </div>
+          </>
         )}
       </section>
 

@@ -36,6 +36,16 @@ export function partirTendencia(rows, activeLabel, mostrarVacios = false) {
   return { visibles, ocultos: all.length - visibles.length };
 }
 
+// Movimientos sin nada que mostrar: ni un mes con datos, ni deuda, ni
+// presupuesto. Ahí los paneles son 2.981px de $0 sin explicación (medido a
+// 390px); se reemplazan por una tarjeta vacía con la siguiente acción. Con
+// cualquier dato (movimiento de otro mes, deuda, límite) vuelve todo.
+export function esMovimientosVacio(dash, kpis, trendMonths) {
+  const d = dash || {};
+  return !trendMonths && !num(d.income) && !num(d.fixed) && !num(d.variable)
+    && !num(d.savings) && !num(d.totalBalance) && !num(kpis?.budgetLeft);
+}
+
 export function payoffLabel(debts, paymentThisMonth) {
   const months = (debts || []).map(d => d.monthsToPayoff).filter(m => typeof m === "number");
   if (months.length) return Math.max(...months);
