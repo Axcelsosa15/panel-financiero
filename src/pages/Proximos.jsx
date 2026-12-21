@@ -110,34 +110,6 @@ export default function Proximos({ state, save, onPayment }) {
             ya restan los abonos que anotaste.
           </p>
         </WorkspacePanel>
-        <WorkspacePanel id="create" label="Programar pagos" minSpan={6}>
-          <h2>Programar pagos</h2>
-          <div className="pf-tools">
-            <PlanButton today={state.today} save={save}>
-              + Gasto fijo
-            </PlanButton>
-            <select
-              className="edit"
-              aria-label="Concepto existente"
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-            >
-              <option value="">Elegir deuda o gasto existente</option>
-              {sources.map(({ item, source }) => (
-                <option key={source + item.id} value={source + item.id}>
-                  {item.name} · {source === "deuda" ? "deuda" : "gasto fijo"}
-                  {item.week ? ` · semana ${item.week}` : ""}
-                  {item.plan ? ` · ${cuenta(item.plan.parts.length, "cuota", "cuotas")}` : ""}
-                </option>
-              ))}
-            </select>
-            {selected && (
-              <PlanButton {...selected} today={state.today} save={save} />
-            )}
-            <a className="proximos-link" href="#/deudas">Pasivos</a>
-            <a className="proximos-link" href="#/presupuesto">Presupuesto</a>
-          </div>
-        </WorkspacePanel>
         <WorkspacePanel id="calendar" label="Calendario" minSpan={6}>
           <h2>Calendario</h2>
           <div className="pf-tools">
@@ -270,6 +242,34 @@ export default function Proximos({ state, save, onPayment }) {
                 })}
               </tbody>
             </table>
+          </div>
+        </WorkspacePanel>
+        <WorkspacePanel id="create" label="Programar pagos" minSpan={6}>
+          <h2>Programar pagos</h2>
+          <div className="pf-tools">
+            <PlanButton today={state.today} save={save}>
+              + Gasto fijo
+            </PlanButton>
+            <select
+              className="edit"
+              aria-label="Concepto existente"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+            >
+              <option value="">Elegir deuda o gasto existente</option>
+              {sources.map(({ item, source }) => (
+                <option key={source + item.id} value={source + item.id}>
+                  {item.name} · {source === "deuda" ? "deuda" : "gasto fijo"}
+                  {item.week ? ` · semana ${item.week}` : ""}
+                  {item.plan ? ` · ${cuenta(item.plan.parts.length, "cuota", "cuotas")}` : ""}
+                </option>
+              ))}
+            </select>
+            {selected && (
+              <PlanButton {...selected} today={state.today} save={save} />
+            )}
+            <a className="proximos-link" href="#/deudas">Pasivos</a>
+            <a className="proximos-link" href="#/presupuesto">Presupuesto</a>
           </div>
         </WorkspacePanel>
       </PanelWorkspace>

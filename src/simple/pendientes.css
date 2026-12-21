@@ -1,0 +1,63 @@
+/* Pendientes: toques ≥44px, nombres completos y fila que no aplasta el ×.
+   Selectores acotados a .s-pendientes. */
+.s-pendientes .s-small,
+.s-pendientes .s-primary.s-small {
+  min-height: 44px;
+  padding: 8px 12px;
+  flex: none;
+}
+.s-pendientes .s-icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.s-pendientes .s-link {
+  min-height: 44px;
+}
+.s-pendientes .s-pending > li {
+  align-items: flex-start;
+}
+.s-pendientes .s-date-chip {
+  flex: none;
+}
+.s-pendientes .s-list-main {
+  flex: 1 1 9rem;
+  min-width: 9rem;
+}
+.s-pendientes .s-pending-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.s-pendientes .s-pending-actions select {
+  min-height: 44px;
+  min-width: 0;
+  width: 9.5rem;
+  flex: none;
+}
+.s-pendientes .s-list-main strong {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 760px) {
+  .s-pendientes .s-list-main {
+    min-width: 0;
+    flex: 1 1 calc(100% - 5.5rem);
+  }
+  .s-pendientes .s-pending-actions {
+    width: 100%;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .s-pendientes .s-pending-actions select {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}

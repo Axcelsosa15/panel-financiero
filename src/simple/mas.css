@@ -1,0 +1,6 @@
+/* Más: piso de toque y letra de las filas de esta pantalla. */
+.s-mas .s-mas-item {
+  min-height: 44px;
+  box-sizing: border-box;
+}
+.s-mas .s-mas-hint { font-size: 0.85rem; }

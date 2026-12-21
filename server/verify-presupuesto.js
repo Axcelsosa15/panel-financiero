@@ -1,5 +1,6 @@
 /** Pruebas de src/presupuestoStats.js (página Presupuesto). */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { linesTotals, missingDueDay, weeklyLinesOf, biggestOverrun, weekStatus } from "../src/presupuestoStats.js";
 
 let t = linesTotals([
@@ -33,5 +34,21 @@ assert.equal(weekStatus({ amount: 100, spent: 120 }), "over");
 assert.equal(weekStatus({ amount: 100, spent: 100 }), "ok");
 assert.equal(weekStatus({ amount: 0, spent: 10 }), null);
 assert.equal(weekStatus(null), null);
+
+// Toques y letra de Presupuesto: semanas, avisos, campos y texto de la torre.
+const css = readFileSync(new URL("../src/pages/presupuesto.css", import.meta.url), "utf8");
+const simpleCss = readFileSync(new URL("../src/simple/presupuesto.css", import.meta.url), "utf8");
+assert.match(css, /\.presupuesto-tower \.tower-eyebrow \{ font-size: \.8rem/, "la migaja de Presupuesto debe leerse (0.8rem)");
+assert.match(css, /\.presupuesto-tower \.ledger-week-link,[\s\S]*?min-height:\s*44px/, "las semanas de Presupuesto deben poder tocarse (44px)");
+assert.match(css, /\.presupuesto-tower \.traffic-chip \{[\s\S]*?min-height:\s*44px/, "los chips del semáforo de Presupuesto deben poder tocarse (44px)");
+assert.match(css, /\.presupuesto-tower \.budget-notes a,[\s\S]*?min-height:\s*44px/, "los avisos de Presupuesto deben poder tocarse (44px)");
+assert.match(css, /\.presupuesto-tower \.budget-lines th,[\s\S]*?font-size: \.8rem/, "los encabezados de Presupuesto deben leerse (0.8rem)");
+assert.match(css, /\.presupuesto-tower \.edit,[\s\S]*?min-height:\s*44px/, "los campos de Presupuesto deben poder tocarse (44px)");
+assert.match(css, /\.presupuesto-tower button\.danger,[\s\S]*?min-height:\s*44px/, "Quitar, Agregar y Dividir deben poder tocarse (44px)");
+assert.match(simpleCss, /\.s-budget-simple \.s-hint a,[\s\S]*?min-height:\s*44px/, "«Límites por semana» debe poder tocarse (44px)");
+assert.match(simpleCss, /\.s-budget-simple \.s-icon \{[\s\S]*?width:\s*44px/, "quitar una línea en Editar límites debe poder tocarse (44px)");
+assert.match(simpleCss, /\.s-budget-full \.s-eyebrow \{[\s\S]*?font-size:\s*0\.8rem/, "la migaja de Límites por semana debe leerse (0.8rem)");
+assert.match(simpleCss, /\.s-budget-full \.s-budget-weeks \.s-seg a \{[\s\S]*?min-height:\s*44px/, "las semanas de Límites por semana deben poder tocarse (44px)");
+assert.match(simpleCss, /\.s-budget-full \.s-budget-table th,[\s\S]*?font-size:\s*0\.8rem/, "los encabezados de Límites por semana deben leerse (0.8rem)");
 
 console.log("PASS presupuesto");

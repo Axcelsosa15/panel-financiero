@@ -6,8 +6,10 @@ import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { hrefOf } from "./routes.js";
 import Senales from "./Senales";
 import { senalesPresupuesto } from "./senales.js";
-import { presupuestoPorCuenta, topesConCambios, topesGuardados } from "./topes.js";
+import { colorCategoria } from "./hoyResumen.js";
+import { nivelBarra, presupuestoPorCuenta, textoQueda, topesConCambios, topesGuardados } from "./topes.js";
 import TxnEditList from "./TxnEdit";
+import "./presupuesto.css";
 import {
   activeLedger,
   categoryBars,
@@ -20,6 +22,7 @@ import {
   simpleSummary,
   weekReview,
 } from "./simpleModel.js";
+import "./pendientes.css";
 
 export default function Organizar({ tab, state, save }) {
   if (tab === "presupuesto") return <Presupuesto state={state} save={save} />;
@@ -312,7 +315,7 @@ function Presupuesto({ state, save }) {
   };
 
   return (
-    <div className="s-stack">
+    <div className="s-stack s-budget-simple">
       <Stats state={state} />
       <Senales title="Fondeo este mes" signals={senalesPresupuesto(state)} here="#/plan/presupuesto" />
       <section className="s-card" aria-labelledby="s-budget-title">
@@ -329,10 +332,22 @@ function Presupuesto({ state, save }) {
         </header>
         {bars.length ? (
           <ul className="s-bars">
-            {bars.map((bar) => (
+            {bars.map((bar) => {
+              const nivel = nivelBarra(bar);
+              const cap = savedCap(bar);
+              const detalle = [
+                `Gastaste ${money(bar.spent)}`,
+                cap?.dia != null ? `Día ${money(cap.dia)}` : null,
+                cap?.semana != null ? `Semana ${money(cap.semana)}` : null,
+                cuentaNombre(bar) ? `Sale de ${cuentaNombre(bar)}` : null,
+              ].filter(Boolean).join(" · ");
+              return (
               <li key={bar.id} className={bar.over ? "is-over" : ""}>
                 <div className="s-bars-head">
-                  <strong>{bar.name}{bar.group === "fijo" ? <small> · fijo</small> : null}</strong>
+                  <strong>
+                    <span className="s-cat-dot" style={{ background: colorCategoria(bar.name) }} aria-hidden="true" />
+                    {bar.name}{bar.group === "fijo" ? <small> · fijo</small> : null}
+                  </strong>
                   {editing ? (
                     <span className="s-actions-inline">
                       <label className="s-inline-input">
@@ -353,12 +368,23 @@ function Presupuesto({ state, save }) {
                         ×
                       </button>
                     </span>
+                  ) : bar.limit ? (
+                    <span>
+                      {bar.over ? <span className="s-problem-text">{textoQueda(bar.left, money)}</span> : textoQueda(bar.left, money)}
+                      {" "}<span className="s-muted">de {money(bar.limit)}</span>
+                    </span>
                   ) : (
-                    <span>{money(bar.spent)} <span className="s-muted">de {bar.limit ? money(bar.limit) : "sin límite"}</span></span>
+                    <span>{money(bar.spent)} <span className="s-muted">sin límite</span></span>
                   )}
                 </div>
-                <div className="s-bar is-thin"><span style={{ width: `${bar.pct}%` }} /></div>
-                {bar.over ? <small className="s-problem-text">Te pasaste por {money(-bar.left)}</small> : null}
+                <div
+                  className={`s-bar is-thin${nivel ? ` is-${nivel}` : ""}`}
+                  role="img"
+                  aria-label={bar.limit ? `${bar.name}: usaste ${bar.pct}% del límite` : `${bar.name}: sin límite`}
+                >
+                  <span style={{ width: `${bar.pct}%` }} />
+                </div>
+                {editing && bar.over ? <small className="s-problem-text">Te pasaste por {money(-bar.left)}</small> : null}
                 {editing ? (
                   <span className="s-actions-inline s-topes-inputs">
                     <label className="s-inline-input">
@@ -377,13 +403,15 @@ function Presupuesto({ state, save }) {
                       </select>
                     </label>
                   </span>
-                ) : savedCap(bar) ? (
+                ) : (
                   <small className="s-muted">
-                    {[savedCap(bar).dia != null ? `Día ${money(savedCap(bar).dia)}` : null, savedCap(bar).semana != null ? `Semana ${money(savedCap(bar).semana)}` : null, cuentaNombre(bar) ? `Sale de ${cuentaNombre(bar)}` : null].filter(Boolean).join(" · ")}
+                    {nivel === "apretado" ? <><span className="s-cerca">Cerca del límite</span>{" · "}</> : null}
+                    {detalle}
                   </small>
-                ) : null}
+                )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         ) : (
           <p className="s-empty">Aún no tienes límites. Añade la primera categoría abajo.</p>
@@ -400,7 +428,7 @@ function Presupuesto({ state, save }) {
             <button type="submit" className="s-ghost" disabled={busy || !newLine.category || !newLine.amount}>Añadir</button>
           </form>
         ) : null}
-        <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas están en <a href={hrefOf("/plan/presupuesto/completo")}>Límites por semana</a>.</p>
+        <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas están en <a className="s-link" href={hrefOf("/plan/presupuesto/completo")}>Límites por semana</a>.</p>
       </section>
       {porCuenta.some((row) => row.cuentaId != null) ? (
         <section className="s-card" aria-labelledby="s-por-cuenta-title">
@@ -416,7 +444,10 @@ function Presupuesto({ state, save }) {
                   <small>{row.categorias.join(", ")}</small>
                 </span>
                 <span className="s-list-side">
-                  <strong>{money(row.queda)} <span className="s-muted">de {money(row.limite)}</span></strong>
+                  <strong>
+                    {row.queda < 0 ? <span className="s-problem-text">{textoQueda(row.queda, money)}</span> : textoQueda(row.queda, money)}
+                    {" "}<span className="s-muted">de {money(row.limite)}</span>
+                  </strong>
                   {row.saldo != null ? (
                     <small className={row.alcanza ? "s-muted" : "s-problem-text"}>
                       Saldo {money(row.saldo)}{row.alcanza ? "" : " · no alcanza"}
@@ -465,7 +496,7 @@ function Pendientes({ state, save }) {
   };
 
   return (
-    <div className="s-stack s-narrow">
+    <div className="s-stack s-narrow s-pendientes">
       <section className="s-card" aria-labelledby="s-pending-title">
         <header className="s-card-head">
           <h2 id="s-pending-title">Pendientes · {rows.length}</h2>

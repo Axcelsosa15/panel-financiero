@@ -7,10 +7,10 @@
   margin: 0 0 var(--rhythm, 12px);
 }
 .ajustes-tower .conexiones-search label { font-weight: 600; font-size: .9rem; }
-.ajustes-tower .conexiones-search input { flex: 1 1 14rem; max-width: 22rem; min-height: 36px; }
-.ajustes-tower .conexiones-search button,
-.ajustes-tower .apariencia-custom-note button,
-.ajustes-tower .token-tweak-undo { min-height: 32px; min-width: 32px; }
+.tower.ajustes-tower .conexiones-search input { flex: 1 1 14rem; max-width: 22rem; min-height: 44px; }
+.tower.ajustes-tower .conexiones-search button,
+.tower.ajustes-tower .apariencia-custom-note button,
+.tower.ajustes-tower .token-tweak-undo { min-height: 44px; min-width: 44px; }
 .ajustes-tower .conexiones-empty { margin: 0 0 var(--rhythm, 12px); }
 .ajustes-tower .apariencia-custom-note {
   display: flex;
@@ -26,13 +26,13 @@
   border-radius: 999px;
   background: var(--primary-subtle, var(--surface-secondary));
   color: var(--text-primary);
-  font-size: .75rem;
+  font-size: .8rem;
   font-weight: 600;
 }
-.ajustes-tower .token-tweak-hex { min-height: 32px; font-size: .8rem; }
+.tower.ajustes-tower .token-tweak-hex { min-height: 44px; font-size: .8rem; }
 .ajustes-tower .token-tweak-hex.is-bad { border-color: var(--warning); outline-color: var(--warning); }
-.ajustes-tower .token-tweak-controls input[type="color"] { min-height: 32px; min-width: 32px; }
-.ajustes-tower .token-tweak-undo { padding: 2px 8px; font-size: .78rem; }
+.tower.ajustes-tower .token-tweak-controls input[type="color"] { min-height: 44px; min-width: 44px; width: 44px; height: 44px; }
+.tower.ajustes-tower .token-tweak-undo { padding: 2px 8px; font-size: .8rem; }
 .ajustes-tower .token-tweak-help,
 .ajustes-tower .ajustes-layout-note { margin: 8px 0 0; }
 .ajustes-tower #conexiones { scroll-margin-top: 5.5rem; }
@@ -57,7 +57,7 @@
   flex: 0 1 auto;
   max-width: 100%;
 }
-.ajustes-tower .ajustes-update-action button { min-height: 40px; }
+.tower.ajustes-tower .ajustes-update-action button { min-height: 44px; }
 .ajustes-tower .ajustes-update-status {
   margin: 0;
   max-width: 34ch;
@@ -73,3 +73,34 @@
   .ajustes-tower .ajustes-update-action button { width: 100%; }
   .ajustes-tower .ajustes-update-status { max-width: none; }
 }
+
+/* Toques ≥44px y letra ≥0.8rem. Doble clase para ganar a styles.css, que carga después. */
+.tower.ajustes-tower .tower-eyebrow { font-size: .8rem; }
+.tower.ajustes-tower .s-link,
+.s-legacy:has(.ajustes-tower) .s-legacy-back {
+  min-height: 44px;
+}
+.tower.ajustes-tower button,
+.tower.ajustes-tower .button,
+.tower.ajustes-tower button.ghost,
+.tower.ajustes-tower summary,
+.tower.ajustes-tower select,
+.tower.ajustes-tower .edit,
+.tower.ajustes-tower input[type="search"],
+.tower.ajustes-tower input[type="range"] {
+  min-height: 44px;
+}
+.tower.ajustes-tower .conexiones-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 8px;
+}
+.tower.ajustes-tower .data-link {
+  min-height: 44px;
+  box-sizing: border-box;
+}
+.tower.ajustes-tower .palette-swatch-blurb { font-size: .8rem; }
+.tower.ajustes-tower .token-tweak-row { min-height: 44px; }
+.tower.ajustes-tower .token-tweak-flag { font-size: .8rem; }
