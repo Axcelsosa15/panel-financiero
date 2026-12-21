@@ -27,6 +27,7 @@
   .fm-period-nav button { min-width: 44px; }
   .fm-page button.fm-small { min-height: 36px; }
   :where(main) button.ghost { min-height: 36px; }
+  .rev-box button.ghost, .rev-box button.btn { min-height: 44px; }
   .etapas-criteria a, .etapas-stage-action a { display: inline-flex; align-items: center; min-height: 40px; padding-inline: 6px; }
   .ayuda-file { min-height: 40px; padding-block: 8px; }
   input[type="range"] { min-height: 32px; }

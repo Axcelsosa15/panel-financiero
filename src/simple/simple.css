@@ -1796,6 +1796,16 @@
 /* Movimientos: los indicadores primero; la conciliación debajo. */
 .simple .s-legacy .detalle-tower { display: flex; flex-direction: column; }
 .simple .s-legacy .detalle-tower > .rev-box { order: 1; margin-top: 16px; }
+.simple .s-legacy .detalle-tower .traffic-chip {
+  min-height: 44px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+}
+.simple .s-legacy .detalle-tower th,
+.simple .s-legacy .detalle-tower .tw-heading,
+.simple .s-legacy .detalle-tower .tw-count,
+.simple .s-legacy .detalle-tower .trend-tag,
+.simple .s-legacy .rev-box h2 small { font-size: 0.8rem; }
 
 /* Hoy › Resumen: alertas arriba y solas; lo que está en orden, en una línea. */
 .simple .s-senales.is-alerta { border-color: #efc6c1; background: #fffafa; }
@@ -2145,6 +2155,9 @@
   color: var(--s-warn);
 }
 .s-tope-badge.is-pasado { background: var(--s-bad-bg); color: var(--s-bad); }
+/* «Cerca del límite» en la línea de detalle de Presupuesto: texto, no solo
+   color ámbar, y sin empujar el «Quedan» a otra línea. */
+.s-cerca { color: var(--s-warn); font-weight: 700; }
 .s-tope-badge.is-bien { background: var(--s-good-bg); color: var(--s-good); }
 
 /* Urgencia de lo próximo: chip con texto, color según cercanía. */
