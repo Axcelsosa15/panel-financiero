@@ -12,6 +12,8 @@ export const HISTORY_KEY = `${STORAGE_KEY}.historial`;
 export const DOWNLOAD_KEY = `${STORAGE_KEY}.ultima-descarga`;
 export const DAILY_COPIES = 7;
 export const WEEKLY_COPIES = 8;
+/** Techo del historial: deja sitio al modelo vivo y a su respaldo de deshacer. */
+export const HISTORY_MAX_CHARS = 1_500_000;
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -158,9 +160,15 @@ export function recordDailyCopy(model, { storage, now = new Date(), blank = fals
   const byDay = latestByDay(existing.copies);
   byDay.set(day, entry);
   const keep = retainDays([...byDay.keys()], { now });
-  const copies = [...byDay.values()]
+  let copies = [...byDay.values()]
     .filter((copy) => keep.has(copy.day))
     .sort((a, b) => a.day.localeCompare(b.day));
+  // Reserva de cuota: el historial nunca debe llenar el almacén hasta
+  // impedir guardar el modelo vivo. Se sueltan las copias más viejas
+  // (nunca la de hoy) hasta caber bajo el techo.
+  while (copies.length > 1 && JSON.stringify({ copies }).length > HISTORY_MAX_CHARS) {
+    copies = copies.slice(1);
+  }
   try {
     store.setItem(HISTORY_KEY, JSON.stringify({ copies }));
   } catch {
@@ -226,4 +234,20 @@ export function backupReminder({ lastDownload = null, now = new Date(), hasData 
     return { due: true, never: false, days: Math.floor(elapsed / (24 * 60 * 60 * 1000)) };
   }
   return null;
+}
+
+/**
+ * Borra el historial y la marca de descarga de este aparato. Al cerrar
+ * sesión, la siguiente persona no debe ver ni restaurar copias ajenas.
+ */
+export function clearDailyCopies({ storage } = {}) {
+  const store = getStorage(storage);
+  if (!store) return false;
+  try {
+    store.removeItem(HISTORY_KEY);
+    store.removeItem(DOWNLOAD_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }

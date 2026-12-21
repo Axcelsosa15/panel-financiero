@@ -12,6 +12,8 @@
 import assert from "node:assert/strict";
 import {
   HISTORY_KEY,
+  HISTORY_MAX_CHARS,
+  clearDailyCopies,
   backupReminder,
   exportJsonName,
   listDailyCopies,
@@ -263,6 +265,29 @@ check("cuota llena no borra las copias anteriores", () => {
   const days = listDailyCopies({ storage }).map((copy) => copy.day).sort();
   assert.deepEqual(days, ["2026-12-20", "2026-12-21"]);
   assert.equal(readDailyCopy("2026-12-21", { storage }).txnCount, 1);
+});
+
+check("el historial respeta un techo y deja sitio al modelo vivo", () => {
+  const storage = fakeStorage();
+  const grande = () => ({ ...model(), txns: [{ id: 1, name: "x".repeat(400_000) }] });
+  for (let day = 15; day <= 21; day += 1) {
+    recordDailyCopy(grande(), { storage, now: new Date(2026, 11, day, 9) });
+  }
+  const text = storage.getItem(HISTORY_KEY);
+  assert.ok(text.length <= HISTORY_MAX_CHARS, `historial de ${text.length} caracteres sobre el techo`);
+  const days = listDailyCopies({ storage }).map((copy) => copy.day);
+  assert.ok(days.includes("2026-12-21"), "la copia de hoy se queda");
+  assert.ok(days.length < 7, "las más viejas se soltaron por tamaño");
+});
+
+check("borrar el historial lo deja vacío para la siguiente persona", () => {
+  const storage = fakeStorage();
+  storage.removeItem = (key) => storage.map.delete(key);
+  recordDailyCopy(model(), { storage, now: new Date(2026, 11, 21, 9) });
+  assert.equal(listDailyCopies({ storage }).length, 1);
+  assert.equal(clearDailyCopies({ storage }), true);
+  assert.deepEqual(listDailyCopies({ storage }), []);
+  assert.equal(storage.getItem(HISTORY_KEY), null);
 });
 
 check("el recordatorio aparece a los 7 días y no con un hogar vacío", () => {

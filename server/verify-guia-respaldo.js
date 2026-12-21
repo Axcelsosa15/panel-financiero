@@ -216,6 +216,29 @@ await check("la base local copia el día, no pisa con un hogar vacío y restaura
   }
 });
 
+await check("restaurar una copia invalida el deshacer pendiente", async () => {
+  await clientApi.resetToSeed();
+  store.delete(HISTORY_KEY);
+  let state = await clientApi.state();
+  state = await clientApi.createTxn({ monthId: state.activeMonth.id, week: 1, section: "variable", name: "Copia guardada", amount: 5 });
+  recordDailyCopy(clientApi.exportModel(), { now: new Date(2026, 11, 14, 10) });
+  const txn = clientApi.exportModel().txns.find((row) => row.name === "Copia guardada");
+  clientApi.beginUndoGroup("borrado");
+  const afterDelete = await clientApi.deleteTxn(txn.id);
+  assert.ok(afterDelete.undo, "hay un deshacer pendiente tras borrar");
+  await clientApi.restoreBackupCopy("2026-12-14");
+  const after = await clientApi.state();
+  assert.equal(after.undo, null, "restaurar invalida el deshacer viejo");
+  assert.ok(clientApi.exportModel().txns.some((row) => row.name === "Copia guardada"));
+});
+
+await check("al cerrar sesión el historial no queda para la siguiente persona", async () => {
+  assert.ok(clientApi.listBackupCopies().length > 0, "hay copias antes de salir");
+  clientApi.takeOutForSignOut();
+  assert.deepEqual(clientApi.listBackupCopies(), [], "sin copias ajenas tras cerrar sesión");
+  assert.equal(store.has(HISTORY_KEY), false);
+});
+
 await check("si lo guardado está corrupto, no se reemplaza nada", async () => {
   store.set(STORAGE_KEY, "{esto no es json");
   await assert.rejects(async () => clientApi.importModel(real, { replace: true }), /no se puede leer/);

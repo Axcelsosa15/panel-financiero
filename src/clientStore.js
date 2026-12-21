@@ -48,6 +48,7 @@ import {
   parseNewTxnAccount,
 } from "../server/fieldParsers.js";
 import {
+  clearDailyCopies,
   dayKey,
   listDailyCopies,
   readDailyCopy,
@@ -528,6 +529,7 @@ export const clientApi = {
     undoHistory.clear();
     persist(seedToModel(initialData()), { fromSync: true });
     clearBackup();
+    clearDailyCopies();
     return { model, backup };
   },
 
@@ -546,6 +548,7 @@ export const clientApi = {
     if (!replace) fail("Marca «Reemplazar todo» para restaurar el JSON");
     const model = normalizeImportModel(raw);
     requireSnapshot("antes de importar JSON");
+    undoHistory.clear();
     persist(model);
     return Promise.resolve(statePayload(model));
   },
@@ -554,6 +557,7 @@ export const clientApi = {
   resetToSeed() {
     const model = seedToModel(initialData());
     requireSnapshot("antes de empezar de cero");
+    undoHistory.clear();
     persist(model);
     return statePayload(model);
   },
@@ -599,6 +603,7 @@ export const clientApi = {
     if (!entry) fail("No hay esa copia");
     requireSnapshot("antes de restaurar una copia");
     const model = migrateModel(clone(entry.model));
+    undoHistory.clear();
     persist(model);
     return Promise.resolve(statePayload(model));
   },
