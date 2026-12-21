@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { collectGaps, importBlocker } from "../src/ayudaStats.js";
 
 const full = {
@@ -36,5 +37,14 @@ assert.deepEqual(collectGaps({}).map((gap) => gap.key), ["vacio-ingreso", "vacio
 assert.equal(importBlocker({ replaceAll: true, fileName: "" }), "Primero elige el archivo JSON.");
 assert.equal(importBlocker({ replaceAll: false, fileName: "a.json" }), "Marca «Reemplazar todo» para poder importar.");
 assert.equal(importBlocker({ replaceAll: true, fileName: "a.json" }), null);
+
+// Toques y letra de Guía: faltantes, importar y atajos de teclado.
+const css = readFileSync(new URL("../src/pages/ayuda.css", import.meta.url), "utf8");
+assert.match(css, /\.tower\.ayuda-tower \.tower-eyebrow \{ font-size: \.8rem/, "la migaja de Guía debe leerse (0.8rem)");
+assert.match(css, /\.tower\.ayuda-tower kbd\.kbd \{ font-size: \.8rem/, "los atajos de teclado de Guía deben leerse (0.8rem)");
+assert.match(css, /\.tower\.ayuda-tower \.ayuda-gap-link \{[\s\S]*?min-height:\s*44px/, "los enlaces de «Qué falta» deben poder tocarse (44px)");
+assert.match(css, /\.tower\.ayuda-tower \.ayuda-file/, "el archivo JSON debe poder tocarse (44px)");
+assert.match(css, /\.tower\.ayuda-tower \.check \{[\s\S]*?min-height:\s*44px/, "«Reemplazar todo» debe poder tocarse (44px)");
+assert.match(css, /\.tower\.ayuda-tower ol a,[\s\S]*?min-height:\s*44px/, "los enlaces de Cómo usar deben poder tocarse (44px)");
 
 console.log("PASS ayuda");

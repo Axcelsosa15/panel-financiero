@@ -3,6 +3,7 @@ import { isClientStore } from "../api.js";
 import SyncCard from "../sync/SyncCard.jsx";
 import NotificacionesWidget from "./NotificacionesWidget.jsx";
 import { ATAJOS } from "./atajos.js";
+import "./mas.css";
 
 /**
  * «Más»: los flujos que no caben en la barra de abajo del teléfono.
@@ -17,7 +18,7 @@ import { ATAJOS } from "./atajos.js";
  */
 export default function Mas() {
   return (
-    <div className="s-stack">
+    <div className="s-stack s-mas">
       {isClientStore ? <SyncCard/> : null}
       {isClientStore ? <NotificacionesWidget/> : null}
       <section className="s-card" aria-labelledby="s-mas-atajos">
