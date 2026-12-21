@@ -48,6 +48,12 @@ import {
   parseNewTxnAccount,
 } from "../server/fieldParsers.js";
 import {
+  dayKey,
+  listDailyCopies,
+  readDailyCopy,
+  recordDailyCopy,
+} from "./backupHistory.js";
+import {
   MODEL_VERSION,
   clearBackup,
   readBackup,
@@ -267,9 +273,24 @@ function weekFromDateOrBody(body, currentWeek, date, month) {
  * porque en Pages el navegador es el único sitio donde viven estos datos.
  * @throws {StorageError} cuando hay algo guardado que no se puede interpretar
  */
+/** La copia del día se toma al guardar y, si falta, al abrir un hogar con datos. */
+function snapshotDaily(model) {
+  try {
+    const today = dayKey(new Date());
+    if (listDailyCopies().some((copy) => copy.day === today)) return;
+    recordDailyCopy(model, { blank: isBlankHousehold(model) });
+  } catch {
+    // El historial es un extra: no debe impedir leer el hogar.
+  }
+}
+
 function loadModel() {
   const read = readModel();
-  if (read.status === "ok") return migrateModel(read.raw);
+  if (read.status === "ok") {
+    const model = migrateModel(read.raw);
+    snapshotDaily(model);
+    return model;
+  }
   if (read.status === "corrupto") throw read.error;
   const model = seedToModel(initialData());
   persist(model);
@@ -309,6 +330,11 @@ export function setPersistListener(fn) {
 
 function persist(model, { fromSync = false } = {}) {
   const saved = writeModel(model);
+  try {
+    recordDailyCopy(model, { blank: isBlankHousehold(model) });
+  } catch {
+    // Una copia que no cabe no deshace el guardado ni borra las anteriores.
+  }
   if (!fromSync && persistListener) {
     try {
       persistListener();
@@ -557,6 +583,24 @@ export const clientApi = {
     const entry = readBackup();
     if (!entry) return null;
     return { savedAt: entry.savedAt, label: entry.label };
+  },
+
+  /** Copias automáticas (una por día), de la más reciente a la más vieja. */
+  listBackupCopies() {
+    return listDailyCopies();
+  },
+
+  /**
+   * Restaura una copia del historial. Antes deja el hogar actual en el
+   * respaldo de deshacer, para poder volver si la copia no era la que se quería.
+   */
+  restoreBackupCopy(id) {
+    const entry = readDailyCopy(id);
+    if (!entry) fail("No hay esa copia");
+    requireSnapshot("antes de restaurar una copia");
+    const model = migrateModel(clone(entry.model));
+    persist(model);
+    return Promise.resolve(statePayload(model));
   },
 
   /** Deshace la última operación destructiva restaurando ese respaldo. */

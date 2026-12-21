@@ -11,6 +11,16 @@
  */
 import assert from "node:assert/strict";
 import {
+  HISTORY_KEY,
+  backupReminder,
+  exportJsonName,
+  listDailyCopies,
+  readDailyCopy,
+  recordDailyCopy,
+  retainDays,
+  withFormatVersion,
+} from "../src/backupHistory.js";
+import {
   BACKUP_KEY,
   MODEL_VERSION,
   QUARANTINE_KEY,
@@ -189,6 +199,85 @@ check("isModelShape distingue hogar de basura", () => {
 
 check("hay versión de esquema", () => {
   assert.equal(typeof MODEL_VERSION, "number");
+});
+
+check("el JSON descargado lleva fecha y versión, y sin versión sigue siendo un modelo", () => {
+  assert.equal(exportJsonName(new Date(2026, 11, 21, 15)), "panel-financiero-2026-12-21.json");
+  const exported = withFormatVersion(model());
+  assert.equal(exported.formatVersion, MODEL_VERSION);
+  assert.equal(exported.household.name, "Prueba");
+  assert.equal(withFormatVersion(exported).formatVersion, MODEL_VERSION);
+  assert.equal(isModelShape({ ...model(), formatVersion: undefined }), true);
+});
+
+check("retención: 7 diarias y la última de cada semana en 8 semanas", () => {
+  const now = new Date(2026, 11, 21, 12);
+  const days = [];
+  for (let cursor = new Date(2026, 9, 1); cursor <= now; cursor.setDate(cursor.getDate() + 1)) {
+    const year = cursor.getFullYear();
+    const month = String(cursor.getMonth() + 1).padStart(2, "0");
+    const day = String(cursor.getDate()).padStart(2, "0");
+    days.push(`${year}-${month}-${day}`);
+  }
+  const keep = [...retainDays(days, { now })].sort();
+  assert.deepEqual(keep, [
+    "2026-11-08", "2026-11-15", "2026-11-22", "2026-11-29",
+    "2026-12-06", "2026-12-13",
+    "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21",
+  ]);
+  assert.equal(retainDays(["2026-12-01", "2026-12-20", "2026-12-21"], { now }).size, 3);
+});
+
+check("un hogar vacío no pisa copias buenas", () => {
+  const storage = fakeStorage();
+  const saved = recordDailyCopy(model(), { storage, now: new Date(2026, 11, 21, 9), blank: false });
+  assert.equal(saved.status, "saved");
+  const before = storage.getItem(HISTORY_KEY);
+  const skipped = recordDailyCopy({ household: { name: "Mi hogar" }, settings: {}, debts: [], txns: [] }, {
+    storage,
+    now: new Date(2026, 11, 21, 18),
+    blank: true,
+  });
+  assert.equal(skipped.status, "skipped-blank");
+  assert.equal(storage.getItem(HISTORY_KEY), before);
+  assert.equal(listDailyCopies({ storage })[0].txnCount, 0);
+  assert.equal(readDailyCopy("2026-12-21", { storage }).model.household.name, "Prueba");
+});
+
+check("cuota llena no borra las copias anteriores", () => {
+  const storage = fakeStorage();
+  recordDailyCopy(model(), { storage, now: new Date(2026, 11, 20, 9) });
+  recordDailyCopy({ ...model(), txns: [{ id: 1, name: "Café" }] }, { storage, now: new Date(2026, 11, 21, 9) });
+  const before = storage.getItem(HISTORY_KEY);
+  storage.setItem = (key, value) => {
+    if (key === HISTORY_KEY) {
+      const error = new Error("quota");
+      error.name = "QuotaExceededError";
+      throw error;
+    }
+    storage.map.set(key, String(value));
+  };
+  const failed = recordDailyCopy({ ...model(), txns: [{ id: 1 }, { id: 2 }] }, { storage, now: new Date(2026, 11, 21, 18) });
+  assert.equal(failed.status, "quota");
+  assert.equal(storage.map.get(HISTORY_KEY), before, "el historial anterior sigue intacto");
+  const days = listDailyCopies({ storage }).map((copy) => copy.day).sort();
+  assert.deepEqual(days, ["2026-12-20", "2026-12-21"]);
+  assert.equal(readDailyCopy("2026-12-21", { storage }).txnCount, 1);
+});
+
+check("el recordatorio aparece a los 7 días y no con un hogar vacío", () => {
+  const now = new Date(2026, 11, 21, 12);
+  assert.equal(backupReminder({ lastDownload: null, now, hasData: false }), null);
+  assert.equal(backupReminder({ lastDownload: null, now, hasData: true }).never, true);
+  const recent = new Date(2026, 11, 15, 12).toISOString();
+  assert.equal(backupReminder({ lastDownload: recent, now, hasData: true }), null);
+  const exact = new Date(2026, 11, 14, 12).toISOString();
+  assert.equal(backupReminder({ lastDownload: exact, now, hasData: true }), null, "siete días justos todavía no avisan");
+  const old = new Date(2026, 11, 10, 12).toISOString();
+  const due = backupReminder({ lastDownload: old, now, hasData: true });
+  assert.equal(due.due, true);
+  assert.equal(due.never, false);
+  assert.equal(due.days, 11);
 });
 
 // --- parsers compartidos ----------------------------------------------------
