@@ -768,8 +768,8 @@
   .s-legacy { padding: 10px; border-radius: 12px; }
   /* Hoy · Presupuesto · [+] · Deudas · Metas · Más (mapa de pestañas, 18 dic).
      «Presupuesto» a 0.8rem mide unos 91 px; su columna (1.6fr) le da 94 px en
-     un teléfono de 390 px. En 360 px hace falta 1.8fr para no cortar la
-     palabra. Las demás caben de sobra en 1fr. */
+     un teléfono de 390 px. En 360 px «Presupuesto» y «Deudas» llevan un mínimo
+     en px para no cortarse, también con la fuente un poco más ancha de CI. */
   .s-flows-bottom {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 52px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
     padding-left: 4px;
@@ -785,7 +785,9 @@
 }
 @media (max-width: 360px) {
   .simple .s-flows-bottom {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) 52px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 0.8fr) minmax(94px, 1.7fr) 52px minmax(58px, 1.15fr) minmax(0, 0.95fr) minmax(0, 0.85fr);
+    padding-left: 2px;
+    padding-right: 2px;
   }
 }
 
