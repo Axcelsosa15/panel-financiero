@@ -64,6 +64,22 @@ main.mes-tower .txn-select {
 main.mes-tower .week-add .ghost {
   padding: 8px 12px;
 }
+/* Con la casilla a 44px y la barra de scroll clásica, «Va en Semana N» + Mover + Quitar
+   no caben en una línea y la fila crece ~49px. La estimación de content-visibility
+   asume el alto de una línea; si las acciones se parten, la barra miente. */
+main.mes-tower .txn-workspace-actions {
+  flex-wrap: nowrap;
+}
+main.mes-tower .txn-workspace-actions .pill {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+main.mes-tower .txn-workspace-actions button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 main.mes-tower .pw-control-top button,
 main.mes-tower .tw-order button {
   min-width: 44px;

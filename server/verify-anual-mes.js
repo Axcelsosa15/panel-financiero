@@ -32,6 +32,7 @@ assert.match(mesCss, /main\.mes-tower \.week-add \.ghost,[\s\S]*?min-height:\s*4
 assert.match(mesCss, /main\.mes-tower \.pay-box a,[\s\S]*?min-width:\s*44px/, "el enlace Próximos de Mes debe poder tocarse (44px)");
 assert.match(mesCss, /main\.mes-tower \.check,[\s\S]*?min-height:\s*44px/, "las casillas de Mes deben poder tocarse (44px)");
 assert.match(mesCss, /main\.mes-tower \.txn-select \{[\s\S]*?min-width:\s*44px/, "seleccionar un movimiento debe poder tocarse (44px)");
+assert.match(mesCss, /main\.mes-tower \.txn-workspace-actions \{[\s\S]*?flex-wrap:\s*nowrap/, "las acciones de la fila de Mes deben quedarse en una línea");
 assert.match(mesCss, /main\.mes-tower \.tw-order button \{[\s\S]*?min-width:\s*44px/, "reordenar columnas de Mes debe poder tocarse (44px)");
 assert.match(mesCss, /main\.mes-tower \.txn \{ contain-intrinsic-size:\s*auto 143px/, "la estimación de alto de fila de Mes debe seguir el toque de 44px");
 assert.match(mesCss, /main\.mes-tower \.txn \{ contain-intrinsic-size:\s*auto 443px/, "en el teléfono la estimación de fila de Mes debe seguir el toque de 44px");
