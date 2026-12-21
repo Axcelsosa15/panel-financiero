@@ -1,0 +1,13 @@
+node_modules/
+dist/
+qa-screenshots/
+data/
+package-lock.json
+README.md
+*.png
+*.jpg
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
