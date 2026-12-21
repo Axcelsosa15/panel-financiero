@@ -99,11 +99,6 @@
     padding-bottom: 8px;
   }
 
-  /* El calendario (pagos urgentes) sube delante de «Programar pagos». */
-  .proximos-tower .pw-panel[data-panel="metrics"] { order: 1; }
-  .proximos-tower .pw-panel[data-panel="calendar"] { order: 2; }
-  .proximos-tower .pw-panel[data-panel="create"] { order: 3; }
-
   .proximos-tower .table-wrap.table-cards button,
   .proximos-tower .table-wrap.table-cards summary {
     min-height: 44px;
