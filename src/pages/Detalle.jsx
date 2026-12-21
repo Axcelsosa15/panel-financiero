@@ -38,8 +38,9 @@ export default function Detalle({ state, save, anchor }) {
           <p className="tower-eyebrow">Flujo de dinero</p>
           <h1>Movimientos</h1>
         </div>
-        <p className="sub tower-brief">
-          {active} · hoy {fecha(state.today)}{" · "}<a className="tw-transaction-link" href="#/mes">Editar transacciones del mes →</a>
+        <p className="sub tower-brief detalle-brief">
+          <span>{active} · hoy {fecha(state.today)}</span>
+          <a className="tw-transaction-link" href="#/mes">Editar transacciones del mes →</a>
         </p>
       </header>
       <Review state={state} save={save} anchor={anchor} showClear />

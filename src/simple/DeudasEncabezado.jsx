@@ -4,6 +4,7 @@ import { Edit } from "../ui";
 import { hrefOf } from "./routes.js";
 import { money } from "./simpleModel.js";
 import { encabezadoDeudas } from "./deudasEncabezado.js";
+import "./deudas.css";
 
 /**
  * Encabezado de Deudas › Pasivos: total, mínimo del mes y fecha libre con la
