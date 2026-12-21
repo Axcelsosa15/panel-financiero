@@ -26,7 +26,18 @@ import {
  * Guía completa en docs/notificaciones-ritmo.md.
  */
 export default function NotificacionesWidget() {
-  const [estado, setEstado] = useState(null);
+  // La tarjeta se ve desde el primer render: el estado inicial se calcula
+  // en síncrono y refrescar() solo lo completa (suscripción y sesión). Antes
+  // nacía en null y no aparecía hasta que terminaba el refresco asíncrono:
+  // si Supabase tardaba o fallaba, «Notificaciones y widget» no existía en
+  // Más y el token no se encontraba.
+  const [estado, setEstado] = useState(() => {
+    try {
+      return { ...estadoPush(), suscrito: false, conSesion: Boolean(usuarioActualId()) };
+    } catch {
+      return { soportado: false, instalado: false, esIOS: false, permiso: "sin-soporte", suscrito: false, conSesion: false };
+    }
+  });
   const [clave, setClave] = useState(() => clavePublicaGuardada());
   const [reglas, setReglas] = useState(null);
   const [tokenActivo, setTokenActivo] = useState(false);
@@ -111,8 +122,6 @@ export default function NotificacionesWidget() {
       setMensaje("Token generado. Cópialo ahora: no se vuelve a enseñar.");
     }
   }
-
-  if (!estado) return null;
 
   const faltaInstalar = estado.esIOS && !estado.instalado;
 

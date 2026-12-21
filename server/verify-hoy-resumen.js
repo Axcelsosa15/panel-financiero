@@ -26,6 +26,7 @@ import {
   resumenMovimientosHoy,
   senalesSinEco,
   textoContextoMes,
+  textoEstadoHoy,
   topeDestacado,
   urgenciaProximo,
   textoTopesVacios,
@@ -157,6 +158,14 @@ check("estado del ritmo de hoy: bien, apretado y pasado con texto", () => {
   assert.equal(pasado.quedaHoy, -14.93);
   assert.equal(estadoRitmoHoy({ porDia: 0, porSemana: 0, exceso: 25 }, 10).etiqueta, "Pasado este mes");
   assert.equal(estadoRitmoHoy(null, 10), null, "sin ritmo no se inventa estado");
+  // La píldora del héroe es una línea corta: lo que queda o lo que sobra.
+  // Cuánto llevas lo dice Movimientos y el día está en el ritmo: sin eco.
+  const money = (n) => `$${n.toFixed(2)}`;
+  assert.equal(textoEstadoHoy(estadoRitmoHoy(ritmo, 30.5), ritmo, money), "Vas bien hoy · quedan $20.07");
+  assert.equal(textoEstadoHoy(pasado, ritmo, money), "Pasado hoy · $14.93 de más");
+  const exceso = { porDia: 0, porSemana: 0, exceso: 25 };
+  assert.equal(textoEstadoHoy(estadoRitmoHoy(exceso, 10), exceso, money), "Pasado este mes · ritmo $0");
+  assert.equal(textoEstadoHoy(null, ritmo, money), "");
 });
 
 check("atención ordenada por urgencia y urgencia de lo próximo", () => {

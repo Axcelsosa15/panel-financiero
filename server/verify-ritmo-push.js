@@ -146,6 +146,15 @@ check("la Edge Function exige dueño o servicio y nunca lleva la privada", () =>
   assert.doesNotMatch(fn, /BEGIN (EC )?PRIVATE KEY/);
 });
 
+check("la tarjeta de Más se ve desde el primer render, sin esperar a Supabase", () => {
+  const tarjeta = readFileSync(new URL("../src/simple/NotificacionesWidget.jsx", import.meta.url), "utf8");
+  // Nacía en null y solo aparecía tras el refresco asíncrono: si Supabase
+  // tardaba o fallaba, «Generar token del widget» no se encontraba en Más.
+  assert.ok(!tarjeta.includes("if (!estado) return null"), "la tarjeta no debe nacer invisible");
+  assert.ok(tarjeta.includes("useState(() => {"), "el estado inicial debe calcularse en síncrono");
+  assert.ok(tarjeta.includes("Generar token del widget"), "falta el botón del token");
+});
+
 check("Scriptable lee por RPC con token y sin secretos reales", () => {
   const widget = readFileSync(
     new URL("../scriptable/PanelRitmoWidget.js", import.meta.url),
