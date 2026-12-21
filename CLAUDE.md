@@ -11,15 +11,38 @@ Por qué es fácil saltárselo sin querer, que es lo que hace falta saber:
 1. **`verify` no es un check requerido.** GitHub devuelve `mergeable_state: clean`
    con `verify` sin correr, y la API acepta el merge igual. Que el PR se deje mergear
    no dice nada sobre si las pruebas pasaron.
-2. **`verify` solo se dispara en `pull_request`** (`.github/workflows/ui-check.yml`,
-   `on: pull_request: branches: [main]`). En un `push` a `main` no corre. Así que si
-   mergeas con el run a medias, ese run queda abandonado y **ya no hay quien dé
-   veredicto**: ni el PR ni `main`.
+2. **`verify` corre en el PR y también en cada `push` a `main`**
+   (`.github/workflows/ui-check.yml`). Si mergeas con el run del PR a medias, ese
+   run queda abandonado, pero el push a `main` vuelve a correr la suite y deja
+   veredicto sobre el commit que quedó. GitHub Pages (`pages.yml`) no publica en
+   el push: espera a que ese `verify` de `main` termine en `success`. Si falla o
+   se cancela, el workflow de Pages queda en rojo y el sitio anterior sigue
+   publicado. Una publicación manual (`workflow_dispatch`) corre la misma suite
+   antes de subir el artefacto.
 3. Pasó de verdad en el PR #152: se mergeó con `verify` en `in_progress` y el run se
    quedó ahí para siempre. La suite se corrió a mano en el contenedor, no en CI.
+   Con el push a `main` eso ya no deja a `main` sin veredicto.
 
 Si CI tarda, termina el turno y espera el evento; no sondees. Si `verify` sale rojo,
 busca la causa raíz antes de decir nada: nunca saltes, desactives ni aísles una prueba
-para poner el verde.
+para poner el verde. Subir un techo de rendimiento para que pase cuenta como lo mismo.
 
 `backend` («Backend integrity») sigue las mismas reglas cuando corre.
+
+## Rendimiento
+
+`server/verify-perf-browser.mjs` corre dentro de `verify`. Mide, contra la build de
+Pages, la apertura de Hoy, el guardado de un monto en un mes de 360 movimientos y
+los objetos de layout al abrir y al recorrer ese mes. Los techos son fijos y están
+en el encabezado del archivo, junto a lo medido en `main`.
+
+Hace falta la preview, igual que el resto de las pruebas de navegador:
+
+```sh
+npm run build:pages
+VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173
+npm run test:perf
+```
+
+En local, Playwright no viene en `package.json`: `npm install --no-save --package-lock=false --ignore-scripts playwright@1.52.0`.
+Si `CHROME_BIN` no está definido, el script usa el Chromium de Playwright.

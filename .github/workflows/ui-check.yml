@@ -2,11 +2,18 @@ name: PR quality check
 on:
   pull_request:
     branches: [main]
+  # Un merge con el run del PR a medias deja ese run abandonado. Este push
+  # vuelve a dar veredicto sobre el commit que quedó en main. Pages no
+  # publica hasta que este workflow termina en success (pages.yml).
+  push:
+    branches: [main]
 permissions:
   contents: read
 concurrency:
-  group: pr-quality-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: pr-quality-${{ github.event.pull_request.number || github.ref }}
+  # En un PR, un push nuevo deja obsoleto el run anterior. En main cada
+  # commit conserva su veredicto: no se cancela.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -38,19 +45,7 @@ jobs:
             if curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null; then break; fi
             sleep 1
           done
-          node server/verify-workspace-browser.mjs
-          node server/verify-panel-browser.mjs
-          node server/verify-design-browser.mjs
-          node server/verify-undo-browser.mjs
-          node server/verify-scroll-browser.mjs
-          node server/verify-topshell-browser.mjs
-          node server/verify-overdue-browser.mjs
-          node server/verify-pago-browser.mjs
-          node server/verify-simple-browser.mjs
-          SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs
-          node server/verify-sync-browser.mjs
-          node server/verify-update-browser.mjs
-          node server/verify-dayclock-browser.mjs
+          bash .github/scripts/browser-verify.sh
       - name: Mobile audit (iPhone size)
         if: always()
         run: |
@@ -66,4 +61,3 @@ jobs:
           path: qa-screenshots/
           if-no-files-found: warn
           retention-days: 7
-

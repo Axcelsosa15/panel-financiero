@@ -44,7 +44,8 @@
     "test:fechas": "node server/verify-fechas-mes.js",
     "test:offline": "node server/verify-sync-offline.js",
     "test:respaldo": "node server/verify-guia-respaldo.js",
-    "test:cierre": "node server/verify-cierre-noche.js"
+    "test:cierre": "node server/verify-cierre-noche.js",
+    "test:perf": "node server/verify-perf-browser.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",
