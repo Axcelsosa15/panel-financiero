@@ -1,5 +1,8 @@
-import { defineConfig } from "vite";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { deflateSync } from "node:zlib";
+import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 /** Exact Codespaces forwarded hostnames (Vite 6 host check). Avoid wildcard `.app.github.dev`. */
@@ -11,17 +14,17 @@ function codespaceAllowedHosts() {
 }
 
 /**
- * Política de contenido (CSP): la página solo carga código propio, las fuentes de
- * Google y habla con Supabase. Si alguien colara un script, no podría mandar tus
- * datos a otro sitio. Va también en vercel.json como cabecera; GitHub Pages no deja
- * poner cabeceras, así que en el build se agrega como <meta>. En `npm run dev` no se
- * pone, porque Vite usa scripts en línea para recargar en caliente.
+ * Política de contenido (CSP): la página solo carga código propio (fuentes
+ * incluidas: van en el build) y habla con Supabase. Si alguien colara un script,
+ * no podría mandar tus datos a otro sitio. Va también en vercel.json como cabecera;
+ * GitHub Pages no deja poner cabeceras, así que en el build se agrega como <meta>.
+ * En `npm run dev` no se pone, porque Vite usa scripts en línea para recargar en caliente.
  */
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com data:",
+  "style-src 'self'",
+  "font-src 'self' data:",
   "img-src 'self' data: blob:",
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
   "worker-src 'self' blob:",
@@ -117,6 +120,73 @@ function iconPng(size, { maskable = false } = {}) {
   ]);
 }
 
+function walkFiles(dir, prefix = "") {
+  const found = [];
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    const rel = prefix ? `${prefix}/${name}` : name;
+    if (statSync(full).isDirectory()) found.push(...walkFiles(full, rel));
+    else found.push(rel);
+  }
+  return found;
+}
+
+/**
+ * Precarga versionada: al cerrar el build, escribe en dist/sw.js la lista de
+ * archivos de esa versión y una clave de caché que cambia si cambia cualquiera.
+ * También adelanta las fuentes (preload) para que la primera pintura no salte
+ * a la fuente del sistema.
+ */
+function panelOfflineShell() {
+  let outDir = "dist";
+  let base = "/";
+  return {
+    name: "panel-offline-shell",
+    apply: "build",
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+      base = config.base || "/";
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler(html, ctx) {
+        if (!ctx.bundle) return html;
+        const fonts = Object.values(ctx.bundle)
+          .filter((item) => item.type === "asset" && String(item.fileName).endsWith(".woff2"))
+          .map((item) => item.fileName)
+          .sort();
+        if (!fonts.length) return html;
+        const tags = fonts.map((file) => (
+          `<link rel="preload" href="${base}${file}" as="font" type="font/woff2" crossorigin />`
+        )).join("\n    ");
+        return html.replace("</head>", `    ${tags}\n  </head>`);
+      },
+    },
+    closeBundle() {
+      const swPath = path.join(outDir, "sw.js");
+      const source = readFileSync(swPath, "utf8");
+      const files = walkFiles(outDir)
+        .filter((file) => file !== "sw.js" && !file.endsWith(".map"))
+        .sort();
+      const hash = createHash("sha256");
+      for (const file of files) {
+        hash.update(file);
+        hash.update("\0");
+        hash.update(readFileSync(path.join(outDir, file)));
+      }
+      const version = hash.digest("hex").slice(0, 16);
+      const precache = files.map((file) => `./${file}`);
+      const next = source
+        .replaceAll("__PANEL_CACHE__", version)
+        .replace("__PANEL_PRECACHE__", JSON.stringify(precache));
+      if (next.includes("__PANEL_")) {
+        throw new Error("sw.js quedó con marcadores sin reemplazar");
+      }
+      writeFileSync(swPath, next);
+    },
+  };
+}
+
 function pwaIcons() {
   return {
     name: "panel-pwa-icons",
@@ -137,7 +207,7 @@ function pwaIcons() {
 
 export default defineConfig({
   base: process.env.VITE_BASE || "/",
-  plugins: [react(), contentSecurityPolicyMeta(), pwaIcons()],
+  plugins: [react(), contentSecurityPolicyMeta(), pwaIcons(), panelOfflineShell()],
   // Momento en que se construyó esta versión: Ajustes → Actualizaciones lo muestra.
   define: {
     __PANEL_BUILT_AT__: JSON.stringify(new Date().toISOString()),

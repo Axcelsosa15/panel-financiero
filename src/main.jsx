@@ -3,6 +3,7 @@ import App from "./App";
 import AutoUpdate from "./AutoUpdate.jsx";
 import { applyPaletteFromPrefs } from "./colorPalettes";
 import { loadUiPrefs } from "./uiPrefs";
+import "./fonts.css";
 import "./styles.css";
 import "./workspace.css";
 import "./tableWorkspace.css";
@@ -13,11 +14,15 @@ import "./mobile.css";
 /* Apply saved palette before first paint to avoid a flash of the stylesheet default. */
 applyPaletteFromPrefs(loadUiPrefs());
 
-/* Service worker solo-push (notificación inteligente): no cachea la app,
-   así que no pelea con la actualización automática. Solo en producción. */
+/* En producción el service worker precarga el build (para abrir sin red) y
+   recibe las notificaciones. updateViaCache: "none" para que GitHub Pages no
+   deje el sw.js viejo pegado. La página decide cuándo activar la versión nueva. */
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   navigator.serviceWorker
-    .register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
+    .register(`${import.meta.env.BASE_URL}sw.js`, {
+      scope: import.meta.env.BASE_URL,
+      updateViaCache: "none",
+    })
     .catch(() => {});
 }
 

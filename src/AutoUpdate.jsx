@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AUTO_UPDATE_TRIED_KEY,
   UPDATE_EXPECTED_KEY,
+  activateUpdatedWorker,
   assetsFromDocument,
   autoUpdateDecision,
   checkForUpdate,
   documentUrl,
   fingerprint,
+  hasWaitingWorker,
 } from "./appUpdate.js";
 import { hasDrafts, onDraftsChange } from "./draftGuard.js";
 import useSyncStatus from "./sync/useSyncStatus.js";
@@ -47,7 +49,11 @@ export default function AutoUpdate() {
       // Sin sessionStorage solo se pierde el aviso de después; la recarga sigue.
     }
     setPhase("reloading");
-    setTimeout(() => window.location.reload(), 900);
+    setTimeout(() => {
+      // Primero el service worker nuevo toma el control; si no, la recarga
+      // podría servir el HTML nuevo con archivos de la versión anterior.
+      activateUpdatedWorker().finally(() => window.location.reload());
+    }, 900);
   }, []);
 
   const decide = useCallback(() => {
@@ -75,8 +81,12 @@ export default function AutoUpdate() {
       url: documentUrl(window.location),
       current: assetsFromDocument(document),
     });
-    if (result.status !== "new") return;
-    publishedRef.current = result.published;
+    const waiting = await hasWaitingWorker();
+    // Sin red no se recarga: el service worker ya sirve la versión guardada.
+    if (result.status === "offline" || result.status === "error") return;
+    if (result.status !== "new" && !waiting) return;
+    publishedRef.current = result.status === "new" ? result.published : assetsFromDocument(document);
+    if (!publishedRef.current.length) return;
     decide();
   }, [decide]);
 
@@ -86,9 +96,12 @@ export default function AutoUpdate() {
       if (document.visibilityState === "visible" && Date.now() - lastCheckRef.current > RECHECK_MS) check();
     };
     document.addEventListener("visibilitychange", onVisible);
+    // Al volver la red, la versión nueva tiene que llegar sin esperar los 5 minutos.
+    window.addEventListener("online", check);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", check);
     };
   }, [check]);
 

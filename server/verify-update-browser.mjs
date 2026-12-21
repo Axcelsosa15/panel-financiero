@@ -13,7 +13,10 @@ import { seedToModel } from "../src/clientStore.js";
 const root = "http://127.0.0.1:4173/panel-financiero/";
 const base = `${root}#`;
 const key = "panel-financiero-model-v1";
-const model = seedToModel(initialData());
+const raw = initialData();
+const planMonth = raw.months[0];
+const today = `${planMonth.year}-${String(planMonth.month).padStart(2, "0")}-15`;
+const model = seedToModel(raw);
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 await mkdir("qa-screenshots", { recursive: true });
@@ -91,6 +94,129 @@ async function checkFlow(page, label) {
   assert.ok(kept, `${label}: la recarga no toca los datos guardados`);
 }
 
+/**
+ * Abrir sin red, anotar un gasto, y al volver la red detectar la versión nueva
+ * sin perder los datos ni el registro de Web Push.
+ */
+async function offlineShell() {
+  const google = [];
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    deviceScaleFactor: 1,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  page.on("request", (request) => {
+    if (/fonts\.(googleapis|gstatic)\.com/.test(request.url())) google.push(request.url());
+  });
+  await page.addInitScript(({ key, model }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+  }, { key, model });
+
+  await page.goto(`${base}/hoy`);
+  await page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+  await page.waitForFunction(async () => {
+    const registration = await navigator.serviceWorker?.ready;
+    if (!registration?.active || !navigator.serviceWorker.controller) return false;
+    const names = await caches.keys();
+    const name = names.find((item) => item.startsWith("panel-precache-"));
+    if (!name) return false;
+    const cached = await (await caches.open(name)).keys();
+    return cached.some((request) => request.url.includes("index.html")) && cached.length > 3;
+  }, null, { timeout: 20000 });
+
+  const push = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    const script = await (await fetch(registration.active.scriptURL, { cache: "reload" })).text();
+    return {
+      push: Boolean(registration.pushManager),
+      scope: registration.scope,
+      pushHandler: script.includes('addEventListener("push"'),
+      click: script.includes("notificationclick"),
+      show: script.includes("showNotification"),
+      versioned: /panel-precache-[0-9a-f]{8,}/.test(script),
+      placeholder: script.includes("__PANEL_PRECACHE__"),
+    };
+  });
+  assert.equal(push.push, true, "push sigue registrado");
+  assert.equal(push.pushHandler && push.click && push.show, true, "el SW sigue entregando notificaciones");
+  assert.match(push.scope, /\/panel-financiero\/$/);
+  assert.equal(push.versioned, true, "la caché lleva la versión del build");
+  assert.equal(push.placeholder, false, "el build reemplazó la lista de precarga");
+
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.load('16px "Source Sans 3"');
+    await document.fonts.load('600 20px "Source Serif 4"');
+    await document.fonts.ready;
+    return {
+      sans: document.fonts.check('16px "Source Sans 3"'),
+      serif: document.fonts.check('600 20px "Source Serif 4"'),
+      google: [...document.querySelectorAll("link[href], style")].some((el) => /fonts\.google/.test(el.getAttribute?.("href") || el.textContent || "")),
+    };
+  });
+  assert.equal(fonts.sans, true, "Source Sans 3 carga desde el panel");
+  assert.equal(fonts.serif, true, "Source Serif 4 carga desde el panel");
+  assert.equal(fonts.google, false);
+  assert.deepEqual(google, [], `no pide Google Fonts: ${google.join(" ")}`);
+
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor({ timeout: 15000 });
+  const offlineFonts = await page.evaluate(async () => {
+    await document.fonts.load('16px "Source Sans 3"');
+    await document.fonts.load('600 20px "Source Serif 4"');
+    return document.fonts.check('16px "Source Sans 3"') && document.fonts.check('600 20px "Source Serif 4"');
+  });
+  assert.equal(offlineFonts, true, "las fuentes siguen sin red");
+
+  // En tamaño iPhone el botón del encabezado se oculta y queda el «+» de abajo.
+  const quick = page.locator("button.s-quick-btn, button.s-bottom-add").locator("visible=true").first();
+  await quick.click();
+  const sheet = page.getByRole("dialog", { name: "Gasto rápido" });
+  await sheet.getByLabel(/Monto/).fill("8.75");
+  await sheet.getByRole("button", { name: "Guardar gasto" }).click();
+  await page.getByRole("status").filter({ hasText: "Guardado: $8.75" }).waitFor();
+  const stored = await page.evaluate((storageKey) => localStorage.getItem(storageKey), key);
+  assert.match(stored, /8\.75/, "el gasto queda en el aparato sin red");
+
+  await page.reload();
+  await page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+  await page.getByText("$8.75").first().waitFor();
+
+  await context.setOffline(false);
+  await page.goto(`${base}/ajustes`);
+  await page.getByRole("heading", { name: "Actualizaciones", exact: true }).waitFor();
+  const real = await (await page.request.get(root)).text();
+  const nueva = real.replace(/assets\/index-([^".]+)\.js/, "assets/index-NUEVA$1.js");
+  assert.notEqual(nueva, real, "hay una versión nueva que simular al volver la red");
+  await page.route(isRoot, onlyUpdateFetch((route) => route.fulfill({
+    status: 200,
+    contentType: "text/html",
+    body: nueva,
+  })));
+  const reloaded = page.waitForEvent("load");
+  await button(page).click();
+  await reloaded;
+  await page.unroute(isRoot);
+  await status(page).filter({ hasText: "sigue con la versión anterior" }).waitFor();
+  const kept = await page.evaluate((storageKey) => localStorage.getItem(storageKey), key);
+  assert.match(kept, /8\.75/, "la versión nueva no borra el gasto anotado sin red");
+  const stillPush = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    return Boolean(registration.pushManager && registration.active);
+  });
+  assert.equal(stillPush, true, "las notificaciones push siguen registradas tras la actualización");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(google, []);
+  await page.screenshot({ path: "qa-screenshots/65-offline-update-iphone.png" });
+  await context.close();
+}
+
 try {
   // Escritorio, panel completo.
   const desktop = await open({ viewport: { width: 1440, height: 900 } });
@@ -130,6 +256,8 @@ try {
   await phoneFull.page.screenshot({ path: "qa-screenshots/64-update-iphone-completo.png" });
   assert.deepEqual(phoneFull.errors, []);
   await phoneFull.context.close();
+
+  await offlineShell();
 
   console.log("PASS update browser");
 } finally {

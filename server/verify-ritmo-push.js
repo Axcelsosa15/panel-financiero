@@ -8,8 +8,8 @@
  *  - Cruces 80 % / 100 % / mes-exceso solo al cruzar, no en cada guardado.
  *  - Resumen de mañana y cierre solo con snapshot de hoy y con presupuesto.
  *  - Silencio 22:00–07:00, prioridades y cupo diario.
- *  - El SW no cachea la app (no pelea con AutoUpdate) y el manifest es
- *    standalone con rutas relativas (Pages usa subruta).
+ *  - El SW precarga el build con caché versionada, sigue entregando push
+ *    y el manifest es standalone con rutas relativas (Pages usa subruta).
  *  - Scriptable lee por RPC con token y no lleva secretos reales.
  */
 import assert from "node:assert/strict";
@@ -116,7 +116,7 @@ check("interruptores por regla con defectos del diseño", () => {
   assert.equal(reglaEncendida(null, "umbral-80"), true);
 });
 
-check("PWA: manifest standalone relativo y SW solo-push sin caché", () => {
+check("PWA: manifest standalone relativo, precache versionado y push", () => {
   const manifest = JSON.parse(
     readFileSync(new URL("../public/manifest.webmanifest", import.meta.url), "utf8"),
   );
@@ -126,13 +126,25 @@ check("PWA: manifest standalone relativo y SW solo-push sin caché", () => {
   assert.ok(manifest.icons.every((icon) => !icon.src.startsWith("/")));
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
   assert.match(sw, /showNotification/);
-  assert.doesNotMatch(sw, /caches\./);
+  assert.match(sw, /notificationclick/);
+  assert.match(sw, /caches\.open/);
+  assert.match(sw, /panel-precache-__PANEL_CACHE__/);
+  assert.match(sw, /__PANEL_PRECACHE__/);
+  assert.match(sw, /PANEL_SKIP_WAITING/);
+  assert.match(sw, /caches\.delete/);
   const main = readFileSync(new URL("../src/main.jsx", import.meta.url), "utf8");
   assert.match(main, /serviceWorker/);
   assert.match(main, /BASE_URL/);
+  assert.match(main, /updateViaCache:\s*"none"/);
   const index = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(index, /%BASE_URL%manifest\.webmanifest/);
   assert.match(index, /apple-touch-icon/);
+  assert.doesNotMatch(index, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+  const fonts = readFileSync(new URL("../src/fonts.css", import.meta.url), "utf8");
+  assert.match(fonts, /font-family:\s*"Source Sans 3"/);
+  assert.match(fonts, /font-family:\s*"Source Serif 4"/);
+  assert.match(fonts, /\.woff2/);
+  assert.doesNotMatch(fonts, /fonts\.google/);
 });
 
 check("la Edge Function exige dueño o servicio y nunca lleva la privada", () => {
