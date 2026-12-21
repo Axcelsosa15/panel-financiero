@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { buildSearchIndex, searchScreens } from "./buscador.js";
+import { buildDataIndex, buildSearchIndex, searchPanel } from "./buscador.js";
 import { hrefOf } from "./routes.js";
 
 /**
@@ -7,8 +7,9 @@ import { hrefOf } from "./routes.js";
  *
  * Se abre con la lupa de la cabecera (también en el iPhone), con Ctrl+K / ⌘K
  * o con «/» cuando no estás escribiendo en un campo. Encuentra cualquiera de
- * las 32 pantallas por su nombre, su flujo o palabras como «liquidez» o
- * «respaldo». Solo navega: no escribe nada.
+ * las 32 pantallas y, con texto, los movimientos, deudas, cuentas, categorías,
+ * gastos planeados y metas. Tocar un dato abre ese registro para verlo o
+ * editarlo. Solo navega: no escribe nada.
  */
 export function useBuscadorAtajo(setOpen) {
   useEffect(() => {
@@ -32,12 +33,14 @@ export function useBuscadorAtajo(setOpen) {
   }, [setOpen]);
 }
 
-export default function Buscador({ onClose }) {
+export default function Buscador({ onClose, state = null }) {
   const index = useMemo(() => buildSearchIndex(), []);
+  const dataIndex = useMemo(() => buildDataIndex(state), [state]);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef(null);
-  const results = useMemo(() => searchScreens(index, query), [index, query]);
+  const found = useMemo(() => searchPanel(index, dataIndex, query), [index, dataIndex, query]);
+  const results = found.flat;
 
   useEffect(() => {
     const previous = document.activeElement;
@@ -85,7 +88,7 @@ export default function Buscador({ onClose }) {
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Pantalla o tema: liquidez, respaldo, Pasivos…"
+          placeholder="Movimiento, monto, marzo, liquidez…"
           aria-label="Buscar una pantalla"
           aria-controls="s-search-results"
           aria-activedescendant={results[active] ? `s-search-${results[active].id}` : undefined}
@@ -94,22 +97,31 @@ export default function Buscador({ onClose }) {
         />
         {results.length ? (
           <ul id="s-search-results" className="s-search-results" role="listbox" aria-label="Resultados">
-            {results.map((item, i) => (
-              <li key={item.id} id={`s-search-${item.id}`} role="option" aria-selected={i === active}>
-                <a
-                  href={hrefOf(item.path)}
-                  className={i === active ? "is-on" : ""}
-                  onClick={(event) => { event.preventDefault(); go(item); }}
-                  onMouseEnter={() => setActive(i)}
-                >
-                  <strong>{item.label}</strong>
-                  <span className="s-muted">{item.where}</span>
-                </a>
+            {found.groups.map((group) => (
+              <li key={group.kind} className="s-search-group-wrap" role="presentation">
+                {query.trim() ? <div className="s-search-group">{group.label}</div> : null}
+                {group.items.map((item) => {
+                  const i = results.findIndex((row) => row.id === item.id);
+                  const detail = [item.amountText, item.dateText, item.where].filter(Boolean).join(" · ");
+                  return (
+                    <div key={item.id} id={`s-search-${item.id}`} role="option" aria-selected={i === active}>
+                      <a
+                        href={hrefOf(item.path)}
+                        className={i === active ? "is-on" : ""}
+                        onClick={(event) => { event.preventDefault(); go(item); }}
+                        onMouseEnter={() => setActive(i)}
+                      >
+                        <strong>{item.label}</strong>
+                        <span className="s-muted">{detail}</span>
+                      </a>
+                    </div>
+                  );
+                })}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="s-muted s-search-empty">No encontré una pantalla con «{query}». Prueba con otra palabra.</p>
+          <p className="s-muted s-search-empty">No encontré nada con «{query}». Prueba con un nombre, un monto o un mes.</p>
         )}
       </div>
     </div>

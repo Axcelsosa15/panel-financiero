@@ -197,7 +197,7 @@ export default function SimpleApp({
   } else if (current?.tab?.id === "pasivos" && current.legacy === "/deudas") {
     // Pasivos: encabezado nuevo (total, mínimo y fecha libre) y la página completa debajo, sin cambios.
     body = (
-      <div className="s-stack">
+      <div className="s-stack s-deudas-page">
         {state ? <DeudasEncabezado state={state} save={save} /> : null}
         <div className="s-legacy">
           {current.full ? (
@@ -371,7 +371,7 @@ export default function SimpleApp({
         </button>
       </nav>
 
-      {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} /> : null}
+      {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} state={state} /> : null}
 
       {sheetOpen && state ? (
         <QuickSheet onClose={() => setSheetOpen(false)} keepOnBackdrop={sheetDirty}>

@@ -5,6 +5,7 @@ import { money, cuenta, fecha } from "../format";
 import { accountActivity, accountTotals, parseAmount, transferIssue, transfersTotal } from "../cuentasStats";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
+import "./patrimonio.css";
 
 const KINDS = [
   ["efectivo", "Efectivo"],
@@ -160,7 +161,7 @@ export default function Cuentas({ state, save }) {
             </thead>
             <tbody>
               {accounts.map((account) => (
-                <tr key={account.id}>
+                <tr key={account.id} id={`cuenta-${account.id}`}>
                   <td className="name" data-label="Cuenta">
                     <Edit label={`Nombre de ${account.name}`} value={account.name} onSave={(value) => save(() => api.patchAccount(account.id, { name: value }))} />
                   </td>

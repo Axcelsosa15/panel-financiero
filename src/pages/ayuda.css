@@ -6,10 +6,10 @@
   justify-content: space-between;
   gap: 4px 12px;
 }
-.ayuda-tower .ayuda-gap-link {
+.tower.ayuda-tower .ayuda-gap-link {
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
+  min-height: 44px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -34,3 +34,30 @@
 }
 .ayuda-tower .ayuda-respaldo-text { flex: 1 1 12rem; min-width: 0; }
 .ayuda-tower #que-falta { scroll-margin-top: 72px; }
+
+/* Toques ≥44px y letra ≥0.8rem. Doble clase para ganar a styles.css. */
+.tower.ayuda-tower .tower-eyebrow { font-size: .8rem; }
+.tower.ayuda-tower kbd.kbd { font-size: .8rem; }
+.tower.ayuda-tower button,
+.tower.ayuda-tower .button,
+.tower.ayuda-tower button.ghost,
+.tower.ayuda-tower .edit,
+.tower.ayuda-tower .ayuda-file {
+  min-height: 44px;
+}
+.tower.ayuda-tower .check {
+  min-height: 44px;
+  align-items: center;
+}
+.tower.ayuda-tower .check input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+}
+.tower.ayuda-tower ol a,
+.tower.ayuda-tower ul a,
+.tower.ayuda-tower p a:not(.button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.s-legacy:has(.ayuda-tower) .s-legacy-back { min-height: 44px; }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { reviewGroups, pendingCount, trendTotals, payoffLabel, monthRange, partirTendencia } from "../src/movimientosStats.js";
 
 const fakeDupes = rows => rows.length > 1 ? [[rows[0], rows[1]]] : [];
@@ -51,4 +52,20 @@ assert.deepEqual(monthRange(2026, 2), { min: "2026-02-01", max: "2026-02-28" });
 assert.deepEqual(monthRange(2024, 2).max, "2024-02-29");
 assert.deepEqual(monthRange(2026, 12), { min: "2026-12-01", max: "2026-12-31" });
 assert.equal(monthRange(null, 3).min, undefined);
+
+// Toques y letra de Movimientos: pestañas, semáforo y texto legacy.
+const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+const simpleCss = readFileSync(new URL("../src/simple/simple.css", import.meta.url), "utf8");
+assert.match(css, /\.rev-tab \{[^}]*min-height:\s*44px/, "las pestañas de Conciliación deben poder tocarse (44px)");
+assert.match(css, /\.detalle-tower \.traffic-chip,[\s\S]*?min-height:\s*44px/, "los chips del semáforo de Movimientos deben poder tocarse (44px)");
+assert.match(css, /\.detalle-tower \.ops-meta a \{[^}]*min-height:\s*44px/, "«Ver deudas» debe poder tocarse (44px)");
+assert.match(css, /\.rev-box a:not\(\.rev-tab\) \{[^}]*min-height:\s*44px/, "los enlaces de Conciliación deben poder tocarse (44px)");
+assert.match(css, /\.rev-box h2 small \{ font-size: \.8rem/, "el conteo de Conciliación debe leerse (0.8rem)");
+assert.match(css, /\.trend-tag \{ font-size: \.8rem/, "las etiquetas de Tendencia deben leerse (0.8rem)");
+assert.match(css, /\.detalle-tower \.tower-eyebrow \{ font-size: \.8rem/, "la migaja de Movimientos debe leerse (0.8rem)");
+assert.match(css, /\.detalle-tower \.tw-count,[\s\S]*?font-size: \.8rem/, "el conteo de columnas de Tendencia debe leerse (0.8rem)");
+const mobileCss = readFileSync(new URL("../src/mobile.css", import.meta.url), "utf8");
+assert.match(mobileCss, /\.rev-box button\.ghost, \.rev-box button\.btn \{ min-height:\s*44px/, "los botones de Conciliación deben poder tocarse en el teléfono (44px)");
+assert.match(simpleCss, /\.simple \.s-legacy \.detalle-tower \.traffic-chip \{[^}]*min-height:\s*44px/, "en el modo simple los chips del semáforo deben poder tocarse (44px)");
+assert.match(simpleCss, /\.simple \.s-legacy \.detalle-tower th,[\s\S]*?font-size: 0\.8rem/, "en el modo simple los encabezados de Movimientos deben leerse (0.8rem)");
 console.log("PASS movimientos");

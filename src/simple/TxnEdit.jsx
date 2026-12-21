@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import TxnAccountField from "../TxnAccountField";
 import { accountBody } from "../txnCapture.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { api } from "../api";
 import { DateEdit, Edit } from "../ui";
+import { anchorRecordId } from "../hashRoute.js";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
 import { hora12 } from "../format";
 
@@ -23,11 +24,25 @@ const cents = (amount) => ({ cents: !Number.isInteger(Number(amount)) });
  * categoría, monto, fecha o cuenta. Los cambios se guardan al editar; confirma la cuenta con Guardar cuenta.
  */
 export default function TxnEditList({ state, save, rows, month, showDate = false, label = "Movimientos", colorCategoria = null }) {
-  const [openId, setOpenId] = useState(null);
+  const [openId, setOpenId] = useState(() => anchorRecordId("mov"));
   const [accountDraft, setAccountDraft] = useState(null);
   const [savingAccount, setSavingAccount] = useState(false);
   const accounts = state.accounts?.rows || [];
   const categories = expenseCategories(state);
+
+  useEffect(() => {
+    const openFromHash = () => {
+      const id = anchorRecordId("mov");
+      if (id == null || !rows.some((txn) => txn.id === id)) return;
+      setOpenId(id);
+      window.requestAnimationFrame(() => {
+        document.getElementById(`mov-${id}`)?.scrollIntoView({ block: "center" });
+      });
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, [rows]);
 
 
   return (
@@ -61,7 +76,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
           } catch {} finally { setSavingAccount(false); }
         };
         return (
-          <li key={txn.id} className={`s-txn${open ? " is-open" : ""}`}>
+          <li key={txn.id} id={`mov-${txn.id}`} className={`s-txn${open ? " is-open" : ""}`}>
             <button
               type="button"
               className="s-txn-row"

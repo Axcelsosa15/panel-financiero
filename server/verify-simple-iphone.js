@@ -113,9 +113,9 @@ assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.simple \*/, "el modo 
 ok("pestañas con aviso de scroll, toques cómodos y reduced-motion");
 
 // --- Segunda ronda: ningún toque principal bajo 40px ------------------------
-assert.match(rule(".s-logo"), /width:\s*42px/, "el logo debe poder tocarse (42px)");
+assert.match(rule(".s-logo"), /width:\s*44px/, "el logo debe poder tocarse (44px)");
 assert.match(css, /\.s-seg a,\n\.s-seg button \{[^}]*min-height:\s*42px/, "las pestañas deben poder tocarse (42px)");
-assert.match(rule(".s-conexion"), /min-height:\s*42px/, "las conexiones deben poder tocarse (42px)");
+assert.match(rule(".s-conexion"), /min-height:\s*44px/, "las conexiones deben poder tocarse (44px)");
 assert.match(rule(".s-link"), /min-height:\s*40px/, "los enlaces de acción deben poder tocarse (40px)");
 ok("logo, pestañas, conexiones y enlaces con toque cómodo");
 
@@ -126,7 +126,10 @@ ok("sin letra por debajo de 0.78rem en el modo simple");
 
 // --- Cuarta ronda: casillas y campos del marco ------------------------------
 assert.match(css, /\.simple input\[type="checkbox"\] \{[^}]*width:\s*20px/, "las casillas deben poder tocarse (20px)");
-assert.match(css, /\.simple \.s-legacy \.pw-jump \{ min-height:\s*42px/, "«Ir a panel…» debe poder tocarse (42px)");
+assert.match(css, /\.simple \.s-legacy \.pw-jump \{ min-height:\s*44px/, "«Ir a panel…» debe poder tocarse (44px)");
+assert.match(css, /\.simple \.s-legacy \.pw-actions button \{[^}]*min-height:\s*44px/, "«Personalizar layout» debe poder tocarse (44px)");
+assert.match(css, /\.s-conexiones-label \{ font-size: 0\.8rem/, "CONEXIONES debe leerse (0.8rem)");
+assert.match(css, /\.s-flows-bottom a \{ font-size: 0\.8rem/, "la barra inferior debe leerse (0.8rem)");
 assert.match(css, /conexiones-search input \{ min-height:\s*44px/, "buscar atajo debe poder tocarse (44px)");
 ok("casillas y campos del marco con tamaño de dedo");
 

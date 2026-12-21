@@ -1,0 +1,23 @@
+/* Cierre del día: toques ≥44px y letra ≥0.8rem.
+   Selectores acotados a .s-cierre para no chocar con otras rondas. */
+.s-cierre .s-eyebrow {
+  font-size: 0.8rem;
+}
+.s-cierre .s-chip {
+  min-height: 44px;
+  padding-block: 10px;
+  box-sizing: border-box;
+}
+.s-cierre .s-link-btn,
+.s-cierre .s-ghost,
+.s-cierre .s-primary {
+  min-height: 44px;
+}
+.s-cierre .s-link-btn {
+  display: inline-flex;
+  align-items: center;
+}
+.s-cierre select,
+.s-cierre textarea {
+  min-height: 44px;
+}
