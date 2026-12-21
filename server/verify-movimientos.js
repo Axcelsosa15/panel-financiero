@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { reviewGroups, pendingCount, trendTotals, payoffLabel, monthRange } from "../src/movimientosStats.js";
+import { reviewGroups, pendingCount, trendTotals, payoffLabel, monthRange, partirTendencia } from "../src/movimientosStats.js";
 
 const fakeDupes = rows => rows.length > 1 ? [[rows[0], rows[1]]] : [];
 const state = { ledger: [{ month: { id: 1, label: "Dic 2026" }, transactions: [
@@ -25,6 +25,24 @@ assert.equal(t.total.flow, -0.5);
 assert.equal(t.average.variable, 400);
 assert.equal(t.negative, 1);
 assert.deepEqual(trendTotals([]).average.flow, 0);
+
+// Tendencia compacta: meses sin datos plegados; actual y con datos siempre.
+const trendRows = [
+  { label: "Nov-2026", hasData: true },
+  { label: "Dic-2026", hasData: false },
+  { label: "Ene-2027", hasData: false },
+  { label: "Feb-2027", hasData: false },
+];
+const plegada = partirTendencia(trendRows, "Dic-2026");
+assert.deepEqual(plegada.visibles.map(r => r.label), ["Nov-2026", "Dic-2026"]);
+assert.equal(plegada.ocultos, 2);
+const desplegada = partirTendencia(trendRows, "Dic-2026", true);
+assert.equal(desplegada.visibles.length, 4);
+assert.equal(desplegada.ocultos, 0);
+// Sin mes actual en la lista y todo vacío: no se esconde nada.
+assert.equal(partirTendencia(trendRows.slice(2), "Dic-2026").visibles.length, 2);
+assert.deepEqual(partirTendencia([], "Dic-2026"), { visibles: [], ocultos: 0 });
+assert.deepEqual(partirTendencia(null, "Dic-2026"), { visibles: [], ocultos: 0 });
 
 assert.equal(payoffLabel([{ monthsToPayoff: 3 }, { monthsToPayoff: 12 }, {}], 10), 12);
 assert.equal(payoffLabel([{}], 10), "Nunca");

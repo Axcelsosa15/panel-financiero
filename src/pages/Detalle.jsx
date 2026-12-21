@@ -1,10 +1,11 @@
+import { useState } from "react";
 import { Review } from "../Review";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { api } from "../api";
 import { fecha, money, pct } from "../format";
 import { Edit, formatPayoff } from "../ui";
 import TableWorkspace from "../TableWorkspace";
-import { trendTotals, payoffLabel } from "../movimientosStats.js";
+import { trendTotals, payoffLabel, partirTendencia } from "../movimientosStats.js";
 
 const COL_TRENDS = [
   { id: 'month', label: 'Mes', width: 136, required: true, pin: 'start' },
@@ -24,6 +25,9 @@ export default function Detalle({ state, save, anchor }) {
   const flowTone = flowText.startsWith("OK") ? "traffic-ok" : flowText.startsWith("ALERTA") ? "traffic-warn" : flowText.startsWith("Justo") ? "traffic-warning" : "";
   const coverageOk = String(state.traffic.coverage || "").startsWith("OK");
   const trend = trendTotals(state.annual.rows);
+  const [mostrarVacios, setMostrarVacios] = useState(false);
+  const tendencia = partirTendencia(state.annual.rows, active, mostrarVacios);
+  const vacios = state.annual.rows.filter((row) => !row.hasData && row.label !== active).length;
   const payoff = payoffLabel(state.debts.rows, state.debts.paymentThisMonth);
   const collections = state.debts.collections;
 
@@ -123,7 +127,7 @@ export default function Detalle({ state, save, anchor }) {
         <WorkspacePanel id="trends" label="Tendencia" minSpan={6}>
       <h2>Tendencia</h2>
       <TableWorkspace id="trends" title="Tendencia mensual" columns={COL_TRENDS}>
-            {state.annual.rows.map((row) => (
+            {tendencia.visibles.map((row) => (
               <tr key={row.label} className={!row.hasData ? "trend-empty" : row.label === active ? "trend-current" : undefined}>
                 <td data-col="month">{row.label}{row.label === active && <small className="trend-tag"> actual</small>}{!row.hasData && <small className="trend-tag"> sin datos</small>}</td>
                 <td data-col="income" className="num">{money(row.ingreso)}</td>
@@ -146,6 +150,19 @@ export default function Detalle({ state, save, anchor }) {
               <td data-col="flow" className={`num ${trend.average.flow < 0 ? "warn-text" : ""}`}>{money(trend.average.flow)}</td>
             </tr>}
           </TableWorkspace>
+      {vacios > 0 && (
+        <button
+          type="button"
+          className="ghost trend-toggle"
+          aria-expanded={mostrarVacios}
+          onClick={() => setMostrarVacios((open) => !open)}
+        >
+          {mostrarVacios
+            ? "Ocultar meses sin datos"
+            : `Ver ${vacios} ${vacios === 1 ? "mes" : "meses"} sin datos`}
+          <span aria-hidden="true">{mostrarVacios ? " ▴" : " ▾"}</span>
+        </button>
+      )}
       <p className="hint">Al ritmo de pago actual terminas tus deudas en: <b>{formatPayoff(payoff)}</b>.{trend.negative > 0 && <> {trend.negative === 1 ? "1 mes cerró" : `${trend.negative} meses cerraron`} con flujo negativo.</>}</p>
         </WorkspacePanel>
       </PanelWorkspace>

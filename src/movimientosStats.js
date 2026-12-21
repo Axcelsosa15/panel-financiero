@@ -25,6 +25,17 @@ export function trendTotals(rows) {
   return { total, average, months, negative: withData.filter(r => num(r.flow) < 0).length };
 }
 
+// Tendencia compacta: los meses sin datos se pliegan tras un botón. En el
+// teléfono cada mes vacío era una tarjeta completa de $0 (~340px) y 11 meses
+// futuros enterraban el resto de Movimientos (Conciliación a ~5.700px).
+// El mes actual y los meses con datos se ven siempre.
+export function partirTendencia(rows, activeLabel, mostrarVacios = false) {
+  const all = rows || [];
+  const visibles = all.filter(r => mostrarVacios || r.hasData || r.label === activeLabel);
+  if (!visibles.length) return { visibles: all, ocultos: 0 };
+  return { visibles, ocultos: all.length - visibles.length };
+}
+
 export function payoffLabel(debts, paymentThisMonth) {
   const months = (debts || []).map(d => d.monthsToPayoff).filter(m => typeof m === "number");
   if (months.length) return Math.max(...months);
