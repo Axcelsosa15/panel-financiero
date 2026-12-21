@@ -8,6 +8,7 @@ import Senales from "./Senales";
 import { senalesPresupuesto } from "./senales.js";
 import { presupuestoPorCuenta, topesConCambios, topesGuardados } from "./topes.js";
 import TxnEditList from "./TxnEdit";
+import "./presupuesto.css";
 import {
   activeLedger,
   categoryBars,
@@ -312,7 +313,7 @@ function Presupuesto({ state, save }) {
   };
 
   return (
-    <div className="s-stack">
+    <div className="s-stack s-budget-simple">
       <Stats state={state} />
       <Senales title="Fondeo este mes" signals={senalesPresupuesto(state)} here="#/plan/presupuesto" />
       <section className="s-card" aria-labelledby="s-budget-title">
@@ -400,7 +401,7 @@ function Presupuesto({ state, save }) {
             <button type="submit" className="s-ghost" disabled={busy || !newLine.category || !newLine.amount}>Añadir</button>
           </form>
         ) : null}
-        <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas están en <a href={hrefOf("/plan/presupuesto/completo")}>Límites por semana</a>.</p>
+        <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas están en <a className="s-link" href={hrefOf("/plan/presupuesto/completo")}>Límites por semana</a>.</p>
       </section>
       {porCuenta.some((row) => row.cuentaId != null) ? (
         <section className="s-card" aria-labelledby="s-por-cuenta-title">
