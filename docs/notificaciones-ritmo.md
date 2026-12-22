@@ -21,7 +21,7 @@ decide iOS (típicamente cada 15–30 min).
 | PWA (manifest, iconos, service worker: precarga + push) | `public/` + `index.html` |
 | Activar notificaciones y generar token | Más → Notificaciones y widget |
 | Envío | Edge Function `supabase/functions/ritmo-push/` |
-| Widget | `scriptable/PanelRitmoWidget.js` |
+| Widgets | `scriptable/PanelRitmoWidget.js`, `PanelHoyWidget.js`, `PanelBloqueoWidget.js`, `PanelMetaWidget.js` |
 
 La fórmula es la misma de Hoy: queda hoy = restante del mes ÷ días que
 quedan contando hoy; semana = ritmo × 7 sin pasar del restante. Sin
@@ -37,11 +37,16 @@ quiere un ritmo solo de gasto variable, se cambia el productor.
 | `manana` | 8:00 AM local: «Hoy puedes gastar $X» | encendida |
 | `umbral-80` | el % del día cruza 80 hacia arriba | encendida |
 | `umbral-100` | el % cruza 100 | encendida |
-| `manana-baja` | 9:00 PM, si mañana baja ≥ 20 % vs hoy | apagada |
+| `manana-baja` | 9:00 PM, si mañana baja ≥ 20 % vs hoy | encendida |
 | `mes-exceso` | el restante del mes cruza a negativo | encendida |
+| `gasto-grande` | un gasto de hoy cruza el 80 % de tu día | encendida |
+| `meta-cerca` | tu meta principal cruza el 90 % | encendida |
+| `deuda-vence` | 8:00 AM, deuda que vence en 3 días | encendida |
+| `racha-7` | llegas a 7 días seguidos dentro del ritmo | encendida |
 
-- Máximo **3 notificaciones al día**; prioridad: mes-exceso > umbral-100 >
-  umbral-80 > manana-baja > manana. Lo que sobra se descarta, no se encola.
+- Máximo **3 notificaciones al día**; prioridad: mes-exceso > deuda-vence >
+  umbral-100 > gasto-grande > umbral-80 > meta-cerca > manana-baja >
+  racha-7 > manana. Lo que sobra se descarta, no se encola.
 - **Silencio 10:00 PM – 7:00 AM** locales (zona guardada en la
   suscripción); lo que caiga ahí se descarta, salvo mes-exceso, que espera
   a las 7:00 AM.
@@ -56,17 +61,25 @@ El código entra por PR y la migración se aplica sola al unir a `main`
 (integración de GitHub de Supabase; ver `supabase/README.md`). Quedan
 estos pasos manuales, en orden:
 
-### 1. Generar las llaves VAPID
+### 1. Generar las llaves VAPID (desde el panel, sin terminal)
 
-En cualquier computadora con Node:
+En el panel: **Más → Notificaciones y widget → Llaves VAPID → Generar
+llaves**. El par se genera en tu propio navegador (WebCrypto, ECDSA
+P-256, mismo formato que `npx web-push generate-vapid-keys`): el par se
+enseña junto en la misma sección, con botón para copiar cada clave, y la
+pública además se rellena sola en su campo de la tarjeta. La privada se
+enseña **una sola vez**. No se
+guarda en el aparato ni en Supabase: cópiala en ese momento y pégala solo
+como secreto en el paso 2. **La privada no va en el repo ni en chats.**
+La pública es pública por diseño y sí puede compartirse.
 
-```bash
-npx web-push generate-vapid-keys
-```
+Si ya había una clave pública puesta, la tarjeta avisa antes de generar
+otro par: las suscripciones anteriores dejan de servir y cada aparato
+debe activar las notificaciones de nuevo con la clave nueva (y los
+secretos de Supabase deben ser los del par nuevo).
 
-Salen una clave pública y una privada. **La privada no va en el repo ni
-en chats**: solo como secreto de Supabase (paso 2). La pública es pública
-por diseño y sí puede compartirse.
+Alternativa con terminal, si la prefieres: `npx web-push
+generate-vapid-keys` y pegar la pública en la tarjeta a mano.
 
 ### 2. Secretos y despliegue de la Edge Function
 
@@ -75,24 +88,35 @@ En Supabase → Edge Functions → Secrets, crear:
 - `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`: las del paso 1.
 - `VAPID_SUBJECT`: `mailto:` + tu correo.
 
-Y desplegar la función (con la CLI de Supabase, desde este repo):
+Y desplegar la función, de una de estas dos formas:
 
-```bash
-supabase functions deploy ritmo-push
-```
+- **Desde el dashboard** (sin terminal): Supabase → Edge Functions →
+  Deploy a new function → Via Editor, nombre exacto `ritmo-push`. La
+  función son dos archivos de este repo, `supabase/functions/ritmo-push/
+  index.ts` y `reglas.js` (el primero importa el segundo con
+  `./reglas.js`): súbelos/crea ambos en el editor conservando esos
+  nombres, o arrastra un zip de la carpeta `ritmo-push` al editor, y
+  pulsa Deploy. Deja la verificación de JWT **activada** (la función
+  además exige que el token sea del propio usuario o service role).
+- **Con la CLI** de Supabase, desde este repo:
+
+  ```bash
+  supabase functions deploy ritmo-push
+  ```
 
 (`SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` los inyecta la plataforma.)
 
 ### 3. Clave pública en el panel
 
-La clave pública VAPID se pega una vez en el panel: Más →
+Si generaste las llaves en la tarjeta (paso 1), la pública ya quedó
+puesta sola. Si las generaste con terminal, pégala una vez en Más →
 Notificaciones y widget → «Clave pública VAPID». Queda guardada en este
 aparato y en tu suscripción, así que tus otros aparatos la leen de ahí.
 (Opcionalmente también puede venir del build como `VITE_VAPID_PUBLIC_KEY`;
 si está, manda esa.) Sin clave, la tarjeta dice exactamente que falta y
 no pide permiso de notificaciones.
 
-### 4. Reloj para el resumen de mañana (y cierre)
+### 4. Reloj: resumen 8 AM, deuda por vencer y cierre 9 PM
 
 Los umbrales se evalúan solos al guardar (el panel avisa a la función).
 El resumen de las 8:00 AM y el aviso de cierre necesitan un reloj que
@@ -101,7 +125,10 @@ la zona horaria de cada suscripción si toca mandar algo. Con `pg_cron` +
 `pg_net` en Supabase (SQL editor), guardando la service role key en Vault:
 
 ```sql
--- Una sola vez: guardar la clave en Vault (pegar la service role key).
+-- Una sola vez: extensiones y guardar la clave en Vault.
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+-- (pegar la service role key de Settings → API; no va en el repo ni en chats)
 select vault.create_secret('<SERVICE_ROLE_KEY>', 'ritmo_push_key');
 
 select cron.schedule(
@@ -120,9 +147,13 @@ select cron.schedule(
 );
 ```
 
-Si este paso se salta, los umbrales funcionan igual y el resumen de mañana
-llega cuando abras el panel después de las 8:00 AM (la función deduplica
-por día). El aviso de cierre de las 9:00 PM sí necesita el reloj.
+Si este paso se salta, los cruces (80/100 %, gasto grande, meta cerca,
+racha, mes-exceso) funcionan igual al guardar. El resumen 8 AM, el aviso
+de deuda a 3 días y el cierre 9 PM necesitan el reloj: sin él no llegan
+con el panel cerrado. El resumen además usa el snapshot de hoy; si el
+panel no se ha abierto ni guardado hoy, ese día no hay resumen (no se
+inventan cifras de ayer). Para apagar el reloj:
+`select cron.unschedule('ritmo-reloj');`
 
 ### 5. En el iPhone: instalar y activar
 
@@ -131,28 +162,43 @@ por día). El aviso de cierre de las 9:00 PM sí necesita el reloj.
 2. Abrir el panel **desde el icono nuevo**, entrar a tu cuenta y ir a
    **Más → Notificaciones y widget → Activar notificaciones**. iOS pide el
    permiso ahí, desde ese toque.
-3. Ajustar los interruptores por regla si quieres.
+3. Tocar **Enviar prueba**: debe llegar una notificación en segundos. Si
+   no llega, revisa los secretos y el despliegue del paso 2.
+4. Ajustar los interruptores por regla si quieres.
 
-### 6. Widget de Scriptable
+### 6. Widgets de Scriptable (cuatro, mismo token)
 
 1. Instalar **Scriptable** (gratis, App Store).
 2. En el panel: Más → Notificaciones y widget → **Generar token del
    widget**. Se enseña una sola vez un bloque de configuración; copiarlo.
-3. En Scriptable: crear un script nuevo, pegar
-   `scriptable/PanelRitmoWidget.js` y pegar el bloque de configuración
-   donde el script lo indica (URL de Supabase, clave pública y token).
-   El token solo puede leer tu snapshot de ritmo; revocarlo es el botón
-   «Revocar token» en el panel.
-4. Mantener presionada la pantalla de inicio → + → Scriptable → tamaño
-   mediano (o pequeño) → mantener presionado el widget → Editar widget →
-   Script: el que creaste.
+3. En Scriptable: crear un script nuevo por widget, pegar el archivo que
+   quieras (`PanelRitmoWidget.js` mediano configurable,
+   `PanelHoyWidget.js` pequeño, `PanelBloqueoWidget.js` rectangular de
+   bloqueo, `PanelMetaWidget.js` pequeño de meta) y pegar el bloque de
+   configuración donde cada script lo indica. El token solo puede leer tu
+   snapshot (ritmo, meta principal, deuda próxima, gasto grande y racha);
+   revocarlo es el botón «Revocar token» en el panel y apaga los cuatro.
+4. Mantener presionada la pantalla de inicio → + → Scriptable → el tamaño
+   de la tabla en `scriptable/README.md` → mantener presionado el widget
+   → Editar widget → Script: el que creaste.
 
 ## Qué pasa si algo falta
 
 - **Migración sin aplicar**: el panel no se rompe; el snapshot simplemente
   no se publica y la tarjeta de Más lo dice.
 - **Función sin desplegar o sin secretos**: no llegan notificaciones; el
-  panel y el widget siguen funcionando.
+  panel y el widget siguen funcionando. Al enviar la prueba, la tarjeta
+  dice el motivo preciso: qué secreto falta (`faltan-secretos-vapid`),
+  cuál está mal formado (`vapid-invalido`: subject sin `mailto:`, clave
+  incompleta o par que no encaja) o si el servicio push rechazó la firma
+  (`envio-rechazado`, típico cuando el par de secretos no es el de la
+  suscripción: generar par nuevo, actualizar secretos y reactivar).
+  Ojo: unir un PR **no** redespliega la función en Supabase; si cambia
+  `supabase/functions/ritmo-push/`, hay que volver a desplegarla como en
+  el paso 2 (dashboard o CLI). La función responde con cabeceras CORS y
+  atiende el preflight `OPTIONS`: sin eso el navegador ejecuta el envío
+  pero no puede leer la respuesta, y el panel enseñaba un falso error
+  aunque la notificación sí llegaba.
 - **Suscripción vencida** (404/410 al enviar): la función la borra sola.
 - **Snapshot de ayer**: el widget dice «Datos de ayer. Abre el panel.» en
   vez de enseñar cifras viejas como si fueran de hoy.

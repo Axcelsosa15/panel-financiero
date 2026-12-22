@@ -6,7 +6,7 @@ import { cloudOnFor, collectGaps } from "../ayudaStats";
 import TusDatos from "../TusDatos";
 import "./ayuda.css";
 
-export default function Ayuda({ state, save }) {
+export default function Ayuda({ state, save, inFrame = false }) {
   const sync = useSyncStatus();
   const cloudOn = isClientStore && cloudOnFor(sync);
   const storageLabel = !isClientStore ? "Servidor local" : cloudOn ? "En la nube con tu cuenta" : "Solo en este navegador";
@@ -89,9 +89,9 @@ export default function Ayuda({ state, save }) {
         </label>
       </div>
       <p className="hint">
-        <a href="#/ajustes#tus-datos">También en Ajustes › Tus datos</a>, junto a la sincronización.
+        <a href={inFrame ? "#/herramientas/ajustes#ajustes-datos" : "#/ajustes#ajustes-datos"}>También en Ajustes › Datos y respaldo</a>, junto a la sincronización.
       </p>
-      <TusDatos state={state} save={save}/>
+      <TusDatos state={state} save={save} resetHref={inFrame ? "#/herramientas/ajustes#zona-de-riesgo" : "#/ajustes#zona-de-riesgo"}/>
     </main>
   );
 }

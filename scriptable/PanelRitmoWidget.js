@@ -20,6 +20,11 @@ const SUPABASE_ANON_KEY = "TU-CLAVE-PUBLICA";
 const TOKEN_WIDGET = "TU-TOKEN";
 // ===============================================
 
+// Configurable (fase 2): apaga lo que no quieras ver en el mediano.
+const MOSTRAR_SEMANA_Y_MES = true;
+const MOSTRAR_RACHA = true;
+const MOSTRAR_META = false;
+
 const URL_PANEL = "https://axcelsosa15.github.io/panel-financiero/#hoy";
 
 const dinero = (n) =>
@@ -107,7 +112,7 @@ async function crearWidget() {
   estado.font = Font.semiboldSystemFont(13);
   estado.textColor = COLORES[s.estado] || Color.white();
 
-  if (familia !== "small") {
+  if (familia !== "small" && MOSTRAR_SEMANA_Y_MES) {
     w.addSpacer(8);
     const fila = w.addStack();
     const izq = fila.addStack();
@@ -131,6 +136,14 @@ async function crearWidget() {
     }
   }
 
+  if (MOSTRAR_RACHA && s.rachaDias >= 2) {
+    const r = w.addText(`Racha: ${s.rachaDias} días en ritmo`);
+    r.font = Font.mediumSystemFont(12); r.textColor = Color.gray();
+  }
+  if (MOSTRAR_META && s.meta) {
+    const m = w.addText(`${s.meta.nombre}: ${s.meta.pct}% · faltan ${dinero(s.meta.falta)}`);
+    m.font = Font.mediumSystemFont(12); m.textColor = Color.gray();
+  }
   return w;
 }
 

@@ -104,3 +104,35 @@
 .tower.ajustes-tower .palette-swatch-blurb { font-size: .8rem; }
 .tower.ajustes-tower .token-tweak-row { min-height: 44px; }
 .tower.ajustes-tower .token-tweak-flag { font-size: .8rem; }
+
+/* Navegación local: no cambia la ruta ni el hogar. */
+.ajustes-tower .ajustes-index,
+.ajustes-tower .ajustes-data-actions,
+.ajustes-tower .ajustes-reset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.ajustes-tower .ajustes-index { margin-bottom: 12px; }
+.ajustes-tower .ajustes-index button { flex: 1 1 auto; }
+.ajustes-tower .ajustes-data,
+.ajustes-tower .ajustes-section-title,
+.ajustes-tower .ajustes-danger { scroll-margin-top: 5.5rem; }
+.ajustes-tower .ajustes-data-actions { margin-block: 12px; }
+.ajustes-tower .ajustes-data-actions .s-link { display: inline-flex; align-items: center; }
+.ajustes-tower .ajustes-section-title { margin-block: 16px 8px; }
+.ajustes-tower .ajustes-danger { margin-top: 24px; border: 1px solid var(--negative); }
+.ajustes-tower .ajustes-danger h2 { color: var(--negative); }
+.ajustes-tower .ajustes-reset-intro { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.ajustes-tower .ajustes-reset-intro > div { flex: 1 1 22rem; min-width: 0; }
+.tower.ajustes-tower .ajustes-danger-button { border: 1px solid var(--negative); color: var(--negative); background: var(--surface); font-weight: 700; white-space: normal; }
+.tower.ajustes-tower .ajustes-danger-button:disabled { opacity: .5; cursor: not-allowed; }
+.tower.ajustes-tower .ajustes-danger-button:focus-visible { outline: 2px solid var(--negative); outline-offset: 2px; }
+.ajustes-tower .ajustes-reset-confirm { display: grid; gap: 8px; margin-top: 14px; padding: 12px; border: 1px solid var(--negative); border-radius: 8px; }
+.ajustes-tower .ajustes-reset-confirm input { width: 100%; max-width: 24rem; box-sizing: border-box; font-size: 1rem; }
+@media (max-width: 640px) {
+  .ajustes-tower .ajustes-data-actions > *,
+  .ajustes-tower .ajustes-reset-actions > *,
+  .ajustes-tower .ajustes-reset-intro > button { width: 100%; }
+}

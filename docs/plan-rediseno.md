@@ -113,7 +113,7 @@ Axcel eligió la dirección «Eso y el iPhone» del Claude Doc «Arquitectura de
 - **A. Un solo orden.** Las salas del menú clásico son ahora los mismos 6 flujos (mismo id y nombre). Panorama, Próximos, Mapa financiero, Anual, Pasivos y Etapas cambian de sala para coincidir. Simulador sigue en Herramientas en el menú clásico. `server/golden-nav.js` se actualizó a mano.
 - **D. Nombres sin choque.** Hoy › Resumen → «Mi día»; Presupuesto › Presupuesto → «Límites»; Presupuesto completo → «Límites por semana». Ids y rutas no cambian.
 - **B, C, F y G** se unieron el 19 dic (PR 165, 167 y 169): buscador en todo el panel, ajustes junto a su dato, atajos en Más y enlaces «ver en…».
-- **E. Tus datos en un lugar (22 dic).** Respaldo, Descargar, Importar y Empezar de cero son una sola pieza, `src/TusDatos.jsx`, pintada en Ajustes › Tus datos (junto a la sincronización) y en Guía, que los conserva. Una sola copia de los botones que reemplazan datos y de sus confirmaciones. El atajo «Tus datos» de Más abre Ajustes.
+- **E. Tus datos en un lugar (22 dic).** Descargar Excel/JSON, Respaldos e Importar son una sola pieza, `src/TusDatos.jsx`, pintada dentro de Ajustes › Datos y respaldo (la sección que armó #213, junto a la sincronización) y en Guía, que los conserva. Empezar de cero sigue solo en Ajustes › Zona de riesgo (reinicio protegido de #213); Guía enlaza ahí. El atajo «Tus datos» de Más abre Ajustes.
 
 ## Fase 0: antes de tocar nada (sin código)
 

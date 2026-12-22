@@ -15,6 +15,10 @@ import "./tusDatos.css";
  * sitios: Ajustes › Tus datos (junto a la sincronización) y Guía (donde
  * siempre estuvo). Mismo código, mismas confirmaciones: no hay dos versiones
  * de los botones que reemplazan datos.
+ *
+ * Empezar de cero NO está aquí: vive en Ajustes › Zona de riesgo
+ * (ResetHousehold, con frase de confirmación). `resetHref` pinta el enlace a
+ * esa zona donde haga falta (Guía); en Ajustes no hace falta, está abajo.
  */
 async function downloadJson() {
   await downloadHouseholdJson();
@@ -55,7 +59,7 @@ function backupStamp(savedAt) {
   return amPm(date.toLocaleString("es", { dateStyle: "medium", timeStyle: "short", hour12: true }));
 }
 
-export default function TusDatos({ state, save }) {
+export default function TusDatos({ state, save, resetHref = "" }) {
   const fileRef = useRef(null);
   const sync = useSyncStatus();
   const cloudOn = isClientStore && cloudOnFor(sync);
@@ -141,20 +145,8 @@ export default function TusDatos({ state, save }) {
         <button type="button" className="button ghost" onClick={() => downloadJson().catch((error) => alert(error.message || "No se pudo exportar"))}>
           Descargar JSON
         </button>
-        {isClientStore ? (
-          <button
-            type="button"
-            className="button ghost"
-            onClick={() => {
-              if (!window.confirm(confirmText("reset"))) return;
-              save(() => Promise.resolve(api.resetToSeed())).then(() => {
-                refreshBackup();
-                refreshCopies();
-              }, () => {});
-            }}
-          >
-            Empezar de cero
-          </button>
+        {isClientStore && resetHref ? (
+          <a className="button ghost" href={resetHref}>Empezar de cero en Ajustes →</a>
         ) : null}
       </div>
 

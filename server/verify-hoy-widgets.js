@@ -78,7 +78,7 @@ check("sin localStorage (modo privado) sigue funcionando", () => {
 check("cada tarjeta de Mi día se puede quitar y poner", () => {
   const ids = HOY_WIDGETS.map((widget) => widget.id);
   assert.deepEqual(ids, [
-    "atencion", "mes", "movimientos", "proximo", "cierre",
+    "atencion", "cheque", "mes", "movimientos", "proximo", "cierre",
     "tope-dia", "tope-semana", "tope-mes", "otras",
   ]);
   for (const widget of HOY_WIDGETS) {
@@ -111,6 +111,7 @@ check("preferencias viejas no esconden los widgets nuevos", () => {
   assert.equal(isWidgetShown(prefs, "atencion"), false);
   assert.equal(isWidgetShown(prefs, "movimientos"), true);
   assert.equal(isWidgetShown(prefs, "proximo"), true);
+  assert.equal(isWidgetShown(prefs, "cheque"), true);
   assert.equal(isWidgetShown(prefs, "cierre"), true);
   assert.equal(isWidgetShown(prefs, "otras"), true);
 });
