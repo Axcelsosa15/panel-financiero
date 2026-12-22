@@ -52,6 +52,23 @@ const rootActualBefore=await p.evaluate(()=>localStorage.getItem("panel-financie
 await p.getByRole("group",{name:"Diseño del Panel completo"}).getByRole("button",{name:"Actual",exact:true}).click();
 assert.equal(await p.locator(".wrap.patrimonial").count(),0);assert.equal(await p.evaluate(()=>localStorage.getItem("panel-financiero-ui-prefs-v1")),rootActualBefore);
 assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),modelBefore);
+
+// Teléfono: el título del menú se lee con cada paleta y Ajustes cabe a 320 px.
+for(const full of ["patrimonial","actual"]){
+ const fono=await browser.newContext({viewport:{width:320,height:800},serviceWorkers:"block"});const q=await fono.newPage();
+ // La letra más ancha de la lista, la de CI: mide lo mismo en cualquier máquina.
+ await q.route("**/*.css",async r=>{const x=await r.fetch();await r.fulfill({response:x,body:(await x.text()).replace(/-apple-system,\s*BlinkMacSystemFont/g,'"DejaVu Sans", $&')});});
+ await q.addInitScript(({key,model,full})=>{localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full}));},{key,model,full});
+ await q.goto(base+"/ajustes");await q.locator(".palette-swatch").first().waitFor();
+ assert.ok(await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),full+": Ajustes no se sale a 320 px");
+ for(const ancho of await q.locator(".palette-swatch-bar").evaluateAll(ns=>ns.map(n=>n.offsetWidth)))assert.ok(ancho>100,full+": la muestra de colores se ve ("+ancho+" px)");
+ for(const palette of COLOR_PALETTES){
+  await q.locator(".palette-swatch").filter({hasText:palette.name}).click();
+  const [texto,fondo]=await q.evaluate(()=>[getComputedStyle(document.querySelector(".side-panel-title")).color,getComputedStyle(document.querySelector(".side-panel")).backgroundColor]);
+  assert.ok(contrastRatio(rgbHex(texto),rgbHex(fondo))>=4.5,full+" / "+palette.id+": título del menú "+texto+" sobre "+fondo);
+ }
+ await fono.close();
+}
 assert.deepEqual(errors,[]);
 console.log("PASS all preset palettes + default/custom: applied visibly, persistence/reset, contrast diagnostic, Actual isolated and model unchanged");
 }finally{await browser.close();}
