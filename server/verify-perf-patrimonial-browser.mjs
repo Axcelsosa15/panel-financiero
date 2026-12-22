@@ -120,11 +120,11 @@ async function checkMonth(hash, rowSelector, viewport, objectLimit, { save = fal
   await withPage(heavy, viewport, async (page, cdp) => {
     await page.goto(`${base}${hash}`);
     await page.locator(hash.startsWith("#/plan/")?".simple":process.env.QA_FULL_LAYOUT==="actual"?".wrap:not(.patrimonial)":".wrap.patrimonial").waitFor();
-    await page.waitForFunction(
-      ({ selector, rows }) => document.querySelectorAll(selector).length >= rows,
-      { selector: rowSelector, rows: ROWS },
-      { timeout: LIMITS.paintMs + 1500 },
-    );
+    // Las filas llegan por tandas (src/porPartes.js): se espera a la última.
+    await page.locator(rowSelector).nth(ROWS - 1).waitFor({
+      state: "attached",
+      timeout: LIMITS.paintMs + 1500,
+    });
     await page.evaluate(() => new Promise((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(resolve));
     }));

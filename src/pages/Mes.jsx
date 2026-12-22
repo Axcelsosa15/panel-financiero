@@ -2,7 +2,7 @@ import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { fechaCorta, money, cuenta } from "../format";
 import { DateEdit, Edit } from "../ui";
@@ -13,6 +13,7 @@ import TableWorkspace from "../TableWorkspace";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { anchorRecordId } from "../hashRoute.js";
+import { useFilasPorPartes } from "../porPartes.js";
 import { asDate, monthLabel, weekOf } from "../../server/finance.js";
 import "./mes.css";
 
@@ -37,6 +38,85 @@ function MarkPill({ mark }) {
   return <span className={`pill mark mark-${mark}`}>{LEDGER_MARK_LABEL[mark]}</span>;
 }
 
+/**
+ * Una fila que solo se repinta si cambió ella. `acciones` es un ref: la fila
+ * siempre llama a la versión de ahora sin que cada función nueva la repinte.
+ */
+const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected, acciones }) {
+  return (
+    <div className={section.id === "fijo" ? "txn txn-workspace fijo has-select" : "txn txn-workspace has-select"} id={"mov-"+txn.id}>
+      <label className="txn-select check">
+        <input
+          type="checkbox"
+          checked={selected}
+          aria-label={`Seleccionar ${txn.name || section.title}`}
+          onChange={() => acciones.current.toggle(txn.id)}
+        />
+      </label>
+      <TxnField field="name" label={section.name}><Edit
+        label={section.name}
+        list={listId}
+        placeholder={section.name}
+        value={txn.name}
+        onSave={async (value) => {
+          const next = String(value || "").trim();
+          if (!(await acciones.current.guard(next, section.id, txn.accountId))) {
+            throw new Error("cancelado");
+          }
+          await acciones.current.save(() => api.patchTxn(txn.id, { name: value }));
+        }}
+      /></TxnField>
+      <TxnField field="date" label="Fecha"><DateEdit label="Fecha" value={txn.date} onSave={(value) => acciones.current.save(() => api.patchTxn(txn.id, { date: value }))} /></TxnField>
+      <TxnField field="amount" label="Monto"><Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => acciones.current.save(() => api.patchTxn(txn.id, { amount: value }))} /></TxnField>
+      {section.id === "fijo" ? (
+        <label className="check txn-field-paid"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => acciones.current.save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
+      ) : null}
+      <TxnField field="account" label="Cuenta"><select
+        className="edit txn-account"
+        aria-label="Cuenta"
+        value={txn.accountId ?? ""}
+        onChange={async (event) => {
+          const accountId = event.target.value === "" ? null : Number(event.target.value);
+          if (txn.name && !(await acciones.current.guard(txn.name, section.id, accountId))) {
+            event.target.value = txn.accountId ?? "";
+            return;
+          }
+          acciones.current.save(() => api.patchTxn(txn.id, { accountId }));
+        }}
+      >
+        <option value="">Sin cuenta</option>
+        {accounts.map((account) => (
+          <option key={account.id} value={account.id}>
+            {account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}
+          </option>
+        ))}
+      </select></TxnField>
+      <TxnField field="notes" label="Notas"><Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => acciones.current.save(() => api.patchTxn(txn.id, { notes: value }))} /></TxnField>
+      <TxnField field="method" label="Método"><Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => acciones.current.save(() => api.patchTxn(txn.id, { method: value }))} /></TxnField>
+      <div className="txn-workspace-actions"><MarkPill mark={txn.ledgerMark} />
+      {txn.control ? (
+        <span className={txn.control.startsWith("Semana") ? "pill ok" : "pill warn"}>
+          {txn.control}
+        </span>
+      ) : null}
+      {txn.control?.startsWith("Va en Semana") ? (
+        <button className="ghost txn-action" type="button" onClick={() => acciones.current.save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}>Mover</button>
+      ) : null}
+      <button
+        className="danger txn-action"
+        type="button"
+        onClick={() => {
+          if (window.confirm("¿Quitar este movimiento?")) acciones.current.save(() => api.deleteTxn(txn.id));
+        }}
+      >
+        Quitar
+      </button></div>
+    </div>
+  );
+});
+
+const SIN_CUENTAS = [];
+
 export default function Mes({ state, save, route }) {
   const { current, ledger } = resolveMonth(state, route);
   const todayParts = String(state.today || "").split("-").map(Number);
@@ -47,11 +127,15 @@ export default function Mes({ state, save, route }) {
   const [sectionId, setSectionId] = useState("all");
   const [selected, setSelected] = useState(() => clearSelection());
 
-  const accounts = state.accounts?.rows || [];
+  const accounts = state.accounts?.rows || SIN_CUENTAS;
+  const acciones = useRef({});
+  let quedan = useFilasPorPartes(current?.id ?? null);
+  // Escribir va primero; la lista filtrada lo sigue en cuanto puede.
+  const busca = useDeferredValue(query);
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
   const visible = useMemo(
-    () => filterTxns(allTxns, { query, sectionId }),
-    [allTxns, query, sectionId],
+    () => filterTxns(allTxns, { query: busca, sectionId }),
+    [allTxns, busca, sectionId],
   );
   useEffect(() => {
     const openFromHash = () => {
@@ -89,6 +173,13 @@ export default function Mes({ state, save, route }) {
       manualPayments: state.manualPayments,
     });
   }
+
+  acciones.current = { save, guard: guardLedgerName, toggle: (id) => setSelected((prev) => toggleId(prev, id)) };
+  const primeras = (rows) => {
+    const ahora = rows.slice(0, quedan);
+    quedan -= ahora.length;
+    return ahora;
+  };
 
   const newLabel = history ? `Hist ${monthLabel(Number(year), Number(month))}` : monthLabel(Number(year), Number(month));
   const existingMonth = [...(state.months?.plan || []), ...(state.months?.history || [])].find((item) => item.label === newLabel);
@@ -150,7 +241,7 @@ export default function Mes({ state, save, route }) {
   }
 
   const methods = state.categories.filter((category) => category.group === "metodo").map((category) => category.name);
-  const filtering = Boolean(query.trim()) || sectionId !== "all";
+  const filtering = Boolean(busca.trim()) || sectionId !== "all";
 
   async function bulkDelete() {
     if (!selectedVisible.length) return;
@@ -338,75 +429,16 @@ export default function Mes({ state, save, route }) {
                   return (
                     <div className="block" key={section.id}>
                       <h4>{section.title}</h4>
-                      {rows.map((txn) => (
-                        <div className={section.id === "fijo" ? "txn txn-workspace fijo has-select" : "txn txn-workspace has-select"} key={txn.id} id={"mov-"+txn.id}>
-                          <label className="txn-select check">
-                            <input
-                              type="checkbox"
-                              checked={selected.has(txn.id)}
-                              aria-label={`Seleccionar ${txn.name || section.title}`}
-                              onChange={() => setSelected((prev) => toggleId(prev, txn.id))}
-                            />
-                          </label>
-                          <TxnField field="name" label={section.name}><Edit
-                            label={section.name}
-                            list={listId}
-                            placeholder={section.name}
-                            value={txn.name}
-                            onSave={async (value) => {
-                              const next = String(value || "").trim();
-                              if (!(await guardLedgerName(next, section.id, txn.accountId))) {
-                                throw new Error("cancelado");
-                              }
-                              await save(() => api.patchTxn(txn.id, { name: value }));
-                            }}
-                          /></TxnField>
-                          <TxnField field="date" label="Fecha"><DateEdit label="Fecha" value={txn.date} onSave={(value) => save(() => api.patchTxn(txn.id, { date: value }))} /></TxnField>
-                          <TxnField field="amount" label="Monto"><Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} /></TxnField>
-                          {section.id === "fijo" ? (
-                            <label className="check txn-field-paid"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
-                          ) : null}
-                          <TxnField field="account" label="Cuenta"><select
-                            className="edit txn-account"
-                            aria-label="Cuenta"
-                            value={txn.accountId ?? ""}
-                            onChange={async (event) => {
-                              const accountId = event.target.value === "" ? null : Number(event.target.value);
-                              if (txn.name && !(await guardLedgerName(txn.name, section.id, accountId))) {
-                                event.target.value = txn.accountId ?? "";
-                                return;
-                              }
-                              save(() => api.patchTxn(txn.id, { accountId }));
-                            }}
-                          >
-                            <option value="">Sin cuenta</option>
-                            {accounts.map((account) => (
-                              <option key={account.id} value={account.id}>
-                                {account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}
-                              </option>
-                            ))}
-                          </select></TxnField>
-                          <TxnField field="notes" label="Notas"><Edit label="Notas" placeholder="Notas" value={txn.notes} onSave={(value) => save(() => api.patchTxn(txn.id, { notes: value }))} /></TxnField>
-                          <TxnField field="method" label="Método"><Edit label="Método de pago" list="pay-methods" placeholder="Método" value={txn.method} onSave={(value) => save(() => api.patchTxn(txn.id, { method: value }))} /></TxnField>
-                          <div className="txn-workspace-actions"><MarkPill mark={txn.ledgerMark} />
-                          {txn.control ? (
-                            <span className={txn.control.startsWith("Semana") ? "pill ok" : "pill warn"}>
-                              {txn.control}
-                            </span>
-                          ) : null}
-                          {txn.control?.startsWith("Va en Semana") ? (
-                            <button className="ghost txn-action" type="button" onClick={() => save(() => api.patchTxn(txn.id, { week: Number(txn.control.slice(-1)) }))}>Mover</button>
-                          ) : null}
-                          <button
-                            className="danger txn-action"
-                            type="button"
-                            onClick={() => {
-                              if (window.confirm("¿Quitar este movimiento?")) save(() => api.deleteTxn(txn.id));
-                            }}
-                          >
-                            Quitar
-                          </button></div>
-                        </div>
+                      {primeras(rows).map((txn) => (
+                        <FilaMes
+                          key={txn.id}
+                          txn={txn}
+                          section={section}
+                          listId={listId}
+                          accounts={accounts}
+                          selected={selected.has(txn.id)}
+                          acciones={acciones}
+                        />
                       ))}
                       {!filtering ? (
                         <button
@@ -425,7 +457,7 @@ export default function Mes({ state, save, route }) {
                   <div className="block" key="transferencia">
                     <h4>Transferencias</h4>
                     <p className="hint">No suman al flujo neto · solo mueven saldos</p>
-                    {weekTransfers.map((txn) => (
+                    {primeras(weekTransfers).map((txn) => (
                       <div className="txn txn-workspace txn-transfer has-select" key={txn.id} id={"mov-"+txn.id}>
                         <label className="txn-select check">
                           <input

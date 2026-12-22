@@ -55,6 +55,7 @@ import Equity from "./pages/Equity";
 import Balance from "./pages/Balance";
 import Etapas from "./pages/Etapas";
 import Avisos from "./Avisos.jsx";
+import { tomarScrollRecarga } from "./scrollRecarga.js";
 import SimpleApp from "./simple/SimpleApp";
 import { isSimpleRoute, renamedPath, simpleRoute } from "./simple/routes.js";
 import { sessionTrail } from "./simple/navMemory.js";
@@ -227,7 +228,8 @@ export default function App() {
   // Al volver atrás, la página vuelve a donde la dejaste (cuando ya hay datos que pintar).
   useEffect(() => {
     if (anchor) return undefined;
-    const saved = sessionTrail.cameBack() ? sessionTrail.scrollOf(route) : null;
+    const recarga = state ? tomarScrollRecarga() : null;
+    const saved = recarga ?? (sessionTrail.cameBack() ? sessionTrail.scrollOf(route) : null);
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     if (!saved || !state) return undefined;
     let timer = 0;
