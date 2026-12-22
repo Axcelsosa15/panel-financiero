@@ -18,7 +18,7 @@ for (const atajo of ATAJOS) {
 }
 assert.equal(ATAJOS.find((a) => a.id === "liquidez").path, "/patrimonio/mapa-financiero");
 assert.equal(ATAJOS.find((a) => a.id === "fondo").path, "/metas/resumen");
-assert.equal(ATAJOS.find((a) => a.id === "datos").path, "/herramientas/guia");
+assert.equal(ATAJOS.find((a) => a.id === "datos").path, "/herramientas/ajustes");
 ok("los 3 atajos abren su pantalla de siempre dentro del marco");
 
 const mas = readFileSync(new URL("../src/simple/Mas.jsx", import.meta.url), "utf8");
