@@ -589,17 +589,22 @@ function paymentStatus(balance, minPayment, paidInDueMonth, hasDue) {
   return "Pendiente";
 }
 
-function budgetStatus(amount, spent) {
+/** Comparar en centavos: 0.10 + 0.20 suma 0.30000000000000004 en JavaScript. */
+function centsOf(value) {
+  return Math.round(Number(value) * 100);
+}
+
+export function budgetStatus(amount, spent) {
   if (isBlank(amount) || Number(amount) === 0) return "";
-  if (spent > amount) return "⚠ Te pasaste";
-  if (spent >= 0.9 * amount) return "Cuidado";
+  if (centsOf(spent) > centsOf(amount)) return "⚠ Te pasaste";
+  if (centsOf(spent) >= Math.round(0.9 * centsOf(amount))) return "Cuidado";
   return "OK";
 }
 
-function incomeStatus(amount, actual) {
+export function incomeStatus(amount, actual) {
   if (isBlank(amount) || Number(amount) === 0) return "";
-  if (actual >= Number(amount)) return "OK";
-  if (actual >= 0.9 * Number(amount)) return "Casi";
+  if (centsOf(actual) >= centsOf(amount)) return "OK";
+  if (centsOf(actual) >= Math.round(0.9 * centsOf(amount))) return "Casi";
   return "Falta";
 }
 
