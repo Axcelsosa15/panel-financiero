@@ -57,15 +57,16 @@ const routes = [...new Map([
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 await mkdir("qa-screenshots", { recursive: true });
 
-async function open(width, height, fixtureModel = model) {
+async function open(width, height, fixtureModel = model, layoutVersion = null) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: "reduce" });
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  await page.addInitScript(({ key, model }) => {
+  await page.addInitScript(({ key, model, layoutVersion }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
-  }, { key, model: fixtureModel });
+    if (layoutVersion && !localStorage.getItem("panel-financiero-layout-version")) localStorage.setItem("panel-financiero-layout-version", layoutVersion);
+  }, { key, model: fixtureModel, layoutVersion });
   return { context, page, errors };
 }
 
@@ -89,6 +90,25 @@ try {
   await p.goto(`${base}/`);
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   assert.equal(await p.locator(".side-nav").count(), 0, "el modo simple no lleva el menú lateral");
+  // El cambio no invade la interfaz de usuarios existentes. Sin preferencia
+  // se conserva el marco actual; el selector y recarga nunca alteran el hogar.
+  assert.equal(await p.locator(".simple.s-v3-layout").count(), 0, "Actual es el diseño por defecto");
+  assert.equal(await p.locator(".s-v3-paycheck").count(), 0);
+  const beforeLayout = await p.evaluate(k => localStorage.getItem(k), key);
+  await p.goto(base + "/herramientas/ajustes");
+  const picker = p.getByRole("group", { name:"Versión del diseño" });
+  await picker.getByRole("button", { name:"V3 compacta", exact:true }).click();
+  await p.locator(".simple.s-v3-compact").waitFor();
+  await p.reload();
+  await p.locator(".simple.s-v3-compact").waitFor();
+  assert.equal(await p.evaluate(k => localStorage.getItem(k), key), beforeLayout, "elegir diseño no escribe el hogar");
+  await picker.getByRole("button", { name:"Actual", exact:true }).click();
+  await p.reload();
+  await p.locator(".simple:not(.s-v3-layout)").waitFor();
+  assert.equal(await p.evaluate(k => localStorage.getItem(k), key), beforeLayout, "volver a Actual conserva el hogar");
+  await picker.getByRole("button", { name:"V3 compacta", exact:true }).click();
+  await p.goto(base + "/hoy");
+  await p.locator(".simple.s-v3-compact").waitFor();
   for (const [route, title] of routes) {
     await p.goto(`${base}${route}`);
     await p.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
@@ -105,7 +125,7 @@ try {
   await p.locator(".s-v3-paycheck a").waitFor();
   assert.equal(await p.locator(".s-v3-paycheck .s-hero-number").count(), 0, "sin escenario no inventa dinero");
   const beforeDensity = await p.evaluate(k => localStorage.getItem(k), key);
-  assert.ok(await p.locator(".simple.s-v3-compact").count(), "la versión aprobada abre compacta");
+  assert.ok(await p.locator(".simple.s-v3-compact").count(), "la versión V3 elegida abre compacta");
   await p.getByRole("button", { name: "Densidad: vista original" }).click();
   assert.ok(await p.locator(".simple.s-v3-original").count(), "se puede comparar con la densidad original");
   await p.getByRole("button", { name: "Densidad: vista compacta" }).click();
@@ -474,7 +494,7 @@ try {
   assert.deepEqual(desktop.errors, []);
   await desktop.context.close();
 
-  const mobile = await open(390, 844);
+  const mobile = await open(390, 844, model, "v3");
   const m = mobile.page;
   for (const [route, title] of routes) {
     await m.goto(`${base}${route}`);
@@ -569,7 +589,7 @@ try {
   const withScenario = structuredClone(model);
   withScenario.accounts.push({ id: 101, name: "Banco QA", kind: "banco", openingBalance: 700, sortOrder: 1 });
   withScenario.settings.paycheck = { net: 500, essentials: 100, weekly: 150, floor: 50, hourlyNet: 0 };
-  const peek = await open(1440, 900, withScenario);
+  const peek = await open(1440, 900, withScenario, "v3");
   await peek.page.goto(base + "/hoy");
   const summary = peek.page.locator(".s-v3-paycheck");
   await summary.locator(".s-hero-number").waitFor();

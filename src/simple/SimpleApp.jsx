@@ -34,10 +34,10 @@ function DeudasPage({ state, save }) {
 }
 
 /** Hoy reparte sus pestañas nuevas aquí para no crecer Hoy.jsx. */
-function HoyPage({ tab, state, save, onQuickAdd }) {
+function HoyPage({ tab, state, save, onQuickAdd, layoutV3 }) {
   if (tab === "patrones") return <Patrones state={state} />;
   if (tab === "retos") return <Retos state={state} save={save} />;
-  return <Hoy tab={tab} state={state} save={save} onQuickAdd={onQuickAdd} />;
+  return <Hoy tab={tab} state={state} save={save} onQuickAdd={onQuickAdd} layoutV3={layoutV3} />;
 }
 
 const PAGES = { hoy: HoyPage, plan: Organizar, deudas: DeudasPage, metas: Futuro };
@@ -85,6 +85,8 @@ export default function SimpleApp({
   const syncText = syncLabel(sync);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetDirection, setSheetDirection] = useState("variable");
+  const [layoutV3, setLayoutV3] = useState(() => { try { return localStorage.getItem("panel-financiero-layout-version") === "v3"; } catch { return false; } });
+  function selectLayout(version) { const next = version === "v3"; setLayoutV3(next); try { localStorage.setItem("panel-financiero-layout-version", next ? "v3" : "actual"); } catch {} }
   const [compact, setCompact] = useState(() => { try { return localStorage.getItem("panel-financiero-simple-density") !== "original"; } catch { return true; } });
   function toggleDensity() {
     setCompact(value => { const next = !value; try { localStorage.setItem("panel-financiero-simple-density", next ? "compact" : "original"); } catch {} return next; });
@@ -233,33 +235,33 @@ export default function SimpleApp({
       </div>
     );
   } else if (current?.tab?.id === "rutina") body = <Rutina />;
-  else if (Page) body = <Page tab={current.tab.id} state={state} save={save} onQuickAdd={openQuick} />;
+  else if (Page) body = <Page tab={current.tab.id} state={state} save={save} onQuickAdd={openQuick} layoutV3={layoutV3} />;
 
   return (
-    <div className={`simple ${compact ? "s-v3-compact" : "s-v3-original"}`} ref={frameRef} onClick={keepInFrame}>
+    <div className={`simple${layoutV3 ? ` s-v3-layout ${compact ? "s-v3-compact" : "s-v3-original"}` : ""}`} ref={frameRef} onClick={keepInFrame}>
       <header className="s-top">
         <div className="s-top-inner">
           <a className="s-logo" href={hrefOf("/hoy")} aria-label="Inicio: Hoy">P.</a>
-          <span className="s-v3-brand-copy" aria-hidden="true"><strong>Tu dinero, en orden</strong><small>Flujo personal · Vista semanal</small></span>
+          {layoutV3 ? <span className="s-v3-brand-copy" aria-hidden="true"><strong>Tu dinero, en orden</strong><small>Flujo personal · Vista semanal</small></span> : null}
           <nav className="s-flows s-flows-top" aria-label="Flujos">
-            <div className="s-v3-rail-brand" aria-hidden="true"><span className="s-v3-mark">P.</span><div><strong>P. Finance</strong><small>Control semanal</small></div></div>
-            <span className="s-v3-rail-caption" aria-hidden="true">Panel</span>
+            {layoutV3 ? <><div className="s-v3-rail-brand" aria-hidden="true"><span className="s-v3-mark">P.</span><div><strong>P. Finance</strong><small>Control semanal</small></div></div>
+            <span className="s-v3-rail-caption" aria-hidden="true">Panel</span></> : null}
             {FLOWS.map((item) => (
               <a
                 key={item.id}
                 href={hrefOf(sessionTabs.pathFor(item, flow?.id || null))}
                 aria-current={flow?.id === item.id ? "page" : undefined}
               >
-                <FlowGlyph id={item.id} />
+                {layoutV3 ? <FlowGlyph id={item.id} /> : null}
                 <span>{item.label}</span>
               </a>
             ))}
-            <a href={hrefOf("/mas")} aria-current={onMas ? "page" : undefined}><FlowGlyph id="mas" /><span>Más</span></a>
+            <a href={hrefOf("/mas")} aria-current={onMas ? "page" : undefined}>{layoutV3 ? <FlowGlyph id="mas" /> : null}<span>Más</span></a>
           </nav>
           {state ? (
             <DayClock today={state.today} switching={Boolean(day?.switching)} onMidnight={day?.check} variant="simple" />
           ) : null}
-          <button type="button" className="s-v3-density" aria-pressed={compact} aria-label={compact ? "Densidad: vista original" : "Densidad: vista compacta"} onClick={toggleDensity}>{compact ? "Compacta" : "Original"}<span aria-hidden="true">⌄</span></button>
+          {layoutV3 ? <button type="button" className="s-v3-density" aria-pressed={compact} aria-label={compact ? "Densidad: vista original" : "Densidad: vista compacta"} onClick={toggleDensity}>{compact ? "Compacta" : "Original"}<span aria-hidden="true">⌄</span></button> : null}
           <button type="button" className="s-icon s-search-btn" onClick={() => setSearchOpen(true)} aria-label="Buscar en el panel" title="Buscar (Ctrl+K)">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
           </button>
@@ -334,6 +336,16 @@ export default function SimpleApp({
           </p>
         ) : null}
 
+        {current?.tab?.id === "ajustes" ? (
+          <section className="s-card s-layout-picker" aria-labelledby="s-layout-picker-title">
+            <div><p className="s-eyebrow">Apariencia</p><h2 id="s-layout-picker-title">Versión del diseño</h2></div>
+            <div className="s-seg" role="group" aria-label="Versión del diseño">
+              <button type="button" aria-pressed={!layoutV3} className={!layoutV3?"is-on":""} onClick={()=>selectLayout("actual")}>Actual</button>
+              <button type="button" aria-pressed={layoutV3} className={layoutV3?"is-on":""} onClick={()=>selectLayout("v3")}>V3 compacta</button>
+            </div>
+            <p className="s-hint">El diseño es una preferencia de este dispositivo. Tus datos, funciones y rutas siguen siendo los mismos. Puedes volver al diseño Actual en cualquier momento.</p>
+          </section>
+        ) : null}
         {state || onMas ? (
           <div className={`s-view is-${motion.current.dir}`} key={pageKey}>
             {body}
@@ -380,13 +392,13 @@ export default function SimpleApp({
             aria-current={flow?.id === item.id ? "page" : undefined}
           >
             <span className="s-flow-dot" aria-hidden="true" />
-            <FlowGlyph id={item.id} />
+            {layoutV3 ? <FlowGlyph id={item.id} /> : null}
             <span className="s-flow-label">{item.label}</span>
           </a>
         ))}
         <a href={hrefOf("/mas")} aria-current={onMas || IN_MAS.includes(flow?.id) ? "page" : undefined}>
           <span className="s-flow-dot" aria-hidden="true" />
-          <FlowGlyph id="mas" />
+          {layoutV3 ? <FlowGlyph id="mas" /> : null}
           <span className="s-flow-label">Más</span>
         </a>
         <button type="button" className="s-bottom-add" onClick={() => openQuick()} disabled={!state} aria-label="Gasto rápido">

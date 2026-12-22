@@ -34,7 +34,6 @@ import {
 } from "./hoyResumen.js";
 import {
   HOY_WIDGETS,
-  hiddenHoyWidgetsCount,
   isWidgetShown,
   loadHoyWidgets,
   resetHoyWidgets,
@@ -63,7 +62,7 @@ const MOODS = [
 
 const MOOD_LABEL = { planeado: "Planeado", impulsivo: "Impulsivo", ambos: "Ambos" };
 
-export default function Hoy({ tab, state, save, onQuickAdd }) {
+export default function Hoy({ tab, state, save, onQuickAdd, layoutV3 = false }) {
   if (tab === "anotar") {
     return (
       <section className="s-card s-narrow">
@@ -72,10 +71,10 @@ export default function Hoy({ tab, state, save, onQuickAdd }) {
     );
   }
   if (tab === "cierre") return <Cierre state={state} save={save} />;
-  return <Resumen state={state} save={save} onQuickAdd={onQuickAdd} />;
+  return <Resumen state={state} save={save} onQuickAdd={onQuickAdd} layoutV3={layoutV3} />;
 }
 
-function Resumen({ state, save, onQuickAdd }) {
+function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const summary = simpleSummary(state);
   const moves = todayTxns(state);
   const pending = pendingTxns(state);
@@ -87,7 +86,7 @@ function Resumen({ state, save, onQuickAdd }) {
   const [periodoMov, setPeriodoMov] = useState("hoy");
   const [widgets, setWidgets] = useState(() => loadHoyWidgets());
   const shown = (id) => isWidgetShown(widgets, id);
-  const paycheck = usePaycheckPeek(state, shown("cheque"));
+  const paycheck = usePaycheckPeek(state, layoutV3 && shown("cheque"));
   const [showBalance, setShowBalance] = useState(true);
   const topes = topesHoy(state);
   // Los topes con datos van en su tarjeta de siempre; los vacíos se juntan en
@@ -96,10 +95,11 @@ function Resumen({ state, save, onQuickAdd }) {
   const periodos = ["dia", "semana", "mes"].filter((periodo) => shown(`tope-${periodo}`));
   const topesPartidos = partirTopes(periodos, new Set(periodos.filter((periodo) => topesDe(topes, periodo).length)));
   const hoyTotal = resumenMovimientosHoy(moves);
-  const displayedMoves = periodoMov === "hoy" ? moves : movimientosPeriodo(state, periodoMov);
+  const activePeriod = layoutV3 ? periodoMov : "hoy";
+  const displayedMoves = activePeriod === "hoy" ? moves : movimientosPeriodo(state, activePeriod);
   const displayedTotal = resumenMovimientosHoy(displayedMoves);
   const movimientos = partirMovimientosHoy(displayedMoves, movimientosAbiertos);
-  const movesLabel = periodoMov === "hoy" ? "Movimientos de hoy" : periodoMov === "semana" ? "Movimientos de los últimos 7 días" : "Movimientos del mes";
+  const movesLabel = activePeriod === "hoy" ? "Movimientos de hoy" : activePeriod === "semana" ? "Movimientos de los últimos 7 días" : "Movimientos del mes";
   const contextoMesHoy = contextoMes(summary, state.today, state.activeMonth);
   const contexto = textoContextoMes(contextoMesHoy);
   // Presupuesto por día y por semana: el ritmo para llegar a fin de mes con
@@ -131,96 +131,9 @@ function Resumen({ state, save, onQuickAdd }) {
     }
   };
 
-  return (
-    <div className="s-stack s-hoy-resumen">
-      {/* Orden de un vistazo: lo que pide atención, cuánto queda, lo de hoy,
-          lo que viene y el detalle por categoría. Editar widgets, al final:
-          es una preferencia, no un dato. */}
-      <RecordatorioRespaldo state={state} />
-      {shown("atencion") ? (
-        <Senales title="Necesita atención" signals={senales} here="#/hoy" solo="alertas" />
-      ) : null}
-
-      <div className={`s-v3-dashboard${paycheck?.plan && !paycheck.plan.error ? "" : " is-unconfigured"}`}>
-        <div className="s-v3-home-main">
-          {paycheck ? <PaycheckPeek data={paycheck} showBalance={showBalance} onToggleBalance={()=>setShowBalance(value=>!value)} /> : null}
-          <nav className="s-v3-quick-actions" aria-label="Acciones rápidas de Hoy">
-            <button type="button" className="s-v3-quick-primary" onClick={()=>onQuickAdd("variable")}><span aria-hidden="true">+</span><strong>Anotar gasto</strong></button>
-            <button type="button" onClick={()=>onQuickAdd("ingreso")}><span aria-hidden="true"><NavIcon href="/cheque" fallback="" /></span><strong>Registrar ingreso</strong></button>
-            <a href={hrefOf("/plan/pasivos")}><span aria-hidden="true"><NavIcon href="/deudas" fallback="" /></span><strong>Ver deudas</strong></a>
-          </nav>
-      {shown("movimientos") ? (
-      <section className="s-card s-widget s-widget-movimientos" aria-labelledby="s-today-title">
-        <header className="s-card-head s-hoy-moves-head">
-          <h2 id="s-today-title">{movesLabel}</h2>
-          <div className="s-hoy-moves-actions">
-            {pending.length ? (
-              <a className="s-badge is-warn" href={hrefOf("/plan/pendientes")}>
-                {pending.length} sin categoría
-              </a>
-            ) : null}
-            {displayedMoves.length ? (
-              <a className="s-ghost s-hoy-anotar" href={hrefOf("/hoy/anotar")}>+ Anotar</a>
-            ) : null}
-          </div>
-        </header>
-        <div className="s-seg s-v3-periods" role="group" aria-label="Período de movimientos">{[["hoy","Hoy"],["semana","Semana"],["mes","Mes"]].map(([id,label])=><button type="button" key={id} aria-pressed={periodoMov===id} className={periodoMov===id?"is-on":""} onClick={()=>{setPeriodoMov(id);setMovimientosAbiertos(false);}}>{label}</button>)}</div>
-        <dl className="s-v3-move-kpis" aria-label={`Totales: ${movesLabel}`}>
-          <div><dt>Entradas</dt><dd className="s-amount-in">{money(displayedTotal.entro)}</dd></div>
-          <div><dt>Salidas</dt><dd>{money(displayedTotal.salio)}</dd></div>
-          <div><dt>Neto</dt><dd>{money(displayedTotal.entro - displayedTotal.salio)}</dd></div>
-        </dl>
-        {displayedMoves.length ? (
-          <p className="s-muted s-hoy-moves-total">
-            {displayedTotal.count} {displayedTotal.count === 1 ? "movimiento" : "movimientos"}
-            {displayedTotal.salio > 0 ? ` · salieron ${money(displayedTotal.salio)}` : ""}
-            {displayedTotal.entro > 0 ? ` · entró ${money(displayedTotal.entro)}` : ""}
-          </p>
-        ) : null}
-        {periodoMov === "hoy" && estadoHoy && ritmo.porDia > 0 ? (
-          <div className={`s-bar is-thin s-hoy-progreso is-${estadoHoy.nivel}`} role="img" aria-label={`Hoy llevas ${estadoHoy.pct}% de tu presupuesto del día`}>
-            <span style={{ width: `${Math.min(100, estadoHoy.pct)}%` }} />
-          </div>
-        ) : null}
-        {displayedMoves.length ? (
-          <>
-            <TxnEditList state={state} save={save} rows={movimientos.visibles} month={activeLedger(state)?.month} label={movesLabel} showDate={periodoMov !== "hoy"} colorCategoria={colorCategoria} />
-            {movimientos.ocultos || movimientosAbiertos ? (
-              <button
-                type="button"
-                className="s-hoy-moves-toggle"
-                aria-expanded={movimientosAbiertos}
-                onClick={() => setMovimientosAbiertos((value) => !value)}
-              >
-                {movimientosAbiertos
-                  ? "Ver menos"
-                  : `Ver ${movimientos.ocultos} más${movimientos.salioOcultos > 0 ? ` · salieron ${money(movimientos.salioOcultos)}` : ""}${movimientos.entroOcultos > 0 ? ` · entró ${money(movimientos.entroOcultos)}` : ""}`}
-                <span aria-hidden="true">{movimientosAbiertos ? " ▴" : " ▾"}</span>
-              </button>
-            ) : null}
-          </>
-        ) : (
-          <div className="s-hoy-vacio">
-            <p>{periodoMov==="hoy"?"Aún no anotas nada hoy.":"No hay movimientos registrados en este período."}</p>
-            <p className="s-muted">Anota un movimiento y aquí verás el total del período.</p>
-            <a className="s-primary s-hoy-cta" href={hrefOf("/hoy/anotar")}>Anotar un gasto</a>
-          </div>
-        )}
-        <p className="s-actions-inline">
-          <a className="s-link" href={hrefOf("/plan/movimientos")}>Todos tus movimientos →</a>
-        </p>
-      </section>
-      ) : null}
-
-
-        </div>
-        <div className="s-v3-home-side">
-          {paycheck ? <PaycheckDetails data={paycheck} showBalance={showBalance} /> : null}
-        </div>
-      </div>
-      <div className="s-v3-extra-grid">
-          <div className="s-v3-monthly" hidden={!shown("mes")}>
-      {!shown("mes") ? null : summary.hasMonth && summary.budget <= 0 ? (
+  // Both visual versions render the same existing editable cards.
+  const monthlyCard = (<>
+{!shown("mes") ? null : summary.hasMonth && summary.budget <= 0 ? (
         <section className="s-card" aria-labelledby="s-left-title">
           <p className="s-eyebrow" id="s-left-title">Te queda este mes</p>
           <p>
@@ -281,10 +194,75 @@ function Resumen({ state, save, onQuickAdd }) {
           </div>
         </section>
       )}
-
-
+  </>);
+  const movementCard = (<>
+{shown("movimientos") ? (
+      <section className="s-card s-widget s-widget-movimientos" aria-labelledby="s-today-title">
+        <header className="s-card-head s-hoy-moves-head">
+          <h2 id="s-today-title">{movesLabel}</h2>
+          <div className="s-hoy-moves-actions">
+            {pending.length ? (
+              <a className="s-badge is-warn" href={hrefOf("/plan/pendientes")}>
+                {pending.length} sin categoría
+              </a>
+            ) : null}
+            {displayedMoves.length ? (
+              <a className="s-ghost s-hoy-anotar" href={hrefOf("/hoy/anotar")}>+ Anotar</a>
+            ) : null}
           </div>
-      {shown("proximo") || shown("cierre") ? (
+        </header>
+        {layoutV3 ? <>
+<div className="s-seg s-v3-periods" role="group" aria-label="Período de movimientos">{[["hoy","Hoy"],["semana","Semana"],["mes","Mes"]].map(([id,label])=><button type="button" key={id} aria-pressed={periodoMov===id} className={periodoMov===id?"is-on":""} onClick={()=>{setPeriodoMov(id);setMovimientosAbiertos(false);}}>{label}</button>)}</div>
+        <dl className="s-v3-move-kpis" aria-label={`Totales: ${movesLabel}`}>
+          <div><dt>Entradas</dt><dd className="s-amount-in">{money(displayedTotal.entro)}</dd></div>
+          <div><dt>Salidas</dt><dd>{money(displayedTotal.salio)}</dd></div>
+          <div><dt>Neto</dt><dd>{money(displayedTotal.entro - displayedTotal.salio)}</dd></div>
+        </dl>
+        </> : null}
+        {displayedMoves.length ? (
+          <p className="s-muted s-hoy-moves-total">
+            {displayedTotal.count} {displayedTotal.count === 1 ? "movimiento" : "movimientos"}
+            {displayedTotal.salio > 0 ? ` · salieron ${money(displayedTotal.salio)}` : ""}
+            {displayedTotal.entro > 0 ? ` · entró ${money(displayedTotal.entro)}` : ""}
+          </p>
+        ) : null}
+        {activePeriod === "hoy" && estadoHoy && ritmo.porDia > 0 ? (
+          <div className={`s-bar is-thin s-hoy-progreso is-${estadoHoy.nivel}`} role="img" aria-label={`Hoy llevas ${estadoHoy.pct}% de tu presupuesto del día`}>
+            <span style={{ width: `${Math.min(100, estadoHoy.pct)}%` }} />
+          </div>
+        ) : null}
+        {displayedMoves.length ? (
+          <>
+            <TxnEditList state={state} save={save} rows={movimientos.visibles} month={activeLedger(state)?.month} label={movesLabel} showDate={activePeriod !== "hoy"} colorCategoria={colorCategoria} />
+            {movimientos.ocultos || movimientosAbiertos ? (
+              <button
+                type="button"
+                className="s-hoy-moves-toggle"
+                aria-expanded={movimientosAbiertos}
+                onClick={() => setMovimientosAbiertos((value) => !value)}
+              >
+                {movimientosAbiertos
+                  ? "Ver menos"
+                  : `Ver ${movimientos.ocultos} más${movimientos.salioOcultos > 0 ? ` · salieron ${money(movimientos.salioOcultos)}` : ""}${movimientos.entroOcultos > 0 ? ` · entró ${money(movimientos.entroOcultos)}` : ""}`}
+                <span aria-hidden="true">{movimientosAbiertos ? " ▴" : " ▾"}</span>
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <div className="s-hoy-vacio">
+            <p>{activePeriod==="hoy"?"Aún no anotas nada hoy.":"No hay movimientos registrados en este período."}</p>
+            <p className="s-muted">{layoutV3 ? "Anota un movimiento y aquí verás el total del período." : "Anota el primer gasto y aquí verás el total del día."}</p>
+            <a className="s-primary s-hoy-cta" href={hrefOf("/hoy/anotar")}>Anotar un gasto</a>
+          </div>
+        )}
+        <p className="s-actions-inline">
+          <a className="s-link" href={hrefOf("/plan/movimientos")}>Todos tus movimientos →</a>
+        </p>
+      </section>
+      ) : null}
+  </>);
+  const duoCards = (<>
+{shown("proximo") || shown("cierre") ? (
       <div className={`s-grid-2 s-hoy-duo${shown("proximo") && shown("cierre") ? "" : " is-solo"}`}>
         {shown("proximo") ? (
         <section className="s-card s-soft s-widget s-widget-proximo" aria-labelledby="s-next-title">
@@ -320,8 +298,9 @@ function Resumen({ state, save, onQuickAdd }) {
         ) : null}
       </div>
       ) : null}
-
-      {topesPartidos.conDatos.map((periodo) => (
+  </>);
+  const topesCards = (<>
+{topesPartidos.conDatos.map((periodo) => (
         <TopesWidget key={periodo} periodo={periodo} rows={topes} today={state.today} />
       ))}
 
@@ -334,15 +313,54 @@ function Resumen({ state, save, onQuickAdd }) {
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner topes →</a>
         </section>
       ) : null}
+  </>);
 
+  return (
+    <div className="s-stack s-hoy-resumen">
+      {/* Orden de un vistazo: lo que pide atención, cuánto queda, lo de hoy,
+          lo que viene y el detalle por categoría. Editar widgets, al final:
+          es una preferencia, no un dato. */}
+      <RecordatorioRespaldo state={state} />
+      {shown("atencion") ? (
+        <Senales title="Necesita atención" signals={senales} here="#/hoy" solo="alertas" />
+      ) : null}
 
-      </div>
+      {layoutV3 ? (
+        <>
+          <div className={`s-v3-dashboard${paycheck?.plan && !paycheck.plan.error ? "" : " is-unconfigured"}`}>
+            <div className="s-v3-home-main">
+              {paycheck ? <PaycheckPeek data={paycheck} showBalance={showBalance} onToggleBalance={()=>setShowBalance(value=>!value)} /> : null}
+              <nav className="s-v3-quick-actions" aria-label="Acciones rápidas de Hoy">
+                <button type="button" className="s-v3-quick-primary" onClick={()=>onQuickAdd("variable")}><span aria-hidden="true">+</span><strong>Anotar gasto</strong></button>
+                <button type="button" onClick={()=>onQuickAdd("ingreso")}><span aria-hidden="true"><NavIcon href="/cheque" fallback="" /></span><strong>Registrar ingreso</strong></button>
+                <a href={hrefOf("/plan/pasivos")}><span aria-hidden="true"><NavIcon href="/deudas" fallback="" /></span><strong>Ver deudas</strong></a>
+              </nav>
+              {movementCard}
+            </div>
+            <div className="s-v3-home-side">
+              {paycheck ? <PaycheckDetails data={paycheck} showBalance={showBalance} /> : null}
+            </div>
+          </div>
+          <div className="s-v3-extra-grid">
+            {monthlyCard}
+            {duoCards}
+            {topesCards}
+          </div>
+        </>
+      ) : (
+        <>
+          {monthlyCard}
+          {movementCard}
+          {duoCards}
+          {topesCards}
+        </>
+      )}
 
       {shown("otras") ? (
         <Senales title="De otras pestañas" signals={senales} here="#/hoy" solo="enOrden" />
       ) : null}
 
-      <WidgetsEditor prefs={widgets} onToggle={toggleWidget} onReset={resetWidgets} />
+      <WidgetsEditor prefs={widgets} onToggle={toggleWidget} onReset={resetWidgets} layoutV3={layoutV3} />
     </div>
   );
 }
@@ -407,9 +425,10 @@ function mostOver(state) {
  * «Editar widgets»: quita o pone las tarjetas de arriba de Mi día. Solo cambia
  * lo que ves en este aparato; nada se borra.
  */
-function WidgetsEditor({ prefs, onToggle, onReset }) {
+function WidgetsEditor({ prefs, onToggle, onReset, layoutV3 }) {
   const [open, setOpen] = useState(false);
-  const hiddenCount = hiddenHoyWidgetsCount(prefs);
+  const visibleWidgets = layoutV3 ? HOY_WIDGETS : HOY_WIDGETS.filter(widget=>widget.id!=="cheque");
+  const hiddenCount = visibleWidgets.filter(widget=>!isWidgetShown(prefs,widget.id)).length;
   return (
     <div className="s-widgets">
       <button
@@ -424,11 +443,11 @@ function WidgetsEditor({ prefs, onToggle, onReset }) {
       {open ? (
         <section className="s-card s-widgets-panel" id="s-widgets-panel" aria-label="Widgets de Mi día">
           <p className="s-hint">
-            Toca una tarjeta para quitarla o ponerla: se ven {HOY_WIDGETS.length - hiddenCount} de {HOY_WIDGETS.length}.
+            Toca una tarjeta para quitarla o ponerla: se ven {visibleWidgets.length - hiddenCount} de {visibleWidgets.length}.
             Solo cambia lo que ves aquí; tus datos no se tocan.
           </p>
           <ul className="s-widgets-list">
-            {HOY_WIDGETS.map((widget) => {
+            {visibleWidgets.map((widget) => {
               const on = isWidgetShown(prefs, widget.id);
               return (
                 <li key={widget.id}>

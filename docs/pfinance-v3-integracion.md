@@ -29,9 +29,11 @@ la tarjeta avisa de estimación provisional cuando faltan datos.
 - No cambiar esquemas, persistencia, cálculos, credenciales ni datos reales.
 
 ## Revisión compacta aprobada
-Axcel aprobó la demo V3 Compacta y pidió integrarla. El modo compacto queda
-por defecto, con un control de densidad que solo cambia una preferencia del
-navegador; la estética original y el panel completo siguen accesibles.
+Axcel aprobó la demo V3 Compacta y pidió integrarla. Después Axcel solicitó que V3 sea una versión opcional. El diseño Actual se
+mantiene predeterminado. En Herramientas → Ajustes → Versión del diseño se
+puede elegir V3 compacta o volver a Actual; la elección se guarda por dispositivo.
+En V3, el control de densidad permite comparar los dos espaciados, y el panel
+completo sigue accesible.
 Se reutiliza el formulario Gasto rápido para las dos acciones de Hoy
 (Salida y Entrada), y TxnEditList para Hoy/últimos siete días/mes actual.
 La cifra principal y los paneles de distribución y agenda provienen del
@@ -39,3 +41,10 @@ mismo escenario Cheque y de sus eventos pendientes. El calendario visual
 distingue los vencimientos del depósito sugerido; no muestra cifras ficticias.
 El presupuesto mensual, cierres, topes, respaldo, señales, preferencias y
 todas las demás páginas siguen presentes.
+
+La hoja de estilos V3 está acotada a la clase s-v3-layout. Sin esa clase, el marco
+Actual conserva su estilo, navegación y orden de widgets previos. Las dos
+versiones renderizan las mismas tarjetas editables y el mismo estado; cambiar
+de diseño no llama al backend ni guarda datos financieros. La prueba de
+navegador confirma el diseño predeterminado, el cambio desde Ajustes, la recarga
+y la vuelta reversible sin alterar el modelo.

@@ -221,20 +221,16 @@ check("movimientos de hoy: se pliegan tras 5 y el resto se resume", () => {
   assert.ok(hoy.includes("aria-expanded={movimientosAbiertos}"), "el botón debe anunciar si está abierto");
 });
 
-check("orden compacto: atención, movimientos, presupuesto mensual, detalle y editor", () => {
+check("orden actual y V3: comparten las tarjetas y conservan sus acciones", () => {
   const hoy = readFileSync(new URL("../src/simple/Hoy.jsx", import.meta.url), "utf8");
-  const orden = [
-    'title="Necesita atención"',
-    'id="s-today-title"',
-    "Te queda este mes",
-    "s-hoy-duo",
-    "topesPartidos.conDatos.map",
-    "s-topes-vacios",
-    'title="De otras pestañas"',
-    "<WidgetsEditor",
-  ].map((marker) => hoy.indexOf(marker));
-  assert.ok(orden.every((index) => index >= 0), `marcadores: ${orden.join(",")}`);
-  assert.deepEqual([...orden].sort((a, b) => a - b), orden, "el orden de Hoy cambió");
+  const render = hoy.slice(hoy.indexOf('<div className="s-stack s-hoy-resumen">'));
+  const currentBranch = render.slice(render.indexOf(') : (', render.indexOf('s-v3-extra-grid')), render.indexOf('title="De otras pestañas"'));
+  const currentOrder = ["{monthlyCard}", "{movementCard}", "{duoCards}", "{topesCards}"].map(marker => currentBranch.indexOf(marker));
+  assert.ok(currentOrder.every(index=>index>=0));
+  assert.deepEqual([...currentOrder].sort((a,b)=>a-b), currentOrder, "el diseño actual conserva el orden original");
+  const v3 = render.slice(render.indexOf('s-v3-dashboard'), render.indexOf(') : (',render.indexOf('s-v3-extra-grid')));
+  assert.ok(v3.indexOf("{movementCard}")>=0 && v3.indexOf("{movementCard}") < v3.indexOf("{monthlyCard}"), "V3 prioriza movimientos");
+  for(const marker of ['title="Necesita atención"','title="De otras pestañas"','<WidgetsEditor']) assert.ok(render.includes(marker),marker);
   // El presupuesto por día y por semana vive en el héroe, primera pantalla.
   assert.ok(hoy.includes("Presupuesto por día"), "falta «Presupuesto por día» en el héroe");
   assert.ok(hoy.includes("Presupuesto por semana"), "falta «Presupuesto por semana» en el héroe");
