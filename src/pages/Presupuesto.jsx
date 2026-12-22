@@ -6,13 +6,9 @@ import { money, pct, fechaCorta, cuenta, statusIsOk, statusIsWarn, statusText } 
 import { Edit } from "../ui";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
+import { allBudgetLines, renameBudgetLine } from "../presupuestoRename";
 import { biggestOverrun, linesTotals, missingDueDay, weekStatus, weeklyLinesOf } from "../presupuestoStats";
 import "./presupuesto.css";
-
-function allBudgetLines(state) {
-  const groups = state.budget || {};
-  return Object.values(groups).flatMap((group) => group.lines || []);
-}
 
 const GROUPS = [
   ["ingreso", "Ingresos", ""],
@@ -216,23 +212,7 @@ function Lines({ group, lines, week, state, save }) {
                     label="Categoría"
                     list={`budget-${group}`}
                     value={line.name}
-                    onSave={async (value) => {
-                      const next = String(value || "").trim();
-                      const dup = findDuplicateBudgetLine(allBudgetLines(state), {
-                        name: next,
-                        group,
-                        week: line.week ?? week,
-                        excludeId: line.id,
-                      });
-                      let allowDuplicate = false;
-                      if (dup) {
-                        if (!window.confirm(`Ya existe «${next}» en este periodo. ¿Guardar de todos modos?`)) {
-                          throw new Error("cancelado");
-                        }
-                        allowDuplicate = true;
-                      }
-                      await save(() => api.patchBudget(line.id, { name: value, allowDuplicate }));
-                    }}
+                    onSave={renameBudgetLine({ state, save, line, group, week })}
                   />
                 </td>
                 <td data-label="Plan"><Edit kind="number" label={amountLabel} value={line.monthlyAmount} onSave={(value) => save(() => api.patchBudget(line.id, { monthlyAmount: value }))} /></td>
