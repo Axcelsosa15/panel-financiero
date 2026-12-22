@@ -44,4 +44,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/verify_backend_upgrade.sql
           psql -v ON_ERROR_STOP=1 -f supabase/verify_backend_foundation.sql
           psql -v ON_ERROR_STOP=1 -f supabase/verify_revision_retention.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/verify_data_issues_content.sql
           bash supabase/verify_backend_concurrency.sh
