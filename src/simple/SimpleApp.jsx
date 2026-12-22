@@ -24,6 +24,7 @@ import { useFrameLinks } from "./useFrameLinks.js";
 import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import Buscador, { useBuscadorAtajo } from "./Buscador.jsx";
 import { longDate } from "./simpleModel.js";
+import VidrioAjuste from "./VidrioAjuste.jsx";
 import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import "./simple.css";
@@ -341,6 +342,7 @@ export default function SimpleApp({
         {current?.tab?.id==="ajustes"?<MasterPickers simple/>:null}
         {state || onMas ? (
           <div className={`s-view is-${motion.current.dir}`} key={pageKey}>
+            {current?.tab?.id === "ajustes" ? <VidrioAjuste /> : null}
             {body}
           </div>
         ) : null}
