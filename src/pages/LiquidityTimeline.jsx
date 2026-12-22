@@ -1,3 +1,5 @@
+import {useMaster} from "../master/Master.jsx";
+import {immersiveHref} from "../master/immersiveRoutes.js";
 import { useMemo, useState } from "react";
 import { money, fechaCorta } from "../format";
 import { buildLiquidityTimeline } from "../liquidityTimeline";
@@ -37,6 +39,7 @@ function LiquidityChart({ rows, active, onPick }) {
 }
 
 export default function LiquidityTimeline({state, onOpenDay}) {
+  const {powerhouse}=useMaster();
   const [days,setDays]=useState(14);
   const [account,setAccount]=useState("all");
   const [active,setActive]=useState(state.today);
@@ -70,7 +73,7 @@ export default function LiquidityTimeline({state, onOpenDay}) {
       </div>
       <LiquidityChart rows={timeline.rows} active={day.date} onPick={setActive}/>
       <div className="lt-snapshot"><div><span>Saldo al final del horizonte</span><strong className={moneyClass(timeline.closing)}>{money(timeline.closing)}</strong></div><div><span>Menor saldo proyectado · {fechaCorta(timeline.minimumDate)}</span><strong className={moneyClass(timeline.minimum)}>{money(timeline.minimum)}</strong></div><div><span>Cambio en el horizonte</span><strong className={signClass(horizonChange)}>{signed(horizonChange)}</strong></div><div><span>Días con riesgo</span><strong className={riskCount?"fm-negative":""}>{riskCount}/{timeline.rows.length}</strong></div></div>
-      {(cushion.total>0||cushion.accounts.length>0)&&<div className="lt-cushion" role="status"><strong>{cushion.total>0?<>Te faltan {money(cushion.total)} para no quedar en negativo el {fechaCorta(cushion.date)} ({relativeDay(timeline.today,cushion.date)}).</>:<>El total aguanta, pero {cushion.accounts.length===1?"una cuenta necesita fondos":"algunas cuentas necesitan fondos"} el {fechaCorta(cushion.accountDate)}.</>}</strong>{cushion.accounts.length>0&&<span>{cushion.accounts.map(a=>a.name+": faltan "+money(a.need)).join(" · ")}</span>}<span className="lt-cushion-actions"><a href="#/cuentas">Mover dinero entre cuentas</a><a href="#/metas">Mover o recortar previstos</a></span></div>}
+      {(cushion.total>0||cushion.accounts.length>0)&&<div className="lt-cushion" role="status"><strong>{cushion.total>0?<>Te faltan {money(cushion.total)} para no quedar en negativo el {fechaCorta(cushion.date)} ({relativeDay(timeline.today,cushion.date)}).</>:<>El total aguanta, pero {cushion.accounts.length===1?"una cuenta necesita fondos":"algunas cuentas necesitan fondos"} el {fechaCorta(cushion.accountDate)}.</>}</strong>{cushion.accounts.length>0&&<span>{cushion.accounts.map(a=>a.name+": faltan "+money(a.need)).join(" · ")}</span>}<span className="lt-cushion-actions"><a href="#/cuentas">Mover dinero entre cuentas</a><a href={powerhouse?immersiveHref("#/metas"):"#/metas"}>Mover o recortar previstos</a></span></div>}
       {timeline.firstAccountDeficit&&<p className="lt-risk-banner" role="status">Primera cuenta en riesgo: {timeline.firstAccountDeficit.accounts.map(a=>a.name+" "+money(a.minimum)).join(" · ")} el {fechaCorta(timeline.firstAccountDeficit.date)}. Aunque el total sea positivo, las cuentas pueden necesitar fondos.</p>}
       <div className="lt-details">
         <div className="lt-day-list"><div className="fm-heading fm-wrap"><h3>Desglose por día</h3><label className="fm-checkbox"><input type="checkbox" checked={onlyRisk} onChange={e=>{setOnlyRisk(e.target.checked);if(e.target.checked&&risks.length&&!risks.some(r=>r.date===day.date))setActive(risks[0].date);}}/> Solo riesgos</label></div>
@@ -89,12 +92,12 @@ export default function LiquidityTimeline({state, onOpenDay}) {
         <h3>Fuera del cálculo <span>(todas las cuentas)</span></h3>
         <div className="lt-coverage-grid">
           <div><span>Vencimientos pendientes hasta el horizonte</span><strong>{money(excluded.dueOut)}</strong><small>{excluded.due} obligaciones · {excluded.dueUnknown} sin monto{excluded.due>0&&<> · <a href="#/proximos">Revisar</a></>}</small></div>
-          <div><span>Previstos vencidos sin confirmar</span><strong>{money(excluded.overdueOut)}</strong><small>{excluded.overdue} movimientos{excluded.overdue>0&&<> · <a href="#/metas">Confirmar o mover</a></>}</small></div>
+          <div><span>Previstos vencidos sin confirmar</span><strong>{money(excluded.overdueOut)}</strong><small>{excluded.overdue} movimientos{excluded.overdue>0&&<> · <a href={powerhouse?immersiveHref("#/metas"):"#/metas"}>Confirmar o mover</a></>}</small></div>
           <div><span>Movimientos sin cuenta vinculada</span><strong>{money(excluded.unassignedOut)} salidas</strong><small>{money(excluded.unassignedIn)} ingresos · {excluded.unassigned} movimientos{excluded.unassigned>0&&<> · <a href="#/detalle#sin-cuenta">Asignar cuenta</a></>}</small></div>
-          <div><span>Previstos sin fecha o monto</span><strong>{excluded.undated+excluded.unknownAmount}</strong><small>{excluded.undated+excluded.unknownAmount>0?<a href="#/metas">Completar en Próximos</a>:"Todo completo"}</small></div>
+          <div><span>Previstos sin fecha o monto</span><strong>{excluded.undated+excluded.unknownAmount}</strong><small>{excluded.undated+excluded.unknownAmount>0?<a href={powerhouse?immersiveHref("#/metas"):"#/metas"}>Completar en Próximos</a>:"Todo completo"}</small></div>
         </div>
         {excluded.incompleteTransfer>0&&<p className="lt-risk-banner">{excluded.incompleteTransfer === 1 ? "1 parte de una transferencia incompleta incluida" : `${excluded.incompleteTransfer} partes de transferencias incompletas incluidas`} según el libro. <a href="#/cuentas">Revisar en Cuentas</a></p>}
-        <p className="hint">No se restan obligaciones sin cuenta para evitar duplicar pagos que ya anotaste como previstos. Esta proyección no garantiza disponibilidad real; no incluye saldos bancarios en vivo, crédito ni ingresos sin registrar. <a href="#/proximos">Revisar vencimientos</a> · <a href="#/metas">Revisar previstos</a></p>
+        <p className="hint">No se restan obligaciones sin cuenta para evitar duplicar pagos que ya anotaste como previstos. Esta proyección no garantiza disponibilidad real; no incluye saldos bancarios en vivo, crédito ni ingresos sin registrar. <a href="#/proximos">Revisar vencimientos</a> · <a href={powerhouse?immersiveHref("#/metas"):"#/metas"}>Revisar previstos</a></p>
       </div>
     </>}
   </section>;

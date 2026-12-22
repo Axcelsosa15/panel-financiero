@@ -1,4 +1,5 @@
 import { money, moneyWhole, cuenta } from "./format.js";
+import {simulationDataQuality} from "./simuladorScenarios.js";
 import { NAV_GROUPS, activeNavLabel, linkIsActive } from "./navGroups.js";
 
 /**
@@ -70,11 +71,12 @@ export function shellStripStats(route, state) {
   if (!dash) return [];
   const group = shellGroup(route);
   const month = state?.activeMonth?.label || "—";
+  const provisional=simulationDataQuality(state).provisional;
 
   if (group === "patrimonio") {
     return [
       { id: "debt", label: "Deuda total", value: moneyWhole(dash.totalBalance), hint: "Saldo" },
-      { id: "free", label: "Libre de deudas", value: dash.freeLabel || "—", hint: "Meta" },
+      { id: "free", label: provisional?"Plazo provisional":"Libre de deudas", value: dash.freeLabel || "—", hint: provisional?"Datos faltantes":"Estimado" },
       { id: "flow", label: "Flujo neto", value: moneyWhole(dash.flow, true), hint: month },
     ].filter(hasValue);
   }
@@ -83,7 +85,7 @@ export function shellStripStats(route, state) {
     return [
       { id: "month", label: "Mes en uso", value: month, hint: "Activo" },
       { id: "due", label: "Por pagar 15d", value: money(dash.due15, { dashZero: true }), hint: cuenta(dash.due15Count, "pago", "pagos") },
-      { id: "free", label: "Libre de deudas", value: dash.freeLabel || "—", hint: "Simulador" },
+      { id: "free", label: provisional?"Plazo provisional":"Libre de deudas", value: dash.freeLabel || "—", hint: provisional?"Datos faltantes":"Estimado" },
     ].filter(hasValue);
   }
 

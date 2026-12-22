@@ -1,3 +1,5 @@
+import {useMaster} from "./master/Master.jsx";
+import {useDraftGuard} from "./draftGuard.js";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "./api";
@@ -27,6 +29,7 @@ export function PlanButton({ item, source, today, save, children }) {
 }
 
 function Editor({ item, source, today, save, close }) {
+  const {powerhouse}=useMaster();
   const debt = source === "deuda";
   const dialog = useRef(null);
   const [name, setName] = useState(item?.name || "");
@@ -40,6 +43,11 @@ function Editor({ item, source, today, save, close }) {
   );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const busyRef=useRef(false);
+  const initial=useRef(JSON.stringify([name,amount,day,repeat,parts]));
+  const dirty=initial.current!==JSON.stringify([name,amount,day,repeat,parts]);
+  useDraftGuard(dirty);
+  function requestClose(){if(busyRef.current)return;if(powerhouse&&dirty&&!window.confirm("¿Descartar los cambios del plan sin guardarlos?"))return;close();}
   useEffect(() => {
     const node = dialog.current;
     node.showModal();
@@ -81,10 +89,10 @@ function Editor({ item, source, today, save, close }) {
     );
   }
   async function commit(reset = false) {
-    setBusy(true);
+    if(busyRef.current)return;busyRef.current=true;setBusy(true);
     setError("");
     try {
-      if (item?.plan?.cycles && !confirm("Reemplazar la serie elimina los ajustes individuales. ¿Continuar?")) {setBusy(false); return;}
+      if (item?.plan?.cycles && !confirm("Reemplazar la serie elimina los ajustes individuales. ¿Continuar?")) {busyRef.current=false;setBusy(false); return;}
       const plan = reset ? null : validatePlan({ repeat, parts }, amount);
       const dueDay =
         day || Number(plan?.parts.at(-1).date.slice(-2)) || item?.dueDay;
@@ -108,16 +116,16 @@ function Editor({ item, source, today, save, close }) {
     } catch (e) {
       setError(e.message);
       setBusy(false);
-    }
+    }finally{busyRef.current=false;}
   }
   return createPortal(
     <dialog
-      className={source === "deuda" ? "pf-plan pf-plan-deuda" : "pf-plan"}
+      className={(source === "deuda" ? "pf-plan pf-plan-deuda" : "pf-plan")+(powerhouse?" pat-series-editor":"")}
       ref={dialog}
       aria-labelledby="pf-title"
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) close();
+        if (!busy) requestClose();
       }}
     >
       <form
@@ -133,12 +141,14 @@ function Editor({ item, source, today, save, close }) {
             type="button"
             className="ghost"
             disabled={busy}
-            onClick={close}
+            onClick={requestClose}
           >
             Cerrar
           </button>
         </header>
+        {powerhouse?<div className="pat-series-summary"><div><span>Concepto</span><b>{name||"Nuevo"}</b></div><div><span>Total mensual</span><b>{money(cents/100)}</b></div><div><span>Saldo sin asignar</span><b className={gap?"caution-text":""}>{money(gap/100)}</b></div></div>:null}
         <div className="pf-content">
+          {powerhouse&&item?.plan?.cycles?<p className="pat-editor-warning" role="status">Esta serie tiene ajustes individuales. Reemplazarla puede quitarlos; confirma el alcance antes de guardar.</p>:null}
           <label>
             Concepto
             <input
@@ -301,7 +311,7 @@ function Editor({ item, source, today, save, close }) {
                 type="button"
                 disabled={busy}
                 onClick={async () => {
-                  if (
+                  if (busyRef.current ||
                     !window.confirm(
                       "¿Eliminar " +
                         item.name +
@@ -311,7 +321,7 @@ function Editor({ item, source, today, save, close }) {
                     )
                   )
                     return;
-                  setBusy(true);
+                  busyRef.current=true;setBusy(true);
                   try {
                     await save(() =>
                       debt ? api.deleteDebt(item.id) : api.deleteBudget(item.id),
@@ -320,7 +330,7 @@ function Editor({ item, source, today, save, close }) {
                   } catch (e) {
                     setError(e.message);
                     setBusy(false);
-                  }
+                  } finally { busyRef.current=false; }
                 }}
               >
                 Eliminar concepto

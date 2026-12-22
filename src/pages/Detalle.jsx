@@ -1,3 +1,5 @@
+import {immersiveHref} from "../master/immersiveRoutes.js";
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import { useState } from "react";
 import { Review } from "../Review";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
@@ -18,6 +20,7 @@ const COL_TRENDS = [
 ];
 
 export default function Detalle({ state, save, anchor }) {
+  const {powerhouse}=useMaster();
   const dash = state.dashboard;
   const k = state.kpis;
   const active = state.activeMonth?.label || "—";
@@ -44,12 +47,13 @@ export default function Detalle({ state, save, anchor }) {
           <a className="tw-transaction-link" href="#/mes">Editar transacciones del mes →</a>
         </p>
       </header>
+      <WorkflowBar />
       {vacio ? (
         <section className="panel detalle-vacio" aria-label="Sin movimientos todavía">
           <h2>Todavía no hay movimientos</h2>
           <p>Anota el primero y aquí verás tu flujo, los ratios y la tendencia mes a mes, sin paneles en $0.</p>
           <p className="detalle-vacio-actions">
-            <a className="tw-transaction-link" href="#/hoy/anotar">Anotar el primer movimiento →</a>
+            <a className="tw-transaction-link" href={powerhouse?immersiveHref("#/hoy/anotar"):"#/hoy/anotar"}>Anotar el primer movimiento →</a>
             <a className="tw-transaction-link" href="#/etapas">Anotar tu fondo de emergencia →</a>
           </p>
         </section>

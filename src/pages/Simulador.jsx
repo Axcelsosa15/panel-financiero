@@ -1,3 +1,4 @@
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
@@ -5,7 +6,7 @@ import EmptyState from "../EmptyState";
 import { money, moneyWhole, pct, cuenta } from "../format";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
-import { extraScenarios, parseExtra } from "../simuladorScenarios";
+import { extraScenarios, parseExtra, simulationDataQuality } from "../simuladorScenarios";
 import "./simulador.css";
 
 function listaNombres(names) {
@@ -15,14 +16,11 @@ function listaNombres(names) {
 
 export default function Simulador({ state, save }) {
   const sim = state.simulator;
-  const noMinimum = (state.debts?.rows || [])
-    .filter((debt) => Number(debt.currentBalance) > 0 && !(Number(debt.minPayment) > 0))
-    .map((debt) => debt.name);
+  const {noMinimum,noApr,unknownBalance,closed,provisional}=simulationDataQuality(state);
+  const hasProjection=sim.count>0;
   const [open, setOpen] = useState(false);
   const scenarios = sim.count > 0 ? extraScenarios(state) : [];
-  const noApr = (state.debts?.rows || [])
-    .filter((debt) => Number(debt.currentBalance) > 0 && (debt.apr == null || debt.apr === ""))
-    .map((debt) => debt.name);
+
   const orderTotals = sim.rows.reduce((acc, row) => ({
     balance: acc.balance + (Number(row.balance) || 0),
     min: acc.min + (Number(row.minPayment) || 0),
@@ -44,6 +42,7 @@ export default function Simulador({ state, save }) {
         </div>
         <p className="sub tower-brief">Usa tus deudas de Pasivos y empieza el mes que viene</p>
       </header>
+      <WorkflowBar />
       <div className="month-row herramientas-controls">
         <label className="herramientas-field">
           <span className="muted">Pago extra mensual ($)</span>
@@ -66,10 +65,10 @@ export default function Simulador({ state, save }) {
           <div className="ops-value ops-value-sm">{sim.startLabel}</div>
           <div className="ops-meta">Pagas {moneyWhole(sim.budget)} al mes</div>
         </article>
-        <article className="ops-cell ops-good">
-          <div className="ops-label">Sin deudas en</div>
+        <article className={`ops-cell ${!hasProjection?"":sim.months!=null&&!provisional?"ops-good":"ops-warn"}`}>
+          <div className="ops-label">Plazo proyectado</div>
           <div className="ops-value ops-value-sm">{/^\d+$/.test(String(sim.monthsLabel)) ? cuenta(Number(sim.monthsLabel), "mes", "meses") : sim.monthsLabel}</div>
-          <div className="ops-meta">{sim.freeLabel ? `Para ${sim.freeLabel}` : "—"}</div>
+          <div className="ops-meta">{!hasProjection?"Sin saldos positivos para proyectar":provisional?"Provisional · revisa los datos":sim.freeLabel!=="—"?`Para ${sim.freeLabel} · estimación`:"No termina dentro de 30 años"}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Solo mínimo</div>
@@ -84,24 +83,27 @@ export default function Simulador({ state, save }) {
           <div className="ops-meta">{state.settings.strategy}</div>
         </article>
         <article className="ops-cell ops-good">
-          <div className="ops-label">Te ahorras en interés</div>
+          <div className="ops-label">Ahorro estimado en interés</div>
           <div className="ops-value">{sim.monthsSaved == null ? "—" : moneyWhole(sim.savings)}</div>
           <div className="ops-meta">{sim.monthsSaved == null ? "Se compara cuando todas las deudas tengan pago mínimo" : `Terminas ${cuenta(sim.monthsSaved, "mes", "meses")} antes`}</div>
         </article>
-        <article className={`ops-cell ${sim.withoutBalance.length ? "ops-warn" : ""}`}>
+        <article className={`ops-cell ${unknownBalance.length ? "ops-warn" : ""}`}>
           <div className="ops-label">Deudas incluidas</div>
           <div className="ops-value">{sim.count}</div>
-          <div className="ops-meta">{sim.withoutBalance.length ? `${cuenta(sim.withoutBalance.length, "sin saldo, no entra", "sin saldo, no entran")}` : "Todas tienen saldo"}</div>
+          <div className="ops-meta">{unknownBalance.length ? cuenta(unknownBalance.length,"saldo desconocido","saldos desconocidos") : closed.length?cuenta(closed.length,"deuda en cero excluida","deudas en cero excluidas"):hasProjection?"Saldos positivos registrados":"Sin registros"}</div>
         </article>
       </section>
       <section className="traffic-board" aria-label="Estado del simulador">
-        <span className="traffic-chip traffic-ok">Sin deudas en {sim.freeLabel || "—"}</span>
+        <span className={`traffic-chip ${!hasProjection||provisional||sim.months==null?"traffic-warning":"traffic-ok"}`}>{!hasProjection?"Sin proyección":provisional?"Resultado provisional":sim.months==null?"Más de 30 años":`Fin estimado: ${sim.freeLabel}`}</span>
         <span className="traffic-chip">{state.settings.strategy}</span>
-        <span className={`traffic-chip ${sim.withoutBalance.length ? "traffic-warn" : ""}`}>
-          {sim.withoutBalance.length ? cuenta(sim.withoutBalance.length, "deuda sin saldo", "deudas sin saldo") : "Todas con saldo"}
+        <span className={`traffic-chip ${unknownBalance.length ? "traffic-warn" : ""}`}>
+          {unknownBalance.length ? cuenta(unknownBalance.length,"saldo por completar","saldos por completar") : closed.length?cuenta(closed.length,"deuda en cero","deudas en cero"):hasProjection?"Todas con saldo registrado":"Sin acreedores activos"}
         </span>
       </section>
-      <p className="hint">{cuenta(sim.count, "deuda", "deudas")} en la simulación.{sim.withoutBalance.length ? ` Sin saldo, no entran: ${sim.withoutBalance.join(", ")}. Anota su saldo en Pasivos para incluirlas.` : ""}</p>
+      <p className="hint">{cuenta(sim.count, "deuda", "deudas")} en la simulación. Supone APR y pagos constantes, sin cargos nuevos; no es una fecha garantizada.</p>
+      {unknownBalance.length?<p className="hint warn-text" role="status">Saldos por completar: {listaNombres(unknownBalance)}. No entran en el cálculo. <a href="#/deudas">Completar en Acreedores</a></p>:null}
+      {closed.length?<p className="hint">Saldos en cero, sin pago proyectado: {listaNombres(closed)}.</p>:null}
+      {noMinimum.length?<p className="hint warn-text">Sin pago mínimo positivo: {listaNombres(noMinimum)}. El plan usa $0 como mínimo hasta que lo completes, sin garantizar un pago real.</p>:null}
       {noApr.length > 0 && (
         <p className="hint warn-text">{listaNombres(noApr)} {noApr.length === 1 ? "no tiene" : "no tienen"} interés anotado, así que cuenta{noApr.length === 1 ? "" : "n"} como 0% y el interés total sale más bajo. <a href="#/deudas">Anotar en Pasivos</a></p>
       )}

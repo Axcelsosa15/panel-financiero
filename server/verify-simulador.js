@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { simulate } from "./finance.js";
-import { extraScenarios, parseExtra } from "../src/simuladorScenarios.js";
+import { extraScenarios, parseExtra, simulationDataQuality } from "../src/simuladorScenarios.js";
 
 const debts = [
   { id: 1, name: "Tarjeta", currentBalance: 1000, apr: 0.2, minPayment: 50 },
@@ -34,3 +34,17 @@ assert.match(css, /\.simple \.s-legacy \.simulador-tower \.pw-jump,[\s\S]*?min-h
 assert.match(css, /\.simple \.s-legacy \.simulador-tower \.table-wrap th,[\s\S]*?font-size:\s*0\.8rem/, "en el modo simple los encabezados del Simulador deben leerse (0.8rem)");
 assert.match(css, /\.simulador-tower \.chart \.tick,[\s\S]*?font-size:\s*0\.8rem/, "las marcas de la gráfica del Simulador deben leerse (0.8rem)");
 console.log("PASS simulador");
+
+const flags=simulationDataQuality({debts:{rows:[
+ {name:"Cero QA",currentBalance:0,apr:null,minPayment:null},
+ {name:"Desconocida QA",currentBalance:null},
+ {name:"Activa QA",currentBalance:100,apr:0,minPayment:0},
+ {name:"APR desconocido QA",currentBalance:200,apr:null,minPayment:20}
+]}});
+assert.deepEqual(flags.closed,["Cero QA"]);
+assert.deepEqual(flags.unknownBalance,["Desconocida QA"]);
+assert.deepEqual(flags.noApr,["APR desconocido QA"]);
+assert.deepEqual(flags.noMinimum,["Activa QA"]);
+assert.equal(flags.provisional,true);
+assert.equal(simulationDataQuality({debts:{rows:debts}}).provisional,false);
+console.log("PASS simulation presentation: recorded zero balance vs missing, known zero APR, provisional minimum");

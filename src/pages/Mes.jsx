@@ -1,3 +1,4 @@
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
@@ -140,6 +141,7 @@ export default function Mes({ state, save, route }) {
           </div>
           <p className="sub tower-brief">No hay meses todavía. Crea el primero:</p>
         </header>
+      <WorkflowBar />
         <form className="add-form" onSubmit={createAndOpenMonth}>
           {createFields}
         </form>
@@ -197,6 +199,7 @@ export default function Mes({ state, save, route }) {
           Ingreso, gastos, transferencias y pagos · sin doble conteo
         </p>
       </header>
+      <WorkflowBar />
       <DueCalendar {...{state,save,current}}/>
       {current.kind === "history" ? <p className="hint">Historial · pagos sí suman</p> : null}
       {cardRisks.length > 0 ? (

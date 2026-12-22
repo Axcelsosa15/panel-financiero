@@ -1,3 +1,5 @@
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
+import {patrimonialSummary} from "../master/patrimonialSummary.js";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { money, moneyWhole, cuenta, fecha } from "../format";
 import EmptyState from "../EmptyState";
@@ -56,6 +58,8 @@ export default function Balance({ state }) {
   const invAccounts = state.investments?.accounts?.rows || [];
   const bare = accounts.length === 0 && investments.length === 0 && savingsRows.length === 0 && debts.length === 0;
   const kindTotals = groupAccountsByKind(accounts);
+  const quality = patrimonialSummary({...state,balance:bal});
+  const provisional = quality.warnings.length > 0;
 
   const parts = [
     { id: "liquid", label: "Líquido", value: Math.max(0, Number(bal.liquid) || 0), color: themeColors.primary },
@@ -93,6 +97,7 @@ export default function Balance({ state }) {
           Líquido + inversiones + ahorros − deudas
         </p>
       </header>
+      <WorkflowBar />
       <div className="month-row">
         <button
           type="button"
@@ -137,13 +142,15 @@ export default function Balance({ state }) {
       <PanelWorkspace page="balance" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Patrimonio" minSpan={4}>
       <section className="ops-strip" aria-label="Patrimonio">
-        <article className={`ops-cell ${bal.netWorth >= 0 ? "ops-good" : "ops-warn"}`}>
+        <article className={`ops-cell ${quality.net == null || provisional ? "" : quality.net >= 0 ? "ops-good" : "ops-warn"}`}>
           <div className="ops-label">Patrimonio neto</div>
-          <div className="ops-value">{money(bal.netWorth)}</div>
+          <div className="ops-value">{money(quality.net)}</div>
           <div className="ops-meta">
-            {accounts.length === 0 && investments.length === 0 && savingsRows.length === 0
-              ? "Solo cuenta deudas: aún no anotas cuentas ni ahorros"
-              : "Lo que tienes menos lo que debes"}
+            {quality.net == null ? "Sin datos suficientes"
+              : provisional ? "Provisional · revisar los datos"
+              : accounts.length === 0 && investments.length === 0 && savingsRows.length === 0
+                ? "Solo deudas registradas; faltan activos"
+                : "Activos registrados menos pasivos registrados"}
             {flowSpark.length > 1 ? (
               <span className="kpi-spark">
                 <Sparkline values={flowSpark} color={themeColors.primary} label="Flujo neto por mes" />
@@ -153,22 +160,22 @@ export default function Balance({ state }) {
         </article>
         <article className="ops-cell">
           <div className="ops-label">Líquido</div>
-          <div className="ops-value">{money(bal.liquid)}</div>
+          <div className="ops-value">{money(quality.liquid)}</div>
           <div className="ops-meta"><a href="#/cuentas">Cuentas</a></div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Inversiones</div>
-          <div className="ops-value">{money(bal.investments)}</div>
+          <div className="ops-value">{money(quality.investments)}</div>
           <div className="ops-meta"><a href="#/equity">{cuenta(investments.length, "posición", "posiciones")} en Capital</a></div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Ahorros</div>
-          <div className="ops-value">{money(bal.savings)}</div>
+          <div className="ops-value">{money(quality.savings)}</div>
           <div className="ops-meta"><a href="#/equity">{cuenta(savingsRows.length, "fondo", "fondos")} en Capital</a></div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Pasivos</div>
-          <div className="ops-value">{money(bal.debts)}</div>
+          <div className="ops-value">{money(quality.debt)}</div>
           <div className="ops-meta">
             <a href="#/deudas">{cuenta(debts.length, "deuda", "deudas")}</a>
             {debtSpark.length > 1 ? (
@@ -186,8 +193,8 @@ export default function Balance({ state }) {
       </section>
 
       <section className="traffic-board" aria-label="Estado de patrimonio">
-        <span className={`traffic-chip ${bal.netWorth >= 0 ? "traffic-ok" : "traffic-warn"}`}>
-          {bal.netWorth >= 0 ? "Tienes más de lo que debes" : "Debes más de lo que tienes"}
+        <span className={`traffic-chip ${quality.net == null || provisional ? "traffic-warning" : quality.net >= 0 ? "traffic-ok" : "traffic-warn"}`}>
+          {quality.net == null ? "Sin datos suficientes" : provisional ? "Balance provisional" : quality.net === 0 ? "Activos y pasivos registrados se equilibran" : quality.net > 0 ? "Activos registrados superan pasivos" : "Pasivos registrados superan activos"}
         </span>
         <span className="traffic-chip">{cuenta(accounts.length, "cuenta", "cuentas")}</span>
         <span className="traffic-chip">{cuenta(investments.length, "posición", "posiciones")}</span>
@@ -199,6 +206,11 @@ export default function Balance({ state }) {
           </a>
         ) : null}
       </section>
+      {provisional?<div className="balance-data-quality hint" role="status">
+        <strong>Completa o concilia antes de interpretar el neto:</strong>{" "}
+        {quality.warnings.map(([n,label,path],index)=><span key={label}>{index?" · ":""}<a href={"#"+path}>{n} {label}</a></span>)}.
+        {quality.warnings.some(([,label])=>label.startsWith("tarjetas"))?" Las tarjetas no son efectivo; registra sus deudas en Acreedores sin duplicarlas.":""}
+      </div>:null}
         </WorkspacePanel>
         <WorkspacePanel id="composition" label="Composición" minSpan={4} enabled={compositionTotal > 0}>
       {compositionTotal > 0 ? (

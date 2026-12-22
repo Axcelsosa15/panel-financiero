@@ -1,0 +1,67 @@
+import "./browserFailureAnnotation.mjs";
+import {chromium} from "playwright";
+import assert from "node:assert/strict";
+import {initialData} from "./initial.js";
+import {seedToModel} from "../src/clientStore.js";
+import {compute} from "./finance.js";
+import {paycheckDefaults,planPaycheck} from "../src/paycheck.js";
+import {NATIVE_PATHS,IMMERSIVE_PREFIX,IMMERSIVE_HOME,IMMERSIVE_PURCHASE} from "../src/master/immersiveRoutes.js";
+import fs from "node:fs";
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
+const KEY="panel-financiero-model-v1",BASE="http://127.0.0.1:4173/panel-financiero/#";
+const date=new Date("2027-01-22T12:00:00"),prefs="panel-financiero-layout-prefs-v1";
+const raw=initialData(date);raw.settings.householdName="Hogar QA inmersiva";
+raw.debts.push({name:"Tarjeta QA",currentBalance:910,originalBalance:1000,apr:.2499,minPayment:40,dueDay:25,sortOrder:1});
+const fixture=seedToModel(raw);
+fixture.accounts.push({id:101,name:"Banco QA",kind:"banco",openingBalance:1180,sortOrder:1},{id:102,name:"Ahorro QA",kind:"ahorro",openingBalance:400,sortOrder:2});
+fixture.settings.paycheck={net:650,hourlyNet:0,essentials:125,weekly:200,floor:80};
+const state=compute(structuredClone(fixture),date);
+const expected=planPaycheck(state,{...paycheckDefaults(state),net:"650",hourlyNet:"0",essentials:"125",weekly:"200",floor:"80"});
+assert(!expected.error);
+const output=process.env.IM_SCREENSHOTS;if(output)fs.mkdirSync(output,{recursive:true});
+let checks=0;
+try{
+for(const width of [320,390,768,1024,1440]){
+ const ctx=await browser.newContext({viewport:{width,height:950},serviceWorkers:"block",reducedMotion:"reduce"});
+ await ctx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ const p=await ctx.newPage();p.setDefaultTimeout(12000);await p.clock.setFixedTime(date);const errors=[];p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>d.accept());
+ await p.addInitScript(({KEY,prefs,fixture})=>{if(!localStorage.getItem(KEY)){localStorage.setItem(KEY,JSON.stringify(fixture));localStorage.setItem(prefs,JSON.stringify({daily:"v3",full:"patrimonial"}));}},{KEY,prefs,fixture});
+ const get=()=>p.evaluate(KEY=>JSON.parse(localStorage.getItem(KEY)),KEY);
+ const go=async route=>{await p.goto(BASE+route);await p.locator(".wrap.patrimonial .app-main h1").first().waitFor();await p.waitForTimeout(50);assert.equal(await p.locator(".wrap.patrimonial").count(),1);assert.equal(await p.locator(".route-unknown").count(),0)};
+ const click=async href=>{await p.locator("a[href='"+href+"']:visible").first().click();await p.waitForURL("**/"+href);await p.locator(".wrap.patrimonial .app-main h1").first().waitFor()};
+ const snap=async name=>{if(output)await p.screenshot({path:output+"/"+name+".png",fullPage:true})};
+ await go(IMMERSIVE_HOME);const initial=await p.evaluate(KEY=>localStorage.getItem(KEY),KEY);
+ assert.equal(Number(await p.locator("[data-im-margin]").getAttribute("data-im-margin")),expected.shortfall>0?-expected.shortfall:expected.available);
+ if(width===1440||width===390)await snap("hoy-"+width);
+ if(width===390){const dock=p.getByRole("navigation",{name:"Navegación principal móvil"});await dock.getByRole("link",{name:"Cheques"}).click();await p.waitForURL("**/#/cheque");await dock.getByRole("button",{name:"Más: abrir menú"}).click();await p.locator("#main-side-panel").getByRole("link",{name:"Hoy",exact:true}).click();await p.waitForURL("**/#"+IMMERSIVE_HOME);assert.equal(await dock.getByRole("link",{name:"Hoy"}).getAttribute("aria-current"),"page");}
+ for(const route of [...NATIVE_PATHS.map(p=>IMMERSIVE_PREFIX+p),IMMERSIVE_PURCHASE]){
+  await go(route);const over=await p.evaluate(()=>({w:innerWidth,s:document.documentElement.scrollWidth}));assert(over.s<=over.w+1,JSON.stringify({route,width,over}));checks++;
+  const bad=await p.locator(".im-native a[href^='#/']").evaluateAll(nodes=>nodes.filter(a=>!a.target&&!a.hasAttribute("data-salir-del-marco")).map(a=>a.getAttribute("href")).filter(h=>/^#\/(hoy|plan|metas|rutina|mas|patrimonio|herramientas)(\/|#|$)/.test(h)));
+  assert.deepEqual(bad,[],route);
+ }
+ assert.equal(await p.evaluate(KEY=>localStorage.getItem(KEY),KEY),initial,"Read-only immersive navigation must not edit model");
+ if(width===390||width===1440){
+  // Capture with the actual product component, then classify the same movement.
+  await go(IMMERSIVE_HOME);await p.locator(".im-card-body a[href='#/inmersiva/hoy/anotar']").click();await p.waitForURL("**/#/inmersiva/hoy/anotar");
+  await p.locator("#s-quick-amount").fill("12.34");await p.getByRole("button",{name:"Guardar gasto",exact:true}).click();await p.locator(".s-done").waitFor();
+  let m=await get();assert.equal(m.txns.length,1);const id=m.txns[0].id;assert.equal(m.txns[0].amount,12.34);assert(!m.txns[0].name);
+  await go(IMMERSIVE_HOME);await p.locator(".im-card-body a[href='#/mes/"+m.txns[0].monthId+"#mov-"+id+"']").click();await p.waitForURL("**/#/mes/"+m.txns[0].monthId+"#mov-"+id);await p.locator("#mov-"+id).waitFor();
+  await go(IMMERSIVE_PREFIX+"/plan/pendientes");await p.locator(".s-pending-actions select").first().selectOption("Alimentos");await p.getByRole("button",{name:"Asignar",exact:true}).click();await p.waitForFunction(({KEY,id})=>JSON.parse(localStorage.getItem(KEY)).txns.find(t=>t.id===id)?.name==="Alimentos",{KEY,id});
+  m=await get();assert.equal(m.txns.length,1);assert.equal(m.txns[0].id,id);assert.equal(m.txns[0].amount,12.34);
+  await go(IMMERSIVE_PREFIX+"/hoy/cierre");await p.getByRole("button",{name:"Impulsivos",exact:true}).click();await p.getByRole("button",{name:"Guardar cierre",exact:true}).click();await p.getByRole("button",{name:"Cambiar",exact:true}).waitFor();m=await get();assert.equal(m.journal.length,1);assert.equal(m.journal[0].mood,"impulsivo");assert.equal(m.txns.length,1);await snap("cierre-"+width);
+  await go(IMMERSIVE_PREFIX+"/hoy/patrones");assert.match(await p.locator(".im-native").innerText(),/14/);
+  await go(IMMERSIVE_PREFIX+"/hoy/retos");await p.getByLabel("Qué quieres comprar").fill("Audífonos QA");await p.getByLabel("Cuánto cuesta").fill("79.99");await p.getByRole("button",{name:"Esperar 48 h"}).click();await p.getByText("Audífonos QA",{exact:true}).waitFor();assert.equal((await get()).txns.length,1);await snap("retos-"+width);
+  await go(IMMERSIVE_PREFIX+"/metas/ideas");await p.getByLabel("¿Qué vas a pagar?").fill("Computadora QA");await p.getByLabel("Monto (si lo sabes)").fill("450.50");await p.getByRole("button",{name:"Guardar idea"}).click();await p.getByText("Computadora QA",{exact:true}).waitFor();m=await get();assert.equal(m.plans.length,1);assert.equal(m.plans[0].amount,450.5);assert.equal(m.txns.length,1);
+  const idea=m.plans[0].id;
+  await go(IMMERSIVE_PURCHASE);const before=await p.evaluate(KEY=>localStorage.getItem(KEY),KEY);await p.getByLabel("Precio USD").fill("25");assert.match(await p.locator(".im-card").first().innerText(),/Mínimo base/);assert.equal(await p.evaluate(KEY=>localStorage.getItem(KEY),KEY),before);await snap("simular-"+width);
+  // Real data index returns native alias for a planned record and preserves the exact anchor.
+  await p.getByRole("button",{name:"Salto rápido"}).click();await p.locator(".cmd-input").fill("Computadora QA");await p.getByRole("option").filter({hasText:"Computadora QA"}).first().click();await p.waitForURL("**/#/inmersiva/metas/ideas#plan-"+idea);await p.locator("#plan-"+idea).waitFor();
+  // Existing V3 and Actual mode routes see exactly the same records.
+  await p.goto(BASE+"/hoy/cierre");await p.locator(".simple.s-v3-layout").waitFor();assert.match(await p.locator(".s-cierre").innerText(),/Impulsivo/);
+  await p.goto(BASE+"/metas/ideas");await p.getByText("Computadora QA",{exact:true}).waitFor();assert.equal((await get()).txns.length,1);
+  await go(IMMERSIVE_HOME);assert.equal(await p.locator(".im-cockpit").count(),1);assert.deepEqual(errors,[]);
+ }
+ assert.deepEqual(errors,[]);await ctx.close();console.log("PASS",width,"native immersive routes and shared model");
+}
+console.log("PASS "+checks+" responsive route combinations, cross-surface capture/classify/cierre/retos/idea/preview/search. Network limited to localhost.");
+}finally{await browser.close()}

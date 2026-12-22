@@ -1,3 +1,4 @@
+import {WorkflowBar} from "../master/Master.jsx";
 import { api, isClientStore } from "../api";
 import { Edit } from "../ui";
 import useSyncStatus from "../sync/useSyncStatus.js";
@@ -21,6 +22,7 @@ export default function Ayuda({ state, save, inFrame = false }) {
         </div>
         <p className="sub tower-brief">Los campos en amarillo los escribes tú; el resto se calcula solo</p>
       </header>
+      <WorkflowBar />
 
       <section className="ops-strip ops-strip-compact" aria-label="Estado de ayuda">
         <article className={`ops-cell ${gaps.length ? "ops-warn" : "ops-good"}`}>

@@ -73,6 +73,9 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   assert.equal(h.total, 9500);
   assert.equal(h.opciones.length, 3, "se calcula igual que el Simulador");
   assert.ok(typeof h.libre === "string");
+  assert.equal(h.provisional,true);
+  const pending=encabezadoDeudas({...state,debts:{rows:[{id:1,name:"Saldo ausente QA",currentBalance:null}]}});
+  assert.equal(pending.vacio,true);assert.deepEqual(pending.saldosDesconocidos,["Saldo ausente QA"]);assert.equal(pending.provisional,true);
   ok("sin APR o mínimo se calcula como el Simulador y se nombra lo que falta");
 }
 
@@ -117,9 +120,13 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   const plan = { due: 300, available: 400, shortfall: 0, nextDeposit: 900 };
   const text = resumenCheque(plan, input, fmt, day);
   assert.match(text, /Tienes \$1000 hoy\./);
-  assert.match(text, /Hasta el d2026-12-24 salen \$300 en vencimientos y \$200 en gastos y pago extra, y guardas \$100\./);
+  assert.match(text, /Hasta el d2026-12-24 salen \$300 en pagos y vencimientos y \$200 en gastos y pago extra, y guardas \$100\./);
   assert.match(text, /Te quedan \$400 para gastar\./);
   assert.match(text, /Ese día entra tu cheque de \$900\./);
+  const incomplete = resumenCheque({...plan,warnings:["sin cuenta"]},input,fmt,day);
+  assert.match(incomplete,/margen provisional/i);assert.doesNotMatch(incomplete,/para gastar/);
+  const unassigned = resumenCheque(plan,input,fmt,day,{provisional:true});
+  assert.match(unassigned,/Revisa las alertas/);assert.doesNotMatch(unassigned,/para gastar/);
   const short = resumenCheque({ ...plan, available: 0, shortfall: 75 }, input, fmt, day);
   assert.match(short, /Te faltan \$75 para cubrirlo\./);
   assert.doesNotMatch(short, /Te quedan/);

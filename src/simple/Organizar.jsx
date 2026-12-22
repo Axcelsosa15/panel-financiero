@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useDraftGuard } from "../draftGuard.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -61,6 +61,7 @@ function Varios({ state, save }) {
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
+  const busyRef=useRef(false);
   const review = weekReview(state);
   const filled = rows.filter((row) => String(row.amount).trim() !== "");
   useDraftGuard(rows.some((row) => String(row.amount).trim() !== "" || row.notes.trim() !== ""));
@@ -73,7 +74,7 @@ function Varios({ state, save }) {
 
   const submit = async (event) => {
     event.preventDefault();
-    if (busy || !filled.length) return;
+    if (busyRef.current || !filled.length) return;
     // Una fila con concepto pero sin monto ya no se tira sin avisar.
     const sinMonto = rows.findIndex((row) => String(row.amount).trim() === "" && row.notes.trim() !== "");
     if (sinMonto >= 0) {
@@ -97,32 +98,42 @@ function Varios({ state, save }) {
       }
       entries.push(entry);
     }
-    // Regla 6 del mapa: el mismo aviso de doble conteo que Anotar, el botón + y Mes.
-    const txns = (state.ledger || []).flatMap((m) => m.transactions || []);
-    const asked = new Set();
-    for (const entry of entries) {
-      const name = entry.category?.name;
-      if (!name || asked.has(`${entry.category.group}:${name}`)) continue;
-      asked.add(`${entry.category.group}:${name}`);
-      if (!(await confirmLedgerName({ next: name, section: entry.category.group, accountId: null, accounts: state.accounts?.rows || [], txns, manualPayments: state.manualPayments || [] }))) return;
-    }
-    setBusy(true);
-    const bodies = [];
-    const savedKeys = [];
-    try {
-      // Una sola acción: si una fila falla, el error sale arriba y las demás ya quedaron.
-      await save(async () => {
-        const fresh = await ensurePlanMonths(state, entries.map((entry) => entry.date));
-        let result = null;
-        for (const entry of entries) {
-          const { body, error } = quickTxnBody(fresh, entry);
-          if (error) throw new Error(error);
-          result = await api.createTxn(body);
-          bodies.push(body);
-          savedKeys.push(entry.key);
+    const bodies=[],savedKeys=[];
+    let partialError=null;
+    busyRef.current=true;setBusy(true);
+    try{
+      // Confirm semantic duplicates once. No second submit can enter the async loop.
+      const txns=(state.ledger||[]).flatMap(m=>m.transactions||[]);
+      const asked=new Set();
+      for(const entry of entries){
+        const name=entry.category?.name;
+        if(!name||asked.has(`${entry.category.group}:${name}`))continue;
+        asked.add(`${entry.category.group}:${name}`);
+        if(!(await confirmLedgerName({next:name,section:entry.category.group,accountId:null,accounts:state.accounts?.rows||[],txns,manualPayments:state.manualPayments||[]})))return;
+      }
+      await save(async()=>{
+        const fresh=await ensurePlanMonths(state,entries.map(entry=>entry.date));
+        let result=null;
+        for(const entry of entries){
+          try{
+            const {body,error}=quickTxnBody(fresh,entry);
+            if(error)throw new Error(error);
+            result=await api.createTxn(body);bodies.push(body);savedKeys.push(entry.key);
+          }catch(e){
+            // The first confirmed write is real even if the next fails. Returning
+            // its state refreshes all totals; remaining rows stay editable.
+            if(!result)throw e;
+            partialError=e;return result;
+          }
         }
         return result;
       });
+      if(partialError){
+        setRows(current=>{const left=current.filter(row=>!savedKeys.includes(row.key));return left.length?left:[blankRow(state.today)];});
+        setDone(`Se guardaron ${savedKeys.length} de ${entries.length}. Revisa las filas que quedan y vuelve a guardar.`);
+        setProblem(partialError.message||"La siguiente fila no se guardó.");
+        return;
+      }
       setDone(`Guardaste ${bodies.length} ${bodies.length === 1 ? "gasto" : "gastos"} por ${money(bodies.reduce((sum, body) => sum + body.amount, 0))}.`);
       setRows([blankRow(state.today), blankRow(state.today), blankRow(state.today)]);
     } catch {
@@ -136,7 +147,7 @@ function Varios({ state, save }) {
         setDone(`Se guardaron ${savedKeys.length} de ${entries.length}. Revisa las filas que quedan y vuelve a guardar.`);
       }
     } finally {
-      setBusy(false);
+      busyRef.current=false;setBusy(false);
     }
   };
 
@@ -164,9 +175,9 @@ function Varios({ state, save }) {
           </div>
           {rows.map((row, index) => (
             <div className="s-tr" role="row" key={row.key}>
-              <input aria-label={`Concepto, fila ${index + 1}`} value={row.notes} placeholder="Súper" onChange={(event) => update(row.key, { notes: event.target.value })} />
-              <input aria-label={`Monto, fila ${index + 1}`} inputMode="decimal" value={row.amount} placeholder="0.00" onChange={(event) => update(row.key, { amount: event.target.value.replace(/[^0-9.,]/g, "") })} />
-              <select aria-label={`Categoría, fila ${index + 1}`} value={row.category} onChange={(event) => update(row.key, { category: event.target.value })}>
+              <input disabled={busy} aria-label={`Concepto, fila ${index + 1}`} value={row.notes} placeholder="Súper" onChange={(event) => update(row.key, { notes: event.target.value })} />
+              <input disabled={busy} aria-label={`Monto, fila ${index + 1}`} inputMode="decimal" value={row.amount} placeholder="0.00" onChange={(event) => update(row.key, { amount: event.target.value.replace(/[^0-9.,]/g, "") })} />
+              <select disabled={busy} aria-label={`Categoría, fila ${index + 1}`} value={row.category} onChange={(event) => update(row.key, { category: event.target.value })}>
                 <option value="">Sin categoría</option>
                 {categories.map((option) => (
                   <option key={`${option.group}:${option.name}`} value={`${option.group}:${option.name}`}>
@@ -174,12 +185,12 @@ function Varios({ state, save }) {
                   </option>
                 ))}
               </select>
-              <input aria-label={`Fecha, fila ${index + 1}`} type="date" max={state.today} value={row.date} onChange={(event) => update(row.key, { date: event.target.value })} />
+              <input disabled={busy} aria-label={`Fecha, fila ${index + 1}`} type="date" max={state.today} value={row.date} onChange={(event) => update(row.key, { date: event.target.value })} />
               <button
                 type="button"
                 className="s-icon"
                 aria-label={`Quitar fila ${index + 1}`}
-                disabled={rows.length === 1}
+                disabled={busy||rows.length === 1}
                 onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}
               >
                 ×
@@ -188,7 +199,7 @@ function Varios({ state, save }) {
           ))}
         </div>
         <div className="s-actions">
-          <button type="button" className="s-ghost" onClick={() => setRows((current) => [...current, blankRow(state.today)])}>+ Añadir fila</button>
+          <button type="button" className="s-ghost" disabled={busy} onClick={() => setRows((current) => [...current, blankRow(state.today)])}>+ Añadir fila</button>
           <button type="submit" className="s-primary" disabled={busy || !filled.length}>
             {busy ? "Guardando…" : `Guardar ${filled.length || ""} ${filled.length === 1 ? "gasto" : "gastos"}`.replace("  ", " ")}
           </button>

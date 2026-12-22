@@ -203,4 +203,10 @@ const ingresoSinFecha = buildDataIndex({
 assert.equal(ingresoSinFecha.path, "/metas#plan-6", "ingreso sin fecha va a Próximos");
 ok("metacaracteres, límite por grupo e ingreso sin fecha (revisión Codex)");
 
+const heavySearch={...hogar,accounts:{rows:[{id:38,name:"Cuenta QA 38",kind:"banco",balance:100}]},ledger:[{month:hogar.months.plan[0],transactions:Array.from({length:1000},(_,i)=>({id:3000+i,monthId:12,date:"2026-12-01",amount:1,notes:"Cuenta QA 38",name:"Movimiento QA "+i,section:"variable",accountId:38}))}]};
+const exactIndex=buildDataIndex(heavySearch);
+const exact=searchPanel(index,exactIndex,"Cuenta QA 38");
+assert.equal(exact.flat[0].id,"cuenta:38","exact account name above incidental transaction matches");
+const exactClassic=commandResults(buildCommandItems({state:heavySearch}),heavySearch,"Cuenta QA 38",exactIndex);
+assert.equal(exactClassic[0].id,"dato:cuenta:38","exact keyboard Enter targets the account");
 console.log("PASS buscador");

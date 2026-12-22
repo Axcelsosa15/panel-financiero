@@ -1,5 +1,8 @@
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
+import {useSubmitLock} from "../useSubmitLock.js";
+import {useDraftGuard} from "../draftGuard.js";
 import { api } from "../api";
 import { money, cuenta, fecha } from "../format";
 import { accountActivity, accountTotals, parseAmount, transferIssue, transfersTotal } from "../cuentasStats";
@@ -28,6 +31,8 @@ export default function Cuentas({ state, save }) {
   const [date, setDate] = useState(state.today || "");
   const [monthId, setMonthId] = useState(String(defaultMonthId));
   const [notes, setNotes] = useState("");
+  const createLock=useSubmitLock(),transferLock=useSubmitLock();
+  useDraftGuard(Boolean(name.trim()||String(opening).trim()||String(amount).trim()||notes.trim()||createLock.busy||transferLock.busy));
 
   const kindCounts = KINDS.map(([value, label]) => ({
     value,
@@ -55,6 +60,7 @@ export default function Cuentas({ state, save }) {
         </div>
         <p className="sub tower-brief">Banco, efectivo y tarjetas: el dinero que puedes usar</p>
       </header>
+      <WorkflowBar />
 
       <PanelWorkspace page="cuentas" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Totales de cuentas" minSpan={4}>
@@ -112,25 +118,23 @@ export default function Cuentas({ state, save }) {
           event.preventDefault();
           const next = name.trim();
           if (!next || nameTaken || openingBad) return;
-          setName("");
-          setOpening("");
-          save(() => api.createAccount({ name: next, kind, openingBalance: openingValue == null ? null : openingValue }));
+          createLock.run(async()=>{try{await save(()=>api.createAccount({name:next,kind,openingBalance:openingValue==null?null:openingValue}));setName("");setOpening("");}catch{/* Keep draft; App displays error. */}});
         }}
       >
-        <input className="edit grow" aria-label="Nombre de la cuenta" placeholder="Nueva cuenta" value={name} onChange={(event) => setName(event.target.value)} />
-        <select className="edit" aria-label="Tipo de cuenta" value={kind} onChange={(event) => setKind(event.target.value)}>
+        <input className="edit grow" disabled={createLock.busy} aria-label="Nombre de la cuenta" placeholder="Nueva cuenta" value={name} onChange={(event) => setName(event.target.value)} />
+        <select className="edit" disabled={createLock.busy} aria-label="Tipo de cuenta" value={kind} onChange={(event) => setKind(event.target.value)}>
           {KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
         <input
           className="edit"
-          aria-label="Saldo inicial"
+          disabled={createLock.busy} aria-label="Saldo inicial"
           aria-invalid={openingBad ? "true" : undefined}
           placeholder={kind === "tarjeta" ? "Lo que debes hoy" : "Saldo inicial"}
           inputMode="decimal"
           value={opening}
           onChange={(event) => setOpening(event.target.value)}
         />
-        <button type="submit" disabled={!name.trim() || Boolean(nameTaken) || openingBad}>Agregar cuenta</button>
+        <button type="submit" disabled={createLock.busy||!name.trim() || Boolean(nameTaken) || openingBad}>Agregar cuenta</button>
       </form>
       {nameTaken ? <p className="hint cta-warn" role="status">Ya tienes una cuenta con ese nombre.</p> : null}
       {openingBad ? <p className="hint cta-warn" role="status">El saldo inicial tiene que ser un número, por ejemplo 250 o 1,250.50.</p> : null}
@@ -248,7 +252,7 @@ export default function Cuentas({ state, save }) {
         onSubmit={(event) => {
           event.preventDefault();
           if (issue || !monthId) return;
-          save(() => api.createTransfer({
+          transferLock.run(async()=>{try{await save(() => api.createTransfer({
             fromAccountId: Number(fromId),
             toAccountId: Number(toId),
             amount: parseAmount(amount),
@@ -256,13 +260,10 @@ export default function Cuentas({ state, save }) {
             monthId: Number(monthId),
             week: 1,
             notes: notes || null,
-          })).then(() => {
-            setAmount("");
-            setNotes("");
-          }).catch(() => {});
+          }));setAmount("");setNotes("");}catch{/* Keep draft; App displays error. */}});
         }}
       >
-        <select className="edit" aria-label="Cuenta origen" value={fromId} onChange={(event) => setFromId(event.target.value)} required>
+        <select className="edit" disabled={transferLock.busy} aria-label="Cuenta origen" value={fromId} onChange={(event) => setFromId(event.target.value)} required>
           <option value="">Desde…</option>
           {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {money(account.balance)}</option>)}
         </select>
@@ -271,20 +272,20 @@ export default function Cuentas({ state, save }) {
           type="button"
           aria-label="Invertir origen y destino"
           title="Invertir origen y destino"
-          disabled={!fromId && !toId}
+          disabled={transferLock.busy||(!fromId && !toId)}
           onClick={() => { setFromId(toId); setToId(fromId); }}
         >⇄</button>
-        <select className="edit" aria-label="Cuenta destino" value={toId} onChange={(event) => setToId(event.target.value)} required>
+        <select className="edit" disabled={transferLock.busy} aria-label="Cuenta destino" value={toId} onChange={(event) => setToId(event.target.value)} required>
           <option value="">Hacia…</option>
           {accounts.filter((account) => String(account.id) !== String(fromId)).map((account) => <option key={account.id} value={account.id}>{account.name} · {money(account.balance)}</option>)}
         </select>
-        <input className="edit" aria-label="Monto a transferir" placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required />
-        <input className="edit" type="date" aria-label="Fecha de transferencia" value={date} onChange={(event) => setDate(event.target.value)} />
-        <select className="edit" aria-label="Mes de la transferencia" value={monthId} onChange={(event) => setMonthId(event.target.value)}>
+        <input className="edit" disabled={transferLock.busy} aria-label="Monto a transferir" placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required />
+        <input className="edit" type="date" disabled={transferLock.busy} aria-label="Fecha de transferencia" value={date} onChange={(event) => setDate(event.target.value)} />
+        <select className="edit" disabled={transferLock.busy} aria-label="Mes de la transferencia" value={monthId} onChange={(event) => setMonthId(event.target.value)}>
           {months.map((month) => <option key={month.id} value={month.id}>{month.label}</option>)}
         </select>
-        <input className="edit grow" aria-label="Notas de transferencia" placeholder="Notas" value={notes} onChange={(event) => setNotes(event.target.value)} />
-        <button type="submit" disabled={Boolean(issue)}>Transferir</button>
+        <input className="edit grow" disabled={transferLock.busy} aria-label="Notas de transferencia" placeholder="Notas" value={notes} onChange={(event) => setNotes(event.target.value)} />
+        <button type="submit" disabled={transferLock.busy||Boolean(issue)}>Transferir</button>
       </form>
       {showIssue && issue ? (
         <p className="hint cta-warn" role="status">

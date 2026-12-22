@@ -1,3 +1,4 @@
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { money, pct, cuenta } from "../format";
 import { Legend, LineChart } from "../ui";
@@ -38,6 +39,7 @@ export default function Anual({ state }) {
           {cuenta(withData, "mes", "meses")} con datos en el plan · {cuenta(annual.history.length, "mes", "meses")} de historial
         </p>
       </header>
+      <WorkflowBar />
 
       <PanelWorkspace page="anual" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Indicadores anuales" minSpan={4}>

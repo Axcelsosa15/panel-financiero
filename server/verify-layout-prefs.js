@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {loadLayoutPrefs,saveLayoutPrefs,LAYOUT_PREFS_KEY,LEGACY_DAILY_KEY,LEGACY_FULL_KEY} from "../src/master/layoutPrefs.js";
+const memory=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v))};};
+const s=memory();assert.deepEqual(loadLayoutPrefs(s),{daily:"actual",full:"actual"});
+s.setItem(LEGACY_DAILY_KEY,"v3");s.setItem(LEGACY_FULL_KEY,"pro");
+assert.deepEqual(loadLayoutPrefs(s),{daily:"v3",full:"patrimonial"});
+assert.deepEqual(JSON.parse(s.getItem(LAYOUT_PREFS_KEY)),{daily:"v3",full:"patrimonial"});
+saveLayoutPrefs({daily:"actual",full:"patrimonial"},s);
+assert.equal(s.getItem(LEGACY_DAILY_KEY),"v3");assert.deepEqual(loadLayoutPrefs(s),{daily:"actual",full:"patrimonial"});
+s.setItem(LAYOUT_PREFS_KEY,"bad");assert.deepEqual(loadLayoutPrefs(s),{daily:"actual",full:"actual"});
+s.setItem(LAYOUT_PREFS_KEY,JSON.stringify({daily:"pro",full:"v3",household:123}));assert.deepEqual(loadLayoutPrefs(s),{daily:"actual",full:"actual"});
+assert.deepEqual(loadLayoutPrefs({getItem(){throw Error("storage")}}),{daily:"actual",full:"actual"});
+console.log("PASS layout prefs: independent validated layouts, legacy migration, rollback keys, corrupt storage, defaults");

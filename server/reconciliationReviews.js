@@ -1,3 +1,4 @@
+import {isPlanConfirmationPair,normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 /**
  * Persistent, reversible reconciliation decisions. Each event has its own
  * UUID so concurrent offline decisions merge field-by-field instead of replacing
@@ -51,6 +52,23 @@ export function normalizeReviewEvents(raw, fail = () => {}) {
     else fail("Evento de conciliación no válido");
   }
   return out;
+}
+
+// SQLite's existing reconciliation_json keeps the UUID event map backwards
+// compatible. Store the additional conflict index under a reserved non-UUID
+// key; old readers ignore it, and no SQL/schema or Supabase migration is needed.
+const CONFIRMATION_KEY="__planConfirmationConflicts";
+export function reconciliationStorage(settings={}){
+ const reviews=normalizeReviewEvents(settings.reconciliationReviews);
+ const conflicts=normalizePlanConfirmationConflicts(settings.planConfirmationConflicts);
+ if(!Object.keys(reviews).length&&!Object.keys(conflicts).length)return null;
+ return JSON.stringify({...reviews,...(Object.keys(conflicts).length?{[CONFIRMATION_KEY]:conflicts}:{})});
+}
+export function reconciliationSettings(raw){
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))return {};
+ const { [CONFIRMATION_KEY]: index, ...reviews }=raw;
+ const conflicts=normalizePlanConfirmationConflicts(index);
+ return {reconciliationReviews:normalizeReviewEvents(reviews),...(Object.keys(conflicts).length?{planConfirmationConflicts:conflicts}:{})};
 }
 
 function activeEvents(raw) {
@@ -162,7 +180,7 @@ export function applyDuplicateReview(model, body, fail) {
   const a = model.txns.find(t => t.id === ids[0]);
   const b = model.txns.find(t => t.id === ids[1]);
   const accountIds = new Set(model.accounts.map(a => a.id));
-  if (!a || !b || !isCandidate(a,b,accountIds) || pairKey(a,b) !== key)
+  if (!a || !b || (!isCandidate(a,b,accountIds)&&!isPlanConfirmationPair(model.settings.planConfirmationConflicts,a,b)) || pairKey(a,b) !== key)
     return fail("La coincidencia cambió. Actualiza la revisión antes de decidir.", 409);
   const targets = activeReviewIndex(model.settings.reconciliationReviews).get(key) || [];
   const projection = resolveExclusions(model);
@@ -193,6 +211,12 @@ export function applyDuplicateReview(model, body, fail) {
 /** A deleted transaction cannot confer its previous review to a reused ID. */
 export function invalidateDeletedReviews(model, ids) {
   const deleted = new Set(ids);
+  if(model.settings.planConfirmationConflicts){
+    const conflicts=normalizePlanConfirmationConflicts(model.settings.planConfirmationConflicts);
+    for(const [key,event] of Object.entries(conflicts))if(event.ids.some(id=>deleted.has(id)))delete conflicts[key];
+    if(Object.keys(conflicts).length)model.settings.planConfirmationConflicts=conflicts;
+    else delete model.settings.planConfirmationConflicts;
+  }
   const targets = activeEvents(model.settings.reconciliationReviews)
     .filter(([,e]) => e.ids.some(id => deleted.has(id))).map(([id]) => id);
   if (targets.length) append(model, { action: "reopen", targets });

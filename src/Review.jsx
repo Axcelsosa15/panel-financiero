@@ -12,7 +12,7 @@ export function Review({state, anchor, save, showClear = false}) {
   const [selection,setSelection] = useState(null);
   const [reason,setReason] = useState("");
   const findings = reconciliationFindings(state);
-  const { duplicatePairs, reviewedPairs, duplicateIds, withoutAccount, withoutDate } = findings;
+  const { duplicatePairs, reviewedPairs, duplicateIds, withoutAccount, withoutDate,planConflictKeys } = findings;
   const unresolvedIds = new Set(withoutAccount.map(t => t.id));
   const exclusions = state.reconciliationExclusions || [];
   const groups = [
@@ -146,7 +146,7 @@ export function Review({state, anchor, save, showClear = false}) {
     {!active && !!duplicatePairs.length && <p>Revisa las coincidencias antes de asignar cuentas o corregir registros.</p>}
     {active && <>
       <h3>{active[1]}</h3>
-      {anchor === "duplicados" && <p>Coinciden fecha, concepto, importe y sección, con la misma cuenta o una cuenta por resolver. Son candidatos, no duplicados confirmados. Compara el comprobante, hora y método; no se elimina nada automáticamente.</p>}
+      {anchor === "duplicados" && <p>Coinciden datos del libro o se confirmó el mismo previsto desde dos dispositivos. Son candidatos, no duplicados confirmados. Compara el comprobante, hora y método; no se elimina nada automáticamente.</p>}
       {anchor === "revisados" && <p>Confirmaste que estos movimientos son distintos. Ambos cuentan en tus saldos; puedes reabrir cualquier coincidencia.</p>}
       {anchor === "excluidos" && <p>Una exclusión conserva ambos registros. Si cambia la evidencia o hay conflicto, el registro vuelve a contar hasta resolverlo.</p>}
       {anchor === "sin-cuenta" && withoutAccount.length > 1 && accounts.length > 0 && save && <div className="rev-bulk">
@@ -162,7 +162,7 @@ export function Review({state, anchor, save, showClear = false}) {
         {event.keep && <a href={"#/mes/"+event.keep.monthId+"#mov-"+event.keep.id}>Ver registro conservado</a>}
         {" "}{save && <button type="button" className="btn" disabled={pending !== null} onClick={()=>restore(event)}>{event.status === "conflict" ? "Cancelar exclusiones en conflicto" : event.status === "active" ? "Restaurar movimiento" : "Cancelar decisión"}</button>}
       </div>) : active[2].map(pair => <div key={pair.map(t => t.id).join("-")} className="rev-row" style={{display:"block"}}>
-        {pair.length === 2 && <p><strong>{pair.some(t => unresolvedIds.has(t.id)) ? "Coincidencia con cuenta por resolver" : "Coincidencia en la misma cuenta"}</strong></p>}
+        {pair.length === 2 && <p><strong>{planConflictKeys.has(pairKey(...pair))?"Confirmaciones simultáneas del mismo previsto":pair.some(t => unresolvedIds.has(t.id)) ? "Coincidencia con cuenta por resolver" : "Coincidencia en la misma cuenta"}</strong></p>}
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,220px),1fr))",gap:12}}>
           {pair.map(t => <div key={t.id} style={{overflowWrap:"anywhere"}}>
             <strong>#{t.id} · {t.name || "Sin concepto"} · {money(t.amount,{digits:2})}</strong>

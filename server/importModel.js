@@ -5,10 +5,12 @@
 
 const STRATEGIES = new Set(["Avalancha", "Bola de nieve"]);
 
-import { optionalAmount, optionalTime, SECTIONS } from "./fieldParsers.js";
+import { optionalAmount, optionalTime, optionalNumber, optionalDay, optionalMonths, SECTIONS } from "./fieldParsers.js";
+import { assertApr } from "./validation.js";
 import { validatePlan, normalizeInstallmentHistory } from "./installments.js";
 import { normalizeJournalEntry, normalizePlan } from "./plansJournal.js";
 import { normalizeReviewEvents } from "./reconciliationReviews.js";
+import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { normalizeRetos } from "./retosSettings.js";
 import { normalizeTopes } from "./topesSettings.js";
@@ -75,9 +77,16 @@ function assertUniqueIds(rows, label) {
 const TXN_SECTIONS = new Set([...SECTIONS, "transferencia"]);
 const KNOWN_SETTINGS = new Set([
   "householdName", "monthChoice", "extraPayment", "strategy", "windowDays", "emergencyFund",
-  "paycheck", "retos", "topes", "installmentHistory", "reconciliationReviews",
+  "paycheck", "retos", "topes", "installmentHistory", "reconciliationReviews", "planConfirmationConflicts",
 ]);
 const TRANSFER_LEGS = new Set(["out", "in"]);
+
+function budgetWeek(value) {
+  if (value == null || value === "") return null;
+  const week = Number(value);
+  if (![1, 2, 3, 4].includes(week)) fail("La semana tiene que ser 1, 2, 3 o 4");
+  return week;
+}
 
 function requireId(value, fallback) {
   const id = optionalId(value);
@@ -94,6 +103,14 @@ export function normalizeImportModel(raw) {
 
   const name = String(householdIn.name || settingsIn.householdName || "").trim();
   if (!name) fail("El hogar necesita un nombre");
+
+  // Full replacement must not interpret an incomplete/truncated backup as
+  // an empty household. Legacy files retain their aliases and optional new
+  // sections; the versioned export has always contained the core lists.
+  if(data.formatVersion!=null&&![1,"1"].includes(data.formatVersion))fail("Versión del respaldo no compatible. Usa una versión del panel que pueda leerlo.");
+  const core=[["months",data.months],["txns",data.txns??data.transactions]];
+  if(data.formatVersion!=null)core.push(["categories",data.categories],["debts",data.debts],["budgetLines",data.budgetLines??data.budget]);
+  for(const [label,list] of core)if(!Array.isArray(list))fail(`Respaldo incompleto: falta la lista ${label}. No se reemplazaron tus datos.`);
 
   const monthChoice = String(settingsIn.monthChoice || "AUTO");
   const strategy = String(settingsIn.strategy || "Avalancha");
@@ -122,6 +139,7 @@ export function normalizeImportModel(raw) {
     ...(normalizeTopes(settingsIn.topes, fail) ? { topes: normalizeTopes(settingsIn.topes, fail) } : {}),
     ...(settingsIn.installmentHistory != null ? { installmentHistory: normalizeInstallmentHistory(settingsIn.installmentHistory, fail) } : {}),
     ...(settingsIn.reconciliationReviews != null ? { reconciliationReviews: normalizeReviewEvents(settingsIn.reconciliationReviews, fail) } : {}),
+    ...(settingsIn.planConfirmationConflicts!=null?{planConfirmationConflicts:normalizePlanConfirmationConflicts(settingsIn.planConfirmationConflicts,fail)}:{}),
   };
   if (settings.extraPayment != null && !Number.isFinite(settings.extraPayment)) fail("Pago extra no válido");
   if (settings.emergencyFund != null && !Number.isFinite(settings.emergencyFund)) fail("Fondo de emergencia no válido");
@@ -144,10 +162,10 @@ export function normalizeImportModel(raw) {
       debtType: item.debtType ?? null,
       originalBalance: money(item.originalBalance, `Deuda «${item.name || index + 1}»`),
       currentBalance: money(item.currentBalance, `Deuda «${item.name || index + 1}»`),
-      apr: item.apr ?? null,
+      apr: assertApr(optionalNumber(item.apr, fail), fail),
       minPayment: money(item.minPayment, `Deuda «${item.name || index + 1}»`),
       plan: validatePlan(item.plan, money(item.minPayment, "Deuda"), fail),
-      dueDay: item.dueDay ?? null,
+      dueDay: optionalDay(item.dueDay, fail),
       status: item.status ?? null,
       notes: item.notes ?? null,
       inCollection: item.inCollection ?? null,
@@ -156,8 +174,8 @@ export function normalizeImportModel(raw) {
       settlementOffer: money(item.settlementOffer, `Deuda «${item.name || index + 1}»`),
       settlementDeadline: item.settlementDeadline ?? null,
       decision: item.decision ?? null,
-      overdueOverride: item.overdueOverride ?? null,
-      overdueMonths: item.overdueMonths ?? null,
+      overdueOverride: money(item.overdueOverride, "Atraso"),
+      overdueMonths: optionalMonths(item.overdueMonths, fail),
       sourceRow: Number(item.sourceRow ?? index + 17),
       sortOrder: Number(item.sortOrder ?? index + 1),
     };
@@ -171,19 +189,21 @@ export function normalizeImportModel(raw) {
       name: String(item.name || "").trim(),
       plan: validatePlan(item.plan, money(item.monthlyAmount, "Presupuesto"), fail),
       monthlyAmount: money(item.monthlyAmount, `Presupuesto «${item.name || index + 1}»`),
-      dueDay: item.dueDay ?? null,
-      week: item.week == null || item.week === "" ? null : Number(item.week),
+      dueDay: optionalDay(item.dueDay, fail),
+      week: budgetWeek(item.week),
       sortOrder: Number(item.sortOrder ?? index + 1),
     };
   });
 
   const months = asArray(data.months, "months").map((row, index) => {
     const item = asObject(row, "mes");
+    const year = Number(item.year), month = Number(item.month);
+    if (!Number.isInteger(year) || year < 1 || year > 9999 || !Number.isInteger(month) || month < 1 || month > 12) fail("Mes o año no válido");
     return {
       id: requireId(item.id, index + 1),
       label: String(item.label || "").trim(),
-      year: Number(item.year),
-      month: Number(item.month),
+      year,
+      month,
       kind: String(item.kind || "plan"),
       sortOrder: Number(item.sortOrder ?? index + 1),
     };
@@ -253,13 +273,18 @@ export function normalizeImportModel(raw) {
     };
   });
 
+  const investmentAccountIds = new Set(investmentAccounts.map(a => a.id));
+  for (const row of [...investments, ...investmentGoals]) {
+    if (row.investmentAccountId != null && !investmentAccountIds.has(row.investmentAccountId)) fail("Cuenta de inversión no está en el JSON");
+  }
+
   const savings = asArray(data.savings, "savings").map((row, index) => {
     const item = asObject(row, "ahorro");
     return {
       id: requireId(item.id, index + 1),
       name: String(item.name || "").trim(),
       balance: money(item.balance, "Ahorro"),
-      apr: item.apr ?? null,
+      apr: assertApr(optionalNumber(item.apr, fail), fail),
       notes: item.notes ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
     };
@@ -317,13 +342,24 @@ export function normalizeImportModel(raw) {
 
   // Respaldos viejos no traen estas listas: entran vacías.
   const plans = asArray(data.plans, "plans").map((row, index) => {
-    const plan = normalizePlan(asObject(row, "movimiento planeado"), index);
+    const item = asObject(row, "movimiento planeado");
+    const plan = normalizePlan(item, index);
     const accountId = optionalId(plan.accountId);
     if (accountId != null && !accounts.some((a) => a.id === accountId)) fail("Cuenta de movimiento planeado no válida");
-    return { ...plan, accountId, dueTime: optionalTime(plan.dueTime, fail) };
+    const saved = money(plan.saved, "Apartado");
+    if (plan.section === "ingreso" && saved > 0) fail("Un ingreso esperado no se puede apartar antes de recibirlo");
+    return { ...plan, id: requireId(item.id, index + 1), accountId,
+      amount: money(plan.amount, "Movimiento planeado"), saved,
+      dueDate: realDate(plan.dueDate, "Movimiento planeado"),
+      paidDate: realDate(plan.paidDate, "Movimiento planeado pagado"),
+      paidTxnId: optionalId(plan.paidTxnId),
+      dueTime: optionalTime(plan.dueTime, fail) };
   })
     .filter((plan) => plan.name);
-  const journal = asArray(data.journal, "journal").map((row, index) => normalizeJournalEntry(asObject(row, "cierre"), index))
+  const journal = asArray(data.journal, "journal").map((row, index) => {
+    const item = asObject(row, "cierre");
+    return { ...normalizeJournalEntry(item, index), id: requireId(item.id, index+1), date: realDate(item.date, "Cierre del día") };
+  })
     .filter((entry) => entry.date);
 
   if (monthChoice !== "AUTO" && !months.some((month) => month.label === monthChoice && month.kind === "plan")) {

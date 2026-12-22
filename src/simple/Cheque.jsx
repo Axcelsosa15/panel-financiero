@@ -40,7 +40,7 @@ const GROUPS = [
   {
     title: "Gastos",
     fields: [
-      ["essentials", "Gastos hasta cobrar", "Comida, transporte y gastos sin fecha. Fijos y mínimos se descuentan aparte."],
+      ["essentials", "Gastos hasta cobrar", "Comida, transporte y otros gastos aún sin registrar. Pagos fechados, fijos y mínimos se reservan aparte."],
       ["weekly", "Gastos por semana después", ""],
       ["floor", "Saldo mínimo protegido", ""],
     ],
@@ -101,7 +101,7 @@ export default function Cheque({ state, save }) {
   const rows = plan.timeline?.filter((row) => Date.parse(row.date) - Date.parse(state.today) < days * 86400000) || [];
   const heroLabel = shortage ? "Falta para cubrir el plan" : incomplete ? "Margen provisional" : "Disponible para gastar";
 
-  const resumen = resumenCheque(plan, input, usd, fechaCorta);
+  const resumen = resumenCheque(plan, input, usd, fechaCorta, {provisional:incomplete});
 
   return (
     <div className="s-stack s-cheque">
@@ -126,12 +126,12 @@ export default function Cheque({ state, save }) {
           </div>
           <dl className="s-cheque-lines">
             <div><dt>Banco y efectivo</dt><dd>{usd(input.cash)}</dd></div>
-            <div><dt>Vencimientos hasta cobrar</dt><dd>− {usd(plan.due)}</dd></div>
+            <div><dt>Pagos y vencimientos hasta cobrar</dt><dd>− {usd(plan.due)}</dd></div>
             <div><dt>Gastos y pago extra</dt><dd>− {usd(Number(input.essentials) + Number(input.extra))}</dd></div>
             <div><dt>Saldo protegido</dt><dd>− {usd(input.floor)}</dd></div>
             <div><dt>Próximo cheque{plan.overtime > 0 ? ` · incluye ${usd(plan.overtime)} de horas extra` : ""}</dt><dd>{usd(plan.nextDeposit)}</dd></div>
           </dl>
-          <p className="s-hero-foot">Los vencimientos del día de cobro se reservan antes del depósito.</p>
+          <p className="s-hero-foot">Los pagos se reservan antes del depósito, por su fecha prevista o vencimiento si es anterior.</p>
         </section>
       )}
 
@@ -238,7 +238,7 @@ export default function Cheque({ state, save }) {
           </ol>
           <p className="s-hint">
             Conserva los mínimos aunque el extra liquide una deuda; el comparador calcula ese efecto aparte. Se repiten
-            el cheque, los gastos semanales, los fijos y los mínimos mensuales. Los periodos incluyen hoy.
+            el cheque, los gastos semanales, los fijos y los mínimos mensuales. Incluye salidas registradas futuras sin duplicar obligaciones. Los periodos incluyen hoy.
           </p>
           <a className="s-link" href="#/patrimonio/mapa-financiero">Liquidez día por día en el Mapa financiero →</a>
         </section>

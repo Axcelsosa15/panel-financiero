@@ -1,3 +1,4 @@
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useState } from "react";
 import { api } from "../api";
@@ -52,6 +53,7 @@ export default function PropFirms({ state, save }) {
         </div>
         <p className="sub tower-brief">Evaluaciones de fondeo · no entran en el flujo del mes</p>
       </header>
+      <WorkflowBar />
 
       <PanelWorkspace page="fondeo" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Resumen de fondeo" minSpan={4}>

@@ -13,7 +13,14 @@ node server/verify-perf-browser.mjs
 node server/verify-topshell-browser.mjs
 node server/verify-overdue-browser.mjs
 node server/verify-pago-browser.mjs
+node server/verify-partial-debt-payment-browser.mjs
 node server/verify-simple-browser.mjs
+node server/verify-layout-modes-browser.mjs
+node server/verify-immersive-browser.mjs
+node server/verify-presentation-scope-browser.mjs
+node server/verify-patrimonial-palette-browser.mjs
+node server/verify-tus-datos-browser.mjs
+node server/verify-budget-links-browser.mjs
 SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs
 node server/verify-sync-browser.mjs
 node server/verify-update-browser.mjs

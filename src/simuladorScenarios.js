@@ -35,3 +35,15 @@ export function extraScenarios(state, steps = EXTRA_STEPS) {
     };
   });
 }
+
+/** Keep calculation unchanged; distinguish missing input from a recorded zero. */
+export function simulationDataQuality(state = {}) {
+  const rows=Array.isArray(state?.debts?.rows)?state.debts.rows:[];
+  const missing=value=>value==null||value===""||!Number.isFinite(Number(value));
+  const unknownBalance=rows.filter(d=>d?.name&&missing(d.currentBalance)).map(d=>d.name);
+  const closed=rows.filter(d=>d?.name&&!missing(d.currentBalance)&&Number(d.currentBalance)<=0).map(d=>d.name);
+  const active=rows.filter(d=>d?.name&&!missing(d.currentBalance)&&Number(d.currentBalance)>0);
+  const noApr=active.filter(d=>missing(d.apr)||Number(d.apr)<0).map(d=>d.name);
+  const noMinimum=active.filter(d=>missing(d.minPayment)||Number(d.minPayment)<=0).map(d=>d.name);
+  return {unknownBalance,closed,noApr,noMinimum,provisional:unknownBalance.length+noApr.length+noMinimum.length>0};
+}

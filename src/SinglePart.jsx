@@ -1,13 +1,20 @@
-import {useState} from "react";
+import {useRef,useState} from "react";
+import {useDraftGuard} from "./draftGuard.js";
 import {api} from "./api";
 import {money,fecha,hora12} from "./format";
 import {editablePlan,installmentKey} from "../server/installmentChanges.js";
-import {splitRemaining,installmentHeads,conflictingInstallmentHeads} from "../server/installments.js";
+import {splitRemaining,installmentHeads,conflictingInstallmentHeads,partsFor} from "../server/installments.js";
 
 export default function SinglePart({row,item,save,history}) {
-  const [parts,setParts]=useState([{date:row.date,amount:row.remaining??"",note:row.note||""}]);
+  const initialParts=()=>[{date:row.date,amount:row.remaining??"",note:row.note||""}];
+  const [parts,setParts]=useState(initialParts);
+  const fingerprint=rows=>JSON.stringify(rows.map(p=>[p.date,String(p.amount),p.note||""]));
+  const savedFingerprint=useRef(fingerprint(initialParts()));
+  const dirty=fingerprint(parts)!==savedFingerprint.current;
+  const busyRef=useRef(false);
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
+  useDraftGuard(dirty||busy);
   const plan=editablePlan(item,row);
   if(!plan || !row.remaining || !save) return null;
   const cycle=row.cycle;
@@ -28,25 +35,37 @@ export default function SinglePart({row,item,save,history}) {
   try {splitRemaining(plan,cycle,row.index,row.paid,parts,total);}
   catch(e){issue=e.message;}
   async function apply(){
-    if(issue||busy||conflict)return;
+    if(issue||busyRef.current||conflict)return;
+    busyRef.current=true;
     try {
       setError("");setBusy(true);
       await save(()=>api.editInstallment({source:row.source,id:row.id,cycle,index:row.index,expected:installmentKey(row),parts}));
-    } catch(e){setError(e.message)} finally {setBusy(false)}
+      savedFingerprint.current=fingerprint(parts);
+    } catch(e){setError(e.message)} finally {busyRef.current=false;setBusy(false)}
   }
   async function resolve(){
-    if(busy||!confirm("¿Conservar el calendario visible? Se guardan ambas propuestas en el historial."))return;
+    if(busyRef.current||!confirm("¿Conservar el calendario visible? Todas las propuestas quedan guardadas en el historial."))return;
+    busyRef.current=true;
     try {setError("");setBusy(true);await save(()=>api.editInstallment({action:"resolve",source:row.source,id:row.id,cycle,index:row.index,expected:installmentKey(row),expectedHeads:heads.map(h=>h.key)}));}
-    catch(e){setError(e.message)}finally{setBusy(false);}
+    catch(e){setError(e.message)}finally{busyRef.current=false;setBusy(false);}
   }
-  if(conflict) return <details className="pay-box" style={{padding:10}}><summary>Conflicto de calendario · revisar</summary>
-    <p role="alert">Dos dispositivos guardaron propuestas distintas. No se perdió ninguna propuesta ni se modificó el importe total.</p>
-    {heads.map(h=><div key={h.key}><strong>{h.at.slice(0,10)} {hora12(h.at.slice(11,16))} UTC</strong><p>{h.after.map(p=>fecha(p.date)+" · "+money(p.amount,{digits:2})).join(" / ")}</p></div>)}
-    <button type="button" disabled={busy} onClick={resolve}>Conservar calendario visible</button>{error&&<p role="alert">{error}</p>}
-  </details>;
+  if(conflict){
+    const current=partsFor(plan,cycle)||[];
+    const signature=rows=>JSON.stringify(rows.map(p=>[p.date,Math.round(p.amount*100),p.note||"",p.origin??0]));
+    const visible=signature(current);
+    const describe=rows=><ul className="pf-conflict-parts">{rows.map((p,i)=><li key={i}><span>{fecha(p.date)}</span><b>{money(p.amount,{digits:2})}</b>{p.note?<small>{p.note}</small>:null}</li>)}</ul>;
+    return <details className="pay-box pf-conflict" style={{padding:10,minWidth:0}}>
+      <summary>Conflicto de calendario · revisar ({heads.length})</summary>
+      <p role="alert">Hay {heads.length} propuestas distintas guardadas para {cycle}. No se perdió ninguna propuesta ni se modificó el importe total.</p>
+      <section className="pf-conflict-current" aria-label="Calendario visible"><strong>Calendario visible · se conservará</strong>{describe(current)}</section>
+      {heads.map((h,index)=><section className="pf-conflict-proposal" key={h.key}><strong>Propuesta {index+1} {signature(h.after)===visible?"· visible":""}</strong><small>{h.at.slice(0,10)} {hora12(h.at.slice(11,16))} UTC</small>{describe(h.after)}</section>)}
+      <p className="hint">Al conservar el calendario visible, las otras propuestas quedan en el historial. Después puedes editar el saldo pendiente.</p>
+      <button type="button" disabled={busy} onClick={resolve}>Conservar calendario visible</button>{error&&<p role="alert">{error}</p>}
+    </details>;
+  }
   const late=!!row.contractualDate&&parts.some(p=>p.date>row.contractualDate);
   return <details className="pay-box" style={{padding:10,minWidth:0}}>
-    <summary>Solo esta cuota · editar saldo</summary>
+    <summary>Solo esta cuota · editar saldo{dirty?" · cambios sin guardar":""}</summary>
     <div className="pf-status" style={{marginBlock:8}} aria-live="polite">
       <strong>{money(row.remaining,{digits:2})} pendientes</strong>
       {!!row.paid&&<small>{money(row.paid,{digits:2})} ya abonados · no se modifican</small>}
@@ -67,6 +86,7 @@ export default function SinglePart({row,item,save,history}) {
     {late && <p role="alert">Una fecha prevista supera el vencimiento contractual. No concede una prórroga.</p>}
     {issue&&<p role="status">{issue}</p>}
     {error&&<p role="alert">{error}</p>}
+    {dirty&&<button type="button" className="ghost" disabled={busy} onClick={()=>{setParts(initialParts());setError("");}}>Descartar cambios</button>}
     <button type="button" disabled={busy||!!issue} onClick={apply}>{busy?"Guardando…":"Guardar solo este ciclo"}</button>
   </details>;
 }

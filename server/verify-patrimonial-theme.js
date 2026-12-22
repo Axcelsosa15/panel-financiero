@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {PATRIMONIAL_PALETTE,PATRIMONIAL_PALETTE_ID,paletteContrastIssues} from "../src/colorPalettes.js";
+import {applyPatrimonialTheme,themeVar} from "../src/master/patrimonialTheme.js";
+import {loadPresentationUiPrefs} from "../src/master/presentationStorage.js";
+const values=new Map(),root={style:{setProperty:(k,v)=>values.set(k,v),removeProperty:k=>values.delete(k)}};
+assert.deepEqual(paletteContrastIssues(PATRIMONIAL_PALETTE.tokens),[]);
+assert.equal(loadPresentationUiPrefs("patrimonial",{getItem:()=>null}).paletteId,PATRIMONIAL_PALETTE_ID);
+assert.equal(applyPatrimonialTheme("patrimonial",{paletteId:PATRIMONIAL_PALETTE_ID},root),false);
+assert.equal(values.size,0,"default preserves literal CSS fallbacks");
+assert.equal(applyPatrimonialTheme("patrimonial",{paletteId:"ocean"},root),true);
+assert.equal(values.get(themeVar("primary")),"#0369A1");
+assert.equal(applyPatrimonialTheme("patrimonial",{paletteId:PATRIMONIAL_PALETTE_ID,paletteTokens:{primary:"#EEEEEE"}},root),true);
+assert.equal(values.get(themeVar("onPrimary")),"#000000");
+assert.equal(applyPatrimonialTheme("actual",{paletteId:"ocean"},root),false);
+assert.equal(values.size,0,"leave variant clears its override tokens");
+console.log("PASS Patrimonial palette: independent default, explicit overrides, readable foreground and no cross-surface theme leakage");

@@ -1,84 +1,103 @@
 import { useEffect, useRef, useState } from "react";
-import { inputNumber, moneyWhole, roundHalfAway } from "./format";
+import { inputNumber, money, moneyWhole, roundHalfAway } from "./format";
 import { themeColors } from "./themeColors";
+import {setDraft} from "./draftGuard.js";
+
+/** A draft flag is registered only on the actively edited cell, not on all
+ * ledger rows. Midnight/AutoUpdate cannot discard a value while you type. */
+function useInlineDraft(display,onSave,prepare){
+ const [text,setText]=useState(display);
+ const [status,setStatus]=useState("idle");
+ const saving=status==="saving",failed=status==="failed";
+ // One ref per cell, with a draft token allocated only when the user edits.
+ const ref=useRef(null);
+ if(ref.current==null)ref.current={id:null,dirty:false,locked:false,original:display,latest:display,mounted:true,text};
+ const current=ref.current;
+ current.latest=display;current.text=text;
+ function flag(value){
+  current.dirty=value;
+  if(value&&current.id==null)current.id=Symbol("celda");
+  if(current.id!=null)setDraft(current.id,value);
+ }
+ useEffect(()=>{if(!current.dirty&&!current.locked){setText(display);current.text=display;}},[display,current]);
+ useEffect(()=>{current.mounted=true;return()=>{current.mounted=false;if(current.id!=null)setDraft(current.id,false);};},[current]);
+ function change(next){
+  if(current.locked)return;
+  if(!current.dirty)current.original=current.latest;
+  current.text=next;setText(next);flag(next!==current.latest);
+  if(next===current.latest)setStatus("idle");
+ }
+ function revert(){
+  if(current.mounted){setText(current.latest);current.text=current.latest;setStatus("idle");}
+  flag(false);
+ }
+ async function commit(){
+  if(current.locked)return;
+  const next=current.text;
+  if(next===current.latest){revert();return;}
+  const parsed=prepare(next);
+  if(parsed.skip){revert();return;}
+  if(current.dirty&&current.original!==current.latest&&!window.confirm("Este valor cambió mientras lo editabas. ¿Guardar tu edición sobre el valor actualizado?")){revert();return;}
+  current.locked=true;setStatus("saving");flag(true);
+  let success=false;
+  try{await onSave(parsed.value);success=true;}
+  catch{/* App displays the failed save; the last confirmed totals stay unchanged. */}
+  finally{
+   current.locked=false;
+   if(!current.mounted)flag(false);
+   else if(success||current.latest===next)revert();
+   else{
+     // Keep the unconfirmed text visibly marked. Enter retries; Escape
+     // discards it. A failed write must not discard a difficult-to-type value.
+     setText(next);current.text=next;setStatus("failed");flag(true);
+   }
+  }
+ }
+ return {text,saving,failed,change,commit,revert};
+}
 
 export function Edit({ value, onSave, placeholder = "", kind = "text", list, label }) {
   const display = kind === "number" ? inputNumber(value) : (value ?? "");
-  const [text, setText] = useState(display);
-  useEffect(() => {
-    setText(kind === "number" ? inputNumber(value) : (value ?? ""));
-  }, [value, kind]);
-
-  async function commit() {
-    const next = text;
-    if (next === display) return;
-    try {
-      await onSave(kind === "number" ? (next.trim() === "" ? null : next.trim()) : next);
-    } catch {
-      setText(display);
-    }
-  }
-
+  const {text,saving,failed,change,commit,revert}=useInlineDraft(display,onSave,next=>({value:kind==="number"?(next.trim()===""?null:next.trim()):next}));
   return (
     <input
-      className="edit"
+      className={`edit${failed?" is-unsaved":""}`}
+      aria-invalid={failed||undefined}
+      aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined}
+      title={failed?"No guardado · Enter reintenta · Escape descarta":undefined}
       list={list}
       inputMode={kind === "number" ? "decimal" : "text"}
       placeholder={placeholder}
       aria-label={label || placeholder || "Editable"}
       value={text}
-      onChange={(event) => setText(event.target.value)}
-      onBlur={() => { commit(); }}
-      onKeyDown={(event) => {
-        if (event.key !== "Enter") return;
-        event.preventDefault();
-        event.currentTarget.blur();
+      disabled={saving}
+      onChange={event=>change(event.target.value)}
+      onBlur={commit}
+      onKeyDown={event=>{
+        if(event.key==="Escape"){event.preventDefault();revert();event.currentTarget.blur();return;}
+        if(event.key!=="Enter")return;
+        event.preventDefault();event.currentTarget.blur();
       }}
     />
   );
 }
 
-/**
- * Fecha que se guarda al salir del campo (o con Enter), no en cada tecla.
- * Al teclear el año en la computadora el navegador da fechas válidas a medio
- * escribir (0002, 0020, 0202…) y cada una se guardaba. Si el guardado falla
- * (fecha fuera del mes), el campo vuelve a la fecha que había.
- */
+/** Fecha que se guarda al salir del campo (o con Enter), no en cada tecla. */
 export function DateEdit({ value, onSave, label = "Fecha", className = "edit", min, max, required = true }) {
-  const shown = value || "";
-  const [text, setText] = useState(shown);
-  useEffect(() => { setText(value || ""); }, [value]);
-
-  async function commit() {
-    if (text === shown) return;
-    if (!text && required) { setText(shown); return; }
-    try {
-      await onSave(text || null);
-    } catch {
-      setText(shown);
-    }
-  }
-
+  const shown=value||"";
+  const {text,saving,failed,change,commit,revert}=useInlineDraft(shown,onSave,next=>!next&&required?{skip:true}:{value:next||null});
   return (
-    <input
-      className={className}
-      type="date"
-      aria-label={label}
-      min={min}
-      max={max}
-      value={text}
-      onChange={(event) => setText(event.target.value)}
-      onBlur={() => { commit(); }}
-      onKeyDown={(event) => {
-        if (event.key !== "Enter") return;
-        event.preventDefault();
-        event.currentTarget.blur();
-      }}
-    />
+    <input className={`${className}${failed?" is-unsaved":""}`} aria-invalid={failed||undefined} aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined} title={failed?"No guardado · Enter reintenta · Escape descarta":undefined} type="date" aria-label={label} min={min} max={max} value={text} disabled={saving}
+      onChange={event=>change(event.target.value)} onBlur={commit}
+      onKeyDown={event=>{
+        if(event.key==="Escape"){event.preventDefault();revert();event.currentTarget.blur();return;}
+        if(event.key!=="Enter")return;
+        event.preventDefault();event.currentTarget.blur();
+      }}/>
   );
 }
 
-export function LineChart({ series, labels, labelEvery = 1, label = "Gráfico de líneas" }) {
+export function LineChart({ series, labels, labelEvery = 1, label = "Gráfico de líneas", compact = false, showPoints = false }) {
   const chartRef = useRef(null);
   const [width, setWidth] = useState(720);
   const all = (series || []).flatMap(item => item.values.map(Number));
@@ -97,7 +116,7 @@ export function LineChart({ series, labels, labelEvery = 1, label = "Gráfico de
     return () => observer.disconnect();
   }, [hasSeries]);
   if (!hasSeries) return null;
-  const height = width < 460 ? 230 : 280;
+  const height = compact ? (width<460?205:190) : (width < 460 ? 230 : 280);
   let min = Math.min(0, ...all);
   let max = Math.max(0, ...all);
   if (!Number.isFinite(min) || !Number.isFinite(max)) return null;
@@ -131,8 +150,7 @@ export function LineChart({ series, labels, labelEvery = 1, label = "Gráfico de
         return item.values.length === 1 ? (
           <circle key={item.name} cx={x(0)} cy={y(Number(item.values[0]))} r="4" fill={item.color} />
         ) : (
-          <polyline
-            key={item.name}
+          <g key={item.name}><polyline
             fill="none"
             stroke={item.color}
             strokeWidth="2.5"
@@ -140,7 +158,7 @@ export function LineChart({ series, labels, labelEvery = 1, label = "Gráfico de
             strokeLinecap="round"
             strokeDasharray={item.dash || undefined}
             points={points}
-          />
+          />{showPoints&&item.values.map((value,index)=><circle key={index} cx={x(index)} cy={y(Number(value))} r="3.5" fill={item.color}><title>{labels?.[index]||index+1}: {money(value)}</title></circle>)}</g>
         );
       })}
       {labels?.map((axisLabel, index) => (

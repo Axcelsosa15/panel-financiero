@@ -1,0 +1,57 @@
+// Presentation only: preserve the existing balance formula and expose its completeness.
+const known=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
+export function patrimonialSummary(state = {}){
+ const balance=state.balance||{},accounts=state.accounts?.rows||[],debts=state.debts?.rows||[];
+ const investments=state.investments?.rows||[],savings=state.savings?.rows||[];
+ const cashRows=accounts.filter(a=>a.kind!=="tarjeta");
+ const cards=accounts.filter(a=>a.kind==="tarjeta");
+ const missing=state.debts?.incomplete||0,unassigned=state.accounts?.withoutAccount||0;
+ const missingOpening=cashRows.filter(a=>!known(a.openingBalance)).length;
+ const missingInvestments=investments.filter(a=>!known(a.currentValue)).length;
+ const missingSavings=savings.filter(a=>!known(a.balance)).length;
+ const cardBalances=cards.filter(a=>!known(a.openingBalance)||Number(a.balance)!==0).length;
+ const warnings=[
+  [missing,"deudas incompletas","/deudas"],
+  [unassigned,"movimientos sin cuenta","/detalle"],
+  [missingOpening,"cuentas sin saldo inicial","/cuentas"],
+  [missingInvestments,"inversiones sin valoración","/equity"],
+  [missingSavings,"ahorros sin saldo","/equity"],
+  [cardBalances,"tarjetas por conciliar con acreedores","/deudas"],
+  [(state.planConfirmationConflicts||[]).filter(e=>e.pending).length,"confirmaciones simultáneas por revisar","/detalle#duplicados"],
+ ].filter(([n])=>n>0);
+ // Account balances computed from a missing opening balance are partial, not a verified zero.
+ const hasLiquid=cashRows.some(a=>known(a.openingBalance)||Number(a.balance)!==0);
+ const hasInvestments=investments.some(a=>known(a.currentValue));
+ const hasSavings=savings.some(a=>known(a.balance));
+ const hasDebt=debts.some(a=>known(a.currentBalance));
+ const hasAssets=hasLiquid||hasInvestments||hasSavings;
+ const parts=[
+  ["Líquido",hasLiquid?balance.liquid:null,"var(--pat-theme-positive,#5c9270)"],
+  ["Inversiones",hasInvestments?balance.investments:null,"var(--pat-theme-accent,#91adb5)"],
+  ["Ahorro registrado",hasSavings?balance.savings:null,"var(--pat-theme-savings,#c4a879)"],
+ ];
+ return {accounts,debts,cashRows,missing,unassigned,warnings,net:hasAssets||hasDebt?balance.netWorth:null,
+  investments:hasInvestments?balance.investments:null,savings:hasSavings?balance.savings:null,
+  assets:hasAssets?Number(balance.liquid||0)+Number(balance.investments||0)+Number(balance.savings||0):null,
+  debt:hasDebt?balance.debts:null,liquid:hasLiquid?balance.liquid:null,parts};
+}
+export function patrimonialHistory(state,period){
+ // Include both recorded historical and plan months, ordered by calendar date.
+ // If both sources contain the same month, plan totals take precedence; never add
+ // both, which would risk double-counting a migrated history.
+ const meta=new Map([...(state.months?.history||[]),...(state.months?.plan||[])].map(m=>[m.id,m]));
+ const combined=new Map();
+ function add(row){
+  const month=row.month||meta.get(row.monthId);
+  const entry={...row,month};
+  const key=month&&known(month.year)&&known(month.month)?month.year+"-"+month.month:row.monthId??row.label;
+  combined.set(key,entry);
+ }
+ for(const r of state.annual?.history||[]){
+  if(known(r.flow)&&[r.ingreso,r.spent,r.ahorro].some(v=>Number(v)>0))add(r);
+ }
+ for(const r of state.annual?.rows||[])if(r.hasData&&known(r.flow))add(r);
+ const history=[...combined.values()].sort((a,b)=>((a.month?.year??0)-(b.month?.year??0))||((a.month?.month??0)-(b.month?.month??0)));
+ const visible=history.slice(-Number(period));
+ return {visible,only:visible.length===1?visible[0]:null};
+}

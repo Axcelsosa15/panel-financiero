@@ -1,3 +1,4 @@
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { money } from "../format";
 import { liquidCashToday } from "../paycheck.js";
@@ -24,6 +25,7 @@ export default function Etapas({ state }) {
         <div><p className="tower-eyebrow">Metas</p><h1>Plan financiero</h1></div>
         <p className="sub tower-brief">Revisión semanal · viernes a jueves</p>
       </header>
+      <WorkflowBar />
       <PanelWorkspace page="etapas" title="Distribución de paneles">
         <WorkspacePanel id="current" label="Etapa actual" minSpan={5}>
       <section className="etapas-focus" aria-label="Etapa actual">

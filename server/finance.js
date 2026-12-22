@@ -1,4 +1,5 @@
-import { resolveExclusions } from "./reconciliationReviews.js";
+import { resolveExclusions, activeReviewIndex, pairKey } from "./reconciliationReviews.js";
+import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 import { partsFor, applyCredit } from "./installments.js";
 import { buildJournal, buildPlans, unlinkDeletedTxns } from "./plansJournal.js";
 /**
@@ -176,14 +177,14 @@ function debtOverdue({ today, dueDay, balance, minPayment, paidInCycle, overdueM
   if (manual === 0) return clear();
   const paid = num(paidInCycle);
   const min = isBlank(minPayment) ? null : Number(minPayment);
-  const cycleOverdue = Boolean(due) && today > due && (min === null || min === 0 ? paid <= 0 : paid < min);
+  const cycleOverdue = Boolean(due) && today > due && (min === null || min === 0 ? paid <= 0 : centsOf(paid) < centsOf(min));
   const months = manual != null && manual > 0 ? manual : (cycleOverdue ? 1 : 0);
   if (months < 1) return clear();
   return {
     overdue: true,
     daysOverdue: due && today > due ? daysBetween(due, today) : null,
     monthsOverdue: months,
-    overdueAmount: min === null ? null : Math.max(0, min * months - paid),
+    overdueAmount: min === null ? null : Math.max(0, centsOf(min)*months-centsOf(paid))/100,
     cycleDue: due,
   };
 }
@@ -211,9 +212,9 @@ function sumNamed(txns, name, monthId = undefined, week = undefined, opts = {}) 
     if ((txn.name || "") !== name) continue;
     if (monthId !== undefined && txn.monthId !== monthId) continue;
     if (week != null && Number(txn.week) !== Number(week)) continue;
-    total += num(txn.amount);
+    total += centsOf(num(txn.amount));
   }
-  return total;
+  return total/100;
 }
 
 function dayDistanceIso(a, b) {
@@ -247,6 +248,7 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
     const amount = num(t.amount);
     const eligible = bills.filter((bill) => {
       if (bill.name !== t.name) return false;
+      if (typeof opts.acceptPayment === "function" && !opts.acceptPayment(t, bill)) return false;
       if (bill.week != null && t.week != null && Number(t.week) !== Number(bill.week)) return false;
       if (String(t.date).slice(0, 7) !== String(bill.date).slice(0, 7)) return false;
       const section = t.section || "";
@@ -275,7 +277,8 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
     });
     const best = eligible[0];
     applied.add(t.id);
-    paid.set(best.key, num(paid.get(best.key)) + amount);
+    paid.set(best.key, (centsOf(num(paid.get(best.key)))+centsOf(amount))/100);
+    if(typeof opts.onApplied==="function")opts.onApplied(t,best);
   }
 
   if (typeof opts.onSkippedNoAccount === "function" && skippedNoAccount.length) {
@@ -293,12 +296,12 @@ function monthTotals(txns, monthId) {
   const totals = { ingreso: 0, fijo: 0, variable: 0, ahorro: 0, deuda: 0 };
   for (const txn of txns) {
     if (txn.monthId !== monthId || isBlank(txn.amount) || isTransfer(txn)) continue;
-    if (totals[txn.section] != null) totals[txn.section] += num(txn.amount);
+    if (totals[txn.section] != null) totals[txn.section] += centsOf(num(txn.amount));
   }
   const flow = totals.ingreso - totals.fijo - totals.variable - totals.ahorro - totals.deuda;
   const spent = totals.fijo + totals.variable + totals.deuda;
   const hasData = totals.ingreso + totals.fijo + totals.variable + totals.ahorro + totals.deuda > 0;
-  return { ...totals, flow, spent, hasData };
+  return { ...Object.fromEntries(Object.entries(totals).map(([key,value])=>[key,value/100])), flow:flow/100, spent:spent/100, hasData };
 }
 
 const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
@@ -312,14 +315,15 @@ const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]
  */
 function buildAccounts(model, txns) {
   const accounts = Array.isArray(model.accounts) ? model.accounts : [];
+  const txnsByAccount=new Map();
+  for(const txn of txns){if(isBlank(txn.amount)||txn.accountId==null)continue;if(!txnsByAccount.has(txn.accountId))txnsByAccount.set(txn.accountId,[]);txnsByAccount.get(txn.accountId).push(txn);}
   const rows = [...accounts]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
     .map((account) => {
       const card = isCardAccount(account);
-      let balance = num(account.openingBalance);
-      for (const txn of txns) {
-        if (isBlank(txn.amount) || txn.accountId !== account.id) continue;
-        const amount = num(txn.amount);
+      let balance = centsOf(num(account.openingBalance));
+      for (const txn of txnsByAccount.get(account.id)||[]) {
+        const amount = centsOf(num(txn.amount));
         if (isTransfer(txn)) {
           if (card) {
             if (txn.transferLeg === "out") balance += amount;
@@ -346,7 +350,7 @@ function buildAccounts(model, txns) {
         kind: account.kind || "otro",
         openingBalance: account.openingBalance ?? null,
         sortOrder: account.sortOrder,
-        balance,
+        balance:balance/100,
       };
     });
   const knownAccountIds = new Set(rows.map(row => row.id));
@@ -355,7 +359,7 @@ function buildAccounts(model, txns) {
   const liquidRows = rows.filter((row) => !isCardAccount(row));
   return {
     rows,
-    totalLiquid: liquidRows.reduce((sum, row) => sum + row.balance, 0),
+    totalLiquid: liquidRows.reduce((sum, row) => sum + centsOf(row.balance), 0)/100,
     withoutAccount,
   };
 }
@@ -391,12 +395,12 @@ function buildInvestments(model) {
       name: account.name || "",
       notes: account.notes ?? null,
       sortOrder: account.sortOrder,
-      totalValue: holdings.reduce((sum, row) => sum + num(row.currentValue), 0),
+      totalValue: holdings.reduce((sum, row) => sum + centsOf(num(row.currentValue)), 0)/100,
       count: holdings.length,
     };
   });
 
-  const portfolioValue = rows.reduce((sum, row) => sum + num(row.currentValue), 0);
+  const portfolioValue = rows.reduce((sum, row) => sum + centsOf(num(row.currentValue)), 0)/100;
   const goalRows = [...(Array.isArray(model.investmentGoals) ? model.investmentGoals : [])]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
     .map((goal) => {
@@ -427,13 +431,13 @@ function buildInvestments(model) {
     });
 
   const totalValue = portfolioValue;
-  const totalCost = rows.reduce((sum, row) => sum + num(row.costBasis), 0);
+  const totalCost = rows.reduce((sum, row) => sum + centsOf(num(row.costBasis)), 0)/100;
   const withBoth = rows.filter((row) => row.currentValue != null && row.costBasis != null);
   return {
     rows,
     totalValue,
     totalCost: withBoth.length ? totalCost : null,
-    totalGain: withBoth.length ? totalValue - totalCost : null,
+    totalGain: withBoth.length ? (centsOf(totalValue)-centsOf(totalCost))/100 : null,
     count: rows.length,
     accounts: { rows: accounts, count: accounts.length },
     goals: { rows: goalRows, count: goalRows.length },
@@ -459,7 +463,7 @@ function buildSavings(model) {
       };
     });
   const withBalance = rows.filter((row) => !isBlank(row.balance));
-  const totalBalance = withBalance.reduce((sum, row) => sum + Number(row.balance), 0);
+  const totalBalance = withBalance.reduce((sum, row) => sum + centsOf(Number(row.balance)), 0)/100;
   const withApr = withBalance.filter((row) => !isBlank(row.apr));
   const totalAnnualYield = withApr.reduce((sum, row) => sum + num(row.annualYield), 0);
   const weightedApr = totalBalance && withApr.length
@@ -581,8 +585,8 @@ function buildTransfers(txns, accounts) {
 function paymentStatus(balance, minPayment, paidInDueMonth, hasDue) {
   if (!hasDue) return "";
   if (!isBlank(balance) && Number(balance) <= 0) return "Liquidada";
-  const min = num(minPayment);
-  const paid = num(paidInDueMonth);
+  const min = centsOf(num(minPayment));
+  const paid = centsOf(num(paidInDueMonth));
   if (min === 0) return paid > 0 ? "Pagado ✓" : "Pendiente";
   if (paid >= min) return "Pagado ✓";
   if (paid > 0) return "Pago parcial";
@@ -828,9 +832,17 @@ export function compute(model, todayInput) {
   const monthById = new Map(months.map((month) => [month.id, month]));
   const reconciliation = resolveExclusions(model);
   const txns = reconciliation.effectiveTxns;
-  const planTotals = plan.map((month) => ({ month, ...monthTotals(txns, month.id) }));
-  const historyTotals = history.map((month) => ({ month, ...monthTotals(txns, month.id) }));
-  const activeTotals = active ? monthTotals(txns, active.id) : { ingreso: 0, fijo: 0, variable: 0, ahorro: 0, deuda: 0, flow: 0, spent: 0, hasData: false };
+  const liveById=new Map(txns.map(t=>[t.id,t]));
+  const distinctConfirmations=activeReviewIndex(model.settings.reconciliationReviews);
+  const planConfirmationConflicts=Object.values(normalizePlanConfirmationConflicts(model.settings.planConfirmationConflicts))
+    .filter(e=>e.ids.every(id=>liveById.has(id)))
+    .map(e=>{const key=pairKey(...e.ids.map(id=>liveById.get(id)));return {...e,pending:!distinctConfirmations.has(key)||reconciliation.conflictKeys.has(key)};});
+  const txnsByMonth=new Map();
+  for(const txn of txns){if(!txnsByMonth.has(txn.monthId))txnsByMonth.set(txn.monthId,[]);txnsByMonth.get(txn.monthId).push(txn);}
+  const totalsByMonth=new Map(months.map(month=>[month.id,monthTotals(txnsByMonth.get(month.id)||[],month.id)]));
+  const planTotals = plan.map(month=>({month,...totalsByMonth.get(month.id)}));
+  const historyTotals = history.map(month=>({month,...totalsByMonth.get(month.id)}));
+  const activeTotals = active ? totalsByMonth.get(active.id) : { ingreso: 0, fijo: 0, variable: 0, ahorro: 0, deuda: 0, flow: 0, spent: 0, hasData: false };
 
   const debtNames = new Set(model.debts.map((debt) => debt.name).filter(Boolean));
   const accountIndex = mapAccountsById(model.accounts);
@@ -932,7 +944,7 @@ export function compute(model, todayInput) {
   }
 
   const balances = debtRows.filter((debt) => !isBlank(debt.currentBalance));
-  const totalBalance = balances.reduce((sum, debt) => sum + Number(debt.currentBalance), 0);
+  const totalBalance = balances.reduce((sum, debt) => sum + centsOf(Number(debt.currentBalance)), 0)/100;
   const totalMin = debtRows.reduce((sum, debt) => sum + num(debt.minPayment), 0);
   const weightedApr = totalBalance ? balances.reduce((sum, debt) => sum + Number(debt.currentBalance) * num(debt.apr), 0) / totalBalance : 0;
   const interestMonth = debtRows.reduce((sum, debt) => sum + num(debt.monthlyInterest), 0);
@@ -970,16 +982,16 @@ export function compute(model, todayInput) {
           ...line,
           week,
           spent,
-          difference: isBlank(amount) ? null : Number(amount) - spent,
+          difference: isBlank(amount) ? null : (centsOf(amount)-centsOf(spent))/100,
           used: isBlank(amount) || Number(amount) === 0 ? null : spent / Number(amount),
           status: group === "ingreso" ? incomeStatus(amount, spent) : budgetStatus(amount, spent),
           nextDue: due ? isoDate(due) : null,
           daysUntil: due ? daysBetween(today, due) : null,
         };
       });
-    const amount = lines.reduce((sum, line) => sum + num(line.monthlyAmount), 0);
-    const spent = lines.reduce((sum, line) => sum + num(line.spent), 0);
-    budget[group] = { lines, amount, spent, difference: amount - spent };
+    const amount = lines.reduce((sum,line)=>sum+centsOf(num(line.monthlyAmount)),0)/100;
+    const spent = lines.reduce((sum,line)=>sum+centsOf(num(line.spent)),0)/100;
+    budget[group] = { lines, amount, spent, difference:(centsOf(amount)-centsOf(spent))/100 };
   }
   const budgetTotal = expenseBudgetGroups.reduce((sum, group) => sum + budget[group].amount, 0);
   const budgetSpent = expenseBudgetGroups.reduce((sum, group) => sum + budget[group].spent, 0);
@@ -1074,10 +1086,10 @@ export function compute(model, todayInput) {
   });
 
   const withData = planTotals.filter((row) => row.hasData);
-  const average = (key) => (withData.length ? withData.reduce((sum, row) => sum + row[key], 0) / withData.length : 0);
+  const average = (key) => (withData.length ? withData.reduce((sum, row) => sum + centsOf(row[key]), 0) / 100 / withData.length : 0);
   const activeStart = active ? new Date(active.year, active.month - 1, 1) : null;
   const ytdRows = activeStart ? planTotals.filter((row) => new Date(row.month.year, row.month.month - 1, 1) <= activeStart) : [];
-  const sumRows = (rows, key) => rows.reduce((sum, row) => sum + row[key], 0);
+  const sumRows = (rows, key) => rows.reduce((sum, row) => sum + centsOf(row[key]), 0)/100;
   const trendPoints = planTotals
     .map((row, index) => ({ x: index + 1, y: row.flow, has: row.hasData, label: row.month.label }))
     .filter((point) => point.has);
@@ -1212,8 +1224,7 @@ export function compute(model, todayInput) {
   });
 
   const groupedTxns = months.map((month) => {
-    const rows = txns
-      .filter((txn) => txn.monthId === month.id)
+    const rows = [...(txnsByMonth.get(month.id)||[])]
       .sort((a, b) => a.week - b.week || a.sortOrder - b.sortOrder || a.id - b.id)
       .map((txn) => ({
         ...txn,
@@ -1225,7 +1236,7 @@ export function compute(model, todayInput) {
       const items = rows.filter((txn) => txn.week === week);
       const sub = (section) => items
         .filter((txn) => txn.section === section && !isTransfer(txn))
-        .reduce((sum, txn) => sum + num(txn.amount), 0);
+        .reduce((sum, txn) => sum + centsOf(num(txn.amount)), 0)/100;
       const ingreso = sub("ingreso");
       const fijo = sub("fijo");
       const variable = sub("variable");
@@ -1241,17 +1252,22 @@ export function compute(model, todayInput) {
         variable,
         ahorro,
         deuda,
-        flow: ingreso - fijo - variable - ahorro - deuda,
+        flow: (centsOf(ingreso)-centsOf(fijo)-centsOf(variable)-centsOf(ahorro)-centsOf(deuda))/100,
       };
     });
-    return { ...monthTotals(txns, month.id), month, weeks, transactions: rows };
+    return { ...totalsByMonth.get(month.id), month, weeks, transactions: rows };
   });
 
+  const accountsBlock=buildAccounts(model,txns);
+  const investmentsBlock=buildInvestments(model);
+  const savingsBlock=buildSavings(model);
+  const propBlock=buildPropFirms(model);
   return {
     today: isoDate(today),
     reconciliationReviews: model.settings.reconciliationReviews || {},
     reconciliationExclusions: reconciliation.records,
     reconciliationConflictKeys: [...reconciliation.conflictKeys],
+    planConfirmationConflicts,
     activeMonth: active,
     months: { plan, history },
     monthChoice: choice || "AUTO",
@@ -1388,34 +1404,18 @@ export function compute(model, todayInput) {
     kpis,
     ledger: groupedTxns,
     categories: model.categories,
-    accounts: buildAccounts(model, txns),
+    accounts: accountsBlock,
     transfers: buildTransfers(txns, model.accounts),
-    propFirms: buildPropFirms(model),
-    investments: buildInvestments(model),
-    savings: buildSavings(model),
-    equity: (() => {
-      const investmentsBlock = buildInvestments(model);
-      const savingsBlock = buildSavings(model);
-      return buildEquity(investmentsBlock, savingsBlock, activeTotals.ahorro);
-    })(),
+    propFirms: propBlock,
+    investments: investmentsBlock,
+    savings: savingsBlock,
+    equity: buildEquity(investmentsBlock,savingsBlock,activeTotals.ahorro),
     balance: (() => {
-      const accountsBlock = buildAccounts(model, txns);
-      const investmentsBlock = buildInvestments(model);
-      const savingsBlock = buildSavings(model);
-      const propBlock = buildPropFirms(model);
-      const debtTotal = debtRows.reduce((sum, row) => sum + num(row.currentBalance), 0);
-      const liquid = accountsBlock.totalLiquid;
-      const invest = investmentsBlock.totalValue;
-      const save = savingsBlock.totalBalance;
-      return {
-        liquid,
-        investments: invest,
-        savings: save,
-        debts: debtTotal,
-        propNet: propBlock.net,
-        netWorth: liquid + invest + save - debtTotal,
-        withoutAccount: accountsBlock.withoutAccount,
-      };
+      const debtTotal = debtRows.reduce((sum, row) => sum + centsOf(num(row.currentBalance)), 0)/100;
+      const liquid=accountsBlock.totalLiquid,invest=investmentsBlock.totalValue,save=savingsBlock.totalBalance;
+      return {liquid,investments:invest,savings:save,debts:debtTotal,
+        propNet:propBlock.net,netWorth:(centsOf(liquid)+centsOf(invest)+centsOf(save)-centsOf(debtTotal))/100,
+        withoutAccount:accountsBlock.withoutAccount};
     })(),
   };
 }

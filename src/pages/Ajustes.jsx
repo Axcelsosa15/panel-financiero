@@ -1,3 +1,5 @@
+import {immersiveHref} from "../master/immersiveRoutes.js";
+import {WorkflowBar,MasterPickers,useMaster} from "../master/Master.jsx";
 import Views from "../Views";
 import CycleLog from "../CycleLog";
 import UpdateCheck from "../UpdateCheck";
@@ -10,6 +12,8 @@ import VidrioAjuste from "../simple/VidrioAjuste.jsx";
 import {
   COLOR_PALETTES,
   DEFAULT_PALETTE_ID,
+  PATRIMONIAL_PALETTE_ID,
+  PATRIMONIAL_PALETTE,
   KEY_TOKEN_FIELDS,
   KEY_TOKEN_LABELS,
   getPaletteById,
@@ -42,6 +46,9 @@ import {
  * fueron, que es el mismo problema con otra cara.
  */
 export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame = false }) {
+  const {powerhouse}=useMaster();
+  const defaultPaletteId=powerhouse?PATRIMONIAL_PALETTE_ID:DEFAULT_PALETTE_ID;
+  const paletteOptions=powerhouse?[PATRIMONIAL_PALETTE,...COLOR_PALETTES]:COLOR_PALETTES;
   const groups = buildAllDataLinkGroups(state);
   const jumpCount = groups.reduce((sum, group) => sum + group.links.length, 0);
   const [linkQuery, setLinkQuery] = useState("");
@@ -63,7 +70,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
-  const paletteId = uiPrefs?.paletteId || DEFAULT_PALETTE_ID;
+  const paletteId = uiPrefs?.paletteId || defaultPaletteId;
   const paletteTokens = uiPrefs?.paletteTokens || null;
   const resolved = useMemo(
     () => resolvePaletteTokens({ paletteId, paletteTokens }),
@@ -81,7 +88,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
     () => customizedFields(basePalette.tokens, paletteTokens, KEY_TOKEN_FIELDS),
     [basePalette, paletteTokens],
   );
-  const colorsAreDefault = resolved.paletteId === DEFAULT_PALETTE_ID && !resolved.isCustomized;
+  const colorsAreDefault = resolved.paletteId === defaultPaletteId && !resolved.isCustomized;
   const layoutDefault = layoutIsDefault(uiPrefs);
 
   function selectPalette(id) {
@@ -119,7 +126,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
     setHexDrafts({});
     onUiPrefsChange({
       ...(uiPrefs || {}),
-      paletteId: DEFAULT_PALETTE_ID,
+      paletteId: defaultPaletteId,
       paletteTokens: null,
     });
   }
@@ -135,6 +142,8 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
             cabecera no puede seguir prometiéndola. */}
         <p className="sub tower-brief">Preferencias, datos y mantenimiento del panel</p>
       </header>
+      <WorkflowBar />
+      {!inFrame?<MasterPickers/>:null}
       <nav className="ajustes-index" aria-label="Secciones de Ajustes">
         {[["ajustes-datos", "Datos y respaldo"], ["ajustes-apariencia", "Apariencia"], ["conexiones", "Conexiones"], ["zona-de-riesgo", "Zona de riesgo"]].map(([id, label]) => (
           <button key={id} type="button" className="ghost" onClick={() => document.getElementById(id)?.scrollIntoView({block: "start"})}>{label}</button>
@@ -144,7 +153,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
         <h2 id="ajustes-datos-heading">Datos y respaldo</h2>
         <p className="hint">Gestiona tu cuenta, conserva una copia y consulta el historial de cambios.</p>
         <div className="ajustes-data-actions">
-          <a className="button ghost s-link" href="#/mas">Sincronizar móvil y computadora →</a>
+          <a className="button ghost s-link" href={powerhouse?immersiveHref("#/mas"):"#/mas"}>Sincronizar móvil y computadora →</a>
         </div>
         {/* Descargar, respaldos e importar: la misma pieza que Guía. Empezar
             de cero no va aquí: vive abajo, en la Zona de riesgo. */}
@@ -201,7 +210,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
           <div>
             <h2 id="apariencia-heading">Apariencia / Colores</h2>
             <p className="hint">
-              Elige una paleta o ajusta cada color. Cambia todo el panel y se queda solo en este navegador:
+              Elige una paleta o ajusta cada color. Cambia este diseño y se queda solo en este navegador:
               en el móvil lo eliges aparte.
             </p>
           </div>
@@ -213,7 +222,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
         </header>
 
         <div className="palette-grid" role="list" aria-label="Paletas predefinidas">
-          {COLOR_PALETTES.map((palette) => {
+          {paletteOptions.map((palette) => {
             const active = resolved.paletteId === palette.id && !resolved.isCustomized;
             const swatch = palette.tokens;
             return (
