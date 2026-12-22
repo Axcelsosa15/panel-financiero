@@ -1,9 +1,13 @@
-import { useMemo, useState } from "react";
+import {immersiveHref} from "../master/immersiveRoutes.js";
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {useDraftGuard} from "../draftGuard.js";
+import {calendarDueContext,calendarMoveRequest} from "../calendarMove.js";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { api } from "../api";
 import { money, fechaCorta, cuenta, hora12 } from "../format";
 import { SECTIONS, sectionOptions } from "../ledgerSections";
-import { buildCalendarEvents, buildAccountEdges, calendarRange, filterCalendarEvents, findPotentialOverlaps, groupByDate, periodSummary, projectAccounts, shiftDay, shiftMonth } from "../financialMap";
+import { buildCalendarEvents, buildAccountEdges, calendarRange, filterCalendarEvents, findPotentialOverlaps, groupByDate, periodSummary, projectAccounts, shiftDay, shiftMonth, validDate } from "../financialMap";
 import "./financialMap.css";
 import LiquidityTimeline from "./LiquidityTimeline";
 
@@ -21,8 +25,8 @@ function EventPill({ kind }) {
   return <span className={"fm-event-pill fm-kind-" + kind}>{EVENTS[kind]}</span>;
 }
 
-function Calendar({ days, date, today, range, byDate, onDay, showFriday }) {
-  return <section aria-label="Calendario financiero">
+function Calendar({ days, date, today, range, byDate, onDay, showFriday, dragging, dragCycle, dropTarget, onDropDay, onTarget, canDropDay }) {
+  return <section aria-label="Días del calendario">
     <div className="fm-weekdays">{["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].map(day => <span key={day}>{day}</span>)}</div>
     <div className="fm-calendar">
       {days.map(iso => {
@@ -32,8 +36,10 @@ function Calendar({ days, date, today, range, byDate, onDay, showFriday }) {
         const friday = showFriday && dateObj(iso).getUTCDay() === 5;
         const kinds = [...new Set(rows.map(e => e.kind))];
         const aria = longDay.format(dateObj(iso)) + ", " + cuenta(rows.length, "evento", "eventos") + (friday ? ", viernes de referencia" : "");
-        return <button className={`fm-day ${outside ? "fm-outside" : ""} ${iso === date ? "fm-selected" : ""} ${iso === today ? "fm-today" : ""}`}
-          type="button" role="button" key={iso} aria-label={aria} aria-pressed={iso === date} data-date={iso} onClick={() => onDay(iso)}>
+        return <button className={`fm-day ${outside ? "fm-outside" : ""} ${iso === date ? "fm-selected" : ""} ${iso === today ? "fm-today" : ""} ${dragging&&dropTarget===iso?"fm-drop-target":""}`}
+          type="button" role="button" key={iso} aria-label={aria} aria-pressed={iso === date} data-date={iso} onClick={() => onDay(iso)}
+          onDragOver={event=>{if(canDropDay(iso)){event.preventDefault();event.dataTransfer.dropEffect="move";onTarget(iso);}}}
+          onDrop={event=>{if(canDropDay(iso)){event.preventDefault();onDropDay(iso);}}}>
           <span className="fm-day-head"><strong>{Number(iso.slice(-2))}</strong>{rows.length > 0 && <span className="fm-day-count">{rows.length}</span>}</span>
           <span className="fm-day-dots" aria-hidden="true">{kinds.map(kind => <i key={kind} className={"fm-dot fm-kind-" + kind} />)}</span>
           <span className="fm-day-data">
@@ -55,23 +61,25 @@ function PlanCreate({ date, account, state, save, onDone }) {
   const [form, setForm] = useState({ name: "", amount: "", date, time: "", section: "variable", category: "", account: account === "all" || account === "none" ? "" : account });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const savingRef=useRef(false);
+  useDraftGuard(Boolean(form.name.trim()||form.amount.trim()||form.category||saving));
   const patch = field => event => setForm(prev => ({ ...prev, [field]: event.target.value, ...(field === "section" ? { category: "" } : {}) }));
   const section = SECTIONS.find(s => s.id === form.section) || SECTIONS.find(s => s.id === "variable");
   const categories = sectionOptions(state, section);
   async function submit(event) {
-    event.preventDefault(); if (saving) return;
+    event.preventDefault(); if (savingRef.current) return;
     setError("");
     const raw = form.amount.trim().replace(/[$\s]/g, "");
     const amount = Math.round(Number(raw.includes(".") ? raw.replace(/,/g, "") : raw.replace(",", ".")) * 100) / 100;
     const name = form.name.trim() || form.category;
     if (!name || !form.date || !Number.isFinite(amount) || amount <= 0) { setError("Indica concepto, fecha y monto positivo."); return; }
     if (form.section === "deuda" && !form.category) { setError("Selecciona el acreedor para que el pago futuro tenga la relación correcta."); return; }
-    setSaving(true);
+    savingRef.current=true;setSaving(true);
     try {
       await save(() => api.createPlan({ name, amount, dueDate: form.date, dueTime: form.time || null, section: form.section, category: form.category || null, accountId: form.account === "" ? null : Number(form.account) }));
       onDone(form.date);
     } catch { setError("No se pudo guardar el previsto."); }
-    finally { setSaving(false); }
+    finally { savingRef.current=false;setSaving(false); }
   }
   return <form className="fm-plan-form" onSubmit={submit} aria-label="Nuevo movimiento previsto">
     <div className="fm-heading"><h3>Nuevo previsto</h3><button type="button" className="ghost" onClick={() => onDone(null)}>Cancelar</button></div>
@@ -90,27 +98,34 @@ function PlanCreate({ date, account, state, save, onDone }) {
   </form>;
 }
 
-function AgendaEvent({ event, accounts, save, onMove }) {
+function AgendaEvent({ event, accounts, save, onMove, onDragStart, onDragEnd, state, allowDueMove }) {
   const [moving, setMoving] = useState(false);
   const [newDate, setNewDate] = useState(event.date || "");
   const [busy, setBusy] = useState(false);
+  const busyRef=useRef(false);
+  const dueContext=allowDueMove?calendarDueContext(state,event):null;
+  const movable=event.kind==="planned"||Boolean(dueContext);
+  const expectedRef=useRef({event,expected:dueContext?.expected});
+  useDraftGuard(Boolean(busy||(moving&&newDate!==(expectedRef.current.event.date||""))));
+  const [moveError,setMoveError]=useState("");
   async function move() {
-    if (!newDate || busy) return;
-    setBusy(true);
-    try { await save(() => api.patchPlan(event.entityId, { dueDate: newDate })); setMoving(false); onMove(newDate); }
-    catch { /* save() ya enseña el error arriba y lo relanza. */ } finally { setBusy(false); }
+    if (!validDate(newDate) || busyRef.current) return;
+    setMoveError("");
+    busyRef.current=true;setBusy(true);
+    try { const request=calendarMoveRequest(state,expectedRef.current.event,newDate,expectedRef.current.expected);await save(()=>request.kind==="due"?api.editInstallment(request.body):api.patchPlan(request.id,request.body));setMoving(false);onMove(newDate); }
+    catch(e){setMoveError(e.message);} finally { busyRef.current=false;setBusy(false); }
   }
   return <li className="fm-agenda-event">
     <div className="fm-event-main">
-      <div className="fm-event-label"><EventPill kind={event.kind}/>{event.time && <span className="fm-event-time">{hora12(event.time)}</span>}{event.kind === "transfer" && event.future && <span className="muted">Futura</span>}</div>
+      <div className="fm-event-label">{movable&&onDragStart?<span className="fm-drag-handle" draggable title="Arrastra al día; confirma antes de guardar" aria-hidden="true" onDragStart={e=>onDragStart(e,event,dueContext)} onDragEnd={onDragEnd}>⠿</span>:null}<EventPill kind={event.kind}/>{event.time && <span className="fm-event-time">{hora12(event.time)}</span>}{event.kind === "transfer" && event.future && <span className="muted">Futura</span>}</div>
       <strong className="fm-event-name">{event.name}</strong>
       <span className="fm-event-meta">{event.kind === "transfer" ? event.complete ? "Transferencia entre cuentas" : "Conexión incompleta" : event.accountIds.length ? event.accountIds.map(id => nameOf(accounts, id)).join(" · ") : event.kind === "due" ? "Cuenta de pago no asignada" : "Sin cuenta"}{event.note && event.note !== event.name ? " · " + event.note : ""}</span>
     </div>
     <div className="fm-event-action">
       <strong className={event.kind === "transfer" ? "" : cx(event.section === "ingreso" ? event.amount : -event.amount)}>{amountLabel(event)}</strong>
-      <div className="fm-inline"><a href={event.href}>{event.kind === "planned" ? "Gestionar" : "Abrir"}</a>{event.kind === "planned" && <button type="button" className="ghost fm-small" aria-expanded={moving} onClick={() => setMoving(v => !v)}>Mover</button>}</div>
+      <div className="fm-inline"><a href={onDragStart?immersiveHref(event.href):event.href}>{event.kind === "planned" ? "Gestionar" : "Abrir"}</a>{movable && <button type="button" className="ghost fm-small" aria-expanded={moving} onClick={() => {if(!moving){expectedRef.current={event,expected:dueContext?.expected};setNewDate(event.date||"");setMoveError("");}setMoving(v => !v);}}>{dueContext?"Mover saldo":"Mover"}</button>}</div>
     </div>
-    {moving && <div className="fm-move"><input className="edit" aria-label={"Nueva fecha de " + event.name} type="date" value={newDate} onChange={e => setNewDate(e.target.value)} /><button type="button" disabled={busy || !newDate} onClick={move}>Guardar fecha</button></div>}
+    {moving && <div className="fm-move"><input className="edit" aria-label={"Nueva fecha de " + event.name} type="date" value={newDate} onChange={e => {setNewDate(e.target.value);setMoveError("");}} /><button type="button" disabled={busy || !newDate} onClick={move}>Guardar fecha</button>{dueContext?<span className="hint">Solo el saldo pendiente del ciclo; no cambia el vencimiento.</span>:null}{moveError?<span role="alert" className="fm-negative">{moveError}</span>:null}</div>}
   </li>;
 }
 
@@ -156,6 +171,15 @@ function Connections({ accounts, edges, selected, onSelect, scope, setScope }) {
 }
 
 export default function FinancialMap({ state, save }) {
+  const {powerhouse}=useMaster();
+  const dragRef=useRef(null),moveBusy=useRef(false),reviewRef=useRef(null);
+  const [dragging,setDragging]=useState(false);
+  const [dropTarget,setDropTarget]=useState(null);
+  const [proposal,setProposal]=useState(null);
+  const [moveSaving,setMoveSaving]=useState(false);
+  const [moveError,setMoveError]=useState("");
+  useDraftGuard(Boolean(proposal||moveSaving));
+  useEffect(()=>{if(proposal){reviewRef.current?.scrollIntoView({block:"nearest"});reviewRef.current?.focus({preventScroll:true});}},[proposal]);
   const [date, setDate] = useState(state.today);
   const [mode, setMode] = useState("month");
   const [account, setAccount] = useState("all");
@@ -183,10 +207,32 @@ export default function FinancialMap({ state, save }) {
   const propFirms = state.propFirms?.rows || [];
   const negativeForecasts = accounts.filter(a => a.kind !== "tarjeta" && a.projected < 0);
   function changeDay(value) { setDate(value); setAdding(false); }
+  function startDrag(e,event,dueContext){
+    if(!powerhouse||(event.kind!=="planned"&&!dueContext)||moveBusy.current)return;
+    dragRef.current={event,expected:dueContext?.expected,cycle:dueContext?.row.cycle||null};
+    setMoveError("");setDragging(true);setDropTarget(null);
+    e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",event.id);
+  }
+  function endDrag(){dragRef.current=null;setDragging(false);setDropTarget(null);}
+  function dropDay(day){
+    const candidate=dragRef.current;endDrag();
+    if(!candidate||!validDate(day)||day===candidate.event.date)return;
+    try{calendarMoveRequest(state,candidate.event,day,candidate.expected);setProposal({...candidate,day});}
+    catch(e){setMoveError(e.message);}
+  }
+  async function confirmMove(){
+    if(!proposal||moveBusy.current)return;
+    const {event,day,expected}=proposal;
+    moveBusy.current=true;setMoveSaving(true);setMoveError("");
+    try{const request=calendarMoveRequest(state,event,day,expected);await save(()=>request.kind==="due"?api.editInstallment(request.body):api.patchPlan(request.id,request.body));setProposal(null);changeDay(day);}
+    catch(e){setMoveError(e.message);}
+    finally{moveBusy.current=false;setMoveSaving(false);}
+  }
   function selectAccount(value) { setAccount(old => old === value ? "all" : value); }
   function navigate(delta) { changeDay(mode === "month" ? shiftMonth(date, delta) : shiftDay(date, delta * 7)); }
   return <main className="tower fm-page">
     <header className="tower-head"><div><h1>Mapa financiero</h1><p className="sub">Calendario de dinero y conexiones entre tus cuentas.</p></div><a className="button ghost" href="#/cuentas">Gestionar cuentas</a></header>
+      <WorkflowBar />
     <div className="fm-toolbar">
       <div className="fm-period-nav"><button type="button" className="ghost" aria-label="Período anterior" onClick={() => navigate(-1)}>‹</button><strong>{mode === "month" ? shortMonth.format(dateObj(date)) : fechaCorta(range.from) + " – " + fechaCorta(range.to)}</strong><button type="button" className="ghost" aria-label="Período siguiente" onClick={() => navigate(1)}>›</button><button type="button" className="ghost" onClick={() => changeDay(state.today)}>Hoy</button></div>
       <div className="fm-segment" role="group" aria-label="Vista de calendario"><button type="button" aria-pressed={mode==="month"} onClick={() => setMode("month")}>Mes</button><button type="button" aria-pressed={mode==="week"} onClick={() => setMode("week")}>Semana</button></div>
@@ -218,13 +264,16 @@ export default function FinancialMap({ state, save }) {
       </WorkspacePanel>
       <WorkspacePanel id="calendar" label="Calendario financiero" span={8} minSpan={6}>
         <div className="fm-heading fm-wrap"><h2>Calendario</h2><label className="fm-checkbox"><input type="checkbox" checked={showFriday} onChange={e=>setShowFriday(e.target.checked)} /> Marcar viernes</label></div>
-        <Calendar days={range.days} date={date} today={state.today} range={range} byDate={byDate} onDay={changeDay} showFriday={showFriday}/>
+        <Calendar days={range.days} date={date} today={state.today} range={range} byDate={byDate} onDay={changeDay} showFriday={showFriday} dragging={dragging} dragCycle={dragRef.current?.cycle} canDropDay={iso=>Boolean(dragRef.current&&(!dragRef.current.cycle||iso.startsWith(dragRef.current.cycle)))} dropTarget={dropTarget} onTarget={setDropTarget} onDropDay={dropDay}/>
+        {powerhouse?<p className="hint fm-drag-hint">Arrastra un previsto o el saldo de una cuota desde Agenda a otro día, o usa Mover. Las cuotas solo se ajustan dentro de su ciclo; no se modifican movimientos confirmados ni fechas contractuales.</p>:null}
+        {proposal?<section className="fm-move-review" aria-label="Confirmar cambio de fecha" ref={reviewRef} tabIndex={-1}><h3>{proposal.event.kind==="due"?"Mover saldo pendiente":"Mover previsto"}</h3><strong>{proposal.event.name} · {money(proposal.event.amount)}</strong><div><span>Fecha anterior: {proposal.event.date?fechaCorta(proposal.event.date):"Sin fecha"}</span><span>Nueva fecha: {fechaCorta(proposal.day)}</span></div><p className="hint">{proposal.event.kind==="due"?"Solo se reprograma el saldo pendiente dentro del mismo ciclo; el vencimiento contractual y los abonos no cambian.":"Solo cambia la fecha prevista. No crea pagos ni modifica el libro."}</p><div className="fm-inline"><button type="button" className="ghost" disabled={moveSaving} onClick={()=>{setProposal(null);setMoveError("");}}>Cancelar</button><button type="button" disabled={moveSaving} onClick={confirmMove}>{moveSaving?"Guardando…":"Confirmar nueva fecha"}</button></div></section>:null}
+        {moveError?<p role="alert" className="fm-negative">{moveError}</p>:null}
       </WorkspacePanel>
       <WorkspacePanel id="agenda" label="Agenda del día" span={4} minSpan={4}>
         <div className="fm-heading fm-wrap"><div><h2>{longDay.format(dateObj(date))}</h2><span className="muted">{cuenta(dayEvents.length, "evento", "eventos")} · {focus ? focus.name : account === "none" ? "Sin asignar" : "Todas las cuentas"}</span></div><button type="button" onClick={()=>setAdding(x=>!x)} aria-expanded={adding}>+ Previsto</button></div>
         {adding && <PlanCreate key={date+"|"+account} date={date} account={account} state={state} save={save} onDone={d=>{setAdding(false); if(d) {setKind("all");setQuery("");setAccount("all");setDate(d);}}}/>}
-        {dayEvents.length ? <ul className="fm-agenda">{dayEvents.map(e => <AgendaEvent key={e.id} event={e} accounts={accounts} save={save} onMove={changeDay}/>)}</ul> : <p className="fm-empty">No hay eventos para este día y filtro. <a href="#/hoy/anotar">Registrar movimiento realizado</a></p>}
-        {undated.length > 0 && <div className="fm-undated"><button type="button" className="ghost" aria-expanded={showUndated} onClick={() => setShowUndated(x=>!x)}>Sin fecha · {undated.length}</button>{showUndated && <ul className="fm-agenda">{undated.slice(0,50).map(e=><AgendaEvent key={e.id} event={e} accounts={accounts} save={save} onMove={changeDay}/>)}</ul>}</div>}
+        {dayEvents.length ? <ul className="fm-agenda">{dayEvents.map(e => <AgendaEvent key={e.id} event={e} accounts={accounts} save={save} onMove={changeDay} onDragStart={powerhouse?startDrag:undefined} onDragEnd={endDrag} state={state} allowDueMove={powerhouse}/>)}</ul> : <p className="fm-empty">No hay eventos para este día y filtro. <a href={powerhouse?immersiveHref("#/hoy/anotar"):"#/hoy/anotar"}>Registrar movimiento realizado</a></p>}
+        {undated.length > 0 && <div className="fm-undated"><button type="button" className="ghost" aria-expanded={showUndated} onClick={() => setShowUndated(x=>!x)}>Sin fecha · {undated.length}</button>{showUndated && <ul className="fm-agenda">{undated.slice(0,50).map(e=><AgendaEvent key={e.id} event={e} accounts={accounts} save={save} onMove={changeDay} onDragStart={powerhouse?startDrag:undefined} onDragEnd={endDrag} state={state} allowDueMove={powerhouse}/>)}</ul>}</div>}
       </WorkspacePanel>
       <WorkspacePanel id="accounts" label="Mapa de cuentas" minSpan={6}>
         <div className="fm-heading fm-wrap"><div><h2>Mapa de cuentas</h2><p className="hint">Selecciona una cuenta para conectar el calendario y sus transferencias.</p></div><button type="button" className="ghost" onClick={() => setAccount("all")}>Todas</button></div>

@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import Immersive,{ImmersiveRelated,ImmersiveDock} from "./master/Immersive.jsx";
+import {immersiveRoute,immersiveNavDestination} from "./master/immersiveRoutes.js";
+import {MasterContext,useMasterPrefs,loadProNav,saveProNav,approvedLabels} from "./master/Master.jsx";
+import {presentationStorage,loadPresentationUiPrefs} from "./master/presentationStorage.js";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, isClientStore } from "./api";
 import { SYNC_EVENT, getConfig as getSyncConfig, start as startSync } from "./sync/cloud.js";
 import LoginPage from "./sync/LoginPage.jsx";
@@ -12,6 +16,7 @@ import {
   toggleNavHidden,
 } from "./navPrefs";
 import { applyPaletteFromPrefs } from "./colorPalettes";
+import {applyPatrimonialTheme} from "./master/patrimonialTheme.js";
 import {
   loadUiPrefs,
   saveUiPrefs,
@@ -55,6 +60,8 @@ import { sessionTrail } from "./simple/navMemory.js";
 
 import { parseHashRoute } from "./hashRoute";
 import { isStatePayload } from "./statePayload";
+import {createSaveQueue} from "./saveQueue.js";
+import {STORAGE_KEY} from "./storageSafety.js";
 
 function readHashParts() {
   return parseHashRoute(window.location.hash.replace(/^#/, "") || "/");
@@ -110,6 +117,7 @@ export function isKnownRoute(route) {
 }
 
 function pageFor(route, { strict = false } = {}) {
+  if (immersiveRoute(route)) return Immersive;
   if (route === "/panorama") return Resumen;
   if (route === "/etapas") return Etapas;
   if (route.startsWith("/balance")) return Balance;
@@ -143,13 +151,30 @@ function isTypingTarget(target) {
 
 export default function App() {
   const { route, anchor } = useRoute();
+  const master=useMasterPrefs();
+  const simpleMode = isSimpleRoute(route);
+  const scope=master.powerhouse&&!simpleMode?"patrimonial":"actual";
+  const prefsStore=useMemo(()=>presentationStorage(scope),[scope]);
+  const [proNav,setProNav]=useState(loadProNav);
   const [state, setState] = useState(null);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
+  const queue=useRef(null);
+  if(queue.current===null)queue.current=createSaveQueue(setBusy);
   const [editMode, setEditMode] = useState(false);
   const [navPrefs, setNavPrefs] = useState(() => loadNavPrefs());
-  const [uiPrefs, setUiPrefs] = useState(() => loadUiPrefs());
+  const [actualUiPrefs,setActualUiPrefs] = useState(() => loadPresentationUiPrefs("actual"));
+  const [patrimonialUiPrefs,setPatrimonialUiPrefs] = useState(() => loadPresentationUiPrefs("patrimonial"));
+  const uiPrefs=scope==="patrimonial"?patrimonialUiPrefs:actualUiPrefs;
+  const setUiPrefs=scope==="patrimonial"?setPatrimonialUiPrefs:setActualUiPrefs;
+  useLayoutEffect(()=>{
+    // Keep portal theme scope explicit rather than a body-wide :has() selector
+    // that is reevaluated as hundreds of ledger rows enter the viewport.
+    document.body.dataset.pfPresentation=scope;
+    return ()=>{delete document.body.dataset.pfPresentation;};
+  },[scope]);
+  useLayoutEffect(()=>{applyPaletteFromPrefs(uiPrefs);applyPatrimonialTheme(scope,uiPrefs);},[scope,uiPrefs]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [payment,setPayment] = useState(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -183,9 +208,18 @@ export default function App() {
   useEffect(() => {
     if (!isClientStore) return undefined;
     const onSynced = () => { reload().catch(() => {}); };
+    // Native storage events are delivered only to the other tabs. Refresh
+    // their displayed totals and invalidate stale whole-model undo photos.
+    const onStorage = (event) => {
+      if (event.key === STORAGE_KEY && event.newValue !== null) reload().catch(() => {});
+    };
     window.addEventListener(SYNC_EVENT, onSynced);
+    window.addEventListener("storage", onStorage);
     startSync().catch(() => {});
-    return () => window.removeEventListener(SYNC_EVENT, onSynced);
+    return () => {
+      window.removeEventListener(SYNC_EVENT, onSynced);
+      window.removeEventListener("storage", onStorage);
+    };
   }, [reload]);
 
   // New pages start at the top; section links retain their own anchor behavior.
@@ -225,7 +259,13 @@ export default function App() {
   const pageReady = Boolean(state);
   useEffect(() => {
     if (!pageReady) return undefined;
+    const focusedBeforeFrame = document.activeElement;
     const frame = window.requestAnimationFrame(() => {
+      const focusedNow = document.activeElement;
+      // A late frame must not steal focus from a person who has already
+      // started editing. Blur would commit their unfinished cell.
+      if (isTypingTarget(focusedNow) || focusedNow?.closest?.('[role="dialog"]') ||
+          (focusedNow !== focusedBeforeFrame && focusedNow?.closest?.(".app-main"))) return;
       const root = document.querySelector(".app-main");
       if (!root) return;
       if (anchor) {
@@ -275,28 +315,28 @@ export default function App() {
   }, []);
 
   const applyUiPrefs = useCallback((next) => {
-    const saved = saveUiPrefs(next);
+    const saved = saveUiPrefs(next,prefsStore);
     applyPaletteFromPrefs(saved);
     setUiPrefs(saved);
     return saved;
-  }, []);
+  }, [prefsStore,setUiPrefs]);
 
   const applyDensity = useCallback((next) => applyUiPrefs(next), [applyUiPrefs]);
 
   const flipDensity = useCallback(() => {
     setUiPrefs((prev) => {
-      const saved = saveUiPrefs(toggleDensity(prev));
+      const saved = saveUiPrefs(toggleDensity(prev),prefsStore);
       return saved;
     });
-  }, []);
+  }, [prefsStore,setUiPrefs]);
 
   const flipShell = useCallback(() => {
-    setUiPrefs((prev) => saveUiPrefs(toggleShellCollapsed(prev)));
-  }, []);
+    setUiPrefs((prev) => saveUiPrefs(toggleShellCollapsed(prev),prefsStore));
+  }, [prefsStore,setUiPrefs]);
 
   const flipSide = useCallback(() => {
-    setUiPrefs((prev) => saveUiPrefs(toggleSideCollapsed(prev)));
-  }, []);
+    setUiPrefs((prev) => saveUiPrefs(toggleSideCollapsed(prev),prefsStore));
+  }, [prefsStore,setUiPrefs]);
 
 
   /**
@@ -308,8 +348,7 @@ export default function App() {
    * de más con su carga y recálculo completos). Si una acción devuelve otra
    * cosa, se recarga como antes.
    */
-  const save = useCallback(async (action) => {
-    setBusy(true);
+  const save = useCallback((action) => queue.current.run(async () => {
     setError("");
     // Un identificador por gesto del usuario: todo lo que la acción haga dentro
     // (p. ej. doce bajas de un borrado múltiple) se deshace de una sola vez.
@@ -324,9 +363,8 @@ export default function App() {
       throw saveError;
     } finally {
       api.beginUndoGroup?.(null);
-      setBusy(false);
     }
-  }, [reload]);
+  }), [reload]);
 
   /** Lo que pinta la barra de deshacer, o null si no hay nada que deshacer. */
   const undoInfo = state?.undo || null;
@@ -339,7 +377,6 @@ export default function App() {
     save(() => api.clearUndo()).catch(() => {});
   }, [save]);
 
-  const simpleMode = isSimpleRoute(route);
   const sync = useSyncStatus();
 
   // Organizar ahora es Plan y Futuro ahora es Metas: los enlaces viejos siguen
@@ -404,16 +441,16 @@ export default function App() {
   }, [simpleMode, paletteOpen, quickAddOpen, editMode, openPalette, closePalette, openQuickAdd, route, undoInfo, busy, runUndo]);
 
   const handleMoveNavLink = useCallback((href, delta) => {
-    setNavPrefs((prev) => saveNavPrefs(moveNavLink(prev, href, delta)));
-  }, []);
+    if(master.powerhouse)setProNav(prev=>saveProNav(moveNavLink(prev,href,delta)));else setNavPrefs((prev) => saveNavPrefs(moveNavLink(prev, href, delta)));
+  }, [master.powerhouse]);
 
   const handleToggleNavHidden = useCallback((href) => {
-    setNavPrefs((prev) => saveNavPrefs(toggleNavHidden(prev, href)));
-  }, []);
+    if(master.powerhouse)setProNav(prev=>saveProNav(toggleNavHidden(prev,href)));else setNavPrefs((prev) => saveNavPrefs(toggleNavHidden(prev, href)));
+  }, [master.powerhouse]);
 
   const navGroups = useMemo(
-    () => applyNavPrefs(NAV_GROUPS, navPrefs, { includeHidden: editMode }),
-    [navPrefs, editMode],
+    () => applyNavPrefs(NAV_GROUPS,master.powerhouse?proNav:navPrefs,{includeHidden:editMode}).map(g=>master.powerhouse?{...g,links:g.links.map(l=>({...l,label:l.href==="/hoy"?"Hoy":approvedLabels[l.href]||l.label,destination:immersiveNavDestination(l.href)}))}:g),
+    [navPrefs,proNav,editMode,master.powerhouse],
   );
 
   const density = uiPrefs.density || "comfortable";
@@ -421,6 +458,7 @@ export default function App() {
   const sideCollapsed = Boolean(uiPrefs.sideCollapsed);
   const wrapClass = [
     "wrap",
+    master.powerhouse?"powerhouse-preview powerhouse-pro powerhouse-flows patrimonial":"",
     uiPrefs.workspaceWidth === "focused" ? "workspace-focused" : "workspace-fluid",
     editMode ? "is-editing" : "",
     density === "compact" ? "density-compact" : "",
@@ -468,6 +506,7 @@ export default function App() {
       </>
     ) : null;
     return (
+      <MasterContext.Provider value={{...master,powerhouse:false,actualPowerhouse:master.powerhouse,route}}>
       <SimpleApp
         key={`dia-${day.epoch}`}
         day={day}
@@ -483,13 +522,16 @@ export default function App() {
         loadError={loadError}
         onRetry={loadInitial}
       />
+      </MasterContext.Provider>
     );
   }
 
   const Page = pageFor(route);
   return (
+    <MasterContext.Provider value={{...master,route}}>
     <div className={wrapClass} style={{ "--workspace-nav-width": uiPrefs.navWidth + "px" }}>
       <TopShell
+        powerhouse={master.powerhouse}
         route={route}
         state={state}
         busy={busy}
@@ -522,7 +564,7 @@ export default function App() {
       ) : null}
 
       <div className="app-body">
-        <button
+        {master.powerhouse&&mobileDrawer?<ImmersiveDock route={route} navOpen={navOpen} onToggle={toggleDrawer}/>:<button
           type="button"
           className="nav-toggle"
           aria-expanded={navOpen}
@@ -533,9 +575,10 @@ export default function App() {
           <span className="nav-toggle-meta" aria-hidden="true">
             {navOpen ? "◀" : "▶"} · {activeNavLabel(route)}
           </span>
-        </button>
+        </button>}
 
         <SidePanel
+          powerhouse={master.powerhouse}
           open={navOpen}
           onClose={closeDrawer}
           route={route}
@@ -598,8 +641,10 @@ export default function App() {
                   <kbd className="kbd">K</kbd> para saltar a una página.
                 </div>
               ) : null}
+              {master.powerhouse?<ImmersiveRelated route={route}/>:null}
               <Page
                 key={`dia-${day.epoch}`}
+                onQuickAdd={openQuickAdd}
                 anchor={anchor}
                 onPayment={row=>{setPayment(row);openQuickAdd();}}
                 state={state}
@@ -631,6 +676,7 @@ export default function App() {
         onClose={closePalette}
         state={state}
         route={route}
+        immersive={master.powerhouse}
         onOpenQuickAdd={openQuickAdd}
         onToggleDensity={flipDensity}
         onToggleShell={flipShell}
@@ -640,6 +686,7 @@ export default function App() {
         sideCollapsed={sideCollapsed}
       />
     </div>
+    </MasterContext.Provider>
   );
 }
 

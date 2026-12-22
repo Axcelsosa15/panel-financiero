@@ -18,15 +18,16 @@ function num(value) {
  * @param fmt   formato de dinero (usd de Cheque.jsx)
  * @param day   formato de fecha corta
  */
-export function resumenCheque(plan, input, fmt = (v) => String(v), day = (v) => String(v)) {
+export function resumenCheque(plan, input, fmt = (v) => String(v), day = (v) => String(v), { provisional = Boolean(plan?.warnings?.length) } = {}) {
   if (!plan || plan.error) return null;
   const gastos = num(input?.essentials) + num(input?.extra);
   const cobro = input?.payday ? `Hasta el ${day(input.payday)}` : "Hasta el cobro";
   const partes = [`Tienes ${fmt(num(input?.cash))} hoy.`];
-  partes.push(`${cobro} salen ${fmt(num(plan.due))} en vencimientos y ${fmt(gastos)} en gastos y pago extra, y guardas ${fmt(num(input?.floor))}.`);
-  partes.push(num(plan.shortfall) > 0
-    ? `Te faltan ${fmt(num(plan.shortfall))} para cubrirlo.`
-    : `Te quedan ${fmt(num(plan.available))} para gastar.`);
+  partes.push(`${cobro} salen ${fmt(num(plan.due))} en pagos y vencimientos y ${fmt(gastos)} en gastos y pago extra, y guardas ${fmt(num(input?.floor))}.`);
+  if (num(plan.shortfall) > 0) partes.push(`Te faltan ${fmt(num(plan.shortfall))} para cubrirlo.`);
+  else if (provisional) partes.push(`El margen provisional es ${fmt(num(plan.available))}.`);
+  else partes.push(`Te quedan ${fmt(num(plan.available))} para gastar.`);
+  if (provisional) partes.push("Revisa las alertas antes de usar esta estimación.");
   if (num(plan.nextDeposit) > 0) partes.push(`Ese día entra tu cheque de ${fmt(num(plan.nextDeposit))}.`);
   return partes.join(" ");
 }

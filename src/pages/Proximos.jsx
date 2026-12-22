@@ -1,3 +1,4 @@
+import {WorkflowBar,PatrimonialPlanningLinks} from "../master/Master.jsx";
 import SinglePart from "../SinglePart";
 import { PlanButton } from "../PaymentPlan";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
@@ -43,6 +44,8 @@ export default function Proximos({ state, save, onPayment }) {
           Deudas y gastos fijos por pagar · hoy {fecha(state.today)}
         </p>
       </header>
+      <WorkflowBar />
+      <PatrimonialPlanningLinks />
 
       <div className="month-row herramientas-controls">
         <label className="herramientas-field">

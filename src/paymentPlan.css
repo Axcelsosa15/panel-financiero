@@ -165,3 +165,11 @@ dialog.pf-plan {
   dialog.pf-plan { overflow: auto; }
   .pf-plan form { max-height: none; grid-template-rows: auto; }
 }
+
+/* The conflict inspector says exactly which calendar will survive confirmation. */
+.pf-conflict-current,.pf-conflict-proposal{margin-block:8px;padding:8px;border:1px solid var(--border);border-radius:6px;min-width:0;overflow-wrap:anywhere}
+.pf-conflict-current{background:var(--primary-subtle);border-color:var(--primary)}
+.pf-conflict-proposal>small{display:block;color:var(--muted);margin-top:3px}
+.pf-conflict-parts{display:grid;gap:5px;padding:0;margin:5px 0 0;list-style:none}
+.pf-conflict-parts li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:baseline;min-width:0}
+.pf-conflict-parts li small{grid-column:1/-1;overflow-wrap:anywhere;color:var(--text-secondary)}

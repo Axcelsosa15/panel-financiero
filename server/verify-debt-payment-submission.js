@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {submitDebtPayment} from "../src/debtPaymentSubmission.js";
+const txn={name:"QA",amount:10},created={ledger:[{id:2}],debts:{overdueMonths:4}},updated={...created,debts:{overdueMonths:3}};
+let calls=[];
+const api={createTxn:async x=>{calls.push(["create",x]);return created;},patchDebt:async (id,b)=>{calls.push(["patch",id,b]);return updated;},state:async()=>{calls.push(["read"]);return created;}};
+let result=await submitDebtPayment(api,{txn,debtId:10,overdueMonths:3});assert.equal(result.state,updated);assert.equal(result.overdueError,null);assert.deepEqual(calls,[["create",txn],["patch",10,{overdueMonths:3}]]);
+calls=[];result=await submitDebtPayment(api,{txn,debtId:10,overdueMonths:null});assert.equal(result.state,created);assert.deepEqual(calls,[["create",txn]]);
+calls=[];const failPatch={...api,patchDebt:async()=>{calls.push(["patch"]);throw Error("falló segundo paso");}};
+result=await submitDebtPayment(failPatch,{txn,debtId:10,overdueMonths:3});assert.equal(result.state,created);assert.match(result.overdueError.message,/segundo paso/);assert.deepEqual(calls,[["create",txn],["patch"],["read"]]);
+calls=[];result=await submitDebtPayment({...failPatch,state:async()=>{calls.push(["read"]);throw Error("sin red");}},{txn,debtId:10,overdueMonths:3});assert.equal(result.state,created);assert.equal(calls.filter(x=>x[0]==="create").length,1);
+calls=[];await assert.rejects(submitDebtPayment({...api,createTxn:async()=>{calls.push(["create"]);throw Error("sin escritura confirmada");}},{txn,debtId:10,overdueMonths:3}),/sin escritura/);assert.deepEqual(calls,[["create"]]);
+console.log("PASS payment submission: once-only create, optional overdue update, partial failure state recovery, no patch after rejected create");

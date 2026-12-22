@@ -1,3 +1,6 @@
+import {useSubmitLock} from "../useSubmitLock.js";
+import {useDraftGuard} from "../draftGuard.js";
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import { useMemo, useState } from "react";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
@@ -46,6 +49,7 @@ export default function Categorias({ state, save }) {
         </div>
         <p className="sub tower-brief">Los nombres que eliges al anotar en Mes y al planear en Presupuesto</p>
       </header>
+      <WorkflowBar />
 
       <section className="ops-strip" aria-label="Conteo de categorías">
         {counts.map((row) => (
@@ -148,6 +152,8 @@ export default function Categorias({ state, save }) {
 
 function Column({ group, title, state, save, usage }) {
   const [name, setName] = useState("");
+  const createLock=useSubmitLock();
+  useDraftGuard(Boolean(name.trim()||createLock.busy));
   const rows = state.categories.filter((category) => category.group === group);
   const duplicate = name.trim() && isDuplicateName(state.categories, group, name);
   return (
@@ -185,18 +191,17 @@ function Column({ group, title, state, save, usage }) {
         event.preventDefault();
         const next = name.trim();
         if (!next || duplicate) return;
-        setName("");
-        save(() => api.createCategory({ group, name: next }));
+        createLock.run(async()=>{try{await save(()=>api.createCategory({group,name:next}));setName("");}catch{/* Keep name for retry. */}});
       }}>
         <input
           className="edit"
-          aria-label={`Nueva categoría de ${title}`}
+          disabled={createLock.busy} aria-label={`Nueva categoría de ${title}`}
           aria-invalid={duplicate ? "true" : undefined}
           placeholder="Agregar"
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <button type="submit" disabled={!name.trim() || Boolean(duplicate)} aria-label={`Agregar a ${title}`}>+</button>
+        <button type="submit" disabled={createLock.busy||!name.trim() || Boolean(duplicate)} aria-label={`Agregar a ${title}`}>+</button>
       </form>
       {duplicate ? <p className="hint cat-dup" role="status">Ese nombre ya está en {title}.</p> : null}
     </section>

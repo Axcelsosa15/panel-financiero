@@ -66,13 +66,16 @@ function PlanForm({ state, save, undated = false, onDone }) {
   const categories = expenseCategories(state);
   const [form, setForm] = useState({ name: "", amount: "", dueDate: "", category: "", saved: "" });
   const [busy, setBusy] = useState(false);
+  const busyRef=useRef(false);
   useDraftGuard(Boolean(form.name.trim() || String(form.amount).trim()));
   const set = (patch) => setForm((current) => ({ ...current, ...patch }));
 
   const submit = async (event) => {
     event.preventDefault();
-    if (!form.name.trim()) return;
+    if (busyRef.current||!form.name.trim()) return;
+    busyRef.current=true;
     const picked = categories.find((option) => `${option.group}:${option.name}` === form.category) || null;
+    try{
     const ok = await run(save, () => api.createPlan({
       name: form.name,
       amount: form.amount,
@@ -85,6 +88,7 @@ function PlanForm({ state, save, undated = false, onDone }) {
       setForm({ name: "", amount: "", dueDate: "", category: "", saved: "" });
       onDone?.();
     }
+    }finally{busyRef.current=false;}
   };
 
   return (
@@ -461,6 +465,8 @@ function ConfirmPlan({ plan, state, save, onClose }) {
   const [time, setTime] = useState(() => localTime());
   const [account, setAccount] = useState({ accountId: String(plan.accountId ?? ""), newAccount: null });
   const [busy, setBusy] = useState(false);
+  const busyRef=useRef(false);
+  useDraftGuard(true);
   const ref = useRef(null);
   // El botón «Pagado» puede estar muy abajo en la lista: trae el formulario a la vista.
   useEffect(() => { ref.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); }, []);
@@ -468,18 +474,18 @@ function ConfirmPlan({ plan, state, save, onClose }) {
     <h2>{plan.section === "ingreso" ? "Confirmar ingreso" : "Confirmar pago"} · {plan.name}</h2>
     <form className="s-plan-form" onSubmit={async (e) => {
       e.preventDefault();
-      if (busy) return;
-      setBusy(true);
+      if (busyRef.current) return;
+      busyRef.current=true;setBusy(true);
       try {
         await save(async () => { await ensurePlanMonths(state, [date]); return api.payPlan(plan.id, { amount, date, time: time || null, ...accountBody(account) }); });
         onClose();
-      } catch { /* save() ya enseña el error arriba y lo relanza. */ } finally { setBusy(false); }
+      } catch { /* save() ya enseña el error arriba y lo relanza. */ } finally { busyRef.current=false;setBusy(false); }
     }}>
       <label className="s-field"><span>Monto real</span><input inputMode="decimal" value={amount} required onChange={(e) => setAmount(e.target.value)} /></label>
       <label className="s-field"><span>Fecha real</span><input type="date" value={date} max={state.today} required onChange={(e) => { setDate(e.target.value); setTime(e.target.value === state.today ? localTime() : ""); }} /></label>
       <label className="s-field"><span>Hora (opcional)</span><input type="time" step="1" value={time} onChange={(e) => setTime(e.target.value)} /></label>
       <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} />
-      <div className="s-actions"><button type="button" className="s-ghost" onClick={onClose}>Cancelar</button><button type="submit" className="s-primary" disabled={busy}>Confirmar movimiento</button></div>
+      <div className="s-actions"><button type="button" className="s-ghost" disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" className="s-primary" disabled={busy}>Confirmar movimiento</button></div>
     </form>
   </section>;
 }

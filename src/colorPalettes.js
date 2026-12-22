@@ -182,6 +182,16 @@ export function expandTokens(partial, base = null) {
 
 /** Default slate + teal (matches styles.css :root). */
 export const DEFAULT_TOKENS = expandTokens(SEED_DEFAULTS);
+/** Only offered within the optional complete-panel layout. */
+export const PATRIMONIAL_PALETTE_ID = "patrimonial";
+export const PATRIMONIAL_PALETTE = {
+  id:PATRIMONIAL_PALETTE_ID,name:"Patrimonial",blurb:"Verde patrimonial · predeterminado de este diseño",
+  tokens:expandTokens({background:"#FFFFFF",surface:"#FFFFFF",surfaceSecondary:"#F4F7F3",border:"#E1E7DF",
+    textPrimary:"#222B24",textSecondary:"#647368",primary:"#2C6046",primaryHover:"#23503A",primarySubtle:"#E5EEE2",
+    positive:"#27694B",positiveBg:"#EAF4EB",negative:"#AA493E",negativeBg:"#FFF0EB",warning:"#956124",warningBg:"#F9F0E1",
+    editable:"#FCFBF4",editableText:"#374538",editableBorder:"#D0DBCB",accent:"#507D80",savings:"#689B79"})
+};
+
 /**
  * Named presets — distinct light themes, no purple/cream clichés.
  * Each entry stores full semantic tokens (key + derived).
@@ -438,11 +448,11 @@ export const COLOR_PALETTES = [
 ];
 
 export function getPaletteById(id) {
-  return COLOR_PALETTES.find((p) => p.id === id) || COLOR_PALETTES[0];
+  return id===PATRIMONIAL_PALETTE_ID?PATRIMONIAL_PALETTE:COLOR_PALETTES.find((p) => p.id === id) || COLOR_PALETTES[0];
 }
 
 export function isKnownPaletteId(id) {
-  return COLOR_PALETTES.some((p) => p.id === id);
+  return id===PATRIMONIAL_PALETTE_ID||COLOR_PALETTES.some((p) => p.id === id);
 }
 
 /** WCAG relative luminance for palette diagnostics and visible button labels. */

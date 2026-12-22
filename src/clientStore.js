@@ -56,6 +56,8 @@ import {
 } from "./backupHistory.js";
 import {
   MODEL_VERSION,
+  STORAGE_KEY,
+  getStorage,
   clearBackup,
   readBackup,
   readModel,
@@ -466,13 +468,28 @@ function requireSnapshot(label) {
 
 /** Deshacer de la última acción destructiva (memoria, profundidad 1). */
 const undoHistory = createUndoHistory(() => clone(loadModel()));
+// Undo restores a whole-model photo. Another tab may save after that photo
+// was taken, even when this page has not yet processed its storage event.
+let undoExpectedRaw = null;
+function invalidateStaleUndo() {
+  if (!undoHistory.info()) { undoExpectedRaw = null; return false; }
+  if (undoExpectedRaw === null) return false;
+  let current = null;
+  try { current = getStorage()?.getItem(STORAGE_KEY) ?? null; } catch { /* fail closed */ }
+  if (current === undoExpectedRaw) return false;
+  undoHistory.clear();
+  undoExpectedRaw = null;
+  return true;
+}
 
 function mutate(fn, { destructive = false } = {}) {
+  invalidateStaleUndo();
   const model = loadModel();
   const result = fn(model);
   persist(model);
   // Un guardado que no es baja invalida la foto de deshacer de otra acción.
   if (!destructive) undoHistory.noteWrite();
+  undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
   return result ?? statePayload(model);
 }
 
@@ -483,6 +500,7 @@ function mutate(fn, { destructive = false } = {}) {
  * @param {string} kind  tipo de baja, de UNDO_KINDS
  */
 function mutateDestructive(kind, fn) {
+  invalidateStaleUndo();
   // La foto se toma antes de mutar, así que hay que registrar antes de saber si
   // la baja es válida. Si `fn` rechaza (p. ej. un id que ya no existe) se
   // revierte el registro: la barra no debe decir «Se quitó» de algo que sigue.
@@ -569,11 +587,14 @@ export const clientApi = {
 
   /** Abre una acción del usuario: todo lo que pase dentro es un solo deshacer. */
   beginUndoGroup(group) {
+    // Closing a group must not invalidate a newer external write before undo()
+    // can report it. New gestures validate before taking any new snapshot.
     undoHistory.begin(group);
   },
 
   /** Deshace la última acción destructiva restaurando la foto previa. */
   undo() {
+    if (invalidateStaleUndo()) fail("Los datos cambiaron en otra pestaña. No se deshizo nada para conservar esos cambios.");
     const model = undoHistory.take();
     if (!model) fail("No hay nada que deshacer");
     undoHistory.clear();
@@ -629,6 +650,7 @@ export const clientApi = {
   },
 
   state() {
+    invalidateStaleUndo();
     return Promise.resolve(statePayload(loadModel()));
   },
 

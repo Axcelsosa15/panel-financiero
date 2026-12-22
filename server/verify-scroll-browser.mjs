@@ -68,6 +68,7 @@ const realHeight = (page) => page.evaluate(() => {
 async function check(viewport, label) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: "reduce" });
   const page = await context.newPage();
+  if(process.env.QA_FULL_LAYOUT==="patrimonial")await page.addInitScript(()=>localStorage.setItem("panel-financiero-layout-prefs-v1",'{"daily":"v3","full":"patrimonial"}'));
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(String(error)));
   await page.addInitScript(({ storageKey, payload }) => {

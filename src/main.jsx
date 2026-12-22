@@ -11,6 +11,8 @@ import "./tableWorkspace.css";
 import "./panelWorkspace.css";
 import "./designSystem.css";
 import "./mobile.css";
+import "./master/master.css";
+import "./master/patrimonial.css";
 
 /* Apply saved palette before first paint to avoid a flash of the stylesheet default. */
 applyPaletteFromPrefs(loadUiPrefs());

@@ -1,3 +1,8 @@
+import {submitDebtPayment} from "./debtPaymentSubmission.js";
+import {useDialogFocusTrap} from "./master/useDialogFocusTrap.js";
+import {createPortal} from "react-dom";
+import {useMaster} from "./master/Master.jsx";
+import {useDraftGuard} from "./draftGuard.js";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { asDate, weekOf } from "../server/finance.js";
@@ -12,20 +17,31 @@ import { ensurePlanMonths, monthForDate } from "./simple/GastoRapido";
  */
 
 export default function PagarButton({ debt, state, save }) {
+  const {powerhouse}=useMaster();
   const [open, setOpen] = useState(false);
+  const [saving,setSaving]=useState(false);
+  const [changed,setChanged]=useState(false);
+  const [problem,setProblem]=useState("");
+  const savingRef=useRef(false);
+  const createdRef=useRef(false);
+  useDraftGuard(open&&changed&&!createdRef.current);
+  const close=()=>{if(savingRef.current)return;if(powerhouse&&changed&&!createdRef.current&&!window.confirm("¿Descartar los cambios de este pago sin guardarlo?"))return;setOpen(false);};
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState("");
   const [accountId, setAccountId] = useState("");
   const amountRef = useRef(null);
+  const triggerRef=useRef(null);
+  const dialogRef=useRef(null);useDialogFocusTrap(open,dialogRef);
   const accounts = state?.accounts?.rows || [];
 
   useEffect(() => {
     if (!open) return undefined;
+    setChanged(false);setProblem("");createdRef.current=false;
     setAmount(montoSugerido(debt));
     setDate(state?.today || "");
     setAccountId("");
     const id = window.requestAnimationFrame(() => amountRef.current?.select());
-    return () => window.cancelAnimationFrame(id);
+    return () => {window.cancelAnimationFrame(id);window.requestAnimationFrame(()=>triggerRef.current?.focus({preventScroll:true}));};
     // Solo al abrir: no queremos pisar lo que el usuario ya tecleó.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -35,12 +51,12 @@ export default function PagarButton({ debt, state, save }) {
     const onKey = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        setOpen(false);
+        close();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open,changed,saving,powerhouse]);
 
   const month = mesDeFecha(state, date);
   // Sin mes: se crea al guardar si la fecha está a un año o menos de hoy.
@@ -51,33 +67,34 @@ export default function PagarButton({ debt, state, save }) {
 
   async function submit(event) {
     event.preventDefault();
-    if ((!month && !creable) || !montoOk) return;
+    if ((!month && !creable) || !montoOk || savingRef.current || createdRef.current) return;
+    savingRef.current=true;setSaving(true);setProblem("");
     const parsed = asDate(date);
     const week = (parsed ? weekOf(parsed, parsed.getFullYear(), parsed.getMonth() + 1) : 0) || 1;
-    await save(async () => {
+    let overdueError=null;
+    try { await save(async () => {
       const target = month || monthForDate(await ensurePlanMonths(state, [date]), date);
       if (!target) throw new Error("No hay un mes del libro para esa fecha.");
-      let last = await api.createTxn({
-        monthId: target.id,
-        week,
-        section: "deuda",
-        name: debt.name,
-        amount: monto,
-        date,
-        accountId: accountId === "" ? null : Number(accountId),
+      const outcome = await submitDebtPayment(api,{
+        txn:{monthId:target.id,week,section:"deuda",name:debt.name,amount:monto,date,accountId:accountId===""?null:Number(accountId)},
+        debtId:debt.id,overdueMonths:quedan,
       });
-      // Pagar tiene que bajar el atraso; si no, la deuda seguiría diciendo
-      // «4 meses atrasado» después de ponerse al día.
-      if (quedan != null) last = await api.patchDebt(debt.id, { overdueMonths: quedan });
-      return last;
+      createdRef.current=true;
+      overdueError=outcome.overdueError;
+      return outcome.state;
     });
+    setChanged(false);
+    if(overdueError){setProblem("El pago ya se registró. No se pudo confirmar el ajuste de atraso; revisa Mes y el atraso manual. No dupliques el pago.");return;}
     setOpen(false);
+    } catch(err){setProblem(createdRef.current?"El movimiento se registró, pero no se actualizó la vista. Revisa Mes antes de reintentar; no dupliques el pago.":err.message||"No se pudo guardar. Tu borrador se conserva.");}
+    finally{savingRef.current=false;setSaving(false);}
   }
 
   return (
     <>
       <button
         type="button"
+        ref={triggerRef}
         className="ghost deudas-pagar"
         aria-label={`Registrar un pago de ${debt.name}`}
         aria-haspopup="dialog"
@@ -86,18 +103,18 @@ export default function PagarButton({ debt, state, save }) {
       >
         Pagar
       </button>
-      {open ? (
+      {open ? createPortal(
         <div
           className="fab-overlay"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setOpen(false);
+            if (event.target === event.currentTarget) close();
           }}
         >
-          <div className="fab-sheet pago-sheet" role="dialog" aria-modal="true" aria-label={`Pago de ${debt.name}`}>
+          <div ref={dialogRef} className={"fab-sheet pago-sheet"+(powerhouse?" pat-payment-editor":"")} role="dialog" aria-modal="true" aria-label={`Pago de ${debt.name}`}>
             <div className="fab-sheet-head">
-              <h2>Pagar</h2>
-              <button type="button" className="ghost" onClick={() => setOpen(false)}>Cerrar</button>
+              <h2>{powerhouse?"Registrar pago":"Pagar"}</h2>
+              <button type="button" className="ghost" disabled={saving} onClick={close}>Cerrar</button>
             </div>
             <p className="sub">
               <strong>{debt.name}</strong>{" · "}
@@ -107,7 +124,9 @@ export default function PagarButton({ debt, state, save }) {
               {debt.monthsOverdue > 1 ? ` · ${debt.monthsOverdue} meses` : ""}
               {debt.currentBalance == null ? "" : ` · balance ${money(debt.currentBalance)}`}
             </p>
+            {powerhouse?<div className="pat-editor-summary"><div><span>Acreedor</span><b>{debt.name}</b></div><div><span>Saldo manual</span><b>{money(debt.currentBalance)}</b></div><div><span>Mínimo mensual</span><b>{money(debt.minPayment)}</b></div></div>:null}
             <form className="add-form pago-form" onSubmit={submit}>
+              <label className={powerhouse?"pat-form-field":"pat-label-legacy"}><span>Monto del pago</span>
               <input
                 ref={amountRef}
                 className="edit"
@@ -115,20 +134,22 @@ export default function PagarButton({ debt, state, save }) {
                 placeholder="Monto"
                 inputMode="decimal"
                 value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-              />
+                disabled={saving||createdRef.current} onChange={(event) => {setAmount(event.target.value);setChanged(true);}}
+              /></label>
+              <label className={powerhouse?"pat-form-field":"pat-label-legacy"}><span>Fecha del pago</span>
               <input
                 className="edit"
                 type="date"
                 aria-label="Fecha del pago"
                 value={date}
-                onChange={(event) => setDate(event.target.value)}
-              />
+                disabled={saving||createdRef.current} onChange={(event) => {setDate(event.target.value);setChanged(true);}}
+              /></label>
+              <label className={powerhouse?"pat-form-field":"pat-label-legacy"}><span>Cuenta de pago</span>
               <select
                 className="edit txn-account"
                 aria-label="Cuenta"
                 value={accountId}
-                onChange={(event) => setAccountId(event.target.value)}
+                disabled={saving||createdRef.current} onChange={(event) => {setAccountId(event.target.value);setChanged(true);}}
               >
                 <option value="">Sin cuenta</option>
                 {accounts.map((account) => (
@@ -136,8 +157,10 @@ export default function PagarButton({ debt, state, save }) {
                     {account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}
                   </option>
                 ))}
-              </select>
-              <button type="submit" disabled={(!month && !creable) || !montoOk}>Registrar pago</button>
+              </select></label>
+              {powerhouse?<div className="pat-editor-preview" aria-live="polite"><strong>Impacto previo</strong><div><span>Movimiento de deuda</span><b>{montoOk?money(monto):"—"}</b></div><div><span>Mes del libro</span><b>{month?.label|| (creable?date.slice(0,7):"—")}</b></div><div><span>Saldo manual del acreedor</span><b>No cambia</b></div>{!accountId?<p className="hint caution-text">Sin cuenta: quedará pendiente de asignación.</p>:null}</div>:null}
+              {problem?<p className="pat-editor-error" role="alert">{problem}</p>:null}
+              <button type="submit" disabled={saving||createdRef.current||(!month && !creable) || !montoOk}>{saving?"Guardando…":"Registrar pago"}</button>
             </form>
             {!month && !creable ? (
               <p className="hint caution-text">
@@ -157,7 +180,7 @@ export default function PagarButton({ debt, state, save }) {
               </p>
             )}
           </div>
-        </div>
+        </div>, document.body
       ) : null}
     </>
   );

@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
+import {installmentHeads,conflictingInstallmentHeads,partsFor} from "./installments.js";
 
 const base = "http://127.0.0.1:4173/panel-financiero/#";
 const key = "panel-financiero-model-v1";
@@ -156,35 +157,142 @@ async function signOut(page) {
 }
 
 /**
- * Espera a que lo anotado se haya subido. Sin waitForFunction: con la CSP del build
- * (sin 'unsafe-eval') Playwright no puede evaluar su predicado en la página.
+ * Poll from Node: waitForFunction evaluates its predicate as a string inside
+ * the page, which can fail under the production CSP (no unsafe-eval).
+ * Keep real storage assertions and the same timeout without changing CSP.
  */
-async function waitForUploaded(page, timeout = 15000) {
+async function waitForPageState(page, predicate, arg, label, timeout = 30000) {
   const until = Date.now() + timeout;
   for (;;) {
-    const done = await page.evaluate(() => {
-      const meta = JSON.parse(localStorage.getItem("panel-financiero-model-v1.sync") || "{}");
-      return meta.dirty === false && meta.baseRev >= 2;
-    });
-    if (done) return;
-    if (Date.now() > until) throw new Error("No se subió lo anotado a tiempo");
-    await page.waitForTimeout(100);
+    if (await page.evaluate(predicate, arg)) return;
+    if (Date.now() >= until) throw new Error(label);
+    await new Promise(resolve => setTimeout(resolve, 100));
   }
+}
+async function waitForUploaded(page, timeout = 15000) {
+  await waitForPageState(page, () => {
+    const meta = JSON.parse(localStorage.getItem("panel-financiero-model-v1.sync") || "{}");
+    return meta.dirty === false && meta.baseRev >= 2;
+  }, undefined, "No se subió lo anotado a tiempo", timeout);
 }
 
 function localModel(page) {
   return page.evaluate((key) => localStorage.getItem(key) || "", key);
 }
 
-async function quickAdd(page, amount) {
+async function quickAdd(page, amount, accountId = null) {
   await page.goto(`${base}/hoy`);
   await page.getByRole("button", { name: /Gasto rápido/ }).first().click();
   const sheet = page.getByRole("dialog", { name: "Gasto rápido" });
   await sheet.getByLabel(/Monto/).fill(amount);
+  if(accountId!=null)await sheet.getByLabel("Cuenta",{exact:true}).selectOption(String(accountId));
   await sheet.getByRole("button", { name: "Guardar gasto" }).click();
   await sheet.waitFor({ state: "detached" });
 }
 
+  const waitRemote=async (predicate, label,timeout=15000)=>{
+    const end=Date.now()+timeout;
+    while(!predicate()){if(Date.now()>end)throw Error(label);await new Promise(r=>setTimeout(r,100));}
+  };
+
+async function verifyInstallmentConflict(){
+  const cycle=today.slice(0,7),date=n=>cycle+"-"+String(n).padStart(2,"0");
+  model.settings.windowDays=45;
+  model.debts=[{id:1,name:"Cuota simultánea QA",currentBalance:1000,originalBalance:1200,apr:.1,minPayment:100.01,dueDay:25,sortOrder:1,
+    plan:{repeat:true,parts:[{date:date(25),amount:100.01,note:"Original"}]}}];
+  const one=await device(1440,900,model);await signIn(one.page);await one.page.locator(".s-sync").getByText("Sincronizado").first().waitFor();
+  const two=await device(390,844,null);await signIn(two.page);await two.page.locator(".s-sync").getByText("Sincronizado").first().waitFor();
+  const three=await device(1024,800,null);await signIn(three.page);await three.page.locator(".s-sync").getByText("Sincronizado").first().waitFor();
+  await two.page.goto(base+"/herramientas/ajustes");await two.page.getByRole("group",{name:"Diseño del Panel completo"}).getByRole("button",{name:"Patrimonial",exact:true}).click();
+  const debtRow=p=>p.locator("tr").filter({hasText:"Cuota simultánea QA"}).first();
+  async function go(p){await p.goto(base+"/proximos");await debtRow(p).waitFor();}
+  async function edit(p,day,label){
+    await go(p);const row=debtRow(p);await row.locator("summary").filter({hasText:"Solo esta cuota"}).click();
+    const e=row.locator("details").filter({hasText:"Solo esta cuota"});
+    await e.getByLabel("Fecha prevista 1").fill(date(day));
+    await e.getByLabel("Nota",{exact:true}).fill(label);
+    await e.getByRole("button",{name:"Guardar solo este ciclo"}).click();
+    await waitForPageState(p,({day,key,cycle})=>JSON.parse(localStorage.getItem(key)).debts[0].plan.cycles?.[cycle]?.[0]?.date.endsWith(String(day)),{day,key,cycle},"No se guardó la cuota individual en el dispositivo");
+  }
+  const remote=()=>rows.get(userId).model;
+  const histories=()=>installmentHeads(remote().settings.installmentHistory,"deuda",1,cycle);
+  const before=structuredClone(remote());
+  await two.context.setOffline(true);await three.context.setOffline(true);
+  await edit(two.page,26,"Propuesta móvil");
+  await edit(three.page,28,"Propuesta tercera");
+  await edit(one.page,27,"Propuesta PC");
+  await waitRemote(()=>histories().length===1,"no subió la primera propuesta");
+  await two.context.setOffline(false);
+  await waitRemote(()=>histories().length===2,"no se conservaron dos propuestas");
+  assert.ok(conflictingInstallmentHeads(histories()));
+  await go(two.page);
+  const conflict=debtRow(two.page).locator("details").filter({hasText:"Conflicto de calendario"});
+  await conflict.locator("summary").click();
+  const twoText=await conflict.innerText();assert.match(twoText,/2 propuestas/);assert.match(twoText,/26/);assert.match(twoText,/27/);
+  const savedBefore=structuredClone(remote().txns);
+  // Third offline proposal arrives while the second device has read a two-way
+  // conflict. Reconciliation must preserve all three before confirmation.
+  await three.context.setOffline(false);
+  await waitRemote(()=>histories().length===3,"no se conservó la tercera propuesta");
+  await two.page.goto(base+"/mas");await two.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+  await go(two.page);const all=debtRow(two.page).locator("details").filter({hasText:"Conflicto de calendario"});await all.locator("summary").click();
+  const allText=await all.innerText();assert.match(allText,/3 propuestas/);assert.match(allText,/26/);assert.match(allText,/27/);assert.match(allText,/28/);assert.match(allText,/Propuesta móvil/);assert.match(allText,/Propuesta PC/);assert.match(allText,/Propuesta tercera/);
+  two.page.once("dialog",d=>d.dismiss());await all.getByRole("button",{name:"Conservar calendario visible"}).click();assert.equal(histories().length,3);
+  two.page.once("dialog",d=>d.accept());await all.getByRole("button",{name:"Conservar calendario visible"}).click();
+  await waitRemote(()=>histories().length===1,"no subió la resolución");
+  assert.ok(!conflictingInstallmentHeads(histories()));
+  assert.equal(Object.keys(remote().settings.installmentHistory).length,4,"tres propuestas y resolución siguen en historial");
+  assert.deepEqual(remote().txns,savedBefore);assert.equal(remote().debts[0].minPayment,100.01);assert.deepEqual(remote().debts[0].plan.parts,before.debts[0].plan.parts);
+  assert.equal(remote().debts[0].plan.cycles[cycle].reduce((n,p)=>n+Math.round(p.amount*100),0),10001);
+  const next=String(new Date(Number(cycle.slice(0,4)),Number(cycle.slice(5)),1).toISOString()).slice(0,7);
+  assert.deepEqual(partsFor(remote().debts[0].plan,next),partsFor(before.debts[0].plan,next));
+  await one.page.goto(base+"/mas");await one.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();await go(one.page);
+  await debtRow(one.page).locator("summary").filter({hasText:"Solo esta cuota"}).waitFor();
+  assert.equal(await debtRow(one.page).locator("summary").filter({hasText:"Conflicto de calendario"}).count(),0);
+  for(const d of [one,two,three]){assert.deepEqual(d.errors,[]);await d.context.close();}
+  console.log("PASS sync three-device installment conflict: all proposals, cancel, resolve, exact cents, no payment creation, next cycle unchanged");
+}
+async function verifyPlanConfirmationConflict(){
+  model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1}];
+  model.plans=[{id:1,name:"Pago previsto simultáneo QA",section:"variable",amount:100,dueDate:today,accountId:1,paidTxnId:null,paidDate:null,sortOrder:1}];
+  const a=await device(1440,900,model);await signIn(a.page);await a.page.locator(".s-sync").getByText("Sincronizado").first().waitFor();
+  const b=await device(390,844,null);await signIn(b.page);await b.page.locator(".s-sync").getByText("Sincronizado").first().waitFor();
+  await b.context.setOffline(true);
+  async function pay(p,amount){
+    await p.goto(base+"/metas");await p.locator("#plan-1").getByRole("button",{name:"Pagado",exact:true}).click();
+    const form=p.getByRole("region",{name:"Confirmar movimiento previsto"});
+    await form.getByLabel("Monto real").fill(amount);
+    await form.getByRole("button",{name:"Confirmar movimiento",exact:true}).click();await form.waitFor({state:"detached"});
+  }
+  await pay(b.page,"99.99");await pay(a.page,"100");
+  await waitRemote(()=>rows.get(userId).model.txns.length===1,"no subió la confirmación PC");
+  await b.context.setOffline(false);
+  await waitRemote(()=>rows.get(userId).model.txns.length===2&&Object.keys(rows.get(userId).model.settings.planConfirmationConflicts||{}).length===1,"no se detectó confirmación simultánea");
+  const merged=structuredClone(rows.get(userId).model);assert.deepEqual(merged.txns.map(t=>Number(t.amount)).sort((a,b)=>a-b),[99.99,100]);
+  // Both remain until explicit reconciliation. A non-identical amount cannot
+  // be excluded as if it were an exact duplicate.
+  await b.page.goto(base+"/detalle#duplicados");await b.page.getByText("Confirmaciones simultáneas del mismo previsto",{exact:true}).waitFor();
+  const section=b.page.locator(".rev-row").filter({hasText:"Confirmaciones simultáneas del mismo previsto"}).first();
+  assert.match(await section.innerText(),/99\.99/);assert.match(await section.innerText(),/\$100\.00/);
+  const buttons=section.getByRole("button",{name:/Conservar #/});assert.equal(await buttons.count(),2);for(const btn of await buttons.all())assert.equal(await btn.isDisabled(),true);
+  b.page.once("dialog",d=>d.dismiss());await section.getByRole("button",{name:"Son distintos",exact:true}).click();assert.ok(!Object.values(rows.get(userId).model.settings.reconciliationReviews||{}).some(e=>e.action==="distinct"));
+  b.page.once("dialog",d=>d.accept());await section.getByRole("button",{name:"Son distintos",exact:true}).click();
+  await waitRemote(()=>Object.values(rows.get(userId).model.settings.reconciliationReviews||{}).some(e=>e.action==="distinct"),"no se guardó revisión explícita");
+  assert.deepEqual(rows.get(userId).model.txns,merged.txns);
+  await b.page.goto(base+"/detalle#revisados");await b.page.getByText("Confirmaciones simultáneas del mismo previsto",{exact:true}).waitFor();
+  b.page.once("dialog",d=>d.accept());await b.page.getByRole("button",{name:"Reabrir revisión"}).click();
+  await waitRemote(()=>Object.values(rows.get(userId).model.settings.reconciliationReviews||{}).some(e=>e.action==="reopen"),"no se reabrió la revisión");
+  assert.deepEqual(rows.get(userId).model.txns,merged.txns);
+  await b.page.goto(base+"/cheque");
+  await b.page.getByText(/confirmaciones simultáneas por revisar/).first().waitFor();
+  for(const d of [a,b]){assert.deepEqual(d.errors,[]);await d.context.close();}
+  console.log("PASS simultaneous offline plan confirmations: both records retained, flagged, manual distinct/reopen and provisional budget");
+}
+if(process.env.QA_SYNC_INSTALLMENTS_ONLY==="1"){
+  try{await verifyInstallmentConflict();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_CONFIRMATION_ONLY==="1"){
+  try{await verifyPlanConfirmationConflict();}finally{await browser.close();}
+}else{
 try {
   // 1. Computadora: entra y sube su hogar.
   const pc = await device(1440, 900, model);
@@ -197,15 +305,59 @@ try {
   await signIn(phone.page);
   await phone.page.locator(".s-sync").getByText("Sincronizado").first().waitFor();
 
-  // 3. Gasto en el móvil → nube → computadora.
+  // 3. Gasto offline en móvil, cambio de apariencia con cola y posterior sincronización.
+  await phone.context.setOffline(true);
   await quickAdd(phone.page, "7.25");
+  const pendingModel = await localModel(phone.page);
+  assert.ok(pendingModel.includes("7.25"), "el gasto offline quedó local");
+  const pendingSync = await phone.page.evaluate(() => JSON.parse(localStorage.getItem("panel-financiero-model-v1.sync")));
+  assert.equal(pendingSync.dirty, true, "cola offline pendiente");
+  const beforeRemoteRev = rows.get(userId).rev;
+  await phone.page.goto(`${base}/herramientas/ajustes`);
+  await phone.page.getByRole("group", {name:"Diseño del modo diario"}).getByRole("button", {name:"V3 compacta", exact:true}).click();
+  await phone.page.getByRole("group", {name:"Diseño del Panel completo"}).getByRole("button", {name:"Patrimonial", exact:true}).click();
+  await phone.page.locator(".simple.s-v3-layout").waitFor();
+  assert.equal(await phone.page.locator(".wrap.patrimonial").count(), 0, "el modo diario no monta Patrimonial");
+  assert.equal(await localModel(phone.page), pendingModel, "el layout no reescribe los datos pendientes");
+  assert.equal(await phone.page.evaluate(() => JSON.parse(localStorage.getItem("panel-financiero-model-v1.sync")).dirty), true, "conserva cola pendiente");
+  assert.equal(rows.get(userId).rev, beforeRemoteRev, "sin escritura remota al cambiar layout");
+  await phone.context.setOffline(false);
   await waitForUploaded(phone.page);
+  assert.equal(await pc.page.evaluate(() => localStorage.getItem("panel-financiero-layout-prefs-v1")), null, "cada dispositivo elige su apariencia");
+  assert.ok(!JSON.stringify(rows.get(userId).model).includes("layout-prefs"), "la apariencia no viaja en el hogar");
+  const payload=rows.get(userId).model;
+  assert.ok(!("layoutPrefs" in payload)&&!("uiPrefs" in payload)&&!("navPrefs" in payload));
+  assert.ok(!("daily" in payload.settings)&&!("full" in payload.settings)&&!("patrimonial" in payload.settings));
   assert.ok(JSON.stringify(rows.get(userId).model).includes("7.25"), "el gasto del móvil está en la nube");
 
   await pc.page.goto(`${base}/mas`);
   await pc.page.locator(".s-sync").getByRole("button", { name: "Sincronizar ahora" }).click();
   await pc.page.goto(`${base}/plan/pendientes`);
   await pc.page.getByText("$7.25", { exact: true }).first().waitFor({ timeout: 15000 });
+
+  // 3b. Parent deletion vs a new offline dependent. Both actions are valid
+  // on each device before they synchronize. The merge must not orphan it.
+  await pc.page.goto(`${base}/cuentas`);
+  await pc.page.getByLabel("Nombre de la cuenta").fill("Cuenta QA conflicto");
+  await pc.page.getByLabel("Tipo de cuenta").selectOption("banco");
+  await pc.page.getByLabel("Saldo inicial").fill("50");
+  await pc.page.getByRole("button",{name:"Agregar cuenta",exact:true}).click();
+  await waitRemote(()=>rows.get(userId).model.accounts.some(a=>a.name==="Cuenta QA conflicto"),"no subió la cuenta nueva");
+  const accountId=rows.get(userId).model.accounts.find(a=>a.name==="Cuenta QA conflicto").id;
+  await phone.page.goto(`${base}/mas`);
+  await phone.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+  await waitForPageState(phone.page,({id})=>JSON.parse(localStorage.getItem("panel-financiero-model-v1")).accounts.some(a=>a.id===id),{id:accountId},"La cuenta nueva no llegó al móvil");
+  await phone.context.setOffline(true);
+  await quickAdd(phone.page,"13.87",accountId);
+  assert.ok(JSON.parse(await localModel(phone.page)).txns.some(t=>t.accountId===accountId&&Number(t.amount)===13.87));
+  await pc.page.goto(`${base}/cuentas`);
+  pc.page.once("dialog",d=>d.accept());
+  await pc.page.getByRole("button",{name:"Quitar Cuenta QA conflicto"}).click();
+  await waitRemote(()=>!rows.get(userId).model.accounts.some(a=>a.id===accountId),"no se sincronizó la baja de cuenta sin referencias");
+  await phone.context.setOffline(false);
+  await waitRemote(()=>rows.get(userId).model.txns.some(t=>t.accountId===accountId&&Number(t.amount)===13.87),"no subió el gasto offline");
+  assert.ok(rows.get(userId).model.accounts.some(a=>a.id===accountId),"la cuenta referenciada se conserva por conflicto");
+  console.log("PASS cloud offline dependent conflict: account preserved with transaction");
 
   // 4. Un aparato con datos propios (anotados antes de conectar) elige usar la nube.
   const ownData = JSON.parse(JSON.stringify(rows.get(userId).model).replaceAll("7.25", "3.1"));
@@ -294,9 +446,53 @@ try {
   await fresh.page.goto(`${base}/plan/pendientes`);
   await fresh.page.getByText("$7.25", { exact: true }).first().waitFor({ timeout: 15000 });
 
+  // 7. A cloud reset must recheck the snapshot and not silently delete a
+  // change that arrived after opening the confirmation. Everything is fake.
+  const resetRoute=`${base}/herramientas/ajustes`;
+  await fresh.page.goto(resetRoute);
+  const risk=fresh.page.locator("#zona-de-riesgo");
+  await risk.getByRole("button",{name:"Borrar todos mis datos…"}).click();
+  await risk.getByLabel("Escribe BORRAR TODO").fill("BORRAR TODO");
+  const revisionBefore=rows.get(userId).rev;
+  await quickAdd(phone.page,"11.75");
+  await waitRemote(()=>rows.get(userId).rev>revisionBefore&&rows.get(userId).model.txns.some(t=>Number(t.amount)===11.75),"otro aparato no subió su cambio");
+  await risk.getByRole("button",{name:"Confirmar borrado"}).click();
+  await risk.getByRole("alert").filter({hasText:"Los datos o la cuenta cambiaron"}).waitFor();
+  assert.ok(rows.get(userId).model.txns.some(t=>Number(t.amount)===11.75),"el borrado obsoleto no elimina el cambio del otro equipo");
+  assert.ok(rows.get(userId).model.txns.some(t=>Number(t.amount)===7.25));
+  // Open a new confirmation after sync. Cancel first; then reset explicitly.
+  await risk.getByRole("button",{name:"Borrar todos mis datos…"}).click();
+  await risk.getByLabel("Escribe BORRAR TODO").fill("BORRAR TODO");
+  const beforeCancel=await localModel(fresh.page),remoteBeforeCancel=rows.get(userId).rev;
+  await risk.getByRole("button",{name:"Cancelar",exact:true}).click();
+  assert.equal(await localModel(fresh.page),beforeCancel);
+  assert.equal(rows.get(userId).rev,remoteBeforeCancel);
+  await risk.getByRole("button",{name:"Borrar todos mis datos…"}).click();
+  await risk.getByLabel("Escribe BORRAR TODO").fill("BORRAR TODO");
+  await risk.getByRole("button",{name:"Confirmar borrado"}).click();
+  await risk.getByText("Hogar reiniciado.",{exact:false}).waitFor();
+  await waitRemote(()=>rows.get(userId).model.txns.length===0,"la nube no quedó vacía");
+  assert.ok((await fresh.page.evaluate(()=>localStorage.getItem("panel-financiero-model-v1.respaldo"))).includes("11.75"),"hay respaldo del hogar antes del reset");
+  assert.ok(rows.get(mariaId).model.txns.some(t=>Number(t.amount)===4.5),"no afecta el otro usuario");
+  // Otro equipo sin cambios propios adopta el hogar vacío, no lo resucita.
+  await phone.page.goto(`${base}/mas`);
+  await phone.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+  await waitForPageState(phone.page,()=>JSON.parse(localStorage.getItem("panel-financiero-model-v1")).txns.length===0,undefined,"El hogar vacío no llegó al móvil");
+  assert.equal(rows.get(userId).model.txns.length,0);
+  // Restore the exact pre-reset backup from the newly shared Guide entry.
+  let restoreConfirmed=false;
+  fresh.page.on("dialog",async dialog=>{if(dialog.type()==="confirm"){restoreConfirmed=true;await dialog.accept();}else await dialog.dismiss();});
+  await fresh.page.goto(`${base}/herramientas/guia`);
+  await fresh.page.locator(".tus-datos .backup-notice").getByRole("button",{name:"Deshacer",exact:true}).click();
+  await waitRemote(()=>rows.get(userId).model.txns.some(t=>Number(t.amount)===11.75),"el respaldo no volvió a la nube");
+  assert.equal(restoreConfirmed,true);assert.ok(rows.get(userId).model.txns.some(t=>Number(t.amount)===7.25));
+  assert.ok(rows.get(mariaId).model.txns.some(t=>Number(t.amount)===4.5));
+  console.log("PASS cloud reset: stale review blocked, cancellation, backup, propagation, restore and account isolation");
   for (const item of [pc, phone, other, fresh]) assert.deepEqual(item.errors, []);
   console.log("Sync browser checks passed.");
 } finally {
   await browser.close();
 }
 
+
+}

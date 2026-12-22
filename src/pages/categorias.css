@@ -27,3 +27,17 @@
   min-width: 44px;
 }
 .s-legacy:has(.categorias-tower) .s-legacy-back { min-height: 44px; }
+
+/* Tablet: keep the two-column grid when there is room, without intrinsic input overflow. */
+@media (min-width:701px) and (max-width:999px) {
+ .tower.categorias-tower .cols { min-width:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); }
+ .tower.categorias-tower .col {min-width:0;}
+ .tower.categorias-tower .col :is(input,select) {min-width:0;max-width:100%;}
+ .tower.categorias-tower .col :is(.inline,.add-form) {min-width:0;flex-wrap:wrap;}
+}
+
+/* Creditor/category names can be long without whitespace. Keep the controls
+   next to their own records, not outside the document. */
+.tower.categorias-tower :is(.cols,.col,.stack,.cat-row,.cat-missing-list,.cat-debts) {min-width:0;max-width:100%;}
+.tower.categorias-tower :is(.cat-missing-list li,.cat-missing-list li>span,.cat-debts li,.cat-row .inline) {min-width:0;max-width:100%;overflow-wrap:anywhere;}
+.tower.categorias-tower .cat-row .inline > .edit {min-width:0;}

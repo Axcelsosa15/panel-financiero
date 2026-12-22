@@ -11,6 +11,7 @@ import { isSideRail, sidePanelClassName } from "./sidePanelMode";
  * Mobile: drawer opened via Menú (collapse prefs ignored).
  */
 export default function SidePanel({
+  powerhouse=false,
   open,
   onClose,
   route,
@@ -55,6 +56,7 @@ export default function SidePanel({
         aria-label="Navegación y conexiones"
         aria-hidden={drawerClosed ? true : undefined}
       >
+        {powerhouse?<div className="powerhouse-rail-header"><span className="ph-mark">P.</span><span className="ph-title"><b>P. Finance</b><small>POWERHOUSE</small></span></div>:null}
         <div className="side-panel-head">
           <p className="side-panel-title">Menú</p>
           <button
@@ -68,7 +70,7 @@ export default function SidePanel({
 
         <SideCollapseToggle rail={rail} onToggle={onToggleCollapsed} />
 
-        {rail ? null : (
+        {rail || powerhouse ? null : (
           <a className="side-new-design" href={newDesignHref(route)} onClick={onClose}>
             ← Volver al diseño nuevo
           </a>

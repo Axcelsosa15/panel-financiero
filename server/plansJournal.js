@@ -99,6 +99,13 @@ export function updatePlan(plans, id, body = {}, fail) {
   const index = plans.findIndex((row) => row.id === Number(id));
   if (index < 0) fail("No encontré ese gasto planeado");
   const current = plans[index];
+  // Calendar moves carry the displayed due date as a precondition. An already
+  // confirmed or newly rescheduled plan cannot be moved by a stale drag.
+  if (Object.prototype.hasOwnProperty.call(body,"expectedDueDate")) {
+    if (current.paidTxnId!=null) fail("Este previsto ya fue confirmado; no se cambió la fecha.");
+    if ((current.dueDate??null)!==(body.expectedDueDate??null)) fail("La fecha del previsto cambió. Actualiza el calendario antes de moverlo.");
+    if(Object.prototype.hasOwnProperty.call(body,"expectedAmount")&&(current.amount??null)!==(body.expectedAmount??null))fail("El importe del previsto cambió. Actualiza el calendario antes de moverlo.");
+  }
   const next = [...plans];
   next[index] = { ...current, ...readPlanFields(body, fail, current) };
   return next;

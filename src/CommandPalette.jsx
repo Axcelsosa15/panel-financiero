@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildCommandItems, commandResults } from "./commandItems";
+import {useDialogFocusTrap} from "./master/useDialogFocusTrap.js";
+import {buildDataIndex} from "./simple/buscador.js";
 
 export default function CommandPalette({
   open,
   onClose,
   state,
   route = "/",
+  immersive=false,
   onOpenQuickAdd,
   onToggleDensity,
   onToggleShell,
@@ -18,12 +21,13 @@ export default function CommandPalette({
   const [active, setActive] = useState(0);
   const inputRef = useRef(null);
   const dialogRef = useRef(null);
-  const restoreFocusRef = useRef(null);
+  useDialogFocusTrap(open,dialogRef);
 
   const items = useMemo(
     () => buildCommandItems({
       state,
       route,
+      immersive,
       onOpenQuickAdd,
       onToggleDensity,
       onToggleShell,
@@ -35,6 +39,7 @@ export default function CommandPalette({
     [
       state,
       route,
+      immersive,
       onOpenQuickAdd,
       onToggleDensity,
       onToggleShell,
@@ -44,23 +49,17 @@ export default function CommandPalette({
       sideCollapsed,
     ],
   );
-  const filtered = useMemo(() => commandResults(items, state, query), [items, state, query]);
+  const indexing=Boolean(open&&query.trim());
+  const dataIndex=useMemo(()=>indexing?buildDataIndex(state):null,[indexing,state]);
+  const filtered = useMemo(() => open?commandResults(items,state,query,dataIndex,immersive):[],[open,items,state,query,dataIndex,immersive]);
 
   useEffect(() => {
     if (!open) return undefined;
-    restoreFocusRef.current = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
     setQuery("");
     setActive(0);
     const id = window.requestAnimationFrame(() => inputRef.current?.focus());
     return () => {
       window.cancelAnimationFrame(id);
-      const target = restoreFocusRef.current;
-      restoreFocusRef.current = null;
-      if (target && document.contains(target)) {
-        target.focus({ preventScroll: true });
-      }
     };
   }, [open]);
 
@@ -76,28 +75,12 @@ export default function CommandPalette({
         onClose();
         return;
       }
-      if (event.key !== "Tab") return;
-      const root = dialogRef.current;
-      if (!root) return;
-      const focusable = [...root.querySelectorAll(
-        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      )].filter((node) => node instanceof HTMLElement && !node.hasAttribute("disabled"));
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const current = document.activeElement;
-      if (event.shiftKey && current === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && current === last) {
-        event.preventDefault();
-        first.focus();
-      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  useEffect(()=>{if(open&&filtered[active])document.getElementById(`cmd-option-${active}`)?.scrollIntoView({block:"nearest"});},[open,active,filtered]);
   if (!open) return null;
 
   function runItem(item) {
@@ -133,29 +116,31 @@ export default function CommandPalette({
         aria-modal="true"
         aria-label="Salto rápido"
       >
-        <input
+        <div className="cmd-search-head"><input
           ref={inputRef}
           className="cmd-input"
           type="search"
           placeholder="Página, movimiento, monto, marzo…"
           aria-label="Buscar comando"
+          role="combobox" aria-autocomplete="list" aria-expanded={filtered.length>0}
+          aria-controls="cmd-results" aria-activedescendant={filtered[active]?`cmd-option-${active}`:undefined}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={onInputKeyDown}
-        />
-        <ul className="cmd-list" role="listbox" aria-label="Resultados">
+        /><button type="button" className="ghost cmd-close" aria-label="Cerrar salto rápido" onClick={onClose}>×</button></div>
+        <ul id="cmd-results" className="cmd-list" role="listbox" aria-label="Resultados">
           {filtered.length === 0 ? (
-            <li className="cmd-empty">Sin coincidencias. Prueba “deudas”, “45.20” o “marzo”.</li>
+            <li className="cmd-empty" role="presentation">Sin coincidencias. Prueba “deudas”, “45.20” o “marzo”.</li>
           ) : (
             filtered.map((item, index) => {
               const showGroup = item.group !== lastGroup;
               lastGroup = item.group;
               return (
-                <li key={item.id}>
+                <li key={item.id} role="presentation">
                   {showGroup ? <div className="cmd-group">{item.group}</div> : null}
                   <button
                     type="button"
-                    role="option"
+                    role="option" id={`cmd-option-${index}`} tabIndex={-1}
                     aria-selected={index === active}
                     className={index === active ? "cmd-item is-active" : "cmd-item"}
                     onMouseEnter={() => setActive(index)}

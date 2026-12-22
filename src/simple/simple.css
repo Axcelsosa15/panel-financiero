@@ -1076,7 +1076,8 @@
 .s-mes-plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .s-mes-plan li { display: grid; gap: 6px; }
 .s-mes-plan-row { display: flex; justify-content: space-between; gap: 12px; }
-.s-mes-plan-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* El concepto financiero debe leerse completo incluso con importes largos. */
+.s-mes-plan-row span { min-width: 0; flex: 1; overflow: visible; overflow-wrap: anywhere; white-space: normal; }
 .s-mes-plan-row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .s-mes-plan-row small { color: var(--s-muted); font-weight: 500; }
 .s-mes-plan .is-over strong { color: var(--s-bad); }
@@ -2243,4 +2244,47 @@
    la tarjeta que queda ocupa todo el ancho, no media fila huérfana. */
 @media (max-width: 760px) {
   .s-hoy-duo.is-solo { grid-template-columns: 1fr; }
+}
+
+/* Dense financial data must not widen the document. Names and amounts are real
+   data, so wrap instead of clipping the figures or removing action controls. */
+.simple :is(.s-stack,.s-stack-sm) {grid-template-columns:minmax(0,1fr);}
+.simple :is(.s-card,.s-list,.s-list-main,.s-mes-plan,.s-mes-plan-row,.s-stat,.s-grid-2) {min-width:0;overflow-wrap:anywhere;}
+.simple .s-card-head > * {min-width:0;max-width:100%;}
+.simple .s-mes-plan li {min-width:0;}
+.simple .s-mes-plan-row span {min-width:0;flex:1;}
+.simple .s-mes-plan-row strong {max-width:62%;white-space:normal;text-align:right;overflow-wrap:anywhere;}
+.simple .s-stat strong {min-width:0;overflow-wrap:anywhere;}
+.simple .s-patrimonio-head .s-stat small .s-link {white-space:normal;}
+@media(max-width:760px) {
+  .simple .s-patrimonio-head .s-stats {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .simple .s-grid-2 {grid-template-columns:minmax(0,1fr);}
+  .simple .s-mes-legend li {min-width:0;overflow-wrap:anywhere;}
+}
+
+.simple .s-senal .s-list-main {grid-template-columns:minmax(0,1fr);min-width:0;}
+.simple .s-senal-items {min-width:0;max-width:100%;}
+.simple .s-senal-items li {white-space:normal;overflow-wrap:anywhere;}
+.simple .s-senal .s-list-main small {min-width:0;overflow-wrap:anywhere;}
+.simple .s-deudas-estrategias :is(li,strong,small,span) {min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+@media(max-width:360px) {
+ .simple .s-deudas-estrategias {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+
+/* V3 monthly ledger: defer offscreen rows, not their DOM or controls.
+ * Fallbacks calibrated from 360 synthetic rows (84px desktop, 150/176px
+ * phone incl. padding/border, long notes wrap). Auto remembers real height. */
+.simple.s-v3-layout .s-mrow:not(.is-open):not(.is-transfer){
+  content-visibility:auto;
+  contain-intrinsic-size:auto 70px;
+}
+@media(max-width:760px){
+  .simple.s-v3-layout .s-mrow:not(.is-open):not(.is-transfer){contain-intrinsic-size:auto 132px}
+  .simple.s-v3-layout .s-mrow[data-section="fijo"]:not(.is-open){contain-intrinsic-size:auto 158px}
+  .simple.s-v3-layout .s-mrow[data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 194px}
+  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 220px}
+}
+@media(max-width:360px){
+  .simple.s-v3-layout .s-mrow[data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 212px}
+  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 238px}
 }

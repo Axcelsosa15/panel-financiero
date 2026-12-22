@@ -36,7 +36,7 @@ export function applyInstallmentChange(model,body,fail,today=new Date()) {
     model.settings.installmentHistory=history;
     return {source,id,plan:item.plan,history};
   }
-  if(conflict) return fail("Hay dos propuestas de calendario para este ciclo. Resuelve el conflicto primero.",409);
+  if(conflict) return fail("Hay varias propuestas de calendario para este ciclo. Resuelve el conflicto primero.",409);
   if(row.week!=null&&Array.isArray(parts)) {
     const [year,month]=cycle.split("-").map(Number);
     if(parts.some(p=>!asDate(p?.date)||weekOf(asDate(p?.date),year,month)!==Number(row.week)))

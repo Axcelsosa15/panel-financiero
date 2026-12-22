@@ -4,6 +4,7 @@
  */
 import { moneyWhole, pct, cuenta } from "./format.js";
 import { liquidCashToday } from "./paycheck.js";
+import {simulationDataQuality} from "./simuladorScenarios.js";
 
 function num(value) {
   const n = Number(value);
@@ -146,7 +147,7 @@ export function avalancheProgress(state) {
     id: "avalanche",
     label: "Avalancha",
     value: progress == null ? moneyWhole(balance) : pct(progress, 0),
-    meta: state.dashboard?.freeLabel ? `Libre ${state.dashboard.freeLabel}` : "Meta deuda cero",
+    meta: state.dashboard?.freeLabel && state.dashboard.freeLabel!=="—" ? `${simulationDataQuality(state).provisional?"Provisional":"Estimado"} ${state.dashboard.freeLabel}` : "Meta deuda cero",
     level,
     status,
     progress,
@@ -265,6 +266,7 @@ export function panoramaKpis(state) {
   const dash = state.dashboard || {};
   const plan = budgetPace(state);
   const buffer = bufferHealth(state);
+  const provisional=simulationDataQuality(state).provisional;
 
   return [
     {
@@ -283,10 +285,10 @@ export function panoramaKpis(state) {
     },
     {
       id: "libre",
-      label: "Libre",
+      label: provisional?"Plazo provisional":"Libre estimado",
       value: dash.freeLabel || "—",
-      meta: `Deuda ${moneyWhole(dash.totalBalance)}`,
-      level: "ok",
+      meta: `Deuda registrada ${moneyWhole(dash.totalBalance)}`,
+      level: provisional||!dash.freeLabel||dash.freeLabel==="—"?"caution":"ok",
       valueSm: true,
     },
     {

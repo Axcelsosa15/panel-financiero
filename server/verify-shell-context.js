@@ -58,6 +58,8 @@ check("flujo has due", flujo.some((s) => s.id === "due"), true);
 const patrimonio = shellStripStats("/deudas", state);
 check("patrimonio first id", patrimonio[0].id, "debt");
 check("patrimonio free label", patrimonio[1].value, "Jun-2029");
+const partial=shellStripStats("/deudas",{...state,debts:{rows:[{name:"Pendiente QA",currentBalance:null}]}}).find(x=>x.id==="free");
+check("proyección desconocida se muestra provisional",partial.label,"Plazo provisional");
 
 const empty = shellStripStats("/panorama", null);
 check("no state empty strip", empty, []);

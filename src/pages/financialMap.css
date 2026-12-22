@@ -219,3 +219,11 @@
   color: var(--s-green-2, var(--primary-hover));
   background: var(--primary-subtle);
 }
+
+.fm-drag-handle{cursor:grab;padding:4px 8px;color:var(--muted);font-size:1.15rem;line-height:1;touch-action:none}
+.fm-drag-handle:active{cursor:grabbing}
+.fm-day.fm-drop-target{outline:2px solid var(--primary);outline-offset:-2px;background:var(--primary-subtle)}
+.fm-move-review{display:grid;gap:8px;padding:12px;border:1px solid var(--primary);border-radius:6px;background:var(--surface)}
+.fm-move-review h3{margin:0}
+.fm-move-review>div:not(.fm-inline){display:flex;gap:12px;flex-wrap:wrap;color:var(--text-secondary)}
+@media(hover:none){.fm-drag-handle,.fm-drag-hint{display:none}}

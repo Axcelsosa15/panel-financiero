@@ -116,7 +116,8 @@ export function searchScreens(index, query, limit = 8) {
   for (const item of index) {
     if (!words.every((word) => item.haystack.includes(word) || item.label_n.includes(word))) continue;
     let score = 5;
-    if (item.label_n.startsWith(q)) score = 0;
+    if (item.label_n===q) score=-1;
+    else if (item.label_n.startsWith(q)) score = 0;
     else if (item.label_n.includes(q)) score = 1;
     else if (item.keys.includes(q)) score = 2;
     else if (item.keys.some((key) => key.startsWith(q))) score = 3;
@@ -390,10 +391,13 @@ export function searchData(index, query, limit = 36) {
   const words = q.split(" ").filter(Boolean);
   const hits = [];
   for (const item of index) {
-    if (!words.every((word) => tokenMatches(item, word))) continue;
+    // Digits inside a multi-word record name (Cuenta QA 38) are text, not
+    // an isolated amount filter. Retain strict amount matching for numeric-only queries.
+    if (!(words.length>1&&item.label_n.includes(q)) && !words.every((word) => tokenMatches(item, word))) continue;
     const amount = words.length === 1 ? parseAmountWord(words[0]) : null;
     let score = 4;
-    if (item.label_n.startsWith(q)) score = 0;
+    if (item.label_n===q) score=-1;
+    else if (item.label_n.startsWith(q)) score = 0;
     else if (item.label_n.includes(q)) score = 1;
     else if (amount?.exact && amountMatches(item, amount)) score = 2;
     else if (words.length === 1 && MESES.includes(words[0]) && item.month?.name === words[0]) score = 3;
@@ -420,6 +424,17 @@ function screenHit(entry) {
 /**
  * Pantallas y datos juntos, agrupados. Vacío: las primeras pantallas, como antes.
  */
+// Exact record names outrank incidental matches in other groups, while
+// generic queries keep the original group order.
+export function orderedDataGroups(data,query){
+ const q=normaliza(query);
+ const exactKinds=new Set(data.filter(item=>item.label_n===q).map(item=>item.kind));
+ const prefix=q.split(" ")[0];
+ const hinted={cuenta:"cuenta",acreedor:"deuda",deuda:"deuda",meta:"meta",categoria:"categoria",previsto:"planeado",movimiento:"movimiento"}[prefix];
+ const score=kind=>exactKinds.has(kind)?(kind===hinted?2:1):0;
+ return [...DATA_GROUPS].sort((a,b)=>score(b.kind)-score(a.kind));
+}
+
 export function searchPanel(screenIndex, dataIndex, query, { perGroup = 6, screens = 8 } = {}) {
   const q = normaliza(query);
   const groups = [];
@@ -427,7 +442,7 @@ export function searchPanel(screenIndex, dataIndex, query, { perGroup = 6, scree
   if (pages.length) groups.push({ kind: "pantalla", label: "Pantallas", items: pages });
   if (q) {
     const data = searchData(dataIndex, query, Number.POSITIVE_INFINITY);
-    for (const group of DATA_GROUPS) {
+    for (const group of orderedDataGroups(data,q)) {
       const items = data.filter((item) => item.kind === group.kind).slice(0, perGroup);
       if (items.length) groups.push({ kind: group.kind, label: group.label, items });
     }

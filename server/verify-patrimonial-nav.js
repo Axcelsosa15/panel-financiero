@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {approvedOrder,loadProNav,saveProNav,LEGACY_PATRIMONIAL_NAV_KEY} from "../src/master/patrimonialNav.js";
+import {NAV_PREFS_KEY,normalizePrefs,applyNavPrefs} from "../src/navPrefs.js";
+import {presentationKey} from "../src/master/presentationStorage.js";
+const m=new Map();const s={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v))};
+const original=normalizePrefs({order:[...approvedOrder].reverse(),hidden:["/equity"]});s.setItem(NAV_PREFS_KEY,JSON.stringify(original));
+assert.deepEqual(loadProNav(s),normalizePrefs({order:approvedOrder,hidden:[]}));
+assert.equal(applyNavPrefs(undefined,loadProNav(s)).flatMap(g=>g.links).length,19);
+const custom={order:[...approvedOrder].reverse(),hidden:["/anual"]};saveProNav(custom,s);
+assert.deepEqual(loadProNav(s),normalizePrefs(custom));assert.deepEqual(JSON.parse(s.getItem(NAV_PREFS_KEY)),original);
+m.delete(presentationKey(NAV_PREFS_KEY,"patrimonial"));s.setItem(LEGACY_PATRIMONIAL_NAV_KEY,JSON.stringify(custom));
+assert.deepEqual(loadProNav(s),normalizePrefs(custom));assert.ok(m.has(presentationKey(NAV_PREFS_KEY,"patrimonial")));
+console.log("PASS Patrimonial navigation: all approved entries, independent customizations, migration of previous preference");

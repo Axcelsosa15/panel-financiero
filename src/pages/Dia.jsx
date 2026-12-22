@@ -1,3 +1,6 @@
+import {useSubmitLock} from "../useSubmitLock.js";
+import {useDraftGuard} from "../draftGuard.js";
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
 import { api } from "../api";
@@ -15,6 +18,8 @@ export default function Dia({ state, save, route }) {
   const [sectionId, setSectionId] = useState("variable");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
+  const captureLock=useSubmitLock();
+  useDraftGuard(Boolean(name.trim()||String(amount).trim()||captureLock.busy));
   const [accountId, setAccountId] = useState("");
   const [query, setQuery] = useState("");
   const [filterSection, setFilterSection] = useState("all");
@@ -79,6 +84,7 @@ export default function Dia({ state, save, route }) {
           </div>
           <p className="sub tower-brief">No hay meses. Crea uno en <a href="#/mes">Mes</a>.</p>
         </header>
+      <WorkflowBar />
       </main>
     );
   }
@@ -125,6 +131,7 @@ export default function Dia({ state, save, route }) {
             : `Semana ${effectiveWeek}`}
         </p>
       </header>
+      <WorkflowBar />
 
       <div className="month-row ledger-day-nav">
         <label className="ledger-day-picker">
@@ -192,13 +199,14 @@ export default function Dia({ state, save, route }) {
       <h2>Agregar</h2>
       <form
         className="add-form"
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
+          captureLock.run(async()=>{try{
           if (outside) return;
           const next = name.trim();
           const nextAccountId = accountId === "" ? null : Number(accountId);
           if (!(await guardLedgerName(next, sectionId, nextAccountId))) return;
-          save(() => api.createTxn({
+          await save(() => api.createTxn({
             monthId: current.id,
             week: effectiveWeek,
             section: sectionId,
@@ -206,18 +214,18 @@ export default function Dia({ state, save, route }) {
             amount: amount === "" ? null : amount,
             date: day,
             accountId: nextAccountId,
-          })).then(() => {
+          }));
             setName("");
             setAmount("");
-          }).catch(() => {});
+          }catch{/* App displays error; fields remain. */}});
         }}
       >
-        <select className="edit" aria-label="Sección" value={sectionId} disabled={outside} onChange={(event) => setSectionId(event.target.value)}>
+        <select className="edit" aria-label="Sección" value={sectionId} disabled={outside||captureLock.busy} onChange={(event) => setSectionId(event.target.value)}>
           {SECTIONS.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
         </select>
-        <input className="edit grow" list="dia-names" aria-label={section.name} placeholder={section.name} value={name} disabled={outside} onChange={(event) => setName(event.target.value)} />
-        <input className="edit" aria-label="Monto" placeholder="Monto" inputMode="decimal" value={amount} disabled={outside} onChange={(event) => setAmount(event.target.value)} />
-        <select className="edit txn-account" aria-label="Cuenta" value={accountId} disabled={outside} onChange={(event) => setAccountId(event.target.value)}>
+        <input className="edit grow" list="dia-names" aria-label={section.name} placeholder={section.name} value={name} disabled={outside||captureLock.busy} onChange={(event) => setName(event.target.value)} />
+        <input className="edit" aria-label="Monto" placeholder="Monto" inputMode="decimal" value={amount} disabled={outside||captureLock.busy} onChange={(event) => setAmount(event.target.value)} />
+        <select className="edit txn-account" aria-label="Cuenta" value={accountId} disabled={outside||captureLock.busy} onChange={(event) => setAccountId(event.target.value)}>
           <option value="">Sin cuenta</option>
           {accounts.map((account) => (
             <option key={account.id} value={account.id}>
@@ -225,7 +233,7 @@ export default function Dia({ state, save, route }) {
             </option>
           ))}
         </select>
-        <button type="submit" disabled={outside}>Agregar</button>
+        <button type="submit" disabled={outside||captureLock.busy}>Agregar</button>
         <datalist id="dia-names">{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
       </form>
         </WorkspacePanel>
