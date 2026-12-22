@@ -21,7 +21,7 @@ decide iOS (típicamente cada 15–30 min).
 | PWA (manifest, iconos, service worker: precarga + push) | `public/` + `index.html` |
 | Activar notificaciones y generar token | Más → Notificaciones y widget |
 | Envío | Edge Function `supabase/functions/ritmo-push/` |
-| Widget | `scriptable/PanelRitmoWidget.js` |
+| Widgets | `scriptable/PanelRitmoWidget.js`, `PanelHoyWidget.js`, `PanelBloqueoWidget.js`, `PanelMetaWidget.js` |
 
 La fórmula es la misma de Hoy: queda hoy = restante del mes ÷ días que
 quedan contando hoy; semana = ritmo × 7 sin pasar del restante. Sin
@@ -154,19 +154,21 @@ por día). El aviso de cierre de las 9:00 PM sí necesita el reloj.
    no llega, revisa los secretos y el despliegue del paso 2.
 4. Ajustar los interruptores por regla si quieres.
 
-### 6. Widget de Scriptable
+### 6. Widgets de Scriptable (cuatro, mismo token)
 
 1. Instalar **Scriptable** (gratis, App Store).
 2. En el panel: Más → Notificaciones y widget → **Generar token del
    widget**. Se enseña una sola vez un bloque de configuración; copiarlo.
-3. En Scriptable: crear un script nuevo, pegar
-   `scriptable/PanelRitmoWidget.js` y pegar el bloque de configuración
-   donde el script lo indica (URL de Supabase, clave pública y token).
-   El token solo puede leer tu snapshot de ritmo; revocarlo es el botón
-   «Revocar token» en el panel.
-4. Mantener presionada la pantalla de inicio → + → Scriptable → tamaño
-   mediano (o pequeño) → mantener presionado el widget → Editar widget →
-   Script: el que creaste.
+3. En Scriptable: crear un script nuevo por widget, pegar el archivo que
+   quieras (`PanelRitmoWidget.js` mediano configurable,
+   `PanelHoyWidget.js` pequeño, `PanelBloqueoWidget.js` rectangular de
+   bloqueo, `PanelMetaWidget.js` pequeño de meta) y pegar el bloque de
+   configuración donde cada script lo indica. El token solo puede leer tu
+   snapshot (ritmo, meta principal, deuda próxima, gasto grande y racha);
+   revocarlo es el botón «Revocar token» en el panel y apaga los cuatro.
+4. Mantener presionada la pantalla de inicio → + → Scriptable → el tamaño
+   de la tabla en `scriptable/README.md` → mantener presionado el widget
+   → Editar widget → Script: el que creaste.
 
 ## Qué pasa si algo falta
 

@@ -199,13 +199,16 @@ check("la tarjeta de Más se ve desde el primer render, sin esperar a Supabase",
 });
 
 check("Scriptable lee por RPC con token y sin secretos reales", () => {
-  const widget = readFileSync(
-    new URL("../scriptable/PanelRitmoWidget.js", import.meta.url),
-    "utf8",
-  );
-  assert.match(widget, /ritmo_snapshot_con_token/);
-  assert.match(widget, /TU-TOKEN/);
-  assert.doesNotMatch(widget, /service_role|sb_secret/);
+  for (const archivo of ["PanelRitmoWidget.js", "PanelHoyWidget.js", "PanelBloqueoWidget.js", "PanelMetaWidget.js"]) {
+    const widget = readFileSync(new URL(`../scriptable/${archivo}`, import.meta.url), "utf8");
+    assert.match(widget, /ritmo_snapshot_con_token/, archivo);
+    assert.match(widget, /TU-TOKEN/, archivo);
+    assert.doesNotMatch(widget, /service_role|sb_secret/, archivo);
+  }
+  const ritmo = readFileSync(new URL("../scriptable/PanelRitmoWidget.js", import.meta.url), "utf8");
+  assert.match(ritmo, /MOSTRAR_SEMANA_Y_MES/);
+  const meta = readFileSync(new URL("../scriptable/PanelMetaWidget.js", import.meta.url), "utf8");
+  assert.match(meta, /s\.meta/);
 });
 
 // Generador de llaves VAPID en el navegador (WebCrypto): el formato debe
