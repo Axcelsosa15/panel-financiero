@@ -27,3 +27,15 @@ la tarjeta avisa de estimación provisional cuando faltan datos.
   con las rutas históricas; comprueba el menú de escritorio, el cheque de
   muestra sin escrituras y la barra móvil de 390/360 px.
 - No cambiar esquemas, persistencia, cálculos, credenciales ni datos reales.
+
+## Revisión compacta aprobada
+Axcel aprobó la demo V3 Compacta y pidió integrarla. El modo compacto queda
+por defecto, con un control de densidad que solo cambia una preferencia del
+navegador; la estética original y el panel completo siguen accesibles.
+Se reutiliza el formulario Gasto rápido para las dos acciones de Hoy
+(Salida y Entrada), y TxnEditList para Hoy/últimos siete días/mes actual.
+La cifra principal y los paneles de distribución y agenda provienen del
+mismo escenario Cheque y de sus eventos pendientes. El calendario visual
+distingue los vencimientos del depósito sugerido; no muestra cifras ficticias.
+El presupuesto mensual, cierres, topes, respaldo, señales, preferencias y
+todas las demás páginas siguen presentes.

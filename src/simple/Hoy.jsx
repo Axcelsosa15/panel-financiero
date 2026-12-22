@@ -1,5 +1,5 @@
 import { useState } from "react";
-import PaycheckPeek from "./PaycheckPeek.jsx";
+import PaycheckPeek, { PaycheckDetails, usePaycheckPeek } from "./PaycheckPeek.jsx";
 import NavIcon from "../NavIcon";
 import { api, isClientStore } from "../api";
 import { backupReminder, readLastDownload } from "../backupHistory";
@@ -18,6 +18,7 @@ import { topesDe, topesHoy } from "./topes.js";
 import {
   colorCategoria,
   contextoMes,
+  movimientosPeriodo,
   destinoProximo,
   estadoRitmoHoy,
   ordenarAtencion,
@@ -62,7 +63,7 @@ const MOODS = [
 
 const MOOD_LABEL = { planeado: "Planeado", impulsivo: "Impulsivo", ambos: "Ambos" };
 
-export default function Hoy({ tab, state, save }) {
+export default function Hoy({ tab, state, save, onQuickAdd }) {
   if (tab === "anotar") {
     return (
       <section className="s-card s-narrow">
@@ -71,10 +72,10 @@ export default function Hoy({ tab, state, save }) {
     );
   }
   if (tab === "cierre") return <Cierre state={state} save={save} />;
-  return <Resumen state={state} save={save} />;
+  return <Resumen state={state} save={save} onQuickAdd={onQuickAdd} />;
 }
 
-function Resumen({ state, save }) {
+function Resumen({ state, save, onQuickAdd }) {
   const summary = simpleSummary(state);
   const moves = todayTxns(state);
   const pending = pendingTxns(state);
@@ -83,8 +84,11 @@ function Resumen({ state, save }) {
   const worst = summary.over ? mostOver(state) : null;
   const [creating, setCreating] = useState(false);
   const [movimientosAbiertos, setMovimientosAbiertos] = useState(false);
+  const [periodoMov, setPeriodoMov] = useState("hoy");
   const [widgets, setWidgets] = useState(() => loadHoyWidgets());
   const shown = (id) => isWidgetShown(widgets, id);
+  const paycheck = usePaycheckPeek(state, shown("cheque"));
+  const [showBalance, setShowBalance] = useState(true);
   const topes = topesHoy(state);
   // Los topes con datos van en su tarjeta de siempre; los vacíos se juntan en
   // una sola invitación al final, para que tres estados vacíos no empujen
@@ -92,7 +96,10 @@ function Resumen({ state, save }) {
   const periodos = ["dia", "semana", "mes"].filter((periodo) => shown(`tope-${periodo}`));
   const topesPartidos = partirTopes(periodos, new Set(periodos.filter((periodo) => topesDe(topes, periodo).length)));
   const hoyTotal = resumenMovimientosHoy(moves);
-  const movimientos = partirMovimientosHoy(moves, movimientosAbiertos);
+  const displayedMoves = periodoMov === "hoy" ? moves : movimientosPeriodo(state, periodoMov);
+  const displayedTotal = resumenMovimientosHoy(displayedMoves);
+  const movimientos = partirMovimientosHoy(displayedMoves, movimientosAbiertos);
+  const movesLabel = periodoMov === "hoy" ? "Movimientos de hoy" : periodoMov === "semana" ? "Movimientos de los últimos 7 días" : "Movimientos del mes";
   const contextoMesHoy = contextoMes(summary, state.today, state.activeMonth);
   const contexto = textoContextoMes(contextoMesHoy);
   // Presupuesto por día y por semana: el ritmo para llegar a fin de mes con
@@ -134,8 +141,85 @@ function Resumen({ state, save }) {
         <Senales title="Necesita atención" signals={senales} here="#/hoy" solo="alertas" />
       ) : null}
 
-      {shown("cheque") ? <PaycheckPeek state={state} /> : null}
+      <div className={`s-v3-dashboard${paycheck?.plan && !paycheck.plan.error ? "" : " is-unconfigured"}`}>
+        <div className="s-v3-home-main">
+          {paycheck ? <PaycheckPeek data={paycheck} showBalance={showBalance} onToggleBalance={()=>setShowBalance(value=>!value)} /> : null}
+          <nav className="s-v3-quick-actions" aria-label="Acciones rápidas de Hoy">
+            <button type="button" className="s-v3-quick-primary" onClick={()=>onQuickAdd("variable")}><span aria-hidden="true">+</span><strong>Anotar gasto</strong></button>
+            <button type="button" onClick={()=>onQuickAdd("ingreso")}><span aria-hidden="true"><NavIcon href="/cheque" fallback="" /></span><strong>Registrar ingreso</strong></button>
+            <a href={hrefOf("/plan/pasivos")}><span aria-hidden="true"><NavIcon href="/deudas" fallback="" /></span><strong>Ver deudas</strong></a>
+          </nav>
+      {shown("movimientos") ? (
+      <section className="s-card s-widget s-widget-movimientos" aria-labelledby="s-today-title">
+        <header className="s-card-head s-hoy-moves-head">
+          <h2 id="s-today-title">{movesLabel}</h2>
+          <div className="s-hoy-moves-actions">
+            {pending.length ? (
+              <a className="s-badge is-warn" href={hrefOf("/plan/pendientes")}>
+                {pending.length} sin categoría
+              </a>
+            ) : null}
+            {displayedMoves.length ? (
+              <a className="s-ghost s-hoy-anotar" href={hrefOf("/hoy/anotar")}>+ Anotar</a>
+            ) : null}
+          </div>
+        </header>
+        <div className="s-seg s-v3-periods" role="group" aria-label="Período de movimientos">{[["hoy","Hoy"],["semana","Semana"],["mes","Mes"]].map(([id,label])=><button type="button" key={id} aria-pressed={periodoMov===id} className={periodoMov===id?"is-on":""} onClick={()=>{setPeriodoMov(id);setMovimientosAbiertos(false);}}>{label}</button>)}</div>
+        <dl className="s-v3-move-kpis" aria-label={`Totales: ${movesLabel}`}>
+          <div><dt>Entradas</dt><dd className="s-amount-in">{money(displayedTotal.entro)}</dd></div>
+          <div><dt>Salidas</dt><dd>{money(displayedTotal.salio)}</dd></div>
+          <div><dt>Neto</dt><dd>{money(displayedTotal.entro - displayedTotal.salio)}</dd></div>
+        </dl>
+        {displayedMoves.length ? (
+          <p className="s-muted s-hoy-moves-total">
+            {displayedTotal.count} {displayedTotal.count === 1 ? "movimiento" : "movimientos"}
+            {displayedTotal.salio > 0 ? ` · salieron ${money(displayedTotal.salio)}` : ""}
+            {displayedTotal.entro > 0 ? ` · entró ${money(displayedTotal.entro)}` : ""}
+          </p>
+        ) : null}
+        {periodoMov === "hoy" && estadoHoy && ritmo.porDia > 0 ? (
+          <div className={`s-bar is-thin s-hoy-progreso is-${estadoHoy.nivel}`} role="img" aria-label={`Hoy llevas ${estadoHoy.pct}% de tu presupuesto del día`}>
+            <span style={{ width: `${Math.min(100, estadoHoy.pct)}%` }} />
+          </div>
+        ) : null}
+        {displayedMoves.length ? (
+          <>
+            <TxnEditList state={state} save={save} rows={movimientos.visibles} month={activeLedger(state)?.month} label={movesLabel} showDate={periodoMov !== "hoy"} colorCategoria={colorCategoria} />
+            {movimientos.ocultos || movimientosAbiertos ? (
+              <button
+                type="button"
+                className="s-hoy-moves-toggle"
+                aria-expanded={movimientosAbiertos}
+                onClick={() => setMovimientosAbiertos((value) => !value)}
+              >
+                {movimientosAbiertos
+                  ? "Ver menos"
+                  : `Ver ${movimientos.ocultos} más${movimientos.salioOcultos > 0 ? ` · salieron ${money(movimientos.salioOcultos)}` : ""}${movimientos.entroOcultos > 0 ? ` · entró ${money(movimientos.entroOcultos)}` : ""}`}
+                <span aria-hidden="true">{movimientosAbiertos ? " ▴" : " ▾"}</span>
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <div className="s-hoy-vacio">
+            <p>{periodoMov==="hoy"?"Aún no anotas nada hoy.":"No hay movimientos registrados en este período."}</p>
+            <p className="s-muted">Anota un movimiento y aquí verás el total del período.</p>
+            <a className="s-primary s-hoy-cta" href={hrefOf("/hoy/anotar")}>Anotar un gasto</a>
+          </div>
+        )}
+        <p className="s-actions-inline">
+          <a className="s-link" href={hrefOf("/plan/movimientos")}>Todos tus movimientos →</a>
+        </p>
+      </section>
+      ) : null}
 
+
+        </div>
+        <div className="s-v3-home-side">
+          {paycheck ? <PaycheckDetails data={paycheck} showBalance={showBalance} /> : null}
+        </div>
+      </div>
+      <div className="s-v3-extra-grid">
+          <div className="s-v3-monthly" hidden={!shown("mes")}>
       {!shown("mes") ? null : summary.hasMonth && summary.budget <= 0 ? (
         <section className="s-card" aria-labelledby="s-left-title">
           <p className="s-eyebrow" id="s-left-title">Te queda este mes</p>
@@ -198,69 +282,8 @@ function Resumen({ state, save }) {
         </section>
       )}
 
-      <nav className="s-v3-quick-actions" aria-label="Acciones rápidas de Hoy">
-        <a className="s-v3-quick-primary" href={hrefOf("/hoy/anotar")}><span aria-hidden="true">+</span><strong>Anotar movimiento</strong></a>
-        <a href={hrefOf("/plan/cheque")}><span aria-hidden="true"><NavIcon href="/cheque" fallback="" /></span><strong>Mi cheque</strong></a>
-        <a href={hrefOf("/plan/pasivos")}><span aria-hidden="true"><NavIcon href="/deudas" fallback="" /></span><strong>Ver deudas</strong></a>
-      </nav>
 
-      {shown("movimientos") ? (
-      <section className="s-card s-widget s-widget-movimientos" aria-labelledby="s-today-title">
-        <header className="s-card-head s-hoy-moves-head">
-          <h2 id="s-today-title">Movimientos de hoy</h2>
-          <div className="s-hoy-moves-actions">
-            {pending.length ? (
-              <a className="s-badge is-warn" href={hrefOf("/plan/pendientes")}>
-                {pending.length} sin categoría
-              </a>
-            ) : null}
-            {moves.length ? (
-              <a className="s-ghost s-hoy-anotar" href={hrefOf("/hoy/anotar")}>+ Anotar</a>
-            ) : null}
           </div>
-        </header>
-        {moves.length ? (
-          <p className="s-muted s-hoy-moves-total">
-            {hoyTotal.count} {hoyTotal.count === 1 ? "movimiento" : "movimientos"}
-            {hoyTotal.salio > 0 ? ` · salieron ${money(hoyTotal.salio)}` : ""}
-            {hoyTotal.entro > 0 ? ` · entró ${money(hoyTotal.entro)}` : ""}
-          </p>
-        ) : null}
-        {estadoHoy && ritmo.porDia > 0 ? (
-          <div className={`s-bar is-thin s-hoy-progreso is-${estadoHoy.nivel}`} role="img" aria-label={`Hoy llevas ${estadoHoy.pct}% de tu presupuesto del día`}>
-            <span style={{ width: `${Math.min(100, estadoHoy.pct)}%` }} />
-          </div>
-        ) : null}
-        {moves.length ? (
-          <>
-            <TxnEditList state={state} save={save} rows={movimientos.visibles} month={activeLedger(state)?.month} label="Movimientos de hoy" colorCategoria={colorCategoria} />
-            {movimientos.ocultos || movimientosAbiertos ? (
-              <button
-                type="button"
-                className="s-hoy-moves-toggle"
-                aria-expanded={movimientosAbiertos}
-                onClick={() => setMovimientosAbiertos((value) => !value)}
-              >
-                {movimientosAbiertos
-                  ? "Ver menos"
-                  : `Ver ${movimientos.ocultos} más${movimientos.salioOcultos > 0 ? ` · salieron ${money(movimientos.salioOcultos)}` : ""}${movimientos.entroOcultos > 0 ? ` · entró ${money(movimientos.entroOcultos)}` : ""}`}
-                <span aria-hidden="true">{movimientosAbiertos ? " ▴" : " ▾"}</span>
-              </button>
-            ) : null}
-          </>
-        ) : (
-          <div className="s-hoy-vacio">
-            <p>Aún no anotas nada hoy.</p>
-            <p className="s-muted">Anota el primer gasto y aquí verás el total del día.</p>
-            <a className="s-primary s-hoy-cta" href={hrefOf("/hoy/anotar")}>Anotar un gasto</a>
-          </div>
-        )}
-        <p className="s-actions-inline">
-          <a className="s-link" href={hrefOf("/plan/movimientos")}>Todos tus movimientos →</a>
-        </p>
-      </section>
-      ) : null}
-
       {shown("proximo") || shown("cierre") ? (
       <div className={`s-grid-2 s-hoy-duo${shown("proximo") && shown("cierre") ? "" : " is-solo"}`}>
         {shown("proximo") ? (
@@ -311,6 +334,9 @@ function Resumen({ state, save }) {
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner topes →</a>
         </section>
       ) : null}
+
+
+      </div>
 
       {shown("otras") ? (
         <Senales title="De otras pestañas" signals={senales} here="#/hoy" solo="enOrden" />

@@ -34,10 +34,10 @@ function DeudasPage({ state, save }) {
 }
 
 /** Hoy reparte sus pestañas nuevas aquí para no crecer Hoy.jsx. */
-function HoyPage({ tab, state, save }) {
+function HoyPage({ tab, state, save, onQuickAdd }) {
   if (tab === "patrones") return <Patrones state={state} />;
   if (tab === "retos") return <Retos state={state} save={save} />;
-  return <Hoy tab={tab} state={state} save={save} />;
+  return <Hoy tab={tab} state={state} save={save} onQuickAdd={onQuickAdd} />;
 }
 
 const PAGES = { hoy: HoyPage, plan: Organizar, deudas: DeudasPage, metas: Futuro };
@@ -84,6 +84,12 @@ export default function SimpleApp({
   const sync = useSyncStatus();
   const syncText = syncLabel(sync);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetDirection, setSheetDirection] = useState("variable");
+  const [compact, setCompact] = useState(() => { try { return localStorage.getItem("panel-financiero-simple-density") !== "original"; } catch { return true; } });
+  function toggleDensity() {
+    setCompact(value => { const next = !value; try { localStorage.setItem("panel-financiero-simple-density", next ? "compact" : "original"); } catch {} return next; });
+  }
+  function openQuick(direction = "variable") { setSheetDirection(direction); setSheetOpen(true); }
   const [searchOpen, setSearchOpen] = useState(false);
   useBuscadorAtajo(setSearchOpen);
   const [sheetDirty, setSheetDirty] = useState(false);
@@ -227,14 +233,14 @@ export default function SimpleApp({
       </div>
     );
   } else if (current?.tab?.id === "rutina") body = <Rutina />;
-  else if (Page) body = <Page tab={current.tab.id} state={state} save={save} />;
+  else if (Page) body = <Page tab={current.tab.id} state={state} save={save} onQuickAdd={openQuick} />;
 
   return (
-    <div className="simple" ref={frameRef} onClick={keepInFrame}>
+    <div className={`simple ${compact ? "s-v3-compact" : "s-v3-original"}`} ref={frameRef} onClick={keepInFrame}>
       <header className="s-top">
         <div className="s-top-inner">
           <a className="s-logo" href={hrefOf("/hoy")} aria-label="Inicio: Hoy">P.</a>
-          <span className="s-v3-brand-copy" aria-hidden="true"><strong>P. Finance</strong><small>Tu dinero, en orden</small></span>
+          <span className="s-v3-brand-copy" aria-hidden="true"><strong>Tu dinero, en orden</strong><small>Flujo personal · Vista semanal</small></span>
           <nav className="s-flows s-flows-top" aria-label="Flujos">
             <div className="s-v3-rail-brand" aria-hidden="true"><span className="s-v3-mark">P.</span><div><strong>P. Finance</strong><small>Control semanal</small></div></div>
             <span className="s-v3-rail-caption" aria-hidden="true">Panel</span>
@@ -253,10 +259,11 @@ export default function SimpleApp({
           {state ? (
             <DayClock today={state.today} switching={Boolean(day?.switching)} onMidnight={day?.check} variant="simple" />
           ) : null}
+          <button type="button" className="s-v3-density" aria-pressed={compact} aria-label={compact ? "Densidad: vista original" : "Densidad: vista compacta"} onClick={toggleDensity}>{compact ? "Compacta" : "Original"}<span aria-hidden="true">⌄</span></button>
           <button type="button" className="s-icon s-search-btn" onClick={() => setSearchOpen(true)} aria-label="Buscar en el panel" title="Buscar (Ctrl+K)">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
           </button>
-          <button type="button" className="s-primary s-quick-btn" onClick={() => setSheetOpen(true)} disabled={!state}>
+          <button type="button" className="s-primary s-quick-btn" onClick={() => openQuick()} disabled={!state}>
             + Gasto rápido
           </button>
         </div>
@@ -382,7 +389,7 @@ export default function SimpleApp({
           <FlowGlyph id="mas" />
           <span className="s-flow-label">Más</span>
         </a>
-        <button type="button" className="s-bottom-add" onClick={() => setSheetOpen(true)} disabled={!state} aria-label="Gasto rápido">
+        <button type="button" className="s-bottom-add" onClick={() => openQuick()} disabled={!state} aria-label="Gasto rápido">
           +
         </button>
       </nav>
@@ -395,6 +402,7 @@ export default function SimpleApp({
             state={state}
             save={save}
             autoFocus
+            initialDirection={sheetDirection}
             onDirtyChange={setSheetDirty}
             onSaved={(_body, text) => {
               setSheetOpen(false);

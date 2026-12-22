@@ -253,3 +253,18 @@ export function colorCategoria(nombre) {
   for (const ch of texto) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
   return COLORES_CATEGORIA[hash % COLORES_CATEGORIA.length];
 }
+
+
+/** Movimientos anotados en los últimos 7 días o el mes actual, solo del plan.
+ * La captura y edición siguen usando TxnEditList. Los importes futuros y las
+ * patas de transferencias no se cuentan como ingresos/gastos de este resumen. */
+export function movimientosPeriodo(state, period) {
+  const today = String(state?.today || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return [];
+  const [year,month,day] = today.split("-").map(Number);
+  const from = period === "semana" ? new Date(year,month-1,day-6,12) : new Date(year,month-1,1,12);
+  const start = [from.getFullYear(),String(from.getMonth()+1).padStart(2,"0"),String(from.getDate()).padStart(2,"0")].join("-");
+  return (state.ledger || []).filter(row=>row.month.kind==="plan").flatMap(row=>row.transactions||[])
+    .filter(txn=>txn.transferGroupId==null && txn.date && txn.date>=start && txn.date<=today)
+    .sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.time||"").localeCompare(String(a.time||""))||b.id-a.id);
+}

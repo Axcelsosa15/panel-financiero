@@ -104,6 +104,25 @@ try {
   assert.ok(railBox.x <= 1 && railBox.width >= 200 && mainBox.x >= railBox.width - 1, "el rail no tapa el contenido");
   await p.locator(".s-v3-paycheck a").waitFor();
   assert.equal(await p.locator(".s-v3-paycheck .s-hero-number").count(), 0, "sin escenario no inventa dinero");
+  const beforeDensity = await p.evaluate(k => localStorage.getItem(k), key);
+  assert.ok(await p.locator(".simple.s-v3-compact").count(), "la versión aprobada abre compacta");
+  await p.getByRole("button", { name: "Densidad: vista original" }).click();
+  assert.ok(await p.locator(".simple.s-v3-original").count(), "se puede comparar con la densidad original");
+  await p.getByRole("button", { name: "Densidad: vista compacta" }).click();
+  assert.equal(await p.evaluate(k => localStorage.getItem(k), key), beforeDensity, "densidad solo modifica la preferencia local");
+  await p.getByRole("button", { name: "Registrar ingreso", exact: true }).click();
+  const incomeSheet = p.getByRole("dialog", { name: "Gasto rápido" });
+  await incomeSheet.getByRole("button", { name: "Guardar ingreso", exact: true }).waitFor();
+  assert.equal(await incomeSheet.getByRole("button", { name: "Entrada", exact: true }).getAttribute("aria-pressed"), "true", "el acceso de ingreso abre el formulario real en Entrada");
+  await p.keyboard.press("Escape");
+  await incomeSheet.waitFor({ state: "detached" });
+  const periodGroup = p.getByRole("group", { name: "Período de movimientos" });
+  await periodGroup.getByRole("button", { name: "Semana", exact: true }).click();
+  await p.getByRole("heading", { name: "Movimientos de los últimos 7 días" }).waitFor();
+  await periodGroup.getByRole("button", { name: "Mes", exact: true }).click();
+  await p.getByRole("heading", { name: "Movimientos del mes" }).waitFor();
+  await periodGroup.getByRole("button", { name: "Hoy", exact: true }).click();
+  await p.getByRole("heading", { name: "Movimientos de hoy" }).waitFor();
   await p.screenshot({ path: "qa-screenshots/40-simple-hoy.png", fullPage: true });
 
   // Buscador (arquitectura de información, cambio B): Ctrl+K abre y Enter lleva
@@ -365,7 +384,7 @@ try {
     });
     assert.equal(look.frame, "rgba(0, 0, 0, 0)", `${route}: sin marco blanco alrededor`);
     assert.equal(look.panel, "rgb(255, 255, 255)", `${route}: panel en tarjeta`);
-    assert.equal(look.radius, "24px", `${route}: tarjeta redondeada V3`);
+    assert.equal(look.radius, "18px", `${route}: tarjeta redondeada V3 compacta`);
     assert.ok(await p.getByRole("button", { name: "Personalizar layout" }).first().isVisible(), `${route}: los paneles se siguen moviendo`);
     await noOverflow(p, route);
     await p.screenshot({ path: `qa-screenshots/50-vieja-${name}.png`, fullPage: true });
@@ -555,6 +574,12 @@ try {
   const summary = peek.page.locator(".s-v3-paycheck");
   await summary.locator(".s-hero-number").waitFor();
   assert.match(await summary.locator(".s-hero-number").innerText(), /550\.00/, "700 - 100 - 50 = 550 en la muestra sin vencimientos");
+  await peek.page.getByRole("region", { name: "Tu cheque, distribuido" }).waitFor();
+  await peek.page.getByRole("region", { name: "Antes del próximo cheque" }).waitFor();
+  await peek.page.getByRole("button", { name: "Ocultar saldo del cheque" }).click();
+  assert.equal(await summary.locator(".s-hero-number").innerText(), "••••");
+  await peek.page.getByRole("button", { name: "Mostrar saldo del cheque" }).click();
+  assert.match(await summary.locator(".s-hero-number").innerText(), /550\.00/);
   const storedBefore = await peek.page.evaluate(k => localStorage.getItem(k), key);
   await summary.getByRole("link", { name: "Ver el plan del cheque →" }).click();
   const realPlan = peek.page.getByRole("region", { name: "Disponible hasta el cobro" });
