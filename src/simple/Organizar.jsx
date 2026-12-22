@@ -290,7 +290,7 @@ function Presupuesto({ state, save }) {
   const capKey = (bar) => `${bar.group}:${bar.name.trim().toLocaleLowerCase("es")}`;
   const savedCap = (bar) => saved.find((row) => `${row.seccion}:${row.categoria.toLocaleLowerCase("es")}` === capKey(bar)) || null;
   const capValue = (bar, field) => caps[bar.id]?.[field] ?? (savedCap(bar)?.[field] ?? "");
-  const setCap = (bar, field, value) => setCaps((current) => ({ ...current, [bar.id]: { ...current[bar.id], [field]: value.replace(/[^0-9.,]/g, "").replace(",", ".") } }));
+  const setCap = (bar, field, value) => setCaps((current) => ({ ...current, [bar.id]: { ...current[bar.id], [field]: value.replace(/[^0-9.,]/g, "") } }));
   const accounts = state.accounts?.rows || [];
   const cuentaValue = (bar) => caps[bar.id]?.cuentaId ?? (savedCap(bar)?.cuentaId ?? "");
   const setCuenta = (bar, value) => setCaps((current) => ({ ...current, [bar.id]: { ...current[bar.id], cuentaId: value } }));

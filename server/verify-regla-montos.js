@@ -8,7 +8,8 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { optionalAmount } from "./fieldParsers.js";
+import { leerMonto, optionalAmount } from "./fieldParsers.js";
+import { normalizeTopes } from "./topesSettings.js";
 
 const fail = (message) => { throw new Error(message); };
 
@@ -22,6 +23,22 @@ assert.throws(() => optionalAmount("12.345", fail), /2 decimales/);
 assert.throws(() => optionalAmount("1e9", fail), /demasiado grande/);
 assert.equal(optionalAmount("-200", fail, { allowNegative: true }), -200);
 console.log("ok  la regla: sin negativos, 2 decimales, tope");
+
+// --- lo que se teclea ----------------------------------------------------------
+// «1,250» en Gasto rápido guardaba $1.25 sin avisar: el formulario cambiaba la
+// coma por punto antes de que el almacén pudiera leerla.
+for (const [escrito, value] of [["1,250", 1250], ["1,250.00", 1250], ["12,50", 12.5], ["45", 45], ["0.5", 0.5]]) {
+  assert.deepEqual(leerMonto(escrito), { value, error: "" }, escrito);
+}
+assert.deepEqual(leerMonto(""), { value: null, error: "" });
+assert.match(leerMonto("1.250").error, /sin punto de miles: 1250/, "«1.250» es ambiguo: avisa en vez de guardar 1.25");
+assert.match(leerMonto("1.2.3").error, /no válido/);
+assert.equal(normalizeTopes([{ categoria: "Comida", seccion: "variable", dia: "1,250", semana: null }], fail)[0].dia, 1250);
+for (const file of ["simple/GastoRapido.jsx", "PagoDeuda.jsx", "simple/Retos.jsx", "simple/Organizar.jsx"]) {
+  const source = fs.readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
+  assert.ok(!source.includes('replace(",", ".")'), `${file} convierte la coma por su cuenta: usa leerMonto`);
+}
+console.log("ok  lo que se teclea: «1,250» son mil doscientos cincuenta");
 
 // --- Pages ---------------------------------------------------------------------
 const store = new Map();

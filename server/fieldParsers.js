@@ -77,6 +77,24 @@ export function optionalAmount(value, fail, { allowNegative = false } = {}) {
   return cents / 100;
 }
 
+/**
+ * Lo que se tecleó en un formulario, con la misma regla que el almacén.
+ * Convertir antes con replace(",", ".") volvía «1,250» un 1.25.
+ * @returns {{ value: number | null, error: string }}
+ */
+export function leerMonto(value) {
+  // «1.250» puede ser mil doscientos cincuenta o uno con veinticinco: no se adivina.
+  if (/^\s*\d{1,3}(\.\d{3})+\s*$/.test(String(value ?? ""))) {
+    const texto = String(value).trim();
+    return { value: null, error: `«${texto}» no queda claro. Escríbelo sin punto de miles: ${texto.replace(/\./g, "")}` };
+  }
+  try {
+    return { value: optionalAmount(value, (message) => { throw new Error(message); }), error: "" };
+  } catch (error) {
+    return { value: null, error: error.message };
+  }
+}
+
 export function optionalText(value) {
   if (isEmpty(value)) return null;
   return String(value);

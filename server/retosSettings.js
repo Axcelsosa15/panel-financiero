@@ -14,6 +14,8 @@
  * igual y uno con basura falla con un mensaje claro en vez de guardarse.
  */
 
+import { optionalNumber } from "./fieldParsers.js";
+
 export const RETO_TIPOS = ["sin-impulsos", "categoria"];
 export const RETO_DIAS = [3, 7, 14, 21, 30];
 export const ESPERA_DECISIONES = ["comprar", "no"];
@@ -53,7 +55,7 @@ function money(value, fail, what, { optional = false } = {}) {
     if (optional) return null;
     fail(`${what}: falta el monto`);
   }
-  const number = Number(value);
+  const number = optionalNumber(value, () => {});
   if (!Number.isFinite(number) || number < 0) fail(`${what}: el monto tiene que ser un número de 0 o más`);
   return Math.round(number * 100) / 100;
 }

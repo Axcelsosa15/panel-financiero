@@ -88,7 +88,7 @@ export default function Retos({ state, save }) {
   const esperar = async (event) => {
     event.preventDefault();
     if (!want.nombre.trim()) return;
-    const ok = await guardar(() => agregarEspera(state, { nombre: want.nombre, monto: want.monto.replace(",", ".") }, new Date()));
+    const ok = await guardar(() => agregarEspera(state, { nombre: want.nombre, monto: want.monto }, new Date()));
     if (ok) setWant({ nombre: "", monto: "" });
   };
 
@@ -170,7 +170,7 @@ export default function Retos({ state, save }) {
               </label>
               <label className="s-field">
                 <span>Tope para todo el reto</span>
-                <input inputMode="decimal" value={form.limite} onChange={(event) => set({ limite: event.target.value.replace(/[^0-9.,]/g, "").replace(",", ".") })} placeholder="0" required />
+                <input inputMode="decimal" value={form.limite} onChange={(event) => set({ limite: event.target.value.replace(/[^0-9.,]/g, "") })} placeholder="0" required />
               </label>
             </>
           ) : null}
