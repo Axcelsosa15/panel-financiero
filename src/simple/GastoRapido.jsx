@@ -69,7 +69,7 @@ export async function ensurePlanMonths(state, dates) {
  * Anotar un gasto en 2 toques: monto y guardar. Lo demás es opcional.
  * Se usa en la pestaña Hoy · Anotar y en la hoja «Gasto rápido».
  */
-export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoFocus = false }) {
+export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoFocus = false, initialDirection = "variable" }) {
   const [amount, setAmount] = useState("");
   const [showDetails, setShowDetails] = useState(false);
   const [category, setCategory] = useState(null);
@@ -79,7 +79,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const [account, setAccount] = useState(blankAccount);
   const [method, setMethod] = useState("");
   const [planned, setPlanned] = useState(false);
-  const [direction, setDirection] = useState("variable");
+  const [direction, setDirection] = useState(initialDirection === "ingreso" ? "ingreso" : "variable");
   const [mood, setMood] = useState(null);
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");

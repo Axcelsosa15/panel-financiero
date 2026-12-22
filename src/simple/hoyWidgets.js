@@ -18,6 +18,7 @@ export const HOY_WIDGETS_KEY = "panel-financiero-hoy-widgets-v1";
  */
 export const HOY_WIDGETS = [
   { id: "atencion", label: "Necesita atención", hint: "Deudas atrasadas y lo que pide que lo mires", accent: "#b3261e" },
+  { id: "cheque", label: "Disponible hasta el cobro", hint: "Consulta el escenario guardado de Cheque, sin cambiarlo", accent: "#173f33" },
   { id: "mes", label: "Te queda este mes", hint: "Mes, presupuesto por día y por semana, y cómo vas hoy", accent: "#213b32" },
   { id: "movimientos", label: "Movimientos de hoy", hint: "Lo anotado hoy y tu progreso del día", accent: "#1f6f6b" },
   { id: "proximo", label: "Lo próximo", hint: "El próximo pago o gasto planeado, con su urgencia", accent: "#9a5a0b" },

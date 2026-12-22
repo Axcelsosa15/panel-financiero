@@ -5,6 +5,7 @@ import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
+import { FLOWS, FULL_VIEWS } from "../src/simple/routes.js";
 
 const base = "http://127.0.0.1:4173/panel-financiero/#";
 const key = "panel-financiero-model-v1";
@@ -13,7 +14,7 @@ const month = raw.months[0];
 // Reloj fijo dentro del primer mes del modelo, para que el gasto rápido tenga mes.
 const today = `${month.year}-${String(month.month).padStart(2, "0")}-15`;
 const model = seedToModel(raw);
-const routes = [
+const existingRoutes = [
   ["/hoy", "Hoy"],
   ["/hoy/anotar", "Hoy"],
   ["/hoy/cierre", "Hoy"],
@@ -45,19 +46,27 @@ const routes = [
   ["/herramientas/guia", "Herramientas"],
   ["/mas", "Más"],
 ];
+// La migración de diseño debe abrir las 29 pestañas actuales y las vistas
+// completas, además de las rutas históricas de la prueba.
+const routes = [...new Map([
+  ...existingRoutes,
+  ...FLOWS.flatMap(flow => flow.tabs.map(tab => [tab.path, flow.label])),
+  ...FULL_VIEWS.map(view => [view.path, FLOWS.find(flow => flow.id === view.flow).label]),
+]).entries()];
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 await mkdir("qa-screenshots", { recursive: true });
 
-async function open(width, height) {
+async function open(width, height, fixtureModel = model, layoutVersion = null) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: "reduce" });
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  await page.addInitScript(({ key, model }) => {
+  await page.addInitScript(({ key, model, layoutVersion }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
-  }, { key, model });
+    if (layoutVersion && !localStorage.getItem("panel-financiero-layout-version")) localStorage.setItem("panel-financiero-layout-version", layoutVersion);
+  }, { key, model: fixtureModel, layoutVersion });
   return { context, page, errors };
 }
 
@@ -81,6 +90,25 @@ try {
   await p.goto(`${base}/`);
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   assert.equal(await p.locator(".side-nav").count(), 0, "el modo simple no lleva el menú lateral");
+  // El cambio no invade la interfaz de usuarios existentes. Sin preferencia
+  // se conserva el marco actual; el selector y recarga nunca alteran el hogar.
+  assert.equal(await p.locator(".simple.s-v3-layout").count(), 0, "Actual es el diseño por defecto");
+  assert.equal(await p.locator(".s-v3-paycheck").count(), 0);
+  const beforeLayout = await p.evaluate(k => localStorage.getItem(k), key);
+  await p.goto(base + "/herramientas/ajustes");
+  const picker = p.getByRole("group", { name:"Versión del diseño" });
+  await picker.getByRole("button", { name:"V3 compacta", exact:true }).click();
+  await p.locator(".simple.s-v3-compact").waitFor();
+  await p.reload();
+  await p.locator(".simple.s-v3-compact").waitFor();
+  assert.equal(await p.evaluate(k => localStorage.getItem(k), key), beforeLayout, "elegir diseño no escribe el hogar");
+  await picker.getByRole("button", { name:"Actual", exact:true }).click();
+  await p.reload();
+  await p.locator(".simple:not(.s-v3-layout)").waitFor();
+  assert.equal(await p.evaluate(k => localStorage.getItem(k), key), beforeLayout, "volver a Actual conserva el hogar");
+  await picker.getByRole("button", { name:"V3 compacta", exact:true }).click();
+  await p.goto(base + "/hoy");
+  await p.locator(".simple.s-v3-compact").waitFor();
   for (const [route, title] of routes) {
     await p.goto(`${base}${route}`);
     await p.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
@@ -88,6 +116,33 @@ try {
   }
   await p.goto(`${base}/hoy`);
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+  const rail = p.getByRole("navigation", { name: "Flujos", exact: true });
+  assert.ok(await rail.isVisible(), "la navegación V3 es visible en escritorio");
+  assert.equal(await rail.locator("a").count(), FLOWS.length + 1, "se conservan todos los flujos y Más");
+  const railBox = await rail.boundingBox();
+  const mainBox = await p.locator(".s-main").boundingBox();
+  assert.ok(railBox.x <= 1 && railBox.width >= 200 && mainBox.x >= railBox.width - 1, "el rail no tapa el contenido");
+  await p.locator(".s-v3-paycheck a").waitFor();
+  assert.equal(await p.locator(".s-v3-paycheck .s-hero-number").count(), 0, "sin escenario no inventa dinero");
+  const beforeDensity = await p.evaluate(k => localStorage.getItem(k), key);
+  assert.ok(await p.locator(".simple.s-v3-compact").count(), "la versión V3 elegida abre compacta");
+  await p.getByRole("button", { name: "Densidad: vista original" }).click();
+  assert.ok(await p.locator(".simple.s-v3-original").count(), "se puede comparar con la densidad original");
+  await p.getByRole("button", { name: "Densidad: vista compacta" }).click();
+  assert.equal(await p.evaluate(k => localStorage.getItem(k), key), beforeDensity, "densidad solo modifica la preferencia local");
+  await p.getByRole("button", { name: "Registrar ingreso", exact: true }).click();
+  const incomeSheet = p.getByRole("dialog", { name: "Gasto rápido" });
+  await incomeSheet.getByRole("button", { name: "Guardar ingreso", exact: true }).waitFor();
+  assert.equal(await incomeSheet.getByRole("button", { name: "Entrada", exact: true }).getAttribute("aria-pressed"), "true", "el acceso de ingreso abre el formulario real en Entrada");
+  await p.keyboard.press("Escape");
+  await incomeSheet.waitFor({ state: "detached" });
+  const periodGroup = p.getByRole("group", { name: "Período de movimientos" });
+  await periodGroup.getByRole("button", { name: "Semana", exact: true }).click();
+  await p.getByRole("heading", { name: "Movimientos de los últimos 7 días" }).waitFor();
+  await periodGroup.getByRole("button", { name: "Mes", exact: true }).click();
+  await p.getByRole("heading", { name: "Movimientos del mes" }).waitFor();
+  await periodGroup.getByRole("button", { name: "Hoy", exact: true }).click();
+  await p.getByRole("heading", { name: "Movimientos de hoy" }).waitFor();
   await p.screenshot({ path: "qa-screenshots/40-simple-hoy.png", fullPage: true });
 
   // Buscador (arquitectura de información, cambio B): Ctrl+K abre y Enter lleva
@@ -349,7 +404,7 @@ try {
     });
     assert.equal(look.frame, "rgba(0, 0, 0, 0)", `${route}: sin marco blanco alrededor`);
     assert.equal(look.panel, "rgb(255, 255, 255)", `${route}: panel en tarjeta`);
-    assert.equal(look.radius, "16px", `${route}: tarjeta redondeada`);
+    assert.equal(look.radius, "18px", `${route}: tarjeta redondeada V3 compacta`);
     assert.ok(await p.getByRole("button", { name: "Personalizar layout" }).first().isVisible(), `${route}: los paneles se siguen moviendo`);
     await noOverflow(p, route);
     await p.screenshot({ path: `qa-screenshots/50-vieja-${name}.png`, fullPage: true });
@@ -439,7 +494,7 @@ try {
   assert.deepEqual(desktop.errors, []);
   await desktop.context.close();
 
-  const mobile = await open(390, 844);
+  const mobile = await open(390, 844, model, "v3");
   const m = mobile.page;
   for (const [route, title] of routes) {
     await m.goto(`${base}${route}`);
@@ -528,6 +583,35 @@ try {
   await m.waitForFunction(() => window.location.hash === "#/patrimonio/mapa-financiero");
   assert.deepEqual(mobile.errors, []);
   await mobile.context.close();
+
+  // Prueba de la lectura de Cheque desde Hoy: solo usa los datos sintéticos
+  // de este contexto. No guarda ni reemplaza el escenario original.
+  const withScenario = structuredClone(model);
+  withScenario.accounts.push({ id: 101, name: "Banco QA", kind: "banco", openingBalance: 700, sortOrder: 1 });
+  withScenario.settings.paycheck = { net: 500, essentials: 100, weekly: 150, floor: 50, hourlyNet: 0 };
+  const peek = await open(1440, 900, withScenario, "v3");
+  await peek.page.goto(base + "/hoy");
+  const summary = peek.page.locator(".s-v3-paycheck");
+  await summary.locator(".s-hero-number").waitFor();
+  assert.match(await summary.locator(".s-hero-number").innerText(), /550\.00/, "700 - 100 - 50 = 550 en la muestra sin vencimientos");
+  await peek.page.getByRole("region", { name: "Tu cheque, distribuido" }).waitFor();
+  await peek.page.getByRole("region", { name: "Antes del próximo cheque" }).waitFor();
+  await peek.page.getByRole("button", { name: "Ocultar saldo del cheque" }).click();
+  assert.equal(await summary.locator(".s-hero-number").innerText(), "••••");
+  await peek.page.getByRole("button", { name: "Mostrar saldo del cheque" }).click();
+  assert.match(await summary.locator(".s-hero-number").innerText(), /550\.00/);
+  const storedBefore = await peek.page.evaluate(k => localStorage.getItem(k), key);
+  await summary.getByRole("link", { name: "Ver el plan del cheque →" }).click();
+  const realPlan = peek.page.getByRole("region", { name: "Disponible hasta el cobro" });
+  await realPlan.waitFor();
+  assert.match(await realPlan.locator(".s-hero-number").innerText(), /550\.00/, "mismo motor en Cheque");
+  await peek.page.goto(base + "/hoy");
+  await summary.locator(".s-hero-number").waitFor();
+  assert.equal(await peek.page.evaluate(k => localStorage.getItem(k), key), storedBefore, "la lectura y navegación no alteran datos ni escenario");
+  await noOverflow(peek.page, "Hoy V3 con Cheque configurado");
+  await peek.page.screenshot({ path: "qa-screenshots/57-v3-cheque-hoy.png", fullPage: true });
+  assert.deepEqual(peek.errors, []);
+  await peek.context.close();
   console.log("Simple browser checks passed.");
 } finally {
   await browser.close();
