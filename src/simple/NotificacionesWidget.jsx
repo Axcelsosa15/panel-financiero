@@ -7,6 +7,7 @@ import {
   desactivarNotificaciones,
   enviarPrueba,
   estadoPush,
+  generarLlavesVapid,
   generarTokenWidget,
   guardarClavePublica,
   guardarReglas,
@@ -42,6 +43,10 @@ export default function NotificacionesWidget() {
   const [reglas, setReglas] = useState(null);
   const [tokenActivo, setTokenActivo] = useState(false);
   const [bloqueConfig, setBloqueConfig] = useState("");
+  // La privada VAPID recién generada vive solo en este estado, el tiempo de
+  // copiarla a Supabase: no se guarda en el aparato ni se vuelve a enseñar.
+  const [privadaNueva, setPrivadaNueva] = useState("");
+  const [confirmarLlaves, setConfirmarLlaves] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [error, setError] = useState("");
@@ -90,7 +95,7 @@ export default function NotificacionesWidget() {
   function textoMotivo(motivo) {
     const textos = {
       "sin-sesion": "Entra a tu cuenta primero (tarjeta de sincronización, arriba).",
-      "sin-clave": "Falta la clave pública VAPID: pégala abajo (paso 1 de la guía).",
+      "sin-clave": "Falta la clave pública VAPID: genera las llaves en esta tarjeta o pégala arriba.",
       denied: "iOS bloqueó las notificaciones para el panel. Se cambia en Ajustes del iPhone → Notificaciones → Panel.",
       default: "No se aceptó el permiso. Toca Activar otra vez cuando quieras.",
       "funcion-no-disponible": "La función de envío aún no está desplegada en Supabase (paso 2 de la guía).",
@@ -105,6 +110,36 @@ export default function NotificacionesWidget() {
       () => activarNotificaciones(supabase, usuarioActualId(), clave.trim()),
       "Notificaciones activadas en este aparato.",
     );
+  }
+
+  async function generarLlaves() {
+    // Con una clave pública ya puesta, otro par invalida las suscripciones
+    // anteriores: se pide confirmación antes de generar.
+    if (clave.trim() && !confirmarLlaves) {
+      setConfirmarLlaves(true);
+      setError("");
+      setMensaje("");
+      return;
+    }
+    setConfirmarLlaves(false);
+    const resultado = await run(() => generarLlavesVapid());
+    if (resultado?.publica) {
+      setClave(resultado.publica);
+      guardarClavePublica(resultado.publica);
+      setPrivadaNueva(resultado.privada);
+      setMensaje(
+        "Llaves generadas en este navegador. La pública ya quedó puesta arriba; copia la privada ahora y pégala solo como secreto en Supabase.",
+      );
+    }
+  }
+
+  async function copiarPrivada() {
+    try {
+      await navigator.clipboard.writeText(privadaNueva);
+      setMensaje("Clave privada copiada. Pégala en Supabase → Edge Functions → Secrets como VAPID_PRIVATE_KEY.");
+    } catch {
+      setError("No se pudo copiar sola: mantén presionado el texto de la clave y cópialo a mano.");
+    }
   }
 
   async function generarToken() {
@@ -204,7 +239,7 @@ export default function NotificacionesWidget() {
             <input
               value={clave}
               onChange={(event) => setClave(event.target.value)}
-              placeholder="Pégala aquí (paso 1 de la guía)"
+              placeholder="Genera las llaves abajo o pégala aquí"
               autoComplete="off"
             />
           </label>
@@ -219,6 +254,69 @@ export default function NotificacionesWidget() {
           ) : null}
         </div>
       )}
+
+      <div className="s-notif-widget">
+        <h3>Llaves VAPID</h3>
+        <p className="s-muted">
+          El par de llaves que firma tus notificaciones, generado en este navegador sin
+          terminal. La pública se pone sola en el campo de arriba; la privada se enseña una
+          sola vez y va solo como secreto en Supabase, nunca en chats ni en el repo.
+        </p>
+        {privadaNueva ? (
+          <>
+            <label className="s-field">
+              <span>Clave privada VAPID (cópiala ahora, no se vuelve a enseñar)</span>
+              <textarea
+                readOnly
+                rows={2}
+                value={privadaNueva}
+                onFocus={(event) => event.target.select()}
+              />
+            </label>
+            <div className="s-actions-inline">
+              <button className="s-ghost" type="button" disabled={busy} onClick={copiarPrivada}>
+                Copiar clave privada
+              </button>
+              <button
+                className="s-ghost"
+                type="button"
+                disabled={busy}
+                onClick={() => setPrivadaNueva("")}
+              >
+                Ya la guardé, ocultarla
+              </button>
+            </div>
+          </>
+        ) : null}
+        {confirmarLlaves ? (
+          <>
+            <p className="s-muted">
+              Ya hay una clave pública puesta. Generar otro par invalida las suscripciones
+              anteriores: cada aparato tendrá que activar las notificaciones de nuevo con la
+              clave nueva, y los secretos de Supabase deben ser los del par nuevo.
+            </p>
+            <div className="s-actions-inline">
+              <button className="s-ghost" type="button" disabled={busy} onClick={generarLlaves}>
+                Sí, generar otro par
+              </button>
+              <button
+                className="s-ghost"
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmarLlaves(false)}
+              >
+                Cancelar
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="s-actions-inline">
+            <button className="s-ghost" type="button" disabled={busy} onClick={generarLlaves}>
+              {clave.trim() ? "Generar llaves nuevas" : "Generar llaves"}
+            </button>
+          </div>
+        )}
+      </div>
 
       <div className="s-notif-widget">
         <h3>Widget en tu pantalla de inicio</h3>
