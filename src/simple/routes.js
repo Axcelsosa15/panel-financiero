@@ -44,6 +44,8 @@ export const IN_MAS = EN_MAS;
 const RENAMED = [
   ["/organizar", "/plan"],
   ["/futuro", "/metas"],
+  ["/herramientas/simulador", "/plan/simulador"],
+  ["/herramientas/etapas", "/metas/etapas"],
 ];
 
 function clean(route) {
@@ -53,6 +55,7 @@ function clean(route) {
 /** "/organizar/pendientes" → "/plan/pendientes"; null si no cambió de nombre. */
 export function renamedPath(route) {
   const path = clean(route);
+  if (path === "/herramientas") return "/patrimonio/panorama";
   for (const [from, to] of RENAMED) {
     if (path === from || path.startsWith(`${from}/`)) return to + path.slice(from.length);
   }

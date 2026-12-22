@@ -75,6 +75,11 @@ export const NAV_GROUPS_DORADO = [
           "/deudas",
           "Pasivos",
           "Du"
+        ],
+        [
+          "/simulador",
+          "Simulador",
+          "Si"
         ]
       ],
       "notes": []
@@ -93,6 +98,11 @@ export const NAV_GROUPS_DORADO = [
           "/anual",
           "Anual",
           "An"
+        ],
+        [
+          "/etapas",
+          "Etapas",
+          "Et"
         ]
       ],
       "notes": []
@@ -126,6 +136,11 @@ export const NAV_GROUPS_DORADO = [
           "/prop-firms",
           "Fondeo",
           "Pf"
+        ],
+        [
+          "/panorama",
+          "Panorama",
+          "Rs"
         ]
       ],
       "notes": []
@@ -133,23 +148,8 @@ export const NAV_GROUPS_DORADO = [
     {
       "id": "herramientas",
       "title": "Herramientas",
-      "blurb": "Panorama, simulador, etapas, nombres y apariencia",
+      "blurb": "Categorías, ajustes y guía",
       "links": [
-        [
-          "/panorama",
-          "Panorama",
-          "Rs"
-        ],
-        [
-          "/simulador",
-          "Simulador",
-          "Si"
-        ],
-        [
-          "/etapas",
-          "Etapas",
-          "Et"
-        ],
         [
           "/categorias",
           "Categorías",
@@ -170,14 +170,6 @@ export const NAV_GROUPS_DORADO = [
     }
   ];
 
-// 18 dic 2026 (mapa de pestañas): Plan se muestra como «Presupuesto» con
-// Varios gastos y Cheque; nace Deudas (Pasivos + el mismo Simulador de
-// Herramientas, marcado alias) y Metas abre en «Resumen de metas». Cambio a
-// propósito, actualizado a mano como pide verify-lienzos.js.
-// 18 dic (segunda parte): Hoy suma Patrones y Retos; Deudas suma Pagos fijos
-// entre Pasivos y Simulador. Nada se quita ni cambia de ruta.
-// 19 dic 2026 (arquitectura de información): «Resumen» → «Mi día» y la
-// pestaña «Presupuesto» → «Límites». Mismas rutas, mismos ids.
 export const FLOWS_DORADO = [
     {
       "id": "hoy",
@@ -286,8 +278,7 @@ export const FLOWS_DORADO = [
           "id": "simulador",
           "label": "Simulador",
           "path": "/plan/simulador",
-          "legacy": "/simulador",
-          "alias": true
+          "legacy": "/simulador"
         }
       ]
     },
@@ -325,6 +316,12 @@ export const FLOWS_DORADO = [
           "label": "Anual",
           "path": "/metas/anual",
           "legacy": "/anual"
+        },
+        {
+          "id": "etapas",
+          "label": "Etapas",
+          "path": "/metas/etapas",
+          "legacy": "/etapas"
         }
       ]
     },
@@ -356,32 +353,20 @@ export const FLOWS_DORADO = [
           "label": "Fondeo",
           "path": "/patrimonio/fondeo",
           "legacy": "/prop-firms"
+        },
+        {
+          "id": "panorama",
+          "label": "Panorama",
+          "path": "/patrimonio/panorama",
+          "legacy": "/panorama"
         }
       ]
     },
     {
       "id": "herramientas",
       "label": "Herramientas",
-      "hint": "Panorama, simulador, etapas y ajustes",
+      "hint": "Categorías, ajustes y guía",
       "tabs": [
-        {
-          "id": "panorama",
-          "label": "Panorama",
-          "path": "/herramientas",
-          "legacy": "/panorama"
-        },
-        {
-          "id": "simulador",
-          "label": "Simulador",
-          "path": "/herramientas/simulador",
-          "legacy": "/simulador"
-        },
-        {
-          "id": "etapas",
-          "label": "Etapas",
-          "path": "/herramientas/etapas",
-          "legacy": "/etapas"
-        },
         {
           "id": "categorias",
           "label": "Categorías",
@@ -441,4 +426,3 @@ export const IN_MAS_DORADO = [
     "patrimonio",
     "herramientas"
   ];
-

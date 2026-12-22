@@ -37,9 +37,9 @@ const routes = [
   ["/patrimonio/balance", "Patrimonio"],
   ["/patrimonio/capital", "Patrimonio"],
   ["/patrimonio/fondeo", "Patrimonio"],
-  ["/herramientas", "Herramientas"],
-  ["/herramientas/simulador", "Herramientas"],
-  ["/herramientas/etapas", "Herramientas"],
+  ["/herramientas", "Patrimonio"],
+  ["/herramientas/simulador", "Deudas"],
+  ["/herramientas/etapas", "Metas"],
   ["/herramientas/categorias", "Herramientas"],
   ["/herramientas/ajustes", "Herramientas"],
   ["/herramientas/guia", "Herramientas"],
@@ -257,7 +257,7 @@ try {
   assert.equal(await p.locator(".side-nav").count(), 0, "sigue en el modo simple");
 
   // Herramientas dentro del marco: sin menú lateral y sin salir del diseño nuevo.
-  for (const path of ["/herramientas", "/herramientas/simulador", "/herramientas/etapas", "/herramientas/categorias", "/herramientas/ajustes", "/herramientas/guia"]) {
+  for (const path of ["/herramientas/categorias", "/herramientas/ajustes", "/herramientas/guia"]) {
     await p.goto(`${base}${path}`);
     await p.getByRole("heading", { name: "Herramientas", exact: true, level: 1 }).waitFor();
     await p.locator(".s-legacy").waitFor();
@@ -309,23 +309,23 @@ try {
   }
   assert.equal(await p.locator(".ajustes-fuera-del-marco").count(), 0, "el aviso del marco no sale en el panel completo");
 
-  // Las pestañas de Herramientas se recorren sin salir del marco.
-  await p.goto(`${base}/herramientas`);
+  // Etapas se abre desde Metas sin salir del marco.
+  await p.goto(`${base}/metas`);
   await p
-    .getByRole("navigation", { name: "Pestañas de Herramientas", exact: true })
+    .getByRole("navigation", { name: "Pestañas de Metas", exact: true })
     .getByRole("link", { name: "Etapas", exact: true })
     .click();
-  await p.waitForFunction(() => window.location.hash === "#/herramientas/etapas");
-  assert.equal(await p.locator(".side-nav").count(), 0, "las pestañas de Herramientas no expulsan");
+  await p.waitForFunction(() => window.location.hash === "#/metas/etapas");
+  assert.equal(await p.locator(".side-nav").count(), 0, "la pestaña Etapas no expulsa");
   // Las conexiones de una herramienta tampoco expulsan.
   const toolLinks = p.getByRole("navigation", { name: "Conexiones", exact: true });
   await toolLinks.waitFor();
   assert.equal(await toolLinks.locator("a[href='#/deudas'], a[href='#/cheque'], a[href='#/presupuesto']").count(), 0, "las conexiones de Etapas ya son del modo simple");
-  // «Más» lleva a Herramientas, no al panel completo.
+  // «Más» lleva a Panorama dentro de Patrimonio, no al panel completo.
   await p.goto(`${base}/mas`);
-  await p.getByRole("link", { name: /^Simulador/ }).click();
-  await p.waitForFunction(() => window.location.hash === "#/herramientas/simulador");
-  await p.getByRole("heading", { name: "Herramientas", exact: true, level: 1 }).waitFor();
+  await p.getByRole("link", { name: /^Panorama/ }).click();
+  await p.waitForFunction(() => window.location.hash === "#/patrimonio/panorama");
+  await p.getByRole("heading", { name: "Patrimonio", exact: true, level: 1 }).waitFor();
   await p.screenshot({ path: "qa-screenshots/44-simple-herramientas.png", fullPage: true });
   // Atajos de «Más» (cambio F): Liquidez diaria abre el Mapa financiero dentro del marco.
   await p.goto(`${base}/mas`);
@@ -417,6 +417,25 @@ try {
   await p.locator(".side-nav a[href='#/hoy']").click();
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   assert.equal(await p.locator(".side-nav").count(), 0, "Hoy abre el modo simple");
+  await p.goto(`${base}/herramientas/ajustes`);
+  const danger = p.getByRole("region", { name: "Zona de riesgo" });
+  await danger.getByRole("button", { name: "Borrar todos mis datos…" }).click();
+  assert.ok(await danger.getByRole("button", { name: "Confirmar borrado" }).isDisabled());
+  await danger.getByLabel(/Escribe BORRAR TODO/).fill("BORRAR");
+  assert.ok(await danger.getByRole("button", { name: "Confirmar borrado" }).isDisabled());
+  const beforeReset = await p.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
+  assert.ok(beforeReset.txns.length > 0, "el hogar sintético contiene movimientos");
+  await danger.getByRole("button", { name: "Cancelar" }).click();
+  assert.deepEqual(await p.evaluate(key => JSON.parse(localStorage.getItem(key)), key), beforeReset);
+  await danger.getByRole("button", { name: "Borrar todos mis datos…" }).click();
+  await danger.getByLabel(/Escribe BORRAR TODO/).fill("BORRAR TODO");
+  await danger.getByRole("button", { name: "Confirmar borrado" }).click();
+  await danger.getByRole("status").filter({ hasText: "Hogar reiniciado" }).waitFor();
+  const empty = await p.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
+  for (const list of ["txns", "debts", "accounts", "plans", "budgetLines", "journal"]) assert.equal(empty[list].length, 0, list);
+  assert.deepEqual(await p.evaluate(key => JSON.parse(localStorage.getItem(key + ".respaldo")).model, key), beforeReset, "la copia conserva el hogar anterior");
+  await p.reload();
+  assert.equal(await p.evaluate(key => JSON.parse(localStorage.getItem(key)).txns.length, key), 0);
   assert.deepEqual(desktop.errors, []);
   await desktop.context.close();
 

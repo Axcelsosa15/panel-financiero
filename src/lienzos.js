@@ -52,8 +52,7 @@
  * pantalla está en el mismo grupo la abras desde la barra lateral del panel
  * completo o desde las pestañas. Antes eran tres salas (Flujo, Patrimonio,
  * Herramientas) y seis pantallas caían en un grupo distinto en cada menú.
- * Simulador vive en Herramientas, su flujo principal; su segunda entrada
- * (Deudas) es solo del diseño nuevo.
+ * Simulador vive en Deudas, Etapas en Metas y Panorama en Patrimonio.
  */
 export const SALAS = [
   {
@@ -75,28 +74,28 @@ export const SALAS = [
     title: "Deudas",
     blurb: "Lo que debes y cómo lo pagas",
     notes: [],
-    links: ["pasivos"],
+    links: ["pasivos", "simulador"],
   },
   {
     id: "metas",
     title: "Metas",
     blurb: "Lo que viene y el año completo",
     notes: [],
-    links: ["proximos-completo", "anual"],
+    links: ["proximos-completo", "anual", "etapas"],
   },
   {
     id: "patrimonio",
     title: "Patrimonio",
     blurb: "Lo que tienes y tus ahorros",
     notes: [],
-    links: ["cuentas", "mapa-financiero", "balance", "capital", "fondeo"],
+    links: ["cuentas", "mapa-financiero", "balance", "capital", "fondeo", "panorama"],
   },
   {
     id: "herramientas",
     title: "Herramientas",
-    blurb: "Panorama, simulador, etapas, nombres y apariencia",
+    blurb: "Categorías, ajustes y guía",
     notes: [],
-    links: ["panorama", "simulador", "etapas", "categorias", "ajustes", "guia"],
+    links: ["categorias", "ajustes", "guia"],
   },
 ];
 
@@ -109,9 +108,9 @@ export const FLUJOS = [
   // Deudas sale de Plan: Pasivos es lo único que cambia de flujo. Sus rutas
   // siguen bajo /plan/* («/deudas» ya es la ruta vieja de Pasivos).
   { id: "deudas", label: "Deudas", hint: "Pasivos, pagos fijos y simulador de pagos", tabs: ["pasivos", "pagos-fijos", "simulador"] },
-  { id: "metas", label: "Metas", hint: "Resumen, lo que viene y lo que apartas", tabs: ["resumen-metas", "proximos", "apartar", "ideas", "anual"] },
-  { id: "patrimonio", label: "Patrimonio", hint: "Cuentas, balance, capital y fondeo", tabs: ["cuentas", "balance", "capital", "fondeo"] },
-  { id: "herramientas", label: "Herramientas", hint: "Panorama, simulador, etapas y ajustes", tabs: ["panorama", "simulador", "etapas", "categorias", "ajustes", "guia"] },
+  { id: "metas", label: "Metas", hint: "Resumen, lo que viene y lo que apartas", tabs: ["resumen-metas", "proximos", "apartar", "ideas", "anual", "etapas"] },
+  { id: "patrimonio", label: "Patrimonio", hint: "Cuentas, balance, capital y fondeo", tabs: ["cuentas", "balance", "capital", "fondeo", "panorama"] },
+  { id: "herramientas", label: "Herramientas", hint: "Categorías, ajustes y guía", tabs: ["categorias", "ajustes", "guia"] },
 ];
 
 /** Lienzos que son «vista completa» dentro de otra pestaña, en orden. */
@@ -145,9 +144,9 @@ export const LIENZOS = [
   { id: "balance", label: "Balance", flow: "patrimonio", simple: "/patrimonio/balance", wraps: "/balance", nav: { href: "/balance", label: "Balance", rail: "Ba", room: "patrimonio" } },
   { id: "capital", label: "Capital", flow: "patrimonio", simple: "/patrimonio/capital", wraps: "/equity", nav: { href: "/equity", label: "Capital", rail: "Eq", room: "patrimonio" } },
   { id: "fondeo", label: "Fondeo", flow: "patrimonio", simple: "/patrimonio/fondeo", wraps: "/prop-firms", nav: { href: "/prop-firms", label: "Fondeo", rail: "Pf", room: "patrimonio" } },
-  { id: "panorama", label: "Panorama", flow: "herramientas", simple: "/herramientas", wraps: "/panorama", toolHint: "Todo junto en una pantalla, con paneles que puedes mover", nav: { href: "/panorama", label: "Panorama", rail: "Rs", room: "herramientas" } },
-  { id: "simulador", label: "Simulador", flow: "herramientas", simple: "/herramientas/simulador", wraps: "/simulador", alsoIn: { flow: "deudas", simple: "/plan/simulador" }, toolHint: "Prueba escenarios antes de decidir", nav: { href: "/simulador", label: "Simulador", rail: "Si", room: "herramientas" } },
-  { id: "etapas", label: "Etapas", flow: "herramientas", simple: "/herramientas/etapas", wraps: "/etapas", toolHint: "Plan maestro: estabilidad, emergencia y crecimiento", nav: { href: "/etapas", label: "Etapas", rail: "Et", room: "herramientas" } },
+  { id: "panorama", label: "Panorama", flow: "patrimonio", simple: "/patrimonio/panorama", wraps: "/panorama", toolHint: "Todo junto en una pantalla, con paneles que puedes mover", nav: { href: "/panorama", label: "Panorama", rail: "Rs", room: "patrimonio" } },
+  { id: "simulador", label: "Simulador", flow: "deudas", simple: "/plan/simulador", wraps: "/simulador", toolHint: "Prueba escenarios antes de decidir", nav: { href: "/simulador", label: "Simulador", rail: "Si", room: "deudas" } },
+  { id: "etapas", label: "Etapas", flow: "metas", simple: "/metas/etapas", wraps: "/etapas", toolHint: "Plan maestro: estabilidad, emergencia y crecimiento", nav: { href: "/etapas", label: "Etapas", rail: "Et", room: "metas" } },
   { id: "categorias", label: "Categorías", flow: "herramientas", simple: "/herramientas/categorias", wraps: "/categorias", toolHint: "Mapa de páginas y categorías", nav: { href: "/categorias", label: "Categorías", rail: "Ca", room: "herramientas" } },
   { id: "ajustes", label: "Ajustes", flow: "herramientas", simple: "/herramientas/ajustes", wraps: "/ajustes", toolHint: "Conexiones, respaldo y preferencias", nav: { href: "/ajustes", label: "Ajustes", rail: "Aj", room: "herramientas" } },
   { id: "guia", label: "Guía", flow: "herramientas", simple: "/herramientas/guia", wraps: "/ayuda", toolHint: "Cómo usar el panel", nav: { href: "/ayuda", label: "Guía", rail: "Ay", room: "herramientas" } },
