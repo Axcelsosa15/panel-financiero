@@ -8,7 +8,7 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import { SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
 import { asDate, weekOf } from "../../server/finance.js";
-import { TransferRow, TxnRow } from "./MesPlan.jsx";
+import { SectionFilterChips, TransferRow, TxnRow } from "./MesPlan.jsx";
 import { money } from "./simpleModel.js";
 
 /**
@@ -86,19 +86,7 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
       </div>
       <div className="s-mes-tools">
         <input type="search" aria-label="Buscar movimientos" placeholder="Buscar nombre, nota, monto…" value={query} onChange={(event) => setQuery(event.target.value)} />
-        <div className="s-mes-filters" role="group" aria-label="Filtrar por sección">
-          {filters.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`s-chip${sectionId === item.id ? " is-on" : ""}`}
-              aria-pressed={sectionId === item.id}
-              onClick={() => setSectionId(item.id)}
-            >
-              {item.id === "all" ? "Todo" : item.title}
-            </button>
-          ))}
-        </div>
+        <SectionFilterChips filters={filters} sectionId={sectionId} setSectionId={setSectionId} />
       </div>
       {filtering ? (
         <p className="s-note">
