@@ -34,7 +34,7 @@ assert.deepEqual(leerMonto(""), { value: null, error: "" });
 assert.match(leerMonto("1.250").error, /sin punto de miles: 1250/, "«1.250» es ambiguo: avisa en vez de guardar 1.25");
 assert.match(leerMonto("1.2.3").error, /no válido/);
 assert.equal(normalizeTopes([{ categoria: "Comida", seccion: "variable", dia: "1,250", semana: null }], fail)[0].dia, 1250);
-for (const file of ["simple/GastoRapido.jsx", "PagoDeuda.jsx", "simple/Retos.jsx", "simple/Organizar.jsx"]) {
+for (const file of ["simple/GastoRapido.jsx", "PagoDeuda.jsx", "simple/Retos.jsx", "simple/Organizar.jsx", "pages/FinancialMap.jsx"]) {
   const source = fs.readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
   assert.ok(!source.includes('replace(",", ".")'), `${file} convierte la coma por su cuenta: usa leerMonto`);
 }

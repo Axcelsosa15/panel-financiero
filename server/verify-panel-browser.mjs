@@ -151,7 +151,10 @@ try{
   await root.getByRole("button",{name:"+ Previsto",exact:true}).click();
   const form=root.getByRole("form",{name:"Nuevo movimiento previsto"});
   await form.getByLabel("Concepto").fill("Futuro mapa QA");
-  await form.getByLabel("Monto (USD)").fill("125.50");
+  await form.getByLabel("Monto (USD)").fill("1.250");
+  await form.getByRole("button",{name:"Guardar previsto"}).click();
+  await form.getByRole("alert").filter({hasText:"sin punto de miles: 1250"}).waitFor();
+  await form.getByLabel("Monto (USD)").fill("$1,250");
   await form.getByLabel("Hora prevista").fill("15:30");
   await form.getByLabel("Tipo",{exact:true}).selectOption("ingreso");
   assert.equal(await form.getByLabel("Cuenta prevista").inputValue(),"101");
@@ -163,7 +166,7 @@ try{
   assert.equal(saved.txns.length,model.txns.length,"plan must not post a ledger transaction");
   const plan=saved.plans.find(x=>x.name==="Futuro mapa QA");
   assert.equal(plan.accountId,101);
-  assert.equal(plan.amount,125.50);
+  assert.equal(plan.amount,1250,"«1,250» son mil doscientos cincuenta, no 1.25");
   await event.getByRole("button",{name:"Mover",exact:true}).click();
   const newDate=date.slice(0,8)+"02";
   await event.getByLabel("Nueva fecha de Futuro mapa QA").fill(newDate);
