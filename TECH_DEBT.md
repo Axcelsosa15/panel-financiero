@@ -1,6 +1,6 @@
 # Deuda técnica abierta
 
-- **Actualizado:** 21 dic 2026, sobre `main` `10bbfb5`
+- **Actualizado:** 22 dic 2026, sobre `main` `42613ac` (después de #217, #224, #225 y #226)
 - **Fuente:** [`AUDITORIA.md`](AUDITORIA.md). Aquí va solo lo que sigue **abierto**; lo arreglado está en la auditoría con su PR. El código entre paréntesis (M8, B15…) es el del hallazgo allá.
 - **Orden:** primero lo que más daño puede hacer por menos trabajo.
 - **Esfuerzo:** S = una tarde · M = uno o dos días · L = una semana o más.
@@ -11,11 +11,10 @@ Confianza: **[Seguro]** comprobado · **[Probable]** leído en el código · **[
 
 | # | Deuda | Impacto | Esfuerzo | Arreglo sugerido |
 |---|---|---|---|---|
-| TD1 | **Unir a `main` aplica migraciones en el Supabase real** (M16). La integración de Supabase con GitHub aplicó #168 sola, antes de pedir permiso. No hay base de prueba entre el PR y los datos reales. [Seguro] | Alto: una migración mala toca datos reales al instante. | M | Supabase Branching (o desconectar el despliegue automático) y un aviso del CI en todo PR que traiga archivos en `supabase/migrations/`. |
-| TD2 | **`verify` no es un check obligatorio** (M20). `main` no está protegido; GitHub deja unir con el CI corriendo o en rojo (pasó en #152). Desde #206 el `verify` de `main` frena Pages, pero el código ya está en `main`. [Seguro] | Alto: código sin probar llega a `main`. | S | Proteger `main`: exigir `verify` y `backend` en verde. Solo lo puede hacer el dueño del repo, en Settings › Branches. |
+| TD1 | **Unir a `main` aplica migraciones en el Supabase real** (M16). Desde #225 el check `migration-guard` falla en todo PR con migración hasta que tenga la etiqueta `migracion-aprobada` (otra más si borra datos), pero el check todavía no es obligatorio (TD2). No hay base de prueba entre el PR y los datos reales. [Seguro] | Alto mientras `main` no exija el check. | S | Que `main` exija `migration-guard` (TD2). Opcional: Supabase Branching para probar cada migración en una base aparte. |
+| TD2 | **`verify`, `backend` y `migration-guard` no son obligatorios** (M20). `main` no está protegido; GitHub deja unir con el CI corriendo o en rojo (pasó en #152). Desde #206 el `verify` de `main` frena Pages, pero el código ya está en `main`. [Seguro] | Alto: código sin probar o una migración sin aprobar llega a `main`. | S | Proteger `main` exigiendo los tres checks, sin excepción para administradores. Solo lo puede hacer el dueño del repo, en Settings › Branches; la API no está disponible para los agentes. |
 | TD3 | **La unión sin «base» duplica y revive filas** (M8). Si el navegador se llena, `writeMeta` guarda `base: null` (`src/sync/cloud.js:138`) y la siguiente unión duplica lo editado y revive lo borrado. [Seguro] | Alto: datos duplicados o borrados que vuelven, sin aviso. | M | Sin base, no unir a ciegas: pedir «usar lo de la nube / subir lo de este aparato», o guardar la base aparte de lo pesado. Prueba con almacenamiento lleno. |
-| TD4 | **La nube solo revisa forma e ids** (M9). `validate_model` acepta montos en texto, fechas imposibles, secciones desconocidas y meses huérfanos. [Seguro] | Alto: un cliente viejo o un import raro sube datos rotos. | M | Llevar a SQL las reglas de `fieldParsers` (monto numérico ≥ 0 con 2 decimales, fecha válida en su mes, `monthId` existente). Primero solo marcar, luego rechazar. Migración nueva, aplicada con el sí de Axcel. |
-| TD5 | **Errores que no se ven** (M18). Sin `ErrorBoundary`, un error de pantalla deja la app en blanco; 4 `catch {}` vacíos (`Futuro.jsx` ×2, `TxnEdit.jsx`, `FinancialMap.jsx`). [Seguro] | Alto: un guardado que falla parece que funcionó. | S | Un `ErrorBoundary` arriba de cada armazón y un aviso en cada `catch`. |
+| TD4 | **La nube marca montos y fechas raros, pero no los rechaza** (M9). Desde #217 la vista `panel_data_issues` avisa de montos inválidos, fechas imposibles, secciones desconocidas y semanas fuera de rango; `validate_model` sigue aceptándolos al guardar. [Seguro] | Medio: el aviso existe, pero un cliente viejo todavía puede subir datos rotos. | M | Cuando los avisos lleven un tiempo en 0, pasar esas reglas a `validate_model` para rechazar. Migración nueva, aplicada con el sí de Axcel. |
 | TD6 | **Registro de cuentas abierto en Supabase** (A13). [Seguro] | Medio: abuso de cuota; no expone datos (RLS). | S | Authentication › User Signups: apagar. Pendiente de Axcel desde el 21 dic. |
 
 ## Prioridad media
@@ -39,7 +38,6 @@ Confianza: **[Seguro]** comprobado · **[Probable]** leído en el código · **[
 | TD16 | Textos viejos con «Plan» (B4): `GastoRapido.jsx:308`, `Rutina.jsx:34,72`. [Seguro] | Bajo: confunde. | S | Cambiar por «Presupuesto» o «Varios gastos». |
 | TD17 | Elección de sincronización de un aparato nuevo escondida en Más (B2). [Seguro] | Bajo: nada sube mientras tanto. | S | Mostrarla arriba en Hoy. |
 | TD18 | Pendientes: selector vacío sin enlace para crear categoría (B3). [Probable] | Bajo. | S | Enlace «Crear categoría» como en Gasto rápido. |
-| TD19 | «Tus datos» todavía no está en Ajustes (B5); hay atajo en Más. [Seguro] | Bajo. | S | Bloque «Tus datos» en Ajustes que reuse el de Guía. |
 | TD20 | Sumas con decimales flotantes (B9). [Seguro] | Bajo. | M | Sumar en centavos enteros. |
 | TD21 | Categorías ligadas por nombre (B7). [Seguro] | Bajo. | M | Ligar por id con migración del modelo. |
 | TD22 | Rutas que no dicen lo que abren (B6). [Seguro] | Bajo. | S | Alias con nombre sin quitar las viejas. |
