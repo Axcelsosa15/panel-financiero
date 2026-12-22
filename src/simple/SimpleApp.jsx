@@ -7,6 +7,7 @@ import Cheque from "./Cheque";
 import DeudasEncabezado from "./DeudasEncabezado";
 import Futuro from "./Futuro";
 import GastoRapido from "./GastoRapido";
+import { useDialogFocusTrap } from "../master/useDialogFocusTrap.js";
 import Hoy from "./Hoy";
 import Mas from "./Mas";
 import MesPlan from "./MesPlan";
@@ -98,6 +99,7 @@ export default function SimpleApp({
   const [searchOpen, setSearchOpen] = useState(false);
   useBuscadorAtajo(setSearchOpen);
   const [sheetDirty, setSheetDirty] = useState(false);
+  const borradorRef = useRef(null); // lo escrito en Gasto rápido si cierras sin guardar
   // La hoja se cierra al guardar; el «Guardado: $X» se queda aquí para verlo.
   const [savedNote, setSavedNote] = useState("");
   const tabsRef = useRef(null);
@@ -392,6 +394,7 @@ export default function SimpleApp({
             save={save}
             autoFocus
             initialDirection={sheetDirection}
+            borrador={borradorRef}
             onDirtyChange={setSheetDirty}
             onSaved={(_body, text) => {
               setSheetOpen(false);
@@ -406,25 +409,29 @@ export default function SimpleApp({
 
 function QuickSheet({ onClose, children, keepOnBackdrop = false }) {
   const ref = useRef(null);
+  const cerrar = useRef(onClose);
+  // Se toma al crear la hoja: después el foco ya está en el monto.
+  const [antes] = useState(() => document.activeElement);
+  useDialogFocusTrap(true, ref);
+  useEffect(() => { cerrar.current = onClose; });
 
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") cerrar.current();
     };
     window.addEventListener("keydown", onKey);
-    const previous = document.activeElement;
     return () => {
       window.removeEventListener("keydown", onKey);
-      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+      if (antes instanceof HTMLElement && antes.isConnected) antes.focus({ preventScroll: true });
     };
-  }, [onClose]);
+  }, [antes]);
 
   return (
     <div
       className="s-sheet-backdrop"
       onMouseDown={(event) => {
-        // Con un monto o una nota escritos, un toque fuera no borra nada: se
-        // cierra con × o Escape, que son a propósito.
+        // Con un monto o una nota escritos, un toque fuera no cierra: se
+        // cierra con × o Escape, y lo escrito te espera al volver a abrir.
         if (event.target === event.currentTarget && !keepOnBackdrop) onClose();
       }}
     >

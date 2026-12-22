@@ -43,7 +43,7 @@ for(const width of [320,390,768,1024,1440]){
  if(width===390||width===1440){
   // Capture with the actual product component, then classify the same movement.
   await go(IMMERSIVE_HOME);await p.locator(".im-card-body a[href='#/inmersiva/hoy/anotar']").click();await p.waitForURL("**/#/inmersiva/hoy/anotar");
-  await p.locator("#s-quick-amount").fill("12.34");await p.getByRole("button",{name:"Guardar gasto",exact:true}).click();await p.locator(".s-done").waitFor();
+  await p.locator("#s-quick-amount").fill("12.34");await p.getByRole("button",{name:"Guardar gasto · $12.34",exact:true}).click();await p.locator(".s-done").waitFor();
   let m=await get();assert.equal(m.txns.length,1);const id=m.txns[0].id;assert.equal(m.txns[0].amount,12.34);assert(!m.txns[0].name);
   await go(IMMERSIVE_HOME);await p.locator(".im-card-body a[href='#/mes/"+m.txns[0].monthId+"#mov-"+id+"']").click();await p.waitForURL("**/#/mes/"+m.txns[0].monthId+"#mov-"+id);await p.locator("#mov-"+id).waitFor();
   await go(IMMERSIVE_PREFIX+"/plan/pendientes");await p.locator(".s-pending-actions select").first().selectOption("Alimentos");await p.getByRole("button",{name:"Asignar",exact:true}).click();await p.waitForFunction(({KEY,id})=>JSON.parse(localStorage.getItem(KEY)).txns.find(t=>t.id===id)?.name==="Alimentos",{KEY,id});

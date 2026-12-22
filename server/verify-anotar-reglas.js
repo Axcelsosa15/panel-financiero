@@ -4,6 +4,7 @@
  * falta si la fecha está a un año o menos de hoy; un año mal tecleado no.
  */
 import assert from "node:assert/strict";
+import { categoriasFrecuentes } from "../src/simple/simpleModel.js";
 import { VENTANA_MESES, mensajeFechaLejana, mesCreable, mesesDesdeHoy } from "../src/planMonths.js";
 
 const failures = [];
@@ -32,6 +33,17 @@ check("se crea el mes a un año o menos; un año mal tecleado no", () => {
   assert.equal(mesCreable("2026-12-19", "1999-03-04"), false, "el caso de la prueba de Pagar");
   assert.equal(mesCreable("2026-12-19", ""), false);
   assert.match(mensajeFechaLejana("1999-03-04"), /más de un año de hoy/);
+});
+
+check("Gasto rápido ofrece primero las categorías que más usas", () => {
+  const opciones = ["A", "B", "C", "D", "E"].map((name) => ({ name, group: "variable" }));
+  const gasto = (name, date, extra = {}) => ({ name, date, section: "variable", amount: 5, ...extra });
+  const estado = (transactions) => ({ today: "2026-12-19", months: { plan: [{ id: 1 }] }, ledger: [{ month: { id: 1 }, transactions }] });
+  const nombres = (transactions) => categoriasFrecuentes(estado(transactions), opciones).map((o) => o.name).join("");
+  assert.equal(nombres([]), "ABCD", "sin historial, el orden de siempre");
+  assert.equal(nombres([gasto("E", "2026-12-18"), gasto("E", "2026-12-01"), gasto("C", "2026-12-02")]), "ECAB");
+  assert.equal(nombres([gasto("E", "2026-09-01"), gasto("E", "2027-01-01")]), "ABCD", "ni lo viejo ni lo futuro cuentan");
+  assert.equal(nombres([gasto("E", "2026-12-18", { section: "fijo" })]), "ABCD", "la misma palabra en otra sección es otra categoría");
 });
 
 if (failures.length) {

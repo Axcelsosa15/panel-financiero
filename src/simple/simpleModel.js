@@ -109,6 +109,28 @@ export function expenseCategories(state) {
 }
 
 /**
+ * Las categorías que más usas (últimos 60 días) para ofrecerlas de un toque.
+ * Si falta historial, completa con el orden de siempre.
+ */
+export function categoriasFrecuentes(state, opciones, cuantas = 4) {
+  const desde = parseIso(state?.today);
+  desde.setDate(desde.getDate() - 60);
+  const planIds = new Set((state?.months?.plan || []).map((month) => month.id));
+  const veces = new Map();
+  for (const row of state?.ledger || []) {
+    if (!planIds.has(row.month.id)) continue;
+    for (const txn of realTxns(row.transactions)) {
+      if (!txn.name || !txn.date || txn.date > state.today || parseIso(txn.date) < desde) continue;
+      const clave = `${txn.section}:${txn.name}`;
+      veces.set(clave, (veces.get(clave) || 0) + 1);
+    }
+  }
+  const usos = (opcion) => veces.get(`${opcion.group}:${opcion.name}`) || 0;
+  // sort es estable: a igual uso, manda el orden de la lista.
+  return [...opciones].sort((a, b) => usos(b) - usos(a)).slice(0, cuantas);
+}
+
+/**
  * Barras de Presupuesto: una por línea de gasto fijo o variable, con lo
  * gastado este mes. Las que no tienen límite quedan al final.
  */
