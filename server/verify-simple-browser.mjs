@@ -5,6 +5,7 @@ import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
+import { FLOWS, FULL_VIEWS } from "../src/simple/routes.js";
 
 const base = "http://127.0.0.1:4173/panel-financiero/#";
 const key = "panel-financiero-model-v1";
@@ -13,7 +14,7 @@ const month = raw.months[0];
 // Reloj fijo dentro del primer mes del modelo, para que el gasto rápido tenga mes.
 const today = `${month.year}-${String(month.month).padStart(2, "0")}-15`;
 const model = seedToModel(raw);
-const routes = [
+const existingRoutes = [
   ["/hoy", "Hoy"],
   ["/hoy/anotar", "Hoy"],
   ["/hoy/cierre", "Hoy"],
@@ -45,11 +46,18 @@ const routes = [
   ["/herramientas/guia", "Herramientas"],
   ["/mas", "Más"],
 ];
+// La migración de diseño debe abrir las 29 pestañas actuales y las vistas
+// completas, además de las rutas históricas de la prueba.
+const routes = [...new Map([
+  ...existingRoutes,
+  ...FLOWS.flatMap(flow => flow.tabs.map(tab => [tab.path, flow.label])),
+  ...FULL_VIEWS.map(view => [view.path, FLOWS.find(flow => flow.id === view.flow).label]),
+]).entries()];
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 await mkdir("qa-screenshots", { recursive: true });
 
-async function open(width, height) {
+async function open(width, height, fixtureModel = model) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: "reduce" });
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
@@ -57,7 +65,7 @@ async function open(width, height) {
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.addInitScript(({ key, model }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
-  }, { key, model });
+  }, { key, model: fixtureModel });
   return { context, page, errors };
 }
 
@@ -88,6 +96,14 @@ try {
   }
   await p.goto(`${base}/hoy`);
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+  const rail = p.getByRole("navigation", { name: "Flujos", exact: true });
+  assert.ok(await rail.isVisible(), "la navegación V3 es visible en escritorio");
+  assert.equal(await rail.locator("a").count(), FLOWS.length + 1, "se conservan todos los flujos y Más");
+  const railBox = await rail.boundingBox();
+  const mainBox = await p.locator(".s-main").boundingBox();
+  assert.ok(railBox.x <= 1 && railBox.width >= 200 && mainBox.x >= railBox.width - 1, "el rail no tapa el contenido");
+  await p.locator(".s-v3-paycheck a").waitFor();
+  assert.equal(await p.locator(".s-v3-paycheck .s-hero-number").count(), 0, "sin escenario no inventa dinero");
   await p.screenshot({ path: "qa-screenshots/40-simple-hoy.png", fullPage: true });
 
   // Buscador (arquitectura de información, cambio B): Ctrl+K abre y Enter lleva
@@ -349,7 +365,7 @@ try {
     });
     assert.equal(look.frame, "rgba(0, 0, 0, 0)", `${route}: sin marco blanco alrededor`);
     assert.equal(look.panel, "rgb(255, 255, 255)", `${route}: panel en tarjeta`);
-    assert.equal(look.radius, "16px", `${route}: tarjeta redondeada`);
+    assert.equal(look.radius, "24px", `${route}: tarjeta redondeada V3`);
     assert.ok(await p.getByRole("button", { name: "Personalizar layout" }).first().isVisible(), `${route}: los paneles se siguen moviendo`);
     await noOverflow(p, route);
     await p.screenshot({ path: `qa-screenshots/50-vieja-${name}.png`, fullPage: true });
@@ -528,6 +544,29 @@ try {
   await m.waitForFunction(() => window.location.hash === "#/patrimonio/mapa-financiero");
   assert.deepEqual(mobile.errors, []);
   await mobile.context.close();
+
+  // Prueba de la lectura de Cheque desde Hoy: solo usa los datos sintéticos
+  // de este contexto. No guarda ni reemplaza el escenario original.
+  const withScenario = structuredClone(model);
+  withScenario.accounts.push({ id: 101, name: "Banco QA", kind: "banco", openingBalance: 700, sortOrder: 1 });
+  withScenario.settings.paycheck = { net: 500, essentials: 100, weekly: 150, floor: 50, hourlyNet: 0 };
+  const peek = await open(1440, 900, withScenario);
+  await peek.page.goto(base + "/hoy");
+  const summary = peek.page.locator(".s-v3-paycheck");
+  await summary.locator(".s-hero-number").waitFor();
+  assert.match(await summary.locator(".s-hero-number").innerText(), /550\.00/, "700 - 100 - 50 = 550 en la muestra sin vencimientos");
+  const storedBefore = await peek.page.evaluate(k => localStorage.getItem(k), key);
+  await summary.getByRole("link", { name: "Ver el plan del cheque →" }).click();
+  const realPlan = peek.page.getByRole("region", { name: "Disponible hasta el cobro" });
+  await realPlan.waitFor();
+  assert.match(await realPlan.locator(".s-hero-number").innerText(), /550\.00/, "mismo motor en Cheque");
+  await peek.page.goto(base + "/hoy");
+  await summary.locator(".s-hero-number").waitFor();
+  assert.equal(await peek.page.evaluate(k => localStorage.getItem(k), key), storedBefore, "la lectura y navegación no alteran datos ni escenario");
+  await noOverflow(peek.page, "Hoy V3 con Cheque configurado");
+  await peek.page.screenshot({ path: "qa-screenshots/57-v3-cheque-hoy.png", fullPage: true });
+  assert.deepEqual(peek.errors, []);
+  await peek.context.close();
   console.log("Simple browser checks passed.");
 } finally {
   await browser.close();

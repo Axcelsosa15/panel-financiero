@@ -1,4 +1,6 @@
 import { useState } from "react";
+import PaycheckPeek from "./PaycheckPeek.jsx";
+import NavIcon from "../NavIcon";
 import { api, isClientStore } from "../api";
 import { backupReminder, readLastDownload } from "../backupHistory";
 import { isBlankHousehold } from "../clientStore";
@@ -132,6 +134,8 @@ function Resumen({ state, save }) {
         <Senales title="Necesita atención" signals={senales} here="#/hoy" solo="alertas" />
       ) : null}
 
+      {shown("cheque") ? <PaycheckPeek state={state} /> : null}
+
       {!shown("mes") ? null : summary.hasMonth && summary.budget <= 0 ? (
         <section className="s-card" aria-labelledby="s-left-title">
           <p className="s-eyebrow" id="s-left-title">Te queda este mes</p>
@@ -193,6 +197,12 @@ function Resumen({ state, save }) {
           </div>
         </section>
       )}
+
+      <nav className="s-v3-quick-actions" aria-label="Acciones rápidas de Hoy">
+        <a className="s-v3-quick-primary" href={hrefOf("/hoy/anotar")}><span aria-hidden="true">+</span><strong>Anotar movimiento</strong></a>
+        <a href={hrefOf("/plan/cheque")}><span aria-hidden="true"><NavIcon href="/cheque" fallback="" /></span><strong>Mi cheque</strong></a>
+        <a href={hrefOf("/plan/pasivos")}><span aria-hidden="true"><NavIcon href="/deudas" fallback="" /></span><strong>Ver deudas</strong></a>
+      </nav>
 
       {shown("movimientos") ? (
       <section className="s-card s-widget s-widget-movimientos" aria-labelledby="s-today-title">

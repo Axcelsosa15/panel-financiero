@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import LoadingSkeleton from "../LoadingSkeleton";
+import NavIcon from "../NavIcon";
 import DayClock, { DayNotice } from "../DayClock.jsx";
 import Cheque from "./Cheque";
 import DeudasEncabezado from "./DeudasEncabezado";
@@ -25,6 +26,7 @@ import { longDate } from "./simpleModel.js";
 import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import "./simple.css";
+import "./pfinance-v3.css";
 
 /** Deudas solo tiene una pestaña nativa: las otras dos envuelven páginas viejas. */
 function DeudasPage({ state, save }) {
@@ -46,6 +48,14 @@ const PAGES = { hoy: HoyPage, plan: Organizar, deudas: DeudasPage, metas: Futuro
  * las columnas lo pone simple.css; aquí solo sale qué flujos van.
  */
 const BOTTOM = FLOWS.map((flow) => flow.id).filter((id) => !IN_MAS.includes(id));
+
+// Mismos enlaces y memoria de pestañas del marco: solo cambia el icono.
+const FLOW_GLYPHS = { hoy: "/hoy", plan: "/presupuesto", deudas: "/deudas", metas: "/etapas", patrimonio: "/balance", herramientas: "/ajustes" };
+function FlowGlyph({ id }) {
+  if (id === "mas") return <svg className="s-flow-glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>;
+  return <span className="s-flow-glyph" aria-hidden="true"><NavIcon href={FLOW_GLYPHS[id]} fallback="" /></span>;
+}
+
 
 /**
  * Modo simple: 6 flujos (Hoy, Presupuesto, Deudas, Metas, Patrimonio,
@@ -224,17 +234,21 @@ export default function SimpleApp({
       <header className="s-top">
         <div className="s-top-inner">
           <a className="s-logo" href={hrefOf("/hoy")} aria-label="Inicio: Hoy">P.</a>
+          <span className="s-v3-brand-copy" aria-hidden="true"><strong>P. Finance</strong><small>Tu dinero, en orden</small></span>
           <nav className="s-flows s-flows-top" aria-label="Flujos">
+            <div className="s-v3-rail-brand" aria-hidden="true"><span className="s-v3-mark">P.</span><div><strong>P. Finance</strong><small>Control semanal</small></div></div>
+            <span className="s-v3-rail-caption" aria-hidden="true">Panel</span>
             {FLOWS.map((item) => (
               <a
                 key={item.id}
                 href={hrefOf(sessionTabs.pathFor(item, flow?.id || null))}
                 aria-current={flow?.id === item.id ? "page" : undefined}
               >
-                {item.label}
+                <FlowGlyph id={item.id} />
+                <span>{item.label}</span>
               </a>
             ))}
-            <a href={hrefOf("/mas")} aria-current={onMas ? "page" : undefined}>Más</a>
+            <a href={hrefOf("/mas")} aria-current={onMas ? "page" : undefined}><FlowGlyph id="mas" /><span>Más</span></a>
           </nav>
           {state ? (
             <DayClock today={state.today} switching={Boolean(day?.switching)} onMidnight={day?.check} variant="simple" />
@@ -359,11 +373,13 @@ export default function SimpleApp({
             aria-current={flow?.id === item.id ? "page" : undefined}
           >
             <span className="s-flow-dot" aria-hidden="true" />
+            <FlowGlyph id={item.id} />
             <span className="s-flow-label">{item.label}</span>
           </a>
         ))}
         <a href={hrefOf("/mas")} aria-current={onMas || IN_MAS.includes(flow?.id) ? "page" : undefined}>
           <span className="s-flow-dot" aria-hidden="true" />
+          <FlowGlyph id="mas" />
           <span className="s-flow-label">Más</span>
         </a>
         <button type="button" className="s-bottom-add" onClick={() => setSheetOpen(true)} disabled={!state} aria-label="Gasto rápido">
