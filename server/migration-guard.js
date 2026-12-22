@@ -29,23 +29,66 @@ export const APROBADA = "migracion-aprobada";
 export const DESTRUCTIVA_OK = "migracion-destructiva-ok";
 const NOMBRE = /^supabase\/migrations\/(\d{14})_[a-z0-9_]+\.sql$/;
 
-/** Quita comentarios SQL para no marcar un DROP que solo está en una nota. */
-function sinComentarios(sql) {
-  return sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
+/**
+ * Quita comentarios SQL y vacía el texto entre comillas simples, para no
+ * marcar un DROP que solo está en una nota o en un texto, y para que un `--`
+ * dentro de un texto no esconda la sentencia que sigue. El cuerpo entre
+ * $$ … $$ (funciones) se queda: es código que se ejecuta.
+ */
+export function soloCodigo(sql) {
+  let out = "";
+  let i = 0;
+  const n = sql.length;
+  while (i < n) {
+    const c = sql[i];
+    const next = sql[i + 1];
+    if (c === "-" && next === "-") {
+      while (i < n && sql[i] !== "\n") i += 1;
+      out += " ";
+    } else if (c === "/" && next === "*") {
+      const end = sql.indexOf("*/", i + 2);
+      i = end === -1 ? n : end + 2;
+      out += " ";
+    } else if (c === "'") {
+      i += 1;
+      while (i < n) {
+        if (sql[i] === "'" && sql[i + 1] === "'") { i += 2; continue; }
+        if (sql[i] === "'") { i += 1; break; }
+        i += 1;
+      }
+      out += "''";
+    } else if (c === "$") {
+      const tag = /^\$[a-zA-Z_]*\$/.exec(sql.slice(i));
+      if (tag) {
+        const end = sql.indexOf(tag[0], i + tag[0].length);
+        const stop = end === -1 ? n : end;
+        // El cuerpo se analiza como código, sin las marcas $$.
+        out += ` ${soloCodigo(sql.slice(i + tag[0].length, stop))} `;
+        i = end === -1 ? n : end + tag[0].length;
+      } else {
+        out += c;
+        i += 1;
+      }
+    } else {
+      out += c;
+      i += 1;
+    }
+  }
+  return out;
 }
 
 /** Sentencias que borran datos o estructura. Devuelve textos cortos. */
 export function sentenciasDestructivas(sql) {
   const found = [];
-  for (const raw of sinComentarios(sql).split(";")) {
+  for (const raw of soloCodigo(sql).split(";")) {
     const s = raw.replace(/\s+/g, " ").trim();
     if (!s) continue;
     const corto = s.length > 90 ? `${s.slice(0, 87)}…` : s;
     if (/\bdrop\s+(table|schema|materialized\s+view)\b/i.test(s)) found.push(corto);
-    else if (/\balter\s+table\b[\s\S]*\bdrop\s+(column\b|(?!constraint\b|policy\b|default\b|not\b|trigger\b|index\b)[a-z_"])/i.test(s)) found.push(corto);
+    else if (/\balter\s+table\b[\s\S]*\bdrop\s+(column\b|(?!constraint\b|policy\b|default\b|not\b|trigger\b|index\b|identity\b|expression\b)(?:"|[a-z_]))/i.test(s)) found.push(corto);
     else if (/\btruncate\b/i.test(s)) found.push(corto);
     else if (/\bdelete\s+from\b/i.test(s) && !/\bwhere\b/i.test(s)) found.push(corto);
-    else if (/\balter\s+table\b[\s\S]*\balter\s+(column\s+)?[a-z_"]+\s+(set\s+data\s+)?type\b/i.test(s)) found.push(corto);
+    else if (/\balter\s+table\b[\s\S]*\balter\s+(column\s+)?(?:"[^"]+"|[a-z_][a-z0-9_$]*)\s+(set\s+data\s+)?type\b/i.test(s)) found.push(corto);
   }
   return found;
 }
@@ -118,16 +161,21 @@ function main() {
   if (!base) throw new Error("Falta BASE_SHA");
   let etiquetas = [];
   try { etiquetas = JSON.parse(process.env.LABELS || "[]"); } catch { etiquetas = []; /* sin etiquetas legibles = sin aprobación */ }
-  const cambios = git(["diff", "--name-status", "-M", `${base}...${head}`])
-    .split("\n").filter(Boolean)
-    .map((line) => {
-      const [status, a, b] = line.split("\t");
-      const path = b || a;
-      const from = b ? a : "";
-      const contenido = status.startsWith("D") ? "" : git(["show", `${head}:${path}`]);
-      return { status: status[0], path, from, contenido };
-    });
-  const existentes = git(["ls-tree", "--name-only", `${base}`, DIR]).split("\n").filter(Boolean);
+  // -z: rutas tal cual, sin las comillas y escapes que git pone a «guía.md».
+  const campos = git(["diff", "--name-status", "-z", "-M", `${base}...${head}`]).split("\0");
+  const cambios = [];
+  for (let i = 0; i < campos.length;) {
+    const status = campos[i++];
+    if (!status) continue;
+    const renombre = /^[RC]/.test(status);
+    const from = renombre ? campos[i++] : "";
+    const path = campos[i++];
+    const toca = path.startsWith(DIR) || from.startsWith(DIR);
+    // Solo se lee el contenido de lo que está en supabase/migrations/.
+    const contenido = toca && !status.startsWith("D") ? git(["show", `${head}:${path}`]) : "";
+    cambios.push({ status: status[0], path, from, contenido });
+  }
+  const existentes = git(["ls-tree", "-z", "--name-only", `${base}`, DIR]).split("\0").filter(Boolean);
   const r = revisarMigraciones({ cambios, existentes, etiquetas });
   const md = resumenMarkdown(r);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
