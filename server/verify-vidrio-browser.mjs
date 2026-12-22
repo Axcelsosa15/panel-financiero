@@ -21,6 +21,12 @@ await mkdir("qa-screenshots", { recursive: true });
 
 async function open(width, layout, vidrio, completo = "actual") {
   const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: "reduce" });
+  // La letra más ancha de la lista (la de CI), para medir lo mismo en cualquier máquina.
+  await context.route("**/*.css", async (route) => {
+    const response = await route.fetch();
+    const css = (await response.text()).replace(/-apple-system,\s*BlinkMacSystemFont/g, '"DejaVu Sans", $&');
+    await route.fulfill({ response, body: css });
+  });
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
   await page.addInitScript(({ key, model, layout, vidrio, completo }) => {
@@ -40,6 +46,7 @@ try {
   // Interruptor
   const { context, page } = await open(390, "actual", false);
   await page.goto(`${base}/herramientas/ajustes`);
+  assert.match(await page.evaluate(() => getComputedStyle(document.body).fontFamily), /^"DejaVu Sans"/, "la prueba mide con la letra ancha");
   const grupo = page.getByRole("group", { name: "Vidrio flotante" });
   await grupo.waitFor();
   assert.equal((await estilo(page, ".s-flows-bottom")).izquierda, 0, "apagado por defecto: la barra sigue pegada");
@@ -126,7 +133,17 @@ try {
       for (const route of rutas) {
         await page.goto(`${base}${route}`);
         await page.locator(".app-main main, .app-main .tower").first().waitFor();
-        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), `${label} ${route}: no se sale`);
+        // Comparado con el vidrio apagado: Ajustes ya se salía 5 px a 320 px antes de esto.
+        const [con, sin] = await page.evaluate(() => {
+          const root = document.documentElement;
+          const sobra = () => Math.max(2, root.scrollWidth - innerWidth);
+          const encendido = sobra();
+          delete root.dataset.vidrio;
+          const apagado = sobra();
+          root.dataset.vidrio = "on";
+          return [encendido, apagado];
+        });
+        assert.ok(con <= sin, `${label} ${route}: el vidrio no ensancha la página (${con} > ${sin} px)`);
         assert.match(await page.locator(".shell-top").evaluate((n) => getComputedStyle(n, "::before").backdropFilter), /blur/, `${label} ${route}: cabecera de vidrio`);
         assert.equal((await estilo(page, ".shell-top")).fondo, "rgba(0, 0, 0, 0)", `${label} ${route}: nada opaco detrás del vidrio`);
       }

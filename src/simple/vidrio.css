@@ -126,7 +126,15 @@ html[data-vidrio] .simple .s-sheet {
   html[data-vidrio] .simple:not(.im-native) { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 360px) {
-  html[data-vidrio] .simple .s-flows-bottom { left: 4px; right: 4px; padding-inline: 3px; }
+  /* Medido con DejaVu Sans, la fuente más ancha de la lista: nada se corta a 320 px. */
+  html[data-vidrio] .simple .s-flows-bottom {
+    left: 4px;
+    right: 4px;
+    padding-inline: 3px;
+    grid-template-columns: minmax(0, 1fr) 84px 48px minmax(50px, 1.2fr) minmax(42px, 1fr) minmax(0, 1fr);
+  }
+  html[data-vidrio] .simple .s-flows-bottom a { font-size: 0.72rem; }
+  html[data-vidrio] .simple .s-flows-bottom .s-bottom-add { width: 46px; height: 46px; }
   html[data-vidrio] .simple .s-top .s-top-inner { margin: 0 4px; padding-left: 4px; }
   html[data-vidrio] .simple .s-top .s-v3-density { margin-right: 2px; }
 }
@@ -197,6 +205,8 @@ html[data-vidrio] :is(.cmd-dialog, .fab-sheet) {
   /* Patrimonial: su barra de abajo (.im-mobile-dock), mismos cinco accesos. */
   html[data-vidrio] .wrap.patrimonial { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
   html[data-vidrio] .wrap.patrimonial .im-mobile-dock {
+    /* Ancho según el nombre: «Movimientos» necesita más que «Hoy». */
+    grid-template-columns: repeat(5, auto);
     left: 10px;
     right: 10px;
     bottom: max(12px, calc(env(safe-area-inset-bottom) - 10px));
@@ -218,7 +228,6 @@ html[data-vidrio] :is(.cmd-dialog, .fab-sheet) {
     right: 4px;
     padding-inline: 3px;
     gap: 0;
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr);
   }
 }
 
