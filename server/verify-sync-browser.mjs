@@ -157,20 +157,23 @@ async function signOut(page) {
 }
 
 /**
- * Espera a que lo anotado se haya subido. Sin waitForFunction: con la CSP del build
- * (sin 'unsafe-eval') Playwright no puede evaluar su predicado en la página.
+ * Poll from Node: waitForFunction evaluates its predicate as a string inside
+ * the page, which can fail under the production CSP (no unsafe-eval).
+ * Keep real storage assertions and the same timeout without changing CSP.
  */
-async function waitForUploaded(page, timeout = 15000) {
+async function waitForPageState(page, predicate, arg, label, timeout = 30000) {
   const until = Date.now() + timeout;
   for (;;) {
-    const done = await page.evaluate(() => {
-      const meta = JSON.parse(localStorage.getItem("panel-financiero-model-v1.sync") || "{}");
-      return meta.dirty === false && meta.baseRev >= 2;
-    });
-    if (done) return;
-    if (Date.now() > until) throw new Error("No se subió lo anotado a tiempo");
-    await page.waitForTimeout(100);
+    if (await page.evaluate(predicate, arg)) return;
+    if (Date.now() >= until) throw new Error(label);
+    await new Promise(resolve => setTimeout(resolve, 100));
   }
+}
+async function waitForUploaded(page, timeout = 15000) {
+  await waitForPageState(page, () => {
+    const meta = JSON.parse(localStorage.getItem("panel-financiero-model-v1.sync") || "{}");
+    return meta.dirty === false && meta.baseRev >= 2;
+  }, undefined, "No se subió lo anotado a tiempo", timeout);
 }
 
 function localModel(page) {
@@ -209,7 +212,7 @@ async function verifyInstallmentConflict(){
     await e.getByLabel("Fecha prevista 1").fill(date(day));
     await e.getByLabel("Nota",{exact:true}).fill(label);
     await e.getByRole("button",{name:"Guardar solo este ciclo"}).click();
-    await p.waitForFunction(({day,key,cycle})=>JSON.parse(localStorage.getItem(key)).debts[0].plan.cycles?.[cycle]?.[0]?.date.endsWith(String(day)),{day,key,cycle});
+    await waitForPageState(p,({day,key,cycle})=>JSON.parse(localStorage.getItem(key)).debts[0].plan.cycles?.[cycle]?.[0]?.date.endsWith(String(day)),{day,key,cycle},"No se guardó la cuota individual en el dispositivo");
   }
   const remote=()=>rows.get(userId).model;
   const histories=()=>installmentHeads(remote().settings.installmentHistory,"deuda",1,cycle);
@@ -343,7 +346,7 @@ try {
   const accountId=rows.get(userId).model.accounts.find(a=>a.name==="Cuenta QA conflicto").id;
   await phone.page.goto(`${base}/mas`);
   await phone.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
-  await phone.page.waitForFunction(({id})=>JSON.parse(localStorage.getItem("panel-financiero-model-v1")).accounts.some(a=>a.id===id),{id:accountId});
+  await waitForPageState(phone.page,({id})=>JSON.parse(localStorage.getItem("panel-financiero-model-v1")).accounts.some(a=>a.id===id),{id:accountId},"La cuenta nueva no llegó al móvil");
   await phone.context.setOffline(true);
   await quickAdd(phone.page,"13.87",accountId);
   assert.ok(JSON.parse(await localModel(phone.page)).txns.some(t=>t.accountId===accountId&&Number(t.amount)===13.87));
@@ -474,7 +477,7 @@ try {
   // Otro equipo sin cambios propios adopta el hogar vacío, no lo resucita.
   await phone.page.goto(`${base}/mas`);
   await phone.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
-  await phone.page.waitForFunction(()=>JSON.parse(localStorage.getItem("panel-financiero-model-v1")).txns.length===0);
+  await waitForPageState(phone.page,()=>JSON.parse(localStorage.getItem("panel-financiero-model-v1")).txns.length===0,undefined,"El hogar vacío no llegó al móvil");
   assert.equal(rows.get(userId).model.txns.length,0);
   // Restore the exact pre-reset backup from the newly shared Guide entry.
   let restoreConfirmed=false;
