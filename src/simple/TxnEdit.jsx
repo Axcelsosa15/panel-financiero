@@ -4,6 +4,7 @@ import { accountBody } from "../txnCapture.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { api } from "../api";
 import { DateEdit, Edit } from "../ui";
+import BotonAccion from "../BotonAccion.jsx";
 import { anchorRecordId } from "../hashRoute.js";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
 import { hora12 } from "../format";
@@ -126,7 +127,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                 </label>
                 <div className="is-wide">
                   <TxnAccountField accounts={accounts} value={choice} onChange={setAccountDraft} disabled={savingAccount} />
-                  {accountDraft ? <button type="button" className="s-primary s-small" disabled={savingAccount || (choice.newAccount && !choice.newAccount.name.trim())} onClick={commitAccount}>{savingAccount ? "Guardando…" : "Guardar cuenta"}</button> : null}
+                  {accountDraft ? <BotonAccion className="s-primary s-small" ocupado={savingAccount} disabled={Boolean(choice.newAccount && !choice.newAccount.name.trim())} onClick={commitAccount}>Guardar cuenta</BotonAccion> : null}
                 </div>
                 <label className="is-wide"><span>Método</span><Edit label="Método de pago" value={txn.method} placeholder="ACH, débito…" onSave={(value) => patch({ method: value })} /></label>
                 <div className="s-txn-actions">
@@ -134,7 +135,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                   <button
                     type="button"
                     className="s-ghost is-danger"
-                    onClick={() => { setOpenId(null); save(() => api.deleteTxn(txn.id)); }}
+                    onClick={() => { if (!window.confirm(`¿Quitar «${title}» de ${money(txn.amount, cents(txn.amount))}?`)) return; setOpenId(null); save(() => api.deleteTxn(txn.id)).catch(() => {}); }}
                   >
                     Quitar
                   </button>

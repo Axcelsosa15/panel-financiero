@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import BotonAccion from "../BotonAccion.jsx";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import PagarButton from "../PagoDeuda";
 import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
@@ -92,9 +93,9 @@ export default function PagosFijos({ state, save }) {
                   {item.estado !== "pagado" ? (
                     <span className="s-pf-action">
                       {debt ? <PagarButton debt={debt} state={state} save={save} /> : item.tipo === "fijo" && item.falta > 0 ? (
-                        <button type="button" className="s-ghost s-pf-pay" disabled={busy != null} onClick={() => pagarFijo(item)} aria-label={`Marcar pagado ${item.nombre} por ${money(item.falta)}`}>
-                          {busy === item.key ? "Anotando…" : "Marcar pagado"}
-                        </button>
+                        <BotonAccion className="s-ghost s-pf-pay" ocupado={busy === item.key} textoOcupado="Anotando…" disabled={busy != null} onClick={() => pagarFijo(item)} aria-label={`Marcar pagado ${item.nombre} por ${money(item.falta)}`}>
+                          Marcar pagado
+                        </BotonAccion>
                       ) : null}
                     </span>
                   ) : null}

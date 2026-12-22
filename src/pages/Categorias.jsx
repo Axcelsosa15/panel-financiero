@@ -176,7 +176,7 @@ function Column({ group, title, state, save, usage }) {
                     aria-label={`Borrar ${category.name}`}
                     title={`Borrar ${category.name}`}
                     onClick={() => {
-                      if (used && !window.confirm(`«${category.name}» está ${usageText(use).toLowerCase()}. Si la borras, esos movimientos se quedan con el nombre, pero ya no podrás elegirlo al anotar. ¿Borrarla?`)) return;
+                      if (!window.confirm(used ? `«${category.name}» está ${usageText(use).toLowerCase()}. Si la borras, esos movimientos se quedan con el nombre, pero ya no podrás elegirlo al anotar. ¿Borrarla?` : `¿Borrar la categoría «${category.name}»? No la usa ningún movimiento.`)) return;
                       save(() => api.deleteCategory(category.id));
                     }}
                   >×</button>

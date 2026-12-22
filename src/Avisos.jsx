@@ -1,0 +1,97 @@
+import { useEffect, useRef, useState } from "react";
+
+const GUARDADO_MS = 5000;
+const DESHACER_MS = 12000;
+
+/**
+ * Cierra solo después de `ms`, salvo que el dedo, el ratón o el foco estén
+ * encima. Con ms = 0 no hay cuenta.
+ */
+function useCierreSolo(clave, ms, cerrar) {
+  const [quieto, setQuieto] = useState(false);
+  const ref = useRef(cerrar);
+  useEffect(() => { ref.current = cerrar; });
+  useEffect(() => { setQuieto(false); }, [clave]);
+  useEffect(() => {
+    if (!clave || !ms || quieto) return undefined;
+    const timer = setTimeout(() => ref.current?.(), ms);
+    return () => clearTimeout(timer);
+  }, [clave, ms, quieto]);
+  return {
+    onPointerEnter: () => setQuieto(true),
+    onPointerLeave: () => setQuieto(false),
+    onFocus: () => setQuieto(true),
+    onBlur: () => setQuieto(false),
+  };
+}
+
+/**
+ * Avisos de guardar, borrar y fallar, siempre a la vista. Antes vivían arriba de
+ * la página: al anotar un gasto con la página deslizada, «Guardado» y «Deshacer»
+ * salían 500 px fuera de la pantalla.
+ *
+ *  - Error: arriba, por encima de cualquier hoja, hasta que lo cierras.
+ *  - Guardado: abajo, se va solo.
+ *  - Deshacer: abajo; pasado un rato se encoge a un botón, pero sigue ahí
+ *    mientras se pueda deshacer.
+ */
+export default function Avisos({ error, onCloseError, saved = "", onCloseSaved, undo, onUndo, onDismissUndo, clasico = false }) {
+  const [corto, setCorto] = useState(false);
+  const [recuperado, setRecuperado] = useState("");
+  const claveUndo = undo ? `${undo.savedAt || ""}|${undo.count}|${undo.label}` : "";
+  useEffect(() => { setCorto(false); }, [claveUndo]);
+  // Una baja nueva ya dice lo suyo: «Recuperado» de la anterior sobra.
+  useEffect(() => { if (claveUndo) setRecuperado(""); }, [claveUndo]);
+
+  const listo = saved || recuperado;
+  const cerrarListo = () => { setRecuperado(""); if (saved) onCloseSaved?.(); };
+  const pausaListo = useCierreSolo(listo, GUARDADO_MS, cerrarListo);
+  const pausaUndo = useCierreSolo(corto ? "" : claveUndo, DESHACER_MS, () => setCorto(true));
+
+  const deshacer = async () => {
+    const texto = undo?.label;
+    if ((await onUndo?.()) && texto) setRecuperado(`Recuperaste ${texto}.`);
+  };
+
+  const boton = clasico ? "button" : "s-ghost s-small";
+  const discreto = clasico ? "ghost undo-bar-dismiss" : "s-link-btn";
+  const caja = clasico ? "undo-bar" : "s-undo";
+  return (
+    <>
+      <div className="avisos avisos-error">
+        {error ? (
+          <div className={`${clasico ? "error" : "s-alert"} aviso`} role="alert">
+            <span className="error-text">{error}</span>
+            <button type="button" className={clasico ? "error-dismiss" : "s-icon"} onClick={onCloseError} aria-label="Cerrar aviso">×</button>
+          </div>
+        ) : null}
+      </div>
+      <div className={`avisos avisos-abajo ${clasico ? "is-clasico" : "is-diario"}`}>
+        {listo ? (
+          <div className={`${clasico ? "aviso-listo" : "s-undo s-saved-note"} aviso`} role="status" key={listo} {...pausaListo}>
+            <span className="undo-bar-text">{listo}</span>
+            <button type="button" className={boton} onClick={cerrarListo}>Cerrar</button>
+          </div>
+        ) : null}
+        {undo && !corto ? (
+          <div className={`${caja} aviso`} role="status" key={claveUndo} {...pausaUndo}>
+            <span className="undo-bar-text">{undo.count === 1 ? "Se quitó" : "Se quitaron"} {undo.label}.</span>
+            <button type="button" className={boton} onClick={deshacer}>Deshacer</button>
+            {/* El atajo va fuera del botón: dentro ensuciaría su nombre accesible. */}
+            {clasico ? (
+              <span className="undo-bar-hint" aria-hidden="true">
+                <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">Z</kbd>
+              </span>
+            ) : null}
+            <button type="button" className={discreto} onClick={onDismissUndo}>Descartar</button>
+          </div>
+        ) : null}
+        {undo && corto ? (
+          <button type="button" className="aviso aviso-corto" onClick={() => setCorto(false)} aria-label={`Ver cómo deshacer: ${undo.count === 1 ? "se quitó" : "se quitaron"} ${undo.label}`}>
+            <span aria-hidden="true">↶</span> Deshacer…
+          </button>
+        ) : null}
+      </div>
+    </>
+  );
+}

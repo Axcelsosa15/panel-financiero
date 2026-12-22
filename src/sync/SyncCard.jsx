@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { forgetConfig, getConfig, resolveFirstLink, saveConfig, signIn, signOut, signUp, syncNow } from "./cloud.js";
 import useSyncStatus, { syncLabel } from "./useSyncStatus.js";
+import BotonAccion, { useHecho } from "../BotonAccion.jsx";
 import ForgetDeviceCopies from "./ForgetDeviceCopies.jsx";
 import CloudVersions from "./CloudVersions.jsx";
 import { amPm } from "../format.js";
@@ -23,6 +24,7 @@ export default function SyncCard() {
   const config = getConfig();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [sincronizado, marcarSincronizado] = useHecho();
   const [url, setUrl] = useState("");
   const [key, setKey] = useState("");
   const [email, setEmail] = useState("");
@@ -59,7 +61,7 @@ export default function SyncCard() {
           <span>Clave anon (publishable)</span>
           <input value={key} onChange={(event) => setKey(event.target.value)} autoComplete="off" required />
         </label>
-        <button className="s-primary" type="submit" disabled={busy}>Conectar proyecto</button>
+        <BotonAccion className="s-primary" type="submit" ocupado={busy} textoOcupado="Conectando…">Conectar proyecto</BotonAccion>
       </form>
     );
   } else if (status.state === "signed-out") {
@@ -81,7 +83,7 @@ export default function SyncCard() {
           <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" minLength={6} required />
         </label>
         <div className="s-actions-inline">
-          <button className="s-primary" type="submit" disabled={busy}>Entrar</button>
+          <BotonAccion className="s-primary" type="submit" ocupado={busy} textoOcupado="Entrando…">Entrar</BotonAccion>
           <button className="s-ghost" type="button" disabled={busy || !email || password.length < 6} onClick={() => run(() => signUp(email, password))}>Crear cuenta</button>
         </div>
         {!config.baked && <button className="s-link-btn" type="button" onClick={() => forgetConfig()}>Cambiar proyecto</button>}
@@ -112,7 +114,8 @@ export default function SyncCard() {
         </p>
         {status.message && <p className="s-muted">{status.message}</p>}
         <div className="s-actions-inline">
-          <button className="s-ghost s-small" type="button" disabled={busy || status.state === "syncing"} onClick={() => run(() => syncNow())}>Sincronizar ahora</button>
+          <BotonAccion className="s-ghost s-small" ocupado={busy || status.state === "syncing"} textoOcupado="Sincronizando…" hecho={sincronizado && status.state === "ok"} textoHecho="Sincronizado"
+            onClick={() => run(async () => { await syncNow(); marcarSincronizado(); })}>Sincronizar ahora</BotonAccion>
           <button className="s-link-btn" type="button" disabled={busy} onClick={() => run(() => signOut())}>Cerrar sesión</button>
         </div>
         <CloudVersions/>

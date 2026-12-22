@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import BotonAccion from "../BotonAccion.jsx";
 import { RETO_DIAS } from "../../server/retosSettings.js";
 import { hrefOf } from "./routes.js";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
@@ -174,7 +175,7 @@ export default function Retos({ state, save }) {
             </>
           ) : null}
           <div className="s-actions">
-            <button type="submit" className="s-primary" disabled={busy || !canStart}>Empezar reto</button>
+            <BotonAccion type="submit" className="s-primary" ocupado={busy} textoOcupado="Empezando…" disabled={!canStart}>Empezar reto</BotonAccion>
           </div>
         </form>
       </section>

@@ -162,7 +162,7 @@ function Lines({ group, lines, week, state, save }) {
                   {statusText(line.status)}
                 </td>
                 <td className="s-budget-remove">
-                  <button className="s-ghost" type="button" aria-label={`Quitar ${line.name}`} onClick={() => save(() => api.deleteBudget(line.id)).catch(() => {})}>Quitar</button>
+                  <button className="s-ghost" type="button" aria-label={`Quitar ${line.name}`} onClick={() => { if (window.confirm(`¿Quitar «${line.name || "línea sin nombre"}» del presupuesto? Los movimientos que ya anotaste no se borran.`)) save(() => api.deleteBudget(line.id)).catch(() => {}); }}>Quitar</button>
                 </td>
               </tr>
             ))}

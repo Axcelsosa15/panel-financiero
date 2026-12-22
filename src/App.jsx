@@ -54,6 +54,7 @@ import PropFirms from "./pages/PropFirms";
 import Equity from "./pages/Equity";
 import Balance from "./pages/Balance";
 import Etapas from "./pages/Etapas";
+import Avisos from "./Avisos.jsx";
 import SimpleApp from "./simple/SimpleApp";
 import { isSimpleRoute, renamedPath, simpleRoute } from "./simple/routes.js";
 import { sessionTrail } from "./simple/navMemory.js";
@@ -369,9 +370,8 @@ export default function App() {
   /** Lo que pinta la barra de deshacer, o null si no hay nada que deshacer. */
   const undoInfo = state?.undo || null;
 
-  const runUndo = useCallback(() => {
-    save(() => api.undo()).catch(() => {});
-  }, [save]);
+  /** Dice si se pudo, para que el aviso confirme lo recuperado. */
+  const runUndo = useCallback(() => save(() => api.undo()).then(() => true, () => false), [save]);
 
   const dismissUndo = useCallback(() => {
     save(() => api.clearUndo()).catch(() => {});
@@ -593,14 +593,7 @@ export default function App() {
         />
 
         <div className="app-main" aria-busy={state || loadError ? undefined : "true"}>
-          {error ? (
-            <div className="error" role="alert">
-              <span className="error-text">{error}</span>
-              <button type="button" className="error-dismiss" onClick={() => setError("")} aria-label="Cerrar aviso">
-                ✕
-              </button>
-            </div>
-          ) : null}
+          <Avisos clasico error={error} onCloseError={() => setError("")} undo={undoInfo} onUndo={runUndo} onDismissUndo={dismissUndo} />
           <DayNotice day={day.notice} onDismiss={day.dismiss} variant="classic" waiting={Boolean(day.waiting)} />
           {!state && loadError ? (
             <div className="load-failure" role="alert">
@@ -612,23 +605,6 @@ export default function App() {
               </p>
               <button type="button" className="button" onClick={loadInitial}>
                 Reintentar
-              </button>
-            </div>
-          ) : null}
-          {undoInfo ? (
-            <div className="undo-bar" role="status">
-              <span className="undo-bar-text">
-                {undoInfo.count === 1 ? "Se quitó" : "Se quitaron"} {undoInfo.label}.
-              </span>
-              <button type="button" className="button" onClick={runUndo}>Deshacer</button>
-              {/* El atajo va fuera del botón: dentro ensuciaría su nombre
-                  accesible («Deshacer ⌘/CtrlZ»). aria-hidden porque es una
-                  pista visual, y oculto en pantallas sin teclado. */}
-              <span className="undo-bar-hint" aria-hidden="true">
-                <kbd className="kbd">⌘</kbd>/<kbd className="kbd">Ctrl</kbd><kbd className="kbd">Z</kbd>
-              </span>
-              <button type="button" className="ghost undo-bar-dismiss" onClick={dismissUndo}>
-                Descartar
               </button>
             </div>
           ) : null}
