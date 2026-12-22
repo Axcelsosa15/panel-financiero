@@ -34,6 +34,17 @@ function clearLegacy() {
   }
 }
 
+/** Huella de los datos que cambian el saldo y la fecha sugeridos. */
+export function stateSyncKey(state) {
+  return [
+    state.today,
+    (state.accounts.rows || []).map((a) => `${a.id}:${a.balance}`).join(","),
+    (state.debts.rows || []).map((d) => `${d.id}:${d.currentBalance}:${d.nextDue}:${d.minPayment}`).join(","),
+    (state.budget?.fijo?.lines || []).map((l) => `${l.id}:${l.monthlyAmount}:${l.nextDue}:${l.dueDay}`).join(","),
+    (state.ledger || []).map((m) => `${m.month?.id}:${(m.transactions || []).length}`).join(","),
+  ].join("|");
+}
+
 /** Campos guardados, como texto para los inputs. Solo los que tienen valor. */
 export function savedScenario(state) {
   const stored = state?.settings?.paycheck;

@@ -4,7 +4,7 @@ import { Audit, Emergency } from "../FinancialHealth";
 import DebtComparison from "../DebtComparison";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
-import { savedScenario, useSharedScenario } from "../paycheckScenario";
+import { savedScenario, stateSyncKey, useSharedScenario } from "../paycheckScenario";
 import { toSimpleHref } from "./links.js";
 import Senales from "./Senales";
 import { senalesCheque } from "./senales.js";
@@ -48,17 +48,6 @@ const GROUPS = [
 ];
 
 const usd = (value) => money(value, { digits: 2 });
-
-/** Huella de los datos que cambian el saldo y la fecha sugeridos. */
-function stateSyncKey(state) {
-  return [
-    state.today,
-    (state.accounts.rows || []).map((a) => `${a.id}:${a.balance}`).join(","),
-    (state.debts.rows || []).map((d) => `${d.id}:${d.currentBalance}:${d.nextDue}:${d.minPayment}`).join(","),
-    (state.budget?.fijo?.lines || []).map((l) => `${l.id}:${l.monthlyAmount}:${l.nextDue}:${l.dueDay}`).join(","),
-    (state.ledger || []).map((m) => `${m.month?.id}:${(m.transactions || []).length}`).join(","),
-  ].join("|");
-}
 
 export default function Cheque({ state, save }) {
   const [input, setInput] = useState(() => ({ ...paycheckDefaults(state), ...savedScenario(state) }));
