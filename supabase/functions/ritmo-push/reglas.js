@@ -5,14 +5,18 @@
  * prioridades) está en docs/notificaciones-ritmo.md.
  */
 
-export const PRIORIDAD = ["mes-exceso", "umbral-100", "umbral-80", "manana-baja", "manana"];
+export const PRIORIDAD = ["mes-exceso", "deuda-vence", "umbral-100", "gasto-grande", "umbral-80", "meta-cerca", "manana-baja", "racha-7", "manana"];
 
 export const REGLAS_DEFECTO = {
   manana: true,
   "umbral-80": true,
   "umbral-100": true,
-  "manana-baja": false,
+  "manana-baja": true,
   "mes-exceso": true,
+  "gasto-grande": true,
+  "meta-cerca": true,
+  "deuda-vence": true,
+  "racha-7": true,
 };
 
 export function dinero(n) {
@@ -59,7 +63,44 @@ export function reglasQueCruzan(antes, ahora) {
       body: `Llevas el ${pctAhora}% de tu día. Te quedan ${dinero(ahora.hoy.queda ?? 0)} para cerrar dentro de presupuesto.`,
     });
   }
+  // Fase 2: cruces sobre los campos aditivos del snapshot v2. Si el campo
+  // no viene (snapshot v1 o dato ausente), la regla simplemente no dispara.
+  const gastoAntes = antes.gastoGrandeHoy?.pctDia ?? 0;
+  const gastoAhora = ahora.gastoGrandeHoy?.pctDia ?? 0;
+  if (gastoAntes < 80 && gastoAhora >= 80) {
+    reglas.push({
+      regla: "gasto-grande",
+      body: `Un gasto de ${dinero(ahora.gastoGrandeHoy.monto)} se llevó el ${gastoAhora}% de tu día. Te quedan ${dinero(ahora.hoy.queda ?? 0)} hoy.`,
+    });
+  }
+  const metaAntes = antes.meta?.pct ?? 0;
+  const metaAhora = ahora.meta?.pct ?? 0;
+  if (ahora.meta && metaAntes < 90 && metaAhora >= 90 && metaAhora < 100) {
+    reglas.push({
+      regla: "meta-cerca",
+      body: `${ahora.meta.nombre} va al ${metaAhora}%. Faltan ${dinero(ahora.meta.falta)} para cumplirla.`,
+    });
+  }
+  if ((antes.rachaDias ?? 0) < 7 && (ahora.rachaDias ?? 0) >= 7) {
+    reglas.push({
+      regla: "racha-7",
+      body: `${ahora.rachaDias} días seguidos dentro de tu ritmo. Sigue así.`,
+    });
+  }
   return reglas;
+}
+
+/** Deuda que vence en exactamente 3 días (reloj de las 8 AM). */
+export function reglaDeudaVence(snapshot, fechaLocal) {
+  const deuda = snapshot?.deudaProxima;
+  if (!deuda?.fecha || !fechaLocal) return null;
+  const dias = Math.round((Date.parse(deuda.fecha) - Date.parse(fechaLocal)) / 86400000);
+  if (dias !== 3) return null;
+  const minimo = deuda.minimo != null ? ` Mínimo ${dinero(deuda.minimo)}.` : "";
+  return {
+    regla: "deuda-vence",
+    body: `${deuda.nombre} vence en 3 días (${deuda.fecha}).${minimo}`,
+  };
 }
 
 /** Resumen de las 8:00 AM, si hay presupuesto y el snapshot es de hoy. */
@@ -135,4 +176,64 @@ export function ordenarPorPrioridad(candidatas, cupoRestante) {
 export function reglaEncendida(reglas, regla) {
   if (reglas && typeof reglas === "object" && regla in reglas) return Boolean(reglas[regla]);
   return Boolean(REGLAS_DEFECTO[regla]);
+}
+
+/**
+ * Valida los tres secretos VAPID sin enseñar ningún valor: dice cuáles
+ * faltan o cuál está mal formado, para que el panel lo explique en vez de
+ * un 500 opaco. Limpia espacios y comillas de un pegado descuidado.
+ * Devuelve { ok: true, publica, privada, subject } ya limpios, o
+ * { ok: false, error: "faltan-secretos-vapid", faltan: [...] }, o
+ * { ok: false, error: "vapid-invalido", detalle: "subject" |
+ *   "clave-publica" | "clave-privada" }.
+ */
+export function validarConfigVapid({ publica, privada, subject } = {}) {
+  const limpiar = (valor) => {
+    if (typeof valor !== "string") return "";
+    const texto = valor.trim();
+    const entreComillas =
+      texto.length >= 2 &&
+      ((texto.startsWith('"') && texto.endsWith('"')) ||
+        (texto.startsWith("'") && texto.endsWith("'")));
+    return entreComillas ? texto.slice(1, -1).trim() : texto;
+  };
+  const limpios = {
+    VAPID_PUBLIC_KEY: limpiar(publica),
+    VAPID_PRIVATE_KEY: limpiar(privada),
+    VAPID_SUBJECT: limpiar(subject),
+  };
+  const faltan = Object.entries(limpios)
+    .filter(([, valor]) => !valor)
+    .map(([nombre]) => nombre);
+  if (faltan.length) return { ok: false, error: "faltan-secretos-vapid", faltan };
+
+  const bytesBase64Url = (texto) => {
+    if (!/^[A-Za-z0-9_-]+={0,2}$/.test(texto)) return null;
+    try {
+      const base64 = texto.replace(/-/g, "+").replace(/_/g, "/");
+      const binario = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
+      return Uint8Array.from(binario, (c) => c.charCodeAt(0));
+    } catch {
+      return null;
+    }
+  };
+  const publicaBytes = bytesBase64Url(limpios.VAPID_PUBLIC_KEY);
+  if (!publicaBytes || publicaBytes.length !== 65 || publicaBytes[0] !== 0x04) {
+    return { ok: false, error: "vapid-invalido", detalle: "clave-publica" };
+  }
+  const privadaBytes = bytesBase64Url(limpios.VAPID_PRIVATE_KEY);
+  if (!privadaBytes || privadaBytes.length !== 32) {
+    return { ok: false, error: "vapid-invalido", detalle: "clave-privada" };
+  }
+  const asunto = limpios.VAPID_SUBJECT;
+  const subjectValido =
+    /^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(asunto) || /^https:\/\/[^\s]+$/.test(asunto);
+  if (!subjectValido) return { ok: false, error: "vapid-invalido", detalle: "subject" };
+
+  return {
+    ok: true,
+    publica: limpios.VAPID_PUBLIC_KEY,
+    privada: limpios.VAPID_PRIVATE_KEY,
+    subject: asunto,
+  };
 }

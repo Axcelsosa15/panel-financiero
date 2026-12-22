@@ -21,7 +21,7 @@ export default function Etapas({ state }) {
   return (
     <main className="tower etapas-tower">
       <header className="tower-head">
-        <div><p className="tower-eyebrow">Patrimonio</p><h1>Plan financiero</h1></div>
+        <div><p className="tower-eyebrow">Metas</p><h1>Plan financiero</h1></div>
         <p className="sub tower-brief">Revisión semanal · viernes a jueves</p>
       </header>
       <PanelWorkspace page="etapas" title="Distribución de paneles">

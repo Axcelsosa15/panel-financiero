@@ -14,7 +14,7 @@ import { applyDuplicateReview, invalidateDeletedReviews } from "../server/reconc
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos, leerRetos } from "../server/retosSettings.js";
-import { normalizeTopes, leerTopes } from "../server/topesSettings.js";
+import { normalizeTopes, leerTopes, renameTopes } from "../server/topesSettings.js";
 import { leerMood, optionalMood } from "../server/txnMood.js";
 import {
   nextIdAbove,
@@ -362,6 +362,11 @@ function statePayload(model, extra = {}) {
 
 function renameUses(model, oldName, newName, { section = null } = {}) {
   if (!oldName || oldName === newName) return;
+  if (model.settings && "topes" in model.settings) {
+    const topes = renameTopes(leerTopes(model.settings.topes), oldName, newName, section);
+    if (topes) model.settings.topes = topes;
+    else delete model.settings.topes;
+  }
   if (section) {
     for (const txn of model.txns) {
       if (txn.section === section && txn.name === oldName) txn.name = newName;

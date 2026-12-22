@@ -1,5 +1,5 @@
 /**
- * Snapshot de ritmo (contrato v1): el objeto pequeño que consumen el widget
+ * Snapshot de ritmo (contrato v2, aditivo sobre v1): el objeto pequeño que consumen el widget
  * de Scriptable, la notificación inteligente y, más adelante, el widget y
  * la Live Activity nativos. Nadie recalcula dinero fuera del panel: el panel
  * es la única fuente de verdad.
@@ -52,10 +52,16 @@ export function ritmoSnapshot(input) {
   const restante = cents(budget - gastadoMes);
 
   const base = {
-    version: 1,
+    version: 2,
     fecha: String(input?.fecha || ""),
     actualizadoEn: String(input?.actualizadoEn || ""),
     moneda: "USD",
+    // Fase 2 (aditivo): widgets de meta/bloqueo y reglas nuevas. Null si el
+    // dato no existe en el panel; nunca se inventa.
+    meta: input?.meta ?? null,
+    deudaProxima: input?.deudaProxima ?? null,
+    gastoGrandeHoy: input?.gastoGrandeHoy ?? null,
+    rachaDias: input?.rachaDias ?? null,
   };
 
   if (budget <= 0 || dias < 1) {
@@ -95,6 +101,84 @@ export function ritmoSnapshot(input) {
   };
 }
 
+
+function isoValida(v){return typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:null;}
+function diasEntre(a,b){if(!isoValida(a)||!isoValida(b))return null;const [y1,m1,d1]=a.split("-").map(Number);const [y2,m2,d2]=b.split("-").map(Number);return Math.round((Date.UTC(y2,m2-1,d2)-Date.UTC(y1,m1-1,d1))/86400000);}
+
+/** Meta principal: la incompleta más cerca de cumplirse (mayor %). */
+export function metaPrincipal(state){
+  const rows=(state?.investments?.goals?.rows||[]).filter(r=>r&&typeof r==="object");
+  const metas=rows.map(r=>{
+    const objetivo=num(r.targetAmount), actual=num(r.scopeValue);
+    const pctRaw=r.progressPct!=null?num(r.progressPct):(objetivo>0?actual/objetivo:null);
+    if(!(objetivo>0)||pctRaw==null)return null;
+    const pct=Math.min(100,Math.max(0,Math.round(pctRaw*100)));
+    return {nombre:String(r.name||"Meta"),actual:cents(actual),objetivo:cents(objetivo),pct,falta:cents(Math.max(0,objetivo-actual)),fecha:isoValida(r.targetDate)};
+  }).filter(Boolean).filter(m=>m.pct<100);
+  metas.sort((a,b)=>b.pct-a.pct||String(a.fecha||"9999").localeCompare(String(b.fecha||"9999")));
+  return metas[0]??null;
+}
+
+/** Deuda con saldo cuyo vencimiento viene primero (hoy o futuro). */
+export function deudaProxima(state){
+  const hoy=isoValida(state?.today); if(!hoy)return null;
+  const rows=(state?.debts?.rows||[]).filter(r=>r&&num(r.currentBalance)>0&&isoValida(r.nextDue)&&r.nextDue>=hoy);
+  rows.sort((a,b)=>a.nextDue.localeCompare(b.nextDue));
+  const d=rows[0]; if(!d)return null;
+  return {nombre:String(d.name||"Deuda"),fecha:d.nextDue,dias:diasEntre(hoy,d.nextDue),minimo:d.minPayment==null?null:cents(d.minPayment),balance:cents(d.currentBalance)};
+}
+
+function salidasPorDia(state){
+  const porDia=new Map();
+  for(const mes of state?.ledger||[]){
+    if(mes?.month?.kind!=="plan")continue;
+    for(const t of mes.transactions||[]){
+      if(!t||t.transferGroupId!=null||t.section==="ingreso"||t.amount==null||!isoValida(t.date))continue;
+      porDia.set(t.date,(porDia.get(t.date)||0)+num(t.amount));
+    }
+  }
+  return porDia;
+}
+
+/** Gasto individual mayor de hoy y qué % del día se llevó. */
+export function gastoGrandeHoy(state,presupuestoDia){
+  const hoy=isoValida(state?.today); if(!hoy)return null;
+  let mayor=0;
+  for(const mes of state?.ledger||[]){
+    if(mes?.month?.kind!=="plan")continue;
+    for(const t of mes.transactions||[]){
+      if(!t||t.transferGroupId!=null||t.section==="ingreso"||t.amount==null||t.date!==hoy)continue;
+      mayor=Math.max(mayor,num(t.amount));
+    }
+  }
+  if(!(mayor>0))return null;
+  return {monto:cents(mayor),pctDia:presupuestoDia>0?Math.round((mayor/presupuestoDia)*100):null};
+}
+
+/**
+ * Racha: días seguidos hasta hoy con salidas <= ritmo diario promedio del
+ * mes (presupuesto mensual / días del mes). Hoy cuenta si va dentro; si hoy
+ * ya se pasó, la racha es la que terminó ayer. Sin presupuesto: null.
+ */
+export function rachaDias(state){
+  const hoy=isoValida(state?.today); const budget=num(state?.budgetTotal);
+  if(!hoy||!(budget>0))return null;
+  const [y,m]=hoy.split("-").map(Number);
+  const ritmoDia=budget/new Date(y,m,0).getDate();
+  const porDia=salidasPorDia(state);
+  let racha=0; const cursor=new Date(Date.UTC(y,m-1,Number(hoy.slice(8,10))));
+  // Si hoy ya se pasó, empieza ayer; si no, hoy suma.
+  if((porDia.get(hoy)||0)>ritmoDia)cursor.setUTCDate(cursor.getUTCDate()-1);
+  for(let i=0;i<366;i++){
+    const iso=cursor.toISOString().slice(0,10);
+    // Antes del primer movimiento registrado no se inventa racha.
+    if(porDia.size&&iso<[...porDia.keys()].sort()[0])break;
+    if((porDia.get(iso)||0)>ritmoDia)break;
+    racha++; cursor.setUTCDate(cursor.getUTCDate()-1);
+  }
+  return racha;
+}
+
 /**
  * El snapshot desde el estado completo del panel. Usa el mes EN CURSO (el de
  * hoy), no el mes activo que la persona esté mirando: el widget habla de hoy
@@ -112,14 +196,19 @@ export function ritmoSnapshotDeEstado(state, ahora = new Date()) {
   );
   const gastadoMes = ledger ? SPENDING.reduce((total, key) => total + num(ledger[key]), 0) : 0;
   const gastadoHoy = resumenMovimientosHoy(todayTxns(state)).salio;
-  return ritmoSnapshot({
+  const snap=ritmoSnapshot({
     budgetTotal: state?.budgetTotal,
     gastadoMes,
     gastadoHoy,
     diasRestantes,
     fecha,
     actualizadoEn: ahora.toISOString(),
+    meta: metaPrincipal(state),
+    deudaProxima: deudaProxima(state),
+    rachaDias: rachaDias(state),
   });
+  snap.gastoGrandeHoy=gastoGrandeHoy(state,snap.hoy.presupuesto);
+  return snap;
 }
 
 /**

@@ -67,3 +67,16 @@ export function layoutIsDefault(prefs) {
   return (prefs?.workspaceWidth || DEFAULT_LAYOUT.workspaceWidth) === DEFAULT_LAYOUT.workspaceWidth
     && Number(prefs?.navWidth || DEFAULT_LAYOUT.navWidth) === DEFAULT_LAYOUT.navWidth;
 }
+
+export const RESET_PHRASE = "BORRAR TODO";
+
+/** No iniciar un reemplazo si la nube aún no confirmó qué hogar está activo. */
+export function resetBlocker({ supported, configured, status, online = true, phrase = "", busy = false }) {
+  if (!supported) return "El reinicio está disponible en la versión de navegador.";
+  if (busy) return "Operación en curso.";
+  if ((configured || status?.email) && (!online || status?.state !== "ok")) {
+    return "Primero conecta y sincroniza tu cuenta. No borraremos un hogar sin confirmar.";
+  }
+  if (phrase.trim() !== RESET_PHRASE) return "Escribe BORRAR TODO para confirmar.";
+  return "";
+}

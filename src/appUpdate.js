@@ -24,6 +24,22 @@ export const UPDATE_EXPECTED_KEY = "panel-financiero-update-expected";
 export const AUTO_UPDATE_TRIED_KEY = "panel-financiero-auto-update-tried";
 
 /**
+ * La huella intentada, si el intento fue hace poco. En la PWA instalada la
+ * sesión puede vivir días: sin caducidad, un intento que siguió en la
+ * versión vieja bloqueaba la actualización automática para siempre.
+ * Formato guardado: "<huella>@<ms>"; valores viejos sin fecha cuentan como
+ * intento reciente una sola vez y luego caducan al reescribirse.
+ */
+export function triedFingerprint(value, now = Date.now(), maxAgeMs = 30 * 60 * 1000) {
+  if (!value) return null;
+  const at = value.lastIndexOf("@");
+  if (at < 0) return value;
+  const when = Number(value.slice(at + 1));
+  if (!Number.isFinite(when) || now - when > maxAgeMs) return null;
+  return value.slice(0, at);
+}
+
+/**
  * Qué hacer cuando la revisión automática encuentra otra versión publicada.
  * Recargar solo si no hay nada a medio escribir ni una subida en curso; con
  * un borrador abierto se ofrece el botón y la persona decide. Si ya se

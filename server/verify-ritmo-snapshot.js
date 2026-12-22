@@ -41,7 +41,8 @@ const base = {
 
 check("ejemplo del contrato: quedan $606.85 y 12 días", () => {
   const s = ritmoSnapshot(base);
-  assert.equal(s.version, 1);
+  assert.equal(s.version, 2);
+  assert.equal(s.meta, null); assert.equal(s.deudaProxima, null);
   assert.deepEqual(s.mes, { presupuesto: 2000, gastado: 1393.15, restante: 606.85, diasRestantes: 12 });
   assert.equal(s.hoy.queda, 50.57);
   assert.equal(s.hoy.presupuesto, 81.07);
@@ -141,6 +142,34 @@ check("la publicación degrada en silencio y la migración es aditiva", () => {
   assert.match(sql, /create table if not exists public\.ritmo_snapshot/);
   assert.match(sql, /enable row level security/);
   assert.doesNotMatch(sql, /drop table|delete from|alter table public\.panel_state/);
+});
+
+
+check("fase 2: meta, deuda próxima, gasto grande y racha desde el estado", () => {
+  const txns=[];
+  for(let d=14;d<=20;d++)txns.push({id:d,date:`2026-12-${d}`,section:"variable",amount:d===20?45:10,transferGroupId:null});
+  const state={today:"2026-12-20",budgetTotal:3100,
+    ledger:[{month:{kind:"plan",year:2026,month:12},fijo:0,variable:105,ahorro:0,deuda:0,transactions:txns}],
+    investments:{goals:{rows:[
+      {name:"Viaje",targetAmount:1000,scopeValue:400,progressPct:0.4,targetDate:"2027-03-01"},
+      {name:"Fondo de emergencia",targetAmount:1000,scopeValue:920,progressPct:0.92,targetDate:null},
+      {name:"Cumplida",targetAmount:100,scopeValue:100,progressPct:1}]}},
+    debts:{rows:[
+      {name:"Tarjeta",currentBalance:500,minPayment:35,nextDue:"2026-12-23"},
+      {name:"Auto",currentBalance:9000,minPayment:300,nextDue:"2027-01-05"},
+      {name:"Pagada",currentBalance:0,minPayment:10,nextDue:"2026-12-21"}]}};
+  const s=ritmoSnapshotDeEstado(state,new Date("2026-12-20T15:00:00Z"));
+  assert.equal(s.meta.nombre,"Fondo de emergencia"); assert.equal(s.meta.pct,92); assert.equal(s.meta.falta,80);
+  assert.equal(s.deudaProxima.nombre,"Tarjeta"); assert.equal(s.deudaProxima.dias,3); assert.equal(s.deudaProxima.minimo,35);
+  assert.equal(s.gastoGrandeHoy.monto,45); assert.ok(s.gastoGrandeHoy.pctDia>0);
+  // Ritmo promedio $100/día; 7 días registrados dentro (14-20 dic).
+  assert.equal(s.rachaDias,7);
+});
+
+check("fase 2: sin datos, extras en null y racha no se inventa", () => {
+  const s=ritmoSnapshotDeEstado({today:"2026-12-20",budgetTotal:0,ledger:[]},new Date());
+  assert.equal(s.meta,null); assert.equal(s.deudaProxima,null);
+  assert.equal(s.gastoGrandeHoy,null); assert.equal(s.rachaDias,null);
 });
 
 console.log(checks.join("\n"));

@@ -19,11 +19,20 @@ import {
   horaYFechaEnZona,
   ordenarPorPrioridad,
   reglaCierre,
+  reglaDeudaVence,
   reglaEncendida,
   reglaManana,
   reglaMesExcesoPendiente,
   reglasQueCruzan,
+  validarConfigVapid,
 } from "../supabase/functions/ritmo-push/reglas.js";
+import {
+  codificarLlavesVapid,
+  ejecutarYRefrescarEnSegundoPlano,
+  enviarPrueba,
+  extraerMotivoFuncion,
+  generarLlavesVapid,
+} from "../src/pushClient.js";
 
 const checks = [];
 function check(name, fn) {
@@ -90,6 +99,25 @@ check("mes-exceso pendiente para tras el silencio", () => {
   assert.equal(reglaMesExcesoPendiente(snap(50), "2026-12-20"), null);
 });
 
+
+check("fase 2: gasto grande, meta cerca y racha cruzan una vez", () => {
+  const antes={...snap(50),gastoGrandeHoy:{monto:20,pctDia:25},meta:{nombre:"Fondo",pct:85,falta:150},rachaDias:6};
+  const ahora={...snap(85),gastoGrandeHoy:{monto:70,pctDia:86},meta:{nombre:"Fondo",pct:92,falta:80},rachaDias:7};
+  const reglas=reglasQueCruzan(antes,ahora).map(r=>r.regla);
+  assert.ok(reglas.includes("gasto-grande")); assert.ok(reglas.includes("meta-cerca")); assert.ok(reglas.includes("racha-7"));
+  assert.deepEqual(reglasQueCruzan(ahora,{...ahora,hoy:{...ahora.hoy,pctUsado:86}}).filter(r=>["gasto-grande","meta-cerca","racha-7"].includes(r.regla)),[]);
+  // Snapshot v1 sin campos fase 2: no dispara ni revienta.
+  assert.deepEqual(reglasQueCruzan(snap(50),snap(60)),[]);
+});
+
+check("fase 2: deuda vence solo a 3 días exactos", () => {
+  const s={...snap(10),deudaProxima:{nombre:"Tarjeta",fecha:"2026-12-23",dias:3,minimo:35,balance:500}};
+  assert.equal(reglaDeudaVence(s,"2026-12-20").regla,"deuda-vence");
+  assert.match(reglaDeudaVence(s,"2026-12-20").body,/Tarjeta.*3 días/);
+  assert.equal(reglaDeudaVence(s,"2026-12-21"),null);
+  assert.equal(reglaDeudaVence(snap(10),"2026-12-20"),null);
+});
+
 check("silencio nocturno y prioridades con cupo", () => {
   assert.equal(enSilencio(23), true);
   assert.equal(enSilencio(3), true);
@@ -111,7 +139,11 @@ check("hora y fecha en la zona de la suscripción, no la del servidor", () => {
 
 check("interruptores por regla con defectos del diseño", () => {
   assert.equal(reglaEncendida({}, "manana"), true);
-  assert.equal(reglaEncendida({}, "manana-baja"), false);
+  assert.equal(reglaEncendida({}, "manana-baja"), true);
+  for (const regla of ["gasto-grande", "meta-cerca", "deuda-vence", "racha-7"]) {
+    assert.equal(reglaEncendida({}, regla), true, regla);
+    assert.equal(reglaEncendida({ [regla]: false }, regla), false, regla);
+  }
   assert.equal(reglaEncendida({ manana: false }, "manana"), false);
   assert.equal(reglaEncendida(null, "umbral-80"), true);
 });
@@ -142,6 +174,27 @@ check("PWA: manifest standalone relativo, precache versionado y push", () => {
   assert.match(index, /%BASE_URL%manifest\.webmanifest/);
   assert.match(index, /apple-touch-icon/);
   assert.doesNotMatch(index, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+  // El toque de la notificación lleva directo al panel móvil en Hoy: la
+  // ruta relativa de la función se resuelve contra el scope real, en la
+  // subruta de Pages y en la raíz de Vercel, y nunca fuera del panel.
+  const resolver = sw.match(/function urlDelPanel\(destino\) \{[\s\S]*?\n\}/)[0];
+  const conScope = (scope) =>
+    new Function("self", `${resolver}; return urlDelPanel;`)({
+      registration: { scope },
+    });
+  const pages = conScope("https://axcelsosa15.github.io/panel-financiero/");
+  assert.equal(pages("./#hoy"), "https://axcelsosa15.github.io/panel-financiero/#hoy");
+  assert.equal(pages(undefined), "https://axcelsosa15.github.io/panel-financiero/#hoy");
+  assert.equal(pages("/#hoy"), "https://axcelsosa15.github.io/panel-financiero/#hoy");
+  assert.equal(
+    pages("https://otro.example/#hoy"),
+    "https://axcelsosa15.github.io/panel-financiero/#hoy",
+  );
+  const vercel = conScope("https://panel-financiero-wheat.vercel.app/");
+  assert.equal(vercel("./#hoy"), "https://panel-financiero-wheat.vercel.app/#hoy");
+  assert.match(sw, /data: \{ url: urlDelPanel\(data\.url\) \}/);
+  assert.match(sw, /client\.url\.startsWith\(self\.registration\.scope\)/);
+  assert.match(sw, /openWindow\(url\)/);
   const fonts = readFileSync(new URL("../src/fonts.css", import.meta.url), "utf8");
   assert.match(fonts, /font-family:\s*"Source Sans 3"/);
   assert.match(fonts, /font-family:\s*"Source Serif 4"/);
@@ -170,14 +223,239 @@ check("la tarjeta de Más se ve desde el primer render, sin esperar a Supabase",
 });
 
 check("Scriptable lee por RPC con token y sin secretos reales", () => {
-  const widget = readFileSync(
-    new URL("../scriptable/PanelRitmoWidget.js", import.meta.url),
+  for (const archivo of ["PanelRitmoWidget.js", "PanelHoyWidget.js", "PanelBloqueoWidget.js", "PanelMetaWidget.js"]) {
+    const widget = readFileSync(new URL(`../scriptable/${archivo}`, import.meta.url), "utf8");
+    assert.match(widget, /ritmo_snapshot_con_token/, archivo);
+    assert.match(widget, /TU-TOKEN/, archivo);
+    assert.doesNotMatch(widget, /service_role|sb_secret/, archivo);
+  }
+  const ritmo = readFileSync(new URL("../scriptable/PanelRitmoWidget.js", import.meta.url), "utf8");
+  assert.match(ritmo, /MOSTRAR_SEMANA_Y_MES/);
+  const meta = readFileSync(new URL("../scriptable/PanelMetaWidget.js", import.meta.url), "utf8");
+  assert.match(meta, /s\.meta/);
+});
+
+// Generador de llaves VAPID en el navegador (WebCrypto): el formato debe
+// ser el que espera npm:web-push en la Edge Function, igual que la CLI.
+{
+  const b64url = (bytes) => Buffer.from(bytes).toString("base64url");
+  const dec = (texto) => new Uint8Array(Buffer.from(texto, "base64url"));
+  try {
+    // Vector conocido: pública 0x04 || 1..64, privada 1..32.
+    const publicaBytes = new Uint8Array(65);
+    publicaBytes[0] = 0x04;
+    for (let i = 1; i < 65; i++) publicaBytes[i] = i;
+    const privadaBytes = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
+    const vector = codificarLlavesVapid(publicaBytes, privadaBytes);
+    assert.equal(vector.publica, b64url(publicaBytes));
+    assert.equal(vector.privada, b64url(privadaBytes));
+    assert.equal(dec(vector.publica).length, 65);
+    assert.equal(dec(vector.privada).length, 32);
+    // Escalar corto se rellena a 32 bytes; pública mala se rechaza.
+    assert.equal(dec(codificarLlavesVapid(publicaBytes, new Uint8Array([7])).privada).length, 32);
+    assert.throws(() => codificarLlavesVapid(new Uint8Array(64), privadaBytes));
+
+    // Ida y vuelta real con WebCrypto de Node: el par generado firma y la
+    // pública codificada verifica, como hará web-push al enviar.
+    const par = await generarLlavesVapid(globalThis.crypto.subtle);
+    const publica = dec(par.publica);
+    const privada = dec(par.privada);
+    assert.equal(publica.length, 65);
+    assert.equal(publica[0], 0x04);
+    assert.equal(privada.length, 32);
+    const x = b64url(publica.slice(1, 33));
+    const y = b64url(publica.slice(33, 65));
+    const privadaKey = await crypto.subtle.importKey(
+      "jwk",
+      { kty: "EC", crv: "P-256", x, y, d: par.privada },
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["sign"],
+    );
+    const publicaKey = await crypto.subtle.importKey(
+      "raw",
+      publica,
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"],
+    );
+    const datos = new TextEncoder().encode("ritmo-push");
+    const firma = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privadaKey, datos);
+    assert.equal(
+      await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicaKey, firma, datos),
+      true,
+    );
+    checks.push("ok  llaves VAPID generadas en el navegador: formato web-push e ida y vuelta");
+  } catch (error) {
+    checks.push(`FAIL llaves VAPID: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
+
+check("la tarjeta genera llaves sin guardar la privada y avisa al regenerar", () => {
+  const tarjeta = readFileSync(new URL("../src/simple/NotificacionesWidget.jsx", import.meta.url), "utf8");
+  assert.ok(tarjeta.includes("Generar llaves"), "falta el botón de generar llaves");
+  assert.ok(tarjeta.includes("Copiar clave privada"), "falta copiar la privada");
+  assert.ok(tarjeta.includes("Copiar clave pública"), "falta copiar la pública junto a la privada");
+  assert.match(tarjeta, /invalida las suscripciones/);
+  // El aviso de llaves vive dentro de su sección, antes del widget: al pie
+  // de la tarjeta no se veía donde el dueño estaba mirando.
+  const seccionLlaves = tarjeta.indexOf("<h3>Llaves VAPID</h3>");
+  const aviso = tarjeta.indexOf("avisoLlaves ?");
+  const seccionWidget = tarjeta.indexOf("<h3>Widget en tu pantalla de inicio</h3>");
+  assert.ok(seccionLlaves < aviso && aviso < seccionWidget, "el aviso debe ir junto a Llaves VAPID");
+  // Ninguna acción espera el refresco para enseñar su resultado.
+  assert.doesNotMatch(tarjeta, /await refrescar\(\)/);
+  const cliente = readFileSync(new URL("../src/pushClient.js", import.meta.url), "utf8");
+  assert.match(cliente, /generateKey\(\{ name: "ECDSA", namedCurve: "P-256" \}/);
+  // La privada jamás se persiste: el único localStorage es la pública.
+  assert.doesNotMatch(cliente, /localStorage\.setItem\([^)]*privada/i);
+  assert.doesNotMatch(cliente, /from\("push_subscriptions"\)[\s\S]{0,200}privada/);
+});
+
+// El cuelgue reportado: generar llaves no enseñaba ni clave ni error porque
+// el resultado esperaba refrescar() y ese refresco podía no terminar.
+{
+  try {
+    let refrescoLlamado = false;
+    const resultado = await Promise.race([
+      ejecutarYRefrescarEnSegundoPlano(
+        async () => ({ publica: "PUB", privada: "PRI" }),
+        () => {
+          refrescoLlamado = true;
+          return new Promise(() => {}); // refrescar colgado, como el reportado
+        },
+      ),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("el resultado esperó al refresco colgado")), 500),
+      ),
+    ]);
+    assert.deepEqual(resultado, { publica: "PUB", privada: "PRI" });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(refrescoLlamado, true, "el refresco igual debe correr en segundo plano");
+    checks.push("ok  con el refresco colgado, el resultado se enseña igual");
+  } catch (error) {
+    checks.push(`FAIL refresco colgado: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
+
+check("la función dice qué secreto falta o cuál está mal, sin valores", () => {
+  const publicaBytes = new Uint8Array(65);
+  publicaBytes[0] = 0x04;
+  for (let i = 1; i < 65; i++) publicaBytes[i] = i;
+  const valida = {
+    publica: Buffer.from(publicaBytes).toString("base64url"),
+    privada: Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => i + 1)).toString("base64url"),
+    subject: "mailto:dueno@example.com",
+  };
+  assert.equal(validarConfigVapid(valida).ok, true);
+  // Pegado descuidado: espacios y comillas se limpian.
+  const descuidada = validarConfigVapid({
+    publica: ` "${valida.publica}" `,
+    privada: valida.privada,
+    subject: " mailto:dueno@example.com ",
+  });
+  assert.equal(descuidada.ok, true);
+  assert.equal(descuidada.publica, valida.publica);
+  // Falta el subject: se nombra, como le pasó al dueño.
+  assert.deepEqual(validarConfigVapid({ ...valida, subject: "" }), {
+    ok: false,
+    error: "faltan-secretos-vapid",
+    faltan: ["VAPID_SUBJECT"],
+  });
+  assert.deepEqual(validarConfigVapid({}).faltan, [
+    "VAPID_PUBLIC_KEY",
+    "VAPID_PRIVATE_KEY",
+    "VAPID_SUBJECT",
+  ]);
+  // Mal formados: detalle preciso, nunca el valor.
+  assert.deepEqual(validarConfigVapid({ ...valida, subject: "dueno@example.com" }), {
+    ok: false,
+    error: "vapid-invalido",
+    detalle: "subject",
+  });
+  assert.equal(
+    validarConfigVapid({ ...valida, publica: valida.publica.slice(0, 40) }).detalle,
+    "clave-publica",
+  );
+  assert.equal(
+    validarConfigVapid({ ...valida, privada: valida.privada.slice(0, 20) }).detalle,
+    "clave-privada",
+  );
+  const fn = readFileSync(
+    new URL("../supabase/functions/ritmo-push/index.ts", import.meta.url),
     "utf8",
   );
-  assert.match(widget, /ritmo_snapshot_con_token/);
-  assert.match(widget, /TU-TOKEN/);
-  assert.doesNotMatch(widget, /service_role|sb_secret/);
+  assert.match(fn, /validarConfigVapid/);
+  assert.match(fn, /try \{\s*webpush\.setVapidDetails/);
+  assert.match(fn, /envio-rechazado/);
+  // CORS: sin cabeceras el navegador ejecuta el POST pero no lee la
+  // respuesta y el panel enseñaba un falso error tras llegar la prueba.
+  assert.match(fn, /Access-Control-Allow-Origin/);
+  assert.match(fn, /authorization, x-client-info, apikey, content-type/);
+  assert.match(fn, /req\.method === "OPTIONS"/);
+  // Toda respuesta JSON pasa por el helper con CORS (solo queda el suyo).
+  assert.equal(fn.match(/Response\.json\(/g).length, 1);
+  assert.match(fn, /headers: CABECERAS_CORS/);
 });
+
+// El non-2xx genérico de supabase-js esconde el motivo en error.context.
+{
+  try {
+    const cuerpo = { error: "faltan-secretos-vapid", faltan: ["VAPID_SUBJECT"], enviadas: 0 };
+    const errorHttp = {
+      message: "Edge Function returned a non-2xx status code",
+      context: { clone: () => ({ json: async () => cuerpo }) },
+    };
+    assert.deepEqual(await extraerMotivoFuncion(errorHttp, null), {
+      ok: false,
+      motivo: "faltan-secretos-vapid",
+      faltan: ["VAPID_SUBJECT"],
+      detalle: undefined,
+      status: undefined,
+    });
+    const supabaseFalso = {
+      functions: { invoke: async () => ({ data: null, error: errorHttp }) },
+    };
+    assert.equal((await enviarPrueba(supabaseFalso, "dueno")).motivo, "faltan-secretos-vapid");
+    const rechazo = {
+      functions: {
+        invoke: async () => ({
+          data: { enviadas: 0, error: "envio-rechazado", status: 401 },
+          error: null,
+        }),
+      },
+    };
+    const resultado = await enviarPrueba(rechazo, "dueno");
+    assert.equal(resultado.motivo, "envio-rechazado");
+    assert.equal(resultado.status, 401);
+    // Éxito real manda: enviadas>=1 con error de lectura (CORS/red) es ok,
+    // no el falso «función no disponible» tras llegar la notificación.
+    const exitoConErrorLectura = {
+      functions: {
+        invoke: async () => ({
+          data: { enviadas: 1 },
+          error: { message: "Failed to send a request to the Edge Function" },
+        }),
+      },
+    };
+    assert.deepEqual(await enviarPrueba(exitoConErrorLectura, "dueno"), {
+      ok: true,
+      enviadas: 1,
+    });
+    // Sin cuerpo legible se cae a funcion-no-disponible, no al texto crudo.
+    assert.equal(
+      (await extraerMotivoFuncion({ message: "Edge Function returned a non-2xx status code" }, null))
+        .motivo,
+      "funcion-no-disponible",
+    );
+    checks.push("ok  la prueba enseña el motivo real, no el non-2xx genérico");
+  } catch (error) {
+    checks.push(`FAIL motivo de la función: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
 
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("\n✗ verify-ritmo-push falló");

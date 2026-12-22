@@ -41,7 +41,7 @@ const across = moveNavLink(defaults, "/prop-firms", -1);
 check("move prop-firms up swaps with equity", across.order.indexOf("/prop-firms") < across.order.indexOf("/equity"), true);
 check("prop-firms still after cuentas", across.order.indexOf("/prop-firms") > across.order.indexOf("/cuentas"), true);
 check("default deudas before patrimonio", defaults.order.indexOf("/deudas") < defaults.order.indexOf("/cuentas"), true);
-check("default herramientas lead", defaults.order.indexOf("/panorama") < defaults.order.indexOf("/simulador"), true);
+check("simulador pertenece a deudas", defaults.order.indexOf("/simulador") < defaults.order.indexOf("/cuentas"), true);
 check("cheque last in presupuesto", defaults.order.indexOf("/cheque") > defaults.order.indexOf("/detalle"), true);
 const remapped = normalizePrefs({ order: ["/inversiones", "/deudas"], hidden: ["/inversiones"] });
 check("remap inversiones to equity order", remapped.order[1], "/equity");
@@ -81,10 +81,10 @@ const byId = (id) => defaultApplied.find((g) => g.id === id)?.links.map((l) => l
 check("default group ids", defaultApplied.map((g) => g.id), ["hoy", "plan", "deudas", "metas", "patrimonio", "herramientas"]);
 check("default hoy order", byId("hoy"), ["/hoy"]);
 check("default presupuesto order", byId("plan"), ["/presupuesto", "/mes", "/detalle", "/cheque"]);
-check("default deudas order", byId("deudas"), ["/deudas"]);
-check("default metas order", byId("metas"), ["/proximos", "/anual"]);
-check("default patrimonio order", byId("patrimonio"), ["/cuentas", "/mapa-financiero", "/balance", "/equity", "/prop-firms"]);
-check("default herramientas order", byId("herramientas"), ["/panorama", "/simulador", "/etapas", "/categorias", "/ajustes", "/ayuda"]);
+check("default deudas order", byId("deudas"), ["/deudas", "/simulador"]);
+check("default metas order", byId("metas"), ["/proximos", "/anual", "/etapas"]);
+check("default patrimonio order", byId("patrimonio"), ["/cuentas", "/mapa-financiero", "/balance", "/equity", "/prop-firms", "/panorama"]);
+check("default herramientas order", byId("herramientas"), ["/categorias", "/ajustes", "/ayuda"]);
 
 if (failures.length) {
   console.error("\nFAIL");

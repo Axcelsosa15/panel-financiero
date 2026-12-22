@@ -47,7 +47,7 @@ function backupStamp(savedAt) {
   return amPm(date.toLocaleString("es", { dateStyle: "medium", timeStyle: "short", hour12: true }));
 }
 
-export default function Ayuda({ state, save }) {
+export default function Ayuda({ state, save, inFrame = false }) {
   const fileRef = useRef(null);
   const sync = useSyncStatus();
   const cloudOn = isClientStore && cloudOnFor(sync);
@@ -211,19 +211,7 @@ export default function Ayuda({ state, save }) {
           Descargar JSON
         </button>
         {isClientStore ? (
-          <button
-            type="button"
-            className="button ghost"
-            onClick={() => {
-              if (!window.confirm(confirmText("reset"))) return;
-              save(() => Promise.resolve(api.resetToSeed())).then(() => {
-                refreshBackup();
-                refreshCopies();
-              }, () => {});
-            }}
-          >
-            Empezar de cero
-          </button>
+          <a className="button ghost" href={inFrame ? "#/herramientas/ajustes" : "#/ajustes"}>Empezar de cero en Ajustes →</a>
         ) : null}
       </div>
 

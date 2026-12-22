@@ -6,16 +6,22 @@
  * (iOS 16.4+) y el permiso se pide desde un gesto del usuario. La clave
  * pública VAPID puede venir del build (VITE_VAPID_PUBLIC_KEY), pegarse una
  * vez en la tarjeta (queda en este aparato) o leerse de la suscripción ya
- * guardada en Supabase. La privada jamás toca el cliente: vive como secreto
- * de la Edge Function `ritmo-push`.
+ * guardada en Supabase. La privada vive como secreto de la Edge Function
+ * `ritmo-push`: si el par se genera en la tarjeta, nace en este navegador,
+ * se enseña una sola vez para copiarla a Supabase y no se guarda en
+ * localStorage, Supabase ni logs.
  */
 
 export const REGLAS = [
   { id: "manana", label: "Resumen de mañana (8:00 AM)", defecto: true },
   { id: "umbral-80", label: "Al llegar al 80% de tu día", defecto: true },
   { id: "umbral-100", label: "Al pasarte de tu día", defecto: true },
-  { id: "manana-baja", label: "Si mañana tu día baja mucho (9:00 PM)", defecto: false },
+  { id: "manana-baja", label: "Cierre 9:00 PM si mañana tu día baja mucho", defecto: true },
   { id: "mes-exceso", label: "Si el mes se pasa de presupuesto", defecto: true },
+  { id: "gasto-grande", label: "Gasto grande (80% de tu día en un gasto)", defecto: true },
+  { id: "meta-cerca", label: "Meta cerca de cumplirse (90%)", defecto: true },
+  { id: "deuda-vence", label: "Deuda por vencer (3 días antes)", defecto: true },
+  { id: "racha-7", label: "Racha de 7 días dentro del ritmo", defecto: true },
 ];
 
 export function reglasPorDefecto() {
@@ -57,6 +63,62 @@ export function clavePublicaGuardada() {
   } catch {
     return "";
   }
+}
+
+/**
+ * Codifica un par VAPID en el formato que espera `web-push`
+ * (Edge Function ritmo-push): pública = punto P-256 sin comprimir de
+ * 65 bytes (0x04 || X || Y) en base64url; privada = escalar d de
+ * 32 bytes en base64url. Es el mismo formato de
+ * `npx web-push generate-vapid-keys`.
+ */
+export function codificarLlavesVapid(publicaBytes, privadaBytes) {
+  const publica = new Uint8Array(publicaBytes);
+  const privada = new Uint8Array(privadaBytes);
+  if (publica.length !== 65 || publica[0] !== 0x04) {
+    throw new Error("La clave pública VAPID debe ser un punto P-256 sin comprimir de 65 bytes.");
+  }
+  if (privada.length === 0 || privada.length > 32) {
+    throw new Error("La clave privada VAPID debe ser el escalar P-256 de 32 bytes.");
+  }
+  // El escalar puede venir con ceros a la izquierda recortados: se rellena
+  // a 32 bytes para que web-push lo lea igual que el de la CLI.
+  const d = new Uint8Array(32);
+  d.set(privada, 32 - privada.length);
+  return { publica: bytesToBase64Url(publica), privada: bytesToBase64Url(d) };
+}
+
+/**
+ * Genera un par de llaves VAPID en este navegador con WebCrypto
+ * (ECDSA P-256), sin terminal y sin dependencias. La privada se devuelve
+ * una sola vez a quien llama para enseñarla y copiarla a los secretos de
+ * Supabase; aquí no se guarda en ningún sitio.
+ */
+export async function generarLlavesVapid(subtle = globalThis.crypto?.subtle) {
+  if (!subtle) throw new Error("Este navegador no soporta WebCrypto para generar las llaves.");
+  const par = await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify",
+  ]);
+  const publicaRaw = await subtle.exportKey("raw", par.publicKey);
+  const privadaJwk = await subtle.exportKey("jwk", par.privateKey);
+  if (!privadaJwk.d) throw new Error("WebCrypto no entregó el escalar privado.");
+  return codificarLlavesVapid(new Uint8Array(publicaRaw), base64UrlToUint8Array(privadaJwk.d));
+}
+
+/**
+ * Ejecuta la acción y devuelve su resultado sin esperar el refresco de
+ * estado: el refresco corre en segundo plano. Antes la tarjeta esperaba
+ * refrescar() (suscripción + consultas a Supabase) antes de enseñar el
+ * resultado, y si ese refresco se colgaba, generar llaves no enseñaba ni
+ * clave ni error hasta recargar.
+ */
+export async function ejecutarYRefrescarEnSegundoPlano(fn, refrescar) {
+  const resultado = await fn();
+  Promise.resolve()
+    .then(() => refrescar())
+    .catch(() => {});
+  return resultado;
 }
 
 export function guardarClavePublica(clave) {
@@ -165,14 +227,57 @@ export async function guardarReglas(supabase, reglas) {
   return error ? { ok: false, motivo: error.message } : { ok: true };
 }
 
+/**
+ * Motivo real de un fallo de la Edge Function. supabase-js envuelve los
+ * non-2xx en un error genérico («Edge Function returned a non-2xx status
+ * code») y deja el cuerpo JSON en error.context: ahí viene el motivo
+ * preciso (qué secreto falta, cuál está mal, rechazo del servicio push).
+ */
+export async function extraerMotivoFuncion(error, data) {
+  const desdeCuerpo = (cuerpo) =>
+    cuerpo?.error
+      ? {
+          ok: false,
+          motivo: cuerpo.error,
+          faltan: cuerpo.faltan,
+          detalle: cuerpo.detalle,
+          status: cuerpo.status,
+        }
+      : null;
+  const deData = desdeCuerpo(data);
+  if (deData) return deData;
+  try {
+    const respuesta = error?.context;
+    const cuerpo =
+      typeof respuesta?.clone === "function"
+        ? await respuesta.clone().json()
+        : typeof respuesta?.json === "function"
+          ? await respuesta.json()
+          : null;
+    const deError = desdeCuerpo(cuerpo);
+    if (deError) return deError;
+  } catch {
+    // Cuerpo no JSON: se cae al motivo genérico de abajo.
+  }
+  const mensaje = error?.message || "";
+  return {
+    ok: false,
+    motivo: /non-2xx|failed to send|fetch/i.test(mensaje)
+      ? "funcion-no-disponible"
+      : mensaje || "funcion-no-disponible",
+  };
+}
+
 /** Pide a la Edge Function una notificación de prueba para este usuario. */
 export async function enviarPrueba(supabase, ownerId) {
   if (!supabase || !ownerId) return { ok: false, motivo: "sin-sesion" };
   const { data, error } = await supabase.functions.invoke("ritmo-push", {
     body: { modo: "prueba", user_id: ownerId },
   });
-  if (error) return { ok: false, motivo: error.message || "funcion-no-disponible" };
-  if (data?.error) return { ok: false, motivo: data.error };
+  // Éxito real manda: si la función confirmó envíos, un error de lectura
+  // de la respuesta (CORS/red) no convierte la prueba en fallo.
+  if (data?.enviadas >= 1) return { ok: true, enviadas: data.enviadas };
+  if (error || data?.error) return extraerMotivoFuncion(error, data);
   return { ok: true, enviadas: data?.enviadas ?? 0 };
 }
 
