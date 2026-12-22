@@ -46,3 +46,19 @@ npm run test:perf
 
 En local, Playwright no viene en `package.json`: `npm install --no-save --package-lock=false --ignore-scripts playwright@1.52.0`.
 Si `CHROME_BIN` no está definido, el script usa el Chromium de Playwright.
+
+## Migraciones: etiqueta `migracion-aprobada`
+
+El proyecto de Supabase está ligado a GitHub: **cada migración que llega a `main`
+se aplica sola a la base real**. El check `migration-guard`
+(`.github/workflows/migration-guard.yml`, reglas en `server/migration-guard.js`)
+falla en todo PR que traiga algo en `supabase/migrations/` hasta que tenga la
+etiqueta `migracion-aprobada`. Esa etiqueta se pone **solo cuando Axcel dice que sí
+en palabras**, después de decirle que unir cambia su Supabase real. Si la
+migración borra datos o estructura (DROP, TRUNCATE, DELETE sin WHERE, cambio de
+tipo), además hace falta `migracion-destructiva-ok`, también con su sí.
+
+La guardia también falla si un PR cambia o borra una migración que ya está en
+`main` (ya se aplicó: se corrige con una nueva) o si la fecha del nombre no es
+posterior a la última de `main`. Antes de pedir el sí, el job `backend` tiene
+que haber aplicado todas las migraciones en un PostgreSQL desechable.

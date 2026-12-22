@@ -23,3 +23,4 @@ Identidad: crema/verde/lima. No rediseñar sin que Axcel lo pida.
 ## Merge
 No mergees hasta que `verify` esté en `success` sobre la cabeza actual del PR
 (y `backend` cuando corra). Detalle y porqué en `CLAUDE.md`.
+Un PR con migración además necesita la etiqueta `migracion-aprobada`, puesta solo con el sí de Axcel (check `migration-guard`).

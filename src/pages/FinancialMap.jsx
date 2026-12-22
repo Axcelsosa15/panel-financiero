@@ -98,7 +98,7 @@ function AgendaEvent({ event, accounts, save, onMove }) {
     if (!newDate || busy) return;
     setBusy(true);
     try { await save(() => api.patchPlan(event.entityId, { dueDate: newDate })); setMoving(false); onMove(newDate); }
-    catch {} finally { setBusy(false); }
+    catch { /* save() ya enseña el error arriba y lo relanza. */ } finally { setBusy(false); }
   }
   return <li className="fm-agenda-event">
     <div className="fm-event-main">
