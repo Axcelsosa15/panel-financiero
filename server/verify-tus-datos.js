@@ -47,6 +47,14 @@ for (const confirmKind of ["import", "reset", "restore"]) {
 }
 ok("los botones que reemplazan datos tienen una sola copia, con sus confirmaciones");
 
+// La pieza vive en src/, no en src/pages/: sus import() dinámicos tienen que
+// salir de ahí (el de Excel rompió el build la primera vez).
+import { existsSync } from "node:fs";
+for (const [, rel] of pieza.matchAll(/import\("(\.[^"]+)"\)/g)) {
+  assert.ok(existsSync(new URL(`../src/${rel}`, import.meta.url)), `el import dinámico ${rel} existe`);
+}
+ok("los import() dinámicos de Tus datos apuntan a archivos que existen");
+
 // 2. Tus datos está junto a la sincronización, antes que Conexiones.
 const seccion = ajustes.indexOf('id="tus-datos"');
 assert.ok(seccion > 0, "Ajustes tiene la sección #tus-datos");

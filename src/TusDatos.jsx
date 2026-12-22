@@ -25,7 +25,7 @@ async function downloadXlsx() {
     window.location.href = "/api/export.xlsx";
     return;
   }
-  const { buildWorkbook } = await import("../../server/export.js");
+  const { buildWorkbook } = await import("../server/export.js");
   const state = await api.state();
   const buffer = await buildWorkbook(state);
   const blob = new Blob([buffer], {
