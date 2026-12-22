@@ -36,33 +36,33 @@ for(const [full,daily] of [["actual","actual"],["patrimonial","v3"]])for(const w
   await p.goto(base+route);await p.locator("h1").first().waitFor();
   const {nodes}=await cdp.send("Accessibility.getFullAXTree");
   const unnamed=nodes.filter(n=>!n.ignored&&roles.has(n.role?.value)&&n.properties?.some(x=>x.name==="focusable"&&x.value?.value===true)&&!String(n.name?.value||"").trim());
-  for(const n of unnamed)findings.push({full,daily,width,route,issue:"unnamed focusable AX control",role:n.role?.value});
+  for(const n of unnamed)findings.push({full,daily,width,route,issue:"unnamed focusable AX control",role:n.role?.value,el:n.backendDOMNodeId??n.nodeId});
   const dom=await p.evaluate(()=>{
    const visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=="hidden";
    const refs=[],hidden=[],tiny=[],inertFocus=[];
-   for(const e of document.querySelectorAll("[aria-labelledby],[aria-describedby],[aria-controls],[aria-activedescendant]")){
+   let elIndex=0;for(const e of document.querySelectorAll("[aria-labelledby],[aria-describedby],[aria-controls],[aria-activedescendant]")){const el=elIndex++;
     if(!visible(e))continue;
     for(const attr of ["aria-labelledby","aria-describedby","aria-controls","aria-activedescendant"]){
      if(!e.hasAttribute(attr))continue;
      if(attr==="aria-controls"&&e.getAttribute("aria-expanded")==="false")continue;
-     for(const id of e.getAttribute(attr).trim().split(/\s+/).filter(Boolean))if(!document.getElementById(id))refs.push({attr,id,label:e.getAttribute("aria-label")||e.textContent.trim().slice(0,50)});
+     for(const id of e.getAttribute(attr).trim().split(/\s+/).filter(Boolean))if(!document.getElementById(id))refs.push({attr,id,el,label:e.getAttribute("aria-label")||e.textContent.trim().slice(0,50)});
     }
    }
-   for(const e of document.querySelectorAll("button,a[href],input:not([type=hidden]),select,textarea,[tabindex]")){
+   elIndex=0;for(const e of document.querySelectorAll("button,a[href],input:not([type=hidden]),select,textarea,[tabindex]")){const el=elIndex++;
     if(!visible(e)||e.disabled||e.tabIndex<0)continue;
     if(e.closest('[aria-hidden="true"]')){
       // A DOM tabIndex is still 0 under inert, but the element is not
       // actually focusable. Verify that rather than misreporting it.
       if(e.closest("[inert]")){
         e.focus({preventScroll:true});
-        if(document.activeElement===e)inertFocus.push({tag:e.tagName,label:e.getAttribute("aria-label")||e.textContent.trim().slice(0,50)});
+        if(document.activeElement===e)inertFocus.push({tag:e.tagName,el,label:e.getAttribute("aria-label")||e.textContent.trim().slice(0,50)});
         continue;
       }
-      hidden.push({tag:e.tagName,label:e.getAttribute("aria-label")||e.textContent.trim().slice(0,50)});
+      hidden.push({tag:e.tagName,el,label:e.getAttribute("aria-label")||e.textContent.trim().slice(0,50)});
     }
     if(innerWidth<500&&e.matches("button,a[href]")){
       const r=e.getBoundingClientRect();
-      if((r.width<24||r.height<24)&&!e.matches("p a, li a"))tiny.push({label:e.getAttribute("aria-label")||e.textContent.trim().slice(0,50),w:Math.round(r.width),h:Math.round(r.height)});
+      if((r.width<24||r.height<24)&&!e.matches("p a, li a"))tiny.push({el,label:e.getAttribute("aria-label")||e.textContent.trim().slice(0,50),w:Math.round(r.width),h:Math.round(r.height)});
     }
    }
    return {refs,hidden:[...hidden,...inertFocus],tiny};
@@ -75,7 +75,7 @@ for(const [full,daily] of [["actual","actual"],["patrimonial","v3"]])for(const w
  }
  assert.deepEqual(errors,[]);await cx.close();
 }
-const unique=new Map();for(const f of findings){const signature=JSON.stringify([f.full,f.daily,f.width,f.route,f.issue,f.label??f.role,f.attr,f.id]);if(!unique.has(signature))unique.set(signature,f);}
+const unique=new Map();for(const f of findings){const signature=JSON.stringify([f.full,f.daily,f.width,f.route,f.issue,f.label??f.role,f.attr,f.id,f.el]);if(!unique.has(signature))unique.set(signature,f);}
 const result=[...unique.values()];
 console.log("FINDINGS",JSON.stringify(result));
 console.log("SUMMARY",JSON.stringify({routes:60,strict:result.filter(f=>f.issue!=="small target observation").length,smallTargetObservations:result.filter(f=>f.issue==="small target observation").length}));
