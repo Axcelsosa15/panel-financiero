@@ -505,17 +505,21 @@
   font-size: 2.6rem;
   font-weight: 800;
 }
-.s-amount-field:focus-within { border-color: var(--s-green-2); }
-.simple .s-amount-field input {
+.s-amount-field:focus-within { border-color: var(--s-green-2); box-shadow: 0 0 0 4px var(--s-lime); }
+/* Con el id: mobile.css pone 16px !important a todo campo del teléfono y las
+   reglas generales de .simple input le daban borde y fondo propios. */
+.simple .s-amount-field #s-quick-amount {
   border: 0;
+  border-radius: 0;
+  box-shadow: none;
   background: transparent;
-  font-size: inherit;
+  font-size: inherit !important;
   font-weight: inherit;
   padding: 0;
   min-height: 0;
   font-variant-numeric: tabular-nums;
 }
-.simple .s-amount-field input:focus-visible { outline: none; }
+.simple .s-amount-field #s-quick-amount:focus-visible { outline: none; }
 .s-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .s-keypad button {
   min-height: 56px;
@@ -537,9 +541,23 @@
 .s-keypad button svg { display: block; }
 .s-keypad button:hover:not(:active) { background: #f1f3ec; color: var(--s-ink); }
 .s-keypad button:active { background: var(--s-lime); color: var(--s-lime-ink); transform: scale(0.98); }
+/* iPhone bajito: teclas menos altas y categorías en una fila que se desliza. */
+@media (max-height: 700px) and (max-width: 760px) {
+  .s-keypad button { min-height: 48px; }
+  .s-quick-cats .s-chips:not(.is-todas) { flex-wrap: nowrap; overflow-x: auto; margin-inline: -20px; padding-inline: 20px; scrollbar-width: none; }
+  .s-quick-cats .s-chip { flex: none; }
+}
 @media (pointer: fine) and (min-width: 760px) {
   .s-keypad { display: none; }
 }
+.s-chip-mas { border-style: dashed; color: var(--s-muted); }
+.s-quick-previo { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--s-muted); font-size: 0.92rem; }
+.s-quick-previo button { flex: none; }
+/* Debajo de Guardar no se asoma lo que va pasando. */
+.s-sheet .s-quick > .s-primary::after { content: ""; position: absolute; top: 100%; left: -20px; right: -20px; height: 60px; background: var(--s-card); pointer-events: none; }
+.s-sheet .s-card-head .s-icon { width: 44px; height: 44px; }
+/* Al pasar con Tab, nada queda escondido detrás de Guardar. */
+.s-sheet .s-quick :is(button, input, select, a):not(.s-primary) { scroll-margin-bottom: 92px; }
 
 /* ---------- Diario: semana ---------- */
 .s-week { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }

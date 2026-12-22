@@ -6,7 +6,7 @@ import { api } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
 import { asDate, weekOf } from "../../server/finance.js";
 import { leerMonto } from "../../server/fieldParsers.js";
-import { expenseCategories, money, parseIso } from "./simpleModel.js";
+import { categoriasFrecuentes, expenseCategories, money, parseIso } from "./simpleModel.js";
 import { hrefOf } from "./routes.js";
 import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
@@ -68,22 +68,33 @@ export async function ensurePlanMonths(state, dates) {
   return current;
 }
 
+/** Con ratón y pantalla ancha no hay teclado propio (simple.css): ahí se escribe normal. */
+const sinTecladoPropio = () => window.matchMedia("(pointer: fine) and (min-width: 760px)").matches;
+
 /**
  * Anotar un gasto en 2 toques: monto y guardar. Lo demás es opcional.
  * Se usa en la pestaña Hoy · Anotar y en la hoja «Gasto rápido».
+ * `borrador` es un ref opcional: guarda lo escrito si cierras la hoja sin guardar.
  */
-export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoFocus = false, initialDirection = "variable" }) {
-  const [amount, setAmount] = useState("");
-  const [showDetails, setShowDetails] = useState(false);
-  const [category, setCategory] = useState(null);
-  const [notes, setNotes] = useState("");
-  const [date, setDate] = useState(state.today);
-  const [time, setTime] = useState(() => localTime());
-  const [account, setAccount] = useState(blankAccount);
-  const [method, setMethod] = useState("");
-  const [planned, setPlanned] = useState(false);
-  const [direction, setDirection] = useState(initialDirection === "ingreso" ? "ingreso" : "variable");
-  const [mood, setMood] = useState(null);
+export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoFocus = false, initialDirection = "variable", borrador = null }) {
+  // Solo se recupera si abres la hoja por el mismo acceso (gasto o ingreso).
+  const [previo] = useState(() => (borrador?.current?.acceso === initialDirection ? borrador.current : null));
+  const [recuperado, setRecuperado] = useState(Boolean(previo));
+  const [amount, setAmount] = useState(previo?.amount ?? "");
+  const [showDetails, setShowDetails] = useState(Boolean(previo?.showDetails));
+  const [todas, setTodas] = useState(false);
+  const [category, setCategory] = useState(previo?.category ?? null);
+  const [notes, setNotes] = useState(previo?.notes ?? "");
+  // Fecha y hora que no tocaste se ponen al día: el borrador pudo quedar de ayer.
+  const [fechaTocada, setFechaTocada] = useState(Boolean(previo?.fechaTocada));
+  const [date, setDate] = useState(previo?.fechaTocada ? previo.date : state.today);
+  const [time, setTime] = useState(() => (previo?.fechaTocada ? previo.time : previo?.planned ? "" : localTime()));
+  const [account, setAccount] = useState(() => previo?.account ?? blankAccount());
+  const [method, setMethod] = useState(previo?.method ?? "");
+  const [planned, setPlanned] = useState(Boolean(previo?.planned));
+  const [direction, setDirection] = useState(previo?.direction ?? (initialDirection === "ingreso" ? "ingreso" : "variable"));
+  const [mood, setMood] = useState(previo?.mood ?? null);
+  const [tecladoPropio] = useState(() => !sinTecladoPropio());
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -93,6 +104,11 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const categories = direction === "variable" ? expenseCategories(state)
     : direction === "deuda" ? (state.debts?.rows || []).map((d) => ({ name: d.name, group: "deuda" }))
     : (state.categories || []).filter((c) => c.group === direction);
+  const frecuentes = categoriasFrecuentes(state, categories);
+  const igual = (a, b) => a?.name === b?.name && a?.group === b?.group;
+  // La elegida siempre se ve, aunque no sea de las frecuentes.
+  const visibles = todas ? [...frecuentes, ...categories.filter((option) => !frecuentes.includes(option))]
+    : category && !frecuentes.some((option) => igual(option, category)) ? [...frecuentes, category] : frecuentes;
   // La emoción solo se pregunta en gastos ya hechos: un toque y opcional.
   const askMood = !planned && direction === "variable";
 
@@ -108,6 +124,26 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   useLayoutEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
+
+  useLayoutEffect(() => {
+    if (borrador) borrador.current = dirty ? { acceso: initialDirection, amount, category, notes, date, time, fechaTocada, account, method, planned, direction, mood, showDetails } : null;
+  });
+
+  const limpiar = () => {
+    setAmount("");
+    setNotes("");
+    setCategory(null);
+    setDate(state.today);
+    setTime(localTime());
+    setFechaTocada(false);
+    setAccount(blankAccount());
+    setMethod("");
+    setPlanned(false);
+    setMood(null);
+    setShowDetails(false);
+    setTodas(false);
+    setRecuperado(false);
+  };
 
   const press = (key) => {
     setProblem("");
@@ -126,7 +162,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     event?.preventDefault();
     if (busyRef.current) return;
     if (!date || (!planned && date > state.today)) { setProblem("Para fechas futuras, usa Previsto."); return; }
-    if (direction === "deuda" && !category?.name) { setProblem("Elige el acreedor en Categoría."); setShowDetails(true); return; }
+    if (direction === "deuda" && !category?.name) { setProblem("Elige el acreedor en Categoría."); setTodas(true); return; }
     if (planned && !notes.trim() && !category?.name) { setProblem("Pon un concepto para identificar el movimiento previsto."); return; }
     const input = { amount, category, notes, date, time, method, account, direction, mood: askMood ? mood : null };
     const check = quickTxnBody(state, input);
@@ -155,17 +191,10 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       const where = body.name ? `${kind === "ingreso" ? " de" : " en"} ${body.name}` : ["variable", "fijo"].includes(kind) && !planned ? " · queda en Pendientes para ponerle categoría" : "";
       const text = `${planned ? "Previsto" : "Guardado"}: ${money(body.amount, { cents: !Number.isInteger(body.amount) })}${where}.`;
       setMessage(text);
-      setAmount("");
-      setNotes("");
-      setCategory(null);
-      setDate(state.today);
-      setTime(localTime());
-      setAccount(blankAccount());
-      setMethod("");
-      setPlanned(false);
+      limpiar();
       setDirection("variable");
-      setMood(null);
-      setShowDetails(false);
+      // La hoja se desmonta en este mismo render: el borrador se borra aquí.
+      if (borrador) borrador.current = null;
       onSaved?.(body, text);
     } catch {
       // save() ya enseña el error arriba.
@@ -174,8 +203,17 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     }
   };
 
+  const monto = leerMonto(amount).value;
+  const accion = planned ? "Guardar previsto" : direction === "ingreso" ? "Guardar ingreso" : direction === "deuda" || direction === "ahorro" ? "Guardar movimiento" : "Guardar gasto";
+
   return (
     <form className="s-quick" onSubmit={submit} aria-label="Gasto rápido">
+      {recuperado ? (
+        <p className="s-quick-previo" role="status">
+          Seguimos donde lo dejaste.
+          <button type="button" className="s-link-btn" onClick={() => { limpiar(); setDirection(initialDirection === "ingreso" ? "ingreso" : "variable"); inputRef.current?.focus({ preventScroll: true }); }}>Empezar de cero</button>
+        </p>
+      ) : null}
       <label className="s-amount" htmlFor="s-quick-amount">
         <span className="s-amount-label">
           Monto <span className="s-tag">Obligatorio</span>
@@ -185,7 +223,8 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
           <input
             id="s-quick-amount"
             ref={inputRef}
-            inputMode="decimal"
+            /* «none»: con el teclado propio a la vista, el del iPhone taparía Guardar. */
+            inputMode={tecladoPropio ? "none" : "decimal"}
             autoComplete="off"
             placeholder="0"
             value={amount}
@@ -198,9 +237,9 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         </span>
       </label>
 
-      <div className="s-keypad" aria-hidden="true">
+      <div className="s-keypad" role="group" aria-label="Teclado del monto">
         {KEYS.map((key) => (
-          <button type="button" tabIndex={-1} key={key} onClick={() => press(key)}>
+          <button type="button" tabIndex={-1} key={key} aria-label={key === "⌫" ? "Borrar última cifra" : key === "." ? "Punto decimal" : undefined} onClick={() => press(key)}>
             {key === "⌫" ? (
               /* Ícono y no el glifo ⌫: Safari lo pintaba blanco sobre fondo
                  claro y la tecla de borrar no se veía. */
@@ -213,18 +252,59 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         ))}
       </div>
 
+      <div className="s-field s-quick-cats">
+        <span>Categoría <span className="s-muted">· Opcional</span></span>
+        {!categories.length ? (
+          <p className="s-muted">
+            {direction === "deuda"
+              ? <>No tienes deudas guardadas. <a href={hrefOf("/plan/pasivos")}>Agregar una en Pasivos →</a></>
+              : <>No tienes categorías de {direction === "ingreso" ? "entradas" : direction === "ahorro" ? "ahorro" : "gastos"}. <a href={hrefOf("/herramientas/categorias")}>Agregar en Categorías →</a></>}
+          </p>
+        ) : (
+          <div className={todas ? "s-chips is-todas" : "s-chips"} role="group" aria-label="Categoría">
+            {visibles.map((option) => {
+              const active = igual(category, option);
+              return (
+                <button
+                  type="button"
+                  key={`${option.group}:${option.name}`}
+                  className={active ? "s-chip is-on" : "s-chip"}
+                  aria-pressed={active}
+                  onClick={() => {
+                    setCategory(active ? null : option);
+                    // Categoría conectada a una cuenta en Presupuesto:
+                    // esa cuenta queda elegida sola (si no pusiste otra).
+                    if (!active && !account.accountId && !account.newAccount) {
+                      const cuentaId = cuentaDeCategoria(state, option.group, option.name);
+                      if (cuentaId != null) setAccount({ accountId: String(cuentaId), newAccount: null });
+                    }
+                  }}
+                >
+                  {option.name}
+                </button>
+              );
+            })}
+            {categories.length > frecuentes.length ? (
+              <button type="button" className="s-chip s-chip-mas" aria-expanded={todas} onClick={() => setTodas((open) => !open)}>
+                {todas ? "Ver menos" : `Todas (${categories.length})`}
+              </button>
+            ) : null}
+          </div>
+        )}
+      </div>
+
       <div className="s-capture-modes" role="group" aria-label="Estado del movimiento">
-        <button type="button" className={planned ? "s-chip" : "s-chip is-on"} aria-pressed={!planned} onClick={() => { setPlanned(false); setDate(state.today); setTime(localTime()); }}>Realizado</button>
+        <button type="button" className={planned ? "s-chip" : "s-chip is-on"} aria-pressed={!planned} onClick={() => { setPlanned(false); setDate(state.today); setTime(localTime()); setFechaTocada(false); }}>Realizado</button>
         <button type="button" className={planned ? "s-chip is-on" : "s-chip"} aria-pressed={planned} onClick={() => { setPlanned(true); setTime(""); setShowDetails(true); }}>Previsto</button>
       </div>
       <div className="s-capture-modes" role="group" aria-label="Dirección del movimiento">
-        {[["variable", "Salida"], ["ingreso", "Entrada"], ["deuda", "Deuda"], ["ahorro", "Ahorro"]].map(([id, label]) => <button key={id} type="button" className={direction === id ? "s-chip is-on" : "s-chip"} aria-pressed={direction === id} onClick={() => { setDirection(id); setCategory(null); if (id === "deuda") setShowDetails(true); }}>{label}</button>)}
+        {[["variable", "Salida"], ["ingreso", "Entrada"], ["deuda", "Deuda"], ["ahorro", "Ahorro"]].map(([id, label]) => <button key={id} type="button" className={direction === id ? "s-chip is-on" : "s-chip"} aria-pressed={direction === id} onClick={() => { setDirection(id); setCategory(null); setTodas(false); }}>{label}</button>)}
       </div>
 
       <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} />
       <div className="s-capture-datetime">
-        <label className="s-field"><span>{planned ? "Fecha prevista" : "Fecha"}</span><input type="date" value={date} max={planned ? undefined : state.today} required onChange={(event) => { setDate(event.target.value); setTime(!planned && event.target.value === state.today ? localTime() : ""); }} /></label>
-        <label className="s-field"><span>{planned ? "Hora prevista (opcional)" : "Hora"}</span><input type="time" step="1" value={time} onChange={(event) => setTime(event.target.value)} /></label>
+        <label className="s-field"><span>{planned ? "Fecha prevista" : "Fecha"}</span><input type="date" value={date} max={planned ? undefined : state.today} required onChange={(event) => { setFechaTocada(true); setDate(event.target.value); setTime(!planned && event.target.value === state.today ? localTime() : ""); }} /></label>
+        <label className="s-field"><span>{planned ? "Hora prevista (opcional)" : "Hora"}</span><input type="time" step="1" value={time} onChange={(event) => { setFechaTocada(true); setTime(event.target.value); }} /></label>
       </div>
       <button
         type="button"
@@ -242,40 +322,6 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
             <span>Concepto / nota</span>
             <input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Café, gasolina, farmacia…" />
           </label>
-          <div className="s-field">
-            <span>Categoría</span>
-            {!categories.length ? (
-              <p className="s-muted">
-                {direction === "deuda"
-                  ? <>No tienes deudas guardadas. <a href={hrefOf("/plan/pasivos")}>Agregar una en Pasivos →</a></>
-                  : <>No tienes categorías de {direction === "ingreso" ? "entradas" : direction === "ahorro" ? "ahorro" : "gastos"}. <a href={hrefOf("/herramientas/categorias")}>Agregar en Categorías →</a></>}
-              </p>
-            ) : null}
-            <div className="s-chips" role="group" aria-label="Categoría">
-              {categories.map((option) => {
-                const active = category?.name === option.name && category?.group === option.group;
-                return (
-                  <button
-                    type="button"
-                    key={`${option.group}:${option.name}`}
-                    className={active ? "s-chip is-on" : "s-chip"}
-                    aria-pressed={active}
-                    onClick={() => {
-                      setCategory(active ? null : option);
-                      // Categoría conectada a una cuenta en Presupuesto:
-                      // esa cuenta queda elegida sola (si no pusiste otra).
-                      if (!active && !account.accountId && !account.newAccount) {
-                        const cuentaId = cuentaDeCategoria(state, option.group, option.name);
-                        if (cuentaId != null) setAccount({ accountId: String(cuentaId), newAccount: null });
-                      }
-                    }}
-                  >
-                    {option.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
           {!planned ? <label className="s-field"><span>Método de pago</span><input value={method} onChange={(event) => setMethod(event.target.value)} placeholder="ACH, débito, tarjeta…" /></label> : null}
       {askMood ? (
         <div className="s-field s-mood">
@@ -307,7 +353,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       {message ? <p className="s-done" role="status">{message}</p> : null}
 
       <BotonAccion type="submit" className="s-primary s-wide" ocupado={busy} disabled={!amount}>
-        {planned ? "Guardar previsto" : direction === "ingreso" ? "Guardar ingreso" : direction === "deuda" || direction === "ahorro" ? "Guardar movimiento" : "Guardar gasto"}
+        {monto > 0 ? `${accion} · ${money(monto, { cents: !Number.isInteger(monto) })}` : accion}
       </BotonAccion>
       <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Plan →</a>
     </form>

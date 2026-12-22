@@ -1,0 +1,124 @@
+/**
+ * La hoja de Gasto rápido en navegador real:
+ *  - Monto grande, categorías frecuentes a un toque y Guardar dice cuánto.
+ *  - Un solo teclado en el teléfono; en computadora se escribe normal.
+ *  - Cerrar sin guardar no pierde lo escrito; guardar sí limpia el borrador.
+ *  - El foco no se sale de la hoja y vuelve al botón que la abrió.
+ */
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+
+const url = "http://127.0.0.1:4173/panel-financiero/#/hoy";
+const key = "panel-financiero-model-v1";
+const raw = initialData();
+const month = raw.months[0];
+const today = `${month.year}-${String(month.month).padStart(2, "0")}-15`;
+["Gasolina", "Comida fuera", "Gasolina"].forEach((name, i) => raw.transactions.push({ monthLabel: month.label, week: 3, section: "variable", name, date: today, amount: 10 + i, sortOrder: i }));
+const model = seedToModel(raw);
+["Comida fuera", "Suscripciones", "Ropa", "Farmacia", "Gasolina"].forEach((name, i) => model.categories.push({ id: 900 + i, name, group: "variable", sortOrder: 900 + i }));
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+await mkdir("qa-screenshots", { recursive: true });
+
+async function open(width, height, daily) {
+  const movil = width < 700;
+  const context = await browser.newContext({ viewport: { width, height }, isMobile: movil, hasTouch: movil, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const errores = [];
+  page.on("pageerror", (error) => errores.push(String(error)));
+  await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+  await page.addInitScript(({ key, model, daily }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+    localStorage.setItem("panel-financiero-layout-version", daily);
+    localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
+  }, { key, model, daily });
+  await page.goto(url);
+  const abrir = page.locator(movil ? ".s-bottom-add" : ".s-quick-btn");
+  await abrir.click();
+  const hoja = page.getByRole("dialog", { name: "Gasto rápido" });
+  await hoja.waitFor();
+  return { context, page, abrir, hoja, monto: hoja.locator("#s-quick-amount"), errores };
+}
+const ultimo = (page) => page.evaluate((k) => {
+  const { amount, name } = JSON.parse(localStorage.getItem(k)).txns.at(-1);
+  return { amount, name };
+}, key);
+
+try {
+  for (const daily of ["actual", "v3"]) {
+    for (const [width, height] of [[390, 844], [375, 667], [1280, 900]]) {
+      const label = `${daily} ${width}px`;
+      const { context, page, abrir, hoja, monto, errores } = await open(width, height, daily);
+      const movil = width < 700;
+      assert.equal(await monto.getAttribute("inputmode"), movil ? "none" : "decimal", `${label}: un solo teclado`);
+      assert.equal(await hoja.locator(".s-keypad").isVisible(), movil, `${label}: teclado propio solo en el teléfono`);
+      assert.ok(await monto.evaluate((n) => parseFloat(getComputedStyle(n).fontSize)) >= 40, `${label}: el monto se ve grande`);
+
+      // La más usada va primero y se alcanza sin deslizar.
+      const chips = hoja.getByRole("group", { name: "Categoría" }).getByRole("button");
+      assert.equal(await chips.first().innerText(), "Gasolina", `${label}: la más usada primero`);
+      const tapada = await chips.first().evaluate((n) => {
+        const r = n.getBoundingClientRect();
+        return !n.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 3));
+      });
+      assert.equal(tapada, false, `${label}: la categoría no queda debajo de Guardar`);
+
+      if (movil) for (const tecla of ["1", "2", "5", "0"]) await hoja.locator(".s-keypad").getByRole("button", { name: tecla, exact: true }).click();
+      else await monto.fill("1,250");
+      await chips.first().click();
+      const guardar = hoja.getByRole("button", { name: "Guardar gasto · $1,250", exact: true });
+      await guardar.waitFor();
+      await page.screenshot({ path: `qa-screenshots/65-gasto-rapido-${daily}-${width}.png` });
+
+      // Tab da la vuelta dentro de la hoja.
+      for (let i = 0; i < 45; i += 1) {
+        await page.keyboard.press("Tab");
+        assert.ok(await hoja.evaluate((n) => n.contains(document.activeElement)), `${label}: el foco no sale de la hoja (Tab ${i + 1})`);
+        const escondido = await page.evaluate(() => {
+          const n = document.activeElement;
+          if (n.matches(".s-primary")) return "";
+          const guardar = document.querySelector(".s-sheet .s-primary").getBoundingClientRect();
+          const r = n.getBoundingClientRect();
+          return r.bottom > guardar.top + 1 && r.top < guardar.bottom ? n.getAttribute("aria-label") || n.textContent || n.type : "";
+        });
+        assert.equal(escondido, "", `${label}: con Tab, nada queda detrás de Guardar`);
+      }
+
+      // Cerrar no pierde nada; el foco vuelve a quien abrió.
+      await page.keyboard.press("Escape");
+      await hoja.waitFor({ state: "detached" });
+      assert.ok(await abrir.evaluate((n) => n === document.activeElement), `${label}: el foco vuelve al botón`);
+      await abrir.click();
+      await hoja.getByText("Seguimos donde lo dejaste.").waitFor();
+      assert.equal(await hoja.getByRole("button", { name: "Gasolina", exact: true }).getAttribute("aria-pressed"), "true", `${label}: vuelve la categoría`);
+      await guardar.click();
+      await hoja.waitFor({ state: "detached" });
+      assert.deepEqual(await ultimo(page), { amount: 1250, name: "Gasolina" }, `${label}: guarda monto y categoría`);
+
+      // Guardado: el borrador ya no está. «Empezar de cero» también lo borra.
+      await abrir.click();
+      assert.equal(await monto.inputValue(), "", `${label}: después de guardar empieza vacío`);
+      await monto.fill("7");
+      await hoja.getByRole("button", { name: "Cerrar", exact: true }).click();
+      await abrir.click();
+      assert.equal(await monto.inputValue(), "7", `${label}: × también conserva`);
+      await hoja.getByRole("button", { name: "Empezar de cero" }).click();
+      assert.equal(await monto.inputValue(), "", `${label}: empezar de cero`);
+
+      // La lista completa sigue a un toque.
+      await hoja.getByRole("button", { name: /^Todas/ }).click();
+      assert.equal(await chips.count(), model.categories.filter((c) => c.group === "variable" || c.group === "fijo").length + 1, `${label}: Todas las muestra`);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${label}: no se sale`);
+      assert.deepEqual(errores, [], `${label}: sin errores`);
+      await context.close();
+      console.log(`ok  ${label}`);
+    }
+  }
+  console.log("\nPASS hoja de Gasto rápido");
+} finally {
+  await browser.close();
+}
