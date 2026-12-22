@@ -33,6 +33,8 @@ Etiquetas de confianza: **[Seguro]** comprobado en el código, una prueba o Supa
 
 **Corrección a la revisión de madurez y a la de líneas:** las dos dicen que 10 pruebas de cálculo (presupuesto, deudas-detalle, liquidez, cuentas, movimientos, categorías, próximos-detalle, simulador, ajustes, ayuda) no corren en CI. Sí corren: cada una la importa otra prueba que está en `server/run-verify.js` (por ejemplo `verify-etapas.js` importa `verify-categorias.js` y `verify-simulador.js`; al correrla imprime `PASS categorias`). [Seguro]
 
+**22 dic (tarea del nivel 4):** se unieron #224 (borde de errores: una pantalla que falla ya no deja la app en blanco, y una prueba falla si aparece un `catch` mudo), #225 (guardia de migraciones con la etiqueta `migracion-aprobada`), #226 (ensayo de restauración en `server/ensayo-restauracion.js` y guía en `docs/RESTAURAR.md`) y #217 de la otra tarea (la nube marca montos y fechas raros). La prueba del reinicio protegido sí corre: `verify-color-palettes.js` importa `verify-ajustes.js`. **Para el 4 faltan tres pasos de Axcel:** proteger `main` exigiendo `verify`, `backend` y `migration-guard`; cerrar el registro de cuentas en Supabase; y correr el ensayo con su respaldo real. [Seguro]
+
 Para llegar al 4, en orden: hacer `verify` y `backend` obligatorios en `main`; poner un filtro antes de que una migración llegue al Supabase real; que la nube revise montos y fechas; `ErrorBoundary` y avisos en vez de `catch {}`; cerrar el registro de cuentas; ensayar una restauración. Detalle en `TECH_DEBT.md`.
 
 ## 3. Inventario de pestañas y funciones
