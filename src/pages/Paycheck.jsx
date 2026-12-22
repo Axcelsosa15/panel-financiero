@@ -6,7 +6,7 @@ import DebtComparison from "../DebtComparison";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
-import { savedScenario, useSharedScenario } from "../paycheckScenario";
+import { savedScenario, stateSyncKey, useSharedScenario } from "../paycheckScenario";
 import "../paycheck.css";
 
 const fields = [
@@ -17,17 +17,6 @@ const fields = [
   ["extra","Pago extra hoy"]
 ];
 const usd = value => money(value,{digits:2});
-
-/** Fingerprint of store data that should refresh suggested cash/payday. */
-function stateSyncKey(state) {
-  return [
-    state.today,
-    (state.accounts.rows || []).map((a) => `${a.id}:${a.balance}`).join(","),
-    (state.debts.rows || []).map((d) => `${d.id}:${d.currentBalance}:${d.nextDue}:${d.minPayment}`).join(","),
-    (state.budget?.fijo?.lines || []).map((l) => `${l.id}:${l.monthlyAmount}:${l.nextDue}:${l.dueDay}`).join(","),
-    (state.ledger || []).map((m) => `${m.month?.id}:${(m.transactions || []).length}`).join(","),
-  ].join("|");
-}
 
 export default function Paycheck({state, save}) {
   const {powerhouse}=useMaster();
