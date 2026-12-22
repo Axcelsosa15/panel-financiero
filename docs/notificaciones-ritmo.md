@@ -56,17 +56,24 @@ El código entra por PR y la migración se aplica sola al unir a `main`
 (integración de GitHub de Supabase; ver `supabase/README.md`). Quedan
 estos pasos manuales, en orden:
 
-### 1. Generar las llaves VAPID
+### 1. Generar las llaves VAPID (desde el panel, sin terminal)
 
-En cualquier computadora con Node:
+En el panel: **Más → Notificaciones y widget → Llaves VAPID → Generar
+llaves**. El par se genera en tu propio navegador (WebCrypto, ECDSA
+P-256, mismo formato que `npx web-push generate-vapid-keys`): la pública
+se rellena sola en el campo «Clave pública VAPID» de la misma tarjeta y
+la privada se enseña **una sola vez** con botón para copiarla. No se
+guarda en el aparato ni en Supabase: cópiala en ese momento y pégala solo
+como secreto en el paso 2. **La privada no va en el repo ni en chats.**
+La pública es pública por diseño y sí puede compartirse.
 
-```bash
-npx web-push generate-vapid-keys
-```
+Si ya había una clave pública puesta, la tarjeta avisa antes de generar
+otro par: las suscripciones anteriores dejan de servir y cada aparato
+debe activar las notificaciones de nuevo con la clave nueva (y los
+secretos de Supabase deben ser los del par nuevo).
 
-Salen una clave pública y una privada. **La privada no va en el repo ni
-en chats**: solo como secreto de Supabase (paso 2). La pública es pública
-por diseño y sí puede compartirse.
+Alternativa con terminal, si la prefieres: `npx web-push
+generate-vapid-keys` y pegar la pública en la tarjeta a mano.
 
 ### 2. Secretos y despliegue de la Edge Function
 
@@ -75,17 +82,28 @@ En Supabase → Edge Functions → Secrets, crear:
 - `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`: las del paso 1.
 - `VAPID_SUBJECT`: `mailto:` + tu correo.
 
-Y desplegar la función (con la CLI de Supabase, desde este repo):
+Y desplegar la función, de una de estas dos formas:
 
-```bash
-supabase functions deploy ritmo-push
-```
+- **Desde el dashboard** (sin terminal): Supabase → Edge Functions →
+  Deploy a new function → Via Editor, nombre exacto `ritmo-push`. La
+  función son dos archivos de este repo, `supabase/functions/ritmo-push/
+  index.ts` y `reglas.js` (el primero importa el segundo con
+  `./reglas.js`): súbelos/crea ambos en el editor conservando esos
+  nombres, o arrastra un zip de la carpeta `ritmo-push` al editor, y
+  pulsa Deploy. Deja la verificación de JWT **activada** (la función
+  además exige que el token sea del propio usuario o service role).
+- **Con la CLI** de Supabase, desde este repo:
+
+  ```bash
+  supabase functions deploy ritmo-push
+  ```
 
 (`SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` los inyecta la plataforma.)
 
 ### 3. Clave pública en el panel
 
-La clave pública VAPID se pega una vez en el panel: Más →
+Si generaste las llaves en la tarjeta (paso 1), la pública ya quedó
+puesta sola. Si las generaste con terminal, pégala una vez en Más →
 Notificaciones y widget → «Clave pública VAPID». Queda guardada en este
 aparato y en tu suscripción, así que tus otros aparatos la leen de ahí.
 (Opcionalmente también puede venir del build como `VITE_VAPID_PUBLIC_KEY`;
@@ -131,7 +149,9 @@ por día). El aviso de cierre de las 9:00 PM sí necesita el reloj.
 2. Abrir el panel **desde el icono nuevo**, entrar a tu cuenta y ir a
    **Más → Notificaciones y widget → Activar notificaciones**. iOS pide el
    permiso ahí, desde ese toque.
-3. Ajustar los interruptores por regla si quieres.
+3. Tocar **Enviar prueba**: debe llegar una notificación en segundos. Si
+   no llega, revisa los secretos y el despliegue del paso 2.
+4. Ajustar los interruptores por regla si quieres.
 
 ### 6. Widget de Scriptable
 

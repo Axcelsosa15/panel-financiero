@@ -24,6 +24,7 @@ import {
   reglaMesExcesoPendiente,
   reglasQueCruzan,
 } from "../supabase/functions/ritmo-push/reglas.js";
+import { codificarLlavesVapid, generarLlavesVapid } from "../src/pushClient.js";
 
 const checks = [];
 function check(name, fn) {
@@ -177,6 +178,75 @@ check("Scriptable lee por RPC con token y sin secretos reales", () => {
   assert.match(widget, /ritmo_snapshot_con_token/);
   assert.match(widget, /TU-TOKEN/);
   assert.doesNotMatch(widget, /service_role|sb_secret/);
+});
+
+// Generador de llaves VAPID en el navegador (WebCrypto): el formato debe
+// ser el que espera npm:web-push en la Edge Function, igual que la CLI.
+{
+  const b64url = (bytes) => Buffer.from(bytes).toString("base64url");
+  const dec = (texto) => new Uint8Array(Buffer.from(texto, "base64url"));
+  try {
+    // Vector conocido: pública 0x04 || 1..64, privada 1..32.
+    const publicaBytes = new Uint8Array(65);
+    publicaBytes[0] = 0x04;
+    for (let i = 1; i < 65; i++) publicaBytes[i] = i;
+    const privadaBytes = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
+    const vector = codificarLlavesVapid(publicaBytes, privadaBytes);
+    assert.equal(vector.publica, b64url(publicaBytes));
+    assert.equal(vector.privada, b64url(privadaBytes));
+    assert.equal(dec(vector.publica).length, 65);
+    assert.equal(dec(vector.privada).length, 32);
+    // Escalar corto se rellena a 32 bytes; pública mala se rechaza.
+    assert.equal(dec(codificarLlavesVapid(publicaBytes, new Uint8Array([7])).privada).length, 32);
+    assert.throws(() => codificarLlavesVapid(new Uint8Array(64), privadaBytes));
+
+    // Ida y vuelta real con WebCrypto de Node: el par generado firma y la
+    // pública codificada verifica, como hará web-push al enviar.
+    const par = await generarLlavesVapid(globalThis.crypto.subtle);
+    const publica = dec(par.publica);
+    const privada = dec(par.privada);
+    assert.equal(publica.length, 65);
+    assert.equal(publica[0], 0x04);
+    assert.equal(privada.length, 32);
+    const x = b64url(publica.slice(1, 33));
+    const y = b64url(publica.slice(33, 65));
+    const privadaKey = await crypto.subtle.importKey(
+      "jwk",
+      { kty: "EC", crv: "P-256", x, y, d: par.privada },
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["sign"],
+    );
+    const publicaKey = await crypto.subtle.importKey(
+      "raw",
+      publica,
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["verify"],
+    );
+    const datos = new TextEncoder().encode("ritmo-push");
+    const firma = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privadaKey, datos);
+    assert.equal(
+      await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicaKey, firma, datos),
+      true,
+    );
+    checks.push("ok  llaves VAPID generadas en el navegador: formato web-push e ida y vuelta");
+  } catch (error) {
+    checks.push(`FAIL llaves VAPID: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
+
+check("la tarjeta genera llaves sin guardar la privada y avisa al regenerar", () => {
+  const tarjeta = readFileSync(new URL("../src/simple/NotificacionesWidget.jsx", import.meta.url), "utf8");
+  assert.ok(tarjeta.includes("Generar llaves"), "falta el botón de generar llaves");
+  assert.ok(tarjeta.includes("Copiar clave privada"), "falta copiar la privada");
+  assert.match(tarjeta, /invalida las suscripciones/);
+  const cliente = readFileSync(new URL("../src/pushClient.js", import.meta.url), "utf8");
+  assert.match(cliente, /generateKey\(\{ name: "ECDSA", namedCurve: "P-256" \}/);
+  // La privada jamás se persiste: el único localStorage es la pública.
+  assert.doesNotMatch(cliente, /localStorage\.setItem\([^)]*privada/i);
+  assert.doesNotMatch(cliente, /from\("push_subscriptions"\)[\s\S]{0,200}privada/);
 });
 
 console.log(checks.join("\n"));
