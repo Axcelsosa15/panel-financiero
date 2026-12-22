@@ -150,6 +150,27 @@ check("PWA: manifest standalone relativo, precache versionado y push", () => {
   assert.match(index, /%BASE_URL%manifest\.webmanifest/);
   assert.match(index, /apple-touch-icon/);
   assert.doesNotMatch(index, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+  // El toque de la notificación lleva directo al panel móvil en Hoy: la
+  // ruta relativa de la función se resuelve contra el scope real, en la
+  // subruta de Pages y en la raíz de Vercel, y nunca fuera del panel.
+  const resolver = sw.match(/function urlDelPanel\(destino\) \{[\s\S]*?\n\}/)[0];
+  const conScope = (scope) =>
+    new Function("self", `${resolver}; return urlDelPanel;`)({
+      registration: { scope },
+    });
+  const pages = conScope("https://axcelsosa15.github.io/panel-financiero/");
+  assert.equal(pages("./#hoy"), "https://axcelsosa15.github.io/panel-financiero/#hoy");
+  assert.equal(pages(undefined), "https://axcelsosa15.github.io/panel-financiero/#hoy");
+  assert.equal(pages("/#hoy"), "https://axcelsosa15.github.io/panel-financiero/#hoy");
+  assert.equal(
+    pages("https://otro.example/#hoy"),
+    "https://axcelsosa15.github.io/panel-financiero/#hoy",
+  );
+  const vercel = conScope("https://panel-financiero-wheat.vercel.app/");
+  assert.equal(vercel("./#hoy"), "https://panel-financiero-wheat.vercel.app/#hoy");
+  assert.match(sw, /data: \{ url: urlDelPanel\(data\.url\) \}/);
+  assert.match(sw, /client\.url\.startsWith\(self\.registration\.scope\)/);
+  assert.match(sw, /openWindow\(url\)/);
   const fonts = readFileSync(new URL("../src/fonts.css", import.meta.url), "utf8");
   assert.match(fonts, /font-family:\s*"Source Sans 3"/);
   assert.match(fonts, /font-family:\s*"Source Serif 4"/);
@@ -342,6 +363,14 @@ check("la función dice qué secreto falta o cuál está mal, sin valores", () =
   assert.match(fn, /validarConfigVapid/);
   assert.match(fn, /try \{\s*webpush\.setVapidDetails/);
   assert.match(fn, /envio-rechazado/);
+  // CORS: sin cabeceras el navegador ejecuta el POST pero no lee la
+  // respuesta y el panel enseñaba un falso error tras llegar la prueba.
+  assert.match(fn, /Access-Control-Allow-Origin/);
+  assert.match(fn, /authorization, x-client-info, apikey, content-type/);
+  assert.match(fn, /req\.method === "OPTIONS"/);
+  // Toda respuesta JSON pasa por el helper con CORS (solo queda el suyo).
+  assert.equal(fn.match(/Response\.json\(/g).length, 1);
+  assert.match(fn, /headers: CABECERAS_CORS/);
 });
 
 // El non-2xx genérico de supabase-js esconde el motivo en error.context.
@@ -374,6 +403,20 @@ check("la función dice qué secreto falta o cuál está mal, sin valores", () =
     const resultado = await enviarPrueba(rechazo, "dueno");
     assert.equal(resultado.motivo, "envio-rechazado");
     assert.equal(resultado.status, 401);
+    // Éxito real manda: enviadas>=1 con error de lectura (CORS/red) es ok,
+    // no el falso «función no disponible» tras llegar la notificación.
+    const exitoConErrorLectura = {
+      functions: {
+        invoke: async () => ({
+          data: { enviadas: 1 },
+          error: { message: "Failed to send a request to the Edge Function" },
+        }),
+      },
+    };
+    assert.deepEqual(await enviarPrueba(exitoConErrorLectura, "dueno"), {
+      ok: true,
+      enviadas: 1,
+    });
     // Sin cuerpo legible se cae a funcion-no-disponible, no al texto crudo.
     assert.equal(
       (await extraerMotivoFuncion({ message: "Edge Function returned a non-2xx status code" }, null))
