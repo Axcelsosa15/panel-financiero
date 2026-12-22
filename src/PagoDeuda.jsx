@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import BotonAccion from "./BotonAccion.jsx";
 import { asDate, weekOf } from "../server/finance.js";
+import { leerMonto } from "../server/fieldParsers.js";
 import { mesDeFecha, mesesTrasPago, montoSugerido } from "./debtPayment.js";
 import { money, cuenta } from "./format";
 import { mesCreable } from "./planMonths.js";
@@ -62,7 +63,7 @@ export default function PagarButton({ debt, state, save }) {
   const month = mesDeFecha(state, date);
   // Sin mes: se crea al guardar si la fecha está a un año o menos de hoy.
   const creable = !month && Boolean(date) && mesCreable(state?.today, date);
-  const monto = amount === "" ? null : Number(String(amount).replace(",", "."));
+  const monto = leerMonto(amount).value;
   const montoOk = Number.isFinite(monto) && monto > 0;
   const quedan = montoOk ? mesesTrasPago(debt, monto) : null;
 

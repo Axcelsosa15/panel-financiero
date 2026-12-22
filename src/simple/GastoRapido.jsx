@@ -5,6 +5,7 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { api } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
 import { asDate, weekOf } from "../../server/finance.js";
+import { leerMonto } from "../../server/fieldParsers.js";
 import { expenseCategories, money, parseIso } from "./simpleModel.js";
 import { hrefOf } from "./routes.js";
 import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
@@ -24,8 +25,9 @@ export function monthForDate(state, iso) {
 
 /** Construye el movimiento que guarda el gasto rápido. Sin categoría va a Pendientes. */
 export function quickTxnBody(state, { amount, category, notes, date, time, method, account = blankAccount(), direction = "variable", mood = null }) {
-  const value = Number(String(amount).replace(",", "."));
-  if (!Number.isFinite(value) || value <= 0) return { error: "Pon un monto mayor que cero" };
+  const { value, error } = leerMonto(amount);
+  if (error) return { error };
+  if (!(value > 0)) return { error: "Pon un monto mayor que cero" };
   const month = monthForDate(state, date);
   if (!month) return { error: "No hay un mes creado para esa fecha.", missingMonth: true };
   return {
@@ -34,7 +36,7 @@ export function quickTxnBody(state, { amount, category, notes, date, time, metho
       week: weekOf(asDate(date), month.year, month.month) || 1,
       section: category?.group || direction,
       name: category?.name || null,
-      amount: Math.round(value * 100) / 100,
+      amount: value,
       date,
       time: time || null,
       method: method?.trim() || null,
@@ -136,7 +138,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     try {
       let body = check.body;
       if (planned) {
-        const value = Number(String(amount).replace(",", "."));
+        const { value } = leerMonto(amount);
         await save(() => api.createPlan({ name: notes.trim() || category.name, amount: value, dueDate: date, dueTime: time || null, section: category?.group || direction, category: category?.name || null, ...accountBody(account) }));
         body = { amount: value, name: notes.trim() || category?.name };
       } else {

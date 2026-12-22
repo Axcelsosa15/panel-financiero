@@ -12,6 +12,8 @@
  * uno con basura falla con un mensaje claro en vez de guardarse.
  */
 
+import { optionalNumber } from "./fieldParsers.js";
+
 export const MAX_TOPES = 100;
 export const TOPE_MAX = 100000000;
 const SECCIONES = ["fijo", "variable"];
@@ -23,7 +25,7 @@ const SECCIONES = ["fijo", "variable"];
 
 function amount(value, fail, what) {
   if (value == null || value === "") return null;
-  const number = typeof value === "string" ? Number(value.replace(",", ".")) : Number(value);
+  const number = optionalNumber(value, () => {});
   if (!Number.isFinite(number) || number < 0) fail(`${what}: el tope tiene que ser un número de 0 o más`);
   if (number > TOPE_MAX) fail(`${what}: el tope no puede pasar de $100,000,000`);
   return Math.round(number * 100) / 100;
