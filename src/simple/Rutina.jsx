@@ -97,9 +97,9 @@ export default function Rutina() {
           ))}
         </ul>
         <p className="s-muted">
-          Las herramientas (Panorama, simulador, etapas, categorías, ajustes y guía) están en{" "}
+          Categorías, ajustes y guía están en{" "}
           <a href={hrefOf("/herramientas/ajustes")}>Herramientas</a> (en el teléfono, dentro de <a href={hrefOf("/mas")}>Más</a>)
-          y se abren aquí mismo, con este diseño. El panel completo sigue igual, desde el enlace del pie. No se borró nada.
+          y se abren aquí mismo. Etapas vive en Metas, Simulador en Deudas y Panorama en Patrimonio. El panel completo sigue disponible desde el enlace del pie.
         </p>
       </section>
     </div>

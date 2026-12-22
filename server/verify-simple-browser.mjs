@@ -309,19 +309,19 @@ try {
   }
   assert.equal(await p.locator(".ajustes-fuera-del-marco").count(), 0, "el aviso del marco no sale en el panel completo");
 
-  // Las pestañas de Herramientas se recorren sin salir del marco.
+  // Etapas se abre desde Metas sin salir del marco.
   await p.goto(`${base}/metas`);
   await p
     .getByRole("navigation", { name: "Pestañas de Metas", exact: true })
     .getByRole("link", { name: "Etapas", exact: true })
     .click();
   await p.waitForFunction(() => window.location.hash === "#/metas/etapas");
-  assert.equal(await p.locator(".side-nav").count(), 0, "las pestañas de Herramientas no expulsan");
+  assert.equal(await p.locator(".side-nav").count(), 0, "la pestaña Etapas no expulsa");
   // Las conexiones de una herramienta tampoco expulsan.
   const toolLinks = p.getByRole("navigation", { name: "Conexiones", exact: true });
   await toolLinks.waitFor();
   assert.equal(await toolLinks.locator("a[href='#/deudas'], a[href='#/cheque'], a[href='#/presupuesto']").count(), 0, "las conexiones de Etapas ya son del modo simple");
-  // «Más» lleva a Herramientas, no al panel completo.
+  // «Más» lleva a Panorama dentro de Patrimonio, no al panel completo.
   await p.goto(`${base}/mas`);
   await p.getByRole("link", { name: /^Panorama/ }).click();
   await p.waitForFunction(() => window.location.hash === "#/patrimonio/panorama");
@@ -433,7 +433,7 @@ try {
   await danger.getByRole("status").filter({ hasText: "Hogar reiniciado" }).waitFor();
   const empty = await p.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
   for (const list of ["txns", "debts", "accounts", "plans", "budgetLines", "journal"]) assert.equal(empty[list].length, 0, list);
-  assert.ok(await p.evaluate(key => Boolean(localStorage.getItem(key + ".respaldo")), key));
+  assert.deepEqual(await p.evaluate(key => JSON.parse(localStorage.getItem(key + ".respaldo")).model, key), beforeReset, "la copia conserva el hogar anterior");
   await p.reload();
   assert.equal(await p.evaluate(key => JSON.parse(localStorage.getItem(key)).txns.length, key), 0);
   assert.deepEqual(desktop.errors, []);
