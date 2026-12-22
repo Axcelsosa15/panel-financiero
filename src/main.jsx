@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import AutoUpdate from "./AutoUpdate.jsx";
+import ErrorBoundary from "./ErrorBoundary.jsx";
 import { applyPaletteFromPrefs } from "./colorPalettes";
 import { loadUiPrefs } from "./uiPrefs";
 import "./fonts.css";
@@ -26,5 +27,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
     .catch(() => {});
 }
 
-createRoot(document.getElementById("root")).render(<><App /><AutoUpdate /></>);
+/* El borde va solo alrededor de App: si una pantalla falla, el aviso de
+   versión nueva (AutoUpdate) sigue funcionando para traer el arreglo. */
+createRoot(document.getElementById("root")).render(<><ErrorBoundary><App /></ErrorBoundary><AutoUpdate /></>);
 

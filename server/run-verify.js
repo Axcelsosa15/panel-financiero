@@ -44,6 +44,7 @@ const SUITES = [
   "server/verify-table-layout.js",
   "server/verify-panel-layout.js",
   "server/verify-storage-safety.js",
+  "server/verify-errores-visibles.js",
   "server/verify-api-guards.js",
   "server/verify-fechas-mes.js",
   "server/verify-save-contract.js",

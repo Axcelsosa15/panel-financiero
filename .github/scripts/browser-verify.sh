@@ -18,3 +18,4 @@ SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs
 node server/verify-sync-browser.mjs
 node server/verify-update-browser.mjs
 node server/verify-dayclock-browser.mjs
+node server/verify-errores-browser.mjs

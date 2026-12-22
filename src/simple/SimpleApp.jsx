@@ -86,10 +86,10 @@ export default function SimpleApp({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetDirection, setSheetDirection] = useState("variable");
   const [layoutV3, setLayoutV3] = useState(() => { try { return localStorage.getItem("panel-financiero-layout-version") === "v3"; } catch { return false; } });
-  function selectLayout(version) { const next = version === "v3"; setLayoutV3(next); try { localStorage.setItem("panel-financiero-layout-version", next ? "v3" : "actual"); } catch {} }
+  function selectLayout(version) { const next = version === "v3"; setLayoutV3(next); try { localStorage.setItem("panel-financiero-layout-version", next ? "v3" : "actual"); } catch { /* Sin almacenamiento: la preferencia dura solo esta visita. */ } }
   const [compact, setCompact] = useState(() => { try { return localStorage.getItem("panel-financiero-simple-density") !== "original"; } catch { return true; } });
   function toggleDensity() {
-    setCompact(value => { const next = !value; try { localStorage.setItem("panel-financiero-simple-density", next ? "compact" : "original"); } catch {} return next; });
+    setCompact(value => { const next = !value; try { localStorage.setItem("panel-financiero-simple-density", next ? "compact" : "original"); } catch { /* Sin almacenamiento: la preferencia dura solo esta visita. */ } return next; });
   }
   function openQuick(direction = "variable") { setSheetDirection(direction); setSheetOpen(true); }
   const [searchOpen, setSearchOpen] = useState(false);

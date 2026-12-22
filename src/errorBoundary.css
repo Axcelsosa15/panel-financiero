@@ -1,0 +1,30 @@
+/* Pantalla de error del borde (ErrorBoundary.jsx). Usa los tokens del tema. */
+.error-boundary {
+  max-width: 34rem;
+  margin: 12vh auto 0;
+  padding: 24px 20px;
+  border: 1px solid color-mix(in srgb, var(--negative, #b42318) 35%, transparent);
+  border-radius: 14px;
+  background: var(--surface, #fffdf7);
+  color: var(--text-primary, #172436);
+}
+.error-boundary h1 { margin: 0 0 8px; font-size: 1.25rem; }
+.error-boundary p { margin: 0 0 12px; line-height: 1.45; }
+.error-boundary-detail { font-size: 0.9rem; overflow-wrap: anywhere; color: var(--muted, #5b665b); }
+.error-boundary-detail span { font-weight: 600; }
+.error-boundary-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.error-boundary-actions button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #d7d2c4);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.error-boundary-actions .error-boundary-primary {
+  border-color: transparent;
+  background: var(--primary, #0F766E);
+  color: #fff;
+}
