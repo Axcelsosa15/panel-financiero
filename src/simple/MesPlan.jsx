@@ -33,6 +33,25 @@ const SPEND = [
 const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 const isTransfer = (txn) => txn.section === "transferencia" || txn.transferGroupId != null;
 
+/** Chips de filtro por sección, compartidos con Semana/Día. */
+export function SectionFilterChips({ filters, sectionId, setSectionId }) {
+  return (
+    <div className="s-mes-filters" role="group" aria-label="Filtrar por sección">
+      {filters.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          className={`s-chip${sectionId === item.id ? " is-on" : ""}`}
+          aria-pressed={sectionId === item.id}
+          onClick={() => setSectionId(item.id)}
+        >
+          {item.id === "all" ? "Todo" : item.title}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Límite del presupuesto contra lo anotado en ESTE mes, por categoría. */
 function planVsReal(state, txns) {
   const rows = [];
@@ -466,19 +485,7 @@ export default function MesPlan({ state, save, route }) {
 
         <div className="s-mes-tools">
           <input type="search" aria-label="Buscar movimientos" placeholder="Buscar nombre, nota, monto…" value={query} onChange={(event) => setQuery(event.target.value)} />
-          <div className="s-mes-filters" role="group" aria-label="Filtrar por sección">
-            {FILTERS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`s-chip${sectionId === item.id ? " is-on" : ""}`}
-                aria-pressed={sectionId === item.id}
-                onClick={() => setSectionId(item.id)}
-              >
-                {item.id === "all" ? "Todo" : item.title}
-              </button>
-            ))}
-          </div>
+          <SectionFilterChips filters={FILTERS} sectionId={sectionId} setSectionId={setSectionId} />
         </div>
 
         {filtering ? (
