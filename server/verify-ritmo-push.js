@@ -23,8 +23,15 @@ import {
   reglaManana,
   reglaMesExcesoPendiente,
   reglasQueCruzan,
+  validarConfigVapid,
 } from "../supabase/functions/ritmo-push/reglas.js";
-import { codificarLlavesVapid, generarLlavesVapid } from "../src/pushClient.js";
+import {
+  codificarLlavesVapid,
+  ejecutarYRefrescarEnSegundoPlano,
+  enviarPrueba,
+  extraerMotivoFuncion,
+  generarLlavesVapid,
+} from "../src/pushClient.js";
 
 const checks = [];
 function check(name, fn) {
@@ -241,13 +248,144 @@ check("la tarjeta genera llaves sin guardar la privada y avisa al regenerar", ()
   const tarjeta = readFileSync(new URL("../src/simple/NotificacionesWidget.jsx", import.meta.url), "utf8");
   assert.ok(tarjeta.includes("Generar llaves"), "falta el botón de generar llaves");
   assert.ok(tarjeta.includes("Copiar clave privada"), "falta copiar la privada");
+  assert.ok(tarjeta.includes("Copiar clave pública"), "falta copiar la pública junto a la privada");
   assert.match(tarjeta, /invalida las suscripciones/);
+  // El aviso de llaves vive dentro de su sección, antes del widget: al pie
+  // de la tarjeta no se veía donde el dueño estaba mirando.
+  const seccionLlaves = tarjeta.indexOf("<h3>Llaves VAPID</h3>");
+  const aviso = tarjeta.indexOf("avisoLlaves ?");
+  const seccionWidget = tarjeta.indexOf("<h3>Widget en tu pantalla de inicio</h3>");
+  assert.ok(seccionLlaves < aviso && aviso < seccionWidget, "el aviso debe ir junto a Llaves VAPID");
+  // Ninguna acción espera el refresco para enseñar su resultado.
+  assert.doesNotMatch(tarjeta, /await refrescar\(\)/);
   const cliente = readFileSync(new URL("../src/pushClient.js", import.meta.url), "utf8");
   assert.match(cliente, /generateKey\(\{ name: "ECDSA", namedCurve: "P-256" \}/);
   // La privada jamás se persiste: el único localStorage es la pública.
   assert.doesNotMatch(cliente, /localStorage\.setItem\([^)]*privada/i);
   assert.doesNotMatch(cliente, /from\("push_subscriptions"\)[\s\S]{0,200}privada/);
 });
+
+// El cuelgue reportado: generar llaves no enseñaba ni clave ni error porque
+// el resultado esperaba refrescar() y ese refresco podía no terminar.
+{
+  try {
+    let refrescoLlamado = false;
+    const resultado = await Promise.race([
+      ejecutarYRefrescarEnSegundoPlano(
+        async () => ({ publica: "PUB", privada: "PRI" }),
+        () => {
+          refrescoLlamado = true;
+          return new Promise(() => {}); // refrescar colgado, como el reportado
+        },
+      ),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("el resultado esperó al refresco colgado")), 500),
+      ),
+    ]);
+    assert.deepEqual(resultado, { publica: "PUB", privada: "PRI" });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(refrescoLlamado, true, "el refresco igual debe correr en segundo plano");
+    checks.push("ok  con el refresco colgado, el resultado se enseña igual");
+  } catch (error) {
+    checks.push(`FAIL refresco colgado: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
+
+check("la función dice qué secreto falta o cuál está mal, sin valores", () => {
+  const publicaBytes = new Uint8Array(65);
+  publicaBytes[0] = 0x04;
+  for (let i = 1; i < 65; i++) publicaBytes[i] = i;
+  const valida = {
+    publica: Buffer.from(publicaBytes).toString("base64url"),
+    privada: Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => i + 1)).toString("base64url"),
+    subject: "mailto:dueno@example.com",
+  };
+  assert.equal(validarConfigVapid(valida).ok, true);
+  // Pegado descuidado: espacios y comillas se limpian.
+  const descuidada = validarConfigVapid({
+    publica: ` "${valida.publica}" `,
+    privada: valida.privada,
+    subject: " mailto:dueno@example.com ",
+  });
+  assert.equal(descuidada.ok, true);
+  assert.equal(descuidada.publica, valida.publica);
+  // Falta el subject: se nombra, como le pasó al dueño.
+  assert.deepEqual(validarConfigVapid({ ...valida, subject: "" }), {
+    ok: false,
+    error: "faltan-secretos-vapid",
+    faltan: ["VAPID_SUBJECT"],
+  });
+  assert.deepEqual(validarConfigVapid({}).faltan, [
+    "VAPID_PUBLIC_KEY",
+    "VAPID_PRIVATE_KEY",
+    "VAPID_SUBJECT",
+  ]);
+  // Mal formados: detalle preciso, nunca el valor.
+  assert.deepEqual(validarConfigVapid({ ...valida, subject: "dueno@example.com" }), {
+    ok: false,
+    error: "vapid-invalido",
+    detalle: "subject",
+  });
+  assert.equal(
+    validarConfigVapid({ ...valida, publica: valida.publica.slice(0, 40) }).detalle,
+    "clave-publica",
+  );
+  assert.equal(
+    validarConfigVapid({ ...valida, privada: valida.privada.slice(0, 20) }).detalle,
+    "clave-privada",
+  );
+  const fn = readFileSync(
+    new URL("../supabase/functions/ritmo-push/index.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(fn, /validarConfigVapid/);
+  assert.match(fn, /try \{\s*webpush\.setVapidDetails/);
+  assert.match(fn, /envio-rechazado/);
+});
+
+// El non-2xx genérico de supabase-js esconde el motivo en error.context.
+{
+  try {
+    const cuerpo = { error: "faltan-secretos-vapid", faltan: ["VAPID_SUBJECT"], enviadas: 0 };
+    const errorHttp = {
+      message: "Edge Function returned a non-2xx status code",
+      context: { clone: () => ({ json: async () => cuerpo }) },
+    };
+    assert.deepEqual(await extraerMotivoFuncion(errorHttp, null), {
+      ok: false,
+      motivo: "faltan-secretos-vapid",
+      faltan: ["VAPID_SUBJECT"],
+      detalle: undefined,
+      status: undefined,
+    });
+    const supabaseFalso = {
+      functions: { invoke: async () => ({ data: null, error: errorHttp }) },
+    };
+    assert.equal((await enviarPrueba(supabaseFalso, "dueno")).motivo, "faltan-secretos-vapid");
+    const rechazo = {
+      functions: {
+        invoke: async () => ({
+          data: { enviadas: 0, error: "envio-rechazado", status: 401 },
+          error: null,
+        }),
+      },
+    };
+    const resultado = await enviarPrueba(rechazo, "dueno");
+    assert.equal(resultado.motivo, "envio-rechazado");
+    assert.equal(resultado.status, 401);
+    // Sin cuerpo legible se cae a funcion-no-disponible, no al texto crudo.
+    assert.equal(
+      (await extraerMotivoFuncion({ message: "Edge Function returned a non-2xx status code" }, null))
+        .motivo,
+      "funcion-no-disponible",
+    );
+    checks.push("ok  la prueba enseña el motivo real, no el non-2xx genérico");
+  } catch (error) {
+    checks.push(`FAIL motivo de la función: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
 
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("\n✗ verify-ritmo-push falló");

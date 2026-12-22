@@ -5,6 +5,7 @@ import {
   activarNotificaciones,
   clavePublicaGuardada,
   desactivarNotificaciones,
+  ejecutarYRefrescarEnSegundoPlano,
   enviarPrueba,
   estadoPush,
   generarLlavesVapid,
@@ -50,6 +51,9 @@ export default function NotificacionesWidget() {
   const [busy, setBusy] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [error, setError] = useState("");
+  // Aviso de la sección Llaves VAPID, junto a sus botones: el mensaje
+  // general vive al pie de la tarjeta y ahí no se veía al generar.
+  const [avisoLlaves, setAvisoLlaves] = useState(null);
 
   async function refrescar() {
     const push = estadoPush();
@@ -76,13 +80,15 @@ export default function NotificacionesWidget() {
     setError("");
     setMensaje("");
     try {
-      const resultado = await fn();
+      // El resultado se enseña en cuanto la acción termina; refrescar el
+      // estado va en segundo plano. Esperarlo aquí colgaba la tarjeta
+      // (generar llaves no enseñaba ni clave ni error) si Supabase tardaba.
+      const resultado = await ejecutarYRefrescarEnSegundoPlano(fn, refrescar);
       if (resultado && resultado.ok === false) {
-        setError(textoMotivo(resultado.motivo));
+        setError(textoMotivo(resultado.motivo, resultado));
       } else if (okMensaje) {
         setMensaje(okMensaje);
       }
-      await refrescar();
       return resultado;
     } catch (failure) {
       setError(failure?.message || "No se pudo.");
@@ -92,13 +98,38 @@ export default function NotificacionesWidget() {
     }
   }
 
-  function textoMotivo(motivo) {
+  function textoMotivo(motivo, resultado = {}) {
+    if (motivo === "faltan-secretos-vapid") {
+      const faltan = resultado.faltan?.length ? resultado.faltan.join(", ") : "algún secreto VAPID";
+      return `En Supabase → Edge Functions → Secrets falta: ${faltan}. Créalo y vuelve a enviar la prueba.`;
+    }
+    if (motivo === "vapid-invalido") {
+      const detalles = {
+        subject:
+          "El secreto VAPID_SUBJECT no tiene forma válida: debe ser mailto: + tu correo, todo junto y sin espacios.",
+        "clave-publica":
+          "El secreto VAPID_PUBLIC_KEY está mal pegado (incompleto o con caracteres de más). Genera un par nuevo aquí y actualiza los dos secretos.",
+        "clave-privada":
+          "El secreto VAPID_PRIVATE_KEY está mal pegado (incompleto o con caracteres de más). Genera un par nuevo aquí y actualiza los dos secretos.",
+        par: "Las llaves VAPID de Supabase no encajan como par. Genera un par nuevo aquí y actualiza los dos secretos con ese par.",
+      };
+      return detalles[resultado.detalle] || detalles.par;
+    }
+    if (motivo === "envio-rechazado") {
+      return resultado.status === 401 || resultado.status === 403
+        ? "El servicio de notificaciones rechazó la firma: el par de secretos de Supabase no es el de esta suscripción. Genera un par nuevo, actualiza los secretos y activa las notificaciones otra vez."
+        : "Ningún aparato aceptó la prueba. Desactiva y vuelve a activar las notificaciones en este aparato.";
+    }
     const textos = {
       "sin-sesion": "Entra a tu cuenta primero (tarjeta de sincronización, arriba).",
       "sin-clave": "Falta la clave pública VAPID: genera las llaves en esta tarjeta o pégala arriba.",
+      "sin-suscripcion":
+        "Este aparato aún no está suscrito: activa las notificaciones primero y luego envía la prueba.",
+      "no-autorizado": "La función no reconoció tu sesión. Entra a tu cuenta y vuelve a intentarlo.",
       denied: "iOS bloqueó las notificaciones para el panel. Se cambia en Ajustes del iPhone → Notificaciones → Panel.",
       default: "No se aceptó el permiso. Toca Activar otra vez cuando quieras.",
-      "funcion-no-disponible": "La función de envío aún no está desplegada en Supabase (paso 2 de la guía).",
+      "funcion-no-disponible":
+        "La función de envío no respondió como se esperaba: puede no estar desplegada en Supabase o ser una versión vieja. Redespliega ritmo-push (paso 2 de la guía) y vuelve a probar.",
     };
     return textos[motivo] || motivo || "No se pudo.";
   }
@@ -117,28 +148,41 @@ export default function NotificacionesWidget() {
     // anteriores: se pide confirmación antes de generar.
     if (clave.trim() && !confirmarLlaves) {
       setConfirmarLlaves(true);
-      setError("");
-      setMensaje("");
+      setAvisoLlaves(null);
       return;
     }
     setConfirmarLlaves(false);
-    const resultado = await run(() => generarLlavesVapid());
-    if (resultado?.publica) {
+    setAvisoLlaves(null);
+    setBusy(true);
+    try {
+      // Generar es local (WebCrypto): no se espera ningún refresco contra
+      // Supabase para enseñar el par. Ese era el cuelgue: a veces no
+      // aparecía ni clave ni error hasta recargar el panel.
+      const resultado = await generarLlavesVapid();
       setClave(resultado.publica);
       guardarClavePublica(resultado.publica);
       setPrivadaNueva(resultado.privada);
-      setMensaje(
-        "Llaves generadas en este navegador. La pública ya quedó puesta arriba; copia la privada ahora y pégala solo como secreto en Supabase.",
-      );
+      setAvisoLlaves({
+        tipo: "ok",
+        texto:
+          "Llaves generadas en este navegador. Copia las dos ahora a Supabase → Edge Functions → Secrets: la pública como VAPID_PUBLIC_KEY y la privada como VAPID_PRIVATE_KEY.",
+      });
+    } catch (failure) {
+      setAvisoLlaves({ tipo: "error", texto: failure?.message || "No se pudieron generar las llaves." });
+    } finally {
+      setBusy(false);
     }
   }
 
-  async function copiarPrivada() {
+  async function copiarClave(texto, okTexto) {
     try {
-      await navigator.clipboard.writeText(privadaNueva);
-      setMensaje("Clave privada copiada. Pégala en Supabase → Edge Functions → Secrets como VAPID_PRIVATE_KEY.");
+      await navigator.clipboard.writeText(texto);
+      setAvisoLlaves({ tipo: "ok", texto: okTexto });
     } catch {
-      setError("No se pudo copiar sola: mantén presionado el texto de la clave y cópialo a mano.");
+      setAvisoLlaves({
+        tipo: "error",
+        texto: "No se pudo copiar sola: mantén presionado el texto de la clave y cópialo a mano.",
+      });
     }
   }
 
@@ -259,11 +303,20 @@ export default function NotificacionesWidget() {
         <h3>Llaves VAPID</h3>
         <p className="s-muted">
           El par de llaves que firma tus notificaciones, generado en este navegador sin
-          terminal. La pública se pone sola en el campo de arriba; la privada se enseña una
-          sola vez y va solo como secreto en Supabase, nunca en chats ni en el repo.
+          terminal. Al generar se enseñan las dos aquí juntas para copiarlas a Supabase; la
+          privada se enseña una sola vez y va solo como secreto, nunca en chats ni en el repo.
         </p>
         {privadaNueva ? (
           <>
+            <label className="s-field">
+              <span>Clave pública VAPID (cópiala a Supabase como VAPID_PUBLIC_KEY)</span>
+              <textarea
+                readOnly
+                rows={2}
+                value={clave}
+                onFocus={(event) => event.target.select()}
+              />
+            </label>
             <label className="s-field">
               <span>Clave privada VAPID (cópiala ahora, no se vuelve a enseñar)</span>
               <textarea
@@ -274,7 +327,30 @@ export default function NotificacionesWidget() {
               />
             </label>
             <div className="s-actions-inline">
-              <button className="s-ghost" type="button" disabled={busy} onClick={copiarPrivada}>
+              <button
+                className="s-ghost"
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  copiarClave(
+                    clave,
+                    "Clave pública copiada. Pégala en Supabase → Edge Functions → Secrets como VAPID_PUBLIC_KEY.",
+                  )
+                }
+              >
+                Copiar clave pública
+              </button>
+              <button
+                className="s-ghost"
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  copiarClave(
+                    privadaNueva,
+                    "Clave privada copiada. Pégala en Supabase → Edge Functions → Secrets como VAPID_PRIVATE_KEY.",
+                  )
+                }
+              >
                 Copiar clave privada
               </button>
               <button
@@ -287,6 +363,14 @@ export default function NotificacionesWidget() {
               </button>
             </div>
           </>
+        ) : null}
+        {avisoLlaves ? (
+          <p
+            className={avisoLlaves.tipo === "error" ? "s-error" : "s-muted"}
+            role={avisoLlaves.tipo === "error" ? "alert" : "status"}
+          >
+            {avisoLlaves.texto}
+          </p>
         ) : null}
         {confirmarLlaves ? (
           <>

@@ -60,9 +60,10 @@ estos pasos manuales, en orden:
 
 En el panel: **Más → Notificaciones y widget → Llaves VAPID → Generar
 llaves**. El par se genera en tu propio navegador (WebCrypto, ECDSA
-P-256, mismo formato que `npx web-push generate-vapid-keys`): la pública
-se rellena sola en el campo «Clave pública VAPID» de la misma tarjeta y
-la privada se enseña **una sola vez** con botón para copiarla. No se
+P-256, mismo formato que `npx web-push generate-vapid-keys`): el par se
+enseña junto en la misma sección, con botón para copiar cada clave, y la
+pública además se rellena sola en su campo de la tarjeta. La privada se
+enseña **una sola vez**. No se
 guarda en el aparato ni en Supabase: cópiala en ese momento y pégala solo
 como secreto en el paso 2. **La privada no va en el repo ni en chats.**
 La pública es pública por diseño y sí puede compartirse.
@@ -172,7 +173,15 @@ por día). El aviso de cierre de las 9:00 PM sí necesita el reloj.
 - **Migración sin aplicar**: el panel no se rompe; el snapshot simplemente
   no se publica y la tarjeta de Más lo dice.
 - **Función sin desplegar o sin secretos**: no llegan notificaciones; el
-  panel y el widget siguen funcionando.
+  panel y el widget siguen funcionando. Al enviar la prueba, la tarjeta
+  dice el motivo preciso: qué secreto falta (`faltan-secretos-vapid`),
+  cuál está mal formado (`vapid-invalido`: subject sin `mailto:`, clave
+  incompleta o par que no encaja) o si el servicio push rechazó la firma
+  (`envio-rechazado`, típico cuando el par de secretos no es el de la
+  suscripción: generar par nuevo, actualizar secretos y reactivar).
+  Ojo: unir un PR **no** redespliega la función en Supabase; si cambia
+  `supabase/functions/ritmo-push/`, hay que volver a desplegarla como en
+  el paso 2 (dashboard o CLI).
 - **Suscripción vencida** (404/410 al enviar): la función la borra sola.
 - **Snapshot de ayer**: el widget dice «Datos de ayer. Abre el panel.» en
   vez de enseñar cifras viejas como si fueran de hoy.

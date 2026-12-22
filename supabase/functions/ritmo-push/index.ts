@@ -30,6 +30,7 @@ import {
   reglaManana,
   reglaMesExcesoPendiente,
   reglasQueCruzan,
+  validarConfigVapid,
 } from "./reglas.js";
 
 type Suscripcion = {
@@ -64,13 +65,24 @@ function llamante(req: Request): { sub: string | null; role: string | null } {
   }
 }
 
-function configurarVapid(): boolean {
-  const publica = Deno.env.get("VAPID_PUBLIC_KEY");
-  const privada = Deno.env.get("VAPID_PRIVATE_KEY");
-  const subject = Deno.env.get("VAPID_SUBJECT");
-  if (!publica || !privada || !subject) return false;
-  webpush.setVapidDetails(subject, publica, privada);
-  return true;
+/**
+ * Configura VAPID o explica qué falla sin enseñar valores: qué secreto
+ * falta, cuál está mal formado o si el par no encaja. Antes un secreto mal
+ * pegado reventaba setVapidDetails y el panel solo veía un non-2xx genérico.
+ */
+function configurarVapid() {
+  const config = validarConfigVapid({
+    publica: Deno.env.get("VAPID_PUBLIC_KEY"),
+    privada: Deno.env.get("VAPID_PRIVATE_KEY"),
+    subject: Deno.env.get("VAPID_SUBJECT"),
+  });
+  if (!config.ok) return config;
+  try {
+    webpush.setVapidDetails(config.subject, config.publica, config.privada);
+  } catch {
+    return { ok: false, error: "vapid-invalido", detalle: "par" } as const;
+  }
+  return { ok: true } as const;
 }
 
 /** Envía a las suscripciones donde la regla está encendida. Borra las muertas. */
@@ -185,10 +197,16 @@ Deno.serve(async (req) => {
   const quien = llamante(req);
   const esServicio = quien.role === "service_role";
 
-  if (!configurarVapid()) {
+  const vapid = configurarVapid();
+  if (!vapid.ok) {
     return Response.json(
-      { error: "faltan-secretos-vapid", enviadas: 0 },
-      { status: 503 },
+      {
+        error: vapid.error,
+        faltan: "faltan" in vapid ? vapid.faltan : undefined,
+        detalle: "detalle" in vapid ? vapid.detalle : undefined,
+        enviadas: 0,
+      },
+      { status: vapid.error === "faltan-secretos-vapid" ? 503 : 500 },
     );
   }
   const supabase = supabaseAdmin();
@@ -206,6 +224,7 @@ Deno.serve(async (req) => {
       const { fecha } = horaYFechaEnZona(subs[0].zona_horaria || "America/New_York");
       // La prueba ignora reglas y anti-spam: es un toque explícito del dueño.
       let enviadas = 0;
+      let ultimoRechazo: number | null = null;
       for (const sub of subs as Suscripcion[]) {
         try {
           await webpush.sendNotification(
@@ -223,8 +242,15 @@ Deno.serve(async (req) => {
           const status = (error as { statusCode?: number })?.statusCode;
           if (status === 404 || status === 410) {
             await supabase.from("push_subscriptions").delete().eq("id", sub.id);
+          } else if (status) {
+            ultimoRechazo = status;
           }
         }
+      }
+      // Si ningún aparato aceptó, se dice: 401/403 del servicio push suele
+      // ser que el par de secretos no es el de la suscripción.
+      if (!enviadas) {
+        return Response.json({ enviadas, error: "envio-rechazado", status: ultimoRechazo });
       }
       return Response.json({ enviadas });
     }
