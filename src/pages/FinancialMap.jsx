@@ -5,6 +5,7 @@ import {useDraftGuard} from "../draftGuard.js";
 import {calendarDueContext,calendarMoveRequest} from "../calendarMove.js";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { api } from "../api";
+import { leerMonto } from "../../server/fieldParsers.js";
 import { money, fechaCorta, cuenta, hora12 } from "../format";
 import { SECTIONS, sectionOptions } from "../ledgerSections";
 import { buildCalendarEvents, buildAccountEdges, calendarRange, filterCalendarEvents, findPotentialOverlaps, groupByDate, periodSummary, projectAccounts, shiftDay, shiftMonth, validDate } from "../financialMap";
@@ -69,10 +70,10 @@ function PlanCreate({ date, account, state, save, onDone }) {
   async function submit(event) {
     event.preventDefault(); if (savingRef.current) return;
     setError("");
-    const raw = form.amount.trim().replace(/[$\s]/g, "");
-    const amount = Math.round(Number(raw.includes(".") ? raw.replace(/,/g, "") : raw.replace(",", ".")) * 100) / 100;
+    const { value: amount, error: montoMalo } = leerMonto(form.amount.replace(/[$\s]/g, ""));
+    if (montoMalo) { setError(montoMalo); return; }
     const name = form.name.trim() || form.category;
-    if (!name || !form.date || !Number.isFinite(amount) || amount <= 0) { setError("Indica concepto, fecha y monto positivo."); return; }
+    if (!name || !form.date || !(amount > 0)) { setError("Indica concepto, fecha y monto positivo."); return; }
     if (form.section === "deuda" && !form.category) { setError("Selecciona el acreedor para que el pago futuro tenga la relación correcta."); return; }
     savingRef.current=true;setSaving(true);
     try {
