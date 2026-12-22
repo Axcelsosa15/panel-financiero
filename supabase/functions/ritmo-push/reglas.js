@@ -136,3 +136,63 @@ export function reglaEncendida(reglas, regla) {
   if (reglas && typeof reglas === "object" && regla in reglas) return Boolean(reglas[regla]);
   return Boolean(REGLAS_DEFECTO[regla]);
 }
+
+/**
+ * Valida los tres secretos VAPID sin enseñar ningún valor: dice cuáles
+ * faltan o cuál está mal formado, para que el panel lo explique en vez de
+ * un 500 opaco. Limpia espacios y comillas de un pegado descuidado.
+ * Devuelve { ok: true, publica, privada, subject } ya limpios, o
+ * { ok: false, error: "faltan-secretos-vapid", faltan: [...] }, o
+ * { ok: false, error: "vapid-invalido", detalle: "subject" |
+ *   "clave-publica" | "clave-privada" }.
+ */
+export function validarConfigVapid({ publica, privada, subject } = {}) {
+  const limpiar = (valor) => {
+    if (typeof valor !== "string") return "";
+    const texto = valor.trim();
+    const entreComillas =
+      texto.length >= 2 &&
+      ((texto.startsWith('"') && texto.endsWith('"')) ||
+        (texto.startsWith("'") && texto.endsWith("'")));
+    return entreComillas ? texto.slice(1, -1).trim() : texto;
+  };
+  const limpios = {
+    VAPID_PUBLIC_KEY: limpiar(publica),
+    VAPID_PRIVATE_KEY: limpiar(privada),
+    VAPID_SUBJECT: limpiar(subject),
+  };
+  const faltan = Object.entries(limpios)
+    .filter(([, valor]) => !valor)
+    .map(([nombre]) => nombre);
+  if (faltan.length) return { ok: false, error: "faltan-secretos-vapid", faltan };
+
+  const bytesBase64Url = (texto) => {
+    if (!/^[A-Za-z0-9_-]+={0,2}$/.test(texto)) return null;
+    try {
+      const base64 = texto.replace(/-/g, "+").replace(/_/g, "/");
+      const binario = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
+      return Uint8Array.from(binario, (c) => c.charCodeAt(0));
+    } catch {
+      return null;
+    }
+  };
+  const publicaBytes = bytesBase64Url(limpios.VAPID_PUBLIC_KEY);
+  if (!publicaBytes || publicaBytes.length !== 65 || publicaBytes[0] !== 0x04) {
+    return { ok: false, error: "vapid-invalido", detalle: "clave-publica" };
+  }
+  const privadaBytes = bytesBase64Url(limpios.VAPID_PRIVATE_KEY);
+  if (!privadaBytes || privadaBytes.length !== 32) {
+    return { ok: false, error: "vapid-invalido", detalle: "clave-privada" };
+  }
+  const asunto = limpios.VAPID_SUBJECT;
+  const subjectValido =
+    /^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(asunto) || /^https:\/\/[^\s]+$/.test(asunto);
+  if (!subjectValido) return { ok: false, error: "vapid-invalido", detalle: "subject" };
+
+  return {
+    ok: true,
+    publica: limpios.VAPID_PUBLIC_KEY,
+    privada: limpios.VAPID_PRIVATE_KEY,
+    subject: asunto,
+  };
+}

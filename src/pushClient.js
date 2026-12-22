@@ -102,6 +102,21 @@ export async function generarLlavesVapid(subtle = globalThis.crypto?.subtle) {
   return codificarLlavesVapid(new Uint8Array(publicaRaw), base64UrlToUint8Array(privadaJwk.d));
 }
 
+/**
+ * Ejecuta la acción y devuelve su resultado sin esperar el refresco de
+ * estado: el refresco corre en segundo plano. Antes la tarjeta esperaba
+ * refrescar() (suscripción + consultas a Supabase) antes de enseñar el
+ * resultado, y si ese refresco se colgaba, generar llaves no enseñaba ni
+ * clave ni error hasta recargar.
+ */
+export async function ejecutarYRefrescarEnSegundoPlano(fn, refrescar) {
+  const resultado = await fn();
+  Promise.resolve()
+    .then(() => refrescar())
+    .catch(() => {});
+  return resultado;
+}
+
 export function guardarClavePublica(clave) {
   try {
     if (clave) localStorage.setItem(CLAVE_LOCAL, clave.trim());
@@ -208,14 +223,54 @@ export async function guardarReglas(supabase, reglas) {
   return error ? { ok: false, motivo: error.message } : { ok: true };
 }
 
+/**
+ * Motivo real de un fallo de la Edge Function. supabase-js envuelve los
+ * non-2xx en un error genérico («Edge Function returned a non-2xx status
+ * code») y deja el cuerpo JSON en error.context: ahí viene el motivo
+ * preciso (qué secreto falta, cuál está mal, rechazo del servicio push).
+ */
+export async function extraerMotivoFuncion(error, data) {
+  const desdeCuerpo = (cuerpo) =>
+    cuerpo?.error
+      ? {
+          ok: false,
+          motivo: cuerpo.error,
+          faltan: cuerpo.faltan,
+          detalle: cuerpo.detalle,
+          status: cuerpo.status,
+        }
+      : null;
+  const deData = desdeCuerpo(data);
+  if (deData) return deData;
+  try {
+    const respuesta = error?.context;
+    const cuerpo =
+      typeof respuesta?.clone === "function"
+        ? await respuesta.clone().json()
+        : typeof respuesta?.json === "function"
+          ? await respuesta.json()
+          : null;
+    const deError = desdeCuerpo(cuerpo);
+    if (deError) return deError;
+  } catch {
+    // Cuerpo no JSON: se cae al motivo genérico de abajo.
+  }
+  const mensaje = error?.message || "";
+  return {
+    ok: false,
+    motivo: /non-2xx|failed to send|fetch/i.test(mensaje)
+      ? "funcion-no-disponible"
+      : mensaje || "funcion-no-disponible",
+  };
+}
+
 /** Pide a la Edge Function una notificación de prueba para este usuario. */
 export async function enviarPrueba(supabase, ownerId) {
   if (!supabase || !ownerId) return { ok: false, motivo: "sin-sesion" };
   const { data, error } = await supabase.functions.invoke("ritmo-push", {
     body: { modo: "prueba", user_id: ownerId },
   });
-  if (error) return { ok: false, motivo: error.message || "funcion-no-disponible" };
-  if (data?.error) return { ok: false, motivo: data.error };
+  if (error || data?.error) return extraerMotivoFuncion(error, data);
   return { ok: true, enviadas: data?.enviadas ?? 0 };
 }
 
