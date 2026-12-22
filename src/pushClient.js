@@ -270,6 +270,9 @@ export async function enviarPrueba(supabase, ownerId) {
   const { data, error } = await supabase.functions.invoke("ritmo-push", {
     body: { modo: "prueba", user_id: ownerId },
   });
+  // Éxito real manda: si la función confirmó envíos, un error de lectura
+  // de la respuesta (CORS/red) no convierte la prueba en fallo.
+  if (data?.enviadas >= 1) return { ok: true, enviadas: data.enviadas };
   if (error || data?.error) return extraerMotivoFuncion(error, data);
   return { ok: true, enviadas: data?.enviadas ?? 0 };
 }

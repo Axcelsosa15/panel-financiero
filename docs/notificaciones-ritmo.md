@@ -181,7 +181,10 @@ por día). El aviso de cierre de las 9:00 PM sí necesita el reloj.
   suscripción: generar par nuevo, actualizar secretos y reactivar).
   Ojo: unir un PR **no** redespliega la función en Supabase; si cambia
   `supabase/functions/ritmo-push/`, hay que volver a desplegarla como en
-  el paso 2 (dashboard o CLI).
+  el paso 2 (dashboard o CLI). La función responde con cabeceras CORS y
+  atiende el preflight `OPTIONS`: sin eso el navegador ejecuta el envío
+  pero no puede leer la respuesta, y el panel enseñaba un falso error
+  aunque la notificación sí llegaba.
 - **Suscripción vencida** (404/410 al enviar): la función la borra sola.
 - **Snapshot de ayer**: el widget dice «Datos de ayer. Abre el panel.» en
   vez de enseñar cifras viejas como si fueran de hoy.

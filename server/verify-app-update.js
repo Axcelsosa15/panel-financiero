@@ -1,5 +1,6 @@
 /** Pruebas de src/appUpdate.js (Ajustes → Buscar actualizaciones). */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   SW_SKIP_WAITING,
   activateUpdatedWorker,
@@ -13,6 +14,7 @@ import {
   documentUrl,
   fingerprint,
   hasWaitingWorker,
+  triedFingerprint,
 } from "../src/appUpdate.js";
 import { amPm, hora12 } from "../src/format.js";
 
@@ -208,6 +210,20 @@ assert.deepEqual(
     getRegistration: async () => ({ update: async () => { throw new TypeError("offline"); } }),
   };
   assert.deepEqual(await activateUpdatedWorker({ serviceWorker, timeoutMs: 20 }), { activated: false });
+}
+
+// La PWA instalada no se queda pegada en el layout viejo: el intento de
+// recarga caduca a los 30 min y al volver por la notificación se revisa.
+{
+  const now = 1_700_000_000_000;
+  assert.equal(triedFingerprint(`assets/a.js@${now - 1000}`, now), "assets/a.js");
+  assert.equal(triedFingerprint(`assets/a.js@${now - 31 * 60 * 1000}`, now), null);
+  assert.equal(triedFingerprint("assets/a.js", now), "assets/a.js");
+  assert.equal(triedFingerprint(null, now), null);
+  const auto = readFileSync(new URL("../src/AutoUpdate.jsx", import.meta.url), "utf8");
+  assert.match(auto, /addEventListener\("focus", onFocus\)/);
+  assert.match(auto, /addEventListener\("pageshow", onFocus\)/);
+  assert.match(auto, /FOCUS_RECHECK_MS/);
 }
 
 console.log("PASS app-update");

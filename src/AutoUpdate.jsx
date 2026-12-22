@@ -9,17 +9,21 @@ import {
   documentUrl,
   fingerprint,
   hasWaitingWorker,
+  triedFingerprint,
 } from "./appUpdate.js";
 import { hasDrafts, onDraftsChange } from "./draftGuard.js";
 import useSyncStatus from "./sync/useSyncStatus.js";
 
 const FIRST_CHECK_MS = 3000;
 const RECHECK_MS = 5 * 60 * 1000;
+// Al volver por la notificación (foco) o restaurar la PWA, revisar antes:
+// es justo el momento en que el dueño espera ver el layout nuevo.
+const FOCUS_RECHECK_MS = 60 * 1000;
 const WAIT_MS = 6000;
 
 function readTried() {
   try {
-    return sessionStorage.getItem(AUTO_UPDATE_TRIED_KEY);
+    return triedFingerprint(sessionStorage.getItem(AUTO_UPDATE_TRIED_KEY));
   } catch {
     return null;
   }
@@ -44,7 +48,7 @@ export default function AutoUpdate() {
     if (!published.length) return;
     try {
       sessionStorage.setItem(UPDATE_EXPECTED_KEY, fingerprint(published));
-      sessionStorage.setItem(AUTO_UPDATE_TRIED_KEY, fingerprint(published));
+      sessionStorage.setItem(AUTO_UPDATE_TRIED_KEY, `${fingerprint(published)}@${Date.now()}`);
     } catch {
       // Sin sessionStorage solo se pierde el aviso de después; la recarga sigue.
     }
@@ -96,11 +100,18 @@ export default function AutoUpdate() {
       if (document.visibilityState === "visible" && Date.now() - lastCheckRef.current > RECHECK_MS) check();
     };
     document.addEventListener("visibilitychange", onVisible);
+    const onFocus = () => {
+      if (Date.now() - lastCheckRef.current > FOCUS_RECHECK_MS) check();
+    };
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("pageshow", onFocus);
     // Al volver la red, la versión nueva tiene que llegar sin esperar los 5 minutos.
     window.addEventListener("online", check);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pageshow", onFocus);
       window.removeEventListener("online", check);
     };
   }, [check]);
