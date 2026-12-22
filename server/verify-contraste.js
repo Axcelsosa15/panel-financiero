@@ -40,6 +40,12 @@ assert.ok(opacityOf(simple, ".simple .s-icon-btn.is-off") >= 0.6, "flecha is-off
 assert.ok(opacityOf(styles, "\nbutton:disabled {") >= 0.75, "button:disabled clásico muy tenue");
 assert.ok(opacityOf(styles, ".cuentas-tower .add-form button:disabled") >= 0.7, "add-form deshabilitado muy tenue");
 
+// Aviso tras guardar: «Cerrar» es lima con tinta lima. La regla necesita
+// ganarle a `.simple button { color: inherit }`; sin el prefijo quedaba
+// blanco sobre lima (1.22:1 medido en Hoy, dic 2026).
+assert.match(simple, /\.simple \.s-undo \.s-ghost \{[^}]*color: var\(--s-lime-ink\); min-height: 44px; \}/);
+assert.ok(contrastRatio("#3b5113", "#e1efb0") >= 4.5, "Cerrar sobre lima < 4.5:1");
+
 // Separador del shell: muted pleno, no la mezcla al 55% que daba 2.88:1.
 assert.match(styles, /\.shell-sep \{\n  color: var\(--muted\);/);
 assert.ok(contrastRatio("#526174", "#FFFFFF") >= 4.5);

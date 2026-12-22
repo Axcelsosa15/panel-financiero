@@ -204,7 +204,7 @@
 .s-empty { color: var(--s-muted); padding: 8px 0; }
 .simple input::placeholder, .simple textarea::placeholder { color: var(--s-muted); opacity: 1; }
 .s-hint { color: var(--s-muted); font-size: 0.9rem; }
-.s-link { display: inline-flex; align-items: center; min-height: 40px; font-weight: 600; color: var(--s-green-2) !important; text-decoration: none; }
+.s-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--s-green-2) !important; text-decoration: none; }
 .s-link:hover { text-decoration: underline; }
 .s-quote {
   border-left: 3px solid var(--s-lime);
@@ -293,7 +293,7 @@
 }
 .s-icon:hover:not(:disabled) { background: var(--s-bad-bg); color: var(--s-bad); }
 .s-icon:disabled { opacity: 0.6; }
-.s-link-btn { border: 0; background: none; color: var(--s-muted); text-decoration: underline; padding: 8px 6px; min-height: 40px; }
+.s-link-btn { border: 0; background: none; color: var(--s-muted); text-decoration: underline; padding: 8px 6px; min-height: 44px; }
 .s-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .s-actions-inline { display: flex; flex-wrap: wrap; gap: 8px; }
 .s-row-actions { display: inline-flex; align-items: center; gap: 6px; }
@@ -305,7 +305,7 @@
   background: #fff;
   border-radius: 999px;
   padding: 8px 14px;
-  min-height: 42px;
+  min-height: 44px;
   font-weight: 600;
 }
 .s-chip:hover:not(:disabled):not(.is-on) { background: #f1f3ec; }
@@ -326,7 +326,7 @@
   background: transparent;
   display: inline-flex;
   align-items: center;
-  min-height: 42px;
+  min-height: 44px;
   padding: 8px 14px;
   border-radius: 9px;
   font-weight: 600;
@@ -361,7 +361,7 @@
   align-items: center;
   border-radius: 999px;
   padding: 2px 10px;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 700;
   background: #eceee7;
   color: var(--s-muted);
@@ -611,7 +611,9 @@
 .s-alert span { flex: 1; }
 .s-undo { background: var(--s-green); color: #fff; }
 .s-undo span { flex: 1; }
-.s-undo .s-ghost { background: var(--s-lime); border-color: var(--s-lime); color: var(--s-lime-ink); }
+/* Especificidad: `.simple button { color: inherit }` ganaba y «Cerrar»
+   quedaba blanco sobre lima (1.22:1) tras guardar. */
+.simple .s-undo .s-ghost { background: var(--s-lime); border-color: var(--s-lime); color: var(--s-lime-ink); min-height: 44px; }
 .s-undo .s-link-btn { color: #d6ddd8; }
 
 /* ---------- Pie y barra inferior ---------- */
@@ -1993,11 +1995,11 @@
 .s-hoy-moves-head h2 { min-width: 0; }
 .s-hoy-moves-total { margin-top: -6px; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
 .s-hoy-moves-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.s-hoy-moves-actions .s-badge { min-height: 40px; padding: 6px 12px; }
+.s-hoy-moves-actions .s-badge { min-height: 44px; padding: 6px 12px; }
 .s-hoy-anotar {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 14px;
   text-decoration: none;
   white-space: nowrap;
@@ -2134,8 +2136,8 @@
    (el relleno se compensa con margen negativo). */
 .s-hoy-hero .s-hero-foot-link {
   display: inline-block;
-  padding: 10px 2px;
-  margin: -10px -2px;
+  padding: 11px 2px;
+  margin: -11px -2px;
 }
 
 /* Progreso de hoy contra el presupuesto del día, en Movimientos. */
@@ -2170,7 +2172,7 @@
   margin-left: 8px;
   padding: 1px 8px;
   border-radius: 999px;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 700;
   vertical-align: middle;
   background: var(--s-warn-bg);
