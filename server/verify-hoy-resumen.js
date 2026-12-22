@@ -20,6 +20,7 @@ import {
   destinoProximo,
   estadoRitmoHoy,
   ordenarAtencion,
+  movimientosPeriodo,
   partirMovimientosHoy,
   partirTopes,
   presupuestoRitmo,
@@ -220,20 +221,16 @@ check("movimientos de hoy: se pliegan tras 5 y el resto se resume", () => {
   assert.ok(hoy.includes("aria-expanded={movimientosAbiertos}"), "el botón debe anunciar si está abierto");
 });
 
-check("orden en pantalla: lo de hoy antes que el detalle, editar al final", () => {
+check("orden actual y V3: comparten las tarjetas y conservan sus acciones", () => {
   const hoy = readFileSync(new URL("../src/simple/Hoy.jsx", import.meta.url), "utf8");
-  const orden = [
-    'title="Necesita atención"',
-    "Te queda este mes",
-    'id="s-today-title"',
-    "s-hoy-duo",
-    "topesPartidos.conDatos.map",
-    "s-topes-vacios",
-    'title="De otras pestañas"',
-    "<WidgetsEditor",
-  ].map((marker) => hoy.indexOf(marker));
-  assert.ok(orden.every((index) => index >= 0), `marcadores: ${orden.join(",")}`);
-  assert.deepEqual([...orden].sort((a, b) => a - b), orden, "el orden de Hoy cambió");
+  const render = hoy.slice(hoy.indexOf('<div className="s-stack s-hoy-resumen">'));
+  const currentBranch = render.slice(render.indexOf(') : (', render.indexOf('s-v3-extra-grid')), render.indexOf('title="De otras pestañas"'));
+  const currentOrder = ["{monthlyCard}", "{movementCard}", "{duoCards}", "{topesCards}"].map(marker => currentBranch.indexOf(marker));
+  assert.ok(currentOrder.every(index=>index>=0));
+  assert.deepEqual([...currentOrder].sort((a,b)=>a-b), currentOrder, "el diseño actual conserva el orden original");
+  const v3 = render.slice(render.indexOf('s-v3-dashboard'), render.indexOf(') : (',render.indexOf('s-v3-extra-grid')));
+  assert.ok(v3.indexOf("{movementCard}")>=0 && v3.indexOf("{movementCard}") < v3.indexOf("{monthlyCard}"), "V3 prioriza movimientos");
+  for(const marker of ['title="Necesita atención"','title="De otras pestañas"','<WidgetsEditor']) assert.ok(render.includes(marker),marker);
   // El presupuesto por día y por semana vive en el héroe, primera pantalla.
   assert.ok(hoy.includes("Presupuesto por día"), "falta «Presupuesto por día» en el héroe");
   assert.ok(hoy.includes("Presupuesto por semana"), "falta «Presupuesto por semana» en el héroe");
@@ -242,5 +239,19 @@ check("orden en pantalla: lo de hoy antes que el detalle, editar al final", () =
   assert.ok(hoy.includes('className="s-primary s-hoy-cta"'), "falta la acción del estado vacío");
 });
 
+check("períodos del resumen: fechas reales de plan, sin futuro ni transferencias", () => {
+  const state = { today: "2026-12-02", ledger: [
+    { month: { kind: "plan" }, transactions: [
+      { id: 1, date: "2026-11-28", amount: 20, section: "variable" },
+      { id: 2, date: "2026-12-01", amount: 30, section: "ingreso" },
+      { id: 3, date: "2026-12-03", amount: 50, section: "variable" },
+      { id: 4, date: "2026-12-02", amount: 80, transferGroupId: 9 }
+    ] },
+    { month: { kind: "real" }, transactions: [{ id: 5, date: "2026-12-01", amount: 99 }] },
+  ] };
+  assert.deepEqual(movimientosPeriodo(state,"semana").map(t=>t.id), [2,1]);
+  assert.deepEqual(movimientosPeriodo(state,"mes").map(t=>t.id), [2]);
+  assert.equal(resumenMovimientosHoy(movimientosPeriodo(state,"semana")).salio, 20);
+});
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("verify-hoy-resumen: FALLÓ");

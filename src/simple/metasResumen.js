@@ -18,7 +18,7 @@ import { liquidCashToday } from "../paycheck.js";
 
 /** Rutas del marco a las que lleva cada tarjeta. Una sola fuente para la pestaña y sus pruebas. */
 export const RESUMEN_LINKS = Object.freeze({
-  etapas: "/herramientas/etapas",
+  etapas: "/metas/etapas",
   capital: "/patrimonio/capital",
   balance: "/patrimonio/balance",
   cheque: "/plan/cheque",

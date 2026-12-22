@@ -45,6 +45,24 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(responder(request));
 });
 
+// La notificación debe llevar directo al panel móvil instalado, en Hoy.
+// La función manda una ruta relativa («./#hoy»): se resuelve contra el
+// scope real del service worker (subruta en Pages, raíz en Vercel) para
+// que el toque abra la app instalada y no resuelva fuera de su scope.
+function urlDelPanel(destino) {
+  const scope = new URL(self.registration.scope);
+  const hoy = new URL("#hoy", scope).href;
+  try {
+    const url = new URL(destino || "#hoy", scope);
+    if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) {
+      return hoy;
+    }
+    return url.href;
+  } catch {
+    return hoy;
+  }
+}
+
 self.addEventListener("push", (event) => {
   let data = {};
   try {
@@ -58,20 +76,23 @@ self.addEventListener("push", (event) => {
       body: data.body || "",
       // tag por regla+fecha: reemplaza en vez de apilar.
       tag: data.tag || "ritmo",
-      icon: "icons/icon-192.png",
-      badge: "icons/icon-192.png",
-      data: { url: data.url || "./#hoy" },
+      icon: new URL("icons/icon-192.png", self.registration.scope).href,
+      badge: new URL("icons/icon-192.png", self.registration.scope).href,
+      data: { url: urlDelPanel(data.url) },
     }),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = event.notification.data?.url || "./#hoy";
+  const url = urlDelPanel(event.notification.data?.url);
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const client of windows) {
+        // Solo ventanas del propio panel (dentro del scope): enfocar y
+        // llevar a Hoy; una ventana ajena no se toca.
+        if (!client.url.startsWith(self.registration.scope)) continue;
         if ("focus" in client) {
           await client.focus();
           if ("navigate" in client) await client.navigate(url).catch(() => {});

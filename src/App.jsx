@@ -346,8 +346,8 @@ export default function App() {
   // sirviendo y la barra de direcciones muestra el nombre nuevo.
   useEffect(() => {
     const next = renamedPath(route);
-    if (next && next !== route) window.location.replace(`#${next}`);
-  }, [route]);
+    if (next && next !== route) window.location.replace(`#${next}${anchor ? `#${anchor}` : ""}`);
+  }, [route, anchor]);
 
   useEffect(() => {
     const onKey = (event) => {

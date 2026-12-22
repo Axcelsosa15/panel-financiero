@@ -59,3 +59,16 @@ assert.match(css, /\.tower\.ajustes-tower \.ajustes-update-action button \{ min-
 assert.match(css, /\.tower\.ajustes-tower \.s-link,[\s\S]*?min-height:\s*44px/, "el enlace de sincronizar en Ajustes debe poder tocarse (44px)");
 
 console.log("PASS ajustes");
+
+const { RESET_PHRASE, resetBlocker } = await import("../src/ajustesStats.js");
+const local = { supported: true, configured: false, status: { state: "off" }, phrase: RESET_PHRASE };
+assert.equal(resetBlocker(local), "");
+assert.ok(resetBlocker({ ...local, phrase: "BORRAR" }));
+assert.ok(resetBlocker({ ...local, busy: true }));
+assert.ok(resetBlocker({ ...local, supported: false }));
+for (const state of ["error", "offline", "syncing", "choose", "signed-out", "off"]) {
+  assert.ok(resetBlocker({ ...local, configured: true, status: { state } }), state);
+}
+assert.ok(resetBlocker({ ...local, configured: true, status: { state: "ok" }, online: false }));
+assert.equal(resetBlocker({ ...local, configured: true, status: { state: "ok", email: "qa@example.test" } }), "");
+console.log("PASS confirmación de reinicio y estados de sincronización");

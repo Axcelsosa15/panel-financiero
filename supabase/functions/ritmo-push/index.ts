@@ -26,10 +26,12 @@ import {
   horaYFechaEnZona,
   ordenarPorPrioridad,
   reglaCierre,
+  reglaDeudaVence,
   reglaEncendida,
   reglaManana,
   reglaMesExcesoPendiente,
   reglasQueCruzan,
+  validarConfigVapid,
 } from "./reglas.js";
 
 type Suscripcion = {
@@ -42,6 +44,23 @@ type Suscripcion = {
 };
 
 const MAX_POR_DIA = 3;
+
+// CORS: el panel vive en otro origen (GitHub Pages/Vercel) e invoca con
+// supabase.functions.invoke. Sin estas cabeceras el navegador ejecuta el
+// POST (la notificación llega) pero no puede leer la respuesta, y
+// supabase-js lo reporta como fallo de envío: falso error en el panel.
+// CORS no es autorización: el JWT de la plataforma y el chequeo de
+// usuario de abajo quedan intactos.
+const CABECERAS_CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function responderJson(cuerpo: unknown, status = 200): Response {
+  return Response.json(cuerpo, { status, headers: CABECERAS_CORS });
+}
 
 function supabaseAdmin() {
   return createClient(
@@ -64,13 +83,24 @@ function llamante(req: Request): { sub: string | null; role: string | null } {
   }
 }
 
-function configurarVapid(): boolean {
-  const publica = Deno.env.get("VAPID_PUBLIC_KEY");
-  const privada = Deno.env.get("VAPID_PRIVATE_KEY");
-  const subject = Deno.env.get("VAPID_SUBJECT");
-  if (!publica || !privada || !subject) return false;
-  webpush.setVapidDetails(subject, publica, privada);
-  return true;
+/**
+ * Configura VAPID o explica qué falla sin enseñar valores: qué secreto
+ * falta, cuál está mal formado o si el par no encaja. Antes un secreto mal
+ * pegado reventaba setVapidDetails y el panel solo veía un non-2xx genérico.
+ */
+function configurarVapid() {
+  const config = validarConfigVapid({
+    publica: Deno.env.get("VAPID_PUBLIC_KEY"),
+    privada: Deno.env.get("VAPID_PRIVATE_KEY"),
+    subject: Deno.env.get("VAPID_SUBJECT"),
+  });
+  if (!config.ok) return config;
+  try {
+    webpush.setVapidDetails(config.subject, config.publica, config.privada);
+  } catch {
+    return { ok: false, error: "vapid-invalido", detalle: "par" } as const;
+  }
+  return { ok: true } as const;
 }
 
 /** Envía a las suscripciones donde la regla está encendida. Borra las muertas. */
@@ -180,32 +210,44 @@ async function zonaDe(
 }
 
 Deno.serve(async (req) => {
-  if (req.method !== "POST") return new Response("solo POST", { status: 405 });
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: CABECERAS_CORS });
+  }
+  if (req.method !== "POST") {
+    return new Response("solo POST", { status: 405, headers: CABECERAS_CORS });
+  }
   const { modo, user_id: userId } = await req.json().catch(() => ({}));
   const quien = llamante(req);
   const esServicio = quien.role === "service_role";
 
-  if (!configurarVapid()) {
-    return Response.json(
-      { error: "faltan-secretos-vapid", enviadas: 0 },
-      { status: 503 },
+  const vapid = configurarVapid();
+  if (!vapid.ok) {
+    return responderJson(
+      {
+        error: vapid.error,
+        faltan: "faltan" in vapid ? vapid.faltan : undefined,
+        detalle: "detalle" in vapid ? vapid.detalle : undefined,
+        enviadas: 0,
+      },
+      vapid.error === "faltan-secretos-vapid" ? 503 : 500,
     );
   }
   const supabase = supabaseAdmin();
 
   if (modo === "cruces" || modo === "prueba") {
     if (!userId || (!esServicio && quien.sub !== userId)) {
-      return Response.json({ error: "no-autorizado" }, { status: 403 });
+      return responderJson({ error: "no-autorizado" }, 403);
     }
     if (modo === "prueba") {
       const { data: subs } = await supabase
         .from("push_subscriptions")
         .select("id, endpoint, p256dh, auth, zona_horaria, reglas")
         .eq("user_id", userId);
-      if (!subs?.length) return Response.json({ enviadas: 0, error: "sin-suscripcion" });
+      if (!subs?.length) return responderJson({ enviadas: 0, error: "sin-suscripcion" });
       const { fecha } = horaYFechaEnZona(subs[0].zona_horaria || "America/New_York");
       // La prueba ignora reglas y anti-spam: es un toque explícito del dueño.
       let enviadas = 0;
+      let ultimoRechazo: number | null = null;
       for (const sub of subs as Suscripcion[]) {
         try {
           await webpush.sendNotification(
@@ -223,22 +265,29 @@ Deno.serve(async (req) => {
           const status = (error as { statusCode?: number })?.statusCode;
           if (status === 404 || status === 410) {
             await supabase.from("push_subscriptions").delete().eq("id", sub.id);
+          } else if (status) {
+            ultimoRechazo = status;
           }
         }
       }
-      return Response.json({ enviadas });
+      // Si ningún aparato aceptó, se dice: 401/403 del servicio push suele
+      // ser que el par de secretos no es el de la suscripción.
+      if (!enviadas) {
+        return responderJson({ enviadas, error: "envio-rechazado", status: ultimoRechazo });
+      }
+      return responderJson({ enviadas });
     }
     const fila = await snapshotDe(supabase, userId);
-    if (!fila?.snapshot) return Response.json({ enviadas: 0 });
+    if (!fila?.snapshot) return responderJson({ enviadas: 0 });
     const zona = await zonaDe(supabase, userId);
     const { fecha, hora } = horaYFechaEnZona(zona);
     const candidatas = reglasQueCruzan(fila.anterior, fila.snapshot);
     const enviadas = await evaluar(supabase, userId, candidatas, fecha, hora);
-    return Response.json({ enviadas });
+    return responderJson({ enviadas });
   }
 
   if (modo === "reloj") {
-    if (!esServicio) return Response.json({ error: "no-autorizado" }, { status: 403 });
+    if (!esServicio) return responderJson({ error: "no-autorizado" }, 403);
     const { data: filas } = await supabase
       .from("ritmo_snapshot")
       .select("user_id, snapshot");
@@ -250,6 +299,8 @@ Deno.serve(async (req) => {
       if (hora === 8) {
         const manana = reglaManana(fila.snapshot, fecha);
         if (manana) candidatas.push(manana);
+        const deuda = reglaDeudaVence(fila.snapshot, fecha);
+        if (deuda) candidatas.push(deuda);
       }
       if (hora === 21) {
         const cierre = reglaCierre(fila.snapshot, fecha);
@@ -261,8 +312,8 @@ Deno.serve(async (req) => {
       }
       enviadas += await evaluar(supabase, fila.user_id, candidatas, fecha, hora);
     }
-    return Response.json({ enviadas });
+    return responderJson({ enviadas });
   }
 
-  return Response.json({ error: "modo-desconocido" }, { status: 400 });
+  return responderJson({ error: "modo-desconocido" }, 400);
 });

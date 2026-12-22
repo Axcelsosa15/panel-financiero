@@ -84,7 +84,8 @@ const ANTES_CLASICO = {
 };
 
 // Lo único que se mueve a propósito: Pasivos pasa al flujo Deudas.
-const MOVIDAS = { "/plan/pasivos": "deudas/pasivos" };
+const MOVIDAS = { "/plan/pasivos": "deudas/pasivos", "/herramientas": "patrimonio/panorama", "/herramientas/simulador": "deudas/simulador", "/herramientas/etapas": "metas/etapas" };
+const MOVIDAS_CLASICO = { "/panorama": "/patrimonio/panorama", "/etapas": "/metas/etapas", "/simulador": "/plan/simulador" };
 
 // --- 1. Nada que existía se perdió -------------------------------------------
 
@@ -98,7 +99,7 @@ for (const [path, [tab, legacy, page]] of Object.entries(ANTES_MARCO)) {
 ok(`las ${Object.keys(ANTES_MARCO).length} rutas del marco de antes abren la misma pestaña y la misma página`);
 
 for (const [route, frame] of Object.entries(ANTES_CLASICO)) {
-  assert.equal(toSimplePath(route), frame, `el panel completo «${route}» ya no lleva a ${frame}`);
+  assert.equal(toSimplePath(route), MOVIDAS_CLASICO[route] || frame, `el panel completo «${route}» ya no lleva a ${frame}`);
 }
 ok(`las ${Object.keys(ANTES_CLASICO).length} rutas del panel completo llevan al mismo sitio que antes`);
 
@@ -131,11 +132,13 @@ assert.equal(simpleRoute("/plan/pagos-fijos").flow.id, "deudas", "Pagos fijos vi
 assert.equal(simpleRoute("/plan/pagos-fijos").legacy, undefined, "Pagos fijos es nativo: no envuelve nada");
 const herramientas = FLOWS.find((flow) => flow.id === "herramientas");
 const simA = deudas.tabs.find((tab) => tab.id === "simulador");
-const simB = herramientas.tabs.find((tab) => tab.id === "simulador");
-assert.equal(simA.legacy, simB.legacy, "el Simulador de Deudas y el de Herramientas tienen que ser la misma página");
-assert.equal(simA.alias, true);
-assert.ok(!simB.alias, "la casa del Simulador sigue siendo Herramientas");
-ok("Deudas: Pasivos, Pagos fijos y el mismo Simulador que Herramientas");
+assert.ok(!herramientas.tabs.some(tab => ["simulador", "etapas", "panorama"].includes(tab.id)));
+assert.ok(!simA.alias, "el Simulador tiene una sola casa: Deudas");
+assert.equal(simpleRoute("/herramientas/simulador").flow.id, "deudas");
+assert.equal(simpleRoute("/herramientas/etapas").flow.id, "metas");
+assert.equal(simpleRoute("/herramientas").flow.id, "patrimonio");
+assert.equal(simpleRoute("/herramientas/categorias").flow.id, "herramientas");
+ok("Deudas: Pasivos, Pagos fijos y Simulador; los enlaces anteriores redirigen");
 
 const hoy = FLOWS.find((flow) => flow.id === "hoy");
 assert.deepEqual(hoy.tabs.map((tab) => tab.id), ["resumen", "anotar", "cierre", "rutina", "patrones", "retos"]);
@@ -146,7 +149,7 @@ for (const path of ["/hoy/patrones", "/hoy/retos"]) {
 ok("Hoy: Resumen, Anotar, Cierre, Rutina, Patrones y Retos");
 
 const metas = FLOWS.find((flow) => flow.id === "metas");
-assert.deepEqual(metas.tabs.map((tab) => tab.id), ["resumen-metas", "proximos", "apartar", "ideas", "anual"]);
+assert.deepEqual(metas.tabs.map((tab) => tab.id), ["resumen-metas", "proximos", "apartar", "ideas", "anual", "etapas"]);
 assert.equal(simpleRoute("/metas/apartar").tab.id, "apartar", "Apartar se perdió");
 assert.equal(simpleRoute("/metas/resumen").tab.id, "resumen-metas");
 assert.equal(simpleRoute("/metas/resumen").legacy, undefined, "Resumen de metas es nativo: no envuelve nada");
@@ -197,4 +200,4 @@ for (const flow of FLOWS) {
 assert.ok(enlaces > 0, "no se revisó ningún enlace de Conexiones");
 ok(`${enlaces} enlaces de Conexiones apuntan a rutas del marco que existen`);
 
-console.log("PASS mapa de pestañas: nada se perdió, Deudas nace y Simulador vive en dos sitios");
+console.log("PASS mapa de pestañas: nada se perdió, páginas movidas con alias compatibles");

@@ -1,4 +1,4 @@
-# Widget de tu ritmo en la pantalla de inicio (Scriptable)
+# Widgets de tu panel en la pantalla de inicio (Scriptable)
 
 Tu presupuesto de hoy, cuánto te queda y cómo vas, sin abrir el panel.
 Sin cuenta Apple Developer: usa [Scriptable](https://scriptable.app),
@@ -43,3 +43,21 @@ pegar el bloque nuevo en el script.
   con sesión; abrir el panel y anotar algo lo refresca.
 - **«Pon tus límites en el panel»**: aún no tienes límites mensuales, así
   que no hay ritmo que enseñar.
+
+## Los cuatro widgets (fase 2)
+
+Todos usan el mismo token y el mismo bloque de configuración; cada uno es
+un script separado en Scriptable (pega el código, reemplaza las tres
+constantes, nómbralo y agrégalo en su tamaño):
+
+| Widget | Archivo | Tamaño | Qué enseña |
+| --- | --- | --- | --- |
+| Mi ritmo | `PanelRitmoWidget.js` | mediano | hoy, semana, mes; configurable con `MOSTRAR_SEMANA_Y_MES`, `MOSTRAR_RACHA`, `MOSTRAR_META` |
+| Hoy | `PanelHoyWidget.js` | pequeño | cuánto te queda hoy, estado y racha |
+| Bloqueo | `PanelBloqueoWidget.js` | rectangular de bloqueo | hoy + semana sin desbloquear |
+| Meta | `PanelMetaWidget.js` | pequeño | meta principal, % y cuánto falta |
+
+La meta, la deuda próxima, el gasto grande de hoy y la racha viajan en el
+snapshot v2 que publica el panel al guardar. Si aún no tienes meta, el
+widget de meta lo dice en vez de inventar una. Tocar cualquier widget abre
+el panel en Hoy.

@@ -27,7 +27,7 @@ import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateM
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos } from "./retosSettings.js";
-import { normalizeTopes } from "./topesSettings.js";
+import { leerTopes, normalizeTopes, renameTopes } from "./topesSettings.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -171,6 +171,13 @@ function sendState(_req, res) {
 
 function renameUses(oldName, newName, { section = null } = {}) {
   if (!oldName || oldName === newName) return;
+  const topesRow = db.prepare("SELECT topes_json FROM settings WHERE household_id = ?").get(HOUSEHOLD_ID);
+  if (topesRow?.topes_json) {
+    let saved = null;
+    try { saved = leerTopes(JSON.parse(topesRow.topes_json)); } catch { saved = null; }
+    const topes = renameTopes(saved, oldName, newName, section);
+    db.prepare("UPDATE settings SET topes_json = ? WHERE household_id = ?").run(topes ? JSON.stringify(topes) : null, HOUSEHOLD_ID);
+  }
   if (section) {
     db.prepare("UPDATE txn SET name = ? WHERE household_id = ? AND section = ? AND name = ?").run(newName, HOUSEHOLD_ID, section, oldName);
     db.prepare("UPDATE budget_line SET name = ? WHERE household_id = ? AND grp = ? AND name = ?").run(newName, HOUSEHOLD_ID, section, oldName);
