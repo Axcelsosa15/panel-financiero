@@ -786,6 +786,15 @@ export const clientApi = {
           }
         } else {
           renameUses(model, category.name, name, { section: category.group });
+          // Un movimiento de otra sección anotado con esta categoría (por
+          // ejemplo un fijo con una categoría de variables) también se renombra,
+          // salvo que esa sección tenga su propia categoría o renglón de
+          // presupuesto con el nombre viejo: ahí el nombre es de ella.
+          const ownName = (section) => model.categories.some((row) => row.group === section && row.name === category.name && row.id !== category.id)
+            || model.budgetLines.some((line) => line.group === section && line.name === category.name);
+          for (const txn of model.txns) {
+            if (txn.name === category.name && txn.section !== category.group && txn.section !== "transferencia" && !ownName(txn.section)) txn.name = name;
+          }
         }
       }
       category.name = name;
