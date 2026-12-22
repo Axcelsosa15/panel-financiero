@@ -405,6 +405,12 @@ app.patch("/api/categories/:id", (req, res) => {
         db.prepare("UPDATE txn SET method = ? WHERE household_id = ? AND method = ?").run(name, HOUSEHOLD_ID, category.name);
       } else {
         renameUses(category.name, name, { section: category.grp });
+        // Movimientos de otra sección anotados con esta categoría, salvo que
+        // esa sección tenga su propia categoría o renglón con el nombre viejo.
+        db.prepare(`UPDATE txn SET name = ? WHERE household_id = ? AND name = ? AND section <> ? AND section <> 'transferencia'
+          AND NOT EXISTS (SELECT 1 FROM category c WHERE c.household_id = txn.household_id AND c.grp = txn.section AND c.name = ? AND c.id <> ?)
+          AND NOT EXISTS (SELECT 1 FROM budget_line b WHERE b.household_id = txn.household_id AND b.grp = txn.section AND b.name = ?)`)
+          .run(name, HOUSEHOLD_ID, category.name, category.grp, category.name, id, category.name);
       }
     }
     db.prepare("UPDATE category SET name = ? WHERE id = ?").run(name, id);

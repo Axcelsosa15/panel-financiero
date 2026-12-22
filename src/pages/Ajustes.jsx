@@ -2,8 +2,8 @@ import Views from "../Views";
 import CycleLog from "../CycleLog";
 import UpdateCheck from "../UpdateCheck";
 import ResetHousehold from "./ResetHousehold";
-import { downloadHouseholdJson } from "../downloadBackup";
-import { useMemo, useState } from "react";
+import TusDatos from "../TusDatos";
+import { useEffect, useMemo, useState } from "react";
 import "./ajustes.css";
 import { buildAllDataLinkGroups } from "../dataLinks";
 import {
@@ -49,6 +49,18 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
   // estaba atada al color guardado y cada tecla que no formaba un color completo
   // se borraba: solo se podía pegar, nunca escribir.
   const [hexDrafts, setHexDrafts] = useState({});
+
+  // «#…#ajustes-datos» o «#…#zona-de-riesgo» (enlaces desde Guía): el modo
+  // simple no baja solo a una sección, así que la página lo hace al abrirse.
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const section = ["ajustes-datos", "zona-de-riesgo"].find((id) => window.location.hash.endsWith(`#${id}`));
+    if (!section) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(section)?.scrollIntoView?.({ block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
   const paletteId = uiPrefs?.paletteId || DEFAULT_PALETTE_ID;
   const paletteTokens = uiPrefs?.paletteTokens || null;
@@ -132,9 +144,10 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
         <p className="hint">Gestiona tu cuenta, conserva una copia y consulta el historial de cambios.</p>
         <div className="ajustes-data-actions">
           <a className="button ghost s-link" href="#/mas">Sincronizar móvil y computadora →</a>
-          <button type="button" className="button ghost" onClick={() => downloadHouseholdJson().catch(error => alert(error.message || "No se pudo exportar"))}>Descargar respaldo JSON</button>
-          <a className="button ghost s-link" href={inFrame ? "#/herramientas/guia" : "#/ayuda"}>Importar o restaurar respaldo →</a>
         </div>
+        {/* Descargar, respaldos e importar: la misma pieza que Guía. Empezar
+            de cero no va aquí: vive abajo, en la Zona de riesgo. */}
+        <TusDatos state={state} save={save}/>
         <CycleLog state={state} save={save}/>
       </section>
       <UpdateCheck/>

@@ -13,26 +13,7 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.ayuda-tower .ayuda-import-state { margin-top: 6px; }
-.ayuda-tower .ayuda-respaldos {
-  list-style: none;
-  margin: 8px 0 16px;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.ayuda-tower .ayuda-respaldo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-.ayuda-tower .ayuda-respaldo-text { flex: 1 1 12rem; min-width: 0; }
+/* Respaldos e importar: ahora en src/tusDatos.css (también se ven en Ajustes). */
 .ayuda-tower #que-falta { scroll-margin-top: 72px; }
 
 /* Toques ≥44px y letra ≥0.8rem. Doble clase para ganar a styles.css. */
