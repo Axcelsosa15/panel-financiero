@@ -17,9 +17,9 @@ export const TOPE_MAX = 100000000;
 const SECCIONES = ["fijo", "variable"];
 
 // El nombre se guarda tal como lo tiene la categoría (solo sin espacios en los
-// bordes, igual que al crearla): colapsar espacios o cortarlo haría que el tope
-// ya no coincida con sus movimientos ni con su línea del presupuesto.
-const NOMBRE_MAX = 200;
+// bordes, igual que al crearla): colapsar espacios, cortarlo o ponerle un largo
+// máximo que la categoría no tiene haría que el tope ya no coincida con sus
+// movimientos, o que renombrar la categoría deje un tope inválido.
 
 function amount(value, fail, what) {
   if (value == null || value === "") return null;
@@ -44,7 +44,6 @@ export function normalizeTopes(raw, fail) {
     if (!row || typeof row !== "object" || Array.isArray(row)) fail("Un tope no es válido");
     const categoria = String(row.categoria ?? "").trim();
     if (!categoria) fail("Un tope necesita su categoría");
-    if (categoria.length > NOMBRE_MAX) fail(`El nombre de la categoría del tope pasa de ${NOMBRE_MAX} letras`);
     const seccion = SECCIONES.includes(row.seccion) ? row.seccion : "variable";
     const id = `${seccion}:${categoria.toLocaleLowerCase("es")}`;
     if (seen.has(id)) fail(`${categoria} tiene dos topes`);

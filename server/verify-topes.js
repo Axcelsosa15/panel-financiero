@@ -263,6 +263,21 @@ ok("nivelBarra y textoQueda leen igual en Hoy, categoría y cuenta");
   assert.equal(comida.mes.gastado, 50, "lo gastado del mes suma las dos líneas");
   assert.equal(topesHoy(st).filter((row) => row.categoria === "Comida").length, 1);
 }
+{
+  // Línea del mes ($100) y de la semana 1 ($50) con un solo gasto de $20 en la semana 1:
+  // la del mes ya cuenta ese gasto, así que no se cuenta dos veces.
+  const st = {
+    today: "2026-12-18",
+    budget: { variable: { lines: [
+      { id: 1, name: "Comida", monthlyAmount: 100, spent: 20, week: null },
+      { id: 2, name: "Comida", monthlyAmount: 50, spent: 20, week: 1 },
+    ] } },
+    ledger: [],
+  };
+  const comida = topesHoy(st).find((row) => row.categoria === "Comida");
+  assert.equal(comida.mes.tope, 150);
+  assert.equal(comida.mes.gastado, 20, "el gasto de la semana no se cuenta dos veces");
+}
 ok("una categoría con varias líneas suma su tope del mes");
 
 // 2. El nombre se guarda como lo tiene la categoría: sin colapsar espacios ni cortar.
@@ -278,7 +293,7 @@ ok("una categoría con varias líneas suma su tope del mes");
   };
   const row = topesHoy(st).find((r) => r.categoria === "Comida  fuera");
   assert.equal(row.dia.gastado, 25, "el gasto cae en su tope");
-  assert.throws(() => normalizeTopes([{ categoria: "x".repeat(201), dia: 1 }], fail), /200/);
+  assert.equal(normalizeTopes([{ categoria: "x".repeat(500), dia: 1 }], fail)[0].categoria.length, 500, "sin largo máximo que la categoría no tenga");
 }
 ok("el nombre del tope queda igual al de la categoría");
 
@@ -297,6 +312,9 @@ ok("el nombre del tope queda igual al de la categoría");
   assert.equal(merged.length, 2);
   assert.equal(renameTopes(null, "a", "b"), null);
   assert.equal(renameTopes(before, "Comida", "Comida").length, 3);
+  const largo = "N".repeat(300);
+  const renamed = renameTopes(before, "Super", largo, "variable");
+  assert.deepEqual(normalizeTopes(renamed, fail).map((r) => r.categoria), ["Comida", "Comida", largo], "un nombre largo no deja topes inválidos");
 }
 ok("renombrar una categoría lleva su tope");
 

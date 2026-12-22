@@ -90,19 +90,28 @@ export function topesHoy(state, today = state?.today) {
   const rows = new Map();
   const id = (seccion, categoria) => `${seccion}:${key(categoria)}`;
 
-  // Una categoría puede tener varias líneas (el mes y semanas sueltas): el tope
-  // del mes es la suma de todas, y lo gastado también.
+  // Una categoría puede tener varias líneas (el mes y semanas sueltas). El tope
+  // del mes es la suma de todas. Lo gastado no se suma: la línea del mes ya
+  // cuenta todo el mes, y las de semana solo una parte de eso. Si hay línea del
+  // mes, manda la del mes; si solo hay semanas (que no se pisan), se suman.
   const mensual = new Map();
-  for (const bar of categoryBars(state)) {
-    const k = id(bar.group, bar.name);
-    const acc = mensual.get(k) || { categoria: String(bar.name || "").trim(), seccion: bar.group, limit: 0, spent: 0 };
-    acc.limit += num(bar.limit);
-    acc.spent += num(bar.spent);
-    mensual.set(k, acc);
+  for (const group of ["variable", "fijo"]) {
+    for (const line of state?.budget?.[group]?.lines || []) {
+      const name = String(line?.name || "").trim();
+      if (!name) continue;
+      const k = id(group, name);
+      const acc = mensual.get(k) || { categoria: name, seccion: group, limit: 0, mes: null, semanas: 0 };
+      acc.limit += num(line.monthlyAmount);
+      const week = line.week == null || line.week === "" ? null : Number(line.week);
+      if (week == null) acc.mes = Math.max(acc.mes ?? 0, num(line.spent));
+      else acc.semanas += num(line.spent);
+      mensual.set(k, acc);
+    }
   }
   for (const [k, acc] of mensual) {
     if (!(acc.limit > 0)) continue;
-    rows.set(k, { categoria: acc.categoria, seccion: acc.seccion, dia: null, semana: null, mes: medida(acc.limit, acc.spent) });
+    const spent = acc.mes != null ? acc.mes : acc.semanas;
+    rows.set(k, { categoria: acc.categoria, seccion: acc.seccion, dia: null, semana: null, mes: medida(acc.limit, spent) });
   }
   for (const tope of topesGuardados(state)) {
     const k = id(tope.seccion, tope.categoria);
