@@ -1,0 +1,36 @@
+/* Tus datos: la misma pieza en Guía y en Ajustes (src/TusDatos.jsx). */
+.tus-datos .ayuda-import-state { margin-top: 6px; }
+.tus-datos .ayuda-respaldos {
+  list-style: none;
+  margin: 8px 0 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tus-datos .ayuda-respaldo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.tus-datos .ayuda-respaldo-text { flex: 1 1 12rem; min-width: 0; }
+.tus-datos .ayuda-import-row { flex-wrap: wrap; }
+.tus-datos .ayuda-file { max-width: 100%; min-width: 0; }
+.tus-datos #respaldos,
+.tus-datos #importar { scroll-margin-top: 72px; }
+
+/* Toques ≥44px, igual que en Guía. Doble clase para ganar a styles.css. */
+.tower .tus-datos button,
+.tower .tus-datos .button,
+.tower .tus-datos .ayuda-file,
+.tower .tus-datos .check { min-height: 44px; }
+.tower .tus-datos .check { align-items: center; }
+.tower .tus-datos .check input[type="checkbox"] { width: 20px; height: 20px; }
+
+.ajustes-tower .ajustes-tus-datos { scroll-margin-top: 72px; }
+.ajustes-tower .ajustes-tus-datos > h2 { margin-top: 0; }

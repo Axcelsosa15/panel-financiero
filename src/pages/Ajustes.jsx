@@ -1,7 +1,8 @@
 import Views from "../Views";
 import CycleLog from "../CycleLog";
 import UpdateCheck from "../UpdateCheck";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import TusDatos from "../TusDatos";
 import "./ajustes.css";
 import { buildAllDataLinkGroups } from "../dataLinks";
 import {
@@ -22,7 +23,11 @@ import {
 } from "../ajustesStats";
 
 /**
- * Ajustes — Conexiones + Apariencia / Colores.
+ * Ajustes — Tus datos + Conexiones + Apariencia / Colores.
+ *
+ * «Tus datos» (respaldo, descargar, importar, empezar de cero) es la misma
+ * pieza que pinta Guía (`src/TusDatos.jsx`), puesta aquí junto a la
+ * sincronización: cambio E del doc de arquitectura de información.
  *
  * `inFrame` = esta página está envuelta en una pestaña del modo simple. Ahí no
  * hay menú lateral, ni rejilla del workspace, ni la paleta del panel completo:
@@ -47,6 +52,16 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
   // estaba atada al color guardado y cada tecla que no formaba un color completo
   // se borraba: solo se podía pegar, nunca escribir.
   const [hexDrafts, setHexDrafts] = useState({});
+
+  // «#…#tus-datos» (enlace desde Guía o Más): el modo simple no baja solo a
+  // una sección, así que la página lo hace al abrirse.
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.location.hash.endsWith("#tus-datos")) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById("tus-datos")?.scrollIntoView?.({ block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
   const paletteId = uiPrefs?.paletteId || DEFAULT_PALETTE_ID;
   const paletteTokens = uiPrefs?.paletteTokens || null;
@@ -120,9 +135,13 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
             cabecera no puede seguir prometiéndola. */}
         <p className="sub tower-brief">{inFrame ? "Catálogo de Conexiones" : "Apariencia, vistas guardadas y atajos entre páginas"}</p>
       </header>
-      <p className="sub">
-        <a className="s-link" href="#/mas">Sincronizar móvil y computadora →</a>
-      </p>
+      <section className="panel ajustes-tus-datos" id="tus-datos" aria-labelledby="tus-datos-heading">
+        <h2 id="tus-datos-heading">Tus datos</h2>
+        <p className="sub">
+          <a className="s-link" href="#/mas">Sincronizar móvil y computadora →</a>
+        </p>
+        <TusDatos state={state} save={save}/>
+      </section>
       <UpdateCheck/>
       {inFrame ? null : <Views/>}
       <CycleLog state={state} save={save}/>
