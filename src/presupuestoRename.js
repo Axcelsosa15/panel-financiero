@@ -28,6 +28,6 @@ export function renameBudgetLine({ state, save, line, group, week }) {
       }
       allowDuplicate = true;
     }
-    await save(() => api.patchBudget(line.id, { name: value, allowDuplicate }));
+    await save(() => api.patchBudget(line.id, { name: next, allowDuplicate }));
   };
 }

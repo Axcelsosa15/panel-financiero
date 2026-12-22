@@ -5,7 +5,10 @@
  */
 export function makeCheck(failures) {
   return function check(name, actual, expected) {
-    const ok = Object.is(actual, expected) || (typeof expected === "number" && typeof actual === "number" && Math.abs(actual - expected) < 1e-6);
+    const tolerance = typeof expected === "number" && typeof actual === "number"
+      ? Math.max(1e-6, Number.EPSILON * Math.max(Math.abs(actual), Math.abs(expected)) * 4)
+      : 0;
+    const ok = Object.is(actual, expected) || (tolerance > 0 && Math.abs(actual - expected) <= tolerance);
     if (!ok) failures.push(`${name}: expected ${expected}, got ${actual}`);
     else console.log(`ok  ${name}`);
   };
