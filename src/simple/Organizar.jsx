@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import BotonAccion from "../BotonAccion.jsx";
 import { useDraftGuard } from "../draftGuard.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
@@ -200,9 +201,9 @@ function Varios({ state, save }) {
         </div>
         <div className="s-actions">
           <button type="button" className="s-ghost" disabled={busy} onClick={() => setRows((current) => [...current, blankRow(state.today)])}>+ Añadir fila</button>
-          <button type="submit" className="s-primary" disabled={busy || !filled.length}>
-            {busy ? "Guardando…" : `Guardar ${filled.length || ""} ${filled.length === 1 ? "gasto" : "gastos"}`.replace("  ", " ")}
-          </button>
+          <BotonAccion type="submit" className="s-primary" ocupado={busy} disabled={!filled.length}>
+            {`Guardar ${filled.length || ""} ${filled.length === 1 ? "gasto" : "gastos"}`.replace("  ", " ")}
+          </BotonAccion>
         </div>
         {problem ? <p className="s-problem" role="alert">{problem}</p> : null}
         {done ? <p className="s-done" role="status">{done}</p> : null}
@@ -349,7 +350,7 @@ function Presupuesto({ state, save }) {
           {editing ? (
             <div className="s-actions-inline">
               <button type="button" className="s-ghost" onClick={() => { setEditing(false); setLimits({}); setCaps({}); }}>Cancelar</button>
-              <button type="button" className="s-primary" disabled={busy} onClick={saveLimits}>Guardar límites</button>
+              <BotonAccion className="s-primary" ocupado={busy} onClick={saveLimits}>Guardar límites</BotonAccion>
             </div>
           ) : (
             <button type="button" className="s-ghost" onClick={() => setEditing(true)}>Editar límites</button>
@@ -388,7 +389,7 @@ function Presupuesto({ state, save }) {
                         className="s-icon"
                         aria-label={`Quitar ${bar.name} del presupuesto`}
                         disabled={busy}
-                        onClick={() => save(() => api.deleteBudget(bar.id)).catch(() => {})}
+                        onClick={() => { if (window.confirm(`¿Quitar «${bar.name}» del presupuesto? Los movimientos que ya anotaste no se borran.`)) save(() => api.deleteBudget(bar.id)).catch(() => {}); }}
                       >
                         ×
                       </button>
@@ -510,6 +511,7 @@ function Pendientes({ state, save }) {
   };
 
   const remove = async (txn) => {
+    if (!window.confirm(`¿Quitar «${txn.notes || "Gasto sin nota"}» de ${money(txn.amount)}?`)) return;
     setBusy(true);
     try {
       await save(() => api.deleteTxn(txn.id));

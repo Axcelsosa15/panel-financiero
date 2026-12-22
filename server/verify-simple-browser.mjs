@@ -457,6 +457,7 @@ try {
   await quitarQa.waitFor();
   await noOverflow(p, "/plan/presupuesto/completo");
   await p.screenshot({ path: "qa-screenshots/54-presupuesto-completo.png", fullPage: true });
+  p.once("dialog", (dialog) => dialog.accept());
   await quitarQa.click();
   await quitarQa.waitFor({ state: "detached" });
   await p.getByRole("navigation", { name: "Semanas del presupuesto" }).getByRole("link", { name: /^Semana 2/ }).click();

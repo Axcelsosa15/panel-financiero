@@ -13,9 +13,13 @@ import "./designSystem.css";
 import "./mobile.css";
 import "./master/master.css";
 import "./master/patrimonial.css";
+import "./interaccion.css";
 
 /* Apply saved palette before first paint to avoid a flash of the stylesheet default. */
 applyPaletteFromPrefs(loadUiPrefs());
+
+/* Safari de iPhone solo pinta :active si alguien escucha el toque. */
+document.addEventListener("touchstart", () => {}, { passive: true });
 
 /* En producción el service worker precarga el build (para abrir sin red) y
    recibe las notificaciones. updateViaCache: "none" para que GitHub Pages no

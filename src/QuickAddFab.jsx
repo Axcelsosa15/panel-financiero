@@ -9,6 +9,7 @@ import { mensajeFechaLejana, mesCreable } from "./planMonths.js";
 import { ensurePlanMonths, monthForDate } from "./simple/GastoRapido";
 import { useDraftGuard } from "./draftGuard.js";
 import { api } from "./api";
+import BotonAccion from "./BotonAccion.jsx";
 import { asDate, weekOf } from "../server/finance.js";
 import { confirmLedgerName } from "./ledgerConfirm.js";
 import { SECTIONS, sectionOptions } from "./ledgerSections";
@@ -269,9 +270,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                       Agregar otro
                     </label>
                   )}
-                  <button type="submit" disabled={saving}>
-                    Guardar
-                  </button>
+                  <BotonAccion type="submit" ocupado={saving}>Guardar</BotonAccion>
                   <datalist id="fab-names">
                     {sectionOptions(state, section).map((option) => (
                       <option key={option} value={option} />

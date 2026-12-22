@@ -24,6 +24,7 @@ import { useFrameLinks } from "./useFrameLinks.js";
 import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import Buscador, { useBuscadorAtajo } from "./Buscador.jsx";
 import { longDate } from "./simpleModel.js";
+import Avisos from "../Avisos.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
 import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
@@ -297,27 +298,8 @@ export default function SimpleApp({
 
         <DayNotice day={day?.notice} onDismiss={day?.dismiss} variant="simple" waiting={Boolean(day?.waiting)} />
 
-        {error ? (
-          <div className="s-alert" role="alert">
-            <span>{error}</span>
-            <button type="button" className="s-icon" onClick={onDismissError} aria-label="Cerrar aviso">×</button>
-          </div>
-        ) : null}
-
-        {savedNote ? (
-          <div className="s-undo s-saved-note" role="status">
-            <span>{savedNote}</span>
-            <button type="button" className="s-ghost s-small" onClick={() => setSavedNote("")}>Cerrar</button>
-          </div>
-        ) : null}
-
-        {undoInfo ? (
-          <div className="s-undo" role="status">
-            <span>{undoInfo.count === 1 ? "Se quitó" : "Se quitaron"} {undoInfo.label}.</span>
-            <button type="button" className="s-ghost s-small" onClick={runUndo}>Deshacer</button>
-            <button type="button" className="s-link-btn" onClick={dismissUndo}>Descartar</button>
-          </div>
-        ) : null}
+        <Avisos error={error} onCloseError={onDismissError} saved={savedNote} onCloseSaved={() => setSavedNote("")}
+          undo={undoInfo} onUndo={runUndo} onDismissUndo={dismissUndo} />
 
         {!state && loadError ? (
           <section className="s-card" role="alert">

@@ -8,7 +8,7 @@ import {setDraft} from "./draftGuard.js";
 function useInlineDraft(display,onSave,prepare){
  const [text,setText]=useState(display);
  const [status,setStatus]=useState("idle");
- const saving=status==="saving",failed=status==="failed";
+ const saving=status==="saving",failed=status==="failed",saved=status==="saved";
  // One ref per cell, with a draft token allocated only when the user edits.
  const ref=useRef(null);
  if(ref.current==null)ref.current={id:null,dirty:false,locked:false,original:display,latest:display,mounted:true,text};
@@ -20,12 +20,12 @@ function useInlineDraft(display,onSave,prepare){
   if(current.id!=null)setDraft(current.id,value);
  }
  useEffect(()=>{if(!current.dirty&&!current.locked){setText(display);current.text=display;}},[display,current]);
- useEffect(()=>{current.mounted=true;return()=>{current.mounted=false;if(current.id!=null)setDraft(current.id,false);};},[current]);
+ useEffect(()=>{current.mounted=true;return()=>{current.mounted=false;clearTimeout(current.aviso);if(current.id!=null)setDraft(current.id,false);};},[current]);
  function change(next){
   if(current.locked)return;
   if(!current.dirty)current.original=current.latest;
   current.text=next;setText(next);flag(next!==current.latest);
-  if(next===current.latest)setStatus("idle");
+  if(next===current.latest||status==="saved")setStatus("idle");
  }
  function revert(){
   if(current.mounted){setText(current.latest);current.text=current.latest;setStatus("idle");}
@@ -45,7 +45,11 @@ function useInlineDraft(display,onSave,prepare){
   finally{
    current.locked=false;
    if(!current.mounted)flag(false);
-   else if(success||current.latest===next)revert();
+   else if(success||current.latest===next){
+     revert();
+     // Se guarda al salir, sin botón: el campo lo dice un momento.
+     if(success){setStatus("saved");clearTimeout(current.aviso);current.aviso=setTimeout(()=>{if(current.mounted)setStatus(now=>now==="saved"?"idle":now);},1400);}
+   }
    else{
      // Keep the unconfirmed text visibly marked. Enter retries; Escape
      // discards it. A failed write must not discard a difficult-to-type value.
@@ -53,15 +57,15 @@ function useInlineDraft(display,onSave,prepare){
    }
   }
  }
- return {text,saving,failed,change,commit,revert};
+ return {text,saving,failed,saved,change,commit,revert};
 }
 
 export function Edit({ value, onSave, placeholder = "", kind = "text", list, label }) {
   const display = kind === "number" ? inputNumber(value) : (value ?? "");
-  const {text,saving,failed,change,commit,revert}=useInlineDraft(display,onSave,next=>({value:kind==="number"?(next.trim()===""?null:next.trim()):next}));
+  const {text,saving,failed,saved,change,commit,revert}=useInlineDraft(display,onSave,next=>({value:kind==="number"?(next.trim()===""?null:next.trim()):next}));
   return (
     <input
-      className={`edit${failed?" is-unsaved":""}`}
+      className={`edit${failed?" is-unsaved":saved?" is-saved":""}`}
       aria-invalid={failed||undefined}
       aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined}
       title={failed?"No guardado · Enter reintenta · Escape descarta":undefined}
@@ -85,9 +89,9 @@ export function Edit({ value, onSave, placeholder = "", kind = "text", list, lab
 /** Fecha que se guarda al salir del campo (o con Enter), no en cada tecla. */
 export function DateEdit({ value, onSave, label = "Fecha", className = "edit", min, max, required = true }) {
   const shown=value||"";
-  const {text,saving,failed,change,commit,revert}=useInlineDraft(shown,onSave,next=>!next&&required?{skip:true}:{value:next||null});
+  const {text,saving,failed,saved,change,commit,revert}=useInlineDraft(shown,onSave,next=>!next&&required?{skip:true}:{value:next||null});
   return (
-    <input className={`${className}${failed?" is-unsaved":""}`} aria-invalid={failed||undefined} aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined} title={failed?"No guardado · Enter reintenta · Escape descarta":undefined} type="date" aria-label={label} min={min} max={max} value={text} disabled={saving}
+    <input className={`${className}${failed?" is-unsaved":saved?" is-saved":""}`} aria-invalid={failed||undefined} aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined} title={failed?"No guardado · Enter reintenta · Escape descarta":undefined} type="date" aria-label={label} min={min} max={max} value={text} disabled={saving}
       onChange={event=>change(event.target.value)} onBlur={commit}
       onKeyDown={event=>{
         if(event.key==="Escape"){event.preventDefault();revert();event.currentTarget.blur();return;}

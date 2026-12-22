@@ -5,6 +5,7 @@ import {useMaster} from "./master/Master.jsx";
 import {useDraftGuard} from "./draftGuard.js";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import BotonAccion from "./BotonAccion.jsx";
 import { asDate, weekOf } from "../server/finance.js";
 import { mesDeFecha, mesesTrasPago, montoSugerido } from "./debtPayment.js";
 import { money, cuenta } from "./format";
@@ -160,7 +161,7 @@ export default function PagarButton({ debt, state, save }) {
               </select></label>
               {powerhouse?<div className="pat-editor-preview" aria-live="polite"><strong>Impacto previo</strong><div><span>Movimiento de deuda</span><b>{montoOk?money(monto):"—"}</b></div><div><span>Mes del libro</span><b>{month?.label|| (creable?date.slice(0,7):"—")}</b></div><div><span>Saldo manual del acreedor</span><b>No cambia</b></div>{!accountId?<p className="hint caution-text">Sin cuenta: quedará pendiente de asignación.</p>:null}</div>:null}
               {problem?<p className="pat-editor-error" role="alert">{problem}</p>:null}
-              <button type="submit" disabled={saving||createdRef.current||(!month && !creable) || !montoOk}>{saving?"Guardando…":"Registrar pago"}</button>
+              <BotonAccion type="submit" ocupado={saving} disabled={createdRef.current||(!month && !creable) || !montoOk}>Registrar pago</BotonAccion>
             </form>
             {!month && !creable ? (
               <p className="hint caution-text">

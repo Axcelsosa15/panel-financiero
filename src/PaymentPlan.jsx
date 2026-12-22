@@ -3,6 +3,7 @@ import {useDraftGuard} from "./draftGuard.js";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "./api";
+import BotonAccion from "./BotonAccion.jsx";
 import { money } from "./format";
 import { validatePlan } from "../server/installments.js";
 import "./paymentPlan.css";
@@ -345,9 +346,7 @@ function Editor({ item, source, today, save, close }) {
               <strong>{issue || money(cents / 100) + " asignados"}</strong>
             )}
           </div>
-          <button disabled={busy || !!issue}>
-            Guardar plan
-          </button>
+          <BotonAccion type="submit" ocupado={busy} disabled={!!issue}>Guardar plan</BotonAccion>
         </footer>
       </form>
     </dialog>,

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { sendPasswordReset, setNewPassword, signIn, signUp, start } from "./cloud.js";
+import BotonAccion from "../BotonAccion.jsx";
 import ForgetDeviceCopies from "./ForgetDeviceCopies.jsx";
 import "../simple/simple.css";
 
@@ -123,9 +124,7 @@ export default function LoginPage({ status }) {
                 />
               </label>
             ) : null}
-            <button className="s-primary" type="submit" disabled={busy}>
-              {busy ? "Un momento…" : BUTTONS[mode]}
-            </button>
+            <BotonAccion className="s-primary" type="submit" ocupado={busy} textoOcupado="Un momento…">{BUTTONS[mode]}</BotonAccion>
             {error ? <p className="s-error" role="alert">{error}</p> : null}
             {message ? <p className="s-muted" role="status">{message}</p> : null}
             {mode === "entrar" ? <ForgetDeviceCopies/> : null}

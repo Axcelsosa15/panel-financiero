@@ -3,6 +3,7 @@ import TxnAccountField from "../TxnAccountField";
 import { accountBody, blankAccount, localTime } from "../txnCapture.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { api } from "../api";
+import BotonAccion from "../BotonAccion.jsx";
 import { asDate, weekOf } from "../../server/finance.js";
 import { expenseCategories, money, parseIso } from "./simpleModel.js";
 import { hrefOf } from "./routes.js";
@@ -303,9 +304,9 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       {problem ? <p className="s-problem" role="alert">{problem}</p> : null}
       {message ? <p className="s-done" role="status">{message}</p> : null}
 
-      <button type="submit" className="s-primary s-wide" disabled={busy || !amount}>
-        {busy ? "Guardando…" : planned ? "Guardar previsto" : direction === "ingreso" ? "Guardar ingreso" : direction === "deuda" || direction === "ahorro" ? "Guardar movimiento" : "Guardar gasto"}
-      </button>
+      <BotonAccion type="submit" className="s-primary s-wide" ocupado={busy} disabled={!amount}>
+        {planned ? "Guardar previsto" : direction === "ingreso" ? "Guardar ingreso" : direction === "deuda" || direction === "ahorro" ? "Guardar movimiento" : "Guardar gasto"}
+      </BotonAccion>
       <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Plan →</a>
     </form>
   );

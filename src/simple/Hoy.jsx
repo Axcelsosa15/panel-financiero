@@ -1,6 +1,7 @@
 import { useState } from "react";
 import PaycheckPeek, { PaycheckDetails, usePaycheckPeek } from "./PaycheckPeek.jsx";
 import NavIcon from "../NavIcon";
+import BotonAccion from "../BotonAccion.jsx";
 import { api, isClientStore } from "../api";
 import { backupReminder, readLastDownload } from "../backupHistory";
 import { isBlankHousehold } from "../clientStore";
@@ -187,9 +188,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           <p className="s-eyebrow">Este mes</p>
           <p>Todavía no creas {monthName(month)} {year} en tu plan, así que no puedo calcular lo que te queda.</p>
           <div className="s-actions-inline">
-            <button type="button" className="s-primary" disabled={creating} onClick={createMonth}>
-              {creating ? "Creando…" : `Crear ${monthName(month)}`}
-            </button>
+            <BotonAccion className="s-primary" ocupado={creating} textoOcupado="Creando…" onClick={createMonth}>{`Crear ${monthName(month)}`}</BotonAccion>
             <a className="s-link" href={hrefOf("/plan/mes")}>Ver mis meses →</a>
           </div>
         </section>
@@ -581,7 +580,7 @@ function CierreForm({ date, existing, save }) {
   };
 
   const remove = async () => {
-    if (busy) return;
+    if (busy || !window.confirm("¿Quitar este cierre del día?")) return;
     setBusy(true);
     try {
       await save(() => api.deleteJournal(date));
@@ -633,9 +632,7 @@ function CierreForm({ date, existing, save }) {
         <button type="button" className="s-ghost" onClick={() => setShowNote(true)}>+ Escribir una nota</button>
       )}
       <div className="s-actions-inline">
-        <button type="submit" className="s-primary" disabled={busy || (!mood && !note.trim())}>
-          {busy ? "Guardando…" : "Guardar cierre"}
-        </button>
+        <BotonAccion type="submit" className="s-primary" ocupado={busy} disabled={!mood && !note.trim()}>Guardar cierre</BotonAccion>
         {existing ? <button type="button" className="s-ghost" onClick={() => { setMood(existing.mood || null); setNote(existing.note || ""); setEditing(false); }}>Cancelar</button> : null}
       </div>
     </form>

@@ -6,6 +6,7 @@ import { accountBody, localTime } from "../txnCapture.js";
 import { ensurePlanMonths } from "./GastoRapido";
 import { api } from "../api";
 import { Edit } from "../ui";
+import BotonAccion from "../BotonAccion.jsx";
 import { hrefOf } from "./routes.js";
 import ResumenMetas from "./ResumenMetas.jsx";
 import { expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
@@ -124,7 +125,7 @@ function PlanForm({ state, save, undated = false, onDone }) {
       )}
       <div className="s-actions">
         {onDone ? <button type="button" className="s-ghost" onClick={onDone}>Cancelar</button> : null}
-        <button type="submit" className="s-primary" disabled={busy || !form.name.trim()}>{undated ? "Guardar idea" : "Guardar plan"}</button>
+        <BotonAccion type="submit" className="s-primary" ocupado={busy} disabled={!form.name.trim()}>{undated ? "Guardar idea" : "Guardar plan"}</BotonAccion>
       </div>
     </form>
   );
@@ -162,7 +163,7 @@ function PlanEdit({ plan, state, save, undated = false, onClose }) {
           </label>
           <label><span>Hora prevista</span><input type="time" step="1" aria-label="Hora prevista" value={plan.dueTime || ""} onChange={(e) => patch({ dueTime: e.target.value || null }).catch(() => {})} /></label>
           <div className="is-wide"><TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={(choice) => { setAccount(choice); setAccountChanged(true); }} disabled={busy} />
-            {accountChanged ? <button type="button" className="s-primary s-small" disabled={busy || (account.newAccount && !account.newAccount.name.trim())} onClick={async () => { setBusy(true); try { const result = await patch(accountBody(account)); const updated = result?.plans?.rows?.find((p) => p.id === plan.id); setAccount({ accountId: String(updated?.accountId ?? ""), newAccount: null }); setAccountChanged(false); } catch { /* save() ya enseña el error arriba y lo relanza. */ } finally { setBusy(false); } }}>Guardar cuenta</button> : null}
+            {accountChanged ? <BotonAccion className="s-primary s-small" ocupado={busy} disabled={Boolean(account.newAccount && !account.newAccount.name.trim())} onClick={async () => { setBusy(true); try { const result = await patch(accountBody(account)); const updated = result?.plans?.rows?.find((p) => p.id === plan.id); setAccount({ accountId: String(updated?.accountId ?? ""), newAccount: null }); setAccountChanged(false); } catch { /* save() ya enseña el error arriba y lo relanza. */ } finally { setBusy(false); } }}>Guardar cuenta</BotonAccion> : null}
           </div>
           <label>
             <span>Categoría</span>
@@ -205,7 +206,9 @@ function Proximos({ state, save }) {
   const next = plans.next;
 
   const pay = (plan) => setConfirmPlan(plan);
-  const remove = (plan) => run(save, () => api.deletePlan(plan.id), setBusy);
+  const remove = (plan) => {
+    if (window.confirm(`¿Quitar «${plan.name}»${plan.amount ? ` por ${money(plan.amount)}` : ""} de tus previstos?`)) run(save, () => api.deletePlan(plan.id), setBusy);
+  };
 
   return (
     <div className="s-stack s-proximos">
@@ -446,7 +449,7 @@ function Ideas({ state, save }) {
                     Ponerle fecha
                   </button>
                   <button type="button" className="s-ghost s-small" aria-expanded={editId === idea.id} onClick={() => setEditId(editId === idea.id ? null : idea.id)}>{editId === idea.id ? "Cerrar" : "Editar"}</button>
-                  <button type="button" className="s-icon" aria-label={`Quitar ${idea.name}`} disabled={busy} onClick={() => run(save, () => api.deletePlan(idea.id), setBusy)}>×</button>
+                  <button type="button" className="s-icon" aria-label={`Quitar ${idea.name}`} disabled={busy} onClick={() => { if (window.confirm(`¿Quitar la idea «${idea.name}»?`)) run(save, () => api.deletePlan(idea.id), setBusy); }}>×</button>
                 </span>
                 {editId === idea.id ? <PlanEdit plan={idea} state={state} save={save} undated onClose={() => setEditId(null)} /> : null}
               </li>
@@ -485,7 +488,7 @@ function ConfirmPlan({ plan, state, save, onClose }) {
       <label className="s-field"><span>Fecha real</span><input type="date" value={date} max={state.today} required onChange={(e) => { setDate(e.target.value); setTime(e.target.value === state.today ? localTime() : ""); }} /></label>
       <label className="s-field"><span>Hora (opcional)</span><input type="time" step="1" value={time} onChange={(e) => setTime(e.target.value)} /></label>
       <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} />
-      <div className="s-actions"><button type="button" className="s-ghost" disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" className="s-primary" disabled={busy}>Confirmar movimiento</button></div>
+      <div className="s-actions"><button type="button" className="s-ghost" disabled={busy} onClick={onClose}>Cancelar</button><BotonAccion type="submit" className="s-primary" ocupado={busy}>Confirmar movimiento</BotonAccion></div>
     </form>
   </section>;
 }

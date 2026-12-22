@@ -1,0 +1,100 @@
+/* Respuesta al tocar, botones ocupados y avisos flotantes, para todas las
+ * apariencias. Solo se anima transform/scale/opacity: nada que mueva la página. */
+:root {
+  --t-toque: 120ms;
+  --t-base: 200ms;
+  --curva: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ---------- Todo lo que se toca contesta ----------
+ * `scale` es propiedad aparte de `transform`: no pisa a quien ya la usa. La
+ * transición va en :where (peso 0) para no quitarle la suya a nadie. */
+:where(button, a[href], summary) { transition: scale var(--t-toque) var(--curva), opacity var(--t-toque) ease; }
+button, a[href], summary, select, input, label { -webkit-tap-highlight-color: transparent; }
+button, a[href], summary { touch-action: manipulation; }
+button:active:not(:disabled):not([aria-busy="true"]):not(.pw-drag):not(.module-drag):not(.fm-drag-handle),
+a[href]:active,
+summary:active { scale: 0.97; opacity: 0.82; }
+/* El + es el gesto más usado: responde más. */
+.simple .s-bottom-add:active:not(:disabled) { scale: 0.9; opacity: 1; }
+
+/* ---------- Ocupado no es apagado ---------- */
+button[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
+.simple .s-quick > .s-primary[aria-busy="true"]:disabled { background: var(--s-green); color: #fff !important; }
+.boton-estado { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.boton-estado svg { flex: none; }
+.boton-gira { animation: boton-gira 0.7s linear infinite; }
+.boton-hecho { animation: aviso-pop var(--t-base) var(--curva); }
+@keyframes boton-gira { to { transform: rotate(360deg); } }
+@keyframes aviso-pop { from { opacity: 0; transform: scale(0.6); } }
+
+/* Campo que se guarda al salir: borde verde un momento. */
+input.is-saved, .simple input.is-saved:not(.s-legacy *) { border-color: #2f6b3f !important; box-shadow: 0 0 0 2px rgba(47, 107, 63, 0.22) !important; }
+
+/* ---------- Avisos ---------- */
+.avisos {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  pointer-events: none;
+}
+.avisos-error { top: calc(10px + env(safe-area-inset-top, 0px)); z-index: 2100; }
+.avisos-abajo { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+.avisos .aviso {
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: min(520px, 100%);
+  margin: 0;
+  animation: aviso-entra var(--t-base) var(--curva);
+}
+.avisos .aviso.s-undo { border: 1px solid rgba(255, 255, 255, 0.28); }
+.avisos .aviso.s-undo, .avisos .aviso.s-alert { box-shadow: 0 14px 34px -12px rgba(23, 33, 29, 0.55); }
+.avisos .undo-bar, .avisos .error, .avisos .aviso-listo {
+  background: var(--surface);
+  border-radius: 14px;
+  box-shadow: 0 14px 34px -12px rgba(23, 33, 29, 0.45);
+}
+.avisos .undo-bar { flex-wrap: nowrap; }
+.avisos .undo-bar-text { flex: 1 1 0; }
+.avisos .aviso-listo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--positive);
+  color: var(--text-primary);
+}
+.avisos .aviso.aviso-corto {
+  width: auto;
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 22px;
+  background: #213b32;
+  color: #fff;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 650;
+  box-shadow: 0 10px 24px -10px rgba(23, 33, 29, 0.55);
+}
+.simple .avisos .aviso.aviso-corto:hover, .avisos .aviso.aviso-corto:hover { background: #2f5446; color: #fff; }
+@keyframes aviso-entra { from { opacity: 0; transform: translateY(8px); } }
+@media (max-width: 760px) { .avisos-abajo.is-diario { bottom: calc(98px + env(safe-area-inset-bottom, 0px)); } }
+@media (max-width: 700px) { .wrap.patrimonial .avisos-abajo { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }
+
+@media (prefers-reduced-motion: reduce) {
+  button:active:not(:disabled), a[href]:active, summary:active, .simple .s-bottom-add:active:not(:disabled) { scale: none; opacity: 0.7; }
+  .avisos .aviso, .boton-hecho { animation: none; }
+  /* El trabajo en curso se tiene que notar: gira → late despacio. */
+  .boton-gira { animation: boton-late 1.6s ease-in-out infinite; }
+}
+@keyframes boton-late { 50% { opacity: 0.4; } }
