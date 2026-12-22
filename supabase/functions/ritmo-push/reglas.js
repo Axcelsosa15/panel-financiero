@@ -5,14 +5,18 @@
  * prioridades) está en docs/notificaciones-ritmo.md.
  */
 
-export const PRIORIDAD = ["mes-exceso", "umbral-100", "umbral-80", "manana-baja", "manana"];
+export const PRIORIDAD = ["mes-exceso", "deuda-vence", "umbral-100", "gasto-grande", "umbral-80", "meta-cerca", "manana-baja", "racha-7", "manana"];
 
 export const REGLAS_DEFECTO = {
   manana: true,
   "umbral-80": true,
   "umbral-100": true,
-  "manana-baja": false,
+  "manana-baja": true,
   "mes-exceso": true,
+  "gasto-grande": true,
+  "meta-cerca": true,
+  "deuda-vence": true,
+  "racha-7": true,
 };
 
 export function dinero(n) {
@@ -59,7 +63,44 @@ export function reglasQueCruzan(antes, ahora) {
       body: `Llevas el ${pctAhora}% de tu día. Te quedan ${dinero(ahora.hoy.queda ?? 0)} para cerrar dentro de presupuesto.`,
     });
   }
+  // Fase 2: cruces sobre los campos aditivos del snapshot v2. Si el campo
+  // no viene (snapshot v1 o dato ausente), la regla simplemente no dispara.
+  const gastoAntes = antes.gastoGrandeHoy?.pctDia ?? 0;
+  const gastoAhora = ahora.gastoGrandeHoy?.pctDia ?? 0;
+  if (gastoAntes < 80 && gastoAhora >= 80) {
+    reglas.push({
+      regla: "gasto-grande",
+      body: `Un gasto de ${dinero(ahora.gastoGrandeHoy.monto)} se llevó el ${gastoAhora}% de tu día. Te quedan ${dinero(ahora.hoy.queda ?? 0)} hoy.`,
+    });
+  }
+  const metaAntes = antes.meta?.pct ?? 0;
+  const metaAhora = ahora.meta?.pct ?? 0;
+  if (ahora.meta && metaAntes < 90 && metaAhora >= 90 && metaAhora < 100) {
+    reglas.push({
+      regla: "meta-cerca",
+      body: `${ahora.meta.nombre} va al ${metaAhora}%. Faltan ${dinero(ahora.meta.falta)} para cumplirla.`,
+    });
+  }
+  if ((antes.rachaDias ?? 0) < 7 && (ahora.rachaDias ?? 0) >= 7) {
+    reglas.push({
+      regla: "racha-7",
+      body: `${ahora.rachaDias} días seguidos dentro de tu ritmo. Sigue así.`,
+    });
+  }
   return reglas;
+}
+
+/** Deuda que vence en exactamente 3 días (reloj de las 8 AM). */
+export function reglaDeudaVence(snapshot, fechaLocal) {
+  const deuda = snapshot?.deudaProxima;
+  if (!deuda?.fecha || !fechaLocal) return null;
+  const dias = Math.round((Date.parse(deuda.fecha) - Date.parse(fechaLocal)) / 86400000);
+  if (dias !== 3) return null;
+  const minimo = deuda.minimo != null ? ` Mínimo ${dinero(deuda.minimo)}.` : "";
+  return {
+    regla: "deuda-vence",
+    body: `${deuda.nombre} vence en 3 días (${deuda.fecha}).${minimo}`,
+  };
 }
 
 /** Resumen de las 8:00 AM, si hay presupuesto y el snapshot es de hoy. */

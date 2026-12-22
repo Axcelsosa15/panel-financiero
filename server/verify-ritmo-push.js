@@ -19,6 +19,7 @@ import {
   horaYFechaEnZona,
   ordenarPorPrioridad,
   reglaCierre,
+  reglaDeudaVence,
   reglaEncendida,
   reglaManana,
   reglaMesExcesoPendiente,
@@ -98,6 +99,25 @@ check("mes-exceso pendiente para tras el silencio", () => {
   assert.equal(reglaMesExcesoPendiente(snap(50), "2026-12-20"), null);
 });
 
+
+check("fase 2: gasto grande, meta cerca y racha cruzan una vez", () => {
+  const antes={...snap(50),gastoGrandeHoy:{monto:20,pctDia:25},meta:{nombre:"Fondo",pct:85,falta:150},rachaDias:6};
+  const ahora={...snap(85),gastoGrandeHoy:{monto:70,pctDia:86},meta:{nombre:"Fondo",pct:92,falta:80},rachaDias:7};
+  const reglas=reglasQueCruzan(antes,ahora).map(r=>r.regla);
+  assert.ok(reglas.includes("gasto-grande")); assert.ok(reglas.includes("meta-cerca")); assert.ok(reglas.includes("racha-7"));
+  assert.deepEqual(reglasQueCruzan(ahora,{...ahora,hoy:{...ahora.hoy,pctUsado:86}}).filter(r=>["gasto-grande","meta-cerca","racha-7"].includes(r.regla)),[]);
+  // Snapshot v1 sin campos fase 2: no dispara ni revienta.
+  assert.deepEqual(reglasQueCruzan(snap(50),snap(60)),[]);
+});
+
+check("fase 2: deuda vence solo a 3 días exactos", () => {
+  const s={...snap(10),deudaProxima:{nombre:"Tarjeta",fecha:"2026-12-23",dias:3,minimo:35,balance:500}};
+  assert.equal(reglaDeudaVence(s,"2026-12-20").regla,"deuda-vence");
+  assert.match(reglaDeudaVence(s,"2026-12-20").body,/Tarjeta.*3 días/);
+  assert.equal(reglaDeudaVence(s,"2026-12-21"),null);
+  assert.equal(reglaDeudaVence(snap(10),"2026-12-20"),null);
+});
+
 check("silencio nocturno y prioridades con cupo", () => {
   assert.equal(enSilencio(23), true);
   assert.equal(enSilencio(3), true);
@@ -119,7 +139,11 @@ check("hora y fecha en la zona de la suscripción, no la del servidor", () => {
 
 check("interruptores por regla con defectos del diseño", () => {
   assert.equal(reglaEncendida({}, "manana"), true);
-  assert.equal(reglaEncendida({}, "manana-baja"), false);
+  assert.equal(reglaEncendida({}, "manana-baja"), true);
+  for (const regla of ["gasto-grande", "meta-cerca", "deuda-vence", "racha-7"]) {
+    assert.equal(reglaEncendida({}, regla), true, regla);
+    assert.equal(reglaEncendida({ [regla]: false }, regla), false, regla);
+  }
   assert.equal(reglaEncendida({ manana: false }, "manana"), false);
   assert.equal(reglaEncendida(null, "umbral-80"), true);
 });

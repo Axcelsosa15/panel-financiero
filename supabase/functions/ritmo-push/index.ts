@@ -26,6 +26,7 @@ import {
   horaYFechaEnZona,
   ordenarPorPrioridad,
   reglaCierre,
+  reglaDeudaVence,
   reglaEncendida,
   reglaManana,
   reglaMesExcesoPendiente,
@@ -298,6 +299,8 @@ Deno.serve(async (req) => {
       if (hora === 8) {
         const manana = reglaManana(fila.snapshot, fecha);
         if (manana) candidatas.push(manana);
+        const deuda = reglaDeudaVence(fila.snapshot, fecha);
+        if (deuda) candidatas.push(deuda);
       }
       if (hora === 21) {
         const cierre = reglaCierre(fila.snapshot, fecha);

@@ -37,11 +37,16 @@ quiere un ritmo solo de gasto variable, se cambia el productor.
 | `manana` | 8:00 AM local: «Hoy puedes gastar $X» | encendida |
 | `umbral-80` | el % del día cruza 80 hacia arriba | encendida |
 | `umbral-100` | el % cruza 100 | encendida |
-| `manana-baja` | 9:00 PM, si mañana baja ≥ 20 % vs hoy | apagada |
+| `manana-baja` | 9:00 PM, si mañana baja ≥ 20 % vs hoy | encendida |
 | `mes-exceso` | el restante del mes cruza a negativo | encendida |
+| `gasto-grande` | un gasto de hoy cruza el 80 % de tu día | encendida |
+| `meta-cerca` | tu meta principal cruza el 90 % | encendida |
+| `deuda-vence` | 8:00 AM, deuda que vence en 3 días | encendida |
+| `racha-7` | llegas a 7 días seguidos dentro del ritmo | encendida |
 
-- Máximo **3 notificaciones al día**; prioridad: mes-exceso > umbral-100 >
-  umbral-80 > manana-baja > manana. Lo que sobra se descarta, no se encola.
+- Máximo **3 notificaciones al día**; prioridad: mes-exceso > deuda-vence >
+  umbral-100 > gasto-grande > umbral-80 > meta-cerca > manana-baja >
+  racha-7 > manana. Lo que sobra se descarta, no se encola.
 - **Silencio 10:00 PM – 7:00 AM** locales (zona guardada en la
   suscripción); lo que caiga ahí se descarta, salvo mes-exceso, que espera
   a las 7:00 AM.
@@ -111,7 +116,7 @@ aparato y en tu suscripción, así que tus otros aparatos la leen de ahí.
 si está, manda esa.) Sin clave, la tarjeta dice exactamente que falta y
 no pide permiso de notificaciones.
 
-### 4. Reloj para el resumen de mañana (y cierre)
+### 4. Reloj: resumen 8 AM, deuda por vencer y cierre 9 PM
 
 Los umbrales se evalúan solos al guardar (el panel avisa a la función).
 El resumen de las 8:00 AM y el aviso de cierre necesitan un reloj que
@@ -120,7 +125,10 @@ la zona horaria de cada suscripción si toca mandar algo. Con `pg_cron` +
 `pg_net` en Supabase (SQL editor), guardando la service role key en Vault:
 
 ```sql
--- Una sola vez: guardar la clave en Vault (pegar la service role key).
+-- Una sola vez: extensiones y guardar la clave en Vault.
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+-- (pegar la service role key de Settings → API; no va en el repo ni en chats)
 select vault.create_secret('<SERVICE_ROLE_KEY>', 'ritmo_push_key');
 
 select cron.schedule(
@@ -139,9 +147,13 @@ select cron.schedule(
 );
 ```
 
-Si este paso se salta, los umbrales funcionan igual y el resumen de mañana
-llega cuando abras el panel después de las 8:00 AM (la función deduplica
-por día). El aviso de cierre de las 9:00 PM sí necesita el reloj.
+Si este paso se salta, los cruces (80/100 %, gasto grande, meta cerca,
+racha, mes-exceso) funcionan igual al guardar. El resumen 8 AM, el aviso
+de deuda a 3 días y el cierre 9 PM necesitan el reloj: sin él no llegan
+con el panel cerrado. El resumen además usa el snapshot de hoy; si el
+panel no se ha abierto ni guardado hoy, ese día no hay resumen (no se
+inventan cifras de ayer). Para apagar el reloj:
+`select cron.unschedule('ritmo-reloj');`
 
 ### 5. En el iPhone: instalar y activar
 
