@@ -41,7 +41,15 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
-import { heavyModel } from "./verify-perf-model.mjs";
+import {
+  assertPreview,
+  heavyModel,
+  measureSave,
+  median,
+  metricsOf,
+  paintMs,
+  scrollDocument,
+} from "./verify-perf-model.mjs";
 
 const base = "http://127.0.0.1:4173/panel-financiero/";
 const key = "panel-financiero-model-v1";
@@ -62,27 +70,6 @@ const LIMITS = {
 const light = seedToModel(initialData());
 
 const heavy = heavyModel(ROWS);
-
-function median(values) {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
-}
-
-function paintMs(metrics) {
-  return ((metrics.RecalcStyleDuration || 0) + (metrics.LayoutDuration || 0)) * 1000;
-}
-
-async function assertPreview() {
-  try {
-    const response = await fetch(base);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  } catch (error) {
-    throw new Error(
-      `No hay preview en ${base} (${error.message}). `
-      + "Arranca antes: VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173",
-    );
-  }
-}
 
 const browser = await chromium.launch({
   headless: true,
@@ -114,36 +101,6 @@ async function withPage(model, viewport, run) {
   }
 }
 
-async function metricsOf(cdp) {
-  const payload = await cdp.send("Performance.getMetrics");
-  return Object.fromEntries(payload.metrics.map((entry) => [entry.name, entry.value]));
-}
-
-/**
- * Recorre 8 000 px y vuelve. Es el recorrido con el que se midió el arreglo:
- * con content-visibility, las filas que no entran en esas pantallas siguen
- * sin construir. Recorrer el documento entero sí las realiza, y entonces el
- * recuento se acerca al de pintar las 360 filas.
- */
-async function scrollDocument(page) {
-  return page.evaluate(async () => {
-    const root = document.documentElement;
-    const step = Math.max(window.innerHeight, 400);
-    const limit = Math.min(8000, root.scrollHeight);
-    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-    const start = performance.now();
-    for (let top = 0; top <= limit; top += step) {
-      window.scrollTo(0, top);
-      void root.offsetHeight;
-      await frame();
-    }
-    window.scrollTo(0, 0);
-    void root.offsetHeight;
-    await frame();
-    return performance.now() - start;
-  });
-}
-
 async function openHoy() {
   let elapsed = 0;
   await withPage(light, { width: 1440, height: 900 }, async (page) => {
@@ -155,34 +112,6 @@ async function openHoy() {
     elapsed = Date.now() - started;
   });
   return elapsed;
-}
-
-/**
- * Edita el monto de la primera fila y espera a que el guardado se vea:
- * el modelo en localStorage y el campo, después del render.
- */
-async function measureSave(page) {
-  const row = page.locator(".txn").first();
-  const domId = await row.getAttribute("id");
-  assert.ok(domId?.startsWith("mov-"), `no encontré la fila para editar (${domId})`);
-  const txnId = Number(domId.slice(4));
-  const field = page.locator(`#${domId} input[aria-label="Monto"]`);
-  const before = Number(String(await field.inputValue()).replace(",", "."));
-  assert.ok(Number.isFinite(before), "el monto de la fila no es un número");
-  const next = before + 7;
-  await field.click();
-  await field.fill(String(next));
-  const started = Date.now();
-  await field.press("Enter");
-  await page.waitForFunction(({ storageKey, id, amount }) => {
-    const raw = localStorage.getItem(storageKey);
-    if (!raw) return false;
-    const txn = JSON.parse(raw).txns.find((entry) => entry.id === id);
-    if (!txn || Number(txn.amount) !== amount) return false;
-    const input = document.querySelector(`#mov-${id} input[aria-label="Monto"]`);
-    return Boolean(input) && Number(String(input.value).replace(",", ".")) === amount;
-  }, { storageKey: key, id: txnId, amount: next }, { timeout: LIMITS.saveMs + 1500 });
-  return Date.now() - started;
 }
 
 async function checkMonth(hash, rowSelector, viewport, objectLimit, { save = false } = {}) {
@@ -227,7 +156,7 @@ async function checkMonth(hash, rowSelector, viewport, objectLimit, { save = fal
 
     const saves = [];
     if (save) {
-      for (let i = 0; i < SAMPLES; i += 1) saves.push(await measureSave(page));
+      for (let i = 0; i < SAMPLES; i += 1) saves.push(await measureSave(page, { storageKey: key, saveMs: LIMITS.saveMs }));
       const saveMedian = median(saves);
       assert.ok(
         saveMedian <= LIMITS.saveMs,
@@ -254,7 +183,7 @@ async function checkMonth(hash, rowSelector, viewport, objectLimit, { save = fal
 }
 
 try {
-  await assertPreview();
+  await assertPreview(base);
 
   const opens = [];
   for (let i = 0; i < SAMPLES; i += 1) opens.push(await openHoy());
