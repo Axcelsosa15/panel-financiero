@@ -71,6 +71,16 @@ export async function ensurePlanMonths(state, dates) {
 /** Con ratón y pantalla ancha no hay teclado propio (simple.css): ahí se escribe normal. */
 const sinTecladoPropio = () => window.matchMedia("(pointer: fine) and (min-width: 760px)").matches;
 
+/** El borrador sin la cuenta o la categoría que borraste mientras la hoja estaba cerrada. */
+export function borradorVigente(state, borrador) {
+  if (!borrador) return null;
+  const { account, category } = borrador;
+  const hayCuenta = !account?.accountId || (state.accounts?.rows || []).some((row) => String(row.id) === String(account.accountId));
+  const opciones = category?.group === "deuda" ? (state.debts?.rows || []).map((row) => ({ name: row.name, group: "deuda" })) : state.categories || [];
+  const hayCategoria = !category || opciones.some((row) => row.name === category.name && row.group === category.group);
+  return { ...borrador, account: hayCuenta ? account : blankAccount(), category: hayCategoria ? category : null };
+}
+
 /**
  * Anotar un gasto en 2 toques: monto y guardar. Lo demás es opcional.
  * Se usa en la pestaña Hoy · Anotar y en la hoja «Gasto rápido».
@@ -78,7 +88,7 @@ const sinTecladoPropio = () => window.matchMedia("(pointer: fine) and (min-width
  */
 export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoFocus = false, initialDirection = "variable", borrador = null }) {
   // Solo se recupera si abres la hoja por el mismo acceso (gasto o ingreso).
-  const [previo] = useState(() => (borrador?.current?.acceso === initialDirection ? borrador.current : null));
+  const [previo] = useState(() => (borrador?.current?.acceso === initialDirection ? borradorVigente(state, borrador.current) : null));
   const [recuperado, setRecuperado] = useState(Boolean(previo));
   const [amount, setAmount] = useState(previo?.amount ?? "");
   const [showDetails, setShowDetails] = useState(Boolean(previo?.showDetails));

@@ -118,6 +118,42 @@ try {
       console.log(`ok  ${label}`);
     }
   }
+  // Borrar la cuenta y la categoría elegidas con un borrador pendiente: el
+  // borrador vuelve sin ellas y se puede guardar (antes: «Cuenta no válida»).
+  {
+    const conCuenta = structuredClone(model);
+    conCuenta.accounts.push({ id: 991, name: "Cuenta QA", kind: "banco", openingBalance: 100, sortOrder: 1 });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    page.on("dialog", (dialog) => dialog.accept());
+    await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+    await page.addInitScript(({ key, model }) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+      localStorage.setItem("panel-financiero-vidrio", "on");
+    }, { key, model: conCuenta });
+    await page.goto(`http://127.0.0.1:4173/panel-financiero/#/hoy`);
+    const hoja = page.getByRole("dialog", { name: "Gasto rápido" });
+    const abrir = page.getByRole("button", { name: "Gasto rápido", exact: true });
+    await abrir.click();
+    await hoja.locator("#s-quick-amount").fill("45");
+    await hoja.getByRole("button", { name: "Gasolina", exact: true }).click();
+    await hoja.locator("select").first().selectOption("991");
+    assert.notEqual(await hoja.locator(".s-primary").evaluate((n) => getComputedStyle(n, "::after").backgroundColor), "rgb(255, 255, 255)", "sin franja blanca bajo Guardar con el vidrio encendido");
+    await page.screenshot({ path: "qa-screenshots/66-gasto-rapido-vidrio.png" });
+    await page.keyboard.press("Escape");
+    await page.goto(`http://127.0.0.1:4173/panel-financiero/#/patrimonio/cuentas`);
+    await page.getByRole("button", { name: "Quitar Cuenta QA" }).click();
+    await page.goto(`http://127.0.0.1:4173/panel-financiero/#/herramientas/categorias`);
+    await page.getByRole("button", { name: /^(Quitar|Borrar|Eliminar).*Gasolina/ }).first().click();
+    await page.goto(`http://127.0.0.1:4173/panel-financiero/#/hoy`);
+    await abrir.click();
+    await hoja.getByText("Seguimos donde lo dejaste.").waitFor();
+    await hoja.getByRole("button", { name: "Guardar gasto · $45", exact: true }).click();
+    await hoja.waitFor({ state: "detached" });
+    assert.deepEqual(await ultimo(page), { amount: 45, name: null }, "se guarda sin la categoría ni la cuenta borradas");
+    await context.close();
+    console.log("ok  borrador con cuenta y categoría borradas");
+  }
   console.log("\nPASS hoja de Gasto rápido");
 } finally {
   await browser.close();

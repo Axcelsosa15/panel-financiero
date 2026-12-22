@@ -8,6 +8,7 @@
 html[data-vidrio] {
   --vd-fondo: linear-gradient(180deg, rgba(255, 255, 255, 0.68), rgba(246, 251, 243, 0.58));
   --vd-hoja: rgba(251, 252, 248, 0.88);
+  --vd-tapa: rgba(236, 240, 234, 0.72);
   --vd-filtro: blur(16px) saturate(1.9);
   --vd-borde: rgba(255, 255, 255, 0.95);
   /* Tinta oscura: se lee aunque detrás pase una tarjeta verde bosque. */
@@ -45,6 +46,12 @@ html[data-vidrio] .simple .s-sheet {
   -webkit-backdrop-filter: blur(16px) saturate(1.9);
   backdrop-filter: var(--vd-filtro);
   border: 1px solid var(--vd-borde);
+}
+/* La tapa bajo Guardar era blanca: en la hoja de vidrio se veía como una franja. */
+html[data-vidrio] .simple .s-sheet .s-quick > .s-primary::after {
+  background: var(--vd-tapa);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
 }
 
 /* Escritorio: la barra de arriba. El desenfoque va en un ::before: puesto en
@@ -258,12 +265,12 @@ html[data-vidrio] :is(.cmd-dialog, .fab-sheet) {
 
 /* Reducir transparencia, más contraste o un navegador sin desenfoque: sólido. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  html[data-vidrio] { --vd-fondo: #fbfcf8; --vd-hoja: #fbfcf8; --vd-filtro: none; --vd-borde: #b9cdb9; --vd-activo: #dfe9da; }
+  html[data-vidrio] { --vd-fondo: #fbfcf8; --vd-hoja: #fbfcf8; --vd-tapa: #fbfcf8; --vd-filtro: none; --vd-borde: #b9cdb9; --vd-activo: #dfe9da; }
   html[data-vidrio] .wrap,
   html[data-vidrio] :is(.cmd-dialog, .fab-sheet) { --vd-fondo: var(--surface); --vd-hoja: var(--surface); --vd-borde: var(--border); }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  html[data-vidrio] { --vd-fondo: #fbfcf8; --vd-hoja: #fbfcf8; --vd-borde: #b9cdb9; }
+  html[data-vidrio] { --vd-fondo: #fbfcf8; --vd-hoja: #fbfcf8; --vd-tapa: #fbfcf8; --vd-borde: #b9cdb9; }
   html[data-vidrio] .wrap,
   html[data-vidrio] :is(.cmd-dialog, .fab-sheet) { --vd-fondo: var(--surface); --vd-hoja: var(--surface); --vd-borde: var(--border); }
 }
