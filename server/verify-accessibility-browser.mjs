@@ -15,8 +15,17 @@ m.txns=[{id:1,monthId:month.id,week:3,section:"variable",name:"Gasto QA",date:"2
 m.plans=[{id:1,name:"Gasto previsto QA",section:"variable",amount:40,dueDate:"2026-12-19",accountId:1,sortOrder:1}];
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 const findings=[];
-const roles=new Set(["button","link","textField","checkBox","comboBox","radioButton","spinButton","switch","slider","searchBox","menuItem"]);
+const roles=new Set(["button","link","textbox","checkbox","combobox","radio","spinbutton","switch","slider","searchbox","menuitem"]);
 try{
+{
+ const cx=await browser.newContext({serviceWorkers:"block"});
+ const p=await cx.newPage();await p.setContent('<input><input type="checkbox"><select><option>Test</option></select><input type="radio"><input type="number">');
+ const cdp=await cx.newCDPSession(p);await cdp.send("Accessibility.enable");
+ const {nodes}=await cdp.send("Accessibility.getFullAXTree");
+ const found=new Set(nodes.filter(n=>!n.ignored&&roles.has(n.role?.value)&&n.properties?.some(x=>x.name==="focusable"&&x.value?.value===true)&&!String(n.name?.value||"").trim()).map(n=>n.role.value));
+ for(const role of ["textbox","checkbox","combobox","radio","spinbutton"])assert.ok(found.has(role),"Missing unnamed "+role+" detector");
+ await cx.close();
+}
 for(const [full,daily] of [["actual","actual"],["patrimonial","v3"]])for(const width of [390,1440]){
  const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
@@ -66,7 +75,7 @@ for(const [full,daily] of [["actual","actual"],["patrimonial","v3"]])for(const w
  }
  assert.deepEqual(errors,[]);await cx.close();
 }
-const unique=new Map();for(const f of findings){const signature=JSON.stringify([f.full,f.daily,f.width,f.route,f.issue,f.label??f.role,f.attr]);if(!unique.has(signature))unique.set(signature,f);}
+const unique=new Map();for(const f of findings){const signature=JSON.stringify([f.full,f.daily,f.width,f.route,f.issue,f.label??f.role,f.attr,f.id]);if(!unique.has(signature))unique.set(signature,f);}
 const result=[...unique.values()];
 console.log("FINDINGS",JSON.stringify(result));
 console.log("SUMMARY",JSON.stringify({routes:60,strict:result.filter(f=>f.issue!=="small target observation").length,smallTargetObservations:result.filter(f=>f.issue==="small target observation").length}));

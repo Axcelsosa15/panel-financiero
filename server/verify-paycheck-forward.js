@@ -36,6 +36,33 @@ const both=plan(model({budgetLines:[bill("Renta",100,18)],txns:[t(1,"variable","
 assert.equal(both.due,125);assert.equal(both.available,875);
 const transfer=plan(model({accounts:[{id:1,name:"Bank QA",kind:"banco",openingBalance:1000,sortOrder:1},{id:2,name:"Cash QA",kind:"efectivo",openingBalance:0,sortOrder:2},{id:3,name:"Card QA",kind:"tarjeta",openingBalance:500,sortOrder:3}],txns:[t(1,"transferencia",null,30,"2026-12-17",1,{transferGroupId:1,transferLeg:"out"}),t(2,"transferencia",null,30,"2026-12-17",2,{transferGroupId:1,transferLeg:"in"}),t(3,"transferencia",null,75,"2026-12-18",1,{transferGroupId:2,transferLeg:"out"}),t(4,"transferencia",null,75,"2026-12-18",3,{transferGroupId:2,transferLeg:"in"})]}));
 assert.equal(transfer.due,75);assert.equal(transfer.available,925);
+// A future movement in an imported history month still changes the account
+// balance. Reverse it today, then reserve it exactly once on its actual date.
+const historyMonth={id:2,year:2026,month:11,label:"Nov 2026 (histórico)",kind:"history",sortOrder:2};
+const planMonth=model().months[0];
+const historyFuture=plan(model({months:[planMonth,historyMonth],txns:[
+ t(1,"variable","Gasto registrado",75,"2026-12-17",1,{monthId:2}),
+ t(2,"variable","Gas",25,"2026-12-18"),
+ t(3,"ingreso","Depósito futuro",50,"2026-12-18",1,{monthId:2})
+]}));
+assert.equal(historyFuture.due,100,"future outflows in every ledger month must be reserved");
+assert.equal(historyFuture.available,900);
+assert.ok(historyFuture.warnings.some(w=>w.includes("ingresos futuros")));
+const historicalTransfer=plan(model({months:[planMonth,historyMonth],accounts:[
+ {id:1,name:"Bank QA",kind:"banco",openingBalance:1000,sortOrder:1},
+ {id:2,name:"Card QA",kind:"tarjeta",openingBalance:0,sortOrder:2}
+],txns:[
+ t(1,"transferencia",null,75,"2026-12-17",1,{monthId:2,transferGroupId:1,transferLeg:"out"}),
+ t(2,"transferencia",null,75,"2026-12-17",2,{monthId:2,transferGroupId:1,transferLeg:"in"})
+]}));
+assert.equal(historicalTransfer.due,75);
+assert.equal(historicalTransfer.available,925);
+const historyMatched=plan(model({months:[planMonth,historyMonth],budgetLines:[bill("Renta",100,18)],txns:[
+ t(1,"fijo","Renta",100,"2026-12-17",1,{monthId:2})
+]}));
+assert.equal(historyMatched.due,100,"historical-month future matched payment reserves the bill exactly once");
+assert.equal(historyMatched.available,900);
+
 for(let i=0;i<256;i++){
  const cash=10000+(i*3179)%200000,gas=100+(i*1327)%30000,food=150+(i*527)%40000,ess=(i*391)%10000,extra=(i*71)%5000,floor=(i*397)%8000,net=(i*197)%50000,weekly=(i*41)%7000;
  const m=model({accounts:[{id:1,name:"Bank QA",kind:"banco",openingBalance:cash/100,sortOrder:1}],txns:[t(1,"variable","Gas",gas/100,"2026-12-17"),t(2,"variable","Food",food/100,"2026-12-18")]});

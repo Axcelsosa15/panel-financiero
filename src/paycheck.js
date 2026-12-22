@@ -57,11 +57,15 @@ export function paycheckDefaults(state) {
   };
 }
 
-function collectPlanTxns(state) {
+function collectProjectionTxns(state) {
   const rows = [];
   for (const month of state.ledger || []) {
-    if (month.month?.kind !== "plan") continue;
-    for (const t of month.transactions || []) rows.push(t);
+    for (const t of month.transactions || []) {
+      // Historical records do not settle current obligations. But a future
+      // dated movement affects liquidCashToday regardless of its ledger month,
+      // so it must participate in matching and replay to reserve cash once.
+      if (month.month?.kind === "plan" || (t.date && t.date > state.today)) rows.push(t);
+    }
   }
   return rows;
 }
@@ -82,7 +86,7 @@ function obligations(state) {
   const debts = new Set(state.debts.rows.map((d) => d.name));
   const fixed = new Map();
   const today = asDate(state.today);
-  const txns = collectPlanTxns(state);
+  const txns = collectProjectionTxns(state);
   const liquidIds = liquidAccountIds(state);
 
   for (const d of state.debts.rows) {
