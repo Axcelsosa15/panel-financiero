@@ -25,7 +25,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
-const LISTAS = ["categories", "debts", "budgetLines", "months", "accounts", "propEvals", "investmentAccounts", "investments", "investmentGoals", "savings", "txns", "manualPayments", "plans", "journal"];
+/** Nombres viejos que Importar todavía acepta para una lista. */
+const ALIAS = { budgetLines: "budget", txns: "transactions" };
+const LISTAS = ["cycleHistory", "categories", "debts", "budgetLines", "months", "accounts", "propEvals", "investmentAccounts", "investments", "investmentGoals", "savings", "txns", "manualPayments", "plans", "journal"];
 const CIFRAS = ["kpis", "balance", "equity", "budgetTotal", "budgetSpent", "budgetIncome", "annual"];
 
 function memoria() {
@@ -41,6 +43,25 @@ function memoria() {
 }
 
 const centavos = (n) => Math.round(Number(n || 0) * 100);
+
+/** Filas que trae el archivo para una lista (con su nombre viejo, si lo usa). */
+function filasDelArchivo(raw, lista) {
+  const rows = raw?.[lista] ?? (ALIAS[lista] ? raw?.[ALIAS[lista]] : undefined);
+  return Array.isArray(rows) ? rows.length : 0;
+}
+
+/**
+ * El mensaje de Importar puede citar nombres y montos del archivo
+ * («Deuda «X»: monto no válido («123»)»). El informe promete no enseñarlos,
+ * así que se quitan lo citado y las cifras y queda solo el tipo de problema.
+ */
+export function motivoSinDatos(message) {
+  return String(message || "")
+    .replace(/«[^»]*»/g, "«…»")
+    .replace(/"[^"]*"/g, "\"…\"")
+    .replace(/\d+([.,]\d+)?/g, "#")
+    .slice(0, 160) || "sin detalle";
+}
 
 function totalesPorSeccion(model) {
   const out = {};
@@ -64,7 +85,7 @@ export async function ensayarRestauracion(raw, { hoy = new Date() } = {}) {
   try {
     esperado = normalizeImportModel(raw);
   } catch (error) {
-    return { ok: false, filas, fallas: [`el respaldo no pasa la validación de Importar: ${error.message}`], conteos: {} };
+    return { ok: false, filas, fallas: [`el respaldo no pasa la validación de Importar: ${motivoSinDatos(error.message)}. Impórtalo en una copia de la app para ver el detalle`], conteos: {} };
   }
 
   // Antes: un hogar distinto, con una marca, para ver que de verdad se reemplaza.
@@ -83,15 +104,22 @@ export async function ensayarRestauracion(raw, { hoy = new Date() } = {}) {
   revisar("restaurar dos veces da lo mismo", isDeepStrictEqual(clientApi.exportModel(), restaurado));
 
   // Nada del respaldo se queda fuera (una sección que Importar no conozca).
-  const perdidas = Object.keys(raw || {}).filter((k) => k !== "formatVersion" && !(k in restaurado));
+  const alias = new Set(Object.values(ALIAS));
+  const perdidas = Object.keys(raw || {}).filter((k) => {
+    if (k === "formatVersion" || alias.has(k) || k in restaurado) return false;
+    const v = raw[k];
+    return !(Array.isArray(v) && v.length === 0) && v != null;
+  });
   revisar("nada del respaldo se pierde", perdidas.length === 0, `Importar no conserva: ${perdidas.join(", ")}`);
 
+  // Se compara contra el ARCHIVO, no contra lo normalizado: si Importar
+  // descarta filas (por ejemplo un gasto planeado sin nombre), el ensayo lo dice.
   const conteos = {};
   for (const lista of LISTAS) {
-    const a = (esperado[lista] || []).length;
-    const b = (restaurado[lista] || []).length;
-    conteos[lista] = { respaldo: (Array.isArray(raw?.[lista]) ? raw[lista].length : 0), restaurado: b };
-    revisar(`filas de ${lista}`, a === b, `${a} esperadas, ${b} restauradas`);
+    const respaldo = filasDelArchivo(raw, lista);
+    const restauradas = (restaurado[lista] || []).length;
+    conteos[lista] = { respaldo, restaurado: restauradas };
+    revisar(`filas de ${lista}`, respaldo === restauradas, `el archivo trae ${respaldo} y se restauran ${restauradas}`);
   }
   revisar("nombre del hogar", restaurado.household?.name === esperado.household?.name);
   revisar("totales de movimientos por sección", isDeepStrictEqual(totalesPorSeccion(esperado), totalesPorSeccion(restaurado)));
