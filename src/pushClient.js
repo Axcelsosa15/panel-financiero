@@ -6,8 +6,10 @@
  * (iOS 16.4+) y el permiso se pide desde un gesto del usuario. La clave
  * pública VAPID puede venir del build (VITE_VAPID_PUBLIC_KEY), pegarse una
  * vez en la tarjeta (queda en este aparato) o leerse de la suscripción ya
- * guardada en Supabase. La privada jamás toca el cliente: vive como secreto
- * de la Edge Function `ritmo-push`.
+ * guardada en Supabase. La privada vive como secreto de la Edge Function
+ * `ritmo-push`: si el par se genera en la tarjeta, nace en este navegador,
+ * se enseña una sola vez para copiarla a Supabase y no se guarda en
+ * localStorage, Supabase ni logs.
  */
 
 export const REGLAS = [
@@ -57,6 +59,47 @@ export function clavePublicaGuardada() {
   } catch {
     return "";
   }
+}
+
+/**
+ * Codifica un par VAPID en el formato que espera `web-push`
+ * (Edge Function ritmo-push): pública = punto P-256 sin comprimir de
+ * 65 bytes (0x04 || X || Y) en base64url; privada = escalar d de
+ * 32 bytes en base64url. Es el mismo formato de
+ * `npx web-push generate-vapid-keys`.
+ */
+export function codificarLlavesVapid(publicaBytes, privadaBytes) {
+  const publica = new Uint8Array(publicaBytes);
+  const privada = new Uint8Array(privadaBytes);
+  if (publica.length !== 65 || publica[0] !== 0x04) {
+    throw new Error("La clave pública VAPID debe ser un punto P-256 sin comprimir de 65 bytes.");
+  }
+  if (privada.length === 0 || privada.length > 32) {
+    throw new Error("La clave privada VAPID debe ser el escalar P-256 de 32 bytes.");
+  }
+  // El escalar puede venir con ceros a la izquierda recortados: se rellena
+  // a 32 bytes para que web-push lo lea igual que el de la CLI.
+  const d = new Uint8Array(32);
+  d.set(privada, 32 - privada.length);
+  return { publica: bytesToBase64Url(publica), privada: bytesToBase64Url(d) };
+}
+
+/**
+ * Genera un par de llaves VAPID en este navegador con WebCrypto
+ * (ECDSA P-256), sin terminal y sin dependencias. La privada se devuelve
+ * una sola vez a quien llama para enseñarla y copiarla a los secretos de
+ * Supabase; aquí no se guarda en ningún sitio.
+ */
+export async function generarLlavesVapid(subtle = globalThis.crypto?.subtle) {
+  if (!subtle) throw new Error("Este navegador no soporta WebCrypto para generar las llaves.");
+  const par = await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify",
+  ]);
+  const publicaRaw = await subtle.exportKey("raw", par.publicKey);
+  const privadaJwk = await subtle.exportKey("jwk", par.privateKey);
+  if (!privadaJwk.d) throw new Error("WebCrypto no entregó el escalar privado.");
+  return codificarLlavesVapid(new Uint8Array(publicaRaw), base64UrlToUint8Array(privadaJwk.d));
 }
 
 export function guardarClavePublica(clave) {
