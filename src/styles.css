@@ -3115,11 +3115,14 @@ kbd.kbd {
 }
 .apariencia-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: var(--rhythm);
 }
+/* Sin sitio para los dos, el botón baja: a 320 px se salía de la pantalla. */
+.apariencia-head > div { flex: 1 1 10rem; min-width: 0; }
 .apariencia-head h2 {
   margin: 0 0 4px;
 }
@@ -3140,6 +3143,10 @@ kbd.kbd {
 .palette-swatch {
   display: flex;
   flex-direction: column;
+  /* Los botones centran por defecto: así la barra de colores medía 2 px. */
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
   gap: 8px;
   margin: 0;
   padding: 10px 10px 12px;
