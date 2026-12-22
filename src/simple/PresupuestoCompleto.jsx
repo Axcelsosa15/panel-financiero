@@ -5,6 +5,7 @@ import { money, pct, fechaCorta, statusIsOk, statusIsWarn, statusText } from "..
 import { Edit } from "../ui";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
+import { allBudgetLines, renameBudgetLine } from "../presupuestoRename";
 import { hrefOf } from "./routes.js";
 import { toSimpleHref } from "./links.js";
 import "./presupuesto.css";
@@ -24,11 +25,6 @@ const GROUPS = [
   ["ahorro", "Ahorro", ""],
   ["deuda", "Pago de deuda", "Nombre exacto de la deuda"],
 ];
-
-function allBudgetLines(state) {
-  const groups = state.budget || {};
-  return Object.values(groups).flatMap((group) => group.lines || []);
-}
 
 export default function PresupuestoCompleto({ state, save, route }) {
   const week = routeWeek(route);
@@ -149,23 +145,7 @@ function Lines({ group, lines, week, state, save }) {
                     label="Categoría"
                     list={`s-budget-${group}`}
                     value={line.name}
-                    onSave={async (value) => {
-                      const next = String(value || "").trim();
-                      const dup = findDuplicateBudgetLine(allBudgetLines(state), {
-                        name: next,
-                        group,
-                        week: line.week ?? week,
-                        excludeId: line.id,
-                      });
-                      let allowDuplicate = false;
-                      if (dup) {
-                        if (!window.confirm(`Ya existe «${next}» en este periodo. ¿Guardar de todos modos?`)) {
-                          throw new Error("cancelado");
-                        }
-                        allowDuplicate = true;
-                      }
-                      await save(() => api.patchBudget(line.id, { name: value, allowDuplicate }));
-                    }}
+                    onSave={renameBudgetLine({ state, save, line, group, week })}
                   />
                 </td>
                 <td data-label="Plan"><Edit kind="number" label={amountLabel} value={line.monthlyAmount} onSave={(value) => save(() => api.patchBudget(line.id, { monthlyAmount: value }))} /></td>
