@@ -73,7 +73,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
             if (!(await confirmLedgerName({ next: txn.name, section: txn.section, accountId: choice.accountId, accounts, txns: (state.ledger || []).flatMap((m) => m.transactions || []), manualPayments: state.manualPayments }))) return;
             await patch(accountBody(choice));
             setAccountDraft(null);
-          } catch {} finally { setSavingAccount(false); }
+          } catch { /* save() ya enseña el error arriba y lo relanza. */ } finally { setSavingAccount(false); }
         };
         return (
           <li key={txn.id} id={`mov-${txn.id}`} className={`s-txn${open ? " is-open" : ""}`}>

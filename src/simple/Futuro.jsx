@@ -158,7 +158,7 @@ function PlanEdit({ plan, state, save, undated = false, onClose }) {
           </label>
           <label><span>Hora prevista</span><input type="time" step="1" aria-label="Hora prevista" value={plan.dueTime || ""} onChange={(e) => patch({ dueTime: e.target.value || null }).catch(() => {})} /></label>
           <div className="is-wide"><TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={(choice) => { setAccount(choice); setAccountChanged(true); }} disabled={busy} />
-            {accountChanged ? <button type="button" className="s-primary s-small" disabled={busy || (account.newAccount && !account.newAccount.name.trim())} onClick={async () => { setBusy(true); try { const result = await patch(accountBody(account)); const updated = result?.plans?.rows?.find((p) => p.id === plan.id); setAccount({ accountId: String(updated?.accountId ?? ""), newAccount: null }); setAccountChanged(false); } catch {} finally { setBusy(false); } }}>Guardar cuenta</button> : null}
+            {accountChanged ? <button type="button" className="s-primary s-small" disabled={busy || (account.newAccount && !account.newAccount.name.trim())} onClick={async () => { setBusy(true); try { const result = await patch(accountBody(account)); const updated = result?.plans?.rows?.find((p) => p.id === plan.id); setAccount({ accountId: String(updated?.accountId ?? ""), newAccount: null }); setAccountChanged(false); } catch { /* save() ya enseña el error arriba y lo relanza. */ } finally { setBusy(false); } }}>Guardar cuenta</button> : null}
           </div>
           <label>
             <span>Categoría</span>
@@ -473,7 +473,7 @@ function ConfirmPlan({ plan, state, save, onClose }) {
       try {
         await save(async () => { await ensurePlanMonths(state, [date]); return api.payPlan(plan.id, { amount, date, time: time || null, ...accountBody(account) }); });
         onClose();
-      } catch {} finally { setBusy(false); }
+      } catch { /* save() ya enseña el error arriba y lo relanza. */ } finally { setBusy(false); }
     }}>
       <label className="s-field"><span>Monto real</span><input inputMode="decimal" value={amount} required onChange={(e) => setAmount(e.target.value)} /></label>
       <label className="s-field"><span>Fecha real</span><input type="date" value={date} max={state.today} required onChange={(e) => { setDate(e.target.value); setTime(e.target.value === state.today ? localTime() : ""); }} /></label>
