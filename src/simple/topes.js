@@ -90,15 +90,19 @@ export function topesHoy(state, today = state?.today) {
   const rows = new Map();
   const id = (seccion, categoria) => `${seccion}:${key(categoria)}`;
 
+  // Una categoría puede tener varias líneas (el mes y semanas sueltas): el tope
+  // del mes es la suma de todas, y lo gastado también.
+  const mensual = new Map();
   for (const bar of categoryBars(state)) {
-    if (!(bar.limit > 0)) continue;
-    rows.set(id(bar.group, bar.name), {
-      categoria: bar.name,
-      seccion: bar.group,
-      dia: null,
-      semana: null,
-      mes: medida(bar.limit, bar.spent),
-    });
+    const k = id(bar.group, bar.name);
+    const acc = mensual.get(k) || { categoria: String(bar.name || "").trim(), seccion: bar.group, limit: 0, spent: 0 };
+    acc.limit += num(bar.limit);
+    acc.spent += num(bar.spent);
+    mensual.set(k, acc);
+  }
+  for (const [k, acc] of mensual) {
+    if (!(acc.limit > 0)) continue;
+    rows.set(k, { categoria: acc.categoria, seccion: acc.seccion, dia: null, semana: null, mes: medida(acc.limit, acc.spent) });
   }
   for (const tope of topesGuardados(state)) {
     const k = id(tope.seccion, tope.categoria);

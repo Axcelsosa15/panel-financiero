@@ -16,10 +16,10 @@ export const MAX_TOPES = 100;
 export const TOPE_MAX = 100000000;
 const SECCIONES = ["fijo", "variable"];
 
-function text(value, max) {
-  const out = String(value ?? "").replace(/\s+/g, " ").trim();
-  return out.length > max ? out.slice(0, max).trim() : out;
-}
+// El nombre se guarda tal como lo tiene la categoría (solo sin espacios en los
+// bordes, igual que al crearla): colapsar espacios o cortarlo haría que el tope
+// ya no coincida con sus movimientos ni con su línea del presupuesto.
+const NOMBRE_MAX = 200;
 
 function amount(value, fail, what) {
   if (value == null || value === "") return null;
@@ -42,8 +42,9 @@ export function normalizeTopes(raw, fail) {
   const out = [];
   for (const row of raw) {
     if (!row || typeof row !== "object" || Array.isArray(row)) fail("Un tope no es válido");
-    const categoria = text(row.categoria, 80);
+    const categoria = String(row.categoria ?? "").trim();
     if (!categoria) fail("Un tope necesita su categoría");
+    if (categoria.length > NOMBRE_MAX) fail(`El nombre de la categoría del tope pasa de ${NOMBRE_MAX} letras`);
     const seccion = SECCIONES.includes(row.seccion) ? row.seccion : "variable";
     const id = `${seccion}:${categoria.toLocaleLowerCase("es")}`;
     if (seen.has(id)) fail(`${categoria} tiene dos topes`);
@@ -72,4 +73,40 @@ export function leerTopes(raw) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Al renombrar una categoría, su tope la sigue. `section` limita el cambio a
+ * fijo o variable, como renameUses. Si ya había un tope con el nombre nuevo,
+ * se queda ese y toma del viejo solo lo que le falte.
+ */
+export function renameTopes(topes, oldName, newName, section = null) {
+  const list = Array.isArray(topes) ? topes : [];
+  const from = String(oldName ?? "").trim();
+  const to = String(newName ?? "").trim();
+  if (!from || !to || from === to) return list.length ? list : null;
+  const k = (row) => `${row.seccion}:${row.categoria.toLocaleLowerCase("es")}`;
+  const out = [];
+  const byKey = new Map();
+  const moved = [];
+  for (const row of list) {
+    if (row.categoria === from && (!section || row.seccion === section)) moved.push({ ...row, categoria: to });
+    else {
+      const copy = { ...row };
+      out.push(copy);
+      byKey.set(k(copy), copy);
+    }
+  }
+  for (const row of moved) {
+    const target = byKey.get(k(row));
+    if (!target) {
+      out.push(row);
+      byKey.set(k(row), row);
+      continue;
+    }
+    for (const field of ["dia", "semana", "cuentaId"]) {
+      if (target[field] == null && row[field] != null) target[field] = row[field];
+    }
+  }
+  return out.length ? out : null;
 }

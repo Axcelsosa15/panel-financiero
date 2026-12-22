@@ -15,7 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { readFileSync } from "node:fs";
-import { leerTopes, normalizeTopes } from "./topesSettings.js";
+import { leerTopes, normalizeTopes, renameTopes } from "./topesSettings.js";
 import { normalizeImportModel } from "./importModel.js";
 import { loadModel, openDb, replaceModel } from "./db.js";
 import { cuentaDeCategoria, nivelBarra, presupuestoPorCuenta, semanaDe, textoQueda, topesConCambios, topesDe, topesHoy, totalDe } from "../src/simple/topes.js";
@@ -245,5 +245,76 @@ assert.equal(textoQueda(0, fmt), "Quedan $0");
 assert.equal(textoQueda(-30, fmt), "Pasado $30", "nunca un negativo suelto");
 assert.equal(textoQueda(-0.004, fmt), "Quedan $0", "el redondeo a centavos manda");
 ok("nivelBarra y textoQueda leen igual en Hoy, categoría y cuenta");
+
+// --- Arreglos de la revisión (PR #175) ------------------------------------------------
+
+// 1. Varias líneas de la misma categoría (mes y semanas sueltas) suman su tope del mes.
+{
+  const st = {
+    today: "2026-12-18",
+    budget: { variable: { lines: [
+      { id: 1, name: "Comida", monthlyAmount: 100, spent: 20, week: 1 },
+      { id: 2, name: "Comida", monthlyAmount: 100, spent: 30, week: 2 },
+    ] } },
+    ledger: [],
+  };
+  const comida = topesHoy(st).find((row) => row.categoria === "Comida");
+  assert.equal(comida.mes.tope, 200, "el tope del mes suma las dos líneas");
+  assert.equal(comida.mes.gastado, 50, "lo gastado del mes suma las dos líneas");
+  assert.equal(topesHoy(st).filter((row) => row.categoria === "Comida").length, 1);
+}
+ok("una categoría con varias líneas suma su tope del mes");
+
+// 2. El nombre se guarda como lo tiene la categoría: sin colapsar espacios ni cortar.
+{
+  const largo = "C".repeat(120);
+  const saved = normalizeTopes([{ categoria: " Comida  fuera ", dia: 10 }, { categoria: largo, semana: 5 }], fail);
+  assert.equal(saved[0].categoria, "Comida  fuera", "los espacios de adentro se quedan");
+  assert.equal(saved[1].categoria, largo, "un nombre largo no se corta");
+  const st = {
+    today: "2026-12-18",
+    settings: { topes: saved },
+    ledger: [{ month: { id: 1, kind: "plan" }, transactions: [{ id: 1, date: "2026-12-18", name: "Comida  fuera", amount: 25, section: "variable" }] }],
+  };
+  const row = topesHoy(st).find((r) => r.categoria === "Comida  fuera");
+  assert.equal(row.dia.gastado, 25, "el gasto cae en su tope");
+  assert.throws(() => normalizeTopes([{ categoria: "x".repeat(201), dia: 1 }], fail), /200/);
+}
+ok("el nombre del tope queda igual al de la categoría");
+
+// 3. Renombrar una categoría lleva su tope.
+{
+  const before = [
+    { categoria: "Comida", seccion: "variable", dia: 20, semana: null, cuentaId: null },
+    { categoria: "Comida", seccion: "fijo", dia: 5, semana: null, cuentaId: null },
+    { categoria: "Super", seccion: "variable", dia: null, semana: 80, cuentaId: null },
+  ];
+  assert.deepEqual(renameTopes(before, "Comida", "Mercado", "variable").map((r) => `${r.seccion}:${r.categoria}`),
+    ["fijo:Comida", "variable:Super", "variable:Mercado"], "solo cambia la sección renombrada");
+  const merged = renameTopes(before, "Comida", "Super", "variable");
+  assert.deepEqual(merged.find((r) => r.seccion === "variable" && r.categoria === "Super"),
+    { categoria: "Super", seccion: "variable", dia: 20, semana: 80, cuentaId: null }, "se junta con el tope que ya había");
+  assert.equal(merged.length, 2);
+  assert.equal(renameTopes(null, "a", "b"), null);
+  assert.equal(renameTopes(before, "Comida", "Comida").length, 3);
+}
+ok("renombrar una categoría lleva su tope");
+
+{
+  const { clientApi: api2 } = await import("../src/clientStore.js");
+  const state0 = await api2.state();
+  const cat = (state0.categories || []).find((c) => c.group === "variable");
+  if (cat) {
+    await api2.patchSettings({ topes: [{ categoria: cat.name, seccion: "variable", dia: 12 }] });
+    const nuevo = `${cat.name} renombrada`;
+    await api2.patchCategory(cat.id, { name: nuevo });
+    const topes = (await api2.state()).settings.topes || [];
+    assert.ok(topes.some((t) => t.categoria === nuevo && t.dia === 12), "el tope no siguió el nombre nuevo en Pages");
+    assert.ok(!topes.some((t) => t.categoria === cat.name), "quedó un tope con el nombre viejo");
+  }
+}
+const serverSrc2 = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+assert.ok(/renameTopes\(/.test(serverSrc2), "el servidor no lleva el tope al renombrar");
+ok("Pages y servidor llevan el tope al renombrar la categoría");
 
 console.log(checks.join("\n"));
