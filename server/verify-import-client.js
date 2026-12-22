@@ -5,13 +5,10 @@
 import { compute } from "./finance.js";
 import { normalizeImportModel } from "./importModel.js";
 import seed from "./seed-data.json" with { type: "json" };
+import { makeCheck } from "./verify-check.js";
 
 const failures = [];
-function check(name, actual, expected) {
-  const ok = Object.is(actual, expected) || (typeof expected === "number" && typeof actual === "number" && Math.abs(actual - expected) < 1e-6);
-  if (!ok) failures.push(`${name}: expected ${expected}, got ${actual}`);
-  else console.log(`ok  ${name}`);
-}
+const check = makeCheck(failures);
 
 function seedToModel(data) {
   const household = { id: 1, name: data.settings.householdName || "Mi hogar" };

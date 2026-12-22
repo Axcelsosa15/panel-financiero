@@ -17,14 +17,10 @@ import {
 } from "./validation.js";
 import { clientApi, seedToModel } from "../src/clientStore.js";
 import golden from "./seed-data.json" with { type: "json" };
+import { makeCheck } from "./verify-check.js";
 
 const failures = [];
-function check(name, actual, expected) {
-  const ok = Object.is(actual, expected)
-    || (typeof expected === "number" && typeof actual === "number" && Math.abs(actual - expected) < 1e-6);
-  if (!ok) failures.push(`${name}: expected ${expected}, got ${actual}`);
-  else console.log(`ok  ${name}`);
-}
+const check = makeCheck(failures);
 
 function expectFail(name, fn, message) {
   try {
