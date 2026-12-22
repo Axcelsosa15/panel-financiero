@@ -1,7 +1,10 @@
+import {useMaster} from "./master/Master.jsx";
+import {immersiveHref} from "./master/immersiveRoutes.js";
 import { buildDataLinks } from "./dataLinks";
 
 /** Compact jump rail — one job: move between related pages. */
 export default function DataLinks({ route, state, label = "Conexiones", onNavigate }) {
+  const {powerhouse}=useMaster();
   const links = buildDataLinks(route, state);
   if (!links.length) return null;
 
@@ -13,7 +16,7 @@ export default function DataLinks({ route, state, label = "Conexiones", onNaviga
           <a
             key={link.id}
             className="data-link"
-            href={link.href}
+            href={powerhouse?immersiveHref(link.href):link.href}
             title={link.hint || link.label}
             onClick={() => onNavigate?.()}
           >

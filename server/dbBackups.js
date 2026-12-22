@@ -16,7 +16,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DAILY_NAME = /^panel-diario-(\d{4}-\d{2}-\d{2})\.db$/;
 
 export function defaultBackupsDir() {
-  return path.join(root, "data", "backups");
+  return process.env.PANEL_BACKUPS_DIR || path.join(root, "data", "backups");
 }
 
 export function dailyDbName(day) {

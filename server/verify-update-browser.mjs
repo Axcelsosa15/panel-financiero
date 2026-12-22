@@ -188,6 +188,19 @@ async function offlineShell() {
   await page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   await page.getByText("$8.75").first().waitFor();
 
+  // Both optional surfaces must open from the PWA cache without a network.
+  await page.goto(`${base}/herramientas/ajustes`);
+  await page.getByRole("group",{name:"Diseño del modo diario"}).getByRole("button",{name:"V3 compacta",exact:true}).click();
+  await page.getByRole("group",{name:"Diseño del Panel completo"}).getByRole("button",{name:"Patrimonial",exact:true}).click();
+  await page.goto(`${base}/ajustes`);
+  await page.locator(".wrap.patrimonial").waitFor();
+  await page.locator(".palette-swatch").filter({hasText:"Océano"}).click();
+  await page.reload();await page.locator(".wrap.patrimonial").waitFor();
+  assert.equal(await page.locator(".wrap").evaluate(e=>getComputedStyle(e).getPropertyValue("--primary").trim().toUpperCase()),"#0369A1");
+  await page.goto(`${base}/hoy`);await page.reload();
+  await page.locator(".simple.s-v3-layout").waitFor();
+  await page.getByText("$8.75").first().waitFor();
+  assert.match(await page.evaluate(k=>localStorage.getItem(k),key),/8\.75/);
   await context.setOffline(false);
   await page.goto(`${base}/ajustes`);
   await page.getByRole("heading", { name: "Actualizaciones", exact: true }).waitFor();
@@ -206,6 +219,7 @@ async function offlineShell() {
   await status(page).filter({ hasText: "sigue con la versión anterior" }).waitFor();
   const kept = await page.evaluate((storageKey) => localStorage.getItem(storageKey), key);
   assert.match(kept, /8\.75/, "la versión nueva no borra el gasto anotado sin red");
+  assert.equal(await page.locator(".wrap.patrimonial").count(),1,"actualización conserva diseño Patrimonial");
   const stillPush = await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready;
     return Boolean(registration.pushManager && registration.active);

@@ -169,8 +169,14 @@ export function recordDailyCopy(model, { storage, now = new Date(), blank = fals
   while (copies.length > 1 && JSON.stringify({ copies }).length > HISTORY_MAX_CHARS) {
     copies = copies.slice(1);
   }
+  const serialized = JSON.stringify({ copies });
+  // Una copia individual puede superar el techo. Conservar el historial
+  // previo es preferible a ocupar el espacio reservado para el modelo vivo.
+  if (serialized.length > HISTORY_MAX_CHARS) {
+    return { status: "too-large", kept: existing.copies.length };
+  }
   try {
-    store.setItem(HISTORY_KEY, JSON.stringify({ copies }));
+    store.setItem(HISTORY_KEY, serialized);
   } catch {
     // setItem que lanza deja el valor anterior: las copias de antes siguen ahí.
     return { status: "quota", kept: existing.copies.length };

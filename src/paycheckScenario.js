@@ -7,8 +7,10 @@
  * en el móvil. El saldo de hoy, la fecha y las horas extra salen de tus datos
  * o cambian cada cobro, y se quedan en la pantalla.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { api } from "./api";
+import { useDraftGuard } from "./draftGuard.js";
+import { getStatus } from "./sync/cloud.js";
 import { PAYCHECK_KEYS } from "../server/paycheckSettings.js";
 
 /** Lo que guardaba el diseño nuevo antes, solo en este navegador. */
@@ -80,6 +82,20 @@ export function useSharedScenario(state, save, input, setInput) {
   const storedKey = JSON.stringify(stored);
   const seen = useRef(storedKey);
   const pending = useRef(false);
+  const adopting=useRef(false);
+  const generation=useRef(0);
+  const flushRef=useRef(null);
+  const active=useRef(true);
+  useLayoutEffect(()=>{
+    active.current=true;
+    const routeAtMount=window.location.hash;
+    // A hash route changes views without a reload. Flush the last valid edit
+    // before the old view is unmounted and its debounce is cancelled.
+    const onRoute=()=>flushRef.current?.();
+    window.addEventListener("hashchange",onRoute,true);
+    return ()=>{if(window.location.hash!==routeAtMount)flushRef.current?.();active.current=false;window.removeEventListener("hashchange",onRoute,true);};
+  },[]);
+
 
   // Lo que había solo en este navegador pasa a la nube una vez.
   useEffect(() => {
@@ -93,11 +109,12 @@ export function useSharedScenario(state, save, input, setInput) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Cambió en la nube (otra vista u otro aparato): se refleja aquí.
-  useEffect(() => {
+  // Cambió en la nube (otra vista u otro aparato): se refleja aquí ANTES de programar escrituras.
+  useLayoutEffect(() => {
     if (seen.current === storedKey) return;
     seen.current = storedKey;
     if (pending.current) return;
+    adopting.current=true;
     setInput((prev) => {
       if (same(scenarioBody(prev), stored)) return prev;
       const next = { ...prev };
@@ -111,21 +128,39 @@ export function useSharedScenario(state, save, input, setInput) {
   // Cambió en la pantalla: se guarda al dejar de escribir.
   const body = scenarioBody(input);
   const bodyKey = body ? JSON.stringify(body) : "";
-  useEffect(() => {
-    if (!save || !body || same(body, stored)) {
-      pending.current = false;
+  useDraftGuard(Boolean(save&&(!body||!same(body,stored))));
+  useLayoutEffect(() => {
+    const id=++generation.current;
+    // A remote update schedules setInput above; never enqueue the stale form
+    // during the intermediate render, before its new value has appeared.
+    const fromRemote=adopting.current;adopting.current=false;
+    if (fromRemote || !save || !body || same(body, stored)) {
+      pending.current=false;
+      flushRef.current=null;
       return undefined;
     }
-    pending.current = true;
-    const timer = setTimeout(() => {
-      save(() => api.patchSettings({ paycheck: body }))
+    pending.current=true;
+    const owner=getStatus()?.email||"";
+    let sent=false;
+    let timer;
+    const flush=()=>{
+      if(sent||!active.current||id!==generation.current)return;
+      sent=true;
+      clearTimeout(timer);
+      if(flushRef.current===flush)flushRef.current=null;
+      // An unauthenticated/other household must never receive a queued edit.
+      if((getStatus()?.email||"")!==owner){pending.current=false;return;}
+      save(()=>{
+        if((getStatus()?.email||"")!==owner)throw new Error("La sesión cambió; el escenario no se guardó en otra cuenta.");
+        return api.patchSettings({paycheck:body});
+      })
         .then(clearLegacy)
-        .catch(() => {})
-        .finally(() => {
-          pending.current = false;
-        });
-    }, DELAY_MS);
-    return () => clearTimeout(timer);
+        .catch(()=>{/* App muestra el error de guardado. */})
+        .finally(()=>{if(generation.current===id)pending.current=false;});
+    };
+    flushRef.current=flush;
+    timer=setTimeout(flush,DELAY_MS);
+    return ()=>{clearTimeout(timer);if(flushRef.current===flush)flushRef.current=null;};
     // body y stored salen de sus claves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bodyKey, storedKey, save]);

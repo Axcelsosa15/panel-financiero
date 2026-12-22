@@ -3905,3 +3905,20 @@ a.traffic-chip { text-decoration: none; cursor: pointer; min-height: 32px; }
 a.traffic-chip:hover { text-decoration: underline; }
 .balance-tower tr.table-total td,
 .equity-tower tr.table-total td { font-weight: 700; border-top: 1px solid var(--line, rgba(0, 0, 0, 0.12)); }
+
+/* Stacked financial tables: long creditor names are readable and do not
+   create horizontal document scrolling. Wide desktop tables still scroll internally. */
+@media(max-width:700px) {
+  .tower .table-wrap.table-cards {min-width:0;max-width:100%;}
+  .tower .table-wrap.table-cards :is(table,tbody,tr,td) {min-width:0;max-width:100%;}
+  .tower .table-wrap.table-cards td {overflow-wrap:anywhere;}
+  .tower .table-wrap.table-cards td :is(span,strong,a) {min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal;}
+}
+
+/* Search retains two clear keyboard stops: input and close; results use arrows. */
+.cmd-search-head{display:flex;align-items:stretch;border-bottom:1px solid var(--line);background:var(--card)}
+.cmd-search-head .cmd-input{flex:1;min-width:0;border-bottom:0}
+.cmd-close{flex:0 0 44px;min-height:44px;border:0;border-radius:0;font-size:1.4rem}
+
+/* A rejected inline edit is a draft, never a confirmed accounting value. */
+.edit.is-unsaved{border-color:var(--negative,#aa493e)!important;box-shadow:inset 2px 0 var(--negative,#aa493e)!important}

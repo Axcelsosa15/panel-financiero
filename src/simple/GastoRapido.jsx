@@ -84,6 +84,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
+  const busyRef=useRef(false);
   const inputRef = useRef(null);
   useDraftGuard(Boolean(amount || notes.trim()));
   const categories = direction === "variable" ? expenseCategories(state)
@@ -120,7 +121,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
 
   const submit = async (event) => {
     event?.preventDefault();
-    if (busy) return;
+    if (busyRef.current) return;
     if (!date || (!planned && date > state.today)) { setProblem("Para fechas futuras, usa Previsto."); return; }
     if (direction === "deuda" && !category?.name) { setProblem("Elige el acreedor en Categoría."); setShowDetails(true); return; }
     if (planned && !notes.trim() && !category?.name) { setProblem("Pon un concepto para identificar el movimiento previsto."); return; }
@@ -130,7 +131,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       setProblem(check.error);
       return;
     }
-    setBusy(true);
+    busyRef.current=true;setBusy(true);
     try {
       let body = check.body;
       if (planned) {
@@ -166,7 +167,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     } catch {
       // save() ya enseña el error arriba.
     } finally {
-      setBusy(false);
+      busyRef.current=false;setBusy(false);
     }
   };
 

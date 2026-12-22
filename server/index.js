@@ -1,12 +1,12 @@
 import { validatePlan } from "./installments.js";
 import { applyInstallmentChange } from "./installmentChanges.js";
-import { applyDuplicateReview, invalidateDeletedReviews } from "./reconciliationReviews.js";
+import { applyDuplicateReview, invalidateDeletedReviews, reconciliationStorage } from "./reconciliationReviews.js";
 import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDb, databasePath, loadModel, replaceModel, tx, writePlans, writeJournal, HOUSEHOLD_ID } from "./db.js";
-import { captureDailyDbBackup, listDailyDbBackups, readDailyDbBackup } from "./dbBackups.js";
+import { captureDailyDbBackup, listDailyDbBackups, readDailyDbBackup, defaultBackupsDir } from "./dbBackups.js";
 import { exportJsonName, withFormatVersion } from "../src/backupHistory.js";
 import {
   addPlan,
@@ -196,9 +196,8 @@ app.get("/api/health", (_req, res) => {
 app.get("/api/state", sendState);
 
 function saveReviewEvents(model) {
-  if (model.settings.reconciliationReviews == null) return;
   db.prepare("UPDATE settings SET reconciliation_json = ? WHERE household_id = ?")
-    .run(JSON.stringify(model.settings.reconciliationReviews), HOUSEHOLD_ID);
+    .run(reconciliationStorage(model.settings), HOUSEHOLD_ID);
 }
 
 app.post("/api/reconciliation/reviews", (req, res) => {
@@ -1174,6 +1173,7 @@ app.post("/api/backups/:id/restore", (req, res) => {
   const backup = writeImportBackup();
   if (!backup) fail("No pude guardar el respaldo antes de restaurar. No se cambió nada.");
   replaceModel(db, model, HOUSEHOLD_ID);
+  undoHistory.clear();
   res.json({ ...statePayload(), backupPath: backup });
 });
 
@@ -1196,16 +1196,20 @@ app.post("/api/undo/clear", (req, res) => {
  * @returns {string|null} ruta del respaldo, o null si no se pudo escribir
  */
 function writeImportBackup() {
+  let temporary=null;
   try {
-    const dir = path.join(root, "data", "backups");
-    fs.mkdirSync(dir, { recursive: true });
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const file = path.join(dir, `panel-antes-de-importar-${stamp}.json`);
-    fs.writeFileSync(file, JSON.stringify(withFormatVersion(loadModel(db)), null, 2));
-    return path.relative(root, file);
-  } catch (error) {
-    // Un respaldo que falla no debe impedir la importación que el usuario pidió.
-    console.error("No se pudo escribir el respaldo previo a importar:", error);
+    const dir=defaultBackupsDir();
+    fs.mkdirSync(dir,{recursive:true});
+    const stamp=new Date().toISOString().replace(/[:.]/g,"-");
+    const file=path.join(dir,`panel-antes-de-importar-${stamp}-${crypto.randomUUID()}.json`);
+    temporary=file+".tmp";
+    fs.writeFileSync(temporary,JSON.stringify(withFormatVersion(loadModel(db)),null,2),{flag:"wx"});
+    fs.renameSync(temporary,file);
+    return path.relative(root,file);
+  } catch(error) {
+    // An import/restore that promised a backup must stop if it cannot save it.
+    try{if(temporary)fs.rmSync(temporary,{force:true});}catch{/* Never replace the household on failure. */}
+    console.error("No se pudo escribir el respaldo previo a importar:",error);
     return null;
   }
 }
@@ -1215,7 +1219,9 @@ app.post("/api/import", (req, res) => {
   if (!replace) fail("Marca «Reemplazar todo» para restaurar el JSON");
   const model = normalizeImportModel(req.body?.model ?? req.body);
   const backup = writeImportBackup();
+  if (!backup) fail("No pude guardar el respaldo antes de importar. No se cambió nada.");
   replaceModel(db, model, HOUSEHOLD_ID);
+  undoHistory.clear();
   res.json({ ...statePayload(), backupPath: backup });
 });
 

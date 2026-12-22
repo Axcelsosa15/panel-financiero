@@ -16,7 +16,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { cloudOnFor, destructiveConfirm } from "../src/ayudaStats.js";
-import { HISTORY_KEY, exportJsonName, recordDailyCopy, withFormatVersion } from "../src/backupHistory.js";
+import { HISTORY_KEY, HISTORY_MAX_CHARS, exportJsonName, recordDailyCopy, withFormatVersion } from "../src/backupHistory.js";
 import { seedToModel } from "../src/clientStore.js";
 import { STORAGE_KEY } from "../src/storageSafety.js";
 import { captureDailyDbBackup, dailyDbName, listDailyDbBackups, pruneDailyDbBackups, readDailyDbBackup } from "./dbBackups.js";
@@ -161,6 +161,18 @@ await check("la cuota llena del historial no borra copias anteriores", async () 
   historyFull = false;
   assert.equal(store.get(HISTORY_KEY), before, "un historial que no cabe se deja como estaba");
   assert.deepEqual(clientApi.listBackupCopies().map((row) => row.day), daysBefore);
+});
+
+await check("una sola copia sobre el techo conserva el historial previo", () => {
+  const before = store.get(HISTORY_KEY);
+  const live = store.get(STORAGE_KEY);
+  const model = structuredClone(clientApi.exportModel());
+  model.txns[0].name = "Q".repeat(HISTORY_MAX_CHARS + 1);
+  const result = recordDailyCopy(model, { now: new Date(2026, 11, 25, 10) });
+  assert.equal(result.status, "too-large");
+  assert.equal(store.get(HISTORY_KEY), before);
+  assert.equal(store.get(STORAGE_KEY), live);
+  assert.ok(before.length <= HISTORY_MAX_CHARS);
 });
 
 await check("importar un JSON sin formatVersion sigue funcionando", async () => {

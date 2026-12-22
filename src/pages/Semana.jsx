@@ -1,3 +1,6 @@
+import {useSubmitLock} from "../useSubmitLock.js";
+import {useDraftGuard} from "../draftGuard.js";
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import DueCalendar from "../DueCalendar";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useMemo, useState } from "react";
@@ -15,6 +18,8 @@ export default function Semana({ state, save, route }) {
   const [sectionId, setSectionId] = useState("variable");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
+  const captureLock=useSubmitLock();
+  useDraftGuard(Boolean(name.trim()||String(amount).trim()||captureLock.busy));
   const [date, setDate] = useState(state.today || "");
   const [accountId, setAccountId] = useState("");
   const [query, setQuery] = useState("");
@@ -65,6 +70,7 @@ export default function Semana({ state, save, route }) {
           </div>
           <p className="sub tower-brief">No hay meses. Crea uno en <a href="#/mes">Mes</a>.</p>
         </header>
+      <WorkflowBar />
       </main>
     );
   }
@@ -78,6 +84,7 @@ export default function Semana({ state, save, route }) {
           </div>
           <p className="sub tower-brief">Semana no válida. <a href={`#/mes/${current.id}`}>Volver al mes</a></p>
         </header>
+      <WorkflowBar />
       </main>
     );
   }
@@ -127,6 +134,7 @@ export default function Semana({ state, save, route }) {
           {fechaCorta(week.from)} – {fechaCorta(week.to)}
         </p>
       </header>
+      <WorkflowBar />
 
       <DueCalendar {...{state,save,current,week}}/>
       <nav className="month-row ledger-week-nav" aria-label="Otras semanas">
@@ -186,12 +194,13 @@ export default function Semana({ state, save, route }) {
       <h2>Agregar movimiento</h2>
       <form
         className="add-form"
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
+          captureLock.run(async()=>{try{
           const next = name.trim();
           const nextAccountId = accountId === "" ? null : Number(accountId);
           if (!(await guardLedgerName(next, sectionId, nextAccountId))) return;
-          save(() => api.createTxn({
+          await save(() => api.createTxn({
             monthId: current.id,
             week: weekNum,
             section: sectionId,
@@ -199,19 +208,19 @@ export default function Semana({ state, save, route }) {
             amount: amount === "" ? null : amount,
             date: date || null,
             accountId: nextAccountId,
-          })).then(() => {
+          }));
             setName("");
             setAmount("");
-          }).catch(() => {});
+          }catch{/* App displays error; fields remain. */}});
         }}
       >
-        <select className="edit" aria-label="Sección" value={sectionId} onChange={(event) => setSectionId(event.target.value)}>
+        <select disabled={captureLock.busy} className="edit" aria-label="Sección" value={sectionId} onChange={(event) => setSectionId(event.target.value)}>
           {SECTIONS.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
         </select>
-        <input className="edit grow" list="semana-names" aria-label={section.name} placeholder={section.name} value={name} onChange={(event) => setName(event.target.value)} />
-        <input className="edit" aria-label="Monto" placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
-        <input className="edit" type="date" aria-label="Fecha" value={date} onChange={(event) => setDate(event.target.value)} />
-        <select className="edit txn-account" aria-label="Cuenta" value={accountId} onChange={(event) => setAccountId(event.target.value)}>
+        <input disabled={captureLock.busy} className="edit grow" list="semana-names" aria-label={section.name} placeholder={section.name} value={name} onChange={(event) => setName(event.target.value)} />
+        <input disabled={captureLock.busy} className="edit" aria-label="Monto" placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        <input disabled={captureLock.busy} className="edit" type="date" aria-label="Fecha" value={date} onChange={(event) => setDate(event.target.value)} />
+        <select disabled={captureLock.busy} className="edit txn-account" aria-label="Cuenta" value={accountId} onChange={(event) => setAccountId(event.target.value)}>
           <option value="">Sin cuenta</option>
           {accounts.map((account) => (
             <option key={account.id} value={account.id}>
@@ -219,7 +228,7 @@ export default function Semana({ state, save, route }) {
             </option>
           ))}
         </select>
-        <button type="submit">Agregar</button>
+        <button type="submit" disabled={captureLock.busy}>Agregar</button>
         {accounts.length >= 2 ? (
           <a className="button ghost" href="#/cuentas#transferencia">Transferencia</a>
         ) : null}

@@ -1,18 +1,26 @@
+import {useMaster} from "./master/Master.jsx";
+import {presentationStorage} from "./master/presentationStorage.js";
 import { Children, cloneElement, useId, useRef, useState } from "react";
 import { loadTableLayout, saveTableLayout, normalizeTableLayout, moveTableColumn, updateTableColumn, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH } from "./tableLayout.js";
 
 /** Tables retain their existing cell components and save handlers. data-col binds cells to the visual column ID. */
-export default function TableWorkspace({ id, title, columns, children, toolbar }) {
-  const [layout, setLayout] = useState(() => loadTableLayout(id, columns));
+export default function TableWorkspace(props) {
+  const {powerhouse}=useMaster();
+  const scope=powerhouse?"patrimonial":"actual";
+  return <ScopedTableWorkspace key={scope} {...props} scope={scope}/>;
+}
+function ScopedTableWorkspace({ id, title, columns, children, toolbar, scope }) {
+  const store=presentationStorage(scope);
+  const [layout, setLayout] = useState(() => loadTableLayout(id, columns, store));
   const [editing, setEditing] = useState(false);
   const panelId = useId();
   const drag = useRef(null);
   const resize = useRef(null);
   const byId = new Map(columns.map(column => [column.id, column]));
   const visible = layout.filter(item => item.visible);
-  const update = next => setLayout(saveTableLayout(id, columns, next));
-  const patch = (columnId, changes) => setLayout(previous => saveTableLayout(id, columns, updateTableColumn(columns, previous, columnId, changes)));
-  const move = (source, target) => setLayout(previous => saveTableLayout(id, columns, moveTableColumn(columns, previous, source, target)));
+  const update = next => setLayout(saveTableLayout(id, columns, next, store));
+  const patch = (columnId, changes) => setLayout(previous => saveTableLayout(id, columns, updateTableColumn(columns, previous, columnId, changes), store));
+  const move = (source, target) => setLayout(previous => saveTableLayout(id, columns, moveTableColumn(columns, previous, source, target), store));
   const moveable = layout.filter(item => !byId.get(item.id).pin);
   const tableWidth = visible.reduce((sum, item) => sum + item.width, 0);
 

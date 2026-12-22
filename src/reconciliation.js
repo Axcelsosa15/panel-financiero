@@ -25,9 +25,11 @@ export function reconciliationFindings(state) {
   const active = activeReviewIndex(state.reconciliationReviews ?? state.settings?.reconciliationReviews);
   const conflicts = new Set(state.reconciliationConflictKeys || []);
   const duplicatePairs = [], reviewedPairs = [];
+  const seen=new Set(),planConflictKeys=new Set();
   function add(a,b) {
     const pair = [a,b];
     const key = pairKey(a,b);
+    if(seen.has(key))return;seen.add(key);
     (active.has(key) && !conflicts.has(key) ? reviewedPairs : duplicatePairs).push(pair);
   }
   for (const bucket of buckets.values()) {
@@ -42,6 +44,11 @@ export function reconciliationFindings(state) {
       for (const a of list) for (const t of unassigned) add(a,t);
     }
   }
+  const byId=new Map(rows.map(t=>[t.id,t]));
+  for(const event of state.planConfirmationConflicts||[]){
+    const [a,b]=event.ids.map(id=>byId.get(id));if(!a||!b)continue;
+    planConflictKeys.add(pairKey(a,b));add(a,b);
+  }
   const duplicateIds = new Set(duplicatePairs.flatMap(pair => pair.map(t => t.id)));
-  return { rows, accounts, withoutAccount, withoutDate, duplicatePairs, reviewedPairs, duplicateIds };
+  return { rows, accounts, withoutAccount, withoutDate, duplicatePairs, reviewedPairs, duplicateIds,planConflictKeys };
 }

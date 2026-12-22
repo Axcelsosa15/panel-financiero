@@ -1,5 +1,5 @@
 import { normalizeInstallmentHistory } from "./installments.js";
-import { normalizeReviewEvents } from "./reconciliationReviews.js";
+import { reconciliationSettings,reconciliationStorage } from "./reconciliationReviews.js";
 import { leerMood } from "./txnMood.js";
 import { leerRetos } from "./retosSettings.js";
 import { leerTopes } from "./topesSettings.js";
@@ -336,7 +336,7 @@ export function loadModel(db, householdId = 1) {
       ...(leerRetos(parsePaycheck(settingsRow.retos_json)) ? { retos: leerRetos(parsePaycheck(settingsRow.retos_json)) } : {}),
       ...(leerTopes(parsePaycheck(settingsRow.topes_json)) ? { topes: leerTopes(parsePaycheck(settingsRow.topes_json)) } : {}),
       ...(settingsRow.installment_history_json ? { installmentHistory: normalizeInstallmentHistory(parsePaycheck(settingsRow.installment_history_json)) } : {}),
-      ...(settingsRow.reconciliation_json ? { reconciliationReviews: normalizeReviewEvents(parsePaycheck(settingsRow.reconciliation_json)) } : {}),
+      ...(settingsRow.reconciliation_json ? reconciliationSettings(parsePaycheck(settingsRow.reconciliation_json)) : {}),
     },
     categories: db.prepare("SELECT id, grp, name, sort_order AS sortOrder FROM category WHERE household_id = ? ORDER BY sort_order, id").all(householdId).map((row) => ({
       id: row.id, group: row.grp, name: row.name, sortOrder: row.sortOrder,
@@ -440,7 +440,7 @@ export function replaceModel(db, model, householdId = 1) {
       model.settings.windowDays || 30,
       model.settings.emergencyFund,
       model.settings.paycheck ? JSON.stringify(model.settings.paycheck) : null,
-      model.settings.reconciliationReviews ? JSON.stringify(model.settings.reconciliationReviews) : null,
+      reconciliationStorage(model.settings),
       model.settings.installmentHistory ? JSON.stringify(model.settings.installmentHistory) : null,
       model.settings.retos ? JSON.stringify(model.settings.retos) : null,
       model.settings.topes ? JSON.stringify(model.settings.topes) : null,

@@ -1,3 +1,4 @@
+import {IMMERSIVE_HOME} from "./master/immersiveRoutes.js";
 import { useEffect, useRef, useState } from "react";
 import { fecha } from "./format";
 import { shellContext, shellStripStats } from "./shellContext";
@@ -5,6 +6,7 @@ import { newDesignHref } from "./simple/links.js";
 import DayClock from "./DayClock.jsx";
 
 export default function TopShell({
+  powerhouse=false,
   route,
   state,
   busy,
@@ -56,14 +58,15 @@ export default function TopShell({
             derecha. La línea de contexto se sacó fuera porque dentro obligaba a
             apilar en móvil y dejaba dos filas de 44px medio vacías. */}
         <div className="brand-row">
-          <a className="brand" href="#/" aria-label="Panel financiero — volver al modo simple">
+          <a className="brand" href={powerhouse?"#"+IMMERSIVE_HOME:"#/"} aria-label={powerhouse?"P. Finance — Hoy":"Panel financiero — volver al modo simple"}>
             <span className="brand-mark" aria-hidden="true">
               <span className="brand-mark-bar" />
               <span className="brand-mark-bar short" />
               <span className="brand-mark-bar mid" />
             </span>
-            <span className="brand-text">Panel financiero</span>
+            <span className="brand-text">{powerhouse?"P. Finance":"Panel financiero"}</span>
           </a>
+          {powerhouse?<span className="powerhouse-mode">Panel completo</span>:null}
           {state && (
             <button type="button" className="workspace-button quick-add-header"
               aria-label="Agregar movimiento"
@@ -164,9 +167,7 @@ export default function TopShell({
           {busy ? <span className="busy"> · Guardando…</span> : null}
           {/* El panel clásico se queda igual; este enlace lleva a la misma
               página en el diseño nuevo (o al inicio si no tiene pestaña). */}
-          <a className="shell-new-design" href={newDesignHref(route)}>
-            Ir al diseño nuevo →
-          </a>
+          {!powerhouse?<a className="shell-new-design" href={newDesignHref(route)}>Ir al diseño nuevo →</a>:null}
         </p>
 
       {!shellCollapsed && stats.length ? (

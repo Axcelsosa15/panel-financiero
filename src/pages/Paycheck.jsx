@@ -1,3 +1,4 @@
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import {Weekly,Purchase} from "../Weekly";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { Audit, Emergency } from "../FinancialHealth";
@@ -29,6 +30,7 @@ function stateSyncKey(state) {
 }
 
 export default function Paycheck({state, save}) {
+  const {powerhouse}=useMaster();
   const [input,setInput] = useState(()=>({...paycheckDefaults(state), ...savedScenario(state)}));
   // Mismo escenario que el diseño nuevo: se guarda con el hogar.
   useSharedScenario(state, save, input, setInput);
@@ -67,9 +69,10 @@ export default function Paycheck({state, save}) {
         setDays(30);
       }}>Restablecer escenario</button>
     </header>
-    {!plan.error && <Weekly plan={plan} input={input}/>}
-    {!plan.error && <Purchase plan={plan} input={input} today={state.today}/>}
-    <PanelWorkspace page="cheque">
+      <WorkflowBar />
+    {!powerhouse && !plan.error && <Weekly plan={plan} input={input}/>}
+    {!powerhouse && !plan.error && <Purchase plan={plan} input={input} today={state.today}/>}
+    <PanelWorkspace page="cheque" defaultOrder={powerhouse?["available","plan","decision-tools"]:undefined}>
       <WorkspacePanel id="plan" label="Plan semanal" span={5} minSpan={4}>
       <section className="pay-box">
         <h2>Plan semanal</h2>
@@ -79,7 +82,7 @@ export default function Paycheck({state, save}) {
             onChange={e=>setInput({...input,[key]:e.target.value})}/>
         </label>)}
         <p>Las horas extra solo se suman al próximo depósito. Usa la tarifa neta después de descuentos.</p>
-        <p>Incluye comida, transporte, atrasos y otros gastos sin fecha. Los fijos con fecha y los mínimos de deuda se descuentan aparte.</p>
+        <p>Incluye comida, transporte y otros gastos aún sin registrar. No repitas los pagos, atrasos o mínimos ya reservados por el sistema.</p>
         <p>El cheque, el neto por hora, los gastos y el saldo mínimo se guardan y se comparten con el diseño nuevo y tus otros aparatos.</p>
         <a href="#/cuentas">Revisar cuentas</a> · <a href="#/presupuesto">Presupuesto</a>
       </section>
@@ -96,15 +99,16 @@ export default function Paycheck({state, save}) {
             <div className="tower-eyebrow">{shortage?"Falta para cubrir el plan":incomplete?"Margen provisional":"Disponible estimado"} · hasta el {fechaCorta(input.payday)}</div>
             <strong className={shortage?"pay-hero pay-red":"pay-hero"}>{usd(shortage?plan.shortfall:plan.available)}</strong>
             <div className="pay-line"><span>Banco y efectivo</span><b>{usd(input.cash)}</b></div>
-            <div className="pay-line"><span>Vencimientos hasta cobrar</span><b>− {usd(plan.due)}</b></div>
+            <div className="pay-line"><span>Pagos y vencimientos hasta cobrar</span><b>− {usd(plan.due)}</b></div>
             <div className="pay-line"><span>Gastos y pago extra</span><b>− {usd(Number(input.essentials)+Number(input.extra))}</b></div>
             <div className="pay-line"><span>Saldo protegido</span><b>− {usd(input.floor)}</b></div>
             <div className="pay-line"><span>Próximo cheque{plan.overtime > 0 ? ` · incluye ${usd(plan.overtime)} de horas extra` : ""}</span><b>{usd(plan.nextDeposit)}</b></div>
-            <p>Los vencimientos del día de cobro se reservan antes del depósito.</p>
+            <p>Los pagos se reservan antes del depósito, por su fecha prevista o vencimiento si es anterior.</p>
             {plan.margin30<0 && <div className="pay-alert">En 30 días podrías quedar {usd(-plan.margin30)} por debajo del saldo protegido. Primer cruce el {fecha(plan.horizons[1].gap)}.</div>}
           </section>
         )}
       </WorkspacePanel>
+      {powerhouse?<WorkspacePanel id="decision-tools" label="Decisiones sobre el próximo cheque" span={12} enabled={!plan.error}><section className="ph-scenario-tools"><h2>Decisiones sobre el próximo cheque</h2><p>Usa estas herramientas después de revisar tu margen.</p><div className="ph-scenario-tools-grid"><Weekly plan={plan} input={input}/><Purchase plan={plan} input={input} today={state.today}/></div></section></WorkspacePanel>:null}
       <WorkspacePanel id="audit" label="Auditoría de datos" span={5} minSpan={4}><Audit state={state} /></WorkspacePanel>
       <WorkspacePanel id="emergency" label="Fondo de emergencia" span={7} minSpan={4} enabled={!plan.error}>
         {!plan.error && <Emergency state={state} input={input} plan={plan} weeks={weeks} setWeeks={setWeeks} />}
@@ -120,7 +124,7 @@ export default function Paycheck({state, save}) {
             <div className="pay-terms">{plan.horizons.map(h=><button key={h.days} aria-pressed={h.days===days} onClick={()=>setDays(h.days)}>
               {h.days} días <b>{usd(h.balance)}</b></button>)}</div>
             <p>Saldo más bajo <strong>{usd(horizon.low)}</strong> · {horizon.gap?"Bajo el mínimo el "+fecha(horizon.gap):"Sin cruces del mínimo"}</p>
-            <p>Se repiten el cheque y los gastos semanales, los fijos y los mínimos mensuales. No se estima la liquidación de deudas. Los periodos incluyen hoy.</p>
+            <p>Se repiten el cheque y los gastos semanales, los fijos y los mínimos mensuales. Incluye salidas registradas futuras sin duplicar obligaciones. No se estima la liquidación de deudas. Los periodos incluyen hoy.</p>
             <div className="pay-events" tabIndex={0} aria-label="Calendario de cobros y pagos">
               {rows.map(row=><article key={row.date}>
                 <div className="pay-line"><b>{fecha(row.date)}</b><b className={row.balance<Number(input.floor)?"pay-red":""}>{usd(row.balance)}</b></div>

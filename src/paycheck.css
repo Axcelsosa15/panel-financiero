@@ -80,7 +80,7 @@
 }
 .pay-terms button {
   padding: 10px 6px;
-  color: var(--ink);
+  color: var(--text-primary, #24312a);
   background: var(--background);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 8px);
@@ -157,3 +157,7 @@
   height: 10px;
   accent-color: var(--positive);
 }
+
+/* Keep both states readable even when the tower's generic button rule loads later. */
+.tower.paycheck .pay-terms button:not([aria-pressed="true"]) {color:var(--text-primary,#24312a);}
+.tower.paycheck .pay-terms button[aria-pressed="true"] {color:var(--primary);}

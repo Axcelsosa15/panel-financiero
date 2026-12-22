@@ -1,3 +1,5 @@
+import {useMaster} from "./master/Master.jsx";
+import {presentationStorage} from "./master/presentationStorage.js";
 import { Children, useId, useRef, useState } from "react";
 import {
   loadPanelLayout, savePanelLayout, normalizePanelLayout, patchPanelLayout,
@@ -10,11 +12,20 @@ export function WorkspacePanel({ children }) { return children; }
 const steps = Array.from({ length: 31 }, (_, index) => index * 40);
 const widthText = span => `${span}/12 · ${Math.round(span / GRID_COLUMNS * 100)}%`;
 
-export default function PanelWorkspace({ page, title = "Distribución de paneles", legacyKey, children }) {
+export default function PanelWorkspace(props) {
+  const {powerhouse}=useMaster();
+  const scope=powerhouse?"patrimonial":"actual";
+  return <ScopedPanelWorkspace key={scope} {...props} scope={scope} />;
+}
+function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacyKey, toolbarExtra, defaultOrder, children, scope }) {
+  const powerhouse=scope==="patrimonial";
+  const store=presentationStorage(scope);
+  const custom=(()=>{try{return !!store.getItem("panel-financiero-panel-layout-v2:"+page)||!!(legacyKey&&store.getItem(legacyKey))}catch{return true}})();
   const descriptors = Children.toArray(children).filter(child => child?.props?.id && child.type === WorkspacePanel);
+  if(powerhouse&&Array.isArray(defaultOrder)){const rank=new Map(defaultOrder.map((id,i)=>[id,i]));descriptors.sort((a,b)=>(rank.get(a.props.id)??Number.MAX_SAFE_INTEGER)-(rank.get(b.props.id)??Number.MAX_SAFE_INTEGER));}
   const specs = descriptors.map(({ props }) => ({ id: props.id, span: props.span, start: props.start, minSpan: props.minSpan ?? 4 }));
   const byId = new Map(descriptors.map(child => [child.props.id, child.props]));
-  const [layout, setLayout] = useState(() => loadPanelLayout(page, specs, undefined, legacyKey));
+  const [layout, setLayout] = useState(() => loadPanelLayout(page, specs, store, legacyKey));
   const [previousLayout,setPreviousLayout] = useState(null);
   const [editing, setEditing] = useState(false);
   const [target, setTarget] = useState(null);
@@ -29,7 +40,7 @@ export default function PanelWorkspace({ page, title = "Distribución de paneles
 
   function update(transform, message) {
     setPreviousLayout(current);
-    setLayout(previous => savePanelLayout(page, specs, transform(normalizePanelLayout(specs, previous))));
+    setLayout(previous => savePanelLayout(page, specs, transform(normalizePanelLayout(specs, previous)), store));
     if (message) setAnnouncement(message);
   }
   const patch = (id, changes, message) => update(previous => patchPanelLayout(specs, previous, id, changes), message);
@@ -81,7 +92,7 @@ export default function PanelWorkspace({ page, title = "Distribución de paneles
   return (
     <section className="pw-workspace" data-page-layout={page} aria-label={title}>
       <div className="pw-toolbar">
-        <div className="pw-label">{title}</div>
+        {toolbarExtra?<div className="ph-panorama-tools"><div className="pw-label">{title}</div>{toolbarExtra}</div>:<div className="pw-label">{title}</div>}
         <div className="pw-actions">
           {visible.length>1 && <select className="edit pw-jump" value="" aria-label="Ir a panel" onChange={event=>{
             const panel = Array.from(grid.current.children).find(node=>node.dataset.panel===event.target.value);
@@ -104,7 +115,7 @@ export default function PanelWorkspace({ page, title = "Distribución de paneles
       </div>
       {editing && <p className="pw-instructions">Arrastra los paneles o usa las flechas. Ajusta ancho, columna de inicio y alto mínimo. El contenido nunca se recorta; en móvil se apila. Cambios en este navegador.</p>}
       <div className="workspace-feedback" role="status" aria-live="polite">{announcement}</div>
-      <div ref={grid} id={controlsId} className={`pw-grid${editing ? " is-editing-layout" : ""}`}
+      <div ref={grid} id={controlsId} className={`pw-grid${editing ? " is-editing-layout" : ""}${powerhouse&&page==="panorama"&&!custom&&!editing?" ph-default-panorama":""}`}
         onDragOver={event => { if (editing && drag.current) event.preventDefault(); }}
         onDrop={dragIntoGap}>
         {visible.map(item => {

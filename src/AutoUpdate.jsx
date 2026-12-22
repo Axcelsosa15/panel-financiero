@@ -43,21 +43,43 @@ export default function AutoUpdate() {
   const syncingRef = useRef(false);
   syncingRef.current = sync?.state === "syncing";
 
-  const reload = useCallback(() => {
-    const published = publishedRef.current;
-    if (!published.length) return;
-    try {
-      sessionStorage.setItem(UPDATE_EXPECTED_KEY, fingerprint(published));
-      sessionStorage.setItem(AUTO_UPDATE_TRIED_KEY, `${fingerprint(published)}@${Date.now()}`);
-    } catch {
-      // Sin sessionStorage solo se pierde el aviso de después; la recarga sigue.
-    }
+  const reloadPending=useRef(false);
+  const reloadTimer=useRef(null);
+  const waitTimer=useRef(null);
+  useEffect(()=>()=>{clearTimeout(reloadTimer.current);clearTimeout(waitTimer.current);},[]);
+
+  const reload = useCallback((manual = false) => {
+    if (reloadPending.current || !publishedRef.current.length) return;
+    // Explicit manual refresh is allowed, but never discard a draft by surprise.
+    const discardApproved=manual&&hasDrafts();
+    if(discardApproved&&!window.confirm("Hay cambios sin guardar. ¿Actualizar y descartarlos?"))return;
+    reloadPending.current=true;
     setPhase("reloading");
-    setTimeout(() => {
-      // Primero el service worker nuevo toma el control; si no, la recarga
-      // podría servir el HTML nuevo con archivos de la versión anterior.
-      activateUpdatedWorker().finally(() => window.location.reload());
-    }, 900);
+    function defer(){
+      if(hasDrafts()&&!discardApproved){
+        reloadPending.current=false;
+        setPhase("offer");
+        return true;
+      }
+      if(syncingRef.current){
+        reloadTimer.current=setTimeout(attempt,WAIT_MS);
+        return true;
+      }
+      return false;
+    }
+    async function attempt(){
+      if(defer())return;
+      // A worker activation can take seconds: check a second time before reload.
+      await activateUpdatedWorker().catch(()=>{});
+      if(defer())return;
+      const published=publishedRef.current;
+      try {
+        sessionStorage.setItem(UPDATE_EXPECTED_KEY, fingerprint(published));
+        sessionStorage.setItem(AUTO_UPDATE_TRIED_KEY, `${fingerprint(published)}@${Date.now()}`);
+      } catch { /* Without sessionStorage the refresh still works. */ }
+      window.location.reload();
+    }
+    reloadTimer.current=setTimeout(attempt,900);
   }, []);
 
   const decide = useCallback(() => {
@@ -68,9 +90,11 @@ export default function AutoUpdate() {
       tried: readTried(),
       published: publishedRef.current,
     });
+    clearTimeout(waitTimer.current);
+    if(reloadPending.current)return;
     if (decision === "reload") reload();
     else if (decision === "offer") setPhase("offer");
-    else if (decision === "wait") setTimeout(decide, WAIT_MS);
+    else if (decision === "wait") waitTimer.current=setTimeout(decide, WAIT_MS);
     else setPhase("idle");
   }, [reload]);
 
@@ -153,7 +177,7 @@ export default function AutoUpdate() {
       {phase === "offer" ? (
         <button
           type="button"
-          onClick={reload}
+          onClick={()=>reload(true)}
           style={{
             border: 0,
             borderRadius: 999,

@@ -26,7 +26,7 @@ export default function SideNav({
           </div>
           <div className="nav-group-links">
             {group.links.map((link) => {
-              const { href, label, mark: explicitMark, hidden } = link;
+              const { href, label, mark: explicitMark, hidden, destination=href } = link;
               const active = linkIsActive(href, route);
               const mark = railMark(label, explicitMark);
               if (!editMode) {
@@ -34,7 +34,7 @@ export default function SideNav({
                   <a
                     key={href}
                     className={active ? "active" : ""}
-                    href={`#${href}`}
+                    href={`#${destination}`}
                     title={label}
                     aria-label={label}
                     aria-current={active ? "page" : undefined}
@@ -52,7 +52,7 @@ export default function SideNav({
                 >
                   <a
                     className={active ? "active" : ""}
-                    href={`#${href}`}
+                    href={`#${destination}`}
                     title={label}
                     aria-label={label}
                     aria-current={active ? "page" : undefined}

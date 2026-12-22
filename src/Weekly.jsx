@@ -15,11 +15,11 @@ export function Weekly({plan,input}){
 
 import {useState} from "react";
 import {simulate} from "./weekly";
-export function Purchase({plan,input,today}){
+export function Purchase({plan,input,today,initiallyOpen=false}){
   const [price,setPrice]=useState("");
   const [date,setDate]=useState(today);
   const result=simulate(plan,input,today,date,price);
-  return <details className="pay-box"><summary>Simular una compra · 365 días</summary>
+  return <details className="pay-box" open={initiallyOpen||undefined}><summary>Simular una compra · 365 días</summary>
     <p>Un pago antes del depósito. Saldo combinado, sin registrar movimientos.</p>
     <label>Precio USD <input className="edit" type="number" min=".01" step=".01" value={price} onChange={e=>setPrice(e.target.value)}/></label>
     <label>Fecha <input className="edit" type="date" min={today} value={date} onChange={e=>setDate(e.target.value)}/></label>

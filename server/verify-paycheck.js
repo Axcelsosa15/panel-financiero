@@ -123,7 +123,7 @@ assert.ok(!samePlan.timeline.some((row) => row.date === "2026-12-25" && row.item
 assert.equal(sameName.upcoming.rows.find((r) => r.dueDay === 5)?.status, "Pendiente");
 assert.equal(sameName.upcoming.rows.find((r) => r.dueDay === 25)?.status, "Pagado ✓");
 
-// P2 · future non-fijo ledger hit must not double-count against calendar rent.
+// P2 · two distinct future outflows reserve both cash amounts, without double counting rent.
 const futureHit = compute(
   {
     ...fixture(),
@@ -154,10 +154,10 @@ const futurePlan = planPaycheck(futureHit, {
   floor: "0",
   payday: "2026-12-18",
 });
-assert.equal(futurePlan.horizons[0].balance, 500);
+assert.equal(futurePlan.horizons[0].balance, 0);
 assert.ok(futurePlan.warnings.some((w) => w.includes("movimientos futuros")));
 
-// Control: future fijo payment credits the bill and cash suggestion stays reconciled-to-today.
+// Control: future recorded fijo credits its calendar bill once and leaves cash on its recorded date.
 const futureFijo = compute(
   {
     ...fixture(),
@@ -189,7 +189,8 @@ const paidPlan = planPaycheck(futureFijo, {
   payday: "2026-12-18",
 });
 assert.equal(paidPlan.due, 0);
-assert.ok(!paidPlan.timeline.some((row) => row.date === "2026-12-20" && row.items.length));
+assert.equal(paidPlan.timeline.find(row=>row.date==="2026-12-20")?.items[0]?.amount,500);
+assert.equal(paidPlan.horizons[0].balance,500);
 
 // P3 · exact duplicate fixed lines warn instead of silent-only merge.
 const dups = compute(

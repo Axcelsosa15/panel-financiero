@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import {createSaveQueue} from "../src/saveQueue.js";
+const calls=[],busy=[];const queue=createSaveQueue(value=>busy.push(value));
+let release;const first=queue.run(async()=>{calls.push("first begin");await new Promise(r=>release=r);calls.push("first end");return 1;});
+const second=queue.run(async()=>{calls.push("second begin");throw Error("QA failure");});
+const secondResult=second.catch(e=>e.message);
+const third=queue.run(async()=>{calls.push("third begin");return 3;});
+await Promise.resolve();assert.deepEqual(calls,["first begin"]);assert.equal(queue.pending(),3);assert.deepEqual(busy,[true]);
+release();assert.equal(await first,1);assert.match(await secondResult,/QA failure/);assert.equal(await third,3);
+assert.deepEqual(calls,["first begin","first end","second begin","third begin"]);assert.deepEqual(busy,[true,false]);assert.equal(queue.pending(),0);
+console.log("PASS save queue: serial actions, busy covers all pending work, rejection does not block later actions");

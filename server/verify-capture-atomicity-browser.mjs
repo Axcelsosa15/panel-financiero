@@ -1,0 +1,53 @@
+import "./browserFailureAnnotation.mjs";
+import {chromium} from "playwright";
+import assert from "node:assert/strict";
+import {initialData} from "./initial.js";
+import {seedToModel} from "../src/clientStore.js";
+const key="panel-financiero-model-v1",base="http://127.0.0.1:4173/panel-financiero/#";
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
+const wait=async(p,predicate)=>{for(let i=0;i<50;i++){if(await predicate())return;await p.waitForTimeout(80);}throw Error("Expected state did not arrive");};
+try{
+for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",390]]){
+ const today=new Date(2026,11,16),m=seedToModel(initialData(today));m.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1},{id:2,name:"Ahorro QA",kind:"banco",openingBalance:500,sortOrder:2}];
+ const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({key,m,full,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full,daily}));}},{key,m,full,daily});
+ const model=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+ const go=async path=>{await p.goto(base+path);await p.locator("h1").first().waitFor()};
+ const submitTwice=async form=>form.evaluate(e=>{e.dispatchEvent(new SubmitEvent("submit",{bubbles:true,cancelable:true}));e.dispatchEvent(new SubmitEvent("submit",{bubbles:true,cancelable:true}));});
+ await go("/hoy/anotar");const quick=p.locator("form.s-quick");await quick.waitFor();await quick.locator("#s-quick-amount").fill("7.25");await submitTwice(quick);
+ await wait(p,async()=> (await model()).txns.length>=1);await p.waitForTimeout(300);
+ assert.equal((await model()).txns.length,1,"double submission of quick expense cannot create two transactions");
+ await go("/cuentas");await p.getByLabel("Cuenta origen").selectOption("1");await p.getByLabel("Cuenta destino").selectOption("2");await p.getByLabel("Monto a transferir").fill("12.34");
+ const transfer=p.getByLabel("Monto a transferir").locator("xpath=ancestor::form");await submitTwice(transfer);
+ await wait(p,async()=> (await model()).txns.length>=3);await p.waitForTimeout(300);
+ const legs=(await model()).txns.filter(t=>t.transferGroupId!=null);assert.equal(legs.length,2);assert.equal(new Set(legs.map(t=>t.transferGroupId)).size,1);
+ await go("/plan");const batch=p.getByRole("form",{name:"Registrar varios gastos"});await batch.waitFor();
+ await batch.getByLabel("Concepto, fila 1").fill("QA lote uno");await batch.getByLabel("Monto, fila 1").fill("11.20");
+ await batch.getByLabel("Concepto, fila 2").fill("QA lote dos");await batch.getByLabel("Monto, fila 2").fill("12.35");
+ const before=(await model()).txns.length;
+ // Inject storage-full failure on precisely the second batch write; first
+ // write remains confirmed. Retry must submit only the still-visible row.
+ await p.evaluate(({key,before})=>{const original=Storage.prototype.setItem;let failed=false;Storage.prototype.setItem=function(k,v){if(k===key&&!failed&&JSON.parse(v).txns.length===before+2){failed=true;throw new DOMException("QA quota","QuotaExceededError");}return original.call(this,k,v);};},{key,before});
+ await submitTwice(batch);await batch.getByText(/Se guardaron 1 de 2/).waitFor();
+ assert.equal((await model()).txns.length,before+1);
+ assert.equal(await batch.getByLabel("Concepto, fila 1").inputValue(),"QA lote dos");
+ assert.equal(await batch.getByLabel("Monto, fila 1").inputValue(),"12.35");
+ // The visible weekly totals and list refresh from the confirmed first write.
+ assert.ok(await p.getByText(/QA lote uno/).count()>0);
+ await batch.getByRole("button",{name:"Guardar 1 gasto"}).click();
+ await wait(p,async()=> (await model()).txns.length===before+2);
+ assert.equal((await model()).txns.filter(t=>t.notes==="QA lote uno").length,1);assert.equal((await model()).txns.filter(t=>t.notes==="QA lote dos").length,1);
+ // Account create storage failure leaves the exact draft ready to retry.
+ await go("/cuentas");const accountBefore=(await model()).accounts.length;
+ await p.getByLabel("Nombre de la cuenta").fill("Cuenta nueva QA");await p.getByLabel("Saldo inicial",{exact:true}).fill("45.67");
+ await p.evaluate(({key,accountBefore})=>{const original=Storage.prototype.setItem;let failed=false;Storage.prototype.setItem=function(k,v){if(k===key&&!failed&&JSON.parse(v).accounts.length===accountBefore+1){failed=true;throw new DOMException("QA quota","QuotaExceededError");}return original.call(this,k,v);};},{key,accountBefore});
+ await p.getByRole("button",{name:"Agregar cuenta",exact:true}).click();await p.getByText(/almacenamiento del navegador está lleno/).first().waitFor();
+ assert.equal(await p.getByLabel("Nombre de la cuenta").inputValue(),"Cuenta nueva QA");assert.equal(await p.getByLabel("Saldo inicial",{exact:true}).inputValue(),"45.67");
+ assert.equal((await model()).accounts.length,accountBefore);
+ await p.getByRole("button",{name:"Agregar cuenta",exact:true}).click();await wait(p,async()=>(await model()).accounts.length===accountBefore+1);
+ assert.equal((await model()).accounts.find(a=>a.name==="Cuenta nueva QA").openingBalance,45.67);
+ assert.deepEqual(errors,[]);await cx.close();console.log("PASS rapid submits and partial batch/account recovery",full,daily,width);
+}
+}finally{await browser.close();}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildDataIndex, buildSearchIndex, searchPanel } from "./buscador.js";
 import { hrefOf } from "./routes.js";
+import {useDialogFocusTrap} from "../master/useDialogFocusTrap.js";
 
 /**
  * Buscador del diseño nuevo (arquitectura de información, cambio B).
@@ -39,19 +40,20 @@ export default function Buscador({ onClose, state = null }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef(null);
+  const dialogRef=useRef(null);
+  useDialogFocusTrap(true,dialogRef);
   const found = useMemo(() => searchPanel(index, dataIndex, query), [index, dataIndex, query]);
   const results = found.flat;
 
   useEffect(() => {
-    const previous = document.activeElement;
     const id = window.requestAnimationFrame(() => inputRef.current?.focus());
     return () => {
       window.cancelAnimationFrame(id);
-      if (previous instanceof HTMLElement && document.contains(previous)) previous.focus({ preventScroll: true });
     };
   }, []);
 
   useEffect(() => setActive(0), [query]);
+  useEffect(()=>{if(results[active])document.getElementById(`s-search-${results[active].id}`)?.scrollIntoView({block:"nearest"});},[active,results]);
 
   const go = (item) => {
     if (!item) return;
@@ -77,7 +79,7 @@ export default function Buscador({ onClose, state = null }) {
 
   return (
     <div className="s-sheet-backdrop s-search-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="s-sheet s-search" role="dialog" aria-modal="true" aria-labelledby="s-search-title" onKeyDown={onKeyDown}>
+      <div ref={dialogRef} className="s-sheet s-search" role="dialog" aria-modal="true" aria-labelledby="s-search-title" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();onClose();}}}>
         <header className="s-card-head">
           <h2 id="s-search-title">Buscar en el panel</h2>
           <button type="button" className="s-icon" onClick={onClose} aria-label="Cerrar">×</button>
@@ -90,8 +92,10 @@ export default function Buscador({ onClose, state = null }) {
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Movimiento, monto, marzo, liquidez…"
           aria-label="Buscar una pantalla"
-          aria-controls="s-search-results"
+          role="combobox" aria-autocomplete="list" aria-expanded={results.length>0}
+          aria-controls={results.length?"s-search-results":undefined}
           aria-activedescendant={results[active] ? `s-search-${results[active].id}` : undefined}
+          onKeyDown={event=>{if(event.key!=="Escape")onKeyDown(event);}}
           autoComplete="off"
           enterKeyHint="go"
         />
@@ -106,7 +110,7 @@ export default function Buscador({ onClose, state = null }) {
                   return (
                     <div key={item.id} id={`s-search-${item.id}`} role="option" aria-selected={i === active}>
                       <a
-                        href={hrefOf(item.path)}
+                        href={hrefOf(item.path)} tabIndex={-1}
                         className={i === active ? "is-on" : ""}
                         onClick={(event) => { event.preventDefault(); go(item); }}
                         onMouseEnter={() => setActive(i)}

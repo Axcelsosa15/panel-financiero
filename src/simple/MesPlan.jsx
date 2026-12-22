@@ -100,7 +100,7 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
   const name = txn.name || section.title;
   const accountName = accounts.find((row) => row.id === txn.accountId)?.name;
   return (
-    <li className={`s-mrow${txn.paid === 1 ? " is-paid" : ""}${open ? " is-open" : ""}`} id={`mov-${txn.id}`}>
+    <li className={`s-mrow${txn.paid === 1 ? " is-paid" : ""}${open ? " is-open" : ""}`} id={`mov-${txn.id}`} data-section={section.id} data-long-note={Boolean(txn.notes?.length>45)}>
       <div className="s-mrow-main">
         <label className="s-mrow-check">
           <input type="checkbox" checked={selected} aria-label={`Seleccionar ${name}`} onChange={onToggle} />

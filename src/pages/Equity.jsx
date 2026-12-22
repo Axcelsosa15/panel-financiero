@@ -1,3 +1,4 @@
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useEffect, useState } from "react";
 import { api } from "../api";
@@ -90,6 +91,7 @@ export default function Equity({ state, save }) {
         </div>
         <p className="sub tower-brief">Inversiones a valor de hoy y ahorros que dan interés</p>
       </header>
+      <WorkflowBar />
 
       <PanelWorkspace page="capital" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Indicadores de capital" minSpan={4}>

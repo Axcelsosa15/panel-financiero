@@ -1,3 +1,4 @@
+import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
 /**
  * Unión de tres vías del hogar: la base (lo último que ambos lados vieron en la
  * nube), lo de este aparato y lo de la nube.
@@ -139,14 +140,47 @@ export function mergeModels(base, local, remote) {
     }
     if (!moves.size) continue;
     incoming = { ...incoming, [key]: rows.map((row) => moves.has(String(row.id)) ? { ...row, id: moves.get(String(row.id)) } : row) };
+    if(key==="txns"&&incoming.settings?.planConfirmationConflicts)incoming={...incoming,settings:{...incoming.settings,planConfirmationConflicts:remapPlanConfirmationConflicts(incoming.settings.planConfirmationConflicts,moves)}};
     for (const collection of collections) {
       if (!Array.isArray(incoming[collection])) continue;
       incoming[collection] = incoming[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
     }
   }
   incoming = separateTransferGroups(common, local, incoming);
-  const merged = dedupeMonths(mergeObject(common, local, incoming));
-  return mergeCycleHistory(common, local, incoming, dedupeJournalDays(merged));
+  const merged = dedupeMonths(preserveReferencedParents(mergeObject(common, local, incoming), local, incoming));
+  return mergePlanConfirmationConflicts(common,local,incoming,mergeCycleHistory(common, local, incoming, dedupeJournalDays(merged)));
+}
+
+/**
+ * A parent deletion on one offline device may conflict with a new/changed
+ * dependent on the other. The ordinary merge keeps that dependent, so also
+ * preserve its still-existing parent rather than hide the transaction from
+ * the ledger or silently lose its account association. Never invent a row or
+ * resurrect one deleted on both devices. A deleted payment transaction is
+ * deliberately NOT restored for a plan; the plan becomes pending as before.
+ */
+export function preserveReferencedParents(merged, local, remote) {
+  let result = merged;
+  for (const [parent, field, children] of [
+    ["months","monthId",["txns"]],
+    ["accounts","accountId",["txns","plans"]],
+    ["investmentAccounts","investmentAccountId",["investments","investmentGoals"]],
+  ]) {
+    const rows = Array.isArray(result?.[parent]) ? result[parent] : [];
+    const existing = byId(rows);
+    const available = new Map([...byId(remote?.[parent] || []), ...byId(local?.[parent] || [])]);
+    const missing = [];
+    for (const collection of children) for (const row of Array.isArray(result?.[collection]) ? result[collection] : []) {
+      if (row?.[field] == null) continue;
+      const id = String(row[field]);
+      if (existing.has(id) || !available.has(id)) continue;
+      const retained = available.get(id);
+      missing.push(retained);
+      existing.set(id, retained);
+    }
+    if (missing.length) result = { ...result, [parent]: [...rows, ...missing] };
+  }
+  return result;
 }
 
 /**

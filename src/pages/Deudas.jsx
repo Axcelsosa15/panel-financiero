@@ -1,8 +1,9 @@
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import "./pasivos.css";
 import { PlanButton } from "../PaymentPlan";
 import PagarButton from "../PagoDeuda";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { aprInput, fecha, money, pct, statusIsOk, statusText, cuenta } from "../format";
 import EmptyState from "../EmptyState";
@@ -156,6 +157,10 @@ function CreditorDetail({ debt, save, today }) {
 }
 
 export default function Deudas({ state, save }) {
+  const {powerhouse}=useMaster();
+  const CreditGrid=powerhouse?"div":Fragment;
+  const [narrow,setNarrow]=useState(()=>typeof window!=="undefined"&&window.matchMedia("(max-width:850px)").matches);
+  useEffect(()=>{const q=window.matchMedia("(max-width:850px)");const change=()=>setNarrow(q.matches);q.addEventListener("change",change);return()=>q.removeEventListener("change",change)},[]);
   const [name, setName] = useState("");
   const debts = state.debts;
   const missingBalances = debts.rows.filter((debt) => debt.currentBalance == null).length;
@@ -223,6 +228,9 @@ export default function Deudas({ state, save }) {
     if (sort === "name") rows.sort((a,b) => String(a.name || "").localeCompare(String(b.name || ""),"es"));
     return rows;
   }, [debts.rows, query, statusFilter, sort]);
+  const selectedDebt=visibleDebts.find(debt=>debt.id===opened);
+  const inspectorRef=useRef(null);
+  useEffect(()=>{if(powerhouse&&opened&&window.matchMedia("(max-width: 850px)").matches){requestAnimationFrame(()=>inspectorRef.current?.scrollIntoView({block:"start"}));}},[opened,powerhouse]);
   const traffic = useMemo(() => {
     const rows = debts.rows || [];
     let paid = 0;
@@ -250,9 +258,10 @@ export default function Deudas({ state, save }) {
   return (
     <main className="tower deudas-tower">
       <header className="tower-head">
-        <h1>Pasivos</h1>
+        <h1>{powerhouse?"Acreedores y pagos":"Pasivos"}</h1>
         <a href="#/proximos">Ver vencimientos →</a>
       </header>
+      <WorkflowBar />
       <PanelWorkspace page="pasivos" title="Vista de pasivos">
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
           <dl className="liability-stats" aria-label="Indicadores de pasivos">
@@ -307,6 +316,7 @@ export default function Deudas({ state, save }) {
           secondaryLabel="Ver Simulador"
         />
       ) : (
+      <CreditGrid {...(powerhouse?{className:selectedDebt?"pat-credit-grid has-inspector":"pat-credit-grid"}:{})}>
       <TableWorkspace id="creditors" title="Listado de acreedores" columns={COL_CREDITORS} toolbar={<>
           <input className="edit" type="search" placeholder="Buscar acreedor…" aria-label="Buscar acreedor" value={query} onChange={event => setQuery(event.target.value)} />
           <button type="button" className="ghost credit-filters" aria-expanded={filtersOpen}
@@ -379,13 +389,13 @@ export default function Deudas({ state, save }) {
                   <DineroAtrasadoCell debt={debt} save={save} />
                 </td>
                 <td data-col="actions" data-label="">
-                  <PagarButton debt={debt} state={state} save={save} />
+                  {!(powerhouse&&narrow&&expanded)?<><PagarButton debt={debt} state={state} save={save} />
                   <PlanButton item={debt} source="deuda" today={state.today} save={save}>
                     {debt.plan ? "Editar cuotas" : "Dividir"}
-                  </PlanButton>
+                  </PlanButton></>:<span className="hint">Acciones en detalle</span>}
                 </td>
               </tr>,
-              expanded && (
+              expanded && !powerhouse && (
                 <tr className="credit-extra" key={`detail-${debt.id}`}>
                   <td colSpan={COL_CREDITORS.length} data-label="">
                     <CreditorDetail debt={debt} save={save} today={state.today} />
@@ -423,6 +433,14 @@ export default function Deudas({ state, save }) {
               <td data-col="actions" data-label=""></td>
             </tr>
           </TableWorkspace>
+          {powerhouse&&selectedDebt?<aside ref={inspectorRef} className="pat-credit-inspector" aria-label={"Detalle seleccionado: "+selectedDebt.name}>
+            <header className="pat-inspector-head"><div><span>DETALLE DEL ACREEDOR</span><h2>{selectedDebt.name}</h2></div><button className="ghost" type="button" onClick={()=>setOpened(null)} aria-label="Cerrar detalle">×</button></header>
+            <div className="pat-inspector-balance">{money(selectedDebt.currentBalance)}</div><p className="hint">Saldo manual · {statusText(selectedDebt.paymentStatus)}</p>
+            <div className="pat-inspector-summary"><div><span>APR</span><b>{pct(selectedDebt.apr)}</b></div><div><span>Mínimo</span><b>{money(selectedDebt.minPayment)}</b></div><div><span>Próximo vencimiento</span><b>{fecha(selectedDebt.nextDue)}</b></div></div>
+            {narrow?<div className="pat-inspector-actions"><PagarButton debt={selectedDebt} state={state} save={save}/><PlanButton item={selectedDebt} source="deuda" today={state.today} save={save}>{selectedDebt.plan?"Editar cuotas":"Dividir"}</PlanButton></div>:<p className="hint">Pagar y dividir permanecen en las acciones de la fila; los campos de cobranza se editan aquí.</p>}
+            <CreditorDetail debt={selectedDebt} save={save} today={state.today}/>
+          </aside>:null}
+        </CreditGrid>
       )}
         </WorkspacePanel>
         <WorkspacePanel id="strategy" label="Estrategia" span={6} minSpan={4}>

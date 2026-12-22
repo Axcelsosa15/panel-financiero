@@ -1,3 +1,6 @@
+import {immersiveHref} from "./master/immersiveRoutes.js";
+import {useDialogFocusTrap} from "./master/useDialogFocusTrap.js";
+import {useMaster} from "./master/Master.jsx";
 import TxnAccountField from "./TxnAccountField";
 import { accountBody, blankAccount, localTime } from "./txnCapture.js";
 import { money } from "./format";
@@ -15,6 +18,8 @@ const QUICK_SECTIONS = SECTIONS.filter((section) =>
 );
 
 export default function QuickAddFab({ open, onClose, state, save, payment }) {
+  const {powerhouse}=useMaster();
+  const [changed,setChanged]=useState(false);
   const [sectionId, setSectionId] = useState("variable");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
@@ -23,9 +28,12 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
   const [notes, setNotes] = useState("");
   const [method, setMethod] = useState("");
   const amountRef = useRef(null);
+  const dialogRef=useRef(null);useDialogFocusTrap(open,dialogRef);
   const [date, setDate] = useState("");
   const [again, setAgain] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef=useRef(false);
+  function closeRequest(event){if(savingRef.current){event?.preventDefault();return;}if(powerhouse&&changed&&!window.confirm("¿Descartar este movimiento sin guardar?")){event?.preventDefault();return;}onClose();}
   useDraftGuard(Boolean(open && (String(amount).trim() || name.trim() || notes.trim())));
   const month = state?.ledger?.find(
     ({ month: m }) =>
@@ -47,7 +55,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
         ? payment.date
         : today,
     );
-    setAgain(false);
+    setAgain(false);setChanged(false);
     setSectionId(payment?.source || "variable");
     setName(payment?.name || "");
     setAmount(payment?.remaining ?? "");
@@ -64,12 +72,12 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
     const onKey = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        closeRequest();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, changed, powerhouse, saving]);
 
   const sameMonth = !payment || date.slice(0, 7) === payment.date.slice(0, 7);
   // Sin mes en el libro: se crea al guardar, como en Gasto rápido, salvo que la
@@ -79,12 +87,12 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (!canSubmit || saving) return;
+    if (!canSubmit || saving || savingRef.current) return;
     if (payment && (!(Number(amount) > 0) || !name.trim())) {
       window.alert("Indica un concepto y un importe positivo.");
       return;
     }
-    setSaving(true);
+    savingRef.current=true;setSaving(true);
     try {
       const next = name.trim();
       const nextAccountId = account.accountId === "" ? null : Number(account.accountId);
@@ -125,7 +133,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
           time: time || null, notes: notes.trim() || null, method: method.trim() || null,
         });
       });
-      setName("");
+      setChanged(false);setName("");
       setAmount("");
       setAccount(blankAccount());
       setNotes("");
@@ -136,7 +144,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
     } catch {
       /* App displays the error. */
     } finally {
-      setSaving(false);
+      savingRef.current=false;setSaving(false);
     }
   }
 
@@ -147,30 +155,31 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
           className="fab-overlay"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) onClose();
+            if (event.target === event.currentTarget) closeRequest();
           }}
         >
           <div
+            ref={dialogRef}
             id="quick-add-sheet"
-            className="fab-sheet"
+            className={"fab-sheet"+(powerhouse?" pat-capture-editor":"")}
             role="dialog"
             aria-modal="true"
             aria-label="Captura rápida"
           >
             <div className="fab-sheet-head">
               <h2>Registrar movimiento</h2>
-              <button type="button" className="ghost" onClick={onClose}>
+              <button type="button" className="ghost" disabled={saving} onClick={closeRequest}>
                 Cerrar
               </button>
             </div>
-            {!payment ? <a href="#/hoy/anotar" onClick={onClose}>Registrar entrada o salida prevista →</a> : null}
+            {!payment ? <a href={powerhouse?immersiveHref("#/hoy/anotar"):"#/hoy/anotar"} onClick={closeRequest}>Registrar entrada o salida prevista →</a> : null}
             <label>
               Fecha del movimiento{" "}
               <input
                 type="date"
                 className="edit"
                 value={date}
-                onChange={(e) => { setDate(e.target.value); setTime(e.target.value === today ? localTime() : ""); }}
+                onChange={(e) => { setChanged(true);setDate(e.target.value); setTime(e.target.value === today ? localTime() : ""); }}
               />
             </label>
             {payment && (
@@ -190,7 +199,8 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                 <p className="sub">
                   {month?.label || `${date.slice(0, 7)} · se crea en tu plan al guardar`} · {date}
                 </p>
-                <form className="add-form fab-form" onSubmit={submit}>
+                <form className="add-form fab-form" onSubmit={submit} onChange={()=>setChanged(true)}>
+                  <label className={powerhouse?"pat-form-field":"pat-label-legacy"}><span>Tipo de movimiento</span>
                   <select
                     className="edit"
                     aria-label="Sección"
@@ -205,8 +215,8 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                     ))}
                     <option value="ahorro">Ahorro</option>
                     <option value="deuda">Pago de deuda</option>
-                  </select>
-                  <input
+                  </select></label>
+                  <label className={powerhouse?"pat-form-field":"pat-label-legacy"}><span>Concepto</span><input
                     className="edit grow"
                     list="fab-names"
                     aria-label={section.name}
@@ -214,8 +224,8 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                     readOnly={!!payment}
                     value={name}
                     onChange={(event) => setName(event.target.value)}
-                  />
-                  <input
+                  /></label>
+                  <label className={powerhouse?"pat-form-field":"pat-label-legacy"}><span>Monto</span><input
                     ref={amountRef}
                     className="edit"
                     aria-label="Monto"
@@ -223,11 +233,11 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                     inputMode="decimal"
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
-                  />
-                  <TxnAccountField accounts={accounts} value={account} onChange={setAccount} disabled={saving} />
+                  /></label>
+                  <TxnAccountField accounts={accounts} value={account} onChange={value=>{setChanged(true);setAccount(value);}} disabled={saving} />
                   <label>Hora <input type="time" step="1" className="edit" value={time} onChange={(e) => setTime(e.target.value)} /></label>
-                  <input className="edit" aria-label="Notas" placeholder="Notas (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
-                  <input className="edit" aria-label="Método de pago" placeholder="Método (opcional)" value={method} onChange={(e) => setMethod(e.target.value)} />
+                  <label className={powerhouse?"pat-form-field":"pat-label-legacy"}><span>Notas (opcional)</span><input className="edit" aria-label="Notas" placeholder="Notas (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+                  <label className={powerhouse?"pat-form-field":"pat-label-legacy"}><span>Método de pago (opcional)</span><input className="edit" aria-label="Método de pago" placeholder="Método (opcional)" value={method} onChange={(e) => setMethod(e.target.value)} /></label>
                   {payment && (
                     <div style={{ flexBasis: "100%" }} aria-live="polite">
                       {Number(amount) > 0 && (

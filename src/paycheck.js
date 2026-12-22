@@ -72,26 +72,18 @@ function liquidAccountIds(state) {
   );
 }
 
-function sumNamedMonth(txns, name, yyyyMm) {
-  let total = 0;
-  for (const t of txns) {
-    if (!t?.name || t.name !== name || !t.date || t.amount == null) continue;
-    if (t.section === "transferencia" || t.transferGroupId != null) continue;
-    if (String(t.date).slice(0, 7) !== yyyyMm) continue;
-    total += Number(t.amount) || 0;
-  }
-  return total;
-}
-
 // Use the due dates from the finance engine, independent of the Próximos filter.
 // Never assume an unrecorded amount is zero without flagging the omission.
 function obligations(state) {
   const bills = [];
   const warnings = [];
+  const simultaneous=(state.planConfirmationConflicts||[]).filter(e=>e.pending).length;
+  if(simultaneous)warnings.push(`${simultaneous} confirmaciones simultáneas por revisar en Movimientos; ambos registros cuentan hasta decidir.`);
   const debts = new Set(state.debts.rows.map((d) => d.name));
   const fixed = new Map();
   const today = asDate(state.today);
   const txns = collectPlanTxns(state);
+  const liquidIds = liquidAccountIds(state);
 
   for (const d of state.debts.rows) {
     if (d.currentBalance != null && d.currentBalance <= 0) continue;
@@ -106,21 +98,16 @@ function obligations(state) {
       continue;
     }
     if (d.overdue && (d.overdueAmount == null || d.overdueAmount > 0)) {
-      const overdueAmt = d.overdueAmount == null ? d.minPayment : d.overdueAmount;
-      if (overdueAmt > 0) {
-        const atraso = d.monthsOverdue > 1
-          ? `${d.name} lleva ${d.monthsOverdue} meses atrasado`
-          : `${d.name} venció el ${d.cycleDue ? fechaCorta(d.cycleDue) : "ciclo actual"}`;
-        warnings.push(`${atraso}; inclúyelo en Gastos hasta cobrar`);
-        bills.push({
-          key: `debt-od:${d.id}`,
-          name: d.name,
-          date: state.today,
-          day: d.dueDay,
-          amount: cents(overdueAmt),
-          kind: "deuda",
-          once: true,
-        });
+      // The debt engine's overdueAmount is already net of recorded payments.
+      // Use gross contractual arrears for this slot, or explicit remaining
+      // override with only future payments eligible; never deduct past credit twice.
+      const manualRemainder=d.overdueOverride!=null;
+      const overdueAmt=manualRemainder?d.overdueOverride:d.minPayment*Math.max(1,d.monthsOverdue||1);
+      if(overdueAmt>0) {
+        const atraso=d.monthsOverdue>1?`${d.name} lleva ${d.monthsOverdue} meses atrasado`:`${d.name} venció el ${d.cycleDue?fechaCorta(d.cycleDue):"ciclo actual"}`;
+        bills.push({key:`debt-od:${d.id}`,name:d.name,date:d.cycleDue&&d.cycleDue<=state.today?d.cycleDue:state.today,
+          eventDate:state.today,day:d.dueDay,amount:cents(overdueAmt),kind:"deuda",once:true,overdueWarning:atraso,
+          creditAfter:manualRemainder?state.today:null});
       }
     }
     bills.push({
@@ -151,24 +138,12 @@ function obligations(state) {
 
     const cycle = cycleDueDate(today, line.dueDay);
     if (cycle && today > cycle) {
-      const yyyyMm = isoDate(cycle).slice(0, 7);
-      const paidCycle = sumNamedMonth(txns, line.name, yyyyMm);
-      const remaining = Math.max(0, Number(line.monthlyAmount) - paidCycle);
-      if (remaining > 0) {
-        warnings.push(
-          `${line.name} venció el ${fechaCorta(isoDate(cycle))}; inclúyelo en Gastos hasta cobrar`,
-        );
-        bills.push({
-          key: `fijo-od:${line.id || line.name}:${yyyyMm}`,
-          name: line.name,
-          date: state.today,
-          day: line.dueDay,
-          week: line.week,
-          amount: cents(remaining),
-          kind: "fijo",
-          once: true,
-        });
-      }
+      const yyyyMm=isoDate(cycle).slice(0,7);
+      // Reserve the original gross fixed bill, then allocate named credits
+      // once across all slots so same-name and partial payments remain exclusive.
+      bills.push({key:`fijo-od:${line.id||line.name}:${yyyyMm}`,name:line.name,date:isoDate(cycle),
+        eventDate:state.today,day:line.dueDay,week:line.week,amount:cents(line.monthlyAmount),kind:"fijo",once:true,
+        overdueWarning:`${line.name} venció el ${fechaCorta(isoDate(cycle))}`});
     }
 
     if (!line.nextDue) {
@@ -196,7 +171,6 @@ function obligations(state) {
 
   bills.push(...fixed.values());
 
-  const liquidIds = liquidAccountIds(state);
   let futureLiquid = 0;
   let futureIncome = 0;
   for (const t of txns) {
@@ -205,12 +179,13 @@ function obligations(state) {
     if (t.section === "ingreso") futureIncome += 1;
   }
   if (futureLiquid) {
-    warnings.push("Hay movimientos futuros en banco/efectivo; el efectivo sugerido es a hoy");
+    warnings.push("Hay movimientos futuros en banco/efectivo; el efectivo sugerido es a hoy y las salidas registradas se reservan en sus fechas.");
   }
   if (futureIncome) {
-    warnings.push("Hay ingresos futuros en el libro; no los vuelvas a sumar en el cheque neto si ya están registrados");
+    warnings.push("Hay ingresos futuros en el libro; se usa el cheque neto indicado en el escenario, sin contar esos ingresos otra vez.");
   }
 
+  for(const account of state.accounts.rows||[])if(liquidIds.has(account.id)&&account.openingBalance==null)warnings.push(`${account.name}: falta saldo inicial; confirma el efectivo disponible a hoy`);
   return { bills, warnings, txns, liquidIds };
 }
 
@@ -228,6 +203,7 @@ function expandBillSlots(bills) {
         cents: bill.amount,
         kind: bill.kind || "fijo",
         once: true,
+        eventDate:bill.eventDate,overdueWarning:bill.overdueWarning,creditAfter:bill.creditAfter,
       });
       continue;
     }
@@ -277,8 +253,11 @@ export function planPaycheck(state, input) {
   }
 
   const slots = expandBillSlots(bills);
+  const credited=new Map();
   const paidMap = allocateNamedPayments(slots, txns, {
     liquidIds,
+    acceptPayment:(txn,slot)=>FLOW_OUT.has(txn.section)&&(!slot.creditAfter||txn.date>slot.creditAfter),
+    onApplied(txn,slot){if(!credited.has(slot.key))credited.set(slot.key,[]);credited.get(slot.key).push(txn);},
     onSkippedNoAccount(skipped) {
       const names = [...new Set(skipped.map((t) => t.name).filter(Boolean))];
       for (const name of names) {
@@ -294,16 +273,59 @@ export function planPaycheck(state, input) {
 
   const overtime = Math.round((amounts.hours * amounts.hourlyNet) / 100);
   const events = new Map();
+  const creditedFuture=new Map();
+  const addOutflow=(date,name,amount)=>{
+    if(!(amount>0))return;
+    if(!events.has(date))events.set(date,[]);
+    events.get(date).push({name,amount});
+  };
   for (const slot of slots) {
     const paid = cents(paidMap.get(slot.key) || 0);
     const parts = slot.parts || [{ date: slot.date, amount: slot.amount }];
+    // Future matched payments fund the original obligation, but must not make
+    // cash look free before its earlier due date. Credit each part in the same
+    // chronological order as applyCredit; amounts beyond the bill remain at
+    // the actual recorded date.
+    const remainingParts=parts.map(part=>({...part,remaining:cents(part.amount)}));
+    for(const txn of credited.get(slot.key)||[]){
+      let left=cents(txn.amount);
+      for(const part of remainingParts){
+        const used=Math.min(left,part.remaining);
+        if(used<=0)continue;
+        part.remaining-=used;left-=used;
+        if(txn.date>state.today){
+          let reserve=slot.eventDate||part.date;
+          if(reserve<state.today)reserve=state.today;
+          if(txn.date<reserve)reserve=txn.date;
+          addOutflow(reserve,"Registrado · "+(txn.name||slot.name),used);
+          creditedFuture.set(txn.id,(creditedFuture.get(txn.id)||0)+used);
+        }
+      }
+    }
     for (const part of applyCredit(parts, dollars(paid))) {
-      const date = part.date < state.today ? state.today : part.date;
+      const date = slot.eventDate || (part.date < state.today ? state.today : part.date);
       if (!part.remaining) continue;
       if (!events.has(date)) events.set(date, []);
       events.get(date).push({ name: slot.name, amount: cents(part.remaining) });
+      if(slot.overdueWarning){const message=slot.overdueWarning+"; ya reservado, no lo repitas en Gastos hasta cobrar";if(!warnings.includes(message))warnings.push(message);}
     }
   }
+
+  // liquidCashToday removes future ledger effects to compute actual cash as
+  // of today. Reapply future *outflows* on their dates. Matching payments have
+  // already reduced obligation slots above, so they are represented once.
+  // Income is not replayed: the user's recurring net paycheck is authoritative.
+  const futureTransfers=new Map();
+  for(const t of txns){
+    if(!t.date||t.date<=state.today||t.amount==null||!liquidIds.has(t.accountId))continue;
+    if(t.section==="transferencia"||t.transferGroupId!=null){
+      const key=`${t.transferGroupId??t.id}|${t.date}`;
+      const old=futureTransfers.get(key)||{date:t.date,amount:0};
+      old.amount+=t.transferLeg==="out"?cents(t.amount):t.transferLeg==="in"?-cents(t.amount):0;
+      futureTransfers.set(key,old);
+    }else if(FLOW_OUT.has(t.section))addOutflow(t.date,"Registrado · "+(t.name||"Salida"),Math.max(0,cents(t.amount)-(creditedFuture.get(t.id)||0)));
+  }
+  for(const transfer of futureTransfers.values())addOutflow(transfer.date,"Transferencia registrada",transfer.amount);
 
   let balance = cash - essentials - extra;
   let lowest = balance;

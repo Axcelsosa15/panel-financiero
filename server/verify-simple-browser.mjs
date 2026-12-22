@@ -96,7 +96,7 @@ try {
   assert.equal(await p.locator(".s-v3-paycheck").count(), 0);
   const beforeLayout = await p.evaluate(k => localStorage.getItem(k), key);
   await p.goto(base + "/herramientas/ajustes");
-  const picker = p.getByRole("group", { name:"Versión del diseño" });
+  const picker = p.getByRole("group", { name:"Diseño del modo diario" });
   await picker.getByRole("button", { name:"V3 compacta", exact:true }).click();
   await p.locator(".simple.s-v3-compact").waitFor();
   await p.reload();

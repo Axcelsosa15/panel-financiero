@@ -1,5 +1,6 @@
 /** Build Spanish command-palette items from nav + active month context. */
-import { buildDataIndex, buildSearchIndex, DATA_GROUPS, normaliza, PALABRAS, searchData } from "./simple/buscador.js";
+import { immersiveHref,IMMERSIVE_PURCHASE } from "./master/immersiveRoutes.js";
+import { buildDataIndex, buildSearchIndex, DATA_GROUPS, normaliza, PALABRAS, searchData, orderedDataGroups } from "./simple/buscador.js";
 import { lienzo as lienzoPorId } from "./lienzos.js";
 import { FLAT_LINKS } from "./navGroups.js";
 import { buildDataLinks } from "./dataLinks.js";
@@ -27,6 +28,7 @@ export function goHash(href) {
 export function buildCommandItems({
   state,
   route = "/",
+  immersive = false,
   onOpenQuickAdd,
   onToggleDensity,
   onToggleShell,
@@ -36,6 +38,7 @@ export function buildCommandItems({
   sideCollapsed = false,
 } = {}) {
   const items = [];
+  const destination=href=>immersive?immersiveHref(href):href;
 
   for (const [href, label] of FLAT_LINKS) {
     const keywords = [label, href];
@@ -68,7 +71,7 @@ export function buildCommandItems({
       label,
       hint: href.slice(1),
       keywords,
-      run: () => goHash(`#${href}`),
+      run: () => goHash(destination(`#${href}`)),
     });
   }
 
@@ -85,10 +88,11 @@ export function buildCommandItems({
       label: entry.label,
       hint: entry.where,
       keywords: [entry.label, entry.where, ...(PALABRAS[entry.id] || [])],
-      run: () => goHash(`#${entry.path}`),
+      run: () => goHash(destination(`#${entry.path}`)),
     });
   }
 
+  if(immersive)items.push({id:"immersive:purchase",group:"Ir a",label:"Simular compra",hint:"Escenario del cheque",keywords:["compra","simular","gasto","precio","cheque"],run:()=>goHash("#"+IMMERSIVE_PURCHASE)});
   const month = state?.activeMonth;
   const today = state?.today;
   if (month?.id && today) {
@@ -135,7 +139,7 @@ export function buildCommandItems({
       label: link.label,
       hint: link.hint || "Salto",
       keywords: [link.label, link.hint, "conexion", "conexión", "salto"].filter(Boolean),
-      run: () => goHash(link.href),
+      run: () => goHash(destination(link.href)),
     });
   }
 
@@ -202,15 +206,16 @@ export function filterCommandItems(items, query) {
 const DATA_GROUP_LABEL = Object.fromEntries(DATA_GROUPS.map((group) => [group.kind, group.label]));
 
 /** Un dato del índice, listo para la paleta: al ejecutarlo abre el registro. */
-export function dataCommandItem(entry) {
+export function dataCommandItem(entry,immersive=false) {
+  const href=immersive?immersiveHref(`#${entry.classic}`):`#${entry.classic}`;
   const hint = [entry.amountText, entry.dateText, entry.where].filter(Boolean).join(" · ");
   return {
     id: `dato:${entry.kind}:${entry.recordId}`,
     group: DATA_GROUP_LABEL[entry.kind] || "Datos",
     label: entry.label,
     hint,
-    href: `#${entry.classic}`,
-    run: () => goHash(`#${entry.classic}`),
+    href,
+    run: () => goHash(href),
   };
 }
 
@@ -219,13 +224,13 @@ export function dataCommandItem(entry) {
  * Las pantallas van primero para que Enter siga abriendo la página que coincide.
  * Vacío deja la lista de siempre: no vuelca todos los movimientos.
  */
-export function commandResults(items, state, query) {
+export function commandResults(items, state, query, index = null, immersive=false) {
   const pages = filterCommandItems(items, query);
   if (!normaliza(query)) return pages;
-  const data = searchData(buildDataIndex(state), query, Number.POSITIVE_INFINITY);
+  const data = searchData(index??buildDataIndex(state), query, Number.POSITIVE_INFINITY);
   const grouped = [];
-  for (const group of DATA_GROUPS) {
-    grouped.push(...data.filter((entry) => entry.kind === group.kind).slice(0, 6).map(dataCommandItem));
+  for (const group of orderedDataGroups(data,query)) {
+    grouped.push(...data.filter((entry) => entry.kind === group.kind).slice(0, 6).map(entry=>dataCommandItem(entry,immersive)));
   }
   return [...pages, ...grouped];
 }

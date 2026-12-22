@@ -12,6 +12,7 @@
  * contra `server/golden-nav.js`, que son las tablas congeladas de antes de la
  * inversión, así que un error en el registro se ve en la prueba.
  */
+import {immersiveRoute} from "./master/immersiveRoutes.js";
 import { derivarNavGroups } from "./lienzos.js";
 
 export const NAV_GROUPS = derivarNavGroups();
@@ -19,12 +20,14 @@ export const NAV_GROUPS = derivarNavGroups();
 export const FLAT_LINKS = NAV_GROUPS.flatMap((group) => group.links);
 
 export function linkIsActive(href, route) {
+  const immersed=immersiveRoute(route);if(immersed)return href===immersed.parent;
   if (href === "/panorama") return route === "/panorama";
   if (href === "/mes") return route === "/mes" || route.startsWith("/mes/");
   return route === href || route.startsWith(`${href}/`);
 }
 
 export function activeNavLabel(route) {
+  const immersed=immersiveRoute(route);if(immersed)return immersed.label;
   if (/^\/mes\/\d+\/semana\//.test(route)) return "Semana";
   if (/^\/mes\/\d+\/dia\//.test(route)) return "Día";
   const match = FLAT_LINKS.find(([href]) => linkIsActive(href, route));

@@ -94,5 +94,7 @@ export async function buildWorkbook(state) {
   ]));
 
   const buffer = await workbook.xlsx.writeBuffer();
-  return Buffer.from(buffer);
+  // Pages and the isolated offline preview have no Node Buffer global.
+  // ExcelJS already returns binary data consumable by a browser Blob.
+  return typeof Buffer === "undefined" ? buffer : Buffer.from(buffer);
 }

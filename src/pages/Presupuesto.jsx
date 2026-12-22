@@ -1,3 +1,6 @@
+import {useSubmitLock} from "../useSubmitLock.js";
+import {useDraftGuard} from "../draftGuard.js";
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import { PlanButton } from "../PaymentPlan";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { useEffect, useState } from "react";
@@ -27,7 +30,8 @@ function weekFromRoute(route) {
   return week == null ? "mes" : String(week);
 }
 
-export default function Presupuesto({ state, save, route }) {
+export default function Presupuesto({ state, save, route, inFrame = false }) {
+  const path = inFrame ? "/plan/presupuesto/completo" : "/presupuesto";
   const [weekFilter, setWeekFilter] = useState(() => weekFromRoute(route));
   useEffect(() => {
     setWeekFilter(weekFromRoute(route));
@@ -35,7 +39,7 @@ export default function Presupuesto({ state, save, route }) {
 
   function selectWeek(next) {
     setWeekFilter(next);
-    window.location.hash = next === "mes" ? "#/presupuesto" : `#/presupuesto/${next}`;
+    window.location.hash = next === "mes" ? `#${path}` : `#${path}/${next}`;
   }
 
   const active = state.activeMonth;
@@ -68,6 +72,7 @@ export default function Presupuesto({ state, save, route }) {
         </div>
         <p className="sub tower-brief">{active?.label || "—"}</p>
       </header>
+      <WorkflowBar />
 
       <nav className="month-row ledger-week-nav" aria-label="Semanas del presupuesto">
         <button
@@ -131,7 +136,7 @@ export default function Presupuesto({ state, save, route }) {
           <div className="ops-value ops-value-sm">{worst ? worst.name : "Nada"}</div>
           <div className="ops-meta">
             {worst
-              ? <>{money(worst.over)} sobre el plan en <a href={`#budget-${worst.group}`}>{GROUP_TITLES[worst.group]}</a></>
+              ? <>{money(worst.over)} sobre el plan en <a href={`#${path}${selectedWeek == null ? "" : "/"+selectedWeek}#budget-${worst.group}`}>{GROUP_TITLES[worst.group]}</a></>
               : "Ninguna línea de gasto pasa su plan"}
           </div>
         </article>
@@ -182,6 +187,8 @@ export default function Presupuesto({ state, save, route }) {
 
 function Lines({ group, lines, week, state, save }) {
   const [name, setName] = useState("");
+  const createLock=useSubmitLock();
+  useDraftGuard(Boolean(name.trim()||createLock.busy));
   const names = group === "deuda"
     ? state.debts.rows.map((debt) => debt.name)
     : state.categories.filter((category) => category.group === group).map((category) => category.name);
@@ -214,7 +221,7 @@ function Lines({ group, lines, week, state, save }) {
                 <td className="budget-name" data-label="Categoría">
                   <Edit
                     label="Categoría"
-                    list={`budget-${group}`}
+                    list={`budget-options-${group}`}
                     value={line.name}
                     onSave={async (value) => {
                       const next = String(value || "").trim();
@@ -280,26 +287,27 @@ function Lines({ group, lines, week, state, save }) {
         event.preventDefault();
         const next = name.trim();
         if (!next) return;
+        createLock.run(async()=>{try{
         const dup = findDuplicateBudgetLine(allBudgetLines(state), { name: next, group, week });
         let allowDuplicate = false;
         if (dup) {
           if (!window.confirm(`Ya existe «${next}» en este periodo. ¿Crear de todos modos?`)) return;
           allowDuplicate = true;
         }
-        setName("");
-        save(() => api.createBudget({ group, name: next, week, allowDuplicate }));
+        await save(()=>api.createBudget({group,name:next,week,allowDuplicate}));setName("");
+        }catch{/* Keep name for retry. */}});
       }}>
         <input
           className="edit grow"
-          list={`budget-${group}`}
-          aria-label={`Nueva línea de ${group}`}
+          list={`budget-options-${group}`}
+          disabled={createLock.busy} aria-label={`Nueva línea de ${group}`}
           placeholder={week == null ? "Agregar al mes" : `Agregar a semana ${week}`}
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <button type="submit" disabled={!name.trim()} aria-label={`Agregar a ${groupTitle}`}>Agregar</button>
+        <button type="submit" disabled={createLock.busy||!name.trim()} aria-label={`Agregar a ${groupTitle}`}>Agregar</button>
       </form>
-      <datalist id={`budget-${group}`}>{names.map((item) => <option key={item} value={item} />)}</datalist>
+      <datalist id={`budget-options-${group}`}>{names.map((item) => <option key={item} value={item} />)}</datalist>
     </>
   );
 }

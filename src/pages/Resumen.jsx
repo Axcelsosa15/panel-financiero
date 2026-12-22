@@ -1,3 +1,6 @@
+import PatrimonialOverview from "../master/PatrimonialOverview.jsx";
+import {patrimonialSummary} from "../master/patrimonialSummary.js";
+import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import { Review } from "../Review";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
@@ -23,7 +26,6 @@ function roomTone(level) {
 
 function buildRooms(state) {
   const dash = state.dashboard;
-  const balance = state.balance || {};
   const debts = state.debts || {};
   const upcoming = state.upcoming || {};
   const monthId = state.activeMonth?.id;
@@ -45,13 +47,17 @@ function buildRooms(state) {
   const incomplete = debts.incomplete || 0;
   const collections = debts.collections?.count || 0;
   let patrimonioLevel = "ok";
-  let patrimonioStatus = `Neto ${moneyWhole(balance.netWorth ?? 0)}`;
+  const quality=patrimonialSummary(state);
+  let patrimonioStatus = quality.net==null?"Sin patrimonio registrado":`Neto registrado ${moneyWhole(quality.net)}`;
   if (collections > 0) {
     patrimonioLevel = "warn";
     patrimonioStatus = `${cuenta(collections, "deuda", "deudas")} en colección`;
   } else if (incomplete > 0) {
     patrimonioLevel = "caution";
     patrimonioStatus = `${cuenta(incomplete, "deuda", "deudas")} con datos incompletos`;
+  } else if (quality.net==null || quality.warnings.length) {
+    patrimonioLevel = "caution";
+    if(quality.net!=null)patrimonioStatus = `Neto provisional ${moneyWhole(quality.net)}`;
   }
 
   const count7 = upcoming.count7 || 0;
@@ -189,6 +195,7 @@ const SIGNAL_HREF_LABEL = {
 };
 
 export default function Resumen({ state, save }) {
+  const {powerhouse}=useMaster();
   const label = state.activeMonth?.label || "sin mes";
   const rooms = buildRooms(state);
   const kpis = panoramaKpis(state);
@@ -203,20 +210,7 @@ export default function Resumen({ state, save }) {
     && savingsRows.length === 0
     && debts.length === 0;
 
-  return (
-    <main className="tower resumen-tower resumen-hub">
-      <header className="tower-head">
-        <div>
-          <h1>Panorama</h1>
-          <p className="sub tower-brief">Mes {label} · {state.today.split("-").reverse().join("/")}</p>
-        </div>
-        <div className="panorama-header-actions">
-          <a className="workspace-button" href="#/etapas">Plan financiero</a>
-          <a className="workspace-button is-primary" href="#/cheque">Planificar cheque</a>
-        </div>
-      </header>
-
-      <div className="month-row">
+  const monthSelector=(<div className="month-row">
         <strong>Mes a ver:</strong>
         <select
           className="edit month-select"
@@ -229,7 +223,24 @@ export default function Resumen({ state, save }) {
             <option key={month.id} value={month.label}>{month.label}</option>
           ))}
         </select>
-      </div>
+      </div>);
+
+  return (
+    <main className="tower resumen-tower resumen-hub">
+      <header className="tower-head">
+        <div>
+          <h1>Panorama</h1>
+          <p className="sub tower-brief">Mes {label} · {state.today.split("-").reverse().join("/")}</p>
+        </div>
+        {!powerhouse?<div className="panorama-header-actions">
+          <a className="workspace-button" href="#/etapas">Plan financiero</a>
+          <a className="workspace-button is-primary" href="#/cheque">Planificar cheque</a>
+        </div>:monthSelector}
+      </header>
+      {powerhouse&&!bare?<PatrimonialOverview state={state}/>:null}
+      <WorkflowBar />
+
+      {!powerhouse?monthSelector:null}
 
       {bare ? (
         <EmptyState

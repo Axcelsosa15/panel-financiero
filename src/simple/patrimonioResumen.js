@@ -11,6 +11,7 @@
  * las demás se siguen pintando. Lo prueba `server/verify-resumen-metas.js`.
  */
 import { finite } from "./metasResumen.js";
+import {patrimonialSummary} from "../master/patrimonialSummary.js";
 
 /** Rutas del marco que abre cada tarjeta. Una sola fuente para la vista y sus pruebas. */
 export const PATRIMONIO_LINKS = Object.freeze({
@@ -27,17 +28,22 @@ export const PATRIMONIO_LINKS = Object.freeze({
  */
 export function resumenPatrimonio(state) {
   const b = state && typeof state === "object" && state.balance && typeof state.balance === "object" ? state.balance : {};
-  const liquid = finite(b.liquid);
-  const investments = finite(b.investments);
-  const savings = finite(b.savings);
-  const debts = finite(b.debts);
-  const net = finite(b.netWorth);
+  // Full state exposes data presence; compatibility with historical callers
+  // supplying only the computed balance remains unchanged.
+  const hasDetail = [state?.accounts?.rows,state?.debts?.rows,state?.investments?.rows,state?.savings?.rows].every(Array.isArray);
+  const quality = hasDetail ? patrimonialSummary(state) : null;
+  const liquid = finite(quality ? quality.liquid : b.liquid);
+  const investments = finite(quality ? quality.investments : b.investments);
+  const savings = finite(quality ? quality.savings : b.savings);
+  const debts = finite(quality ? quality.debt : b.debts);
+  const net = finite(quality ? quality.net : b.netWorth);
+  const provisional = !!quality?.warnings.length;
   const capital = investments == null && savings == null ? null : (investments ?? 0) + (savings ?? 0);
   const fondeo = finite(b.propNet);
   return [
-    { id: "neto", label: "Patrimonio neto", value: net, note: "Lo que tienes menos lo que debes", link: PATRIMONIO_LINKS.balance, linkLabel: "Ver Balance", warn: net != null && net < 0 },
+    { id: "neto", label: "Patrimonio neto", value: net, note: net==null?"Sin datos suficientes":provisional?"Provisional · revisa el Balance":"Activos registrados menos pasivos registrados", link: PATRIMONIO_LINKS.balance, linkLabel: "Ver Balance", warn: provisional || (net != null && net < 0) },
     { id: "efectivo", label: "Efectivo en cuentas", value: liquid, note: "Cuenta por cuenta, abajo", link: null, linkLabel: null, warn: false },
-    { id: "capital", label: "Inversiones y ahorro", value: capital, note: "Metas de inversión incluidas", link: PATRIMONIO_LINKS.capital, linkLabel: "Ver Capital", warn: false },
+    { id: "capital", label: "Inversiones y ahorro", value: capital, note: "Valor registrado; metas en Capital", link: PATRIMONIO_LINKS.capital, linkLabel: "Ver Capital", warn: false },
     { id: "deudas", label: "Deudas", value: debts == null ? null : Math.max(0, debts), note: "Ya restadas del neto", link: PATRIMONIO_LINKS.pasivos, linkLabel: "Ver Pasivos", warn: false },
     { id: "fondeo", label: "Fondeo (neto)", value: fondeo, note: "Pagos recibidos menos lo gastado; no entra en el neto", link: PATRIMONIO_LINKS.fondeo, linkLabel: "Ver Fondeo", warn: fondeo != null && fondeo < 0 },
   ];

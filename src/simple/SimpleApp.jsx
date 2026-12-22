@@ -1,3 +1,4 @@
+import {useMaster,MasterPickers,tabOrder} from "../master/Master.jsx";
 import { useEffect, useRef, useState } from "react";
 import LoadingSkeleton from "../LoadingSkeleton";
 import NavIcon from "../NavIcon";
@@ -81,12 +82,12 @@ export default function SimpleApp({
   day = null,
 }) {
   const current = simpleRoute(route);
+  const master=useMaster();
   const sync = useSyncStatus();
   const syncText = syncLabel(sync);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetDirection, setSheetDirection] = useState("variable");
-  const [layoutV3, setLayoutV3] = useState(() => { try { return localStorage.getItem("panel-financiero-layout-version") === "v3"; } catch { return false; } });
-  function selectLayout(version) { const next = version === "v3"; setLayoutV3(next); try { localStorage.setItem("panel-financiero-layout-version", next ? "v3" : "actual"); } catch { /* Sin almacenamiento: la preferencia dura solo esta visita. */ } }
+  const layoutV3=master.daily;
   const [compact, setCompact] = useState(() => { try { return localStorage.getItem("panel-financiero-simple-density") !== "original"; } catch { return true; } });
   function toggleDensity() {
     setCompact(value => { const next = !value; try { localStorage.setItem("panel-financiero-simple-density", next ? "compact" : "original"); } catch { /* Sin almacenamiento: la preferencia dura solo esta visita. */ } return next; });
@@ -238,11 +239,11 @@ export default function SimpleApp({
   else if (Page) body = <Page tab={current.tab.id} state={state} save={save} onQuickAdd={openQuick} layoutV3={layoutV3} />;
 
   return (
-    <div className={`simple${layoutV3 ? ` s-v3-layout ${compact ? "s-v3-compact" : "s-v3-original"}` : ""}`} ref={frameRef} onClick={keepInFrame}>
+    <div className={`simple${layoutV3 ? ` s-v3-layout pf-master-design ${compact ? "s-v3-compact" : "s-v3-original"}` : ""}`} ref={frameRef} onClick={keepInFrame}>
       <header className="s-top">
         <div className="s-top-inner">
           <a className="s-logo" href={hrefOf("/hoy")} aria-label="Inicio: Hoy">P.</a>
-          {layoutV3 ? <span className="s-v3-brand-copy" aria-hidden="true"><strong>Tu dinero, en orden</strong><small>Flujo personal · Vista semanal</small></span> : null}
+          {layoutV3 ? <span className="s-v3-brand-copy" aria-hidden="true"><strong>Modo diario</strong><small>Control financiero semanal</small></span> : null}
           <nav className="s-flows s-flows-top" aria-label="Flujos">
             {layoutV3 ? <><div className="s-v3-rail-brand" aria-hidden="true"><span className="s-v3-mark">P.</span><div><strong>P. Finance</strong><small>Control semanal</small></div></div>
             <span className="s-v3-rail-caption" aria-hidden="true">Panel</span></> : null}
@@ -279,7 +280,7 @@ export default function SimpleApp({
           </div>
           {flow ? (
             <nav className="s-seg s-subtabs" aria-label={`Pestañas de ${flow.label}`} ref={tabsRef}>
-              {flow.tabs.map((tab) => (
+              {(layoutV3?flow.tabs.slice().sort((a,b)=>(tabOrder[flow.id]?.indexOf(a.id)??0)-(tabOrder[flow.id]?.indexOf(b.id)??0)):flow.tabs).map((tab) => (
                 <a
                   key={tab.id}
                   href={hrefOf(tab.path)}
@@ -336,16 +337,8 @@ export default function SimpleApp({
           </p>
         ) : null}
 
-        {current?.tab?.id === "ajustes" ? (
-          <section className="s-card s-layout-picker" aria-labelledby="s-layout-picker-title">
-            <div><p className="s-eyebrow">Apariencia</p><h2 id="s-layout-picker-title">Versión del diseño</h2></div>
-            <div className="s-seg" role="group" aria-label="Versión del diseño">
-              <button type="button" aria-pressed={!layoutV3} className={!layoutV3?"is-on":""} onClick={()=>selectLayout("actual")}>Actual</button>
-              <button type="button" aria-pressed={layoutV3} className={layoutV3?"is-on":""} onClick={()=>selectLayout("v3")}>V3 compacta</button>
-            </div>
-            <p className="s-hint">El diseño es una preferencia de este dispositivo. Tus datos, funciones y rutas siguen siendo los mismos. Puedes volver al diseño Actual en cualquier momento.</p>
-          </section>
-        ) : null}
+        {layoutV3&&current?.tab?.id==="resumen"&&state&&!state.accounts?.rows?.length&&!state.debts?.rows?.length&&!(state.ledger||[]).some(m=>m.transactions?.length)?<section className="s-card pf-first-use"><div><p className="s-eyebrow">Primer uso · opcional</p><h2>Prepara tu primera semana</h2><p className="s-muted">Empieza con tus saldos y obligaciones. El margen se calculará cuando tengas datos.</p></div><nav aria-label="Primeros pasos"><a href="#/patrimonio"><b>01</b>Agregar cuenta</a><a href="#/plan/presupuesto"><b>02</b>Configurar límites</a><a href="#/plan/cheque"><b>03</b>Planificar cheque</a><a href="#/hoy/anotar"><b>04</b>Anotar primer movimiento</a></nav><a className="s-link" href="#/herramientas/guia#importar">O importar un respaldo de ejemplo →</a></section>:null}
+        {current?.tab?.id==="ajustes"?<MasterPickers simple/>:null}
         {state || onMas ? (
           <div className={`s-view is-${motion.current.dir}`} key={pageKey}>
             {body}

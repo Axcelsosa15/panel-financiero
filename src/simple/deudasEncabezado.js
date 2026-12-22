@@ -18,6 +18,7 @@
  * Solo lee. Nunca lanza: con basura da cifras en 0 y la fecha en null.
  */
 import { asDate, simulate } from "../../server/finance.js";
+import {simulationDataQuality} from "../simuladorScenarios.js";
 
 export const ESTRATEGIAS = ["Avalancha", "Bola de nieve", "Híbrida"];
 
@@ -46,7 +47,8 @@ export function encabezadoDeudas(state) {
   const extra = Math.max(0, num(state?.settings?.extraPayment));
   const total = activas.reduce((s, d) => s + cents(d.currentBalance), 0) / 100;
   const minimo = activas.reduce((s, d) => s + Math.max(0, cents(d.minPayment)), 0) / 100;
-  const base = { vacio: !activas.length, total, minimo, estrategia, extra, count: activas.length, libre: null, meses: null, faltan: [], opciones: [] };
+  const dataQuality=simulationDataQuality(state);
+  const base = { saldosDesconocidos:dataQuality.unknownBalance, provisional:dataQuality.provisional, vacio: !activas.length, total, minimo, estrategia, extra, count: activas.length, libre: null, meses: null, faltan: [], opciones: [] };
   if (!activas.length) return base;
 
   const faltan = activas
@@ -65,7 +67,7 @@ export function encabezadoDeudas(state) {
         elegida: strategy === estrategia,
         meses: sim.months ?? null,
         libre: sim.months ? sim.freeLabel : null,
-        interes: Number.isFinite(sim.interest) ? Math.round(sim.interest * 100) / 100 : null,
+        interes: sim.months!=null && Number.isFinite(sim.interest) ? Math.round(sim.interest * 100) / 100 : null,
       };
     });
     const elegida = opciones.find((o) => o.elegida);
