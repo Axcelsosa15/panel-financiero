@@ -37,7 +37,7 @@ export const NIVELES = Object.freeze(["ok", "caution", "warn"]);
 export const SENAL_LINKS = Object.freeze({
   pasivos: "/plan/pasivos",
   proximos: "/metas",
-  etapas: "/herramientas/etapas",
+  etapas: "/metas/etapas",
   fondeo: "/patrimonio/fondeo",
   balance: "/patrimonio/balance",
   capital: "/patrimonio/capital",

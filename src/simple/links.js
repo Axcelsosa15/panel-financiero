@@ -5,7 +5,7 @@
  * ("#/deudas", "#/mes/12"). Aquí se traducen a la pestaña nueva que muestra
  * la misma página ("#/plan/pasivos", "#/plan/mes/12"), para no salir del
  * diseño nuevo. Las herramientas (Panorama, Simulador, Etapas, Ajustes…)
- * también tienen pestaña ("#/herramientas/simulador"), así que ya no hay
+ * también tienen pestaña ("#/plan/simulador"), así que ya no hay
  * ningún salto al panel completo salvo el del pie, que es deliberado.
  */
 import { buildDataLinks } from "../dataLinks.js";
@@ -16,7 +16,7 @@ export function toSimplePath(legacyPath) {
   const path = (legacyPath || "").replace(/\/+$/, "") || "/";
   const targets = [
     ...FULL_VIEWS.map((view) => ({ legacy: view.legacy, path: view.path })),
-    // Una segunda entrada (alias) no se elige: "/simulador" va a Herramientas.
+    // Una segunda entrada (alias) no se elige: se usa la ruta principal.
     ...FLOWS.flatMap((flow) => flow.tabs.filter((tab) => tab.legacy && !tab.alias).map((tab) => ({ legacy: tab.legacy, path: tab.path }))),
   ];
   for (const target of targets) {
@@ -88,7 +88,7 @@ function nativeLinks(page, state) {
     "hoy/patrones": [
       { id: "cierre", href: "#/hoy/cierre", label: "Cierre del día", hint: "De aquí salen los patrones" },
       { id: "retos", href: "#/hoy/retos", label: "Retos", hint: "Convierte un patrón en reto" },
-      { id: "panorama", href: "#/herramientas", label: "Panorama", hint: "Todo junto" },
+      { id: "panorama", href: "#/patrimonio/panorama", label: "Panorama", hint: "Todo junto" },
       { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto" },
     ],
     "hoy/retos": [
@@ -126,11 +126,11 @@ function nativeLinks(page, state) {
     ],
     "herramientas/guia": [
       { id: "ajustes", href: "#/herramientas/ajustes", label: "Ajustes", hint: "Respaldo y conexiones" },
-      { id: "etapas", href: "#/herramientas/etapas", label: "Etapas", hint: "Plan financiero" },
-      { id: "panorama", href: "#/herramientas", label: "Panorama", hint: "Todo junto" },
+      { id: "etapas", href: "#/metas/etapas", label: "Etapas", hint: "Plan financiero" },
+      { id: "panorama", href: "#/patrimonio/panorama", label: "Panorama", hint: "Todo junto" },
     ],
     "metas/resumen-metas": [
-      { id: "etapas", href: "#/herramientas/etapas", label: "Etapas", hint: "Plan financiero" },
+      { id: "etapas", href: "#/metas/etapas", label: "Etapas", hint: "Plan financiero" },
       { id: "capital", href: "#/patrimonio/capital", label: "Capital", hint: "Metas de inversión" },
       { id: "cheque", href: "#/plan/cheque", label: "Cheque", hint: "Fondo de emergencia" },
       { id: "pasivos", href: "#/plan/pasivos", label: "Pasivos", hint: "Lo que debes" },

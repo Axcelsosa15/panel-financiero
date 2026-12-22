@@ -56,7 +56,7 @@ assert.equal(routeLabel("/mas"), "Más");
 assert.equal(routeLabel("/deudas"), null, "el panel completo no tiene chip");
 // El Simulador vive en dos flujos: el nombre dice desde cuál llegaste.
 assert.equal(routeLabel("/plan/simulador"), "Deudas · Simulador");
-assert.equal(routeLabel("/herramientas/simulador"), "Herramientas · Simulador");
+assert.equal(routeLabel("/herramientas/simulador"), "Deudas · Simulador");
 assert.equal(routeLabel("/metas/resumen"), "Metas · Resumen de metas");
 for (const flow of FLOWS) {
   for (const tab of flow.tabs) assert.ok(routeLabel(tab.path), `etiqueta para ${tab.path}`);

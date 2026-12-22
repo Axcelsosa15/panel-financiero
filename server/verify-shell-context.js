@@ -42,10 +42,10 @@ check("context groupTitle Presupuesto", ctx.groupTitle, "Presupuesto");
 
 // El nombre del grupo es el mismo flujo que en el diseño nuevo (cambio A, 19 dic).
 check("título Pasivos es Deudas", shellGroupTitle("/deudas"), "Deudas");
-check("título Panorama es Herramientas", shellGroupTitle("/panorama"), "Herramientas");
+check("título Panorama es Patrimonio", shellGroupTitle("/panorama"), "Patrimonio");
 check("título Próximos es Metas", shellGroupTitle("/proximos"), "Metas");
 check("título Anual es Metas", shellGroupTitle("/anual"), "Metas");
-check("título Etapas es Herramientas", shellGroupTitle("/etapas"), "Herramientas");
+check("título Etapas es Metas", shellGroupTitle("/etapas"), "Metas");
 check("título Mapa financiero es Patrimonio", shellGroupTitle("/mapa-financiero"), "Patrimonio");
 check("título Semana es Presupuesto", shellGroupTitle("/mes/3/semana/1"), "Presupuesto");
 check("título ruta desconocida", shellGroupTitle("/no-existe"), "Hoy");

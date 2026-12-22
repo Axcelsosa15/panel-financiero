@@ -98,7 +98,7 @@ export default function Rutina() {
         </ul>
         <p className="s-muted">
           Las herramientas (Panorama, simulador, etapas, categorías, ajustes y guía) están en{" "}
-          <a href={hrefOf("/herramientas")}>Herramientas</a> (en el teléfono, dentro de <a href={hrefOf("/mas")}>Más</a>)
+          <a href={hrefOf("/herramientas/ajustes")}>Herramientas</a> (en el teléfono, dentro de <a href={hrefOf("/mas")}>Más</a>)
           y se abren aquí mismo, con este diseño. El panel completo sigue igual, desde el enlace del pie. No se borró nada.
         </p>
       </section>

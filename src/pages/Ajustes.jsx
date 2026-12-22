@@ -1,6 +1,8 @@
 import Views from "../Views";
 import CycleLog from "../CycleLog";
 import UpdateCheck from "../UpdateCheck";
+import ResetHousehold from "./ResetHousehold";
+import { downloadHouseholdJson } from "../downloadBackup";
 import { useMemo, useState } from "react";
 import "./ajustes.css";
 import { buildAllDataLinkGroups } from "../dataLinks";
@@ -118,44 +120,30 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
         </div>
         {/* Dentro del marco la apariencia ya no se toca aquí: el pie de la
             cabecera no puede seguir prometiéndola. */}
-        <p className="sub tower-brief">{inFrame ? "Catálogo de Conexiones" : "Apariencia, vistas guardadas y atajos entre páginas"}</p>
+        <p className="sub tower-brief">Preferencias, datos y mantenimiento del panel</p>
       </header>
-      <p className="sub">
-        <a className="s-link" href="#/mas">Sincronizar móvil y computadora →</a>
-      </p>
-      <UpdateCheck/>
-      {inFrame ? null : <Views/>}
-      <CycleLog state={state} save={save}/>
-
-      <section className="ops-strip ops-strip-compact" aria-label="Estado de conexiones">
-        <article className="ops-cell">
-          <div className="ops-label">Páginas conectadas</div>
-          <div className="ops-value">{groups.length}</div>
-          <div className="ops-meta">Tienen atajos a otras páginas</div>
-        </article>
-        <article className="ops-cell">
-          <div className="ops-label">Atajos</div>
-          <div className="ops-value">{jumpCount}</div>
-          <div className="ops-meta">En la lista de abajo</div>
-        </article>
-        <article className="ops-cell">
-          <div className="ops-label">Mes activo</div>
-          <div className="ops-value ops-value-sm">{state.activeMonth?.label || "—"}</div>
-          <div className="ops-meta">Los atajos de semana abren este mes</div>
-        </article>
-        {inFrame ? null : (
-          <article className="ops-cell">
-            <div className="ops-label">Colores</div>
-            <div className="ops-value ops-value-sm">{basePalette.name}</div>
-            <div className="ops-meta">
-              {changedFields.length
-                ? `${changedFields.length === 1 ? "1 color cambiado" : `${changedFields.length} colores cambiados`} a mano`
-                : "Tal como viene la paleta"}
-              {contrastIssues.length ? ` · ${contrastIssues.length === 1 ? "1 par se lee mal" : `${contrastIssues.length} pares se leen mal`}` : ""}
-            </div>
-          </article>
-        )}
+      <nav className="ajustes-index" aria-label="Secciones de Ajustes">
+        {[["ajustes-datos", "Datos y respaldo"], ["ajustes-apariencia", "Apariencia"], ["conexiones", "Conexiones"], ["zona-de-riesgo", "Zona de riesgo"]].map(([id, label]) => (
+          <button key={id} type="button" className="ghost" onClick={() => document.getElementById(id)?.scrollIntoView({block: "start"})}>{label}</button>
+        ))}
+      </nav>
+      <section id="ajustes-datos" className="panel ajustes-data" aria-labelledby="ajustes-datos-heading">
+        <h2 id="ajustes-datos-heading">Datos y respaldo</h2>
+        <p className="hint">Gestiona tu cuenta, conserva una copia y consulta el historial de cambios.</p>
+        <div className="ajustes-data-actions">
+          <a className="button ghost s-link" href="#/mas">Sincronizar móvil y computadora →</a>
+          <button type="button" className="button ghost" onClick={() => downloadHouseholdJson().catch(error => alert(error.message || "No se pudo exportar"))}>Descargar respaldo JSON</button>
+          <a className="button ghost s-link" href={inFrame ? "#/herramientas/guia" : "#/ayuda"}>Importar o restaurar respaldo →</a>
+        </div>
+        <CycleLog state={state} save={save}/>
       </section>
+      <UpdateCheck/>
+      <div id="ajustes-apariencia" className="ajustes-section-title">
+        <h2>Apariencia y vistas</h2>
+        <p className="hint">Personaliza cómo se ve el panel sin modificar tus finanzas.</p>
+      </div>
+      {inFrame ? null : <Views/>}
+
 
       {inFrame ? (
         <section className="panel ajustes-fuera-del-marco" aria-labelledby="ajustes-fuera-heading">
@@ -340,6 +328,36 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
       )}
 
       <h2 id="conexiones">Conexiones</h2>
+      <section className="ops-strip ops-strip-compact" aria-label="Estado de conexiones">
+        <article className="ops-cell">
+          <div className="ops-label">Páginas conectadas</div>
+          <div className="ops-value">{groups.length}</div>
+          <div className="ops-meta">Tienen atajos a otras páginas</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Atajos</div>
+          <div className="ops-value">{jumpCount}</div>
+          <div className="ops-meta">En la lista de abajo</div>
+        </article>
+        <article className="ops-cell">
+          <div className="ops-label">Mes activo</div>
+          <div className="ops-value ops-value-sm">{state.activeMonth?.label || "—"}</div>
+          <div className="ops-meta">Los atajos de semana abren este mes</div>
+        </article>
+        {inFrame ? null : (
+          <article className="ops-cell">
+            <div className="ops-label">Colores</div>
+            <div className="ops-value ops-value-sm">{basePalette.name}</div>
+            <div className="ops-meta">
+              {changedFields.length
+                ? `${changedFields.length === 1 ? "1 color cambiado" : `${changedFields.length} colores cambiados`} a mano`
+                : "Tal como viene la paleta"}
+              {contrastIssues.length ? ` · ${contrastIssues.length === 1 ? "1 par se lee mal" : `${contrastIssues.length} pares se leen mal`}` : ""}
+            </div>
+          </article>
+        )}
+      </section>
+
       <p className="hint">
         Todos los atajos entre páginas. El panel lateral muestra solo los de la página donde estás;
         aquí está la lista completa. También puedes buscarlos con ⌘/Ctrl+K.
@@ -396,6 +414,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
           </section>
         ))}
       </div>
+      <ResetHousehold save={save}/>
     </main>
   );
 }
