@@ -1,7 +1,7 @@
 /**
  * Vidrio flotante en navegador real: apagado por defecto, sobrevive a la
  * recarga, no escribe el hogar, no se sale de la pantalla ni corta nombres
- * (320–1440 px, sobre Actual y V3), y con «Reducir transparencia» es sólido.
+ * (320–1440 px, en todas las apariencias), y con «Reducir transparencia» es sólido.
  */
 import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
@@ -19,15 +19,16 @@ const model = seedToModel(raw);
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 await mkdir("qa-screenshots", { recursive: true });
 
-async function open(width, layout, vidrio) {
+async function open(width, layout, vidrio, completo = "actual") {
   const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: "reduce" });
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
-  await page.addInitScript(({ key, model, layout, vidrio }) => {
+  await page.addInitScript(({ key, model, layout, vidrio, completo }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
     localStorage.setItem("panel-financiero-layout-version", layout);
+    localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily: layout, full: completo }));
     if (vidrio) localStorage.setItem("panel-financiero-vidrio", "on");
-  }, { key, model, layout, vidrio });
+  }, { key, model, layout, vidrio, completo });
   return { context, page };
 }
 const estilo = (page, selector) => page.locator(selector).evaluate((n) => {
@@ -103,6 +104,63 @@ try {
     }
   }
 
+  // Panel completo. Patrimonial solo existe donde Ajustes lo ofrece.
+  const ajustes = await open(390, "actual", false);
+  await ajustes.page.goto(`${base}/ajustes`);
+  const clasico = ajustes.page.getByRole("group", { name: "Vidrio flotante" });
+  await clasico.waitFor();
+  await clasico.getByRole("button", { name: "Encendido" }).click();
+  assert.equal(await ajustes.page.evaluate(() => document.documentElement.dataset.vidrio), "on", "el interruptor también está en el panel completo");
+  const hayPatrimonial = await ajustes.page.getByRole("button", { name: "Patrimonial", exact: true }).count() > 0;
+  await ajustes.page.goto(`${base}/hoy`);
+  await ajustes.page.locator(".s-flows-bottom").waitFor();
+  assert.equal((await estilo(ajustes.page, ".s-flows-bottom")).izquierda, 10, "un solo interruptor vale para el modo diario");
+  await ajustes.context.close();
+
+  for (const completo of hayPatrimonial ? ["actual", "patrimonial"] : ["actual"]) {
+    for (const width of [320, 360, 390, 768, 1440]) {
+      const label = `panel completo ${completo} ${width}px`;
+      const { context, page } = await open(width, "v3", true, completo);
+      const rutas = ["/panorama", "/mes", "/cuentas", "/ajustes"];
+      if (completo === "patrimonial") rutas.push("/inmersiva/hoy", "/inmersiva/hoy/anotar");
+      for (const route of rutas) {
+        await page.goto(`${base}${route}`);
+        await page.locator(".app-main main, .app-main .tower").first().waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), `${label} ${route}: no se sale`);
+        assert.match(await page.locator(".shell-top").evaluate((n) => getComputedStyle(n, "::before").backdropFilter), /blur/, `${label} ${route}: cabecera de vidrio`);
+        assert.equal((await estilo(page, ".shell-top")).fondo, "rgba(0, 0, 0, 0)", `${label} ${route}: nada opaco detrás del vidrio`);
+      }
+      if (width === 390 || width === 1440) {
+        await page.goto(`${base}${completo === "patrimonial" ? "/inmersiva/hoy" : "/panorama"}`);
+        await page.locator(".app-main .tower, .app-main main").first().waitFor();
+        await page.evaluate(() => scrollTo({ top: 230, behavior: "instant" }));
+        await page.screenshot({ path: `qa-screenshots/61-vidrio-completo-${completo}-${width}.png` });
+      }
+      // El menú «···» cuelga de la cabecera: tiene que verse entero.
+      await page.locator(".shell-menu-trigger").click();
+      const menu = await page.locator(".shell-menu-sheet").boundingBox();
+      assert.ok(menu.x >= 0 && menu.x + menu.width <= width + 1, `${label}: el menú ··· no se corta`);
+      await page.keyboard.press("Escape");
+      if (completo === "patrimonial" && width <= 700) {
+        assert.equal((await estilo(page, ".im-mobile-dock")).izquierda, width <= 360 ? 4 : 10, `${label}: la barra flota`);
+        const cortados = await page.locator(".im-mobile-dock > *").evaluateAll((ns) => ns.filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.textContent));
+        assert.deepEqual(cortados, [], `${label}: nombres completos`);
+        const tapado = await page.evaluate(() => {
+          scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+          return document.querySelector(".app-main").getBoundingClientRect().bottom > document.querySelector(".im-mobile-dock").getBoundingClientRect().top;
+        });
+        assert.equal(tapado, false, `${label}: la barra no tapa el final`);
+      }
+      if (width <= 700) {
+        await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+        await page.locator(".nav-toggle").first().click();
+        await page.locator(".side-panel.is-open").waitFor();
+        assert.match((await estilo(page, ".side-panel")).filtro, /blur/, `${label}: el menú es de vidrio`);
+      }
+      await context.close();
+    }
+  }
+
   // Accesibilidad: el sistema pide menos transparencia
   const solido = await open(390, "v3", true);
   const cdp = await solido.context.newCDPSession(solido.page);
@@ -112,7 +170,7 @@ try {
   const barra = await estilo(solido.page, ".s-flows-bottom");
   assert.equal(barra.filtro, "none", "Reducir transparencia quita el desenfoque");
   assert.equal(barra.fondo, "rgb(251, 252, 248)", "Reducir transparencia deja fondo sólido");
-  console.log("ok  vidrio flotante: interruptor, 6 anchos × 2 diseños, hojas y Reducir transparencia");
+  console.log(`ok  vidrio flotante: interruptor, modo diario (Actual, V3), panel completo (Actual${hayPatrimonial ? ", Patrimonial" : "; Patrimonial no está en esta rama"}) y Reducir transparencia`);
 } finally {
   await browser.close();
 }

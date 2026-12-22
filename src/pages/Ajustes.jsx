@@ -6,6 +6,7 @@ import TusDatos from "../TusDatos";
 import { useEffect, useMemo, useState } from "react";
 import "./ajustes.css";
 import { buildAllDataLinkGroups } from "../dataLinks";
+import VidrioAjuste from "../simple/VidrioAjuste.jsx";
 import {
   COLOR_PALETTES,
   DEFAULT_PALETTE_ID,
@@ -155,7 +156,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
         <h2>Apariencia y vistas</h2>
         <p className="hint">Personaliza cómo se ve el panel sin modificar tus finanzas.</p>
       </div>
-      {inFrame ? null : <Views/>}
+      {inFrame ? null : <><VidrioAjuste clasico/><Views/></>}
 
 
       {inFrame ? (
