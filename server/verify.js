@@ -3,17 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import { compute, monthsIfConstantPayment, roundHalfAway } from "./finance.js";
 import { openDb, loadModel } from "./db.js";
+import { makeCheck } from "./verify-check.js";
 
 const dbFile = path.join(os.tmpdir(), `panel-verify-${process.pid}.db`);
 fs.rmSync(dbFile, { force: true });
 process.env.DB_PATH = dbFile;
 
 const failures = [];
-function check(name, actual, expected) {
-  const ok = Object.is(actual, expected) || (typeof expected === "number" && typeof actual === "number" && Math.abs(actual - expected) < 1e-6);
-  if (!ok) failures.push(`${name}: expected ${expected}, got ${actual}`);
-  else console.log(`ok  ${name}`);
-}
+const check = makeCheck(failures);
 
 const db = openDb(dbFile);
 const model = loadModel(db);

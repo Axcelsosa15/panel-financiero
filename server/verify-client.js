@@ -7,13 +7,10 @@ import { compute } from "./finance.js";
 import { initialData } from "./initial.js";
 import seed from "./seed-data.json" with { type: "json" };
 import { migrateModel, nextDebtSourceRow, seedToModel } from "../src/clientStore.js";
+import { makeCheck } from "./verify-check.js";
 
 const failures = [];
-function check(name, actual, expected) {
-  const ok = Object.is(actual, expected) || (typeof expected === "number" && typeof actual === "number" && Math.abs(actual - expected) < 1e-6);
-  if (!ok) failures.push(`${name}: expected ${expected}, got ${actual}`);
-  else console.log(`ok  ${name}`);
-}
+const check = makeCheck(failures);
 
 const today = new Date(2026, 11, 16);
 

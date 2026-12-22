@@ -8,16 +8,13 @@ import path from "node:path";
 import { compute } from "./finance.js";
 import { openDb, loadModel, replaceModel } from "./db.js";
 import { normalizeImportModel } from "./importModel.js";
+import { makeCheck } from "./verify-check.js";
 
 const dbFile = path.join(os.tmpdir(), `panel-import-verify-${process.pid}.db`);
 fs.rmSync(dbFile, { force: true });
 
 const failures = [];
-function check(name, actual, expected) {
-  const ok = Object.is(actual, expected) || (typeof expected === "number" && typeof actual === "number" && Math.abs(actual - expected) < 1e-6);
-  if (!ok) failures.push(`${name}: expected ${expected}, got ${actual}`);
-  else console.log(`ok  ${name}`);
-}
+const check = makeCheck(failures);
 
 const today = new Date(2026, 11, 16);
 const db = openDb(dbFile);
