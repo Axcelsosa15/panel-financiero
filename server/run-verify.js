@@ -103,6 +103,7 @@ const SUITES = [
   "server/verify-ritmo-snapshot.js",
   "server/verify-ritmo-push.js",
   "server/verify-anual-mes.js",
+  "server/verify-proyeccion-anual.js",
   "server/verify-categorias-centavos.js",
   "server/verify-finance-centavos.js",
   "server/verify-layout-prefs.js",
