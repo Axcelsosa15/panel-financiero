@@ -10,7 +10,8 @@ import { seedToModel } from "../src/clientStore.js";
 
 /** filas: [índice de mes, sección, monto] */
 function anual(hoy, filas, ajustes = {}) {
-  const raw = initialData();
+  // Fecha fija: sin ella el plan empieza en el mes en que se corre la prueba.
+  const raw = initialData(new Date(2026, 11, 1));
   const planes = raw.months.filter((month) => month.kind === "plan");
   filas.forEach(([indice, section, amount], sortOrder) => {
     const month = planes[indice];
