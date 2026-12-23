@@ -1,6 +1,7 @@
 import { Component } from "react";
 import "./errorBoundary.css";
 import { errorSummary } from "./errorSummary.js";
+import { anotarError } from "./registroErrores.js";
 
 /**
  * Si una pantalla falla al pintarse, React desmonta todo y la app queda en
@@ -35,6 +36,7 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error("[panel] error al pintar la pantalla", error, info?.componentStack || "");
+    anotarError(error, "pantalla");
   }
 
   componentDidMount() {

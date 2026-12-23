@@ -14,6 +14,7 @@
 | 20261219034854 | panel_revisions_daily_retention | aplicada (repetición idempotente de la anterior) |
 | 20261220033000 | ritmo_snapshot_push | se aplica al unir el PR que la agrega (tablas de ritmo/push, aditiva) |
 | 20261222050000 | panel_data_issues_content_checks | se aplica al unir el PR que la agrega (solo cambia una vista de avisos; no toca datos) |
+| 20261223030000 | panel_errors | se aplica al unir el PR que la agrega (tabla nueva para fallos de la app, aditiva) |
 
 Para un proyecto nuevo, aplicar las migraciones en orden usando la herramienta oficial de migraciones de Supabase; no usar solo `schema.sql`, que conserva el bootstrap anterior para compatibilidad.
 
