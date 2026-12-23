@@ -50,6 +50,17 @@ export async function listPanelSnapshots(supabase, ownerId) {
 }
 
 /**
+ * One stored version of the household (the server keeps the last 20 and one per
+ * day for 30 days). Null when it is no longer there.
+ */
+export async function readPanelRevision(supabase, ownerId, revision) {
+  const { data, error } = await supabase.from("panel_revisions")
+    .select("model").eq("owner_id", ownerId).eq("revision", revision).maybeSingle();
+  if (error) throw error;
+  return data?.model ?? null;
+}
+
+/**
  * Deliberate restore only. A future UI must check for unsynced local edits,
  * obtain confirmation, then pull/apply the restored revision without merging
  * the old local model back over it. No automatic fallback to a direct write.

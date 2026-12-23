@@ -142,7 +142,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 | M5 | Tres formas de anotar con reglas distintas (mes que falta, fechas futuras). | Anotar, + Nuevo, Pagar | [Seguro] | **Arreglado** #160 |
 | M6 | Deshacer restauraba toda la foto y se llevaba lo anotado después. | `undoHistory` | [Seguro] | **Arreglado** #164 |
 | M7 | Cada formulario tenía su regla de montos (negativos, decimales, sin tope). | Formularios y almacén | [Seguro] | **Arreglado** #166 |
-| M8 | Si se pierde la «base» de sincronización (`base: null` cuando el almacenamiento se llena), la unión duplica filas editadas y revive las borradas. | `src/sync/cloud.js:138`, `src/sync/merge.js` | [Seguro] (prueba del 19 dic) | **Abierto** |
+| M8 | Si se pierde la «base» de sincronización (`base: null` cuando el almacenamiento se llena), la unión duplica filas editadas y revive las borradas. | `src/sync/cloud.js:138`, `src/sync/merge.js` | [Seguro] (prueba del 19 dic) | **PR abierto** #244: la base se recupera de `panel_revisions`; si ya no está, pregunta |
 | M9 | La nube (`validate_model`) solo revisa forma e ids: acepta montos en texto, fechas imposibles y meses huérfanos. | Migración `panel_backend_foundation` | [Seguro] | **Abierto** |
 | M10 | Cerrar el mismo día en dos aparatos deja dos cierres con la misma fecha. | Cierre, unión | [Seguro] (prueba) | **Arreglado** #173 |
 | M11 | Datos reales: 38 de 40 movimientos sin cuenta, 4 filas vacías en dic 2026, no existe noviembre 2026. | Supabase (datos de Axcel) | [Seguro] | **Abierto**: lo revisa Axcel, no es código |
