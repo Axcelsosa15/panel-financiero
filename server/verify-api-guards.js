@@ -11,6 +11,7 @@
  *  - El deshacer se agrupa por gesto vía la cabecera X-Undo-Group: quitar 12
  *    movimientos se deshace de una vez y devuelve los doce, no uno.
  */
+import "./relojFijo.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -73,7 +74,7 @@ function countTransferLegs() {
   }
 }
 
-const server = spawn(process.execPath, [path.join(root, "server", "index.js")], {
+const server = spawn(process.execPath, ["--import", new URL("./relojFijo.js", import.meta.url).href, path.join(root, "server", "index.js")], {
   env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT) },
   stdio: ["ignore", "pipe", "pipe"],
 });

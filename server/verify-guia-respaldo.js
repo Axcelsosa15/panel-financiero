@@ -11,6 +11,7 @@
  * 5) Un hogar solo con ajustes no está vacío (es dato del usuario).
  * 6) Si lo guardado está corrupto, no se reemplaza: podría ser la única copia.
  */
+import "./relojFijo.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
