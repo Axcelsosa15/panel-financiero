@@ -126,6 +126,17 @@ try {
     await quieto(directo.page);
     const caja = await destino.boundingBox();
     assert.ok(caja && caja.y > -10 && caja.y < 844, `${nombre}: el enlace a un movimiento lo deja a la vista (${caja?.y})`);
+
+    // El mismo enlace con una búsqueda que lo escondía, ya dentro del mes.
+    await directo.page.evaluate((h) => { location.hash = h; }, mes);
+    await directo.page.locator(buscar).first().fill("zzz-nada");
+    await ninguna(directo.page, fila);
+    await directo.page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await directo.page.evaluate((h) => { location.hash = h; }, `${mes}#mov-${ultimo.id}`);
+    await destino.waitFor();
+    await quieto(directo.page);
+    const otra = await destino.boundingBox();
+    assert.ok(otra && otra.y > -10 && otra.y < 844, `${nombre}: con una búsqueda puesta, el enlace también llega (${otra?.y})`);
     await directo.context.close();
     console.log(`ok  ${nombre}: primeras ${primeras} filas, luego ${ROWS}; recarga ${antes} → ${despues}`);
   }

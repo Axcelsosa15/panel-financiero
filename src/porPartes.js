@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { anchorRecordId } from "./hashRoute.js";
 import { recargaPendiente } from "./scrollRecarga.js";
 import { sessionTrail } from "./simple/navMemory.js";
@@ -32,4 +32,21 @@ export function useFilasPorPartes(clave) {
     return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
   }, [clave, tanda]);
   return TANDAS[tanda];
+}
+
+/**
+ * Baja hasta un movimiento cuando su fila ya está pintada. La fila puede tardar:
+ * una búsqueda la escondía o su tanda no ha llegado. Devuelve un ref: pon el id.
+ */
+export function useBajarAMovimiento() {
+  const destino = useRef(null);
+  // Sin dependencias a propósito: mira después de cada pintado hasta encontrarla.
+  useEffect(() => {
+    if (destino.current == null) return;
+    const fila = document.getElementById(`mov-${destino.current}`);
+    if (!fila) return;
+    destino.current = null;
+    window.requestAnimationFrame(() => fila.scrollIntoView({ block: "center" }));
+  });
+  return destino;
 }

@@ -10,7 +10,7 @@ import { LEDGER_MARK_LABEL, SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOpt
 import { DateEdit, Edit } from "../ui";
 import { asDate, monthLabel, weekOf } from "../../server/finance.js";
 import { anchorRecordId } from "../hashRoute.js";
-import { useFilasPorPartes } from "../porPartes.js";
+import { useBajarAMovimiento, useFilasPorPartes } from "../porPartes.js";
 import { money } from "./simpleModel.js";
 
 /**
@@ -282,6 +282,8 @@ export default function MesPlan({ state, save, route }) {
 
   const accounts = state.accounts?.rows || SIN_CUENTAS;
   const acciones = useRef({});
+  const destino = useBajarAMovimiento();
+  const [, setLlegada] = useState(0); // repinta aunque la búsqueda ya estuviera vacía
   const filasListas = useFilasPorPartes(current?.id ?? null);
   // Escribir va primero; la lista filtrada lo sigue en cuanto puede.
   const busca = useDeferredValue(query);
@@ -291,6 +293,7 @@ export default function MesPlan({ state, save, route }) {
   useEffect(() => {
     const openFromHash = () => {
       const id = anchorRecordId("mov");
+      destino.current = null;
       if (id == null || !allTxns.some((txn) => txn.id === id)) return;
       setQuery("");
       setSectionId("all");
@@ -301,14 +304,13 @@ export default function MesPlan({ state, save, route }) {
         next.add(id);
         return next;
       });
-      window.requestAnimationFrame(() => {
-        document.getElementById(`mov-${id}`)?.scrollIntoView({ block: "center" });
-      });
+      destino.current = id;
+      setLlegada((n) => n + 1);
     };
     openFromHash();
     window.addEventListener("hashchange", openFromHash);
     return () => window.removeEventListener("hashchange", openFromHash);
-  }, [allTxns]);
+  }, [allTxns, destino]);
   const visibleIds = useMemo(() => new Set(visible.map((txn) => txn.id)), [visible]);
   const selectedVisible = useMemo(() => [...selected].filter((id) => visibleIds.has(id)), [selected, visibleIds]);
   const plan = useMemo(() => (ledger ? planVsReal(state, allTxns) : []), [state, ledger, allTxns]);
