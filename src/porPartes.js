@@ -1,0 +1,35 @@
+import { startTransition, useEffect, useState } from "react";
+import { anchorRecordId } from "./hashRoute.js";
+import { recargaPendiente } from "./scrollRecarga.js";
+import { sessionTrail } from "./simple/navMemory.js";
+
+/** La primera tanda llena la pantalla; las demás entran sin tirones. */
+const TANDAS = [14, 80, 160, 260, Infinity];
+const TODAS = TANDAS.length - 1;
+
+const tandaInicial = () => (anchorRecordId("mov") != null || sessionTrail.cameBack() || recargaPendiente() ? TODAS : 0);
+
+/**
+ * Cuántas filas pintar ya. Un mes de 360 movimientos son 2,500 campos: pintarlos
+ * de una vez congelaba la pantalla al abrirlo. Primero sale lo que se ve y el
+ * resto entra por tandas, en transiciones que React corta si tocas algo.
+ *
+ * Con un sitio exacto al que ir (enlace a un movimiento, volver atrás o recargar)
+ * se pintan todas de una vez: si faltan filas, no hay adónde bajar.
+ */
+export function useFilasPorPartes(clave) {
+  const [avance, setAvance] = useState(() => ({ clave, tanda: tandaInicial() }));
+  // Otro mes en la misma pantalla: se empieza de nuevo antes de pintar.
+  if (avance.clave !== clave) setAvance({ clave, tanda: tandaInicial() });
+  const { tanda } = avance;
+  useEffect(() => {
+    if (tanda === TODAS) return undefined;
+    let timer = 0;
+    // Entre tanda y tanda se pinta un cuadro: así lo que ya está sale primero.
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => startTransition(() => setAvance({ clave, tanda: tanda + 1 })), 0);
+    });
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, [clave, tanda]);
+  return TANDAS[tanda];
+}

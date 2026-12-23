@@ -116,11 +116,12 @@ async function checkMonth(hash, rowSelector, viewport, objectLimit, { save = fal
   let report = null;
   await withPage(heavy, viewport, async (page, cdp) => {
     await page.goto(`${base}${hash}`);
-    await page.waitForFunction(
-      ({ selector, rows }) => document.querySelectorAll(selector).length >= rows,
-      { selector: rowSelector, rows: ROWS },
-      { timeout: LIMITS.paintMs + 1500 },
-    );
+    // Las filas llegan por tandas (src/porPartes.js): se espera a la última. Con
+    // locator porque waitForFunction reintenta con eval y el CSP lo bloquea.
+    await page.locator(rowSelector).nth(ROWS - 1).waitFor({
+      state: "attached",
+      timeout: LIMITS.paintMs + 1500,
+    });
     await page.evaluate(() => new Promise((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(resolve));
     }));

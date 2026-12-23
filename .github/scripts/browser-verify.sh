@@ -9,6 +9,7 @@ node server/verify-panel-browser.mjs
 node server/verify-design-browser.mjs
 node server/verify-undo-browser.mjs
 node server/verify-scroll-browser.mjs
+node server/verify-fluidez-browser.mjs
 node server/verify-perf-browser.mjs
 node server/verify-topshell-browser.mjs
 node server/verify-overdue-browser.mjs

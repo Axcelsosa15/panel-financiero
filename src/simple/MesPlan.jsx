@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
 import { api } from "../api";
@@ -10,6 +10,7 @@ import { LEDGER_MARK_LABEL, SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOpt
 import { DateEdit, Edit } from "../ui";
 import { asDate, monthLabel, weekOf } from "../../server/finance.js";
 import { anchorRecordId } from "../hashRoute.js";
+import { useFilasPorPartes } from "../porPartes.js";
 import { money } from "./simpleModel.js";
 
 /**
@@ -251,6 +252,25 @@ export function TransferRow({ txn, accounts, selected, onToggle, save }) {
   );
 }
 
+/**
+ * Una fila que solo se repinta si cambió ella. `acciones` es un ref: la fila
+ * siempre llama a la versión de ahora sin que cada función nueva la repinte.
+ */
+const Fila = memo(function Fila({ txn, acciones, ...resto }) {
+  return (
+    <TxnRow
+      txn={txn}
+      onToggle={() => acciones.current.toggle(txn.id)}
+      onOpen={() => acciones.current.toggleOpen(txn.id)}
+      save={(action) => acciones.current.save(action)}
+      guard={(...datos) => acciones.current.guard(...datos)}
+      {...resto}
+    />
+  );
+});
+
+const SIN_CUENTAS = [];
+
 export default function MesPlan({ state, save, route }) {
   const { all, current, ledger } = resolveMonth(state, route);
   const [query, setQuery] = useState("");
@@ -260,9 +280,13 @@ export default function MesPlan({ state, save, route }) {
   const todayWeek = current ? weekOf(asDate(state.today), current.year, current.month) : null;
   const [weekPick, setWeekPick] = useState(null);
 
-  const accounts = state.accounts?.rows || [];
+  const accounts = state.accounts?.rows || SIN_CUENTAS;
+  const acciones = useRef({});
+  const filasListas = useFilasPorPartes(current?.id ?? null);
+  // Escribir va primero; la lista filtrada lo sigue en cuanto puede.
+  const busca = useDeferredValue(query);
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
-  const visible = useMemo(() => filterTxns(allTxns, { query, sectionId }), [allTxns, query, sectionId]);
+  const visible = useMemo(() => filterTxns(allTxns, { query: busca, sectionId }), [allTxns, busca, sectionId]);
 
   useEffect(() => {
     const openFromHash = () => {
@@ -303,7 +327,7 @@ export default function MesPlan({ state, save, route }) {
 
   const week = weekPick ?? "all";
   const overCount = plan.filter((row) => row.limit > 0 && row.spent > row.limit).length;
-  const filtering = Boolean(query.trim()) || sectionId !== "all";
+  const filtering = Boolean(busca.trim()) || sectionId !== "all";
   const methods = state.categories.filter((category) => category.group === "metodo").map((category) => category.name);
   const cardRisks = state.debts?.cardPurchasePayoffRisks || [];
   const transferRisks = state.debts?.transferPayoffRisks || [];
@@ -331,6 +355,8 @@ export default function MesPlan({ state, save, route }) {
   });
   const toggle = (id) => setSelected((prevSet) => toggleId(prevSet, id));
   const toggleOpen = (id) => setOpenIds((prevSet) => toggleId(prevSet, id));
+
+  acciones.current = { toggle, toggleOpen, save, guard };
 
   async function bulkDelete() {
     if (!selectedVisible.length) return;
@@ -364,6 +390,12 @@ export default function MesPlan({ state, save, route }) {
 
   const add = (weekNum, section) => save(() => api.createTxn({ monthId: current.id, week: weekNum, section }));
   const weeks = ledger.weeks.filter((item) => week === "all" || item.week === week);
+  let quedan = filasListas;
+  const primeras = (rows) => {
+    const ahora = rows.slice(0, quedan);
+    quedan -= ahora.length;
+    return ahora;
+  };
 
   return (
     <div className="s-stack s-mes">
@@ -555,19 +587,16 @@ export default function MesPlan({ state, save, route }) {
                           <span>{money(total)}</span>
                         </div>
                         <ul className="s-mrows">
-                          {rows.map((txn) => (
-                            <TxnRow
+                          {primeras(rows).map((txn) => (
+                            <Fila
                               key={txn.id}
                               txn={txn}
                               section={section}
                               listId={listId}
                               accounts={accounts}
                               selected={selected.has(txn.id)}
-                              onToggle={() => toggle(txn.id)}
                               open={openIds.has(txn.id)}
-                              onOpen={() => toggleOpen(txn.id)}
-                              save={save}
-                              guard={guard}
+                              acciones={acciones}
                             />
                           ))}
                         </ul>
@@ -585,7 +614,7 @@ export default function MesPlan({ state, save, route }) {
                         <span className="s-muted">No suman al sobrante, solo mueven saldos</span>
                       </div>
                       <ul className="s-mrows">
-                        {weekTransfers.map((txn) => (
+                        {primeras(weekTransfers).map((txn) => (
                           <TransferRow key={txn.id} txn={txn} accounts={accounts} selected={selected.has(txn.id)} onToggle={() => toggle(txn.id)} save={save} />
                         ))}
                       </ul>

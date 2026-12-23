@@ -2289,6 +2289,17 @@
  .simple .s-deudas-estrategias {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
 
+/* Lo mismo en el diseño Actual: filas de 89 px en escritorio y 155 en teléfono.
+ * Las de nota larga quedan fuera: su alto depende del texto. */
+.simple:not(.s-v3-layout) .s-mrow:not(.is-open):not(.is-transfer):not([data-long-note="true"]) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 75px;
+}
+@media (max-width: 760px) {
+  .simple:not(.s-v3-layout) .s-mrow:not(.is-open):not(.is-transfer):not([data-long-note="true"]) { contain-intrinsic-size: auto 137px; }
+  .simple:not(.s-v3-layout) .s-mrow[data-section="fijo"]:not(.is-open):not([data-long-note="true"]) { contain-intrinsic-size: auto 163px; }
+}
+
 /* V3 monthly ledger: defer offscreen rows, not their DOM or controls.
  * Fallbacks calibrated from 360 synthetic rows (84px desktop, 150/176px
  * phone incl. padding/border, long notes wrap). Auto remembers real height. */
