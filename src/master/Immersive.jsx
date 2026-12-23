@@ -1,5 +1,6 @@
 import {useLayoutEffect,useRef} from "react";
 import NavIcon from "../NavIcon.jsx";
+import Gota from "../Gota.jsx";
 import {money,fechaCorta} from "../format.js";
 import {usePaycheckPeek} from "../simple/PaycheckPeek.jsx";
 import {pendingTxns,todayTxns} from "../simple/simpleModel.js";
@@ -47,6 +48,7 @@ export function ImmersiveDock({route,navOpen,onToggle}){
  const items=[[IMMERSIVE_HOME,"/hoy","Hoy"],["/cheque","/cheque","Cheques"],["/detalle","/detalle","Movimientos"],["/deudas","/deudas","Deudas"]];
  return <nav className="im-mobile-dock" aria-label="Navegación principal móvil">
  {items.map(([href,id,label])=><a href={"#"+href} key={href} aria-current={(parent===id||parent.startsWith(id+"/")||id==="/detalle"&&parent.startsWith("/mes"))?"page":undefined}><NavIcon href={id} fallback="·"/><span>{label}</span></a>)}
+ <Gota activa={route}/>
  <button type="button" className="nav-toggle" aria-label={navOpen?"Cerrar menú":"Más: abrir menú"} aria-expanded={navOpen} aria-controls="main-side-panel" onClick={onToggle}><span aria-hidden="true">•••</span><span>Más</span></button>
  </nav>;
 }
