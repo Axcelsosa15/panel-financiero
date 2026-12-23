@@ -9,6 +9,7 @@
  *     persona entra y ve solo lo suyo, y al volver la primera recupera lo suyo.
  *  6. Errores de entrada: correo que ya tiene cuenta, contraseña equivocada,
  *     y recuperar la contraseña con el enlace del correo.
+ *  7. Aparato que perdió la «base»: la recupera de la nube; si ya no está, pregunta.
  */
 import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
@@ -27,6 +28,9 @@ const model = seedToModel(raw);
 
 // ---- Supabase falso: una fila por usuario ----
 const rows = new Map();
+/** Copia de cada versión subida, como el trigger de la base real (`persona:revisión` → hogar). */
+const versiones = new Map();
+let versionesCaidas = false;
 const userId = "00000000-0000-0000-0000-0000000000aa";
 const users = new Map([["axcel@ejemplo.com", userId], ["maria@ejemplo.com", "00000000-0000-0000-0000-0000000000bb"]]);
 const passwords = new Map();
@@ -93,7 +97,13 @@ async function fakeSupabase(route) {
     const saved = { user_id: body.p_owner_id, model: body.p_model, rev: currentRev + 1,
       device: body.p_device, updated_at: new Date().toISOString() };
     rows.set(body.p_owner_id, saved);
+    versiones.set(`${body.p_owner_id}:${saved.rev}`, structuredClone(saved.model));
     return json(route, 200, { applied: true, revision: saved.rev, updatedAt: saved.updated_at });
+  }
+  if (url.pathname === "/rest/v1/panel_revisions" && method === "GET" && eqParam(url, "revision")) {
+    if (versionesCaidas) return json(route, 400, { code: "XX000", message: "fallo pasajero" });
+    const guardada = versiones.get(`${eqParam(url, "owner_id")}:${eqParam(url, "revision")}`);
+    return json(route, 200, guardada ? [{ model: guardada }] : []);
   }
   if (url.pathname === "/rest/v1/panel_state") {
     const accept = request.headers()["accept"] || "";
@@ -195,6 +205,71 @@ async function quickAdd(page, amount, accountId = null) {
     while(!predicate()){if(Date.now()>end)throw Error(label);await new Promise(r=>setTimeout(r,100));}
   };
 
+/**
+ * Con el almacenamiento lleno la «base» se guarda como null. Unir sin ella
+ * duplicaba lo editado y revivía lo borrado.
+ */
+async function verifySinBase() {
+  const hogar = structuredClone(model);
+  const plan = hogar.months.find((m) => m.kind === "plan");
+  const fila = (id, notes, amount) => ({ id, monthId: plan.id, week: 3, section: "variable", name: "", date: today, amount, accountId: null, notes, sortOrder: id });
+  hogar.txns = [fila(1, "se edita", 10), fila(2, "se borra", 20), fila(3, "no cambia", 30)];
+  const notas = (m) => m.txns.map((t) => `${t.notes}:${t.amount}`).sort();
+  const texto = JSON.stringify(hogar);
+
+  for (const conVersion of [true, false]) {
+    const label = conVersion ? "con la versión en la nube" : "sin la versión";
+    rows.clear();
+    versiones.clear();
+    const aparato = await device(390, 844, JSON.parse(texto));
+    await signIn(aparato.page);
+    await aparato.page.locator(".s-sync").getByText("Sincronizado").first().waitFor();
+    const { baseRev } = await aparato.page.evaluate(() => JSON.parse(localStorage.getItem("panel-financiero-model-v1.sync")));
+    // Fuera de la app: aquí se editó y se borró, y la base no cupo.
+    await aparato.page.goto("http://127.0.0.1:4173/panel-financiero/manifest.webmanifest");
+    await aparato.page.evaluate((key) => {
+      const m = JSON.parse(localStorage.getItem(key));
+      m.txns = m.txns.filter((t) => t.id !== 2).map((t) => (t.id === 1 ? { ...t, amount: 11 } : t));
+      localStorage.setItem(key, JSON.stringify(m));
+      const meta = JSON.parse(localStorage.getItem(`${key}.sync`));
+      localStorage.setItem(`${key}.sync`, JSON.stringify({ ...meta, base: null, dirty: true }));
+    }, key);
+    // Mientras, otro aparato anotó algo.
+    const fila0 = rows.get(userId);
+    const remoto = structuredClone(fila0.model);
+    remoto.txns.push(fila(4, "de otro aparato", 40));
+    rows.set(userId, { ...fila0, model: remoto, rev: fila0.rev + 1, device: "computadora" });
+    versionesCaidas = conVersion; // primero falla; no es lo mismo que no existir
+    if (!conVersion) versiones.delete(`${userId}:${baseRev}`);
+    await aparato.page.goto(`${base}/mas`);
+    const tarjeta = aparato.page.locator(".s-sync");
+
+    if (conVersion) {
+      await tarjeta.getByText(/fallo pasajero|No se pudo|Error|error/).first().waitFor();
+      assert.equal(rows.get(userId).rev, fila0.rev + 1, `${label}: con un fallo pasajero no se sube nada`);
+      assert.deepEqual(notas(JSON.parse(await localModel(aparato.page))), ["no cambia:30", "se edita:11"], `${label}: con un fallo pasajero no se une a ciegas`);
+      versionesCaidas = false;
+      await tarjeta.getByRole("button", { name: "Sincronizar ahora" }).click();
+      await waitRemote(() => rows.get(userId).rev > fila0.rev + 1, `${label}: no se subió la unión`);
+      assert.deepEqual(notas(rows.get(userId).model), ["de otro aparato:40", "no cambia:30", "se edita:11"], `${label}: ni duplica lo editado ni revive lo borrado`);
+      assert.deepEqual(notas(JSON.parse(await localModel(aparato.page))), notas(rows.get(userId).model), `${label}: los dos lados quedan iguales`);
+    } else {
+      await tarjeta.getByText("Este aparato y la nube tienen datos distintos").waitFor();
+      assert.equal(rows.get(userId).rev, fila0.rev + 1, `${label}: sin elegir, la nube no se toca`);
+      assert.deepEqual(notas(JSON.parse(await localModel(aparato.page))), ["no cambia:30", "se edita:11"], `${label}: sin elegir, este aparato no se toca`);
+      await tarjeta.getByRole("button", { name: "Usar lo de la nube" }).click();
+      await tarjeta.getByText("Sincronizado").first().waitFor();
+      assert.deepEqual(notas(JSON.parse(await localModel(aparato.page))), notas(remoto), `${label}: queda lo de la nube`);
+      assert.ok((await aparato.page.evaluate((k) => localStorage.getItem(`${k}.respaldo`), key))?.includes("se edita"), `${label}: lo de este aparato queda en respaldo`);
+    }
+    assert.deepEqual(aparato.errors, []);
+    await aparato.context.close();
+    console.log(`ok  base perdida, ${label}`);
+  }
+  rows.clear();
+  versiones.clear();
+}
+
 async function verifyInstallmentConflict(){
   const cycle=today.slice(0,7),date=n=>cycle+"-"+String(n).padStart(2,"0");
   model.settings.windowDays=45;
@@ -292,8 +367,11 @@ if(process.env.QA_SYNC_INSTALLMENTS_ONLY==="1"){
   try{await verifyInstallmentConflict();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_CONFIRMATION_ONLY==="1"){
   try{await verifyPlanConfirmationConflict();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_SIN_BASE_ONLY==="1"){
+  try{await verifySinBase();}finally{await browser.close();}
 }else{
 try {
+  await verifySinBase();
   // 1. Computadora: entra y sube su hogar.
   const pc = await device(1440, 900, model);
   await signIn(pc.page);

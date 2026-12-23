@@ -7,7 +7,8 @@
  *  - sube lo nuevo poco después de cada guardado;
  *  - baja lo de la nube al abrir, al volver a la pestaña, al recuperar internet
  *    y cada minuto con la pestaña abierta;
- *  - si los dos lados cambiaron, une con merge.js en vez de pisar.
+ *  - si los dos lados cambiaron, une con merge.js en vez de pisar; si no se sabe
+ *    qué era lo último en común, pregunta en vez de adivinar.
  * `rev` sube en cada escritura; una escritura con un `rev` viejo no entra, así
  * dos aparatos nunca se pisan en silencio.
  *
@@ -15,7 +16,7 @@
  * Al salir, su hogar se quita del aparato (ya está en la nube) y lo que no se
  * alcanzó a subir queda aparte, a su nombre, hasta que vuelva a entrar.
  */
-import { commitPanelModel, listPanelChanges, listPanelSnapshots, restorePanelRevision } from "./backend.js";
+import { commitPanelModel, listPanelChanges, listPanelSnapshots, readPanelRevision, restorePanelRevision } from "./backend.js";
 import { olvidarSnapshotPublicado, publicarSnapshotRitmo } from "./ritmoSnapshotSync.js";
 import { describeVersions, restoreBlocker } from "./versions.js";
 import { clientApi, isBlankHousehold, setPersistListener } from "../clientStore.js";
@@ -134,7 +135,7 @@ function writeMeta(meta) {
   try {
     localStorage.setItem(META_KEY, JSON.stringify(meta));
   } catch {
-    // Si no cabe la base, la próxima vez se une sin base (no se pierde nada, solo une más).
+    // No cabe la base: al unir se busca esa versión en la nube (ver recoverBase).
     localStorage.setItem(META_KEY, JSON.stringify({ ...meta, base: null }));
   }
 }
@@ -404,6 +405,31 @@ async function pushModel(supabase, owner, model, expectedRev) {
   return commitPanelModel(supabase, owner, model, expectedRev, deviceLabel());
 }
 
+/**
+ * La base que no cupo en este aparato es la versión `baseRev` de la nube. Unir
+ * sin ella duplicaba lo editado y revivía lo borrado (M8).
+ * @returns {Promise<object|null>} null si la nube ya no la guarda
+ */
+async function recoverBase(supabase, owner, baseRev) {
+  try {
+    return await readPanelRevision(supabase, owner, baseRev);
+  } catch (error) {
+    // Proyecto sin historial, o sin permiso de leerlo. Cualquier otro fallo
+    // (sin red, servidor caído) se reintenta: no quiere decir que falte.
+    if (["42P01", "PGRST205", "42501"].includes(error?.code)) return null;
+    throw error;
+  }
+}
+
+/** Dos hogares distintos y nada que diga cuál manda: decide la persona. */
+function askWhich(local, row) {
+  setStatus({
+    state: "choose",
+    choice: { rev: row.rev, device: row.device || "otro aparato", local: modelCounts(local), cloud: modelCounts(row.model) },
+  });
+  return "choose";
+}
+
 async function runOnce(supabase, owner) {
   if (userId !== owner) return "cancelled";
   const meta = readMeta();
@@ -427,11 +453,7 @@ async function runOnce(supabase, owner) {
       writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
       return "ok";
     }
-    setStatus({
-      state: "choose",
-      choice: { rev: row.rev, device: row.device || "otro aparato", local: modelCounts(local), cloud: modelCounts(row.model) },
-    });
-    return "choose";
+    return askWhich(local, row);
   }
 
   if (row.rev === meta.baseRev) {
@@ -444,7 +466,14 @@ async function runOnce(supabase, owner) {
     return "retry";
   }
 
-  const next = meta.dirty ? mergeModels(meta.base || null, local, row.model) : row.model;
+  let next = row.model;
+  if (meta.dirty && !sameValue(local, row.model)) {
+    const base = meta.base || await recoverBase(supabase, owner, meta.baseRev);
+    if (userId !== owner) return "cancelled";
+    if (writes !== writesAtStart) return "retry";
+    if (!base) return askWhich(local, row);
+    next = mergeModels(base, local, row.model);
+  }
   if (!sameValue(next, local)) applyModel(next);
   if (sameValue(next, row.model)) {
     writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
