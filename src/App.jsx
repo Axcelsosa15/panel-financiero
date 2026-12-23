@@ -7,6 +7,7 @@ import { api, isClientStore } from "./api";
 import { SYNC_EVENT, getConfig as getSyncConfig, start as startSync } from "./sync/cloud.js";
 import LoginPage from "./sync/LoginPage.jsx";
 import useSyncStatus from "./sync/useSyncStatus.js";
+import AvisoEleccion from "./sync/AvisoEleccion.jsx";
 import { NAV_GROUPS, activeNavLabel } from "./navGroups";
 import {
   applyNavPrefs,
@@ -596,6 +597,7 @@ export default function App() {
 
         <div className="app-main" aria-busy={state || loadError ? undefined : "true"}>
           <Avisos clasico error={error} onCloseError={() => setError("")} undo={undoInfo} onUndo={runUndo} onDismissUndo={dismissUndo} />
+          {isClientStore ? <AvisoEleccion /> : null}
           <DayNotice day={day.notice} onDismiss={day.dismiss} variant="classic" waiting={Boolean(day.waiting)} />
           {!state && loadError ? (
             <div className="load-failure" role="alert">

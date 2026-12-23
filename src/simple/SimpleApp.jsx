@@ -28,6 +28,7 @@ import { longDate } from "./simpleModel.js";
 import Avisos from "../Avisos.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
 import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
+import AvisoEleccion from "../sync/AvisoEleccion.jsx";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import "./simple.css";
 import "./pfinance-v3.css";
@@ -300,6 +301,7 @@ export default function SimpleApp({
 
         <DayNotice day={day?.notice} onDismiss={day?.dismiss} variant="simple" waiting={Boolean(day?.waiting)} />
 
+        {onMas ? null : <AvisoEleccion />}
         <Avisos error={error} onCloseError={onDismissError} saved={savedNote} onCloseSaved={() => setSavedNote("")}
           undo={undoInfo} onUndo={runUndo} onDismissUndo={dismissUndo} />
 

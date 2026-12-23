@@ -142,7 +142,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 | M5 | Tres formas de anotar con reglas distintas (mes que falta, fechas futuras). | Anotar, + Nuevo, Pagar | [Seguro] | **Arreglado** #160 |
 | M6 | Deshacer restauraba toda la foto y se llevaba lo anotado después. | `undoHistory` | [Seguro] | **Arreglado** #164 |
 | M7 | Cada formulario tenía su regla de montos (negativos, decimales, sin tope). | Formularios y almacén | [Seguro] | **Arreglado** #166 |
-| M8 | Si se pierde la «base» de sincronización (`base: null` cuando el almacenamiento se llena), la unión duplica filas editadas y revive las borradas. | `src/sync/cloud.js:138`, `src/sync/merge.js` | [Seguro] (prueba del 19 dic) | **PR abierto** #244: la base se recupera de `panel_revisions`; si ya no está, pregunta |
+| M8 | Si se pierde la «base» de sincronización (`base: null` cuando el almacenamiento se llena), la unión duplica filas editadas y revive las borradas. | `src/sync/cloud.js:138`, `src/sync/merge.js` | [Seguro] (prueba del 19 dic) | **Arreglado** #244: la base se recupera de `panel_revisions`; si ya no está, pregunta |
 | M9 | La nube (`validate_model`) solo revisa forma e ids: acepta montos en texto, fechas imposibles y meses huérfanos. | Migración `panel_backend_foundation` | [Seguro] | **Abierto** |
 | M10 | Cerrar el mismo día en dos aparatos deja dos cierres con la misma fecha. | Cierre, unión | [Seguro] (prueba) | **Arreglado** #173 |
 | M11 | Datos reales: 38 de 40 movimientos sin cuenta, 4 filas vacías en dic 2026, no existe noviembre 2026. | Supabase (datos de Axcel) | [Seguro] | **Abierto**: lo revisa Axcel, no es código |
@@ -161,7 +161,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 | # | Hallazgo | Dónde | Confianza | Estado |
 |---|---|---|---|---|
 | B1 | Quitar un movimiento, pendiente, línea de presupuesto o meta no pregunta; Deshacer se pierde al recargar o al bajar algo de la nube. | Hoy, Pendientes, Presupuesto, Metas | [Seguro] | **Abierto** |
-| B2 | Cuando un aparato nuevo tiene datos propios, la sincronización se detiene y la elección solo está en Más. | Más | [Seguro] | **Abierto** |
+| B2 | Cuando un aparato nuevo tiene datos propios, la sincronización se detiene y la elección solo está en Más. | Más | [Seguro] | **Arreglado**: aviso en todas las pantallas |
 | B3 | En Pendientes, sin categorías del tipo el selector sale vacío y sin enlace para crear una. | Presupuesto › Pendientes | [Probable] | **Abierto** |
 | B4 | Textos viejos que dicen «Plan» («Ve a Plan», «Abrir Plan», «Plan → Pendientes»). | `GastoRapido.jsx:308`, `Rutina.jsx:34,72` | [Seguro] | **Abierto** |
 | B5 | «Tus datos» repartidos en Guía, Más y Ajustes. | Guía | [Seguro] | **Abierto** en parte: #169 puso un atajo «Tus datos» en Más; falta juntarlos en Ajustes (E) |

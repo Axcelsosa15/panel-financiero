@@ -241,6 +241,19 @@ async function verifySinBase() {
     rows.set(userId, { ...fila0, model: remoto, rev: fila0.rev + 1, device: "computadora" });
     versionesCaidas = conVersion; // primero falla; no es lo mismo que no existir
     if (!conVersion) versiones.delete(`${userId}:${baseRev}`);
+    if (!conVersion) {
+      // Sin elegir no se sincroniza: se tiene que ver en cualquier pantalla.
+      const aviso = aparato.page.locator(".aviso-eleccion");
+      for (const ruta of ["/panorama", "/hoy"]) {
+        await aparato.page.goto(`${base}${ruta}`);
+        await aviso.getByText("Este aparato no está sincronizando.").waitFor();
+        assert.ok(await aparato.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${label}: el aviso cabe en ${ruta}`);
+        await aparato.page.screenshot({ path: `qa-screenshots/67-eleccion${ruta.replace("/", "-")}.png` });
+      }
+      await aviso.getByRole("link", { name: "Elegir ahora" }).click();
+      await aparato.page.locator(".s-sync").getByText("Este aparato y la nube tienen datos distintos").waitFor();
+      assert.equal(await aviso.count(), 0, `${label}: en Más ya está la elección, el aviso sobra`);
+    }
     await aparato.page.goto(`${base}/mas`);
     const tarjeta = aparato.page.locator(".s-sync");
 
@@ -260,6 +273,9 @@ async function verifySinBase() {
       await tarjeta.getByRole("button", { name: "Usar lo de la nube" }).click();
       await tarjeta.getByText("Sincronizado").first().waitFor();
       assert.deepEqual(notas(JSON.parse(await localModel(aparato.page))), notas(remoto), `${label}: queda lo de la nube`);
+      await aparato.page.goto(`${base}/hoy`);
+      await aparato.page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+      assert.equal(await aparato.page.locator(".aviso-eleccion").count(), 0, `${label}: al elegir, el aviso se va`);
       assert.ok((await aparato.page.evaluate((k) => localStorage.getItem(`${k}.respaldo`), key))?.includes("se edita"), `${label}: lo de este aparato queda en respaldo`);
     }
     assert.deepEqual(aparato.errors, []);

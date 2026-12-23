@@ -98,3 +98,19 @@ input.is-saved, .simple input.is-saved:not(.s-legacy *) { border-color: #2f6b3f 
   .boton-gira { animation: boton-late 1.6s ease-in-out infinite; }
 }
 @keyframes boton-late { 50% { opacity: 0.4; } }
+
+/* ---------- Falta elegir qué datos usar (sincronización detenida) ---------- */
+.aviso-eleccion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #e3c08a;
+  border-radius: 12px;
+  background: #fdf1df;
+  color: #6b3d05;
+}
+.aviso-eleccion span { flex: 1 1 16rem; min-width: 0; }
+.aviso-eleccion a, .simple .aviso-eleccion a { display: inline-flex; align-items: center; min-height: 44px; color: #6b3d05; font-weight: 750; text-decoration: underline; }
