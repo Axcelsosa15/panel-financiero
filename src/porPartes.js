@@ -5,6 +5,8 @@ import { sessionTrail } from "./simple/navMemory.js";
 
 /** La primera tanda llena la pantalla; las demás entran sin tirones. */
 const TANDAS = [14, 80, 160, 260, Infinity];
+/** La segunda tanda espera a que la pantalla termine de entrar (--t-pantalla). */
+const ENTRADA_MS = 180;
 const TODAS = TANDAS.length - 1;
 
 const tandaInicial = () => (anchorRecordId("mov") != null || sessionTrail.cameBack() || recargaPendiente() ? TODAS : 0);
@@ -27,7 +29,7 @@ export function useFilasPorPartes(clave) {
     let timer = 0;
     // Entre tanda y tanda se pinta un cuadro: así lo que ya está sale primero.
     const frame = requestAnimationFrame(() => {
-      timer = setTimeout(() => startTransition(() => setAvance({ clave, tanda: tanda + 1 })), 0);
+      timer = setTimeout(() => startTransition(() => setAvance({ clave, tanda: tanda + 1 })), tanda === 0 ? ENTRADA_MS : 0);
     });
     return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
   }, [clave, tanda]);

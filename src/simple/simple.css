@@ -1586,12 +1586,38 @@
    (según hacia dónde está la pestaña) y desde abajo al cambiar de flujo.
    Sin transform al terminar, para no afectar menús ni hojas fijas. */
 .simple .s-view { min-width: 0; }
-.simple .s-view.is-up { animation: s-view-up 200ms ease-out backwards; }
-.simple .s-view.is-left { animation: s-view-left 200ms ease-out backwards; }
-.simple .s-view.is-right { animation: s-view-right 200ms ease-out backwards; }
-@keyframes s-view-up { from { opacity: 0; transform: translateY(8px); } }
-@keyframes s-view-left { from { opacity: 0; transform: translateX(14px); } }
-@keyframes s-view-right { from { opacity: 0; transform: translateX(-14px); } }
+.simple .s-view.is-up { animation: s-view-up var(--t-pantalla) var(--curva) backwards; }
+.simple .s-view.is-left { animation: s-view-left var(--t-pantalla) var(--curva) backwards; }
+.simple .s-view.is-right { animation: s-view-right var(--t-pantalla) var(--curva) backwards; }
+@keyframes s-view-up { from { opacity: var(--pantalla-desde); transform: translateY(8px); } }
+@keyframes s-view-left { from { opacity: var(--pantalla-desde); transform: translateX(14px); } }
+@keyframes s-view-right { from { opacity: var(--pantalla-desde); transform: translateX(-14px); } }
+
+/* Las páginas envueltas traen su propio <main> animado: una entrada, no dos. */
+.simple .s-view main { animation: none; }
+
+/* ---------- Hojas (Gasto rápido, Buscar) ---------- */
+.s-sheet-backdrop { animation: s-tapa-entra var(--t-base) ease-out backwards; }
+.s-sheet { animation: s-hoja-crece var(--t-base) var(--curva) backwards; }
+.s-sheet-backdrop.is-saliendo { pointer-events: none; animation: s-tapa-sale var(--t-hoja-sale) ease-in forwards; }
+.is-saliendo > .s-sheet { animation: s-hoja-encoge var(--t-hoja-sale) ease-in forwards; }
+@keyframes s-tapa-entra { from { background-color: transparent; } }
+@keyframes s-tapa-sale { to { background-color: transparent; } }
+@keyframes s-hoja-crece { from { opacity: 0; transform: scale(0.97); } }
+@keyframes s-hoja-encoge { to { opacity: 0; transform: scale(0.98); } }
+@keyframes s-hoja-asoma { from { opacity: 0; transform: translateY(-12px); } }
+@keyframes s-hoja-sube { from { transform: translateY(100%); } }
+@keyframes s-hoja-baja { to { transform: translateY(100%); } }
+@media (max-width: 760px) {
+  .s-sheet { animation: s-hoja-sube var(--t-hoja) var(--curva-hoja) backwards; }
+  /* Buscar cuelga de arriba: asoma desde ahí, no cruza la pantalla. */
+  .s-sheet.s-search { animation: s-hoja-asoma var(--t-base) var(--curva) backwards; }
+  .is-saliendo > .s-sheet { animation: s-hoja-baja var(--t-hoja-sale) ease-in forwards; }
+}
+
+/* La pestaña de abajo cambia de color sin salto. */
+.s-flows-bottom a { transition: color var(--t-toque) ease, background-color var(--t-toque) ease, scale var(--t-toque) var(--curva), opacity var(--t-toque) ease; }
+.s-flow-dot { transition: background-color var(--t-toque) ease; }
 
 /* «← Volver a…»: la pantalla de la que llegaste. */
 .simple .s-trail { margin: -8px 0 14px; }

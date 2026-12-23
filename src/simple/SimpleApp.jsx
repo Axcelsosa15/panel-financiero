@@ -22,6 +22,7 @@ import Rutina from "./Rutina";
 import { classicHref, simpleConexiones } from "./links.js";
 import { frameHref } from "./frameLinks.js";
 import { useFrameLinks } from "./useFrameLinks.js";
+import { useSalida } from "./useSalida.js";
 import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import Buscador, { useBuscadorAtajo } from "./Buscador.jsx";
 import { longDate } from "./simpleModel.js";
@@ -96,7 +97,10 @@ export default function SimpleApp({
   function toggleDensity() {
     setCompact(value => { const next = !value; try { localStorage.setItem("panel-financiero-simple-density", next ? "compact" : "original"); } catch { /* Sin almacenamiento: la preferencia dura solo esta visita. */ } return next; });
   }
-  function openQuick(direction = "variable") { setSheetDirection(direction); setSheetOpen(true); }
+  // Cada apertura es una hoja nueva, también si la anterior aún va saliendo.
+  const [sheetKey, setSheetKey] = useState(0);
+  function openQuick(direction = "variable") { setSheetDirection(direction); setSheetKey((n) => n + 1); setSheetOpen(true); }
+  const hoja = useSalida(sheetOpen);
   const [searchOpen, setSearchOpen] = useState(false);
   useBuscadorAtajo(setSearchOpen);
   const [sheetDirty, setSheetDirty] = useState(false);
@@ -389,8 +393,8 @@ export default function SimpleApp({
 
       {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} state={state} /> : null}
 
-      {sheetOpen && state ? (
-        <QuickSheet onClose={() => setSheetOpen(false)} keepOnBackdrop={sheetDirty}>
+      {hoja.montada && state ? (
+        <QuickSheet key={sheetKey} saliendo={hoja.saliendo} onClose={() => setSheetOpen(false)} keepOnBackdrop={sheetDirty}>
           <GastoRapido
             state={state}
             save={save}
@@ -409,15 +413,17 @@ export default function SimpleApp({
   );
 }
 
-function QuickSheet({ onClose, children, keepOnBackdrop = false }) {
+function QuickSheet({ onClose, children, keepOnBackdrop = false, saliendo = false }) {
   const ref = useRef(null);
   const cerrar = useRef(onClose);
   // Se toma al crear la hoja: después el foco ya está en el monto.
   const [antes] = useState(() => document.activeElement);
-  useDialogFocusTrap(true, ref);
+  useDialogFocusTrap(!saliendo, ref);
   useEffect(() => { cerrar.current = onClose; });
 
+  // Al empezar a salir suelta el teclado y devuelve el foco, sin esperar a irse.
   useEffect(() => {
+    if (saliendo) return undefined;
     const onKey = (event) => {
       if (event.key === "Escape") cerrar.current();
     };
@@ -426,11 +432,11 @@ function QuickSheet({ onClose, children, keepOnBackdrop = false }) {
       window.removeEventListener("keydown", onKey);
       if (antes instanceof HTMLElement && antes.isConnected) antes.focus({ preventScroll: true });
     };
-  }, [antes]);
+  }, [antes, saliendo]);
 
   return (
     <div
-      className="s-sheet-backdrop"
+      className={`s-sheet-backdrop${saliendo ? " is-saliendo" : ""}`}
       onMouseDown={(event) => {
         // Con un monto o una nota escritos, un toque fuera no cierra: se
         // cierra con × o Escape, y lo escrito te espera al volver a abrir.

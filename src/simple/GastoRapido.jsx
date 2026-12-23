@@ -203,7 +203,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       setMessage(text);
       limpiar();
       setDirection("variable");
-      // La hoja se desmonta en este mismo render: el borrador se borra aquí.
+      // La hoja se cierra ya (sale en un instante): el borrador se borra aquí.
       if (borrador) borrador.current = null;
       onSaved?.(body, text);
     } catch {

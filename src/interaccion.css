@@ -4,6 +4,13 @@
   --t-toque: 120ms;
   --t-base: 200ms;
   --curva: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Cambio de pantalla: corto, y nunca parte de invisible (se veía un parpadeo). */
+  --t-pantalla: 150ms;
+  --pantalla-desde: 0.35;
+  /* Hojas: suben como en el iPhone y se van más rápido de lo que llegan. */
+  --t-hoja: 260ms;
+  --t-hoja-sale: 170ms;
+  --curva-hoja: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* ---------- Todo lo que se toca contesta ----------
@@ -14,7 +21,7 @@ button, a[href], summary, select, input, label { -webkit-tap-highlight-color: tr
 button, a[href], summary { touch-action: manipulation; }
 button:active:not(:disabled):not([aria-busy="true"]):not(.pw-drag):not(.module-drag):not(.fm-drag-handle),
 a[href]:active,
-summary:active { scale: 0.97; opacity: 0.82; }
+summary:active { scale: 0.97; opacity: 0.82; transition-duration: 40ms; }
 /* El + es el gesto más usado: responde más. */
 .simple .s-bottom-add:active:not(:disabled) { scale: 0.9; opacity: 1; }
 

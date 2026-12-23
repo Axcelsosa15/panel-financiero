@@ -95,9 +95,7 @@ a { color: var(--blue); }
   gap: 0 22px;
   align-items: start;
   margin-top: 4px;
-  transition:
-    grid-template-columns var(--side-motion) var(--side-ease),
-    gap var(--side-motion) var(--side-ease);
+  /* Sin transición de columnas: recolocaba la página entera en cada cuadro. */
 }
 /* Grid column shrink for desktop rail — driven by App wrap class from sidePanelMode. */
 .wrap.side-collapsed .app-body {
@@ -344,7 +342,6 @@ a { color: var(--blue); }
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid color-mix(in srgb, var(--line-soft) 90%, transparent);
-  animation: shell-strip-in 320ms ease both;
 }
 .shell-stat {
   min-width: 0;
@@ -379,10 +376,6 @@ a { color: var(--blue); }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-@keyframes shell-strip-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
 }
 .edit-toggle {
   background: var(--surface);
@@ -1229,9 +1222,9 @@ a { color: var(--blue); }
 .undo-bar-hint { flex: 0 0 auto; opacity: 0.75; }
 @media (max-width: 720px), (hover: none) { .undo-bar-hint { display: none; } }
 
-main { animation: fade-in 0.32s ease; }
+main { animation: fade-in var(--t-pantalla) var(--curva); }
 @keyframes fade-in {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: var(--pantalla-desde); transform: translateY(6px); }
   to { opacity: 1; transform: none; }
 }
 
@@ -3455,7 +3448,6 @@ kbd.kbd {
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  animation: ops-in 0.3s ease-out;
 }
 .ops-strip-compact {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -3788,10 +3780,6 @@ kbd.kbd {
   .deudas-dinero-atrasado { align-items: flex-start; }
 }
 
-@keyframes ops-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
 
 @media (max-width: 980px) {
   .ops-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -3836,8 +3824,6 @@ kbd.kbd {
   main { animation: none; }
   .cmd-dialog,
   .fab-sheet,
-  .shell-strip,
-  .ops-strip,
   .skel { animation: none; }
   .brand-mark { transition: none; }
   .nav.side-nav,

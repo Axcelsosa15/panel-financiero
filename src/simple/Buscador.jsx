@@ -46,7 +46,7 @@ export default function Buscador({ onClose, state = null }) {
   const results = found.flat;
 
   useEffect(() => {
-    const id = window.requestAnimationFrame(() => inputRef.current?.focus());
+    const id = window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
     return () => {
       window.cancelAnimationFrame(id);
     };
