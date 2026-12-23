@@ -106,7 +106,7 @@ Fuera de las pestañas: entrada con cuenta (Entrar, Crear cuenta, recuperar cont
 - `npm test` corre `server/run-verify.js` (80 pruebas en una lista, desde #174); `npm run test:client`: 2 más. Pasan en `10bbfb5`.
 - CI `verify` (en cada PR y, desde #206, en cada push a `main`, del que depende publicar Pages): `npm test`, `test:client`, `build:pages`, pruebas de rendimiento y 15 pruebas de navegador (escritorio y móvil 390 px) con Playwright.
 - CI `backend`: aplica todas las migraciones a un PostgreSQL desechable y corre las pruebas SQL de `supabase/verify_*.sql` (integridad, concurrencia, retención).
-- Huecos: `verify` no es obligatorio para unir (M20), no hay linter, la proyección anual no tiene pruebas (B15) y la RLS no se prueba con escritura directa cruzada (B16).
+- Huecos: `verify` no es obligatorio para unir (M20), no hay linter, la RLS no se prueba con escritura directa cruzada (B16).
 
 ## 5. Hallazgos por impacto
 
@@ -153,7 +153,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 | M16 | Unir a `main` un PR con migración la aplica sola en el Supabase real (integración con GitHub). Pasó con #168. | Supabase + GitHub | [Seguro] | **Abierto** como riesgo de proceso; documentado en #171 |
 | M17 | Al salir de la cuenta quedaba una copia completa en el navegador; el servidor local escuchaba en toda la red. | `cloud.js`, `server/index.js` | [Seguro] | **Arreglado** #139 |
 | M18 | No hay `ErrorBoundary`: un error de pantalla deja la app en blanco; 4 `catch {}` vacíos tragan errores al guardar. | `Futuro.jsx` (2), `TxnEdit.jsx`, `FinancialMap.jsx` | [Seguro] que existen; [Probable] el efecto | **Abierto** |
-| M19 | No hay monitoreo de errores en producción: si algo falla en el iPhone, nadie se entera. | Toda la app | [Seguro] | **PR abierto** #246: tabla `panel_errors`; trae migración |
+| M19 | No hay monitoreo de errores en producción: si algo falla en el iPhone, nadie se entera. | Toda la app | [Seguro] | **Arreglado** #246: tabla `panel_errors`; trae migración |
 | M20 | `verify` no es un check obligatorio: GitHub deja unir con el CI corriendo o en rojo (pasó en #152). Desde #206 corre también en `main` y frena la publicación de Pages, pero no frena el merge. | GitHub | [Seguro] | **Abierto** en parte |
 
 ### Bajo
@@ -174,7 +174,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 | B12 | CSV sin protección contra fórmulas; sin CSP ni cabeceras de seguridad. | `src/csv.js`, Vercel, Pages | [Seguro] | **Arreglado** #139 y #142 |
 | B13 | Montos con un decimal («$21,235.5»). | Pasivos, Patrimonio | [Seguro] | **Arreglado** #170 |
 | B14 | La línea `test` de `package.json` encadenaba 71 comandos con `&&` y cada PR chocaba ahí. | `package.json` | [Seguro] | **Arreglado** #174 (`server/run-verify.js`) |
-| B15 | La tasa de ahorro, la tasa de deuda y la tendencia y proyección del año no tienen ninguna prueba. | `server/finance.js` (anual) | [Seguro] | **Abierto** |
+| B15 | La tasa de ahorro, la tasa de deuda y la tendencia y proyección del año no tienen ninguna prueba. | `server/finance.js` (anual) | [Seguro] | **Arreglado**: `verify-proyeccion-anual.js`; promedios, tendencia y estimación usan solo meses cerrados |
 | B16 | Pruebas de RLS: nadie prueba un insert o update directo a `panel_state` con el usuario de otro; `verify_state_integrity.sql` y `verify_transaction_fields.sql` no corren en CI. Las reglas en sí están bien. | `supabase/` | [Seguro] | **Abierto** |
 | B17 | El acomodo de pantallas, el menú y los widgets de Hoy se guardan solo en cada aparato: el teléfono y la computadora se ven distinto. | `localStorage` | [Seguro] | **Abierto** (puede ser a propósito) |
 | B18 | Faltan documentos base: hay README, CLAUDE.md y AGENTS.md (#208); no hay PRD, ARCHITECTURE, DATABASE, TESTING, SECURITY ni CHANGELOG propios. | Repo | [Seguro] | **Abierto** (este PR agrega AUDITORIA y TECH_DEBT) |

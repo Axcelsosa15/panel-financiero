@@ -16,9 +16,12 @@ export default function Anual({ state }) {
     { name: "Flujo neto", color: themeColors.accent, values: annual.rows.map((row) => row.flow) },
   ];
   const activeId = state.activeMonth?.id;
-  const dataRows = annual.rows.filter((row) => row.hasData);
-  const bestRow = dataRows.reduce((best, row) => (!best || row.flow > best.flow ? row : best), null);
-  const worstRow = dataRows.reduce((worst, row) => (!worst || row.flow < worst.flow ? row : worst), null);
+  const bestRow = annual.rows.find((row) => row.label === annual.best);
+  const worstRow = annual.rows.find((row) => row.label === annual.worst);
+  // Los promedios salen de meses cerrados; el primer mes, de lo que lleves.
+  const base = annual.average.closed
+    ? cuenta(annual.average.closed, "mes cerrado", "meses cerrados")
+    : "Con lo que llevas este mes";
   const historyTotals = annual.history.reduce((acc, row) => ({
     ingreso: acc.ingreso + (Number(row.ingreso) || 0),
     spent: acc.spent + (Number(row.spent) || 0),
@@ -57,7 +60,7 @@ export default function Anual({ state }) {
         <article className="ops-cell">
           <div className="ops-label">Ingreso promedio</div>
           <div className="ops-value">{annual.average.months ? money(annual.average.ingreso) : "—"}</div>
-          <div className="ops-meta">{cuenta(annual.average.months, "mes", "meses")} con datos</div>
+          <div className="ops-meta">{annual.average.months ? base : "Sin meses con datos"}</div>
         </article>
         <article className={`ops-cell ${annual.average.months && annual.average.flow >= 0 ? "ops-good" : annual.average.months ? "ops-warn" : ""}`}>
           <div className="ops-label">Sobrante promedio</div>
@@ -68,13 +71,13 @@ export default function Anual({ state }) {
           <div className="ops-label">Mejor mes</div>
           <div className="ops-value ops-value-sm">{annual.best || "—"}</div>
           <div className="ops-meta">{annual.best
-            ? `${bestRow && bestRow.label === annual.best ? `${signed(bestRow.flow)} · ` : ""}El más flojo: ${annual.worst}${worstRow && worstRow.label === annual.worst ? ` (${signed(worstRow.flow)})` : ""}`
+            ? `${bestRow ? `${signed(bestRow.flow)} · ` : ""}El más flojo: ${annual.worst}${worstRow ? ` (${signed(worstRow.flow)})` : ""}`
             : "Aparece cuando anotes movimientos"}</div>
         </article>
         <article className={`ops-cell ${annual.negative ? "ops-warn" : ""}`}>
           <div className="ops-label">Meses en negativo</div>
           <div className="ops-value">{annual.negative}</div>
-          <div className="ops-meta">{annual.forecast == null ? "Con 2 meses de datos estimo el próximo" : `Próximo mes estimado: ${money(annual.forecast)}`}</div>
+          <div className="ops-meta">{annual.forecast == null ? "Con 2 meses cerrados estimo el próximo" : `Estimado para ${annual.forecastLabel}: ${money(annual.forecast)}`}</div>
         </article>
       </section>
 
@@ -82,7 +85,7 @@ export default function Anual({ state }) {
         <span className={`traffic-chip ${withData ? "traffic-ok" : ""}`}>{cuenta(withData, "mes", "meses")} con datos</span>
         <span className="traffic-chip">Plan de {cuenta(annual.rows.length, "mes", "meses")}</span>
         <span className={`traffic-chip ${annual.negative ? "traffic-warn" : "traffic-ok"}`}>{annual.negative ? `${cuenta(annual.negative, "mes", "meses")} en negativo` : "Ningún mes en negativo"}</span>
-        <span className="traffic-chip">{annual.slope == null ? "Tendencia: faltan datos" : Math.abs(annual.slope) < 0.5 ? "Tendencia: estable" : annual.slope > 0 ? `Tendencia: sube ${money(annual.slope)} al mes` : `Tendencia: baja ${money(-annual.slope)} al mes`}</span>
+        <span className="traffic-chip">{annual.slope == null ? "Tendencia: faltan meses cerrados" : Math.abs(annual.slope) < 0.5 ? "Tendencia: estable" : annual.slope > 0 ? `Tendencia: sube ${money(annual.slope)} al mes` : `Tendencia: baja ${money(-annual.slope)} al mes`}</span>
         <span className="traffic-chip">{cuenta(annual.history.length, "mes", "meses")} de historial</span>
       </section>
         </WorkspacePanel>

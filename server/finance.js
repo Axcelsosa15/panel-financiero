@@ -1085,26 +1085,33 @@ export function compute(model, todayInput) {
     start,
   });
 
-  const withData = planTotals.filter((row) => row.hasData);
-  const average = (key) => (withData.length ? withData.reduce((sum, row) => sum + centsOf(row[key]), 0) / 100 / withData.length : 0);
+  // El mes en curso va a medias y los futuros son planes: en promedios, tendencia
+  // y estimación solo cuentan meses cerrados. Con la renta pagada el día 2, el mes
+  // parecía un desastre; recién cobrado, una bonanza. Sin ninguno cerrado, los
+  // promedios enseñan lo que hay.
+  const closedRows = planTotals
+    .map((row, index) => ({ ...row, x: index + 1 }))
+    .filter((row) => row.hasData && new Date(row.month.year, row.month.month, 1) <= today);
+  const baseRows = closedRows.length ? closedRows : planTotals.filter((row) => row.hasData);
+  const average = (key) => (baseRows.length ? baseRows.reduce((sum, row) => sum + centsOf(row[key]), 0) / 100 / baseRows.length : 0);
   const activeStart = active ? new Date(active.year, active.month - 1, 1) : null;
   const ytdRows = activeStart ? planTotals.filter((row) => new Date(row.month.year, row.month.month - 1, 1) <= activeStart) : [];
   const sumRows = (rows, key) => rows.reduce((sum, row) => sum + centsOf(row[key]), 0)/100;
-  const trendPoints = planTotals
-    .map((row, index) => ({ x: index + 1, y: row.flow, has: row.hasData, label: row.month.label }))
-    .filter((point) => point.has);
-  const trendSlope = slope(trendPoints.map((point) => point.x), trendPoints.map((point) => point.y));
+  const trendSlope = slope(closedRows.map((row) => row.x), closedRows.map((row) => row.flow));
   let forecast = null;
+  let forecastLabel = null;
   if (trendSlope != null) {
-    const meanX = trendPoints.reduce((sum, point) => sum + point.x, 0) / trendPoints.length;
-    const meanY = trendPoints.reduce((sum, point) => sum + point.y, 0) / trendPoints.length;
-    const intercept = meanY - trendSlope * meanX;
-    const nextX = Math.max(...trendPoints.map((point) => point.x)) + 1;
-    forecast = intercept + trendSlope * nextX;
+    const meanX = closedRows.reduce((sum, row) => sum + row.x, 0) / closedRows.length;
+    const meanY = closedRows.reduce((sum, row) => sum + row.flow, 0) / closedRows.length;
+    // El mes que viene, contado desde el último cerrado: el actual ya empezó.
+    const last = closedRows.at(-1);
+    const next = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+    const ahead = (next.getFullYear() - last.month.year) * 12 + next.getMonth() + 1 - last.month.month;
+    forecast = meanY + trendSlope * (last.x + ahead - meanX);
+    forecastLabel = monthLabel(next.getFullYear(), next.getMonth() + 1);
   }
-  const flows = trendPoints.map((point) => point.y);
-  const best = flows.length ? trendPoints.reduce((a, b) => (b.y > a.y ? b : a)) : null;
-  const worst = flows.length ? trendPoints.reduce((a, b) => (b.y < a.y ? b : a)) : null;
+  const best = baseRows.length ? baseRows.reduce((a, b) => (b.flow > a.flow ? b : a)) : null;
+  const worst = baseRows.length ? baseRows.reduce((a, b) => (b.flow < a.flow ? b : a)) : null;
 
   const daysInMonth = active ? new Date(active.year, active.month, 0).getDate() : new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
   const monthStart = active ? new Date(active.year, active.month - 1, 1) : new Date(today.getFullYear(), today.getMonth(), 1);
@@ -1199,7 +1206,7 @@ export function compute(model, todayInput) {
     minVsAverageIncome: average("ingreso") ? totalMin / average("ingreso") : null,
     debtVsAnnualIncome: average("ingreso") ? totalBalance / (average("ingreso") * 12) : null,
     emergencyFund: isBlank(emergency) ? null : Number(emergency),
-    averageSpend: withData.length ? avgSpend : 0,
+    averageSpend: baseRows.length ? avgSpend : 0,
     emergencyMonths: isBlank(emergency) ? null : avgSpend ? Number(emergency) / avgSpend : null,
     elapsed,
     remaining,
@@ -1383,15 +1390,17 @@ export function compute(model, todayInput) {
         variable: average("variable"),
         ahorro: average("ahorro"),
         deuda: average("deuda"),
-        spent: withData.length ? average("spent") : 0,
-        flow: withData.length ? average("flow") : 0,
-        months: withData.length,
+        spent: average("spent"),
+        flow: average("flow"),
+        months: baseRows.length,
+        closed: closedRows.length,
       },
-      best: best ? best.label : null,
-      worst: worst ? worst.label : null,
+      best: best ? best.month.label : null,
+      worst: worst ? worst.month.label : null,
       negative: negativeMonths.length,
       slope: trendSlope,
       forecast,
+      forecastLabel,
       history: historyTotals.map((row) => ({
         label: row.month.label,
         monthId: row.month.id,
