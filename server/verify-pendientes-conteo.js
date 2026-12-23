@@ -14,6 +14,7 @@
  *
  * Sin DOM y sin node_modules, como el resto de server/verify-*.js.
  */
+import "./relojFijo.js";
 import assert from "node:assert/strict";
 import { initialData } from "./initial.js";
 import { compute } from "./finance.js";

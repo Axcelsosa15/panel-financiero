@@ -8,6 +8,7 @@
  * si alguien añade un método que devuelve otra cosa, se entera aquí y no
  * dejando el panel con medio estado.
  */
+import "./relojFijo.js";
 import assert from "node:assert/strict";
 import { isStatePayload } from "../src/statePayload.js";
 import { clientApi, seedToModel } from "../src/clientStore.js";

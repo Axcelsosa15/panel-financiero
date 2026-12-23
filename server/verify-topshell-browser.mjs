@@ -50,6 +50,8 @@ const browser = await chromium.launch({ headless: true, executablePath: process.
 async function check(viewport, label, maxHeight) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: "reduce" });
   const page = await context.newPage();
+  // Con la fecha real, el pago del 28 solo cuenta como próximo desde el día 14.
+  await page.clock.setFixedTime(new Date(`${day}T12:00:00`));
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(String(error)));
   await page.addInitScript(({ storageKey, payload }) => {
