@@ -13,7 +13,7 @@ import TableWorkspace from "../TableWorkspace";
 import { downloadCsv, monthTxnsToRows, rowsToCsv } from "../csv";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { anchorRecordId } from "../hashRoute.js";
-import { useFilasPorPartes } from "../porPartes.js";
+import { useBajarAMovimiento, useFilasPorPartes } from "../porPartes.js";
 import { asDate, monthLabel, weekOf } from "../../server/finance.js";
 import "./mes.css";
 
@@ -129,6 +129,8 @@ export default function Mes({ state, save, route }) {
 
   const accounts = state.accounts?.rows || SIN_CUENTAS;
   const acciones = useRef({});
+  const destino = useBajarAMovimiento();
+  const [, setLlegada] = useState(0); // repinta aunque la búsqueda ya estuviera vacía
   let quedan = useFilasPorPartes(current?.id ?? null);
   // Escribir va primero; la lista filtrada lo sigue en cuanto puede.
   const busca = useDeferredValue(query);
@@ -140,17 +142,17 @@ export default function Mes({ state, save, route }) {
   useEffect(() => {
     const openFromHash = () => {
       const id = anchorRecordId("mov");
+      destino.current = null;
       if (id == null || !allTxns.some((txn) => txn.id === id)) return;
       setQuery("");
       setSectionId("all");
-      window.requestAnimationFrame(() => {
-        document.getElementById(`mov-${id}`)?.scrollIntoView({ block: "center" });
-      });
+      destino.current = id;
+      setLlegada((n) => n + 1);
     };
     openFromHash();
     window.addEventListener("hashchange", openFromHash);
     return () => window.removeEventListener("hashchange", openFromHash);
-  }, [allTxns]);
+  }, [allTxns, destino]);
   const visibleIds = useMemo(() => new Set(visible.map((txn) => txn.id)), [visible]);
   const selectedVisible = useMemo(
     () => [...selected].filter((id) => visibleIds.has(id)),
