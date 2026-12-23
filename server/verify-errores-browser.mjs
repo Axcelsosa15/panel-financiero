@@ -69,8 +69,20 @@ try {
   await aviso().waitFor({ state: "detached" });
   console.log("ok  cambiar de pestaña limpia el error");
 
+  // --- lo que falla queda anotado en el aparato ----------------------------
+  await page.evaluate(() => { Promise.reject(new Error("promesa rota de $1,250.00")); setTimeout(() => { throw new Error("código roto"); }); });
+  await page.waitForTimeout(200);
+  const { cola } = JSON.parse(await page.evaluate(() => localStorage.getItem("panel-financiero-errores-v1")));
+  assert.deepEqual(cola.map((f) => [f.origen, f.mensaje, f.veces]).sort(), [
+    ["codigo", "código roto", 1],
+    ["pantalla", "Error de prueba del borde de errores", 2],
+    ["promesa", "promesa rota de [monto]", 1],
+  ], "pantalla, código y promesa quedan anotados, sin montos");
+  assert.ok(cola.every((f) => f.aparato === "móvil" && /\.js$/.test(f.version) && f.pila && f.ruta), "cada fallo dice dónde y en qué versión");
+  console.log("ok  los fallos quedan anotados sin montos");
+
   assert.equal(await stored(), antes, "el hogar sigue igual al final");
-  const ajenos = pageErrors.filter((text) => !text.includes("Error de prueba del borde de errores"));
+  const ajenos = pageErrors.filter((text) => !/Error de prueba del borde de errores|promesa rota|código roto/.test(text));
   assert.deepEqual(ajenos, [], `errores en la página: ${ajenos.join(" | ")}`);
   console.log("\nPASS borde de errores en el navegador");
 } finally {

@@ -23,6 +23,7 @@ import { clientApi, isBlankHousehold, setPersistListener } from "../clientStore.
 import { STORAGE_KEY } from "../storageSafety.js";
 import { setIdFloor } from "../../server/plansJournal.js";
 import { mergeModels, modelCounts, sameValue } from "./merge.js";
+import { anotarError, subirErrores } from "../registroErrores.js";
 import { ALREADY_REGISTERED, CONFIRM_PENDING, START_FAILED, OFFLINE_LOCAL, authMessage, canOpenOffline, isNetworkFailure } from "./authMessages.js";
 
 const META_KEY = `${STORAGE_KEY}.sync`;
@@ -516,12 +517,16 @@ export async function syncNow() {
       setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "", choice: null });
       // Espejo para widget/notificaciones; si falla, no pasa nada.
       publicarSnapshotRitmo(supabase, owner).catch(() => {});
+      subirErrores(supabase);
     }
     else if (result === "retry") setStatus({ state: "error", message: "La nube cambió varias veces seguidas. Vuelve a intentar." });
   } catch (error) {
     if (userId !== owner) return;
     if (isNetworkFailure(error)) setStatus({ state: "offline", message: "Sin conexión con Supabase. Lo que anotes se sube al volver." });
-    else setStatus({ state: "error", message: syncErrorMessage(error) });
+    else {
+      anotarError(error, "sync");
+      setStatus({ state: "error", message: syncErrorMessage(error) });
+    }
   } finally {
     running = false;
     if (again) {

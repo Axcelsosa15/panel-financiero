@@ -31,6 +31,7 @@ const rows = new Map();
 /** Copia de cada versión subida, como el trigger de la base real (`persona:revisión` → hogar). */
 const versiones = new Map();
 let versionesCaidas = false;
+const fallosSubidos = [];
 const userId = "00000000-0000-0000-0000-0000000000aa";
 const users = new Map([["axcel@ejemplo.com", userId], ["maria@ejemplo.com", "00000000-0000-0000-0000-0000000000bb"]]);
 const passwords = new Map();
@@ -99,6 +100,10 @@ async function fakeSupabase(route) {
     rows.set(body.p_owner_id, saved);
     versiones.set(`${body.p_owner_id}:${saved.rev}`, structuredClone(saved.model));
     return json(route, 200, { applied: true, revision: saved.rev, updatedAt: saved.updated_at });
+  }
+  if (url.pathname === "/rest/v1/panel_errors" && method === "POST") {
+    fallosSubidos.push(...JSON.parse(request.postData() || "[]"));
+    return json(route, 201, null);
   }
   if (url.pathname === "/rest/v1/panel_revisions" && method === "GET" && eqParam(url, "revision")) {
     if (versionesCaidas) return json(route, 400, { code: "XX000", message: "fallo pasajero" });
@@ -377,6 +382,17 @@ try {
   await signIn(pc.page);
   await pc.page.locator(".s-sync").getByText("Sincronizado").first().waitFor();
   assert.equal(rows.get(userId)?.rev, 1, "la computadora creó la fila");
+  // Un fallo de la app sube con la siguiente sincronización, una sola vez.
+  assert.deepEqual([...new Set(fallosSubidos.map((f) => f.origen))], ["sync"], "el fallo pasajero de verifySinBase también quedó registrado");
+  fallosSubidos.length = 0;
+  await pc.page.evaluate(() => { Promise.reject(new Error("fallo de QA")); });
+  await waitForPageState(pc.page, () => (JSON.parse(localStorage.getItem("panel-financiero-errores-v1") || "null")?.cola.length || 0) === 1, undefined, "el fallo no quedó anotado");
+  await pc.page.locator(".s-sync").getByRole("button", { name: "Sincronizar ahora" }).click();
+  await waitRemote(() => fallosSubidos.length === 1, "el fallo no subió");
+  assert.equal(fallosSubidos[0].mensaje, "fallo de QA");
+  assert.equal("owner_id" in fallosSubidos[0], false, "la persona la pone la base, no el aparato");
+  await waitForPageState(pc.page, () => JSON.parse(localStorage.getItem("panel-financiero-errores-v1")).cola.length === 0, undefined, "lo subido sale de la cola");
+  assert.ok(pc.errors.pop().includes("fallo de QA"));
 
   // 2. Móvil vacío: entra y baja lo de la nube.
   const phone = await device(390, 844, null);

@@ -4,6 +4,7 @@ import AutoUpdate from "./AutoUpdate.jsx";
 import ErrorBoundary from "./ErrorBoundary.jsx";
 import { applyPaletteFromPrefs } from "./colorPalettes";
 import { loadUiPrefs } from "./uiPrefs";
+import { vigilarErrores } from "./registroErrores.js";
 import "./fonts.css";
 import "./styles.css";
 import "./workspace.css";
@@ -14,6 +15,9 @@ import "./mobile.css";
 import "./master/master.css";
 import "./master/patrimonial.css";
 import "./interaccion.css";
+
+/* Antes que nada: un fallo al arrancar también queda anotado. */
+vigilarErrores();
 
 /* Apply saved palette before first paint to avoid a flash of the stylesheet default. */
 applyPaletteFromPrefs(loadUiPrefs());
