@@ -142,7 +142,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 | M5 | Tres formas de anotar con reglas distintas (mes que falta, fechas futuras). | Anotar, + Nuevo, Pagar | [Seguro] | **Arreglado** #160 |
 | M6 | Deshacer restauraba toda la foto y se llevaba lo anotado después. | `undoHistory` | [Seguro] | **Arreglado** #164 |
 | M7 | Cada formulario tenía su regla de montos (negativos, decimales, sin tope). | Formularios y almacén | [Seguro] | **Arreglado** #166 |
-| M8 | Si se pierde la «base» de sincronización (`base: null` cuando el almacenamiento se llena), la unión duplica filas editadas y revive las borradas. | `src/sync/cloud.js:138`, `src/sync/merge.js` | [Seguro] (prueba del 19 dic) | **PR abierto** #244: la base se recupera de `panel_revisions`; si ya no está, pregunta |
+| M8 | Si se pierde la «base» de sincronización (`base: null` cuando el almacenamiento se llena), la unión duplica filas editadas y revive las borradas. | `src/sync/cloud.js:138`, `src/sync/merge.js` | [Seguro] (prueba del 19 dic) | **Arreglado** #244: la base se recupera de `panel_revisions`; si ya no está, pregunta |
 | M9 | La nube (`validate_model`) solo revisa forma e ids: acepta montos en texto, fechas imposibles y meses huérfanos. | Migración `panel_backend_foundation` | [Seguro] | **Abierto** |
 | M10 | Cerrar el mismo día en dos aparatos deja dos cierres con la misma fecha. | Cierre, unión | [Seguro] (prueba) | **Arreglado** #173 |
 | M11 | Datos reales: 38 de 40 movimientos sin cuenta, 4 filas vacías en dic 2026, no existe noviembre 2026. | Supabase (datos de Axcel) | [Seguro] | **Abierto**: lo revisa Axcel, no es código |
@@ -153,7 +153,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 | M16 | Unir a `main` un PR con migración la aplica sola en el Supabase real (integración con GitHub). Pasó con #168. | Supabase + GitHub | [Seguro] | **Abierto** como riesgo de proceso; documentado en #171 |
 | M17 | Al salir de la cuenta quedaba una copia completa en el navegador; el servidor local escuchaba en toda la red. | `cloud.js`, `server/index.js` | [Seguro] | **Arreglado** #139 |
 | M18 | No hay `ErrorBoundary`: un error de pantalla deja la app en blanco; 4 `catch {}` vacíos tragan errores al guardar. | `Futuro.jsx` (2), `TxnEdit.jsx`, `FinancialMap.jsx` | [Seguro] que existen; [Probable] el efecto | **Abierto** |
-| M19 | No hay monitoreo de errores en producción: si algo falla en el iPhone, nadie se entera. | Toda la app | [Seguro] | **Abierto** |
+| M19 | No hay monitoreo de errores en producción: si algo falla en el iPhone, nadie se entera. | Toda la app | [Seguro] | **PR abierto** #246: tabla `panel_errors`; trae migración |
 | M20 | `verify` no es un check obligatorio: GitHub deja unir con el CI corriendo o en rojo (pasó en #152). Desde #206 corre también en `main` y frena la publicación de Pages, pero no frena el merge. | GitHub | [Seguro] | **Abierto** en parte |
 
 ### Bajo
