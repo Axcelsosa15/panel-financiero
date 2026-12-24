@@ -1,0 +1,115 @@
+/**
+ * Presupuesto › Límites › Ver detalle, en iPhone y en los dos diseños: abre una
+ * categoría a la vez, cuadra con su «Gastaste», cabe a lo ancho y un gasto
+ * editado ahí mismo cambia las cifras.
+ */
+import "./browserFailureAnnotation.mjs";
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+
+mkdirSync("qa-screenshots", { recursive: true });
+const today = new Date("2026-12-24T12:00:00");
+const raw = initialData(today);
+raw.settings.householdName = "QA detalle";
+raw.budget.push(
+  { group: "variable", name: "Comida", monthlyAmount: 150, week: null, sortOrder: 1 },
+  { group: "variable", name: "Gasolina", monthlyAmount: 100, week: null, sortOrder: 2 },
+);
+const model = seedToModel(raw);
+const mes = (year, month) => {
+  const existe = model.months.find((row) => row.year === year && row.month === month);
+  if (existe) return existe.id;
+  const id = Math.max(...model.months.map((row) => row.id)) + 1;
+  model.months.push({ id, label: `Hist ${month}-${year}`, year, month, kind: "history", sortOrder: 100000 + year * 100 + month });
+  return id;
+};
+const gastos = [
+  [12, 3, 90, "Súper de la semana"], [12, 8, 45.5, "Cena con un nombre bastante largo para una fila de teléfono"], [12, 12, 20, null],
+  [12, 15, 12, "Café"], [12, 18, 9, "Pan"], [12, 20, 4, "Agua"],
+  [11, 5, 80, "Súper"], [11, 28, 60, "Cena"], [10, 5, 210, "Súper"], [9, 9, 130, "Súper"],
+];
+model.txns = gastos.map(([month, day, amount, notes], i) => ({
+  id: i + 1, monthId: mes(2026, month), week: Math.min(4, Math.ceil(day / 7)), section: "variable", name: "Comida", notes, amount,
+  date: `2026-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`, paid: 1, sortOrder: i + 1,
+  accountId: null, transferGroupId: null, transferLeg: null, time: null, mood: null, method: null,
+}));
+const key = "panel-financiero-model-v1";
+const base = "http://127.0.0.1:4173/panel-financiero/#";
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+try {
+  for (const daily of ["actual", "v3"]) {
+    const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: "block" });
+    await cx.route("**/*", (r) => (r.request().url().startsWith("http://127.0.0.1:4173/") ? r.continue() : r.abort()));
+    const p = await cx.newPage();
+    p.setDefaultTimeout(10000);
+    await p.clock.setFixedTime(today);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    await p.addInitScript(({ model, key, daily }) => {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, JSON.stringify(model));
+      localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
+    }, { model, key, daily });
+    await p.goto(`${base}/plan/presupuesto`);
+
+    const abrir = p.getByRole("button", { name: "Ver detalle de Comida" });
+    await abrir.waitFor();
+    assert.equal(await p.locator(".s-cat-detalle").count(), 0, "cerrado al entrar");
+    assert.ok((await abrir.boundingBox()).height >= 44, "se toca con el dedo (44px)");
+    await abrir.click();
+    const detalle = p.getByRole("region", { name: "Detalle de Comida" });
+    await detalle.waitFor();
+    let texto = await detalle.innerText();
+    assert.match(texto, /Al 24 de diciembre llevas \$180\.50: \$100\.50 más que al 24 de noviembre \(\$80\)\./);
+    assert.match(texto, /Promedio de 3 meses anteriores: \$160\./);
+    assert.match(texto, /Son 5 de 6\./);
+    assert.equal(await detalle.locator(".s-cat-meses > li").count(), 6);
+    assert.equal(await detalle.getByText("Sin datos").count(), 2);
+    assert.equal(await detalle.locator(".s-txn").count(), 5);
+    assert.match(await p.locator(".s-bars > li").filter({ has: detalle }).innerText(), /Gastaste \$180\.50/, "misma cifra que la barra");
+    for (const ancho of [320, 390]) {
+      await p.setViewportSize({ width: ancho, height: 844 });
+      const roto = await detalle.evaluate((el) => [...el.querySelectorAll(".s-pat-label, .s-cat-meses small, p, h3")]
+        .filter((n) => n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).display !== "inline").map((n) => n.textContent));
+      assert.deepEqual(roto, [], `nada se corta a ${ancho}px`);
+      const montadas = await detalle.evaluate((el) => [...el.querySelectorAll(".s-cat-meses > li")].filter((li) => {
+        const [a, b, c] = [...li.children].map((n) => { const r = document.createRange(); r.selectNodeContents(n); return n.classList.contains("s-bar") ? n.getBoundingClientRect() : r.getBoundingClientRect(); });
+        return a.right > b.left || b.right > c.left || b.width < 40;
+      }).length);
+      assert.equal(montadas, 0, `mes, barra y monto no se enciman a ${ancho}px`);
+      const { anchos, partidos } = await detalle.evaluate((el) => ({
+        anchos: [...new Set([...el.querySelectorAll(".s-cat-meses .s-bar")].map((n) => Math.round(n.getBoundingClientRect().width)))],
+        partidos: [...el.querySelectorAll(".s-cat-meses .s-pat-label, .s-cat-meses small")].filter((n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getClientRects().length > 1; }).map((n) => n.textContent),
+      }));
+      assert.equal(anchos.length, 1, `todas las barras miden lo mismo a ${ancho}px, o no se pueden comparar: ${anchos}`);
+      assert.deepEqual(partidos, [], `ningún mes ni monto se parte en dos líneas a ${ancho}px`);
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `sin desborde a ${ancho}px`);
+    }
+    await p.locator(".s-bars > li").filter({ has: detalle }).screenshot({ path: `qa-screenshots/categoria-detalle-${daily}.png` });
+
+    // Editar el gasto ahí mismo cambia la barra y la comparación.
+    await detalle.locator(".s-txn-row").first().click();
+    const monto = detalle.getByRole("textbox", { name: "Monto" }).or(detalle.getByRole("spinbutton", { name: "Monto" })).first();
+    await monto.fill("100");
+    await monto.press("Enter");
+    await detalle.getByText(/llevas \$190\.50: \$110\.50 más/).waitFor();
+
+    // Una a la vez, y «Editar límites» lo esconde.
+    await p.getByRole("button", { name: "Ver detalle de Gasolina" }).click();
+    await p.getByRole("region", { name: "Detalle de Gasolina" }).waitFor();
+    assert.equal(await p.locator(".s-cat-detalle").count(), 1);
+    texto = await p.locator(".s-cat-detalle").innerText();
+    assert.match(texto, /Al 24 de diciembre llevas \$0, igual que al 24 de noviembre\./);
+    assert.match(texto, /Nada anotado en diciembre\./);
+    await p.getByRole("button", { name: "Editar límites" }).click();
+    assert.equal(await p.locator(".s-cat-detalle, .s-cat-toggle").count(), 0);
+    assert.deepEqual(errors, []);
+    await cx.close();
+  }
+  console.log("PASS detalle por categoría: dos diseños, 320 y 390px, edición en el sitio");
+} finally {
+  await browser.close();
+}

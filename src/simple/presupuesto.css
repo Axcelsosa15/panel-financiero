@@ -31,3 +31,41 @@
 .s-budget-full .s-budget-due button {
   min-height: 44px;
 }
+/* Detalle que abre cada categoría en Límites. */
+.s-budget-simple .s-cat-toggle {
+  justify-self: start;
+  gap: 4px;
+  padding-left: 0;
+  cursor: pointer;
+}
+.s-cat-detalle {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 0 6px;
+  border-top: 1px solid var(--s-line);
+}
+/* Columnas compartidas: si cada fila midiera la suya, las barras no se podrían comparar. */
+.s-budget-simple .s-cat-meses {
+  grid-template-columns: auto minmax(40px, 1fr) auto;
+  column-gap: 10px;
+}
+.s-budget-simple .s-cat-meses > li {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.s-cat-meses .s-pat-label {
+  text-transform: capitalize;
+}
+.s-cat-meses .s-pat-label,
+.s-cat-meses small {
+  white-space: nowrap;
+}
+.s-cat-meses .is-actual small {
+  color: var(--s-ink);
+  font-weight: 700;
+}
+/* Un mes no es bueno ni malo: no hereda el rojo de la categoría pasada. */
+.s-budget-simple .s-bars .s-cat-meses .s-bar span {
+  background: var(--s-green-2);
+}
