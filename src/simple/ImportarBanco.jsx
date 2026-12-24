@@ -323,18 +323,19 @@ export default function ImportarBanco({ state, save, onClose }) {
       <Grupo id="probable" titulo="Probablemente ya lo anotaste" ayuda="Se une al que ya tienes: no se duplica y gana la cuenta." filas={de("probable")}>{fila}</Grupo>
       <Grupo id="nuevo" titulo="Nuevos" ayuda="La categoría que elijas se aplica a los demás del mismo comercio." filas={de("nuevo")}>{fila}</Grupo>
 
-      {leido && cuentaId != null && (fuera.length || leido.malas.length) ? (
+      {leido && cuentaId != null && (fuera.length || leido.sinMonto || leido.malas.length) ? (
         <section className="s-card s-soft" aria-labelledby="s-banco-fuera">
           <header className="s-card-head"><h2 id="s-banco-fuera">No se importan</h2></header>
           <ul className="s-list">
             {fuera.map(([motivo, cuantos]) => <li key={motivo}><span className="s-list-main"><strong>{contar(cuantos, "movimiento", "movimientos")}</strong><small>{motivo}</small></span></li>)}
+            {leido.sinMonto ? <li><span className="s-list-main"><strong>{contar(leido.sinMonto, "fila", "filas")} sin monto</strong><small>Si son movimientos de verdad, revisa «Columnas del archivo»</small></span></li> : null}
             {leido.malas.slice(0, 20).map(({ linea, motivo }) => <li key={linea}><span className="s-list-main"><strong>Línea {linea}</strong><small>{motivo}</small></span></li>)}
           </ul>
           {leido.malas.length > 20 ? <p className="s-muted">Y {leido.malas.length - 20} líneas más que no pude leer.</p> : null}
         </section>
       ) : null}
 
-      {leido && cuentaId != null && !leido.filas.length && !leido.malas.length ? <p className="s-problem" role="alert">No encontré movimientos con esas columnas.</p> : null}
+      {leido && cuentaId != null && !leido.filas.length && !leido.malas.length && !leido.sinMonto ? <p className="s-problem" role="alert">No encontré movimientos con esas columnas.</p> : null}
 
       {guardables.length || sinDecidir ? (
         <section className="s-card" aria-labelledby="s-banco-saldo">

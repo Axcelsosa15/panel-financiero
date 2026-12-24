@@ -73,10 +73,11 @@ const plano = (texto) => String(texto ?? "").normalize("NFD").replace(/\p{M}/gu,
 const NOMBRES = {
   fecha: [/^(transaction|trans|purchase) date$/, /^fecha (de )?(la )?(operacion|transaccion|compra|movimiento)$/, /^(date|fecha)$/, /^(posting|posted|post|booking) date$/, /^fecha\b/, /\bdate$/],
   texto: [/^(transaction )?description$/, /^(descripcion|concepto|comercio)\b/, /^(payee|merchant|name|narrative|original description|movimiento)$/, /^(detalle|memo)/],
+  // Antes que cargo, abono y monto: «Credit Debit Indicator» no es un abono y «Amount Debit» no es el monto.
+  tipo: [/^(credit debit|debit credit|cargo abono|credito debito|debito credito)\b/, /^(transaction )?type$/, /^(tipo|details)\b/],
+  cargo: [/^(amount )?(debits?|withdrawals?|money out|paid out)\b/, /^((monto|importe) (de |del )?)?(cargos?|retiros?|debitos?|debe|salidas?)\b/],
+  abono: [/^(amount )?(credits?|deposits?|money in|paid in)\b/, /^((monto|importe) (de |del )?)?(abonos?|depositos?|creditos?|haber|entradas?)\b/],
   monto: [/^(transaction )?amount\b/, /^(monto|importe|cantidad|valor)\b/],
-  cargo: [/^(debits?|withdrawals?|money out|paid out)\b/, /^(cargos?|retiros?|debitos?|debe|salidas?)\b/],
-  abono: [/^(credits?|deposits?|money in|paid in)\b/, /^(abonos?|depositos?|creditos?|haber|entradas?)\b/],
-  tipo: [/^(transaction )?type$/, /^(tipo|details|credit debit)\b/],
 };
 
 function columnasPorNombre(celdas) {
@@ -238,7 +239,8 @@ const ENTRA = /credit|credito|abono|deposit|ingreso|interest|refund|^cr$/i;
  * Las filas del archivo, ya con fecha, centavos con signo y huella.
  * @param {object[]} datos      filas de reconocer()
  * @param {{ columnas: object, orden: string, alReves: boolean }} config
- * @returns {{ filas: object[], malas: { linea: number, motivo: string }[], sinSigno: boolean }}
+ * @returns {{ filas: object[], malas: { linea: number, motivo: string }[], sinMonto: number, sinSigno: boolean }}
+ *   `sinMonto` cuenta las filas con fecha y sin monto: un saldo inicial o una columna mal elegida.
  */
 export function leerFilas(datos, { columnas, orden, alReves = false }) {
   const { fecha, texto, tipo } = columnas;
@@ -247,10 +249,12 @@ export function leerFilas(datos, { columnas, orden, alReves = false }) {
   const decimal = separadorDecimal(datos.flatMap((fila) => campos.map((i) => fila.celdas[i])));
   const leidas = [];
   const malas = [];
+  let sinMonto = 0;
   for (const { linea, celdas } of datos) {
     const montos = campos.map((i) => leerCentavos(celdas[i], decimal));
-    // Un saldo inicial, un total o un pie de página no son movimientos.
-    if (montos.every((monto) => monto == null) || (!celdas[fecha] && !celdas[texto])) continue;
+    // Un total o un pie de página no son movimientos; con fecha, se avisa.
+    if (montos.every((monto) => monto == null)) { if (partesFecha(celdas[fecha])) sinMonto += 1; continue; }
+    if (!celdas[fecha] && !celdas[texto]) continue;
     const dia = fechaIso(celdas[fecha], orden);
     if (!dia) { malas.push({ linea, motivo: `no entiendo la fecha «${celdas[fecha] || ""}»` }); continue; }
     if (montos.some(Number.isNaN)) { malas.push({ linea, motivo: "no entiendo el monto" }); continue; }
@@ -278,5 +282,5 @@ export function leerFilas(datos, { columnas, orden, alReves = false }) {
     vistas.set(base, vez);
     return { linea, fecha: dia, centavos: firmado, crudo, texto: textoLimpio(crudo), ref: `b1:${base}:${vez}` };
   });
-  return { filas, malas, sinSigno };
+  return { filas, malas, sinMonto, sinSigno };
 }

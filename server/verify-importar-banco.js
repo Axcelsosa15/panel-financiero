@@ -44,6 +44,22 @@ await check("avisos antes del encabezado y saldo inicial (Bank of America)", () 
   const r = leer("Description,,Summary Amt.\nBeginning balance as of 12/01/2026,,\"1,000.00\"\n\nDate,Description,Amount,Running Bal.\n12/01/2026,Beginning balance as of 12/01/2026,,\"1,000.00\"\n12/13/2026,CAFE,\"-5.00\",\"995.00\"\n");
   assert.deepEqual(corto(r), [["2026-12-13", -500, "CAFE"]]);
   assert.equal(r.malas.length, 0);
+  assert.equal(r.sinMonto, 1, "una fila con fecha y sin monto se cuenta, no desaparece");
+});
+await check("los abonos no se pierden con otros nombres de columna", () => {
+  const bien = [["2026-12-20", -500, "CAFE"], ["2026-12-19", 10000, "NOMINA"]];
+  for (const texto of [
+    "Transaction Number,Date,Description,Memo,Amount Debit,Amount Credit,Balance\n1,12/20/2026,CAFE,,-5.00,,95\n2,12/19/2026,NOMINA,,,100.00,100\n",
+    "Fecha,Descripción,Monto Cargo,Monto Abono\n20/12/2026,CAFE,5.00,\n19/12/2026,NOMINA,,100.00\n",
+    "Fecha,Descripción,Débito,Crédito\n20/12/2026,CAFE,5.00,\n19/12/2026,NOMINA,,100.00\n",
+    "Status,Date,Description,Debit,Credit\nCleared,12/20/2026,CAFE,5.00,\nCleared,12/19/2026,NOMINA,,-100.00\n",
+    "Posting Date,Transaction Date,Amount,Credit Debit Indicator,type,Description\n12/21/2026,12/20/2026,5.00,Debit,POS,CAFE\n12/19/2026,12/19/2026,100.00,Credit,ACH,NOMINA\n",
+    "Date,Bank RTN,Transaction Type,Description,Debit,Credit,Account Running Balance\n2026-12-20,1,DEBIT,CAFE,5.00,,95\n2026-12-19,1,CREDIT,NOMINA,,100.00,100\n",
+    "Date,Transaction,Name,Memo,Amount\n2026-12-20,DEBIT,CAFE,x,-5.00\n2026-12-19,CREDIT,NOMINA,x,100.00\n",
+  ]) {
+    const r = leer(texto);
+    assert.deepEqual([corto(r), r.malas.length, r.sinMonto, r.sinSigno], [bien, 0, 0, false], texto.split("\n")[0]);
+  }
 });
 await check("sin encabezado (Wells Fargo)", () => {
   assert.deepEqual(corto(leer('"12/20/2026","-42.10","*","","SUPERMERCADO NORTE"\n"12/02/2026","10.00","*","","INTERESES"\n')), [["2026-12-20", -4210, "SUPERMERCADO NORTE"], ["2026-12-02", 1000, "INTERESES"]]);

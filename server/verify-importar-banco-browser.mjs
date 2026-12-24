@@ -33,6 +33,7 @@ const CSV = `Date,Description,Amount
 11/28/2026,SUPER NORTE,-60.00
 12/31/2026,FUTURO,-1.00
 12/12/2026,ROTA,pendiente
+12/01/2026,SALDO INICIAL,
 `;
 const archivo = (texto, name = "movimientos.csv") => ({ name, mimeType: "text/csv", buffer: Buffer.from(texto) });
 const key = "panel-financiero-model-v1";
@@ -79,7 +80,7 @@ try {
     assert.match(await probable.locator("select option:checked").innerText(), /Súper con Ana · 18 dic/);
     const revisar = p.getByRole("region", { name: "Por revisar" });
     assert.equal(await revisar.locator("li").count(), 1);
-    assert.match(await p.getByRole("region", { name: "No se importan" }).innerText(), /con fecha futura[\s\S]*Línea 10\s*no entiendo el monto/);
+    assert.match(await p.getByRole("region", { name: "No se importan" }).innerText(), /con fecha futura[\s\S]*1 fila sin monto[\s\S]*Línea 10\s*no entiendo el monto/);
 
     // Una elección vale para el mismo comercio.
     const gas = nuevos.getByRole("combobox", { name: /GASOLINERA/ });
