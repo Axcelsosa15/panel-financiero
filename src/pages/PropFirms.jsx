@@ -238,7 +238,7 @@ export default function PropFirms({ state, save }) {
                       type="date"
                       aria-label={`Fecha de compra de ${row.firmName}`}
                       value={row.purchaseDate || ""}
-                      onChange={(event) => save(() => api.patchPropEval(row.id, { purchaseDate: event.target.value || null }))}
+                      onChange={({ target: { value } }) => save(() => api.patchPropEval(row.id, { purchaseDate: value || null }))}
                     />
                     {days !== null && <span className="hint pf-age">{days === 0 ? "Comprada hoy" : `Activa hace ${cuenta(days, "día", "días")}`}</span>}
                   </td>
@@ -247,7 +247,7 @@ export default function PropFirms({ state, save }) {
                       className="edit"
                       aria-label={`Estado de ${row.firmName}`}
                       value={row.status}
-                      onChange={(event) => save(() => api.patchPropEval(row.id, { status: event.target.value }))}
+                      onChange={({ target: { value } }) => save(() => api.patchPropEval(row.id, { status: value }))}
                     >
                       {STATUSES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
                     </select>
@@ -262,7 +262,7 @@ export default function PropFirms({ state, save }) {
                       type="date"
                       aria-label={`Fecha de pago de ${row.firmName}`}
                       value={row.payoutDate || ""}
-                      onChange={(event) => save(() => api.patchPropEval(row.id, { payoutDate: event.target.value || null }))}
+                      onChange={({ target: { value } }) => save(() => api.patchPropEval(row.id, { payoutDate: value || null }))}
                     />
                   </td>
                   <td data-label="Notas">

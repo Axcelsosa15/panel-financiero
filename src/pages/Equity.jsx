@@ -421,8 +421,8 @@ export default function Equity({ state, save }) {
                       className="edit"
                       aria-label={`Cuenta de ${row.name}`}
                       value={row.investmentAccountId ?? ""}
-                      onChange={(event) => save(() => api.patchInvestment(row.id, {
-                        investmentAccountId: event.target.value === "" ? null : event.target.value,
+                      onChange={({ target: { value } }) => save(() => api.patchInvestment(row.id, {
+                        investmentAccountId: value === "" ? null : value,
                       }))}
                     >
                       <option value="">Sin cuenta</option>
@@ -434,7 +434,7 @@ export default function Equity({ state, save }) {
                       className="edit"
                       aria-label={`Clase de ${row.name}`}
                       value={row.assetClass}
-                      onChange={(event) => save(() => api.patchInvestment(row.id, { assetClass: event.target.value }))}
+                      onChange={({ target: { value } }) => save(() => api.patchInvestment(row.id, { assetClass: value }))}
                     >
                       {CLASSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
@@ -569,8 +569,8 @@ export default function Equity({ state, save }) {
                       className="edit"
                       aria-label={`Alcance de ${goal.name}`}
                       value={goal.investmentAccountId ?? ""}
-                      onChange={(event) => save(() => api.patchInvestmentGoal(goal.id, {
-                        investmentAccountId: event.target.value === "" ? null : event.target.value,
+                      onChange={({ target: { value } }) => save(() => api.patchInvestmentGoal(goal.id, {
+                        investmentAccountId: value === "" ? null : value,
                       }))}
                     >
                       <option value="">Todo el portafolio</option>
@@ -606,8 +606,8 @@ export default function Equity({ state, save }) {
                       type="date"
                       aria-label={`Fecha de ${goal.name}`}
                       value={goal.targetDate || ""}
-                      onChange={(event) => save(() => api.patchInvestmentGoal(goal.id, {
-                        targetDate: event.target.value || null,
+                      onChange={({ target: { value } }) => save(() => api.patchInvestmentGoal(goal.id, {
+                        targetDate: value || null,
                       }))}
                     />
                   </td>

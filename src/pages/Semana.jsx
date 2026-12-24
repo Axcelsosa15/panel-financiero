@@ -292,7 +292,7 @@ export default function Semana({ state, save, route }) {
                     <DateEdit label="Fecha" value={txn.date} onSave={(value) => save(() => api.patchTxn(txn.id, { date: value }))} />
                     <Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => save(() => api.patchTxn(txn.id, { amount: value }))} />
                     {sec.id === "fijo" ? (
-                      <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
+                      <label className="check"><input type="checkbox" checked={txn.paid === 1} onChange={({ target: { checked } }) => save(() => api.patchTxn(txn.id, { paid: checked }))} /> Pagado</label>
                     ) : null}
                     <select
                       className="edit txn-account"
