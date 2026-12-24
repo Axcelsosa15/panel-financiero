@@ -72,6 +72,11 @@ try {
       const antes = await ordenEditor(page);
       const i = antes.indexOf("Avance de la deuda");
       assert.ok(i > 0, `${tag}: el agregado sale en Tus widgets`);
+      // Toques de 44px o más (AGENTS.md): flechas y filas del editor.
+      for (const name of ["Subir Avance de la deuda", "Bajar Avance de la deuda"]) {
+        const box = await panel.getByRole("button", { name }).boundingBox();
+        assert.ok(box.width >= 44 && box.height >= 44, `${tag}: ${name} mide ${box.width}×${box.height}`);
+      }
       await panel.getByRole("button", { name: "Subir Avance de la deuda" }).click();
       const despues = await ordenEditor(page);
       assert.equal(despues.indexOf("Avance de la deuda"), i - 1, `${tag}: ↑ lo sube un lugar`);
