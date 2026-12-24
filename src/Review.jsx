@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { bankProtected } from "./batch.js";
 import { useDraftGuard } from "./draftGuard.js";
 import { makeAssignmentPreview, grossAmount, verifyAssignmentPreview, verifyAssignmentUndo } from "./reconciliationBatch.js";
 import "./reconciliationBatch.css";
@@ -73,7 +74,7 @@ export function Review({state, anchor, save, showClear = false}) {
     </div>;
   }
   const accounts = state.accounts.rows;
-  const eligibleBulk = withoutAccount.filter(t => t.accountId == null);
+  const eligibleBulk = withoutAccount.filter(t => t.accountId == null && !bankProtected(t));
   const selectedRows = bulkPreview?.rows.filter(t=>bulkSelected.has(t.id)) || [];
   const flaggedRows = selectedRows.filter(t=>t.duplicate);
   const nameOf = id => findings.accounts.get(id)?.name || (id == null ? "Sin cuenta" : "Cuenta no disponible");
@@ -283,13 +284,14 @@ export function Review({state, anchor, save, showClear = false}) {
       {anchor === "duplicados" && <p>Coinciden datos del libro o se confirmó el mismo previsto desde dos dispositivos. Son candidatos, no duplicados confirmados. Compara el comprobante, hora y método; no se elimina nada automáticamente.</p>}
       {anchor === "revisados" && <p>Confirmaste que estos movimientos son distintos. Ambos cuentan en tus saldos; puedes reabrir cualquier coincidencia.</p>}
       {anchor === "excluidos" && <p>Una exclusión conserva ambos registros. Si cambia la evidencia o hay conflicto, el registro vuelve a contar hasta resolverlo.</p>}
+      {anchor === "sin-cuenta" && withoutAccount.some(bankProtected) && <p className="hint">Los movimientos vinculados al banco tienen una referencia propia. Revísalos y corrígelos individualmente.</p>}
       {anchor === "sin-cuenta" && save && (eligibleBulk.length > 1 || bulkPreview || bulkUndo || bulkFeedback) && <section className="rev-batch" aria-label="Asignar cuenta en grupo">
         {bulkUndo && <button type="button" className="ghost" disabled={pending !== null || Boolean(bulkPreview)} onClick={undoBulk}>Deshacer asignación del grupo ({bulkUndo.length})</button>}
         {!bulkPreview && eligibleBulk.length > 1 && accounts.length > 0 && <div className="rev-bulk">
           <select className="edit" aria-label="Cuenta para todos" value={bulkAccount} disabled={pending !== null} onChange={e=>setBulkAccount(e.target.value)}><option value="">Elegir cuenta para el grupo</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>
           <button type="button" className="ghost" disabled={!bulkAccount || pending !== null} onClick={openBulkPreview}>Revisar grupo ({eligibleBulk.length})</button>
         </div>}
-        {withoutAccount.length > eligibleBulk.length && <p className="hint">Los movimientos con una referencia de cuenta inválida deben corregirse por separado.</p>}
+        {withoutAccount.some(t=>t.accountId!=null) && <p className="hint">Los movimientos con una referencia de cuenta inválida deben corregirse por separado.</p>}
         {bulkPreview && <>
           <h4>Revisar asignación a {bulkPreview.account.name}</h4>
           <p className="hint">Selecciona las filas que pertenecen realmente a esta cuenta. No se crean ni borran movimientos.</p>

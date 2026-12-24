@@ -8,7 +8,8 @@
  * de grupo: se guarda UNA foto, antes de la primera baja del grupo, y deshacer
  * restaura esa foto entera.
  *
- * Alcance deliberado: solo bajas. Editar un campo no entra, porque el valor
+ * Alcance deliberado: solo bajas, y la importación del banco, que mete muchos
+ * movimientos de golpe. Editar un campo no entra, porque el valor
  * anterior sigue a la vista y se vuelve a teclear; una fila borrada no.
  * Cualquier guardado de otra acción (anotar, editar) quita el deshacer, porque
  * la foto ya no incluye ese cambio.
@@ -37,7 +38,11 @@ const LABELS = {
   payment: ["el pago suelto", "%d pagos sueltos"],
   plan: ["el gasto planeado", "%d gastos planeados"],
   journal: ["el cierre del día", "%d cierres"],
+  bankImport: ["la importación del banco", "%d importaciones del banco"],
 };
+
+/** Lo que se puede deshacer sin ser una baja: el aviso no dice «Se quitó». */
+const ALTAS = new Set(["bankImport"]);
 
 /** Tipos de baja que este historial sabe nombrar. */
 export const UNDO_KINDS = Object.freeze(Object.keys(LABELS));
@@ -118,7 +123,8 @@ export function createUndoHistory(snapshot) {
       // `count` va aparte para que el texto concuerde: «Se quitó el movimiento»
       // frente a «Se quitaron 8 movimientos».
       const count = Object.values(entry.counts).reduce((sum, n) => sum + n, 0);
-      return { label, count, savedAt: entry.savedAt };
+      const alta = Object.keys(entry.counts).every((kind) => ALTAS.has(kind));
+      return { label, count, savedAt: entry.savedAt, ...(alta ? { alta } : {}) };
     },
 
     /** El modelo a restaurar, o null. No borra la entrada: eso lo hace clear(). */

@@ -15,6 +15,7 @@ import { normalizePaycheck } from "./paycheckSettings.js";
 import { normalizeRetos } from "./retosSettings.js";
 import { normalizeTopes, pruneTopesAccounts } from "./topesSettings.js";
 import { optionalMood } from "./txnMood.js";
+import { leerBank } from "./bankTxn.js";
 function fail(message) {
   const error = new Error(message);
   error.status = 400;
@@ -313,6 +314,7 @@ export function normalizeImportModel(raw) {
     if (accountId != null && !accounts.some((account) => account.id === accountId)) fail(`${label}: su cuenta no está en el JSON`);
     const transferLeg = item.transferLeg ?? null;
     if (transferLeg != null && !TRANSFER_LEGS.has(transferLeg)) fail(`${label}: pata de transferencia no válida`);
+    const bank = leerBank(item.bank);
     return {
       id: requireId(item.id, index + 1),
       monthId,
@@ -330,6 +332,7 @@ export function normalizeImportModel(raw) {
       accountId,
       transferGroupId: optionalId(item.transferGroupId),
       transferLeg,
+      ...(bank ? { bank } : {}),
     };
   });
 

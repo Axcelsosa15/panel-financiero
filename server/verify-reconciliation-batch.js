@@ -26,3 +26,68 @@ assert.deepEqual(verifyAssignmentUndo(state(model.txns),inverse),inverse);
 assert.throws(()=>verifyAssignmentUndo(state(model.txns.filter(t=>t.id!==1)),inverse),/grupo cambió/,"excluded ledger row cannot be undone");
 assert.equal(signature(model.txns[0]),inverse[0].signature);
 console.log("PASS eligibility excludes dangling IDs, cents, own sequential writes, full evidence and effective undo");
+
+// Bank linkage may add only provenance to a previously assigned, dated row.
+// A historical inverse must not remove the account and break statement dedupe.
+const bank={ref:"b1:abc123:1",text:"Movimiento QA"};
+const linked={...model.txns[0],bank};
+const linkedModel={...model,txns:model.txns.map(t=>t.id===linked.id?linked:t)};
+const linkedBefore=structuredClone(linkedModel);
+assert.notEqual(signature(linked),inverse[0].signature);
+assert.notEqual(signature(linked),signature({...linked,bank:{...bank,ref:"b1:abc123:2"}}));
+assert.notEqual(signature(linked),signature({...linked,bank:{...bank,text:"Descripción corregida"}}));
+assert.throws(()=>assignBatch(linkedModel,inverse,null),/grupo cambió/);
+assert.deepEqual(linkedModel,linkedBefore,"no row is detached, including the other valid inverse");
+assert.throws(()=>verifyAssignmentUndo(state(linkedModel.txns),inverse),/grupo cambió/);
+// Even a freshly constructed matching signature cannot mutate a bank row.
+assert.throws(()=>assignBatch(linkedModel,[{id:linked.id,signature:signature(linked)}],null),/grupo cambió/);
+assert.throws(()=>verifyAssignmentUndo(state(linkedModel.txns),[{id:linked.id,signature:signature(linked)}]),/grupo cambió/);
+const orphanBank=row(11,17.25,null,{bank}),badBank=row(12,19.5,null,{bank:{ref:"malformed",text:"QA"}});
+const bankRows=[...txns,orphanBank,badBank];
+const bankFindings=reconciliationFindings(state(bankRows));
+assert.ok(bankFindings.withoutAccount.some(t=>t.id===11) && bankFindings.withoutAccount.some(t=>t.id===12),"orphan and malformed bank records remain visible for individual repair");
+assert.deepEqual(makeAssignmentPreview(bankFindings,accounts[0]).rows.map(t=>t.id),[1,2]);
+const orphanModel={txns:structuredClone(bankRows),accounts};
+for(const bankRow of [orphanBank,badBank]) {
+ const old=structuredClone(orphanModel);
+ assert.throws(()=>assignBatch(orphanModel,[expected[0],{id:bankRow.id,signature:signature(bankRow)}],1),/grupo cambió/);
+ assert.deepEqual(orphanModel,old);
+}
+const newlyBanked=txns.map(t=>t.id===2?{...t,bank}:t);
+assert.throws(()=>verifyAssignmentPreview(state(newlyBanked),preview,selected),/grupo cambió/);
+console.log("PASS bank provenance: stale inverse, fresh inverse rejection, orphan/malformed exclusion, atomic group, individual visibility");
+
+// Real Pages import links the existing dated, assigned row without changing
+// any of its previous fields. Losing the old inverse would be OK; applying it
+// while the bank reference is attached is not. Global import undo remains valid
+// after the rejected scoped undo, and the original scoped undo works again
+// only once the bank import was explicitly reversed.
+const RealDate=Date,fixed=new RealDate(2026,11,24,12).getTime();
+globalThis.Date=class extends RealDate {constructor(...args){super(...(args.length?args:[fixed]));}static now(){return fixed;}};
+const testStorage=()=>{const raw=new Map();return {getItem:k=>raw.get(k)??null,setItem:(k,v)=>raw.set(k,String(v)),removeItem:k=>raw.delete(k)};};
+globalThis.localStorage=testStorage();globalThis.sessionStorage=testStorage();
+try {
+ const {clientApi:api,seedToModel}=await import("../src/clientStore.js");
+ const {initialData}=await import("./initial.js");
+ const fixture=seedToModel(initialData());
+ fixture.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
+ fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
+ fixture.txns=[row(1,10.25,null,{sortOrder:1})];
+ await api.importModel(fixture,{replace:true});
+ const stored=()=>api.exportModel().txns[0];
+ const assigned=await api.batchAccount([{id:1,signature:signature(stored())}],1);
+ const beforeBank=structuredClone(stored());
+ const imported=await api.importBank({accountId:1,rows:[{fecha:beforeBank.date,centavos:-1025,ref:bank.ref,texto:bank.text,accion:"enlazar:1",antes:null}]});
+ assert.deepEqual(stored(),{...beforeBank,bank});
+ assert.equal(imported.importado.enlazados,1);
+ assert.equal(imported.undo.alta,true);
+ await assert.rejects(async()=>api.batchAccount(assigned.inverse,null),/grupo cambió/);
+ assert.deepEqual(stored(),{...beforeBank,bank},"failed scoped undo preserves the bank linkage and account");
+ assert.equal((await api.state()).undo.label,imported.undo.label,"rejected edit leaves whole import undo available");
+ await api.undo();
+ assert.deepEqual(stored(),beforeBank,"global import undo restores the assigned non-bank row");
+ await api.batchAccount(assigned.inverse,null);
+ assert.equal(stored().accountId,null,"scoped inverse is now safe again");
+ assert.equal((await api.state()).undo,null);
+ console.log("PASS Pages actual bank link prevents stale account inverse, global import undo preserved, safe inverse after explicit rollback");
+} finally {globalThis.Date=RealDate;}

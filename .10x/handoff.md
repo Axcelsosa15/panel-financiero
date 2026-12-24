@@ -9,6 +9,11 @@
 - Texto nuevo directo sobre el fondo del modo diario: agrégalo a la lista de `src/simple/relieve.css` o la prueba falla.
 - Revertir el PR es seguro: solo queda una preferencia suelta en el dispositivo.
 
+## importar-banco
+- Revisar: `src/banco/clasificar.js` (qué se enlaza solo), `src/banco/aplicar.js` (qué se escribe) y `dedupeBankRows` (`src/sync/merge.js`).
+- Revertir el PR es seguro: los movimientos importados se quedan como los demás. Sin la huella, volver a importar el mismo archivo los duplicaría.
+- Siguiente paso: probar con un CSV real y añadir su formato a la prueba, con datos inventados.
+
 ## ritmo-una-formula
 - Diseño: `.10x/decisions/architect/ritmo-una-formula.md`. Cualquier cifra nueva del día sale de `presupuestoRitmo`; no la vuelvas a dividir en otro archivo.
 - `server/verify-ritmo-push-funcion.js` corre `index.ts` entero con Supabase y push falsos: prueba ahí los cambios de la función.
