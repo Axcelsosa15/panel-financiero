@@ -27,7 +27,7 @@ try{
   const m=fixture();
   if(c.case==="partial"){m.accounts[0].openingBalance=null;m.txns.push({id:11,monthId:1,week:3,section:"variable",name:"Sin cuenta QA",amount:7.05,date:"2026-12-23",accountId:null,sortOrder:11});}
   if(c.case==="empty"){m.accounts=[];m.txns=[];}
-  const cx=await b.newContext({viewport:{width:c.width,height:c.height},serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  const cx=await b.newContext({viewport:{width:c.width,height:c.height},isMobile:c.width<600,hasTouch:c.width<600,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
   const p=await cx.newPage();await p.clock.setFixedTime(today);
   await p.addInitScript(({m,key,c})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:c.daily,full:c.full}));if(c.saved&&!localStorage.getItem("panel-financiero-panel-layout-v2:cuentas"))localStorage.setItem("panel-financiero-panel-layout-v2:cuentas",JSON.stringify([{id:"accounts",span:12,start:0,minHeight:0},{id:"metrics",span:12,start:0,minHeight:0},{id:"transfer",span:6,start:0,minHeight:0},{id:"history",span:6,start:0,minHeight:0}]));},{m,key,c});

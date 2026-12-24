@@ -40,47 +40,52 @@ function ActivityRow({ row }) {
 export default function AccountActivityDetails({state,accounts}) {
   const [selected,setSelected]=useState("all");
   const [period,setPeriod]=useState("recent");
+  const [expanded,setExpanded]=useState(false);
   const active=selected;
   const missingSelection=active!=="all"&&active!=="unassigned"&&!accounts.some(a=>String(a.id)===active);
   const accountId=active==="all"?null:active==="unassigned"?"unassigned":accounts.find(a=>String(a.id)===active)?.id??active;
   const detail=useMemo(()=>accountActivityDetails(state,{accountId,period}),[state,accountId,period]);
   const future=period==="future";
   const selectedCard=accounts.some(a=>String(a.id)===active&&a.kind==="tarjeta");
+  const issueCount=[detail.invalidAccount,detail.unassignedCount,detail.unknownCount,detail.undatedCount,detail.duplicateCount,detail.overlapCount].filter(Boolean).length;
+  const visibleRows=detail.rows.slice(0,expanded?6:3);
   return (
     <div className="account-widget aw-detail">
-      <div className="aw-heading"><h2>Actividad por cuenta</h2><span className={`aw-badge ${detail.provisional?"is-caution":""}`}>{detail.provisional?"Datos por revisar":`${dateLabel(detail.from)} – ${dateLabel(detail.to)}`}</span></div>
+      <div className="aw-heading"><h2>Actividad por cuenta</h2><span className={`aw-badge ${detail.provisional?"is-caution":""}`}>{`${dateLabel(detail.from)} – ${dateLabel(detail.to)}`}</span></div>
       <div className="aw-detail-controls">
         <div className="aw-detail-period" role="group" aria-label="Período de actividad por cuenta">
-          <button type="button" className="ghost" aria-pressed={!future} onClick={()=>setPeriod("recent")}>Últimos 7 días</button>
-          <button type="button" className="ghost" aria-pressed={future} onClick={()=>setPeriod("future")}>Próximos 14 días</button>
+          <button type="button" className="ghost" aria-pressed={!future} onClick={()=>{setPeriod("recent");setExpanded(false);}}>Últimos 7 días</button>
+          <button type="button" className="ghost" aria-pressed={future} onClick={()=>{setPeriod("future");setExpanded(false);}}>Próximos 14 días</button>
         </div>
-        <label className="aw-detail-filter"><span>Cuenta</span><select className="edit" aria-label="Filtrar actividad por cuenta" value={active} onChange={e=>setSelected(e.target.value)}>
+        <label className="aw-detail-filter"><span>Cuenta</span><select className="edit" aria-label="Filtrar actividad por cuenta" value={active} onChange={e=>{setSelected(e.target.value);setExpanded(false);}}>
           <option value="all">Todas las cuentas</option>
           {accounts.map(a=><option key={a.id} value={String(a.id)}>{a.name}{a.kind==="tarjeta"?" · tarjeta":""}</option>)}
           <option value="unassigned">Sin cuenta válida</option>
           {missingSelection?<option value={active}>Cuenta no disponible · elige otra</option>:null}
         </select></label>
       </div>
-      <p className="aw-description">{future ? "Registros futuros y previstos por separado. No es una proyección de saldo; los vencimientos de deuda se revisan en Cheque y Próximos." : selectedCard ? "Actividad registrada de la tarjeta, no efectivo disponible." : "Registros de los últimos siete días. Las transferencias no se suman a entradas ni salidas."}</p>
+      <p className="aw-description">{future ? "Libro y previstos por separado; no es saldo proyectado. Vencimientos en Cheque y Próximos." : selectedCard ? "Actividad registrada de la tarjeta, no efectivo disponible." : "Registros del período. Transferencias fuera del flujo."}</p>
       <div className={`aw-detail-summaries ${future?"is-future":""}`} aria-label="Totales del período">
         <PeriodTotals title={future?"En el libro":"Flujo registrado"} totals={detail.totals.ledger} />
         {future?<PeriodTotals title="Previstos pendientes" totals={detail.totals.plans} />:null}
       </div>
       {detail.totals.transfers.count>0?<p className="aw-description">{cuenta(detail.totals.transfers.count,"transferencia","transferencias")} · {fmt(detail.totals.transfers.knownCount>0?detail.totals.transfers.amount:null)} en importes registrados, sin sumarlas al flujo{detail.totals.transfers.unknownCount>0?" · importes por confirmar":""}.</p>:null}
-      {detail.provisional?<div className="aw-notice aw-detail-notice" role="status">
-        <strong>Lectura provisional</strong>
+      {detail.provisional?<details className="aw-notice aw-detail-notice">
+        <summary><strong>Lectura provisional</strong><span>{issueCount?cuenta(issueCount,"aviso","avisos"):"Datos por revisar"} <span aria-hidden="true">›</span></span></summary>
+        <div className="aw-detail-notice-body">
         {detail.invalidAccount?<small>La cuenta seleccionada ya no está disponible. Elige otra.</small>:null}
         {detail.unassignedCount>0?<small>{cuenta(detail.unassignedCount,"registro sin cuenta válida","registros sin cuenta válida")}</small>:null}
         {detail.unknownCount>0?<small>{cuenta(detail.unknownCount,"importe pendiente de confirmar","importes pendientes de confirmar")}</small>:null}
         {detail.undatedCount>0?<small>{cuenta(detail.undatedCount,"registro sin fecha","registros sin fecha")} fuera del período.</small>:null}
         {detail.duplicateCount>0?<small>{cuenta(detail.duplicateCount,"coincidencia","coincidencias")} por revisar.</small>:null}
         {detail.overlapCount>0?<small>{cuenta(detail.overlapCount,"previsto posiblemente repetido en libro","previstos posiblemente repetidos en libro")}. No se suman ambas fuentes.</small>:null}
-      </div>:null}
+      </div></details>:null}
       {detail.rows.length?<ul className="aw-detail-list" aria-label="Detalle de movimientos por cuenta">
-        {detail.rows.map(row=><ActivityRow key={`${row.source}-${row.id}`} row={row} />)}
+        {visibleRows.map(row=><ActivityRow key={`${row.source}-${row.id}`} row={row} />)}
       </ul>:<p className="aw-empty">No hay registros de esta cuenta en el período seleccionado.</p>}
       <div className="aw-detail-foot">
-        <small>{detail.count? `Mostrando ${detail.rows.length} de ${detail.count} registros`:"0 registros"}</small>
+        <small aria-live="polite">{detail.count? `Mostrando ${visibleRows.length} de ${detail.count} registros`:"0 registros"}</small>
+        {detail.rows.length>3?<button type="button" className="ghost aw-detail-more" aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?"Mostrar menos":`Ver ${detail.rows.length-3} más`}</button>:null}
         <a className="aw-link" href={future?"#/metas":"#/detalle"}>{future?"Ver Próximos →":"Ver Movimientos →"}</a>
       </div>
     </div>

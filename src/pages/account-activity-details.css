@@ -41,3 +41,10 @@
  .cuentas-tower .aw-detail-row { grid-template-columns:36px minmax(0,1fr); gap:4px 7px; }
  .cuentas-tower .aw-detail-amount { grid-column:2; text-align:left; }
 }
+.cuentas-tower .aw-detail-notice { padding:0 10px; }
+.cuentas-tower .aw-detail-notice summary { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; cursor:pointer; list-style:none; font-size:.83rem; }
+.cuentas-tower .aw-detail-notice summary::-webkit-details-marker { display:none; }
+.cuentas-tower .aw-detail-notice summary>span { color:var(--ink-soft); font-weight:650; font-size:.76rem; }
+.cuentas-tower .aw-detail-notice[open] summary>span span { display:inline-block; transform:rotate(90deg); }
+.cuentas-tower .aw-detail-notice-body { padding:0 0 9px; }
+.cuentas-tower .aw-detail-foot .aw-detail-more { min-height:44px; font-size:.8rem; padding:5px 10px; }

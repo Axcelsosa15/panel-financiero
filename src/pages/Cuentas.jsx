@@ -88,31 +88,31 @@ export default function Cuentas({ state, save }) {
         <WorkspacePanel id="metrics" label="Totales de cuentas" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Totales de cuentas">
         <article className="ops-cell">
-          <div className="ops-label">Saldo registrado sin tarjetas</div>
+          <div className="ops-label">Saldo sin tarjetas</div>
           <div className="ops-value">{accounts.some(account=>account.kind!=="tarjeta")?money(state.accounts?.totalLiquid ?? 0):"—"}</div>
           <div className="ops-meta">
-            {cuenta(accounts.length - totals.cardCount, "cuenta", "cuentas")} sin contar tarjetas
-            {incompleteDistribution ? " · saldos registrados provisionales" : accounts.length ? ` · ${change >= 0 ? "+" : "−"}${money(Math.abs(change))} desde el saldo inicial` : ""}
+            Registrado · {cuenta(accounts.length - totals.cardCount, "cuenta", "cuentas")}
+            {incompleteDistribution ? " · provisional" : accounts.length ? ` · ${change >= 0 ? "+" : "−"}${money(Math.abs(change))} desde inicial` : ""}
           </div>
         </article>
         {totals.cardCount ? (
           <article className={`ops-cell ${totals.cards > 0 ? "ops-warn" : ""}`}>
             <div className="ops-label">En tarjetas</div>
             <div className="ops-value">{money(totals.cards)}</div>
-            <div className="ops-meta">{accounts.some(account=>account.kind==="tarjeta"&&(account.openingBalance==null||account.openingBalance===""))?"Saldo por confirmar · no suma al efectivo":totals.cards > 0 ? "Lo que debes; no cuenta como efectivo" : "Sin deuda de tarjeta en el saldo registrado"}</div>
+            <div className="ops-meta">{accounts.some(account=>account.kind==="tarjeta"&&(account.openingBalance==null||account.openingBalance===""))?"Saldo por confirmar · no suma al efectivo":totals.cards > 0 ? "Deuda · excluida del efectivo" : "Sin deuda registrada"}</div>
           </article>
         ) : null}
         <article className={`ops-cell ${without ? "ops-warn" : ""}`}>
           <div className="ops-label">Movimientos sin cuenta</div>
           <div className="ops-value">{without}</div>
           <div className="ops-meta">
-            {without ? <>No cambian ningún saldo hasta que les pongas cuenta · <a href="#/detalle#sin-cuenta">Asignar</a></> : "Sin movimientos sin cuenta registrados"}
+            {without ? <>Sin efecto en saldos · <a href="#/detalle#sin-cuenta">Asignar</a></> : "Ninguno registrado"}
           </div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Transferencias</div>
           <div className="ops-value">{transfers.length}</div>
-          <div className="ops-meta">Mueven dinero entre tus cuentas; no cuentan como gasto</div>
+          <div className="ops-meta">Entre cuentas · no son gastos</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Tipos de cuenta</div>
@@ -121,7 +121,9 @@ export default function Cuentas({ state, save }) {
         </article>
       </section>
 
-      <section className="traffic-board" aria-label="Estado de cuentas">
+      <details className="aw-account-status">
+        <summary><span>Estado por tipo de cuenta</span><span aria-hidden="true">›</span></summary>
+        <div className="traffic-board" aria-label="Estado de cuentas">
         {kindCounts.map((row) => (
           <span className="traffic-chip" key={row.value}>{row.label} {row.count}</span>
         ))}
@@ -130,7 +132,7 @@ export default function Cuentas({ state, save }) {
         ) : (
           <span className="traffic-chip">Sin movimientos sin cuenta registrados</span>
         )}
-      </section>
+      </div></details>
         </WorkspacePanel>
         <WorkspacePanel id="cash-today" enabled={widgetPrefs.enabled("cash-today")} label="Efectivo y banco hoy" span={6} minSpan={4}>
           <CashWidget cash={widgets.cash} distribution={widgets.distribution} />

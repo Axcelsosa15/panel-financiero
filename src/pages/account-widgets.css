@@ -34,3 +34,16 @@
 .cuentas-tower .aw-cash-breakdown div { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
 .cuentas-tower .aw-cash-breakdown dt { font-size:.78rem; color:var(--ink-soft); min-width:0; }
 .cuentas-tower .aw-cash-breakdown dd { margin:0; font-weight:700; font-size:.86rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.cuentas-tower .aw-account-status { margin-top:8px; border-top:1px solid var(--border); }
+.cuentas-tower .aw-account-status summary { min-height:44px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:pointer; list-style:none; font-size:.8rem; font-weight:650; color:var(--ink-soft); }
+.cuentas-tower .aw-account-status summary::-webkit-details-marker { display:none; }
+.cuentas-tower .aw-account-status[open] summary>span:last-child { transform:rotate(90deg); }
+.cuentas-tower .aw-account-status .traffic-board { margin:0 0 8px; }
+@media(max-width:600px){
+ .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+ .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact .ops-cell { padding:10px; min-width:0; }
+ .cuentas-tower [data-panel="metrics"] .ops-cell .ops-label { font-size:.75rem; line-height:1.28; }
+ .cuentas-tower [data-panel="metrics"] .ops-cell .ops-value { font-size:clamp(1.1rem,4.5vw,1.4rem); overflow-wrap:anywhere; }
+ .cuentas-tower [data-panel="metrics"] .ops-cell .ops-meta { font-size:.75rem; line-height:1.4; }
+ .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact .ops-cell:last-child:nth-child(odd) { grid-column:1/-1; }
+}
