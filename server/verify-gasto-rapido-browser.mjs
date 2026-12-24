@@ -78,6 +78,7 @@ try {
           return { label: button.textContent.trim(), lines: range.getClientRects().length, overflow: button.scrollWidth > button.clientWidth, height: button.getBoundingClientRect().height };
           }));
           assert.deepEqual(checks.map((item) => item.label), ["Salida", "Entrada", "Deuda", "Ahorro"], `${label}: cuatro direcciones`);
+          assert.equal(await hoja.getByRole("group", { name: "Dirección del movimiento" }).evaluate((node) => Array.from(node.childNodes).filter((child) => child.nodeType === 3).map((child) => child.textContent.trim()).join("")), "", label + ": sin texto suelto");
           for (const item of checks) {
           assert.equal(item.lines, 1, `${label}: ${item.label} en una línea`);
           assert.ok(!item.overflow && item.height >= 44, `${label}: ${item.label} legible y táctil`);
