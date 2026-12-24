@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useSalida } from "./simple/useSalida.js";
 
 const GUARDADO_MS = 5000;
 const DESHACER_MS = 12000;
@@ -23,6 +24,15 @@ function useCierreSolo(clave, ms, cerrar) {
     onFocus: () => setQuieto(true),
     onBlur: () => setQuieto(false),
   };
+}
+
+/** Caja de avisos que se despide: guarda lo último que enseñó mientras sale. */
+function Caja({ className, children }) {
+  const hay = children.some(Boolean);
+  const ultimo = useRef(children);
+  useEffect(() => { if (hay) ultimo.current = children; });
+  const { saliendo } = useSalida(hay);
+  return <div className={`avisos ${className}${saliendo ? " is-saliendo" : ""}`} inert={saliendo ? "" : undefined}>{saliendo ? ultimo.current : children}</div>;
 }
 
 /**
@@ -58,22 +68,22 @@ export default function Avisos({ error, onCloseError, saved = "", onCloseSaved, 
   const caja = clasico ? "undo-bar" : "s-undo";
   return (
     <>
-      <div className="avisos avisos-error">
-        {error ? (
-          <div className={`${clasico ? "error" : "s-alert"} aviso`} role="alert">
+      <Caja className="avisos-error">
+        {[error ? (
+          <div className={`${clasico ? "error" : "s-alert"} aviso`} role="alert" key="error">
             <span className="error-text">{error}</span>
             <button type="button" className={clasico ? "error-dismiss" : "s-icon"} onClick={onCloseError} aria-label="Cerrar aviso">×</button>
           </div>
-        ) : null}
-      </div>
-      <div className={`avisos avisos-abajo ${clasico ? "is-clasico" : "is-diario"}`}>
-        {listo ? (
+        ) : null]}
+      </Caja>
+      <Caja className={`avisos-abajo ${clasico ? "is-clasico" : "is-diario"}`}>
+        {[listo ? (
           <div className={`${clasico ? "aviso-listo" : "s-undo s-saved-note"} aviso`} role="status" key={listo} {...pausaListo}>
             <span className="undo-bar-text">{listo}</span>
             <button type="button" className={boton} onClick={cerrarListo}>Cerrar</button>
           </div>
-        ) : null}
-        {undo && !corto ? (
+        ) : null,
+        undo && !corto ? (
           <div className={`${caja} aviso`} role="status" key={claveUndo} {...pausaUndo}>
             <span className="undo-bar-text">{undo.count === 1 ? "Se quitó" : "Se quitaron"} {undo.label}.</span>
             <button type="button" className={boton} onClick={deshacer}>Deshacer</button>
@@ -85,13 +95,13 @@ export default function Avisos({ error, onCloseError, saved = "", onCloseSaved, 
             ) : null}
             <button type="button" className={discreto} onClick={onDismissUndo}>Descartar</button>
           </div>
-        ) : null}
-        {undo && corto ? (
-          <button type="button" className="aviso aviso-corto" onClick={() => setCorto(false)} aria-label={`Ver cómo deshacer: ${undo.count === 1 ? "se quitó" : "se quitaron"} ${undo.label}`}>
+        ) : null,
+        undo && corto ? (
+          <button type="button" className="aviso aviso-corto" key="corto" onClick={() => setCorto(false)} aria-label={`Ver cómo deshacer: ${undo.count === 1 ? "se quitó" : "se quitaron"} ${undo.label}`}>
             <span aria-hidden="true">↶</span> Deshacer…
           </button>
-        ) : null}
-      </div>
+        ) : null]}
+      </Caja>
     </>
   );
 }

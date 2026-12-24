@@ -23,10 +23,12 @@ import { classicHref, simpleConexiones } from "./links.js";
 import { frameHref } from "./frameLinks.js";
 import { useFrameLinks } from "./useFrameLinks.js";
 import { useSalida } from "./useSalida.js";
+import { useArrastreHoja } from "./useArrastreHoja.js";
 import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import Buscador, { useBuscadorAtajo } from "./Buscador.jsx";
 import { longDate } from "./simpleModel.js";
 import Avisos from "../Avisos.jsx";
+import Gota from "../Gota.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
 import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
 import AvisoEleccion from "../sync/AvisoEleccion.jsx";
@@ -267,6 +269,7 @@ export default function SimpleApp({
               </a>
             ))}
             <a href={hrefOf("/mas")} aria-current={onMas ? "page" : undefined}>{layoutV3 ? <FlowGlyph id="mas" /> : null}<span>Más</span></a>
+            <Gota activa={flow?.id || route} />
           </nav>
           {state ? (
             <DayClock today={state.today} switching={Boolean(day?.switching)} onMidnight={day?.check} variant="simple" />
@@ -299,6 +302,7 @@ export default function SimpleApp({
                   {tab.label}
                 </a>
               ))}
+              <Gota activa={current.tab?.id} />
             </nav>
           ) : null}
         </div>
@@ -389,6 +393,7 @@ export default function SimpleApp({
         <button type="button" className="s-bottom-add" onClick={() => openQuick()} disabled={!state} aria-label="Gasto rápido">
           +
         </button>
+        <Gota activa={flow?.id || route} />
       </nav>
 
       {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} state={state} /> : null}
@@ -419,6 +424,7 @@ function QuickSheet({ onClose, children, keepOnBackdrop = false, saliendo = fals
   // Se toma al crear la hoja: después el foco ya está en el monto.
   const [antes] = useState(() => document.activeElement);
   useDialogFocusTrap(!saliendo, ref);
+  useArrastreHoja(ref, onClose, !saliendo);
   useEffect(() => { cerrar.current = onClose; });
 
   // Al empezar a salir suelta el teclado y devuelve el foco, sin esperar a irse.

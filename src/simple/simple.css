@@ -1607,13 +1607,34 @@
 @keyframes s-hoja-encoge { to { opacity: 0; transform: scale(0.98); } }
 @keyframes s-hoja-asoma { from { opacity: 0; transform: translateY(-12px); } }
 @keyframes s-hoja-sube { from { transform: translateY(100%); } }
-@keyframes s-hoja-baja { to { transform: translateY(100%); } }
+/* --hoja-y: hasta dónde la bajaste con el dedo (useArrastreHoja). */
+@keyframes s-hoja-baja { from { transform: translateY(var(--hoja-y, 0)); } to { transform: translateY(100%); } }
 @media (max-width: 760px) {
   .s-sheet { animation: s-hoja-sube var(--t-hoja) var(--curva-hoja) backwards; }
   /* Buscar cuelga de arriba: asoma desde ahí, no cruza la pantalla. */
   .s-sheet.s-search { animation: s-hoja-asoma var(--t-base) var(--curva) backwards; }
   .is-saliendo > .s-sheet { animation: s-hoja-baja var(--t-hoja-sale) ease-in forwards; }
 }
+
+/* La hoja se baja con el dedo desde su cabecera: la rayita lo dice. */
+@media (max-width: 760px) {
+  .s-sheet-backdrop > .s-sheet:not(.s-search) > .s-card-head { position: relative; margin: -20px -20px 0; padding: 20px 20px 0; touch-action: none; cursor: grab; }
+  .s-sheet-backdrop > .s-sheet:not(.s-search) > .s-card-head::before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--s-line-strong);
+  }
+}
+
+/* Lo que se despliega bajo una fila asoma; no aparece de golpe. */
+.s-mrow > .s-mrow-detail, .s-txn > .s-txn-form { animation: s-despliega var(--t-base) var(--curva) backwards; }
+@keyframes s-despliega { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .s-mrow > .s-mrow-detail, .s-txn > .s-txn-form { animation: none; } }
 
 /* La pestaña de abajo cambia de color sin salto. */
 .s-flows-bottom a { transition: color var(--t-toque) ease, background-color var(--t-toque) ease, scale var(--t-toque) var(--curva), opacity var(--t-toque) ease; }
@@ -1914,11 +1935,13 @@
 .simple .s-stats-main .s-stat.is-main strong { font-size: 2.1rem; letter-spacing: -0.02em; }
 .simple .s-stats-main .s-stat:not(.is-main) strong { font-size: 1.15rem; }
 
-/* Varios gastos: el formulario primero; la revisión semanal, neutra y después. */
-.simple .s-stack:has(> .s-review) > * { order: 3; }
-.simple .s-stack:has(> .s-review) > form { order: 0; }
-.simple .s-stack:has(> .s-review) > .s-stats { order: 1; }
-.simple .s-stack:has(> .s-review) > .s-review { order: 2; background: #fff; color: var(--s-ink); border: 1px solid var(--s-line); }
+/* Varios gastos: el formulario primero; la revisión semanal, neutra y después.
+   Con clase y no con :has(): ese selector obligaba a recalcular la página
+   entera cada vez que se abría una fila en cualquier pantalla. */
+.simple .s-stack.s-varios > * { order: 3; }
+.simple .s-stack.s-varios > form { order: 0; }
+.simple .s-stack.s-varios > .s-stats { order: 1; }
+.simple .s-stack.s-varios > .s-review { order: 2; background: #fff; color: var(--s-ink); border: 1px solid var(--s-line); }
 .simple .s-review .s-eyebrow { display: block; margin-bottom: 2px; }
 
 /* Pasivos: el aviso de APR fuera del bloque oscuro; estrategias en una fila compacta. */

@@ -84,7 +84,7 @@ export default function Paycheck({state, save}) {
         </div>}
         {withoutAccount > 0 && <p className="pay-alert" role="alert">{withoutAccount === 1 ? "1 movimiento sin cuenta. No se considera pago" : `${withoutAccount} movimientos sin cuenta. No se consideran pagos`} para el disponible hasta que indiques la cuenta líquida. <a href="#/detalle#sin-cuenta">Asignar cuenta</a></p>}
         {plan.error ? <section className="pay-box"><h2>Disponible hasta el cobro</h2><p role="status">{plan.error}</p></section> : (
-          <section className="pay-box" aria-live="polite">
+          <section className={shortage?"pay-box":"pay-box is-holgado"} aria-live="polite">
             <div className="tower-eyebrow">{shortage?"Falta para cubrir el plan":incomplete?"Margen provisional":"Disponible estimado"} · hasta el {fechaCorta(input.payday)}</div>
             <strong className={shortage?"pay-hero pay-red":"pay-hero"}>{usd(shortage?plan.shortfall:plan.available)}</strong>
             <div className="pay-line"><span>Banco y efectivo</span><b>{usd(input.cash)}</b></div>

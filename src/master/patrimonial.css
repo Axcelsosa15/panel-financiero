@@ -56,10 +56,10 @@ body[data-pf-presentation="patrimonial"][data-pf-presentation] :is(.fab-overlay,
 .wrap.powerhouse-preview.powerhouse-pro.patrimonial :is(.edit,.workspace-button,.button,.ghost,.cmd-trigger,.shell-menu-trigger,.traffic-chip){border-radius:5px;box-shadow:none}
 .wrap.powerhouse-preview.powerhouse-pro.patrimonial :is(.ghost,.workspace-button):not(.is-primary):not(.quick-add-header){border-color:var(--pat-theme-border,#dce4da)}
 .wrap.powerhouse-preview.powerhouse-pro.patrimonial :is(.quick-add-header,.workspace-button.is-primary){background:var(--pat-theme-primary,#2c6046);border-color:var(--pat-theme-primary,#2c6046)}
-.wrap.powerhouse-preview.powerhouse-pro.patrimonial .pay-box:has(.pay-hero:not(.pay-red)){background:var(--pat-theme-surface,#fff);color:var(--pat-theme-textPrimary,#222b24);border:1px solid var(--pat-theme-border,#e1e7df)}
-.wrap.powerhouse-preview.powerhouse-pro.patrimonial .pay-box:has(.pay-hero:not(.pay-red)) .pay-hero{color:var(--pat-theme-positive,#27694b);font-family:var(--font-sans);font-weight:680}
-.wrap.powerhouse-preview.powerhouse-pro.patrimonial .pay-box:has(.pay-hero:not(.pay-red)) :is(.tower-eyebrow,p,.pay-line span){color:var(--pat-theme-textSecondary,#647368)}
-.wrap.powerhouse-preview.powerhouse-pro.patrimonial .pay-box:has(.pay-hero:not(.pay-red)) .pay-line{border-color:var(--pat-theme-border,#e1e7df)}
+.wrap.powerhouse-preview.powerhouse-pro.patrimonial .pay-box.pay-box.is-holgado{background:var(--pat-theme-surface,#fff);color:var(--pat-theme-textPrimary,#222b24);border:1px solid var(--pat-theme-border,#e1e7df)}
+.wrap.powerhouse-preview.powerhouse-pro.patrimonial .pay-box.pay-box.is-holgado .pay-hero{color:var(--pat-theme-positive,#27694b);font-family:var(--font-sans);font-weight:680}
+.wrap.powerhouse-preview.powerhouse-pro.patrimonial .pay-box.pay-box.is-holgado :is(.tower-eyebrow,p,.pay-line span){color:var(--pat-theme-textSecondary,#647368)}
+.wrap.powerhouse-preview.powerhouse-pro.patrimonial .pay-box.pay-box.is-holgado .pay-line{border-color:var(--pat-theme-border,#e1e7df)}
 .wrap.powerhouse-preview.powerhouse-pro.patrimonial .ph-workflow{background:var(--pat-theme-surface,#fff);border:0;border-bottom:1px solid var(--pat-theme-border,#e1e7df);border-radius:0;padding:4px 0 9px;margin-bottom:12px;}
 .wrap.powerhouse-preview.powerhouse-pro.patrimonial .ph-workflow:is(.ph-steps,.ph-flow-hub-list) a{border:0;background:transparent;border-radius:4px;color:var(--pat-theme-textSecondary,#45594a);min-height:33px; padding:4px 7px}
 .wrap.powerhouse-preview.powerhouse-pro.patrimonial .ph-workflow .ph-steps a[aria-current="step"]{background:var(--pat-theme-primarySubtle,#e5eee2);box-shadow:none;color:var(--pat-theme-primary,#2c6046)}
