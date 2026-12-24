@@ -228,9 +228,9 @@ check("orden actual y V3: comparten las tarjetas y conservan sus acciones", () =
   // y el de fábrica de cada diseño lo fija server/verify-hoy-widgets.js.
   assert.ok(hoy.includes("bloquesHoy(widgets, layoutV3"), "Hoy pinta en el orden de bloquesHoy");
   assert.ok(render.includes("{blocks.map(renderBlock)}"), "Hoy recorre los bloques en orden");
-  for (const marker of ["{monthlyCard}", "{movementCard}", "duoCards(block.ids)", "topesVacios", "<TopesWidget", "dashboard(block)", "s-v3-extra-grid", "s-v3-dashboard"]) assert.ok(hoy.includes(marker), marker);
+  for (const marker of ["node = monthlyCard", "node = movementCard", "duoCards(block.ids)", "topesVacios", "<TopesWidget", "dashboard(block)", "s-v3-extra-grid", "s-v3-dashboard"]) assert.ok(hoy.includes(marker), marker);
   // V3: Movimientos va dentro del tablero de arriba cuando sigue a Cheque.
-  assert.ok(hoy.includes("{block.movimientos ? movementCard : null}"), "V3 prioriza movimientos");
+  assert.ok(hoy.includes('{block.movimientos ? arreglo("movimientos", movementCard) : null}'), "V3 prioriza movimientos");
   for(const marker of ['title="Necesita atención"','title="De otras pestañas"','<WidgetsEditor']) assert.ok(render.includes(marker),marker);
   // El presupuesto por día y por semana vive en el héroe, primera pantalla.
   assert.ok(hoy.includes("Presupuesto por día"), "falta «Presupuesto por día» en el héroe");
