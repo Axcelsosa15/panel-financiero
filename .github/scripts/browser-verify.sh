@@ -11,6 +11,8 @@ node server/verify-undo-browser.mjs
 node server/verify-scroll-browser.mjs
 node server/verify-fluidez-browser.mjs
 node server/verify-perf-browser.mjs
+# Mismos techos con el diseño Patrimonial/V3 (CPU sin frenar; patrimonial-release.sh la corre a 4x).
+node server/verify-perf-patrimonial-browser.mjs
 node server/verify-topshell-browser.mjs
 node server/verify-overdue-browser.mjs
 node server/verify-pago-browser.mjs
