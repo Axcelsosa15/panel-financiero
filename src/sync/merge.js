@@ -41,7 +41,7 @@ function isIdList(value) {
 }
 
 /** Campos que chocan sin que nadie pierda un dato, o que ya tienen su propio aviso. */
-const SIN_AVISO = new Set(["sortOrder", "version", "cycleHistory", "syncConflicts", "planConfirmationConflicts", "installmentHistory", "paidTxnId"]);
+const SIN_AVISO = new Set(["sortOrder", "version", "cycleHistory", "syncConflicts", "planConfirmationConflicts", "installmentHistory", "paidTxnId", "bank"]);
 
 function dentro(ctx, campo) {
   if (!ctx || SIN_AVISO.has(campo)) return null;
@@ -178,7 +178,7 @@ function unirHogares(base, local, remote, choques) {
     }
   }
   incoming = separateTransferGroups(common, local, incoming);
-  const merged = dedupeMonths(preserveReferencedParents(mergeObject(common, local, incoming, choques && { choques }), local, incoming));
+  const merged = dedupeBankRows(common, dedupeMonths(preserveReferencedParents(mergeObject(common, local, incoming, choques && { choques }), local, incoming)));
   return mergePlanConfirmationConflicts(common,local,incoming,mergeCycleHistory(common, local, incoming, dedupeJournalDays(merged, choques)));
 }
 
@@ -322,6 +322,41 @@ export function dedupeMonths(model) {
     next[key] = value.map((item) => (isPlainObject(item) && moved.has(item.monthId) ? { ...item, monthId: moved.get(item.monthId) } : item));
   }
   return next;
+}
+
+/**
+ * El mismo CSV importado en dos aparatos antes de sincronizar entra dos veces,
+ * con ids distintos. La huella de la fila dice que es el mismo movimiento: queda
+ * uno, y primero el que ya estaba en la nube. Una transferencia se va entera,
+ * salvo que su otra pata traiga una fila del banco que no está en ningún otro
+ * sitio: ahí quedan los dos, porque un duplicado se ve y una pérdida no.
+ */
+export function dedupeBankRows(base, model) {
+  if (!isPlainObject(model) || !Array.isArray(model.txns)) return model;
+  const before = byId(Array.isArray(base?.txns) ? base.txns : []);
+  const keyOf = (row) => `${row.accountId}|${row.bank.ref}`;
+  const weight = (row) => (before.has(String(row.id)) ? 0 : row.transferGroupId != null ? 1 : 2);
+  const rows = model.txns.filter((row) => isPlainObject(row) && row.bank?.ref && row.accountId != null);
+  const keep = new Map();
+  for (const row of [...rows].sort((a, b) => weight(a) - weight(b))) if (!keep.has(keyOf(row))) keep.set(keyOf(row), row);
+  const moved = new Map();
+  const groups = new Set();
+  for (const row of rows) {
+    const kept = keep.get(keyOf(row));
+    if (kept === row) continue;
+    const group = row.transferGroupId;
+    if (group != null) {
+      if (kept.transferGroupId === group || rows.some((leg) => leg.transferGroupId === group && keep.get(keyOf(leg)) === leg)) continue;
+      groups.add(group);
+    }
+    moved.set(row.id, kept.id);
+  }
+  if (!moved.size) return model;
+  return {
+    ...model,
+    txns: model.txns.filter((row) => !moved.has(row?.id) && !(row?.transferGroupId != null && groups.has(row.transferGroupId))),
+    ...(Array.isArray(model.plans) ? { plans: model.plans.map((plan) => (moved.has(plan?.paidTxnId) ? { ...plan, paidTxnId: moved.get(plan.paidTxnId) } : plan)) } : {}),
+  };
 }
 
 /** Cuántas cosas trae un hogar, para que la persona elija con números. */

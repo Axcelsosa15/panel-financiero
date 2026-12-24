@@ -1,0 +1,371 @@
+import { useMemo, useRef, useState } from "react";
+import { api } from "../api";
+import BotonAccion from "../BotonAccion.jsx";
+import { useDraftGuard } from "../draftGuard.js";
+import { cuenta as contar } from "../format";
+import { leerMonto } from "../../server/fieldParsers.js";
+import { leerCsv, leerFilas, ordenFechas, reconocer, textoDeArchivo } from "../banco/csv.js";
+import { cambioDeSaldo, clasificar, claveComercio, mesDe } from "../banco/clasificar.js";
+import { hrefOf } from "./routes.js";
+import { expenseCategories, money, shortDate } from "./simpleModel.js";
+import "./banco.css";
+
+const PAGINA = 40;
+const COLUMNAS_KEY = "panel-financiero-banco-columnas-v1";
+const CAMPOS = [["fecha", "Fecha"], ["texto", "Descripción"], ["monto", "Monto"], ["cargo", "Cargos"], ["abono", "Abonos"], ["tipo", "Cargo o abono"]];
+const SIN_COLUMNAS = {};
+
+/** Las columnas que se corrigieron la última vez con ese mismo encabezado. */
+function columnasGuardadas() {
+  try {
+    return JSON.parse(localStorage.getItem(COLUMNAS_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+function guardarColumnas(firma, ajustes) {
+  try {
+    const recientes = Object.entries(columnasGuardadas()).filter(([clave]) => clave !== firma).slice(-9);
+    localStorage.setItem(COLUMNAS_KEY, JSON.stringify(Object.fromEntries([...recientes, [firma, ajustes]])));
+  } catch {
+    // Sin sitio: la próxima vez se vuelven a elegir.
+  }
+}
+
+const dinero = (centavos) => `${centavos > 0 ? "+" : ""}${money(centavos / 100)}`;
+
+const nombreMes = (mes) => new Date(`${mes}-15T12:00:00`).toLocaleDateString("es", { month: "long", year: "numeric" });
+
+function nombreDe(txn) {
+  return [txn.name || "Sin categoría", txn.notes].filter(Boolean).join(" · ");
+}
+
+/** Qué se puede hacer con una fila, según su sentido. */
+function opcionesDe(state, cuentaId, sale) {
+  const deudas = (state.debts?.rows || []).map((row) => ({ name: row.name, group: "deuda" }));
+  const grupo = (group) => (state.categories || []).filter((row) => row.group === group).map((row) => ({ name: row.name, group }));
+  const lista = sale ? [...expenseCategories(state), ...grupo("ahorro"), ...deudas] : grupo("ingreso");
+  const etiqueta = { fijo: " (fijo)", ahorro: " (ahorro)", deuda: " (deuda)" };
+  const vistas = new Set();
+  return {
+    categorias: [
+      { valor: `nuevo:${sale ? "variable" : "ingreso"}:`, texto: "Sin categoría" },
+      ...lista.map((row) => ({ valor: `nuevo:${row.group}:${row.name}`, texto: `${row.name}${etiqueta[row.group] || ""}` })),
+    ].filter(({ valor }) => !vistas.has(valor) && vistas.add(valor)),
+    cuentas: (state.accounts?.rows || []).filter((row) => row.id !== cuentaId)
+      .map((row) => ({ valor: `transferencia:${row.id}`, texto: `${sale ? "Pasó a" : "Vino de"} ${row.name}` })),
+  };
+}
+
+function Fila({ fila, accion, opciones, disabled, onElegir }) {
+  const titulo = fila.texto || "Sin descripción";
+  return (
+    <li className="s-banco-fila">
+      <span className="s-date-chip">{shortDate(fila.fecha)}</span>
+      <span className="s-list-main">
+        <strong>{titulo}</strong>
+        {fila.motivo ? <small>{fila.motivo}</small> : null}
+      </span>
+      <span className={fila.centavos > 0 ? "s-amount-in" : "s-amount-out"}>{dinero(fila.centavos)}</span>
+      <select disabled={disabled} aria-label={`Qué hacer con ${titulo}, ${shortDate(fila.fecha)}, ${dinero(fila.centavos)}`} value={accion} onChange={(event) => onElegir(fila, event.target.value)}>
+        {accion ? null : <option value="">Elige qué hacer…</option>}
+        {fila.candidatos.length ? (
+          <optgroup label="Ya está anotado como">
+            {fila.candidatos.map((txn) => <option key={txn.id} value={`enlazar:${txn.id}`}>{`${nombreDe(txn)} · ${shortDate(txn.date)}`}</option>)}
+          </optgroup>
+        ) : null}
+        <optgroup label="Guardar como nuevo">
+          {opciones.categorias.map(({ valor, texto }) => <option key={valor} value={valor}>{texto}</option>)}
+        </optgroup>
+        {opciones.cuentas.length ? (
+          <optgroup label="Entre mis cuentas">
+            {opciones.cuentas.map(({ valor, texto }) => <option key={valor} value={valor}>{texto}</option>)}
+          </optgroup>
+        ) : null}
+        <option value="omitir">No importar</option>
+      </select>
+    </li>
+  );
+}
+
+function Grupo({ id, titulo, ayuda, filas, children }) {
+  const [cuantas, setCuantas] = useState(PAGINA);
+  if (!filas.length) return null;
+  return (
+    <section className="s-card" aria-labelledby={`s-banco-${id}`}>
+      <header className="s-card-head">
+        <h2 id={`s-banco-${id}`}>{titulo}</h2>
+        <span className="s-muted">{filas.length}</span>
+      </header>
+      <p className="s-muted">{ayuda}</p>
+      <ul className="s-list">{filas.slice(0, cuantas).map(children)}</ul>
+      {filas.length > cuantas ? (
+        <button type="button" className="s-ghost" onClick={() => setCuantas((n) => n + PAGINA)}>Ver {Math.min(PAGINA, filas.length - cuantas)} más de {filas.length - cuantas}</button>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * Presupuesto › Varios gastos › Importar del banco (ADR-005). El archivo se lee
+ * aquí y no sale del aparato; hasta tocar Guardar no se escribe nada.
+ */
+export default function ImportarBanco({ state, save, onClose }) {
+  const cuentas = (state.accounts?.rows || []).filter((row) => row.kind !== "tarjeta");
+  const [cuentaElegida, setCuentaElegida] = useState(() => (cuentas.length === 1 ? cuentas[0].id : null));
+  const [archivo, setArchivo] = useState(null);
+  const [ajustes, setAjustes] = useState({});
+  const [desde, setDesde] = useState("");
+  const [elecciones, setElecciones] = useState({});
+  const [porComercio, setPorComercio] = useState({});
+  const [saldo, setSaldo] = useState("");
+  const [ajustar, setAjustar] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [done, setDone] = useState("");
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const inputRef = useRef(null);
+  const lectura = useRef(0);
+  useDraftGuard(Boolean(archivo));
+
+  const cuentaRow = cuentas.find((row) => row.id === cuentaElegida) || null;
+  const cuentaId = cuentaRow?.id ?? null;
+  const columnas = ajustes.columnas || archivo?.columnas || SIN_COLUMNAS;
+  const ordenLeido = useMemo(() => (archivo && columnas.fecha != null ? ordenFechas(archivo.datos.map((fila) => fila.celdas[columnas.fecha])) : ""), [archivo, columnas.fecha]);
+  const orden = ordenLeido || ajustes.orden || "";
+  const faltan = archivo ? [columnas.fecha == null && "la fecha", columnas.texto == null && "la descripción", columnas.monto == null && columnas.cargo == null && columnas.abono == null && "el monto"].filter(Boolean) : [];
+  const listo = Boolean(archivo) && !faltan.length && Boolean(orden);
+  const leido = useMemo(() => (listo ? leerFilas(archivo.datos, { columnas, orden, alReves: Boolean(ajustes.alReves) }) : null), [listo, archivo, columnas, orden, ajustes.alReves]);
+  const opciones = useMemo(() => ({ sale: opcionesDe(state, cuentaId, true), entra: opcionesDe(state, cuentaId, false) }), [state, cuentaId]);
+  const filas = useMemo(() => {
+    if (!leido || cuentaId == null) return [];
+    const valores = new Set([opciones.sale, opciones.entra].flatMap((lado) => [...lado.categorias, ...lado.cuentas]).map(({ valor }) => valor));
+    return clasificar({ filas: leido.filas, cuentaId, state, desde, opciones: valores });
+  }, [leido, cuentaId, state, desde, opciones]);
+
+  const accionDe = (fila) => elecciones[fila.ref] ?? ((fila.grupo === "nuevo" && porComercio[claveComercio(fila)]) || fila.sugerida);
+  const elegidas = filas.map((fila) => ({ fila, accion: accionDe(fila) }));
+  const guardables = elegidas.filter(({ fila, accion }) => fila.grupo !== "fuera" && accion && accion !== "omitir");
+  const sinDecidir = elegidas.filter(({ accion }) => !accion).length;
+  const de = (grupo) => filas.filter((fila) => fila.grupo === grupo);
+  const fuera = Object.entries(de("fuera").reduce((n, fila) => ({ ...n, [fila.motivo]: (n[fila.motivo] || 0) + 1 }), {}));
+  const mesesNuevos = [...new Set(guardables.filter(({ fila, accion }) => !accion.startsWith("enlazar:") && !mesDe(state.ledger.map((row) => row.month), fila.fecha)).map(({ fila }) => fila.fecha.slice(0, 7)))];
+  const antes = Math.round((cuentaRow?.balanceToday || 0) * 100);
+  const despues = antes + cambioDeSaldo(guardables, { cuentaId, today: state.today });
+  const saldoNegativo = /^\s*[-−]/.test(saldo);
+  const saldoLeido = leerMonto(saldo.replace(/^\s*[-−]\s*/, ""));
+  const banco = saldoLeido.value == null ? null : Math.round(saldoLeido.value * 100) * (saldoNegativo ? -1 : 1);
+  const diferencia = banco == null ? 0 : banco - despues;
+
+  const soltar = () => {
+    lectura.current += 1;
+    setArchivo(null);
+    setAjustes({});
+    setElecciones({});
+    setPorComercio({});
+    setDesde("");
+    setSaldo("");
+    setAjustar(false);
+  };
+  // Vacío, el selector vuelve a avisar aunque se elija el mismo archivo.
+  const vaciarSelector = () => { if (inputRef.current) inputRef.current.value = ""; };
+
+  const abrir = async (file) => {
+    if (!file) return;
+    soltar();
+    setProblem("");
+    setDone("");
+    const turno = lectura.current;
+    try {
+      const hoja = reconocer(leerCsv(textoDeArchivo(await file.arrayBuffer())));
+      if (turno !== lectura.current) return;
+      if (!hoja.datos.length) throw new Error("El archivo no trae movimientos.");
+      setArchivo({ nombre: file.name, ...hoja });
+      const antesElegidas = columnasGuardadas()[hoja.firma];
+      if (antesElegidas && typeof antesElegidas === "object") setAjustes(antesElegidas);
+    } catch (error) {
+      if (turno !== lectura.current) return;
+      vaciarSelector();
+      setProblem(error.message || "No se pudo leer el archivo.");
+    }
+  };
+
+  const ajustarLectura = (cambio) => {
+    const nuevo = { ...ajustes, ...cambio };
+    setAjustes(nuevo);
+    guardarColumnas(archivo.firma, nuevo);
+    setElecciones({});
+    setPorComercio({});
+  };
+  const cambiarColumna = (campo, valor) => {
+    const nuevas = { ...columnas };
+    if (valor === "") delete nuevas[campo];
+    else nuevas[campo] = Number(valor);
+    ajustarLectura({ columnas: nuevas });
+  };
+
+  const elegir = (fila, valor) => {
+    setProblem("");
+    setElecciones((current) => ({ ...current, [fila.ref]: valor }));
+    // Una categoría elegida vale para los demás nuevos del mismo comercio.
+    const clave = claveComercio(fila);
+    if (fila.grupo === "nuevo" && clave && /^nuevo:[^:]+:./.test(valor)) setPorComercio((current) => ({ ...current, [clave]: valor }));
+  };
+
+  const guardar = async () => {
+    if (busyRef.current) return;
+    if (sinDecidir) { setProblem(`${sinDecidir === 1 ? "Falta decidir 1 movimiento" : `Faltan decidir ${sinDecidir} movimientos`} en «Por revisar».`); return; }
+    if (saldo.trim() && saldoLeido.error) { setProblem(saldoLeido.error); return; }
+    const usados = guardables.map(({ accion }) => accion).filter((accion) => accion.startsWith("enlazar:"));
+    if (new Set(usados).size !== usados.length) { setProblem("Dos filas del banco apuntan al mismo movimiento anotado. Cambia una."); return; }
+    busyRef.current = true;
+    setBusy(true);
+    setProblem("");
+    try {
+      const { importado } = await save(() => api.importBank({
+        accountId: cuentaId,
+        rows: guardables.map(({ fila, accion }) => ({
+          fecha: fila.fecha, centavos: fila.centavos, ref: fila.ref, texto: fila.texto, accion,
+          antes: accion.startsWith("enlazar:") ? fila.candidatos.find((txn) => txn.id === Number(accion.slice(8)))?.bank?.ref ?? null : null,
+        })),
+        bankBalance: ajustar && diferencia ? banco / 100 : null,
+      }));
+      soltar();
+      vaciarSelector();
+      setDone(`Listo: ${[
+        importado.nuevos && contar(importado.nuevos, "movimiento nuevo", "movimientos nuevos"),
+        importado.enlazados && contar(importado.enlazados, "que ya tenías", "que ya tenías"),
+        importado.transferencias && contar(importado.transferencias, "transferencia", "transferencias"),
+      ].filter(Boolean).join(", ")}.`);
+    } catch {
+      // save() enseña el error arriba; la revisión sigue aquí.
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  const fila = (item) => (
+    <Fila key={item.ref} fila={item} accion={accionDe(item)} opciones={item.centavos < 0 ? opciones.sale : opciones.entra} disabled={busy} onElegir={elegir} />
+  );
+
+  return (
+    <div className="s-stack s-banco">
+      <section className="s-card" aria-labelledby="s-banco-titulo">
+        <header className="s-card-head">
+          <h2 id="s-banco-titulo">Importar del banco</h2>
+          <button type="button" className="s-ghost" disabled={busy} onClick={() => { if (!archivo || window.confirm("¿Salir sin guardar lo que revisaste?")) onClose(); }}>← Varios gastos</button>
+        </header>
+        <p className="s-muted">Descarga los movimientos en CSV desde la página de tu banco. El archivo se lee aquí, no se sube, y nada se guarda hasta que lo apruebes.</p>
+        {cuentas.length ? (
+          <div className="s-plan-form">
+            <label className="s-field">
+              <span>Cuenta</span>
+              <select disabled={busy} value={cuentaId ?? ""} onChange={(event) => { setCuentaElegida(Number(event.target.value) || null); setElecciones({}); setPorComercio({}); setSaldo(""); setAjustar(false); }}>
+                <option value="">Elige la cuenta…</option>
+                {cuentas.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </select>
+            </label>
+            <label className="s-field">
+              <span>Archivo CSV</span>
+              <input ref={inputRef} disabled={busy} type="file" accept=".csv,.txt,.tsv,text/csv,text/plain,application/vnd.ms-excel" onChange={(event) => abrir(event.target.files?.[0])} />
+            </label>
+          </div>
+        ) : (
+          <p className="s-empty">Primero crea la cuenta del banco. <a href={hrefOf("/patrimonio")}>Ir a Cuentas →</a></p>
+        )}
+
+        {archivo ? (
+          <details className="s-banco-columnas" open={faltan.length || !orden || leido?.sinSigno || undefined}>
+            <summary>Columnas del archivo</summary>
+            <div className="s-plan-form">
+              {CAMPOS.map(([campo, etiqueta]) => (
+                <label className="s-field" key={campo}>
+                  <span>{etiqueta}</span>
+                  <select disabled={busy} value={columnas[campo] ?? ""} onChange={(event) => cambiarColumna(campo, event.target.value)}>
+                    <option value="">No está</option>
+                    {archivo.nombres.map((nombre, i) => <option key={i} value={i}>{nombre}</option>)}
+                  </select>
+                </label>
+              ))}
+              {ordenLeido ? null : (
+                <label className="s-field">
+                  <span>Orden de la fecha</span>
+                  <select disabled={busy} value={ajustes.orden || ""} onChange={(event) => ajustarLectura({ orden: event.target.value })}>
+                    <option value="">Elige…</option>
+                    <option value="md">Mes/día</option>
+                    <option value="dm">Día/mes</option>
+                  </select>
+                </label>
+              )}
+              <label className="s-check">
+                <input disabled={busy} type="checkbox" checked={Boolean(ajustes.alReves)} onChange={(event) => ajustarLectura({ alReves: event.target.checked })} />
+                Los gastos vienen en positivo
+              </label>
+            </div>
+          </details>
+        ) : null}
+        {faltan.length ? <p className="s-problem" role="alert">No encontré {faltan.join(" ni ")}. Elige su columna.</p> : null}
+        {archivo && !faltan.length && !orden ? <p className="s-problem" role="alert">No queda claro si la fecha es mes/día o día/mes. Elige cuál es.</p> : null}
+        {leido?.sinSigno && !ajustes.alReves ? <p className="s-problem" role="alert">Todo aparece como dinero que entró. Si son gastos, marca «Los gastos vienen en positivo».</p> : null}
+        {listo && cuentaId == null ? <p className="s-problem" role="alert">Elige la cuenta de este archivo.</p> : null}
+        {!filas.length && problem ? <p className="s-problem" role="alert">{problem}</p> : null}
+        {done ? <p className="s-done" role="status">{done}</p> : null}
+        {listo && cuentaId != null ? (
+          <label className="s-field s-banco-desde">
+            <span>Importar desde (opcional)</span>
+            <input disabled={busy} type="date" max={state.today} value={desde} onChange={(event) => setDesde(event.target.value)} />
+          </label>
+        ) : null}
+      </section>
+
+      <Grupo id="revisar" titulo="Por revisar" ayuda="Elige qué hacer con cada uno antes de guardar." filas={de("revisar")}>{fila}</Grupo>
+      <Grupo id="probable" titulo="Probablemente ya lo anotaste" ayuda="Se une al que ya tienes: no se duplica y gana la cuenta." filas={de("probable")}>{fila}</Grupo>
+      <Grupo id="nuevo" titulo="Nuevos" ayuda="La categoría que elijas se aplica a los demás del mismo comercio." filas={de("nuevo")}>{fila}</Grupo>
+
+      {leido && cuentaId != null && (fuera.length || leido.sinMonto || leido.malas.length) ? (
+        <section className="s-card s-soft" aria-labelledby="s-banco-fuera">
+          <header className="s-card-head"><h2 id="s-banco-fuera">No se importan</h2></header>
+          <ul className="s-list">
+            {fuera.map(([motivo, cuantos]) => <li key={motivo}><span className="s-list-main"><strong>{contar(cuantos, "movimiento", "movimientos")}</strong><small>{motivo}</small></span></li>)}
+            {leido.sinMonto ? <li><span className="s-list-main"><strong>{contar(leido.sinMonto, "fila", "filas")} sin monto</strong><small>Si son movimientos de verdad, revisa «Columnas del archivo»</small></span></li> : null}
+            {leido.malas.slice(0, 20).map(({ linea, motivo }) => <li key={linea}><span className="s-list-main"><strong>Línea {linea}</strong><small>{motivo}</small></span></li>)}
+          </ul>
+          {leido.malas.length > 20 ? <p className="s-muted">Y {leido.malas.length - 20} líneas más que no pude leer.</p> : null}
+        </section>
+      ) : null}
+
+      {leido && cuentaId != null && !leido.filas.length && !leido.malas.length && !leido.sinMonto ? <p className="s-problem" role="alert">No encontré movimientos con esas columnas.</p> : null}
+
+      {guardables.length || sinDecidir ? (
+        <section className="s-card" aria-labelledby="s-banco-saldo">
+          <header className="s-card-head"><h2 id="s-banco-saldo">Saldo de {cuentaRow.name}</h2></header>
+          <div className="s-stats">
+            <div className="s-stat"><span>Ahora</span><strong>{money(antes / 100)}</strong></div>
+            <div className="s-stat"><span>Después de importar</span><strong>{money((ajustar && diferencia ? banco : despues) / 100)}</strong></div>
+          </div>
+          <label className="s-field">
+            <span>Saldo de hoy según el banco (opcional)</span>
+            <input disabled={busy} inputMode="text" value={saldo} placeholder="0.00" onChange={(event) => { setSaldo(event.target.value.replace(/[^0-9.,−-]/g, "")); setAjustar(false); }} />
+          </label>
+          {diferencia ? (
+            <>
+              <p className="s-muted">Hay {money(Math.abs(diferencia) / 100)} de diferencia. Si importaste meses viejos, suele ser el saldo inicial; si no, puede faltar un movimiento.</p>
+              <label className="s-check">
+                <input disabled={busy} type="checkbox" checked={ajustar} onChange={(event) => setAjustar(event.target.checked)} />
+                Ajustar el saldo inicial para que cuadre
+              </label>
+            </>
+          ) : banco != null && guardables.length ? <p className="s-done" role="status">Cuadra con el banco.</p> : null}
+          {mesesNuevos.length ? <p className="s-muted">También se {mesesNuevos.length === 1 ? "crea el mes" : "crean los meses"} que {mesesNuevos.length === 1 ? "falta" : "faltan"}: {mesesNuevos.map(nombreMes).join(", ")}.</p> : null}
+          {problem ? <p className="s-problem" role="alert">{problem}</p> : null}
+          <div className="s-actions">
+            <BotonAccion className="s-primary" ocupado={busy} disabled={!guardables.length} onClick={guardar}>
+              {`Guardar ${contar(guardables.length, "movimiento", "movimientos")}`}
+            </BotonAccion>
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}

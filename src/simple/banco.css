@@ -1,0 +1,40 @@
+/* Importar del banco: en el teléfono, cada fila es fecha · texto · monto y debajo la elección. */
+.s-banco .s-banco-fila {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(200px, 280px);
+  gap: 8px 12px;
+  align-items: center;
+}
+.s-banco .s-banco-fila .s-list-main strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.s-banco select,
+.s-banco input:not([type="checkbox"]),
+.s-banco button,
+.s-stack.s-banco .s-check,
+.s-banco summary {
+  min-height: 44px;
+}
+.s-banco select,
+.s-banco input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+}
+.s-banco summary {
+  padding: 10px 0;
+  box-sizing: border-box;
+  font-weight: 600;
+  cursor: pointer;
+}
+.s-banco .s-banco-desde {
+  max-width: 280px;
+}
+@media (max-width: 760px) {
+  .s-banco .s-banco-fila {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .s-banco .s-banco-fila > select {
+    grid-column: 1 / -1;
+  }
+}
