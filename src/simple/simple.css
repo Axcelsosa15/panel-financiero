@@ -2519,15 +2519,18 @@
   .simple .s-flows-bottom,
   html[data-vidrio] .simple:not(.im-native) .s-flows-bottom {
     left:0; right:0;
-    grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.05fr) 52px;
-    gap:4px 2px; padding-inline:2px;
+    /* Independent row proportions: budget needs 181px in DejaVu at
+       200%, while debts and goals need 108/88px. Reserve the capture
+       button on the first row only so neither row splits these labels. */
+    grid-template-columns:repeat(16,minmax(0,1fr));
+    gap:4px 0; padding-inline:2px;
   }
-  .simple .s-flows-bottom a:nth-of-type(1) { grid-area:1/1; }
-  .simple .s-flows-bottom a:nth-of-type(2) { grid-area:1/2/2/4; }
-  .simple .s-flows-bottom a:nth-of-type(3) { grid-area:2/1; }
-  .simple .s-flows-bottom a:nth-of-type(4) { grid-area:2/2; }
-  .simple .s-flows-bottom a:nth-of-type(5) { grid-area:2/3; }
-  .simple .s-flows-bottom .s-bottom-add { grid-area:1/4/3/5; margin:0; }
+  .simple .s-flows-bottom a:nth-of-type(1) { grid-area:1/1/2/4; }
+  .simple .s-flows-bottom a:nth-of-type(2) { grid-area:1/4/2/14; }
+  .simple .s-flows-bottom a:nth-of-type(3) { grid-area:2/1/3/7; }
+  .simple .s-flows-bottom a:nth-of-type(4) { grid-area:2/7/3/12; }
+  .simple .s-flows-bottom a:nth-of-type(5) { grid-area:2/12/3/17; }
+  .simple .s-flows-bottom .s-bottom-add { grid-area:1/14/2/17; margin:0; }
   .simple .s-flows-bottom .s-flow-label { white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; text-align:center; }
   .simple .s-main { padding-bottom:6rem; }
 }

@@ -128,3 +128,14 @@
 .pw-add .pw-label { margin-right: 4px; }
 .pw-add-btn { min-height: 44px; padding: 4px 12px; }
 .pw-control-fields .pw-hide { margin-left: auto; align-self: flex-end; padding: 4px 10px; }
+
+/* Let the real layout toggle keep its stable hit area without letting a wide
+   fallback font or 200% text enlarge the entire document. */
+@media (max-width:760px) {
+  .pw-toolbar .pw-actions { min-width:0; max-width:100%; }
+  .pw-actions .pw-jump { min-width:0; }
+  .pw-actions > .pw-edit-toggle {
+    min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere;
+  }
+  .pw-edit-toggle > span { min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+}

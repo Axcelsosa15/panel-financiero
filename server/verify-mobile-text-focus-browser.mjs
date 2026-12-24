@@ -54,13 +54,16 @@ for(const [mode,prefs] of [["actual",{daily:"actual",full:"actual"}],["patrimoni
    await opener.focus();await p.keyboard.press("Enter");
    const confirm=p.getByRole("region",{name:"Confirmar movimiento previsto",exact:true});
    await confirm.waitFor();
-   await p.waitForFunction(()=>document.activeElement?.matches('[aria-label="Confirmar movimiento previsto"] h2'));
+   // Locator polling works under the Pages CSP; waitForFunction may compile
+   // string JavaScript in Chromium's main world, which script-src forbids.
+   await confirm.locator("h2:focus").waitFor({state:"attached",timeout:5000});
    await p.keyboard.press("Tab");
    assert.equal(await confirm.getByLabel("Monto real",{exact:true}).evaluate(el=>document.activeElement===el),true);
    const calls=await p.evaluate(()=>window.scrollCalls.filter(x=>x.confirm));
    assert.ok(calls.length&&calls.every(x=>x.options?.behavior!=="smooth"),JSON.stringify(calls));
    await confirm.getByRole("button",{name:"Cancelar",exact:true}).click();
-   await confirm.waitFor({state:"detached"});await p.waitForFunction(label=>document.activeElement?.textContent===label,label);
+   await confirm.waitFor({state:"detached"});
+   await opener.and(p.locator(":focus")).waitFor({state:"attached",timeout:5000});
    assert.equal(await opener.evaluate(el=>document.activeElement===el),true);
    console.log("focus",mode,zoom,label,"PASS");
  }

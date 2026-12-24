@@ -178,3 +178,14 @@
     }
   }
 }
+
+/* Classic budget heading and week controls must wrap at enlarged text, not
+   extend the page. Its actual data tables retain their own existing scroll. */
+@media(max-width:760px) {
+  .presupuesto-tower .tower-head > div { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+  .presupuesto-tower .tower-head h1 { overflow-wrap:anywhere; hyphens:auto; }
+  .presupuesto-tower .ledger-week-nav { grid-template-columns:repeat(2,minmax(0,1fr)); min-width:0; }
+  .presupuesto-tower .ledger-week-nav .ledger-week-link {
+    min-width:0; max-width:100%; flex-wrap:wrap; white-space:normal; overflow-wrap:anywhere;
+  }
+}
