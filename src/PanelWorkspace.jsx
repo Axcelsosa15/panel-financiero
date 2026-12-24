@@ -117,7 +117,7 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
           </button>
         </div>
       </div>
-      {editing && <p className="pw-instructions">Arrastra los paneles o usa las flechas. Ajusta ancho, columna de inicio y alto mínimo. «Quitar» solo lo esconde de esta pestaña: lo vuelves a poner abajo en «Agregar panel». El contenido nunca se recorta; en móvil se apila. Cambios en este navegador.</p>}
+      {editing && <p className="pw-instructions">Arrastra los paneles o usa las flechas. Ajusta ancho, columna de inicio y alto mínimo. El contenido nunca se recorta; en móvil se apila. Cambios en este navegador.</p>}
       {editing && quitados.length > 0 && <div className="pw-add" role="group" aria-label="Agregar panel">
         <span className="pw-label">Agregar panel</span>
         {quitados.map(item => <button key={item.id} type="button" className="ghost pw-add-btn" aria-label={`Agregar ${byId.get(item.id).label}`} onClick={() => hide(item.id, false)}>+ {byId.get(item.id).label}</button>)}
@@ -172,7 +172,7 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
                   <label>Alto mín.<select aria-label={`Alto mínimo de ${descriptor.label}`} value={item.minHeight} onChange={event=>patch(item.id,{minHeight:Number(event.target.value)})}>
                     {heightOptions.map(value=><option key={value} value={value}>{value ? `${value} px` : "Auto"}</option>)}
                   </select></label>
-                  <button type="button" className="ghost pw-hide" aria-label={`Quitar ${descriptor.label} de la vista`} onClick={() => hide(item.id, true)}>Quitar</button>
+                  <button type="button" className="ghost pw-hide" aria-label={`Quitar ${descriptor.label} de la vista`} title="Solo lo esconde de esta pestaña; lo vuelves a poner en «Agregar panel»." onClick={() => hide(item.id, true)}>Quitar</button>
                 </div>
               </div>}
               <div className="pw-content">{descriptor.children}</div>
