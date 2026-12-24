@@ -117,7 +117,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   // Presupuesto por día y por semana: el ritmo para llegar a fin de mes con
   // lo que queda. Va en el héroe, en la primera pantalla; los topes por
   // categoría de abajo son otra cosa y se quedan como están.
-  const ritmo = presupuestoRitmo(summary, contextoMesHoy.dias);
+  const ritmo = presupuestoRitmo(summary, contextoMesHoy.dias, hoyTotal.salio);
   const destino = destinoProximo(nextItem);
   // Sin eco: con el héroe a la vista, «Ritmo del presupuesto» repetía su
   // cifra en «Necesita atención» y empujaba Movimientos fuera de la primera

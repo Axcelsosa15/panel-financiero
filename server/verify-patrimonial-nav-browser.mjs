@@ -21,7 +21,7 @@ for(const width of [1440,390]){
  await go("/panorama");const before=await p.evaluate(k=>localStorage.getItem(k),key);assert.deepEqual(await nav(),approvedOrder.map(immersiveNavDestination));
  const flow=()=>p.locator(width>700?".ph-desktop-flow":".ph-mobile-flow");
  const openFlow=async()=>{if(width<=700&&!await flow().evaluate(e=>e.open))await flow().locator("summary").click()};
- const expectStep=async(path,flowId)=>{await p.waitForURL("**/#"+path);await openFlow();let current=flow().locator('[aria-current="step"]');await current.waitFor();assert.equal(await current.getAttribute("href"),"#"+path);assert.equal(await flow().locator(".ph-flow-header b").innerText(),flows[flowId].title);};
+ const expectStep=async(path,flowId)=>{await p.waitForURL("**/#"+path);const current=flow().locator('[aria-current="step"]');await flow().locator('[aria-current="step"][href="#'+path+'"]').waitFor({state:"attached"});for(let i=0;i<20&&!await current.isVisible();i++){await openFlow();await p.waitForTimeout(50);}await current.waitFor();assert.equal(await current.getAttribute("href"),"#"+path);assert.equal(await flow().locator(".ph-flow-header b").innerText(),flows[flowId].title);};
  // Choose shared route explicitly, then begin a different flow from the hub.
  await p.locator(".ph-flow-hub-list a").filter({hasText:flows.weekly.title}).click();await expectStep("/cheque","weekly");
  await flow().locator('a[href="#/proximos"]').click();await expectStep("/proximos","weekly");
