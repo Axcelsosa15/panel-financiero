@@ -384,6 +384,14 @@ function takeBackLocal(owner) {
 
 /* ---------- sincronizar ---------- */
 
+/** La nube solo manda el número de la fila; el nombre se busca aquí. */
+function txnRechazado(campo, id) {
+  const txn = clientApi.exportModel().txns.find((row) => row.id === id);
+  const cual = [txn?.name && `«${txn.name}»`, txn?.date && `del ${txn.date}`].filter(Boolean).join(" ");
+  const que = campo === "amount" ? "su monto no es válido" : "su fecha no es válida";
+  return `La nube no aceptó el movimiento ${cual || `número ${id}`}: ${que}. Corrígelo y todo se sube solo.`;
+}
+
 /** Lo que dice Supabase, en palabras que dicen qué hacer. */
 export function syncErrorMessage(error) {
   const code = String(error?.code || "");
@@ -394,6 +402,8 @@ export function syncErrorMessage(error) {
   if (code === "42501" || /row-level security/i.test(text)) {
     return "Supabase no dejó guardar: verifica tu sesión y las reglas de acceso.";
   }
+  const malo = /^panel_txn_invalid:(amount|date):(\d+)$/.exec(text);
+  if (malo) return txnRechazado(malo[1], Number(malo[2]));
   if (/jwt|refresh token|not authenticated/i.test(text)) return "Tu sesión venció. Sal y vuelve a entrar.";
   return text || "No se pudo sincronizar.";
 }

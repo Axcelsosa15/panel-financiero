@@ -127,6 +127,7 @@ const SUITES = [
   "server/verify-ganancia-sin-costo.js",
   "server/verify-pago-anticipado.js",
   "server/verify-backup-generated.js",
+  "server/verify-rechazo-nube.js",
   "server/verify-migration-guard.js",
 ];
 
