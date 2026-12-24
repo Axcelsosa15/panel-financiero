@@ -2,6 +2,8 @@
  * Presupuesto: cálculos puros para la página (sin React), para poder probarlos.
  */
 
+import { money } from "./format.js";
+
 const EXPENSE_GROUPS = ["fijo", "variable", "ahorro", "deuda"];
 
 function num(value) {
@@ -16,6 +18,29 @@ function sumCents(list, key) {
 
 function blank(value) {
   return value == null || value === "";
+}
+
+/**
+ * Aviso de lo gastado que ninguna línea cubre, o null. Nombra hasta tres
+ * categorías; el total ya está dentro de «Gastado».
+ */
+export function unplannedNote(unplanned) {
+  if (!(num(unplanned?.total) > 0)) return null;
+  const rows = unplanned.rows || [];
+  const names = rows.slice(0, 3).map((row) => `${row.name || "Sin categoría"} (${money(row.amount)})`);
+  if (rows.length > 3) names.push(`y ${rows.length - 3} más`);
+  return `Gastaste ${money(unplanned.total)} sin línea en el presupuesto: ${names.join(", ")}. Ya cuenta en el total.`;
+}
+
+/**
+ * Línea de otro grupo de gasto con el mismo nombre, o null. El gasto se cuenta
+ * una vez, pero el plan suma las dos.
+ */
+export function sameNameElsewhere(lines, { name, group, excludeId } = {}) {
+  const target = String(name || "").trim();
+  if (!target || !EXPENSE_GROUPS.includes(group)) return null;
+  return (lines || []).find((line) => line.id !== excludeId && line.group !== group
+    && EXPENSE_GROUPS.includes(line.group) && (line.name || "") === target) || null;
 }
 
 /** Totales de una tabla de líneas: plan, real, diferencia y cuántas no tienen monto. */

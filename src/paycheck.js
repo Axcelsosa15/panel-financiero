@@ -1,3 +1,4 @@
+import { splitEarly } from "../server/earlyPayments.js";
 import { partsFor, applyCredit } from "../server/installments.js";
 import {
   allocateNamedPayments,
@@ -124,6 +125,7 @@ function obligations(state) {
     });
   }
 
+  const early = state.earlyPayments || [];
   for (const line of state.budget.fijo.lines) {
     if (debts.has(line.name)) {
       warnings.push(line.name + " (también en Pasivos, se excluye el fijo)");
@@ -141,8 +143,10 @@ function obligations(state) {
     }
 
     const cycle = cycleDueDate(today, line.dueDay);
-    if (cycle && today > cycle) {
-      const yyyyMm=isoDate(cycle).slice(0,7);
+    const yyyyMm=cycle?isoDate(cycle).slice(0,7):null;
+    // Su primer pago conocido ya fue al vencimiento que sigue: este mes no tiene registro.
+    const untracked=early.some((item)=>item.first&&item.name===line.name&&item.from===yyyyMm);
+    if (cycle && today > cycle && !untracked) {
       // Reserve the original gross fixed bill, then allocate named credits
       // once across all slots so same-name and partial payments remain exclusive.
       bills.push({key:`fijo-od:${line.id||line.name}:${yyyyMm}`,name:line.name,date:isoDate(cycle),
@@ -258,7 +262,7 @@ export function planPaycheck(state, input) {
 
   const slots = expandBillSlots(bills);
   const credited=new Map();
-  const paidMap = allocateNamedPayments(slots, txns, {
+  const paidMap = allocateNamedPayments(slots, splitEarly(txns, state.earlyPayments), {
     liquidIds,
     acceptPayment:(txn,slot)=>FLOW_OUT.has(txn.section)&&(!slot.creditAfter||txn.date>slot.creditAfter),
     onApplied(txn,slot){if(!credited.has(slot.key))credited.set(slot.key,[]);credited.get(slot.key).push(txn);},

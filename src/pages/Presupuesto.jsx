@@ -9,8 +9,8 @@ import { money, pct, fechaCorta, cuenta, statusIsOk, statusIsWarn, statusText } 
 import { Edit } from "../ui";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
-import { allBudgetLines, renameBudgetLine } from "../presupuestoRename";
-import { biggestOverrun, linesTotals, missingDueDay, weekStatus, weeklyLinesOf } from "../presupuestoStats";
+import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
+import { biggestOverrun, linesTotals, missingDueDay, unplannedNote, weekStatus, weeklyLinesOf } from "../presupuestoStats";
 import "./presupuesto.css";
 
 const GROUPS = [
@@ -56,6 +56,7 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
       ? `El plan gasta ${money(-planGap)} más de lo que entra`
       : `Recibido ${money(actualIncome)} · sobran ${money(planGap)} en el plan`;
   const planShort = plannedIncome === 0 ? plannedSpend > 0 : planGap < 0;
+  const unplanned = selectedWeek == null ? unplannedNote(state.budgetUnplanned) : null;
   const worst = biggestOverrun(weekBucket.groups);
   const GROUP_TITLES = Object.fromEntries(GROUPS.map(([id, title]) => [id, title]));
 
@@ -146,6 +147,7 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
         <span className="traffic-chip">Ingreso recibido {money(actualIncome)}</span>
         {planShort ? <span className="traffic-chip traffic-warn">El plan no está cubierto por el ingreso</span> : null}
       </section>
+      {unplanned ? <ul className="budget-notes"><li>{unplanned}</li></ul> : null}
 
         </WorkspacePanel>
       {GROUPS.map(([group, title, note]) => {
@@ -273,7 +275,7 @@ function Lines({ group, lines, week, state, save }) {
         if (dup) {
           if (!window.confirm(`Ya existe «${next}» en este periodo. ¿Crear de todos modos?`)) return;
           allowDuplicate = true;
-        }
+        } else if (!confirmOtherGroup(allBudgetLines(state), { name: next, group })) return;
         await save(()=>api.createBudget({group,name:next,week,allowDuplicate}));setName("");
         }catch{/* Keep name for retry. */}});
       }}>

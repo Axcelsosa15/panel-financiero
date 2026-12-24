@@ -299,6 +299,17 @@ El monto atrasado pasa a ser `mínimo × meses − lo pagado en el ciclo`. El aj
 manual de **Dinero atrasado** sigue ganando a ese cálculo, y una deuda saldada
 (balance ≤ 0) nunca cobra atraso aunque queden meses apuntados.
 
+**Pagos anticipados** (`server/earlyPayments.js`): un pago hecho a 7 días o menos
+del vencimiento del mes siguiente cubre ese vencimiento, pero solo con lo que
+sobre después de completar el de su propio mes. El primer pago registrado de una
+deuda o un gasto fijo va entero al vencimiento cercano. No aplica con meses de
+atraso anotados ni con cuotas a medida. El gasto sigue contando en el mes en que
+se hizo.
+
+**Presupuesto**: «Gastado» es todo lo anotado en el mes, igual que en Hoy. Cada
+movimiento cuenta en una sola línea; lo que ninguna cubre sale en el aviso «sin
+línea». La vista de una semana solo suma las líneas de esa semana.
+
 El semáforo y la fila de totales muestran el peor atraso de la cartera, y el
 plan de Cheque avisa con los meses en vez de con la fecha del ciclo.
 

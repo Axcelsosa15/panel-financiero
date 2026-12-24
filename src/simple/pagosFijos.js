@@ -11,7 +11,8 @@
  *  - Deudas: usan el ciclo que ya calcula finance.js (cycleDue, paidInCycle).
  *    Una deuda saldada (saldo 0) no aparece.
  *  - Fijos: líneas del presupuesto fijo con día de pago. Lo pagado sale del
- *    libro del mes de hoy, sección fijo, mismo nombre, sin transferencias.
+ *    libro del mes de hoy, sección fijo, mismo nombre, sin transferencias, más
+ *    lo pagado por adelantado a fin del mes anterior (paidEarly).
  *  - Una línea fija con el mismo nombre que una deuda no se cuenta dos veces:
  *    se queda la deuda y la línea se avisa como duplicada.
  *  - Lo que no tiene día de pago va aparte, para que no se pierda.
@@ -149,7 +150,7 @@ export function pagosFijos(state, today = state?.today) {
       continue;
     }
     const fecha = fechaDelMes(hoy, line.dueDay);
-    const pagado = cents(pagadoFijo.get(key(name)) || 0);
+    const pagado = cents((pagadoFijo.get(key(name)) || 0) + num(line.paidEarly));
     items.push({
       key: `fijo:${line.id}`,
       tipo: "fijo",

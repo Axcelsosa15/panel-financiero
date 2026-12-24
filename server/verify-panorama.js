@@ -105,7 +105,8 @@ check("streak empty annual with data", positiveFlowStreak(state.annual.rows) >= 
 
 const plan = budgetPace(state);
 check("plan has id", plan.id, "plan");
-check("plan left positive-ish", plan.left > 0, true);
+// Límite 200; gastado 180 en Comida + 80 de deuda sin línea: igual que Hoy, −60.
+check("plan left cuenta el gasto sin línea", plan.left, -60);
 
 const payday = paydayPressure(state);
 check("payday id", payday.id, "payday");

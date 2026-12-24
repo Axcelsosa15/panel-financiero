@@ -119,6 +119,9 @@ const SUITES = [
   "server/verify-plan-confirmation-conflict.js",
   "server/verify-sync-generated.js",
   "server/verify-debt-payment-submission.js",
+  "server/verify-presupuesto-coherente.js",
+  "server/verify-ganancia-sin-costo.js",
+  "server/verify-pago-anticipado.js",
   "server/verify-backup-generated.js",
   "server/verify-migration-guard.js",
 ];

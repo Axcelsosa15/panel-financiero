@@ -117,9 +117,10 @@ export default function Equity({ state, save }) {
           <div className="ops-meta">
             {equity.gain == null
               ? "Anota cuánto pagaste para verla"
-              : inv.totalCost > 0
-                ? `${equity.gain >= 0 ? "+" : ""}${formatPct(equity.gain / inv.totalCost)} frente a lo que pagaste`
+              : inv.gainCost > 0
+                ? `${equity.gain >= 0 ? "+" : ""}${formatPct(equity.gain / inv.gainCost)} frente a lo que pagaste`
                 : "Frente a lo que pagaste"}
+            {equity.gain != null && inv.withoutGain > 0 ? ` · sin contar ${cuenta(inv.withoutGain, "posición", "posiciones")} sin costo o sin valor` : null}
           </div>
         </article>
         <article className="ops-cell">
