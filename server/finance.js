@@ -366,37 +366,43 @@ const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]
  * - pago deuda / transfer in decreases owed
  * - transfer out (cash advance) increases owed
  * Liquid kinds use normal cash math; totalLiquid excludes tarjeta.
+ *
+ * `balance` y `totalLiquid` son lo PREVISTO: incluyen lo ya anotado con fecha
+ * futura (Cheque y el Mapa parten de ahí y lo revierten). `balanceToday` y
+ * `totalLiquidToday` son lo de hoy: eso es lo que se enseña como disponible.
  */
-function buildAccounts(model, txns) {
+function accountEffect(txn, card) {
+  const amount = centsOf(num(txn.amount));
+  if (isTransfer(txn)) {
+    if (txn.transferLeg === "out") return card ? amount : -amount;
+    if (txn.transferLeg === "in") return card ? -amount : amount;
+    return 0;
+  }
+  if (txn.section === "ingreso") return amount;
+  if (!FLOW_SECTIONS.has(txn.section)) return 0;
+  if (card && (txn.section === "fijo" || txn.section === "variable")) return amount;
+  return -amount; // en una tarjeta, deuda / ahorro es un abono
+}
+
+function buildAccounts(model, txns, todayIso) {
   const accounts = Array.isArray(model.accounts) ? model.accounts : [];
   const txnsByAccount=new Map();
   for(const txn of txns){if(isBlank(txn.amount)||txn.accountId==null)continue;if(!txnsByAccount.has(txn.accountId))txnsByAccount.set(txn.accountId,[]);txnsByAccount.get(txn.accountId).push(txn);}
+  const futureKeys = new Set();
   const rows = [...accounts]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
     .map((account) => {
       const card = isCardAccount(account);
       let balance = centsOf(num(account.openingBalance));
+      let future = 0;
       for (const txn of txnsByAccount.get(account.id)||[]) {
-        const amount = centsOf(num(txn.amount));
-        if (isTransfer(txn)) {
-          if (card) {
-            if (txn.transferLeg === "out") balance += amount;
-            else if (txn.transferLeg === "in") balance -= amount;
-          } else if (txn.transferLeg === "out") balance -= amount;
-          else if (txn.transferLeg === "in") balance += amount;
-          continue;
-        }
-        if (txn.section === "ingreso") {
-          balance += amount;
-          continue;
-        }
-        if (!FLOW_SECTIONS.has(txn.section)) continue;
-        if (card) {
-          if (txn.section === "fijo" || txn.section === "variable") balance += amount;
-          else balance -= amount; // deuda / ahorro on card = pay down
-        } else {
-          balance -= amount;
-        }
+        const effect = accountEffect(txn, card);
+        balance += effect;
+        // Sin fecha no se puede decir que sea futuro: cuenta hoy.
+        if (!txn.date || txn.date <= todayIso) continue;
+        future += effect;
+        // Una transferencia son dos filas y un solo movimiento.
+        if (!card) futureKeys.add(isTransfer(txn) && txn.transferGroupId != null ? `g:${txn.transferGroupId}` : `t:${txn.id}`);
       }
       return {
         id: account.id,
@@ -405,6 +411,7 @@ function buildAccounts(model, txns) {
         openingBalance: account.openingBalance ?? null,
         sortOrder: account.sortOrder,
         balance:balance/100,
+        balanceToday:(balance-future)/100,
       };
     });
   const knownAccountIds = new Set(rows.map(row => row.id));
@@ -413,7 +420,9 @@ function buildAccounts(model, txns) {
   const liquidRows = rows.filter((row) => !isCardAccount(row));
   return {
     rows,
-    totalLiquid: liquidRows.reduce((sum, row) => sum + centsOf(row.balance), 0)/100,
+    totalLiquid: sumCents(liquidRows, (row) => row.balance),
+    totalLiquidToday: sumCents(liquidRows, (row) => row.balanceToday),
+    futureCount: futureKeys.size,
     withoutAccount,
   };
 }
@@ -524,8 +533,10 @@ function buildSavings(model) {
   const totalBalance = withBalance.reduce((sum, row) => sum + centsOf(Number(row.balance)), 0)/100;
   const withApr = withBalance.filter((row) => !isBlank(row.apr));
   const totalAnnualYield = withApr.reduce((sum, row) => sum + num(row.annualYield), 0);
-  const weightedApr = totalBalance && withApr.length
-    ? withApr.reduce((sum, row) => sum + Number(row.balance) * num(row.apr), 0) / totalBalance
+  // Solo promedia las cuentas con tasa: no saber la tasa no es ganar 0%.
+  const balanceWithApr = sumCents(withApr, (row) => row.balance);
+  const weightedApr = balanceWithApr
+    ? withApr.reduce((sum, row) => sum + Number(row.balance) * num(row.apr), 0) / balanceWithApr
     : null;
   let bestYield = null;
   for (const row of withApr) {
@@ -539,6 +550,7 @@ function buildSavings(model) {
     totalBalance,
     totalAnnualYield: withApr.length ? totalAnnualYield : null,
     weightedApr,
+    withoutApr: withBalance.length - withApr.length,
     bestYield,
     count: rows.length,
   };
@@ -588,8 +600,8 @@ function buildPropFirms(model) {
   let pagada = 0;
   let quemada = 0;
   for (const row of rows) {
-    spent += num(row.cost);
-    if (row.status === "pagada") payouts += num(row.payoutAmount);
+    spent += centsOf(num(row.cost));
+    if (row.status === "pagada") payouts += centsOf(num(row.payoutAmount));
     if (row.status === "activa") activa += 1;
     else if (row.status === "aprobada") aprobada += 1;
     else if (row.status === "pagada") pagada += 1;
@@ -597,9 +609,9 @@ function buildPropFirms(model) {
   }
   return {
     rows,
-    spent,
-    payouts,
-    net: payouts - spent,
+    spent: spent / 100,
+    payouts: payouts / 100,
+    net: (payouts - spent) / 100,
     activa,
     aprobada,
     pagada,
@@ -1358,7 +1370,7 @@ export function compute(model, todayInput) {
     return { ...totalsByMonth.get(month.id), month, weeks, transactions: rows };
   });
 
-  const accountsBlock=buildAccounts(model,txns);
+  const accountsBlock=buildAccounts(model,txns,isoDate(today));
   const investmentsBlock=buildInvestments(model);
   const savingsBlock=buildSavings(model);
   const propBlock=buildPropFirms(model);
@@ -1516,9 +1528,10 @@ export function compute(model, todayInput) {
     equity: buildEquity(investmentsBlock,savingsBlock,activeTotals.ahorro),
     balance: (() => {
       const debtTotal = debtRows.reduce((sum, row) => sum + centsOf(num(row.currentBalance)), 0)/100;
-      const liquid=accountsBlock.totalLiquid,invest=investmentsBlock.totalValue,save=savingsBlock.totalBalance;
-      return {liquid,investments:invest,savings:save,debts:debtTotal,
+      const liquid=accountsBlock.totalLiquid,liquidToday=accountsBlock.totalLiquidToday,invest=investmentsBlock.totalValue,save=savingsBlock.totalBalance;
+      return {liquid,liquidToday,investments:invest,savings:save,debts:debtTotal,
         propNet:propBlock.net,netWorth:(centsOf(liquid)+centsOf(invest)+centsOf(save)-centsOf(debtTotal))/100,
+        netWorthToday:(centsOf(liquidToday)+centsOf(invest)+centsOf(save)-centsOf(debtTotal))/100,
         withoutAccount:accountsBlock.withoutAccount};
     })(),
   };

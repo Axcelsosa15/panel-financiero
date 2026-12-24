@@ -58,7 +58,7 @@ export function financialStages(state, cash = null) {
   const collections = value(debts.collections?.count);
   const plan = value(state.budgetTotal);
   const due7 = value(state.upcoming?.sum7);
-  const net = value(state.balance?.netWorth);
+  const net = value(state.balance?.netWorthToday ?? state.balance?.netWorth);
   const invested = value(state.investments?.totalValue);
   const stageDefinitions = [
     {

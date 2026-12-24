@@ -250,7 +250,7 @@ export default function Equity({ state, save }) {
               <tr className="table-total">
                 <td data-label=""><strong>Total</strong></td>
                 <td className="num" data-label="Balance">{money(savings.totalBalance)}</td>
-                <td className="num" data-label="APR">{savings.weightedApr == null ? "—" : pct(savings.weightedApr, 1)}</td>
+                <td className="num" data-label="APR">{savings.weightedApr == null ? "—" : pct(savings.weightedApr, 1)}{savings.weightedApr != null && savings.withoutApr ? <div className="muted">Sin contar {cuenta(savings.withoutApr, "ahorro", "ahorros")} sin tasa</div> : null}</td>
                 <td className="num" data-label="Yield">{savings.totalAnnualYield == null ? "—" : money(savings.totalAnnualYield)}</td>
                 <td data-label=""></td>
                 <td data-label=""></td>

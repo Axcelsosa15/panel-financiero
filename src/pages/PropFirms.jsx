@@ -5,7 +5,7 @@ import { api } from "../api";
 import { money, cuenta, fecha } from "../format";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
-import { byFirm, daysSince, passRate, unpaidPayouts } from "../propFirmsStats";
+import { byFirm, daysSince, passRate, sumMoney, unpaidPayouts } from "../propFirmsStats";
 import "./patrimonio.css";
 
 const STATUSES = [
@@ -33,10 +33,10 @@ export default function PropFirms({ state, save }) {
   const finished = props.passed + props.quemada;
   const firms = byFirm(rows);
   const pending = unpaidPayouts(rows);
-  const pendingTotal = pending.reduce((sum, row) => sum + (Number(row.payoutAmount) || 0), 0);
+  const pendingTotal = sumMoney(pending, (row) => row.payoutAmount);
   const shown = filter === "todas" ? rows : rows.filter((row) => row.status === filter);
-  const shownCost = shown.reduce((sum, row) => sum + (Number(row.cost) || 0), 0);
-  const shownPaid = shown.reduce((sum, row) => sum + (row.status === "pagada" ? Number(row.payoutAmount) || 0 : 0), 0);
+  const shownCost = sumMoney(shown, (row) => row.cost);
+  const shownPaid = sumMoney(shown, (row) => (row.status === "pagada" ? row.payoutAmount : 0));
   const firmList = [...new Set(rows.map((row) => String(row.firmName || "").trim()).filter(Boolean))];
 
   const markPaid = (row) => save(() => api.patchPropEval(row.id, {

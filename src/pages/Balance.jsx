@@ -2,6 +2,7 @@ import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import {patrimonialSummary} from "../master/patrimonialSummary.js";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { money, moneyWhole, cuenta, fecha } from "../format";
+import { balanceHoy } from "../cuentasStats";
 import EmptyState from "../EmptyState";
 import { Legend, LineChart, Sparkline } from "../ui";
 import { themeColors } from "../themeColors";
@@ -34,7 +35,7 @@ function groupAccountsByKind(accounts) {
     const kind = account.kind || "otro";
     const prev = map.get(kind) || { kind, label: KIND_LABEL[kind] || kind, count: 0, total: 0 };
     prev.count += 1;
-    prev.total += Number(account.balance) || 0;
+    prev.total = (Math.round(prev.total * 100) + Math.round((Number(balanceHoy(account)) || 0) * 100)) / 100;
     map.set(kind, prev);
   }
   return [...map.values()].sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
@@ -62,7 +63,7 @@ export default function Balance({ state }) {
   const provisional = quality.warnings.length > 0;
 
   const parts = [
-    { id: "liquid", label: "Líquido", value: Math.max(0, Number(bal.liquid) || 0), color: themeColors.primary },
+    { id: "liquid", label: "Líquido", value: Math.max(0, Number(bal.liquidToday ?? bal.liquid) || 0), color: themeColors.primary },
     { id: "inv", label: "Inversiones", value: Math.max(0, Number(bal.investments) || 0), color: themeColors.positive },
     { id: "save", label: "Ahorros", value: Math.max(0, Number(bal.savings) || 0), color: themeColors.savings },
     { id: "debt", label: "Pasivos", value: Math.max(0, Number(bal.debts) || 0), color: themeColors.negative },
@@ -161,7 +162,7 @@ export default function Balance({ state }) {
         <article className="ops-cell">
           <div className="ops-label">Líquido</div>
           <div className="ops-value">{money(quality.liquid)}</div>
-          <div className="ops-meta"><a href="#/cuentas">Cuentas</a></div>
+          <div className="ops-meta"><a href="#/cuentas">Cuentas</a>{quality.liquidExpected == null ? "" : ` · previsto ${money(quality.liquidExpected)} con ${cuenta(quality.futureCount, "movimiento futuro", "movimientos futuros")}`}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Inversiones</div>
@@ -367,14 +368,14 @@ export default function Balance({ state }) {
                   <tr key={account.id}>
                     <td>{account.name}</td>
                     <td className="muted">{KIND_LABEL[account.kind] || account.kind}</td>
-                    <td className="num">{money(account.balance)}</td>
+                    <td className="num">{money(balanceHoy(account))}</td>
                   </tr>
                 ))}
                 {accounts.length > 1 ? (
                   <tr className="table-total">
                     <td><strong>Total</strong></td>
                     <td />
-                    <td className="num">{money(accounts.reduce((sum, account) => sum + (Number(account.balance) || 0), 0))}</td>
+                    <td className="num">{money(accounts.reduce((sum, account) => sum + (Number(balanceHoy(account)) || 0), 0))}</td>
                   </tr>
                 ) : null}
               </tbody>

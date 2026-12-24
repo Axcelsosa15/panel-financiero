@@ -56,6 +56,7 @@ const SUITES = [
   "server/verify-simple.js",
   "server/verify-txn-capture.js",
   "server/verify-financial-map.js",
+  "server/verify-patrimonio-hoy.js",
   "server/verify-calendar-move.js",
   "server/verify-liquidity-timeline.js",
   "server/verify-mapa.js",
