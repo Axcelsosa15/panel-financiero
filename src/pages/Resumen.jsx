@@ -216,7 +216,7 @@ export default function Resumen({ state, save }) {
           className="edit month-select"
           aria-label="Mes a ver"
           value={state.settings.monthChoice}
-          onChange={(event) => save(() => api.patchSettings({ monthChoice: event.target.value }))}
+          onChange={({ target: { value } }) => save(() => api.patchSettings({ monthChoice: value }))}
         >
           <option value="AUTO">Automático (el mes de hoy)</option>
           {state.months.plan.map((month) => (

@@ -69,7 +69,7 @@ const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected
       <TxnField field="date" label="Fecha"><DateEdit label="Fecha" value={txn.date} onSave={(value) => acciones.current.save(() => api.patchTxn(txn.id, { date: value }))} /></TxnField>
       <TxnField field="amount" label="Monto"><Edit kind="number" label="Monto" placeholder="Monto" value={txn.amount} onSave={(value) => acciones.current.save(() => api.patchTxn(txn.id, { amount: value }))} /></TxnField>
       {section.id === "fijo" ? (
-        <label className="check txn-field-paid"><input type="checkbox" checked={txn.paid === 1} onChange={(event) => acciones.current.save(() => api.patchTxn(txn.id, { paid: event.target.checked }))} /> Pagado</label>
+        <label className="check txn-field-paid"><input type="checkbox" checked={txn.paid === 1} onChange={({ target: { checked } }) => acciones.current.save(() => api.patchTxn(txn.id, { paid: checked }))} /> Pagado</label>
       ) : null}
       <TxnField field="account" label="Cuenta"><select
         className="edit txn-account"

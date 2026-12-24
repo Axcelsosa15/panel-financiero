@@ -50,7 +50,7 @@ export default function Simulador({ state, save }) {
         </label>
         <label className="herramientas-field">
           <span className="muted">Estrategia</span>
-          <select className="edit" aria-label="Estrategia" value={state.settings.strategy} onChange={(event) => save(() => api.patchSettings({ strategy: event.target.value }))}>
+          <select className="edit" aria-label="Estrategia" value={state.settings.strategy} onChange={({ target: { value } }) => save(() => api.patchSettings({ strategy: value }))}>
             <option>Avalancha</option>
             <option>Bola de nieve</option>
           </select>

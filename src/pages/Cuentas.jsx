@@ -174,7 +174,7 @@ export default function Cuentas({ state, save }) {
                       className="edit"
                       aria-label={`Tipo de ${account.name}`}
                       value={account.kind}
-                      onChange={(event) => save(() => api.patchAccount(account.id, { kind: event.target.value }))}
+                      onChange={({ target: { value } }) => save(() => api.patchAccount(account.id, { kind: value }))}
                     >
                       {KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>

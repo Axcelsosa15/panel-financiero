@@ -1,0 +1,81 @@
+/**
+ * Lo que se elige en una casilla, un selector o una fecha es lo que se guarda.
+ * La cola de guardado corre la acción después del gesto; si el valor se lee
+ * ahí, React ya devolvió el control al anterior y el cambio se pierde.
+ */
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+
+const base = "http://127.0.0.1:4173/panel-financiero/#";
+const key = "panel-financiero-model-v1";
+const raw = initialData();
+const month = raw.months[0];
+const day = `${month.year}-${String(month.month).padStart(2, "0")}-15`;
+raw.transactions.push({ monthLabel: month.label, week: 3, section: "fijo", name: "Luz QA", date: day, amount: 60, sortOrder: 1 });
+raw.debts.push({ name: "Deuda QA", currentBalance: 1500, originalBalance: 2000, apr: 0.16, minPayment: 80, dueDay: 16, sortOrder: 1 });
+const model = seedToModel(raw);
+model.accounts.push({ id: 101, name: "Banco QA", kind: "banco", openingBalance: 900, sortOrder: 1 });
+const monthId = model.months[0].id;
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+try {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  await page.clock.install({ time: new Date(`${day}T12:00:00`) });
+  await page.addInitScript(({ key, model }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+    localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily: "actual", full: "actual" }));
+  }, { key, model });
+  const saved = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
+  /** Espera a que lo guardado sea lo elegido (a mano: el CSP bloquea waitForFunction). */
+  const queda = async (leer, valor, label) => {
+    for (let i = 0; i < 60 && leer(await saved()) !== valor; i += 1) await page.waitForTimeout(50);
+    assert.equal(leer(await saved()), valor, label);
+  };
+  const luz = (m) => m.txns.find((row) => row.name === "Luz QA");
+
+  for (const [ruta, selector] of [
+    ["/plan/mes", '.s-mrow[data-section="fijo"] .s-mrow-paid input'],
+    [`/mes/${monthId}/semana/3`, '.check:has-text("Pagado") input'],
+    [`/mes/${monthId}/dia/${day}`, '.check:has-text("Pagado") input'],
+  ]) {
+    await page.goto(base + ruta);
+    const casilla = page.locator(selector).first();
+    await casilla.waitFor({ state: "attached" });
+    for (const pagado of [1, null]) {
+      await casilla.evaluate((el) => el.click());
+      await queda((m) => luz(m).paid, pagado, `${ruta}: «Pagado» queda ${pagado ? "marcado" : "sin marcar"}`);
+      await page.waitForTimeout(80);
+      assert.equal(await casilla.isChecked(), pagado === 1, `${ruta}: la casilla enseña lo guardado`);
+    }
+  }
+  console.log("ok  «Pagado» se marca y se quita en Mes, Semana y Día");
+
+  await page.goto(`${base}/cuentas`);
+  await page.getByLabel("Tipo de Banco QA").selectOption("efectivo");
+  await queda((m) => m.accounts[0].kind, "efectivo", "tipo de cuenta");
+  await page.goto(`${base}/deudas`);
+  await page.locator("button.credit-toggle").first().click();
+  const limite = page.getByLabel("Fecha límite de oferta de Deuda QA");
+  await limite.waitFor({ state: "attached" });
+  await limite.evaluate((el, v) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, v);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, day);
+  await queda((m) => m.debts.find((d) => d.name === "Deuda QA").settlementDeadline, day, "fecha límite de la oferta");
+  await page.goto(`${base}/simulador`);
+  const estrategia = page.getByLabel("Estrategia", { exact: true }).first();
+  await estrategia.waitFor();
+  const antes = (await saved()).settings.strategy;
+  const otra = await estrategia.evaluate((el, a) => [...el.options].map((o) => o.value).find((v) => v !== a), antes);
+  await estrategia.selectOption(otra);
+  await queda((m) => m.settings.strategy, otra, "estrategia de deudas");
+  console.log("ok  tipo de cuenta, fecha límite y estrategia guardan lo elegido");
+  await context.close();
+} finally {
+  await browser.close();
+}

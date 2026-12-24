@@ -73,7 +73,7 @@ export default function DeudasEncabezado({ state, save }) {
             <select
               aria-label="Tu estrategia"
               value={state?.settings?.strategy === "Bola de nieve" ? "Bola de nieve" : "Avalancha"}
-              onChange={(event) => save(() => api.patchSettings({ strategy: event.target.value }))}
+              onChange={({ target: { value } }) => save(() => api.patchSettings({ strategy: value }))}
             >
               <option>Avalancha</option>
               <option>Bola de nieve</option>

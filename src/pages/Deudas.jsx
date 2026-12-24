@@ -127,7 +127,7 @@ function CreditorDetail({ debt, save, today }) {
             <Edit label={`Estado de ${debt.name}`} placeholder="Estado" value={debt.status} onSave={(value) => save(() => api.patchDebt(debt.id, { status: value }))} />
           </label>
           <label>En cobranza
-            <select className="edit" aria-label={`Colección de ${debt.name}`} value={debt.inCollection || ""} onChange={(event) => save(() => api.patchDebt(debt.id, { inCollection: event.target.value }))}>
+            <select className="edit" aria-label={`Colección de ${debt.name}`} value={debt.inCollection || ""} onChange={({ target: { value } }) => save(() => api.patchDebt(debt.id, { inCollection: value }))}>
               <option value="">¿En cobranza?</option>
               <option value="No">No</option>
               <option value="Sí">Sí</option>
@@ -140,7 +140,7 @@ function CreditorDetail({ debt, save, today }) {
             <Edit label={`Oferta de ${debt.name}`} kind="number" placeholder="Oferta $" value={debt.settlementOffer} onSave={(value) => save(() => api.patchDebt(debt.id, { settlementOffer: value }))} />
           </label>
           <label>Fecha límite
-            <input className="edit" type="date" aria-label={`Fecha límite de oferta de ${debt.name}`} value={debt.settlementDeadline || ""} onChange={(event) => save(() => api.patchDebt(debt.id, { settlementDeadline: event.target.value }))} />
+            <input className="edit" type="date" aria-label={`Fecha límite de oferta de ${debt.name}`} value={debt.settlementDeadline || ""} onChange={({ target: { value } }) => save(() => api.patchDebt(debt.id, { settlementDeadline: value }))} />
           </label>
           <label>Decisión
             <Edit label={`Decisión de ${debt.name}`} placeholder="Decisión" value={debt.decision} onSave={(value) => save(() => api.patchDebt(debt.id, { decision: value }))} />
@@ -506,7 +506,7 @@ export default function Deudas({ state, save }) {
                     }}
                   />
                 </td>
-                <td data-col="date" data-label="Fecha"><input className="edit" type="date" aria-label="Fecha del pago suelto" value={payment.date || ""} onChange={(event) => save(() => api.patchPayment(payment.id, { date: event.target.value }))} /></td>
+                <td data-col="date" data-label="Fecha"><input className="edit" type="date" aria-label="Fecha del pago suelto" value={payment.date || ""} onChange={({ target: { value } }) => save(() => api.patchPayment(payment.id, { date: value }))} /></td>
                 <td data-col="amount" data-label="Monto"><Edit kind="number" label="Monto del pago suelto" value={payment.amount} onSave={(value) => save(() => api.patchPayment(payment.id, { amount: value }))} /></td>
                 <td data-col="notes" data-label="Notas"><Edit label="Notas del pago suelto" value={payment.notes} onSave={(value) => save(() => api.patchPayment(payment.id, { notes: value }))} /></td>
                 <td data-col="actions" data-label=""><button className="danger" type="button" aria-label={`Quitar pago suelto de ${payment.debtName || "deuda sin nombre"}`} onClick={() => { if (window.confirm(`¿Quitar el pago suelto de ${payment.debtName || "deuda sin nombre"}${payment.amount != null ? ` por ${money(payment.amount)}` : ""}${payment.date ? ` del ${fecha(payment.date)}` : ""}?`)) save(() => api.deletePayment(payment.id)); }}>Quitar</button></td>
