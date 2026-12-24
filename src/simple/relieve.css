@@ -1,0 +1,44 @@
+/* Fondo Relieve (ADR-003). El lienzo va detrás de todo; .simple solo se vuelve
+ * transparente cuando relieve.js ya dibujó. Sin contexto de apilamiento nuevo:
+ * hojas, avisos y barras conservan su orden. */
+.s-relieve {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  /* Alto con las barras de Safari escondidas: no se redibuja al deslizar. */
+  height: 100lvh;
+  pointer-events: none;
+  opacity: 0;
+}
+html[data-relieve] body { background: #f3f4ef; }
+html[data-relieve] .s-relieve { opacity: 1; transition: opacity 500ms ease-out; }
+html[data-relieve][data-relieve] .simple:not(.im-native):not(.s-login-page) { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) { html[data-relieve] .s-relieve { transition: none; } }
+@media (prefers-contrast: more), (forced-colors: active) {
+  .s-relieve { display: none; }
+  html[data-relieve][data-relieve] .simple:not(.im-native):not(.s-login-page) { background: var(--s-bg); }
+}
+
+/* Con vidrio la cabecera del teléfono es transparente, pero conservaba su sombra
+ * de 1 px: sobre las curvas se leía como una raya de lado a lado. */
+@media (max-width: 760px) { html[data-vidrio][data-relieve] .simple .s-top { box-shadow: none; } }
+
+/* Veladura crema tras el texto que no va en tarjeta: las curvas se apagan ahí y
+ * el gris pequeño conserva 4.5:1. Lo mide verify-relieve-browser.mjs; si sale
+ * texto nuevo directo sobre el fondo, se agrega a esta lista. */
+html[data-relieve] .simple:not(.im-native) :is(
+  .s-page-head > div:first-child > *,
+  .s-trail-back, .s-full-link > *, .s-conexiones-label, .s-foot > *,
+  .s-page-actions > p, .s-stack > :is(.s-hint, .s-muted, .s-link), .s-widgets > .s-link-btn,
+  .s-mes-title, .s-cheque-head, .tower-head, .tower > :is(.empty-state, .month-row)
+):not(.s-card *) {
+  --velo: rgba(243, 244, 239, 0.82);
+  background-color: var(--velo);
+  box-shadow: 0 0 8px 6px var(--velo);
+}
+/* Solo tras las letras, no de lado a lado. */
+html[data-relieve] .simple:not(.im-native) :is(.s-page-head > div:first-child > *, .s-full-link, .s-stack > :is(.s-hint, .s-muted, .s-link)):not(.s-card *) { width: fit-content; }

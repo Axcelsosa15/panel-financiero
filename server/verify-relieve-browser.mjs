@@ -1,0 +1,238 @@
+/**
+ * Fondo Relieve en navegador real: dibuja, se mueve, se detiene, se apaga y,
+ * si el dispositivo no puede, queda el fondo de siempre. Y lo que más importa:
+ * ningún texto del modo diario queda sobre las curvas sin veladura, y con ella
+ * conserva 4.5:1 contra el píxel más oscuro que el fondo llegó a pintar.
+ *
+ * CI no tiene GPU y Relieve se niega a dibujar por software, así que aquí se
+ * le quita esa condición (`forzar`). No mide batería ni la GPU de un teléfono.
+ */
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+import { FLOWS } from "../src/simple/routes.js";
+
+const base = "http://127.0.0.1:4173/panel-financiero/#";
+const key = "panel-financiero-model-v1";
+const raw = initialData();
+const month = raw.months[0];
+const today = `${month.year}-${String(month.month).padStart(2, "0")}-15`;
+for (let i = 0; i < 5; i += 1) {
+  raw.transactions.push({ monthLabel: month.label, week: 3, section: "variable", name: `Prueba ${i}`, date: today, amount: 10 + i, sortOrder: i });
+}
+raw.budget.push({ group: "fijo", name: "Renta QA", monthlyAmount: 600, dueDay: 20, sortOrder: 1 });
+const model = seedToModel(raw);
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.CHROME_BIN || undefined,
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
+await mkdir("qa-screenshots", { recursive: true });
+
+async function open({ width = 390, daily = "actual", vidrio = true, motion = "reduce", contrast = "no-preference", webgl = "forzar" } = {}) {
+  const movil = width < 700;
+  const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: motion, contrast, isMobile: movil, hasTouch: movil });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => { throw error; });
+  await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+  await page.addInitScript(({ key, model, daily, vidrio, webgl }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+    localStorage.setItem("panel-financiero-layout-version", daily);
+    localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
+    if (vidrio) localStorage.setItem("panel-financiero-vidrio", "on");
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (tipo, opciones) {
+      if (tipo !== "webgl2") return original.call(this, tipo, opciones);
+      if (webgl === "no") return null;
+      const gl = original.call(this, tipo, { ...opciones, preserveDrawingBuffer: true, failIfMajorPerformanceCaveat: false });
+      if (webgl === "forzar") {
+        const leer = gl.getParameter.bind(gl);
+        const nombre = gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL;
+        gl.getParameter = (que) => (que === nombre || que === gl.RENDERER ? "GPU de prueba" : leer(que));
+      }
+      window.__cuadros = 0;
+      const pintar = gl.drawArrays.bind(gl);
+      gl.drawArrays = (...args) => { window.__cuadros += 1; pintar(...args); };
+      window.__perder = gl.getExtension("WEBGL_lose_context");
+      return gl;
+    };
+  }, { key, model, daily, vidrio, webgl });
+  return { context, page };
+}
+const listo = (page) => page.locator("html[data-relieve]").waitFor({ timeout: 15000 });
+const fondo = (page) => page.locator(".simple").evaluate((n) => getComputedStyle(n).backgroundColor);
+const cuadros = (page) => page.evaluate(() => window.__cuadros);
+/** Espera a que se dibujen más de `n` cuadros. Sin waitForFunction: la CSP de la app no deja evaluar texto. */
+async function dibuja(page, n) {
+  for (let i = 0; i < 150; i += 1) {
+    if (await cuadros(page) > n) return;
+    await page.waitForTimeout(100);
+  }
+  assert.fail(`el fondo no pasó de ${n} cuadros`);
+}
+const luz = (rgb) => rgb.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contraste = (a, b) => { const [x, y] = [luz(a), luz(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+
+/** Texto a la vista sin nada opaco detrás, y veladuras puestas dentro de una tarjeta. */
+const revisarTexto = (page) => page.evaluate(() => {
+  const numeros = (color) => (color.match(/[\d.]+/g) || []).map(Number);
+  const alfa = (color) => numeros(color)[3] ?? 1;
+  const desnudos = [];
+  const velados = [];
+  const paseo = document.createTreeWalker(document.querySelector(".simple"), NodeFilter.SHOW_TEXT);
+  while (paseo.nextNode()) {
+    const nodo = paseo.currentNode;
+    const padre = nodo.parentElement;
+    if (!nodo.data.trim() || padre.closest(".s-top") || !padre.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const rango = document.createRange();
+    rango.selectNode(nodo);
+    const caja = rango.getBoundingClientRect();
+    if (caja.width < 2 || caja.height < 2) continue;
+    let velo = null;
+    let tapado = false;
+    for (let n = padre; n && !n.matches(".simple"); n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (!velo && s.getPropertyValue("--velo") && s.backgroundColor === "rgba(243, 244, 239, 0.82)") { velo = numeros(s.backgroundColor); continue; }
+      if (alfa(s.backgroundColor) >= 0.85 || s.backgroundImage !== "none") { tapado = true; break; }
+    }
+    const texto = `«${nodo.data.trim().slice(0, 40)}» (${padre.tagName.toLowerCase()}.${padre.className})`;
+    if (!tapado && !velo) desnudos.push(texto);
+    if (!tapado && velo) velados.push({ texto, color: numeros(getComputedStyle(padre).color), velo });
+  }
+  // El velo sobre una tarjeta blanca se vería como una mancha.
+  const manchas = [...document.querySelectorAll(".s-card *")].filter((n) => getComputedStyle(n).backgroundColor === "rgba(243, 244, 239, 0.82)").map((n) => n.className);
+  return { desnudos, velados, manchas, ancho: document.documentElement.scrollWidth - innerWidth };
+});
+
+/** Color del píxel con menos luz del lienzo. */
+const masOscuro = (page) => page.evaluate(() => {
+  const lienzo = document.querySelector(".s-relieve");
+  const copia = document.createElement("canvas");
+  copia.width = lienzo.width;
+  copia.height = lienzo.height;
+  const ctx = copia.getContext("2d");
+  ctx.drawImage(lienzo, 0, 0);
+  const { data } = ctx.getImageData(0, 0, copia.width, copia.height);
+  let peor = [255, 255, 255];
+  const colores = new Set();
+  for (let i = 0; i < data.length; i += 4) {
+    colores.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+    if (data[i] + 2 * data[i + 1] + data[i + 2] < peor[0] + 2 * peor[1] + peor[2]) peor = [data[i], data[i + 1], data[i + 2]];
+  }
+  return { peor, colores: colores.size };
+});
+
+async function interruptor() {
+  const { context, page } = await open();
+  await page.goto(`${base}/herramientas/ajustes`);
+  await listo(page);
+  const hogar = await page.evaluate((k) => localStorage.getItem(k), key);
+  assert.equal(await fondo(page), "rgba(0, 0, 0, 0)", "encendido de inicio: deja ver el lienzo");
+  const grupo = page.getByRole("group", { name: "Fondo Relieve" });
+  await grupo.getByRole("button", { name: "Apagado" }).click();
+  assert.equal(await page.locator(".s-relieve").count(), 0, "apagado: sin lienzo");
+  assert.equal(await fondo(page), "rgb(243, 244, 239)", "apagado: el fondo de siempre");
+  await page.reload();
+  await grupo.waitFor();
+  assert.equal(await grupo.getByRole("button", { name: "Apagado" }).getAttribute("aria-pressed"), "true", "se recuerda al recargar");
+  await grupo.getByRole("button", { name: "Encendido" }).click();
+  await listo(page);
+  assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), hogar, "no escribe el hogar");
+  // El panel completo no lo lleva: al salir no queda marca.
+  await page.goto(`${base}/panorama`);
+  await page.locator(".wrap").waitFor();
+  assert.equal(await page.locator("html[data-relieve]").count(), 0, "el panel completo sigue igual");
+  await context.close();
+}
+
+async function movimiento() {
+  const { context, page } = await open({ motion: "no-preference" });
+  await page.goto(`${base}/hoy`);
+  await listo(page);
+  const antes = await cuadros(page);
+  await dibuja(page, antes + 3);
+  const tapar = (oculto) => page.evaluate((valor) => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => valor });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, oculto);
+  await tapar(true);
+  const pausa = await cuadros(page);
+  await page.waitForTimeout(500);
+  assert.equal(await cuadros(page), pausa, "con la app oculta no dibuja");
+  await tapar(false);
+  await dibuja(page, pausa + 1);
+  // El sistema puede quitar la GPU (memoria, volver de otra app).
+  await page.evaluate(() => window.__perder.loseContext());
+  await page.locator("html:not([data-relieve])").waitFor();
+  assert.equal(await fondo(page), "rgb(243, 244, 239)", "sin GPU: el fondo de siempre, no un hueco");
+  await page.evaluate(() => window.__perder.restoreContext());
+  await listo(page);
+  await context.close();
+}
+
+async function quieto() {
+  for (const opciones of [{ motion: "reduce" }, { motion: "no-preference", contrast: "more" }]) {
+    const { context, page } = await open(opciones);
+    await page.goto(`${base}/hoy`);
+    await listo(page);
+    await page.waitForTimeout(300);
+    const antes = await cuadros(page);
+    await page.waitForTimeout(500);
+    assert.equal(await cuadros(page), antes, `${JSON.stringify(opciones)}: no se anima`);
+    if (opciones.contrast) assert.equal(await fondo(page), "rgb(243, 244, 239)", "más contraste: fondo liso");
+    await context.close();
+  }
+}
+
+/** Sin WebGL, y con WebGL pero dibujado por la CPU (como en CI). */
+async function sinSoporte(webgl) {
+  const { context, page } = await open({ webgl });
+  await page.goto(`${base}/herramientas/ajustes`);
+  await page.getByText("Este dispositivo no puede dibujarlo").waitFor();
+  assert.equal(await page.locator("html[data-relieve]").count(), 0);
+  assert.equal(await fondo(page), "rgb(243, 244, 239)", `${webgl}: queda el fondo de siempre`);
+  await context.close();
+}
+
+async function texto(daily, width, vidrio) {
+  const { context, page } = await open({ daily, width, vidrio });
+  const rutas = [...new Set([...FLOWS.flatMap((flow) => flow.tabs.map((tab) => tab.path)), "/mas"])];
+  let peor = null;
+  let medidos = 0;
+  for (const ruta of rutas) {
+    const label = `${daily} ${width}px ${ruta}`;
+    await page.goto(`${base}${ruta}`);
+    await page.locator(".s-view").waitFor();
+    await listo(page);
+    if (!peor) {
+      const lienzo = await masOscuro(page);
+      assert.ok(lienzo.colores > 200, `${label}: el lienzo tiene dibujo (${lienzo.colores} colores)`);
+      peor = lienzo.peor;
+    }
+    const { desnudos, velados, manchas, ancho } = await revisarTexto(page);
+    assert.deepEqual(desnudos, [], `${label}: texto sobre las curvas sin veladura (agrégalo en relieve.css)`);
+    assert.deepEqual(manchas, [], `${label}: veladura dentro de una tarjeta`);
+    assert.ok(ancho <= 2, `${label}: se sale ${ancho} px`);
+    for (const { texto: que, color, velo } of velados) {
+      const detras = peor.map((v, i) => velo[i] * velo[3] + v * (1 - velo[3]));
+      const razon = contraste(color, detras);
+      assert.ok(razon >= 4.5, `${label}: ${que} queda en ${razon.toFixed(2)}:1`);
+      medidos += 1;
+    }
+    if (ruta === "/hoy") await page.screenshot({ path: `qa-screenshots/70-relieve-${daily}-${width}.png` });
+  }
+  assert.ok(medidos > rutas.length, `${daily} ${width}px: solo se midieron ${medidos} textos`);
+  await context.close();
+}
+
+try {
+  await Promise.all([interruptor(), movimiento(), quieto(), sinSoporte("no"), sinSoporte("software")]);
+  console.log("ok  relieve: interruptor, movimiento, pausa, GPU perdida, quieto y sin WebGL");
+  await Promise.all([["actual", 390, true], ["v3", 390, true], ["actual", 1280, false], ["v3", 1280, false]].map((caso) => texto(...caso)));
+  console.log("ok  relieve: todo texto suelto del modo diario lleva veladura y conserva 4.5:1");
+} finally {
+  await browser.close();
+}
