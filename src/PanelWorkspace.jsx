@@ -172,9 +172,7 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
                   <label>Alto mín.<select aria-label={`Alto mínimo de ${descriptor.label}`} value={item.minHeight} onChange={event=>patch(item.id,{minHeight:Number(event.target.value)})}>
                     {heightOptions.map(value=><option key={value} value={value}>{value ? `${value} px` : "Auto"}</option>)}
                   </select></label>
-                </div>
-                <div className="pw-control-hide">
-                  <button type="button" className="ghost pw-hide" aria-label={`Quitar ${descriptor.label} de la vista`} onClick={() => hide(item.id, true)}>Quitar de la vista</button>
+                  <button type="button" className="ghost pw-hide" aria-label={`Quitar ${descriptor.label} de la vista`} onClick={() => hide(item.id, true)}>Quitar</button>
                 </div>
               </div>}
               <div className="pw-content">{descriptor.children}</div>
