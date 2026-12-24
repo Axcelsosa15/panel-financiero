@@ -30,7 +30,7 @@ import {
 } from "../server/plansJournal.js";
 import { createUndoHistory } from "../server/undoHistory.js";
 import { mergeModels, sameValue } from "./sync/merge.js";
-import { cerrarMeses, leerPatrimonioMensual } from "./patrimonioMensual.js";
+import { SALDOS, cerrarMeses, corregirMes, leerPatrimonioMensual } from "./patrimonioMensual.js";
 import { leerChoques, ponerValor, quitarChoque } from "./sync/choques.js";
 import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import {
@@ -627,6 +627,26 @@ function invalidateStaleUndo() {
   return true;
 }
 
+/**
+ * Al abrir la app en un mes nuevo se guarda el cierre del anterior, sin esperar
+ * a que la persona cambie algo. Escribe una vez al mes. Un hogar vacío no se
+ * toca, y si no cabe se intenta en el siguiente guardado.
+ */
+function cerrarAlAbrir(model) {
+  if (isBlankHousehold(model)) return model;
+  const antes = model.settings?.patrimonioMensual;
+  if (cerrarMeses(model).settings?.patrimonioMensual === antes) return model;
+  try {
+    persist(model);
+    // No es un cambio de la persona: lo que podía deshacer, sigue ahí.
+    if (undoExpectedRaw !== null) undoExpectedRaw = JSON.stringify(model);
+    saveUndo();
+  } catch {
+    // Abrir nunca falla por esto.
+  }
+  return model;
+}
+
 function mutate(fn, { destructive = false } = {}) {
   invalidateStaleUndo();
   // Antes del cambio: el mes anterior se cierra con lo que había.
@@ -882,6 +902,21 @@ export const clientApi = {
   state() {
     invalidateStaleUndo();
     return Promise.resolve(statePayload(loadModel()));
+  },
+
+  /** Lo que se pide al abrir la app y al pasar de día: cierra el mes si toca. `state()` solo lee. */
+  abrir() {
+    invalidateStaleUndo();
+    return Promise.resolve(statePayload(cerrarAlAbrir(loadModel())));
+  },
+
+  /** Corrige los saldos con que cerró un mes («2026-12»). */
+  corregirCierre(mes, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const saldos = {};
+      for (const campo of SALDOS) if (campo in body) saldos[campo] = optionalAmount(body[campo]);
+      if (!corregirMes(model, String(mes), saldos)) fail("Ese mes todavía no está cerrado");
+    }));
   },
 
   /**
