@@ -87,7 +87,10 @@ try {
       // Ordenar en pantalla: Quitar deja Deshacer, y Deshacer la trae de vuelta.
       if (width >= 700) {
         // Mantener presionada la tarjeta entra al modo de ordenar.
-        const box = await page.locator(".s-widget-catalogo.s-widget-deuda .s-cat-value").boundingBox();
+        // La tarjeta queda abajo de la primera pantalla: el mouse solo llega a lo que se ve.
+        const valor = page.locator(".s-widget-catalogo.s-widget-deuda .s-cat-value");
+        await valor.scrollIntoViewIfNeeded();
+        const box = await valor.boundingBox();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await page.mouse.down();
         await page.waitForTimeout(800);
