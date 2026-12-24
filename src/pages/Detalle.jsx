@@ -34,6 +34,7 @@ export default function Detalle({ state, save, anchor }) {
   const payoff = payoffLabel(state.debts.rows, state.debts.paymentThisMonth);
   const collections = state.debts.collections;
   const vacio = esMovimientosVacio(dash, k, trend.months);
+  const hasEditableMonth = state.ledger.find(row=>row.month.id===state.activeMonth?.id)?.transactions.some(row=>row.transferGroupId==null && row.section!=="transferencia" && row.amount!=null);
 
   return (
     <main className="tower detalle-tower">
@@ -45,6 +46,7 @@ export default function Detalle({ state, save, anchor }) {
         <p className="sub tower-brief detalle-brief">
           <span>{active} · hoy {fecha(state.today)}</span>
           <a className="tw-transaction-link" href="#/mes">Editar transacciones del mes →</a>
+          {hasEditableMonth ? <a className="tw-transaction-link" href="#/plan#metodos-grupo">Editar movimientos en grupo (modo diario) →</a> : null}
         </p>
       </header>
       <WorkflowBar />

@@ -1,0 +1,8 @@
+/* Inline editing recovery only: successful/idle fields retain their layout. */
+.inline-edit-feedback { min-width:0; max-width:100%; display:grid; gap:5px; white-space:normal; text-align:start; overflow-wrap:anywhere; padding-block:4px; }
+.inline-edit-feedback > small { font-size:.78rem; line-height:1.45; font-weight:600; }
+.inline-edit-feedback-actions { min-width:0; display:flex; flex-wrap:wrap; gap:6px; }
+.inline-edit-feedback-actions > button { min-height:32px; max-width:100%; padding:4px 8px; font-size:.78rem; white-space:normal; }
+@media (pointer:coarse) {
+ .inline-edit-feedback-actions > button { min-height:44px; }
+}

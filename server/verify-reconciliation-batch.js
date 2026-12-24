@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { reconciliationFindings } from "../src/reconciliation.js";
 import { makeAssignmentPreview, verifyAssignmentPreview, verifyAssignmentUndo, grossAmount } from "../src/reconciliationBatch.js";
 import { assignBatch, signature } from "../src/batch.js";
+import { clientApi, seedToModel } from "../src/clientStore.js";
+import { initialData } from "./initial.js";
 const accounts=[{id:1,name:"Banco QA",kind:"banco"},{id:2,name:"Tarjeta QA",kind:"tarjeta"}];
 const row=(id,amount,accountId=null,extra={})=>({id,monthId:1,name:"Compra",date:"2026-12-18",week:3,section:"variable",amount,accountId,transferGroupId:null,...extra});
 const txns=[row(1,10.25),row(2,10.25),row(3,20.1,999),row(4,null),row(5,11,null,{transferGroupId:1}),row(6,20.35,1)];
@@ -26,3 +28,27 @@ assert.deepEqual(verifyAssignmentUndo(state(model.txns),inverse),inverse);
 assert.throws(()=>verifyAssignmentUndo(state(model.txns.filter(t=>t.id!==1)),inverse),/grupo cambió/,"excluded ledger row cannot be undone");
 assert.equal(signature(model.txns[0]),inverse[0].signature);
 console.log("PASS eligibility excludes dangling IDs, cents, own sequential writes, full evidence and effective undo");
+
+// A successful scoped assignment must invalidate a prior global deletion
+// snapshot in both persisted state and the immediate action response.
+const raw=new Map(), key="panel-financiero-model-v1";
+globalThis.localStorage={getItem:k=>raw.get(k)??null,setItem:(k,v)=>raw.set(k,String(v)),removeItem:k=>raw.delete(k)};
+const fixture=seedToModel(initialData(new Date(2026,11,24)));
+fixture.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
+fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
+fixture.txns=[row(1,10.25),row(2,20.5)];
+await clientApi.importModel(fixture,{replace:true});
+clientApi.beginUndoGroup("delete-qa");
+assert.ok((await clientApi.deleteTxn(2)).undo);
+clientApi.beginUndoGroup(null);
+const before=JSON.parse(raw.get(key)).txns[0];
+clientApi.beginUndoGroup("assign-qa");
+const result=await clientApi.batchAccount([{id:before.id,signature:signature(before)}],1);
+clientApi.beginUndoGroup(null);
+assert.equal(result.undo,null,"immediate response does not show obsolete global undo");
+assert.equal((await clientApi.state()).undo,null);
+assert.deepEqual(JSON.parse(raw.get(key)).txns.map(t=>[t.id,t.accountId]),[[1,1]]);
+assert.throws(()=>clientApi.undo(),/nada que deshacer/);
+await clientApi.batchAccount(result.inverse,null);
+assert.deepEqual(JSON.parse(raw.get(key)).txns.map(t=>[t.id,t.accountId]),[[1,null]],"scoped inverse still restores only the account");
+console.log("PASS Pages batch assignment response invalidates global undo; scoped inverse works");

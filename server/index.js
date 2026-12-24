@@ -1,3 +1,4 @@
+import { applyBatchMethod } from "../src/batchMethod.js";
 import { validatePlan } from "./installments.js";
 import { applyInstallmentChange } from "./installmentChanges.js";
 import { applyDuplicateReview, invalidateDeletedReviews, reconciliationStorage } from "./reconciliationReviews.js";
@@ -942,6 +943,22 @@ app.post("/api/txns", (req, res) => {
   );
   });
   sendState(req, res);
+});
+
+app.post("/api/txns/batch-method", (req, res) => {
+  let inverse;
+  tx(db, () => {
+    const model = loadModel(db);
+    const mode = req.body?.mode === undefined ? "method" : req.body.mode;
+    inverse = applyBatchMethod(model, req.body?.entries, fail, mode);
+    const field = mode === "method" ? "method" : mode === "category" || mode === "undo-category" ? "name" : "notes";
+    // field is an internal 3-value whitelist, never from raw request input.
+    const update = db.prepare(`UPDATE txn SET ${field}=? WHERE household_id=? AND id=?`);
+    const updated = new Map(model.txns.map(row=>[row.id,row]));
+    for (const entry of req.body.entries) update.run(updated.get(entry.id)[field], HOUSEHOLD_ID, entry.id);
+  });
+  undoHistory.noteWrite();
+  res.json({ ...statePayload(), inverse });
 });
 
 app.patch("/api/txns/:id", (req, res) => {

@@ -38,7 +38,7 @@ try{for(const [full,width,fallback] of [["actual",1440,false],["patrimonial",390
  await p.goForward();await amount(1).waitFor();assert.equal(await amount(1).inputValue(),"11.11");assert.deepEqual(await stored(),[11.11,22.22]);assert.equal(prompts.length,2,"accepted Back/Forward doesn't add extra warning");
  // Failed write remains a draft; cancel a new hash then accept leaving.
  accept=false;await p.evaluate(()=>window.qaFail=true);await amount(1).fill("44.44");await amount(1).press("Enter");
- await p.getByText(/El almacenamiento del navegador está lleno/).first().waitFor();assert.equal(await amount(1).inputValue(),"44.44");
+ await p.locator("#mov-1 .inline-edit-feedback").getByText(/Almacenamiento lleno.*edición sigue aquí/).waitFor();assert.equal(await amount(1).inputValue(),"44.44");
  await p.goto(root+"#/deudas");await waitPrompt(3);await p.waitForURL(root+"#/mes");
  assert.equal(await amount(1).inputValue(),"44.44");assert.deepEqual(await stored(),[11.11,22.22]);
  accept=true;await p.goto(root+"#/deudas");await waitPrompt(4);await debt();await open();assert.equal(await amount(1).inputValue(),"11.11");

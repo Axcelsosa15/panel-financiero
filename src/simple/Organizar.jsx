@@ -13,6 +13,7 @@ import { nivelBarra, presupuestoPorCuenta, textoQueda, topesConCambios, topesGua
 import { normalizeTopes, assertTopesAccounts } from "../../server/topesSettings.js";
 import { optionalUserAmount } from "../../server/fieldParsers.js";
 import TxnEditList from "./TxnEdit";
+import BatchMethod from "./BatchMethod";
 import CategoriaDetalle from "./CategoriaDetalle";
 import { anchorRecordId } from "../hashRoute.js";
 import "./presupuesto.css";
@@ -227,7 +228,8 @@ const RANGES = [
 /** Lo anotado en el mes, con Hoy / Semana como filtros (antes eran páginas aparte). */
 function Movimientos({ state, save }) {
   const focusId = anchorRecordId("mov");
-  const [range, setRange] = useState(() => (focusId != null ? "mes" : "semana"));
+  const batchControl = useRef(null);
+  const [range, setRange] = useState(() => (focusId != null || location.hash.endsWith("#metodos-grupo") ? "mes" : "semana"));
   const ledger = activeLedger(state);
   useEffect(() => {
     const id = anchorRecordId("mov");
@@ -266,13 +268,16 @@ function Movimientos({ state, save }) {
               key={option.id}
               className={range === option.id ? "is-on" : ""}
               aria-pressed={range === option.id}
-              onClick={() => setRange(option.id)}
+              onClick={() => {
+                if (range !== option.id && (batchControl.current?.preparePeriodChange() ?? true)) setRange(option.id);
+              }}
             >
               {option.label}
             </button>
           ))}
         </div>
       </header>
+      <BatchMethod key={ledger?.month?.id} controlRef={batchControl} rows={shown} state={state} save={save} />
       {shown.length ? (
         <TxnEditList state={state} save={save} rows={shown} month={ledger?.month} showDate label="Movimientos del periodo" />
       ) : (

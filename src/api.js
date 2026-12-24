@@ -55,6 +55,7 @@ const serverApi = {
   createMonth: (body) => request("/api/months", { method: "POST", body }),
   deleteMonth: (id) => request(`/api/months/${id}`, { method: "DELETE" }),
   createTxn: (body) => request("/api/txns", { method: "POST", body }),
+  batchMethod: (entries, mode = "method") => request("/api/txns/batch-method", { method: "POST", body: { entries, mode } }),
   patchTxn: (id, body) => request(`/api/txns/${id}`, { method: "PATCH", body }),
   deleteTxn: (id) => request(`/api/txns/${id}`, { method: "DELETE" }),
   createAccount: (body) => request("/api/accounts", { method: "POST", body }),

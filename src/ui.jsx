@@ -3,12 +3,15 @@ import { inputNumber, money, moneyWhole, roundHalfAway } from "./format";
 import { themeColors } from "./themeColors";
 import {decimalInputProblem} from "../server/fieldParsers.js";
 import {setDraft} from "./draftGuard.js";
+import "./inlineEditFeedback.css";
+import {markInlineError} from "./inlineError.js";
 
 /** A draft flag is registered only on the actively edited cell, not on all
  * ledger rows. Midnight/AutoUpdate cannot discard a value while you type. */
 function useInlineDraft(display,onSave,prepare){
  const [text,setText]=useState(display);
  const [status,setStatus]=useState("idle");
+ const [saveError,setSaveError]=useState("");
  const saving=status==="saving",failed=status==="failed",saved=status==="saved";
  // One ref per cell, with a draft token allocated only when the user edits.
  const ref=useRef(null);
@@ -26,10 +29,10 @@ function useInlineDraft(display,onSave,prepare){
   if(current.locked)return;
   if(!current.dirty)current.original=current.latest;
   current.text=next;setText(next);flag(next!==current.latest);
-  if(next===current.latest||status==="saved")setStatus("idle");
+  if(next===current.latest||status==="saved"||status==="failed"){setStatus("idle");setSaveError("");}
  }
  function revert(){
-  if(current.mounted){setText(current.latest);current.text=current.latest;setStatus("idle");}
+  if(current.mounted){setText(current.latest);current.text=current.latest;setStatus("idle");setSaveError("");}
   flag(false);
  }
  async function commit(){
@@ -40,10 +43,16 @@ function useInlineDraft(display,onSave,prepare){
   if(parsed.skip){revert();return;}
   if(parsed.block){setStatus("idle");flag(true);return;}
   if(current.dirty&&current.original!==current.latest&&!window.confirm("Este valor cambió mientras lo editabas. ¿Guardar tu edición sobre el valor actualizado?")){revert();return;}
-  current.locked=true;setStatus("saving");flag(true);
-  let success=false,cancelled=false;
+  current.locked=true;setStatus("saving");setSaveError("");flag(true);
+  let success=false,cancelled=false,errorText="";
   try{const result=await onSave(parsed.value);cancelled=result===false;success=!cancelled;}
-  catch{/* App displays the failed save; the last confirmed totals stay unchanged. */}
+  catch(error){
+   if(current.mounted)markInlineError(error);
+   const message=typeof error?.message==="string"?error.message.trim():"";
+   errorText=error?.kind==="cuota"||/almacenamiento del navegador está lleno/i.test(message)
+    ?"Almacenamiento lleno. Tu edición sigue aquí; libera espacio y reintenta."
+    :message||"No se pudo guardar el cambio.";
+  }
   finally{
    current.locked=false;
    if(!current.mounted)flag(false);
@@ -55,25 +64,34 @@ function useInlineDraft(display,onSave,prepare){
    else{
      // Keep the unconfirmed text visibly marked. Enter retries; Escape
      // discards it. A failed write must not discard a difficult-to-type value.
-     setText(next);current.text=next;setStatus("failed");flag(true);
+     setText(next);current.text=next;setStatus("failed");setSaveError(errorText||"No se pudo guardar el cambio.");flag(true);
    }
   }
  }
- return {text,saving,failed,saved,change,commit,revert};
+ return {text,saving,failed,saved,saveError,change,commit,revert};
 }
 
+function InlineEditFeedback({id,error,onRetry,onDiscard}) {
+ return <div className="inline-edit-feedback" id={id}>
+  <small className="hint cta-warn" role="status">No guardado. {error}</small>
+  <div className="inline-edit-feedback-actions">
+   <button type="button" className="ghost" onClick={onRetry}>Reintentar</button>
+   <button type="button" className="ghost" onClick={onDiscard}>Descartar</button>
+  </div>
+ </div>;
+}
 export function Edit({ value, onSave, placeholder = "", kind = "text", list, label, validate }) {
   const display = kind === "number" ? inputNumber(value) : (value ?? "");
   const issueId=useId();
   const validation=next=>validate?.(next)||(kind==="number"?decimalInputProblem(next):"");
-  const {text,saving,failed,saved,change,commit,revert}=useInlineDraft(display,onSave,next=>validation(next)?{block:true}:({value:kind==="number"?(next.trim()===""?null:next.trim()):next}));
+  const {text,saving,failed,saved,saveError,change,commit,revert}=useInlineDraft(display,onSave,next=>validation(next)?{block:true}:({value:kind==="number"?(next.trim()===""?null:next.trim()):next}));
   const issue=validation(text);
   return (
     <>
     <input
       className={`edit${failed||issue?" is-unsaved":saved?" is-saved":""}`}
       aria-invalid={Boolean(issue)||failed||undefined}
-      aria-describedby={issue?issueId:undefined}
+      aria-describedby={issue||failed?issueId:undefined}
       aria-description={failed&&!issue?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined}
       title={issue|| (failed?"No guardado · Enter reintenta · Escape descarta":undefined)}
       list={list}
@@ -90,7 +108,7 @@ export function Edit({ value, onSave, placeholder = "", kind = "text", list, lab
         event.preventDefault();event.currentTarget.blur();
       }}
     />
-    {issue?<small id={issueId} className="hint cta-warn" role="status">{issue}</small>:null}
+    {issue?<small id={issueId} className="hint cta-warn" role="status">{issue}</small>:failed?<InlineEditFeedback id={issueId} error={saveError} onRetry={commit} onDiscard={revert}/>:null}
     </>
   );
 }
@@ -98,15 +116,17 @@ export function Edit({ value, onSave, placeholder = "", kind = "text", list, lab
 /** Fecha que se guarda al salir del campo (o con Enter), no en cada tecla. */
 export function DateEdit({ value, onSave, label = "Fecha", className = "edit", min, max, required = true }) {
   const shown=value||"";
-  const {text,saving,failed,saved,change,commit,revert}=useInlineDraft(shown,onSave,next=>!next&&required?{skip:true}:{value:next||null});
+  const issueId=useId();
+  const {text,saving,failed,saved,saveError,change,commit,revert}=useInlineDraft(shown,onSave,next=>!next&&required?{skip:true}:{value:next||null});
   return (
-    <input className={`${className}${failed?" is-unsaved":saved?" is-saved":""}`} aria-invalid={failed||undefined} aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined} title={failed?"No guardado · Enter reintenta · Escape descarta":undefined} type="date" aria-label={label} min={min} max={max} value={text} disabled={saving}
+    <><input className={`${className}${failed?" is-unsaved":saved?" is-saved":""}`} aria-invalid={failed||undefined} aria-describedby={failed?issueId:undefined} aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined} title={failed?"No guardado · Enter reintenta · Escape descarta":undefined} type="date" aria-label={label} min={min} max={max} value={text} disabled={saving}
       onChange={event=>change(event.target.value)} onBlur={commit}
       onKeyDown={event=>{
         if(event.key==="Escape"){event.preventDefault();revert();event.currentTarget.blur();return;}
         if(event.key!=="Enter")return;
         event.preventDefault();event.currentTarget.blur();
       }}/>
+    {failed?<InlineEditFeedback id={issueId} error={saveError} onRetry={commit} onDiscard={revert}/>:null}</>
   );
 }
 

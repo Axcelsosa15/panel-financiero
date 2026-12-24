@@ -54,6 +54,13 @@ node server/verify-transfer-detail-browser.mjs
 node server/verify-account-guards-browser.mjs
 node server/verify-detail-rename-guard-browser.mjs
 node server/verify-amount-edit-precision-browser.mjs
+node server/verify-inline-edit-feedback-browser.mjs
+node server/verify-batch-method-browser.mjs
+node server/verify-batch-method-concurrency-browser.mjs
+node server/verify-motion-polish-browser.mjs
+node server/verify-sheet-interruption-browser.mjs
+node server/verify-financial-typography-browser.mjs
+node server/verify-liquidity-chart-detail-browser.mjs
 node server/verify-payment-sheet-validation-browser.mjs
 node server/verify-r6-budget-total-detail-browser.mjs
 node server/verify-retina-strokes-browser.mjs

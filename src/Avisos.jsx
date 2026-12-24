@@ -35,6 +35,15 @@ function Caja({ className, children }) {
   return <div className={`avisos ${className}${saliendo ? " is-saliendo" : ""}`} inert={saliendo ? "" : undefined}>{saliendo ? ultimo.current : children}</div>;
 }
 
+function MotionMark({ error = false }) {
+  return (
+    <svg className="aviso-motion-icon" aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="10" cy="10" r="8" />
+      {error ? <><path d="M10 5.5v5" /><circle cx="10" cy="13.5" r=".65" fill="currentColor" stroke="none" /></> : <path d="m6.3 10 2.4 2.5 5-5.2" />}
+    </svg>
+  );
+}
+
 /**
  * Avisos de guardar, borrar y fallar, siempre a la vista. Antes vivían arriba de
  * la página: al anotar un gasto con la página deslizada, «Guardado» y «Deshacer»
@@ -70,7 +79,8 @@ export default function Avisos({ error, onCloseError, saved = "", onCloseSaved, 
     <>
       <Caja className="avisos-error">
         {[error ? (
-          <div className={`${clasico ? "error" : "s-alert"} aviso`} role="alert" key="error">
+          <div className={`${clasico ? "error" : "s-alert"} aviso motion-feedback`} role="alert" key="error">
+            <MotionMark error />
             <span className="error-text">{error}</span>
             <button type="button" className={clasico ? "error-dismiss" : "s-icon"} onClick={onCloseError} aria-label="Cerrar aviso">×</button>
           </div>
@@ -78,7 +88,8 @@ export default function Avisos({ error, onCloseError, saved = "", onCloseSaved, 
       </Caja>
       <Caja className={`avisos-abajo ${clasico ? "is-clasico" : "is-diario"}`}>
         {[listo ? (
-          <div className={`${clasico ? "aviso-listo" : "s-undo s-saved-note"} aviso`} role="status" key={listo} {...pausaListo}>
+          <div className={`${clasico ? "aviso-listo" : "s-undo s-saved-note"} aviso motion-feedback`} role="status" key={listo} {...pausaListo}>
+            <MotionMark />
             <span className="undo-bar-text">{listo}</span>
             <button type="button" className={boton} onClick={cerrarListo}>Cerrar</button>
           </div>

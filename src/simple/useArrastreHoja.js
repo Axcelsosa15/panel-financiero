@@ -18,6 +18,28 @@ export function useArrastreHoja(ref, onCerrar, activa = true) {
     const asa = hoja?.querySelector(".s-card-head");
     if (!activa || !asa) return undefined;
     let gesto = null;
+    let retorno = null;
+    const reducido = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    // WAAPI temporarily owns transform on a short/cancelled swipe. If a
+    // second finger grabs the handle during that return, transfer ownership
+    // at the actual visible offset, not at the old origin or target.
+    const pararRetorno = (conservar = false) => {
+      if (!retorno) return 0;
+      let y = 0;
+      if (conservar) {
+        const transform = getComputedStyle(hoja).transform;
+        if (transform !== "none") {
+          try { y = Math.max(0, new DOMMatrixReadOnly(transform).m42); } catch { /* fallback: rest */ }
+        }
+      }
+      const animation = retorno;
+      retorno = null;
+      hoja.style.transform = y ? `translateY(${y}px)` : "";
+      animation.cancel();
+      return y;
+    };
+    const onMotionChange = (event) => { if (event.matches && !gesto) pararRetorno(); };
 
     const mover = (y) => {
       gesto.y = Math.max(0, y);
@@ -25,7 +47,8 @@ export function useArrastreHoja(ref, onCerrar, activa = true) {
     };
     const onDown = (event) => {
       if (event.button || gesto || event.target.closest("button, a, input") || !window.matchMedia(TELEFONO).matches) return;
-      gesto = { id: event.pointerId, inicio: event.clientY, y: 0, antes: event.clientY, cuando: event.timeStamp, ritmo: 0 };
+      const base = pararRetorno(true);
+      gesto = { id: event.pointerId, inicio: event.clientY, base, y: base, antes: event.clientY, cuando: event.timeStamp, ritmo: 0 };
       asa.setPointerCapture(event.pointerId);
     };
     const onMove = (event) => {
@@ -36,28 +59,32 @@ export function useArrastreHoja(ref, onCerrar, activa = true) {
         gesto.antes = event.clientY;
         gesto.cuando = event.timeStamp;
       }
-      mover(event.clientY - gesto.inicio);
+      mover(gesto.base + event.clientY - gesto.inicio);
     };
     const onUp = (event) => {
       if (event.pointerId !== gesto?.id) return;
-      const { y, ritmo, cuando } = gesto;
+      const { y, base, ritmo, cuando } = gesto;
       gesto = null;
       // Un dedo que se quedó quieto antes de soltar ya no lleva velocidad.
-      const rapido = ritmo > RAPIDO && event.timeStamp - cuando < 80 && y > 24;
-      if (event.type === "pointerup" && (y > hoja.offsetHeight * PARTE || rapido)) {
+      const recorrido = y - base;
+      const rapido = ritmo > RAPIDO && event.timeStamp - cuando < 80 && recorrido > 24;
+      if (event.type === "pointerup" && ((recorrido > 12 && y > hoja.offsetHeight * PARTE) || rapido)) {
         // La salida sigue desde donde la soltaste (ver s-hoja-baja).
         hoja.style.setProperty("--hoja-y", `${y}px`);
         cerrar.current();
         return;
       }
       hoja.style.transform = "";
-      if (y && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        hoja.animate?.([{ transform: `translateY(${y}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(0.32, 0.72, 0, 1)" });
+      if (y && !reducido.matches && hoja.animate) {
+        const animation = hoja.animate([{ transform: `translateY(${y}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(0.32, 0.72, 0, 1)" });
+        retorno = animation;
+        animation.onfinish = () => { if (retorno === animation) retorno = null; };
       }
     };
     // Sin esto Chrome toma el gesto por un impulso de scroll y se traga el
     // toque siguiente: «+» no reabría la hoja recién bajada.
     const onTouchMove = (event) => { if (gesto && event.cancelable) event.preventDefault(); };
+    reducido.addEventListener?.("change", onMotionChange);
     asa.addEventListener("touchmove", onTouchMove, { passive: false });
     asa.addEventListener("pointerdown", onDown);
     asa.addEventListener("pointermove", onMove);
@@ -65,6 +92,14 @@ export function useArrastreHoja(ref, onCerrar, activa = true) {
     asa.addEventListener("pointercancel", onUp);
     asa.addEventListener("lostpointercapture", onUp);
     return () => {
+      // Closing via button/Escape mid-return must not leave a competing
+      // animation alive behind the closing sheet.
+      if (retorno) {
+        const y = pararRetorno(true);
+        hoja.style.setProperty("--hoja-y", `${y}px`);
+        hoja.style.transform = "";
+      }
+      reducido.removeEventListener?.("change", onMotionChange);
       asa.removeEventListener("touchmove", onTouchMove);
       asa.removeEventListener("pointerdown", onDown);
       asa.removeEventListener("pointermove", onMove);

@@ -56,6 +56,7 @@ import Equity from "./pages/Equity";
 import Balance from "./pages/Balance";
 import Etapas from "./pages/Etapas";
 import Avisos from "./Avisos.jsx";
+import {isInlineError} from "./inlineError.js";
 import { tomarScrollRecarga } from "./scrollRecarga.js";
 import SimpleApp from "./simple/SimpleApp";
 import { isSimpleRoute, renamedPath, simpleRoute } from "./simple/routes.js";
@@ -473,7 +474,9 @@ export default function App() {
    * de más con su carga y recálculo completos). Si una acción devuelve otra
    * cosa, se recarga como antes.
    */
+  const saveGeneration=useRef(0);
   const save = useCallback((action) => queue.current.run(async () => {
+    const generation=++saveGeneration.current;
     setError("");
     // Un identificador por gesto del usuario: todo lo que la acción haga dentro
     // (p. ej. doce bajas de un borrado múltiple) se deshace de una sola vez.
@@ -484,7 +487,12 @@ export default function App() {
       else await reload();
       return result;
     } catch (saveError) {
-      setError(saveError.message || "No se pudo guardar");
+      // The editor's rejection handler gets the same error in a microtask.
+      // Delay the global notice one task: a mounted editor will show its own
+      // message plus recovery actions; all other failures still get an alert.
+      setTimeout(() => {
+        if(saveGeneration.current===generation&&!isInlineError(saveError))setError(saveError?.message||"No se pudo guardar");
+      },0);
       throw saveError;
     } finally {
       api.beginUndoGroup?.(null);

@@ -89,3 +89,32 @@
 @media(max-width:760px) {
   .lt-chart :is(.lt-minimum-line,.lt-zero,.lt-selected-bar) { vector-effect: non-scaling-stroke; }
 }
+
+/* Chart precision: identify the scale (not first/last balances) and place
+   dates at their existing SVG bar coordinates; at large text switch back
+   to a wrapping legend so no label is cropped. */
+.lt-chart-scale > span { display:grid; gap:2px; min-width:0; overflow-wrap:anywhere; }
+.lt-chart-scale > span:last-child { text-align:right; }
+.lt-chart-scale small { font-size:inherit; }
+.lt-chart-scale strong { color:var(--text-primary); font-weight:650; font-variant-numeric:tabular-nums lining-nums; }
+.lt-chart-dates { flex-wrap:wrap; font-weight:600; font-variant-numeric:tabular-nums lining-nums; }
+@container (min-width:16rem) {
+  .lt-chart-dates {
+    display:block; position:relative;
+    width:min(100%,1061.538px); /* SVG max-height 230 × viewBox 720 / 156. */
+    margin-inline:auto; min-height:calc(1.5em + 5px);
+  }
+  .lt-date-tick { position:absolute; left:var(--lt-tick-x); top:5px; width:0; white-space:nowrap; }
+  .lt-date-tick::before { content:""; position:absolute; top:-5px; left:0; width:1px; height:4px; background:var(--text-secondary); }
+  .lt-date-label { display:inline-block; transform:translateX(-50%); }
+  .lt-date-tick:first-child .lt-date-label { transform:none; }
+  .lt-date-tick:last-child .lt-date-label { transform:translateX(-100%); }
+}
+/* Match numeric headings and values. The header's horizontal padding includes
+   the row's 1px border, so the same column edge is used throughout the list. */
+.lt-day-labels { padding-inline:6px; }
+.lt-day-labels > :is(:nth-child(2),:nth-child(3)),
+.lt-panel .lt-day-row > :is(:nth-child(2),:nth-child(3)) {
+  text-align:right; font-variant-numeric:tabular-nums lining-nums;
+}
+.lt-day-labels > :last-child,.lt-panel .lt-day-row > :last-child { text-align:center; }
