@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import PaycheckPeek, { PaycheckDetails, usePaycheckPeek } from "./PaycheckPeek.jsx";
 import NavIcon from "../NavIcon";
 import BotonAccion from "../BotonAccion.jsx";
@@ -43,11 +43,13 @@ import {
   isWidgetShown,
   loadHoyWidgets,
   moveHoyWidget,
+  moveHoyWidgetEnPantalla,
   moveHoyWidgetTo,
   resetHoyWidgets,
   saveHoyWidgets,
   toggleHoyWidget,
   widgetsEnEditor,
+  widgetsEnPantalla,
 } from "./hoyWidgets.js";
 import { vistaCatalogo } from "./hoyCatalogo.js";
 import {
@@ -129,6 +131,82 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   // Cada cambio del editor (quitar, poner, mover, agregar) se guarda al momento.
   const changeWidgets = (fn) => setWidgets((current) => saveHoyWidgets(fn(current)));
   const resetWidgets = () => setWidgets(() => saveHoyWidgets(resetHoyWidgets()));
+  // Quitar siempre deja «Deshacer» unos segundos: vuelve todo como estaba antes del toque.
+  const [deshacer, setDeshacer] = useState(null);
+  useEffect(() => {
+    if (!deshacer) return undefined;
+    const timer = setTimeout(() => setDeshacer(null), 8000);
+    return () => clearTimeout(timer);
+  }, [deshacer]);
+  const quitarWidgets = (ids, label) => {
+    setDeshacer({ label, prev: widgets });
+    changeWidgets((current) => ids.reduce((acc, id) => (isWidgetShown(acc, id) ? toggleHoyWidget(acc, id) : acc), current));
+  };
+  const deshacerQuitar = () => {
+    if (!deshacer) return;
+    setWidgets(() => saveHoyWidgets(deshacer.prev));
+    setDeshacer(null);
+  };
+  // «Ordenar en pantalla»: cada tarjeta trae ↑ ↓ y Quitar ahí mismo. Se entra
+  // con el botón de abajo o manteniendo presionada una tarjeta.
+  const [arreglando, setArreglando] = useState(false);
+  const presion = useRef(null);
+  useEffect(() => {
+    if (!arreglando) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") setArreglando(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [arreglando]);
+  useEffect(() => () => clearTimeout(presion.current?.timer), []);
+  const soltar = (event) => {
+    const current = presion.current;
+    if (!current) return;
+    if (event?.type === "pointermove" && Math.hypot(event.clientX - current.x, event.clientY - current.y) < 10) return;
+    clearTimeout(current.timer);
+    presion.current = null;
+  };
+  const presionar = (event) => {
+    if (arreglando || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (event.target.closest(INTERACTIVO)) return;
+    if (!event.target.closest(".s-card, .s-hero, .s-senales, .s-v3-dashboard")) return;
+    soltar();
+    presion.current = {
+      x: event.clientX,
+      y: event.clientY,
+      timer: setTimeout(() => {
+        presion.current = null;
+        setArreglando(true);
+        navigator.vibrate?.(12);
+      }, 550),
+    };
+  };
+  const enPantalla = widgetsEnPantalla(widgets, layoutV3);
+  const etiqueta = (id) => TODOS_HOY_WIDGETS.find((widget) => widget.id === id)?.label || id;
+  const arreglo = (id, node, opciones = {}) => {
+    if (!arreglando || !node) return node;
+    const ids = opciones.ids || [id];
+    const label = opciones.label || etiqueta(id);
+    const index = enPantalla.indexOf(id);
+    const mover = opciones.mover !== false && index >= 0;
+    return (
+      <div className="s-arreglo" key={`arreglo-${ids.join("-")}`} data-hoy-widget={id}>
+        <div className="s-arreglo-bar" role="group" aria-label={`Ordenar ${label}`}>
+          <span className="s-arreglo-label">{label}</span>
+          {mover ? (
+            <>
+              <button type="button" className="s-arreglo-btn" aria-label={`Subir ${label}`} disabled={index === 0}
+                onClick={() => changeWidgets((current) => moveHoyWidgetEnPantalla(current, id, -1, layoutV3))}>↑</button>
+              <button type="button" className="s-arreglo-btn" aria-label={`Bajar ${label}`} disabled={index === enPantalla.length - 1}
+                onClick={() => changeWidgets((current) => moveHoyWidgetEnPantalla(current, id, 1, layoutV3))}>↓</button>
+            </>
+          ) : null}
+          <button type="button" className="s-arreglo-btn s-arreglo-quitar" aria-label={`Quitar ${label} de Hoy`}
+            onClick={() => quitarWidgets(ids, label)}>Quitar</button>
+        </div>
+        <div className="s-arreglo-body" inert="">{node}</div>
+      </div>
+    );
+  };
   const [year, month] = String(state.today).split("-").map(Number);
   const createMonth = async () => {
     if (creating) return;
@@ -305,7 +383,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   // Lo próximo y Cierre del día van lado a lado cuando los pones seguidos.
   const duoCards = (ids) => (
       <div key={`duo-${ids.join("-")}`} className={`s-grid-2 s-hoy-duo${ids.length === 2 ? "" : " is-solo"}`}>
-        {ids.map((id) => <Fragment key={id}>{id === "proximo" ? proximoCard : cierreCard}</Fragment>)}
+        {ids.map((id) => <Fragment key={id}>{arreglo(id, id === "proximo" ? proximoCard : cierreCard)}</Fragment>)}
       </div>
   );
   const topesVacios = (
@@ -322,13 +400,13 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const dashboard = (block) => (
           <div key="dash" className={`s-v3-dashboard${paycheck?.plan && !paycheck.plan.error ? "" : " is-unconfigured"}`}>
             <div className="s-v3-home-main">
-              {paycheck ? <PaycheckPeek data={paycheck} showBalance={showBalance} onToggleBalance={()=>setShowBalance(value=>!value)} /> : null}
+              {paycheck ? arreglo("cheque", <PaycheckPeek data={paycheck} showBalance={showBalance} onToggleBalance={()=>setShowBalance(value=>!value)} />) : null}
               <nav className="s-v3-quick-actions" aria-label="Acciones rápidas de Hoy">
                 <button type="button" className="s-v3-quick-primary" onClick={()=>onQuickAdd("variable")}><span aria-hidden="true">+</span><strong>Anotar gasto</strong></button>
                 <button type="button" onClick={()=>onQuickAdd("ingreso")}><span aria-hidden="true"><NavIcon href="/cheque" fallback="" /></span><strong>Registrar ingreso</strong></button>
                 <a href={hrefOf("/plan/pasivos")}><span aria-hidden="true"><NavIcon href="/deudas" fallback="" /></span><strong>Ver deudas</strong></a>
               </nav>
-              {block.movimientos ? movementCard : null}
+              {block.movimientos ? arreglo("movimientos", movementCard) : null}
             </div>
             <div className="s-v3-home-side">
               {paycheck ? <PaycheckDetails data={paycheck} showBalance={showBalance} /> : null}
@@ -340,30 +418,68 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     if (block.type === "grid") return <div key={`grid-${block.blocks.map(blockKey).join("-")}`} className="s-v3-extra-grid">{block.blocks.map(renderBlock)}</div>;
     if (block.type === "dash") return dashboard(block);
     if (block.type === "duo") return duoCards(block.ids);
-    if (block.type === "tope") return <TopesWidget key={`tope-${block.periodo}`} periodo={block.periodo} rows={topes} today={state.today} />;
-    if (block.type === "topes-vacios") return topesVacios;
+    if (block.type === "tope") return <Fragment key={`tope-${block.periodo}`}>{arreglo(`tope-${block.periodo}`, <TopesWidget periodo={block.periodo} rows={topes} today={state.today} />)}</Fragment>;
+    if (block.type === "topes-vacios") {
+      // La invitación junta los topes sin datos: Quitar los quita todos; no se mueve sola.
+      return <Fragment key="topes-vacios">{arreglo(`tope-${topesPartidos.vacios[0]}`, topesVacios, { ids: topesPartidos.vacios.map((periodo) => `tope-${periodo}`), label: "Topes sin datos", mover: false })}</Fragment>;
+    }
     const id = block.id;
-    if (id === "atencion") return <Senales key="atencion" title="Necesita atención" signals={senales} here="#/hoy" solo="alertas" />;
-    if (id === "otras") return <Senales key="otras" title="De otras pestañas" signals={senales} here="#/hoy" solo="enOrden" />;
-    if (id === "mes") return <Fragment key="mes">{monthlyCard}</Fragment>;
-    if (id === "movimientos") return <Fragment key="movimientos">{movementCard}</Fragment>;
-    if (isCatalogWidget(id)) return <CatalogoCard key={id} id={id} state={state} />;
-    return null;
+    let node = null;
+    if (id === "atencion") node = <Senales title="Necesita atención" signals={senales} here="#/hoy" solo="alertas" />;
+    else if (id === "otras") node = <Senales title="De otras pestañas" signals={senales} here="#/hoy" solo="enOrden" />;
+    else if (id === "mes") node = monthlyCard;
+    else if (id === "movimientos") node = movementCard;
+    else if (isCatalogWidget(id)) node = <CatalogoCard id={id} state={state} />;
+    return node ? <Fragment key={id}>{arreglo(id, node)}</Fragment> : null;
   };
   const blocks = bloquesHoy(widgets, layoutV3, new Set(topesPartidos.conDatos));
 
   return (
-    <div className="s-stack s-hoy-resumen">
+    <div
+      className={`s-stack s-hoy-resumen${arreglando ? " is-arreglando" : ""}`}
+      onPointerDown={presionar}
+      onPointerMove={soltar}
+      onPointerUp={soltar}
+      onPointerCancel={soltar}
+      onPointerLeave={soltar}
+    >
       {/* Orden de fábrica: lo que pide atención, cuánto queda, lo de hoy, lo
           que viene y el detalle por categoría. Tú lo cambias en «Editar
           widgets», al final: es una preferencia, no un dato. */}
       <RecordatorioRespaldo state={state} />
       {blocks.map(renderBlock)}
 
-      <WidgetsEditor prefs={widgets} onChange={changeWidgets} onReset={resetWidgets} layoutV3={layoutV3} />
+      <WidgetsEditor
+        prefs={widgets}
+        onChange={changeWidgets}
+        onQuitar={(id) => quitarWidgets([id], etiqueta(id))}
+        onReset={resetWidgets}
+        onOrdenar={() => setArreglando(true)}
+        layoutV3={layoutV3}
+      />
+
+      {arreglando || deshacer ? (
+        <div className="s-hoy-flotante">
+          {deshacer ? (
+            <div className="s-undo s-widgets-undo" role="status">
+              <span>Quitaste «{deshacer.label}» de Hoy.</span>
+              <button type="button" className="s-ghost" onClick={deshacerQuitar}>Deshacer</button>
+            </div>
+          ) : null}
+          {arreglando ? (
+            <div className="s-arreglo-listo" role="region" aria-label="Ordenando Hoy">
+              <span>Ordenando Hoy: usa ↑ ↓ o Quitar en cada tarjeta.</span>
+              <button type="button" className="s-primary" onClick={() => setArreglando(false)}>Listo</button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
+
+/** Lo que no inicia «Ordenar en pantalla» al mantenerlo presionado: los controles de cada tarjeta. */
+const INTERACTIVO = "a, button, input, select, textarea, label, summary, [role='button'], [contenteditable], .s-widgets";
 
 function blockKey(block) {
   return block.type === "widget" ? block.id : block.type === "duo" ? block.ids.join("+") : block.type === "tope" ? `tope-${block.periodo}` : block.type;
@@ -474,7 +590,7 @@ function mostOver(state) {
  * cambia lo que ves en este aparato; nada se borra. Las flechas sirven en el
  * teléfono y con teclado; en la computadora también puedes arrastrar.
  */
-function WidgetsEditor({ prefs, onChange, onReset, layoutV3 }) {
+function WidgetsEditor({ prefs, onChange, onQuitar, onReset, onOrdenar, layoutV3 }) {
   const [open, setOpen] = useState(false);
   const [dragging, setDragging] = useState(null);
   const [over, setOver] = useState(null);
@@ -486,15 +602,22 @@ function WidgetsEditor({ prefs, onChange, onReset, layoutV3 }) {
   const endDrag = () => { setDragging(null); setOver(null); };
   return (
     <div className="s-widgets">
-      <button
-        type="button"
-        className="s-link-btn s-widgets-toggle"
-        aria-expanded={open}
-        aria-controls="s-widgets-panel"
-        onClick={() => setOpen((value) => !value)}
-      >
-        {open ? "Listo" : hiddenCount ? `Editar widgets · ${hiddenCount} oculto${hiddenCount === 1 ? "" : "s"}` : "Editar widgets"}
-      </button>
+      <div className="s-widgets-actions">
+        <button
+          type="button"
+          className="s-link-btn s-widgets-toggle"
+          aria-expanded={open}
+          aria-controls="s-widgets-panel"
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? "Listo" : hiddenCount ? `Editar widgets · ${hiddenCount} oculto${hiddenCount === 1 ? "" : "s"}` : "Editar widgets"}
+        </button>
+        {!open ? (
+          <button type="button" className="s-link-btn s-widgets-ordenar" onClick={() => { onOrdenar(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+            Ordenar en pantalla
+          </button>
+        ) : null}
+      </div>
       {open ? (
         <section className="s-card s-widgets-panel" id="s-widgets-panel" aria-label="Widgets de Mi día">
           <header className="s-widgets-head">
@@ -503,7 +626,7 @@ function WidgetsEditor({ prefs, onChange, onReset, layoutV3 }) {
           </header>
           <p className="s-hint">
             Toca una tarjeta para quitarla o ponerla. Muévela con las flechas{" "}
-            <span className="s-widgets-hint-drag">o arrastrándola</span>. Solo cambia lo que ves aquí; tus datos no se tocan.
+            <span className="s-widgets-hint-drag">o arrastrándola</span>. También puedes mantener presionada una tarjeta en Hoy para ordenarla ahí mismo. Solo cambia lo que ves aquí; tus datos no se tocan.
           </p>
           <ul className="s-widgets-list" aria-label="Tus widgets, en el orden de la pantalla">
             {ids.map((id, index) => {
@@ -528,7 +651,7 @@ function WidgetsEditor({ prefs, onChange, onReset, layoutV3 }) {
                     aria-label={catalogo
                       ? `${widget.label}: agregado, tocar para quitarlo de Hoy`
                       : `${widget.label}: ${on ? "visible, tocar para ocultar" : "oculto, tocar para mostrar"}`}
-                    onClick={() => onChange((current) => toggleHoyWidget(current, id))}
+                    onClick={() => (on ? onQuitar(id) : onChange((current) => toggleHoyWidget(current, id)))}
                   >
                     <span className="s-widget-icon" style={{ "--s-acc": widget.accent }} aria-hidden="true"><NavIcon href={widget.icon} fallback="" /></span>
                     <span className="s-widget-row-text">

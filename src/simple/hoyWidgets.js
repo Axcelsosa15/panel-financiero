@@ -187,6 +187,24 @@ export function moveHoyWidget(prefs, id, dir, layoutV3 = false) {
   return moveHoyWidgetTo(current, id, visible[to], layoutV3);
 }
 
+/** Lo que se ve en Hoy ahora, en orden (sin los ocultos ni el catálogo sin agregar). */
+export function widgetsEnPantalla(prefs, layoutV3 = false) {
+  return widgetsEnEditor(prefs, layoutV3).filter((id) => isWidgetShown(prefs, id));
+}
+
+/**
+ * Mover en la pantalla de Hoy (modo «Ordenar»): salta sobre los ocultos, para
+ * que cada toque de ↑ ↓ cambie algo que ves.
+ */
+export function moveHoyWidgetEnPantalla(prefs, id, dir, layoutV3 = false) {
+  const current = normalizeHoyWidgets(prefs);
+  const visible = widgetsEnPantalla(current, layoutV3);
+  const from = visible.indexOf(id);
+  const to = from + (dir < 0 ? -1 : 1);
+  if (from < 0 || to < 0 || to >= visible.length) return current;
+  return moveHoyWidgetTo(current, id, visible[to], layoutV3);
+}
+
 /** Pone `id` en el lugar de `targetId` (arrastrar y soltar). */
 export function moveHoyWidgetTo(prefs, id, targetId, layoutV3 = false) {
   const current = normalizeHoyWidgets(prefs);

@@ -27,6 +27,8 @@ import {
   moveHoyWidgetTo,
   ordenHoy,
   widgetsEnEditor,
+  widgetsEnPantalla,
+  moveHoyWidgetEnPantalla,
   hiddenHoyWidgetsCount,
   isWidgetShown,
   loadHoyWidgets,
@@ -254,6 +256,19 @@ check("cada widget tiene un ícono que existe en NavIcon", () => {
   for (const widget of [...HOY_WIDGETS, ...HOY_CATALOGO]) {
     assert.ok(widget.icon && navIcon.includes(`"${widget.icon}":`), `${widget.id}: ícono ${widget.icon}`);
   }
+});
+
+check("mover en pantalla salta los ocultos", () => {
+  // Con «Te queda este mes» oculto, subir Movimientos lo pone antes de Atención en un solo toque.
+  const prefs = { hidden: ["mes"] };
+  assert.deepEqual(widgetsEnPantalla(prefs, false).slice(0, 2), ["atencion", "movimientos"]);
+  const movido = moveHoyWidgetEnPantalla(prefs, "movimientos", -1, false);
+  assert.deepEqual(widgetsEnPantalla(movido, false).slice(0, 2), ["movimientos", "atencion"]);
+  assert.deepEqual(movido.hidden, ["mes"], "lo oculto sigue oculto");
+  // Los extremos no se mueven; un oculto tampoco.
+  assert.deepEqual(moveHoyWidgetEnPantalla(prefs, "atencion", -1, false), { hidden: ["mes"], added: [], order: [] });
+  assert.deepEqual(moveHoyWidgetEnPantalla(prefs, "mes", 1, false), { hidden: ["mes"], added: [], order: [] });
+  assert.equal(widgetsEnPantalla({}, true).includes("liquidez"), false, "el catálogo sin agregar no está en pantalla");
 });
 
 console.log(checks.join("\n"));

@@ -4,6 +4,8 @@
  *  - Sin preferencias, Hoy se ve como siempre y no hay catálogo agregado.
  *  - «+ Agregar» trae «Avance de la deuda» a Hoy, con su enlace a Deudas.
  *  - ↑ mueve el widget en el editor y en la pantalla, y se guarda al recargar.
+ *  - «Ordenar en pantalla» (botón o mantener presionado): ↓ mueve la tarjeta,
+ *    Quitar la saca y Deshacer la trae de vuelta.
  *  - «Volver al diseño de siempre» quita el catálogo y el orden.
  *  - Ningún error de la página en todo el recorrido.
  */
@@ -78,6 +80,33 @@ try {
       await page.screenshot({ path: `qa-screenshots/hoy-widgets-${tag}.png`, fullPage: true });
       await page.reload();
       await page.locator(".s-widget-catalogo.s-widget-deuda").waitFor();
+
+      // Ordenar en pantalla: Quitar deja Deshacer, y Deshacer la trae de vuelta.
+      if (width >= 700) {
+        // Mantener presionada la tarjeta entra al modo de ordenar.
+        const box = await page.locator(".s-widget-catalogo.s-widget-deuda .s-cat-value").boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.waitForTimeout(800);
+        await page.mouse.up();
+      } else {
+        await page.getByRole("button", { name: "Ordenar en pantalla" }).click();
+      }
+      const ordenando = page.getByRole("region", { name: "Ordenando Hoy" });
+      await ordenando.waitFor();
+      await page.getByRole("button", { name: "Quitar Avance de la deuda de Hoy" }).click();
+      assert.equal(await page.locator(".s-widget-catalogo.s-widget-deuda").count(), 0, `${tag}: Quitar la saca de Hoy`);
+      await page.locator(".s-widgets-undo").getByRole("button", { name: "Deshacer" }).click();
+      await page.locator(".s-widget-catalogo.s-widget-deuda").waitFor();
+      // ↓ en pantalla la baja un lugar entre lo que se ve.
+      const enPantalla = () => page.locator(".s-arreglo").evaluateAll((nodes) => nodes.map((node) => node.dataset.hoyWidget));
+      const antesBajar = await enPantalla();
+      const iDeuda = antesBajar.indexOf("deuda");
+      assert.ok(iDeuda >= 0 && iDeuda < antesBajar.length - 1, `${tag}: la deuda sale en el modo de ordenar`);
+      await page.getByRole("button", { name: "Bajar Avance de la deuda" }).click();
+      assert.equal((await enPantalla()).indexOf("deuda"), iDeuda + 1, `${tag}: ↓ en pantalla la baja`);
+      await ordenando.getByRole("button", { name: "Listo" }).click();
+      assert.equal(await page.locator(".s-arreglo").count(), 0, `${tag}: Listo sale del modo de ordenar`);
 
       // Volver al diseño de siempre.
       await page.locator(".s-widgets-toggle").click();

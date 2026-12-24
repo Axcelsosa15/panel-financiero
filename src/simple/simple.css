@@ -2454,3 +2454,53 @@
   .simple.s-v3-layout .s-mrow[data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 212px}
   .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 238px}
 }
+
+/* ---------- Ordenar en pantalla y Deshacer (24 dic 2026) ----------
+   Al mantener presionada una tarjeta (o con «Ordenar en pantalla»), cada
+   tarjeta de Hoy trae arriba ↑ ↓ y Quitar; su contenido no se toca mientras
+   ordenas. Quitar deja «Deshacer» unos segundos. */
+.s-widgets-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.s-arreglo { display: grid; gap: 6px; min-width: 0; padding: 6px; border: 2px dashed var(--s-lime-ink); border-radius: 18px; background: #f7faec; }
+.s-arreglo-bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.s-arreglo-label { flex: 1; min-width: 0; font-weight: 750; font-size: 0.9rem; overflow-wrap: anywhere; }
+.s-arreglo-btn { min-width: 44px; min-height: 44px; padding: 4px 10px; border: 1px solid var(--s-line); border-radius: 12px; background: #fff; font-weight: 750; cursor: pointer; }
+.s-arreglo-btn:disabled { opacity: 0.35; cursor: default; }
+.s-arreglo-btn:focus-visible { outline: 3px solid var(--s-lime-ink); outline-offset: 2px; }
+.s-arreglo-quitar { color: var(--s-bad); border-color: color-mix(in srgb, var(--s-bad) 35%, #fff); }
+.s-arreglo-body { pointer-events: none; opacity: 0.92; }
+.s-hoy-flotante {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 40;
+  width: min(560px, calc(100% - 24px));
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+}
+.s-hoy-flotante .s-undo { margin: 0; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }
+.s-arreglo-listo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 14px;
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+  font-size: 0.92rem;
+}
+.s-arreglo-listo span { flex: 1; }
+.s-arreglo-listo .s-primary { min-height: 44px; }
+/* Mantener presionado en el teléfono no debe abrir el menú de copiar del texto de las tarjetas. */
+@media (pointer: coarse) {
+  .s-hoy-resumen :is(.s-eyebrow, .s-big, .s-hero-number, .s-cat-value, h2) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+}
+@media (max-width: 760px) {
+  /* Encima de la barra de abajo. */
+  .s-hoy-flotante { bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .s-arreglo { animation: s-arreglo-in 160ms ease-out; }
+  @keyframes s-arreglo-in { from { opacity: 0.6; transform: scale(0.985); } to { opacity: 1; transform: none; } }
+}
