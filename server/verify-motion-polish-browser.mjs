@@ -13,7 +13,13 @@ try{
   const cx=await b.newContext({viewport:{width,height},deviceScaleFactor:1,isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion,timezoneId:"America/New_York"});
   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));
   await p.addInitScript(({key,model})=>{localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));},{key,model});
-  await p.goto(root+"#/hoy");const period=p.getByRole("group",{name:"Período de movimientos"});await period.waitFor();await period.scrollIntoViewIfNeeded();
+  await p.goto(root+"#/hoy");
+  if(process.env.MOTION_TEST_FONT_FALLBACK==="1")await p.evaluate(()=>document.documentElement.style.setProperty("--font-sans","DejaVu Sans"));
+  const noViewportOverflow=async label=>{
+    const dims=await p.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,inner:innerWidth,visual:visualViewport.width}));
+    assert.ok(dims.scroll<=dims.client+1&&dims.inner<=dims.client+1,`${label}: viewport expanded ${JSON.stringify(dims)}`);
+  };
+  const period=p.getByRole("group",{name:"Período de movimientos"});await period.waitFor();await period.scrollIntoViewIfNeeded();
   const button=period.getByRole("button",{name:"Semana",exact:true});
   await p.evaluate(()=>document.fonts.ready);
   const geometry=()=>button.evaluate(e=>{
@@ -38,6 +44,7 @@ try{
     }
     throw new Error("Selection press feedback did not settle");
   });
+  await noViewportOverflow("After period selection");
   const after=await geometry();assert.deepEqual(after.layout,before.layout,"Selection keeps every segment's layout after release");
   assert.ok(Math.abs(before.width-after.width)<=1&&Math.abs(before.height-after.height)<=1,`Selection retains hit area after release: ${JSON.stringify({before,after})}`);
   const details=p.locator(".s-senales.is-plegada");await details.waitFor();const summary=details.locator("summary");await summary.scrollIntoViewIfNeeded();
@@ -51,7 +58,7 @@ try{
   const direction=dialog.getByRole("button",{name:"Salida",exact:true});assert.equal(await direction.getAttribute("aria-pressed"),"true");
   const chip=await direction.evaluate(e=>getComputedStyle(e).transitionProperty);assert.equal(reducedMotion==="reduce"?chip==="none":chip.includes("background-color"),true);
   await dialog.getByRole("button",{name:"Cerrar",exact:true}).tap();await dialog.waitFor({state:"detached"});await add.tap();await dialog.waitFor();assert.equal(await amount.inputValue(),"8.75");
-  await dialog.getByLabel("Cuenta",{exact:true}).selectOption("1");await dialog.getByRole("button",{name:/Guardar gasto/}).tap();
+  await dialog.getByLabel("Cuenta",{exact:true}).selectOption("1");await noViewportOverflow("Before saving capture");await dialog.getByRole("button",{name:/Guardar gasto/}).tap();
   const toast=p.locator(".avisos .motion-feedback").filter({hasText:"Guardado: $8.75"});await toast.waitFor();
   const effect=await toast.evaluate(e=>{
     const icon=e.querySelector(".aviso-motion-icon"),styles=getComputedStyle(e),mark=getComputedStyle(icon);
