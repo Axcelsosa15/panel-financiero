@@ -23,6 +23,7 @@ import { clientApi, isBlankHousehold, setPersistListener } from "../clientStore.
 import { STORAGE_KEY } from "../storageSafety.js";
 import { setIdFloor } from "../../server/plansJournal.js";
 import { mergeModels, modelCounts, sameValue } from "./merge.js";
+import { sinPatrimonioMensual } from "../patrimonioMensual.js";
 import { guardarChoques } from "./choques.js";
 import { anotarError, subirErrores } from "../registroErrores.js";
 import { ALREADY_REGISTERED, CONFIRM_PENDING, START_FAILED, OFFLINE_LOCAL, authMessage, canOpenOffline, isNetworkFailure } from "./authMessages.js";
@@ -484,7 +485,8 @@ async function runOnce(supabase, owner) {
   }
 
   if (!sameUser || meta.baseRev == null) {
-    if (sameValue(local, row.model) || isBlankModel(local)) {
+    // El cierre del mes lo escribe la app: solo eso distinto no son dos hogares.
+    if (sameValue(sinPatrimonioMensual(local), sinPatrimonioMensual(row.model)) || isBlankModel(local)) {
       if (!sameValue(local, row.model)) applyModel(row.model);
       writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
       return "ok";

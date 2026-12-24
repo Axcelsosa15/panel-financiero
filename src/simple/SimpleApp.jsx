@@ -15,6 +15,7 @@ import { DiaPlan, SemanaPlan } from "./SemanaDia.jsx";
 import Organizar from "./Organizar";
 import PagosFijos from "./PagosFijos";
 import PatrimonioEncabezado from "./PatrimonioEncabezado";
+import CierresPatrimonio from "./CierresPatrimonio";
 import Patrones from "./Patrones";
 import Retos from "./Retos";
 import PresupuestoCompleto from "./PresupuestoCompleto";
@@ -212,6 +213,7 @@ export default function SimpleApp({
     body = (
       <div className="s-stack">
         {state ? <PatrimonioEncabezado state={state} /> : null}
+        {state ? <CierresPatrimonio state={state} save={save} /> : null}
         <div className="s-legacy">
           {current.full ? (
             <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>

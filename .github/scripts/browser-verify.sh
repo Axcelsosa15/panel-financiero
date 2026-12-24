@@ -26,6 +26,7 @@ node server/verify-patrimonial-palette-browser.mjs
 node server/verify-tus-datos-browser.mjs
 node server/verify-budget-links-browser.mjs
 node server/verify-categoria-detalle-browser.mjs
+node server/verify-cierre-patrimonio-browser.mjs
 SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs
 node server/verify-sync-browser.mjs
 node server/verify-update-browser.mjs
