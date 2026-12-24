@@ -182,3 +182,23 @@
   .cuentas-tower :is([data-panel="accounts"],[data-panel="history"]) .table-cards td:last-child button.danger { width:auto; min-width:88px; min-height:44px; align-self:flex-end; }
   .cuentas-tower [data-panel="accounts"] .table-cards tr:not(.table-total) :is(td[data-label="Actual"],td[data-label="Debes"]) { font-weight:700; font-variant-numeric:tabular-nums; }
 }
+
+/* Activity figures define their own minimum card width, including under the
+   Linux fallback fonts used in CI. Keep the normal equal two-card row when
+   both fit, otherwise move the whole card to a new row instead of splitting
+   a currency value (or stretching the neighboring value into two lines). */
+.cuentas-tower .aw-kpis div { align-content:start; }
+@container pw-panel (min-width:14rem) {
+  .cuentas-tower .aw-kpis { display:flex; flex-wrap:wrap; }
+  .cuentas-tower .aw-kpis div {
+    flex:1 0 calc((100% - 6px) / 2);
+    min-width:max-content; max-width:100%;
+  }
+  .cuentas-tower .aw-kpis div:last-child { flex:0 0 100%; min-width:0; }
+  .cuentas-tower .aw-kpis div > span { width:0; min-width:100%; overflow-wrap:anywhere; }
+  .cuentas-tower .aw-kpis div:not(:last-child) > strong { white-space:nowrap; overflow-wrap:normal; }
+}
+@container pw-panel (max-width:13.999rem) {
+  /* At enlarged text sizes there may be room for only a single card. */
+  .cuentas-tower .aw-kpis { grid-template-columns:minmax(0,1fr); }
+}
