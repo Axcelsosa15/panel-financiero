@@ -57,7 +57,9 @@ try {
       await panel.getByRole("button", { name: "Agregar Avance de la deuda a Hoy" }).click();
       const tarjeta = page.locator(".s-widget-catalogo.s-widget-deuda");
       await tarjeta.waitFor();
-      assert.match(await tarjeta.innerText(), /Avance de la deuda/);
+      // El título va en versalitas por CSS (s-eyebrow): innerText lo trae en mayúsculas.
+      assert.match(await tarjeta.innerText(), /Avance de la deuda/i);
+      assert.match(await tarjeta.innerText(), /\$21,235\.50/, `${tag}: mismo total que Deudas`);
       assert.ok(await tarjeta.getByRole("link", { name: "Ver tus deudas →" }).count(), `${tag}: falta el enlace a Deudas`);
       assert.equal(await panel.getByRole("button", { name: "Agregar Avance de la deuda a Hoy" }).count(), 0, `${tag}: ya no se ofrece`);
 
