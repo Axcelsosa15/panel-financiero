@@ -197,6 +197,53 @@ async function sinSoporte(webgl) {
   await context.close();
 }
 
+/**
+ * El lienzo se va justo cuando vence su espera de arranque. React suelta el ref
+ * al quitarlo y limpia los efectos un poco después; en ese hueco el arranque
+ * todavía corre. Aquí se retienen las esperas de 200 ms y se disparan en el hueco.
+ */
+async function seVaAlEmpezar() {
+  const { context, page } = await open();
+  await page.addInitScript(() => {
+    const retenidas = new Map();
+    const poner = window.setTimeout;
+    const quitar = window.clearTimeout;
+    let ultima = 1e9;
+    window.setTimeout = (fn, ms, ...args) => {
+      if (ms !== 200) return poner(fn, ms, ...args);
+      retenidas.set(ultima += 1, () => fn(...args));
+      return ultima;
+    };
+    window.clearTimeout = (id) => { if (!retenidas.delete(id)) quitar(id); };
+    window.__retenidas = () => retenidas.size;
+    window.__disparadas = 0;
+    window.__fallos = [];
+    let estaba = false;
+    new MutationObserver(() => {
+      const esta = Boolean(document.querySelector(".s-relieve"));
+      if (estaba && !esta) {
+        for (const [id, fn] of [...retenidas]) {
+          retenidas.delete(id);
+          window.__disparadas += 1;
+          try { fn(); } catch (error) { window.__fallos.push(String(error)); }
+        }
+      }
+      estaba = esta;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto(`${base}/hoy`);
+  await page.locator(".s-relieve").waitFor({ state: "attached" });
+  for (let i = 0; i < 100 && !(await page.evaluate(() => window.__retenidas())); i += 1) await page.waitForTimeout(50);
+  // El borde de errores quita toda la pantalla, como en verify-errores-browser.mjs.
+  await page.evaluate(() => window.dispatchEvent(new Event("panel-financiero:probar-error")));
+  await page.getByRole("heading", { name: "Esta pantalla tuvo un error" }).waitFor();
+  const { disparadas, fallos } = await page.evaluate(() => ({ disparadas: window.__disparadas, fallos: window.__fallos }));
+  assert.ok(disparadas > 0, "la espera de arranque venció con el lienzo ya fuera");
+  assert.deepEqual(fallos, [], "sin lienzo no arranca ni falla");
+  assert.equal(await page.locator("html[data-relieve]").count(), 0, "sin lienzo no queda marca");
+  await context.close();
+}
+
 async function texto(daily, width, vidrio) {
   const { context, page } = await open({ daily, width, vidrio });
   const rutas = [...new Set([...FLOWS.flatMap((flow) => flow.tabs.map((tab) => tab.path)), ...FULL_VIEWS.map((view) => view.path), "/mas"])];
@@ -229,8 +276,8 @@ async function texto(daily, width, vidrio) {
 }
 
 try {
-  await Promise.all([interruptor(), movimiento(), quieto(), sinSoporte("no"), sinSoporte("software")]);
-  console.log("ok  relieve: interruptor, movimiento, pausa, GPU perdida, quieto y sin WebGL");
+  await Promise.all([interruptor(), movimiento(), quieto(), sinSoporte("no"), sinSoporte("software"), seVaAlEmpezar()]);
+  console.log("ok  relieve: interruptor, movimiento, pausa, GPU perdida, quieto, sin WebGL y lienzo que se va al empezar");
   await Promise.all([["actual", 390, true], ["v3", 390, true], ["actual", 1280, false], ["v3", 1280, false]].map((caso) => texto(...caso)));
   console.log("ok  relieve: todo texto suelto del modo diario lleva veladura y conserva 4.5:1");
 } finally {
