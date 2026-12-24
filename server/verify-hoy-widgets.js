@@ -13,6 +13,7 @@
  *    lado a lado solo si los pones seguidos.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   HOY_CATALOGO,
   HOY_WIDGETS,
@@ -246,6 +247,13 @@ check("un widget del catálogo agregado sale en su lugar", () => {
   // Ocultar todo deja Hoy sin tarjetas, pero no rompe.
   const todo = HOY_WIDGETS.map((w) => w.id);
   assert.deepEqual(bloquesHoy({ hidden: todo }, false), []);
+});
+
+check("cada widget tiene un ícono que existe en NavIcon", () => {
+  const navIcon = readFileSync(new URL("../src/NavIcon.jsx", import.meta.url), "utf8");
+  for (const widget of [...HOY_WIDGETS, ...HOY_CATALOGO]) {
+    assert.ok(widget.icon && navIcon.includes(`"${widget.icon}":`), `${widget.id}: ícono ${widget.icon}`);
+  }
 });
 
 console.log(checks.join("\n"));

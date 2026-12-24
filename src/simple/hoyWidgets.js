@@ -18,19 +18,19 @@ export const HOY_WIDGETS_KEY = "panel-financiero-hoy-widgets-v1";
  * quitar y poner, no solo algunas. `accent` es el color con el que la
  * tarjeta se reconoce en la pantalla (el mismo de su borde/título), para
  * encontrarla en el editor de un vistazo; acompaña al nombre, nunca lo
- * sustituye.
+ * sustituye. `icon` es la ruta de su ícono en NavIcon.
  */
 export const HOY_WIDGETS = [
-  { id: "atencion", label: "Necesita atención", hint: "Deudas atrasadas y lo que pide que lo mires", accent: "#b3261e" },
-  { id: "cheque", label: "Disponible hasta el cobro", hint: "Consulta el escenario guardado de Cheque, sin cambiarlo", accent: "#173f33" },
-  { id: "mes", label: "Te queda este mes", hint: "Mes, presupuesto por día y por semana, y cómo vas hoy", accent: "#213b32" },
-  { id: "movimientos", label: "Movimientos de hoy", hint: "Lo anotado hoy y tu progreso del día", accent: "#1f6f6b" },
-  { id: "proximo", label: "Lo próximo", hint: "El próximo pago o gasto planeado, con su urgencia", accent: "#9a5a0b" },
-  { id: "cierre", label: "Cierre del día", hint: "Tu semana de cierres y la racha", accent: "#7a4a6e" },
-  { id: "tope-dia", label: "Topes de hoy", hint: "Lo que te queda hoy en cada categoría con tope de día", accent: "#5c7a2e" },
-  { id: "tope-semana", label: "Topes de la semana", hint: "Lo que te queda de lunes a domingo en cada categoría", accent: "#5c7a2e" },
-  { id: "tope-mes", label: "Topes del mes", hint: "Lo que te queda este mes en cada categoría con límite", accent: "#5c7a2e" },
-  { id: "otras", label: "De otras pestañas", hint: "Señales en orden de las demás pestañas", accent: "#46618c" },
+  { id: "atencion", label: "Necesita atención", hint: "Deudas atrasadas y lo que pide que lo mires", accent: "#b3261e", icon: "/ayuda" },
+  { id: "cheque", label: "Disponible hasta el cobro", hint: "Consulta el escenario guardado de Cheque, sin cambiarlo", accent: "#173f33", icon: "/cheque" },
+  { id: "mes", label: "Te queda este mes", hint: "Mes, presupuesto por día y por semana, y cómo vas hoy", accent: "#213b32", icon: "/presupuesto" },
+  { id: "movimientos", label: "Movimientos de hoy", hint: "Lo anotado hoy y tu progreso del día", accent: "#1f6f6b", icon: "/detalle" },
+  { id: "proximo", label: "Lo próximo", hint: "El próximo pago o gasto planeado, con su urgencia", accent: "#9a5a0b", icon: "/proximos" },
+  { id: "cierre", label: "Cierre del día", hint: "Tu semana de cierres y la racha", accent: "#7a4a6e", icon: "/hoy" },
+  { id: "tope-dia", label: "Topes de hoy", hint: "Lo que te queda hoy en cada categoría con tope de día", accent: "#5c7a2e", icon: "/categorias" },
+  { id: "tope-semana", label: "Topes de la semana", hint: "Lo que te queda de lunes a domingo en cada categoría", accent: "#5c7a2e", icon: "/categorias" },
+  { id: "tope-mes", label: "Topes del mes", hint: "Lo que te queda este mes en cada categoría con límite", accent: "#5c7a2e", icon: "/categorias" },
+  { id: "otras", label: "De otras pestañas", hint: "Señales en orden de las demás pestañas", accent: "#46618c", icon: "/panorama" },
 ];
 
 /**
@@ -39,11 +39,11 @@ export const HOY_WIDGETS = [
  * pestaña. Empiezan apagadas.
  */
 export const HOY_CATALOGO = [
-  { id: "liquidez", label: "Liquidez 14 días", hint: "Lo más bajo que llegaría tu saldo en dos semanas, de Cheque", accent: "#173f33", catalog: true },
-  { id: "deuda", label: "Avance de la deuda", hint: "Deuda registrada, mínimo del mes y cuándo quedarías libre, de Deudas", accent: "#b3261e", catalog: true },
-  { id: "colchon", label: "Colchón de emergencia", hint: "Cuánto tienes de fondo y cuántos días de gasto cubre, de Metas", accent: "#1f6f6b", catalog: true },
-  { id: "vence-semana", label: "Vence esta semana", hint: "Pagos y gastos fijos de los próximos 7 días, de Lo que viene", accent: "#9a5a0b", catalog: true },
-  { id: "metas", label: "Metas", hint: "Cuántas metas llevas y cuánto apartar por semana, de Capital", accent: "#46618c", catalog: true },
+  { id: "liquidez", label: "Liquidez 14 días", hint: "Lo más bajo que llegaría tu saldo en dos semanas, de Cheque", accent: "#173f33", icon: "/anual", catalog: true },
+  { id: "deuda", label: "Avance de la deuda", hint: "Deuda registrada, mínimo del mes y cuándo quedarías libre, de Deudas", accent: "#b3261e", icon: "/deudas", catalog: true },
+  { id: "colchon", label: "Colchón de emergencia", hint: "Cuánto tienes de fondo y cuántos días de gasto cubre, de Metas", accent: "#1f6f6b", icon: "/cuentas", catalog: true },
+  { id: "vence-semana", label: "Vence esta semana", hint: "Pagos y gastos fijos de los próximos 7 días, de Lo que viene", accent: "#9a5a0b", icon: "/mes", catalog: true },
+  { id: "metas", label: "Metas", hint: "Cuántas metas llevas y cuánto apartar por semana, de Capital", accent: "#46618c", icon: "/equity", catalog: true },
 ];
 
 export const TODOS_HOY_WIDGETS = [...HOY_WIDGETS, ...HOY_CATALOGO];

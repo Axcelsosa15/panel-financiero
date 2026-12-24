@@ -2344,8 +2344,56 @@
 .s-widgets-catalogo .s-widget-row .s-widget-row-hint { color: var(--s-muted); }
 .s-widgets-catalogo .s-widget-row .s-widget-dot { opacity: 1; }
 .s-widgets-catalogo .s-widget-row .s-widget-row-state { background: var(--s-good-bg); color: var(--s-good); }
-.s-widget-catalogo.is-warn { border-color: var(--s-warn); }
-.s-widget-catalogo-lines { margin: 0; padding-left: 18px; color: var(--s-muted); font-size: 0.92rem; display: grid; gap: 2px; }
+
+/* Pulido del editor y del catálogo (24 dic 2026): cada fila lleva el ícono de
+   su tarjeta en el color con que la reconoces en Hoy, y las tarjetas del
+   catálogo usan el mismo borde de color arriba que las de siempre. */
+.s-widgets-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.s-widgets-head.is-catalogo { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--s-line); }
+.s-widgets-head .s-widgets-sub { margin: 0; }
+.s-widgets-count { font-size: 0.82rem; font-weight: 700; color: var(--s-muted); white-space: nowrap; }
+.s-widgets-hint-drag { display: none; }
+.s-widget-grip { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .s-widgets-hint-drag { display: inline; }
+  .s-widget-grip { display: flex; align-items: center; flex: none; width: 18px; color: var(--s-muted); cursor: grab; font-size: 1.1rem; user-select: none; }
+}
+.s-widget-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--s-acc, var(--s-ink));
+  background: color-mix(in srgb, var(--s-acc, var(--s-ink)) 12%, #fff);
+}
+.s-widget-icon .nav-icon { width: 18px; height: 18px; }
+.s-widget-row:not(.is-on) .s-widget-icon { filter: grayscale(1); opacity: 0.45; }
+.s-widgets-catalogo .s-widget-row .s-widget-icon { filter: none; opacity: 1; }
+.s-widgets-catalogo { display: grid; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .s-widgets-catalogo { grid-template-columns: 1fr 1fr; } }
+.s-widgets-catalogo .s-widget-row { border-style: dashed; }
+.s-widgets-catalogo .s-widget-row:hover { border-style: solid; border-color: var(--s-acc, var(--s-lime-ink)); }
+
+.s-widget-catalogo { border-top-color: var(--s-acc, var(--s-line)); display: grid; gap: 6px; }
+.s-cat-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.s-cat-head .s-eyebrow { margin: 0; color: var(--s-acc, var(--s-muted)); flex: 1; min-width: 0; }
+.s-cat-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px; color: var(--s-acc, var(--s-ink)); background: color-mix(in srgb, var(--s-acc, var(--s-ink)) 12%, #fff); }
+.s-cat-icon .nav-icon { width: 16px; height: 16px; }
+.s-cat-fuente { flex: none; font-size: 0.75rem; font-weight: 700; color: var(--s-muted); background: #eef0e9; border-radius: 999px; padding: 2px 8px; }
+.s-cat-value { margin: 2px 0 0; font-size: 1.6rem; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.s-cat-note { margin: 0; display: flex; gap: 8px; color: var(--s-muted); font-size: 0.92rem; line-height: 1.4; }
+.s-cat-note.is-warn { color: var(--s-warn); font-weight: 650; }
+.s-cat-note.is-warn .s-estado-dot { margin-top: 5px; background: var(--s-amber); }
+.s-cat-empty { margin: 4px 0 0; color: var(--s-muted); font-size: 0.95rem; line-height: 1.4; }
+.s-cat-bar { margin: 2px 0; }
+.s-widget-catalogo .s-cat-bar span { background: var(--s-acc, var(--s-green-2)); }
+.s-cat-lines { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 0.9rem; color: var(--s-ink); }
+.s-cat-lines li { padding-left: 12px; position: relative; overflow-wrap: anywhere; }
+.s-cat-lines li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 5px; height: 5px; border-radius: 50%; background: var(--s-acc, var(--s-muted)); }
+.s-cat-link { margin-top: 4px; }
+.s-widget-catalogo.is-warn { border-top-color: var(--s-warn); }
 
 /* Lo próximo o Cierre solos (el otro oculto desde Editar widgets):
    la tarjeta que queda ocupa todo el ancho, no media fila huérfana. */

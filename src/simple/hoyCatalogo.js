@@ -13,11 +13,11 @@ import { resumenMetas } from "./metasResumen.js";
 import { money, shortDate, upcomingBills } from "./simpleModel.js";
 
 export const CATALOGO_LINKS = Object.freeze({
-  liquidez: { href: "/plan/cheque", label: "Ver en Cheque →" },
-  deuda: { href: "/plan/pasivos", label: "Ver tus deudas →" },
-  colchon: { href: "/metas/resumen", label: "Ver en Metas →" },
-  "vence-semana": { href: "/metas", label: "Ver lo que viene →" },
-  metas: { href: "/patrimonio/capital", label: "Ver en Capital →" },
+  liquidez: { href: "/plan/cheque", label: "Ver en Cheque →", fuente: "Cheque" },
+  deuda: { href: "/plan/pasivos", label: "Ver tus deudas →", fuente: "Deudas" },
+  colchon: { href: "/metas/resumen", label: "Ver en Metas →", fuente: "Metas" },
+  "vence-semana": { href: "/metas", label: "Ver lo que viene →", fuente: "Lo que viene" },
+  metas: { href: "/patrimonio/capital", label: "Ver en Capital →", fuente: "Capital" },
 });
 
 const SIN_DATOS = (id, title, note) => ({ id, title, value: null, note, level: "ok", lines: [], ...CATALOGO_LINKS[id] });

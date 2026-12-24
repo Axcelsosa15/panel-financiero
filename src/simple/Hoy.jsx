@@ -372,24 +372,43 @@ function blockKey(block) {
 /** Tarjeta del catálogo: solo muestra lo que ya calcula su pestaña. */
 function CatalogoCard({ id, state }) {
   const vista = vistaCatalogo(id, state);
-  if (!vista) return null;
+  const widget = TODOS_HOY_WIDGETS.find((item) => item.id === id);
+  if (!vista || !widget) return null;
   const titleId = `s-cat-${id}`;
+  const sinDatos = vista.value == null;
   return (
-    <section className={`s-card s-soft s-widget s-widget-catalogo s-widget-${id}${vista.level === "warn" ? " is-warn" : ""}`} aria-labelledby={titleId}>
-      <p className="s-eyebrow" id={titleId}>{vista.title}</p>
-      {vista.value != null ? <p className="s-big">{vista.value}</p> : null}
-      <p className="s-muted">{vista.value == null ? `Sin datos. ${vista.note}` : vista.note}</p>
+    <section
+      className={`s-card s-widget s-widget-catalogo s-widget-${id}${vista.level === "warn" ? " is-warn" : ""}${sinDatos ? " is-empty" : ""}`}
+      style={{ "--s-acc": widget.accent }}
+      aria-labelledby={titleId}
+    >
+      <header className="s-cat-head">
+        <span className="s-cat-icon" aria-hidden="true"><NavIcon href={widget.icon} fallback="" /></span>
+        <p className="s-eyebrow" id={titleId}>{vista.title}</p>
+        <span className="s-cat-fuente">de {vista.fuente}</span>
+      </header>
+      {sinDatos ? (
+        <p className="s-cat-empty">{vista.note}</p>
+      ) : (
+        <>
+          <p className="s-cat-value">{vista.value}</p>
+          <p className={`s-cat-note${vista.level === "warn" ? " is-warn" : ""}`}>
+            {vista.level === "warn" ? <span className="s-estado-dot" aria-hidden="true" /> : null}
+            <span>{vista.note}</span>
+          </p>
+        </>
+      )}
       {typeof vista.progress === "number" ? (
-        <div className="s-bar is-thin" role="img" aria-label={`${Math.round(vista.progress * 100)}% de la meta`}>
+        <div className="s-bar is-thin s-cat-bar" role="img" aria-label={`${Math.round(vista.progress * 100)}% de la meta`}>
           <span style={{ "--llena": `${Math.round(vista.progress * 100)}%` }} />
         </div>
       ) : null}
       {vista.lines.length ? (
-        <ul className="s-widget-catalogo-lines">
+        <ul className="s-cat-lines">
           {vista.lines.map((line) => <li key={line}>{line}</li>)}
         </ul>
       ) : null}
-      <a className="s-link" href={hrefOf(vista.href)}>{vista.label}</a>
+      <a className="s-link s-cat-link" href={hrefOf(vista.href)}>{vista.label}</a>
     </section>
   );
 }
@@ -478,9 +497,13 @@ function WidgetsEditor({ prefs, onChange, onReset, layoutV3 }) {
       </button>
       {open ? (
         <section className="s-card s-widgets-panel" id="s-widgets-panel" aria-label="Widgets de Mi día">
+          <header className="s-widgets-head">
+            <h3 className="s-widgets-sub">Tus widgets</h3>
+            <span className="s-widgets-count">{visibles} de {ids.length} a la vista</span>
+          </header>
           <p className="s-hint">
-            Se ven {visibles} de {ids.length}. Toca una tarjeta para quitarla o ponerla y usa las flechas para moverla.
-            Solo cambia lo que ves aquí; tus datos no se tocan.
+            Toca una tarjeta para quitarla o ponerla. Muévela con las flechas{" "}
+            <span className="s-widgets-hint-drag">o arrastrándola</span>. Solo cambia lo que ves aquí; tus datos no se tocan.
           </p>
           <ul className="s-widgets-list" aria-label="Tus widgets, en el orden de la pantalla">
             {ids.map((id, index) => {
@@ -497,6 +520,7 @@ function WidgetsEditor({ prefs, onChange, onReset, layoutV3 }) {
                   onDrop={(event) => { event.preventDefault(); if (dragging && dragging !== id) onChange((current) => moveHoyWidgetTo(current, dragging, id, layoutV3)); endDrag(); }}
                   onDragEnd={endDrag}
                 >
+                  <span className="s-widget-grip" aria-hidden="true">⠿</span>
                   <button
                     type="button"
                     className={on ? "s-widget-row is-on" : "s-widget-row"}
@@ -506,7 +530,7 @@ function WidgetsEditor({ prefs, onChange, onReset, layoutV3 }) {
                       : `${widget.label}: ${on ? "visible, tocar para ocultar" : "oculto, tocar para mostrar"}`}
                     onClick={() => onChange((current) => toggleHoyWidget(current, id))}
                   >
-                    <span className="s-widget-dot" style={{ background: widget.accent }} aria-hidden="true" />
+                    <span className="s-widget-icon" style={{ "--s-acc": widget.accent }} aria-hidden="true"><NavIcon href={widget.icon} fallback="" /></span>
                     <span className="s-widget-row-text">
                       <span className="s-widget-row-label">{widget.label}</span>
                       <span className="s-widget-row-hint">{widget.hint}</span>
@@ -535,7 +559,10 @@ function WidgetsEditor({ prefs, onChange, onReset, layoutV3 }) {
           </ul>
           {disponibles.length ? (
             <>
-              <h3 className="s-widgets-sub">Agregar widget</h3>
+              <header className="s-widgets-head is-catalogo">
+                <h3 className="s-widgets-sub">Agregar widget</h3>
+                <span className="s-widgets-count">{disponibles.length} disponibles</span>
+              </header>
               <p className="s-hint">Tarjetas de otras pestañas. Solo muestran datos; cada número se cambia en su pestaña.</p>
               <ul className="s-widgets-list s-widgets-catalogo" aria-label="Widgets que puedes agregar">
                 {disponibles.map((widget) => (
@@ -546,7 +573,7 @@ function WidgetsEditor({ prefs, onChange, onReset, layoutV3 }) {
                       aria-label={`Agregar ${widget.label} a Hoy`}
                       onClick={() => onChange((current) => toggleHoyWidget(current, widget.id))}
                     >
-                      <span className="s-widget-dot" style={{ background: widget.accent }} aria-hidden="true" />
+                      <span className="s-widget-icon" style={{ "--s-acc": widget.accent }} aria-hidden="true"><NavIcon href={widget.icon} fallback="" /></span>
                       <span className="s-widget-row-text">
                         <span className="s-widget-row-label">{widget.label}</span>
                         <span className="s-widget-row-hint">{widget.hint}</span>

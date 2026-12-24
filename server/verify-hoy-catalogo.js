@@ -44,6 +44,7 @@ function formaValida(vista, id) {
   assert.ok(Array.isArray(vista.lines), `${id} lines`);
   assert.ok(vista.value === null || typeof vista.value === "string", `${id} value`);
   assert.ok(/→$/.test(vista.label), `${id} enlace`);
+  assert.ok(typeof vista.fuente === "string" && vista.fuente.length > 0, `${id} dice de qué pestaña sale`);
 }
 
 check("cada widget del catálogo tiene vista y enlace a una pestaña que existe", () => {
