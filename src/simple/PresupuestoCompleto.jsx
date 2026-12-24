@@ -192,7 +192,7 @@ function Lines({ group, lines, week, state, save }) {
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <button type="submit" className="s-ghost">Agregar</button>
+        <button type="submit" className="s-ghost" disabled={!name.trim()}>Agregar</button>
       </form>
       <datalist id={`s-budget-${group}`}>{names.map((item) => <option key={item} value={item} />)}</datalist>
     </>

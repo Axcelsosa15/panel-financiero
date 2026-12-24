@@ -179,9 +179,35 @@ async function evaluar(
       .from("notificaciones_enviadas")
       .insert({ user_id: userId, regla, fecha });
     if (error) continue; // ya se mandó hoy: no repetir
-    enviadas += await enviar(supabase, subs as Suscripcion[], regla, body, fecha);
+    const llegaron = await enviar(supabase, subs as Suscripcion[], regla, body, fecha);
+    enviadas += llegaron;
+    if (!llegaron) {
+      // Ningún aparato lo aceptó: no cuenta como enviado ni gasta el cupo.
+      await supabase
+        .from("notificaciones_enviadas")
+        .delete()
+        .eq("user_id", userId)
+        .eq("regla", regla)
+        .eq("fecha", fecha);
+    }
   }
   return enviadas;
+}
+
+/** ¿Esta regla ya se avisó en esa fecha? */
+async function yaAvisada(
+  supabase: ReturnType<typeof supabaseAdmin>,
+  userId: string,
+  regla: string,
+  fecha: string,
+): Promise<boolean> {
+  const { count } = await supabase
+    .from("notificaciones_enviadas")
+    .select("*", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("regla", regla)
+    .eq("fecha", fecha);
+  return (count ?? 0) > 0;
 }
 
 async function snapshotDe(
@@ -308,7 +334,10 @@ Deno.serve(async (req) => {
       }
       if (hora >= 7) {
         const exceso = reglaMesExcesoPendiente(fila.snapshot, fecha);
-        if (exceso) candidatas.push(exceso);
+        // Con el snapshot de ayer solo sale si ayer quedó sin avisar.
+        if (exceso && !(exceso.deAyer && await yaAvisada(supabase, fila.user_id, exceso.regla, fila.snapshot.fecha))) {
+          candidatas.push(exceso);
+        }
       }
       enviadas += await evaluar(supabase, fila.user_id, candidatas, fecha, hora);
     }

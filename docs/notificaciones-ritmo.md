@@ -23,9 +23,12 @@ decide iOS (típicamente cada 15–30 min).
 | Envío | Edge Function `supabase/functions/ritmo-push/` |
 | Widgets | `scriptable/PanelRitmoWidget.js`, `PanelHoyWidget.js`, `PanelBloqueoWidget.js`, `PanelMetaWidget.js` |
 
-La fórmula es la misma de Hoy: queda hoy = restante del mes ÷ días que
-quedan contando hoy; semana = ritmo × 7 sin pasar del restante. Sin
-límites mensuales no se inventan cifras. Ojo con una decisión conocida:
+La fórmula es la misma función que usa Hoy: presupuesto de hoy = lo que
+había del mes al amanecer ÷ días que quedan contando hoy; queda hoy = ese
+presupuesto − lo gastado hoy; semana = ritmo × 7 sin pasar de lo que había.
+El presupuesto del día no se mueve mientras gastas. El estado también es el
+de Hoy: apretado desde el 80 %, pasado por encima del 100 %. Sin límites
+mensuales no se inventan cifras. Ojo con una decisión conocida:
 `hoy.gastado` incluye fijos, deuda y ahorro (el criterio actual del
 panel), así que el día que se paga la renta el % del día salta. Si se
 quiere un ritmo solo de gasto variable, se cambia el productor.
@@ -36,7 +39,7 @@ quiere un ritmo solo de gasto variable, se cambia el productor.
 | --- | --- | --- |
 | `manana` | 8:00 AM local: «Hoy puedes gastar $X» | encendida |
 | `umbral-80` | el % del día cruza 80 hacia arriba | encendida |
-| `umbral-100` | el % cruza 100 | encendida |
+| `umbral-100` | gastas más que tu día, aunque sea un centavo | encendida |
 | `manana-baja` | 9:00 PM, si mañana baja ≥ 20 % vs hoy | encendida |
 | `mes-exceso` | el restante del mes cruza a negativo | encendida |
 | `gasto-grande` | un gasto de hoy cruza el 80 % de tu día | encendida |
@@ -49,7 +52,8 @@ quiere un ritmo solo de gasto variable, se cambia el productor.
   racha-7 > manana. Lo que sobra se descarta, no se encola.
 - **Silencio 10:00 PM – 7:00 AM** locales (zona guardada en la
   suscripción); lo que caiga ahí se descarta, salvo mes-exceso, que espera
-  a las 7:00 AM.
+  a las 7:00 AM (si ayer no se avisó ya, aunque no abras el panel).
+- Un aviso que ningún aparato aceptó no cuenta: no gasta el cupo del día.
 - Cada regla, **una vez por día** (tabla `notificaciones_enviadas`), aunque
   borres un gasto y vuelvas a cruzar el umbral.
 - Sin presupuesto no se manda nada.
@@ -150,9 +154,10 @@ select cron.schedule(
 Si este paso se salta, los cruces (80/100 %, gasto grande, meta cerca,
 racha, mes-exceso) funcionan igual al guardar. El resumen 8 AM, el aviso
 de deuda a 3 días y el cierre 9 PM necesitan el reloj: sin él no llegan
-con el panel cerrado. El resumen además usa el snapshot de hoy; si el
-panel no se ha abierto ni guardado hoy, ese día no hay resumen (no se
-inventan cifras de ayer). Para apagar el reloj:
+con el panel cerrado. El resumen usa el snapshot de hoy o, si aún no has
+abierto el panel, el de ayer del mismo mes: manda el «mañana» que ayer
+quedó calculado y dice «Con lo anotado hasta ayer». Con dos días sin abrir,
+el día 1 o con el mes ya pasado no hay resumen. Para apagar el reloj:
 `select cron.unschedule('ritmo-reloj');`
 
 ### 5. En el iPhone: instalar y activar

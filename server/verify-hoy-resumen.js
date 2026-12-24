@@ -82,6 +82,29 @@ check("presupuesto por día y semana: el ritmo para llegar a fin de mes", () => 
   );
 });
 
+check("lo gastado hoy se resta una sola vez del día", () => {
+  const money = (n) => `$${n.toFixed(2)}`;
+  // Amanecen $300 para 10 días: el día es de $30 y no se mueve al gastar.
+  const alGastar = (salio) => {
+    const ritmo = presupuestoRitmo({ budget: 1000, left: 300 - salio }, 10, salio);
+    return { ritmo, estado: estadoRitmoHoy(ritmo, salio) };
+  };
+  for (const salio of [0, 15, 30, 45]) assert.equal(alGastar(salio).ritmo.porDia, 30, `gastando ${salio}`);
+  assert.equal(alGastar(0).ritmo.porSemana, 210);
+  assert.equal(alGastar(15).ritmo.porSemana, 210);
+  assert.equal(alGastar(15).estado.quedaHoy, 15);
+  assert.equal(alGastar(15).estado.pct, 50);
+  assert.equal(textoEstadoHoy(alGastar(15).estado, alGastar(15).ritmo, money), "Vas bien hoy · quedan $15.00");
+  // Gastar justo el día es 100 %, no «pasado»; un centavo más, sí.
+  assert.deepEqual([alGastar(30).estado.nivel, alGastar(30).estado.pct], ["apretado", 100]);
+  assert.equal(alGastar(30.01).estado.nivel, "pasado");
+  assert.equal(textoEstadoHoy(alGastar(45).estado, alGastar(45).ritmo, money), "Pasado hoy · $15.00 de más");
+  // El gasto de hoy vació el mes justo: el día sigue siendo el que amaneció.
+  assert.deepEqual(presupuestoRitmo({ budget: 1000, left: 0 }, 10, 300), { porDia: 30, porSemana: 210, exceso: 0 });
+  // El gasto de hoy pasó el mes: ritmo $0 y exceso, como siempre.
+  assert.deepEqual(presupuestoRitmo({ budget: 1000, left: -20 }, 10, 320), { porDia: 0, porSemana: 0, exceso: 20 });
+});
+
 check("presupuesto por día y semana: pasado, sin límites y sin días", () => {
   // Ya se pasó: $0 y el exceso aparte, sin negativos confusos.
   assert.deepEqual(
