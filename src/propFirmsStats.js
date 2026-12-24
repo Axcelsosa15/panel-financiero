@@ -9,6 +9,11 @@ function num(value) {
   return Number.isFinite(number) ? number : 0;
 }
 
+const cents = (value) => Math.round(num(value) * 100);
+
+/** Suma exacta en centavos. */
+export const sumMoney = (rows, pick) => (rows || []).reduce((sum, row) => sum + cents(pick(row)), 0) / 100;
+
 /** Aprobadas ÷ terminadas (aprobada, pagada o quemada). null si ninguna terminó. */
 export function passRate(rows) {
   let passed = 0;
@@ -33,8 +38,8 @@ export function byFirm(rows) {
     const key = name.toLowerCase();
     const item = map.get(key) || { name, count: 0, spent: 0, payouts: 0, activa: 0, passed: 0, quemada: 0, rows: [] };
     item.count += 1;
-    item.spent += num(row.cost);
-    if (row.status === "pagada") item.payouts += num(row.payoutAmount);
+    item.spent += cents(row.cost);
+    if (row.status === "pagada") item.payouts += cents(row.payoutAmount);
     if (row.status === "activa") item.activa += 1;
     if (row.status === "aprobada" || row.status === "pagada") item.passed += 1;
     if (row.status === "quemada") item.quemada += 1;
@@ -42,7 +47,7 @@ export function byFirm(rows) {
     map.set(key, item);
   }
   return [...map.values()]
-    .map(({ rows: firmRows, ...item }) => ({ ...item, net: item.payouts - item.spent, rate: passRate(firmRows) }))
+    .map(({ rows: firmRows, ...item }) => ({ ...item, spent: item.spent / 100, payouts: item.payouts / 100, net: (item.payouts - item.spent) / 100, rate: passRate(firmRows) }))
     .sort((a, b) => b.spent - a.spent || a.name.localeCompare(b.name));
 }
 

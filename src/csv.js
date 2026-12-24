@@ -10,6 +10,8 @@ const FORMULA_START = /^[=+\-@\t\r]/;
  * «+cmd», «@SUM»), se le pone un apóstrofo delante para que la hoja lo muestre como
  * texto y no lo ejecute al abrir el archivo (inyección de fórmulas, CWE-1236).
  */
+import { balanceHoy } from "./cuentasStats.js";
+
 export function escapeCsvCell(value) {
   if (value == null) return "";
   let text = String(value);
@@ -61,7 +63,7 @@ export function balanceAccountsToRows(accounts) {
   return (accounts || []).map((account) => [
     account.name,
     account.kind || "",
-    account.balance ?? "",
+    balanceHoy(account) ?? "",
   ]);
 }
 

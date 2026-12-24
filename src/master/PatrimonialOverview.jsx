@@ -2,11 +2,12 @@ import { useState } from "react";
 import { money, fechaCorta } from "../format";
 import { LineChart } from "../ui";
 import { patrimonialSummary, patrimonialHistory } from "./patrimonialSummary.js";
+import { balanceHoy } from "../cuentasStats.js";
 const kinds={efectivo:"Efectivo",banco:"Banco",ahorro:"Ahorro",tarjeta:"Tarjeta",otro:"Otro"};
 function amount(value){return value==null?"—":money(value)}
 export default function PatrimonialOverview({state}){
  const [period,setPeriod]=useState("3");
- const {accounts,debts,cashRows,missing,unassigned,warnings,net,assets,debt,liquid,parts}=patrimonialSummary(state);
+ const {accounts,debts,cashRows,missing,unassigned,warnings,net,assets,debt,liquid,liquidExpected,parts}=patrimonialSummary(state);
  const posParts=parts.filter(p=>Number(p[1])>0),denom=posParts.reduce((n,p)=>n+Number(p[1]),0);
  const next=(state.upcoming?.rows||[]).filter(r=>r.remaining>0).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
  const {visible,only}=patrimonialHistory(state,period),d=state.dashboard||{};
@@ -14,7 +15,7 @@ export default function PatrimonialOverview({state}){
   ["Patrimonio neto",net,warnings.length?"Provisional · revisar datos":"Activos menos pasivos"],
   ["Activos registrados",assets,"Líquido + inversiones + ahorros"],
   ["Deuda registrada",debt,missing?missing+" deudas incompletas":debts.length?debts.length+" acreedores":"Sin acreedores anotados"],
-  ["Líquido registrado",liquid,unassigned?unassigned+" sin cuenta":"No equivale a dinero libre"],
+  ["Líquido registrado",liquid,unassigned?unassigned+" sin cuenta":liquidExpected!=null?"Previsto "+money(liquidExpected)+" con lo futuro":"No equivale a dinero libre"],
   ["Por pagar · 15 días",state.upcoming?.sum15,(state.upcoming?.count15||0)+" pagos en ventana"],
  ];
  return <section className="pat-overview" aria-label="Vista patrimonial">
@@ -30,7 +31,7 @@ export default function PatrimonialOverview({state}){
    <div className="pat-composition"><header className="pat-section-title"><h2>Composición de activos</h2></header>{denom>0?<div className="pat-composition-bar" aria-label="Composición de valores positivos">{posParts.map(([n,v,c])=><span key={n} style={{width:Number(v)/denom*100+"%",background:c}} title={n}/>)}</div>:<p className="hint">Sin activos positivos registrados.</p>}{parts.map(([n,v,c])=><div className="pat-line" key={n}><span><i style={{background:c}}/>{n}</span><b>{amount(v)}</b></div>)}<a className="pat-link" href="#/balance">Ver balance completo ↗</a></div>
   </div>
   <header className="pat-section-title"><h2>Cuentas financieras <small>{accounts.length} registradas</small></h2><a className="pat-link" href="#/cuentas">Gestionar cuentas ↗</a></header>
-  {accounts.length?<div className="pat-table-wrap"><table className="pat-table"><thead><tr><th>Cuenta</th><th>Tipo</th><th>Saldo inicial</th><th>Saldo calculado</th><th>Clasificación</th></tr></thead><tbody>{accounts.map(a=><tr key={a.id}><td><a href={"#/cuentas#cuenta-"+a.id}>{a.name}</a></td><td>{kinds[a.kind]||a.kind}</td><td className="num">{money(a.openingBalance)}</td><td className="num">{money(a.balance==0&&a.openingBalance==null?null:a.balance)}{a.openingBalance==null?<small className="hint"> · parcial</small>:null}</td><td>{a.kind==="tarjeta"?"Crédito · excluido de líquido":"Cuenta líquida"}</td></tr>)}<tr className="pat-total"><td colSpan={3}>Total líquido registrado</td><td className="num">{amount(liquid)}</td><td>{cashRows.length} cuentas no tarjeta</td></tr></tbody></table></div>:<p className="hint">Todavía no hay cuentas. <a href="#/cuentas#nueva-cuenta">Agrega una cuenta.</a></p>}
+  {accounts.length?<div className="pat-table-wrap"><table className="pat-table"><thead><tr><th>Cuenta</th><th>Tipo</th><th>Saldo inicial</th><th>Saldo calculado</th><th>Clasificación</th></tr></thead><tbody>{accounts.map(a=><tr key={a.id}><td><a href={"#/cuentas#cuenta-"+a.id}>{a.name}</a></td><td>{kinds[a.kind]||a.kind}</td><td className="num">{money(a.openingBalance)}</td><td className="num">{money(balanceHoy(a)==0&&a.openingBalance==null?null:balanceHoy(a))}{a.openingBalance==null?<small className="hint"> · parcial</small>:null}</td><td>{a.kind==="tarjeta"?"Crédito · excluido de líquido":"Cuenta líquida"}</td></tr>)}<tr className="pat-total"><td colSpan={3}>Total líquido registrado</td><td className="num">{amount(liquid)}</td><td>{cashRows.length} cuentas no tarjeta</td></tr></tbody></table></div>:<p className="hint">Todavía no hay cuentas. <a href="#/cuentas#nueva-cuenta">Agrega una cuenta.</a></p>}
   <div className="pat-lower">
    <div><header className="pat-section-title"><h2>Próximas obligaciones</h2><a className="pat-link" href="#/proximos">Ver todas ↗</a></header>
    {next.length?<div className="pat-table-wrap"><table className="pat-table"><thead><tr><th>Obligación</th><th>Fecha</th><th>Pendiente</th><th>Estado</th></tr></thead><tbody>{next.slice(0,5).map(r=><tr key={r.key||r.id+":"+r.date+":"+r.index}><td>{r.name}</td><td>{fechaCorta(r.date)}</td><td className="num">{money(r.remaining)}</td><td><span className={r.contractualLate?"pat-badge pat-overdue":"pat-badge"}>{r.contractualLate?"Vencido contractual":r.status||"Pendiente"}</span></td></tr>)}</tbody></table></div>:<p className="hint">Sin pagos pendientes en la ventana configurada.</p>}</div>
