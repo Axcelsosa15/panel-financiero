@@ -2504,3 +2504,24 @@
   .s-arreglo { animation: s-arreglo-in 160ms ease-out; }
   @keyframes s-arreglo-in { from { opacity: 0.6; transform: scale(0.985); } to { opacity: 1; transform: none; } }
 }
+
+/* ---------- Mini gráficas del catálogo (24 dic 2026) ----------
+   Solo dibujan números que ya calcula cada pestaña. En el color de su
+   tarjeta; el texto de abajo dice lo mismo para quien no ve la gráfica. */
+.s-cat-chart { margin: 4px 0 0; display: grid; gap: 4px; min-width: 0; }
+.s-cat-spark svg { display: block; width: 100%; height: 48px; overflow: visible; }
+.s-spark-line { fill: none; stroke: var(--s-acc, var(--s-green)); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.s-spark-area { fill: color-mix(in srgb, var(--s-acc, var(--s-green)) 12%, transparent); stroke: none; }
+.s-spark-cero { stroke: var(--s-bad); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.s-spark-min { fill: var(--s-card); stroke: var(--s-acc, var(--s-green)); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.s-cat-spark.is-negativo .s-spark-min { stroke: var(--s-bad); }
+.s-cat-chart-cap { margin: 0; display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--s-muted); font-variant-numeric: tabular-nums; }
+.s-cat-progress { display: block; height: 10px; border-radius: 999px; background: #eceee7; overflow: hidden; }
+.s-cat-progress.is-small { height: 6px; grid-column: 1 / -1; }
+.s-cat-progress > span { display: block; height: 100%; width: var(--llena, 0%); border-radius: inherit; background: var(--s-acc, var(--s-green-2)); }
+.s-cat-metas { list-style: none; padding: 0; gap: 8px; }
+.s-cat-metas li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; font-size: 0.88rem; }
+.s-cat-meta-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-cat-meta-pct { color: var(--s-muted); font-variant-numeric: tabular-nums; }
+.s-cat-metas li.is-done .s-cat-meta-pct { color: var(--s-good); font-weight: 700; }
+.s-cat-metas li.is-late .s-cat-meta-pct { color: var(--s-warn); font-weight: 700; }

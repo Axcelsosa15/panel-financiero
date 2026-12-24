@@ -7,13 +7,16 @@
  *    Deudas (mismos números, mismo Jul-2029).
  *  - Sin datos, o con datos rotos, cada tarjeta dice «Sin datos» y no rompe Hoy.
  *  - Las tarjetas solo leen: ni hoyCatalogo.js ni la tarjeta de Hoy guardan.
+ *  - Las mini gráficas dibujan los mismos números de su pestaña y, sin datos
+ *    suficientes, no se dibujan.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { compute } from "./finance.js";
 import seed from "./seed-data.json" with { type: "json" };
 import { seedToModel } from "../src/clientStore.js";
-import { CATALOGO_LINKS, vistaCatalogo } from "../src/simple/hoyCatalogo.js";
+import { CATALOGO_LINKS, graficaDeuda, graficaLiquidez, graficaMetas, vistaCatalogo } from "../src/simple/hoyCatalogo.js";
+import { debtProgress } from "../src/deudasStats.js";
 import { HOY_CATALOGO } from "../src/simple/hoyWidgets.js";
 import { encabezadoDeudas } from "../src/simple/deudasEncabezado.js";
 import { simpleRoute } from "../src/simple/routes.js";
@@ -99,6 +102,42 @@ check("las tarjetas del catálogo solo leen", () => {
   const card = hoy.slice(hoy.indexOf("function CatalogoCard"), hoy.indexOf("\n}\n", hoy.indexOf("function CatalogoCard")));
   assert.ok(card.length > 0, "falta CatalogoCard");
   assert.equal(/\bsave\b|\bapi\./.test(card), false, "la tarjeta del catálogo no recibe save ni llama a la api");
+});
+
+check("gráfica de liquidez: 14 días, con el punto más bajo", () => {
+  const model = seedToModel(seed);
+  model.accounts.push({ id: 101, name: "Banco QA", kind: "banco", openingBalance: 900, sortOrder: 1 });
+  const conCuenta = compute(model, TODAY);
+  const g = graficaLiquidez(conCuenta);
+  assert.equal(g.type, "linea");
+  assert.equal(g.puntos.length, 14);
+  assert.equal(g.puntos[0].date, TODAY);
+  assert.ok(g.minimo <= Math.min(...g.puntos.map((p) => p.value)));
+  assert.ok(g.puntos.some((p) => p.date === g.fechaMinimo));
+  assert.equal(vistaCatalogo("liquidez", conCuenta).grafica.type, "linea");
+  assert.equal(graficaLiquidez({ today: TODAY }), null, "sin cuentas no dibuja");
+  assert.equal(graficaLiquidez(null), null);
+});
+
+check("gráfica de deuda: lo pagado de lo original, igual que Deudas", () => {
+  const g = graficaDeuda(state);
+  const p = debtProgress(state.debts.rows);
+  assert.deepEqual(g, { type: "progreso", share: p.share, pagado: p.paid, original: p.original });
+  assert.ok(g.share >= 0 && g.share <= 1);
+  assert.equal(graficaDeuda({ debts: { rows: [] } }), null);
+  assert.equal(graficaDeuda({ debts: { rows: "x" } }), null);
+});
+
+check("gráfica de metas: hasta 3, entre 0 y 100%", () => {
+  const g = graficaMetas({ rows: [
+    { name: "Moto", progress: 0.25 }, { name: "Viaje", progress: 1.4, done: true },
+    { name: "Sin dato", progress: null }, { name: "Casa", progress: -0.2, late: true }, { name: "Cuarta", progress: 0.5 },
+  ] });
+  assert.deepEqual(g.items.map((i) => i.label), ["Moto", "Viaje", "Casa"]);
+  assert.deepEqual(g.items.map((i) => i.share), [0.25, 1, 0]);
+  assert.equal(g.items[2].late, true);
+  assert.equal(graficaMetas({ rows: [] }), null);
+  assert.equal(graficaMetas(null), null);
 });
 
 console.log(checks.join("\n"));

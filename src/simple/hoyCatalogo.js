@@ -8,6 +8,8 @@
  * romper Hoy entero.
  */
 import { liquidez14 } from "./senales.js";
+import { buildLiquidityTimeline } from "../liquidityTimeline.js";
+import { debtProgress } from "../deudasStats.js";
 import { encabezadoDeudas } from "./deudasEncabezado.js";
 import { resumenMetas } from "./metasResumen.js";
 import { money, shortDate, upcomingBills } from "./simpleModel.js";
@@ -34,7 +36,7 @@ export function vistaLiquidez(state) {
   return seguro("liquidez", "Liquidez 14 días", () => {
     const senal = liquidez14(state);
     if (!senal) return SIN_DATOS("liquidez", "Liquidez 14 días", "Agrega tus cuentas para ver tu saldo de las próximas dos semanas.");
-    return { id: "liquidez", title: "Liquidez 14 días", value: senal.value, note: senal.status, level: senal.level, lines: [], ...CATALOGO_LINKS.liquidez };
+    return { id: "liquidez", title: "Liquidez 14 días", value: senal.value, note: senal.status, level: senal.level, lines: [], grafica: graficaLiquidez(state), ...CATALOGO_LINKS.liquidez };
   });
 }
 
@@ -50,6 +52,7 @@ export function vistaDeuda(state) {
       note: partes.join(" · "),
       level: "ok",
       lines: h.libre ? [`Libre de deudas: ${h.libre}`] : [],
+      grafica: graficaDeuda(state),
       ...CATALOGO_LINKS.deuda,
     };
   });
@@ -109,9 +112,56 @@ export function vistaMetas(state) {
       note: metas.late ? `${metas.late} ${metas.late === 1 ? "va atrasada" : "van atrasadas"}` : "cumplidas",
       level: metas.late ? "warn" : "ok",
       lines,
+      grafica: graficaMetas(metas),
       ...CATALOGO_LINKS.metas,
     };
   });
+}
+
+const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+
+/**
+ * Gráficas de las tarjetas: solo los números que ya calcula cada pestaña, en
+ * una forma fácil de pintar. null si no hay datos suficientes para dibujar.
+ */
+
+/** Saldo al cierre de cada uno de los 14 días (la línea) y el punto más bajo del día. */
+export function graficaLiquidez(state) {
+  try {
+    const line = buildLiquidityTimeline(state, 14);
+    // Sin cuentas no hay saldo de partida: mejor no dibujar que dibujar un $0 (igual que liquidez14).
+    if (!Array.isArray(line?.accounts) || line.accounts.length === 0) return null;
+    const puntos = (line?.rows || [])
+      .map((row) => ({ date: row.date, value: num(row.closing), low: num(row.minimum) }))
+      .filter((row) => row.date && row.value != null);
+    if (puntos.length < 2) return null;
+    const lows = puntos.map((p) => (p.low == null ? p.value : Math.min(p.low, p.value)));
+    const minimo = Math.min(...lows);
+    const iMin = lows.indexOf(minimo);
+    return { type: "linea", puntos, minimo, fechaMinimo: puntos[iMin].date, inicio: puntos[0].value, fin: puntos.at(-1).value };
+  } catch {
+    return null;
+  }
+}
+
+/** Cuánto llevas pagado de lo que debías al principio (solo deudas con saldo original). */
+export function graficaDeuda(state) {
+  try {
+    const p = debtProgress(state?.debts?.rows);
+    if (!p.counted || p.share == null) return null;
+    return { type: "progreso", share: p.share, pagado: p.paid, original: p.original };
+  } catch {
+    return null;
+  }
+}
+
+/** Avance de hasta 3 metas, las más cercanas primero (como en Resumen de metas). */
+export function graficaMetas(metas) {
+  const items = (metas?.rows || [])
+    .filter((goal) => num(goal.progress) != null)
+    .slice(0, 3)
+    .map((goal) => ({ label: goal.name, share: Math.max(0, Math.min(1, goal.progress)), done: Boolean(goal.done), late: Boolean(goal.late) }));
+  return items.length ? { type: "barras", items } : null;
 }
 
 const VISTAS = {

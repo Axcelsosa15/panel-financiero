@@ -63,6 +63,9 @@ try {
       assert.match(await tarjeta.innerText(), /Avance de la deuda/i);
       assert.match(await tarjeta.innerText(), /\$21,235\.50/, `${tag}: mismo total que Deudas`);
       assert.ok(await tarjeta.getByRole("link", { name: "Ver tus deudas →" }).count(), `${tag}: falta el enlace a Deudas`);
+      // Mini gráfica: barra de lo pagado, con su texto.
+      assert.equal(await tarjeta.getByRole("img", { name: /Llevas pagado \d+% de lo que debías/ }).count(), 1, `${tag}: falta la gráfica de lo pagado`);
+      assert.match(await tarjeta.locator(".s-cat-chart-cap").innerText(), /Pagado \$[\d,.]+ de \$22,350/);
       assert.equal(await panel.getByRole("button", { name: "Agregar Avance de la deuda a Hoy" }).count(), 0, `${tag}: ya no se ofrece`);
 
       // Subirlo un lugar en el editor.

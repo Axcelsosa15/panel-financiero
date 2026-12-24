@@ -485,6 +485,75 @@ function blockKey(block) {
   return block.type === "widget" ? block.id : block.type === "duo" ? block.ids.join("+") : block.type === "tope" ? `tope-${block.periodo}` : block.type;
 }
 
+/**
+ * Mini gráficas del catálogo, en SVG y CSS sin librerías: una línea para el
+ * saldo de 14 días, una barra para lo pagado de la deuda y barras por meta.
+ * Cada una lleva su texto para lector de pantalla; el color nunca va solo.
+ */
+function MiniGrafica({ grafica }) {
+  if (grafica.type === "linea") return <Sparkline grafica={grafica} />;
+  if (grafica.type === "progreso") {
+    const pct = Math.round(grafica.share * 100);
+    return (
+      <div className="s-cat-chart">
+        <div className="s-cat-progress" role="img" aria-label={`Llevas pagado ${pct}% de lo que debías al principio`}>
+          <span style={{ "--llena": `${pct}%` }} />
+        </div>
+        <p className="s-cat-chart-cap">Pagado {money(grafica.pagado)} de {money(grafica.original)} ({pct}%)</p>
+      </div>
+    );
+  }
+  if (grafica.type === "barras") {
+    return (
+      <ul className="s-cat-chart s-cat-metas" aria-label="Avance de tus metas">
+        {grafica.items.map((item, index) => {
+          const pct = Math.round(item.share * 100);
+          return (
+            <li key={`${item.label}-${index}`} className={item.done ? "is-done" : item.late ? "is-late" : ""}>
+              <span className="s-cat-meta-name">{item.label}</span>
+              <span className="s-cat-meta-pct">{item.done ? "Cumplida" : `${pct}%`}{item.late ? " · atrasada" : ""}</span>
+              <span className="s-cat-progress is-small" aria-hidden="true"><span style={{ "--llena": `${pct}%` }} /></span>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+  return null;
+}
+
+function Sparkline({ grafica }) {
+  const W = 160;
+  const H = 44;
+  const P = 4;
+  const values = grafica.puntos.map((p) => p.value);
+  const lo = Math.min(grafica.minimo, ...values);
+  const hi = Math.max(...values, grafica.minimo);
+  const span = hi - lo || 1;
+  const x = (i) => P + (i * (W - P * 2)) / (values.length - 1);
+  const y = (v) => H - P - ((v - lo) * (H - P * 2)) / span;
+  const path = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+  const area = `${path} L${x(values.length - 1).toFixed(1)} ${H - P} L${x(0).toFixed(1)} ${H - P} Z`;
+  const iMin = grafica.puntos.findIndex((p) => p.date === grafica.fechaMinimo);
+  const cruzaCero = lo < 0 && hi > 0;
+  const negativo = grafica.minimo < 0;
+  const label = `Saldo de los próximos 14 días: empieza en ${money(grafica.inicio)} y termina en ${money(grafica.fin)}. Lo más bajo es ${money(grafica.minimo)} el ${shortDate(grafica.fechaMinimo)}.`;
+  return (
+    <figure className={`s-cat-chart s-cat-spark${negativo ? " is-negativo" : ""}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={label}>
+        <path className="s-spark-area" d={area} />
+        {cruzaCero ? <line className="s-spark-cero" x1={P} x2={W - P} y1={y(0)} y2={y(0)} /> : null}
+        <path className="s-spark-line" d={path} vectorEffect="non-scaling-stroke" />
+        {iMin >= 0 ? <circle className="s-spark-min" cx={x(iMin)} cy={y(grafica.minimo)} r="2.6" /> : null}
+      </svg>
+      <figcaption className="s-cat-chart-cap">
+        <span>Hoy {money(grafica.inicio)}</span>
+        <span>En 14 días {money(grafica.fin)}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
 /** Tarjeta del catálogo: solo muestra lo que ya calcula su pestaña. */
 function CatalogoCard({ id, state }) {
   const vista = vistaCatalogo(id, state);
@@ -519,6 +588,7 @@ function CatalogoCard({ id, state }) {
           <span style={{ "--llena": `${Math.round(vista.progress * 100)}%` }} />
         </div>
       ) : null}
+      {vista.grafica ? <MiniGrafica grafica={vista.grafica} /> : null}
       {vista.lines.length ? (
         <ul className="s-cat-lines">
           {vista.lines.map((line) => <li key={line}>{line}</li>)}
