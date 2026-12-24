@@ -45,13 +45,21 @@ export function vistaDeuda(state) {
     const h = encabezadoDeudas(state);
     if (h.vacio) return SIN_DATOS("deuda", "Avance de la deuda", h.saldosDesconocidos?.length ? "Faltan saldos por completar en Deudas." : "Sin deudas con saldo.");
     const partes = [`${h.count === 1 ? "1 deuda" : `${h.count} deudas`}`, `mínimo ${money(h.minimo)} al mes`];
+    // Igual que el encabezado de Deudas: si faltan datos, el plazo es provisional y se dice qué falta.
+    const desconocidos = h.saldosDesconocidos || [];
+    const faltan = h.faltan || [];
+    const provisional = Boolean(h.provisional || desconocidos.length || faltan.length);
+    const lines = [];
+    if (h.libre) lines.push(provisional ? `Libre de deudas (provisional): ${h.libre}` : `Libre de deudas: ${h.libre}`);
+    if (desconocidos.length) lines.push(`No incluye saldos sin anotar: ${desconocidos.join(", ")}`);
+    if (faltan.length) lines.push(`Sin APR o mínimo (cuentan como 0): ${faltan.join(", ")}`);
     return {
       id: "deuda",
       title: "Avance de la deuda",
       value: money(h.total),
       note: partes.join(" · "),
-      level: "ok",
-      lines: h.libre ? [`Libre de deudas: ${h.libre}`] : [],
+      level: provisional ? "warn" : "ok",
+      lines,
       grafica: graficaDeuda(state),
       ...CATALOGO_LINKS.deuda,
     };

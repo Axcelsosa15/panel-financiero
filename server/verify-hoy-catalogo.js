@@ -65,7 +65,10 @@ check("Avance de la deuda dice lo mismo que el encabezado de Deudas", () => {
   assert.equal(vista.value, money(h.total));
   assert.match(vista.note, new RegExp(`${h.count} deudas`));
   assert.ok(vista.note.includes(money(h.minimo)));
-  assert.deepEqual(vista.lines, ["Libre de deudas: Jul-2029"], "golden de la semilla");
+  // La semilla tiene saldos sin anotar y deudas sin APR: Deudas dice «Plazo provisional», y la tarjeta también.
+  assert.equal(h.provisional, true);
+  assert.equal(vista.lines[0], "Libre de deudas (provisional): Jul-2029", "golden de la semilla");
+  assert.equal(vista.level, "warn");
 });
 
 check("sin datos: cada tarjeta lo dice y no inventa un $0", () => {
@@ -138,6 +141,26 @@ check("gráfica de metas: hasta 3, entre 0 y 100%", () => {
   assert.equal(g.items[2].late, true);
   assert.equal(graficaMetas({ rows: [] }), null);
   assert.equal(graficaMetas(null), null);
+});
+
+check("Avance de la deuda avisa cuando el plazo es provisional, como Deudas", () => {
+  const model = seedToModel(seed);
+  const parcial = compute(model, TODAY);
+  const rows = parcial.debts.rows.map((d, i) => (i === 0 ? { ...d, apr: null } : i === 1 ? { ...d, currentBalance: null } : d));
+  const s = { ...parcial, debts: { ...parcial.debts, rows } };
+  const h = encabezadoDeudas(s);
+  const vista = vistaCatalogo("deuda", s);
+  assert.equal(vista.level, "warn");
+  if (h.libre) assert.ok(vista.lines.some((l) => l.startsWith("Libre de deudas (provisional)")), vista.lines.join(" | "));
+  if (h.faltan.length) assert.ok(vista.lines.some((l) => l.includes(h.faltan[0])), "nombra lo que falta");
+  for (const name of h.saldosDesconocidos) assert.ok(vista.lines.some((l) => l.includes(name)), `nombra ${name}`);
+  // Con todo completo no hay aviso.
+  const completo = { ...parcial, debts: { ...parcial.debts, rows: [{ name: "Tarjeta QA", currentBalance: 1000, originalBalance: 1500, apr: 0.2, minPayment: 50 }] } };
+  const hc = encabezadoDeudas(completo);
+  const vc = vistaCatalogo("deuda", completo);
+  assert.equal(hc.provisional, false);
+  assert.equal(vc.level, "ok");
+  assert.ok(vc.lines.every((l) => !l.includes("provisional") && !l.includes("Sin APR")), vc.lines.join(" | "));
 });
 
 console.log(checks.join("\n"));
