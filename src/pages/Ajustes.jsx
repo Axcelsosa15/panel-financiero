@@ -65,7 +65,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
     const section = ["ajustes-datos", "zona-de-riesgo"].find((id) => window.location.hash.endsWith(`#${id}`));
     if (!section) return undefined;
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById(section)?.scrollIntoView?.({ block: "start" });
+      document.getElementById(section)?.scrollIntoView?.({ block: "start", behavior: "instant" });
     });
     return () => window.cancelAnimationFrame(frame);
   }, []);
@@ -146,7 +146,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
       {!inFrame?<MasterPickers/>:null}
       <nav className="ajustes-index" aria-label="Secciones de Ajustes">
         {[["ajustes-datos", "Datos y respaldo"], ["ajustes-apariencia", "Apariencia"], ["conexiones", "Conexiones"], ["zona-de-riesgo", "Zona de riesgo"]].map(([id, label]) => (
-          <button key={id} type="button" className="ghost" onClick={() => document.getElementById(id)?.scrollIntoView({block: "start"})}>{label}</button>
+          <button key={id} type="button" className="ghost" onClick={() => document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "instant" })}>{label}</button>
         ))}
       </nav>
       <section id="ajustes-datos" className="panel ajustes-data" aria-labelledby="ajustes-datos-heading">

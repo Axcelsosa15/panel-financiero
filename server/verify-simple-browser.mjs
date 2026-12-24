@@ -97,6 +97,27 @@ try {
   assert.equal(await p.locator(".s-v3-paycheck").count(), 0);
   const beforeLayout = await p.evaluate(k => localStorage.getItem(k), key);
   await p.goto(base + "/herramientas/ajustes");
+  // El índice de Ajustes llega directamente a la sección.
+  await p.emulateMedia({ reducedMotion: "no-preference" });
+  await p.evaluate(() => {
+    const original = Element.prototype.scrollIntoView;
+    window.__ajustesScrollCalls = [];
+    window.__restoreAjustesScroll = () => { Element.prototype.scrollIntoView = original; };
+    Element.prototype.scrollIntoView = function (options) { if (this.id === "ajustes-apariencia") window.__ajustesScrollCalls.push(options); return original.call(this, options); };
+  });
+  await p.getByRole("navigation", { name: "Secciones de Ajustes" }).getByRole("button", { name: "Apariencia", exact: true }).click();
+  const scroll = await p.evaluate(() => {
+    const [options] = window.__ajustesScrollCalls;
+    window.__restoreAjustesScroll();
+    delete window.__ajustesScrollCalls;
+    delete window.__restoreAjustesScroll;
+    const target = document.getElementById("ajustes-apariencia").getBoundingClientRect();
+    return { behavior: options?.behavior, top: target.top };
+  });
+  assert.equal(scroll.behavior, "instant", "Ajustes evita un desplazamiento largo");
+  assert.ok(scroll.top >= 0 && scroll.top < 900, "Ajustes llega a la sección visible");
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  
   const picker = p.getByRole("group", { name:"Diseño del modo diario" });
   await picker.getByRole("button", { name:"V3 compacta", exact:true }).click();
   await p.locator(".simple.s-v3-compact").waitFor();
