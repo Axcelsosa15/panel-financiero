@@ -20,6 +20,8 @@ import {
   transferPayoffRisks,
 } from "./ledgerRules.js";
 
+import { earlyPayments, splitEarly } from "./earlyPayments.js";
+
 export { isTransfer, isCardPurchase, isDebtPayoff, ledgerMark } from "./ledgerRules.js";
 
 export const MONTH_ABBR = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -217,6 +219,55 @@ function sumNamed(txns, name, monthId = undefined, week = undefined, opts = {}) 
   return total/100;
 }
 
+/**
+ * Reparte los movimientos del mes entre las líneas del presupuesto. Cada uno
+ * cuenta una sola vez: en la línea con su nombre de su mismo grupo (o de otro
+ * grupo de gasto si ahí no hay), primero la de su semana y si no la del mes.
+ * Lo que ninguna línea cubre sale en budgetUnplanned. Montos en centavos.
+ */
+function assignToBudget(lines, monthTxns, expenseGroups) {
+  const order = ["ingreso", ...expenseGroups];
+  const byName = new Map();
+  for (const line of [...lines].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || a.sortOrder - b.sortOrder || a.id - b.id)) {
+    if (!line.name || !order.includes(line.group)) continue;
+    if (!byName.has(line.name)) byName.set(line.name, []);
+    byName.get(line.name).push(line);
+  }
+  const pools = new Map();
+  const unplanned = new Map();
+  for (const txn of monthTxns) {
+    if (isBlank(txn.amount) || isTransfer(txn) || !order.includes(txn.section)) continue;
+    const amount = centsOf(num(txn.amount));
+    const income = txn.section === "ingreso";
+    const fits = (byName.get(txn.name) || []).filter((line) => (line.group === "ingreso") === income
+      && (isBlank(line.week) || Number(line.week) === Number(txn.week)));
+    if (!fits.length) {
+      if (!income) unplanned.set(txn.name || "", (unplanned.get(txn.name || "") || 0) + amount);
+      continue;
+    }
+    const group = fits.some((line) => line.group === txn.section) ? txn.section : fits[0].group;
+    const inGroup = fits.filter((line) => line.group === group);
+    const weekly = inGroup.filter((line) => !isBlank(line.week));
+    const pool = weekly.length ? weekly : inGroup;
+    const entry = pools.get(pool[0].id) || { pool, amount: 0 };
+    entry.amount += amount;
+    pools.set(pool[0].id, entry);
+  }
+  const spentByLine = new Map();
+  for (const { pool, amount } of pools.values()) {
+    // Líneas repetidas a propósito: se llena el plan de cada una y el resto va a la última.
+    let rest = amount;
+    pool.forEach((line, index) => {
+      const part = index === pool.length - 1 ? rest : Math.min(rest, centsOf(num(line.monthlyAmount)));
+      spentByLine.set(line.id, part);
+      rest -= part;
+    });
+  }
+  const rows = [...unplanned].filter(([, amount]) => amount !== 0).sort((a, b) => b[1] - a[1])
+    .map(([name, amount]) => ({ name, amount: amount / 100 }));
+  return { spentByLine, budgetUnplanned: { total: sumCents(rows, (row) => row.amount), rows } };
+}
+
 function dayDistanceIso(a, b) {
   return Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
 }
@@ -224,6 +275,8 @@ function dayDistanceIso(a, b) {
 /**
  * Assign each ledger payment to at most one same-name bill (exclusive).
  * Same calendar month as the bill due; prefer closest due date, then amount.
+ * A payment made days ahead arrives already split by splitEarly(), and its
+ * `cycle` ("YYYY-MM") says which month it covers instead of its date.
  * Optional liquidIds: only credit payments that hit banco/efectivo (cash-safe).
  */
 export function allocateNamedPayments(bills, txns, opts = {}) {
@@ -244,13 +297,14 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
     .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.id - b.id);
 
   for (const t of candidates) {
-    if (applied.has(t.id)) continue;
+    const paymentKey = t.cycle ? `${t.id}|${t.cycle}` : t.id;
+    if (applied.has(paymentKey)) continue;
     const amount = num(t.amount);
     const eligible = bills.filter((bill) => {
       if (bill.name !== t.name) return false;
       if (typeof opts.acceptPayment === "function" && !opts.acceptPayment(t, bill)) return false;
       if (bill.week != null && t.week != null && Number(t.week) !== Number(bill.week)) return false;
-      if (String(t.date).slice(0, 7) !== String(bill.date).slice(0, 7)) return false;
+      if ((t.cycle || String(t.date).slice(0, 7)) !== String(bill.date).slice(0, 7)) return false;
       const section = t.section || "";
       if (bill.kind === "deuda") {
         if (section === "deuda") return true;
@@ -276,7 +330,7 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
       return Math.abs(num(a.amount) - amount) - Math.abs(num(b.amount) - amount);
     });
     const best = eligible[0];
-    applied.add(t.id);
+    applied.add(paymentKey);
     paid.set(best.key, (centsOf(num(paid.get(best.key)))+centsOf(amount))/100);
     if(typeof opts.onApplied==="function")opts.onApplied(t,best);
   }
@@ -441,12 +495,16 @@ function buildInvestments(model) {
 
   const totalValue = portfolioValue;
   const totalCost = rows.reduce((sum, row) => sum + centsOf(num(row.costBasis)), 0)/100;
+  // Sin costo (o sin valor de hoy) no se sabe si ganó o perdió: no entra en la ganancia.
   const withBoth = rows.filter((row) => row.currentValue != null && row.costBasis != null);
+  const gainCost = withBoth.reduce((sum, row) => sum + centsOf(num(row.costBasis)), 0)/100;
   return {
     rows,
     totalValue,
     totalCost: withBoth.length ? totalCost : null,
-    totalGain: withBoth.length ? (centsOf(totalValue)-centsOf(totalCost))/100 : null,
+    totalGain: withBoth.length ? withBoth.reduce((sum, row) => sum + centsOf(num(row.currentValue)) - centsOf(num(row.costBasis)), 0)/100 : null,
+    gainCost: withBoth.length ? gainCost : null,
+    withoutGain: rows.length - withBoth.length,
     count: rows.length,
     accounts: { rows: accounts, count: accounts.length },
     goals: { rows: goalRows, count: goalRows.length },
@@ -867,6 +925,34 @@ export function compute(model, todayInput) {
   const avalancheRank = ranks(model.debts, (debt) => (isBlank(debt.currentBalance) ? null : num(debt.apr)), true);
   const snowballRank = ranks(model.debts, (debt) => (isBlank(debt.currentBalance) ? null : Number(debt.currentBalance)), false);
 
+  // Pagos hechos días antes del vencimiento del mes que sigue. Solo nombres con
+  // un único vencimiento mensual; con cuotas a medida o atraso anotado, no aplica.
+  const monthKeyById = new Map(months.map((month) => [month.id, `${month.year}-${String(month.month).padStart(2, "0")}`]));
+  const monthlyDues = [
+    ...model.debts.map((debt) => ({
+      name: debt.name, dueDay: debt.dueDay, amount: debt.minPayment,
+      skip: Boolean(debt.plan) || num(debt.overdueMonths) > 0,
+      accepts: (txn) => countsTowardDebtPaid(txn, accountIndex),
+    })),
+    ...model.budgetLines.filter((line) => line.group === "fijo" && !debtNames.has(line.name)).map((line) => ({
+      name: line.name, dueDay: line.dueDay, amount: line.monthlyAmount,
+      skip: Boolean(line.plan) || !isBlank(line.week),
+      accepts: (txn) => txn.section === "fijo" && !isTransfer(txn),
+    })),
+  ];
+  const dueNameCount = new Map();
+  for (const due of monthlyDues) dueNameCount.set(due.name, (dueNameCount.get(due.name) || 0) + 1);
+  const early = earlyPayments(
+    txns,
+    monthlyDues.filter((due) => due.name && !due.skip && Number(due.dueDay) >= 1 && dueNameCount.get(due.name) === 1),
+    (txn) => monthKeyById.get(txn.monthId) ?? null,
+  );
+  const paymentTxns = splitEarly(txns, early);
+  const paidEarlyFor = (name, date) => {
+    const cycle = isoDate(date).slice(0, 7);
+    return sumCents(early.filter((item) => item.name === name && item.cycle === cycle), (item) => item.amount);
+  };
+
   const debtRows = model.debts.map((debt, index) => {
     const paidAllTxns = debt.name ? sumNamed(txns, debt.name, undefined, undefined, debtPaidOpts) : 0;
     const paidManual = debt.name
@@ -893,7 +979,9 @@ export function compute(model, todayInput) {
     const cycleMonth = cycle
       ? months.find((month) => month.year === cycle.getFullYear() && month.month === cycle.getMonth() + 1)
       : null;
-    const paidInCycle = debt.name && cycle ? (cycleMonth ? sumNamed(txns, debt.name, cycleMonth.id, undefined, debtPaidOpts) : 0) : 0;
+    const paidInCycle = debt.name && cycle
+      ? (centsOf(cycleMonth ? sumNamed(txns, debt.name, cycleMonth.id, undefined, debtPaidOpts) : 0) + centsOf(paidEarlyFor(debt.name, cycle))) / 100
+      : 0;
     const overdueInfo = debt.name
       ? debtOverdue({
           today,
@@ -950,7 +1038,7 @@ export function compute(model, todayInput) {
         kind: "deuda",
       }));
     if (debtBills.length) {
-      const allocated = allocateNamedPayments(debtBills, txns, debtPaidOpts);
+      const allocated = allocateNamedPayments(debtBills, paymentTxns, debtPaidOpts);
       for (const debt of debtRows) {
         if (!debt.name || !debt.nextDue) continue;
         const paidExclusive = num(allocated.get(`debt:${debt.id}`));
@@ -979,11 +1067,8 @@ export function compute(model, todayInput) {
   const overdueMonthsMax = overdueRows.reduce((worst, debt) => Math.max(worst, num(debt.monthsOverdue)), 0);
 
   const activeId = active?.id;
-  function spentOf(name, week = undefined) {
-    if (!name || !activeId) return 0;
-    return sumNamed(txns, name, activeId, week);
-  }
   const expenseBudgetGroups = ["fijo", "variable", "ahorro", "deuda"];
+  const { spentByLine, budgetUnplanned } = assignToBudget(model.budgetLines, txnsByMonth.get(activeId) || [], expenseBudgetGroups);
   const budgetGroups = ["ingreso", ...expenseBudgetGroups];
   const budget = {};
   for (const group of budgetGroups) {
@@ -992,7 +1077,7 @@ export function compute(model, todayInput) {
       .sort((a, b) => (a.week ?? 0) - (b.week ?? 0) || a.sortOrder - b.sortOrder || a.id - b.id)
       .map((line) => {
         const week = line.week == null || line.week === "" ? null : Number(line.week);
-        const spent = spentOf(line.name, week);
+        const spent = (spentByLine.get(line.id) || 0) / 100;
         const due = group === "fijo" ? nextDue(today, line.dueDay) : null;
         const amount = line.monthlyAmount;
         return {
@@ -1004,6 +1089,7 @@ export function compute(model, todayInput) {
           status: group === "ingreso" ? incomeStatus(amount, spent) : budgetStatus(amount, spent),
           nextDue: due ? isoDate(due) : null,
           daysUntil: due ? daysBetween(today, due) : null,
+          ...(group === "fijo" ? { paidEarly: paidEarlyFor(line.name, today) } : {}),
         };
       });
     const amount = lines.reduce((sum,line)=>sum+centsOf(num(line.monthlyAmount)),0)/100;
@@ -1011,7 +1097,8 @@ export function compute(model, todayInput) {
     budget[group] = { lines, amount, spent, difference:(centsOf(amount)-centsOf(spent))/100 };
   }
   const budgetTotal = sumCents(expenseBudgetGroups, (group) => budget[group].amount);
-  const budgetSpent = sumCents(expenseBudgetGroups, (group) => budget[group].spent);
+  // Todo lo gastado en el mes, tenga línea o no: la misma cifra que Hoy.
+  const budgetSpent = sumCents(expenseBudgetGroups, (group) => activeTotals[group]);
   const budgetLeft = (centsOf(budgetTotal) - centsOf(budgetSpent)) / 100;
   const budgetIncome = budget.ingreso.amount;
   const budgetIncomeActual = budget.ingreso.spent;
@@ -1067,8 +1154,8 @@ export function compute(model, todayInput) {
     if (!debtNames.has(line.name)) schedule(line,"fijo",1000+i,line.monthlyAmount);
   });
   const credits = new Map([
-    ...allocateNamedPayments(bills.filter(b => b.kind === "deuda"), txns, debtPaidOpts),
-    ...allocateNamedPayments(bills.filter(b => b.kind === "fijo"), txns),
+    ...allocateNamedPayments(bills.filter(b => b.kind === "deuda"), paymentTxns, debtPaidOpts),
+    ...allocateNamedPayments(bills.filter(b => b.kind === "fijo"), paymentTxns),
   ]);
   const upcomingRaw = bills.flatMap(({ parts, week, kind, ...bill }) => {
     const paid = num(credits.get(bill.key));
@@ -1360,6 +1447,8 @@ export function compute(model, todayInput) {
     budget,
     budgetTotal,
     budgetSpent,
+    budgetUnplanned,
+    earlyPayments: early,
     budgetIncome,
     budgetIncomeActual,
     budgetWeeks,
