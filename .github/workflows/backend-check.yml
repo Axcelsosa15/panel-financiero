@@ -26,8 +26,8 @@ jobs:
       PGPASSWORD: test-only
       PGDATABASE: panel_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Check browser cloud adapter
@@ -46,5 +46,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/verify_revision_retention.sql
           psql -v ON_ERROR_STOP=1 -f supabase/verify_data_issues_content.sql
           psql -v ON_ERROR_STOP=1 -f supabase/verify_panel_errors.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/verify_reject_invalid_txns.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/verify_state_integrity.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/verify_transaction_fields.sql
           psql -v ON_ERROR_STOP=1 -f supabase/verify_ritmo.sql
           bash supabase/verify_backend_concurrency.sh

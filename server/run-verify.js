@@ -73,6 +73,7 @@ const SUITES = [
   "server/verify-resumen-metas.js",
   "server/verify-pendientes-conteo.js",
   "server/verify-cierre-pendientes-ui.js",
+  "server/verify-pendientes-sin-categoria.js",
   "server/verify-senales.js",
   "server/verify-pagos-fijos.js",
   "server/verify-conducta.js",
@@ -126,6 +127,7 @@ const SUITES = [
   "server/verify-ganancia-sin-costo.js",
   "server/verify-pago-anticipado.js",
   "server/verify-backup-generated.js",
+  "server/verify-rechazo-nube.js",
   "server/verify-migration-guard.js",
 ];
 

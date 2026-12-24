@@ -97,7 +97,7 @@ Fuera de las pestañas: entrada con cuenta (Entrar, Crear cuenta, recuperar cont
 
 - RLS activo en las 3 tablas; todas las políticas son «solo lo tuyo» (`auth.uid() = user_id`) y no hay política de borrado. `panel_commit` y `panel_restore_revision` corren con los permisos de quien llama.
 - `anon` no tiene permisos. Las 8 migraciones del repo hasta el 19 dic coinciden con las aplicadas; la novena (`ritmo_snapshot_push`, 20 dic) no la revisé en Supabase [Probable que esté aplicada, porque unir aplica]. Un CI (`backend`) las aplica a un PostgreSQL desechable y prueba con dos usuarios inventados que uno no ve ni toca lo del otro.
-- `validate_model` corre en cada escritura pero solo revisa forma e ids (ver M9 / TD4).
+- `validate_model` corre en cada escritura y revisa forma e ids; `check_new_txns` rechaza montos y fechas nuevos inválidos (M9).
 - Cada migración que entra a `main` se aplica sola en el proyecto real (ver M16 / TD1).
 - Registro de cuentas abierto (A13 / TD5).
 
@@ -106,7 +106,7 @@ Fuera de las pestañas: entrada con cuenta (Entrar, Crear cuenta, recuperar cont
 - `npm test` corre `server/run-verify.js` (80 pruebas en una lista, desde #174); `npm run test:client`: 2 más. Pasan en `10bbfb5`.
 - CI `verify` (en cada PR y, desde #206, en cada push a `main`, del que depende publicar Pages): `npm test`, `test:client`, `build:pages`, pruebas de rendimiento y 15 pruebas de navegador (escritorio y móvil 390 px) con Playwright.
 - CI `backend`: aplica todas las migraciones a un PostgreSQL desechable y corre las pruebas SQL de `supabase/verify_*.sql` (integridad, concurrencia, retención).
-- Huecos: `verify` no es obligatorio para unir (M20), no hay linter, la RLS no se prueba con escritura directa cruzada (B16).
+- Huecos: `verify` no es obligatorio para unir (M20), no hay linter. (La escritura directa cruzada en RLS ya se prueba desde el 24 dic, B16.)
 
 ## 5. Hallazgos por impacto
 
@@ -143,7 +143,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 | M6 | Deshacer restauraba toda la foto y se llevaba lo anotado después. | `undoHistory` | [Seguro] | **Arreglado** #164 |
 | M7 | Cada formulario tenía su regla de montos (negativos, decimales, sin tope). | Formularios y almacén | [Seguro] | **Arreglado** #166 |
 | M8 | Si se pierde la «base» de sincronización (`base: null` cuando el almacenamiento se llena), la unión duplica filas editadas y revive las borradas. | `src/sync/cloud.js:138`, `src/sync/merge.js` | [Seguro] (prueba del 19 dic) | **Arreglado** #244: la base se recupera de `panel_revisions`; si ya no está, pregunta |
-| M9 | La nube (`validate_model`) solo revisa forma e ids: acepta montos en texto, fechas imposibles y meses huérfanos. | Migración `panel_backend_foundation` | [Seguro] | **Abierto** |
+| M9 | La nube (`validate_model`) solo revisa forma e ids: acepta montos en texto, fechas imposibles y meses huérfanos. | Migración `panel_backend_foundation` | [Seguro] | **Arreglado en parte**: montos y fechas nuevos se rechazan (`20261224180000`); los meses huérfanos solo se avisan |
 | M10 | Cerrar el mismo día en dos aparatos deja dos cierres con la misma fecha. | Cierre, unión | [Seguro] (prueba) | **Arreglado** #173 |
 | M11 | Datos reales: 38 de 40 movimientos sin cuenta, 4 filas vacías en dic 2026, no existe noviembre 2026. | Supabase (datos de Axcel) | [Seguro] | **Abierto**: lo revisa Axcel, no es código |
 | M12 | Nombres repetidos: «Presupuesto» es flujo, pestaña, vista y página; tres resúmenes. | Navegación | [Seguro] | **Arreglado** #162 («Mi día», «Límites») |
@@ -162,7 +162,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 |---|---|---|---|---|
 | B1 | Quitar un movimiento, pendiente, línea de presupuesto o meta no pregunta; Deshacer se pierde al recargar o al bajar algo de la nube. | Hoy, Pendientes, Presupuesto, Metas | [Seguro] | **Parcial**: Deshacer ya sobrevive a recargar (24 dic) |
 | B2 | Cuando un aparato nuevo tiene datos propios, la sincronización se detiene y la elección solo está en Más. | Más | [Seguro] | **Arreglado**: aviso en todas las pantallas |
-| B3 | En Pendientes, sin categorías del tipo el selector sale vacío y sin enlace para crear una. | Presupuesto › Pendientes | [Probable] | **Abierto** |
+| B3 | En Pendientes, sin categorías del tipo el selector sale vacío y sin enlace para crear una. | Presupuesto › Pendientes | [Probable] | **Arreglado** (24 dic): aviso y «Crear categoría →» |
 | B4 | Textos viejos que dicen «Plan» («Ve a Plan», «Abrir Plan», «Plan → Pendientes»). | `GastoRapido.jsx:308`, `Rutina.jsx:34,72` | [Seguro] | **Arreglado** (24 dic) |
 | B5 | «Tus datos» repartidos en Guía, Más y Ajustes. | Guía | [Seguro] | **Abierto** en parte: #169 puso un atajo «Tus datos» en Más; falta juntarlos en Ajustes (E) |
 | B6 | Rutas que no dicen lo que abren (`/detalle`, `/equity`, `/herramientas`…). | Rutas | [Seguro] | **Abierto**: no elegido (H) |
@@ -175,7 +175,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 | B13 | Montos con un decimal («$21,235.5»). | Pasivos, Patrimonio | [Seguro] | **Arreglado** #170 |
 | B14 | La línea `test` de `package.json` encadenaba 71 comandos con `&&` y cada PR chocaba ahí. | `package.json` | [Seguro] | **Arreglado** #174 (`server/run-verify.js`) |
 | B15 | La tasa de ahorro, la tasa de deuda y la tendencia y proyección del año no tienen ninguna prueba. | `server/finance.js` (anual) | [Seguro] | **Arreglado**: `verify-proyeccion-anual.js`; promedios, tendencia y estimación usan solo meses cerrados |
-| B16 | Pruebas de RLS: nadie prueba un insert o update directo a `panel_state` con el usuario de otro; `verify_state_integrity.sql` y `verify_transaction_fields.sql` no corren en CI. Las reglas en sí están bien. | `supabase/` | [Seguro] | **Abierto** |
+| B16 | Pruebas de RLS: nadie prueba un insert o update directo a `panel_state` con el usuario de otro; `verify_state_integrity.sql` y `verify_transaction_fields.sql` no corren en CI. Las reglas en sí están bien. | `supabase/` | [Seguro] | **Arreglado** (24 dic): escritura directa cruzada probada; las 2 pruebas y `verify_ritmo.sql` corren en `backend` |
 | B17 | El acomodo de pantallas, el menú y los widgets de Hoy se guardan solo en cada aparato: el teléfono y la computadora se ven distinto. | `localStorage` | [Seguro] | **Abierto** (puede ser a propósito) |
 | B18 | Faltan documentos base: hay README, CLAUDE.md y AGENTS.md (#208); no hay PRD, ARCHITECTURE, DATABASE, TESTING, SECURITY ni CHANGELOG propios. | Repo | [Seguro] | **Abierto** (este PR agrega AUDITORIA y TECH_DEBT) |
 
