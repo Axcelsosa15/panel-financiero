@@ -26,6 +26,8 @@ import {
   costoEvaluaciones,
   cuotasEnLibro,
   deudaAtrasada,
+  etapaActual,
+  rachaFlujo,
   liquidez14,
   normaliza,
   pagosFondeo,
@@ -91,7 +93,7 @@ assert.equal(seguro(() => "texto", {}), null);
 assert.equal(normaliza(null), null);
 assert.equal(normaliza({ id: "x", label: "", status: "algo" }), null, "sin nombre no se pinta");
 const raro = normaliza({ id: "x", label: "X", status: "Y", level: "rojo", value: 5, href: "#/deudas", links: [{ label: "Mal", href: "#/nada" }, null] });
-assert.equal(raro.level, "ok", "nivel desconocido pasa a ok");
+assert.equal(raro.level, "neutral", "un nivel desconocido no es éxito");
 assert.equal(raro.value, "—", "un valor que no es texto no se pinta");
 assert.equal(raro.href, "#/plan/pasivos", "los enlaces del panel completo pasan al marco");
 assert.deepEqual(raro.links, [], "un enlace a una pestaña que no existe se quita");
@@ -107,7 +109,15 @@ assert.deepEqual(senalesHoy(real).map((s) => s.id), ["plan", "payday", "atraso",
 assert.deepEqual(senalesMetas(real).map((s) => s.id), ["avalanche", "buffer", "racha", "fondeo"]);
 assert.equal(senalesHoy(real).find((s) => s.id === "plan").label, "Ritmo del presupuesto", "en el marco se llama como en el mapa");
 assert.equal(senalesHoy(real).find((s) => s.id === "plan").href, "#/plan/presupuesto", "y lleva a la pestaña nueva");
-ok("estado inicial real: Hoy, Resumen de metas, Cheque y Presupuesto reciben sus señales");
+assert.equal(rachaFlujo(real).level,"neutral","sin historial no es éxito");
+assert.equal(pagosFondeo(real).level,"neutral","sin pagos registrados no es éxito");
+assert.equal(deudaAtrasada(real).level,"caution","sin inventario no se certifica estar al día");
+assert.equal(etapaActual(real).level,"neutral","etapa orientativa no es éxito");
+assert.equal(deudaAtrasada({...real,debts:{rows:[{currentBalance:0,overdue:false}]}}).level,"ok","saldo cero explícito es distinto al desconocido");
+const payoutUnknown = pagosFondeo({...real,propFirms:{rows:[{status:"pagada",payoutAmount:null}]}});
+assert.equal(payoutUnknown.level,"caution");
+assert.equal(payoutUnknown.value,"—");
+ok("estado inicial real: Hoy, Resumen de metas, Cheque y Presupuesto reciben señales sin confundir ausencia de datos con éxito");
 
 // --- 3. Deuda atrasada y vence esta semana, con números conocidos -----------------
 
@@ -133,6 +143,8 @@ const conDeudas = {
     ],
   },
 };
+// El fixture sustituye tanto la lista como el horizonte canónico calculado.
+conDeudas.upcoming.horizonRows = conDeudas.upcoming.rows;
 const atraso = deudaAtrasada(conDeudas);
 assert.equal(atraso.count, 2, "solo las deudas marcadas como atrasadas");
 assert.equal(atraso.total, 70, "una deuda sin monto atrasado no suma 0 ni NaN");
@@ -216,6 +228,32 @@ assert.equal(liquidez14({ ...cuentas, accounts: { rows: [] } }), null, "sin cuen
 formaValida(senalesCheque(cuentas), "senalesCheque(cuentas)");
 assert.deepEqual(senalesCheque(cuentas).map((s) => s.id), ["payday", "liquidez"]);
 ok(`liquidez de 14 días: lo más bajo ${linea.minimum}, el mismo número que el Mapa financiero`);
+const cleanLiquidity = {
+  today: TODAY, accounts: { rows: [{ id: 1, name: "Checking", kind: "banco", balance: 100, openingBalance:100 }], withoutAccount: 0 },
+  ledger: [], transfers: [], plans: { pending: [] },
+  upcoming: { count7: 0, sum7: 0, rows: [], windowDays:30 },
+  debts:{rows:[]},budget:{fijo:{lines:[]}}
+};
+assert.equal(liquidez14(cleanLiquidity).level,"ok");
+assert.equal(liquidez14(cleanLiquidity).minimum,100);
+assert.equal(venceSemana({...cleanLiquidity,upcoming:{count7:1,sum7:0,rows:[{days:3,remaining:null}]}}).level,"caution");
+assert.equal(venceSemana({...cleanLiquidity,upcoming:{count7:1,sum7:0,rows:[{days:3,remaining:null}]}}).value,"—");
+assert.equal(liquidez14({...cleanLiquidity,accounts:{rows:[...cleanLiquidity.accounts.rows,{id:2,name:"Investment",kind:"inversion",balance:0,openingBalance:null}]}}).level,"caution");
+const upcomingExcluded = {...cleanLiquidity,upcoming:{count7:1,sum7:10,rows:[{date:"2026-12-20",days:2,remaining:10,status:"Pendiente"}]}};
+assert.equal(liquidez14(upcomingExcluded).level,"caution","vencimientos excluidos por Mapa no deben tranquilizar");
+assert.equal(liquidez14(upcomingExcluded).minimum,100,"cálculo no cambia");
+const narrowWindow={...cleanLiquidity,upcoming:{count7:1,sum7:10,windowDays:3,rows:[],horizonRows:[{date:"2026-12-20",days:5,remaining:10,status:"Pendiente"}]}};
+assert.equal(venceSemana(narrowWindow).count,1);
+assert.equal(liquidez14(narrowWindow).level,"caution","exclusiones no dependen del filtro de Próximos");
+const missingAccount = {...cleanLiquidity,plans:{pending:[{id:2,name:"Gasto",dueDate:"2026-12-20",section:"fijo",accountId:null,amount:15}]}};
+assert.equal(liquidez14(missingAccount).level,"caution");
+assert.match(liquidez14(missingAccount).status,/Proyección parcial/);
+assert.equal(liquidez14(cleanLiquidity,{floor:101}).level,"caution");
+assert.match(liquidez14(cleanLiquidity,{floor:101}).status,/mínimo protegido/);
+assert.equal(senalesCheque(cleanLiquidity,{incomplete:true}).every(signal=>signal.level==="caution"),true);
+assert.equal(liquidez14(cuentas,{incomplete:true}).level,"warn","el aviso real prevalece");
+ok("liquidez: proyección parcial, saldo protegido, escenarios en vivo y descuadre mantienen semántica sin cambiar cálculo");
+
 
 // --- 6. Estados vacíos o con basura ---------------------------------------------------
 
@@ -252,9 +290,10 @@ ok("Anotar, el botón + y Varios gastos avisan del doble conteo antes de guardar
 
 // --- 8. Las pestañas pintan las señales y ninguna llama a la API -------------------
 
-for (const [path, fn] of [["simple/ResumenMetas.jsx", "senalesMetas"], ["simple/Cheque.jsx", "senalesCheque"], ["simple/Organizar.jsx", "senalesPresupuesto"]]) {
+for (const [path, fn] of [["simple/ResumenMetas.jsx", "senalesMetas"], ["simple/Organizar.jsx", "senalesPresupuesto"]]) {
   assert.match(fuente(path), new RegExp(`<Senales[^>]*signals=\\{${fn}\\(state\\)\\}`), `${path} pinta ${fn}`);
 }
+assert.match(fuente("simple/Cheque.jsx"), /<Senales[^>]*signals=\{senalesCheque\(state, \{ incomplete: incomplete \|\| Boolean\(plan.error\), floor: input.floor \}\)\}/,"Cheque transmite calidad y mínimo actuales");
 // Hoy pinta senalesHoy sin el eco del héroe (senalesSinEco, ver hoyResumen.js).
 assert.match(fuente("simple/Hoy.jsx"), /senalesSinEco\(senalesHoy\(state\), heroVisible\)/, "Hoy pinta senalesHoy sin eco");
 assert.match(fuente("simple/Hoy.jsx"), /<Senales[^>]*signals=\{senales\}/, "Hoy pinta sus señales");

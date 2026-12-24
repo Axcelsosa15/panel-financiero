@@ -21,17 +21,17 @@ for(const mode of [{daily:"actual",full:"actual",embedded:false},{daily:"v3",ful
  if(mode.embedded){
    await p.locator(".s-budget-full").waitFor();
    await p.getByRole("navigation",{name:"Semanas del presupuesto"}).getByRole("link",{name:/Semana 1/}).click();
-   await p.waitForFunction(expected=>location.hash===expected,"#"+path+"/1");
+   await p.waitForURL(url=>url.hash==="#"+path+"/1",{timeout:10000});
    assert.equal(await p.locator(".simple").count(),1,"remains in daily frame");
    assert.equal(await p.locator("#s-budget-variable").count(),1);
    assert.ok(await p.locator('input[list="s-budget-variable"]').first().evaluate(e=>e.list?.tagName==="DATALIST"));
  } else {
    await p.locator(".presupuesto-tower").waitFor();
    await p.getByRole("button",{name:/Semana 1/}).first().click();
-   await p.waitForFunction(expected=>location.hash===expected,"#"+path+"/1");
+   await p.waitForURL(url=>url.hash==="#"+path+"/1",{timeout:10000});
    const worst=p.locator(".ops-cell").filter({hasText:"Lo que más se pasó"}).getByRole("link");
    await worst.waitFor();assert.equal(await worst.getAttribute("href"),"#"+path+"/1#budget-variable");
-   await worst.click();await p.waitForFunction(expected=>location.hash===expected,"#"+path+"/1#budget-variable");
+   await worst.click();await p.waitForURL(url=>url.hash==="#"+path+"/1#budget-variable",{timeout:10000});
    assert.equal(await p.locator(".presupuesto-tower").count(),1,"retains budget page after anchor");
    assert.equal(await p.locator("#budget-variable").count(),1);
    assert.equal(await p.locator("#budget-options-variable").count(),1);

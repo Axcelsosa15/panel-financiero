@@ -1,4 +1,5 @@
-import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
+import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts,normalizePlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
+import {remapReconciliationReviews,normalizeReviewEvents} from "../../server/reconciliationReviews.js";
 import { sinPatrimonioMensual, unirPatrimonioMensual } from "../patrimonioMensual.js";
 /**
  * Unión de tres vías del hogar: la base (lo último que ambos lados vieron en la
@@ -172,6 +173,9 @@ function unirHogares(base, local, remote, choques) {
     if (!moves.size) continue;
     incoming = { ...incoming, [key]: rows.map((row) => moves.has(String(row.id)) ? { ...row, id: moves.get(String(row.id)) } : row) };
     if(key==="txns"&&incoming.settings?.planConfirmationConflicts)incoming={...incoming,settings:{...incoming.settings,planConfirmationConflicts:remapPlanConfirmationConflicts(incoming.settings.planConfirmationConflicts,moves)}};
+    if (["txns","months","accounts"].includes(key) && incoming.settings?.reconciliationReviews) {
+      incoming={...incoming,settings:{...incoming.settings,reconciliationReviews:remapReconciliationReviews(incoming.settings.reconciliationReviews,{[key]:moves})}};
+    }
     for (const collection of collections) {
       if (!Array.isArray(incoming[collection])) continue;
       incoming[collection] = incoming[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
@@ -321,6 +325,7 @@ export function dedupeMonths(model) {
     if (!value.some((item) => isPlainObject(item) && moved.has(item.monthId))) continue;
     next[key] = value.map((item) => (isPlainObject(item) && moved.has(item.monthId) ? { ...item, monthId: moved.get(item.monthId) } : item));
   }
+  if(next.settings?.reconciliationReviews)next.settings={...next.settings,reconciliationReviews:remapReconciliationReviews(next.settings.reconciliationReviews,{months:moved})};
   return next;
 }
 
@@ -341,10 +346,23 @@ export function dedupeBankRows(base, model) {
   for (const row of [...rows].sort((a, b) => weight(a) - weight(b))) if (!keep.has(keyOf(row))) keep.set(keyOf(row), row);
   const moved = new Map();
   const groups = new Set();
+  // An explicit reconciliation decision is evidence tied to the original
+  // records, not merely the bank ref. Do not discard a reviewed row or its
+  // transfer partner to dedupe a file; retain it for explicit reconciliation.
+  // A confirmed plan linked to an unbanked transfer leg has no equivalent ref
+  // to remap to, so preserve that group as well.
+  const reviewedIds = new Set([
+    ...Object.values(normalizeReviewEvents(model.settings?.reconciliationReviews)).flatMap(e=>e.ids||[]),
+    ...Object.values(normalizePlanConfirmationConflicts(model.settings?.planConfirmationConflicts)).flatMap(e=>e.ids),
+  ]);
+  const paidIds = new Set((model.plans||[]).map(plan=>plan?.paidTxnId).filter(id=>id!=null));
+  const protectedGroups = new Set(model.txns.filter(row=>row?.transferGroupId!=null &&
+    (reviewedIds.has(row.id)||(!row.bank?.ref&&paidIds.has(row.id)))).map(row=>row.transferGroupId));
   for (const row of rows) {
     const kept = keep.get(keyOf(row));
-    if (kept === row) continue;
+    if (kept === row || reviewedIds.has(row.id)) continue;
     const group = row.transferGroupId;
+    if (protectedGroups.has(group)) continue;
     if (group != null) {
       if (kept.transferGroupId === group || rows.some((leg) => leg.transferGroupId === group && keep.get(keyOf(leg)) === leg)) continue;
       groups.add(group);

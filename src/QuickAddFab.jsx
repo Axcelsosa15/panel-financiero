@@ -10,6 +10,7 @@ import { ensurePlanMonths, monthForDate } from "./simple/GastoRapido";
 import { useDraftGuard } from "./draftGuard.js";
 import { api } from "./api";
 import BotonAccion from "./BotonAccion.jsx";
+import {leerMonto} from "../server/fieldParsers.js";
 import { asDate, weekOf } from "../server/finance.js";
 import { confirmLedgerName } from "./ledgerConfirm.js";
 import { SECTIONS, sectionOptions } from "./ledgerSections";
@@ -86,10 +87,14 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
   const creable = !month?.id && Boolean(date) && mesCreable(today, date);
   const canSubmit = Boolean((month?.id || creable) && today && sameMonth);
 
+  const parsedAmount=leerMonto(amount);
+  const amountIssue=parsedAmount.error;
+
   async function submit(event) {
     event.preventDefault();
     if (!canSubmit || saving || savingRef.current) return;
-    if (payment && (!(Number(amount) > 0) || !name.trim())) {
+    if (amountIssue) { amountRef.current?.focus(); return; }
+    if (payment && (!(parsedAmount.value > 0) || !name.trim())) {
       window.alert("Indica un concepto y un importe positivo.");
       return;
     }
@@ -128,7 +133,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
           week,
           section: sectionId,
           name: next || null,
-          amount: amount === "" ? null : amount,
+          amount: parsedAmount.value,
           date,
           ...accountBody(account),
           time: time || null, notes: notes.trim() || null, method: method.trim() || null,
@@ -230,24 +235,26 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
                     ref={amountRef}
                     className="edit"
                     aria-label="Monto"
+                    aria-invalid={Boolean(amountIssue)||undefined}
+                    aria-describedby={amountIssue?"fab-amount-error":undefined}
                     placeholder="Monto"
                     inputMode="decimal"
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
-                  /></label>
+                  />{amountIssue?<small id="fab-amount-error" className="hint cta-warn" role="status">{amountIssue}</small>:null}</label>
                   <TxnAccountField accounts={accounts} value={account} onChange={value=>{setChanged(true);setAccount(value);}} disabled={saving} />
                   <label>Hora <input type="time" step="1" className="edit" value={time} onChange={(e) => setTime(e.target.value)} /></label>
                   <label className={powerhouse?"pat-form-field":"pat-label-legacy"}><span>Notas (opcional)</span><input className="edit" aria-label="Notas" placeholder="Notas (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
                   <label className={powerhouse?"pat-form-field":"pat-label-legacy"}><span>Método de pago (opcional)</span><input className="edit" aria-label="Método de pago" placeholder="Método (opcional)" value={method} onChange={(e) => setMethod(e.target.value)} /></label>
                   {payment && (
                     <div style={{ flexBasis: "100%" }} aria-live="polite">
-                      {Number(amount) > 0 && (
+                      {!amountIssue && parsedAmount.value > 0 && (
                         <strong>
-                          {Number(amount) > payment.remaining
+                          {parsedAmount.value > payment.remaining
                             ? "Excede esta cuota por " +
-                              money(Number(amount) - payment.remaining)
+                              money(parsedAmount.value - payment.remaining)
                             : "Saldo de la cuota al guardar · " +
-                              money(payment.remaining - Number(amount))}
+                              money(payment.remaining - parsedAmount.value)}
                         </strong>
                       )}
                       {!["banco", "efectivo"].includes(

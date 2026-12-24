@@ -278,6 +278,17 @@ await check("respeta los duplicados que ya se excluyeron", async () => {
   assert.equal(revisar(luz, cheques, state)[0].motivo, "ya importado");
 });
 
+await check("detecta repetidos de cada huella sin confundir compras distintas", () => {
+  const t=(id,ref,accountId=cheques)=>({id,accountId,date:"2026-12-24",section:"variable",name:"Compra QA",amount:9.99,...(ref?{bank:{ref,text:"Compra"}}:{})});
+  const ids=rows=>findDuplicates(rows).map(pair=>pair.map(row=>row.id));
+  assert.deepEqual(ids([t(1,"a"),t(2,"b"),t(3,"b")]),[[2,3]]);
+  assert.deepEqual(ids([t(1,"a"),t(2,"b"),t(3,"a"),t(4,"b")]),[[1,3],[2,4]]);
+  assert.deepEqual(ids([t(1,"a"),t(2,"b")]),[]);
+  assert.deepEqual(ids([t(1,"a"),t(2,null),t(3,"b")]),[[1,2],[2,3]]);
+  assert.deepEqual(ids([t(1,null),t(2,"a"),t(3,"b")]),[[1,2],[1,3]]);
+  assert.deepEqual(ids([t(1,"a"),t(2,"a",ahorros)]),[]);
+});
+
 // --- dos aparatos -----------------------------------------------------------
 await check("importar lo mismo en dos aparatos sin sincronizar no duplica", async () => {
   const base = JSON.parse(inicio);
@@ -308,5 +319,26 @@ await check("al quitar repetidos no se pierde la otra mitad de una transferencia
   assert.deepEqual(quedan([vieja], [vieja, t(1, 1, "r1", g), t(2, 2, "r2", g)]).txns.length, 3, "r1 no está en otro sitio: quedan todos");
   assert.deepEqual(quedan([vieja], [vieja, t(1, 1, null, g), t(2, 2, "r2", g)]).txns.map((x) => x.id), [3]);
   assert.equal(quedan([], [t(1, 1, "r1"), t(2, 2, "r1")]).txns.length, 2, "otra cuenta no es repetido");
+});
+
+
+await check("dedupe conserva evidencia revisada y vínculos de una pata sin huella", async () => {
+  const {pairKey}=await import("./reconciliationReviews.js");
+  const {planConflictKey}=await import("./planConfirmationConflicts.js");
+  const t=(id,accountId,ref,extra={})=>({id,accountId,monthId:1,week:4,name:"Compra QA",date:"2026-12-24",section:"variable",amount:5,transferGroupId:null,bank:ref?{ref,text:""}:undefined,...extra});
+  const original=t(1,1,"a"),copy=t(2,1,"a"),different=t(3,1,null);
+  const event={action:"distinct",ids:[2,3],key:pairKey(copy,different),at:"2026-12-24T12:00:00Z"};
+  const settings={reconciliationReviews:{"00000000-0000-4000-8000-000000000001":event}};
+  const reviewed=dedupeBankRows({txns:[original]},{txns:[original,copy,different],settings});
+  assert.deepEqual(reviewed.txns.map(t=>t.id),[1,2,3]);
+  assert.deepEqual(reviewed.settings,settings);
+  const conflicts={[planConflictKey(8,[2,3])]:{planId:8,ids:[2,3]}};
+  const conflict=dedupeBankRows({txns:[original]},{txns:[original,copy,different],settings:{planConfirmationConflicts:conflicts}});
+  assert.deepEqual(conflict.txns.map(t=>t.id),[1,2,3]);
+  const g1=t(4,2,null,{transferGroupId:7}),g2=t(5,1,"a",{transferGroupId:7});
+  const paid=dedupeBankRows({txns:[original]},{txns:[original,g1,g2],plans:[{id:9,paidTxnId:4}]});
+  assert.deepEqual(paid.txns.map(t=>t.id),[1,4,5]);assert.equal(paid.plans[0].paidTxnId,4);
+  const direct=dedupeBankRows({txns:[original]},{txns:[original,copy],plans:[{id:9,paidTxnId:2}]});
+  assert.deepEqual(direct.txns.map(t=>t.id),[1]);assert.equal(direct.plans[0].paidTxnId,1);
 });
 console.log(`ok  importar del banco: ${n} comprobaciones`);

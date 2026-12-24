@@ -78,3 +78,48 @@
     margin-block: 6px 0;
   }
 }
+
+/* El escenario es una sola zona de edición, no otra pantalla ni otro plan. */
+.simulador-tower .sim-draft {
+  padding: 12px;
+  scroll-margin-top: max(88px, calc(var(--shell-offset, 72px) + 12px));
+  margin-bottom: var(--section-gap, 16px);
+  border: 1px solid var(--border, #cfd8d3);
+  border-radius: 12px;
+}
+.simulador-tower .sim-draft-title,
+.simulador-tower .sim-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.simulador-tower .sim-draft-title h2,
+.simulador-tower .sim-draft-plan h3 { margin: 0; font-size: 1rem; }
+.simulador-tower .sim-draft-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 10px;
+}
+.simulador-tower .sim-draft-plan {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border, #cfd8d3);
+  border-radius: 8px;
+}
+.simulador-tower .sim-draft-plan dl { margin: 8px 0 0; display: grid; gap: 6px; }
+.simulador-tower .sim-draft-plan dl > div { display: grid; gap: 2px; min-width: 0; }
+.simulador-tower .sim-draft-plan dt { font-size: 0.8rem; }
+.simulador-tower .sim-draft-plan dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.simulador-tower .sim-draft-actions { justify-content: flex-end; }
+.simulador-tower .sim-draft-actions button,
+.simple .s-legacy .simulador-tower .sim-draft-actions button { min-height: 44px; max-width: 100%; white-space: normal; }
+@media (max-width: 480px) {
+  .simulador-tower .sim-draft { padding: 10px; }
+  .simulador-tower .sim-draft-actions > button { flex: 1 1 140px; }
+  .simulador-tower .sim-draft .herramientas-controls { align-items: stretch; }
+  .simulador-tower .sim-draft .herramientas-field { flex: 1 1 120px; min-width: 0; }
+  .simulador-tower .sim-draft .herramientas-field .edit { width: 100%; min-width: 0; max-width: none; }
+}

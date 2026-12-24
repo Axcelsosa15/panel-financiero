@@ -3917,3 +3917,10 @@ a.traffic-chip:hover { text-decoration: underline; }
 
 /* A rejected inline edit is a draft, never a confirmed accounting value. */
 .edit.is-unsaved{border-color:var(--negative,#aa493e)!important;box-shadow:inset 2px 0 var(--negative,#aa493e)!important}
+
+/* Panorama: el selector explica el mes activo sin truncarlo en teléfonos. */
+@media (max-width: 760px) {
+  .month-row.panorama-month-row { grid-template-columns: minmax(0, 1fr); }
+  .panorama-month-row > strong { min-height: 0; text-align: left; }
+  .panorama-month-row > select { min-width: 0; width: 100%; }
+}

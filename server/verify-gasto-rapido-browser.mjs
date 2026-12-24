@@ -50,10 +50,41 @@ const ultimo = (page) => page.evaluate((k) => {
 
 try {
   for (const daily of ["actual", "v3"]) {
-    for (const [width, height] of [[390, 844], [375, 667], [1280, 900]]) {
+    for (const [width, height] of [[320, 568], [390, 844], [375, 667], [1280, 900]]) {
       const label = `${daily} ${width}px`;
       const { context, page, abrir, hoja, monto, errores } = await open(width, height, daily);
       const movil = width < 700;
+      if (!movil) {
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        const opacity = await hoja.evaluate((node) => {
+          node.style.animation = "none";
+          void node.offsetWidth;
+          node.style.animation = "";
+          node.style.animationDuration = "10s";
+          const a = node.getAnimations().find((item) => item.animationName === "s-hoja-crece");
+          if (!a) throw new Error("Falta animación de entrada");
+          a.pause();
+          a.currentTime = 1;
+          return getComputedStyle(node).opacity;
+        });
+        assert.equal(opacity, "1", `${label}: la hoja entra opaca`);
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await hoja.evaluate((node) => { node.style.animationDuration = ""; });
+      }
+      if (movil) {
+        const checks = await hoja.getByRole("group", { name: "Dirección del movimiento" }).locator("button").evaluateAll((buttons) => buttons.map((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button);
+          return { label: button.textContent.trim(), lines: range.getClientRects().length, overflow: button.scrollWidth > button.clientWidth, height: button.getBoundingClientRect().height };
+          }));
+          assert.deepEqual(checks.map((item) => item.label), ["Salida", "Entrada", "Deuda", "Ahorro"], `${label}: cuatro direcciones`);
+          assert.equal(await hoja.getByRole("group", { name: "Dirección del movimiento" }).evaluate((node) => Array.from(node.childNodes).filter((child) => child.nodeType === 3).map((child) => child.textContent.trim()).join("")), "", label + ": sin texto suelto");
+          for (const item of checks) {
+          assert.equal(item.lines, 1, `${label}: ${item.label} en una línea`);
+          assert.ok(!item.overflow && item.height >= 44, `${label}: ${item.label} legible y táctil`);
+          }
+          assert.ok(await hoja.locator(".s-keypad button").evaluateAll((buttons) => buttons.length === 12 && buttons.every((button) => { const r = button.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })), `${label}: teclas táctiles`);
+          }
       assert.equal(await monto.getAttribute("inputmode"), movil ? "none" : "decimal", `${label}: un solo teclado`);
       assert.equal(await hoja.locator(".s-keypad").isVisible(), movil, `${label}: teclado propio solo en el teléfono`);
       assert.ok(await monto.evaluate((n) => parseFloat(getComputedStyle(n).fontSize)) >= 40, `${label}: el monto se ve grande`);
@@ -87,6 +118,49 @@ try {
         });
         assert.equal(escondido, "", `${label}: con Tab, nada queda detrás de Guardar`);
       }
+
+      // Los campos condicionales también se alcanzan en ambos sentidos de Tab,
+      // incluso en el teléfono más bajo con el botón sticky.
+      if (width === 320) {
+        const cuenta = hoja.getByRole("combobox", { name: "Cuenta", exact: true });
+        await cuenta.selectOption("new");
+        const detalles = hoja.getByRole("button", { name: /Añadir detalles/ });
+        await detalles.click();
+        await monto.focus();
+        const seen = new Set();
+        for (const key of ["Tab", "Shift+Tab"]) {
+          for (let i = 0; i < 44; i += 1) {
+            await page.keyboard.press(key);
+            const focus = await hoja.evaluate((node) => {
+              const active = document.activeElement;
+              const r = active.getBoundingClientRect();
+              const sheet = node.getBoundingClientRect();
+              const primary = node.querySelector(".s-primary");
+              const save = primary.getBoundingClientRect();
+              const hidden = active !== primary && r.bottom > save.top + 1 && r.top < save.bottom;
+              const label = active.getAttribute("aria-label") || active.getAttribute("placeholder") || active.textContent.trim() || active.type;
+              return { label, inside: node.contains(active), hidden, visible: r.top >= sheet.top - 1 && r.bottom <= sheet.bottom + 1 };
+            });
+            seen.add(focus.label);
+            assert.ok(focus.inside && focus.visible && !focus.hidden, `${label}: ${key} muestra ${focus.label}`);
+          }
+        }
+        for (const field of ["Ej. Chase Visa", "0.00", "Café, gasolina, farmacia…", "ACH, débito, tarjeta…"]) {
+          assert.ok(seen.has(field), `${label}: Tab alcanza ${field}`);
+        }
+        await cuenta.selectOption("");
+        await detalles.click();
+      }
+
+      // El enlace debe estar antes de Guardar, de modo que su tapa opaca
+      // (::after) no lo cubra incluso si recibe el foco.
+      const varios = hoja.getByRole("link", { name: /Varios gastos/ });
+      await varios.focus();
+      assert.ok(await varios.evaluate((node) => {
+        const guardar = node.closest("form").querySelector(".s-primary");
+        return Boolean(node.compareDocumentPosition(guardar) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+          node.getBoundingClientRect().bottom < guardar.getBoundingClientRect().top;
+      }), `${label}: enlace Presupuesto visible encima de Guardar`);
 
       // Cerrar no pierde nada; el foco vuelve a quien abrió.
       await page.keyboard.press("Escape");

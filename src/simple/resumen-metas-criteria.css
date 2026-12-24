@@ -1,0 +1,33 @@
+/* Criterios informativos; no son controles ni cambian los datos. */
+.s-rm-criteria .s-rm-missing {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.s-rm-criteria .s-rm-missing li {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 5.25rem) minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 6px;
+}
+.s-rm-criteria .s-rm-missing strong,
+.s-rm-criteria .s-rm-missing small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.s-rm-criteria .s-rm-missing strong { color: var(--s-ink); }
+.s-rm-criteria .s-rm-missing small { color: var(--s-muted); font-size: .82rem; }
+.s-rm-criterion-status {
+  width: fit-content;
+  padding: 3px 7px;
+  border-radius: 8px;
+  color: var(--s-muted);
+  background: var(--s-bg);
+  font-size: .75rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.s-rm-criterion-status.is-pending { background: var(--s-warn-bg); color: var(--s-warn); }

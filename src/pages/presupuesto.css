@@ -51,3 +51,13 @@
 .presupuesto-tower .workspace-button {
   min-height: 44px;
 }
+
+/* Las filas ya usan dos columnas cuando el panel es estrecho. El total
+   necesita el mismo tratamiento: como fila de tabla cortaba Diferencia y %. */
+@container pw-panel (max-width:760px) {
+  .presupuesto-tower .budget-lines tfoot { display:block; width:100%; }
+  .presupuesto-tower .budget-lines tfoot tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:12px; border-top:1px solid var(--border); }
+  .presupuesto-tower .budget-lines tfoot th { grid-column:1/-1; padding:0; border:0; text-align:left; }
+  .presupuesto-tower .budget-lines tfoot td { display:block; border:0; padding:0; min-width:0; text-align:left; overflow-wrap:anywhere; white-space:normal; font-variant-numeric:tabular-nums; }
+  .presupuesto-tower .budget-lines tfoot td:empty { display:none; }
+}

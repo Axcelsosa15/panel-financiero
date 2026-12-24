@@ -62,6 +62,28 @@ try {
     assert.equal(await root.getByRole("group", { name: "Agregar panel" }).count(), 0, `${tag}: restaurar pone todos`);
     await root.getByRole("button", { name: "Listo", exact: true }).click();
 
+    // Hiding a panel is a presentation change, but can unmount a real editor.
+    // Dismissing the draft confirmation must leave its value and panel intact.
+    await page.goto(`${base}/presupuesto`);
+    const budget=page.locator('[data-page-layout="presupuesto"]');
+    await budget.locator(".pw-panel").first().waitFor();
+    const draft=budget.getByLabel("Nueva línea de ingreso");
+    await draft.fill("Borrador QA");
+    await budget.getByRole("button",{name:"Personalizar layout"}).click();
+    const income=budget.locator('[data-panel="ingreso"]');
+    const guarded=page.waitForEvent("dialog",{timeout:5000}).then(async dialog=>{
+      const message=dialog.message();await dialog.dismiss();return message;
+    });
+    await income.locator(".pw-hide").click();
+    assert.match(await guarded,/Hay cambios sin guardar/);
+    assert.equal(await draft.inputValue(),"Borrador QA");
+    assert.equal(await income.count(),1);
+    await draft.fill("");
+    await income.locator(".pw-hide").click();
+    assert.equal(await income.count(),0);
+    await budget.getByRole("button",{name:"Restaurar layout"}).click();
+    assert.equal(await income.count(),1);
+
     assert.deepEqual(errors, [], `${tag}: errores de la página`);
     await context.close();
     console.log(`ok  quitar y agregar paneles (${tag})`);

@@ -287,6 +287,13 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
   const byId = opts.accountsById;
   const applied = new Set();
   const skippedNoAccount = [];
+  // Keep source order for stable ties; skip unrelated bills before testing
+  // dates/amounts. Same-name matching retains the original exclusive semantics.
+  const billsByName = new Map();
+  for (const bill of bills) {
+    if (!billsByName.has(bill.name)) billsByName.set(bill.name, []);
+    billsByName.get(bill.name).push(bill);
+  }
   const candidates = (txns || [])
     .filter((t) => {
       if (!t || t.id == null || !t.name || !t.date || isBlank(t.amount) || isTransfer(t)) return false;
@@ -300,8 +307,7 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
     const paymentKey = t.cycle ? `${t.id}|${t.cycle}` : t.id;
     if (applied.has(paymentKey)) continue;
     const amount = num(t.amount);
-    const eligible = bills.filter((bill) => {
-      if (bill.name !== t.name) return false;
+    const eligible = (billsByName.get(t.name) || []).filter((bill) => {
       if (typeof opts.acceptPayment === "function" && !opts.acceptPayment(t, bill)) return false;
       if (bill.week != null && t.week != null && Number(t.week) !== Number(bill.week)) return false;
       if ((t.cycle || String(t.date).slice(0, 7)) !== String(bill.date).slice(0, 7)) return false;
@@ -912,8 +918,15 @@ export function compute(model, todayInput) {
   const planConfirmationConflicts=Object.values(normalizePlanConfirmationConflicts(model.settings.planConfirmationConflicts))
     .filter(e=>e.ids.every(id=>liveById.has(id)))
     .map(e=>{const key=pairKey(...e.ids.map(id=>liveById.get(id)));return {...e,pending:!distinctConfirmations.has(key)||reconciliation.conflictKeys.has(key)};});
-  const txnsByMonth=new Map();
-  for(const txn of txns){if(!txnsByMonth.has(txn.monthId))txnsByMonth.set(txn.monthId,[]);txnsByMonth.get(txn.monthId).push(txn);}
+  const txnsByMonth=new Map(),txnsByName=new Map();
+  for(const txn of txns){
+    if(!txnsByMonth.has(txn.monthId))txnsByMonth.set(txn.monthId,[]);
+    txnsByMonth.get(txn.monthId).push(txn);
+    const name=txn.name||"";
+    if(!txnsByName.has(name))txnsByName.set(name,[]);
+    txnsByName.get(name).push(txn);
+  }
+  const named = name => txnsByName.get(name) || [];
   const totalsByMonth=new Map(months.map(month=>[month.id,monthTotals(txnsByMonth.get(month.id)||[],month.id)]));
   const planTotals = plan.map(month=>({month,...totalsByMonth.get(month.id)}));
   const historyTotals = history.map(month=>({month,...totalsByMonth.get(month.id)}));
@@ -948,13 +961,17 @@ export function compute(model, todayInput) {
     (txn) => monthKeyById.get(txn.monthId) ?? null,
   );
   const paymentTxns = splitEarly(txns, early);
-  const paidEarlyFor = (name, date) => {
-    const cycle = isoDate(date).slice(0, 7);
-    return sumCents(early.filter((item) => item.name === name && item.cycle === cycle), (item) => item.amount);
-  };
+  const earlyByName = new Map();
+  for (const item of early) {
+    if (!earlyByName.has(item.name)) earlyByName.set(item.name, new Map());
+    const cycles = earlyByName.get(item.name);
+    cycles.set(item.cycle, (cycles.get(item.cycle) || 0) + centsOf(item.amount));
+  }
+  const paidEarlyFor = (name, date) =>
+    (earlyByName.get(name)?.get(isoDate(date).slice(0, 7)) || 0) / 100;
 
   const debtRows = model.debts.map((debt, index) => {
-    const paidAllTxns = debt.name ? sumNamed(txns, debt.name, undefined, undefined, debtPaidOpts) : 0;
+    const paidAllTxns = debt.name ? sumNamed(named(debt.name), debt.name, undefined, undefined, debtPaidOpts) : 0;
     const paidManual = debt.name
       ? sumCents(model.manualPayments.filter((payment) => (payment.debtName || "") === debt.name), (payment) => payment.amount)
       : 0;
@@ -962,11 +979,11 @@ export function compute(model, todayInput) {
     const paidViaMes = debt.name ? paidAllTxns : 0;
     const paidViaManual = debt.name ? paidManual : 0;
     const doubleCountRisk = Boolean(debt.name) && paidViaMes > 0 && paidViaManual > 0;
-    const paymentThisMonth = debt.name && active ? sumNamed(txns, debt.name, active.id, undefined, debtPaidOpts) : debt.name ? 0 : null;
+    const paymentThisMonth = debt.name && active ? sumNamed(named(debt.name), debt.name, active.id, undefined, debtPaidOpts) : debt.name ? 0 : null;
     const due = debt.name ? nextDue(today, debt.dueDay) : null;
     const dueMonth = due ? months.find((month) => month.year === due.getFullYear() && month.month === due.getMonth() + 1) : null;
     // Placeholder — exclusive same-name allocation runs below.
-    const paidInDueMonth = debt.name && due ? (dueMonth ? sumNamed(txns, debt.name, dueMonth.id, undefined, debtPaidOpts) : 0) : null;
+    const paidInDueMonth = debt.name && due ? (dueMonth ? sumNamed(named(debt.name), debt.name, dueMonth.id, undefined, debtPaidOpts) : 0) : null;
     const status = debt.name ? paymentStatus(debt.currentBalance, debt.minPayment, paidInDueMonth, Boolean(due)) : "";
     const monthlyInterest = isBlank(debt.currentBalance) ? null : Number(debt.currentBalance) * num(debt.apr) / 12;
     const monthsToPayoff = monthsIfConstantPayment(debt.currentBalance, debt.apr, paymentThisMonth);
@@ -980,7 +997,7 @@ export function compute(model, todayInput) {
       ? months.find((month) => month.year === cycle.getFullYear() && month.month === cycle.getMonth() + 1)
       : null;
     const paidInCycle = debt.name && cycle
-      ? (centsOf(cycleMonth ? sumNamed(txns, debt.name, cycleMonth.id, undefined, debtPaidOpts) : 0) + centsOf(paidEarlyFor(debt.name, cycle))) / 100
+      ? (centsOf(cycleMonth ? sumNamed(named(debt.name), debt.name, cycleMonth.id, undefined, debtPaidOpts) : 0) + centsOf(paidEarlyFor(debt.name, cycle))) / 100
       : 0;
     const overdueInfo = debt.name
       ? debtOverdue({
@@ -1067,6 +1084,7 @@ export function compute(model, todayInput) {
   const overdueMonthsMax = overdueRows.reduce((worst, debt) => Math.max(worst, num(debt.monthsOverdue)), 0);
 
   const activeId = active?.id;
+
   const expenseBudgetGroups = ["fijo", "variable", "ahorro", "deuda"];
   const { spentByLine, budgetUnplanned } = assignToBudget(model.budgetLines, txnsByMonth.get(activeId) || [], expenseBudgetGroups);
   const budgetGroups = ["ingreso", ...expenseBudgetGroups];
@@ -1126,60 +1144,67 @@ export function compute(model, todayInput) {
   });
 
   const windowDays = Number(model.settings.windowDays || 30);
-  const bills = [];
-  function schedule(item, source, order, amount) {
-    if (!item.name || (!item.nextDue && !item.plan)) return;
-    for (let i = 0; i <= (item.plan ? 13 : 0); i++) {
-      const month = isoDate(new Date(today.getFullYear(), today.getMonth()+i, 1)).slice(0,7);
-      const parts = partsFor(item.plan, month);
-      const standard = item.nextDue && (!item.plan || item.nextDue.startsWith(month));
-      if (!parts && !standard) continue;
-      const date = parts?.at(-1).date ?? item.nextDue;
-      if (daysBetween(today, asDate(date)) > windowDays && !parts) continue;
-      const cycle=parts ? month : date.slice(0,7);
-      const [cy,cm]=cycle.split("-").map(Number);
-      const contractualDate=item.dueDay ? cycle+"-"+String(Math.min(Number(item.dueDay),new Date(cy,cm,0).getDate())).padStart(2,"0") : null;
-      bills.push({
-        key: source + ":" + item.id + ":" + date, cycle, cycleKey: source+":"+item.id+":"+cycle, contractualDate, id: item.id, source, order,
-        name: item.name, type: source === "deuda" ? "Deuda" : "Gasto fijo",
-        dueDay: item.dueDay ?? null, week: item.week, date, kind: source,
-        amount: isBlank(amount) ? null : Number(amount), parts,
-      });
+  const upcomingForWindow = (days) => {
+    const bills = [];
+    function schedule(item, source, order, amount) {
+      if (!item.name || (!item.nextDue && !item.plan)) return;
+      for (let i = 0; i <= (item.plan ? 13 : 0); i++) {
+        const month = isoDate(new Date(today.getFullYear(), today.getMonth()+i, 1)).slice(0,7);
+        const parts = partsFor(item.plan, month);
+        const standard = item.nextDue && (!item.plan || item.nextDue.startsWith(month));
+        if (!parts && !standard) continue;
+        const date = parts?.at(-1).date ?? item.nextDue;
+        if (daysBetween(today, asDate(date)) > days && !parts) continue;
+        const cycle=parts ? month : date.slice(0,7);
+        const [cy,cm]=cycle.split("-").map(Number);
+        const contractualDate=item.dueDay ? cycle+"-"+String(Math.min(Number(item.dueDay),new Date(cy,cm,0).getDate())).padStart(2,"0") : null;
+        bills.push({
+          key: source + ":" + item.id + ":" + date, cycle, cycleKey: source+":"+item.id+":"+cycle, contractualDate, id: item.id, source, order,
+          name: item.name, type: source === "deuda" ? "Deuda" : "Gasto fijo",
+          dueDay: item.dueDay ?? null, week: item.week, date, kind: source,
+          amount: isBlank(amount) ? null : Number(amount), parts,
+        });
+      }
     }
-  }
-  debtRows.forEach((d,i) => {
-    if (isBlank(d.currentBalance) || Number(d.currentBalance)>0) schedule(d,"deuda",i,d.minPayment);
-  });
-  budget.fijo.lines.forEach((line,i) => {
-    if (!debtNames.has(line.name)) schedule(line,"fijo",1000+i,line.monthlyAmount);
-  });
-  const credits = new Map([
-    ...allocateNamedPayments(bills.filter(b => b.kind === "deuda"), paymentTxns, debtPaidOpts),
-    ...allocateNamedPayments(bills.filter(b => b.kind === "fijo"), paymentTxns),
-  ]);
-  const upcomingRaw = bills.flatMap(({ parts, week, kind, ...bill }) => {
-    const paid = num(credits.get(bill.key));
-    const rows = applyCredit(parts ?? [{date:bill.date,amount:bill.amount}], paid);
-    return rows.map(part => ({
-      ...bill, ...part, week, key: bill.key + ":" + part.index, count: rows.length,
-      days: daysBetween(today, asDate(part.date)),
-      originalDate:part.originalDate??bill.date,
-      origin:part.origin??0,
-      contractualLate:!!bill.contractualDate&&bill.contractualDate<isoDate(today)&&part.remaining>0,
-      remaining: part.amount == null ? null : part.remaining,
-      status: paymentStatus(null,part.amount,parts ? part.paid : paid,true),
-    }));
-  });
-  const upcoming = upcomingRaw
-    .filter(item => item.days <= windowDays && (item.days >= 0 || item.remaining > 0))
-    .sort((a,b) => a.date.localeCompare(b.date) || a.order-b.order);
+    debtRows.forEach((d,i) => {
+      if (isBlank(d.currentBalance) || Number(d.currentBalance)>0) schedule(d,"deuda",i,d.minPayment);
+    });
+    budget.fijo.lines.forEach((line,i) => {
+      if (!debtNames.has(line.name)) schedule(line,"fijo",1000+i,line.monthlyAmount);
+    });
+    const credits = new Map([
+      ...allocateNamedPayments(bills.filter(b => b.kind === "deuda"), paymentTxns, debtPaidOpts),
+      ...allocateNamedPayments(bills.filter(b => b.kind === "fijo"), paymentTxns),
+    ]);
+    const upcomingRaw = bills.flatMap(({ parts, week, kind, ...bill }) => {
+      const paid = num(credits.get(bill.key));
+      const rows = applyCredit(parts ?? [{date:bill.date,amount:bill.amount}], paid);
+      return rows.map(part => ({
+        ...bill, ...part, week, key: bill.key + ":" + part.index, count: rows.length,
+        days: daysBetween(today, asDate(part.date)),
+        originalDate:part.originalDate??bill.date,
+        origin:part.origin??0,
+        contractualLate:!!bill.contractualDate&&bill.contractualDate<isoDate(today)&&part.remaining>0,
+        remaining: part.amount == null ? null : part.remaining,
+        status: paymentStatus(null,part.amount,parts ? part.paid : paid,true),
+      }));
+    });
+    return upcomingRaw
+      .filter(item => item.days <= days && (item.days >= 0 || item.remaining > 0))
+      .sort((a,b) => a.date.localeCompare(b.date) || a.order-b.order);
+  };
+  const upcoming = upcomingForWindow(windowDays);
+  // The list window is a display preference, not the scope of fixed-horizon
+  // alerts. Preserve the original default 30-day credit allocation independently
+  // from the visible list, including the 7- and 15-day metrics.
+  const horizonRows = (windowDays === 30 ? upcoming : upcomingForWindow(30)).filter(item => item.days <= 15);
   function sumUpcoming(maxDays) {
-    return upcoming
+    return horizonRows
       .filter((item) => item.days <= maxDays && item.status !== "Pagado ✓" && !isBlank(item.amount))
       .reduce((sum, item) => sum + Math.round(item.remaining*100), 0)/100;
   }
   function countUpcoming(maxDays) {
-    return upcoming.filter((item) => item.days <= maxDays && item.status !== "Pagado ✓").length;
+    return horizonRows.filter((item) => item.days <= maxDays && item.status !== "Pagado ✓").length;
   }
 
   const start = new Date(today.getFullYear(), today.getMonth() + 1, 1);
@@ -1254,20 +1279,26 @@ export function compute(model, todayInput) {
   const incomplete = debtRows.filter((debt) => debt.incomplete);
   const noIncome = income === 0 ? 1 : 0;
   const overIncome = activeTotals.fijo + activeTotals.variable + activeTotals.deuda > income ? 1 : 0;
-  const firstUpcoming = upcoming.find(row => row.status !== "Pagado ✓");
+  const horizonDetail = (days) => {
+    const pending = horizonRows.filter(row => row.days <= days && row.status !== "Pagado ✓");
+    if (!pending.length) return `Sin pagos pendientes registrados en ${days} días`;
+    const unknown = pending.filter(row => isBlank(row.amount)).length;
+    const amount = unknown === pending.length
+      ? "Importes por confirmar"
+      : `Total registrado ${moneyPlain(sumUpcoming(days))}${unknown ? " · importes por confirmar" : ""}`;
+    return `${amount} — el más próximo: ${pending[0].name}`;
+  };
 
   const alerts = [
     {
       title: "Pagos pendientes en los próximos 7 días",
       count: countUpcoming(7),
-      detail: countUpcoming(7) === 0
-        ? "Nada urgente en 7 días"
-        : `Total ${moneyPlain(sumUpcoming(7))} — el más próximo: ${firstUpcoming?.name || ""}`,
+      detail: horizonDetail(7),
     },
     {
       title: "Pagos pendientes en los próximos 15 días",
       count: countUpcoming(15),
-      detail: countUpcoming(15) === 0 ? "Nada pendiente en 15 días" : `Total ${moneyPlain(sumUpcoming(15))} — ver Próximos`,
+      detail: horizonDetail(15),
     },
     {
       title: "Categorías pasadas de presupuesto",
@@ -1455,6 +1486,7 @@ export function compute(model, todayInput) {
     upcoming: {
       windowDays,
       rows: upcoming,
+      horizonRows,
       sum7: sumUpcoming(7),
       sum15: sumUpcoming(15),
       sumAll: upcoming.filter((item) => item.status !== "Pagado ✓" && !isBlank(item.amount)).reduce((sum, item) => sum + Math.round(item.remaining*100), 0)/100,

@@ -78,3 +78,114 @@
   .fm-day-count, .fm-friday { font-size: .7rem; }
   .fm-legend { font-size: .75rem; }
 }
+
+/* R6 Detalles VI — stress QA: keep complete financial figures readable on narrow phones.
+   Scoped presentation only; no changes to amounts, labels, routes or actions. */
+@media (max-width: 760px) {
+  .simple :is(.s-budget-simple,.s-proximos,.s-patrimonio-head) { container-type:inline-size; }
+  .simple :is(.s-budget-simple,.s-proximos) .s-stats-main .s-stat:not(.is-main) strong {
+    font-size:clamp(1rem,5.3cqi,1.15rem); font-variant-numeric:tabular-nums;
+  }
+  .simple .s-patrimonio-head .s-stat.is-neto strong {
+    font-size:clamp(1.5rem,8.5cqi,2.2rem); font-variant-numeric:tabular-nums;
+  }
+  .simple .s-patrimonio-head .s-stat:not(.is-neto) strong {
+    font-size:clamp(.95rem,5.1cqi,1.2rem); font-variant-numeric:tabular-nums;
+  }
+  .simple .s-legacy .cuentas-tower [data-panel="metrics"] .ops-cell:not(:first-child) .ops-value,
+  .wrap.powerhouse-preview.powerhouse-pro.patrimonial .cuentas-tower [data-panel="metrics"] .ops-cell:not(:first-child) .ops-value {
+    font-size:clamp(.94rem,4.5cqi,1.2rem); font-variant-numeric:tabular-nums;
+  }
+
+  /* A long creditor name must never consume the column of its amount. */
+  .simple .s-cheque .pay-line,
+  .tower.paycheck .pay-line {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,max-content);
+    align-items:baseline; gap:8px;
+  }
+  .simple .s-cheque .pay-line > :first-child,
+  .tower.paycheck .pay-line > :first-child { min-width:0; overflow-wrap:anywhere; }
+  .simple .s-cheque .pay-line > :last-child,
+  .tower.paycheck .pay-line > :last-child { min-width:0; text-align:right; white-space:normal; overflow-wrap:anywhere; }
+
+  /* Keep the native disclosure marker; raise verified small controls only. */
+  .simple .s-cheque .s-legacy-inline .pay-box summary,
+  .tower.paycheck .pay-box summary,
+  .simple .s-mes .s-legacy-inline .pay-box summary,
+  .tower.mes-tower .pay-box summary {
+    display:list-item; min-height:44px; box-sizing:border-box;
+  }
+  .simple .s-cheque .s-legacy-inline .pay-box :is(input.edit,select.edit,button),
+  .tower.paycheck .pay-box :is(input.edit,select.edit,button),
+  .tower.paycheck .tower-head > button,
+  .simple .s-mes .s-legacy-inline .pay-box :is(input.edit,select.edit,button),
+  .tower.mes-tower .pay-box :is(input.edit,select.edit,button),
+  .tower.detalle-tower .tw-configure,
+  .simple .s-legacy .detalle-tower .tw-configure,
+  .tower.fm-page button.ghost.fm-small { min-height:44px; }
+}
+
+/* On narrow screens, let the exact amount set each card's intrinsic floor.
+   Keep two equal-width cards when their figures fit; otherwise wrap the
+   whole card, never split a dollar amount. Metadata does not dictate that
+   floor: it wraps inside the allocated card width. Large-text users retain
+   the ordinary wrapping layout rather than forcing an unbreakable amount. */
+@media (max-width: 430px) {
+  @container (min-width: 14rem) {
+    .simple :is(.s-budget-simple,.s-proximos) .s-stats-main,
+    .simple .s-patrimonio-head .s-stats {
+      display:flex; flex-wrap:wrap;
+    }
+    .simple :is(.s-budget-simple,.s-proximos) .s-stats-main .s-stat.is-main,
+    .simple .s-patrimonio-head .s-stats .s-stat.is-neto {
+      flex:0 0 100%; min-width:0;
+    }
+    .simple :is(.s-budget-simple,.s-proximos) .s-stats-main .s-stat:not(.is-main),
+    .simple .s-patrimonio-head .s-stats .s-stat:not(.is-neto) {
+      flex:1 0 calc((100% - 12px) / 2); min-width:max-content; max-width:100%; overflow-wrap:normal;
+    }
+    .simple .s-budget-simple .s-stats-main .s-stat:not(.is-main) > span,
+    .simple .s-proximos .s-stats-main .s-stat:not(.is-main) > :is(span,small),
+    .simple .s-patrimonio-head .s-stats .s-stat:not(.is-neto) > :is(span,small) {
+      width:0; min-width:100%; overflow-wrap:anywhere;
+    }
+    .simple :is(.s-budget-simple,.s-proximos) .s-stats-main .s-stat:not(.is-main) > strong,
+    .simple .s-budget-simple .s-stats-main .s-stat:not(.is-main) > small,
+    .simple .s-patrimonio-head .s-stats .s-stat:not(.is-neto) > strong {
+      white-space:nowrap; overflow-wrap:normal;
+    }
+
+    /* The accounts panel has a 7px gap and its first metric is a full row. */
+    .simple .s-legacy .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact,
+    .wrap.powerhouse-preview.powerhouse-pro.patrimonial .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact {
+      display:flex; flex-wrap:wrap;
+    }
+    .simple .s-legacy .cuentas-tower [data-panel="metrics"] .ops-cell,
+    .wrap.powerhouse-preview.powerhouse-pro.patrimonial .cuentas-tower [data-panel="metrics"] .ops-cell {
+      flex:1 0 calc((100% - 7px) / 2); min-width:max-content; max-width:100%; overflow-wrap:normal;
+    }
+    .simple .s-legacy .cuentas-tower [data-panel="metrics"] .ops-cell:is(:first-child,:last-child:nth-child(even)),
+    .wrap.powerhouse-preview.powerhouse-pro.patrimonial .cuentas-tower [data-panel="metrics"] .ops-cell:is(:first-child,:last-child:nth-child(even)) {
+      flex:0 0 100%; min-width:0;
+    }
+    .simple .s-legacy .cuentas-tower [data-panel="metrics"] .ops-cell > :is(.ops-label,.ops-meta),
+    .wrap.powerhouse-preview.powerhouse-pro.patrimonial .cuentas-tower [data-panel="metrics"] .ops-cell > :is(.ops-label,.ops-meta) {
+      width:0; min-width:100%; overflow-wrap:anywhere;
+    }
+    .simple .s-legacy .cuentas-tower [data-panel="metrics"] .ops-cell:not(:first-child) .ops-value,
+    .wrap.powerhouse-preview.powerhouse-pro.patrimonial .cuentas-tower [data-panel="metrics"] .ops-cell:not(:first-child) .ops-value {
+      white-space:nowrap; overflow-wrap:normal;
+    }
+  }
+}
+
+/* Classic budget heading and week controls must wrap at enlarged text, not
+   extend the page. Its actual data tables retain their own existing scroll. */
+@media(max-width:760px) {
+  .presupuesto-tower .tower-head > div { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+  .presupuesto-tower .tower-head h1 { overflow-wrap:anywhere; hyphens:auto; }
+  .presupuesto-tower .ledger-week-nav { grid-template-columns:repeat(2,minmax(0,1fr)); min-width:0; }
+  .presupuesto-tower .ledger-week-nav .ledger-week-link {
+    min-width:0; max-width:100%; flex-wrap:wrap; white-space:normal; overflow-wrap:anywhere;
+  }
+}

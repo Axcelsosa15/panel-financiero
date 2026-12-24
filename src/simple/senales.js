@@ -24,6 +24,7 @@ import {
   budgetPace,
   habitSignal,
   paydayPressure,
+  pressureDataIncomplete,
   positiveFlowStreak,
 } from "../panoramaSignals.js";
 import { buildLiquidityTimeline } from "../liquidityTimeline.js";
@@ -31,7 +32,7 @@ import { toSimpleHref } from "./links.js";
 import { simpleRoute } from "./routes.js";
 import { finite, resumenMetas } from "./metasResumen.js";
 
-export const NIVELES = Object.freeze(["ok", "caution", "warn"]);
+export const NIVELES = Object.freeze(["ok", "neutral", "caution", "warn"]);
 
 /** Rutas del marco a las que lleva cada señal nueva. */
 export const SENAL_LINKS = Object.freeze({
@@ -52,7 +53,7 @@ export const SENAL_LINKS = Object.freeze({
  */
 const EN_EL_MARCO = Object.freeze({
   plan: { label: "Ritmo del presupuesto", href: `#${SENAL_LINKS.presupuesto}` },
-  payday: { label: "Presión antes del cobro", href: `#${SENAL_LINKS.cheque}` },
+  payday: { label: "Pagos registrados · 7 días", href: `#${SENAL_LINKS.cheque}` },
   avalanche: { label: "Avance en la deuda", href: `#${SENAL_LINKS.pasivos}` },
   buffer: { label: "Colchón" },
 });
@@ -118,7 +119,7 @@ export function normaliza(signal) {
   const label = text(signal.label);
   const status = text(signal.status);
   if (!id || !label || !status) return null;
-  const level = NIVELES.includes(signal.level) ? signal.level : "ok";
+  const level = NIVELES.includes(signal.level) ? signal.level : "neutral";
   const value = text(signal.value, "—");
   let href = null;
   if (typeof signal.href === "string") {
@@ -138,7 +139,10 @@ export function normaliza(signal) {
 
 /** Pasivos con pagos atrasados hoy. Lee las filas de deudas, no las cambia. */
 export function deudaAtrasada(state) {
-  const rows = rowsOf(state?.debts).filter((row) => row.overdue === true);
+  const inventory = rowsOf(state?.debts);
+  const incomplete = !inventory.length || inventory.some(row =>
+    finite(row.currentBalance) == null || (finite(row.currentBalance) > 0 && (row.incomplete || typeof row.overdue !== "boolean")));
+  const rows = inventory.filter((row) => row.overdue === true);
   const items = rows.map((row) => {
     const amount = finite(row.overdueAmount);
     const months = finite(row.monthsOverdue) ?? 0;
@@ -153,14 +157,15 @@ export function deudaAtrasada(state) {
   });
   const total = cents(items.reduce((sum, item) => sum + (item.amount ?? 0), 0));
   const count = items.length;
+  const unknown = items.filter(item => item.amount == null).length;
   return {
     id: "atraso",
     label: "Deuda atrasada",
-    value: count ? dinero(total) : "—",
+    value: count > unknown ? dinero(total) : "—",
     status: count
-      ? `${plural(count, "deuda atrasada", "deudas atrasadas")}${total > 0 ? ` · ${dinero(total)} por ponerte al día` : ""}`
-      : "Ninguna deuda atrasada",
-    level: count ? "warn" : "ok",
+      ? `${plural(count, "deuda atrasada", "deudas atrasadas")}${total > 0 ? ` · ${dinero(total)} registrados para ponerte al día` : ""}${unknown ? " · importes por confirmar" : ""}`
+      : incomplete ? "Atrasos sin confirmar · completa el inventario" : "Ninguna deuda atrasada registrada",
+    level: count ? "warn" : incomplete ? "caution" : "ok",
     href: `#${SENAL_LINKS.pasivos}`,
     count,
     total,
@@ -170,7 +175,7 @@ export function deudaAtrasada(state) {
 
 /** Pagos de Próximos y gastos fijos que vencen de hoy a 7 días y siguen sin pagar. */
 export function venceSemana(state) {
-  const rows = rowsOf(state?.upcoming).filter((row) => {
+  const rows = rowsOf(state?.upcoming?.horizonRows || state?.upcoming).filter((row) => {
     const days = finite(row.days);
     if (days == null || days < 0 || days > 7) return false;
     if (row.status === PAGADO) return false;
@@ -181,6 +186,7 @@ export function venceSemana(state) {
   const total = cents(rows.reduce((sum, row) => sum + (finite(row.remaining) ?? 0), 0));
   const unknown = rows.filter((row) => finite(row.remaining) == null).length;
   const count = rows.length;
+  const provisional = pressureDataIncomplete(state) || unknown > 0;
   const items = rows.slice(0, 4).map((row) => {
     const days = finite(row.days);
     const when = days === 0 ? "hoy" : days === 1 ? "mañana" : `en ${days} días`;
@@ -189,12 +195,12 @@ export function venceSemana(state) {
   });
   return {
     id: "semana",
-    label: "Vence esta semana",
-    value: count ? dinero(total) : "—",
+    label: "Vence en próximos 7 días",
+    value: count > unknown ? dinero(total) : "—",
     status: count
-      ? `${plural(count, "pago", "pagos")} en 7 días${unknown ? ` · ${plural(unknown, "sin monto", "sin monto")}` : ""}`
-      : "Nada vence en los próximos 7 días",
-    level: count ? (rows.some((row) => finite(row.days) <= 1) ? "caution" : "ok") : "ok",
+      ? `${plural(count, "pago", "pagos")} en 7 días${unknown ? ` · ${plural(unknown, "sin monto", "sin monto")}` : ""}${provisional ? " · Datos incompletos" : ""}`
+      : `Sin vencimientos registrados en los próximos 7 días${provisional ? " · Datos incompletos" : ""}`,
+    level: provisional || rows.some((row) => finite(row.days) <= 1) ? "caution" : "ok",
     href: `#${SENAL_LINKS.proximos}`,
     count,
     total,
@@ -213,20 +219,21 @@ export function etapaActual(state) {
     label: "Etapa actual",
     value: etapa.name,
     status: total > 0 ? `${done} de ${total} criterios listos` : etapa.action || "Mira qué falta en Etapas",
-    level: "ok",
+    level: total > 0 ? "neutral" : "ok",
     href: `#${SENAL_LINKS.etapas}`,
   };
 }
 
 /** Racha de meses seguidos con flujo positivo, desde Anual. */
 export function rachaFlujo(state) {
-  const streak = positiveFlowStreak(rowsOf(state?.annual));
+  const annual = rowsOf(state?.annual);
+  const streak = positiveFlowStreak(annual);
   return {
     id: "racha",
     label: "Racha de flujo",
     value: streak ? plural(streak, "mes", "meses") : "—",
-    status: streak >= 2 ? `${streak} meses seguidos te sobró dinero` : streak === 1 ? "El último mes te sobró dinero" : "Aún no hay racha de flujo positivo",
-    level: "ok",
+    status: streak >= 2 ? `${streak} meses registrados con flujo positivo` : streak === 1 ? "En el último mes registrado te sobró dinero" : annual.some(row=>row.hasData) ? "Aún no hay racha de flujo positivo" : "Sin historial de flujo registrado",
+    level: streak > 0 ? "ok" : "neutral",
     href: `#${SENAL_LINKS.anual}`,
   };
 }
@@ -235,12 +242,13 @@ export function rachaFlujo(state) {
 export function pagosFondeo(state) {
   const rows = rowsOf(state?.propFirms).filter((row) => row.status === "pagada");
   const total = cents(rows.reduce((sum, row) => sum + (finite(row.payoutAmount) ?? 0), 0));
+  const unknown = rows.filter(row => finite(row.payoutAmount) == null).length;
   return {
     id: "fondeo",
     label: "Pagos de fondeo",
-    value: rows.length ? dinero(total) : "—",
-    status: rows.length ? `${plural(rows.length, "pago cobrado", "pagos cobrados")} · solo cuentan los «Pagada»` : "Todavía no hay pagos cobrados",
-    level: "ok",
+    value: rows.length > unknown ? dinero(total) : "—",
+    status: rows.length ? `${plural(rows.length, "pago registrado", "pagos registrados")} como «Pagada»${unknown ? " · importes por confirmar" : ""}` : "Sin pagos cobrados registrados",
+    level: unknown ? "caution" : total > 0 ? "ok" : "neutral",
     href: `#${SENAL_LINKS.fondeo}`,
     total,
     links: [
@@ -321,25 +329,33 @@ export function costoEvaluaciones(state) {
   };
 }
 
-/** Si en los próximos 14 días algún pago te deja en negativo. Desde el Mapa financiero. */
-export function liquidez14(state) {
+/** Projection from the Mapa financiero, not the spendable balance of Cheque. */
+export function liquidez14(state, { incomplete = false, floor = state?.settings?.paycheck?.floor } = {}) {
   if (!isoDay(state?.today)) return null;
-  const line = buildLiquidityTimeline(state, 14);
+  const projectionState = state?.upcoming?.horizonRows ? { ...state, upcoming: { ...state.upcoming, rows: state.upcoming.horizonRows } } : state;
+  const line = buildLiquidityTimeline(projectionState, 14);
   // Sin cuentas no hay saldo de partida: mejor no decir nada que decir «$0».
   if (!Array.isArray(line?.accounts) || line.accounts.length === 0) return null;
   const minimum = finite(line?.minimum);
   if (minimum == null) return null;
-  // firstDeficit es la fecha del primer día en negativo (texto), o null.
+  const excluded = line.excluded || {};
+  const provisional = incomplete || pressureDataIncomplete(state) ||
+    rowsOf(state.accounts).some(a => a.kind !== "tarjeta" && (finite(a.balance) == null || (Object.hasOwn(a, "openingBalance") && finite(a.openingBalance) == null))) ||
+    ["unassigned", "unknownAmount", "undated", "overdue", "due", "dueUnknown", "incompleteTransfer"].some(key => Number(excluded[key]) > 0);
+  const belowFloor = finite(floor) != null && minimum < Number(floor);
   const day = minimum < 0 ? isoDay(line?.firstDeficit) || isoDay(line?.minimumDate) : isoDay(line?.minimumDate);
+  let status = minimum < 0
+    ? `Te quedarías en negativo${day ? ` el ${day.slice(5).split("-").reverse().join("/")}` : ""} si no entra dinero antes`
+    : `Mínimo proyectado: ${dinero(minimum)}${day ? ` el ${day.slice(5).split("-").reverse().join("/")}` : ""}`;
+  if (provisional) status += " · Proyección parcial de cuentas (vencimientos o datos pendientes)";
+  if (belowFloor && minimum >= 0) status += " · Bajo el mínimo protegido de Cheque";
   return {
     id: "liquidez",
-    label: "Liquidez 14 días",
+    label: "Mapa financiero · cuentas en 14 días",
     value: dinero(minimum),
-    status: minimum < 0
-      ? `Te quedarías en negativo${day ? ` el ${day.slice(5).split("-").reverse().join("/")}` : ""} si no entra dinero antes`
-      : `Lo más bajo en 14 días: ${dinero(minimum)}${day ? ` el ${day.slice(5).split("-").reverse().join("/")}` : ""}`,
-    level: minimum < 0 ? "warn" : "ok",
-    href: `#${SENAL_LINKS.cheque}`,
+    status,
+    level: minimum < 0 ? "warn" : provisional || belowFloor ? "caution" : "ok",
+    href: "#/patrimonio/mapa-financiero",
     minimum,
   };
 }
@@ -365,8 +381,8 @@ export function senalesMetas(state) {
 }
 
 /** Presupuesto › Cheque: presión antes del cobro y liquidez de 14 días. */
-export function senalesCheque(state) {
-  return junta(state, [paydayPressure, liquidez14]);
+export function senalesCheque(state, quality = {}) {
+  return junta(state, [s => paydayPressure(s, quality), s => liquidez14(s, quality)]);
 }
 
 /**

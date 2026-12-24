@@ -1,0 +1,17 @@
+.obligaciones-incompletas {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 12px 14px;
+  margin-block: 6px;
+  border: 1px solid var(--s-line, var(--border, currentColor));
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.obligaciones-incompletas summary { cursor: pointer; min-height: 44px; padding-block: 8px; }
+.obligaciones-incompletas summary > strong { margin-inline-end: .6em; }
+.obligaciones-incompletas p { margin: 0 0 8px; font-size: .9em; }
+.obligaciones-incompletas ul { list-style: none; margin: 0; padding: 0; }
+.obligaciones-incompletas li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; padding-block: 8px; border-top: 1px solid var(--s-line, var(--border, currentColor)); }
+.obligaciones-incompletas li > div { display: grid; gap: 3px; min-width: 0; }
+.obligaciones-incompletas li small { font-size: .85em; }
+.obligaciones-incompletas li > a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; white-space: normal; }

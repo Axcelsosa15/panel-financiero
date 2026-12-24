@@ -7,11 +7,11 @@
  * en el móvil. El saldo de hoy, la fecha y las horas extra salen de tus datos
  * o cambian cada cobro, y se quedan en la pantalla.
  */
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { useDraftGuard } from "./draftGuard.js";
 import { getStatus } from "./sync/cloud.js";
-import { PAYCHECK_KEYS } from "../server/paycheckSettings.js";
+import { PAYCHECK_KEYS, paycheckAmount } from "../server/paycheckSettings.js";
 
 /** Lo que guardaba el diseño nuevo antes, solo en este navegador. */
 const LEGACY_KEY = "cheque-escenario";
@@ -56,18 +56,9 @@ export function savedScenario(state) {
 
 /** Lo que se mandaría a guardar; null si algún campo no es un número válido todavía. */
 export function scenarioBody(input) {
-  const out = {};
-  for (const key of PAYCHECK_KEYS) {
-    const raw = String(input?.[key] ?? "").trim();
-    if (raw === "") {
-      out[key] = null;
-      continue;
-    }
-    const number = Number(raw);
-    if (!Number.isFinite(number) || number < 0) return null;
-    out[key] = number;
-  }
-  return out;
+  try {
+    return Object.fromEntries(PAYCHECK_KEYS.map(key=>[key,paycheckAmount(input?.[key], message=>{throw Error(message);})]));
+  } catch { return null; }
 }
 
 function storedBody(state) {
@@ -75,8 +66,12 @@ function storedBody(state) {
   return Object.fromEntries(PAYCHECK_KEYS.map((key) => [key, stored && stored[key] != null ? Number(stored[key]) : null]));
 }
 
-/** Vacío y 0 cuentan igual: así abrir la página con los valores por defecto no guarda nada. */
-const same = (a, b) => PAYCHECK_KEYS.every((key) => (a?.[key] || 0) === (b?.[key] || 0));
+/** Only the fields whose displayed default is zero are equivalent to blank.
+ * A confirmed zero paycheck/essentials/weekly is different from unknown. */
+const same = (a, b) => PAYCHECK_KEYS.every(key => {
+  const left=a?.[key]??null, right=b?.[key]??null;
+  return key==="floor"||key==="hourlyNet" ? (left??0)===(right??0) : left===right;
+});
 /** Lo que muestra un campo sin valor guardado (igual que paycheckDefaults). */
 const EMPTY = { net: "", hourlyNet: "0", essentials: "", weekly: "", floor: "0" };
 
@@ -89,6 +84,7 @@ const EMPTY = { net: "", hourlyNet: "0", essentials: "", weekly: "", floor: "0" 
  * @param {Function} setInput
  */
 export function useSharedScenario(state, save, input, setInput) {
+  const [failedBodyKey,setFailedBodyKey]=useState(null);
   const stored = storedBody(state);
   const storedKey = JSON.stringify(stored);
   const seen = useRef(storedKey);
@@ -139,7 +135,9 @@ export function useSharedScenario(state, save, input, setInput) {
   // Cambió en la pantalla: se guarda al dejar de escribir.
   const body = scenarioBody(input);
   const bodyKey = body ? JSON.stringify(body) : "";
-  useDraftGuard(Boolean(save&&(!body||!same(body,stored))));
+  // A valid draft has its own hashchange flush before navigating. An invalid
+  // or already failed write cannot be assumed to persist; guard those too.
+  useDraftGuard(Boolean(save&&(!body||!same(body,stored))), { navigation: !body || failedBodyKey===bodyKey });
   useLayoutEffect(() => {
     const id=++generation.current;
     // A remote update schedules setInput above; never enqueue the stale form
@@ -166,7 +164,7 @@ export function useSharedScenario(state, save, input, setInput) {
         return api.patchSettings({paycheck:body});
       })
         .then(clearLegacy)
-        .catch(()=>{/* App muestra el error de guardado. */})
+        .catch(()=>{if(active.current&&generation.current===id)setFailedBodyKey(bodyKey);/* App muestra el error de guardado. */})
         .finally(()=>{if(generation.current===id)pending.current=false;});
     };
     flushRef.current=flush;

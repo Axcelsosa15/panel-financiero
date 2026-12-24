@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { PANEL_LAYOUT_PREFIX } from "../src/panelLayout.js";
-const base = "http://127.0.0.1:4173/panel-financiero/#";
+const base = process.env.BASE_URL ? process.env.BASE_URL.replace(/#?$/, "#") : "http://127.0.0.1:4173/panel-financiero/#";
 const raw = initialData();
 const first = raw.months[0];
 const date = `${first.year}-${String(first.month).padStart(2,"0")}-01`;
@@ -126,6 +126,20 @@ try{
       const after=ingreso.locator(".pw-control-top button").last();
       if(await after.isEnabled())await after.click();else await ingreso.locator(".pw-control-top button").first().click();
       assert.equal(await draft.inputValue(),"Borrador QA","Layout must not discard unsaved editor state");
+      // A subsequent route must not silently discard the preserved draft.
+      // Explicitly dismiss the guard, confirm the URL and draft survive,
+      // then clear our synthetic draft before continuing the route sweep.
+      const guarded = p.waitForEvent("dialog", {timeout:5000}).then(async dialog => {
+        const message = dialog.message();
+        await dialog.dismiss();
+        return message;
+      });
+      await p.evaluate(() => { location.hash = "#/proximos"; });
+      assert.match(await guarded, /Hay cambios sin guardar/);
+      await p.waitForURL(url => url.hash === "#/presupuesto", {timeout:12000});
+      assert.equal(await draft.inputValue(),"Borrador QA");
+      await draft.fill("");
+      assert.equal(await draft.inputValue(),"");
     }
     if(["pasivos","balance","presupuesto","cheque"].includes(id)){
       await p.evaluate(()=>window.scrollTo(0,0));

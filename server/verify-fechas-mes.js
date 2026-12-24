@@ -48,7 +48,7 @@ await check("editar la fecha a otro mes se rechaza y no cambia nada", async () =
   state = await clientApi.createTxn({ monthId: month.id, week: 2, section: "variable", name: "Fecha guard", amount: 12, date: inMonth });
   const txn = allTxns(state).find((t) => t.name === "Fecha guard");
   for (const bad of [`0002-${pad(month.month)}-10`, `${month.year + 1}-03-05`, `${month.year}-${pad(month.month === 1 ? 2 : month.month - 1)}-15`]) {
-    await assert.rejects(async () => clientApi.patchTxn(txn.id, { date: bad }), /tiene que ser de/, bad);
+    await assert.rejects(async () => clientApi.patchTxn(txn.id, { date: bad }), bad.startsWith("0002-") ? /Fecha no válida/ : /tiene que ser de/, bad);
   }
   const after = allTxns(await clientApi.state()).find((t) => t.id === txn.id);
   assert.equal(after.date, inMonth);
@@ -73,7 +73,7 @@ await check("transferencia: fecha fuera del mes se rechaza en las dos patas", as
   );
   state = await clientApi.createTransfer({ fromAccountId: a.id, toAccountId: b.id, amount: 20, monthId: month.id, date: inMonth });
   const leg = allTxns(state).find((t) => t.transferGroupId != null);
-  await assert.rejects(async () => clientApi.patchTxn(leg.id, { date: `0002-${pad(month.month)}-10` }), /tiene que ser de/);
+  await assert.rejects(async () => clientApi.patchTxn(leg.id, { date: `0002-${pad(month.month)}-10` }), /Fecha no válida/);
 });
 
 await check("quitar varios con las dos patas de una transferencia no da error", async () => {

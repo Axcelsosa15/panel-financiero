@@ -14,7 +14,7 @@ import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { simpleRoute } from "../src/simple/routes.js";
 
-const base = "http://127.0.0.1:4173/panel-financiero/#";
+const base = process.env.BASE_URL ? process.env.BASE_URL.replace(/#?$/, "#") : "http://127.0.0.1:4173/panel-financiero/#";
 const raw = initialData();
 const first = raw.months[0];
 const date = `${first.year}-${String(first.month).padStart(2, "0")}-03`;
@@ -40,6 +40,8 @@ const SKIP = /cerrar sesión|salir|descargar|exportar|importar|imprimir/i;
 const findings = [];
 const note = (kind, route, detail) => findings.push(`${kind.padEnd(10)} ${route}  ${detail}`);
 
+const fixtureResetPages = new WeakSet();
+let acceptedFixtureUnloads = 0;
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 
 async function open(width, height) {
@@ -59,26 +61,49 @@ async function open(width, height) {
     if (/^https?:\/\//.test(where) && !where.startsWith("http://127.0.0.1")) return;
     errors.push(`console: ${msg.text().slice(0, 200)}`);
   });
-  page.on("dialog", (dialog) => dialog.dismiss().catch(() => {}));
+  page.on("dialog", (dialog) => {
+    // All in-app confirmations remain cancelled. Only the explicit synthetic
+    // fixture reset may discard an unsaved draft when leaving the document.
+    if (dialog.type() === "beforeunload" && fixtureResetPages.has(page)) {
+      acceptedFixtureUnloads++;
+      return dialog.accept().catch(() => {});
+    }
+    return dialog.dismiss().catch(() => {});
+  });
   page.on("response", (res) => { if (res.status() >= 400) errors.push(`HTTP ${res.status()} ${res.url().slice(0, 160)}`); });
   await page.addInitScript(({ key, model }) => {
     if (!/^https?:$/.test(location.protocol)) return;
     if (!sessionStorage.getItem("qa-seeded")) {
       localStorage.clear();
-      localStorage.setItem(key, JSON.stringify(model));
       sessionStorage.setItem("qa-seeded", "1");
+      localStorage.setItem(key, JSON.stringify(model));
+    } else if (sessionStorage.getItem("qa-reset") === "1") {
+      // Seed the new document, not the old one: its pending work may still save during unload.
+      localStorage.setItem(key, JSON.stringify(model));
     }
+    sessionStorage.removeItem("qa-reset");
   }, { key: "panel-financiero-model-v1", model });
   return { context, page, errors };
 }
 
-async function reset(page, route) {
-  if (!page.url().startsWith("http")) await page.goto(base + "/panorama");
-  await page.evaluate(({ key, model }) => localStorage.setItem(key, JSON.stringify(model)), { key: "panel-financiero-model-v1", model });
-  await page.goto("about:blank");
-  await page.goto(base + route);
-  await page.locator("main").first().waitFor();
-  await page.waitForTimeout(150);
+async function reset(page, route, errors) {
+  const destination = base + route;
+  try {
+    if (!page.url().startsWith("http")) await page.goto(base + "/panorama");
+    await page.evaluate(() => sessionStorage.setItem("qa-reset", "1"));
+    fixtureResetPages.add(page);
+    try {
+      await page.goto("about:blank");
+      assert.equal(page.url(), "about:blank", "the synthetic unload must finish before the next fixture");
+    } finally { fixtureResetPages.delete(page); }
+    await page.goto(destination);
+    assert.equal(page.url(), destination, "the intended route must actually load");
+    await page.locator("main").first().waitFor();
+    await page.waitForTimeout(150);
+  } catch (error) {
+    const body = await page.evaluate(() => document.body?.innerText.slice(0, 600) || "").catch(() => "");
+    throw new Error(`fixture reset failed for ${route}; actual URL=${page.url()}; page errors=${JSON.stringify(errors)}; body=${body}`, { cause: error });
+  }
 }
 
 async function errorBanner(page) {
@@ -93,7 +118,7 @@ try {
   const p = desk.page;
   for (const route of ROUTES) {
     desk.errors.length = 0;
-    await reset(p, route);
+    await reset(p, route, desk.errors);
     for (const e of desk.errors.splice(0)) note("ERROR", route, `al abrir: ${e}`);
     const opening = await errorBanner(p);
     if (opening) note("AVISO", route, `al abrir: ${opening}`);
@@ -124,7 +149,7 @@ try {
       if (banner) note("AVISO", route, `al pulsar «${label}»: ${banner}`);
       const now = await p.evaluate(() => location.hash.slice(1));
       if (!known(now.split("#")[0].split("?")[0] || "/")) note("NAVEGA", route, `«${label}» lleva a ${now}`);
-      await reset(p, route);
+      await reset(p, route, desk.errors);
       desk.errors.length = 0;
     }
     console.log(`ok  ${route}: ${hrefs.length} enlaces, ${unique.length} botones`);
@@ -135,7 +160,7 @@ try {
   const phone = await open(390, 844);
   for (const route of ROUTES) {
     phone.errors.length = 0;
-    await reset(phone.page, route);
+    await reset(phone.page, route, phone.errors);
     for (const e of phone.errors.splice(0)) note("ERROR", route, `móvil: ${e}`);
     const size = await phone.page.evaluate(() => ({ v: innerWidth, w: document.documentElement.scrollWidth }));
     if (size.w > size.v + 2) note("DESBORDE", route, `móvil: ${size.w}px de ancho en ${size.v}px`);
@@ -147,5 +172,6 @@ try {
 
 console.log(`\n--- ${findings.length} hallazgos ---`);
 for (const line of findings) console.log(line);
+console.log(`${acceptedFixtureUnloads} synthetic beforeunload confirmations accepted only during reset.`);
 if (process.env.SWEEP_STRICT === "1") assert.equal(findings.length, 0, `el barrido encontró fallas: ${findings.slice(0, 6).join(" | ")}`);
 console.log("\nClassic sweep done.");

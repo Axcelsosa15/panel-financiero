@@ -31,6 +31,7 @@ try{
    assert.ok(await trigger.evaluate(e=>e===document.activeElement),"close restores trigger focus");
    await trigger.click();await focused();await input.fill("Cuenta teclado QA");await selected.waitFor();await input.press("Enter");
    await p.waitForURL(simple?"**/#/patrimonio#cuenta-88":"**/#/cuentas#cuenta-88");
+   await p.locator("#cuenta-88").waitFor({state:"attached"});
    assert.equal(await p.locator("#cuenta-88").count(),1);
   }
   assert.deepEqual(errors,[]);await cx.close();console.log("PASS keyboard search and record link",full,daily,width);

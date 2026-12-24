@@ -730,6 +730,9 @@
   .s-sheet-backdrop { place-items: end stretch; padding: 0; }
   .s-sheet { width: 100%; border-radius: 20px 20px 0 0; max-height: 92dvh; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 }
+/* En pantallas bajas, dejar accesible la primera categoría sin tapar Guardar. */
+@media (max-width: 760px) and (max-height: 600px) { .s-sheet-quick .s-quick { gap: 6px; } }
+@media (max-width: 760px) and (max-height: 600px) { .s-sheet-quick { max-height: min(96dvh, calc(100dvh - env(safe-area-inset-top))); } .s-sheet-quick .s-keypad { gap: 4px; } .s-sheet-quick .s-keypad button { min-height: 44px; } }
 
 @media (prefers-reduced-motion: reduce) {
   .s-bar span { transition: none; }
@@ -1578,6 +1581,7 @@
 /* On-the-go capture: compact, readable account and date/time controls. */
 .s-capture-modes { display: flex; gap: 8px; flex-wrap: wrap; }
 .s-capture-modes > button { flex: 1; min-height: 44px; }
+@media (max-width: 480px) { .s-capture-directions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .s-capture-directions > button { white-space: nowrap; } }
 .s-capture-datetime { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .txn-account-picker { display: grid; gap: 8px; min-width: 0; }
 .txn-account-picker label { display: grid; gap: 4px; min-width: 0; }
@@ -1608,9 +1612,10 @@
 .is-saliendo > .s-sheet { animation: s-hoja-encoge var(--t-hoja-sale) ease-in forwards; }
 @keyframes s-tapa-entra { from { background-color: transparent; } }
 @keyframes s-tapa-sale { to { background-color: transparent; } }
-@keyframes s-hoja-crece { from { opacity: 0; transform: scale(0.97); } }
+/* La entrada no desvanece el contenido sobre el fondo. */
+@keyframes s-hoja-crece { from { transform: scale(0.97); } }
 @keyframes s-hoja-encoge { to { opacity: 0; transform: scale(0.98); } }
-@keyframes s-hoja-asoma { from { opacity: 0; transform: translateY(-12px); } }
+@keyframes s-hoja-asoma { from { transform: translateY(-12px); } }
 @keyframes s-hoja-sube { from { transform: translateY(100%); } }
 /* --hoja-y: hasta dónde la bajaste con el dedo (useArrastreHoja). */
 @keyframes s-hoja-baja { from { transform: translateY(var(--hoja-y, 0)); } to { transform: translateY(100%); } }
@@ -2082,9 +2087,16 @@
 }
 .s-hero-ritmo-nota { grid-column: 1 / -1; font-size: 0.88rem; opacity: 0.85; }
 .s-hoy-moves-head { flex-wrap: nowrap; }
-.s-hoy-moves-head h2 { min-width: 0; }
+.s-hoy-moves-head h2 { min-width: 0; overflow-wrap: anywhere; }
 .s-hoy-moves-total { margin-top: -6px; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
-.s-hoy-moves-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.s-hoy-moves-actions { display: flex; align-items: center; justify-content: flex-end; flex: 0 0 auto; min-width: 0; max-width: 50%; margin-inline-start: auto; flex-wrap: wrap; gap: 8px; }
+.s-hoy-moves-actions > a { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+/* The weekly title needs three lines at 320px with a wide fallback font.
+   Reserve that measured height so changing period keeps the selector under
+   the finger, while the action retains its full tap area. */
+@media (max-width: 360px) {
+  .simple.s-v3-layout .s-hoy-moves-head > h2 { min-block-size: 3lh; align-content: center; }
+}
 .s-hoy-moves-actions .s-badge { min-height: 44px; padding: 6px 12px; }
 .s-hoy-anotar {
   display: inline-flex;
@@ -2470,6 +2482,66 @@
   .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 238px}
 }
 
+/* Cheque: ir al dato que falta, con una sola acción y sin recorrido largo. */
+.simple .s-cheque-complete { color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.55); min-height: 44px; margin-top: 12px; }
+.simple .s-cheque-plan-form { scroll-margin-top: max(88px, calc(var(--shell-offset, 72px) + 12px)); }
+.simple .s-cheque-plan-form:focus-visible { outline: 2px solid var(--s-green); outline-offset: 3px; }
+
+/* Correcciones puntuales de interacción. Sin cambiar la apariencia de R6. */
+.simple .s-quick.is-inline :is(button,input,select,a):not(.s-primary) { scroll-margin-bottom: 160px; }
+@media(max-width:760px) {
+  .simple .s-quick.is-inline > .s-primary { bottom: calc(88px + env(safe-area-inset-bottom)); }
+  html:has(.simple .s-sheet-backdrop:not(.is-saliendo)) { overflow:hidden; overscroll-behavior:none; }
+  html:has(.simple .s-sheet-backdrop:not(.is-saliendo)) body { overscroll-behavior:none; }
+}
+@media(max-width:760px) {
+  /* No mostrar una acción flotante deshabilitada sobre otros campos.
+     Al teclear, Guardar vuelve a quedar al alcance sobre el dock. */
+  .simple .s-quick.is-inline > .s-primary:disabled:not([aria-busy="true"]) { position:static; }
+}
+
+/* Text resize: only reflow the shell when the available inline size is small
+   relative to the user's root font size. Keep the default mobile design intact. */
+@media (max-width:760px) {
+  .simple { container-name: simple-shell; container-type:inline-size; }
+}
+@container simple-shell (max-width:15rem) {
+  .simple:not(.s-v3-layout) .s-top-inner,
+  .simple.s-v3-layout.pf-master-design .s-top-inner {
+    display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:4px;
+    padding:5px 4px; min-width:0; max-width:100%;
+  }
+  .simple .s-top-inner > .s-logo { grid-area:1/1; margin:0; }
+  .simple .s-top-inner > .day-clock.is-simple,
+  .simple.s-v3-layout.pf-master-design .s-top-inner > .day-clock.is-simple {
+    grid-area:1/2; min-width:0; width:100%; margin:0; padding:2px 3px;
+    justify-items:center; white-space:normal; text-align:center; overflow-wrap:anywhere;
+  }
+  .simple.s-v3-layout.pf-master-design .s-top-inner > .s-v3-density {
+    grid-area:2/2; justify-self:stretch; min-width:0; white-space:normal;
+  }
+  .simple .s-top-inner > .s-search-btn,
+  .simple.s-v3-layout.pf-master-design .s-top-inner > .s-search-btn { grid-area:1/3; margin:0; min-width:44px; }
+  .simple .s-main { min-width:0; overflow-wrap:anywhere; }
+  .simple .s-flows-bottom,
+  html[data-vidrio] .simple:not(.im-native) .s-flows-bottom {
+    left:0; right:0;
+    /* Independent row proportions: budget needs 181px in DejaVu at
+       200%, while debts and goals need 108/88px. Reserve the capture
+       button on the first row only so neither row splits these labels. */
+    grid-template-columns:repeat(16,minmax(0,1fr));
+    gap:4px 0; padding-inline:2px;
+  }
+  .simple .s-flows-bottom a:nth-of-type(1) { grid-area:1/1/2/4; }
+  .simple .s-flows-bottom a:nth-of-type(2) { grid-area:1/4/2/14; }
+  .simple .s-flows-bottom a:nth-of-type(3) { grid-area:2/1/3/7; }
+  .simple .s-flows-bottom a:nth-of-type(4) { grid-area:2/7/3/12; }
+  .simple .s-flows-bottom a:nth-of-type(5) { grid-area:2/12/3/17; }
+  .simple .s-flows-bottom .s-bottom-add { grid-area:1/14/2/17; margin:0; }
+  .simple .s-flows-bottom .s-flow-label { white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; text-align:center; }
+  .simple .s-main { padding-bottom:6rem; }
+}
+
 /* ---------- Ordenar en pantalla y Deshacer (24 dic 2026) ----------
    Al mantener presionada una tarjeta (o con «Ordenar en pantalla»), cada
    tarjeta de Hoy trae arriba ↑ ↓ y Quitar; su contenido no se toca mientras
@@ -2540,3 +2612,8 @@
 .s-cat-meta-pct { color: var(--s-muted); font-variant-numeric: tabular-nums; }
 .s-cat-metas li.is-done .s-cat-meta-pct { color: var(--s-good); font-weight: 700; }
 .s-cat-metas li.is-late .s-cat-meta-pct { color: var(--s-warn); font-weight: 700; }
+
+/* El aviso de edición de Hoy queda sobre el dock de dos filas al ampliar texto. */
+@container simple-shell (max-width:15rem) {
+  .simple .s-hoy-flotante { bottom: calc(6rem + env(safe-area-inset-bottom)); }
+}

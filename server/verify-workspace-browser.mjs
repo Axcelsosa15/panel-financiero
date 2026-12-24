@@ -1,12 +1,13 @@
 /** End-to-end QA with synthetic data, against the Pages build. Run only in browser CI. */
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
-const base = "http://127.0.0.1:4173/panel-financiero/";
+const base = process.env.BASE_URL || "http://127.0.0.1:4173/panel-financiero/";
 const seed = initialData();
 seed.debts.push(
   { name: "Banco prueba A", currentBalance: 1200, originalBalance: 1400, apr: .15, minPayment: 50, dueDay: 15, sortOrder: 1 },
@@ -55,7 +56,34 @@ try {
   assert.deepEqual(await readOrder(), ["rooms", "kpis", "actions", "signals"]);
   await page.getByRole("combobox", { name: "Ancho de Indicadores" }).selectOption("6");
   assert.equal(await page.locator('[data-panel="kpis"]').evaluate(node => node.dataset.span === "6"), true);
-  await page.locator('[data-panel="actions"] .pw-drag').dragTo(page.locator('[data-panel="rooms"]'));
+  // The source handle initially sits below the viewport. Scroll it into view
+  // before Playwright begins the native pointer gesture; a mid-gesture scroll
+  // can otherwise prevent dragstart entirely. Drop on the visible target card.
+  const dragHandle = page.locator('[data-panel="actions"] .pw-drag');
+  const targetPanel = page.locator('[data-panel="rooms"]');
+  await dragHandle.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    window.scrollBy({top:r.y+r.height/2-innerHeight*.73,behavior:"instant"});
+  });
+  const targetControl = targetPanel.locator(".pw-control-top");
+  const point = loc => loc.evaluate(el => {
+    const r=el.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+    const hit=document.elementFromPoint(x,y);
+    if (!hit || !el.contains(hit)) return null;
+    return {x,y};
+  });
+  const from=await point(dragHandle), to=await point(targetControl);
+  assert.ok(from&&to,"Both drag endpoints must be simultaneously visible and unobstructed");
+  await page.evaluate(() => { window.__workspaceDrop = null; document.addEventListener("drop", event => {
+    window.__workspaceDrop = event.target.closest(".pw-panel")?.dataset.panel;
+  }, {capture:true,once:true}); });
+  await page.mouse.move(from.x,from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x+8,from.y,{steps:4});
+  await page.mouse.move(to.x,to.y,{steps:12});
+  await page.mouse.move(to.x+1,to.y);
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => window.__workspaceDrop), "rooms", "Native drag must deliver a drop to the intended panel");
   assert.deepEqual(await readOrder(), ["actions", "rooms", "kpis", "signals"]);
   await page.screenshot({ path: "qa-screenshots/02-desktop-customize.png", fullPage: true });
   await page.reload();
@@ -157,7 +185,7 @@ try {
   const balance = creditors.getByLabel("Balance de Banco prueba A", { exact: true });
   await balance.fill("1250");
   await balance.press("Enter");
-  await tp.waitForFunction(key => JSON.parse(localStorage.getItem(key)).debts.find(d => d.name === "Banco prueba A")?.currentBalance === 1250, key);
+  await waitForPageState(tp, key => JSON.parse(localStorage.getItem(key)).debts.find(d => d.name === "Banco prueba A")?.currentBalance === 1250, key, 30000);
   await tp.reload();
   await tp.getByRole("heading", { name: "Pasivos", exact: true }).waitFor();
   assert.equal(await balance.inputValue(), "1250");
@@ -180,7 +208,7 @@ try {
   const amount = tp.locator(".txn-workspace").first().getByLabel("Monto", { exact: true });
   await amount.fill("575");
   await amount.press("Enter");
-  await tp.waitForFunction(key => JSON.parse(localStorage.getItem(key)).txns.find(t => t.name === "Salario prueba")?.amount === 575, key);
+  await waitForPageState(tp, key => JSON.parse(localStorage.getItem(key)).txns.find(t => t.name === "Salario prueba")?.amount === 575, key, 30000);
   assert.deepEqual(tables.errors, []);
   await tables.context.close();
 

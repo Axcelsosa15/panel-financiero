@@ -1,4 +1,4 @@
-import { reconciliationFindings } from "./reconciliation.js";
+import { reconciliationIndex } from "./reconciliation.js";
 import { roundHalfAway } from "../server/finance.js";
 
 const cents = amount => Math.round(roundHalfAway(Number(amount),2)*100);
@@ -40,13 +40,15 @@ export function emergencyPlan(state, input, plan, weeks) {
 }
 
 export function auditPanel(state) {
-  const { rows, duplicatePairs: duplicates, withoutAccount, withoutDate } = reconciliationFindings(state);
+  const index = reconciliationIndex(state);
+  const { rows, duplicateCount, withoutAccount, withoutDate } = index;
+  const duplicates = index.page("duplicate",0,3);
   const entries = [];
   function issue(count,label,href,detail) {
     if (count) entries.push({count,label,href,detail});
   }
   issue((state.reconciliationExclusions || []).filter(e=>e.status !== "active").length,"Exclusiones por resolver","#/detalle#excluidos","La evidencia cambió o hay decisiones incompatibles. Los movimientos vuelven a contar.");
-  issue(duplicates.length,"Posibles duplicados","#/detalle#duplicados",duplicates.slice(0,3).map(([a,b])=>a.name+" #"+a.id+" / #"+b.id).join(" · "));
+  issue(duplicateCount,"Posibles duplicados","#/detalle#duplicados",duplicates.slice(0,3).map(([a,b])=>a.name+" #"+a.id+" / #"+b.id).join(" · "));
   issue(withoutAccount.length,"Movimientos sin cuenta","#/detalle#sin-cuenta","Asigna o corrige la cuenta y comprueba el saldo inicial.");
   const future = rows.filter(t=>t.date>state.today && t.amount!=null && t.accountId!=null);
   issue(future.length,"Movimientos futuros ya incluidos en saldos","#/cuentas","Usa el saldo conciliado de hoy.");

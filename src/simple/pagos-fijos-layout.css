@@ -1,0 +1,126 @@
+/* Keep the three financial totals in a complete grid, even in narrow panes.
+   The outstanding total takes the entire second row when three cards do not fit. */
+.simple .s-pagos-fijos { container-type: inline-size; }
+.simple .s-pagos-fijos > .s-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.simple .s-pagos-fijos > .s-stats > .s-stat { padding: 12px; min-width: 0; }
+.simple .s-pagos-fijos > .s-stats > .s-stat:last-child {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "label amount" "detail amount";
+  align-items: center;
+  column-gap: 10px;
+}
+.simple .s-pagos-fijos > .s-stats > .s-stat:last-child span { grid-area: label; }
+.simple .s-pagos-fijos > .s-stats > .s-stat:last-child strong { grid-area: amount; text-align: right; }
+.simple .s-pagos-fijos > .s-stats > .s-stat:last-child small { grid-area: detail; }
+
+@container (min-width: 540px) {
+  .simple .s-pagos-fijos > .s-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat { padding: 16px 18px; }
+  .simple .s-pagos-fijos > .s-stats > .s-stat:last-child {
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "label" "amount" "detail";
+    align-items: start;
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat:last-child strong { text-align: start; }
+}
+/* Preserve the existing compact density on wide screens. */
+@container (min-width: 540px) {
+  .simple.s-v3-layout.s-v3-compact .s-pagos-fijos > .s-stats > .s-stat { padding: 10px 12px; }
+}
+
+/* At phone widths the creditor gets an entire line. Keep the date and amount
+   together, then the creditor/detail and a clear status/action row. No fields
+   are hidden and the existing payment controls remain at least 44px. */
+@container (max-width: 539px) {
+  /* Keep large totals readable without forcing the cents onto another line. */
+  .simple .s-pagos-fijos > .s-stats > .s-stat strong { font-size: clamp(1.1rem, 5.8cqi, 1.6rem); }
+  .simple .s-pagos-fijos .s-pf-list > .s-pf-row {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-areas: "date amount" "main main" "status action";
+    align-items: center;
+    gap: 6px 10px;
+  }
+  .simple .s-pagos-fijos .s-pf-row > .s-date-chip {
+    grid-area: date;
+    justify-self: start;
+  }
+  .simple .s-pagos-fijos .s-pf-row > .s-list-main {
+    grid-area: main;
+    min-width: 0;
+  }
+  .simple .s-pagos-fijos .s-pf-row > .s-pill {
+    grid-area: status;
+    justify-self: start;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .simple .s-pagos-fijos .s-pf-row > .s-amount-out {
+    grid-area: amount;
+    min-width: 0;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .simple .s-pagos-fijos .s-pf-row > .s-pf-action {
+    grid-area: action;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+  .simple .s-pagos-fijos .s-pf-action :is(.s-pf-pay, .deudas-pagar) {
+    min-width: 44px;
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Currency, not the label, determines the intrinsic card floor. Fallback
+   fonts have wider digits; keep both cents and the full dollar value, moving
+   an entire card to the next row if necessary. */
+@container (min-width:14rem) {
+  .simple .s-pagos-fijos > .s-stats { display:flex; flex-wrap:wrap; }
+  .simple .s-pagos-fijos > .s-stats > .s-stat {
+    flex:1 0 calc((100% - 8px) / 2); min-width:max-content; max-width:100%;
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat > strong {
+    white-space:nowrap; overflow-wrap:normal;
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat:not(:last-child) > :is(span,small) {
+    width:0; min-width:100%; overflow-wrap:anywhere;
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat:last-child {
+    flex:0 0 100%; min-width:0;
+    grid-template-columns:minmax(0,1fr) minmax(0,max-content);
+  }
+}
+@container (min-width:540px) {
+  .simple .s-pagos-fijos > .s-stats > .s-stat,
+  .simple .s-pagos-fijos > .s-stats > .s-stat:last-child {
+    flex:1 0 calc((100% - 24px) / 3); min-width:max-content; max-width:100%;
+    grid-template-columns:minmax(0,1fr);
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat:last-child > :is(span,small) {
+    width:0; min-width:100%; overflow-wrap:anywhere;
+  }
+}
+@container (max-width:13.999rem) {
+  /* Text zoom: preserve the font size and allow normal text wrapping. */
+  .simple .s-pagos-fijos > .s-stats { grid-template-columns:minmax(0,1fr); }
+  .simple .s-pagos-fijos > .s-stats > .s-stat:last-child {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"label" "amount" "detail";
+    align-items:start;
+  }
+  .simple .s-pagos-fijos > .s-stats > .s-stat:last-child > strong { text-align:start; }
+}

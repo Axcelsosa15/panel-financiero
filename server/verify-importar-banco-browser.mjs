@@ -37,6 +37,7 @@ const CSV = `Date,Description,Amount
 `;
 const archivo = (texto, name = "movimientos.csv") => ({ name, mimeType: "text/csv", buffer: Buffer.from(texto) });
 const key = "panel-financiero-model-v1";
+const BASE_URL = process.env.BASE_URL || "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 try {
   for (const daily of ["actual", "v3"]) {
@@ -44,7 +45,7 @@ try {
     const fuera = [];
     await cx.route("**/*", (r) => {
       if (r.request().method() !== "GET") fuera.push(r.request().url());
-      return r.request().url().startsWith("http://127.0.0.1:4173/") ? r.continue() : r.abort();
+      return r.request().url().startsWith(BASE_URL + "/") ? r.continue() : r.abort();
     });
     const p = await cx.newPage();
     p.setDefaultTimeout(10000);
@@ -57,8 +58,39 @@ try {
       localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
     }, { model, key, daily });
     const guardado = () => p.evaluate((k) => localStorage.getItem(k), key);
-    await p.goto("http://127.0.0.1:4173/panel-financiero/#/plan");
-    await p.getByRole("button", { name: "Importar del banco" }).click();
+    await p.goto(BASE_URL + "/panel-financiero/#/plan");
+    // Switching between two local capture modes must not unmount an unsaved
+    // manual draft before asking. Each field can be the only changed field.
+    const entrada = p.getByRole("button", { name: "Importar del banco" });
+    const beforeDrafts = await guardado();
+    const draftFields = [
+      [p.getByLabel("Concepto, fila 1"), "Pendiente manual QA"],
+      [p.getByLabel("Monto, fila 1"), "12.50"],
+      [p.getByLabel("Categoría, fila 1"), `variable:${categoria}`, true],
+      [p.getByLabel("Fecha, fila 1"), "2026-12-23"],
+    ];
+    for (const [field, value, select] of draftFields) {
+      const initial = await field.inputValue();
+      if (select) await field.selectOption(value); else await field.fill(value);
+      let asked = false;
+      const reject = async (dialog) => { asked = true; await dialog.dismiss(); };
+      p.once("dialog", reject);
+      await entrada.click();
+      p.off("dialog", reject);
+      assert.equal(asked, true, "se confirma antes de abandonar el borrador: " + value);
+      assert.equal(await field.inputValue(), value, "cancelar conserva el borrador");
+      assert.equal(await guardado(), beforeDrafts, "cancelar no guarda nada");
+      if (select) await field.selectOption(initial); else await field.fill(initial);
+    }
+    await p.getByLabel("Concepto, fila 1").fill("Descartar a propósito");
+    let discarded = false;
+    p.once("dialog", async (dialog) => { discarded = true; await dialog.accept(); });
+    await entrada.click();
+    assert.equal(discarded, true, "se confirma descartar");
+    await p.getByRole("button", {name: "← Varios gastos"}).click();
+    assert.equal(await p.getByLabel("Concepto, fila 1").inputValue(), "", "descartar limpia el borrador, y volver funciona");
+    assert.equal(await guardado(), beforeDrafts, "ninguna escritura al alternar");
+    await entrada.click();
     const cuenta = p.getByRole("combobox", { name: "Cuenta", exact: true });
     await cuenta.waitFor();
     assert.deepEqual(await cuenta.locator("option").allInnerTexts(), ["Elige la cuenta…", "Cheques QA", "Ahorros QA"], "sin tarjetas");
@@ -128,6 +160,21 @@ try {
     await p.getByText("Quitaste la importación del banco.").waitFor();
     assert.deepEqual(JSON.parse(await guardado()).txns, JSON.parse(antes).txns);
     assert.deepEqual(JSON.parse(await guardado()).accounts, JSON.parse(antes).accounts);
+
+    // A save and a same-turn click on Importar must not unmount the form
+    // while its async write is in flight, even before disabled is painted.
+    p.once("dialog", dialog => dialog.accept());
+    await p.getByRole("button", {name: "← Varios gastos"}).click();
+    await p.getByLabel("Monto, fila 1").fill("12.50");
+    await p.evaluate(() => {
+      document.querySelector("form[aria-labelledby=s-batch-title]").requestSubmit();
+      [...document.querySelectorAll("button")].find(b => b.textContent === "Importar del banco").click();
+    });
+    await p.getByText(/Guardaste 1 gasto por/).waitFor();
+    assert.equal(await entrada.isVisible(), true, "no abandona el formulario mientras guarda");
+    assert.equal(JSON.parse(await guardado()).txns.length, JSON.parse(antes).txns.length + 1, "un solo guardado");
+    await entrada.click();
+    await p.getByRole("combobox", {name: "Cuenta", exact: true}).waitFor();
     assert.deepEqual(fuera, [], "nada sale del aparato");
     assert.deepEqual(errors, []);
     await cx.close();

@@ -1,0 +1,204 @@
+/* Widgets de Cuentas: lectura de datos, sin acciones destructivas. */
+.cuentas-tower .account-widget { display:grid; gap:12px; min-width:0; }
+.cuentas-tower .aw-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap; min-width:0; }
+.cuentas-tower .aw-heading h2 { margin:0; min-width:0; overflow-wrap:anywhere; }
+.cuentas-tower .aw-badge { border-radius:999px; background:var(--surface-secondary); color:var(--ink-soft); font-size:.75rem; font-weight:650; padding:4px 9px; line-height:1.3; max-width:100%; overflow-wrap:anywhere; }
+.cuentas-tower .aw-badge.is-caution { background:var(--warning-bg,var(--surface-secondary)); color:var(--warning); }
+.cuentas-tower .aw-hero { font-size:clamp(1.45rem,4vw,2.1rem); line-height:1.2; font-weight:720; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.cuentas-tower .aw-description,.cuentas-tower .aw-muted,.cuentas-tower .aw-empty { margin:0; color:var(--ink-soft); font-size:.85rem; overflow-wrap:anywhere; }
+.cuentas-tower .aw-reasons,.cuentas-tower .aw-alerts,.cuentas-tower .aw-distribution { display:grid; gap:8px; margin:0; padding:0; list-style:none; min-width:0; }
+.cuentas-tower .aw-reasons { padding:10px 12px; background:var(--surface-secondary); border-radius:10px; color:var(--ink-soft); font-size:.83rem; }
+.cuentas-tower .aw-reasons li { overflow-wrap:anywhere; }
+.cuentas-tower .aw-row-title,.cuentas-tower .aw-card-debt { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,max-content); align-items:start; gap:8px; }
+.cuentas-tower .aw-row-title strong,.cuentas-tower .aw-card-debt strong { min-width:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.cuentas-tower .aw-row-title small,.cuentas-tower .aw-card-debt small,.cuentas-tower .aw-alert-link small,.cuentas-tower .aw-notice small { display:block; margin-top:2px; font-size:.78rem; font-weight:400; color:var(--ink-soft); overflow-wrap:anywhere; }
+.cuentas-tower .aw-bar { display:flex; height:5px; background:var(--surface-secondary); border-radius:6px; overflow:hidden; margin-top:6px; }
+.cuentas-tower .aw-bar span { background:var(--primary); border-radius:6px; min-width:0; }
+.cuentas-tower .aw-card-debt,.cuentas-tower .aw-notice { border:1px solid var(--border); border-radius:12px; padding:10px; background:var(--surface-secondary); min-width:0; }
+.cuentas-tower .aw-kpis { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.cuentas-tower .aw-kpis div { display:grid; gap:4px; padding:10px; background:var(--surface-secondary); border-radius:10px; min-width:0; }
+.cuentas-tower .aw-kpis div:last-child { grid-column:1/-1; }
+.cuentas-tower .aw-kpis span { color:var(--ink-soft); font-size:.8rem; overflow-wrap:anywhere; }
+.cuentas-tower .aw-kpis strong { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; min-width:0; }
+.cuentas-tower .aw-negative { color:var(--negative); }
+.cuentas-tower .aw-alerts li { border:1px solid var(--border); border-left:3px solid var(--warning); border-radius:9px; min-width:0; }
+.cuentas-tower .aw-alerts li.is-warn { border-left-color:var(--negative); }
+.cuentas-tower .aw-alert-link { min-height:44px; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; padding:9px 10px; text-decoration:none; color:var(--ink); overflow-wrap:anywhere; }
+.cuentas-tower .aw-link { display:inline-flex; align-items:center; min-height:44px; font-weight:660; color:var(--primary); white-space:normal; overflow-wrap:anywhere; }
+.cuentas-tower .aw-footer { border-top:1px solid var(--border); padding-top:5px; }
+@media(max-width:360px){.cuentas-tower .aw-card-debt,.cuentas-tower .aw-row-title { grid-template-columns:minmax(0,1fr); gap:3px; }.cuentas-tower .aw-kpis { grid-template-columns:1fr; }}
+
+.cuentas-tower .aw-quick-links { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.cuentas-tower .aw-quick-links button { min-height:44px; padding:7px 12px; font-size:.82rem; }
+.cuentas-tower .aw-cash-breakdown { margin:0; display:grid; gap:7px; padding:10px; background:var(--surface-secondary); border-radius:10px; }
+.cuentas-tower .aw-cash-breakdown div { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
+.cuentas-tower .aw-cash-breakdown dt { font-size:.78rem; color:var(--ink-soft); min-width:0; }
+.cuentas-tower .aw-cash-breakdown dd { margin:0; font-weight:700; font-size:.86rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.cuentas-tower .aw-account-status { margin-top:8px; border-top:1px solid var(--border); }
+.cuentas-tower .aw-account-status summary { min-height:44px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:pointer; list-style:none; font-size:.8rem; font-weight:650; color:var(--ink-soft); }
+.cuentas-tower .aw-account-status summary::-webkit-details-marker { display:none; }
+.cuentas-tower .aw-account-status[open] summary>span:last-child { transform:rotate(90deg); }
+.cuentas-tower .aw-account-status .traffic-board { margin:0 0 8px; }
+@media(max-width:600px){
+ .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+ .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact .ops-cell { padding:10px; min-width:0; }
+ .cuentas-tower [data-panel="metrics"] .ops-cell .ops-label { font-size:.75rem; line-height:1.28; }
+ .cuentas-tower [data-panel="metrics"] .ops-cell .ops-value { font-size:clamp(1.1rem,4.5vw,1.4rem); overflow-wrap:anywhere; }
+ .cuentas-tower [data-panel="metrics"] .ops-cell .ops-meta { font-size:.75rem; line-height:1.4; }
+ .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact .ops-cell:last-child:nth-child(odd) { grid-column:1/-1; }
+}
+
+/* Cuentas: restrained patrimonial hierarchy, one surface per workspace panel. */
+.cuentas-tower .aw-heading { align-items:center; gap:6px 10px; }
+.cuentas-tower .aw-heading h2 { font-size:1.08rem; line-height:1.25; font-weight:690; letter-spacing:-.012em; padding:0; border:0; }
+.cuentas-tower .account-widget { gap:10px; }
+.cuentas-tower .aw-badge { font-size:.78rem; font-weight:620; padding:4px 9px; }
+.cuentas-tower .aw-hero {
+  font-family:var(--font-sans); font-size:clamp(1.6rem, 7cqi, 2.5rem);
+  font-weight:740; line-height:1.08; letter-spacing:-.035em; font-variant-numeric:tabular-nums;
+}
+.cuentas-tower [data-panel="cash-today"]:has(.aw-cash-breakdown) .aw-hero { color:var(--primary); }
+.cuentas-tower .aw-cash-breakdown { padding:0; gap:0; border:0; background:transparent; border-radius:0; }
+.cuentas-tower .aw-cash-breakdown div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,max-content); align-items:baseline; padding:8px 0; border-top:1px solid var(--border); }
+.cuentas-tower .aw-cash-breakdown dt { font-size:.82rem; color:var(--ink-soft); }
+.cuentas-tower .aw-cash-breakdown dd { font-size:.92rem; text-align:right; min-width:0; font-weight:690; }
+.cuentas-tower .aw-footer { padding-top:1px; border-top:1px solid var(--border); }
+.cuentas-tower .aw-footer .aw-link { text-decoration:none; text-underline-offset:3px; }
+.cuentas-tower .aw-footer .aw-link:hover { text-decoration:underline; }
+.cuentas-tower .aw-distribution { gap:6px; }
+.cuentas-tower .aw-distribution li { padding-bottom:3px; }
+.cuentas-tower .aw-row-title { gap:5px 8px; }
+.cuentas-tower .aw-card-debt,.cuentas-tower .aw-notice,.cuentas-tower .aw-reasons { border-radius:9px; }
+.cuentas-tower .aw-card-debt { background:transparent; padding:8px 10px; }
+.cuentas-tower .aw-kpis { gap:6px; }
+.cuentas-tower .aw-kpis div { border-radius:8px; padding:9px 10px; }
+.cuentas-tower .aw-kpis strong { font-size:clamp(.94rem,4.4cqi,1.14rem); letter-spacing:-.012em; }
+.cuentas-tower .aw-kpis div:last-child { background:var(--primary-subtle); }
+.cuentas-tower .aw-kpis div:last-child strong:not(.aw-negative) { color:var(--primary); }
+.cuentas-tower .aw-alerts { gap:5px; }
+.cuentas-tower .aw-alerts li { border-radius:8px; border-left-width:2px; }
+.cuentas-tower .aw-alert-link { padding:8px 10px; }
+.cuentas-tower .aw-account-status summary:focus-visible,
+.cuentas-tower :is(.aw-link,.aw-alert-link,.aw-detail-row):focus-visible { outline:2px solid var(--primary); outline-offset:2px; border-radius:5px; }
+
+/* Desktop surfaces only: keep the existing mobile single card perimeter and
+   the configurable panel layout mechanics untouched. */
+@container pw-workspace (min-width:621px) {
+  .cuentas-tower .pw-workspace .pw-grid > .pw-panel:not(.is-configuring):not([data-panel="metrics"]),
+  .wrap.powerhouse-preview.powerhouse-pro.patrimonial .cuentas-tower .pw-grid > .pw-panel:not(.is-configuring):not([data-panel="metrics"]) {
+    padding:12px 14px;
+    border:1px solid var(--border);
+    border-radius:12px;
+    background:var(--surface);
+    box-shadow:none;
+  }
+  .cuentas-tower .pw-workspace .pw-grid > .pw-panel:not(.is-configuring)[data-panel="cash-today"],
+  .wrap.powerhouse-preview.powerhouse-pro.patrimonial .cuentas-tower .pw-grid > .pw-panel:not(.is-configuring)[data-panel="cash-today"] {
+    border-top:2px solid var(--primary);
+  }
+}
+.cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact {
+  gap:7px; background:transparent; padding:0; border:0;
+}
+.cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact .ops-cell,
+.wrap.powerhouse-preview.powerhouse-pro.patrimonial .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact .ops-cell {
+  min-height:0; border:1px solid var(--border); border-radius:10px; padding:9px 10px; box-shadow:none;
+}
+.cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact .ops-cell.aw-balance-complete:not(.ops-warn):not(.ops-caution),
+.wrap.powerhouse-preview.powerhouse-pro.patrimonial .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact .ops-cell.aw-balance-complete:not(.ops-warn):not(.ops-caution) {
+  background:var(--primary-subtle); border-color:var(--border);
+}
+.cuentas-tower [data-panel="metrics"] .ops-cell .ops-value { font-variant-numeric:tabular-nums; letter-spacing:-.025em; }
+@container pw-panel (min-width:620px) {
+  .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact { grid-template-columns:minmax(0,1.45fr) repeat(3,minmax(0,1fr)); }
+  .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact:has(.ops-cell:nth-child(5)) { grid-template-columns:minmax(0,1.45fr) repeat(4,minmax(0,1fr)); }
+}
+@container pw-panel (max-width:619px) {
+  .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact .ops-cell:first-child { grid-column:1/-1; }
+  .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact .ops-cell:last-child:nth-child(odd) { grid-column:auto; }
+  .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact .ops-cell:last-child:nth-child(even) { grid-column:1/-1; }
+  .cuentas-tower [data-panel="metrics"] .ops-strip.ops-strip-compact .ops-cell:first-child .ops-value { font-size:clamp(1.28rem,6.4cqi,1.65rem); }
+}
+@container pw-panel (max-width:360px) {
+  .cuentas-tower .aw-card-debt,.cuentas-tower .aw-row-title { grid-template-columns:minmax(0,1fr) minmax(0,max-content); }
+  .cuentas-tower .aw-row-title > strong:last-child { text-align:right; }
+  .cuentas-tower .aw-cash-breakdown div { grid-template-columns:minmax(0,1fr) minmax(0,max-content); gap:7px; }
+  .cuentas-tower .aw-cash-breakdown dd { font-size:.86rem; }
+  .cuentas-tower .aw-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+
+/* Explicit account forms use quiet input surfaces; editable and error states
+   remain visible by border, focus and existing validation messages. */
+.cuentas-tower .add-form :is(input.edit,select.edit),
+.cuentas-tower [data-panel="accounts"] .table-cards :is(input.edit,select.edit),
+.cuentas-tower .aw-detail-filter select.edit,
+.cuentas-tower .pw-jump.edit {
+  background:var(--surface);
+  border-color:var(--border);
+  color:var(--text-primary);
+  border-radius:9px;
+  font-weight:550;
+}
+.cuentas-tower :is(.add-form,.table-cards,.aw-detail-filter) :is(input.edit,select.edit):focus-visible,
+.cuentas-tower .pw-jump.edit:focus-visible { outline:2px solid var(--primary); outline-offset:1px; }
+.cuentas-tower .add-form input[aria-invalid="true"] { border-color:var(--negative); }
+.cuentas-tower [data-panel="accounts"] .add-form,
+.cuentas-tower [data-panel="transfer"] .add-form { display:grid; align-items:stretch; gap:6px; }
+.cuentas-tower [data-panel="accounts"] .add-form > *,
+.cuentas-tower [data-panel="transfer"] .add-form > * { width:100%; min-width:0; max-width:100%; margin:0; }
+.cuentas-tower [data-panel="accounts"] .add-form { grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) max-content; }
+.cuentas-tower [data-panel="transfer"] .add-form { grid-template-columns:repeat(6,minmax(0,1fr)); }
+.cuentas-tower [data-panel="transfer"] .add-form > :nth-child(1) { grid-column:span 2; }
+.cuentas-tower [data-panel="transfer"] .add-form > :nth-child(2) { grid-column:span 1; width:44px; justify-self:center; }
+.cuentas-tower [data-panel="transfer"] .add-form > :nth-child(3) { grid-column:span 3; }
+.cuentas-tower [data-panel="transfer"] .add-form > :nth-child(4),
+.cuentas-tower [data-panel="transfer"] .add-form > :nth-child(5),
+.cuentas-tower [data-panel="transfer"] .add-form > :nth-child(6) { grid-column:span 2; }
+.cuentas-tower [data-panel="transfer"] .add-form > :nth-child(7) { grid-column:span 4; }
+.cuentas-tower [data-panel="transfer"] .add-form > :nth-child(8) { grid-column:span 2; }
+@container pw-panel (max-width:570px) {
+  .cuentas-tower [data-panel="accounts"] .add-form { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .cuentas-tower [data-panel="accounts"] .add-form > :first-child,
+  .cuentas-tower [data-panel="accounts"] .add-form > :last-child { grid-column:1/-1; }
+  .cuentas-tower [data-panel="transfer"] .add-form { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .cuentas-tower [data-panel="transfer"] .add-form > :nth-child(1) { grid-column:span 3; }
+  .cuentas-tower [data-panel="transfer"] .add-form > :nth-child(2) { grid-column:span 1; }
+  .cuentas-tower [data-panel="transfer"] .add-form > :nth-child(3),
+  .cuentas-tower [data-panel="transfer"] .add-form > :nth-child(8) { grid-column:1/-1; }
+  .cuentas-tower [data-panel="transfer"] .add-form > :nth-child(7) { grid-column:span 2; }
+}
+@container pw-panel (max-width:300px) {
+  .cuentas-tower [data-panel="transfer"] .add-form > :is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)) { grid-column:1/-1; }
+}
+@media(max-width:760px) {
+  .cuentas-tower [data-panel="accounts"] .table-cards tr:not(.table-total),
+  .cuentas-tower [data-panel="history"] .table-cards tr:not(.table-total) {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 8px; padding:10px 4px;
+  }
+  .cuentas-tower [data-panel="accounts"] .table-cards tr:not(.table-total) > :is(:first-child,:nth-child(6),:last-child),
+  .cuentas-tower [data-panel="history"] .table-cards tr:not(.table-total) > :is(:nth-child(3),:nth-child(4),:last-child) { grid-column:1/-1; }
+  .cuentas-tower :is([data-panel="accounts"],[data-panel="history"]) .table-cards tr:not(.table-total) td { padding:0; min-width:0; overflow-wrap:anywhere; }
+  .cuentas-tower :is([data-panel="accounts"],[data-panel="history"]) .table-cards td:last-child button.danger { width:auto; min-width:88px; min-height:44px; align-self:flex-end; }
+  .cuentas-tower [data-panel="accounts"] .table-cards tr:not(.table-total) :is(td[data-label="Actual"],td[data-label="Debes"]) { font-weight:700; font-variant-numeric:tabular-nums; }
+}
+
+/* Activity figures define their own minimum card width, including under the
+   Linux fallback fonts used in CI. Keep the normal equal two-card row when
+   both fit, otherwise move the whole card to a new row instead of splitting
+   a currency value (or stretching the neighboring value into two lines). */
+.cuentas-tower .aw-kpis div { align-content:start; }
+@container pw-panel (min-width:14rem) {
+  .cuentas-tower .aw-kpis { display:flex; flex-wrap:wrap; }
+  .cuentas-tower .aw-kpis div {
+    flex:1 0 calc((100% - 6px) / 2);
+    min-width:max-content; max-width:100%;
+  }
+  .cuentas-tower .aw-kpis div:last-child { flex:0 0 100%; min-width:0; }
+  .cuentas-tower .aw-kpis div > span { width:0; min-width:100%; overflow-wrap:anywhere; }
+  .cuentas-tower .aw-kpis div:not(:last-child) > strong { white-space:nowrap; overflow-wrap:normal; }
+}
+@container pw-panel (max-width:13.999rem) {
+  /* At enlarged text sizes there may be room for only a single card. */
+  .cuentas-tower .aw-kpis { grid-template-columns:minmax(0,1fr); }
+}

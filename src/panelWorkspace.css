@@ -113,6 +113,13 @@
   .tw-toolbar-fields .edit { font-size: 16px; min-height: 44px; }
 }
 
+/* The same hit area toggles editing on and off. The extra commands live in
+   their own row so a second tap cannot land on a layout-changing action. */
+.pw-actions > .pw-edit-toggle { display: inline-grid; place-items: center; }
+.pw-edit-toggle > span { grid-area: 1 / 1; }
+.pw-edit-toggle-size { visibility: hidden; }
+.pw-editor-toolbar { margin-bottom: 8px; }
+
 /* Quitar y agregar paneles (24 dic 2026). Quitar solo esconde el panel de esta
    pestaña; la fila «Agregar panel» lo trae de vuelta con su mismo tamaño.
    «Quitar» va en la fila de ancho/inicio/alto para no hacer más alto el
@@ -121,3 +128,14 @@
 .pw-add .pw-label { margin-right: 4px; }
 .pw-add-btn { min-height: 44px; padding: 4px 12px; }
 .pw-control-fields .pw-hide { margin-left: auto; align-self: flex-end; padding: 4px 10px; }
+
+/* Let the real layout toggle keep its stable hit area without letting a wide
+   fallback font or 200% text enlarge the entire document. */
+@media (max-width:760px) {
+  .pw-toolbar .pw-actions { min-width:0; max-width:100%; }
+  .pw-actions .pw-jump { min-width:0; }
+  .pw-actions > .pw-edit-toggle {
+    min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere;
+  }
+  .pw-edit-toggle > span { min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+}

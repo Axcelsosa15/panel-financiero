@@ -10,6 +10,8 @@ import Senales from "./Senales";
 import { senalesPresupuesto } from "./senales.js";
 import { colorCategoria } from "./hoyResumen.js";
 import { nivelBarra, presupuestoPorCuenta, textoQueda, topesConCambios, topesGuardados } from "./topes.js";
+import { normalizeTopes, assertTopesAccounts } from "../../server/topesSettings.js";
+import { optionalUserAmount } from "../../server/fieldParsers.js";
 import TxnEditList from "./TxnEdit";
 import CategoriaDetalle from "./CategoriaDetalle";
 import ImportarBanco from "./ImportarBanco";
@@ -57,7 +59,7 @@ function Stats({ state }) {
   );
 }
 
-const blankRow = (today) => ({ key: Math.random().toString(36).slice(2), notes: "", amount: "", category: "", date: today });
+const blankRow = (today) => ({ key: Math.random().toString(36).slice(2), notes: "", amount: "", category: "", date: today, initialDate: today });
 
 /** Varios gastos: a mano o, si vienen del banco, desde su CSV. */
 function Varios({ state, save }) {
@@ -75,7 +77,16 @@ function VariosAMano({ state, save, onBanco }) {
   const busyRef=useRef(false);
   const review = weekReview(state);
   const filled = rows.filter((row) => String(row.amount).trim() !== "");
-  useDraftGuard(rows.some((row) => String(row.amount).trim() !== "" || row.notes.trim() !== ""));
+  // A category or date by itself is also work the person entered. Compare
+  // against the row's creation date, not today's date after midnight.
+  const dirty = rows.some((row) => String(row.amount).trim() !== "" || row.notes.trim() !== "" || row.category !== "" || row.date !== row.initialDate);
+  useDraftGuard(dirty || busy);
+
+  const abrirBanco = () => {
+    if (busyRef.current || busy) return;
+    if (dirty && !window.confirm("¿Descartar los gastos sin guardar e importar del banco?")) return;
+    onBanco?.();
+  };
 
   const update = (key, patch) => {
     setDone("");
@@ -175,7 +186,7 @@ function VariosAMano({ state, save, onBanco }) {
         <section className="s-card s-soft" aria-labelledby="s-banco-entrada">
           <header className="s-card-head">
             <h2 id="s-banco-entrada">¿Los tienes en el banco?</h2>
-            <button type="button" className="s-ghost" onClick={onBanco}>Importar del banco</button>
+            <button type="button" className="s-ghost" disabled={busy} onClick={abrirBanco}>Importar del banco</button>
           </header>
           <p className="s-muted">Con el CSV de tu cuenta, sin teclearlos uno por uno.</p>
         </section>
@@ -330,9 +341,15 @@ function Presupuesto({ state, save }) {
     try {
       if (changed.length || capChanges.length) {
         await save(async () => {
+          // Validate the whole edit before the first write. A malformed new
+          // cap must not leave other valid budget limits partially committed.
+          const fail = message=>{throw Error(message);};
+          const next = capChanges.length ? normalizeTopes(topesConCambios(saved,capChanges),fail,{strict:true}) : null;
+          if (capChanges.length) assertTopesAccounts(next,accounts,fail);
+          for (const bar of changed) optionalUserAmount(limits[bar.id],fail);
           let result = null;
           for (const bar of changed) result = await api.patchBudget(bar.id, { monthlyAmount: limits[bar.id] });
-          if (capChanges.length) result = await api.patchSettings({ topes: topesConCambios(saved, capChanges) });
+          if (capChanges.length) result = await api.patchSettings({ topes: next });
           return result;
         });
       }
@@ -537,10 +554,18 @@ function Pendientes({ state, save }) {
 
   const assign = async (txn, boton) => {
     const name = choice[txn.id];
-    if (!name) return;
-    suavizarBaja([boton.closest("li")]);
+    if (!name || busy) return;
     setBusy(true);
     try {
+      // Naming an existing movement may make it count toward a debt that
+      // already has a manual payment. Use the same guard as all ledger edits.
+      if (!(await confirmLedgerName({
+        next: name, section: txn.section, accountId: txn.accountId,
+        accounts: state.accounts?.rows || [],
+        txns: (state.ledger || []).flatMap(m => m.transactions || []),
+        manualPayments: state.manualPayments,
+      }))) return;
+      suavizarBaja([boton.closest("li")]);
       await save(() => api.patchTxn(txn.id, { name }));
     } catch {
       // save() enseña el error.

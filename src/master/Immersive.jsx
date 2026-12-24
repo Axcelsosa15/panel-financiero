@@ -103,7 +103,7 @@ function Cockpit({state,onQuickAdd}){
   <div className="im-metrics">
    <Metric title={quality?"Patrimonio provisional":"Patrimonio neto"} value={pat.net} detail={quality?"Ver datos incompletos":"Activos menos pasivos registrados"} href="#/balance"/>
    <Metric title="Deuda registrada" value={pat.debt} detail={pat.missing?pat.missing+" deudas incompletas":"Ver acreedores"} href="#/deudas"/>
-   <Metric title="Líquido registrado" value={pat.liquid} detail="No equivale a dinero libre" href="#/cuentas"/>
+   <Metric title="Saldo sin tarjetas" value={pat.liquid} detail="No equivale a dinero libre" href="#/cuentas"/>
    <Metric title="Ahorro registrado" value={pat.savings} detail="Ahorro y capital" href="#/equity#ahorros"/>
   </div>
  </div>

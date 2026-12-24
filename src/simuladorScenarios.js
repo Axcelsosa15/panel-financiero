@@ -4,6 +4,7 @@
  * interés te ahorras. Mismo inicio (el mes que viene) y misma estrategia.
  */
 import { asDate, simulate } from "../server/finance.js";
+import { optionalAmount } from "../server/fieldParsers.js";
 
 export const EXTRA_STEPS = [50, 100, 200];
 
@@ -12,6 +13,24 @@ export function parseExtra(text) {
   if (clean === "") return "";
   const value = Number(clean);
   return Number.isFinite(value) && value >= 0 ? String(value) : null;
+}
+
+/** El borrador sigue la misma validación monetaria que ambos almacenes. */
+export function parseDraftExtra(text) {
+  const parsed = parseExtra(text);
+  if (parsed === null) return { value: null, error: "Escribe un número positivo o cero." };
+  try {
+    return { value: optionalAmount(parsed, message => { throw new Error(message); }), error: "" };
+  } catch (error) {
+    return { value: null, error: error.message };
+  }
+}
+
+/** Misma fecha, deudas y motor que computeState del servidor, sin escrituras. */
+export function previewSimulation(state, { strategy, extraPayment }) {
+  const today = asDate(state.today) || new Date();
+  const start = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+  return simulate({ debts: state.debts.rows, strategy, extra: extraPayment, start });
 }
 
 export function extraScenarios(state, steps = EXTRA_STEPS) {

@@ -1,3 +1,4 @@
+import "./senales-neutral.css";
 /**
  * Lista de conexiones de solo lectura (src/simple/senales.js). Cada fila dice
  * lo que pasa y lleva a la pestaña donde ese dato vive y se cambia. No escribe
@@ -7,9 +8,12 @@ export default function Senales({ title, signals: todas, here = "", solo = "" })
   // solo="alertas": solo lo que pide atención, en tarjeta roja (va arriba en Hoy).
   // solo="enOrden": lo que está bien, plegado en una línea que se abre al tocarla.
   const signals = !Array.isArray(todas) ? [] : solo === "alertas"
-    ? todas.filter((signal) => signal.level !== "ok")
-    : solo === "enOrden" ? todas.filter((signal) => signal.level === "ok") : todas;
+    ? todas.filter((signal) => signal.level === "warn" || signal.level === "caution")
+    : solo === "enOrden" ? todas.filter((signal) => signal.level === "ok" || signal.level === "neutral") : todas;
   const plegada = solo === "enOrden";
+  const okCount = signals.filter(signal=>signal.level==="ok").length;
+  const neutralCount = signals.filter(signal=>signal.level==="neutral").length;
+  const resumen = [okCount ? `${okCount} en orden` : "",neutralCount ? `${neutralCount} ${neutralCount===1 ? "informativa" : "informativas"}` : ""].filter(Boolean).join(" · ");
   const tono = solo === "alertas" ? "alerta" : "";
   if (signals.length === 0) return null;
   const list = (
@@ -24,7 +28,7 @@ export default function Senales({ title, signals: todas, here = "", solo = "" })
       <details className="s-card s-senales is-plegada" aria-label={title}>
         <summary className="s-card-head">
           <h2>{title}</h2>
-          <span className="s-muted">{signals.length === 1 ? "1 cosa en orden" : `${signals.length} cosas en orden`}</span>
+          <span className="s-muted">{resumen}</span>
         </summary>
         {list}
       </details>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { accountActivity, accountTotals, parseAmount, transferIssue, transfersTotal } from "../src/cuentasStats.js";
+import { accountActivity, accountTotals, parseAmount, accountAmount, transferIssue, transferMonthForDate, transfersTotal } from "../src/cuentasStats.js";
 
 const state = { ledger: [{ month: { id: 1 }, transactions: [
   { accountId: 1, section: "variable", date: "2026-12-02" },
@@ -25,6 +25,22 @@ assert.equal(parseAmount("$1,250.50"), 1250.5);
 assert.equal(parseAmount("12,5"), 12.5);
 assert.equal(parseAmount(""), null);
 assert.ok(Number.isNaN(parseAmount("abc")));
+assert.ok(Number.isNaN(parseAmount("1.250")), "ambiguous dot grouping is never accepted as a 1.25 transfer");
+assert.ok(Number.isNaN(parseAmount("0x10")));
+assert.ok(Number.isNaN(parseAmount("1e3")));
+assert.ok(Number.isNaN(parseAmount("20.123")));
+assert.ok(Number.isNaN(parseAmount("100000000.01")));
+assert.equal(parseAmount("-$25.50"),-25.50);
+assert.equal(parseAmount("1,234"),1234);
+assert.match(accountAmount("1.250").error,/no queda claro/);
+const available=[{id:1,year:2026,month:12},{id:2,year:2027,month:1}];
+assert.equal(transferMonthForDate(available,"2027-01-07",1).id,2);
+assert.equal(transferMonthForDate(available,"2027-03-07",1),null);
+const candidate={accountCount:2,fromId:"1",toId:"2",amount:"20",months:available,monthId:"1",date:"2027-01-07"};
+assert.match(transferIssue(candidate),/mes de la transferencia debe coincidir/);
+assert.equal(transferIssue({...candidate,monthId:"2"}),"");
+assert.match(transferIssue({...candidate,date:"2027-03-07"}),/No hay un mes creado/);
+
 
 assert.match(transferIssue({ accountCount: 1 }), /al menos 2/);
 assert.match(transferIssue({ accountCount: 2, fromId: "1", toId: "" }), /Elige/);

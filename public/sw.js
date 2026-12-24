@@ -132,23 +132,36 @@ async function activar() {
   await self.clients.claim();
 }
 
-// La precarga se pide sin cabecera Origin y la página pide sus scripts con
-// ella. Si el servidor responde «Vary: Origin», sin ignoreVary la copia no
-// coincide y el panel abre en blanco sin red. Son archivos propios con hash:
-// el contenido es el mismo con o sin esa cabecera.
-const MATCH = { ignoreSearch: true, ignoreVary: true };
+// Vite's immutable build files may carry Vary: Origin. The precache is
+// fetched without Origin, while same-origin module, style and font requests
+// can carry it. Only that known mismatch can be ignored for static assets.
+async function matchBuildCache(cache, request) {
+  const exact = await cache.match(request, { ignoreSearch: true });
+  if (exact) return exact;
+  const scope = new URL(self.registration.scope);
+  const url = new URL(request.url);
+  if (url.origin !== scope.origin || request.headers.get("Origin") !== scope.origin
+      || !url.pathname.startsWith(`${scope.pathname}assets/`)
+      || !/-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+$/.test(url.pathname)) return null;
+  const candidate = await cache.match(request, { ignoreSearch: true, ignoreVary: true });
+  if (!candidate?.ok || !candidate.url) return null;
+  const source = new URL(candidate.url);
+  if (source.origin !== scope.origin || source.pathname !== url.pathname) return null;
+  const vary = candidate.headers.get("Vary")?.split(",").map((name) => name.trim().toLowerCase());
+  return vary?.length && vary.every((name) => name === "origin") ? candidate : null;
+}
 
 async function matchCached(request) {
   const cache = await caches.open(CACHE);
-  const hit = await cache.match(request, MATCH);
+  const hit = await matchBuildCache(cache, request);
   if (hit) return hit;
   const meta = await caches.open(META);
   const previousResponse = await meta.match("previous");
   if (!previousResponse) return null;
   const previousName = await previousResponse.text();
-  if (!previousName || previousName === CACHE) return null;
+  if (!previousName.startsWith("panel-precache-") || previousName === CACHE) return null;
   const previous = await caches.open(previousName);
-  return previous.match(request, MATCH);
+  return matchBuildCache(previous, request);
 }
 
 async function responder(request) {

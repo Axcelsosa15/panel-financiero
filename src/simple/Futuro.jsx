@@ -9,10 +9,12 @@ import { Edit } from "../ui";
 import BotonAccion from "../BotonAccion.jsx";
 import { hrefOf } from "./routes.js";
 import ResumenMetas from "./ResumenMetas.jsx";
+import ObligacionesIncompletas from "../ObligacionesIncompletas.jsx";
 import { expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
 import { hora12 } from "../format";
 import "../pages/proximos.css";
 import "./metas.css";
+import "./proximos-obligaciones.css";
 
 const STATUS = {
   listo: { label: "Listo", tone: "is-good" },
@@ -203,9 +205,34 @@ function Proximos({ state, save }) {
   const [confirmPlan, setConfirmPlan] = useState(null);
   const groups = plansByMonth(plans);
   const bills = upcomingBills(state, 45);
+  const visibleBills = bills.slice(0, 8);
+  const billHorizon = Math.min(45, Number(state.settings?.windowDays) || 45);
+  const isLateBill = (bill) => bill.overdue || bill.contractualLate;
+  const billGroups = [
+    { id: "overdue", label: "Vencidos", rows: visibleBills.filter(isLateBill) },
+    { id: "future", label: `Hoy y próximos ${billHorizon} días`, rows: visibleBills.filter((bill) => !isLateBill(bill)) },
+  ].filter((group) => group.rows.length);
   const next = plans.next;
 
-  const pay = (plan) => setConfirmPlan(plan);
+  const confirmOpener = useRef(null);
+  const pay = (plan, event) => {
+    confirmOpener.current = event.currentTarget;
+    setConfirmPlan(plan);
+  };
+  const closeConfirm = () => {
+    const opener = confirmOpener.current;
+    setConfirmPlan(null);
+    requestAnimationFrame(() => {
+      if (opener?.isConnected) {
+        opener.focus({ preventScroll: true });
+        opener.scrollIntoView({ behavior: "instant", block: "center" });
+      } else {
+        const heading = document.querySelector(".s-proximos #s-next-list");
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView({ behavior: "instant", block: "center" });
+      }
+    });
+  };
   const remove = (plan) => {
     if (window.confirm(`¿Quitar «${plan.name}»${plan.amount ? ` por ${money(plan.amount)}` : ""} de tus previstos?`)) run(save, () => api.deletePlan(plan.id), setBusy);
   };
@@ -214,15 +241,20 @@ function Proximos({ state, save }) {
     <div className="s-stack s-proximos">
       <div className="s-page-actions">
         <p className="s-muted">Las entradas y salidas previstas no cambian tu saldo hasta que las confirmas.</p>
-        {adding ? null : <button type="button" className="s-primary" onClick={() => setAdding(true)}>+ Planear gasto</button>}
+        {adding ? null : <button type="button" className="s-primary" onClick={() => setAdding(true)}>+ Planear gasto para apartar</button>}
       </div>
-      <a className="s-link s-link-quiet" href={hrefOf("/hoy/anotar")}>+ Registrar entrada o salida prevista →</a>
-      {confirmPlan ? <ConfirmPlan key={confirmPlan.id} plan={confirmPlan} state={state} save={save} onClose={() => setConfirmPlan(null)} /> : null}
+      <div className="s-proximos-capture">
+        <a className="s-link s-link-quiet" href={hrefOf("/hoy/anotar")}>Registrar entrada o salida prevista con cuenta →</a>
+        <small className="s-muted">En Anotar, elige «Previsto» para indicar fecha, hora y cuenta.</small>
+      </div>
+      {confirmPlan ? <ConfirmPlan key={confirmPlan.id} plan={confirmPlan} state={state} save={save} onClose={closeConfirm} /> : null}
       {adding ? (
         <section className="s-card" aria-label="Nuevo gasto planeado">
           <PlanForm state={state} save={save} onDone={() => setAdding(false)} />
         </section>
       ) : null}
+
+      <ObligacionesIncompletas state={state} inFrame />
 
       {plans.dated.length || (plans.incoming || []).length ? (
       <div className="s-stats s-stats-main">
@@ -249,7 +281,7 @@ function Proximos({ state, save }) {
           <span className="s-date-chip">{plan.dueDate ? shortDate(plan.dueDate) : "Sin fecha"}</span>
           <span className="s-list-main"><strong>{plan.name}</strong><small>{hora12(plan.dueTime) || "Sin hora"} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.overdue ? " · Atrasado" : ""}</small></span>
           <strong className="s-amount-in">+{money(plan.amount)}</strong>
-          <span className="s-row-actions"><button type="button" className="s-ghost s-small" onClick={() => setEditId(editId === plan.id ? null : plan.id)}>Editar</button><button type="button" className="s-ghost s-small" disabled={busy} onClick={() => pay(plan)}>Recibido</button><button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button></span>
+          <span className="s-row-actions"><button type="button" className="s-ghost s-small" onClick={() => setEditId(editId === plan.id ? null : plan.id)}>Editar</button><button type="button" className="s-ghost s-small" disabled={busy} onClick={(event) => pay(plan, event)}>Recibido</button><button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button></span>
           {editId === plan.id ? <PlanEdit key={plan.id} plan={plan} state={state} save={save} onClose={() => setEditId(null)} /> : null}
         </li>)}</ul> : (
           <>
@@ -269,7 +301,7 @@ function Proximos({ state, save }) {
 
       <section className="s-card" aria-labelledby="s-next-list">
         <header className="s-card-head">
-          <h2 id="s-next-list">Próximos gastos</h2>
+          <h2 id="s-next-list" tabIndex={-1}>Próximos gastos</h2>
           {plans.undated.length ? (
             <a className="s-link" href={hrefOf("/metas/ideas")}>Sin fecha · {plans.undated.length} {plans.undated.length === 1 ? "idea guardada" : "ideas guardadas"} →</a>
           ) : null}
@@ -292,7 +324,7 @@ function Proximos({ state, save }) {
                     <span className={`s-pill ${status.tone}`}>{status.label}</span>
                     <span className="s-row-actions">
                       <button type="button" className="s-ghost s-small" aria-expanded={editId === plan.id} onClick={() => setEditId(editId === plan.id ? null : plan.id)}>{editId === plan.id ? "Cerrar" : "Editar"}</button>
-                      <button type="button" className="s-ghost s-small" disabled={busy} onClick={() => pay(plan)} title="Confirma fecha, monto y cuenta reales">Pagado</button>
+                      <button type="button" className="s-ghost s-small" disabled={busy} onClick={(event) => pay(plan, event)} title="Confirma fecha, monto y cuenta reales">Pagado</button>
                       <button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button>
                     </span>
                     {editId === plan.id ? <PlanEdit plan={plan} state={state} save={save} onClose={() => setEditId(null)} /> : null}
@@ -303,29 +335,40 @@ function Proximos({ state, save }) {
           </div>
         )) : (
           <>
-            <p className="s-empty">No tienes gastos planeados con fecha. Piensa en lo que viene: seguro, regalos, matrícula, mantenimiento del carro.</p>
+            <p className="s-empty">No tienes gastos previstos manualmente con fecha. Piensa en lo que viene: seguro, regalos, matrícula, mantenimiento del carro.</p>
             <button type="button" className="s-primary" onClick={() => { setAdding(true); window.scrollTo(0, 0); }}>Planear el primer gasto</button>
           </>
         )}
       </section>
 
       {bills.length ? (
-        <section className="s-card s-soft" aria-labelledby="s-bills-title">
+        <section className="s-card s-soft s-proximos-obligaciones" aria-label="Obligaciones pendientes">
           <header className="s-card-head">
             <h2 id="s-bills-title">Pagos que vienen</h2>
-            <span className="s-muted">Próximos 45 días</span>
+            <span className="s-muted">Próximos {billHorizon} días</span>
           </header>
-          <ul className="s-list">
-            {bills.slice(0, 8).map((bill) => (
-              <li key={bill.key}>
-                <span className="s-date-chip">{shortDate(bill.date)}</span>
-                <span className="s-list-main"><strong>{bill.name}</strong></span>
-                {bill.overdue ? <span className="s-pill is-bad">Vencido</span> : null}
-                <span className="s-amount-out">{money(bill.amount)}</span>
-              </li>
-            ))}
-          </ul>
-          <a className="s-link" href={hrefOf("/metas/proximos")}>Ver todos →</a>
+          <p className="s-muted">Deudas y gastos fijos con saldo pendiente registrado. Incluye atrasos y vencimientos hasta {billHorizon} días.</p>
+          {billGroups.map((group) => (
+            <section key={group.id} className="s-month-group" aria-labelledby={`s-bills-${group.id}`}>
+              <h3 id={`s-bills-${group.id}`}>{group.label}</h3>
+              <ul className="s-list">
+                {group.rows.map((bill) => (
+                  <li key={bill.key}>
+                    <span className="s-date-chip">{shortDate(bill.date)}</span>
+                    <span className="s-list-main">
+                      <strong>{bill.name}</strong>
+                      {bill.type ? <small>{bill.type}</small> : null}
+                      {bill.contractualLate && bill.contractualDate && bill.contractualDate !== bill.date ? <small>Fecha contractual: {shortDate(bill.contractualDate)}</small> : null}
+                    </span>
+                    <span className="s-amount-out">{money(bill.amount)}</span>
+                    {bill.contractualLate && !bill.overdue ? <span className="s-pill is-bad">Vencido contractual</span> : bill.overdue ? <span className="s-pill is-bad">Vencido</span> : bill.days === 0 ? <span className="s-pill is-warn">Vence hoy</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {visibleBills.length < bills.length ? <p className="s-muted">Mostrando {visibleBills.length} de {bills.length} obligaciones pendientes.</p> : null}
+          <a className="s-link" href={hrefOf("/metas/proximos")}>Ver calendario completo →</a>
         </section>
       ) : null}
 
@@ -471,10 +514,16 @@ function ConfirmPlan({ plan, state, save, onClose }) {
   const busyRef=useRef(false);
   useDraftGuard(true);
   const ref = useRef(null);
-  // El botón «Pagado» puede estar muy abajo en la lista: trae el formulario a la vista.
-  useEffect(() => { ref.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); }, []);
+  // Mueve el foco al formulario recién insertado, sin abrir el teclado virtual.
+  useEffect(() => {
+    const heading = ref.current?.querySelector("h2");
+    if (!heading) return;
+    heading.focus({ preventScroll: true });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    heading.scrollIntoView({ behavior: reduced ? "instant" : "smooth", block: "center" });
+  }, []);
   return <section className="s-card" aria-label="Confirmar movimiento previsto" ref={ref}>
-    <h2>{plan.section === "ingreso" ? "Confirmar ingreso" : "Confirmar pago"} · {plan.name}</h2>
+    <h2 tabIndex={-1}>{plan.section === "ingreso" ? "Confirmar ingreso" : "Confirmar pago"} · {plan.name}</h2>
     <form className="s-plan-form" onSubmit={async (e) => {
       e.preventDefault();
       if (busyRef.current) return;

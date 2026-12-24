@@ -14,8 +14,8 @@ import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../serv
 import { applyDuplicateReview, bankDistinct, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
-import { normalizeRetos, leerRetos } from "../server/retosSettings.js";
-import { normalizeTopes, leerTopes, renameTopes } from "../server/topesSettings.js";
+import { normalizeRetos, leerRetos, renameRetoCategory } from "../server/retosSettings.js";
+import { normalizeTopes, leerTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount } from "../server/topesSettings.js";
 import { leerMood, optionalMood } from "../server/txnMood.js";
 import {
   nextIdAbove,
@@ -43,13 +43,14 @@ import {
   SECTIONS,
   isEmpty,
   optionalNumber as parseOptionalNumber,
-  optionalAmount as parseOptionalAmount,
+  optionalUserAmount as parseOptionalAmount,
   optionalDate as parseOptionalDate,
   optionalDay as parseOptionalDay,
   optionalMonths as parseOptionalMonths,
   optionalText,
   optionalTime,
   parseNewTxnAccount,
+  parseAccountName,
 } from "../server/fieldParsers.js";
 import {
   clearDailyCopies,
@@ -459,6 +460,14 @@ function renameUses(model, oldName, newName, { section = null } = {}) {
     if (topes) model.settings.topes = topes;
     else delete model.settings.topes;
   }
+  if (section && model.settings?.retos) {
+    const retos = leerRetos(model.settings.retos);
+    if (retos) model.settings.retos = renameRetoCategory(retos, oldName, newName, section);
+  }
+  // A plan's free-text name/notes are not category references.
+  for (const plan of model.plans || []) {
+    if (plan.section === (section || "deuda") && plan.category === oldName) plan.category = newName;
+  }
   if (section) {
     for (const txn of model.txns) {
       if (txn.section === section && txn.name === oldName) txn.name = newName;
@@ -495,7 +504,10 @@ function settingsAreDefault(model) {
     && s.emergencyFund == null
     && s.paycheck == null
     && !s.retos
-    && !s.topes;
+    && !s.topes
+    // The automatically initialized month marker alone is not user data.
+    // Historical monthly closing points (including a corrected zero) are.
+    && Object.keys(leerPatrimonioMensual(s.patrimonioMensual)?.meses || {}).length === 0;
 }
 
 /** Categorías de fábrica, sin renombrar, agregar ni quitar ninguna. */
@@ -688,9 +700,25 @@ export function findDuplicates(txns) {
   for (const t of txns) {
     if (!t.date || !t.name || t.amount == null || t.transferGroupId != null || t.section === "transferencia") continue;
     const key = JSON.stringify([t.date, t.section, t.name.trim().toLowerCase(), t.amount, t.accountId ?? null]);
-    if (seen.has(key) && bankDistinct(seen.get(key), t)) continue;
-    if (seen.has(key)) pairs.push([seen.get(key), t]);
-    else seen.set(key, t);
+    let group=seen.get(key);
+    const current={row:t,order:0};
+    if(!group){group={first:current,manual:null,accounts:new Map(),refs:new Map(),next:0};seen.set(key,group);}
+    // Keep the first comparable row, not just the first visible-key match.
+    // Different bank refs are legitimate separate movements; later repeats of
+    // either ref must still be reported. Manual entries match either ref.
+    current.order=group.next++;
+    const same=group.refs.get(t.accountId)?.get(t.bank?.ref);
+    const other=[...group.accounts].find(([account])=>account!==t.accountId)?.[1];
+    const candidate=[group.first,group.manual,same,other]
+      .filter(entry=>entry&&entry!==current&&!bankDistinct(entry.row,t))
+      .sort((a,b)=>a.order-b.order)[0];
+    if(candidate)pairs.push([candidate.row,t]);
+    if(!t.bank){group.manual??=current;}
+    else{
+      if(!group.accounts.has(t.accountId))group.accounts.set(t.accountId,current);
+      if(!group.refs.has(t.accountId))group.refs.set(t.accountId,new Map());
+      const refs=group.refs.get(t.accountId);if(!refs.has(t.bank.ref))refs.set(t.bank.ref,current);
+    }
   }
   return pairs;
 }
@@ -756,9 +784,14 @@ export const clientApi = {
   },
 
   /** Pone en este aparato el hogar que llegó de la nube (sin volver a subirlo). */
-  applySyncedModel(raw, { conservarDeshacer = false } = {}) {
+  applySyncedModel(raw, { conservarDeshacer = false, expectedRaw } = {}) {
+    // The cloud has a snapshot from before its asynchronous fetch. Another
+    // tab can write while we prepare the incoming model; don't overwrite it.
+    const stale = () => expectedRaw !== undefined && rawGuardado() !== expectedRaw;
+    if (stale()) return { applied: false, reason: "stale-local-model" };
     const model = migrateModel(clone(raw));
     const foto = conservarDeshacer ? fotoSobre(model) : null;
+    if (stale()) return { applied: false, reason: "stale-local-model" };
     if (!foto) undoHistory.clear();
     persist(model, { fromSync: true });
     if (foto) {
@@ -974,12 +1007,13 @@ export const clientApi = {
         model.settings.paycheck = normalizePaycheck(body.paycheck, fail);
       }
       if ("retos" in body) {
-        const retos = normalizeRetos(body.retos, fail);
+        const retos = normalizeRetos(body.retos, fail, {strict:true});
         if (retos) model.settings.retos = retos;
         else delete model.settings.retos;
       }
       if ("topes" in body) {
-        const topes = normalizeTopes(body.topes, fail);
+        const topes = normalizeTopes(body.topes, fail, {strict:true});
+        assertTopesAccounts(topes, model.accounts, fail);
         if (topes) model.settings.topes = topes;
         else delete model.settings.topes;
       }
@@ -1197,8 +1231,7 @@ export const clientApi = {
 
   createAccount(body = {}) {
     return Promise.resolve(mutate((model) => {
-      const name = String(body.name || "").trim();
-      if (!name) fail("Ponle nombre a la cuenta");
+      const name = parseAccountName(body.name, model.accounts, fail);
       const kind = body.kind || "otro";
       if (!ACCOUNT_KINDS.has(kind)) fail("Tipo de cuenta no válido");
       const sortOrder = Math.max(0, ...model.accounts.map((account) => account.sortOrder || 0)) + 1;
@@ -1217,9 +1250,7 @@ export const clientApi = {
       const account = model.accounts.find((row) => row.id === Number(id));
       if (!account) fail("No encontré esa cuenta");
       if ("name" in body) {
-        const name = String(body.name || "").trim();
-        if (!name) fail("Ponle nombre a la cuenta");
-        account.name = name;
+        account.name = parseAccountName(body.name, model.accounts, fail, account);
       }
       if ("kind" in body) {
         if (!ACCOUNT_KINDS.has(body.kind)) fail("Tipo de cuenta no válido");
@@ -1233,8 +1264,9 @@ export const clientApi = {
     return Promise.resolve(mutateDestructive("account", (model) => {
       const accountId = Number(id);
       if (!model.accounts.some((account) => account.id === accountId)) fail("No encontré esa cuenta");
+      if (topesLinkedToAccount(leerTopes(model.settings.topes), accountId).length) fail("Desvincula la cuenta de las categorías en Presupuesto antes de borrarla");
       if (model.txns.some((txn) => txn.accountId === accountId) || model.plans.some((plan) => plan.accountId === accountId)) {
-        fail("Quita o cambia los movimientos de esa cuenta antes de borrarla");
+        fail("Quita o cambia los movimientos y planes de esa cuenta antes de borrarla");
       }
       model.accounts = model.accounts.filter((account) => account.id !== accountId);
     }));

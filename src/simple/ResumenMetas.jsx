@@ -5,6 +5,7 @@ import { money, shortDate } from "./simpleModel.js";
 import { FONDO_SEMANAS, resumenMetas } from "./metasResumen.js";
 import Senales from "./Senales";
 import { senalesMetas } from "./senales.js";
+import "./resumen-metas-criteria.css";
 
 /**
  * Metas › Resumen de metas. Solo muestra y enlaza: cada tarjeta lleva a la
@@ -35,7 +36,12 @@ export default function ResumenMetas({ state, save }) {
           <span>Metas de inversión</span>
           <strong>{metas.count ? `${metas.done} de ${metas.count}` : "Ninguna"}</strong>
           <small>
-            {metas.count ? `Faltan ${money(metas.totalMissing)}` : "Se crean en Capital"}
+            {metas.count ? (
+              metas.missingUnknown ? (
+                metas.count - metas.done === metas.missingUnknown ? "Sin monto pendiente confirmado" : `Faltan al menos ${money(metas.confirmedMissing)}`
+              ) : `Faltan ${money(metas.confirmedMissing)}`
+            ) : "Se crean en Capital"}
+            {metas.missingUnknown > 0 ? ` · ${metas.missingUnknown} ${metas.missingUnknown === 1 ? "meta sin saldo confirmado" : "metas sin saldo confirmado"}` : ""}
             {metas.weeklyTotal > 0 ? ` · aparta ${money(metas.weeklyTotal)} por semana` : ""}
           </small>
         </div>
@@ -58,12 +64,17 @@ export default function ResumenMetas({ state, save }) {
               </div>
             ) : null}
             {etapa.missing.length ? (
-              <>
-                <p className="s-rm-missing-title" id="s-rm-missing">Te falta cumplir:</p>
+              <div className="s-rm-criteria">
+                <p className="s-rm-missing-title" id="s-rm-missing"><span>Te falta cumplir:</span> {etapa.missing.length} {etapa.missing.length === 1 ? "criterio por resolver" : "criterios por resolver"}</p>
                 <ul className="s-rm-missing" aria-labelledby="s-rm-missing">
-                  {etapa.missing.map((label) => <li key={label}>{label}</li>)}
+                  {etapa.missing.map((criterion) => (
+                    <li key={criterion.label}>
+                      <span className={`s-rm-criterion-status is-${criterion.status}`}>{criterion.status === "pending" ? "Pendiente" : "Sin datos"}</span>
+                      <span><strong>{criterion.label}</strong><small>{criterion.detail}</small></span>
+                    </li>
+                  ))}
                 </ul>
-              </>
+              </div>
             ) : null}
           </>
         ) : (
@@ -115,7 +126,7 @@ export default function ResumenMetas({ state, save }) {
       <section className="s-card" aria-labelledby="s-rm-metas">
         <header className="s-card-head">
           <h2 id="s-rm-metas">Metas de inversión</h2>
-          {metas.count ? <strong>{money(metas.totalTarget)}</strong> : null}
+          {metas.count ? <strong>{metas.targetUnknown === metas.count ? "Sin monto" : `${metas.targetUnknown ? "Al menos " : ""}${money(metas.totalTarget)}`}</strong> : null}
         </header>
         {metas.count ? (
           <ul className="s-list">
@@ -125,17 +136,17 @@ export default function ResumenMetas({ state, save }) {
                 <span className="s-list-main">
                   <strong>{goal.name}</strong>
                   <small>
-                    {goal.done ? "Cumplida" : goal.remaining != null ? `Faltan ${money(goal.remaining)}` : "Sin objetivo"}
+                    {goal.scopeIncomplete ? "Provisional · inversión sin valorar" : goal.done ? "Cumplida" : goal.remaining != null ? `Faltan ${money(goal.remaining)}` : goal.target == null ? "Sin objetivo" : "Saldo actual sin confirmar"}
                     {goal.late ? " · Ya pasó la fecha" : ""}
                   </small>
                   {goal.weekly != null ? (
                     <small className="s-rm-semana">
                       Aparta {money(goal.weekly)} por semana{goal.weeksLeft > 1 ? ` durante ${goal.weeksLeft} semanas` : " esta semana"} para llegar a la fecha.
                     </small>
-                  ) : !goal.done && !goal.date && goal.remaining > 0 ? (
+                  ) : !goal.scopeIncomplete && !goal.done && !goal.date && goal.remaining > 0 ? (
                     <small className="s-rm-semana">Ponle fecha en Capital para saber cuánto apartar por semana.</small>
                   ) : null}
-                  {goal.progress != null ? (
+                  {goal.progress != null && !goal.scopeIncomplete ? (
                     <span className="s-bar is-thin" role="img" aria-label={`Progreso de ${goal.name}: ${pct(goal.progress)}`}>
                       <span style={{ "--llena": pct(goal.progress) }} />
                     </span>

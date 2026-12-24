@@ -1,0 +1,71 @@
+.cuentas-tower .aw-detail { gap:10px; }
+.cuentas-tower .aw-detail-controls { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:10px; align-items:end; }
+.cuentas-tower .aw-detail-period { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; padding:3px; border:1px solid var(--border); border-radius:12px; background:var(--surface-secondary); min-width:0; }
+.cuentas-tower .aw-detail-period button.ghost { margin:0; min-height:44px; padding:5px 6px; white-space:normal; line-height:1.25; overflow-wrap:anywhere; border:1px solid transparent; border-radius:9px; background:transparent; color:var(--ink-soft); font-size:.83rem; font-weight:700; }
+.cuentas-tower .aw-detail-period button.ghost[aria-pressed="true"] { background:var(--surface); color:var(--ink); border-color:var(--border); box-shadow:0 1px 2px #0000000b; }
+.cuentas-tower .aw-detail-filter { display:grid; gap:3px; min-width:0; font-size:.78rem; color:var(--ink-soft); font-weight:600; }
+.cuentas-tower .aw-detail-filter select { min-width:0; width:100%; min-height:44px; margin:0; }
+.cuentas-tower .aw-detail-summaries { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.cuentas-tower .aw-detail-summaries.is-future { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.cuentas-tower .aw-detail-totals { background:var(--surface-secondary); border-radius:12px; padding:10px; min-width:0; }
+.cuentas-tower .aw-detail-total-title { display:flex; align-items:baseline; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+.cuentas-tower .aw-detail-total-title small,.cuentas-tower .aw-detail-totals>small { font-size:.76rem;color:var(--ink-soft); }
+.cuentas-tower .aw-detail-totals dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:8px 0 0; }
+.cuentas-tower .aw-detail-totals dt { font-size:.75rem; color:var(--ink-soft); }
+.cuentas-tower .aw-detail-totals dd { margin:4px 0 0; font-weight:730; font-size:.95rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.cuentas-tower .aw-detail-list { display:grid; list-style:none; margin:0; padding:0; }
+.cuentas-tower .aw-detail-list li { min-width:0; border-bottom:1px solid var(--border); }
+.cuentas-tower .aw-detail-row { display:grid; grid-template-columns:42px minmax(0,1fr) minmax(0,max-content); gap:8px; align-items:center; min-height:48px; padding:8px 2px; color:var(--ink); text-decoration:none; min-width:0; }
+.cuentas-tower .aw-detail-row:focus-visible,.cuentas-tower .aw-detail-period button:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.cuentas-tower .aw-detail-date { font-size:.8rem; font-weight:650; font-variant-numeric:tabular-nums; color:var(--ink-soft); }
+.cuentas-tower .aw-detail-date small,.cuentas-tower .aw-detail-name small { display:block; color:var(--ink-soft); font-size:.76rem; margin-top:2px; overflow-wrap:anywhere; }
+.cuentas-tower .aw-detail-name strong { display:block; line-height:1.35; overflow-wrap:anywhere; }
+.cuentas-tower .aw-detail-amount { font-size:.88rem; text-align:right; font-variant-numeric:tabular-nums; font-weight:750; max-width:100%; overflow-wrap:anywhere; }
+.cuentas-tower .aw-detail-chevron { display:inline-block; padding-left:6px; color:var(--ink-soft); }
+.cuentas-tower .aw-detail-overlap { color:var(--warning)!important; }
+.cuentas-tower .aw-detail-notice { padding:8px 10px; }
+.cuentas-tower .aw-detail-foot { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; color:var(--ink-soft); }
+@media(max-width:760px) {
+ .cuentas-tower .aw-detail-controls,.cuentas-tower .aw-detail-summaries.is-future { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:360px) {
+ .cuentas-tower .aw-detail-row { grid-template-columns:36px minmax(0,1fr); gap:4px 7px; }
+ .cuentas-tower .aw-detail-amount { grid-column:2; text-align:left; }
+}
+/* A manually narrowed desktop widget must stay as legible as the phone view. */
+.cuentas-tower .aw-detail { container-type:inline-size; }
+@container (max-width:540px) {
+ .cuentas-tower .aw-detail-controls,.cuentas-tower .aw-detail-summaries.is-future { grid-template-columns:minmax(0,1fr); }
+}
+@container (max-width:300px) {
+ .cuentas-tower .aw-detail-row { grid-template-columns:36px minmax(0,1fr); gap:4px 7px; }
+ .cuentas-tower .aw-detail-amount { grid-column:2; text-align:left; }
+}
+.cuentas-tower .aw-detail-notice { padding:0 10px; }
+.cuentas-tower .aw-detail-notice summary { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; cursor:pointer; list-style:none; font-size:.83rem; }
+.cuentas-tower .aw-detail-notice summary::-webkit-details-marker { display:none; }
+.cuentas-tower .aw-detail-notice summary>span { color:var(--ink-soft); font-weight:650; font-size:.76rem; }
+.cuentas-tower .aw-detail-notice[open] summary>span span { display:inline-block; transform:rotate(90deg); }
+.cuentas-tower .aw-detail-notice-body { padding:0 0 9px; }
+.cuentas-tower .aw-detail-foot .aw-detail-more { min-height:44px; font-size:.8rem; padding:5px 10px; }
+
+/* One visual system for the period selector, exact amounts and transaction list. */
+.cuentas-tower .aw-detail-period { border-radius:10px; padding:2px; }
+.cuentas-tower .aw-detail-period button.ghost { border-radius:8px; }
+.cuentas-tower .aw-detail-totals { border:1px solid var(--border); border-radius:9px; padding:9px 10px; }
+.cuentas-tower .aw-detail-totals dd { font-size:clamp(.88rem,4.6cqi,1.05rem); letter-spacing:-.018em; }
+.cuentas-tower .aw-detail-totals dl > div:last-child dd:not(.aw-negative) { color:var(--primary); }
+.cuentas-tower .aw-detail-list { border-top:1px solid var(--border); }
+.cuentas-tower .aw-detail-row { padding:7px 3px; gap:6px 8px; }
+.cuentas-tower .aw-detail-row:hover { background:var(--surface-secondary); }
+.cuentas-tower .aw-detail-row .aw-detail-amount { font-weight:700; }
+@container (max-width:470px) {
+  .cuentas-tower .aw-detail-totals dl { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; }
+  .cuentas-tower .aw-detail-totals dl > div:last-child {
+    grid-column:1/-1; display:flex; justify-content:space-between; align-items:baseline; gap:6px;
+    padding-top:6px; border-top:1px solid var(--border);
+  }
+  .cuentas-tower .aw-detail-totals dl > div:last-child dd { margin:0; text-align:right; }
+  .cuentas-tower .aw-detail-row { grid-template-columns:40px minmax(0,1fr); gap:3px 8px; }
+  .cuentas-tower .aw-detail-amount { grid-column:2; text-align:right; }
+}

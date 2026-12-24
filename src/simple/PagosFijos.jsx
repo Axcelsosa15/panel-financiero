@@ -7,6 +7,7 @@ import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { hrefOf } from "./routes.js";
 import { money, shortDate } from "./simpleModel.js";
 import { ESTADO_LABEL, pagoFijoTxn, pagosFijos } from "./pagosFijos.js";
+import "./pagos-fijos-layout.css";
 
 const TONO = { vencido: "is-bad", hoy: "is-warn", parcial: "is-warn", pendiente: "", pagado: "is-good" };
 

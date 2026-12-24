@@ -8,6 +8,9 @@ assert.equal(whenLabel(5), "En 5 días");
 assert.equal(whenLabel(-1), "Venció ayer");
 assert.equal(whenLabel(-4), "Venció hace 4 días");
 assert.equal(whenLabel(undefined), "");
+assert.equal(whenLabel(null), "");
+assert.equal(whenLabel(""), "");
+assert.equal(whenLabel(" "), "");
 
 const rows = [
   { name: "Teléfono", source: "fijo", status: "Pendiente", days: -2, remaining: 40 },

@@ -9,7 +9,7 @@
  * en ningún total del mes hasta que se marca como pagado; en ese momento se
  * crea UN movimiento normal y el plan queda enlazado a él.
  */
-import { optionalAmount, optionalDate, optionalNumber, optionalText, optionalTime } from "./fieldParsers.js";
+import { optionalUserAmount as optionalAmount, optionalDate, optionalNumber, optionalText, optionalTime } from "./fieldParsers.js";
 
 export const PLAN_SECTIONS = new Set(["fijo", "variable", "ahorro", "deuda", "ingreso"]);
 export const JOURNAL_MOODS = new Set(["planeado", "impulsivo", "ambos"]);

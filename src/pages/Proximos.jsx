@@ -8,9 +8,13 @@ import { fecha, money, statusIsOk, statusText, cuenta } from "../format";
 import { Edit } from "../ui";
 import { PAID, filterCounts, filterRows, nextPayment, whenLabel } from "../proximosStats";
 import "./proximos.css";
+import ObligacionesIncompletas from "../ObligacionesIncompletas.jsx";
+import { obligacionesIncompletas } from "../obligacionesIncompletas.js";
 
-export default function Proximos({ state, save, onPayment }) {
+export default function Proximos({ state, save, onPayment, inFrame = false }) {
   const upcoming = state.upcoming;
+  const incomplete = obligacionesIncompletas(state);
+  const provisional = incomplete.length > 0;
   const paid = upcoming.rows.filter((row) => row.status === PAID).length;
   const pending = upcoming.rows.length - paid;
   const [query, setQuery] = useState("");
@@ -46,6 +50,7 @@ export default function Proximos({ state, save, onPayment }) {
       </header>
       <WorkflowBar />
       <PatrimonialPlanningLinks />
+      <ObligacionesIncompletas rows={incomplete} inFrame={inFrame} />
 
       <div className="month-row herramientas-controls">
         <label className="herramientas-field">
@@ -76,35 +81,35 @@ export default function Proximos({ state, save, onPayment }) {
               <div className="ops-value">
                 {money(upcoming.sum7, { dashZero: true })}
               </div>
-              <div className="ops-meta">{upcoming.count7 ? cuenta(upcoming.count7, "pago", "pagos") : "Nada que pagar esta semana"}</div>
+              <div className="ops-meta">{upcoming.count7 ? cuenta(upcoming.count7, "pago", "pagos") + (provisional ? " · datos pendientes" : "") : provisional ? "Sin vencimientos registrados · datos pendientes" : "Nada que pagar esta semana"}</div>
             </article>
             <article className="ops-cell">
               <div className="ops-label">Hasta 15 días</div>
               <div className="ops-value">
                 {money(upcoming.sum15, { dashZero: true })}
               </div>
-              <div className="ops-meta">{upcoming.count15 ? cuenta(upcoming.count15, "pago", "pagos") : "Nada que pagar"}</div>
+              <div className="ops-meta">{upcoming.count15 ? cuenta(upcoming.count15, "pago", "pagos") + (provisional ? " · datos pendientes" : "") : provisional ? "Sin vencimientos registrados · datos pendientes" : "Nada que pagar"}</div>
             </article>
             <article className="ops-cell">
               <div className="ops-label">Próximos {state.settings.windowDays || 30} días</div>
-              <div className="ops-value">{money(upcoming.sumAll)}</div>
+              <div className="ops-value">{provisional && upcoming.sumAll === 0 ? "—" : money(upcoming.sumAll)}</div>
               <div className="ops-meta">
-                {cuenta(upcoming.rows.length, "vencimiento", "vencimientos")}
+                {cuenta(upcoming.rows.length, "vencimiento", "vencimientos")}{provisional ? " · subtotal provisional" : ""}
               </div>
             </article>
-            <article className={`ops-cell ${next && next.days < 0 ? "ops-warn" : ""}`}>
+            <article className={`ops-cell ${next && (next.days < 0 || next.contractualLate) ? "ops-warn" : ""}`}>
               <div className="ops-label">Siguiente pago</div>
-              <div className="ops-value ops-value-sm">{next ? next.name : "Nada pendiente"}</div>
+              <div className="ops-value ops-value-sm">{next ? next.name : provisional ? "Por completar" : "Nada pendiente"}</div>
               <div className="ops-meta">
-                {next ? `${money(next.remaining)} · ${whenLabel(next.days).toLowerCase()} (${fecha(next.date)})` : `Nada por pagar en ${windowDays} días`}
+                {next ? `${money(next.remaining)} · ${whenLabel(next.days).toLowerCase() || "fecha por confirmar"} (${fecha(next.date)})${next.contractualLate && !(next.days < 0) ? " · vencido contractual" : ""}` : provisional ? "Completa los datos para conocer el próximo pago" : `Nada por pagar en ${windowDays} días`}
               </div>
             </article>
             <article
-              className={`ops-cell ${pending ? "ops-caution" : "ops-good"}`}
+              className={`ops-cell ${pending || provisional ? "ops-caution" : "ops-good"}`}
             >
               <div className="ops-label">Pendientes</div>
               <div className="ops-value">{pending}</div>
-              <div className={lateCount ? "ops-meta warn-text" : "ops-meta"}>{lateCount ? `${cuenta(lateCount, "vencido", "vencidos")} · ` : ""}{cuenta(paid, "pagado", "pagados")}</div>
+              <div className={lateCount ? "ops-meta warn-text" : "ops-meta"}>{lateCount ? `${cuenta(lateCount, "vencido", "vencidos")} · ` : ""}{cuenta(paid, "pagado", "pagados")}{provisional ? " · datos pendientes" : ""}</div>
             </article>
           </section>
 
@@ -149,8 +154,7 @@ export default function Proximos({ state, save, onPayment }) {
             </select>
             <strong role="status">
               {cuenta(rows.length, "visible", "visibles")} ·{" "}
-              {money(rows.reduce((sum, r) => sum + (r.remaining || 0), 0))} por
-              pagar
+              {provisional && !rows.some(row => row.remaining != null && row.remaining > 0) ? "—" : money(rows.reduce((sum, r) => sum + (r.remaining || 0), 0))} {provisional ? "por pagar (importe registrado)" : "por pagar"}
             </strong>
             {filtersOn ? (
               <button type="button" className="ghost" onClick={() => { setQuery(""); setFilter("all"); }}>
@@ -176,7 +180,7 @@ export default function Proximos({ state, save, onPayment }) {
                     <td colSpan={6}>
                       {upcoming.rows.length
                         ? "Ningún pago coincide con la búsqueda o el filtro."
-                        : `No tienes pagos en los próximos ${windowDays} días. Para ver más adelante, sube el número de días arriba.`}
+                        : provisional ? "Sin vencimientos visibles con los datos registrados. Revisa Por completar." : `No tienes pagos en los próximos ${windowDays} días. Para ver más adelante, sube el número de días arriba.`}
                     </td>
                   </tr>
                 )}
@@ -196,7 +200,7 @@ export default function Proximos({ state, save, onPayment }) {
                       <td data-label="Fecha">
                         {fecha(row.date)}
                         <small className={row.days < 0 && row.status !== PAID ? "pf-note warn-text" : "pf-note"}>
-                          {whenLabel(row.days)}
+                          {whenLabel(row.days) || "Fecha por confirmar"}
                         </small>
                         {row.contractualDate && row.contractualDate!==row.date && <small className="pf-note">Contractual {fecha(row.contractualDate)}{row.contractualLate?" · vencido":""}</small>}
                       </td>

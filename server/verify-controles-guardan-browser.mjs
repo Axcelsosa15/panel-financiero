@@ -73,6 +73,8 @@ try {
   const antes = (await saved()).settings.strategy;
   const otra = await estrategia.evaluate((el, a) => [...el.options].map((o) => o.value).find((v) => v !== a), antes);
   await estrategia.selectOption(otra);
+  assert.equal((await saved()).settings.strategy, antes, "seleccionar en Simulador solo cambia el escenario");
+  await page.getByRole("button", { name: "Aplicar cambios al plan" }).click();
   await queda((m) => m.settings.strategy, otra, "estrategia de deudas");
   console.log("ok  tipo de cuenta, fecha límite y estrategia guardan lo elegido");
   await context.close();

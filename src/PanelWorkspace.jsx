@@ -1,5 +1,6 @@
 import {useMaster} from "./master/Master.jsx";
 import {presentationStorage} from "./master/presentationStorage.js";
+import {hasNavigationDrafts} from "./draftGuard.js";
 import { Children, useId, useRef, useState } from "react";
 import {
   loadPanelLayout, savePanelLayout, normalizePanelLayout, patchPanelLayout,
@@ -48,7 +49,11 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
   }
   const patch = (id, changes, message) => update(previous => patchPanelLayout(specs, previous, id, changes), message);
   const move = (id, to) => update(previous => movePanelLayout(specs, previous, id, to), `${byId.get(id)?.label} reordenado.`);
-  const hide = (id, hidden) => update(previous => setPanelHidden(specs, previous, id, hidden), `${byId.get(id)?.label} ${hidden ? "quitado de la vista" : "agregado"}.`);
+  const hide = (id, hidden) => {
+    // Hiding may unmount an editor; never discard a real draft silently.
+    if (hidden && hasNavigationDrafts() && !window.confirm("Hay cambios sin guardar. Quitar un panel puede cerrar el editor. ¿Continuar?")) return;
+    update(previous => setPanelHidden(specs, previous, id, hidden), `${byId.get(id)?.label} ${hidden ? "quitado de la vista" : "agregado"}.`);
+  };
   const stopDrag = () => { drag.current = null; setTarget(null); };
 
   function dragIntoGap(event) {
@@ -101,22 +106,25 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
           {visible.length>1 && <select className="edit pw-jump" value="" aria-label="Ir a panel" onChange={event=>{
             const panel = Array.from(grid.current.children).find(node=>node.dataset.panel===event.target.value);
             panel?.focus({preventScroll:true});
-            panel?.scrollIntoView({block:"start"});
+            panel?.scrollIntoView({block:"start",behavior:"instant"});
           }}>
             <option value="">Ir a panel…</option>
             {visible.map(({id})=><option key={id} value={id}>{byId.get(id).label}</option>)}
           </select>}
-          {editing && <>
-            <button type="button" className="ghost" onClick={()=>update(rows=>rows.map(row=>({...row,start:0,span:12,minHeight:0})),"Una columna.")}>Una columna</button>
-            <button type="button" className="ghost" onClick={()=>update(rows=>rows.map(row=>({...row,start:0,span:Math.max(6,byId.get(row.id).minSpan||4),minHeight:0})),"Dos columnas donde haya espacio.")}>Dos columnas</button>
-            <button type="button" className="ghost" disabled={!previousLayout} onClick={()=>{update(()=>previousLayout,"Último cambio revertido.");setPreviousLayout(null);}}>Deshacer diseño</button>
-          </>}
-          {editing && <button type="button" className="ghost" onClick={() => update(() => normalizePanelLayout(specs, null), "Distribución restaurada.")}>Restaurar layout</button>}
-          <button type="button" className="workspace-button" aria-expanded={editing} aria-controls={controlsId} onClick={() => { setEditing(value => !value); stopDrag(); }}>
-            {editing ? "Listo" : quitados.length ? `Personalizar layout · ${quitados.length} quitado${quitados.length === 1 ? "" : "s"}` : "Personalizar layout"}
+          <button type="button" className="workspace-button pw-edit-toggle" aria-expanded={editing} aria-controls={controlsId} onClick={() => { setEditing(value => !value); stopDrag(); }}>
+            <span aria-hidden="true" className="pw-edit-toggle-size">{quitados.length ? `Personalizar layout · ${quitados.length} quitado${quitados.length === 1 ? "" : "s"}` : "Personalizar layout"}</span>
+            <span>{editing ? "Listo" : quitados.length ? `Personalizar layout · ${quitados.length} quitado${quitados.length === 1 ? "" : "s"}` : "Personalizar layout"}</span>
           </button>
         </div>
       </div>
+      {editing && <div className="pw-toolbar pw-editor-toolbar">
+        <div className="pw-actions" role="group" aria-label="Acciones de distribución">
+          <button type="button" className="ghost" onClick={()=>update(rows=>rows.map(row=>({...row,start:0,span:12,minHeight:0})),"Una columna.")}>Una columna</button>
+          <button type="button" className="ghost" onClick={()=>update(rows=>rows.map(row=>({...row,start:0,span:Math.max(6,byId.get(row.id).minSpan||4),minHeight:0})),"Dos columnas donde haya espacio.")}>Dos columnas</button>
+          <button type="button" className="ghost" disabled={!previousLayout} onClick={()=>{update(()=>previousLayout,"Último cambio revertido.");setPreviousLayout(null);}}>Deshacer diseño</button>
+          <button type="button" className="ghost" onClick={() => update(() => normalizePanelLayout(specs, null), "Distribución restaurada.")}>Restaurar layout</button>
+        </div>
+      </div>}
       {editing && <p className="pw-instructions">Arrastra los paneles o usa las flechas. Ajusta ancho, columna de inicio y alto mínimo. El contenido nunca se recorta; en móvil se apila. Cambios en este navegador.</p>}
       {editing && quitados.length > 0 && <div className="pw-add" role="group" aria-label="Agregar panel">
         <span className="pw-label">Agregar panel</span>

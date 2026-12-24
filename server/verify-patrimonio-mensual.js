@@ -15,7 +15,7 @@ globalThis.localStorage = {
 };
 const dia = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
 mock.timers.enable({ apis: ["Date"], now: dia(2026, 12, 20) });
-const { clientApi } = await import("../src/clientStore.js");
+const { clientApi, isBlankHousehold } = await import("../src/clientStore.js");
 const { cerrarMeses, corregirMes, historialPatrimonio, leerPatrimonioMensual } = await import("../src/patrimonioMensual.js");
 const { mergeModels, sameValue } = await import("../src/sync/merge.js");
 const { compute } = await import("./finance.js");
@@ -29,6 +29,23 @@ const neto = (clave) => netos(hogar())[clave];
 // Un hogar vacío no se toca al abrir.
 await clientApi.abrir();
 assert.equal(guardado(), undefined);
+// A historical-only household still contains user data; a bare automatic
+// marker or invalid month entries cannot force a first-link data choice.
+{
+  const base = hogar();
+  assert.equal(isBlankHousehold(base),true);
+  const markerOnly=structuredClone(base);
+  markerOnly.settings.patrimonioMensual={mes:"2026-12",meses:{}};
+  assert.equal(isBlankHousehold(markerOnly),true);
+  markerOnly.settings.patrimonioMensual.meses["not-a-month"]={deudas:80};
+  markerOnly.settings.patrimonioMensual.meses["2026-10"]=null;
+  assert.equal(isBlankHousehold(markerOnly),true,"invalid entries ignored");
+  markerOnly.settings.patrimonioMensual.meses["2026-11"]={deudas:0,inversiones:100,ahorro:0,corregido:true};
+  assert.equal(isBlankHousehold(markerOnly),false,"historical point is user data");
+  markerOnly.settings.patrimonioMensual.meses["2026-11"]={deudas:0,inversiones:0,ahorro:0,corregido:true};
+  assert.equal(isBlankHousehold(markerOnly),false,"corrected zero is also user data");
+}
+
 
 // Estrenarlo no inventa meses anteriores.
 await clientApi.createAccount({ name: "Banco", kind: "otro", openingBalance: "1000" });

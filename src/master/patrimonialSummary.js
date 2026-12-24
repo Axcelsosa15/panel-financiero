@@ -29,7 +29,7 @@ export function patrimonialSummary(state = {}){
  const liquidToday=balance.liquidToday??balance.liquid,netToday=balance.netWorthToday??balance.netWorth;
  const futureCount=state.accounts?.futureCount||0;
  const parts=[
-  ["Líquido",hasLiquid?liquidToday:null,"var(--pat-theme-positive,#5c9270)"],
+  ["Cuentas sin tarjeta",hasLiquid?liquidToday:null,"var(--pat-theme-positive,#5c9270)"],
   ["Inversiones",hasInvestments?balance.investments:null,"var(--pat-theme-accent,#91adb5)"],
   ["Ahorro registrado",hasSavings?balance.savings:null,"var(--pat-theme-savings,#c4a879)"],
  ];

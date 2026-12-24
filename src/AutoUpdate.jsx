@@ -11,7 +11,7 @@ import {
   hasWaitingWorker,
   triedFingerprint,
 } from "./appUpdate.js";
-import { hasDrafts, onDraftsChange } from "./draftGuard.js";
+import { approveDraftUnload, hasDrafts, onDraftsChange } from "./draftGuard.js";
 import useSyncStatus from "./sync/useSyncStatus.js";
 
 const FIRST_CHECK_MS = 3000;
@@ -20,6 +20,7 @@ const RECHECK_MS = 5 * 60 * 1000;
 // es justo el momento en que el dueño espera ver el layout nuevo.
 const FOCUS_RECHECK_MS = 60 * 1000;
 const WAIT_MS = 6000;
+const INTERACTION_WAIT_MS = 1000;
 
 function readTried() {
   try {
@@ -27,6 +28,18 @@ function readTried() {
   } catch {
     return null;
   }
+}
+
+// An empty sheet or a focused field is already an active user interaction.
+// Never reload automatically while somebody is choosing where to enter data.
+function hasModalSurface() {
+  return Boolean(document.querySelector('[role="dialog"][aria-modal="true"]:not([aria-hidden="true"])'));
+}
+
+function hasInteractionSurface() {
+  if (hasModalSurface()) return true;
+  const target = document.activeElement;
+  return Boolean(target?.matches?.('input:not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]'));
 }
 
 /**
@@ -37,28 +50,45 @@ function readTried() {
  */
 export default function AutoUpdate() {
   const sync = useSyncStatus();
-  const [phase, setPhase] = useState("idle"); // idle | offer | reloading
+  const [phase, setPhase] = useState("idle"); // idle | offer | deferred | reloading
   const publishedRef = useRef([]);
   const lastCheckRef = useRef(0);
   const syncingRef = useRef(false);
   syncingRef.current = sync?.state === "syncing";
 
   const reloadPending=useRef(false);
+  const waitingForInteraction=useRef(false);
   const reloadTimer=useRef(null);
   const waitTimer=useRef(null);
   useEffect(()=>()=>{clearTimeout(reloadTimer.current);clearTimeout(waitTimer.current);},[]);
 
   const reload = useCallback((manual = false) => {
-    if (reloadPending.current || !publishedRef.current.length) return;
+    // A manual click may replace a scheduled interaction check, but never
+    // start a second worker activation or reload already in flight.
+    if ((reloadPending.current && !(manual && waitingForInteraction.current)) || !publishedRef.current.length) return;
     // Explicit manual refresh is allowed, but never discard a draft by surprise.
     const discardApproved=manual&&hasDrafts();
     if(discardApproved&&!window.confirm("Hay cambios sin guardar. ¿Actualizar y descartarlos?"))return;
+    clearTimeout(reloadTimer.current);
     reloadPending.current=true;
-    setPhase("reloading");
+    waitingForInteraction.current=!manual && hasInteractionSurface() && !hasDrafts();
+    const interactionPhase=()=>hasModalSurface()?"idle":"deferred";
+    setPhase(waitingForInteraction.current ? interactionPhase() : "reloading");
     function defer(){
+      waitingForInteraction.current=false;
       if(hasDrafts()&&!discardApproved){
         reloadPending.current=false;
         setPhase("offer");
+        return true;
+      }
+      // No draft does not mean idle: a newly opened capture, search or
+      // payment sheet must stay interactive even before its first edit.
+      if(!manual&&hasInteractionSurface()){
+        // An inline autofocus can remain active for minutes; show the offer
+        // without requiring a blur. An empty modal stays completely unobstructed.
+        waitingForInteraction.current=true;
+        setPhase(interactionPhase());
+        reloadTimer.current=setTimeout(attempt,INTERACTION_WAIT_MS);
         return true;
       }
       if(syncingRef.current){
@@ -69,6 +99,7 @@ export default function AutoUpdate() {
     }
     async function attempt(){
       if(defer())return;
+      setPhase("reloading");
       // A worker activation can take seconds: check a second time before reload.
       await activateUpdatedWorker().catch(()=>{});
       if(defer())return;
@@ -77,6 +108,7 @@ export default function AutoUpdate() {
         sessionStorage.setItem(UPDATE_EXPECTED_KEY, fingerprint(published));
         sessionStorage.setItem(AUTO_UPDATE_TRIED_KEY, `${fingerprint(published)}@${Date.now()}`);
       } catch { /* Without sessionStorage the refresh still works. */ }
+      if(discardApproved)approveDraftUnload();
       window.location.reload();
     }
     reloadTimer.current=setTimeout(attempt,900);
@@ -145,6 +177,20 @@ export default function AutoUpdate() {
     if (!draft && publishedRef.current.length) decide();
   }), [decide]);
 
+  // A sheet can open between two interaction checks. Hide only the new
+  // empty-field offer immediately when that happens, so the waiting notice
+  // never covers an empty capture. Existing draft confirmation is unchanged.
+  useEffect(() => {
+    if (phase !== "deferred") return undefined;
+    const hideIfModal = () => {
+      if (hasModalSurface()) setPhase(current => current === "deferred" ? "idle" : current);
+    };
+    hideIfModal();
+    const observer = new MutationObserver(hideIfModal);
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["role", "aria-modal", "aria-hidden"] });
+    return () => observer.disconnect();
+  }, [phase]);
+
   if (phase === "idle") return null;
 
   return (
@@ -172,9 +218,11 @@ export default function AutoUpdate() {
       <span style={{ flex: 1 }}>
         {phase === "reloading"
           ? "Hay una versión nueva. Actualizando…"
-          : "Hay una versión nueva del panel. Actualiza cuando termines lo que estás escribiendo."}
+          : phase === "deferred"
+            ? "Hay una versión nueva del panel. Puedes actualizar ahora o seguir usando el panel."
+            : "Hay una versión nueva del panel. Actualiza cuando termines lo que estás escribiendo."}
       </span>
-      {phase === "offer" ? (
+      {phase === "offer" || phase === "deferred" ? (
         <button
           type="button"
           onClick={()=>reload(true)}

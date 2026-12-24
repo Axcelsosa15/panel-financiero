@@ -25,16 +25,30 @@ export function optionalTime(value, fail) {
   return value.length === 5 ? value + ":00" : value;
 }
 
+/** Account labels identify accounts in pickers. Only a new/changed name
+ * must be unique; an unchanged legacy duplicate may still edit its balance. */
+export function accountNameTaken(accounts, rawName, current = null) {
+  const name = String(rawName || "").trim();
+  if (!name || (current && name === String(current.name || "").trim())) return false;
+  const key = name.toLowerCase();
+  return (accounts || []).some(a => (!current || String(a.id) !== String(current.id)) &&
+    String(a.name || "").trim().toLowerCase() === key);
+}
+export function parseAccountName(rawName, accounts, fail, current = null) {
+  const name = String(rawName || "").trim();
+  if (!name) fail("Ponle nombre a la cuenta");
+  if (accountNameTaken(accounts, name, current)) fail("Ya existe una cuenta con ese nombre; selecciónala");
+  return name;
+}
+
 /** Alta desde un movimiento: se valida antes de crear y vincular. */
 export function parseNewTxnAccount(body, accounts, fail) {
   if (!isEmpty(body.accountId)) fail("Elige una cuenta existente o crea una nueva, no ambas");
   const input = body.newAccount;
   if (!input || typeof input !== "object" || Array.isArray(input)) fail("Cuenta nueva no válida");
-  const name = String(input.name || "").trim();
-  if (!name) fail("Ponle nombre a la cuenta");
+  const name = parseAccountName(input.name, accounts, fail);
   if (!ACCOUNT_KINDS.has(input.kind)) fail("Tipo de cuenta no válido");
-  if (accounts.some((a) => a.name.trim().toLowerCase() === name.toLowerCase())) fail("Ya existe una cuenta con ese nombre; selecciónala");
-  return { name, kind: input.kind, openingBalance: optionalNumber(input.openingBalance, fail) };
+  return { name, kind: input.kind, openingBalance: optionalUserAmount(input.openingBalance, fail, { allowNegative: true }) };
 }
 
 export function isEmpty(value) {
@@ -48,6 +62,9 @@ export function isEmpty(value) {
  */
 export function optionalNumber(value, fail) {
   if (isEmpty(value)) return null;
+  // Do not coerce arrays/objects from API/JSON into a scalar: [] and [null]
+  // otherwise become 0 and silently overwrite an unknown financial value.
+  if (typeof value !== "string" && typeof value !== "number") fail("Número no válido");
   let text = String(value).trim().replace(/\s/g, "");
   if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) text = text.replace(/,/g, "");
   else text = text.replace(",", ".");
@@ -77,19 +94,36 @@ export function optionalAmount(value, fail, { allowNegative = false } = {}) {
   return cents / 100;
 }
 
-/**
- * Lo que se tecleó en un formulario, con la misma regla que el almacén.
- * Convertir antes con replace(",", ".") volvía «1,250» un 1.25.
- * @returns {{ value: number | null, error: string }}
- */
-export function leerMonto(value) {
-  // «1.250» puede ser mil doscientos cincuenta o uno con veinticinco: no se adivina.
-  if (/^\s*\d{1,3}(\.\d{3})+\s*$/.test(String(value ?? ""))) {
-    const texto = String(value).trim();
-    return { value: null, error: `«${texto}» no queda claro. Escríbelo sin punto de miles: ${texto.replace(/\./g, "")}` };
+/** Human-entered decimal notation. Stored/imported numeric data is not
+ * reinterpreted; ambiguous strings are rejected at write time only. */
+const ambiguousDot = value => typeof value === "string" && /^[+-]?\d{1,3}(\.\d{3})+$/.test(value.trim().replace(/\s/g, ""));
+
+export function decimalInputProblem(value) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const text = value.trim().replace(/\s/g, "");
+  if (ambiguousDot(value)) {
+    return `«${text}» no queda claro. Escríbelo sin punto de miles: ${text.replace(/\./g, "")}. O usa máximo 2 decimales.`;
   }
+  if (!/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?)$/.test(text)) {
+    return "Número no válido. Usa formato decimal, por ejemplo 1,250.50.";
+  }
+  return "";
+}
+
+export function optionalUserAmount(value, fail, options) {
+  if (typeof value === "string" && !value.trim()) return null;
+  const issue = decimalInputProblem(value);
+  // Preserve the explicit ambiguity explanation even for three decimals.
+  if (ambiguousDot(value)) fail(issue);
+  const amount = optionalAmount(value, fail, options);
+  if (issue) fail(issue);
+  return amount;
+}
+
+/** Lo que se tecleó en un formulario, sin adivinar separadores. */
+export function leerMonto(value) {
   try {
-    return { value: optionalAmount(value, (message) => { throw new Error(message); }), error: "" };
+    return { value: optionalUserAmount(value, (message) => { throw new Error(message); }), error: "" };
   } catch (error) {
     return { value: null, error: error.message };
   }
@@ -103,9 +137,19 @@ export function optionalText(value) {
 /** @param {(message: string) => never} fail */
 export function optionalDate(value, fail) {
   if (isEmpty(value)) return null;
-  const text = String(value).slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) fail("Fecha no válida");
-  return text;
+  if (typeof value !== "string") fail("Fecha no válida");
+  // The public API has historically accepted ISO timestamps, preserving the
+  // supplied civil date (not converting the time zone). Keep that contract,
+  // but reject junk suffixes, invalid time and impossible calendar days.
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?)?$/.exec(value);
+  if (!match) fail("Fecha no válida");
+  const [year, month, day] = match.slice(1,4).map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  // Same calendar admission rule as importModel.realDate, so every accepted
+  // live write can be exported and restored without date normalization.
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day ||
+      (value.length > 10 && !Number.isFinite(Date.parse(value)))) fail("Fecha no válida");
+  return value.slice(0, 10);
 }
 
 /** @param {(message: string) => never} fail */

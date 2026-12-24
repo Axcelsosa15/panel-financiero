@@ -27,6 +27,35 @@ const body=(m,keepId=1,excludeId=2)=>({action:"exclude",ids:[keepId,excludeId],k
 const exclude=(m,a,b)=>applyDuplicateReview(m,body(m,a,b),fail);
 const restore=(m,record)=>applyDuplicateReview(m,{action:"restore",eventIds:record.eventIds},fail);
 
+// Offline collision re-IDs a remote transaction, and the exact reviewed
+// evidence follows that technical change without making stale reviews valid.
+{
+  const ancestor=fixture([]), local=structuredClone(ancestor), remote=structuredClone(ancestor);
+  local.txns=[row(7,{name:"Independent",amount:13})];
+  remote.txns=[row(7,{amount:50}),row(8,{amount:50})];exclude(remote,7,8);
+  const merged=mergeModels(ancestor,local,remote,[]);
+  const projection=resolveExclusions(merged);
+  assert.equal(merged.txns.length,3);
+  assert.equal(projection.records[0].status,"active");
+  assert.equal(projection.effectiveTxns.reduce((total,t)=>total+t.amount,0),63);
+  assert.equal(projection.records[0].keep.name,"Demo");
+  assert.equal(projection.records[0].exclude.name,"Demo");
+  const edited=structuredClone(remote);edited.txns.find(t=>t.id===7).notes="changed evidence";
+  assert.equal(resolveExclusions(mergeModels(ancestor,local,edited,[])).records[0].status,"stale","real evidence edits still invalidate review");
+}
+{
+  const ancestor={...fixture([]),accounts:[],months:[]};
+  const local={...structuredClone(ancestor),accounts:[{id:2,name:"Other",kind:"banco"}],months:[{id:2,label:"Dic-2026",kind:"plan",year:2026,month:12}]};
+  const remote={...structuredClone(ancestor),accounts:[{id:2,name:"Original",kind:"banco"}],months:[{id:2,label:"Dic-2026",kind:"plan",year:2026,month:12,sortOrder:5}],txns:[row(7,{accountId:2,monthId:2}),row(8,{accountId:2,monthId:2})]};
+  exclude(remote,7,8);
+  const merged=mergeModels(ancestor,local,remote,[]);
+  assert.equal(merged.months.length,1,"equal calendar months deduplicated");
+  const projection=resolveExclusions(merged);
+  assert.equal(projection.records[0].status,"active","month/account ID remap retains evidence");
+  assert.equal(projection.effectiveTxns.length,1);
+  assert.equal(merged.accounts.find(a=>a.id===projection.effectiveTxns[0].accountId).name,"Original");
+}
+
 const m=structuredClone(base);
 const prior=state(m);
 exclude(m);

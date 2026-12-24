@@ -10,6 +10,11 @@ import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import { compute } from "./finance.js";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+import { confirmLedgerName } from "../src/ledgerConfirm.js";
 
 const ok = (msg) => console.log("ok ", msg);
 
@@ -35,7 +40,7 @@ const estado = (categories) => ({
 const server = await createServer({ optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false }, appType: "custom" });
 try {
   const Organizar = (await server.ssrLoadModule("/src/simple/Organizar.jsx")).default;
-  const { pendingTxns } = await server.ssrLoadModule("/src/simple/simpleModel.js");
+  const { pendingTxns, expenseCategories } = await server.ssrLoadModule("/src/simple/simpleModel.js");
   // Quita los marcadores <!-- --> que React deja entre trozos de texto.
   const pintar = (state) => renderToString(createElement(Organizar, { tab: "pendientes", state, save: () => {} })).replace(/<!-- -->/g, "");
 
@@ -63,6 +68,38 @@ try {
     assert.doesNotMatch(html, /No tienes categorías de gastos variables\./, "el variable no avisa si hay categorías");
     ok("con categorías de una sola sección: selector donde hay, enlace donde falta");
   }
+  {
+    // A previously unnamed bank expense can become a debt payment merely
+    // by assigning its category. Declining the shared guard must happen before
+    // the row animation or mutation; the user's selected category is retained.
+    const today = new Date(2026, 11, 24);
+    const model = seedToModel(initialData(today));
+    model.accounts = [{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
+    model.debts = [{id:1,name:"Acreedor QA",currentBalance:800,minPayment:40,apr:.12,dueDay:25,sortOrder:1}];
+    model.manualPayments = [{id:1,debtName:"Acreedor QA",amount:20,date:"2026-12-24",sortOrder:1}];
+    model.categories.push({id:500,name:"Acreedor QA",group:"variable",sortOrder:500});
+    model.txns = [{id:1,monthId:1,week:4,section:"variable",name:null,amount:20,date:"2026-12-24",accountId:1,sortOrder:1}];
+    const state = compute(model,today), txn = pendingTxns(state)[0];
+    const name = expenseCategories(state).find(c=>c.name==="Acreedor QA").name;
+    assert.equal(state.debts.rows[0].totalPaid,20);
+    assert.equal(state.debts.rows[0].doubleCountRisk,false);
+    let prompts=0;
+    assert.equal(await confirmLedgerName({next:name,section:txn.section,accountId:txn.accountId,
+      accounts:state.accounts.rows,txns:[txn],manualPayments:model.manualPayments,
+      confirm:message=>{prompts++;assert.match(message,/pago suelto/);return false;}}),false);
+    assert.equal(prompts,1);assert.equal(model.txns[0].name,null);
+    const source = readFileSync(new URL("../src/simple/Organizar.jsx",import.meta.url),"utf8");
+    const assign = source.slice(source.indexOf("const assign = async (txn, boton)"),source.indexOf("const remove = async (txn, boton)"));
+    assert.match(assign,/if \(!\(await confirmLedgerName\([\s\S]*?\)\)\) return;/);
+    assert.ok(assign.indexOf("confirmLedgerName(") < assign.indexOf("suavizarBaja("));
+    assert.ok(assign.indexOf("suavizarBaja(") < assign.indexOf("api.patchTxn("));
+    assert.doesNotMatch(assign,/setChoice\(/,"declining must preserve selected category");
+    model.txns[0].name=name;const after=compute(model,today);
+    assert.equal(after.debts.rows[0].totalPaid,40);
+    assert.equal(after.debts.rows[0].doubleCountRisk,true);
+    ok("Pendientes avisa del pago suelto antes de asignar y conserva la selección al cancelar");
+  }
+
 } finally {
   await server.close();
 }

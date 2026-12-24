@@ -10,6 +10,7 @@ function plain(value) {
 
 /** Cuándo vence, en palabras: "Hoy", "Mañana", "En 5 días", "Venció ayer", "Venció hace 3 días". */
 export function whenLabel(days) {
+  if (days == null || (typeof days === "string" && !days.trim())) return "";
   const d = Number(days);
   if (!Number.isFinite(d)) return "";
   if (d === 0) return "Hoy";

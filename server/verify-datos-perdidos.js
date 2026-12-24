@@ -433,6 +433,16 @@ await check("lo anotado mientras se restaura no se pierde", async () => {
   alRestaurar = noop;
 });
 
+await check("aplicar nube con comparación obsoleta no toca un guardado local confirmado", async () => {
+  const previous = store.get(STORAGE_KEY);
+  const newer = JSON.parse(previous);
+  newer.txns[0].notes = "Cambio de otra pestaña después de leer";
+  store.set(STORAGE_KEY, JSON.stringify(newer));
+  const result = clientApi.applySyncedModel(base, { expectedRaw: previous });
+  assert.deepEqual(result, { applied: false, reason: "stale-local-model" });
+  assert.deepEqual(JSON.parse(store.get(STORAGE_KEY)), newer);
+});
+
 cloud.stopForTests();
 if (failures.length) {
   console.error(failures.join("\n"));

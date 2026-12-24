@@ -4,3 +4,9 @@
   box-sizing: border-box;
 }
 .s-mas .s-mas-hint { font-size: 0.85rem; }
+
+/* Más abre los destinos primero, y deja visible el estado de conexión. */
+.s-mas-cloud-shortcut { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap: 4px 12px; text-align:left; padding: 10px 14px; min-height:44px; border:1px solid var(--s-border); border-radius:14px; color:var(--s-ink); background:var(--s-card); }
+.s-mas-cloud-shortcut strong { color:var(--s-green); overflow-wrap:anywhere; }
+.s-mas-conexion { min-width:0; scroll-margin-top:max(88px, calc(var(--shell-offset,72px) + 12px)); }
+.s-mas-conexion:focus-visible { outline:2px solid var(--s-green); outline-offset:3px; }

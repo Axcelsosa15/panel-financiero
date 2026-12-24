@@ -1,3 +1,5 @@
+import { optionalAmount } from "../server/fieldParsers.js";
+
 // Cuentas: actividad por cuenta, totales y revisión del formulario de transferencia.
 const isCard = (account) => (account?.kind || "otro") === "tarjeta";
 
@@ -32,22 +34,59 @@ export function accountTotals(accounts) {
   };
 }
 
-export function parseAmount(text) {
-  const clean = String(text ?? "").replace(/[$\s]/g, "").replace(/,(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  if (clean === "") return null;
-  const value = Number(clean);
-  return Number.isFinite(value) ? value : NaN;
+/** Same cent/limit validation as the ledger. Reject ambiguous group separators
+ * instead of turning «1.250» into a transfer for $1.25. */
+export function accountAmount(text) {
+  const clean = String(text ?? "").trim().replace(/^([+-]?)\$\s*/, "$1").replace(/\s*\$$/, "").replace(/\s/g, "").replace(/^\+/, "");
+  if (clean === "") return { value: null, error: "" };
+  if (/^-?\d{1,3}(\.\d{3})+$/.test(clean)) return { value: null, error: `«${clean}» no queda claro. Escríbelo sin punto de miles: ${clean.replace(/\./g, "")}.` };
+  if (!/^-?(?:\d+(?:[.,]\d{0,2})?|[.,]\d{1,2}|\d{1,3}(?:,\d{3})+(?:\.\d{0,2})?)$/.test(clean)) {
+    return { value: null, error: "Usa un monto con máximo 2 decimales, por ejemplo 1,250.50." };
+  }
+  try {
+    return { value: optionalAmount(clean, message=>{throw Error(message);}, {allowNegative:true}), error: "" };
+  } catch (error) {
+    return { value: null, error: error.message };
+  }
 }
 
-export function transferIssue({ fromId, toId, amount, accountCount }) {
-  if (accountCount < 2) return "Necesitas al menos 2 cuentas para transferir.";
-  if (!fromId || !toId) return "Elige de qué cuenta sale y a cuál entra.";
-  if (String(fromId) === String(toId)) return "La cuenta de origen y la de destino tienen que ser distintas.";
-  const value = parseAmount(amount);
-  if (value == null) return "Escribe el monto.";
-  if (Number.isNaN(value) || value <= 0) return "El monto tiene que ser un número mayor que cero.";
-  return "";
+export function parseAmount(text) {
+  const result = accountAmount(text);
+  return result.error ? NaN : result.value;
 }
+
+/** Never change a recorded date to force it into a different ledger month. */
+export function monthMatchesDate(month, date) {
+  if (!month || !date) return false;
+  const [year, number] = String(date).split("-").map(Number);
+  return year === Number(month.year) && number === Number(month.month);
+}
+export function transferMonthForDate(months, date, selectedId) {
+  const selected = months.find(m=>String(m.id)===String(selectedId));
+  if (monthMatchesDate(selected,date)) return selected;
+  return months.find(m=>monthMatchesDate(m,date)) || null;
+}
+
+export function transferProblem({ fromId, toId, amount, accountCount, accounts, months, monthId, date }) {
+  const problem=(field,message)=>({field,message});
+  if (accountCount < 2) return problem("origin","Necesitas al menos 2 cuentas para transferir.");
+  if (!fromId || !toId) return problem(!fromId?"origin":"destination","Elige de qué cuenta sale y a cuál entra.");
+  if (accounts && !accounts.some(a=>String(a.id)===String(fromId))) return problem("origin","La cuenta de origen ya no existe. Elige otra.");
+  if (accounts && !accounts.some(a=>String(a.id)===String(toId))) return problem("destination","La cuenta de destino ya no existe. Elige otra.");
+  if (String(fromId) === String(toId)) return problem("destination","La cuenta de origen y la de destino tienen que ser distintas.");
+  const parsed = accountAmount(amount);
+  if (parsed.error) return problem("amount",parsed.error);
+  if (parsed.value == null) return problem("amount","Escribe el monto.");
+  if (parsed.value <= 0) return problem("amount","El monto tiene que ser un número mayor que cero.");
+  if (months) {
+    const selected = months.find(m=>String(m.id)===String(monthId));
+    if (date && !transferMonthForDate(months,date,monthId)) return problem("date","No hay un mes creado para esa fecha. Elige una fecha de un mes disponible.");
+    if (!selected) return problem("month","Elige el mes de la transferencia.");
+    if (date && !monthMatchesDate(selected,date)) return problem("month","El mes de la transferencia debe coincidir con la fecha. Elige el mes correcto.");
+  }
+  return null;
+}
+export function transferIssue(input) { return transferProblem(input)?.message || ""; }
 
 export function transfersTotal(transfers) {
   return (transfers || []).reduce((sum, row) => sum + (Number(row.amount) || 0), 0);

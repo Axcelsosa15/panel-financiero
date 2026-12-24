@@ -473,7 +473,7 @@ try {
     for (const bad of [`0002-${pad(month.month)}-10`, `${month.year + 1}-03-05`]) {
       const response = await call("PATCH", `/api/txns/${txn.id}`, { date: bad });
       assert.equal(response.status, 400, `${bad} debía rechazarse`);
-      assert.match(response.data.error, /tiene que ser de/);
+      assert.match(response.data.error, bad.startsWith("0002-") ? /Fecha no válida/ : /tiene que ser de/);
     }
     const after = (await call("GET", "/api/state")).data.ledger.flatMap((w) => w.transactions || []).find((t) => t.id === txn.id);
     assert.equal(after.date, inMonth, "la fecha anterior sigue igual");

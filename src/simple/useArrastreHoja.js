@@ -63,12 +63,14 @@ export function useArrastreHoja(ref, onCerrar, activa = true) {
     asa.addEventListener("pointermove", onMove);
     asa.addEventListener("pointerup", onUp);
     asa.addEventListener("pointercancel", onUp);
+    asa.addEventListener("lostpointercapture", onUp);
     return () => {
       asa.removeEventListener("touchmove", onTouchMove);
       asa.removeEventListener("pointerdown", onDown);
       asa.removeEventListener("pointermove", onMove);
       asa.removeEventListener("pointerup", onUp);
       asa.removeEventListener("pointercancel", onUp);
+      asa.removeEventListener("lostpointercapture", onUp);
     };
   }, [activa, ref]);
 }
