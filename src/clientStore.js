@@ -29,6 +29,8 @@ import {
   upsertJournal,
 } from "../server/plansJournal.js";
 import { createUndoHistory } from "../server/undoHistory.js";
+import { mergeModels, sameValue } from "./sync/merge.js";
+import { leerChoques, ponerValor, quitarChoque } from "./sync/choques.js";
 import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import {
   ACCOUNT_KINDS,
@@ -49,19 +51,34 @@ import {
 } from "../server/fieldParsers.js";
 import {
   clearDailyCopies,
+  clearHistoryKey,
   dayKey,
   listDailyCopies,
   readDailyCopy,
   recordDailyCopy,
 } from "./backupHistory.js";
 import {
+  borrarCopiasDelDia,
+  guardarCopiaDelDia,
+  guardarRespaldo,
+  hayCopiasDb,
+  leerCopiaDelDia,
+  leerRespaldo,
+  limpiarRespaldos,
+  listarCopiasDelDia,
+} from "./copiasDb.js";
+import {
+  BACKUP_KEY,
   MODEL_VERSION,
   STORAGE_KEY,
   getStorage,
   clearBackup,
+  isModelShape,
   readBackup,
+  readBackupInfo,
   readModel,
   writeBackup,
+  writeBackupInfo,
   writeModel,
 } from "./storageSafety.js";
 
@@ -276,8 +293,73 @@ function weekFromDateOrBody(body, currentWeek, date, month) {
  * porque en Pages el navegador es el único sitio donde viven estos datos.
  * @throws {StorageError} cuando hay algo guardado que no se puede interpretar
  */
+/** El texto del hogar guardado, para saber si algo cambió mientras se esperaba. */
+function rawGuardado() {
+  try {
+    return getStorage()?.getItem(STORAGE_KEY) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const COPIA_ESPERA_MS = 1500;
+let copiaPendiente = null;
+let copiasRevisadas = false;
+
+/**
+ * Con IndexedDB la copia del día se escribe aparte, un momento después del
+ * guardado. Copia lo que haya entonces y no lo de cuando se pidió: si mientras
+ * tanto alguien salió de su cuenta, su hogar no puede volver al historial.
+ */
+function programarCopiaDelDia() {
+  if (copiaPendiente) return;
+  copiaPendiente = setTimeout(copiarDiaAhora, COPIA_ESPERA_MS);
+  copiaPendiente.unref?.();
+}
+
+async function copiarDiaAhora() {
+  clearTimeout(copiaPendiente);
+  copiaPendiente = null;
+  const texto = rawGuardado();
+  let model = null;
+  try {
+    model = JSON.parse(texto);
+  } catch {
+    return; // ilegible: no se copia
+  }
+  if (!isModelShape(model) || isBlankHousehold(model)) return;
+  const ahora = new Date();
+  try {
+    await guardarCopiaDelDia({ day: dayKey(ahora), savedAt: ahora.toISOString(), txnCount: model.txns?.length ?? 0, texto, now: ahora });
+  } catch {
+    recordDailyCopy(model); // IndexedDB falló: como siempre, en localStorage
+  }
+}
+
+/** Una vez por apertura: trae a IndexedDB lo que quedó en localStorage y suelta lo que sobra. */
+async function traerCopiasViejas() {
+  const copias = listDailyCopies();
+  for (const { id } of copias) {
+    const copia = readDailyCopy(id);
+    await guardarCopiaDelDia({ day: copia.day, savedAt: copia.savedAt, txnCount: copia.txnCount, texto: JSON.stringify(copia.model) });
+  }
+  if (copias.length) clearHistoryKey();
+  const respaldo = readBackup();
+  if (respaldo) {
+    await guardarRespaldo(JSON.stringify(respaldo.model), { ...respaldo, siSigue: getStorage().getItem(BACKUP_KEY) });
+  }
+  await limpiarRespaldos();
+}
+
 /** La copia del día se toma al guardar y, si falta, al abrir un hogar con datos. */
 function snapshotDaily(model) {
+  if (hayCopiasDb()) {
+    if (copiasRevisadas) return;
+    copiasRevisadas = true;
+    traerCopiasViejas().catch(() => {});
+    programarCopiaDelDia();
+    return;
+  }
   try {
     const today = dayKey(new Date());
     if (listDailyCopies().some((copy) => copy.day === today)) return;
@@ -334,7 +416,8 @@ export function setPersistListener(fn) {
 function persist(model, { fromSync = false } = {}) {
   const saved = writeModel(model);
   try {
-    recordDailyCopy(model, { blank: isBlankHousehold(model) });
+    if (hayCopiasDb()) programarCopiaDelDia();
+    else recordDailyCopy(model, { blank: isBlankHousehold(model) });
   } catch {
     // Una copia que no cabe no deshace el guardado ni borra las anteriores.
   }
@@ -437,7 +520,8 @@ export function isBlankHousehold(model) {
  * Hay un solo espacio de respaldo: un hogar vacío NO pisa uno que ya existe
  * (empezar de cero y luego importar un JSON equivocado borraba lo único que
  * quedaba de los datos de verdad).
- * @returns {"saved"|"kept"|"empty"|"unreadable"|"failed"}
+ * Con IndexedDB el resultado llega como promesa, cuando ya está escrito.
+ * @returns {"saved"|"kept"|"empty"|"unreadable"|"failed"|Promise<"saved"|"failed">}
  *   empty: no había hogar guardado, no hay nada que respaldar.
  *   unreadable: hay algo guardado que no se puede leer (corrupto); reemplazarlo
  *   destruiría la única copia, así que quien llama debe parar.
@@ -451,13 +535,32 @@ function snapshotCurrent(label) {
   }
   if (read.status === "vacio") return "empty";
   if (read.status !== "ok") return "unreadable";
-  if (isBlankHousehold(read.raw) && readBackup()) return "kept";
-  return writeBackup(read.raw, { label }) ? "saved" : "failed";
+  if (isBlankHousehold(read.raw) && readBackupInfo()) return "kept";
+  const enLocal = () => (writeBackup(read.raw, { label }) ? "saved" : "failed");
+  if (!hayCopiasDb()) return enLocal();
+  return guardarRespaldo(rawGuardado(), { label }).then((guardado) => (guardado ? "saved" : enLocal()));
 }
 
-/** No reemplaza nada si el respaldo prometido no se pudo guardar. */
-function requireSnapshot(label) {
+/**
+ * Respalda el hogar de ahora y solo entonces hace el reemplazo. Si no se pudo
+ * respaldar, no reemplaza nada. Si algo cambió mientras se escribía el
+ * respaldo, se respalda otra vez: ese cambio también tiene que estar.
+ * @param {(resultado: string) => object} reemplazar
+ */
+function conRespaldo(label, reemplazar) {
+  const antes = rawGuardado();
   const result = snapshotCurrent(label);
+  if (typeof result === "string") {
+    exigirRespaldo(result);
+    return reemplazar(result);
+  }
+  return result.then((guardado) => {
+    exigirRespaldo(guardado);
+    return rawGuardado() === antes ? reemplazar(guardado) : conRespaldo(label, reemplazar);
+  });
+}
+
+function exigirRespaldo(result) {
   if (result === "failed") {
     fail("No pude guardar el respaldo antes de seguir porque el almacenamiento del navegador está lleno. No se cambió nada: descarga el JSON y libera espacio.");
   }
@@ -466,11 +569,46 @@ function requireSnapshot(label) {
   }
 }
 
-/** Deshacer de la última acción destructiva (memoria, profundidad 1). */
-const undoHistory = createUndoHistory(() => clone(loadModel()));
+/** Deshacer de la última acción destructiva (profundidad 1). */
+const undoMemory = createUndoHistory(() => clone(loadModel()));
+const undoHistory = {
+  ...undoMemory,
+  clear() {
+    undoMemory.clear();
+    saveUndo();
+  },
+};
 // Undo restores a whole-model photo. Another tab may save after that photo
 // was taken, even when this page has not yet processed its storage event.
 let undoExpectedRaw = null;
+
+// La foto sobrevive a recargar esta pestaña. Va en sessionStorage y no en
+// localStorage: es una copia completa del hogar y no debe quedarse en el
+// aparato al cerrar la app, ni quitarle espacio a los datos.
+const UNDO_KEY = "panel-financiero-undo-v1";
+function saveUndo() {
+  try {
+    const entry = undoMemory.info() ? undoMemory.dump() : null;
+    // Primero se quita: si la nueva no cabe, no puede quedar la foto de otra acción.
+    globalThis.sessionStorage?.removeItem(UNDO_KEY);
+    if (entry && undoExpectedRaw !== null) {
+      globalThis.sessionStorage?.setItem(UNDO_KEY, JSON.stringify({ entry, expectedRaw: undoExpectedRaw }));
+    }
+  } catch {
+    // Sin sitio o sin permiso, Deshacer funciona igual hasta recargar.
+  }
+}
+/** Al abrir: invalidateStaleUndo() la descarta si los datos ya no son los de esa baja. */
+function loadUndo() {
+  try {
+    const saved = JSON.parse(globalThis.sessionStorage?.getItem(UNDO_KEY) ?? "null");
+    if (typeof saved?.expectedRaw === "string" && undoMemory.restore(saved.entry)) undoExpectedRaw = saved.expectedRaw;
+  } catch {
+    // Una foto ilegible no se ofrece.
+  }
+}
+loadUndo();
+
 function invalidateStaleUndo() {
   if (!undoHistory.info()) { undoExpectedRaw = null; return false; }
   if (undoExpectedRaw === null) return false;
@@ -490,6 +628,7 @@ function mutate(fn, { destructive = false } = {}) {
   // Un guardado que no es baja invalida la foto de deshacer de otra acción.
   if (!destructive) undoHistory.noteWrite();
   undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
+  saveUndo();
   return result ?? statePayload(model);
 }
 
@@ -526,6 +665,59 @@ export function findDuplicates(txns) {
   return pairs;
 }
 
+/** Quién edita cada lista. Las que no están se cambian directo. */
+const EDITORES = {
+  txns: "patchTxn", debts: "patchDebt", budgetLines: "patchBudget", accounts: "patchAccount",
+  categories: "patchCategory", savings: "patchSaving", plans: "patchPlan", manualPayments: "patchPayment",
+  investments: "patchInvestment", investmentAccounts: "patchInvestmentAccount",
+  investmentGoals: "patchInvestmentGoal", propEvals: "patchPropEval",
+};
+
+async function usarDescartado({ lista, fila, ruta, descartado }) {
+  const enSitio = (model) => {
+    const destino = lista ? model[lista]?.find((row) => row.id === fila) : model;
+    return destino || fail("Eso ya no existe en tu panel. Puedes cerrar el aviso.");
+  };
+  // Se prepara el campo entero, por si lo que chocó está dentro (un tope, una cuota).
+  const copia = clone(enSitio(loadModel()));
+  if (lista === "journal") {
+    return clientApi.saveJournal(ruta.length ? { ...copia, [ruta[0]]: descartado } : { ...copia, ...descartado });
+  }
+  if (!ponerValor(copia, ruta, descartado)) fail("Eso ya cambió de forma. Puedes cerrar el aviso.");
+  if (!lista) {
+    const [grupo, campo] = ruta;
+    if (grupo === "household" && campo === "name") return clientApi.patchSettings({ householdName: descartado });
+    if (grupo === "settings") await clientApi.patchSettings({ [campo]: copia.settings[campo] });
+  } else if (EDITORES[lista]) {
+    await clientApi[EDITORES[lista]](fila, { [ruta[0]]: copia[ruta[0]] });
+  }
+  // Un campo que ese editor no conoce sigue igual: se pone tal cual venía.
+  const valor = (raiz) => ruta.reduce((nodo, paso) => nodo?.[paso], raiz);
+  if (sameValue(valor(enSitio(loadModel())), descartado)) return null;
+  return mutate((model) => { ponerValor(enSitio(model), ruta, descartado); });
+}
+
+/** Pone otro hogar entero. Quien llama ya respaldó el de ahora (conRespaldo). */
+function reemplazarHogar(model) {
+  persist(model);
+  undoHistory.clear();
+  return statePayload(model);
+}
+
+/**
+ * Lo que llega de la nube quitaba el «Deshacer». La foto es de antes de la
+ * baja, así que se le suman los cambios que llegan: deshacer devuelve lo
+ * borrado y conserva lo del otro aparato. Si chocan, no se ofrece.
+ * @returns {object|null} la entrada de deshacer, puesta al día
+ */
+function fotoSobre(llega) {
+  if (invalidateStaleUndo() || !undoHistory.info()) return null;
+  const choques = [];
+  const entrada = undoMemory.dump();
+  const model = mergeModels(loadModel(), entrada.model, llega, choques);
+  return choques.length ? null : { ...entrada, model };
+}
+
 export const clientApi = {
   isClientStore: true,
 
@@ -534,10 +726,16 @@ export const clientApi = {
   },
 
   /** Pone en este aparato el hogar que llegó de la nube (sin volver a subirlo). */
-  applySyncedModel(raw) {
+  applySyncedModel(raw, { conservarDeshacer = false } = {}) {
     const model = migrateModel(clone(raw));
-    undoHistory.clear();
+    const foto = conservarDeshacer ? fotoSobre(model) : null;
+    if (!foto) undoHistory.clear();
     persist(model, { fromSync: true });
+    if (foto) {
+      undoMemory.restore(foto);
+      undoExpectedRaw = JSON.stringify(model);
+      saveUndo();
+    }
     return statePayload(model);
   },
 
@@ -548,18 +746,25 @@ export const clientApi = {
   takeOutForSignOut() {
     const read = readModel();
     const model = read.status === "ok" ? read.raw : null;
-    const backup = readBackup();
+    const info = readBackupInfo();
+    const backup = info?.db ? info : readBackup();
     undoHistory.clear();
     persist(seedToModel(initialData()), { fromSync: true });
     clearBackup();
     clearDailyCopies();
+    borrarCopiasDelDia();
     return { model, backup };
   },
 
   /** Devuelve el respaldo de una persona cuando vuelve a entrar en este aparato. */
   restoreBackupEntry(entry) {
-    if (!entry || !entry.model) return;
-    writeBackup(entry.model, { label: entry.label || "" });
+    if (entry?.db) writeBackupInfo(entry);
+    else if (entry?.model) writeBackup(entry.model, { label: entry.label || "" });
+  },
+
+  /** Al salir de una cuenta: borra ya los respaldos que no quedaron a nombre de nadie. */
+  forgetLooseBackups() {
+    return limpiarRespaldos({ edadMs: 0 });
   },
 
   /** Guarda un respaldo recuperable (Guía → Restaurar) antes de que la nube lo reemplace. */
@@ -570,19 +775,12 @@ export const clientApi = {
   importModel(raw, { replace = false } = {}) {
     if (!replace) fail("Marca «Reemplazar todo» para restaurar el JSON");
     const model = normalizeImportModel(raw);
-    requireSnapshot("antes de importar JSON");
-    undoHistory.clear();
-    persist(model);
-    return Promise.resolve(statePayload(model));
+    return Promise.resolve(conRespaldo("antes de importar JSON", () => reemplazarHogar(model)));
   },
 
   /** Reset Pages storage to an empty household (not the personal golden fixture). */
   resetToSeed() {
-    const model = seedToModel(initialData());
-    requireSnapshot("antes de empezar de cero");
-    undoHistory.clear();
-    persist(model);
-    return statePayload(model);
+    return conRespaldo("antes de empezar de cero", () => reemplazarHogar(seedToModel(initialData())));
   },
 
   /** Abre una acción del usuario: todo lo que pase dentro es un solo deshacer. */
@@ -595,8 +793,10 @@ export const clientApi = {
   /** Deshace la última acción destructiva restaurando la foto previa. */
   undo() {
     if (invalidateStaleUndo()) fail("Los datos cambiaron en otra pestaña. No se deshizo nada para conservar esos cambios.");
-    const model = undoHistory.take();
-    if (!model) fail("No hay nada que deshacer");
+    const photo = undoHistory.take();
+    if (!photo) fail("No hay nada que deshacer");
+    // La foto puede venir de antes de recargar, con una versión anterior de la app.
+    const model = migrateModel(photo);
     undoHistory.clear();
     persist(model);
     return Promise.resolve(statePayload(model));
@@ -610,14 +810,19 @@ export const clientApi = {
 
   /** Respaldo recuperable de la última operación destructiva, o null. */
   backupInfo() {
-    const entry = readBackup();
-    if (!entry) return null;
-    return { savedAt: entry.savedAt, label: entry.label };
+    const info = readBackupInfo();
+    return info && { savedAt: info.savedAt, label: info.label };
   },
 
   /** Copias automáticas (una por día), de la más reciente a la más vieja. */
   listBackupCopies() {
-    return listDailyCopies();
+    if (!hayCopiasDb()) return listDailyCopies();
+    // Las de localStorage siguen contando si IndexedDB falla o aún no las trajo.
+    return listarCopiasDelDia().catch(() => []).then((copias) => {
+      const dias = new Set(copias.map((copia) => copia.day));
+      return [...copias, ...listDailyCopies().filter((copia) => !dias.has(copia.day))]
+        .sort((a, b) => b.day.localeCompare(a.day));
+    });
   },
 
   /**
@@ -625,23 +830,40 @@ export const clientApi = {
    * respaldo de deshacer, para poder volver si la copia no era la que se quería.
    */
   restoreBackupCopy(id) {
-    const entry = readDailyCopy(id);
-    if (!entry) fail("No hay esa copia");
-    requireSnapshot("antes de restaurar una copia");
-    const model = migrateModel(clone(entry.model));
-    undoHistory.clear();
-    persist(model);
-    return Promise.resolve(statePayload(model));
+    const restaurar = (guardada) => {
+      const model = isModelShape(guardada) ? guardada : readDailyCopy(id)?.model;
+      if (!model) fail("No hay esa copia");
+      return conRespaldo("antes de restaurar una copia", () => reemplazarHogar(migrateModel(clone(model))));
+    };
+    if (!hayCopiasDb()) return Promise.resolve(restaurar(null));
+    return leerCopiaDelDia(id).catch(() => null).then(restaurar);
   },
 
-  /** Deshace la última operación destructiva restaurando ese respaldo. */
+  /**
+   * Restaura el respaldo. Antes copia lo de ahora en su lugar, así que
+   * restaurar otra vez lo deshace. Si lo de ahora está vacío no hay nada que
+   * copiar y el respaldo se consume.
+   */
   restoreBackup() {
-    const entry = readBackup();
-    if (!entry) fail("No hay respaldo que restaurar");
-    const model = migrateModel(entry.model);
-    persist(model);
-    clearBackup();
-    return Promise.resolve(statePayload(model));
+    const guardado = getStorage()?.getItem(BACKUP_KEY);
+    const info = readBackupInfo();
+    if (!info) fail("No hay respaldo que restaurar");
+    const restaurar = (previo) => {
+      if (!isModelShape(previo)) fail("Ese respaldo no se puede leer. No se cambió nada.");
+      return conRespaldo("antes de restaurar el respaldo", (resultado) => {
+        try {
+          const estado = reemplazarHogar(migrateModel(clone(previo)));
+          if (resultado === "kept") clearBackup();
+          return estado;
+        } catch (error) {
+          // No se reemplazó nada: el respaldo vuelve a ser el que era.
+          if (resultado === "saved") getStorage()?.setItem(BACKUP_KEY, guardado);
+          throw error;
+        }
+      });
+    };
+    if (!info.db) return Promise.resolve(restaurar(readBackup()?.model));
+    return leerRespaldo(info.db).catch(() => null).then(restaurar);
   },
 
   discardBackup() {
@@ -652,6 +874,18 @@ export const clientApi = {
   state() {
     invalidateStaleUndo();
     return Promise.resolve(statePayload(loadModel()));
+  },
+
+  /**
+   * La persona decidió un choque entre aparatos: se queda con el valor que se
+   * había descartado (`usar`) o con el que ya está. El valor pasa por la misma
+   * función que lo edita a mano, con sus mismas reglas.
+   */
+  async resolveSyncConflict(id, { usar = false } = {}) {
+    const choque = leerChoques(loadModel().settings).find((row) => row.id === id);
+    if (!choque) fail("Ese aviso ya se resolvió");
+    if (usar) await usarDescartado(choque);
+    return mutate((model) => { quitarChoque(model, id); });
   },
 
   reviewDuplicate(body = {}) {

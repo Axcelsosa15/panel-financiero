@@ -8,6 +8,7 @@
  *    deshacer devolvía una fila y perdía once en silencio.
  *  - Una baja que falla no deja deshacer pendiente.
  *  - Deshacer una transferencia devuelve sus DOS patas.
+ *  - Recargar no pierde el deshacer, salvo que los datos ya sean otros.
  *  - Editar un campo no genera deshacer (alcance deliberado: solo bajas).
  */
 import assert from "node:assert/strict";
@@ -125,7 +126,17 @@ globalThis.localStorage = {
   setItem: (key, value) => store.set(key, String(value)),
   removeItem: (key) => store.delete(key),
 };
+const session = new Map();
+let sinSitio = false;
+globalThis.sessionStorage = {
+  getItem: (key) => (session.has(key) ? session.get(key) : null),
+  setItem: (key, value) => { if (sinSitio) throw new Error("QuotaExceededError"); session.set(key, String(value)); },
+  removeItem: (key) => session.delete(key),
+};
 const { clientApi } = await import("../src/clientStore.js");
+/** Lo que ve la app al recargar: el mismo almacén con la memoria vacía. */
+let recargas = 0;
+const recargar = async () => (await import(`../src/clientStore.js?recarga=${recargas += 1}`)).clientApi;
 
 function txnNames(state) {
   return state.ledger
@@ -211,6 +222,78 @@ await check("deshacer una transferencia devuelve sus dos patas", async () => {
 await check("deshacer sin nada que deshacer se rechaza", async () => {
   await clientApi.clearUndo();
   await assert.rejects(async () => clientApi.undo(), /No hay nada que deshacer/);
+});
+
+// --- recargar ---------------------------------------------------------------
+
+const pruebas = (state) => state.ledger.flatMap((w) => w.transactions || []).filter((t) => (t.name || "").startsWith("Recarga"));
+async function quitarRecarga(n) {
+  for (let i = 0; i < n; i += 1) await clientApi.createTxn({ monthId, week: 1, section: "variable", name: `Recarga ${i}`, amount: 0.1 + i });
+  const filas = pruebas(await clientApi.state());
+  clientApi.beginUndoGroup(`recarga-${Math.random()}`);
+  for (const { id } of filas) await clientApi.deleteTxn(id);
+  return filas.length;
+}
+
+await check("deshacer sobrevive a recargar y devuelve el gesto entero", async () => {
+  const total = await quitarRecarga(3);
+  const otra = await recargar();
+  assert.equal((await otra.state()).undo.count, total);
+  assert.equal(pruebas(await otra.undo()).length, total);
+  assert.equal(session.size, 0, "usada, la foto se borra");
+  assert.equal((await (await recargar()).state()).undo, null);
+});
+
+await check("si los datos cambiaron mientras tanto, la foto guardada no se ofrece", async () => {
+  await quitarRecarga(1);
+  const [clave, crudo] = [...store].find(([, value]) => value.includes('"txns"') && JSON.parse(value).txns);
+  const cambiado = JSON.parse(crudo);
+  cambiado.household = { ...cambiado.household, name: "Cambiado en otra pestaña" };
+  store.set(clave, JSON.stringify(cambiado));
+  const otra = await recargar();
+  assert.equal((await otra.state()).undo, null);
+  await assert.rejects(async () => otra.undo(), /No hay nada que deshacer/);
+  assert.equal(JSON.parse(store.get(clave)).household.name, "Cambiado en otra pestaña");
+});
+
+await check("anotar, descartar, sincronizar o cerrar sesión borran la foto guardada", async () => {
+  const acciones = [
+    () => clientApi.createTxn({ monthId, week: 1, section: "variable", name: "Otra cosa", amount: 5 }),
+    () => clientApi.clearUndo(),
+    () => clientApi.applySyncedModel(clientApi.exportModel()),
+    () => clientApi.takeOutForSignOut(),
+  ];
+  for (const accion of acciones) {
+    session.set("control", "x");
+    await quitarRecarga(1);
+    assert.equal(session.size, 2, "la baja deja foto");
+    clientApi.beginUndoGroup(`otra-${Math.random()}`);
+    await accion();
+    assert.deepEqual([...session.keys()], ["control"], String(accion));
+  }
+  session.clear();
+});
+
+await check("sin sitio o con una foto ilegible, Deshacer no rompe nada", async () => {
+  const mes = (await clientApi.state()).activeMonth.id;
+  const quitar = async () => {
+    const state = await clientApi.createTxn({ monthId: mes, week: 1, section: "variable", name: "Recarga", amount: 1 });
+    clientApi.beginUndoGroup(`sin-sitio-${Math.random()}`);
+    return clientApi.deleteTxn(pruebas(state)[0].id);
+  };
+  await quitar();
+  const [clave] = session.keys();
+  await clientApi.undo();
+  await clientApi.deleteTxn(pruebas(await clientApi.state())[0].id);
+  sinSitio = true;
+  await quitar();
+  sinSitio = false;
+  assert.equal(session.size, 0, "no queda la foto de la baja anterior");
+  assert.equal(pruebas(await clientApi.undo()).length, 1, "en memoria sigue sirviendo");
+  for (const basura of ["{", "null", "{}", '{"expectedRaw":"x","entry":{"group":"a","counts":{"txn":1}}}']) {
+    session.set(clave, basura);
+    assert.equal((await (await recargar()).state()).undo, null, basura);
+  }
 });
 
 for (const line of checks) console.log(line);

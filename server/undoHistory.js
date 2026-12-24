@@ -13,8 +13,9 @@
  * Cualquier guardado de otra acción (anotar, editar) quita el deshacer, porque
  * la foto ya no incluye ese cambio.
  *
- * La foto vive en memoria y es de profundidad 1: se pierde al recargar la
- * página (navegador) o al reiniciar el proceso (Node). Para lo irreversible de
+ * La foto es de profundidad 1. En el navegador sobrevive a recargar la pestaña
+ * (clientStore.js la guarda en sessionStorage) y se pierde al cerrarla; en Node
+ * vive en memoria y se pierde al reiniciar el proceso. Para lo irreversible de
  * verdad —importar, empezar de cero— está el respaldo de storageSafety.js y
  * data/backups, que sí sobrevive.
  */
@@ -141,6 +142,19 @@ export function createUndoHistory(snapshot) {
     clear() {
       entry = null;
       snapshotGroup = null;
+    },
+
+    /** La entrada completa, para guardarla fuera de la memoria, o null. */
+    dump() {
+      return entry;
+    },
+
+    /** Recupera una entrada guardada con dump(). Lo que no tenga su forma se ignora. */
+    restore(saved) {
+      if (!saved?.group || !saved.model || !describeUndo(saved.counts)) return false;
+      entry = saved;
+      snapshotGroup = saved.group;
+      return true;
     },
   };
 }

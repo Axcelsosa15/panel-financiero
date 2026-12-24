@@ -219,9 +219,10 @@ estaba en construir y mantener el documento entero, no en moverlo.
 
 El panel no borra datos que no puede leer y deja por dónde volver tras una operación destructiva.
 
-- **Payload ilegible (Pages):** si lo guardado en `localStorage` no es JSON válido o no tiene la forma esperada, el panel **no lo sobrescribe**. Aparta una copia en `panel-financiero-model-v1.cuarentena` y muestra «No se pudo cargar el panel» con un botón **Reintentar**. Los datos se rescatan desde las herramientas de desarrollo del navegador (Application → Local Storage).
+- **Payload ilegible (Pages):** si lo guardado en `localStorage` no es JSON válido o no tiene la forma esperada, el panel **no lo sobrescribe**. Aparta una copia en `panel-financiero-model-v1.cuarentena` y muestra «No se pudo cargar el panel» con los botones **Reintentar** y **Descargar copia dañada**, que baja lo guardado tal cual.
 - **Almacenamiento lleno o bloqueado:** la escritura fallida da un mensaje concreto («descarga el JSON…») y lo que ya estaba guardado sigue intacto.
-- **Deshacer (Pages):** `Importar JSON` y `Empezar de cero` guardan antes un respaldo en `panel-financiero-model-v1.respaldo`. Guía muestra entonces **Deshacer** / **Descartar**.
+- **Deshacer (Pages):** `Importar JSON` y `Empezar de cero` guardan antes un respaldo. Guía muestra entonces **Deshacer** / **Descartar**; deshacer también copia antes lo de ahora.
+- **Dónde viven las copias (Pages):** el respaldo y las copias diarias están en IndexedDB (`src/copiasDb.js`); en `panel-financiero-model-v1.respaldo` queda solo su ficha. Si IndexedDB falla, van a `localStorage` como antes. El hogar vivo sigue en `localStorage`.
 - **Respaldo previo a importar (Node):** `POST /api/import` vuelca el hogar actual en `data/backups/panel-antes-de-importar-<fecha>.json` antes de reemplazar nada, y devuelve esa ruta en `backupPath`. Esa carpeta está en `.gitignore`: contiene datos personales.
 - **Escrituras atómicas (Node):** transferencias, renombrar deuda o categoría, borrar un mes o una cuenta de inversión y guardar ajustes van dentro de una transacción SQLite. Una operación que falla a medias no deja media transferencia ni pagos huérfanos.
 
@@ -238,8 +239,9 @@ aparece una barra con **Deshacer** y **Descartar**.
   Sin eso, deshacer devolvería una fila y parecería que funcionó.
 - **Solo bajas.** Editar un campo no entra: el valor anterior sigue a la vista y
   se vuelve a teclear; una fila borrada no.
-- **Profundidad 1 y en memoria.** Se pierde al recargar la página o al
-  reiniciar el proceso. Para lo irreversible de verdad —importar, empezar de
+- **Profundidad 1.** En Pages sobrevive a recargar y a lo que llega de otro
+  aparato (salvo que choque con lo borrado), pero no a cerrar la app; en Node
+  se pierde al reiniciar el proceso. Para lo irreversible de verdad —importar, empezar de
   cero— está el respaldo de arriba, que sí sobrevive.
 - Una baja que el servidor rechaza (404) **no** deja deshacer pendiente: la
   barra no dice «Se quitó» de algo que sigue ahí.
