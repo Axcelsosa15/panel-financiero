@@ -3,8 +3,8 @@
  * de Scriptable y la notificación inteligente.
  *
  * Lo que fija este archivo:
- *  - La fórmula es la de Hoy en producción: queda hoy = restante ÷ días
- *    contando hoy; semana = ritmo × 7 sin pasar del restante.
+ *  - La fórmula es la de Hoy, y es la misma función: el día es lo que había
+ *    al amanecer ÷ días contando hoy; queda = día − gastado hoy.
  *  - Sin límites no se inventan cifras (estado sin-presupuesto, nulls).
  *  - Mes pasado: ritmo $0 y exceso aparte.
  *  - Desde el estado completo se usa el mes en curso, no el mes activo.
@@ -18,6 +18,7 @@ import {
   ritmoSnapshotDeEstado,
   snapshotCambioMaterial,
 } from "../src/ritmoSnapshot.js";
+import { estadoRitmoHoy, presupuestoRitmo } from "../src/simple/hoyResumen.js";
 
 const checks = [];
 function check(name, fn) {
@@ -44,25 +45,46 @@ check("ejemplo del contrato: quedan $606.85 y 12 días", () => {
   assert.equal(s.version, 2);
   assert.equal(s.meta, null); assert.equal(s.deudaProxima, null);
   assert.deepEqual(s.mes, { presupuesto: 2000, gastado: 1393.15, restante: 606.85, diasRestantes: 12 });
-  assert.equal(s.hoy.queda, 50.57);
-  assert.equal(s.hoy.presupuesto, 81.07);
-  assert.equal(s.hoy.pctUsado, 38);
-  assert.equal(s.semana.queda, 354);
+  // Amanecieron 606.85 + 30.50 = $637.35 para 12 días: $53.11 el día.
+  assert.equal(s.hoy.presupuesto, 53.11);
+  assert.equal(s.hoy.queda, 22.61);
+  assert.equal(s.hoy.exceso, 0);
+  assert.equal(s.hoy.pctUsado, 57);
+  assert.equal(s.semana.presupuesto, 371.79);
+  assert.equal(s.semana.queda, 341.29);
   assert.equal(s.manana.presupuesto, 55.17);
   assert.equal(s.estado, "vas-bien");
   assert.equal(s.excesoMes, 0);
 });
 
-check("apretado entre 90 y 100, pasado por encima de 100", () => {
-  // Restante $100 en 10 días: quedan $10 hoy; gastado hoy $95 → día de $105, 90%.
-  const apretado = ritmoSnapshot({ ...base, budgetTotal: 1000, gastadoMes: 900, gastadoHoy: 95, diasRestantes: 10 });
-  assert.equal(apretado.hoy.pctUsado, 90);
-  assert.equal(apretado.estado, "apretado");
-  // Gastado hoy más que el día entero posible: pct > 100 solo si queda 0.
-  const pasado = ritmoSnapshot({ ...base, budgetTotal: 1000, gastadoMes: 1000, gastadoHoy: 40, diasRestantes: 10 });
-  assert.equal(pasado.hoy.queda, 0);
-  assert.equal(pasado.hoy.pctUsado, 100);
-  assert.equal(pasado.estado, "apretado"); // restante 0 no es exceso; manda el %
+check("apretado desde 80, como Hoy; pasado por encima de 100", () => {
+  // Amanecen $300 para 10 días: el día es de $30.
+  const con = (hoy) => ritmoSnapshot({ ...base, budgetTotal: 1000, gastadoMes: 700 + hoy, gastadoHoy: hoy, diasRestantes: 10 });
+  assert.deepEqual([con(15).hoy.queda, con(15).hoy.pctUsado, con(15).estado], [15, 50, "vas-bien"]);
+  assert.deepEqual([con(24).hoy.queda, con(24).hoy.pctUsado, con(24).estado], [6, 80, "apretado"]);
+  assert.deepEqual([con(30).hoy.queda, con(30).hoy.pctUsado, con(30).estado], [0, 100, "apretado"]);
+  assert.deepEqual([con(45).hoy.queda, con(45).hoy.exceso, con(45).hoy.pctUsado, con(45).estado], [0, 15, 150, "pasado"]);
+  // Mañana reparte lo que quede entre los días que quedan.
+  assert.equal(con(45).manana.presupuesto, 28.33);
+});
+
+check("el snapshot y la pantalla Hoy dicen lo mismo, caso por caso", () => {
+  const nivel = { "vas-bien": "bien", apretado: "apretado", pasado: "pasado" };
+  for (const dias of [1, 2, 7, 12, 31]) {
+    for (const mes of [0, 400, 999.99, 1000, 1200]) {
+      for (const hoy of [0, 0.01, 12.34, 33, 250]) {
+        if (hoy > mes) continue;
+        const s = ritmoSnapshot({ ...base, budgetTotal: 1000, gastadoMes: mes, gastadoHoy: hoy, diasRestantes: dias });
+        const ritmo = presupuestoRitmo({ budget: 1000, left: 1000 - mes }, dias, hoy);
+        const estado = estadoRitmoHoy(ritmo, hoy);
+        const caso = JSON.stringify({ dias, mes, hoy });
+        assert.equal(s.hoy.presupuesto, ritmo.porDia, caso);
+        assert.equal(s.hoy.pctUsado, estado.pct, caso);
+        assert.equal(s.hoy.queda - s.hoy.exceso, estado.quedaHoy, caso);
+        assert.equal(nivel[s.estado], estado.nivel, caso);
+      }
+    }
+  }
 });
 
 check("mes pasado: ritmo $0, exceso aparte, estado pasado", () => {
@@ -86,6 +108,8 @@ check("sin límites no se inventan cifras", () => {
 
 check("último día del mes: la semana es todo lo que queda y mañana es null", () => {
   const s = ritmoSnapshot({ ...base, diasRestantes: 1 });
+  // Lo que queda hoy es exactamente lo que queda del mes: $606.85.
+  assert.equal(s.hoy.presupuesto, 637.35);
   assert.equal(s.hoy.queda, 606.85);
   assert.equal(s.semana.queda, 606.85);
   assert.equal(s.manana.presupuesto, null);
@@ -119,7 +143,7 @@ check("desde el estado: mes en curso aunque el activo sea otro", () => {
   assert.equal(s.mes.diasRestantes, 12);
   // Hoy incluye el fijo de $12 (criterio actual) y no el ingreso.
   assert.equal(s.hoy.gastado, 30.5);
-  assert.equal(s.hoy.queda, 50.57);
+  assert.equal(s.hoy.queda, 22.61);
 });
 
 check("cambio material ignora la hora, no las cifras", () => {
