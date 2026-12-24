@@ -30,8 +30,6 @@ Confianza: **[Seguro]** comprobado · **[Probable]** leído en el código · **[
 
 | # | Deuda | Impacto | Esfuerzo | Arreglo sugerido |
 |---|---|---|---|---|
-| TD15 | Pruebas de RLS incompletas (B16): falta escritura directa cruzada y 2 pruebas SQL fuera del CI. [Seguro] | Bajo: las reglas están bien. | S | Agregar el caso a `verify_backend_foundation.sql` y las dos pruebas al workflow `backend`. |
-| TD18 | Pendientes: selector vacío sin enlace para crear categoría (B3). [Probable] | Bajo. | S | Enlace «Crear categoría» como en Gasto rápido. |
 | TD20 | Sumas con decimales flotantes (B9): presupuesto y deudas ya suman en centavos; falta el simulador de pagos y sumas sueltas de pantalla (Día, Semana), que se redondean al mostrarse. [Seguro] | Bajo. | S | Sumar en centavos enteros. |
 | TD21 | Categorías ligadas por nombre (B7). [Seguro] | Bajo. | M | Ligar por id con migración del modelo. |
 | TD22 | Rutas que no dicen lo que abren (B6). [Seguro] | Bajo. | S | Alias con nombre sin quitar las viejas. |

@@ -106,7 +106,7 @@ Fuera de las pestañas: entrada con cuenta (Entrar, Crear cuenta, recuperar cont
 - `npm test` corre `server/run-verify.js` (80 pruebas en una lista, desde #174); `npm run test:client`: 2 más. Pasan en `10bbfb5`.
 - CI `verify` (en cada PR y, desde #206, en cada push a `main`, del que depende publicar Pages): `npm test`, `test:client`, `build:pages`, pruebas de rendimiento y 15 pruebas de navegador (escritorio y móvil 390 px) con Playwright.
 - CI `backend`: aplica todas las migraciones a un PostgreSQL desechable y corre las pruebas SQL de `supabase/verify_*.sql` (integridad, concurrencia, retención).
-- Huecos: `verify` no es obligatorio para unir (M20), no hay linter, la RLS no se prueba con escritura directa cruzada (B16).
+- Huecos: `verify` no es obligatorio para unir (M20), no hay linter. (La escritura directa cruzada en RLS ya se prueba desde el 24 dic, B16.)
 
 ## 5. Hallazgos por impacto
 
@@ -162,7 +162,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 |---|---|---|---|---|
 | B1 | Quitar un movimiento, pendiente, línea de presupuesto o meta no pregunta; Deshacer se pierde al recargar o al bajar algo de la nube. | Hoy, Pendientes, Presupuesto, Metas | [Seguro] | **Parcial**: Deshacer ya sobrevive a recargar (24 dic) |
 | B2 | Cuando un aparato nuevo tiene datos propios, la sincronización se detiene y la elección solo está en Más. | Más | [Seguro] | **Arreglado**: aviso en todas las pantallas |
-| B3 | En Pendientes, sin categorías del tipo el selector sale vacío y sin enlace para crear una. | Presupuesto › Pendientes | [Probable] | **Abierto** |
+| B3 | En Pendientes, sin categorías del tipo el selector sale vacío y sin enlace para crear una. | Presupuesto › Pendientes | [Probable] | **Arreglado** (24 dic): aviso y «Crear categoría →» |
 | B4 | Textos viejos que dicen «Plan» («Ve a Plan», «Abrir Plan», «Plan → Pendientes»). | `GastoRapido.jsx:308`, `Rutina.jsx:34,72` | [Seguro] | **Arreglado** (24 dic) |
 | B5 | «Tus datos» repartidos en Guía, Más y Ajustes. | Guía | [Seguro] | **Abierto** en parte: #169 puso un atajo «Tus datos» en Más; falta juntarlos en Ajustes (E) |
 | B6 | Rutas que no dicen lo que abren (`/detalle`, `/equity`, `/herramientas`…). | Rutas | [Seguro] | **Abierto**: no elegido (H) |
@@ -175,7 +175,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 | B13 | Montos con un decimal («$21,235.5»). | Pasivos, Patrimonio | [Seguro] | **Arreglado** #170 |
 | B14 | La línea `test` de `package.json` encadenaba 71 comandos con `&&` y cada PR chocaba ahí. | `package.json` | [Seguro] | **Arreglado** #174 (`server/run-verify.js`) |
 | B15 | La tasa de ahorro, la tasa de deuda y la tendencia y proyección del año no tienen ninguna prueba. | `server/finance.js` (anual) | [Seguro] | **Arreglado**: `verify-proyeccion-anual.js`; promedios, tendencia y estimación usan solo meses cerrados |
-| B16 | Pruebas de RLS: nadie prueba un insert o update directo a `panel_state` con el usuario de otro; `verify_state_integrity.sql` y `verify_transaction_fields.sql` no corren en CI. Las reglas en sí están bien. | `supabase/` | [Seguro] | **Abierto** |
+| B16 | Pruebas de RLS: nadie prueba un insert o update directo a `panel_state` con el usuario de otro; `verify_state_integrity.sql` y `verify_transaction_fields.sql` no corren en CI. Las reglas en sí están bien. | `supabase/` | [Seguro] | **Arreglado** (24 dic): escritura directa cruzada probada; las 2 pruebas y `verify_ritmo.sql` corren en `backend` |
 | B17 | El acomodo de pantallas, el menú y los widgets de Hoy se guardan solo en cada aparato: el teléfono y la computadora se ven distinto. | `localStorage` | [Seguro] | **Abierto** (puede ser a propósito) |
 | B18 | Faltan documentos base: hay README, CLAUDE.md y AGENTS.md (#208); no hay PRD, ARCHITECTURE, DATABASE, TESTING, SECURITY ni CHANGELOG propios. | Repo | [Seguro] | **Abierto** (este PR agrega AUDITORIA y TECH_DEBT) |
 
