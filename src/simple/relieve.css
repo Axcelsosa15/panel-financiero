@@ -33,7 +33,7 @@ html[data-relieve][data-relieve] .simple:not(.im-native):not(.s-login-page) { ba
 html[data-relieve] .simple:not(.im-native) :is(
   .s-page-head > div:first-child > *,
   .s-trail-back, .s-legacy-back, .s-budget-weeks > .s-link, .s-full-link > *, .s-conexiones-label, .s-foot > *,
-  .s-page-actions > p, .s-stack > :is(.s-hint, .s-muted, .s-link), .s-widgets > .s-link-btn,
+  .s-page-actions > p, .s-stack > :is(.s-hint, .s-muted, .s-link), .s-widgets > .s-link-btn, .s-widgets-actions > .s-link-btn,
   .s-mes-title, .s-cheque-head, .tower-head, .tower > :is(.empty-state, .month-row)
 ):not(.s-card *) {
   --velo: rgba(243, 244, 239, 0.82);
