@@ -3807,6 +3807,8 @@ kbd.kbd {
     flex-direction: column;
     align-items: flex-start;
   }
+  /* En columna, los 12rem de base serían de alto, no de ancho. */
+  .resumen-hub .next-action-text { flex: none; }
   .ledger-export {
     margin-left: 0;
     width: 100%;
