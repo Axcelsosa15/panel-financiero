@@ -39,6 +39,7 @@ const SUITES = [
   "server/verify-reconciliation-paging.js",
   "server/verify-sw-cache-guards.js",
   "server/verify-category-settings-integrity.js",
+  "server/verify-batch-method.js",
   "server/verify-reconciliation-reviews.js",
   "server/verify-reconciliation-exclusions.js",
   "server/verify-ledger-rules.js",

@@ -311,3 +311,27 @@ body[data-pf-presentation="patrimonial"][data-pf-presentation] .pat-payment-edit
   overflow-wrap:anywhere;
 }
 .pat-table-wrap:focus-visible { outline:2px solid var(--pat-theme-primary,#46684e); outline-offset:-2px; }
+
+/* Precision: today's amount is the reading anchor of each column. A planned
+   balance is supporting text, not a second number on the same baseline. */
+.pat-overview :is(.pat-metric strong,.pat-line b,.pat-one-month b,.pat-table .num) {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.pat-overview .pat-metric strong { letter-spacing: -.025em; }
+.wrap.patrimonial .pat-overview .pat-table th:nth-child(3),
+.wrap.patrimonial .pat-overview .pat-table:has(.pat-total) th:nth-child(4),
+.wrap.patrimonial .pat-overview .pat-chart-data .pat-table th:nth-child(2) {
+  text-align: right;
+}
+.pat-overview .pat-table:has(.pat-total) td:nth-child(4).num { font-weight: 600; }
+.pat-overview .pat-table td.num > small.hint {
+  display: block;
+  margin: 2px 0 0;
+  max-width: none;
+  padding: 0;
+  font-size: .8rem;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--pat-theme-textSecondary,#647368);
+  white-space: normal;
+}

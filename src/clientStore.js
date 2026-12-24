@@ -1,3 +1,4 @@
+import { applyBatchMethod } from "./batchMethod.js";
 import {assignBatch} from "./batch.js";
 import { aplicarImportacion } from "./banco/aplicar.js";
 import {recordCycle} from "./cycleHistory.js";
@@ -1606,11 +1607,22 @@ export const clientApi = {
     }));
   },
 
+  batchMethod(entries, mode = "method") {
+    const next = mutate(model => {
+      const inverse = applyBatchMethod(model, entries, fail, mode);
+      return statePayload(model, { inverse });
+    });
+    // mutate invalidates a previous destructive action after computing the
+    // payload. Return current undo information, not the obsolete snapshot.
+    return Promise.resolve({...next,undo:undoHistory.info()});
+  },
+
   batchAccount(expected,accountId){
-    return Promise.resolve(mutate(model=>{
+    const next=mutate(model=>{
       const inverse=assignBatch(model,expected,accountId);
       return statePayload(model,{inverse});
-    }));
+    });
+    return Promise.resolve({...next,undo:undoHistory.info()});
   },
 
   /**

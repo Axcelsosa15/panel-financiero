@@ -21,7 +21,7 @@ function LiquidityChart({ rows, active, onPick }) {
   const points=rows.map((r,i)=>x(i)+","+y(r.minimum)).join(" ");
   const tickIndices=[...new Set([0,Math.round((rows.length-1)/3),Math.round((rows.length-1)*2/3),rows.length-1])];
   return <div className="lt-chart-wrap">
-    <div className="lt-chart-scale"><span>{money(high)}</span><span>{money(low)}</span></div>
+    <div className="lt-chart-scale" role="group" aria-label="Rango vertical del gráfico"><span><small>Máximo de escala</small><strong>{money(high)}</strong></span><span><small>Mínimo de escala</small><strong>{money(low)}</strong></span></div>
     <svg className="lt-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Gráfico diario de saldo al cierre y mínimo intradía proyectados">
       {[top,(top+bottom)/2,bottom].map(line=><line key={line} x1={left} y1={line} x2={right} y2={line} className="lt-grid"/>)}
       <line x1={left} y1={zero} x2={right} y2={zero} className="lt-zero"/>
@@ -33,7 +33,7 @@ function LiquidityChart({ rows, active, onPick }) {
       <polyline points={points} className="lt-minimum-line" />
       {rows.map((r,i)=>r.minimum<0?<circle key={r.date} cx={x(i)} cy={y(r.minimum)} r={Math.min(3,step*.27)} className="lt-risk-dot"/>:null)}
     </svg>
-    <div className="lt-chart-dates">{tickIndices.map(i=><span key={i}>{fechaCorta(rows[i].date)}</span>)}</div>
+    <div className="lt-chart-dates">{tickIndices.map(i=><span key={i} className="lt-date-tick" data-tick-index={i} style={{"--lt-tick-x":x(i)/width*100+"%"}}><span className="lt-date-label">{fechaCorta(rows[i].date)}</span></span>)}</div>
     <div className="lt-chart-legend"><span><i className="lt-key"/> Saldo al cierre</span><span><i className="lt-key lt-key-min"/> Mínimo del día</span><span><i className="lt-key lt-key-risk"/> Déficit</span><span className="lt-chart-tip">Toca una barra para ver ese día</span></div>
   </div>;
 }

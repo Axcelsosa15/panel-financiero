@@ -1,0 +1,54 @@
+/* Motion for local actions only: the selected surface, the disclosure cue,
+   and the semantic feedback mark. No animated heights or moving text. */
+.simple .s-seg > button[aria-pressed],
+.simple .s-chip[aria-pressed] {
+  transition-property: background-color, border-color, scale, opacity;
+  transition-duration: 150ms, 150ms, var(--t-toque), var(--t-toque);
+  transition-timing-function: var(--curva), var(--curva), var(--curva), ease;
+}
+.simple .s-seg > button[aria-pressed]:active:not(:disabled):not([aria-busy="true"]),
+.simple button.s-chip[aria-pressed]:active:not(:disabled):not([aria-busy="true"]) {
+  transition-duration: 150ms, 150ms, 40ms, 40ms;
+}
+
+/* Stable chevron: native details remains immediate; only the cue rotates. */
+.simple .s-senales.is-plegada > summary .s-muted::after,
+.simple .s-senales.is-plegada[open] > summary .s-muted::after {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  margin-inline-start: 7px;
+  vertical-align: 0.16em;
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 160ms var(--curva);
+}
+.simple .s-senales.is-plegada[open] > summary .s-muted::after { transform: rotate(-135deg); }
+
+/* Immediate readable feedback. Animate its small semantic mark, not the
+   message's position; dismissals fade in place above the current screen. */
+.avisos .aviso.motion-feedback { animation: motion-feedback-in 160ms ease-out; }
+.avisos .aviso.motion-feedback .aviso-motion-icon {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  align-self: center;
+  animation: motion-feedback-icon 200ms var(--curva);
+}
+.avisos.is-saliendo .aviso.motion-feedback { animation: motion-feedback-out var(--t-hoja-sale) ease-in forwards; }
+@keyframes motion-feedback-in { from { opacity: 0.94; } to { opacity: 1; } }
+@keyframes motion-feedback-icon { from { opacity: 0.72; transform: scale(0.84); } to { opacity: 1; transform: scale(1); } }
+@keyframes motion-feedback-out { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .simple .s-seg > button[aria-pressed], .simple .s-chip[aria-pressed],
+  .simple .s-seg > button[aria-pressed]:active:not(:disabled):not([aria-busy="true"]),
+  .simple button.s-chip[aria-pressed]:active:not(:disabled):not([aria-busy="true"]),
+  .simple .s-senales.is-plegada > summary .s-muted::after,
+  .simple .s-senales.is-plegada[open] > summary .s-muted::after { transition: none; }
+  .avisos .aviso.motion-feedback, .avisos.is-saliendo .aviso.motion-feedback,
+  .avisos .aviso.motion-feedback .aviso-motion-icon { animation: none; }
+}

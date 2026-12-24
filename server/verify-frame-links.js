@@ -145,6 +145,7 @@ const SALTOS_DELIBERADOS = new Map([
   // otra cosa. Mandar estos enlaces a #/proximos deja al usuario en una
   // pantalla donde lo que venía a completar no aparece.
   ["#/metas", "los previstos sin fecha o sin monto solo se editan en Metas (Futuro.jsx)"],
+  ["#/plan#metodos-grupo", "la edición múltiple de métodos está en Varios gastos (Organizar.jsx/BatchMethod); la CTA anuncia modo diario"],
   ["#/plan/presupuesto#s-budget-title", "la asignación de topes a cuentas solo se edita en Presupuesto diario (Organizar.jsx); la CTA lo anuncia"],
 ]);
 
