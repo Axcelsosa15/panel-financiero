@@ -30,8 +30,8 @@ const STEPS = [
     when: "Una vez por semana",
     time: "10 a 15 minutos",
     title: "Organiza y mira lo que viene",
-    text: "En Plan: registra lo que falte de un tirón, revisa el presupuesto, asigna los pendientes y mira tus deudas. Después pasa a Metas: aparta para lo que viene.",
-    go: { label: "Abrir Plan", path: "/plan" },
+    text: "En Presupuesto: registra lo que falte de un tirón, revisa el presupuesto, asigna los pendientes y mira tus deudas. Después pasa a Metas: aparta para lo que viene.",
+    go: { label: "Abrir Presupuesto", path: "/plan" },
     then: { label: "Luego Metas", path: "/metas" },
   },
 ];
@@ -69,7 +69,7 @@ export default function Rutina() {
         <section className="s-card">
           <h3>Si hoy no puedes revisar</h3>
           <p className="s-muted">
-            Anota solo el monto. Todo lo que quede sin categoría espera en Plan → Pendientes hasta tu revisión
+            Anota solo el monto. Todo lo que quede sin categoría espera en Presupuesto → Pendientes hasta tu revisión
             semanal. No se pierde nada.
           </p>
         </section>

@@ -164,8 +164,26 @@ try {
   await page.waitForSelector(".undo-bar", { state: "detached" });
   assert.equal(await remaining(), beforeShortcut + 1, "Ctrl+Z fuera de un campo no deshizo");
 
+  // --- recargar no pierde el deshacer --------------------------------------
+  const otra = await (await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" })).newPage();
+  otra.on("pageerror", (error) => pageErrors.push(String(error)));
+  otra.on("dialog", (dialog) => dialog.accept());
+  await otra.addInitScript(({ storageKey, payload }) => {
+    if (!localStorage.getItem(storageKey)) localStorage.setItem(storageKey, JSON.stringify(payload));
+  }, { storageKey: key, payload: model });
+  const filas = () => otra.evaluate((storageKey) => JSON.parse(localStorage.getItem(storageKey)).txns.length, key);
+  await otra.goto(`${base}#/plan/mes`);
+  await otra.locator(".s-mrow-more").first().click();
+  const antes = await filas();
+  await otra.getByRole("button", { name: "Quitar", exact: true }).first().click();
+  await otra.getByRole("button", { name: "Deshacer" }).waitFor();
+  assert.equal(await filas(), antes - 1);
+  await otra.reload();
+  await otra.getByRole("button", { name: "Deshacer" }).click();
+  await otra.waitForFunction(([storageKey, total]) => JSON.parse(localStorage.getItem(storageKey)).txns.length === total, [key, antes]);
+
   assert.deepEqual(pageErrors, [], "la página lanzó errores");
-  console.log("PASS deshacer en el navegador: fila, borrado múltiple, descartar y Ctrl+Z");
+  console.log("PASS deshacer en el navegador: fila, borrado múltiple, descartar, Ctrl+Z y recargar");
 } finally {
   await browser.close();
 }

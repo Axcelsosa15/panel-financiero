@@ -10,9 +10,10 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: pr-quality-${{ github.event.pull_request.number || github.ref }}
-  # En un PR, un push nuevo deja obsoleto el run anterior. En main cada
-  # commit conserva su veredicto: no se cancela.
+  group: pr-quality-${{ github.event.pull_request.number || github.sha }}
+  # En un PR, un push nuevo deja obsoleto el run anterior. En main cada commit
+  # tiene su propio grupo: compartiendo uno, GitHub cancela el run que espera
+  # cuando llega otro, y Pages quedaba en rojo al unir varios PR seguidos.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:

@@ -950,20 +950,20 @@ export function compute(model, todayInput) {
 
   const balances = debtRows.filter((debt) => !isBlank(debt.currentBalance));
   const totalBalance = balances.reduce((sum, debt) => sum + centsOf(Number(debt.currentBalance)), 0)/100;
-  const totalMin = debtRows.reduce((sum, debt) => sum + num(debt.minPayment), 0);
+  const totalMin = debtRows.reduce((sum, debt) => sum + centsOf(num(debt.minPayment)), 0)/100;
   const weightedApr = totalBalance ? balances.reduce((sum, debt) => sum + Number(debt.currentBalance) * num(debt.apr), 0) / totalBalance : 0;
   const interestMonth = debtRows.reduce((sum, debt) => sum + num(debt.monthlyInterest), 0);
-  const totalPaidAll = debtRows.reduce((sum, debt) => sum + num(debt.totalPaid), 0);
+  const totalPaidAll = debtRows.reduce((sum, debt) => sum + centsOf(num(debt.totalPaid)), 0)/100;
   const aprValues = debtRows.map((debt) => debt.apr).filter((apr) => !isBlank(apr));
   const maxApr = aprValues.length ? Math.max(...aprValues.map(Number)) : null;
   const highest = maxApr == null ? null : debtRows.find((debt) => Number(debt.apr) === maxApr) || null;
   const smallest = debtRows.find((debt) => debt.snowballRank === 1) || null;
   const inCollection = debtRows.filter((debt) => debt.inCollection === "Sí" || debt.inCollection === "Si");
-  const collectionBalance = inCollection.reduce((sum, debt) => sum + num(debt.currentBalance), 0);
-  const collectionOffers = inCollection.reduce((sum, debt) => sum + num(debt.settlementOffer), 0);
+  const collectionBalance = inCollection.reduce((sum, debt) => sum + centsOf(num(debt.currentBalance)), 0)/100;
+  const collectionOffers = inCollection.reduce((sum, debt) => sum + centsOf(num(debt.settlementOffer)), 0)/100;
   const overdueRows = debtRows.filter((debt) => debt.overdue);
   const overdueCount = overdueRows.length;
-  const overdueTotal = overdueRows.reduce((sum, debt) => sum + num(debt.overdueAmount), 0);
+  const overdueTotal = overdueRows.reduce((sum, debt) => sum + centsOf(num(debt.overdueAmount)), 0)/100;
   const overdueMonthsMax = overdueRows.reduce((worst, debt) => Math.max(worst, num(debt.monthsOverdue)), 0);
 
   const activeId = active?.id;
