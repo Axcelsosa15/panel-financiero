@@ -1,15 +1,17 @@
 -- Database-only test: verifies exact JSON storage and history for account,
 -- transaction time and future-payment time, not frontend validation.
 -- Requires an existing test state. All fixture writes are rolled back.
+-- Fixture ids sit near the top of the valid id range (1..2^53-1), which
+-- validate_model enforces, so they never collide with real records.
 do $$
 declare
   owner uuid;
   original_rev bigint;
   n integer;
   proposed jsonb;
-  txn jsonb := jsonb_build_object('id',-987654321,'date','2026-12-17','time','10:15','accountId',-987654320,'amount',1,'name','DB transactional verification');
-  plan jsonb := jsonb_build_object('id',-987654321,'dueDate','2026-12-18','dueTime','11:45','accountId',-987654320,'amount',1);
-  account jsonb := jsonb_build_object('id',-987654320,'name','DB verification fixture','kind','credit');
+  txn jsonb := jsonb_build_object('id',9007199254740001,'date','2026-12-17','time','10:15','accountId',9007199254740000,'amount',1,'name','DB transactional verification');
+  plan jsonb := jsonb_build_object('id',9007199254740001,'dueDate','2026-12-18','dueTime','11:45','accountId',9007199254740000,'amount',1);
+  account jsonb := jsonb_build_object('id',9007199254740000,'name','DB verification fixture','kind','credit');
 begin
   select user_id,rev,model into strict owner,original_rev,proposed from public.panel_state limit 1;
   proposed := jsonb_set(proposed,'{accounts}', coalesce(proposed->'accounts','[]'::jsonb)||jsonb_build_array(account));

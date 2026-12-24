@@ -544,15 +544,26 @@ function Pendientes({ state, save }) {
                     <small>{money(txn.amount, { cents: !Number.isInteger(Number(txn.amount)) })}</small>
                   </span>
                   <span className="s-pending-actions">
-                    <select
-                      aria-label={`Categoría para ${txn.notes || "el gasto"} de ${money(txn.amount)}`}
-                      value={choice[txn.id] || ""}
-                      onChange={(event) => setChoice((current) => ({ ...current, [txn.id]: event.target.value }))}
-                    >
-                      <option value="">Elegir…</option>
-                      {options.map((option) => <option key={option.name} value={option.name}>{option.name}</option>)}
-                    </select>
-                    <button type="button" className="s-primary s-small" disabled={busy || !choice[txn.id]} onClick={({ currentTarget }) => assign(txn, currentTarget)}>Asignar</button>
+                    {options.length ? (
+                      <>
+                        <select
+                          aria-label={`Categoría para ${txn.notes || "el gasto"} de ${money(txn.amount)}`}
+                          value={choice[txn.id] || ""}
+                          onChange={(event) => setChoice((current) => ({ ...current, [txn.id]: event.target.value }))}
+                        >
+                          <option value="">Elegir…</option>
+                          {options.map((option) => <option key={option.name} value={option.name}>{option.name}</option>)}
+                        </select>
+                        <button type="button" className="s-primary s-small" disabled={busy || !choice[txn.id]} onClick={({ currentTarget }) => assign(txn, currentTarget)}>Asignar</button>
+                      </>
+                    ) : (
+                      /* Sin categorías de esta sección el selector salía vacío y sin salida (B3).
+                         Mismo enlace que Gasto rápido. */
+                      <span className="s-pending-nocat">
+                        <span className="s-muted">No tienes categorías de gastos {txn.section === "fijo" ? "fijos" : "variables"}.</span>
+                        <a className="s-link" href={hrefOf("/herramientas/categorias")}>Crear categoría →</a>
+                      </span>
+                    )}
                     <button type="button" className="s-icon" aria-label={`Quitar ${txn.notes || "gasto"}`} disabled={busy} onClick={({ currentTarget }) => remove(txn, currentTarget)}>×</button>
                   </span>
                 </li>
