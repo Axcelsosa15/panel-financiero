@@ -54,11 +54,21 @@
   .simple .s-foot { flex-wrap: wrap; gap: 0 14px; }
   .simple .s-foot a { display: inline-flex; align-items: center; min-height: 44px; }
   .simple .s-flows-bottom a { min-height: 44px; align-content: center; }
-  .simple a.s-tag { min-height: 34px; padding-inline: 12px; }
+  .simple a.s-tag { min-height: 40px; padding-inline: 12px; }
+  .patrimonial .im-context a { display: inline-flex; align-items: center; min-height: 40px; }
+  main .chip, main.mes-tower .chip { min-height: 40px; }
 
   /* Filas de Mes en el modo simple: el monto no le quita el ancho al nombre ni a la fecha. */
   .simple .s-mrow-main { grid-template-columns: 24px minmax(0, 1fr) minmax(104px, 38%); }
   .simple .s-mrow input, .simple .s-mrow-amount { min-width: 0; }
+  /* La casilla se ve igual; lo que crece es dónde se puede tocar (hasta el borde de la fila, sin pisar el nombre). */
+  .s-mrow-check, label.s-mrow-paid { position: relative; }
+  .s-mrow-check::after { content: ""; position: absolute; inset: -8px -7px -8px -9px; }
+  .s-mrow-check input, .s-mrow-paid input { position: relative; z-index: 1; }
+  /* «Pagado» igual, sin hacer la fila más alta: el mes calcula su alto antes de pintarla. */
+  label.s-mrow-paid::after { content: ""; position: absolute; inset: -7px 0; }
+  /* Radio de fuera = radio del campo (12) + relleno (10): esquinas concéntricas. */
+  .simple .s-tr { border-radius: 22px; }
 
   /* Nombres largos (por ejemplo, de deudas) se leen completos en vez de cortarse con «…». */
   .simple .s-list-main strong { white-space: normal; overflow-wrap: anywhere; }
