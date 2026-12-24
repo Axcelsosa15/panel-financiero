@@ -34,6 +34,10 @@
   .etapas-criteria li .etapas-tag { grid-column: 1 / -1; justify-self: start; }
 }
 .etapas-missing { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
-.etapas-missing li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.etapas-missing a { display: inline-flex; align-items: center; min-height: 32px; }
+.etapas-missing li { display: grid; grid-template-columns: fit-content(40%) minmax(0,1fr); align-items: center; gap: 8px; }
+.etapas-missing .etapas-tag { justify-self: start; overflow-wrap: anywhere; }
+.etapas-missing a { display: flex; align-items: center; justify-self: start; min-width: 0; min-height: 32px; overflow-wrap: anywhere; }
+@media (max-width:700px) {
+  .etapas-missing a { min-height: 44px; }
+}
 .etapas-week-total { margin: 10px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }

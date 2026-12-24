@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import { FLOWS, IN_MAS, TOOL_HINTS, hrefOf } from "./routes.js";
 import { isClientStore } from "../api.js";
 import SyncCard from "../sync/SyncCard.jsx";
@@ -17,10 +19,20 @@ import "./mas.css";
  * fondo de emergencia y tus datos. Abren su pantalla de siempre.
  */
 export default function Mas() {
+  const sync = useSyncStatus();
+  const syncRef = useRef(null);
+  function openSync() {
+    syncRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    syncRef.current?.focus({ preventScroll: true });
+  }
   return (
     <div className="s-stack s-mas">
-      {isClientStore ? <SyncCard/> : null}
-      {isClientStore ? <NotificacionesWidget/> : null}
+      {isClientStore ? (
+        <button type="button" className="s-mas-cloud-shortcut" onClick={openSync}>
+          <span>Sincronización</span>
+          <strong>{syncLabel(sync) || "Ver estado"} →</strong>
+        </button>
+      ) : null}
       <section className="s-card" aria-labelledby="s-mas-atajos">
         <header className="s-card-head">
           <h2 id="s-mas-atajos">Atajos</h2>
@@ -68,6 +80,8 @@ export default function Mas() {
           </section>
         );
       })}
+      {isClientStore ? <section className="s-mas-conexion" tabIndex={-1} aria-label="Conexión del hogar" ref={syncRef}><SyncCard/></section> : null}
+      {isClientStore ? <NotificacionesWidget/> : null}
     </div>
   );
 }

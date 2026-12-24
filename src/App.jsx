@@ -252,17 +252,17 @@ export default function App() {
   }, [route, anchor, Boolean(state)]);
 
   // Defer section scroll until the data-backed page has rendered (not the loading placeholder).
-  // Also covers same-page hash changes once state is already loaded.
+  // A data refresh must not pull the reader back to an earlier section.
+  const pageReady = Boolean(state);
   useEffect(() => {
-    if (!state || !anchor) return undefined;
+    if (!pageReady || !anchor) return undefined;
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById(anchor)?.scrollIntoView({ behavior: "instant", block: "start" });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [state, route, anchor]);
+  }, [pageReady, route, anchor]);
 
   // Move keyboard/SR focus to the page heading (or main) on hash route changes.
-  const pageReady = Boolean(state);
   useEffect(() => {
     if (!pageReady) return undefined;
     const focusedBeforeFrame = document.activeElement;

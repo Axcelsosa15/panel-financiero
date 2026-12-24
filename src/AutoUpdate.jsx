@@ -29,6 +29,14 @@ function readTried() {
   }
 }
 
+// An empty sheet or a focused field is already an active user interaction.
+// Never reload automatically while somebody is choosing where to enter data.
+function hasInteractionSurface() {
+  if (document.querySelector('[role="dialog"][aria-modal="true"]:not([aria-hidden="true"])')) return true;
+  const target = document.activeElement;
+  return Boolean(target?.matches?.('input:not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]'));
+}
+
 /**
  * Actualización automática: al abrir el panel publicado (y al volver a él)
  * revisa si hay una versión nueva y recarga solo, para que el teléfono no se
@@ -54,11 +62,18 @@ export default function AutoUpdate() {
     const discardApproved=manual&&hasDrafts();
     if(discardApproved&&!window.confirm("Hay cambios sin guardar. ¿Actualizar y descartarlos?"))return;
     reloadPending.current=true;
-    setPhase("reloading");
+    setPhase(!manual && hasInteractionSurface() && !hasDrafts() ? "idle" : "reloading");
     function defer(){
       if(hasDrafts()&&!discardApproved){
         reloadPending.current=false;
         setPhase("offer");
+        return true;
+      }
+      // No draft does not mean idle: a newly opened capture, search or
+      // payment sheet must stay interactive even before its first edit.
+      if(!manual&&hasInteractionSurface()){
+        setPhase("idle");
+        reloadTimer.current=setTimeout(attempt,250);
         return true;
       }
       if(syncingRef.current){
@@ -69,6 +84,7 @@ export default function AutoUpdate() {
     }
     async function attempt(){
       if(defer())return;
+      setPhase("reloading");
       // A worker activation can take seconds: check a second time before reload.
       await activateUpdatedWorker().catch(()=>{});
       if(defer())return;

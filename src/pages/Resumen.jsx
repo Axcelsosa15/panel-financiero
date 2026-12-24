@@ -210,7 +210,7 @@ export default function Resumen({ state, save }) {
     && savingsRows.length === 0
     && debts.length === 0;
 
-  const monthSelector=(<div className="month-row">
+  const monthSelector=(<div className="month-row panorama-month-row">
         <strong>Mes a ver:</strong>
         <select
           className="edit month-select"
@@ -218,7 +218,7 @@ export default function Resumen({ state, save }) {
           value={state.settings.monthChoice}
           onChange={({ target: { value } }) => save(() => api.patchSettings({ monthChoice: value }))}
         >
-          <option value="AUTO">Automático (el mes de hoy)</option>
+          <option value="AUTO">Mes actual (auto)</option>
           {state.months.plan.map((month) => (
             <option key={month.id} value={month.label}>{month.label}</option>
           ))}

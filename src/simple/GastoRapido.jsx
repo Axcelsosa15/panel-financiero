@@ -213,11 +213,30 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     }
   };
 
+  // El scroll-margin no basta si el navegador cree que el foco ya es visible:
+  // Guardar está pegado al fondo y puede taparlo sin afectar el scroll nativo.
+  // Desplaza únicamente la hoja, nunca la página detrás ni el carrusel de chips.
+  const revelarFoco = (event) => {
+    const { currentTarget, target } = event;
+    const sheet = currentTarget.closest(".s-sheet-quick");
+    const primary = currentTarget.querySelector(".s-primary");
+    if (!sheet || !primary || primary.contains(target)) return;
+    const campo = target.getBoundingClientRect();
+    const guardar = primary.getBoundingClientRect();
+    const alto = sheet.getBoundingClientRect();
+    if (campo.bottom > guardar.top - 8) {
+      sheet.scrollTop += campo.bottom - guardar.top + 8;
+    } else if (campo.top < alto.top + 8) {
+      sheet.scrollTop += campo.top - alto.top - 8;
+    }
+  };
+
   const monto = leerMonto(amount).value;
+  const variosGastos = <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Presupuesto →</a>;
   const accion = planned ? "Guardar previsto" : direction === "ingreso" ? "Guardar ingreso" : direction === "deuda" || direction === "ahorro" ? "Guardar movimiento" : "Guardar gasto";
 
   return (
-    <form className="s-quick" onSubmit={submit} aria-label="Gasto rápido">
+    <form className="s-quick" onSubmit={submit} onFocus={revelarFoco} aria-label="Gasto rápido">
       {recuperado ? (
         <p className="s-quick-previo" role="status">
           Seguimos donde lo dejaste.
@@ -362,10 +381,13 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       {problem ? <p className="s-problem" role="alert">{problem}</p> : null}
       {message ? <p className="s-done" role="status">{message}</p> : null}
 
+      {/* La tapa opaca del botón pegado al fondo oculta cualquier enlace
+          detrás de él. En la hoja se coloca antes y en Hoy conserva su lugar. */}
+      {borrador ? variosGastos : null}
       <BotonAccion type="submit" className="s-primary s-wide" ocupado={busy} disabled={!amount}>
         {monto > 0 ? `${accion} · ${money(monto, { cents: !Number.isInteger(monto) })}` : accion}
       </BotonAccion>
-      <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Presupuesto →</a>
+      {!borrador ? variosGastos : null}
     </form>
   );
 }

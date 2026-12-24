@@ -119,6 +119,49 @@ try {
         assert.equal(escondido, "", `${label}: con Tab, nada queda detrás de Guardar`);
       }
 
+      // Los campos condicionales también se alcanzan en ambos sentidos de Tab,
+      // incluso en el teléfono más bajo con el botón sticky.
+      if (width === 320) {
+        const cuenta = hoja.getByRole("combobox", { name: "Cuenta", exact: true });
+        await cuenta.selectOption("new");
+        const detalles = hoja.getByRole("button", { name: /Añadir detalles/ });
+        await detalles.click();
+        await monto.focus();
+        const seen = new Set();
+        for (const key of ["Tab", "Shift+Tab"]) {
+          for (let i = 0; i < 44; i += 1) {
+            await page.keyboard.press(key);
+            const focus = await hoja.evaluate((node) => {
+              const active = document.activeElement;
+              const r = active.getBoundingClientRect();
+              const sheet = node.getBoundingClientRect();
+              const primary = node.querySelector(".s-primary");
+              const save = primary.getBoundingClientRect();
+              const hidden = active !== primary && r.bottom > save.top + 1 && r.top < save.bottom;
+              const label = active.getAttribute("aria-label") || active.getAttribute("placeholder") || active.textContent.trim() || active.type;
+              return { label, inside: node.contains(active), hidden, visible: r.top >= sheet.top - 1 && r.bottom <= sheet.bottom + 1 };
+            });
+            seen.add(focus.label);
+            assert.ok(focus.inside && focus.visible && !focus.hidden, `${label}: ${key} muestra ${focus.label}`);
+          }
+        }
+        for (const field of ["Ej. Chase Visa", "0.00", "Café, gasolina, farmacia…", "ACH, débito, tarjeta…"]) {
+          assert.ok(seen.has(field), `${label}: Tab alcanza ${field}`);
+        }
+        await cuenta.selectOption("");
+        await detalles.click();
+      }
+
+      // El enlace debe estar antes de Guardar, de modo que su tapa opaca
+      // (::after) no lo cubra incluso si recibe el foco.
+      const varios = hoja.getByRole("link", { name: /Varios gastos/ });
+      await varios.focus();
+      assert.ok(await varios.evaluate((node) => {
+        const guardar = node.closest("form").querySelector(".s-primary");
+        return Boolean(node.compareDocumentPosition(guardar) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+          node.getBoundingClientRect().bottom < guardar.getBoundingClientRect().top;
+      }), `${label}: enlace Presupuesto visible encima de Guardar`);
+
       // Cerrar no pierde nada; el foco vuelve a quien abrió.
       await page.keyboard.press("Escape");
       await hoja.waitFor({ state: "detached" });

@@ -53,6 +53,13 @@ export default function Cheque({ state, save }) {
   const [input, setInput] = useState(() => ({ ...paycheckDefaults(state), ...savedScenario(state) }));
   const [weeks, setWeeks] = useState(4);
   const [days, setDays] = useState(30);
+  const planFormRef = useRef(null);
+  function openWeeklyPlan() {
+    const form = planFormRef.current;
+    if (!form) return;
+    form.scrollIntoView({ block: "start", behavior: "instant" });
+    form.focus({ preventScroll: true });
+  }
   const syncKey = useMemo(() => stateSyncKey(state), [state]);
   const prevSync = useRef(syncKey);
   const suggestedPayday = useRef(input.payday);
@@ -102,7 +109,8 @@ export default function Cheque({ state, save }) {
         <section className="s-hero is-compact" aria-label="Disponible hasta el cobro">
           <p className="s-eyebrow">Disponible hasta el cobro</p>
           <p className="s-hero-number" aria-hidden="true">—</p>
-          <p className="s-hero-foot" role="status">{plan.error} Los campos están en Plan semanal, más abajo.</p>
+          <p className="s-hero-foot" role="status">{plan.error}</p>
+          <button type="button" className="s-ghost s-cheque-complete" onClick={openWeeklyPlan}>Completar plan semanal →</button>
         </section>
       ) : (
         <section className={`s-hero s-cheque-hero${shortage ? " is-over" : ""}`} aria-label="Disponible hasta el cobro" aria-live="polite">
@@ -155,7 +163,7 @@ export default function Cheque({ state, save }) {
 
       <Senales title="Antes del cobro" signals={senalesCheque(state)} here="#/plan/cheque" />
 
-      <section className="s-card" aria-label="Plan semanal">
+      <section className="s-card s-cheque-plan-form" aria-label="Plan semanal" ref={planFormRef} tabIndex={-1}>
         <div className="s-card-head">
           <h2>Plan semanal</h2>
           <span className="s-muted">

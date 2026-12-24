@@ -2382,3 +2382,8 @@
   .simple.s-v3-layout .s-mrow[data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 212px}
   .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 238px}
 }
+
+/* Cheque: ir al dato que falta, con una sola acción y sin recorrido largo. */
+.simple .s-cheque-complete { color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.55); min-height: 44px; margin-top: 12px; }
+.simple .s-cheque-plan-form { scroll-margin-top: max(88px, calc(var(--shell-offset, 72px) + 12px)); }
+.simple .s-cheque-plan-form:focus-visible { outline: 2px solid var(--s-green); outline-offset: 3px; }
