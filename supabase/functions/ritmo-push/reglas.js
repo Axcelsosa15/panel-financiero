@@ -30,6 +30,33 @@ export function dinero(n) {
   );
 }
 
+/** El día se pasó. `exceso` lo dice al centavo; sin él (snapshot viejo), el %. */
+function pasadoHoy(snapshot) {
+  return (snapshot.hoy?.exceso ?? 0) > 0 || (snapshot.hoy?.pctUsado ?? 0) > 100;
+}
+
+/**
+ * El snapshot que vale para hoy: el de hoy tal cual o, si el panel no se ha
+ * abierto todavía, el de ayer amanecido. No recalcula dinero: el presupuesto
+ * de hoy es el «mañana» que el panel ya dejó calculado ayer. Solo dentro del
+ * mismo mes y solo un día: más viejo, o de otro mes, ya no es un dato fiable
+ * y devuelve null.
+ */
+export function snapshotParaHoy(snapshot, fechaLocal) {
+  if (!snapshot) return null;
+  if (snapshot.fecha === fechaLocal) return snapshot;
+  const mismoMes = String(snapshot.fecha).slice(0, 7) === String(fechaLocal).slice(0, 7);
+  if (!mismoMes || Date.parse(fechaLocal) - Date.parse(snapshot.fecha) !== 86400000) return null;
+  const queda = snapshot.manana?.presupuesto ?? null;
+  return {
+    ...snapshot,
+    fecha: fechaLocal,
+    deAyer: true,
+    mes: { ...snapshot.mes, diasRestantes: snapshot.mes.diasRestantes - 1 },
+    hoy: { presupuesto: queda, gastado: 0, queda, exceso: 0, pctUsado: 0 },
+  };
+}
+
 /**
  * Reglas que se disparan al pasar del snapshot anterior al nuevo (cruces).
  * Cruzar = antes debajo del umbral y ahora encima; si ya estabas encima no
@@ -48,14 +75,15 @@ export function reglasQueCruzan(antes, ahora) {
       regla: "mes-exceso",
       body: `El mes se pasó por ${dinero(ahora.excesoMes)}. Tu ritmo queda en $0 hasta que entre ingreso o ajustes límites.`,
     });
-  } else if (pctAntes <= 100 && pctAhora > 100) {
+  } else if (!pasadoHoy(antes) && pasadoHoy(ahora)) {
     const manana = ahora.manana?.presupuesto;
+    const deMas = ahora.hoy.exceso > 0 ? `Te pasaste hoy por ${dinero(ahora.hoy.exceso)}.` : "Te pasaste hoy.";
     reglas.push({
       regla: "umbral-100",
       body:
         manana == null
-          ? `Te pasaste hoy por ${dinero(-(ahora.hoy.queda ?? 0))}.`
-          : `Te pasaste hoy. Mañana tu día baja a ${dinero(manana)} para compensar.`,
+          ? deMas
+          : `${deMas} Mañana tu día baja a ${dinero(manana)} para compensar.`,
     });
   } else if (pctAntes < 80 && pctAhora >= 80) {
     reglas.push({
@@ -103,15 +131,18 @@ export function reglaDeudaVence(snapshot, fechaLocal) {
   };
 }
 
-/** Resumen de las 8:00 AM, si hay presupuesto y el snapshot es de hoy. */
-export function reglaManana(snapshot, fechaLocal) {
+/**
+ * Resumen de las 8:00 AM, con el snapshot de hoy o el de ayer (y entonces lo
+ * dice). Con el mes ya pasado no sale: de eso avisa mes-exceso.
+ */
+export function reglaManana(ultimo, fechaLocal) {
+  const snapshot = snapshotParaHoy(ultimo, fechaLocal);
   if (!snapshot || snapshot.estado === "sin-presupuesto") return null;
-  if (snapshot.fecha !== fechaLocal) return null;
-  if (snapshot.hoy?.queda == null) return null;
+  if (snapshot.hoy?.queda == null || snapshot.mes.restante < 0) return null;
   const dias = snapshot.mes.diasRestantes;
   return {
     regla: "manana",
-    body: `Hoy puedes gastar ${dinero(snapshot.hoy.queda)}. Te quedan ${dinero(snapshot.mes.restante)} del mes${dias ? ` (${dias} días)` : ""}.`,
+    body: `Hoy puedes gastar ${dinero(snapshot.hoy.queda)}. Te quedan ${dinero(snapshot.mes.restante)} del mes${dias ? ` (${dias} ${dias === 1 ? "día" : "días"})` : ""}.${snapshot.deAyer ? " Con lo anotado hasta ayer." : ""}`,
   };
 }
 
@@ -129,12 +160,17 @@ export function reglaCierre(snapshot, fechaLocal) {
   };
 }
 
-/** Mes en exceso pendiente de avisar (para tras el silencio nocturno). */
-export function reglaMesExcesoPendiente(snapshot, fechaLocal) {
-  if (!snapshot || snapshot.fecha !== fechaLocal) return null;
-  if (!(snapshot.mes.restante < 0)) return null;
+/**
+ * Mes en exceso pendiente de avisar (para tras el silencio nocturno). Si te
+ * pasaste anoche, a las 7 AM el snapshot todavía es el de ayer: `deAyer` le
+ * dice a la función que confirme que ayer no se avisó ya.
+ */
+export function reglaMesExcesoPendiente(ultimo, fechaLocal) {
+  const snapshot = snapshotParaHoy(ultimo, fechaLocal);
+  if (!snapshot || !(snapshot.mes.restante < 0)) return null;
   return {
     regla: "mes-exceso",
+    deAyer: Boolean(snapshot.deAyer),
     body: `El mes se pasó por ${dinero(snapshot.excesoMes)}. Tu ritmo queda en $0 hasta que entre ingreso o ajustes límites.`,
   };
 }

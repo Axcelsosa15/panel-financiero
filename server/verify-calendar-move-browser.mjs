@@ -7,7 +7,8 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.CH
 const key="panel-financiero-model-v1",base="http://127.0.0.1:4173/panel-financiero/#";
 try{
 for(const width of [1440,390]){
- const today=new Date(2026,11,16),model=seedToModel(initialData(today));const month=model.months[0];
+ // Mediodía: a medianoche UTC en Nueva York (timezoneId) todavía es el día 15.
+ const today=new Date(2026,11,16,12),model=seedToModel(initialData(today));const month=model.months[0];
  model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1}];
  model.plans=[{id:1,name:"Seguro previsto QA",section:"variable",amount:100.01,saved:17,dueDate:"2026-12-16",dueTime:"10:30:00",accountId:1,paidTxnId:null,paidDate:null,category:null,notes:"Sin confirmar",sortOrder:1}];
  model.txns=[{id:1,monthId:month.id,week:3,section:"variable",name:"Pago real QA",date:"2026-12-16",amount:25,accountId:1,time:null,mood:null,transferGroupId:null,transferLeg:null,sortOrder:1}];
