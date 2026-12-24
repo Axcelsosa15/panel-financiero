@@ -30,6 +30,7 @@ import {
 } from "../server/plansJournal.js";
 import { createUndoHistory } from "../server/undoHistory.js";
 import { mergeModels, sameValue } from "./sync/merge.js";
+import { SALDOS, cerrarMeses, corregirMes, leerPatrimonioMensual } from "./patrimonioMensual.js";
 import { leerChoques, ponerValor, quitarChoque } from "./sync/choques.js";
 import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import {
@@ -249,6 +250,11 @@ export function migrateModel(model) {
     const topes = leerTopes(model.settings.topes);
     if (topes) model.settings.topes = topes;
     else delete model.settings.topes;
+  }
+  if (model.settings && "patrimonioMensual" in model.settings) {
+    const mensual = leerPatrimonioMensual(model.settings.patrimonioMensual);
+    if (mensual) model.settings.patrimonioMensual = mensual;
+    else delete model.settings.patrimonioMensual;
   }
   for (const txn of model.txns) {
     if (!("time" in txn)) txn.time = null;
@@ -570,7 +576,8 @@ function exigirRespaldo(result) {
 }
 
 /** Deshacer de la última acción destructiva (profundidad 1). */
-const undoMemory = createUndoHistory(() => clone(loadModel()));
+// Con el mes ya cerrado: deshacer la primera baja de enero no se lleva diciembre.
+const undoMemory = createUndoHistory(() => clone(cerrarMeses(loadModel())));
 const undoHistory = {
   ...undoMemory,
   clear() {
@@ -620,9 +627,30 @@ function invalidateStaleUndo() {
   return true;
 }
 
+/**
+ * Al abrir la app en un mes nuevo se guarda el cierre del anterior, sin esperar
+ * a que la persona cambie algo. Escribe una vez al mes. Un hogar vacío no se
+ * toca, y si no cabe se intenta en el siguiente guardado.
+ */
+function cerrarAlAbrir(model) {
+  if (isBlankHousehold(model)) return model;
+  const antes = model.settings?.patrimonioMensual;
+  if (cerrarMeses(model).settings?.patrimonioMensual === antes) return model;
+  try {
+    persist(model);
+    // No es un cambio de la persona: lo que podía deshacer, sigue ahí.
+    if (undoExpectedRaw !== null) undoExpectedRaw = JSON.stringify(model);
+    saveUndo();
+  } catch {
+    // Abrir nunca falla por esto.
+  }
+  return model;
+}
+
 function mutate(fn, { destructive = false } = {}) {
   invalidateStaleUndo();
-  const model = loadModel();
+  // Antes del cambio: el mes anterior se cierra con lo que había.
+  const model = cerrarMeses(loadModel());
   const result = fn(model);
   persist(model);
   // Un guardado que no es baja invalida la foto de deshacer de otra acción.
@@ -874,6 +902,21 @@ export const clientApi = {
   state() {
     invalidateStaleUndo();
     return Promise.resolve(statePayload(loadModel()));
+  },
+
+  /** Lo que se pide al abrir la app y al pasar de día: cierra el mes si toca. `state()` solo lee. */
+  abrir() {
+    invalidateStaleUndo();
+    return Promise.resolve(statePayload(cerrarAlAbrir(loadModel())));
+  },
+
+  /** Corrige los saldos con que cerró un mes («2026-12»). */
+  corregirCierre(mes, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const saldos = {};
+      for (const campo of SALDOS) if (campo in body) saldos[campo] = optionalAmount(body[campo]);
+      if (!corregirMes(model, String(mes), saldos)) fail("Ese mes todavía no está cerrado");
+    }));
   },
 
   /**

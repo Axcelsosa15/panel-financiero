@@ -25,11 +25,14 @@ node server/verify-presentation-scope-browser.mjs
 node server/verify-patrimonial-palette-browser.mjs
 node server/verify-tus-datos-browser.mjs
 node server/verify-budget-links-browser.mjs
+node server/verify-categoria-detalle-browser.mjs
+node server/verify-cierre-patrimonio-browser.mjs
 SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs
 node server/verify-sync-browser.mjs
 node server/verify-update-browser.mjs
 node server/verify-dayclock-browser.mjs
 node server/verify-vidrio-browser.mjs
+node server/verify-relieve-browser.mjs
 node server/verify-interaccion-browser.mjs
 node server/verify-gasto-rapido-browser.mjs
 node server/verify-hoy-widgets-browser.mjs
