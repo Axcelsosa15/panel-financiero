@@ -9,6 +9,11 @@ function num(value) {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** Suma exacta en centavos: 0.1 + 0.2 da 0.30000000000000004 en JavaScript. */
+function sumCents(list, key) {
+  return list.reduce((sum, item) => sum + Math.round(num(item[key]) * 100), 0) / 100;
+}
+
 function blank(value) {
   return value == null || value === "";
 }
@@ -16,13 +21,13 @@ function blank(value) {
 /** Totales de una tabla de líneas: plan, real, diferencia y cuántas no tienen monto. */
 export function linesTotals(lines) {
   const list = Array.isArray(lines) ? lines : [];
-  const plan = list.reduce((sum, line) => sum + num(line.monthlyAmount), 0);
-  const spent = list.reduce((sum, line) => sum + num(line.spent), 0);
+  const plan = sumCents(list, "monthlyAmount");
+  const spent = sumCents(list, "spent");
   return {
     count: list.length,
     plan,
     spent,
-    difference: plan - spent,
+    difference: Math.round((plan - spent) * 100) / 100,
     used: plan > 0 ? spent / plan : null,
     withoutPlan: list.filter((line) => blank(line.monthlyAmount) || num(line.monthlyAmount) === 0).length,
   };
@@ -41,7 +46,7 @@ export function weeklyLinesOf(groupLines) {
   const out = [];
   for (const week of [1, 2, 3, 4]) {
     const lines = (groupLines || []).filter((line) => Number(line.week) === week);
-    if (lines.length) out.push({ week, count: lines.length, plan: lines.reduce((s, l) => s + num(l.monthlyAmount), 0) });
+    if (lines.length) out.push({ week, count: lines.length, plan: sumCents(lines, "monthlyAmount") });
   }
   return out;
 }

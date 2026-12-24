@@ -598,6 +598,11 @@ function centsOf(value) {
   return Math.round(Number(value) * 100);
 }
 
+/** Suma exacta en centavos. */
+function sumCents(items, pick) {
+  return items.reduce((sum, item) => sum + centsOf(num(pick(item))), 0) / 100;
+}
+
 export function budgetStatus(amount, spent) {
   if (isBlank(amount) || Number(amount) === 0) return "";
   if (centsOf(spent) > centsOf(amount)) return "⚠ Te pasaste";
@@ -993,8 +998,9 @@ export function compute(model, todayInput) {
     const spent = lines.reduce((sum,line)=>sum+centsOf(num(line.spent)),0)/100;
     budget[group] = { lines, amount, spent, difference:(centsOf(amount)-centsOf(spent))/100 };
   }
-  const budgetTotal = expenseBudgetGroups.reduce((sum, group) => sum + budget[group].amount, 0);
-  const budgetSpent = expenseBudgetGroups.reduce((sum, group) => sum + budget[group].spent, 0);
+  const budgetTotal = sumCents(expenseBudgetGroups, (group) => budget[group].amount);
+  const budgetSpent = sumCents(expenseBudgetGroups, (group) => budget[group].spent);
+  const budgetLeft = (centsOf(budgetTotal) - centsOf(budgetSpent)) / 100;
   const budgetIncome = budget.ingreso.amount;
   const budgetIncomeActual = budget.ingreso.spent;
   const budgetWeeks = [null, 1, 2, 3, 4].map((week) => {
@@ -1002,12 +1008,12 @@ export function compute(model, todayInput) {
     const groups = {};
     for (const group of budgetGroups) {
       const lines = budget[group].lines.filter((line) => (week == null ? line.week == null : line.week === week));
-      const amount = lines.reduce((sum, line) => sum + num(line.monthlyAmount), 0);
-      const spent = lines.reduce((sum, line) => sum + num(line.spent), 0);
-      groups[group] = { lines, amount, spent, difference: amount - spent };
+      const amount = sumCents(lines, (line) => line.monthlyAmount);
+      const spent = sumCents(lines, (line) => line.spent);
+      groups[group] = { lines, amount, spent, difference: (centsOf(amount) - centsOf(spent)) / 100 };
     }
-    const expenseAmount = expenseBudgetGroups.reduce((sum, group) => sum + groups[group].amount, 0);
-    const expenseSpent = expenseBudgetGroups.reduce((sum, group) => sum + groups[group].spent, 0);
+    const expenseAmount = sumCents(expenseBudgetGroups, (group) => groups[group].amount);
+    const expenseSpent = sumCents(expenseBudgetGroups, (group) => groups[group].spent);
     return {
       week,
       from: ranges ? isoDate(ranges.from) : null,
@@ -1213,8 +1219,8 @@ export function compute(model, todayInput) {
     daysInMonth,
     dailySpend: elapsed ? (activeTotals.fijo + activeTotals.variable) / elapsed : 0,
     budgetTotal,
-    budgetLeft: budgetTotal - budgetSpent,
-    dailyBudget: remaining <= 0 ? null : budgetTotal === 0 ? null : (budgetTotal - budgetSpent) / remaining,
+    budgetLeft,
+    dailyBudget: remaining <= 0 ? null : budgetTotal === 0 ? null : budgetLeft / remaining,
     dailyFree: remaining <= 0 ? null : activeTotals.flow / remaining,
   };
 
