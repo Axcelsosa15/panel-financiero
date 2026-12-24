@@ -11,6 +11,7 @@ import { senalesPresupuesto } from "./senales.js";
 import { colorCategoria } from "./hoyResumen.js";
 import { nivelBarra, presupuestoPorCuenta, textoQueda, topesConCambios, topesGuardados } from "./topes.js";
 import TxnEditList from "./TxnEdit";
+import CategoriaDetalle from "./CategoriaDetalle";
 import { anchorRecordId } from "../hashRoute.js";
 import "./presupuesto.css";
 import {
@@ -298,6 +299,7 @@ function Presupuesto({ state, save }) {
   const cuentaNombre = (bar) => accounts.find((a) => a.id === savedCap(bar)?.cuentaId)?.name || null;
   const porCuenta = presupuestoPorCuenta(state);
   const [newLine, setNewLine] = useState({ category: "", amount: "" });
+  const [detalleId, setDetalleId] = useState(null);
   const lineNames = new Set(bars.map((bar) => `${bar.group}:${bar.name}`));
   const free = expenseCategories(state).filter((option) => !lineNames.has(`${option.group}:${option.name}`));
 
@@ -437,6 +439,22 @@ function Presupuesto({ state, save }) {
                     {detalle}
                   </small>
                 )}
+                {editing ? null : (
+                  <button
+                    type="button"
+                    className="s-link-btn s-cat-toggle"
+                    aria-expanded={detalleId === bar.id}
+                    aria-controls={detalleId === bar.id ? `s-cat-detalle-${bar.id}` : undefined}
+                    aria-label={`${detalleId === bar.id ? "Ocultar" : "Ver"} detalle de ${bar.name}`}
+                    onClick={() => setDetalleId((current) => (current === bar.id ? null : bar.id))}
+                  >
+                    {detalleId === bar.id ? "Ocultar detalle" : "Ver detalle"}
+                    <span aria-hidden="true">{detalleId === bar.id ? "▴" : "▾"}</span>
+                  </button>
+                )}
+                {!editing && detalleId === bar.id ? (
+                  <CategoriaDetalle id={`s-cat-detalle-${bar.id}`} categoria={bar} state={state} save={save} />
+                ) : null}
               </li>
               );
             })}
