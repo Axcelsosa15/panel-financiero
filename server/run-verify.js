@@ -121,6 +121,7 @@ const SUITES = [
   "server/verify-sync-generated.js",
   "server/verify-debt-payment-submission.js",
   "server/verify-backup-generated.js",
+  "server/verify-rechazo-nube.js",
   "server/verify-migration-guard.js",
 ];
 

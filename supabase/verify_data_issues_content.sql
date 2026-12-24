@@ -1,4 +1,4 @@
--- panel_data_issues marca contenido raro que validate_model deja pasar.
+-- panel_data_issues marca contenido raro que ya estaba guardado.
 -- Solo en una base descartable (CI). Todo dentro de una transacción que se revierte.
 begin;
 do $$
@@ -23,14 +23,15 @@ declare
       {"id":12,"monthId":1,"week":2,"section":"variable","name":"Sin fecha","amount":0,"date":"","accountId":1}
     ]
   }';
-  response jsonb;
   got text;
 begin
   insert into auth.users(id) values (owner) on conflict do nothing;
+  -- Estas filas son de antes de 20261224180000, que ya no deja entrar nuevas.
+  alter table public.panel_state disable trigger validate_panel_model_before_write;
+  insert into public.panel_state(user_id, model) values (owner, fixture);
+  alter table public.panel_state enable trigger validate_panel_model_before_write;
   perform set_config('request.jwt.claim.sub', owner::text, true);
   set local role authenticated;
-  response := public.panel_commit(owner, 0, fixture, 'test');
-  if response->>'applied' <> 'true' then raise exception 'Contenido: no se guardó el modelo de prueba: %', response; end if;
 
   select string_agg(record_id, ',' order by record_id::int) into got
     from public.panel_data_issues where code = 'invalid_amount';
