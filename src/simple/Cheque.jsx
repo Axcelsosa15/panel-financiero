@@ -161,7 +161,7 @@ export default function Cheque({ state, save }) {
         </div>
       )}
 
-      <Senales title="Antes del cobro" signals={senalesCheque(state)} here="#/plan/cheque" />
+      <Senales title="Indicadores complementarios" signals={senalesCheque(state, { incomplete: incomplete || Boolean(plan.error), floor: input.floor })} here="#/plan/cheque" />
 
       <section className="s-card s-cheque-plan-form" aria-label="Plan semanal" ref={planFormRef} tabIndex={-1}>
         <div className="s-card-head">

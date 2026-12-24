@@ -58,6 +58,13 @@ export function financialStages(state, cash = null) {
   const collections = value(debts.collections?.count);
   const plan = value(state.budgetTotal);
   const due7 = value(state.upcoming?.sum7);
+  const cashRows = Array.isArray(state.accounts?.rows) ? state.accounts.rows.filter(a => ["banco", "efectivo"].includes(a?.kind)) : [];
+  const cashIncomplete = cashRows.some(a => value(a.openingBalance) == null) || (value(state.accounts?.withoutAccount) ?? 0) > 0;
+  const cashKnown = cash != null && !cashIncomplete;
+  const upcomingRows = state.upcoming?.horizonRows ?? state.upcoming?.rows ?? [];
+  const dueIncomplete = Array.isArray(upcomingRows) && upcomingRows.some(row =>
+    row && row.days != null && row.days <= 7 && row.status !== "Pagado ✓" && value(row.amount) == null);
+  const dueKnown = due7 != null && !dueIncomplete;
   const net = value(state.balance?.netWorth);
   const invested = value(state.investments?.totalValue);
   const stageDefinitions = [
@@ -67,8 +74,8 @@ export function financialStages(state, cash = null) {
       criteria: [
         criterion("Inventario de pasivos completo", check(debtKnown, debtComplete), debtKnown ? (incomplete === 1 ? "1 deuda incompleta" : incomplete + " deudas incompletas") : "Anota el saldo de cada deuda, o deja en $0 las que ya pagaste", "#/deudas"),
         criterion("Presupuesto registrado", check(plan != null && plan > 0, true), fmt(plan), "#/presupuesto"),
-        criterion("Sin atrasos registrados", check(debtComplete && overdue != null, overdue === 0), overdue == null ? "Sin datos" : overdue === 1 ? "1 atraso" : overdue + " atrasos", "#/deudas"),
-        criterion("Saldo para vencimientos de 7 días", check(cash != null && due7 != null && debtComplete, cash >= due7 && cash >= 0), cash == null ? "Anota tu saldo en Cuentas" : "Tienes " + fmt(cash) + " · vencen " + fmt(due7 ?? 0), "#/cheque"),
+        criterion("Sin atrasos registrados", check(debtComplete && overdue != null, overdue === 0), !debtComplete ? "Completa el inventario para confirmar los atrasos" : overdue == null ? "Sin datos" : overdue === 1 ? "1 atraso" : overdue + " atrasos", "#/deudas"),
+        criterion("Saldo para vencimientos de 7 días", check(cashKnown && dueKnown && debtComplete, cash >= due7 && cash >= 0), cashIncomplete ? "Completa saldos iniciales y concilia movimientos sin cuenta" : cash == null ? "Anota tu saldo en Cuentas" : !debtComplete || !dueKnown ? "Vencimientos sin confirmar · revisa pasivos y pagos fijos" : "Tienes " + fmt(cash) + " · vencen " + fmt(due7), "#/cheque"),
       ],
     },
     {
@@ -99,7 +106,7 @@ export function financialStages(state, cash = null) {
       name: "Crecimiento", description: "Acumular patrimonio y capital de largo plazo.",
       action: "Revisar patrimonio y objetivos de capital.", href: "#/equity",
       criteria: [
-        criterion("Patrimonio neto positivo", check(debtComplete && cash != null && net != null, net > 0), fmt(net), "#/balance"),
+        criterion("Patrimonio neto positivo", check(debtComplete && cashKnown && net != null, net > 0), fmt(net), "#/balance"),
         criterion("Capital invertido registrado", check(invested != null && (state.investments?.rows || []).length > 0, invested > 0), fmt(invested), "#/equity"),
       ],
     },

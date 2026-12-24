@@ -1,0 +1,49 @@
+/** Metas: no ocultar criterios ni presentar estimaciones con datos incompletos como certezas. */
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+import { mkdir } from "node:fs/promises";
+
+const root = "http://127.0.0.1:4173/panel-financiero/";
+const key = "panel-financiero-model-v1";
+const today = new Date("2026-12-24T12:00:00-05:00");
+const m = seedToModel(initialData(today));
+m.investmentAccounts = [{id:1,name:"Cuenta parcial QA",sortOrder:1},{id:2,name:"Cuenta conocida QA",sortOrder:2}];
+m.investments = [
+  {id:1,name:"Activo sin valor",investmentAccountId:1,assetClass:"otro",currentValue:null,sortOrder:1},
+  {id:2,name:"Activo conocido",investmentAccountId:2,assetClass:"otro",currentValue:40,sortOrder:2}
+];
+m.investmentGoals = [
+  {id:1,name:"Meta parcial QA",investmentAccountId:1,targetAmount:100,targetDate:"2027-01-01",sortOrder:1},
+  {id:2,name:"Meta conocida QA",investmentAccountId:2,targetAmount:100,targetDate:"2027-01-01",sortOrder:2},
+  {id:3,name:"Meta portafolio QA",investmentAccountId:null,targetAmount:100,targetDate:"2027-01-01",sortOrder:3}
+];
+const browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
+try {
+  for (const [width,height] of [[320,568],[390,844],[1280,900]]) for(const daily of ["actual","v3"]) {
+    const cx = await browser.newContext({viewport:{width,height},deviceScaleFactor:1,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+    await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(today);
+    await p.addInitScript(({m,key,daily})=>{localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));},{m,key,daily});
+    const errors=[];p.on("pageerror",e=>errors.push(e.message));
+    await p.goto(root+"#/metas/resumen");
+    const missing=p.getByRole("list",{name:"Lo que falta en esta etapa"});
+    await missing.waitFor();
+    assert.equal(await missing.getByRole("listitem").count(),4);
+    assert.equal(await missing.getByText("Sin datos",{exact:true}).count(),4);
+    assert.ok(await missing.getByText("Saldo para vencimientos de 7 días").isVisible());
+    const goals=p.locator("section[aria-labelledby='s-rm-metas']");
+    assert.equal(await goals.getByText("Provisional · inversión sin valorar",{exact:true}).count(),2);
+    assert.equal(await goals.getByText(/Faltan \$60/).count(),1);
+    assert.equal(await goals.getByText(/Aparta .*por semana/).count(),1);
+    assert.match(await p.locator(".s-stats-main").innerText(),/Faltan al menos \$60.*2 metas sin saldo confirmado/s);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    assert.deepEqual(errors,[]);
+    await mkdir("qa-screenshots",{recursive:true});
+    await p.screenshot({path:`qa-screenshots/metas-confianza-${daily}-${width}.png`,fullPage:true});
+    await cx.close();
+    console.log("PASS goals confidence",daily,width);
+  }
+} finally {await browser.close();}

@@ -13,6 +13,7 @@ import { expenseCategories, money, plansByMonth, shortDate, upcomingBills } from
 import { hora12 } from "../format";
 import "../pages/proximos.css";
 import "./metas.css";
+import "./proximos-obligaciones.css";
 
 const STATUS = {
   listo: { label: "Listo", tone: "is-good" },
@@ -203,6 +204,13 @@ function Proximos({ state, save }) {
   const [confirmPlan, setConfirmPlan] = useState(null);
   const groups = plansByMonth(plans);
   const bills = upcomingBills(state, 45);
+  const visibleBills = bills.slice(0, 8);
+  const billHorizon = Math.min(45, Number(state.settings?.windowDays) || 45);
+  const isLateBill = (bill) => bill.overdue || bill.contractualLate;
+  const billGroups = [
+    { id: "overdue", label: "Vencidos", rows: visibleBills.filter(isLateBill) },
+    { id: "future", label: `Hoy y próximos ${billHorizon} días`, rows: visibleBills.filter((bill) => !isLateBill(bill)) },
+  ].filter((group) => group.rows.length);
   const next = plans.next;
 
   const pay = (plan) => setConfirmPlan(plan);
@@ -214,9 +222,12 @@ function Proximos({ state, save }) {
     <div className="s-stack s-proximos">
       <div className="s-page-actions">
         <p className="s-muted">Las entradas y salidas previstas no cambian tu saldo hasta que las confirmas.</p>
-        {adding ? null : <button type="button" className="s-primary" onClick={() => setAdding(true)}>+ Planear gasto</button>}
+        {adding ? null : <button type="button" className="s-primary" onClick={() => setAdding(true)}>+ Planear gasto para apartar</button>}
       </div>
-      <a className="s-link s-link-quiet" href={hrefOf("/hoy/anotar")}>+ Registrar entrada o salida prevista →</a>
+      <div className="s-proximos-capture">
+        <a className="s-link s-link-quiet" href={hrefOf("/hoy/anotar")}>Registrar entrada o salida prevista con cuenta →</a>
+        <small className="s-muted">En Anotar, elige «Previsto» para indicar fecha, hora y cuenta.</small>
+      </div>
       {confirmPlan ? <ConfirmPlan key={confirmPlan.id} plan={confirmPlan} state={state} save={save} onClose={() => setConfirmPlan(null)} /> : null}
       {adding ? (
         <section className="s-card" aria-label="Nuevo gasto planeado">
@@ -310,22 +321,32 @@ function Proximos({ state, save }) {
       </section>
 
       {bills.length ? (
-        <section className="s-card s-soft" aria-labelledby="s-bills-title">
+        <section className="s-card s-soft s-proximos-obligaciones" aria-labelledby="s-bills-title">
           <header className="s-card-head">
-            <h2 id="s-bills-title">Pagos de deudas que vienen</h2>
-            <span className="s-muted">Próximos 45 días</span>
+            <h2 id="s-bills-title">Obligaciones pendientes</h2>
           </header>
-          <ul className="s-list">
-            {bills.slice(0, 8).map((bill) => (
-              <li key={bill.key}>
-                <span className="s-date-chip">{shortDate(bill.date)}</span>
-                <span className="s-list-main"><strong>{bill.name}</strong></span>
-                {bill.overdue ? <span className="s-pill is-bad">Vencido</span> : null}
-                <span className="s-amount-out">{money(bill.amount)}</span>
-              </li>
-            ))}
-          </ul>
-          <a className="s-link" href={hrefOf("/metas/proximos")}>Ver todos →</a>
+          <p className="s-muted">Deudas y gastos fijos con saldo pendiente registrado. Incluye atrasos y vencimientos hasta {billHorizon} días.</p>
+          {billGroups.map((group) => (
+            <section key={group.id} className="s-month-group" aria-labelledby={`s-bills-${group.id}`}>
+              <h3 id={`s-bills-${group.id}`}>{group.label}</h3>
+              <ul className="s-list">
+                {group.rows.map((bill) => (
+                  <li key={bill.key}>
+                    <span className="s-date-chip">{shortDate(bill.date)}</span>
+                    <span className="s-list-main">
+                      <strong>{bill.name}</strong>
+                      {bill.type ? <small>{bill.type}</small> : null}
+                      {bill.contractualLate && bill.contractualDate && bill.contractualDate !== bill.date ? <small>Fecha contractual: {shortDate(bill.contractualDate)}</small> : null}
+                    </span>
+                    <span className="s-amount-out">{money(bill.amount)}</span>
+                    {bill.contractualLate && !bill.overdue ? <span className="s-pill is-bad">Vencido contractual</span> : bill.overdue ? <span className="s-pill is-bad">Vencido</span> : bill.days === 0 ? <span className="s-pill is-warn">Vence hoy</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {visibleBills.length < bills.length ? <p className="s-muted">Mostrando {visibleBills.length} de {bills.length} obligaciones pendientes.</p> : null}
+          <a className="s-link" href={hrefOf("/metas/proximos")}>Ver calendario completo →</a>
         </section>
       ) : null}
 

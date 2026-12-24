@@ -1,8 +1,8 @@
 /** Simulador: escenarios «¿Y si pagas más?» y lectura del pago extra. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { simulate } from "./finance.js";
-import { extraScenarios, parseExtra, simulationDataQuality } from "../src/simuladorScenarios.js";
+import { simulate, compute } from "./finance.js";
+import { extraScenarios, parseExtra, parseDraftExtra, previewSimulation, simulationDataQuality } from "../src/simuladorScenarios.js";
 
 const debts = [
   { id: 1, name: "Tarjeta", currentBalance: 1000, apr: 0.2, minPayment: 50 },
@@ -48,3 +48,21 @@ assert.deepEqual(flags.noMinimum,["Activa QA"]);
 assert.equal(flags.provisional,true);
 assert.equal(simulationDataQuality({debts:{rows:debts}}).provisional,false);
 console.log("PASS simulation presentation: recorded zero balance vs missing, known zero APR, provisional minimum");
+
+
+const date=new Date(2026,11,22);
+const {initialData}=await import("./initial.js");
+const {seedToModel}=await import("../src/clientStore.js");
+const model=seedToModel(initialData(date));
+model.debts=debts;
+model.settings={...model.settings,strategy:"Avalancha",extraPayment:25};
+const real=compute(model,date);
+for(const strategy of ["Avalancha","Bola de nieve"])for(const extraPayment of [null,0,125.5,100000000]){
+  const preview=previewSimulation(real,{strategy,extraPayment});
+  const committed=compute({...model,settings:{...model.settings,strategy,extraPayment}},date);
+  assert.deepEqual(preview,committed.simulator,"preview equals saved simulation calculation");
+}
+assert.deepEqual(parseDraftExtra("$1,250.05"),{value:1250.05,error:""});
+assert.deepEqual(parseDraftExtra(""),{value:null,error:""});
+for(const bad of ["100.1234","100000000.01","-1","abc"]){assert.ok(parseDraftExtra(bad).error,bad);}
+console.log("PASS precise scenario projection matches saved engine, including empty, cents and max amount");

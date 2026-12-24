@@ -156,7 +156,7 @@ export function categoryBars(state) {
   return bars.sort((a, b) => (b.limit > 0) - (a.limit > 0) || b.pct - a.pct);
 }
 
-/** Pagos de deudas que vienen (los que ya calcula Próximos), para mostrarlos en Futuro. */
+/** Obligaciones (deudas y fijos) calculadas por Próximos, para las vistas simples. */
 export function upcomingBills(state, days = 45) {
   return (state?.upcoming?.rows || [])
     .filter((row) => row.days != null && row.days <= days && num(row.remaining) > 0)
@@ -167,6 +167,8 @@ export function upcomingBills(state, days = 45) {
       amount: num(row.remaining),
       days: row.days,
       overdue: row.days < 0,
+      contractualLate: Boolean(row.contractualLate),
+      contractualDate: row.contractualDate || null,
       // «Deuda» o «Gasto fijo»: Hoy enlaza cada uno a su pestaña.
       type: row.type || null,
     }));

@@ -110,9 +110,37 @@ check("plan left positive-ish", plan.left > 0, true);
 const payday = paydayPressure(state);
 check("payday id", payday.id, "payday");
 check("payday has cash", payday.cash != null, true);
+const cleanPressure = {
+  today: "2026-12-24", upcoming: { count7: 0, sum7: 0, rows: [], windowDays: 30 },
+  accounts: { rows: [{ id: 1, kind: "banco", balance: 100, openingBalance: 100 }], withoutAccount: 0 },
+  debts: { rows: [] }, budget: { fijo: { lines: [] } }, ledger: [],
+};
+check("complete seven-day signal stays scoped", paydayPressure(cleanPressure).label, "Pagos registrados · 7 días");
+check("known zero obligations stay ok", paydayPressure(cleanPressure).level, "ok");
+const unknownCash = paydayPressure({...cleanPressure, accounts:{ rows: [], withoutAccount: 1 }});
+check("unknown cash without obligations is caution", unknownCash.level, "caution");
+check("unknown cash is explained", unknownCash.status.includes("Sin saldo líquido registrado"), true);
+check("movement without account is caution", paydayPressure({...cleanPressure, accounts:{...cleanPressure.accounts, withoutAccount:1}}).level, "caution");
+check("unknown opening balance is caution", paydayPressure({...cleanPressure, accounts:{rows:[{id:1,kind:"banco",balance:100,openingBalance:null}]}}).level, "caution");
+const unknownAmount = {...cleanPressure, upcoming:{count7:1,sum7:0,rows:[{days:1,remaining:null}]}};
+check("unknown due amount is caution", paydayPressure(unknownAmount).level, "caution");
+check("unknown due amount is not labeled zero", paydayPressure(unknownAmount).value, "—");
+check("moved fixed installment with pending contractual date is caution", paydayPressure({...cleanPressure,budget:{fijo:{lines:[{name:"QA",monthlyAmount:60,dueDay:20,spent:0,nextDue:"2027-01-20",plan:{parts:[{date:"2027-01-03",amount:60}]}}]}}}).level, "caution");
+check("incomplete obligation amounts/terms are caution", paydayPressure({...cleanPressure, debts:{rows:[{currentBalance:100,minPayment:null}]}}).level, "caution");
+check("short window without independent horizon is caution", paydayPressure({...cleanPressure,upcoming:{...cleanPressure.upcoming,windowDays:3}}).level, "caution");
+check("independent rows allow complete short filter", paydayPressure({...cleanPressure,upcoming:{...cleanPressure.upcoming,windowDays:3,horizonRows:[]}}).level,"ok");
+check("hidden future amount remains unknown", paydayPressure({...cleanPressure,upcoming:{count7:1,sum7:0,windowDays:3,rows:[],horizonRows:[{days:5,remaining:null}]}}).value,"—");
+check("actual shortfall remains warn with incomplete data", paydayPressure({...cleanPressure,upcoming:{count7:1,sum7:120,rows:[{days:1,remaining:120}]}},{incomplete:true}).level,"warn");
+check("negative cash even with zero obligations is warn", paydayPressure({...cleanPressure,accounts:{rows:[{id:1,kind:"banco",balance:-5,openingBalance:-5}]}}).level,"warn");
+check("live plan incompleteness prevents green", paydayPressure(cleanPressure,{incomplete:true}).level,"caution");
+
 
 const avalanche = avalancheProgress(state);
 check("avalanche id", avalanche.id, "avalanche");
+check("empty debt inventory cannot imply paid off", avalancheProgress({...state,debts:{rows:[],totalOriginal:0,totalBalance:0}}).value,"—");
+check("empty debt inventory is caution", avalancheProgress({...state,debts:{rows:[],totalOriginal:0,totalBalance:0}}).level,"caution");
+check("unknown balance cannot imply paid off", avalancheProgress({...state,debts:{rows:[{currentBalance:null}],totalOriginal:0,totalBalance:0}}).progress,null);
+check("explicit zero balance is 100%", avalancheProgress({...state,debts:{rows:[{currentBalance:0}],totalOriginal:0,totalBalance:0}}).progress,1);
 check("avalanche progress ~0.2", Math.round((avalanche.progress || 0) * 100), 20);
 
 const buffer = bufferHealth(state);

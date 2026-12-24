@@ -133,6 +133,8 @@ const conDeudas = {
     ],
   },
 };
+// El fixture sustituye tanto la lista como el horizonte canónico calculado.
+conDeudas.upcoming.horizonRows = conDeudas.upcoming.rows;
 const atraso = deudaAtrasada(conDeudas);
 assert.equal(atraso.count, 2, "solo las deudas marcadas como atrasadas");
 assert.equal(atraso.total, 70, "una deuda sin monto atrasado no suma 0 ni NaN");
@@ -216,6 +218,32 @@ assert.equal(liquidez14({ ...cuentas, accounts: { rows: [] } }), null, "sin cuen
 formaValida(senalesCheque(cuentas), "senalesCheque(cuentas)");
 assert.deepEqual(senalesCheque(cuentas).map((s) => s.id), ["payday", "liquidez"]);
 ok(`liquidez de 14 días: lo más bajo ${linea.minimum}, el mismo número que el Mapa financiero`);
+const cleanLiquidity = {
+  today: TODAY, accounts: { rows: [{ id: 1, name: "Checking", kind: "banco", balance: 100, openingBalance:100 }], withoutAccount: 0 },
+  ledger: [], transfers: [], plans: { pending: [] },
+  upcoming: { count7: 0, sum7: 0, rows: [], windowDays:30 },
+  debts:{rows:[]},budget:{fijo:{lines:[]}}
+};
+assert.equal(liquidez14(cleanLiquidity).level,"ok");
+assert.equal(liquidez14(cleanLiquidity).minimum,100);
+assert.equal(venceSemana({...cleanLiquidity,upcoming:{count7:1,sum7:0,rows:[{days:3,remaining:null}]}}).level,"caution");
+assert.equal(venceSemana({...cleanLiquidity,upcoming:{count7:1,sum7:0,rows:[{days:3,remaining:null}]}}).value,"—");
+assert.equal(liquidez14({...cleanLiquidity,accounts:{rows:[...cleanLiquidity.accounts.rows,{id:2,name:"Investment",kind:"inversion",balance:0,openingBalance:null}]}}).level,"caution");
+const upcomingExcluded = {...cleanLiquidity,upcoming:{count7:1,sum7:10,rows:[{date:"2026-12-20",days:2,remaining:10,status:"Pendiente"}]}};
+assert.equal(liquidez14(upcomingExcluded).level,"caution","vencimientos excluidos por Mapa no deben tranquilizar");
+assert.equal(liquidez14(upcomingExcluded).minimum,100,"cálculo no cambia");
+const narrowWindow={...cleanLiquidity,upcoming:{count7:1,sum7:10,windowDays:3,rows:[],horizonRows:[{date:"2026-12-20",days:5,remaining:10,status:"Pendiente"}]}};
+assert.equal(venceSemana(narrowWindow).count,1);
+assert.equal(liquidez14(narrowWindow).level,"caution","exclusiones no dependen del filtro de Próximos");
+const missingAccount = {...cleanLiquidity,plans:{pending:[{id:2,name:"Gasto",dueDate:"2026-12-20",section:"fijo",accountId:null,amount:15}]}};
+assert.equal(liquidez14(missingAccount).level,"caution");
+assert.match(liquidez14(missingAccount).status,/Proyección parcial/);
+assert.equal(liquidez14(cleanLiquidity,{floor:101}).level,"caution");
+assert.match(liquidez14(cleanLiquidity,{floor:101}).status,/mínimo protegido/);
+assert.equal(senalesCheque(cleanLiquidity,{incomplete:true}).every(signal=>signal.level==="caution"),true);
+assert.equal(liquidez14(cuentas,{incomplete:true}).level,"warn","el aviso real prevalece");
+ok("liquidez: proyección parcial, saldo protegido, escenarios en vivo y descuadre mantienen semántica sin cambiar cálculo");
+
 
 // --- 6. Estados vacíos o con basura ---------------------------------------------------
 
@@ -252,9 +280,10 @@ ok("Anotar, el botón + y Varios gastos avisan del doble conteo antes de guardar
 
 // --- 8. Las pestañas pintan las señales y ninguna llama a la API -------------------
 
-for (const [path, fn] of [["simple/ResumenMetas.jsx", "senalesMetas"], ["simple/Cheque.jsx", "senalesCheque"], ["simple/Organizar.jsx", "senalesPresupuesto"]]) {
+for (const [path, fn] of [["simple/ResumenMetas.jsx", "senalesMetas"], ["simple/Organizar.jsx", "senalesPresupuesto"]]) {
   assert.match(fuente(path), new RegExp(`<Senales[^>]*signals=\\{${fn}\\(state\\)\\}`), `${path} pinta ${fn}`);
 }
+assert.match(fuente("simple/Cheque.jsx"), /<Senales[^>]*signals=\{senalesCheque\(state, \{ incomplete: incomplete \|\| Boolean\(plan.error\), floor: input.floor \}\)\}/,"Cheque transmite calidad y mínimo actuales");
 // Hoy pinta senalesHoy sin el eco del héroe (senalesSinEco, ver hoyResumen.js).
 assert.match(fuente("simple/Hoy.jsx"), /senalesSinEco\(senalesHoy\(state\), heroVisible\)/, "Hoy pinta senalesHoy sin eco");
 assert.match(fuente("simple/Hoy.jsx"), /<Senales[^>]*signals=\{senales\}/, "Hoy pinta sus señales");

@@ -61,6 +61,9 @@ assert.ok(r0.etapa.name, "la etapa tiene nombre");
 assert.equal(r0.metas.count, 0);
 assert.equal(r0.fondo.reserve, null, "sin fondo anotado, el fondo es «sin anotar», no $0");
 sinNumerosRotos(r0);
+assert.equal(r0.etapa.missing.length, 4, "Emergencia muestra los cuatro criterios, no recorta a tres");
+assert.equal(r0.etapa.missing.length, r0.etapa.total - r0.etapa.done);
+assert.ok(r0.etapa.missing.every(c => c.status === "unknown" && c.detail), "el dato faltante no se confunde con pendiente comprobado");
 ok(`estado inicial real: etapa «${r0.etapa.name}», sin metas y sin fondo anotado`);
 
 // --- 3. Metas, fondo y deuda con números conocidos ----------------------------
@@ -96,6 +99,19 @@ assert.equal(r1.metas.done, 1);
 assert.equal(r1.metas.late, 1);
 assert.equal(r1.metas.totalTarget, 2900);
 assert.equal(r1.metas.totalMissing, 750 + 300);
+assert.equal(r1.metas.missingUnknown, 1, "la meta sin saldo no desaparece de la advertencia de subtotales");
+assert.equal(r1.metas.confirmedMissing, r1.metas.totalMissing);
+const parcial = resumenMetas({
+  investments:{ rows:[{investmentAccountId:1,currentValue:null},{investmentAccountId:2,currentValue:40}],
+    goals:[{id:1,name:"Parcial",investmentAccountId:1,targetAmount:100,scopeValue:0,remaining:100,targetDate:"2027-01-01"},
+      {id:2,name:"Conocido",investmentAccountId:2,targetAmount:100,scopeValue:40,remaining:60,targetDate:"2027-01-01"},
+      {id:3,name:"Total",targetAmount:100,scopeValue:40,remaining:60,targetDate:"2027-01-01"}]}
+},TODAY).metas;
+assert.equal(parcial.missingUnknown,2,"valores pendientes afectan a la cuenta específica y al portafolio, no a otras cuentas");
+assert.equal(parcial.confirmedMissing,60,"solo resta pendiente confirmado");
+assert.equal(parcial.rows.find(g => g.id===1).weekly,null,"no ofrecer ahorro semanal con valuación incompleta");
+assert.ok(parcial.rows.find(g => g.id===2).weekly>0);
+assert.equal(parcial.rows.find(g => g.id===3).scopeIncomplete,true);
 assert.equal(r1.fondo.reserve, 650);
 assert.equal(r1.deuda.count, 2, "las deudas en cero no cuentan");
 assert.equal(r1.deuda.total, 1500);

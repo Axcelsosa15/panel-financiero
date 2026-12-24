@@ -70,12 +70,34 @@ export function budgetPace(state) {
   };
 }
 
-/** 7-day obligations vs liquid cash (payday pressure). */
-export function paydayPressure(state) {
+/** Quality flags shared by the two balance signals; calculations stay unchanged. */
+const knownNumber = (value) => value != null && value !== "" && Number.isFinite(Number(value));
+export function pressureDataIncomplete(state) {
+  const upcoming = state?.upcoming;
+  const accounts = state?.accounts;
+  return !knownNumber(upcoming?.count7) || !knownNumber(upcoming?.sum7) ||
+    (!Array.isArray(upcoming?.horizonRows) && knownNumber(upcoming?.windowDays) && Number(upcoming.windowDays) < 7) ||
+    num(accounts?.withoutAccount) > 0 ||
+    (state?.planConfirmationConflicts || []).some(row => row.pending) ||
+    (accounts?.rows || []).some(a => ["banco", "efectivo"].includes(a.kind) &&
+      (!knownNumber(a.balance) || (Object.hasOwn(a, "openingBalance") && !knownNumber(a.openingBalance)))) ||
+    (upcoming?.horizonRows || upcoming?.rows || []).some(row => row.status !== "Pagado ✓" &&
+      (row.contractualLate || !knownNumber(row.days) || (Number(row.days) <= 7 && !knownNumber(row.remaining)))) ||
+    (state?.debts?.rows || []).some(d => (d.currentBalance == null || d.currentBalance > 0) &&
+      (d.currentBalance == null || !d.nextDue || !(d.minPayment > 0))) ||
+    (state?.budget?.fijo?.lines || []).some(line => !line.name || !(line.monthlyAmount > 0) || (!line.nextDue && !line.plan) ||
+      // Moved installments may conceal an earlier contractual due date.
+      (line.plan && Number(line.dueDay) > 0 && Number(state.today?.slice(8,10)) > Number(line.dueDay) && num(line.spent) < Number(line.monthlyAmount)));
+}
+
+/** Registered obligations over a fixed 7-day horizon, not the actual payday. */
+export function paydayPressure(state, { incomplete = false } = {}) {
   const due7 = num(state.upcoming?.sum7);
   const count7 = num(state.upcoming?.count7);
   const cashRaw = liquidCashToday(state);
-  const cash = cashRaw === "" ? null : num(cashRaw);
+  const cash = knownNumber(cashRaw) ? num(cashRaw) : null;
+  const provisional = incomplete || pressureDataIncomplete(state);
+  const unknownDue = (state.upcoming?.horizonRows || state.upcoming?.rows || []).filter(row => row.status !== "Pagado ✓" && knownNumber(row.days) && Number(row.days) <= 7 && !knownNumber(row.remaining)).length;
   const coverage = cash == null || cash <= 0
     ? null
     : due7 <= 0
@@ -83,27 +105,38 @@ export function paydayPressure(state) {
       : cash / due7;
 
   let level = "ok";
-  let status = count7 === 0
-    ? "Nada urgente en 7 días"
-    : `${cuenta(count7, "pago", "pagos")} · ${moneyWhole(due7)}`;
+  let status = !knownNumber(state.upcoming?.count7) || !knownNumber(state.upcoming?.sum7)
+    ? "Sin datos suficientes de pagos en 7 días"
+    : count7 === 0
+    ? "Sin pagos pendientes registrados en 7 días"
+    : unknownDue >= count7
+      ? `${cuenta(count7, "pago", "pagos")} · monto por confirmar`
+      : `${cuenta(count7, "pago", "pagos")} · ${moneyWhole(due7)}${unknownDue ? " conocidos" : ""}`;
 
-  if (count7 > 0 && cash == null) {
+  if (cash == null) {
     level = "caution";
-    status = `${count7} en 7d · sin saldo líquido registrado`;
-  } else if (count7 > 0 && cash != null && due7 > cash) {
+    status += " · Sin saldo líquido registrado";
+  } else if (cash < 0 && count7 === 0) {
     level = "warn";
-    status = `Faltan ${moneyWhole(due7 - cash)} hasta cubrir 7d`;
-  } else if (count7 > 0 && cash != null && due7 > cash * 0.7) {
+    status = `Saldo líquido negativo · faltan ${moneyWhole(-cash)}`;
+  } else if (due7 > cash) {
+    level = "warn";
+    status = `Faltan ${moneyWhole(due7 - cash)} para cubrir los pagos registrados en 7 días`;
+  } else if (count7 > 0 && due7 > cash * 0.7) {
     level = "caution";
-    status = `7d usa ${pct(due7 / cash, 0)} del líquido`;
-  } else if (count7 > 0 && cash != null) {
-    status = `7d cubiertos · sobra ${moneyWhole(cash - due7)}`;
+    status = `Pagos registrados en 7 días usan ${pct(due7 / cash, 0)} del líquido`;
+  } else if (count7 > 0 && !provisional) {
+    status = `Pagos registrados en 7 días cubiertos · saldo restante ${moneyWhole(cash - due7)}`;
+  }
+  if (provisional) {
+    if (level === "ok") level = "caution";
+    status += " · Datos incompletos";
   }
 
   return {
     id: "payday",
-    label: "Hasta cobro",
-    value: count7 === 0 ? "—" : moneyWhole(due7, true),
+    label: "Pagos registrados · 7 días",
+    value: count7 === 0 || unknownDue >= count7 ? "—" : moneyWhole(due7, true),
     meta: cash == null ? "Sin líquido" : `Líquido ${moneyWhole(cash)}`,
     level,
     status,
@@ -120,7 +153,10 @@ export function avalancheProgress(state) {
   const original = num(debts.totalOriginal);
   const balance = num(debts.totalBalance);
   const paidDown = Math.max(0, original - balance);
-  const progress = original > 0 ? clamp01(paidDown / original) : balance <= 0 ? 1 : null;
+  const rows = Array.isArray(debts.rows) ? debts.rows : [];
+  const unknownBalances = rows.filter(row => !knownNumber(row.currentBalance)).length;
+  const inventoryKnown = rows.length > 0 && unknownBalances === 0;
+  const progress = !inventoryKnown ? null : original > 0 ? clamp01(paidDown / original) : balance <= 0 ? 1 : null;
   const highest = debts.highest;
   const paidThisMonth = num(debts.paymentThisMonth);
 
@@ -143,10 +179,15 @@ export function avalancheProgress(state) {
       : `${pct(progress, 0)} liquidado · foco ${highest.name}`;
   }
 
+  if (!inventoryKnown) {
+    if (level === "ok") level = "caution";
+    const missing = !rows.length ? "Sin pasivos registrados" : `Saldo provisional · ${cuenta(unknownBalances, "saldo sin registrar", "saldos sin registrar")}`;
+    status = level === "warn" ? `${status} · ${missing}` : missing;
+  }
   return {
     id: "avalanche",
     label: "Avalancha",
-    value: progress == null ? moneyWhole(balance) : pct(progress, 0),
+    value: !inventoryKnown ? (rows.length > unknownBalances ? moneyWhole(balance) : "—") : progress == null ? moneyWhole(balance) : pct(progress, 0),
     meta: state.dashboard?.freeLabel && state.dashboard.freeLabel!=="—" ? `${simulationDataQuality(state).provisional?"Provisional":"Estimado"} ${state.dashboard.freeLabel}` : "Meta deuda cero",
     level,
     status,

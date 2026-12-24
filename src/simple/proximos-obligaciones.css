@@ -1,0 +1,31 @@
+/* This preview lists debt and recurring fixed bills; keep the amount and
+   creditor on the same line, with status in a separate row at phone widths. */
+.simple .s-proximos-capture { display: grid; gap: 2px; }
+.simple .s-proximos :is(.s-proximos-capture,.s-proximos-obligaciones) .s-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  justify-self: start;
+}
+.simple .s-proximos-obligaciones .s-month-group h3 { text-transform: none; }
+.simple .s-proximos-obligaciones .s-list > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
+  gap: 4px 8px;
+  align-items: center;
+}
+.simple .s-proximos-obligaciones .s-list-main strong {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+.simple .s-proximos-obligaciones .s-amount-out {
+  max-width: 100%;
+  text-align: right;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.simple .s-proximos-obligaciones .s-pill {
+  grid-column: 2 / -1;
+  justify-self: start;
+}

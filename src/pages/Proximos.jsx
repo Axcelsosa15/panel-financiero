@@ -92,11 +92,11 @@ export default function Proximos({ state, save, onPayment }) {
                 {cuenta(upcoming.rows.length, "vencimiento", "vencimientos")}
               </div>
             </article>
-            <article className={`ops-cell ${next && next.days < 0 ? "ops-warn" : ""}`}>
+            <article className={`ops-cell ${next && (next.days < 0 || next.contractualLate) ? "ops-warn" : ""}`}>
               <div className="ops-label">Siguiente pago</div>
               <div className="ops-value ops-value-sm">{next ? next.name : "Nada pendiente"}</div>
               <div className="ops-meta">
-                {next ? `${money(next.remaining)} · ${whenLabel(next.days).toLowerCase()} (${fecha(next.date)})` : `Nada por pagar en ${windowDays} días`}
+                {next ? `${money(next.remaining)} · ${whenLabel(next.days).toLowerCase() || "fecha por confirmar"} (${fecha(next.date)})${next.contractualLate && !(next.days < 0) ? " · vencido contractual" : ""}` : `Nada por pagar en ${windowDays} días`}
               </div>
             </article>
             <article
@@ -196,7 +196,7 @@ export default function Proximos({ state, save, onPayment }) {
                       <td data-label="Fecha">
                         {fecha(row.date)}
                         <small className={row.days < 0 && row.status !== PAID ? "pf-note warn-text" : "pf-note"}>
-                          {whenLabel(row.days)}
+                          {whenLabel(row.days) || "Fecha por confirmar"}
                         </small>
                         {row.contractualDate && row.contractualDate!==row.date && <small className="pf-note">Contractual {fecha(row.contractualDate)}{row.contractualLate?" · vencido":""}</small>}
                       </td>

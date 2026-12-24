@@ -38,4 +38,9 @@ assert.equal(financialStages(state, 300).complete, 0);
 state.debts.rows[0].currentBalance = 0;
 state.ledger[0].transactions = rows.filter(t => t.date !== "2026-11-13");
 assert.equal(financialStages(state, 300).current.name, "Estabilidad");
+const incompleteCash = {...state, accounts:{rows:[{kind:"banco",balance:300,openingBalance:null}],withoutAccount:0}};
+assert.equal(financialStages(incompleteCash,300).current.criteria.find(c=>c.label.includes("Saldo para")).result,"unknown","un saldo inicial vacío no demuestra cobertura");
+const missingAmount = {...state, accounts:{rows:[{kind:"banco",balance:300,openingBalance:300}],withoutAccount:0},
+ upcoming:{sum7:0,horizonRows:[{days:2,amount:null,remaining:null,status:"Pendiente"}]}};
+assert.equal(financialStages(missingAmount,300).current.criteria.find(c=>c.label.includes("Saldo para")).result,"unknown","importe pendiente desconocido no equivale a cero");
 console.log("PASS etapas: weeks, missing data, transfers, future dates, gates and regression");

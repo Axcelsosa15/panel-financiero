@@ -1,12 +1,13 @@
-import {WorkflowBar,useMaster} from "../master/Master.jsx";
+import {WorkflowBar} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import { api } from "../api";
 import EmptyState from "../EmptyState";
 import { money, moneyWhole, pct, cuenta } from "../format";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
-import { extraScenarios, parseExtra, simulationDataQuality } from "../simuladorScenarios";
+import { extraScenarios, parseDraftExtra, previewSimulation, simulationDataQuality } from "../simuladorScenarios";
 import "./simulador.css";
 
 function listaNombres(names) {
@@ -15,18 +16,82 @@ function listaNombres(names) {
 }
 
 export default function Simulador({ state, save }) {
-  const sim = state.simulator;
+  // Solo los campos editados se retienen: cambios externos a otros campos
+  // se reflejan en la comparación y no se pisan al aplicar el escenario.
+  const [draftExtra, setDraftExtra] = useState(null);
+  const [draftStrategy, setDraftStrategy] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [problem, setProblem] = useState("");
+  const busyRef = useRef(false);
+  const scenarioRef = useRef(null);
+  const actual = state.settings;
+  const extraText = draftExtra ?? String(actual.extraPayment ?? "");
+  const { value: parsedExtra, error: invalidExtra } = parseDraftExtra(extraText);
+  const strategy = draftStrategy ?? actual.strategy;
+  const extraChanged = draftExtra !== null && (invalidExtra || parsedExtra !== (actual.extraPayment == null ? null : Number(actual.extraPayment)));
+  const strategyChanged = draftStrategy !== null && strategy !== actual.strategy;
+  const dirty = Boolean(extraChanged || strategyChanged);
+  const provisionalDraft = dirty && !invalidExtra;
+  useDraftGuard(dirty || busy);
+  const sim = useMemo(() => provisionalDraft
+    ? previewSimulation(state, { strategy, extraPayment: parsedExtra })
+    : state.simulator, [state, provisionalDraft, strategy, parsedExtra]);
+  const scenarioState = useMemo(() => provisionalDraft ? {
+    ...state, settings: { ...actual, strategy, extraPayment: parsedExtra },
+  } : state, [state, provisionalDraft, actual, strategy, parsedExtra]);
+  const shownSettings = scenarioState.settings;
+
+  function resetDraft() {
+    setDraftExtra(null);
+    setDraftStrategy(null);
+    setProblem("");
+    setNotice("");
+  }
+  function changeExtra(text) {
+    setDraftExtra(text);
+    setProblem("");
+    setNotice("");
+  }
+
+  function chooseScenario(extra) {
+    changeExtra(String(extra));
+    // El botón puede estar varias pantallas abajo: vuelve al escenario para
+    // enseñar cuánto cambia el resultado y dónde se aplica, sin abrir teclado.
+    scenarioRef.current?.focus({ preventScroll: true });
+    scenarioRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }
+
+  async function applyDraft() {
+    if (!dirty || invalidExtra || busyRef.current) return;
+    const body = {};
+    if (extraChanged) body.extraPayment = parsedExtra;
+    if (strategyChanged) body.strategy = strategy;
+    busyRef.current = true;
+    setBusy(true);
+    setProblem("");
+    setNotice("");
+    try {
+      await save(() => api.patchSettings(body));
+      resetDraft();
+      setNotice("Cambios aplicados a tu plan real.");
+    } catch (error) {
+      setProblem(error.message || "No se pudo aplicar. El escenario sigue aquí para reintentar.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
   const {noMinimum,noApr,unknownBalance,closed,provisional}=simulationDataQuality(state);
   const hasProjection=sim.count>0;
   const [open, setOpen] = useState(false);
-  const scenarios = sim.count > 0 ? extraScenarios(state) : [];
+  const scenarios = useMemo(() => sim.count > 0 ? extraScenarios(scenarioState) : [], [sim.count, scenarioState]);
 
   const orderTotals = sim.rows.reduce((acc, row) => ({
     balance: acc.balance + (Number(row.balance) || 0),
     min: acc.min + (Number(row.minPayment) || 0),
     interest: acc.interest + (row.payoff != null ? Number(row.interest) || 0 : 0),
   }), { balance: 0, min: 0, interest: 0 });
-  const setExtra = (value) => save(() => api.patchSettings({ extraPayment: value }));
   const series = [
     { name: "Deuda total (estrategia)", color: themeColors.primary, values: sim.chart.map((point) => point.strategy) },
     { name: "Deuda total (solo mínimo)", color: themeColors.accent, dash: "6 4", values: sim.chart.map((point) => point.minimum) },
@@ -43,20 +108,39 @@ export default function Simulador({ state, save }) {
         <p className="sub tower-brief">Usa tus deudas de Pasivos y empieza el mes que viene</p>
       </header>
       <WorkflowBar />
-      <div className="month-row herramientas-controls">
-        <label className="herramientas-field">
-          <span className="muted">Pago extra mensual ($)</span>
-          <EditNumber state={state} save={save} />
-        </label>
-        <label className="herramientas-field">
-          <span className="muted">Estrategia</span>
-          <select className="edit" aria-label="Estrategia" value={state.settings.strategy} onChange={({ target: { value } }) => save(() => api.patchSettings({ strategy: value }))}>
-            <option>Avalancha</option>
-            <option>Bola de nieve</option>
-          </select>
-        </label>
-        <p className="hint herramientas-hint">Avalancha paga primero el interés más alto. Bola de nieve paga primero el saldo más chico. Si dejas el pago extra vacío, cuenta como $0. La estrategia y el pago extra son tu plan real: también se cambian en Deudas › Pasivos.</p>
-      </div>
+      <section className="sim-draft" aria-label="Escenario de pago" ref={scenarioRef} tabIndex={-1}>
+        <div className="sim-draft-title">
+          <h2>Simula antes de aplicar</h2>
+          <span className="traffic-chip" role="status">{provisionalDraft ? "Escenario sin guardar" : invalidExtra && dirty ? "Escenario pendiente de corregir" : "Plan real guardado"}</span>
+        </div>
+        <div className="month-row herramientas-controls">
+          <label className="herramientas-field">
+            <span className="muted">Pago extra mensual ($)</span>
+            <input className="edit herramientas-input" aria-label="Pago extra mensual" aria-invalid={Boolean(invalidExtra)} aria-describedby={invalidExtra ? "sim-extra-error" : "sim-draft-help"} placeholder="Vacío = $0" inputMode="decimal" disabled={busy}
+              value={extraText} onChange={event => changeExtra(event.target.value)} />
+          </label>
+          <label className="herramientas-field">
+            <span className="muted">Estrategia</span>
+            <select className="edit" aria-label="Estrategia" value={strategy} disabled={busy}
+              onChange={event => { setDraftStrategy(event.target.value); setProblem(""); setNotice(""); }}>
+              <option>Avalancha</option>
+              <option>Bola de nieve</option>
+            </select>
+          </label>
+          <p className="hint herramientas-hint" id="sim-draft-help">Avalancha empieza por el interés más alto y Bola de nieve por el saldo más pequeño. Vacío cuenta como $0. Cambiar valores aquí no modifica Deudas ni el plan real hasta aplicar. Cancelar o salir descarta el escenario.</p>
+        </div>
+        {invalidExtra ? <p id="sim-extra-error" className="warn-text hint" role="alert">{invalidExtra} Se muestran los resultados guardados.</p> : null}
+        {dirty && !invalidExtra ? <div className="sim-draft-compare" aria-label="Comparación del plan real y el escenario">
+          <PlanSummary label="Plan real" settings={actual} sim={state.simulator} provisional={provisional} />
+          <PlanSummary label="Escenario sin guardar" settings={shownSettings} sim={sim} provisional={provisional} />
+        </div> : null}
+        <div className="sim-draft-actions">
+          <button type="button" className="ghost" disabled={!dirty || busy} onClick={resetDraft}>Cancelar cambios</button>
+          <button type="button" disabled={!dirty || Boolean(invalidExtra) || busy} onClick={applyDraft}>{busy ? "Aplicando…" : "Aplicar cambios al plan"}</button>
+        </div>
+        {problem ? <p className="warn-text hint" role="alert">{problem}</p> : null}
+        {notice ? <p className="hint" role="status">{notice}</p> : null}
+      </section>
       <PanelWorkspace page="simulador">
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores del simulador">
@@ -78,9 +162,9 @@ export default function Simulador({ state, save }) {
             : "Pagarías " + moneyWhole(sim.minimumInterest) + " de interés"}</div>
         </article>
         <article className="ops-cell">
-          <div className="ops-label">Interés con tu plan</div>
+          <div className="ops-label">{provisionalDraft ? "Interés con el escenario" : "Interés con tu plan"}</div>
           <div className="ops-value">{sim.months == null ? "—" : moneyWhole(sim.interest)}</div>
-          <div className="ops-meta">{state.settings.strategy}</div>
+          <div className="ops-meta">{shownSettings.strategy}</div>
         </article>
         <article className="ops-cell ops-good">
           <div className="ops-label">Ahorro estimado en interés</div>
@@ -95,7 +179,7 @@ export default function Simulador({ state, save }) {
       </section>
       <section className="traffic-board" aria-label="Estado del simulador">
         <span className={`traffic-chip ${!hasProjection||provisional||sim.months==null?"traffic-warning":"traffic-ok"}`}>{!hasProjection?"Sin proyección":provisional?"Resultado provisional":sim.months==null?"Más de 30 años":`Fin estimado: ${sim.freeLabel}`}</span>
-        <span className="traffic-chip">{state.settings.strategy}</span>
+        <span className="traffic-chip">{shownSettings.strategy}</span>
         <span className={`traffic-chip ${unknownBalance.length ? "traffic-warn" : ""}`}>
           {unknownBalance.length ? cuenta(unknownBalance.length,"saldo por completar","saldos por completar") : closed.length?cuenta(closed.length,"deuda en cero","deudas en cero"):hasProjection?"Todas con saldo registrado":"Sin acreedores activos"}
         </span>
@@ -123,21 +207,21 @@ export default function Simulador({ state, save }) {
         </WorkspacePanel>
         <WorkspacePanel id="whatif" label="¿Y si pagas más?" enabled={scenarios.length > 0} minSpan={6}>
           <h2>¿Y si pagas más?</h2>
-          <p className="hint">Mismo plan ({state.settings.strategy}) con más pago extra cada mes. Hoy pones {moneyWhole(Number(state.settings.extraPayment) || 0)} de extra.</p>
+          <p className="hint">Misma estrategia ({shownSettings.strategy}) con más pago extra cada mes. Extra de referencia: {money(Number(shownSettings.extraPayment) || 0)}. Probar una opción no la guarda.</p>
           <div className="table-wrap table-cards">
             <table>
               <thead>
-                <tr><th>Extra al mes</th><th>Sin deudas en</th><th>Antes que hoy</th><th>Interés que te ahorras</th><th></th></tr>
+                <tr><th>Extra al mes</th><th>Sin deudas en</th><th>Antes que la referencia</th><th>Interés que te ahorras</th><th></th></tr>
               </thead>
               <tbody>
                 {scenarios.map((row) => (
                   <tr key={row.step}>
-                    <td className="name" data-label="Extra al mes">{moneyWhole(row.extra)} <span className="muted">(+{moneyWhole(row.step)})</span></td>
+                    <td className="name" data-label="Extra al mes">{money(row.extra)} <span className="muted">(+{moneyWhole(row.step)})</span></td>
                     <td data-label="Sin deudas en">{row.months == null ? "Más de 30 años" : `${cuenta(row.months, "mes", "meses")}${row.freeLabel ? ` · ${row.freeLabel}` : ""}`}</td>
-                    <td data-label="Antes que hoy">{row.monthsSooner == null ? "—" : row.monthsSooner === 0 ? "Igual" : cuenta(row.monthsSooner, "mes", "meses")}</td>
+                    <td data-label="Antes que la referencia">{row.monthsSooner == null ? "—" : row.monthsSooner === 0 ? "Igual" : cuenta(row.monthsSooner, "mes", "meses")}</td>
                     <td data-label="Interés que te ahorras" className="num">{row.interestSaved == null ? "—" : moneyWhole(row.interestSaved)}</td>
                     <td data-label="">
-                      <button type="button" className="ghost" onClick={() => setExtra(String(row.extra))}>Usar {moneyWhole(row.extra)}</button>
+                      <button type="button" className="ghost" disabled={busy || Boolean(invalidExtra)} onClick={() => chooseScenario(row.extra)}>Probar {money(row.extra)}</button>
                     </td>
                   </tr>
                 ))}
@@ -234,37 +318,15 @@ export default function Simulador({ state, save }) {
   );
 }
 
-function EditNumber({ state, save }) {
-  return (
-    <input
-      className="edit herramientas-input"
-      aria-label="Pago extra mensual"
-      placeholder="Vacío = $0"
-      defaultValue={state.settings.extraPayment ?? ""}
-      key={state.settings.extraPayment ?? "empty"}
-      inputMode="decimal"
-      onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
-        if (event.key === "Escape") {
-          event.currentTarget.value = state.settings.extraPayment ?? "";
-          event.currentTarget.blur();
-        }
-      }}
-      onBlur={(event) => {
-        const text = parseExtra(event.target.value);
-        if (text === null) {
-          event.target.setCustomValidity("Escribe un número, por ejemplo 150");
-          event.target.reportValidity();
-          event.target.setCustomValidity("");
-          return;
-        }
-        const current = state.settings.extraPayment == null ? "" : String(state.settings.extraPayment);
-        if (text === current) {
-          event.target.value = current;
-          return;
-        }
-        save(() => api.patchSettings({ extraPayment: text === "" ? null : text }));
-      }}
-    />
-  );
+function PlanSummary({label, settings, sim, provisional}) {
+  return <section className="sim-draft-plan" aria-label={label}>
+    <h3>{label}</h3>
+    <dl>
+      <div><dt>Estrategia</dt><dd>{settings.strategy}</dd></div>
+      <div><dt>Extra mensual</dt><dd>{money(Number(settings.extraPayment) || 0)}</dd></div>
+      <div><dt>Plazo estimado</dt><dd>{sim.months == null || sim.count === 0 ? "—" : cuenta(sim.months, "mes", "meses")}</dd></div>
+      <div><dt>Interés estimado</dt><dd>{sim.months == null || sim.count === 0 ? "—" : money(sim.interest)}</dd></div>
+    </dl>
+    {provisional ? <p className="hint warn-text">Resultado provisional por datos faltantes.</p> : null}
+  </section>;
 }

@@ -85,7 +85,11 @@ function etapaDe(state) {
     total: criteria.length,
     complete: finite(plan?.complete) ?? 0,
     stages: stages.length,
-    missing: criteria.filter((c) => c && c.result !== "ok").map((c) => text(c.label, "Criterio")).slice(0, 3),
+    missing: criteria.filter((c) => c && c.result !== "ok").map((c) => ({
+      label: text(c.label, "Criterio"),
+      status: c.result === "pending" ? "pending" : "unknown",
+      detail: text(c.detail, "Sin datos"),
+    })),
     weeklySpend: finite(plan?.weeklySpend),
     reserveWeeks: finite(plan?.reserveWeeks),
   };
@@ -132,7 +136,7 @@ export function apartarPorSemana(remaining, date, today) {
   return { weeksLeft, weekly: falta / weeksLeft };
 }
 
-function metaDe(row, index, today) {
+function metaDe(row, index, today, holdings) {
   const target = finite(row.targetAmount);
   const current = finite(row.scopeValue);
   const computed = target != null && target > 0 && current != null ? current / target : null;
@@ -142,7 +146,10 @@ function metaDe(row, index, today) {
   const date = isoDay(row.targetDate);
   const left = remaining == null ? null : Math.max(0, remaining);
   const done = progress != null ? progress >= 1 : remaining != null && remaining <= 0 && target != null;
-  const plan = done ? { weeksLeft: null, weekly: null } : apartarPorSemana(left, date, today);
+  const scopeIncomplete = holdings.some((holding) =>
+    (row.investmentAccountId == null || String(holding.investmentAccountId) === String(row.investmentAccountId))
+      && finite(holding.currentValue) == null);
+  const plan = done || scopeIncomplete ? { weeksLeft: null, weekly: null } : apartarPorSemana(left, date, today);
   return {
     id: row.id ?? `meta-${index}`,
     name: text(row.name, "Meta sin nombre"),
@@ -151,6 +158,7 @@ function metaDe(row, index, today) {
     progress,
     remaining: left,
     done,
+    scopeIncomplete,
     date,
     weeksLeft: plan.weeksLeft,
     weekly: plan.weekly,
@@ -168,7 +176,8 @@ export function isoToday(now = new Date()) {
 
 function metasDe(state, today) {
   const rows = rowsOf(state?.investments?.goals);
-  const goals = rows.map((row, index) => metaDe(row, index, today));
+  const holdings = rowsOf(state?.investments?.rows);
+  const goals = rows.map((row, index) => metaDe(row, index, today, holdings));
   // Primero las que tienen fecha (la más cercana arriba), luego las cumplidas al final.
   goals.sort((a, b) => {
     if (a.done !== b.done) return a.done ? 1 : -1;
@@ -182,10 +191,13 @@ function metasDe(state, today) {
   return {
     rows: goals,
     count: goals.length,
-    done: goals.filter((g) => g.done).length,
+    done: goals.filter((g) => g.done && !g.scopeIncomplete).length,
     late: goals.filter((g) => g.late).length,
     totalTarget,
     totalMissing,
+    confirmedMissing: goals.reduce((sum, g) => sum + (g.scopeIncomplete ? 0 : g.remaining ?? 0), 0),
+    missingUnknown: goals.filter((g) => g.scopeIncomplete || (!g.done && g.remaining == null)).length,
+    targetUnknown: goals.filter((g) => g.target == null).length,
     // Suma de lo que hay que apartar por semana en las metas con fecha por delante.
     weeklyTotal,
     sinFecha: goals.filter((g) => !g.done && !g.date && (g.remaining ?? 0) > 0).length,

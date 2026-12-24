@@ -39,3 +39,8 @@ node server/verify-auto-update-context-browser.mjs
 node server/verify-mobile-experience-browser.mjs
 node server/verify-anchor-continuity-browser.mjs
 node server/verify-responsive-layout-browser.mjs
+node server/verify-goal-confidence-browser.mjs
+
+node server/verify-auto-update-focused-field-browser.mjs
+node server/verify-proximos-obligaciones-browser.mjs
+node server/verify-simulator-draft-browser.mjs
