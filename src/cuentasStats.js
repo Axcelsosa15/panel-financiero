@@ -3,6 +3,9 @@ import { optionalAmount } from "../server/fieldParsers.js";
 // Cuentas: actividad por cuenta, totales y revisión del formulario de transferencia.
 const isCard = (account) => (account?.kind || "otro") === "tarjeta";
 
+/** Lo que hay hoy. `balance` además trae lo ya anotado con fecha futura. */
+export const balanceHoy = (account) => account?.balanceToday ?? account?.balance;
+
 export function accountActivity(state) {
   const map = new Map();
   for (const block of state?.ledger || []) {
@@ -22,11 +25,11 @@ export function accountTotals(accounts) {
   const rows = accounts || [];
   const liquid = rows.filter((row) => !isCard(row));
   const cards = rows.filter(isCard);
-  const sum = (list, field) => list.reduce((total, row) => total + (Number(row[field]) || 0), 0);
+  const sum = (list, pick) => list.reduce((total, row) => total + Math.round((Number(pick(row)) || 0) * 100), 0) / 100;
   return {
-    liquid: sum(liquid, "balance"),
-    liquidOpening: sum(liquid, "openingBalance"),
-    cards: sum(cards, "balance"),
+    liquid: sum(liquid, balanceHoy),
+    liquidOpening: sum(liquid, (row) => row.openingBalance),
+    cards: sum(cards, balanceHoy),
     cardCount: cards.length,
   };
 }

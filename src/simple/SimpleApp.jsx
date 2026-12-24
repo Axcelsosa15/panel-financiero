@@ -15,6 +15,7 @@ import { DiaPlan, SemanaPlan } from "./SemanaDia.jsx";
 import Organizar from "./Organizar";
 import PagosFijos from "./PagosFijos";
 import PatrimonioEncabezado from "./PatrimonioEncabezado";
+import CierresPatrimonio from "./CierresPatrimonio";
 import Patrones from "./Patrones";
 import Retos from "./Retos";
 import PresupuestoCompleto from "./PresupuestoCompleto";
@@ -30,6 +31,8 @@ import { longDate } from "./simpleModel.js";
 import Avisos from "../Avisos.jsx";
 import Gota from "../Gota.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
+import { Relieve, RelieveAjuste } from "./Relieve.jsx";
+import { guardarRelieve, relieveActivo } from "./relieve.js";
 import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
 import AvisoEleccion from "../sync/AvisoEleccion.jsx";
 import AvisoChoques from "../sync/AvisoChoques.jsx";
@@ -102,6 +105,9 @@ export default function SimpleApp({
   function toggleDensity() {
     setCompact(value => { const next = !value; try { localStorage.setItem("panel-financiero-simple-density", next ? "compact" : "original"); } catch { /* Sin almacenamiento: la preferencia dura solo esta visita. */ } return next; });
   }
+  const [relieve, setRelieve] = useState(relieveActivo);
+  const [relieveDisponible, setRelieveDisponible] = useState(null);
+  const elegirRelieve = (valor) => { guardarRelieve(valor); setRelieve(valor); };
   // Cada apertura es una hoja nueva, también si la anterior aún va saliendo.
   const [sheetKey, setSheetKey] = useState(0);
   function openQuick(direction = "variable") { setSheetDirection(direction); setSheetKey((n) => n + 1); setSheetOpen(true); }
@@ -213,6 +219,7 @@ export default function SimpleApp({
     body = (
       <div className="s-stack">
         {state ? <PatrimonioEncabezado state={state} /> : null}
+        {state ? <CierresPatrimonio state={state} save={save} /> : null}
         <div className="s-legacy">
           {current.full ? (
             <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
@@ -260,6 +267,7 @@ export default function SimpleApp({
 
   return (
     <div className={`simple${layoutV3 ? ` s-v3-layout pf-master-design ${compact ? "s-v3-compact" : "s-v3-original"}` : ""}`} ref={frameRef} onClick={keepInFrame}>
+      {relieve ? <Relieve onDisponible={setRelieveDisponible} /> : null}
       <header className="s-top">
         <div className="s-top-inner">
           <a className="s-logo" href={hrefOf("/hoy")} aria-label="Inicio: Hoy">P.</a>
@@ -349,7 +357,7 @@ export default function SimpleApp({
         {current?.tab?.id==="ajustes"?<MasterPickers simple/>:null}
         {state || onMas ? (
           <div className={`s-view is-${motion.current.dir}`} key={pageKey}>
-            {current?.tab?.id === "ajustes" ? <VidrioAjuste /> : null}
+            {current?.tab?.id === "ajustes" ? <><VidrioAjuste /><RelieveAjuste activo={relieve} disponible={relieveDisponible} onElegir={elegirRelieve} /></> : null}
             {body}
           </div>
         ) : null}

@@ -5,7 +5,7 @@ import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import { api } from "../api";
 import { money, cuenta, fecha } from "../format";
-import { accountActivity, accountTotals, accountAmount, parseAmount, transferProblem, transferMonthForDate, transfersTotal } from "../cuentasStats";
+import { accountActivity, accountTotals, balanceHoy, accountAmount, parseAmount, transferProblem, transferMonthForDate, transfersTotal } from "../cuentasStats";
 import { accountWidgets } from "../accountWidgets.js";
 import { CashWidget, DistributionWidget, ActivityWidget, QualityWidget } from "./AccountWidgets.jsx";
 import AccountActivityDetails from "./AccountActivityDetails.jsx";
@@ -51,6 +51,7 @@ export default function Cuentas({ state, save }) {
     count: accounts.filter((account) => (account.kind || "otro") === value).length,
   })).filter((row) => row.count > 0);
   const without = state.accounts?.withoutAccount ?? 0;
+  const futureCount = state.accounts?.futureCount || 0;
   const activity = useMemo(()=>accountActivity(state),[state]);
   const totals = accountTotals(accounts);
   const widgets = useMemo(()=>accountWidgets(state),[state]);
@@ -111,10 +112,11 @@ export default function Cuentas({ state, save }) {
       <section className="ops-strip ops-strip-compact" aria-label="Totales de cuentas">
         <article className={`ops-cell${!incompleteDistribution && accounts.some(account=>account.kind!=="tarjeta")?" aw-balance-complete":""}`}>
           <div className="ops-label">Saldo sin tarjetas</div>
-          <div className="ops-value">{accounts.some(account=>account.kind!=="tarjeta")?money(state.accounts?.totalLiquid ?? 0):"—"}</div>
+          <div className="ops-value">{accounts.some(account=>account.kind!=="tarjeta")?money(totals.liquid):"—"}</div>
           <div className="ops-meta">
-            Registrado · {cuenta(accounts.length - totals.cardCount, "cuenta", "cuentas")}
+            Hoy · {cuenta(accounts.length - totals.cardCount, "cuenta", "cuentas")}
             {incompleteDistribution ? " · provisional" : accounts.length ? ` · ${change >= 0 ? "+" : "−"}${money(Math.abs(change))} desde inicial` : ""}
+            {futureCount ? <span className="cta-note">Previsto {money(state.accounts?.totalLiquid)} con {cuenta(futureCount, "movimiento anotado", "movimientos anotados")} a futuro</span> : null}
           </div>
         </article>
         {totals.cardCount ? (
@@ -256,12 +258,13 @@ export default function Cuentas({ state, save }) {
                     />
                   </td>
                   <td className="num calc" data-label={account.kind === "tarjeta" ? "Debes" : "Actual"}>
-                    {money(account.balance)}
+                    {money(balanceHoy(account))}
+                    {balanceHoy(account) !== account.balance ? <span className="cta-note">Previsto {money(account.balance)}</span> : null}
                     {account.kind === "tarjeta" ? <span className="cta-note">Lo que debes</span> : null}{account.openingBalance == null || account.openingBalance==="" ? <span className="cta-note">Saldo inicial por confirmar</span> : null}
                   </td>
                   {(() => {
                     if(account.openingBalance==null||account.openingBalance==="")return <td className="muted" data-label="Cambio">Sin confirmar</td>;
-                    const diff = (Number(account.balance) || 0) - (Number(account.openingBalance) || 0);
+                    const diff = (Number(balanceHoy(account)) || 0) - (Number(account.openingBalance) || 0);
                     const good = account.kind === "tarjeta" ? diff <= 0 : diff >= 0;
                     return (
                       <td className={`num ${diff === 0 ? "muted" : good ? "cta-pos" : "cta-neg"}`} data-label="Cambio">
@@ -339,7 +342,7 @@ export default function Cuentas({ state, save }) {
       >
         <select className="edit" disabled={transferLock.busy} aria-label="Cuenta origen" aria-invalid={fieldIssue("origin")||undefined} aria-describedby={accountDescription("origin")} value={fromId} onChange={(event) => {const next=event.target.value;setFromId(next);if(next===toId)setToId("");}} required>
           <option value="">Desde…</option>
-          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {money(account.balance)}</option>)}
+          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {money(balanceHoy(account))}</option>)}
         </select>
         <button
           className="ghost cta-swap"
@@ -351,7 +354,7 @@ export default function Cuentas({ state, save }) {
         >⇄</button>
         <select className="edit" disabled={transferLock.busy} aria-label="Cuenta destino" aria-invalid={fieldIssue("destination")||undefined} aria-describedby={accountDescription("destination")} value={toId} onChange={(event) => setToId(event.target.value)} required>
           <option value="">Hacia…</option>
-          {accounts.filter((account) => String(account.id) !== String(fromId)).map((account) => <option key={account.id} value={account.id}>{account.name} · {money(account.balance)}</option>)}
+          {accounts.filter((account) => String(account.id) !== String(fromId)).map((account) => <option key={account.id} value={account.id}>{account.name} · {money(balanceHoy(account))}</option>)}
         </select>
         <input className="edit" disabled={transferLock.busy} aria-label="Monto a transferir" aria-invalid={fieldIssue("amount")||undefined} aria-describedby={fieldDescription("amount")} placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required />
         <input className="edit" type="date" disabled={transferLock.busy} aria-label="Fecha de transferencia" aria-invalid={fieldIssue("date")||undefined} aria-describedby={fieldDescription("date")} value={date} onChange={(event) => {const next=event.target.value;setDate(next);const match=transferMonthForDate(months,next,monthId);if(match)setMonthId(String(match.id));}} />
@@ -370,7 +373,7 @@ export default function Cuentas({ state, save }) {
         <p className="hint">Una transferencia mueve dinero entre tus cuentas. No cuenta como gasto ni como ingreso.</p>
       )}
       {selectedTransferAccounts.length ? <p id={transferBalanceId} className="hint" aria-label="Saldos registrados de las cuentas seleccionadas">
-        {selectedTransferAccounts.map(({label,account},i)=><span key={label}>{i>0?" · ":""}{label}: {account.name} — {account.kind==="tarjeta"?"deuda registrada":"saldo registrado"} <strong>{money(account.balance,{digits:2})}</strong>{account.openingBalance==null||account.openingBalance===""?" (provisional)":""}</span>)}
+        {selectedTransferAccounts.map(({label,account},i)=><span key={label}>{i>0?" · ":""}{label}: {account.name} — {account.kind==="tarjeta"?"deuda registrada hoy":"saldo registrado hoy"} <strong>{money(balanceHoy(account),{digits:2})}</strong>{account.openingBalance==null||account.openingBalance===""?" (provisional)":""}{balanceHoy(account)!==account.balance?<> · Previsto {money(account.balance,{digits:2})}</>:null}</span>)}
       </p> : null}
 
         </WorkspacePanel>

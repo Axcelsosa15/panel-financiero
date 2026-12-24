@@ -20,6 +20,8 @@ import {
   transferPayoffRisks,
 } from "./ledgerRules.js";
 
+import { earlyPayments, splitEarly } from "./earlyPayments.js";
+
 export { isTransfer, isCardPurchase, isDebtPayoff, ledgerMark } from "./ledgerRules.js";
 
 export const MONTH_ABBR = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -217,6 +219,55 @@ function sumNamed(txns, name, monthId = undefined, week = undefined, opts = {}) 
   return total/100;
 }
 
+/**
+ * Reparte los movimientos del mes entre las líneas del presupuesto. Cada uno
+ * cuenta una sola vez: en la línea con su nombre de su mismo grupo (o de otro
+ * grupo de gasto si ahí no hay), primero la de su semana y si no la del mes.
+ * Lo que ninguna línea cubre sale en budgetUnplanned. Montos en centavos.
+ */
+function assignToBudget(lines, monthTxns, expenseGroups) {
+  const order = ["ingreso", ...expenseGroups];
+  const byName = new Map();
+  for (const line of [...lines].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || a.sortOrder - b.sortOrder || a.id - b.id)) {
+    if (!line.name || !order.includes(line.group)) continue;
+    if (!byName.has(line.name)) byName.set(line.name, []);
+    byName.get(line.name).push(line);
+  }
+  const pools = new Map();
+  const unplanned = new Map();
+  for (const txn of monthTxns) {
+    if (isBlank(txn.amount) || isTransfer(txn) || !order.includes(txn.section)) continue;
+    const amount = centsOf(num(txn.amount));
+    const income = txn.section === "ingreso";
+    const fits = (byName.get(txn.name) || []).filter((line) => (line.group === "ingreso") === income
+      && (isBlank(line.week) || Number(line.week) === Number(txn.week)));
+    if (!fits.length) {
+      if (!income) unplanned.set(txn.name || "", (unplanned.get(txn.name || "") || 0) + amount);
+      continue;
+    }
+    const group = fits.some((line) => line.group === txn.section) ? txn.section : fits[0].group;
+    const inGroup = fits.filter((line) => line.group === group);
+    const weekly = inGroup.filter((line) => !isBlank(line.week));
+    const pool = weekly.length ? weekly : inGroup;
+    const entry = pools.get(pool[0].id) || { pool, amount: 0 };
+    entry.amount += amount;
+    pools.set(pool[0].id, entry);
+  }
+  const spentByLine = new Map();
+  for (const { pool, amount } of pools.values()) {
+    // Líneas repetidas a propósito: se llena el plan de cada una y el resto va a la última.
+    let rest = amount;
+    pool.forEach((line, index) => {
+      const part = index === pool.length - 1 ? rest : Math.min(rest, centsOf(num(line.monthlyAmount)));
+      spentByLine.set(line.id, part);
+      rest -= part;
+    });
+  }
+  const rows = [...unplanned].filter(([, amount]) => amount !== 0).sort((a, b) => b[1] - a[1])
+    .map(([name, amount]) => ({ name, amount: amount / 100 }));
+  return { spentByLine, budgetUnplanned: { total: sumCents(rows, (row) => row.amount), rows } };
+}
+
 function dayDistanceIso(a, b) {
   return Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
 }
@@ -224,6 +275,8 @@ function dayDistanceIso(a, b) {
 /**
  * Assign each ledger payment to at most one same-name bill (exclusive).
  * Same calendar month as the bill due; prefer closest due date, then amount.
+ * A payment made days ahead arrives already split by splitEarly(), and its
+ * `cycle` ("YYYY-MM") says which month it covers instead of its date.
  * Optional liquidIds: only credit payments that hit banco/efectivo (cash-safe).
  */
 export function allocateNamedPayments(bills, txns, opts = {}) {
@@ -251,12 +304,13 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
     .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.id - b.id);
 
   for (const t of candidates) {
-    if (applied.has(t.id)) continue;
+    const paymentKey = t.cycle ? `${t.id}|${t.cycle}` : t.id;
+    if (applied.has(paymentKey)) continue;
     const amount = num(t.amount);
     const eligible = (billsByName.get(t.name) || []).filter((bill) => {
       if (typeof opts.acceptPayment === "function" && !opts.acceptPayment(t, bill)) return false;
       if (bill.week != null && t.week != null && Number(t.week) !== Number(bill.week)) return false;
-      if (String(t.date).slice(0, 7) !== String(bill.date).slice(0, 7)) return false;
+      if ((t.cycle || String(t.date).slice(0, 7)) !== String(bill.date).slice(0, 7)) return false;
       const section = t.section || "";
       if (bill.kind === "deuda") {
         if (section === "deuda") return true;
@@ -282,7 +336,7 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
       return Math.abs(num(a.amount) - amount) - Math.abs(num(b.amount) - amount);
     });
     const best = eligible[0];
-    applied.add(t.id);
+    applied.add(paymentKey);
     paid.set(best.key, (centsOf(num(paid.get(best.key)))+centsOf(amount))/100);
     if(typeof opts.onApplied==="function")opts.onApplied(t,best);
   }
@@ -318,37 +372,43 @@ const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]
  * - pago deuda / transfer in decreases owed
  * - transfer out (cash advance) increases owed
  * Liquid kinds use normal cash math; totalLiquid excludes tarjeta.
+ *
+ * `balance` y `totalLiquid` son lo PREVISTO: incluyen lo ya anotado con fecha
+ * futura (Cheque y el Mapa parten de ahí y lo revierten). `balanceToday` y
+ * `totalLiquidToday` son lo de hoy: eso es lo que se enseña como disponible.
  */
-function buildAccounts(model, txns) {
+export function accountEffect(txn, card) {
+  const amount = centsOf(num(txn.amount));
+  if (isTransfer(txn)) {
+    if (txn.transferLeg === "out") return card ? amount : -amount;
+    if (txn.transferLeg === "in") return card ? -amount : amount;
+    return 0;
+  }
+  if (txn.section === "ingreso") return amount;
+  if (!FLOW_SECTIONS.has(txn.section)) return 0;
+  if (card && (txn.section === "fijo" || txn.section === "variable")) return amount;
+  return -amount; // en una tarjeta, deuda / ahorro es un abono
+}
+
+function buildAccounts(model, txns, todayIso) {
   const accounts = Array.isArray(model.accounts) ? model.accounts : [];
   const txnsByAccount=new Map();
   for(const txn of txns){if(isBlank(txn.amount)||txn.accountId==null)continue;if(!txnsByAccount.has(txn.accountId))txnsByAccount.set(txn.accountId,[]);txnsByAccount.get(txn.accountId).push(txn);}
+  const futureKeys = new Set();
   const rows = [...accounts]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
     .map((account) => {
       const card = isCardAccount(account);
       let balance = centsOf(num(account.openingBalance));
+      let future = 0;
       for (const txn of txnsByAccount.get(account.id)||[]) {
-        const amount = centsOf(num(txn.amount));
-        if (isTransfer(txn)) {
-          if (card) {
-            if (txn.transferLeg === "out") balance += amount;
-            else if (txn.transferLeg === "in") balance -= amount;
-          } else if (txn.transferLeg === "out") balance -= amount;
-          else if (txn.transferLeg === "in") balance += amount;
-          continue;
-        }
-        if (txn.section === "ingreso") {
-          balance += amount;
-          continue;
-        }
-        if (!FLOW_SECTIONS.has(txn.section)) continue;
-        if (card) {
-          if (txn.section === "fijo" || txn.section === "variable") balance += amount;
-          else balance -= amount; // deuda / ahorro on card = pay down
-        } else {
-          balance -= amount;
-        }
+        const effect = accountEffect(txn, card);
+        balance += effect;
+        // Sin fecha no se puede decir que sea futuro: cuenta hoy.
+        if (!txn.date || txn.date <= todayIso) continue;
+        future += effect;
+        // Una transferencia son dos filas y un solo movimiento.
+        if (!card) futureKeys.add(isTransfer(txn) && txn.transferGroupId != null ? `g:${txn.transferGroupId}` : `t:${txn.id}`);
       }
       return {
         id: account.id,
@@ -357,6 +417,7 @@ function buildAccounts(model, txns) {
         openingBalance: account.openingBalance ?? null,
         sortOrder: account.sortOrder,
         balance:balance/100,
+        balanceToday:(balance-future)/100,
       };
     });
   const knownAccountIds = new Set(rows.map(row => row.id));
@@ -365,7 +426,9 @@ function buildAccounts(model, txns) {
   const liquidRows = rows.filter((row) => !isCardAccount(row));
   return {
     rows,
-    totalLiquid: liquidRows.reduce((sum, row) => sum + centsOf(row.balance), 0)/100,
+    totalLiquid: sumCents(liquidRows, (row) => row.balance),
+    totalLiquidToday: sumCents(liquidRows, (row) => row.balanceToday),
+    futureCount: futureKeys.size,
     withoutAccount,
   };
 }
@@ -438,12 +501,16 @@ function buildInvestments(model) {
 
   const totalValue = portfolioValue;
   const totalCost = rows.reduce((sum, row) => sum + centsOf(num(row.costBasis)), 0)/100;
+  // Sin costo (o sin valor de hoy) no se sabe si ganó o perdió: no entra en la ganancia.
   const withBoth = rows.filter((row) => row.currentValue != null && row.costBasis != null);
+  const gainCost = withBoth.reduce((sum, row) => sum + centsOf(num(row.costBasis)), 0)/100;
   return {
     rows,
     totalValue,
     totalCost: withBoth.length ? totalCost : null,
-    totalGain: withBoth.length ? (centsOf(totalValue)-centsOf(totalCost))/100 : null,
+    totalGain: withBoth.length ? withBoth.reduce((sum, row) => sum + centsOf(num(row.currentValue)) - centsOf(num(row.costBasis)), 0)/100 : null,
+    gainCost: withBoth.length ? gainCost : null,
+    withoutGain: rows.length - withBoth.length,
     count: rows.length,
     accounts: { rows: accounts, count: accounts.length },
     goals: { rows: goalRows, count: goalRows.length },
@@ -472,8 +539,10 @@ function buildSavings(model) {
   const totalBalance = withBalance.reduce((sum, row) => sum + centsOf(Number(row.balance)), 0)/100;
   const withApr = withBalance.filter((row) => !isBlank(row.apr));
   const totalAnnualYield = withApr.reduce((sum, row) => sum + num(row.annualYield), 0);
-  const weightedApr = totalBalance && withApr.length
-    ? withApr.reduce((sum, row) => sum + Number(row.balance) * num(row.apr), 0) / totalBalance
+  // Solo promedia las cuentas con tasa: no saber la tasa no es ganar 0%.
+  const balanceWithApr = sumCents(withApr, (row) => row.balance);
+  const weightedApr = balanceWithApr
+    ? withApr.reduce((sum, row) => sum + Number(row.balance) * num(row.apr), 0) / balanceWithApr
     : null;
   let bestYield = null;
   for (const row of withApr) {
@@ -487,6 +556,7 @@ function buildSavings(model) {
     totalBalance,
     totalAnnualYield: withApr.length ? totalAnnualYield : null,
     weightedApr,
+    withoutApr: withBalance.length - withApr.length,
     bestYield,
     count: rows.length,
   };
@@ -536,8 +606,8 @@ function buildPropFirms(model) {
   let pagada = 0;
   let quemada = 0;
   for (const row of rows) {
-    spent += num(row.cost);
-    if (row.status === "pagada") payouts += num(row.payoutAmount);
+    spent += centsOf(num(row.cost));
+    if (row.status === "pagada") payouts += centsOf(num(row.payoutAmount));
     if (row.status === "activa") activa += 1;
     else if (row.status === "aprobada") aprobada += 1;
     else if (row.status === "pagada") pagada += 1;
@@ -545,9 +615,9 @@ function buildPropFirms(model) {
   }
   return {
     rows,
-    spent,
-    payouts,
-    net: payouts - spent,
+    spent: spent / 100,
+    payouts: payouts / 100,
+    net: (payouts - spent) / 100,
     activa,
     aprobada,
     pagada,
@@ -868,6 +938,38 @@ export function compute(model, todayInput) {
   const avalancheRank = ranks(model.debts, (debt) => (isBlank(debt.currentBalance) ? null : num(debt.apr)), true);
   const snowballRank = ranks(model.debts, (debt) => (isBlank(debt.currentBalance) ? null : Number(debt.currentBalance)), false);
 
+  // Pagos hechos días antes del vencimiento del mes que sigue. Solo nombres con
+  // un único vencimiento mensual; con cuotas a medida o atraso anotado, no aplica.
+  const monthKeyById = new Map(months.map((month) => [month.id, `${month.year}-${String(month.month).padStart(2, "0")}`]));
+  const monthlyDues = [
+    ...model.debts.map((debt) => ({
+      name: debt.name, dueDay: debt.dueDay, amount: debt.minPayment,
+      skip: Boolean(debt.plan) || num(debt.overdueMonths) > 0,
+      accepts: (txn) => countsTowardDebtPaid(txn, accountIndex),
+    })),
+    ...model.budgetLines.filter((line) => line.group === "fijo" && !debtNames.has(line.name)).map((line) => ({
+      name: line.name, dueDay: line.dueDay, amount: line.monthlyAmount,
+      skip: Boolean(line.plan) || !isBlank(line.week),
+      accepts: (txn) => txn.section === "fijo" && !isTransfer(txn),
+    })),
+  ];
+  const dueNameCount = new Map();
+  for (const due of monthlyDues) dueNameCount.set(due.name, (dueNameCount.get(due.name) || 0) + 1);
+  const early = earlyPayments(
+    txns,
+    monthlyDues.filter((due) => due.name && !due.skip && Number(due.dueDay) >= 1 && dueNameCount.get(due.name) === 1),
+    (txn) => monthKeyById.get(txn.monthId) ?? null,
+  );
+  const paymentTxns = splitEarly(txns, early);
+  const earlyByName = new Map();
+  for (const item of early) {
+    if (!earlyByName.has(item.name)) earlyByName.set(item.name, new Map());
+    const cycles = earlyByName.get(item.name);
+    cycles.set(item.cycle, (cycles.get(item.cycle) || 0) + centsOf(item.amount));
+  }
+  const paidEarlyFor = (name, date) =>
+    (earlyByName.get(name)?.get(isoDate(date).slice(0, 7)) || 0) / 100;
+
   const debtRows = model.debts.map((debt, index) => {
     const paidAllTxns = debt.name ? sumNamed(named(debt.name), debt.name, undefined, undefined, debtPaidOpts) : 0;
     const paidManual = debt.name
@@ -894,7 +996,9 @@ export function compute(model, todayInput) {
     const cycleMonth = cycle
       ? months.find((month) => month.year === cycle.getFullYear() && month.month === cycle.getMonth() + 1)
       : null;
-    const paidInCycle = debt.name && cycle ? (cycleMonth ? sumNamed(named(debt.name), debt.name, cycleMonth.id, undefined, debtPaidOpts) : 0) : 0;
+    const paidInCycle = debt.name && cycle
+      ? (centsOf(cycleMonth ? sumNamed(named(debt.name), debt.name, cycleMonth.id, undefined, debtPaidOpts) : 0) + centsOf(paidEarlyFor(debt.name, cycle))) / 100
+      : 0;
     const overdueInfo = debt.name
       ? debtOverdue({
           today,
@@ -951,7 +1055,7 @@ export function compute(model, todayInput) {
         kind: "deuda",
       }));
     if (debtBills.length) {
-      const allocated = allocateNamedPayments(debtBills, txns, debtPaidOpts);
+      const allocated = allocateNamedPayments(debtBills, paymentTxns, debtPaidOpts);
       for (const debt of debtRows) {
         if (!debt.name || !debt.nextDue) continue;
         const paidExclusive = num(allocated.get(`debt:${debt.id}`));
@@ -980,11 +1084,9 @@ export function compute(model, todayInput) {
   const overdueMonthsMax = overdueRows.reduce((worst, debt) => Math.max(worst, num(debt.monthsOverdue)), 0);
 
   const activeId = active?.id;
-  function spentOf(name, week = undefined) {
-    if (!name || !activeId) return 0;
-    return sumNamed(named(name), name, activeId, week);
-  }
+
   const expenseBudgetGroups = ["fijo", "variable", "ahorro", "deuda"];
+  const { spentByLine, budgetUnplanned } = assignToBudget(model.budgetLines, txnsByMonth.get(activeId) || [], expenseBudgetGroups);
   const budgetGroups = ["ingreso", ...expenseBudgetGroups];
   const budget = {};
   for (const group of budgetGroups) {
@@ -993,7 +1095,7 @@ export function compute(model, todayInput) {
       .sort((a, b) => (a.week ?? 0) - (b.week ?? 0) || a.sortOrder - b.sortOrder || a.id - b.id)
       .map((line) => {
         const week = line.week == null || line.week === "" ? null : Number(line.week);
-        const spent = spentOf(line.name, week);
+        const spent = (spentByLine.get(line.id) || 0) / 100;
         const due = group === "fijo" ? nextDue(today, line.dueDay) : null;
         const amount = line.monthlyAmount;
         return {
@@ -1005,6 +1107,7 @@ export function compute(model, todayInput) {
           status: group === "ingreso" ? incomeStatus(amount, spent) : budgetStatus(amount, spent),
           nextDue: due ? isoDate(due) : null,
           daysUntil: due ? daysBetween(today, due) : null,
+          ...(group === "fijo" ? { paidEarly: paidEarlyFor(line.name, today) } : {}),
         };
       });
     const amount = lines.reduce((sum,line)=>sum+centsOf(num(line.monthlyAmount)),0)/100;
@@ -1012,7 +1115,8 @@ export function compute(model, todayInput) {
     budget[group] = { lines, amount, spent, difference:(centsOf(amount)-centsOf(spent))/100 };
   }
   const budgetTotal = sumCents(expenseBudgetGroups, (group) => budget[group].amount);
-  const budgetSpent = sumCents(expenseBudgetGroups, (group) => budget[group].spent);
+  // Todo lo gastado en el mes, tenga línea o no: la misma cifra que Hoy.
+  const budgetSpent = sumCents(expenseBudgetGroups, (group) => activeTotals[group]);
   const budgetLeft = (centsOf(budgetTotal) - centsOf(budgetSpent)) / 100;
   const budgetIncome = budget.ingreso.amount;
   const budgetIncomeActual = budget.ingreso.spent;
@@ -1069,8 +1173,8 @@ export function compute(model, todayInput) {
       if (!debtNames.has(line.name)) schedule(line,"fijo",1000+i,line.monthlyAmount);
     });
     const credits = new Map([
-      ...allocateNamedPayments(bills.filter(b => b.kind === "deuda"), txns, debtPaidOpts),
-      ...allocateNamedPayments(bills.filter(b => b.kind === "fijo"), txns),
+      ...allocateNamedPayments(bills.filter(b => b.kind === "deuda"), paymentTxns, debtPaidOpts),
+      ...allocateNamedPayments(bills.filter(b => b.kind === "fijo"), paymentTxns),
     ]);
     const upcomingRaw = bills.flatMap(({ parts, week, kind, ...bill }) => {
       const paid = num(credits.get(bill.key));
@@ -1297,7 +1401,7 @@ export function compute(model, todayInput) {
     return { ...totalsByMonth.get(month.id), month, weeks, transactions: rows };
   });
 
-  const accountsBlock=buildAccounts(model,txns);
+  const accountsBlock=buildAccounts(model,txns,isoDate(today));
   const investmentsBlock=buildInvestments(model);
   const savingsBlock=buildSavings(model);
   const propBlock=buildPropFirms(model);
@@ -1374,6 +1478,8 @@ export function compute(model, todayInput) {
     budget,
     budgetTotal,
     budgetSpent,
+    budgetUnplanned,
+    earlyPayments: early,
     budgetIncome,
     budgetIncomeActual,
     budgetWeeks,
@@ -1454,9 +1560,10 @@ export function compute(model, todayInput) {
     equity: buildEquity(investmentsBlock,savingsBlock,activeTotals.ahorro),
     balance: (() => {
       const debtTotal = debtRows.reduce((sum, row) => sum + centsOf(num(row.currentBalance)), 0)/100;
-      const liquid=accountsBlock.totalLiquid,invest=investmentsBlock.totalValue,save=savingsBlock.totalBalance;
-      return {liquid,investments:invest,savings:save,debts:debtTotal,
+      const liquid=accountsBlock.totalLiquid,liquidToday=accountsBlock.totalLiquidToday,invest=investmentsBlock.totalValue,save=savingsBlock.totalBalance;
+      return {liquid,liquidToday,investments:invest,savings:save,debts:debtTotal,
         propNet:propBlock.net,netWorth:(centsOf(liquid)+centsOf(invest)+centsOf(save)-centsOf(debtTotal))/100,
+        netWorthToday:(centsOf(liquidToday)+centsOf(invest)+centsOf(save)-centsOf(debtTotal))/100,
         withoutAccount:accountsBlock.withoutAccount};
     })(),
   };

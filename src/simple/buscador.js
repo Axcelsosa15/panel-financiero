@@ -10,6 +10,7 @@
  *
  * Solo lee: no escribe nada ni toca cálculos de dinero.
  */
+import { balanceHoy } from "../cuentasStats.js";
 import { FLUJOS, LIENZOS } from "../lienzos.js";
 
 /**
@@ -312,7 +313,7 @@ export function buildDataIndex(state) {
       recordId: account.id,
       label: account.name,
       where: ACCOUNT_KIND[account.kind] || "Cuenta",
-      amount: account.balance,
+      amount: balanceHoy(account),
       extra: ["cuenta", account.kind, ACCOUNT_KIND[account.kind]],
       path: `/patrimonio#cuenta-${account.id}`,
       classic: `/cuentas#cuenta-${account.id}`,

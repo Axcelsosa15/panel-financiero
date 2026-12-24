@@ -117,9 +117,10 @@ export default function Equity({ state, save }) {
           <div className="ops-meta">
             {equity.gain == null
               ? "Anota cuánto pagaste para verla"
-              : inv.totalCost > 0
-                ? `${equity.gain >= 0 ? "+" : ""}${formatPct(equity.gain / inv.totalCost)} frente a lo que pagaste`
+              : inv.gainCost > 0
+                ? `${equity.gain >= 0 ? "+" : ""}${formatPct(equity.gain / inv.gainCost)} frente a lo que pagaste`
                 : "Frente a lo que pagaste"}
+            {equity.gain != null && inv.withoutGain > 0 ? ` · sin contar ${cuenta(inv.withoutGain, "posición", "posiciones")} sin costo o sin valor` : null}
           </div>
         </article>
         <article className="ops-cell">
@@ -249,7 +250,7 @@ export default function Equity({ state, save }) {
               <tr className="table-total">
                 <td data-label=""><strong>Total</strong></td>
                 <td className="num" data-label="Balance">{money(savings.totalBalance)}</td>
-                <td className="num" data-label="APR">{savings.weightedApr == null ? "—" : pct(savings.weightedApr, 1)}</td>
+                <td className="num" data-label="APR">{savings.weightedApr == null ? "—" : pct(savings.weightedApr, 1)}{savings.weightedApr != null && savings.withoutApr ? <div className="muted">Sin contar {cuenta(savings.withoutApr, "ahorro", "ahorros")} sin tasa</div> : null}</td>
                 <td className="num" data-label="Yield">{savings.totalAnnualYield == null ? "—" : money(savings.totalAnnualYield)}</td>
                 <td data-label=""></td>
                 <td data-label=""></td>

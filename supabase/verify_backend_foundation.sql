@@ -27,6 +27,7 @@ declare
   total numeric;
   edits integer;
   i integer;
+  n integer;
 begin
   if has_function_privilege('anon','public.panel_commit(uuid,bigint,jsonb,text)','EXECUTE')
     or has_function_privilege('anon','public.panel_restore_revision(uuid,bigint,bigint,text)','EXECUTE')
@@ -106,10 +107,34 @@ begin
     raise exception 'Cross-user restore';
   exception when insufficient_privilege then null;
   end;
+  -- Direct table writes with someone else's id (B16): RLS hides Alice's row
+  -- from Bob's update and rejects an insert in her name.
+  update public.panel_state set model=jsonb_set(model,'{settings,monthChoice}','"bob"'), rev=rev+1
+    where user_id=alice;
+  get diagnostics n=row_count;
+  if n<>0 then raise exception 'Cross-user direct update'; end if;
+  begin
+    insert into public.panel_state(user_id,model,rev) values (alice,fixture,1);
+    raise exception 'Cross-user direct insert';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.panel_revisions(owner_id,revision,model) values (alice,99,fixture);
+    raise exception 'Cross-user direct snapshot insert';
+  exception when insufficient_privilege then null;
+  end;
   response := public.panel_commit(bob,0,fixture,'test');
   if response->>'applied' <> 'true' then raise exception 'Independent owner create failed'; end if;
+  -- Bob can't move his own row onto Alice's id either (the owner trigger or RLS stops it).
+  begin
+    update public.panel_state set user_id=alice, rev=rev+1 where user_id=bob;
+    raise exception 'Cross-user direct reassignment';
+  exception when insufficient_privilege or check_violation then null;
+  end;
   perform set_config('request.jwt.claim.sub',alice::text,true);
   if (select count(*) from public.panel_transactions) <> 7 then raise exception 'Owner isolation failed'; end if;
+  if not exists (select 1 from public.panel_state s where s.user_id=alice and s.model=fixture and s.rev=4)
+    then raise exception 'Cross-user direct write changed the owner state'; end if;
 
   -- History retention limits after many writes; neither owner affects the other.
   for i in 4..207 loop

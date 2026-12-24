@@ -15,6 +15,8 @@
 | 20261220033000 | ritmo_snapshot_push | se aplica al unir el PR que la agrega (tablas de ritmo/push, aditiva) |
 | 20261222050000 | panel_data_issues_content_checks | se aplica al unir el PR que la agrega (solo cambia una vista de avisos; no toca datos) |
 | 20261223030000 | panel_errors | se aplica al unir el PR que la agrega (tabla nueva para fallos de la app, aditiva) |
+| 20261224180000 | panel_reject_invalid_txns | se aplica al unir el PR que la agrega (rechaza montos y fechas inválidos nuevos; no toca datos) |
+| 20261224190000 | ritmo_permisos_sin_sesion | se aplica al unir el PR que la agrega (quita permisos de tabla sin sesión en las tablas de ritmo; no toca datos ni la función del widget) |
 
 Para un proyecto nuevo, aplicar las migraciones en orden usando la herramienta oficial de migraciones de Supabase; no usar solo `schema.sql`, que conserva el bootstrap anterior para compatibilidad.
 

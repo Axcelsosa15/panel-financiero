@@ -25,15 +25,19 @@ export function patrimonialSummary(state = {}){
  const hasSavings=savings.some(a=>known(a.balance));
  const hasDebt=debts.some(a=>known(a.currentBalance));
  const hasAssets=hasLiquid||hasInvestments||hasSavings;
+ // Lo de hoy; lo anotado con fecha futura va aparte como «previsto».
+ const liquidToday=balance.liquidToday??balance.liquid,netToday=balance.netWorthToday??balance.netWorth;
+ const futureCount=state.accounts?.futureCount||0;
  const parts=[
-  ["Cuentas sin tarjeta",hasLiquid?balance.liquid:null,"var(--pat-theme-positive,#5c9270)"],
+  ["Cuentas sin tarjeta",hasLiquid?liquidToday:null,"var(--pat-theme-positive,#5c9270)"],
   ["Inversiones",hasInvestments?balance.investments:null,"var(--pat-theme-accent,#91adb5)"],
   ["Ahorro registrado",hasSavings?balance.savings:null,"var(--pat-theme-savings,#c4a879)"],
  ];
- return {accounts,debts,cashRows,missing,unassigned,warnings,net:hasAssets||hasDebt?balance.netWorth:null,
+ return {accounts,debts,cashRows,missing,unassigned,warnings,net:hasAssets||hasDebt?netToday:null,
   investments:hasInvestments?balance.investments:null,savings:hasSavings?balance.savings:null,
-  assets:hasAssets?Number(balance.liquid||0)+Number(balance.investments||0)+Number(balance.savings||0):null,
-  debt:hasDebt?balance.debts:null,liquid:hasLiquid?balance.liquid:null,parts};
+  assets:hasAssets?Number(liquidToday||0)+Number(balance.investments||0)+Number(balance.savings||0):null,
+  debt:hasDebt?balance.debts:null,liquid:hasLiquid?liquidToday:null,
+  liquidExpected:hasLiquid&&futureCount?balance.liquid:null,futureCount,parts};
 }
 export function patrimonialHistory(state,period){
  // Include both recorded historical and plan months, ordered by calendar date.

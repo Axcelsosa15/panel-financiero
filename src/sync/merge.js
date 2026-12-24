@@ -1,5 +1,6 @@
 import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
 import {remapReconciliationReviews} from "../../server/reconciliationReviews.js";
+import { sinPatrimonioMensual, unirPatrimonioMensual } from "../patrimonioMensual.js";
 /**
  * Unión de tres vías del hogar: la base (lo último que ambos lados vieron en la
  * nube), lo de este aparato y lo de la nube.
@@ -144,6 +145,12 @@ function mergeIdList(base, local, remote, ctx = null) {
  * @param {object[]} [choques] recibe los valores de la nube que se descartaron
  */
 export function mergeModels(base, local, remote, choques = null) {
+  const [b, l, r] = [base, local, remote].map(sinPatrimonioMensual);
+  const unido = unirHogares(b, l, r, choques);
+  return unirPatrimonioMensual(base, local, remote, unido, { nubeCambio: !sameValue(b, r), aquiCambio: !sameValue(b, l) });
+}
+
+function unirHogares(base, local, remote, choques) {
   const common = isPlainObject(base) ? base : {};
   // Un id nuevo puede coincidir entre aparatos sin conexión. Renombrar la
   // fila remota ANTES de unir listas conserva también sus relaciones.

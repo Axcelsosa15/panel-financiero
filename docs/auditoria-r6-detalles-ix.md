@@ -18,3 +18,6 @@
 - Todos los datos de prueba son sintéticos. Móviles emulados en Chromium, no una certificación física Safari/iOS.
 
 Cualquier integración sobre una rama que haya evolucionado requiere repetir las pruebas y conservar los cambios concurrentes.
+
+## Integración con main
+La integración preserva también los cambios posteriores de main (cierres mensuales de patrimonio, patrimonio de hoy/proyectado, detalle por categoría, pagos anticipados, validación de nube y nuevas migraciones del repositorio). Se resolvieron conflictos de cálculo, presentación y sincronización conservando ambos contratos. Las asignaciones de pendientes verifican el posible doble conteo antes de cambiar la categoría; un hogar que solo tiene histórico patrimonial válido no se trata como vacío.

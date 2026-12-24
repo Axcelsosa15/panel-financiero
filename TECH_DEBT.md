@@ -13,7 +13,6 @@ Confianza: **[Seguro]** comprobado · **[Probable]** leído en el código · **[
 |---|---|---|---|---|
 | TD1 | **Unir a `main` aplica migraciones en el Supabase real** (M16). Desde #225 el check `migration-guard` falla en todo PR con migración hasta que tenga la etiqueta `migracion-aprobada` (otra más si borra datos), pero el check todavía no es obligatorio (TD2). No hay base de prueba entre el PR y los datos reales. [Seguro] | Alto mientras `main` no exija el check. | S | Que `main` exija `migration-guard` (TD2). Opcional: Supabase Branching para probar cada migración en una base aparte. |
 | TD2 | **`verify`, `backend` y `migration-guard` no son obligatorios** (M20). `main` no está protegido; GitHub deja unir con el CI corriendo o en rojo (pasó en #152). Desde #206 el `verify` de `main` frena Pages, pero el código ya está en `main`. [Seguro] | Alto: código sin probar o una migración sin aprobar llega a `main`. | S | Proteger `main` exigiendo los tres checks, sin excepción para administradores. Solo lo puede hacer el dueño del repo, en Settings › Branches; la API no está disponible para los agentes. |
-| TD4 | **La nube marca montos y fechas raros, pero no los rechaza** (M9). Desde #217 la vista `panel_data_issues` avisa de montos inválidos, fechas imposibles, secciones desconocidas y semanas fuera de rango; `validate_model` sigue aceptándolos al guardar. [Seguro] | Medio: el aviso existe, pero un cliente viejo todavía puede subir datos rotos. | M | Cuando los avisos lleven un tiempo en 0, pasar esas reglas a `validate_model` para rechazar. Migración nueva, aplicada con el sí de Axcel. |
 | TD6 | **Registro de cuentas abierto en Supabase** (A13). [Seguro] | Medio: abuso de cuota; no expone datos (RLS). | S | Authentication › User Signups: apagar. Pendiente de Axcel desde el 21 dic. |
 
 ## Prioridad media
@@ -31,8 +30,6 @@ Confianza: **[Seguro]** comprobado · **[Probable]** leído en el código · **[
 
 | # | Deuda | Impacto | Esfuerzo | Arreglo sugerido |
 |---|---|---|---|---|
-| TD15 | Pruebas de RLS incompletas (B16): falta escritura directa cruzada y 2 pruebas SQL fuera del CI. [Seguro] | Bajo: las reglas están bien. | S | Agregar el caso a `verify_backend_foundation.sql` y las dos pruebas al workflow `backend`. |
-| TD18 | Pendientes: selector vacío sin enlace para crear categoría (B3). [Probable] | Bajo. | S | Enlace «Crear categoría» como en Gasto rápido. |
 | TD20 | Sumas con decimales flotantes (B9): presupuesto y deudas ya suman en centavos; falta el simulador de pagos y sumas sueltas de pantalla (Día, Semana), que se redondean al mostrarse. [Seguro] | Bajo. | S | Sumar en centavos enteros. |
 | TD21 | Categorías ligadas por nombre (B7). [Seguro] | Bajo. | M | Ligar por id con migración del modelo. |
 | TD22 | Rutas que no dicen lo que abren (B6). [Seguro] | Bajo. | S | Alias con nombre sin quitar las viejas. |

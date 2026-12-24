@@ -377,6 +377,21 @@ await check("sin cambios, cada minuto solo se pregunta la versión", async () =>
   assert.deepEqual(pedidos, ["rev", "rev"]);
 });
 
+await check("abrir en un mes nuevo sube una vez, y el cierre del mes no hace elegir entre dos hogares", async () => {
+  await entrar(base);
+  await clientApi.abrir();
+  pedidos = [];
+  await cloud.syncNow();
+  await clientApi.abrir();
+  await cloud.syncNow();
+  assert.deepEqual(pedidos, ["rev", "subir", "rev"]);
+  // Este aparato entra por primera vez y solo se distingue de la nube en eso.
+  fila = { ...fila, model: clone(base) };
+  store.delete(`${STORAGE_KEY}.sync`);
+  await cloud.start();
+  assert.equal(cloud.getStatus().state, "ok", cloud.getStatus().message);
+});
+
 await check("lo anotado aquí se sube sin bajar el hogar", async () => {
   await entrar(base);
   await clientApi.patchTxn(1, { amount: 11 });

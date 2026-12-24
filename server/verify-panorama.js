@@ -111,7 +111,8 @@ check("missing plan with spending needs attention",budgetPace({budgetSpent:20}).
 check("empty habit is neutral",habitSignal({}).level,"neutral");
 check("unknown signal tone is not green",signalTone("neutral"),"");
 check("empty flow does not imply surplus",panoramaKpis({}).find(k=>k.id==="flow").level,"neutral");
-check("plan left positive-ish", plan.left > 0, true);
+// Límite 200; gastado 180 en Comida + 80 de deuda sin línea: igual que Hoy, −60.
+check("plan left cuenta el gasto sin línea", plan.left, -60);
 
 const payday = paydayPressure(state);
 check("payday id", payday.id, "payday");

@@ -81,4 +81,54 @@ begin
   end if;
 end $$;
 
+-- Sin sesión no hay ningún permiso de tabla (ni TRUNCATE, que RLS no
+-- frena), y el registro anti-spam no da permisos a ningún cliente. La
+-- función del widget es lo único abierto a anon.
+reset role;
+
+do $$
+declare
+  r record;
+begin
+  for r in
+    select t.tabla, p.priv
+    from unnest(array['ritmo_snapshot','push_subscriptions','ritmo_tokens','notificaciones_enviadas']) as t(tabla)
+    cross join unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) as p(priv)
+  loop
+    if has_table_privilege('anon', 'public.' || r.tabla, r.priv) then
+      raise exception 'anon no debe tener % en %', r.priv, r.tabla;
+    end if;
+    if r.tabla = 'notificaciones_enviadas' and has_table_privilege('authenticated', 'public.' || r.tabla, r.priv) then
+      raise exception 'authenticated no debe tener % en notificaciones_enviadas', r.priv;
+    end if;
+  end loop;
+  if has_table_privilege('authenticated', 'public.ritmo_tokens', 'TRUNCATE')
+     or has_table_privilege('authenticated', 'public.ritmo_snapshot', 'TRUNCATE')
+     or has_table_privilege('authenticated', 'public.push_subscriptions', 'TRUNCATE') then
+    raise exception 'authenticated no debe poder vaciar tablas de ritmo';
+  end if;
+  if not has_function_privilege('anon', 'public.ritmo_snapshot_con_token(text)', 'EXECUTE') then
+    raise exception 'el widget sin sesión debe poder llamar ritmo_snapshot_con_token';
+  end if;
+end $$;
+
+-- Y anon tampoco lee filas directo aunque pruebe la API de tablas.
+set local role anon;
+
+do $$
+begin
+  begin
+    perform 1 from public.ritmo_tokens;
+    raise exception 'anon no debe poder leer ritmo_tokens';
+  exception when insufficient_privilege then
+    null; -- esperado
+  end;
+  begin
+    perform 1 from public.ritmo_snapshot;
+    raise exception 'anon no debe poder leer ritmo_snapshot';
+  exception when insufficient_privilege then
+    null; -- esperado
+  end;
+end $$;
+
 rollback;

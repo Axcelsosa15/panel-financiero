@@ -65,7 +65,7 @@ export function financialStages(state, cash = null) {
   const dueIncomplete = Array.isArray(upcomingRows) && upcomingRows.some(row =>
     row && row.days != null && row.days <= 7 && row.status !== "Pagado ✓" && value(row.amount) == null);
   const dueKnown = due7 != null && !dueIncomplete;
-  const net = value(state.balance?.netWorth);
+  const net = value(state.balance?.netWorthToday ?? state.balance?.netWorth);
   const invested = value(state.investments?.totalValue);
   const stageDefinitions = [
     {
