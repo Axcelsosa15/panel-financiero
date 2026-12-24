@@ -215,13 +215,14 @@ export function urgenciaProximo(days) {
 
 /**
  * La categoría de topes más cerca de su límite (o pasada), para destacarla
- * en vez de listar todo igual. Con menos de dos categorías no hay nada que
+ * en vez de listar todo igual. Un gasto fijo solo se destaca si se pasó:
+ * completo es lo esperado. Con menos de dos categorías no hay nada que
  * destacar: devuelve null.
  */
 export function topeDestacado(list, periodo) {
   const rows = (Array.isArray(list) ? list : []).filter((row) => row?.[periodo]);
   if (rows.length < 2) return null;
-  const mejor = [...rows].sort((a, b) => {
+  const mejor = rows.filter((row) => row.seccion !== "fijo" || row[periodo].over).sort((a, b) => {
     const ma = a[periodo];
     const mb = b[periodo];
     if (Boolean(ma.over) !== Boolean(mb.over)) return ma.over ? -1 : 1;

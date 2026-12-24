@@ -156,7 +156,7 @@ export function categoryBars(state) {
   return bars.sort((a, b) => (b.limit > 0) - (a.limit > 0) || b.pct - a.pct);
 }
 
-/** Pagos de deudas que vienen (los que ya calcula Próximos), para mostrarlos en Futuro. */
+/** Pagos que vienen, de deudas y de gastos fijos (los que ya calcula Próximos), para mostrarlos en Futuro. */
 export function upcomingBills(state, days = 45) {
   return (state?.upcoming?.rows || [])
     .filter((row) => row.days != null && row.days <= days && num(row.remaining) > 0)

@@ -1253,7 +1253,9 @@
   .s-mes-tr { min-width: 0; grid-template-columns: 1fr 1fr; border: 1px solid var(--s-line); }
   .s-mes-tr.s-th { display: none; }
   .s-mes-tr > :first-child { grid-column: 1 / -1; font-weight: 800; }
-  .s-mes-tr > :not(:first-child) { display: flex; justify-content: space-between; gap: 8px; text-align: left; }
+  /* Nombre arriba y monto abajo: lado a lado no cabían en media tarjeta y se
+     partían los dos («Sobrant/e», «$1,688.9/5»). */
+  .s-mes-tr > :not(:first-child) { display: grid; gap: 0; text-align: left; }
   .s-mes-tr > [data-label]::before { content: attr(data-label); color: var(--s-muted); font-weight: 600; }
   .s-mes-tr.is-total { border: 2px solid var(--s-line-strong); border-radius: 10px; }
 }
@@ -1679,7 +1681,8 @@
 }
 
 /* ---------- Metas › Resumen de metas (18 dic) ---------- */
-.s-rm-missing { margin: 8px 0 0; padding-left: 18px; color: var(--s-muted); display: grid; gap: 2px; }
+.s-rm-missing-title { margin: 10px 0 0; font-weight: 700; }
+.s-rm-missing { margin: 4px 0 0; padding-left: 18px; color: var(--s-muted); display: grid; gap: 2px; }
 .s-rm-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; }
 .s-rm-main { font-weight: 700; }
 .s-resumen-metas .s-list-main .s-bar { margin-top: 6px; }
@@ -1860,8 +1863,14 @@
 .simple .day-clock.is-simple .day-clock-left { font-size: 0.8rem; font-weight: 500; }
 .simple .s-quick-btn { flex: 0 0 auto; white-space: nowrap; }
 .simple .s-logo { flex: 0 0 auto; }
-@media (min-width: 1001px) and (max-width: 1240px) {
-  .simple .s-flows-top a { padding: 8px 13px; }
+/* La cabecera mide 1080px como mucho: con 18px a los lados, «Herramientas» y
+   «Más» quedaban cortadas en cualquier computadora. */
+@media (min-width: 1001px) {
+  .simple .s-flows-top { gap: 2px; }
+  .simple .s-flows-top a { padding: 8px 10px; font-size: 0.95rem; }
+}
+@media (min-width: 1001px) and (max-width: 1080px) {
+  .simple .s-flows-top a { padding: 8px 6px; font-size: 0.92rem; }
 }
 
 /* «← Volver a…»: enlace discreto en vez de píldora; sigue en el mismo lugar. */
@@ -2005,15 +2014,12 @@
 /* Buscador + cabecera de escritorio (cambio B junto con jerarquía visual):
    la lupa ocupa sitio en la misma fila que los flujos, el reloj y «+ Gasto
    rápido», y desde la jerarquía visual nada de eso se encoge. Se recorta un
-   poco el aire para que quepa a 1440 px, y si una pantalla más angosta no
-   alcanza, la barra de flujos se desplaza en vez de salirse de la página. */
+   poco el aire (el relleno va arriba, junto al reloj) para que quepa, y si
+   una pantalla más angosta no alcanza, la barra de flujos se desplaza en vez de salirse de la página. */
 @media (min-width: 761px) {
   .simple .s-top-inner { gap: 12px; }
   .simple .s-search-btn { width: 44px; height: 44px; flex: 0 0 auto; }
   .simple .s-flows-top { min-width: 0; overflow-x: auto; scrollbar-width: none; }
-}
-@media (min-width: 1241px) {
-  .simple .s-flows-top a { padding: 8px 16px; }
 }
 /* ---------- Hoy · Mi día: widgets que se quitan y se ponen ---------- */
 .s-widgets { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
@@ -2336,6 +2342,8 @@
 .simple .s-patrimonio-head .s-stat small .s-link {white-space:normal;}
 @media(max-width:760px) {
   .simple .s-patrimonio-head .s-stats {grid-template-columns:repeat(2,minmax(0,1fr));}
+  /* A media pantalla, 1.6rem partía «$15,040.55» en dos líneas. */
+  .simple .s-patrimonio-head .s-stat:is(.is-efectivo,.is-deudas) strong {font-size:1.2rem;}
   .simple .s-grid-2 {grid-template-columns:minmax(0,1fr);}
   .simple .s-mes-legend li {min-width:0;overflow-wrap:anywhere;}
 }

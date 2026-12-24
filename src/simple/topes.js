@@ -176,12 +176,15 @@ export function topesConCambios(actuales, cambios) {
 
 /**
  * Nivel de una barra de categoría, igual que los topes de Hoy: pasado si se
- * pasó del límite, apretado desde el 80% usado y bien por debajo. Sin
- * límite no hay nivel (null): la barra no promete nada.
+ * pasó del límite, apretado desde el 80% usado y bien por debajo. Un gasto
+ * fijo solo avisa si se pasó: pagar la renta completa es lo esperado, no
+ * estar «cerca del límite». Sin límite no hay nivel (null): la barra no
+ * promete nada.
  */
 export function nivelBarra(bar) {
   if (!bar || !(num(bar.limit) > 0)) return null;
   if (bar.over) return "pasado";
+  if (bar.group === "fijo") return "bien";
   return num(bar.pct) >= 80 ? "apretado" : "bien";
 }
 

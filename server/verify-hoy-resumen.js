@@ -190,7 +190,11 @@ check("tope destacado y color de categoría estable", () => {
     { seccion: "fijo", categoria: "Vivienda", mes: { pct: 100, over: false } },
     { seccion: "variable", categoria: "Transporte", mes: { pct: 6, over: false } },
   ];
-  assert.equal(topeDestacado(list, "mes"), "fijo:Vivienda");
+  assert.equal(topeDestacado(list, "mes"), "variable:Alimentos", "un fijo completo es lo esperado: no se destaca");
+  const fijoPasado = list.map((row) => (row.seccion === "fijo" ? { ...row, mes: { pct: 100, over: true } } : row));
+  assert.equal(topeDestacado(fijoPasado, "mes"), "fijo:Vivienda", "un fijo que se pasó sí se destaca");
+  const variableLlena = [...list, { seccion: "variable", categoria: "Ropa", mes: { pct: 100, over: false } }];
+  assert.equal(topeDestacado(variableLlena, "mes"), "variable:Ropa");
   const conPasado = [...list, { seccion: "variable", categoria: "Ocio", mes: { pct: 100, over: true } }];
   assert.equal(topeDestacado(conPasado, "mes"), "variable:Ocio", "el pasado gana al que está justo");
   assert.equal(topeDestacado(list.slice(0, 1), "mes"), null);

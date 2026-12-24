@@ -312,7 +312,7 @@ function Proximos({ state, save }) {
       {bills.length ? (
         <section className="s-card s-soft" aria-labelledby="s-bills-title">
           <header className="s-card-head">
-            <h2 id="s-bills-title">Pagos de deudas que vienen</h2>
+            <h2 id="s-bills-title">Pagos que vienen</h2>
             <span className="s-muted">Próximos 45 días</span>
           </header>
           <ul className="s-list">

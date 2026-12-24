@@ -58,9 +58,12 @@ export default function ResumenMetas({ state, save }) {
               </div>
             ) : null}
             {etapa.missing.length ? (
-              <ul className="s-rm-missing" aria-label="Lo que falta en esta etapa">
-                {etapa.missing.map((label) => <li key={label}>{label}</li>)}
-              </ul>
+              <>
+                <p className="s-rm-missing-title" id="s-rm-missing">Te falta cumplir:</p>
+                <ul className="s-rm-missing" aria-labelledby="s-rm-missing">
+                  {etapa.missing.map((label) => <li key={label}>{label}</li>)}
+                </ul>
+              </>
             ) : null}
           </>
         ) : (
