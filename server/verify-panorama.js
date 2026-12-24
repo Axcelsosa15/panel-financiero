@@ -162,6 +162,13 @@ check("kpi count", kpis.length, 4);
 check("kpi ids", kpis.map((k) => k.id), ["flow", "plan", "libre", "buffer"]);
 check("libre shows freeLabel", typeof kpis.find((k) => k.id === "libre").value === "string", true);
 
+// Pasado del plan: rojo. Con dinero todavía, adelantado al ritmo: sin rojo y con el porqué.
+check("kpi plan pasado en rojo", [plan.level, kpis.find((k) => k.id === "plan").level], ["warn", "warn"]);
+const conRitmo = (budgetSpent) => panoramaKpis({ ...state, budgetTotal: 2000, budgetSpent }).find((k) => k.id === "plan");
+check("kpi plan adelantado no es rojo", conRitmo(1800).level, "caution");
+check("kpi plan adelantado dice por qué", /^Queda, pero vas rápido: 90% gastado, \d+% del mes$/.test(conRitmo(1800).meta), true);
+check("kpi plan en ritmo no avisa", [conRitmo(200).level, conRitmo(200).meta], ["ok", "Queda en plan"]);
+
 const signals = panoramaSignals(state);
 check("signals sparse", signals.length <= 4, true);
 check("signals have status", signals.every((s) => s.status && s.href), true);

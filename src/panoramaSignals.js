@@ -309,6 +309,9 @@ export function panoramaKpis(state) {
   const buffer = bufferHealth(state);
   const provisional=simulationDataQuality(state).provisional;
   const moved = [dash.income, dash.expenses, dash.savings].some(n=>num(n)!==0);
+  // Si todavía queda dinero, ir adelantado al ritmo no sale en rojo y se
+  // dice por qué; el rojo queda para cuando ya te pasaste.
+  const planRapido = plan.left >= 0 && plan.spendShare > 0 && (plan.level === "warn" || plan.level === "caution");
 
   return [
     {
@@ -322,8 +325,10 @@ export function panoramaKpis(state) {
       id: "plan",
       label: "Vs plan",
       value: plan.value,
-      meta: plan.meta,
-      level: plan.level,
+      meta: planRapido
+        ? `Queda, pero vas rápido: ${pct(plan.spendShare, 0)} gastado, ${pct(plan.timeShare, 0)} del mes`
+        : plan.meta,
+      level: planRapido ? "caution" : plan.level,
     },
     {
       id: "libre",

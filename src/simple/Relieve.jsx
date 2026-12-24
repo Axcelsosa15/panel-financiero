@@ -7,7 +7,8 @@ export function Relieve({ onDisponible }) {
   const ref = useRef(null);
   useEffect(() => {
     let soltar = null;
-    const inicio = setTimeout(() => { soltar = iniciarRelieve(ref.current, onDisponible); }, 200);
+    // Al quitar el lienzo React suelta el ref antes de limpiar este efecto: la espera puede vencer en medio.
+    const inicio = setTimeout(() => { if (ref.current) soltar = iniciarRelieve(ref.current, onDisponible); }, 200);
     return () => { clearTimeout(inicio); soltar?.(); };
   }, [onDisponible]);
   return <canvas className="s-relieve" ref={ref} aria-hidden="true" />;

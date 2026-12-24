@@ -21,7 +21,9 @@ export function normalizePanelLayout(specs, raw) {
     const defaultStart = integer(spec.start, 0, 0, GRID_COLUMNS + 1 - span);
     const start = integer(item.start, defaultStart, 0, GRID_COLUMNS + 1 - span);
     const minHeight = integer(item.minHeight, 0, 0, MAX_MIN_HEIGHT);
-    next.push({ id: spec.id, span, start, minHeight });
+    // `hidden` solo se guarda cuando quitaste el panel: el resto de la forma
+    // no cambia y un panel nuevo siempre sale visible.
+    next.push(item.hidden === true ? { id: spec.id, span, start, minHeight, hidden: true } : { id: spec.id, span, start, minHeight });
   }
   for (const item of Array.isArray(raw) ? raw : []) {
     const spec = known.get(item?.id);
@@ -71,3 +73,14 @@ export function movePanelLayout(specs, layout, source, target) {
   next.splice(to, 0, next.splice(from, 1)[0]);
   return next;
 }
+
+/** Quita o vuelve a poner un panel. Quitar solo lo esconde de la vista: no borra nada. */
+export function setPanelHidden(specs, layout, id, hidden) {
+  return normalizePanelLayout(specs, normalizePanelLayout(specs, layout).map(item => {
+    if (item.id !== id) return item;
+    const { hidden: _old, ...rest } = item;
+    return hidden ? { ...rest, hidden: true } : rest;
+  }));
+}
+
+export const hiddenPanels = layout => (Array.isArray(layout) ? layout : []).filter(item => item?.hidden === true).map(item => item.id);

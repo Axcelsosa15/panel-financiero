@@ -342,9 +342,10 @@ function Proximos({ state, save }) {
       </section>
 
       {bills.length ? (
-        <section className="s-card s-soft s-proximos-obligaciones" aria-labelledby="s-bills-title">
+        <section className="s-card s-soft s-proximos-obligaciones" aria-label="Obligaciones pendientes">
           <header className="s-card-head">
-            <h2 id="s-bills-title">Obligaciones pendientes</h2>
+            <h2 id="s-bills-title">Pagos que vienen</h2>
+            <span className="s-muted">Próximos {billHorizon} días</span>
           </header>
           <p className="s-muted">Deudas y gastos fijos con saldo pendiente registrado. Incluye atrasos y vencimientos hasta {billHorizon} días.</p>
           {billGroups.map((group) => (

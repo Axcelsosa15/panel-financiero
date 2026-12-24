@@ -156,7 +156,7 @@ export function categoryBars(state) {
   return bars.sort((a, b) => (b.limit > 0) - (a.limit > 0) || b.pct - a.pct);
 }
 
-/** Obligaciones (deudas y fijos) calculadas por Próximos, para las vistas simples. */
+/** Obligaciones (deudas y fijos) calculadas por Próximos, para Futuro y Hoy. */
 export function upcomingBills(state, days = 45) {
   return (state?.upcoming?.rows || [])
     .filter((row) => row.days != null && row.days <= days && num(row.remaining) > 0)

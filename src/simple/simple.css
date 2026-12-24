@@ -1256,7 +1256,9 @@
   .s-mes-tr { min-width: 0; grid-template-columns: 1fr 1fr; border: 1px solid var(--s-line); }
   .s-mes-tr.s-th { display: none; }
   .s-mes-tr > :first-child { grid-column: 1 / -1; font-weight: 800; }
-  .s-mes-tr > :not(:first-child) { display: flex; justify-content: space-between; gap: 8px; text-align: left; }
+  /* Nombre arriba y monto abajo: lado a lado no cabían en media tarjeta y se
+     partían los dos («Sobrant/e», «$1,688.9/5»). */
+  .s-mes-tr > :not(:first-child) { display: grid; gap: 0; text-align: left; }
   .s-mes-tr > [data-label]::before { content: attr(data-label); color: var(--s-muted); font-weight: 600; }
   .s-mes-tr.is-total { border: 2px solid var(--s-line-strong); border-radius: 10px; }
 }
@@ -1684,7 +1686,8 @@
 }
 
 /* ---------- Metas › Resumen de metas (18 dic) ---------- */
-.s-rm-missing { margin: 8px 0 0; padding-left: 18px; color: var(--s-muted); display: grid; gap: 2px; }
+.s-rm-missing-title { margin: 10px 0 0; font-weight: 700; }
+.s-rm-missing { margin: 4px 0 0; padding-left: 18px; color: var(--s-muted); display: grid; gap: 2px; }
 .s-rm-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; }
 .s-rm-main { font-weight: 700; }
 .s-resumen-metas .s-list-main .s-bar { margin-top: 6px; }
@@ -1865,8 +1868,19 @@
 .simple .day-clock.is-simple .day-clock-left { font-size: 0.8rem; font-weight: 500; }
 .simple .s-quick-btn { flex: 0 0 auto; white-space: nowrap; }
 .simple .s-logo { flex: 0 0 auto; }
-@media (min-width: 1001px) and (max-width: 1240px) {
-  .simple .s-flows-top a { padding: 8px 13px; }
+/* La cabecera mide 1080px como mucho: con 18px a los lados, «Herramientas» y
+   «Más» quedaban cortadas en cualquier computadora. El aire entre secciones
+   es el que sobre: así caben también con una letra más ancha. */
+@media (min-width: 1001px) {
+  .simple .s-flows-top { gap: 2px; flex: 1 1 auto; }
+  .simple .s-flows-top a { flex: 1 1 auto; justify-content: center; padding: 8px 4px; font-size: 0.95rem; }
+}
+@media (min-width: 1001px) and (max-width: 1100px) {
+  .simple .s-flows-top a { padding: 8px 2px; font-size: 0.88rem; }
+}
+/* En V3 desde 1200px es la columna de la izquierda: sus filas no se estiran. */
+@media (min-width: 1200px) {
+  .simple.s-v3-layout .s-flows-top a { flex: none; }
 }
 
 /* «← Volver a…»: enlace discreto en vez de píldora; sigue en el mismo lugar. */
@@ -2010,15 +2024,12 @@
 /* Buscador + cabecera de escritorio (cambio B junto con jerarquía visual):
    la lupa ocupa sitio en la misma fila que los flujos, el reloj y «+ Gasto
    rápido», y desde la jerarquía visual nada de eso se encoge. Se recorta un
-   poco el aire para que quepa a 1440 px, y si una pantalla más angosta no
-   alcanza, la barra de flujos se desplaza en vez de salirse de la página. */
+   poco el aire (el relleno va arriba, junto al reloj) para que quepa, y si
+   una pantalla más angosta no alcanza, la barra de flujos se desplaza en vez de salirse de la página. */
 @media (min-width: 761px) {
   .simple .s-top-inner { gap: 12px; }
   .simple .s-search-btn { width: 44px; height: 44px; flex: 0 0 auto; }
   .simple .s-flows-top { min-width: 0; overflow-x: auto; scrollbar-width: none; }
-}
-@media (min-width: 1241px) {
-  .simple .s-flows-top a { padding: 8px 16px; }
 }
 /* ---------- Hoy · Mi día: widgets que se quitan y se ponen ---------- */
 .s-widgets { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
@@ -2323,6 +2334,83 @@
 .s-widget-row:not(.is-on) .s-widget-row-state { background: #eceee7; color: var(--s-muted); }
 .s-widgets-reset { margin-top: 12px; min-height: 44px; }
 
+/* Mover y agregar widgets (24 dic 2026): cada fila trae ↑ ↓ de 44px para el
+   teléfono y el teclado; en la computadora la fila también se arrastra. */
+.s-widgets-list li.s-widget-item { flex-direction: row; align-items: stretch; gap: 6px; width: 100%; }
+.s-widget-item .s-widget-row { flex: 1; min-width: 0; }
+.s-widget-item.is-dragging { opacity: 0.5; }
+.s-widget-item.is-drop .s-widget-row { border-color: var(--s-lime-ink); box-shadow: inset 0 3px 0 var(--s-lime-ink); }
+/* ↑ ↓ lado a lado y de 44×44: en el teléfono cada flecha se toca sola. */
+.s-widget-move { display: flex; align-items: center; gap: 4px; flex: none; }
+.s-widget-move-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--s-line);
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+.s-widget-move-btn:disabled { opacity: 0.35; cursor: default; }
+.s-widget-move-btn:focus-visible,
+.s-widget-row:focus-visible { outline: 3px solid var(--s-lime-ink); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .s-widget-item[draggable="true"] .s-widget-row { cursor: grab; } }
+.s-widgets-sub { margin: 16px 0 0; font-size: 1rem; }
+.s-widgets-catalogo .s-widget-row .s-widget-row-label { color: inherit; }
+.s-widgets-catalogo .s-widget-row .s-widget-row-hint { color: var(--s-muted); }
+.s-widgets-catalogo .s-widget-row .s-widget-dot { opacity: 1; }
+.s-widgets-catalogo .s-widget-row .s-widget-row-state { background: var(--s-good-bg); color: var(--s-good); }
+
+/* Pulido del editor y del catálogo (24 dic 2026): cada fila lleva el ícono de
+   su tarjeta en el color con que la reconoces en Hoy, y las tarjetas del
+   catálogo usan el mismo borde de color arriba que las de siempre. */
+.s-widgets-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.s-widgets-head.is-catalogo { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--s-line); }
+.s-widgets-head .s-widgets-sub { margin: 0; }
+.s-widgets-count { font-size: 0.82rem; font-weight: 700; color: var(--s-muted); white-space: nowrap; }
+.s-widgets-hint-drag { display: none; }
+.s-widget-grip { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .s-widgets-hint-drag { display: inline; }
+  .s-widget-grip { display: flex; align-items: center; flex: none; width: 18px; color: var(--s-muted); cursor: grab; font-size: 1.1rem; user-select: none; }
+}
+.s-widget-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--s-acc, var(--s-ink));
+  background: color-mix(in srgb, var(--s-acc, var(--s-ink)) 12%, #fff);
+}
+.s-widget-icon .nav-icon { width: 18px; height: 18px; }
+.s-widget-row:not(.is-on) .s-widget-icon { filter: grayscale(1); opacity: 0.45; }
+.s-widgets-catalogo .s-widget-row .s-widget-icon { filter: none; opacity: 1; }
+.s-widgets-catalogo { display: grid; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .s-widgets-catalogo { grid-template-columns: 1fr 1fr; } }
+.s-widgets-catalogo .s-widget-row { border-style: dashed; }
+.s-widgets-catalogo .s-widget-row:hover { border-style: solid; border-color: var(--s-acc, var(--s-lime-ink)); }
+
+.s-widget-catalogo { border-top-color: var(--s-acc, var(--s-line)); display: grid; gap: 6px; }
+.s-cat-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.s-cat-head .s-eyebrow { margin: 0; color: var(--s-acc, var(--s-muted)); flex: 1; min-width: 0; }
+.s-cat-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px; color: var(--s-acc, var(--s-ink)); background: color-mix(in srgb, var(--s-acc, var(--s-ink)) 12%, #fff); }
+.s-cat-icon .nav-icon { width: 16px; height: 16px; }
+.s-cat-fuente { flex: none; font-size: 0.75rem; font-weight: 700; color: var(--s-muted); background: #eef0e9; border-radius: 999px; padding: 2px 8px; }
+.s-cat-value { margin: 2px 0 0; font-size: 1.6rem; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.s-cat-note { margin: 0; display: flex; gap: 8px; color: var(--s-muted); font-size: 0.92rem; line-height: 1.4; }
+.s-cat-note.is-warn { color: var(--s-warn); font-weight: 650; }
+.s-cat-note.is-warn .s-estado-dot { margin-top: 5px; background: var(--s-amber); }
+.s-cat-empty { margin: 4px 0 0; color: var(--s-muted); font-size: 0.95rem; line-height: 1.4; }
+.s-cat-bar { margin: 2px 0; }
+.s-widget-catalogo .s-cat-bar span { background: var(--s-acc, var(--s-green-2)); }
+.s-cat-lines { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 0.9rem; color: var(--s-ink); }
+.s-cat-lines li { padding-left: 12px; position: relative; overflow-wrap: anywhere; }
+.s-cat-lines li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 5px; height: 5px; border-radius: 50%; background: var(--s-acc, var(--s-muted)); }
+.s-cat-link { margin-top: 4px; }
+.s-widget-catalogo.is-warn { border-top-color: var(--s-warn); }
+
 /* Lo próximo o Cierre solos (el otro oculto desde Editar widgets):
    la tarjeta que queda ocupa todo el ancho, no media fila huérfana. */
 @media (max-width: 760px) {
@@ -2341,6 +2429,10 @@
 .simple .s-patrimonio-head .s-stat small .s-link {white-space:normal;}
 @media(max-width:760px) {
   .simple .s-patrimonio-head .s-stats {grid-template-columns:repeat(2,minmax(0,1fr));}
+  /* A media pantalla se partía «$115,040.55». El ancho depende de la letra del
+     teléfono: menos relleno a los lados deja margen también con las anchas. */
+  .simple .s-patrimonio-head .s-stat:not(.is-neto) {padding-inline:12px;}
+  .simple .s-patrimonio-head .s-stat:not(.is-neto) strong {font-size:min(1.2rem,5.1vw);}
   .simple .s-grid-2 {grid-template-columns:minmax(0,1fr);}
   .simple .s-mes-legend li {min-width:0;overflow-wrap:anywhere;}
 }
@@ -2438,4 +2530,80 @@
   .simple .s-flows-bottom .s-bottom-add { grid-area:1/4/3/5; margin:0; }
   .simple .s-flows-bottom .s-flow-label { white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; text-align:center; }
   .simple .s-main { padding-bottom:6rem; }
+}
+
+/* ---------- Ordenar en pantalla y Deshacer (24 dic 2026) ----------
+   Al mantener presionada una tarjeta (o con «Ordenar en pantalla»), cada
+   tarjeta de Hoy trae arriba ↑ ↓ y Quitar; su contenido no se toca mientras
+   ordenas. Quitar deja «Deshacer» unos segundos. */
+.s-widgets-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.s-arreglo { display: grid; gap: 6px; min-width: 0; padding: 6px; border: 2px dashed var(--s-lime-ink); border-radius: 18px; background: #f7faec; }
+.s-arreglo-bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.s-arreglo-label { flex: 1; min-width: 0; font-weight: 750; font-size: 0.9rem; overflow-wrap: anywhere; }
+.s-arreglo-btn { min-width: 44px; min-height: 44px; padding: 4px 10px; border: 1px solid var(--s-line); border-radius: 12px; background: #fff; font-weight: 750; cursor: pointer; }
+.s-arreglo-btn:disabled { opacity: 0.35; cursor: default; }
+.s-arreglo-btn:focus-visible { outline: 3px solid var(--s-lime-ink); outline-offset: 2px; }
+.s-arreglo-quitar { color: var(--s-bad); border-color: color-mix(in srgb, var(--s-bad) 35%, #fff); }
+.s-arreglo-body { pointer-events: none; opacity: 0.92; }
+.s-hoy-flotante {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 40;
+  width: min(560px, calc(100% - 24px));
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+}
+.s-hoy-flotante .s-undo { margin: 0; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }
+.s-arreglo-listo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 14px;
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+  font-size: 0.92rem;
+}
+.s-arreglo-listo span { flex: 1; }
+.s-arreglo-listo .s-primary { min-height: 44px; }
+/* Mantener presionado en el teléfono no debe abrir el menú de copiar del texto de las tarjetas. */
+@media (pointer: coarse) {
+  .s-hoy-resumen :is(.s-eyebrow, .s-big, .s-hero-number, .s-cat-value, h2) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+}
+@media (max-width: 760px) {
+  /* Encima de la barra de abajo. */
+  .s-hoy-flotante { bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .s-arreglo { animation: s-arreglo-in 160ms ease-out; }
+  @keyframes s-arreglo-in { from { opacity: 0.6; transform: scale(0.985); } to { opacity: 1; transform: none; } }
+}
+
+/* ---------- Mini gráficas del catálogo (24 dic 2026) ----------
+   Solo dibujan números que ya calcula cada pestaña. En el color de su
+   tarjeta; el texto de abajo dice lo mismo para quien no ve la gráfica. */
+.s-cat-chart { margin: 4px 0 0; display: grid; gap: 4px; min-width: 0; }
+.s-cat-spark svg { display: block; width: 100%; height: 48px; overflow: visible; }
+.s-spark-line { fill: none; stroke: var(--s-acc, var(--s-green)); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.s-spark-area { fill: color-mix(in srgb, var(--s-acc, var(--s-green)) 12%, transparent); stroke: none; }
+.s-spark-cero { stroke: var(--s-bad); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.s-spark-min { fill: var(--s-card); stroke: var(--s-acc, var(--s-green)); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.s-cat-spark.is-negativo .s-spark-min { stroke: var(--s-bad); }
+.s-cat-chart-cap { margin: 0; display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--s-muted); font-variant-numeric: tabular-nums; }
+.s-cat-progress { display: block; height: 10px; border-radius: 999px; background: #eceee7; overflow: hidden; }
+.s-cat-progress.is-small { height: 6px; grid-column: 1 / -1; }
+.s-cat-progress > span { display: block; height: 100%; width: var(--llena, 0%); border-radius: inherit; background: var(--s-acc, var(--s-green-2)); }
+.s-cat-metas { list-style: none; padding: 0; gap: 8px; }
+.s-cat-metas li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; font-size: 0.88rem; }
+.s-cat-meta-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-cat-meta-pct { color: var(--s-muted); font-variant-numeric: tabular-nums; }
+.s-cat-metas li.is-done .s-cat-meta-pct { color: var(--s-good); font-weight: 700; }
+.s-cat-metas li.is-late .s-cat-meta-pct { color: var(--s-warn); font-weight: 700; }
+
+/* El aviso de edición de Hoy queda sobre el dock de dos filas al ampliar texto. */
+@container simple-shell (max-width:15rem) {
+  .simple .s-hoy-flotante { bottom: calc(6rem + env(safe-area-inset-bottom)); }
 }

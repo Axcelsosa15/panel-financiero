@@ -1,9 +1,10 @@
 import {useMaster} from "./master/Master.jsx";
 import {presentationStorage} from "./master/presentationStorage.js";
+import {hasNavigationDrafts} from "./draftGuard.js";
 import { Children, useId, useRef, useState } from "react";
 import {
   loadPanelLayout, savePanelLayout, normalizePanelLayout, patchPanelLayout,
-  movePanelLayout, GRID_COLUMNS, MAX_MIN_HEIGHT,
+  movePanelLayout, setPanelHidden, GRID_COLUMNS, MAX_MIN_HEIGHT,
 } from "./panelLayout.js";
 
 /** Declarative panel descriptor: stable identity and existing JSX, no financial side effects. */
@@ -35,7 +36,10 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
   const resize = useRef(null);
   const controlsId = useId();
   const current = normalizePanelLayout(specs, layout);
-  const visible = current.filter(item => byId.get(item.id)?.enabled !== false);
+  const enabled = current.filter(item => byId.get(item.id)?.enabled !== false);
+  // Quitar un panel solo lo esconde de esta pestaña: su contenido y sus datos siguen ahí.
+  const visible = enabled.filter(item => !item.hidden);
+  const quitados = enabled.filter(item => item.hidden);
   const visibleIndex = new Map(visible.map((item, i) => [item.id, i]));
 
   function update(transform, message) {
@@ -45,6 +49,11 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
   }
   const patch = (id, changes, message) => update(previous => patchPanelLayout(specs, previous, id, changes), message);
   const move = (id, to) => update(previous => movePanelLayout(specs, previous, id, to), `${byId.get(id)?.label} reordenado.`);
+  const hide = (id, hidden) => {
+    // Hiding may unmount an editor; never discard a real draft silently.
+    if (hidden && hasNavigationDrafts() && !window.confirm("Hay cambios sin guardar. Quitar un panel puede cerrar el editor. ¿Continuar?")) return;
+    update(previous => setPanelHidden(specs, previous, id, hidden), `${byId.get(id)?.label} ${hidden ? "quitado de la vista" : "agregado"}.`);
+  };
   const stopDrag = () => { drag.current = null; setTarget(null); };
 
   function dragIntoGap(event) {
@@ -103,8 +112,8 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
             {visible.map(({id})=><option key={id} value={id}>{byId.get(id).label}</option>)}
           </select>}
           <button type="button" className="workspace-button pw-edit-toggle" aria-expanded={editing} aria-controls={controlsId} onClick={() => { setEditing(value => !value); stopDrag(); }}>
-            <span aria-hidden="true" className="pw-edit-toggle-size">Personalizar layout</span>
-            <span>{editing ? "Listo" : "Personalizar layout"}</span>
+            <span aria-hidden="true" className="pw-edit-toggle-size">{quitados.length ? `Personalizar layout · ${quitados.length} quitado${quitados.length === 1 ? "" : "s"}` : "Personalizar layout"}</span>
+            <span>{editing ? "Listo" : quitados.length ? `Personalizar layout · ${quitados.length} quitado${quitados.length === 1 ? "" : "s"}` : "Personalizar layout"}</span>
           </button>
         </div>
       </div>
@@ -117,6 +126,11 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
         </div>
       </div>}
       {editing && <p className="pw-instructions">Arrastra los paneles o usa las flechas. Ajusta ancho, columna de inicio y alto mínimo. El contenido nunca se recorta; en móvil se apila. Cambios en este navegador.</p>}
+      {editing && quitados.length > 0 && <div className="pw-add" role="group" aria-label="Agregar panel">
+        <span className="pw-label">Agregar panel</span>
+        {quitados.map(item => <button key={item.id} type="button" className="ghost pw-add-btn" aria-label={`Agregar ${byId.get(item.id).label}`} onClick={() => hide(item.id, false)}>+ {byId.get(item.id).label}</button>)}
+      </div>}
+      {!editing && visible.length === 0 && quitados.length > 0 && <p className="pw-instructions">Quitaste todos los paneles de esta pestaña. Toca «Personalizar layout» para agregarlos otra vez.</p>}
       <div className="workspace-feedback" role="status" aria-live="polite">{announcement}</div>
       <div ref={grid} id={controlsId} className={`pw-grid${editing ? " is-editing-layout" : ""}${powerhouse&&page==="panorama"&&!custom&&!editing?" ph-default-panorama":""}`}
         onDragOver={event => { if (editing && drag.current) event.preventDefault(); }}
@@ -166,6 +180,7 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
                   <label>Alto mín.<select aria-label={`Alto mínimo de ${descriptor.label}`} value={item.minHeight} onChange={event=>patch(item.id,{minHeight:Number(event.target.value)})}>
                     {heightOptions.map(value=><option key={value} value={value}>{value ? `${value} px` : "Auto"}</option>)}
                   </select></label>
+                  <button type="button" className="ghost pw-hide" aria-label={`Quitar ${descriptor.label} de la vista`} title="Solo lo esconde de esta pestaña; lo vuelves a poner en «Agregar panel»." onClick={() => hide(item.id, true)}>Quitar</button>
                 </div>
               </div>}
               <div className="pw-content">{descriptor.children}</div>

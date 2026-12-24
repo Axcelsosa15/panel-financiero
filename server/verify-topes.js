@@ -237,6 +237,9 @@ assert.equal(nivelBarra({ limit: 900, spent: 900, pct: 100, over: false }), "apr
 assert.equal(nivelBarra({ limit: 300, spent: 330, pct: 100, over: true }), "pasado");
 assert.equal(nivelBarra({ limit: 200, spent: 12.5, pct: 6, over: false }), "bien");
 assert.equal(nivelBarra({ limit: 500, spent: 400, pct: 80, over: false }), "apretado", "el 80% ya aprieta, como en Hoy");
+assert.equal(nivelBarra({ group: "fijo", limit: 1150, spent: 1150, pct: 100, over: false }), "bien", "la renta pagada completa no es una alarma");
+assert.equal(nivelBarra({ group: "fijo", limit: 1150, spent: 1200, pct: 100, over: true }), "pasado", "un fijo que se pasa sí avisa");
+assert.equal(nivelBarra({ group: "variable", limit: 180, spent: 180, pct: 100, over: false }), "apretado");
 assert.equal(nivelBarra({ limit: 0, spent: 50, pct: 0, over: false }), null, "sin límite no hay nivel");
 assert.equal(nivelBarra(null), null);
 const fmt = (n) => `$${n}`;

@@ -124,3 +124,18 @@
   .simple .s-legacy .detalle-tower .tw-configure,
   .tower.fm-page button.ghost.fm-small { min-height:44px; }
 }
+
+/* Narrow budget cards: the exact figures determine the pair's intrinsic
+   widths rather than two rigid half-columns. If both cannot fit, they wrap
+   as cards instead of splitting a monetary figure; typography stays intact. */
+@media (max-width: 360px) {
+  .simple .s-budget-simple .s-stats-main { display:flex; flex-wrap:wrap; }
+  .simple .s-budget-simple .s-stats-main .s-stat.is-main { flex:0 0 100%; min-width:0; }
+  .simple .s-budget-simple .s-stats-main .s-stat:not(.is-main) { flex:1 1 auto; min-width:0; max-width:100%; }
+  @container (min-width: 8rem) {
+    .simple .s-budget-simple .s-stats-main .s-stat:not(.is-main) { flex:1 0 auto; min-width:min-content; overflow-wrap:normal; }
+    .simple .s-budget-simple .s-stats-main .s-stat:not(.is-main) :is(strong,small) {
+      white-space:nowrap; overflow-wrap:normal;
+    }
+  }
+}

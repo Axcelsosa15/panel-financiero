@@ -65,8 +65,8 @@ export default function ResumenMetas({ state, save }) {
             ) : null}
             {etapa.missing.length ? (
               <div className="s-rm-criteria">
-                <p className="s-muted">{etapa.missing.length} {etapa.missing.length === 1 ? "criterio por resolver" : "criterios por resolver"}</p>
-                <ul className="s-rm-missing" aria-label="Lo que falta en esta etapa">
+                <p className="s-rm-missing-title" id="s-rm-missing">Te falta cumplir: {etapa.missing.length} {etapa.missing.length === 1 ? "criterio por resolver" : "criterios por resolver"}</p>
+                <ul className="s-rm-missing" aria-labelledby="s-rm-missing">
                   {etapa.missing.map((criterion) => (
                     <li key={criterion.label}>
                       <span className={`s-rm-criterion-status is-${criterion.status}`}>{criterion.status === "pending" ? "Pendiente" : "Sin datos"}</span>
