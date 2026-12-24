@@ -29,7 +29,8 @@ try{for(const [n,width,height,cpu] of [[512,390,844,4],[80,1280,900,1]]){
  assert.match(prompts.at(-1),/descartarlos/);assert.equal(await reason.inputValue(),"Importación repetida QA");
  // Browser history cancellation retains the same page and draft.
  const beforePrompts=prompts.length;
- await p.evaluate(()=>history.back());await p.waitForFunction(()=>location.hash==="#/detalle#duplicados");
+ // Explicit URL predicate avoids waitForFunction compiling text under Pages CSP.
+ await p.evaluate(()=>history.back());await p.waitForURL(url=>url.hash==="#/detalle#duplicados",{timeout:25000});
  await p.waitForTimeout(250);assert.equal(prompts.length,beforePrompts+1);assert.equal(await reason.inputValue(),"Importación repetida QA");
  const beforeReload=prompts.length;
  await p.evaluate(()=>location.reload());

@@ -29,7 +29,7 @@ try {
     await p.addInitScript(({m,key,daily})=>{localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));},{m,key,daily});
     const errors=[];p.on("pageerror",e=>errors.push(e.message));
     await p.goto(root+"#/metas/resumen");
-    const missing=p.getByRole("list",{name:"Lo que falta en esta etapa"});
+    const missing=p.getByRole("list",{name:"Te falta cumplir: 4 criterios por resolver",exact:true});
     await missing.waitFor();
     assert.equal(await missing.getByRole("listitem").count(),4);
     assert.equal(await missing.getByText("Sin datos",{exact:true}).count(),4);
