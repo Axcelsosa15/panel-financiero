@@ -1864,13 +1864,18 @@
 .simple .s-quick-btn { flex: 0 0 auto; white-space: nowrap; }
 .simple .s-logo { flex: 0 0 auto; }
 /* La cabecera mide 1080px como mucho: con 18px a los lados, «Herramientas» y
-   «Más» quedaban cortadas en cualquier computadora. */
+   «Más» quedaban cortadas en cualquier computadora. El aire entre secciones
+   es el que sobre: así caben también con una letra más ancha. */
 @media (min-width: 1001px) {
-  .simple .s-flows-top { gap: 2px; }
-  .simple .s-flows-top a { padding: 8px 10px; font-size: 0.95rem; }
+  .simple .s-flows-top { gap: 2px; flex: 1 1 auto; }
+  .simple .s-flows-top a { flex: 1 1 auto; justify-content: center; padding: 8px 4px; font-size: 0.95rem; }
 }
-@media (min-width: 1001px) and (max-width: 1080px) {
-  .simple .s-flows-top a { padding: 8px 6px; font-size: 0.92rem; }
+@media (min-width: 1001px) and (max-width: 1100px) {
+  .simple .s-flows-top a { padding: 8px 2px; font-size: 0.88rem; }
+}
+/* En V3 desde 1200px es la columna de la izquierda: sus filas no se estiran. */
+@media (min-width: 1200px) {
+  .simple.s-v3-layout .s-flows-top a { flex: none; }
 }
 
 /* «← Volver a…»: enlace discreto en vez de píldora; sigue en el mismo lugar. */
@@ -2419,8 +2424,10 @@
 .simple .s-patrimonio-head .s-stat small .s-link {white-space:normal;}
 @media(max-width:760px) {
   .simple .s-patrimonio-head .s-stats {grid-template-columns:repeat(2,minmax(0,1fr));}
-  /* A media pantalla, 1.6rem partía «$15,040.55» en dos líneas. */
-  .simple .s-patrimonio-head .s-stat:is(.is-efectivo,.is-deudas) strong {font-size:1.2rem;}
+  /* A media pantalla se partía «$115,040.55». El ancho depende de la letra del
+     teléfono: menos relleno a los lados deja margen también con las anchas. */
+  .simple .s-patrimonio-head .s-stat:not(.is-neto) {padding-inline:12px;}
+  .simple .s-patrimonio-head .s-stat:not(.is-neto) strong {font-size:min(1.2rem,5.1vw);}
   .simple .s-grid-2 {grid-template-columns:minmax(0,1fr);}
   .simple .s-mes-legend li {min-width:0;overflow-wrap:anywhere;}
 }

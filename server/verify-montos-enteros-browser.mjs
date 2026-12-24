@@ -83,6 +83,11 @@ try {
     await page.goto(`${base}/patrimonio`);
     await page.locator(".s-patrimonio-head .s-stat.is-deudas").waitFor();
     assert.deepEqual(await partidos(page, ".s-patrimonio-head .s-stats"), [], `Patrimonio a ${width}px`);
+    // Cada aparato trae su letra: algo más ancha también tiene que caber.
+    await page.locator(".s-patrimonio-head .s-stat:not(.is-neto) strong").evaluateAll((nodes) => {
+      for (const node of nodes) node.style.letterSpacing = "0.02em";
+    });
+    assert.deepEqual(await partidos(page, ".s-patrimonio-head .s-stats"), [], `Patrimonio a ${width}px con letra ancha`);
 
     await page.goto(`${base}/patrimonio/panorama`);
     await page.locator(".next-action-row").first().waitFor();

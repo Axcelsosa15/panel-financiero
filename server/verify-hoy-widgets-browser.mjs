@@ -86,8 +86,12 @@ try {
       assert.deepEqual(saved.added, ["deuda"]);
       assert.ok(saved.order.length > 0);
       await page.screenshot({ path: `qa-screenshots/hoy-widgets-${tag}.png`, fullPage: true });
+      // Se recarga desde arriba: si no, el panel vuelve al punto guardado hasta
+      // 120 ms después (scrollRecarga.js) y el mouse presionaba fuera de la tarjeta.
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await page.reload();
       await page.locator(".s-widget-catalogo.s-widget-deuda").waitFor();
+      await page.evaluate(() => new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(listo))));
 
       // Ordenar en pantalla: Quitar deja Deshacer, y Deshacer la trae de vuelta.
       if (width >= 700) {
@@ -96,6 +100,8 @@ try {
         const valor = page.locator(".s-widget-catalogo.s-widget-deuda .s-cat-value");
         await valor.scrollIntoViewIfNeeded();
         const box = await valor.boundingBox();
+        const enTarjeta = await page.evaluate(({ x, y, width, height }) => Boolean(document.elementFromPoint(x + width / 2, y + height / 2)?.closest(".s-widget-deuda")), box);
+        assert.ok(enTarjeta, `${tag}: el mouse no queda sobre la tarjeta: ${JSON.stringify(box)}`);
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await page.mouse.down();
         await page.waitForTimeout(800);
