@@ -30,6 +30,7 @@ import {
 } from "../server/plansJournal.js";
 import { createUndoHistory } from "../server/undoHistory.js";
 import { mergeModels, sameValue } from "./sync/merge.js";
+import { cerrarMeses, leerPatrimonioMensual } from "./patrimonioMensual.js";
 import { leerChoques, ponerValor, quitarChoque } from "./sync/choques.js";
 import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import {
@@ -249,6 +250,11 @@ export function migrateModel(model) {
     const topes = leerTopes(model.settings.topes);
     if (topes) model.settings.topes = topes;
     else delete model.settings.topes;
+  }
+  if (model.settings && "patrimonioMensual" in model.settings) {
+    const mensual = leerPatrimonioMensual(model.settings.patrimonioMensual);
+    if (mensual) model.settings.patrimonioMensual = mensual;
+    else delete model.settings.patrimonioMensual;
   }
   for (const txn of model.txns) {
     if (!("time" in txn)) txn.time = null;
@@ -570,7 +576,8 @@ function exigirRespaldo(result) {
 }
 
 /** Deshacer de la última acción destructiva (profundidad 1). */
-const undoMemory = createUndoHistory(() => clone(loadModel()));
+// Con el mes ya cerrado: deshacer la primera baja de enero no se lleva diciembre.
+const undoMemory = createUndoHistory(() => clone(cerrarMeses(loadModel())));
 const undoHistory = {
   ...undoMemory,
   clear() {
@@ -622,7 +629,8 @@ function invalidateStaleUndo() {
 
 function mutate(fn, { destructive = false } = {}) {
   invalidateStaleUndo();
-  const model = loadModel();
+  // Antes del cambio: el mes anterior se cierra con lo que había.
+  const model = cerrarMeses(loadModel());
   const result = fn(model);
   persist(model);
   // Un guardado que no es baja invalida la foto de deshacer de otra acción.
