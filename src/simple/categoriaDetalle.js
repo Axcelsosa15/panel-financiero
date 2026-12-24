@@ -101,11 +101,19 @@ function cifras(datos, ahora, antes) {
   return { ...datos, ahora: a / 100, antes: b / 100, diferencia: (a - b) / 100 };
 }
 
-/** «Al 24 de diciembre llevas $90: $30 más que al 24 de noviembre ($60).» */
+/**
+ * La diferencia primero y las dos cifras que la explican después:
+ * «$30 más que el mes pasado a esta fecha» / «Al 24 de diciembre llevas $90; …».
+ */
 export function textoComparacion(c) {
   const aMedias = c.tipo === "mismo-dia";
-  const ahora = aMedias ? `Al ${c.dia} de ${monthName(c.mes)} llevas` : `En ${monthName(c.mes)} gastaste`;
-  const antes = aMedias ? `al ${c.diaAntes} de ${monthName(c.mesAntes)}` : `en ${monthName(c.mesAntes)}`;
-  if (c.diferencia === 0) return `${ahora} ${money(c.ahora)}, igual que ${antes}.`;
-  return `${ahora} ${money(c.ahora)}: ${money(Math.abs(c.diferencia))} ${c.diferencia > 0 ? "más" : "menos"} que ${antes} (${money(c.antes)}).`;
+  const contra = aMedias ? "el mes pasado a esta fecha" : `en ${monthName(c.mesAntes)}`;
+  return {
+    titulo: c.diferencia === 0
+      ? `Igual que ${contra}`
+      : `${money(Math.abs(c.diferencia))} ${c.diferencia > 0 ? "más" : "menos"} que ${contra}`,
+    detalle: aMedias
+      ? `Al ${c.dia} de ${monthName(c.mes)} llevas ${money(c.ahora)}; al ${c.diaAntes} de ${monthName(c.mesAntes)} llevabas ${money(c.antes)}.`
+      : `En ${monthName(c.mes)} gastaste ${money(c.ahora)}; en ${monthName(c.mesAntes)}, ${money(c.antes)}.`,
+  };
 }

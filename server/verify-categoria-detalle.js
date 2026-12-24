@@ -55,7 +55,7 @@ const linea = [["variable", "Comida", 300]];
 
   // El 24 de diciembre contra el 24 de noviembre, no contra noviembre entero.
   assert.deepEqual(d.comparacion, { tipo: "mismo-dia", ahora: 90.3, antes: 60, diferencia: 30.3, dia: 24, diaAntes: 24, mes: 12, mesAntes: 11, sinFecha: 0 });
-  assert.equal(textoComparacion(d.comparacion), "Al 24 de diciembre llevas $90.30: $30.30 más que al 24 de noviembre ($60).");
+  assert.deepEqual(textoComparacion(d.comparacion), { titulo: "$30.30 más que el mes pasado a esta fecha", detalle: "Al 24 de diciembre llevas $90.30; al 24 de noviembre llevabas $60." });
   assert.equal(d.meses[0].total, categoryBars(s)[0].spent);
 }
 
@@ -68,7 +68,7 @@ const linea = [["variable", "Comida", 300]];
   assert.equal(d.meses[0].total, 80);
   assert.equal(d.comparacion.ahora, 50);
   assert.equal(d.comparacion.sinFecha, 2, "los gastos sin fecha se avisan");
-  assert.equal(textoComparacion(d.comparacion), "Al 24 de diciembre llevas $50, igual que al 24 de noviembre.");
+  assert.deepEqual(textoComparacion(d.comparacion), { titulo: "Igual que el mes pasado a esta fecha", detalle: "Al 24 de diciembre llevas $50; al 24 de noviembre llevabas $50." });
 }
 
 // Último día: el 28 de febrero es el mes entero, y se compara con enero entero.
@@ -77,7 +77,7 @@ const linea = [["variable", "Comida", 300]];
   const d = detalleCategoria(estado(linea, txns, { hoy: new Date(2027, 1, 28) }), COMIDA);
   assert.equal(d.comparacion.antes, 30);
   assert.equal(d.comparacion.diaAntes, 31);
-  assert.equal(textoComparacion(d.comparacion), "Al 28 de febrero llevas $10: $20 menos que al 31 de enero ($30).");
+  assert.deepEqual(textoComparacion(d.comparacion), { titulo: "$20 menos que el mes pasado a esta fecha", detalle: "Al 28 de febrero llevas $10; al 31 de enero llevabas $30." });
   // El 30 de marzo no existe en febrero: se corta en el 28.
   const marzo = detalleCategoria(estado(linea, [["2027-03", "variable", "Comida", 10, 5], ["2027-02", "variable", "Comida", 4, 28]], { hoy: new Date(2027, 2, 30) }), COMIDA);
   assert.deepEqual([marzo.comparacion.antes, marzo.comparacion.diaAntes], [4, 28]);
@@ -88,7 +88,7 @@ const linea = [["variable", "Comida", 300]];
   const txns = [["2026-11", "variable", "Comida", 20, 29], ["2026-10", "variable", "Comida", 30, 31], ["2027-01", "variable", "Comida", 5, 2], ["2026-12", "variable", "Comida", 8, 2]];
   const nov = detalleCategoria(estado(linea, txns, { elegido: "2026-11" }), COMIDA);
   assert.equal(nov.comparacion.tipo, "mes-completo");
-  assert.equal(textoComparacion(nov.comparacion), "En noviembre gastaste $20: $10 menos que en octubre ($30).");
+  assert.deepEqual(textoComparacion(nov.comparacion), { titulo: "$10 menos que en octubre", detalle: "En noviembre gastaste $20; en octubre, $30." });
   const ene = detalleCategoria(estado(linea, txns, { elegido: "2027-01" }), COMIDA);
   assert.equal(ene.comparacion, null);
   assert.deepEqual(ene.promedio, { valor: 25, meses: 2 }, "diciembre no ha terminado: no entra en el promedio");

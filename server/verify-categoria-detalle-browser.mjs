@@ -41,7 +41,7 @@ const base = "http://127.0.0.1:4173/panel-financiero/#";
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 try {
   for (const daily of ["actual", "v3"]) {
-    const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: "block" });
+    const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, serviceWorkers: "block" });
     await cx.route("**/*", (r) => (r.request().url().startsWith("http://127.0.0.1:4173/") ? r.continue() : r.abort()));
     const p = await cx.newPage();
     p.setDefaultTimeout(10000);
@@ -63,11 +63,15 @@ try {
     const detalle = p.getByRole("region", { name: "Detalle de Comida" });
     await detalle.waitFor();
     let texto = await detalle.innerText();
-    assert.match(texto, /Al 24 de diciembre llevas \$180\.50: \$100\.50 más que al 24 de noviembre \(\$80\)\./);
+    assert.match(texto, /\$100\.50 más que el mes pasado a esta fecha/);
+    assert.match(texto, /Al 24 de diciembre llevas \$180\.50; al 24 de noviembre llevabas \$80\./);
     assert.match(texto, /Promedio de 3 meses anteriores: \$160\./);
     assert.match(texto, /Son 5 de 6\./);
     assert.equal(await detalle.locator(".s-cat-meses > li").count(), 6);
     assert.equal(await detalle.getByText("Sin datos").count(), 2);
+    assert.equal(await detalle.locator(".s-cat-meses .s-bar > span").count(), 4, "un mes sin datos no pinta nada en su barra");
+    // Octubre ($210) llena la barra; el promedio ($160) se marca al 76%.
+    assert.equal(await detalle.locator(".s-cat-meses").evaluate((el) => el.style.getPropertyValue("--promedio")), "76%");
     assert.equal(await detalle.locator(".s-txn").count(), 5);
     assert.match(await p.locator(".s-bars > li").filter({ has: detalle }).innerText(), /Gastaste \$180\.50/, "misma cifra que la barra");
     for (const ancho of [320, 390]) {
@@ -88,6 +92,9 @@ try {
       assert.deepEqual(partidos, [], `ningún mes ni monto se parte en dos líneas a ${ancho}px`);
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `sin desborde a ${ancho}px`);
     }
+    // Alto de sobra: que las barras fijas de la app no tapen la captura.
+    await p.setViewportSize({ width: 390, height: 2400 });
+    await p.mouse.move(0, 0);
     await p.locator(".s-bars > li").filter({ has: detalle }).screenshot({ path: `qa-screenshots/categoria-detalle-${daily}.png` });
 
     // Editar el gasto ahí mismo cambia la barra y la comparación.
@@ -95,14 +102,14 @@ try {
     const monto = detalle.getByRole("textbox", { name: "Monto" }).or(detalle.getByRole("spinbutton", { name: "Monto" })).first();
     await monto.fill("100");
     await monto.press("Enter");
-    await detalle.getByText(/llevas \$190\.50: \$110\.50 más/).waitFor();
+    await detalle.getByText(/^\$110\.50 más que el mes pasado/).waitFor();
 
     // Una a la vez, y «Editar límites» lo esconde.
     await p.getByRole("button", { name: "Ver detalle de Gasolina" }).click();
     await p.getByRole("region", { name: "Detalle de Gasolina" }).waitFor();
     assert.equal(await p.locator(".s-cat-detalle").count(), 1);
     texto = await p.locator(".s-cat-detalle").innerText();
-    assert.match(texto, /Al 24 de diciembre llevas \$0, igual que al 24 de noviembre\./);
+    assert.match(texto, /Igual que el mes pasado a esta fecha/);
     assert.match(texto, /Nada anotado en diciembre\./);
     await p.getByRole("button", { name: "Editar límites" }).click();
     assert.equal(await p.locator(".s-cat-detalle, .s-cat-toggle").count(), 0);

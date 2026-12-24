@@ -40,9 +40,9 @@
 }
 .s-cat-detalle {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  padding: 14px 0 6px;
+  padding: 18px 0 8px;
   border-top: 1px solid var(--s-line);
 }
 /* Columnas compartidas: si cada fila midiera la suya, las barras no se podrían comparar. */
@@ -61,11 +61,58 @@
 .s-cat-meses small {
   white-space: nowrap;
 }
+.s-budget-simple .s-cat-meses small {
+  font-size: 0.92rem;
+}
 .s-cat-meses .is-actual small {
   color: var(--s-ink);
   font-weight: 700;
 }
-/* Un mes no es bueno ni malo: no hereda el rojo de la categoría pasada. */
+/* Un mes no es bueno ni malo: no hereda el rojo de la categoría pasada.
+   El mes actual va oscuro; los anteriores, más claros, para compararlo. */
+.s-budget-simple .s-bars .s-cat-meses .s-bar {
+  position: relative;
+  height: 14px;
+  border-radius: 5px;
+}
 .s-budget-simple .s-bars .s-cat-meses .s-bar span {
-  background: var(--s-green-2);
+  background: #628a77;
+}
+.s-budget-simple .s-bars .s-cat-meses .is-actual .s-bar span {
+  background: var(--s-green);
+}
+/* La marca del promedio, con borde claro para verse sobre la barra y sobre el fondo. */
+.s-cat-meses.con-promedio .s-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 var(--promedio);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--s-ink);
+  box-shadow: 0 0 0 1.5px #fff;
+}
+.s-cat-marca {
+  display: inline-block;
+  width: 2px;
+  height: 14px;
+  margin: 0 8px 0 2px;
+  background: var(--s-ink);
+  vertical-align: -2px;
+}
+.s-cat-comparacion {
+  display: grid;
+  gap: 4px;
+}
+.s-cat-comparacion strong {
+  font-size: 1.25rem;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.s-cat-comparacion span {
+  color: var(--s-muted);
+}
+.simple .s-cat-detalle h3:not(.s-legacy *) {
+  margin-top: 10px;
 }

@@ -11,10 +11,18 @@ export default function CategoriaDetalle({ id, categoria, state, save }) {
   const ancho = (total) => Math.min(100, Math.max(0, Math.round(((total || 0) / tope) * 100)));
   const mesActual = monthName(d.meses[0].month);
   const sinFecha = d.comparacion?.sinFecha || 0;
+  const comparacion = d.comparacion ? textoComparacion(d.comparacion) : null;
+  // Con un solo mes anterior no hay promedio que marcar.
+  const marca = d.promedio?.meses > 1 ? `${ancho(d.promedio.valor)}%` : null;
 
   return (
     <div className="s-cat-detalle" id={id} role="region" aria-label={`Detalle de ${categoria.name}`}>
-      {d.comparacion ? <p>{textoComparacion(d.comparacion)}</p> : null}
+      {comparacion ? (
+        <p className="s-cat-comparacion">
+          <strong>{comparacion.titulo}</strong>
+          <span>{comparacion.detalle}</span>
+        </p>
+      ) : null}
       {sinFecha ? (
         <p className="s-muted">{sinFecha === 1 ? "1 gasto sin fecha no entra" : `${sinFecha} gastos sin fecha no entran`} en esta comparación.</p>
       ) : null}
@@ -22,17 +30,18 @@ export default function CategoriaDetalle({ id, categoria, state, save }) {
       {d.hayAnteriores ? (
         <>
           <h3>Últimos 6 meses</h3>
-          <ul className="s-bars s-pat-bars s-cat-meses">
+          <ul className={`s-bars s-pat-bars s-cat-meses${marca ? " con-promedio" : ""}`} style={marca ? { "--promedio": marca } : undefined}>
             {d.meses.map((mes) => (
               <li key={`${mes.year}-${mes.month}`} className={mes.actual ? "is-actual" : ""}>
                 <span className="s-pat-label">{monthName(mes.month)}</span>
-                <div className="s-bar is-thin" aria-hidden="true"><span style={{ "--llena": `${ancho(mes.total)}%` }} /></div>
+                <div className="s-bar" aria-hidden="true">{ancho(mes.total) ? <span style={{ "--llena": `${ancho(mes.total)}%` }} /> : null}</div>
                 <small>{mes.total == null ? "Sin datos" : money(mes.total)}</small>
               </li>
             ))}
           </ul>
           {d.promedio ? (
             <p className="s-muted">
+              {marca ? <span className="s-cat-marca" aria-hidden="true" /> : null}
               {d.promedio.meses === 1
                 ? `Solo hay 1 mes anterior completo con gastos (${money(d.promedio.valor)}): todavía no es un promedio.`
                 : `Promedio de ${d.promedio.meses} meses anteriores: ${money(d.promedio.valor)}.${d.promedio.meses < 3 ? " Con tan pocos meses, tómalo como una pista." : ""}`}
