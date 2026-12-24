@@ -24,3 +24,21 @@ Identidad: crema/verde/lima. No rediseñar sin que Axcel lo pida.
 No mergees hasta que `verify` esté en `success` sobre la cabeza actual del PR
 (y `backend` cuando corra). Detalle y porqué en `CLAUDE.md`.
 Un PR con migración además necesita la etiqueta `migracion-aprobada`, puesta solo con el sí de Axcel (check `migration-guard`).
+
+## Calidad primero (antes que velocidad y que tokens)
+Ahorrar tokens nunca justifica bajar el estándar. En conflicto, gana calidad.
+1. Verifica antes de afirmar: cada hallazgo se confirma en el código actual
+   antes de tocarlo; duplicado no es automáticamente fusionable (compara
+   callers y qué resuelve cada nombre).
+2. Evidencia, no opinión: UI se mide en móvil (toques ≥44px, contraste,
+   sin desborde) y la confirmación final es el iPhone de Axcel; lógica se
+   prueba con la suite `verify-<area>` correspondiente.
+3. Alcance honesto en el reporte: qué se leyó, qué se probó, qué quedó sin
+   verificar. Nunca inflar. Si algo no se pudo correr, se dice.
+4. No rompas lo que funciona: sin tocar cálculos/datos/sync/Supabase en
+   tareas de UI; sin borrar ni debilitar pruebas; sin aflojar seguridad.
+5. Regresión = se corrige en la misma tanda y se re-corre la suite afectada
+   antes de entregar.
+6. Eficiencia con calidad: grep y rangos en vez de archivos enteros, prueba
+   dirigida antes que `npm test`, una tanda coherente por PR, reutilizar
+   patrones existentes antes de inventar nuevos.
