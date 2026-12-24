@@ -27,6 +27,11 @@ button, input, select, textarea { font-family: inherit; }
 button { color: var(--on-primary); }
 button, .button, .workspace-button, .edit { border-radius: var(--ds-radius-control); }
 a { text-underline-offset: 3px; }
+/* Títulos en líneas parejas; en los párrafos, sin una palabra sola al final. */
+:where(h1, h2, h3, h4) { text-wrap: balance; }
+:where(p) { text-wrap: pretty; }
+/* Cifras del mismo ancho: no bailan al cambiar de mes o de filtro. */
+.fm-page, .cat-count, .side-conexiones-count { font-variant-numeric: tabular-nums; }
 ::selection { background: var(--primary-subtle); color: var(--text-primary); }
 
 .wrap .shell-top { box-shadow: var(--ds-elevation); }

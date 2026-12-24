@@ -160,15 +160,15 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 
 | # | Hallazgo | Dónde | Confianza | Estado |
 |---|---|---|---|---|
-| B1 | Quitar un movimiento, pendiente, línea de presupuesto o meta no pregunta; Deshacer se pierde al recargar o al bajar algo de la nube. | Hoy, Pendientes, Presupuesto, Metas | [Seguro] | **Abierto** |
+| B1 | Quitar un movimiento, pendiente, línea de presupuesto o meta no pregunta; Deshacer se pierde al recargar o al bajar algo de la nube. | Hoy, Pendientes, Presupuesto, Metas | [Seguro] | **Parcial**: Deshacer ya sobrevive a recargar (24 dic) |
 | B2 | Cuando un aparato nuevo tiene datos propios, la sincronización se detiene y la elección solo está en Más. | Más | [Seguro] | **Arreglado**: aviso en todas las pantallas |
 | B3 | En Pendientes, sin categorías del tipo el selector sale vacío y sin enlace para crear una. | Presupuesto › Pendientes | [Probable] | **Abierto** |
-| B4 | Textos viejos que dicen «Plan» («Ve a Plan», «Abrir Plan», «Plan → Pendientes»). | `GastoRapido.jsx:308`, `Rutina.jsx:34,72` | [Seguro] | **Abierto** |
+| B4 | Textos viejos que dicen «Plan» («Ve a Plan», «Abrir Plan», «Plan → Pendientes»). | `GastoRapido.jsx:308`, `Rutina.jsx:34,72` | [Seguro] | **Arreglado** (24 dic) |
 | B5 | «Tus datos» repartidos en Guía, Más y Ajustes. | Guía | [Seguro] | **Abierto** en parte: #169 puso un atajo «Tus datos» en Más; falta juntarlos en Ajustes (E) |
 | B6 | Rutas que no dicen lo que abren (`/detalle`, `/equity`, `/herramientas`…). | Rutas | [Seguro] | **Abierto**: no elegido (H) |
 | B7 | Categorías ligadas por nombre; renombrar no alcanza otras secciones. | Categorías | [Seguro] | **Abierto** |
 | B8 | La unión puede apuntar inversiones a la cuenta equivocada si chocan ids; `cycleHistory` en conflicto se queda con lo local. | `merge.js` | [Probable] | **Arreglado** #173 |
-| B9 | Sumas con decimales flotantes (0.1 + 0.2 > 0.3 da «Te pasaste»). | Cálculos | [Seguro] | **Parcial**: el presupuesto ya suma en centavos; faltan totales de deudas y proyecciones |
+| B9 | Sumas con decimales flotantes (0.1 + 0.2 > 0.3 da «Te pasaste»). | Cálculos | [Seguro] | **Parcial**: presupuesto y deudas ya suman en centavos; faltan el simulador y sumas sueltas de pantalla |
 | B10 | Exportar e importar JSON pierde `cycleHistory`, `version` y ajustes desconocidos. | Importar/Exportar | [Seguro] | **Arreglado** #173 |
 | B11 | Protección contra contraseñas filtradas apagada en Supabase. | Supabase Auth | [Seguro] | **Aceptado**: solo existe en plan Pro |
 | B12 | CSV sin protección contra fórmulas; sin CSP ni cabeceras de seguridad. | `src/csv.js`, Vercel, Pages | [Seguro] | **Arreglado** #139 y #142 |

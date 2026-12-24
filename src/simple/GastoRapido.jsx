@@ -365,7 +365,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       <BotonAccion type="submit" className="s-primary s-wide" ocupado={busy} disabled={!amount}>
         {monto > 0 ? `${accion} · ${money(monto, { cents: !Number.isInteger(monto) })}` : accion}
       </BotonAccion>
-      <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Plan →</a>
+      <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Presupuesto →</a>
     </form>
   );
 }

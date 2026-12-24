@@ -21,7 +21,7 @@ Confianza: **[Seguro]** comprobado · **[Probable]** leído en el código · **[
 | # | Deuda | Impacto | Esfuerzo | Arreglo sugerido |
 |---|---|---|---|---|
 | TD8 | **Dos almacenes con las mismas reglas.** El servidor local (`server/index.js` 1241 líneas, `server/finance.js` 1422) y el del navegador (`src/clientStore.js` 1443) repiten guardado y validación; la regla de montos hubo que hacerla dos veces (#166). [Seguro] | Medio: cada regla nueva se hace dos veces o los dos se separan. | L | Decidir si la versión local sigue viva. Si sí, una capa de reglas compartida; si no, dejar solo el almacén del navegador. |
-| TD9 | **Borrar sin preguntar y Deshacer que no dura** (B1). [Seguro] | Medio: un toque equivocado borra para siempre. | M | Guardar la pila de Deshacer en `localStorage` y no vaciarla si lo que baja de la nube no toca lo borrado; o confirmar en esos cuatro. |
+| TD9 | **Borrar sin preguntar** (B1). Deshacer ya sobrevive a recargar, pero no a cerrar la app ni a un cambio que baje de la nube. [Seguro] | Medio: un toque equivocado borra para siempre. | M | No vaciar Deshacer si lo que baja de la nube no toca lo borrado; o confirmar en esos cuatro. |
 | TD10 | **CSS gigante que crece por el final.** `src/styles.css` 3907 líneas y `src/simple/simple.css` 2246; cada PR agrega su bloque al final y pisa reglas de arriba (así nació el botón + ilegible). [Seguro] | Medio: arreglos visuales que se rompen entre sí. | M | Un `.css` por pantalla (como `pages/*.css`) y los tokens de color en un solo archivo. |
 | TD11 | **Sin linter, formateador ni tipos.** [Seguro] | Medio: errores de tipo (como el monto en texto que se concatenaba) solo los atrapan las pruebas. | M | ESLint + Prettier en el CI; `// @ts-check` con JSDoc en `clientStore.js`, `finance.js` y `sync/`. |
 | TD12 | **Archivos de más de 1.200 líneas** (`finance.js`, `clientStore.js`, `server/index.js`), donde vive casi toda la lógica de dinero. [Seguro] | Medio: difícil de revisar y de probar por partes. | L | Partir por tema sin cambiar comportamiento, con la suite en verde en cada paso. |
@@ -32,9 +32,8 @@ Confianza: **[Seguro]** comprobado · **[Probable]** leído en el código · **[
 | # | Deuda | Impacto | Esfuerzo | Arreglo sugerido |
 |---|---|---|---|---|
 | TD15 | Pruebas de RLS incompletas (B16): falta escritura directa cruzada y 2 pruebas SQL fuera del CI. [Seguro] | Bajo: las reglas están bien. | S | Agregar el caso a `verify_backend_foundation.sql` y las dos pruebas al workflow `backend`. |
-| TD16 | Textos viejos con «Plan» (B4): `GastoRapido.jsx:308`, `Rutina.jsx:34,72`. [Seguro] | Bajo: confunde. | S | Cambiar por «Presupuesto» o «Varios gastos». |
 | TD18 | Pendientes: selector vacío sin enlace para crear categoría (B3). [Probable] | Bajo. | S | Enlace «Crear categoría» como en Gasto rápido. |
-| TD20 | Sumas con decimales flotantes (B9): el presupuesto ya suma en centavos; faltan los totales de deudas (mínimos, pagado, atrasado) y las proyecciones. [Seguro] | Bajo. | S | Sumar en centavos enteros. |
+| TD20 | Sumas con decimales flotantes (B9): presupuesto y deudas ya suman en centavos; falta el simulador de pagos y sumas sueltas de pantalla (Día, Semana), que se redondean al mostrarse. [Seguro] | Bajo. | S | Sumar en centavos enteros. |
 | TD21 | Categorías ligadas por nombre (B7). [Seguro] | Bajo. | M | Ligar por id con migración del modelo. |
 | TD22 | Rutas que no dicen lo que abren (B6). [Seguro] | Bajo. | S | Alias con nombre sin quitar las viejas. |
 | TD23 | Acomodo de pantallas y widgets solo por aparato (B17). [Seguro] | Bajo; puede ser a propósito. | M | Decidir si sube a la nube; si sí, guardarlo en `settings`. |

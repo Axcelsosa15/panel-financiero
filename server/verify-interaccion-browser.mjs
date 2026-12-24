@@ -6,6 +6,8 @@
  *  - Borrar pregunta siempre; decir que no, no borra; Deshacer se encoge
  *    pero no desaparece.
  *  - Un botón que guarda dice que está ocupado sin cambiar de ancho.
+ *  - En el teléfono, lo que se toca seguido mide 40 px, y agrandar la casilla
+ *    de una fila no le quita toques al nombre.
  */
 import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
@@ -22,6 +24,7 @@ const today = `${month.year}-${String(month.month).padStart(2, "0")}-15`;
 for (let i = 0; i < 5; i += 1) {
   raw.transactions.push({ monthLabel: month.label, week: 3, section: "variable", name: `Prueba ${i}`, date: today, amount: 10 + i, sortOrder: i });
 }
+raw.transactions.push({ monthLabel: month.label, week: 3, section: "fijo", name: "Luz QA", date: today, amount: 60, sortOrder: 9 });
 raw.budget.push({ group: "fijo", name: "Renta QA", monthlyAmount: 600, dueDay: 20, sortOrder: 1 });
 const model = seedToModel(raw);
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
@@ -203,6 +206,50 @@ try {
     }
   }
   console.log("ok  panel completo (Actual y Patrimonial): Deshacer y errores a la vista");
+
+  // 5. Tamaño de toque en el teléfono.
+  for (const daily of ["actual", "v3"]) {
+    const { context, page } = await open({ daily, full: "patrimonial" });
+    await page.goto(`${base}/plan/mes`);
+    const fila = page.locator('.s-mrow[data-section="variable"]').first();
+    await fila.waitFor();
+    const centrar = async () => { await fila.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" })); await page.waitForTimeout(150); };
+    await centrar();
+    const casilla = fila.locator(".s-mrow-check input");
+    const tocar = (x, y) => page.touchscreen.tap(x, y);
+    // Al seleccionar aparece la barra de acciones y la fila se mueve: se mide antes de cada toque.
+    const caja = () => fila.locator(".s-mrow-check").boundingBox();
+    let c = await caja();
+    await tocar(c.x - 6, c.y + c.height / 2);
+    assert.ok(await casilla.isChecked(), `${daily}: tocar junto a la casilla la marca`);
+    await centrar();
+    c = await caja();
+    await tocar(c.x + c.width / 2, c.y + c.height + 5);
+    assert.ok(!(await casilla.isChecked()), `${daily}: también tocando justo debajo`);
+    const nombre = fila.locator(".s-mrow-name input");
+    await centrar();
+    const n = await nombre.boundingBox();
+    await tocar(n.x + 3, n.y + n.height / 2);
+    assert.ok(!(await casilla.isChecked()), `${daily}: tocar el nombre no marca la fila`);
+    assert.ok(await nombre.evaluate((el) => el === document.activeElement), `${daily}: tocar el nombre lo edita`);
+    const pagado = page.locator('.s-mrow[data-section="fijo"] label.s-mrow-paid').first();
+    await pagado.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.waitForTimeout(150);
+    // 40 px de alto para el dedo aunque la fila no crezca.
+    const alcance = await pagado.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [r.top - 6, r.bottom + 6].map((y) => el.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+    });
+    assert.deepEqual(alcance, [true, true], `${daily}: «Pagado» se puede tocar por encima y por debajo`);
+    for (const [ruta, sel] of [["/mes/1/semana/1", ".chip"], ["/rutina", "a.s-tag"], ...(daily === "v3" ? [["/presupuesto", ".im-context a"]] : [])]) {
+      await page.goto(`${base}${ruta}`);
+      await page.locator(sel).first().waitFor();
+      const chicos = await page.locator(sel).evaluateAll((els) => els.filter((e) => e.offsetHeight < 40).map((e) => `${e.innerText} ${e.offsetHeight}`));
+      assert.deepEqual(chicos, [], `${daily} ${ruta}: ${sel} mide al menos 40 px`);
+    }
+    await context.close();
+  }
+  console.log("ok  teléfono: casilla, filtros y pestañas fáciles de tocar");
 } finally {
   await browser.close();
 }
