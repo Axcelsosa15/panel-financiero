@@ -144,8 +144,9 @@ function mergeIdList(base, local, remote, ctx = null) {
  * @param {object[]} [choques] recibe los valores de la nube que se descartaron
  */
 export function mergeModels(base, local, remote, choques = null) {
-  const unido = unirHogares(sinPatrimonioMensual(base), sinPatrimonioMensual(local), sinPatrimonioMensual(remote), choques);
-  return unirPatrimonioMensual(base, local, remote, unido, !sameValue(sinPatrimonioMensual(base), sinPatrimonioMensual(remote)));
+  const [b, l, r] = [base, local, remote].map(sinPatrimonioMensual);
+  const unido = unirHogares(b, l, r, choques);
+  return unirPatrimonioMensual(base, local, remote, unido, { nubeCambio: !sameValue(b, r), aquiCambio: !sameValue(b, l) });
 }
 
 function unirHogares(base, local, remote, choques) {

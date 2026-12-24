@@ -2,3 +2,12 @@
 .s-patrimonio-head .s-stat small .s-link {
   min-height: 44px;
 }
+
+/* Patrimonio › Cuentas: con cuánto cerró cada mes. */
+.s-cierres .s-list > li { flex-wrap: wrap; }
+.s-cierres .s-list-main strong { text-transform: capitalize; }
+.s-cierre-neto { font-weight: 700; font-variant-numeric: tabular-nums; }
+.s-cierre-form { flex-basis: 100%; display: grid; gap: 12px; padding: 4px 0 8px; }
+.s-cierre-form label { display: grid; gap: 4px; font-weight: 600; }
+.s-cierre-enlaces { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.s-cierre-enlaces .s-link { display: inline-flex; align-items: center; min-height: 44px; }
