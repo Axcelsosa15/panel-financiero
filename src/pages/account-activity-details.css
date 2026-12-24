@@ -48,3 +48,24 @@
 .cuentas-tower .aw-detail-notice[open] summary>span span { display:inline-block; transform:rotate(90deg); }
 .cuentas-tower .aw-detail-notice-body { padding:0 0 9px; }
 .cuentas-tower .aw-detail-foot .aw-detail-more { min-height:44px; font-size:.8rem; padding:5px 10px; }
+
+/* One visual system for the period selector, exact amounts and transaction list. */
+.cuentas-tower .aw-detail-period { border-radius:10px; padding:2px; }
+.cuentas-tower .aw-detail-period button.ghost { border-radius:8px; }
+.cuentas-tower .aw-detail-totals { border:1px solid var(--border); border-radius:9px; padding:9px 10px; }
+.cuentas-tower .aw-detail-totals dd { font-size:clamp(.88rem,4.6cqi,1.05rem); letter-spacing:-.018em; }
+.cuentas-tower .aw-detail-totals dl > div:last-child dd:not(.aw-negative) { color:var(--primary); }
+.cuentas-tower .aw-detail-list { border-top:1px solid var(--border); }
+.cuentas-tower .aw-detail-row { padding:7px 3px; gap:6px 8px; }
+.cuentas-tower .aw-detail-row:hover { background:var(--surface-secondary); }
+.cuentas-tower .aw-detail-row .aw-detail-amount { font-weight:700; }
+@container (max-width:470px) {
+  .cuentas-tower .aw-detail-totals dl { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; }
+  .cuentas-tower .aw-detail-totals dl > div:last-child {
+    grid-column:1/-1; display:flex; justify-content:space-between; align-items:baseline; gap:6px;
+    padding-top:6px; border-top:1px solid var(--border);
+  }
+  .cuentas-tower .aw-detail-totals dl > div:last-child dd { margin:0; text-align:right; }
+  .cuentas-tower .aw-detail-row { grid-template-columns:40px minmax(0,1fr); gap:3px 8px; }
+  .cuentas-tower .aw-detail-amount { grid-column:2; text-align:right; }
+}

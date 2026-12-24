@@ -87,7 +87,7 @@ export default function Cuentas({ state, save }) {
       <PanelWorkspace page="cuentas" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Totales de cuentas" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Totales de cuentas">
-        <article className="ops-cell">
+        <article className={`ops-cell${!incompleteDistribution && accounts.some(account=>account.kind!=="tarjeta")?" aw-balance-complete":""}`}>
           <div className="ops-label">Saldo sin tarjetas</div>
           <div className="ops-value">{accounts.some(account=>account.kind!=="tarjeta")?money(state.accounts?.totalLiquid ?? 0):"—"}</div>
           <div className="ops-meta">

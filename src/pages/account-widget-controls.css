@@ -89,3 +89,12 @@
   border-radius: 6px;
 }
 .account-widget-controls .aw-controls-hint { margin: 0; overflow-wrap: anywhere; }
+
+/* Match the nearby Cuentas actions without changing native disclosure semantics. */
+.cuentas-tower .account-widget-controls {
+  border-radius:10px;
+  background:var(--surface);
+}
+.cuentas-tower .account-widget-controls > summary { font-size:.87rem; gap:7px; }
+.cuentas-tower .account-widget-controls .aw-controls-count { font-size:.78rem; }
+.cuentas-tower .account-widget-controls .aw-controls-content { padding:8px 10px 10px; }

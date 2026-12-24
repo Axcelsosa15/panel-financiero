@@ -27,6 +27,8 @@ try{
   const m=fixture();
   if(c.case==="partial"){m.accounts[0].openingBalance=null;m.txns.push({id:11,monthId:1,week:3,section:"variable",name:"Sin cuenta QA",amount:7.05,date:"2026-12-23",accountId:null,sortOrder:11});}
   if(c.case==="empty"){m.accounts=[];m.txns=[];}
+  // Stress million-value figures in the tightest mobile widget without a separate suite.
+  if(c.case==="partial"&&c.width===320){m.accounts[1].openingBalance=12345678.90;m.txns[0].amount=1234567.89;}
   const cx=await b.newContext({viewport:{width:c.width,height:c.height},isMobile:c.width<600,hasTouch:c.width<600,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
   const p=await cx.newPage();await p.clock.setFixedTime(today);
@@ -78,6 +80,11 @@ try{
   await jump.selectOption("cash-today");
   assert.ok(await cash.evaluate(el=>document.activeElement===el),"jump focuses widget");
   const sizes=await p.evaluate(()=>({w:innerWidth,doc:document.documentElement.scrollWidth,links:[...document.querySelectorAll(".account-widget a")].map(a=>a.getBoundingClientRect().height)}));
+  if(c.width===320){
+   const numbers=await p.locator(".aw-hero,.aw-kpis strong,.aw-detail-totals dd").evaluateAll(nodes=>nodes.map(el=>({text:el.textContent,h:el.getBoundingClientRect().height,line:parseFloat(getComputedStyle(el).lineHeight),overflow:el.scrollWidth-el.clientWidth})));
+   assert.ok(numbers.some(n=>n.text.includes("1,234,567.89")),"stress fixture appears in financial widgets");
+   assert.ok(numbers.every(n=>n.overflow<=2&&(!Number.isFinite(n.line)||n.h<=Math.ceil(n.line)+2)),JSON.stringify(numbers));
+  }
   assert.ok(sizes.doc<=sizes.w+2,JSON.stringify(sizes));assert.ok(sizes.links.every(h=>h>=43));
   assert.equal(await p.evaluate(key=>localStorage.getItem(key),key),before,"widgets and layout preference are read-only to finances");
   assert.deepEqual(errors,[]);
