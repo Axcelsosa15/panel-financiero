@@ -34,7 +34,7 @@ Confianza: **[Seguro]** comprobado · **[Probable]** leído en el código · **[
 | TD15 | Pruebas de RLS incompletas (B16): falta escritura directa cruzada y 2 pruebas SQL fuera del CI. [Seguro] | Bajo: las reglas están bien. | S | Agregar el caso a `verify_backend_foundation.sql` y las dos pruebas al workflow `backend`. |
 | TD16 | Textos viejos con «Plan» (B4): `GastoRapido.jsx:308`, `Rutina.jsx:34,72`. [Seguro] | Bajo: confunde. | S | Cambiar por «Presupuesto» o «Varios gastos». |
 | TD18 | Pendientes: selector vacío sin enlace para crear categoría (B3). [Probable] | Bajo. | S | Enlace «Crear categoría» como en Gasto rápido. |
-| TD20 | Sumas con decimales flotantes (B9): el presupuesto ya suma en centavos; faltan los totales de deudas (mínimos, pagado, atrasado) y las proyecciones. [Seguro] | Bajo. | S | Sumar en centavos enteros. |
+| TD20 | Sumas con decimales flotantes (B9): presupuesto y deudas ya suman en centavos; falta el simulador de pagos y sumas sueltas de pantalla (Día, Semana), que se redondean al mostrarse. [Seguro] | Bajo. | S | Sumar en centavos enteros. |
 | TD21 | Categorías ligadas por nombre (B7). [Seguro] | Bajo. | M | Ligar por id con migración del modelo. |
 | TD22 | Rutas que no dicen lo que abren (B6). [Seguro] | Bajo. | S | Alias con nombre sin quitar las viejas. |
 | TD23 | Acomodo de pantallas y widgets solo por aparato (B17). [Seguro] | Bajo; puede ser a propósito. | M | Decidir si sube a la nube; si sí, guardarlo en `settings`. |
