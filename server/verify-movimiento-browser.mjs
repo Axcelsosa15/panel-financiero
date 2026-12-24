@@ -202,6 +202,58 @@ try {
   assert.equal(quieta.copias, 0);
   assert.equal(new Set(quieta.pasos.filter((y) => y !== quieta.antes)).size, 1, "sin movimiento, va directo a su sitio");
 
+  // Las demás pantallas con filas: Semana, Día y Pendientes (quitar y asignar).
+  const plan = JSON.parse(model).months.find((mes) => mes.kind === "plan");
+  const dia = (n) => `${plan.year}-${String(plan.month).padStart(2, "0")}-${String(n).padStart(2, "0")}`;
+  const conPendientes = JSON.parse(model);
+  conPendientes.txns.slice(-6).forEach((txn, i) => Object.assign(txn, { name: null, section: "variable", notes: `Pendiente ${i}` }));
+  const deUnaPantalla = async (hash, boton, preparar) => {
+    const caso = await open(hash, { prefs: { "panel-financiero-model-v1": JSON.stringify(conPendientes) } });
+    caso.page.on("dialog", (dialog) => dialog.accept());
+    await preparar(caso.page);
+    await caso.page.waitForTimeout(300);
+    const visto = await caso.page.evaluate(async (nombre) => {
+      const pulsar = [...document.querySelectorAll(".s-stack li button")].find((b) => !b.disabled && nombre === (b.getAttribute("aria-label")?.split(" ")[0] || b.textContent.trim()));
+      const fila = pulsar.closest("li");
+      pulsar.click();
+      let sube = 0;
+      let copias = 0;
+      for (let t = performance.now(); performance.now() - t < 500;) {
+        await new Promise(requestAnimationFrame);
+        copias = Math.max(copias, document.querySelectorAll(".s-fila-sale").length);
+        sube = Math.max(sube, document.getAnimations().filter((a) => a.effect.getKeyframes()[0].transform?.startsWith("translateY(") && a.effect.getTiming().duration === 180).length);
+      }
+      return { fuera: !fila.isConnected, copias, sube: sube > 0, quedan: document.querySelectorAll(".s-fila-sale").length };
+    }, boton);
+    assert.deepEqual(visto, { fuera: true, copias: 1, sube: true, quedan: 0 }, `${hash} · ${boton}`);
+    assert.deepEqual(caso.errores, []);
+    await caso.context.close();
+  };
+  const abrirFila = async (page) => {
+    await page.locator(".s-mrow-more").first().click();
+    await page.locator(".s-mrow-detail").scrollIntoViewIfNeeded();
+  };
+  await deUnaPantalla(`#/plan/mes/${plan.id}/semana/1`, "Quitar", abrirFila);
+  await deUnaPantalla(`#/plan/mes/${plan.id}/dia/${dia(1)}`, "Quitar", abrirFila);
+  await deUnaPantalla("#/plan/pendientes", "Quitar", (page) => page.locator(".s-pending li").first().scrollIntoViewIfNeeded());
+  await deUnaPantalla("#/plan/pendientes", "Asignar", (page) => page.locator(".s-pending select").first().selectOption({ index: 1 }));
+
+  // Semana y Día también entran del lado hacia el que vas.
+  for (const [hash, siguiente] of [[`#/plan/mes/${plan.id}/semana/1`, "Semana siguiente"], [`#/plan/mes/${plan.id}/dia/${dia(5)}`, "Día siguiente"]]) {
+    const caso = await open(hash);
+    const desde = await caso.page.evaluate(async (nombre) => {
+      document.querySelector(`.s-mes-bar a[aria-label^="${nombre}"]`).click();
+      for (let i = 0; i < 20; i += 1) {
+        await new Promise(requestAnimationFrame);
+        const una = document.querySelector(".s-mes").getAnimations({ subtree: true }).find((a) => a.effect.getKeyframes()[0].transform?.startsWith("translateX"));
+        if (una) return una.effect.getKeyframes()[0].transform;
+      }
+      return null;
+    }, siguiente);
+    assert.equal(desde, "translateX(14px)", `${hash} · ${siguiente}`);
+    await caso.context.close();
+  }
+
   const meses = await open("#/plan/mes");
   const cambiarMes = (flecha) => meses.page.evaluate(async (nombre) => {
     document.querySelector(`.s-mes-bar a[aria-label^="${nombre}"]`).click();

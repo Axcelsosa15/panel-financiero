@@ -294,7 +294,7 @@ export default function MesPlan({ state, save, route }) {
   const acciones = useRef({});
   const destino = useBajarAMovimiento();
   const [, setLlegada] = useState(0); // repinta aunque la búsqueda ya estuviera vacía
-  const lateral = useEntradaLateral(current ? current.year * 12 + current.month : null);
+  const lateral = useEntradaLateral("mes", current ? current.year * 12 + current.month : null);
   const filasListas = useFilasPorPartes(current?.id ?? null);
   // Escribir va primero; la lista filtrada lo sigue en cuanto puede.
   const busca = useDeferredValue(query);

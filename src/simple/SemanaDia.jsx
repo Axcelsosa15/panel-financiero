@@ -293,7 +293,7 @@ export function SemanaPlan({ state, save, route }) {
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
   const items = useMemo(() => week?.items || [], [week]);
   const ledgerState = useLedger(state, items, allTxns);
-  const lateral = useEntradaLateral(current ? (current.year * 12 + current.month) * 10 + weekNum : null);
+  const lateral = useEntradaLateral("semana", current ? (current.year * 12 + current.month) * 10 + weekNum : null);
 
   if (!current || !ledger) return <NoMonths title="Semana" />;
   if (!week) {
@@ -406,7 +406,7 @@ export function DiaPlan({ state, save, route }) {
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
   const items = useMemo(() => allTxns.filter((txn) => txn.date === day && !isTransfer(txn)), [allTxns, day]);
   const ledgerState = useLedger(state, items, allTxns);
-  const lateral = useEntradaLateral(asDate(day)?.getTime() ?? null);
+  const lateral = useEntradaLateral("dia", asDate(day)?.getTime() ?? null);
 
   if (!current || !ledger) return <NoMonths title="Día" />;
 

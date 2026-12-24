@@ -20,10 +20,11 @@ function debajoDe(fila, raiz) {
 }
 
 /** La fila ya no existe: su copia se desvanece donde estaba. */
-function despedir({ copia, caja, lista }) {
-  if (!lista.isConnected || !enPantalla(caja.top, caja.bottom)) return;
+function despedir({ copia, caja, lista }, raiz) {
+  if (!enPantalla(caja.top, caja.bottom)) return;
   copia.style.cssText = `position:fixed;top:${caja.top}px;left:${caja.left}px;width:${caja.width}px;height:${caja.height}px;margin:0;box-sizing:border-box;pointer-events:none;`;
-  lista.append(copia);
+  // Si era la única de su sección, la lista se fue con ella.
+  (lista.isConnected ? lista : raiz).append(copia);
   const adios = copia.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SE_VA_MS, easing: "ease-out", fill: "forwards" });
   adios.onfinish = () => copia.remove();
   adios.oncancel = () => copia.remove();
@@ -86,7 +87,7 @@ export function suavizarBaja(filas) {
       if (Math.abs(propio) < 1) continue;
       nodo.animate([{ transform: `translateY(${propio}px)` }, { transform: "none" }], { duration: SUBE_MS, easing: CURVA });
     }
-    salen.forEach(despedir);
+    salen.forEach((dato) => despedir(dato, raiz));
   });
   const reloj = setTimeout(() => observador.disconnect(), ESPERA_MS);
   function terminar() {
@@ -103,19 +104,28 @@ export function confirmarMarca(casilla) {
 }
 
 /**
+ * Dónde estaba cada vista. Va aparte porque Semana y Día se montan de nuevo en
+ * cada cambio; la vista (`.s-view`) sigue siendo la misma, y al llegar desde
+ * otra pantalla es nueva y ya trae su propia entrada.
+ */
+const lugares = new WeakMap();
+
+/**
  * Al pasar de un mes (semana, día) a otro, el contenido entra desde el lado
  * hacia el que vas. La barra de arriba se queda quieta: es donde está el dedo.
+ * @param {"mes"|"semana"|"dia"} pantalla
  * @param {number|null} orden  crece hacia adelante en el tiempo
  * @returns ref para la caja `.s-stack` de la pantalla
  */
-export function useEntradaLateral(orden) {
+export function useEntradaLateral(pantalla, orden) {
   const raiz = useRef(null);
-  const anterior = useRef(orden);
   useLayoutEffect(() => {
-    const desde = anterior.current;
-    anterior.current = orden;
-    if (desde == null || orden == null || desde === orden || !raiz.current?.animate || sinMovimiento()) return;
-    const lado = orden > desde ? 14 : -14;
+    const vista = raiz.current?.closest(".s-view");
+    if (!vista || orden == null) return;
+    const antes = lugares.get(vista);
+    lugares.set(vista, { pantalla, orden });
+    if (antes?.pantalla !== pantalla || antes.orden === orden || !vista.animate || sinMovimiento()) return;
+    const lado = orden > antes.orden ? 14 : -14;
     const cajas = [...raiz.current.children]
       .filter((nodo) => !nodo.matches(".s-mes-bar, .s-mes-weeks"))
       .map((nodo) => [nodo, nodo.getBoundingClientRect()]);
@@ -123,6 +133,6 @@ export function useEntradaLateral(orden) {
       if (!enPantalla(caja.top, caja.bottom)) continue;
       nodo.animate([{ opacity: 0.35, transform: `translateX(${lado}px)` }, { opacity: 1, transform: "none" }], { duration: ENTRA_MS, easing: CURVA });
     }
-  }, [orden]);
+  }, [pantalla, orden]);
   return raiz;
 }
