@@ -5,7 +5,7 @@ import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import { api } from "../api";
 import { money, cuenta, fecha } from "../format";
-import { accountActivity, accountTotals, parseAmount, transferIssue, transfersTotal } from "../cuentasStats";
+import { accountActivity, accountTotals, balanceHoy, parseAmount, transferIssue, transfersTotal } from "../cuentasStats";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
 import "./patrimonio.css";
@@ -40,6 +40,7 @@ export default function Cuentas({ state, save }) {
     count: accounts.filter((account) => (account.kind || "otro") === value).length,
   })).filter((row) => row.count > 0);
   const without = state.accounts?.withoutAccount ?? 0;
+  const futureCount = state.accounts?.futureCount || 0;
   const activity = accountActivity(state);
   const totals = accountTotals(accounts);
   const issue = transferIssue({ fromId, toId, amount, accountCount: accounts.length });
@@ -67,10 +68,11 @@ export default function Cuentas({ state, save }) {
       <section className="ops-strip ops-strip-compact" aria-label="Totales de cuentas">
         <article className="ops-cell">
           <div className="ops-label">Dinero disponible</div>
-          <div className="ops-value">{money(state.accounts?.totalLiquid ?? 0)}</div>
+          <div className="ops-value">{money(totals.liquid)}</div>
           <div className="ops-meta">
             {cuenta(accounts.length - totals.cardCount, "cuenta", "cuentas")} sin contar tarjetas
             {accounts.length ? ` · ${change >= 0 ? "+" : "−"}${money(Math.abs(change))} desde el saldo inicial` : ""}
+            {futureCount ? <span className="cta-note">Previsto {money(state.accounts.totalLiquid)} con {cuenta(futureCount, "movimiento anotado", "movimientos anotados")} a futuro</span> : null}
           </div>
         </article>
         {totals.cardCount ? (
@@ -188,11 +190,12 @@ export default function Cuentas({ state, save }) {
                     />
                   </td>
                   <td className="num calc" data-label={account.kind === "tarjeta" ? "Debes" : "Actual"}>
-                    {money(account.balance)}
+                    {money(balanceHoy(account))}
+                    {balanceHoy(account) !== account.balance ? <span className="cta-note">Previsto {money(account.balance)}</span> : null}
                     {account.kind === "tarjeta" ? <span className="cta-note">Lo que debes</span> : null}
                   </td>
                   {(() => {
-                    const diff = (Number(account.balance) || 0) - (Number(account.openingBalance) || 0);
+                    const diff = (Number(balanceHoy(account)) || 0) - (Number(account.openingBalance) || 0);
                     const good = account.kind === "tarjeta" ? diff <= 0 : diff >= 0;
                     return (
                       <td className={`num ${diff === 0 ? "muted" : good ? "cta-pos" : "cta-neg"}`} data-label="Cambio">
@@ -265,7 +268,7 @@ export default function Cuentas({ state, save }) {
       >
         <select className="edit" disabled={transferLock.busy} aria-label="Cuenta origen" value={fromId} onChange={(event) => setFromId(event.target.value)} required>
           <option value="">Desde…</option>
-          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {money(account.balance)}</option>)}
+          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {money(balanceHoy(account))}</option>)}
         </select>
         <button
           className="ghost cta-swap"
@@ -277,7 +280,7 @@ export default function Cuentas({ state, save }) {
         >⇄</button>
         <select className="edit" disabled={transferLock.busy} aria-label="Cuenta destino" value={toId} onChange={(event) => setToId(event.target.value)} required>
           <option value="">Hacia…</option>
-          {accounts.filter((account) => String(account.id) !== String(fromId)).map((account) => <option key={account.id} value={account.id}>{account.name} · {money(account.balance)}</option>)}
+          {accounts.filter((account) => String(account.id) !== String(fromId)).map((account) => <option key={account.id} value={account.id}>{account.name} · {money(balanceHoy(account))}</option>)}
         </select>
         <input className="edit" disabled={transferLock.busy} aria-label="Monto a transferir" placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required />
         <input className="edit" type="date" disabled={transferLock.busy} aria-label="Fecha de transferencia" value={date} onChange={(event) => setDate(event.target.value)} />
