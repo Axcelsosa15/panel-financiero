@@ -209,7 +209,8 @@ export function weekReview(state) {
 
 export function money(value, { cents = false } = {}) {
   const number = num(value);
-  const sign = number < 0 ? "−" : "";
+  // Menos de medio centavo es cero: sin signo, o saldría «−$0».
+  const sign = number < 0 && Math.round(Math.abs(number) * 100) > 0 ? "−" : "";
   // Con centavos, siempre dos decimales: «$21,235.50», nunca «$21,235.5».
   const whole = !cents && Number.isInteger(Math.round(Math.abs(number) * 100) / 100);
   const text = Math.abs(number).toLocaleString("en-US", {

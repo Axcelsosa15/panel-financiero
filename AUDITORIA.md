@@ -168,7 +168,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 | B6 | Rutas que no dicen lo que abren (`/detalle`, `/equity`, `/herramientas`…). | Rutas | [Seguro] | **Abierto**: no elegido (H) |
 | B7 | Categorías ligadas por nombre; renombrar no alcanza otras secciones. | Categorías | [Seguro] | **Abierto** |
 | B8 | La unión puede apuntar inversiones a la cuenta equivocada si chocan ids; `cycleHistory` en conflicto se queda con lo local. | `merge.js` | [Probable] | **Arreglado** #173 |
-| B9 | Sumas con decimales flotantes (0.1 + 0.2 > 0.3 da «Te pasaste»). | Cálculos | [Seguro] | **Parcial**: el presupuesto ya suma en centavos; y los totales de deudas también (24 dic); faltan proyecciones |
+| B9 | Sumas con decimales flotantes (0.1 + 0.2 > 0.3 da «Te pasaste»). | Cálculos | [Seguro] | **Parcial**: presupuesto y deudas ya suman en centavos; faltan el simulador y sumas sueltas de pantalla |
 | B10 | Exportar e importar JSON pierde `cycleHistory`, `version` y ajustes desconocidos. | Importar/Exportar | [Seguro] | **Arreglado** #173 |
 | B11 | Protección contra contraseñas filtradas apagada en Supabase. | Supabase Auth | [Seguro] | **Aceptado**: solo existe en plan Pro |
 | B12 | CSV sin protección contra fórmulas; sin CSP ni cabeceras de seguridad. | `src/csv.js`, Vercel, Pages | [Seguro] | **Arreglado** #139 y #142 |

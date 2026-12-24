@@ -858,9 +858,9 @@ export function compute(model, todayInput) {
   const debtRows = model.debts.map((debt, index) => {
     const paidAllTxns = debt.name ? sumNamed(txns, debt.name, undefined, undefined, debtPaidOpts) : 0;
     const paidManual = debt.name
-      ? model.manualPayments.reduce((sum, payment) => sum + ((payment.debtName || "") === debt.name ? num(payment.amount) : 0), 0)
+      ? sumCents(model.manualPayments.filter((payment) => (payment.debtName || "") === debt.name), (payment) => payment.amount)
       : 0;
-    const totalPaid = debt.name ? paidAllTxns + paidManual : null;
+    const totalPaid = debt.name ? (centsOf(paidAllTxns) + centsOf(paidManual)) / 100 : null;
     const paidViaMes = debt.name ? paidAllTxns : 0;
     const paidViaManual = debt.name ? paidManual : 0;
     const doubleCountRisk = Boolean(debt.name) && paidViaMes > 0 && paidViaManual > 0;
@@ -899,7 +899,7 @@ export function compute(model, todayInput) {
     return {
       ...debt,
       paymentThisMonth: debt.name ? paymentThisMonth : null,
-      balanceAfter: isBlank(debt.currentBalance) ? null : Number(debt.currentBalance) - num(paymentThisMonth),
+      balanceAfter: isBlank(debt.currentBalance) ? null : (centsOf(debt.currentBalance) - centsOf(num(paymentThisMonth))) / 100,
       monthlyInterest,
       monthsToPayoff,
       projectedInterest,
@@ -950,20 +950,20 @@ export function compute(model, todayInput) {
 
   const balances = debtRows.filter((debt) => !isBlank(debt.currentBalance));
   const totalBalance = balances.reduce((sum, debt) => sum + centsOf(Number(debt.currentBalance)), 0)/100;
-  const totalMin = debtRows.reduce((sum, debt) => sum + centsOf(num(debt.minPayment)), 0)/100;
+  const totalMin = sumCents(debtRows, (debt) => debt.minPayment);
   const weightedApr = totalBalance ? balances.reduce((sum, debt) => sum + Number(debt.currentBalance) * num(debt.apr), 0) / totalBalance : 0;
   const interestMonth = debtRows.reduce((sum, debt) => sum + num(debt.monthlyInterest), 0);
-  const totalPaidAll = debtRows.reduce((sum, debt) => sum + centsOf(num(debt.totalPaid)), 0)/100;
+  const totalPaidAll = sumCents(debtRows, (debt) => debt.totalPaid);
   const aprValues = debtRows.map((debt) => debt.apr).filter((apr) => !isBlank(apr));
   const maxApr = aprValues.length ? Math.max(...aprValues.map(Number)) : null;
   const highest = maxApr == null ? null : debtRows.find((debt) => Number(debt.apr) === maxApr) || null;
   const smallest = debtRows.find((debt) => debt.snowballRank === 1) || null;
   const inCollection = debtRows.filter((debt) => debt.inCollection === "Sí" || debt.inCollection === "Si");
-  const collectionBalance = inCollection.reduce((sum, debt) => sum + centsOf(num(debt.currentBalance)), 0)/100;
-  const collectionOffers = inCollection.reduce((sum, debt) => sum + centsOf(num(debt.settlementOffer)), 0)/100;
+  const collectionBalance = sumCents(inCollection, (debt) => debt.currentBalance);
+  const collectionOffers = sumCents(inCollection, (debt) => debt.settlementOffer);
   const overdueRows = debtRows.filter((debt) => debt.overdue);
   const overdueCount = overdueRows.length;
-  const overdueTotal = overdueRows.reduce((sum, debt) => sum + centsOf(num(debt.overdueAmount)), 0)/100;
+  const overdueTotal = sumCents(overdueRows, (debt) => debt.overdueAmount);
   const overdueMonthsMax = overdueRows.reduce((worst, debt) => Math.max(worst, num(debt.monthsOverdue)), 0);
 
   const activeId = active?.id;
@@ -1316,12 +1316,12 @@ export function compute(model, todayInput) {
     debts: {
       rows: debtRows,
       totalBalance,
-      totalOriginal: debtRows.reduce((sum, debt) => sum + num(debt.originalBalance), 0),
+      totalOriginal: sumCents(debtRows, (debt) => debt.originalBalance),
       totalMin,
       weightedApr,
       interestMonth,
       totalPaid: totalPaidAll,
-      paymentThisMonth: debtRows.reduce((sum, debt) => sum + num(debt.paymentThisMonth), 0),
+      paymentThisMonth: sumCents(debtRows, (debt) => debt.paymentThisMonth),
       highest: highest ? { name: highest.name, apr: highest.apr, months: highest.monthsToPayoff } : null,
       smallest: smallest ? { name: smallest.name, balance: smallest.currentBalance } : null,
       collections: {

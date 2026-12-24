@@ -107,6 +107,7 @@ const SUITES = [
   "server/verify-categorias-centavos.js",
   "server/verify-finance-centavos.js",
   "server/verify-presupuesto-centavos.js",
+  "server/verify-deudas-centavos.js",
   "server/verify-layout-prefs.js",
   "server/verify-presentation-scope.js",
   "server/verify-patrimonial-theme.js",
