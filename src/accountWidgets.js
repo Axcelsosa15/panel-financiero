@@ -2,7 +2,7 @@
  * only today's banco/efectivo subtotal reverses dated future entries, using
  * Cheque's existing calculation. Display uncertainty rather than filling gaps. */
 import { liquidCashToday } from "./paycheck.js";
-import { reconciliationFindings } from "./reconciliation.js";
+import { reconciliationIndex } from "./reconciliation.js";
 import { isTransfer } from "../server/reconciliationReviews.js";
 import { roundHalfAway } from "../server/finance.js";
 
@@ -31,14 +31,14 @@ export function accountWidgets(state = {}) {
   const cardRows = accounts.filter(a=>a.kind==="tarjeta");
   const nonCard = accounts.filter(a=>a.kind!=="tarjeta");
   const ledger = (Array.isArray(state.ledger) ? state.ledger : []).filter(m=>m?.month && Array.isArray(m.transactions));
-  const findings = reconciliationFindings({...state,ledger,accounts:{...state.accounts,rows:accounts}});
+  const findings = reconciliationIndex({...state,ledger,accounts:{...state.accounts,rows:accounts}});
   const rows = findings.rows.filter(t=>meaningful(t));
   const flowRows = rows.filter(relevantFlow);
   const noAccount = flowRows.filter(t=>!accountById.has(t.accountId));
   const noDate = rows.filter(t=>!validDate(t.date));
   const noAmount = rows.filter(t=>!known(t.amount));
   const missingOpening = accounts.filter(a=>!knownOpening(a));
-  const candidatePairs = findings.duplicatePairs;
+  const candidateCount = findings.duplicateCount;
   const candidates = findings.duplicateIds;
   const isPossiblyLiquid = t => !accountById.has(t.accountId) || cashKinds.has(accountById.get(t.accountId)?.kind);
   const cashReasons = [];
@@ -48,7 +48,7 @@ export function accountWidgets(state = {}) {
   if (noAccount.length || Number(state.accounts?.withoutAccount) > 0) cashReasons.push("Movimientos sin cuenta");
   if (noDate.some(isPossiblyLiquid)) cashReasons.push("Movimientos sin fecha");
   if (noAmount.some(isPossiblyLiquid)) cashReasons.push("Movimientos sin monto");
-  if (candidatePairs.some(pair=>pair.some(isPossiblyLiquid))) cashReasons.push("Coincidencias por conciliar");
+  if (rows.some(t=>candidates.has(t.id)&&isPossiblyLiquid(t))) cashReasons.push("Coincidencias por conciliar");
   // A broken transfer cannot be assumed to leave aggregate cash unchanged.
   const transferred = rows.filter(isTransfer);
   const groups = new Map();
@@ -78,7 +78,7 @@ export function accountWidgets(state = {}) {
   // Current sheet balances include all ledger dates; show this as registered,
   // not equivalent to today's cash. Cards remain obligations, not allocation.
   const distributionUncertain = noAccount.length>0 || Number(state.accounts?.withoutAccount)>0 || noAmount.some(t=>!isTransfer(t)) ||
-    candidatePairs.length>0 || incompleteTransfers.length>0;
+    candidateCount>0 || incompleteTransfers.length>0;
   const categories = [...new Set(nonCard.map(a=>a.kind || "otro"))];
   const order = ["efectivo","banco","ahorro","otro"];
   categories.sort((a,b)=>(order.includes(a)?order.indexOf(a):order.length)-(order.includes(b)?order.indexOf(b):order.length) || a.localeCompare(b));
@@ -118,7 +118,7 @@ export function accountWidgets(state = {}) {
   alert("unassigned","caution","Movimientos sin cuenta","No se aplican a ningún saldo hasta conciliar su cuenta.",noAccountCount,"#/detalle#sin-cuenta");
   alert("undated","caution","Movimientos sin fecha","No se pueden ubicar con seguridad en los últimos siete días.",noDate.length,"#/detalle#sin-fecha");
   alert("unknownAmount","caution","Movimientos sin monto","Completa los importes para interpretar los totales.",noAmount.length,"#/detalle");
-  alert("duplicates","caution","Coincidencias por conciliar","Son candidatos, no duplicados confirmados; ambos cuentan hasta que se resuelva la revisión.",candidatePairs.length,"#/detalle#duplicados");
+  alert("duplicates","caution","Coincidencias por conciliar","Son candidatos, no duplicados confirmados; ambos cuentan hasta que se resuelva la revisión.",candidateCount,"#/detalle#duplicados");
   alert("transfers","caution","Transferencias por revisar","Verifica cuentas, fecha y ambas entradas de cada transferencia.",incompleteTransfers.length,"#/cuentas#transferencia");
   const futureIncome = today ? flowRows.filter(t=>t.section==="ingreso"&&validDate(t.date)&&t.date>today) : [];
   alert("futureIncome","caution","Entradas con fecha futura","No forman parte del efectivo y banco de hoy; siguen en los saldos registrados de las cuentas.",futureIncome.length,"#/detalle");

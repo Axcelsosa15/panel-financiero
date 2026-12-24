@@ -1,4 +1,5 @@
 import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
+import {remapReconciliationReviews} from "../../server/reconciliationReviews.js";
 /**
  * Unión de tres vías del hogar: la base (lo último que ambos lados vieron en la
  * nube), lo de este aparato y lo de la nube.
@@ -165,6 +166,9 @@ export function mergeModels(base, local, remote, choques = null) {
     if (!moves.size) continue;
     incoming = { ...incoming, [key]: rows.map((row) => moves.has(String(row.id)) ? { ...row, id: moves.get(String(row.id)) } : row) };
     if(key==="txns"&&incoming.settings?.planConfirmationConflicts)incoming={...incoming,settings:{...incoming.settings,planConfirmationConflicts:remapPlanConfirmationConflicts(incoming.settings.planConfirmationConflicts,moves)}};
+    if (["txns","months","accounts"].includes(key) && incoming.settings?.reconciliationReviews) {
+      incoming={...incoming,settings:{...incoming.settings,reconciliationReviews:remapReconciliationReviews(incoming.settings.reconciliationReviews,{[key]:moves})}};
+    }
     for (const collection of collections) {
       if (!Array.isArray(incoming[collection])) continue;
       incoming[collection] = incoming[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
@@ -314,6 +318,7 @@ export function dedupeMonths(model) {
     if (!value.some((item) => isPlainObject(item) && moved.has(item.monthId))) continue;
     next[key] = value.map((item) => (isPlainObject(item) && moved.has(item.monthId) ? { ...item, monthId: moved.get(item.monthId) } : item));
   }
+  if(next.settings?.reconciliationReviews)next.settings={...next.settings,reconciliationReviews:remapReconciliationReviews(next.settings.reconciliationReviews,{months:moved})};
   return next;
 }
 

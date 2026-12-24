@@ -54,6 +54,31 @@ export function normalizeReviewEvents(raw, fail = () => {}) {
   return out;
 }
 
+/**
+ * A purely technical ID remap during a merge must not invalidate a user's
+ * confirmed review. Transform only identifier slots in existing evidence;
+ * all other fields remain exactly as reviewed, so actual data changes still
+ * cause the fingerprint check to fail closed.
+ */
+export function remapReconciliationReviews(raw, { txns, months, accounts } = {}) {
+  const events = normalizeReviewEvents(raw);
+  const lookup = (moves,id) => moves?.get(String(id)) ?? moves?.get(id) ?? id;
+  return Object.fromEntries(Object.entries(events).map(([id,event]) => {
+    if (event.action === "reopen") return [id,event];
+    const evidence = JSON.parse(event.key).map(row => {
+      const next = [...row];
+      next[0] = lookup(txns,next[0]);
+      next[1] = lookup(months,next[1]);
+      next[7] = lookup(accounts,next[7]);
+      return next;
+    }).sort((a,b)=>a[0]-b[0]);
+    const ids = evidence.map(row=>row[0]);
+    return [id,{...event,ids,key:JSON.stringify(evidence),...(event.action==="exclude" ? {
+      keepId:lookup(txns,event.keepId),excludeId:lookup(txns,event.excludeId)
+    } : {})}];
+  }));
+}
+
 // SQLite's existing reconciliation_json keeps the UUID event map backwards
 // compatible. Store the additional conflict index under a reserved non-UUID
 // key; old readers ignore it, and no SQL/schema or Supabase migration is needed.

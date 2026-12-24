@@ -16,3 +16,8 @@
 @media(max-width:480px) {
   .rev-batch .rev-bulk > :is(button,select) { flex: 1 1 100%; min-width: 0; }
 }
+
+/* Keep review pages compact and reachable without an enormous scroll surface. */
+.rev-pagination { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:12px 0; }
+.rev-pagination > span { flex:1 1 100%; }
+.rev-pagination > button { min-height:44px; white-space:normal; }

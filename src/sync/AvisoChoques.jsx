@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api.js";
 import { cuenta } from "../format.js";
-import { leerChoques } from "./choques.js";
+import { leerChoques, MAX_CHOQUES } from "./choques.js";
 import { tituloChoque, valorChoque } from "./textoChoque.js";
 
 const A_LA_VISTA = 3;
@@ -18,6 +18,7 @@ export default function AvisoChoques({ state, save }) {
   return (
     <section className="aviso-eleccion aviso-choques" aria-label="Cambios que chocaron">
       <p><strong>Cambiaste lo mismo en dos aparatos.</strong> Quedó un valor; el otro está aquí por si era el bueno.</p>
+      {choques.length >= MAX_CHOQUES && <p className="hint">Este historial conserva hasta {MAX_CHOQUES} cambios que chocaron. Si hubo más, revisa las versiones guardadas antes de decidir.</p>}
       <ul>
         {(todos ? choques : choques.slice(0, A_LA_VISTA)).map((choque) => {
           const titulo = tituloChoque(choque);

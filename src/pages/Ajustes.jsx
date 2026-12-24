@@ -5,7 +5,7 @@ import CycleLog from "../CycleLog";
 import UpdateCheck from "../UpdateCheck";
 import ResetHousehold from "./ResetHousehold";
 import TusDatos from "../TusDatos";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import "./ajustes.css";
 import { buildAllDataLinkGroups } from "../dataLinks";
 import VidrioAjuste from "../simple/VidrioAjuste.jsx";
@@ -58,17 +58,17 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
   // se borraba: solo se podía pegar, nunca escribir.
   const [hexDrafts, setHexDrafts] = useState({});
 
-  // «#…#ajustes-datos» o «#…#zona-de-riesgo» (enlaces desde Guía): el modo
-  // simple no baja solo a una sección, así que la página lo hace al abrirse.
-  useEffect(() => {
-    if (typeof window === "undefined") return undefined;
-    const section = ["ajustes-datos", "zona-de-riesgo"].find((id) => window.location.hash.endsWith(`#${id}`));
-    if (!section) return undefined;
-    const frame = window.requestAnimationFrame(() => {
-      document.getElementById(section)?.scrollIntoView?.({ block: "start", behavior: "instant" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
+  // App owns hash-anchor scrolling in both layouts. The local section
+  // index does not change routes; its destination should receive focus so
+  // keyboard and screen-reader navigation continue where the reader arrives.
+  function jumpToSection(id) {
+    const section = document.getElementById(id);
+    if (!section) return;
+    const heading = section.matches("h2,h3") ? section : section.querySelector("h2,h3") || section;
+    if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    section.scrollIntoView({ block: "start", behavior: "instant" });
+  }
 
   const paletteId = uiPrefs?.paletteId || defaultPaletteId;
   const paletteTokens = uiPrefs?.paletteTokens || null;
@@ -146,7 +146,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
       {!inFrame?<MasterPickers/>:null}
       <nav className="ajustes-index" aria-label="Secciones de Ajustes">
         {[["ajustes-datos", "Datos y respaldo"], ["ajustes-apariencia", "Apariencia"], ["conexiones", "Conexiones"], ["zona-de-riesgo", "Zona de riesgo"]].map(([id, label]) => (
-          <button key={id} type="button" className="ghost" onClick={() => document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "instant" })}>{label}</button>
+          <button key={id} type="button" className="ghost" onClick={() => jumpToSection(id)}>{label}</button>
         ))}
       </nav>
       <section id="ajustes-datos" className="panel ajustes-data" aria-labelledby="ajustes-datos-heading">

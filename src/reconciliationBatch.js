@@ -1,5 +1,5 @@
 import { signature } from "./batch.js";
-import { reconciliationFindings } from "./reconciliation.js";
+import { reconciliationFindings, reconciliationIndex } from "./reconciliation.js";
 import { pairKey, isCandidate } from "../server/reconciliationReviews.js";
 
 // batch.signature protects stored values involved in assignment. Review also
@@ -55,7 +55,7 @@ export function verifyAssignmentPreview(state, preview, ids, applied = []) {
 /** A later exclusion can remove a row from active ledger without changing its
  * stored signature. Undo must not silently reactivate that decision. */
 export function verifyAssignmentUndo(state, inverse) {
-  const rows=new Map(reconciliationFindings(state).rows.map(t=>[t.id,t]));
+  const rows=new Map(reconciliationIndex(state).rows.map(t=>[t.id,t]));
   if (!inverse.length || inverse.some(e=>!rows.has(e.id) || signature(rows.get(e.id))!==e.signature))
     throw Error("El grupo cambió. Recarga para revisarlo.");
   return inverse;

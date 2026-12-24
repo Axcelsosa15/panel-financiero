@@ -1,0 +1,52 @@
+import "./browserFailureAnnotation.mjs";
+import {chromium} from "playwright";
+import assert from "node:assert/strict";
+import {performance} from "node:perf_hooks";
+import {initialData} from "./initial.js";
+import {seedToModel} from "../src/clientStore.js";
+const root=process.env.BASE_URL||"http://127.0.0.1:4173/panel-financiero/",key="panel-financiero-model-v1",now=new Date(2026,11,24,12);
+const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
+try{for(const [n,width,height,cpu] of [[512,390,844,4],[80,1280,900,1]]){
+ const c=await b.newContext({viewport:{width,height},isMobile:width<760,hasTouch:width<760,serviceWorkers:"block",reducedMotion:"reduce"});
+ await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+ const p=await c.newPage();p.setDefaultTimeout(25000);await p.clock.setFixedTime(now);
+ const cdp=await c.newCDPSession(p);if(cpu>1)await cdp.send("Emulation.setCPUThrottlingRate",{rate:cpu});
+ const model=seedToModel(initialData(now));model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:10000,sortOrder:1}];model.txns=Array.from({length:n},(_,i)=>({id:i+1,monthId:1,week:4,section:"variable",name:"Duplicado QA",date:"2026-12-24",amount:25,accountId:1,sortOrder:i+1}));
+ await p.addInitScript(({model,key})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));},{model,key});
+ const errors=[],prompts=[],promptTypes=[];let accept=false;
+ p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>{prompts.push(d.message());promptTypes.push(d.type());return accept?d.accept():d.dismiss();});
+ await p.goto(root+"#/detalle");await p.locator(".rev-nav").waitFor();
+ const t=performance.now(),total=n*(n-1)/2;
+ await p.getByRole("link",{name:"Pares similares "+total,exact:true}).click();
+ const card=p.locator(".rev-row");await card.first().waitFor();const openMs=Math.round(performance.now()-t);
+ assert.equal(await card.count(),24);assert.ok(await p.getByText("Mostrando 1–24 de "+total,{exact:true}).first().isVisible());
+ const dom=await p.evaluate(()=>document.querySelectorAll("*").length);assert.ok(dom<5000,dom+" DOM elements");
+ const storageBefore=await p.evaluate(k=>localStorage.getItem(k),key);
+ const first=card.first();
+ await first.getByRole("button",{name:/Conservar #1 y excluir #2/}).click();
+ const reason=first.getByRole("textbox",{name:/Motivo de la exclusión/});await reason.fill("Importación repetida QA");
+ const top=p.getByRole("group",{name:"Paginación de conciliación superior"});await top.getByRole("button",{name:"Siguiente",exact:true}).click();
+ assert.match(prompts.at(-1),/descartarlos/);assert.equal(await reason.inputValue(),"Importación repetida QA");
+ // Browser history cancellation retains the same page and draft.
+ const beforePrompts=prompts.length;
+ await p.evaluate(()=>history.back());await p.waitForFunction(()=>location.hash==="#/detalle#duplicados");
+ await p.waitForTimeout(250);assert.equal(prompts.length,beforePrompts+1);assert.equal(await reason.inputValue(),"Importación repetida QA");
+ const beforeReload=prompts.length;
+ await p.evaluate(()=>location.reload());
+ for(let i=0;i<30&&prompts.length===beforeReload;i++)await p.waitForTimeout(75);
+ assert.equal(prompts.length,beforeReload+1);assert.equal(promptTypes.at(-1),"beforeunload");assert.equal(await reason.inputValue(),"Importación repetida QA");
+
+ // Selecting another pair is explicitly guarded too.
+ await card.nth(1).getByRole("button",{name:/Conservar #1 y excluir #3/}).click();assert.match(prompts.at(-1),/motivo sin guardar/);assert.equal(await reason.inputValue(),"Importación repetida QA");
+ accept=true;await top.getByRole("button",{name:"Última página",exact:true}).click();await p.getByText("Mostrando "+(Math.floor((total-1)/24)*24+1)+"–"+total+" de "+total,{exact:true}).first().waitFor();
+ assert.ok(await card.last().getByRole("button",{name:new RegExp("Conservar #"+(n-1)+" y excluir #"+n+"$")}).isVisible());
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),storageBefore,"navigation never writes model");
+ await top.getByRole("button",{name:"Primera página",exact:true}).click();await p.getByText("Mostrando 1–24 de "+total,{exact:true}).first().waitFor();
+ // Resolve the first pair. Next candidate must remain, all original amounts intact.
+ await card.first().getByRole("button",{name:"Son distintos",exact:true}).click();await p.getByRole("link",{name:"Pares similares "+(total-1),exact:true}).waitFor();
+ assert.ok(await card.first().getByRole("button",{name:/Conservar #1 y excluir #3/}).count());
+ const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(after.txns.length,n);assert.ok(after.txns.every(t=>t.amount===25));
+ assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({width,n,pairs:total,dom,openMs,visible:24,exact:true,reasonGuard:true}));
+ await c.close();
+}}finally{await b.close();}

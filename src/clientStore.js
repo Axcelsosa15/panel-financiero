@@ -13,8 +13,8 @@ import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../serv
 import { applyDuplicateReview, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
-import { normalizeRetos, leerRetos } from "../server/retosSettings.js";
-import { normalizeTopes, leerTopes, renameTopes } from "../server/topesSettings.js";
+import { normalizeRetos, leerRetos, renameRetoCategory } from "../server/retosSettings.js";
+import { normalizeTopes, leerTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount } from "../server/topesSettings.js";
 import { leerMood, optionalMood } from "../server/txnMood.js";
 import {
   nextIdAbove,
@@ -41,13 +41,14 @@ import {
   SECTIONS,
   isEmpty,
   optionalNumber as parseOptionalNumber,
-  optionalAmount as parseOptionalAmount,
+  optionalUserAmount as parseOptionalAmount,
   optionalDate as parseOptionalDate,
   optionalDay as parseOptionalDay,
   optionalMonths as parseOptionalMonths,
   optionalText,
   optionalTime,
   parseNewTxnAccount,
+  parseAccountName,
 } from "../server/fieldParsers.js";
 import {
   clearDailyCopies,
@@ -452,6 +453,14 @@ function renameUses(model, oldName, newName, { section = null } = {}) {
     if (topes) model.settings.topes = topes;
     else delete model.settings.topes;
   }
+  if (section && model.settings?.retos) {
+    const retos = leerRetos(model.settings.retos);
+    if (retos) model.settings.retos = renameRetoCategory(retos, oldName, newName, section);
+  }
+  // A plan's free-text name/notes are not category references.
+  for (const plan of model.plans || []) {
+    if (plan.section === (section || "deuda") && plan.category === oldName) plan.category = newName;
+  }
   if (section) {
     for (const txn of model.txns) {
       if (txn.section === section && txn.name === oldName) txn.name = newName;
@@ -726,9 +735,14 @@ export const clientApi = {
   },
 
   /** Pone en este aparato el hogar que llegó de la nube (sin volver a subirlo). */
-  applySyncedModel(raw, { conservarDeshacer = false } = {}) {
+  applySyncedModel(raw, { conservarDeshacer = false, expectedRaw } = {}) {
+    // The cloud has a snapshot from before its asynchronous fetch. Another
+    // tab can write while we prepare the incoming model; don't overwrite it.
+    const stale = () => expectedRaw !== undefined && rawGuardado() !== expectedRaw;
+    if (stale()) return { applied: false, reason: "stale-local-model" };
     const model = migrateModel(clone(raw));
     const foto = conservarDeshacer ? fotoSobre(model) : null;
+    if (stale()) return { applied: false, reason: "stale-local-model" };
     if (!foto) undoHistory.clear();
     persist(model, { fromSync: true });
     if (foto) {
@@ -929,12 +943,13 @@ export const clientApi = {
         model.settings.paycheck = normalizePaycheck(body.paycheck, fail);
       }
       if ("retos" in body) {
-        const retos = normalizeRetos(body.retos, fail);
+        const retos = normalizeRetos(body.retos, fail, {strict:true});
         if (retos) model.settings.retos = retos;
         else delete model.settings.retos;
       }
       if ("topes" in body) {
-        const topes = normalizeTopes(body.topes, fail);
+        const topes = normalizeTopes(body.topes, fail, {strict:true});
+        assertTopesAccounts(topes, model.accounts, fail);
         if (topes) model.settings.topes = topes;
         else delete model.settings.topes;
       }
@@ -1152,8 +1167,7 @@ export const clientApi = {
 
   createAccount(body = {}) {
     return Promise.resolve(mutate((model) => {
-      const name = String(body.name || "").trim();
-      if (!name) fail("Ponle nombre a la cuenta");
+      const name = parseAccountName(body.name, model.accounts, fail);
       const kind = body.kind || "otro";
       if (!ACCOUNT_KINDS.has(kind)) fail("Tipo de cuenta no válido");
       const sortOrder = Math.max(0, ...model.accounts.map((account) => account.sortOrder || 0)) + 1;
@@ -1172,9 +1186,7 @@ export const clientApi = {
       const account = model.accounts.find((row) => row.id === Number(id));
       if (!account) fail("No encontré esa cuenta");
       if ("name" in body) {
-        const name = String(body.name || "").trim();
-        if (!name) fail("Ponle nombre a la cuenta");
-        account.name = name;
+        account.name = parseAccountName(body.name, model.accounts, fail, account);
       }
       if ("kind" in body) {
         if (!ACCOUNT_KINDS.has(body.kind)) fail("Tipo de cuenta no válido");
@@ -1188,8 +1200,9 @@ export const clientApi = {
     return Promise.resolve(mutateDestructive("account", (model) => {
       const accountId = Number(id);
       if (!model.accounts.some((account) => account.id === accountId)) fail("No encontré esa cuenta");
+      if (topesLinkedToAccount(leerTopes(model.settings.topes), accountId).length) fail("Desvincula la cuenta de las categorías en Presupuesto antes de borrarla");
       if (model.txns.some((txn) => txn.accountId === accountId) || model.plans.some((plan) => plan.accountId === accountId)) {
-        fail("Quita o cambia los movimientos de esa cuenta antes de borrarla");
+        fail("Quita o cambia los movimientos y planes de esa cuenta antes de borrarla");
       }
       model.accounts = model.accounts.filter((account) => account.id !== accountId);
     }));

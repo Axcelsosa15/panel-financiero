@@ -14,7 +14,7 @@ import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { simpleRoute } from "../src/simple/routes.js";
 
-const base = "http://127.0.0.1:4173/panel-financiero/#";
+const base = process.env.BASE_URL ? process.env.BASE_URL.replace(/#?$/, "#") : "http://127.0.0.1:4173/panel-financiero/#";
 const raw = initialData();
 const first = raw.months[0];
 const date = `${first.year}-${String(first.month).padStart(2, "0")}-03`;
@@ -40,6 +40,8 @@ const SKIP = /cerrar sesión|salir|descargar|exportar|importar|imprimir/i;
 const findings = [];
 const note = (kind, route, detail) => findings.push(`${kind.padEnd(10)} ${route}  ${detail}`);
 
+const fixtureResetPages = new WeakSet();
+let acceptedFixtureUnloads = 0;
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 
 async function open(width, height) {
@@ -59,7 +61,15 @@ async function open(width, height) {
     if (/^https?:\/\//.test(where) && !where.startsWith("http://127.0.0.1")) return;
     errors.push(`console: ${msg.text().slice(0, 200)}`);
   });
-  page.on("dialog", (dialog) => dialog.dismiss().catch(() => {}));
+  page.on("dialog", (dialog) => {
+    // All in-app confirmations remain cancelled. Only the explicit synthetic
+    // fixture reset may discard an unsaved draft when leaving the document.
+    if (dialog.type() === "beforeunload" && fixtureResetPages.has(page)) {
+      acceptedFixtureUnloads++;
+      return dialog.accept().catch(() => {});
+    }
+    return dialog.dismiss().catch(() => {});
+  });
   page.on("response", (res) => { if (res.status() >= 400) errors.push(`HTTP ${res.status()} ${res.url().slice(0, 160)}`); });
   await page.addInitScript(({ key, model }) => {
     if (!/^https?:$/.test(location.protocol)) return;
@@ -75,7 +85,9 @@ async function open(width, height) {
 async function reset(page, route) {
   if (!page.url().startsWith("http")) await page.goto(base + "/panorama");
   await page.evaluate(({ key, model }) => localStorage.setItem(key, JSON.stringify(model)), { key: "panel-financiero-model-v1", model });
-  await page.goto("about:blank");
+  fixtureResetPages.add(page);
+  try { await page.goto("about:blank"); }
+  finally { fixtureResetPages.delete(page); }
   await page.goto(base + route);
   await page.locator("main").first().waitFor();
   await page.waitForTimeout(150);
@@ -147,5 +159,6 @@ try {
 
 console.log(`\n--- ${findings.length} hallazgos ---`);
 for (const line of findings) console.log(line);
+console.log(`${acceptedFixtureUnloads} synthetic beforeunload confirmations accepted only during reset.`);
 if (process.env.SWEEP_STRICT === "1") assert.equal(findings.length, 0, `el barrido encontró fallas: ${findings.slice(0, 6).join(" | ")}`);
 console.log("\nClassic sweep done.");

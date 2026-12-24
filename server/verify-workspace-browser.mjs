@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
-const base = "http://127.0.0.1:4173/panel-financiero/";
+const base = process.env.BASE_URL || "http://127.0.0.1:4173/panel-financiero/";
 const seed = initialData();
 seed.debts.push(
   { name: "Banco prueba A", currentBalance: 1200, originalBalance: 1400, apr: .15, minPayment: 50, dueDay: 15, sortOrder: 1 },
@@ -55,7 +55,34 @@ try {
   assert.deepEqual(await readOrder(), ["rooms", "kpis", "actions", "signals"]);
   await page.getByRole("combobox", { name: "Ancho de Indicadores" }).selectOption("6");
   assert.equal(await page.locator('[data-panel="kpis"]').evaluate(node => node.dataset.span === "6"), true);
-  await page.locator('[data-panel="actions"] .pw-drag').dragTo(page.locator('[data-panel="rooms"]'));
+  // The source handle initially sits below the viewport. Scroll it into view
+  // before Playwright begins the native pointer gesture; a mid-gesture scroll
+  // can otherwise prevent dragstart entirely. Drop on the visible target card.
+  const dragHandle = page.locator('[data-panel="actions"] .pw-drag');
+  const targetPanel = page.locator('[data-panel="rooms"]');
+  await dragHandle.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    window.scrollBy({top:r.y+r.height/2-innerHeight*.73,behavior:"instant"});
+  });
+  const targetControl = targetPanel.locator(".pw-control-top");
+  const point = loc => loc.evaluate(el => {
+    const r=el.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+    const hit=document.elementFromPoint(x,y);
+    if (!hit || !el.contains(hit)) return null;
+    return {x,y};
+  });
+  const from=await point(dragHandle), to=await point(targetControl);
+  assert.ok(from&&to,"Both drag endpoints must be simultaneously visible and unobstructed");
+  await page.evaluate(() => { window.__workspaceDrop = null; document.addEventListener("drop", event => {
+    window.__workspaceDrop = event.target.closest(".pw-panel")?.dataset.panel;
+  }, {capture:true,once:true}); });
+  await page.mouse.move(from.x,from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x+8,from.y,{steps:4});
+  await page.mouse.move(to.x,to.y,{steps:12});
+  await page.mouse.move(to.x+1,to.y);
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => window.__workspaceDrop), "rooms", "Native drag must deliver a drop to the intended panel");
   assert.deepEqual(await readOrder(), ["actions", "rooms", "kpis", "signals"]);
   await page.screenshot({ path: "qa-screenshots/02-desktop-customize.png", fullPage: true });
   await page.reload();

@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { leerMonto, optionalAmount } from "./fieldParsers.js";
+import { leerMonto, optionalAmount, optionalUserAmount } from "./fieldParsers.js";
 import { normalizeTopes } from "./topesSettings.js";
 
 const fail = (message) => { throw new Error(message); };
@@ -22,6 +22,11 @@ assert.throws(() => optionalAmount("-50", fail), /negativo/);
 assert.throws(() => optionalAmount("12.345", fail), /2 decimales/);
 assert.throws(() => optionalAmount("1e9", fail), /demasiado grande/);
 assert.equal(optionalAmount("-200", fail, { allowNegative: true }), -200);
+for (const input of ["1.250", "-1.250", "1.250.000", "0x10", "1e3"]) assert.throws(()=>optionalUserAmount(input,fail,{allowNegative:true}), /no queda claro|no válido/);
+assert.equal(optionalUserAmount("1,250.50",fail),1250.5);
+assert.equal(optionalUserAmount("12,50",fail),12.5);
+assert.equal(optionalUserAmount("  ",fail),null);
+assert.equal(optionalUserAmount("-25.50",fail,{allowNegative:true}),-25.5);
 console.log("ok  la regla: sin negativos, 2 decimales, tope");
 
 // --- lo que se teclea ----------------------------------------------------------
@@ -70,6 +75,23 @@ assert.equal(clientApi.exportModel().accounts.at(-1).openingBalance, -200, "una 
 await rejectsP("saldo inicial enorme", () => clientApi.createAccount({ name: "B2", kind: "banco", openingBalance: "-1e12" }), /demasiado grande/);
 const txnId = clientApi.exportModel().txns.at(-1).id;
 await rejectsP("editar a negativo", () => clientApi.patchTxn(txnId, { amount: "-1" }), /negativo/);
+const snapshot = JSON.stringify(clientApi.exportModel());
+for(const [label, fn] of [
+  ["alta", ()=>txn("1.250")],
+  ["edición", ()=>clientApi.patchTxn(txnId,{amount:"1.250"})],
+  ["deuda", ()=>clientApi.patchDebt(debtId,{currentBalance:"1.250"})],
+  ["presupuesto", ()=>clientApi.createBudget({group:"variable",name:"QA",monthlyAmount:"1.250"})],
+  ["plan", ()=>clientApi.createPlan({name:"QA",amount:"1.250"})],
+  ["pago", ()=>clientApi.createPayment({debtName:"Tarjeta",amount:"1.250"})],
+  ["cuenta", ()=>clientApi.createAccount({name:"QA",kind:"banco",openingBalance:"-1.250"})],
+  ["cuenta desde movimiento", ()=>clientApi.createTxn({monthId,week:1,section:"variable",name:"QA",amount:10,newAccount:{name:"QA",kind:"banco",openingBalance:"1.250"}})],
+  ["cuenta desde movimiento subcentavo", ()=>clientApi.createTxn({monthId,week:1,section:"variable",name:"QA",amount:10,newAccount:{name:"QA",kind:"banco",openingBalance:"1234.567"}})]
+]) {
+  await rejectsP(label,fn,/no queda claro|2 decimales/);
+  assert.equal(JSON.stringify(clientApi.exportModel()),snapshot,label+" sin mutación");
+}
+await clientApi.patchTxn(txnId,{amount:"1,250.50"});
+assert.equal(clientApi.exportModel().txns.at(-1).amount,1250.5);
 console.log("ok  Pages: la misma regla en movimientos, deudas, pagos, presupuesto, planes y cuentas");
 
 // --- Importar usa la misma regla ----------------------------------------------
@@ -80,6 +102,7 @@ console.log("ok  Pages: la misma regla en movimientos, deudas, pagos, presupuest
   assert.throws(() => normalizeImportModel(withAmount(-5)), /negativo/);
   assert.throws(() => normalizeImportModel(withAmount(12.345)), /2 decimales/);
   assert.equal(normalizeImportModel(withAmount("19.99")).txns[0].amount, 19.99);
+  assert.equal(normalizeImportModel(withAmount("1.250")).txns[0].amount, 1.25, "respaldos antiguos preservan el contrato");
   const redAccount = { ...structuredClone(base), txns: [], accounts: [{ id: 1, name: "B", kind: "banco", openingBalance: -200 }] };
   assert.equal(normalizeImportModel(redAccount).accounts[0].openingBalance, -200);
   console.log("ok  Importar: la misma regla de montos");
@@ -116,6 +139,25 @@ try {
   const debtId = debt.data.debts?.rows?.at?.(-1)?.id ?? debt.data.debts?.at?.(-1)?.id ?? (debt.data.debtRows || []).at(-1)?.id;
   assert.ok(debtId, "no encontré la deuda creada");
   assert.equal((await call("PATCH", `/api/debts/${debtId}`, { minPayment: -30 })).status, 400);
+  const before=(await call("GET","/api/export.json")).data;
+  const rowId=before.txns.at(-1).id;
+  for(const [method,route,body] of [
+    ["POST","/api/txns",{monthId:month,week:1,section:"variable",name:"QA",amount:"1.250"}],
+    ["PATCH",`/api/txns/${rowId}`,{amount:"1.250"}],
+    ["PATCH",`/api/debts/${debtId}`,{currentBalance:"1.250"}],
+    ["POST","/api/budget",{group:"variable",name:"QA",monthlyAmount:"1.250"}],
+    ["POST","/api/plans",{name:"QA",amount:"1.250"}],
+    ["POST","/api/payments",{debtName:"T",amount:"1.250"}],
+    ["POST","/api/accounts",{name:"QA",kind:"banco",openingBalance:"-1.250"}],
+    ["POST","/api/txns",{monthId:month,week:1,section:"variable",name:"QA",amount:10,newAccount:{name:"QA",kind:"banco",openingBalance:"1234.567"}}]
+  ]) {
+    const result=await call(method,route,body);
+    assert.equal(result.status,400,route);
+    assert.match(result.data.error||result.data.message,/no queda claro|2 decimales/,route);
+    assert.deepEqual((await call("GET","/api/export.json")).data,before,route+" sin mutación");
+  }
+  assert.equal((await call("PATCH",`/api/txns/${rowId}`,{amount:"1,250.50"})).status,200);
+  assert.equal((await call("GET","/api/export.json")).data.txns.find(t=>t.id===rowId).amount,1250.5);
   console.log("ok  Node: la misma regla");
 } finally {
   server.kill();

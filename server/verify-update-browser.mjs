@@ -10,7 +10,7 @@ import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
-const root = "http://127.0.0.1:4173/panel-financiero/";
+const root = process.env.UPDATE_BROWSER_URL || "http://127.0.0.1:4173/panel-financiero/";
 const base = `${root}#`;
 const key = "panel-financiero-model-v1";
 const raw = initialData();
@@ -100,6 +100,7 @@ async function checkFlow(page, label) {
  */
 async function offlineShell() {
   const google = [];
+  const failedAssets = [];
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
@@ -111,6 +112,11 @@ async function offlineShell() {
   await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
+  page.on("requestfailed", (request) => {
+    if (request.url().startsWith(`${root}assets/`)) {
+      failedAssets.push(`${request.resourceType()} ${request.url()} ${request.failure()?.errorText}`);
+    }
+  });
   page.on("request", (request) => {
     if (/fonts\.(googleapis|gstatic)\.com/.test(request.url())) google.push(request.url());
   });
@@ -164,8 +170,32 @@ async function offlineShell() {
   assert.equal(fonts.google, false);
   assert.deepEqual(google, [], `no pide Google Fonts: ${google.join(" ")}`);
 
+  // Simulate an already-open older build requesting its hashed asset after
+  // activation of a newer worker. The actual cached response keeps its Vary
+  // header. The previous cache is versioned just like a real outgoing build.
+  const previousAsset = await page.evaluate(async () => {
+    const meta = await caches.open("panel-shell-meta");
+    const current = await (await meta.match("current")).text();
+    const cache = await caches.open(current);
+    const script = document.querySelector('script[type="module"][src]');
+    const key = (await cache.keys()).find((request) => request.url === script?.src);
+    if (!key) return null;
+    const response = await cache.match(key);
+    const previous = "panel-precache-qa-previous";
+    await (await caches.open(previous)).put(key, response);
+    await meta.put("previous", new Response(previous));
+    await cache.delete(key);
+    return key.url;
+  });
+  assert.ok(previousAsset, "Módulo del build disponible en la caché anterior");
+  let previousAssetHit = false;
+  page.on("response", (response) => {
+    if (response.url() === previousAsset && response.fromServiceWorker() && response.ok()) previousAssetHit = true;
+  });
   await context.setOffline(true);
   await page.reload();
+  assert.deepEqual(failedAssets, [], "Todos los assets precargados del shell cargan sin red");
+  assert.equal(previousAssetHit, true, "El módulo de la versión anterior carga desde el worker sin red");
   await page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor({ timeout: 15000 });
   const offlineFonts = await page.evaluate(async () => {
     await document.fonts.load('16px "Source Sans 3"');
@@ -227,6 +257,7 @@ async function offlineShell() {
   assert.equal(stillPush, true, "las notificaciones push siguen registradas tras la actualización");
   assert.deepEqual(errors, []);
   assert.deepEqual(google, []);
+  assert.deepEqual(failedAssets, [], "Sin fallos de assets durante recargas offline y actualización");
   await page.screenshot({ path: "qa-screenshots/65-offline-update-iphone.png" });
   await context.close();
 }

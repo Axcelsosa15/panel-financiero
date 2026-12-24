@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { inputNumber, money, moneyWhole, roundHalfAway } from "./format";
 import { themeColors } from "./themeColors";
+import {decimalInputProblem} from "../server/fieldParsers.js";
 import {setDraft} from "./draftGuard.js";
 
 /** A draft flag is registered only on the actively edited cell, not on all
@@ -37,15 +38,16 @@ function useInlineDraft(display,onSave,prepare){
   if(next===current.latest){revert();return;}
   const parsed=prepare(next);
   if(parsed.skip){revert();return;}
+  if(parsed.block){setStatus("idle");flag(true);return;}
   if(current.dirty&&current.original!==current.latest&&!window.confirm("Este valor cambió mientras lo editabas. ¿Guardar tu edición sobre el valor actualizado?")){revert();return;}
   current.locked=true;setStatus("saving");flag(true);
-  let success=false;
-  try{await onSave(parsed.value);success=true;}
+  let success=false,cancelled=false;
+  try{const result=await onSave(parsed.value);cancelled=result===false;success=!cancelled;}
   catch{/* App displays the failed save; the last confirmed totals stay unchanged. */}
   finally{
    current.locked=false;
    if(!current.mounted)flag(false);
-   else if(success||current.latest===next){
+   else if(cancelled||success||current.latest===next){
      revert();
      // Se guarda al salir, sin botón: el campo lo dice un momento.
      if(success){setStatus("saved");clearTimeout(current.aviso);current.aviso=setTimeout(()=>{if(current.mounted)setStatus(now=>now==="saved"?"idle":now);},1400);}
@@ -60,15 +62,20 @@ function useInlineDraft(display,onSave,prepare){
  return {text,saving,failed,saved,change,commit,revert};
 }
 
-export function Edit({ value, onSave, placeholder = "", kind = "text", list, label }) {
+export function Edit({ value, onSave, placeholder = "", kind = "text", list, label, validate }) {
   const display = kind === "number" ? inputNumber(value) : (value ?? "");
-  const {text,saving,failed,saved,change,commit,revert}=useInlineDraft(display,onSave,next=>({value:kind==="number"?(next.trim()===""?null:next.trim()):next}));
+  const issueId=useId();
+  const validation=next=>validate?.(next)||(kind==="number"?decimalInputProblem(next):"");
+  const {text,saving,failed,saved,change,commit,revert}=useInlineDraft(display,onSave,next=>validation(next)?{block:true}:({value:kind==="number"?(next.trim()===""?null:next.trim()):next}));
+  const issue=validation(text);
   return (
+    <>
     <input
-      className={`edit${failed?" is-unsaved":saved?" is-saved":""}`}
-      aria-invalid={failed||undefined}
-      aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined}
-      title={failed?"No guardado · Enter reintenta · Escape descarta":undefined}
+      className={`edit${failed||issue?" is-unsaved":saved?" is-saved":""}`}
+      aria-invalid={Boolean(issue)||failed||undefined}
+      aria-describedby={issue?issueId:undefined}
+      aria-description={failed&&!issue?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined}
+      title={issue|| (failed?"No guardado · Enter reintenta · Escape descarta":undefined)}
       list={list}
       inputMode={kind === "number" ? "decimal" : "text"}
       placeholder={placeholder}
@@ -83,6 +90,8 @@ export function Edit({ value, onSave, placeholder = "", kind = "text", list, lab
         event.preventDefault();event.currentTarget.blur();
       }}
     />
+    {issue?<small id={issueId} className="hint cta-warn" role="status">{issue}</small>:null}
+    </>
   );
 }
 

@@ -64,6 +64,7 @@ import { sessionTrail } from "./simple/navMemory.js";
 import { parseHashRoute } from "./hashRoute";
 import { isStatePayload } from "./statePayload";
 import {createSaveQueue} from "./saveQueue.js";
+import { hasNavigationDrafts, installDraftUnloadGuard } from "./draftGuard.js";
 import {STORAGE_KEY} from "./storageSafety.js";
 import CopiaDanada from "./CopiaDanada.jsx";
 import AvisoChoques from "./sync/AvisoChoques.jsx";
@@ -89,12 +90,92 @@ function useRoute() {
     initial.path.startsWith("/inversiones") ? "" : initial.anchor
   ));
 
+  // Browser history entries (including distinct anchors on one route) each
+  // keep their own reading position. A fresh hash gets a different entry,
+  // even when it points at a section visited earlier during the session.
+  const [historyScroll, setHistoryScroll] = useState(null);
   useEffect(() => {
-    // El rastro (navMemory) sabe si se volvió atrás, para devolver el scroll.
+    const positions = new Map();
+    const historyKey = "panelFinancieroScrollEntry";
+    let sequence = 0;
+    let previousRestoration;
+    // Navigation API exposes exact traversal indexes in supporting browsers.
+    // The indexed markers are the fallback for Safari/older browsers.
+    const nativeIndex = () => Number.isInteger(window.navigation?.currentEntry?.index) ? window.navigation.currentEntry.index : null;
+    function claimEntry(index = 0) {
+      try {
+        const existing = window.history.state;
+        const marker = existing?.[historyKey];
+        const hash = window.location.hash;
+        if (marker?.hash === hash && marker.id?.startsWith(sessionId)) {
+          window.history.scrollRestoration = "manual";
+          return marker.id;
+        }
+        const id = `${sessionId}:${++sequence}`;
+        window.history.replaceState({ ...existing, [historyKey]: { id, hash, index: nativeIndex() ?? index } }, "", window.location.href);
+        window.history.scrollRestoration = "manual";
+        return id;
+      } catch { return null; }
+    }
+    const sessionId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    try { previousRestoration = window.history.scrollRestoration; } catch { /* no history access */ }
+    let shownEntry = claimEntry();
+    let shownUrl = window.location.href;
+    let shownState = window.history.state;
+    let shownIndex = shownState?.[historyKey]?.index ?? 0;
+    let shownNativeIndex = nativeIndex();
+    let shownLength = window.history.length;
+    let restoring = false;
+    let restoreTimer;
+    const disposeUnload = installDraftUnloadGuard();
+    const restoreLocation = () => {
+      try { window.history.replaceState(shownState, "", shownUrl); } catch { /* no history access */ }
+      restoring = false;
+      clearTimeout(restoreTimer);
+    };
+    const cancelChange = () => {
+      const destination = window.history.state?.[historyKey];
+      const destinationNative = nativeIndex();
+      const known = destination?.id?.startsWith(sessionId) && Number.isInteger(destination.index);
+      const delta = shownNativeIndex != null && destinationNative != null
+        ? shownNativeIndex - destinationNative
+        : known ? shownIndex - destination.index
+        : window.history.length > shownLength ? -1 : 0;
+      // Cancel a real Back/Forward traversal by returning to its original
+      // entry, without overwriting either page or inserting a duplicate.
+      if (delta) {
+        restoring = true;
+        restoreTimer = setTimeout(restoreLocation, 700);
+        window.history.go(delta);
+      } else restoreLocation();
+    };
+    // Keep the existing route trail for the in-app "Volver" links too.
     let shown = initial.path;
     sessionTrail.note(shown);
-    const onChange = () => {
+    const onChange = (event) => {
+      if(restoring) {
+        event.stopImmediatePropagation();
+        if(window.location.href!==shownUrl)restoreLocation();
+        else { restoring=false;clearTimeout(restoreTimer); }
+        return;
+      }
       const { path, anchor: nextAnchor } = readHashParts();
+      // Hash changes can unmount an active editor without a blur (browser
+      // Back, a programmatic route, or a link after a failed write).
+      if(window.location.href!==shownUrl && renamedPath(shown)!==path && hasNavigationDrafts() &&
+        !window.confirm("Hay cambios sin guardar. ¿Salir de esta página y descartarlos?")) {
+        event.stopImmediatePropagation();
+        cancelChange();
+        return;
+      }
+      if (shownEntry !== null) positions.set(shownEntry, Math.max(0, Math.round(window.scrollY)));
+      shownEntry = claimEntry(shownIndex + 1);
+      shownUrl = window.location.href;
+      shownState = window.history.state;
+      shownIndex = shownState?.[historyKey]?.index ?? shownIndex + 1;
+      shownNativeIndex = nativeIndex();
+      shownLength = window.history.length;
+      setHistoryScroll(positions.get(shownEntry) ?? null);
       if (path !== shown) {
         sessionTrail.saveScroll(shown, window.scrollY);
         sessionTrail.note(path);
@@ -109,11 +190,16 @@ function useRoute() {
       setRoute(path);
       setAnchor(nextAnchor);
     };
-    window.addEventListener("hashchange", onChange);
-    return () => window.removeEventListener("hashchange", onChange);
+    window.addEventListener("hashchange", onChange, true);
+    return () => {
+      clearTimeout(restoreTimer);
+      disposeUnload();
+      window.removeEventListener("hashchange", onChange, true);
+      try { if (previousRestoration) window.history.scrollRestoration = previousRestoration; } catch { /* no history access */ }
+    };
   }, []);
 
-  return { route, anchor };
+  return { route, anchor, historyScroll };
 }
 
 /** Rutas que el panel sabe servir. Lo que no case es un hash escrito a mano. */
@@ -155,7 +241,7 @@ function isTypingTarget(target) {
 }
 
 export default function App() {
-  const { route, anchor } = useRoute();
+  const { route, anchor, historyScroll } = useRoute();
   const master=useMasterPrefs();
   const simpleMode = isSimpleRoute(route);
   const scope=master.powerhouse&&!simpleMode?"patrimonial":"actual";
@@ -232,9 +318,11 @@ export default function App() {
   useEffect(() => {
     if (anchor) return undefined;
     const recarga = state ? tomarScrollRecarga() : null;
-    const saved = recarga ?? (sessionTrail.cameBack() ? sessionTrail.scrollOf(route) : null);
-    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-    if (!saved || !state) return undefined;
+    const saved = recarga ?? historyScroll ?? (sessionTrail.cameBack() ? sessionTrail.scrollOf(route) : null);
+    if (!saved || !state) {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      return undefined;
+    }
     let timer = 0;
     const frame = window.requestAnimationFrame(() => {
       window.scrollTo({ top: saved, left: 0, behavior: "instant" });
@@ -249,18 +337,33 @@ export default function App() {
     };
     // state solo importa en la primera carga; después no debe re-disparar el scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route, anchor, Boolean(state)]);
+  }, [route, anchor, Boolean(state), historyScroll]);
 
   // Defer section scroll until the data-backed page has rendered (not the loading placeholder).
   // A data refresh must not pull the reader back to an earlier section.
   const pageReady = Boolean(state);
   useEffect(() => {
     if (!pageReady || !anchor) return undefined;
+    const saved = historyScroll;
+    let timer = 0;
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById(anchor)?.scrollIntoView({ behavior: "instant", block: "start" });
+      if (saved === null) {
+        document.getElementById(anchor)?.scrollIntoView({ behavior: "instant", block: "start" });
+        return;
+      }
+      window.scrollTo({ top: saved, left: 0, behavior: "instant" });
+      const landed = window.scrollY;
+      // A late-rendered section may grow; retry only if the reader has not
+      // moved since the clamped first attempt.
+      if (landed < saved - 4) timer = window.setTimeout(() => {
+        if (Math.abs(window.scrollY - landed) <= 1) window.scrollTo({ top: saved, left: 0, behavior: "instant" });
+      }, 120);
     });
-    return () => window.cancelAnimationFrame(frame);
-  }, [pageReady, route, anchor]);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [pageReady, route, anchor, historyScroll]);
 
   // Move keyboard/SR focus to the page heading (or main) on hash route changes.
   useEffect(() => {
@@ -277,8 +380,19 @@ export default function App() {
       if (anchor) {
         const section = document.getElementById(anchor);
         if (section) {
-          if (!section.hasAttribute("tabindex")) section.tabIndex = -1;
-          section.focus({ preventScroll: true });
+          // A restored reader may be far below the original anchor. Do not
+          // leave keyboard focus on a hidden section and yank the next Tab
+          // back to it; start at a visible heading if there is one.
+          const headerBottom = document.querySelector(".s-top,.shell-top")?.getBoundingClientRect().bottom || 0;
+          const visible = element => {
+            const r = element.getBoundingClientRect();
+            return r.height > 0 && r.top >= Math.max(0, headerBottom) && r.top < window.innerHeight - 48;
+          };
+          const target = historyScroll !== null && !visible(section)
+            ? Array.from(root.querySelectorAll("h1,h2,h3")).find(visible) || root
+            : section;
+          if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+          target.focus({ preventScroll: true });
           return;
         }
       }
@@ -290,7 +404,7 @@ export default function App() {
       target.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [route, pageReady, anchor]);
+  }, [route, pageReady, anchor, historyScroll]);
 
   useEffect(() => {
     if (!editMode) return undefined;

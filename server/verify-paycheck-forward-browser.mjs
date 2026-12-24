@@ -34,6 +34,21 @@ for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",39
  assert.equal(await p.getByLabel("Cheque neto habitual").inputValue(),"543.21","valid edit must not disappear on rapid layout navigation");
  await p.clock.runFor(1000);
  const after=await modelNow();assert.equal(after.settings.paycheck.net,543.21);assert.deepEqual(after.txns,snapshot.txns);assert.deepEqual(after.accounts,snapshot.accounts);assert.deepEqual(after.budgetLines,snapshot.budgetLines);
+
+ // A valid autosave handoff is exempt from route confirmation; a failed or invalid draft isn't.
+ await p.evaluate(k=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(key,v){if(key===k&&JSON.parse(v).settings?.paycheck?.net===555.55)throw new DOMException("QA quota","QuotaExceededError");return original.call(this,key,v);};},key);
+ const net=p.getByLabel("Cheque neto habitual");await net.fill("555.55");await p.clock.runFor(1100);
+ await p.getByText(/El almacenamiento del navegador está lleno/).first().waitFor();
+ assert.equal((await modelNow()).settings.paycheck.net,543.21);
+ let warnings=0;p.once("dialog",d=>{warnings++;return d.dismiss();});await p.evaluate(()=>{location.hash="#/plan/cheque"});await p.clock.runFor(300);
+ await p.locator(".pay-hero").waitFor();assert.equal(warnings,1);assert.equal(await net.inputValue(),"555.55");
+ assert.equal((await modelNow()).settings.paycheck.net,543.21,"failed auto-save has not changed persisted amount");
+ await net.fill("-1");p.once("dialog",d=>{warnings++;return d.dismiss();});await p.evaluate(()=>{location.hash="#/plan/cheque"});await p.clock.runFor(300);
+ assert.equal(warnings,2);assert.equal(await net.inputValue(),"-1");
+ await net.fill("556.56");await p.evaluate(()=>{location.hash="#/plan/cheque"});await p.locator(".s-cheque-hero").waitFor();
+ for(let i=0;i<30&&(await modelNow()).settings.paycheck.net!==556.56;i++)await p.clock.runFor(100);
+ assert.equal((await modelNow()).settings.paycheck.net,556.56);
+
  await cx.close();console.log("PASS paycheck future outflows and rapid shared scenario handoff",full,daily,width);
 }
 }finally{await browser.close();}

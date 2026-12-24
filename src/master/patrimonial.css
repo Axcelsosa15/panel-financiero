@@ -300,3 +300,14 @@ body[data-pf-presentation="patrimonial"][data-pf-presentation] .pat-payment-edit
 .wrap.powerhouse-preview.powerhouse-pro.patrimonial .side-panel :is(.side-panel-title,.side-conexiones-title){color:var(--pat-theme-textPrimary,#24372b)}
 .wrap.powerhouse-preview.powerhouse-pro.patrimonial .side-panel .side-conexiones a{color:var(--pat-theme-primary,#28533a)}
 .wrap.powerhouse-preview.powerhouse-pro.patrimonial .palette-swatch-blurb{color:color-mix(in srgb,var(--text-secondary) 70%,var(--text-primary))}
+
+/* La primera columna no debe medir más que el panel solo por un nombre
+   largo. Permite leer el nombre completo por líneas sin perder importes
+   ni eliminar columnas. El resto de la tabla conserva su aspecto. */
+.pat-table-labels .pat-table :is(th:first-child,td:first-child:not([colspan])) {
+  min-width:clamp(128px,39vw,180px);
+  max-width:clamp(128px,42vw,240px);
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.pat-table-wrap:focus-visible { outline:2px solid var(--pat-theme-primary,#46684e); outline-offset:-2px; }

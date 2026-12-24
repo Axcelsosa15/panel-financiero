@@ -26,7 +26,7 @@ export function patrimonialSummary(state = {}){
  const hasDebt=debts.some(a=>known(a.currentBalance));
  const hasAssets=hasLiquid||hasInvestments||hasSavings;
  const parts=[
-  ["Líquido",hasLiquid?balance.liquid:null,"var(--pat-theme-positive,#5c9270)"],
+  ["Cuentas sin tarjeta",hasLiquid?balance.liquid:null,"var(--pat-theme-positive,#5c9270)"],
   ["Inversiones",hasInvestments?balance.investments:null,"var(--pat-theme-accent,#91adb5)"],
   ["Ahorro registrado",hasSavings?balance.savings:null,"var(--pat-theme-savings,#c4a879)"],
  ];

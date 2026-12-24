@@ -57,6 +57,20 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
         const pickable = txn.section === "variable" || txn.section === "fijo";
         const inList = !txn.name || options.some((option) => option.name === txn.name);
         const patch = (body) => save(() => api.patchTxn(txn.id, body));
+        // Changing a category here must use the same double-count guard as
+        // entering a payment or renaming it in Mes. A declined confirmation
+        // is not a failed or successful save; the edit restores its value.
+        const rename = async (value) => {
+          const next = value || null;
+          if (next === (txn.name || null)) return true;
+          if (!(await confirmLedgerName({
+            next, section: txn.section, accountId: txn.accountId, accounts,
+            txns: (state.ledger || []).flatMap((m) => m.transactions || []),
+            manualPayments: state.manualPayments,
+          }))) return false;
+          await patch({ name: next });
+          return true;
+        };
         const account = accounts.find((a) => a.id === txn.accountId);
         // Sin concepto el título ya es la categoría: repetirla en la línea
         // de abajo («Alimentos / Alimentos · Sin cuenta») no aporta nada.
@@ -116,13 +130,17 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                 <label>
                   <span>Categoría</span>
                   {pickable ? (
-                    <select aria-label="Categoría" value={txn.name || ""} onChange={(event) => patch({ name: event.target.value || null })}>
+                    <select aria-label="Categoría" value={txn.name || ""} onChange={async event => {
+                      const node = event.currentTarget;
+                      try { if(!(await rename(node.value))) node.value=txn.name||""; }
+                      catch { node.value=txn.name||""; /* App displays failed save. */ }
+                    }}>
                       <option value="">Sin categoría</option>
                       {inList ? null : <option value={txn.name}>{txn.name}</option>}
                       {options.map((option) => <option key={option.name} value={option.name}>{option.name}</option>)}
                     </select>
                   ) : (
-                    <Edit label="Categoría" placeholder="Nombre" value={txn.name} onSave={(value) => patch({ name: value })} />
+                    <Edit label="Categoría" placeholder="Nombre" value={txn.name} onSave={rename} />
                   )}
                 </label>
                 <div className="is-wide">

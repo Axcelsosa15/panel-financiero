@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import TxnAccountField from "../TxnAccountField";
 import { accountBody, blankAccount, localTime } from "../txnCapture.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -106,10 +106,55 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const [mood, setMood] = useState(previo?.mood ?? null);
   const [tecladoPropio] = useState(() => !sinTecladoPropio());
   const [message, setMessage] = useState("");
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef=useRef(false);
   const inputRef = useRef(null);
+  const formRef = useRef(null);
+  const categoryRef = useRef(null);
+  const dateRef = useRef(null);
+  const notesRef = useRef(null);
+  const problemRef = useRef(null);
+  const problemId = useId();
+  const reportProblem = (message, field) => setProblem({ message, field });
+  const clearProblem = field => setProblem(current => current?.field === field ? null : current);
+  const invalidField = field => problem?.field === field ? true : undefined;
+  const problemDescription = field => problem?.field === field ? problemId : undefined;
+  const problemAt = field => problem?.field === field
+    ? <p id={problemId} ref={problemRef} className="s-problem" role="alert">{problem.message}</p>
+    : null;
+  useLayoutEffect(() => {
+    if (!problem || !problemRef.current || !formRef.current) return;
+    const fields = {
+      amount: inputRef.current,
+      category: categoryRef.current?.querySelector("button:not(:disabled),a[href]") || categoryRef.current,
+      date: dateRef.current,
+      notes: notesRef.current,
+    };
+    const field = fields[problem.field];
+    if (!field) return;
+    // A sticky save action can be visible long before the invalid field.
+    // Focus the correction target and reveal BOTH it and the adjacent message
+    // within the current scroll surface, never the page behind a modal.
+    field.focus({ preventScroll: true });
+    const form = formRef.current;
+    const sheet = form.closest(".s-sheet-quick");
+    const primary = form.querySelector(".s-primary")?.getBoundingClientRect();
+    const outerTop = sheet?.getBoundingClientRect().top
+      ?? document.querySelector(".simple .s-top")?.getBoundingClientRect().bottom;
+    const outerBottom = sheet?.getBoundingClientRect().bottom
+      ?? document.querySelector(".simple .s-flows-bottom")?.getBoundingClientRect().top;
+    const top = Math.max(0, outerTop ?? 0) + 8;
+    const bottom = Math.min(window.innerHeight, outerBottom ?? window.innerHeight, primary?.top ?? window.innerHeight) - 8;
+    const a = field.getBoundingClientRect(), e = problemRef.current.getBoundingClientRect();
+    const bounds = { top: Math.min(a.top, e.top), bottom: Math.max(a.bottom, e.bottom) };
+    const rect = bounds.bottom - bounds.top <= bottom - top ? bounds : e;
+    const delta = rect.bottom > bottom ? rect.bottom - bottom : rect.top < top ? rect.top - top : 0;
+    if (delta) {
+      if (sheet) sheet.scrollTop += delta;
+      else window.scrollBy({ top: delta, behavior: "instant" });
+    }
+  }, [problem]);
   useDraftGuard(Boolean(amount || notes.trim()));
   const categories = direction === "variable" ? expenseCategories(state)
     : direction === "deuda" ? (state.debts?.rows || []).map((d) => ({ name: d.name, group: "deuda" }))
@@ -140,6 +185,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   });
 
   const limpiar = () => {
+    setProblem(null);
     setAmount("");
     setNotes("");
     setCategory(null);
@@ -156,7 +202,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   };
 
   const press = (key) => {
-    setProblem("");
+    setProblem(null);
     setMessage("");
     setAmount((current) => {
       if (key === "⌫") return current.slice(0, -1);
@@ -171,13 +217,13 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const submit = async (event) => {
     event?.preventDefault();
     if (busyRef.current) return;
-    if (!date || (!planned && date > state.today)) { setProblem("Para fechas futuras, usa Previsto."); return; }
-    if (direction === "deuda" && !category?.name) { setProblem("Elige el acreedor en Categoría."); setTodas(true); return; }
-    if (planned && !notes.trim() && !category?.name) { setProblem("Pon un concepto para identificar el movimiento previsto."); return; }
+    if (!date || (!planned && date > state.today)) { reportProblem(!date ? "Elige una fecha." : "Para fechas futuras, usa Previsto.", "date"); return; }
+    if (direction === "deuda" && !category?.name) { reportProblem("Elige el acreedor en Categoría.", "category"); setTodas(true); return; }
+    if (planned && !notes.trim() && !category?.name) { reportProblem("Pon un concepto para identificar el movimiento previsto.", "notes"); setShowDetails(true); return; }
     const input = { amount, category, notes, date, time, method, account, direction, mood: askMood ? mood : null };
     const check = quickTxnBody(state, input);
     if (check.error && !check.missingMonth) {
-      setProblem(check.error);
+      reportProblem(check.error, "amount");
       return;
     }
     busyRef.current=true;setBusy(true);
@@ -218,11 +264,26 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   // Desplaza únicamente la hoja, nunca la página detrás ni el carrusel de chips.
   const revelarFoco = (event) => {
     const { currentTarget, target } = event;
+    // Moving a tapped button between pointer-down and click can swallow
+    // the first activation. Keyboard focus and editable fields still scroll.
+    if (target.matches("button,a[href]") && !target.matches(":focus-visible")) return;
     const sheet = currentTarget.closest(".s-sheet-quick");
     const primary = currentTarget.querySelector(".s-primary");
-    if (!sheet || !primary || primary.contains(target)) return;
+    if (!primary || primary.contains(target)) return;
     const campo = target.getBoundingClientRect();
     const guardar = primary.getBoundingClientRect();
+    // Inline form lives above the navigation dock; keep focused fields
+    // clear of both the dock and the existing sticky save button.
+    if (!sheet) {
+      const dock = document.querySelector(".simple .s-flows-bottom")?.getBoundingClientRect();
+      const top = document.querySelector(".simple .s-top")?.getBoundingClientRect();
+      const beforeButton = Boolean(target.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const dockTop = dock?.height ? dock.top : window.innerHeight;
+      const bottom = beforeButton ? Math.min(guardar.top, dockTop) : dockTop;
+      if (campo.bottom > bottom - 8) window.scrollBy({ top: campo.bottom - bottom + 8, behavior: "instant" });
+      else if (top?.height && campo.top < top.bottom + 8) window.scrollBy({ top: campo.top - top.bottom - 8, behavior: "instant" });
+      return;
+    }
     const alto = sheet.getBoundingClientRect();
     if (campo.bottom > guardar.top - 8) {
       sheet.scrollTop += campo.bottom - guardar.top + 8;
@@ -236,7 +297,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const accion = planned ? "Guardar previsto" : direction === "ingreso" ? "Guardar ingreso" : direction === "deuda" || direction === "ahorro" ? "Guardar movimiento" : "Guardar gasto";
 
   return (
-    <form className="s-quick" onSubmit={submit} onFocus={revelarFoco} aria-label="Gasto rápido">
+    <form ref={formRef} className={borrador ? "s-quick" : "s-quick is-inline"} onSubmit={submit} onFocus={revelarFoco} aria-label="Gasto rápido">
       {recuperado ? (
         <p className="s-quick-previo" role="status">
           Seguimos donde lo dejaste.
@@ -256,15 +317,18 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
             inputMode={tecladoPropio ? "none" : "decimal"}
             autoComplete="off"
             placeholder="0"
+            aria-invalid={invalidField("amount")}
+            aria-describedby={problemDescription("amount")}
             value={amount}
             onChange={(event) => {
-              setProblem("");
+              setProblem(null);
               setMessage("");
               setAmount(event.target.value.replace(/[^0-9.,]/g, ""));
             }}
           />
         </span>
       </label>
+      {problemAt("amount")}
 
       <div className="s-keypad" role="group" aria-label="Teclado del monto">
         {KEYS.map((key) => (
@@ -281,8 +345,9 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         ))}
       </div>
 
-      <div className="s-field s-quick-cats">
-        <span>Categoría <span className="s-muted">· Opcional</span></span>
+      <div className="s-field s-quick-cats" ref={categoryRef} tabIndex={-1} aria-describedby={problemDescription("category")}>
+        <span>Categoría <span className="s-muted">· {direction === "deuda" ? "Obligatorio" : "Opcional"}</span></span>
+        {problemAt("category")}
         {!categories.length ? (
           <p className="s-muted">
             {direction === "deuda"
@@ -299,7 +364,9 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
                   key={`${option.group}:${option.name}`}
                   className={active ? "s-chip is-on" : "s-chip"}
                   aria-pressed={active}
+                  aria-describedby={problemDescription("category")}
                   onClick={() => {
+                    setProblem(current => ["category", "notes"].includes(current?.field) ? null : current);
                     setCategory(active ? null : option);
                     // Categoría conectada a una cuenta en Presupuesto:
                     // esa cuenta queda elegida sola (si no pusiste otra).
@@ -323,18 +390,19 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       </div>
 
       <div className="s-capture-modes" role="group" aria-label="Estado del movimiento">
-        <button type="button" className={planned ? "s-chip" : "s-chip is-on"} aria-pressed={!planned} onClick={() => { setPlanned(false); setDate(state.today); setTime(localTime()); setFechaTocada(false); }}>Realizado</button>
-        <button type="button" className={planned ? "s-chip is-on" : "s-chip"} aria-pressed={planned} onClick={() => { setPlanned(true); setTime(""); setShowDetails(true); }}>Previsto</button>
+        <button type="button" className={planned ? "s-chip" : "s-chip is-on"} aria-pressed={!planned} onClick={() => { clearProblem("date"); clearProblem("notes"); setPlanned(false); setDate(state.today); setTime(localTime()); setFechaTocada(false); }}>Realizado</button>
+        <button type="button" className={planned ? "s-chip is-on" : "s-chip"} aria-pressed={planned} onClick={() => { clearProblem("date"); setPlanned(true); setTime(""); setShowDetails(true); }}>Previsto</button>
       </div>
       <div className="s-capture-modes s-capture-directions" role="group" aria-label="Dirección del movimiento">
-        {[["variable", "Salida"], ["ingreso", "Entrada"], ["deuda", "Deuda"], ["ahorro", "Ahorro"]].map(([id, label]) => <button key={id} type="button" className={direction === id ? "s-chip is-on" : "s-chip"} aria-pressed={direction === id} onClick={() => { setDirection(id); setCategory(null); setTodas(false); }}>{label}</button>)}
+        {[["variable", "Salida"], ["ingreso", "Entrada"], ["deuda", "Deuda"], ["ahorro", "Ahorro"]].map(([id, label]) => <button key={id} type="button" className={direction === id ? "s-chip is-on" : "s-chip"} aria-pressed={direction === id} onClick={() => { clearProblem("category"); setDirection(id); setCategory(null); setTodas(false); }}>{label}</button>)}
       </div>
 
       <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} />
       <div className="s-capture-datetime">
-        <label className="s-field"><span>{planned ? "Fecha prevista" : "Fecha"}</span><input type="date" value={date} max={planned ? undefined : state.today} required onChange={(event) => { setFechaTocada(true); setDate(event.target.value); setTime(!planned && event.target.value === state.today ? localTime() : ""); }} /></label>
+        <label className="s-field"><span>{planned ? "Fecha prevista" : "Fecha"}</span><input ref={dateRef} type="date" value={date} max={planned ? undefined : state.today} required aria-invalid={invalidField("date")} aria-describedby={problemDescription("date")} onInvalid={(event) => { event.preventDefault(); reportProblem(!date ? "Elige una fecha." : "Para fechas futuras, usa Previsto.", "date"); }} onChange={(event) => { clearProblem("date"); setFechaTocada(true); setDate(event.target.value); setTime(!planned && event.target.value === state.today ? localTime() : ""); }} /></label>
         <label className="s-field"><span>{planned ? "Hora prevista (opcional)" : "Hora"}</span><input type="time" step="1" value={time} onChange={(event) => { setFechaTocada(true); setTime(event.target.value); }} /></label>
       </div>
+      {problemAt("date")}
       <button
         type="button"
         className="s-details-toggle"
@@ -349,8 +417,9 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         <div className="s-details">
           <label className="s-field">
             <span>Concepto / nota</span>
-            <input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Café, gasolina, farmacia…" />
+            <input ref={notesRef} value={notes} aria-invalid={invalidField("notes")} aria-describedby={problemDescription("notes")} onChange={(event) => { clearProblem("notes"); setNotes(event.target.value); }} placeholder="Café, gasolina, farmacia…" />
           </label>
+          {problemAt("notes")}
           {!planned ? <label className="s-field"><span>Método de pago</span><input value={method} onChange={(event) => setMethod(event.target.value)} placeholder="ACH, débito, tarjeta…" /></label> : null}
       {askMood ? (
         <div className="s-field s-mood">
@@ -378,7 +447,6 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         {planned ? "Se guarda en Metas · Próximos. No cambia el saldo hasta confirmarlo." : "La cuenta y la hora se guardan con el movimiento. Puedes completar lo pendiente después."}
       </p>
 
-      {problem ? <p className="s-problem" role="alert">{problem}</p> : null}
       {message ? <p className="s-done" role="status">{message}</p> : null}
 
       {/* La tapa opaca del botón pegado al fondo oculta cualquier enlace

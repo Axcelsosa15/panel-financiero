@@ -1,17 +1,19 @@
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import { api } from "../api";
 import { money, cuenta, fecha } from "../format";
-import { accountActivity, accountTotals, parseAmount, transferIssue, transfersTotal } from "../cuentasStats";
+import { accountActivity, accountTotals, accountAmount, parseAmount, transferProblem, transferMonthForDate, transfersTotal } from "../cuentasStats";
 import { accountWidgets } from "../accountWidgets.js";
 import { CashWidget, DistributionWidget, ActivityWidget, QualityWidget } from "./AccountWidgets.jsx";
 import AccountActivityDetails from "./AccountActivityDetails.jsx";
 import AccountWidgetControls from "./AccountWidgetControls.jsx";
 import { useAccountWidgetPrefs } from "../accountWidgetPrefs.js";
 import { Edit } from "../ui";
+import { accountNameTaken } from "../../server/fieldParsers.js";
+import { leerTopes, topesLinkedToAccount } from "../../server/topesSettings.js";
 import EmptyState from "../EmptyState";
 import "./patrimonio.css";
 
@@ -29,6 +31,7 @@ export default function Cuentas({ state, save }) {
   const transfers = state.transfers || [];
   const months = [...state.months.plan, ...state.months.history];
   const defaultMonthId = state.activeMonth?.id || months[0]?.id || "";
+  const initialMonthId = transferMonthForDate(months,state.today,defaultMonthId)?.id || defaultMonthId;
   const [name, setName] = useState("");
   const [kind, setKind] = useState("banco");
   const [opening, setOpening] = useState("");
@@ -36,7 +39,8 @@ export default function Cuentas({ state, save }) {
   const [toId, setToId] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(state.today || "");
-  const [monthId, setMonthId] = useState(String(defaultMonthId));
+  const [monthId, setMonthId] = useState(String(initialMonthId));
+  const transferIssueId = useId(), transferBalanceId = useId(), openingIssueId = useId(), nameIssueId = useId();
   const [notes, setNotes] = useState("");
   const createLock=useSubmitLock(),transferLock=useSubmitLock();
   useDraftGuard(Boolean(name.trim()||String(opening).trim()||String(amount).trim()||notes.trim()||createLock.busy||transferLock.busy));
@@ -58,11 +62,29 @@ export default function Cuentas({ state, save }) {
     panel?.focus({preventScroll:true});
     panel?.scrollIntoView({block:"start",behavior:"instant"});
   };
-  const issue = transferIssue({ fromId, toId, amount, accountCount: accounts.length });
+  const problem = transferProblem({fromId,toId,amount,accountCount:accounts.length,accounts,months,monthId,date});
+  const issue = problem?.message || "";
   const showIssue = accounts.length < 2 || fromId || toId || amount;
-  const openingValue = parseAmount(opening);
-  const openingBad = Number.isNaN(openingValue);
-  const nameTaken = name.trim() && accounts.some((account) => account.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const fieldIssue = field => Boolean(showIssue && problem?.field===field);
+  const fieldDescription = field => fieldIssue(field) ? transferIssueId : undefined;
+  const selectedTransferAccounts = [["Origen",fromId],["Destino",toId]].map(([label,id])=>({label,account:accounts.find(a=>String(a.id)===id)})).filter(row=>row.account);
+  const accountDescription = field => [fieldDescription(field),selectedTransferAccounts.length?transferBalanceId:null].filter(Boolean).join(" ")||undefined;
+
+  const openingParsed = accountAmount(opening);
+  const openingValue = openingParsed.value;
+  const openingBad = Boolean(openingParsed.error);
+  const nameTaken = accountNameTaken(accounts, name);
+  const plansByAccount = useMemo(() => {
+    const grouped = new Map();
+    for (const plan of state.plans?.rows || []) {
+      if (plan.accountId == null) continue;
+      const id = String(plan.accountId);
+      if (!grouped.has(id)) grouped.set(id, []);
+      grouped.get(id).push(plan);
+    }
+    return grouped;
+  }, [state.plans?.rows]);
+  const planHref = plan => (plan.dueDate || plan.paid || plan.section === "ingreso" ? "#/metas#plan-" : "#/metas/ideas#plan-") + plan.id;
   const monthLabel = Object.fromEntries(months.map((month) => [month.id, month.label]));
   const transferRows = useMemo(()=>[...transfers].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))),[transfers]);
   const change = totals.liquid - totals.liquidOpening;
@@ -160,7 +182,7 @@ export default function Cuentas({ state, save }) {
           createLock.run(async()=>{try{await save(()=>api.createAccount({name:next,kind,openingBalance:openingValue==null?null:openingValue}));setName("");setOpening("");}catch{/* Keep draft; App displays error. */}});
         }}
       >
-        <input className="edit grow" disabled={createLock.busy} aria-label="Nombre de la cuenta" placeholder="Nueva cuenta" value={name} onChange={(event) => setName(event.target.value)} />
+        <input className="edit grow" disabled={createLock.busy} aria-label="Nombre de la cuenta" aria-invalid={Boolean(nameTaken)||undefined} aria-describedby={nameTaken?nameIssueId:undefined} placeholder="Nueva cuenta" value={name} onChange={(event) => setName(event.target.value)} />
         <select className="edit" disabled={createLock.busy} aria-label="Tipo de cuenta" value={kind} onChange={(event) => setKind(event.target.value)}>
           {KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
@@ -168,6 +190,7 @@ export default function Cuentas({ state, save }) {
           className="edit"
           disabled={createLock.busy} aria-label="Saldo inicial"
           aria-invalid={openingBad ? "true" : undefined}
+          aria-describedby={openingBad?openingIssueId:undefined}
           placeholder={kind === "tarjeta" ? "Lo que debes hoy" : "Saldo inicial"}
           inputMode="decimal"
           value={opening}
@@ -175,8 +198,8 @@ export default function Cuentas({ state, save }) {
         />
         <button type="submit" disabled={createLock.busy||!name.trim() || Boolean(nameTaken) || openingBad}>Agregar cuenta</button>
       </form>
-      {nameTaken ? <p className="hint cta-warn" role="status">Ya tienes una cuenta con ese nombre.</p> : null}
-      {openingBad ? <p className="hint cta-warn" role="status">El saldo inicial tiene que ser un número, por ejemplo 250 o 1,250.50.</p> : null}
+      {nameTaken ? <p id={nameIssueId} className="hint cta-warn" role="status">Ya tienes una cuenta con ese nombre.</p> : null}
+      {openingBad ? <p id={openingIssueId} className="hint cta-warn" role="status">{openingParsed.error}</p> : null}
       {kind === "tarjeta" && !nameTaken && !openingBad ? <p className="hint">En una tarjeta, el saldo es lo que debes. No suma a tu dinero disponible.</p> : null}
 
       {accounts.length === 0 ? (
@@ -203,10 +226,16 @@ export default function Cuentas({ state, save }) {
               </tr>
             </thead>
             <tbody>
-              {accounts.map((account) => (
+              {accounts.map((account) => {
+                const linkedPlans = plansByAccount.get(String(account.id)) || [];
+                const linkedId = `cuenta-plan-vinculado-${account.id}`;
+                const linkedTopes = topesLinkedToAccount(leerTopes(state.settings?.topes), account.id);
+                const linkedTopesId = `cuenta-topes-vinculados-${account.id}`;
+                const use = activity(account.id);
+                return (
                 <tr key={account.id} id={`cuenta-${account.id}`}>
                   <td className="name" data-label="Cuenta">
-                    <Edit label={`Nombre de ${account.name}`} value={account.name} onSave={(value) => save(() => api.patchAccount(account.id, { name: value }))} />
+                    <Edit label={`Nombre de ${account.name}`} value={account.name} validate={value => !value.trim() ? "Ponle nombre a la cuenta." : accountNameTaken(accounts,value,account) ? "Ya tienes una cuenta con ese nombre." : ""} onSave={(value) => save(() => api.patchAccount(account.id, { name: value }))} />
                   </td>
                   <td data-label="Tipo">
                     <select
@@ -240,35 +269,40 @@ export default function Cuentas({ state, save }) {
                       </td>
                     );
                   })()}
-                  {(() => {
-                    const use = activity(account.id);
-                    return (
-                      <td className="muted" data-label="Uso">
-                        {use.txns || use.transfers
-                          ? `${cuenta(use.txns, "movimiento", "movimientos")}${use.transfers ? ` · ${cuenta(use.transfers, "transferencia", "transferencias")}` : ""}${use.lastDate ? ` · último ${fecha(use.lastDate)}` : ""}`
-                          : "Sin movimientos"}
-                      </td>
-                    );
-                  })()}
+                  <td className="muted" data-label="Uso">
+                    {use.txns || use.transfers
+                      ? `${cuenta(use.txns, "movimiento", "movimientos")}${use.transfers ? ` · ${cuenta(use.transfers, "transferencia", "transferencias")}` : ""}${use.lastDate ? ` · último ${fecha(use.lastDate)}` : ""}`
+                      : linkedPlans.length || linkedTopes.length ? "Sin movimientos registrados" : "Sin movimientos"}
+                    {linkedPlans.length ? <div id={linkedId} className="cta-note cta-warn">
+                      {cuenta(linkedPlans.length, "plan vinculado", "planes vinculados")}. Cambia o quita {linkedPlans.length===1?"el plan":"los planes"} en Metas antes de quitar esta cuenta.
+                      {" "}<a href={planHref(linkedPlans[0])}>{linkedPlans.length===1?"Ver plan en Metas →":"Revisar primer plan en Metas →"}</a>
+                    </div> : null}
+                    {linkedTopes.length ? <div id={linkedTopesId} className="cta-note cta-warn">
+                      {cuenta(linkedTopes.length, "categoría vinculada", "categorías vinculadas")}. Desvincula la cuenta en Presupuesto, Editar límites, antes de quitarla.
+                      {" "}<a href="#/plan/presupuesto#s-budget-title">Ver límites en modo diario →</a>
+                    </div> : null}
+                  </td>
                   <td data-label="">
                     <button
                       className="danger"
                       type="button"
                       aria-label={`Quitar ${account.name}`}
+                      disabled={linkedPlans.length>0||linkedTopes.length>0}
+                      aria-describedby={[linkedPlans.length?linkedId:null,linkedTopes.length?linkedTopesId:null].filter(Boolean).join(" ")||undefined}
                       onClick={() => {
-                        const use = activity(account.id);
+                        if (linkedPlans.length||linkedTopes.length) return;
                         if (use.txns || use.transfers) {
                           window.alert(`No puedo quitar ${account.name}: tiene ${cuenta(use.txns + use.transfers, "movimiento", "movimientos")}. Primero cámbialos a otra cuenta en Detalle.`);
                           return;
                         }
-                        if (window.confirm(`¿Quitar ${account.name}? No tiene movimientos, así que ningún saldo cambia.`)) save(() => api.deleteAccount(account.id));
+                        if (window.confirm(`¿Quitar ${account.name}? No tiene movimientos, planes ni categorías vinculados; su saldo registrado se quitará del patrimonio.`)) save(() => api.deleteAccount(account.id));
                       }}
                     >
                       Quitar
                     </button>
                   </td>
                 </tr>
-              ))}
+              );})}
               <tr className="table-total">
                 <td data-label="Total">Saldo sin tarjetas</td>
                 <td data-label="">{totals.cardCount ? "Sin tarjetas" : ""}</td>
@@ -303,7 +337,7 @@ export default function Cuentas({ state, save }) {
           }));setAmount("");setNotes("");}catch{/* Keep draft; App displays error. */}});
         }}
       >
-        <select className="edit" disabled={transferLock.busy} aria-label="Cuenta origen" value={fromId} onChange={(event) => setFromId(event.target.value)} required>
+        <select className="edit" disabled={transferLock.busy} aria-label="Cuenta origen" aria-invalid={fieldIssue("origin")||undefined} aria-describedby={accountDescription("origin")} value={fromId} onChange={(event) => {const next=event.target.value;setFromId(next);if(next===toId)setToId("");}} required>
           <option value="">Desde…</option>
           {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {money(account.balance)}</option>)}
         </select>
@@ -315,26 +349,30 @@ export default function Cuentas({ state, save }) {
           disabled={transferLock.busy||(!fromId && !toId)}
           onClick={() => { setFromId(toId); setToId(fromId); }}
         >⇄</button>
-        <select className="edit" disabled={transferLock.busy} aria-label="Cuenta destino" value={toId} onChange={(event) => setToId(event.target.value)} required>
+        <select className="edit" disabled={transferLock.busy} aria-label="Cuenta destino" aria-invalid={fieldIssue("destination")||undefined} aria-describedby={accountDescription("destination")} value={toId} onChange={(event) => setToId(event.target.value)} required>
           <option value="">Hacia…</option>
           {accounts.filter((account) => String(account.id) !== String(fromId)).map((account) => <option key={account.id} value={account.id}>{account.name} · {money(account.balance)}</option>)}
         </select>
-        <input className="edit" disabled={transferLock.busy} aria-label="Monto a transferir" placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required />
-        <input className="edit" type="date" disabled={transferLock.busy} aria-label="Fecha de transferencia" value={date} onChange={(event) => setDate(event.target.value)} />
-        <select className="edit" disabled={transferLock.busy} aria-label="Mes de la transferencia" value={monthId} onChange={(event) => setMonthId(event.target.value)}>
+        <input className="edit" disabled={transferLock.busy} aria-label="Monto a transferir" aria-invalid={fieldIssue("amount")||undefined} aria-describedby={fieldDescription("amount")} placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required />
+        <input className="edit" type="date" disabled={transferLock.busy} aria-label="Fecha de transferencia" aria-invalid={fieldIssue("date")||undefined} aria-describedby={fieldDescription("date")} value={date} onChange={(event) => {const next=event.target.value;setDate(next);const match=transferMonthForDate(months,next,monthId);if(match)setMonthId(String(match.id));}} />
+        <select className="edit" disabled={transferLock.busy} aria-label="Mes de la transferencia" aria-invalid={fieldIssue("month")||undefined} aria-describedby={fieldDescription("month")} value={monthId} onChange={(event) => setMonthId(event.target.value)}>
           {months.map((month) => <option key={month.id} value={month.id}>{month.label}</option>)}
         </select>
         <input className="edit grow" disabled={transferLock.busy} aria-label="Notas de transferencia" placeholder="Notas" value={notes} onChange={(event) => setNotes(event.target.value)} />
         <button type="submit" disabled={transferLock.busy||Boolean(issue)}>Transferir</button>
       </form>
       {showIssue && issue ? (
-        <p className="hint cta-warn" role="status">
+        <p id={transferIssueId} className="hint cta-warn" role="status">
           {issue}
           {accounts.length < 2 ? <> <a href="#/cuentas#nueva-cuenta">Agregar cuenta</a></> : null}
         </p>
       ) : (
         <p className="hint">Una transferencia mueve dinero entre tus cuentas. No cuenta como gasto ni como ingreso.</p>
       )}
+      {selectedTransferAccounts.length ? <p id={transferBalanceId} className="hint" aria-label="Saldos registrados de las cuentas seleccionadas">
+        {selectedTransferAccounts.map(({label,account},i)=><span key={label}>{i>0?" · ":""}{label}: {account.name} — {account.kind==="tarjeta"?"deuda registrada":"saldo registrado"} <strong>{money(account.balance,{digits:2})}</strong>{account.openingBalance==null||account.openingBalance===""?" (provisional)":""}</span>)}
+      </p> : null}
+
         </WorkspacePanel>
         <WorkspacePanel id="history" label="Transferencias" minSpan={6}>
       <h2>Transferencias</h2>

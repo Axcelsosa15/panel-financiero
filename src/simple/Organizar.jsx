@@ -10,6 +10,8 @@ import Senales from "./Senales";
 import { senalesPresupuesto } from "./senales.js";
 import { colorCategoria } from "./hoyResumen.js";
 import { nivelBarra, presupuestoPorCuenta, textoQueda, topesConCambios, topesGuardados } from "./topes.js";
+import { normalizeTopes, assertTopesAccounts } from "../../server/topesSettings.js";
+import { optionalUserAmount } from "../../server/fieldParsers.js";
 import TxnEditList from "./TxnEdit";
 import { anchorRecordId } from "../hashRoute.js";
 import "./presupuesto.css";
@@ -310,9 +312,15 @@ function Presupuesto({ state, save }) {
     try {
       if (changed.length || capChanges.length) {
         await save(async () => {
+          // Validate the whole edit before the first write. A malformed new
+          // cap must not leave other valid budget limits partially committed.
+          const fail = message=>{throw Error(message);};
+          const next = capChanges.length ? normalizeTopes(topesConCambios(saved,capChanges),fail,{strict:true}) : null;
+          if (capChanges.length) assertTopesAccounts(next,accounts,fail);
+          for (const bar of changed) optionalUserAmount(limits[bar.id],fail);
           let result = null;
           for (const bar of changed) result = await api.patchBudget(bar.id, { monthlyAmount: limits[bar.id] });
-          if (capChanges.length) result = await api.patchSettings({ topes: topesConCambios(saved, capChanges) });
+          if (capChanges.length) result = await api.patchSettings({ topes: next });
           return result;
         });
       }

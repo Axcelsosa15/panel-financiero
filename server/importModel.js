@@ -13,7 +13,7 @@ import { normalizeReviewEvents } from "./reconciliationReviews.js";
 import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { normalizeRetos } from "./retosSettings.js";
-import { normalizeTopes } from "./topesSettings.js";
+import { normalizeTopes, pruneTopesAccounts } from "./topesSettings.js";
 import { optionalMood } from "./txnMood.js";
 function fail(message) {
   const error = new Error(message);
@@ -134,7 +134,7 @@ export function normalizeImportModel(raw) {
     strategy,
     windowDays,
     emergencyFund: settingsIn.emergencyFund == null || settingsIn.emergencyFund === "" ? null : Number(settingsIn.emergencyFund),
-    paycheck: normalizePaycheck(settingsIn.paycheck, fail),
+    paycheck: normalizePaycheck(settingsIn.paycheck, fail, {legacy:true}),
     ...(normalizeRetos(settingsIn.retos, fail) ? { retos: normalizeRetos(settingsIn.retos, fail) } : {}),
     ...(normalizeTopes(settingsIn.topes, fail) ? { topes: normalizeTopes(settingsIn.topes, fail) } : {}),
     ...(settingsIn.installmentHistory != null ? { installmentHistory: normalizeInstallmentHistory(settingsIn.installmentHistory, fail) } : {}),
@@ -219,6 +219,11 @@ export function normalizeImportModel(raw) {
       sortOrder: Number(item.sortOrder ?? index + 1),
     };
   });
+
+  if (settings.topes) {
+    const topes = pruneTopesAccounts(settings.topes, accounts);
+    if (topes) settings.topes = topes; else delete settings.topes;
+  }
 
   const propEvals = asArray(data.propEvals, "propEvals").map((row, index) => {
     const item = asObject(row, "prop");

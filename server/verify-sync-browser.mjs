@@ -50,6 +50,7 @@ function eqParam(url, name) {
   const value = url.searchParams.get(name);
   return value && value.startsWith("eq.") ? value.slice(3) : null;
 }
+let holdPage = null, releaseRev = null;
 async function fakeSupabase(route) {
   const request = route.request();
   const url = new URL(request.url());
@@ -112,6 +113,10 @@ async function fakeSupabase(route) {
     return json(route, 200, guardada ? [{ model: guardada }] : []);
   }
   if (url.pathname === "/rest/v1/panel_state") {
+    if (method === "GET" && url.searchParams.get("select") === "rev" && holdPage && request.frame().page() === holdPage) {
+      holdPage = null;
+      await new Promise(resolve => { releaseRev = resolve; });
+    }
     const accept = request.headers()["accept"] || "";
     if (method === "GET") {
       const row = rows.get(eqParam(url, "user_id"));
@@ -385,7 +390,73 @@ async function verifyPlanConfirmationConflict(){
   for(const d of [a,b]){assert.deepEqual(d.errors,[]);await d.context.close();}
   console.log("PASS simultaneous offline plan confirmations: both records retained, flagged, manual distinct/reopen and provisional budget");
 }
-if(process.env.QA_SYNC_INSTALLMENTS_ONLY==="1"){
+/** Full and compact sync-metadata writes can fail while the financial model
+ * succeeds. A false clean bit must never suppress upload or adopt remote over it. */
+async function verifyMetadataQuotaLoss() {
+  rows.clear(); versiones.clear();
+  const a=await device(390,844,model);
+  const b=await device(1280,900,model);
+  try {
+    await signIn(a.page);await signIn(b.page);
+    await waitForPageState(a.page,k=>JSON.parse(localStorage.getItem(k+".sync")||"{}").dirty===false,key,"baseline clean");
+    await a.page.evaluate(k=>{
+      const original=Storage.prototype.setItem;window.qaMetaFails=0;
+      Storage.prototype.setItem=function(name,value){
+        if(name===k+".sync"&&JSON.parse(value).dirty){window.qaMetaFails++;throw new DOMException("QA metadata quota","QuotaExceededError");}
+        return original.call(this,name,value);
+      };
+    },key);
+    await quickAdd(a.page,"17.25");
+    assert.ok(JSON.parse(await localModel(a.page)).txns.some(t=>t.amount===17.25));
+    assert.equal(await a.page.evaluate(()=>window.qaMetaFails),2,"both full and compact dirty metadata writes failed");
+    await a.page.goto(base+"/mas");await a.page.getByRole("button",{name:"Sincronizar ahora"}).click();
+    await waitRemote(()=>rows.get(userId).model.txns.some(t=>t.amount===17.25),"metadata quota must not hide local change from sync");
+    await quickAdd(b.page,"23.45");
+    await waitRemote(()=>rows.get(userId).model.txns.some(t=>t.amount===23.45),"B uploaded");
+    await a.page.goto(base+"/mas");await a.page.getByRole("button",{name:"Sincronizar ahora"}).click();
+    await waitForPageState(a.page,k=>JSON.parse(localStorage.getItem(k)).txns.some(t=>t.amount===23.45),key,"A downloaded remote");
+    assert.equal(JSON.parse(await localModel(a.page)).txns.filter(t=>t.amount===17.25).length,1);
+    assert.equal(rows.get(userId).model.txns.filter(t=>t.amount===17.25).length,1);
+    console.log("PASS metadata quota: local acknowledged write uploaded exactly once, remote merge retained it");
+  } finally {await a.context.close();await b.context.close();}
+}
+
+/** Two tabs of one origin share the local model, but not their module-local
+ * writes counter. A slow read cannot supersede a newer write in the other tab. */
+async function verifyInFlightTabLoss() {
+  rows.clear();versiones.clear();
+  const a=await device(390,844,model);
+  try {
+    await signIn(a.page);
+    await waitForPageState(a.page,k=>JSON.parse(localStorage.getItem(k+".sync")||"{}").dirty===false,key,"first baseline clean");
+    const b=await a.context.newPage();await b.clock.setFixedTime(new Date(`${today}T12:00:00`));
+    await b.goto(base+"/hoy");await b.getByRole("button",{name:/Gasto rápido/}).first().waitFor();
+    await b.route(supabaseUrl+"/**",r=>r.abort());
+    const row=rows.get(userId),other=structuredClone(row.model),plan=other.months.find(m=>m.kind==="plan");
+    other.txns.push({id:99001,monthId:plan.id,week:3,section:"variable",name:"Gasto remoto QA",date:today,amount:23.45,accountId:null,sortOrder:99001});
+    row.rev++;row.model=other;versiones.set(userId+":"+row.rev,structuredClone(other));
+    await a.page.goto(base+"/mas");
+    holdPage=a.page;
+    await a.page.getByRole("button",{name:"Sincronizar ahora"}).click();
+    await waitRemote(()=>releaseRev!==null,"A reached held cloud revision request");
+    await b.getByRole("button",{name:/Gasto rápido/}).first().click();
+    const sheet=b.getByRole("dialog",{name:"Gasto rápido"});await sheet.getByLabel(/Monto/).fill("17.25");await sheet.getByRole("button",{name:"Guardar gasto"}).click();await sheet.waitFor({state:"detached"});
+    assert.ok(JSON.parse(await localModel(b)).txns.some(t=>t.amount===17.25));
+    assert.equal(await a.page.evaluate(k=>JSON.parse(localStorage.getItem(k+".sync")).dirty,key),true);
+    releaseRev();releaseRev=null;
+    await waitRemote(()=>rows.get(userId).model.txns.some(t=>t.amount===17.25),"A re-read B's newer local state and merged it");
+    await waitForPageState(a.page,k=>JSON.parse(localStorage.getItem(k)).txns.some(t=>t.amount===23.45),key,"A received remote");
+    const final=JSON.parse(await localModel(b));
+    assert.equal(final.txns.filter(t=>t.amount===17.25).length,1);
+    assert.equal(final.txns.filter(t=>t.amount===23.45).length,1);
+    assert.equal(rows.get(userId).model.txns.filter(t=>t.amount===17.25).length,1);
+    console.log("PASS cross-tab in-flight read: local newer write and remote write both survive exactly once");
+  }finally{if(releaseRev)releaseRev();releaseRev=null;holdPage=null;await a.context.close();}
+}
+
+if(process.env.QA_SYNC_LOSS_ONLY==="1"){
+  try{await verifyMetadataQuotaLoss();await verifyInFlightTabLoss();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_INSTALLMENTS_ONLY==="1"){
   try{await verifyInstallmentConflict();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_CONFIRMATION_ONLY==="1"){
   try{await verifyPlanConfirmationConflict();}finally{await browser.close();}
@@ -393,6 +464,9 @@ if(process.env.QA_SYNC_INSTALLMENTS_ONLY==="1"){
   try{await verifySinBase();}finally{await browser.close();}
 }else{
 try {
+  await verifyMetadataQuotaLoss();
+  await verifyInFlightTabLoss();
+  rows.clear();versiones.clear();fallosSubidos.length=0;
   await verifySinBase();
   // 1. Computadora: entra y sube su hogar.
   const pc = await device(1440, 900, model);

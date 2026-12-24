@@ -97,22 +97,25 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
           {visible.length>1 && <select className="edit pw-jump" value="" aria-label="Ir a panel" onChange={event=>{
             const panel = Array.from(grid.current.children).find(node=>node.dataset.panel===event.target.value);
             panel?.focus({preventScroll:true});
-            panel?.scrollIntoView({block:"start"});
+            panel?.scrollIntoView({block:"start",behavior:"instant"});
           }}>
             <option value="">Ir a panel…</option>
             {visible.map(({id})=><option key={id} value={id}>{byId.get(id).label}</option>)}
           </select>}
-          {editing && <>
-            <button type="button" className="ghost" onClick={()=>update(rows=>rows.map(row=>({...row,start:0,span:12,minHeight:0})),"Una columna.")}>Una columna</button>
-            <button type="button" className="ghost" onClick={()=>update(rows=>rows.map(row=>({...row,start:0,span:Math.max(6,byId.get(row.id).minSpan||4),minHeight:0})),"Dos columnas donde haya espacio.")}>Dos columnas</button>
-            <button type="button" className="ghost" disabled={!previousLayout} onClick={()=>{update(()=>previousLayout,"Último cambio revertido.");setPreviousLayout(null);}}>Deshacer diseño</button>
-          </>}
-          {editing && <button type="button" className="ghost" onClick={() => update(() => normalizePanelLayout(specs, null), "Distribución restaurada.")}>Restaurar layout</button>}
-          <button type="button" className="workspace-button" aria-expanded={editing} aria-controls={controlsId} onClick={() => { setEditing(value => !value); stopDrag(); }}>
-            {editing ? "Listo" : "Personalizar layout"}
+          <button type="button" className="workspace-button pw-edit-toggle" aria-expanded={editing} aria-controls={controlsId} onClick={() => { setEditing(value => !value); stopDrag(); }}>
+            <span aria-hidden="true" className="pw-edit-toggle-size">Personalizar layout</span>
+            <span>{editing ? "Listo" : "Personalizar layout"}</span>
           </button>
         </div>
       </div>
+      {editing && <div className="pw-toolbar pw-editor-toolbar">
+        <div className="pw-actions" role="group" aria-label="Acciones de distribución">
+          <button type="button" className="ghost" onClick={()=>update(rows=>rows.map(row=>({...row,start:0,span:12,minHeight:0})),"Una columna.")}>Una columna</button>
+          <button type="button" className="ghost" onClick={()=>update(rows=>rows.map(row=>({...row,start:0,span:Math.max(6,byId.get(row.id).minSpan||4),minHeight:0})),"Dos columnas donde haya espacio.")}>Dos columnas</button>
+          <button type="button" className="ghost" disabled={!previousLayout} onClick={()=>{update(()=>previousLayout,"Último cambio revertido.");setPreviousLayout(null);}}>Deshacer diseño</button>
+          <button type="button" className="ghost" onClick={() => update(() => normalizePanelLayout(specs, null), "Distribución restaurada.")}>Restaurar layout</button>
+        </div>
+      </div>}
       {editing && <p className="pw-instructions">Arrastra los paneles o usa las flechas. Ajusta ancho, columna de inicio y alto mínimo. El contenido nunca se recorta; en móvil se apila. Cambios en este navegador.</p>}
       <div className="workspace-feedback" role="status" aria-live="polite">{announcement}</div>
       <div ref={grid} id={controlsId} className={`pw-grid${editing ? " is-editing-layout" : ""}${powerhouse&&page==="panorama"&&!custom&&!editing?" ph-default-panorama":""}`}

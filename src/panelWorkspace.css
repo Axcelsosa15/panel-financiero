@@ -112,3 +112,10 @@
   .tw-toolbar-fields select.edit { flex: 1 1 165px; }
   .tw-toolbar-fields .edit { font-size: 16px; min-height: 44px; }
 }
+
+/* The same hit area toggles editing on and off. The extra commands live in
+   their own row so a second tap cannot land on a layout-changing action. */
+.pw-actions > .pw-edit-toggle { display: inline-grid; place-items: center; }
+.pw-edit-toggle > span { grid-area: 1 / 1; }
+.pw-edit-toggle-size { visibility: hidden; }
+.pw-editor-toolbar { margin-bottom: 8px; }

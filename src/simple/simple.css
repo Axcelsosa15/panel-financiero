@@ -2387,3 +2387,55 @@
 .simple .s-cheque-complete { color: #fff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.55); min-height: 44px; margin-top: 12px; }
 .simple .s-cheque-plan-form { scroll-margin-top: max(88px, calc(var(--shell-offset, 72px) + 12px)); }
 .simple .s-cheque-plan-form:focus-visible { outline: 2px solid var(--s-green); outline-offset: 3px; }
+
+/* Correcciones puntuales de interacción. Sin cambiar la apariencia de R6. */
+.simple .s-quick.is-inline :is(button,input,select,a):not(.s-primary) { scroll-margin-bottom: 160px; }
+@media(max-width:760px) {
+  .simple .s-quick.is-inline > .s-primary { bottom: calc(88px + env(safe-area-inset-bottom)); }
+  html:has(.simple .s-sheet-backdrop:not(.is-saliendo)) { overflow:hidden; overscroll-behavior:none; }
+  html:has(.simple .s-sheet-backdrop:not(.is-saliendo)) body { overscroll-behavior:none; }
+}
+@media(max-width:760px) {
+  /* No mostrar una acción flotante deshabilitada sobre otros campos.
+     Al teclear, Guardar vuelve a quedar al alcance sobre el dock. */
+  .simple .s-quick.is-inline > .s-primary:disabled:not([aria-busy="true"]) { position:static; }
+}
+
+/* Text resize: only reflow the shell when the available inline size is small
+   relative to the user's root font size. Keep the default mobile design intact. */
+@media (max-width:760px) {
+  .simple { container-name: simple-shell; container-type:inline-size; }
+}
+@container simple-shell (max-width:15rem) {
+  .simple:not(.s-v3-layout) .s-top-inner,
+  .simple.s-v3-layout.pf-master-design .s-top-inner {
+    display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:4px;
+    padding:5px 4px; min-width:0; max-width:100%;
+  }
+  .simple .s-top-inner > .s-logo { grid-area:1/1; margin:0; }
+  .simple .s-top-inner > .day-clock.is-simple,
+  .simple.s-v3-layout.pf-master-design .s-top-inner > .day-clock.is-simple {
+    grid-area:1/2; min-width:0; width:100%; margin:0; padding:2px 3px;
+    justify-items:center; white-space:normal; text-align:center; overflow-wrap:anywhere;
+  }
+  .simple.s-v3-layout.pf-master-design .s-top-inner > .s-v3-density {
+    grid-area:2/2; justify-self:stretch; min-width:0; white-space:normal;
+  }
+  .simple .s-top-inner > .s-search-btn,
+  .simple.s-v3-layout.pf-master-design .s-top-inner > .s-search-btn { grid-area:1/3; margin:0; min-width:44px; }
+  .simple .s-main { min-width:0; overflow-wrap:anywhere; }
+  .simple .s-flows-bottom,
+  html[data-vidrio] .simple:not(.im-native) .s-flows-bottom {
+    left:0; right:0;
+    grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.05fr) 52px;
+    gap:4px 2px; padding-inline:2px;
+  }
+  .simple .s-flows-bottom a:nth-of-type(1) { grid-area:1/1; }
+  .simple .s-flows-bottom a:nth-of-type(2) { grid-area:1/2/2/4; }
+  .simple .s-flows-bottom a:nth-of-type(3) { grid-area:2/1; }
+  .simple .s-flows-bottom a:nth-of-type(4) { grid-area:2/2; }
+  .simple .s-flows-bottom a:nth-of-type(5) { grid-area:2/3; }
+  .simple .s-flows-bottom .s-bottom-add { grid-area:1/4/3/5; margin:0; }
+  .simple .s-flows-bottom .s-flow-label { white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; text-align:center; }
+  .simple .s-main { padding-bottom:6rem; }
+}

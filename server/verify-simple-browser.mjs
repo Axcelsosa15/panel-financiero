@@ -284,16 +284,20 @@ try {
   await p.goto(`${base}/mes`);
   await p.locator(".side-nav").waitFor();
 
-  // Conexiones: cada pestaña salta a sus pestañas relacionadas sin salir del diseño nuevo.
+  // Las etiquetas redundantes de Conexiones ya no están al pie. El flujo
+  // principal sigue siendo una ruta real hacia Cheque y Pendientes.
   await p.goto(`${base}/plan/pasivos`);
-  const conexiones = p.getByRole("navigation", { name: "Conexiones", exact: true });
-  await conexiones.waitFor();
-  assert.equal(await conexiones.locator("a[href='#/deudas']").count(), 0, "las conexiones no mandan al panel completo");
-  await conexiones.getByRole("link", { name: "Cheque", exact: true }).click();
+  await p.getByRole("heading",{name:"Deudas",exact:true,level:1}).waitFor();
+  assert.equal(await p.locator(".s-conexiones").count(),0);
+  await p.getByRole("navigation",{name:"Flujos",exact:true}).getByRole("link",{name:"Presupuesto",exact:true}).click();
+  await p.getByRole("navigation",{name:"Pestañas de Presupuesto",exact:true}).getByRole("link",{name:"Cheque",exact:true}).click();
   await p.waitForFunction(() => window.location.hash === "#/plan/cheque");
-  await p.getByRole("heading", { name: "Presupuesto", exact: true, level: 1 }).waitFor();
+  await p.getByRole("heading",{name:"Presupuesto",exact:true,level:1}).waitFor();
   await p.goto(`${base}/hoy`);
-  await p.getByRole("navigation", { name: "Conexiones", exact: true }).getByRole("link", { name: "Pendientes" }).click();
+  await p.getByRole("heading",{name:"Hoy",exact:true,level:1}).waitFor();
+  assert.equal(await p.locator(".s-conexiones").count(),0);
+  await p.getByRole("navigation",{name:"Flujos",exact:true}).getByRole("link",{name:"Presupuesto",exact:true}).click();
+  await p.getByRole("navigation",{name:"Pestañas de Presupuesto",exact:true}).getByRole("link",{name:"Pendientes",exact:true}).click();
   await p.waitForFunction(() => window.location.hash === "#/plan/pendientes");
   // Mes es nativo: sin el marco viejo, con su barra de meses y su registro.
   await p.goto(`${base}/plan/mes`);
@@ -394,10 +398,8 @@ try {
     .click();
   await p.waitForFunction(() => window.location.hash === "#/metas/etapas");
   assert.equal(await p.locator(".side-nav").count(), 0, "la pestaña Etapas no expulsa");
-  // Las conexiones de una herramienta tampoco expulsan.
-  const toolLinks = p.getByRole("navigation", { name: "Conexiones", exact: true });
-  await toolLinks.waitFor();
-  assert.equal(await toolLinks.locator("a[href='#/deudas'], a[href='#/cheque'], a[href='#/presupuesto']").count(), 0, "las conexiones de Etapas ya son del modo simple");
+  // Etapas conserva sus enlaces funcionales, sin etiquetas de navegación repetidas al pie.
+  assert.equal(await p.locator(".s-conexiones").count(),0);
   // «Más» lleva a Panorama dentro de Patrimonio, no al panel completo.
   await p.goto(`${base}/mas`);
   await p.getByRole("link", { name: /^Panorama/ }).click();

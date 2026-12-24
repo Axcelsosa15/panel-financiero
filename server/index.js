@@ -26,8 +26,8 @@ import { createUndoHistory } from "./undoHistory.js";
 import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { leerMood, optionalMood } from "./txnMood.js";
-import { normalizeRetos } from "./retosSettings.js";
-import { leerTopes, normalizeTopes, renameTopes } from "./topesSettings.js";
+import { normalizeRetos, leerRetos, renameRetoCategory } from "./retosSettings.js";
+import { leerTopes, normalizeTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount } from "./topesSettings.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -37,13 +37,14 @@ import {
   SECTIONS,
   isEmpty,
   optionalNumber as parseOptionalNumber,
-  optionalAmount as parseOptionalAmount,
+  optionalUserAmount as parseOptionalAmount,
   optionalDate as parseOptionalDate,
   optionalDay as parseOptionalDay,
   optionalMonths as parseOptionalMonths,
   optionalText,
   optionalTime,
   parseNewTxnAccount,
+  parseAccountName,
 } from "./fieldParsers.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -179,6 +180,17 @@ function renameUses(oldName, newName, { section = null } = {}) {
     db.prepare("UPDATE settings SET topes_json = ? WHERE household_id = ?").run(topes ? JSON.stringify(topes) : null, HOUSEHOLD_ID);
   }
   if (section) {
+    const row = db.prepare("SELECT retos_json FROM settings WHERE household_id = ?").get(HOUSEHOLD_ID);
+    if (row?.retos_json) {
+      let saved = null;
+      try { saved = leerRetos(JSON.parse(row.retos_json)); } catch { /* preserve unreadable legacy value */ }
+      if (saved) db.prepare("UPDATE settings SET retos_json=? WHERE household_id=?")
+        .run(JSON.stringify(renameRetoCategory(saved,oldName,newName,section)),HOUSEHOLD_ID);
+    }
+  }
+  db.prepare("UPDATE plan SET category=? WHERE household_id=? AND section=? AND category=?")
+    .run(newName,HOUSEHOLD_ID,section||"deuda",oldName);
+  if (section) {
     db.prepare("UPDATE txn SET name = ? WHERE household_id = ? AND section = ? AND name = ?").run(newName, HOUSEHOLD_ID, section, oldName);
     db.prepare("UPDATE budget_line SET name = ? WHERE household_id = ? AND grp = ? AND name = ?").run(newName, HOUSEHOLD_ID, section, oldName);
     return;
@@ -263,12 +275,13 @@ app.patch("/api/settings", (req, res) => {
   }
   let retosJson = current.retos_json ?? null;
   if ("retos" in body) {
-    const retos = normalizeRetos(body.retos, fail);
+    const retos = normalizeRetos(body.retos, fail, {strict:true});
     retosJson = retos ? JSON.stringify(retos) : null;
   }
   let topesJson = current.topes_json ?? null;
   if ("topes" in body) {
-    const topes = normalizeTopes(body.topes, fail);
+    const topes = normalizeTopes(body.topes, fail, {strict:true});
+    assertTopesAccounts(topes, db.prepare("SELECT id FROM account WHERE household_id=?").all(HOUSEHOLD_ID), fail);
     topesJson = topes ? JSON.stringify(topes) : null;
   }
   let householdName = null;
@@ -545,8 +558,7 @@ function txnAccount(body) {
 }
 
 app.post("/api/accounts", (req, res) => {
-  const name = String(req.body?.name || "").trim();
-  if (!name) fail("Ponle nombre a la cuenta");
+  const name = parseAccountName(req.body?.name, db.prepare("SELECT id, name FROM account WHERE household_id = ?").all(HOUSEHOLD_ID), fail);
   const kind = req.body?.kind || "otro";
   if (!ACCOUNT_KINDS.has(kind)) fail("Tipo de cuenta no válido");
   const opening = optionalAmount(req.body?.openingBalance, { allowNegative: true });
@@ -566,8 +578,7 @@ app.patch("/api/accounts/:id", (req, res) => {
   let kind = account.kind;
   let opening = account.opening_balance;
   if ("name" in body) {
-    name = String(body.name || "").trim();
-    if (!name) fail("Ponle nombre a la cuenta");
+    name = parseAccountName(body.name, db.prepare("SELECT id, name FROM account WHERE household_id = ?").all(HOUSEHOLD_ID), fail, account);
   }
   if ("kind" in body) {
     if (!ACCOUNT_KINDS.has(body.kind)) fail("Tipo de cuenta no válido");
@@ -582,6 +593,10 @@ app.delete("/api/accounts/:id", (req, res) => {
   const id = Number(req.params.id);
   const account = db.prepare("SELECT id FROM account WHERE id = ? AND household_id = ?").get(id, HOUSEHOLD_ID);
   if (!account) fail("No encontré esa cuenta", 404);
+  const topeSettings = db.prepare("SELECT topes_json FROM settings WHERE household_id=?").get(HOUSEHOLD_ID);
+  let mappedTopes = null;
+  try { mappedTopes = leerTopes(JSON.parse(topeSettings?.topes_json || "null")); } catch { /* old malformed value */ }
+  if (topesLinkedToAccount(mappedTopes, id).length) fail("Desvincula la cuenta de las categorías en Presupuesto antes de borrarla");
   const used = db.prepare("SELECT COUNT(*) AS n FROM txn WHERE household_id = ? AND account_id = ?").get(HOUSEHOLD_ID, id).n;
   if (used || db.prepare("SELECT COUNT(*) AS n FROM plan WHERE household_id = ? AND account_id = ?").get(HOUSEHOLD_ID, id).n) fail("Quita o cambia los movimientos y planes de esa cuenta antes de borrarla");
   recordUndo("account");

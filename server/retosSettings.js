@@ -14,7 +14,7 @@
  * igual y uno con basura falla con un mensaje claro en vez de guardarse.
  */
 
-import { optionalNumber } from "./fieldParsers.js";
+import { optionalUserAmount } from "./fieldParsers.js";
 
 export const RETO_TIPOS = ["sin-impulsos", "categoria"];
 export const RETO_DIAS = [3, 7, 14, 21, 30];
@@ -50,17 +50,25 @@ function positiveId(value, used, fail, what) {
   return id;
 }
 
-function money(value, fail, what, { optional = false } = {}) {
-  if (value == null || value === "") {
+function money(value, fail, what, { optional = false, strict = false } = {}) {
+  const missing = value == null || value === "" || (typeof value === "string" && !value.trim());
+  if (missing) {
     if (optional) return null;
     fail(`${what}: falta el monto`);
   }
-  const number = optionalNumber(value, () => {});
-  if (!Number.isFinite(number) || number < 0) fail(`${what}: el monto tiene que ser un número de 0 o más`);
-  return Math.round(number * 100) / 100;
+  const reject = message => fail(`${what}: el monto tiene que ser un número de 0 o más. ${message}`);
+  // A finite numeric legacy value was already normalized, not newly typed.
+  // Preserve old rounding while refusing any overflow before JSON can turn
+  // Infinity into null and invalidate every other challenge.
+  if (!strict && typeof value === "number") {
+    if (!Number.isFinite(value) || value < 0) reject("Número no válido");
+    if (!Number.isSafeInteger(Math.round(value * 100))) reject("Monto demasiado grande");
+    return Math.round(value * 100) / 100;
+  }
+  return optionalUserAmount(value, reject);
 }
 
-function normalizeReto(raw, used, fail) {
+function normalizeReto(raw, used, fail, strict) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail("Un reto no es válido");
   const id = positiveId(raw.id, used, fail, "Un reto");
   if (!RETO_TIPOS.includes(raw.tipo)) fail("Tipo de reto no válido");
@@ -69,17 +77,17 @@ function normalizeReto(raw, used, fail) {
   if (!RETO_DIAS.includes(dias)) fail(`Un reto dura ${RETO_DIAS.join(", ")} días`);
   const out = { id, tipo: raw.tipo, inicio: raw.inicio, dias, dejado: raw.dejado === true };
   if (raw.tipo === "categoria") {
-    const categoria = text(raw.categoria, 80);
+    const categoria = String(raw.categoria ?? "").trim();
     if (!categoria) fail("El reto de categoría necesita la categoría");
     const seccion = SECCIONES.includes(raw.seccion) ? raw.seccion : "variable";
     out.categoria = categoria;
     out.seccion = seccion;
-    out.limite = money(raw.limite, fail, "El reto de categoría");
+    out.limite = money(raw.limite, fail, "El reto de categoría", {strict});
   }
   return out;
 }
 
-function normalizeEspera(raw, used, fail) {
+function normalizeEspera(raw, used, fail, strict) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail("Una compra en espera no es válida");
   const id = positiveId(raw.id, used, fail, "Una compra en espera");
   const nombre = text(raw.nombre, 80);
@@ -92,7 +100,7 @@ function normalizeEspera(raw, used, fail) {
   return {
     id,
     nombre,
-    monto: money(raw.monto, fail, "La compra en espera", { optional: true }),
+    monto: money(raw.monto, fail, "La compra en espera", { optional: true, strict }),
     creado: raw.creado,
     decision,
     decidido,
@@ -104,7 +112,7 @@ function normalizeEspera(raw, used, fail) {
  * @param {(message: string) => never} fail
  * @returns {{ retos: object[], espera: object[] } | null}  null cuando no hay nada
  */
-export function normalizeRetos(raw, fail) {
+export function normalizeRetos(raw, fail, {strict = false} = {}) {
   if (raw == null) return null;
   if (typeof raw !== "object" || Array.isArray(raw)) fail("Los retos no son válidos");
   const retosIn = raw.retos == null ? [] : raw.retos;
@@ -114,8 +122,8 @@ export function normalizeRetos(raw, fail) {
   if (esperaIn.length > MAX_ESPERA) fail(`Caben hasta ${MAX_ESPERA} compras en espera`);
   const retoIds = new Set();
   const esperaIds = new Set();
-  const retos = retosIn.map((row) => normalizeReto(row, retoIds, fail));
-  const espera = esperaIn.map((row) => normalizeEspera(row, esperaIds, fail));
+  const retos = retosIn.map((row) => normalizeReto(row, retoIds, fail, strict));
+  const espera = esperaIn.map((row) => normalizeEspera(row, esperaIds, fail, strict));
   if (!retos.length && !espera.length) return null;
   return { retos, espera };
 }
@@ -132,4 +140,13 @@ export function leerRetos(raw) {
   } catch {
     return null;
   }
+}
+
+
+/** A named category is a reference: rename its matching challenges only,
+ * never challenge types/labels for another section or free-text purchases. */
+export function renameRetoCategory(raw, oldName, newName, section) {
+  if (!raw || !section || oldName === newName) return raw;
+  return {...raw, retos:raw.retos.map(reto=>reto.tipo==="categoria" && reto.seccion===section && reto.categoria===oldName
+    ? {...reto,categoria:newName} : reto)};
 }

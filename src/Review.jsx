@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useDraftGuard } from "./draftGuard.js";
 import { makeAssignmentPreview, grossAmount, verifyAssignmentPreview, verifyAssignmentUndo } from "./reconciliationBatch.js";
 import "./reconciliationBatch.css";
 import { pairKey, exclusionBlocker } from "../server/reconciliationReviews.js";
-import { reconciliationFindings } from "./reconciliation.js";
+import { reconciliationFindings, reconciliationIndex } from "./reconciliation.js";
 import { money, fecha, hora12 } from "./format";
 import { api } from "./api";
 import { monthRange } from "./movimientosStats.js";
@@ -18,7 +18,6 @@ export function Review({state, anchor, save, showClear = false}) {
   const [bulkFeedback, setBulkFeedback] = useState(null);
   const bulkLock = useRef(false);
   const atomic = typeof api.batchAccount === "function";
-  useDraftGuard(Boolean(bulkPreview || pending === "bulk"));
   useEffect(()=>{
     if (anchor !== "sin-cuenta" && bulkPreview && !bulkLock.current) {
       setBulkPreview(null); setBulkSelected(new Set()); setBulkAcknowledged(false); setBulkFeedback(null);
@@ -27,21 +26,52 @@ export function Review({state, anchor, save, showClear = false}) {
   const [dates, setDates] = useState({});
   const [selection,setSelection] = useState(null);
   const [reason,setReason] = useState("");
-  const findings = reconciliationFindings(state);
-  const { duplicatePairs, reviewedPairs, duplicateIds, withoutAccount, withoutDate,planConflictKeys } = findings;
-  const unresolvedIds = new Set(withoutAccount.map(t => t.id));
+  const [pageState,setPageState] = useState({anchor,page:0});
+  const reviewHeading=useRef(null);
+  useDraftGuard(Boolean(bulkPreview || pending === "bulk" || selection || reason || Object.values(dates).some(Boolean)));
+  // A confirmed route change may reuse this component with another anchor.
+  useEffect(()=>{setSelection(null);setReason("");setDates({});},[anchor]);
+  const findings = useMemo(()=>reconciliationIndex(state),[state]);
+  const { duplicateCount, reviewedCount, duplicateIds, withoutAccount, withoutDate,planConflictKeys } = findings;
+  const unresolvedIds = useMemo(()=>new Set(withoutAccount.map(t=>t.id)),[withoutAccount]);
   const exclusions = state.reconciliationExclusions || [];
   const groups = [
-    ["duplicados", "Pares similares", duplicatePairs],
-    ["revisados", "Son distintos", reviewedPairs],
-    ["excluidos", "Exclusiones", exclusions],
-    ["sin-cuenta", "Sin cuenta", withoutAccount.map(t => [t])],
-    ["sin-fecha", "Sin fecha", withoutDate.map(t => [t])]
+    ["duplicados", "Pares similares", duplicateCount],
+    ["revisados", "Son distintos", reviewedCount],
+    ["excluidos", "Exclusiones", exclusions.length],
+    ["sin-cuenta", "Sin cuenta", withoutAccount.length],
+    ["sin-fecha", "Sin fecha", withoutDate.length]
   ];
   const active = groups.find(([id]) => id === anchor);
-  // Lo que falta revisar: coincidencias abiertas, sin cuenta y sin fecha (no las ya decididas).
-  const toReview = duplicatePairs.length + withoutAccount.length + withoutDate.length;
-  if (!active && !groups.some(g => g[2].length)) return showClear && <p className="rev-clear" role="status">Conciliación al día: sin pares repetidos, sin movimientos sin cuenta y sin movimientos sin fecha.</p>;
+  const pageSize=24;
+  const total=active?.[2]||0, lastPage=Math.max(0,Math.ceil(total/pageSize)-1);
+  const page=Math.min(lastPage,pageState.anchor===anchor?pageState.page:0);
+  const offset=page*pageSize;
+  const visible = useMemo(()=>{
+    if(anchor==="duplicados")return findings.page("duplicate",offset,pageSize);
+    if(anchor==="revisados")return findings.page("reviewed",offset,pageSize);
+    if(anchor==="excluidos")return exclusions.slice(offset,offset+pageSize);
+    const rows=anchor==="sin-cuenta"?withoutAccount:anchor==="sin-fecha"?withoutDate:[];
+    return rows.slice(offset,offset+pageSize).map(t=>[t]);
+  },[findings,anchor,offset,exclusions,withoutAccount,withoutDate]);
+  const toReview = duplicateCount + withoutAccount.length + withoutDate.length;
+  if (!active && !groups.some(g => g[2])) return showClear && <p className="rev-clear" role="status">Conciliación al día: sin pares repetidos, sin movimientos sin cuenta y sin movimientos sin fecha.</p>;
+  function changePage(next) {
+    if(next<0||next>lastPage||pending!==null)return;
+    if((selection||reason||Object.values(dates).some(Boolean))&&!confirm("Hay cambios sin guardar. ¿Cambiar de página y descartarlos?"))return;
+    setSelection(null);setReason("");setDates({});setPageState({anchor,page:next});
+    requestAnimationFrame(()=>{reviewHeading.current?.scrollIntoView({block:"start",behavior:"instant"});reviewHeading.current?.focus({preventScroll:true});});
+  }
+  function pagination(where){
+    if(total<=pageSize)return null;
+    return <div className="rev-bulk rev-pagination" role="group" aria-label={"Paginación de conciliación "+where}>
+      <span role="status" className="hint">Mostrando {offset+1}–{Math.min(total,offset+pageSize)} de {total}</span>
+      {lastPage>1&&<button type="button" className="ghost" disabled={page===0||pending!==null} onClick={()=>changePage(0)}>Primera página</button>}
+      <button type="button" className="ghost" disabled={page===0||pending!==null} onClick={()=>changePage(page-1)}>Anterior</button>
+      <button type="button" className="ghost" disabled={page===lastPage||pending!==null} onClick={()=>changePage(page+1)}>Siguiente</button>
+      {lastPage>1&&<button type="button" className="ghost" disabled={page===lastPage||pending!==null} onClick={()=>changePage(lastPage)}>Última página</button>}
+    </div>;
+  }
   const accounts = state.accounts.rows;
   const eligibleBulk = withoutAccount.filter(t => t.accountId == null);
   const selectedRows = bulkPreview?.rows.filter(t=>bulkSelected.has(t.id)) || [];
@@ -51,7 +81,7 @@ export function Review({state, anchor, save, showClear = false}) {
   function openBulkPreview() {
     const account = accounts.find(a => String(a.id) === bulkAccount);
     if (!save || pending !== null || !account || !eligibleBulk.length) return;
-    const preview = makeAssignmentPreview(findings,account);
+    const preview = makeAssignmentPreview(reconciliationFindings(state),account);
     setBulkPreview(preview);
     // Candidate duplicates are never checked by default.
     setBulkSelected(new Set(preview.rows.filter(t=>!t.duplicate).map(t=>t.id)));
@@ -149,6 +179,7 @@ export function Review({state, anchor, save, showClear = false}) {
   async function assign(t, rawId) {
     const account = accounts.find(a => String(a.id) === rawId);
     if (!account || pending !== null) return;
+    if(selection && reason.trim() && !confirm("¿Descartar el motivo sin guardar antes de asignar esta cuenta?")) return;
     const possibleDuplicate = duplicateIds.has(t.id);
     const message = "¿Aplicar el movimiento #" + t.id + " (" +
       money(t.amount, {digits:2}) + ") a " + account.name + " y recalcular el saldo?";
@@ -156,7 +187,7 @@ export function Review({state, anchor, save, showClear = false}) {
       ? "\n\nTiene una coincidencia pendiente. Confirma primero que son movimientos diferentes; asignarlo podría duplicar el efecto en el saldo."
       : ""))) return;
     setPending(t.id);
-    try { await save(() => api.patchTxn(t.id, { accountId: account.id })); }
+    try { await save(() => api.patchTxn(t.id, { accountId: account.id })); if(selection){setSelection(null);setReason("");} }
     catch { /* App displays the error; do not hide the review item. */ }
     finally { setPending(null); }
   }
@@ -166,15 +197,19 @@ export function Review({state, anchor, save, showClear = false}) {
     const message = action === "distinct"
       ? "¿Confirmas que estos dos registros son movimientos distintos? Ambos seguirán incluidos en tus saldos y podrás reabrir la revisión."
       : "¿Volver a revisar esta coincidencia? No se modificará ningún movimiento.";
+    if (selection&&reason.trim()&&!confirm("¿Descartar el motivo sin guardar antes de cambiar la decisión?")) return;
     if (!confirm(message)) return;
     setPending(pairKey(...pair));
-    try { await save(() => api.reviewDuplicate({ action, ids: pair.map(t => t.id), key: pairKey(...pair) })); }
+    try { await save(() => api.reviewDuplicate({ action, ids: pair.map(t => t.id), key: pairKey(...pair) })); if(selection){setSelection(null);setReason("");} }
     catch { /* App displays the error. */ }
     finally { setPending(null); }
   }
 
   function beginExclusion(pair, keepId) {
-    setSelection({key:pairKey(...pair),keepId});
+    const key=pairKey(...pair);
+    if(selection?.key===key&&selection.keepId===keepId)return;
+    if(reason.trim()&&!confirm("¿Descartar el motivo sin guardar y revisar otro registro?"))return;
+    setSelection({key,keepId});
     setReason("");
   }
 
@@ -236,15 +271,15 @@ export function Review({state, anchor, save, showClear = false}) {
   return <section className="pay-box rev-box" id={active?.[0]}>
     <h2>Conciliación · todos los meses <small>{toReview ? toReview+" por revisar" : "al día"}</small></h2>
     <nav className="rev-nav" aria-label="Alertas de conciliación">
-      {groups.map(([id,label,list]) => <a key={id} href={"#/detalle#"+id}
+      {groups.map(([id,label,count]) => <a key={id} href={"#/detalle#"+id}
         aria-current={active?.[0] === id ? "page" : undefined}
-        className={"rev-tab"+(active?.[0]===id?" rev-tab-on":"")+(list.length?"":" rev-tab-empty")}>{label} <b>{list.length}</b></a>)}
+        className={"rev-tab"+(active?.[0]===id?" rev-tab-on":"")+(count?"":" rev-tab-empty")}>{label} <b>{count}</b></a>)}
     </nav>
     {!active && <p className="hint">Toca un filtro para ver y arreglar esos movimientos.</p>}
     {!!withoutAccount.length && <p role="status" className="rev-note">El disponible es provisional hasta que asignes cuenta a {withoutAccount.length === 1 ? "1 movimiento" : withoutAccount.length+" movimientos"} ({money(withoutAccount.reduce((s,t)=>s+(Number(t.amount)||0),0))}).</p>}
-    {!active && !!duplicatePairs.length && <p>Revisa las coincidencias antes de asignar cuentas o corregir registros.</p>}
+    {!active && !!duplicateCount && <p>Revisa las coincidencias antes de asignar cuentas o corregir registros.</p>}
     {active && <>
-      <h3>{active[1]}</h3>
+      <h3 ref={reviewHeading} tabIndex={-1}>{active[1]}</h3>
       {anchor === "duplicados" && <p>Coinciden datos del libro o se confirmó el mismo previsto desde dos dispositivos. Son candidatos, no duplicados confirmados. Compara el comprobante, hora y método; no se elimina nada automáticamente.</p>}
       {anchor === "revisados" && <p>Confirmaste que estos movimientos son distintos. Ambos cuentan en tus saldos; puedes reabrir cualquier coincidencia.</p>}
       {anchor === "excluidos" && <p>Una exclusión conserva ambos registros. Si cambia la evidencia o hay conflicto, el registro vuelve a contar hasta resolverlo.</p>}
@@ -280,15 +315,16 @@ export function Review({state, anchor, save, showClear = false}) {
         </>}
         {bulkFeedback && <p className={bulkFeedback.error?"warn-text":"hint"} role={bulkFeedback.error?"alert":"status"}>{bulkFeedback.text}</p>}
       </section>}
-      {!active[2].length && <p>Sin pendientes en este filtro.</p>}
-      {anchor === "excluidos" ? exclusions.map(event=><div key={event.eventIds[0]} style={{borderBottom:"1px solid currentColor",paddingBlock:12}}>
+      {!total && <p>Sin pendientes en este filtro.</p>}
+      {pagination("superior")}
+      {anchor === "excluidos" ? visible.map(event=><div key={event.eventIds[0]} style={{borderBottom:"1px solid currentColor",paddingBlock:12}}>
         <strong>{event.status === "active" ? "Excluido de los totales" : "En revisión · no se aplica"} · #{event.excludeId}</strong>
         <p>{event.exclude?.name || "Registro no disponible"} · {event.exclude?.date ? fecha(event.exclude.date) : "Sin fecha"} · {event.exclude ? money(event.exclude.amount,{digits:2}) : "Sin importe"} · Conservado #{event.keepId}</p>
         <p>Motivo: {event.reason} · {fecha(event.at.slice(0,10))}</p>
         {event.blocker && <p role="alert">{event.blocker}</p>}
         {event.keep && <a href={"#/mes/"+event.keep.monthId+"#mov-"+event.keep.id}>Ver registro conservado</a>}
         {" "}{save && <button type="button" className="btn" disabled={pending !== null} onClick={()=>restore(event)}>{event.status === "conflict" ? "Cancelar exclusiones en conflicto" : event.status === "active" ? "Restaurar movimiento" : "Cancelar decisión"}</button>}
-      </div>) : active[2].map(pair => <div key={pair.map(t => t.id).join("-")} className="rev-row" style={{display:"block"}}>
+      </div>) : visible.map(pair => <div key={pair.map(t => t.id).join("-")} className="rev-row" style={{display:"block"}}>
         {pair.length === 2 && <p><strong>{planConflictKeys.has(pairKey(...pair))?"Confirmaciones simultáneas del mismo previsto":pair.some(t => unresolvedIds.has(t.id)) ? "Coincidencia con cuenta por resolver" : "Coincidencia en la misma cuenta"}</strong></p>}
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,220px),1fr))",gap:12}}>
           {pair.map(t => <div key={t.id} style={{overflowWrap:"anywhere"}}>
@@ -322,6 +358,7 @@ export function Review({state, anchor, save, showClear = false}) {
           {exclusionPreview(pair)}
         </>}
       </div>)}
+      {pagination("inferior")}
     </>}
   </section>;
 }

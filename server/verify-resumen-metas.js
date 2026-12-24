@@ -234,6 +234,14 @@ assert.deepEqual(tarjetas.map((c) => c.id), ["neto", "efectivo", "capital", "deu
 const porTarjeta = Object.fromEntries(tarjetas.map((c) => [c.id, c]));
 assert.equal(porTarjeta.neto.value, lleno.balance.netWorth, "el neto es el mismo número que Balance");
 assert.equal(porTarjeta.efectivo.value, lleno.balance.liquid);
+assert.equal(porTarjeta.efectivo.label, "Saldo sin tarjetas");
+const incompletoModel = seedToModel(initialData());
+incompletoModel.accounts = [{id:1,name:"Cuenta sin saldo inicial",kind:"banco",openingBalance:null,sortOrder:1}];
+const incompletoEstado = compute(incompletoModel, TODAY);
+const incompletoCuenta = resumenPatrimonio(incompletoEstado).find(c=>c.id==="efectivo");
+assert.equal(incompletoCuenta.warn, true);
+assert.match(incompletoCuenta.note,/Provisional/);
+
 assert.equal(porTarjeta.capital.value, lleno.balance.investments + lleno.balance.savings);
 assert.equal(porTarjeta.deudas.value, Math.max(0, lleno.balance.debts));
 assert.equal(porTarjeta.fondeo.value, lleno.balance.propNet);

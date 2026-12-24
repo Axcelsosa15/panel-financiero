@@ -78,3 +78,49 @@
   .fm-day-count, .fm-friday { font-size: .7rem; }
   .fm-legend { font-size: .75rem; }
 }
+
+/* R6 Detalles VI — stress QA: keep complete financial figures readable on narrow phones.
+   Scoped presentation only; no changes to amounts, labels, routes or actions. */
+@media (max-width: 760px) {
+  .simple :is(.s-budget-simple,.s-proximos,.s-patrimonio-head) { container-type:inline-size; }
+  .simple :is(.s-budget-simple,.s-proximos) .s-stats-main .s-stat:not(.is-main) strong {
+    font-size:clamp(1rem,5.3cqi,1.15rem); font-variant-numeric:tabular-nums;
+  }
+  .simple .s-patrimonio-head .s-stat.is-neto strong {
+    font-size:clamp(1.5rem,8.5cqi,2.2rem); font-variant-numeric:tabular-nums;
+  }
+  .simple .s-patrimonio-head .s-stat:not(.is-neto) strong {
+    font-size:clamp(.95rem,5.1cqi,1.2rem); font-variant-numeric:tabular-nums;
+  }
+  .simple .s-legacy .cuentas-tower [data-panel="metrics"] .ops-cell:not(:first-child) .ops-value,
+  .wrap.powerhouse-preview.powerhouse-pro.patrimonial .cuentas-tower [data-panel="metrics"] .ops-cell:not(:first-child) .ops-value {
+    font-size:clamp(.94rem,4.5cqi,1.2rem); font-variant-numeric:tabular-nums;
+  }
+
+  /* A long creditor name must never consume the column of its amount. */
+  .simple .s-cheque .pay-line,
+  .tower.paycheck .pay-line {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0,max-content);
+    align-items:baseline; gap:8px;
+  }
+  .simple .s-cheque .pay-line > :first-child,
+  .tower.paycheck .pay-line > :first-child { min-width:0; overflow-wrap:anywhere; }
+  .simple .s-cheque .pay-line > :last-child,
+  .tower.paycheck .pay-line > :last-child { min-width:0; text-align:right; white-space:normal; overflow-wrap:anywhere; }
+
+  /* Keep the native disclosure marker; raise verified small controls only. */
+  .simple .s-cheque .s-legacy-inline .pay-box summary,
+  .tower.paycheck .pay-box summary,
+  .simple .s-mes .s-legacy-inline .pay-box summary,
+  .tower.mes-tower .pay-box summary {
+    display:list-item; min-height:44px; box-sizing:border-box;
+  }
+  .simple .s-cheque .s-legacy-inline .pay-box :is(input.edit,select.edit,button),
+  .tower.paycheck .pay-box :is(input.edit,select.edit,button),
+  .tower.paycheck .tower-head > button,
+  .simple .s-mes .s-legacy-inline .pay-box :is(input.edit,select.edit,button),
+  .tower.mes-tower .pay-box :is(input.edit,select.edit,button),
+  .tower.detalle-tower .tw-configure,
+  .simple .s-legacy .detalle-tower .tw-configure,
+  .tower.fm-page button.ghost.fm-small { min-height:44px; }
+}

@@ -214,7 +214,25 @@ function Proximos({ state, save }) {
   ].filter((group) => group.rows.length);
   const next = plans.next;
 
-  const pay = (plan) => setConfirmPlan(plan);
+  const confirmOpener = useRef(null);
+  const pay = (plan, event) => {
+    confirmOpener.current = event.currentTarget;
+    setConfirmPlan(plan);
+  };
+  const closeConfirm = () => {
+    const opener = confirmOpener.current;
+    setConfirmPlan(null);
+    requestAnimationFrame(() => {
+      if (opener?.isConnected) {
+        opener.focus({ preventScroll: true });
+        opener.scrollIntoView({ behavior: "instant", block: "center" });
+      } else {
+        const heading = document.querySelector(".s-proximos #s-next-list");
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView({ behavior: "instant", block: "center" });
+      }
+    });
+  };
   const remove = (plan) => {
     if (window.confirm(`¿Quitar «${plan.name}»${plan.amount ? ` por ${money(plan.amount)}` : ""} de tus previstos?`)) run(save, () => api.deletePlan(plan.id), setBusy);
   };
@@ -229,7 +247,7 @@ function Proximos({ state, save }) {
         <a className="s-link s-link-quiet" href={hrefOf("/hoy/anotar")}>Registrar entrada o salida prevista con cuenta →</a>
         <small className="s-muted">En Anotar, elige «Previsto» para indicar fecha, hora y cuenta.</small>
       </div>
-      {confirmPlan ? <ConfirmPlan key={confirmPlan.id} plan={confirmPlan} state={state} save={save} onClose={() => setConfirmPlan(null)} /> : null}
+      {confirmPlan ? <ConfirmPlan key={confirmPlan.id} plan={confirmPlan} state={state} save={save} onClose={closeConfirm} /> : null}
       {adding ? (
         <section className="s-card" aria-label="Nuevo gasto planeado">
           <PlanForm state={state} save={save} onDone={() => setAdding(false)} />
@@ -263,7 +281,7 @@ function Proximos({ state, save }) {
           <span className="s-date-chip">{plan.dueDate ? shortDate(plan.dueDate) : "Sin fecha"}</span>
           <span className="s-list-main"><strong>{plan.name}</strong><small>{hora12(plan.dueTime) || "Sin hora"} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.overdue ? " · Atrasado" : ""}</small></span>
           <strong className="s-amount-in">+{money(plan.amount)}</strong>
-          <span className="s-row-actions"><button type="button" className="s-ghost s-small" onClick={() => setEditId(editId === plan.id ? null : plan.id)}>Editar</button><button type="button" className="s-ghost s-small" disabled={busy} onClick={() => pay(plan)}>Recibido</button><button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button></span>
+          <span className="s-row-actions"><button type="button" className="s-ghost s-small" onClick={() => setEditId(editId === plan.id ? null : plan.id)}>Editar</button><button type="button" className="s-ghost s-small" disabled={busy} onClick={(event) => pay(plan, event)}>Recibido</button><button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button></span>
           {editId === plan.id ? <PlanEdit key={plan.id} plan={plan} state={state} save={save} onClose={() => setEditId(null)} /> : null}
         </li>)}</ul> : (
           <>
@@ -283,7 +301,7 @@ function Proximos({ state, save }) {
 
       <section className="s-card" aria-labelledby="s-next-list">
         <header className="s-card-head">
-          <h2 id="s-next-list">Próximos gastos</h2>
+          <h2 id="s-next-list" tabIndex={-1}>Próximos gastos</h2>
           {plans.undated.length ? (
             <a className="s-link" href={hrefOf("/metas/ideas")}>Sin fecha · {plans.undated.length} {plans.undated.length === 1 ? "idea guardada" : "ideas guardadas"} →</a>
           ) : null}
@@ -306,7 +324,7 @@ function Proximos({ state, save }) {
                     <span className={`s-pill ${status.tone}`}>{status.label}</span>
                     <span className="s-row-actions">
                       <button type="button" className="s-ghost s-small" aria-expanded={editId === plan.id} onClick={() => setEditId(editId === plan.id ? null : plan.id)}>{editId === plan.id ? "Cerrar" : "Editar"}</button>
-                      <button type="button" className="s-ghost s-small" disabled={busy} onClick={() => pay(plan)} title="Confirma fecha, monto y cuenta reales">Pagado</button>
+                      <button type="button" className="s-ghost s-small" disabled={busy} onClick={(event) => pay(plan, event)} title="Confirma fecha, monto y cuenta reales">Pagado</button>
                       <button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button>
                     </span>
                     {editId === plan.id ? <PlanEdit plan={plan} state={state} save={save} onClose={() => setEditId(null)} /> : null}
@@ -495,10 +513,16 @@ function ConfirmPlan({ plan, state, save, onClose }) {
   const busyRef=useRef(false);
   useDraftGuard(true);
   const ref = useRef(null);
-  // El botón «Pagado» puede estar muy abajo en la lista: trae el formulario a la vista.
-  useEffect(() => { ref.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); }, []);
+  // Mueve el foco al formulario recién insertado, sin abrir el teclado virtual.
+  useEffect(() => {
+    const heading = ref.current?.querySelector("h2");
+    if (!heading) return;
+    heading.focus({ preventScroll: true });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    heading.scrollIntoView({ behavior: reduced ? "instant" : "smooth", block: "center" });
+  }, []);
   return <section className="s-card" aria-label="Confirmar movimiento previsto" ref={ref}>
-    <h2>{plan.section === "ingreso" ? "Confirmar ingreso" : "Confirmar pago"} · {plan.name}</h2>
+    <h2 tabIndex={-1}>{plan.section === "ingreso" ? "Confirmar ingreso" : "Confirmar pago"} · {plan.name}</h2>
     <form className="s-plan-form" onSubmit={async (e) => {
       e.preventDefault();
       if (busyRef.current) return;

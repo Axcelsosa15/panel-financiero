@@ -26,7 +26,7 @@ try{
   const warn=p.locator(".pat-data-warning");assert.match(await warn.innerText(),/cuentas sin saldo inicial/);assert.match(await warn.innerText(),/tarjetas por conciliar/);assert.match(await warn.innerText(),/inversiones sin valoración/);
   const one=p.locator(".pat-one-month");assert.match(await one.innerText(),/Ingresos · Nov 2025\s+\$950/);assert.match(await one.innerText(),/Flujo neto · Nov 2025\s+\$327.41/);
   await p.getByRole("group",{name:"Meses registrados a mostrar"}).getByRole("button",{name:"12 meses"}).click();assert.match(await one.innerText(),/\$327.41/);
-  await p.locator(".pat-overview").getByRole("link",{name:"Banco QA"}).click();await p.waitForURL("**/#/cuentas#cuenta-1");assert.equal(await p.locator("#cuenta-1").count(),1);
+  await p.locator(".pat-overview").getByRole("link",{name:"Banco QA"}).click();await p.waitForURL("**/#/cuentas#cuenta-1");await p.locator("#cuenta-1").waitFor();assert.equal(await p.locator("#cuenta-1").count(),1);
   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
   // Multiple real chart months: labels must remain legible in compact SVG,
   // and exact figures are available in the disclosure without a new route.

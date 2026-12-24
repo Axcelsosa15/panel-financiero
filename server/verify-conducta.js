@@ -220,7 +220,8 @@ ok("anotar, decidir, cambiar de idea; lo no comprado suma lo ahorrado");
 
 let nuevos = crearReto({ today: TODAY }, { tipo: "sin-impulsos", dias: 7 });
 assert.deepEqual(nuevos.retos, [{ id: 1, tipo: "sin-impulsos", inicio: TODAY, dias: 7, dejado: false }]);
-nuevos = crearReto({ today: TODAY, settings: { retos: nuevos } }, { tipo: "categoria", dias: "14", categoria: "Delivery", limite: "50.555" });
+assert.throws(() => crearReto({ today: TODAY, settings: { retos: nuevos } }, { tipo: "categoria", dias: "14", categoria: "Delivery", limite: "50.555" }), /no queda claro/);
+nuevos = crearReto({ today: TODAY, settings: { retos: nuevos } }, { tipo: "categoria", dias: "14", categoria: "Delivery", limite: "50.56" });
 assert.deepEqual(nuevos.retos[1], { id: 2, tipo: "categoria", inicio: TODAY, dias: 14, dejado: false, categoria: "Delivery", seccion: "variable", limite: 50.56 });
 nuevos = dejarReto({ settings: { retos: nuevos } }, 1);
 assert.equal(nuevos.retos[0].dejado, true);

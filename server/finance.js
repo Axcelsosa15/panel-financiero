@@ -234,6 +234,13 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
   const byId = opts.accountsById;
   const applied = new Set();
   const skippedNoAccount = [];
+  // Keep source order for stable ties; skip unrelated bills before testing
+  // dates/amounts. Same-name matching retains the original exclusive semantics.
+  const billsByName = new Map();
+  for (const bill of bills) {
+    if (!billsByName.has(bill.name)) billsByName.set(bill.name, []);
+    billsByName.get(bill.name).push(bill);
+  }
   const candidates = (txns || [])
     .filter((t) => {
       if (!t || t.id == null || !t.name || !t.date || isBlank(t.amount) || isTransfer(t)) return false;
@@ -246,8 +253,7 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
   for (const t of candidates) {
     if (applied.has(t.id)) continue;
     const amount = num(t.amount);
-    const eligible = bills.filter((bill) => {
-      if (bill.name !== t.name) return false;
+    const eligible = (billsByName.get(t.name) || []).filter((bill) => {
       if (typeof opts.acceptPayment === "function" && !opts.acceptPayment(t, bill)) return false;
       if (bill.week != null && t.week != null && Number(t.week) !== Number(bill.week)) return false;
       if (String(t.date).slice(0, 7) !== String(bill.date).slice(0, 7)) return false;
@@ -842,8 +848,15 @@ export function compute(model, todayInput) {
   const planConfirmationConflicts=Object.values(normalizePlanConfirmationConflicts(model.settings.planConfirmationConflicts))
     .filter(e=>e.ids.every(id=>liveById.has(id)))
     .map(e=>{const key=pairKey(...e.ids.map(id=>liveById.get(id)));return {...e,pending:!distinctConfirmations.has(key)||reconciliation.conflictKeys.has(key)};});
-  const txnsByMonth=new Map();
-  for(const txn of txns){if(!txnsByMonth.has(txn.monthId))txnsByMonth.set(txn.monthId,[]);txnsByMonth.get(txn.monthId).push(txn);}
+  const txnsByMonth=new Map(),txnsByName=new Map();
+  for(const txn of txns){
+    if(!txnsByMonth.has(txn.monthId))txnsByMonth.set(txn.monthId,[]);
+    txnsByMonth.get(txn.monthId).push(txn);
+    const name=txn.name||"";
+    if(!txnsByName.has(name))txnsByName.set(name,[]);
+    txnsByName.get(name).push(txn);
+  }
+  const named = name => txnsByName.get(name) || [];
   const totalsByMonth=new Map(months.map(month=>[month.id,monthTotals(txnsByMonth.get(month.id)||[],month.id)]));
   const planTotals = plan.map(month=>({month,...totalsByMonth.get(month.id)}));
   const historyTotals = history.map(month=>({month,...totalsByMonth.get(month.id)}));
@@ -856,7 +869,7 @@ export function compute(model, todayInput) {
   const snowballRank = ranks(model.debts, (debt) => (isBlank(debt.currentBalance) ? null : Number(debt.currentBalance)), false);
 
   const debtRows = model.debts.map((debt, index) => {
-    const paidAllTxns = debt.name ? sumNamed(txns, debt.name, undefined, undefined, debtPaidOpts) : 0;
+    const paidAllTxns = debt.name ? sumNamed(named(debt.name), debt.name, undefined, undefined, debtPaidOpts) : 0;
     const paidManual = debt.name
       ? sumCents(model.manualPayments.filter((payment) => (payment.debtName || "") === debt.name), (payment) => payment.amount)
       : 0;
@@ -864,11 +877,11 @@ export function compute(model, todayInput) {
     const paidViaMes = debt.name ? paidAllTxns : 0;
     const paidViaManual = debt.name ? paidManual : 0;
     const doubleCountRisk = Boolean(debt.name) && paidViaMes > 0 && paidViaManual > 0;
-    const paymentThisMonth = debt.name && active ? sumNamed(txns, debt.name, active.id, undefined, debtPaidOpts) : debt.name ? 0 : null;
+    const paymentThisMonth = debt.name && active ? sumNamed(named(debt.name), debt.name, active.id, undefined, debtPaidOpts) : debt.name ? 0 : null;
     const due = debt.name ? nextDue(today, debt.dueDay) : null;
     const dueMonth = due ? months.find((month) => month.year === due.getFullYear() && month.month === due.getMonth() + 1) : null;
     // Placeholder — exclusive same-name allocation runs below.
-    const paidInDueMonth = debt.name && due ? (dueMonth ? sumNamed(txns, debt.name, dueMonth.id, undefined, debtPaidOpts) : 0) : null;
+    const paidInDueMonth = debt.name && due ? (dueMonth ? sumNamed(named(debt.name), debt.name, dueMonth.id, undefined, debtPaidOpts) : 0) : null;
     const status = debt.name ? paymentStatus(debt.currentBalance, debt.minPayment, paidInDueMonth, Boolean(due)) : "";
     const monthlyInterest = isBlank(debt.currentBalance) ? null : Number(debt.currentBalance) * num(debt.apr) / 12;
     const monthsToPayoff = monthsIfConstantPayment(debt.currentBalance, debt.apr, paymentThisMonth);
@@ -881,7 +894,7 @@ export function compute(model, todayInput) {
     const cycleMonth = cycle
       ? months.find((month) => month.year === cycle.getFullYear() && month.month === cycle.getMonth() + 1)
       : null;
-    const paidInCycle = debt.name && cycle ? (cycleMonth ? sumNamed(txns, debt.name, cycleMonth.id, undefined, debtPaidOpts) : 0) : 0;
+    const paidInCycle = debt.name && cycle ? (cycleMonth ? sumNamed(named(debt.name), debt.name, cycleMonth.id, undefined, debtPaidOpts) : 0) : 0;
     const overdueInfo = debt.name
       ? debtOverdue({
           today,
@@ -969,7 +982,7 @@ export function compute(model, todayInput) {
   const activeId = active?.id;
   function spentOf(name, week = undefined) {
     if (!name || !activeId) return 0;
-    return sumNamed(txns, name, activeId, week);
+    return sumNamed(named(name), name, activeId, week);
   }
   const expenseBudgetGroups = ["fijo", "variable", "ahorro", "deuda"];
   const budgetGroups = ["ingreso", ...expenseBudgetGroups];

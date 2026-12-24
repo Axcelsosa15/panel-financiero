@@ -142,6 +142,30 @@ function writeMeta(meta) {
   }
 }
 
+// The model and metadata are shared by browser tabs. A per-module counter
+// alone cannot notice a write performed by a second tab while a fetch awaits.
+function syncSnapshot() {
+  return { model: localStorage.getItem(STORAGE_KEY), meta: localStorage.getItem(META_KEY) };
+}
+function sameSnapshot(a, b) {
+  return a.model === b.model && a.meta === b.meta;
+}
+function needsSync(meta, model = clientApi.exportModel()) {
+  // A full (or even compact) dirty-metadata write can fail after the actual
+  // transaction was saved. Trust the data/base comparison, not a clean bit.
+  return Boolean(meta.dirty) || !meta.base || !sameValue(model, meta.base);
+}
+function commitLocalBase(owner, rev, model, snapshot, previousMeta) {
+  if (userId !== owner) return "cancelled";
+  const currentMeta = readMeta();
+  // Another tab may have advanced the base while this RPC was in flight.
+  // Never overwrite its newer metadata; compare again on the next iteration.
+  if (currentMeta.userId !== previousMeta.userId || currentMeta.baseRev !== previousMeta.baseRev) return "retry";
+  const dirty = localStorage.getItem(STORAGE_KEY) !== snapshot.model || !sameValue(clientApi.exportModel(), model);
+  writeMeta({ userId: owner, baseRev: rev, base: model, dirty });
+  return dirty ? "retry" : "ok";
+}
+
 function deviceLabel() {
   try {
     return window.matchMedia("(max-width: 760px)").matches ? "móvil" : "computadora";
@@ -179,8 +203,10 @@ function retryStart() {
 }
 
 function applyModel(model, options) {
-  clientApi.applySyncedModel(model, options);
+  const outcome = clientApi.applySyncedModel(model, options);
+  if (outcome?.applied === false) return false;
   window.dispatchEvent(new CustomEvent(SYNC_EVENT));
+  return true;
 }
 
 /* ---------- sesión ---------- */
@@ -261,7 +287,7 @@ export async function signOut() {
     clearTimeout(pushTimer);
     pushTimer = null;
     await waitIdle();
-    if (readMeta().dirty) {
+    if (needsSync(readMeta())) {
       await syncNow();
       await waitIdle();
     }
@@ -339,9 +365,8 @@ function readStash(owner) {
 function putAwayLocal(owner) {
   const meta = readMeta();
   const who = meta.userId || owner;
-  const pending = Boolean(meta.dirty) || meta.baseRev == null;
   const { model, backup } = clientApi.takeOutForSignOut();
-  const keepModel = pending && model && !isBlankModel(model);
+  const keepModel = model && (meta.baseRev == null || needsSync(meta, model)) && !isBlankModel(model);
   if (who && (keepModel || backup)) {
     const stash = {
       model: keepModel ? model : null,
@@ -443,64 +468,73 @@ function askWhich(local, row) {
 
 async function runOnce(supabase, owner) {
   if (userId !== owner) return "cancelled";
+  const initial = syncSnapshot();
+  const local = clientApi.exportModel();
+  let snapshot = syncSnapshot();
+  if (!sameSnapshot(initial, snapshot)) return "retry";
   const meta = readMeta();
   const writesAtStart = writes;
-  const local = clientApi.exportModel();
   const sameUser = meta.userId === owner;
+  const current = () => writes === writesAtStart && sameSnapshot(snapshot, syncSnapshot());
+  const finish = (rev, model) => commitLocalBase(owner, rev, model, snapshot, meta);
 
-  // Lo normal cada minuto: la nube sigue en la versión que ya se tiene.
+  // Cheap polling is still possible when the complete baseline proves that
+  // the stored household has not changed. An absent base is not proof of clean.
   if (sameUser && meta.baseRev != null) {
     const rev = await fetchRev(supabase, owner);
     if (userId !== owner) return "cancelled";
-    if (writes !== writesAtStart) return "retry";
-    if (rev === meta.baseRev) {
-      if (!meta.dirty) return "ok";
+    if (!current()) return "retry";
+    if (rev === meta.baseRev && meta.base) {
+      if (!needsSync(meta, local)) return "ok";
       if (!(await pushModel(supabase, owner, local, rev))) return "retry";
-      if (userId !== owner) return "cancelled";
-      writeMeta({ userId: owner, baseRev: rev + 1, base: local, dirty: writes !== writesAtStart });
-      return "ok";
+      return finish(rev + 1, local);
     }
   }
 
   const row = await fetchRow(supabase, owner);
   if (userId !== owner) return "cancelled";
-  if (writes !== writesAtStart) return "retry";
+  if (!current()) return "retry";
 
   if (!row) {
     if (!(await pushModel(supabase, owner, local, 0))) return "retry";
-    if (userId !== owner) return "cancelled";
-    writeMeta({ userId: owner, baseRev: 1, base: local, dirty: writes !== writesAtStart });
-    return "ok";
+    return finish(1, local);
   }
 
   if (!sameUser || meta.baseRev == null) {
-    if (sameValue(local, row.model) || isBlankModel(local)) {
-      if (!sameValue(local, row.model)) applyModel(row.model);
-      writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
-      return "ok";
+    if (!sameValue(local, row.model) && !isBlankModel(local)) return askWhich(local, row);
+    if (!sameValue(local, row.model)) {
+      if (!current()) return "retry";
+      if (!applyModel(row.model, { expectedRaw: snapshot.model })) return "retry";
+      snapshot = syncSnapshot();
     }
-    return askWhich(local, row);
+    return finish(row.rev, row.model);
+  }
+  if (sameValue(local, row.model)) return finish(row.rev, row.model);
+
+  // Same remote revision implies the local difference is a user write even
+  // if saving its dirty marker previously failed. Do not silently skip it.
+  if (row.rev === meta.baseRev) {
+    if (!(await pushModel(supabase, owner, local, row.rev))) return "retry";
+    return finish(row.rev + 1, local);
   }
 
+  const base = meta.base || await recoverBase(supabase, owner, meta.baseRev);
+  if (userId !== owner) return "cancelled";
+  if (!current()) return "retry";
+  if (!base) return askWhich(local, row);
   let next = row.model;
-  if (meta.dirty && !sameValue(local, row.model)) {
-    const base = meta.base || await recoverBase(supabase, owner, meta.baseRev);
-    if (userId !== owner) return "cancelled";
-    if (writes !== writesAtStart) return "retry";
-    if (!base) return askWhich(local, row);
+  if (!sameValue(local, base)) {
     const choques = [];
     next = guardarChoques(mergeModels(base, local, row.model, choques), choques);
   }
-  if (!sameValue(next, local)) applyModel(next, { conservarDeshacer: true });
-  if (sameValue(next, row.model)) {
-    writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
-    return "ok";
+  if (!sameValue(next, local)) {
+    // Last synchronous check before overwriting the browser's shared model.
+    if (!current()) return "retry";
+    if (!applyModel(next, { conservarDeshacer: true, expectedRaw: snapshot.model })) return "retry";
+    snapshot = syncSnapshot();
   }
-  if (await pushModel(supabase, owner, next, row.rev)) {
-    if (userId !== owner) return "cancelled";
-    writeMeta({ userId: owner, baseRev: row.rev + 1, base: next, dirty: writes !== writesAtStart });
-    return "ok";
-  }
+  if (sameValue(next, row.model)) return finish(row.rev, row.model);
+  if (await pushModel(supabase, owner, next, row.rev)) return finish(row.rev + 1, next);
   return "retry";
 }
 
@@ -559,10 +593,12 @@ export async function resolveFirstLink(choice) {
   const supabase = await getClient();
   if (!supabase || !owner || userId !== owner || !shown) return;
   const writesAtStart = writes;
+  const localAtStart = syncSnapshot();
+  const metaAtStart = readMeta();
   const row = await fetchRow(supabase, owner);
   if (userId !== owner) return;
   if (!row) return syncNow();
-  if (row.rev !== shown.rev || writes !== writesAtStart) {
+  if (row.rev !== shown.rev || writes !== writesAtStart || !sameSnapshot(localAtStart, syncSnapshot())) {
     setStatus({
       state: "choose", message: "Los datos cambiaron. Revisa de nuevo antes de elegir.",
       choice: { rev: row.rev, device: row.device || "otro aparato",
@@ -581,8 +617,14 @@ export async function resolveFirstLink(choice) {
       return;
     }
     // Lo anotado mientras se escribía el respaldo no está en él.
-    if (writes !== writesAtStart) return resolveFirstLink(choice);
-    applyModel(row.model);
+    if (writes !== writesAtStart || !sameSnapshot(localAtStart, syncSnapshot())) {
+      setStatus({state:"choose",message:"Los datos cambiaron mientras se guardaba el respaldo. Revisa de nuevo antes de elegir.",choice:{rev:row.rev,device:row.device || "otro aparato",local:modelCounts(clientApi.exportModel()),cloud:modelCounts(row.model)}});
+      return;
+    }
+    if (!applyModel(row.model, { expectedRaw: localAtStart.model })) {
+      setStatus({state:"choose",message:"Los datos cambiaron. Revisa de nuevo antes de elegir.",choice:{rev:row.rev,device:row.device || "otro aparato",local:modelCounts(clientApi.exportModel()),cloud:modelCounts(row.model)}});
+      return;
+    }
     writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
   } else {
     const local = clientApi.exportModel();
@@ -592,7 +634,8 @@ export async function resolveFirstLink(choice) {
       return;
     }
     if (userId !== owner) return;
-    writeMeta({ userId: owner, baseRev: row.rev + 1, base: local, dirty: writes !== writesAtStart });
+    const result = commitLocalBase(owner, row.rev + 1, local, localAtStart, metaAtStart);
+    if (result !== "ok") {await syncNow();return;}
   }
   setStatus({ state: "ok", choice: null, lastSync: new Date().toISOString(), message: "" });
 }
@@ -616,8 +659,13 @@ function flushPending() {
 function onLocalWrite() {
   writes += 1;
   const meta = readMeta();
-  if (!meta.dirty) writeMeta({ ...meta, dirty: true });
-  if (userId) schedulePush();
+  try {
+    if (!meta.dirty) writeMeta({ ...meta, dirty: true });
+  } catch {
+    if (userId) setStatus({ state: "error", message: "El movimiento está guardado en este aparato, pero falta espacio para marcarlo como pendiente de sincronizar. Volveré a verificar los datos con la nube." });
+  } finally {
+    if (userId) schedulePush();
+  }
 }
 
 function wire() {
@@ -743,14 +791,15 @@ export async function restoreCloudVersion(sourceRev) {
   clearTimeout(pushTimer);
   pushTimer = null;
   await waitIdle();
-  if (readMeta().dirty && owner) {
+  if (owner && needsSync(readMeta())) {
     await syncNow();
     await waitIdle();
   }
-  const blocked = restoreBlocker({ signedIn: Boolean(supabase && owner), dirty: Boolean(readMeta().dirty), syncState: running ? "syncing" : status.state });
+  const blocked = restoreBlocker({ signedIn: Boolean(supabase && owner), dirty: !!owner && needsSync(readMeta()), syncState: running ? "syncing" : status.state });
   if (blocked) throw new Error(blocked);
   running = true;
   const writesAtStart = writes;
+  const localAtStart = syncSnapshot();
   let anotado = false;
   setStatus({ state: "syncing", message: "" });
   try {
@@ -762,9 +811,9 @@ export async function restoreCloudVersion(sourceRev) {
     const fresh = await fetchRow(supabase, owner);
     if (userId !== owner || !fresh) return null;
     // `dirty` además de `writes`: lo pudo anotar otra pestaña.
-    anotado = writes !== writesAtStart || Boolean(readMeta().dirty);
+    anotado = writes !== writesAtStart || !sameSnapshot(localAtStart, syncSnapshot()) || needsSync(readMeta());
     if (anotado) return fresh.rev;
-    applyModel(fresh.model);
+    if (!applyModel(fresh.model, { expectedRaw: localAtStart.model })) { anotado = true;return fresh.rev; }
     writeMeta({ userId: owner, baseRev: fresh.rev, base: fresh.model, dirty: false });
     setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "" });
     return fresh.rev;

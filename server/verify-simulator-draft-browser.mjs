@@ -71,7 +71,7 @@ try {
     assert.equal(await extra.inputValue(),"150.25");assert.equal(await strategy.inputValue(),"Bola de nieve");
     await extra.fill("");await extra.press("Tab");await savedPlan(150.25,"Bola de nieve");
     await cancel.click();assert.equal(await extra.inputValue(),"150.25");
-    await extra.fill("200");await p.goto(root+"#/hoy");
+    await extra.fill("200");p.once("dialog",dialog=>dialog.accept());await p.goto(root+"#/hoy");
     // Hash navigation resolves before React necessarily unmounts the prior view.
     await p.getByRole("heading",{name:"Hoy",exact:true,level:1}).waitFor();
     await sim.waitFor({state:"detached"});await go(route);

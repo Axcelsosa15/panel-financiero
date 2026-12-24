@@ -2,7 +2,7 @@
  * are independent sources. A possible overlap is marked, not merged/assigned. */
 import { roundHalfAway } from "../server/finance.js";
 import { isTransfer } from "../server/reconciliationReviews.js";
-import { reconciliationFindings } from "./reconciliation.js";
+import { reconciliationIndex } from "./reconciliation.js";
 import { validDate, shiftDay } from "./financialMap.js";
 
 const OUT = new Set(["fijo","variable","ahorro","deuda"]);
@@ -52,7 +52,7 @@ export function accountActivityDetails(state={}, {accountId=null,period="recent"
   // window. Restrict pairwise matching to the 7/14-day period; retain explicit
   // pending confirmation conflicts even when the counterpart is outside it.
   const datedLedger=ledger.map(m=>({...m,transactions:m.transactions.filter(t=>t&&inPeriod(t.date))}));
-  const findings=reconciliationFindings({...state,ledger:datedLedger,accounts:{...state.accounts,rows:[...accounts.values()]}});
+  const findings=reconciliationIndex({...state,ledger:datedLedger,accounts:{...state.accounts,rows:[...accounts.values()]}});
   const candidateIds=new Set([...findings.duplicateIds,...(state.planConfirmationConflicts||[]).filter(e=>e.pending).flatMap(e=>e.ids||[])]);
   const bookRows=recorded.filter(t=>inPeriod(t.date)).map(t=>({
     id:"txn:"+t.monthId+":"+t.id,source:"ledger",entityId:t.id,name:t.name||t.notes||"Movimiento sin concepto",

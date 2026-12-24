@@ -12,7 +12,7 @@
  * uno con basura falla con un mensaje claro en vez de guardarse.
  */
 
-import { optionalNumber } from "./fieldParsers.js";
+import { optionalUserAmount } from "./fieldParsers.js";
 
 export const MAX_TOPES = 100;
 export const TOPE_MAX = 100000000;
@@ -23,12 +23,17 @@ const SECCIONES = ["fijo", "variable"];
 // máximo que la categoría no tiene haría que el tope ya no coincida con sus
 // movimientos, o que renombrar la categoría deje un tope inválido.
 
-function amount(value, fail, what) {
-  if (value == null || value === "") return null;
-  const number = optionalNumber(value, () => {});
-  if (!Number.isFinite(number) || number < 0) fail(`${what}: el tope tiene que ser un número de 0 o más`);
-  if (number > TOPE_MAX) fail(`${what}: el tope no puede pasar de $100,000,000`);
-  return Math.round(number * 100) / 100;
+function amount(value, fail, what, strict) {
+  if (value == null || value === "" || (typeof value === "string" && !value.trim())) return null;
+  const reject = message => fail(`${what}: el tope tiene que ser un número de 0 o más. ${message}`);
+  // Historical numeric backups were rounded by this parser. Keep that read
+  // compatibility, but never reinterpret an ambiguous user-entered string.
+  if (!strict && typeof value === "number") {
+    if (!Number.isFinite(value) || value < 0) reject("Número no válido");
+    if (value > TOPE_MAX) reject("Máximo $100,000,000");
+    return Math.round(value * 100) / 100;
+  }
+  return optionalUserAmount(value, reject);
 }
 
 /**
@@ -36,7 +41,7 @@ function amount(value, fail, what) {
  * @param {(message: string) => never} fail
  * @returns {object[] | null}  null cuando no hay ningún tope
  */
-export function normalizeTopes(raw, fail) {
+export function normalizeTopes(raw, fail, {strict = false} = {}) {
   if (raw == null) return null;
   if (!Array.isArray(raw)) fail("Los topes no son válidos");
   if (raw.length > MAX_TOPES) fail(`Caben hasta ${MAX_TOPES} topes`);
@@ -50,11 +55,12 @@ export function normalizeTopes(raw, fail) {
     const id = `${seccion}:${categoria.toLocaleLowerCase("es")}`;
     if (seen.has(id)) fail(`${categoria} tiene dos topes`);
     seen.add(id);
-    const dia = amount(row.dia, fail, `Tope de día de ${categoria}`);
-    const semana = amount(row.semana, fail, `Tope de semana de ${categoria}`);
+    const dia = amount(row.dia, fail, `Tope de día de ${categoria}`, strict);
+    const semana = amount(row.semana, fail, `Tope de semana de ${categoria}`, strict);
     // Cuenta de donde sale el dinero de esta categoría (id de accounts).
     let cuentaId = null;
     if (row.cuentaId != null && row.cuentaId !== "") {
+      if (typeof row.cuentaId !== "number" && typeof row.cuentaId !== "string") fail(`Cuenta de ${categoria}: no es válida`);
       cuentaId = Number(row.cuentaId);
       if (!Number.isInteger(cuentaId) || cuentaId <= 0) fail(`Cuenta de ${categoria}: no es válida`);
     }
@@ -110,4 +116,22 @@ export function renameTopes(topes, oldName, newName, section = null) {
     }
   }
   return out.length ? out : null;
+}
+
+
+/** Keep account-category links valid on new writes, without losing the limits
+ * themselves when reading a historical orphaned assignment. */
+export function assertTopesAccounts(topes, accounts, fail) {
+  const ids = new Set((accounts || []).map(a => Number(a.id)));
+  for (const row of topes || []) if (row.cuentaId != null && !ids.has(row.cuentaId))
+    fail(`Cuenta vinculada de ${row.categoria}: no es válida`);
+}
+export function pruneTopesAccounts(topes, accounts) {
+  const ids = new Set((accounts || []).map(a => Number(a.id)));
+  const rows = (topes || []).map(row=>row.cuentaId != null && !ids.has(row.cuentaId)?{...row,cuentaId:null}:row)
+    .filter(row=>row.dia != null||row.semana != null||row.cuentaId != null);
+  return rows.length?rows:null;
+}
+export function topesLinkedToAccount(topes, id) {
+  return (topes || []).filter(row=>row.cuentaId != null && Number(row.cuentaId)===Number(id));
 }

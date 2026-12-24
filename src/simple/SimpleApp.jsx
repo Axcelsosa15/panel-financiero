@@ -19,7 +19,7 @@ import Patrones from "./Patrones";
 import Retos from "./Retos";
 import PresupuestoCompleto from "./PresupuestoCompleto";
 import Rutina from "./Rutina";
-import { classicHref, simpleConexiones } from "./links.js";
+import { classicHref } from "./links.js";
 import { frameHref } from "./frameLinks.js";
 import { useFrameLinks } from "./useFrameLinks.js";
 import { useSalida } from "./useSalida.js";
@@ -131,8 +131,13 @@ export default function SimpleApp({
 
   // Con 7 pestañas no caben todas en el teléfono: la activa siempre a la vista.
   useEffect(() => {
-    const active = tabsRef.current?.querySelector('[aria-current="page"]');
-    active?.scrollIntoView?.({ block: "nearest", inline: "center" });
+    const tabs = tabsRef.current;
+    const active = tabs?.querySelector('[aria-current="page"]');
+    if (!active || tabs.scrollWidth <= tabs.clientWidth) return;
+    const bar = tabs.getBoundingClientRect(), item = active.getBoundingClientRect();
+    if (item.left < bar.left || item.right > bar.right) {
+      tabs.scrollTo({ left: tabs.scrollLeft + item.left - bar.left - (bar.width - item.width) / 2, behavior: "instant" });
+    }
   }, [route]);
 
   useFrameLinks(frameRef, route);
@@ -143,6 +148,9 @@ export default function SimpleApp({
   }, [route]);
 
   const flow = current?.flow || null;
+  const visibleTabs = !flow ? [] : layoutV3
+    ? flow.tabs.slice().sort((a,b)=>(tabOrder[flow.id]?.indexOf(a.id)??0)-(tabOrder[flow.id]?.indexOf(b.id)??0))
+    : flow.tabs;
   const onMas = current?.page === "mas";
   const Page = flow ? PAGES[flow.id] : null;
   const title = flow ? flow.label : "Más";
@@ -150,14 +158,12 @@ export default function SimpleApp({
     ? FULL_VIEWS.find((view) => view.flow === flow.id && view.tab === current.tab.id)
     : null;
 
-  const conexiones = state ? simpleConexiones(current, state, route) : [];
-
   // Transición: entre pestañas del mismo flujo la página entra de lado (según
   // hacia dónde está la pestaña); al cambiar de flujo, sube suave.
   const motion = useRef({ page: null, flow: null, index: -1, dir: "up" });
   const pageKey = current?.page || "none";
   if (motion.current.page !== pageKey) {
-    const index = flow && current?.tab ? flow.tabs.findIndex((tab) => tab.id === current.tab.id) : -1;
+    const index = flow && current?.tab ? visibleTabs.findIndex((tab) => tab.id === current.tab.id) : -1;
     const sameFlow = flow && motion.current.flow === flow.id && motion.current.index >= 0 && index >= 0;
     const dir = motion.current.page == null ? "none" : sameFlow ? (index > motion.current.index ? "left" : "right") : "up";
     motion.current = { page: pageKey, flow: flow?.id || null, index, dir };
@@ -295,7 +301,7 @@ export default function SimpleApp({
           </div>
           {flow ? (
             <nav className="s-seg s-subtabs" aria-label={`Pestañas de ${flow.label}`} ref={tabsRef}>
-              {(layoutV3?flow.tabs.slice().sort((a,b)=>(tabOrder[flow.id]?.indexOf(a.id)??0)-(tabOrder[flow.id]?.indexOf(b.id)??0)):flow.tabs).map((tab) => (
+              {visibleTabs.map((tab) => (
                 <a
                   key={tab.id}
                   href={hrefOf(tab.path)}
@@ -346,19 +352,6 @@ export default function SimpleApp({
             {current?.tab?.id === "ajustes" ? <VidrioAjuste /> : null}
             {body}
           </div>
-        ) : null}
-
-        {conexiones.length ? (
-          <nav className="s-conexiones" aria-label="Conexiones">
-            <span className="s-conexiones-label">Conexiones</span>
-            <div className="s-conexiones-row">
-              {conexiones.map((link) => (
-                <a key={link.id + link.href} className="s-conexion" href={link.href} title={link.hint || link.label}>
-                  {link.label}
-                </a>
-              ))}
-            </div>
-          </nav>
         ) : null}
 
         {state && fullView ? (

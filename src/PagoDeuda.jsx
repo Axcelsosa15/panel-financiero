@@ -1,9 +1,10 @@
 import {submitDebtPayment} from "./debtPaymentSubmission.js";
+import { confirmLedgerName } from "./ledgerConfirm.js";
 import {useDialogFocusTrap} from "./master/useDialogFocusTrap.js";
 import {createPortal} from "react-dom";
 import {useMaster} from "./master/Master.jsx";
 import {useDraftGuard} from "./draftGuard.js";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "./api";
 import BotonAccion from "./BotonAccion.jsx";
 import { asDate, weekOf } from "../server/finance.js";
@@ -32,6 +33,7 @@ export default function PagarButton({ debt, state, save }) {
   const [date, setDate] = useState("");
   const [accountId, setAccountId] = useState("");
   const amountRef = useRef(null);
+  const amountProblemId = useId();
   const triggerRef=useRef(null);
   const dialogRef=useRef(null);useDialogFocusTrap(open,dialogRef);
   const accounts = state?.accounts?.rows || [];
@@ -63,8 +65,10 @@ export default function PagarButton({ debt, state, save }) {
   const month = mesDeFecha(state, date);
   // Sin mes: se crea al guardar si la fecha está a un año o menos de hoy.
   const creable = !month && Boolean(date) && mesCreable(state?.today, date);
-  const monto = leerMonto(amount).value;
+  const parsedAmount = leerMonto(amount);
+  const monto = parsedAmount.value;
   const montoOk = Number.isFinite(monto) && monto > 0;
+  const amountProblem = !montoOk ? parsedAmount.error || "Indica un monto mayor que $0." : "";
   const quedan = montoOk ? mesesTrasPago(debt, monto) : null;
 
   async function submit(event) {
@@ -74,7 +78,13 @@ export default function PagarButton({ debt, state, save }) {
     const parsed = asDate(date);
     const week = (parsed ? weekOf(parsed, parsed.getFullYear(), parsed.getMonth() + 1) : 0) || 1;
     let overdueError=null;
-    try { await save(async () => {
+    try {
+      if (!(await confirmLedgerName({
+        next: debt.name, section: "deuda", accountId, accounts,
+        txns: (state.ledger || []).flatMap((m) => m.transactions || []),
+        manualPayments: state.manualPayments,
+      }))) return;
+      await save(async () => {
       const target = month || monthForDate(await ensurePlanMonths(state, [date]), date);
       if (!target) throw new Error("No hay un mes del libro para esa fecha.");
       const outcome = await submitDebtPayment(api,{
@@ -133,11 +143,14 @@ export default function PagarButton({ debt, state, save }) {
                 ref={amountRef}
                 className="edit"
                 aria-label="Monto del pago"
+                aria-invalid={amountProblem ? true : undefined}
+                aria-describedby={amountProblem ? amountProblemId : undefined}
                 placeholder="Monto"
                 inputMode="decimal"
                 value={amount}
                 disabled={saving||createdRef.current} onChange={(event) => {setAmount(event.target.value);setChanged(true);}}
-              /></label>
+              />
+              {amountProblem && <small id={amountProblemId} className="hint caution-text" role="status">{amountProblem}</small>}</label>
               <label className={powerhouse?"pat-form-field":"pat-label-legacy"}><span>Fecha del pago</span>
               <input
                 className="edit"

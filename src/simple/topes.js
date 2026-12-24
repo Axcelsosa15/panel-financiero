@@ -9,7 +9,7 @@
  * - Lo gastado son los movimientos de fijo y variable con ese nombre de
  *   categoría, en los meses del plan, sin transferencias. Nada se guarda.
  */
-import { leerTopes } from "../../server/topesSettings.js";
+import { leerTopes, pruneTopesAccounts } from "../../server/topesSettings.js";
 import { categoryBars } from "./simpleModel.js";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -46,7 +46,8 @@ export function semanaDe(iso) {
 
 /** Topes guardados, ya revisados. Nunca lanza: algo roto cuenta como vacío. */
 export function topesGuardados(state) {
-  return leerTopes(state?.settings?.topes ?? null) || [];
+  const saved = leerTopes(state?.settings?.topes ?? null);
+  return (Array.isArray(state?.accounts?.rows) ? pruneTopesAccounts(saved,state.accounts.rows) : saved) || [];
 }
 
 /** Gastos de fijo y variable en los meses del plan, sin transferencias. */

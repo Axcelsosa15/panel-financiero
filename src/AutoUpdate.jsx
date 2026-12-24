@@ -11,7 +11,7 @@ import {
   hasWaitingWorker,
   triedFingerprint,
 } from "./appUpdate.js";
-import { hasDrafts, onDraftsChange } from "./draftGuard.js";
+import { approveDraftUnload, hasDrafts, onDraftsChange } from "./draftGuard.js";
 import useSyncStatus from "./sync/useSyncStatus.js";
 
 const FIRST_CHECK_MS = 3000;
@@ -108,6 +108,7 @@ export default function AutoUpdate() {
         sessionStorage.setItem(UPDATE_EXPECTED_KEY, fingerprint(published));
         sessionStorage.setItem(AUTO_UPDATE_TRIED_KEY, `${fingerprint(published)}@${Date.now()}`);
       } catch { /* Without sessionStorage the refresh still works. */ }
+      if(discardApproved)approveDraftUnload();
       window.location.reload();
     }
     reloadTimer.current=setTimeout(attempt,900);
