@@ -42,8 +42,26 @@ export default function Buscador({ onClose, state = null }) {
   const inputRef = useRef(null);
   const dialogRef=useRef(null);
   useDialogFocusTrap(true,dialogRef);
-  const found = useMemo(() => searchPanel(index, dataIndex, query), [index, dataIndex, query]);
-  const results = found.flat;
+  const [kind, setKind] = useState("");
+  const [limit, setLimit] = useState(6);
+  const listRef = useRef(null);
+  const found = useMemo(() => searchPanel(index, dataIndex, query,
+    query.trim() ? { perGroup: Infinity, screens: Infinity } : undefined
+  ), [index, dataIndex, query]);
+  const matches = kind ? found.groups.filter(group => group.kind === kind) : found.groups;
+  const total = matches.reduce((sum, group) => sum + group.items.length, 0);
+  const groups = matches.map(group => ({
+    ...group,
+    items: group.items.slice(0, group.kind === "pantalla" ? Math.max(8, limit) : limit),
+  }));
+  const results = groups.flatMap(group => group.items);
+  const positions = new Map(results.map((item, i) => [item.id, i]));
+  const resetResults = (filter) => {
+    setKind(filter);
+    setLimit(6);
+    setActive(0);
+    if (listRef.current) listRef.current.scrollTop = 0;
+  };
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
@@ -52,8 +70,10 @@ export default function Buscador({ onClose, state = null }) {
     };
   }, []);
 
-  useEffect(() => setActive(0), [query]);
-  useEffect(()=>{if(results[active])document.getElementById(`s-search-${results[active].id}`)?.scrollIntoView({block:"nearest"});},[active,results]);
+  const activeId = results[active]?.id;
+  useEffect(() => {
+    if (activeId) document.getElementById(`s-search-${activeId}`)?.scrollIntoView({ block: "nearest" });
+  }, [activeId]);
 
   const go = (item) => {
     if (!item) return;
@@ -79,7 +99,7 @@ export default function Buscador({ onClose, state = null }) {
 
   return (
     <div className="s-sheet-backdrop s-search-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div ref={dialogRef} className="s-sheet s-search" role="dialog" aria-modal="true" aria-labelledby="s-search-title" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();onClose();}}}>
+      <div ref={dialogRef} className="s-sheet s-search" style={{ maxHeight: "min(80dvh, 720px)", gridTemplateRows: query.trim() && found.flat.length ? "auto auto auto minmax(0, 1fr)" : "auto auto auto" }} role="dialog" aria-modal="true" aria-labelledby="s-search-title" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();onClose();}}}>
         <header className="s-card-head">
           <h2 id="s-search-title">Buscar en el panel</h2>
           <button type="button" className="s-icon" onClick={onClose} aria-label="Cerrar">×</button>
@@ -89,7 +109,7 @@ export default function Buscador({ onClose, state = null }) {
           className="s-input s-search-input"
           type="search"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => { setQuery(event.target.value); resetResults(""); }}
           placeholder="Movimiento, monto, marzo, liquidez…"
           aria-label="Buscar una pantalla"
           role="combobox" aria-autocomplete="list" aria-expanded={results.length>0}
@@ -99,13 +119,26 @@ export default function Buscador({ onClose, state = null }) {
           autoComplete="off"
           enterKeyHint="go"
         />
+        {query.trim() && found.flat.length > 0 && (
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <select className="s-input" aria-label="Filtrar por tipo" value={kind}
+              style={{ flex: "1 1 160px", minWidth: 0, minHeight: 44, fontSize: "1rem" }}
+              onChange={event => { resetResults(event.target.value); inputRef.current?.focus({ preventScroll: true }); }}>
+              <option value="">Todos ({found.flat.length})</option>
+              {found.groups.map(group => (
+                <option key={group.kind} value={group.kind}>{group.label} ({group.items.length})</option>
+              ))}
+            </select>
+            <span className="s-muted" role="status">{results.length} de {total}</span>
+          </div>
+        )}
         {results.length ? (
-          <ul id="s-search-results" className="s-search-results" role="listbox" aria-label="Resultados">
-            {found.groups.map((group) => (
+          <ul ref={listRef} style={{ overflowY: "auto", overscrollBehavior: "contain", minHeight: "min(120px, 24dvh)" }} id="s-search-results" className="s-search-results" role="listbox" aria-label="Resultados">
+            {groups.map((group) => (
               <li key={group.kind} className="s-search-group-wrap" role="presentation">
                 {query.trim() ? <div className="s-search-group">{group.label}</div> : null}
                 {group.items.map((item) => {
-                  const i = results.findIndex((row) => row.id === item.id);
+                  const i = positions.get(item.id);
                   const detail = [item.amountText, item.dateText, item.where].filter(Boolean).join(" · ");
                   return (
                     <div key={item.id} id={`s-search-${item.id}`} role="option" aria-selected={i === active}>
@@ -113,7 +146,7 @@ export default function Buscador({ onClose, state = null }) {
                         href={hrefOf(item.path)} tabIndex={-1}
                         className={i === active ? "is-on" : ""}
                         onClick={(event) => { event.preventDefault(); go(item); }}
-                        onMouseEnter={() => setActive(i)}
+                        onMouseMove={() => active !== i && setActive(i)}
                       >
                         <strong>{item.label}</strong>
                         <span className="s-muted">{detail}</span>
@@ -125,7 +158,13 @@ export default function Buscador({ onClose, state = null }) {
             ))}
           </ul>
         ) : (
-          <p className="s-muted s-search-empty">No encontré nada con «{query}». Prueba con un nombre, un monto o un mes.</p>
+          <p className="s-muted s-search-empty" style={{ overflowWrap: "anywhere" }}>No encontré nada con «{query}». Prueba con un nombre, un monto o un mes.</p>
+        )}
+        {results.length < total && (
+          <button type="button" className="s-input" style={{ minHeight: 44 }}
+            onClick={() => setLimit(value => value + 20)}>
+            Mostrar más resultados
+          </button>
         )}
       </div>
     </div>

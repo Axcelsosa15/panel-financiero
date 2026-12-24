@@ -3,7 +3,8 @@ export function roundHalfAway(value, digits = 0) {
   if (!Number.isFinite(number)) return null;
   const factor = 10 ** digits;
   const sign = number < 0 ? -1 : 1;
-  return (sign * Math.floor(Math.abs(number) * factor + 0.5 + 1e-8)) / factor;
+  // «|| 0»: un negativo que redondea a cero es 0, no «-$0».
+  return (sign * Math.floor(Math.abs(number) * factor + 0.5 + 1e-8)) / factor || 0;
 }
 
 export function money(value, { dashZero = false, digits } = {}) {
