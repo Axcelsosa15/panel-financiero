@@ -466,11 +466,46 @@ function requireSnapshot(label) {
   }
 }
 
-/** Deshacer de la última acción destructiva (memoria, profundidad 1). */
-const undoHistory = createUndoHistory(() => clone(loadModel()));
+/** Deshacer de la última acción destructiva (profundidad 1). */
+const undoMemory = createUndoHistory(() => clone(loadModel()));
+const undoHistory = {
+  ...undoMemory,
+  clear() {
+    undoMemory.clear();
+    saveUndo();
+  },
+};
 // Undo restores a whole-model photo. Another tab may save after that photo
 // was taken, even when this page has not yet processed its storage event.
 let undoExpectedRaw = null;
+
+// La foto sobrevive a recargar esta pestaña. Va en sessionStorage y no en
+// localStorage: es una copia completa del hogar y no debe quedarse en el
+// aparato al cerrar la app, ni quitarle espacio a los datos.
+const UNDO_KEY = "panel-financiero-undo-v1";
+function saveUndo() {
+  try {
+    const entry = undoMemory.info() ? undoMemory.dump() : null;
+    // Primero se quita: si la nueva no cabe, no puede quedar la foto de otra acción.
+    globalThis.sessionStorage?.removeItem(UNDO_KEY);
+    if (entry && undoExpectedRaw !== null) {
+      globalThis.sessionStorage?.setItem(UNDO_KEY, JSON.stringify({ entry, expectedRaw: undoExpectedRaw }));
+    }
+  } catch {
+    // Sin sitio o sin permiso, Deshacer funciona igual hasta recargar.
+  }
+}
+/** Al abrir: invalidateStaleUndo() la descarta si los datos ya no son los de esa baja. */
+function loadUndo() {
+  try {
+    const saved = JSON.parse(globalThis.sessionStorage?.getItem(UNDO_KEY) ?? "null");
+    if (typeof saved?.expectedRaw === "string" && undoMemory.restore(saved.entry)) undoExpectedRaw = saved.expectedRaw;
+  } catch {
+    // Una foto ilegible no se ofrece.
+  }
+}
+loadUndo();
+
 function invalidateStaleUndo() {
   if (!undoHistory.info()) { undoExpectedRaw = null; return false; }
   if (undoExpectedRaw === null) return false;
@@ -490,6 +525,7 @@ function mutate(fn, { destructive = false } = {}) {
   // Un guardado que no es baja invalida la foto de deshacer de otra acción.
   if (!destructive) undoHistory.noteWrite();
   undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
+  saveUndo();
   return result ?? statePayload(model);
 }
 
@@ -595,8 +631,10 @@ export const clientApi = {
   /** Deshace la última acción destructiva restaurando la foto previa. */
   undo() {
     if (invalidateStaleUndo()) fail("Los datos cambiaron en otra pestaña. No se deshizo nada para conservar esos cambios.");
-    const model = undoHistory.take();
-    if (!model) fail("No hay nada que deshacer");
+    const photo = undoHistory.take();
+    if (!photo) fail("No hay nada que deshacer");
+    // La foto puede venir de antes de recargar, con una versión anterior de la app.
+    const model = migrateModel(photo);
     undoHistory.clear();
     persist(model);
     return Promise.resolve(statePayload(model));

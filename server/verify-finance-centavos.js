@@ -31,4 +31,15 @@ for(let i=1;i<=256;i++){
  assert.equal(out.ledger.find(r=>r.month.id===month.id).weeks[0].deuda,sum/100);
  assert.equal(out.annual.totals.deuda,sum/100);
 }
+// Totales de deudas (B9 / TD20): cada suma es exacta, no 0.7999999999999999.
+for(let i=1;i<=100;i++){
+ const partes=Array.from({length:3+i%7},(_,j)=>1+((i*197+j*89)%20000)),total=partes.reduce((n,v)=>n+v,0)/100;
+ const m=structuredClone(base);m.txns=[];
+ m.debts=partes.map((c,j)=>({id:j+1,name:`Deuda ${j}`,currentBalance:c/100,minPayment:c/100,settlementOffer:c/100,overdueManual:c/100,inCollection:"Sí",apr:.1,sortOrder:j+1}));
+ m.manualPayments=partes.map((c,j)=>({id:j+1,debtName:`Deuda ${j}`,amount:c/100,date:"2026-11-04"}));
+ const {debts}=compute(m,today);
+ for(const [campo,valor] of Object.entries({minimos:debts.totalMin,pagado:debts.totalPaid,cobranza:debts.collections.balance,ofertas:debts.collections.offers}))assert.equal(valor,total,campo);
+ const atraso=debts.rows.filter(d=>d.overdue).reduce((n,d)=>n+cents(d.overdueAmount),0)/100;
+ assert.equal(debts.overdueTotal,atraso);
+}
 console.log("PASS 256 exact-cent payment/account/ledger fixtures; no phantom arrears or partial status");
