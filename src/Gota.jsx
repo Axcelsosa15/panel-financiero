@@ -26,22 +26,35 @@ export default function Gota({ activa }) {
   const viaje = useRef(null);
 
   useLayoutEffect(() => {
-    if (!viaje.current) return;
-    viaje.current.puesta = true;
-    viaje.current.soltar();
+    const este = viaje.current;
+    if (!este) return;
+    // Back/Forward, a redirected hash or another navigation source can
+    // select a different tab while the marker is still moving. Never hide
+    // the real active tab behind a marker headed to an obsolete destination.
+    const activo = ref.current?.parentElement?.querySelector('a[aria-current="page"]');
+    if (activo !== este.destino) {
+      este.soltar(true);
+      return;
+    }
+    este.puesta = true;
+    este.soltar();
   }, [activa]);
 
   useEffect(() => {
     const gota = ref.current;
     const nav = gota.parentElement;
     let limpieza = 0;
+    const movimientoReducido = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onMotionChange = (event) => {
+      if (event.matches) viaje.current?.soltar(true);
+    };
 
     const onClick = (event) => {
       if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const destino = event.target.closest("a[href]");
       const actual = nav.querySelector('a[aria-current="page"]');
       if (!destino || !nav.contains(destino) || !actual || !gota.animate) return;
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      if (movimientoReducido.matches) return;
       const anterior = viaje.current;
       if (destino === (anterior?.destino || actual)) return;
 
@@ -94,8 +107,10 @@ export default function Gota({ activa }) {
     };
 
     nav.addEventListener("click", onClick);
+    movimientoReducido.addEventListener?.("change", onMotionChange);
     return () => {
       nav.removeEventListener("click", onClick);
+      movimientoReducido.removeEventListener?.("change", onMotionChange);
       cancelAnimationFrame(limpieza);
       viaje.current?.cerrar();
       delete nav.dataset.gota;

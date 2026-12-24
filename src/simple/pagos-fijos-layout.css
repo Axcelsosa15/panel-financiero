@@ -35,3 +35,52 @@
 @container (min-width: 540px) {
   .simple.s-v3-layout.s-v3-compact .s-pagos-fijos > .s-stats > .s-stat { padding: 10px 12px; }
 }
+
+/* At phone widths the creditor gets an entire line. Keep the date and amount
+   together, then the creditor/detail and a clear status/action row. No fields
+   are hidden and the existing payment controls remain at least 44px. */
+@container (max-width: 539px) {
+  /* Keep large totals readable without forcing the cents onto another line. */
+  .simple .s-pagos-fijos > .s-stats > .s-stat strong { font-size: clamp(1.1rem, 5.8cqi, 1.6rem); }
+  .simple .s-pagos-fijos .s-pf-list > .s-pf-row {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-areas: "date amount" "main main" "status action";
+    align-items: center;
+    gap: 6px 10px;
+  }
+  .simple .s-pagos-fijos .s-pf-row > .s-date-chip {
+    grid-area: date;
+    justify-self: start;
+  }
+  .simple .s-pagos-fijos .s-pf-row > .s-list-main {
+    grid-area: main;
+    min-width: 0;
+  }
+  .simple .s-pagos-fijos .s-pf-row > .s-pill {
+    grid-area: status;
+    justify-self: start;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .simple .s-pagos-fijos .s-pf-row > .s-amount-out {
+    grid-area: amount;
+    min-width: 0;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .simple .s-pagos-fijos .s-pf-row > .s-pf-action {
+    grid-area: action;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+  .simple .s-pagos-fijos .s-pf-action :is(.s-pf-pay, .deudas-pagar) {
+    min-width: 44px;
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

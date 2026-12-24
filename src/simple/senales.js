@@ -32,7 +32,7 @@ import { toSimpleHref } from "./links.js";
 import { simpleRoute } from "./routes.js";
 import { finite, resumenMetas } from "./metasResumen.js";
 
-export const NIVELES = Object.freeze(["ok", "caution", "warn"]);
+export const NIVELES = Object.freeze(["ok", "neutral", "caution", "warn"]);
 
 /** Rutas del marco a las que lleva cada señal nueva. */
 export const SENAL_LINKS = Object.freeze({
@@ -119,7 +119,7 @@ export function normaliza(signal) {
   const label = text(signal.label);
   const status = text(signal.status);
   if (!id || !label || !status) return null;
-  const level = NIVELES.includes(signal.level) ? signal.level : "ok";
+  const level = NIVELES.includes(signal.level) ? signal.level : "neutral";
   const value = text(signal.value, "—");
   let href = null;
   if (typeof signal.href === "string") {
@@ -139,7 +139,10 @@ export function normaliza(signal) {
 
 /** Pasivos con pagos atrasados hoy. Lee las filas de deudas, no las cambia. */
 export function deudaAtrasada(state) {
-  const rows = rowsOf(state?.debts).filter((row) => row.overdue === true);
+  const inventory = rowsOf(state?.debts);
+  const incomplete = !inventory.length || inventory.some(row =>
+    finite(row.currentBalance) == null || (finite(row.currentBalance) > 0 && (row.incomplete || typeof row.overdue !== "boolean")));
+  const rows = inventory.filter((row) => row.overdue === true);
   const items = rows.map((row) => {
     const amount = finite(row.overdueAmount);
     const months = finite(row.monthsOverdue) ?? 0;
@@ -154,14 +157,15 @@ export function deudaAtrasada(state) {
   });
   const total = cents(items.reduce((sum, item) => sum + (item.amount ?? 0), 0));
   const count = items.length;
+  const unknown = items.filter(item => item.amount == null).length;
   return {
     id: "atraso",
     label: "Deuda atrasada",
-    value: count ? dinero(total) : "—",
+    value: count > unknown ? dinero(total) : "—",
     status: count
-      ? `${plural(count, "deuda atrasada", "deudas atrasadas")}${total > 0 ? ` · ${dinero(total)} por ponerte al día` : ""}`
-      : "Ninguna deuda atrasada",
-    level: count ? "warn" : "ok",
+      ? `${plural(count, "deuda atrasada", "deudas atrasadas")}${total > 0 ? ` · ${dinero(total)} registrados para ponerte al día` : ""}${unknown ? " · importes por confirmar" : ""}`
+      : incomplete ? "Atrasos sin confirmar · completa el inventario" : "Ninguna deuda atrasada registrada",
+    level: count ? "warn" : incomplete ? "caution" : "ok",
     href: `#${SENAL_LINKS.pasivos}`,
     count,
     total,
@@ -215,20 +219,21 @@ export function etapaActual(state) {
     label: "Etapa actual",
     value: etapa.name,
     status: total > 0 ? `${done} de ${total} criterios listos` : etapa.action || "Mira qué falta en Etapas",
-    level: "ok",
+    level: total > 0 ? "neutral" : "ok",
     href: `#${SENAL_LINKS.etapas}`,
   };
 }
 
 /** Racha de meses seguidos con flujo positivo, desde Anual. */
 export function rachaFlujo(state) {
-  const streak = positiveFlowStreak(rowsOf(state?.annual));
+  const annual = rowsOf(state?.annual);
+  const streak = positiveFlowStreak(annual);
   return {
     id: "racha",
     label: "Racha de flujo",
     value: streak ? plural(streak, "mes", "meses") : "—",
-    status: streak >= 2 ? `${streak} meses seguidos te sobró dinero` : streak === 1 ? "El último mes te sobró dinero" : "Aún no hay racha de flujo positivo",
-    level: "ok",
+    status: streak >= 2 ? `${streak} meses registrados con flujo positivo` : streak === 1 ? "En el último mes registrado te sobró dinero" : annual.some(row=>row.hasData) ? "Aún no hay racha de flujo positivo" : "Sin historial de flujo registrado",
+    level: streak > 0 ? "ok" : "neutral",
     href: `#${SENAL_LINKS.anual}`,
   };
 }
@@ -237,12 +242,13 @@ export function rachaFlujo(state) {
 export function pagosFondeo(state) {
   const rows = rowsOf(state?.propFirms).filter((row) => row.status === "pagada");
   const total = cents(rows.reduce((sum, row) => sum + (finite(row.payoutAmount) ?? 0), 0));
+  const unknown = rows.filter(row => finite(row.payoutAmount) == null).length;
   return {
     id: "fondeo",
     label: "Pagos de fondeo",
-    value: rows.length ? dinero(total) : "—",
-    status: rows.length ? `${plural(rows.length, "pago cobrado", "pagos cobrados")} · solo cuentan los «Pagada»` : "Todavía no hay pagos cobrados",
-    level: "ok",
+    value: rows.length > unknown ? dinero(total) : "—",
+    status: rows.length ? `${plural(rows.length, "pago registrado", "pagos registrados")} como «Pagada»${unknown ? " · importes por confirmar" : ""}` : "Sin pagos cobrados registrados",
+    level: unknown ? "caution" : total > 0 ? "ok" : "neutral",
     href: `#${SENAL_LINKS.fondeo}`,
     total,
     links: [

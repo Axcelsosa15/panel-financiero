@@ -243,3 +243,27 @@
 .pf-plan-deuda .pf-status span {
   font-size: .8rem;
 }
+
+/* Narrow creditor cards: reserve the top line for the full creditor name and
+   status. Show the balance on its own line instead of clipping the cents or
+   compressing the creditor into a handful of characters. Same toggle/action. */
+@container (max-width: 420px) {
+  .deudas-tower .credit-name .credit-toggle.ghost {
+    grid-template-columns: 16px minmax(0, 1fr);
+    grid-template-areas: "chevron name" ". balance";
+    align-items: start;
+    gap: 4px 6px;
+    padding: 6px;
+    border-radius: 12px;
+    min-height: 44px;
+  }
+  .deudas-tower .credit-toggle > .credit-chevron { grid-area: chevron; }
+  .deudas-tower .credit-toggle > span.credit-mobile { grid-area: name; }
+  .deudas-tower .credit-toggle > strong.credit-mobile {
+    grid-area: balance;
+    max-width: none;
+    min-width: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+}

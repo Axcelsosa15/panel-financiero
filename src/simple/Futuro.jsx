@@ -9,6 +9,7 @@ import { Edit } from "../ui";
 import BotonAccion from "../BotonAccion.jsx";
 import { hrefOf } from "./routes.js";
 import ResumenMetas from "./ResumenMetas.jsx";
+import ObligacionesIncompletas from "../ObligacionesIncompletas.jsx";
 import { expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
 import { hora12 } from "../format";
 import "../pages/proximos.css";
@@ -235,6 +236,8 @@ function Proximos({ state, save }) {
         </section>
       ) : null}
 
+      <ObligacionesIncompletas state={state} inFrame />
+
       {plans.dated.length || (plans.incoming || []).length ? (
       <div className="s-stats s-stats-main">
         <div className={plans.totalMissing > 0 ? "s-stat is-warn is-main" : "s-stat is-good is-main"}>
@@ -314,7 +317,7 @@ function Proximos({ state, save }) {
           </div>
         )) : (
           <>
-            <p className="s-empty">No tienes gastos planeados con fecha. Piensa en lo que viene: seguro, regalos, matrícula, mantenimiento del carro.</p>
+            <p className="s-empty">No tienes gastos previstos manualmente con fecha. Piensa en lo que viene: seguro, regalos, matrícula, mantenimiento del carro.</p>
             <button type="button" className="s-primary" onClick={() => { setAdding(true); window.scrollTo(0, 0); }}>Planear el primer gasto</button>
           </>
         )}

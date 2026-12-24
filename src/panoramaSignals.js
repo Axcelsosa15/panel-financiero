@@ -37,7 +37,7 @@ export function budgetPace(state) {
   const timeShare = days ? elapsed / days : 0;
   const spendShare = total > 0 ? spent / total : spent > 0 ? 1 : 0;
   const left = total - spent;
-  let level = "ok";
+  let level = total <= 0 && spent === 0 ? "neutral" : "ok";
   let status = total > 0
     ? `Quedan ${moneyWhole(left)} · ${pct(spendShare, 0)} del plan`
     : spent > 0
@@ -291,7 +291,7 @@ export function habitSignal(state) {
     label: "Hábito",
     value: streak > 0 ? `${streak} mes` : "—",
     meta: streak > 0 ? "Flujo +" : "Sin racha",
-    level: "ok",
+    level: streak > 0 ? "ok" : "neutral",
     status: streak > 0
       ? `1 mes positivo · sigue el ritmo`
       : "Sin datos suficientes para una racha",
@@ -308,14 +308,15 @@ export function panoramaKpis(state) {
   const plan = budgetPace(state);
   const buffer = bufferHealth(state);
   const provisional=simulationDataQuality(state).provisional;
+  const moved = [dash.income, dash.expenses, dash.savings].some(n=>num(n)!==0);
 
   return [
     {
       id: "flow",
       label: "Flujo neto",
-      value: moneyWhole(dash.flow, true),
-      meta: num(dash.flow) >= 0 ? "Sobra" : "Falta",
-      level: num(dash.flow) >= 0 ? "ok" : "warn",
+      value: moved ? moneyWhole(dash.flow, true) : "—",
+      meta: !moved ? "Sin movimientos registrados" : num(dash.flow) > 0 ? "Sobra" : num(dash.flow) < 0 ? "Falta" : "Equilibrio",
+      level: !moved || num(dash.flow) === 0 ? "neutral" : num(dash.flow) > 0 ? "ok" : "warn",
     },
     {
       id: "plan",
@@ -355,7 +356,7 @@ export function panoramaSignals(state) {
   const ranked = [plan, payday, avalanche, buffer, habit]
     .map((signal, index) => ({
       ...signal,
-      rank: signal.level === "warn" ? 0 : signal.level === "caution" ? 1 : 2,
+      rank: signal.level === "warn" ? 0 : signal.level === "caution" ? 1 : signal.level === "ok" ? 2 : 3,
       order: index,
     }))
     .sort((a, b) => a.rank - b.rank || a.order - b.order);
@@ -367,7 +368,7 @@ export function panoramaSignals(state) {
 export function signalTone(level) {
   if (level === "warn") return "traffic-warn";
   if (level === "caution") return "traffic-warning";
-  return "traffic-ok";
+  return level === "ok" ? "traffic-ok" : "";
 }
 
 export function opsTone(level) {

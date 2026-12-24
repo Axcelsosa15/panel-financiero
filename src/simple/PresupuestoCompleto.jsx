@@ -139,7 +139,7 @@ function Lines({ group, lines, week, state, save }) {
           <tbody>
             {lines.length === 0 ? <tr><td colSpan={colSpan} className="s-muted">Sin líneas en este periodo.</td></tr> : null}
             {lines.map((line) => (
-              <tr key={line.id}>
+              <tr key={line.id} id={`budget-line-${line.id}`}>
                 <td className="s-budget-name" data-label="Categoría">
                   <Edit
                     label="Categoría"

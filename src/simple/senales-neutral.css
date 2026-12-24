@@ -1,0 +1,7 @@
+/* Una señal informativa no certifica éxito ni requiere alerta. */
+.s-simple .s-senal.is-neutral .s-senal-dot,
+.simple .s-senal.is-neutral .s-senal-dot {
+  background: transparent;
+  border: 2px solid var(--s-muted);
+}
+.simple .s-senal.is-neutral .s-senal-value { color: var(--s-muted); }

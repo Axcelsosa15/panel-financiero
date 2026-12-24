@@ -1,0 +1,18 @@
+/* Revisión del lote: no es una selección escondida detrás de un confirm(). */
+.rev-batch { border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-block: 10px; min-width: 0; }
+.rev-batch .rev-bulk { margin-bottom: 0; }
+.rev-batch button, .rev-batch select.edit { min-height: 44px; max-width: 100%; white-space: normal; }
+.rev-batch h4 { margin: 8px 0; overflow-wrap: anywhere; }
+.rev-batch-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,130px),1fr)); gap: 8px; margin: 8px 0; }
+.rev-batch-summary > div { padding: 8px; border: 1px solid var(--border); border-radius: 8px; min-width: 0; }
+.rev-batch-summary dt { font-size: 0.8rem; }
+.rev-batch-summary dd { font-weight: 700; margin: 2px 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.rev-batch-list { border-block: 1px solid var(--border); }
+.rev-batch .rev-batch-item { display: flex; gap: 8px; align-items: center; justify-content: flex-start; min-height: 44px; padding: 6px 0; cursor: pointer; }
+.rev-batch-item + .rev-batch-item { border-top: 1px solid var(--border); }
+.rev-batch-item > input { width: 20px; height: 20px; flex: 0 0 20px; }
+.rev-batch-item > span { min-width: 0; overflow-wrap: anywhere; }
+.rev-batch-item small { display: block; font-size: 0.8rem; margin-top: 2px; }
+@media(max-width:480px) {
+  .rev-batch .rev-bulk > :is(button,select) { flex: 1 1 100%; min-width: 0; }
+}

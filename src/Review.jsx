@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useDraftGuard } from "./draftGuard.js";
+import { makeAssignmentPreview, grossAmount, verifyAssignmentPreview, verifyAssignmentUndo } from "./reconciliationBatch.js";
+import "./reconciliationBatch.css";
 import { pairKey, exclusionBlocker } from "../server/reconciliationReviews.js";
 import { reconciliationFindings } from "./reconciliation.js";
 import { money, fecha, hora12 } from "./format";
@@ -8,6 +11,19 @@ import { monthRange } from "./movimientosStats.js";
 export function Review({state, anchor, save, showClear = false}) {
   const [pending, setPending] = useState(null);
   const [bulkAccount, setBulkAccount] = useState("");
+  const [bulkPreview, setBulkPreview] = useState(null);
+  const [bulkSelected, setBulkSelected] = useState(new Set());
+  const [bulkAcknowledged, setBulkAcknowledged] = useState(false);
+  const [bulkUndo, setBulkUndo] = useState(null);
+  const [bulkFeedback, setBulkFeedback] = useState(null);
+  const bulkLock = useRef(false);
+  const atomic = typeof api.batchAccount === "function";
+  useDraftGuard(Boolean(bulkPreview || pending === "bulk"));
+  useEffect(()=>{
+    if (anchor !== "sin-cuenta" && bulkPreview && !bulkLock.current) {
+      setBulkPreview(null); setBulkSelected(new Set()); setBulkAcknowledged(false); setBulkFeedback(null);
+    }
+  },[anchor,bulkPreview]);
   const [dates, setDates] = useState({});
   const [selection,setSelection] = useState(null);
   const [reason,setReason] = useState("");
@@ -27,17 +43,100 @@ export function Review({state, anchor, save, showClear = false}) {
   const toReview = duplicatePairs.length + withoutAccount.length + withoutDate.length;
   if (!active && !groups.some(g => g[2].length)) return showClear && <p className="rev-clear" role="status">Conciliación al día: sin pares repetidos, sin movimientos sin cuenta y sin movimientos sin fecha.</p>;
   const accounts = state.accounts.rows;
+  const eligibleBulk = withoutAccount.filter(t => t.accountId == null);
+  const selectedRows = bulkPreview?.rows.filter(t=>bulkSelected.has(t.id)) || [];
+  const flaggedRows = selectedRows.filter(t=>t.duplicate);
   const nameOf = id => findings.accounts.get(id)?.name || (id == null ? "Sin cuenta" : "Cuenta no disponible");
 
-  function assignAll() {
-    const accountId = Number(bulkAccount);
-    if (!save || pending !== null || !accountId || !withoutAccount.length) return;
-    const flagged = withoutAccount.filter(t => duplicateIds.has(t.id)).length;
-    if (!confirm("¿Asignar " + withoutAccount.length + " movimientos sin cuenta a " + nameOf(accountId) + " y recalcular el saldo?" +
-      (flagged ? "\n\n" + flagged + " tienen una coincidencia pendiente. Revisa primero «Pares similares»; asignarlos podría duplicar el efecto en el saldo." : ""))) return;
+  function openBulkPreview() {
+    const account = accounts.find(a => String(a.id) === bulkAccount);
+    if (!save || pending !== null || !account || !eligibleBulk.length) return;
+    const preview = makeAssignmentPreview(findings,account);
+    setBulkPreview(preview);
+    // Candidate duplicates are never checked by default.
+    setBulkSelected(new Set(preview.rows.filter(t=>!t.duplicate).map(t=>t.id)));
+    setBulkAcknowledged(false);
+    setBulkFeedback(null);
+  }
+
+  function cancelBulk() {
+    setBulkPreview(null);
+    setBulkSelected(new Set());
+    setBulkAcknowledged(false);
+    setBulkFeedback(null);
+  }
+
+  function toggleBulk(id) {
+    setBulkSelected(previous => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+    setBulkAcknowledged(false);
+    setBulkFeedback(null);
+  }
+
+  async function assignAll() {
+    if (!save || pending !== null || bulkLock.current || !bulkPreview || !selectedRows.length || (flaggedRows.length && !bulkAcknowledged)) return;
+    const preview = bulkPreview;
+    const ids = new Set(bulkSelected);
+    bulkLock.current = true;
     setPending("bulk");
-    save(async () => { let result; for (const t of withoutAccount) result = await api.patchTxn(t.id, { accountId }); return result; })
-      .then(() => setBulkAccount("")).catch(() => {}).finally(() => setPending(null));
+    setBulkFeedback(null);
+    const applied = [];
+    try {
+      const result = await save(async () => {
+        const expected = verifyAssignmentPreview(await api.state(), preview, ids);
+        if (atomic) return api.batchAccount(expected,preview.account.id);
+        // Node has no atomic/conditional batch endpoint. Revalidate every row
+        // before patching and stop at the first error; report committed IDs.
+        let result;
+        for (const row of expected) {
+          verifyAssignmentPreview(await api.state(), preview, new Set([row.id]), applied);
+          result = await api.patchTxn(row.id,{accountId:preview.account.id});
+          applied.push(row.id);
+        }
+        return result;
+      });
+      setBulkUndo(atomic ? result.inverse : null);
+      cancelBulk();
+      setBulkAccount("");
+      setBulkFeedback({ text: `Cuenta asignada a ${selectedRows.length} movimiento${selectedRows.length===1?"":"s"}.`, error: false });
+    } catch (error) {
+      if (atomic) {
+        setBulkFeedback({ text: error.message + " No se aplicó ningún movimiento.", error: true });
+      } else {
+        const remaining = [...ids].filter(id=>!applied.includes(id));
+        // Refresh through the existing save path so already applied rows don't
+        // appear to remain pending when the last HTTP request failed.
+        if (applied.length) {
+          try { await save(() => api.state()); } catch { /* Keep explicit IDs in the report. */ }
+        }
+        cancelBulk();
+        setBulkFeedback({ text: `El proceso se detuvo. Confirmados: ${applied.length ? applied.map(id=>"#"+id).join(", ") : "ninguno"}. No confirmados: ${remaining.map(id=>"#"+id).join(", ")}. Revisa antes de reintentar. ${error.message}`, error: true });
+      }
+    } finally {
+      bulkLock.current = false;
+      setPending(null);
+    }
+  }
+
+  async function undoBulk() {
+    if (!save || pending !== null || bulkLock.current || !atomic || !bulkUndo) return;
+    if (!confirm("¿Deshacer la asignación de las " + bulkUndo.length + " filas completas?")) return;
+    bulkLock.current = true;
+    setPending("bulk");
+    setBulkFeedback(null);
+    try {
+      await save(async () => api.batchAccount(verifyAssignmentUndo(await api.state(),bulkUndo),null));
+      setBulkFeedback({ text: "Asignación deshecha. Los movimientos vuelven a estar sin cuenta.", error: false });
+      setBulkUndo(null);
+    } catch (error) {
+      setBulkFeedback({ text: error.message + " No se deshizo ningún movimiento.", error: true });
+    } finally {
+      bulkLock.current = false;
+      setPending(null);
+    }
   }
 
   function setDate(t) {
@@ -149,10 +248,38 @@ export function Review({state, anchor, save, showClear = false}) {
       {anchor === "duplicados" && <p>Coinciden datos del libro o se confirmó el mismo previsto desde dos dispositivos. Son candidatos, no duplicados confirmados. Compara el comprobante, hora y método; no se elimina nada automáticamente.</p>}
       {anchor === "revisados" && <p>Confirmaste que estos movimientos son distintos. Ambos cuentan en tus saldos; puedes reabrir cualquier coincidencia.</p>}
       {anchor === "excluidos" && <p>Una exclusión conserva ambos registros. Si cambia la evidencia o hay conflicto, el registro vuelve a contar hasta resolverlo.</p>}
-      {anchor === "sin-cuenta" && withoutAccount.length > 1 && accounts.length > 0 && save && <div className="rev-bulk">
-        <select className="edit" aria-label="Cuenta para todos" value={bulkAccount} onChange={e=>setBulkAccount(e.target.value)}><option value="">Elegir cuenta para todos</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>
-        <button type="button" className="ghost" disabled={!bulkAccount || pending !== null} onClick={assignAll}>{pending === "bulk" ? "Guardando…" : "Asignar los "+withoutAccount.length}</button>
-      </div>}
+      {anchor === "sin-cuenta" && save && (eligibleBulk.length > 1 || bulkPreview || bulkUndo || bulkFeedback) && <section className="rev-batch" aria-label="Asignar cuenta en grupo">
+        {bulkUndo && <button type="button" className="ghost" disabled={pending !== null || Boolean(bulkPreview)} onClick={undoBulk}>Deshacer asignación del grupo ({bulkUndo.length})</button>}
+        {!bulkPreview && eligibleBulk.length > 1 && accounts.length > 0 && <div className="rev-bulk">
+          <select className="edit" aria-label="Cuenta para todos" value={bulkAccount} disabled={pending !== null} onChange={e=>setBulkAccount(e.target.value)}><option value="">Elegir cuenta para el grupo</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          <button type="button" className="ghost" disabled={!bulkAccount || pending !== null} onClick={openBulkPreview}>Revisar grupo ({eligibleBulk.length})</button>
+        </div>}
+        {withoutAccount.length > eligibleBulk.length && <p className="hint">Los movimientos con una referencia de cuenta inválida deben corregirse por separado.</p>}
+        {bulkPreview && <>
+          <h4>Revisar asignación a {bulkPreview.account.name}</h4>
+          <p className="hint">Selecciona las filas que pertenecen realmente a esta cuenta. No se crean ni borran movimientos.</p>
+          <dl className="rev-batch-summary">
+            <div><dt>Movimientos seleccionados</dt><dd>{selectedRows.length} de {bulkPreview.rows.length}</dd></div>
+            <div><dt>Importe bruto (no es saldo neto)</dt><dd>{money(grossAmount(selectedRows),{digits:2})}</dd></div>
+            <div><dt>Coincidencias seleccionadas</dt><dd>{flaggedRows.length}</dd></div>
+          </dl>
+          {bulkPreview.rows.some(row=>row.duplicate) && <p className="hint warn-text">Las posibles coincidencias se apartan por defecto. <a href="#/detalle#duplicados">Revisar pares similares</a></p>}
+          <div className="rev-batch-list">
+            {bulkPreview.rows.map(row=><label key={row.id} className="rev-batch-item">
+              <input type="checkbox" aria-label={`Seleccionar #${row.id}`} checked={bulkSelected.has(row.id)} disabled={pending !== null} onChange={()=>toggleBulk(row.id)}/>
+              <span><strong>#{row.id} · {row.name || "Sin concepto"} · {money(row.amount,{digits:2})}</strong>
+                <small>{row.date ? fecha(row.date) : "Sin fecha"} · {row.section}{row.duplicate ? " · Posible duplicado" : ""}</small></span>
+            </label>)}
+          </div>
+          {flaggedRows.length > 0 && <label className="rev-batch-item"><input type="checkbox" checked={bulkAcknowledged} disabled={pending !== null} onChange={e=>setBulkAcknowledged(e.target.checked)}/> <span>Confirmo que revisé las coincidencias y que son movimientos distintos.</span></label>}
+          {!atomic && <p className="hint warn-text">En este servidor se guardan las filas una por una. Si alguna falla, las anteriores pueden quedar aplicadas. No hay deshacer del grupo.</p>}
+          <div className="rev-bulk">
+            <button type="button" className="ghost" disabled={pending !== null} onClick={cancelBulk}>Cancelar asignación</button>
+            <button type="button" disabled={pending !== null || !selectedRows.length || (flaggedRows.length > 0 && !bulkAcknowledged)} onClick={assignAll}>{pending === "bulk" ? "Guardando…" : "Aplicar asignación ("+selectedRows.length+")"}</button>
+          </div>
+        </>}
+        {bulkFeedback && <p className={bulkFeedback.error?"warn-text":"hint"} role={bulkFeedback.error?"alert":"status"}>{bulkFeedback.text}</p>}
+      </section>}
       {!active[2].length && <p>Sin pendientes en este filtro.</p>}
       {anchor === "excluidos" ? exclusions.map(event=><div key={event.eventIds[0]} style={{borderBottom:"1px solid currentColor",paddingBlock:12}}>
         <strong>{event.status === "active" ? "Excluido de los totales" : "En revisión · no se aplica"} · #{event.excludeId}</strong>
@@ -172,7 +299,7 @@ export function Review({state, anchor, save, showClear = false}) {
               <p><a href="#/detalle#duplicados">Comparar coincidencia antes de asignar →</a></p>}
             {unresolvedIds.has(t.id) && (accounts.length
               ? <select className="edit" aria-label={"Asignar cuenta a "+t.id} value=""
-                  disabled={pending !== null} onChange={e => assign(t,e.target.value)}>
+                  disabled={pending !== null || Boolean(bulkPreview)} onChange={e => assign(t,e.target.value)}>
                   <option value="">{pending === t.id ? "Guardando…" : "Asignar cuenta"}</option>
                   {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>

@@ -44,3 +44,9 @@ node server/verify-goal-confidence-browser.mjs
 node server/verify-auto-update-focused-field-browser.mjs
 node server/verify-proximos-obligaciones-browser.mjs
 node server/verify-simulator-draft-browser.mjs
+node server/verify-neutral-signals-browser.mjs
+node server/verify-gota-continuity-browser.mjs
+node server/verify-reconciliation-batch-browser.mjs
+node server/verify-obligaciones-incompletas-browser.mjs
+node server/verify-account-widgets-browser.mjs
+node server/verify-creditor-layout-browser.mjs

@@ -26,6 +26,8 @@ import {
   costoEvaluaciones,
   cuotasEnLibro,
   deudaAtrasada,
+  etapaActual,
+  rachaFlujo,
   liquidez14,
   normaliza,
   pagosFondeo,
@@ -91,7 +93,7 @@ assert.equal(seguro(() => "texto", {}), null);
 assert.equal(normaliza(null), null);
 assert.equal(normaliza({ id: "x", label: "", status: "algo" }), null, "sin nombre no se pinta");
 const raro = normaliza({ id: "x", label: "X", status: "Y", level: "rojo", value: 5, href: "#/deudas", links: [{ label: "Mal", href: "#/nada" }, null] });
-assert.equal(raro.level, "ok", "nivel desconocido pasa a ok");
+assert.equal(raro.level, "neutral", "un nivel desconocido no es éxito");
 assert.equal(raro.value, "—", "un valor que no es texto no se pinta");
 assert.equal(raro.href, "#/plan/pasivos", "los enlaces del panel completo pasan al marco");
 assert.deepEqual(raro.links, [], "un enlace a una pestaña que no existe se quita");
@@ -107,7 +109,15 @@ assert.deepEqual(senalesHoy(real).map((s) => s.id), ["plan", "payday", "atraso",
 assert.deepEqual(senalesMetas(real).map((s) => s.id), ["avalanche", "buffer", "racha", "fondeo"]);
 assert.equal(senalesHoy(real).find((s) => s.id === "plan").label, "Ritmo del presupuesto", "en el marco se llama como en el mapa");
 assert.equal(senalesHoy(real).find((s) => s.id === "plan").href, "#/plan/presupuesto", "y lleva a la pestaña nueva");
-ok("estado inicial real: Hoy, Resumen de metas, Cheque y Presupuesto reciben sus señales");
+assert.equal(rachaFlujo(real).level,"neutral","sin historial no es éxito");
+assert.equal(pagosFondeo(real).level,"neutral","sin pagos registrados no es éxito");
+assert.equal(deudaAtrasada(real).level,"caution","sin inventario no se certifica estar al día");
+assert.equal(etapaActual(real).level,"neutral","etapa orientativa no es éxito");
+assert.equal(deudaAtrasada({...real,debts:{rows:[{currentBalance:0,overdue:false}]}}).level,"ok","saldo cero explícito es distinto al desconocido");
+const payoutUnknown = pagosFondeo({...real,propFirms:{rows:[{status:"pagada",payoutAmount:null}]}});
+assert.equal(payoutUnknown.level,"caution");
+assert.equal(payoutUnknown.value,"—");
+ok("estado inicial real: Hoy, Resumen de metas, Cheque y Presupuesto reciben señales sin confundir ausencia de datos con éxito");
 
 // --- 3. Deuda atrasada y vence esta semana, con números conocidos -----------------
 

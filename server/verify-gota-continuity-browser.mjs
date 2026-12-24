@@ -1,0 +1,58 @@
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+const base=process.env.GOTA_TEST_URL||"http://127.0.0.1:4173/panel-financiero/",today=new Date("2026-12-24T12:00:00-05:00"),key="panel-financiero-model-v1",model=seedToModel(initialData(today));
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
+try {
+ for(const [width,height,navigation,full,start] of [[390,844,".s-flows-bottom","actual","/hoy"],[1280,900,".s-flows-top","actual","/hoy"],[390,844,".im-mobile-dock","patrimonial","/inmersiva/hoy"]]) {
+  for(const reducedMotion of ["no-preference","reduce"]) {
+   const cx=await browser.newContext({viewport:{width,height},serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion});
+   await cx.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+   const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(6000);
+   await p.addInitScript(({key,model,full})=>{
+    localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full}));
+    // Pause only the marker to keep the reversal deterministic under slow CI.
+    const animate=Element.prototype.animate;window.__gotas=[];
+    Element.prototype.animate=function(...args){const a=animate.apply(this,args);if(this.classList.contains("gota")){a.pause();a.currentTime=0;window.__gotas.push(a);}return a;};
+   },{key,model,full});
+   await p.goto(base+"#"+start);
+   const nav=p.locator(navigation);await nav.locator('a[aria-current="page"]').waitFor();
+   const original=await nav.locator('a[aria-current="page"]').getAttribute("href");
+   const next=nav.locator('a[href]:not([aria-current="page"])').first();const target=await next.getAttribute("href");
+   await next.evaluate(e=>e.click());
+   await nav.locator(`a[href="${target}"][aria-current="page"]`).waitFor();
+   if(reducedMotion==="reduce") {
+    assert.equal(await p.evaluate(()=>window.__gotas.length),0);
+    assert.equal(await nav.getAttribute("data-gota"),null);
+   } else {
+    assert.ok(["fondo","raya"].includes(await nav.getAttribute("data-gota")),"Animation starts when the user follows a route link");
+    await p.evaluate(()=>{window.__gotas.at(-1).currentTime=90;});
+    // Browser Back changes the selected link without a click in the bar.
+    await p.goBack();
+    await nav.locator(`a[href="${original}"][aria-current="page"]`).waitFor();
+    assert.ok(!["fondo","raya"].includes(await nav.getAttribute("data-gota")),"A reversal must not keep the marker flying toward a stale route");
+    assert.equal(await p.evaluate(()=>window.__gotas.at(-1).playState),"idle","Obsolete marker animation is canceled");
+    await nav.locator(`a[href="${target}"]`).evaluate(e=>e.click());
+    await nav.locator(`a[href="${target}"][aria-current="page"]`).waitFor();
+    await p.evaluate(()=>{window.__gotas.at(-1).currentTime=90;});
+    const coords=()=>nav.locator(".gota").evaluate(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height];});
+    const before=await coords();
+    await nav.locator(`a[href="${original}"]`).evaluate(e=>e.click());
+    await nav.locator(`a[href="${original}"][aria-current="page"]`).waitFor();
+    const after=await coords();
+    for(const [i,v] of before.entries())assert.ok(Math.abs(v-after[i])<=1,`Interrupted marker continuity ${i}: ${v} vs ${after[i]}`);
+    await p.evaluate(()=>window.__gotas.at(-1).finish());
+    await nav.locator(".gota").waitFor({state:"hidden"});
+    await nav.locator(`a[href="${target}"]`).evaluate(e=>e.click());
+    await nav.locator(`a[href="${target}"][aria-current="page"]`).waitFor();
+    await p.emulateMedia({reducedMotion:"reduce"});
+    await nav.locator(".gota").waitFor({state:"hidden"});
+    assert.equal(await p.evaluate(()=>window.__gotas.at(-1).playState),"idle","Motion setting change cancels a current animation");
+   }
+   console.log("PASS Gota continuity",width,navigation,reducedMotion);
+   await cx.close();
+  }
+ }
+}finally{await browser.close();}

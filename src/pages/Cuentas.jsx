@@ -1,11 +1,13 @@
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import { api } from "../api";
 import { money, cuenta, fecha } from "../format";
 import { accountActivity, accountTotals, parseAmount, transferIssue, transfersTotal } from "../cuentasStats";
+import { accountWidgets } from "../accountWidgets.js";
+import { CashWidget, DistributionWidget, ActivityWidget, QualityWidget } from "./AccountWidgets.jsx";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
 import "./patrimonio.css";
@@ -42,6 +44,15 @@ export default function Cuentas({ state, save }) {
   const without = state.accounts?.withoutAccount ?? 0;
   const activity = accountActivity(state);
   const totals = accountTotals(accounts);
+  const widgets = useMemo(()=>accountWidgets(state),[state]);
+  const incompleteOpening = accounts.some(account=>account.kind!=="tarjeta" && (account.openingBalance == null || account.openingBalance===""));
+  const incompleteDistribution = widgets.distribution.some(row=>row.provisional);
+  const mainRef = useRef(null);
+  const jumpTo = id=>{
+    const panel=mainRef.current?.querySelector(`[data-panel="${id}"]`);
+    panel?.focus({preventScroll:true});
+    panel?.scrollIntoView({block:"start",behavior:"instant"});
+  };
   const issue = transferIssue({ fromId, toId, amount, accountCount: accounts.length });
   const showIssue = accounts.length < 2 || fromId || toId || amount;
   const openingValue = parseAmount(opening);
@@ -52,39 +63,44 @@ export default function Cuentas({ state, save }) {
   const change = totals.liquid - totals.liquidOpening;
 
   return (
-    <main className="tower cuentas-tower">
+    <main ref={mainRef} className="tower cuentas-tower">
       <header className="tower-head">
         <div>
           <p className="tower-eyebrow">Patrimonio</p>
           <h1>Cuentas</h1>
         </div>
-        <p className="sub tower-brief">Banco, efectivo y tarjetas: el dinero que puedes usar</p>
+        <p className="sub tower-brief">Banco, efectivo y tarjetas: saldos registrados y calidad de tus cuentas</p>
       </header>
       <WorkflowBar />
+      <nav className="aw-quick-links" aria-label="Acciones rápidas de Cuentas">
+        <button type="button" className="ghost" onClick={()=>jumpTo("accounts")}>Ir a nueva cuenta</button>
+        <button type="button" className="ghost" onClick={()=>jumpTo("transfer")}>Ir a transferencia</button>
+        <button type="button" className="ghost" onClick={()=>jumpTo("cash-today")}>Ver widgets</button>
+      </nav>
 
       <PanelWorkspace page="cuentas" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Totales de cuentas" minSpan={4}>
       <section className="ops-strip ops-strip-compact" aria-label="Totales de cuentas">
         <article className="ops-cell">
-          <div className="ops-label">Dinero disponible</div>
-          <div className="ops-value">{money(state.accounts?.totalLiquid ?? 0)}</div>
+          <div className="ops-label">Saldo registrado sin tarjetas</div>
+          <div className="ops-value">{accounts.some(account=>account.kind!=="tarjeta")?money(state.accounts?.totalLiquid ?? 0):"—"}</div>
           <div className="ops-meta">
             {cuenta(accounts.length - totals.cardCount, "cuenta", "cuentas")} sin contar tarjetas
-            {accounts.length ? ` · ${change >= 0 ? "+" : "−"}${money(Math.abs(change))} desde el saldo inicial` : ""}
+            {incompleteDistribution ? " · saldos registrados provisionales" : accounts.length ? ` · ${change >= 0 ? "+" : "−"}${money(Math.abs(change))} desde el saldo inicial` : ""}
           </div>
         </article>
         {totals.cardCount ? (
           <article className={`ops-cell ${totals.cards > 0 ? "ops-warn" : ""}`}>
             <div className="ops-label">En tarjetas</div>
             <div className="ops-value">{money(totals.cards)}</div>
-            <div className="ops-meta">{totals.cards > 0 ? "Lo que debes; no cuenta como disponible" : "No debes nada en tarjetas"}</div>
+            <div className="ops-meta">{accounts.some(account=>account.kind==="tarjeta"&&(account.openingBalance==null||account.openingBalance===""))?"Saldo por confirmar · no suma al efectivo":totals.cards > 0 ? "Lo que debes; no cuenta como efectivo" : "Sin deuda de tarjeta en el saldo registrado"}</div>
           </article>
         ) : null}
         <article className={`ops-cell ${without ? "ops-warn" : ""}`}>
           <div className="ops-label">Movimientos sin cuenta</div>
           <div className="ops-value">{without}</div>
           <div className="ops-meta">
-            {without ? <>No cambian ningún saldo hasta que les pongas cuenta · <a href="#/detalle#sin-cuenta">Asignar</a></> : "Todos tienen cuenta"}
+            {without ? <>No cambian ningún saldo hasta que les pongas cuenta · <a href="#/detalle#sin-cuenta">Asignar</a></> : "Sin movimientos sin cuenta registrados"}
           </div>
         </article>
         <article className="ops-cell">
@@ -106,9 +122,21 @@ export default function Cuentas({ state, save }) {
         {without ? (
           <a className="traffic-chip traffic-warn" href="#/detalle#sin-cuenta">{cuenta(without, "movimiento", "movimientos")} sin cuenta · asignar</a>
         ) : (
-          <span className="traffic-chip traffic-ok">Todos los movimientos con cuenta</span>
+          <span className="traffic-chip">Sin movimientos sin cuenta registrados</span>
         )}
       </section>
+        </WorkspacePanel>
+        <WorkspacePanel id="cash-today" label="Efectivo y banco hoy" span={6} minSpan={4}>
+          <CashWidget cash={widgets.cash} />
+        </WorkspacePanel>
+        <WorkspacePanel id="distribution" label="Distribución por tipo" span={6} minSpan={4}>
+          <DistributionWidget distribution={widgets.distribution} cards={widgets.cards} />
+        </WorkspacePanel>
+        <WorkspacePanel id="activity-week" label="Actividad de 7 días" span={6} minSpan={4}>
+          <ActivityWidget activity={widgets.activity} />
+        </WorkspacePanel>
+        <WorkspacePanel id="account-quality" label="Salud de los registros" span={6} minSpan={4}>
+          <QualityWidget alerts={widgets.alerts} count={accounts.length} />
         </WorkspacePanel>
         <WorkspacePanel id="accounts" label="Cuentas" minSpan={6}>
       <h2 id="nueva-cuenta">Cuentas</h2>
@@ -189,9 +217,10 @@ export default function Cuentas({ state, save }) {
                   </td>
                   <td className="num calc" data-label={account.kind === "tarjeta" ? "Debes" : "Actual"}>
                     {money(account.balance)}
-                    {account.kind === "tarjeta" ? <span className="cta-note">Lo que debes</span> : null}
+                    {account.kind === "tarjeta" ? <span className="cta-note">Lo que debes</span> : null}{account.openingBalance == null || account.openingBalance==="" ? <span className="cta-note">Saldo inicial por confirmar</span> : null}
                   </td>
                   {(() => {
+                    if(account.openingBalance==null||account.openingBalance==="")return <td className="muted" data-label="Cambio">Sin confirmar</td>;
                     const diff = (Number(account.balance) || 0) - (Number(account.openingBalance) || 0);
                     const good = account.kind === "tarjeta" ? diff <= 0 : diff >= 0;
                     return (
@@ -230,12 +259,12 @@ export default function Cuentas({ state, save }) {
                 </tr>
               ))}
               <tr className="table-total">
-                <td data-label="Total">Disponible</td>
+                <td data-label="Total">Saldo sin tarjetas</td>
                 <td data-label="">{totals.cardCount ? "Sin tarjetas" : ""}</td>
-                <td className="num" data-label="Inicial">{money(totals.liquidOpening)}</td>
+                <td className="num" data-label="Inicial">{incompleteOpening?"Por confirmar":money(totals.liquidOpening)}</td>
                 <td className="num" data-label="Actual">{money(totals.liquid)}</td>
-                <td className={`num ${change === 0 ? "muted" : change > 0 ? "cta-pos" : "cta-neg"}`} data-label="Cambio">
-                  {change === 0 ? "Sin cambio" : `${change > 0 ? "+" : "−"}${money(Math.abs(change))}`}
+                <td className={`num ${incompleteDistribution || change === 0 ? "muted" : change > 0 ? "cta-pos" : "cta-neg"}`} data-label="Cambio">
+                  {incompleteDistribution?"Sin confirmar":change === 0 ? "Sin cambio" : `${change > 0 ? "+" : "−"}${money(Math.abs(change))}`}
                 </td>
                 <td data-label="">{totals.cardCount ? `Tarjetas: ${money(totals.cards)}` : ""}</td>
                 <td data-label=""></td>

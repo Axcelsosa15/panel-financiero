@@ -14,6 +14,7 @@ import {
   panoramaSignals,
   paydayPressure,
   positiveFlowStreak,
+  signalTone,
 } from "../src/panoramaSignals.js";
 
 const failures = [];
@@ -105,6 +106,11 @@ check("streak empty annual with data", positiveFlowStreak(state.annual.rows) >= 
 
 const plan = budgetPace(state);
 check("plan has id", plan.id, "plan");
+check("missing plan with no spending is neutral",budgetPace({}).level,"neutral");
+check("missing plan with spending needs attention",budgetPace({budgetSpent:20}).level,"caution");
+check("empty habit is neutral",habitSignal({}).level,"neutral");
+check("unknown signal tone is not green",signalTone("neutral"),"");
+check("empty flow does not imply surplus",panoramaKpis({}).find(k=>k.id==="flow").level,"neutral");
 check("plan left positive-ish", plan.left > 0, true);
 
 const payday = paydayPressure(state);
