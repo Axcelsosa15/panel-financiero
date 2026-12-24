@@ -97,7 +97,7 @@ Fuera de las pestañas: entrada con cuenta (Entrar, Crear cuenta, recuperar cont
 
 - RLS activo en las 3 tablas; todas las políticas son «solo lo tuyo» (`auth.uid() = user_id`) y no hay política de borrado. `panel_commit` y `panel_restore_revision` corren con los permisos de quien llama.
 - `anon` no tiene permisos. Las 8 migraciones del repo hasta el 19 dic coinciden con las aplicadas; la novena (`ritmo_snapshot_push`, 20 dic) no la revisé en Supabase [Probable que esté aplicada, porque unir aplica]. Un CI (`backend`) las aplica a un PostgreSQL desechable y prueba con dos usuarios inventados que uno no ve ni toca lo del otro.
-- `validate_model` corre en cada escritura pero solo revisa forma e ids (ver M9 / TD4).
+- `validate_model` corre en cada escritura y revisa forma e ids; `check_new_txns` rechaza montos y fechas nuevos inválidos (M9).
 - Cada migración que entra a `main` se aplica sola en el proyecto real (ver M16 / TD1).
 - Registro de cuentas abierto (A13 / TD5).
 
@@ -143,7 +143,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 | M6 | Deshacer restauraba toda la foto y se llevaba lo anotado después. | `undoHistory` | [Seguro] | **Arreglado** #164 |
 | M7 | Cada formulario tenía su regla de montos (negativos, decimales, sin tope). | Formularios y almacén | [Seguro] | **Arreglado** #166 |
 | M8 | Si se pierde la «base» de sincronización (`base: null` cuando el almacenamiento se llena), la unión duplica filas editadas y revive las borradas. | `src/sync/cloud.js:138`, `src/sync/merge.js` | [Seguro] (prueba del 19 dic) | **Arreglado** #244: la base se recupera de `panel_revisions`; si ya no está, pregunta |
-| M9 | La nube (`validate_model`) solo revisa forma e ids: acepta montos en texto, fechas imposibles y meses huérfanos. | Migración `panel_backend_foundation` | [Seguro] | **Abierto** |
+| M9 | La nube (`validate_model`) solo revisa forma e ids: acepta montos en texto, fechas imposibles y meses huérfanos. | Migración `panel_backend_foundation` | [Seguro] | **Arreglado en parte**: montos y fechas nuevos se rechazan (`20261224180000`); los meses huérfanos solo se avisan |
 | M10 | Cerrar el mismo día en dos aparatos deja dos cierres con la misma fecha. | Cierre, unión | [Seguro] (prueba) | **Arreglado** #173 |
 | M11 | Datos reales: 38 de 40 movimientos sin cuenta, 4 filas vacías en dic 2026, no existe noviembre 2026. | Supabase (datos de Axcel) | [Seguro] | **Abierto**: lo revisa Axcel, no es código |
 | M12 | Nombres repetidos: «Presupuesto» es flujo, pestaña, vista y página; tres resúmenes. | Navegación | [Seguro] | **Arreglado** #162 («Mi día», «Límites») |
