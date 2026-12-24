@@ -50,3 +50,4 @@ node server/verify-reconciliation-batch-browser.mjs
 node server/verify-obligaciones-incompletas-browser.mjs
 node server/verify-account-widgets-browser.mjs
 node server/verify-creditor-layout-browser.mjs
+node server/verify-account-activity-browser.mjs

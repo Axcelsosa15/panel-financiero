@@ -77,6 +77,8 @@ const SUITES = [
   "server/verify-obligaciones-incompletas.js",
   "server/verify-reconciliation-batch.js",
   "server/verify-account-widgets.js",
+  "server/verify-account-widget-prefs.js",
+  "server/verify-account-activity-details.js",
   "server/verify-pagos-fijos.js",
   "server/verify-conducta.js",
   "server/verify-txn-mood.js",

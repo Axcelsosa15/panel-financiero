@@ -37,7 +37,7 @@ try{
   const cash=panel("cash-today"),dist=panel("distribution"),activity=panel("activity-week"),quality=panel("account-quality");
   await cash.waitFor();await dist.waitFor();await activity.waitFor();await quality.waitFor();
   const before=await p.evaluate(key=>localStorage.getItem(key),key);
-  assert.equal(await p.locator('[data-page-layout="cuentas"] [data-panel]').count(),8);
+  assert.equal(await p.locator('[data-page-layout="cuentas"] [data-panel]').count(),9);
   assert.equal(await panel("accounts").getByRole("button",{name:"Agregar cuenta"}).count(),1);
   assert.equal(await panel("transfer").getByRole("button",{name:"Transferir",exact:true}).count(),1);
   if(c.case==="known"){
@@ -46,6 +46,7 @@ try{
    assert.match(await dist.innerText(),/\$146\.97/);
    assert.match(await dist.innerText(),/\$32\.00/);
    assert.match(await activity.innerText(),/\$25\.03[\s\S]*\$19\.05[\s\S]*\$5\.98/);
+   assert.match(await cash.innerText(),/\$162\.00[\s\S]*\+\$36\.96/);
    assert.match(await quality.innerText(),/Entradas con fecha futura/);
   }else if(c.case==="partial"){
    assert.match(await cash.innerText(),/Provisional/);

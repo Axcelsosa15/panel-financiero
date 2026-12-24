@@ -8,6 +8,9 @@ import { money, cuenta, fecha } from "../format";
 import { accountActivity, accountTotals, parseAmount, transferIssue, transfersTotal } from "../cuentasStats";
 import { accountWidgets } from "../accountWidgets.js";
 import { CashWidget, DistributionWidget, ActivityWidget, QualityWidget } from "./AccountWidgets.jsx";
+import AccountActivityDetails from "./AccountActivityDetails.jsx";
+import AccountWidgetControls from "./AccountWidgetControls.jsx";
+import { useAccountWidgetPrefs } from "../accountWidgetPrefs.js";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
 import "./patrimonio.css";
@@ -20,6 +23,8 @@ const KINDS = [
 ];
 
 export default function Cuentas({ state, save }) {
+  const {powerhouse}=useMaster();
+  const widgetPrefs=useAccountWidgetPrefs(powerhouse?"patrimonial":"actual");
   const accounts = state.accounts?.rows || [];
   const transfers = state.transfers || [];
   const months = [...state.months.plan, ...state.months.history];
@@ -42,7 +47,7 @@ export default function Cuentas({ state, save }) {
     count: accounts.filter((account) => (account.kind || "otro") === value).length,
   })).filter((row) => row.count > 0);
   const without = state.accounts?.withoutAccount ?? 0;
-  const activity = accountActivity(state);
+  const activity = useMemo(()=>accountActivity(state),[state]);
   const totals = accountTotals(accounts);
   const widgets = useMemo(()=>accountWidgets(state),[state]);
   const incompleteOpening = accounts.some(account=>account.kind!=="tarjeta" && (account.openingBalance == null || account.openingBalance===""));
@@ -59,7 +64,7 @@ export default function Cuentas({ state, save }) {
   const openingBad = Number.isNaN(openingValue);
   const nameTaken = name.trim() && accounts.some((account) => account.name.trim().toLowerCase() === name.trim().toLowerCase());
   const monthLabel = Object.fromEntries(months.map((month) => [month.id, month.label]));
-  const transferRows = [...transfers].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  const transferRows = useMemo(()=>[...transfers].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))),[transfers]);
   const change = totals.liquid - totals.liquidOpening;
 
   return (
@@ -75,7 +80,8 @@ export default function Cuentas({ state, save }) {
       <nav className="aw-quick-links" aria-label="Acciones rápidas de Cuentas">
         <button type="button" className="ghost" onClick={()=>jumpTo("accounts")}>Ir a nueva cuenta</button>
         <button type="button" className="ghost" onClick={()=>jumpTo("transfer")}>Ir a transferencia</button>
-        <button type="button" className="ghost" onClick={()=>jumpTo("cash-today")}>Ver widgets</button>
+        {widgetPrefs.visibleCount>0?<button type="button" className="ghost" onClick={()=>jumpTo(["cash-today","distribution","activity-week","account-quality","account-activity-details"].find(widgetPrefs.enabled))}>Ver widgets</button>:null}
+        <AccountWidgetControls prefs={widgetPrefs} />
       </nav>
 
       <PanelWorkspace page="cuentas" title="Distribución de paneles">
@@ -126,17 +132,20 @@ export default function Cuentas({ state, save }) {
         )}
       </section>
         </WorkspacePanel>
-        <WorkspacePanel id="cash-today" label="Efectivo y banco hoy" span={6} minSpan={4}>
-          <CashWidget cash={widgets.cash} />
+        <WorkspacePanel id="cash-today" enabled={widgetPrefs.enabled("cash-today")} label="Efectivo y banco hoy" span={6} minSpan={4}>
+          <CashWidget cash={widgets.cash} distribution={widgets.distribution} />
         </WorkspacePanel>
-        <WorkspacePanel id="distribution" label="Distribución por tipo" span={6} minSpan={4}>
+        <WorkspacePanel id="distribution" enabled={widgetPrefs.enabled("distribution")} label="Distribución por tipo" span={6} minSpan={4}>
           <DistributionWidget distribution={widgets.distribution} cards={widgets.cards} />
         </WorkspacePanel>
-        <WorkspacePanel id="activity-week" label="Actividad de 7 días" span={6} minSpan={4}>
+        <WorkspacePanel id="activity-week" enabled={widgetPrefs.enabled("activity-week")} label="Actividad de 7 días" span={6} minSpan={4}>
           <ActivityWidget activity={widgets.activity} />
         </WorkspacePanel>
-        <WorkspacePanel id="account-quality" label="Salud de los registros" span={6} minSpan={4}>
+        <WorkspacePanel id="account-quality" enabled={widgetPrefs.enabled("account-quality")} label="Salud de los registros" span={6} minSpan={4}>
           <QualityWidget alerts={widgets.alerts} count={accounts.length} />
+        </WorkspacePanel>
+        <WorkspacePanel id="account-activity-details" label="Detalle de actividad por cuenta" enabled={widgetPrefs.enabled("account-activity-details")} span={12} minSpan={6}>
+          <AccountActivityDetails state={state} accounts={accounts}/>
         </WorkspacePanel>
         <WorkspacePanel id="accounts" label="Cuentas" minSpan={6}>
       <h2 id="nueva-cuenta">Cuentas</h2>

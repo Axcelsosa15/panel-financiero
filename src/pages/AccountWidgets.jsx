@@ -4,8 +4,12 @@ import "./account-widgets.css";
 const display = value => value == null ? "—" : money(value, { digits: 2 });
 const labelCount = (count, singular, plural) => cuenta(count, singular, plural);
 
-export function CashWidget({ cash }) {
+export function CashWidget({ cash, distribution=[] }) {
   const available = cash.amount != null;
+  const registeredRows=distribution.filter(row=>row.kind==="banco"||row.kind==="efectivo");
+  const canCompare=available && registeredRows.length>0 && registeredRows.every(row=>!row.provisional && row.registered!=null);
+  const book=canCompare ? registeredRows.reduce((sum,row)=>sum+Math.round(row.registered*100),0)/100 : null;
+  const dateEffect=canCompare ? (Math.round(book*100)-Math.round(cash.amount*100))/100 : null;
   return (
     <div className="account-widget">
       <div className="aw-heading">
@@ -16,6 +20,10 @@ export function CashWidget({ cash }) {
       </div>
       <strong className="aw-hero">{display(available ? cash.amount : cash.registered)}</strong>
       <p className="aw-description">{cash.count ? `${labelCount(cash.count,"cuenta","cuentas")} de banco y efectivo · excluye tarjetas, otros activos y movimientos futuros.` : "Agrega una cuenta de banco o efectivo para conocer el saldo de hoy."}</p>
+      {canCompare ? <dl className="aw-cash-breakdown">
+        <div><dt>Banco y efectivo en el libro</dt><dd>{display(book)}</dd></div>
+        <div><dt>Efecto neto registrado de fechas futuras</dt><dd>{dateEffect>0?"+":""}{display(dateEffect)}</dd></div>
+      </dl>:null}
       {cash.provisional && cash.reasons.length ? (
         <ul className="aw-reasons" aria-label="Datos pendientes del saldo">
           {cash.reasons.map(reason => <li key={reason}>{reason}</li>)}
