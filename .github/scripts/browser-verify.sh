@@ -30,6 +30,7 @@ node server/verify-sync-browser.mjs
 node server/verify-update-browser.mjs
 node server/verify-dayclock-browser.mjs
 node server/verify-vidrio-browser.mjs
+node server/verify-relieve-browser.mjs
 node server/verify-interaccion-browser.mjs
 node server/verify-gasto-rapido-browser.mjs
 node server/verify-errores-browser.mjs
