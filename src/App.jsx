@@ -195,15 +195,20 @@ export default function App() {
     setState(await api.state());
   }, []);
 
+  // Abrir la app o pasar de día cierra el mes anterior si toca (ADR-004).
+  const abrir = useCallback(async () => {
+    setState(await api.abrir());
+  }, []);
+
   // A las 12:00 AM el panel pasa solo al día nuevo y avisa (reloj de arriba).
-  const day = useDayRollover(state?.today || null, reload);
+  const day = useDayRollover(state?.today || null, abrir);
 
   // La primera carga puede fallar (API caída, almacenamiento del navegador ilegible).
   // Antes quedaba el esqueleto para siempre; ahora el fallo se puede reintentar.
   const loadInitial = useCallback(() => {
     setLoadError("");
-    reload().catch((failure) => setLoadError(failure.message || "No se pudo cargar el panel"));
-  }, [reload]);
+    abrir().catch((failure) => setLoadError(failure.message || "No se pudo cargar el panel"));
+  }, [abrir]);
 
   useEffect(() => {
     loadInitial();

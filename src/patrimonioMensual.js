@@ -1,31 +1,38 @@
 /**
  * El patrimonio con que cerró cada mes, guardado dentro del hogar (ADR-004).
  *
- *   settings.patrimonioMensual = { mes: "2026-12", meses: { "2026-11": { neto, … } } }
+ *   settings.patrimonioMensual = { mes: "2026-12", meses: { "2026-11": { deudas, … } } }
  *
- * `mes` es el último mes en que se guardó algo. Al primer guardado de un mes
- * nuevo, y ANTES de aplicar ese cambio, se cierran los meses que faltan. Hay que
- * guardarlo porque el saldo de deudas, inversiones y ahorros se sobrescribe al
- * editarlo: después ya no se puede saber cuánto era.
+ * `mes` es el último mes en que se abrió o se guardó algo. Al abrir la app en un
+ * mes nuevo se cierran los que faltan, antes de cualquier cambio. Solo se guarda
+ * lo que no se puede reconstruir: el saldo de deudas, inversiones y ahorros, que
+ * se sobrescribe al editarlo. El efectivo sale siempre de los movimientos, así
+ * que un gasto de diciembre anotado en enero sí cuenta en diciembre.
  *
  * Las cifras son las de Balance (patrimonialSummary). Aquí no hay reglas de
  * dinero nuevas. Lo prueba server/verify-patrimonio-mensual.js.
  */
-import { compute } from "../server/finance.js";
+import { accountEffect, compute } from "../server/finance.js";
 import { patrimonialSummary } from "./master/patrimonialSummary.js";
 
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
-const CIFRAS = ["neto", "liquido", "inversiones", "ahorro", "deudas"];
+/** Los saldos que se guardan, y los únicos que la persona puede corregir. */
+export const SALDOS = ["deudas", "inversiones", "ahorro"];
 /** Un reloj mal puesto no puede inventar siglos de puntos. */
 const MAX_CIERRES = 24;
 
 const claveDe = (fecha) => `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}`;
+const centavos = (value) => Math.round((Number(value) || 0) * 100);
 const cifra = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
-const mismo = (a, b) => a === b || (!!a && !!b && a.provisional === b.provisional && CIFRAS.every((campo) => a[campo] === b[campo]));
+const mismo = (a, b) => a === b || (!!a && !!b && a.provisional === b.provisional && a.corregido === b.corregido && SALDOS.every((campo) => a[campo] === b[campo]));
 
 function leerPunto(raw) {
-  if (!raw || typeof raw !== "object" || cifra(raw.neto) == null) return null;
-  return { ...Object.fromEntries(CIFRAS.map((campo) => [campo, cifra(raw[campo])])), provisional: raw.provisional === true };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  return {
+    ...Object.fromEntries(SALDOS.map((campo) => [campo, cifra(raw[campo])])),
+    provisional: raw.provisional === true,
+    ...(raw.corregido === true ? { corregido: true } : {}),
+  };
 }
 
 /** Lo guardado, sin lo que venga roto; null si no hay nada que sirva. */
@@ -39,13 +46,12 @@ export function leerPatrimonioMensual(raw) {
   return { mes: raw.mes, meses };
 }
 
-/** El patrimonio al último día de un mes, o null si no hay nada registrado. */
+/** Los saldos al último día de un mes, o null si no hay nada registrado. */
 function puntoDe(model, clave) {
   const [year, month] = clave.split("-").map(Number);
   const resumen = patrimonialSummary(compute(model, new Date(year, month, 0, 12)));
+  if (resumen.net == null) return null;
   return leerPunto({
-    neto: resumen.net,
-    liquido: resumen.liquid,
     inversiones: resumen.investments,
     ahorro: resumen.savings,
     deudas: resumen.debt,
@@ -77,6 +83,43 @@ export function cerrarMeses(model, hoy = new Date()) {
   return model;
 }
 
+/** Efectivo al final de un día: lo de todos los movimientos menos lo posterior. */
+function efectivoAl(state, corte) {
+  const cuentas = (state.accounts?.rows || []).filter((row) => row.kind !== "tarjeta");
+  const ids = new Set(cuentas.map((row) => row.id));
+  let total = cuentas.reduce((suma, row) => suma + centavos(row.balance), 0);
+  for (const mes of state.ledger || []) {
+    for (const txn of mes.transactions || []) {
+      if (txn.date > corte && ids.has(txn.accountId) && txn.amount != null && txn.amount !== "") total -= accountEffect(txn, false);
+    }
+  }
+  return total;
+}
+
+/**
+ * Los meses cerrados, del más viejo al más nuevo, con su patrimonio neto.
+ * null si este hogar todavía no lleva la cuenta.
+ */
+export function historialPatrimonio(state) {
+  const guardado = leerPatrimonioMensual(state?.settings?.patrimonioMensual);
+  if (!guardado) return null;
+  return Object.entries(guardado.meses).map(([clave, punto]) => {
+    const [year, month] = clave.split("-").map(Number);
+    const liquido = efectivoAl(state, `${clave}-${new Date(year, month, 0).getDate()}`);
+    const neto = liquido + centavos(punto.inversiones) + centavos(punto.ahorro) - centavos(punto.deudas);
+    return { clave, year, month, ...punto, corregido: punto.corregido === true, liquido: liquido / 100, neto: neto / 100 };
+  });
+}
+
+/** La persona corrige los saldos de un mes cerrado. Cambia `model`; false si ese mes no está cerrado. */
+export function corregirMes(model, clave, saldos) {
+  const guardado = leerPatrimonioMensual(model.settings?.patrimonioMensual);
+  if (!guardado?.meses[clave]) return false;
+  guardado.meses[clave] = { ...guardado.meses[clave], ...saldos, provisional: false, corregido: true };
+  model.settings = { ...model.settings, patrimonioMensual: guardado };
+  return true;
+}
+
 /** El hogar sin este ajuste, para unir lo demás campo por campo. */
 export function sinPatrimonioMensual(model) {
   if (!model?.settings || !("patrimonioMensual" in model.settings)) return model;
@@ -85,12 +128,13 @@ export function sinPatrimonioMensual(model) {
 }
 
 /**
- * Une los cierres de dos aparatos sin preguntar: son datos calculados. Manda la
- * nube. Si solo este aparato cerró un mes y la nube tenía cambios que él no
- * había visto, su punto salió de saldos viejos: se calcula otra vez con todo
- * unido y queda provisional.
+ * Une los cierres de dos aparatos sin preguntar. Lo que corrigió la persona gana
+ * a lo calculado; si no, manda la nube. Si solo este aparato cerró un mes y la
+ * nube tenía cambios que él no había visto, su punto salió de saldos viejos: se
+ * calcula otra vez con todo unido, y queda provisional si aquí también había
+ * cambios (alguno puede ser ya del mes nuevo).
  */
-export function unirPatrimonioMensual(base, local, remote, unido, nubeCambio) {
+export function unirPatrimonioMensual(base, local, remote, unido, { nubeCambio, aquiCambio }) {
   const vacio = { mes: null, meses: {} };
   const [b, l, r] = [base, local, remote].map((model) => leerPatrimonioMensual(model?.settings?.patrimonioMensual) || vacio);
   const mes = l.mes === b.mes ? r.mes : r.mes === b.mes ? l.mes : [l.mes, r.mes].sort().at(-1);
@@ -100,10 +144,10 @@ export function unirPatrimonioMensual(base, local, remote, unido, nubeCambio) {
     const [enBase, aqui, nube] = [b.meses[clave], l.meses[clave], r.meses[clave]];
     // Quitado en un lado y sin cambios en el otro: se queda quitado.
     if (enBase && (!aqui || !nube) && mismo(enBase, aqui || nube)) continue;
-    if (nube) meses[clave] = aqui && mismo(nube, enBase) ? aqui : nube;
-    else if (nubeCambio && !enBase && !(r.mes > clave)) {
+    if (nube) meses[clave] = aqui && !mismo(aqui, enBase) && (mismo(nube, enBase) || (aqui.corregido && !nube.corregido)) ? aqui : nube;
+    else if (nubeCambio && !enBase && !aqui.corregido && !(r.mes > clave)) {
       const punto = puntoDe(unido, clave);
-      meses[clave] = punto ? { ...punto, provisional: true } : aqui;
+      meses[clave] = punto ? { ...punto, provisional: punto.provisional || aquiCambio } : aqui;
     } else meses[clave] = aqui;
   }
   return { ...unido, settings: { ...unido.settings, patrimonioMensual: { mes, meses } } };
