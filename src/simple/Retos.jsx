@@ -133,7 +133,7 @@ export default function Retos({ state, save }) {
                   <small>{detalleReto(reto, progreso)}</small>
                   {progreso.estado === "en-curso" ? (
                     <div className="s-bar is-thin" role="img" aria-label={`Día ${progreso.dia} de ${progreso.dias}`}>
-                      <span style={{ width: `${Math.round((progreso.dia / progreso.dias) * 100)}%` }} />
+                      <span style={{ "--llena": `${Math.round((progreso.dia / progreso.dias) * 100)}%` }} />
                     </div>
                   ) : null}
                 </span>

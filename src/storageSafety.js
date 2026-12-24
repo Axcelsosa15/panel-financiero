@@ -140,13 +140,32 @@ function quarantine(store, text, reason, cause) {
   } catch {
     saved = false;
   }
-  const where = saved
-    ? `Se guardó una copia sin tocar en «${QUARANTINE_KEY}» (consola del navegador → Application → Local Storage).`
-    : `No se pudo apartar una copia, pero el dato original sigue en «${STORAGE_KEY}»: no lo borres si quieres rescatarlo.`;
+  const where = saved ? "El panel no lo sobrescribió y apartó una copia igual." : "El panel no lo sobrescribió; no cupo otra copia, así que no lo borres.";
   return new StorageError(
-    `${reason} El panel no lo sobrescribió. ${where}`,
+    `${reason} ${where} Descarga la copia dañada antes de hacer nada más: es lo que hace falta para rescatar tus datos.`,
     { kind: "corrupto", cause: cause || undefined },
   );
+}
+
+/**
+ * Lo guardado que no se puede leer, tal cual está, para descargarlo. Null si
+ * lo de ahora se lee bien: entonces lo que toca es «Descargar JSON».
+ */
+export function readDamagedText({ storage } = {}) {
+  const store = getStorage(storage);
+  if (!store) return null;
+  try {
+    const text = store.getItem(STORAGE_KEY);
+    if (!text) return null;
+    try {
+      if (isModelShape(JSON.parse(text))) return null;
+    } catch {
+      // No es JSON: es justo lo que hay que rescatar.
+    }
+    return text;
+  } catch {
+    return null;
+  }
 }
 
 /** Copia recuperable antes de una operación destructiva. */
@@ -161,6 +180,31 @@ export function writeBackup(model, { storage, label = "" } = {}) {
     // Devuelve null; quien llama decide si bloquea (requireSnapshot sí bloquea:
     // sin respaldo no se reemplaza el hogar).
     return null;
+  }
+}
+
+/**
+ * Fecha y motivo del respaldo, esté entero aquí o en IndexedDB (entonces aquí
+ * solo queda su ficha y `db` dice cuál es).
+ * @returns {{ savedAt: string, label: string, db: string|null } | null}
+ */
+export function readBackupInfo({ storage } = {}) {
+  try {
+    const entry = JSON.parse(getStorage(storage)?.getItem(BACKUP_KEY) || "null");
+    if (!entry || !(typeof entry.db === "string" || isModelShape(entry.model))) return null;
+    return { savedAt: entry.savedAt || "", label: entry.label || "", db: entry.db || null };
+  } catch {
+    return null;
+  }
+}
+
+/** Deja la ficha de un respaldo que está en IndexedDB. */
+export function writeBackupInfo({ savedAt = "", label = "", db }, { storage } = {}) {
+  try {
+    getStorage(storage).setItem(BACKUP_KEY, JSON.stringify({ savedAt, label, db }));
+    return true;
+  } catch {
+    return false;
   }
 }
 

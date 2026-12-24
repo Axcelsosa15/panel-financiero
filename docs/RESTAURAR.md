@@ -7,7 +7,8 @@ se puede deshacer.
 ## 1. Deshacer en este aparato (lo último que hiciste)
 
 - **Qué guarda:** el hogar justo antes de la última acción grande (importar,
-  empezar de cero, restaurar una copia, o lo que bajó de la nube).
+  empezar de cero, restaurar una copia o el respaldo, o lo que bajó de la nube).
+  Restaurarlo copia antes lo de ahora: si te equivocas, tócalo otra vez.
 - **Dónde:** Guía, en el aviso «Hay un respaldo recuperable» › «Deshacer».
 - **Sirve para:** «me equivoqué hace un momento».
 
@@ -24,7 +25,8 @@ se puede deshacer.
 - **Dónde:** Más › Sincronizar › Versiones guardadas › «Volver a esta». La
   versión vieja se guarda como una versión nueva, así que lo de ahora sigue en
   la lista.
-- **Antes:** no deja volver con cambios sin subir; primero los sube.
+- **Antes:** no deja volver con cambios sin subir; primero los sube. Lo que
+  anotes mientras restaura no se pierde: se suma a la versión restaurada.
 - **Sirve para:** el teléfono se perdió, o todos los aparatos tienen el error.
 
 ## 4. Un archivo JSON tuyo
@@ -35,6 +37,13 @@ se puede deshacer.
 - **Restaurarlo:** Guía › Importar, marca «Reemplazar todo». Con la cuenta
   conectada, lo importado también se sube a la nube y llega a los otros
   aparatos.
+
+## Si sale «No se pudo cargar el panel»
+
+Lo guardado en ese aparato se dañó. No borres los datos del sitio: toca
+**«Descargar copia dañada»** primero. Ese archivo es lo que hace falta para
+rescatar algo que no llegara a subir. Lo que sí subió sigue en la nube y se ve
+entrando desde otro aparato.
 
 ## Ensayar una restauración (sin tocar nada)
 

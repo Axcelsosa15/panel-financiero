@@ -23,6 +23,7 @@ import { clientApi, isBlankHousehold, setPersistListener } from "../clientStore.
 import { STORAGE_KEY } from "../storageSafety.js";
 import { setIdFloor } from "../../server/plansJournal.js";
 import { mergeModels, modelCounts, sameValue } from "./merge.js";
+import { guardarChoques } from "./choques.js";
 import { anotarError, subirErrores } from "../registroErrores.js";
 import { ALREADY_REGISTERED, CONFIRM_PENDING, START_FAILED, OFFLINE_LOCAL, authMessage, canOpenOffline, isNetworkFailure } from "./authMessages.js";
 
@@ -177,8 +178,8 @@ function retryStart() {
   start().catch(() => {}).finally(() => { retrying = false; });
 }
 
-function applyModel(model) {
-  clientApi.applySyncedModel(model);
+function applyModel(model, options) {
+  clientApi.applySyncedModel(model, options);
   window.dispatchEvent(new CustomEvent(SYNC_EVENT));
 }
 
@@ -314,6 +315,7 @@ export function forgetDeviceCopies() {
       // nada
     }
   }
+  clientApi.forgetLooseBackups();
   setStatus({ state: "signed-out", email: "", choice: null, message: "Borrado. En este aparato ya no queda ninguna copia de tus datos." });
 }
 
@@ -358,6 +360,7 @@ function putAwayLocal(owner) {
   } catch {
     // nada
   }
+  clientApi.forgetLooseBackups();
   window.dispatchEvent(new CustomEvent(SYNC_EVENT));
   if (!who) return null;
   if (keepModel) return "pending";
@@ -401,6 +404,13 @@ async function fetchRow(supabase, owner) {
   return data;
 }
 
+/** Solo el número de versión: preguntar si algo cambió no baja el hogar entero. */
+async function fetchRev(supabase, owner) {
+  const { data, error } = await supabase.from(TABLE).select("rev").eq("user_id", owner).maybeSingle();
+  if (error) throw error;
+  return data?.rev ?? null;
+}
+
 async function pushModel(supabase, owner, model, expectedRev) {
   if (userId !== owner) return false;
   return commitPanelModel(supabase, owner, model, expectedRev, deviceLabel());
@@ -436,10 +446,25 @@ async function runOnce(supabase, owner) {
   const meta = readMeta();
   const writesAtStart = writes;
   const local = clientApi.exportModel();
+  const sameUser = meta.userId === owner;
+
+  // Lo normal cada minuto: la nube sigue en la versión que ya se tiene.
+  if (sameUser && meta.baseRev != null) {
+    const rev = await fetchRev(supabase, owner);
+    if (userId !== owner) return "cancelled";
+    if (writes !== writesAtStart) return "retry";
+    if (rev === meta.baseRev) {
+      if (!meta.dirty) return "ok";
+      if (!(await pushModel(supabase, owner, local, rev))) return "retry";
+      if (userId !== owner) return "cancelled";
+      writeMeta({ userId: owner, baseRev: rev + 1, base: local, dirty: writes !== writesAtStart });
+      return "ok";
+    }
+  }
+
   const row = await fetchRow(supabase, owner);
   if (userId !== owner) return "cancelled";
   if (writes !== writesAtStart) return "retry";
-  const sameUser = meta.userId === owner;
 
   if (!row) {
     if (!(await pushModel(supabase, owner, local, 0))) return "retry";
@@ -457,25 +482,16 @@ async function runOnce(supabase, owner) {
     return askWhich(local, row);
   }
 
-  if (row.rev === meta.baseRev) {
-    if (!meta.dirty) return "ok";
-    if (await pushModel(supabase, owner, local, row.rev)) {
-      if (userId !== owner) return "cancelled";
-      writeMeta({ userId: owner, baseRev: row.rev + 1, base: local, dirty: writes !== writesAtStart });
-      return "ok";
-    }
-    return "retry";
-  }
-
   let next = row.model;
   if (meta.dirty && !sameValue(local, row.model)) {
     const base = meta.base || await recoverBase(supabase, owner, meta.baseRev);
     if (userId !== owner) return "cancelled";
     if (writes !== writesAtStart) return "retry";
     if (!base) return askWhich(local, row);
-    next = mergeModels(base, local, row.model);
+    const choques = [];
+    next = guardarChoques(mergeModels(base, local, row.model, choques), choques);
   }
-  if (!sameValue(next, local)) applyModel(next);
+  if (!sameValue(next, local)) applyModel(next, { conservarDeshacer: true });
   if (sameValue(next, row.model)) {
     writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
     return "ok";
@@ -555,7 +571,8 @@ export async function resolveFirstLink(choice) {
     return;
   }
   if (choice === "cloud") {
-    const backup = clientApi.backupCurrent("antes de usar lo de la nube");
+    const backup = await clientApi.backupCurrent("antes de usar lo de la nube");
+    if (userId !== owner) return;
     if (backup === "failed" || backup === "unreadable") {
       setStatus({
         state: "error",
@@ -563,6 +580,8 @@ export async function resolveFirstLink(choice) {
       });
       return;
     }
+    // Lo anotado mientras se escribía el respaldo no está en él.
+    if (writes !== writesAtStart) return resolveFirstLink(choice);
     applyModel(row.model);
     writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
   } else {
@@ -703,19 +722,20 @@ export async function listCloudVersions() {
   const supabase = await getClient();
   const owner = userId;
   if (!supabase || !owner) throw new Error(restoreBlocker({ signedIn: false }));
-  const [snapshots, changes, row] = await Promise.all([
+  const [snapshots, changes, rev] = await Promise.all([
     listPanelSnapshots(supabase, owner),
     listPanelChanges(supabase, owner, 200).catch(() => []),
-    fetchRow(supabase, owner),
+    fetchRev(supabase, owner),
   ]);
-  return describeVersions(snapshots, changes, row?.rev ?? null);
+  return describeVersions(snapshots, changes, rev);
 }
 
 /**
  * Vuelve a una versión guardada. No borra nada: la versión vieja se guarda como
  * una versión NUEVA, así que lo de ahora sigue en la lista y se puede volver.
  * Antes deja un respaldo local (Guía → Restaurar) y no deja hacerlo con
- * cambios sin subir, para no perderlos.
+ * cambios sin subir, para no perderlos. Lo que se anote mientras se restaura
+ * no se pisa: se une con la versión restaurada, como cualquier otro cambio.
  */
 export async function restoreCloudVersion(sourceRev) {
   const supabase = await getClient();
@@ -730,15 +750,20 @@ export async function restoreCloudVersion(sourceRev) {
   const blocked = restoreBlocker({ signedIn: Boolean(supabase && owner), dirty: Boolean(readMeta().dirty), syncState: running ? "syncing" : status.state });
   if (blocked) throw new Error(blocked);
   running = true;
+  const writesAtStart = writes;
+  let anotado = false;
   setStatus({ state: "syncing", message: "" });
   try {
-    const row = await fetchRow(supabase, owner);
-    if (!row) throw new Error("La nube no tiene datos todavía.");
-    clientApi.backupCurrent(`antes de volver a una versión guardada (${row.rev})`);
-    const result = await restorePanelRevision(supabase, owner, row.rev, Number(sourceRev), deviceLabel());
+    const rev = await fetchRev(supabase, owner);
+    if (rev == null) throw new Error("La nube no tiene datos todavía.");
+    await clientApi.backupCurrent(`antes de volver a una versión guardada (${rev})`);
+    const result = await restorePanelRevision(supabase, owner, rev, Number(sourceRev), deviceLabel());
     if (!result.applied) throw new Error("La nube cambió mientras elegías. Vuelve a abrir la lista e intenta otra vez.");
     const fresh = await fetchRow(supabase, owner);
     if (userId !== owner || !fresh) return null;
+    // `dirty` además de `writes`: lo pudo anotar otra pestaña.
+    anotado = writes !== writesAtStart || Boolean(readMeta().dirty);
+    if (anotado) return fresh.rev;
     applyModel(fresh.model);
     writeMeta({ userId: owner, baseRev: fresh.rev, base: fresh.model, dirty: false });
     setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "" });
@@ -752,6 +777,9 @@ export async function restoreCloudVersion(sourceRev) {
     throw error;
   } finally {
     running = false;
+    if (again && !anotado) schedulePush(300);
+    again = false;
+    if (anotado) await syncNow();
   }
 }
 

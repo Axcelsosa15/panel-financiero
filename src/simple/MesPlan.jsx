@@ -11,6 +11,7 @@ import { DateEdit, Edit } from "../ui";
 import { asDate, monthLabel, weekOf } from "../../server/finance.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { useBajarAMovimiento, useFilasPorPartes } from "../porPartes.js";
+import { confirmarMarca, suavizarBaja, useEntradaLateral } from "./movimientoFilas.js";
 import { money } from "./simpleModel.js";
 
 /**
@@ -145,7 +146,7 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
         </div>
         {section.id === "fijo" ? (
           <label className="s-mrow-paid">
-            <input type="checkbox" checked={txn.paid === 1} onChange={({ target: { checked } }) => save(() => api.patchTxn(txn.id, { paid: checked }))} />
+            <input type="checkbox" checked={txn.paid === 1} onChange={({ target, target: { checked } }) => { if (checked) confirmarMarca(target); save(() => api.patchTxn(txn.id, { paid: checked })); }} />
             <span>Pagado</span>
           </label>
         ) : <span className="s-mrow-paid" aria-hidden="true" />}
@@ -207,7 +208,11 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
             <button
               type="button"
               className="s-ghost is-danger"
-              onClick={() => { if (window.confirm("¿Quitar este movimiento?")) save(() => api.deleteTxn(txn.id)); }}
+              onClick={({ currentTarget }) => {
+                if (!window.confirm("¿Quitar este movimiento?")) return;
+                suavizarBaja([currentTarget.closest("li")]);
+                save(() => api.deleteTxn(txn.id));
+              }}
             >
               Quitar
             </button>
@@ -234,7 +239,11 @@ export function TransferRow({ txn, accounts, selected, onToggle, save }) {
         <button
           type="button"
           className="s-mrow-more is-danger"
-          onClick={() => { if (window.confirm("¿Eliminar esta transferencia (ambos lados)?")) save(() => api.deleteTxn(txn.id)); }}
+          onClick={({ currentTarget }) => {
+            if (!window.confirm("¿Eliminar esta transferencia (ambos lados)?")) return;
+            suavizarBaja([currentTarget.closest("li")]);
+            save(() => api.deleteTxn(txn.id));
+          }}
         >
           Quitar
         </button>
@@ -285,6 +294,7 @@ export default function MesPlan({ state, save, route }) {
   const acciones = useRef({});
   const destino = useBajarAMovimiento();
   const [, setLlegada] = useState(0); // repinta aunque la búsqueda ya estuviera vacía
+  const lateral = useEntradaLateral("mes", current ? current.year * 12 + current.month : null);
   const filasListas = useFilasPorPartes(current?.id ?? null);
   // Escribir va primero; la lista filtrada lo sigue en cuanto puede.
   const busca = useDeferredValue(query);
@@ -365,7 +375,9 @@ export default function MesPlan({ state, save, route }) {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     try {
-      await save(async () => { for (const id of deletableIds(selectedVisible, visible)) await api.deleteTxn(id); });
+      const ids = deletableIds(selectedVisible, visible);
+      suavizarBaja(ids.map((id) => document.getElementById(`mov-${id}`)));
+      await save(async () => { for (const id of ids) await api.deleteTxn(id); });
     } catch {
       return; // save() ya enseña el error; la selección queda para reintentar
     }
@@ -401,7 +413,7 @@ export default function MesPlan({ state, save, route }) {
   };
 
   return (
-    <div className="s-stack s-mes">
+    <div className="s-stack s-mes" ref={lateral}>
       <section className="s-mes-bar" aria-label="Elegir mes">
         <a className={`s-icon-btn${prev ? "" : " is-off"}`} href={prev ? `#/plan/mes/${prev.id}` : undefined} aria-label={prev ? `Mes anterior: ${prev.label}` : "No hay mes anterior"} aria-disabled={!prev}>‹</a>
         <div className="s-mes-title">
@@ -479,7 +491,7 @@ export default function MesPlan({ state, save, route }) {
                       <span>{row.name}</span>
                       <strong>{money(row.spent)}{row.limit > 0 ? <small> / {money(row.limit)}</small> : <small> sin límite</small>}</strong>
                     </div>
-                    {row.limit > 0 ? <div className="s-bar is-thin"><span style={{ width: `${pct}%` }} /></div> : null}
+                    {row.limit > 0 ? <div className="s-bar is-thin"><span style={{ "--llena": `${pct}%` }} /></div> : null}
                   </li>
                 );
               })}

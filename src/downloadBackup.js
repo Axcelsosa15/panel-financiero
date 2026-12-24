@@ -1,5 +1,6 @@
 import { api, isClientStore } from "./api";
 import { exportJsonName, rememberDownload, withFormatVersion } from "./backupHistory";
+import { readDamagedText } from "./storageSafety";
 
 /** Descarga el JSON con fecha en el nombre y versión de formato, y anota cuándo fue. */
 export async function downloadHouseholdJson() {
@@ -16,12 +17,23 @@ export async function downloadHouseholdJson() {
     const match = /filename="([^"]+)"/.exec(header);
     if (match) filename = match[1];
   }
-  const blob = new Blob([JSON.stringify(model, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
+  descargar(JSON.stringify(model, null, 2), filename, "application/json");
+  rememberDownload();
+}
+
+function descargar(text, filename, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
   link.click();
-  URL.revokeObjectURL(url);
-  rememberDownload();
+  // iPhone pregunta antes de descargar: soltarlo ya dejaría el archivo vacío.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Lo que no se puede leer, tal cual está guardado. */
+export function downloadDamagedCopy() {
+  const text = readDamagedText();
+  if (!text) throw new Error("Lo guardado ya se puede leer: toca «Reintentar».");
+  descargar(text, exportJsonName(new Date()).replace(".json", "-danado.json"), "application/json");
 }

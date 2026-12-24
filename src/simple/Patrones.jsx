@@ -63,7 +63,7 @@ export default function Patrones({ state }) {
                 <li key={slot.index} className={p.peorDia?.label === slot.label ? "is-over" : ""}>
                   <span className="s-pat-label">{slot.label}</span>
                   <div className="s-bar is-thin" role="img" aria-label={`${slot.label}: ${slot.impulsivos} de ${slot.registrados} días impulsivos`}>
-                    <span style={{ width: `${pct(slot.impulsivos, slot.registrados)}%` }} />
+                    <span style={{ "--llena": `${pct(slot.impulsivos, slot.registrados)}%` }} />
                   </div>
                   <small>{slot.registrados ? `${slot.impulsivos}/${slot.registrados}` : "—"}</small>
                 </li>
@@ -134,7 +134,7 @@ export default function Patrones({ state }) {
           <header className="s-card-head"><h2 id="s-pat-wait">Patrones</h2></header>
           <p>Faltan <strong>{p.faltan}</strong> {p.faltan === 1 ? "día" : "días"} con cierre o con la emoción anotada para enseñarte patrones. Con menos de {MIN_DIAS_PATRONES} días cualquier patrón sería casualidad.</p>
           <div className="s-bar" role="img" aria-label={`${p.dias} de ${MIN_DIAS_PATRONES} días registrados`}>
-            <span style={{ width: `${pct(p.dias, MIN_DIAS_PATRONES)}%` }} />
+            <span style={{ "--llena": `${pct(p.dias, MIN_DIAS_PATRONES)}%` }} />
           </div>
         </section>
       )}

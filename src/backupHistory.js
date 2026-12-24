@@ -242,6 +242,11 @@ export function backupReminder({ lastDownload = null, now = new Date(), hasData 
   return null;
 }
 
+/** Quita solo el historial de localStorage, cuando ya está en IndexedDB. */
+export function clearHistoryKey({ storage } = {}) {
+  getStorage(storage)?.removeItem(HISTORY_KEY);
+}
+
 /**
  * Borra el historial y la marca de descarga de este aparato. Al cerrar
  * sesión, la siguiente persona no debe ver ni restaurar copias ajenas.
