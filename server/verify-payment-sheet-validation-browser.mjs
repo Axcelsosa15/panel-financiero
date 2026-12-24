@@ -24,10 +24,29 @@ try {for(const width of [320,390]){
  const count=async()=>(await read()).txns.filter(t=>t.name===debt.name&&t.section==="deuda").length;
  await p.goto(root+"#/deudas");const trigger=p.getByRole("button",{name:"Registrar un pago de "+debt.name});
  await p.locator("#deuda-"+debt.id+" .credit-toggle").click();
+ // The visible dialog owns focus even before its first requested frame;
+ // otherwise a slow frame can leave keyboard input on the opener.
+ await p.evaluate(()=>{
+  const request=window.requestAnimationFrame,cancel=window.cancelAnimationFrame;
+  const pending=new Map();let id=1e8;
+  window.requestAnimationFrame=cb=>{if(document.querySelector(".pago-sheet")){pending.set(++id,cb);return id;}return request.call(window,cb);};
+  window.cancelAnimationFrame=key=>pending.has(key)?pending.delete(key):cancel.call(window,key);
+  window.__qaReleasePaymentFrames=()=>{window.requestAnimationFrame=request;window.cancelAnimationFrame=cancel;for(const cb of pending.values())request.call(window,cb);delete window.__qaReleasePaymentFrames;};
+ });
  await trigger.click();
  const d=p.getByRole("dialog",{name:"Pago de "+debt.name});
  await d.waitFor();const amount=d.getByRole("textbox",{name:"Monto del pago"}),submit=d.getByRole("button",{name:"Registrar pago"});
- assert.equal(await amount.evaluate(el=>document.activeElement===el),true);
+ assert.deepEqual(await amount.evaluate(el=>({focused:document.activeElement===el,selected:el.selectionStart===0&&el.selectionEnd===el.value.length,hasAmount:el.value.length>0})),{focused:true,selected:true,hasAmount:true});
+ // Rapid close/open must not leave a delayed callback focusing the opener.
+ await d.getByRole("button",{name:"Cerrar",exact:true}).click();await d.waitFor({state:"detached"});
+ assert.equal(await trigger.evaluate(el=>document.activeElement===el),true,"focus restored on close before a frame");
+ await trigger.click();await d.waitFor();
+ assert.equal(await amount.evaluate(el=>document.activeElement===el),true,"focus restored on immediate reopening");
+ await d.getByRole("combobox",{name:"Cuenta",exact:true}).focus();
+ await p.evaluate(()=>window.__qaReleasePaymentFrames());
+ // Two frames after reopening: focus stays where the user moved it.
+ await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await d.getByRole("combobox",{name:"Cuenta",exact:true}).evaluate(el=>document.activeElement===el),true,"late focus does not steal the next field");
  await amount.fill("1.250");assert.equal(await submit.isDisabled(),true);
  const validation=d.getByText("«1.250» no queda claro.",{exact:false});
  if(before){assert.equal(await validation.count(),0);console.log("BEFORE",width,"invalid amount silent");}
