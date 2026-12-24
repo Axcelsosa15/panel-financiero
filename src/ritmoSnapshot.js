@@ -4,11 +4,13 @@
  * la Live Activity nativos. Nadie recalcula dinero fuera del panel: el panel
  * es la única fuente de verdad.
  *
- * Replica EXACTAMENTE la fórmula en producción de Hoy
- * (src/simple/hoyResumen.js → presupuestoRitmo, sobre simpleSummary):
- *   queda hoy = restante del mes ÷ días que quedan contando hoy
- *   semana    = ritmo × 7, sin pasar del restante
- *   si el mes se pasó: ritmo $0 y exceso aparte, sin negativos confusos.
+ * No copia la fórmula de Hoy: llama a la misma (src/simple/hoyResumen.js →
+ * presupuestoRitmo y estadoRitmoHoy), para que el widget, los avisos y la
+ * pantalla no puedan decir cosas distintas:
+ *   presupuesto de hoy = lo que había al amanecer ÷ días contando hoy
+ *   queda hoy = presupuesto − gastado, sin bajar de 0; lo de más va en exceso
+ *   semana    = ritmo × 7, sin pasar de lo que había
+ *   si el mes se pasó: ritmo $0 y excesoMes aparte, sin negativos confusos.
  * Sin límites mensuales: estado "sin-presupuesto" y cifras en null; no se
  * inventan números, igual que hace Hoy.
  *
@@ -20,9 +22,10 @@
  *
  * Funciones puras, probadas en server/verify-ritmo-snapshot.js.
  */
-import { resumenMovimientosHoy } from "./simple/hoyResumen.js";
+import { estadoRitmoHoy, presupuestoRitmo, resumenMovimientosHoy } from "./simple/hoyResumen.js";
 import { todayTxns } from "./simple/simpleModel.js";
 
+const ESTADOS = { bien: "vas-bien", apretado: "apretado", pasado: "pasado" };
 const SPENDING = ["fijo", "variable", "ahorro", "deuda"];
 
 function num(value) {
@@ -68,7 +71,7 @@ export function ritmoSnapshot(input) {
     return {
       ...base,
       mes: { presupuesto: budget, gastado: gastadoMes, restante, diasRestantes: dias >= 1 ? dias : null },
-      hoy: { presupuesto: null, gastado: gastadoHoy, queda: null, pctUsado: null },
+      hoy: { presupuesto: null, gastado: gastadoHoy, queda: null, exceso: null, pctUsado: null },
       semana: { presupuesto: null, queda: null },
       manana: { presupuesto: null },
       estado: "sin-presupuesto",
@@ -77,26 +80,23 @@ export function ritmoSnapshot(input) {
   }
 
   const excesoMes = restante < 0 ? cents(-restante) : 0;
-  const quedaHoy = restante <= 0 ? 0 : cents(restante / dias);
-  const semana = restante <= 0 ? 0 : cents(Math.min(restante, (restante / dias) * 7));
-  const presupuestoHoy = cents(gastadoHoy + quedaHoy);
-  const pctUsado = presupuestoHoy > 0 ? Math.round((gastadoHoy / presupuestoHoy) * 100) : null;
+  const ritmo = presupuestoRitmo({ budget, left: restante }, dias, gastadoHoy);
+  const dia = estadoRitmoHoy(ritmo, gastadoHoy);
   const manana = dias > 1 ? cents(Math.max(0, restante) / (dias - 1)) : null;
-
-  const estado =
-    restante < 0 || (pctUsado != null && pctUsado > 100)
-      ? "pasado"
-      : pctUsado != null && pctUsado >= 90
-        ? "apretado"
-        : "vas-bien";
 
   return {
     ...base,
     mes: { presupuesto: budget, gastado: gastadoMes, restante, diasRestantes: dias },
-    hoy: { presupuesto: presupuestoHoy, gastado: gastadoHoy, queda: quedaHoy, pctUsado },
-    semana: { presupuesto: semana, queda: semana },
+    hoy: {
+      presupuesto: ritmo.porDia,
+      gastado: gastadoHoy,
+      queda: Math.max(0, dia.quedaHoy),
+      exceso: Math.max(0, -dia.quedaHoy),
+      pctUsado: dia.pct,
+    },
+    semana: { presupuesto: ritmo.porSemana, queda: Math.max(0, cents(ritmo.porSemana - gastadoHoy)) },
     manana: { presupuesto: manana },
-    estado,
+    estado: ESTADOS[dia.nivel],
     excesoMes,
   };
 }

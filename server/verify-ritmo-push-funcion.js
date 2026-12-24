@@ -1,0 +1,157 @@
+/**
+ * La Edge Function `ritmo-push` corriendo de verdad (index.ts completo), con
+ * Supabase, Web Push y el reloj de mentira. Las reglas puras se prueban en
+ * verify-ritmo-push.js; aquí, lo que decide la función: a qué hora manda, qué
+ * registra, qué no repite y qué pasa si el aparato no acepta el aviso.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { transform } from "esbuild";
+import * as reglas from "../supabase/functions/ritmo-push/reglas.js";
+import { ritmoSnapshot } from "../src/ritmoSnapshot.js";
+import { generarLlavesVapid } from "../src/pushClient.js";
+
+const USUARIO = "u1";
+const fuente = readFileSync(new URL("../supabase/functions/ritmo-push/index.ts", import.meta.url), "utf8");
+const { code } = await transform(fuente, { loader: "ts", format: "esm", target: "es2022" });
+// Los tres import (jsr, npm y reglas) entran como parámetros.
+const cuerpo = code.replace(/^import[\s\S]*?from\s+"[^"]+";$/gm, "");
+assert.doesNotMatch(cuerpo, /^import /m);
+
+const llaves = await generarLlavesVapid();
+const secretos = {
+  VAPID_PUBLIC_KEY: llaves.publica,
+  VAPID_PRIVATE_KEY: llaves.privada,
+  VAPID_SUBJECT: "mailto:qa@example.com",
+};
+
+/** Tablas en memoria con lo poco de supabase-js que usa la función. */
+function baseFalsa(tablas) {
+  const from = (tabla) => {
+    const filtros = [];
+    let accion = "select";
+    let contar = false;
+    let uno = false;
+    const pasa = (fila) => filtros.every(([campo, valor]) => fila[campo] === valor);
+    const correr = () => {
+      const filas = tablas[tabla];
+      if (accion === "delete") {
+        tablas[tabla] = filas.filter((fila) => !pasa(fila));
+        return { error: null };
+      }
+      const data = filas.filter(pasa);
+      if (contar) return { count: data.length, data: null };
+      return { data: uno ? data[0] ?? null : data };
+    };
+    const consulta = {
+      select: (_columnas, opciones) => ((contar = opciones?.count === "exact"), consulta),
+      delete: () => ((accion = "delete"), consulta),
+      eq: (campo, valor) => (filtros.push([campo, valor]), consulta),
+      limit: () => consulta,
+      maybeSingle: () => ((uno = true), consulta),
+      insert: async (fila) => {
+        // Clave primaria (user_id, regla, fecha).
+        const repetida = tablas[tabla].some((f) => f.user_id === fila.user_id && f.regla === fila.regla && f.fecha === fila.fecha);
+        if (repetida) return { error: { code: "23505" } };
+        tablas[tabla].push(fila);
+        return { error: null };
+      },
+      then: (bien, mal) => Promise.resolve().then(correr).then(bien, mal),
+    };
+    return consulta;
+  };
+  return { from };
+}
+
+/** Monta la función con su propio mundo y devuelve cómo llamarla. */
+function montar({ snapshot, anterior = null, enviadas = [], rechazo = null }) {
+  const mundo = {
+    avisos: [],
+    rechazo,
+    ahora: null,
+    tablas: {
+      ritmo_snapshot: [{ user_id: USUARIO, snapshot, anterior }],
+      push_subscriptions: [{ id: "s1", user_id: USUARIO, endpoint: "https://push.example/1", p256dh: "p", auth: "a", zona_horaria: "America/New_York", reglas: {} }],
+      notificaciones_enviadas: enviadas.map((fila) => ({ user_id: USUARIO, ...fila })),
+    },
+  };
+  let atender;
+  const Deno = { env: { get: (nombre) => secretos[nombre] ?? "x" }, serve: (fn) => (atender = fn) };
+  const webpush = {
+    setVapidDetails: () => {},
+    sendNotification: async (_sub, carga) => {
+      if (mundo.rechazo) throw Object.assign(new Error("rechazo"), { statusCode: mundo.rechazo });
+      mundo.avisos.push(JSON.parse(carga));
+    },
+  };
+  const conHora = { ...reglas, horaYFechaEnZona: (zona) => reglas.horaYFechaEnZona(zona, mundo.ahora) };
+  new Function("Deno", "createClient", "webpush", ...Object.keys(conHora), cuerpo)(
+    Deno, () => baseFalsa(mundo.tablas), webpush, ...Object.values(conHora),
+  );
+  mundo.llamar = async (iso, cuerpoPeticion = { modo: "reloj" }, role = "service_role") => {
+    mundo.ahora = new Date(iso);
+    mundo.avisos.length = 0;
+    const token = `x.${btoa(JSON.stringify({ sub: USUARIO, role }))}.x`;
+    const res = await atender(new Request("https://f.example", {
+      method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(cuerpoPeticion),
+    }));
+    assert.equal(res.status, 200, await res.clone().text());
+    assert.equal((await res.json()).enviadas, mundo.avisos.length);
+    return mundo.avisos.map((aviso) => aviso.regla);
+  };
+  mundo.registradas = () => mundo.tablas.notificaciones_enviadas.map((f) => `${f.fecha} ${f.regla}`);
+  return mundo;
+}
+
+// $1,000 al mes; el 22 amanecen $300 para 10 días: el día es de $30.
+const el22 = (hoy) => ritmoSnapshot({ budgetTotal: 1000, gastadoMes: 700 + hoy, gastadoHoy: hoy, diasRestantes: 10, fecha: "2026-12-22" });
+
+const pruebas = {
+  "8 AM sin abrir el panel hoy: sale el resumen con lo de ayer, una vez": async () => {
+    const f = montar({ snapshot: el22(15) });
+    assert.deepEqual(await f.llamar("2026-12-23T12:05:00Z"), [], "7 AM: todavía no");
+    assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z"), ["manana"]);
+    assert.match(f.avisos[0].body, /Hoy puedes gastar \$31\.67\. Te quedan \$285 del mes \(9 días\)\. Con lo anotado hasta ayer\./);
+    assert.deepEqual(await f.llamar("2026-12-23T13:40:00Z"), [], "no repite");
+    assert.deepEqual(await f.llamar("2026-12-24T13:05:00Z"), [], "dos días sin abrir: nada");
+  },
+  "mes pasado de noche: espera a las 7 AM aunque no abras el panel": async () => {
+    const f = montar({ snapshot: el22(320), anterior: el22(15) });
+    assert.deepEqual(await f.llamar("2026-12-23T04:10:00Z", { modo: "cruces", user_id: USUARIO }, "authenticated"), [], "11:10 PM: silencio");
+    assert.deepEqual(await f.llamar("2026-12-23T11:05:00Z"), [], "6 AM: silencio");
+    assert.deepEqual(await f.llamar("2026-12-23T12:05:00Z"), ["mes-exceso"], "7 AM");
+    assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z"), [], "8 AM: ni repite ni dice que quedan $20");
+  },
+  "mes pasado y ya avisado ayer: no lo repite por la mañana": async () => {
+    const f = montar({ snapshot: el22(320), enviadas: [{ regla: "mes-exceso", fecha: "2026-12-22" }] });
+    assert.deepEqual(await f.llamar("2026-12-23T12:05:00Z"), []);
+  },
+  "al pasarte del día, avisa del 100 % en el momento": async () => {
+    const f = montar({ snapshot: el22(45), anterior: el22(24) });
+    const avisos = await f.llamar("2026-12-22T18:00:00Z", { modo: "cruces", user_id: USUARIO }, "authenticated");
+    assert.ok(avisos.includes("umbral-100"), avisos.join());
+  },
+  "si ningún aparato lo acepta no queda registrado, y se reintenta": async () => {
+    const f = montar({ snapshot: el22(320), rechazo: 503 });
+    assert.deepEqual(await f.llamar("2026-12-22T20:05:00Z"), []);
+    assert.deepEqual(f.registradas(), []);
+    f.rechazo = null;
+    assert.deepEqual(await f.llamar("2026-12-22T21:05:00Z"), ["mes-exceso"]);
+    assert.deepEqual(f.registradas(), ["2026-12-22 mes-exceso"]);
+  },
+  "tope de 3 al día": async () => {
+    const f = montar({ snapshot: el22(15), enviadas: ["umbral-80", "racha-7", "meta-cerca"].map((regla) => ({ regla, fecha: "2026-12-23" })) });
+    assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z"), []);
+  },
+};
+
+for (const [nombre, fn] of Object.entries(pruebas)) {
+  try {
+    await fn();
+    console.log(`ok  ${nombre}`);
+  } catch (error) {
+    console.log(`FAIL ${nombre}: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
+console.log(process.exitCode ? "\n✗ verify-ritmo-push-funcion falló" : "\n✓ verify-ritmo-push-funcion en verde");

@@ -6,7 +6,8 @@
  *
  * Lo que fija este archivo:
  *  - Cruces 80 % / 100 % / mes-exceso solo al cruzar, no en cada guardado.
- *  - Resumen de mañana y cierre solo con snapshot de hoy y con presupuesto.
+ *  - Resumen de mañana con el snapshot de hoy o el de ayer del mismo mes;
+ *    cierre solo con el de hoy. Siempre con presupuesto.
  *  - Silencio 22:00–07:00, prioridades y cupo diario.
  *  - El SW precarga el build con caché versionada, sigue entregando push
  *    y el manifest es standalone con rutas relativas (Pages usa subruta).
@@ -24,6 +25,7 @@ import {
   reglaManana,
   reglaMesExcesoPendiente,
   reglasQueCruzan,
+  snapshotParaHoy,
   validarConfigVapid,
 } from "../supabase/functions/ritmo-push/reglas.js";
 import {
@@ -33,6 +35,7 @@ import {
   extraerMotivoFuncion,
   generarLlavesVapid,
 } from "../src/pushClient.js";
+import { ritmoSnapshot } from "../src/ritmoSnapshot.js";
 
 const checks = [];
 function check(name, fn) {
@@ -80,11 +83,54 @@ check("mes en exceso al cruzar a negativo; día nuevo no cruza", () => {
   assert.deepEqual(reglasQueCruzan(snap(70), sin), []);
 });
 
-check("resumen de mañana solo con snapshot de hoy y presupuesto", () => {
+check("con snapshots reales: 80 %, 100 % y mes-exceso sí se alcanzan", () => {
+  // Las pruebas de arriba inventan el %; esta usa el productor de verdad.
+  // Amanecen $300 para 10 días: el día es de $30.
+  const real = (hoy) => ritmoSnapshot({
+    budgetTotal: 1000, gastadoMes: 700 + hoy, gastadoHoy: hoy, diasRestantes: 10, fecha: "2026-12-22",
+  });
+  const cruce = (a, b) => reglasQueCruzan(real(a), real(b));
+  assert.deepEqual(cruce(0, 20).map((r) => r.regla), []);
+  assert.deepEqual(cruce(20, 24).map((r) => r.regla), ["umbral-80"]);
+  assert.match(cruce(20, 24)[0].body, /80%.*\$6 /);
+  assert.deepEqual(cruce(24, 30).map((r) => r.regla), [], "gastar justo el día no es pasarse");
+  assert.deepEqual(cruce(30, 30.01).map((r) => r.regla), ["umbral-100"], "un centavo de más ya es pasarse");
+  assert.match(cruce(24, 45)[0].body, /Te pasaste hoy por \$15\. Mañana tu día baja a \$28\.33/);
+  assert.deepEqual(cruce(45, 50).map((r) => r.regla), []);
+  assert.deepEqual(cruce(45, 320).map((r) => r.regla), ["mes-exceso"]);
+  // Último día: no hay mañana que baje.
+  const ultimo = (hoy) => ritmoSnapshot({ budgetTotal: 100, gastadoMes: 70 + hoy, gastadoHoy: hoy, diasRestantes: 1, fecha: "2026-12-31" });
+  assert.equal(reglasQueCruzan(ultimo(10), ultimo(31))[0].regla, "mes-exceso");
+});
+
+check("snapshot de ayer: sirve para amanecer dentro del mismo mes", () => {
+  const ayer = ritmoSnapshot({ budgetTotal: 1000, gastadoMes: 745, gastadoHoy: 45, diasRestantes: 10, fecha: "2026-12-22" });
+  assert.equal(snapshotParaHoy(ayer, "2026-12-22"), ayer);
+  const hoy = snapshotParaHoy(ayer, "2026-12-23");
+  // Mismo número que publicaría el panel al abrirlo hoy sin gastar nada.
+  const delPanel = ritmoSnapshot({ budgetTotal: 1000, gastadoMes: 745, gastadoHoy: 0, diasRestantes: 9, fecha: "2026-12-23" });
+  assert.equal(hoy.hoy.queda, delPanel.hoy.queda);
+  assert.equal(hoy.mes.diasRestantes, 9);
+  assert.equal(hoy.deAyer, true);
+  // Más viejo, futuro, otro mes o basura: nada.
+  for (const fecha of ["2026-12-24", "2026-12-21", "basura", ""]) assert.equal(snapshotParaHoy(ayer, fecha), null, fecha);
+  assert.equal(snapshotParaHoy({ ...ayer, fecha: "2026-12-31" }, "2027-01-01"), null);
+  assert.equal(snapshotParaHoy(null, "2026-12-22"), null);
+});
+
+check("resumen de mañana: de hoy o de ayer, con presupuesto y sin mentir", () => {
   const manana = reglaManana(snap(0), "2026-12-20");
   assert.equal(manana.regla, "manana");
   assert.match(manana.body, /\$50\.57/);
-  assert.equal(reglaManana(snap(0), "2026-12-21"), null);
+  assert.doesNotMatch(manana.body, /ayer/);
+  // Sin abrir el panel hoy: sale con lo de ayer, y lo dice.
+  const conAyer = reglaManana(snap(0), "2026-12-21");
+  assert.match(conAyer.body, /\$55\.17/);
+  assert.match(conAyer.body, /11 días/);
+  assert.match(conAyer.body, /hasta ayer/);
+  assert.equal(reglaManana(snap(0), "2026-12-22"), null, "dos días sin abrir: nada");
+  // Mes pasado: «Te quedan $120» sería falso; de eso avisa mes-exceso.
+  assert.equal(reglaManana(snap(100, -120), "2026-12-20"), null);
   assert.equal(reglaManana({ ...snap(0), estado: "sin-presupuesto" }, "2026-12-20"), null);
 });
 
@@ -97,6 +143,11 @@ check("cierre solo si mañana baja 20% o más", () => {
 check("mes-exceso pendiente para tras el silencio", () => {
   assert.equal(reglaMesExcesoPendiente(snap(110, -5), "2026-12-20").regla, "mes-exceso");
   assert.equal(reglaMesExcesoPendiente(snap(50), "2026-12-20"), null);
+  // Te pasaste anoche a las 11 PM: a las 7 AM el snapshot es el de ayer.
+  const anoche = reglaMesExcesoPendiente(snap(110, -5), "2026-12-21");
+  assert.equal(anoche.regla, "mes-exceso");
+  assert.equal(anoche.deAyer, true);
+  assert.equal(reglaMesExcesoPendiente(snap(110, -5), "2026-12-22"), null);
 });
 
 
