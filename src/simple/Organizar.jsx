@@ -4,6 +4,7 @@ import BotonAccion from "../BotonAccion.jsx";
 import { useDraftGuard } from "../draftGuard.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
+import { suavizarBaja } from "./movimientoFilas.js";
 import { hrefOf } from "./routes.js";
 import Senales from "./Senales";
 import { senalesPresupuesto } from "./senales.js";
@@ -408,7 +409,7 @@ function Presupuesto({ state, save }) {
                   role="img"
                   aria-label={bar.limit ? `${bar.name}: usaste ${bar.pct}% del límite` : `${bar.name}: sin límite`}
                 >
-                  <span style={{ width: `${bar.pct}%` }} />
+                  <span style={{ "--llena": `${bar.pct}%` }} />
                 </div>
                 {editing && bar.over ? <small className="s-problem-text">Te pasaste por {money(-bar.left)}</small> : null}
                 {editing ? (
@@ -497,9 +498,10 @@ function Pendientes({ state, save }) {
   const [choice, setChoice] = useState({});
   const [busy, setBusy] = useState(false);
 
-  const assign = async (txn) => {
+  const assign = async (txn, boton) => {
     const name = choice[txn.id];
     if (!name) return;
+    suavizarBaja([boton.closest("li")]);
     setBusy(true);
     try {
       await save(() => api.patchTxn(txn.id, { name }));
@@ -510,8 +512,9 @@ function Pendientes({ state, save }) {
     }
   };
 
-  const remove = async (txn) => {
+  const remove = async (txn, boton) => {
     if (!window.confirm(`¿Quitar «${txn.notes || "Gasto sin nota"}» de ${money(txn.amount)}?`)) return;
+    suavizarBaja([boton.closest("li")]);
     setBusy(true);
     try {
       await save(() => api.deleteTxn(txn.id));
@@ -549,8 +552,8 @@ function Pendientes({ state, save }) {
                       <option value="">Elegir…</option>
                       {options.map((option) => <option key={option.name} value={option.name}>{option.name}</option>)}
                     </select>
-                    <button type="button" className="s-primary s-small" disabled={busy || !choice[txn.id]} onClick={() => assign(txn)}>Asignar</button>
-                    <button type="button" className="s-icon" aria-label={`Quitar ${txn.notes || "gasto"}`} disabled={busy} onClick={() => remove(txn)}>×</button>
+                    <button type="button" className="s-primary s-small" disabled={busy || !choice[txn.id]} onClick={({ currentTarget }) => assign(txn, currentTarget)}>Asignar</button>
+                    <button type="button" className="s-icon" aria-label={`Quitar ${txn.notes || "gasto"}`} disabled={busy} onClick={({ currentTarget }) => remove(txn, currentTarget)}>×</button>
                   </span>
                 </li>
               );

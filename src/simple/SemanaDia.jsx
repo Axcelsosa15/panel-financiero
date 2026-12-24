@@ -9,6 +9,7 @@ import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFil
 import { SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
 import { asDate, weekOf } from "../../server/finance.js";
 import { SectionFilterChips, TransferRow, TxnRow } from "./MesPlan.jsx";
+import { suavizarBaja, useEntradaLateral } from "./movimientoFilas.js";
 import { money } from "./simpleModel.js";
 
 /**
@@ -64,7 +65,9 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
     try {
-      await save(async () => { for (const id of deletableIds(selectedVisible, visible)) await api.deleteTxn(id); });
+      const ids = deletableIds(selectedVisible, visible);
+      suavizarBaja(ids.map((id) => document.getElementById(`mov-${id}`)));
+      await save(async () => { for (const id of ids) await api.deleteTxn(id); });
     } catch {
       return; // save() ya enseña el error; la selección queda para reintentar
     }
@@ -290,6 +293,7 @@ export function SemanaPlan({ state, save, route }) {
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
   const items = useMemo(() => week?.items || [], [week]);
   const ledgerState = useLedger(state, items, allTxns);
+  const lateral = useEntradaLateral(current ? (current.year * 12 + current.month) * 10 + weekNum : null);
 
   if (!current || !ledger) return <NoMonths title="Semana" />;
   if (!week) {
@@ -313,7 +317,7 @@ export function SemanaPlan({ state, save, route }) {
   const fijosPaid = fijos.filter((txn) => txn.paid === 1).length;
 
   return (
-    <div className="s-stack s-mes s-week-page">
+    <div className="s-stack s-mes s-week-page" ref={lateral}>
       <section className="s-mes-bar" aria-label="Elegir semana">
         <a className={`s-icon-btn${prev ? "" : " is-off"}`} href={prev ? `#/plan/mes/${current.id}/semana/${prev}` : undefined} aria-label={prev ? `Semana anterior: ${prev}` : "No hay semana anterior"} aria-disabled={!prev}>‹</a>
         <div className="s-mes-title">
@@ -402,6 +406,7 @@ export function DiaPlan({ state, save, route }) {
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
   const items = useMemo(() => allTxns.filter((txn) => txn.date === day && !isTransfer(txn)), [allTxns, day]);
   const ledgerState = useLedger(state, items, allTxns);
+  const lateral = useEntradaLateral(asDate(day)?.getTime() ?? null);
 
   if (!current || !ledger) return <NoMonths title="Día" />;
 
@@ -424,7 +429,7 @@ export function DiaPlan({ state, save, route }) {
   const nextHref = shift(1);
 
   return (
-    <div className="s-stack s-mes s-week-page">
+    <div className="s-stack s-mes s-week-page" ref={lateral}>
       <section className="s-mes-bar" aria-label="Elegir día">
         <a className={`s-icon-btn${prevHref ? "" : " is-off"}`} href={prevHref || undefined} aria-label="Día anterior">‹</a>
         <div className="s-mes-title">

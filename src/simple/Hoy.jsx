@@ -150,7 +150,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             {money(summary.left)} <span>de {money(summary.budget)}</span>
           </p>
           <div className="s-bar" role="img" aria-label={`Usaste ${summary.usedPct}% del presupuesto`}>
-            <span style={{ width: `${summary.usedPct}%` }} />
+            <span style={{ "--llena": `${summary.usedPct}%` }} />
           </div>
           {contexto ? <p className="s-hero-meta">{contexto}</p> : null}
           {estadoHoy ? (
@@ -227,7 +227,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
         ) : null}
         {activePeriod === "hoy" && estadoHoy && ritmo.porDia > 0 ? (
           <div className={`s-bar is-thin s-hoy-progreso is-${estadoHoy.nivel}`} role="img" aria-label={`Hoy llevas ${estadoHoy.pct}% de tu presupuesto del día`}>
-            <span style={{ width: `${Math.min(100, estadoHoy.pct)}%` }} />
+            <span style={{ "--llena": `${Math.min(100, estadoHoy.pct)}%` }} />
           </div>
         ) : null}
         {displayedMoves.length ? (
