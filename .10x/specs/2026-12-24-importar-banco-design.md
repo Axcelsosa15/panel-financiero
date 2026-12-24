@@ -28,7 +28,7 @@ En Presupuesto › Varios gastos, «Importar del banco»:
   banco va en las notas, sin números de 4 cifras o más.
 - «Ya lo anotaste»: mismo monto y sentido, hasta 3 días de diferencia, misma
   cuenta o ninguna. Solo se propone si la pareja es única en los dos sentidos.
-- Enlazar rellena lo que falte (cuenta, fecha, notas) y no cambia lo escrito.
+- Enlazar pone la cuenta y, si falta, la fecha. No cambia nada de lo escrito.
 - Una transferencia entre cuentas propias crea sus dos patas. Al importar la otra
   cuenta, su fila se reconoce como ya anotada.
 - Meses que faltan: se crean en el mismo guardado, hasta 12 meses atrás. Si el mes

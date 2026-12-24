@@ -2,7 +2,7 @@
  * One reconciliation view model for the health audit and Movimientos.
  * Candidate matches are hints, never authorization to modify/delete a transaction.
  */
-import { isTransfer, hasAmount, baseKey, eligible, hasKnownAccount, pairKey, activeReviewIndex } from "../server/reconciliationReviews.js";
+import { isTransfer, hasAmount, baseKey, eligible, hasKnownAccount, pairKey, activeReviewIndex, bankDistinct } from "../server/reconciliationReviews.js";
 
 export function reconciliationFindings(state) {
   const accounts = new Map((state.accounts?.rows || []).map(a => [a.id, a]));
@@ -36,7 +36,7 @@ export function reconciliationFindings(state) {
     // Compare every pair: dismissing A/B may never conceal a genuine B/C duplicate.
     for (const list of bucket.values()) {
       for (let i = 0; i < list.length; i++)
-        for (let j = i + 1; j < list.length; j++) add(list[i], list[j]);
+        for (let j = i + 1; j < list.length; j++) if (!bankDistinct(list[i], list[j])) add(list[i], list[j]);
     }
     const unassigned = bucket.get(null) || [];
     for (const [accountId, list] of bucket) {

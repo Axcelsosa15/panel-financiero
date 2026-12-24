@@ -1,4 +1,5 @@
 import {assignBatch} from "./batch.js";
+import { aplicarImportacion } from "./banco/aplicar.js";
 import {recordCycle} from "./cycleHistory.js";
 import { applyInstallmentChange } from "../server/installmentChanges.js";
 /**
@@ -10,7 +11,7 @@ import { applyInstallmentChange } from "../server/installmentChanges.js";
 import { validatePlan } from "../server/installments.js";
 import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
-import { applyDuplicateReview, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
+import { applyDuplicateReview, bankDistinct, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos, leerRetos } from "../server/retosSettings.js";
@@ -667,6 +668,7 @@ export function findDuplicates(txns) {
   for (const t of txns) {
     if (!t.date || !t.name || t.amount == null || t.transferGroupId != null || t.section === "transferencia") continue;
     const key = JSON.stringify([t.date, t.section, t.name.trim().toLowerCase(), t.amount, t.accountId ?? null]);
+    if (seen.has(key) && bankDistinct(seen.get(key), t)) continue;
     if (seen.has(key)) pairs.push([seen.get(key), t]);
     else seen.set(key, t);
   }
@@ -1541,6 +1543,24 @@ export const clientApi = {
     return Promise.resolve(mutate(model=>{
       const inverse=assignBatch(model,expected,accountId);
       return statePayload(model,{inverse});
+    }));
+  },
+
+  /**
+   * Guarda lo aprobado de un CSV del banco: todo o nada y con un solo Deshacer.
+   * Con `bankBalance`, el saldo inicial se mueve lo justo para que el saldo de
+   * hoy sea el del banco.
+   */
+  importBank(body = {}) {
+    return Promise.resolve(mutateDestructive("bankImport", (model) => {
+      const importado = aplicarImportacion(model, body, { today: dayKey(new Date()), fail });
+      const banco = optionalAmount(body.bankBalance, { allowNegative: true });
+      if (banco != null) {
+        const cuenta = model.accounts.find((account) => account.id === Number(body.accountId));
+        const hoy = compute(model, new Date()).accounts.rows.find((row) => row.id === cuenta.id).balanceToday;
+        cuenta.openingBalance = optionalAmount((Math.round((Number(cuenta.openingBalance) || 0) * 100) + Math.round(banco * 100) - Math.round(hoy * 100)) / 100, { allowNegative: true });
+      }
+      return statePayload(model, { importado });
     }));
   },
 

@@ -1,0 +1,296 @@
+/**
+ * Importar el CSV del banco (ADR-005). Datos inventados.
+ *
+ * Lo que fija: leer sin adivinar, no duplicar (mismo archivo, otro aparato, lo
+ * tecleado a mano), no perder dos compras iguales, todo o nada, un solo
+ * Deshacer, y que la huella sobreviva al respaldo.
+ */
+import assert from "node:assert/strict";
+
+const almacen = () => {
+  const datos = new Map();
+  return { getItem: (k) => datos.get(k) ?? null, setItem: (k, v) => datos.set(k, String(v)), removeItem: (k) => datos.delete(k), key: (i) => [...datos.keys()][i] ?? null, get length() { return datos.size; } };
+};
+globalThis.localStorage = almacen();
+globalThis.sessionStorage = almacen();
+const RealDate = Date;
+const AHORA = new RealDate(2026, 11, 24, 12).getTime();
+globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [AHORA])); } static now() { return AHORA; } };
+
+const { clientApi: api, findDuplicates } = await import("../src/clientStore.js");
+const { leerCsv, leerFilas, leerCentavos, ordenFechas, partesFecha, reconocer, separadorDecimal, textoDeArchivo, textoLimpio, comercio } = await import("../src/banco/csv.js");
+const { clasificar, cambioDeSaldo } = await import("../src/banco/clasificar.js");
+const { mergeModels, dedupeBankRows } = await import("../src/sync/merge.js");
+const { normalizeImportModel } = await import("./importModel.js");
+const { reconciliationFindings } = await import("../src/reconciliation.js");
+
+let n = 0;
+async function check(nombre, fn) {
+  try { await fn(); n += 1; } catch (error) { console.error(`FAIL ${nombre}`); throw error; }
+}
+const leer = (texto, extra = {}) => {
+  const hoja = reconocer(leerCsv(texto));
+  const orden = ordenFechas(hoja.datos.map((f) => f.celdas[hoja.columnas.fecha])) || extra.orden || "";
+  return { ...hoja, orden, ...leerFilas(hoja.datos, { columnas: hoja.columnas, orden, ...extra }) };
+};
+const corto = ({ filas }) => filas.map((f) => [f.fecha, f.centavos, f.texto]);
+
+// --- leer -------------------------------------------------------------------
+await check("formato con signo (Chase)", () => {
+  const r = leer('Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #\nDEBIT,12/20/2026,"SUPER, S.A. #0123  12345678",-42.10,DEBIT_CARD,900.00,,\nCREDIT,12/15/2026,NOMINA ACME,"1,500.00",ACH_CREDIT,942.10,,\n');
+  assert.deepEqual(corto(r), [["2026-12-20", -4210, "SUPER, S.A."], ["2026-12-15", 150000, "NOMINA ACME"]]);
+});
+await check("avisos antes del encabezado y saldo inicial (Bank of America)", () => {
+  const r = leer("Description,,Summary Amt.\nBeginning balance as of 12/01/2026,,\"1,000.00\"\n\nDate,Description,Amount,Running Bal.\n12/01/2026,Beginning balance as of 12/01/2026,,\"1,000.00\"\n12/13/2026,CAFE,\"-5.00\",\"995.00\"\n");
+  assert.deepEqual(corto(r), [["2026-12-13", -500, "CAFE"]]);
+  assert.equal(r.malas.length, 0);
+});
+await check("sin encabezado (Wells Fargo)", () => {
+  assert.deepEqual(corto(leer('"12/20/2026","-42.10","*","","SUPERMERCADO NORTE"\n"12/02/2026","10.00","*","","INTERESES"\n')), [["2026-12-20", -4210, "SUPERMERCADO NORTE"], ["2026-12-02", 1000, "INTERESES"]]);
+});
+await check("cargo y abono aparte, coma decimal y punto y coma", () => {
+  const r = leer("Fecha;Concepto;Cargo;Abono\n20/12/2026;SUPER;1.042,10;\n15/12/2026;NÓMINA;;1.500,00\n");
+  assert.deepEqual(corto(r), [["2026-12-20", -104210, "SUPER"], ["2026-12-15", 150000, "NÓMINA"]]);
+});
+await check("sin signo, con columna de tipo (Capital One)", () => {
+  const r = leer("Account Number,Transaction Description,Transaction Date,Transaction Type,Transaction Amount,Balance\n1234,Debit Card Purchase - CAFE,12/20/26,Debit,5.00,95\n1234,Deposit from ACME,12/19/26,Credit,100.00,100\n");
+  assert.deepEqual(corto(r).map((f) => f[1]), [-500, 10000]);
+  assert.equal(r.sinSigno, false);
+  assert.equal(leer("Date,Description,Amount\n12/20/2026,CAFE,5.00\n12/21/2026,PAN,3.00\n").sinSigno, true, "todo positivo y sin tipo se avisa");
+});
+await check("fechas: solo se aceptan cuando no hay duda", () => {
+  assert.equal(ordenFechas(["01/02/2026", "03/04/2026"]), "", "ambiguo: se pregunta");
+  assert.equal(ordenFechas(["01/02/2026", "13/04/2026"]), "dm");
+  assert.equal(ordenFechas(["01/02/2026", "04/13/2026"]), "md");
+  assert.equal(ordenFechas(["13/02/2026", "04/13/2026"]), "", "se contradice");
+  assert.equal(ordenFechas(["2026-12-01", "24 dic 2026", "Dec 3, 2026", "20261203"]), "md");
+  assert.deepEqual(partesFecha("24 dic 2026"), { y: 2026, a: 12, b: 24, orden: "md" });
+  assert.match(leer("Date,Description,Amount\n02/30/2026,X,-1.00\n12/20/2026,Y,-1.00\n").malas[0].motivo, /fecha/);
+});
+await check("montos: ilegible antes que equivocado", () => {
+  assert.equal(separadorDecimal(["1,234", "2,500"]), null);
+  assert.ok(Number.isNaN(leerCentavos("1,234", null)));
+  assert.equal(leerCentavos("1,234", "."), 123400);
+  assert.equal(leerCentavos("($1,234.50)", "."), -123450);
+  assert.equal(leerCentavos("12.00-", "."), -1200);
+  assert.equal(leerCentavos("−12.00", "."), -1200);
+  assert.equal(leerCentavos("0.29", "."), 29);
+  assert.equal(leerCentavos("", "."), null);
+  for (const malo of ["1.005", "12,34.50", "pendiente", "999999999.00"]) assert.ok(Number.isNaN(leerCentavos(malo, ".")), malo);
+});
+await check("archivos que no son CSV, cortados o en Windows-1252", () => {
+  assert.throws(() => textoDeArchivo(new Uint8Array([0x50, 0x4b, 3, 4]).buffer), /Excel/);
+  assert.throws(() => textoDeArchivo(new TextEncoder().encode("%PDF-1.7").buffer), /PDF/);
+  assert.throws(() => leerCsv('a,b\n"sin cerrar,1'), /cortado/);
+  assert.throws(() => leerCsv("hola"), /CSV/);
+  assert.equal(textoDeArchivo(new Uint8Array([0x4e, 0xd3, 0x4d]).buffer), "NÓM");
+});
+await check("el texto guardado no lleva tarjetas ni cuentas", () => {
+  assert.equal(textoLimpio("PAGO ZELLE A ANA Conf# 99881234 CTA XXXX4321"), "PAGO ZELLE A ANA Conf# CTA");
+  assert.equal(textoLimpio("FEDEX1234 MIAMI"), "FEDEX MIAMI", "la X del nombre se queda");
+  assert.doesNotMatch(textoLimpio("TEL 800-555-1234 REF 4111-1111-1111-1111"), /\d{4}/);
+  assert.equal(comercio("SUPER 0123 #4"), comercio("Super 0456 #7"));
+});
+await check("la huella: dos compras iguales son dos, y el orden del archivo no importa", () => {
+  const a = leer("Date,Description,Amount\n12/20/2026,CAFE 1111,-5.00\n12/20/2026,CAFE 1111,-5.00\n12/20/2026,CAFE 2222,-5.00\n");
+  assert.equal(new Set(a.filas.map((f) => f.ref)).size, 3);
+  const b = leer("Date,Description,Amount\n12/20/2026,CAFE 2222,-5.00\n12/20/2026,CAFE 1111,-5.00\n12/20/2026,CAFE 1111,-5.00\n");
+  assert.deepEqual(a.filas.map((f) => f.ref).sort(), b.filas.map((f) => f.ref).sort());
+});
+
+// --- comparar y guardar -----------------------------------------------------
+const OPCIONES = { has: (accion) => Boolean(accion) };
+const revisar = (texto, cuentaId, state, extra = {}) => clasificar({ filas: leer(texto).filas, cuentaId, state, opciones: OPCIONES, ...extra });
+const cuerpo = (filas, cuentaId, accion = (f) => f.sugerida) => ({
+  accountId: cuentaId,
+  rows: filas.filter((f) => f.grupo !== "fuera").map((f) => ({ fecha: f.fecha, centavos: f.centavos, ref: f.ref, texto: f.texto, accion: accion(f) })).filter((f) => f.accion !== "omitir"),
+});
+const saldo = (state, id) => state.accounts.rows.find((a) => a.id === id).balanceToday;
+const todos = (state) => state.ledger.flatMap((r) => r.transactions);
+
+await api.resetToSeed();
+let state = await api.createAccount({ name: "Cheques", kind: "banco", openingBalance: 100 });
+state = await api.createAccount({ name: "Ahorros", kind: "banco", openingBalance: 0 });
+const [cheques, ahorros] = state.accounts.rows.map((a) => a.id);
+const dic = state.months.plan.find((m) => m.year === 2026 && m.month === 12);
+const anotar = (body) => api.createTxn({ monthId: dic.id, week: 3, section: "variable", ...body });
+await anotar({ name: "Comida", date: "2026-12-18", amount: 42.1, notes: "Súper con Ana" });
+await anotar({ name: "Café", date: "2026-12-19", amount: 5 });
+state = await anotar({ name: "Café", date: "2026-12-19", amount: 5 });
+const inicio = JSON.stringify(api.exportModel());
+
+const CSV = `Date,Description,Amount
+12/20/2026,SUPER NORTE 0123,-42.10
+12/20/2026,CAFE UNO,-5.00
+12/16/2026,GASOLINERA 77,-30.00
+12/16/2026,GASOLINERA 77,-30.00
+12/15/2026,NOMINA ACME,1500.00
+12/14/2026,TRANSFER TO SAV,-200.00
+12/13/2026,TIENDA REFUND,12.00
+11/28/2026,SUPER NORTE 0999,-60.00
+12/31/2026,FUTURO,-1.00
+01/02/2024,VIEJO,-1.00
+`;
+let filas = revisar(CSV, cheques, state);
+const por = (texto) => filas.filter((f) => f.crudo.startsWith(texto));
+await check("cada fila cae en su grupo", () => {
+  assert.equal(por("SUPER NORTE 0123")[0].grupo, "probable", "otro nombre, dos días después y sin cuenta");
+  assert.equal(por("CAFE")[0].grupo, "revisar", "dos parecidos: no se elige solo");
+  assert.equal(por("CAFE")[0].sugerida, "");
+  assert.deepEqual(por("GASOLINERA").map((f) => f.grupo), ["nuevo", "nuevo"]);
+  assert.equal(por("NOMINA")[0].sugerida, "nuevo:ingreso:");
+  assert.equal(por("TIENDA")[0].grupo, "revisar", "reembolso");
+  assert.match(por("FUTURO")[0].motivo, /futura/);
+  assert.match(por("VIEJO")[0].motivo, /un año/);
+  assert.equal(revisar(CSV, cheques, state, { desde: "2026-12-01" }).find((f) => f.crudo.startsWith("SUPER NORTE 0999")).grupo, "fuera");
+});
+await check("no se enlaza por sentido, cuenta o fecha equivocados", () => {
+  const uno = (linea) => revisar(`Date,Description,Amount\n${linea}\n`, cheques, state)[0].grupo;
+  assert.equal(uno("12/20/2026,ABONO,42.10"), "nuevo", "entra dinero, lo anotado sale");
+  assert.equal(uno("12/22/2026,SUPER,-42.10"), "nuevo", "cuatro días");
+  assert.equal(uno("12/21/2026,SUPER,-42.10"), "probable", "tres días");
+});
+
+const cafe = todos(state).find((t) => t.name === "Café").id;
+const elegir = (f) => f.crudo.startsWith("CAFE") ? `enlazar:${cafe}` : f.crudo.startsWith("TIENDA") ? "omitir"
+  : f.crudo.startsWith("TRANSFER") ? `transferencia:${ahorros}` : f.crudo.startsWith("GASOLINERA") ? "nuevo:variable:Gasolina" : f.sugerida;
+await check("todo o nada: una fila mala no guarda ninguna", async () => {
+  const malo = cuerpo(filas, cheques, elegir);
+  malo.rows.at(-1).accion = "";
+  await assert.rejects(async () => api.importBank(malo), /Falta decidir/);
+  for (const cambio of [{ centavos: 1.5 }, { fecha: "2026-13-01" }, { fecha: "2026-12-31" }, { ref: "x" }, { accion: "nuevo:ingreso:X", centavos: -100 }, { accion: "enlazar:999999" }, { accion: `transferencia:${cheques}` }]) {
+    const body = cuerpo(filas, cheques, elegir);
+    Object.assign(body.rows.at(-1), cambio);
+    await assert.rejects(async () => api.importBank(body), Error, JSON.stringify(cambio));
+  }
+  assert.equal(JSON.stringify(api.exportModel()), inicio);
+  assert.equal((await api.state()).undo, null, "lo que falló no deja Deshacer");
+});
+await check("el saldo que se enseña antes de guardar es el que queda", async () => {
+  const antes = saldo(state, cheques);
+  const elegidas = filas.map((fila) => ({ fila, accion: elegir(fila) }));
+  const previsto = Math.round(antes * 100) + cambioDeSaldo(elegidas, { cuentaId: cheques, today: state.today });
+  state = await api.importBank(cuerpo(filas, cheques, elegir));
+  assert.equal(Math.round(saldo(state, cheques) * 100), previsto);
+  assert.equal(saldo(state, ahorros), 200);
+  assert.deepEqual(state.importado, { nuevos: 4, enlazados: 2, transferencias: 1, meses: [state.ledger.find((r) => r.month.year === 2026 && r.month.month === 11).month.label] });
+});
+await check("lo anotado a mano conserva lo suyo y gana la cuenta", () => {
+  const t = todos(state).find((x) => x.name === "Comida");
+  assert.deepEqual([t.date, t.notes, t.amount, t.accountId, t.bank.text], ["2026-12-18", "Súper con Ana", 42.1, cheques, "SUPER NORTE"]);
+  assert.equal(todos(state).filter((x) => x.name === "Café").length, 2);
+});
+await check("lo nuevo guarda categoría, nota limpia y semana", () => {
+  const gas = todos(state).filter((x) => x.name === "Gasolina");
+  assert.equal(gas.length, 2, "dos cargas iguales del mismo día son dos");
+  assert.deepEqual([gas[0].week, gas[0].paid, gas[0].notes, gas[0].control], [3, 1, "GASOLINERA 77", "Semana 3"]);
+  assert.equal(new Set(todos(state).map((x) => x.id)).size, todos(state).length);
+  assert.equal(findDuplicates(todos(state)).length, 0, "el banco dice que son distintas");
+  assert.equal(reconciliationFindings(state).duplicatePairs.length, 1, "solo los dos cafés de antes");
+});
+await check("el mismo archivo otra vez no trae nada nuevo", async () => {
+  const otra = revisar(CSV, cheques, state);
+  assert.deepEqual(otra.filter((f) => f.grupo !== "fuera").map((f) => f.crudo), ["TIENDA REFUND"], "solo lo que se omitió");
+  await assert.rejects(async () => api.importBank(cuerpo(filas, cheques, elegir)), /cambió/);
+  await assert.rejects(async () => api.importBank(cuerpo(por("NOMINA"), cheques)), /cambió/, "tampoco como nuevo");
+});
+await check("la otra cuenta reconoce su pata de la transferencia", async () => {
+  const [f] = revisar("Date,Description,Amount\n12/15/2026,TRANSFER FROM CHK,200.00\n", ahorros, state);
+  assert.equal(f.grupo, "probable");
+  assert.equal(cambioDeSaldo([{ fila: f, accion: f.sugerida }], { cuentaId: ahorros, today: state.today }), 0, "ya contaba en el saldo");
+  const luego = await api.importBank(cuerpo([f], ahorros));
+  assert.equal(saldo(luego, ahorros), 200, "no se cuenta dos veces");
+  state = await api.undo();
+});
+await check("recuerda la categoría y la transferencia de cada comercio", () => {
+  const r = revisar("Date,Description,Amount\n12/22/2026,GASOLINERA 99,-25.00\n12/21/2026,TRANSFER TO SAV,-10.00\n", cheques, state);
+  assert.deepEqual(r.map((f) => f.sugerida), ["nuevo:variable:Gasolina", `transferencia:${ahorros}`]);
+  const sinEsa = clasificar({ filas: leer("Date,Description,Amount\n12/22/2026,GASOLINERA 99,-25.00\n").filas, cuentaId: cheques, state, opciones: new Set() });
+  assert.equal(sinEsa[0].sugerida, "nuevo:variable:", "una categoría borrada no se propone");
+});
+await check("si el banco reescribe una fila, se pregunta en vez de duplicar", () => {
+  const r = revisar(CSV.replace("NOMINA ACME", "ACME PAYROLL FINAL"), cheques, state).find((f) => f.crudo.startsWith("ACME"));
+  assert.equal(r.grupo, "revisar");
+  assert.match(r.motivo, /cambiar el texto/);
+});
+await check("un solo Deshacer quita la importación entera", async () => {
+  await api.resetToSeed();
+  await api.importModel(JSON.parse(inicio), { replace: true });
+  const antes = JSON.stringify(api.exportModel());
+  state = await api.importBank(cuerpo(filas, cheques, elegir));
+  assert.deepEqual([state.undo.label, state.undo.alta], ["la importación del banco", true]);
+  await api.undo();
+  assert.equal(JSON.stringify(api.exportModel()), antes);
+});
+await check("ajustar el saldo inicial deja el saldo de hoy como el del banco", async () => {
+  state = await api.importBank({ ...cuerpo(filas, cheques, elegir), bankBalance: -12.34 });
+  assert.equal(saldo(state, cheques), -12.34);
+  assert.equal(saldo(state, ahorros), 200);
+});
+await check("la huella sobrevive al respaldo JSON; una rota se descarta", () => {
+  const model = JSON.parse(JSON.stringify(api.exportModel()));
+  const vuelta = normalizeImportModel(model);
+  assert.deepEqual(vuelta.txns.map((t) => t.bank), model.txns.map((t) => t.bank));
+  model.txns.find((t) => t.bank).bank = { ref: "<script>", text: 1 };
+  assert.equal(normalizeImportModel(model).txns.filter((t) => t.bank).length, vuelta.txns.filter((t) => t.bank).length - 1);
+});
+
+await check("respeta los duplicados que ya se excluyeron", async () => {
+  await api.importModel(JSON.parse(inicio), { replace: true });
+  await anotar({ name: "Luz", date: "2026-12-10", week: 2, amount: 80, accountId: cheques });
+  state = await anotar({ name: "Luz", date: "2026-12-10", week: 2, amount: 80 });
+  const excluir = async (queda) => {
+    const par = todos(state).filter((t) => t.name === "Luz").sort((a, b) => a.id - b.id);
+    const { pairKey } = await import("./reconciliationReviews.js");
+    const keep = par.find(queda);
+    const quitar = par.find((t) => t !== keep);
+    state = await api.reviewDuplicate({ action: "exclude", ids: par.map((t) => t.id), key: pairKey(...par), keepId: keep.id, excludeId: quitar.id, reason: "repetido" });
+  };
+  await excluir((t) => t.accountId === cheques);
+  assert.equal(todos(state).filter((t) => t.name === "Luz").length, 1);
+  const luz = "Date,Description,Amount\n12/10/2026,ELECTRICA,-80.00\n";
+  const f = revisar(luz, cheques, state);
+  assert.equal(f[0].candidatos.length, 1, "el excluido no se ofrece");
+  state = await api.importBank(cuerpo(f, cheques));
+  assert.equal(todos(state).filter((t) => t.name === "Luz").length, 1, "enlazar no revive el excluido");
+
+  // Uno importado y luego excluido no vuelve a salir.
+  await api.importModel(JSON.parse(inicio), { replace: true });
+  await anotar({ name: "Luz", date: "2026-12-10", week: 2, amount: 80, accountId: cheques, paid: true });
+  state = await api.importBank(cuerpo(f, cheques, () => "nuevo:variable:Luz"));
+  await excluir((t) => !t.bank);
+  assert.equal(revisar(luz, cheques, state)[0].motivo, "ya importado");
+});
+
+// --- dos aparatos -----------------------------------------------------------
+await check("importar lo mismo en dos aparatos sin sincronizar no duplica", async () => {
+  const base = JSON.parse(inicio);
+  const importar = async () => {
+    await api.importModel(structuredClone(base), { replace: true });
+    await api.importBank(cuerpo(filas, cheques, elegir));
+    return JSON.parse(JSON.stringify(api.exportModel()));
+  };
+  const a = await importar();
+  const b = await importar();
+  // El otro aparato repartió otros ids.
+  const nuevos = new Map(b.txns.filter((t) => !base.txns.some((x) => x.id === t.id)).map((t, i) => [t.id, 9e14 + i]));
+  for (const t of b.txns) { t.id = nuevos.get(t.id) ?? t.id; if (t.transferGroupId) t.transferGroupId += 50; }
+  const choques = [];
+  const unido = mergeModels(base, a, b, choques);
+  assert.deepEqual(unido.txns.map((t) => [t.date, t.amount, t.accountId, t.name]).sort(), a.txns.map((t) => [t.date, t.amount, t.accountId, t.name]).sort());
+  assert.deepEqual(choques, []);
+  assert.equal(unido.txns.filter((t) => t.transferGroupId != null).length, 2);
+});
+await check("al quitar repetidos no se pierde la otra mitad de una transferencia", () => {
+  const t = (id, accountId, ref, extra = {}) => ({ id, accountId, amount: 5, transferGroupId: null, bank: ref ? { ref, text: "" } : undefined, ...extra });
+  const g = { transferGroupId: 7 };
+  const quedan = (base, txns) => dedupeBankRows({ txns: base }, { txns, plans: [{ paidTxnId: 3 }] });
+  const suelta = quedan([], [t(3, 2, "r2"), t(1, 1, "r1", g), t(2, 2, "r2", g)]);
+  assert.deepEqual(suelta.txns.map((x) => x.id), [1, 2], "gana la transferencia completa");
+  assert.equal(suelta.plans[0].paidTxnId, 2);
+  const vieja = t(3, 2, "r2");
+  assert.deepEqual(quedan([vieja], [vieja, t(1, 1, "r1", g), t(2, 2, "r2", g)]).txns.length, 3, "r1 no está en otro sitio: quedan todos");
+  assert.deepEqual(quedan([vieja], [vieja, t(1, 1, null, g), t(2, 2, "r2", g)]).txns.map((x) => x.id), [3]);
+  assert.equal(quedan([], [t(1, 1, "r1"), t(2, 2, "r1")]).txns.length, 2, "otra cuenta no es repetido");
+});
+console.log(`ok  importar del banco: ${n} comprobaciones`);

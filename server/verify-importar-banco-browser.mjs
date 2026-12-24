@@ -1,0 +1,137 @@
+/**
+ * Presupuesto › Varios gastos › Importar del banco, en iPhone y en los dos
+ * diseños: archivo → revisión → un guardado → un Deshacer. Datos inventados.
+ */
+import "./browserFailureAnnotation.mjs";
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+
+mkdirSync("qa-screenshots", { recursive: true });
+const today = new Date("2026-12-24T12:00:00");
+const raw = initialData(today);
+raw.settings.householdName = "QA banco";
+const model = seedToModel(raw);
+model.accounts = [
+  { id: 1, name: "Cheques QA", kind: "banco", openingBalance: 100, sortOrder: 1 },
+  { id: 2, name: "Ahorros QA", kind: "banco", openingBalance: 0, sortOrder: 2 },
+  { id: 3, name: "Tarjeta QA", kind: "tarjeta", openingBalance: 0, sortOrder: 3 },
+];
+const dic = model.months.find((m) => m.year === 2026 && m.month === 12).id;
+const gasto = (id, day, amount, notes) => ({ id, monthId: dic, week: 3, section: "variable", name: null, notes, amount, date: `2026-12-${day}`, paid: null, sortOrder: id, accountId: null, transferGroupId: null, transferLeg: null, time: null, mood: null, method: null });
+model.txns = [gasto(1, 18, 42.1, "Súper con Ana"), gasto(2, 19, 5, "Café"), gasto(3, 19, 5, "Pan")];
+const categoria = model.categories.find((c) => c.group === "variable").name;
+const CSV = `Date,Description,Amount
+12/20/2026,SUPERMERCADO NORTE DE LA CIUDAD CON UN NOMBRE LARGUISIMO 0123456,-42.10
+12/20/2026,CAFE UNO,-5.00
+12/16/2026,GASOLINERA 77,-30.00
+12/09/2026,GASOLINERA 81,-31.50
+12/15/2026,NOMINA ACME,"1,500.00"
+12/14/2026,TRANSFER TO SAVINGS,-200.00
+11/28/2026,SUPER NORTE,-60.00
+12/31/2026,FUTURO,-1.00
+12/12/2026,ROTA,pendiente
+`;
+const archivo = (texto, name = "movimientos.csv") => ({ name, mimeType: "text/csv", buffer: Buffer.from(texto) });
+const key = "panel-financiero-model-v1";
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+try {
+  for (const daily of ["actual", "v3"]) {
+    const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, serviceWorkers: "block" });
+    const fuera = [];
+    await cx.route("**/*", (r) => {
+      if (r.request().method() !== "GET") fuera.push(r.request().url());
+      return r.request().url().startsWith("http://127.0.0.1:4173/") ? r.continue() : r.abort();
+    });
+    const p = await cx.newPage();
+    p.setDefaultTimeout(10000);
+    await p.clock.setFixedTime(today);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    await p.addInitScript(({ model, key, daily }) => {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, JSON.stringify(model));
+      localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
+    }, { model, key, daily });
+    const guardado = () => p.evaluate((k) => localStorage.getItem(k), key);
+    await p.goto("http://127.0.0.1:4173/panel-financiero/#/plan");
+    await p.getByRole("button", { name: "Importar del banco" }).click();
+    const cuenta = p.getByRole("combobox", { name: "Cuenta", exact: true });
+    await cuenta.waitFor();
+    assert.deepEqual(await cuenta.locator("option").allInnerTexts(), ["Elige la cuenta…", "Cheques QA", "Ahorros QA"], "sin tarjetas");
+    const input = p.getByLabel("Archivo CSV");
+
+    await input.setInputFiles(archivo("PK\u0003\u0004", "hoja.xlsx"));
+    await p.getByText("Eso es un Excel. Descárgalo del banco como CSV.").waitFor();
+    await input.setInputFiles(archivo("Date,Description,Amount\n12/01/2026,A,-1.00\n12/02/2026,B,-2.00\n"));
+    await p.getByText("Elige la cuenta de este archivo.").waitFor({ state: "hidden" }).catch(() => {});
+    await p.getByText("No queda claro si la fecha es mes/día o día/mes. Elige cuál es.").waitFor();
+
+    const antes = await guardado();
+    await cuenta.selectOption({ label: "Cheques QA" });
+    await input.setInputFiles(archivo(CSV));
+    const nuevos = p.getByRole("region", { name: "Nuevos" });
+    await nuevos.waitFor();
+    assert.equal(await input.evaluate((el) => el.files[0]?.name), "movimientos.csv", "se ve qué archivo está abierto");
+    const probable = p.getByRole("region", { name: "Probablemente ya lo anotaste" });
+    assert.match(await probable.locator("select option:checked").innerText(), /Súper con Ana · 18 dic/);
+    const revisar = p.getByRole("region", { name: "Por revisar" });
+    assert.equal(await revisar.locator("li").count(), 1);
+    assert.match(await p.getByRole("region", { name: "No se importan" }).innerText(), /con fecha futura[\s\S]*Línea 10\s*no entiendo el monto/);
+
+    // Una elección vale para el mismo comercio.
+    const gas = nuevos.getByRole("combobox", { name: /GASOLINERA/ });
+    await gas.first().selectOption({ label: categoria });
+    assert.equal(await gas.nth(1).locator("option:checked").innerText(), categoria);
+    await nuevos.getByRole("combobox", { name: /TRANSFER/ }).selectOption({ label: "Pasó a Ahorros QA" });
+
+    const guardar = p.getByRole("button", { name: /^Guardar \d/ });
+    await guardar.click();
+    await p.getByText("Falta decidir 1 movimiento en «Por revisar».").waitFor();
+    assert.equal(await guardado(), antes, "revisar no guarda nada");
+    await revisar.locator("select").selectOption({ label: "Sin categoría · Café · 19 dic" });
+
+    const saldo = p.getByRole("region", { name: "Saldo de Cheques QA" });
+    // 100 + 1500 − 42.10 − 5 − 30 − 31.50 − 200 − 60
+    assert.match(await saldo.innerText(), /\$100[\s\S]*\$1,231\.40/);
+    assert.match(await saldo.innerText(), /crea el mes que falta: noviembre de 2026/);
+    await saldo.getByLabel(/según el banco/).fill("1,000.00");
+    await saldo.getByText(/\$231\.40 de diferencia/).waitFor();
+    await saldo.getByLabel("Ajustar el saldo inicial para que cuadre").check();
+
+    for (const ancho of [320, 390]) {
+      await p.setViewportSize({ width: ancho, height: 844 });
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `sin desborde a ${ancho}px`);
+      const bajos = await p.locator(".s-banco :is(select, input:not([type=checkbox]), button, summary, .s-check)").evaluateAll((els) => els.filter((el) => { const r = el.getBoundingClientRect(); return r.width && r.height < 44; }).map((el) => el.outerHTML.slice(0, 80)));
+      assert.deepEqual(bajos, [], `se toca con el dedo a ${ancho}px`);
+      const montados = await p.locator(".s-banco-fila").evaluateAll((els) => els.filter((li) => { const [, a, b] = [...li.children].map((n) => n.getBoundingClientRect()); return a.right > b.left + 1 || a.width < 60; }).length);
+      assert.equal(montados, 0, `texto y monto no se enciman a ${ancho}px`);
+    }
+    await p.screenshot({ path: `qa-screenshots/importar-banco-${daily}.png`, fullPage: true });
+
+    await guardar.click();
+    await p.getByText("Listo: 4 movimientos nuevos, 2 que ya tenías, 1 transferencia.").waitFor();
+    const luego = JSON.parse(await guardado());
+    assert.equal(luego.txns.length, 3 + 4 + 2);
+    assert.equal(luego.accounts[0].openingBalance, -131.4);
+    await p.getByText("Se guardó la importación del banco.").waitFor();
+
+    // El mismo archivo otra vez: nada que guardar.
+    await input.setInputFiles(archivo(CSV));
+    await p.getByRole("region", { name: "No se importan" }).getByText("ya importado").waitFor();
+    assert.equal(await guardar.count(), 0);
+
+    await p.getByRole("button", { name: "Deshacer", exact: true }).click();
+    await p.getByText("Quitaste la importación del banco.").waitFor();
+    assert.deepEqual(JSON.parse(await guardado()).txns, JSON.parse(antes).txns);
+    assert.deepEqual(JSON.parse(await guardado()).accounts, JSON.parse(antes).accounts);
+    assert.deepEqual(fuera, [], "nada sale del aparato");
+    assert.deepEqual(errors, []);
+    await cx.close();
+  }
+  console.log("ok  importar del banco en el navegador");
+} finally {
+  await browser.close();
+}

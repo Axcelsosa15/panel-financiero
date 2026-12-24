@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../api";
+import { api, isClientStore } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
 import { useDraftGuard } from "../draftGuard.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -12,6 +12,7 @@ import { colorCategoria } from "./hoyResumen.js";
 import { nivelBarra, presupuestoPorCuenta, textoQueda, topesConCambios, topesGuardados } from "./topes.js";
 import TxnEditList from "./TxnEdit";
 import CategoriaDetalle from "./CategoriaDetalle";
+import ImportarBanco from "./ImportarBanco";
 import { anchorRecordId } from "../hashRoute.js";
 import "./presupuesto.css";
 import {
@@ -58,7 +59,14 @@ function Stats({ state }) {
 
 const blankRow = (today) => ({ key: Math.random().toString(36).slice(2), notes: "", amount: "", category: "", date: today });
 
+/** Varios gastos: a mano o, si vienen del banco, desde su CSV. */
 function Varios({ state, save }) {
+  const [banco, setBanco] = useState(false);
+  if (banco) return <ImportarBanco state={state} save={save} onClose={() => setBanco(false)} />;
+  return <VariosAMano state={state} save={save} onBanco={isClientStore ? () => setBanco(true) : null} />;
+}
+
+function VariosAMano({ state, save, onBanco }) {
   const categories = expenseCategories(state);
   const [rows, setRows] = useState(() => [blankRow(state.today), blankRow(state.today), blankRow(state.today)]);
   const [problem, setProblem] = useState("");
@@ -162,6 +170,16 @@ function Varios({ state, save }) {
         {" "}Cerraste {review.closedDays} de 7 días{review.impulsive ? `, y ${review.impulsive} tuvieron impulsos` : ""}.
       </p>
       <Stats state={state} />
+
+      {onBanco ? (
+        <section className="s-card s-soft" aria-labelledby="s-banco-entrada">
+          <header className="s-card-head">
+            <h2 id="s-banco-entrada">¿Los tienes en el banco?</h2>
+            <button type="button" className="s-ghost" onClick={onBanco}>Importar del banco</button>
+          </header>
+          <p className="s-muted">Con el CSV de tu cuenta, sin teclearlos uno por uno.</p>
+        </section>
+      ) : null}
 
       <form className="s-card" onSubmit={submit} aria-labelledby="s-batch-title">
         <header className="s-card-head">

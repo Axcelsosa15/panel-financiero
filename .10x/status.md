@@ -3,3 +3,4 @@
 - **detalle-por-categoria:** unido en el PR 269. Falta iPhone real.
 - **historial-de-patrimonio:** ADR-004 aceptado. Cierre mensual implementado, PR 270. Falta la pantalla en Balance.
 - **fondo-relieve:** implementado y probado en Chromium; falta verlo en el iPhone de Axcel.
+- **importar-banco:** ADR-005 aceptado. Implementado y probado en Chromium con datos inventados. Falta un CSV real y el iPhone de Axcel.
