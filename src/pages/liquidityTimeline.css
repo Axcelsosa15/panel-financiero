@@ -104,11 +104,14 @@
     width:min(100%,1061.538px); /* SVG max-height 230 × viewBox 720 / 156. */
     margin-inline:auto; min-height:calc(1.5em + 5px);
   }
-  .lt-date-tick { position:absolute; left:var(--lt-tick-x); top:5px; width:0; white-space:nowrap; }
+  /* Position the actual layout box at the tick. Translated inline-blocks
+     can retain their pre-transform scroll extent, creating false horizontal
+     page overflow at the rightmost date in wider fonts. */
+  .lt-date-tick { position:absolute; left:var(--lt-tick-x); top:5px; width:0; white-space:nowrap; display:flex; justify-content:center; }
   .lt-date-tick::before { content:""; position:absolute; top:-5px; left:0; width:1px; height:4px; background:var(--text-secondary); }
-  .lt-date-label { display:inline-block; transform:translateX(-50%); }
-  .lt-date-tick:first-child .lt-date-label { transform:none; }
-  .lt-date-tick:last-child .lt-date-label { transform:translateX(-100%); }
+  .lt-date-label { display:block; flex:0 0 auto; }
+  .lt-date-tick:first-child { justify-content:flex-start; }
+  .lt-date-tick:last-child { justify-content:flex-end; }
 }
 /* Match numeric headings and values. The header's horizontal padding includes
    the row's 1px border, so the same column edge is used throughout the list. */

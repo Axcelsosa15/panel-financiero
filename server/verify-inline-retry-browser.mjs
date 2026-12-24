@@ -18,20 +18,24 @@ try{
    if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full,daily:"actual"}));}
    window.qaFail=false;const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(window.qaFail&&k===key)throw new DOMException("QuotaExceeded QA","QuotaExceededError");return original.call(this,k,v);};
   },{key,model,full});
-  await p.goto(root+"#/mes");const amount=p.locator("#mov-1").getByLabel("Monto",{exact:true});await amount.waitFor();
+  await p.goto(root+"#/mes");const row=p.locator("#mov-1"),amount=row.getByLabel("Monto",{exact:true}),feedback=row.locator(".inline-edit-feedback");await amount.waitFor();
   const stored=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns[0].amount,key);
   await p.evaluate(()=>window.qaFail=true);await amount.fill("12.34");await amount.press("Enter");
-  await p.getByText(/El almacenamiento del navegador está lleno/).first().waitFor();
+  await feedback.getByText(/No guardado\. Almacenamiento lleno\. Tu edición sigue aquí/i).waitFor();
   console.log("AFTER_REJECTED_WRITE",full,width,await amount.inputValue(),await stored());
   assert.equal(await stored(),10);assert.equal(await amount.inputValue(),"12.34","failed inline write retains draft");
   assert.equal(await amount.getAttribute("aria-invalid"),"true");
   await p.evaluate(()=>window.qaFail=false);await amount.click();await amount.press("Enter");
-  await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).txns[0].amount===12.34,key);
+  // Poll storage from Node; the production CSP forbids eval-based polling.
+  const deadline=Date.now()+8000;
+  while(await stored()!==12.34&&Date.now()<deadline)await new Promise(r=>setTimeout(r,100));
+  assert.equal(await stored(),12.34,"Enter retries the exact draft");
+  await feedback.waitFor({state:"detached"});
   assert.equal(await amount.inputValue(),"12.34");assert.notEqual(await amount.getAttribute("aria-invalid"),"true");
   // Second failed edit can be deliberately discarded without replacing the saved amount.
   await p.evaluate(()=>window.qaFail=true);await amount.fill("20.20");await amount.press("Enter");
-  await amount.waitFor();await p.waitForFunction(()=>document.querySelector("#mov-1 input[aria-label=Monto]")?.getAttribute("aria-invalid")==="true");
-  await amount.click();await amount.press("Escape");
+  await feedback.waitFor();assert.equal(await amount.getAttribute("aria-invalid"),"true");
+  await amount.click();await amount.press("Escape");await feedback.waitFor({state:"detached"});
   assert.equal(await amount.inputValue(),"12.34");assert.equal(await stored(),12.34);assert.notEqual(await amount.getAttribute("aria-invalid"),"true");
   assert.deepEqual(errors,[]);await cx.close();console.log("PASS inline quota failure, retained draft, retry once and Escape",full,width);
  }
