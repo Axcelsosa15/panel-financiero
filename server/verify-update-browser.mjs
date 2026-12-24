@@ -4,6 +4,7 @@
  * el botón; el resto lo sirve `vite preview` como siempre. Modelo sintético.
  */
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
@@ -126,7 +127,7 @@ async function offlineShell() {
 
   await page.goto(`${base}/hoy`);
   await page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
-  await page.waitForFunction(async () => {
+  await waitForPageState(page, async () => {
     const registration = await navigator.serviceWorker?.ready;
     if (!registration?.active || !navigator.serviceWorker.controller) return false;
     const names = await caches.keys();
@@ -134,7 +135,7 @@ async function offlineShell() {
     if (!name) return false;
     const cached = await (await caches.open(name)).keys();
     return cached.some((request) => request.url.includes("index.html")) && cached.length > 3;
-  }, null, { timeout: 20000 });
+  }, null, 20000);
 
   const push = await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready;

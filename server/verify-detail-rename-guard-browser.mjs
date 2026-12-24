@@ -1,4 +1,5 @@
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
 import {initialData} from "./initial.js";
@@ -16,7 +17,7 @@ try{for(const w of mode==="before"?[390]:[320,390,430]){
  console.log(mode,w,renamed,prompts.length);
  if(mode==="before"){assert.equal(renamed,"Acreedor QA");assert.equal(prompts.length,0);await c.close();continue;}
  assert.equal(renamed,"Otra deuda QA","decline leaves original");assert.match(prompts[0],/pago suelto/);assert.equal(await name.inputValue(),"Otra deuda QA","cancel restores edit");assert.equal(await name.getAttribute("aria-invalid"),null,"cancel is not a failed save");
- accept=true;await name.fill("Acreedor QA");await name.press("Enter");await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).txns.find(t=>t.id===1).name==="Acreedor QA",key);
+ accept=true;await name.fill("Acreedor QA");await name.press("Enter");await waitForPageState(p, k=>JSON.parse(localStorage.getItem(k)).txns.find(t=>t.id===1).name==="Acreedor QA", key, 30000);
  let after=await read();assert.equal(after.txns.length,2);assert.equal(after.txns[0].amount,25);assert.deepEqual(after.manualPayments,m.manualPayments);
  // Category select on an existing card purchase must prompt too; declining
  // restores the selected option, without moving or adding money.

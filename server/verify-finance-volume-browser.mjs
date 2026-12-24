@@ -1,4 +1,5 @@
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
 import {fixture,today} from "./finance-volume-fixture.mjs";
@@ -33,7 +34,7 @@ for(const [width,height,dpr] of cases){
  const t=performance.now();
  await txn.getByRole("button",{name:/Editar/}).click();
  const input=txn.getByRole("textbox",{name:"Monto",exact:true});await input.fill("123.45");await input.press("Enter");
- await p.waitForFunction(({key,id})=>JSON.parse(localStorage.getItem(key)).txns.find(row=>row.id===id).amount===123.45,{key,id});
+ await waitForPageState(p, ({key,id})=>JSON.parse(localStorage.getItem(key)).txns.find(row=>row.id===id).amount===123.45, {key,id}, 45000);
  const end=await digest();assert.equal(end.count,rows);assert.equal(end.sum,before.sum-Math.round(original*100)+12345);
  console.log(JSON.stringify({width,rows,saveMs:Math.round(performance.now()-t),exact:true}));
  assert.deepEqual(errors,[]);

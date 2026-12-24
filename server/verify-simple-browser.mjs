@@ -174,7 +174,7 @@ try {
   await buscador.getByLabel("Buscar una pantalla").fill("cierre");
   await buscador.getByLabel("Buscar una pantalla").press("Enter");
   await buscador.waitFor({ state: "detached" });
-  await p.waitForFunction(() => window.location.hash === "#/hoy/cierre");
+  await p.waitForURL(url => url.hash === "#/hoy/cierre", {timeout:30000});
   assert.equal(await p.locator(".side-nav").count(), 0, "el buscador no saca del diseño nuevo");
   await p.goto(`${base}/hoy`);
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
@@ -200,7 +200,7 @@ try {
   await buscadorDato.getByLabel("Buscar una pantalla").fill("12.50");
   await buscadorDato.getByText("Movimientos", { exact: true }).waitFor();
   await buscadorDato.getByRole("link", { name: /12\.50/ }).click();
-  await p.waitForFunction(() => /^#\/plan\/mes\/\d+#mov-\d+$/.test(window.location.hash));
+  await p.waitForURL(url => /^#\/plan\/mes\/\d+#mov-\d+$/.test(url.hash), {timeout:30000});
   await p.locator(".s-mrow.is-open").waitFor();
   await p.goto(`${base}/hoy`);
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
@@ -210,7 +210,7 @@ try {
   await buscadorCat.getByLabel("Buscar una pantalla").fill("alimentos");
   await buscadorCat.getByText("Categorías", { exact: true }).waitFor();
   await buscadorCat.getByRole("link", { name: /^Alimentos/ }).click();
-  await p.waitForFunction(() => window.location.hash === "#/herramientas/categorias#cat-item-3");
+  await p.waitForURL(url => url.hash === "#/herramientas/categorias#cat-item-3", {timeout:30000});
   await p.locator("#cat-item-3").waitFor();
   await p.goto(`${base}/hoy`);
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
@@ -291,14 +291,14 @@ try {
   assert.equal(await p.locator(".s-conexiones").count(),0);
   await p.getByRole("navigation",{name:"Flujos",exact:true}).getByRole("link",{name:"Presupuesto",exact:true}).click();
   await p.getByRole("navigation",{name:"Pestañas de Presupuesto",exact:true}).getByRole("link",{name:"Cheque",exact:true}).click();
-  await p.waitForFunction(() => window.location.hash === "#/plan/cheque");
+  await p.waitForURL(url => url.hash === "#/plan/cheque", {timeout:30000});
   await p.getByRole("heading",{name:"Presupuesto",exact:true,level:1}).waitFor();
   await p.goto(`${base}/hoy`);
   await p.getByRole("heading",{name:"Hoy",exact:true,level:1}).waitFor();
   assert.equal(await p.locator(".s-conexiones").count(),0);
   await p.getByRole("navigation",{name:"Flujos",exact:true}).getByRole("link",{name:"Presupuesto",exact:true}).click();
   await p.getByRole("navigation",{name:"Pestañas de Presupuesto",exact:true}).getByRole("link",{name:"Pendientes",exact:true}).click();
-  await p.waitForFunction(() => window.location.hash === "#/plan/pendientes");
+  await p.waitForURL(url => url.hash === "#/plan/pendientes", {timeout:30000});
   // Mes es nativo: sin el marco viejo, con su barra de meses y su registro.
   await p.goto(`${base}/plan/mes`);
   await p.locator(".s-mes, .s-mes-create").first().waitFor();
@@ -334,7 +334,7 @@ try {
     document.querySelector(".s-legacy").appendChild(link);
   });
   await p.getByRole("link", { name: "Ir a pasivos (prueba)" }).click();
-  await p.waitForFunction(() => window.location.hash === "#/plan/pasivos");
+  await p.waitForURL(url => url.hash === "#/plan/pasivos", {timeout:30000});
   assert.equal(await p.locator(".side-nav").count(), 0, "sigue en el modo simple");
 
   // Herramientas dentro del marco: sin menú lateral y sin salir del diseño nuevo.
@@ -382,7 +382,7 @@ try {
   // Y dice dónde viven los que se fueron, con un enlace que SALE del marco:
   // traducirlo lo devolvería a esta misma pestaña.
   await p.getByRole("link", { name: /Abrir Ajustes en el panel completo/ }).click();
-  await p.waitForFunction(() => window.location.hash === "#/ajustes");
+  await p.waitForURL(url => url.hash === "#/ajustes", {timeout:30000});
   await p.locator(".side-nav").waitFor();
   // Fuera del marco los tres bloques siguen intactos.
   for (const [selector, label] of BLOQUES_DEL_PANEL) {
@@ -396,20 +396,20 @@ try {
     .getByRole("navigation", { name: "Pestañas de Metas", exact: true })
     .getByRole("link", { name: "Etapas", exact: true })
     .click();
-  await p.waitForFunction(() => window.location.hash === "#/metas/etapas");
+  await p.waitForURL(url => url.hash === "#/metas/etapas", {timeout:30000});
   assert.equal(await p.locator(".side-nav").count(), 0, "la pestaña Etapas no expulsa");
   // Etapas conserva sus enlaces funcionales, sin etiquetas de navegación repetidas al pie.
   assert.equal(await p.locator(".s-conexiones").count(),0);
   // «Más» lleva a Panorama dentro de Patrimonio, no al panel completo.
   await p.goto(`${base}/mas`);
   await p.getByRole("link", { name: /^Panorama/ }).click();
-  await p.waitForFunction(() => window.location.hash === "#/patrimonio/panorama");
+  await p.waitForURL(url => url.hash === "#/patrimonio/panorama", {timeout:30000});
   await p.getByRole("heading", { name: "Patrimonio", exact: true, level: 1 }).waitFor();
   await p.screenshot({ path: "qa-screenshots/44-simple-herramientas.png", fullPage: true });
   // Atajos de «Más» (cambio F): Liquidez diaria abre el Mapa financiero dentro del marco.
   await p.goto(`${base}/mas`);
   await p.getByRole("link", { name: /^Liquidez diaria/ }).click();
-  await p.waitForFunction(() => window.location.hash === "#/patrimonio/mapa-financiero");
+  await p.waitForURL(url => url.hash === "#/patrimonio/mapa-financiero", {timeout:30000});
   assert.equal(await p.locator(".side-nav").count(), 0, "el atajo no saca del diseño nuevo");
 
   // Las pestañas viejas: cada panel es una tarjeta y sus funciones siguen ahí.
@@ -485,7 +485,7 @@ try {
   await quitarQa.click();
   await quitarQa.waitFor({ state: "detached" });
   await p.getByRole("navigation", { name: "Semanas del presupuesto" }).getByRole("link", { name: /^Semana 2/ }).click();
-  await p.waitForFunction(() => location.hash === "#/plan/presupuesto/completo/2");
+  await p.waitForURL(url => url.hash === "#/plan/presupuesto/completo/2", {timeout:30000});
   assert.equal(await p.locator(".s-budget-weeks [aria-current='page']").innerText().then((text) => text.startsWith("Semana 2")), true, "la semana elegida se marca");
   assert.match(await p.getByRole("region", { name: "Indicadores de presupuesto" }).innerText(), /Semana 2/, "los indicadores siguen la semana");
   assert.equal(await p.getByLabel("Nueva línea de ingreso").getAttribute("placeholder"), "Agregar a semana 2");
@@ -605,7 +605,7 @@ try {
   await noOverflow(m, "buscador móvil");
   await m.screenshot({ path: "qa-screenshots/56-buscador-movil.png" });
   await buscadorMovil.getByRole("link", { name: /Mapa financiero/ }).click();
-  await m.waitForFunction(() => window.location.hash === "#/patrimonio/mapa-financiero");
+  await m.waitForURL(url => url.hash === "#/patrimonio/mapa-financiero", {timeout:30000});
   assert.deepEqual(mobile.errors, []);
   await mobile.context.close();
 

@@ -1,5 +1,6 @@
 /** Regression for draft loss on hash navigation, history traversal and reload. */
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
@@ -26,7 +27,7 @@ try{for(const [full,width,fallback] of [["actual",1440,false],["patrimonial",390
  const waitPrompt=async n=>{for(let i=0;i<40&&prompts.length<n;i++)await p.waitForTimeout(75);assert.equal(prompts.length,n);};
  await open();
  await amount(1).fill("11.11");await amount(2).fill("22.22");await amount(2).press("Enter");
- await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).txns.every(t=>t.amount===({1:11.11,2:22.22}[t.id])),key);
+ await waitForPageState(p, k=>JSON.parse(localStorage.getItem(k)).txns.every(t=>t.amount===({1:11.11,2:22.22}[t.id])), key, 8500);
  await p.waitForTimeout(150);assert.equal(prompts.length,0);
  await p.goto(root+"#/deudas");await debt();await p.goto(root+"#/mes");await amount(1).waitFor();assert.equal(prompts.length,0,"clean navigation does not warn");
  // Cancel then accept browser Back; the real history entry and draft survive cancel.

@@ -65,7 +65,7 @@ try {
   await romper();
   await aviso().waitFor();
   await page.evaluate(() => { window.location.hash = "#/plan"; });
-  await page.waitForFunction(() => location.hash === "#/plan");
+  await page.waitForURL(url => url.hash === "#/plan", {timeout:30000});
   await aviso().waitFor({ state: "detached" });
   console.log("ok  cambiar de pestaña limpia el error");
 
