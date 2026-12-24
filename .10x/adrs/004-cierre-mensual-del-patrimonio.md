@@ -1,6 +1,6 @@
 # ADR-004: El patrimonio de cada mes se guarda al cerrarse, dentro del hogar
 
-**Estado:** Propuesto (decide Axcel) · **Fecha:** 2026-12-24 · **Tema:** `historial-de-patrimonio`
+**Estado:** Aceptado · **Fecha:** 2026-12-24 · **Tema:** `historial-de-patrimonio`
 
 ## Contexto
 Balance enseña el patrimonio de hoy, no si sube o baja. El pasado no se puede
@@ -13,16 +13,21 @@ La primera vez que se guarda algo en un mes nuevo, y **antes** de aplicar ese
 cambio, el panel calcula el patrimonio al último día del mes anterior y lo guarda
 en `settings.patrimonioMensual`:
 
-`{ desde: "2026-12", meses: { "2026-12": { neto, liquido, inversiones, ahorro, deudas, provisional } } }`
+`{ mes: "2027-01", meses: { "2026-12": { neto, liquido, inversiones, ahorro, deudas, provisional } } }`
 
 - El mes en curso no se guarda: se enseña en vivo.
-- `desde` se fija al estrenarlo. Antes de ese mes no se inventan puntos.
+- `mes` es el último mes en que se guardó algo. Al estrenarlo no se inventan
+  puntos anteriores.
 - Un mes cerrado no se reescribe solo. Si faltan varios, se cierran todos con el
-  último estado conocido.
+  último estado conocido, 24 como mucho. Si `mes` queda en el futuro (reloj mal
+  puesto), esos cierres se quitan.
 - Las cifras salen de `patrimonialSummary`, igual que Balance. Si allí salen
   provisionales, el punto también.
 - Si dos aparatos cierran el mismo mes con cifras distintas, queda el de la nube,
   sin preguntar: es un dato calculado, no algo que la persona escribió.
+- Si solo lo cerró este aparato y la nube tenía cambios que él no había visto, su
+  punto salió de saldos viejos: se calcula otra vez con todo unido y queda
+  provisional.
 
 ## Alternativas
 | Alternativa | Complejidad | Por qué no |
@@ -41,7 +46,7 @@ en `settings.patrimonioMensual`:
 - Solo cubre el almacén del navegador, no el servidor local (TD8).
 
 ## Pasos
-1. PR de datos, sin pantalla: cierre en `mutate()` de `clientStore.js`, lectura
+1. Hecho en el PR 270, sin pantalla: cierre en `mutate()` de `clientStore.js`, lectura
    validada del ajuste, regla de unión en `sync/merge.js` y pruebas (cambio de año,
    meses saltados, dos aparatos, deshacer, restaurar un respaldo).
 2. PR de pantalla en Patrimonio › Balance, cuando haya al menos un mes cerrado.

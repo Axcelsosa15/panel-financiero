@@ -125,6 +125,7 @@ const SUITES = [
   "server/verify-debt-payment-submission.js",
   "server/verify-presupuesto-coherente.js",
   "server/verify-categoria-detalle.js",
+  "server/verify-patrimonio-mensual.js",
   "server/verify-ganancia-sin-costo.js",
   "server/verify-pago-anticipado.js",
   "server/verify-backup-generated.js",
