@@ -65,6 +65,8 @@ import { parseHashRoute } from "./hashRoute";
 import { isStatePayload } from "./statePayload";
 import {createSaveQueue} from "./saveQueue.js";
 import {STORAGE_KEY} from "./storageSafety.js";
+import CopiaDanada from "./CopiaDanada.jsx";
+import AvisoChoques from "./sync/AvisoChoques.jsx";
 
 function readHashParts() {
   return parseHashRoute(window.location.hash.replace(/^#/, "") || "/");
@@ -598,18 +600,19 @@ export default function App() {
         <div className="app-main" aria-busy={state || loadError ? undefined : "true"}>
           <Avisos clasico error={error} onCloseError={() => setError("")} undo={undoInfo} onUndo={runUndo} onDismissUndo={dismissUndo} />
           {isClientStore ? <AvisoEleccion /> : null}
+          {isClientStore ? <AvisoChoques state={state} save={save} /> : null}
           <DayNotice day={day.notice} onDismiss={day.dismiss} variant="classic" waiting={Boolean(day.waiting)} />
           {!state && loadError ? (
             <div className="load-failure" role="alert">
               <h1>No se pudo cargar el panel</h1>
               <p className="load-failure-detail">{loadError}</p>
-              <p className="hint">
-                Si el aviso habla del almacenamiento del navegador, tus datos NO se borraron: siguen guardados y se
-                pueden rescatar desde las herramientas de desarrollo del navegador.
-              </p>
-              <button type="button" className="button" onClick={loadInitial}>
-                Reintentar
-              </button>
+              <p className="hint">Tus datos no se borraron: siguen guardados donde estaban.</p>
+              <div className="gap">
+                <button type="button" className="button" onClick={loadInitial}>
+                  Reintentar
+                </button>
+                <CopiaDanada className="button ghost" />
+              </div>
             </div>
           ) : null}
           {state ? (

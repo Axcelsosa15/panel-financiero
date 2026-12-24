@@ -59,7 +59,7 @@ export default function TopesWidget({ periodo, rows, today }) {
                   </span>
                 </div>
                 <div className={`s-bar is-thin is-${nivel}`} role="img" aria-label={`${row.categoria}: usaste ${m.pct}% del tope`}>
-                  <span style={{ width: `${m.pct}%` }} />
+                  <span style={{ "--llena": `${m.pct}%` }} />
                 </div>
               </li>
             );

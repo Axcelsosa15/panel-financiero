@@ -7,6 +7,9 @@
  *  - La marca de la pestaña activa se desliza y, quieta, no deja rastro.
  *  - La hoja baja con el dedo: un poco vuelve, bastante o rápido cierra.
  *  - Lo que se abre bajo una fila asoma, y los avisos se despiden.
+ *  - Al quitar una fila, lo de abajo sube sin saltar y no queda ninguna copia.
+ *  - El mes entra desde el lado hacia el que vas; «Pagado» confirma al marcar.
+ *  - Las barras enseñan su porcentaje exacto y se mueven sin cambiar de ancho.
  *  - Colapsar el menú lateral no anima las columnas (recolocaba toda la página).
  */
 import "./browserFailureAnnotation.mjs";
@@ -159,6 +162,147 @@ try {
   await lista.page.locator(".s-mrow-more").first().click();
   assert.equal(await lista.page.locator(".s-mrow-detail").first().evaluate((node) => getComputedStyle(node).animationName), "s-despliega", "el detalle asoma");
   await lista.context.close();
+
+  /** Quita la segunda fila y sigue, cuadro a cuadro, a la que estaba debajo. */
+  const quitarFila = async (reducedMotion) => {
+    const caso = await open("#/plan/mes", { reducedMotion });
+    caso.page.on("dialog", (dialog) => dialog.accept());
+    await caso.page.locator(".s-mrow-more").nth(1).click();
+    await caso.page.locator(".s-mrow-detail").scrollIntoViewIfNeeded();
+    await caso.page.waitForTimeout(350);
+    const visto = await caso.page.evaluate(async () => {
+      const fila = document.querySelector(".s-mrow-detail").closest("li");
+      const debajo = fila.nextElementSibling || fila.closest(".s-mes-block").nextElementSibling;
+      const lugar = () => Math.round(debajo.getBoundingClientRect().top);
+      const antes = lugar();
+      const total = document.querySelectorAll(".s-mrow").length;
+      [...fila.querySelectorAll("button")].find((boton) => boton.textContent.trim() === "Quitar").click();
+      const pasos = [];
+      const copias = [];
+      for (let t = performance.now(); performance.now() - t < 700;) {
+        await new Promise(requestAnimationFrame);
+        pasos.push(lugar());
+        copias.push(document.querySelectorAll(".s-fila-sale").length);
+      }
+      return { antes, pasos, copias: Math.max(...copias), quedan: document.querySelectorAll(".s-fila-sale").length, total, ahora: document.querySelectorAll(".s-mrow").length };
+    });
+    assert.deepEqual(caso.errores, []);
+    await caso.context.close();
+    return visto;
+  };
+  const baja = await quitarFila("no-preference");
+  const fin = baja.pasos.at(-1);
+  assert.ok(baja.antes - fin > 40, `lo de abajo sube (${baja.antes} → ${fin})`);
+  assert.ok(new Set(baja.pasos.filter((y) => y < baja.antes && y > fin)).size >= 3, `pasa por el camino, no salta (${[...new Set(baja.pasos)]})`);
+  assert.ok(baja.pasos.every((y, i) => i === 0 || y <= baja.pasos[i - 1] + 1), `sube sin retroceder (${[...new Set(baja.pasos)]})`);
+  assert.equal(baja.copias, 1, "la fila se despide");
+  assert.equal(baja.quedan, 0, "no queda ninguna copia");
+  assert.equal(baja.ahora, baja.total - 1);
+  const quieta = await quitarFila("reduce");
+  assert.equal(quieta.copias, 0);
+  assert.equal(new Set(quieta.pasos.filter((y) => y !== quieta.antes)).size, 1, "sin movimiento, va directo a su sitio");
+
+  // Las demás pantallas con filas: Semana, Día y Pendientes (quitar y asignar).
+  const plan = JSON.parse(model).months.find((mes) => mes.kind === "plan");
+  const dia = (n) => `${plan.year}-${String(plan.month).padStart(2, "0")}-${String(n).padStart(2, "0")}`;
+  const conPendientes = JSON.parse(model);
+  conPendientes.txns.slice(-6).forEach((txn, i) => Object.assign(txn, { name: null, section: "variable", notes: `Pendiente ${i}` }));
+  const deUnaPantalla = async (hash, boton, preparar) => {
+    const caso = await open(hash, { prefs: { "panel-financiero-model-v1": JSON.stringify(conPendientes) } });
+    caso.page.on("dialog", (dialog) => dialog.accept());
+    await preparar(caso.page);
+    await caso.page.waitForTimeout(300);
+    const visto = await caso.page.evaluate(async (nombre) => {
+      const pulsar = [...document.querySelectorAll(".s-stack li button")].find((b) => !b.disabled && nombre === (b.getAttribute("aria-label")?.split(" ")[0] || b.textContent.trim()));
+      const fila = pulsar.closest("li");
+      pulsar.click();
+      let sube = 0;
+      let copias = 0;
+      for (let t = performance.now(); performance.now() - t < 500;) {
+        await new Promise(requestAnimationFrame);
+        copias = Math.max(copias, document.querySelectorAll(".s-fila-sale").length);
+        sube = Math.max(sube, document.getAnimations().filter((a) => a.effect.getKeyframes()[0].transform?.startsWith("translateY(") && a.effect.getTiming().duration === 180).length);
+      }
+      return { fuera: !fila.isConnected, copias, sube: sube > 0, quedan: document.querySelectorAll(".s-fila-sale").length };
+    }, boton);
+    assert.deepEqual(visto, { fuera: true, copias: 1, sube: true, quedan: 0 }, `${hash} · ${boton}`);
+    assert.deepEqual(caso.errores, []);
+    await caso.context.close();
+  };
+  const abrirFila = async (page) => {
+    await page.locator(".s-mrow-more").first().click();
+    await page.locator(".s-mrow-detail").scrollIntoViewIfNeeded();
+  };
+  await deUnaPantalla(`#/plan/mes/${plan.id}/semana/1`, "Quitar", abrirFila);
+  await deUnaPantalla(`#/plan/mes/${plan.id}/dia/${dia(1)}`, "Quitar", abrirFila);
+  await deUnaPantalla("#/plan/pendientes", "Quitar", (page) => page.locator(".s-pending li").first().scrollIntoViewIfNeeded());
+  await deUnaPantalla("#/plan/pendientes", "Asignar", (page) => page.locator(".s-pending select").first().selectOption({ index: 1 }));
+
+  // Semana y Día también entran del lado hacia el que vas.
+  for (const [hash, siguiente] of [[`#/plan/mes/${plan.id}/semana/1`, "Semana siguiente"], [`#/plan/mes/${plan.id}/dia/${dia(5)}`, "Día siguiente"]]) {
+    const caso = await open(hash);
+    const desde = await caso.page.evaluate(async (nombre) => {
+      document.querySelector(`.s-mes-bar a[aria-label^="${nombre}"]`).click();
+      for (let i = 0; i < 20; i += 1) {
+        await new Promise(requestAnimationFrame);
+        const una = document.querySelector(".s-mes").getAnimations({ subtree: true }).find((a) => a.effect.getKeyframes()[0].transform?.startsWith("translateX"));
+        if (una) return una.effect.getKeyframes()[0].transform;
+      }
+      return null;
+    }, siguiente);
+    assert.equal(desde, "translateX(14px)", `${hash} · ${siguiente}`);
+    await caso.context.close();
+  }
+
+  const meses = await open("#/plan/mes");
+  const cambiarMes = (flecha) => meses.page.evaluate(async (nombre) => {
+    document.querySelector(`.s-mes-bar a[aria-label^="${nombre}"]`).click();
+    for (let i = 0; i < 20; i += 1) {
+      await new Promise(requestAnimationFrame);
+      const una = document.querySelector(".s-mes").getAnimations({ subtree: true }).find((a) => a.effect.getKeyframes()[0].transform?.startsWith("translateX"));
+      if (una) return { desde: una.effect.getKeyframes()[0].transform, ms: una.effect.getTiming().duration };
+    }
+    return null;
+  }, flecha);
+  const adelante = await cambiarMes("Mes siguiente");
+  await meses.page.waitForTimeout(250);
+  const atras = await cambiarMes("Mes anterior");
+  assert.deepEqual([adelante?.desde, atras?.desde], ["translateX(14px)", "translateX(-14px)"], "entra del lado hacia el que vas");
+  assert.ok(adelante.ms <= 200);
+  await meses.page.waitForTimeout(250);
+  assert.equal(await meses.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "sin desborde");
+
+  const pagado = meses.page.locator(".s-mrow-paid input").first();
+  if (await pagado.count()) {
+    await pagado.setChecked(false);
+    const anima = (valor) => pagado.evaluate((node, marcar) => { if (node.checked !== marcar) node.click(); return node.getAnimations().length; }, valor);
+    assert.equal(await anima(true), 1, "marcar confirma");
+    await meses.page.waitForTimeout(300);
+    assert.equal(await anima(false), 0, "desmarcar no celebra");
+  } else assert.fail("el mes de prueba no trae pagos fijos");
+  assert.deepEqual(meses.errores, []);
+  await meses.context.close();
+
+  const barras = await open("#/hoy");
+  const medidas = await barras.page.evaluate(async () => {
+    const pista = document.createElement("div");
+    pista.className = "s-bar";
+    pista.style.width = "200px";
+    const llena = document.createElement("span");
+    pista.append(llena);
+    document.querySelector(".simple").append(pista);
+    llena.style.transition = "none";
+    const ver = ["0%", "25%", "100%", "140%"].map((valor) => {
+      llena.style.setProperty("--llena", valor);
+      return Math.round(llena.getBoundingClientRect().right - pista.getBoundingClientRect().left);
+    });
+    llena.style.transition = "";
+    const propiedad = getComputedStyle(llena).transitionProperty;
+    pista.remove();
+    return { ver, propiedad };
+  });
+  assert.deepEqual(medidas, { ver: [0, 50, 200, 200], propiedad: "transform" });
+  await barras.context.close();
 
   const sinMover = await open("#/hoy", { reducedMotion: "reduce" });
   assert.equal(await sinMover.page.evaluate(() => { document.querySelectorAll(".s-flows-bottom a")[1].click(); return document.querySelector(".s-flows-bottom").dataset.gota ?? null; }), null, "sin movimiento, la marca no viaja");

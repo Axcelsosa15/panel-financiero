@@ -64,7 +64,7 @@ function realTxns(rows) {
 export function simpleSummary(state) {
   const ledger = activeLedger(state);
   const budget = num(state?.budgetTotal);
-  const spent = ledger ? SPENDING.reduce((total, key) => total + num(ledger[key]), 0) : 0;
+  const spent = ledger ? SPENDING.reduce((total, key) => total + Math.round(num(ledger[key]) * 100), 0) / 100 : 0;
   const left = Math.round((budget - spent) * 100) / 100;
   return {
     hasMonth: Boolean(ledger),

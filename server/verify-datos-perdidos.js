@@ -1,0 +1,427 @@
+/**
+ * Datos que se podían perder sin aviso:
+ *  - dos aparatos cambian lo mismo: el valor descartado se guarda y se puede usar;
+ *  - restaurar el respaldo copia antes lo de ahora;
+ *  - lo anotado mientras se restaura una versión de la nube no se pisa;
+ *  - si la nube no cambió, no se baja el hogar;
+ *  - lo que no se puede leer se puede descargar;
+ *  - «Deshacer» aguanta lo que llega de otro aparato;
+ *  - las copias viven en IndexedDB, y al salir de la cuenta se borran.
+ *
+ * Usa la librería real de Supabase con un `fetch` falso y un almacén de copias
+ * en memoria: IndexedDB de verdad la prueba verify-datos-perdidos-browser.mjs.
+ */
+import assert from "node:assert/strict";
+
+const store = new Map();
+let topeLocal = Infinity;
+globalThis.localStorage = {
+  getItem: (key) => (store.has(key) ? store.get(key) : null),
+  setItem: (key, value) => {
+    const total = [...store].reduce((sum, [k, v]) => sum + (k === key ? 0 : v.length), String(value).length);
+    if (total > topeLocal) throw Object.assign(new Error("lleno"), { name: "QuotaExceededError" });
+    store.set(key, String(value));
+  },
+  removeItem: (key) => store.delete(key),
+  key: (index) => [...store.keys()][index] ?? null,
+  get length() { return store.size; },
+};
+const sesion = new Map();
+globalThis.sessionStorage = { getItem: (k) => sesion.get(k) ?? null, setItem: (k, v) => sesion.set(k, v), removeItem: (k) => sesion.delete(k) };
+const noop = () => {};
+globalThis.window = { addEventListener: noop, removeEventListener: noop, dispatchEvent: noop, location: { search: "", pathname: "/", hash: "", origin: "http://localhost" }, history: { replaceState: noop }, matchMedia: () => ({ matches: false }) };
+globalThis.document = { addEventListener: noop, visibilityState: "hidden" };
+
+const { STORAGE_KEY, BACKUP_KEY, readDamagedText, readModel } = await import("../src/storageSafety.js");
+const { HISTORY_KEY } = await import("../src/backupHistory.js");
+const { clientApi } = await import("../src/clientStore.js");
+const { mergeModels } = await import("../src/sync/merge.js");
+const { guardarChoques, leerChoques, MAX_CHOQUES } = await import("../src/sync/choques.js");
+const { tituloChoque, valorChoque } = await import("../src/sync/textoChoque.js");
+const copias = await import("../src/copiasDb.js");
+const cloud = await import("../src/sync/cloud.js");
+
+const failures = [];
+async function check(name, fn) {
+  try {
+    await fn();
+    console.log(`ok  ${name}`);
+  } catch (error) {
+    failures.push(`${name}: ${error.stack}`);
+  }
+}
+const clone = (value) => structuredClone(value);
+const esperar = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+async function hasta(cumple, que) {
+  for (let i = 0; i < 300; i += 1) {
+    if (await cumple()) return;
+    await esperar(10);
+  }
+  throw new Error(`no llegó a tiempo: ${que}`);
+}
+
+/** Hogar de prueba con un gasto, una transferencia y una deuda. */
+let base;
+{
+  const estado = await clientApi.state();
+  const month = clientApi.exportModel().months[0];
+  base = clientApi.exportModel();
+  const date = `${month.year}-${String(month.month).padStart(2, "0")}-10`;
+  const fila = (id, extra) => ({ id, monthId: month.id, week: 2, section: "variable", name: "Comida", date, time: null, mood: null, amount: 10, notes: null, paid: null, method: null, sortOrder: id, accountId: null, transferGroupId: null, transferLeg: null, ...extra });
+  base.accounts = [{ id: 1, name: "Banco", kind: "banco", openingBalance: 100, sortOrder: 1 }, { id: 2, name: "Efectivo", kind: "efectivo", openingBalance: 0, sortOrder: 2 }];
+  base.debts = [{ id: 1, name: "Tarjeta", currentBalance: 500, minPayment: 25, sortOrder: 1, sourceRow: 18 }];
+  base.txns = [fila(1), fila(2, { amount: 20, name: "Gas" }),
+    fila(3, { section: "transferencia", name: null, amount: 30, accountId: 1, transferGroupId: 3, transferLeg: "out" }),
+    fila(4, { section: "transferencia", name: null, amount: 30, accountId: 2, transferGroupId: 3, transferLeg: "in" })];
+  assert.ok(estado);
+}
+const poner = (model) => clientApi.applySyncedModel(model);
+const cambiar = (model, fn) => { const otro = clone(model); fn(otro); return otro; };
+/** Une como cloud.js y deja el resultado en este aparato. */
+function unir(comun, local, nube) {
+  const choques = [];
+  const unido = guardarChoques(mergeModels(comun, local, nube, choques), choques, "2026-12-24T10:00:00.000Z");
+  poner(unido);
+  return leerChoques(clientApi.exportModel().settings);
+}
+
+/* ---------- 11 · dos aparatos cambian lo mismo ---------- */
+
+await check("el valor descartado queda guardado y «Usar» lo pone", async () => {
+  const [choque, ...mas] = unir(base, cambiar(base, (m) => { m.txns[0].amount = 50; }), cambiar(base, (m) => { m.txns[0].amount = 45; }));
+  assert.equal(mas.length, 0);
+  assert.deepEqual([choque.lista, choque.fila, choque.ruta, choque.queda, choque.descartado], ["txns", 1, ["amount"], 50, 45]);
+  assert.equal(tituloChoque(choque), "Comida: monto");
+  assert.equal(valorChoque(choque, choque.descartado), "$45");
+  assert.equal(clientApi.exportModel().txns[0].amount, 50, "quién gana no cambia");
+  await clientApi.resolveSyncConflict(choque.id, { usar: true });
+  assert.equal(clientApi.exportModel().txns[0].amount, 45);
+  assert.equal("syncConflicts" in clientApi.exportModel().settings, false, "el aviso se va");
+});
+
+await check("«Dejar como está» quita el aviso y no toca el dato", async () => {
+  const [choque] = unir(base, cambiar(base, (m) => { m.debts[0].currentBalance = 400; }), cambiar(base, (m) => { m.debts[0].currentBalance = 450; }));
+  await clientApi.resolveSyncConflict(choque.id);
+  assert.equal(clientApi.exportModel().debts[0].currentBalance, 400);
+  await assert.rejects(clientApi.resolveSyncConflict(choque.id), /ya se resolvió/);
+});
+
+await check("cambios en datos distintos no avisan", () => {
+  assert.deepEqual(unir(base, cambiar(base, (m) => { m.txns[0].amount = 50; }), cambiar(base, (m) => { m.txns[0].notes = "x"; m.txns[1].amount = 9; })), []);
+});
+
+await check("una transferencia es un solo aviso y cambia sus dos partes", async () => {
+  const monto = (n) => (m) => { m.txns[2].amount = n; m.txns[3].amount = n; };
+  const choques = unir(base, cambiar(base, monto(31)), cambiar(base, monto(32)));
+  assert.equal(choques.length, 1);
+  await clientApi.resolveSyncConflict(choques[0].id, { usar: true });
+  assert.deepEqual(clientApi.exportModel().txns.slice(2).map((t) => t.amount), [32, 32]);
+});
+
+await check("renombrar una deuda en los dos aparatos es un solo aviso", async () => {
+  const conPagos = cambiar(base, (m) => { m.txns[0].name = "Tarjeta"; m.txns[1].name = "Tarjeta"; });
+  const nombre = (n) => (m) => { m.debts[0].name = n; m.txns[0].name = n; m.txns[1].name = n; };
+  const choques = unir(conPagos, cambiar(conPagos, nombre("Visa A")), cambiar(conPagos, nombre("Visa B")));
+  assert.equal(choques.length, 1);
+  await clientApi.resolveSyncConflict(choques[0].id, { usar: true });
+  const m = clientApi.exportModel();
+  assert.deepEqual([m.debts[0].name, m.txns[0].name, m.txns[1].name], ["Visa B", "Visa B", "Visa B"]);
+});
+
+await check("ajustes, topes, fecha y cierre del día también se recuperan", async () => {
+  const comun = cambiar(base, (m) => { m.settings.topes = [{ categoria: "Café", seccion: "variable", dia: 10, semana: null }]; m.settings.extraPayment = 5; });
+  const dia = base.txns[0].date;
+  const lado = (tope, extra, fecha, semana, nota) => (m) => {
+    m.settings.topes = [{ categoria: "Café", seccion: "variable", dia: tope, semana: null }];
+    m.settings.extraPayment = extra;
+    m.txns[0].date = fecha;
+    m.txns[0].week = semana;
+    m.journal = [{ id: 1, date: dia, mood: "planeado", note: nota }];
+  };
+  const choques = unir(comun, cambiar(comun, lado(20, 6, dia.replace(/10$/, "02"), 1, "aquí")), cambiar(comun, lado(30, 7, dia.replace(/10$/, "25"), 4, "allá")));
+  assert.deepEqual(choques.map((c) => [c.lista, ...c.ruta].join("/")).sort(), ["/settings/extraPayment", "/settings/topes", "journal", "txns/date"]);
+  for (const choque of choques) await clientApi.resolveSyncConflict(choque.id, { usar: true });
+  const m = clientApi.exportModel();
+  assert.equal(m.settings.extraPayment, 7);
+  assert.equal(m.settings.topes[0].dia, 30);
+  assert.deepEqual([m.txns[0].date, m.txns[0].week], [dia.replace(/10$/, "25"), 4]);
+  assert.equal(m.journal[0].note, "allá");
+  assert.equal(m.journal.length, 1);
+});
+
+await check("un reintento no repite el aviso y hay un máximo", () => {
+  const choque = { lista: "txns", fila: 1, nombre: "", ruta: ["amount"], queda: 1, descartado: 2 };
+  const una = guardarChoques(base, [choque]);
+  assert.equal(leerChoques(guardarChoques(una, [choque]).settings).length, 1);
+  const muchos = Array.from({ length: MAX_CHOQUES + 20 }, (_, i) => ({ ...choque, fila: 100 + i }));
+  assert.equal(leerChoques(guardarChoques(base, muchos).settings).length, MAX_CHOQUES);
+});
+
+await check("si la fila ya no existe, se dice y se puede cerrar", async () => {
+  const [choque] = unir(base, cambiar(base, (m) => { m.txns[0].amount = 50; }), cambiar(base, (m) => { m.txns[0].amount = 45; }));
+  await clientApi.deleteTxn(1);
+  await assert.rejects(clientApi.resolveSyncConflict(choque.id, { usar: true }), /ya no existe/);
+  await clientApi.resolveSyncConflict(choque.id);
+});
+
+/* ---------- 17 · Deshacer con cambios de otro aparato ---------- */
+
+await check("deshacer devuelve lo borrado y conserva lo que llegó de otro aparato", async () => {
+  poner(base);
+  clientApi.beginUndoGroup("baja");
+  await clientApi.deleteTxn(1);
+  const llega = cambiar(clientApi.exportModel(), (m) => { m.txns.push({ ...base.txns[1], id: 77, name: "Del móvil" }); });
+  assert.ok(clientApi.applySyncedModel(llega, { conservarDeshacer: true }).undo, "sigue el botón");
+  await clientApi.undo();
+  assert.deepEqual(clientApi.exportModel().txns.map((t) => t.id).sort((a, b) => a - b), [1, 2, 3, 4, 77]);
+});
+
+await check("si lo que llega choca con la foto, no se ofrece deshacer", async () => {
+  poner(base);
+  // En la misma acción se borró una fila y se cambió otra; esa otra también cambió en la nube.
+  clientApi.beginUndoGroup("baja 2");
+  await clientApi.deleteTxn(1);
+  await clientApi.patchTxn(2, { amount: 99 });
+  const llega = cambiar(clientApi.exportModel(), (m) => { m.txns[0].amount = 77; });
+  assert.equal(clientApi.applySyncedModel(llega, { conservarDeshacer: true }).undo, null);
+});
+
+/* ---------- 12 · restaurar copia antes lo de ahora ---------- */
+
+for (const conDb of [false, true]) {
+  const donde = conDb ? "IndexedDB" : "localStorage";
+  const datos = new Map();
+  let falla = false;
+  const memoria = {
+    poner: async (ficha, texto) => { if (falla) throw new Error("falla"); datos.set(ficha.clave, { ficha: clone(ficha), texto }); },
+    texto: async (clave) => datos.get(clave)?.texto,
+    fichas: async () => [...datos.values()].map((dato) => clone(dato.ficha)),
+    quitar: async (claves) => { for (const clave of claves) datos.delete(clave); },
+  };
+  const usar = () => { store.clear(); datos.clear(); falla = false; copias.usarAlmacenDeCopias(conDb ? memoria : null); poner(base); };
+
+  await check(`${donde}: restaurar el respaldo deja copia de lo de ahora, y se puede volver`, async () => {
+    usar();
+    await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Importado"; }), { replace: true });
+    assert.equal(clientApi.backupInfo().label, "antes de importar JSON");
+    await clientApi.createTxn({ monthId: base.months[0].id, week: 1, section: "variable", name: "Anotado después", amount: 3 });
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().household.name, base.household.name);
+    assert.equal(clientApi.backupInfo().label, "antes de restaurar el respaldo");
+    await clientApi.restoreBackup();
+    assert.ok(clientApi.exportModel().txns.some((t) => t.name === "Anotado después"), "lo de antes de restaurar vuelve");
+  });
+
+  await check(`${donde}: si no cabe la copia previa, no se restaura`, async () => {
+    usar();
+    await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Importado"; }), { replace: true });
+    const antes = [store.get(STORAGE_KEY), store.get(BACKUP_KEY)];
+    falla = true;
+    topeLocal = store.get(STORAGE_KEY).length;
+    await assert.rejects(async () => clientApi.restoreBackup(), /almacenamiento del navegador está lleno/);
+    topeLocal = Infinity;
+    assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], antes);
+  });
+
+  if (!conDb) continue;
+
+  /* ---------- 15 · copias en IndexedDB ---------- */
+
+  await check("el respaldo ya no ocupa localStorage", async () => {
+    usar();
+    await clientApi.resetToSeed();
+    assert.ok(store.get(BACKUP_KEY).length < 200, "aquí solo queda la ficha");
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().txns.length, base.txns.length);
+  });
+
+  await check("lo anotado mientras se escribe el respaldo también entra en él", async () => {
+    usar();
+    const seguir = clientApi.resetToSeed();
+    await clientApi.createTxn({ monthId: base.months[0].id, week: 1, section: "variable", name: "Justo ahora", amount: 3 });
+    await seguir;
+    assert.equal(clientApi.exportModel().txns.length, 0);
+    await clientApi.restoreBackup();
+    assert.ok(clientApi.exportModel().txns.some((t) => t.name === "Justo ahora"));
+  });
+
+  await check("la copia del día se escribe aparte, se lista y se restaura", async () => {
+    usar();
+    await clientApi.createTxn({ monthId: base.months[0].id, week: 1, section: "variable", name: "Para la copia", amount: 3 });
+    await hasta(async () => (await clientApi.listBackupCopies()).length === 1, "copia del día");
+    assert.equal(store.has(HISTORY_KEY), false);
+    const [copia] = await clientApi.listBackupCopies();
+    assert.equal(copia.txnCount, base.txns.length + 1);
+    await clientApi.importModel(cambiar(base, (m) => { m.txns = []; }), { replace: true });
+    await clientApi.restoreBackupCopy(copia.id);
+    assert.ok(clientApi.exportModel().txns.some((t) => t.name === "Para la copia"));
+  });
+
+  await check("se quedan 7 días y una por semana, sin tope de tamaño", async () => {
+    usar();
+    const texto = "x".repeat(1_100_000);
+    for (let i = 0; i < 70; i += 1) {
+      const dia = new Date(2026, 9, 1 + i, 12);
+      const day = `${dia.getFullYear()}-${String(dia.getMonth() + 1).padStart(2, "0")}-${String(dia.getDate()).padStart(2, "0")}`;
+      await copias.guardarCopiaDelDia({ day, savedAt: dia.toISOString(), txnCount: 1, texto, now: dia });
+    }
+    const dias = [...datos.keys()].filter((clave) => clave.startsWith("dia:"));
+    assert.ok(dias.length >= 13 && dias.length <= 15, `quedan ${dias.length}`);
+  });
+
+  await check("al salir de la cuenta no queda ninguna copia, ni con la app cerrada a medias", async () => {
+    usar();
+    await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Otro"; }), { replace: true });
+    await copias.guardarCopiaDelDia({ day: "2026-12-20", savedAt: "2026-12-20T10:00:00Z", txnCount: 1, texto: "{}" });
+    clientApi.takeOutForSignOut();
+    await clientApi.forgetLooseBackups();
+    assert.deepEqual([...datos.keys()], []);
+    assert.equal(store.has(copias.BORRAR_KEY), false);
+    // Se cerró antes de borrar: quedó la marca y la copia. Lo primero al abrir es terminar.
+    datos.set("dia:2026-12-20", { ficha: { clave: "dia:2026-12-20", day: "2026-12-20" }, texto: "{}" });
+    store.set(copias.BORRAR_KEY, "1");
+    assert.deepEqual(await clientApi.listBackupCopies(), []);
+  });
+
+  await check("quien sale conserva su respaldo y al volver lo recupera", async () => {
+    usar();
+    await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Otro"; }), { replace: true });
+    const { backup } = clientApi.takeOutForSignOut();
+    store.set(`${STORAGE_KEY}.pendiente.alguien`, JSON.stringify({ model: null, meta: null, backup }));
+    await clientApi.forgetLooseBackups();
+    assert.equal(clientApi.backupInfo(), null);
+    clientApi.restoreBackupEntry(backup);
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().household.name, base.household.name);
+  });
+
+  await check("si IndexedDB falla, el respaldo va a localStorage como antes", async () => {
+    usar();
+    falla = true;
+    await clientApi.resetToSeed();
+    assert.equal(JSON.parse(store.get(BACKUP_KEY)).model.txns.length, base.txns.length);
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().txns.length, base.txns.length);
+  });
+}
+copias.usarAlmacenDeCopias(null);
+
+/* ---------- 14 · descargar lo que no se puede leer ---------- */
+
+await check("lo dañado se puede descargar tal cual, y el mensaje no manda a la consola", () => {
+  store.clear();
+  const roto = '{"household":{"name":"Casa"},"txns":[{"amount":12';
+  store.set(STORAGE_KEY, roto);
+  assert.equal(readDamagedText(), roto);
+  const { error } = readModel();
+  assert.match(error.message, /Descarga la copia dañada/);
+  assert.doesNotMatch(error.message, /consola|Application|Local Storage/i);
+  store.set(STORAGE_KEY, JSON.stringify(base));
+  assert.equal(readDamagedText(), null, "si se lee bien no hay nada que rescatar");
+});
+
+/* ---------- 13 y 16 · la nube ---------- */
+
+const USER = "11111111-2222-3333-4444-555555555555";
+const versiones = new Map();
+let fila = null;
+let pedidos = [];
+let alRestaurar = noop;
+const responder = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+globalThis.fetch = async (input, init = {}) => {
+  const url = new URL(typeof input === "string" ? input : input.url);
+  const cuerpo = init.body ? JSON.parse(init.body) : {};
+  const subir = (model) => {
+    fila = { rev: fila.rev + 1, model: clone(model), updated_at: "", device: "x" };
+    versiones.set(fila.rev, clone(model));
+    return responder({ applied: true, revision: fila.rev });
+  };
+  if (url.pathname.endsWith("/panel_state")) {
+    const campos = url.searchParams.get("select").split(",").map((campo) => campo.trim());
+    pedidos.push(campos.join(","));
+    return responder([Object.fromEntries(campos.map((campo) => [campo, fila[campo]]))]);
+  }
+  if (url.pathname.endsWith("/rpc/panel_commit")) {
+    pedidos.push("subir");
+    return cuerpo.p_expected_rev === fila.rev ? subir(cuerpo.p_model) : responder({ applied: false, revision: fila.rev });
+  }
+  if (url.pathname.endsWith("/rpc/panel_restore_revision")) {
+    const respuesta = subir(versiones.get(cuerpo.p_source_rev));
+    await alRestaurar();
+    return respuesta;
+  }
+  return responder([]);
+};
+
+async function entrar(model) {
+  store.clear();
+  fila = { rev: 5, model: clone(model), updated_at: "", device: "x" };
+  versiones.clear();
+  versiones.set(5, clone(model));
+  store.set(STORAGE_KEY, JSON.stringify(model));
+  store.set(`${STORAGE_KEY}.supabase`, JSON.stringify({ url: "https://ejemplo.supabase.co", key: "sb_publishable_ejemplo_de_prueba_123456" }));
+  store.set("panel-financiero-auth", JSON.stringify({
+    access_token: "x.y.z", refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: 4102444800,
+    user: { id: USER, email: "persona@ejemplo.com", aud: "authenticated", role: "authenticated" },
+  }));
+  store.set(`${STORAGE_KEY}.sync`, JSON.stringify({ userId: USER, baseRev: 5, base: model, dirty: false }));
+  await cloud.start();
+  assert.equal(cloud.getStatus().state, "ok", cloud.getStatus().message);
+}
+
+await check("sin cambios, cada minuto solo se pregunta la versión", async () => {
+  await entrar(base);
+  pedidos = [];
+  await cloud.syncNow();
+  await cloud.syncNow();
+  assert.deepEqual(pedidos, ["rev", "rev"]);
+});
+
+await check("lo anotado aquí se sube sin bajar el hogar", async () => {
+  await entrar(base);
+  await clientApi.patchTxn(1, { amount: 11 });
+  pedidos = [];
+  await cloud.syncNow();
+  assert.deepEqual(pedidos, ["rev", "subir"]);
+  assert.equal(fila.model.txns[0].amount, 11);
+});
+
+await check("un choque de verdad llega a la nube con el valor descartado", async () => {
+  await entrar(base);
+  fila = { ...fila, rev: 6, model: cambiar(base, (m) => { m.txns[0].amount = 45; }) };
+  await clientApi.patchTxn(1, { amount: 50 });
+  await cloud.syncNow();
+  assert.equal(fila.model.txns[0].amount, 50);
+  assert.equal(leerChoques(fila.model.settings)[0].descartado, 45, "el otro aparato también lo verá");
+});
+
+await check("volver a una versión sin tocar nada deja exactamente esa versión", async () => {
+  const vieja = cambiar(base, (m) => { m.txns[0].amount = 1; });
+  await entrar(base);
+  versiones.set(3, vieja);
+  alRestaurar = noop;
+  await cloud.restoreCloudVersion(3);
+  assert.equal(clientApi.exportModel().txns[0].amount, 1);
+  assert.equal(JSON.parse(store.get(`${STORAGE_KEY}.sync`)).dirty, false);
+});
+
+await check("lo anotado mientras se restaura no se pierde", async () => {
+  const vieja = cambiar(base, (m) => { m.txns[0].amount = 1; });
+  await entrar(base);
+  versiones.set(3, vieja);
+  alRestaurar = () => clientApi.createTxn({ monthId: base.months[0].id, week: 1, section: "variable", name: "Mientras restauraba", amount: 3 });
+  await cloud.restoreCloudVersion(3);
+  for (const model of [clientApi.exportModel(), fila.model]) {
+    assert.ok(model.txns.some((t) => t.name === "Mientras restauraba"), "sigue lo anotado");
+    assert.equal(model.txns.find((t) => t.id === 1).amount, 1, "y lo demás es la versión restaurada");
+  }
+  alRestaurar = noop;
+});
+
+cloud.stopForTests();
+if (failures.length) {
+  console.error(failures.join("\n"));
+  process.exit(1);
+}
+console.log("verify-datos-perdidos: ok");
+process.exit(0);

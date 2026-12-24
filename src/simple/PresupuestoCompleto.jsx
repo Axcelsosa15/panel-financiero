@@ -5,7 +5,8 @@ import { money, pct, fechaCorta, statusIsOk, statusIsWarn, statusText } from "..
 import { Edit } from "../ui";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
-import { allBudgetLines, renameBudgetLine } from "../presupuestoRename";
+import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
+import { unplannedNote } from "../presupuestoStats";
 import { hrefOf } from "./routes.js";
 import { toSimpleHref } from "./links.js";
 import "./presupuesto.css";
@@ -38,6 +39,7 @@ export default function PresupuestoCompleto({ state, save, route }) {
   const actualSpend = selectedWeek == null ? state.budgetSpent : weekBucket.spent;
   const remaining = plannedSpend - actualSpend;
   const over = remaining < 0;
+  const unplanned = selectedWeek == null ? unplannedNote(state.budgetUnplanned) : null;
   const vista = selectedWeek == null ? "Mes" : `Semana ${selectedWeek}`;
 
   const realHref = active
@@ -63,6 +65,7 @@ export default function PresupuestoCompleto({ state, save, route }) {
           <li>{selectedWeek == null ? "Mes completo" : `Semana ${selectedWeek}`}</li>
           <li>Ingreso real {money(actualIncome)}</li>
         </ul>
+        {unplanned ? <p className="s-hero-foot">{unplanned}</p> : null}
       </section>
 
       <nav className="s-budget-weeks" aria-label="Semanas del presupuesto">
@@ -178,7 +181,7 @@ function Lines({ group, lines, week, state, save }) {
         if (dup) {
           if (!window.confirm(`Ya existe «${next}» en este periodo. ¿Crear de todos modos?`)) return;
           allowDuplicate = true;
-        }
+        } else if (!confirmOtherGroup(allBudgetLines(state), { name: next, group })) return;
         setName("");
         save(() => api.createBudget({ group, name: next, week, allowDuplicate })).catch(() => {});
       }}>

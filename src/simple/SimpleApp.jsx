@@ -32,6 +32,9 @@ import Gota from "../Gota.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
 import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
 import AvisoEleccion from "../sync/AvisoEleccion.jsx";
+import AvisoChoques from "../sync/AvisoChoques.jsx";
+import CopiaDanada from "../CopiaDanada.jsx";
+import { isClientStore } from "../api.js";
 import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import "./simple.css";
 import "./pfinance-v3.css";
@@ -310,6 +313,7 @@ export default function SimpleApp({
         <DayNotice day={day?.notice} onDismiss={day?.dismiss} variant="simple" waiting={Boolean(day?.waiting)} />
 
         {onMas ? null : <AvisoEleccion />}
+        {isClientStore ? <AvisoChoques state={state} save={save} /> : null}
         <Avisos error={error} onCloseError={onDismissError} saved={savedNote} onCloseSaved={() => setSavedNote("")}
           undo={undoInfo} onUndo={runUndo} onDismissUndo={dismissUndo} />
 
@@ -318,7 +322,10 @@ export default function SimpleApp({
             <h2>No se pudo cargar el panel</h2>
             <p className="s-muted">{loadError}</p>
             <p className="s-muted">Tus datos no se borraron: siguen guardados en este navegador o en el servidor.</p>
-            <button type="button" className="s-primary" onClick={onRetry}>Reintentar</button>
+            <div className="s-actions-inline">
+              <button type="button" className="s-primary" onClick={onRetry}>Reintentar</button>
+              <CopiaDanada className="s-ghost" />
+            </div>
           </section>
         ) : null}
 

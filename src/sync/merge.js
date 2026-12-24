@@ -12,6 +12,10 @@ import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts} from "../
  *  - Mismo id nuevo en los dos lados con datos distintos: entran los dos; el de
  *    la nube recibe un id nuevo.
  * Todo lo demás (ajustes, hogar) se une campo por campo con las mismas reglas.
+ *
+ * Cuando un dato choca y gana este aparato, el valor de la nube se perdía sin
+ * aviso. Quien pase una lista `choques` a mergeModels recibe ahí cada valor
+ * descartado (ver choques.js, que lo guarda en el hogar y lo enseña).
  */
 
 function isPlainObject(value) {
@@ -35,22 +39,41 @@ function isIdList(value) {
   return Array.isArray(value) && value.length > 0 && value.every((item) => isPlainObject(item) && item.id != null);
 }
 
-function mergeValue(base, local, remote) {
+/** Campos que chocan sin que nadie pierda un dato, o que ya tienen su propio aviso. */
+const SIN_AVISO = new Set(["sortOrder", "version", "cycleHistory", "syncConflicts", "planConfirmationConflicts", "installmentHistory", "paidTxnId"]);
+
+function dentro(ctx, campo) {
+  if (!ctx || SIN_AVISO.has(campo)) return null;
+  return { ...ctx, ruta: [...(ctx.ruta || []), campo] };
+}
+
+function anotarChoque(ctx, queda, descartado) {
+  if (!ctx) return;
+  const { choques, lista = "", fila = null, ruta = [] } = ctx;
+  choques.push({ lista, fila: fila?.id ?? null, nombre: nombreDe(fila), ruta, queda: queda ?? null, descartado: descartado ?? null });
+}
+
+function nombreDe(fila) {
+  return String(fila?.name || fila?.label || fila?.debtName || fila?.firm || fila?.date || "");
+}
+
+function mergeValue(base, local, remote, ctx = null) {
   if (sameValue(local, remote)) return local;
   if (sameValue(local, base)) return remote;
   if (sameValue(remote, base)) return local;
   const lists = [base, local, remote].filter((value) => value !== undefined);
   if (lists.length && lists.every((value) => Array.isArray(value)) && lists.some(isIdList)
     && lists.every((value) => value.length === 0 || isIdList(value))) {
-    return mergeIdList(base || [], local || [], remote || []);
+    return mergeIdList(base || [], local || [], remote || [], ctx);
   }
   if (isPlainObject(local) && isPlainObject(remote)) {
-    return mergeObject(isPlainObject(base) ? base : {}, local, remote);
+    return mergeObject(isPlainObject(base) ? base : {}, local, remote, ctx);
   }
+  anotarChoque(ctx, local, remote);
   return local;
 }
 
-function mergeObject(base, local, remote) {
+function mergeObject(base, local, remote, ctx = null) {
   const out = {};
   const keys = new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)]);
   for (const key of keys) {
@@ -68,7 +91,7 @@ function mergeObject(base, local, remote) {
       out[key] = remote[key];
       continue;
     }
-    out[key] = mergeValue(base[key], local[key], remote[key]);
+    out[key] = mergeValue(base[key], local[key], remote[key], dentro(ctx, key));
   }
   return out;
 }
@@ -79,7 +102,7 @@ function byId(list) {
   return map;
 }
 
-function mergeIdList(base, local, remote) {
+function mergeIdList(base, local, remote, ctx = null) {
   const baseMap = byId(base);
   const localMap = byId(local);
   const remoteMap = byId(remote);
@@ -97,7 +120,7 @@ function mergeIdList(base, local, remote) {
         reId.push(r);
         continue;
       }
-      out.push(mergeValue(b, l, r));
+      out.push(mergeValue(b, l, r, ctx && { choques: ctx.choques, lista: ctx.lista || ctx.ruta.join("."), fila: l }));
     } else if (l) {
       if (b && sameValue(l, b)) continue; // la nube lo borró
       out.push(l);
@@ -117,8 +140,9 @@ function mergeIdList(base, local, remote) {
  * @param {object|null} base   lo último sincronizado (null si nunca)
  * @param {object} local       este aparato
  * @param {object} remote      la nube
+ * @param {object[]} [choques] recibe los valores de la nube que se descartaron
  */
-export function mergeModels(base, local, remote) {
+export function mergeModels(base, local, remote, choques = null) {
   const common = isPlainObject(base) ? base : {};
   // Un id nuevo puede coincidir entre aparatos sin conexión. Renombrar la
   // fila remota ANTES de unir listas conserva también sus relaciones.
@@ -147,8 +171,8 @@ export function mergeModels(base, local, remote) {
     }
   }
   incoming = separateTransferGroups(common, local, incoming);
-  const merged = dedupeMonths(preserveReferencedParents(mergeObject(common, local, incoming), local, incoming));
-  return mergePlanConfirmationConflicts(common,local,incoming,mergeCycleHistory(common, local, incoming, dedupeJournalDays(merged)));
+  const merged = dedupeMonths(preserveReferencedParents(mergeObject(common, local, incoming, choques && { choques }), local, incoming));
+  return mergePlanConfirmationConflicts(common,local,incoming,mergeCycleHistory(common, local, incoming, dedupeJournalDays(merged, choques)));
 }
 
 /**
@@ -188,13 +212,20 @@ export function preserveReferencedParents(merged, local, remote) {
  * verse, quedaban dos cierres con la misma fecha. Gana el de este aparato, como
  * en cualquier otro choque (la lista unida trae primero los de este aparato).
  */
-export function dedupeJournalDays(model) {
+export function dedupeJournalDays(model, choques = null) {
   if (!isPlainObject(model) || !Array.isArray(model.journal)) return model;
-  const seen = new Set();
+  const seen = new Map();
   const journal = model.journal.filter((entry) => {
     if (!isPlainObject(entry) || !entry.date) return true;
-    if (seen.has(entry.date)) return false;
-    seen.add(entry.date);
+    if (seen.has(entry.date)) {
+      const queda = seen.get(entry.date);
+      const sinId = ({ id, ...resto }) => resto;
+      if (choques && !sameValue(sinId(queda), sinId(entry))) {
+        anotarChoque({ choques, lista: "journal", fila: queda }, sinId(queda), sinId(entry));
+      }
+      return false;
+    }
+    seen.set(entry.date, entry);
     return true;
   });
   return journal.length === model.journal.length ? model : { ...model, journal };
