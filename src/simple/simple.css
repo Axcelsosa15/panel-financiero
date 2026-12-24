@@ -244,7 +244,8 @@
   overflow: hidden;
 }
 .s-hero .s-bar { background: rgba(255, 255, 255, 0.18); }
-.s-bar span { display: block; height: 100%; border-radius: inherit; background: var(--s-lime); transition: width 0.3s ease; }
+/* La barra se corre, no se estira: `--llena` es el porcentaje. Mover `width` recolocaba la página. */
+.s-bar span { display: block; height: 100%; border-radius: inherit; background: var(--s-lime); transform: translateX(min(0%, calc(var(--llena, 0%) - 100%))); transition: transform var(--t-base) var(--curva); }
 .s-card .s-bar span,
 .s-bars .s-bar span { background: var(--s-green-2); }
 .s-bar.is-thin { height: 6px; }
@@ -1635,6 +1636,9 @@
 .s-mrow > .s-mrow-detail, .s-txn > .s-txn-form { animation: s-despliega var(--t-base) var(--curva) backwards; }
 @keyframes s-despliega { from { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .s-mrow > .s-mrow-detail, .s-txn > .s-txn-form { animation: none; } }
+
+/* Copia de una fila quitada mientras se desvanece (movimientoFilas.js). */
+.s-fila-sale, .s-fila-sale * { animation: none !important; transition: none !important; }
 
 /* La pestaña de abajo cambia de color sin salto. */
 .s-flows-bottom a { transition: color var(--t-toque) ease, background-color var(--t-toque) ease, scale var(--t-toque) var(--curva), opacity var(--t-toque) ease; }

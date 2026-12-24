@@ -54,7 +54,7 @@ export default function ResumenMetas({ state, save }) {
             {etapa.action ? <p>{etapa.action}</p> : null}
             {etapa.total ? (
               <div className="s-bar" role="img" aria-label={`Criterios cumplidos: ${etapa.done} de ${etapa.total}`}>
-                <span style={{ width: pct(etapa.total ? etapa.done / etapa.total : 0) }} />
+                <span style={{ "--llena": pct(etapa.total ? etapa.done / etapa.total : 0) }} />
               </div>
             ) : null}
             {etapa.missing.length ? (
@@ -86,7 +86,7 @@ export default function ResumenMetas({ state, save }) {
               {" "}{fondo.missing > 0 ? `Faltan ${money(fondo.missing)}.` : "Ya la tienes."}
             </p>
             <div className="s-bar" role="img" aria-label={`Fondo de emergencia: ${pct(fondo.progress)} de la meta`}>
-              <span style={{ width: pct(fondo.progress) }} />
+              <span style={{ "--llena": pct(fondo.progress) }} />
             </div>
           </>
         )}
@@ -134,7 +134,7 @@ export default function ResumenMetas({ state, save }) {
                   ) : null}
                   {goal.progress != null ? (
                     <span className="s-bar is-thin" role="img" aria-label={`Progreso de ${goal.name}: ${pct(goal.progress)}`}>
-                      <span style={{ width: pct(goal.progress) }} />
+                      <span style={{ "--llena": pct(goal.progress) }} />
                     </span>
                   ) : null}
                 </span>
