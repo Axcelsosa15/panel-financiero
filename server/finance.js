@@ -371,7 +371,7 @@ const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]
  * futura (Cheque y el Mapa parten de ahí y lo revierten). `balanceToday` y
  * `totalLiquidToday` son lo de hoy: eso es lo que se enseña como disponible.
  */
-function accountEffect(txn, card) {
+export function accountEffect(txn, card) {
   const amount = centsOf(num(txn.amount));
   if (isTransfer(txn)) {
     if (txn.transferLeg === "out") return card ? amount : -amount;
