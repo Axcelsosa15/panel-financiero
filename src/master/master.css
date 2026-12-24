@@ -160,12 +160,12 @@
 .wrap.powerhouse-preview.powerhouse-pro .app-main .pay-box {border:1px solid var(--border);background:var(--pat-theme-surface,#fff);border-radius:14px;padding:13px 15px;margin-bottom:8px;}
 .wrap.powerhouse-preview.powerhouse-pro .pay-box summary {font-weight:690;color:var(--primary);}
 .wrap.powerhouse-preview.powerhouse-pro .pay-box .pay-hero {letter-spacing:-.05em;}
-.wrap.powerhouse-preview.powerhouse-pro .pay-box:has(.pay-hero:not(.pay-red)) {background:linear-gradient(135deg,var(--pat-theme-primary,#173f33),var(--pat-theme-primary,#214d3d));border-color:var(--pat-theme-primary,#173f33);color:var(--pat-theme-onPrimary,#fff);}
-.wrap.powerhouse-preview.powerhouse-pro .pay-box:has(.pay-hero:not(.pay-red)) :is(.tower-eyebrow,p,.pay-line span) {color:var(--pat-theme-primarySubtle,#d5e5d9);}
-.wrap.powerhouse-preview.powerhouse-pro .pay-box:has(.pay-hero:not(.pay-red)) .pay-hero {color:var(--ph-lime);font-weight:780;}
-.wrap.powerhouse-preview.powerhouse-pro .pay-box:has(.pay-hero:not(.pay-red)) .pay-line {border-color:var(--pat-theme-textSecondary,#527665);}
-.wrap.powerhouse-preview.powerhouse-pro .pay-box:has(.pay-hero:not(.pay-red)) .pay-alert {color:var(--pat-theme-warning,#92550d);}
-.wrap.powerhouse-preview.powerhouse-pro .pay-box:has(.pay-hero:not(.pay-red)) .pay-alert p {color:var(--pat-theme-warning,#92550d);}
+.wrap.powerhouse-preview.powerhouse-pro .pay-box.pay-box.is-holgado {background:linear-gradient(135deg,var(--pat-theme-primary,#173f33),var(--pat-theme-primary,#214d3d));border-color:var(--pat-theme-primary,#173f33);color:var(--pat-theme-onPrimary,#fff);}
+.wrap.powerhouse-preview.powerhouse-pro .pay-box.pay-box.is-holgado :is(.tower-eyebrow,p,.pay-line span) {color:var(--pat-theme-primarySubtle,#d5e5d9);}
+.wrap.powerhouse-preview.powerhouse-pro .pay-box.pay-box.is-holgado .pay-hero {color:var(--ph-lime);font-weight:780;}
+.wrap.powerhouse-preview.powerhouse-pro .pay-box.pay-box.is-holgado .pay-line {border-color:var(--pat-theme-textSecondary,#527665);}
+.wrap.powerhouse-preview.powerhouse-pro .pay-box.pay-box.is-holgado .pay-alert {color:var(--pat-theme-warning,#92550d);}
+.wrap.powerhouse-preview.powerhouse-pro .pay-box.pay-box.is-holgado .pay-alert p {color:var(--pat-theme-warning,#92550d);}
 .wrap.powerhouse-preview.powerhouse-pro .deudas-tower .liability-stats {gap:8px;}
 .wrap.powerhouse-preview.powerhouse-pro .deudas-tower .liability-stats div {border-radius:12px;}
 @media(min-width:1000px){

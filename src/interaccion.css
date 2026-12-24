@@ -25,6 +25,19 @@ summary:active { scale: 0.97; opacity: 0.82; transition-duration: 40ms; }
 /* El + es el gesto más usado: responde más. */
 .simple .s-bottom-add:active:not(:disabled) { scale: 0.9; opacity: 1; }
 
+/* ---------- La marca de la pestaña activa se desliza (Gota.jsx) ---------- */
+.gota { display: none; position: absolute; z-index: -1; box-sizing: border-box; margin: 0; padding: 0; transform-origin: 0 0; pointer-events: none; will-change: transform; }
+:where(.s-flows-top, .s-subtabs) { position: relative; }
+nav[data-gota] { isolation: isolate; }
+nav[data-gota="fondo"] > .gota, nav[data-gota="raya"] > .gota { display: block; }
+nav[data-gota="fondo"] > a[aria-current="page"] { background: transparent !important; box-shadow: none !important; }
+nav[data-gota="raya"] > .gota { z-index: 1; }
+nav[data-gota] > .s-bottom-add { position: relative; z-index: 2; }
+nav[data-gota="raya"] > a[aria-current="page"] > .s-flow-dot { background: var(--raya-quieta, transparent) !important; }
+/* Barra oscura: el texto se aclara cuando la marca ya está llegando. */
+.s-flows-top[data-gota="fondo"] > a[aria-current="page"] { transition: color var(--t-toque) ease 110ms; }
+nav[data-gota="fin"] > a, nav[data-gota="fin"] > a > .s-flow-dot { transition: none; }
+
 /* ---------- Ocupado no es apagado ---------- */
 button[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
 .simple .s-quick > .s-primary[aria-busy="true"]:disabled { background: var(--s-green); color: #fff !important; }
@@ -94,6 +107,10 @@ input.is-saved, .simple input.is-saved:not(.s-legacy *) { border-color: #2f6b3f 
   box-shadow: 0 10px 24px -10px rgba(23, 33, 29, 0.55);
 }
 .simple .avisos .aviso.aviso-corto:hover, .avisos .aviso.aviso-corto:hover { background: #2f5446; color: #fff; }
+.avisos.is-saliendo .aviso { pointer-events: none; animation: aviso-sale var(--t-hoja-sale) ease-in forwards; }
+@keyframes aviso-sale { to { opacity: 0; transform: translateY(8px); } }
+.avisos-error.is-saliendo .aviso { animation-name: aviso-sale-arriba; }
+@keyframes aviso-sale-arriba { to { opacity: 0; transform: translateY(-8px); } }
 @keyframes aviso-entra { from { opacity: 0; transform: translateY(8px); } }
 @media (max-width: 760px) { .avisos-abajo.is-diario { bottom: calc(98px + env(safe-area-inset-bottom, 0px)); } }
 @media (max-width: 700px) { .wrap.patrimonial .avisos-abajo { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); } }

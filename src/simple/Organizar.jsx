@@ -153,7 +153,7 @@ function Varios({ state, save }) {
   };
 
   return (
-    <div className="s-stack">
+    <div className="s-stack s-varios">
       <p className="s-review">
         <span className="s-eyebrow">Revisión semanal</span>
         Esta semana anotaste {review.count} {review.count === 1 ? "gasto" : "gastos"} por {money(review.total)}.

@@ -1,0 +1,106 @@
+import { useEffect, useLayoutEffect, useRef } from "react";
+
+const DURA_MS = 280;
+/** Si la pantalla no llega a cambiar, la marca vuelve a su sitio. */
+const ESPERA_MS = 1500;
+const CURVA = "cubic-bezier(0.32, 0.72, 0, 1)";
+
+/** Lo que pinta la pestaña activa: su fondo o, si no tiene, su raya. */
+function marcaDe(link) {
+  const raya = link.querySelector(".s-flow-dot");
+  const estilo = getComputedStyle(link);
+  const sinFondo = estilo.backgroundImage === "none" && /^(transparent|rgba\(.*, 0\))$/.test(estilo.backgroundColor);
+  return sinFondo && raya?.offsetWidth ? { nodo: raya, tipo: "raya" } : { nodo: link, tipo: "fondo" };
+}
+
+/**
+ * La marca de la pestaña activa se desliza hasta la que tocaste, en vez de
+ * saltar. Va como último hijo del <nav>. Sale con el toque, sin esperar a que se
+ * dibuje la pantalla nueva, y solo existe mientras se mueve: quieta, la barra es
+ * la de siempre y cada apariencia pinta su pestaña con su CSS.
+ *
+ * `activa`: id de la pestaña activa; al cambiar, la pantalla nueva ya está puesta.
+ */
+export default function Gota({ activa }) {
+  const ref = useRef(null);
+  const viaje = useRef(null);
+
+  useLayoutEffect(() => {
+    if (!viaje.current) return;
+    viaje.current.puesta = true;
+    viaje.current.soltar();
+  }, [activa]);
+
+  useEffect(() => {
+    const gota = ref.current;
+    const nav = gota.parentElement;
+    let limpieza = 0;
+
+    const onClick = (event) => {
+      if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const destino = event.target.closest("a[href]");
+      const actual = nav.querySelector('a[aria-current="page"]');
+      if (!destino || !nav.contains(destino) || !actual || !gota.animate) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const anterior = viaje.current;
+      if (destino === (anterior?.destino || actual)) return;
+
+      const { nodo, tipo } = anterior || marcaDe(actual);
+      // En un toque a mitad de viaje sale de donde se ve, no de donde salió antes.
+      const desde = (anterior ? gota : nodo).getBoundingClientRect();
+      const barra = nav.getBoundingClientRect();
+      const meta = (tipo === "raya" ? destino.querySelector(".s-flow-dot") : destino)?.getBoundingClientRect();
+      if (!meta?.width || !desde.width) return;
+      if (!anterior) {
+        if (tipo === "raya") nav.style.setProperty("--raya-quieta", getComputedStyle(destino.querySelector(".s-flow-dot")).backgroundColor);
+        const pinta = getComputedStyle(nodo);
+        gota.style.backgroundColor = pinta.backgroundColor;
+        gota.style.backgroundImage = pinta.backgroundImage;
+        gota.style.borderRadius = pinta.borderRadius;
+        gota.style.boxShadow = pinta.boxShadow;
+      } else {
+        anterior.cerrar();
+      }
+      cancelAnimationFrame(limpieza);
+      gota.style.left = `${meta.left - barra.left - nav.clientLeft + nav.scrollLeft}px`;
+      gota.style.top = `${meta.top - barra.top - nav.clientTop + nav.scrollTop}px`;
+      gota.style.width = `${meta.width}px`;
+      gota.style.height = `${meta.height}px`;
+      nav.dataset.gota = tipo;
+      const animacion = gota.animate([
+        { transform: `translate(${desde.left - meta.left}px, ${desde.top - meta.top}px) scale(${desde.width / meta.width}, ${desde.height / meta.height})` },
+        { transform: "none" },
+      ], { duration: DURA_MS, easing: CURVA });
+
+      const este = { destino, nodo, tipo, puesta: false, llego: false };
+      este.cerrar = () => {
+        clearTimeout(este.espera);
+        animacion.onfinish = null;
+        animacion.cancel();
+        if (viaje.current === este) viaje.current = null;
+      };
+      este.soltar = (ya = false) => {
+        if (!ya && !(este.puesta && este.llego)) return;
+        este.cerrar();
+        // «fin»: la pestaña recupera su fondo sin transición, o parpadearía.
+        nav.dataset.gota = "fin";
+        limpieza = requestAnimationFrame(() => {
+          limpieza = requestAnimationFrame(() => { delete nav.dataset.gota; });
+        });
+      };
+      animacion.onfinish = () => { este.llego = true; este.soltar(); };
+      este.espera = setTimeout(() => este.soltar(true), ESPERA_MS);
+      viaje.current = este;
+    };
+
+    nav.addEventListener("click", onClick);
+    return () => {
+      nav.removeEventListener("click", onClick);
+      cancelAnimationFrame(limpieza);
+      viaje.current?.cerrar();
+      delete nav.dataset.gota;
+    };
+  }, []);
+
+  return <span className="gota" ref={ref} aria-hidden="true" />;
+}
