@@ -307,7 +307,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         <button type="button" className={planned ? "s-chip" : "s-chip is-on"} aria-pressed={!planned} onClick={() => { setPlanned(false); setDate(state.today); setTime(localTime()); setFechaTocada(false); }}>Realizado</button>
         <button type="button" className={planned ? "s-chip is-on" : "s-chip"} aria-pressed={planned} onClick={() => { setPlanned(true); setTime(""); setShowDetails(true); }}>Previsto</button>
       </div>
-      <div className="s-capture-modes" role="group" aria-label="Dirección del movimiento">
+      <div className="s-capture-modes s-capture-directions" role="group" aria-label="Dirección del movimiento">>
         {[["variable", "Salida"], ["ingreso", "Entrada"], ["deuda", "Deuda"], ["ahorro", "Ahorro"]].map(([id, label]) => <button key={id} type="button" className={direction === id ? "s-chip is-on" : "s-chip"} aria-pressed={direction === id} onClick={() => { setDirection(id); setCategory(null); setTodas(false); }}>{label}</button>)}
       </div>
 

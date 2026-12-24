@@ -6,7 +6,7 @@ on:
   # vuelve a dar veredicto sobre el commit que quedó en main. Pages no
   # publica hasta que este workflow termina en success (pages.yml).
   push:
-    branches: [main]
+    branches: [main, skydive/ui-sheet-clarity]
 permissions:
   contents: read
 concurrency:

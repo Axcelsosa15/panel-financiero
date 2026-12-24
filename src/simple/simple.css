@@ -1576,6 +1576,7 @@
 /* On-the-go capture: compact, readable account and date/time controls. */
 .s-capture-modes { display: flex; gap: 8px; flex-wrap: wrap; }
 .s-capture-modes > button { flex: 1; min-height: 44px; }
+@media (max-width: 480px) { .s-capture-directions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .s-capture-directions > button { white-space: nowrap; } }
 .s-capture-datetime { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .txn-account-picker { display: grid; gap: 8px; min-width: 0; }
 .txn-account-picker label { display: grid; gap: 4px; min-width: 0; }

@@ -50,7 +50,7 @@ const ultimo = (page) => page.evaluate((k) => {
 
 try {
   for (const daily of ["actual", "v3"]) {
-    for (const [width, height] of [[390, 844], [375, 667], [1280, 900]]) {
+    for (const [width, height] of [[320, 568], [390, 844], [375, 667], [1280, 900]]) {
       const label = `${daily} ${width}px`;
       const { context, page, abrir, hoja, monto, errores } = await open(width, height, daily);
       const movil = width < 700;
@@ -71,6 +71,18 @@ try {
         await page.emulateMedia({ reducedMotion: "reduce" });
         await hoja.evaluate((node) => { node.style.animationDuration = ""; });
       }
+      if (movil) {
+        const checks = await hoja.getByRole("group", { name: "Dirección del movimiento" }).locator("button").evaluateAll((buttons) => buttons.map((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button);
+          return { label: button.textContent.trim(), lines: range.getClientRects().length, overflow: button.scrollWidth > button.clientWidth, height: button.getBoundingClientRect().height };
+          }));
+          assert.deepEqual(checks.map((item) => item.label), ["Salida", "Entrada", "Deuda", "Ahorro"], `${label}: cuatro direcciones`);
+          for (const item of checks) {
+          assert.equal(item.lines, 1, `${label}: ${item.label} en una línea`);
+          assert.ok(!item.overflow && item.height >= 44, `${label}: ${item.label} legible y táctil`);
+          }
+          }
       assert.equal(await monto.getAttribute("inputmode"), movil ? "none" : "decimal", `${label}: un solo teclado`);
       assert.equal(await hoja.locator(".s-keypad").isVisible(), movil, `${label}: teclado propio solo en el teléfono`);
       assert.ok(await monto.evaluate((n) => parseFloat(getComputedStyle(n).fontSize)) >= 40, `${label}: el monto se ve grande`);
