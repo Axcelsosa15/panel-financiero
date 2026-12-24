@@ -453,6 +453,7 @@ function Presupuesto({ state, save }) {
                 ) : (
                   <small className="s-muted">
                     {nivel === "apretado" ? <><span className="s-cerca">Cerca del límite</span>{" · "}</> : null}
+                    {bar.group === "fijo" && bar.limit > 0 && bar.left === 0 ? "Completo · " : null}
                     {detalle}
                   </small>
                 )}

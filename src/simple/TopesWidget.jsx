@@ -1,6 +1,6 @@
 import { hrefOf } from "./routes.js";
 import { money, monthName } from "./simpleModel.js";
-import { semanaDe, topesDe, totalDe } from "./topes.js";
+import { nivelBarra, semanaDe, topesDe, totalDe } from "./topes.js";
 import { colorCategoria, topeDestacado } from "./hoyResumen.js";
 
 const TITULO = { dia: "Topes de hoy", semana: "Topes de la semana", mes: "Topes del mes" };
@@ -44,7 +44,7 @@ export default function TopesWidget({ periodo, rows, today }) {
           {list.map((row) => {
             const m = row[periodo];
             const esDestacado = destacado === `${row.seccion}:${row.categoria}`;
-            const nivel = m.over ? "pasado" : m.pct >= 80 ? "apretado" : "bien";
+            const nivel = nivelBarra({ group: row.seccion, limit: m.tope, pct: m.pct, over: m.over }) || "bien";
             return (
               <li key={`${row.seccion}:${row.categoria}`} className={`${m.over ? "is-over " : ""}${esDestacado ? "is-destacado" : ""}`}>
                 <div className="s-bars-head">

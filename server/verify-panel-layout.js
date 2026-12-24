@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { PANEL_LAYOUT_PREFIX, GRID_COLUMNS, MAX_MIN_HEIGHT, normalizePanelLayout, migrateLegacyPanorama,
-  loadPanelLayout, savePanelLayout, movePanelLayout, patchPanelLayout } from "../src/panelLayout.js";
+  loadPanelLayout, savePanelLayout, movePanelLayout, patchPanelLayout, setPanelHidden, hiddenPanels } from "../src/panelLayout.js";
 const specs = [
   { id: "kpis", span: 12, minSpan: 4 },
   { id: "rooms", span: 6, minSpan: 4 },
@@ -43,4 +43,22 @@ assert.deepEqual(loadPanelLayout("panorama",specs,storage,"old-panorama"),defaul
 const blocked={getItem(){throw Error("Blocked")},setItem(){throw Error("Blocked")}};
 assert.deepEqual(loadPanelLayout("panorama",specs,blocked),defaults);
 assert.deepEqual(savePanelLayout("panorama",specs,resized,blocked),resized);
-console.log("PASS panel layout: constraints, unknown/duplicate IDs, movement, resize, migration, page isolation, persistence and storage failure");
+// Quitar y agregar paneles (24 dic 2026): quitar solo esconde, nunca borra.
+assert.deepEqual(hiddenPanels(defaults), [], "sin preferencias no hay paneles quitados");
+assert.ok(defaults.every(row => !("hidden" in row)), "la forma de siempre no cambia");
+const sinRooms = setPanelHidden(specs, resized, "rooms", true);
+assert.deepEqual(hiddenPanels(sinRooms), ["rooms"]);
+assert.deepEqual(ids(sinRooms), ids(resized), "quitar no cambia el orden");
+assert.deepEqual(sinRooms.find(row=>row.id==="rooms"), {id:"rooms",span:5,start:8,minHeight:360,hidden:true}, "conserva su tamaño para cuando vuelva");
+assert.equal(patchPanelLayout(specs, sinRooms, "rooms", {minHeight:400}).find(row=>row.id==="rooms").hidden, true, "cambiar tamaño no lo vuelve a poner");
+assert.deepEqual(movePanelLayout(specs, sinRooms, "signals", "kpis").find(row=>row.id==="rooms").hidden, true);
+const deVuelta = setPanelHidden(specs, sinRooms, "rooms", false);
+assert.deepEqual(deVuelta, resized, "volver a ponerlo deja todo como estaba");
+assert.deepEqual(setPanelHidden(specs, defaults, "missing", true), defaults, "un id que no existe no cambia nada");
+assert.equal(normalizePanelLayout(specs, [{id:"rooms",hidden:"yes"}]).find(row=>row.id==="rooms").hidden, undefined, "solo true cuenta como quitado");
+const quitadoStorage=new Map();
+const quitadoStore={getItem:k=>quitadoStorage.get(k)??null,setItem:(k,v)=>quitadoStorage.set(k,String(v))};
+savePanelLayout("mes",specs,sinRooms,quitadoStore);
+assert.deepEqual(hiddenPanels(loadPanelLayout("mes",specs,quitadoStore)),["rooms"],"se guarda en este navegador");
+assert.deepEqual(hiddenPanels(normalizePanelLayout(specs, null)), [], "restaurar vuelve a poner todos");
+console.log("PASS panel layout: constraints, unknown/duplicate IDs, movement, resize, migration, page isolation, persistence and storage failure, hide and add back");
