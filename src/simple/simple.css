@@ -730,6 +730,8 @@
   .s-sheet-backdrop { place-items: end stretch; padding: 0; }
   .s-sheet { width: 100%; border-radius: 20px 20px 0 0; max-height: 92dvh; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 }
+/* En pantallas bajas, dejar accesible la primera categoría sin tapar Guardar. */
+@media (max-width: 760px) and (max-height: 600px) { .s-sheet-quick { max-height: min(96dvh, calc(100dvh - env(safe-area-inset-top))); } .s-sheet-quick .s-keypad { gap: 4px; } .s-sheet-quick .s-keypad button { min-height: 44px; } }
 
 @media (prefers-reduced-motion: reduce) {
   .s-bar span { transition: none; }

@@ -456,7 +456,7 @@ function QuickSheet({ onClose, children, keepOnBackdrop = false, saliendo = fals
         if (event.target === event.currentTarget && !keepOnBackdrop) onClose();
       }}
     >
-      <div className="s-sheet" role="dialog" aria-modal="true" aria-labelledby="s-sheet-title" ref={ref}>
+      <div className="s-sheet s-sheet-quick" role="dialog" aria-modal="true" aria-labelledby="s-sheet-title" ref={ref}>
         <header className="s-card-head">
           <h2 id="s-sheet-title">Gasto rápido</h2>
           <button type="button" className="s-icon" onClick={onClose} aria-label="Cerrar">×</button>

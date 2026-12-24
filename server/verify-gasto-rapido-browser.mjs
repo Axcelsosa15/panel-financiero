@@ -83,6 +83,7 @@ try {
           assert.equal(item.lines, 1, `${label}: ${item.label} en una línea`);
           assert.ok(!item.overflow && item.height >= 44, `${label}: ${item.label} legible y táctil`);
           }
+          assert.ok(await hoja.locator(".s-keypad button").evaluateAll((buttons) => buttons.length === 12 && buttons.every((button) => { const r = button.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })), `${label}: teclas táctiles`);
           }
       assert.equal(await monto.getAttribute("inputmode"), movil ? "none" : "decimal", `${label}: un solo teclado`);
       assert.equal(await hoja.locator(".s-keypad").isVisible(), movil, `${label}: teclado propio solo en el teléfono`);
