@@ -62,7 +62,8 @@ function planVsReal(state, txns) {
     for (const txn of txns) {
       if (txn.section !== group || isTransfer(txn)) continue;
       const key = String(txn.name || "").trim();
-      used.set(key, num(used.get(key)) + num(txn.amount));
+      // En centavos: gastar justo el límite no es pasarse.
+      used.set(key, Math.round((num(used.get(key)) + num(txn.amount)) * 100) / 100);
     }
     for (const line of lines) {
       const limit = num(line.monthlyAmount);
