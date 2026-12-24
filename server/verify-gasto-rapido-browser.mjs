@@ -54,6 +54,23 @@ try {
       const label = `${daily} ${width}px`;
       const { context, page, abrir, hoja, monto, errores } = await open(width, height, daily);
       const movil = width < 700;
+      if (!movil) {
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        const opacity = await hoja.evaluate((node) => {
+          node.style.animation = "none";
+          void node.offsetWidth;
+          node.style.animation = "";
+          node.style.animationDuration = "10s";
+          const a = node.getAnimations().find((item) => item.animationName === "s-hoja-crece");
+          if (!a) throw new Error("Falta animación de entrada");
+          a.pause();
+          a.currentTime = 1;
+          return getComputedStyle(node).opacity;
+        });
+        assert.equal(opacity, "1", `${label}: la hoja entra opaca`);
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await hoja.evaluate((node) => { node.style.animationDuration = ""; });
+      }
       assert.equal(await monto.getAttribute("inputmode"), movil ? "none" : "decimal", `${label}: un solo teclado`);
       assert.equal(await hoja.locator(".s-keypad").isVisible(), movil, `${label}: teclado propio solo en el teléfono`);
       assert.ok(await monto.evaluate((n) => parseFloat(getComputedStyle(n).fontSize)) >= 40, `${label}: el monto se ve grande`);

@@ -1606,9 +1606,10 @@
 .is-saliendo > .s-sheet { animation: s-hoja-encoge var(--t-hoja-sale) ease-in forwards; }
 @keyframes s-tapa-entra { from { background-color: transparent; } }
 @keyframes s-tapa-sale { to { background-color: transparent; } }
-@keyframes s-hoja-crece { from { opacity: 0; transform: scale(0.97); } }
+/* La entrada no desvanece el contenido sobre el fondo. */
+@keyframes s-hoja-crece { from { transform: scale(0.97); } }
 @keyframes s-hoja-encoge { to { opacity: 0; transform: scale(0.98); } }
-@keyframes s-hoja-asoma { from { opacity: 0; transform: translateY(-12px); } }
+@keyframes s-hoja-asoma { from { transform: translateY(-12px); } }
 @keyframes s-hoja-sube { from { transform: translateY(100%); } }
 /* --hoja-y: hasta dónde la bajaste con el dedo (useArrastreHoja). */
 @keyframes s-hoja-baja { from { transform: translateY(var(--hoja-y, 0)); } to { transform: translateY(100%); } }
