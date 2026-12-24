@@ -4,7 +4,7 @@
  * Lo que fija este archivo:
  *  - Cada tarjeta lee lo que ya calcula su pestaña y lo resume con su enlace.
  *  - Con la semilla, «Avance de la deuda» dice lo mismo que el encabezado de
- *    Deudas (mismos números, mismo Jul-2029).
+ *    Deudas (mismos números, mismo Jul-2029) y avisa igual si faltan datos.
  *  - Sin datos, o con datos rotos, cada tarjeta dice «Sin datos» y no rompe Hoy.
  *  - Las tarjetas solo leen: ni hoyCatalogo.js ni la tarjeta de Hoy guardan.
  *  - Las mini gráficas dibujan los mismos números de su pestaña y, sin datos
@@ -65,7 +65,28 @@ check("Avance de la deuda dice lo mismo que el encabezado de Deudas", () => {
   assert.equal(vista.value, money(h.total));
   assert.match(vista.note, new RegExp(`${h.count} deudas`));
   assert.ok(vista.note.includes(money(h.minimo)));
-  assert.deepEqual(vista.lines, ["Libre de deudas: Jul-2029"], "golden de la semilla");
+  assert.deepEqual(vista.lines, [
+    "Libre de deudas (provisional): Jul-2029",
+    `Sin saldo, no entran: ${h.saldosDesconocidos.join(", ")}`,
+    `Sin APR o mínimo, cuentan como 0: ${h.faltan.join(", ")}`,
+  ], "golden de la semilla, con los avisos de Deudas");
+  assert.equal(vista.level, "warn");
+});
+
+check("Avance de la deuda: la fecha solo va sin aviso si no falta ningún dato", () => {
+  const completa = { id: 1, name: "Tarjeta", currentBalance: 1000, originalBalance: 2000, apr: 0.2, minPayment: 100 };
+  const vista = (...rows) => vistaCatalogo("deuda", { today: TODAY, settings: {}, debts: { rows } });
+  const segura = vista(completa);
+  assert.equal(segura.level, "ok");
+  assert.equal(segura.lines.length, 1);
+  assert.match(segura.lines[0], /^Libre de deudas: /);
+  const sinApr = vista({ ...completa, apr: null });
+  assert.equal(sinApr.level, "warn");
+  assert.match(sinApr.lines[0], /^Libre de deudas \(provisional\): /);
+  assert.equal(sinApr.lines[1], "Sin APR o mínimo, cuentan como 0: Tarjeta");
+  const sinSaldo = vista(completa, { ...completa, id: 2, name: "Multa", currentBalance: null });
+  assert.equal(sinSaldo.level, "warn");
+  assert.equal(sinSaldo.lines[1], "Sin saldo, no entran: Multa");
 });
 
 check("sin datos: cada tarjeta lo dice y no inventa un $0", () => {
