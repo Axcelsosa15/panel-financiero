@@ -66,10 +66,12 @@ aparato.
 ## Cómo se comporta
 
 - Sube unos segundos después de cada cambio; baja al abrir, al volver a la
-  pestaña, al recuperar internet y cada minuto.
+  pestaña, al recuperar internet y cada minuto. Primero pregunta solo el número
+  de versión: si no cambió, no baja nada más.
 - Si cambiaste cosas en los dos aparatos sin internet, une las dos: lo nuevo
   de cada lado entra; si el mismo dato cambió en los dos, gana el aparato que
-  sincroniza último.
+  sincroniza último. El otro valor no se pierde: un aviso en los dos aparatos
+  dice cuál quedó y cuál se descartó, y deja elegir (`src/sync/choques.js`).
 - El servidor exige revisiones consecutivas y guarda la hora UTC real de cada guardado. Cada escritura exitosa tiene una copia del modelo completo en `panel_revisions` (hasta 10 por cuenta). El historial es privado y de solo lectura desde el cliente; no es una copia externa ni implica una pantalla de restauración.
 
 ## Si alguien olvida su contraseña

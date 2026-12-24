@@ -84,7 +84,8 @@ export function destructiveConfirm(kind, { cloudOn = false, clientStore = true, 
     ? ` Ese respaldo reemplaza el que ya tenías${backup.label ? ` (${backup.label})` : ""}.`
     : "";
   if (kind === "restore") {
-    return `¿Restaurar el respaldo? Se pierde lo que hay ahora${cloudOn ? " aquí, en la nube y en tus otros aparatos." : " en este navegador."}`;
+    const donde = cloudOn ? " aquí, en la nube y en tus otros aparatos" : " en este navegador";
+    return `¿Restaurar el respaldo? Reemplaza lo que hay ahora${donde}. Antes se guarda una copia de lo de ahora para poder volver.`;
   }
   const lead = kind === "reset" ? "¿Empezar de cero con un hogar vacío?" : "¿Reemplazar todos los datos con este JSON?";
   const safety = clientStore

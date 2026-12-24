@@ -1,5 +1,6 @@
 /** Modo simple en navegador real (escritorio y móvil); modelo sintético. */
 import "./browserFailureAnnotation.mjs";
+import { textoRespaldo } from "./leerRespaldoBrowser.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
@@ -489,7 +490,7 @@ try {
   await danger.getByRole("status").filter({ hasText: "Hogar reiniciado" }).waitFor();
   const empty = await p.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
   for (const list of ["txns", "debts", "accounts", "plans", "budgetLines", "journal"]) assert.equal(empty[list].length, 0, list);
-  assert.deepEqual(await p.evaluate(key => JSON.parse(localStorage.getItem(key + ".respaldo")).model, key), beforeReset, "la copia conserva el hogar anterior");
+  assert.deepEqual(JSON.parse(await textoRespaldo(p)), beforeReset, "la copia conserva el hogar anterior");
   await p.reload();
   assert.equal(await p.evaluate(key => JSON.parse(localStorage.getItem(key)).txns.length, key), 0);
   assert.deepEqual(desktop.errors, []);

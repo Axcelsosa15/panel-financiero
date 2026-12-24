@@ -138,3 +138,11 @@ input.is-saved, .simple input.is-saved:not(.s-legacy *) { border-color: #2f6b3f 
 }
 .aviso-eleccion span { flex: 1 1 16rem; min-width: 0; }
 .aviso-eleccion a, .simple .aviso-eleccion a { display: inline-flex; align-items: center; min-height: 44px; color: #6b3d05; font-weight: 750; text-decoration: underline; }
+
+/* Dos aparatos cambiaron el mismo dato (AvisoChoques). */
+.aviso-choques { display: block; }
+.aviso-choques p { margin: 0; }
+.aviso-choques ul { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
+.aviso-choques li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-top: 10px; border-top: 1px solid #e3c08a; }
+.aviso-choques li span { overflow-wrap: anywhere; }
+.aviso-choques button, .simple .aviso-choques button { max-width: 100%; min-height: 44px; padding: 8px 14px; border: 1px solid #6b3d05; border-radius: 10px; background: transparent; color: #6b3d05; font: inherit; font-weight: 700; overflow-wrap: anywhere; }

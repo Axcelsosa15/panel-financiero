@@ -1,0 +1,222 @@
+/**
+ * Copias del hogar en IndexedDB: el historial diario y el respaldo.
+ *
+ * localStorage da ~5 MB para todo. El hogar vivo y la base de la
+ * sincronización se quedan ahí; las copias, que nadie lee al pintar, viven
+ * aquí. Si IndexedDB no existe o falla, clientStore sigue con localStorage.
+ *
+ * Cada copia son dos fichas con la misma clave: el resumen (`indice`) y el
+ * hogar como texto (`textos`), para listar sin cargar megas.
+ */
+import { retainDays } from "./backupHistory.js";
+import { BACKUP_KEY, STORAGE_KEY, getStorage } from "./storageSafety.js";
+
+const DB_NAME = "panel-financiero-copias";
+const LIMITE_MS = 10_000;
+/** Marca de «falta borrar el historial»: si la app se cierra a medias, se termina al abrir. */
+export const BORRAR_KEY = `${STORAGE_KEY}.historial-por-borrar`;
+/** Un respaldo suelto tan nuevo puede ser de otra pestaña que aún no escribió su ficha. */
+const RESPALDO_RECIENTE_MS = 10 * 60_000;
+const DIA = "dia:";
+const RESPALDO = "respaldo:";
+
+/* ---------- la base ---------- */
+
+function abrir() {
+  return new Promise((resolve, reject) => {
+    const pedido = globalThis.indexedDB.open(DB_NAME, 1);
+    pedido.onupgradeneeded = () => {
+      pedido.result.createObjectStore("indice", { keyPath: "clave" });
+      pedido.result.createObjectStore("textos");
+    };
+    pedido.onsuccess = () => resolve(pedido.result);
+    pedido.onerror = () => reject(pedido.error);
+    pedido.onblocked = () => reject(new Error("IndexedDB ocupada"));
+  });
+}
+
+/**
+ * Una conexión por operación: iOS corta las que quedan abiertas al pasar la app
+ * al fondo. Resuelve cuando la transacción termina, no cuando se pide.
+ */
+async function transaccion(tiendas, modo, hacer) {
+  const db = await abrir();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(tiendas, modo);
+      let pedido = null;
+      tx.oncomplete = () => resolve(pedido?.result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error("IndexedDB canceló la escritura"));
+      pedido = hacer(tx);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+const real = {
+  poner: (ficha, texto) => transaccion(["indice", "textos"], "readwrite", (tx) => {
+    tx.objectStore("indice").put(ficha);
+    tx.objectStore("textos").put(texto, ficha.clave);
+  }),
+  texto: (clave) => transaccion(["textos"], "readonly", (tx) => tx.objectStore("textos").get(clave)),
+  fichas: () => transaccion(["indice"], "readonly", (tx) => tx.objectStore("indice").getAll()),
+  quitar: (claves) => transaccion(["indice", "textos"], "readwrite", (tx) => {
+    for (const clave of claves) {
+      tx.objectStore("indice").delete(clave);
+      tx.objectStore("textos").delete(clave);
+    }
+  }),
+};
+
+let almacen = null;
+let cola = Promise.resolve();
+
+function actual() {
+  if (almacen) return almacen;
+  try {
+    return globalThis.indexedDB ? real : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Solo para pruebas en Node, donde no hay IndexedDB. */
+export function usarAlmacenDeCopias(otro) {
+  almacen = otro;
+  cola = Promise.resolve();
+}
+
+export function hayCopiasDb() {
+  return Boolean(actual());
+}
+
+function conLimite(promesa) {
+  let reloj;
+  const tope = new Promise((_, reject) => {
+    reloj = setTimeout(() => reject(new Error("IndexedDB no contestó")), LIMITE_MS);
+  });
+  return Promise.race([promesa, tope]).finally(() => clearTimeout(reloj));
+}
+
+/** Las operaciones van en fila; si falta un borrado, ese va primero. */
+function enFila(hacer) {
+  const turno = cola.then(async () => {
+    const db = actual();
+    if (!db) throw new Error("Sin IndexedDB");
+    return conLimite((async () => {
+      await terminarBorrado(db);
+      return hacer(db);
+    })());
+  });
+  cola = turno.catch(() => {});
+  return turno;
+}
+
+function local(clave) {
+  try {
+    return getStorage()?.getItem(clave) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/* ---------- historial diario ---------- */
+
+const dias = (fichas) => fichas.filter((ficha) => ficha.clave.startsWith(DIA));
+
+async function terminarBorrado(db) {
+  if (!local(BORRAR_KEY)) return;
+  await db.quitar(dias(await db.fichas()).map((ficha) => ficha.clave));
+  getStorage()?.removeItem(BORRAR_KEY);
+}
+
+/** Pone (o actualiza) la copia de un día y suelta las que ya no tocan. */
+export function guardarCopiaDelDia({ day, savedAt, txnCount, texto, now = new Date() }) {
+  return enFila(async (db) => {
+    const clave = DIA + day;
+    const previas = dias(await db.fichas());
+    // Al traer copias viejas de localStorage, una más nueva del mismo día manda.
+    if (previas.some((ficha) => ficha.clave === clave && String(ficha.savedAt) > String(savedAt))) return;
+    await db.poner({ clave, day, savedAt, txnCount }, texto);
+    const quedan = retainDays([...previas.map((ficha) => ficha.day), day], { now });
+    const sobran = previas.filter((ficha) => !quedan.has(ficha.day)).map((ficha) => ficha.clave);
+    if (sobran.length) await db.quitar(sobran);
+  });
+}
+
+export function listarCopiasDelDia() {
+  return enFila(async (db) => dias(await db.fichas())
+    .map(({ day, savedAt, txnCount }) => ({ id: day, day, savedAt, txnCount })));
+}
+
+export function leerCopiaDelDia(day) {
+  return enFila((db) => db.texto(DIA + day)).then((texto) => (texto ? JSON.parse(texto) : null));
+}
+
+/** Al cerrar sesión: nadie más debe ver estas copias. */
+export function borrarCopiasDelDia() {
+  if (!hayCopiasDb()) return;
+  try {
+    getStorage()?.setItem(BORRAR_KEY, "1");
+  } catch {
+    // Sin sitio para la marca: se borra ahora de todas formas.
+  }
+  enFila(async (db) => db.quitar(dias(await db.fichas()).map((ficha) => ficha.clave))).catch(() => {});
+}
+
+/* ---------- respaldo ---------- */
+
+/**
+ * Guarda un respaldo y deja su ficha en localStorage.
+ * @returns {Promise<boolean>} false si no se pudo; el respaldo anterior sigue
+ */
+export function guardarRespaldo(texto, { label = "", savedAt = new Date().toISOString(), siSigue } = {}) {
+  return enFila(async (db) => {
+    // Si mientras tanto alguien puso otro respaldo, ese manda.
+    const previo = siSigue === undefined ? local(BACKUP_KEY) : siSigue;
+    const clave = `${RESPALDO}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    await db.poner({ clave, savedAt, label, creado: Date.now() }, texto);
+    if (local(BACKUP_KEY) === previo) {
+      try {
+        getStorage().setItem(BACKUP_KEY, JSON.stringify({ savedAt, label, db: clave }));
+        return true;
+      } catch {
+        // Ni la ficha cabe.
+      }
+    }
+    await db.quitar([clave]);
+    return false;
+  }).catch(() => false);
+}
+
+export function leerRespaldo(clave) {
+  return enFila((db) => db.texto(clave)).then((texto) => (texto ? JSON.parse(texto) : null));
+}
+
+/** Respaldos que alguien usa: el del aparato y los de quien salió de su cuenta. */
+function respaldosEnUso() {
+  const uso = new Set();
+  const store = getStorage();
+  for (let i = 0; i < (store?.length ?? 0); i += 1) {
+    const clave = store.key(i);
+    if (clave !== BACKUP_KEY && !clave?.startsWith(`${STORAGE_KEY}.pendiente.`)) continue;
+    const guardado = JSON.parse(store.getItem(clave) || "null");
+    const db = guardado?.db || guardado?.backup?.db;
+    if (db) uso.add(db);
+  }
+  return uso;
+}
+
+/** Borra los respaldos que ya no usa nadie. */
+export function limpiarRespaldos({ edadMs = RESPALDO_RECIENTE_MS } = {}) {
+  if (!hayCopiasDb()) return Promise.resolve();
+  return enFila(async (db) => {
+    const fichas = (await db.fichas()).filter((ficha) => ficha.clave.startsWith(RESPALDO));
+    if (!fichas.length) return;
+    const uso = respaldosEnUso(); // si algo no se puede leer, lanza y no se borra nada
+    const sueltos = fichas.filter((ficha) => !uso.has(ficha.clave) && Date.now() - ficha.creado >= edadMs);
+    if (sueltos.length) await db.quitar(sueltos.map((ficha) => ficha.clave));
+  }).catch(() => {});
+}
