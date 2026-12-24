@@ -1,5 +1,6 @@
 /** End-to-end QA with synthetic data, against the Pages build. Run only in browser CI. */
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
@@ -184,7 +185,7 @@ try {
   const balance = creditors.getByLabel("Balance de Banco prueba A", { exact: true });
   await balance.fill("1250");
   await balance.press("Enter");
-  await tp.waitForFunction(key => JSON.parse(localStorage.getItem(key)).debts.find(d => d.name === "Banco prueba A")?.currentBalance === 1250, key);
+  await waitForPageState(tp, key => JSON.parse(localStorage.getItem(key)).debts.find(d => d.name === "Banco prueba A")?.currentBalance === 1250, key, 30000);
   await tp.reload();
   await tp.getByRole("heading", { name: "Pasivos", exact: true }).waitFor();
   assert.equal(await balance.inputValue(), "1250");
@@ -207,7 +208,7 @@ try {
   const amount = tp.locator(".txn-workspace").first().getByLabel("Monto", { exact: true });
   await amount.fill("575");
   await amount.press("Enter");
-  await tp.waitForFunction(key => JSON.parse(localStorage.getItem(key)).txns.find(t => t.name === "Salario prueba")?.amount === 575, key);
+  await waitForPageState(tp, key => JSON.parse(localStorage.getItem(key)).txns.find(t => t.name === "Salario prueba")?.amount === 575, key, 30000);
   assert.deepEqual(tables.errors, []);
   await tables.context.close();
 

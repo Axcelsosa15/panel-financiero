@@ -1,7 +1,7 @@
 /** One reconciliation index for review and account/health summaries.
  * Every candidate remains reviewable; only the visible page is materialized.
  * Candidate matches are hints, never authorization to modify a transaction. */
-import { isTransfer, hasAmount, baseKey, eligible, hasKnownAccount, pairKey, activeReviewIndex } from "../server/reconciliationReviews.js";
+import { isTransfer, hasAmount, baseKey, eligible, hasKnownAccount, pairKey, activeReviewIndex, bankDistinct } from "../server/reconciliationReviews.js";
 
 const combinations = n => n * (n - 1) / 2;
 const pairId = (a,b) => a.id < b.id ? a.id+":"+b.id : b.id+":"+a.id;
@@ -11,6 +11,53 @@ function withinAt(list,rank) {
   let lo=0,hi=n-1;
   while(lo+1<hi){const mid=Math.floor((lo+hi)/2);if(preceding(mid,n)<=rank)lo=mid;else hi=mid;}
   return [list[lo],list[lo+1+rank-preceding(lo,n)]];
+}
+
+
+// Bank CSV provides a stable source ref. Two imported operations with distinct
+// refs in the same actual account are not duplicate candidates, even when the
+// visible date/concept/amount match. Retain the indexed order of all other pairs
+// without enumerating the potentially quadratic set of imported transactions.
+function lowerBound(list,value){
+  let lo=0,hi=list.length;
+  while(lo<hi){const mid=Math.floor((lo+hi)/2);if(list[mid]<value)lo=mid+1;else hi=mid;}
+  return lo;
+}
+function withinIndex(list){
+  const n=list.length;
+  if(!list.some(t=>t.bank)) return {
+    count:combinations(n),at:rank=>withinAt(list,rank),
+    rankOf:(i,j)=>preceding(i,n)+j-i-1,degree:()=>n-1,
+  };
+  const banks=new Map(),membership=new Array(n);
+  for(let i=0;i<n;i++){
+    const t=list[i];if(!t.bank)continue;
+    if(!banks.has(t.accountId))banks.set(t.accountId,{all:[],refs:new Map()});
+    const group=banks.get(t.accountId);
+    if(!group.refs.has(t.bank.ref))group.refs.set(t.bank.ref,[]);
+    const same=group.refs.get(t.bank.ref);group.all.push(i);same.push(i);
+    membership[i]={all:group.all,same};
+  }
+  const allowed=(i,end)=>{
+    const bank=membership[i],start=i+1;
+    if(!bank)return end-start;
+    return end-start-(lowerBound(bank.all,end)-lowerBound(bank.all,start))
+      +(lowerBound(bank.same,end)-lowerBound(bank.same,start));
+  };
+  const prefix=[0];
+  for(let i=0;i<n;i++)prefix.push(prefix[i]+allowed(i,n));
+  return {
+    count:prefix[n],
+    at(rank){
+      let lo=0,hi=n;
+      while(lo+1<hi){const mid=Math.floor((lo+hi)/2);if(prefix[mid]<=rank)lo=mid;else hi=mid;}
+      const i=lo,relative=rank-prefix[i];lo=i+1;hi=n-1;
+      while(lo<hi){const mid=Math.floor((lo+hi)/2);if(allowed(i,mid+1)>relative)hi=mid;else lo=mid+1;}
+      return [list[i],list[lo]];
+    },
+    rankOf(i,j){return prefix[i]+allowed(i,j);},
+    degree(i){const bank=membership[i];return bank?n-1-bank.all.length+bank.same.length:n-1;},
+  };
 }
 
 export function reconciliationIndex(state) {
@@ -43,8 +90,12 @@ export function reconciliationIndex(state) {
     for(const [acc,list] of bucket){
       const n=list.length;
       if(n>1){
-        const block=addBlock(combinations(n),rank=>withinAt(list,rank));
-        for(const t of list){location.get(t.id).within=block;inc(t,n-1);}
+        const index=withinIndex(list);
+        if(index.count){
+          const block=addBlock(index.count,index.at);
+          block.rankOf=index.rankOf;
+          for(let i=0;i<n;i++){const t=list[i];location.get(t.id).within=block;inc(t,index.degree(i));}
+        }
       }
       if(acc!=null)knownCount+=n;
     }
@@ -57,10 +108,10 @@ export function reconciliationIndex(state) {
   }
   function findNormal(a,b){
     const x=location.get(a.id),y=location.get(b.id);
-    if(!x||!y||x.key!==y.key||a.id===b.id)return null;
+    if(!x||!y||x.key!==y.key||a.id===b.id||bankDistinct(a,b))return null;
     if(x.account===y.account&&x.within){
       const i=Math.min(x.index,y.index),j=Math.max(x.index,y.index);
-      return {block:x.within,rank:preceding(i,x.list.length)+j-i-1};
+      return {block:x.within,rank:x.within.rankOf(i,j)};
     }
     const known=x.account==null?y:x,unknown=x.account==null?x:y;
     if(known.account!=null&&unknown.account==null&&known.cross){

@@ -12,6 +12,7 @@
  *    tecla tiene que seguir deshaciendo lo tecleado.
  */
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
@@ -180,7 +181,7 @@ try {
   assert.equal(await filas(), antes - 1);
   await otra.reload();
   await otra.getByRole("button", { name: "Deshacer" }).click();
-  await otra.waitForFunction(([storageKey, total]) => JSON.parse(localStorage.getItem(storageKey)).txns.length === total, [key, antes]);
+  await waitForPageState(otra, ([storageKey, total]) => JSON.parse(localStorage.getItem(storageKey)).txns.length === total, [key, antes], 30000);
 
   assert.deepEqual(pageErrors, [], "la página lanzó errores");
   console.log("PASS deshacer en el navegador: fila, borrado múltiple, descartar, Ctrl+Z y recargar");

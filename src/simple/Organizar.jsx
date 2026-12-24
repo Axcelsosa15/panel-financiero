@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../api";
+import { api, isClientStore } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
 import { useDraftGuard } from "../draftGuard.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -15,6 +15,7 @@ import { optionalUserAmount } from "../../server/fieldParsers.js";
 import TxnEditList from "./TxnEdit";
 import BatchMethod from "./BatchMethod";
 import CategoriaDetalle from "./CategoriaDetalle";
+import ImportarBanco from "./ImportarBanco";
 import { anchorRecordId } from "../hashRoute.js";
 import "./presupuesto.css";
 import {
@@ -59,9 +60,16 @@ function Stats({ state }) {
   );
 }
 
-const blankRow = (today) => ({ key: Math.random().toString(36).slice(2), notes: "", amount: "", category: "", date: today });
+const blankRow = (today) => ({ key: Math.random().toString(36).slice(2), notes: "", amount: "", category: "", date: today, initialDate: today });
 
+/** Varios gastos: a mano o, si vienen del banco, desde su CSV. */
 function Varios({ state, save }) {
+  const [banco, setBanco] = useState(false);
+  if (banco) return <ImportarBanco state={state} save={save} onClose={() => setBanco(false)} />;
+  return <VariosAMano state={state} save={save} onBanco={isClientStore ? () => setBanco(true) : null} />;
+}
+
+function VariosAMano({ state, save, onBanco }) {
   const categories = expenseCategories(state);
   const [rows, setRows] = useState(() => [blankRow(state.today), blankRow(state.today), blankRow(state.today)]);
   const [problem, setProblem] = useState("");
@@ -70,7 +78,16 @@ function Varios({ state, save }) {
   const busyRef=useRef(false);
   const review = weekReview(state);
   const filled = rows.filter((row) => String(row.amount).trim() !== "");
-  useDraftGuard(rows.some((row) => String(row.amount).trim() !== "" || row.notes.trim() !== ""));
+  // A category or date by itself is also work the person entered. Compare
+  // against the row's creation date, not today's date after midnight.
+  const dirty = rows.some((row) => String(row.amount).trim() !== "" || row.notes.trim() !== "" || row.category !== "" || row.date !== row.initialDate);
+  useDraftGuard(dirty || busy);
+
+  const abrirBanco = () => {
+    if (busyRef.current || busy) return;
+    if (dirty && !window.confirm("¿Descartar los gastos sin guardar e importar del banco?")) return;
+    onBanco?.();
+  };
 
   const update = (key, patch) => {
     setDone("");
@@ -165,6 +182,16 @@ function Varios({ state, save }) {
         {" "}Cerraste {review.closedDays} de 7 días{review.impulsive ? `, y ${review.impulsive} tuvieron impulsos` : ""}.
       </p>
       <Stats state={state} />
+
+      {onBanco ? (
+        <section className="s-card s-soft" aria-labelledby="s-banco-entrada">
+          <header className="s-card-head">
+            <h2 id="s-banco-entrada">¿Los tienes en el banco?</h2>
+            <button type="button" className="s-ghost" disabled={busy} onClick={abrirBanco}>Importar del banco</button>
+          </header>
+          <p className="s-muted">Con el CSV de tu cuenta, sin teclearlos uno por uno.</p>
+        </section>
+      ) : null}
 
       <form className="s-card" onSubmit={submit} aria-labelledby="s-batch-title">
         <header className="s-card-head">

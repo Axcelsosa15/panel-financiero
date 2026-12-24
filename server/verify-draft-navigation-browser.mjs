@@ -1,19 +1,10 @@
 /** Regression for draft loss on hash navigation, history traversal and reload. */
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
-// Poll from Node instead of waitForFunction's in-page string compilation:
-// Pages CSP intentionally disallows unsafe-eval.
-async function waitForStored(page,predicate,arg,message,timeout=30000){
- const deadline=Date.now()+timeout;
- for(;;){
-  if(await page.evaluate(predicate,arg))return;
-  if(Date.now()>=deadline)throw new Error(message);
-  await new Promise(resolve=>setTimeout(resolve,100));
- }
-}
 const root=process.env.BASE_URL||"http://127.0.0.1:4173/panel-financiero/",key="panel-financiero-model-v1",now=new Date("2026-12-24T12:00:00-05:00");
 const model=seedToModel(initialData(now)),month=model.months.find(m=>m.kind==="plan")||model.months[0];
 model.txns=[{id:1,monthId:month.id,week:3,section:"variable",name:"QA draft 1",amount:10,date:"2026-12-18",sortOrder:1},{id:2,monthId:month.id,week:3,section:"variable",name:"QA draft 2",amount:20,date:"2026-12-18",sortOrder:2}];
@@ -36,7 +27,7 @@ try{for(const [full,width,fallback] of [["actual",1440,false],["patrimonial",390
  const waitPrompt=async n=>{for(let i=0;i<40&&prompts.length<n;i++)await p.waitForTimeout(75);assert.equal(prompts.length,n);};
  await open();
  await amount(1).fill("11.11");await amount(2).fill("22.22");await amount(2).press("Enter");
- await waitForStored(p,k=>JSON.parse(localStorage.getItem(k)).txns.every(t=>t.amount===({1:11.11,2:22.22}[t.id])),key,"Both inline amounts did not persist",8500);
+ await waitForPageState(p, k=>JSON.parse(localStorage.getItem(k)).txns.every(t=>t.amount===({1:11.11,2:22.22}[t.id])), key, 8500);
  await p.waitForTimeout(150);assert.equal(prompts.length,0);
  await p.goto(root+"#/deudas");await debt();await p.goto(root+"#/mes");await amount(1).waitFor();assert.equal(prompts.length,0,"clean navigation does not warn");
  // Cancel then accept browser Back; the real history entry and draft survive cancel.

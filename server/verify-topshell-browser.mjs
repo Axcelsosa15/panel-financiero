@@ -114,7 +114,7 @@ async function check(viewport, label, maxHeight) {
     }
     if (viewport.width > 980) {
       await page.click(".shell-new-design");
-      await page.waitForFunction(() => window.location.hash === "#/patrimonio/panorama");
+      await page.waitForURL(url => url.hash === "#/patrimonio/panorama", {timeout:30000});
       await page.goto(`${base}#/panorama`);
       await page.getByRole("heading", { name: "Panorama", exact: true }).waitFor();
     }

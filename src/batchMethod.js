@@ -6,7 +6,10 @@ export function protectedMethodIds(settings = {}) {
   return new Set(Object.values(normalizeReviewEvents(settings.reconciliationReviews)).flatMap(event => event.ids || []));
 }
 const fields = ["id","monthId","week","section","name","date","time","mood","amount","notes","method","sortOrder","accountId","transferGroupId","transferLeg"];
-export const methodSignature = row => JSON.stringify([...fields.map(key => row[key] ?? null), Boolean(row.paid)]);
+// Importar un movimiento ya fechado y asignado puede cambiar únicamente su
+// procedencia bancaria. Un preview o Deshacer previo también debe caducar.
+export const methodSignature = row => JSON.stringify([...fields.map(key => row[key] ?? null), Boolean(row.paid),
+  row.bank == null ? null : [row.bank?.ref ?? null, row.bank?.text ?? null]]);
 const validMethod = value => value === null || (typeof value === "string" && value.length <= 500);
 const validExistingNote = value => value === null || (typeof value === "string" && value.length <= 6000);
 const validAddition = value => typeof value === "string" && value === value.trim() && value.length > 0 && value.length <= 500;

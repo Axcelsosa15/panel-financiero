@@ -1,4 +1,5 @@
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
 import {initialData} from "./initial.js";
@@ -25,7 +26,7 @@ try{for(const w of mode==="before"?[390]:[320,390,430]){
  assert.equal(await amount.inputValue(),"1.250");assert.match(await row.innerText(),/sin punto de miles: 1250/);
  if(w===390&&process.env.PRECISION_EVIDENCE){await row.scrollIntoViewIfNeeded();await p.screenshot({path:process.env.PRECISION_EVIDENCE,scale:"device"});}
  await amount.fill("1250.50");await amount.press("Enter");
- await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).txns[0].amount===1250.5,key);
+ await waitForPageState(p, k=>JSON.parse(localStorage.getItem(k)).txns[0].amount===1250.5, key, 30000);
  assert.equal((await read()).txns.length,1);assert.equal(await amount.getAttribute("aria-invalid"),null);
  console.log("PASS amount exact, corrected draft, no duplicate",w);
  await p.goto(root+"#/panorama");await p.locator(".quick-add-header").click();
@@ -35,7 +36,7 @@ try{for(const w of mode==="before"?[390]:[320,390,430]){
  await fab.getByRole("button",{name:"Guardar",exact:true}).click();assert.equal((await read()).txns.length,1);
  await fabAmount.fill("1,250.50");assert.equal(await fabAmount.getAttribute("aria-invalid"),null);
  await fab.getByRole("button",{name:"Guardar",exact:true}).click();
- await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).txns.length===2,key);
+ await waitForPageState(p, k=>JSON.parse(localStorage.getItem(k)).txns.length===2, key, 30000);
  assert.equal((await read()).txns.at(-1).amount,1250.5);
  console.log("PASS full-panel capture with comma",w);await c.close();
  }}finally{await b.close();}

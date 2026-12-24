@@ -1,4 +1,5 @@
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 /** Synthetic smoke; validates local form errors with active sticky CTA. */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -56,7 +57,7 @@ try{for(const width of [320,390,430])for(const mode of ["inline","sheet"]){
  }
  await form.getByLabel("Cuenta",{exact:true}).selectOption("1");
  await form.getByRole("button",{name:/Guardar gasto/}).tap();
- await p.waitForFunction(({key})=>JSON.parse(localStorage.getItem(key)).txns.length===1,{key});
+ await waitForPageState(p, ({key})=>JSON.parse(localStorage.getItem(key)).txns.length===1, {key}, 5000);
  const saved=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
  assert.equal(saved[0].amount,10.25);assert.equal(saved[0].accountId,1);assert.deepEqual(errors,[]);
  console.log("PASS",width,mode,JSON.stringify(invalid));

@@ -136,7 +136,7 @@ try{
       });
       await p.evaluate(() => { location.hash = "#/proximos"; });
       assert.match(await guarded, /Hay cambios sin guardar/);
-      await p.waitForFunction(() => location.hash === "#/presupuesto");
+      await p.waitForURL(url => url.hash === "#/presupuesto", {timeout:12000});
       assert.equal(await draft.inputValue(),"Borrador QA");
       await draft.fill("");
       assert.equal(await draft.inputValue(),"");

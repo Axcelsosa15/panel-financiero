@@ -1,4 +1,4 @@
-import { signature } from "./batch.js";
+import { bankProtected, signature } from "./batch.js";
 import { reconciliationFindings, reconciliationIndex } from "./reconciliation.js";
 import { pairKey, isCandidate } from "../server/reconciliationReviews.js";
 
@@ -7,9 +7,9 @@ import { pairKey, isCandidate } from "../server/reconciliationReviews.js";
 const reviewEvidence = t => JSON.stringify([signature(t), t.week ?? null, t.time ?? null,
   t.method ?? null, t.notes ?? null, t.mood ?? null, Boolean(t.paid), t.sortOrder ?? null]);
 
-/** Snapshot only eligible rows. Invalid orphan IDs require individual repair. */
+/** Snapshot only eligible rows. Invalid orphan IDs and bank references require individual repair. */
 export function makeAssignmentPreview(findings, account) {
-  const rows = findings.withoutAccount.filter(t => t.accountId == null).map(t => ({
+  const rows = findings.withoutAccount.filter(t => t.accountId == null && !bankProtected(t)).map(t => ({
     ...t, signature: signature(t), evidence: reviewEvidence(t), duplicate: findings.duplicateIds.has(t.id),
   }));
   const eligible = new Set(rows.map(row=>row.id));
@@ -39,7 +39,7 @@ export function verifyAssignmentPreview(state, preview, ids, applied = []) {
   const changed = new Set(applied);
   for (const row of expected) {
     const fresh = current.get(row.id);
-    if (!fresh || fresh.accountId != null || reviewEvidence(fresh) !== row.evidence)
+    if (!fresh || fresh.accountId != null || bankProtected(fresh) || reviewEvidence(fresh) !== row.evidence)
       throw Error("El grupo cambió. Cancela y revisa las filas de nuevo.");
     const expectedPairs = preview.pairs.filter(({pair})=>pair.some(t=>t.id===row.id)).flatMap(({pair,confirmationConflict})=>{
       const adjusted=pair.map(t=>changed.has(t.id)?{...t,accountId:account.id}:t);
@@ -56,7 +56,7 @@ export function verifyAssignmentPreview(state, preview, ids, applied = []) {
  * stored signature. Undo must not silently reactivate that decision. */
 export function verifyAssignmentUndo(state, inverse) {
   const rows=new Map(reconciliationIndex(state).rows.map(t=>[t.id,t]));
-  if (!inverse.length || inverse.some(e=>!rows.has(e.id) || signature(rows.get(e.id))!==e.signature))
+  if (!inverse.length || inverse.some(e=>!rows.has(e.id) || bankProtected(rows.get(e.id)) || signature(rows.get(e.id))!==e.signature))
     throw Error("El grupo cambió. Recarga para revisarlo.");
   return inverse;
 }

@@ -11,8 +11,10 @@ export const hasAmount = t => t.amount != null && t.amount !== "";
 export const baseKey = t => JSON.stringify([t.date, t.section, String(t.name || "").trim().toLowerCase(), t.amount]);
 export const eligible = t => !isTransfer(t) && t.date && String(t.name || "").trim() && hasAmount(t);
 export const hasKnownAccount = (t, accountIds) => t.accountId != null && accountIds.has(t.accountId);
+/** El banco los trae como dos filas distintas de la misma cuenta: no son un duplicado. */
+export const bankDistinct = (a, b) => Boolean(a.bank && b.bank && a.accountId === b.accountId && a.bank.ref !== b.bank.ref);
 export function isCandidate(a, b, accountIds) {
-  return a.id !== b.id && eligible(a) && eligible(b) && baseKey(a) === baseKey(b) &&
+  return !bankDistinct(a, b) && a.id !== b.id && eligible(a) && eligible(b) && baseKey(a) === baseKey(b) &&
     (!hasKnownAccount(a, accountIds) || !hasKnownAccount(b, accountIds) || a.accountId === b.accountId);
 }
 const evidence = t => [t.id, t.monthId, t.week ?? null, t.section, t.name ?? null,

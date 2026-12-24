@@ -1,4 +1,5 @@
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {initialData} from "./initial.js";
@@ -23,7 +24,7 @@ try{for(const width of [320,390,430]){
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await p.screenshot({path:"qa-evidence/account-duplicate-"+width+".png"});
  await name.fill("Efectivo QA nuevo");assert.equal(await name.getAttribute("aria-invalid"),null);await name.press("Enter");
- await p.waitForFunction(({key})=>JSON.parse(localStorage.getItem(key)).accounts.find(a=>a.id===2)?.name==="Efectivo QA nuevo",{key});
+ await waitForPageState(p, ({key})=>JSON.parse(localStorage.getItem(key)).accounts.find(a=>a.id===2)?.name==="Efectivo QA nuevo", {key}, 6000);
  const plan=p.locator("#cuenta-1"),remove=plan.getByRole("button",{name:"Quitar Banco QA"});
  assert.equal(await remove.isDisabled(),true);
  const link=plan.getByRole("link",{name:"Ver plan en Metas →"});await link.waitFor();

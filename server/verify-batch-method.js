@@ -129,9 +129,74 @@ async function testPreviousUndo(get,remove,apply,state,label) {
  assert.equal((await get()).txns.some(row=>row.id===3),false,"deleted row is not restored");
  console.log("PASS",label,"batch response does not expose stale global undo");
 }
+// Bank linking can change only provenance, not financial fields. Both a
+// previously reviewed group and its stored inverse must fail atomically.
+const bank={ref:"b1:abc:1",text:"Compra CSV"};
+assert.notEqual(methodSignature({}),methodSignature({bank:{}}),"even malformed provenance must alter an old signature");
+for(const [mode,change,undoMode] of [
+ ["method",{method:"ACH"},"method"],
+ ["append-note",{append:"Anotación QA"},"undo-note"],
+ ["category",{category:"Comida QA"},"undo-category"]
+]){
+ const model=fixture(),ids=[9,10];
+ const entriesFor=()=>ids.map(id=>({id,signature:methodSignature(model.txns.find(t=>t.id===id)),...change}));
+ const priorPreview=entriesFor();
+ model.txns.find(t=>t.id===9).bank={...bank};
+ const linked=structuredClone(model);
+ assert.throws(()=>applyBatchMethod(model,priorPreview,undefined,mode),/cambió/);
+ assert.deepEqual(model,linked,"bank-only change rejects the whole obsolete preview");
+ const inverse=applyBatchMethod(model,entriesFor(),undefined,mode);
+ assert.deepEqual(model.txns.find(t=>t.id===9).bank,bank,"fresh edit preserves bank provenance");
+ applyBatchMethod(model,inverse,undefined,undoMode);
+ assert.deepEqual(model,linked,"scoped undo restores only edited fields");
+ const laterInverse=applyBatchMethod(model,entriesFor(),undefined,mode);
+ model.txns.find(t=>t.id===10).bank={ref:"b1:def:1",text:"Otro CSV"};
+ const changed=structuredClone(model);
+ assert.throws(()=>applyBatchMethod(model,laterInverse,undefined,undoMode),/cambió/);
+ assert.deepEqual(model,changed,"bank-only change rejects obsolete group undo");
+}
+console.log("PASS bank provenance: three modes, stale preview/inverse atomic rejection, exact field-only edit and undo");
+
 await clientApi.importModel(fixture(),{replace:true});
 await verify(async()=>JSON.parse(store.get(key)),(e,mode)=>clientApi.batchMethod(e,mode),(id,body)=>clientApi.patchTxn(id,body),"Pages");
 await testPreviousUndo(async()=>JSON.parse(store.get(key)),id=>clientApi.deleteTxn(id),(e,mode)=>clientApi.batchMethod(e,mode),()=>clientApi.state(),"Pages");
+// Real Pages CSV linkage is a separate destructive action. It must not be
+// accidentally rolled back by an older group inverse (or vice versa).
+const RealDate=Date,fixed=today.getTime();
+globalThis.Date=class extends RealDate {constructor(...args){super(...(args.length?args:[fixed]));}static now(){return fixed;}};
+try {
+ await clientApi.importModel(fixture(),{replace:true});
+ const get=()=>clientApi.exportModel(), ids=[9,10];
+ const bankRow={fecha:"2026-12-22",centavos:-925,ref:"b1:abc123:1",texto:"CSV QA",accion:"enlazar:9",antes:null};
+ const body={accountId:1,rows:[bankRow]};
+ const before=get(),oldPreview=entries(before,ids,"ACH");
+ const importResult=await clientApi.importBank(body);
+ const banked=get(),provenance={ref:bankRow.ref,text:bankRow.texto};
+ assert.equal(importResult.importado.enlazados,1);
+ assert.deepEqual(banked.txns,before.txns.map(t=>t.id===9?{...t,bank:provenance}:t));
+ await assert.rejects(async()=>clientApi.batchMethod(oldPreview,"method"),/cambió/);
+ assert.deepEqual(get(),banked,"rejected stale group leaves actual bank import unchanged");
+ assert.equal((await clientApi.state()).undo.alta,true,"rejected group retains whole-import undo");
+ const saved=await clientApi.batchMethod(entries(banked,ids,"ACH"),"method");
+ assert.equal(saved.undo,null,"fresh group invalidates global import snapshot instead of restoring unrelated data");
+ await clientApi.batchMethod(saved.inverse,"method");
+ assert.deepEqual(get().txns,banked.txns,"scoped undo retains bank provenance");
+ const category=ids.map(id=>({id,category:"Comida QA",signature:methodSignature(get().txns.find(t=>t.id===id))}));
+ const categorized=await clientApi.batchMethod(category,"category");
+ assert.deepEqual(get().txns.find(t=>t.id===9).bank,provenance);
+ await clientApi.batchMethod(categorized.inverse,"undo-category");
+ assert.deepEqual(get().txns,banked.txns);
+ await assert.rejects(async()=>clientApi.importBank(body),/cambió/,"same CSV ref is still deduplicated after edits");
+ await clientApi.importModel(fixture(),{replace:true});
+ const group=await clientApi.batchMethod(entries(get(),ids,"ACH"),"method"),withGroup=get();
+ await clientApi.importBank(body);const withBoth=get();
+ await assert.rejects(async()=>clientApi.batchMethod(group.inverse,"method"),/cambió/);
+ assert.deepEqual(get(),withBoth);assert.equal((await clientApi.state()).undo.alta,true);
+ await clientApi.undo();assert.deepEqual(get().txns,withGroup.txns);
+ await clientApi.batchMethod(group.inverse,"method");
+ assert.deepEqual(get().txns,fixture().txns,"scope can undo only after explicit bank import rollback");
+ console.log("PASS Pages actual CSV import + batch edit in both orders; provenance, dedupe and scoped/global undo isolated");
+} finally {globalThis.Date=RealDate;}
 const tmp=await mkdtemp(join(tmpdir(),"pf-batch-method-")),dbPath=join(tmp,"qa.db");
 const listener=createServer();await new Promise(r=>listener.listen(0,"127.0.0.1",r));const port=listener.address().port;await new Promise(r=>listener.close(r));
 let server;

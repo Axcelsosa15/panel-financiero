@@ -1,5 +1,6 @@
 import { applyBatchMethod } from "./batchMethod.js";
 import {assignBatch} from "./batch.js";
+import { aplicarImportacion } from "./banco/aplicar.js";
 import {recordCycle} from "./cycleHistory.js";
 import { applyInstallmentChange } from "../server/installmentChanges.js";
 /**
@@ -11,7 +12,7 @@ import { applyInstallmentChange } from "../server/installmentChanges.js";
 import { validatePlan } from "../server/installments.js";
 import { initialData } from "../server/initial.js";
 import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
-import { applyDuplicateReview, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
+import { applyDuplicateReview, bankDistinct, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos, leerRetos, renameRetoCategory } from "../server/retosSettings.js";
@@ -700,8 +701,25 @@ export function findDuplicates(txns) {
   for (const t of txns) {
     if (!t.date || !t.name || t.amount == null || t.transferGroupId != null || t.section === "transferencia") continue;
     const key = JSON.stringify([t.date, t.section, t.name.trim().toLowerCase(), t.amount, t.accountId ?? null]);
-    if (seen.has(key)) pairs.push([seen.get(key), t]);
-    else seen.set(key, t);
+    let group=seen.get(key);
+    const current={row:t,order:0};
+    if(!group){group={first:current,manual:null,accounts:new Map(),refs:new Map(),next:0};seen.set(key,group);}
+    // Keep the first comparable row, not just the first visible-key match.
+    // Different bank refs are legitimate separate movements; later repeats of
+    // either ref must still be reported. Manual entries match either ref.
+    current.order=group.next++;
+    const same=group.refs.get(t.accountId)?.get(t.bank?.ref);
+    const other=[...group.accounts].find(([account])=>account!==t.accountId)?.[1];
+    const candidate=[group.first,group.manual,same,other]
+      .filter(entry=>entry&&entry!==current&&!bankDistinct(entry.row,t))
+      .sort((a,b)=>a.order-b.order)[0];
+    if(candidate)pairs.push([candidate.row,t]);
+    if(!t.bank){group.manual??=current;}
+    else{
+      if(!group.accounts.has(t.accountId))group.accounts.set(t.accountId,current);
+      if(!group.refs.has(t.accountId))group.refs.set(t.accountId,new Map());
+      const refs=group.refs.get(t.accountId);if(!refs.has(t.bank.ref))refs.set(t.bank.ref,current);
+    }
   }
   return pairs;
 }
@@ -1605,6 +1623,24 @@ export const clientApi = {
       return statePayload(model,{inverse});
     });
     return Promise.resolve({...next,undo:undoHistory.info()});
+  },
+
+  /**
+   * Guarda lo aprobado de un CSV del banco: todo o nada y con un solo Deshacer.
+   * Con `bankBalance`, el saldo inicial se mueve lo justo para que el saldo de
+   * hoy sea el del banco.
+   */
+  importBank(body = {}) {
+    return Promise.resolve(mutateDestructive("bankImport", (model) => {
+      const importado = aplicarImportacion(model, body, { today: dayKey(new Date()), fail });
+      const banco = optionalAmount(body.bankBalance, { allowNegative: true });
+      if (banco != null) {
+        const cuenta = model.accounts.find((account) => account.id === Number(body.accountId));
+        const hoy = compute(model, new Date()).accounts.rows.find((row) => row.id === cuenta.id).balanceToday;
+        cuenta.openingBalance = optionalAmount((Math.round((Number(cuenta.openingBalance) || 0) * 100) + Math.round(banco * 100) - Math.round(hoy * 100)) / 100, { allowNegative: true });
+      }
+      return statePayload(model, { importado });
+    }));
   },
 
   editInstallment(body) {

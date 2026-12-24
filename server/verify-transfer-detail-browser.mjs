@@ -1,4 +1,5 @@
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {seedToModel} from "../src/clientStore.js";
@@ -32,7 +33,7 @@ try{for(const width of mode==="before"?[390]:[320,390,430,1280]){
  await amt.fill("2.345");assert.equal(await submit.isEnabled(),false);
  await amt.fill("$1,250.50");assert.equal(await submit.isEnabled(),true);
  assert.equal(JSON.stringify(await model()),before,"all invalid and corrected drafts are read-only until submit");
- await p.evaluate(()=>{const s=document.querySelector('[data-panel="transfer"] button[type="submit"]');s.click();s.click();});await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).txns.filter(t=>t.section==="transferencia").length===2,key);
+ await p.evaluate(()=>{const s=document.querySelector('[data-panel="transfer"] button[type="submit"]');s.click();s.click();});await waitForPageState(p, k=>JSON.parse(localStorage.getItem(k)).txns.filter(t=>t.section==="transferencia").length===2, key, 30000);
  const after=await model(),trans=after.txns.filter(t=>t.section==="transferencia");assert.equal(trans.length,2);assert.equal(trans[0].transferGroupId,trans[1].transferGroupId);assert.deepEqual(trans.map(t=>t.amount),[1250.5,1250.5]);assert.deepEqual(trans.map(t=>t.monthId),[2,2]);assert.deepEqual(trans.map(t=>t.date),["2027-01-07","2027-01-07"]);assert.deepEqual(trans.map(t=>t.transferLeg),["out","in"]);
  assert.deepEqual(errors,[]);console.log("PASS transfer detail",width,"correct month, exact cents, no duplicate","date",trans[0].date);await c.close();
 }}finally{await b.close();}

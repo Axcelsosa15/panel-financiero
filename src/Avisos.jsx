@@ -62,6 +62,7 @@ export default function Avisos({ error, onCloseError, saved = "", onCloseSaved, 
   // Una baja nueva ya dice lo suyo: «Recuperado» de la anterior sobra.
   useEffect(() => { if (claveUndo) setRecuperado(""); }, [claveUndo]);
 
+  const paso = undo ? `${undo.alta ? "Se guardó" : undo.count === 1 ? "Se quitó" : "Se quitaron"} ${undo.label}` : "";
   const listo = saved || recuperado;
   const cerrarListo = () => { setRecuperado(""); if (saved) onCloseSaved?.(); };
   const pausaListo = useCierreSolo(listo, GUARDADO_MS, cerrarListo);
@@ -69,7 +70,8 @@ export default function Avisos({ error, onCloseError, saved = "", onCloseSaved, 
 
   const deshacer = async () => {
     const texto = undo?.label;
-    if ((await onUndo?.()) && texto) setRecuperado(`Recuperaste ${texto}.`);
+    const alta = undo?.alta;
+    if ((await onUndo?.()) && texto) setRecuperado(`${alta ? "Quitaste" : "Recuperaste"} ${texto}.`);
   };
 
   const boton = clasico ? "button" : "s-ghost s-small";
@@ -96,7 +98,7 @@ export default function Avisos({ error, onCloseError, saved = "", onCloseSaved, 
         ) : null,
         undo && !corto ? (
           <div className={`${caja} aviso`} role="status" key={claveUndo} {...pausaUndo}>
-            <span className="undo-bar-text">{undo.count === 1 ? "Se quitó" : "Se quitaron"} {undo.label}.</span>
+            <span className="undo-bar-text">{paso}.</span>
             <button type="button" className={boton} onClick={deshacer}>Deshacer</button>
             {/* El atajo va fuera del botón: dentro ensuciaría su nombre accesible. */}
             {clasico ? (
@@ -108,7 +110,7 @@ export default function Avisos({ error, onCloseError, saved = "", onCloseSaved, 
           </div>
         ) : null,
         undo && corto ? (
-          <button type="button" className="aviso aviso-corto" key="corto" onClick={() => setCorto(false)} aria-label={`Ver cómo deshacer: ${undo.count === 1 ? "se quitó" : "se quitaron"} ${undo.label}`}>
+          <button type="button" className="aviso aviso-corto" key="corto" onClick={() => setCorto(false)} aria-label={`Ver cómo deshacer: ${paso.charAt(0).toLowerCase()}${paso.slice(1)}`}>
             <span aria-hidden="true">↶</span> Deshacer…
           </button>
         ) : null]}
