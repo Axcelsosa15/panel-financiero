@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import PaycheckPeek, { PaycheckDetails, usePaycheckPeek } from "./PaycheckPeek.jsx";
 import NavIcon from "../NavIcon";
 import BotonAccion from "../BotonAccion.jsx";
@@ -34,13 +34,22 @@ import {
   textoTopesVacios,
 } from "./hoyResumen.js";
 import {
-  HOY_WIDGETS,
+  TODOS_HOY_WIDGETS,
+  bloquesHoy,
+  catalogoDisponible,
+  hiddenHoyWidgetsCount,
+  isCatalogWidget,
+  isHoyCustomized,
   isWidgetShown,
   loadHoyWidgets,
+  moveHoyWidget,
+  moveHoyWidgetTo,
   resetHoyWidgets,
   saveHoyWidgets,
   toggleHoyWidget,
+  widgetsEnEditor,
 } from "./hoyWidgets.js";
+import { vistaCatalogo } from "./hoyCatalogo.js";
 import {
   activeLedger,
   categoryBars,
@@ -117,7 +126,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   // llevas hoy contra tu presupuesto del día, con color y texto.
   const estadoHoy = estadoRitmoHoy(ritmo, hoyTotal.salio);
   const urgencia = nextItem ? urgenciaProximo(nextItem.days) : null;
-  const toggleWidget = (id) => setWidgets((current) => saveHoyWidgets(toggleHoyWidget(current, id)));
+  // Cada cambio del editor (quitar, poner, mover, agregar) se guarda al momento.
+  const changeWidgets = (fn) => setWidgets((current) => saveHoyWidgets(fn(current)));
   const resetWidgets = () => setWidgets(() => saveHoyWidgets(resetHoyWidgets()));
   const [year, month] = String(state.today).split("-").map(Number);
   const createMonth = async () => {
@@ -260,10 +270,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
       </section>
       ) : null}
   </>);
-  const duoCards = (<>
-{shown("proximo") || shown("cierre") ? (
-      <div className={`s-grid-2 s-hoy-duo${shown("proximo") && shown("cierre") ? "" : " is-solo"}`}>
-        {shown("proximo") ? (
+  const proximoCard = (
         <section className="s-card s-soft s-widget s-widget-proximo" aria-labelledby="s-next-title">
           <p className="s-eyebrow" id="s-next-title">Lo próximo</p>
           {nextItem ? (
@@ -283,8 +290,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             <a className="s-link" href={hrefOf("/metas")}>Ver lo que viene →</a>
           )}
         </section>
-        ) : null}
-        {shown("cierre") ? (
+  );
+  const cierreCard = (
         <section className="s-card s-soft s-widget s-widget-cierre" aria-labelledby="s-close-title">
           <p className="s-eyebrow" id="s-close-title">Cierre del día</p>
           <WeekStrip week={state.journal?.week || []} />
@@ -294,39 +301,26 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           </p>
           <a className="s-link" href={hrefOf("/hoy/cierre")}>{closed ? "Ver cierre →" : "Hacer el cierre →"}</a>
         </section>
-        ) : null}
+  );
+  // Lo próximo y Cierre del día van lado a lado cuando los pones seguidos.
+  const duoCards = (ids) => (
+      <div key={`duo-${ids.join("-")}`} className={`s-grid-2 s-hoy-duo${ids.length === 2 ? "" : " is-solo"}`}>
+        {ids.map((id) => <Fragment key={id}>{id === "proximo" ? proximoCard : cierreCard}</Fragment>)}
       </div>
-      ) : null}
-  </>);
-  const topesCards = (<>
-{topesPartidos.conDatos.map((periodo) => (
-        <TopesWidget key={periodo} periodo={periodo} rows={topes} today={state.today} />
-      ))}
-
-      {topesPartidos.vacios.length ? (
-        <section className="s-card s-soft s-topes-vacios" aria-labelledby="s-topes-vacios-title">
+  );
+  const topesVacios = (
+        <section key="topes-vacios" className="s-card s-soft s-topes-vacios" aria-labelledby="s-topes-vacios-title">
           <h2 id="s-topes-vacios-title">Topes por categoría</h2>
           <p className="s-muted">
             {textoTopesVacios(topesPartidos.vacios)} Aquí verías cuánto te queda por categoría.
           </p>
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner topes →</a>
         </section>
-      ) : null}
-  </>);
-
-  return (
-    <div className="s-stack s-hoy-resumen">
-      {/* Orden de un vistazo: lo que pide atención, cuánto queda, lo de hoy,
-          lo que viene y el detalle por categoría. Editar widgets, al final:
-          es una preferencia, no un dato. */}
-      <RecordatorioRespaldo state={state} />
-      {shown("atencion") ? (
-        <Senales title="Necesita atención" signals={senales} here="#/hoy" solo="alertas" />
-      ) : null}
-
-      {layoutV3 ? (
-        <>
-          <div className={`s-v3-dashboard${paycheck?.plan && !paycheck.plan.error ? "" : " is-unconfigured"}`}>
+  );
+  // V3: acciones rápidas y Cheque arriba; Movimientos entra aquí si lo dejas
+  // justo después de Cheque (así es el diseño de siempre).
+  const dashboard = (block) => (
+          <div key="dash" className={`s-v3-dashboard${paycheck?.plan && !paycheck.plan.error ? "" : " is-unconfigured"}`}>
             <div className="s-v3-home-main">
               {paycheck ? <PaycheckPeek data={paycheck} showBalance={showBalance} onToggleBalance={()=>setShowBalance(value=>!value)} /> : null}
               <nav className="s-v3-quick-actions" aria-label="Acciones rápidas de Hoy">
@@ -334,33 +328,69 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
                 <button type="button" onClick={()=>onQuickAdd("ingreso")}><span aria-hidden="true"><NavIcon href="/cheque" fallback="" /></span><strong>Registrar ingreso</strong></button>
                 <a href={hrefOf("/plan/pasivos")}><span aria-hidden="true"><NavIcon href="/deudas" fallback="" /></span><strong>Ver deudas</strong></a>
               </nav>
-              {movementCard}
+              {block.movimientos ? movementCard : null}
             </div>
             <div className="s-v3-home-side">
               {paycheck ? <PaycheckDetails data={paycheck} showBalance={showBalance} /> : null}
             </div>
           </div>
-          <div className="s-v3-extra-grid">
-            {monthlyCard}
-            {duoCards}
-            {topesCards}
-          </div>
-        </>
-      ) : (
-        <>
-          {monthlyCard}
-          {movementCard}
-          {duoCards}
-          {topesCards}
-        </>
-      )}
+  );
+  // Cada bloque en el orden que elegiste en «Editar widgets» (hoyWidgets.js).
+  const renderBlock = (block) => {
+    if (block.type === "grid") return <div key={`grid-${block.blocks.map(blockKey).join("-")}`} className="s-v3-extra-grid">{block.blocks.map(renderBlock)}</div>;
+    if (block.type === "dash") return dashboard(block);
+    if (block.type === "duo") return duoCards(block.ids);
+    if (block.type === "tope") return <TopesWidget key={`tope-${block.periodo}`} periodo={block.periodo} rows={topes} today={state.today} />;
+    if (block.type === "topes-vacios") return topesVacios;
+    const id = block.id;
+    if (id === "atencion") return <Senales key="atencion" title="Necesita atención" signals={senales} here="#/hoy" solo="alertas" />;
+    if (id === "otras") return <Senales key="otras" title="De otras pestañas" signals={senales} here="#/hoy" solo="enOrden" />;
+    if (id === "mes") return <Fragment key="mes">{monthlyCard}</Fragment>;
+    if (id === "movimientos") return <Fragment key="movimientos">{movementCard}</Fragment>;
+    if (isCatalogWidget(id)) return <CatalogoCard key={id} id={id} state={state} />;
+    return null;
+  };
+  const blocks = bloquesHoy(widgets, layoutV3, new Set(topesPartidos.conDatos));
 
-      {shown("otras") ? (
-        <Senales title="De otras pestañas" signals={senales} here="#/hoy" solo="enOrden" />
-      ) : null}
+  return (
+    <div className="s-stack s-hoy-resumen">
+      {/* Orden de fábrica: lo que pide atención, cuánto queda, lo de hoy, lo
+          que viene y el detalle por categoría. Tú lo cambias en «Editar
+          widgets», al final: es una preferencia, no un dato. */}
+      <RecordatorioRespaldo state={state} />
+      {blocks.map(renderBlock)}
 
-      <WidgetsEditor prefs={widgets} onToggle={toggleWidget} onReset={resetWidgets} layoutV3={layoutV3} />
+      <WidgetsEditor prefs={widgets} onChange={changeWidgets} onReset={resetWidgets} layoutV3={layoutV3} />
     </div>
+  );
+}
+
+function blockKey(block) {
+  return block.type === "widget" ? block.id : block.type === "duo" ? block.ids.join("+") : block.type === "tope" ? `tope-${block.periodo}` : block.type;
+}
+
+/** Tarjeta del catálogo: solo muestra lo que ya calcula su pestaña. */
+function CatalogoCard({ id, state }) {
+  const vista = vistaCatalogo(id, state);
+  if (!vista) return null;
+  const titleId = `s-cat-${id}`;
+  return (
+    <section className={`s-card s-soft s-widget s-widget-catalogo s-widget-${id}${vista.level === "warn" ? " is-warn" : ""}`} aria-labelledby={titleId}>
+      <p className="s-eyebrow" id={titleId}>{vista.title}</p>
+      {vista.value != null ? <p className="s-big">{vista.value}</p> : null}
+      <p className="s-muted">{vista.value == null ? `Sin datos. ${vista.note}` : vista.note}</p>
+      {typeof vista.progress === "number" ? (
+        <div className="s-bar is-thin" role="img" aria-label={`${Math.round(vista.progress * 100)}% de la meta`}>
+          <span style={{ "--llena": `${Math.round(vista.progress * 100)}%` }} />
+        </div>
+      ) : null}
+      {vista.lines.length ? (
+        <ul className="s-widget-catalogo-lines">
+          {vista.lines.map((line) => <li key={line}>{line}</li>)}
+        </ul>
+      ) : null}
+      <a className="s-link" href={hrefOf(vista.href)}>{vista.label}</a>
+    </section>
   );
 }
 
@@ -421,13 +451,20 @@ function mostOver(state) {
 }
 
 /**
- * «Editar widgets»: quita o pone las tarjetas de arriba de Mi día. Solo cambia
- * lo que ves en este aparato; nada se borra.
+ * «Editar widgets»: quita, pone, mueve y agrega las tarjetas de Mi día. Solo
+ * cambia lo que ves en este aparato; nada se borra. Las flechas sirven en el
+ * teléfono y con teclado; en la computadora también puedes arrastrar.
  */
-function WidgetsEditor({ prefs, onToggle, onReset, layoutV3 }) {
+function WidgetsEditor({ prefs, onChange, onReset, layoutV3 }) {
   const [open, setOpen] = useState(false);
-  const visibleWidgets = layoutV3 ? HOY_WIDGETS : HOY_WIDGETS.filter(widget=>widget.id!=="cheque");
-  const hiddenCount = visibleWidgets.filter(widget=>!isWidgetShown(prefs,widget.id)).length;
+  const [dragging, setDragging] = useState(null);
+  const [over, setOver] = useState(null);
+  const ids = widgetsEnEditor(prefs, layoutV3);
+  const byId = new Map(TODOS_HOY_WIDGETS.map((widget) => [widget.id, widget]));
+  const disponibles = catalogoDisponible(prefs);
+  const hiddenCount = hiddenHoyWidgetsCount(layoutV3 ? prefs : { ...prefs, hidden: prefs.hidden.filter((id) => id !== "cheque") });
+  const visibles = ids.filter((id) => isWidgetShown(prefs, id)).length;
+  const endDrag = () => { setDragging(null); setOver(null); };
   return (
     <div className="s-widgets">
       <button
@@ -442,35 +479,88 @@ function WidgetsEditor({ prefs, onToggle, onReset, layoutV3 }) {
       {open ? (
         <section className="s-card s-widgets-panel" id="s-widgets-panel" aria-label="Widgets de Mi día">
           <p className="s-hint">
-            Toca una tarjeta para quitarla o ponerla: se ven {visibleWidgets.length - hiddenCount} de {visibleWidgets.length}.
+            Se ven {visibles} de {ids.length}. Toca una tarjeta para quitarla o ponerla y usa las flechas para moverla.
             Solo cambia lo que ves aquí; tus datos no se tocan.
           </p>
-          <ul className="s-widgets-list">
-            {visibleWidgets.map((widget) => {
-              const on = isWidgetShown(prefs, widget.id);
+          <ul className="s-widgets-list" aria-label="Tus widgets, en el orden de la pantalla">
+            {ids.map((id, index) => {
+              const widget = byId.get(id);
+              const on = isWidgetShown(prefs, id);
+              const catalogo = isCatalogWidget(id);
               return (
-                <li key={widget.id}>
+                <li
+                  key={id}
+                  className={`s-widget-item${dragging === id ? " is-dragging" : ""}${over === id && dragging && dragging !== id ? " is-drop" : ""}`}
+                  draggable
+                  onDragStart={(event) => { setDragging(id); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", id); }}
+                  onDragOver={(event) => { if (dragging) { event.preventDefault(); setOver(id); } }}
+                  onDrop={(event) => { event.preventDefault(); if (dragging && dragging !== id) onChange((current) => moveHoyWidgetTo(current, dragging, id, layoutV3)); endDrag(); }}
+                  onDragEnd={endDrag}
+                >
                   <button
                     type="button"
                     className={on ? "s-widget-row is-on" : "s-widget-row"}
                     aria-pressed={on}
-                    aria-label={`${widget.label}: ${on ? "visible, tocar para ocultar" : "oculto, tocar para mostrar"}`}
-                    onClick={() => onToggle(widget.id)}
+                    aria-label={catalogo
+                      ? `${widget.label}: agregado, tocar para quitarlo de Hoy`
+                      : `${widget.label}: ${on ? "visible, tocar para ocultar" : "oculto, tocar para mostrar"}`}
+                    onClick={() => onChange((current) => toggleHoyWidget(current, id))}
                   >
                     <span className="s-widget-dot" style={{ background: widget.accent }} aria-hidden="true" />
                     <span className="s-widget-row-text">
                       <span className="s-widget-row-label">{widget.label}</span>
                       <span className="s-widget-row-hint">{widget.hint}</span>
                     </span>
-                    <span className="s-widget-row-state" aria-hidden="true">{on ? "✓ Visible" : "Oculto"}</span>
+                    <span className="s-widget-row-state" aria-hidden="true">{catalogo ? "Quitar" : on ? "✓ Visible" : "Oculto"}</span>
                   </button>
+                  <span className="s-widget-move">
+                    <button
+                      type="button"
+                      className="s-widget-move-btn"
+                      aria-label={`Subir ${widget.label}`}
+                      disabled={index === 0}
+                      onClick={() => onChange((current) => moveHoyWidget(current, id, -1, layoutV3))}
+                    >↑</button>
+                    <button
+                      type="button"
+                      className="s-widget-move-btn"
+                      aria-label={`Bajar ${widget.label}`}
+                      disabled={index === ids.length - 1}
+                      onClick={() => onChange((current) => moveHoyWidget(current, id, 1, layoutV3))}
+                    >↓</button>
+                  </span>
                 </li>
               );
             })}
           </ul>
-          {hiddenCount ? (
+          {disponibles.length ? (
+            <>
+              <h3 className="s-widgets-sub">Agregar widget</h3>
+              <p className="s-hint">Tarjetas de otras pestañas. Solo muestran datos; cada número se cambia en su pestaña.</p>
+              <ul className="s-widgets-list s-widgets-catalogo" aria-label="Widgets que puedes agregar">
+                {disponibles.map((widget) => (
+                  <li key={widget.id} className="s-widget-item">
+                    <button
+                      type="button"
+                      className="s-widget-row"
+                      aria-label={`Agregar ${widget.label} a Hoy`}
+                      onClick={() => onChange((current) => toggleHoyWidget(current, widget.id))}
+                    >
+                      <span className="s-widget-dot" style={{ background: widget.accent }} aria-hidden="true" />
+                      <span className="s-widget-row-text">
+                        <span className="s-widget-row-label">{widget.label}</span>
+                        <span className="s-widget-row-hint">{widget.hint}</span>
+                      </span>
+                      <span className="s-widget-row-state" aria-hidden="true">+ Agregar</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {isHoyCustomized(prefs) ? (
             <button type="button" className="s-ghost s-widgets-reset" onClick={onReset}>
-              Mostrar todos
+              Volver al diseño de siempre
             </button>
           ) : null}
         </section>

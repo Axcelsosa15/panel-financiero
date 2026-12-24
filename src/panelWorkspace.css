@@ -112,3 +112,11 @@
   .tw-toolbar-fields select.edit { flex: 1 1 165px; }
   .tw-toolbar-fields .edit { font-size: 16px; min-height: 44px; }
 }
+
+/* Quitar y agregar paneles (24 dic 2026). Quitar solo esconde el panel de esta
+   pestaña; la fila «Agregar panel» lo trae de vuelta con su mismo tamaño. */
+.pw-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
+.pw-add .pw-label { margin-right: 4px; }
+.pw-add-btn { min-height: 44px; padding: 4px 12px; }
+.pw-control-hide { display: flex; justify-content: flex-end; margin-top: 4px; }
+.pw-control-hide .pw-hide { min-height: 44px; padding: 4px 10px; }

@@ -2318,6 +2318,35 @@
 .s-widget-row:not(.is-on) .s-widget-row-state { background: #eceee7; color: var(--s-muted); }
 .s-widgets-reset { margin-top: 12px; min-height: 44px; }
 
+/* Mover y agregar widgets (24 dic 2026): cada fila trae ↑ ↓ de 44px para el
+   teléfono y el teclado; en la computadora la fila también se arrastra. */
+.s-widgets-list li.s-widget-item { flex-direction: row; align-items: stretch; gap: 6px; width: 100%; }
+.s-widget-item .s-widget-row { flex: 1; min-width: 0; }
+.s-widget-item.is-dragging { opacity: 0.5; }
+.s-widget-item.is-drop .s-widget-row { border-color: var(--s-lime-ink); box-shadow: inset 0 3px 0 var(--s-lime-ink); }
+.s-widget-move { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.s-widget-move-btn {
+  min-width: 44px;
+  min-height: 24px;
+  flex: 1;
+  border: 1px solid var(--s-line);
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+.s-widget-move-btn:disabled { opacity: 0.35; cursor: default; }
+.s-widget-move-btn:focus-visible,
+.s-widget-row:focus-visible { outline: 3px solid var(--s-lime-ink); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .s-widget-item[draggable="true"] .s-widget-row { cursor: grab; } }
+.s-widgets-sub { margin: 16px 0 0; font-size: 1rem; }
+.s-widgets-catalogo .s-widget-row .s-widget-row-label { color: inherit; }
+.s-widgets-catalogo .s-widget-row .s-widget-row-hint { color: var(--s-muted); }
+.s-widgets-catalogo .s-widget-row .s-widget-dot { opacity: 1; }
+.s-widgets-catalogo .s-widget-row .s-widget-row-state { background: var(--s-good-bg); color: var(--s-good); }
+.s-widget-catalogo.is-warn { border-color: var(--s-warn); }
+.s-widget-catalogo-lines { margin: 0; padding-left: 18px; color: var(--s-muted); font-size: 0.92rem; display: grid; gap: 2px; }
+
 /* Lo próximo o Cierre solos (el otro oculto desde Editar widgets):
    la tarjeta que queda ocupa todo el ancho, no media fila huérfana. */
 @media (max-width: 760px) {

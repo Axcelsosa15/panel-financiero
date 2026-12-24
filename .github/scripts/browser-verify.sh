@@ -6,6 +6,7 @@ cd "$(dirname "$0")/../.."
 
 node server/verify-workspace-browser.mjs
 node server/verify-panel-browser.mjs
+node server/verify-panel-quitar-browser.mjs
 node server/verify-design-browser.mjs
 node server/verify-undo-browser.mjs
 node server/verify-scroll-browser.mjs
@@ -31,6 +32,7 @@ node server/verify-dayclock-browser.mjs
 node server/verify-vidrio-browser.mjs
 node server/verify-interaccion-browser.mjs
 node server/verify-gasto-rapido-browser.mjs
+node server/verify-hoy-widgets-browser.mjs
 node server/verify-errores-browser.mjs
 node server/verify-movimiento-browser.mjs
 node server/verify-controles-guardan-browser.mjs

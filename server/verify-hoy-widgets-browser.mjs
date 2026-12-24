@@ -1,0 +1,94 @@
+/**
+ * Editar widgets de Hoy en navegador real (diseño de siempre y V3, teléfono
+ * y computadora):
+ *  - Sin preferencias, Hoy se ve como siempre y no hay catálogo agregado.
+ *  - «+ Agregar» trae «Avance de la deuda» a Hoy, con su enlace a Deudas.
+ *  - ↑ mueve el widget en el editor y en la pantalla, y se guarda al recargar.
+ *  - «Volver al diseño de siempre» quita el catálogo y el orden.
+ *  - Ningún error de la página en todo el recorrido.
+ */
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { chromium } from "playwright";
+import seed from "./seed-data.json" with { type: "json" };
+import { seedToModel } from "../src/clientStore.js";
+
+const url = "http://127.0.0.1:4173/panel-financiero/#/hoy";
+const key = "panel-financiero-model-v1";
+const widgetsKey = "panel-financiero-hoy-widgets-v1";
+const model = seedToModel(seed);
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+await mkdir("qa-screenshots", { recursive: true });
+
+async function open(width, height, daily) {
+  const movil = width < 700;
+  const context = await browser.newContext({ viewport: { width, height }, isMobile: movil, hasTouch: movil, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const errores = [];
+  page.on("pageerror", (error) => errores.push(String(error)));
+  await page.addInitScript(({ key, model, daily }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+    localStorage.setItem("panel-financiero-layout-version", daily);
+    localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
+  }, { key, model, daily });
+  await page.goto(url);
+  await page.locator(".s-widgets-toggle").waitFor();
+  return { context, page, errores };
+}
+
+async function ordenEditor(page) {
+  return page.locator('ul[aria-label="Tus widgets, en el orden de la pantalla"] .s-widget-row-label').allTextContents();
+}
+
+try {
+  for (const daily of ["actual", "v3"]) {
+    for (const [width, height] of [[390, 844], [1280, 900]]) {
+      const tag = `${daily}-${width}`;
+      const { context, page, errores } = await open(width, height, daily);
+
+      assert.equal(await page.locator(".s-widget-catalogo").count(), 0, `${tag}: sin catálogo de entrada`);
+      await page.locator(".s-widgets-toggle").click();
+      const panel = page.locator("#s-widgets-panel");
+      await panel.waitFor();
+
+      // Agregar «Avance de la deuda».
+      await panel.getByRole("button", { name: "Agregar Avance de la deuda a Hoy" }).click();
+      const tarjeta = page.locator(".s-widget-catalogo.s-widget-deuda");
+      await tarjeta.waitFor();
+      assert.match(await tarjeta.innerText(), /Avance de la deuda/);
+      assert.ok(await tarjeta.getByRole("link", { name: "Ver tus deudas →" }).count(), `${tag}: falta el enlace a Deudas`);
+      assert.equal(await panel.getByRole("button", { name: "Agregar Avance de la deuda a Hoy" }).count(), 0, `${tag}: ya no se ofrece`);
+
+      // Subirlo un lugar en el editor.
+      const antes = await ordenEditor(page);
+      const i = antes.indexOf("Avance de la deuda");
+      assert.ok(i > 0, `${tag}: el agregado sale en Tus widgets`);
+      await panel.getByRole("button", { name: "Subir Avance de la deuda" }).click();
+      const despues = await ordenEditor(page);
+      assert.equal(despues.indexOf("Avance de la deuda"), i - 1, `${tag}: ↑ lo sube un lugar`);
+
+      // Se guarda en este aparato.
+      const saved = JSON.parse(await page.evaluate((k) => localStorage.getItem(k), widgetsKey));
+      assert.deepEqual(saved.added, ["deuda"]);
+      assert.ok(saved.order.length > 0);
+      await page.screenshot({ path: `qa-screenshots/hoy-widgets-${tag}.png`, fullPage: true });
+      await page.reload();
+      await page.locator(".s-widget-catalogo.s-widget-deuda").waitFor();
+
+      // Volver al diseño de siempre.
+      await page.locator(".s-widgets-toggle").click();
+      await page.getByRole("button", { name: "Volver al diseño de siempre" }).click();
+      assert.equal(await page.locator(".s-widget-catalogo").count(), 0, `${tag}: restablecer quita el catálogo`);
+      const limpio = JSON.parse(await page.evaluate((k) => localStorage.getItem(k), widgetsKey));
+      assert.deepEqual(limpio, { hidden: [], added: [], order: [] });
+
+      assert.deepEqual(errores, [], `${tag}: errores de la página`);
+      await context.close();
+      console.log(`ok  editar widgets de Hoy (${tag})`);
+    }
+  }
+} finally {
+  await browser.close();
+}

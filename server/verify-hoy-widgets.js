@@ -6,11 +6,26 @@
  *  - Quitar y poner es reversible y se guarda en este aparato.
  *  - Un id desconocido o basura en localStorage no rompe nada.
  *  - Un widget nuevo sale visible aunque ya tengas preferencias guardadas.
+ *  - El orden se cambia con ↑ ↓ o arrastrando, y el de fábrica de cada diseño
+ *    (V3 y el de siempre) no cambia si no tocas nada.
+ *  - El catálogo («Agregar widget») empieza apagado, se agrega y se quita.
+ *  - Los bloques que pinta Hoy salen en tu orden; Lo próximo y Cierre van
+ *    lado a lado solo si los pones seguidos.
  */
 import assert from "node:assert/strict";
 import {
+  HOY_CATALOGO,
   HOY_WIDGETS,
   HOY_WIDGETS_KEY,
+  ORDEN_HOY,
+  ORDEN_HOY_V3,
+  bloquesHoy,
+  catalogoDisponible,
+  isHoyCustomized,
+  moveHoyWidget,
+  moveHoyWidgetTo,
+  ordenHoy,
+  widgetsEnEditor,
   hiddenHoyWidgetsCount,
   isWidgetShown,
   loadHoyWidgets,
@@ -60,19 +75,21 @@ check("quitar y volver a poner «Necesita atención»", () => {
 });
 
 check("un id desconocido no cambia nada", () => {
-  assert.deepEqual(toggleHoyWidget({ hidden: [] }, "nope"), { hidden: [] });
+  assert.deepEqual(toggleHoyWidget({ hidden: [] }, "nope"), { hidden: [], added: [], order: [] });
 });
 
 check("basura guardada se ignora", () => {
-  assert.deepEqual(loadHoyWidgets(memoryStorage({ [HOY_WIDGETS_KEY]: "{no es json" })), { hidden: [] });
-  assert.deepEqual(normalizeHoyWidgets({ hidden: "atencion" }), { hidden: [] });
-  assert.deepEqual(normalizeHoyWidgets({ hidden: ["atencion", "atencion", "viejo"] }), { hidden: ["atencion"] });
+  assert.deepEqual(loadHoyWidgets(memoryStorage({ [HOY_WIDGETS_KEY]: "{no es json" })), { hidden: [], added: [], order: [] });
+  assert.deepEqual(normalizeHoyWidgets({ hidden: "atencion" }), { hidden: [], added: [], order: [] });
+  assert.deepEqual(normalizeHoyWidgets({ hidden: ["atencion", "atencion", "viejo"] }), { hidden: ["atencion"], added: [], order: [] });
+  // Del catálogo no se «oculta», se agrega; y nada de lo de siempre se «agrega».
+  assert.deepEqual(normalizeHoyWidgets({ hidden: ["liquidez"], added: ["mes", "liquidez"], order: ["x", "mes", "mes"] }), { hidden: [], added: ["liquidez"], order: ["mes"] });
 });
 
 check("sin localStorage (modo privado) sigue funcionando", () => {
   const broken = { getItem() { throw new Error("x"); }, setItem() { throw new Error("x"); } };
-  assert.deepEqual(loadHoyWidgets(broken), { hidden: [] });
-  assert.deepEqual(saveHoyWidgets({ hidden: ["mes"] }, broken), { hidden: ["mes"] });
+  assert.deepEqual(loadHoyWidgets(broken), { hidden: [], added: [], order: [] });
+  assert.deepEqual(saveHoyWidgets({ hidden: ["mes"] }, broken), { hidden: ["mes"], added: [], order: [] });
 });
 
 check("cada tarjeta de Mi día se puede quitar y poner", () => {
@@ -114,6 +131,121 @@ check("preferencias viejas no esconden los widgets nuevos", () => {
   assert.equal(isWidgetShown(prefs, "cheque"), true);
   assert.equal(isWidgetShown(prefs, "cierre"), true);
   assert.equal(isWidgetShown(prefs, "otras"), true);
+});
+
+check("el orden de fábrica de cada diseño no cambia si no tocas nada", () => {
+  assert.deepEqual(ordenHoy({}, false), [...ORDEN_HOY]);
+  assert.deepEqual(ordenHoy({}, true), [...ORDEN_HOY_V3]);
+  // En V3 Movimientos va junto a Cheque, antes del héroe; en el de siempre, después.
+  assert.ok(ORDEN_HOY_V3.indexOf("movimientos") < ORDEN_HOY_V3.indexOf("mes"));
+  assert.ok(ORDEN_HOY.indexOf("mes") < ORDEN_HOY.indexOf("movimientos"));
+  assert.equal(isHoyCustomized({}), false);
+  // Todo widget tiene lugar en los dos órdenes, y ninguno se repite.
+  const ids = [...HOY_WIDGETS, ...HOY_CATALOGO].map((w) => w.id).sort();
+  assert.deepEqual([...ORDEN_HOY].sort(), ids);
+  assert.deepEqual([...ORDEN_HOY_V3].sort(), ids);
+});
+
+check("subir y bajar mueve entre los que ves, y se guarda", () => {
+  const storage = memoryStorage();
+  let prefs = saveHoyWidgets(moveHoyWidget(loadHoyWidgets(storage), "otras", -1, false), storage);
+  const editor = widgetsEnEditor(loadHoyWidgets(storage), false);
+  assert.equal(editor.at(-1), "tope-mes", "«De otras pestañas» subió uno");
+  assert.equal(editor.at(-2), "otras");
+  assert.equal(isHoyCustomized(prefs), true);
+  // El primero no sube y el último no baja.
+  assert.deepEqual(moveHoyWidget(prefs, "atencion", -1, false), prefs);
+  assert.deepEqual(moveHoyWidget(prefs, "tope-mes", 1, false), prefs);
+  // En el diseño de siempre Cheque no está en el editor ni cuenta para mover.
+  assert.equal(widgetsEnEditor({}, false).includes("cheque"), false);
+  assert.equal(widgetsEnEditor({}, true).includes("cheque"), true);
+  prefs = moveHoyWidget({}, "mes", -1, false);
+  assert.deepEqual(widgetsEnEditor(prefs, false).slice(0, 2), ["mes", "atencion"]);
+});
+
+check("arrastrar pone el widget en el lugar del otro", () => {
+  const prefs = moveHoyWidgetTo({}, "cierre", "atencion", false);
+  assert.equal(ordenHoy(prefs, false)[0], "cierre");
+  assert.equal(ordenHoy(prefs, false)[1], "atencion");
+  assert.deepEqual(moveHoyWidgetTo({}, "cierre", "nope", false), { hidden: [], added: [], order: [] });
+  assert.deepEqual(moveHoyWidgetTo({}, "cierre", "cierre", false), { hidden: [], added: [], order: [] });
+});
+
+check("un widget sin lugar en tu orden guardado entra junto a su vecino de fábrica", () => {
+  // Orden guardado de antes de que existiera «tope-semana».
+  const viejo = ORDEN_HOY.filter((id) => id !== "tope-semana");
+  const orden = ordenHoy({ order: viejo }, false);
+  assert.equal(orden.length, ORDEN_HOY.length);
+  assert.equal(orden[orden.indexOf("tope-dia") + 1], "tope-semana");
+});
+
+check("el catálogo empieza apagado, se agrega y se quita", () => {
+  for (const widget of HOY_CATALOGO) {
+    assert.ok(widget.label && widget.hint && /^#[0-9a-f]{6}$/i.test(widget.accent), widget.id);
+    assert.equal(isWidgetShown({}, widget.id), false, widget.id);
+  }
+  assert.deepEqual(catalogoDisponible({}).map((w) => w.id), HOY_CATALOGO.map((w) => w.id));
+  const storage = memoryStorage();
+  let prefs = saveHoyWidgets(toggleHoyWidget(loadHoyWidgets(storage), "liquidez"), storage);
+  assert.equal(isWidgetShown(loadHoyWidgets(storage), "liquidez"), true);
+  assert.equal(catalogoDisponible(prefs).some((w) => w.id === "liquidez"), false);
+  assert.ok(widgetsEnEditor(prefs, false).includes("liquidez"), "lo agregado sale en Tus widgets");
+  assert.equal(widgetsEnEditor(prefs, false).includes("metas"), false, "lo no agregado no sale en Tus widgets");
+  prefs = saveHoyWidgets(toggleHoyWidget(prefs, "liquidez"), storage);
+  assert.equal(isWidgetShown(loadHoyWidgets(storage), "liquidez"), false);
+  // Volver al diseño de siempre también quita el catálogo y el orden.
+  prefs = saveHoyWidgets(resetHoyWidgets(), storage);
+  assert.equal(isHoyCustomized(prefs), false);
+});
+
+check("bloques del diseño de siempre: mismo orden que antes", () => {
+  const blocks = bloquesHoy({}, false, new Set(["dia"]));
+  assert.deepEqual(blocks, [
+    { type: "widget", id: "atencion" },
+    { type: "widget", id: "mes" },
+    { type: "widget", id: "movimientos" },
+    { type: "duo", ids: ["proximo", "cierre"] },
+    { type: "tope", periodo: "dia" },
+    { type: "topes-vacios" },
+    { type: "widget", id: "otras" },
+  ]);
+  // Cheque no existe en el diseño de siempre.
+  assert.equal(JSON.stringify(blocks).includes("cheque"), false);
+});
+
+check("bloques de V3: Cheque y Movimientos arriba, el resto en la rejilla", () => {
+  const blocks = bloquesHoy({}, true, new Set());
+  assert.deepEqual(blocks, [
+    { type: "widget", id: "atencion" },
+    { type: "dash", cheque: true, movimientos: true },
+    { type: "grid", blocks: [{ type: "widget", id: "mes" }, { type: "duo", ids: ["proximo", "cierre"] }, { type: "topes-vacios" }] },
+    { type: "widget", id: "otras" },
+  ]);
+  // Sin Cheque, las acciones rápidas siguen en su lugar.
+  assert.deepEqual(bloquesHoy({ hidden: ["cheque"] }, true)[1], { type: "dash", cheque: false, movimientos: true });
+  // Movimientos movido lejos de Cheque se pinta por su cuenta, en la rejilla.
+  const lejos = bloquesHoy(moveHoyWidgetTo({}, "movimientos", "cierre", true), true);
+  assert.deepEqual(lejos[1], { type: "dash", cheque: true, movimientos: false });
+  assert.ok(JSON.stringify(lejos[2]).includes('"movimientos"'));
+});
+
+check("Lo próximo y Cierre van juntos solo si los pones seguidos", () => {
+  const separados = bloquesHoy(moveHoyWidgetTo({}, "cierre", "atencion", false), false);
+  assert.deepEqual(separados[0], { type: "duo", ids: ["cierre"] });
+  assert.ok(separados.some((b) => b.type === "duo" && b.ids.length === 1 && b.ids[0] === "proximo"));
+  const unoOculto = bloquesHoy({ hidden: ["cierre"] }, false);
+  assert.ok(unoOculto.some((b) => b.type === "duo" && b.ids.join() === "proximo"));
+});
+
+check("un widget del catálogo agregado sale en su lugar", () => {
+  const blocks = bloquesHoy({ added: ["deuda"] }, false);
+  const ids = blocks.map((b) => b.id || b.type);
+  assert.ok(ids.indexOf("deuda") > ids.indexOf("topes-vacios") && ids.indexOf("deuda") < ids.indexOf("otras"));
+  const v3 = bloquesHoy({ added: ["deuda"] }, true);
+  assert.ok(v3.find((b) => b.type === "grid").blocks.some((b) => b.id === "deuda"), "en V3 entra en la rejilla");
+  // Ocultar todo deja Hoy sin tarjetas, pero no rompe.
+  const todo = HOY_WIDGETS.map((w) => w.id);
+  assert.deepEqual(bloquesHoy({ hidden: todo }, false), []);
 });
 
 console.log(checks.join("\n"));

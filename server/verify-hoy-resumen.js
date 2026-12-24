@@ -223,13 +223,14 @@ check("movimientos de hoy: se pliegan tras 5 y el resto se resume", () => {
 
 check("orden actual y V3: comparten las tarjetas y conservan sus acciones", () => {
   const hoy = readFileSync(new URL("../src/simple/Hoy.jsx", import.meta.url), "utf8");
-  const render = hoy.slice(hoy.indexOf('<div className="s-stack s-hoy-resumen">'));
-  const currentBranch = render.slice(render.indexOf(') : (', render.indexOf('s-v3-extra-grid')), render.indexOf('title="De otras pestañas"'));
-  const currentOrder = ["{monthlyCard}", "{movementCard}", "{duoCards}", "{topesCards}"].map(marker => currentBranch.indexOf(marker));
-  assert.ok(currentOrder.every(index=>index>=0));
-  assert.deepEqual([...currentOrder].sort((a,b)=>a-b), currentOrder, "el diseño actual conserva el orden original");
-  const v3 = render.slice(render.indexOf('s-v3-dashboard'), render.indexOf(') : (',render.indexOf('s-v3-extra-grid')));
-  assert.ok(v3.indexOf("{movementCard}")>=0 && v3.indexOf("{movementCard}") < v3.indexOf("{monthlyCard}"), "V3 prioriza movimientos");
+  const render = hoy.slice(hoy.indexOf("const renderBlock"));
+  // El orden ya no está escrito en el JSX: sale de bloquesHoy() (hoyWidgets.js),
+  // y el de fábrica de cada diseño lo fija server/verify-hoy-widgets.js.
+  assert.ok(hoy.includes("bloquesHoy(widgets, layoutV3"), "Hoy pinta en el orden de bloquesHoy");
+  assert.ok(render.includes("{blocks.map(renderBlock)}"), "Hoy recorre los bloques en orden");
+  for (const marker of ["{monthlyCard}", "{movementCard}", "duoCards(block.ids)", "topesVacios", "<TopesWidget", "dashboard(block)", "s-v3-extra-grid", "s-v3-dashboard"]) assert.ok(hoy.includes(marker), marker);
+  // V3: Movimientos va dentro del tablero de arriba cuando sigue a Cheque.
+  assert.ok(hoy.includes("{block.movimientos ? movementCard : null}"), "V3 prioriza movimientos");
   for(const marker of ['title="Necesita atención"','title="De otras pestañas"','<WidgetsEditor']) assert.ok(render.includes(marker),marker);
   // El presupuesto por día y por semana vive en el héroe, primera pantalla.
   assert.ok(hoy.includes("Presupuesto por día"), "falta «Presupuesto por día» en el héroe");
