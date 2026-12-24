@@ -2324,11 +2324,11 @@
 .s-widget-item .s-widget-row { flex: 1; min-width: 0; }
 .s-widget-item.is-dragging { opacity: 0.5; }
 .s-widget-item.is-drop .s-widget-row { border-color: var(--s-lime-ink); box-shadow: inset 0 3px 0 var(--s-lime-ink); }
-.s-widget-move { display: flex; flex-direction: column; gap: 4px; flex: none; }
+/* ↑ ↓ lado a lado y de 44×44: en el teléfono cada flecha se toca sola. */
+.s-widget-move { display: flex; align-items: center; gap: 4px; flex: none; }
 .s-widget-move-btn {
   min-width: 44px;
-  min-height: 24px;
-  flex: 1;
+  min-height: 44px;
   border: 1px solid var(--s-line);
   border-radius: 10px;
   background: #fff;
