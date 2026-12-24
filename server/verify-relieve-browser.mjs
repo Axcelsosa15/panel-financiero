@@ -13,7 +13,7 @@ import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
-import { FLOWS } from "../src/simple/routes.js";
+import { FLOWS, FULL_VIEWS } from "../src/simple/routes.js";
 
 const base = "http://127.0.0.1:4173/panel-financiero/#";
 const key = "panel-financiero-model-v1";
@@ -199,7 +199,7 @@ async function sinSoporte(webgl) {
 
 async function texto(daily, width, vidrio) {
   const { context, page } = await open({ daily, width, vidrio });
-  const rutas = [...new Set([...FLOWS.flatMap((flow) => flow.tabs.map((tab) => tab.path)), "/mas"])];
+  const rutas = [...new Set([...FLOWS.flatMap((flow) => flow.tabs.map((tab) => tab.path)), ...FULL_VIEWS.map((view) => view.path), "/mas"])];
   let peor = null;
   let medidos = 0;
   for (const ruta of rutas) {
