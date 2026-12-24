@@ -369,7 +369,7 @@ function Apartar({ state, save }) {
               <span className="s-muted">{plan.dueDate ? shortDate(plan.dueDate) : "Sin fecha"}</span>
             </header>
             <p className="s-big">{money(plan.saved)} <span className="s-muted">de {money(plan.amount)}</span></p>
-            <div className="s-bar is-thin"><span style={{ width: `${pct}%` }} /></div>
+            <div className="s-bar is-thin"><span style={{ "--llena": `${pct}%` }} /></div>
             <p className="s-muted">{plan.missing > 0 ? `Faltan ${money(plan.missing)}.` : "Ya tienes todo apartado."}</p>
             <div className="s-actions-inline">
               {[10, 25, 50].filter((step) => !(plan.missing > 0 && step >= plan.missing)).map((step) => (

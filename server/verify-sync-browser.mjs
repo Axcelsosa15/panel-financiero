@@ -12,6 +12,7 @@
  *  7. Aparato que perdió la «base»: la recupera de la nube; si ya no está, pregunta.
  */
 import "./browserFailureAnnotation.mjs";
+import { textoRespaldo } from "./leerRespaldoBrowser.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
@@ -281,7 +282,7 @@ async function verifySinBase() {
       await aparato.page.goto(`${base}/hoy`);
       await aparato.page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
       assert.equal(await aparato.page.locator(".aviso-eleccion").count(), 0, `${label}: al elegir, el aviso se va`);
-      assert.ok((await aparato.page.evaluate((k) => localStorage.getItem(`${k}.respaldo`), key))?.includes("se edita"), `${label}: lo de este aparato queda en respaldo`);
+      assert.ok((await textoRespaldo(aparato.page)).includes("se edita"), `${label}: lo de este aparato queda en respaldo`);
     }
     assert.deepEqual(aparato.errors, []);
     await aparato.context.close();
@@ -478,7 +479,7 @@ try {
   await card.getByText("Sincronizado").first().waitFor();
   await other.page.goto(`${base}/plan/pendientes`);
   await other.page.getByText("$7.25", { exact: true }).first().waitFor();
-  const backup = await other.page.evaluate(() => localStorage.getItem("panel-financiero-model-v1.respaldo"));
+  const backup = await textoRespaldo(other.page);
   assert.ok(backup && backup.includes("3.1"), "lo de este aparato quedó en el respaldo");
 
   // 4b. Al salir, lo que solo está en este aparato (el respaldo) se avisa y se puede borrar.
@@ -582,7 +583,7 @@ try {
   await risk.getByRole("button",{name:"Confirmar borrado"}).click();
   await risk.getByText("Hogar reiniciado.",{exact:false}).waitFor();
   await waitRemote(()=>rows.get(userId).model.txns.length===0,"la nube no quedó vacía");
-  assert.ok((await fresh.page.evaluate(()=>localStorage.getItem("panel-financiero-model-v1.respaldo"))).includes("11.75"),"hay respaldo del hogar antes del reset");
+  assert.ok((await textoRespaldo(fresh.page)).includes("11.75"),"hay respaldo del hogar antes del reset");
   assert.ok(rows.get(mariaId).model.txns.some(t=>Number(t.amount)===4.5),"no afecta el otro usuario");
   // Otro equipo sin cambios propios adopta el hogar vacío, no lo resucita.
   await phone.page.goto(`${base}/mas`);
