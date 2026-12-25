@@ -281,6 +281,17 @@ try {
   await p.keyboard.press("Escape");
   await hojaAccion.waitFor({ state: "detached" });
 
+  // Enlace del atajo del iPhone (lista 1, punto 22): abre el + lleno sobre Hoy.
+  await p.goto(`${base}/anotar?monto=9&categoria=alimentos`);
+  const hojaEnlace = p.getByRole("dialog", { name: "Gasto rápido" });
+  await hojaEnlace.waitFor();
+  await p.waitForURL(url => url.hash === "#/hoy", {timeout:30000});
+  assert.equal(await hojaEnlace.getByLabel(/Monto/).inputValue(), "9", "el enlace pone el monto");
+  assert.equal(await hojaEnlace.getByRole("group", { name: "Categoría" }).getByRole("button", { name: "Alimentos", exact: true }).getAttribute("aria-pressed"), "true", "el enlace elige la categoría");
+  await hojaEnlace.getByLabel(/Monto/).fill("");
+  await p.keyboard.press("Escape");
+  await hojaEnlace.waitFor({ state: "detached" });
+
   // Hoy: el movimiento se edita ahí mismo.
   await p.goto(`${base}/hoy`);
   const hoyList = p.getByRole("list", { name: "Movimientos de hoy" });
