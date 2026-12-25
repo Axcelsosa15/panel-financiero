@@ -9,6 +9,7 @@ import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
+import { waitForPageState } from "./browserWait.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
@@ -227,6 +228,52 @@ try {
     assert.deepEqual(await ultimo(page), { amount: 45, name: null }, "se guarda sin la categoría ni la cuenta borradas");
     await context.close();
     console.log("ok  borrador con cuenta y categoría borradas");
+  }
+  // La hoja abierta un rato: el gasto se guarda con la hora en que tocas
+  // Guardar, y pasada la medianoche con el día nuevo. Lo elegido a mano, no.
+  {
+    const manana = `${today.slice(0, 8)}16`;
+    const cuando = (page) => page.evaluate((k) => {
+      const { date, time } = JSON.parse(localStorage.getItem(k)).txns.at(-1);
+      return { date, time };
+    }, key);
+    const guardar = async (hoja) => {
+      await hoja.locator(".s-primary").click();
+      await hoja.waitFor({ state: "detached" });
+    };
+    const { context, page, abrir, hoja, monto, errores } = await open(390, 844, "actual");
+    const fecha = hoja.locator(".s-capture-datetime input[type=date]");
+    const hora = hoja.locator(".s-capture-datetime input[type=time]");
+
+    await monto.fill("21");
+    await page.clock.setFixedTime(new Date(`${today}T12:40:00`));
+    await guardar(hoja);
+    assert.deepEqual(await cuando(page), { date: today, time: "12:40:00" }, "40 minutos después: la hora de guardar");
+
+    await abrir.click();
+    await monto.fill("22");
+    await hora.fill("09:15:00");
+    await page.clock.setFixedTime(new Date(`${today}T13:00:00`));
+    await guardar(hoja);
+    assert.deepEqual(await cuando(page), { date: today, time: "09:15:00" }, "la hora elegida a mano se respeta");
+
+    await page.clock.setFixedTime(new Date(`${today}T23:58:00`));
+    await abrir.click();
+    await monto.fill("23");
+    await page.clock.setFixedTime(new Date(`${manana}T00:02:00`));
+    await guardar(hoja);
+    assert.deepEqual(await cuando(page), { date: manana, time: "00:02:00" }, "después de medianoche: el día nuevo");
+
+    await page.clock.setFixedTime(new Date(`${manana}T10:00:00`));
+    await abrir.click();
+    await monto.fill("24");
+    await page.clock.setFixedTime(new Date(`${manana}T10:30:00`));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await waitForPageState(page, () => document.querySelector(".s-capture-datetime input[type=time]").value.startsWith("10:30"));
+    assert.equal(await fecha.inputValue(), manana, "lo que se ve es lo que se va a guardar");
+    assert.deepEqual(errores, []);
+    await context.close();
+    console.log("ok  fecha y hora al guardar");
   }
   console.log("\nPASS hoja de Gasto rápido");
 } finally {

@@ -23,7 +23,8 @@ export const MIN_DIAS_PATRONES = 14;
 export const ESPERA_HORAS = 48;
 const MOODS = ["planeado", "impulsivo", "ambos"];
 const DIAS_SEMANA = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
-const FRANJAS = [
+/** Partes del día. Las comparte la tarjeta «A qué hora gastas» de Hoy (habitos.js). */
+export const FRANJAS = [
   { id: "madrugada", label: "Madrugada", from: 0, to: 5 },
   { id: "manana", label: "Mañana", from: 5, to: 12 },
   { id: "tarde", label: "Tarde", from: 12, to: 18 },

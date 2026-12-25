@@ -8,7 +8,7 @@ import DebtComparison from "../DebtComparison";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
-import { savedScenario, stateSyncKey, useSharedScenario } from "../paycheckScenario";
+import { savedScenario, stateSyncKey, useAccionesEscenario, useSharedScenario } from "../paycheckScenario";
 import "../paycheck.css";
 
 const fields = [
@@ -43,6 +43,7 @@ export default function Paycheck({state, save}) {
       return { ...prev, cash: next.cash };
     });
   }, [syncKey, state]);
+  const { hayGuardado, actualizar, borrar } = useAccionesEscenario(state, input, setInput, suggestedPayday);
   const plan = useMemo(()=>planPaycheck(state,input),[state,input]);
   const horizon = plan.horizons?.find(h=>h.days===days);
   const shortage = plan.shortfall > 0;
@@ -52,13 +53,7 @@ export default function Paycheck({state, save}) {
   return <main className="tower paycheck">
     <header className="tower-head">
       <div><p className="tower-eyebrow">Flujo · {fecha(state.today)}</p><h1>Cheque</h1></div>
-      <button className="button ghost" onClick={()=>{
-        const next = paycheckDefaults(state);
-        suggestedPayday.current = next.payday;
-        setInput(next);
-        setWeeks(4);
-        setDays(30);
-      }}>Restablecer escenario</button>
+      <button className="button ghost" onClick={actualizar}>Actualizar saldo y fecha</button>
     </header>
       <WorkflowBar />
     {!powerhouse && !plan.error && <Weekly plan={plan} input={input}/>}
@@ -75,6 +70,7 @@ export default function Paycheck({state, save}) {
         <p>Las horas extra solo se suman al próximo depósito. Usa la tarifa neta después de descuentos.</p>
         <p>Incluye comida, transporte y otros gastos aún sin registrar. No repitas los pagos, atrasos o mínimos ya reservados por el sistema.</p>
         <p>El cheque, el neto por hora, los gastos y el saldo mínimo se guardan y se comparten con el diseño nuevo y tus otros aparatos.</p>
+        {hayGuardado && <p><button type="button" className="button ghost" style={{minHeight:44}} onClick={borrar}>Borrar lo guardado</button></p>}
         <a href="#/cuentas">Revisar cuentas</a> · <a href="#/presupuesto">Presupuesto</a>
       </section>
       </WorkspacePanel>
