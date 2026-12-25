@@ -30,6 +30,7 @@ import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import Buscador, { useBuscadorAtajo } from "./Buscador.jsx";
 import { longDate } from "./simpleModel.js";
 import { contadoresPestanas } from "./contadores.js";
+import { prefillDeEnlace } from "./buscadorAcciones.js";
 import Avisos from "../Avisos.jsx";
 import Gota from "../Gota.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
@@ -118,6 +119,18 @@ export default function SimpleApp({
   const [sheetPrefill, setSheetPrefill] = useState(null);
   function openQuick(direction = "variable", prefill = null) { setSheetDirection(direction); setSheetPrefill(prefill); setSheetKey((n) => n + 1); setSheetOpen(true); }
   const hoja = useSalida(sheetOpen);
+  // «#/anotar?monto=12…» (atajo del iPhone): abre el + lleno sobre Hoy.
+  // replace y no un paso más en el historial: Atrás no vuelve a abrirlo.
+  const enlaceAbierto = useRef(null);
+  useEffect(() => {
+    if (!state || !String(route || "").startsWith("/anotar")) return;
+    if (enlaceAbierto.current === route) return;
+    const prefill = prefillDeEnlace(route, state);
+    if (!prefill) return;
+    enlaceAbierto.current = route;
+    window.location.replace(`${window.location.pathname}${window.location.search}#/hoy`);
+    openQuick("variable", prefill);
+  }, [route, state]);
   const [searchOpen, setSearchOpen] = useState(false);
   useBuscadorAtajo(setSearchOpen);
   const [sheetDirty, setSheetDirty] = useState(false);

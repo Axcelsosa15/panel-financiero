@@ -4,7 +4,7 @@
  * tocar Guardar.
  */
 import assert from "node:assert/strict";
-import { accionDeBusqueda } from "../src/simple/buscadorAcciones.js";
+import { accionDeBusqueda, prefillDeEnlace } from "../src/simple/buscadorAcciones.js";
 
 const state = {
   categories: [
@@ -45,4 +45,21 @@ assert.equal(a("pagar chase"), null, "si dos deudas encajan, no adivina");
 assert.equal(a("pagar chase sapphire 40").prefill.category.name, "Chase Sapphire");
 assert.equal(a("pagar nadie"), null);
 
+
+// Enlace del atajo del iPhone (lista 1, punto 22).
+{
+  assert.equal(prefillDeEnlace("/hoy", state), null, "otra ruta no es el enlace");
+  assert.deepEqual(prefillDeEnlace("/anotar", state), { direction: "variable", amount: "", category: null, notes: "" }, "sin datos abre el + vacío");
+  const lleno = prefillDeEnlace("/anotar?monto=12.5&categoria=comida&nota=S%C3%BAper", state);
+  assert.equal(lleno.amount, "12.5");
+  assert.equal(lleno.category.name, "Comida");
+  assert.equal(lleno.notes, "Súper");
+  assert.equal(prefillDeEnlace("/anotar?monto=$40", state).amount, "40");
+  assert.equal(prefillDeEnlace("/anotar?monto=abc", state).amount, "", "un monto raro no se pone");
+  assert.equal(prefillDeEnlace("/anotar?monto=0", state).amount, "");
+  const nueva = prefillDeEnlace("/anotar?monto=5&categoria=Panaderia", state);
+  assert.equal(nueva.category, null);
+  assert.equal(nueva.notes, "Panaderia", "una categoría que no existe queda como nota");
+  assert.equal(prefillDeEnlace("/anotar/?monto=3", state).amount, "3");
+}
 console.log("verify-buscador-acciones: ok");
