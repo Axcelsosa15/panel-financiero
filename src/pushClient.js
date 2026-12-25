@@ -171,11 +171,13 @@ export async function activarNotificaciones(supabase, ownerId, vapidPublicKey) {
     }));
 
   const json = suscripcion.toJSON();
-  const { data: existente } = await supabase
+  const { data: existente, error: errorLeer } = await supabase
     .from("push_subscriptions")
     .select("reglas")
     .eq("endpoint", json.endpoint)
     .maybeSingle();
+  // Sin saber qué avisos había apagados, guardar los encendería todos.
+  if (errorLeer) return { ok: false, motivo: "base-sin-respuesta" };
   const { error } = await supabase.from("push_subscriptions").upsert(
     {
       user_id: ownerId,
@@ -205,26 +207,34 @@ export async function desactivarNotificaciones(supabase) {
   return { ok: true };
 }
 
-/** Reglas guardadas para este aparato (o los defectos si aún no hay fila). */
+/**
+ * Reglas guardadas para este aparato (o los defectos si aún no hay fila).
+ * Si no se pueden leer, falla: enseñar los defectos haría que el siguiente
+ * toque guardara encima y volviera a encender lo apagado.
+ */
 export async function leerReglas(supabase) {
   const suscripcion = await suscripcionActual();
   if (!supabase || !suscripcion) return reglasPorDefecto();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("push_subscriptions")
     .select("reglas, vapid_public_key")
     .eq("endpoint", suscripcion.endpoint)
     .maybeSingle();
+  if (error) throw new Error(error.message);
   return { ...reglasPorDefecto(), ...(data?.reglas || {}) };
 }
 
 export async function guardarReglas(supabase, reglas) {
   const suscripcion = await suscripcionActual();
   if (!supabase || !suscripcion) return { ok: false, motivo: "sin-suscripcion" };
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("push_subscriptions")
     .update({ reglas, updated_at: new Date().toISOString() })
-    .eq("endpoint", suscripcion.endpoint);
-  return error ? { ok: false, motivo: error.message } : { ok: true };
+    .eq("endpoint", suscripcion.endpoint)
+    .select("endpoint");
+  if (error) return { ok: false, motivo: error.message };
+  // Un update que no encuentra la fila no es un error para la base.
+  return data?.length ? { ok: true } : { ok: false, motivo: "aparato-sin-registro" };
 }
 
 /**
