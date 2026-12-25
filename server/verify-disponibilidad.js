@@ -197,7 +197,7 @@ check("deuda sin mínimo o movimiento sin cuenta: cifra provisional y con su mot
   }));
   assert.equal(d.provisional, true);
   assert.match(d.motivos.join(" · "), /Banco Z/);
-  assert.match(d.motivos.join(" · "), /1 movimiento sin cuenta/);
+  assert.match(d.motivos.join(" · "), /1 movimiento sin cuenta: no cambia el saldo/);
 });
 
 check("previstos: se avisan con importe y no se restan solos", () => {

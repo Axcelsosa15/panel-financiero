@@ -285,7 +285,7 @@ export function disponibilidad(state, input) {
   // texto con importes, así que el aviso genérico del motor no se repite.
   const motivos = (plan.warnings || []).filter((text) => !/^Hay previstos pendientes/.test(text));
   const sinCuenta = state.accounts?.withoutAccount || 0;
-  if (sinCuenta) motivos.push(`${sinCuenta === 1 ? "1 movimiento sin cuenta" : `${sinCuenta} movimientos sin cuenta`}: no bajan el saldo hasta que indiques de dónde salieron`);
+  if (sinCuenta) motivos.push(sinCuenta === 1 ? "1 movimiento sin cuenta: no cambia el saldo hasta que indiques cuál es" : `${sinCuenta} movimientos sin cuenta: no cambian el saldo hasta que indiques cuál es la de cada uno`);
   const { sinMonto, sinFecha } = movimientosIncompletos(state, horizonte);
   if (sinMonto) motivos.push(`${sinMonto === 1 ? "1 movimiento sin monto" : `${sinMonto} movimientos sin monto`}: el saldo no lo${sinMonto === 1 ? "" : "s"} incluye`);
   if (sinFecha) motivos.push(`${sinFecha === 1 ? "1 movimiento sin fecha" : `${sinFecha} movimientos sin fecha`}: no se sabe si ya salió del saldo de hoy`);
