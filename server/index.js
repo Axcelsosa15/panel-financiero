@@ -931,13 +931,15 @@ app.delete("/api/transfers/:groupId", (req, res) => {
 
 app.post("/api/txns", (req, res) => {
   const monthId = Number(req.body?.monthId);
-  const week = Number(req.body?.week);
   const section = req.body?.section;
   const month = db.prepare("SELECT id, year, month FROM month WHERE id = ? AND household_id = ?").get(monthId, HOUSEHOLD_ID);
   if (!month) fail("Mes no válido");
-  if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
   if (!SECTIONS.has(section)) fail("Sección no válida");
-  assertDateInMonth(optionalDate(req.body?.date), month, fail);
+  const date = optionalDate(req.body?.date);
+  assertDateInMonth(date, month, fail);
+  // Una fecha válida manda; sin fecha conservamos la semana indicada.
+  const week = date ? weekOf(asDate(date), month.year, month.month) : Number(req.body?.week);
+  if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
   const time = optionalTime(req.body?.time, fail);
   const mood = optionalMood(req.body?.mood, fail);
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = ?").get(monthId, week, section).n;
@@ -947,7 +949,7 @@ app.post("/api/txns", (req, res) => {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`).run(
     HOUSEHOLD_ID, monthId, week, section,
     optionalText(req.body?.name),
-    optionalDate(req.body?.date),
+    date,
     optionalAmount(req.body?.amount),
     optionalText(req.body?.notes),
     req.body?.paid ? 1 : null,
