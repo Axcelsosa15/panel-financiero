@@ -37,7 +37,7 @@ quiere un ritmo solo de gasto variable, se cambia el productor.
 
 | Regla | Cuándo | Defecto |
 | --- | --- | --- |
-| `manana` | 8:00 AM local: «Hoy puedes gastar $X» | encendida |
+| `manana` | 8:00 AM local: «De tu presupuesto quedan $X para hoy» | encendida |
 | `umbral-80` | el % del día cruza 80 hacia arriba | encendida |
 | `umbral-100` | gastas más que tu día, aunque sea un centavo | encendida |
 | `manana-baja` | 9:00 PM, si mañana baja ≥ 20 % vs hoy | encendida |
