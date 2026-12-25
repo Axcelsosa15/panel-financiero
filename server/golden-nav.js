@@ -328,7 +328,7 @@ export const FLOWS_DORADO = [
     {
       "id": "patrimonio",
       "label": "Patrimonio",
-      "hint": "Cuentas, balance, capital y fondeo",
+      "hint": "Cuentas, balance, flujo, capital y fondeo",
       "tabs": [
         {
           "id": "cuentas",
@@ -341,6 +341,12 @@ export const FLOWS_DORADO = [
           "label": "Balance",
           "path": "/patrimonio/balance",
           "legacy": "/balance"
+        },
+        {
+          "id": "flujo",
+          "label": "Flujo",
+          "path": "/patrimonio/flujo",
+          "classic": "/mes"
         },
         {
           "id": "capital",

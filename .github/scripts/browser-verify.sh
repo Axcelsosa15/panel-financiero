@@ -53,6 +53,7 @@ suite node server/verify-tus-datos-browser.mjs
 suite node server/verify-budget-links-browser.mjs
 suite node server/verify-categoria-detalle-browser.mjs
 suite node server/verify-reglas-browser.mjs
+suite node server/verify-flujo-dinero-browser.mjs
 suite node server/verify-importar-banco-browser.mjs
 suite node server/verify-cierre-patrimonio-browser.mjs
 suite env SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs

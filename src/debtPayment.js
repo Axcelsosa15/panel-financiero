@@ -15,7 +15,7 @@
  * ya calcula el «balance después» restando lo pagado; decrementarlo aquí lo
  * contaría dos veces.
  */
-import { asDate } from "../server/finance.js";
+import { asDate, isoDate } from "../server/finance.js";
 
 /**
  * Meses de atraso que quedan tras pagar `amount`.
@@ -48,4 +48,50 @@ export function montoSugerido(debt) {
   if (debt?.overdue && Number(debt.overdueAmount) > 0) return String(debt.overdueAmount);
   if (Number(debt?.minPayment) > 0) return String(debt.minPayment);
   return "";
+}
+
+// Solo fechas civiles exactas; asDate por sí solo puede normalizar un día imposible.
+function fechaValida(iso) {
+  return typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso)
+    && isoDate(asDate(iso)) === iso;
+}
+
+function horaValida(time) {
+  if (typeof time !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time)) return "";
+  return time.length === 5 ? time + ":00" : time;
+}
+
+/**
+ * La última cuenta existente usada en un pago registrado del mismo nombre y
+ * sección. Deuda conserva el nombre exacto del motor; fijo usa la misma
+ * comparación sin mayúsculas de Pagos fijos. No toma planes futuros ni
+ * transferencias, y nunca guarda nada: el usuario confirma la sugerencia.
+ * @returns {number|null} ID para un selector, o null si no hay evidencia.
+ */
+export function ultimaCuentaPago(state, name, section, today = state?.today) {
+  if ((section !== "deuda" && section !== "fijo") || typeof name !== "string"
+    || !name.trim() || !fechaValida(today)) return null;
+  const key = (value) => typeof value !== "string" ? "" : section === "fijo"
+    ? value.trim().toLocaleLowerCase("es") : value;
+  const target = key(name);
+  const accounts = new Set((Array.isArray(state?.accounts?.rows) ? state.accounts.rows : [])
+    .map(row => Number(row?.id)).filter(id => Number.isSafeInteger(id) && id > 0));
+  let best = null;
+  for (const month of Array.isArray(state?.ledger) ? state.ledger : []) {
+    for (const txn of Array.isArray(month?.transactions) ? month.transactions : []) {
+      if (!txn || txn.section !== section || key(txn.name) !== target
+        || txn.transferGroupId != null || txn.transferLeg != null
+        || !fechaValida(txn.date) || txn.date > today) continue;
+      const amount = Number(txn.amount);
+      const accountId = Number(txn.accountId);
+      if (!Number.isFinite(amount) || amount <= 0 || !accounts.has(accountId)) continue;
+      const date = txn.date, time = horaValida(txn.time);
+      const id = Number(txn.id) || 0;
+      if (!best || date > best.date || (date === best.date
+        && (time > best.time || (time === best.time && id > best.id)))) {
+        best = { date, time, id, accountId };
+      }
+    }
+  }
+  return best?.accountId ?? null;
 }

@@ -171,6 +171,7 @@ const SUITES = [
   "server/verify-presupuesto-coherente.js",
   "server/verify-categoria-detalle.js",
   "server/verify-reglas.js",
+  "server/verify-flujo-dinero.js",
   "server/verify-patrimonio-mensual.js",
   "server/verify-importar-banco.js",
   "server/verify-bank-single-row-sign.js",

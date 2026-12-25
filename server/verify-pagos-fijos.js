@@ -17,7 +17,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { compute } from "./finance.js";
+import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
+import * as debtPayment from "../src/debtPayment.js";
+import { accountBody, blankAccount } from "../src/txnCapture.js";
 import { fechaDelMes, pagoFijoTxn, pagosFijos } from "../src/simple/pagosFijos.js";
 
 const ok = (label) => console.log(`ok  ${label}`);
@@ -136,6 +139,94 @@ assert.ok(!/api\.(delete|remove|patch)/i.test(sinDia), "Pagos fijos no debería 
 assert.equal(pagoFijoTxn(by["Teléfono"], TODAY), null, "un fijo pagado no se vuelve a anotar");
 assert.equal(pagoFijoTxn(by.Carro, TODAY), null, "las deudas se pagan con el botón de Pasivos, no aquí");
 ok("Marcar pagado arma el mismo movimiento que Hoy › Anotar");
+
+// L2-6: la sugerencia no mezcla secciones ni inventa un origen.
+{
+  assert.equal(typeof debtPayment.ultimaCuentaPago, "function");
+  const { ultimaCuentaPago } = debtPayment;
+  const actual = structuredClone(base);
+  actual.accounts.rows = [{ id: 10 }, { id: 20 }, { id: 30 }];
+  const pago = (id, date, section, name, accountId, extra = {}) => ({
+    id, amount: 1.01, date, section, name, accountId, ...extra,
+  });
+  actual.ledger = [
+    ledgerMonth([
+      pago(50, TODAY, "deuda", "Carro", 20, { time: "09:30:00" }),
+      pago(60, TODAY, "deuda", "Carro", 30, { time: "09:00:00" }),
+      pago(40, TODAY, "deuda", "Carro", 10, { time: "09:30:00" }),
+      pago(80, TODAY, "deuda", "Carro", null),
+      pago(90, TODAY, "deuda", "Carro", 999, { time: "12:00:00" }),
+      pago(100, TODAY, "deuda", "Carro", 30, { amount: 0 }),
+      pago(101, TODAY, "deuda", "Carro", 30, { amount: -1 }),
+      pago(102, TODAY, "deuda", "Carro", 30, { amount: Infinity }),
+      pago(110, TODAY, "deuda", "Carro", 30, { transferGroupId: 9 }),
+      pago(111, TODAY, "deuda", "Carro", 30, { transferLeg: "out" }),
+      pago(120, "2026-12-19", "deuda", "Carro", 30),
+      pago(130, "2026-11-31", "deuda", "Carro", 30),
+      pago(140, null, "deuda", "Carro", 30),
+      pago(150, TODAY, "fijo", "Carro", 30),
+      pago(160, TODAY, "deuda", "carro", 30),
+      pago(170, TODAY, "variable", "Internet casa", 30),
+    ]),
+    { month: { id: 2, kind: "history" }, transactions: [
+      pago(200, "2026-11-20", "fijo", "internet casa", 10),
+      pago(201, "2026-11-19", "fijo", "Internet casa", 30),
+      pago(202, "2026-11-21", "deuda", "Carro", 30),
+    ]},
+  ];
+  const snapshot = structuredClone(actual);
+  assert.equal(ultimaCuentaPago(actual, "Carro", "deuda"), 20);
+  assert.equal(ultimaCuentaPago(actual, "Carro", "fijo"), 30);
+  assert.equal(ultimaCuentaPago(actual, "Internet casa", "fijo"), 10);
+  assert.equal(ultimaCuentaPago(actual, "Internet casa", "deuda"), null);
+  assert.equal(ultimaCuentaPago(actual, "Internet casa", "variable"), null);
+  assert.equal(ultimaCuentaPago(actual, "Nuevo", "fijo"), null);
+  assert.equal(ultimaCuentaPago({ ...actual, today: "2026-02-30" }, "Carro", "deuda"), null);
+  assert.equal(ultimaCuentaPago({ ...actual, accounts: {rows: []} }, "Carro", "deuda"), null);
+  assert.equal(ultimaCuentaPago({ ledger: "x", today: TODAY }, "Carro", "deuda"), null);
+  assert.deepEqual(actual, snapshot);
+  const suggested = pagoFijoTxn(by["Internet casa"], TODAY, actual);
+  assert.deepEqual(suggested.account, {accountId:"10",newAccount:null});
+  assert.deepEqual(accountBody(suggested.account), {accountId:10});
+  assert.equal(suggested.amount, 50);
+  assert.deepEqual(suggested.category, {group:"fijo",name:"Internet casa"});
+  const unknown = pagoFijoTxn(by.Gimnasio, TODAY, actual);
+  assert.deepEqual(accountBody(unknown.account ?? blankAccount()), {accountId:null});
+  assert.equal(pagoFijoTxn(by["Teléfono"], TODAY, actual), null);
+}
+ok("L2-6: última cuenta vigente por nombre/sección, fecha/hora/id y sin historial");
+
+// Estado del motor real: el origen sugerido sirve para el payload existente y
+// solo el saldo de esa cuenta baja cuando se registra el pago una vez.
+{
+  const today = new Date(2026, 11, 18);
+  const model = seedToModel(initialData(today));
+  const monthId = model.months[0].id;
+  model.accounts = [
+    { id: 1, kind:"banco", name:"Banco A", openingBalance:500, sortOrder:1 },
+    { id: 2, kind:"banco", name:"Banco B", openingBalance:300, sortOrder:2 },
+  ];
+  model.budgetLines = [{id:1, group:"fijo", name:"Internet QA", monthlyAmount:80.01, dueDay:20, sortOrder:1}];
+  model.txns = [
+    {id:1, monthId, week:1, section:"fijo", name:"Internet QA", amount:30, date:"2026-12-03", accountId:1, sortOrder:1},
+    {id:2, monthId, week:2, section:"deuda", name:"Internet QA", amount:10, date:"2026-12-10", accountId:2, sortOrder:2},
+  ];
+  const before = compute(model, today);
+  const item = pagosFijos(before).items.find(row => row.nombre === "Internet QA");
+  assert.ok(item);
+  const draft = pagoFijoTxn(item, TODAY, before);
+  assert.equal(draft.amount, 50.01);
+  assert.equal(debtPayment.ultimaCuentaPago(before, item.nombre, "deuda"), 2);
+  const origin = accountBody(draft.account);
+  assert.deepEqual(origin,{accountId:1});
+  model.txns.push({id:3,monthId,week:3,section:draft.category.group,name:draft.category.name,
+    amount:draft.amount,date:draft.date,...origin,sortOrder:3});
+  const after = compute(model,today);
+  assert.equal(after.accounts.rows.find(row=>row.id===1).balanceToday,419.99);
+  assert.equal(after.accounts.rows.find(row=>row.id===2).balanceToday,290);
+  assert.equal(pagosFijos(after).items.find(row=>row.nombre===item.nombre).estado,"pagado");
+}
+ok("L2-6: cálculo real y payload de cuenta descuentan $50.01 una vez del banco correcto");
 
 // --- 4. Basura -----------------------------------------------------------------
 

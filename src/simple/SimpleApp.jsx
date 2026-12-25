@@ -22,6 +22,7 @@ import PresupuestoCompleto from "./PresupuestoCompleto";
 import Rutina from "./Rutina";
 import Herramientas from "./Herramientas";
 import Reglas from "./Reglas";
+import FlujoDinero from "./FlujoDinero";
 import { classicHref } from "./links.js";
 import { frameHref } from "./frameLinks.js";
 import { useFrameLinks } from "./useFrameLinks.js";
@@ -281,6 +282,7 @@ export default function SimpleApp({
   } else if (current?.tab?.id === "rutina") body = <Rutina />;
   else if (current?.tab?.id === "todas") body = <Herramientas state={state} />;
   else if (current?.tab?.id === "reglas") body = state ? <Reglas state={state} save={save} /> : null;
+  else if (current?.tab?.id === "flujo") body = state ? <FlujoDinero state={state} /> : null;
   else if (Page) body = <Page tab={current.tab.id} state={state} save={save} onQuickAdd={openQuick} layoutV3={layoutV3} />;
 
   return (

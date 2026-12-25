@@ -43,6 +43,7 @@ const ANTES_MARCO = {
   "/metas/anual": ["anual", "/anual", "metas/anual"],
   "/patrimonio": ["cuentas", "/cuentas", "patrimonio/cuentas"],
   "/patrimonio/balance": ["balance", "/balance", "patrimonio/balance"],
+  "/patrimonio/flujo": ["flujo", null, "patrimonio/flujo"],
   "/patrimonio/capital": ["capital", "/equity", "patrimonio/capital"],
   "/patrimonio/fondeo": ["fondeo", "/prop-firms", "patrimonio/fondeo"],
   "/herramientas": ["panorama", "/panorama", "herramientas/panorama"],
