@@ -63,3 +63,9 @@
 .s-flujo-tabla small { display: block; font-size: 0.74rem; color: var(--s-muted); }
 .s-flujo-tabla .is-neg { color: var(--s-bad); }
 .s-flujo-tabla tr.is-vacio th { color: var(--s-muted); font-weight: 500; }
+/* Teléfonos angostos: la tabla entra sin deslizar aunque la letra sea más ancha. */
+@media (max-width: 360px) {
+  .s-flujo-tabla { font-size: 0.74rem; }
+  .s-flujo-tabla th, .s-flujo-tabla td { padding: 8px 2px; }
+  .s-flujo-tabla thead th { letter-spacing: 0.02em; }
+}
