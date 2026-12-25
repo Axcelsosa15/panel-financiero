@@ -105,7 +105,7 @@ function Historial({ filas }) {
           <tbody>
             {filas.map((f) => (
               <tr key={`${f.year}-${f.month}`} className={f.sinDatos ? "is-vacio" : ""}>
-                <th scope="row">{f.etiqueta}</th>
+                <th scope="row">{f.etiqueta.split(" ")[0]}<small>{f.year}</small></th>
                 {f.sinDatos ? <td colSpan={4} className="s-muted">Sin movimientos</td> : <>
                   <td>{pesos(f.ingreso)}</td>
                   <td>{pesos(f.gastos)}</td>

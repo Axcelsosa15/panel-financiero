@@ -39,7 +39,7 @@ const base = "http://127.0.0.1:4173/panel-financiero/#";
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 try {
   for (const daily of ["actual", "v3"]) {
-    for (const width of [390, 1280]) {
+    for (const width of [320, 390, 1280]) {
       const tag = `${daily} ${width}`;
       const cx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: "block" });
       await cx.route("**/*", (r) => (r.request().url().startsWith("http://127.0.0.1:4173/") ? r.continue() : r.abort()));
