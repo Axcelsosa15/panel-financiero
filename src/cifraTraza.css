@@ -1,0 +1,38 @@
+/* La cifra que se toca fuera de Para gastar (CifraTraza.jsx). Parece la misma
+   cifra; la raya de puntos dice que se abre. */
+.cifra-traza.cifra-traza.cifra-traza.ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: auto;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: underline dotted 1.5px color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 0.14em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+/* Las cifras grandes ya miden 44 px: sin recorte, la raya no toca lo de abajo. */
+.s-hero-number > .cifra-traza.cifra-traza.cifra-traza.ghost { margin: 0; }
+.cifra-traza:active { opacity: 0.7; }
+.cifra-traza.cifra-traza:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
+/* La hoja toma los colores de .disp; en el diseño nuevo, los suyos. */
+.cifra-traza-marco { display: contents; }
+.simple > .cifra-traza-marco {
+  --disp-ink: var(--s-ink);
+  --disp-muted: var(--s-muted);
+  --disp-line: var(--s-line);
+  --disp-accent: var(--s-green-2);
+  --disp-bad: var(--s-bad);
+  --disp-surface: var(--s-card);
+}
