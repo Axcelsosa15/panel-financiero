@@ -34,6 +34,7 @@ Confianza: **[Seguro]** comprobado · **[Probable]** leído en el código · **[
 | TD21 | Categorías ligadas por nombre (B7). [Seguro] | Bajo. | M | Ligar por id con migración del modelo. |
 | TD22 | Rutas que no dicen lo que abren (B6). [Seguro] | Bajo. | S | Alias con nombre sin quitar las viejas. |
 | TD23 | Acomodo de pantallas y widgets solo por aparato (B17). [Seguro] | Bajo; puede ser a propósito. | M | Decidir si sube a la nube; si sí, guardarlo en `settings`. |
+| TD25 | `exceljs` arrastra un fallo «high» (Zip Slip en `unzipper`, GHSA-2756-j7rr-9464, que npm cuenta también en `exceljs`) y uno «moderate» (`uuid`, GHSA-w5hq-g745-h8pq). Solo lo usa `server/export.js` de la versión local para **escribir** el Excel; el Zip Slip es al **extraer** zips. `npm audit` propone bajar a 1.7.0, que es peor. [Probable] | Bajo mientras solo exporte. | S | Cuando `exceljs` publique un arreglo, actualizar; si no, cambiar a otra librería para escribir xlsx. El workflow `Dependencias` lo lista cada lunes. |
 | TD24 | Documentos base (B18): desde el 25 dic hay ARCHITECTURE, DATABASE, TESTING, SECURITY y CHANGELOG. Faltan PRD, DESIGN_SYSTEM y ROADMAP, que piden decisiones de producto de Axcel. [Seguro] | Bajo: cada agente nuevo adivina el producto. | S | PRD.md con Axcel (hay material en `docs/plan-rediseno.md` y `docs/PATRIMONIAL-PDR.md`). |
 
 ## Deuda aceptada (decidido, no se arregla por ahora)

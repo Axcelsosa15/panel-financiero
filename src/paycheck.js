@@ -113,7 +113,7 @@ function obligations(state) {
     if (d.plan && partsFor(d.plan, state.today.slice(0,7))) {
       const day = d.dueDay || 1;
       bills.push({ key: "deuda:" + d.id, name: d.name, day, week: d.week,
-        date: state.today, amount: cents(d.minPayment), kind: "deuda", plan: d.plan });
+        date: state.today, amount: cents(d.minPayment), kind: "deuda", plan: d.plan, ref: { tipo: "deuda", id: d.id } });
       continue;
     }
     if (d.overdue && (d.overdueAmount == null || d.overdueAmount > 0)) {
@@ -126,7 +126,7 @@ function obligations(state) {
         const atraso=d.monthsOverdue>1?`${d.name} lleva ${d.monthsOverdue} meses atrasado`:`${d.name} venció el ${d.cycleDue?fechaCorta(d.cycleDue):"ciclo actual"}`;
         bills.push({key:`debt-od:${d.id}`,name:d.name,date:d.cycleDue&&d.cycleDue<=state.today?d.cycleDue:state.today,
           eventDate:state.today,day:d.dueDay,amount:cents(overdueAmt),kind:"deuda",once:true,overdueWarning:atraso,
-          creditAfter:manualRemainder?state.today:null});
+          creditAfter:manualRemainder?state.today:null,ref:{tipo:"deuda",id:d.id,atraso:true}});
       }
     }
     bills.push({
@@ -136,6 +136,7 @@ function obligations(state) {
       day: d.dueDay,
       amount: cents(d.minPayment),
       kind: "deuda",
+      ref: { tipo: "deuda", id: d.id },
     });
   }
 
@@ -148,7 +149,7 @@ function obligations(state) {
     if (line.plan && partsFor(line.plan, state.today.slice(0,7))) {
       const day = line.dueDay || 1;
       bills.push({ key: "fijo:" + line.id, name: line.name, day, week: line.week,
-        date: state.today, amount: cents(line.monthlyAmount), kind: "fijo", plan: line.plan });
+        date: state.today, amount: cents(line.monthlyAmount), kind: "fijo", plan: line.plan, ref: { tipo: "fijo", id: line.id } });
       continue;
     }
     if (!(line.monthlyAmount > 0) || !line.name) {
@@ -165,7 +166,7 @@ function obligations(state) {
       // once across all slots so same-name and partial payments remain exclusive.
       bills.push({key:`fijo-od:${line.id||line.name}:${yyyyMm}`,name:line.name,date:isoDate(cycle),
         eventDate:state.today,day:line.dueDay,week:line.week,amount:cents(line.monthlyAmount),kind:"fijo",once:true,
-        overdueWarning:`${line.name} venció el ${fechaCorta(isoDate(cycle))}`});
+        overdueWarning:`${line.name} venció el ${fechaCorta(isoDate(cycle))}`,ref:{tipo:"fijo",id:line.id,atraso:true}});
     }
 
     if (!line.nextDue) {
@@ -188,6 +189,7 @@ function obligations(state) {
       week: line.week,
       amount: cents(line.monthlyAmount),
       kind: "fijo",
+      ref: { tipo: "fijo", id: line.id },
     });
   }
 
@@ -226,6 +228,7 @@ function expandBillSlots(bills) {
         kind: bill.kind || "fijo",
         once: true,
         eventDate:bill.eventDate,overdueWarning:bill.overdueWarning,creditAfter:bill.creditAfter,
+        ref: bill.ref,
       });
       continue;
     }
@@ -248,6 +251,7 @@ function expandBillSlots(bills) {
         amount: dollars(bill.amount),
         cents: bill.amount,
         kind: bill.kind || "fijo",
+        ref: bill.ref,
       });
     }
   }
@@ -296,10 +300,12 @@ export function planPaycheck(state, input) {
   const overtime = Math.round((amounts.hours * amounts.hourlyNet) / 100);
   const events = new Map();
   const creditedFuture=new Map();
-  const addOutflow=(date,name,amount)=>{
+  // `ref` dice de dónde sale cada salida (deuda, fijo, movimiento o
+  // transferencia) para que Para gastar pueda enseñarla. No entra en ninguna suma.
+  const addOutflow=(date,name,amount,ref)=>{
     if(!(amount>0))return;
     if(!events.has(date))events.set(date,[]);
-    events.get(date).push({name,amount});
+    events.get(date).push(ref?{name,amount,ref}:{name,amount});
   };
   for (const slot of slots) {
     const paid = cents(paidMap.get(slot.key) || 0);
@@ -319,7 +325,7 @@ export function planPaycheck(state, input) {
           let reserve=slot.eventDate||part.date;
           if(reserve<state.today)reserve=state.today;
           if(txn.date<reserve)reserve=txn.date;
-          addOutflow(reserve,"Registrado · "+(txn.name||slot.name),used);
+          addOutflow(reserve,"Registrado · "+(txn.name||slot.name),used,{tipo:"movimiento",id:txn.id,monthId:txn.monthId,date:txn.date,de:slot.ref});
           creditedFuture.set(txn.id,(creditedFuture.get(txn.id)||0)+used);
         }
       }
@@ -328,7 +334,7 @@ export function planPaycheck(state, input) {
       const date = slot.eventDate || (part.date < state.today ? state.today : part.date);
       if (!part.remaining) continue;
       if (!events.has(date)) events.set(date, []);
-      events.get(date).push({ name: slot.name, amount: cents(part.remaining) });
+      events.get(date).push(slot.ref ? { name: slot.name, amount: cents(part.remaining), ref: { ...slot.ref, date: part.date } } : { name: slot.name, amount: cents(part.remaining) });
       if(slot.overdueWarning){const message=slot.overdueWarning+"; ya reservado, no lo repitas en Gastos hasta cobrar";if(!warnings.includes(message))warnings.push(message);}
     }
   }
@@ -342,12 +348,12 @@ export function planPaycheck(state, input) {
     if(!t.date||t.date<=state.today||t.amount==null||!liquidIds.has(t.accountId))continue;
     if(t.section==="transferencia"||t.transferGroupId!=null){
       const key=`${t.transferGroupId??t.id}|${t.date}`;
-      const old=futureTransfers.get(key)||{date:t.date,amount:0};
+      const old=futureTransfers.get(key)||{date:t.date,amount:0,ref:{tipo:"transferencia",id:t.transferGroupId??t.id,monthId:t.monthId,txnId:t.id}};
       old.amount+=t.transferLeg==="out"?cents(t.amount):t.transferLeg==="in"?-cents(t.amount):0;
       futureTransfers.set(key,old);
-    }else if(FLOW_OUT.has(t.section))addOutflow(t.date,"Registrado · "+(t.name||"Salida"),Math.max(0,cents(t.amount)-(creditedFuture.get(t.id)||0)));
+    }else if(FLOW_OUT.has(t.section))addOutflow(t.date,"Registrado · "+(t.name||"Salida"),Math.max(0,cents(t.amount)-(creditedFuture.get(t.id)||0)),{tipo:"movimiento",id:t.id,monthId:t.monthId,date:t.date});
   }
-  for(const transfer of futureTransfers.values())addOutflow(transfer.date,"Transferencia registrada",transfer.amount);
+  for(const transfer of futureTransfers.values())addOutflow(transfer.date,"Transferencia registrada",transfer.amount,transfer.ref);
 
   let balance = cash - essentials - extra;
   let lowest = balance;

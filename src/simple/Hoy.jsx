@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import PaycheckPeek, { PaycheckDetails, usePaycheckPeek } from "./PaycheckPeek.jsx";
 import NavIcon from "../NavIcon";
 import BotonAccion from "../BotonAccion.jsx";
+import { useReacomodo } from "../movimientoCajas.js";
 import { api, isClientStore } from "../api";
 import { backupReminder, readLastDownload } from "../backupHistory";
 import { isBlankHousehold } from "../clientStore";
@@ -131,8 +132,15 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const estadoHoy = estadoRitmoHoy(ritmo, hoyTotal.salio);
   const urgencia = nextItem ? urgenciaProximo(nextItem.days) : null;
   // Cada cambio del editor (quitar, poner, mover, agregar) se guarda al momento.
-  const changeWidgets = (fn) => setWidgets((current) => saveHoyWidgets(fn(current)));
-  const resetWidgets = () => setWidgets(() => saveHoyWidgets(resetHoyWidgets()));
+  // Antes se anota dónde está cada tarjeta, para que se deslice a su lugar nuevo.
+  const raizHoy = useRef(null);
+  const { reacomodar, alTocar } = useReacomodo(raizHoy);
+  const changeWidgets = (fn) => {
+    // Desde el editor, el editor se queda bajo el dedo aunque arriba cambien las tarjetas.
+    reacomodar((boton) => (!arreglando || boton?.closest(".s-widgets") ? ".s-widgets" : ""));
+    setWidgets((current) => saveHoyWidgets(fn(current)));
+  };
+  const resetWidgets = () => changeWidgets(() => resetHoyWidgets());
   // Quitar siempre deja «Deshacer» unos segundos: vuelve todo como estaba antes del toque.
   const [deshacer, setDeshacer] = useState(null);
   useEffect(() => {
@@ -146,7 +154,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   };
   const deshacerQuitar = () => {
     if (!deshacer) return;
-    setWidgets(() => saveHoyWidgets(deshacer.prev));
+    changeWidgets(() => deshacer.prev);
     setDeshacer(null);
   };
   // «Ordenar en pantalla»: cada tarjeta trae ↑ ↓ y Quitar ahí mismo. Se entra
@@ -197,7 +205,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     const index = enPantalla.indexOf(id);
     const mover = opciones.mover !== false && index >= 0;
     return (
-      <div className="s-arreglo" key={`arreglo-${ids.join("-")}`} data-hoy-widget={id}>
+      <div className="s-arreglo" key={`arreglo-${ids.join("-")}`} data-hoy-widget={id} data-mueve={id}>
         <div className="s-arreglo-bar" role="group" aria-label={`Ordenar ${label}`}>
           <span className="s-arreglo-label">{label}</span>
           {mover ? (
@@ -390,7 +398,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   );
   // Lo próximo y Cierre del día van lado a lado cuando los pones seguidos.
   const duoCards = (ids) => (
-      <div key={`duo-${ids.join("-")}`} className={`s-grid-2 s-hoy-duo${ids.length === 2 ? "" : " is-solo"}`}>
+      <div key={ids.length === 2 ? "duo" : `duo-${ids[0]}`} className={`s-grid-2 s-hoy-duo${ids.length === 2 ? "" : " is-solo"}`}>
         {ids.map((id) => <Fragment key={id}>{arreglo(id, id === "proximo" ? proximoCard : cierreCard)}</Fragment>)}
       </div>
   );
@@ -409,7 +417,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           <div key="dash" className={`s-v3-dashboard${paycheck?.plan && !paycheck.plan.error ? "" : " is-unconfigured"}`}>
             <div className="s-v3-home-main">
               {paycheck ? arreglo("cheque", <PaycheckPeek data={paycheck} showBalance={showBalance} onToggleBalance={()=>setShowBalance(value=>!value)} />) : null}
-              <nav className="s-v3-quick-actions" aria-label="Acciones rápidas de Hoy">
+              <nav className="s-v3-quick-actions" data-mueve="acciones" aria-label="Acciones rápidas de Hoy">
                 <button type="button" className="s-v3-quick-primary" onClick={()=>onQuickAdd("variable")}><span aria-hidden="true">+</span><strong>Anotar gasto</strong></button>
                 <button type="button" onClick={()=>onQuickAdd("ingreso")}><span aria-hidden="true"><NavIcon href="/cheque" fallback="" /></span><strong>Registrar ingreso</strong></button>
                 <a href={hrefOf("/plan/pasivos")}><span aria-hidden="true"><NavIcon href="/deudas" fallback="" /></span><strong>Ver deudas</strong></a>
@@ -422,8 +430,9 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           </div>
   );
   // Cada bloque en el orden que elegiste en «Editar widgets» (hoyWidgets.js).
-  const renderBlock = (block) => {
-    if (block.type === "grid") return <div key={`grid-${block.blocks.map(blockKey).join("-")}`} className="s-v3-extra-grid">{block.blocks.map(renderBlock)}</div>;
+  // La rejilla se llama por su lugar, no por lo que trae: así reordenar no la crea de nuevo.
+  const renderBlock = (block, index) => {
+    if (block.type === "grid") return <div key={`grid-${blocks.slice(0, index).filter((otro) => otro.type === "grid").length}`} className="s-v3-extra-grid">{block.blocks.map(renderBlock)}</div>;
     if (block.type === "dash") return dashboard(block);
     if (block.type === "duo") return duoCards(block.ids);
     if (block.type === "tope") return <Fragment key={`tope-${block.periodo}`}>{arreglo(`tope-${block.periodo}`, <TopesWidget periodo={block.periodo} rows={topes} today={state.today} />)}</Fragment>;
@@ -445,6 +454,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
 
   return (
     <div
+      ref={raizHoy}
+      onClickCapture={alTocar}
       className={`s-stack s-hoy-resumen${arreglando ? " is-arreglando" : ""}`}
       onPointerDown={presionar}
       onPointerMove={soltar}
@@ -497,10 +508,6 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
 /** Lo que no inicia «Ordenar en pantalla» al mantenerlo presionado: los controles de cada tarjeta. */
 const INTERACTIVO = "a, button, input, select, textarea, label, summary, [role='button'], [contenteditable], .s-widgets";
 
-function blockKey(block) {
-  return block.type === "widget" ? block.id : block.type === "duo" ? block.ids.join("+") : block.type === "tope" ? `tope-${block.periodo}` : block.type;
-}
-
 /**
  * Mini gráficas del catálogo, en SVG y CSS sin librerías: una línea para el
  * saldo de 14 días, una barra para lo pagado de la deuda y barras por meta.
@@ -535,6 +542,19 @@ function MiniGrafica({ grafica }) {
       </ul>
     );
   }
+  if (grafica.type === "reparto") {
+    return (
+      <ul className="s-cat-chart s-cat-metas s-cat-reparto" aria-label={grafica.aria}>
+        {grafica.items.map((item, index) => (
+          <li key={`${item.label}-${index}`} className={item.top ? "is-top" : ""}>
+            <span className="s-cat-meta-name">{item.label}</span>
+            <span className="s-cat-meta-pct">{item.detalle}</span>
+            <span className="s-cat-progress is-small" aria-hidden="true"><span style={{ "--llena": `${Math.round(Math.max(0, Math.min(1, item.share)) * 100)}%` }} /></span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return null;
 }
 
@@ -545,12 +565,16 @@ function Sparkline({ grafica }) {
   const values = grafica.puntos.map((p) => p.value);
   const lo = Math.min(grafica.minimo, ...values);
   const hi = Math.max(...values, grafica.minimo);
-  const span = hi - lo || 1;
+  const span = hi - lo;
   const x = (i) => P + (i * (W - P * 2)) / (values.length - 1);
-  const y = (v) => H - P - ((v - lo) * (H - P * 2)) / span;
+  // Sin cambios en 14 días la línea va al centro: pegada al piso parecía un saldo en cero.
+  const y = (v) => (span ? H - P - ((v - lo) * (H - P * 2)) / span : H / 2);
   const path = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
   const area = `${path} L${x(values.length - 1).toFixed(1)} ${H - P} L${x(0).toFixed(1)} ${H - P} Z`;
   const iMin = grafica.puntos.findIndex((p) => p.date === grafica.fechaMinimo);
+  // La gráfica se estira a lo ancho y un círculo salía ovalado: el punto son dos trazos
+  // de punta redonda, que se dibujan en píxeles de pantalla.
+  const punto = iMin >= 0 ? `M${x(iMin).toFixed(1)} ${y(grafica.minimo).toFixed(1)}h.01` : "";
   const cruzaCero = lo < 0 && hi > 0;
   const negativo = grafica.minimo < 0;
   const label = `Saldo de los próximos 14 días: empieza en ${money(grafica.inicio)} y termina en ${money(grafica.fin)}. Lo más bajo es ${money(grafica.minimo)} el ${shortDate(grafica.fechaMinimo)}.`;
@@ -560,7 +584,7 @@ function Sparkline({ grafica }) {
         <path className="s-spark-area" d={area} />
         {cruzaCero ? <line className="s-spark-cero" x1={P} x2={W - P} y1={y(0)} y2={y(0)} /> : null}
         <path className="s-spark-line" d={path} vectorEffect="non-scaling-stroke" />
-        {iMin >= 0 ? <circle className="s-spark-min" cx={x(iMin)} cy={y(grafica.minimo)} r="2.6" /> : null}
+        {punto ? <><path className="s-spark-min-aro" d={punto} vectorEffect="non-scaling-stroke" /><path className="s-spark-min" d={punto} vectorEffect="non-scaling-stroke" /></> : null}
       </svg>
       <figcaption className="s-cat-chart-cap">
         <span>Hoy {money(grafica.inicio)}</span>
@@ -687,7 +711,7 @@ function WidgetsEditor({ prefs, onChange, onQuitar, onReset, onOrdenar, layoutV3
   const visibles = ids.filter((id) => isWidgetShown(prefs, id)).length;
   const endDrag = () => { setDragging(null); setOver(null); };
   return (
-    <div className="s-widgets">
+    <div className="s-widgets" data-mueve="editor">
       <div className="s-widgets-actions">
         <button
           type="button"
@@ -722,6 +746,7 @@ function WidgetsEditor({ prefs, onChange, onQuitar, onReset, onOrdenar, layoutV3
               return (
                 <li
                   key={id}
+                  data-mueve={`fila-${id}`}
                   className={`s-widget-item${dragging === id ? " is-dragging" : ""}${over === id && dragging && dragging !== id ? " is-drop" : ""}`}
                   draggable
                   onDragStart={(event) => { setDragging(id); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", id); }}
@@ -775,7 +800,7 @@ function WidgetsEditor({ prefs, onChange, onQuitar, onReset, onOrdenar, layoutV3
               <p className="s-hint">Tarjetas de otras pestañas. Solo muestran datos; cada número se cambia en su pestaña.</p>
               <ul className="s-widgets-list s-widgets-catalogo" aria-label="Widgets que puedes agregar">
                 {disponibles.map((widget) => (
-                  <li key={widget.id} className="s-widget-item">
+                  <li key={widget.id} data-mueve={`fila-${widget.id}`} className="s-widget-item">
                     <button
                       type="button"
                       className="s-widget-row"

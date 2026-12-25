@@ -4,100 +4,130 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-node server/verify-workspace-browser.mjs
-node server/verify-panel-browser.mjs
-node server/verify-panel-quitar-browser.mjs
-node server/verify-design-browser.mjs
-node server/verify-undo-browser.mjs
-node server/verify-scroll-browser.mjs
-node server/verify-fluidez-browser.mjs
-node server/verify-perf-browser.mjs
+# Reparto opcional entre runners independientes. Sin variables se ejecuta la suite
+# completa (publicación manual y desarrollo local). Cada línea se asigna una sola
+# vez por índice; nunca se ejecutan dos navegadores de estas suites en paralelo
+# dentro del mismo runner, para no contaminar las mediciones de rendimiento.
+shard_count=${BROWSER_SHARD_COUNT:-1}
+shard_index=${BROWSER_SHARD_INDEX:-0}
+if ! [[ "$shard_count" =~ ^[1-9][0-9]?$ && "$shard_index" =~ ^(0|[1-9][0-9]?)$ ]] ||
+   (( shard_index >= shard_count )); then
+  echo "Shard inválido: índice=$shard_index total=$shard_count" >&2
+  exit 1
+fi
+suite_index=0
+selected_count=0
+suite() {
+  if (( suite_index % shard_count == shard_index )); then
+    printf '\n=== Shard %s/%s: %s ===\n' "$((shard_index + 1))" "$shard_count" "$*"
+    "$@"
+    selected_count=$((selected_count + 1))
+  fi
+  suite_index=$((suite_index + 1))
+}
+
+suite node server/verify-workspace-browser.mjs
+suite node server/verify-panel-browser.mjs
+suite node server/verify-panel-quitar-browser.mjs
+suite node server/verify-design-browser.mjs
+suite node server/verify-undo-browser.mjs
+suite node server/verify-scroll-browser.mjs
+suite node server/verify-fluidez-browser.mjs
+suite node server/verify-perf-browser.mjs
 # Mismos techos con el diseño Patrimonial/V3 (CPU sin frenar; patrimonial-release.sh la corre a 4x).
-node server/verify-perf-patrimonial-browser.mjs
-node server/verify-finance-volume-browser.mjs
-node server/verify-layout-volume-stress-browser.mjs
-node server/verify-mobile-text-focus-browser.mjs
-node server/verify-topshell-browser.mjs
-node server/verify-overdue-browser.mjs
-node server/verify-pago-browser.mjs
-node server/verify-partial-debt-payment-browser.mjs
-node server/verify-simple-browser.mjs
-node server/verify-no-footer-connections-browser.mjs
-node server/verify-layout-modes-browser.mjs
-node server/verify-immersive-browser.mjs
-node server/verify-presentation-scope-browser.mjs
-node server/verify-patrimonial-palette-browser.mjs
-node server/verify-tus-datos-browser.mjs
-node server/verify-budget-links-browser.mjs
-node server/verify-categoria-detalle-browser.mjs
-node server/verify-importar-banco-browser.mjs
-node server/verify-cierre-patrimonio-browser.mjs
-SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs
-node server/verify-sync-browser.mjs
-node server/verify-retained-owner-browser.mjs
-node server/verify-retained-cross-tab-browser.mjs
-node server/verify-update-browser.mjs
-node server/verify-dayclock-browser.mjs
-node server/verify-vidrio-browser.mjs
-node server/verify-relieve-browser.mjs
-node server/verify-interaccion-browser.mjs
-node server/verify-montos-enteros-browser.mjs
-node server/verify-gasto-rapido-browser.mjs
-node server/verify-hoy-widgets-browser.mjs
-node server/verify-disponibilidad-browser.mjs
-node server/verify-errores-browser.mjs
-node server/verify-movimiento-browser.mjs
-node server/verify-detail-mobile-lock-browser.mjs
-node server/verify-anchor-history-browser.mjs
-node server/verify-draft-navigation-browser.mjs
-node server/verify-ajustes-continuity-browser.mjs
-node server/verify-workspace-continuity-browser.mjs
-node server/verify-gasto-rapido-inline-browser.mjs
-node server/verify-quick-error-visibility-browser.mjs
-node server/verify-transfer-detail-browser.mjs
-node server/verify-account-guards-browser.mjs
-node server/verify-detail-rename-guard-browser.mjs
-node server/verify-amount-edit-precision-browser.mjs
-node server/verify-inline-edit-feedback-browser.mjs
-node server/verify-batch-method-browser.mjs
-node server/verify-batch-method-concurrency-browser.mjs
-node server/verify-motion-polish-browser.mjs
-node server/verify-sheet-interruption-browser.mjs
-node server/verify-financial-typography-browser.mjs
-node server/verify-liquidity-chart-detail-browser.mjs
-node server/verify-payment-sheet-validation-browser.mjs
-node server/verify-r6-budget-total-detail-browser.mjs
-node server/verify-retina-strokes-browser.mjs
-node server/verify-patrimonial-table-detail-browser.mjs
-node server/verify-controles-guardan-browser.mjs
-node server/verify-datos-perdidos-browser.mjs
-node server/verify-auto-update-context-browser.mjs
-node server/verify-draft-update-guard-browser.mjs
-node server/verify-mobile-experience-browser.mjs
-node server/verify-anchor-continuity-browser.mjs
-node server/verify-responsive-layout-browser.mjs
-node server/verify-goal-confidence-browser.mjs
+suite node server/verify-perf-patrimonial-browser.mjs
+suite node server/verify-finance-volume-browser.mjs
+suite node server/verify-layout-volume-stress-browser.mjs
+suite node server/verify-mobile-text-focus-browser.mjs
+suite node server/verify-topshell-browser.mjs
+suite node server/verify-overdue-browser.mjs
+suite node server/verify-pago-browser.mjs
+suite node server/verify-partial-debt-payment-browser.mjs
+suite node server/verify-simple-browser.mjs
+suite node server/verify-no-footer-connections-browser.mjs
+suite node server/verify-layout-modes-browser.mjs
+suite node server/verify-immersive-browser.mjs
+suite node server/verify-presentation-scope-browser.mjs
+suite node server/verify-patrimonial-palette-browser.mjs
+suite node server/verify-tus-datos-browser.mjs
+suite node server/verify-budget-links-browser.mjs
+suite node server/verify-categoria-detalle-browser.mjs
+suite node server/verify-importar-banco-browser.mjs
+suite node server/verify-cierre-patrimonio-browser.mjs
+suite env SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs
+suite node server/verify-sync-browser.mjs
+suite node server/verify-retained-owner-browser.mjs
+suite node server/verify-retained-cross-tab-browser.mjs
+suite node server/verify-update-browser.mjs
+suite node server/verify-dayclock-browser.mjs
+suite node server/verify-vidrio-browser.mjs
+suite node server/verify-relieve-browser.mjs
+suite node server/verify-interaccion-browser.mjs
+suite node server/verify-montos-enteros-browser.mjs
+suite node server/verify-gasto-rapido-browser.mjs
+suite node server/verify-hoy-widgets-browser.mjs
+suite node server/verify-disponibilidad-browser.mjs
+suite node server/verify-errores-browser.mjs
+suite node server/verify-movimiento-browser.mjs
+suite node server/verify-widgets-movimiento-browser.mjs
+suite node server/verify-detail-mobile-lock-browser.mjs
+suite node server/verify-anchor-history-browser.mjs
+suite node server/verify-draft-navigation-browser.mjs
+suite node server/verify-ajustes-continuity-browser.mjs
+suite node server/verify-workspace-continuity-browser.mjs
+suite node server/verify-gasto-rapido-inline-browser.mjs
+suite node server/verify-quick-error-visibility-browser.mjs
+suite node server/verify-transfer-detail-browser.mjs
+suite node server/verify-account-guards-browser.mjs
+suite node server/verify-detail-rename-guard-browser.mjs
+suite node server/verify-amount-edit-precision-browser.mjs
+suite node server/verify-inline-edit-feedback-browser.mjs
+suite node server/verify-batch-method-browser.mjs
+suite node server/verify-batch-method-concurrency-browser.mjs
+suite node server/verify-motion-polish-browser.mjs
+suite node server/verify-sheet-interruption-browser.mjs
+suite node server/verify-financial-typography-browser.mjs
+suite node server/verify-liquidity-chart-detail-browser.mjs
+suite node server/verify-payment-sheet-validation-browser.mjs
+suite node server/verify-r6-budget-total-detail-browser.mjs
+suite node server/verify-retina-strokes-browser.mjs
+suite node server/verify-patrimonial-table-detail-browser.mjs
+suite node server/verify-controles-guardan-browser.mjs
+suite node server/verify-datos-perdidos-browser.mjs
+suite node server/verify-auto-update-context-browser.mjs
+suite node server/verify-draft-update-guard-browser.mjs
+suite node server/verify-mobile-experience-browser.mjs
+suite node server/verify-anchor-continuity-browser.mjs
+suite node server/verify-responsive-layout-browser.mjs
+suite node server/verify-goal-confidence-browser.mjs
 
-node server/verify-auto-update-focused-field-browser.mjs
-node server/verify-proximos-obligaciones-browser.mjs
-node server/verify-simulator-draft-browser.mjs
-node server/verify-neutral-signals-browser.mjs
-node server/verify-gota-continuity-browser.mjs
-node server/verify-reconciliation-batch-browser.mjs
-node server/verify-reconciliation-paging-browser.mjs
-node server/verify-obligaciones-incompletas-browser.mjs
-node server/verify-account-widgets-browser.mjs
-node server/verify-creditor-layout-browser.mjs
-node server/verify-account-activity-browser.mjs
+suite node server/verify-auto-update-focused-field-browser.mjs
+suite node server/verify-proximos-obligaciones-browser.mjs
+suite node server/verify-simulator-draft-browser.mjs
+suite node server/verify-neutral-signals-browser.mjs
+suite node server/verify-gota-continuity-browser.mjs
+suite node server/verify-reconciliation-batch-browser.mjs
+suite node server/verify-reconciliation-paging-browser.mjs
+suite node server/verify-obligaciones-incompletas-browser.mjs
+suite node server/verify-account-widgets-browser.mjs
+suite node server/verify-creditor-layout-browser.mjs
+suite node server/verify-account-activity-browser.mjs
 
-node server/verify-bank-directory-browser.mjs
-node server/verify-bank-directory-refinement-browser.mjs
-node server/verify-bank-trace-browser.mjs
-node server/verify-bank-statement-ui-browser.mjs
-node server/verify-movimientos-pagination-browser.mjs
-node server/verify-paycheck-pending-plans-browser.mjs
-node server/verify-daily-navigation-continuity-browser.mjs
-node server/verify-notice-center-navigation-browser.mjs
-node server/verify-notice-center-ui-browser.mjs
-node server/verify-notice-surfaces-browser.mjs
-node server/verify-payday-notice-context-browser.mjs
+suite node server/verify-bank-directory-browser.mjs
+suite node server/verify-bank-directory-refinement-browser.mjs
+suite node server/verify-bank-trace-browser.mjs
+suite node server/verify-bank-statement-ui-browser.mjs
+suite node server/verify-movimientos-pagination-browser.mjs
+suite node server/verify-paycheck-pending-plans-browser.mjs
+suite node server/verify-daily-navigation-continuity-browser.mjs
+suite node server/verify-notice-center-navigation-browser.mjs
+suite node server/verify-notice-center-ui-browser.mjs
+suite node server/verify-notice-surfaces-browser.mjs
+suite node server/verify-payday-notice-context-browser.mjs
+suite node server/verify-notice-menu-browser.mjs
+
+if (( selected_count == 0 )); then
+  echo "Shard sin suites: índice=$shard_index total=$shard_count" >&2
+  exit 1
+fi
+printf '\n✓ Shard %s/%s: %s de %s suites en verde.\n' "$((shard_index + 1))" "$shard_count" "$selected_count" "$suite_index"

@@ -1,12 +1,86 @@
-import {useEffect,useRef} from 'react';
-import './notice-surfaces.css';
-/** Local presentation control only. A compact notice keeps its factual status/link. */
-export default function NoticeControls({notice,visibility}) {
-  const control=useRef(null),requested=useRef(false);
-  useEffect(()=>{if(requested.current){requested.current=false;control.current?.focus({preventScroll:true});}},[visibility.hidden]);
-  if(!notice || notice.policy==='never')return null;
-  if(visibility.hidden)return <div className="pf-notice-controls is-compact"><small>Detalle oculto temporalmente.</small><button ref={control} type="button" aria-label={`Mostrar aviso: ${notice.title}`} onClick={()=>{requested.current=true;if(visibility.restore()===false)requested.current=false;}}>Mostrar aviso</button></div>;
-  return <div className="pf-notice-controls"><select ref={control} aria-label={`Ocultar aviso temporalmente: ${notice.title}`} value="" onChange={event=>{if(event.target.value){requested.current=true;if(visibility.hide(event.target.value)===false)requested.current=false;}}}>
-    <option value="">Ocultar detalle por…</option><option value="session">Esta sesión</option><option value="day">Hasta mañana</option><option value="24h">24 horas</option>
-  </select></div>;
+import {useCallback,useEffect,useId,useLayoutEffect,useRef,useState} from "react";
+import {createPortal} from "react-dom";
+import "./notice-surfaces.css";
+
+const durations=[["session","Esta sesión"],["day","Hasta mañana"],["24h","24 horas"]];
+export const hasNoticeControl=notice=>Boolean(notice&&notice.level!=="critical"&&["hide","compact"].includes(notice.policy));
+
+/** A small, deliberately requested menu; never hides a financial fact or writes a model. */
+export default function NoticeControls({notice,visibility}){
+  const [open,setOpen]=useState(false),[error,setError]=useState(false);
+  const trigger=useRef(null),menu=useRef(null),id=useId();
+  const eligible=hasNoticeControl(notice),name=notice?`Opciones de aviso: ${notice.title}`:"Opciones de aviso";
+  const focusTrigger=useCallback(()=>requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true})),[]);
+  const close=useCallback((focus=false)=>{setOpen(false);setError(false);if(focus)focusTrigger();},[focusTrigger]);
+  const revision=notice?.revision,hidden=Boolean(visibility?.hidden);
+
+  // A revision or external visibility change should not leave a stale menu open.
+  useEffect(()=>{setOpen(false);setError(false);},[revision,hidden,eligible]);
+  useLayoutEffect(()=>{
+    if(!open||!eligible||!trigger.current||!menu.current)return;
+    const anchor=trigger.current,popup=menu.current;
+    const style=getComputedStyle(anchor);
+    const token=(simple,classic,fallback)=>style.getPropertyValue(simple).trim()||style.getPropertyValue(classic).trim()||fallback;
+    popup.style.setProperty("--pf-menu-bg",token("--s-card","--surface","#fff"));
+    popup.style.setProperty("--pf-menu-ink",token("--s-ink","--text-primary","#17231f"));
+    popup.style.setProperty("--pf-menu-muted",token("--s-muted","--text-secondary","#58645e"));
+    popup.style.setProperty("--pf-menu-line",token("--s-line","--border","#d8dfd9"));
+    popup.style.setProperty("--pf-menu-accent",token("--s-green-2","--primary","#285344"));
+    const position=()=>{
+      const rect=anchor.getBoundingClientRect(),viewport=window.visualViewport;
+      const left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0,width=viewport?.width??innerWidth,height=viewport?.height??innerHeight;
+      if(rect.bottom<=top||rect.top>=top+height||rect.right<=left||rect.left>=left+width){close(false);return;}
+      const w=Math.max(0,Math.min(264,width-16)),maxHeight=Math.max(44,height-16);
+      popup.style.width=w+"px";popup.style.maxHeight=maxHeight+"px";
+      const h=popup.offsetHeight;
+      popup.style.left=Math.max(left+8,Math.min(rect.right-w,left+width-w-8))+"px";
+      const below=rect.bottom+5,above=rect.top-h-5;
+      popup.style.top=Math.max(top+8,Math.min(below+h<=top+height-8?below:above,top+height-h-8))+"px";
+      popup.style.visibility="visible";
+    };
+    position();popup.querySelector("[role=menuitem]")?.focus({preventScroll:true});
+    const outside=event=>{if(!anchor.contains(event.target)&&!popup.contains(event.target))close(false);};
+    document.addEventListener("pointerdown",outside,true);
+    document.addEventListener("focusin",outside);
+    window.addEventListener("resize",position);
+    window.addEventListener("scroll",position,true);
+    window.visualViewport?.addEventListener("resize",position);
+    window.visualViewport?.addEventListener("scroll",position);
+    return()=>{
+      document.removeEventListener("pointerdown",outside,true);document.removeEventListener("focusin",outside);
+      window.removeEventListener("resize",position);window.removeEventListener("scroll",position,true);
+      window.visualViewport?.removeEventListener("resize",position);window.visualViewport?.removeEventListener("scroll",position);
+    };
+  },[open,eligible,close]);
+
+  if(!eligible)return null;
+  const choose=mode=>{
+    const ok=mode==="restore"?visibility.restore():visibility.hide(mode);
+    if(ok===false){setError(true);return;}
+    close(true);
+  };
+  const keys=event=>{
+    if(event.key==="Escape"||event.key==="Tab"){event.preventDefault();event.stopPropagation();close(true);return;}
+    if(!["ArrowDown","ArrowUp","Home","End"].includes(event.key))return;
+    event.preventDefault();
+    const items=[...menu.current.querySelectorAll("[role=menuitem]")],at=items.indexOf(document.activeElement);
+    const next=event.key==="Home"?0:event.key==="End"?items.length-1:event.key==="ArrowDown"?(at+1)%items.length:(at-1+items.length)%items.length;
+    items[next]?.focus({preventScroll:true});
+  };
+  return <div className="pf-notice-controls">
+    <button ref={trigger} type="button" className="pf-notice-trigger" data-hidden={hidden?"true":"false"} aria-label={name}
+      aria-haspopup="menu" aria-expanded={open} aria-controls={open?id:undefined}
+      aria-describedby={hidden?`${id}-hidden`:undefined} title={hidden?"Detalle oculto temporalmente · opciones":name}
+      onClick={()=>open?close(true):setOpen(true)}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>
+      {hidden?<span className="pf-notice-dot" aria-hidden="true"/>:null}
+    </button>
+    {hidden?<span id={`${id}-hidden`} className="pf-notice-sr">Detalle oculto temporalmente.</span>:null}
+    {open?createPortal(<div ref={menu} id={id} className="pf-notice-menu" role="menu" aria-label={name} onKeyDown={keys}>
+      <div className="pf-notice-menu-title" role="presentation">{hidden?"Detalle oculto temporalmente":notice.policy==="compact"?"Ocultar detalle por…":"Ocultar aviso por…"}</div>
+      {hidden?<button type="button" role="menuitem" tabIndex={-1} onClick={()=>choose("restore")}>Mostrar aviso</button>:
+        durations.map(([mode,label])=><button key={mode} type="button" role="menuitem" tabIndex={-1} onClick={()=>choose(mode)}>{label}</button>)}
+      {error?<p className="pf-notice-menu-error" role="alert">No se pudo cambiar esta preferencia. El aviso permanece igual.</p>:null}
+    </div>,document.body):null}
+  </div>;
 }
