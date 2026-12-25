@@ -220,13 +220,15 @@ function sumNamed(txns, name, monthId = undefined, week = undefined, opts = {}) 
   return total/100;
 }
 
+const EXPENSE_BUDGET_GROUPS = ["fijo", "variable", "ahorro", "deuda"];
+
 /**
  * Reparte los movimientos del mes entre las líneas del presupuesto. Cada uno
  * cuenta una sola vez: en la línea con su nombre de su mismo grupo (o de otro
  * grupo de gasto si ahí no hay), primero la de su semana y si no la del mes.
  * Lo que ninguna línea cubre sale en budgetUnplanned. Montos en centavos.
  */
-function assignToBudget(lines, monthTxns, expenseGroups) {
+export function assignToBudget(lines, monthTxns, expenseGroups = EXPENSE_BUDGET_GROUPS) {
   const order = ["ingreso", ...expenseGroups];
   const byName = new Map();
   for (const line of [...lines].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || a.sortOrder - b.sortOrder || a.id - b.id)) {
@@ -1191,7 +1193,7 @@ export function compute(model, todayInput) {
 
   const activeId = active?.id;
 
-  const expenseBudgetGroups = ["fijo", "variable", "ahorro", "deuda"];
+  const expenseBudgetGroups = EXPENSE_BUDGET_GROUPS;
   const { spentByLine, budgetUnplanned } = assignToBudget(model.budgetLines, txnsByMonth.get(activeId) || [], expenseBudgetGroups);
   const budgetGroups = ["ingreso", ...expenseBudgetGroups];
   const budget = {};
