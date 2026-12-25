@@ -12,7 +12,7 @@ import { asDate, monthLabel, weekOf } from "../../server/finance.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { useBajarAMovimiento, useFilasPorPartes } from "../porPartes.js";
 import { confirmarMarca, suavizarBaja, useEntradaLateral } from "./movimientoFilas.js";
-import { money } from "./simpleModel.js";
+import { mesLegible, money } from "./simpleModel.js";
 
 /**
  * Mes reconstruido para el modo simple: es donde se arregla y se planifica.
@@ -397,7 +397,7 @@ export default function MesPlan({ state, save, route }) {
   }
 
   async function deleteMonth() {
-    if (!window.confirm(`¿Eliminar ${current.label} y sus movimientos?`)) return;
+    if (!window.confirm(`¿Eliminar ${mesLegible(current.label)} y sus movimientos?`)) return;
     const remaining = all.filter((item) => item.id !== current.id);
     await save(() => api.deleteMonth(current.id));
     window.location.hash = remaining[0] ? `#/plan/mes/${remaining[0].id}` : "#/plan/mes";
@@ -415,15 +415,15 @@ export default function MesPlan({ state, save, route }) {
   return (
     <div className="s-stack s-mes" ref={lateral}>
       <section className="s-mes-bar" aria-label="Elegir mes">
-        <a className={`s-icon-btn${prev ? "" : " is-off"}`} href={prev ? `#/plan/mes/${prev.id}` : undefined} aria-label={prev ? `Mes anterior: ${prev.label}` : "No hay mes anterior"} aria-disabled={!prev}>‹</a>
+        <a className={`s-icon-btn${prev ? "" : " is-off"}`} href={prev ? `#/plan/mes/${prev.id}` : undefined} aria-label={prev ? `Mes anterior: ${mesLegible(prev.label)}` : "No hay mes anterior"} aria-disabled={!prev}>‹</a>
         <div className="s-mes-title">
-          <h2>{current.label}</h2>
+          <h2>{mesLegible(current.label)}</h2>
           <span className={`s-pill ${current.kind === "history" ? "" : "is-good"}`}>{current.kind === "history" ? "Historial" : "Plan"}</span>
         </div>
-        <a className={`s-icon-btn${next ? "" : " is-off"}`} href={next ? `#/plan/mes/${next.id}` : undefined} aria-label={next ? `Mes siguiente: ${next.label}` : "No hay mes siguiente"} aria-disabled={!next}>›</a>
+        <a className={`s-icon-btn${next ? "" : " is-off"}`} href={next ? `#/plan/mes/${next.id}` : undefined} aria-label={next ? `Mes siguiente: ${mesLegible(next.label)}` : "No hay mes siguiente"} aria-disabled={!next}>›</a>
         <select aria-label="Elegir mes" value={current.id} onChange={(event) => { window.location.hash = `#/plan/mes/${event.target.value}`; }}>
-          <optgroup label="Plan">{state.months.plan.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
-          <optgroup label="Historial">{state.months.history.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>
+          <optgroup label="Plan">{state.months.plan.map((item) => <option key={item.id} value={item.id}>{mesLegible(item.label)}</option>)}</optgroup>
+          <optgroup label="Historial">{state.months.history.map((item) => <option key={item.id} value={item.id}>{mesLegible(item.label)}</option>)}</optgroup>
         </select>
         <div className="s-mes-bar-actions">
           {todayWeek ? <a className="s-ghost" href={`#/plan/mes/${current.id}/dia/${state.today}`}>Hoy</a> : null}
@@ -680,7 +680,7 @@ export default function MesPlan({ state, save, route }) {
         <CreateMonth save={save} today={state.today} months={state.months} compact />
         <div className="s-mes-manage">
           <a className="s-link" href={`#/mes/${current.id}`} data-salir-del-marco="">Vista clásica con paneles movibles →</a>
-          <button type="button" className="s-ghost is-danger" onClick={deleteMonth}>Eliminar {current.label}</button>
+          <button type="button" className="s-ghost is-danger" onClick={deleteMonth}>Eliminar {mesLegible(current.label)}</button>
         </div>
       </section>
     </div>
