@@ -177,7 +177,7 @@ Estado: **Arreglado** = unido a `main` · **PR abierto** = arreglo listo, falta 
 | B15 | La tasa de ahorro, la tasa de deuda y la tendencia y proyección del año no tienen ninguna prueba. | `server/finance.js` (anual) | [Seguro] | **Arreglado**: `verify-proyeccion-anual.js`; promedios, tendencia y estimación usan solo meses cerrados |
 | B16 | Pruebas de RLS: nadie prueba un insert o update directo a `panel_state` con el usuario de otro; `verify_state_integrity.sql` y `verify_transaction_fields.sql` no corren en CI. Las reglas en sí están bien. | `supabase/` | [Seguro] | **Arreglado** (24 dic): escritura directa cruzada probada; las 2 pruebas y `verify_ritmo.sql` corren en `backend` |
 | B17 | El acomodo de pantallas, el menú y los widgets de Hoy se guardan solo en cada aparato: el teléfono y la computadora se ven distinto. | `localStorage` | [Seguro] | **Abierto** (puede ser a propósito) |
-| B18 | Faltan documentos base: hay README, CLAUDE.md y AGENTS.md (#208); no hay PRD, ARCHITECTURE, DATABASE, TESTING, SECURITY ni CHANGELOG propios. | Repo | [Seguro] | **Abierto** (este PR agrega AUDITORIA y TECH_DEBT) |
+| B18 | Faltan documentos base: hay README, CLAUDE.md y AGENTS.md (#208); no hay PRD, ARCHITECTURE, DATABASE, TESTING, SECURITY ni CHANGELOG propios. | Repo | [Seguro] | **Arreglado en parte** (25 dic): ARCHITECTURE, DATABASE, TESTING, SECURITY y CHANGELOG; faltan PRD, DESIGN_SYSTEM y ROADMAP |
 
 ## 6. Cómo se hizo
 
