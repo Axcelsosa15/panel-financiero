@@ -1,6 +1,6 @@
 /**
- * Fondo Relieve del modo diario: curvas de nivel en hojas apiladas, con luz,
- * sombra y una capa lejana, que se mueven despacio.
+ * Fondo Relieve del modo diario: curvas de nivel en hojas apiladas, con una luz
+ * que sigue la hora del día, sombra y una capa lejana, que se mueven despacio.
  * Lo dibuja la GPU en un lienzo fijo detrás de todo (ADR-003). Preferencia de
  * este dispositivo; nunca toca el hogar. Mientras hay dibujo, marca
  * <html data-relieve="on"> y relieve.css destapa el lienzo; si no se puede
@@ -28,6 +28,33 @@ export function tamanoLienzo(ancho, alto, densidad) {
   return { ancho: Math.max(1, Math.floor(ancho * escala)), alto: Math.max(1, Math.floor(alto * escala)), escala };
 }
 
+/** La luna: arriba, un poco a la derecha (20°). */
+const LUNA = 0.35;
+const suave = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+
+/**
+ * La luz sigue la hora de este dispositivo: sale por la izquierda, al mediodía
+ * viene de arriba y alta, y cae por la derecha con sombras largas. De noche, luna
+ * fija arriba, un poco a la derecha, y un tono más frío. `x, y`: hacia dónde está la luz en
+ * pantalla (y hacia abajo); `z`: su altura; `largo`: px CSS de sombra.
+ */
+export function luzDeLaHora(fecha = new Date()) {
+  const h = fecha.getHours() + fecha.getMinutes() / 60;
+  const u = Math.min(1, Math.max(0, (h - 6.5) / 13));
+  const alto = Math.sin(Math.PI * u);
+  const giro = (u * 2 - 1) * 1.25; // ±72°
+  const noche = 1 - suave(6, 7, h) + suave(19, 20, h);
+  // Se mezclan ángulos, no vectores: al amanecer la luz gira sin dar saltos.
+  const angulo = (1 - noche) * giro + noche * LUNA;
+  return {
+    x: Math.sin(angulo),
+    y: -Math.cos(angulo),
+    z: (1 - noche) * (0.6 + 0.8 * alto) + noche * 1.0,
+    largo: (1 - noche) * (20 - 10 * alto) + noche * 14,
+    noche,
+  };
+}
+
 const VERTICES = `#version 300 es
 in vec2 a;
 void main() { gl_Position = vec4(a, 0.0, 1.0); }`;
@@ -35,7 +62,9 @@ void main() { gl_Position = vec4(a, 0.0, 1.0); }`;
 const TRAZO = `#version 300 es
 precision highp float;
 uniform vec2 lienzo;
-uniform float escala, t;
+uniform float escala, t, largo, noche;
+/* xy: hacia dónde está la luz en pantalla (y hacia abajo); z: su altura. */
+uniform vec3 luz;
 out vec4 color;
 
 float azar(vec2 p) {
@@ -72,11 +101,11 @@ float curva(float nivel, float grosor) {
   return 1.0 - smoothstep(0.0, grosor + 0.001, abs(fract(nivel - 0.5) - 0.5));
 }
 
-/* La luz viene de arriba a la izquierda de la pantalla (y hacia abajo). */
-const vec2 LUZ = vec2(-0.6, -0.8);
 const vec3 TINTA = vec3(0.13, 0.31, 0.24);
 /* Curvas maestras: cada una es el borde de una hoja de papel. */
 const float NIVELES = 6.8;
+/* Luma mínima: con la veladura, el gris pequeño nunca baja de 4.5:1 (lo mide verify-relieve-browser.mjs). */
+const float PISO = 0.58;
 
 void main() {
   vec2 p = vec2(gl_FragCoord.x, lienzo.y - gl_FragCoord.y) / escala / 390.0;
@@ -97,25 +126,29 @@ void main() {
 
   // Luz rasante sobre las laderas.
   vec3 normal = normalize(vec3(-g * 60.0, 1.0));
-  vec3 rayo = normalize(vec3(LUZ, 1.1));
+  vec3 rayo = normalize(luz);
   c *= 1.0 + clamp(dot(normal, rayo) - rayo.z, -0.5, 0.5) * 0.2;
 
-  // Hojas apiladas: cada nivel un poco más claro, sombra suave de 12 px de la
-  // hoja de arriba y un filo de luz de 1.6 px donde la hoja mira a la luz.
+  // Hojas apiladas: cada nivel un poco más claro, sombra suave de la hoja de
+  // arriba (más larga con la luz baja) y un filo de luz de 1.6 px donde la
+  // hoja mira a la luz.
   float nivel = z * NIVELES;
   float fz = fract(nivel);
-  float sube = dot(g, LUZ) * NIVELES;
-  float s = sube * 12.0;
+  float sube = dot(g, luz.xy) * NIVELES;
+  float s = sube * largo;
   float b = -sube * 1.6;
   float sombra = s > 1e-4 ? clamp((s - (1.0 - fz)) / s, 0.0, 1.0) : 0.0;
   float filo = b > 1e-4 ? clamp((b - fz) / b, 0.0, 1.0) : 0.0;
   c *= 1.0 + 0.012 * (floor(nivel) - 3.0);
-  c *= 1.0 - 0.16 * sombra * sombra * cerca;
+  c *= 1.0 - (0.30 - 0.07 * luz.z) * sombra * sombra * cerca;
   c = mix(c, vec3(1.0, 0.997, 0.985), filo * 0.75 * cerca);
 
   float tinta = curva(z * 34.0, pendiente * 37.4) * 0.15 * cerca + curva(nivel, pendiente * 11.6) * 0.20 * (1.0 - 0.3 * bruma);
   c = mix(c, TINTA, tinta);
   c = mix(c, vec3(0.975, 0.978, 0.965), bruma * 0.08);
+  // De noche, luz de luna: un poco más fría, igual de clara.
+  c = mix(c, c * vec3(0.97, 0.99, 1.035), noche);
+  c *= max(1.0, PISO / dot(c, vec3(0.299, 0.587, 0.114)));
   // Medio paso de color al azar: sin franjas en los degradados.
   c += (azar(gl_FragCoord.xy) - 0.5) / 255.0;
   color = vec4(c, 1.0);
@@ -148,7 +181,7 @@ function preparar(gl) {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  return Object.fromEntries(["lienzo", "escala", "t"].map((n) => [n, gl.getUniformLocation(programa, n)]));
+  return Object.fromEntries(["lienzo", "escala", "t", "luz", "largo", "noche"].map((n) => [n, gl.getUniformLocation(programa, n)]));
 }
 
 /**
@@ -164,6 +197,8 @@ export function iniciarRelieve(canvas, avisar = () => {}) {
   // Con más contraste el lienzo ni se ve (relieve.css): tampoco se anima.
   const quieto = window.matchMedia("(prefers-reduced-motion: reduce), (prefers-contrast: more), (forced-colors: active)");
   let t = 40;
+  let luz = luzDeLaHora();
+  let reloj = 0;
   let ultimo = null;
   let espera = 0;
   let cuadro = 0;
@@ -179,10 +214,14 @@ export function iniciarRelieve(canvas, avisar = () => {}) {
     gl.uniform2f(datos.lienzo, ancho, alto);
     gl.uniform1f(datos.escala, escala);
     gl.uniform1f(datos.t, t);
+    gl.uniform3f(datos.luz, luz.x, luz.y, luz.z);
+    gl.uniform1f(datos.largo, luz.largo);
+    gl.uniform1f(datos.noche, luz.noche);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   function parar() {
     clearTimeout(espera);
+    clearInterval(reloj);
     cancelAnimationFrame(cuadro);
     ultimo = null;
   }
@@ -193,9 +232,18 @@ export function iniciarRelieve(canvas, avisar = () => {}) {
     pintar();
     espera = setTimeout(() => { cuadro = requestAnimationFrame(paso); }, 1000 / CUADROS_POR_SEGUNDO - 8);
   }
+  /** La luz cambia con la hora: se lee una vez por minuto, y las tarjetas proyectan su sombra al mismo lado. */
+  function mirarReloj() {
+    luz = luzDeLaHora();
+    const paso = luz.largo / 12;
+    raiz.style.setProperty("--relieve-sx", `${(-luz.x * 8 * paso).toFixed(1)}px`);
+    raiz.style.setProperty("--relieve-sy", `${(-luz.y * 8 * paso).toFixed(1)}px`);
+  }
   function seguir() {
     parar();
     if (!datos || document.hidden) return;
+    mirarReloj();
+    reloj = setInterval(() => { mirarReloj(); if (quieto.matches) pintar(); }, 60_000);
     if (quieto.matches) pintar();
     else cuadro = requestAnimationFrame(paso);
   }
@@ -230,6 +278,8 @@ export function iniciarRelieve(canvas, avisar = () => {}) {
     window.removeEventListener("resize", pintar);
     quieto.removeEventListener("change", seguir);
     delete raiz.dataset.relieve;
+    raiz.style.removeProperty("--relieve-sx");
+    raiz.style.removeProperty("--relieve-sy");
     datos = null;
     gl.getExtension("WEBGL_lose_context")?.loseContext();
   };

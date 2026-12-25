@@ -41,6 +41,12 @@ texturas ni dependencias:
 - Bruma arriba: lo de arriba se lee más lejos.
 - Medio paso de color al azar, sin franjas en los degradados.
 - Las tarjetas llevan una sombra con la misma luz, para que floten encima.
+- La luz sigue la hora del dispositivo (`luzDeLaHora`): sale por la izquierda,
+  al mediodía viene de arriba con sombras cortas, cae por la derecha con
+  sombras largas; de noche, luna fija y un tono más frío. Se lee una vez por
+  minuto; mezcla ángulos para no dar saltos al amanecer.
+- Piso de luma en el sombreador (`PISO`): por fuerte que sea la sombra, ningún
+  píxel baja de ahí, así que el gris pequeño con veladura conserva más de 4.5:1.
 El costo por cuadro queda igual (la capa lejana usa 3 octavas en vez de 4) y
 baja a 20 cuadros por segundo. La veladura sigue midiéndose contra el píxel más
 oscuro en `verify-relieve-browser.mjs`.
