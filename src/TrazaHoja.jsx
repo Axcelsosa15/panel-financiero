@@ -191,7 +191,7 @@ function Pasos({ pasos, val, conSigno, alIr }) {
   return (
     <ol className="disp-traza-filas disp-traza-pasos">
       {pasos.map((paso) => (
-        <li key={paso.label}>
+        <li key={paso.label} className={paso.ilegible ? "is-falla" : undefined}>
           {paso.hijos?.length ? (
             <details>
               <summary><Renglon row={{ ...paso, origenLabel: paso.nota || "Anotado hoy en Movimientos", hijos: paso.hijos }} conSigno={conSigno} abre /></summary>

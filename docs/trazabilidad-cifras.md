@@ -38,6 +38,11 @@ Queda para después: la misma cifra de presupuesto en Hoy.
    gastaste hoy vuelve, entre los días hasta el cobro, menos lo gastado hoy), con
    el centavo de redondeo dicho cuando sobra.
 7. Si los importes están ocultos con el ojo, la hoja también los oculta.
+8. Si una cifra no cuadra con sus partes, la tarjeta lo dice sin abrirla: la
+   pista cambia de «De dónde sale ›» a «No cuadra · revisar ›», en el color de
+   aviso. Un gasto de hoy cuyo importe no se puede leer ya no deja Hoy sin
+   cifra: no cuenta (igual que en el saldo), Hoy pide revisar y la hoja lo pone
+   aparte, «Un gasto de hoy no cuenta», con su flecha al movimiento.
 
 ## Reglas
 
