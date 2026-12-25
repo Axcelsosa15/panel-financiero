@@ -80,6 +80,7 @@ try {
     assert.ok(await tarjetas.nth(2).getByRole("button", { name: "Probar en el plan" }).isDisabled());
     await tarjetas.nth(2).getByLabel("Extra al mes del escenario 3").fill("400");
 
+    assert.equal(await writes(), baseline, `${nombre}: editar escenarios no escribe tus datos`);
     // Se guardan en el aparato: al recargar siguen ahí.
     await p.reload();
     await esc.waitFor();
@@ -87,6 +88,8 @@ try {
     assert.equal(await tarjetas.nth(1).getByLabel("Extra al mes del escenario 2").inputValue(), "3000");
 
     // Probar en el plan solo llena el escenario de arriba; el plan real no cambia.
+    // El contador de escrituras empieza otra vez al recargar.
+    const trasRecargar = await writes();
     await tarjetas.nth(0).getByLabel("Estrategia del escenario 1").selectOption("Bola de nieve");
     await tarjetas.nth(0).getByRole("button", { name: "Probar en el plan" }).click();
     assert.equal(await sim.getByLabel("Pago extra mensual").inputValue(), "25");
@@ -95,7 +98,7 @@ try {
     const s = await saved();
     assert.equal(s.extraPayment, 25);
     assert.equal(s.strategy, "Avalancha");
-    assert.equal(await writes(), baseline, `${nombre}: los escenarios no escriben tus datos`);
+    assert.equal(await writes(), trasRecargar, `${nombre}: los escenarios no escriben tus datos`);
 
     // Quitar uno.
     await tarjetas.nth(2).getByRole("button", { name: "Quitar" }).click();
