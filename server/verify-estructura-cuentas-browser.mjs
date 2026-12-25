@@ -44,18 +44,19 @@ try {
     await tree.getByRole("heading", { name: "Estructura de cuentas" }).waitFor();
 
     const disponible = tree.locator('[data-group="disponible"]'), tarjetas = tree.locator('[data-group="tarjetas"]');
-    const text = await disponible.innerText();
-    assert.match(text, /Dinero disponible/);
-    assert.match(text, /Banco A[\s\S]*Cheques QA[\s\S]*Débito diario/, "banco > cuenta > tarjeta en orden");
-    assert.match(text, /Sin banco[\s\S]*Efectivo QA/);
-    assert.match(text, /\$110\.03/, "total del grupo en centavos");
+    // Cuenta dentro de un banco: el título del banco se ve en mayúsculas, por eso se compara sin distinguirlas.
+    const inBank = (group, bank, name) => group.locator(".ec-bank").filter({ has: p.locator("h3", { hasText: new RegExp(`^${bank}$`, "i") }) }).locator(".ec-account-name", { hasText: name });
+    assert.match(await disponible.locator("summary").innerText(), /Dinero disponible[\s\S]*\$110\.03/, "total del grupo en centavos");
+    assert.equal(await inBank(disponible, "Banco A", "Cheques QA").count(), 1, "banco > cuenta");
+    assert.equal(await disponible.locator(".ec-account", { has: p.locator(".ec-account-name", { hasText: "Cheques QA" }) }).locator(".ec-cards li", { hasText: "Débito diario" }).count(), 1, "cuenta > tarjeta");
+    assert.equal(await inBank(disponible, "Sin banco", "Efectivo QA").count(), 1);
     assert.match(await tarjetas.innerText(), /dos veces/, "avisa que la tarjeta puede estar como cuenta y como deuda");
     assert.match(await tarjetas.innerText(), /Tarjeta QA deuda[\s\S]*Pasivos/);
     for (const id of ["deudas", "ahorro", "fondeo"]) assert.equal(await tree.locator(`[data-group="${id}"]`).count(), 1);
     const sizes = await p.evaluate(() => ({ w: innerWidth, doc: document.documentElement.scrollWidth }));
     assert.ok(sizes.doc <= sizes.w + 2, "sin desborde lateral " + JSON.stringify(sizes));
-    const selects = await tree.locator("select").evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().height));
-    assert.ok(selects.length && selects.every(h => h >= 43), "selectores fáciles de tocar " + JSON.stringify(selects));
+    const targets = await tree.locator("select, a, button, summary").evaluateAll(nodes => nodes.filter(n => n.getClientRects().length).map(n => [n.textContent.trim().slice(0, 30), Math.round(n.getBoundingClientRect().height)]));
+    assert.ok(targets.length && targets.every(([, h]) => h >= 43), "todo lo que se toca mide al menos 44px " + JSON.stringify(targets));
 
     // Mover de banco: solo cambia el mapa bancario; cuentas y saldos quedan igual.
     const accountsBefore = await p.evaluate(k => JSON.stringify(JSON.parse(localStorage.getItem(k)).accounts), key);
@@ -63,7 +64,8 @@ try {
     await tree.getByRole("status").filter({ hasText: "Efectivo QA quedó en Banco B." }).waitFor();
     await waitForPageState(p, ({ key }) => JSON.parse(localStorage.getItem(key)).settings.bankDirectory.assignments.some(a => a.accountId === 2 && a.institutionId === "inst-b"), { key }, 8000);
     assert.equal(await p.evaluate(k => JSON.stringify(JSON.parse(localStorage.getItem(k)).accounts), key), accountsBefore, "mover de banco no toca las cuentas");
-    assert.match(await disponible.innerText(), /Banco B[\s\S]*Efectivo QA/);
+    assert.equal(await inBank(disponible, "Banco B", "Efectivo QA").count(), 1);
+    assert.equal(await inBank(disponible, "Sin banco", "Efectivo QA").count(), 0);
     await mkdir("qa-screenshots", { recursive: true });
     await tree.screenshot({ path: `qa-screenshots/estructura-cuentas-${c.width}.png` });
 
@@ -84,7 +86,7 @@ try {
         const a = m.accounts.find(row => row.name === "Ahorro QA");
         return Boolean(a && m.settings.bankDirectory.assignments.some(row => row.accountId === a.id && row.institutionId === "inst-b"));
       }, { key }, 8000);
-      assert.match(await disponible.innerText(), /Banco B[\s\S]*Ahorro QA/);
+      assert.equal(await inBank(disponible, "Banco B", "Ahorro QA").count(), 1);
       assert.equal(await p.locator(".cta-warn[role=alert]").count(), 0, "sin aviso de banco fallido");
     }
     assert.deepEqual(errors, []);
