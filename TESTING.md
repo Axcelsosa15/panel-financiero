@@ -1,19 +1,20 @@
 # Pruebas del panel financiero
 
-- **Actualizado:** 25 dic 2026, sobre `main` `3fa3daa`.
-- **Regla de merge:** no se une un PR hasta que `verify` esté en verde sobre su cabeza actual, y `backend` cuando corre (detalle y porqué en `CLAUDE.md`).
+- **Actualizado:** 25 dic 2026, sobre `main` `0d2337d`.
+- **Regla de merge:** no se une un PR hasta que `verify` esté en verde sobre su cabeza actual, y `backend` cuando corre (detalle, porqué y cómo unir por tandas en `CLAUDE.md`).
+- **Cómo está armado `verify`:** desde #304 es un check que junta dos trabajos: `logic` (lógica y almacén del navegador) y `browser (shard 0–3)` (las pruebas de navegador repartidas en 4). Sale en verde solo si los dos salen en verde.
 - **Nunca** se salta, desactiva o aísla una prueba para poner el verde. Subir un techo de rendimiento cuenta igual.
 
 ## 1. Qué corre y dónde
 
 | Capa | Comando | Qué cubre | Dónde corre |
 |---|---|---|---|
-| Lógica y reglas | `npm test` | 152 suites de `server/verify-*.js`: cálculos, validación, guardado, unión, importar, rutas, CSS clave | `verify`, en cada PR y cada push a `main` |
-| Almacén del navegador | `npm run test:client` | `verify-client.js` y la importación en el navegador | `verify` |
-| Build | `npm run build:pages` | Que la app compila para Pages | `verify` |
-| Navegador | `bash .github/scripts/browser-verify.sh` | Unas 90 suites con Playwright en escritorio y móvil (390 px) contra la build de Pages | `verify` |
-| Teléfono | `MOBILE_STRICT=1 node server/verify-mobile-audit-browser.mjs` | Toques, contraste y desborde en tamaño iPhone | `verify` |
-| Rendimiento | `npm run test:perf` | Abrir Hoy, guardar en un mes de 360 movimientos, layout al recorrer. Techos fijos en el encabezado de `server/verify-perf-browser.mjs` | `verify` |
+| Lógica y reglas | `npm test` | 154 suites de `server/verify-*.js`: cálculos, validación, guardado, unión, importar, rutas, CSS clave | `logic` (dentro de `verify`), en cada PR y cada push a `main` |
+| Almacén del navegador | `npm run test:client` | `verify-client.js` y la importación en el navegador | `logic` |
+| Build | `npm run build:pages` | Que la app compila para Pages | Cada shard de `browser`, antes de sus pruebas |
+| Navegador | `bash .github/scripts/browser-verify.sh` | Unas 90 suites con Playwright en escritorio y móvil (390 px) contra la build de Pages | `browser (shard 0–3)`: cada línea de `browser-verify.sh` cae en un shard |
+| Teléfono | `MOBILE_STRICT=1 node server/verify-mobile-audit-browser.mjs` | Toques, contraste y desborde en tamaño iPhone | `browser (shard 0)` |
+| Rendimiento | `npm run test:perf` | Abrir Hoy, guardar en un mes de 360 movimientos, layout al recorrer. Techos fijos en el encabezado de `server/verify-perf-browser.mjs` | Un shard de `browser` |
 | Base de datos | `.github/workflows/backend-check.yml` | Aplica las 13 migraciones a un PostgreSQL 17 desechable y corre `supabase/verify_*.sql`: RLS con dos usuarios inventados, concurrencia, retención, validación | `backend`, en cada PR |
 | Migraciones | `node server/migration-guard.js` | Que un PR con migración tenga la etiqueta `migracion-aprobada` y no edite una ya aplicada | `migration-guard` |
 
@@ -41,7 +42,7 @@ node server/verify-<area>-browser.mjs
 ## 3. Agregar una prueba
 
 1. **Lógica:** crea `server/verify-<area>.js` con `node:assert/strict`, que imprima `ok …` por bloque y termine en `PASS <area>`. Agrégala con **una línea** a `SUITES` en `server/run-verify.js`.
-2. **Navegador:** crea `server/verify-<area>-browser.mjs` (importa `./browserFailureAnnotation.mjs` primero) y agrégala con una línea a `.github/scripts/browser-verify.sh`.
+2. **Navegador:** crea `server/verify-<area>-browser.mjs` (importa `./browserFailureAnnotation.mjs` primero) y agrégala con una línea `suite node server/verify-<area>-browser.mjs` a `.github/scripts/browser-verify.sh`; el reparto entre shards es automático.
 3. **Base de datos:** crea `supabase/verify_<area>.sql` y agrégalo a `backend-check.yml`.
 4. Un arreglo trae una prueba que falla antes y pasa después.
 
