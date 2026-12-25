@@ -1,0 +1,472 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "../api";
+import { aprInput, cuenta, pct, statusText } from "../format";
+import { Edit, formatPayoff } from "../ui";
+import PagarButton from "../PagoDeuda";
+import { PlanButton } from "../PaymentPlan";
+import { doubleCountConfirmMessage } from "../../server/validation.js";
+import { orderDebts } from "../../server/finance.js";
+import { isDuplicateDebt, debtProgress, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
+import { anchorRecordId } from "../hashRoute.js";
+import DeudasEncabezado from "./DeudasEncabezado";
+import { estrategiaElegida } from "./deudasEncabezado.js";
+import { hrefOf } from "./routes.js";
+import { money, shortDate } from "./simpleModel.js";
+import "./deudas.css";
+
+/**
+ * Deudas › Pasivos, nativo del diseño nuevo (25 dic). Antes envolvía la página
+ * vieja de Pasivos (tabla de 11 columnas dentro de tres marcos). Aquí van los
+ * mismos datos y las mismas acciones, en este orden:
+ *
+ *  1. El héroe de siempre (total, mínimo, fecha libre y tu estrategia).
+ *  2. Qué pagar primero: el orden de tu estrategia, el MISMO `orderDebts` que
+ *     usa el Simulador (solo deudas con saldo mayor que 0).
+ *  3. Cómo vas: lo pagado este mes, el interés, el atraso y el avance.
+ *  4. Acreedores: una fila por deuda; al tocarla se abren todos sus datos
+ *     editables, Pagar, Dividir, cobranza y Quitar.
+ *  5. Pagos sueltos.
+ *
+ * Solo pinta y llama a la misma API que la página vieja: no calcula nada nuevo.
+ * La página vieja sigue entera en «Vista clásica con paneles movibles».
+ */
+
+const FILTROS = [
+  ["all", "Todos los estados"],
+  ["overdue", "Atrasados"],
+  ["pending", "Pendientes"],
+  ["partial", "Pago parcial"],
+  ["paid", "Pagados"],
+  ["liquidated", "Liquidados"],
+  ["collection", "En cobranza"],
+  ["incomplete", "Incompletos"],
+];
+const ORDENES = [["original", "Orden original"], ["name", "Nombre A–Z"], ["balance", "Mayor saldo"], ["apr", "Mayor APR"]];
+
+const enCobranza = (debt) => debt.inCollection === "Sí" || debt.inCollection === "Si";
+
+/** Estado de la fila: texto y tono de la píldora. */
+function estado(debt) {
+  if (debt.overdue) return { text: "Atrasado", tone: "is-bad" };
+  if (enCobranza(debt)) return { text: "En cobranza", tone: "is-bad" };
+  if (debt.incomplete) return { text: "Incompleto", tone: "is-warn" };
+  const s = debt.paymentStatus || "";
+  if (s === "Pagado ✓" || s === "Liquidada") return { text: statusText(s), tone: "is-good" };
+  if (s === "Pago parcial") return { text: s, tone: "is-warn" };
+  return { text: statusText(s), tone: "" };
+}
+
+function pasaFiltro(debt, filtro) {
+  if (filtro === "overdue") return debt.overdue;
+  if (filtro === "incomplete") return debt.incomplete;
+  if (filtro === "collection") return enCobranza(debt);
+  if (filtro === "paid") return debt.paymentStatus === "Pagado ✓";
+  if (filtro === "pending") return !debt.overdue && debt.paymentStatus === "Pendiente";
+  if (filtro === "partial") return debt.paymentStatus === "Pago parcial";
+  if (filtro === "liquidated") return debt.paymentStatus === "Liquidada";
+  return true;
+}
+
+/** Por qué va en ese turno, con el dato que decide en cada estrategia. */
+function razon(debt, estrategia) {
+  const apr = debt.apr == null || debt.apr === "" ? null : Number(debt.apr);
+  if (estrategia === "Bola de nieve") return `Saldo ${money(debt.currentBalance)}${apr != null ? ` · APR ${pct(apr, 1)}` : ""}`;
+  return apr == null ? `Sin APR anotado · saldo ${money(debt.currentBalance)}` : `APR ${pct(apr, 1)} · saldo ${money(debt.currentBalance)}`;
+}
+
+function Campo({ label, children, wide = false }) {
+  return (
+    <label className={`s-field${wide ? " s-pas-wide" : ""}`}>
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+/** Todo lo de un acreedor, editable, debajo de su fila. */
+function Detalle({ debt, state, save }) {
+  const [cobranza, setCobranza] = useState(false);
+  const patch = (body) => save(() => api.patchDebt(debt.id, body));
+  const offerNote = deadlineNote(debt.settlementDeadline, state.today);
+  const plazo = formatPayoff(debt.monthsToPayoff);
+  return (
+    <div className="s-pas-detalle" role="group" aria-label={`Detalle de ${debt.name}`}>
+      <dl className="s-pas-datos">
+        <div><dt>Próximo vencimiento</dt><dd>{debt.nextDue ? shortDate(debt.nextDue) : "—"}</dd></div>
+        <div><dt>Pagado este mes</dt><dd>{money(debt.paymentThisMonth)}</dd></div>
+        <div><dt>Pagado en total</dt><dd>{money(debt.totalPaid)}{debt.percentPaid != null ? ` · ${pct(debt.percentPaid, 1)}` : ""}</dd></div>
+        <div><dt>Interés al mes</dt><dd>{debt.monthlyInterest == null ? "—" : money(debt.monthlyInterest, { cents: true })}</dd></div>
+        <div><dt>Saldo tras el pago del mes</dt><dd>{debt.balanceAfter == null ? "—" : money(debt.balanceAfter)}</dd></div>
+        <div><dt>Plazo con el pago del mes</dt><dd>{plazo}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
+        <div><dt>Interés proyectado</dt><dd>{debt.projectedInterest == null ? "—" : money(debt.projectedInterest)}</dd></div>
+        <div><dt>Turno avalancha · bola de nieve</dt><dd>{debt.avalancheRank ?? "—"} · {debt.snowballRank ?? "—"}</dd></div>
+      </dl>
+
+      {debt.overdue ? (
+        <p className="s-problem" role="status">
+          Venció el {shortDate(debt.cycleDue)} · {debt.daysOverdue ?? "—"} días de atraso
+          {debt.monthsOverdue > 1 ? ` · ${debt.monthsOverdue} meses sin pagar` : ""}
+          {" "}· abonado en el ciclo {money(debt.paidInCycle)}
+          {debt.overdueOverride != null ? " · atraso ajustado a mano" : ""}
+        </p>
+      ) : null}
+      {offerNote ? <p className="s-problem" role="status">{offerNote} Oferta: {money(debt.settlementOffer)}.</p> : null}
+
+      <div className="s-actions-inline">
+        <PagarButton debt={debt} state={state} save={save} />
+        <PlanButton item={debt} source="deuda" today={state.today} save={save}>{debt.plan ? "Editar cuotas" : "Dividir"}</PlanButton>
+      </div>
+
+      <div className="s-pas-campos">
+        <Campo label="Nombre" wide><Edit label={`Nombre de ${debt.name}`} value={debt.name} onSave={(value) => patch({ name: value })} /></Campo>
+        <Campo label="Saldo"><Edit kind="number" label={`Balance de ${debt.name}`} value={debt.currentBalance} onSave={(value) => patch({ currentBalance: value })} /></Campo>
+        <Campo label="APR %"><Edit label={`APR de ${debt.name}`} value={aprInput(debt.apr)} onSave={(value) => patch({ apr: value == null || value === "" ? null : Number(String(value).replace(",", ".")) / 100 })} /></Campo>
+        <Campo label="Mínimo"><Edit kind="number" label={`Mínimo de ${debt.name}`} value={debt.minPayment} onSave={(value) => patch({ minPayment: value })} /></Campo>
+        <Campo label="Día de pago"><Edit kind="number" label={`Día de ${debt.name}`} value={debt.dueDay} onSave={(value) => patch({ dueDay: value })} /></Campo>
+        <Campo label={debt.overdueMonths == null && debt.monthsOverdue ? "Meses atrasados (calculado)" : "Meses atrasados"}>
+          <Edit kind="number" label={`Meses atrasados de ${debt.name}`} placeholder={debt.currentBalance != null && debt.currentBalance <= 0 ? "—" : String(debt.overdueMonths == null && debt.monthsOverdue ? debt.monthsOverdue : 0)} value={debt.overdueMonths} onSave={(value) => patch({ overdueMonths: value })} />
+        </Campo>
+        {debt.overdue ? (
+          <Campo label="Dinero atrasado">
+            <Edit kind="number" label={`Dinero atrasado de ${debt.name}`} placeholder={debt.overdueAmount == null && debt.overdueOverride == null ? "Sin mín." : ""} value={debt.overdueAmount} onSave={(value) => patch({ overdueOverride: value })} />
+          </Campo>
+        ) : null}
+      </div>
+
+      <button type="button" className="s-details-toggle" aria-expanded={cobranza} onClick={() => setCobranza(!cobranza)}>
+        <span>Datos y cobranza</span><span aria-hidden="true">{cobranza ? "−" : "+"}</span>
+      </button>
+      {cobranza ? (
+        <div className="s-pas-campos">
+          <Campo label="Tipo"><Edit label={`Tipo de ${debt.name}`} placeholder="Tipo" value={debt.debtType} onSave={(value) => patch({ debtType: value })} /></Campo>
+          <Campo label="Saldo original"><Edit kind="number" label={`Balance original de ${debt.name}`} placeholder="Saldo original" value={debt.originalBalance} onSave={(value) => patch({ originalBalance: value })} /></Campo>
+          <Campo label="Estado anotado"><Edit label={`Estado de ${debt.name}`} placeholder="Estado" value={debt.status} onSave={(value) => patch({ status: value })} /></Campo>
+          <Campo label="En cobranza">
+            <select aria-label={`Colección de ${debt.name}`} value={debt.inCollection || ""} onChange={({ target: { value } }) => patch({ inCollection: value })}>
+              <option value="">¿En cobranza?</option>
+              <option value="No">No</option>
+              <option value="Sí">Sí</option>
+            </select>
+          </Campo>
+          <Campo label="Agencia"><Edit label={`Agencia de ${debt.name}`} placeholder="Agencia" value={debt.collector} onSave={(value) => patch({ collector: value })} /></Campo>
+          <Campo label="Oferta ($)"><Edit label={`Oferta de ${debt.name}`} kind="number" placeholder="Oferta $" value={debt.settlementOffer} onSave={(value) => patch({ settlementOffer: value })} /></Campo>
+          <Campo label="Fecha límite"><input type="date" aria-label={`Fecha límite de oferta de ${debt.name}`} value={debt.settlementDeadline || ""} onChange={({ target: { value } }) => patch({ settlementDeadline: value })} /></Campo>
+          <Campo label="Decisión"><Edit label={`Decisión de ${debt.name}`} placeholder="Decisión" value={debt.decision} onSave={(value) => patch({ decision: value })} /></Campo>
+          <Campo label="Notas" wide><Edit label={`Notas de ${debt.name}`} placeholder="Añadir nota" value={debt.notes} onSave={(value) => patch({ notes: value })} /></Campo>
+        </div>
+      ) : null}
+
+      <button type="button" className="s-link-btn s-pas-quitar" onClick={() => {
+        if (window.confirm(`¿Eliminar ${debt.name}? Los movimientos se quedan.`)) save(() => api.deleteDebt(debt.id));
+      }}>Quitar acreedor</button>
+    </div>
+  );
+}
+
+/** Los pagos que no están en Mes, con los mismos avisos de doble conteo. */
+function PagosSueltos({ state, save }) {
+  const debts = state.debts;
+  const pagos = state.manualPayments || [];
+  const total = paymentsTotal(pagos);
+  const namePaidInMes = (name) => {
+    const target = String(name || "").trim();
+    if (!target) return false;
+    const debt = (debts.rows || []).find((row) => row.name === target);
+    if (debt && Number(debt.paidViaMes) > 0) return true;
+    return (state.ledger || []).some((month) => (month.weeks || []).some((week) => (week.items || []).some((txn) =>
+      txn.section !== "transferencia" && (txn.name || "") === target && Number(txn.amount))));
+  };
+  const riesgos = [
+    [debts.doubleCountRisks, "aparece en Mes y como pago suelto. Quita uno de los dos.", "Posible doble conteo:", "/plan/mes", "Revisar Mes"],
+    [debts.cardPurchasePayoffRisks, "Revisa que no cuentes el gasto dos veces.", "Compra con tarjeta y pago total de la misma tarjeta:", "/plan/mes", "Revisar Mes"],
+    [debts.transferPayoffRisks, "Puede ser el mismo pago anotado dos veces.", "Transferencia a la tarjeta y además pago de deuda:", "/patrimonio/cuentas", "Revisar Cuentas"],
+  ].filter(([rows]) => (rows || []).length);
+  return (
+    <section className="s-card" aria-labelledby="s-pas-sueltos">
+      <header className="s-card-head">
+        <h2 id="s-pas-sueltos">Pagos sueltos</h2>
+        <button type="button" className="s-ghost" onClick={() => save(() => api.createPayment({}))}>Agregar pago suelto</button>
+      </header>
+      <p className="s-muted">Registra aquí solo pagos que no figuren en Mes.{pagos.length ? ` ${cuenta(pagos.length, "pago", "pagos")} · ${money(total)} en total.` : ""}</p>
+      {riesgos.map(([rows, tail, head, href, label]) => (
+        <p key={head} className="s-problem" role="status">
+          {head} {rows.map((row) => row.name).join(", ")}. {tail} <a className="s-link" href={hrefOf(href)}>{label} →</a>
+        </p>
+      ))}
+      {pagos.length ? (
+        <ul className="s-list s-pas-pagos">
+          {pagos.map((payment) => (
+            <li key={payment.id}>
+              <div className="s-pas-campos">
+                <Campo label="Deuda" wide>
+                  <Edit label="Deuda del pago suelto" list="s-pas-deudas" value={payment.debtName} onSave={async (value) => {
+                    const next = String(value || "").trim();
+                    if (next && namePaidInMes(next) && !window.confirm(doubleCountConfirmMessage(next))) throw new Error("cancelado");
+                    await save(() => api.patchPayment(payment.id, { debtName: value }));
+                  }} />
+                </Campo>
+                <Campo label="Fecha"><input type="date" aria-label="Fecha del pago suelto" value={payment.date || ""} onChange={({ target: { value } }) => save(() => api.patchPayment(payment.id, { date: value }))} /></Campo>
+                <Campo label="Monto"><Edit kind="number" label="Monto del pago suelto" value={payment.amount} onSave={(value) => save(() => api.patchPayment(payment.id, { amount: value }))} /></Campo>
+                <Campo label="Notas" wide><Edit label="Notas del pago suelto" value={payment.notes} onSave={(value) => save(() => api.patchPayment(payment.id, { notes: value }))} /></Campo>
+              </div>
+              <button type="button" className="s-link-btn s-pas-quitar" aria-label={`Quitar pago suelto de ${payment.debtName || "deuda sin nombre"}`} onClick={() => {
+                if (window.confirm(`¿Quitar el pago suelto de ${payment.debtName || "deuda sin nombre"}${payment.amount != null ? ` por ${money(payment.amount)}` : ""}${payment.date ? ` del ${shortDate(payment.date)}` : ""}?`)) save(() => api.deletePayment(payment.id));
+              }}>Quitar</button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {pagos.length > 1 ? <p className="s-pas-total"><span>Total</span><strong>{money(total)}</strong></p> : null}
+      <datalist id="s-pas-deudas">
+        {(debts.rows || []).map((debt) => <option key={debt.id} value={debt.name} />)}
+      </datalist>
+    </section>
+  );
+}
+
+export default function Pasivos({ state, save }) {
+  const debts = state.debts;
+  const rows = useMemo(() => debts.rows || [], [debts.rows]);
+  const estrategia = estrategiaElegida(state.settings);
+  const orden = useMemo(() => orderDebts([...rows], estrategia), [rows, estrategia]);
+  const [verOrden, setVerOrden] = useState(false);
+  const progress = debtProgress(rows);
+  const nextDue = nextDueDebt(rows, state.today);
+  const missingBalances = rows.filter((debt) => debt.currentBalance == null).length;
+
+  const [opened, setOpened] = useState(() => anchorRecordId("deuda"));
+  const [query, setQuery] = useState("");
+  const [filtro, setFiltro] = useState("all");
+  const [sort, setSort] = useState("original");
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pendingName = useRef(null);
+
+  // Un enlace con #deuda-N (buscador, Hoy) abre esa deuda y la trae a la vista.
+  useEffect(() => {
+    const openFromHash = () => {
+      const id = anchorRecordId("deuda");
+      if (id == null) return;
+      setQuery("");
+      setFiltro("all");
+      setOpened(id);
+      window.requestAnimationFrame(() => document.getElementById(`deuda-${id}`)?.scrollIntoView({ block: "center" }));
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, []);
+
+  // La deuda recién creada se abre con el foco en su saldo.
+  useEffect(() => {
+    if (!pendingName.current) return;
+    const created = rows.find((row) => row.name === pendingName.current);
+    if (!created) return;
+    if (opened !== created.id) { setOpened(created.id); return; }
+    pendingName.current = null;
+    const target = document.querySelector(`#deuda-${created.id} input[aria-label^="Balance de"]`);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center" });
+  }, [rows, opened]);
+
+  const conteo = useMemo(() => Object.fromEntries(FILTROS.map(([id]) => [id, rows.filter((debt) => pasaFiltro(debt, id)).length])), [rows]);
+  const visibles = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase("es");
+    const list = rows.filter((debt) => (!q || String(debt.name || "").toLocaleLowerCase("es").includes(q)) && pasaFiltro(debt, filtro));
+    const desc = (key) => (a, b) => Number(b[key] ?? -Infinity) - Number(a[key] ?? -Infinity);
+    if (sort === "balance") list.sort(desc("currentBalance"));
+    if (sort === "apr") list.sort(desc("apr"));
+    if (sort === "name") list.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "es"));
+    return list;
+  }, [rows, query, filtro, sort]);
+  const limpiar = () => { setQuery(""); setFiltro("all"); };
+
+  const crear = async (event) => {
+    event.preventDefault();
+    const next = name.trim();
+    if (!next || busy || isDuplicateDebt(rows, next)) return;
+    setBusy(true);
+    try {
+      pendingName.current = next;
+      await save(() => api.createDebt({ name: next }));
+      setName("");
+      limpiar();
+      setAdding(false);
+    } catch {
+      pendingName.current = null; // save() enseña el error; el nombre se queda escrito.
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const primero = orden[0];
+  const mostrados = verOrden ? orden : orden.slice(0, 3);
+  const mayorApr = orderDebts([...rows], "Avalancha")[0];
+  const menorSaldo = orderDebts([...rows], "Bola de nieve")[0];
+  // El héroe suma solo deudas con saldo (activeTotalMin); el total general, todas.
+  const minimoTodas = Math.round((Number(debts.totalMin) || 0) * 100);
+  const minimoActivas = Math.round((Number(debts.activeTotalMin ?? debts.totalMin) || 0) * 100);
+
+  return (
+    <div className="s-stack s-deudas-page s-pasivos">
+      <DeudasEncabezado state={state} save={save} />
+
+      {primero ? (
+        <section className="s-card" aria-labelledby="s-pas-orden">
+          <header className="s-card-head">
+            <h2 id="s-pas-orden">Qué pagar primero</h2>
+            <span className="s-pill">{estrategia}</span>
+          </header>
+          <p className="s-muted">
+            Paga el mínimo de todas y lo que sobre a <strong>{primero.name}</strong>.{" "}
+            {estrategia === "Bola de nieve" ? "Va primero el saldo más chico: cierras deudas antes." : "Va primero el APR más alto: es la que más interés te cobra."}
+          </p>
+          <ol className="s-list s-pas-orden">
+            {mostrados.map((debt, index) => (
+              <li key={debt.id}>
+                <span className="s-date-chip">{index + 1}º</span>
+                <span className="s-list-main">
+                  <strong>{debt.name}</strong>
+                  <small>{razon(debt, estrategia)}</small>
+                </span>
+                <span className="s-amount-out">{debt.minPayment == null ? "Sin mín." : `${money(debt.minPayment)}/mes`}</span>
+              </li>
+            ))}
+          </ol>
+          {orden.length > 3 ? (
+            <button type="button" className="s-details-toggle" aria-expanded={verOrden} onClick={() => setVerOrden(!verOrden)}>
+              <span>{verOrden ? "Ver solo las 3 primeras" : `Ver el orden completo (${orden.length})`}</span><span aria-hidden="true">{verOrden ? "−" : "+"}</span>
+            </button>
+          ) : null}
+          <p className="s-hint">
+            Mayor APR: {mayorApr ? `${mayorApr.name} (${mayorApr.apr == null ? "sin APR" : pct(mayorApr.apr, 1)})` : "—"} · Menor saldo: {menorSaldo ? `${menorSaldo.name} (${money(menorSaldo.currentBalance)})` : "—"}
+          </p>
+        </section>
+      ) : null}
+
+      <div className="s-stats" aria-label="Cómo vas con tus deudas">
+        <div className="s-stat">
+          <span>Pagado este mes</span>
+          <strong>{money(debts.paymentThisMonth)}</strong>
+          <small>Interés al mes {money(debts.interestMonth, { cents: true })}</small>
+        </div>
+        <div className={debts.overdueCount ? "s-stat is-warn" : "s-stat"}>
+          <span>Atrasado</span>
+          <strong>{money(debts.overdueTotal)}</strong>
+          <small>{debts.overdueCount ? `${cuenta(debts.overdueCount, "deuda", "deudas")}${debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}` : "Nada atrasado"}</small>
+        </div>
+        <div className="s-stat">
+          <span>Próximo vencimiento</span>
+          <strong>{nextDue ? (nextDue.days === 0 ? "Hoy" : nextDue.days === 1 ? "Mañana" : shortDate(nextDue.date)) : "—"}</strong>
+          <small>{nextDue ? `${nextDue.name}${nextDue.amount != null ? ` · ${money(nextDue.amount)}` : ""}${nextDue.sameDay > 1 ? ` y ${nextDue.sameDay - 1} más` : ""}` : "Sin días de pago anotados"}</small>
+        </div>
+        {progress.share != null ? (
+          <div className="s-stat">
+            <span>Ya pagado de lo original</span>
+            <strong>{pct(progress.share, 0)}</strong>
+            <small>{money(progress.paid)} · {cuenta(progress.counted, "deuda", "deudas")}</small>
+          </div>
+        ) : null}
+      </div>
+
+      <section className="s-card" aria-labelledby="s-pas-acreedores">
+        <header className="s-card-head">
+          <h2 id="s-pas-acreedores">Acreedores <span className="s-muted" aria-live="polite">{visibles.length === rows.length ? rows.length : `${visibles.length} de ${rows.length}`}</span></h2>
+          <button type="button" className="s-primary" disabled={busy} aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "Cancelar" : "+ Acreedor"}</button>
+        </header>
+
+        {adding ? (
+          <form className="s-pas-crear" onSubmit={crear}>
+            <label className="s-field">
+              <span>Nombre del acreedor</span>
+              <input autoFocus aria-label="Nombre de la deuda nueva" placeholder="Nombre del acreedor" value={name} onChange={(event) => setName(event.target.value)} />
+            </label>
+            <button type="submit" className="s-primary" disabled={!name.trim() || busy || isDuplicateDebt(rows, name)}>Agregar deuda</button>
+            {isDuplicateDebt(rows, name) ? <p className="s-problem" role="status">Ya tienes un acreedor llamado así. Usa otro nombre o ábrelo en la lista.</p> : null}
+          </form>
+        ) : null}
+
+        {conteo.incomplete ? (
+          <p className="s-hint">
+            {cuenta(conteo.incomplete, "acreedor tiene", "acreedores tienen")} datos por completar{missingBalances ? ` (${cuenta(missingBalances, "sin saldo", "sin saldo")})` : ""}.{" "}
+            <button type="button" className="s-link-btn" onClick={() => setFiltro("incomplete")}>Ver incompletos</button>
+          </p>
+        ) : null}
+
+        {rows.length ? (
+          <div className="s-pas-filtros">
+            <label className="s-field">
+              <span>Buscar</span>
+              <input type="search" placeholder="Buscar acreedor…" aria-label="Buscar acreedor" value={query} onChange={(event) => setQuery(event.target.value)} />
+            </label>
+            <label className="s-field">
+              <span>Estado</span>
+              <select aria-label="Filtrar acreedores" value={filtro} onChange={(event) => setFiltro(event.target.value)}>
+                {FILTROS.map(([id, label]) => <option key={id} value={id}>{id === "all" ? label : `${label} (${conteo[id]})`}</option>)}
+              </select>
+            </label>
+            <label className="s-field">
+              <span>Orden</span>
+              <select aria-label="Orden de acreedores" value={sort} onChange={(event) => setSort(event.target.value)}>
+                {ORDENES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </label>
+          </div>
+        ) : null}
+
+        {!rows.length ? (
+          <p className="s-empty">Sin deudas aún. Usa «+ Acreedor» para registrar la primera.</p>
+        ) : !visibles.length ? (
+          <p className="s-empty">No hay acreedores con esos filtros. <button type="button" className="s-link-btn" onClick={limpiar}>Limpiar filtros</button></p>
+        ) : (
+          <ul className="s-list s-pas-lista">
+            {visibles.map((debt) => {
+              const open = opened === debt.id;
+              const e = estado(debt);
+              const fechaFila = debt.overdue ? debt.cycleDue : debt.nextDue;
+              const apr = debt.apr == null || debt.apr === "" ? "sin APR" : `APR ${pct(debt.apr, 1)}`;
+              const minimo = debt.minPayment == null ? "sin mínimo" : `mín. ${money(debt.minPayment)}`;
+              return (
+                <li key={debt.id} id={`deuda-${debt.id}`} className={open ? "is-open" : ""}>
+                  <button type="button" className="credit-toggle s-pas-fila" aria-expanded={open} aria-label={`Detalle de ${debt.name}`}
+                    onClick={() => setOpened(open ? null : debt.id)}>
+                    <span className="s-date-chip">{fechaFila ? shortDate(fechaFila) : "Sin día"}</span>
+                    <span className="s-list-main">
+                      <strong>{debt.name}</strong>
+                      <small>{apr} · {minimo}</small>
+                    </span>
+                    <span className="s-pas-fila-fin">
+                      <span className="s-amount-out">{debt.currentBalance == null ? "—" : money(debt.currentBalance)}</span>
+                      <span className={`s-pill ${e.tone}`}>{e.text}</span>
+                    </span>
+                  </button>
+                  {open ? <Detalle debt={debt} state={state} save={save} /> : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {rows.length ? (
+          <dl className="s-pas-datos s-pas-totales" aria-label="Total de acreedores">
+            <div><dt>Saldo total{missingBalances ? ` · faltan ${cuenta(missingBalances, "saldo", "saldos")}` : ""}</dt><dd>{money(debts.totalBalance)}</dd></div>
+            <div><dt>APR ponderado</dt><dd>{pct(debts.weightedApr, 1)}</dd></div>
+            {minimoTodas !== minimoActivas ? <div><dt>Mínimos de todas las deudas, también saldadas o sin saldo</dt><dd>{money(debts.totalMin)}</dd></div> : null}
+            <div><dt>Pagado en total</dt><dd>{money(debts.totalPaid)}</dd></div>
+            <div><dt>En cobranza</dt><dd>{debts.collections?.count || 0} · {money(debts.collections?.balance)}</dd></div>
+            <div><dt>Ofertas de liquidación</dt><dd>{money(debts.collections?.offers)}</dd></div>
+          </dl>
+        ) : null}
+      </section>
+
+      <PagosSueltos state={state} save={save} />
+
+      {/* Como en Cheque: un párrafo suelto lleva la veladura del fondo Relieve. */}
+      <p className="s-muted s-pas-pie">
+        <a className="s-link" href={hrefOf("/metas/proximos")}>Ver vencimientos →</a>
+        <a className="s-link" href="#/deudas" data-salir-del-marco="">Vista clásica con paneles movibles →</a>
+      </p>
+    </div>
+  );
+}

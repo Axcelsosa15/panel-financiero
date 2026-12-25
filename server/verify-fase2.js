@@ -141,9 +141,20 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   const app = readFileSync(new URL("../src/simple/SimpleApp.jsx", import.meta.url), "utf8");
   assert.match(app, /current\?\.tab\?\.id === "pasivos" && current\.legacy === "\/deudas"/);
   const branch = app.slice(app.indexOf('current?.tab?.id === "pasivos"'), app.indexOf("} else if (current?.legacy)"));
-  // Desde el cambio C (19 dic) recibe save: tu estrategia y tu pago extra se cambian ahí.
-  assert.match(branch, /<DeudasEncabezado state=\{state\} save=\{save\} \/>/);
-  assert.match(branch, /\{legacy\}/, "la página de Pasivos sigue debajo");
+  // Desde el 25 dic Pasivos es nativo: el héroe va dentro de <Pasivos>, con save
+  // (cambio C, 19 dic: tu estrategia y tu pago extra se cambian ahí).
+  assert.match(branch, /<Pasivos state=\{state\} save=\{save\} \/>/);
+  const pasivos = readFileSync(new URL("../src/simple/Pasivos.jsx", import.meta.url), "utf8");
+  assert.match(pasivos, /<DeudasEncabezado state=\{state\} save=\{save\} \/>/);
+  // La página vieja de Pasivos no se pierde: sigue entera en la vista clásica.
+  assert.match(pasivos, /href="#\/deudas" data-salir-del-marco=""/, "la página de Pasivos sigue en la vista clásica");
+  // Cada dato que la página vieja dejaba editar se sigue editando aquí.
+  for (const field of ["name", "currentBalance", "apr", "minPayment", "dueDay", "overdueMonths", "overdueOverride", "debtType", "originalBalance", "status", "inCollection", "collector", "settlementOffer", "settlementDeadline", "decision", "notes"]) {
+    assert.match(pasivos, new RegExp(`patch\\(\\{ ${field}: `), `Pasivos edita ${field}`);
+  }
+  for (const piece of ["<PagarButton", "<PlanButton", "api.createDebt", "api.deleteDebt", "api.createPayment", "api.patchPayment", "api.deletePayment", "doubleCountConfirmMessage", "isDuplicateDebt", "orderDebts("]) {
+    assert.ok(pasivos.includes(piece), `Pasivos conserva ${piece}`);
+  }
   const cheque = readFileSync(new URL("../src/simple/Cheque.jsx", import.meta.url), "utf8");
   assert.match(cheque, /<h2>Este cheque va así<\/h2>/);
   assert.match(cheque, /planPaycheck\(state, input\)/, "mismo cálculo");
