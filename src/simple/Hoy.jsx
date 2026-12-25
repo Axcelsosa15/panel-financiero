@@ -445,7 +445,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
       onPointerCancel={soltar}
       onPointerLeave={soltar}
     >
-      {/* Orden de fábrica: lo que pide atención, cuánto queda, lo de hoy, lo
+      {/* Orden de fábrica: lo que puedes gastar, lo que pide atención, cuánto queda, lo de hoy, lo
           que viene y el detalle por categoría. Tú lo cambias en «Editar
           widgets», al final: es una preferencia, no un dato. */}
       <RecordatorioRespaldo state={state} />

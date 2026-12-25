@@ -98,7 +98,7 @@ check("sin localStorage (modo privado) sigue funcionando", () => {
 check("cada tarjeta de Mi día se puede quitar y poner", () => {
   const ids = HOY_WIDGETS.map((widget) => widget.id);
   assert.deepEqual(ids, [
-    "atencion", "disponible", "cheque", "mes", "movimientos", "proximo", "cierre",
+    "disponible", "atencion", "cheque", "mes", "movimientos", "proximo", "cierre",
     "tope-dia", "tope-semana", "tope-mes", "otras",
   ]);
   for (const widget of HOY_WIDGETS) {
@@ -157,21 +157,21 @@ check("subir y bajar mueve entre los que ves, y se guarda", () => {
   assert.equal(editor.at(-2), "otras");
   assert.equal(isHoyCustomized(prefs), true);
   // El primero no sube y el último no baja.
-  assert.deepEqual(moveHoyWidget(prefs, "atencion", -1, false), prefs);
+  assert.deepEqual(moveHoyWidget(prefs, "disponible", -1, false), prefs);
   assert.deepEqual(moveHoyWidget(prefs, "tope-mes", 1, false), prefs);
   // En el diseño de siempre Cheque no está en el editor ni cuenta para mover.
   assert.equal(widgetsEnEditor({}, false).includes("cheque"), false);
   assert.equal(widgetsEnEditor({}, true).includes("cheque"), true);
   prefs = moveHoyWidget({}, "mes", -1, false);
-  assert.deepEqual(widgetsEnEditor(prefs, false).slice(0, 3), ["atencion", "mes", "disponible"]);
+  assert.deepEqual(widgetsEnEditor(prefs, false).slice(0, 3), ["disponible", "mes", "atencion"]);
   prefs = moveHoyWidget(prefs, "mes", -1, false);
-  assert.deepEqual(widgetsEnEditor(prefs, false).slice(0, 2), ["mes", "atencion"]);
+  assert.deepEqual(widgetsEnEditor(prefs, false).slice(0, 2), ["mes", "disponible"]);
 });
 
 check("arrastrar pone el widget en el lugar del otro", () => {
-  const prefs = moveHoyWidgetTo({}, "cierre", "atencion", false);
+  const prefs = moveHoyWidgetTo({}, "cierre", "disponible", false);
   assert.equal(ordenHoy(prefs, false)[0], "cierre");
-  assert.equal(ordenHoy(prefs, false)[1], "atencion");
+  assert.equal(ordenHoy(prefs, false)[1], "disponible");
   assert.deepEqual(moveHoyWidgetTo({}, "cierre", "nope", false), { hidden: [], added: [], order: [] });
   assert.deepEqual(moveHoyWidgetTo({}, "cierre", "cierre", false), { hidden: [], added: [], order: [] });
 });
@@ -182,6 +182,8 @@ check("un widget sin lugar en tu orden guardado entra junto a su vecino de fábr
   const orden = ordenHoy({ order: viejo }, false);
   assert.equal(orden.length, ORDEN_HOY.length);
   assert.equal(orden[orden.indexOf("tope-dia") + 1], "tope-semana");
+  // Un orden guardado antes de «Para gastar» también la recibe arriba.
+  assert.equal(ordenHoy({ order: ["mes", "atencion", "otras"] }, false)[0], "disponible");
 });
 
 check("el catálogo empieza apagado, se agrega y se quita", () => {
@@ -206,8 +208,8 @@ check("el catálogo empieza apagado, se agrega y se quita", () => {
 check("bloques del diseño de siempre: mismo orden que antes", () => {
   const blocks = bloquesHoy({}, false, new Set(["dia"]));
   assert.deepEqual(blocks, [
-    { type: "widget", id: "atencion" },
     { type: "widget", id: "disponible" },
+    { type: "widget", id: "atencion" },
     { type: "widget", id: "mes" },
     { type: "widget", id: "movimientos" },
     { type: "duo", ids: ["proximo", "cierre"] },
@@ -222,8 +224,8 @@ check("bloques del diseño de siempre: mismo orden que antes", () => {
 check("bloques de V3: Cheque y Movimientos arriba, el resto en la rejilla", () => {
   const blocks = bloquesHoy({}, true, new Set());
   assert.deepEqual(blocks, [
-    { type: "widget", id: "atencion" },
     { type: "widget", id: "disponible" },
+    { type: "widget", id: "atencion" },
     { type: "dash", cheque: true, movimientos: true },
     { type: "grid", blocks: [{ type: "widget", id: "mes" }, { type: "duo", ids: ["proximo", "cierre"] }, { type: "topes-vacios" }] },
     { type: "widget", id: "otras" },
@@ -237,7 +239,7 @@ check("bloques de V3: Cheque y Movimientos arriba, el resto en la rejilla", () =
 });
 
 check("Lo próximo y Cierre van juntos solo si los pones seguidos", () => {
-  const separados = bloquesHoy(moveHoyWidgetTo({}, "cierre", "atencion", false), false);
+  const separados = bloquesHoy(moveHoyWidgetTo({}, "cierre", "disponible", false), false);
   assert.deepEqual(separados[0], { type: "duo", ids: ["cierre"] });
   assert.ok(separados.some((b) => b.type === "duo" && b.ids.length === 1 && b.ids[0] === "proximo"));
   const unoOculto = bloquesHoy({ hidden: ["cierre"] }, false);

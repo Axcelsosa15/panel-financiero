@@ -21,8 +21,8 @@ export const HOY_WIDGETS_KEY = "panel-financiero-hoy-widgets-v1";
  * sustituye. `icon` es la ruta de su ícono en NavIcon.
  */
 export const HOY_WIDGETS = [
-  { id: "atencion", label: "Necesita atención", hint: "Deudas atrasadas y lo que pide que lo mires", accent: "#b3261e", icon: "/ayuda" },
   { id: "disponible", label: "Para gastar", hint: "Hoy, esta semana hasta el cobro y este mes, sin lo ya comprometido", accent: "#2f5446", icon: "/cuentas" },
+  { id: "atencion", label: "Necesita atención", hint: "Deudas atrasadas y lo que pide que lo mires", accent: "#b3261e", icon: "/ayuda" },
   { id: "cheque", label: "Disponible hasta el cobro", hint: "Consulta el escenario guardado de Cheque, sin cambiarlo", accent: "#173f33", icon: "/cheque" },
   { id: "mes", label: "Te queda este mes", hint: "Mes, presupuesto por día y por semana, y cómo vas hoy", accent: "#213b32", icon: "/presupuesto" },
   { id: "movimientos", label: "Movimientos de hoy", hint: "Lo anotado hoy y tu progreso del día", accent: "#1f6f6b", icon: "/detalle" },
@@ -54,17 +54,18 @@ const CATALOG = new Set(HOY_CATALOGO.map((widget) => widget.id));
 const KNOWN = new Set([...BUILT_IN, ...CATALOG]);
 
 /**
- * Orden de siempre de cada diseño. En el diseño de V3 Movimientos va junto a
+ * Orden de siempre de cada diseño. «Para gastar» abre Hoy: la cifra se ve sin
+ * deslizar aunque haya varias alertas. En el diseño de V3 Movimientos va junto a
  * Cheque, arriba del héroe; en el de siempre el héroe va primero y Cheque no
  * existe. El catálogo va antes de «De otras pestañas».
  */
 const CATALOG_IDS = HOY_CATALOGO.map((widget) => widget.id);
 export const ORDEN_HOY = Object.freeze([
-  "atencion", "disponible", "cheque", "mes", "movimientos", "proximo", "cierre",
+  "disponible", "atencion", "cheque", "mes", "movimientos", "proximo", "cierre",
   "tope-dia", "tope-semana", "tope-mes", ...CATALOG_IDS, "otras",
 ]);
 export const ORDEN_HOY_V3 = Object.freeze([
-  "atencion", "disponible", "cheque", "movimientos", "mes", "proximo", "cierre",
+  "disponible", "atencion", "cheque", "movimientos", "mes", "proximo", "cierre",
   "tope-dia", "tope-semana", "tope-mes", ...CATALOG_IDS, "otras",
 ]);
 

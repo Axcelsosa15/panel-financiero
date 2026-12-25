@@ -79,6 +79,15 @@ try {
     const { cx, p, card, errores, modelo } = await abrir(ruta, hogar(), { ...prefs, width });
     const antes = await modelo();
     assert.deepEqual(await cifras(card), ESPERADO, `${nombre} ${width}`);
+    if (ruta === "/hoy" && width < 500) {
+      // Con tres alertas, la cifra de hoy se ve sin deslizar y antes que ellas.
+      assert.ok(await p.evaluate(() => {
+        const cifra = document.querySelector('[data-disp="hoy"]').getBoundingClientRect();
+        const encima = document.elementFromPoint(cifra.left + 8, cifra.bottom - 4);
+        return scrollY === 0 && Boolean(encima?.closest(".disp"));
+      }), `${nombre} ${width}: «Hoy» visible al abrir`);
+      assert.ok(await p.getByRole("heading", { name: "Necesita atención" }).evaluate((h) => Boolean(document.querySelector(".disp").compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING)), `${nombre} ${width}: va antes de las alertas`);
+    }
     await card.locator("summary").click();
     const texto = await card.innerText();
     for (const parte of [/Saldo real hoy/, /Compromisos por vencer/, /Reservado: pagos de después/, /Disponible neto/, /Por cobrar \(proyección\)/, /Provisional/, /No está restado/, /\$795\.50/]) assert.match(texto, parte, `${nombre} ${width}`);
