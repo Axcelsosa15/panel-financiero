@@ -49,6 +49,7 @@ const ANTES_MARCO = {
   "/herramientas/simulador": ["simulador", "/simulador", "herramientas/simulador"],
   "/herramientas/etapas": ["etapas", "/etapas", "herramientas/etapas"],
   "/herramientas/categorias": ["categorias", "/categorias", "herramientas/categorias"],
+  "/herramientas/reglas": ["reglas", null, "herramientas/reglas"],
   "/herramientas/ajustes": ["ajustes", "/ajustes", "herramientas/ajustes"],
   "/herramientas/guia": ["guia", "/ayuda", "herramientas/guia"],
   "/patrimonio/mapa-financiero": ["cuentas", "/mapa-financiero", "patrimonio/cuentas"],

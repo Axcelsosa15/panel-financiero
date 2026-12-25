@@ -20,6 +20,7 @@ import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
 import { normalizeRetos, leerRetos, renameRetoCategory } from "../server/retosSettings.js";
 import { normalizeTopes, leerTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount } from "../server/topesSettings.js";
+import { normalizeReglas, leerReglas, renameReglas } from "../server/reglasSettings.js";
 import { leerMood, optionalMood } from "../server/txnMood.js";
 import {
   nextIdAbove,
@@ -136,6 +137,7 @@ export function seedToModel(data) {
     paycheck: data.settings.paycheck ?? null,
     ...(leerRetos(data.settings.retos) ? { retos: leerRetos(data.settings.retos) } : {}),
     ...(leerTopes(data.settings.topes) ? { topes: leerTopes(data.settings.topes) } : {}),
+    ...(leerReglas(data.settings.reglas) ? { reglas: leerReglas(data.settings.reglas) } : {}),
     ...(data.settings.bankDirectory != null ? {bankDirectory:normalizeBankDirectory(data.settings.bankDirectory)} : {}),
   };
   const categories = data.categories.map((category, index) => ({
@@ -259,6 +261,11 @@ export function migrateModel(model) {
     const topes = leerTopes(model.settings.topes);
     if (topes) model.settings.topes = topes;
     else delete model.settings.topes;
+  }
+  if (model.settings && "reglas" in model.settings) {
+    const reglas = leerReglas(model.settings.reglas);
+    if (reglas) model.settings.reglas = reglas;
+    else delete model.settings.reglas;
   }
   if (model.settings && "patrimonioMensual" in model.settings) {
     const mensual = leerPatrimonioMensual(model.settings.patrimonioMensual);
@@ -466,6 +473,11 @@ function renameUses(model, oldName, newName, { section = null } = {}) {
     const topes = renameTopes(leerTopes(model.settings.topes), oldName, newName, section);
     if (topes) model.settings.topes = topes;
     else delete model.settings.topes;
+  }
+  if (model.settings && "reglas" in model.settings) {
+    const reglas = renameReglas(leerReglas(model.settings.reglas), oldName, newName, section);
+    if (reglas) model.settings.reglas = reglas;
+    else delete model.settings.reglas;
   }
   if (section && model.settings?.retos) {
     const retos = leerRetos(model.settings.retos);
@@ -1072,6 +1084,11 @@ export const clientApi = {
         assertTopesAccounts(topes, model.accounts, fail);
         if (topes) model.settings.topes = topes;
         else delete model.settings.topes;
+      }
+      if ("reglas" in body) {
+        const reglas = normalizeReglas(body.reglas, fail);
+        if (reglas) model.settings.reglas = reglas;
+        else delete model.settings.reglas;
       }
       if ("householdName" in body) {
         const name = String(body.householdName || "").trim();

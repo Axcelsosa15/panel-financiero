@@ -365,7 +365,7 @@ export const FLOWS_DORADO = [
     {
       "id": "herramientas",
       "label": "Herramientas",
-      "hint": "Todas tus herramientas, categorías, ajustes y guía",
+      "hint": "Todas tus herramientas, categorías, reglas, ajustes y guía",
       "tabs": [
         {
           "id": "todas",
@@ -378,6 +378,12 @@ export const FLOWS_DORADO = [
           "label": "Categorías",
           "path": "/herramientas/categorias",
           "legacy": "/categorias"
+        },
+        {
+          "id": "reglas",
+          "label": "Reglas",
+          "path": "/herramientas/reglas",
+          "classic": "/categorias"
         },
         {
           "id": "ajustes",
@@ -439,6 +445,7 @@ export const TOOL_HINTS_DORADO = {
     "etapas": "Plan maestro: estabilidad, emergencia y crecimiento",
     "todas": "Buscar, fijar y ver lo que el panel hace por dentro",
     "categorias": "Mapa de páginas y categorías",
+    "reglas": "Ordena un comercio una vez y el banco lo propone solo",
     "ajustes": "Conexiones, respaldo y preferencias",
     "guia": "Cómo usar el panel"
   };
