@@ -89,14 +89,14 @@ function Cockpit({state,onQuickAdd}){
  const dueItems=(plan?.timeline||[]).filter(r=>r.date<=peek.input.payday).flatMap(r=>r.items.map(i=>({...i,date:r.date})));
  const journal=state.journal||{},close=Boolean(journal.today),quality=pat.warnings.length;
  const dataReady=state.accounts?.rows?.length||state.debts?.rows?.length||moves.length;
- const amountLabel=margin===null?"Configura tu cheque":margin<0?"Falta para cubrir el plan":incomplete?(plan?.pendingPlans?.count?"Margen provisional sin previstos":"Margen provisional"):"Disponible estimado hasta el cobro";
+ const amountLabel=margin===null?"Configura tu cheque":margin<0?"Falta para cubrir el plan":incomplete?(plan?.pendingPlans?.count?"Margen provisional sin previstos":"Margen provisional"):"Margen estimado hasta el cobro";
  return <main className="tower im-cockpit" aria-label="Centro de decisiones financiero">
  <header className="im-heading"><div><p>CONTROL FINANCIERO · {fechaCorta(state.today)}</p><h1>Hoy</h1><span>Tu próximo cobro, compromisos y decisiones en una sola vista.</span></div><div className="im-heading-actions"><a className="workspace-button" href={link("/rutina")}>Recorrido diario</a><a className="workspace-button is-primary" href="#/cheque">Plan semanal</a></div></header>
  <div className="im-hero-grid">
   <section className={"im-hero"+(margin!==null&&margin<0?" im-hero-risk":"")} aria-label="Margen hasta el cobro">
    <p>CHEQUE · HASTA {fechaCorta(peek.input.payday)}</p><h2 data-im-margin={margin===null?"unknown":margin}>{usd(margin)}</h2>
    <div className="im-hero-label">{amountLabel}</div>
-   <p className="im-hero-note">{plan?"Proyección del escenario guardado, después de gastos, vencimientos y saldo protegido. No es un depósito confirmado.":"Completa el saldo operativo, cheque neto y gastos para calcularlo sin inventar datos."}</p>
+   <p className="im-hero-note">{plan?"Proyección del escenario guardado, después de gastos, vencimientos y saldo protegido. No es un depósito confirmado. No descuenta pagos posteriores al cobro.":"Completa el saldo operativo, cheque neto y gastos para calcularlo sin inventar datos."}</p>
    <dl><div><dt>Banco y efectivo hoy</dt><dd>{cashKnown?usd(Number(peek.input.cash)):peek.input.cash!==""?usd(Number(peek.input.cash))+" · parcial":"—"}</dd></div><div><dt>Vencimientos reservados</dt><dd>{usd(plan?.due)}</dd></div><div><dt>Saldo mínimo protegido</dt><dd>{plan?usd(Number(peek.input.floor)): "—"}</dd></div></dl>
    <PendingPlansNotice plan={plan} state={state} payday={peek.input.payday}/>
    {plan&&incomplete?<p className="im-hero-note">Hay datos incompletos o movimientos sin cuenta; confirma antes de gastar.</p>:null}

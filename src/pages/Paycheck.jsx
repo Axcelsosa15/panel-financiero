@@ -87,8 +87,9 @@ export default function Paycheck({state, save}) {
         <UnassignedNotice state={state} className="pay-alert" href="#/detalle#sin-cuenta"><span>{withoutAccount === 1 ? "1 movimiento sin cuenta. No se considera pago" : `${withoutAccount} movimientos sin cuenta. No se consideran pagos`} para el disponible hasta que indiques la cuenta líquida.</span></UnassignedNotice>
         {plan.error ? <section className="pay-box"><h2>Disponible hasta el cobro</h2><p role="status">{plan.error}</p></section> : (
           <section className={shortage?"pay-box":"pay-box is-holgado"} aria-live="polite">
-            <div className="tower-eyebrow">{shortage?"Falta para cubrir el plan":incomplete?(plan.pendingPlans?.count?"Margen provisional sin previstos":"Margen provisional"):"Disponible estimado"} · hasta el {fechaCorta(input.payday)}</div>
+            <div className="tower-eyebrow">{shortage?"Falta para cubrir el plan":incomplete?(plan.pendingPlans?.count?"Margen provisional sin previstos":"Margen provisional"):"Margen estimado"} · hasta el {fechaCorta(input.payday)}</div>
             <strong className={shortage?"pay-hero pay-red":"pay-hero"}>{usd(shortage?plan.shortfall:plan.available)}</strong>
+            <p>No descuenta pagos posteriores al cobro.</p>
             <div className="pay-line"><span>Banco y efectivo</span><b>{usd(input.cash)}</b></div>
             <div className="pay-line"><span>Pagos y vencimientos hasta cobrar</span><b>− {usd(plan.due)}</b></div>
             <div className="pay-line"><span>Gastos y pago extra</span><b>− {usd(Number(input.essentials)+Number(input.extra))}</b></div>

@@ -1,0 +1,295 @@
+/**
+ * «Para gastar» en los cuatro diseños, en 320/390/430 y escritorio: la misma
+ * cifra en todas partes, sin desbordes, con lo que falta dicho en palabras y
+ * sin tocar los datos. Hogares inventados. CAPTURAS=carpeta guarda imágenes.
+ */
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+
+const KEY = "panel-financiero-model-v1";
+const BASE = "http://127.0.0.1:4173/panel-financiero/#";
+const HOY = "2026-12-16T12:00:00-05:00"; // miércoles; cobro sugerido el viernes 18
+
+function hogar({ paycheck = { net: 900, hourlyNet: 0, essentials: 120, weekly: 200, floor: 100 }, rentaDia = 20, renta = 950, saldo = 1400, cuentas = true, previsto = true, planes = null } = {}) {
+  const model = seedToModel(initialData(new Date(2026, 11, 16)));
+  model.months = [{ id: 1, year: 2026, month: 12, kind: "plan", label: "Dic 2026", sortOrder: 1 }];
+  model.settings.monthChoice = "Dic 2026";
+  if (paycheck) model.settings.paycheck = paycheck;
+  model.accounts = cuentas ? [
+    { id: 1, kind: "banco", name: "Banco Demo", openingBalance: saldo, sortOrder: 1 },
+    { id: 2, kind: "efectivo", name: "Efectivo", openingBalance: 60, sortOrder: 2 },
+    { id: 3, kind: "tarjeta", name: "Tarjeta Demo", openingBalance: 400, sortOrder: 3 },
+    { id: 4, kind: "ahorro", name: "Ahorro Demo", openingBalance: 3000, sortOrder: 4 },
+  ] : [{ id: 4, kind: "ahorro", name: "Ahorro Demo", openingBalance: 3000, sortOrder: 4 }];
+  model.budgetLines = [
+    { id: 1, group: "fijo", name: "Renta", monthlyAmount: renta, dueDay: rentaDia, week: null, sortOrder: 1 },
+    { id: 2, group: "fijo", name: "Luz", monthlyAmount: 90, dueDay: 17, week: null, sortOrder: 2 },
+    { id: 3, group: "variable", name: "Comida", monthlyAmount: 600, dueDay: null, week: null, sortOrder: 3 },
+  ];
+  const txn = (id, date, section, name, amount, accountId) => ({ id, monthId: 1, week: 3, date, section, name, amount, accountId, time: null, mood: null, transferGroupId: null, transferLeg: null, sortOrder: id });
+  model.txns = cuentas ? [
+    txn(1, "2026-12-16", "variable", "Comida", 24.5, 1), // hoy
+    txn(2, "2026-12-15", "fijo", "Luz", 40, 1), // pago parcial
+    txn(3, "2026-12-16", "variable", "Comida", 30, 3), // tarjeta: no baja el efectivo
+  ] : [];
+  model.plans = planes || (previsto ? [{ id: 1, name: "Regalo", section: "variable", dueDate: "2026-12-18", amount: 80, saved: 0, paidTxnId: null, paidDate: null, note: null, sortOrder: 1 }] : []);
+  return model;
+}
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+async function abrir(ruta, model, { full = "actual", daily = "actual", width = 390, height = 900, scale = 1, letra = null, widgets = null } = {}) {
+  const cx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "America/New_York" });
+  await cx.route("**/*", (r) => (r.request().url().startsWith("http://127.0.0.1:4173/") ? r.continue() : r.abort()));
+  const p = await cx.newPage();
+  const errores = [];
+  p.on("pageerror", (e) => errores.push(String(e)));
+  p.setDefaultTimeout(10000);
+  await p.clock.install({ time: new Date(HOY) });
+  await p.addInitScript(({ KEY, model, full, daily, letra, widgets }) => {
+    if (letra) addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = letra; });
+    if (localStorage.getItem(KEY)) return;
+    localStorage.setItem(KEY, JSON.stringify(model));
+    localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ full, daily }));
+    if (widgets) localStorage.setItem("panel-financiero-hoy-widgets-v1", JSON.stringify(widgets));
+  }, { KEY, model, full, daily, letra, widgets });
+  await p.goto(BASE + ruta);
+  const card = p.locator(".disp");
+  await card.waitFor();
+  return { cx, p, card, errores, modelo: () => p.evaluate((k) => localStorage.getItem(k), KEY) };
+}
+const cifras = (card) => card.locator("[data-disp]").allInnerTexts();
+
+/** Importes partidos entre renglones (o de su signo), fuera de la tarjeta o encima de la raya entre columnas. */
+const importesRotos = (card) => card.evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  const importe = /[−+]?\u2060?\$[\d,.]*\d/g;
+  const malas = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) for (const m of node.data.matchAll(importe)) {
+    const range = document.createRange(); range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length);
+    const cajas = [...range.getClientRects()].filter((b) => b.width > 0);
+    if (new Set(cajas.map((b) => Math.round(b.top))).size > 1 || cajas.some((b) => b.right > r.right + 1 || b.left < r.left - 1)) malas.push(m[0]);
+  }
+  // Dentro de su columna, no encima de la de al lado.
+  for (const n of el.querySelectorAll(".disp-cifra")) if (n.scrollWidth > n.parentElement.clientWidth + 1) malas.push(`fuera de su columna: ${n.textContent}`);
+  // El texto de una columna no toca la raya de la siguiente.
+  const [a, b] = el.querySelectorAll(".disp-periodo");
+  if (Math.abs(a.getBoundingClientRect().top - b.getBoundingClientRect().top) < 2) for (const n of a.children) {
+    const range = document.createRange(); range.selectNodeContents(n);
+    if (Math.max(...[...range.getClientRects()].map((r) => r.right)) > b.getBoundingClientRect().left - 6) malas.push(`toca la raya: ${n.textContent}`);
+  }
+  return malas;
+});
+
+const SUPERFICIES = [
+  ["/hoy", { daily: "actual" }, "hoy-actual"],
+  ["/hoy", { daily: "v3" }, "hoy-v3"],
+  ["/panorama", { full: "actual" }, "panorama-actual"],
+  ["/panorama", { full: "patrimonial" }, "panorama-patrimonial"],
+];
+
+/** Cada diseño en su propio contexto, a la vez. */
+const enParalelo = (fn) => Promise.all(SUPERFICIES.map(fn));
+
+try {
+  // 1435.50 − 40 = 1395.50 de saldo; compromisos 50 de luz; 120 de gastos y 100 protegidos
+  // dejan 1125.50 hasta el cobro. La renta de 950 vence el 20, tras un cheque de 900 − 200.
+  // Hoy: (875.50 + 24.50 ya gastado) ÷ 2 días − 24.50.
+  const ESPERADO = ["$425.50", "$875.50", "$1,575.50"];
+  await enParalelo(async ([ruta, prefs, nombre]) => { for (const width of [320, 390, 430, 1280]) {
+    const { cx, p, card, errores, modelo } = await abrir(ruta, hogar(), { ...prefs, width });
+    const antes = await modelo();
+    assert.deepEqual(await cifras(card), ESPERADO, `${nombre} ${width}`);
+    if (ruta === "/hoy" && width < 500) {
+      // Con tres alertas, la cifra de hoy se ve sin deslizar y antes que ellas.
+      assert.ok(await p.evaluate(() => {
+        const cifra = document.querySelector('[data-disp="hoy"]').getBoundingClientRect();
+        const encima = document.elementFromPoint(cifra.left + 8, cifra.bottom - 4);
+        return scrollY === 0 && Boolean(encima?.closest(".disp"));
+      }), `${nombre} ${width}: «Hoy» visible al abrir`);
+      assert.ok(await p.getByRole("heading", { name: "Necesita atención" }).evaluate((h) => Boolean(document.querySelector(".disp").compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING)), `${nombre} ${width}: va antes de las alertas`);
+    }
+    await card.locator("summary").click();
+    const texto = await card.innerText();
+    for (const parte of [/Saldo real hoy/, /Compromisos por vencer/, /Reservado: pagos de después/, /Ya reservados \$250\.00 para pagos de después/, /No es tu presupuesto/, /Con previstos: \$795\.50/, /Con previstos: \$1,495\.50/, /Por cobrar \(proyección\)/, /Provisional/, /No están restados/, /\$795\.50/]) assert.match(texto, parte, `${nombre} ${width}`);
+    const caja = await card.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      // .disp-periodo lleva su raya fuera del borde a propósito (se recorta); lo de dentro, no.
+      const fuera = [...el.querySelectorAll("*:not(.disp-periodo)")].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > r.right + 1 || b.left < r.left - 1); }).map((n) => n.className || n.tagName);
+      const partidas = [...el.querySelectorAll(".disp-cifra, dd")].filter((n) => { const range = document.createRange(); range.selectNodeContents(n); return range.getClientRects().length > 1; }).map((n) => n.textContent);
+      const bajos = [...el.querySelectorAll("a, summary, button")].filter((n) => n.getBoundingClientRect().height < 44).map((n) => n.textContent);
+      return { fuera, partidas, bajos, desborda: document.documentElement.scrollWidth - innerWidth };
+    });
+    assert.deepEqual(await importesRotos(card), [], `${nombre} ${width}`);
+    assert.deepEqual(caja, { fuera: [], partidas: [], bajos: [], desborda: Math.min(0, caja.desborda) }, `${nombre} ${width}`);
+    assert.equal(await modelo(), antes, "mirar no cambia datos");
+    assert.deepEqual(errores, []);
+    await cx.close();
+    if (process.env.CAPTURAS && [320, 390, 1280].includes(width)) {
+      const c = await abrir(ruta, hogar(), { ...prefs, width, scale: 2 });
+      await c.p.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-${width}.png` });
+      await c.card.locator("summary").click();
+      await c.card.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-${width}-detalle.png` });
+      await c.cx.close();
+    }
+  } });
+  console.log("ok  misma cifra y sin desbordes: 4 diseños × 320/390/430/1280");
+
+  // Lo que falta se dice; ninguna cifra, ni siquiera $0.
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    const cheque = ruta === "/hoy" ? "#/plan/cheque" : "#/cheque";
+    const cuentas = ruta === "/hoy" ? "#/patrimonio" : "#/cuentas";
+    let t = await abrir(ruta, hogar({ paycheck: null }), { ...prefs, width: 320 });
+    assert.equal((await cifras(t.card)).length, 0, nombre);
+    assert.doesNotMatch(await t.card.innerText(), /\$/, nombre);
+    assert.match(await t.card.innerText(), /Faltan datos[\s\S]*tus gastos hasta cobrar, tu cheque neto y tus gastos por semana/);
+    assert.equal(await t.card.locator("a").getAttribute("href"), cheque);
+    await t.cx.close();
+    t = await abrir(ruta, hogar({ cuentas: false }), { ...prefs, width: 320 });
+    assert.doesNotMatch(await t.card.innerText(), /\$/, nombre);
+    assert.equal(await t.card.locator("a").getAttribute("href"), cuentas);
+    await t.card.locator("a").click();
+    await t.p.waitForURL((url) => url.hash === cuentas);
+    await t.cx.close();
+    // Sin cheque neto: la semana sale marcada, el mes no promete nada.
+    t = await abrir(ruta, hogar({ paycheck: { essentials: 120, floor: 100, net: null, weekly: null, hourlyNet: 0 } }), { ...prefs, width: 320 });
+    const [, semana, mes] = await cifras(t.card);
+    assert.equal(semana, "$1,125.50");
+    assert.match(mes, /Falta tu cheque neto y tus gastos por semana/);
+    assert.match(await t.card.innerText(), /Provisional/);
+    assert.equal(await t.card.locator("details").evaluate((d) => d.open), false);
+    assert.match(await t.card.locator('.disp-periodo:has([data-disp="semana"])').innerText(), /Solo hasta cobrar: no revisa pagos posteriores\./, nombre);
+    await t.cx.close();
+    // Faltante: con signo, fecha y palabras.
+    t = await abrir(ruta, hogar({ renta: 2600 }), { ...prefs, width: 320 });
+    assert.deepEqual((await cifras(t.card)).slice(0, 2), ["$0.00", "−$774.50"]);
+    assert.match(await t.card.innerText(), /Falta para el 20 dic/);
+    if (process.env.CAPTURAS) await t.card.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-320-falta.png` });
+    await t.cx.close();
+  });
+  console.log("ok  datos que faltan y faltantes, en palabras");
+
+  // Seis cifras no rompen la tarjeta a 320.
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    const t = await abrir(ruta, hogar({ saldo: 987654.32 }), { ...prefs, width: 320 });
+    const partidas = await t.card.evaluate((el) => [...el.querySelectorAll(".disp-cifra")].filter((n) => { const range = document.createRange(); range.selectNodeContents(n); return range.getClientRects().length > 1; }).map((n) => n.textContent));
+    assert.deepEqual(partidas, [], nombre);
+    await t.cx.close();
+  });
+  console.log("ok  importes de seis cifras a 320");
+
+  // Letra al 200 %: ninguna cifra se parte, se corta ni se sale; las columnas se apilan.
+  await enParalelo(async ([ruta, prefs, nombre]) => { for (const width of [320, 390, 1280]) for (const saldo of [1400, 987654.32]) {
+    const t = await abrir(ruta, hogar({ saldo }), { ...prefs, width, letra: "200%" });
+    await t.card.locator("summary").click();
+    const malas = await importesRotos(t.card);
+    assert.deepEqual(malas, [], `${nombre} ${width} al 200 %, saldo ${saldo}`);
+    // Con dígitos anchos (sin Inter, como en CI) también caben.
+    await t.p.evaluate(() => { const hoja = new CSSStyleSheet(); hoja.replaceSync('.disp, .disp * { font-family: "DejaVu Sans", Verdana, sans-serif !important; }'); document.adoptedStyleSheets = [hoja]; });
+    assert.deepEqual(await importesRotos(t.card), [], `${nombre} ${width} al 200 %, saldo ${saldo}, letra ancha`);
+    await t.p.evaluate(() => { document.adoptedStyleSheets = []; });
+    const [a, b] = await Promise.all(["semana", "mes"].map((id) => t.card.locator(`[data-disp="${id}"]`).boundingBox()));
+    if (width < 500) assert.ok(b.y > a.y + a.height, `${nombre} ${width}: apiladas`);
+    if (process.env.CAPTURAS && saldo === 1400) await t.card.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-${width}-letra200.png` });
+    await t.cx.close();
+  } });
+  console.log("ok  letra al 200 %: cifras enteras y columnas apiladas");
+
+  // Avisos por plazo: el de la semana no tapa el del mes, y lo que no se sabe se dice.
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    const plan = (id, dueDate, amount) => ({ id, name: `Plan ${id}`, section: "variable", dueDate, amount, saved: 0, paidTxnId: null, paidDate: null, note: null, sortOrder: id });
+    const t = await abrir(ruta, hogar({ planes: [plan(1, "2026-12-17", 30), plan(2, "2026-12-28", 3000), plan(3, null, 2000), plan(4, "2026-12-29", null)] }), { ...prefs, width: 320 });
+    assert.deepEqual(await cifras(t.card), ["$425.50", "$875.50", "$1,575.50"], "no se restan");
+    // Junto a la cifra, sin abrir el detalle: qué se contó y cuántos faltan.
+    assert.equal(await t.card.locator("details").evaluate((d) => d.open), false);
+    for (const id of ["semana", "mes"]) assert.match(await t.card.locator(`[data-disp-aparte="${id}"]`).innerText(), /^Con previstos conocidos: [−\u2060]*\$[\d,.]+\. Falta contar 1 sin fecha y 1 sin monto\.$/, `${nombre} ${id}`);
+    await t.card.locator("summary").click();
+    const texto = (await t.card.innerText()).replace(/\s+/g, " ");
+    for (const parte of [/Provisional/, /Hasta el cobro \(1\) \$30\.00/, /Después, hasta el 31 dic \(2\) \$3,000\.00 \+ 1 sin monto/, /Sin fecha \(1\) \$2,000\.00/, /no incluye los que no tienen fecha ni los que no tienen monto/]) assert.match(texto, parte, nombre);
+    assert.deepEqual(await importesRotos(t.card), [], nombre);
+    if (process.env.CAPTURAS) await t.card.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-320-plazos.png` });
+    await t.cx.close();
+  });
+  // Solo previstos que no se pueden contar: se dice cuántos, sin inventar un importe.
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    const t = await abrir(ruta, hogar({ planes: [{ id: 1, name: "Plan", section: "variable", dueDate: null, amount: 2000, saved: 0, paidTxnId: null, paidDate: null, note: null, sortOrder: 1 }] }), { ...prefs, width: 320 });
+    assert.equal(await t.card.locator('[data-disp-aparte="semana"]').innerText(), "Sin contar previstos: 1 sin fecha.", nombre);
+    await t.cx.close();
+  });
+  console.log("ok  previstos por plazo, sin fecha y sin monto");
+
+  // El ojo propio: en los cuatro diseños, con teclado, aunque Cheque no esté, y se queda al recargar.
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    const t = await abrir(ruta, hogar({ renta: 2600 }), { ...prefs, width: 320, widgets: { hidden: ["cheque"] } });
+    assert.equal(await t.p.getByRole("button", { name: "Ocultar saldo del cheque" }).count(), 0, nombre);
+    const ojo = t.card.getByRole("button", { name: "Ocultar importes de Para gastar" });
+    assert.equal(await ojo.getAttribute("aria-pressed"), "false");
+    const antes = await t.modelo();
+    await ojo.focus();
+    await t.p.keyboard.press("Enter");
+    const tapada = async () => {
+      assert.equal(await ojo.getAttribute("aria-pressed"), "true");
+      if (!(await t.card.locator("details").evaluate((d) => d.open))) await t.card.locator("summary").click();
+      assert.deepEqual(await cifras(t.card), ["••••", "••••", "••••"], nombre);
+      assert.doesNotMatch(await t.card.innerText(), /\$\d|−\u2060?\$|No hay margen|Falta para|Falta antes/, nombre);
+      assert.equal(await t.card.locator(".is-falta").count(), 0, "ni el color dice que falta");
+    };
+    await tapada();
+    if (process.env.CAPTURAS) await t.card.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-320-oculto.png` });
+    await t.p.reload();
+    await t.card.waitFor();
+    await tapada();
+    await ojo.click();
+    assert.match((await cifras(t.card))[1], /−\$774\.50/);
+    assert.equal(await t.modelo(), antes);
+    await t.cx.close();
+  });
+  console.log("ok  ojo propio en los cuatro diseños");
+
+  // V3: el ojo de Cheque oculta también esta tarjeta; el propio no toca la de Cheque.
+  const v3 = await abrir("/hoy", hogar(), { daily: "v3" });
+  await v3.p.getByRole("button", { name: "Ocultar saldo del cheque" }).click();
+  await v3.card.locator("summary").click();
+  assert.doesNotMatch(await v3.card.innerText(), /\$\d/);
+  assert.deepEqual(await cifras(v3.card), ["••••", "••••", "••••"]);
+  await v3.p.getByRole("button", { name: "Mostrar saldo del cheque" }).click();
+  assert.deepEqual(await cifras(v3.card), ESPERADO);
+  await v3.card.getByRole("button", { name: "Ocultar importes de Para gastar" }).click();
+  assert.equal(await v3.p.getByRole("button", { name: "Ocultar saldo del cheque" }).count(), 1);
+  // Al revés: con esta tarjeta tapada por su ojo, ocultar y mostrar Cheque no la destapa.
+  const TAPADAS = ["••••", "••••", "••••"];
+  await v3.p.getByRole("button", { name: "Ocultar saldo del cheque" }).click();
+  assert.deepEqual(await cifras(v3.card), TAPADAS);
+  await v3.p.getByRole("button", { name: "Mostrar saldo del cheque" }).click();
+  assert.deepEqual(await cifras(v3.card), TAPADAS, "mostrar Cheque no revoca lo ocultado aquí");
+  await v3.p.reload();
+  await v3.card.waitFor();
+  assert.deepEqual(await cifras(v3.card), TAPADAS, "sigue tapada al recargar");
+  // Con Cheque oculto, el ojo propio sí destapa esta; volver a ocultar Cheque la tapa otra vez.
+  const propio = v3.card.getByRole("button", { name: "Ocultar importes de Para gastar" });
+  await v3.p.getByRole("button", { name: "Ocultar saldo del cheque" }).click();
+  await propio.click();
+  assert.deepEqual(await cifras(v3.card), ESPERADO);
+  assert.equal(await v3.p.getByRole("button", { name: "Mostrar saldo del cheque" }).count(), 1, "Cheque sigue oculto");
+  await v3.p.getByRole("button", { name: "Mostrar saldo del cheque" }).click();
+  await v3.p.getByRole("button", { name: "Ocultar saldo del cheque" }).click();
+  assert.deepEqual(await cifras(v3.card), TAPADAS);
+  await v3.p.getByRole("button", { name: "Mostrar saldo del cheque" }).click();
+  assert.deepEqual(await cifras(v3.card), ESPERADO);
+  // Dos cifras distintas en la misma pantalla: la de Cheque dice qué no descuenta.
+  assert.match(await v3.p.locator(".s-v3-paycheck").innerText(), /No descuenta pagos posteriores al cobro\./);
+  await v3.cx.close();
+  const act = await abrir("/hoy", hogar());
+  await act.p.evaluate(() => localStorage.setItem("panel-financiero-hoy-widgets-v1", JSON.stringify({ hidden: ["disponible"] })));
+  await act.p.reload();
+  await act.p.locator(".s-hoy-hero, .s-hero").first().waitFor();
+  assert.equal(await act.card.count(), 0, "se puede quitar");
+  await act.cx.close();
+  console.log("ok  ocultar importes y quitar la tarjeta");
+  console.log("PASS Para gastar: hoy, semana y mes en los cuatro diseños");
+} finally {
+  await browser.close();
+}
