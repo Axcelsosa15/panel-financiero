@@ -1880,6 +1880,13 @@
 
 /* Título de cada flujo en la misma tinta que el resto. */
 .simple h1:not(.s-legacy *) { color: var(--s-ink); }
+/* Los títulos de tarjeta también. Sin esto, la regla global `h2 { color: var(--blue-deep) }`
+   de styles.css pintaba de azul marino (#172436) unos títulos y de verde tinta otros en la
+   misma pantalla (Hoy, Cheque, Resumen de metas, Herramientas, Más, Límites por semana).
+   La especificidad es baja a propósito (una clase): le gana a `h2` suelto y pierde ante
+   cualquier regla con clase, así los títulos con color propio (Movimientos de hoy, alertas)
+   lo conservan. */
+.simple :where(h2, h3):where(:not(.s-legacy *)) { color: var(--s-ink); }
 
 /* Reloj: se queda completo, pero sin caja ni negrita para no ganarle al título. */
 .simple .day-clock.is-simple {
