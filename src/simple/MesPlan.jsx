@@ -535,7 +535,7 @@ export default function MesPlan({ state, save, route }) {
           <SectionFilterChips filters={FILTERS} sectionId={sectionId} setSectionId={setSectionId} />
         </div>
 
-        <div className="s-mes-select" role="toolbar" aria-label="Acciones en grupo">
+        <div className={`s-mes-select${filtering && !selectedVisible.length ? " is-filtro" : ""}`} role="toolbar" aria-label="Acciones en grupo">
           {selectedVisible.length ? (
             <>
               <strong>{cuenta(selectedVisible.length, "seleccionado", "seleccionados")}</strong>
