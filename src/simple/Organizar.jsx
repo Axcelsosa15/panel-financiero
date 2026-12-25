@@ -40,11 +40,11 @@ export default function Organizar({ tab, state, save }) {
 
 function Stats({ state }) {
   const summary = simpleSummary(state);
-  // Disponible es la respuesta: va primero y grande; las otras dos la explican.
+  // «Te queda» es la respuesta: va primero y grande; las otras dos la explican.
   return (
     <div className="s-stats s-stats-main">
       <div className={summary.over ? "s-stat is-over is-main" : "s-stat is-good is-main"}>
-        <span>Disponible</span>
+        <span>Te queda</span>
         <strong>{money(summary.left)}</strong>
       </div>
       <div className="s-stat">

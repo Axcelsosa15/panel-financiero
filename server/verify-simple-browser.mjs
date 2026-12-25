@@ -522,7 +522,7 @@ try {
 
   // Cheque es nativo: primero lo que puedes gastar y recuerda tu cheque en este navegador.
   await p.goto(`${base}/plan/cheque`);
-  const chequeHero = p.getByRole("region", { name: "Disponible hasta el cobro" });
+  const chequeHero = p.getByRole("region", { name: "Para gastar hasta el cobro" });
   await chequeHero.waitFor();
   assert.equal(await p.locator(".s-legacy .pw-panel").count(), 0, "Cheque ya no usa el marco viejo");
   const plan = p.getByRole("region", { name: "Plan semanal" });
@@ -741,7 +741,7 @@ try {
   assert.match(await summary.locator(".s-hero-number").innerText(), /550\.00/);
   const storedBefore = await peek.page.evaluate(k => localStorage.getItem(k), key);
   await summary.getByRole("link", { name: "Ver el plan del cheque →" }).click();
-  const realPlan = peek.page.getByRole("region", { name: "Disponible hasta el cobro" });
+  const realPlan = peek.page.getByRole("region", { name: "Para gastar hasta el cobro" });
   await realPlan.waitFor();
   assert.match(await realPlan.locator(".s-hero-number").innerText(), /550\.00/, "mismo motor en Cheque");
   await peek.page.goto(base + "/hoy");
