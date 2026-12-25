@@ -40,8 +40,8 @@ function hogar({ paycheck = { net: 900, hourlyNet: 0, essentials: 120, weekly: 2
 }
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
-async function abrir(ruta, model, { full = "actual", daily = "actual", width = 390, height = 900, scale = 1, letra = null, widgets = null } = {}) {
-  const cx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "America/New_York" });
+async function abrir(ruta, model, { full = "actual", daily = "actual", width = 390, height = 900, scale = 1, letra = null, widgets = null, movimiento = "reduce" } = {}) {
+  const cx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, serviceWorkers: "block", reducedMotion: movimiento, timezoneId: "America/New_York" });
   await cx.route("**/*", (r) => (r.request().url().startsWith("http://127.0.0.1:4173/") ? r.continue() : r.abort()));
   const p = await cx.newPage();
   const errores = [];
@@ -415,6 +415,34 @@ try {
     await t.cx.close();
   });
   console.log("ok  la hoja se baja con el dedo en el teléfono");
+
+  // Con movimiento, la hoja sale (baja en el teléfono, se encoge en escritorio)
+  // antes de desmontarse, por la X, Esc o el dedo; mientras sale no se toca.
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    for (const width of [390, 1280]) {
+      const t = await abrir(ruta, hogar(), { ...prefs, width, movimiento: "no-preference" });
+      const abrirHoja = async () => {
+        await t.card.locator('.disp-cifra-boton:has([data-disp="semana"])').click();
+        const hoja = t.p.locator('dialog.disp-traza[data-traza="semana"]');
+        await hoja.waitFor();
+        await t.p.waitForTimeout(260);
+        return hoja;
+      };
+      for (const cerrar of ["x", "esc"]) {
+        const hoja = await abrirHoja();
+        if (cerrar === "x") await hoja.locator(".disp-traza-cerrar").click();
+        else await t.p.keyboard.press("Escape");
+        const sale = await hoja.evaluate((el) => ({ clase: el.classList.contains("is-saliendo"), inerte: el.inert, anim: el.getAnimations().map((a) => a.animationName) })).catch(() => null);
+        assert.ok(sale?.clase, `${nombre} ${width}: al cerrar con ${cerrar} la hoja sale, no desaparece de golpe`);
+        assert.ok(sale.inerte, `${nombre} ${width}: mientras sale no se puede tocar`);
+        assert.ok(sale.anim.includes(width <= 760 ? "disp-traza-baja" : "disp-traza-encoge"), `${nombre} ${width}: sale con su animación (${sale.anim.join(",")})`);
+        await hoja.waitFor({ state: "detached", timeout: 2000 });
+        assert.equal(await t.p.evaluate(() => document.activeElement?.closest?.(".disp-cifra-boton") != null), true, `${nombre} ${width}: el foco vuelve a la cifra tras salir`);
+      }
+      await t.cx.close();
+    }
+  });
+  console.log("ok  la hoja sale con movimiento y luego se va");
   console.log("PASS Para gastar: hoy, semana y mes en los cuatro diseños");
 } finally {
   await browser.close();
