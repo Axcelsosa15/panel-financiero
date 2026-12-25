@@ -64,6 +64,10 @@
    debajo de otra. La raya entre columnas queda fuera del borde al apilarse. */
 .disp-periodos { display: flex; flex-wrap: wrap; gap: 12px 25px; overflow: hidden; padding-top: 12px; border-top: 1px solid var(--disp-line); }
 .disp > .disp-periodos > .disp-periodo { flex: 1 1 calc(50% - 1px); min-width: min-content; margin-inline-start: -13px; padding-inline-start: 12px; border-inline-start: 1px solid var(--disp-line); }
+/* Una columna cuando el tamaño de letra deja poco ancho útil (incluye 200 %). */
+@container (max-width: 16rem) {
+  .disp > .disp-periodos > .disp-periodo { flex-basis: 100%; }
+}
 .disp-detalle { border-top: 1px solid var(--disp-line); }
 .disp-detalle > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: var(--disp-ink); font-size: 0.95rem; font-weight: 600; list-style: none; cursor: pointer; }
 .disp-detalle > summary::-webkit-details-marker { display: none; }
@@ -192,6 +196,10 @@ a.disp-traza-parte:focus-visible { outline: 2px solid var(--disp-accent); outlin
 .disp-traza .is-falla :is(.disp-traza-nombre, .disp-traza-monto) { color: var(--disp-bad); }
 .disp-traza .disp-traza-cuadra { margin: 0; color: var(--disp-accent); font-weight: 700; }
 .disp-traza .disp-traza-cuadra.is-falla { color: var(--disp-bad); }
+/* Provisional: cuadrar al centavo no la hace firme; lo dice al lado del «✓». */
+.disp-traza .disp-traza-provisional { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--disp-warn-bg); color: var(--disp-ink); font-size: 0.85rem; line-height: 1.4; }
+.disp-traza .disp-traza-provisional p { margin: 0 0 4px; font-weight: 700; }
+.disp-traza .disp-traza-provisional ul { margin: 0; padding-left: 1.1em; }
 .disp-traza-pasos { counter-reset: paso; }
 body:has(dialog.disp-traza[open]) { overflow: hidden; }
 

@@ -444,6 +444,29 @@ try {
   });
   console.log("ok  un gasto ilegible no deja Hoy sin cifra y la tarjeta pide revisar");
 
+  // Un gasto fijo sin monto: la tarjeta es provisional y lo dice con lo que le falta;
+  // la hoja cuadra, pero no deja leer ese «✓» como «seguro».
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    const model = hogar();
+    model.budgetLines.push({ id: 9, group: "fijo", name: "Gimnasio", monthlyAmount: null, dueDay: 17, week: null, sortOrder: 9 });
+    const t = await abrir(ruta, model, { ...prefs, width: 390 });
+    assert.match(await t.card.locator(".disp-tag").innerText(), /Provisional/, `${nombre}: provisional`);
+    await t.card.locator("summary").click();
+    assert.match(await t.card.innerText(), /Gimnasio: falta su monto o su fecha; no se reserva/, `${nombre}: la tarjeta dice qué falta`);
+    await t.card.locator('.disp-cifra-boton:has([data-disp="semana"])').click();
+    const hoja = t.p.locator('dialog.disp-traza[data-traza="semana"]');
+    await hoja.waitFor();
+    assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"), "si", `${nombre}: cuadra con lo que hay`);
+    const aviso = hoja.locator("[data-traza-provisional]");
+    assert.equal(await aviso.count(), 1, `${nombre}: la hoja avisa que es provisional`);
+    assert.match(await aviso.innerText(), /Cuadra con lo que hay, pero la cifra es provisional:[\s\S]*Gimnasio: falta su monto o su fecha; no se reserva/, `${nombre}: con el mismo motivo`);
+    const caja = await hoja.evaluate((el) => ({ desborda: el.scrollWidth - el.clientWidth }));
+    assert.ok(caja.desborda <= 1, `${nombre}: el aviso cabe`);
+    assert.deepEqual(t.errores, [], nombre);
+    await t.cx.close();
+  });
+  console.log("ok  la hoja dice cuándo la cifra es provisional aunque cuadre");
+
   // Con movimiento, la hoja sale (baja en el teléfono, se encoge en escritorio)
   // antes de desmontarse, por la X, Esc o el dedo; mientras sale no se toca.
   await enParalelo(async ([ruta, prefs, nombre]) => {
