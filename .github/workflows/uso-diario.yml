@@ -69,6 +69,8 @@ jobs:
         if: matrix.donde == 'main'
         run: node server/verify-dia-a-dia-browser.mjs
       - name: Hoy con la fecha real (Para gastar, Cuentas, Pasivos)
+        # Corre aunque el recorrido de tres días haya fallado: un fallo no esconde el otro.
+        if: ${{ !cancelled() }}
         env:
           PANEL_URL: ${{ matrix.donde == 'publicada' && 'https://axcelsosa15.github.io/panel-financiero/' || '' }}
         run: node server/verify-hoy-real-browser.mjs

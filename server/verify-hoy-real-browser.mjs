@@ -92,6 +92,11 @@ page.on("console", (msg) => {
 const paso = async (nombre, fn) => {
   try { await fn(); } catch (error) {
     await page.screenshot({ path: `qa-screenshots/hoy-real-${nombre}.png`, fullPage: true }).catch(() => {});
+    // Lo que se veía, en el log: las capturas del artefacto piden sesión en GitHub.
+    const visto = await page.evaluate(() => `${location.href} · ${document.title} · ${document.body?.innerText.replace(/\s+/g, " ").slice(0, 700)}`).catch((e) => String(e));
+    console.log(`  en pantalla: ${visto}`);
+    if (errores.length) console.log(`  errores: ${errores.join(" | ").slice(0, 900)}`);
+    if (cortadas.length) console.log(`  cortadas: ${[...new Set(cortadas)].slice(0, 8).join(" | ")}`);
     throw new Error(`${HOY} · ${nombre}: ${error.message}`, { cause: error });
   }
   console.log(`ok ${nombre}`);
