@@ -145,7 +145,9 @@ select cron.schedule(
       'Content-Type', 'application/json',
       'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'ritmo_push_key')
     ),
-    body := '{"modo":"reloj"}'::jsonb
+    body := '{"modo":"reloj"}'::jsonb,
+    -- 20 s: con la función y la base en frío, los 5 s por defecto no bastan.
+    timeout_milliseconds := 20000
   );
   $$
 );
