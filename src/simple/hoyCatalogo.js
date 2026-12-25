@@ -13,6 +13,8 @@ import { debtProgress } from "../deudasStats.js";
 import { encabezadoDeudas } from "./deudasEncabezado.js";
 import { resumenMetas } from "./metasResumen.js";
 import { money, shortDate, upcomingBills } from "./simpleModel.js";
+import { movimientosPeriodo } from "./hoyResumen.js";
+import { enQueSeVa, horaDeGasto } from "./habitos.js";
 
 export const CATALOGO_LINKS = Object.freeze({
   liquidez: { href: "/plan/cheque", label: "Ver en Cheque →", fuente: "Cheque" },
@@ -20,6 +22,8 @@ export const CATALOGO_LINKS = Object.freeze({
   colchon: { href: "/metas/resumen", label: "Ver en Metas →", fuente: "Metas" },
   "vence-semana": { href: "/metas", label: "Ver lo que viene →", fuente: "Lo que viene" },
   metas: { href: "/patrimonio/capital", label: "Ver en Capital →", fuente: "Capital" },
+  "en-que-se-va": { href: "/plan/movimientos", label: "Ver tus movimientos →", fuente: "Movimientos" },
+  "hora-gasto": { href: "/hoy/patrones", label: "Ver tus patrones →", fuente: "Movimientos" },
 });
 
 const SIN_DATOS = (id, title, note) => ({ id, title, value: null, note, level: "ok", lines: [], ...CATALOGO_LINKS[id] });
@@ -124,6 +128,57 @@ export function vistaMetas(state) {
   });
 }
 
+const vecesTxt = (n) => (n === 1 ? "1 vez" : `${n} veces`);
+
+export function vistaEnQueSeVa(state) {
+  return seguro("en-que-se-va", "En qué se va el mes", () => {
+    const r = enQueSeVa(movimientosPeriodo(state, "mes"));
+    if (!r) return SIN_DATOS("en-que-se-va", "En qué se va el mes", "Aún no anotas gastos este mes.");
+    const [primero] = r.items;
+    const lines = [];
+    if (r.masVeces.veces > 1 && r.masVeces.label !== primero.label) lines.push(`Lo que más repites: ${r.masVeces.label}, ${vecesTxt(r.masVeces.veces)} (${money(r.masVeces.monto)})`);
+    if (r.resto) lines.push(`y ${r.resto === 1 ? "1 cosa más" : `${r.resto} cosas más`}`);
+    return {
+      id: "en-que-se-va",
+      title: "En qué se va el mes",
+      value: money(r.total),
+      note: `${vecesTxt(r.veces)} este mes · lo más grande: ${primero.label}`,
+      level: "ok",
+      lines,
+      grafica: {
+        type: "reparto",
+        aria: "Tus 3 gastos más grandes del mes",
+        items: r.items.map((item, index) => ({ label: item.label, share: item.share, detalle: `${money(item.monto)} · ${vecesTxt(item.veces)}`, top: index === 0 })),
+      },
+      ...CATALOGO_LINKS["en-que-se-va"],
+    };
+  });
+}
+
+export function vistaHoraGasto(state) {
+  return seguro("hora-gasto", "A qué hora gastas", () => {
+    const r = horaDeGasto(movimientosPeriodo(state, "mes"));
+    if (!r) return SIN_DATOS("hora-gasto", "A qué hora gastas", "Aún no anotas gastos variables este mes.");
+    if (!r.top) return SIN_DATOS("hora-gasto", "A qué hora gastas", "Tus gastos de este mes no tienen hora anotada.");
+    const lines = r.sinHora ? [`${vecesTxt(r.sinHora)} sin hora, no entran`] : [];
+    const mayor = Math.max(...r.bloques.map((b) => b.veces), 1);
+    return {
+      id: "hora-gasto",
+      title: "A qué hora gastas",
+      value: r.top.label,
+      note: `${r.top.veces} de ${r.veces} gastos variables · ${money(r.top.monto)} (${r.top.rango})`,
+      level: "ok",
+      lines,
+      grafica: {
+        type: "reparto",
+        aria: "Tus gastos variables del mes por momento del día",
+        items: r.bloques.map((b) => ({ label: b.label, share: b.veces / mayor, detalle: `${vecesTxt(b.veces)} · ${money(b.monto)}`, top: b.id === r.top.id })),
+      },
+      ...CATALOGO_LINKS["hora-gasto"],
+    };
+  });
+}
+
 const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
 
 /**
@@ -176,6 +231,8 @@ const VISTAS = {
   colchon: vistaColchon,
   "vence-semana": vistaVenceSemana,
   metas: vistaMetas,
+  "en-que-se-va": vistaEnQueSeVa,
+  "hora-gasto": vistaHoraGasto,
 };
 
 /** La vista de una tarjeta del catálogo, o null si el id no es del catálogo. */
