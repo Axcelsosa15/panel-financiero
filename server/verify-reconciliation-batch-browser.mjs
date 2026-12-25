@@ -23,7 +23,17 @@ try{
   const errors=[];p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>d.accept());
   await p.goto(root+"#"+route+"#sin-cuenta");const bulk=p.getByRole("region",{name:"Asignar cuenta en grupo"});
   await bulk.waitFor();
-  const get=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+  const get=(page=p)=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+  // Renderer processes may see a localStorage write on different frames.
+  // Compare with the writer's committed snapshot, never the reader's first (possibly stale) read.
+  const seen=async(page,expected)=>{
+   for(let i=0;i<60;i++){
+    const actual=await get(page);
+    if(JSON.stringify(actual)===JSON.stringify(expected))return;
+    await page.waitForTimeout(25);
+   }
+   assert.deepEqual(await get(page),expected,"cross-tab snapshot did not propagate");
+  };
   const writes=()=>p.evaluate(()=>window.qaWrites);
   const start=await get(),w0=await writes();
   const open=async()=>{await bulk.getByLabel("Cuenta para todos").selectOption("1");await bulk.getByRole("button",{name:/Revisar grupo/}).click();};
@@ -43,11 +53,24 @@ try{
   // Concurrent notes edit affects duplicate evidence even for a matched candidate.
   await bulk.getByLabel("Seleccionar #3").check();await bulk.getByText(/Confirmo que revisé/).click();
   const other=await cx.newPage();await other.clock.setFixedTime(today);await other.goto(root+"#/hoy");await other.locator("h1").first().waitFor();
-  await other.evaluate(k=>{const v=JSON.parse(localStorage.getItem(k));v.txns.find(t=>t.id===4).notes="Cambio concurrente de evidencia";localStorage.setItem(k,JSON.stringify(v));},key);
-  const changed=await get();
+  const changeInOther=async(id,field,value)=>{
+   // Don't let the synthetic writer accidentally overwrite the main tab's last confirmed edit.
+   await seen(other,await get());
+   const committed=await other.evaluate(({key,id,field,value})=>{
+    const v=JSON.parse(localStorage.getItem(key));v.txns.find(t=>t.id===id)[field]=value;
+    localStorage.setItem(key,JSON.stringify(v));
+    return JSON.parse(localStorage.getItem(key)).txns;
+   },{key,id,field,value});
+   assert.deepEqual(committed.find(t=>t.id===id)[field],value,"other tab committed its edit");
+   await seen(p,committed);
+   return committed;
+  };
+  const changed=await changeInOther(4,"notes","Cambio concurrente de evidencia");
+  const beforeBlocked=await writes();
   await bulk.getByRole("button",{name:/Aplicar asignación/}).click();
   await bulk.getByRole("alert").waitFor();assert.match(await bulk.getByRole("alert").innerText(),/coincidencias cambiaron/);
   assert.deepEqual(await get(),changed,"stale evidence blocks entire group");
+  assert.equal(await writes(),beforeBlocked,"stale preview does not write any row");
   await bulk.getByRole("button",{name:"Cancelar asignación"}).click();
   await open();await bulk.getByLabel("Seleccionar #5").uncheck();
   const beforeFailure=await get();
@@ -63,20 +86,22 @@ try{
   assert.deepEqual(after.map(t=>[t.id,t.accountId]),[[1,1],[2,1],[3,null],[4,1],[5,null],[6,null],[7,2]]);
   assert.equal(after.length,start.length);
   // Undo reverses only the two assignments and keeps unrelated edits.
-  await other.evaluate(k=>{const v=JSON.parse(localStorage.getItem(k));v.txns.find(t=>t.id===7).notes="Conservar edición ajena";localStorage.setItem(k,JSON.stringify(v));},key);
+  const edited=await changeInOther(7,"notes","Conservar edición ajena");
   await bulk.getByRole("button",{name:/Deshacer asignación del grupo/}).click();
   await bulk.getByText(/Asignación deshecha/).waitFor();
   const undone=await get();
   assert.equal(undone.find(t=>t.id===1).accountId,null);assert.equal(undone.find(t=>t.id===2).accountId,null);
   assert.equal(undone.find(t=>t.id===7).notes,"Conservar edición ajena");
+  assert.deepEqual(undone,edited.map(t=>[1,2].includes(t.id)?{...t,accountId:null}:t),"undo only resets the assigned account fields");
   // Stale inverse must reject the entire undo.
   await open();await bulk.getByRole("button",{name:/Aplicar asignación/}).click();
   await bulk.getByText("Cuenta asignada a 3 movimientos.",{exact:true}).waitFor();
-  await other.evaluate(k=>{const v=JSON.parse(localStorage.getItem(k));v.txns.find(t=>t.id===2).amount=27;localStorage.setItem(k,JSON.stringify(v));},key);
-  const beforeUndo=await get();
+  const beforeUndo=await changeInOther(2,"amount",27);
+  const beforeStaleUndo=await writes();
   await bulk.getByRole("button",{name:/Deshacer asignación del grupo/}).click();
   await bulk.getByRole("alert").waitFor();assert.match(await bulk.getByRole("alert").innerText(),/El grupo cambió/);
   assert.deepEqual(await get(),beforeUndo);
+  assert.equal(await writes(),beforeStaleUndo,"stale inverse does not write any row");
   const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
   assert.ok(dims[1]<=dims[0]+2);
   assert.deepEqual(errors,[]);await cx.close();console.log("PASS asignación masiva",width,route,"preview/cancel/duplicate/stale/atomic/quota/undo");

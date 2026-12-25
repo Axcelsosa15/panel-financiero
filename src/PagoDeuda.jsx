@@ -4,7 +4,7 @@ import {useDialogFocusTrap} from "./master/useDialogFocusTrap.js";
 import {createPortal} from "react-dom";
 import {useMaster} from "./master/Master.jsx";
 import {useDraftGuard} from "./draftGuard.js";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { api } from "./api";
 import BotonAccion from "./BotonAccion.jsx";
 import { asDate, weekOf } from "../server/finance.js";
@@ -38,16 +38,25 @@ export default function PagarButton({ debt, state, save }) {
   const dialogRef=useRef(null);useDialogFocusTrap(open,dialogRef);
   const accounts = state?.accounts?.rows || [];
 
-  useEffect(() => {
-    if (!open) return undefined;
+  function openPayment() {
+    if (open) { close(); return; }
+    // Initialize the draft in the same render as the dialog; a delayed effect
+    // could otherwise expose an empty/obsolete amount before it was selected.
     setChanged(false);setProblem("");createdRef.current=false;
     setAmount(montoSugerido(debt));
     setDate(state?.today || "");
     setAccountId("");
-    const id = window.requestAnimationFrame(() => amountRef.current?.select());
-    return () => {window.cancelAnimationFrame(id);window.requestAnimationFrame(()=>triggerRef.current?.focus({preventScroll:true}));};
-    // Solo al abrir: no queremos pisar lo que el usuario ya tecleó.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setOpen(true);
+  }
+
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    // Focus the actual control before the visible dialog can receive input.
+    // select() alone does not guarantee focus, and a later frame can steal it
+    // from a field the user has already tapped.
+    amountRef.current?.focus({preventScroll:true});
+    amountRef.current?.select();
+    return () => triggerRef.current?.focus({preventScroll:true});
   }, [open]);
 
   useEffect(() => {
@@ -111,7 +120,7 @@ export default function PagarButton({ debt, state, save }) {
         aria-label={`Registrar un pago de ${debt.name}`}
         aria-haspopup="dialog"
         aria-expanded={open ? "true" : "false"}
-        onClick={() => setOpen((value) => !value)}
+        onClick={openPayment}
       >
         Pagar
       </button>
