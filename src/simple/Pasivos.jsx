@@ -42,12 +42,39 @@ const FILTROS = [
   ["collection", "En cobranza"],
   ["incomplete", "Incompletos"],
 ];
-const ORDENES = [["original", "Orden original"], ["name", "Nombre A–Z"], ["balance", "Mayor saldo"], ["apr", "Mayor APR"]];
+const ORDENES = [["urgencia", "Más urgente primero"], ["original", "Orden original"], ["name", "Nombre A–Z"], ["balance", "Mayor saldo"], ["apr", "Mayor APR"]];
 
 /** Para buscar sin que importen tildes ni mayúsculas: «credito» encuentra «Crédito». */
 const plano = (text) => String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
 
 const enCobranza = (debt) => debt.inCollection === "Sí" || debt.inCollection === "Si";
+
+const vacio = (value) => value == null || value === "";
+
+/** Qué le falta a un acreedor incompleto, en palabras: «saldo, APR y día de pago». */
+function faltantes(debt) {
+  const falta = [["saldo", debt.currentBalance], ["APR", debt.apr], ["mínimo", debt.minPayment], ["día de pago", debt.dueDay]]
+    .filter(([, value]) => vacio(value)).map(([label]) => label);
+  return falta.length > 1 ? `${falta.slice(0, -1).join(", ")} y ${falta.at(-1)}` : falta[0] || "";
+}
+
+/**
+ * Más urgente primero: atrasadas (la más vieja antes), luego las que deben por
+ * fecha de pago, luego las que deben sin día, y al final saldadas y sin saldo.
+ */
+function urgencia(debt) {
+  const debe = !vacio(debt.currentBalance) && Number(debt.currentBalance) > 0;
+  if (debt.overdue) return [0, String(debt.cycleDue || "")];
+  if (debe && debt.nextDue) return [1, String(debt.nextDue)];
+  if (debe) return [2, ""];
+  if (vacio(debt.currentBalance)) return [3, ""];
+  return [4, ""];
+}
+const porUrgencia = (a, b) => {
+  const [ga, fa] = urgencia(a);
+  const [gb, fb] = urgencia(b);
+  return ga - gb || fa.localeCompare(fb) || Number(b.minPayment || 0) - Number(a.minPayment || 0);
+};
 
 /** Estado de la fila: texto y tono de la píldora. */
 function estado(debt) {
@@ -246,7 +273,7 @@ export default function Pasivos({ state, save }) {
   const [opened, setOpened] = useState(() => anchorRecordId("deuda"));
   const [query, setQuery] = useState("");
   const [filtro, setFiltro] = useState("all");
-  const [sort, setSort] = useState("original");
+  const [sort, setSort] = useState("urgencia");
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -284,6 +311,7 @@ export default function Pasivos({ state, save }) {
     const q = plano(query.trim());
     const list = rows.filter((debt) => (!q || plano(debt.name).includes(q)) && pasaFiltro(debt, filtro));
     const desc = (key) => (a, b) => Number(b[key] ?? -Infinity) - Number(a[key] ?? -Infinity);
+    if (sort === "urgencia") list.sort(porUrgencia);
     if (sort === "balance") list.sort(desc("currentBalance"));
     if (sort === "apr") list.sort(desc("apr"));
     if (sort === "name") list.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "es"));
@@ -461,7 +489,7 @@ export default function Pasivos({ state, save }) {
                     <span className={debt.overdue ? "s-date-chip s-pas-chip-tarde" : "s-date-chip"}>{fechaFila ? shortDate(fechaFila) : "Sin día"}</span>
                     <span className="s-list-main">
                       <strong>{debt.name}</strong>
-                      <small>{apr} · {minimo}</small>
+                      <small>{debt.incomplete && faltantes(debt) ? `Falta ${faltantes(debt)}` : `${apr} · ${minimo}`}</small>
                     </span>
                     <span className="s-pas-fila-fin">
                       <span className="s-amount-out">{debt.currentBalance == null ? "—" : money(debt.currentBalance)}</span>
