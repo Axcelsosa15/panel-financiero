@@ -354,6 +354,13 @@ export function planPaycheck(state, input) {
     }else if(FLOW_OUT.has(t.section))addOutflow(t.date,"Registrado · "+(t.name||"Salida"),Math.max(0,cents(t.amount)-(creditedFuture.get(t.id)||0)),{tipo:"movimiento",id:t.id,monthId:t.monthId,date:t.date});
   }
   for(const transfer of futureTransfers.values())addOutflow(transfer.date,"Transferencia registrada",transfer.amount,transfer.ref);
+  // Salidas de un escenario del Simulador (por ejemplo, un pago extra a
+  // deudas cada mes). Solo existen si quien llama las pasa; nunca se guardan.
+  for(const row of Array.isArray(input.extraOutflows)?input.extraOutflows:[]){
+    const raw=String(row?.amount??"").trim();
+    if(typeof row?.date!=="string"||row.date<state.today||!/^\d+(\.\d{1,2})?$/.test(raw))continue;
+    addOutflow(row.date,row.name||"Salida del escenario",cents(raw),{tipo:"escenario"});
+  }
 
   let balance = cash - essentials - extra;
   let lowest = balance;

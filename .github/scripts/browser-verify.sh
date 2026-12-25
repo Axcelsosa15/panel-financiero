@@ -105,6 +105,7 @@ suite node server/verify-goal-confidence-browser.mjs
 suite node server/verify-auto-update-focused-field-browser.mjs
 suite node server/verify-proximos-obligaciones-browser.mjs
 suite node server/verify-simulator-draft-browser.mjs
+suite node server/verify-simulador-escenarios-browser.mjs
 suite node server/verify-neutral-signals-browser.mjs
 suite node server/verify-gota-continuity-browser.mjs
 suite node server/verify-reconciliation-batch-browser.mjs
