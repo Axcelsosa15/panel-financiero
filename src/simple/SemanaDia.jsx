@@ -1,12 +1,15 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import BatchAccount from "../BatchAccount";
+import BotonAccion from "../BotonAccion.jsx";
 import DueCalendar from "../DueCalendar";
 import { localTime } from "../txnCapture.js";
 import { api } from "../api";
+import { useDraftGuard } from "../draftGuard.js";
 import { fecha, fechaCorta, cuenta } from "../format";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import { SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
+import { leerMonto } from "../../server/fieldParsers.js";
 import { asDate, weekOf } from "../../server/finance.js";
 import { SectionFilterChips, TransferRow, TxnRow } from "./MesPlan.jsx";
 import { suavizarBaja, useEntradaLateral } from "./movimientoFilas.js";
@@ -184,6 +187,10 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
   const [date, setDate] = useState(startDate);
   const [time, setTime] = useState(() => startDate === state.today ? localTime() : "");
   const [accountId, setAccountId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState("");
+  const busyRef = useRef(false);
+  useDraftGuard(busy || Boolean(name.trim() || amount.trim()));
   const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
   const listId = `s-add-${current.id}`;
   return (
@@ -197,23 +204,36 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
         className="s-plan-form s-week-add"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (disabled) return;
-          const next = name.trim();
-          const nextAccountId = accountId === "" ? null : Number(accountId);
-          if (!(await guard(next, sectionId, nextAccountId))) return;
-          save(() => api.createTxn({
-            monthId: current.id,
-            week,
-            section: sectionId,
-            name: next || null,
-            amount: amount === "" ? null : amount,
-            date: (fixedDate || date) || null,
-            time: time || null,
-            accountId: nextAccountId,
-          })).then(() => {
-            setName("");
-            setAmount("");
-          }).catch(() => {});
+          // El candado va antes de cualquier espera: dos toques, un movimiento.
+          if (disabled || busyRef.current) return;
+          busyRef.current = true;
+          setBusy(true);
+          setDone("");
+          try {
+            const next = name.trim();
+            const nextAccountId = accountId === "" ? null : Number(accountId);
+            if (!(await guard(next, sectionId, nextAccountId))) return;
+            await save(() => api.createTxn({
+              monthId: current.id,
+              week,
+              section: sectionId,
+              name: next || null,
+              amount: amount === "" ? null : amount,
+              date: (fixedDate || date) || null,
+              time: time || null,
+              accountId: nextAccountId,
+            }));
+            const guardado = leerMonto(amount).value;
+            setDone(`Agregado: ${next || section.title}${guardado == null ? "" : ` por ${money(guardado)}`}.`);
+            // Si ya empezaste el siguiente mientras guardaba, eso no se borra.
+            setName((actual) => (actual === name ? "" : actual));
+            setAmount((actual) => (actual === amount ? "" : actual));
+          } catch {
+            // save() enseña el error; lo escrito se queda para reintentar.
+          } finally {
+            busyRef.current = false;
+            setBusy(false);
+          }
         }}
       >
         <label className="s-field">
@@ -224,11 +244,11 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
         </label>
         <label className="s-field">
           <span>{section.name}</span>
-          <input list={listId} aria-label={section.name} placeholder={section.name} value={name} disabled={disabled} onChange={(event) => setName(event.target.value)} />
+          <input list={listId} aria-label={section.name} placeholder={section.name} value={name} disabled={disabled} onChange={(event) => { setDone(""); setName(event.target.value); }} />
         </label>
         <label className="s-field">
           <span>Monto</span>
-          <input aria-label="Monto" placeholder="0.00" inputMode="decimal" value={amount} disabled={disabled} onChange={(event) => setAmount(event.target.value)} />
+          <input aria-label="Monto" placeholder="0.00" inputMode="decimal" value={amount} disabled={disabled} onChange={(event) => { setDone(""); setAmount(event.target.value.replace(/[^0-9.,]/g, "")); }} />
         </label>
         {fixedDate ? null : (
           <label className="s-field">
@@ -247,10 +267,11 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
           </select>
         </label>
         <div className="s-actions">
-          <button type="submit" className="s-primary" disabled={disabled}>Agregar</button>
+          <BotonAccion type="submit" className="s-primary" ocupado={busy} disabled={disabled}>Agregar</BotonAccion>
         </div>
         <datalist id={listId}>{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
       </form>
+      {done ? <p className="s-done" role="status">{done}</p> : null}
     </section>
   );
 }

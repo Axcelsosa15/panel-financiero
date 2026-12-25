@@ -367,9 +367,23 @@ function Presupuesto({ state, save }) {
   const cuentaNombre = (bar) => accounts.find((a) => a.id === savedCap(bar)?.cuentaId)?.name || null;
   const porCuenta = presupuestoPorCuenta(state);
   const [newLine, setNewLine] = useState({ category: "", amount: "" });
+  const [hecho, setHecho] = useState("");
   const [detalleId, setDetalleId] = useState(null);
   const lineNames = new Set(bars.map((bar) => `${bar.group}:${bar.name}`));
   const free = expenseCategories(state).filter((option) => !lineNames.has(`${option.group}:${option.name}`));
+
+  // Volver a escribir el mismo valor no es un cambio: ni pregunta ni cuenta.
+  const cambioLimite = (bar) => bar.id in limits && limits[bar.id] !== String(bar.limit || "") && Number(limits[bar.id]) !== bar.limit;
+  const cambioTope = (bar) => bar.id in caps && Object.entries(caps[bar.id]).some(([field, value]) => String(value) !== String(savedCap(bar)?.[field] ?? ""));
+  const cambiadas = bars.filter((bar) => cambioLimite(bar) || cambioTope(bar)).length;
+  useDraftGuard(busy || (editing && cambiadas > 0) || Boolean(newLine.category || newLine.amount));
+
+  const cancelar = () => {
+    if (cambiadas && !window.confirm(`¿Descartar los cambios en ${cambiadas === 1 ? "1 límite" : `${cambiadas} límites`}?`)) return;
+    setEditing(false);
+    setLimits({});
+    setCaps({});
+  };
 
   const saveLimits = async () => {
     const changed = bars.filter((bar) => bar.id in limits && Number(limits[bar.id]) !== bar.limit);
@@ -392,6 +406,7 @@ function Presupuesto({ state, save }) {
           return result;
         });
       }
+      setHecho(cambiadas ? `Guardaste ${cambiadas === 1 ? "1 límite" : `${cambiadas} límites`}.` : "No había cambios que guardar.");
       setEditing(false);
       setLimits({});
       setCaps({});
@@ -426,13 +441,14 @@ function Presupuesto({ state, save }) {
           <h2 id="s-budget-title">Presupuesto por categoría</h2>
           {editing ? (
             <div className="s-actions-inline">
-              <button type="button" className="s-ghost" onClick={() => { setEditing(false); setLimits({}); setCaps({}); }}>Cancelar</button>
+              <button type="button" className="s-ghost" disabled={busy} onClick={cancelar}>Cancelar</button>
               <BotonAccion className="s-primary" ocupado={busy} onClick={saveLimits}>Guardar límites</BotonAccion>
             </div>
           ) : (
-            <button type="button" className="s-ghost" onClick={() => setEditing(true)}>Editar límites</button>
+            <button type="button" className="s-ghost" onClick={() => { setHecho(""); setEditing(true); }}>Editar límites</button>
           )}
         </header>
+        {hecho ? <p className="s-done" role="status">{hecho}</p> : null}
         {bars.length ? (
           <ul className="s-bars">
             {bars.map((bar) => {
@@ -457,6 +473,7 @@ function Presupuesto({ state, save }) {
                         <span className="sr-only">Límite de {bar.name}</span>
                         $<input
                           inputMode="decimal"
+                          disabled={busy}
                           value={limits[bar.id] ?? (bar.limit || "")}
                           onChange={(event) => setLimits((current) => ({ ...current, [bar.id]: event.target.value.replace(/[^0-9.,]/g, "") }))}
                         />
@@ -492,15 +509,15 @@ function Presupuesto({ state, save }) {
                   <span className="s-actions-inline s-topes-inputs">
                     <label className="s-inline-input">
                       <span>Día</span>
-                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de día de ${bar.name}`} value={capValue(bar, "dia")} onChange={(event) => setCap(bar, "dia", event.target.value)} />
+                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de día de ${bar.name}`} disabled={busy} value={capValue(bar, "dia")} onChange={(event) => setCap(bar, "dia", event.target.value)} />
                     </label>
                     <label className="s-inline-input">
                       <span>Semana</span>
-                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de semana de ${bar.name}`} value={capValue(bar, "semana")} onChange={(event) => setCap(bar, "semana", event.target.value)} />
+                      $<input inputMode="decimal" placeholder="—" aria-label={`Tope de semana de ${bar.name}`} disabled={busy} value={capValue(bar, "semana")} onChange={(event) => setCap(bar, "semana", event.target.value)} />
                     </label>
                     <label className="s-inline-input">
                       <span>Sale de</span>
-                      <select aria-label={`Cuenta de donde sale ${bar.name}`} value={cuentaValue(bar)} onChange={(event) => setCuenta(bar, event.target.value)}>
+                      <select aria-label={`Cuenta de donde sale ${bar.name}`} disabled={busy} value={cuentaValue(bar)} onChange={(event) => setCuenta(bar, event.target.value)}>
                         <option value="">Sin cuenta</option>
                         {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                       </select>

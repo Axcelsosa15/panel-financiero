@@ -59,4 +59,58 @@ try{for(const [full,width,fallback] of [["actual",1440,false],["patrimonial",390
  assert.deepEqual(await stored(),[11.11,22.22],"all declined/accepted drafts left confirmed data untouched");
  assert.deepEqual(errors,[]);await cx.close();
  console.log("PASS",full,width,fallback?"history markers fallback":"native history indexes","clean navigation, Back cancel/accept, Forward, failed draft, reload cancel/accept, modal retention");
-}}finally{await browser.close();}
+}
+ // Límites y Semana/Día: lo escrito pide confirmación al salir y al guardar se dice qué quedó.
+ for(const width of [390,1440]){
+  const cx=await browser.newContext({viewport:{width,height:900},hasTouch:width<600,isMobile:width<600,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();p.setDefaultTimeout(8500);await p.clock.setFixedTime(now);
+  const errors=[],prompts=[];let accept=false;p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>{prompts.push(d.message());return accept?d.accept():d.dismiss();});
+  const propio=structuredClone(model);
+  propio.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:300,week:null,sortOrder:1},{id:2,group:"variable",name:"Gasolina QA",monthlyAmount:100,week:null,sortOrder:2}];
+  await p.addInitScript(({key,model})=>{
+   if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));
+   window.qaFail=false;const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(window.qaFail&&k===key)throw new DOMException("QA quota","QuotaExceededError");return original.call(this,k,v);};
+  },{key,model:propio});
+  const saved=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  const waitPrompt=async n=>{for(let i=0;i<40&&prompts.length<n;i++)await p.waitForTimeout(75);assert.equal(prompts.length,n,`${width}px: preguntas ${JSON.stringify(prompts)}`);};
+
+  // Límites
+  const limites=root+"#/plan/presupuesto",limite=p.getByLabel("Límite de Comida QA");
+  const editar=p.getByRole("button",{name:"Editar límites"}),cancelar=p.getByRole("button",{name:"Cancelar",exact:true});
+  await p.goto(limites);await editar.click();await cancelar.click();await editar.waitFor();
+  assert.equal(prompts.length,0,"cancelar sin cambios no pregunta");
+  await editar.click();await limite.fill("450");
+  await p.goto(root+"#/plan/mes");await waitPrompt(1);await p.waitForURL(limites);assert.equal(await limite.inputValue(),"450","quedarse conserva el límite escrito");
+  await cancelar.click();await waitPrompt(2);assert.equal(await limite.inputValue(),"450","decir que no a Cancelar conserva el límite");
+  await p.evaluate(()=>{window.qaFail=true;});await p.getByRole("button",{name:"Guardar límites"}).click();
+  await p.waitForTimeout(400);assert.equal(await limite.inputValue(),"450","si falla, lo escrito sigue ahí");
+  assert.equal(await p.getByText("Guardaste 1 límite",{exact:false}).count(),0,"un fallo no dice que guardó");
+  await p.evaluate(()=>{window.qaFail=false;});await p.getByRole("button",{name:"Guardar límites"}).click();
+  await p.getByText("Guardaste 1 límite.",{exact:true}).waitFor();
+  assert.deepEqual((await saved()).budgetLines.map(b=>b.monthlyAmount),[450,100]);
+  await editar.click();await p.getByLabel("Tope de día de Gasolina QA",{exact:true}).fill("20");
+  accept=true;await cancelar.click();await waitPrompt(3);await editar.waitFor();accept=false;
+  await p.goto(root+"#/plan/mes");await p.locator(".s-mes").first().waitFor();assert.equal(prompts.length,3,"guardado o descartado, salir ya no pregunta");
+
+  // Semana y Día
+  for(const [ruta,otra] of [["semana/3","semana/4"],["dia/2026-12-18","dia/2026-12-19"]]){
+   const aqui=`${root}#/plan/mes/${month.id}/${ruta}`,form=p.locator("form.s-week-add"),antes=prompts.length;
+   const monto=form.getByLabel("Monto",{exact:true}),nombre=form.locator("input[list]"),boton=form.locator("button[type=submit]");
+   await p.goto(aqui);await monto.fill("$12.50x");assert.equal(await monto.inputValue(),"12.50","el monto se limpia igual que en Varios");
+   await p.goto(`${root}#/plan/mes/${month.id}/${otra}`);await waitPrompt(antes+1);await p.waitForURL(aqui);assert.equal(await monto.inputValue(),"12.50","quedarse conserva el monto");
+   await nombre.fill(`QA ${ruta}`);
+   const total=(await saved()).txns.length;
+   await p.evaluate(()=>{window.qaFail=true;});await boton.click();await p.waitForTimeout(400);
+   assert.equal(await monto.inputValue(),"12.50","si falla, el monto sigue ahí");
+   await p.evaluate(()=>{window.qaFail=false;});
+   await boton.evaluate(b=>{b.click();b.click();});
+   await p.getByText(`Agregado: QA ${ruta} por $12.50.`,{exact:true}).waitFor();await p.waitForTimeout(300);
+   assert.equal((await saved()).txns.length,total+1,`${ruta}: dos toques, un solo movimiento`);
+   assert.equal(await monto.inputValue(),"");
+   await p.goto(`${root}#/plan/mes/${month.id}/${otra}`);await p.waitForTimeout(300);assert.equal(prompts.length,antes+1,"guardado, salir no pregunta");
+  }
+  assert.deepEqual(errors,[]);await cx.close();
+  console.log("PASS límites y semana/día",width,"salir, cancelar, fallo, doble toque y confirmación");
+ }
+}finally{await browser.close();}
