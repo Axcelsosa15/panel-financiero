@@ -39,7 +39,7 @@ try{
   const cash=panel("cash-today"),dist=panel("distribution"),activity=panel("activity-week"),quality=panel("account-quality");
   await cash.waitFor();await dist.waitFor();await activity.waitFor();await quality.waitFor();
   const before=await p.evaluate(key=>localStorage.getItem(key),key);
-  assert.equal(await p.locator('[data-page-layout="cuentas"] [data-panel]').count(),9);
+  assert.equal(await p.locator('[data-page-layout="cuentas"] [data-panel]').count(),10);
   assert.equal(await panel("accounts").getByRole("button",{name:"Agregar cuenta"}).count(),1);
   assert.equal(await panel("transfer").getByRole("button",{name:"Transferir",exact:true}).count(),1);
   if(c.case==="known"){
