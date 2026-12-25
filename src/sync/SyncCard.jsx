@@ -4,7 +4,7 @@ import useSyncStatus, { syncLabel } from "./useSyncStatus.js";
 import BotonAccion, { useHecho } from "../BotonAccion.jsx";
 import ForgetDeviceCopies from "./ForgetDeviceCopies.jsx";
 import CloudVersions from "./CloudVersions.jsx";
-import { amPm } from "../format.js";
+import { amPm, money } from "../format.js";
 
 function when(iso) {
   if (!iso) return "";
@@ -113,6 +113,8 @@ export default function SyncCard() {
           {status.email ? <span className="s-muted"> · {status.email}</span> : null}
         </p>
         {status.message && <p className="s-muted">{status.message}</p>}
+        {status.bankReview && <BankCollisionReview review={status.bankReview}/>}
+
         <div className="s-actions-inline">
           <BotonAccion className="s-ghost s-small" ocupado={busy || status.state === "syncing"} textoOcupado="Sincronizando…" hecho={sincronizado && status.state === "ok"} textoHecho="Sincronizado"
             onClick={() => run(async () => { await syncNow(); marcarSincronizado(); })}>Sincronizar ahora</BotonAccion>
@@ -134,4 +136,25 @@ export default function SyncCard() {
       {error && <p className="s-error" role="alert">{error}</p>}
     </section>
   );
+}
+
+/** Comparison, not an overwrite action. Transfer/reference evidence is atomic. */
+function BankCollisionReview({review}) {
+  return <section className="s-stack" aria-label="Revisión bancaria pendiente">
+    <h3>Compara los dos registros</h3>
+    <p className="s-muted">La sincronización está pausada para evitar duplicar o perder un movimiento. El orden A/B no identifica un dispositivo.</p>
+    {review.records.map((rows,index)=><div className="s-card s-stack" key={index}>
+      <strong>Registro {index===0?"A":"B"}</strong>
+      {review.incomplete?.[index] && <p>Transferencia incompleta o inconsistente. No se puede resolver aquí.</p>}
+      {rows.map((row,i)=><div key={i}>
+        <strong>{row.side ? row.side+" · " : ""}{row.account}</strong>
+        <p>{row.amount==null?"Monto sin anotar":money(row.amount,{digits:2})} · {row.date||"Sin fecha"}</p>
+        <p>{row.classification}{row.category?" · "+row.category:""}</p>
+        <small className="s-muted">{row.sourceConfirmed?"Origen bancario registrado":"Sin origen bancario en esta parte"}</small>
+      </div>)}
+    </div>)}
+    <p>{review.reason==="protected"?"Hay una transferencia o una revisión vinculada que debe conservarse completa.":"Puede haber diferencias de categoría, destino, importe, fecha u otros datos vinculados."}</p>
+    <a className="s-link" href="#/plan/movimientos">Revisar Movimientos en este aparato →</a>
+    <p className="s-muted">Compara fecha, importe y cuenta con el otro aparato. Antes de editar, guarda una copia en Guía. Si una transferencia o un vínculo bancario sigue distinto, conserva ambos registros y consulta las versiones; no borres una mitad ni reemplaces todo el hogar. Después de corregir un dato verificable, vuelve aquí y sincroniza.</p>
+  </section>;
 }

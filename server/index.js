@@ -1,3 +1,4 @@
+import { saveBankDirectory, unlinkBankDirectoryAccount } from "./bankDirectory.js";
 import { applyBatchMethod } from "../src/batchMethod.js";
 import { validatePlan } from "./installments.js";
 import { applyInstallmentChange } from "./installmentChanges.js";
@@ -235,8 +236,18 @@ app.post("/api/installments/change", (req,res)=>{
   sendState(req,res);
 });
 
+app.put("/api/bank-directory", (req,res) => {
+  tx(db,()=>{
+    const model=loadModel(db);
+    const directory=saveBankDirectory(model.settings.bankDirectory,req.body,model.accounts);
+    db.prepare("UPDATE settings SET bank_directory_json=? WHERE household_id=?").run(JSON.stringify(directory),HOUSEHOLD_ID);
+  });
+  sendState(req,res);
+});
+
 app.patch("/api/settings", (req, res) => {
   const body = req.body || {};
+  if ("bankDirectory" in body) fail("Usa el editor del mapa bancario para guardar los cambios");
   const current = db.prepare("SELECT * FROM settings WHERE household_id = ?").get(HOUSEHOLD_ID);
   let monthChoice = current.month_choice;
   let extra = current.extra_payment;
@@ -600,8 +611,13 @@ app.delete("/api/accounts/:id", (req, res) => {
   if (topesLinkedToAccount(mappedTopes, id).length) fail("Desvincula la cuenta de las categorías en Presupuesto antes de borrarla");
   const used = db.prepare("SELECT COUNT(*) AS n FROM txn WHERE household_id = ? AND account_id = ?").get(HOUSEHOLD_ID, id).n;
   if (used || db.prepare("SELECT COUNT(*) AS n FROM plan WHERE household_id = ? AND account_id = ?").get(HOUSEHOLD_ID, id).n) fail("Quita o cambia los movimientos y planes de esa cuenta antes de borrarla");
+  const directory=loadModel(db).settings.bankDirectory;
+  const unlinked=directory==null?null:unlinkBankDirectoryAccount(directory,id);
   recordUndo("account");
-  db.prepare("DELETE FROM account WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  tx(db,()=>{
+    if(unlinked)db.prepare("UPDATE settings SET bank_directory_json=? WHERE household_id=?").run(JSON.stringify(unlinked),HOUSEHOLD_ID);
+    db.prepare("DELETE FROM account WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
+  });
   sendState(req, res);
 });
 

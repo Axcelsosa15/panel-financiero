@@ -1,0 +1,60 @@
+/** Temporary balance comparison UI: cent exact, independent cards and no write. */
+import assert from "node:assert/strict";
+import {mkdir} from "node:fs/promises";
+import {initialData} from "./initial.js";
+import {seedToModel} from "../src/clientStore.js";
+const {chromium}=await import(process.env.PW_MODULE||"playwright");
+const root=process.env.BASE_URL||"http://127.0.0.1:4173/panel-financiero/";
+const evidence=process.env.EVIDENCE_DIR;
+const key="panel-financiero-model-v1",today=new Date("2026-12-24T12:00:00-05:00");
+const m=seedToModel(initialData(today));m.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
+m.accounts=[{id:1,name:"Cuenta corriente principal de cooperativa con nombre largo",kind:"banco",openingBalance:100,sortOrder:1},{id:2,name:"Ahorro sin movimientos",kind:"banco",openingBalance:0,sortOrder:2},{id:3,name:"Tarjeta personal",kind:"tarjeta",openingBalance:-5,sortOrder:3},{id:4,name:"Cuenta sin saldo inicial",kind:"banco",openingBalance:null,sortOrder:4}];
+for(let n=5;n<=38;n++)m.accounts.push({id:n,name:"Cuenta de prueba "+n,kind:n===5?"tarjeta":"banco",openingBalance:n,sortOrder:n});
+m.settings.bankDirectory={version:1,institutions:Array.from({length:11},(_,i)=>({id:"inst-"+(i+1),name:i===0?"Cooperativa de prueba":"Institución "+(i+1)})),assignments:m.accounts.map(a=>({accountId:a.id,institutionId:"inst-"+(a.id<=5?1:2+((a.id-6)%10))})),cards:Array.from({length:14},(_,i)=>({id:"card-"+(i+1),name:"Alias QA "+(i+1),accountId:i+1}))};
+m.txns=[{id:1,monthId:1,week:4,date:"2026-12-22",name:"Ingreso QA",section:"ingreso",amount:.03,accountId:1,sortOrder:1},{id:2,monthId:1,week:4,date:"2026-12-26",name:"Futuro QA",section:"variable",amount:.05,accountId:1,sortOrder:2}];
+if(evidence)await mkdir(evidence,{recursive:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
+try{for(const [width,daily,glass] of [[320,"v3",true],[390,"actual",false],[430,"v3",false]]){
+ const cx=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);
+ const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({m,key,daily,glass})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));if(glass)localStorage.setItem("panel-financiero-vidrio","on");}},{m,key,daily,glass});
+ await p.goto(root+"#/patrimonio/mapa-bancario");
+ const page=p.locator(".s-mapa-bancario");await page.waitFor();await p.evaluate(()=>document.fonts.ready);
+ const read=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),before=await read();
+ const group=page.getByRole("region",{name:"Cooperativa de prueba",exact:true});
+ await group.locator(".mb-group-toggle").click();
+ const accounts=group.locator(".mb-account");
+ const compare=async(account,date,amount)=>{
+   const panel=account.locator(".mb-reconcile");await panel.getByRole("button",{name:/Conciliar saldo/i}).click();
+   await panel.getByLabel("Fecha del saldo observado").fill(date);await panel.getByLabel("Saldo observado",{exact:true}).fill(amount);
+   await panel.getByRole("button",{name:"Comparar saldo",exact:true}).click();return panel;
+ };
+ const a=await compare(accounts.nth(0),"2026-12-24","100.04");
+ await a.getByText("Diferencia detectada",{exact:true}).waitFor();assert.match(await a.innerText(),/\+\$0\.01/);assert.match(await a.innerText(),/\$100\.03/);assert.match(await a.innerText(),/No modifica el libro/);
+ if(evidence)await a.screenshot({path:`${evidence}/after-difference-${width}.png`});
+ await a.getByLabel("Saldo observado",{exact:true}).fill("100.03");assert.ok(await a.getByText(/Cambios sin comparar/).isVisible());
+ await a.getByRole("button",{name:"Comparar saldo",exact:true}).click();await a.getByText("Coincide con el libro",{exact:true}).waitFor();
+ // A historical statement uses the selected cutoff, excluding later records.
+ await a.getByLabel("Fecha del saldo observado").fill("2026-12-21");await a.getByLabel("Saldo observado",{exact:true}).fill("100");await a.getByRole("button",{name:"Comparar saldo",exact:true}).click();await a.getByText("Coincide con el libro",{exact:true}).waitFor();assert.match(await a.innerText(),/\$100\.00/);
+ await a.getByLabel("Fecha del saldo observado").fill("2026-12-24");await a.getByLabel("Saldo observado",{exact:true}).fill("100.03");await a.getByRole("button",{name:"Comparar saldo",exact:true}).click();
+ const zero=await compare(accounts.nth(1),"2026-12-24","0");await zero.getByText("Coincide con el libro",{exact:true}).waitFor();assert.match(await zero.innerText(),/\$0\.00/);
+ const card=await compare(accounts.nth(2),"2026-12-24","-5");await card.getByText("Coincide con el libro",{exact:true}).waitFor();assert.match(await card.innerText(),/saldo a favor/i);
+ const unknown=await compare(accounts.nth(3),"2026-12-24","0");await unknown.getByText("No comparable",{exact:true}).waitFor();assert.match(await unknown.innerText(),/Sin confirmar|Provisional/);
+ if(evidence)await unknown.screenshot({path:`${evidence}/after-incomplete-${width}.png`});
+ await a.getByLabel("Saldo observado",{exact:true}).fill("");await a.getByRole("button",{name:"Comparar saldo",exact:true}).click();assert.ok(await a.getByRole("alert").filter({hasText:/saldo observado/i}).isVisible());
+ await a.getByLabel("Fecha del saldo observado").fill("2026-12-25");await a.getByRole("button",{name:"Comparar saldo",exact:true}).click();assert.ok(await a.getByRole("alert").filter({hasText:/futura|hoy/i}).isVisible());
+ await a.getByLabel("Fecha del saldo observado").fill("2026-12-24");await a.getByLabel("Saldo observado",{exact:true}).fill("1.234");await a.getByRole("button",{name:"Comparar saldo",exact:true}).click();assert.ok(await a.getByRole("alert").filter({hasText:/decimales|claro/i}).isVisible());
+ await a.getByRole("button",{name:"Consultar origen del saldo",exact:true}).click();
+ assert.ok(await accounts.first().locator(".mb-balance-body").isVisible());
+ const geometry=await page.evaluate(el=>({doc:document.documentElement.scrollWidth,view:innerWidth,short:[...el.querySelectorAll(".mb-reconcile :is(button,a,input,select)")].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.height&&r.height<43.9}).map(e=>e.textContent),overflow:[...el.querySelectorAll(".mb-reconcile,.mb-reconcile-results,.mb-reconcile-fields")].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className)}));
+ assert.equal(geometry.doc,geometry.view);assert.deepEqual(geometry.short,[]);assert.deepEqual(geometry.overflow,[]);
+ await group.locator(".mb-group-toggle").click();await group.locator(".mb-group-toggle").click();
+ const restored=accounts.first().locator(".mb-reconcile");await restored.getByRole("button",{name:/Conciliar saldo/i}).click();await restored.getByText("Coincide con el libro",{exact:true}).waitFor();assert.ok(await restored.getByText(/Cambios sin comparar/).isVisible());
+ assert.deepEqual(await read(),before);assert.deepEqual(errors,[]);
+ await p.reload();await page.waitFor();await group.locator(".mb-group-toggle").click();
+ assert.equal(await accounts.first().locator(".mb-reconcile").getByText("Coincide con el libro",{exact:true}).count(),0,"comparaciones no persistidas");
+ assert.deepEqual(await read(),before);
+ console.log("PASS statement review UI",width,daily,glass,geometry);await cx.close();
+}}finally{await browser.close();}

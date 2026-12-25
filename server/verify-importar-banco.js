@@ -1,3 +1,5 @@
+import { reviewProgress } from "../src/banco/review.js";
+import assertReview from "node:assert/strict";
 /**
  * Importar el CSV del banco (ADR-005). Datos inventados.
  *
@@ -150,7 +152,8 @@ const CSV = `Date,Description,Amount
 let filas = revisar(CSV, cheques, state);
 const por = (texto) => filas.filter((f) => f.crudo.startsWith(texto));
 await check("cada fila cae en su grupo", () => {
-  assert.equal(por("SUPER NORTE 0123")[0].grupo, "probable", "otro nombre, dos días después y sin cuenta");
+  assert.equal(por("SUPER NORTE 0123")[0].grupo, "revisar", "otro nombre, dos días después y sin cuenta");
+  assert.equal(por("SUPER NORTE 0123")[0].sugerida, "", "un candidato único no es una identidad confirmada");
   assert.equal(por("CAFE")[0].grupo, "revisar", "dos parecidos: no se elige solo");
   assert.equal(por("CAFE")[0].sugerida, "");
   assert.deepEqual(por("GASOLINERA").map((f) => f.grupo), ["nuevo", "nuevo"]);
@@ -164,11 +167,11 @@ await check("no se enlaza por sentido, cuenta o fecha equivocados", () => {
   const uno = (linea) => revisar(`Date,Description,Amount\n${linea}\n`, cheques, state)[0].grupo;
   assert.equal(uno("12/20/2026,ABONO,42.10"), "nuevo", "entra dinero, lo anotado sale");
   assert.equal(uno("12/22/2026,SUPER,-42.10"), "nuevo", "cuatro días");
-  assert.equal(uno("12/21/2026,SUPER,-42.10"), "probable", "tres días");
+  assert.equal(uno("12/21/2026,SUPER,-42.10"), "revisar", "tres días, decisión explícita");
 });
 
 const cafe = todos(state).find((t) => t.name === "Café").id;
-const elegir = (f) => f.crudo.startsWith("CAFE") ? `enlazar:${cafe}` : f.crudo.startsWith("TIENDA") ? "omitir"
+const elegir = (f) => f.crudo.startsWith("SUPER NORTE 0123") ? `enlazar:${f.candidatos[0].id}` : f.crudo.startsWith("CAFE") ? `enlazar:${cafe}` : f.crudo.startsWith("TIENDA") ? "omitir"
   : f.crudo.startsWith("TRANSFER") ? `transferencia:${ahorros}` : f.crudo.startsWith("GASOLINERA") ? "nuevo:variable:Gasolina" : f.sugerida;
 await check("todo o nada: una fila mala no guarda ninguna", async () => {
   const malo = cuerpo(filas, cheques, elegir);
@@ -212,9 +215,11 @@ await check("el mismo archivo otra vez no trae nada nuevo", async () => {
 });
 await check("la otra cuenta reconoce su pata de la transferencia", async () => {
   const [f] = revisar("Date,Description,Amount\n12/15/2026,TRANSFER FROM CHK,200.00\n", ahorros, state);
-  assert.equal(f.grupo, "probable");
-  assert.equal(cambioDeSaldo([{ fila: f, accion: f.sugerida }], { cuentaId: ahorros, today: state.today }), 0, "ya contaba en el saldo");
-  const luego = await api.importBank(cuerpo([f], ahorros));
+  assert.equal(f.grupo, "revisar");
+  assert.equal(f.sugerida, "", "ni una pata de transferencia se vincula sin decidir");
+  const accion = `enlazar:${f.candidatos[0].id}`;
+  assert.equal(cambioDeSaldo([{ fila: f, accion }], { cuentaId: ahorros, today: state.today }), 0, "ya contaba en el saldo");
+  const luego = await api.importBank(cuerpo([f], ahorros, () => accion));
   assert.equal(saldo(luego, ahorros), 200, "no se cuenta dos veces");
   state = await api.undo();
 });
@@ -267,7 +272,7 @@ await check("respeta los duplicados que ya se excluyeron", async () => {
   const luz = "Date,Description,Amount\n12/10/2026,ELECTRICA,-80.00\n";
   const f = revisar(luz, cheques, state);
   assert.equal(f[0].candidatos.length, 1, "el excluido no se ofrece");
-  state = await api.importBank(cuerpo(f, cheques));
+  state = await api.importBank(cuerpo(f, cheques, row => `enlazar:${row.candidatos[0].id}`));
   assert.equal(todos(state).filter((t) => t.name === "Luz").length, 1, "enlazar no revive el excluido");
 
   // Uno importado y luego excluido no vuelve a salir.
@@ -308,16 +313,17 @@ await check("importar lo mismo en dos aparatos sin sincronizar no duplica", asyn
   assert.deepEqual(choques, []);
   assert.equal(unido.txns.filter((t) => t.transferGroupId != null).length, 2);
 });
-await check("al quitar repetidos no se pierde la otra mitad de una transferencia", () => {
+await check("al encontrar repetidos incompatibles no se pierde la otra mitad de una transferencia", () => {
   const t = (id, accountId, ref, extra = {}) => ({ id, accountId, amount: 5, transferGroupId: null, bank: ref ? { ref, text: "" } : undefined, ...extra });
   const g = { transferGroupId: 7 };
   const quedan = (base, txns) => dedupeBankRows({ txns: base }, { txns, plans: [{ paidTxnId: 3 }] });
-  const suelta = quedan([], [t(3, 2, "r2"), t(1, 1, "r1", g), t(2, 2, "r2", g)]);
-  assert.deepEqual(suelta.txns.map((x) => x.id), [1, 2], "gana la transferencia completa");
-  assert.equal(suelta.plans[0].paidTxnId, 2);
+  const suelta = [t(3, 2, "r2"), t(1, 1, "r1", g), t(2, 2, "r2", g)];
+  const snap = structuredClone(suelta);
+  assert.throws(() => quedan([], suelta), { code: "BANK_IMPORT_CONFLICT" });
+  assert.deepEqual(suelta, snap, "las dos clasificaciones quedan intactas");
   const vieja = t(3, 2, "r2");
-  assert.deepEqual(quedan([vieja], [vieja, t(1, 1, "r1", g), t(2, 2, "r2", g)]).txns.length, 3, "r1 no está en otro sitio: quedan todos");
-  assert.deepEqual(quedan([vieja], [vieja, t(1, 1, null, g), t(2, 2, "r2", g)]).txns.map((x) => x.id), [3]);
+  assert.throws(() => quedan([vieja], [vieja, t(1, 1, "r1", g), t(2, 2, "r2", g)]), { code: "BANK_IMPORT_CONFLICT" });
+  assert.throws(() => quedan([vieja], [vieja, t(1, 1, null, g), t(2, 2, "r2", g)]), { code: "BANK_IMPORT_CONFLICT" });
   assert.equal(quedan([], [t(1, 1, "r1"), t(2, 2, "r1")]).txns.length, 2, "otra cuenta no es repetido");
 });
 
@@ -336,9 +342,64 @@ await check("dedupe conserva evidencia revisada y vínculos de una pata sin huel
   const conflict=dedupeBankRows({txns:[original]},{txns:[original,copy,different],settings:{planConfirmationConflicts:conflicts}});
   assert.deepEqual(conflict.txns.map(t=>t.id),[1,2,3]);
   const g1=t(4,2,null,{transferGroupId:7}),g2=t(5,1,"a",{transferGroupId:7});
-  const paid=dedupeBankRows({txns:[original]},{txns:[original,g1,g2],plans:[{id:9,paidTxnId:4}]});
-  assert.deepEqual(paid.txns.map(t=>t.id),[1,4,5]);assert.equal(paid.plans[0].paidTxnId,4);
+  const paid={txns:[original,g1,g2],plans:[{id:9,paidTxnId:4}]};
+  const paidSnap=structuredClone(paid);
+  assert.throws(()=>dedupeBankRows({txns:[original]},paid),{code:"BANK_IMPORT_CONFLICT"});
+  assert.deepEqual(paid,paidSnap);
   const direct=dedupeBankRows({txns:[original]},{txns:[original,copy],plans:[{id:9,paidTxnId:2}]});
   assert.deepEqual(direct.txns.map(t=>t.id),[1]);assert.equal(direct.plans[0].paidTxnId,1);
 });
+
+await check("microtransacciones: no vincula comercios distintos aunque importe, día y cuenta coincidan", async () => {
+  state = await api.importModel(JSON.parse(inicio), { replace: true });
+  state = await anotar({name:"Alimentos",notes:"Cafetería QA",date:"2026-12-23",amount:2.5,accountId:cheques});
+  const manual=todos(state).find(t=>t.notes==="Cafetería QA");
+  const original=JSON.stringify(api.exportModel());
+  const parking="Date,Description,Amount\n12/23/2026,PARKING QA,-2.50\n";
+  const coffee="Date,Description,Amount\n12/23/2026,CAFETERIA QA,-2.50\n";
+  const [p]=revisar(parking,cheques,state),[c]=revisar(coffee,cheques,state);
+  for(const row of [p,c]){
+    assert.equal(row.grupo,"revisar");assert.equal(row.sugerida,"");
+    assert.deepEqual(row.candidatos.map(t=>t.id),[manual.id]);
+  }
+  assert.equal(JSON.stringify(api.exportModel()),original,"clasificar no guarda");
+  await assert.rejects(async()=>api.importBank(cuerpo([p],cheques)),/Falta decidir/);
+  assert.equal(JSON.stringify(api.exportModel()),original,"sin decisión, no hay escritura");
+  // Two bank rows can both resemble the same manual row. Neither is reserved
+  // or silently selected before the person decides.
+  const rows=revisar(parking+"12/23/2026,CAFETERIA QA,-2.50\n",cheques,state);
+  assert.deepEqual(rows.map(f=>f.sugerida),["",""]);
+  assert.deepEqual(rows.map(f=>f.grupo),["revisar","revisar"]);
+  await assert.rejects(async()=>api.importBank(cuerpo(rows,cheques,()=>`enlazar:${manual.id}`)),/cambió/);
+  assert.equal(JSON.stringify(api.exportModel()),original,"dos enlaces al mismo movimiento no guardan ninguno");
+  // Legitimate manual match is still linked explicitly; the other merchant is a separate purchase.
+  const choose=f=>f.crudo.startsWith("PARKING")?"nuevo:variable:":`enlazar:${manual.id}`;
+  state=await api.importBank(cuerpo(rows,cheques,choose));
+  assert.equal(state.importado.nuevos,1);assert.equal(state.importado.enlazados,1);
+  assert.equal(saldo(state,cheques),95,"ambas compras restan, no desaparecen $2.50");
+  assert.equal(todos(state).find(t=>t.id===manual.id).bank.text,"CAFETERIA QA");
+  assert.equal(todos(state).filter(t=>t.bank?.text==="PARKING QA").length,1);
+  assert.ok(revisar(parking+"12/23/2026,CAFETERIA QA,-2.50\n",cheques,state).every(f=>f.grupo==="fuera"&&f.motivo==="ya importado"));
+  state=await api.undo();assert.equal(JSON.stringify(api.exportModel()),original);
+  state=await anotar({name:"Alimentos",notes:"Micro QA",date:"2026-12-23",amount:.01,accountId:cheques});
+  const [tiny]=revisar("Date,Description,Amount\n12/23/2026,DISTINTO QA,-0.01\n",cheques,state);
+  assert.equal(tiny.grupo,"revisar");assert.equal(tiny.sugerida,"");
+});
+
 console.log(`ok  importar del banco: ${n} comprobaciones`);
+
+// Review decisions across many tiny rows: exclusions never block, duplicate
+// link choices block both rows, and new purchases never conflict by amount.
+{
+  const row=(ref,grupo,accion)=>({fila:{ref,grupo},accion});
+  const many=Array.from({length:120},(_,i)=>row(`r${i}`,"revisar",i===0?"enlazar:10":i===119?"enlazar:10":i===55?"":"nuevo:variable:"));
+  many.push(row("outside","fuera","enlazar:10"));
+  const result=reviewProgress(many);
+  assertReview.deepEqual([...result.conflictos],["r0","r119"]);
+  assertReview.deepEqual([...result.pendientes],["r55"]);
+  assertReview.equal(result.porResolver.size,3);
+  many[119].accion="nuevo:variable:";
+  assertReview.equal(reviewProgress(many).conflictos.size,0);
+  assertReview.equal(reviewProgress(many).porResolver.size,1);
+  console.log("PASS review progress 120 rows: conflicts across pages, exclusions, independent new purchases");
+}

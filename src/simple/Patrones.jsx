@@ -44,7 +44,7 @@ export default function Patrones({ state }) {
         <a className="s-link" href={hrefOf("/hoy/cierre")}>Cerrar el día →</a>
       </section>
 
-      <Senales title="Conexiones" signals={senalesPatrones(state)} here="#/hoy/patrones" />
+      <Senales state={state} title="Conexiones" signals={senalesPatrones(state)} here="#/hoy/patrones" />
 
       {p.visible ? (
         <>

@@ -1,0 +1,20 @@
+import assert from "node:assert/strict";
+import {compute} from "./finance.js";
+import {seedToModel} from "../src/clientStore.js";
+import {initialData} from "./initial.js";
+import {paycheckDefaults,planPaycheck} from "../src/paycheck.js";
+const today=new Date(2026,11,16,12);
+const fresh=()=>{const m=seedToModel(initialData(today));m.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:500,sortOrder:1}];m.budgetLines=[{id:1,name:"Internet",group:"fijo",monthlyAmount:60,dueDay:18,sortOrder:1}];return m;};
+const out=(id,extra={})=>({id,name:"Reparación QA",section:"variable",amount:300,saved:0,dueDate:"2026-12-17",accountId:1,sortOrder:1,...extra});
+function run(plans,txns=[]){const m=fresh();m.plans=plans;m.txns=txns;const s=compute(m,today);const before=JSON.stringify(s);const p=planPaycheck(s,{...paycheckDefaults(s),net:"500",essentials:"100",weekly:"100",floor:"50",extra:"0"});assert.equal(JSON.stringify(s),before);return p;}
+let p=run([out(1)]);
+assert.equal(p.due,60);assert.equal(p.available,290);assert.equal(p.pendingPlans.count,1);assert.equal(p.pendingPlans.knownAmount,300);assert.equal(p.pendingPlans.conditionalMargin,-10);assert.ok(p.warnings.length);
+p=run([out(1,{dueDate:"2026-12-19"}),out(2,{section:"ingreso",amount:999}),out(3,{dueDate:null}),out(4,{dueDate:"2026-12-18",amount:0})]);
+assert.deepEqual(p.pendingPlans,{count:1,knownAmount:0,unknownAmountCount:0,undatedCount:1,conditionalMargin:290});
+p=run([out(1,{name:"Internet",category:"Internet",section:"fijo",amount:60}),out(2,{id:2,amount:null}),out(3,{amount:25.15,saved:25.15,dueDate:"2026-12-15"})]);
+assert.equal(p.due,60);assert.equal(p.available,290);assert.equal(p.pendingPlans.knownAmount,85.15);assert.equal(p.pendingPlans.unknownAmountCount,1);assert.equal(p.pendingPlans.conditionalMargin,204.85);
+p=run([out(1,{dueDate:null})]);assert.equal(p.pendingPlans.count,0);assert.equal(p.pendingPlans.undatedCount,1);assert.ok(!p.warnings.length);
+const m=fresh(),month=m.months.find(m=>m.month===12&&m.year===2026);
+p=run([out(1,{paidTxnId:5,paidDate:"2026-12-16"})],[{id:5,monthId:month.id,week:3,section:"variable",name:"Reparación QA",amount:300,date:"2026-12-16",accountId:1,sortOrder:1}]);
+assert.equal(p.pendingPlans.count,0);assert.equal(p.shortfall,10);assert.ok(!p.warnings.length);
+console.log("PASS dated pending outflows: 290 vs -10 conditional, overlap kept separate, paid/out-of-horizon/undated excluded, unknown and zero preserved, no mutation");

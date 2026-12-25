@@ -138,3 +138,9 @@
   margin-inline-start: 4px;
   line-height: 1;
 }
+
+/* Movimientos: the scope and page controls stay inside the daily card. */
+.s-moves-scope { font-size: .875rem; color: var(--s-muted); line-height: 1.5; }
+.s-moves-paging { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 8px; align-items: center; text-align: center; }
+.s-moves-paging button { min-height: 44px; min-width: 0; justify-self: stretch; }
+.s-moves-paging span { font-size: .875rem; white-space: nowrap; }

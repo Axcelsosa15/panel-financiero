@@ -4,6 +4,7 @@ import { savedScenario } from "../paycheckScenario.js";
 import { money, fechaCorta } from "../format.js";
 import { hrefOf } from "./routes.js";
 import { weekdayLetter, parseIso } from "./simpleModel.js";
+import PendingPlansNotice from "../PendingPlansNotice.jsx";
 import { isoDate } from "../../server/finance.js";
 
 const usd = value => money(value, { digits: 2 });
@@ -16,12 +17,12 @@ export function usePaycheckPeek(state, enabled) {
     const input = { ...paycheckDefaults(state), ...savedScenario(state) };
     const complete = ["cash", "net", "essentials", "weekly"].every(key => String(input[key] ?? "").trim() !== "");
     const plan = complete ? planPaycheck(state, input) : null;
-    return { input, plan, today: state.today, provisional: Boolean(plan?.warnings?.length || state.accounts?.withoutAccount) };
+    return { input, plan, state, today: state.today, provisional: Boolean(plan?.warnings?.length || state.accounts?.withoutAccount) };
   }, [state, enabled]);
 }
 
 export default function PaycheckPeek({ data, showBalance, onToggleBalance }) {
-  const { input, plan, provisional } = data;
+  const { input, plan, provisional, state } = data;
   if (!plan || plan.error) {
     return (
       <section className="s-card s-v3-paycheck s-v3-paycheck-empty" aria-labelledby="s-v3-paycheck-title">
@@ -32,7 +33,7 @@ export default function PaycheckPeek({ data, showBalance, onToggleBalance }) {
     );
   }
   const shortage = plan.shortfall > 0;
-  const label = shortage ? "Falta para cubrir el plan" : provisional ? "Margen provisional hasta el cobro" : "Disponible estimado hasta el cobro";
+  const label = shortage ? "Falta para cubrir el plan" : provisional ? (plan.pendingPlans?.count ? "Margen provisional sin previstos pendientes" : "Margen provisional hasta el cobro") : "Disponible estimado hasta el cobro";
   const val = v => showBalance ? usd(v) : "••••";
   return (
     <section className={`s-hero s-v3-paycheck${shortage ? " is-over" : ""}`} aria-labelledby="s-v3-paycheck-title">
@@ -50,6 +51,7 @@ export default function PaycheckPeek({ data, showBalance, onToggleBalance }) {
         <div><span>Vencimientos reservados</span><strong>{val(plan.due)}</strong></div>
         <div><span>Próximo cheque</span><strong>{val(plan.nextDeposit)}</strong></div>
       </div>
+      <PendingPlansNotice plan={plan} state={state} payday={input.payday} showBalance={showBalance}/>
       {provisional ? <p className="s-hero-foot">Hay datos incompletos o sin cuenta: revísalos antes de gastar.</p> : null}
       <a className="s-v3-hero-link" href={hrefOf("/plan/cheque")}>Ver el plan del cheque →</a>
     </section>
@@ -85,8 +87,9 @@ export function PaycheckDetails({ data, showBalance }) {
       <section className="s-card s-v3-breakdown" aria-labelledby="s-v3-breakdown-title">
         <header className="s-card-head"><div><p className="s-eyebrow">Esta semana</p><h2 id="s-v3-breakdown-title">Tu cheque, distribuido</h2></div><span className="s-tag">{provisional ? "Provisional" : "Estimado"}</span></header>
         <dl>{rows.map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{val(value)}</dd></div>)}
-          <div className="s-v3-breakdown-total"><dt>{plan.shortfall > 0 ? "Falta por cubrir" : "Margen libre"}</dt><dd>{val(plan.shortfall > 0 ? -plan.shortfall : plan.available)}</dd></div>
+          <div className="s-v3-breakdown-total"><dt>{plan.shortfall > 0 ? "Falta por cubrir" : provisional ? "Margen provisional" : "Margen libre"}</dt><dd>{val(plan.shortfall > 0 ? -plan.shortfall : plan.available)}</dd></div>
         </dl>
+        {plan.pendingPlans?.count?<p className="s-hint">El margen anterior no separa de nuevo tus previstos pendientes.</p>:null}
         <p className="s-hint">Escenario guardado, fecha sugerida. Edita fecha, horas extra y pago extra en Cheque.</p>
       </section>
       <section className="s-card s-v3-agenda" aria-labelledby="s-v3-agenda-title">

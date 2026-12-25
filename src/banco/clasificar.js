@@ -5,6 +5,7 @@
  */
 import { mesCreable } from "../planMonths.js";
 import { comercio } from "./csv.js";
+import { validDate } from "../financialMap.js";
 
 export const DIAS_CERCA = 3;
 const EGRESOS = new Set(["fijo", "variable", "ahorro", "deuda"]);
@@ -46,13 +47,38 @@ export function enlazable(fila, txn, { cuentaId, cuentas, mes }) {
   return distancia(fila, txn, mes) != null;
 }
 
-/** Comercio y sentido → lo último que se eligió para él. */
-function memoria(txns, cuentas) {
-  const recuerdos = new Map();
+/** A bank row is settled. Linking must not certify an existing future or
+ * incomplete transfer (nor silently round ambiguous legacy amounts). */
+export function gruposTransferencias(txns) {
   const grupos = new Map();
-  for (const txn of txns) if (txn.transferGroupId != null) grupos.set(txn.transferGroupId, [...(grupos.get(txn.transferGroupId) || []), txn]);
+  for (const txn of txns) if (txn.transferGroupId != null) {
+    const legs = grupos.get(txn.transferGroupId) || [];
+    legs.push(txn); grupos.set(txn.transferGroupId, legs);
+  }
+  return grupos;
+}
+const montoExacto = value => typeof value === "number" && Number.isFinite(value) &&
+  Number.isSafeInteger(Math.round(value * 100)) && Math.abs(value * 100 - Math.round(value * 100)) <= 1e-5;
+export function bloqueoEnlace(txn, { today, cuentas, grupos }) {
+  if (txn.date && txn.date > today) return "Coincide con un registro futuro. Corrige su fecha en Movimientos si ya se realizó; si es otro movimiento distinto, elige cómo registrarlo.";
+  if (txn.transferGroupId != null || txn.section === "transferencia") {
+    const legs = grupos.get(txn.transferGroupId) || [];
+    const out = legs.find(t => t.transferLeg === "out"), inn = legs.find(t => t.transferLeg === "in");
+    if (!Number.isSafeInteger(txn.transferGroupId) || txn.transferGroupId <= 0 || legs.length !== 2 || !out || !inn || out.id === inn.id ||
+      out.section !== "transferencia" || inn.section !== "transferencia" || !cuentas.has(out.accountId) || !cuentas.has(inn.accountId) || out.accountId === inn.accountId ||
+      !montoExacto(out.amount) || out.amount <= 0 || out.amount !== inn.amount || !validDate(out.date) || out.date !== inn.date)
+      return "Coincide con una transferencia incompleta o incoherente. Revisa sus dos movimientos antes de vincular; si es otro movimiento distinto, elige cómo registrarlo.";
+  }
+  if (!montoExacto(txn.amount)) return "Coincide con un importe no válido en el libro. Revisa los centavos del registro antes de vincular.";
+  return "";
+}
+
+/** Comercio y sentido → lo último que se eligió para él. */
+function memoria(txns, cuentas, today) {
+  const recuerdos = new Map();
+  const grupos = gruposTransferencias(txns);
   for (const txn of [...txns].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || a.id - b.id)) {
-    if (!txn.bank) continue;
+    if (!txn.bank || bloqueoEnlace(txn, { today, cuentas, grupos })) continue;
     const clave = claveComercio({ texto: txn.bank.text, centavos: centavosDe(txn) });
     if (!clave) continue;
     if (txn.transferGroupId != null) {
@@ -81,7 +107,8 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
   const mesPorId = new Map(months.map((month) => [month.id, month]));
   const txns = state.ledger.flatMap((row) => row.transactions);
   const cuentas = new Set(state.accounts.rows.map((row) => row.id));
-  const recuerdos = memoria(txns, cuentas);
+  const grupos = gruposTransferencias(txns);
+  const recuerdos = memoria(txns, cuentas, state.today);
   const enCuenta = new Set();
   const enOtra = new Map();
   for (const txn of txns) {
@@ -105,34 +132,23 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
     if (fila.fecha > state.today) return fuera("con fecha futura");
     if (desde && fila.fecha < desde) return fuera("antes de la fecha elegida");
     if (!mesDe(months, fila.fecha) && !mesCreable(state.today, fila.fecha)) return fuera("de hace más de un año");
-    const candidatos = txns
-      .filter((txn) => (!txn.bank || reescritos.has(txn.id)) && enlazable(fila, txn, { cuentaId, cuentas, mes: mesPorId.get(txn.monthId) }))
-      .map((txn) => ({ txn, dias: distancia(fila, txn, mesPorId.get(txn.monthId)) }));
-    return { ...fila, grupo: "", motivo: "", candidatos, sugerida: "" };
+    const similares = txns.filter((txn) => (!txn.bank || reescritos.has(txn.id)) && enlazable(fila, txn, { cuentaId, cuentas, mes: mesPorId.get(txn.monthId) }));
+    const evaluados = similares.map(txn => ({ txn, bloqueo: bloqueoEnlace(txn, { today: state.today, cuentas, grupos }) }));
+    const bloqueos = [...new Set(evaluados.map(x => x.bloqueo).filter(Boolean))];
+    const candidatos = evaluados.filter(x => !x.bloqueo).map(({ txn }) => ({ txn, dias: distancia(fila, txn, mesPorId.get(txn.monthId)) }));
+    return { ...fila, grupo: bloqueos.length ? "revisar" : "", motivo: bloqueos.join(" "), candidatos, sugerida: "" };
   });
 
-  // Parejas únicas en los dos sentidos: primero el mismo día, luego hasta DIAS_CERCA.
-  const tomados = new Set();
-  for (const tope of [0, DIAS_CERCA]) {
-    const libres = (fila) => fila.candidatos.filter(({ txn, dias }) => dias <= tope && !tomados.has(txn.id));
-    const pendientes = salida.filter((fila) => !fila.grupo && libres(fila).length);
-    const pretendientes = new Map();
-    for (const fila of pendientes) for (const { txn } of libres(fila)) pretendientes.set(txn.id, (pretendientes.get(txn.id) || 0) + 1);
-    const parejas = pendientes.filter((fila) => libres(fila).length === 1 && pretendientes.get(libres(fila)[0].txn.id) === 1)
-      .map((fila) => [fila, libres(fila)[0].txn]);
-    for (const [fila, txn] of parejas) {
-      tomados.add(txn.id);
-      if (reescritos.has(txn.id)) Object.assign(fila, { grupo: "revisar", motivo: "Se parece a uno ya importado; el banco pudo cambiar el texto" });
-      else Object.assign(fila, { grupo: "probable", sugerida: `enlazar:${txn.id}` });
-    }
-  }
-
+  // A unique amount/date/account match is not merchant identity. Require an
+  // explicit decision for every candidate, even a same-day $0.01 pair.
+  // Only an identical persisted bank fingerprint can skip a row automatically.
   for (const fila of salida) {
     if (!fila.grupo) {
-      const libres = fila.candidatos.filter(({ txn }) => !tomados.has(txn.id));
       const recuerdo = recuerdos.get(claveComercio(fila));
       if (enOtra.has(fila.ref)) Object.assign(fila, { grupo: "revisar", motivo: "Ya está importado en otra cuenta" });
-      else if (libres.length) Object.assign(fila, { grupo: "revisar", motivo: "Hay más de uno parecido; elige cuál es" });
+      else if (fila.candidatos.some(({ txn }) => reescritos.has(txn.id))) Object.assign(fila, { grupo: "revisar", motivo: "Se parece a uno ya importado; el banco pudo cambiar el texto" });
+      else if (fila.candidatos.length > 1) Object.assign(fila, { grupo: "revisar", motivo: "Hay más de un movimiento parecido; confirma cuál es o guárdalo como nuevo" });
+      else if (fila.candidatos.length === 1) Object.assign(fila, { grupo: "revisar", motivo: "Coinciden importe y fecha cercana, no necesariamente la compra. Confirma si es el mismo movimiento." });
       else if (fila.centavos > 0 && REEMBOLSO.test(comercio(fila.crudo))) Object.assign(fila, { grupo: "revisar", motivo: "Parece un reembolso. Aquí no se puede restar de un gasto" });
       else Object.assign(fila, { grupo: "nuevo", sugerida: opciones.has(recuerdo) ? recuerdo : `nuevo:${fila.centavos < 0 ? "variable" : "ingreso"}:` });
     }

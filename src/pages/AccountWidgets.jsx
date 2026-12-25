@@ -1,3 +1,5 @@
+import {noticeForUnassigned,useNoticeVisibility} from "../noticeCenter.js";
+import NoticeControls from "../NoticeControls.jsx";
 import { money, cuenta } from "../format";
 import "./account-widgets.css";
 
@@ -98,21 +100,24 @@ export function ActivityWidget({ activity }) {
   );
 }
 
-export function QualityWidget({ alerts, count }) {
+function QualityAlert({alert,state}) {
+  const notice=alert.id==="unassigned"?noticeForUnassigned(state):null,visibility=useNoticeVisibility(notice,state);
+  return <li className={`is-${alert.level}`}>
+    <a className="aw-alert-link" href={alert.href}>
+      <span><strong>{alert.label} · {alert.count}</strong><small>{visibility.hidden?"No se incluyen en saldos.":alert.detail}</small></span>
+      <span aria-hidden="true">→</span>
+    </a>
+    <NoticeControls notice={notice} visibility={visibility}/>
+  </li>;
+}
+export function QualityWidget({ alerts, count, state }) {
   return (
     <div className="account-widget">
       <div className="aw-heading"><h2>Salud de los registros</h2><span className={`aw-badge ${alerts.length?"is-caution":""}`}>{alerts.length?labelCount(alerts.length,"aviso","avisos"):"Sin avisos registrados"}</span></div>
       <p className="aw-description">Comprueba tus datos antes de utilizar un saldo para tomar decisiones.</p>
       {alerts.length ? (
         <ul className="aw-alerts">
-          {alerts.map(alert=>(
-            <li className={`is-${alert.level}`} key={alert.id}>
-              <a className="aw-alert-link" href={alert.href}>
-                <span><strong>{alert.label} · {alert.count}</strong><small>{alert.detail}</small></span>
-                <span aria-hidden="true">→</span>
-              </a>
-            </li>
-          ))}
+          {alerts.map(alert=><QualityAlert key={alert.id} alert={alert} state={state}/>)}
         </ul>
       ): <p className="aw-empty">{count ? "No hay inconsistencias detectadas en los registros que existen. Confirma los saldos con tus instituciones." : "Agrega cuentas y movimientos para poder revisar su calidad."}</p>}
       <div className="aw-footer"><a className="aw-link" href="#/detalle#sin-cuenta">Abrir conciliación →</a></div>

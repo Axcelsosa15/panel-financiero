@@ -17,7 +17,7 @@
  */
 import assert from "node:assert/strict";
 import { NAV_GROUPS_DORADO, FLOWS_DORADO, FULL_VIEWS_DORADO, TOOL_HINTS_DORADO, IN_MAS_DORADO } from "./golden-nav.js";
-import { NAV_GROUPS, FLAT_LINKS } from "../src/navGroups.js";
+import { NAV_GROUPS, FLAT_LINKS, activeNavLabel, linkIsActive } from "../src/navGroups.js";
 import { FLOWS, FULL_VIEWS, TOOL_HINTS, IN_MAS, allSimplePaths, isSimpleRoute } from "../src/simple/routes.js";
 import { toSimplePath } from "../src/simple/links.js";
 import {
@@ -152,4 +152,9 @@ assert.deepStrictEqual(
 for (const l of saltos) assert.ok(isSimpleRoute(l.nav.href), `«${l.nav.href}» debería ser una ruta del marco`);
 ok("un solo enlace del menú clásico salta al marco (/hoy → Hoy), y está declarado");
 
+assert.equal(activeNavLabel("/mapa-bancario"), "Mapa bancario");
+assert.equal(activeNavLabel("/avisos"), "Avisos internos");
+assert.ok(linkIsActive("/ajustes", "/avisos"));
+assert.ok(!FLAT_LINKS.some(([href]) => href === "/avisos"), "centro no agrega entrada lateral");
+assert.ok(linkIsActive("/cuentas","/mapa-bancario"));
 console.log("Lienzos: el registro deriva las tablas de hoy sin una sola diferencia.");

@@ -59,6 +59,11 @@ export function buildDataLinks(route, state) {
   const onAnual = path.startsWith("/anual");
   const onCheque = path === "/cheque" || path.startsWith("/cheque/");
 
+  if (path === "/mapa-bancario") {
+    push("cuentas", "#/cuentas", "Cuentas", "Saldos y transferencias");
+    push("detalle", "#/detalle", "Movimientos", "Conciliación");
+    push("balance", "#/balance", "Balance", "Patrimonio");
+  }
   if (path === "/mapa-financiero") {
     push("cuentas", "#/cuentas", "Cuentas", "Gestionar conexiones");
     push("proximos", "#/proximos", "Próximos", "Vencimientos");
@@ -118,6 +123,7 @@ export function buildDataLinks(route, state) {
   }
 
   if (onCuentas) {
+    push("mapa-bancario", "#/mapa-bancario", "Mapa bancario", "Instituciones, cuentas y tarjetas");
     push("equity", "#/equity", "Capital", "Inversiones + ahorros");
     push("equity-ahorros", "#/equity#ahorros", "Ahorros (yield)", "Capital");
     push("balance", "#/balance", "Balance");
@@ -211,6 +217,7 @@ export function buildAllDataLinkGroups(state) {
     { id: "cheque", title: "Cheque", route: "/cheque" },
     { id: "cuentas", title: "Cuentas", route: "/cuentas" },
     { id: "mapa-financiero", title: "Mapa financiero", route: "/mapa-financiero" },
+    { id: "mapa-bancario", title: "Mapa bancario", route: "/mapa-bancario" },
     { id: "equity", title: "Capital", route: "/equity" },
     { id: "balance", title: "Balance", route: "/balance" },
     { id: "prop", title: "Fondeo", route: "/prop-firms" },

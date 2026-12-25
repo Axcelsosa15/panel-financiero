@@ -1,3 +1,5 @@
+import { resetNoticeScope } from "./noticeStore.js";
+import { normalizeBankDirectory, bankDirectorySignature, saveBankDirectory, unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
 import { applyBatchMethod } from "./batchMethod.js";
 import {assignBatch} from "./batch.js";
 import { aplicarImportacion } from "./banco/aplicar.js";
@@ -133,6 +135,7 @@ export function seedToModel(data) {
     paycheck: data.settings.paycheck ?? null,
     ...(leerRetos(data.settings.retos) ? { retos: leerRetos(data.settings.retos) } : {}),
     ...(leerTopes(data.settings.topes) ? { topes: leerTopes(data.settings.topes) } : {}),
+    ...(data.settings.bankDirectory != null ? {bankDirectory:normalizeBankDirectory(data.settings.bankDirectory)} : {}),
   };
   const categories = data.categories.map((category, index) => ({
     id: index + 1,
@@ -244,6 +247,7 @@ export function migrateModel(model) {
   if (!Array.isArray(model.months)) model.months = [];
   if (!Array.isArray(model.plans)) model.plans = [];
   if (!Array.isArray(model.journal)) model.journal = [];
+  if (model.settings?.bankDirectory != null) model.settings.bankDirectory=normalizeBankDirectory(model.settings.bankDirectory,model.accounts);
   if (model.settings && "retos" in model.settings) {
     const retos = leerRetos(model.settings.retos);
     if (retos) model.settings.retos = retos;
@@ -498,6 +502,9 @@ const HOUSEHOLD_LISTS = ["txns", "plans", "debts", "accounts", "budgetLines", "s
 /** Ajustes tal como vienen de fábrica (seed-empty): tocar cualquiera ya es dato del usuario. */
 function settingsAreDefault(model) {
   const s = model?.settings || {};
+  // Even unreadable new metadata is not an empty household to overwrite.
+  let bankDirectoryEmpty=false;
+  try {bankDirectoryEmpty=bankDirectorySignature(s.bankDirectory)===bankDirectorySignature();} catch {return false;}
   return (s.monthChoice ?? "AUTO") === "AUTO"
     && s.extraPayment == null
     && (s.strategy ?? "Avalancha") === "Avalancha"
@@ -506,6 +513,7 @@ function settingsAreDefault(model) {
     && s.paycheck == null
     && !s.retos
     && !s.topes
+    && bankDirectoryEmpty
     // The automatically initialized month marker alone is not user data.
     // Historical monthly closing points (including a corrected zero) are.
     && Object.keys(leerPatrimonioMensual(s.patrimonioMensual)?.meses || {}).length === 0;
@@ -732,7 +740,12 @@ const EDITORES = {
   investmentGoals: "patchInvestmentGoal", propEvals: "patchPropEval",
 };
 
-async function usarDescartado({ lista, fila, ruta, descartado }) {
+async function usarDescartado({ lista, fila, ruta, queda, descartado }) {
+  if (!lista && ruta.join(".") === "settings.bankDirectory") {
+    const current = loadModel().settings.bankDirectory;
+    if (bankDirectorySignature(current) !== bankDirectorySignature(queda)) fail("El mapa bancario cambió desde este aviso. Revisa las asignaciones actuales antes de resolverlo.");
+    return clientApi.saveBankDirectory({expected:bankDirectorySignature(current),directory:descartado});
+  }
   const enSitio = (model) => {
     const destino = lista ? model[lista]?.find((row) => row.id === fila) : model;
     return destino || fail("Eso ya no existe en tu panel. Puedes cerrar el aviso.");
@@ -759,6 +772,7 @@ async function usarDescartado({ lista, fila, ruta, descartado }) {
 /** Pone otro hogar entero. Quien llama ya respaldó el de ahora (conRespaldo). */
 function reemplazarHogar(model) {
   persist(model);
+  resetNoticeScope(); // Only local notice preferences for the previous home.
   undoHistory.clear();
   return statePayload(model);
 }
@@ -814,6 +828,7 @@ export const clientApi = {
     const backup = info?.db ? info : readBackup();
     undoHistory.clear();
     persist(seedToModel(initialData()), { fromSync: true });
+    resetNoticeScope(); // Sign-out cannot transfer a snooze to the next home.
     clearBackup();
     clearDailyCopies();
     borrarCopiasDelDia();
@@ -975,7 +990,12 @@ export const clientApi = {
     return Promise.resolve(next);
   },
 
+  saveBankDirectory(body = {}) {
+    return Promise.resolve(mutate(model => { model.settings.bankDirectory = saveBankDirectory(model.settings.bankDirectory, body, model.accounts); }));
+  },
+
   patchSettings(body = {}) {
+    if ("bankDirectory" in body) fail("Usa el editor del mapa bancario para guardar los cambios");
     return Promise.resolve(mutate((model) => {
       if ("monthChoice" in body) {
         let monthChoice = String(body.monthChoice || "AUTO");
@@ -1269,6 +1289,7 @@ export const clientApi = {
       if (model.txns.some((txn) => txn.accountId === accountId) || model.plans.some((plan) => plan.accountId === accountId)) {
         fail("Quita o cambia los movimientos y planes de esa cuenta antes de borrarla");
       }
+      if (model.settings.bankDirectory != null) model.settings.bankDirectory = unlinkBankDirectoryAccount(model.settings.bankDirectory, accountId);
       model.accounts = model.accounts.filter((account) => account.id !== accountId);
     }));
   },
