@@ -1,4 +1,5 @@
 import { balanceHoy } from "../cuentasStats.js";
+import { money } from "../format.js";
 
 /**
  * Árbol de cuentas para Patrimonio > Cuentas: Tipo > Banco > Cuenta > Tarjeta.
@@ -141,4 +142,15 @@ export function moverCuentaDeBanco(bankDirectory, accountId, institutionId) {
   dir.assignments = (dir.assignments || []).filter(row => row.accountId !== accountId);
   if (institutionId && institutionId !== SIN_BANCO) dir.assignments.push({ accountId, institutionId });
   return dir;
+}
+
+/**
+ * Lo que se debe en una tarjeta se guarda en positivo. Un saldo negativo es dinero a
+ * favor (pagaste de más o te devolvieron), y se dice así en vez de «−$5 debes».
+ * @returns {{text:string,note:"debes"|"a favor"}|null}
+ */
+export function montoTarjeta(value) {
+  const n = Number(value);
+  if (value == null || value === "" || !Number.isFinite(n)) return null;
+  return n < 0 ? { text: money(-n), note: "a favor" } : { text: money(n), note: "debes" };
 }

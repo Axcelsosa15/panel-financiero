@@ -3,7 +3,7 @@ import { compute } from "./finance.js";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
-import { buildAccountTree, moverCuentaDeBanco, SIN_BANCO } from "../src/pages/estructuraCuentas.js";
+import { buildAccountTree, moverCuentaDeBanco, montoTarjeta, SIN_BANCO } from "../src/pages/estructuraCuentas.js";
 
 // Estructura de cuentas: Tipo > Banco > Cuenta > Tarjeta, leída de lo que ya existe.
 const today = new Date(2026, 11, 25);
@@ -104,6 +104,15 @@ const group = (tree, id) => tree.groups.find(g => g.id === id);
   // Sin mapa previo, crea uno vacío válido.
   const fresh = normalizeBankDirectory(moverCuentaDeBanco(null, 1, SIN_BANCO), accounts);
   assert.deepEqual(fresh, { version: 1, institutions: [], assignments: [], cards: [] });
+}
+
+{
+  // Tarjetas: lo que se debe va en positivo; un saldo negativo es dinero a favor, no «−$5 debes».
+  assert.deepEqual(montoTarjeta(30.04), { text: "$30.04", note: "debes" });
+  assert.deepEqual(montoTarjeta(-12.5), { text: "$12.50", note: "a favor" });
+  assert.deepEqual(montoTarjeta(0), { text: "$0", note: "debes" });
+  assert.equal(montoTarjeta(null), null);
+  assert.equal(montoTarjeta("x"), null);
 }
 
 console.log("verify-estructura-cuentas: OK");

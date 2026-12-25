@@ -58,10 +58,21 @@ try {
     const targets = await tree.locator("select, a, button, summary").evaluateAll(nodes => nodes.filter(n => n.getClientRects().length).map(n => [n.textContent.trim().slice(0, 30), Math.round(n.getBoundingClientRect().height)]));
     assert.ok(targets.length && targets.every(([, h]) => h >= 43), "todo lo que se toca mide al menos 44px " + JSON.stringify(targets));
 
+    // Tocar el nombre de una cuenta baja a su fila en la tabla sin salir de la página.
+    const routeBefore = await p.evaluate(() => location.hash.split("#")[1]);
+    assert.match(await disponible.getByRole("link", { name: "Cheques QA", exact: true }).getAttribute("href"), /#cuenta-1$/);
+    await disponible.getByRole("link", { name: "Cheques QA", exact: true }).click();
+    const row = p.locator("#cuenta-1");
+    await waitForPageState(p, () => { const r = document.querySelector("#cuenta-1")?.getBoundingClientRect(); return Boolean(r && r.top >= 0 && r.bottom <= innerHeight + 1); }, null, 4000);
+    assert.equal(await p.evaluate(() => location.hash.split("#")[1]), routeBefore, "sigue en la misma página");
+    assert.ok(await row.evaluate(el => el.contains(document.activeElement)), "el foco queda en la fila de la cuenta");
+    // Una tarjeta con saldo a favor dice «a favor», no «−$… debes».
+    assert.match(await tarjetas.innerText(), /\$30\.04 debes/);
     // Mover de banco: solo cambia el mapa bancario; cuentas y saldos quedan igual.
     const accountsBefore = await p.evaluate(k => JSON.stringify(JSON.parse(localStorage.getItem(k)).accounts), key);
     await tree.getByLabel("Banco de Efectivo QA", { exact: true }).selectOption("inst-b");
     await tree.getByRole("status").filter({ hasText: "Efectivo QA quedó en Banco B." }).waitFor();
+    await waitForPageState(p, () => document.activeElement?.getAttribute("aria-label") === "Banco de Efectivo QA", null, 4000);
     await waitForPageState(p, ({ key }) => JSON.parse(localStorage.getItem(key)).settings.bankDirectory.assignments.some(a => a.accountId === 2 && a.institutionId === "inst-b"), { key }, 8000);
     assert.equal(await p.evaluate(k => JSON.stringify(JSON.parse(localStorage.getItem(k)).accounts), key), accountsBefore, "mover de banco no toca las cuentas");
     assert.equal(await inBank(disponible, "Banco B", "Efectivo QA").count(), 1);
@@ -91,13 +102,15 @@ try {
       // Ligar la deuda de Pasivos con su tarjeta: deja de salir aparte y el grupo vuelve a tener total.
       await tarjetas.getByLabel("Tarjeta de Tarjeta QA deuda", { exact: true }).selectOption({ label: "Tarjeta QA" });
       await tree.getByRole("status").filter({ hasText: "Tarjeta QA deuda quedó ligada a Tarjeta QA." }).waitFor();
+      await waitForPageState(p, () => document.activeElement?.getAttribute("aria-label") === "Desligar Tarjeta QA deuda de Tarjeta QA", null, 4000);
       await waitForPageState(p, ({ key }) => JSON.parse(localStorage.getItem(key)).debts.find(d => d.id === 1)?.accountId === 3, { key }, 8000);
       assert.match(await tarjetas.innerText(), /Deuda en Pasivos: Tarjeta QA deuda/);
       assert.doesNotMatch(await tarjetas.innerText(), /dos veces/);
       assert.match(await tarjetas.locator("summary").innerText(), /\$30\.04/);
-      await tarjetas.getByRole("button", { name: "Desligar", exact: true }).click();
+      await tarjetas.getByRole("button", { name: "Desligar Tarjeta QA deuda de Tarjeta QA", exact: true }).click();
       await waitForPageState(p, ({ key }) => JSON.parse(localStorage.getItem(key)).debts.find(d => d.id === 1)?.accountId === null, { key }, 8000);
       await tarjetas.getByLabel("Tarjeta de Tarjeta QA deuda", { exact: true }).waitFor();
+      await waitForPageState(p, () => document.activeElement?.getAttribute("aria-label") === "Tarjeta de Tarjeta QA deuda", null, 4000);
     }
     assert.deepEqual(errors, []);
     await cx.close(); console.log("PASS estructura de cuentas", c.width);
