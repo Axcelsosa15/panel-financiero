@@ -2,6 +2,7 @@
  * Hábitos de gasto para las tarjetas de Hoy («En qué se va el mes» y «A qué
  * hora gastas»). Solo cuentan lo que ya está anotado; no guardan nada.
  */
+import { FRANJAS } from "./conducta.js";
 
 const cents = (value) => Math.round(value * 100) / 100;
 const monto = (txn) => (typeof txn?.amount === "number" && Number.isFinite(txn.amount) && txn.amount > 0 ? txn.amount : 0);
@@ -10,7 +11,7 @@ const monto = (txn) => (typeof txn?.amount === "number" && Number.isFinite(txn.a
 const SALE = new Set(["fijo", "variable", "deuda"]);
 
 /**
- * Las 3 cosas en que más se fue el dinero, sumadas por nombre.
+ * Las 3 categorías en que más se fue el dinero (el nombre del movimiento es su categoría).
  * null si no hubo salidas.
  */
 export function enQueSeVa(moves, cuantas = 3) {
@@ -20,7 +21,7 @@ export function enQueSeVa(moves, cuantas = 3) {
   for (const txn of Array.isArray(moves) ? moves : []) {
     const amount = monto(txn);
     if (!amount || !SALE.has(txn?.section)) continue;
-    const label = String(txn.name || "Sin nombre").trim() || "Sin nombre";
+    const label = String(txn.name || "").trim() || "Sin categoría";
     const row = porNombre.get(label) || { label, monto: 0, veces: 0 };
     row.monto += amount;
     row.veces += 1;
@@ -39,12 +40,15 @@ export function enQueSeVa(moves, cuantas = 3) {
   return { total, veces, items, resto: Math.max(0, ordenadas.length - items.length), masVeces };
 }
 
-export const BLOQUES_HORA = Object.freeze([
-  { id: "madrugada", label: "Madrugada", rango: "12 AM a 6 AM", desde: 0 },
-  { id: "manana", label: "Mañana", rango: "6 AM a 12 PM", desde: 6 },
-  { id: "tarde", label: "Tarde", rango: "12 PM a 6 PM", desde: 12 },
-  { id: "noche", label: "Noche", rango: "6 PM a 12 AM", desde: 18 },
-]);
+const enHora = (hour) => `${hour % 12 || 12} ${hour % 24 < 12 ? "AM" : "PM"}`;
+
+/** Las mismas partes del día que Patrones: la tarjeta enlaza ahí y deben coincidir. */
+export const BLOQUES_HORA = Object.freeze(FRANJAS.map(({ id, label, from, to }) => ({
+  id, label, rango: `${enHora(from)} a ${enHora(to)}`, desde: from,
+})));
+
+/** Con menos gastos con hora, uno o dos deciden el resultado: no se concluye nada. */
+export const MIN_GASTOS_CON_HORA = 10;
 
 /** Bloque del día de una hora «HH:MM[:SS]», o null si no se entiende. */
 export function bloqueDeHora(time) {
@@ -58,6 +62,8 @@ export function bloqueDeHora(time) {
 /**
  * Gastos variables (los que decides en el momento) repartidos por bloque del
  * día. `top` es el bloque con más gastos; en empate, el que suma más.
+ * `alcanza` dice si hay base para concluir: al menos MIN_GASTOS_CON_HORA con
+ * hora, y que sean la mitad o más (los del banco llegan sin hora).
  * null si no hubo gastos variables.
  */
 export function horaDeGasto(moves) {
@@ -78,5 +84,6 @@ export function horaDeGasto(moves) {
   for (const bloque of bloques) bloque.monto = cents(bloque.monto);
   const veces = total - sinHora;
   const top = veces ? [...bloques].sort((a, b) => b.veces - a.veces || b.monto - a.monto)[0] : null;
-  return { veces, sinHora, bloques, top };
+  const alcanza = veces >= MIN_GASTOS_CON_HORA && veces >= sinHora;
+  return { veces, sinHora, bloques, top, alcanza };
 }
