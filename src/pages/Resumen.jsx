@@ -1,3 +1,4 @@
+import Disponibilidad from "../Disponibilidad.jsx";
 import PatrimonialOverview from "../master/PatrimonialOverview.jsx";
 import {patrimonialSummary} from "../master/patrimonialSummary.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
@@ -237,6 +238,7 @@ export default function Resumen({ state, save }) {
           <a className="workspace-button is-primary" href="#/cheque">Planificar cheque</a>
         </div>:monthSelector}
       </header>
+      {bare?null:<Disponibilidad state={state} chequeHref="#/cheque" cuentasHref="#/cuentas"/>}
       {powerhouse&&!bare?<PatrimonialOverview state={state}/>:null}
       <WorkflowBar />
 

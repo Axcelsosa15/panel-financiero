@@ -12,6 +12,9 @@ import { clientApi } from "../clientStore.js";
 import { ritmoSnapshotDeEstado, snapshotCambioMaterial } from "../ritmoSnapshot.js";
 
 let publicando = false;
+// Lo pedido mientras otra publicación va en marcha: se hace al terminar esa.
+// Sin esto, el segundo de dos gastos seguidos no llegaba al widget.
+let pendiente = null;
 let ultimoPublicado = null;
 
 /**
@@ -21,8 +24,27 @@ let ultimoPublicado = null;
  * @returns {Promise<boolean>} si se subió un snapshot nuevo
  */
 export async function publicarSnapshotRitmo(supabase, ownerId) {
-  if (!supabase || !ownerId || publicando) return false;
+  if (!supabase || !ownerId) return false;
+  if (publicando) {
+    pendiente = [supabase, ownerId];
+    return false;
+  }
   publicando = true;
+  let subio = false;
+  try {
+    let turno = [supabase, ownerId];
+    while (turno) {
+      pendiente = null;
+      subio = (await publicarUna(...turno)) || subio;
+      turno = pendiente;
+    }
+  } finally {
+    publicando = false;
+  }
+  return subio;
+}
+
+async function publicarUna(supabase, ownerId) {
   try {
     const state = await clientApi.state();
     const snapshot = ritmoSnapshotDeEstado(state);
@@ -63,12 +85,11 @@ export async function publicarSnapshotRitmo(supabase, ownerId) {
     return true;
   } catch {
     return false;
-  } finally {
-    publicando = false;
   }
 }
 
 /** Al cerrar sesión, el próximo usuario no hereda el «ya publicado». */
 export function olvidarSnapshotPublicado() {
   ultimoPublicado = null;
+  pendiente = null;
 }

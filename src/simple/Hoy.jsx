@@ -7,6 +7,7 @@ import { api, isClientStore } from "../api";
 import { backupReminder, readLastDownload } from "../backupHistory";
 import { isBlankHousehold } from "../clientStore";
 import { downloadHouseholdJson } from "../downloadBackup";
+import Disponibilidad from "../Disponibilidad.jsx";
 import GastoRapido from "./GastoRapido";
 import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
@@ -232,7 +233,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const monthlyCard = (<>
 {!shown("mes") ? null : summary.hasMonth && summary.budget <= 0 ? (
         <section className="s-card" aria-labelledby="s-left-title">
-          <p className="s-eyebrow" id="s-left-title">Te queda este mes</p>
+          <p className="s-eyebrow" id="s-left-title">Presupuesto que te queda este mes</p>
           <p>
             Todavía no tienes límites de presupuesto, así que no puedo decirte cuánto te queda.
             {summary.spent > 0 ? ` Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.` : ""}
@@ -241,7 +242,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
         </section>
       ) : summary.hasMonth ? (
         <section className={`s-hero s-hoy-hero${summary.over ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title">
-          <p className="s-eyebrow" id="s-left-title">Te queda este mes</p>
+          <p className="s-eyebrow" id="s-left-title">Presupuesto que te queda este mes</p>
           <p className="s-hero-number">
             {money(summary.left)} <span>de {money(summary.budget)}</span>
           </p>
@@ -439,6 +440,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     else if (id === "mes") node = monthlyCard;
     else if (id === "movimientos") node = movementCard;
     else if (isCatalogWidget(id)) node = <CatalogoCard id={id} state={state} />;
+    else if (id === "disponible") node = <Disponibilidad diario state={state} chequeHref={hrefOf("/plan/cheque")} cuentasHref={hrefOf("/patrimonio")} oculto={!showBalance} />;
     return node ? <Fragment key={id}>{arreglo(id, node)}</Fragment> : null;
   };
   const blocks = bloquesHoy(widgets, layoutV3, new Set(topesPartidos.conDatos));
@@ -454,7 +456,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
       onPointerCancel={soltar}
       onPointerLeave={soltar}
     >
-      {/* Orden de fábrica: lo que pide atención, cuánto queda, lo de hoy, lo
+      {/* Orden de fábrica: lo que puedes gastar, lo que pide atención, cuánto queda, lo de hoy, lo
           que viene y el detalle por categoría. Tú lo cambias en «Editar
           widgets», al final: es una preferencia, no un dato. */}
       <RecordatorioRespaldo state={state} />

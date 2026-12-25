@@ -44,6 +44,7 @@ node server/verify-interaccion-browser.mjs
 node server/verify-montos-enteros-browser.mjs
 node server/verify-gasto-rapido-browser.mjs
 node server/verify-hoy-widgets-browser.mjs
+node server/verify-disponibilidad-browser.mjs
 node server/verify-errores-browser.mjs
 node server/verify-movimiento-browser.mjs
 node server/verify-widgets-movimiento-browser.mjs

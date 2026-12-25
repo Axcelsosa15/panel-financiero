@@ -69,6 +69,13 @@ function supabaseAdmin() {
   );
 }
 
+/** La respuesta de una lectura, o un error si la base no respondió. */
+async function leer<T extends { error: unknown }>(consulta: PromiseLike<T>): Promise<T> {
+  const respuesta = await consulta;
+  if (respuesta.error) throw new Error("base-sin-respuesta");
+  return respuesta;
+}
+
 /** Quién llama, según el JWT ya verificado por la plataforma. */
 function llamante(req: Request): { sub: string | null; role: string | null } {
   const auth = req.headers.get("Authorization") || "";
@@ -150,10 +157,10 @@ async function evaluar(
   horaLocal: number,
 ): Promise<number> {
   if (!candidatas.length) return 0;
-  const { data: subs } = await supabase
+  const { data: subs } = await leer(supabase
     .from("push_subscriptions")
     .select("id, endpoint, p256dh, auth, zona_horaria, reglas")
-    .eq("user_id", userId);
+    .eq("user_id", userId));
   if (!subs?.length) return 0;
 
   if (enSilencio(horaLocal)) {
@@ -162,11 +169,11 @@ async function evaluar(
     return 0;
   }
 
-  const { count } = await supabase
+  const { count } = await leer(supabase
     .from("notificaciones_enviadas")
     .select("*", { count: "exact", head: true })
     .eq("user_id", userId)
-    .eq("fecha", fecha);
+    .eq("fecha", fecha));
   const cupo = MAX_POR_DIA - (count ?? 0);
   if (cupo <= 0) return 0;
 
@@ -178,7 +185,8 @@ async function evaluar(
     const { error } = await supabase
       .from("notificaciones_enviadas")
       .insert({ user_id: userId, regla, fecha });
-    if (error) continue; // ya se mandó hoy: no repetir
+    if (error?.code === "23505") continue; // ya se mandó hoy: no repetir
+    if (error) throw new Error("base-sin-respuesta");
     const llegaron = await enviar(supabase, subs as Suscripcion[], regla, body, fecha);
     enviadas += llegaron;
     if (!llegaron) {
@@ -201,12 +209,12 @@ async function yaAvisada(
   regla: string,
   fecha: string,
 ): Promise<boolean> {
-  const { count } = await supabase
+  const { count } = await leer(supabase
     .from("notificaciones_enviadas")
     .select("*", { count: "exact", head: true })
     .eq("user_id", userId)
     .eq("regla", regla)
-    .eq("fecha", fecha);
+    .eq("fecha", fecha));
   return (count ?? 0) > 0;
 }
 
@@ -214,11 +222,11 @@ async function snapshotDe(
   supabase: ReturnType<typeof supabaseAdmin>,
   userId: string,
 ) {
-  const { data } = await supabase
+  const { data } = await leer(supabase
     .from("ritmo_snapshot")
     .select("snapshot, anterior")
     .eq("user_id", userId)
-    .maybeSingle();
+    .maybeSingle());
   return data;
 }
 
@@ -226,16 +234,25 @@ async function zonaDe(
   supabase: ReturnType<typeof supabaseAdmin>,
   userId: string,
 ): Promise<string> {
-  const { data } = await supabase
+  const { data } = await leer(supabase
     .from("push_subscriptions")
     .select("zona_horaria")
     .eq("user_id", userId)
     .limit(1)
-    .maybeSingle();
+    .maybeSingle());
   return data?.zona_horaria || "America/New_York";
 }
 
 Deno.serve(async (req) => {
+  try {
+    return await atender(req);
+  } catch {
+    // Un fallo de la base no es «nada que avisar»: que quede como error.
+    return responderJson({ enviadas: 0, error: "base-sin-respuesta" }, 500);
+  }
+});
+
+async function atender(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CABECERAS_CORS });
   }
@@ -265,10 +282,10 @@ Deno.serve(async (req) => {
       return responderJson({ error: "no-autorizado" }, 403);
     }
     if (modo === "prueba") {
-      const { data: subs } = await supabase
+      const { data: subs } = await leer(supabase
         .from("push_subscriptions")
         .select("id, endpoint, p256dh, auth, zona_horaria, reglas")
-        .eq("user_id", userId);
+        .eq("user_id", userId));
       if (!subs?.length) return responderJson({ enviadas: 0, error: "sin-suscripcion" });
       const { fecha } = horaYFechaEnZona(subs[0].zona_horaria || "America/New_York");
       // La prueba ignora reglas y anti-spam: es un toque explícito del dueño.
@@ -314,40 +331,44 @@ Deno.serve(async (req) => {
 
   if (modo === "reloj") {
     if (!esServicio) return responderJson({ error: "no-autorizado" }, 403);
-    const { data: filas, error } = await supabase
+    const { data: filas } = await leer(supabase
       .from("ritmo_snapshot")
-      .select("user_id, snapshot");
-    // Un fallo de la base no es «nada que avisar»: que quede como error.
-    if (error) return responderJson({ enviadas: 0, error: "base-sin-respuesta" }, 500);
+      .select("user_id, snapshot"));
     let enviadas = 0;
+    let fallos = 0;
     for (const fila of filas ?? []) {
-      const zona = await zonaDe(supabase, fila.user_id);
-      const { fecha, hora } = horaYFechaEnZona(zona);
-      const candidatas = [];
-      // Toca a las 8; a las 9 y a las 10 se reintenta por si algo falló. La
-      // tabla de enviadas evita repetirlo, y si hoy ya abriste el panel el
-      // resumen tardío sobra.
-      if (hora >= 8 && hora <= 10) {
-        const manana = reglaManana(fila.snapshot, fecha);
-        if (manana && (hora === 8 || fila.snapshot.fecha !== fecha)) candidatas.push(manana);
-        const deuda = reglaDeudaVence(fila.snapshot, fecha);
-        if (deuda) candidatas.push(deuda);
-      }
-      if (hora === 21) {
-        const cierre = reglaCierre(fila.snapshot, fecha);
-        if (cierre) candidatas.push(cierre);
-      }
-      if (hora >= 7) {
-        const exceso = reglaMesExcesoPendiente(fila.snapshot, fecha);
-        // Con el snapshot de ayer solo sale si ayer quedó sin avisar.
-        if (exceso && !(exceso.deAyer && await yaAvisada(supabase, fila.user_id, exceso.regla, fila.snapshot.fecha))) {
-          candidatas.push(exceso);
+      try {
+        const zona = await zonaDe(supabase, fila.user_id);
+        const { fecha, hora } = horaYFechaEnZona(zona);
+        const candidatas = [];
+        // Toca a las 8; a las 9 y a las 10 se reintenta por si algo falló. La
+        // tabla de enviadas evita repetirlo, y si hoy ya abriste el panel el
+        // resumen tardío sobra.
+        if (hora >= 8 && hora <= 10) {
+          const manana = reglaManana(fila.snapshot, fecha);
+          if (manana && (hora === 8 || fila.snapshot.fecha !== fecha)) candidatas.push(manana);
+          const deuda = reglaDeudaVence(fila.snapshot, fecha);
+          if (deuda) candidatas.push(deuda);
         }
+        if (hora === 21) {
+          const cierre = reglaCierre(fila.snapshot, fecha);
+          if (cierre) candidatas.push(cierre);
+        }
+        if (hora >= 7) {
+          const exceso = reglaMesExcesoPendiente(fila.snapshot, fecha);
+          // Con el snapshot de ayer solo sale si ayer quedó sin avisar.
+          if (exceso && !(exceso.deAyer && await yaAvisada(supabase, fila.user_id, exceso.regla, fila.snapshot.fecha))) {
+            candidatas.push(exceso);
+          }
+        }
+        enviadas += await evaluar(supabase, fila.user_id, candidatas, fecha, hora);
+      } catch {
+        fallos += 1; // que una persona falle no deja sin aviso a las demás
       }
-      enviadas += await evaluar(supabase, fila.user_id, candidatas, fecha, hora);
     }
+    if (fallos) return responderJson({ enviadas, fallos, error: "base-sin-respuesta" }, 500);
     return responderJson({ enviadas });
   }
 
   return responderJson({ error: "modo-desconocido" }, 400);
-});
+}

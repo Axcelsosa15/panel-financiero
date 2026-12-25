@@ -97,7 +97,7 @@ export default function Cheque({ state, save }) {
   const withoutAccount = state.accounts?.withoutAccount || 0;
   const incomplete = (plan.warnings?.length || 0) > 0 || withoutAccount > 0;
   const rows = plan.timeline?.filter((row) => Date.parse(row.date) - Date.parse(state.today) < days * 86400000) || [];
-  const heroLabel = shortage ? "Falta para cubrir el plan" : incomplete ? (plan.pendingPlans?.count ? "Margen provisional sin previstos" : "Margen provisional") : "Disponible para gastar";
+  const heroLabel = shortage ? "Falta para cubrir el plan" : incomplete ? (plan.pendingPlans?.count ? "Margen provisional sin previstos" : "Margen provisional") : "Margen estimado";
 
   const resumen = resumenCheque(plan, input, usd, fechaCorta, {provisional:incomplete});
 
@@ -120,6 +120,7 @@ export default function Cheque({ state, save }) {
             <div>
               <p className="s-eyebrow">{heroLabel} · hasta el {fechaCorta(input.payday)}</p>
               <p className="s-hero-number">{usd(shortage ? plan.shortfall : plan.available)}</p>
+              <p className="s-hero-foot">No descuenta pagos posteriores al cobro.</p>
             </div>
             <button type="button" className="s-ghost" onClick={reset}>Restablecer escenario</button>
           </div>
