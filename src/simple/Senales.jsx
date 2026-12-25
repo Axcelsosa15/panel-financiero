@@ -1,13 +1,15 @@
 import {noticeForSignal,useNoticeVisibility} from "../noticeCenter.js";
 import NoticeControls from "../NoticeControls.jsx";
+import { simpleRoute } from "./routes.js";
 import "./senales-neutral.css";
+import "./senales-alerta.css";
 /**
  * Lista de conexiones de solo lectura (src/simple/senales.js). Cada fila dice
  * lo que pasa y lleva a la pestaña donde ese dato vive y se cambia. No escribe
  * nada; las señales ya llegan revisadas por normaliza().
  */
 export default function Senales({ title, signals: todas, here = "", solo = "", state }) {
-  // solo="alertas": solo lo que pide atención, en tarjeta roja (va arriba en Hoy).
+  // solo="alertas": solo lo que pide atención, con su urgencia en palabras (cierra Hoy).
   // solo="enOrden": lo que está bien, plegado en una línea que se abre al tocarla.
   const signals = !Array.isArray(todas) ? [] : solo === "alertas"
     ? todas.filter((signal) => signal.level === "warn" || signal.level === "caution")
@@ -16,7 +18,6 @@ export default function Senales({ title, signals: todas, here = "", solo = "", s
   const okCount = signals.filter(signal=>signal.level==="ok").length;
   const neutralCount = signals.filter(signal=>signal.level==="neutral").length;
   const resumen = [okCount ? `${okCount} en orden` : "",neutralCount ? `${neutralCount} ${neutralCount===1 ? "informativa" : "informativas"}` : ""].filter(Boolean).join(" · ");
-  const tono = solo === "alertas" ? "alerta" : "";
   if (signals.length === 0) return null;
   const list = (
     <ul className="s-list">
@@ -36,14 +37,79 @@ export default function Senales({ title, signals: todas, here = "", solo = "", s
       </details>
     );
   }
+  if (solo === "alertas") return <Alertas title={title} signals={signals} here={here} state={state} />;
   return (
-    <section className={`s-card s-senales${tono ? ` is-${tono}` : ""}`} aria-label={title}>
+    <section className="s-card s-senales" aria-label={title}>
       <header className="s-card-head">
         <h2>{title}</h2>
         <span className="s-muted">Se cambia en su pestaña</span>
       </header>
       {list}
     </section>
+  );
+}
+
+/** A este título baja la línea «1 urgente · Ver» de Hoy. */
+export const ATENCION_TITULO = "s-atencion-title";
+const URGENCIA = { warn: "Urgente", caution: "Por revisar" };
+
+/** «1 urgente · 2 por revisar»: cuánto hay antes de leer la lista. */
+function resumenAlertas(signals) {
+  const urgentes = signals.filter((signal) => signal.level === "warn").length;
+  const revisar = signals.length - urgentes;
+  return [
+    urgentes ? `${urgentes} ${urgentes === 1 ? "urgente" : "urgentes"}` : "",
+    revisar ? `${revisar} por revisar` : "",
+  ].filter(Boolean).join(" · ");
+}
+
+/** Nombre de la pestaña a la que lleva una señal («Cheque», «Pasivos»). */
+function pestanaDe(href) {
+  return simpleRoute(href.slice(1).split(/[?#]/)[0])?.tab?.label || "detalle";
+}
+
+/** Lo que pide atención. En rojo solo si algo es urgente; si no, en ámbar. */
+function Alertas({ title, signals, here, state }) {
+  const urgente = signals.some((signal) => signal.level === "warn");
+  return (
+    <section className={`s-card s-senales is-alerta ${urgente ? "is-urgente" : "is-revisar"}`} aria-label={title}>
+      <header className="s-card-head">
+        <h2 id={ATENCION_TITULO} tabIndex={-1}>{title}</h2>
+        <span className="s-alerta-cuenta">{resumenAlertas(signals)}</span>
+      </header>
+      <ul className="s-list">
+        {signals.map((signal) => <Alerta key={signal.id} signal={signal} here={here} state={state} />)}
+      </ul>
+    </section>
+  );
+}
+
+function Alerta({ signal, here, state }) {
+  const notice = noticeForSignal(signal, state);
+  const visibility = useNoticeVisibility(notice, state);
+  const conCifra = signal.value !== "—";
+  return (
+    <li className={`s-senal s-alerta is-${signal.level}`}>
+      <span className={`s-urgencia is-${signal.level}`}>{URGENCIA[signal.level]}</span>
+      {conCifra ? <span className="s-senal-value">{signal.value}</span> : null}
+      <div className="s-list-main">
+        <strong>{signal.label}</strong>
+        <small>{signal.status}</small>
+        {!visibility.hidden && signal.items.length ? (
+          <ul className="s-senal-items">
+            {signal.items.map((item, index) => (
+              <li key={`${item.label}-${index}`}><span>{item.label}</span>{item.value ? <span>{item.value}</span> : null}</li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      <div className="s-alerta-pie">
+        {signal.href && signal.href !== here ? (
+          <a className="s-link" href={signal.href} aria-label={`Ver ${pestanaDe(signal.href)}: ${signal.label}`}>Ver {pestanaDe(signal.href)} →</a>
+        ) : null}
+        <NoticeControls notice={notice} visibility={visibility} />
+      </div>
+    </li>
   );
 }
 

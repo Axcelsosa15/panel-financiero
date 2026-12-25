@@ -22,7 +22,6 @@ export const HOY_WIDGETS_KEY = "panel-financiero-hoy-widgets-v1";
  */
 export const HOY_WIDGETS = [
   { id: "disponible", label: "Para gastar", hint: "Hoy, esta semana hasta el cobro y este mes, sin lo ya comprometido", accent: "#2f5446", icon: "/cuentas" },
-  { id: "atencion", label: "Necesita atención", hint: "Deudas atrasadas y lo que pide que lo mires", accent: "#b3261e", icon: "/ayuda" },
   { id: "cheque", label: "Margen hasta el cobro", hint: "Consulta el escenario guardado de Cheque, sin cambiarlo", accent: "#173f33", icon: "/cheque" },
   { id: "mes", label: "Presupuesto que te queda", hint: "Mes, presupuesto por día y por semana, y cómo vas hoy", accent: "#213b32", icon: "/presupuesto" },
   { id: "movimientos", label: "Movimientos de hoy", hint: "Lo anotado hoy y tu progreso del día", accent: "#1f6f6b", icon: "/detalle" },
@@ -32,6 +31,7 @@ export const HOY_WIDGETS = [
   { id: "tope-semana", label: "Topes de la semana", hint: "Lo que te queda de lunes a domingo en cada categoría", accent: "#5c7a2e", icon: "/categorias" },
   { id: "tope-mes", label: "Topes del mes", hint: "Lo que te queda este mes en cada categoría con límite", accent: "#5c7a2e", icon: "/categorias" },
   { id: "otras", label: "De otras pestañas", hint: "Señales en orden de las demás pestañas", accent: "#46618c", icon: "/panorama" },
+  { id: "atencion", label: "Necesita atención", hint: "Deudas atrasadas y lo que pide que lo mires", accent: "#b3261e", icon: "/ayuda" },
 ];
 
 /**
@@ -57,16 +57,17 @@ const KNOWN = new Set([...BUILT_IN, ...CATALOG]);
  * Orden de siempre de cada diseño. «Para gastar» abre Hoy: la cifra se ve sin
  * deslizar aunque haya varias alertas. En el diseño de V3 Movimientos va junto a
  * Cheque, arriba del héroe; en el de siempre el héroe va primero y Cheque no
- * existe. El catálogo va antes de «De otras pestañas».
+ * existe. El catálogo va antes de «De otras pestañas», y «Necesita atención»
+ * cierra la página (lo pidió Axcel el 25 dic 2026).
  */
 const CATALOG_IDS = HOY_CATALOGO.map((widget) => widget.id);
 export const ORDEN_HOY = Object.freeze([
-  "disponible", "atencion", "cheque", "mes", "movimientos", "proximo", "cierre",
-  "tope-dia", "tope-semana", "tope-mes", ...CATALOG_IDS, "otras",
+  "disponible", "cheque", "mes", "movimientos", "proximo", "cierre",
+  "tope-dia", "tope-semana", "tope-mes", ...CATALOG_IDS, "otras", "atencion",
 ]);
 export const ORDEN_HOY_V3 = Object.freeze([
-  "disponible", "atencion", "cheque", "movimientos", "mes", "proximo", "cierre",
-  "tope-dia", "tope-semana", "tope-mes", ...CATALOG_IDS, "otras",
+  "disponible", "cheque", "movimientos", "mes", "proximo", "cierre",
+  "tope-dia", "tope-semana", "tope-mes", ...CATALOG_IDS, "otras", "atencion",
 ]);
 
 function uniqueKnown(list, allowed) {
@@ -81,10 +82,22 @@ export function normalizeHoyWidgets(raw) {
   };
 }
 
+/**
+ * Versión del orden guardado. Un orden de antes (sin versión) trae «Necesita
+ * atención» arriba porque ese era su lugar de fábrica: al leerlo pasa al final
+ * una sola vez. Desde que guardas con esta versión, queda donde tú la pongas.
+ */
+const ORDEN_VERSION = 2;
+
+function atencionAlFinal(raw) {
+  if (!Array.isArray(raw?.order) || !raw.order.includes("atencion") || raw.version >= ORDEN_VERSION) return raw;
+  return { ...raw, order: [...raw.order.filter((id) => id !== "atencion"), "atencion"] };
+}
+
 export function loadHoyWidgets(storage = globalThis.localStorage) {
   try {
     const raw = storage?.getItem?.(HOY_WIDGETS_KEY);
-    return normalizeHoyWidgets(raw ? JSON.parse(raw) : null);
+    return normalizeHoyWidgets(raw ? atencionAlFinal(JSON.parse(raw)) : null);
   } catch {
     return normalizeHoyWidgets(null);
   }
@@ -93,7 +106,8 @@ export function loadHoyWidgets(storage = globalThis.localStorage) {
 export function saveHoyWidgets(prefs, storage = globalThis.localStorage) {
   const next = normalizeHoyWidgets(prefs);
   try {
-    storage?.setItem?.(HOY_WIDGETS_KEY, JSON.stringify(next));
+    // La versión solo importa si hay un orden tuyo que respetar.
+    storage?.setItem?.(HOY_WIDGETS_KEY, JSON.stringify(next.order.length ? { ...next, version: ORDEN_VERSION } : next));
   } catch {
     /* modo privado o sin espacio: vale para esta sesión */
   }
