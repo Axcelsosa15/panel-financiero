@@ -48,7 +48,7 @@ export function isDebtPayoff(txn) {
  * Card purchases are spend, not payoff — even if the name matches a debt.
  */
 export function countsTowardDebtPaid(txn, byId) {
-  if (!txn || isTransfer(txn)) return false;
+  if (!txn || isTransfer(txn) || txn.section === "ingreso") return false;
   if (isCardPurchase(txn, byId)) return false;
   return true;
 }
