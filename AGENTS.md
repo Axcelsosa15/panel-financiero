@@ -9,6 +9,7 @@ Identidad: crema/verde/lima. No rediseñar sin que Axcel lo pida.
 - `src/styles.css` CSS legacy (3.903 líneas: nunca lo leas entero, busca con grep y lee rangos)
 - `server/verify-*.js` pruebas por área · `server/run-verify.js` corre las 80 suites
 - `CLAUDE.md` regla de merge (abajo resumida) · `docs/` guías puntuales
+- Antes de cambiar algo grande lee el documento de su tema: `ARCHITECTURE.md`, `DATABASE.md`, `TESTING.md`, `SECURITY.md`
 
 ## Cómo trabajar gastando poco
 1. Busca primero (`grep -rn`), lee solo los rangos necesarios. Archivo de >300 líneas: nunca entero.

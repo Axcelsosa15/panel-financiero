@@ -33,3 +33,7 @@
   color: var(--s-ink);
   background: #fff;
 }
+/* Qué cambió en tu plan y cómo volver, sobre el héroe oscuro. */
+.simple .s-deudas-hero .s-deudas-cambio { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--s-lime); }
+.simple .s-deudas-hero .s-deudas-cambio p { flex: 1 1 12rem; margin: 0; color: #fff; }
+.simple .s-deudas-hero .s-deudas-cambio .s-ghost { min-height: 44px; color: var(--s-ink); background: #fff; }

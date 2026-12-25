@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../api";
 import { Edit } from "../ui";
 import { hrefOf } from "./routes.js";
@@ -18,6 +18,35 @@ import "./deudas.css";
  */
 export default function DeudasEncabezado({ state, save }) {
   const h = useMemo(() => encabezadoDeudas(state), [state]);
+
+  // Lo que había antes del último cambio hecho aquí, para compararlo y volver.
+  const [cambio, setCambio] = useState(null);
+  const [ocupado, setOcupado] = useState(false);
+  const guardado = (campo) => (campo === "strategy" ? h.estrategia : h.extra);
+  const cambiar = async (campo, valor) => {
+    const antes = { campo, crudo: campo === "strategy" ? h.estrategia : state?.settings?.extraPayment ?? null, valor: guardado(campo), libre: h.libre };
+    setCambio(null);
+    setOcupado(true);
+    try {
+      await save(() => api.patchSettings({ [campo]: valor }));
+      setCambio(antes);
+    } finally {
+      setOcupado(false);
+    }
+  };
+  const deshacer = async () => {
+    const { campo, crudo } = cambio;
+    setOcupado(true);
+    try {
+      await save(() => api.patchSettings({ [campo]: crudo }));
+      setCambio(null);
+    } catch {
+      // save() enseña el error; Deshacer sigue a la vista.
+    } finally {
+      setOcupado(false);
+    }
+  };
+  const plazo = (libre) => libre || "más de 30 años";
 
   if (h.vacio) {
     return (
@@ -58,7 +87,7 @@ export default function DeudasEncabezado({ state, save }) {
         <ul className="s-deudas-estrategias" aria-label="Las tres estrategias con el mismo pago">
           {h.opciones.map((o) => (
             <li key={o.strategy} className={o.elegida ? "is-elegida" : ""}>
-              <span>{o.strategy}{o.elegida ? " · la tuya" : ""}</span>
+              <span>{o.strategy}{o.elegida ? " · la tuya" : o.strategy === "Híbrida" ? " · solo para comparar" : ""}</span>
               <strong>{o.libre || "Más de 30 años"}</strong>
               <small>{o.interes == null ? "interés sin calcular" : `${money(o.interes)} de interés estimado`}</small>
             </li>
@@ -73,7 +102,8 @@ export default function DeudasEncabezado({ state, save }) {
             <select
               aria-label="Tu estrategia"
               value={state?.settings?.strategy === "Bola de nieve" ? "Bola de nieve" : "Avalancha"}
-              onChange={({ target: { value } }) => save(() => api.patchSettings({ strategy: value }))}
+              disabled={ocupado}
+              onChange={({ target: { value } }) => { cambiar("strategy", value).catch(() => {}); }}
             >
               <option>Avalancha</option>
               <option>Bola de nieve</option>
@@ -86,9 +116,20 @@ export default function DeudasEncabezado({ state, save }) {
               label="Pago extra al mes"
               placeholder="0"
               value={state?.settings?.extraPayment}
-              onSave={(value) => save(() => api.patchSettings({ extraPayment: value }))}
+              onSave={(value) => cambiar("extraPayment", value)}
             />
           </label>
+        </div>
+      ) : null}
+
+      {/* Si el valor ya volvió a ser el de antes (Deshacer de arriba), no hay nada que contar. */}
+      {cambio && cambio.valor !== guardado(cambio.campo) ? (
+        <div className="s-deudas-cambio">
+          <p role="status">
+            Guardado: {cambio.campo === "strategy" ? h.estrategia : h.extra > 0 ? `${money(h.extra)} de extra al mes` : "sin pago extra"}
+            {" · "}libre en {plazo(h.libre)} (antes {plazo(cambio.libre)})
+          </p>
+          <button type="button" className="s-ghost" disabled={ocupado} onClick={deshacer}>Deshacer</button>
         </div>
       ) : null}
 

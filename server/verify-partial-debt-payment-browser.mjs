@@ -39,4 +39,36 @@ assert.match(await paid.first().innerText(),/100/,"la vista ya adoptó el movimi
 await p.goto(base+"/mes");await p.locator(".txn").waitFor();assert.equal(paymentCount(await current()),count+1);
 assert.deepEqual(errors,[]);
 console.log("PASS partial payment browser: quota on overdue step; confirmed transaction visible without reload; no duplicate; balance preserved");
+// L2-29: cambiar el plan dice el antes y el después, con Deshacer.
+await cx.close();
+for(const daily of ["actual","v3"])for(const width of [320,390]){
+ const label=daily+" "+width,plan=structuredClone(model);
+ plan.settings.strategy="Avalancha";plan.settings.extraPayment=null;
+ plan.debts=[{id:1,name:"Tarjeta QA",currentBalance:3000,minPayment:90,apr:.28,dueDay:10,sortOrder:1},{id:2,name:"Préstamo QA",currentBalance:900,minPayment:40,apr:.08,dueDay:12,sortOrder:2}];
+ const c2=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ const q=await c2.newPage();q.setDefaultTimeout(10000);const fallas=[];q.on("pageerror",e=>fallas.push(e.message));await q.clock.setFixedTime(new Date(today+"T12:00:00"));
+ await q.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{model:plan,key,daily});
+ const ajustes=()=>q.evaluate(k=>JSON.parse(localStorage.getItem(k)).settings,key);
+ await q.goto(base+"/plan/pasivos");
+ const heroe=q.getByRole("region",{name:"Resumen de deudas"}),estrategia=heroe.getByLabel("Tu estrategia"),aviso=heroe.getByRole("status"),deshacer=heroe.getByRole("button",{name:"Deshacer",exact:true});
+ await estrategia.waitFor();
+ const libre=()=>heroe.locator(".s-deudas-num").nth(2).innerText(),antes=await libre();
+ assert.equal(await aviso.count(),0,label+": sin cambios no dice nada");
+ await heroe.getByText("Híbrida · solo para comparar",{exact:true}).waitFor();
+ assert.deepEqual(await estrategia.locator("option").allInnerTexts(),["Avalancha","Bola de nieve"]);
+ await estrategia.selectOption("Bola de nieve");await deshacer.waitFor();
+ assert.equal((await ajustes()).strategy,"Bola de nieve");
+ assert.equal((await aviso.innerText()).trim(),`Guardado: Bola de nieve · libre en ${await libre()} (antes ${antes})`,label);
+ assert.ok((await deshacer.boundingBox()).height>=44,label+": Deshacer táctil");
+ await deshacer.tap();await aviso.waitFor({state:"detached"});
+ assert.equal((await ajustes()).strategy,"Avalancha",label+": Deshacer vuelve");
+ const extra=heroe.getByLabel("Pago extra al mes");await extra.fill("200");await extra.press("Enter");await deshacer.waitFor();
+ const despues=await libre();assert.notEqual(despues,antes);
+ assert.equal((await aviso.innerText()).trim(),`Guardado: $200 de extra al mes · libre en ${despues} (antes ${antes})`,label);
+ assert.ok(await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+": no se sale");
+ await heroe.screenshot({path:`qa-screenshots/72-estrategia-${daily}-${width}.png`});
+ await deshacer.tap();await aviso.waitFor({state:"detached"});
+ assert.equal((await ajustes()).extraPayment,null,label+": Deshacer deja el pago extra como estaba");assert.equal(await libre(),antes);
+ assert.deepEqual(fallas,[]);await c2.close();console.log("PASS estrategia con antes, después y Deshacer",label);
+}
 }finally{await browser.close();}
