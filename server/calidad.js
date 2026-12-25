@@ -45,6 +45,10 @@ export function contarEslint(json, dir) {
 /** «src/a.js(3,5): error TS2339: …» → { "src/a.js|TS2339": [mensajes] } */
 export function contarTsc(salida) {
   const cuenta = {};
+  // Un error sin archivo (configuración, tipos que faltan) quiere decir que tsc no
+  // revisó nada: contar cero sería decir «todo bien» sin haber mirado.
+  const roto = String(salida).split("\n").find((linea) => /^error TS\d+:/.test(linea.trim()));
+  if (roto) throw new Error(`TypeScript no pudo revisar el código: ${roto.trim()}`);
   for (const linea of String(salida).split("\n")) {
     const m = /^(.+?)\((\d+),\d+\): error (TS\d+): (.*)$/.exec(linea.trim());
     if (!m) continue;

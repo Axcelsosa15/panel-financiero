@@ -27,7 +27,8 @@ const tsc = contarTsc([
   "Found 3 errors in 1 file.",
 ].join("\n"));
 assert.deepEqual(Object.fromEntries(Object.entries(tsc).map(([k, v]) => [k, v.length])), { "src/a.js|TS2339": 2, "src/a.js|TS2322": 1 });
-console.log("ok  cuenta TypeScript por archivo y código");
+assert.throws(() => contarTsc("error TS2688: Cannot find type definition file for 'node'."), /no pudo revisar/, "si tsc no corre, no cuenta cero");
+console.log("ok  cuenta TypeScript por archivo y código, y avisa si no pudo correr");
 
 assert.deepEqual(comparar(tsc, tsc).nuevos, [], "igual que la base: pasa");
 const mas = comparar(tsc, { "src/a.js|TS2339": tsc["src/a.js|TS2339"] });
