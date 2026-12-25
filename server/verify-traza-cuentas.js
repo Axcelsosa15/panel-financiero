@@ -1,0 +1,156 @@
+/**
+ * «¿De dónde sale?» de Cuentas y del presupuesto del mes (src/trazaCuentas.js).
+ * Hogares inventados.
+ *
+ *  - Los renglones suman la cifra de la pantalla al centavo, y sus partes al renglón.
+ *  - Cada enlace abre un registro que existe; lo escrito a mano se dice como tuyo.
+ *  - Si algo no cuadra, sale la diferencia: nunca un visto falso.
+ */
+import assert from "node:assert/strict";
+import { compute } from "./finance.js";
+import { simpleSummary } from "../src/simple/simpleModel.js";
+import { accountTotals } from "../src/cuentasStats.js";
+import { trazaCuenta, trazaLiquido, trazaPresupuesto } from "../src/trazaCuentas.js";
+
+const c = (n) => Math.round(n * 100);
+const base = (extra = {}) => ({
+  household: { id: 1, name: "Demo" },
+  settings: { monthChoice: "AUTO", extraPayment: null, strategy: "Avalancha", windowDays: 30, emergencyFund: null },
+  months: [
+    { id: 1, year: 2026, month: 12, kind: "plan", label: "Dic-2026", sortOrder: 1 },
+    { id: 2, year: 2027, month: 1, kind: "plan", label: "Ene-2027", sortOrder: 2 },
+  ],
+  accounts: [
+    { id: 1, kind: "banco", openingBalance: 1650, name: "Banco", sortOrder: 1 },
+    { id: 2, kind: "efectivo", openingBalance: 250, name: "Efectivo", sortOrder: 2 },
+    { id: 3, kind: "tarjeta", openingBalance: 400, name: "Tarjeta", sortOrder: 3 },
+    { id: 4, kind: "ahorro", openingBalance: 5000, name: "Ahorro", sortOrder: 4 },
+  ],
+  budgetLines: [], debts: [], debtPayments: [], manualPayments: [], txns: [], categories: [],
+  investments: [], investmentAccounts: [], investmentGoals: [], savings: [], propFirms: [], plans: [], ...extra,
+});
+const linea = (id, group, name, monthlyAmount, dueDay = null, extra = {}) => ({ id, group, name, monthlyAmount, dueDay, week: null, sortOrder: id, ...extra });
+const deuda = (id, name, minPayment, dueDay, extra = {}) => ({ id, name, currentBalance: 2000, minPayment, dueDay, apr: 0, sortOrder: id, ...extra });
+const txn = (id, date, section, name, amount, accountId, extra = {}) => ({ id, monthId: date?.startsWith("2027") ? 2 : 1, week: 1, date, section, name, amount, accountId, sortOrder: id, ...extra });
+const leer = (model, hoy = new Date(2026, 11, 14)) => compute(model, hoy);
+const renglon = (traza, clave) => traza.filas.find((row) => row.clave === clave);
+
+/** Suma por su cuenta, sin fiarse de `cuadra`. */
+function cuadra(traza, cifra, donde) {
+  assert.equal(c(traza.total), c(cifra), `${donde}: el total es la cifra de la pantalla`);
+  assert.equal(traza.filas.reduce((sum, row) => sum + c(row.monto), 0), c(cifra), `${donde}: los renglones suman`);
+  assert.equal(new Set(traza.filas.map((row) => row.clave)).size, traza.filas.length, `${donde}: claves únicas`);
+  for (const row of traza.filas) {
+    assert.ok(row.origenLabel, `${donde}: ${row.label} dice de dónde viene`);
+    if (row.hijos.length) assert.equal(row.hijos.reduce((sum, hijo) => sum + c(hijo.monto), 0), c(row.monto), `${donde}: partes de ${row.label}`);
+  }
+  assert.deepEqual([traza.cuadra, traza.partesCompletas, traza.ilegible], [true, true, false], donde);
+}
+/** Cada parte lleva a un registro que existe. */
+function enlacesReales(state, traza) {
+  const ids = {
+    cuenta: new Set(state.accounts.rows.map((row) => String(row.id))),
+    "budget-line": new Set(["fijo", "variable", "ahorro", "deuda"].flatMap((g) => state.budget[g].lines.map((row) => String(row.id)))),
+    mov: new Set(state.ledger.flatMap((m) => m.transactions.map((t) => `${m.month.id}:${t.id}`))),
+  };
+  for (const hijo of traza.filas.flatMap((row) => row.hijos)) {
+    const [, ruta, tipo, id] = String(hijo.href).match(/^#(\/[^#]+)#(cuenta|budget-line|mov)-(\d+)$/) || assert.fail(`enlace raro: ${hijo.label} ${hijo.href}`);
+    assert.ok(ids[tipo].has(tipo === "mov" ? `${ruta.split("/")[2]}:${id}` : id), `${hijo.label}: ${hijo.href} existe`);
+  }
+}
+function todas(state, donde) {
+  const trazas = [
+    ...state.accounts.rows.map((row) => [trazaCuenta(state, row.id), row.balanceToday, row.name]),
+    [trazaLiquido(state), accountTotals(state.accounts.rows).liquid, "sin tarjetas"],
+    [trazaPresupuesto(state), simpleSummary(state).left, "presupuesto"],
+  ];
+  for (const [traza, cifra, nombre] of trazas) { cuadra(traza, cifra, `${donde} ${nombre}`); enlacesReales(state, traza); }
+}
+
+const checks = [];
+function check(name, fn) {
+  try { fn(); checks.push(`ok  ${name}`); } catch (error) { checks.push(`FAIL ${name}: ${error.stack}`); process.exitCode = 1; }
+}
+
+check("cuenta: saldo inicial, movimientos por mes, transferencias y tarjeta con su signo", () => {
+  const state = leer(base({ txns: [
+    txn(1, "2026-12-01", "ingreso", "Cheque", 900, 1), txn(2, "2026-12-03", "variable", "Comida", 45.67, 1),
+    txn(3, "2026-12-04", "transferencia", null, 100, 1, { transferGroupId: "g", transferLeg: "out" }),
+    txn(4, "2026-12-04", "transferencia", null, 100, 3, { transferGroupId: "g", transferLeg: "in" }),
+    txn(5, "2026-12-05", "variable", "Zapatos", 60, 3), txn(6, "2026-12-30", "fijo", "Seguro", 80, 1),
+    txn(7, null, "variable", "Sin fecha", 5, 1), txn(8, "2026-12-06", "variable", "Sin monto", null, 1), txn(9, "2027-01-02", "fijo", "Enero", 7, 2),
+  ] }));
+  todas(state, "cuenta");
+  const banco = trazaCuenta(state, 1);
+  assert.match(renglon(banco, "inicial").origenLabel, /Escrito por ti/);
+  assert.equal(renglon(banco, "mes-1").hijos.length, 4, "ni el futuro ni el que no tiene monto");
+  assert.equal(renglon(banco, "mes-1").origenLabel, "Anotado en Movimientos · 1 con fecha futura, aún no cuenta");
+  assert.equal(renglon(trazaCuenta(state, 2), "mes-2").origenLabel, "1 con fecha futura, aún no cuenta");
+  const tarjeta = trazaCuenta(state, 3);
+  assert.deepEqual(renglon(tarjeta, "mes-1").hijos.map((h) => h.monto), [60, -100], "comprar sube la deuda, pagar la baja");
+  assert.match(tarjeta.titulo, /lo que debes/);
+  const sinInicial = leer(base({ accounts: [{ id: 1, kind: "banco", name: "Banco", openingBalance: null, sortOrder: 1 }] }));
+  cuadra(trazaCuenta(sinInicial, 1), 0, "sin inicial");
+  assert.match(renglon(trazaCuenta(sinInicial, 1), "inicial").origenLabel, /Por confirmar/);
+  assert.equal(trazaCuenta(state, 999), null);
+});
+
+check("saldo sin tarjetas: cada cuenta, por tipo, y ninguna tarjeta", () => {
+  const t = trazaLiquido(leer(base()));
+  assert.deepEqual(t.filas.map((row) => [row.label, row.hijos.map((h) => h.label)]), [["Banco", ["Banco"]], ["Efectivo", ["Efectivo"]], ["Ahorro", ["Ahorro"]]]);
+});
+
+check("presupuesto: límites y gastos por categoría, cada uno con su enlace", () => {
+  const state = leer(base({
+    budgetLines: [linea(1, "fijo", "Renta", 900, 18), linea(2, "variable", "Comida", 150, null, { week: 2 }), linea(3, "variable", "Sin límite", null), linea(4, "ingreso", "Cheque", 3600)],
+    txns: [txn(1, "2026-12-02", "variable", "Comida", 40.1, 1), txn(2, "2026-12-09", "variable", "Comida", 20.2, 3), txn(3, "2026-12-10", "ahorro", "Fondo", 50, 1), txn(4, "2026-12-01", "ingreso", "Cheque", 900, 1)],
+  }));
+  todas(state, "presupuesto");
+  const [limites, ...gastado] = trazaPresupuesto(state).filas;
+  assert.deepEqual(limites.hijos.map((h) => [h.label, h.href]), [["Renta", "#/presupuesto#budget-line-1"], ["Comida", "#/presupuesto/2#budget-line-2"]]);
+  assert.deepEqual(gastado.map((row) => [row.label, row.monto, row.hijos.length]), [["Gastado · Comida", -60.3, 2], ["Gastado · Fondo", -50, 1]]);
+  assert.deepEqual(gastado[0].hijos.map((h) => [h.fecha, h.nota]), [["2026-12-09", "Tarjeta"], ["2026-12-02", "Banco"]], "cuándo y de qué cuenta");
+  assert.equal(trazaPresupuesto(leer(base({ months: [] }))), null, "sin mes no hay cifra que explicar");
+});
+
+check("si algo no cuadra, sale la diferencia y no el visto", () => {
+  const state = leer(base({ budgetLines: [linea(5, "fijo", "Renta", 900, 18)] }));
+  state.accounts.rows[0].balanceToday += 0.01;
+  state.budgetTotal += 5;
+  const cuenta = trazaCuenta(state, 1);
+  assert.equal(cuenta.cuadra, false);
+  assert.equal(renglon(cuenta, "diferencia").monto, 0.01);
+  const presupuesto = trazaPresupuesto(state);
+  assert.equal(presupuesto.partesCompletas, false);
+  assert.equal(renglon(presupuesto, "limites").hijos.at(-1).monto, 5);
+});
+
+check("300 hogares al azar cuadran al centavo", () => {
+  let seed = 25122026;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const cent = (max) => Math.round(rnd() * max * 100) / 100;
+  for (let i = 0; i < 300; i += 1) {
+    const hoy = new Date(2026, 11, 1 + Math.floor(rnd() * 31));
+    const lines = [...Array.from({ length: Math.floor(rnd() * 5) }, (_, n) => linea(n + 1, "fijo", `F${n % 3}`, cent(700) + 1, 1 + Math.floor(rnd() * 31))),
+      linea(20, "variable", "Comida", cent(600)), linea(21, "ahorro", "Fondo", cent(100), null, { week: 3 })];
+    const debts = Array.from({ length: Math.floor(rnd() * 3) }, (_, n) => deuda(n + 1, `D${n}`, cent(200) + 1, 1 + Math.floor(rnd() * 28)));
+    const nombres = [...lines.map((l) => [l.group, l.name]), ...debts.map((l) => ["deuda", l.name]), ["variable", "Café"], ["ingreso", "Cheque"]];
+    const txns = [];
+    for (let n = 1; n <= Math.floor(rnd() * 14); n += 1) {
+      const dia = 1 + Math.floor(rnd() * 45);
+      const date = rnd() < 0.05 ? null : dia > 31 ? `2027-01-${String(dia - 31).padStart(2, "0")}` : `2026-12-${String(dia).padStart(2, "0")}`;
+      if (rnd() < 0.2) {
+        const monto = cent(300) + 0.01, a = 1 + Math.floor(rnd() * 4), b = (a % 4) + 1;
+        txns.push(txn(n * 10, date, "transferencia", null, monto, a, { transferGroupId: `g${n}`, transferLeg: "out" }), txn(n * 10 + 1, date, "transferencia", null, monto, b, { transferGroupId: `g${n}`, transferLeg: "in" }));
+      } else {
+        const [section, name] = nombres[Math.floor(rnd() * nombres.length)];
+        txns.push(txn(n * 10, date, section, name, rnd() < 0.05 ? null : cent(400) + 0.01, 1 + Math.floor(rnd() * 5)));
+      }
+    }
+    todas(leer(base({ budgetLines: lines, debts, txns }), hoy), `hogar ${i}`);
+  }
+});
+
+console.log(checks.join("\n"));
+if (process.exitCode) console.error("verify-traza-cuentas: FALLÓ");
+else console.log("PASS saldos y presupuesto se explican al centavo");

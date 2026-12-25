@@ -3,6 +3,8 @@ import { PlanButton } from "../PaymentPlan";
 import { api } from "../api";
 import { money, pct, fechaCorta, statusIsOk, statusIsWarn, statusText } from "../format";
 import { Edit } from "../ui";
+import CifraTraza from "../CifraTraza.jsx";
+import { trazaPresupuesto } from "../trazaCuentas.js";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
 import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
@@ -58,7 +60,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
 
       <section className={`s-hero${over ? " is-over" : ""}`} aria-label="Indicadores de presupuesto">
         <p className="s-eyebrow">Queda · {vista} · {active?.label || "Sin mes"}</p>
-        <p className="s-hero-number">{money(remaining)}</p>
+        <p className="s-hero-number">{selectedWeek == null && active ? <CifraTraza traza={() => trazaPresupuesto(state)} nombre="tu presupuesto del mes">{money(remaining)}</CifraTraza> : money(remaining)}</p>
         <p className="s-hero-foot">{over ? "Sobre presupuesto" : "Dentro del plan"}</p>
         <dl className="s-cheque-lines">
           <div><dt>Ingreso plan</dt><dd>{money(plannedIncome)}</dd></div>

@@ -12,6 +12,8 @@ import AccountActivityDetails from "./AccountActivityDetails.jsx";
 import AccountWidgetControls from "./AccountWidgetControls.jsx";
 import { useAccountWidgetPrefs } from "../accountWidgetPrefs.js";
 import { Edit } from "../ui";
+import CifraTraza from "../CifraTraza.jsx";
+import { trazaCuenta, trazaLiquido } from "../trazaCuentas.js";
 import { accountNameTaken } from "../../server/fieldParsers.js";
 import { leerTopes, topesLinkedToAccount } from "../../server/topesSettings.js";
 import EmptyState from "../EmptyState";
@@ -259,7 +261,7 @@ export default function Cuentas({ state, save }) {
                     />
                   </td>
                   <td className="num calc" data-label={account.kind === "tarjeta" ? "Debes" : "Actual"}>
-                    {money(balanceHoy(account))}
+                    <CifraTraza traza={() => trazaCuenta(state, account.id)} nombre={`el saldo de ${account.name}`}>{money(balanceHoy(account))}</CifraTraza>
                     {balanceHoy(account) !== account.balance ? <span className="cta-note">Previsto {money(account.balance)}</span> : null}
                     {account.kind === "tarjeta" ? <span className="cta-note">Lo que debes</span> : null}{account.openingBalance == null || account.openingBalance==="" ? <span className="cta-note">Saldo inicial por confirmar</span> : null}
                   </td>
@@ -314,7 +316,7 @@ export default function Cuentas({ state, save }) {
                 <td data-label="Total">Saldo sin tarjetas</td>
                 <td data-label="">{totals.cardCount ? "Sin tarjetas" : ""}</td>
                 <td className="num" data-label="Inicial">{incompleteOpening?"Por confirmar":money(totals.liquidOpening)}</td>
-                <td className="num" data-label="Actual">{money(totals.liquid)}</td>
+                <td className="num" data-label="Actual"><CifraTraza traza={() => trazaLiquido(state)} nombre="el saldo sin tarjetas">{money(totals.liquid)}</CifraTraza></td>
                 <td className={`num ${incompleteDistribution || change === 0 ? "muted" : change > 0 ? "cta-pos" : "cta-neg"}`} data-label="Cambio">
                   {incompleteDistribution?"Sin confirmar":change === 0 ? "Sin cambio" : `${change > 0 ? "+" : "−"}${money(Math.abs(change))}`}
                 </td>

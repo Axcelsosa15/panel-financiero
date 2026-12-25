@@ -9,6 +9,7 @@ import BotonAccion from "../BotonAccion.jsx";
 import { anchorRecordId } from "../hashRoute.js";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
 import { hora12 } from "../format";
+import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
 
 const pad = (value) => String(value).padStart(2, "0");
 
@@ -77,6 +78,9 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
           return true;
         };
         const account = accounts.find((a) => a.id === txn.accountId);
+        // La emoción es de gastos variables, igual que en Anotar. Una que ya
+        // esté guardada en otro tipo se sigue viendo, pero ahí no se pregunta.
+        const conAnimo = txn.section === "variable" && txn.transferGroupId == null;
         // Sin concepto el título ya es la categoría: repetirla en la línea
         // de abajo («Alimentos / Alimentos · Sin cuenta») no aporta nada.
         const detalle = [
@@ -84,6 +88,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
           account?.name || "Sin cuenta",
           txn.time ? hora12(txn.time) : null,
           isIn ? "ingreso" : null,
+          txn.mood ? TXN_MOOD_LABEL[txn.mood] : null,
         ].filter(Boolean).join(" · ");
         const choice = accountDraft || { accountId: String(txn.accountId ?? ""), newAccount: null };
         const commitAccount = async () => {
@@ -148,6 +153,24 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                     <Edit label="Categoría" placeholder="Nombre" value={txn.name} onSave={rename} />
                   )}
                 </label>
+                {conAnimo ? (
+                  <div className="is-wide s-mood">
+                    <span id={`s-txn-mood-${txn.id}`}>¿Cómo te sentías? <span className="s-muted">· Opcional</span></span>
+                    <div className="s-chips" role="group" aria-labelledby={`s-txn-mood-${txn.id}`}>
+                      {TXN_MOODS.map((id) => (
+                        <button
+                          type="button"
+                          key={id}
+                          className={txn.mood === id ? "s-chip is-on" : "s-chip"}
+                          aria-pressed={txn.mood === id}
+                          onClick={() => patch({ mood: txn.mood === id ? null : id }).catch(() => {})}
+                        >
+                          {TXN_MOOD_LABEL[id]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
                 <div className="is-wide">
                   <TxnAccountField accounts={accounts} value={choice} onChange={value => setAccountDraft(!value.newAccount && String(value.accountId ?? "") === String(txn.accountId ?? "") ? null : value)} disabled={savingAccount} />
                   {accountDraft ? <BotonAccion className="s-primary s-small" ocupado={savingAccount} disabled={Boolean(choice.newAccount && !choice.newAccount.name.trim())} onClick={commitAccount}>Guardar cuenta</BotonAccion> : null}
@@ -164,7 +187,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                     Quitar
                   </button>
                 </div>
-                <p className="s-hint is-wide">Cada cambio se guarda al salir del campo. Si quitas uno por error, toca Deshacer.</p>
+                <p className="s-hint is-wide">Cada cambio se guarda al salir del campo; la emoción, al tocarla. Si quitas uno por error, toca Deshacer.</p>
               </div>
             ) : null}
           </li>
