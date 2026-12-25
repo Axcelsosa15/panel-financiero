@@ -332,7 +332,8 @@ export default function SimpleApp({
                   {contadores[tab.id] ? (
                     <>
                       {" "}<span className="s-badge" aria-hidden="true">{contadores[tab.id].n}</span>
-                      <span className="sr-only" id={`s-contador-${tab.id}`}>{contadores[tab.id].texto}</span>
+                      {/* Oculto: solo lo lee aria-describedby, así el nombre de la pestaña sigue siendo «Pendientes». */}
+                      <span hidden id={`s-contador-${tab.id}`}>{contadores[tab.id].texto}</span>
                     </>
                   ) : null}
                 </a>
