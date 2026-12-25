@@ -1,6 +1,7 @@
 import {useMaster} from "./master/Master.jsx";
 import {presentationStorage} from "./master/presentationStorage.js";
 import {hasNavigationDrafts} from "./draftGuard.js";
+import {useReacomodo} from "./movimientoCajas.js";
 import { Children, useId, useRef, useState } from "react";
 import {
   loadPanelLayout, savePanelLayout, normalizePanelLayout, patchPanelLayout,
@@ -34,6 +35,8 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
   const grid = useRef(null);
   const drag = useRef(null);
   const resize = useRef(null);
+  const workspace = useRef(null);
+  const {reacomodar,alTocar} = useReacomodo(workspace);
   const controlsId = useId();
   const current = normalizePanelLayout(specs, layout);
   const enabled = current.filter(item => byId.get(item.id)?.enabled !== false);
@@ -43,6 +46,8 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
   const visibleIndex = new Map(visible.map((item, i) => [item.id, i]));
 
   function update(transform, message) {
+    // Al estirar con el dedo el panel sigue al dedo; lo demás se desliza a su lugar.
+    if (!resize.current) reacomodar();
     setPreviousLayout(current);
     setLayout(previous => savePanelLayout(page, specs, transform(normalizePanelLayout(specs, previous)), store));
     if (message) setAnnouncement(message);
@@ -99,7 +104,7 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
   }
 
   return (
-    <section className="pw-workspace" data-page-layout={page} aria-label={title}>
+    <section ref={workspace} onClickCapture={alTocar} className="pw-workspace" data-page-layout={page} aria-label={title}>
       <div className="pw-toolbar">
         {toolbarExtra?<div className="ph-panorama-tools"><div className="pw-label">{title}</div>{toolbarExtra}</div>:<div className="pw-label">{title}</div>}
         <div className="pw-actions">
@@ -142,7 +147,7 @@ function ScopedPanelWorkspace({ page, title = "Distribución de paneles", legacy
           const heightOptions = steps.includes(item.minHeight) ? steps : [...steps, item.minHeight].sort((a,b)=>a-b);
           return (
             <section tabIndex={-1} className={`pw-panel${editing ? " is-configuring" : ""}${item.minHeight ? " has-min-height" : ""}${target === item.id ? " is-drop-target" : ""}`}
-              aria-label={descriptor.label} key={item.id} data-panel={item.id} data-span={item.span} data-start={item.start} data-min-height={item.minHeight}
+              aria-label={descriptor.label} key={item.id} data-panel={item.id} data-mueve={item.id} data-span={item.span} data-start={item.start} data-min-height={item.minHeight}
               style={{
                 "--pw-span": item.span, "--pw-start": item.start || "auto",
                 "--pw-medium-span": Math.max(6,item.span), "--pw-min-height": `${item.minHeight}px`,

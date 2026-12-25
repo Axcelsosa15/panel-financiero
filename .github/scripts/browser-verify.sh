@@ -47,6 +47,7 @@ node server/verify-hoy-widgets-browser.mjs
 node server/verify-disponibilidad-browser.mjs
 node server/verify-errores-browser.mjs
 node server/verify-movimiento-browser.mjs
+node server/verify-widgets-movimiento-browser.mjs
 node server/verify-detail-mobile-lock-browser.mjs
 node server/verify-anchor-history-browser.mjs
 node server/verify-draft-navigation-browser.mjs
@@ -101,3 +102,4 @@ node server/verify-notice-center-navigation-browser.mjs
 node server/verify-notice-center-ui-browser.mjs
 node server/verify-notice-surfaces-browser.mjs
 node server/verify-payday-notice-context-browser.mjs
+node server/verify-notice-menu-browser.mjs

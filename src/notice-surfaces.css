@@ -1,10 +1,53 @@
-/* Explicitly scoped local advisory controls, separate from numeric/validation UI. */
-.pf-notice-controls { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; min-width:0; max-width:100%; margin-top:6px; }
-.pf-notice-controls :is(select,button) { color:inherit; background:transparent; border:1px solid currentColor; border-radius:8px; min-height:44px; max-width:100%; min-width:0; padding:6px 10px; font:inherit; font-size:.82rem; line-height:1.2; }
-.pf-notice-controls select { width:auto; cursor:pointer; }
-.pf-notice-controls button { white-space:normal; cursor:pointer; }
-.pf-notice-controls small { overflow-wrap:anywhere; font-size:.78rem; }
-.pf-notice-controls :is(select,button):focus-visible { outline:2px solid currentColor; outline-offset:2px; }
-.s-senal > .pf-notice-controls { grid-column:2/-1; }
-.aw-alerts .pf-notice-controls { margin:0 10px 8px; }
-.s-alert > .pf-notice-controls,.s-senal > .pf-notice-controls { flex: 0 0 100%; }
+/* Compact local preference control. The only visible affordance is a 44px
+   button; durations are presented on demand in an unclipped contextual menu. */
+.pf-notice-controls { display:inline-flex; flex:none; align-items:center; justify-content:center; width:44px; min-width:44px; height:44px; margin:0; }
+.pf-notice-controls button.pf-notice-trigger,
+.simple .pf-notice-controls button.pf-notice-trigger,
+.simple .s-legacy .pf-notice-controls button.pf-notice-trigger {
+  position:relative; display:grid; place-items:center; flex:none; padding:0; margin:0; border:1px solid transparent;
+  width:44px; min-width:44px; height:44px; min-height:44px; border-radius:8px; box-shadow:none;
+  background:transparent; color:var(--s-muted,var(--text-secondary,currentColor)); cursor:pointer; text-decoration:none;
+}
+.pf-notice-controls button.pf-notice-trigger:hover,
+.pf-notice-controls button.pf-notice-trigger[aria-expanded=true] { background:color-mix(in srgb,currentColor 7%,transparent); }
+.pf-notice-controls button.pf-notice-trigger:focus-visible { outline:2px solid var(--s-green-2,var(--primary,currentColor)); outline-offset:0; }
+.pf-notice-dot { position:absolute; right:8px; top:8px; width:6px; height:6px; border-radius:50%; background:currentColor; }
+.pf-notice-sr { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+
+.pf-notice-menu {
+  position:fixed; z-index:1000; visibility:hidden; display:grid; align-content:start; gap:2px;
+  padding:8px; border:1px solid var(--pf-menu-line,#d8dfd9); border-radius:12px;
+  background:var(--pf-menu-bg,#fff); color:var(--pf-menu-ink,#17231f); box-shadow:0 8px 24px #15231f24;
+  overflow:auto; overscroll-behavior:contain; box-sizing:border-box; font-family:inherit;
+}
+.pf-notice-menu .pf-notice-menu-title { padding:6px 8px; font-size:.82rem; font-weight:650; line-height:1.35; color:var(--pf-menu-muted,#58645e); overflow-wrap:anywhere; }
+.pf-notice-menu button[role=menuitem] {
+  width:100%; min-height:44px; display:flex; align-items:center; text-align:left; padding:9px 10px;
+  color:var(--pf-menu-ink,#17231f); background:transparent; border:1px solid transparent; border-radius:7px;
+  box-shadow:none; font:inherit; font-size:.94rem; line-height:1.3; font-weight:600; cursor:pointer; white-space:normal; overflow-wrap:anywhere;
+}
+.pf-notice-menu button[role=menuitem]:hover,.pf-notice-menu button[role=menuitem]:focus-visible { background:color-mix(in srgb,var(--pf-menu-accent,#285344) 9%,var(--pf-menu-bg,#fff)); border-color:var(--pf-menu-accent,#285344); outline:none; }
+.pf-notice-menu .pf-notice-menu-error { margin:2px 8px; font-size:.82rem; color:var(--pf-menu-ink,#17231f); overflow-wrap:anywhere; }
+
+/* Context-specific placement: preserve value, status and navigation as separate controls. */
+.simple .s-list>li.s-senal.pf-has-notice { gap:8px; }
+.simple .s-senal.pf-has-notice .s-list-main { flex:1 1 7rem; min-width:0; }
+.simple .s-senal.pf-has-notice .s-list-main>strong { white-space:normal; overflow-wrap:anywhere; }
+.simple .s-senal .pf-senal-tail { display:grid; justify-items:end; align-content:start; gap:0; max-width:100%; flex:0 0 auto; min-width:0; margin-inline-start:auto; }
+.simple .s-senal .pf-senal-tail>.s-senal-value { max-width:100%; white-space:normal; overflow-wrap:anywhere; text-align:right; }
+.simple .s-senal .pf-senal-actions { display:flex; gap:0; align-items:center; justify-content:flex-end; }
+.simple .s-senal .pf-senal-actions>.s-senal-go { margin:0; }
+.simple .s-alerta-pie .pf-notice-controls { margin-inline-start:auto; }
+.cuentas-tower .aw-alerts li.pf-has-notice { display:flex; align-items:center; padding-inline-end:4px; gap:0; }
+.cuentas-tower .aw-alerts li.pf-has-notice .aw-alert-link { flex:1 1 0; min-width:0; }
+.pf-notice-head { display:flex; align-items:start; gap:6px; min-width:0; }
+.pf-notice-head>p { flex:1 1 0; min-width:0; }
+.pf-notice-inline-actions { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px; max-width:100%; }
+.pf-notice-inline-actions>a { min-height:44px; display:inline-flex; align-items:center; }
+.obligaciones-incompletas { position:relative; }
+.obligaciones-incompletas>.pf-notice-controls { position:absolute; inset-inline-end:7px; top:7px; }
+.obligaciones-incompletas.pf-has-notice>details>summary,
+.obligaciones-incompletas.pf-has-notice>.pf-incomplete-summary { padding-inline-end:44px; }
+@media(max-width:360px){
+  .simple .s-senal .pf-senal-tail { max-width:min(100%,10rem); }
+}
