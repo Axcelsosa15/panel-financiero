@@ -1,5 +1,5 @@
 import {useMaster,MasterPickers,tabOrder} from "../master/Master.jsx";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import LoadingSkeleton from "../LoadingSkeleton";
 import NavIcon from "../NavIcon";
 import DayClock, { DayNotice } from "../DayClock.jsx";
@@ -29,6 +29,7 @@ import { useArrastreHoja } from "./useArrastreHoja.js";
 import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import Buscador, { useBuscadorAtajo } from "./Buscador.jsx";
 import { longDate } from "./simpleModel.js";
+import { contadoresPestanas } from "./contadores.js";
 import Avisos from "../Avisos.jsx";
 import Gota from "../Gota.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
@@ -161,6 +162,8 @@ export default function SimpleApp({
   }, [route]);
 
   const flow = current?.flow || null;
+  // Cuánto espera en Pendientes y Pagos fijos, a la vista en su pestaña.
+  const contadores = useMemo(() => contadoresPestanas(state), [state]);
   const visibleTabs = !flow ? [] : layoutV3
     ? flow.tabs.slice().sort((a,b)=>(tabOrder[flow.id]?.indexOf(a.id)??0)-(tabOrder[flow.id]?.indexOf(b.id)??0))
     : flow.tabs;
@@ -323,8 +326,15 @@ export default function SimpleApp({
                   href={hrefOf(tab.path)}
                   className={current.tab?.id === tab.id ? "is-on" : ""}
                   aria-current={current.tab?.id === tab.id ? "page" : undefined}
+                  aria-describedby={contadores[tab.id] ? `s-contador-${tab.id}` : undefined}
                 >
                   {tab.label}
+                  {contadores[tab.id] ? (
+                    <>
+                      {" "}<span className="s-badge" aria-hidden="true">{contadores[tab.id].n}</span>
+                      <span className="sr-only" id={`s-contador-${tab.id}`}>{contadores[tab.id].texto}</span>
+                    </>
+                  ) : null}
                 </a>
               ))}
               <Gota activa={current.tab?.id} />
