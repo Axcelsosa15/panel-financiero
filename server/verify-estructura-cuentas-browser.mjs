@@ -1,4 +1,4 @@
-/** Estructura de cuentas: el árbol se ve en teléfono y computadora, y mover de banco o crear con banco guarda solo el mapa bancario. */
+/** Estructura de cuentas: el árbol se ve en teléfono y computadora; mover de banco o crear con banco guarda solo el mapa bancario; ligar una deuda a su tarjeta la muestra una sola vez. */
 import "./browserFailureAnnotation.mjs";
 import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
@@ -86,6 +86,16 @@ try {
       }, { key }, 8000);
       assert.match(await disponible.innerText(), /Banco B[\s\S]*Ahorro QA/);
       assert.equal(await p.locator(".cta-warn[role=alert]").count(), 0, "sin aviso de banco fallido");
+      // Ligar la deuda de Pasivos con su tarjeta: deja de salir aparte y el grupo vuelve a tener total.
+      await tarjetas.getByLabel("Tarjeta de Tarjeta QA deuda", { exact: true }).selectOption({ label: "Tarjeta QA" });
+      await tree.getByRole("status").filter({ hasText: "Tarjeta QA deuda quedó ligada a Tarjeta QA." }).waitFor();
+      await waitForPageState(p, ({ key }) => JSON.parse(localStorage.getItem(key)).debts.find(d => d.id === 1)?.accountId === 3, { key }, 8000);
+      assert.match(await tarjetas.innerText(), /Deuda en Pasivos: Tarjeta QA deuda/);
+      assert.doesNotMatch(await tarjetas.innerText(), /dos veces/);
+      assert.match(await tarjetas.locator("summary").innerText(), /\$30\.04/);
+      await tarjetas.getByRole("button", { name: "Desligar", exact: true }).click();
+      await waitForPageState(p, ({ key }) => JSON.parse(localStorage.getItem(key)).debts.find(d => d.id === 1)?.accountId === null, { key }, 8000);
+      await tarjetas.getByLabel("Tarjeta de Tarjeta QA deuda", { exact: true }).waitFor();
     }
     assert.deepEqual(errors, []);
     await cx.close(); console.log("PASS estructura de cuentas", c.width);

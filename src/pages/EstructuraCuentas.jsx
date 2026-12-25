@@ -41,6 +41,19 @@ export default function EstructuraCuentas({ state, save, onAdd }) {
     } finally { lock.current = false; setBusy(false); }
   };
 
+  // Ligar o desligar una deuda de Pasivos con su tarjeta. Solo cambia `accountId` de esa deuda.
+  const linkDebt = async (item, accountId, cardName) => {
+    if (lock.current) return;
+    lock.current = true; setBusy(true); setStatus(""); setProblem("");
+    try {
+      await save(() => api.patchDebt(item.debtId, { accountId: accountId ?? null }));
+      setStatus(accountId ? `${item.name} quedó ligada a ${cardName}.` : `${item.name} quedó sin tarjeta.`);
+    } catch (error) {
+      markInlineError(error);
+      setProblem(error?.message || "No se guardó la liga con la tarjeta.");
+    } finally { lock.current = false; setBusy(false); }
+  };
+
   return (
     <section className="ec-tree" aria-labelledby="ec-title">
       <div className="ec-head">
@@ -84,6 +97,12 @@ export default function EstructuraCuentas({ state, save, onAdd }) {
                             </select>
                           </label>
                         ) : null}
+                        {account.debt ? (
+                          <div className="ec-linked">
+                            <span>Deuda en Pasivos: <a href={account.debt.href}>{account.debt.name}</a>{account.debt.minPayment != null ? ` · mínimo ${money(account.debt.minPayment)}` : ""}</span>
+                            <button type="button" className="ghost" disabled={busy} onClick={() => linkDebt(account.debt, null)}>Desligar</button>
+                          </div>
+                        ) : null}
                         {account.cards.length ? (
                           <ul className="ec-cards" aria-label={`Tarjetas de ${account.name}`}>
                             {account.cards.map(card => <li key={card.id} className="traffic-chip">{card.name}</li>)}
@@ -103,6 +122,18 @@ export default function EstructuraCuentas({ state, save, onAdd }) {
                         <small>{item.detail} · en {item.source}</small>
                       </div>
                       <span className="ec-amount">{item.amount == null ? "" : money(item.amount)}</span>
+                      {item.debtId != null && tree.freeCards.length ? (
+                        <label className="ec-move">
+                          <select className="edit" disabled={busy} aria-label={`Tarjeta de ${item.name}`} value=""
+                            onChange={event => {
+                              const card = tree.freeCards.find(row => String(row.id) === event.target.value);
+                              if (card) linkDebt(item, card.id, card.name);
+                            }}>
+                            <option value="">Ligar a una tarjeta…</option>
+                            {tree.freeCards.map(card => <option key={card.id} value={card.id}>{card.name}</option>)}
+                          </select>
+                        </label>
+                      ) : null}
                     </li>
                   ))}
                 </ul>

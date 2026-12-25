@@ -186,3 +186,5 @@ main.tower.propfirms-tower .pf-pending li button { min-height: 44px; }
   .ec-move { grid-column: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .ec-group summary::after { transition: none; } }
+.ec-linked { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ds-space-1) var(--ds-space-3); font-size: var(--ds-text-small); color: var(--s-muted, var(--text-secondary)); }
+.ec-linked .ghost { min-height: 44px; }

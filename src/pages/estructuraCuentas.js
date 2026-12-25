@@ -7,6 +7,8 @@ import { balanceHoy } from "../cuentasStats.js";
  * - Tipo: el `kind` de cada cuenta, más deudas, ahorros, inversiones y fondeo.
  * - Banco: las instituciones del Mapa bancario (`settings.bankDirectory`).
  * - Tarjeta: los alias del Mapa bancario (solo nombre, nunca números).
+ * - Una deuda de Pasivos ligada a una tarjeta (`debt.accountId`) cuelga de esa
+ *   tarjeta y ya no sale aparte: así cada tarjeta se ve y se suma una sola vez.
  *
  * Los saldos salen de las mismas filas que ya pinta la página y se suman en
  * centavos enteros para no arrastrar decimales.
@@ -50,8 +52,13 @@ function directory(state) {
   };
 }
 
-/** Agrupa las cuentas de un tipo por banco, en orden alfabético; «Sin banco» al final. */
-function porBanco(accounts, dir) {
+/**
+ * Agrupa las cuentas de un tipo por banco, en orden alfabético; «Sin banco» al final.
+ * @param {any[]} accounts
+ * @param {{institutions:any[],assignments:any[],cards:any[]}} dir
+ * @param {(account: any) => any} [debtOf] deuda de Pasivos ligada a cada cuenta, si hay
+ */
+function porBanco(accounts, dir, debtOf = () => null) {
   const bankOf = new Map(dir.assignments.map(row => [row.accountId, row.institutionId]));
   const known = new Set(dir.institutions.map(row => row.id));
   const banks = [...dir.institutions]
@@ -61,7 +68,7 @@ function porBanco(accounts, dir) {
   const loose = { id: SIN_BANCO, name: "Sin banco", accounts: [] };
   for (const account of accounts) {
     const instId = bankOf.get(account.id);
-    const row = { ...account, institutionId: known.has(instId) ? instId : null, cards: dir.cards.filter(card => card.accountId === account.id) };
+    const row = { ...account, institutionId: known.has(instId) ? instId : null, cards: dir.cards.filter(card => card.accountId === account.id), debt: debtOf(account) };
     (known.has(instId) ? byId.get(instId) : loose).accounts.push(row);
   }
   return [...banks, loose]
@@ -72,7 +79,7 @@ function porBanco(accounts, dir) {
 /**
  * @returns {{groups: Array<{id:string,label:string,hint:string,href?:string,addKind?:string,addLabel?:string,
  *   banks:Array, items:Array, total:{cents:number|null,partial:boolean}, count:number, note?:string}>,
- *   institutions:Array<{id:string,name:string}>, accountCount:number}}
+ *   institutions:Array<{id:string,name:string}>, accountCount:number, freeCards:Array<{id:number,name:string}>}}
  */
 export function buildAccountTree(state) {
   const accounts = state?.accounts?.rows || [];
@@ -85,9 +92,17 @@ export function buildAccountTree(state) {
   const kindOf = account => account.kind || "otro";
   const disponible = accounts.filter(account => kindOf(account) !== "tarjeta");
   const tarjetas = accounts.filter(account => kindOf(account) === "tarjeta");
-  const debtItem = debt => ({ id: "debt-" + debt.id, name: debt.name || "Deuda sin nombre", detail: debt.debtType || "Deuda", amount: debt.currentBalance ?? null, href: "#/deudas", source: "Pasivos" });
-  const cardDebts = debts.filter(esTarjetaDeuda).map(debtItem);
-  const otherDebts = debts.filter(debt => !esTarjetaDeuda(debt)).map(debtItem);
+  const debtItem = debt => ({ id: "debt-" + debt.id, debtId: debt.id, name: debt.name || "Deuda sin nombre", detail: debt.debtType || "Deuda", amount: debt.currentBalance ?? null, minPayment: debt.minPayment ?? null, href: "#/deudas", source: "Pasivos" });
+  // Solo cuenta la liga si apunta a una tarjeta que existe; si no, la deuda sale aparte como antes.
+  const cardIds = new Set(tarjetas.map(account => account.id));
+  const linked = new Map(), loose = [];
+  for (const debt of debts) {
+    if (cardIds.has(debt.accountId) && !linked.has(debt.accountId)) linked.set(debt.accountId, debtItem(debt));
+    else loose.push(debt);
+  }
+  const cardDebts = loose.filter(esTarjetaDeuda).map(debtItem);
+  const otherDebts = loose.filter(debt => !esTarjetaDeuda(debt)).map(debtItem);
+  const freeCards = tarjetas.filter(account => !linked.has(account.id)).map(account => ({ id: account.id, name: account.name }));
   const ahorro = [
     ...savings.map(row => ({ id: "saving-" + row.id, name: row.name || "Ahorro sin nombre", detail: "Ahorro", amount: row.balance ?? null, href: "#/equity", source: "Capital" })),
     ...invest.map(row => ({ id: "invest-" + row.id, name: row.name || "Inversión sin nombre", detail: row.count ? `Inversión · ${row.count} ${row.count === 1 ? "posición" : "posiciones"}` : "Inversión", amount: row.totalValue ?? null, href: "#/equity", source: "Capital" })),
@@ -104,10 +119,10 @@ export function buildAccountTree(state) {
   const groups = [
     build(GRUPOS[0], { banks: porBanco(disponible, dir) }),
     (() => {
-      const group = build(GRUPOS[1], { banks: porBanco(tarjetas, dir), items: cardDebts });
+      const group = build(GRUPOS[1], { banks: porBanco(tarjetas, dir, account => linked.get(account.id) || null), items: cardDebts });
       // Una misma tarjeta puede estar como cuenta y como deuda en Pasivos.
       // Mientras no estén ligadas, sumar las dos la contaría dos veces.
-      if (tarjetas.length && cardDebts.length) return { ...group, total: { cents: null, partial: false }, note: "Una tarjeta puede salir dos veces: como cuenta y como deuda en Pasivos. Por eso este grupo no muestra un total." };
+      if (tarjetas.length && cardDebts.length) return { ...group, total: { cents: null, partial: false }, note: "Una tarjeta puede salir dos veces: como cuenta y como deuda en Pasivos. Liga cada deuda a su tarjeta para ver el total." };
       return group;
     })(),
     build(GRUPOS[2], { items: otherDebts }),
@@ -115,7 +130,7 @@ export function buildAccountTree(state) {
     { ...build(GRUPOS[4], { items: fondeo }), total: { cents: null, partial: false } },
   ];
   const institutions = [...dir.institutions].sort((a, b) => String(a.name).localeCompare(String(b.name), "es", { sensitivity: "base" }));
-  return { groups, institutions, accountCount: accounts.length };
+  return { groups, institutions, accountCount: accounts.length, freeCards };
 }
 
 /** Nuevo mapa bancario con la cuenta movida a otro banco (o sin banco). No toca nada más. */

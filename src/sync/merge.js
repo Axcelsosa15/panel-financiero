@@ -161,7 +161,7 @@ function unirHogares(base, local, remote, choques) {
   let incoming = remote;
   for (const [key, foreignKey, collections] of [
     ["months", "monthId", ["txns"]],
-    ["accounts", "accountId", ["txns", "plans"]],
+    ["accounts", "accountId", ["txns", "plans", "debts"]],
     ["txns", "paidTxnId", ["plans"]],
     ["investmentAccounts", "investmentAccountId", ["investments", "investmentGoals"]],
   ]) {

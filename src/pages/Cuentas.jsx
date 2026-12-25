@@ -339,7 +339,9 @@ export default function Cuentas({ state, save }) {
                         const aliases = (state.settings?.bankDirectory?.cards || []).filter(card => card.accountId === account.id).length;
                         const grouped = (state.settings?.bankDirectory?.assignments || []).some(row => row.accountId === account.id);
                         const bankNote = aliases || grouped ? ` También se quitará su vínculo con el mapa bancario${aliases ? ` y ${aliases} ${aliases === 1 ? "alias de tarjeta" : "alias de tarjetas"}` : ""}.` : "";
-                        if (window.confirm(`¿Quitar ${account.name}? No tiene movimientos, planes ni categorías vinculados; su saldo registrado se quitará del patrimonio.${bankNote}`)) save(() => api.deleteAccount(account.id));
+                        const linkedDebt = (state.debts?.rows || []).find(debt => debt.accountId === account.id);
+                        const debtNote = linkedDebt ? ` La deuda ${linkedDebt.name} de Pasivos se conserva, sin tarjeta.` : "";
+                        if (window.confirm(`¿Quitar ${account.name}? No tiene movimientos, planes ni categorías vinculados; su saldo registrado se quitará del patrimonio.${bankNote}${debtNote}`)) save(() => api.deleteAccount(account.id));
                       }}
                     >
                       Quitar
