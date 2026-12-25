@@ -1,4 +1,4 @@
-// Widget pequeño «Hoy» — cuánto te queda hoy, de un vistazo (Scriptable, fase 2).
+// Widget pequeño «Hoy» — cuánto te queda de tu presupuesto de hoy, de un vistazo (Scriptable, fase 2).
 // Mismo token revocable y snapshot que «Mi ritmo». Instalación: pega este
 // código en un script nuevo de Scriptable, reemplaza las tres constantes
 // por tu bloque de configuración (Más → Notificaciones y widget) y agrega
@@ -31,7 +31,7 @@ function hoyLocal() { const d = new Date(), p = (n) => String(n).padStart(2, "0"
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
 function baseWidget() { const w = new ListWidget(); w.backgroundColor = CREMA;
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000); w.url = URL_PANEL; return w; }
-function titulo(w, texto) { const t = w.addText(texto); t.font = Font.boldSystemFont(11); t.textColor = GRIS; return t; }
+function titulo(w, texto) { const t = w.addText(texto); t.font = Font.boldSystemFont(11); t.textColor = GRIS; t.lineLimit = 1; t.minimumScaleFactor = 0.7; return t; }
 function aviso(w, s) { const t = w.addText(!s ? "Sin conexión con tu panel"
   : s.estado === "sin-presupuesto" ? "Pon tus límites en el panel" : "Datos de ayer. Abre el panel.");
   t.font = Font.semiboldSystemFont(14); t.textColor = VERDE; }
@@ -39,7 +39,7 @@ async function snapshotDeHoy() { try { const s = await cargarSnapshot();
   return s && s.fecha === hoyLocal() ? s : (s || null); } catch (e) { return null; } }
 
 async function crearWidget() {
-  const w = baseWidget(); titulo(w, "HOY TE QUEDAN");
+  const w = baseWidget(); titulo(w, "QUEDA HOY · PRESUPUESTO");
   const s = await snapshotDeHoy();
   if (!s || s.fecha !== hoyLocal() || s.hoy?.queda == null) { aviso(w, s); return w; }
   const queda = w.addText(dinero(s.hoy.queda));
