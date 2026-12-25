@@ -1140,6 +1140,10 @@
 .simple .s-mes-tools input[type="search"] { width: 100%; }
 .s-mes-filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .s-mes-select { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 36px; }
+/* Con filtro, «Seleccionar N» y «Quitar filtros» van en una sola línea: si
+   bajaran a otra, la lista saltaría 52 px al filtrar en un teléfono de 320 px. */
+.s-mes-select.is-filtro { flex-wrap: nowrap; gap: 4px; overflow-x: auto; }
+.s-mes-select.is-filtro > .s-link-btn { flex: none; white-space: nowrap; padding-inline: 4px; }
 
 .s-mes-week { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--s-line); }
 .s-mes-week:first-of-type { border-top: 0; padding-top: 0; }

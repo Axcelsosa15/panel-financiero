@@ -19,8 +19,8 @@ const ultimo = model.txns.at(-1);
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 
-async function open(hash) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+async function open(hash, { viewport = { width: 390, height: 844 } } = {}) {
+  const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
   const page = await context.newPage();
   const errores = [];
   page.on("pageerror", (error) => errores.push(String(error)));
@@ -141,6 +141,34 @@ try {
     console.log(`ok  ${nombre}: primeras ${primeras} filas, luego ${ROWS}; recarga ${antes} → ${despues}`);
   }
   console.log("PASS fluidez: el mes abre por partes y nada pierde su sitio");
+
+  // Filtrar no mueve ni los filtros ni el comienzo de la lista.
+  // Un píxel de margen: el desplazamiento puede quedar en medio píxel.
+  const igual = (a, b, que) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= 1), `${que} (${b} → ${a})`);
+  for (const width of [320, 390, 1440]) {
+    const { context, page, errores } = await open("#/plan/mes", { viewport: { width, height: 844 } });
+    await todas(page, ".s-mrow");
+    await page.locator(".s-mes-tools").evaluate((node) => { node.scrollIntoView({ block: "start", behavior: "instant" }); scrollBy({ top: -120, behavior: "instant" }); });
+    await quieto(page);
+    // Contra el documento: Chrome compensa el scroll y escondería el salto.
+    const alturas = () => page.evaluate(() => [".s-mes-filters", ".s-mes-select", ".s-mes-week, .s-mes-ledger > p.s-muted"]
+      .map((sel) => Math.round(document.querySelector(sel).getBoundingClientRect().top + scrollY)));
+    const antes = await alturas();
+    const quitar = page.locator(".s-mes-ledger").getByRole("button", { name: "Quitar filtros" });
+    const filtros = page.locator(".s-mes-filters button");
+    for (let i = 1; i < await filtros.count(); i += 1) {
+      await filtros.nth(i).click();
+      await quitar.waitFor();
+      igual(await alturas(), antes, `${width}px: «${await filtros.nth(i).textContent()}» no mueve la lista`);
+    }
+    assert.ok((await quitar.boundingBox()).height >= 44, `${width}px: «Quitar filtros» se toca bien`);
+    await page.locator(".s-mes-ledger [role=status]").getByText(/^\d+ de \d+$/).waitFor();
+    await quitar.click();
+    await quitar.waitFor({ state: "detached" });
+    igual(await alturas(), antes, `${width}px: quitar los filtros tampoco`);
+    assert.deepEqual(errores, []);
+    await context.close();
+  }
 } finally {
   await browser.close();
 }
