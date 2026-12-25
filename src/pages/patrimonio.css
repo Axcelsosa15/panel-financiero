@@ -190,3 +190,8 @@ main.tower.propfirms-tower .pf-pending li button { min-height: 44px; }
 @media (prefers-reduced-motion: reduce) { .ec-group summary::after { transition: none; } }
 .ec-linked { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ds-space-1) var(--ds-space-3); font-size: var(--ds-text-small); color: var(--s-muted, var(--text-secondary)); }
 .ec-linked .ghost { min-height: 44px; }
+.ec-cuadre { flex-basis: 100%; order: 3; color: var(--s-warn, var(--warning, currentColor)); font-weight: 550; }
+.ec-search { display: grid; gap: var(--ds-space-1); }
+.ec-search input { min-height: 44px; width: 100%; max-width: 420px; }
+.ec-bank-head h3 { overflow-wrap: anywhere; }
+.ec-group-name strong, .ec-group-name small { overflow-wrap: anywhere; }

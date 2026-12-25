@@ -14,7 +14,7 @@ import { SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../led
 import { asDate, weekOf } from "../../server/finance.js";
 import { SectionFilterChips, TransferRow, TxnRow } from "./MesPlan.jsx";
 import { suavizarBaja, useEntradaLateral } from "./movimientoFilas.js";
-import { money } from "./simpleModel.js";
+import { mesLegible, money } from "./simpleModel.js";
 
 /**
  * Semana y Día con el diseño nuevo, dentro del Mes reconstruido.
@@ -314,7 +314,7 @@ export function SemanaPlan({ state, save, route }) {
       <div className="s-stack s-mes s-week-page">
         <section className="s-card">
           <h2>Semana no válida</h2>
-          <p className="s-muted"><a className="s-link" href={`#/plan/mes/${current.id}`}>Volver a {current.label} →</a></p>
+          <p className="s-muted"><a className="s-link" href={`#/plan/mes/${current.id}`}>Volver a {mesLegible(current.label)} →</a></p>
         </section>
       </div>
     );
@@ -340,7 +340,7 @@ export function SemanaPlan({ state, save, route }) {
         </div>
         <a className={`s-icon-btn${next ? "" : " is-off"}`} href={next ? `#/plan/mes/${current.id}/semana/${next}` : undefined} aria-label={next ? `Semana siguiente: ${next}` : "No hay semana siguiente"} aria-disabled={!next}>›</a>
         <div className="s-mes-bar-actions">
-          <a className="s-ghost" href={`#/plan/mes/${current.id}`}>← {current.label}</a>
+          <a className="s-ghost" href={`#/plan/mes/${current.id}`}>← {mesLegible(current.label)}</a>
         </div>
       </section>
 
@@ -459,7 +459,7 @@ export function DiaPlan({ state, save, route }) {
         <div className="s-mes-bar-actions">
           {!outside ? <a className="s-ghost" href={`#/plan/mes/${current.id}/semana/${effectiveWeek}`}>Ver semana {effectiveWeek}</a> : null}
           {day !== state.today ? <a className="s-ghost" href={`#/plan/mes/${current.id}/dia/${state.today}`}>Hoy</a> : null}
-          <a className="s-ghost" href={`#/plan/mes/${current.id}`}>← {current.label}</a>
+          <a className="s-ghost" href={`#/plan/mes/${current.id}`}>← {mesLegible(current.label)}</a>
         </div>
       </section>
 

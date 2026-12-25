@@ -454,8 +454,9 @@ export default function App() {
       const focusedNow = document.activeElement;
       // A late frame must not steal focus from a person who has already
       // started editing. Blur would commit their unfinished cell.
+      // Un menú abierto al llegar vive fuera de .app-main: quitarle el foco lo cierra.
       if (isTypingTarget(focusedNow) || focusedNow?.closest?.('[role="dialog"]') ||
-          (focusedNow !== focusedBeforeFrame && focusedNow?.closest?.(".app-main"))) return;
+          (focusedNow !== focusedBeforeFrame && focusedNow?.closest?.('.app-main, [role="menu"]'))) return;
       const root = document.querySelector(".app-main");
       if (!root) return;
       if (anchor) {

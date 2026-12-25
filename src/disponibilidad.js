@@ -73,7 +73,10 @@ function gastosDeHoy(state) {
   for (const month of state.ledger || []) for (const txn of month.transactions || []) {
     if (txn.date !== state.today || txn.section !== "variable" || txn.transferGroupId != null) continue;
     if (txn.amount == null || !ids.has(txn.accountId) || reservados.has(txn.name)) continue;
-    rows.push({ id: txn.id, monthId: txn.monthId ?? month.month?.id ?? null, nombre: txn.name || "Gasto", monto: cents(txn.amount) });
+    // Un importe que no se lee no cuenta, igual que en el saldo; se guarda para
+    // que la hoja diga cuál es, en vez de dejar «Hoy» sin cifra.
+    const monto = cents(txn.amount);
+    rows.push({ id: txn.id, monthId: txn.monthId ?? month.month?.id ?? null, nombre: txn.name || "Gasto", monto: Number.isFinite(monto) ? monto : null });
   }
   return rows;
 }
@@ -263,7 +266,7 @@ export function disponibilidad(state, input) {
   // Hoy: la parte del día. Lo que ya gastaste hoy vuelve antes de dividir, o
   // cada gasto encogería también el día siguiente (igual que presupuestoRitmo).
   const deHoy = gastosDeHoy(state);
-  const usado = deHoy.reduce((sum, row) => sum + row.monto, 0);
+  const usado = deHoy.reduce((sum, row) => sum + (row.monto ?? 0), 0);
   const parte = Math.floor((semanaNeta + usado) / dias);
   const hoyNeto = Math.min(parte - usado, Math.max(0, semanaNeta));
   const hoy = {
@@ -272,7 +275,7 @@ export function disponibilidad(state, input) {
     gastado: dollars(usado),
     pasado: dollars(parte >= 0 && usado > 0 ? Math.max(0, usado - parte) : 0),
     desglose: { semana: dollars(semanaNeta), gastado: dollars(usado), dias, parte: dollars(parte), neto: dollars(hoyNeto) },
-    fuentes: { gastos: deHoy.map((row) => ({ ...row, monto: dollars(row.monto) })) },
+    fuentes: { gastos: deHoy.map((row) => ({ ...row, monto: row.monto == null ? null : dollars(row.monto) })) },
   };
 
   // Mes: lo mismo, pero se puede esperar a los cheques que llegan antes de fin de mes.

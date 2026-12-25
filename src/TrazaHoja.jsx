@@ -114,6 +114,9 @@ function Hoja({ traza, val, conSigno, onClose }) {
           </button>
         </header>
         {traza.pasos ? <Pasos pasos={traza.pasos} val={val} conSigno={conSigno} alIr={onClose} /> : <Filas filas={traza.filas || []} val={val} conSigno={conSigno} alIr={onClose} />}
+        {traza.manana != null && ok ? (
+          <p className="disp-nota disp-traza-manana" data-traza-manana="">{`Mañana, si hoy no gastas más y nada cambia: ${val(traza.manana)} para el día.`}</p>
+        ) : null}
         <p className={`disp-traza-cuadra${ok ? "" : " is-falla"}`} data-traza-cuadra={ok ? "si" : "no"} role={ok ? undefined : "status"}>
           {ok
             ? "✓ Cuadra al centavo"
@@ -191,7 +194,7 @@ function Pasos({ pasos, val, conSigno, alIr }) {
   return (
     <ol className="disp-traza-filas disp-traza-pasos">
       {pasos.map((paso) => (
-        <li key={paso.label}>
+        <li key={paso.label} className={paso.ilegible ? "is-falla" : undefined}>
           {paso.hijos?.length ? (
             <details>
               <summary><Renglon row={{ ...paso, origenLabel: paso.nota || "Anotado hoy en Movimientos", hijos: paso.hijos }} conSigno={conSigno} abre /></summary>
