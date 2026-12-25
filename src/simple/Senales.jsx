@@ -1,5 +1,5 @@
 import {noticeForSignal,useNoticeVisibility} from "../noticeCenter.js";
-import NoticeControls from "../NoticeControls.jsx";
+import NoticeControls,{hasNoticeControl} from "../NoticeControls.jsx";
 import { simpleRoute } from "./routes.js";
 import "./senales-neutral.css";
 import "./senales-alerta.css";
@@ -116,8 +116,10 @@ function Alerta({ signal, here, state }) {
 function Fila({ signal, here, state }) {
   const notice=["warn","caution"].includes(signal.level)?noticeForSignal(signal,state):null;
   const visibility=useNoticeVisibility(notice,state);
+  const compact=hasNoticeControl(notice);
+  const go=signal.href&&signal.href!==here?<a className="s-senal-go" href={signal.href} aria-label={`Abrir ${signal.label}`}>→</a>:null;
   return (
-    <li className={`s-senal is-${signal.level}`}>
+    <li className={`s-senal is-${signal.level}${compact?" pf-has-notice":""}`}>
       <span className="s-senal-dot" aria-hidden="true" />
       <div className="s-list-main">
         <strong>{signal.label}</strong>
@@ -135,11 +137,7 @@ function Fila({ signal, here, state }) {
           </span>
         ) : null}
       </div>
-      <span className="s-senal-value">{signal.value}</span>
-      {signal.href && signal.href !== here ? (
-        <a className="s-senal-go" href={signal.href} aria-label={`Abrir ${signal.label}`}>→</a>
-      ) : null}
-      <NoticeControls notice={notice} visibility={visibility}/>
+      {compact?<div className="pf-senal-tail"><span className="s-senal-value">{signal.value}</span><div className="pf-senal-actions">{go}<NoticeControls notice={notice} visibility={visibility}/></div></div>:<><span className="s-senal-value">{signal.value}</span>{go}</>}
     </li>
   );
 }
