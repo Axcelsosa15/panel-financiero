@@ -15,6 +15,7 @@ import path from "node:path";
 const SUITES = [
   "server/verify-weekly.js",
   "server/verify-weekly-ui.js",
+  "server/verify-fallos-recientes.js",
   "server/verify.js",
   "server/verify-nav-prefs.js",
   "server/verify-ui-prefs.js",
@@ -55,6 +56,7 @@ const SUITES = [
   "server/verify-payday-notice-context.mjs",
   "server/verify-errores-visibles.js",
   "server/verify-registro-errores.js",
+  "server/verify-calidad.js",
   "server/verify-api-guards.js",
   "server/verify-http-finance-safety.js",
   "server/verify-cuentas.js",
@@ -129,6 +131,7 @@ const SUITES = [
   "server/verify-hoy-widgets.js",
   "server/verify-disponibilidad.js",
   "server/verify-trazabilidad.js",
+  "server/verify-traza-cuentas.js",
   "server/verify-hoy-catalogo.js",
   "server/verify-hoy-habitos.js",
   "server/verify-hoy-resumen.js",

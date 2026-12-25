@@ -77,7 +77,6 @@ export default function NotificacionesWidget() {
   useEffect(() => {
     refrescar().catch(() => {});
     // Solo al montar: el estado cambia por acciones de esta misma tarjeta.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function run(fn, okMensaje) {

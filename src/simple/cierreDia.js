@@ -38,3 +38,21 @@ export function cierreOpciones(week, today) {
       return { date: day.date, label, closed: Boolean(day.closed), mood: day.mood || null, note: day.note || null };
     });
 }
+
+/**
+ * Lo que dice la tarjeta «Cierre del día» en Hoy. Mira el mismo día que
+ * propone el Cierre: antes de las 5:00 AM es la noche anterior, para que a
+ * las 2 AM, con la noche ya cerrada, la tarjeta no invite a cerrar otra vez.
+ * Devuelve { date, noche, closed, mood }: noche es true cuando el día es el
+ * anterior a hoy.
+ */
+export function tarjetaCierre(journal, today, now = new Date()) {
+  const date = cierreDefault(today, now);
+  const noche = Boolean(today) && date !== today;
+  if (!noche) {
+    const hoy = journal?.today || null;
+    return { date, noche, closed: Boolean(hoy), mood: hoy?.mood || null };
+  }
+  const day = (journal?.week || []).find((entry) => entry?.date === date) || null;
+  return { date, noche, closed: Boolean(day?.closed), mood: day?.mood || null };
+}

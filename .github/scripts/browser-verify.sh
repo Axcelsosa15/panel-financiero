@@ -68,7 +68,9 @@ suite node server/verify-gasto-rapido-browser.mjs
 suite node server/verify-organizar-browser.mjs
 suite node server/verify-hoy-widgets-browser.mjs
 suite node server/verify-disponibilidad-browser.mjs
+suite node server/verify-traza-cuentas-browser.mjs
 suite node server/verify-errores-browser.mjs
+suite node server/verify-fallos-browser.mjs
 suite node server/verify-movimiento-browser.mjs
 suite node server/verify-widgets-movimiento-browser.mjs
 suite node server/verify-detail-mobile-lock-browser.mjs
