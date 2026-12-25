@@ -29,6 +29,13 @@ de enseñar cifras viejas.
 
 Tocar el widget abre el panel en Hoy.
 
+Las cifras son de tu **presupuesto**, no del dinero que hay en el banco. Lo
+que puedes gastar sin tocar la renta lo dice «Para gastar», en el panel. Si
+te pasaste del mes, «Mes» sale con signo: `−$200`.
+
+**Actualizar el código:** iOS no lo hace solo. Copia la versión nueva del
+archivo, pégala en tu script y vuelve a poner tus tres constantes.
+
 ## Revocar o cambiar el token
 
 En el panel: Más → Notificaciones y widget → **Revocar token** apaga el
@@ -53,7 +60,7 @@ constantes, nómbralo y agrégalo en su tamaño):
 | Widget | Archivo | Tamaño | Qué enseña |
 | --- | --- | --- | --- |
 | Mi ritmo | `PanelRitmoWidget.js` | mediano | hoy, semana, mes; configurable con `MOSTRAR_SEMANA_Y_MES`, `MOSTRAR_RACHA`, `MOSTRAR_META` |
-| Hoy | `PanelHoyWidget.js` | pequeño | cuánto te queda hoy, estado y racha |
+| Hoy | `PanelHoyWidget.js` | pequeño | cuánto te queda de tu presupuesto de hoy, estado y racha |
 | Bloqueo | `PanelBloqueoWidget.js` | rectangular de bloqueo | hoy + semana sin desbloquear |
 | Meta | `PanelMetaWidget.js` | pequeño | meta principal, % y cuánto falta |
 

@@ -30,7 +30,7 @@ const URL_PANEL = "https://axcelsosa15.github.io/panel-financiero/#hoy";
 const dinero = (n) =>
   n == null
     ? "—"
-    : "$" +
+    : (n < 0 ? "−$" : "$") +
       Math.abs(n).toLocaleString("en-US", {
         minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
         maximumFractionDigits: 2,
@@ -84,8 +84,10 @@ async function crearWidget() {
   }
 
   const familia = config.widgetFamily || "medium";
-  const titulo = w.addText("HOY TE QUEDAN");
+  const titulo = w.addText("QUEDA HOY · PRESUPUESTO");
   titulo.font = Font.boldSystemFont(11);
+  titulo.lineLimit = 1;
+  titulo.minimumScaleFactor = 0.7;
   titulo.textColor = Color.gray();
 
   if (!s || s.fecha !== hoyLocal() || s.hoy?.queda == null) {
