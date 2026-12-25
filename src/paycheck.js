@@ -354,6 +354,13 @@ export function planPaycheck(state, input) {
     }else if(FLOW_OUT.has(t.section))addOutflow(t.date,"Registrado · "+(t.name||"Salida"),Math.max(0,cents(t.amount)-(creditedFuture.get(t.id)||0)),{tipo:"movimiento",id:t.id,monthId:t.monthId,date:t.date});
   }
   for(const transfer of futureTransfers.values())addOutflow(transfer.date,"Transferencia registrada",transfer.amount,transfer.ref);
+  // Lo que prueba un escenario del Simulador. Solo existe si quien llama lo
+  // pasa; nunca se guarda: salidas y entradas con fecha, y semanas sin cobrar.
+  const deEscenario=rows=>(Array.isArray(rows)?rows:[]).filter(row=>typeof row?.date==="string"&&row.date>=state.today&&/^\d+(\.\d{1,2})?$/.test(String(row.amount??"").trim()));
+  for(const row of deEscenario(input.extraOutflows))addOutflow(row.date,row.name||"Salida del escenario",cents(row.amount),{tipo:"escenario"});
+  const entradas=new Map();
+  for(const row of deEscenario(input.extraInflows))entradas.set(row.date,(entradas.get(row.date)||0)+cents(row.amount));
+  const sinCobro=(Array.isArray(input.sinCobro)?input.sinCobro:[]).filter(row=>typeof row?.desde==="string"&&typeof row?.hasta==="string");
 
   let balance = cash - essentials - extra;
   let lowest = balance;
@@ -375,19 +382,23 @@ export function planPaycheck(state, input) {
     check(date);
     // Reserve bills on payday before the deposit clears.
     if (date <= input.payday) due += cost;
+    // Una entrada llega como el cheque: después de reservar lo que vence ese día.
+    const entrada = entradas.get(date) || 0;
+    balance += entrada;
     const paydayNow = date === next;
-    const deposit = paydayNow ? net + (date === input.payday ? overtime : 0) : 0;
+    const deposit = paydayNow && !sinCobro.some((row) => date >= row.desde && date <= row.hasta) ? net + (date === input.payday ? overtime : 0) : 0;
     if (paydayNow) {
       balance += deposit - weekly;
       next = isoDate(offset(day, 7));
       check(date);
     }
-    if (cost || paydayNow) {
+    if (cost || paydayNow || entrada) {
       timeline.push({
         date,
         items: items.map((t) => ({ ...t, amount: dollars(t.amount) })),
         payday: paydayNow,
         deposit: dollars(deposit),
+        ...(entrada ? { entrada: dollars(entrada) } : {}),
         balance: dollars(balance),
       });
     }

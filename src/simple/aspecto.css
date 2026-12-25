@@ -1,0 +1,95 @@
+/*
+ * Aspecto único del diseño nuevo (25 dic 2026). Axcel eligió cuatro rasgos,
+ * tomados como principios (no como copia) de otra app de finanzas:
+ *   1. Títulos más ligeros: las cifras pesan más que las palabras.
+ *   2. Una sola etiqueta por tarjeta: texto corto en mayúsculas, gris, con una
+ *      línea fina debajo de la cabecera. Sustituye a los tres estilos que se
+ *      mezclaban (título normal, mayúsculas, título de color con borde de color).
+ *   3. Color solo en los datos: tarjetas blancas con borde fino y sin sombra;
+ *      los bloques de cifra grande dejan el verde oscuro y quedan en blanco.
+ *   4. Filas limpias: nombre a la izquierda, monto a la derecha, detalle en gris.
+ *
+ * Se carga después de simple.css y vale para todo el diseño nuevo a la vez.
+ * No toca «V3 compacta» (.s-v3-layout), que es uno de los aspectos de Clásico,
+ * ni las páginas del panel completo envueltas en el marco (.s-legacy).
+ * Solo cambia cómo se ve: ninguna pestaña, botón ni dato cambia.
+ */
+
+/* ---------- 1. Títulos más ligeros ---------- */
+.simple:not(.s-v3-layout) h1:not(.s-legacy *) { font-weight: 650; letter-spacing: -0.02em; }
+.simple:not(.s-v3-layout) .s-hero-number { font-weight: 650; letter-spacing: -0.02em; }
+.simple:not(.s-v3-layout) .s-big { font-weight: 650; }
+
+/* ---------- 2. Una sola etiqueta por tarjeta ---------- */
+.simple:not(.s-v3-layout) .s-card:not(.s-sheet) > .s-card-head:first-child,
+.simple:not(.s-v3-layout) .s-card:not(.s-sheet) > header:first-child {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--s-line);
+}
+.simple:not(.s-v3-layout) .s-card:not(.s-sheet) > .s-card-head:first-child > h2,
+.simple:not(.s-v3-layout) .s-card:not(.s-sheet) > header:first-child > h2,
+.simple:not(.s-v3-layout) .s-card:not(.s-sheet) > header:first-child > div > h2,
+.simple:not(.s-v3-layout) .s-card:not(.s-sheet) > h2:first-child,
+.simple:not(.s-v3-layout) .s-card .s-eyebrow {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  color: var(--s-muted);
+}
+/* Los widgets de Hoy conservan su raya de color arriba; solo la etiqueta se iguala. */
+
+/* ---------- 3. Color solo en los datos ---------- */
+.simple:not(.s-v3-layout) .s-card,
+.simple:not(.s-v3-layout) .s-stat { box-shadow: none; }
+.simple:not(.s-v3-layout) .s-hero {
+  background: var(--s-card);
+  color: var(--s-ink);
+  border: 1px solid var(--s-line);
+  box-shadow: none;
+}
+.simple:not(.s-v3-layout) .s-hero .s-eyebrow,
+.simple:not(.s-v3-layout) .s-hero dt,
+.simple:not(.s-v3-layout) .s-hero .s-hero-meta,
+.simple:not(.s-v3-layout) .s-hero .s-hero-ritmo-cifra span { color: var(--s-muted); }
+.simple:not(.s-v3-layout) .s-hero a { color: var(--s-green-2); }
+.simple:not(.s-v3-layout) .s-hero.is-compact .s-big { color: var(--s-ink); }
+.simple:not(.s-v3-layout) .s-hero .s-bar { background: rgba(23, 33, 29, 0.08); }
+/* Pasado del límite: el número se pone rojo; la tarjeta sigue blanca con un borde que avisa. */
+.simple:not(.s-v3-layout) .s-hero.is-over { background: var(--s-card); border-color: var(--s-bad); }
+.simple:not(.s-v3-layout) .s-hero.is-over .s-hero-number { color: var(--s-bad); }
+.simple:not(.s-v3-layout) .s-hero.is-over .s-hero-meta,
+.simple:not(.s-v3-layout) .s-hero.is-over .s-hero-ritmo-cifra span { color: var(--s-bad); }
+
+/* ---------- 4. Filas limpias ---------- */
+.simple:not(.s-v3-layout) .s-list > li > :last-child:not(:first-child):not(.s-list-main):not(.s-row-actions) {
+  margin-left: auto;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.simple:not(.s-v3-layout) .s-list-main small { color: var(--s-muted); }
+
+/* Controles que estaban hechos para el fondo verde oscuro: ahora van sobre blanco. */
+.simple:not(.s-v3-layout) .s-hero .s-ghost,
+.simple:not(.s-v3-layout) .s-cheque-complete {
+  background: transparent;
+  border-color: var(--s-line);
+  color: var(--s-ink);
+}
+.simple:not(.s-v3-layout) .s-hero-ritmo,
+.simple:not(.s-v3-layout) .s-cheque-lines,
+.simple:not(.s-v3-layout) .s-deudas-estrategias,
+.simple:not(.s-v3-layout) .s-deudas-plan { border-top-color: var(--s-line); }
+.simple:not(.s-v3-layout) .s-hero-estado,
+.simple:not(.s-v3-layout) .s-mes-paid,
+.simple:not(.s-v3-layout) .s-budget-chips li,
+.simple:not(.s-v3-layout) .s-deudas-estrategias li { background: #f4f6ef; border-color: var(--s-line); }
+.simple:not(.s-v3-layout) .s-budget-chips li.is-ok { background: #e6f2e9; }
+.simple:not(.s-v3-layout) .s-budget-chips li.is-warn { background: #fbefdc; }
+.simple:not(.s-v3-layout) .s-deudas-estrategias li.is-elegida { background: #eef3e2; border-color: var(--s-green-2); }
+.simple:not(.s-v3-layout) .s-mes-split { background: rgba(23, 33, 29, 0.08); }
+.simple:not(.s-v3-layout) .s-mes-split .is-ahorro,
+.simple:not(.s-v3-layout) .s-mes-legend .is-ahorro::before { background: var(--s-green-2); }
+.simple:not(.s-v3-layout) .s-mes-legend .is-ingreso::before { background: var(--s-ink); }
+.simple:not(.s-v3-layout) .s-deudas-plan .s-field > span { color: var(--s-muted); }

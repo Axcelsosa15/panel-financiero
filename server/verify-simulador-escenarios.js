@@ -1,0 +1,207 @@
+/**
+ * Escenarios del Simulador (src/simuladorEscenarios.js). Hogares inventados.
+ *
+ *  - Sin cambios es tu plan: la deuda del Simulador y la proyección de Cheque.
+ *  - Cada cambio mueve el efectivo justo lo que dice, el día que dice.
+ *  - Las salidas que propone aguantan de verdad, y son las más cercanas.
+ *  - El día que falta se explica al centavo.
+ *  - Sin datos no se inventa un día; basura guardada no rompe; probar no escribe.
+ */
+import assert from "node:assert/strict";
+import { compute, simulate } from "./finance.js";
+import { paycheckDefaults, planPaycheck } from "../src/paycheck.js";
+import {
+  ESCENARIOS_KEY, MAX_CAMBIOS, MAX_ESCENARIOS, TIPOS, cambioNuevo, evaluar, guardarEscenarios, leerEscenarios, limitesFecha, limpiarEscenario, masDias, montoDe, problemaDe, salidasDelExtra, salidasPosibles, trazaFalta,
+} from "../src/simuladorEscenarios.js";
+
+const MIE = new Date(2026, 11, 2); // cobra el viernes 4
+const c = (n) => Math.round(n * 100);
+function hogar(extra = {}) {
+  return {
+    household: { id: 1, name: "Demo" },
+    settings: { monthChoice: "AUTO", extraPayment: 50, strategy: "Avalancha", windowDays: 30, emergencyFund: null },
+    months: [{ id: 1, year: 2026, month: 12, kind: "plan", label: "Dic-2026", sortOrder: 1 }],
+    accounts: [{ id: 1, kind: "banco", openingBalance: 1200, name: "Banco", sortOrder: 1 }],
+    budgetLines: [{ id: 1, group: "fijo", name: "Renta", monthlyAmount: 700, dueDay: 20, sortOrder: 1 }],
+    debts: [
+      { id: 1, name: "Tarjeta", currentBalance: 2400, apr: 0.24, minPayment: 60, dueDay: 15, sortOrder: 1 },
+      { id: 2, name: "Préstamo", currentBalance: 900, apr: 0.09, minPayment: 40, dueDay: 8, sortOrder: 2 },
+    ],
+    debtPayments: [], manualPayments: [], txns: [], categories: [],
+    investments: [], investmentAccounts: [], investmentGoals: [], savings: [], propFirms: [], plans: [],
+    ...extra,
+  };
+}
+const CHEQUE = { net: "600", essentials: "100", weekly: "250", floor: "50" };
+function leer(model = hogar(), escrito = CHEQUE, hoy = MIE) {
+  const state = { ...compute(model, hoy), settings: model.settings };
+  return { state, cheque: { ...paycheckDefaults(state), ...escrito } };
+}
+const compra = (monto, fecha) => ({ tipo: "compra", monto: String(monto), fecha });
+const checks = [];
+function check(name, fn) {
+  try { fn(); checks.push(`ok  ${name}`); } catch (error) { checks.push(`FAIL ${name}: ${error.stack}`); process.exitCode = 1; }
+}
+
+check("sin cambios es tu plan: la deuda del Simulador y Cheque con tu pago extra", () => {
+  const { state, cheque } = leer();
+  const r = evaluar(state, cheque);
+  assert.equal(r.deuda.meses, state.simulator.months);
+  assert.equal(r.deuda.interes, state.simulator.interest);
+  const directo = planPaycheck(state, { ...cheque, extraOutflows: salidasDelExtra(state, 50, state.simulator.months) }).horizons.at(-1);
+  assert.deepEqual([r.falta, r.bajo], [directo.gap, directo.low]);
+  const sinExtra = leer(hogar({ settings: { ...hogar().settings, extraPayment: null } }));
+  assert.equal(evaluar(sinExtra.state, sinExtra.cheque).bajo, planPaycheck(sinExtra.state, sinExtra.cheque).horizons.at(-1).low);
+});
+
+check("pagar más: el mismo motor, y el extra sale el día 1 mientras quede deuda", () => {
+  const { state, cheque } = leer();
+  for (const [estrategia, monto] of [["Avalancha", 200], ["Bola de nieve", 0]]) {
+    const run = simulate({ debts: state.debts.rows, strategy: estrategia, extra: monto, start: new Date(2027, 0, 1) });
+    const r = evaluar(state, cheque, [{ tipo: "deuda", monto: String(monto), estrategia }]);
+    assert.deepEqual([r.deuda.meses, r.deuda.interes], [run.months, run.interest]);
+  }
+  assert.deepEqual(salidasDelExtra(state, 100, 3).map((row) => row.date), ["2027-01-01", "2027-02-01", "2027-03-01"]);
+  assert.equal(salidasDelExtra(state, 100, null).length, 12);
+  assert.equal(salidasDelExtra(state, 0, 5).length, 0);
+});
+
+check("cada cambio mueve el saldo justo lo suyo, desde su día", () => {
+  const { state, cheque } = leer();
+  const cierre = (r, fecha) => r.curva.filter((p) => p.date <= fecha).at(-1).close;
+  const base = evaluar(state, cheque);
+  const caso = (cambio, dias) => {
+    const r = evaluar(state, cheque, [cambio]);
+    for (const [fecha, efecto] of dias) assert.equal(cierre(r, fecha) - cierre(base, fecha), c(efecto), `${cambio.tipo} ${fecha}`);
+  };
+  caso(compra("$1,250.50", "2027-01-15"), [["2027-01-14", 0], ["2027-01-15", -1250.5], ["2027-11-01", -1250.5]]);
+  caso({ tipo: "entra", monto: "300", fecha: "2027-01-13" }, [["2027-01-12", 0], ["2027-01-13", 300]]);
+  caso({ tipo: "gasto", monto: "40", sentido: "sube", fecha: "2027-01-31" }, [["2027-01-30", 0], ["2027-01-31", -40], ["2027-02-27", -40], ["2027-02-28", -80], ["2027-03-31", -120]]);
+  caso({ tipo: "gasto", monto: "40", sentido: "baja", fecha: "2027-01-10" }, [["2027-01-10", 40], ["2027-02-10", 80]]);
+  // Dos semanas desde el lunes 4 ene: se pierden los viernes 8 y 15; el 22 vuelve.
+  caso({ tipo: "sinCobro", semanas: 2, fecha: "2027-01-04" }, [["2027-01-07", 0], ["2027-01-08", -600], ["2027-01-15", -1200], ["2027-02-19", -1200]]);
+  // Hoy también se puede.
+  caso(compra(10, state.today), [[state.today, -10]]);
+});
+
+check("lo que vence el día que entra dinero se paga antes: la entrada no tapa el hueco", () => {
+  const { state, cheque } = leer();
+  const r = evaluar(state, cheque, [compra(5000, "2027-01-13"), { tipo: "entra", monto: "9000", fecha: "2027-01-13" }]);
+  assert.equal(r.falta, "2027-01-13");
+});
+
+check("las salidas aguantan, y un paso más no", () => {
+  const { state, cheque } = leer();
+  const aguanta = (cambios) => !evaluar(state, cheque, cambios).falta;
+  assert.ok(aguanta([]), "tu plan aguanta");
+  const cara = [compra(1500, "2026-12-20"), { tipo: "deuda", monto: "60", estrategia: "Avalancha" }];
+  assert.ok(!aguanta(cara));
+  const lista = salidasPosibles(state, cheque, cara);
+  const fecha = lista.find((s) => s.clase === "fecha"), monto = lista.find((s) => s.clase === "monto" && s.index === 0);
+  const con = (cambio) => [cambio, cara[1]];
+  assert.ok(aguanta(con(fecha.cambio)) && !aguanta(con({ ...fecha.cambio, fecha: masDias(fecha.cambio.fecha, -1) })), `primera fecha: ${fecha.cambio.fecha}`);
+  assert.ok(aguanta(con(monto.cambio)) && !aguanta(con({ ...monto.cambio, monto: String(Number(monto.cambio.monto) + 1) })), `máximo: ${monto.cambio.monto}`);
+  const parado = [{ tipo: "sinCobro", semanas: 12, fecha: "2027-01-04" }];
+  const semanas = salidasPosibles(state, cheque, parado)[0];
+  assert.ok(aguanta([semanas.cambio]) && !aguanta([{ ...semanas.cambio, semanas: semanas.cambio.semanas + 1 }]), `semanas: ${semanas.cambio.semanas}`);
+  assert.deepEqual(salidasPosibles(state, cheque, [compra(10, "2027-01-20")]), [], "si aguanta no propone nada");
+  const corto = leer(hogar(), { ...CHEQUE, net: "300" });
+  assert.ok(evaluar(corto.state, corto.cheque).falta);
+  assert.deepEqual(salidasPosibles(corto.state, corto.cheque, [compra(10, "2027-01-20")]), [], "si tu plan ya falla, mover la compra no lo arregla");
+});
+
+check("sin datos de Cheque no se inventa un día; sin deudas queda el efectivo", () => {
+  const { state, cheque } = leer();
+  const r = evaluar(state, { ...cheque, net: "", weekly: "" }, [compra(100, "2027-01-10")]);
+  assert.equal(r.falta, undefined);
+  assert.deepEqual(r.faltan, ["tu cheque neto", "tus gastos por semana"]);
+  assert.ok(r.deuda.meses > 0);
+  assert.deepEqual(salidasPosibles(state, { ...cheque, net: "" }, [compra(9999, "2027-01-10")]), []);
+  const libre = leer(hogar({ debts: [] }));
+  const sinDeuda = evaluar(libre.state, libre.cheque, [compra(100, "2027-01-10")]);
+  assert.equal(sinDeuda.deuda, null);
+  assert.equal(typeof sinDeuda.bajo, "number");
+});
+
+check("montos y fechas raras se dicen; no se calculan a medias", () => {
+  const { state, cheque } = leer();
+  for (const malo of [compra("abc", "2027-01-10"), compra("-5", "2027-01-10"), compra("2000000", "2027-01-10"), compra(5, "2026-12-01"), compra(5, "2027-12-02"), compra(5, "")]) {
+    assert.ok(problemaDe(state, malo), JSON.stringify(malo));
+    assert.deepEqual(evaluar(state, cheque, [malo]), { problema: true });
+    assert.deepEqual(salidasPosibles(state, cheque, [malo]), []);
+  }
+  assert.equal(problemaDe(state, compra("", limitesFecha(state).max)), null, "vacío cuenta como $0");
+  assert.deepEqual([montoDe("$1,250.50"), montoDe("75,5"), montoDe("")], [125050, 7550, 0]);
+  for (const tipo of TIPOS) assert.equal(problemaDe(state, cambioNuevo(state, tipo)), null, tipo);
+});
+
+check("guardar y leer nunca rompe, y no pierde los de la versión anterior", () => {
+  const { state } = leer();
+  const memoria = new Map();
+  const storage = { getItem: (k) => memoria.get(k) ?? null, setItem: (k, v) => memoria.set(k, String(v)) };
+  const vacio = [{ cambios: [] }];
+  assert.deepEqual(leerEscenarios(state, storage), vacio);
+  for (const basura of ["{roto", '{"no":"lista"}', "[]"]) { memoria.set(ESCENARIOS_KEY, basura); assert.deepEqual(leerEscenarios(state, storage), vacio); }
+  memoria.set(ESCENARIOS_KEY, "[null,7]");
+  assert.deepEqual(leerEscenarios(state, storage), [{ cambios: [] }, { cambios: [] }]);
+  const sucio = { cambios: [null, { tipo: "otro" }, { tipo: "sinCobro", semanas: "x", fecha: "2027-13-40" }, { tipo: "deuda", monto: 5, estrategia: "?" }, { tipo: "deuda", monto: 9 }, ...Array(9).fill(compra(1, "2027-01-10"))] };
+  const limpio = limpiarEscenario(sucio).cambios;
+  assert.equal(limpio.length, MAX_CAMBIOS);
+  assert.deepEqual(limpio.slice(0, 2), [{ tipo: "sinCobro", semanas: 1, fecha: "" }, { tipo: "deuda", monto: "5", estrategia: "Avalancha" }]);
+  assert.equal(limpio.filter((row) => row.tipo === "deuda").length, 1);
+  assert.equal(guardarEscenarios([1, 2, 3].map((n) => ({ cambios: [compra(n, "2027-01-10")] })), storage), true);
+  assert.deepEqual(leerEscenarios(state, storage).map((row) => row.cambios[0].monto), ["1", "2"]);
+  assert.equal(leerEscenarios(state, storage).length, MAX_ESCENARIOS);
+  memoria.clear();
+  memoria.set("panel-financiero-simulador-escenarios-v1", JSON.stringify([{ nombre: "Tu plan de hoy", estrategia: "Avalancha", extra: 50 }, { nombre: "Más", estrategia: "Bola de nieve", extra: 150 }]));
+  assert.deepEqual(leerEscenarios(state, storage), [{ cambios: [{ tipo: "deuda", monto: "150", estrategia: "Bola de nieve" }] }]);
+  const lleno = { getItem: () => { throw new Error("bloqueado"); }, setItem: () => { throw new Error("sin espacio"); } };
+  assert.deepEqual(leerEscenarios(state, lleno), vacio);
+  assert.equal(guardarEscenarios(vacio, lleno), false);
+});
+
+check("Cheque ignora entradas, salidas y semanas mal formadas, y sin ellas no cambia", () => {
+  const { state, cheque } = leer();
+  const base = planPaycheck(state, cheque);
+  const raro = [null, { date: "2026-11-01", amount: "500" }, { date: "2027-01-01", amount: "abc" }, { date: 5, amount: "10" }, "x"];
+  assert.deepEqual(planPaycheck(state, { ...cheque, extraOutflows: raro, extraInflows: raro, sinCobro: [null, 3, { desde: 1 }] }), base);
+  assert.deepEqual(planPaycheck(state, { ...cheque, extraOutflows: "no", extraInflows: 4, sinCobro: "x" }), base);
+});
+
+check("300 hogares al azar: el día que falta se explica al centavo y probar no toca nada", () => {
+  let seed = 25122026;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const cent = (max) => Math.round(rnd() * max * 100) / 100;
+  let faltas = 0, propuestas = 0;
+  for (let i = 0; i < 300; i += 1) {
+    const { state, cheque } = leer(hogar({
+      accounts: [{ id: 1, kind: "banco", openingBalance: cent(3000), name: "Banco", sortOrder: 1 }],
+      budgetLines: [{ id: 1, group: "fijo", name: "Renta", monthlyAmount: 1 + cent(900), dueDay: 1 + Math.floor(rnd() * 31), sortOrder: 1 }],
+      txns: rnd() < 0.4 ? [{ id: 9, monthId: 1, week: 4, date: "2026-12-28", section: "variable", name: "Futuro", amount: 1 + cent(80), accountId: 1, sortOrder: 9 }] : [],
+    }), { net: String(cent(900)), essentials: String(cent(150)), weekly: String(cent(400)), floor: String(cent(100)) }, new Date(2026, 11, 1 + Math.floor(rnd() * 28)));
+    const cambios = TIPOS.filter(() => rnd() < 0.45).map((tipo) => ({
+      ...cambioNuevo(state, tipo), ...(tipo === "sinCobro" ? { semanas: 1 + Math.floor(rnd() * 8) } : { monto: String(cent(900)) }), ...(tipo === "deuda" ? {} : { fecha: masDias(state.today, Math.floor(rnd() * 365)) }), ...(tipo === "gasto" && rnd() < 0.5 ? { sentido: "baja" } : {}),
+    }));
+    const antes = JSON.stringify([state, cheque, cambios]);
+    const r = evaluar(state, cheque, cambios);
+    assert.equal(c(r.bajo), Math.min(...r.curva.map((p) => p.low)), `hogar ${i}: el punto más bajo es el de Cheque`);
+    assert.equal(r.linea.length, 53);
+    assert.ok(Math.abs(Math.min(...r.linea.map((p) => p.monto)) - r.bajo) < 0.005, `hogar ${i}: la línea no esconde el punto más bajo`);
+    if (r.falta) {
+      faltas += 1;
+      const t = trazaFalta(state, cheque, r);
+      assert.deepEqual([t.cuadra, t.partesCompletas, t.ilegible], [true, true, false], `hogar ${i}: ${JSON.stringify(t.filas)}`);
+      assert.ok(c(t.total) < c(cheque.floor), `hogar ${i}: ese saldo sí está bajo lo protegido`);
+    } else assert.equal(trazaFalta(state, cheque, r), null);
+    for (const salida of salidasPosibles(state, cheque, cambios)) {
+      propuestas += 1;
+      assert.equal(evaluar(state, cheque, cambios.map((row, n) => (n === salida.index ? salida.cambio : row))).falta, null, `hogar ${i}: la salida aguanta`);
+    }
+    assert.equal(JSON.stringify([state, cheque, cambios]), antes);
+  }
+  assert.ok(faltas > 60 && propuestas > 20, `muestra útil: ${faltas}, ${propuestas}`);
+});
+
+console.log(checks.join("\n"));
+if (process.exitCode) console.error("verify-simulador-escenarios: FALLÓ");
+else console.log("PASS escenarios del simulador: deuda y efectivo juntos");

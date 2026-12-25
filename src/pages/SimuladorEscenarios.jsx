@@ -1,0 +1,276 @@
+/**
+ * «Escenarios lado a lado»: qué quieres probar y qué le pasa a tu dinero.
+ *
+ * Tu plan de hoy es siempre la primera columna. A y B son listas de cambios que
+ * se mueven con el dedo o se escriben; la respuesta sale de Cheque y del
+ * Simulador (simuladorEscenarios.js), aquí no se suma nada. Se guardan en este
+ * aparato. «Llevar al plan» solo llena el escenario de arriba: el plan real
+ * cambia únicamente con «Aplicar cambios al plan».
+ */
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
+import { cuenta, fechaCorta, money, moneyWhole } from "../format";
+import { paycheckDefaults } from "../paycheck.js";
+import { savedScenario } from "../paycheckScenario.js";
+import { themeColors } from "../themeColors";
+import { Legend, LineChart } from "../ui";
+import CifraTraza from "../CifraTraza.jsx";
+import {
+  MAX_CAMBIOS, MAX_ESCENARIOS, MAX_SEMANAS, cambioNuevo, evaluar, extraDelPlan, guardarEscenarios, leerEscenarios, limitesFecha, montoDe, problemaDe, salidasPosibles, trazaFalta,
+} from "../simuladorEscenarios.js";
+
+/** Lo que se puede probar. `tope` y `paso` son del deslizador; escribiendo se puede más. */
+const PRUEBAS = {
+  deuda: { boton: "Pagar más", titulo: "Pagar más a deudas", monto: "Extra al mes", tope: 1000, paso: 10 },
+  compra: { boton: "Comprar algo", titulo: "Comprar algo", monto: "Cuánto cuesta", fecha: "Qué día", tope: 5000, paso: 10 },
+  sinCobro: { boton: "Dejar de cobrar", titulo: "Dejar de cobrar", fecha: "Desde", tope: 12, paso: 1 },
+  gasto: { boton: "Cambia un gasto", titulo: "Cambia un gasto", monto: "Cuánto al mes", fecha: "Primer pago", tope: 1000, paso: 5 },
+  entra: { boton: "Entra dinero", titulo: "Entra dinero", monto: "Cuánto entra", fecha: "Qué día", tope: 5000, paso: 10 },
+};
+const LETRAS = ["A", "B"];
+
+const lista = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} y ${items.at(-1)}`);
+const dolares = (monto) => { const c = montoDe(monto); return c == null ? "—" : money(c / 100); };
+/** Un cambio en pocas palabras, para la cabecera de su columna. */
+function resumen(cambio) {
+  const dia = cambio.fecha ? fechaCorta(cambio.fecha) : "sin fecha";
+  if (cambio.tipo === "deuda") return `${dolares(cambio.monto)} extra al mes`;
+  if (cambio.tipo === "compra") return `compra de ${dolares(cambio.monto)} el ${dia}`;
+  if (cambio.tipo === "sinCobro") return `${cuenta(cambio.semanas, "semana", "semanas")} sin cobrar desde el ${dia}`;
+  if (cambio.tipo === "gasto") return `un gasto ${cambio.sentido} ${dolares(cambio.monto)} al mes`;
+  return `entran ${dolares(cambio.monto)} el ${dia}`;
+}
+function textoSalida({ clase, cambio }) {
+  if (clase === "fecha") return `Comprar desde el ${fechaCorta(cambio.fecha)}`;
+  if (clase === "semanas") return `Hasta ${cuenta(cambio.semanas, "semana", "semanas")} sin cobrar`;
+  if (cambio.tipo === "deuda") return `Pagar ${dolares(cambio.monto)} extra al mes`;
+  return cambio.tipo === "compra" ? `Gastar hasta ${dolares(cambio.monto)}` : `Que suba hasta ${dolares(cambio.monto)}`;
+}
+
+export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
+  const [escenarios, setEscenarios] = useState(() => leerEscenarios(state));
+  const [activo, setActivo] = useState(0);
+  const [sinGuardar, setSinGuardar] = useState(false);
+  const primera = useRef(true);
+  useEffect(() => {
+    if (primera.current) { primera.current = false; return; }
+    setSinGuardar(!guardarEscenarios(escenarios));
+  }, [escenarios]);
+
+  const cheque = useMemo(() => ({ ...paycheckDefaults(state), ...savedScenario(state) }), [state]);
+  // El control se mueve ya; la respuesta lo sigue en cuanto hay un respiro.
+  const calculados = useDeferredValue(escenarios);
+  // Mover A no vuelve a calcular B ni tu plan.
+  const memoria = useMemo(() => ({ state, cheque, hechos: new WeakMap() }), [state, cheque]);
+  const plan = useMemo(() => intentar(() => evaluar(state, cheque)), [state, cheque]);
+  const resultados = calculados.map(({ cambios }) => {
+    if (!memoria.hechos.has(cambios)) memoria.hechos.set(cambios, intentar(() => ({ ...evaluar(state, cheque, cambios), salidas: salidasPosibles(state, cheque, cambios) })));
+    return memoria.hechos.get(cambios);
+  });
+
+  const editar = (index, fn) => setEscenarios((rows) => rows.map((row, i) => (i === index ? { cambios: fn(row.cambios) } : row)));
+  const ponerCambio = (index, i, cambio) => editar(index, (cambios) => cambios.map((row, n) => (n === i ? cambio : row)));
+  const actual = Math.min(activo, escenarios.length - 1);
+  const { cambios } = escenarios[actual];
+  const hayDeuda = Boolean(plan?.deuda);
+  const columnas = [{ letra: null, r: plan }, ...calculados.map((row, i) => ({ letra: LETRAS[i], r: resultados[i], cambios: row.cambios })).filter((col) => col.cambios.length)];
+  const conLinea = columnas.filter(({ r }) => r?.linea);
+
+  return (
+    <div className="sim-esc">
+      <h2>Escenarios lado a lado</h2>
+      <p className="hint">Prueba una idea y mira si algún día de los próximos 12 meses tu cuenta bajaría de lo que proteges en Cheque. Probar no cambia tu plan real; se guarda solo en este aparato.</p>
+      {sinGuardar ? <p className="hint warn-text" role="status">No se pudo guardar en este aparato. Sigue aquí mientras la pantalla esté abierta.</p> : null}
+
+      <div className="sim-esc-cual" role="group" aria-label="Escenario que editas">
+        {escenarios.map((_, i) => (
+          <button key={LETRAS[i]} type="button" className="ghost" aria-pressed={actual === i} onClick={() => setActivo(i)}>Escenario {LETRAS[i]}</button>
+        ))}
+        {escenarios.length < MAX_ESCENARIOS && cambios.length ? (
+          <button type="button" className="ghost" onClick={() => { setEscenarios((rows) => [...rows, { cambios: rows[0].cambios.map((row) => ({ ...row })) }]); setActivo(1); }}>Comparar con otro</button>
+        ) : null}
+        {escenarios.length > 1 ? (
+          <button type="button" className="ghost" onClick={() => { setEscenarios((rows) => rows.filter((_, i) => i !== actual)); setActivo(0); }}>Quitar {LETRAS[actual]}</button>
+        ) : null}
+      </div>
+
+      <section className="sim-esc-editor" aria-label={`Escenario ${LETRAS[actual]}`}>
+        <h3>{cambios.length ? "¿Qué más quieres probar?" : "¿Qué quieres probar?"}</h3>
+        <div className="sim-esc-pruebas">
+          {Object.entries(PRUEBAS).filter(([tipo]) => tipo !== "deuda" || hayDeuda).map(([tipo, prueba]) => (
+            <button key={tipo} type="button" className="ghost" disabled={cambios.length >= MAX_CAMBIOS || (tipo === "deuda" && cambios.some((row) => row.tipo === "deuda"))}
+              onClick={() => editar(actual, (rows) => [...rows, cambioNuevo(state, tipo)])}>{prueba.boton}</button>
+          ))}
+        </div>
+        {cambios.map((cambio, i) => (
+          <Cambio key={`${actual}-${i}-${cambio.tipo}`} state={state} cambio={cambio}
+            onCambio={(parcial) => ponerCambio(actual, i, { ...cambio, ...parcial })}
+            onQuitar={() => editar(actual, (rows) => rows.filter((_, n) => n !== i))} />
+        ))}
+      </section>
+
+      <div className="sim-esc-respuestas" aria-live="polite">
+        {columnas.slice(1).map((col) => {
+          const index = LETRAS.indexOf(col.letra);
+          return <Respuesta key={col.letra} letra={escenarios.length > 1 ? col.letra : null} r={col.r} plan={plan}
+            onSalida={(salida) => { setActivo(index); ponerCambio(index, salida.index, salida.cambio); }} />;
+        })}
+      </div>
+      {plan?.faltan?.length ? <p className="hint warn-text">Para decirte el día en que te faltaría dinero, falta {lista(plan.faltan)}. <a href="#/cheque">Completar en Cheque</a></p> : null}
+      {plan?.error ? <p className="hint warn-text">{plan.error} <a href="#/cheque">Revisar en Cheque</a></p> : null}
+
+      <div className={`sim-esc-tabla${columnas.length > 2 ? " son-tres" : ""}`} role="group" aria-label="Comparación de escenarios" tabIndex={columnas.length > 2 ? 0 : undefined}>
+        {columnas.map((col) => (
+          <Columna key={col.letra || "plan"} {...col} state={state} cheque={cheque} plan={plan} hayDeuda={hayDeuda} busy={busy} onProbar={onProbar} />
+        ))}
+      </div>
+
+      {conLinea.length ? <Grafico columnas={conLinea} /> : null}
+      <p className="hint">Supone que tu cheque, tus gastos por semana y tus pagos siguen iguales. Cuanto más lejos, menos seguro.</p>
+    </div>
+  );
+}
+
+/** Un escenario que no se puede calcular lo dice; los demás siguen. */
+function intentar(fn) {
+  try { return fn(); } catch { return { fallo: true }; }
+}
+
+function Cambio({ state, cambio, onCambio, onQuitar }) {
+  const prueba = PRUEBAS[cambio.tipo];
+  const problema = problemaDe(state, cambio);
+  const aviso = useId();
+  const { min, max } = limitesFecha(state);
+  const semanas = cambio.tipo === "sinCobro";
+  const valor = semanas ? cambio.semanas : (montoDe(cambio.monto) ?? 0) / 100;
+  const poner = (value) => onCambio(semanas ? { semanas: Number(value) } : { monto: String(value) });
+  const fechaMala = Boolean(problema) && /fecha/i.test(problema);
+  return (
+    <fieldset className="sim-esc-cambio" data-cambio={cambio.tipo}>
+      <legend>{prueba.titulo}</legend>
+      <div className="sim-esc-campos">
+        {cambio.tipo === "gasto" ? (
+          <label className="herramientas-field">
+            <span className="muted">El gasto</span>
+            <select className="edit" value={cambio.sentido} onChange={(event) => onCambio({ sentido: event.target.value })}>
+              <option value="sube">Sube</option>
+              <option value="baja">Baja</option>
+            </select>
+          </label>
+        ) : null}
+        {semanas ? (
+          <label className="herramientas-field">
+            <span className="muted">Cuántas semanas</span>
+            <select className="edit" value={cambio.semanas} onChange={(event) => poner(event.target.value)}>
+              {Array.from({ length: MAX_SEMANAS }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+            </select>
+          </label>
+        ) : (
+          <label className="herramientas-field">
+            <span className="muted">{prueba.monto} ($)</span>
+            <input className="edit herramientas-input" inputMode="decimal" value={cambio.monto} placeholder="0" aria-invalid={Boolean(problema) && !fechaMala} aria-describedby={problema ? aviso : undefined}
+              onChange={(event) => onCambio({ monto: event.target.value })} />
+          </label>
+        )}
+        {prueba.fecha ? (
+          <label className="herramientas-field">
+            <span className="muted">{prueba.fecha}</span>
+            <input className="edit" type="date" min={min} max={max} value={cambio.fecha} aria-invalid={fechaMala} aria-describedby={problema ? aviso : undefined} onChange={(event) => onCambio({ fecha: event.target.value })} />
+          </label>
+        ) : null}
+        {cambio.tipo === "deuda" ? (
+          <label className="herramientas-field">
+            <span className="muted">Estrategia del escenario</span>
+            <select className="edit" value={cambio.estrategia} onChange={(event) => onCambio({ estrategia: event.target.value })}>
+              <option>Avalancha</option>
+              <option>Bola de nieve</option>
+            </select>
+          </label>
+        ) : null}
+      </div>
+      <input type="range" className="sim-esc-mover" aria-label={semanas ? "Mover semanas" : `Mover ${prueba.monto.toLowerCase()}`} aria-valuetext={semanas ? cuenta(valor, "semana", "semanas") : money(valor)}
+        min={semanas ? 1 : 0} max={prueba.tope} step={prueba.paso} value={Math.min(valor, prueba.tope)} onChange={(event) => poner(event.target.value)} />
+      {problema ? <p className="hint warn-text" id={aviso} role="alert">{problema}</p>
+        : cambio.tipo === "deuda" ? <p className="hint">Hoy tu plan paga {money(extraDelPlan(state))} extra.</p> : null}
+      <button type="button" className="ghost sim-esc-quitar" aria-label={`Quitar: ${prueba.titulo}`} onClick={onQuitar}>Quitar</button>
+    </fieldset>
+  );
+}
+
+/** La respuesta en una frase, y qué la cambiaría. */
+function Respuesta({ letra, r, plan, onSalida }) {
+  if (!r) return null;
+  const quien = letra ? `${letra}: ` : "";
+  if (r.fallo) return <p className="hint warn-text">{quien}No pude calcular este escenario. Revisa tus datos en Pasivos y Cheque.</p>;
+  if (r.problema) return <p className="hint warn-text">{quien}Corrige el dato marcado para ver la respuesta.</p>;
+  if (r.faltan?.length || r.error) return null;
+  if (!r.falta) return <p className="sim-esc-frase is-bien" data-respuesta="aguanta">{quien}{plan?.falta ? "Con esto ya no te quedas corto en los próximos 12 meses." : "Aguanta los próximos 12 meses."}</p>;
+  const peor = `En el peor día te faltarían ${money(r.cuanto)}.`;
+  return (
+    <div className="sim-esc-frase is-mal" data-respuesta="falta">
+      <p>{quien}{plan?.falta ? `Tu plan de hoy ya se queda corto el ${fechaCorta(plan.falta)}. Con esto, el ${fechaCorta(r.falta)}.` : `Te deja corto el ${fechaCorta(r.falta)}.`} {peor}</p>
+      {r.salidas?.length ? (
+        <>
+          <p>{r.salidas.length > 1 ? "Con cualquiera de estos cambios sí aguanta:" : "Con este cambio sí aguanta:"}</p>
+          <div className="sim-esc-salidas">{r.salidas.map((salida) => <button key={`${salida.index}-${salida.clase}`} type="button" className="ghost" onClick={() => onSalida(salida)}>{textoSalida(salida)}</button>)}</div>
+        </>
+      ) : plan?.falta ? null : <p>Cambiar una sola cosa no lo arregla.</p>}
+    </div>
+  );
+}
+
+function Columna({ letra, r, cambios, state, cheque, plan, hayDeuda, busy, onProbar }) {
+  const calculado = r && !r.problema && !r.fallo;
+  const efectivo = calculado && !r.faltan?.length && !r.error;
+  const pago = cambios?.find((row) => row.tipo === "deuda");
+  const deuda = calculado ? r.deuda : null;
+  const antes = letra && deuda?.meses != null && plan?.deuda?.meses != null ? plan.deuda.meses - deuda.meses : 0;
+  const ahorro = letra && deuda?.interes != null && plan?.deuda?.interes != null ? plan.deuda.interes - deuda.interes : 0;
+  return (
+    <section className={`sim-esc-col${letra ? "" : " es-plan"}`} aria-label={letra ? `Escenario ${letra}, resultado` : "Tu plan de hoy, resultado"} data-col={letra || "plan"}>
+      <header>
+        <h3>{letra ? `Escenario ${letra}` : "Tu plan de hoy"}</h3>
+        <p>{letra ? lista(cambios.map(resumen)) : "Sin cambios"}</p>
+      </header>
+      <dl>
+        <div>
+          <dt>Te falta dinero</dt>
+          <dd className={efectivo && r.falta ? "warn-text" : undefined} data-dato="falta">
+            {!efectivo ? "—" : r.falta ? <CifraTraza traza={() => trazaFalta(state, cheque, r)} nombre="el día en que te falta dinero">{fechaCorta(r.falta)}</CifraTraza> : "Nunca, en 12 meses"}
+          </dd>
+        </div>
+        <div>
+          <dt>Punto más bajo</dt>
+          <dd data-dato="bajo">{efectivo ? <>{money(r.bajo)} <small>el {fechaCorta(r.fechaBajo)}</small></> : "—"}</dd>
+        </div>
+        {hayDeuda ? (
+          <>
+            <div>
+              <dt>Sin deudas</dt>
+              <dd data-dato="deuda">{!deuda ? "—" : deuda.meses == null ? "Más de 30 años" : <>{deuda.libre} <small>{antes ? `${cuenta(Math.abs(antes), "mes", "meses")} ${antes > 0 ? "antes" : "después"}` : cuenta(deuda.meses, "mes", "meses")}</small></>}</dd>
+            </div>
+            <div>
+              <dt>Interés total</dt>
+              <dd data-dato="interes">{deuda?.interes == null ? "—" : <>{moneyWhole(deuda.interes)}{Math.abs(ahorro) >= 0.5 ? <small> {moneyWhole(Math.abs(ahorro))} {ahorro > 0 ? "menos" : "más"}</small> : null}</>}</dd>
+            </div>
+          </>
+        ) : null}
+      </dl>
+      {pago && calculado ? <button type="button" className="ghost" disabled={busy} onClick={() => onProbar?.({ extra: montoDe(pago.monto) / 100, estrategia: pago.estrategia })}>Llevar el pago extra al plan</button> : null}
+    </section>
+  );
+}
+
+function Grafico({ columnas }) {
+  const piso = columnas[0].r.piso / 100;
+  const estilo = { plan: [themeColors.primary, undefined], A: [themeColors.warning, "7 4"], B: [themeColors.savings, "2 4"] };
+  const series = columnas.map(({ letra, r }) => ({ name: letra ? `Escenario ${letra}` : "Tu plan de hoy", color: estilo[letra || "plan"][0], dash: estilo[letra || "plan"][1], values: r.linea.map((punto) => punto.monto) }));
+  if (piso > 0) series.push({ name: "Lo que proteges", color: themeColors.negative, dash: "1 3", values: columnas[0].r.linea.map(() => piso) });
+  const texto = columnas.map(({ letra, r }) => `${letra ? `Escenario ${letra}` : "Tu plan"}: ${r.falta ? `falta dinero el ${fechaCorta(r.falta)}` : "no falta dinero"}`).join(". ");
+  return (
+    <figure className="sim-esc-grafico">
+      <figcaption>Tu saldo más bajo de cada semana</figcaption>
+      <LineChart label={`Saldo de los próximos 12 meses. ${texto}.`} series={series} labels={columnas[0].r.linea.map((punto) => fechaCorta(punto.date))} labelEvery={8} />
+      <Legend series={series} />
+    </figure>
+  );
+}

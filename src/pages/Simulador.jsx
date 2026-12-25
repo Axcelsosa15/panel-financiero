@@ -8,6 +8,7 @@ import { money, moneyWhole, pct, cuenta } from "../format";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
 import { extraScenarios, parseDraftExtra, previewSimulation, simulationDataQuality } from "../simuladorScenarios";
+import SimuladorEscenarios from "./SimuladorEscenarios.jsx";
 import "./simulador.css";
 
 function listaNombres(names) {
@@ -60,6 +61,12 @@ export default function Simulador({ state, save }) {
     // enseñar cuánto cambia el resultado y dónde se aplica, sin abrir teclado.
     scenarioRef.current?.focus({ preventScroll: true });
     scenarioRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }
+
+  /** El pago extra de un escenario llena el de arriba; el plan real sigue igual hasta aplicar. */
+  function probarEscenario({ extra, estrategia }) {
+    setDraftStrategy(estrategia);
+    chooseScenario(extra);
   }
 
   async function applyDraft() {
@@ -142,6 +149,9 @@ export default function Simulador({ state, save }) {
         {notice ? <p className="hint" role="status">{notice}</p> : null}
       </section>
       <PanelWorkspace page="simulador">
+        <WorkspacePanel id="escenarios" label="Escenarios lado a lado" minSpan={6}>
+          <SimuladorEscenarios state={state} busy={busy} onProbar={probarEscenario} />
+        </WorkspacePanel>
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores del simulador">
         <article className="ops-cell">
