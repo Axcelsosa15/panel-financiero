@@ -22,7 +22,33 @@ const totals=await p.locator(".s-pagos-fijos > .s-stats strong").evaluateAll(nod
 results.push({width,glass,overflow,errors,info,totals});if(!glass && (width===320||width===390||width===430||width===1280)){await p.goto(root+"#/plan/pasivos");const credit=p.locator(".credit-toggle").first();await credit.waitFor();await p.evaluate(()=>document.fonts.ready);await credit.scrollIntoViewIfNeeded();const detail=await credit.evaluate(e=>[...e.children].map(n=>({text:n.textContent,width:Math.round(n.getBoundingClientRect().width),height:Math.round(n.getBoundingClientRect().height),overflow:n.scrollWidth-n.clientWidth})));console.log("Pasivos",width,JSON.stringify(detail));
 const bounds=await credit.boundingBox();assert.ok(bounds.height>=44 && bounds.width>=44);const expandedBefore=await credit.getAttribute("aria-expanded");assert.equal(expandedBefore,"false");await credit.click();assert.equal(await credit.getAttribute("aria-expanded"),"true");await credit.click();assert.equal(await credit.getAttribute("aria-expanded"),"false");}
 await cx.close();
-}}finally{await b.close();}
+}
+// L2-19: el día de pago se pone aquí mismo, en la línea o en la deuda.
+for(const daily of ["actual","v3"])for(const width of [320,390]){
+ const label=daily+" "+width,sin=structuredClone(m);
+ sin.debts.push({id:50,name:"Deuda sin día QA",currentBalance:300,minPayment:30,apr:.1,dueDay:null,sortOrder:50});
+ sin.budgetLines.push({id:51,group:"fijo",name:"Gimnasio sin día QA",monthlyAmount:40,dueDay:null,sortOrder:51});
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ const p=await cx.newPage();p.setDefaultTimeout(8000);const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);
+ await p.addInitScript(({m,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{m:sin,key,daily});
+ await p.goto(root+"#/plan/pagos-fijos");
+ const leer=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key),calendario=p.locator(".s-pf-list");
+ for(const [nombre,dia,guardado] of [["Gimnasio sin día QA",15,x=>x.budgetLines.find(l=>l.id===51).dueDay],["Deuda sin día QA",28,x=>x.debts.find(d=>d.id===50).dueDay]]){
+  const campo=p.getByLabel("Día de pago de "+nombre,{exact:true}),boton=p.getByRole("button",{name:"Guardar día de "+nombre,exact:true});
+  await campo.fill("32");for(const caja of [await campo.boundingBox(),await boton.boundingBox()])assert.ok(caja.height>=44,label+": táctil");
+  await boton.tap();await p.getByText("Pon un día entre 1 y 31.",{exact:true}).waitFor();
+  assert.equal(await campo.getAttribute("aria-invalid"),"true");assert.equal(guardado(await leer()),null,label+": fuera de 1-31 no guarda");
+  await campo.fill(String(dia));await boton.tap();
+  await p.getByText(`${nombre}: se paga el día ${dia}. Ya está en el calendario.`,{exact:true}).waitFor();
+  assert.equal(guardado(await leer()),dia,label+": guarda el día");
+  await calendario.getByText(nombre,{exact:true}).waitFor();
+ }
+ // Ningún enlace manda a Límites, que no tiene ese campo.
+ assert.equal(await p.locator(".s-pagos-fijos a[href='#/plan/presupuesto']").count(),0);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+": no se sale");
+ assert.deepEqual(errors,[]);await cx.close();console.log("PASS día de pago en Pagos fijos",label);
+}
+}finally{await b.close();}
 
 assert.equal(results.length,8);
 for(const current of results){

@@ -128,7 +128,11 @@ const jsx = readFileSync(new URL("../src/simple/PagosFijos.jsx", import.meta.url
 for (const needle of ["pagoFijoTxn(", "confirmLedgerName(", "ensurePlanMonths(", "quickTxnBody(", "api.createTxn(", "PagarButton"]) {
   assert.ok(jsx.includes(needle), `PagosFijos.jsx ya no usa ${needle}`);
 }
-assert.ok(!/api\.(delete|remove|patch)/i.test(jsx), "Pagos fijos no debería borrar ni cambiar nada, solo anotar");
+// Una sola excepción (L2-19): poner el día de pago que falta, y nada más que ese campo.
+const soloDia = ["api.patchDebt(row.id, { dueDay })", "api.patchBudget(row.id, { dueDay })"];
+for (const llamada of soloDia) assert.equal(jsx.split(llamada).length - 1, 1, `el día de pago se guarda una vez con ${llamada}`);
+const sinDia = soloDia.reduce((texto, llamada) => texto.replace(llamada, ""), jsx);
+assert.ok(!/api\.(delete|remove|patch)/i.test(sinDia), "Pagos fijos no debería borrar ni cambiar nada más: solo anotar y poner el día");
 assert.equal(pagoFijoTxn(by["Teléfono"], TODAY), null, "un fijo pagado no se vuelve a anotar");
 assert.equal(pagoFijoTxn(by.Carro, TODAY), null, "las deudas se pagan con el botón de Pasivos, no aquí");
 ok("Marcar pagado arma el mismo movimiento que Hoy › Anotar");
