@@ -1,0 +1,64 @@
+/* Patrimonio › Flujo (25 dic). Mismos colores que la barra de Mes, para que
+   un grupo se reconozca igual en las dos pantallas. */
+.simple {
+  --s-flujo-ingreso: var(--s-green-2, #2f5446);
+  --s-flujo-fijo: #e0a93a;
+  --s-flujo-variable: #e98f6f;
+  --s-flujo-ahorro: #5f8f6a;
+  --s-flujo-deuda: #7fa3de;
+  --s-flujo-queda: #b9d27a;
+  --s-flujo-falto: var(--s-bad, #b3261e);
+}
+
+
+.s-flujo .s-card-head h2 { white-space: nowrap; }
+.s-flujo-nav { display: flex; align-items: center; gap: 4px; }
+.s-flujo-nav .s-ghost { min-width: 44px; min-height: 44px; padding: 0; font-size: 1.2rem; }
+.s-flujo-etiqueta { white-space: nowrap; min-width: 7.5em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.s-flujo-totales { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0 6px; }
+.s-flujo-totales div { display: grid; gap: 2px; min-width: 0; }
+.s-flujo-totales dt { font-size: 0.8rem; color: var(--s-muted); }
+.s-flujo-totales dd { margin: 0; font-size: clamp(1.05rem, 4.6vw, 1.5rem); font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.s-flujo-totales .is-neg dd { color: var(--s-bad); }
+
+.s-flujo-svg { display: block; width: 100%; max-width: 520px; height: auto; margin: 8px auto 0; overflow: visible; }
+.s-flujo-banda { opacity: 0.32; }
+.s-flujo-nodo rect { fill: var(--s-ink); }
+.s-flujo-nombre { font-size: 12.5px; font-weight: 600; fill: var(--s-ink); }
+.s-flujo-cifra { font-size: 12px; fill: var(--s-muted); font-variant-numeric: tabular-nums; }
+.s-flujo .is-ingreso rect, .s-flujo-banda.is-ingreso, .s-flujo .is-entro rect { fill: var(--s-flujo-ingreso); }
+.s-flujo .is-fijo rect, .s-flujo-banda.is-fijo { fill: var(--s-flujo-fijo); }
+.s-flujo .is-variable rect, .s-flujo-banda.is-variable { fill: var(--s-flujo-variable); }
+.s-flujo .is-ahorro rect, .s-flujo-banda.is-ahorro { fill: var(--s-flujo-ahorro); }
+.s-flujo .is-deuda rect, .s-flujo-banda.is-deuda { fill: var(--s-flujo-deuda); }
+.s-flujo .is-queda rect, .s-flujo-banda.is-queda { fill: var(--s-flujo-queda); }
+.s-flujo .is-falto rect, .s-flujo-banda.is-falto { fill: var(--s-flujo-falto); }
+
+.s-flujo-vacio { display: grid; gap: 6px; padding-top: 12px; }
+.s-flujo-vacio p { margin: 0; }
+
+.s-flujo-grupo + .s-flujo-grupo { border-top: 1px solid var(--s-line); }
+.s-flujo-grupo { padding: 12px 0 4px; }
+.s-flujo-grupo h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 0.95rem; font-weight: 650; color: var(--s-ink); }
+.s-flujo-grupo h3 strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+.s-flujo-pct { font-size: 0.78rem; font-weight: 500; color: var(--s-muted); }
+.s-flujo-punto { width: 10px; height: 10px; border-radius: 50%; flex: none; align-self: center; background: var(--s-muted); }
+.s-flujo-grupo.is-fijo .s-flujo-punto { background: var(--s-flujo-fijo); }
+.s-flujo-grupo.is-variable .s-flujo-punto { background: var(--s-flujo-variable); }
+.s-flujo-grupo.is-ahorro .s-flujo-punto { background: var(--s-flujo-ahorro); }
+.s-flujo-grupo.is-deuda .s-flujo-punto { background: var(--s-flujo-deuda); }
+.s-flujo-cats { margin: 0; }
+.s-flujo-cats li { display: flex; justify-content: space-between; gap: 12px; }
+.s-flujo-cats li > span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.s-flujo-cats small { display: block; color: var(--s-muted); }
+
+.s-flujo-tabla-wrap { overflow-x: auto; margin-top: 10px; }
+.s-flujo-tabla { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.86rem; background: none; min-width: 0; }
+.s-flujo-tabla th, .s-flujo-tabla td { background: none; min-width: 0; padding: 8px 5px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--s-line); }
+.s-flujo-tabla thead th { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--s-muted); font-weight: 700; }
+.s-flujo-tabla th:first-child, .s-flujo-tabla td[colspan] { text-align: left; }
+.s-flujo-tabla tbody th { font-weight: 600; color: var(--s-ink); }
+.s-flujo-tabla small { display: block; font-size: 0.74rem; color: var(--s-muted); }
+.s-flujo-tabla .is-neg { color: var(--s-bad); }
+.s-flujo-tabla tr.is-vacio th { color: var(--s-muted); font-weight: 500; }

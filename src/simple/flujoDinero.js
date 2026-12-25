@@ -1,0 +1,166 @@
+/**
+ * Patrimonio › Flujo: de dónde entró el dinero del mes, a dónde se fue y cómo
+ * cerraron los últimos meses. Puro y de solo lectura: se calcula desde los
+ * movimientos que ya están en el estado (state.ledger), con las mismas reglas
+ * que los totales de Mes (sin transferencias, por sección).
+ *
+ * server/verify-flujo-dinero.js exige que cada total coincida con Mes.
+ */
+import { isTransfer } from "../../server/finance.js";
+import { monthName } from "./simpleModel.js";
+
+/** Grupos de salida, en el orden de Mes. */
+export const GRUPOS = [
+  { id: "fijo", label: "Fijos" },
+  { id: "variable", label: "Variables" },
+  { id: "ahorro", label: "Ahorro" },
+  { id: "deuda", label: "Pasivos" },
+];
+
+/** Cuántas fuentes o categorías se nombran antes de juntar el resto en «Otros». */
+const NOMBRADAS = 4;
+const MESES = 6;
+
+const blank = (value) => value == null || value === "";
+const centavos = (value) => Math.round((Number(value) || 0) * 100);
+const cuenta = (txn) => !blank(txn.amount) && !isTransfer(txn);
+const mayuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
+const nombreDe = (txn) => String(txn.name || "").trim() || "Sin nombre";
+
+/** Suma por nombre, de mayor a menor, con lo que no cabe junto en «Otros». */
+function porNombre(txns, otros) {
+  const totales = new Map();
+  for (const txn of txns) totales.set(nombreDe(txn), (totales.get(nombreDe(txn)) || 0) + centavos(txn.amount));
+  const filas = [...totales].map(([nombre, total]) => ({ nombre, centavos: total }))
+    .filter((fila) => fila.centavos > 0)
+    .sort((a, b) => b.centavos - a.centavos || a.nombre.localeCompare(b.nombre));
+  if (filas.length <= NOMBRADAS + 1) return filas;
+  const resto = filas.slice(NOMBRADAS).reduce((total, fila) => total + fila.centavos, 0);
+  return [...filas.slice(0, NOMBRADAS), { nombre: otros, centavos: resto, junta: filas.length - NOMBRADAS }];
+}
+
+/** El renglón del ledger de ese mes. Plan manda sobre Historial, como en el resto del marco. */
+function filaDelMes(state, year, month) {
+  return (state.ledger || [])
+    .filter((row) => row.month?.year === year && row.month?.month === month)
+    .sort((a, b) => (b.month.kind === "plan") - (a.month.kind === "plan"))[0] || null;
+}
+
+function totales(row) {
+  const txns = (row?.transactions || []).filter(cuenta);
+  const suma = (section) => txns.filter((txn) => txn.section === section).reduce((total, txn) => total + centavos(txn.amount), 0);
+  const ingreso = suma("ingreso");
+  const grupos = Object.fromEntries(GRUPOS.map((grupo) => [grupo.id, suma(grupo.id)]));
+  const salio = GRUPOS.reduce((total, grupo) => total + grupos[grupo.id], 0);
+  return { txns, ingreso, grupos, salio, queda: ingreso - salio };
+}
+
+/** Meses con renglón en el ledger, del más nuevo al más viejo, sin repetir. */
+export function mesesConFlujo(state) {
+  const vistos = new Map();
+  for (const row of state?.ledger || []) {
+    const { year, month } = row.month || {};
+    if (!year || !month) continue;
+    vistos.set(`${year}-${month}`, { year, month });
+  }
+  return [...vistos.values()].sort((a, b) => b.year - a.year || b.month - a.month);
+}
+
+/**
+ * El flujo de un mes.
+ * @param {object} state  estado ya calculado
+ * @param {{ year: number, month: number }} [mes]  por defecto, el mes activo
+ * @returns null si no hay mes
+ */
+export function flujoDelMes(state, mes) {
+  const elegido = mes || (state?.activeMonth ? { year: state.activeMonth.year, month: state.activeMonth.month } : null);
+  if (!elegido) return null;
+  const row = filaDelMes(state, elegido.year, elegido.month);
+  const t = totales(row);
+  const entradas = porNombre(t.txns.filter((txn) => txn.section === "ingreso"), "Otras entradas");
+  const grupos = GRUPOS.map((grupo) => ({
+    ...grupo,
+    centavos: t.grupos[grupo.id],
+    categorias: porNombre(t.txns.filter((txn) => txn.section === grupo.id), "Otras"),
+  })).filter((grupo) => grupo.centavos > 0);
+  return {
+    year: elegido.year,
+    month: elegido.month,
+    etiqueta: `${mayuscula(monthName(elegido.month))} ${elegido.year}`,
+    ingreso: t.ingreso,
+    salio: t.salio,
+    queda: t.queda,
+    entradas,
+    grupos,
+    vacio: t.ingreso === 0 && t.salio === 0,
+  };
+}
+
+/**
+ * Los últimos meses, del más nuevo al más viejo: lo que entró, lo que salió
+ * (fijos, variables y pasivos), lo apartado y lo que quedó.
+ * Un mes sin renglón en el ledger sale con `sinDatos`.
+ */
+export function historialFlujo(state, mes, cuantos = MESES) {
+  const base = mes || (state?.activeMonth ? { year: state.activeMonth.year, month: state.activeMonth.month } : null);
+  if (!base) return [];
+  return Array.from({ length: cuantos }, (_, atras) => {
+    const fecha = new Date(base.year, base.month - 1 - atras, 1);
+    const year = fecha.getFullYear();
+    const month = fecha.getMonth() + 1;
+    const row = filaDelMes(state, year, month);
+    const t = totales(row);
+    const gastos = t.salio - t.grupos.ahorro;
+    return {
+      year,
+      month,
+      etiqueta: `${mayuscula(monthName(month).slice(0, 3))} ${year}`,
+      sinDatos: !row,
+      ingreso: t.ingreso,
+      gastos,
+      ahorro: t.grupos.ahorro,
+      queda: t.queda,
+      // Parte de lo que entró que se apartó; null si no entró nada.
+      tasaAhorro: t.ingreso > 0 ? Math.round((t.grupos.ahorro / t.ingreso) * 1000) / 10 : null,
+    };
+  });
+}
+
+/**
+ * Las cajas y bandas del diagrama, en unidades del viewBox. Tres columnas:
+ * entradas → «Entró» → grupos (y «Te quedó» cuando sobra). Si salió más de lo
+ * que entró, la diferencia aparece a la izquierda como «Faltó», para que las
+ * dos orillas midan lo mismo.
+ */
+export function diagramaFlujo(flujo, { alto = 220, hueco = 8, minimo = 3 } = {}) {
+  if (!flujo || flujo.vacio) return null;
+  const izquierda = flujo.entradas.map((e) => ({ id: `e:${e.nombre}`, nombre: e.nombre, centavos: e.centavos, tipo: "ingreso" }));
+  if (flujo.queda < 0) izquierda.push({ id: "falto", nombre: "Faltó", centavos: -flujo.queda, tipo: "falto" });
+  const derecha = flujo.grupos.map((g) => ({ id: `g:${g.id}`, nombre: g.label, centavos: g.centavos, tipo: g.id }));
+  if (flujo.queda > 0) derecha.push({ id: "queda", nombre: "Te quedó", centavos: flujo.queda, tipo: "queda" });
+  const total = Math.max(flujo.ingreso, flujo.salio);
+  const columna = (nodos) => {
+    const libre = alto - hueco * Math.max(0, nodos.length - 1);
+    let y = 0;
+    return nodos.map((nodo) => {
+      const h = Math.max(minimo, (nodo.centavos / total) * libre);
+      const caja = { ...nodo, y, h };
+      y += h + hueco;
+      return caja;
+    });
+  };
+  const izq = columna(izquierda);
+  const der = columna(derecha);
+  const centro = { id: "entro", nombre: "Entró", centavos: total, y: 0, h: Math.max(...[...izq, ...der].map((n) => n.y + n.h)) };
+  // Bandas: cada caja de un lado ocupa en el centro una franja proporcional.
+  const bandas = [];
+  for (const [lado, nodos] of [["izq", izq], ["der", der]]) {
+    let y = 0;
+    for (const nodo of nodos) {
+      const grosor = (nodo.centavos / total) * centro.h;
+      bandas.push({ lado, id: nodo.id, tipo: nodo.tipo, desde: nodo.y, alto: nodo.h, centro: y, grosorCentro: grosor });
+      y += grosor;
+    }
+  }
+  return { izquierda: izq, derecha: der, centro, bandas, alto: centro.h };
+}
