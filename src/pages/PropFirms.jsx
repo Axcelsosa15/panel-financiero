@@ -60,10 +60,8 @@ export default function PropFirms({ state, save }) {
   const cambiar = (row, body) => save(() => api.patchPropEval(row.id, body)).catch(() => {});
   const markPaid = (row) => paidLock.run(async () => {
     setPagadaId(row.id);
-    await cambiar(row, {
-      status: "pagada",
-      ...(row.payoutDate ? {} : { payoutDate: state.today || null }),
-    });
+    // La base pone la fecha de pago de hoy si falta (L2-17), igual que el selector.
+    await cambiar(row, { status: "pagada" });
   });
 
   const fila = (row) => {
