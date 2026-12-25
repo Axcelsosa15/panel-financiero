@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildDataIndex, buildSearchIndex, searchPanel } from "./buscador.js";
 import { hrefOf } from "./routes.js";
+import { accionDeBusqueda } from "./buscadorAcciones.js";
 import {useDialogFocusTrap} from "../master/useDialogFocusTrap.js";
 
 /**
@@ -34,7 +35,7 @@ export function useBuscadorAtajo(setOpen) {
   }, [setOpen]);
 }
 
-export default function Buscador({ onClose, state = null }) {
+export default function Buscador({ onClose, state = null, onAccion = null }) {
   const index = useMemo(() => buildSearchIndex(), []);
   const dataIndex = useMemo(() => buildDataIndex(state), [state]);
   const [query, setQuery] = useState("");
@@ -48,7 +49,10 @@ export default function Buscador({ onClose, state = null }) {
   const found = useMemo(() => searchPanel(index, dataIndex, query,
     query.trim() ? { perGroup: Infinity, screens: Infinity } : undefined
   ), [index, dataIndex, query]);
-  const matches = kind ? found.groups.filter(group => group.kind === kind) : found.groups;
+  // «anotar 12 comida» o «pagar Discover»: una acción arriba que abre el + lleno.
+  const accion = useMemo(() => (onAccion ? accionDeBusqueda(query, state) : null), [onAccion, query, state]);
+  const accionGrupo = accion && !kind ? [{ kind: "accion", label: "Acción", items: [{ id: "accion", label: accion.label, where: accion.detail, accion }] }] : [];
+  const matches = [...accionGrupo, ...(kind ? found.groups.filter(group => group.kind === kind) : found.groups)];
   const total = matches.reduce((sum, group) => sum + group.items.length, 0);
   const groups = matches.map(group => ({
     ...group,
@@ -78,6 +82,7 @@ export default function Buscador({ onClose, state = null }) {
   const go = (item) => {
     if (!item) return;
     onClose();
+    if (item.accion) { onAccion?.(item.accion.prefill); return; }
     window.location.hash = hrefOf(item.path);
   };
 
@@ -143,7 +148,7 @@ export default function Buscador({ onClose, state = null }) {
                   return (
                     <div key={item.id} id={`s-search-${item.id}`} role="option" aria-selected={i === active}>
                       <a
-                        href={hrefOf(item.path)} tabIndex={-1}
+                        href={item.accion ? "#" : hrefOf(item.path)} tabIndex={-1}
                         className={i === active ? "is-on" : ""}
                         onClick={(event) => { event.preventDefault(); go(item); }}
                         onMouseMove={() => active !== i && setActive(i)}
