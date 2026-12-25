@@ -145,3 +145,23 @@
 .simple .s-legacy .simulador-tower .sim-esc-acciones > button,
 .simulador-tower .sim-esc-agregar { flex: 1 1 130px; min-height: 44px; max-width: 100%; white-space: normal; }
 .simulador-tower .sim-esc-agregar { justify-self: start; flex: none; }
+.simulador-tower .sim-esc-desliza { display: none; }
+/* En el teléfono, lado a lado de verdad: una tarjeta casi entera y la
+   siguiente asomando, que se desliza con el dedo y se detiene en cada una. */
+@media (max-width: 600px) {
+  .simulador-tower .sim-esc-desliza { display: block; margin: 0; }
+  .simulador-tower .sim-esc-grid {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: min(86%, 340px);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 2px;
+    padding: 2px 2px 8px;
+  }
+  .simulador-tower .sim-esc-card { scroll-snap-align: start; }
+}
+@media (max-width: 600px) and (prefers-reduced-motion: no-preference) {
+  .simulador-tower .sim-esc-grid { scroll-behavior: smooth; }
+}

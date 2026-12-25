@@ -67,7 +67,8 @@ export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
       <h2>Escenarios lado a lado</h2>
       <p className="hint">Deuda y efectivo juntos: cuándo terminas, cuánto interés pagas y si algún día del próximo año tu cuenta bajaría de lo protegido en Cheque. Se guardan en este aparato. Probar uno no cambia tu plan real.</p>
       {sinGuardar ? <p className="hint warn-text" role="status">No se pudieron guardar en este aparato. Siguen aquí mientras la pantalla esté abierta.</p> : null}
-      <div className="sim-esc-grid">
+      {escenarios.length > 1 ? <p className="hint sim-esc-desliza">Desliza de lado para comparar los {escenarios.length}.</p> : null}
+      <div className="sim-esc-grid" role="group" aria-label="Escenarios">
         {escenarios.map((row, index) => (
           <Tarjeta
             key={index}
