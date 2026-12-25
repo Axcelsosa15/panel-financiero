@@ -113,7 +113,7 @@ const pruebas = {
     const f = montar({ snapshot: el22(15) });
     assert.deepEqual(await f.llamar("2026-12-23T12:05:00Z"), [], "7 AM: todavía no");
     assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z"), ["manana"]);
-    assert.match(f.avisos[0].body, /Hoy puedes gastar \$31\.67\. Te quedan \$285 del mes \(9 días\)\. Con lo anotado hasta ayer\./);
+    assert.match(f.avisos[0].body, /^De tu presupuesto quedan \$31\.67 para hoy y \$285 para el mes \(9 días\)\. Con lo anotado hasta ayer\.$/);
     assert.deepEqual(await f.llamar("2026-12-23T13:40:00Z"), [], "no repite");
     assert.deepEqual(await f.llamar("2026-12-24T13:05:00Z"), [], "dos días sin abrir: nada");
   },

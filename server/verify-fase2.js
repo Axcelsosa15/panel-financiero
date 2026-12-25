@@ -121,7 +121,7 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   const text = resumenCheque(plan, input, fmt, day);
   assert.match(text, /Tienes \$1000 hoy\./);
   assert.match(text, /Hasta el d2026-12-24 salen \$300 en pagos y vencimientos y \$200 en gastos y pago extra, y guardas \$100\./);
-  assert.match(text, /Te quedan \$400 para gastar\./);
+  assert.match(text, /Tu margen hasta el cobro es \$400, sin descontar pagos posteriores\./);
   assert.match(text, /Ese día entra tu cheque de \$900\./);
   const incomplete = resumenCheque({...plan,warnings:["sin cuenta"]},input,fmt,day);
   assert.match(incomplete,/margen provisional/i);assert.doesNotMatch(incomplete,/para gastar/);
@@ -129,7 +129,7 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   assert.match(unassigned,/Revisa las alertas/);assert.doesNotMatch(unassigned,/para gastar/);
   const short = resumenCheque({ ...plan, available: 0, shortfall: 75 }, input, fmt, day);
   assert.match(short, /Te faltan \$75 para cubrirlo\./);
-  assert.doesNotMatch(short, /Te quedan/);
+  assert.doesNotMatch(short, /margen/i);
   assert.equal(resumenCheque({ error: "Falta el cobro" }, input, fmt, day), null);
   assert.equal(resumenCheque(null, input), null);
   const junk = resumenCheque({ due: "x" }, {}, fmt, day);
