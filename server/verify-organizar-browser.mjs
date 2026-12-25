@@ -1,0 +1,173 @@
+/**
+ * Pendientes y Límites en navegador real (L2-5 y L2-9):
+ *  - Elegir la categoría guarda la fila, y se puede seguir con otra sin esperar.
+ *  - Si falla, la fila se queda con lo elegido y se puede reintentar.
+ *  - Con flechas del teclado no se guarda a medio camino.
+ *  - Editar límites protege lo escrito, dice cuántos guardó y no pregunta de más.
+ */
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+
+const root = "http://127.0.0.1:4173/panel-financiero/";
+const key = "panel-financiero-model-v1";
+const raw = initialData();
+const month = raw.months[0];
+const today = `${month.year}-${String(month.month).padStart(2, "0")}-15`;
+["Taxi", "Café", "Farmacia", "Cine"].forEach((notes, i) => raw.transactions.push({ monthLabel: month.label, week: 3, section: "variable", name: null, notes, date: today, amount: 10 + i, sortOrder: i }));
+const model = seedToModel(raw);
+model.categories = [
+  { id: 901, name: "Comida QA", group: "variable", sortOrder: 1 },
+  { id: 902, name: "Salud QA", group: "variable", sortOrder: 2 },
+  { id: 903, name: "Transporte QA", group: "variable", sortOrder: 3 },
+];
+model.budgetLines = [
+  { id: 801, group: "variable", name: "Comida QA", monthlyAmount: 200, sortOrder: 1 },
+  { id: 802, group: "variable", name: "Salud QA", monthlyAmount: 80, sortOrder: 2 },
+];
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+await mkdir("qa-screenshots", { recursive: true });
+
+async function open(hash, daily, width) {
+  const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const errores = [];
+  const dialogos = [];
+  const respuesta = { aceptar: false };
+  page.on("pageerror", (error) => errores.push(String(error)));
+  page.on("dialog", (dialog) => {
+    dialogos.push(dialog.message());
+    return respuesta.aceptar ? dialog.accept() : dialog.dismiss();
+  });
+  await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+  await page.addInitScript(({ key, model, daily }) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+    localStorage.setItem("panel-financiero-layout-version", daily);
+    localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
+  }, { key, model, daily });
+  await page.goto(root + hash);
+  const leer = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
+  const cabe = async (label) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${label}: no se sale`);
+  return { context, page, errores, dialogos, respuesta, leer, cabe };
+}
+const nombres = (m) => Object.fromEntries(m.txns.map((t) => [t.notes, t.name]));
+
+try {
+  for (const daily of ["actual", "v3"]) for (const width of [320, 390]) {
+    // --- Pendientes ---------------------------------------------------------
+    {
+      const label = `Pendientes ${daily} ${width}px`;
+      const { context, page, errores, leer, cabe } = await open("#/plan/pendientes", daily, width);
+      const lista = page.locator(".s-pending");
+      const selector = (nota) => page.getByRole("combobox", { name: new RegExp(`^Categoría para ${nota} `) });
+      const asignar = page.getByRole("button", { name: "Asignar", exact: true });
+      await lista.waitFor();
+      assert.equal(await asignar.count(), 0, `${label}: sin botón Asignar`);
+      assert.ok((await selector("Taxi").boundingBox()).height >= 44, `${label}: selector táctil`);
+
+      // Dos filas seguidas, en la misma vuelta: ninguna espera a la otra.
+      await page.evaluate(() => {
+        const [a, b] = document.querySelectorAll(".s-pending select");
+        for (const [select, value] of [[a, "Comida QA"], [b, "Salud QA"]]) {
+          select.value = value;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      });
+      await page.getByText(/^Asignado a .* · quedan 2$/).waitFor();
+      const dos = (await leer()).txns.filter((t) => t.name);
+      assert.deepEqual(dos.map((t) => t.name).sort(), ["Comida QA", "Salud QA"], `${label}: se guardaron las dos`);
+
+      // Falla el guardado: la fila sigue, con lo elegido, y se puede reintentar.
+      const nota = await lista.locator("strong").first().innerText();
+      await page.evaluate(() => {
+        const real = Storage.prototype.setItem;
+        window.__reparar = () => { Storage.prototype.setItem = real; };
+        Storage.prototype.setItem = function (k, v) {
+          if (k === "panel-financiero-model-v1") throw new DOMException("lleno", "QuotaExceededError");
+          return real.call(this, k, v);
+        };
+      });
+      await selector(nota).selectOption("Transporte QA");
+      await asignar.waitFor();
+      assert.equal(await selector(nota).inputValue(), "Transporte QA", `${label}: conserva lo elegido`);
+      assert.equal(nombres(await leer())[nota], null, `${label}: no se guardó`);
+      assert.ok((await asignar.boundingBox()).height >= 44, `${label}: Asignar táctil`);
+      await cabe(label);
+      await page.evaluate(() => window.__reparar());
+      await asignar.click();
+      await page.getByText("Asignado a Transporte QA · queda 1", { exact: true }).waitFor();
+      assert.equal(nombres(await leer())[nota], "Transporte QA", `${label}: el reintento guarda`);
+
+      // Con el teclado: cambiar de opción no guarda hasta salir del campo.
+      const ultima = await lista.locator("strong").first().innerText();
+      await selector(ultima).focus();
+      await page.keyboard.press("ArrowDown");
+      await page.evaluate(() => {
+        const select = document.querySelector(".s-pending select");
+        select.value = "Salud QA";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      assert.equal(nombres(await leer())[ultima], null, `${label}: con flechas no guarda a medio camino`);
+      await selector(ultima).evaluate((n) => n.blur());
+      await page.getByText("Asignado a Salud QA · no queda ninguno", { exact: true }).waitFor();
+      assert.equal(nombres(await leer())[ultima], "Salud QA");
+      assert.deepEqual(errores, [], `${label}: sin errores`);
+      await context.close();
+      console.log(`ok  ${label}`);
+    }
+
+    // --- Límites ------------------------------------------------------------
+    {
+      const label = `Límites ${daily} ${width}px`;
+      const { context, page, errores, dialogos, respuesta, leer, cabe } = await open("#/plan/presupuesto", daily, width);
+      const editar = page.getByRole("button", { name: "Editar límites", exact: true });
+      const cancelar = page.getByRole("button", { name: "Cancelar", exact: true });
+      const comida = page.getByRole("textbox", { name: "Límite de Comida QA" });
+
+      await editar.click();
+      await cancelar.click();
+      await editar.click();
+      await comida.fill("250");
+      await comida.fill("200");
+      await cancelar.click();
+      assert.deepEqual(dialogos, [], `${label}: sin cambios reales no pregunta`);
+
+      await editar.click();
+      await comida.fill("250");
+      await cancelar.click();
+      assert.equal(dialogos.length, 1, `${label}: Cancelar pregunta`);
+      assert.match(dialogos[0], /1 límite sin guardar/);
+      assert.equal(await comida.inputValue(), "250", `${label}: decir que no conserva lo escrito`);
+
+      await page.evaluate(() => { location.hash = "#/plan/pendientes"; });
+      await page.waitForFunction(() => location.hash === "#/plan/presupuesto");
+      assert.equal(dialogos.length, 2, `${label}: salir de la pestaña pregunta`);
+      assert.equal(await comida.inputValue(), "250");
+
+      await page.getByRole("textbox", { name: "Tope de semana de Salud QA" }).fill("20");
+      await page.getByRole("textbox", { name: "Tope de día de Comida QA" }).fill("15");
+      await cabe(label);
+      await page.getByRole("button", { name: "Guardar límites", exact: true }).click();
+      await page.getByText("Guardaste 2 límites.", { exact: true }).waitFor();
+      const m = await leer();
+      assert.equal(m.budgetLines.find((b) => b.id === 801).monthlyAmount, 250, `${label}: guarda el límite`);
+      await page.screenshot({ path: `qa-screenshots/68-limites-${daily}-${width}.png` });
+
+      // Guardado, ya no hay nada que proteger.
+      respuesta.aceptar = true;
+      await page.evaluate(() => { location.hash = "#/plan/pendientes"; });
+      await page.locator(".s-pendientes").waitFor();
+      assert.equal(dialogos.length, 2, `${label}: después de guardar se sale sin preguntar`);
+      assert.deepEqual(errores, [], `${label}: sin errores`);
+      await context.close();
+      console.log(`ok  ${label}`);
+    }
+  }
+  console.log("\nPASS Pendientes y Límites");
+} finally {
+  await browser.close();
+}
