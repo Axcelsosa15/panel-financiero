@@ -26,7 +26,7 @@ export function RelieveAjuste({ activo, disponible, onElegir }) {
       <p className="s-hint">
         {activo && disponible === false
           ? "Este dispositivo no puede dibujarlo, así que ves el fondo de siempre."
-          : "Curvas de nivel que se mueven despacio detrás del modo diario, solo en este dispositivo. Con «Reducir movimiento» se quedan quietas. Apágalo si quieres cuidar la batería."}
+          : "Curvas de nivel en capas, con luz y sombra, que se mueven despacio detrás del modo diario, solo en este dispositivo. Con «Reducir movimiento» se quedan quietas. Apágalo si quieres cuidar la batería."}
       </p>
     </section>
   );
