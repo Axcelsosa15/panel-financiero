@@ -59,7 +59,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
       {volver ? <a className="s-link s-legacy-back" href={hrefOf("/plan/presupuesto")}>← Volver a Presupuesto</a> : null}
 
       <section className={`s-hero${over ? " is-over" : ""}`} aria-label="Indicadores de presupuesto">
-        <p className="s-eyebrow">Queda · {vista} · {active?.label || "Sin mes"}</p>
+        <p className="s-eyebrow">Te queda · {vista} · {active?.label || "Sin mes"}</p>
         <p className="s-hero-number">{selectedWeek == null && active ? <CifraTraza traza={() => trazaPresupuesto(state)} nombre="tu presupuesto del mes">{money(remaining)}</CifraTraza> : money(remaining)}</p>
         <p className="s-hero-foot">{over ? "Sobre presupuesto" : "Dentro del plan"}</p>
         <dl className="s-cheque-lines">

@@ -114,6 +114,9 @@ function Hoja({ traza, val, conSigno, onClose }) {
           </button>
         </header>
         {traza.pasos ? <Pasos pasos={traza.pasos} val={val} conSigno={conSigno} alIr={onClose} /> : <Filas filas={traza.filas || []} val={val} conSigno={conSigno} alIr={onClose} />}
+        {traza.manana != null && ok ? (
+          <p className="disp-nota disp-traza-manana" data-traza-manana="">{`Mañana, si hoy no gastas más y nada cambia: ${val(traza.manana)} para el día.`}</p>
+        ) : null}
         <p className={`disp-traza-cuadra${ok ? "" : " is-falla"}`} data-traza-cuadra={ok ? "si" : "no"} role={ok ? undefined : "status"}>
           {ok
             ? "✓ Cuadra al centavo"

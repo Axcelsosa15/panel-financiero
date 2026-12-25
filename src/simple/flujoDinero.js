@@ -128,7 +128,7 @@ export function flujoDelMes(state, mes) {
 
 /**
  * Los últimos meses, del más nuevo al más viejo: lo que entró, lo que salió
- * (fijos, variables y pasivos), lo apartado y lo que quedó.
+ * (fijos, variables y pasivos), lo apartado y el sobrante.
  * Un mes sin renglón en el ledger sale con `sinDatos`.
  * @param {Estado} state
  * @param {Mes | null} [mes]
@@ -161,8 +161,8 @@ export function historialFlujo(state, mes, cuantos = MESES) {
 
 /**
  * Las cajas y bandas del diagrama, en unidades del viewBox. Tres columnas:
- * entradas → «Entró» → grupos (y «Te quedó» cuando sobra). Si salió más de lo
- * que entró, la diferencia aparece a la izquierda como «Faltó», para que las
+ * entradas → «Entró» → grupos (y «Sobrante» cuando sobra). Si salió más de lo
+ * que entró, la diferencia aparece a la izquierda como «Faltante», para que las
  * dos orillas midan lo mismo.
  * @param {ReturnType<typeof flujoDelMes>} flujo
  * @param {{ alto?: number, hueco?: number, minimo?: number }} [opciones]
@@ -170,9 +170,9 @@ export function historialFlujo(state, mes, cuantos = MESES) {
 export function diagramaFlujo(flujo, { alto = 220, hueco = 8, minimo = 3 } = {}) {
   if (!flujo || flujo.vacio) return null;
   const izquierda = flujo.entradas.map((e) => ({ id: `e:${e.nombre}`, nombre: e.nombre, centavos: e.centavos, tipo: "ingreso" }));
-  if (flujo.queda < 0) izquierda.push({ id: "falto", nombre: "Faltó", centavos: -flujo.queda, tipo: "falto" });
+  if (flujo.queda < 0) izquierda.push({ id: "falto", nombre: "Faltante", centavos: -flujo.queda, tipo: "falto" });
   const derecha = flujo.grupos.map((g) => ({ id: `g:${g.id}`, nombre: g.label, centavos: g.centavos, tipo: g.id }));
-  if (flujo.queda > 0) derecha.push({ id: "queda", nombre: "Te quedó", centavos: flujo.queda, tipo: "queda" });
+  if (flujo.queda > 0) derecha.push({ id: "queda", nombre: "Sobrante", centavos: flujo.queda, tipo: "queda" });
   const total = Math.max(flujo.ingreso, flujo.salio);
   /** @param {Array<{ id: string, nombre: string, centavos: number, tipo: string }>} nodos */
   const columna = (nodos) => {

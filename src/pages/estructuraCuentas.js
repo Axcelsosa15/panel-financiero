@@ -1,4 +1,5 @@
 import { balanceHoy } from "../cuentasStats.js";
+import { money } from "../format.js";
 
 /**
  * Árbol de cuentas para Patrimonio > Cuentas: Tipo > Banco > Cuenta > Tarjeta.
@@ -59,6 +60,15 @@ function directory(state) {
  * @param {(account: any) => any} [debtOf] deuda de Pasivos ligada a cada cuenta, si hay
  */
 function porBanco(accounts, dir, debtOf = () => null) {
+  // Una tarjeta ligada tiene dos saldos: el de Cuentas (lo que debes según tus
+  // movimientos) y el de Pasivos (lo que anotaste en la deuda). Si no son iguales,
+  // uno de los dos está viejo: se dice cuánto difieren, sin elegir cuál vale.
+  const conCuadre = (debt, account) => {
+    if (!debt) return null;
+    const card = cents(balanceHoy(account)), owed = cents(debt.amount);
+    if (card == null || owed == null || card === owed) return { ...debt, cuadre: null };
+    return { ...debt, cuadre: { cuentasCents: card, pasivosCents: owed, diffCents: Math.abs(card - owed) } };
+  };
   const bankOf = new Map(dir.assignments.map(row => [row.accountId, row.institutionId]));
   const known = new Set(dir.institutions.map(row => row.id));
   const banks = [...dir.institutions]
@@ -68,7 +78,7 @@ function porBanco(accounts, dir, debtOf = () => null) {
   const loose = { id: SIN_BANCO, name: "Sin banco", accounts: [] };
   for (const account of accounts) {
     const instId = bankOf.get(account.id);
-    const row = { ...account, institutionId: known.has(instId) ? instId : null, cards: dir.cards.filter(card => card.accountId === account.id), debt: debtOf(account) };
+    const row = { ...account, institutionId: known.has(instId) ? instId : null, cards: dir.cards.filter(card => card.accountId === account.id), debt: conCuadre(debtOf(account), account) };
     (known.has(instId) ? byId.get(instId) : loose).accounts.push(row);
   }
   return [...banks, loose]
@@ -123,6 +133,8 @@ export function buildAccountTree(state) {
       // Una misma tarjeta puede estar como cuenta y como deuda en Pasivos.
       // Mientras no estén ligadas, sumar las dos la contaría dos veces.
       if (tarjetas.length && cardDebts.length) return { ...group, total: { cents: null, partial: false }, note: "Una tarjeta puede salir dos veces: como cuenta y como deuda en Pasivos. Liga cada deuda a su tarjeta para ver el total." };
+      const noCuadran = group.banks.flatMap(bank => bank.accounts).filter(account => account.debt?.cuadre).length;
+      if (noCuadran) return { ...group, note: `${noCuadran === 1 ? "1 tarjeta no cuadra" : `${noCuadran} tarjetas no cuadran`} con su deuda en Pasivos. El total usa el saldo de Cuentas.` };
       return group;
     })(),
     build(GRUPOS[2], { items: otherDebts }),
@@ -141,4 +153,15 @@ export function moverCuentaDeBanco(bankDirectory, accountId, institutionId) {
   dir.assignments = (dir.assignments || []).filter(row => row.accountId !== accountId);
   if (institutionId && institutionId !== SIN_BANCO) dir.assignments.push({ accountId, institutionId });
   return dir;
+}
+
+/**
+ * Lo que se debe en una tarjeta se guarda en positivo. Un saldo negativo es dinero a
+ * favor (pagaste de más o te devolvieron), y se dice así en vez de «−$5 debes».
+ * @returns {{text:string,note:"debes"|"a favor"}|null}
+ */
+export function montoTarjeta(value) {
+  const n = Number(value);
+  if (value == null || value === "" || !Number.isFinite(n)) return null;
+  return n < 0 ? { text: money(-n), note: "a favor" } : { text: money(n), note: "debes" };
 }

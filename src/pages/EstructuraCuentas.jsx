@@ -4,21 +4,39 @@ import { money, cuenta } from "../format";
 import { balanceHoy } from "../cuentasStats";
 import { markInlineError } from "../inlineError.js";
 import { normalizeBankDirectory, bankDirectorySignature } from "../../server/bankDirectory.js";
-import { buildAccountTree, moverCuentaDeBanco, SIN_BANCO } from "./estructuraCuentas.js";
+import { buildAccountTree, moverCuentaDeBanco, montoTarjeta, SIN_BANCO } from "./estructuraCuentas.js";
 
 const KIND_LABEL = { efectivo: "Efectivo", banco: "Banco", tarjeta: "Tarjeta", otro: "Otra cuenta" };
 
 function Total({ total, card = false }) {
   if (total.cents == null) return null;
-  return <span className="ec-total">{money(total.cents / 100)}{card ? <small> debes</small> : null}{total.partial ? <small> · faltan saldos</small> : null}</span>;
+  const shown = card ? montoTarjeta(total.cents / 100) : { text: money(total.cents / 100), note: "" };
+  return <span className="ec-total">{shown.text}{shown.note ? <small> {shown.note}</small> : null}{total.partial ? <small> · faltan saldos</small> : null}</span>;
 }
+
+function Monto({ value, card = false, empty = "Sin saldo" }) {
+  if (value == null || value === "") return <span className="ec-amount">{empty}</span>;
+  if (!card) return <span className="ec-amount">{money(value)}</span>;
+  const shown = montoTarjeta(value);
+  return <span className="ec-amount">{shown.text}<small> {shown.note}</small></span>;
+}
+
+/** Ruta actual con un ancla, para que «abrir en pestaña nueva» lleve a la misma fila. */
+const hrefFila = id => {
+  const hash = typeof window === "undefined" ? "" : window.location.hash.replace(/^#/, "");
+  const path = hash.split("#")[0] || "/cuentas";
+  return `#${path}#cuenta-${id}`;
+};
+
+/** Devuelve el foco a un control que se volvió a pintar en otro lugar del árbol. */
+const enfocar = selector => requestAnimationFrame(() => document.querySelector(selector)?.focus({ preventScroll: false }));
 
 /**
  * Tus cuentas en un árbol: Tipo > Banco > Cuenta > Tarjeta.
  * Solo lee lo que ya guardas. Lo único que escribe es el banco de una cuenta,
  * por el mismo camino que usa el Mapa bancario.
  */
-export default function EstructuraCuentas({ state, save, onAdd }) {
+export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
   const tree = useMemo(() => buildAccountTree(state), [state]);
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState("");
@@ -35,6 +53,8 @@ export default function EstructuraCuentas({ state, save, onAdd }) {
       await save(() => api.saveBankDirectory({ expected, directory }));
       const bank = tree.institutions.find(row => row.id === institutionId)?.name;
       setStatus(bank ? `${account.name} quedó en ${bank}.` : `${account.name} quedó sin banco.`);
+      // La fila cambia de banco y React la vuelve a pintar: sin esto el foco se pierde.
+      enfocar(`[data-ec-move="${account.id}"]`);
     } catch (error) {
       markInlineError(error);
       setProblem(error?.message || "No se guardó el cambio de banco.");
@@ -48,6 +68,7 @@ export default function EstructuraCuentas({ state, save, onAdd }) {
     try {
       await save(() => api.patchDebt(item.debtId, { accountId: accountId ?? null }));
       setStatus(accountId ? `${item.name} quedó ligada a ${cardName}.` : `${item.name} quedó sin tarjeta.`);
+      enfocar(accountId ? `[data-ec-unlink="${item.debtId}"]` : `[data-ec-link="${item.debtId}"]`);
     } catch (error) {
       markInlineError(error);
       setProblem(error?.message || "No se guardó la liga con la tarjeta.");
@@ -84,13 +105,18 @@ export default function EstructuraCuentas({ state, save, onAdd }) {
                     {bank.accounts.map(account => (
                       <li key={account.id} className="ec-account">
                         <div className="ec-account-main">
-                          <a href={`#cuenta-${account.id}`} className="ec-account-name">{account.name}</a>
+                          <a href={hrefFila(account.id)} className="ec-account-name"
+                            onClick={event => {
+                              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0 || !onJump) return;
+                              event.preventDefault();
+                              if (!onJump(account.id)) setStatus("La tabla de Cuentas está quitada de la vista. Agrégala desde Distribución de paneles para ver esta cuenta.");
+                            }}>{account.name}</a>
                           <small>{KIND_LABEL[account.kind || "otro"] || "Otra cuenta"}</small>
                         </div>
-                        <span className="ec-amount">{balanceHoy(account) == null ? "Sin saldo" : money(balanceHoy(account))}</span>
+                        <Monto value={balanceHoy(account)} card={(account.kind || "otro") === "tarjeta"} />
                         {tree.institutions.length ? (
                           <label className="ec-move">
-                            <select className="edit" disabled={busy} aria-label={`Banco de ${account.name}`} value={account.institutionId || SIN_BANCO}
+                            <select className="edit" data-ec-move={account.id} disabled={busy} aria-label={`Banco de ${account.name}`} value={account.institutionId || SIN_BANCO}
                               onChange={event => moveBank(account, event.target.value)}>
                               {tree.institutions.map(inst => <option key={inst.id} value={inst.id}>{inst.name}</option>)}
                               <option value={SIN_BANCO}>Sin banco</option>
@@ -100,7 +126,12 @@ export default function EstructuraCuentas({ state, save, onAdd }) {
                         {account.debt ? (
                           <div className="ec-linked">
                             <span>Deuda en Pasivos: <a href={account.debt.href}>{account.debt.name}</a>{account.debt.minPayment != null ? ` · mínimo ${money(account.debt.minPayment)}` : ""}</span>
-                            <button type="button" className="ghost" disabled={busy} onClick={() => linkDebt(account.debt, null)}>Desligar</button>
+                            {account.debt.cuadre ? (
+                              <span className="ec-cuadre" role="note">
+                                No cuadra por {money(account.debt.cuadre.diffCents / 100)}: Cuentas dice {montoTarjeta(account.debt.cuadre.cuentasCents / 100).text}{account.debt.cuadre.cuentasCents < 0 ? " a favor" : ""} y Pasivos dice {money(account.debt.cuadre.pasivosCents / 100)}. Actualiza el que esté viejo.
+                              </span>
+                            ) : null}
+                            <button type="button" className="ghost" data-ec-unlink={account.debt.debtId} disabled={busy} aria-label={`Desligar ${account.debt.name} de ${account.name}`} onClick={() => linkDebt(account.debt, null)}>Desligar</button>
                           </div>
                         ) : null}
                         {account.cards.length ? (
@@ -121,10 +152,10 @@ export default function EstructuraCuentas({ state, save, onAdd }) {
                         <a href={item.href} className="ec-account-name">{item.name}</a>
                         <small>{item.detail} · en {item.source}</small>
                       </div>
-                      <span className="ec-amount">{item.amount == null ? "" : money(item.amount)}</span>
+                      <Monto value={item.amount} card={item.debtId != null} empty="" />
                       {item.debtId != null && tree.freeCards.length ? (
                         <label className="ec-move">
-                          <select className="edit" disabled={busy} aria-label={`Tarjeta de ${item.name}`} value=""
+                          <select className="edit" data-ec-link={item.debtId} disabled={busy} aria-label={`Tarjeta de ${item.name}`} value=""
                             onChange={event => {
                               const card = tree.freeCards.find(row => String(row.id) === event.target.value);
                               if (card) linkDebt(item, card.id, card.name);
