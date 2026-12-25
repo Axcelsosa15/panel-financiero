@@ -26,7 +26,7 @@ const secretos = {
 };
 
 /** Tablas en memoria con lo poco de supabase-js que usa la función. */
-function baseFalsa(tablas) {
+function baseFalsa(tablas, caidas) {
   const from = (tabla) => {
     const filtros = [];
     let accion = "select";
@@ -34,6 +34,7 @@ function baseFalsa(tablas) {
     let uno = false;
     const pasa = (fila) => filtros.every(([campo, valor]) => fila[campo] === valor);
     const correr = () => {
+      if (caidas.has(tabla)) return { data: null, count: null, error: { message: "sin respuesta" } };
       const filas = tablas[tabla];
       if (accion === "delete") {
         tablas[tabla] = filas.filter((fila) => !pasa(fila));
@@ -68,6 +69,7 @@ function montar({ snapshot, anterior = null, enviadas = [], rechazo = null }) {
   const mundo = {
     avisos: [],
     rechazo,
+    caidas: new Set(),
     ahora: null,
     tablas: {
       ritmo_snapshot: [{ user_id: USUARIO, snapshot, anterior }],
@@ -86,16 +88,16 @@ function montar({ snapshot, anterior = null, enviadas = [], rechazo = null }) {
   };
   const conHora = { ...reglas, horaYFechaEnZona: (zona) => reglas.horaYFechaEnZona(zona, mundo.ahora) };
   new Function("Deno", "createClient", "webpush", ...Object.keys(conHora), cuerpo)(
-    Deno, () => baseFalsa(mundo.tablas), webpush, ...Object.values(conHora),
+    Deno, () => baseFalsa(mundo.tablas, mundo.caidas), webpush, ...Object.values(conHora),
   );
-  mundo.llamar = async (iso, cuerpoPeticion = { modo: "reloj" }, role = "service_role") => {
+  mundo.llamar = async (iso, cuerpoPeticion = { modo: "reloj" }, role = "service_role", estado = 200) => {
     mundo.ahora = new Date(iso);
     mundo.avisos.length = 0;
     const token = `x.${btoa(JSON.stringify({ sub: USUARIO, role }))}.x`;
     const res = await atender(new Request("https://f.example", {
       method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(cuerpoPeticion),
     }));
-    assert.equal(res.status, 200, await res.clone().text());
+    assert.equal(res.status, estado, await res.clone().text());
     assert.equal((await res.json()).enviadas, mundo.avisos.length);
     return mundo.avisos.map((aviso) => aviso.regla);
   };
@@ -114,6 +116,32 @@ const pruebas = {
     assert.match(f.avisos[0].body, /Hoy puedes gastar \$31\.67\. Te quedan \$285 del mes \(9 días\)\. Con lo anotado hasta ayer\./);
     assert.deepEqual(await f.llamar("2026-12-23T13:40:00Z"), [], "no repite");
     assert.deepEqual(await f.llamar("2026-12-24T13:05:00Z"), [], "dos días sin abrir: nada");
+  },
+  "si a las 8 falla la base, lo dice y el resumen sale a las 9": async () => {
+    const f = montar({ snapshot: el22(15) });
+    f.caidas.add("ritmo_snapshot");
+    assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z", undefined, undefined, 500), []);
+    f.caidas.clear();
+    assert.deepEqual(await f.llamar("2026-12-23T14:05:00Z"), ["manana"], "9 AM");
+    assert.deepEqual(await f.llamar("2026-12-23T15:05:00Z"), [], "10 AM: no repite");
+  },
+  "si a las 8 el aparato no lo acepta, se reintenta hasta las 10": async () => {
+    const f = montar({ snapshot: el22(15), rechazo: 503 });
+    assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z"), []);
+    assert.deepEqual(await f.llamar("2026-12-23T14:05:00Z"), []);
+    f.rechazo = null;
+    assert.deepEqual(await f.llamar("2026-12-23T16:05:00Z"), [], "11 AM: ya es tarde");
+    assert.deepEqual(await f.llamar("2026-12-23T15:05:00Z"), ["manana"], "10 AM");
+  },
+  "si ya abriste el panel hoy, el resumen no llega tarde": async () => {
+    const f = montar({ snapshot: el22(15) });
+    assert.deepEqual(await f.llamar("2026-12-22T14:05:00Z"), []);
+    assert.deepEqual(await f.llamar("2026-12-22T13:05:00Z"), ["manana"], "a las 8 sí");
+  },
+  "la deuda que vence en 3 días también se reintenta, una vez": async () => {
+    const f = montar({ snapshot: { ...el22(15), deudaProxima: { nombre: "Tarjeta", fecha: "2026-12-26", minimo: 25 } } });
+    assert.deepEqual(await f.llamar("2026-12-23T14:05:00Z"), ["deuda-vence", "manana"]);
+    assert.deepEqual(await f.llamar("2026-12-23T15:05:00Z"), []);
   },
   "mes pasado de noche: espera a las 7 AM aunque no abras el panel": async () => {
     const f = montar({ snapshot: el22(320), anterior: el22(15) });
