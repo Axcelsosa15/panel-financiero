@@ -154,6 +154,8 @@ dialog.disp-traza::backdrop { background: rgba(23, 33, 29, 0.38); }
 /* Fija: en una hoja larga, la cifra y la X siguen a la vista al bajar. */
 .disp-traza-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 0 8px; background: var(--disp-surface); }
 .disp-traza-head > div { min-width: 0; }
+/* Lleva también s-card-head (la usa el arrastre de hoja): que no la parta en dos renglones. */
+dialog.disp-traza .disp-traza-head { flex-wrap: nowrap; gap: 12px; }
 .disp-traza .disp-traza-head h2 { margin: 0; padding: 0; border: 0; color: var(--disp-muted); font-size: 0.92rem; font-weight: 700; }
 /* La cifra cabe entera junto a la X (88px entre márgenes, hueco y botón), también al 200 %. */
 .disp-traza .disp-traza-total { margin: 2px 0 0; color: var(--disp-ink); font-size: min(1.9rem, calc((min(560px, 100vw) - 88px) / (var(--n, 9) * 0.7))); white-space: nowrap; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -188,3 +190,20 @@ a.disp-traza-parte:focus-visible { outline: 2px solid var(--disp-accent); outlin
 .disp-traza .disp-traza-cuadra.is-falla { color: var(--disp-bad); }
 .disp-traza-pasos { counter-reset: paso; }
 body:has(dialog.disp-traza[open]) { overflow: hidden; }
+
+/* En el teléfono la hoja se baja con el dedo desde su cabecera
+   (useArrastreHoja); la rayita de arriba lo dice. */
+@media (max-width: 760px) {
+  /* Sigue pegada arriba al desplazar (sticky); solo gana sitio para la rayita. */
+  dialog.disp-traza .disp-traza-head { padding-top: 26px; touch-action: none; cursor: grab; }
+  .disp-traza .disp-traza-head::before {
+    content: "";
+    position: absolute;
+    top: 10px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--disp-line);
+  }
+}
