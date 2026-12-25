@@ -15,6 +15,7 @@ import path from "node:path";
 const SUITES = [
   "server/verify-weekly.js",
   "server/verify-weekly-ui.js",
+  "server/verify-fallos-recientes.js",
   "server/verify.js",
   "server/verify-nav-prefs.js",
   "server/verify-ui-prefs.js",
