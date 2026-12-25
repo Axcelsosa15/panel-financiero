@@ -350,9 +350,12 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
 
   const monto = leerMonto(amount).value;
   // «¿Puedo gastar esto?»: veredicto en vivo solo para gasto variable de hoy.
+  const prefsControl = cargarPrefsControl();
   const veredicto = !planned && direction === "variable" && date === state.today && monto > 0
-    ? veredictoGasto(state, monto, cargarPrefsControl())
+    ? veredictoGasto(state, monto, prefsControl)
     : null;
+  const margenTras = (valor, periodo) => valor < 0 ? `faltan ${money(-valor)} ${periodo}` : `quedan ${money(valor)} ${periodo}`;
+  const semanalTexto = prefsControl.semana === "lunes-domingo" ? "hasta el domingo" : "en los próximos 7 días";
   const variosGastos = <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Presupuesto →</a>;
   const accion = planned ? "Guardar previsto" : direction === "ingreso" ? "Guardar ingreso" : direction === "deuda" || direction === "ahorro" ? "Guardar movimiento" : "Guardar gasto";
 
@@ -513,7 +516,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
 
       {veredicto ? (
         <details className={`s-veredicto is-${veredicto.nivel || "sin-limites"}`}>
-          <summary className="s-veredicto-titulo">{veredicto.titulo}{veredicto.sinLimites ? "" : ` · quedan ${money(Math.max(0, veredicto.despuesHoy))} hoy`}</summary>
+          <summary className="s-veredicto-titulo">{veredicto.titulo}{veredicto.sinLimites ? "" : ` · ${margenTras(veredicto.despuesHoy, "hoy")}`}</summary>
           {veredicto.sinLimites ? <p className="s-muted">{veredicto.texto}</p> : (
             <>
               <ul className="s-veredicto-barras">
@@ -528,8 +531,9 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
                 ))}
               </ul>
               <p className="s-muted">
-                Tras este gasto te quedan {money(Math.max(0, veredicto.despuesHoy))} hoy · {money(Math.max(0, veredicto.despuesSemana))} en la semana · {money(Math.max(0, veredicto.despuesMes))} en el mes.
+                Tras este gasto: {margenTras(veredicto.despuesHoy, "hoy")} · {margenTras(veredicto.despuesSemana, semanalTexto)} · {margenTras(veredicto.despuesMes, "en el mes")}.
               </p>
+              {prefsControl.semana === "lunes-domingo" ? <p className="s-muted">La barra semanal incluye lo gastado desde el lunes; el disponible es lo que queda desde hoy, sin restar dos veces lo anterior.</p> : null}
               {veredicto.alternativa ? (
                 <p className="s-muted">Si gastas {money(monto)} hoy, mañana tu presupuesto sería {money(veredicto.alternativa.manana)} por día.</p>
               ) : null}

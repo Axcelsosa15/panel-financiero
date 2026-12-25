@@ -84,14 +84,16 @@ function gastadoSemanaCalendario(state) {
 function baseRitmo(state, prefs) {
   const datos = ritmoDisponible(state);
   const dias = diasRestantesMes(state?.today);
-  const ritmo = presupuestoRitmo({ budget: datos.budget, left: datos.left }, dias, datos.gastadoHoy);
-  if (!ritmo) return { datos, dias, ritmo: null };
   const diasSemana = diasVentanaSemana(state?.today, prefs.semana, dias);
-  const alAmanecer = cents(datos.left + datos.gastadoHoy);
-  const presupuestoSemana = cents(Math.min(Math.max(0, alAmanecer), ritmo.porDia * diasSemana));
+  const ritmo = presupuestoRitmo({ budget: datos.budget, left: datos.left }, dias, datos.gastadoHoy, diasSemana);
+  if (!ritmo) return { datos, dias, ritmo: null };
   const gastadoSemana = prefs.semana === "lunes-domingo"
     ? gastadoSemanaCalendario(state)
     : datos.gastadoHoy;
+  // El reparto de los días restantes (incluido hoy) ya descuenta lo de ayer.
+  // En la barra calendario sumamos lo gastado antes de hoy a lo asignado
+  // para mostrar la semana completa sin volver a restarlo del saldo futuro.
+  const presupuestoSemana = cents(ritmo.porSemana + gastadoSemana - datos.gastadoHoy);
   return { datos, dias, ritmo, diasSemana, presupuestoSemana, gastadoSemana };
 }
 
