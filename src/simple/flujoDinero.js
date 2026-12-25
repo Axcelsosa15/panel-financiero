@@ -21,14 +21,31 @@ export const GRUPOS = [
 const NOMBRADAS = 4;
 const MESES = 6;
 
+/** @typedef {{ name?: string | null, amount?: number | string | null, section?: string, transferGroupId?: number | null }} Movimiento */
+/** @typedef {{ month: { year: number, month: number, kind?: string }, transactions?: Movimiento[] }} RenglonMes */
+/** @typedef {{ ledger?: RenglonMes[], activeMonth?: { year: number, month: number } | null }} Estado */
+/** @typedef {{ year: number, month: number }} Mes */
+/** @typedef {{ nombre: string, centavos: number, junta?: number }} Fila */
+
+/** @param {unknown} value */
 const blank = (value) => value == null || value === "";
+/** @param {unknown} value */
 const centavos = (value) => Math.round((Number(value) || 0) * 100);
+/** @param {Movimiento} txn */
 const cuenta = (txn) => !blank(txn.amount) && !isTransfer(txn);
+/** @param {string} texto */
 const mayuscula = (texto) => texto.charAt(0).toUpperCase() + texto.slice(1);
+/** @param {Movimiento} txn */
 const nombreDe = (txn) => String(txn.name || "").trim() || "Sin nombre";
 
 /** Suma por nombre, de mayor a menor, con lo que no cabe junto en «Otros». */
+/**
+ * @param {Movimiento[]} txns
+ * @param {string} otros
+ * @returns {Fila[]}
+ */
 function porNombre(txns, otros) {
+  /** @type {Map<string, number>} */
   const totales = new Map();
   for (const txn of txns) totales.set(nombreDe(txn), (totales.get(nombreDe(txn)) || 0) + centavos(txn.amount));
   const filas = [...totales].map(([nombre, total]) => ({ nombre, centavos: total }))
@@ -40,14 +57,22 @@ function porNombre(txns, otros) {
 }
 
 /** El renglón del ledger de ese mes. Plan manda sobre Historial, como en el resto del marco. */
+/**
+ * @param {Estado} state
+ * @param {number} year
+ * @param {number} month
+ * @returns {RenglonMes | null}
+ */
 function filaDelMes(state, year, month) {
   return (state.ledger || [])
     .filter((row) => row.month?.year === year && row.month?.month === month)
-    .sort((a, b) => (b.month.kind === "plan") - (a.month.kind === "plan"))[0] || null;
+    .sort((a, b) => Number(b.month.kind === "plan") - Number(a.month.kind === "plan"))[0] || null;
 }
 
+/** @param {RenglonMes | null} row */
 function totales(row) {
   const txns = (row?.transactions || []).filter(cuenta);
+  /** @param {string} section */
   const suma = (section) => txns.filter((txn) => txn.section === section).reduce((total, txn) => total + centavos(txn.amount), 0);
   const ingreso = suma("ingreso");
   const grupos = Object.fromEntries(GRUPOS.map((grupo) => [grupo.id, suma(grupo.id)]));
@@ -56,7 +81,12 @@ function totales(row) {
 }
 
 /** Meses con renglón en el ledger, del más nuevo al más viejo, sin repetir. */
+/**
+ * @param {Estado} state
+ * @returns {Mes[]}
+ */
 export function mesesConFlujo(state) {
+  /** @type {Map<string, Mes>} */
   const vistos = new Map();
   for (const row of state?.ledger || []) {
     const { year, month } = row.month || {};
@@ -68,8 +98,8 @@ export function mesesConFlujo(state) {
 
 /**
  * El flujo de un mes.
- * @param {object} state  estado ya calculado
- * @param {{ year: number, month: number }} [mes]  por defecto, el mes activo
+ * @param {Estado} state  estado ya calculado
+ * @param {Mes | null} [mes]  por defecto, el mes activo
  * @returns null si no hay mes
  */
 export function flujoDelMes(state, mes) {
@@ -100,6 +130,9 @@ export function flujoDelMes(state, mes) {
  * Los últimos meses, del más nuevo al más viejo: lo que entró, lo que salió
  * (fijos, variables y pasivos), lo apartado y lo que quedó.
  * Un mes sin renglón en el ledger sale con `sinDatos`.
+ * @param {Estado} state
+ * @param {Mes | null} [mes]
+ * @param {number} [cuantos]
  */
 export function historialFlujo(state, mes, cuantos = MESES) {
   const base = mes || (state?.activeMonth ? { year: state.activeMonth.year, month: state.activeMonth.month } : null);
@@ -131,6 +164,8 @@ export function historialFlujo(state, mes, cuantos = MESES) {
  * entradas → «Entró» → grupos (y «Te quedó» cuando sobra). Si salió más de lo
  * que entró, la diferencia aparece a la izquierda como «Faltó», para que las
  * dos orillas midan lo mismo.
+ * @param {ReturnType<typeof flujoDelMes>} flujo
+ * @param {{ alto?: number, hueco?: number, minimo?: number }} [opciones]
  */
 export function diagramaFlujo(flujo, { alto = 220, hueco = 8, minimo = 3 } = {}) {
   if (!flujo || flujo.vacio) return null;
@@ -139,6 +174,7 @@ export function diagramaFlujo(flujo, { alto = 220, hueco = 8, minimo = 3 } = {})
   const derecha = flujo.grupos.map((g) => ({ id: `g:${g.id}`, nombre: g.label, centavos: g.centavos, tipo: g.id }));
   if (flujo.queda > 0) derecha.push({ id: "queda", nombre: "Te quedó", centavos: flujo.queda, tipo: "queda" });
   const total = Math.max(flujo.ingreso, flujo.salio);
+  /** @param {Array<{ id: string, nombre: string, centavos: number, tipo: string }>} nodos */
   const columna = (nodos) => {
     const libre = alto - hueco * Math.max(0, nodos.length - 1);
     let y = 0;
@@ -154,7 +190,9 @@ export function diagramaFlujo(flujo, { alto = 220, hueco = 8, minimo = 3 } = {})
   const centro = { id: "entro", nombre: "Entró", centavos: total, y: 0, h: Math.max(...[...izq, ...der].map((n) => n.y + n.h)) };
   // Bandas: cada caja de un lado ocupa en el centro una franja proporcional.
   const bandas = [];
-  for (const [lado, nodos] of [["izq", izq], ["der", der]]) {
+  /** @type {Array<[string, typeof izq]>} */
+  const lados = [["izq", izq], ["der", der]];
+  for (const [lado, nodos] of lados) {
     let y = 0;
     for (const nodo of nodos) {
       const grosor = (nodo.centavos / total) * centro.h;

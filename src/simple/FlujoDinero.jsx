@@ -9,7 +9,7 @@ const pesos = (cents) => money(cents / 100);
 /** Coordenadas del diagrama (viewBox 360 de ancho; el texto va por fuera de las barras). */
 const X = { izq: 112, centro: 176, der: 236, barra: 8 };
 /** Espacio mínimo entre dos etiquetas (nombre y cifra), para que no se monten. */
-const RENGLON = 30;
+const RENGLON = 32;
 
 /** El centro vertical de cada etiqueta: junto a su barra, o más abajo si choca con la anterior. */
 function etiquetas(nodos) {
@@ -50,7 +50,7 @@ function Diagrama({ flujo }) {
       {d.izquierda.map((n, i) => (
         <g key={n.id} className={`s-flujo-nodo is-${n.tipo}`}>
           <rect x={X.izq} y={n.y} width={X.barra} height={n.h} rx="2" />
-          <text x={X.izq - 6} y={yIzq[i] - 2} textAnchor="end" className="s-flujo-nombre">{corto(n.nombre, 13)}</text>
+          <text x={X.izq - 6} y={yIzq[i] - 3} textAnchor="end" className="s-flujo-nombre">{corto(n.nombre, 13)}</text>
           <text x={X.izq - 6} y={yIzq[i] + 12} textAnchor="end" className="s-flujo-cifra">{pesos(n.centavos)}</text>
         </g>
       ))}
@@ -61,7 +61,7 @@ function Diagrama({ flujo }) {
       {d.derecha.map((n, i) => (
         <g key={n.id} className={`s-flujo-nodo is-${n.tipo}`}>
           <rect x={X.der} y={n.y} width={X.barra} height={n.h} rx="2" />
-          <text x={X.der + X.barra + 6} y={yDer[i] - 2} className="s-flujo-nombre">{corto(n.nombre, 13)}</text>
+          <text x={X.der + X.barra + 6} y={yDer[i] - 3} className="s-flujo-nombre">{corto(n.nombre, 13)}</text>
           <text x={X.der + X.barra + 6} y={yDer[i] + 12} className="s-flujo-cifra">{pesos(n.centavos)}</text>
         </g>
       ))}
