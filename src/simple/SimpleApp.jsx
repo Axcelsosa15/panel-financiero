@@ -4,7 +4,7 @@ import LoadingSkeleton from "../LoadingSkeleton";
 import NavIcon from "../NavIcon";
 import DayClock, { DayNotice } from "../DayClock.jsx";
 import Cheque from "./Cheque";
-import DeudasEncabezado from "./DeudasEncabezado";
+import Pasivos from "./Pasivos";
 import Futuro from "./Futuro";
 import GastoRapido from "./GastoRapido";
 import { useDialogFocusTrap } from "../master/useDialogFocusTrap.js";
@@ -21,6 +21,7 @@ import Retos from "./Retos";
 import PresupuestoCompleto from "./PresupuestoCompleto";
 import Rutina from "./Rutina";
 import Herramientas from "./Herramientas";
+import FlujoDinero from "./FlujoDinero";
 import { classicHref } from "./links.js";
 import { frameHref } from "./frameLinks.js";
 import { useFrameLinks } from "./useFrameLinks.js";
@@ -280,18 +281,8 @@ export default function SimpleApp({
   } else if (current?.full?.tab === "presupuesto" && /^\/presupuesto(\/[1-4])?$/.test(current.legacy || "")) {
     body = state ? <PresupuestoCompleto key={current.legacy} state={state} save={save} route={current.legacy} volver={!showBack} /> : null;
   } else if (current?.tab?.id === "pasivos" && current.legacy === "/deudas") {
-    // Pasivos: encabezado nuevo (total, mínimo y fecha libre) y la página completa debajo, sin cambios.
-    body = (
-      <div className="s-stack s-deudas-page">
-        {state ? <DeudasEncabezado state={state} save={save} /> : null}
-        <div className="s-legacy">
-          {current.full && !showBack ? (
-            <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
-          ) : null}
-          {legacy}
-        </div>
-      </div>
-    );
+    // Pasivos nativo: héroe, qué pagar primero, acreedores y pagos sueltos. La página vieja sigue en «Vista clásica».
+    body = state ? <Pasivos state={state} save={save} /> : null;
   } else if (current?.legacy) {
     body = (
       <div className="s-legacy">
@@ -303,6 +294,7 @@ export default function SimpleApp({
     );
   } else if (current?.tab?.id === "rutina") body = <Rutina />;
   else if (current?.tab?.id === "todas") body = <Herramientas state={state} />;
+  else if (current?.tab?.id === "flujo") body = state ? <FlujoDinero state={state} /> : null;
   else if (Page) body = <Page tab={current.tab.id} state={state} save={save} onQuickAdd={openQuick} layoutV3={layoutV3} />;
 
   return (
