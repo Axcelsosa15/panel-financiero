@@ -56,7 +56,7 @@ async function abrir({ width, conFallo }) {
 try {
   // --- vacío ---------------------------------------------------------------
   {
-    const { context, page, tarjeta, pageErrors } = await abrir({ width: 390, conFallo: false });
+    const { context, tarjeta, pageErrors } = await abrir({ width: 390, conFallo: false });
     await assert.doesNotReject(tarjeta.getByText("Sin fallos anotados en los últimos 90 días.").waitFor({ timeout: 5000 }));
     assert.equal(await tarjeta.locator(".s-fallo").count(), 0);
     assert.equal(await tarjeta.getByRole("button", { name: "Copiar la lista" }).count(), 0, "sin lista no hay nada que copiar");
@@ -101,7 +101,7 @@ try {
 
   // --- computadora -----------------------------------------------------------
   {
-    const { context, page, tarjeta, pageErrors } = await abrir({ width: 1280, conFallo: true });
+    const { context, tarjeta, pageErrors } = await abrir({ width: 1280, conFallo: true });
     await tarjeta.locator(".s-fallo").first().waitFor();
     assert.ok(await tarjeta.isVisible());
     await tarjeta.screenshot({ path: "qa-screenshots/fallos-escritorio.png" });
