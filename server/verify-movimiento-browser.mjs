@@ -213,9 +213,14 @@ try {
     await preparar(caso.page);
     await caso.page.waitForTimeout(300);
     const visto = await caso.page.evaluate(async (nombre) => {
-      const pulsar = [...document.querySelectorAll(".s-stack li button")].find((b) => !b.disabled && nombre === (b.getAttribute("aria-label")?.split(" ")[0] || b.textContent.trim()));
+      // En Pendientes, elegir la categoría ya guarda (L2-5): no hay botón.
+      const elegir = nombre === "Asignar" ? document.querySelector(".s-pending select") : null;
+      const pulsar = elegir || [...document.querySelectorAll(".s-stack li button")].find((b) => !b.disabled && nombre === (b.getAttribute("aria-label")?.split(" ")[0] || b.textContent.trim()));
       const fila = pulsar.closest("li");
-      pulsar.click();
+      if (elegir) {
+        elegir.selectedIndex = 1;
+        elegir.dispatchEvent(new Event("change", { bubbles: true }));
+      } else pulsar.click();
       let sube = 0;
       let copias = 0;
       for (let t = performance.now(); performance.now() - t < 500;) {
@@ -236,7 +241,7 @@ try {
   await deUnaPantalla(`#/plan/mes/${plan.id}/semana/1`, "Quitar", abrirFila);
   await deUnaPantalla(`#/plan/mes/${plan.id}/dia/${dia(1)}`, "Quitar", abrirFila);
   await deUnaPantalla("#/plan/pendientes", "Quitar", (page) => page.locator(".s-pending li").first().scrollIntoViewIfNeeded());
-  await deUnaPantalla("#/plan/pendientes", "Asignar", (page) => page.locator(".s-pending select").first().selectOption({ index: 1 }));
+  await deUnaPantalla("#/plan/pendientes", "Asignar", (page) => page.locator(".s-pending li").first().scrollIntoViewIfNeeded());
 
   // Semana y Día también entran del lado hacia el que vas.
   for (const [hash, siguiente] of [[`#/plan/mes/${plan.id}/semana/1`, "Semana siguiente"], [`#/plan/mes/${plan.id}/dia/${dia(5)}`, "Día siguiente"]]) {

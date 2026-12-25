@@ -5,6 +5,8 @@ import { api } from "../api";
 import { money, cuenta, fecha } from "../format";
 import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
+import BotonAccion from "../BotonAccion.jsx";
+import { useSubmitLock } from "../useSubmitLock.js";
 import { byFirm, daysSince, passRate, sumMoney, unpaidPayouts } from "../propFirmsStats";
 import "./patrimonio.css";
 
@@ -17,6 +19,14 @@ const STATUSES = [
 const PLURAL = { activa: "activas", aprobada: "aprobadas", pagada: "pagadas", quemada: "quemadas" };
 const CHIP_TONE = { activa: "", aprobada: "traffic-ok", pagada: "traffic-ok", quemada: "traffic-warn" };
 
+/**
+ * Solo el orden en pantalla: primero lo que sigue vivo. Un pago anotado que
+ * todavía no cuenta va antes que lo cerrado, aunque la cuenta esté quemada.
+ */
+const conPagoSinContar = (row) => row.status !== "pagada" && Number(row.payoutAmount) > 0;
+const turno = (row) => (row.status === "activa" ? 0 : row.status === "aprobada" ? 1 : conPagoSinContar(row) ? 2 : row.status === "pagada" ? 3 : 4);
+const porTurno = (a, b) => turno(a) - turno(b) || String(b.purchaseDate || "").localeCompare(String(a.purchaseDate || "")) || b.id - a.id;
+
 const pct = (value) => `${Math.round(value * 100)}%`;
 
 export default function PropFirms({ state, save }) {
@@ -27,6 +37,10 @@ export default function PropFirms({ state, save }) {
   const [purchaseDate, setPurchaseDate] = useState(state.today || "");
   const [status, setStatus] = useState("activa");
   const [filter, setFilter] = useState("todas");
+  const [verQuemadas, setVerQuemadas] = useState(false);
+  const [creada, setCreada] = useState("");
+  const createLock = useSubmitLock(), paidLock = useSubmitLock();
+  const [pagadaId, setPagadaId] = useState(null);
 
   const rows = props.rows || [];
   const rate = passRate(rows);
@@ -34,15 +48,91 @@ export default function PropFirms({ state, save }) {
   const firms = byFirm(rows);
   const pending = unpaidPayouts(rows);
   const pendingTotal = sumMoney(pending, (row) => row.payoutAmount);
-  const shown = filter === "todas" ? rows : rows.filter((row) => row.status === filter);
+  const shown = (filter === "todas" ? rows : rows.filter((row) => row.status === filter)).slice().sort(porTurno);
+  // Al filtrar por Quemadas ya las pediste: ahí no se esconden.
+  const plegadas = filter === "todas" ? shown.filter((row) => turno(row) === 4) : [];
+  const visibles = shown.filter((row) => !plegadas.includes(row));
   const shownCost = sumMoney(shown, (row) => row.cost);
   const shownPaid = sumMoney(shown, (row) => (row.status === "pagada" ? row.payoutAmount : 0));
   const firmList = [...new Set(rows.map((row) => String(row.firmName || "").trim()).filter(Boolean))];
 
-  const markPaid = (row) => save(() => api.patchPropEval(row.id, {
-    status: "pagada",
-    ...(row.payoutDate ? {} : { payoutDate: state.today || null }),
-  }));
+  // save() enseña el error; el campo vuelve solo al valor guardado.
+  const cambiar = (row, body) => save(() => api.patchPropEval(row.id, body)).catch(() => {});
+  const markPaid = (row) => paidLock.run(async () => {
+    setPagadaId(row.id);
+    await cambiar(row, {
+      status: "pagada",
+      ...(row.payoutDate ? {} : { payoutDate: state.today || null }),
+    });
+  });
+
+  const fila = (row) => {
+      const days = row.status === "activa" ? daysSince(row.purchaseDate, state.today) : null;
+      const notCounted = conPagoSinContar(row);
+      return (
+      <tr key={row.id} className={row.status === "quemada" ? "missing" : ""}>
+        <td className="name" data-label="Firma">
+          <Edit label={`Firma ${row.firmName}`} value={row.firmName} onSave={(value) => save(() => api.patchPropEval(row.id, { firmName: value }))} />
+        </td>
+        <td data-label="Etiqueta">
+          <Edit label={`Etiqueta de ${row.firmName}`} value={row.label} placeholder="—" onSave={(value) => save(() => api.patchPropEval(row.id, { label: value }))} />
+        </td>
+        <td data-label="Costo">
+          <Edit kind="number" label={`Costo de ${row.firmName}`} value={row.cost} onSave={(value) => save(() => api.patchPropEval(row.id, { cost: value }))} />
+        </td>
+        <td data-label="Compra">
+          <input
+            className="edit"
+            type="date"
+            aria-label={`Fecha de compra de ${row.firmName}`}
+            value={row.purchaseDate || ""}
+            onChange={({ target: { value } }) => cambiar(row, { purchaseDate: value || null })}
+          />
+          {days !== null && <span className="hint pf-age">{days === 0 ? "Comprada hoy" : `Activa hace ${cuenta(days, "día", "días")}`}</span>}
+        </td>
+        <td data-label="Estado">
+          <select
+            className="edit"
+            aria-label={`Estado de ${row.firmName}`}
+            value={row.status}
+            onChange={({ target: { value } }) => { if (value === "quemada") setVerQuemadas(true); cambiar(row, { status: value }); }}
+          >
+            {STATUSES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+          </select>
+        </td>
+        <td data-label="Pago">
+          <Edit kind="number" label={`Pago de ${row.firmName}`} value={row.payoutAmount} onSave={(value) => save(() => api.patchPropEval(row.id, { payoutAmount: value }))} />
+          {notCounted && <span className="hint pf-age">No cuenta hasta marcarla «Pagada»</span>}
+        </td>
+        <td data-label="Fecha pago">
+          <input
+            className="edit"
+            type="date"
+            aria-label={`Fecha de pago de ${row.firmName}`}
+            value={row.payoutDate || ""}
+            onChange={({ target: { value } }) => cambiar(row, { payoutDate: value || null })}
+          />
+        </td>
+        <td data-label="Notas">
+          <Edit label={`Notas de ${row.firmName}`} value={row.notes} placeholder="Notas" onSave={(value) => save(() => api.patchPropEval(row.id, { notes: value }))} />
+        </td>
+        <td data-label="">
+          <button
+            className="danger"
+            type="button"
+            onClick={() => {
+              const extra = row.status === "pagada" && Number(row.payoutAmount) > 0 ? ` Su pago de ${money(row.payoutAmount)} deja de sumar.` : "";
+              if (window.confirm(`¿Eliminar ${row.firmName}${row.label ? ` (${row.label})` : ""}${row.purchaseDate ? ` del ${fecha(row.purchaseDate)}` : ""}?${extra}`)) {
+                save(() => api.deletePropEval(row.id)).catch(() => {});
+              }
+            }}
+          >
+            Quitar
+          </button>
+        </td>
+      </tr>
+      );
+  };
 
   return (
     <main className="tower propfirms-tower">
@@ -108,7 +198,7 @@ export default function PropFirms({ state, save }) {
             {pending.map((row) => (
               <li key={row.id}>
                 <span>{row.firmName}{row.label ? ` · ${row.label}` : ""} · {money(row.payoutAmount)}</span>
-                <button type="button" onClick={() => markPaid(row)}>Marcar pagada</button>
+                <BotonAccion ocupado={paidLock.busy && pagadaId === row.id} disabled={paidLock.busy} onClick={() => markPaid(row)}>Marcar pagada</BotonAccion>
               </li>
             ))}
           </ul>
@@ -123,32 +213,35 @@ export default function PropFirms({ state, save }) {
           event.preventDefault();
           const next = firmName.trim();
           if (!next) return;
-          save(() => api.createPropEval({
+          setCreada("");
+          createLock.run(() => save(() => api.createPropEval({
             firmName: next,
             label: label.trim() || null,
             cost: cost === "" ? null : cost,
             purchaseDate: purchaseDate || null,
             status,
           })).then(() => {
+            setCreada(`Agregada: ${next}${label.trim() ? ` · ${label.trim()}` : ""}`);
             setFirmName("");
             setLabel("");
             setCost("");
             setStatus("activa");
-          }).catch(() => {});
+          }).catch(() => { /* save() enseña el error; se queda lo escrito. */ }));
         }}
       >
-        <input className="edit grow" aria-label="Nombre de la prop firm" placeholder="Prop firm (ej. FTMO)" list="pf-firm-names" value={firmName} onChange={(event) => setFirmName(event.target.value)} />
+        <input className="edit grow" disabled={createLock.busy} aria-label="Nombre de la prop firm" placeholder="Prop firm (ej. FTMO)" list="pf-firm-names" value={firmName} onChange={(event) => setFirmName(event.target.value)} />
         <datalist id="pf-firm-names">
           {firmList.map((name) => <option key={name} value={name} />)}
         </datalist>
-        <input className="edit" aria-label="Etiqueta o tamaño" placeholder="Etiqueta / tamaño" value={label} onChange={(event) => setLabel(event.target.value)} />
-        <input className="edit" aria-label="Costo de la compra" placeholder="Costo" inputMode="decimal" value={cost} onChange={(event) => setCost(event.target.value)} />
-        <input className="edit" type="date" aria-label="Fecha de compra" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} />
-        <select className="edit" aria-label="Estado inicial" value={status} onChange={(event) => setStatus(event.target.value)}>
+        <input className="edit" disabled={createLock.busy} aria-label="Etiqueta o tamaño" placeholder="Etiqueta / tamaño" value={label} onChange={(event) => setLabel(event.target.value)} />
+        <input className="edit" disabled={createLock.busy} aria-label="Costo de la compra" placeholder="Costo" inputMode="decimal" value={cost} onChange={(event) => setCost(event.target.value)} />
+        <input className="edit" type="date" disabled={createLock.busy} aria-label="Fecha de compra" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} />
+        <select className="edit" disabled={createLock.busy} aria-label="Estado inicial" value={status} onChange={(event) => setStatus(event.target.value)}>
           {STATUSES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
         </select>
-        <button type="submit">Agregar</button>
+        <BotonAccion type="submit" ocupado={createLock.busy} disabled={!firmName.trim()}>Agregar</BotonAccion>
       </form>
+      {creada ? <p className="hint ok-text" role="status">{creada}</p> : null}
       <p className="hint">Un pago solo suma en Pagos recibidos cuando la evaluación está marcada «Pagada».</p>
         </WorkspacePanel>
         <WorkspacePanel id="firms" label="Por firma" minSpan={6} enabled={firms.length > 0}>
@@ -218,73 +311,17 @@ export default function PropFirms({ state, save }) {
               </tr>
             </thead>
             <tbody>
-              {shown.map((row) => {
-                const days = row.status === "activa" ? daysSince(row.purchaseDate, state.today) : null;
-                const notCounted = row.status !== "pagada" && Number(row.payoutAmount) > 0;
-                return (
-                <tr key={row.id} className={row.status === "quemada" ? "missing" : ""}>
-                  <td className="name" data-label="Firma">
-                    <Edit label={`Firma ${row.firmName}`} value={row.firmName} onSave={(value) => save(() => api.patchPropEval(row.id, { firmName: value }))} />
-                  </td>
-                  <td data-label="Etiqueta">
-                    <Edit label={`Etiqueta de ${row.firmName}`} value={row.label} placeholder="—" onSave={(value) => save(() => api.patchPropEval(row.id, { label: value }))} />
-                  </td>
-                  <td data-label="Costo">
-                    <Edit kind="number" label={`Costo de ${row.firmName}`} value={row.cost} onSave={(value) => save(() => api.patchPropEval(row.id, { cost: value }))} />
-                  </td>
-                  <td data-label="Compra">
-                    <input
-                      className="edit"
-                      type="date"
-                      aria-label={`Fecha de compra de ${row.firmName}`}
-                      value={row.purchaseDate || ""}
-                      onChange={({ target: { value } }) => save(() => api.patchPropEval(row.id, { purchaseDate: value || null }))}
-                    />
-                    {days !== null && <span className="hint pf-age">{days === 0 ? "Comprada hoy" : `Activa hace ${cuenta(days, "día", "días")}`}</span>}
-                  </td>
-                  <td data-label="Estado">
-                    <select
-                      className="edit"
-                      aria-label={`Estado de ${row.firmName}`}
-                      value={row.status}
-                      onChange={({ target: { value } }) => save(() => api.patchPropEval(row.id, { status: value }))}
-                    >
-                      {STATUSES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-                    </select>
-                  </td>
-                  <td data-label="Pago">
-                    <Edit kind="number" label={`Pago de ${row.firmName}`} value={row.payoutAmount} onSave={(value) => save(() => api.patchPropEval(row.id, { payoutAmount: value }))} />
-                    {notCounted && <span className="hint pf-age">No cuenta hasta marcarla «Pagada»</span>}
-                  </td>
-                  <td data-label="Fecha pago">
-                    <input
-                      className="edit"
-                      type="date"
-                      aria-label={`Fecha de pago de ${row.firmName}`}
-                      value={row.payoutDate || ""}
-                      onChange={({ target: { value } }) => save(() => api.patchPropEval(row.id, { payoutDate: value || null }))}
-                    />
-                  </td>
-                  <td data-label="Notas">
-                    <Edit label={`Notas de ${row.firmName}`} value={row.notes} placeholder="Notas" onSave={(value) => save(() => api.patchPropEval(row.id, { notes: value }))} />
-                  </td>
-                  <td data-label="">
-                    <button
-                      className="danger"
-                      type="button"
-                      onClick={() => {
-                        const extra = row.status === "pagada" && Number(row.payoutAmount) > 0 ? ` Su pago de ${money(row.payoutAmount)} deja de sumar.` : "";
-                        if (window.confirm(`¿Eliminar ${row.firmName}${row.label ? ` (${row.label})` : ""}${row.purchaseDate ? ` del ${fecha(row.purchaseDate)}` : ""}?${extra}`)) {
-                          save(() => api.deletePropEval(row.id));
-                        }
-                      }}
-                    >
-                      Quitar
+              {visibles.map(fila)}
+              {plegadas.length ? (
+                <tr className="pf-quemadas">
+                  <td colSpan={9} data-label="">
+                    <button type="button" className="ghost" aria-expanded={verQuemadas} onClick={() => setVerQuemadas((abierto) => !abierto)}>
+                      Quemadas ({plegadas.length}) <span aria-hidden="true">{verQuemadas ? "▴" : "▾"}</span>
                     </button>
                   </td>
                 </tr>
-                );
-              })}
+              ) : null}
+              {verQuemadas ? plegadas.map(fila) : null}
               {shown.length > 1 && (
                 <tr className="table-total">
                   <td className="name" data-label="Total">Total</td>
