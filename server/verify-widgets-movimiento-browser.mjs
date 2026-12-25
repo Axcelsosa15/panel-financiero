@@ -145,8 +145,12 @@ try {
       sinSalto(baja, `${tag}: bajar`);
       assert.equal(baja.foco, "Bajar Avance de la deuda", `${tag}: el foco sigue en la flecha`);
       assert.equal(baja.copias, 0, `${tag}: mover no deja copias`);
-      // Otro toque a medio camino sigue desde donde se ve.
-      await page.waitForTimeout(60);
+      // Otro toque a medio camino sigue desde donde se ve. Se espera a que la
+      // tarjeta ya vaya en camino: si el toque llega antes de su primer cuadro,
+      // sigue en su sitio de antes y no hay nada que deslizar (eso no es un salto).
+      await page.waitForFunction(() => [...document.querySelectorAll("[data-mueve]")]
+        .flatMap((nodo) => nodo.getAnimations())
+        .every((viaje) => viaje.playState !== "running" || (viaje.currentTime ?? 0) >= 20));
       sinSalto(await tocar(page, "Subir Avance de la deuda"), `${tag}: subir a medio camino`);
       await quieto(page, `${tag}: mover`);
       const barra = await lleva.locator(".s-arreglo-bar").boundingBox();
