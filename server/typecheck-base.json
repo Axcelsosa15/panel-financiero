@@ -43,6 +43,8 @@
   "src/storageSafety.js": 14,
   "src/sync/cloud.js": 4,
   "src/sync/merge.js": 18,
+  "src/sync/useSyncStatus.js": 1,
+  "src/useDayRollover.js": 1,
   "src/useMobileDrawer.js": 3,
   "src/weekly.js": 1
 }
