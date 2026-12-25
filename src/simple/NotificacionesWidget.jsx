@@ -42,6 +42,9 @@ export default function NotificacionesWidget() {
   });
   const [clave, setClave] = useState(() => clavePublicaGuardada());
   const [reglas, setReglas] = useState(null);
+  const [reglasSinLeer, setReglasSinLeer] = useState(false);
+  // Junto a las casillas: al pie de la tarjeta no se vería.
+  const [errorReglas, setErrorReglas] = useState("");
   const [tokenActivo, setTokenActivo] = useState(false);
   const [bloqueConfig, setBloqueConfig] = useState("");
   // La privada VAPID recién generada vive solo en este estado, el tiempo de
@@ -62,7 +65,9 @@ export default function NotificacionesWidget() {
     const ownerId = usuarioActualId();
     setEstado({ ...push, suscrito: Boolean(suscripcion), conSesion: Boolean(ownerId) });
     if (supabase && suscripcion) {
-      setReglas(await leerReglas(supabase).catch(() => null));
+      const leidas = await leerReglas(supabase).catch(() => null);
+      setReglas(leidas);
+      setReglasSinLeer(!leidas);
     }
     if (supabase && ownerId) {
       setTokenActivo(await hayTokenWidget(supabase, ownerId).catch(() => false));
@@ -142,6 +147,29 @@ export default function NotificacionesWidget() {
       () => activarNotificaciones(supabase, usuarioActualId(), clave.trim()),
       "Notificaciones activadas en este aparato.",
     );
+  }
+
+  async function cambiarRegla(id, encendida) {
+    const antes = reglas;
+    const nuevas = { ...reglas, [id]: encendida };
+    setReglas(nuevas);
+    setErrorReglas("");
+    setBusy(true);
+    try {
+      const resultado = await guardarReglas(await clienteSupabase(), nuevas);
+      if (resultado.ok) return;
+      setReglas(antes);
+      setErrorReglas(
+        resultado.motivo === "aparato-sin-registro"
+          ? "No se guardó: este aparato ya no está registrado para recibir avisos. Toca Desactivar y actívalos otra vez."
+          : "No se guardó el cambio. Revisa tu conexión y vuelve a intentarlo.",
+      );
+    } catch {
+      setReglas(antes);
+      setErrorReglas("No se guardó el cambio. Revisa tu conexión y vuelve a intentarlo.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function generarLlaves() {
@@ -240,18 +268,18 @@ export default function NotificacionesWidget() {
                     type="checkbox"
                     checked={Boolean(reglas[regla.id])}
                     disabled={busy}
-                    onChange={async (event) => {
-                      const nuevas = { ...reglas, [regla.id]: event.target.checked };
-                      setReglas(nuevas);
-                      const supabase = await clienteSupabase();
-                      await guardarReglas(supabase, nuevas).catch(() => {});
-                    }}
+                    onChange={(event) => cambiarRegla(regla.id, event.target.checked)}
                   />
                   <span>{regla.label}</span>
                 </label>
               ))}
             </fieldset>
+          ) : reglasSinLeer ? (
+            <p className="s-muted">
+              No se pudo leer qué avisos tienes encendidos. Revisa tu conexión y vuelve a abrir Más.
+            </p>
           ) : null}
+          {errorReglas ? <p className="s-error" role="alert">{errorReglas}</p> : null}
           <div className="s-actions-inline">
             <button
               className="s-ghost"
