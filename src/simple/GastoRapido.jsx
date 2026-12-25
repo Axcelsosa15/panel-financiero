@@ -10,7 +10,7 @@ import { categoriasFrecuentes, expenseCategories, money, parseIso } from "./simp
 import { hrefOf } from "./routes.js";
 import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
-import { useDraftGuard } from "../draftGuard.js";
+import { setRetainedDraft, useDraftGuard } from "../draftGuard.js";
 import { cuentaDeCategoria } from "./topes.js";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
@@ -85,6 +85,7 @@ export function borradorVigente(state, borrador) {
  * Anotar un gasto en 2 toques: monto y guardar. Lo demás es opcional.
  * Se usa en la pestaña Hoy · Anotar y en la hoja «Gasto rápido».
  * `borrador` es un ref opcional: guarda lo escrito si cierras la hoja sin guardar.
+ * Mientras tenga algo, una recarga avisa o espera (setRetainedDraft).
  */
 export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoFocus = false, initialDirection = "variable", borrador = null }) {
   // Solo se recupera si abres la hoja por el mismo acceso (gasto o ingreso).
@@ -180,8 +181,13 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 
+  const retener = (valor) => {
+    if (!borrador) return;
+    borrador.current = valor;
+    setRetainedDraft(Boolean(valor));
+  };
   useLayoutEffect(() => {
-    if (borrador) borrador.current = dirty ? { acceso: initialDirection, amount, category, notes, date, time, fechaTocada, account, method, planned, direction, mood, showDetails } : null;
+    retener(dirty ? { acceso: initialDirection, amount, category, notes, date, time, fechaTocada, account, method, planned, direction, mood, showDetails } : null);
   });
 
   const limpiar = () => {
@@ -250,7 +256,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       limpiar();
       setDirection("variable");
       // La hoja se cierra ya (sale en un instante): el borrador se borra aquí.
-      if (borrador) borrador.current = null;
+      retener(null);
       onSaved?.(body, text);
     } catch {
       // save() ya enseña el error arriba.
