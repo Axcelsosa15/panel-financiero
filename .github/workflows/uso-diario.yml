@@ -35,7 +35,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # main: el código de hoy, armado aquí. publicada: lo que Axcel abre en su teléfono.
+        # main: el código de hoy, armado aquí; recorrido completo con datos inventados.
+        # publicada: lo que Axcel abre en su teléfono. Pide cuenta, así que solo se
+        # revisa que abra y pida entrar sin errores; nunca se entra con la suya.
         donde: [main, publicada]
     steps:
       - uses: actions/checkout@v7
@@ -68,7 +70,7 @@ jobs:
       - name: Tres días seguidos (gastos, cierre, sin internet)
         if: matrix.donde == 'main'
         run: node server/verify-dia-a-dia-browser.mjs
-      - name: Hoy con la fecha real (Para gastar, Cuentas, Pasivos)
+      - name: Hoy con la fecha real
         # Corre aunque el recorrido de tres días haya fallado: un fallo no esconde el otro.
         if: ${{ !cancelled() }}
         env:

@@ -7,7 +7,10 @@
  * está publicada. La corre la prueba diaria (.github/workflows/uso-diario.yml)
  * y también `verify`.
  *
- * Recorrido en un teléfono de 390 px: Hoy › «Para gastar» con cifra, un gasto
+ * La publicada pide cuenta: ahí solo se mira que abra, que pida entrar y que
+ * no haya errores. Nunca se entra con la cuenta de Axcel.
+ *
+ * Recorrido en un teléfono de 390 px (build de main): Hoy › «Para gastar» con cifra, un gasto
  * de $12.34 con el + que baja las tres cifras exactamente $12.34, Patrimonio ›
  * Cuentas y Pasivos, sin errores de JavaScript ni de consola.
  *
@@ -104,6 +107,18 @@ const paso = async (nombre, fn) => {
 const cifras = async () => (await page.locator(".disp [data-disp]").allInnerTexts()).map(centavos);
 
 try {
+  if (process.env.PANEL_URL) {
+    // La página publicada pide cuenta, y esta prueba nunca entra con la de Axcel:
+    // revisa que abra, que pida entrar y que no tenga errores. El recorrido
+    // completo corre contra la build de main, que guarda en este navegador.
+    await paso("publicada-abre", async () => {
+      await page.goto(`${BASE}#/hoy`);
+      await page.getByText("Entra a tu cuenta", { exact: true }).or(page.locator(".disp")).first().waitFor();
+    });
+    assert.deepEqual(errores, [], `${HOY}: la página publicada abre sin errores de JavaScript ni de consola`);
+    console.log(`PASS hoy-real publicada ${HOY} en ${BASE}`);
+    process.exit(0);
+  }
   let antes;
   await paso("hoy-abre", async () => {
     await page.goto(`${BASE}#/hoy`);
@@ -138,13 +153,15 @@ try {
 
   await paso("cuentas", async () => {
     await page.goto(`${BASE}#/patrimonio`);
-    await page.getByText("Banco Demo", { exact: false }).first().waitFor();
+    await page.getByRole("textbox", { name: "Nombre de Banco Demo" }).waitFor();
+    // 2,400 + 60 − 8.50 − 12.34: el gasto de arriba también baja el saldo aquí.
+    await page.getByText("$2,439.16", { exact: true }).first().waitFor();
     await page.screenshot({ path: "qa-screenshots/hoy-real-cuentas.png" });
   });
 
   await paso("pasivos", async () => {
     await page.goto(`${BASE}#/plan/pasivos`);
-    await page.getByText("Tarjeta Demo", { exact: false }).first().waitFor();
+    await page.getByText("Tarjeta Demo", { exact: true }).or(page.getByRole("textbox", { name: "Nombre de Tarjeta Demo" })).first().waitFor();
     await page.screenshot({ path: "qa-screenshots/hoy-real-pasivos.png" });
   });
 
