@@ -1,3 +1,4 @@
+import { actualMonth } from "../debtPaymentDisplay.js";
 import {immersiveHref} from "../master/immersiveRoutes.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import { useState } from "react";
@@ -31,7 +32,7 @@ export default function Detalle({ state, save, anchor }) {
   const [mostrarVacios, setMostrarVacios] = useState(false);
   const tendencia = partirTendencia(state.annual.rows, active, mostrarVacios);
   const vacios = state.annual.rows.filter((row) => !row.hasData && row.label !== active).length;
-  const payoff = payoffLabel(state.debts.rows, state.debts.paymentThisMonth);
+  const payoff = payoffLabel(state.debts.rows, actualMonth(state.debts));
   const collections = state.debts.collections;
   const vacio = esMovimientosVacio(dash, k, trend.months);
   const hasEditableMonth = state.ledger.find(row=>row.month.id===state.activeMonth?.id)?.transactions.some(row=>row.transferGroupId==null && row.section!=="transferencia" && row.amount!=null);

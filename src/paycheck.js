@@ -280,9 +280,17 @@ export function planPaycheck(state, input) {
 
   const slots = expandBillSlots(bills);
   const credited=new Map();
+  const assignments=state.debtPaymentAssignments;
+  const matchesDebt = (txn, slot) => slot.kind !== "deuda" || !assignments || assignments[txn.id] === slot.ref?.id;
+  for (const debt of state.debts.rows) {
+    if (debt.recordedAllocationAmbiguous || debt.paymentAllocationAmbiguous) {
+      const warning = `${debt.name}: hay pagos sin acreedor inequívoco; se mantiene la reserva hasta revisar`;
+      if (!warnings.includes(warning)) warnings.push(warning);
+    }
+  }
   const paidMap = allocateNamedPayments(slots, splitEarly(txns, state.earlyPayments), {
     liquidIds,
-    acceptPayment:(txn,slot)=>FLOW_OUT.has(txn.section)&&(!slot.creditAfter||txn.date>slot.creditAfter),
+    acceptPayment:(txn,slot)=>FLOW_OUT.has(txn.section)&&matchesDebt(txn,slot)&&(!slot.creditAfter||txn.date>slot.creditAfter),
     onApplied(txn,slot){if(!credited.has(slot.key))credited.set(slot.key,[]);credited.get(slot.key).push(txn);},
     onSkippedNoAccount(skipped) {
       const names = [...new Set(skipped.map((t) => t.name).filter(Boolean))];

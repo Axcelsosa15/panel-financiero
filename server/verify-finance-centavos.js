@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {compute} from "./finance.js";
+import {paycheckDefaults, planPaycheck} from "../src/paycheck.js";
 import {seedToModel} from "../src/clientStore.js";
 import {initialData} from "./initial.js";
 const today=new Date(2026,11,16),base=seedToModel(initialData(today)),month=base.months[0];
@@ -43,3 +44,74 @@ for(let i=1;i<=100;i++){
  assert.equal(debts.overdueTotal,atraso);
 }
 console.log("PASS 256 exact-cent payment/account/ledger fixtures; no phantom arrears or partial status");
+
+// Pagos ejecutados vs registrados y homónimos (regresión P0).
+{
+  const base = {
+   household:{id:1,name:"QA"}, settings:{monthChoice:"AUTO",extraPayment:0,strategy:"Avalancha",windowDays:30},
+   months:[{id:1,year:2026,month:12,kind:"plan",label:"Dic-2026",sortOrder:1}],
+   accounts:[{id:1,kind:"banco",openingBalance:1200,name:"Banco",sortOrder:1}], budgetLines:[],
+   debts:[{id:1,name:"Banco Z",currentBalance:1000,apr:.24,minPayment:100,dueDay:5,sortOrder:1}],
+   debtPayments:[], manualPayments:[], txns:[], categories:[], investments:[], investmentAccounts:[], investmentGoals:[], savings:[], propFirms:[], plans:[]
+  };
+  const movimiento=(id,date,section,amount)=>({id,monthId:1,week:1,date,section,name:"Banco Z",amount,accountId:1,sortOrder:id});
+  const leer=(model)=>compute(model,new Date(2026,11,10));
+  const real=[movimiento(1,"2026-12-03","deuda",50.01),movimiento(2,"2026-12-04","variable",49.99)];
+  const projected=[movimiento(3,"2026-12-09","ingreso",100),movimiento(4,"2026-12-20","deuda",100)];
+  const a=leer({...base,txns:[...real,...projected]});
+  assert.equal(a.debts.rows[0].totalPaid,200); // registrado incluye futuro, no ingreso
+  assert.equal(a.debts.rows[0].actualPaid,100);
+  assert.equal(a.debts.rows[0].paymentThisMonth,200);
+  assert.equal(a.debts.rows[0].actualPaymentThisMonth,100);
+  assert.equal(a.debts.rows[0].paidInCycle,100);
+  assert.equal(a.debts.rows[0].overdue,false);
+  const b=leer({...base,txns:projected});
+  assert.equal(b.debts.rows[0].totalPaid,100);
+  assert.equal(b.debts.rows[0].actualPaid,0);
+  assert.equal(b.debts.rows[0].overdue,true);
+  assert.equal(b.debts.rows[0].overdueAmount,100);
+  const c=leer({...base,debts:[...base.debts,{...base.debts[0],id:2,currentBalance:500,sortOrder:2}],txns:real});
+  assert.equal(c.debts.totalPaid,0,"no se asignan pagos sin ID de deuda");
+  assert.equal(c.debts.unallocatedPaid,100,"cada centavo no vinculado cuenta una vez");
+  for(const d of c.debts.rows){
+   assert.equal(d.paymentAllocationAmbiguous,true);
+   assert.equal(d.paidInCycle,0);
+   assert.equal(d.overdue,true);
+   assert.equal(d.overdueAmount,null,"atraso por acreedor desconocido");
+  }
+  assert.equal(c.debts.overdueUnknownCount,2);
+  assert.equal(c.debts.overdueTotal,0,"subtotal conocido, no monto final");
+  const manual=leer({...base,manualPayments:[
+   {id:1,debtName:"Banco Z",amount:10.01,date:"2026-12-09"},
+   {id:2,debtName:"Banco Z",amount:20.02,date:"2026-12-20"},
+   {id:3,debtName:"Banco Z",amount:30.03,date:null},
+   {id:4,debtName:"Banco Z",amount:40.04,date:"2026-11-31"},
+  ]});
+  assert.equal(manual.debts.rows[0].totalPaid,100.1);
+  assert.equal(manual.debts.rows[0].actualPaid,10.01);
+  assert.equal(manual.debts.rows[0].paidInCycle,0,"pagos sueltos no verifican una cuota del calendario");
+  const partial=leer({...base,txns:[movimiento(1,"2026-12-03","deuda",99.99)]});
+  assert.equal(partial.debts.rows[0].overdueAmount,.01);
+  assert.equal(c.debts.unallocatedRecordedPaid,100);
+  // Dos acreedores homónimos con día o monto distinto: regla exclusiva histórica.
+  const distinct=leer({...base,debts:[...base.debts,{...base.debts[0],id:2,dueDay:6,minPayment:100.01,sortOrder:2}],txns:[...real]});
+  assert.equal(distinct.debts.rows[0].actualPaid,50.01,"el pago expresamente deuda se aproxima al vencimiento");
+  assert.equal(distinct.debts.rows[1].actualPaid,0);
+  assert.equal(distinct.debts.unallocatedPaid,49.99,"gasto genérico no es asociación inequívoca");
+  const byAmount=leer({...base,debts:[...base.debts,{...base.debts[0],id:2,minPayment:100.01,sortOrder:2}],txns:[movimiento(1,"2026-12-03","deuda",100.01)]});
+  assert.equal(byAmount.debts.rows[0].actualPaid,0);
+  assert.equal(byAmount.debts.rows[1].actualPaid,100.01);
+  assert.equal(byAmount.debts.rows[1].overdue,false);
+  assert.equal(byAmount.debts.rows[0].overdueAmount,100);
+  assert.equal(byAmount.debts.unallocatedPaid,0);
+  // Futuro: no dice pagado, pero la proyección lo reserva en su fecha.
+  const scheduled=leer({...base,debts:[{...base.debts[0],dueDay:17}],txns:[movimiento(1,"2026-12-17","deuda",100)]});
+  assert.equal(scheduled.debts.rows[0].actualPaid,0);
+  assert.equal(scheduled.debts.rows[0].scheduledPaidInDueMonth,100);
+  assert.equal(scheduled.debts.rows[0].paymentStatus,"Pendiente");
+  const ambiguousForecast=compute({...base,debts:[{...base.debts[0],dueDay:17},{...base.debts[0],id:2,dueDay:17,sortOrder:2}],txns:[movimiento(1,"2026-12-10","deuda",100)]},new Date(2026,11,16));
+  const plan=planPaycheck(ambiguousForecast,{...paycheckDefaults(ambiguousForecast),net:"0",essentials:"0",weekly:"0",floor:"0"});
+  assert.equal(plan.due,200,"no inventa cuál de las dos obligaciones quedó cubierta");
+  assert.ok(plan.warnings.some(msg=>msg.includes("sin acreedor inequívoco")));
+  console.log("PASS pagos actualizados al corte, ingresos/futuros excluidos, homónimos ambiguos sin duplicados");
+}

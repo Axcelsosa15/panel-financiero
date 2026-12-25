@@ -117,3 +117,26 @@ assert.equal(moneyDiario(-4e-17), "$0", "modo diario");
 assert.equal(moneyDiario(-0.01), "−$0.01");
 assert.equal(moneyDiario(-21), "−$21");
 console.log(`PASS deudas en centavos: ${casos} casos exactos; un cero nunca sale como «-$0»`);
+
+// La UI no convierte un subtotal de atraso sin identificar en un $0 definitivo.
+{
+  const {actualMonth, actualTotal, actualPercent, recordedGap, overdueDisplay, ambiguousPaymentText, canAdjustManualOverdue} = await import("../src/debtPaymentDisplay.js");
+  const row = {name:"QA", paymentThisMonth:20.01, totalPaid:50.01, percentPaid:.5,
+    actualPaymentThisMonth:0.01, actualPaid:30.01, actualPercentPaid:.3};
+  assert.equal(actualMonth(row),.01);
+  assert.equal(actualTotal(row),30.01);
+  assert.equal(actualPercent(row),.3);
+  assert.equal(recordedGap(row,"month"),20);
+  assert.equal(recordedGap(row),20);
+  assert.equal(actualTotal({...row,actualPaid:null}),null,"null no cae a registrado");
+  assert.equal(actualMonth({paymentThisMonth:12.34}),12.34,"estado anterior");
+  assert.equal(overdueDisplay({overdueTotal:0,overdueUnknownCount:2}).value,"Por confirmar");
+  assert.equal(overdueDisplay({overdueTotal:1.01,overdueUnknownCount:1}).value,"$1.01 conocidos");
+  assert.match(ambiguousPaymentText({unallocatedPaid:50.01,unallocatedRecordedPaid:70.02}),/\$50\.01 efectivos y \$20\.01 registrados sin confirmar/);
+  const state = {today:"2026-12-25",debts:{rows:[row]}};
+  assert.equal(canAdjustManualOverdue(row,state,state.today),true);
+  assert.equal(canAdjustManualOverdue(row,state,"2026-12-26"),false,"no se ajusta atraso por un pago futuro");
+  assert.equal(canAdjustManualOverdue(row,{...state,debts:{rows:[row,{...row,id:2}]}},state.today),false,"no se reduce atraso del acreedor equivocado");
+  assert.equal(canAdjustManualOverdue(row,state,"2026-02-30"),false);
+  console.log("PASS interfaz: pagos efectivos, previstos, ambiguos y atraso no confirmado");
+}
