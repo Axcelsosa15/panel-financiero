@@ -30,9 +30,9 @@ const monthId = model.months[0].id;
 const ROUTES = [
   "/panorama", "/detalle", "/mes", `/mes/${monthId}`, `/mes/${monthId}/semana/1`, `/mes/${monthId}/dia/${date}`,
   "/presupuesto", "/presupuesto/2", "/proximos", "/mapa-financiero", "/mapa-bancario", "/anual", "/cheque", "/cuentas", "/deudas",
-  "/balance", "/equity", "/prop-firms", "/etapas", "/simulador", "/categorias", "/ajustes", "/ayuda",
+  "/balance", "/equity", "/prop-firms", "/etapas", "/simulador", "/categorias", "/ajustes", "/avisos", "/ayuda",
 ];
-const CLASSIC = /^\/(panorama|etapas|balance|detalle|mes|cuentas|equity|inversiones|prop-firms|deudas|cheque|presupuesto|categorias|proximos|mapa-financiero|mapa-bancario|simulador|anual|ajustes|ayuda)(\/|$)/;
+const CLASSIC = /^\/(panorama|etapas|balance|detalle|mes|cuentas|equity|inversiones|prop-firms|deudas|cheque|presupuesto|categorias|proximos|mapa-financiero|mapa-bancario|simulador|anual|ajustes|avisos|ayuda)(\/|$)/;
 const known = (path) => Boolean(simpleRoute(path)) || CLASSIC.test(path);
 /** Botones que sacan de la página o cierran la sesión: se revisan aparte. */
 const SKIP = /cerrar sesión|salir|descargar|exportar|importar|imprimir/i;
@@ -99,6 +99,7 @@ async function reset(page, route, errors) {
     await page.goto(destination);
     assert.equal(page.url(), destination, "the intended route must actually load");
     await page.locator("main").first().waitFor();
+    if (route === "/avisos") await page.getByRole("heading", { name: "Centro de avisos", exact: true }).waitFor();
     await page.waitForTimeout(150);
   } catch (error) {
     const body = await page.evaluate(() => document.body?.innerText.slice(0, 600) || "").catch(() => "");

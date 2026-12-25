@@ -35,12 +35,12 @@ const monthId = model.months[0].id;
 const ROUTES = [
   "/panorama", "/detalle", "/mes", `/mes/${monthId}`, `/mes/${monthId}/semana/1`, `/mes/${monthId}/dia/${date}`,
   "/presupuesto", "/presupuesto/2", "/proximos", "/mapa-financiero", "/mapa-bancario", "/anual", "/cheque", "/cuentas", "/deudas",
-  "/balance", "/equity", "/prop-firms", "/etapas", "/simulador", "/categorias", "/ajustes", "/ayuda",
+  "/balance", "/equity", "/prop-firms", "/etapas", "/simulador", "/categorias", "/ajustes", "/avisos", "/ayuda",
   "/hoy", "/hoy/anotar", "/hoy/cierre", "/rutina", "/plan", "/plan/pendientes", "/plan/presupuesto",
   "/plan/presupuesto/completo", "/plan/mes", "/plan/movimientos", "/plan/pasivos", "/plan/cheque",
   "/metas", "/metas/apartar", "/metas/ideas", "/metas/anual", "/metas/proximos", "/patrimonio",
   "/patrimonio/balance", "/patrimonio/capital", "/patrimonio/fondeo", "/herramientas", "/herramientas/simulador",
-  "/herramientas/etapas", "/herramientas/categorias", "/herramientas/ajustes", "/herramientas/guia", "/mas",
+  "/herramientas/etapas", "/herramientas/categorias", "/herramientas/ajustes", "/herramientas/avisos", "/herramientas/guia", "/mas",
   "/hoy/patrones", "/hoy/retos", "/plan/pagos-fijos", "/plan/simulador", "/metas/resumen",
 ];
 
