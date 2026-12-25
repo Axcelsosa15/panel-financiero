@@ -27,6 +27,13 @@
  * | Objetos, mes del modo simple | ~15 500 | igual | 32 000 |
  * | Estilo + layout al abrir el mes | ~70–140 ms | ~620 ms | 2 500 ms |
  * | Estilo + layout que suma el recorrido | ~25 ms | ~50 ms | 800 ms |
+ * | Recálculos forzados: abrir Gasto rápido y teclear 4 cifras | 9 (eran 17) | igual | 13 |
+ *
+ * Recálculos forzados: estilo o layout que el código pide a mitad de un
+ * cuadro (leer offsetWidth después de escribir un estilo, por ejemplo). Cada
+ * uno bloquea el hilo y, en el iPhone, se come cuadros de la hoja que sube.
+ * BotonAccion leía su ancho en cada render; ahora lo mide un ResizeObserver
+ * (dic 2026: 17 → 9). Tampoco depende de la CPU.
  *
  * Los objetos no dependen de la CPU: son el detector fino. El tiempo sí,
  * y por eso su margen es ancho. Si esto falla, el arreglo es el
@@ -65,6 +72,7 @@ const LIMITS = {
   simpleObjects: 32000,
   paintMs: 2500,
   scrollPaintMs: 800,
+  quickAddForced: 13,
 };
 
 const light = seedToModel(initialData());
@@ -179,6 +187,37 @@ async function checkMonth(hash, rowSelector, viewport, objectLimit, { save = fal
   return report;
 }
 
+/** Abre Gasto rápido con el + y teclea 4 cifras en su teclado: cuenta los recálculos forzados. */
+async function quickAddForced() {
+  let forced = -1;
+  await withPage(light, { width: 390, height: 844 }, async (page) => {
+    await page.goto(`${base}#/hoy`);
+    await page.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor({ timeout: LIMITS.openMs + 1500 });
+    await page.waitForTimeout(600);
+    await browser.startTracing(page, {
+      categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "disabled-by-default-devtools.timeline.stack"],
+    });
+    try {
+      await page.locator(".simple .s-bottom-add").click();
+      const keypad = page.locator(".s-keypad");
+      await keypad.waitFor();
+      await page.waitForTimeout(300);
+      for (const digit of ["1", "2", "5", "0"]) {
+        await keypad.getByRole("button", { name: digit, exact: true }).click();
+        await page.waitForTimeout(120);
+      }
+      await page.waitForTimeout(300);
+    } finally {
+      const events = JSON.parse((await browser.stopTracing()).toString()).traceEvents;
+      // Con pila de JS = lo pidió el código, no el cuadro normal del navegador.
+      // Solo los del documento de la app: los clics de Playwright también miden.
+      forced = events.filter((event) => (event.name === "Layout" || event.name === "UpdateLayoutTree")
+        && event.args?.beginData?.stackTrace?.some((frame) => frame.url.includes("/panel-financiero/assets/"))).length;
+    }
+  });
+  return forced;
+}
+
 try {
   await assertPreview(base);
 
@@ -195,6 +234,12 @@ try {
   await checkMonth("#/mes", ".txn", { width: 1440, height: 900 }, LIMITS.classicObjects, { save: true });
   await checkMonth("#/mes", ".txn", { width: 390, height: 844 }, LIMITS.classicObjectsMobile);
   await checkMonth("#/plan/mes", ".s-mrow", { width: 1440, height: 900 }, LIMITS.simpleObjects);
+
+  const forced = await quickAddForced();
+  assert.ok(forced >= 0 && forced <= LIMITS.quickAddForced,
+    `Gasto rápido: ${forced} recálculos forzados al abrir y teclear (techo ${LIMITS.quickAddForced}). `
+    + "Busca lecturas de tamaño (offsetWidth, getBoundingClientRect) justo después de escribir estilos.");
+  console.log(`ok  Gasto rápido: ${forced} recálculos forzados al abrir y teclear 4 cifras`);
 
   console.log("PASS perf: apertura, guardado de 360 movimientos y layout dentro del techo");
 } finally {
