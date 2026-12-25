@@ -185,6 +185,10 @@ try {
     await t.card.locator("summary").click();
     const malas = await importesRotos(t.card);
     assert.deepEqual(malas, [], `${nombre} ${width} al 200 %, saldo ${saldo}`);
+    // Con dígitos anchos (sin Inter, como en CI) también caben.
+    await t.p.evaluate(() => { const hoja = new CSSStyleSheet(); hoja.replaceSync('.disp, .disp * { font-family: "DejaVu Sans", Verdana, sans-serif !important; }'); document.adoptedStyleSheets = [hoja]; });
+    assert.deepEqual(await importesRotos(t.card), [], `${nombre} ${width} al 200 %, saldo ${saldo}, letra ancha`);
+    await t.p.evaluate(() => { document.adoptedStyleSheets = []; });
     const [a, b] = await Promise.all(["semana", "mes"].map((id) => t.card.locator(`[data-disp="${id}"]`).boundingBox()));
     if (width < 500) assert.ok(b.y > a.y + a.height, `${nombre} ${width}: apiladas`);
     if (process.env.CAPTURAS && saldo === 1400) await t.card.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-${width}-letra200.png` });
