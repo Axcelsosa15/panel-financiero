@@ -1025,6 +1025,11 @@ app.patch("/api/txns/:id", (req, res) => {
   if ("date" in body) assertDateInMonth(date, month, fail);
   const week = weekFromDateOrBody(txn.week, date);
   if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+  const amount = "amount" in body ? optionalAmount(body.amount) : txn.amount;
+  // Mes can leave an unfinished amount null; a recorded amount must not disappear.
+  if ("amount" in body && (amount === 0 || (amount == null && txn.amount != null))) {
+    fail("El monto tiene que ser mayor que cero");
+  }
   tx(db, () => {
   const accountId = "accountId" in body || body.newAccount != null ? txnAccount(body) : txn.account_id;
   const mood = "mood" in body ? optionalMood(body.mood, fail) : leerMood(txn.mood);
@@ -1032,7 +1037,7 @@ app.patch("/api/txns/:id", (req, res) => {
     week,
     "name" in body ? optionalText(body.name) : txn.name,
     date,
-    "amount" in body ? optionalAmount(body.amount) : txn.amount,
+    amount,
     "notes" in body ? optionalText(body.notes) : txn.notes,
     "paid" in body ? (body.paid ? 1 : null) : txn.paid,
     "method" in body ? optionalText(body.method) : txn.method,
