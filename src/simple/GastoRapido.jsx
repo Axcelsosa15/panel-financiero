@@ -422,6 +422,25 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         )}
       </div>
 
+      {askMood ? (
+        <div className="s-field s-mood">
+          <span id="s-quick-mood">¿Cómo te sentías? <span className="s-muted">· Opcional</span></span>
+          <div className="s-chips" role="group" aria-labelledby="s-quick-mood">
+            {TXN_MOODS.map((id) => (
+              <button
+                type="button"
+                key={id}
+                className={mood === id ? "s-chip is-on" : "s-chip"}
+                aria-pressed={mood === id}
+                onClick={() => setMood(mood === id ? null : id)}
+              >
+                {TXN_MOOD_LABEL[id]}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div className="s-capture-modes" role="group" aria-label="Estado del movimiento">
         <button type="button" className={planned ? "s-chip" : "s-chip is-on"} aria-pressed={!planned} onClick={() => { clearProblem("date"); clearProblem("notes"); setPlanned(false); setDate(state.today); setTime(localTime()); setFechaTocada(false); }}>Realizado</button>
         <button type="button" className={planned ? "s-chip is-on" : "s-chip"} aria-pressed={planned} onClick={() => { clearProblem("date"); setPlanned(true); setTime(""); setShowDetails(true); }}>Previsto</button>
@@ -454,25 +473,6 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
           </label>
           {problemAt("notes")}
           {!planned ? <label className="s-field"><span>Método de pago</span><input value={method} onChange={(event) => setMethod(event.target.value)} placeholder="ACH, débito, tarjeta…" /></label> : null}
-      {askMood ? (
-        <div className="s-field s-mood">
-          <span id="s-quick-mood">¿Cómo te sentías? <span className="s-muted">· Opcional</span></span>
-          <div className="s-chips" role="group" aria-labelledby="s-quick-mood">
-            {TXN_MOODS.map((id) => (
-              <button
-                type="button"
-                key={id}
-                className={mood === id ? "s-chip is-on" : "s-chip"}
-                aria-pressed={mood === id}
-                onClick={() => setMood(mood === id ? null : id)}
-              >
-                {TXN_MOOD_LABEL[id]}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
         </div>
       ) : null}
 
