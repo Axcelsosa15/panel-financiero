@@ -90,7 +90,7 @@ Tu carril: lo que el panel hace por dentro. En este orden, un PR por punto:
 9. (10) Categorías ligadas por id (migración).
 
 No toques: src/simple/, src/herramientas/, src/master/, ningún .css. Ese es el carril de Claude.
-Reglas: un tema por PR; no unas a main hasta que verify esté en success sobre la cabeza del PR; nunca desactives ni saltes una prueba. Un PR con migración cambia el Supabase real al unirse: no pongas la etiqueta migracion-aprobada; esa la pone Axcel. Rebasa sobre main justo antes de unir.
+Reglas: un PR en borrador por punto; nunca unas a main, eso lo hace Claude. Antes de entregar, rebasa sobre main y reporta en el PR: rebasado (sí/no), verify, backend, migration-guard, pruebas corridas, Antes y Ahora, y riesgos. Nunca desactives ni saltes una prueba. Un PR con migración cambia el Supabase real al unirse: no pongas la etiqueta migracion-aprobada; esa la pone Axcel.
 ```
 
 Carril de Claude, en orden: 11 (PR 301), 1, 20, 15, 5, 27, 28, 21, 22, 25, 26, y las que ya están en curso (6, 7, 17, 18). La 13 y la 30 esperan a que termine el carril de Codex, porque tocan `settings` y la forma de los datos.

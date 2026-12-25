@@ -379,7 +379,7 @@ Ordenadas por cuánto mejoran tu día a día frente al trabajo. Esfuerzo: S = un
 
 ## Cómo repartirlo con Codex
 
-La regla para no chocar es por archivo: **Codex no toca .jsx ni .css; Claude no toca `server/`, `src/clientStore.js`, `src/sync/cloud.js` ni los .js de reglas y cálculos.** En las que dicen «Codex → Claude», Codex une su parte primero y Claude conecta la pantalla después.
+La regla para no chocar es por archivo: **Codex no toca .jsx ni .css; Claude no toca `server/`, `src/clientStore.js`, `src/sync/cloud.js` ni los .js de reglas y cálculos.** En las que dicen «Codex → Claude», la parte de Codex entra primero y Claude conecta la pantalla después.
 
 - **Solo Codex:** 11, 21.
 - **Codex primero, luego Claude:** 4, 6, 8, 14, 17, 22, 23, 25, 26, 28.
@@ -394,7 +394,7 @@ Tu carril: reglas y cálculos. Haz, en este orden y un PR por punto, solo tu par
 11, 4, 6, 8, 14, 17, 21, 22, 23, 25, 26, 28.
 
 No toques ningún .jsx ni .css: la pantalla la conecta Claude después.
-Reglas: un tema por PR; no unas a main hasta que verify esté en success sobre la cabeza del PR; nunca desactives ni saltes una prueba. El punto 21 espera a que Axcel elija la lista de emociones. Rebasa sobre main justo antes de unir.
+Reglas: un PR en borrador por punto; nunca unas a main, eso lo hace Claude. Antes de entregar, rebasa sobre main y reporta en el PR: rebasado (sí/no), verify, backend, migration-guard, pruebas corridas, Antes y Ahora, y riesgos. Nunca desactives ni saltes una prueba. El punto 21 espera a que Axcel elija la lista de emociones.
 ```
 
 ## Revisadas y fuera de la lista
