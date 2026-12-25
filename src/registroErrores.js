@@ -111,3 +111,60 @@ export function vigilarErrores() {
   window.addEventListener("error", (event) => { if (event.error) anotarError(event.error, "codigo"); });
   window.addEventListener("unhandledrejection", (event) => anotarError(event.reason, "promesa"));
 }
+
+/** Lo anotado en este aparato que todavía no sube a la nube. */
+export function fallosPendientes() {
+  return leer().cola.map((fallo) => ({ ...fallo }));
+}
+
+const COLUMNAS = "ocurrio_at, origen, mensaje, ruta, version, aparato, veces";
+
+/**
+ * Los fallos más recientes que ya subieron (la nube guarda 200 por persona y
+ * 90 días). RLS deja ver solo los propios. Lanza si no se pudo leer: la
+ * tarjeta lo dice en vez de enseñar «sin fallos».
+ */
+export async function leerFallosNube(supabase, limite = 50) {
+  const { data, error } = await supabase
+    .from("panel_errors")
+    .select(COLUMNAS)
+    .order("id", { ascending: false })
+    .limit(limite);
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
+
+/**
+ * Junta lo del aparato y lo de la nube en una lista corta: el mismo fallo
+ * (origen, mensaje y pantalla) es una fila que suma sus veces y recuerda la
+ * última vez y en qué aparatos pasó. Lo más reciente va primero.
+ */
+export function juntarFallos(locales = [], nube = [], limite = 20) {
+  const grupos = new Map();
+  const sumar = (fallo, pendiente) => {
+    if (!fallo || typeof fallo.mensaje !== "string") return;
+    const firma = firmaDe(fallo);
+    const veces = Number.isFinite(Number(fallo.veces)) && Number(fallo.veces) > 0 ? Number(fallo.veces) : 1;
+    const cuando = String(fallo.ocurrio_at || "");
+    const grupo = grupos.get(firma) || {
+      firma,
+      origen: fallo.origen,
+      mensaje: fallo.mensaje,
+      ruta: fallo.ruta || null,
+      ultima: cuando,
+      veces: 0,
+      aparatos: [],
+      versiones: [],
+      pendiente: false,
+    };
+    grupo.veces += veces;
+    if (cuando > grupo.ultima) grupo.ultima = cuando;
+    if (fallo.aparato && !grupo.aparatos.includes(fallo.aparato)) grupo.aparatos.push(fallo.aparato);
+    if (fallo.version && !grupo.versiones.includes(fallo.version)) grupo.versiones.push(fallo.version);
+    if (pendiente) grupo.pendiente = true;
+    grupos.set(firma, grupo);
+  };
+  for (const fallo of nube) sumar(fallo, false);
+  for (const fallo of locales) sumar(fallo, true);
+  return [...grupos.values()].sort((a, b) => (a.ultima < b.ultima ? 1 : a.ultima > b.ultima ? -1 : 0)).slice(0, limite);
+}

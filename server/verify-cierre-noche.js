@@ -9,7 +9,7 @@
  */
 import assert from "node:assert/strict";
 import { clearDrafts, hasDrafts, onDraftsChange, setDraft } from "../src/draftGuard.js";
-import { CORTE_HORA, cierreDefault, cierreOpciones, diaAnterior } from "../src/simple/cierreDia.js";
+import { CORTE_HORA, cierreDefault, cierreOpciones, diaAnterior, tarjetaCierre } from "../src/simple/cierreDia.js";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -65,6 +65,28 @@ await check("las opciones van de hoy hacia atrás y dicen cuáles están cerrada
   assert.match(options[1].label, /^Ayer, viernes 18 de diciembre$/);
   assert.equal(options[1].closed, true);
   assert.match(options[2].label, /^Jueves 17 de diciembre$/);
+});
+
+await check("la tarjeta de Hoy mira la noche que vas a cerrar", () => {
+  const week = [
+    { date: "2026-12-18", closed: true, mood: "planeado", note: null },
+    { date: "2026-12-19", closed: false, mood: null, note: null },
+  ];
+  const journal = { today: null, week };
+  // 2:00 AM, la noche ya cerrada: la tarjeta no invita a cerrar.
+  const madrugada = tarjetaCierre(journal, "2026-12-19", new Date(2026, 11, 19, 2, 0));
+  assert.deepEqual(madrugada, { date: "2026-12-18", noche: true, closed: true, mood: "planeado" });
+  // 2:00 AM sin cierre de anoche: invita a cerrar ayer.
+  const sinCerrar = tarjetaCierre({ today: null, week: [{ date: "2026-12-18", closed: false }] }, "2026-12-19", new Date(2026, 11, 19, 2, 0));
+  assert.equal(sinCerrar.noche, true);
+  assert.equal(sinCerrar.closed, false);
+  // Desde las 5:00 AM se comporta como antes: mira el cierre de hoy.
+  const manana = tarjetaCierre(journal, "2026-12-19", new Date(2026, 11, 19, 5, 0));
+  assert.deepEqual(manana, { date: "2026-12-19", noche: false, closed: false, mood: null });
+  const hoyCerrado = tarjetaCierre({ today: { mood: "ambos" }, week }, "2026-12-19", new Date(2026, 11, 19, 21, 0));
+  assert.deepEqual(hoyCerrado, { date: "2026-12-19", noche: false, closed: true, mood: "ambos" });
+  // Sin diario no falla.
+  assert.equal(tarjetaCierre(null, "2026-12-19", new Date(2026, 11, 19, 2, 0)).closed, false);
 });
 
 await check("cerrar un día pasado y quitarlo (con deshacer)", async () => {
