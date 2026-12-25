@@ -178,3 +178,31 @@
   .simulador-tower .sim-esc-tabla.son-tres .es-plan { position: static; }
   .simulador-tower .sim-esc-col + .sim-esc-col { border-inline-start: 0; border-block-start: 1px solid var(--border, #cfd8d3); }
 }
+
+/* Sensibilidad semanal: tarjetas de lectura, mismas superficies y números del simulador. */
+.simulador-tower .sim-vol { display: grid; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--border, #cfd8d3); border-radius: 12px; overflow-wrap: anywhere; container: sim-vol / inline-size; }
+.simulador-tower .sim-vol :is(h4, p, dl, ul) { margin: 0; }
+.simulador-tower .sim-vol h4 { font-size: .95rem; }
+.simulador-tower .sim-vol-head { display: flex; flex-wrap: wrap; align-items: start; gap: 8px; }
+.simulador-tower .sim-vol-head > div { flex: 1 1 12rem; min-width: 0; }
+.simulador-tower .sim-vol-status { font-size: .82rem; font-weight: 650; border: 1px solid var(--border, #cfd8d3); border-radius: 8px; padding: 4px 8px; max-width: 100%; }
+.simulador-tower .sim-vol-status[data-quality="ready"] { color: var(--positive, #047857); }
+.simulador-tower .sim-vol-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: 8px; }
+.simulador-tower .sim-vol-metrics > div { min-width: 0; padding: 8px; border: 1px solid var(--border, #cfd8d3); border-radius: 8px; }
+.simulador-tower .sim-vol dt { color: var(--text-secondary, #5b6b63); font-size: .8rem; }
+.simulador-tower .sim-vol dd { margin: 2px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.simulador-tower .sim-vol dd small { display: block; font-size: .8rem; font-weight: 500; color: var(--text-secondary, #5b6b63); }
+.simulador-tower .sim-vol-weeks { border-block: 1px solid var(--border, #cfd8d3); }
+.simulador-tower .sim-vol-weeks summary { min-height: 44px; padding: 10px 2px; font-weight: 650; display: list-item; cursor: pointer; }
+.simulador-tower .sim-vol-weeks summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.simulador-tower .sim-vol-weeks > ul { list-style: none; padding: 0; }
+.simulador-tower .sim-vol-weeks li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; padding: 6px 0; border-block-start: 1px solid var(--border, #cfd8d3); }
+.simulador-tower .sim-vol-weeks li > * { min-width: 0; }
+.simulador-tower .sim-vol-weeks li time { white-space: nowrap; }
+.simulador-tower .sim-vol-weeks li[data-week-status="observed"] strong { font-variant-numeric: tabular-nums; }
+.simulador-tower .sim-vol-weeks > p { padding: 8px 0; }
+.simulador-tower .sim-vol-scenarios { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.75rem), 1fr)); gap: 8px; }
+.simulador-tower .sim-vol-scenario { padding: 10px; border: 1px solid var(--border, #cfd8d3); border-radius: 8px; min-width: 0; }
+.simulador-tower .sim-vol-scenario[data-sigma="0"] { border-color: var(--primary, #1f5b3f); }
+.simulador-tower .sim-vol-scenario dl { display: grid; gap: 8px; margin-block-start: 8px; }
+.simulador-tower .sim-vol-scenario dl > div { min-width: 0; }

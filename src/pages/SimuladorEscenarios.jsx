@@ -8,12 +8,13 @@
  * cambia únicamente con «Aplicar cambios al plan».
  */
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
-import { cuenta, fechaCorta, money, moneyWhole } from "../format";
+import { cuenta, fecha, fechaCorta, money, moneyWhole } from "../format";
 import { paycheckDefaults } from "../paycheck.js";
 import { savedScenario } from "../paycheckScenario.js";
 import { themeColors } from "../themeColors";
 import { Legend, LineChart } from "../ui";
 import CifraTraza from "../CifraTraza.jsx";
+import { weeklySpendDeviation, volatilityScenarios } from "../simulatorVolatility.js";
 import {
   MAX_CAMBIOS, MAX_ESCENARIOS, MAX_SEMANAS, cambioNuevo, evaluar, extraDelPlan, guardarEscenarios, leerEscenarios, limitesFecha, montoDe, problemaDe, salidasPosibles, trazaFalta,
 } from "../simuladorEscenarios.js";
@@ -79,6 +80,7 @@ export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
     <div className="sim-esc">
       <h2>Escenarios lado a lado</h2>
       <p className="hint">Prueba una idea y mira si algún día de los próximos 12 meses tu cuenta bajaría de lo que proteges en Cheque. Probar no cambia tu plan real; se guarda solo en este aparato.</p>
+      <VolatilidadSemanal state={state} cheque={cheque} />
       {sinGuardar ? <p className="hint warn-text" role="status">No se pudo guardar en este aparato. Sigue aquí mientras la pantalla esté abierta.</p> : null}
 
       <div className="sim-esc-cual" role="group" aria-label="Escenario que editas">
@@ -127,6 +129,75 @@ export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
       {conLinea.length ? <Grafico columnas={conLinea} /> : null}
       <p className="hint">Supone que tu cheque, tus gastos por semana y tus pagos siguen iguales. Cuanto más lejos, menos seguro.</p>
     </div>
+  );
+}
+
+const NOMBRES_SIGMA = { "-1": "Menor gasto (−1σ)", 0: "Plan actual", 1: "Más gasto (+1σ)", 2: "Gasto exigente (+2σ)" };
+const montoCentavos = (cents) => cents == null ? "—" : money(cents / 100, { digits: 2 });
+const montoSaldo = (value) => money(value, { digits: 2 });
+
+/** Sensibilidad del plan, no una predicción. El motor sólo lee el estado. */
+function VolatilidadSemanal({ state, cheque }) {
+  const sample = useMemo(() => weeklySpendDeviation(state), [state]);
+  const result = useMemo(() => intentar(() => volatilityScenarios(state, cheque, sample)), [state, cheque, sample]);
+  const title = useId();
+  const missing = sample.status !== "ready";
+  const quality = sample.invalidRows + sample.duplicateRows + sample.invalidWeeks;
+  return (
+    <section className="sim-vol" aria-labelledby={title}>
+      <header className="sim-vol-head">
+        <div>
+          <h3 id={title}>Variación del gasto semanal</h3>
+          <p className="hint">Gastos variables registrados · últimas 12 semanas cerradas (lunes a domingo).</p>
+        </div>
+        <span className="sim-vol-status" data-quality={missing ? "insufficient" : sample.provisional ? "provisional" : "ready"}>
+          {missing ? "Muestra insuficiente" : sample.provisional ? "Datos provisionales" : "Muestra disponible"}
+        </span>
+      </header>
+      <dl className="sim-vol-metrics">
+        <div><dt>Media semanal</dt><dd data-vol="mean">{montoCentavos(sample.meanCents)}</dd></div>
+        <div><dt>Desviación estándar (σ)</dt><dd data-vol="sigma">{montoCentavos(sample.sigmaCents)}</dd></div>
+        <div><dt>Semanas observadas</dt><dd data-vol="sample">{sample.n}/12</dd></div>
+      </dl>
+      {missing ? <p className="hint">Se necesitan al menos 4 semanas válidas para estimar la dispersión. No se reemplazan semanas desconocidas por cero.</p> : null}
+      {sample.sigmaCents === 0 ? <p className="hint">En la muestra, todos los gastos semanales observados son iguales; eso no garantiza que sigan así.</p> : null}
+      {sample.provisional ? (
+        <p className="hint">Muestra parcial: {cuenta(sample.unobservedWeeks, "semana sin evidencia", "semanas sin evidencia")}, {cuenta(sample.invalidWeeks, "semana con datos inválidos", "semanas con datos inválidos")}.
+          {quality > 0 ? ` Revisa también ${cuenta(sample.invalidRows, "movimiento inválido", "movimientos inválidos")} y ${cuenta(sample.duplicateRows, "registro duplicado", "registros duplicados")}.` : ""}
+          {(state.reconciliationConflictKeys || []).length ? " Hay conflictos de conciliación sin resolver." : ""}</p>
+      ) : null}
+      <details className="sim-vol-weeks">
+        <summary>Ver detalle por semana</summary>
+        <ul>
+          {sample.weeks.map((week) => (
+            <li key={week.start} data-week-status={week.status}>
+              <span><time dateTime={week.start}>{fecha(week.start)}</time> – <time dateTime={week.end}>{fecha(week.end)}</time></span>
+              <strong>{week.status === "observed" ? montoCentavos(week.cents) : week.status === "invalid" ? "Datos inválidos" : "Sin evidencia"}</strong>
+            </li>
+          ))}
+        </ul>
+        {!sample.weeks.length ? <p className="hint">Fecha de referencia no disponible.</p> : null}
+        <p className="hint">Excluye transferencias, gastos futuros e importes inválidos. Una semana de $0.00 implica evidencia registrada, no una semana vacía.</p>
+      </details>
+      <h4>Prueba de sensibilidad · próximos 12 meses</h4>
+      <p className="hint">Se modifica solo el gasto semanal de Cheque; el resto del plan queda igual. Son escenarios hipotéticos, no probabilidades ni intervalos de confianza. No se cambia tu plan.</p>
+      {result.status === "ready" ? (
+        <div className="sim-vol-scenarios">
+          {result.scenarios.map((scenario) => (
+            <article className="sim-vol-scenario" data-sigma={scenario.sigmaMultiple} key={scenario.sigmaMultiple} aria-label={NOMBRES_SIGMA[scenario.sigmaMultiple]}>
+              <h4>{NOMBRES_SIGMA[scenario.sigmaMultiple]}</h4>
+              <dl>
+                <div><dt>Gasto semanal</dt><dd data-vol-value="weekly">{montoCentavos(scenario.weeklyCents)}</dd></div>
+                <div><dt>Saldo más bajo</dt><dd data-vol-value="low">{montoSaldo(scenario.low)} <small>{fecha(scenario.lowDate)}</small></dd></div>
+                <div><dt>Bajo saldo protegido</dt><dd data-vol-value="shortfall" className={scenario.shortfallDate ? "warn-text" : ""}>{scenario.shortfallDate ? montoSaldo(scenario.shortfall) : "Sin faltante"}{scenario.shortfallDate ? <small>Desde {fecha(scenario.shortfallDate)}</small> : null}</dd></div>
+              </dl>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <p className="hint" role="status">{result.status === "missing-plan" ? "Completa los datos de Cheque para calcular los escenarios." : result.status === "out-of-range" ? "El gasto semanal supera el límite de cálculo." : result.fallo ? "No fue posible calcular los escenarios." : "Escenarios pendientes hasta tener suficientes semanas."}</p>
+      )}
+    </section>
   );
 }
 
