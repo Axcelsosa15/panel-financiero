@@ -3,6 +3,9 @@
  *  Ronda 1: el detalle abierto va a lo ancho y alineado a la izquierda (antes
  *  heredaba la alineación de las cifras de la fila); el filtro de estado se
  *  lee entero en un iPhone; buscar no depende de tildes.
+ *  Ronda 2: lo atrasado va primero. «Qué pagar primero» pide ponerse al día
+ *  antes de la estrategia y lleva a las atrasadas; la fila dice cuánto debe y
+ *  su fecha va en rojo.
  */
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -86,12 +89,26 @@ try {
     assert.deepEqual(await lista.locator(".s-list-main strong").allInnerTexts(), ["Crédito tienda"]);
     await page.getByLabel("Buscar acreedor").fill("");
 
+    // Ronda 2 · lo atrasado primero.
+    const tarjeta = page.getByRole("button", { name: "Detalle de Tarjeta cara" });
+    assert.match(await tarjeta.locator(".s-pill").innerText(), /^Atrasado \$40$/, `${tag}: la fila dice cuánto está atrasado`);
+    const chip = await tarjeta.locator(".s-date-chip").evaluate((n) => getComputedStyle(n).color);
+    const pill = await tarjeta.locator(".s-pill").evaluate((n) => getComputedStyle(n).color);
+    assert.equal(chip, pill, `${tag}: la fecha atrasada va en el mismo rojo que su píldora`);
+    const aldia = page.locator(".s-pas-aldia");
+    assert.match(await aldia.innerText(), /Primero ponte al día: \$40 atrasado en 1 deuda\. La más vieja es Tarjeta cara/, `${tag}: pide ponerse al día antes de la estrategia`);
+    assert.match(await page.locator("#s-pas-orden").locator("xpath=ancestor::section").locator("p.s-muted").first().innerText(), /^Después, paga el mínimo/);
+    await aldia.getByRole("button", { name: "Ver atrasadas" }).click();
+    assert.equal(await page.getByLabel("Filtrar acreedores").inputValue(), "overdue");
+    assert.deepEqual(await lista.locator(".s-list-main strong").allInnerTexts(), ["Tarjeta cara"]);
+    await page.getByLabel("Filtrar acreedores").selectOption("all");
+
     await noOverflow(page, tag);
     await page.screenshot({ path: `qa-screenshots/60-pasivos-${tag}.png`, fullPage: true });
     assert.deepEqual(errors, [], `${tag}: sin errores de página`);
     await context.close();
   }
-  console.log("PASS Pasivos en el navegador: detalle a lo ancho, filtro legible, búsqueda sin tildes");
+  console.log("PASS Pasivos en el navegador: detalle a lo ancho, filtro legible, búsqueda sin tildes; lo atrasado primero");
 } finally {
   await browser.close();
 }

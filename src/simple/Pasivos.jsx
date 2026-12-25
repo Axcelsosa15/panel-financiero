@@ -50,7 +50,7 @@ const enCobranza = (debt) => debt.inCollection === "Sí" || debt.inCollection ==
 
 /** Estado de la fila: texto y tono de la píldora. */
 function estado(debt) {
-  if (debt.overdue) return { text: "Atrasado", tone: "is-bad" };
+  if (debt.overdue) return { text: Number(debt.overdueAmount) > 0 ? `Atrasado ${money(debt.overdueAmount)}` : "Atrasado", tone: "is-bad" };
   if (enCobranza(debt)) return { text: "En cobranza", tone: "is-bad" };
   if (debt.incomplete) return { text: "Incompleto", tone: "is-warn" };
   const s = debt.paymentStatus || "";
@@ -304,6 +304,13 @@ export default function Pasivos({ state, save }) {
   };
 
   const primero = orden[0];
+  // Atrasadas, la más vieja primero: van antes que cualquier estrategia.
+  const atrasadas = rows.filter((debt) => debt.overdue).sort((a, b) => String(a.cycleDue || "").localeCompare(String(b.cycleDue || "")));
+  const verAtrasadas = () => {
+    setQuery("");
+    setFiltro("overdue");
+    window.requestAnimationFrame(() => document.getElementById("s-pas-acreedores")?.scrollIntoView({ block: "start" }));
+  };
   const mostrados = verOrden ? orden : orden.slice(0, 3);
   const mayorApr = orderDebts([...rows], "Avalancha")[0];
   const menorSaldo = orderDebts([...rows], "Bola de nieve")[0];
@@ -321,8 +328,14 @@ export default function Pasivos({ state, save }) {
             <h2 id="s-pas-orden">Qué pagar primero</h2>
             <span className="s-pill">{estrategia}</span>
           </header>
+          {atrasadas.length ? (
+            <p className="s-problem s-pas-aldia" role="status">
+              Primero ponte al día: {money(debts.overdueTotal)} atrasado en {cuenta(atrasadas.length, "deuda", "deudas")}. La más vieja es {atrasadas[0].name}, desde el {shortDate(atrasadas[0].cycleDue)}.{" "}
+              <button type="button" className="s-link-btn" onClick={verAtrasadas}>Ver atrasadas</button>
+            </p>
+          ) : null}
           <p className="s-muted">
-            Paga el mínimo de todas y lo que sobre a <strong>{primero.name}</strong>.{" "}
+            {atrasadas.length ? "Después, paga" : "Paga"} el mínimo de todas y lo que sobre a <strong>{primero.name}</strong>.{" "}
             {estrategia === "Bola de nieve" ? "Va primero el saldo más chico: cierras deudas antes." : "Va primero el APR más alto: es la que más interés te cobra."}
           </p>
           <ol className="s-list s-pas-orden">
@@ -434,7 +447,7 @@ export default function Pasivos({ state, save }) {
                 <li key={debt.id} id={`deuda-${debt.id}`} className={open ? "is-open" : ""}>
                   <button type="button" className="credit-toggle s-pas-fila" aria-expanded={open} aria-label={`Detalle de ${debt.name}`}
                     onClick={() => setOpened(open ? null : debt.id)}>
-                    <span className="s-date-chip">{fechaFila ? shortDate(fechaFila) : "Sin día"}</span>
+                    <span className={debt.overdue ? "s-date-chip s-pas-chip-tarde" : "s-date-chip"}>{fechaFila ? shortDate(fechaFila) : "Sin día"}</span>
                     <span className="s-list-main">
                       <strong>{debt.name}</strong>
                       <small>{apr} · {minimo}</small>
