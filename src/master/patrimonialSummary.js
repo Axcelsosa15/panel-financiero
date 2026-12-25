@@ -1,4 +1,5 @@
 // Presentation only: preserve the existing balance formula and expose its completeness.
+import { calidadSaldos } from "../trazaCuentas.js";
 const known=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
 export function patrimonialSummary(state = {}){
  const balance=state.balance||{},accounts=state.accounts?.rows||[],debts=state.debts?.rows||[];
@@ -7,6 +8,9 @@ export function patrimonialSummary(state = {}){
  const cards=accounts.filter(a=>a.kind==="tarjeta");
  const missing=state.debts?.incomplete||0,unassigned=state.accounts?.withoutAccount||0;
  const missingOpening=cashRows.filter(a=>!known(a.openingBalance)).length;
+ const saldoCalidad=calidadSaldos(state);
+ const precisionInvalid=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("precisión"))).length;
+ const saldoProvisional=cashRows.some(a=>saldoCalidad.get(a.id)?.length);
  const missingInvestments=investments.filter(a=>!known(a.currentValue)).length;
  const missingSavings=savings.filter(a=>!known(a.balance)).length;
  const cardBalances=cards.filter(a=>!known(a.openingBalance)||Number(a.balance)!==0).length;
@@ -14,6 +18,7 @@ export function patrimonialSummary(state = {}){
   [missing,"deudas incompletas","/deudas"],
   [unassigned,"movimientos sin cuenta","/detalle"],
   [missingOpening,"cuentas sin saldo inicial","/cuentas"],
+  [precisionInvalid,"cuentas con importes de precisión no válida","/cuentas"],
   [missingInvestments,"inversiones sin valoración","/equity"],
   [missingSavings,"ahorros sin saldo","/equity"],
   [cardBalances,"tarjetas por conciliar con acreedores","/deudas"],
@@ -33,7 +38,7 @@ export function patrimonialSummary(state = {}){
   ["Inversiones",hasInvestments?balance.investments:null,"var(--pat-theme-accent,#91adb5)"],
   ["Ahorro registrado",hasSavings?balance.savings:null,"var(--pat-theme-savings,#c4a879)"],
  ];
- return {accounts,debts,cashRows,missing,unassigned,warnings,net:hasAssets||hasDebt?netToday:null,
+ return {accounts,debts,cashRows,missing,unassigned,warnings,saldoCalidad,saldoProvisional,net:hasAssets||hasDebt?netToday:null,
   investments:hasInvestments?balance.investments:null,savings:hasSavings?balance.savings:null,
   assets:hasAssets?Number(liquidToday||0)+Number(balance.investments||0)+Number(balance.savings||0):null,
   debt:hasDebt?balance.debts:null,liquid:hasLiquid?liquidToday:null,

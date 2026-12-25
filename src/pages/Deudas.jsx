@@ -12,6 +12,7 @@ import { Edit, formatPayoff } from "../ui";
 import { doubleCountConfirmMessage } from "../../server/validation.js";
 import { isDuplicateDebt, debtProgress, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
 import { anchorRecordId } from "../hashRoute.js";
+import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
 
 const COL_CREDITORS = [
   { id: 'name', label: 'Acreedor', width: 188, required: true, pin: 'start' },
@@ -79,7 +80,7 @@ function DineroAtrasadoCell({ debt, save }) {
       <Edit
         kind="number"
         label={`Dinero atrasado de ${debt.name}`}
-        placeholder={debt.overdueAmount == null && debt.overdueOverride == null ? "Sin mín." : ""}
+        placeholder={debt.overdueAmount == null && debt.overdueOverride == null ? "Por confirmar" : ""}
         value={debt.overdueAmount}
         onSave={(value) => save(() => api.patchDebt(debt.id, { overdueOverride: value }))}
       />
@@ -100,12 +101,15 @@ function CreditorDetail({ debt, save, today }) {
         <div><dt>Próximo vencimiento</dt><dd>{fecha(debt.nextDue)}</dd></div>
         <div><dt>Interés al mes</dt><dd>{money(debt.monthlyInterest)}</dd></div>
         <div><dt>Saldo tras pago</dt><dd>{money(debt.balanceAfter)}</dd></div>
-        <div><dt>Pagado</dt><dd>{pct(debt.percentPaid, 1)}</dd></div>
+        <div><dt>Pagado efectivo</dt><dd>{money(actualTotal(debt))}{actualPercent(debt) != null ? ` · ${pct(actualPercent(debt), 1)}` : ""}</dd></div>
         <div><dt>{debt.payoffBasis === "mínimo" ? "Plazo pagando el mínimo" : "Plazo con el pago del mes"}</dt><dd>{formatPayoff(debt.monthsToPayoff)}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
         <div><dt>Interés proyectado</dt><dd>{money(debt.projectedInterest)}</dd></div>
         <div><dt>Turno por interés (avalancha)</dt><dd>{debt.avalancheRank ?? "—"}</dd></div>
         <div><dt>Turno por saldo (bola de nieve)</dt><dd>{debt.snowballRank ?? "—"}</dd></div>
       </dl>
+      {payAmbiguous(debt) ? <p className="credit-alert" role="status">Hay pagos de este nombre sin acreedor inequívoco. Los importes efectivos solo incluyen pagos asignados; revisa los movimientos antes de repetir un pago.</p> : null}
+      {recordedGap(debt) > 0 ? <p className="hint">{money(recordedGap(debt))} registrado sin confirmar · no suma a lo pagado.</p> : null}
+      {Number(debt.scheduledPaidInDueMonth) > 0 ? <p className="hint">Programado para el vencimiento: {money(debt.scheduledPaidInDueMonth)} · aún no pagado.</p> : null}
       {debt.overdue && (
         <p className="credit-alert">
           Venció el {fecha(debt.cycleDue)} · {debt.daysOverdue ?? "—"} días de atraso ·
@@ -268,15 +272,16 @@ export default function Deudas({ state, save }) {
             <div><dt>Saldo total{missingBalances ? ` · faltan ${cuenta(missingBalances, "saldo", "saldos")}` : ""}</dt><dd>{money(debts.totalBalance)}</dd></div>
             {/* Mismo mínimo que el encabezado (L2-23): solo deudas con saldo; las saldadas no piden pago. */}
             <div><dt>Mínimos al mes{debts.activeTotalMin != null && debts.activeTotalMin !== debts.totalMin ? " · solo deudas con saldo" : ""}</dt><dd>{money(debts.activeTotalMin ?? debts.totalMin)}</dd></div>
-            <div><dt>Pagado este mes</dt><dd>{money(debts.paymentThisMonth)}</dd></div>
+            <div><dt>Pagado este mes</dt><dd>{money(actualMonth(debts))}</dd>{recordedGap(debts, "month") > 0 ? <small className="muted">{money(recordedGap(debts, "month"))} registrado sin confirmar</small> : null}</div>
             <div><dt>Interés al mes</dt><dd>{money(debts.interestMonth)}</dd></div>
             {nextDue && <div><dt>Próximo vencimiento · {nextDue.days === 0 ? "hoy" : nextDue.days === 1 ? "mañana" : `en ${nextDue.days} días`}</dt><dd>{nextDue.name}{nextDue.amount != null ? ` · ${money(nextDue.amount)}` : ""}{nextDue.sameDay > 1 ? ` y ${nextDue.sameDay - 1} más` : ""}</dd></div>}
             {progress.share != null && <div><dt>Ya pagado de lo original · {cuenta(progress.counted, "deuda", "deudas")}</dt><dd>{pct(progress.share, 0)} · {money(progress.paid)}</dd></div>}
-            <div className={traffic.overdue ? "caution-text" : ""}><dt>Atrasado · {traffic.overdue}{debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}</dt><dd>{money(debts.overdueTotal)}</dd></div>
+            <div className={traffic.overdue ? "caution-text" : ""}><dt>Atrasado · {traffic.overdue}{debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}</dt><dd>{overdueDisplay(debts).value}</dd></div>
           </dl>
           {traffic.incomplete > 0 && <p className="hint deudas-incomplete">{cuenta(traffic.incomplete, "acreedor tiene", "acreedores tienen")} datos por completar. <button type="button" className="ghost" onClick={() => { setStatusFilter("incomplete"); setFiltersOpen(true); }}>Ver incompletos</button></p>}
         </WorkspacePanel>
         <WorkspacePanel id="creditors" label="Acreedores" minSpan={6}>
+          {ambiguousPaymentText(debts) ? <p className="hint caution-text" role="status">{ambiguousPaymentText(debts)}</p> : null}
           <div className="credit-title">
             <h2>Acreedores <span aria-live="polite">{visibleDebts.length === debts.rows.length ? debts.rows.length : `${visibleDebts.length} de ${debts.rows.length}`}</span></h2>
             <button type="button" disabled={busy} aria-expanded={adding} onClick={() => setAdding(!adding)}>
@@ -352,7 +357,7 @@ export default function Deudas({ state, save }) {
                       <span className="credit-chevron" aria-hidden="true">›</span>
                       <span className="credit-mobile">
                         <strong>{debt.name}</strong>
-                        <small className={debt.overdue ? "caution-text" : ""}>{debt.overdue ? "Atrasado" : debt.incomplete ? "Incompleto" : statusText(debt.paymentStatus)} · {fecha(debt.overdue ? debt.cycleDue : debt.nextDue)}</small>
+                        <small className={debt.overdue ? "caution-text" : ""}>{debt.overdue ? "Atrasado" : payAmbiguous(debt) ? "Revisar pagos" : debt.incomplete ? "Incompleto" : statusText(debt.paymentStatus)} · {fecha(debt.overdue ? debt.cycleDue : debt.nextDue)}</small>
                       </span>
                       <strong className="credit-mobile">{money(debt.currentBalance)}</strong>
                     </button>
@@ -363,8 +368,8 @@ export default function Deudas({ state, save }) {
                 <td data-col="apr" data-label="APR %"><Edit label={`APR de ${debt.name}`} value={aprInput(debt.apr)} onSave={(value) => save(() => api.patchDebt(debt.id, { apr: value == null || value === "" ? null : Number(String(value).replace(",", ".")) / 100 }))} /></td>
                 <td data-col="min" data-label="Mínimo"><Edit kind="number" label={`Mínimo de ${debt.name}`} value={debt.minPayment} onSave={(value) => save(() => api.patchDebt(debt.id, { minPayment: value }))} /></td>
                 <td data-col="day" data-label="Día"><Edit kind="number" label={`Día de ${debt.name}`} value={debt.dueDay} onSave={(value) => save(() => api.patchDebt(debt.id, { dueDay: value }))} /></td>
-                <td data-col="month" className="num calc" data-label="Este mes">{money(debt.paymentThisMonth)}</td>
-                <td data-col="paid" className="num calc" data-label="Pagado total">{money(debt.totalPaid)}</td>
+                <td data-col="month" className="num calc" data-label="Este mes">{money(actualMonth(debt))}</td>
+                <td data-col="paid" className="num calc" data-label="Pagado total">{money(actualTotal(debt))}</td>
                 <td data-col="status"
                   className={
                     statusIsOk(debt.paymentStatus)
@@ -377,7 +382,7 @@ export default function Deudas({ state, save }) {
                   }
                   data-label="Estado"
                 >
-                  {debt.overdue ? "Atrasado" : statusText(debt.paymentStatus)}
+                  {debt.overdue ? "Atrasado" : payAmbiguous(debt) ? "Revisar pagos" : statusText(debt.paymentStatus)}
                 </td>
                 <td data-col="months" className="num" data-label="Meses atraso">
                   <MesesAtrasoCell debt={debt} save={save} />
@@ -411,8 +416,8 @@ export default function Deudas({ state, save }) {
               <td data-col="apr" className="num" data-label="APR">{pct(debts.weightedApr, 1)}</td>
               <td data-col="min" className="num" data-label="Mínimo">{money(debts.totalMin)}</td>
               <td data-col="day" data-label=""></td>
-              <td data-col="month" className="num" data-label="Este mes">{money(debts.paymentThisMonth)}</td>
-              <td data-col="paid" className="num" data-label="Pagado total">{money(debts.totalPaid)}</td>
+              <td data-col="month" className="num" data-label="Este mes">{money(actualMonth(debts))}</td>
+              <td data-col="paid" className="num" data-label="Pagado total">{money(actualTotal(debts))}</td>
               <td data-col="status" data-label=""></td>
               <td data-col="months" className="num" data-label="Meses atraso">
                 {debts.overdueMonthsMax ? (
@@ -424,7 +429,7 @@ export default function Deudas({ state, save }) {
               <td data-col="overdue" className="num" data-label="Dinero atrasado">
                 {debts.overdueCount ? (
                   <span className="deudas-dinero-atrasado">
-                    <span className="deudas-dinero-monto caution-text">{money(debts.overdueTotal)}</span>
+                    <span className="deudas-dinero-monto caution-text">{overdueDisplay(debts).value}</span>
                     <span className="deudas-dinero-dias muted">{cuenta(debts.overdueCount, "deuda", "deudas")}</span>
                   </span>
                 ) : (

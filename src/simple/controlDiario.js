@@ -1,0 +1,170 @@
+/**
+ * Control diario (fase 3): «¿puedo gastar esto?», sobrante del día y sus
+ * ajustes. Funciones puras sobre la misma fórmula de Hoy
+ * (src/simple/hoyResumen.js): presupuesto por día = lo que había al
+ * amanecer ÷ días que quedan contando hoy, con fijo, deuda y ahorro ya
+ * apartados y solo el gasto variable contando contra el día. Así el día
+ * de la renta el porcentaje no salta: la renta ya estaba reservada.
+ *
+ * Ajustes reversibles con defaults visibles (decisiones que el dueño aún
+ * no tomó): sobrante se reparte entre los próximos días, semana = próximos
+ * 7 días y tono suave. Viven en localStorage, como los widgets de Hoy.
+ * Probado en server/verify-control-diario.js.
+ */
+import { esGastoVariable, presupuestoRitmo, ritmoDisponible } from "./hoyResumen.js";
+import { metaPrincipal } from "../ritmoSnapshot.js";
+
+export const PREFS_CONTROL_DEFECTO = Object.freeze({
+  sobrante: "repartir", // "repartir" | "meta"
+  semana: "proximos7", // "proximos7" | "lunes-domingo"
+  tono: "suave", // "suave" | "directo"
+});
+const CLAVE_PREFS = "panel-control-diario";
+
+function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
+function cents(v) { return Math.round(num(v) * 100) / 100; }
+
+export function normalizarPrefsControl(prefs) {
+  const p = prefs && typeof prefs === "object" ? prefs : {};
+  return {
+    sobrante: p.sobrante === "meta" ? "meta" : "repartir",
+    semana: p.semana === "lunes-domingo" ? "lunes-domingo" : "proximos7",
+    tono: p.tono === "directo" ? "directo" : "suave",
+  };
+}
+
+export function cargarPrefsControl(storage = globalThis.localStorage) {
+  try {
+    return normalizarPrefsControl(JSON.parse(storage?.getItem(CLAVE_PREFS) || "null"));
+  } catch {
+    return { ...PREFS_CONTROL_DEFECTO };
+  }
+}
+
+export function guardarPrefsControl(prefs, storage = globalThis.localStorage) {
+  const limpias = normalizarPrefsControl(prefs);
+  try { storage?.setItem(CLAVE_PREFS, JSON.stringify(limpias)); } catch { /* sin almacenamiento: viven en la sesión */ }
+  return limpias;
+}
+
+/** Días del mes contando hoy; null si la fecha no es válida. */
+export function diasRestantesMes(today) {
+  const [y, m, d] = String(today || "").slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m, 0).getDate() - d + 1;
+}
+
+/** Días de la ventana de semana contando hoy, sin pasar del mes. */
+export function diasVentanaSemana(today, modo, diasMes) {
+  const [y, m, d] = String(today || "").slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d || !(diasMes >= 1)) return null;
+  if (modo !== "lunes-domingo") return Math.min(7, diasMes);
+  const dow = new Date(y, m - 1, d).getDay(); // 0 domingo … 6 sábado
+  const hastaDomingo = dow === 0 ? 1 : 8 - dow;
+  return Math.min(hastaDomingo, diasMes);
+}
+
+/** Gasto variable desde el lunes de esta semana hasta hoy. */
+function gastadoSemanaCalendario(state) {
+  const [y, m, d] = String(state?.today || "").slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return 0;
+  const dow = new Date(y, m - 1, d).getDay();
+  const lunes = new Date(y, m - 1, d - (dow === 0 ? 6 : dow - 1));
+  const desde = [lunes.getFullYear(), String(lunes.getMonth() + 1).padStart(2, "0"), String(lunes.getDate()).padStart(2, "0")].join("-");
+  let total = 0;
+  for (const row of Array.isArray(state?.ledger) ? state.ledger : []) {
+    if (row?.month?.kind !== "plan") continue;
+    for (const txn of Array.isArray(row.transactions) ? row.transactions : []) {
+      if (txn?.date >= desde && txn.date <= state.today && esGastoVariable(txn)) total += Math.round(num(txn.amount) * 100);
+    }
+  }
+  return total / 100;
+}
+
+function baseRitmo(state, prefs) {
+  const datos = ritmoDisponible(state);
+  const dias = diasRestantesMes(state?.today);
+  const diasSemana = diasVentanaSemana(state?.today, prefs.semana, dias);
+  const ritmo = presupuestoRitmo({ budget: datos.budget, left: datos.left }, dias, datos.gastadoHoy, diasSemana);
+  if (!ritmo) return { datos, dias, ritmo: null };
+  const gastadoSemana = prefs.semana === "lunes-domingo"
+    ? gastadoSemanaCalendario(state)
+    : datos.gastadoHoy;
+  // El reparto de los días restantes (incluido hoy) ya descuenta lo de ayer.
+  // En la barra calendario sumamos lo gastado antes de hoy a lo asignado
+  // para mostrar la semana completa sin volver a restarlo del saldo futuro.
+  const presupuestoSemana = cents(ritmo.porSemana + gastadoSemana - datos.gastadoHoy);
+  return { datos, dias, ritmo, diasSemana, presupuestoSemana, gastadoSemana };
+}
+
+const pct = (parte, total) => (total > 0 ? Math.round((parte / total) * 100) : null);
+
+/**
+ * Veredicto en vivo para un monto en Gasto rápido. Sin límites mensuales
+ * no inventa cifras: dice qué falta. La alternativa dice cuánto quedaría
+ * mañana si gastas eso hoy, cuando te pasas del día.
+ */
+export function veredictoGasto(state, monto, prefsCrudas) {
+  const prefs = normalizarPrefsControl(prefsCrudas);
+  const gasto = cents(monto);
+  const { datos, dias, ritmo, diasSemana, presupuestoSemana, gastadoSemana } = baseRitmo(state, prefs);
+  if (!ritmo) {
+    return {
+      sinLimites: true,
+      nivel: null,
+      titulo: "Sin límites, no puedo decirte",
+      texto: "Pon tus límites mensuales en Presupuesto y aquí verás si este gasto cabe en tu día, tu semana y tu mes.",
+    };
+  }
+  const quedaHoy = cents(ritmo.porDia - datos.gastadoHoy);
+  const quedaSemana = cents(presupuestoSemana - gastadoSemana);
+  const quedaMes = cents(datos.left);
+  const despuesHoy = cents(quedaHoy - gasto);
+  const nivel = ritmo.exceso > 0 || despuesHoy < 0 ? "pasado"
+    : ritmo.porDia > 0 && (datos.gastadoHoy + gasto) / ritmo.porDia >= 0.8 ? "apretado" : "bien";
+  const titulos = {
+    suave: { bien: "Sí, cabe en tu día", apretado: "Cabe, pero te deja apretado", pasado: "Hoy no cabe sin pasarte" },
+    directo: { bien: "Sí. Gástalo", apretado: "Cabe justo. Nada más hoy", pasado: "No. Te pasas del día" },
+  };
+  const manana = dias > 1 ? cents(Math.max(0, datos.left - gasto) / (dias - 1)) : null;
+  return {
+    sinLimites: false,
+    nivel,
+    titulo: titulos[prefs.tono][nivel],
+    quedaHoy, quedaSemana, quedaMes,
+    despuesHoy,
+    despuesSemana: cents(quedaSemana - gasto),
+    despuesMes: cents(quedaMes - gasto),
+    barras: [
+      { id: "hoy", etiqueta: "Hoy", pct: pct(datos.gastadoHoy + gasto, ritmo.porDia) },
+      { id: "semana", etiqueta: prefs.semana === "lunes-domingo" ? "Semana (lun–dom)" : "Próximos 7 días", pct: pct(gastadoSemana + gasto, presupuestoSemana) },
+      { id: "mes", etiqueta: "Mes", pct: pct(datos.gastadoMes + datos.reservado + gasto, datos.budget) },
+    ],
+    diasSemana,
+    alternativa: nivel === "pasado" && manana != null
+      ? { manana, texto: `Si gastas eso hoy, mañana tu presupuesto baja a ese ritmo por día.` }
+      : null,
+    excesoMes: ritmo.exceso,
+  };
+}
+
+/**
+ * Qué pasa con lo no gastado hoy según el ajuste: repartirlo (ya lo hace
+ * la fórmula: mañana el ritmo se recalcula con lo que queda) o guardarlo
+ * a la meta principal (sugerencia visible; no mueve dinero solo).
+ */
+export function sobranteHoy(state, prefsCrudas) {
+  const prefs = normalizarPrefsControl(prefsCrudas);
+  const { datos, dias, ritmo } = baseRitmo(state, prefs);
+  if (!ritmo) return null;
+  const sobrante = cents(Math.max(0, ritmo.porDia - datos.gastadoHoy));
+  const meta = prefs.sobrante === "meta" ? metaPrincipal(state) : null;
+  return {
+    sobrante,
+    destino: prefs.sobrante,
+    meta: meta ? { nombre: meta.nombre, pct: meta.pct } : null,
+    // Al repartir, cada día que queda gana esta parte del sobrante.
+    extraPorDia: dias > 1 ? cents(sobrante / (dias - 1)) : sobrante,
+    diasRestantes: dias,
+  };
+}

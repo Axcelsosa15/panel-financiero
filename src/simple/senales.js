@@ -28,6 +28,7 @@ import {
   positiveFlowStreak,
 } from "../panoramaSignals.js";
 import { buildLiquidityTimeline } from "../liquidityTimeline.js";
+import { fechaCorta } from "../format.js";
 import { toSimpleHref } from "./links.js";
 import { simpleRoute } from "./routes.js";
 import { finite, resumenMetas } from "./metasResumen.js";
@@ -163,7 +164,7 @@ export function deudaAtrasada(state) {
     label: "Deuda atrasada",
     value: count > unknown ? dinero(total) : "—",
     status: count
-      ? `${plural(count, "deuda atrasada", "deudas atrasadas")}${total > 0 ? ` · ${dinero(total)} registrados para ponerte al día` : ""}${unknown ? " · importes por confirmar" : ""}`
+      ? `${plural(count, "deuda atrasada", "deudas atrasadas")}${total > 0 ? ` · ${dinero(total)} ${unknown ? "conocidos; subtotal" : "registrados para ponerte al día"}` : ""}${unknown ? " · importes por confirmar" : ""}`
       : incomplete ? "Atrasos sin confirmar · completa el inventario" : "Ninguna deuda atrasada registrada",
     level: count ? "warn" : incomplete ? "caution" : "ok",
     href: `#${SENAL_LINKS.pasivos}`,
@@ -345,8 +346,8 @@ export function liquidez14(state, { incomplete = false, floor = state?.settings?
   const belowFloor = finite(floor) != null && minimum < Number(floor);
   const day = minimum < 0 ? isoDay(line?.firstDeficit) || isoDay(line?.minimumDate) : isoDay(line?.minimumDate);
   let status = minimum < 0
-    ? `Te quedarías en negativo${day ? ` el ${day.slice(5).split("-").reverse().join("/")}` : ""} si no entra dinero antes`
-    : `Mínimo proyectado: ${dinero(minimum)}${day ? ` el ${day.slice(5).split("-").reverse().join("/")}` : ""}`;
+    ? `Te quedarías en negativo${day ? ` el ${fechaCorta(day)}` : ""} si no entra dinero antes`
+    : `Mínimo proyectado: ${dinero(minimum)}${day ? ` el ${fechaCorta(day)}` : ""}`;
   if (provisional) status += " · Proyección parcial de cuentas (vencimientos o datos pendientes)";
   if (belowFloor && minimum >= 0) status += " · Bajo el mínimo protegido de Cheque";
   return {

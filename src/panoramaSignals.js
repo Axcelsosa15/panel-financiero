@@ -3,6 +3,7 @@
  * Pure reads from compute() state — no store writes, no finance math changes.
  */
 import { moneyWhole, pct, cuenta } from "./format.js";
+import { actualMonth, payAmbiguous } from "./debtPaymentDisplay.js";
 import { liquidCashToday } from "./paycheck.js";
 import {simulationDataQuality} from "./simuladorScenarios.js";
 
@@ -172,7 +173,7 @@ export function avalancheProgress(state) {
   const inventoryKnown = rows.length > 0 && unknownBalances === 0;
   const progress = !inventoryKnown ? null : original > 0 ? clamp01(paidDown / original) : balance <= 0 ? 1 : null;
   const highest = debts.highest;
-  const paidThisMonth = num(debts.paymentThisMonth);
+  const paidThisMonth = num(actualMonth(debts));
 
   let level = "ok";
   let status = balance <= 0
@@ -193,6 +194,10 @@ export function avalancheProgress(state) {
       : `${pct(progress, 0)} liquidado · foco ${highest.name}`;
   }
 
+  if (rows.some(payAmbiguous)) {
+    if (level === "ok") level = "caution";
+    status = `${status} · pagos por asignar`;
+  }
   if (!inventoryKnown) {
     if (level === "ok") level = "caution";
     const missing = !rows.length ? "Sin pasivos registrados" : `Saldo provisional · ${cuenta(unknownBalances, "saldo sin registrar", "saldos sin registrar")}`;

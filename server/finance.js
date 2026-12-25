@@ -941,15 +941,11 @@ export function compute(model, todayInput) {
   const planConfirmationConflicts=Object.values(normalizePlanConfirmationConflicts(model.settings.planConfirmationConflicts))
     .filter(e=>e.ids.every(id=>liveById.has(id)))
     .map(e=>{const key=pairKey(...e.ids.map(id=>liveById.get(id)));return {...e,pending:!distinctConfirmations.has(key)||reconciliation.conflictKeys.has(key)};});
-  const txnsByMonth=new Map(),txnsByName=new Map();
+  const txnsByMonth=new Map();
   for(const txn of txns){
     if(!txnsByMonth.has(txn.monthId))txnsByMonth.set(txn.monthId,[]);
     txnsByMonth.get(txn.monthId).push(txn);
-    const name=txn.name||"";
-    if(!txnsByName.has(name))txnsByName.set(name,[]);
-    txnsByName.get(name).push(txn);
   }
-  const named = name => txnsByName.get(name) || [];
   const totalsByMonth=new Map(months.map(month=>[month.id,monthTotals(txnsByMonth.get(month.id)||[],month.id)]));
   const planTotals = plan.map(month=>({month,...totalsByMonth.get(month.id)}));
   const historyTotals = history.map(month=>({month,...totalsByMonth.get(month.id)}));
@@ -957,7 +953,50 @@ export function compute(model, todayInput) {
 
   const debtNames = new Set(model.debts.map((debt) => debt.name).filter(Boolean));
   const accountIndex = mapAccountsById(model.accounts);
-  const debtPaidOpts = { forDebtPaid: true, accountsById: accountIndex };
+  const debtsByName = new Map();
+  for (const debt of model.debts) if (debt.name) {
+    if (!debtsByName.has(debt.name)) debtsByName.set(debt.name, []);
+    debtsByName.get(debt.name).push(debt);
+  }
+  const todayIso = isoDate(today);
+  const validDate = (date) => typeof date === "string" && date.length === 10 && isoDate(asDate(date)) === date;
+  const actualDate = (date) => validDate(date) && date <= todayIso;
+  // Misma prioridad que allocateNamedPayments: vencimiento más cercano,
+  // después importe más cercano. Un empate real no inventa asociación.
+  const resolveDebt = (payment, name) => {
+    const candidates = debtsByName.get(name) || [];
+    if (candidates.length === 1) return candidates[0].id;
+    if (!validDate(payment.date) || isBlank(payment.amount) || !Number.isFinite(Number(payment.amount))) return null;
+    const date = asDate(payment.date);
+    if (candidates.some(debt => debt.plan || isBlank(debt.dueDay) || Number(debt.dueDay) < 1 || Number(debt.dueDay) > 31
+      || isBlank(debt.minPayment) || !Number.isFinite(Number(debt.minPayment)))) return null;
+    const scored = candidates.map(debt => ({
+      debt,
+      distance: dayDistanceIso(payment.date, isoDate(cycleDue(date, debt.dueDay))),
+      amount: Math.abs(centsOf(payment.amount) - centsOf(debt.minPayment)),
+    })).filter(row => payment.section == null || payment.section === "deuda" || (row.amount === 0 && row.distance <= 3))
+      .sort((a,b) => a.distance - b.distance || a.amount - b.amount);
+    if (!scored.length || (scored[1] && scored[0].distance === scored[1].distance && scored[0].amount === scored[1].amount)) return null;
+    return scored[0].debt.id;
+  };
+  const recordedDebtTxns = txns.filter(txn => debtNames.has(txn.name) && countsTowardDebtPaid(txn, accountIndex));
+  const recordedManual = model.manualPayments.filter(payment => debtNames.has(payment.debtName));
+  const actualDebtTxns = recordedDebtTxns.filter(txn => actualDate(txn.date));
+  const actualManual = recordedManual.filter(payment => actualDate(payment.date));
+  const assignment = new Map(recordedDebtTxns.map(txn => [txn.id, resolveDebt(txn, txn.name)]));
+  const manualAssignment = new Map(recordedManual.map(payment => [payment.id, resolveDebt(payment, payment.debtName)]));
+  const debtPaidOpts = { forDebtPaid: true, accountsById: accountIndex,
+    acceptPayment: (txn, bill) => assignment.get(txn.id) === bill.id };
+  const ambiguousAmount = (records, manual) => (centsOf(sumCents(records.filter(txn => assignment.get(txn.id) == null), txn => txn.amount))
+    + centsOf(sumCents(manual.filter(payment => manualAssignment.get(payment.id) == null), payment => payment.amount))) / 100;
+  const unallocatedPaid = ambiguousAmount(actualDebtTxns, actualManual);
+  const unallocatedRecordedPaid = ambiguousAmount(recordedDebtTxns, recordedManual);
+  const ambiguityNames = (records, manual) => new Set([
+    ...records.filter(txn => assignment.get(txn.id) == null).map(txn => txn.name),
+    ...manual.filter(payment => manualAssignment.get(payment.id) == null).map(payment => payment.debtName),
+  ]);
+  const ambiguousActual = ambiguityNames(actualDebtTxns, actualManual);
+  const ambiguousRecorded = ambiguityNames(recordedDebtTxns, recordedManual);
   // Solo deudas con saldo por pagar: una saldada (0 o a favor) no tiene turno.
   const owes = (debt) => !isBlank(debt.currentBalance) && Number(debt.currentBalance) > 0;
   const avalancheRank = ranks(model.debts, (debt) => (owes(debt) ? num(debt.apr) : null), true);
@@ -986,6 +1025,25 @@ export function compute(model, todayInput) {
     (txn) => monthKeyById.get(txn.monthId) ?? null,
   );
   const paymentTxns = splitEarly(txns, early);
+  const actualEarly = earlyPayments(actualDebtTxns,
+    monthlyDues.filter(due => due.name && !due.skip && Number(due.dueDay) >= 1 && dueNameCount.get(due.name) === 1),
+    txn => monthKeyById.get(txn.monthId) ?? null);
+  const actualPaymentTxns = splitEarly(actualDebtTxns, actualEarly);
+  const groupByAssignment = (items, assignments) => {
+    const grouped = new Map();
+    for (const item of items) {
+      const id = assignments.get(item.id);
+      if (id == null) continue;
+      if (!grouped.has(id)) grouped.set(id, []);
+      grouped.get(id).push(item);
+    }
+    return grouped;
+  };
+  const actualByDebt = groupByAssignment(actualDebtTxns, assignment);
+  const recordedByDebt = groupByAssignment(recordedDebtTxns, assignment);
+  const manualByDebt = groupByAssignment(actualManual, manualAssignment);
+  const recordedManualByDebt = groupByAssignment(recordedManual, manualAssignment);
+  const actualEarlyByDebt = groupByAssignment(actualPaymentTxns.filter(txn => txn.cycle), assignment);
   const earlyByName = new Map();
   for (const item of early) {
     if (!earlyByName.has(item.name)) earlyByName.set(item.name, new Map());
@@ -994,39 +1052,44 @@ export function compute(model, todayInput) {
   }
   const paidEarlyFor = (name, date) =>
     (earlyByName.get(name)?.get(isoDate(date).slice(0, 7)) || 0) / 100;
-
   const debtRows = model.debts.map((debt, index) => {
-    const paidAllTxns = debt.name ? sumNamed(named(debt.name), debt.name, undefined, undefined, debtPaidOpts) : 0;
-    const paidManual = debt.name
-      ? sumCents(model.manualPayments.filter((payment) => (payment.debtName || "") === debt.name), (payment) => payment.amount)
-      : 0;
+    const paymentAllocationAmbiguous = ambiguousActual.has(debt.name);
+    const recordedAllocationAmbiguous = ambiguousRecorded.has(debt.name);
+    const confirmedTxns = actualByDebt.get(debt.id) || [];
+    const recorded = recordedByDebt.get(debt.id) || [];
+    const actualPaidViaMes = sumCents(confirmedTxns, txn => txn.amount);
+    const actualPaidViaManual = sumCents(manualByDebt.get(debt.id) || [], payment => payment.amount);
+    const actualPaid = debt.name ? (centsOf(actualPaidViaMes) + centsOf(actualPaidViaManual)) / 100 : null;
+    const paidAllTxns = sumNamed(recorded, debt.name, undefined, undefined, debtPaidOpts);
+    const paidManual = sumCents(recordedManualByDebt.get(debt.id) || [], payment => payment.amount);
     const totalPaid = debt.name ? (centsOf(paidAllTxns) + centsOf(paidManual)) / 100 : null;
     const paidViaMes = debt.name ? paidAllTxns : 0;
     const paidViaManual = debt.name ? paidManual : 0;
     const doubleCountRisk = Boolean(debt.name) && paidViaMes > 0 && paidViaManual > 0;
-    const paymentThisMonth = debt.name && active ? sumNamed(named(debt.name), debt.name, active.id, undefined, debtPaidOpts) : debt.name ? 0 : null;
+    const actualPaymentThisMonth = debt.name && active ? sumCents(confirmedTxns.filter(txn => txn.monthId === active.id), txn => txn.amount) : debt.name ? 0 : null;
+    const paymentThisMonth = debt.name && active ? sumCents(recorded.filter(txn => txn.monthId === active.id), txn => txn.amount) : debt.name ? 0 : null;
     const due = debt.name ? nextDue(today, debt.dueDay) : null;
     const dueMonth = due ? months.find((month) => month.year === due.getFullYear() && month.month === due.getMonth() + 1) : null;
     // Placeholder — exclusive same-name allocation runs below.
-    const paidInDueMonth = debt.name && due ? (dueMonth ? sumNamed(named(debt.name), debt.name, dueMonth.id, undefined, debtPaidOpts) : 0) : null;
+    const paidInDueMonth = debt.name && due ? (dueMonth ? sumCents(confirmedTxns.filter(txn => txn.monthId === dueMonth.id), txn => txn.amount) : 0) : null;
     const status = debt.name ? paymentStatus(debt.currentBalance, debt.minPayment, paidInDueMonth, Boolean(due)) : "";
     // Lo que se debe: un saldo a favor (negativo) no es deuda ni genera interés.
     const owedNow = owedBalance(debt);
     const monthlyInterest = owedNow == null ? null : owedNow * num(debt.apr) / 12;
     // Plazo e interés con lo pagado este mes; si aún no hay pago, con el mínimo.
-    const payoffPayment = num(paymentThisMonth) > 0 ? paymentThisMonth : (isBlank(debt.minPayment) ? null : Number(debt.minPayment));
+    const payoffPayment = num(actualPaymentThisMonth) > 0 ? actualPaymentThisMonth : (isBlank(debt.minPayment) ? null : Number(debt.minPayment));
     const monthsToPayoff = monthsIfConstantPayment(owedNow, debt.apr, payoffPayment);
     let projectedInterest = null;
     if (typeof monthsToPayoff === "number") {
       projectedInterest = num(debt.apr) === 0 ? 0 : num(payoffPayment) * monthsToPayoff - owedNow;
     }
-    const incomplete = Boolean(debt.name) && [debt.currentBalance, debt.apr, debt.minPayment, debt.dueDay].some(isBlank);
+    const incomplete = paymentAllocationAmbiguous || (Boolean(debt.name) && [debt.currentBalance, debt.apr, debt.minPayment, debt.dueDay].some(isBlank));
     const cycle = debt.name ? cycleDue(today, debt.dueDay) : null;
-    const cycleMonth = cycle
-      ? months.find((month) => month.year === cycle.getFullYear() && month.month === cycle.getMonth() + 1)
-      : null;
+    const cycleMonth = cycle ? months.find(month => month.year === cycle.getFullYear() && month.month === cycle.getMonth() + 1) : null;
+    // Conserva la regla previa para el primer pago anticipado; se excluye lo no ejecutado.
     const paidInCycle = debt.name && cycle
-      ? (centsOf(cycleMonth ? sumNamed(named(debt.name), debt.name, cycleMonth.id, undefined, debtPaidOpts) : 0) + centsOf(paidEarlyFor(debt.name, cycle))) / 100
+      ? (centsOf(sumCents(confirmedTxns.filter(txn => cycleMonth && txn.monthId === cycleMonth.id), txn => txn.amount))
+        + centsOf(sumCents((actualEarlyByDebt.get(debt.id) || []).filter(txn => txn.cycle === isoDate(cycle).slice(0, 7)), txn => txn.amount))) / 100
       : 0;
     const overdueInfo = debt.name
       ? debtOverdue({
@@ -1041,21 +1104,30 @@ export function compute(model, todayInput) {
     let overdueAmount = overdueInfo.overdueAmount;
     if (overdueInfo.overdue && !isBlank(debt.overdueOverride)) {
       overdueAmount = Math.max(0, Number(debt.overdueOverride));
+    } else if (overdueInfo.overdue && paymentAllocationAmbiguous) {
+      overdueAmount = null;
     }
     return {
       ...debt,
       paymentThisMonth: debt.name ? paymentThisMonth : null,
-      balanceAfter: isBlank(debt.currentBalance) ? null : (centsOf(debt.currentBalance) - centsOf(num(paymentThisMonth))) / 100,
+      actualPaymentThisMonth,
+      actualPaid,
+      actualPaidViaMes,
+      actualPaidViaManual,
+      balanceAfter: isBlank(debt.currentBalance) ? null : (centsOf(debt.currentBalance) - centsOf(num(actualPaymentThisMonth))) / 100,
       monthlyInterest,
       monthsToPayoff,
-      payoffBasis: monthsToPayoff == null ? null : num(paymentThisMonth) > 0 ? "pago del mes" : "mínimo",
+      payoffBasis: monthsToPayoff == null ? null : num(actualPaymentThisMonth) > 0 ? "pago del mes" : "mínimo",
       projectedInterest,
       avalancheRank: avalancheRank[index],
       snowballRank: snowballRank[index],
       totalPaid,
       paidViaMes,
       paidViaManual,
+      paymentAllocationAmbiguous,
+      recordedAllocationAmbiguous,
       doubleCountRisk,
+      actualPercentPaid: !isBlank(debt.originalBalance) && Number(debt.originalBalance) !== 0 && actualPaid != null ? actualPaid / Number(debt.originalBalance) : null,
       percentPaid: !isBlank(debt.originalBalance) && Number(debt.originalBalance) !== 0 && totalPaid != null ? totalPaid / Number(debt.originalBalance) : null,
       nextDue: due ? isoDate(due) : null,
       daysUntil: due ? daysBetween(today, due) : null,
@@ -1079,17 +1151,20 @@ export function compute(model, todayInput) {
       .filter((debt) => debt.name && debt.nextDue)
       .map((debt) => ({
         key: `debt:${debt.id}`,
+        id: debt.id,
         name: debt.name,
         date: debt.nextDue,
         amount: num(debt.minPayment),
         kind: "deuda",
       }));
     if (debtBills.length) {
-      const allocated = allocateNamedPayments(debtBills, paymentTxns, debtPaidOpts);
+      const allocated = allocateNamedPayments(debtBills, actualPaymentTxns, debtPaidOpts);
+      const scheduled = allocateNamedPayments(debtBills, paymentTxns.filter(txn => validDate(txn.date) && txn.date > todayIso), debtPaidOpts);
       for (const debt of debtRows) {
         if (!debt.name || !debt.nextDue) continue;
         const paidExclusive = num(allocated.get(`debt:${debt.id}`));
         debt.paidInDueMonth = paidExclusive;
+        debt.scheduledPaidInDueMonth = num(scheduled.get(`debt:${debt.id}`));
         debt.paymentStatus = paymentStatus(debt.currentBalance, debt.minPayment, paidExclusive, true);
       }
     }
@@ -1204,7 +1279,7 @@ export function compute(model, todayInput) {
       if (!debtNames.has(line.name)) schedule(line,"fijo",1000+i,line.monthlyAmount);
     });
     const credits = new Map([
-      ...allocateNamedPayments(bills.filter(b => b.kind === "deuda"), paymentTxns, debtPaidOpts),
+      ...allocateNamedPayments(bills.filter(b => b.kind === "deuda"), actualPaymentTxns, debtPaidOpts),
       ...allocateNamedPayments(bills.filter(b => b.kind === "fijo"), paymentTxns),
     ]);
     const upcomingRaw = bills.flatMap(({ parts, week, kind, ...bill }) => {
@@ -1484,6 +1559,11 @@ export function compute(model, todayInput) {
       weightedApr,
       interestMonth,
       totalPaid: totalPaidAll,
+      actualPaid: sumCents(debtRows, debt => debt.actualPaid),
+      actualPaymentThisMonth: sumCents(debtRows, debt => debt.actualPaymentThisMonth),
+      unallocatedPaid,
+      unallocatedRecordedPaid,
+      overdueUnknownCount: overdueRows.filter(debt => debt.overdueAmount == null).length,
       paymentThisMonth: sumCents(debtRows, (debt) => debt.paymentThisMonth),
       highest: highest ? { name: highest.name, apr: highest.apr, months: highest.monthsToPayoff } : null,
       smallest: smallest ? { name: smallest.name, balance: smallest.currentBalance } : null,
@@ -1513,6 +1593,8 @@ export function compute(model, todayInput) {
     budgetSpent,
     budgetUnplanned,
     earlyPayments: early,
+    // Reutilizado por Cheque: null denota un homónimo no resoluble.
+    debtPaymentAssignments: Object.fromEntries(assignment),
     budgetIncome,
     budgetIncomeActual,
     budgetWeeks,

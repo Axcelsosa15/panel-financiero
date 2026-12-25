@@ -135,7 +135,8 @@ export function ritmoDisponible(state) {
  * queda del mes para llegar a fin de mes. Por día es lo que había al
  * amanecer entre los días que quedan contando hoy; por semana, ese ritmo por
  * 7 sin pasar de lo que había (en el último día, la semana es todo lo que
- * queda). No es un tope por categoría: es el ritmo general del mes.
+ * queda). Una ventana calendario puede pasar menos de 7 días para usar
+ * la misma división antes de redondear. No es un tope por categoría: es el ritmo general del mes.
  *
  * `left` ya trae restado lo gastado hoy, así que se devuelve con `salioHoy`
  * antes de dividir. Sin eso, estadoRitmoHoy lo restaba otra vez y el día se
@@ -146,14 +147,18 @@ export function ritmoDisponible(state) {
  * devuelve null: no se inventan cifras. Si ya se pasó, por día y por semana
  * son $0 y `exceso` dice por cuánto, sin negativos confusos.
  */
-export function presupuestoRitmo(summary, dias, salioHoy = 0) {
+export function presupuestoRitmo(summary, dias, salioHoy = 0, diasVentana = 7) {
   const budget = num(summary?.budget);
-  if (budget <= 0 || !(dias >= 1)) return null;
+  if (budget <= 0 || !Number.isSafeInteger(dias) || dias < 1 || !Number.isSafeInteger(diasVentana) || diasVentana < 1) return null;
   const left = cents(summary?.left);
   const alAmanecer = cents(left + num(salioHoy));
   if (left < 0 || alAmanecer <= 0) return { porDia: 0, porSemana: 0, exceso: left < 0 ? cents(-left) : 0 };
-  const porDia = alAmanecer / dias;
-  return { porDia: cents(porDia), porSemana: cents(Math.min(alAmanecer, porDia * 7)), exceso: 0 };
+  // Dividir centavos enteros y redondear exactamente una vez por ventana.
+  const totalCentavos = Math.round(alAmanecer * 100);
+  if (!Number.isSafeInteger(totalCentavos)) return null;
+  const total = BigInt(totalCentavos), den = BigInt(dias);
+  const reparto = (ventana) => Number((2n * total * BigInt(Math.min(dias, ventana)) + den) / (2n * den)) / 100;
+  return { porDia: reparto(1), porSemana: reparto(diasVentana), exceso: 0 };
 }
 
 /** «70% usado · quedan 12 días, contando hoy» (o solo la parte que se sabe). */

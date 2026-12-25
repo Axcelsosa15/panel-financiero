@@ -4,10 +4,13 @@ import NavIcon from "../NavIcon";
 import BotonAccion from "../BotonAccion.jsx";
 import { useReacomodo } from "../movimientoCajas.js";
 import { api, isClientStore } from "../api";
-import { backupReminder, readLastDownload } from "../backupHistory";
+import { backupReminder, postponeBackupReminder, readBackupSnooze, readLastDownload } from "../backupHistory";
+import useSyncStatus from "../sync/useSyncStatus.js";
 import { isBlankHousehold } from "../clientStore";
 import { downloadHouseholdJson } from "../downloadBackup";
+import CifraTraza from "../CifraTraza.jsx";
 import Disponibilidad from "../Disponibilidad.jsx";
+import { trazaPresupuesto } from "../trazaCuentas.js";
 import GastoRapido from "./GastoRapido";
 import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
@@ -35,7 +38,9 @@ import {
   textoEstadoHoy,
   urgenciaProximo,
   textoTopesVacios,
+  ritmoDisponible,
 } from "./hoyResumen.js";
+import { cargarPrefsControl, guardarPrefsControl, sobranteHoy } from "./controlDiario.js";
 import {
   TODOS_HOY_WIDGETS,
   bloquesHoy,
@@ -110,7 +115,6 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   // «Movimientos de hoy» fuera de la primera pantalla.
   const periodos = ["dia", "semana", "mes"].filter((periodo) => shown(`tope-${periodo}`));
   const topesPartidos = partirTopes(periodos, new Set(periodos.filter((periodo) => topesDe(topes, periodo).length)));
-  const hoyTotal = resumenMovimientosHoy(moves);
   const activePeriod = layoutV3 ? periodoMov : "hoy";
   const displayedMoves = activePeriod === "hoy" ? moves : movimientosPeriodo(state, activePeriod);
   const displayedTotal = resumenMovimientosHoy(displayedMoves);
@@ -121,7 +125,11 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   // Presupuesto por día y por semana: el ritmo para llegar a fin de mes con
   // lo que queda. Va en el héroe, en la primera pantalla; los topes por
   // categoría de abajo son otra cosa y se quedan como están.
-  const ritmo = presupuestoRitmo(summary, contextoMesHoy.dias, hoyTotal.salio);
+  const datosRitmo = ritmoDisponible(state);
+  const ritmo = presupuestoRitmo({ budget: datosRitmo.budget, left: datosRitmo.left }, contextoMesHoy.dias, datosRitmo.gastadoHoy);
+  const [prefsControl, setPrefsControl] = useState(() => cargarPrefsControl());
+  const cambiarPrefsControl = (cambio) => setPrefsControl(guardarPrefsControl({ ...prefsControl, ...cambio }));
+  const sobrante = sobranteHoy(state, prefsControl);
   const destino = destinoProximo(nextItem);
   // Sin eco: con el héroe a la vista, «Ritmo del presupuesto» repetía su
   // cifra en «Necesita atención» y empujaba Movimientos fuera de la primera
@@ -130,7 +138,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const senales = ordenarAtencion(senalesSinEco(senalesHoy(state), heroVisible));
   // Estado del ritmo de hoy: el héroe y Movimientos reaccionan a cuánto
   // llevas hoy contra tu presupuesto del día, con color y texto.
-  const estadoHoy = estadoRitmoHoy(ritmo, hoyTotal.salio);
+  const estadoHoy = estadoRitmoHoy(ritmo, datosRitmo.gastadoHoy);
   const urgencia = nextItem ? urgenciaProximo(nextItem.days) : null;
   // Cada cambio del editor (quitar, poner, mover, agregar) se guarda al momento.
   // Antes se anota dónde está cada tarjeta, para que se deslice a su lugar nuevo.
@@ -252,7 +260,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
         <section className={`s-hero s-hoy-hero${summary.over ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title">
           <p className="s-eyebrow" id="s-left-title">Presupuesto que te queda este mes</p>
           <p className="s-hero-number">
-            {money(summary.left)} <span>de {money(summary.budget)}</span>
+            <CifraTraza traza={() => trazaPresupuesto(state)} nombre="tu presupuesto del mes">{money(summary.left)}</CifraTraza> <span>de {money(summary.budget)}</span>
           </p>
           <div className="s-bar" role="img" aria-label={`Usaste ${summary.usedPct}% del presupuesto`}>
             <span style={{ "--llena": `${summary.usedPct}%` }} />
@@ -277,8 +285,36 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
               <p className="s-hero-ritmo-nota">
                 {ritmo.exceso > 0
                   ? "Ya te pasaste del mes: tu ritmo es $0."
-                  : "Ritmo para llegar a fin de mes."}
+                  : "Ritmo para llegar a fin de mes. Cuenta solo tu gasto variable: renta, deuda y ahorro ya están apartados."}
               </p>
+              {sobrante && sobrante.sobrante > 0 ? (
+                <p className="s-hero-sobrante">
+                  {sobrante.destino === "meta" && sobrante.meta
+                    ? `Si hoy no gastas más, sobran ${money(sobrante.sobrante)} para tu meta ${sobrante.meta.nombre} (${sobrante.meta.pct}%).`
+                    : `Si hoy no gastas más, sobran ${money(sobrante.sobrante)} y se reparten: cada día que queda gana ${money(sobrante.extraPorDia)}.`}
+                </p>
+              ) : null}
+              <details className="s-control-ajustes">
+                <summary>Ajustes del ritmo</summary>
+                <label>Sobrante del día
+                  <select value={prefsControl.sobrante} onChange={(e) => cambiarPrefsControl({ sobrante: e.target.value })}>
+                    <option value="repartir">Repartirlo entre los próximos días</option>
+                    <option value="meta">Guardarlo a mi meta principal</option>
+                  </select>
+                </label>
+                <label>Semana
+                  <select value={prefsControl.semana} onChange={(e) => cambiarPrefsControl({ semana: e.target.value })}>
+                    <option value="proximos7">Próximos 7 días</option>
+                    <option value="lunes-domingo">Lunes a domingo</option>
+                  </select>
+                </label>
+                <label>Tono del veredicto
+                  <select value={prefsControl.tono} onChange={(e) => cambiarPrefsControl({ tono: e.target.value })}>
+                    <option value="suave">Suave</option>
+                    <option value="directo">Directo</option>
+                  </select>
+                </label>
+              </details>
             </div>
           ) : null}
           <p className="s-hero-foot">
@@ -652,31 +688,64 @@ function householdHasData(state) {
   return moves > 0 || (state.debts?.rows || []).length > 0;
 }
 
-/** Aviso suave en Hoy si hace más de 7 días que no se descarga un JSON. */
+/** Aviso suave: copia independiente, aunque la nube esté al día. */
 function RecordatorioRespaldo({ state }) {
-  const [stamp, setStamp] = useState(() => readLastDownload());
-  const reminder = backupReminder({ lastDownload: stamp, now: new Date(), hasData: householdHasData(state) });
+  const syncStatus = useSyncStatus();
+  const [, refresh] = useState(0);
+  const [error, setError] = useState("");
+  const now = new Date();
+  const stamp = readLastDownload();
+  const snoozeUntil = readBackupSnooze({ now });
+  // Relee las marcas al volver a la app, al cambiar en otra pestaña y al
+  // vencer el plazo aun con Hoy abierto. No cambia los datos del hogar.
+  useEffect(() => {
+    const reevaluar = () => refresh(value => value + 1);
+    const interval = window.setInterval(reevaluar, 60_000);
+    const expiry = snoozeUntil ? window.setTimeout(reevaluar, Math.max(0, Date.parse(snoozeUntil) - Date.now()) + 1) : null;
+    window.addEventListener("focus", reevaluar);
+    window.addEventListener("storage", reevaluar);
+    document.addEventListener("visibilitychange", reevaluar);
+    return () => {
+      window.clearInterval(interval);
+      if (expiry != null) window.clearTimeout(expiry);
+      window.removeEventListener("focus", reevaluar);
+      window.removeEventListener("storage", reevaluar);
+      document.removeEventListener("visibilitychange", reevaluar);
+    };
+  }, [snoozeUntil]);
+  const reminder = backupReminder({ lastDownload: stamp, now, hasData: householdHasData(state), syncStatus, snoozeUntil });
   if (!reminder?.due) return null;
   const text = reminder.never
-    ? "Todavía no descargas un respaldo. Si borras los datos de este sitio, se pierde lo que no esté en la nube."
+    ? "Todavía no descargas un respaldo."
     : `Hace ${reminder.days} ${reminder.days === 1 ? "día" : "días"} que no descargas un respaldo.`;
   return (
     <section className="s-note" role="status" aria-label="Recordatorio de respaldo">
-      <p>{text}</p>
+      <p>{text} {reminder.cloudCurrent
+        ? "Tu nube está al día; el JSON es tu copia fuera de ella."
+        : "Si borras los datos de este sitio, se pierde lo que no esté en la nube."}</p>
       <div className="s-actions-inline">
         <button
           type="button"
           className="s-ghost"
           onClick={() => {
             downloadHouseholdJson()
-              .then(() => setStamp(readLastDownload()))
+              .then(() => { setError(""); refresh(value => value + 1); })
               .catch((error) => alert(error.message || "No se pudo exportar"));
           }}
         >
           Descargar respaldo
         </button>
+        <button type="button" className="s-ghost" onClick={() => {
+          if (!postponeBackupReminder() || !readBackupSnooze()) {
+            setError("No se pudo guardar el recordatorio en este aparato. El aviso sigue visible.");
+            return;
+          }
+          setError("");
+          refresh(value => value + 1);
+        }}>Recordar en 7 días</button>
         <a className="s-link" href={`${hrefOf("/herramientas/guia")}#respaldos`}>Ver respaldos</a>
       </div>
+      {error && <p className="s-error" role="alert">{error}</p>}
     </section>
   );
 }

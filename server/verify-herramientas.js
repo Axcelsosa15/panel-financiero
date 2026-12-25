@@ -19,6 +19,7 @@ import { FLOWS, simpleRoute } from "../src/simple/routes.js";
 import { GRUPOS, HERRAMIENTAS, ENTRADAS_CATALOGO, buscarHerramientas, herramientasDe } from "../src/herramientas/catalogo.js";
 import { MAX_FIJADAS, FIJADAS_KEY, alternarFijada, guardarFijadas, leerFijadas, limpiarFijadas } from "../src/herramientas/fijadas.js";
 import { POR_DENTRO, estadoDe, estadoCopias, estadoNotificaciones, estadoRespaldo, estadoSincronizacion } from "../src/herramientas/porDentro.js";
+import { syncLastConfirmed, syncPendingText } from "../src/sync/useSyncStatus.js";
 
 const ok = (msg) => console.log("ok ", msg);
 const pathOnly = (ruta) => ruta.split("#")[0];
@@ -94,9 +95,20 @@ for (const e of POR_DENTRO) {
   assert.doesNotThrow(() => estadoDe(e, { sync: 5, copias: "x", push: {}, lastDownload: "no es fecha" }), `${e.id}: con basura no rompe`);
 }
 assert.equal(estadoDe({ estado: () => { throw new Error("x"); } }, {}), null, "un estado que falla se calla");
-assert.deepEqual(estadoSincronizacion({ state: "ok" }), { texto: "Sincronizado", nivel: "ok" });
+assert.deepEqual(estadoSincronizacion({ state: "ok", pending: false }), { texto: "Sincronizado", nivel: "ok" });
+assert.deepEqual(estadoSincronizacion({ state: "ok", pending: true }), { texto: "Cambios pendientes", nivel: "warn" });
+assert.deepEqual(estadoSincronizacion({ state: "ok", pending: null }), { texto: "Estado sin confirmar", nivel: "warn" });
 assert.equal(estadoSincronizacion({ state: "error" }).nivel, "warn");
 assert.equal(estadoSincronizacion(null), null);
+for (const pending of [true, false, null]) {
+  const status = { state: "offline", pending, lastSync: "2026-12-25T18:10:00.000Z" };
+  assert.match(syncLastConfirmed(status), /Última confirmación:.*(?:AM|PM)$/);
+  assert.equal(syncPendingText(status), pending === true ? "Hay cambios por subir."
+    : pending === false ? "No hay cambios locales pendientes." : "No se sabe si quedan cambios por subir.");
+}
+assert.match(syncLastConfirmed({ state: "ok", pending: false, lastSync: "2026-02-30T00:00:00.000Z" }), /Sin sincronización confirmada/);
+assert.equal(syncLastConfirmed({ state: "signed-out", lastSync: "2026-12-25T18:10:00.000Z" }), null);
+
 assert.equal(estadoCopias([]).nivel, "info");
 assert.match(estadoCopias([{ day: "2026-12-20" }, { day: "2026-12-24" }]).texto, /^2 copias · la última del 24/);
 assert.equal(estadoCopias(null), null);

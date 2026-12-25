@@ -13,7 +13,7 @@ import AccountWidgetControls from "./AccountWidgetControls.jsx";
 import { useAccountWidgetPrefs } from "../accountWidgetPrefs.js";
 import { Edit } from "../ui";
 import CifraTraza from "../CifraTraza.jsx";
-import { trazaCuenta, trazaLiquido } from "../trazaCuentas.js";
+import { trazaCuenta, trazaLiquido, calidadSaldos } from "../trazaCuentas.js";
 import { accountNameTaken } from "../../server/fieldParsers.js";
 import { leerTopes, topesLinkedToAccount } from "../../server/topesSettings.js";
 import EmptyState from "../EmptyState";
@@ -65,7 +65,10 @@ export default function Cuentas({ state, save }) {
   const totals = accountTotals(accounts);
   const widgets = useMemo(()=>accountWidgets(state),[state]);
   const incompleteOpening = accounts.some(account=>account.kind!=="tarjeta" && (account.openingBalance == null || account.openingBalance===""));
-  const incompleteDistribution = widgets.distribution.some(row=>row.provisional);
+  const saldoCalidad = useMemo(()=>calidadSaldos(state),[state]);
+  const sinTarjetasProvisional = accounts.some(a=>a.kind!=="tarjeta" && saldoCalidad.get(a.id)?.length);
+  const tarjetasProvisional = accounts.some(a=>a.kind==="tarjeta" && saldoCalidad.get(a.id)?.length);
+  const incompleteDistribution = sinTarjetasProvisional || widgets.distribution.some(row=>row.provisional);
   const mainRef = useRef(null);
   const jumpTo = id=>{
     const panel=mainRef.current?.querySelector(`[data-panel="${id}"]`);
@@ -125,7 +128,7 @@ export default function Cuentas({ state, save }) {
           <div className="ops-value">{accounts.some(account=>account.kind!=="tarjeta")?money(totals.liquid):"—"}</div>
           <div className="ops-meta">
             Hoy · {cuenta(accounts.length - totals.cardCount, "cuenta", "cuentas")}
-            {incompleteDistribution ? " · provisional" : accounts.length ? ` · ${change >= 0 ? "+" : "−"}${money(Math.abs(change))} desde inicial` : ""}
+            {incompleteDistribution ? " · registrado provisional" : accounts.length ? ` · ${change >= 0 ? "+" : "−"}${money(Math.abs(change))} desde inicial` : ""}
             {futureCount ? <span className="cta-note">Previsto {money(state.accounts?.totalLiquid)} con {cuenta(futureCount, "movimiento anotado", "movimientos anotados")} a futuro</span> : null}
           </div>
         </article>
@@ -133,7 +136,7 @@ export default function Cuentas({ state, save }) {
           <article className={`ops-cell ${totals.cards > 0 ? "ops-warn" : ""}`}>
             <div className="ops-label">En tarjetas</div>
             <div className="ops-value">{money(totals.cards)}</div>
-            <div className="ops-meta">{accounts.some(account=>account.kind==="tarjeta"&&(account.openingBalance==null||account.openingBalance===""))?"Saldo por confirmar · no suma al efectivo":totals.cards > 0 ? "Deuda · excluida del efectivo" : "Sin deuda registrada"}</div>
+            <div className="ops-meta">{tarjetasProvisional?"Saldo registrado provisional · no suma al efectivo":totals.cards > 0 ? "Deuda · excluida del efectivo" : "Sin deuda registrada"}</div>
           </article>
         ) : null}
         <article className={`ops-cell ${without ? "ops-warn" : ""}`}>
@@ -184,7 +187,14 @@ export default function Cuentas({ state, save }) {
           <AccountActivityDetails state={state} accounts={accounts}/>
         </WorkspacePanel>
         <WorkspacePanel id="estructura" label="Estructura de cuentas" minSpan={6}>
-          <EstructuraCuentas state={state} save={save} onAdd={(nextKind) => {
+          <EstructuraCuentas state={state} save={save} onJump={(accountId) => {
+            // Baja a la fila de la cuenta en la tabla y pone el cursor en su nombre, sin cambiar de página.
+            const row = mainRef.current?.querySelector(`#cuenta-${accountId}`);
+            if (!row) return false;
+            row.scrollIntoView({ block: "center", behavior: "instant" });
+            row.querySelector("input, button, select")?.focus({ preventScroll: true });
+            return true;
+          }} onAdd={(nextKind) => {
             setKind(nextKind);
             jumpTo("accounts");
             requestAnimationFrame(() => nameInput.current?.focus({ preventScroll: true }));
@@ -272,6 +282,7 @@ export default function Cuentas({ state, save }) {
                 const linkedTopes = topesLinkedToAccount(leerTopes(state.settings?.topes), account.id);
                 const linkedTopesId = `cuenta-topes-vinculados-${account.id}`;
                 const use = activity(account.id);
+                const razonesSaldo = saldoCalidad.get(account.id) || [];
                 return (
                 <tr key={account.id} id={`cuenta-${account.id}`}>
                   <td className="name" data-label="Cuenta">
@@ -298,10 +309,11 @@ export default function Cuentas({ state, save }) {
                   <td className="num calc" data-label={account.kind === "tarjeta" ? "Debes" : "Actual"}>
                     <CifraTraza traza={() => trazaCuenta(state, account.id)} nombre={`el saldo de ${account.name}`}>{money(balanceHoy(account))}</CifraTraza>
                     {balanceHoy(account) !== account.balance ? <span className="cta-note">Previsto {money(account.balance)}</span> : null}
-                    {account.kind === "tarjeta" ? <span className="cta-note">Lo que debes</span> : null}{account.openingBalance == null || account.openingBalance==="" ? <span className="cta-note">Saldo inicial por confirmar</span> : null}
+                    {account.kind === "tarjeta" ? <span className="cta-note">Lo que debes</span> : null}
+                    {razonesSaldo.length ? <span className="cta-note cta-warn" data-saldo-provisional="" role="note">Saldo registrado provisional · {razonesSaldo.join(" · ")}</span> : null}
                   </td>
                   {(() => {
-                    if(account.openingBalance==null||account.openingBalance==="")return <td className="muted" data-label="Cambio">Sin confirmar</td>;
+                    if(razonesSaldo.length)return <td className="muted" data-label="Cambio">Sin confirmar</td>;
                     const diff = (Number(balanceHoy(account)) || 0) - (Number(account.openingBalance) || 0);
                     const good = account.kind === "tarjeta" ? diff <= 0 : diff >= 0;
                     return (
@@ -353,7 +365,7 @@ export default function Cuentas({ state, save }) {
                 <td data-label="Total">Saldo sin tarjetas</td>
                 <td data-label="">{totals.cardCount ? "Sin tarjetas" : ""}</td>
                 <td className="num" data-label="Inicial">{incompleteOpening?"Por confirmar":money(totals.liquidOpening)}</td>
-                <td className="num" data-label="Actual"><CifraTraza traza={() => trazaLiquido(state)} nombre="el saldo sin tarjetas">{money(totals.liquid)}</CifraTraza></td>
+                <td className="num" data-label="Actual"><CifraTraza traza={() => trazaLiquido(state)} nombre="el saldo sin tarjetas">{money(totals.liquid)}</CifraTraza>{sinTarjetasProvisional ? <span className="cta-note cta-warn" data-total-provisional="">Saldo registrado provisional</span> : null}</td>
                 <td className={`num ${incompleteDistribution || change === 0 ? "muted" : change > 0 ? "cta-pos" : "cta-neg"}`} data-label="Cambio">
                   {incompleteDistribution?"Sin confirmar":change === 0 ? "Sin cambio" : `${change > 0 ? "+" : "−"}${money(Math.abs(change))}`}
                 </td>
@@ -385,7 +397,7 @@ export default function Cuentas({ state, save }) {
       >
         <select className="edit" disabled={transferLock.busy} aria-label="Cuenta origen" aria-invalid={fieldIssue("origin")||undefined} aria-describedby={accountDescription("origin")} value={fromId} onChange={(event) => {const next=event.target.value;setFromId(next);if(next===toId)setToId("");}} required>
           <option value="">Desde…</option>
-          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {money(balanceHoy(account))}</option>)}
+          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {money(balanceHoy(account))}{saldoCalidad.get(account.id)?.length ? " · provisional" : ""}</option>)}
         </select>
         <button
           className="ghost cta-swap"
@@ -397,7 +409,7 @@ export default function Cuentas({ state, save }) {
         >⇄</button>
         <select className="edit" disabled={transferLock.busy} aria-label="Cuenta destino" aria-invalid={fieldIssue("destination")||undefined} aria-describedby={accountDescription("destination")} value={toId} onChange={(event) => setToId(event.target.value)} required>
           <option value="">Hacia…</option>
-          {accounts.filter((account) => String(account.id) !== String(fromId)).map((account) => <option key={account.id} value={account.id}>{account.name} · {money(balanceHoy(account))}</option>)}
+          {accounts.filter((account) => String(account.id) !== String(fromId)).map((account) => <option key={account.id} value={account.id}>{account.name} · {money(balanceHoy(account))}{saldoCalidad.get(account.id)?.length ? " · provisional" : ""}</option>)}
         </select>
         <input className="edit" disabled={transferLock.busy} aria-label="Monto a transferir" aria-invalid={fieldIssue("amount")||undefined} aria-describedby={fieldDescription("amount")} placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required />
         <input className="edit" type="date" disabled={transferLock.busy} aria-label="Fecha de transferencia" aria-invalid={fieldIssue("date")||undefined} aria-describedby={fieldDescription("date")} value={date} onChange={(event) => {const next=event.target.value;setDate(next);const match=transferMonthForDate(months,next,monthId);if(match)setMonthId(String(match.id));}} />
@@ -416,7 +428,7 @@ export default function Cuentas({ state, save }) {
         <p className="hint">Una transferencia mueve dinero entre tus cuentas. No cuenta como gasto ni como ingreso.</p>
       )}
       {selectedTransferAccounts.length ? <p id={transferBalanceId} className="hint" aria-label="Saldos registrados de las cuentas seleccionadas">
-        {selectedTransferAccounts.map(({label,account},i)=><span key={label}>{i>0?" · ":""}{label}: {account.name} — {account.kind==="tarjeta"?"deuda registrada hoy":"saldo registrado hoy"} <strong>{money(balanceHoy(account),{digits:2})}</strong>{account.openingBalance==null||account.openingBalance===""?" (provisional)":""}{balanceHoy(account)!==account.balance?<> · Previsto {money(account.balance,{digits:2})}</>:null}</span>)}
+        {selectedTransferAccounts.map(({label,account},i)=><span key={label}>{i>0?" · ":""}{label}: {account.name} — {account.kind==="tarjeta"?"deuda registrada hoy":"saldo registrado hoy"} <strong>{money(balanceHoy(account),{digits:2})}</strong>{saldoCalidad.get(account.id)?.length?" (provisional)":""}{balanceHoy(account)!==account.balance?<> · Previsto {money(account.balance,{digits:2})}</>:null}</span>)}
       </p> : null}
 
         </WorkspacePanel>

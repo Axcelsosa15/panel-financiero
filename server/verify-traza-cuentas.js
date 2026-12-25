@@ -90,9 +90,56 @@ check("cuenta: saldo inicial, movimientos por mes, transferencias y tarjeta con 
   assert.deepEqual(renglon(tarjeta, "mes-1").hijos.map((h) => h.monto), [60, -100], "comprar sube la deuda, pagar la baja");
   assert.match(tarjeta.titulo, /lo que debes/);
   const sinInicial = leer(base({ accounts: [{ id: 1, kind: "banco", name: "Banco", openingBalance: null, sortOrder: 1 }] }));
-  cuadra(trazaCuenta(sinInicial, 1), 0, "sin inicial");
+  const desconocido = trazaCuenta(sinInicial, 1);
+  assert.equal(desconocido.total, 0, "conserva el saldo registrado");
+  assert.equal(desconocido.cuadraRegistro, true, "la suma registrada sí coincide");
+  assert.equal(desconocido.cuadra, false, "no certifica saldo sin punto de partida");
+  assert.equal(desconocido.partesCompletas, false);
+  assert.match(desconocido.provisional.join(" "), /saldo inicial/i);
+  const sinTarjetas = trazaLiquido(sinInicial);
+  assert.equal(sinTarjetas.cuadra, false);
+  assert.equal(sinTarjetas.partesCompletas, false);
+  assert.equal(sinTarjetas.cuadraRegistro, true);
   assert.match(renglon(trazaCuenta(sinInicial, 1), "inicial").origenLabel, /Por confirmar/);
   assert.equal(trazaCuenta(state, 999), null);
+});
+
+check("una fracción de centavo legada no recibe certificado de exactitud", () => {
+  const state = leer(base({ accounts: [
+    { id: 1, kind: "banco", name: "Banco", openingBalance: 100, sortOrder: 1 },
+    { id: 2, kind: "efectivo", name: "Efectivo", openingBalance: 0, sortOrder: 2 },
+    { id: 3, kind: "tarjeta", name: "Tarjeta", openingBalance: 100, sortOrder: 3 },
+  ], txns: [txn(1, "2026-12-01", "variable", "Café antiguo", 1.005, 1),
+    txn(2, "2027-01-02", "variable", "Futuro", 1.005, 2)] }));
+  const before = JSON.stringify(state);
+  const bank = trazaCuenta(state, 1);
+  assert.equal(bank.total, 99);
+  assert.equal(bank.cuadraRegistro, true);
+  assert.equal(bank.cuadra, false);
+  assert.equal(bank.partesCompletas, false);
+  assert.equal(bank.ilegible, true);
+  assert.match(bank.provisional.join(" "), /precisión/i);
+  const legacy = renglon(bank, "mes-1").hijos[0];
+  assert.equal(legacy.monto, -1, "explica el efecto computado sin reescribirlo");
+  assert.match(legacy.nota, /1.005/);
+  const liquid = trazaLiquido(state);
+  assert.equal(liquid.total, 99);
+  assert.equal(liquid.cuadraRegistro, true);
+  assert.equal(liquid.partesCompletas, false);
+  assert.equal(liquid.ilegible, true);
+  assert.match(liquid.provisional.join(" "), /precisión/i);
+  cuadra(trazaCuenta(state, 2), 0, "cero explícito: futuro inválido no afecta hoy");
+  cuadra(trazaCuenta(state, 3), 100, "otra cuenta");
+  assert.equal(JSON.stringify(state), before, "traza no cambia registros");
+});
+
+check("cuenta de tarjeta sin inicial no contamina el total sin tarjetas", () => {
+  const state = leer(base({ accounts: [
+    { id: 1, kind: "banco", name: "Banco", openingBalance: 0, sortOrder: 1 },
+    { id: 2, kind: "tarjeta", name: "Tarjeta", openingBalance: null, sortOrder: 2 },
+  ] }));
+  assert.equal(trazaCuenta(state, 2).partesCompletas, false);
+  cuadra(trazaLiquido(state), 0, "cero conocido sin tarjetas");
 });
 
 check("saldo sin tarjetas: cada cuenta, por tipo, y ninguna tarjeta", () => {

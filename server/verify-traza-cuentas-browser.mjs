@@ -11,7 +11,8 @@ import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
 const KEY = "panel-financiero-model-v1";
-const BASE = "http://127.0.0.1:4173/panel-financiero/#";
+const BASE = (process.env.TRACE_PREVIEW_ORIGIN || "http://127.0.0.1:4173") + "/panel-financiero/#";
+const ORIGIN = new URL(BASE).origin;
 
 function hogar({ muchos = 0 } = {}) {
   const model = seedToModel(initialData(new Date(2026, 11, 16)));
@@ -39,7 +40,7 @@ function hogar({ muchos = 0 } = {}) {
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 async function abrir(ruta, { full = "actual", daily = "actual", width = 390, height = 844, letra = null, touch = false, model = hogar() } = {}) {
   const cx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, serviceWorkers: "block", reducedMotion: touch ? "no-preference" : "reduce", timezoneId: "America/New_York" });
-  await cx.route("**/*", (r) => (r.request().url().startsWith("http://127.0.0.1:4173/") ? r.continue() : r.abort()));
+  await cx.route("**/*", (r) => (r.request().url().startsWith(ORIGIN + "/") ? r.continue() : r.abort()));
   const p = await cx.newPage();
   const errores = [];
   p.on("pageerror", (e) => errores.push(String(e)));
@@ -81,6 +82,7 @@ const CIFRAS = [
   ["/patrimonio", { daily: "actual" }, "#cuenta-1", BANCO], ["/patrimonio", { daily: "v3" }, "#cuenta-3", TARJETA],
   ["/cuentas", { full: "actual" }, "#cuenta-1", BANCO], ["/cuentas", { full: "patrimonial" }, ".table-total", LIQUIDO],
   ["/plan/presupuesto/completo", { daily: "actual" }, ".s-hero", PRESUPUESTO], ["/plan/presupuesto/completo", { daily: "v3" }, ".s-hero", PRESUPUESTO],
+  ["/hoy", { daily: "actual" }, ".s-hoy-hero", PRESUPUESTO], ["/hoy", { daily: "v3" }, ".s-hoy-hero", PRESUPUESTO],
   ["/presupuesto", { full: "actual" }, ".ops-strip", PRESUPUESTO], ["/presupuesto", { full: "patrimonial" }, ".ops-strip", PRESUPUESTO],
 ];
 
@@ -117,6 +119,7 @@ try {
   // Cada parte llega a su registro, dentro del marco en el que estabas.
   await Promise.all([
     ["/plan/presupuesto/completo", {}, ".s-hero", "Límites", "Luz", "/plan/presupuesto/completo#budget-line-2"],
+    ["/hoy", { daily: "v3" }, ".s-hoy-hero", "Límites", "Luz", "/plan/presupuesto/completo#budget-line-2"],
     ["/presupuesto", { full: "patrimonial" }, ".ops-strip", "Límites", "Luz", "/presupuesto#budget-line-2"],
     ["/cuentas", { full: "patrimonial" }, ".table-total", "Banco", "Banco Demo", "/cuentas#cuenta-1"],
     ["/patrimonio", {}, "#cuenta-1", "Dic 2026", "Luz", null],
@@ -161,6 +164,47 @@ try {
   await lote.hoja.waitFor({ state: "detached" });
   await lote.cx.close();
   console.log("ok  semana sin desglose del mes; 92 movimientos; tocar fuera cierra");
+  // Dos saldos registrados que cuadran aritméticamente pero no tienen
+  // evidencia suficiente: un saldo inicial ausente y un importe legado subcentavo.
+  for (const [ruta, prefs, width] of [
+    ["/patrimonio", { daily: "actual" }, 320],
+    ["/patrimonio", { daily: "v3" }, 390],
+    ["/cuentas", { full: "patrimonial" }, 390],
+  ]) {
+    const model = hogar();
+    model.accounts[0].openingBalance = null;
+    model.accounts[1].openingBalance = 100;
+    model.txns = [{ ...model.txns[0], accountId: 2, amount: 1.005 }];
+    const { cx, p, hoja, errores, modelo } = await abrir(ruta, { ...prefs, width, letra: "200%", model });
+    const antes = await modelo();
+    for (const [selector, total, reason] of [
+      ["#cuenta-1", "$0.00", /saldo inicial/i],
+      ["#cuenta-2", "$99.00", /precisión no válida/i],
+      [".table-total", "$99.00", /precisión no válida/i],
+    ]) {
+      const row = p.locator(selector).first();
+      await row.locator(".cifra-traza").waitFor();
+      assert.match(await row.innerText(), /saldo registrado provisional/i);
+      const boton = row.locator(".cifra-traza");
+      await boton.click();
+      await hoja.waitFor();
+      assert.equal(await hoja.locator("[data-traza-total]").innerText(), total);
+      assert.match(await hoja.locator("[data-traza-registro=provisional]").innerText(), /La suma del registro coincide, pero faltan datos por confirmar/i);
+      assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"), "no");
+      assert.match(await hoja.locator("[data-traza-provisional]").innerText(), reason);
+      assert.doesNotMatch(await hoja.innerText(), /No cuadra:|✓ Cuadra al centavo/);
+      await desplegar(hoja);
+      assert.deepEqual(await sumas(hoja), []);
+      assert.deepEqual(await rotos(hoja), []);
+      await p.keyboard.press("Escape");
+      await hoja.waitFor({state:"detached"});
+      assert.ok(await boton.evaluate(b => document.activeElement===b));
+    }
+    assert.equal(await modelo(), antes);
+    assert.deepEqual(errores, []);
+    await cx.close();
+  }
+  console.log("ok  saldos provisionales: suma registrada, motivos, no escritura, 200% en móvil");
   console.log("PASS saldos y presupuesto dicen de dónde salen");
 } finally {
   await browser.close();

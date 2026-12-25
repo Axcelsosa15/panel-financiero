@@ -30,6 +30,8 @@ import { anotarError, subirErrores } from "../registroErrores.js";
 import { ALREADY_REGISTERED, CONFIRM_PENDING, START_FAILED, OFFLINE_LOCAL, authMessage, canOpenOffline, isNetworkFailure } from "./authMessages.js";
 
 const META_KEY = `${STORAGE_KEY}.sync`;
+// Separado de la base y su comparación CAS entre pestañas: solo evidencia de UI.
+const SYNC_STATUS_KEY = `${STORAGE_KEY}.sync-status`;
 const CONFIG_KEY = `${STORAGE_KEY}.supabase`;
 const AUTH_KEY = "panel-financiero-auth";
 /** Lo que una persona dejó sin subir (o su respaldo) mientras otra usa el aparato. */
@@ -38,7 +40,7 @@ const TABLE = "panel_state";
 export const SYNC_EVENT = "panel-sync-applied";
 
 const listeners = new Set();
-let status = { state: "off", message: "", email: "", lastSync: null, choice: null };
+let status = { state: "off", message: "", email: "", lastSync: null, pending: null, choice: null };
 let client = null;
 let clientConfigKey = "";
 let userId = null;
@@ -55,6 +57,9 @@ let retrying = false;
 
 function setStatus(patch) {
   status = { ...status, ...(patch.state ? {bankReview:null} : {}), ...patch };
+  if (["off", "needs-config", "signed-out", "recovery"].includes(patch.state)) {
+    status = { ...status, lastSync: null, pending: null };
+  }
   for (const fn of listeners) fn(status);
 }
 
@@ -100,13 +105,19 @@ export function getConfig() {
 
 export function saveConfig(url, key) {
   if (!validConfig(url, key)) throw new Error("Revisa la URL (empieza con https://) y la clave anon.");
+  const previousProject = projectScope();
   localStorage.setItem(CONFIG_KEY, JSON.stringify({ url: String(url).trim().replace(/\/+$/, ""), key: String(key).trim() }));
   client = null;
+  if (previousProject !== projectScope()) {
+    forgetSyncStamp();
+    setStatus({ lastSync: null, pending: null });
+  }
   return start();
 }
 
 export function forgetConfig() {
   localStorage.removeItem(CONFIG_KEY);
+  forgetSyncStamp();
   client = null;
   setStatus({ state: "needs-config", message: "", email: "", choice: null });
 }
@@ -142,6 +153,74 @@ function writeMeta(meta) {
     // No cabe la base: al unir se busca esa versión en la nube (ver recoverBase).
     localStorage.setItem(META_KEY, JSON.stringify({ ...meta, base: null }));
   }
+}
+
+function projectScope() {
+  return getConfig()?.url?.replace(/\/+$/, "") || null;
+}
+
+/** Solo una fecha del hogar/proyecto actual; nunca una de otro usuario. */
+function readSyncStamp() {
+  try {
+    return JSON.parse(localStorage.getItem(SYNC_STATUS_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+
+function lastGoodSync(owner) {
+  const record = readSyncStamp();
+  const date = record?.lastSync;
+  const project = projectScope();
+  if (!owner || !project || record?.owner !== owner || record?.project !== project
+    || typeof date !== "string" || !Number.isFinite(Date.parse(date))) return null;
+  return new Date(date).toISOString() === date ? date : null;
+}
+
+/** No retener identidad ni fecha en este aparato tras una salida explícita. */
+function forgetSyncStamp(owner = null) {
+  try {
+    if (!owner || readSyncStamp()?.owner === owner) localStorage.removeItem(SYNC_STATUS_KEY);
+  } catch {
+    // Un fallo de almacenamiento no impide salir o conectar.
+  }
+}
+
+/**
+ * true: hay cambios; false: coinciden la base y el hogar; null: sin evidencia
+ * suficiente (una base que no cupo en disco no prueba que esté al día).
+ */
+function pendingFor(owner) {
+  const meta = readMeta();
+  if (!owner || meta.userId !== owner) return null;
+  if (meta.dirty) return true;
+  if (!meta.base) return null;
+  try {
+    // exportModel inicializa una casa vacía si no hay modelo. Un indicador no debe hacerlo.
+    if (localStorage.getItem(STORAGE_KEY) == null) return null;
+    return needsSync(meta);
+  } catch {
+    return null;
+  }
+}
+
+function pendingNow(owner) {
+  const pending = pendingFor(owner);
+  // Un guardado confirmado localmente puede no haber podido marcar dirty.
+  return pending == null && readMeta().userId === owner && status.pending === true ? true : pending;
+}
+
+/** Solo los tres caminos de sincronización confirmada llaman a este helper. */
+function confirmedSync(owner, project) {
+  if (userId !== owner || !project || project !== projectScope()) return;
+  const lastSync = new Date().toISOString();
+  try {
+    localStorage.setItem(SYNC_STATUS_KEY, JSON.stringify({ owner, project, lastSync }));
+  } catch {
+    // La confirmación aún es válida en memoria. No deshacer guardado por
+    // falta de espacio ni modificar la base/dirty de la sincronización.
+  }
+  setStatus({ state: "ok", lastSync, pending: pendingFor(owner), message: "", choice: null });
 }
 
 // The model and metadata are shared by browser tabs. A per-module counter
@@ -193,7 +272,8 @@ function openOffline() {
   if (!meta.userId) return false;
   offlineLocal = true;
   userId = null;
-  setStatus({ state: "offline", email: "", choice: null, message: OFFLINE_LOCAL });
+  setStatus({ state: "offline", email: "", choice: null, message: OFFLINE_LOCAL,
+    lastSync: lastGoodSync(meta.userId), pending: pendingFor(meta.userId) });
   return true;
 }
 
@@ -300,6 +380,7 @@ export async function signOut() {
   // Solo este aparato: el móvil o la computadora de la misma persona siguen dentro.
   if (supabase) await supabase.auth.signOut({ scope: "local" }).catch(() => {});
   const kept = putAwayLocal(owner);
+  if (!owner) forgetSyncStamp();
   const messages = {
     pending: "Saliste. Lo que no se alcanzó a subir queda guardado en este aparato y se sube cuando vuelvas a entrar. Si este aparato no es tuyo, puedes borrarlo abajo.",
     backup: "Saliste. Tus datos quedan en tu cuenta. En este aparato queda el respaldo de Guía para restaurarlo cuando vuelvas. Si este aparato no es tuyo, puedes borrarlo abajo.",
@@ -344,6 +425,7 @@ export function forgetDeviceCopies() {
     }
   }
   clientApi.forgetLooseBackups();
+  forgetSyncStamp();
   setStatus({ state: "signed-out", email: "", choice: null, message: "Borrado. En este aparato ya no queda ninguna copia de tus datos." });
 }
 
@@ -367,6 +449,7 @@ function readStash(owner) {
 function putAwayLocal(owner) {
   const meta = readMeta();
   const who = meta.userId || owner;
+  if (who) forgetSyncStamp(who);
   const { model, backup } = clientApi.takeOutForSignOut();
   const keepModel = model && (meta.baseRev == null || needsSync(meta, model)) && !isBlankModel(model);
   if (who && (keepModel || backup)) {
@@ -570,11 +653,12 @@ export async function syncNow() {
     return;
   }
   const owner = userId;
+  const project = projectScope();
   const supabase = await getClient();
-  if (!supabase || userId !== owner) return;
+  if (!supabase || userId !== owner || project !== projectScope()) return;
   if (running) { again = true; return; }
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    setStatus({ state: "offline", message: "Sin internet. Lo que anotes se sube al volver." });
+    setStatus({ state: "offline", message: "Sin internet. Lo que anotes se sube al volver.", pending: pendingNow(owner) });
     return;
   }
   running = true;
@@ -584,20 +668,20 @@ export async function syncNow() {
     for (let attempt = 0; attempt < 4 && result === "retry"; attempt += 1) {
       result = await runOnce(supabase, owner);
     }
-    if (userId !== owner) return;
+    if (userId !== owner || project !== projectScope()) return;
     if (result === "ok") {
-      setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "", choice: null });
+      confirmedSync(owner, project);
       // Espejo para widget/notificaciones; si falla, no pasa nada.
       publicarSnapshotRitmo(supabase, owner).catch(() => {});
       subirErrores(supabase);
     }
-    else if (result === "retry") setStatus({ state: "error", message: "La nube cambió varias veces seguidas. Vuelve a intentar." });
+    else if (result === "retry") setStatus({ state: "error", pending: pendingNow(owner), message: "La nube cambió varias veces seguidas. Vuelve a intentar." });
   } catch (error) {
-    if (userId !== owner) return;
-    if (isNetworkFailure(error)) setStatus({ state: "offline", message: "Sin conexión con Supabase. Lo que anotes se sube al volver." });
+    if (userId !== owner || project !== projectScope()) return;
+    if (isNetworkFailure(error)) setStatus({ state: "offline", pending: pendingNow(owner), message: "Sin conexión con Supabase. Lo que anotes se sube al volver." });
     else {
       anotarError(error, "sync");
-      setStatus({ state: "error", message: syncErrorMessage(error), ...(error.code === "BANK_IMPORT_CONFLICT" && error.bankReview ? {bankReview:error.bankReview} : {}) });
+      setStatus({ state: "error", pending: pendingNow(owner), message: syncErrorMessage(error), ...(error.code === "BANK_IMPORT_CONFLICT" && error.bankReview ? {bankReview:error.bankReview} : {}) });
     }
   } finally {
     running = false;
@@ -611,6 +695,7 @@ export async function syncNow() {
 /** La persona eligió qué hogar manda la primera vez que conecta este aparato. */
 export async function resolveFirstLink(choice) {
   const owner = userId;
+  const project = projectScope();
   const shown = status.choice;
   const supabase = await getClient();
   if (!supabase || !owner || userId !== owner || !shown) return;
@@ -650,7 +735,11 @@ export async function resolveFirstLink(choice) {
     let replaced=true;
     try{replaced=!sameValue(JSON.parse(localAtStart.model||"null"),row.model);}catch{/* Unreadable prior data was already replaced. */}
     if(replaced)resetNoticeScope("cloud:"+noticeRevision(owner));
-    writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
+    // applySyncedModel puede completar campos de un hogar antiguo. La base
+    // sigue siendo lo realmente confirmado en la nube, no la versión migrada
+    // aquí; incluso si no cabe la base, conserva el aviso de cambios.
+    const dirty = !sameValue(clientApi.exportModel(), row.model);
+    writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty });
   } else {
     const local = clientApi.exportModel();
     if (!(await pushModel(supabase, owner, local, row.rev))) {
@@ -662,7 +751,11 @@ export async function resolveFirstLink(choice) {
     const result = commitLocalBase(owner, row.rev + 1, local, localAtStart, metaAtStart);
     if (result !== "ok") {await syncNow();return;}
   }
-  setStatus({ state: "ok", choice: null, lastSync: new Date().toISOString(), message: "" });
+  confirmedSync(owner, project);
+  // Si quedó una normalización (o un guardado local), que la unión normal
+  // la suba comparando la revisión actual. No afirmar que está limpia ni
+  // esperar al siguiente sondeo: la elección queda pendiente hasta el éxito.
+  if (userId === owner && project && project === projectScope() && status.pending === true) await syncNow();
 }
 
 function schedulePush(delay = 1500) {
@@ -689,6 +782,7 @@ function onLocalWrite() {
   } catch {
     if (userId) setStatus({ state: "error", message: "El movimiento está guardado en este aparato, pero falta espacio para marcarlo como pendiente de sincronizar. Volveré a verificar los datos con la nube." });
   } finally {
+    if (usuarioBorradorId() && status.pending !== true) setStatus({ pending: true });
     if (userId) schedulePush();
   }
 }
@@ -704,6 +798,17 @@ function wire() {
   window.addEventListener("pagehide", flushPending);
   window.addEventListener("online", () => syncNow());
   window.addEventListener("focus", () => syncNow());
+  window.addEventListener("storage", (event) => {
+    const owner = usuarioBorradorId();
+    if (!owner || ![STORAGE_KEY, META_KEY, SYNC_STATUS_KEY].includes(event.key)) return;
+    if (event.key === SYNC_STATUS_KEY) {
+      const lastSync = lastGoodSync(owner);
+      if (lastSync !== status.lastSync) setStatus({ lastSync });
+    } else {
+      const pending = pendingNow(owner);
+      if (pending !== status.pending) setStatus({ pending });
+    }
+  });
   pollTimer = setInterval(() => {
     if (document.visibilityState === "visible") syncNow();
   }, 60_000);
@@ -778,7 +883,7 @@ export async function start({ skipRecovery = false } = {}) {
   userId = session.user.id;
   takeBackLocal(userId);
   setIdFloor(() => Date.now());
-  setStatus({ email: session.user.email || "" });
+  setStatus({ email: session.user.email || "", lastSync: lastGoodSync(userId), pending: pendingFor(userId) });
   await syncNow();
 }
 
@@ -811,6 +916,7 @@ export async function listCloudVersions() {
  * no se pisa: se une con la versión restaurada, como cualquier otro cambio.
  */
 export async function restoreCloudVersion(sourceRev) {
+  const project = projectScope();
   const supabase = await getClient();
   const owner = userId;
   clearTimeout(pushTimer);
@@ -841,7 +947,7 @@ export async function restoreCloudVersion(sourceRev) {
     if (!applyModel(fresh.model, { expectedRaw: localAtStart.model })) { anotado = true;return fresh.rev; }
     resetNoticeScope("cloud:"+noticeRevision(owner));
     writeMeta({ userId: owner, baseRev: fresh.rev, base: fresh.model, dirty: false });
-    setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "" });
+    confirmedSync(owner, project);
     return fresh.rev;
   } catch (error) {
     if (/no longer available/i.test(String(error?.message))) {

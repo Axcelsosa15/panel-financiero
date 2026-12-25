@@ -90,6 +90,7 @@ function Hoja({ traza, val, conSigno, onClose }) {
     };
   }, []);
   const ok = traza.cuadra && traza.partesCompletas !== false;
+  const registroProvisional = !ok && traza.cuadraRegistro === true && Boolean(traza.provisional?.length);
   const titulo = `${traza.titulo}${fecha(traza.hasta) ? ` · hasta el ${fecha(traza.hasta)}` : ""}`;
   return (
     <dialog
@@ -114,13 +115,23 @@ function Hoja({ traza, val, conSigno, onClose }) {
           </button>
         </header>
         {traza.pasos ? <Pasos pasos={traza.pasos} val={val} conSigno={conSigno} alIr={onClose} /> : <Filas filas={traza.filas || []} val={val} conSigno={conSigno} alIr={onClose} />}
-        <p className={`disp-traza-cuadra${ok ? "" : " is-falla"}`} data-traza-cuadra={ok ? "si" : "no"} role={ok ? undefined : "status"}>
+        {traza.manana != null && ok ? (
+          <p className="disp-nota disp-traza-manana" data-traza-manana="">{`Mañana, si hoy no gastas más y nada cambia: ${val(traza.manana)} para el día.`}</p>
+        ) : null}
+        <p className={registroProvisional ? "disp-nota" : `disp-traza-cuadra${ok ? "" : " is-falla"}`} data-traza-cuadra={ok ? "si" : "no"} data-traza-registro={registroProvisional ? "provisional" : undefined} role={ok ? undefined : "status"}>
           {ok
             ? "✓ Cuadra al centavo"
-            : traza.ilegible
+            : registroProvisional ? "La suma del registro coincide, pero faltan datos por confirmar."
+              : traza.ilegible
               ? "No cuadra: hay un dato que no se puede leer, marcado arriba. Revísalo antes de fiarte de la cifra."
               : "No cuadra: la diferencia está marcada arriba. Revisa ese dato antes de gastar."}
         </p>
+        {traza.provisional?.length ? (
+          <div className="disp-traza-provisional" data-traza-provisional="" role="note">
+            <p>{registroProvisional ? "Saldo registrado provisional:" : ok ? "Cuadra con lo que hay, pero la cifra es provisional:" : "Además, la cifra es provisional:"}</p>
+            <ul>{traza.provisional.map((motivo) => <li key={motivo}>{motivo}</li>)}</ul>
+          </div>
+        ) : null}
         <p className="disp-nota">Las flechas abren la cuenta, deuda, gasto fijo o movimiento de donde sale cada parte.</p>
       </div>
     </dialog>
@@ -191,7 +202,7 @@ function Pasos({ pasos, val, conSigno, alIr }) {
   return (
     <ol className="disp-traza-filas disp-traza-pasos">
       {pasos.map((paso) => (
-        <li key={paso.label}>
+        <li key={paso.label} className={paso.ilegible ? "is-falla" : undefined}>
           {paso.hijos?.length ? (
             <details>
               <summary><Renglon row={{ ...paso, origenLabel: paso.nota || "Anotado hoy en Movimientos", hijos: paso.hijos }} conSigno={conSigno} abre /></summary>

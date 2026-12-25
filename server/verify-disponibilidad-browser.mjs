@@ -75,6 +75,7 @@ const importesRotos = (card) => card.evaluate((el) => {
   }
   // Dentro de su columna, no encima de la de al lado.
   for (const n of el.querySelectorAll(".disp-cifra")) if (n.scrollWidth > n.parentElement.clientWidth + 1) malas.push(`fuera de su columna: ${n.textContent}`);
+  for (const n of el.querySelectorAll(".disp-cifra-boton > *")) if (Math.abs(n.getBoundingClientRect().left - n.parentElement.getBoundingClientRect().left) > 1.5) malas.push(`no empieza donde su título: ${n.textContent}`);
   // El texto de una columna no toca la raya de la siguiente.
   const [a, b] = el.querySelectorAll(".disp-periodo");
   if (Math.abs(a.getBoundingClientRect().top - b.getBoundingClientRect().top) < 2) for (const n of a.children) {
@@ -103,6 +104,7 @@ try {
     const { cx, p, card, errores, modelo } = await abrir(ruta, hogar(), { ...prefs, width });
     const antes = await modelo();
     assert.deepEqual(await cifras(card), ESPERADO, `${nombre} ${width}`);
+    assert.equal(await card.locator("[data-revisar]").count(), 0, `${nombre} ${width}: todo cuadra, nada que revisar`);
     if (ruta === "/hoy" && width < 500) {
       // Con tres alertas, la cifra de hoy se ve sin deslizar y antes que ellas.
       assert.ok(await p.evaluate(() => {
@@ -128,7 +130,7 @@ try {
     // «¿De dónde sale?»: cada cifra abre su hoja, con el mismo total, cuadrada
     // al centavo, sin desbordes, con toques de 44 px y el foco de vuelta al cerrar.
     for (const [periodo, cifra, partes] of [
-      ["hoy", ESPERADO[0], [/Para gastar esta semana/, /Repartido entre 2 días/, /Comida/]],
+      ["hoy", ESPERADO[0], [/Para gastar esta semana/, /Repartido entre 2 días/, /Comida/, /Mañana, si hoy no gastas más y nada cambia: \$875\.50 para el día\./]],
       ["semana", ESPERADO[1], [/Banco Demo/, /Efectivo/, /Luz/, /Escrito por ti en Cheque/, /Reservado: pagos de después/]],
       ["mes", ESPERADO[2], [/Banco Demo/, /Renta/, /Cobro/, /Por cobrar/]],
     ]) {
@@ -415,6 +417,55 @@ try {
     await t.cx.close();
   });
   console.log("ok  la hoja se baja con el dedo en el teléfono");
+
+  // Un gasto de hoy con un importe que no se lee: Hoy sigue con su cifra (no cuenta,
+  // como en el saldo) y la tarjeta avisa sin abrirla; la hoja dice cuál es.
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    const model = hogar();
+    model.txns.push({ ...model.txns[0], id: 9, name: "Raro", amount: "abc", sortOrder: 9 });
+    const t = await abrir(ruta, model, { ...prefs, width: 390 });
+    const sano = await abrir(ruta, hogar(), { ...prefs, width: 390 });
+    assert.equal((await cifras(t.card))[0], (await cifras(sano.card))[0], `${nombre}: Hoy tiene cifra, la misma que sin el gasto raro`);
+    await sano.cx.close();
+    const boton = t.card.locator('.disp-cifra-boton:has([data-disp="hoy"])');
+    assert.equal(await boton.getAttribute("data-revisar"), "", `${nombre}: la cifra de hoy pide revisar`);
+    assert.match(await boton.innerText(), /No cuadra · revisar/, `${nombre}: lo dice en la tarjeta`);
+    assert.equal(await t.card.locator("[data-revisar]").count(), 1, `${nombre}: solo Hoy, semana y mes cuadran`);
+    await boton.click();
+    const hoja = t.p.locator('dialog.disp-traza[data-traza="hoy"]');
+    await hoja.waitFor();
+    assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"), "no", `${nombre}: la hoja no dice que cuadra`);
+    assert.match(await hoja.innerText(), /Un gasto de hoy no cuenta/, `${nombre}: dice cuál no cuenta`);
+    assert.match(await hoja.innerText(), /hay un dato que no se puede leer/, `${nombre}: y por qué`);
+    await hoja.locator("summary", { hasText: "Un gasto de hoy no cuenta" }).click();
+    assert.equal(await hoja.locator('a.disp-traza-parte[href*="mov-9"]').count(), 1, `${nombre}: con su flecha al movimiento`);
+    assert.deepEqual(t.errores, [], nombre);
+    await t.cx.close();
+  });
+  console.log("ok  un gasto ilegible no deja Hoy sin cifra y la tarjeta pide revisar");
+
+  // Un gasto fijo sin monto: la tarjeta es provisional y lo dice con lo que le falta;
+  // la hoja cuadra, pero no deja leer ese «✓» como «seguro».
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    const model = hogar();
+    model.budgetLines.push({ id: 9, group: "fijo", name: "Gimnasio", monthlyAmount: null, dueDay: 17, week: null, sortOrder: 9 });
+    const t = await abrir(ruta, model, { ...prefs, width: 390 });
+    assert.match(await t.card.locator(".disp-tag").innerText(), /Provisional/, `${nombre}: provisional`);
+    await t.card.locator("summary").click();
+    assert.match(await t.card.innerText(), /Gimnasio: falta su monto o su fecha; no se reserva/, `${nombre}: la tarjeta dice qué falta`);
+    await t.card.locator('.disp-cifra-boton:has([data-disp="semana"])').click();
+    const hoja = t.p.locator('dialog.disp-traza[data-traza="semana"]');
+    await hoja.waitFor();
+    assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"), "si", `${nombre}: cuadra con lo que hay`);
+    const aviso = hoja.locator("[data-traza-provisional]");
+    assert.equal(await aviso.count(), 1, `${nombre}: la hoja avisa que es provisional`);
+    assert.match(await aviso.innerText(), /Cuadra con lo que hay, pero la cifra es provisional:[\s\S]*Gimnasio: falta su monto o su fecha; no se reserva/, `${nombre}: con el mismo motivo`);
+    const caja = await hoja.evaluate((el) => ({ desborda: el.scrollWidth - el.clientWidth }));
+    assert.ok(caja.desborda <= 1, `${nombre}: el aviso cabe`);
+    assert.deepEqual(t.errores, [], nombre);
+    await t.cx.close();
+  });
+  console.log("ok  la hoja dice cuándo la cifra es provisional aunque cuadre");
 
   // Con movimiento, la hoja sale (baja en el teléfono, se encoge en escritorio)
   // antes de desmontarse, por la X, Esc o el dedo; mientras sale no se toca.

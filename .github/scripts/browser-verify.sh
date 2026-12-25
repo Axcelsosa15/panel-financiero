@@ -54,6 +54,8 @@ suite node server/verify-budget-links-browser.mjs
 suite node server/verify-categoria-detalle-browser.mjs
 suite node server/verify-reglas-browser.mjs
 suite node server/verify-flujo-dinero-browser.mjs
+# La fecha de hoy de verdad, sin reloj falso (también la corre uso-diario.yml cada mañana).
+suite node server/verify-hoy-real-browser.mjs
 suite node server/verify-importar-banco-browser.mjs
 suite node server/verify-cierre-patrimonio-browser.mjs
 suite env SWEEP_STRICT=1 node server/verify-classic-sweep-browser.mjs
@@ -134,6 +136,8 @@ suite node server/verify-notice-surfaces-browser.mjs
 suite node server/verify-payday-notice-context-browser.mjs
 suite node server/verify-notice-menu-browser.mjs
 suite node server/verify-pasivos-browser.mjs
+suite node server/verify-menu-tras-navegar-browser.mjs
+suite node server/verify-dia-a-dia-browser.mjs
 
 if (( selected_count == 0 )); then
   echo "Shard sin suites: índice=$shard_index total=$shard_count" >&2

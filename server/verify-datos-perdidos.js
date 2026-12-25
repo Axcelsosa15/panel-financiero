@@ -15,9 +15,13 @@ import assert from "node:assert/strict";
 
 const store = new Map();
 let topeLocal = Infinity;
+let failSyncStamp = false;
+let failSyncBase = false;
 globalThis.localStorage = {
   getItem: (key) => (store.has(key) ? store.get(key) : null),
   setItem: (key, value) => {
+    if(failSyncStamp && key.endsWith(".sync-status")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
+    if(failSyncBase && key.endsWith(".sync") && JSON.parse(value).base) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     const total = [...store].reduce((sum, [k, v]) => sum + (k === key ? 0 : v.length), String(value).length);
     if (total > topeLocal) throw Object.assign(new Error("lleno"), { name: "QuotaExceededError" });
     store.set(key, String(value));
@@ -327,6 +331,8 @@ const versiones = new Map();
 let fila = null;
 let pedidos = [];
 let alRestaurar = noop;
+let rechazarSync = false;
+let rechazarCommit = false;
 const responder = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(typeof input === "string" ? input : input.url);
@@ -337,12 +343,14 @@ globalThis.fetch = async (input, init = {}) => {
     return responder({ applied: true, revision: fila.rev });
   };
   if (url.pathname.endsWith("/panel_state")) {
+    if (rechazarSync) return responder({code:"XX000",message:"Prueba: error de sincronización"},500);
     const campos = url.searchParams.get("select").split(",").map((campo) => campo.trim());
     pedidos.push(campos.join(","));
     return responder([Object.fromEntries(campos.map((campo) => [campo, fila[campo]]))]);
   }
   if (url.pathname.endsWith("/rpc/panel_commit")) {
     pedidos.push("subir");
+    if (rechazarCommit) return responder({code:"XX000",message:"Prueba: error al confirmar"},500);
     return cuerpo.p_expected_rev === fila.rev ? subir(cuerpo.p_model) : responder({ applied: false, revision: fila.rev });
   }
   if (url.pathname.endsWith("/rpc/panel_restore_revision")) {
@@ -368,6 +376,134 @@ async function entrar(model) {
   await cloud.start();
   assert.equal(cloud.getStatus().state, "ok", cloud.getStatus().message);
 }
+
+await check("L2-25: una sincronización confirmada persiste la fecha y solo confirma lo subido",async()=>{
+  await entrar(base);
+  const key=`${STORAGE_KEY}.sync-status`;
+  const confirmado=cloud.getStatus().lastSync;
+  assert.ok(confirmado);
+  assert.equal(JSON.parse(store.get(key)).lastSync,confirmado);
+  assert.equal(JSON.parse(store.get(key)).owner,USER);
+  assert.equal(cloud.getStatus().pending,false);
+  await clientApi.patchTxn(1,{amount:12.01});
+  assert.equal(cloud.getStatus().pending,true);
+  assert.equal(cloud.getStatus().lastSync,confirmado);
+  rechazarSync=true;
+  try{
+    await cloud.syncNow();
+    assert.ok(["error","offline"].includes(cloud.getStatus().state));
+    assert.equal(cloud.getStatus().pending,true);
+    assert.equal(cloud.getStatus().lastSync,confirmado);
+    assert.equal(JSON.parse(store.get(key)).lastSync,confirmado);
+  }finally{rechazarSync=false;}
+  await cloud.syncNow();
+  assert.equal(cloud.getStatus().pending,false);
+  assert.equal(fila.model.txns.find(t=>t.id===1).amount,12.01);
+  assert.equal(JSON.parse(store.get(key)).lastSync,cloud.getStatus().lastSync);
+});
+
+await check("L2-25: falta de espacio para la fecha no invalida el guardado ni inventa una fecha persistida",async()=>{
+  await entrar(base);
+  const key=`${STORAGE_KEY}.sync-status`;
+  const record=JSON.parse(store.get(key));
+  const ayer={...record,lastSync:"2026-12-24T09:12:00.000Z"};
+  store.set(key,JSON.stringify(ayer));
+  await clientApi.patchTxn(1,{amount:13.01});
+  failSyncStamp=true;
+  try{
+    await cloud.syncNow();
+    assert.equal(cloud.getStatus().state,"ok");
+    assert.equal(cloud.getStatus().pending,false);
+    assert.equal(fila.model.txns[0].amount,13.01);
+    assert.deepEqual(JSON.parse(store.get(key)),ayer);
+  } finally {failSyncStamp=false;}
+  await cloud.signOut();
+  assert.equal(cloud.getStatus().lastSync,null);
+  assert.equal(cloud.getStatus().pending,null);
+  assert.equal(store.has(key),false);
+});
+
+await check("L2-25: elegir el hogar de la nube confirma la fecha solo después de elegir",async()=>{
+  await entrar(base);
+  const key=`${STORAGE_KEY}.sync-status`;
+  store.delete(key);
+  store.delete(`${STORAGE_KEY}.sync`);
+  fila={...fila,model:cambiar(base,m=>{m.txns[0].amount=22.01;})};
+  await cloud.start();
+  assert.equal(cloud.getStatus().state,"choose");
+  assert.equal(cloud.getStatus().lastSync,null);
+  assert.equal(store.has(key),false);
+  const revAntes = fila.rev;
+  await cloud.resolveFirstLink("cloud");
+  assert.equal(fila.rev, revAntes, "si ya es canónica, elegir nube no reescribe");
+  assert.equal(cloud.getStatus().state,"ok");
+  assert.equal(cloud.getStatus().pending,false);
+  assert.equal(clientApi.exportModel().txns[0].amount,22.01);
+  assert.equal(JSON.parse(store.get(key)).lastSync,cloud.getStatus().lastSync);
+});
+
+await check("elegir nube con movimientos antiguos termina de sincronizar la normalización al confirmar", async () => {
+  await entrar(base);
+  store.delete(`${STORAGE_KEY}.sync`);
+  fila = { ...fila, model: cambiar(base, m => {
+    m.txns[0].amount = 42.01;
+    delete m.txns[0].time;
+    delete m.txns[0].mood;
+    delete m.txns[0].transferGroupId;
+    delete m.txns[0].transferLeg;
+  }) };
+  await cloud.start();
+  assert.equal(cloud.getStatus().state, "choose");
+  const previousRev = fila.rev;
+  await cloud.resolveFirstLink("cloud");
+  assert.equal(clientApi.exportModel().txns[0].amount, 42.01);
+  assert.equal(cloud.getStatus().pending, false, "no confirma limpio hasta subir la normalización");
+  assert.equal(cloud.getStatus().state, "ok");
+  assert.equal(fila.rev, previousRev + 1, "solo una escritura para normalizar");
+  assert.equal(fila.model.txns[0].time, null);
+  assert.equal(fila.model.txns[0].mood, null);
+  assert.equal(fila.model.txns[0].transferGroupId, null);
+  assert.equal(fila.model.txns[0].transferLeg, null);
+  assert.deepEqual(fila.model, clientApi.exportModel(), "la versión confirmada es idéntica");
+});
+
+await check("normalización pendiente: si falla la confirmación no oculta cambios y el reintento no los pierde", async () => {
+  await entrar(base);
+  store.delete(`${STORAGE_KEY}.sync`);
+  fila = { ...fila, model: cambiar(base, m => { m.txns[0].amount = 49.01; delete m.txns[0].time; }) };
+  await cloud.start();
+  assert.equal(cloud.getStatus().state, "choose");
+  const rev = fila.rev;
+  rechazarCommit = true;
+  try {
+    await cloud.resolveFirstLink("cloud");
+    assert.equal(cloud.getStatus().state, "error");
+    assert.equal(cloud.getStatus().pending, true);
+    assert.equal(fila.rev, rev);
+    assert.equal(clientApi.exportModel().txns[0].amount, 49.01);
+  } finally { rechazarCommit = false; }
+  await cloud.syncNow();
+  assert.equal(cloud.getStatus().pending, false);
+  assert.equal(fila.rev, rev + 1);
+  assert.deepEqual(fila.model, clientApi.exportModel());
+});
+
+await check("normalización con base que no cupo: sube por revisión pero indicador permanece desconocido", async () => {
+  await entrar(base);
+  store.delete(`${STORAGE_KEY}.sync`);
+  fila = { ...fila, model: cambiar(base, m => { m.txns[0].amount = 51.01; delete m.txns[0].time; }) };
+  await cloud.start();
+  assert.equal(cloud.getStatus().state, "choose");
+  const rev = fila.rev;
+  failSyncBase = true;
+  try {
+    await cloud.resolveFirstLink("cloud");
+    assert.equal(fila.rev, rev + 1);
+    assert.deepEqual(fila.model, clientApi.exportModel());
+    assert.equal(JSON.parse(store.get(`${STORAGE_KEY}.sync`)).base, null);
+    assert.equal(cloud.getStatus().pending, null, "sin base persistida no hay evidencia para el indicador");
+  } finally { failSyncBase = false; }
+});
 
 await check("sin cambios, cada minuto solo se pregunta la versión", async () => {
   await entrar(base);
@@ -418,6 +554,8 @@ await check("volver a una versión sin tocar nada deja exactamente esa versión"
   await cloud.restoreCloudVersion(3);
   assert.equal(clientApi.exportModel().txns[0].amount, 1);
   assert.equal(JSON.parse(store.get(`${STORAGE_KEY}.sync`)).dirty, false);
+  assert.equal(JSON.parse(store.get(`${STORAGE_KEY}.sync-status`)).lastSync,cloud.getStatus().lastSync);
+  assert.equal(cloud.getStatus().pending,false);
 });
 
 await check("lo anotado mientras se restaura no se pierde", async () => {
