@@ -56,6 +56,7 @@ const SUITES = [
   "server/verify-payday-notice-context.mjs",
   "server/verify-errores-visibles.js",
   "server/verify-registro-errores.js",
+  "server/verify-calidad.js",
   "server/verify-api-guards.js",
   "server/verify-http-finance-safety.js",
   "server/verify-cuentas.js",
