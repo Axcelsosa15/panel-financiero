@@ -97,7 +97,7 @@ function Detalle({ debt, state, save }) {
         <div><dt>Pagado en total</dt><dd>{money(debt.totalPaid)}{debt.percentPaid != null ? ` · ${pct(debt.percentPaid, 1)}` : ""}</dd></div>
         <div><dt>Interés al mes</dt><dd>{debt.monthlyInterest == null ? "—" : money(debt.monthlyInterest, { cents: true })}</dd></div>
         <div><dt>Saldo tras el pago del mes</dt><dd>{debt.balanceAfter == null ? "—" : money(debt.balanceAfter)}</dd></div>
-        <div><dt>Plazo con el pago del mes</dt><dd>{plazo}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
+        <div><dt>{debt.payoffBasis === "mínimo" ? "Plazo pagando el mínimo" : "Plazo con el pago del mes"}</dt><dd>{plazo}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
         <div><dt>Interés proyectado</dt><dd>{debt.projectedInterest == null ? "—" : money(debt.projectedInterest)}</dd></div>
         <div><dt>Turno avalancha · bola de nieve</dt><dd>{debt.avalancheRank ?? "—"} · {debt.snowballRank ?? "—"}</dd></div>
       </dl>
