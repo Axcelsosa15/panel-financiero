@@ -37,7 +37,9 @@ import {
   textoEstadoHoy,
   urgenciaProximo,
   textoTopesVacios,
+  ritmoDisponible,
 } from "./hoyResumen.js";
+import { cargarPrefsControl, guardarPrefsControl, sobranteHoy } from "./controlDiario.js";
 import {
   TODOS_HOY_WIDGETS,
   bloquesHoy,
@@ -112,7 +114,6 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   // «Movimientos de hoy» fuera de la primera pantalla.
   const periodos = ["dia", "semana", "mes"].filter((periodo) => shown(`tope-${periodo}`));
   const topesPartidos = partirTopes(periodos, new Set(periodos.filter((periodo) => topesDe(topes, periodo).length)));
-  const hoyTotal = resumenMovimientosHoy(moves);
   const activePeriod = layoutV3 ? periodoMov : "hoy";
   const displayedMoves = activePeriod === "hoy" ? moves : movimientosPeriodo(state, activePeriod);
   const displayedTotal = resumenMovimientosHoy(displayedMoves);
@@ -123,7 +124,11 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   // Presupuesto por día y por semana: el ritmo para llegar a fin de mes con
   // lo que queda. Va en el héroe, en la primera pantalla; los topes por
   // categoría de abajo son otra cosa y se quedan como están.
-  const ritmo = presupuestoRitmo(summary, contextoMesHoy.dias, hoyTotal.salio);
+  const datosRitmo = ritmoDisponible(state);
+  const ritmo = presupuestoRitmo({ budget: datosRitmo.budget, left: datosRitmo.left }, contextoMesHoy.dias, datosRitmo.gastadoHoy);
+  const [prefsControl, setPrefsControl] = useState(() => cargarPrefsControl());
+  const cambiarPrefsControl = (cambio) => setPrefsControl(guardarPrefsControl({ ...prefsControl, ...cambio }));
+  const sobrante = sobranteHoy(state, prefsControl);
   const destino = destinoProximo(nextItem);
   // Sin eco: con el héroe a la vista, «Ritmo del presupuesto» repetía su
   // cifra en «Necesita atención» y empujaba Movimientos fuera de la primera
@@ -132,7 +137,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const senales = ordenarAtencion(senalesSinEco(senalesHoy(state), heroVisible));
   // Estado del ritmo de hoy: el héroe y Movimientos reaccionan a cuánto
   // llevas hoy contra tu presupuesto del día, con color y texto.
-  const estadoHoy = estadoRitmoHoy(ritmo, hoyTotal.salio);
+  const estadoHoy = estadoRitmoHoy(ritmo, datosRitmo.gastadoHoy);
   const urgencia = nextItem ? urgenciaProximo(nextItem.days) : null;
   // Cada cambio del editor (quitar, poner, mover, agregar) se guarda al momento.
   // Antes se anota dónde está cada tarjeta, para que se deslice a su lugar nuevo.
@@ -279,8 +284,36 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
               <p className="s-hero-ritmo-nota">
                 {ritmo.exceso > 0
                   ? "Ya te pasaste del mes: tu ritmo es $0."
-                  : "Ritmo para llegar a fin de mes."}
+                  : "Ritmo para llegar a fin de mes. Cuenta solo tu gasto variable: renta, deuda y ahorro ya están apartados."}
               </p>
+              {sobrante && sobrante.sobrante > 0 ? (
+                <p className="s-hero-sobrante">
+                  {sobrante.destino === "meta" && sobrante.meta
+                    ? `Si hoy no gastas más, sobran ${money(sobrante.sobrante)} para tu meta ${sobrante.meta.nombre} (${sobrante.meta.pct}%).`
+                    : `Si hoy no gastas más, sobran ${money(sobrante.sobrante)} y se reparten: cada día que queda gana ${money(sobrante.extraPorDia)}.`}
+                </p>
+              ) : null}
+              <details className="s-control-ajustes">
+                <summary>Ajustes del ritmo</summary>
+                <label>Sobrante del día
+                  <select value={prefsControl.sobrante} onChange={(e) => cambiarPrefsControl({ sobrante: e.target.value })}>
+                    <option value="repartir">Repartirlo entre los próximos días</option>
+                    <option value="meta">Guardarlo a mi meta principal</option>
+                  </select>
+                </label>
+                <label>Semana
+                  <select value={prefsControl.semana} onChange={(e) => cambiarPrefsControl({ semana: e.target.value })}>
+                    <option value="proximos7">Próximos 7 días</option>
+                    <option value="lunes-domingo">Lunes a domingo</option>
+                  </select>
+                </label>
+                <label>Tono del veredicto
+                  <select value={prefsControl.tono} onChange={(e) => cambiarPrefsControl({ tono: e.target.value })}>
+                    <option value="suave">Suave</option>
+                    <option value="directo">Directo</option>
+                  </select>
+                </label>
+              </details>
             </div>
           ) : null}
           <p className="s-hero-foot">
