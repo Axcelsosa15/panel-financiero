@@ -34,7 +34,7 @@ Confianza: **[Seguro]** comprobado · **[Probable]** leído en el código · **[
 | TD21 | Categorías ligadas por nombre (B7). [Seguro] | Bajo. | M | Ligar por id con migración del modelo. |
 | TD22 | Rutas que no dicen lo que abren (B6). [Seguro] | Bajo. | S | Alias con nombre sin quitar las viejas. |
 | TD23 | Acomodo de pantallas y widgets solo por aparato (B17). [Seguro] | Bajo; puede ser a propósito. | M | Decidir si sube a la nube; si sí, guardarlo en `settings`. |
-| TD24 | Documentos base que faltan (B18): PRD, ARCHITECTURE, DATABASE, TESTING, SECURITY, CHANGELOG. [Seguro] | Bajo: cada agente nuevo adivina. | M | Empezar por TESTING.md y DATABASE.md (ya hay material en `supabase/BACKEND.md` y `server/run-verify.js`). |
+| TD24 | Documentos base (B18): desde el 25 dic hay ARCHITECTURE, DATABASE, TESTING, SECURITY y CHANGELOG. Faltan PRD, DESIGN_SYSTEM y ROADMAP, que piden decisiones de producto de Axcel. [Seguro] | Bajo: cada agente nuevo adivina el producto. | S | PRD.md con Axcel (hay material en `docs/plan-rediseno.md` y `docs/PATRIMONIAL-PDR.md`). |
 
 ## Deuda aceptada (decidido, no se arregla por ahora)
 
