@@ -1,9 +1,8 @@
 // Linter del panel (nivel 5, mantenimiento). Reglas que atrapan errores reales,
 // no estilo: variables sin definir, código que nunca corre, hooks mal usados.
 //
-// Lo que ya existía el 25 dic 2026 está congelado en eslint-suppressions.json:
-// `npm run lint` falla solo con problemas NUEVOS. Al arreglar uno viejo, corre
-// `npm run lint:podar` para sacarlo de la lista. Nunca agregues a la lista a mano.
+// `npm run lint` (server/calidad.js) compara con main: falla solo si un archivo
+// tiene más problemas de una regla que en main. Lo viejo no frena.
 import js from "@eslint/js";
 import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";

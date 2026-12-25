@@ -25,9 +25,8 @@ Identidad: crema/verde/lima. No rediseñar sin que Axcel lo pida.
    - Ejemplo (25 dic 2026): el #293 reescribió parte de «Necesita atención» a la hora de publicarse el #291. Salió bien porque una prueba fijaba el resultado.
 
 ## Linter y tipos (nivel 5)
-- `npm run lint` (ESLint) y `npm run typecheck` (TypeScript sobre el JS) corren en `verify` y fallan solo con problemas **nuevos**.
-- Lo viejo está congelado en `eslint-suppressions.json` y `server/typecheck-base.json`. Si arreglas algo viejo: `npm run lint:podar` o `npm run typecheck:base`.
-- Nunca subas esas listas para tapar un problema nuevo: arréglalo.
+- `npm run lint` (ESLint) y `npm run typecheck` (TypeScript sobre el JS) corren en los PR y comparan con main: fallan solo si un archivo tiene **más** problemas de una regla que en main.
+- Lo que ya había en main no frena. Si el check marca algo, es tuyo: arréglalo, no lo tapes con un `eslint-disable` ni con `@ts-ignore`.
 
 ## Merge
 No mergees hasta que `verify` esté en `success` sobre la cabeza actual del PR
