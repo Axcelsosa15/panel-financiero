@@ -19,6 +19,8 @@
  *  - Basura en el estado (montos raros, fechas malas) nunca rompe ni da NaN.
  */
 
+import { ultimaCuentaPago } from "../debtPayment.js";
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function num(value) {
@@ -190,11 +192,13 @@ export function pagosFijos(state, today = state?.today) {
  * con fecha de hoy, en la categoría fija del mismo nombre.
  * Devuelve null si ya está pagado o no hay monto.
  */
-export function pagoFijoTxn(item, today) {
+export function pagoFijoTxn(item, today, state = null) {
   if (!item || item.tipo !== "fijo") return null;
   const amount = cents(item.falta);
   if (!(amount > 0) || !validDay(today)) return null;
+  const accountId = ultimaCuentaPago(state, item.nombre, "fijo", today);
   return {
+    ...(accountId == null ? {} : { account: { accountId: String(accountId), newAccount: null } }),
     amount,
     category: { group: "fijo", name: item.nombre },
     notes: "Pago fijo",
