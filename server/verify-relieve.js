@@ -6,13 +6,18 @@ const datos = new Map();
 const almacen = { getItem: (k) => datos.get(k) ?? null, setItem: (k, v) => datos.set(k, v) };
 const roto = { getItem() { throw new Error("bloqueado"); }, setItem() { throw new Error("bloqueado"); } };
 
-assert.equal(relieveActivo(almacen), true, "encendido de inicio");
+assert.equal(relieveActivo(almacen), false, "apagado de inicio: un solo aspecto");
+guardarRelieve(true, almacen);
+assert.equal(relieveActivo(almacen), true, "encendido se recuerda");
 guardarRelieve(false, almacen);
 assert.equal(relieveActivo(almacen), false, "apagado se recuerda");
+datos.set(RELIEVE_KEY, "otra cosa");
+assert.equal(relieveActivo(almacen), false, "un valor raro cuenta como apagado");
+datos.set(RELIEVE_KEY, "relieve");
 guardarRelieve(true, almacen);
 assert.equal(relieveActivo(almacen), true, "y se vuelve a encender");
 assert.deepEqual([...datos.keys()], [RELIEVE_KEY], "solo escribe su propia preferencia");
-assert.equal(relieveActivo(roto), true, "sin almacenamiento no falla");
+assert.equal(relieveActivo(roto), false, "sin almacenamiento no falla y queda apagado");
 assert.doesNotThrow(() => guardarRelieve(false, roto));
 
 assert.deepEqual(tamanoLienzo(390, 844, 3), { ancho: 1170, alto: 2532, escala: 3 }, "iPhone: nitidez completa");

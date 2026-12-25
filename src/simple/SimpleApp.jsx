@@ -375,11 +375,23 @@ export default function SimpleApp({
         ) : null}
 
         {layoutV3&&current?.tab?.id==="resumen"&&state&&!state.accounts?.rows?.length&&!state.debts?.rows?.length&&!(state.ledger||[]).some(m=>m.transactions?.length)?<section className="s-card pf-first-use"><div><p className="s-eyebrow">Primer uso · opcional</p><h2>Prepara tu primera semana</h2><p className="s-muted">Empieza con tus saldos y obligaciones. El margen se calculará cuando tengas datos.</p></div><nav aria-label="Primeros pasos"><a href="#/patrimonio"><b>01</b>Agregar cuenta</a><a href="#/plan/presupuesto"><b>02</b>Configurar límites</a><a href="#/plan/cheque"><b>03</b>Planificar cheque</a><a href="#/hoy/anotar"><b>04</b>Anotar primer movimiento</a></nav><a className="s-link" href="#/herramientas/guia#importar">O importar un respaldo de ejemplo →</a></section>:null}
-        {current?.tab?.id==="ajustes"?<MasterPickers simple/>:null}
         {state || onMas ? (
           <div className={`s-view is-${motion.current.dir}`} key={pageKey}>
-            {current?.tab?.id === "ajustes" ? <><VidrioAjuste /><RelieveAjuste activo={relieve} disponible={relieveDisponible} onElegir={elegirRelieve} /></> : null}
             {body}
+            {/* Un solo aspecto (25 dic): el diseño nuevo manda. Los demás aspectos siguen,
+                juntos al final de Ajustes, sin borrarse. */}
+            {current?.tab?.id === "ajustes" ? (
+              <section className="s-clasico" aria-labelledby="s-clasico-title">
+                <header className="s-card s-clasico-head">
+                  <p className="s-eyebrow">Apariencia</p>
+                  <h2 id="s-clasico-title">Clásico: otros aspectos</h2>
+                  <p className="s-hint">El panel usa un solo aspecto: este diseño. Aquí quedan los demás por si quieres probarlos en este dispositivo. No cambian tus datos ni tus pestañas.</p>
+                </header>
+                <MasterPickers simple />
+                <VidrioAjuste />
+                <RelieveAjuste activo={relieve} disponible={relieveDisponible} onElegir={elegirRelieve} />
+              </section>
+            ) : null}
           </div>
         ) : null}
 

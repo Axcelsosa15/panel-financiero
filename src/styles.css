@@ -1,31 +1,32 @@
 :root {
   /*
-   * Tower ops palette — cool slate surfaces + teal signal.
-   * Light, readable, sparse. Not purple, not cream/terracotta, not broadsheet.
+   * Los mismos colores del diseño nuevo (simple.css), para que el panel completo
+   * y el modo diario se vean como una sola app. Deben coincidir con SEED_DEFAULTS
+   * de colorPalettes.js. La paleta de antes (pizarra + teal) sigue en Ajustes.
    */
-  --background: #F5F7FA;
+  --background: #F3F4EF;
   --surface: #FFFFFF;
-  --surface-secondary: #EDF1F5;
-  --border: #D7DEE6;
-  --text-primary: #172436;
-  --text-secondary: #526174;
-  --primary: #0F766E;
-  --primary-hover: #0D5F59;
-  --primary-subtle: #E9F5F1;
-  --positive: #047857;
-  --positive-bg: #ECFDF5;
-  --negative: #B42318;
-  --negative-bg: #FEF3F2;
-  --warning: #A16207;
-  --warning-bg: #FFFBEB;
+  --surface-secondary: #FAFBF7;
+  --border: #E3E6DE;
+  --text-primary: #17211D;
+  --text-secondary: #5A635E;
+  --primary: #213B32;
+  --primary-hover: #18302A;
+  --primary-subtle: #EEF3E2;
+  --positive: #2F6B3F;
+  --positive-bg: #E4F1E6;
+  --negative: #B3261E;
+  --negative-bg: #FBE5E3;
+  --warning: #9A5A0B;
+  --warning-bg: #FDF1DF;
   --editable: #FFF7E0;
   --editable-text: #422006;
   --editable-border: #B45309;
-  /* Chart / secondary accent (cyan signal, distinct from primary teal) */
-  --accent: #155E75;
-  --savings: #0891B2;
-  --ink-rgb: 23, 36, 54;
-  --primary-rgb: 15, 118, 110;
+  /* Acento de gráficas, distinto del primario */
+  --accent: #1F6F6B;
+  --savings: #2F5446;
+  --ink-rgb: 23, 33, 29;
+  --primary-rgb: 33, 59, 50;
 
   /* Legacy aliases → semantic tokens */
   --ink: var(--text-primary);

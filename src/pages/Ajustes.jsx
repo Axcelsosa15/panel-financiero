@@ -145,7 +145,6 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
         <p className="sub tower-brief">Preferencias, datos y mantenimiento del panel</p>
       </header>
       <WorkflowBar />
-      {!inFrame?<MasterPickers/>:null}
       <nav className="ajustes-index" aria-label="Secciones de Ajustes">
         {[["ajustes-datos", "Datos y respaldo"], ["ajustes-apariencia", "Apariencia"], ["conexiones", "Conexiones"], ["zona-de-riesgo", "Zona de riesgo"]].map(([id, label]) => (
           <button key={id} type="button" className="ghost" onClick={() => jumpToSection(id)}>{label}</button>
@@ -168,9 +167,9 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
       <UpdateCheck/>
       <div id="ajustes-apariencia" className="ajustes-section-title">
         <h2>Apariencia y vistas</h2>
-        <p className="hint">Personaliza cómo se ve el panel sin modificar tus finanzas.</p>
+        <p className="hint">El panel usa un solo aspecto: el del diseño nuevo. Los demás quedan aquí, en Clásico, por si quieres probarlos; no cambian tus finanzas.</p>
       </div>
-      {inFrame ? null : <><VidrioAjuste clasico/><Views/></>}
+      {inFrame ? null : <><MasterPickers/><VidrioAjuste clasico/><Views/></>}
 
 
       {inFrame ? (

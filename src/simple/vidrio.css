@@ -274,3 +274,8 @@ html[data-vidrio] :is(.cmd-dialog, .fab-sheet) {
   html[data-vidrio] .wrap,
   html[data-vidrio] :is(.cmd-dialog, .fab-sheet) { --vd-fondo: var(--surface); --vd-hoja: var(--surface); --vd-borde: var(--border); }
 }
+
+/* Clásico: los aspectos que no son el predeterminado, juntos al final de Ajustes. */
+.s-clasico { display: grid; gap: 14px; margin-top: 24px; }
+.s-clasico > * { margin: 0; }
+.s-clasico-head { gap: 6px; }
