@@ -192,6 +192,22 @@ check("un gasto de hoy que no se lee no deja Hoy sin cifra: no cuenta y se marca
   sinNaN(t, "gasto ilegible");
 });
 
+check("hoy dice cuánto tendrás mañana si hoy no gastas más", () => {
+  // Miércoles 2 con cobro el viernes 4: quedan 2 días; mañana es el último y toma toda la semana.
+  const { d } = leer(hogar({ txns: [txn(1, "2026-12-02", "variable", "Café", 4.75, 1)] }), { ...ESCENARIO, essentials: "100.01" });
+  const t = trazar(d, "hoy");
+  assert.equal(t.manana, 845.24);
+  // Y es lo que de verdad dirá la tarjeta mañana, con los mismos datos.
+  const { d: d2 } = leer(hogar({ txns: [txn(1, "2026-12-02", "variable", "Café", 4.75, 1)] }), { ...ESCENARIO, essentials: "100.01" }, new Date(2026, 11, 3));
+  assert.equal(c(d2.hoy.monto), c(t.manana), "mañana coincide con la tarjeta de mañana");
+  // El último día antes del cobro no hay mañana que contar.
+  const { d: ultimo } = leer(hogar(), ESCENARIO, new Date(2026, 11, 3));
+  assert.equal(trazar(ultimo, "hoy").manana, null);
+  // Semana en cero o en contra: tampoco.
+  const { d: corta } = leer(hogar({ accounts: [{ id: 1, kind: "banco", openingBalance: 10, name: "Banco", sortOrder: 1 }] }), { net: "500", essentials: "100", weekly: "0", floor: "0" });
+  assert.equal(trazar(corta, "hoy").manana, null);
+});
+
 check("periodo sin cifra: no hay traza, no una de ceros", () => {
   const { d } = leer(hogar({ accounts: [] }));
   assert.equal(trazar(d, "semana"), null);
@@ -336,6 +352,8 @@ check("300 hogares al azar: todo cuadra al centavo, semana, mes y hoy", () => {
   const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
   const cent = (max) => Math.round(rnd() * max * 100) / 100;
   let vistos = 0;
+  let comparados = 0;
+  let iguales = 0;
   for (let i = 0; i < 300; i += 1) {
     const hoy = new Date(2026, 11, 1 + Math.floor(rnd() * 31));
     const iso = (days) => { const x = new Date(2026, 11, hoy.getDate() + days); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
@@ -350,7 +368,8 @@ check("300 hogares al azar: todo cuadra al centavo, semana, mes y hoy", () => {
     // Algunos hogares con datos a medias: sin monto, sin fecha, sin cuenta, negativos.
     if (rnd() < 0.3) txns.push(txn(90, iso(Math.floor(rnd() * 10)), "variable", "Raro", rnd() < 0.5 ? null : -cent(50), rnd() < 0.5 ? null : 1));
     if (rnd() < 0.2) txns.push(txn(91, null, "variable", "Sin fecha", cent(40), 2));
-    const { d } = leer(hogar({ budgetLines: lines, debts, txns }), escenario, hoy);
+    const model = hogar({ budgetLines: lines, debts, txns });
+    const { d } = leer(model, escenario, hoy);
     for (const periodo of ["hoy", "semana", "mes"]) { const t = trazar(d, periodo); if (t) sinNaN(t, `hogar ${i} ${periodo}`); }
     if (d.semana.monto == null) continue;
     vistos += 1;
@@ -359,11 +378,26 @@ check("300 hogares al azar: todo cuadra al centavo, semana, mes y hoy", () => {
     const h = trazar(d, "hoy");
     assert.equal(h.cuadra, true, `hogar ${i} hoy`);
     assert.equal(c(h.total), c(d.hoy.monto), `hogar ${i} hoy = tarjeta`);
+    if (h.manana != null) {
+      // Repartido entre los días que quedan, sin pasarse de la semana y sin perder más de un centavo por día.
+      const dias = d.hoy.desglose.dias - 1;
+      const semana = c(d.hoy.desglose.semana);
+      assert.ok(c(h.manana) * dias <= semana && semana - c(h.manana) * dias < dias, `hogar ${i}: mañana reparte la semana`);
+      const manana = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
+      const { d: d2 } = leer(model, escenario, manana);
+      if (d2.hoy.monto != null && d2.hoy.desglose.dias === d.hoy.desglose.dias - 1) {
+        comparados += 1;
+        if (c(d2.hoy.monto) === c(h.manana)) iguales += 1;
+      }
+    }
     for (const row of trazar(d, "semana").filas.find((r) => r.clave === "compromisos").hijos) {
       assert.ok(row.fecha && row.href, `hogar ${i}: ${row.label} con fecha y enlace`);
     }
   }
   assert.ok(vistos > 200, `muestra útil: ${vistos}`);
+  // «Mañana» no es una estimación suelta: con los mismos datos es la tarjeta de mañana.
+  assert.ok(comparados > 50, `muestra de mañanas: ${comparados}`);
+  assert.equal(iguales, comparados, "mañana = la tarjeta de mañana en todos los hogares");
 });
 
 console.log(checks.join("\n"));

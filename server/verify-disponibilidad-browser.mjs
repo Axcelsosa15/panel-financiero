@@ -129,7 +129,7 @@ try {
     // «¿De dónde sale?»: cada cifra abre su hoja, con el mismo total, cuadrada
     // al centavo, sin desbordes, con toques de 44 px y el foco de vuelta al cerrar.
     for (const [periodo, cifra, partes] of [
-      ["hoy", ESPERADO[0], [/Para gastar esta semana/, /Repartido entre 2 días/, /Comida/]],
+      ["hoy", ESPERADO[0], [/Para gastar esta semana/, /Repartido entre 2 días/, /Comida/, /Mañana, si hoy no gastas más y nada cambia: \$875\.50 para el día\./]],
       ["semana", ESPERADO[1], [/Banco Demo/, /Efectivo/, /Luz/, /Escrito por ti en Cheque/, /Reservado: pagos de después/]],
       ["mes", ESPERADO[2], [/Banco Demo/, /Renta/, /Cobro/, /Por cobrar/]],
     ]) {

@@ -44,7 +44,7 @@ function estado(txns) {
   const mes = s.ledger.find((row) => row.month.year === 2026 && row.month.month === 12);
   assert.equal(f.ingreso / 100, mes.ingreso, "Entró es el mismo número que Mes");
   assert.equal(f.salio / 100, mes.fijo + mes.variable + mes.ahorro + mes.deuda, "Salió es la suma de los cuatro grupos de Mes");
-  assert.equal(f.queda / 100, mes.flow, "Te quedó es el sobrante de Mes");
+  assert.equal(f.queda / 100, mes.flow, "el sobrante es el mismo de Mes");
   assert.deepEqual(f.entradas, [{ nombre: "Amazon", centavos: 360050 }, { nombre: "Trading", centavos: 40000 }], "Amazon junta sus dos cheques");
   assert.deepEqual(f.grupos.map((g) => [g.id, g.centavos]), [["fijo", 21000], ["variable", 42025], ["ahorro", 50000], ["deuda", 25000]], "la transferencia y el gasto con grupo de transferencia no cuentan");
   assert.equal(f.etiqueta, "Diciembre 2026");

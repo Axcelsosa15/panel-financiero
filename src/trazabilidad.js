@@ -260,7 +260,11 @@ function hoy(data) {
     && Math.floor(base / dias) === parteC
     && suma(legibles) === -gastado
     && tarjeta === Math.max(0, neto);
-  return { periodo: "hoy", titulo: "Hoy", total: dollars(Math.max(0, neto)), neto: dollars(neto), pasos, cuadra, ilegible: ilegibles > 0, partesCompletas: ilegibles === 0 };
+  // Mañana, si hoy no gastas más y nada más cambia: lo de hoy ya bajó la
+  // semana y mañana no hay nada «ya gastado» que devolver, así que la semana
+  // se reparte entre un día menos. El último día antes del cobro no hay mañana.
+  const manana = dias >= 2 && semanaC > 0 ? Math.min(Math.floor(semanaC / (dias - 1)), semanaC) : null;
+  return { periodo: "hoy", titulo: "Hoy", total: dollars(Math.max(0, neto)), neto: dollars(neto), pasos, cuadra, ilegible: ilegibles > 0, partesCompletas: ilegibles === 0, manana: manana == null ? null : dollars(manana) };
 }
 
 /**
