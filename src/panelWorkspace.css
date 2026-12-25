@@ -25,6 +25,11 @@
 .resumen-hub .pw-panel .room-row, .resumen-hub .pw-panel .signal-row, .resumen-hub .pw-panel .next-action-row { padding: 10px 0; }
 .pw-panel.has-min-height, .pw-panel.is-configuring { padding: 10px 10px 22px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .pw-panel.is-configuring { outline: 1px dashed var(--primary); outline-offset: -1px; }
+/* Las tarjetas de una misma fila terminan a la misma altura. Solo donde el panel
+   tiene fondo propio y no lo estás editando: ahí cada uno muestra su alto real. */
+:is(.resumen-hub, .cuentas-tower) .pw-grid:not(.is-editing-layout) { align-items: stretch; }
+/* Mover un panel lo decide movimientoCajas.js; el navegador no corrige el scroll por su cuenta. */
+.pw-grid.is-editing-layout { overflow-anchor: none; }
 .pw-panel.is-drop-target { outline: 2px solid var(--primary); outline-offset: 3px; }
 .pw-controls { display: grid; gap: 8px; padding: 7px 8px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-secondary); }
 .pw-control-top, .pw-control-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
