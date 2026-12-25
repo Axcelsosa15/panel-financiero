@@ -202,6 +202,107 @@ check("300 hogares al azar: el día que falta se explica al centavo y probar no 
   assert.ok(faltas > 60 && propuestas > 20, `muestra útil: ${faltas}, ${propuestas}`);
 });
 
+
+
+// --- Desviación estándar de gasto semanal (datos observados, no pronóstico).
+const { weeklySpendDeviation, volatilityScenarios } = await import("../src/simulatorVolatility.js");
+const sigmaDate = "2026-12-25";
+function sigmaFixture() {
+  const months = [{month:{year:2026,month:11,kind:"history"},transactions:[]},{month:{year:2026,month:12,kind:"plan"},transactions:[]}];
+  let id = 0;
+  const add = (date, amount, section="variable", extra={}) => {
+    const row = { id: ++id, date, amount, section, ...extra };
+    months[date.slice(5,7)==="11"?0:1].transactions.push(row);
+  };
+  // 4 semanas consecutivas cerradas, la última sin gasto variable registrado.
+  add("2026-11-23",10.01); add("2026-11-29",9.99);
+  add("2026-11-30",10.01); add("2026-12-06",29.99);
+  add("2026-12-07",60); add("2026-12-15",200,"ingreso");
+  add("2026-12-09",900,"fijo"); add("2026-12-07",200,"deuda"); add("2026-12-07",30,"ahorro");
+  add("2026-12-09",500,"variable",{transferGroupId:"own"});
+  add("2026-12-21",10000); add("2026-12-27",10000);
+  return {today:sigmaDate,ledger:months};
+}
+check("volatilidad: semanas civiles cerradas, importes al centavo, no doble cuenta", () => {
+  const state=sigmaFixture(), json=JSON.stringify(state);
+  const r=weeklySpendDeviation(state);
+  assert.equal(r.status,"ready");
+  assert.equal(r.n,4);
+  assert.deepEqual(r.weeks.filter(w=>w.status==="observed").map(w=>w.cents),[2000,4000,6000,0]);
+  assert.equal(r.meanCents,3000);
+  // muestral: sqrt((100+100+900+900)/3) = 25.81988897 dólares
+  assert.equal(r.sigmaCents,2582);
+  assert.equal(r.unobservedWeeks,8);
+  assert.equal(r.from,"2026-09-28");
+  assert.equal(r.to,"2026-12-20");
+  assert.equal(JSON.stringify(state),json);
+});
+check("volatilidad: datos insuficientes, subcentavos, semanas sin evidencia y duplicados", () => {
+  const state=sigmaFixture();
+  const empty=weeklySpendDeviation({today:sigmaDate,ledger:[]});
+  assert.equal(empty.status,"insufficient");
+  assert.equal(empty.sigmaCents,null);
+  assert.equal(empty.n,0);
+  // Se descarta la semana con monto no representable sin esconderlo como 0.
+  state.ledger[1].transactions.push({id:900,date:"2026-12-07",amount:1.005,section:"variable"});
+  let r=weeklySpendDeviation(state);
+  assert.equal(r.n,3);
+  assert.equal(r.sigmaCents,null);
+  assert.equal(r.invalidWeeks,1);
+  assert.equal(r.invalidRows,1);
+  const duplicate=sigmaFixture();
+  duplicate.ledger[1].transactions.push({...duplicate.ledger[0].transactions[0],date:"2026-12-07"});
+  r=weeklySpendDeviation(duplicate);
+  assert.equal(r.invalidWeeks,2);
+  assert.equal(r.duplicateRows,1);
+  assert.equal(r.sigmaCents,null);
+  const constant={today:sigmaDate,ledger:[{month:{year:2026,month:12,kind:"plan"},transactions:[]} ]};
+  for (const [i,date] of ["2026-11-30","2026-12-07","2026-12-14","2026-12-20"].entries()) constant.ledger[0].transactions.push({id:i+1,date,amount:0.01,section:"variable"});
+  // Una semana cruza noviembre ausente y dos transacciones se refieren a la misma semana.
+  assert.equal(weeklySpendDeviation(constant).sigmaCents,null);
+});
+check("volatilidad: escenarios sobre el gasto semanal de Cheque; mismo motor y cero escrituras", () => {
+  const {state,cheque}=leer(hogar(),CHEQUE,new Date(2026,11,25));
+  const sample=weeklySpendDeviation(sigmaFixture());
+  const before=JSON.stringify({state,cheque,sample});
+  const risk=volatilityScenarios(state,cheque,sample);
+  assert.equal(risk.status,"ready");
+  assert.deepEqual(risk.scenarios.map(x=>x.weeklyCents),[22418,25000,27582,30164]);
+  for(const x of risk.scenarios){
+    const direct=evaluar(state,{...cheque,weekly:(x.weeklyCents/100).toFixed(2)});
+    assert.deepEqual([x.low,x.shortfallDate,x.shortfall],[direct.bajo,direct.falta,direct.cuanto]);
+  }
+  assert.ok(risk.scenarios[0].low>=risk.scenarios[1].low);
+  assert.ok(risk.scenarios[3].low<=risk.scenarios[2].low);
+  assert.equal(JSON.stringify({state,cheque,sample}),before);
+  assert.equal(volatilityScenarios(state,{...cheque,weekly:""},sample).status,"missing-plan");
+  assert.equal(volatilityScenarios(state,{...cheque,weekly:"1.005"},sample).status,"missing-plan");
+  assert.equal(volatilityScenarios(state,cheque,weeklySpendDeviation({today:sigmaDate,ledger:[]})).status,"insufficient");
+});
+
+check("volatilidad: 100 muestras contrastadas con cálculo independiente y sigma=0", () => {
+  const base = sigmaFixture();
+  const observed = ["2026-11-23","2026-11-30","2026-12-07","2026-12-14"];
+  for (let i=0; i<100; i++){
+    const cents = i===0 ? [1,1,1,1] : [1+(i*97)%1009, 1+(i*193)%701, 1+(i*17)%251, 1+(i*53)%509];
+    const state={...base,ledger:base.ledger.map(x=>({...x,transactions:[]}))};
+    observed.forEach((date,j)=>state.ledger[date.slice(5,7)==="11"?0:1].transactions.push({id:j+1,date,amount:cents[j]/100,section:"variable"}));
+    const mean=cents.reduce((a,b)=>a+b,0)/4;
+    const sigma=Math.sqrt(cents.reduce((sum,x)=>sum+(x-mean)**2,0)/3);
+    const actual=weeklySpendDeviation(state);
+    assert.equal(actual.meanCents,Math.round(mean),i);
+    assert.equal(actual.sigmaCents,Math.round(sigma),i);
+    assert.equal(actual.sigma2Cents,Math.round(2*sigma),i);
+    assert.equal(actual.provisional,true,"solo semanas con evidencia");
+  }
+  const {state,cheque}=leer(hogar(),CHEQUE,new Date(2026,11,25));
+  const sample=weeklySpendDeviation(sigmaFixture());
+  const zeroFloor=volatilityScenarios(state,{...cheque,weekly:"1.00"},sample);
+  assert.equal(zeroFloor.scenarios[0].weeklyCents,0);
+  assert.equal(zeroFloor.scenarios[0].deltaCents,-100);
+  assert.equal(volatilityScenarios(state,{...cheque,weekly:"1000000000"},sample).status,"out-of-range");
+});
+
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("verify-simulador-escenarios: FALLÓ");
 else console.log("PASS escenarios del simulador: deuda y efectivo juntos");
