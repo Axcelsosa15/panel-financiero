@@ -123,3 +123,25 @@
   .simulador-tower .sim-draft .herramientas-field { flex: 1 1 120px; min-width: 0; }
   .simulador-tower .sim-draft .herramientas-field .edit { width: 100%; min-width: 0; max-width: none; }
 }
+
+/* Escenarios lado a lado: una tarjeta por escenario, en columnas donde caben. */
+.simulador-tower .sim-esc { display: grid; gap: 10px; min-width: 0; }
+.simulador-tower .sim-esc h2 { margin: 0; }
+.simulador-tower .sim-esc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 10px; }
+.simulador-tower .sim-esc-card { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 12px; border: 1px solid var(--border, #cfd8d3); border-radius: 12px; }
+.simulador-tower .sim-esc-card.is-mejor { border-color: var(--positive, #2f7d4f); box-shadow: inset 0 0 0 1px var(--positive, #2f7d4f); }
+.simulador-tower .sim-esc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.simulador-tower .sim-esc-nombre { flex: 1 1 140px; min-width: 0; font-weight: 650; }
+.simulador-tower .sim-esc-campos { display: flex; flex-wrap: wrap; gap: 8px; }
+.simulador-tower .sim-esc-campos .herramientas-field { flex: 1 1 110px; min-width: 0; }
+.simulador-tower .sim-esc-campos .edit { width: 100%; min-width: 0; max-width: none; }
+.simulador-tower .sim-esc-dl { display: grid; gap: 6px; margin: 0; }
+.simulador-tower .sim-esc-dl > div { display: grid; gap: 1px; min-width: 0; }
+.simulador-tower .sim-esc-dl dt { font-size: 0.8rem; color: var(--text-secondary, #5b6b63); }
+.simulador-tower .sim-esc-dl dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.simulador-tower .sim-esc-dl dd a { display: inline-flex; align-items: center; min-height: 44px; }
+.simulador-tower .sim-esc-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.simulador-tower .sim-esc-acciones > button,
+.simple .s-legacy .simulador-tower .sim-esc-acciones > button,
+.simulador-tower .sim-esc-agregar { flex: 1 1 130px; min-height: 44px; max-width: 100%; white-space: normal; }
+.simulador-tower .sim-esc-agregar { justify-self: start; flex: none; }
