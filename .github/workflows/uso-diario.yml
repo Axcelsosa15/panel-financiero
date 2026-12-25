@@ -1,0 +1,96 @@
+# Prueba diaria: usa el panel como Axcel, cada mañana, aunque nadie haya
+# tocado el código. Las de `verify` solo corren cuando llega un cambio; esta
+# corre sola con la fecha real, así un fallo de fin de mes, de cambio de año o
+# de la página publicada se ve en rojo antes de que él abra el panel.
+#
+# Si falla: el run queda en rojo en Actions, el resumen dice qué paso falló y
+# GitHub manda el aviso de workflow fallido. Hogar inventado; nada sale a
+# Supabase ni a otro sitio (las pruebas cortan todo lo que no es la página).
+name: Prueba diaria del panel
+
+on:
+  schedule:
+    # 11:15 UTC = 6:15 AM en Nueva York en invierno (7:15 AM en verano).
+    - cron: "15 11 * * *"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/uso-diario.yml
+      - server/verify-hoy-real-browser.mjs
+      - server/verify-dia-a-dia-browser.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uso-diario-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  uso-diario:
+    name: uso diario (${{ matrix.donde }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # main: el código de hoy, armado aquí; recorrido completo con datos inventados.
+        # publicada: lo que Axcel abre en su teléfono. Pide cuenta, así que solo se
+        # revisa que abra y pida entrar sin errores; nunca se entra con la suya.
+        donde: [main, publicada]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Install pinned browser test runner
+        run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.52.0
+      - name: Prepare compatible Chromium
+        run: |
+          if command -v google-chrome >/dev/null; then
+            echo "CHROME_BIN=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          elif command -v chromium >/dev/null; then
+            echo "CHROME_BIN=$(command -v chromium)" >> "$GITHUB_ENV"
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Build y preview
+        if: matrix.donde == 'main'
+        run: |
+          npm run build:pages
+          VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview.log 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null
+      - name: Tres días seguidos (gastos, cierre, sin internet)
+        if: matrix.donde == 'main'
+        run: node server/verify-dia-a-dia-browser.mjs
+      - name: Hoy con la fecha real
+        # Corre aunque el recorrido de tres días haya fallado: un fallo no esconde el otro.
+        if: ${{ !cancelled() }}
+        env:
+          PANEL_URL: ${{ matrix.donde == 'publicada' && 'https://axcelsosa15.github.io/panel-financiero/' || '' }}
+        run: node server/verify-hoy-real-browser.mjs
+      - name: Resumen
+        if: always()
+        env:
+          RESULTADO: ${{ job.status }}
+          DONDE: ${{ matrix.donde }}
+        run: |
+          if [ "$RESULTADO" = success ]; then
+            echo "✅ Prueba diaria en verde ($DONDE, $(TZ=America/New_York date '+%d %b %Y %I:%M %p ET'))." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "❌ La prueba diaria falló ($DONDE). El paso en rojo y la anotación de arriba dicen dónde; las capturas están en el artefacto." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: uso-diario-${{ matrix.donde }}
+          path: qa-screenshots/
+          if-no-files-found: ignore
+          retention-days: 14
