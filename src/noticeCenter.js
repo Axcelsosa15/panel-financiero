@@ -3,6 +3,7 @@ import {createNoticeStore,makeNotice,noticeRevision,setActiveNoticeStore} from "
 import {getConfig,usuarioActualId} from "./sync/cloud.js";
 import useSyncStatus from "./sync/useSyncStatus.js";
 import {senalesHoy,senalesMetas,senalesCheque,senalesPatrones,senalesPresupuesto} from "./simple/senales.js";
+import {pendingPressureRows} from "./panoramaSignals.js";
 import {obligacionesIncompletas} from "./obligacionesIncompletas.js";
 import {paycheckDefaults,planPaycheck} from "./paycheck.js";
 export {makeNotice,noticeRevision,createNoticeStore} from "./noticeStore.js";
@@ -16,7 +17,7 @@ const budget=state=>Object.entries(state?.budget||{}).sort(([a],[b])=>a.localeCo
 export function noticeForSignal(signal,state){
  if(!signal||!["warn","caution"].includes(signal.level))return null;
  const evidence={level:signal.level,label:signal.label,value:signal.value,status:signal.status,items:signal.items,links:signal.links,
-  source:state&&({plan:()=>[state.activeMonth,budget(state)],payday:()=>[state.today,accounts(state),upcoming(state),debts(state),budget(state),state.settings?.paycheck],
+  source:state&&({plan:()=>[state.activeMonth,budget(state)],payday:()=>[state.today,accounts(state),upcoming(state),debts(state),budget(state),state.settings?.paycheck,byKey(pendingPressureRows(state).map(r=>[r.id,r.name,r.amount,r.dueDate,r.section,r.accountId,r.category,r.saved]))],
   semana:()=>[state.today,upcoming(state),debts(state),budget(state)],atraso:()=>debts(state),avalanche:()=>debts(state),
   buffer:()=>[state.settings?.emergencyFund,budget(state),accounts(state)],liquidez:()=>[state.today,accounts(state),upcoming(state),state.settings?.paycheck,rowsOf(state).map(t=>[t.id,t.accountId,t.date,t.amount,t.section,t.transferGroupId,t.transferLeg])],
   etapa:()=>[state.settings?.emergencyFund,accounts(state),debts(state),upcoming(state),state.weekly],racha:()=>[state.history,state.kpis],fondeo:()=>state.propFirms,evaluaciones:()=>state.propFirms,habit:()=>[budget(state),state.journal?.counts]}[signal.id]?.()??null)};

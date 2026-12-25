@@ -63,14 +63,18 @@
 .s-mapa-bancario .mb-account-balance>strong { font-size:1.14rem; line-height:1.1; }
 .s-mapa-bancario .mb-aliases { display:grid; gap:5px; border-left:2px solid var(--s-line); margin-left:10px; padding-left:10px; }
 .s-mapa-bancario .mb-aliases>header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 10px; }
-.s-mapa-bancario .mb-aliases h4>span,.s-mapa-bancario .mb-movement-details summary>span { color:var(--s-muted); font-size:.75rem; margin-left:4px; }
+.s-mapa-bancario .mb-aliases h4>span,.s-mapa-bancario .mb-movement-details summary>span:not(.mb-movement-title) { color:var(--s-muted); font-size:.75rem; margin-left:4px; }
 .s-mapa-bancario .mb-aliases>p { font-size:.78rem; }
 .s-mapa-bancario .mb-aliases li { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; padding:3px 0; border-top:1px solid var(--s-line); }
 .s-mapa-bancario .mb-aliases li>strong { flex:1 1 7rem; }
 .s-mapa-bancario .mb-alias-icon { color:var(--s-muted); font-size:.8rem; }
 .s-mapa-bancario .mb-movement-details { border-top:1px solid var(--s-line); min-width:0; }
 .s-mapa-bancario .mb-movement-details summary { display:flex; gap:8px; align-items:center; cursor:pointer; font-weight:600; font-size:.84rem; }
-.s-mapa-bancario .mb-movement-details summary::before { content:"›"; color:var(--s-muted); font-size:1.12em; transform:rotate(0deg); }
+/* Keep the disclosure title, chevron and count inside the account width even
+   when the platform fallback font has wider glyphs. */
+.s-mapa-bancario .mb-movement-details summary>.mb-movement-title { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
+.s-mapa-bancario .mb-movement-details summary>span:not(.mb-movement-title) { flex:none; margin-left:0; }
+.s-mapa-bancario .mb-movement-details summary::before { flex:none; content:"›"; color:var(--s-muted); font-size:1.12em; transform:rotate(0deg); }
 .s-mapa-bancario .mb-movement-details[open] summary::before { transform:rotate(90deg); }
 .s-mapa-bancario :is(.mb-movements,.mb-edges,.mb-issues)>li { display:flex; gap:8px 10px; align-items:baseline; flex-wrap:wrap; border-top:1px solid var(--s-line); padding:10px 0; min-width:0; }
 .s-mapa-bancario :is(.mb-movements,.mb-edges,.mb-issues)>li>div { flex:1 1 8rem; min-width:0; display:grid; gap:4px; font-size:.88rem; }

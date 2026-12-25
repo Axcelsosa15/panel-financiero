@@ -90,13 +90,27 @@ export function pressureDataIncomplete(state) {
       (line.plan && Number(line.dueDay) > 0 && Number(state.today?.slice(8,10)) > Number(line.dueDay) && num(line.spent) < Number(line.monthlyAmount)));
 }
 
+/** Pending outflows are not registered obligations, but make the fixed
+ * seven-day view provisional. Do not double-deduct them or use the draft
+ * payday from Cheque. Overdue dated plans are also pending in this horizon. */
+export function pendingPressureRows(state) {
+  const today = Date.parse(`${state?.today}T00:00:00Z`);
+  if (!Number.isFinite(today)) return [];
+  const cutoff = new Date(today + 7 * 86400000).toISOString().slice(0, 10);
+  return (Array.isArray(state?.plans?.pending) ? state.plans.pending : []).filter(row => {
+    if (!row || row.paid || row.paidTxnId != null || row.section === "ingreso" || typeof row.dueDate !== "string") return false;
+    const due = Date.parse(`${row.dueDate}T00:00:00Z`);
+    return Number.isFinite(due) && new Date(due).toISOString().slice(0, 10) === row.dueDate && row.dueDate <= cutoff;
+  });
+}
+
 /** Registered obligations over a fixed 7-day horizon, not the actual payday. */
 export function paydayPressure(state, { incomplete = false } = {}) {
   const due7 = num(state.upcoming?.sum7);
   const count7 = num(state.upcoming?.count7);
   const cashRaw = liquidCashToday(state);
   const cash = knownNumber(cashRaw) ? num(cashRaw) : null;
-  const provisional = incomplete || pressureDataIncomplete(state);
+  const provisional = incomplete || pressureDataIncomplete(state) || pendingPressureRows(state).length > 0;
   const unknownDue = (state.upcoming?.horizonRows || state.upcoming?.rows || []).filter(row => row.status !== "Pagado ✓" && knownNumber(row.days) && Number(row.days) <= 7 && !knownNumber(row.remaining)).length;
   const coverage = cash == null || cash <= 0
     ? null

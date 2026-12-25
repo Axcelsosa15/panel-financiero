@@ -218,6 +218,10 @@ export function comercio(texto) {
   return plano(textoLimpio(texto)).replace(/\d+/g, " ").replace(/\s+/g, " ").trim();
 }
 
+/** Equivalence of bank source text used by the existing CSV fingerprint.
+ * Keep accents, punctuation and digits; merchant matching is deliberately broader. */
+export const normalizarTextoHuella = texto => String(texto ?? "").toUpperCase().replace(/\s+/g, " ").trim();
+
 /** Huella de 53 bits (cyrb53). No es seguridad: solo distingue filas. */
 function huella(texto) {
   let a = 0xdeadbeef;
@@ -293,7 +297,7 @@ export function leerFilas(datos, { columnas, orden, alReves = false }) {
       malas.push({ linea, motivo: "el signo del monto contradice el tipo de cargo o abono" });
       continue;
     }
-    const base = huella(JSON.stringify([dia, firmado, crudo.toUpperCase().replace(/\s+/g, " ").trim()]));
+    const base = huella(JSON.stringify([dia, firmado, normalizarTextoHuella(crudo)]));
     const vez = (vistas.get(base) || 0) + 1;
     vistas.set(base, vez);
     filas.push({ linea, fecha: dia, centavos: firmado, crudo, texto: textoLimpio(crudo), ref: `b1:${base}:${vez}` });

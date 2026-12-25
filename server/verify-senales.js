@@ -250,7 +250,10 @@ assert.equal(liquidez14(missingAccount).level,"caution");
 assert.match(liquidez14(missingAccount).status,/Proyección parcial/);
 assert.equal(liquidez14(cleanLiquidity,{floor:101}).level,"caution");
 assert.match(liquidez14(cleanLiquidity,{floor:101}).status,/mínimo protegido/);
-assert.equal(senalesCheque(cleanLiquidity,{incomplete:true}).every(signal=>signal.level==="caution"),true);
+const draftQuality=senalesCheque(cleanLiquidity,{incomplete:true});
+assert.equal(draftQuality.find(signal=>signal.id==="liquidez").level,"caution");
+assert.deepEqual(draftQuality.find(signal=>signal.id==="payday"),senalesHoy(cleanLiquidity).find(signal=>signal.id==="payday"),"fixed 7-day registered payments ignore private draft inputs");
+assert.equal(senalesCheque(missingAccount).find(signal=>signal.id==="payday").level,"caution","dated pending plan prevents false certainty in shared indicator");
 assert.equal(liquidez14(cuentas,{incomplete:true}).level,"warn","el aviso real prevalece");
 ok("liquidez: proyección parcial, saldo protegido, escenarios en vivo y descuadre mantienen semántica sin cambiar cálculo");
 

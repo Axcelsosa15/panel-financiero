@@ -6,6 +6,7 @@ import { seedToModel } from "../src/clientStore.js";
 import { initialData } from "./initial.js";
 import { compute } from "./finance.js";
 import { buildBankFlow } from "../src/bankFlow.js";
+import { leerFilas } from "../src/banco/csv.js";
 
 const today=new Date(2026,11,24,12),base=seedToModel(initialData(today));
 base.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
@@ -69,6 +70,39 @@ const equiv=(left,right,transferMode=false)=>{
 equiv(side([txn(1)]),side([txn(101,{sortOrder:99})]));
 equiv(side(transfer(1,1,2)),side(transfer(101,101,2).map(t=>({...t,name:"Etiqueta renombrada",sortOrder:90}))),true);
 equiv(side(transfer(1,1,2,b)),side(transfer(101,101,2,b)),true);
+// An actual exported row can vary only in letter case or whitespace. The
+// fingerprint already treats both as the same bank source. Preserve each
+// representative's original text; do not confuse the bank's description with
+// editable user notes (which remain strict evidence).
+const parsedBank=(description,cents=-12.34)=>{
+ const {filas,malas}=leerFilas([{linea:1,celdas:["2026-12-22",description,String(cents)]}],
+  {columnas:{fecha:0,texto:1,monto:2},orden:"md"});
+ assert.deepEqual(malas,[]);assert.equal(filas.length,1);
+ return {ref:filas[0].ref,text:filas[0].texto};
+};
+const caseBank=parsedBank("CAFÉ   NORTE"),caseBank2=parsedBank("Café norte");
+assert.equal(caseBank.ref,caseBank2.ref);
+assert.notEqual(caseBank.text,caseBank2.text);
+const caseLeft=side([txn(1,{bank:caseBank,notes:"Mi recibo"})]);
+const caseRight=side([txn(101,{bank:caseBank2,notes:"Mi recibo"})]);
+equiv(caseLeft,caseRight);
+for(const [local,remote] of [[caseLeft,caseRight],[caseRight,caseLeft]]){
+ const merged=mergeModels(base,local,remote,[]);
+ assert.ok([caseBank.text,caseBank2.text].includes(merged.txns[0].bank.text));
+ assert.equal(merged.txns[0].bank.ref,caseBank.ref);
+ assert.equal(merged.txns[0].notes,"Mi recibo");
+}
+const inBank=parsedBank("ABONO  NORTE",12.34),inBank2=parsedBank("Abono norte",12.34);
+assert.equal(inBank.ref,inBank2.ref);
+equiv(side(transfer(1,1,2,inBank).map(t=>({...t,bank:t.transferLeg==="out"?caseBank:inBank}))),
+ side(transfer(101,101,2,inBank2).map(t=>({...t,bank:t.transferLeg==="out"?caseBank2:inBank2}))),true);
+// A truly different source description with the same ref is corruption or a
+// collision, not a harmless variant. Accents and punctuation remain evidence.
+for(const text of ["CAFE NORTE","CAFÉ-NORTE","CAFÉ SUR"]){
+ rejected(caseLeft,side([txn(101,{bank:{...caseBank2,text},notes:"Mi recibo"})]));
+}
+rejected(caseLeft,side([txn(101,{bank:caseBank2,notes:"MI RECIBO"})]));
+rejected(caseLeft,side([txn(101,{bank:caseBank2,notes:"Otra nota"})]));
 // Interleaving the legs with identical bank provenance must choose a whole group.
 const interleaved=side([transfer(1,1,2,b)[0],transfer(101,101,2,b)[1],transfer(1,1,2,b)[1],transfer(101,101,2,b)[0]]);
 const whole=dedupeBankRows(base,interleaved);assert.equal(whole.txns.length,2);assert.equal(new Set(whole.txns.map(t=>t.transferGroupId)).size,1);assert.equal(flow(whole).edges[0].cents,1234);checks++;

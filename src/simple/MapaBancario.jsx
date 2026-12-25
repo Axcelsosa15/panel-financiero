@@ -174,8 +174,8 @@ function Account({ account, cards, busy, edit, remove, rows, trace, today, draft
       <button type="button" className="s-ghost ghost" disabled={busy} onClick={event => edit("assignment", account, event.currentTarget)} aria-label={`Cambiar institución de ${account.name}`}>{account.institutionId ? "Cambiar institución" : "Asignar institución"}</button>
       <a className="s-link" href={hrefOf("/patrimonio")}>Ver cuentas →</a>
     </div>
-    <details className="mb-movement-details"><summary>Movimientos del periodo <span>{rows?.length || 0}</span></summary><MovementList rows={trace.scope({accountIds:[account.id]})} /></details>
-    {account.futureTransactions?.length ? <details className="mb-movement-details"><summary>Movimientos futuros anotados <span>{account.futureTransactions.length}</span></summary><MovementList rows={trace.scope({accountIds:[account.id],period:"future"})}/></details> : null}
+    <details className="mb-movement-details"><summary><span className="mb-movement-title">Movimientos del periodo</span><span>{rows?.length || 0}</span></summary><MovementList rows={trace.scope({accountIds:[account.id]})} /></details>
+    {account.futureTransactions?.length ? <details className="mb-movement-details"><summary><span className="mb-movement-title">Movimientos futuros anotados</span><span>{account.futureTransactions.length}</span></summary><MovementList rows={trace.scope({accountIds:[account.id],period:"future"})}/></details> : null}
   </li>;
 }
 

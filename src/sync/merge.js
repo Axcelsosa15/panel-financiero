@@ -1,4 +1,5 @@
 import { bankSyncReview } from "./bankSyncReview.js";
+import { normalizarTextoHuella } from "../banco/csv.js";
 import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts } from "../../server/bankDirectory.js";
 import { guardarChoques } from "./choques.js";
 import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts,normalizePlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
@@ -389,7 +390,9 @@ export function dedupeBankRows(base, model) {
     row.accountId ?? null, row.monthId ?? null, row.week ?? null, row.section ?? null,
     row.date ?? null, row.amount ?? null, transfer ? row.transferLeg ?? null : row.name ?? null,
     row.time ?? null, row.notes ?? null, row.method ?? null, row.mood ?? null, Boolean(row.paid),
-    row.bank ? [row.bank.ref ?? null, row.bank.text ?? ""] : null,
+    // Bank text is source metadata (not editable notes); its fingerprint
+    // already ignores case and whitespace. Preserve the winning raw text.
+    row.bank ? [row.bank.ref ?? null, normalizarTextoHuella(row.bank.text)] : null,
   ];
   const event = row => {
     if (row.transferGroupId == null) return JSON.stringify(["txn", evidence(row)]);
