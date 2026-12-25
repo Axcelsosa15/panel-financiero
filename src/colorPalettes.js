@@ -109,6 +109,32 @@ function mixHex(aHex, bHex, t) {
 
 /** Seed defaults (matches styles.css :root) — used before DEFAULT_TOKENS exists. */
 const SEED_DEFAULTS = {
+  // Los mismos colores del diseño nuevo (simple.css): el panel completo y el modo
+  // diario se ven como una sola app. Los de antes siguen como «Pizarra + teal (clásico)».
+  primary: "#213B32",
+  primaryHover: "#18302A",
+  primarySubtle: "#EEF3E2",
+  background: "#F3F4EF",
+  surface: "#FFFFFF",
+  surfaceSecondary: "#FAFBF7",
+  border: "#E3E6DE",
+  textPrimary: "#17211D",
+  textSecondary: "#5A635E",
+  positive: "#2F6B3F",
+  positiveBg: "#E4F1E6",
+  warning: "#9A5A0B",
+  warningBg: "#FDF1DF",
+  negative: "#B3261E",
+  negativeBg: "#FBE5E3",
+  editable: "#FFF7E0",
+  editableText: "#422006",
+  editableBorder: "#B45309",
+  accent: "#1F6F6B",
+  savings: "#2F5446",
+};
+
+/** Colores del panel completo hasta el 25 dic 2026 (pizarra + teal). */
+const CLASSIC_SLATE_TEAL = {
   primary: "#0F766E",
   primaryHover: "#0D5F59",
   primarySubtle: "#E9F5F1",
@@ -180,7 +206,7 @@ export function expandTokens(partial, base = null) {
   };
 }
 
-/** Default slate + teal (matches styles.css :root). */
+/** Predeterminado: los colores del diseño nuevo (igual que styles.css :root). */
 export const DEFAULT_TOKENS = expandTokens(SEED_DEFAULTS);
 /** Only offered within the optional complete-panel layout. */
 export const PATRIMONIAL_PALETTE_ID = "patrimonial";
@@ -198,10 +224,17 @@ export const PATRIMONIAL_PALETTE = {
  */
 export const COLOR_PALETTES = [
   {
+    // El id se conserva para no romper preferencias guardadas; ahora es el diseño nuevo.
     id: "slate-teal",
-    name: "Pizarra + teal",
-    blurb: "Neutro financiero · predeterminado",
+    name: "Diseño nuevo",
+    blurb: "Los colores del modo diario · predeterminado",
     tokens: DEFAULT_TOKENS,
+  },
+  {
+    id: "slate-teal-clasico",
+    name: "Pizarra + teal (clásico)",
+    blurb: "Los colores de antes del panel completo",
+    tokens: expandTokens(CLASSIC_SLATE_TEAL),
   },
   {
     id: "ink-amber",

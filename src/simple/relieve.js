@@ -8,9 +8,13 @@
  */
 export const RELIEVE_KEY = "panel-financiero-fondo";
 
-/** Encendido de inicio: solo «liso» lo apaga. */
+/**
+ * Apagado de inicio: solo «relieve» lo enciende. Desde el 25 dic 2026 el panel tiene
+ * un solo aspecto por defecto, y Relieve es uno de los aspectos de la sección Clásico.
+ * Quien ya lo había encendido a mano lo conserva.
+ */
 export function relieveActivo(storage = globalThis.localStorage) {
-  try { return storage.getItem(RELIEVE_KEY) !== "liso"; } catch { return true; }
+  try { return storage.getItem(RELIEVE_KEY) === "relieve"; } catch { return false; }
 }
 
 export function guardarRelieve(activo, storage = globalThis.localStorage) {

@@ -32,15 +32,17 @@ const browser = await chromium.launch({
 });
 await mkdir("qa-screenshots", { recursive: true });
 
-async function open({ width = 390, daily = "actual", vidrio = true, motion = "reduce", contrast = "no-preference", webgl = "forzar", horaFija = true } = {}) {
+// Relieve viene apagado de inicio (un solo aspecto, 25 dic): las pruebas del dibujo lo encienden; `relieve: null` deja el de inicio.
+async function open({ width = 390, daily = "actual", vidrio = true, motion = "reduce", contrast = "no-preference", webgl = "forzar", horaFija = true, relieve = "relieve" } = {}) {
   const movil = width < 700;
   const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: motion, contrast, isMobile: movil, hasTouch: movil });
   const page = await context.newPage();
   page.on("pageerror", (error) => { throw error; });
   // La hora fija también controla los temporizadores; quien mide pausas en tiempo real la apaga.
   if (horaFija) await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
-  await page.addInitScript(({ key, model, daily, vidrio, webgl }) => {
+  await page.addInitScript(({ key, model, daily, vidrio, webgl, relieve }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+    if (relieve && !localStorage.getItem("panel-financiero-fondo")) localStorage.setItem("panel-financiero-fondo", relieve);
     localStorage.setItem("panel-financiero-layout-version", daily);
     localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
     if (vidrio) localStorage.setItem("panel-financiero-vidrio", "on");
@@ -60,7 +62,7 @@ async function open({ width = 390, daily = "actual", vidrio = true, motion = "re
       window.__perder = gl.getExtension("WEBGL_lose_context");
       return gl;
     };
-  }, { key, model, daily, vidrio, webgl });
+  }, { key, model, daily, vidrio, webgl, relieve });
   return { context, page };
 }
 const listo = (page) => page.locator("html[data-relieve]").waitFor({ timeout: 15000 });
@@ -127,12 +129,19 @@ const masOscuro = (page) => page.evaluate(() => {
 });
 
 async function interruptor() {
-  const { context, page } = await open();
+  const { context, page } = await open({ relieve: null });
   await page.goto(`${base}/herramientas/ajustes`);
-  await listo(page);
-  const hogar = await page.evaluate((k) => localStorage.getItem(k), key);
-  assert.equal(await fondo(page), "rgba(0, 0, 0, 0)", "encendido de inicio: deja ver el lienzo");
   const grupo = page.getByRole("group", { name: "Fondo Relieve" });
+  // Vive en la sección «Clásico» de Ajustes.
+  assert.equal(await page.locator(".s-clasico").getByRole("group", { name: "Fondo Relieve" }).count(), 1, "Relieve está en Clásico");
+  await grupo.waitFor();
+  const hogar = await page.evaluate((k) => localStorage.getItem(k), key);
+  assert.equal(await page.locator("html[data-relieve]").count(), 0, "apagado de inicio: un solo aspecto");
+  assert.equal(await fondo(page), "rgb(243, 244, 239)", "apagado de inicio: el fondo de siempre");
+  assert.equal(await grupo.getByRole("button", { name: "Apagado" }).getAttribute("aria-pressed"), "true", "apagado de inicio en el interruptor");
+  await grupo.getByRole("button", { name: "Encendido" }).click();
+  await listo(page);
+  assert.equal(await fondo(page), "rgba(0, 0, 0, 0)", "encendido: deja ver el lienzo");
   await grupo.getByRole("button", { name: "Apagado" }).click();
   assert.equal(await page.locator(".s-relieve").count(), 0, "apagado: sin lienzo");
   assert.equal(await fondo(page), "rgb(243, 244, 239)", "apagado: el fondo de siempre");

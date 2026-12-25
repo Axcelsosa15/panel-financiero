@@ -38,6 +38,8 @@ a { text-underline-offset: 3px; }
 .brand { color: var(--text-primary); font-weight: 730; }
 .brand-mark { background: var(--primary); border: 0; width: 28px; height: 28px; border-radius: 8px; padding: 6px; flex: 0 0 auto; }
 .brand-mark-bar { background: var(--on-primary); }
+/* Marca «P.» igual a la del diseño nuevo (.s-logo): verde oscuro con letra lima. */
+.brand-mark.is-p { display: grid; place-items: center; padding: 0; color: #e1efb0; font-weight: 800; font-size: 0.95rem; line-height: 1; letter-spacing: 0; }
 .shell-context { color: var(--text-secondary); gap: 3px 6px; }
 .shell-page { color: var(--text-primary); font-weight: 650; }
 .shell-group { color: var(--text-secondary); }
