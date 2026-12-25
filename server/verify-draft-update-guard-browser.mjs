@@ -13,7 +13,7 @@ import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
-const REAL = "http://127.0.0.1:4173", FAKE = "http://pfinance-test.invalid:4173", PATH = "/panel-financiero/";
+const REAL = process.env.DRAFT_UPDATE_REAL || "http://127.0.0.1:4173", FAKE = "http://pfinance-test.invalid:4173", PATH = "/panel-financiero/";
 const KEY = "panel-financiero-model-v1";
 const model = seedToModel(initialData(new Date(2026, 11, 16)));
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
@@ -33,15 +33,19 @@ async function abrir(hash, { hora = "2026-12-16T12:00:00-05:00", espera = false,
     if (url.origin !== FAKE) return r.abort();
     if (url.pathname === PATH && r.request().resourceType() === "fetch") return r.fulfill({ status: 200, contentType: "text/html", body: publicado });
     if (url.pathname === PATH && r.request().isNavigationRequest()) t.cargas += 1;
-    return r.fulfill({ response: await r.fetch({ url: REAL + url.pathname + url.search, headers: { ...r.request().headers(), host: "127.0.0.1:4173" } }) });
+    return r.fulfill({ response: await r.fetch({ url: REAL + url.pathname + url.search, headers: { ...r.request().headers(), host: new URL(REAL).host } }) });
   });
   await p.addInitScript(({ KEY, model, espera }) => {
     if (!localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify(model));
     if (!espera) return;
     // getRegistration es el primer paso de activateUpdatedWorker: aquí queda «activando».
+    // Both the periodic checker and the manual activation may be waiting on
+    // the same registration; release every pending reader, not just the last.
+    const pending=[];
+    window.__soltar=()=>{window.__hold=false;for(const resolve of pending.splice(0))resolve(undefined);};
     Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {
       addEventListener() {}, removeEventListener() {}, register: () => new Promise(() => {}), ready: new Promise(() => {}), controller: null,
-      getRegistration: () => new Promise((resolve) => { window.__activando = true; window.__soltar = () => resolve(undefined); }),
+      getRegistration: () => window.__hold === false ? Promise.resolve(undefined) : new Promise((resolve) => { window.__activando = true; pending.push(resolve); }),
     } });
   }, { KEY, model, espera });
   await p.clock.install({ time: new Date(hora) });
@@ -65,7 +69,64 @@ async function recupera(t, monto = "45.10") {
 const boton = (p) => p.getByRole("button", { name: /Buscar actualizaciones|Buscando|Actualizando/ });
 const BUSCAR = "Buscar actualizaciones";
 
+// The user can keep writing during an update. Do not carry consent across
+// worker activation: the only question must describe the actual last draft.
+async function consentimientoFinal(manual, limpiar=false) {
+  const t=await abrir(manual?"#/herramientas/ajustes":"#/hoy",{espera:true});
+  await dejarBorrador(t,"45.10");
+  if(!manual){
+    await t.p.evaluate(()=>{window.__hold=false;});
+    await correr(t,9000);
+    await t.p.getByRole("button",{name:"Actualizar",exact:true}).waitFor();
+    await t.p.evaluate(()=>{window.__hold=true;window.__activando=false;});
+  }
+  const updateButton=()=>manual?boton(t.p):t.p.getByRole("button",{name:"Actualizar",exact:true});
+  // An old implementation prompts here and records blanket approval. We
+  // accept only if it incorrectly asks too early, then dismiss the actual
+  // final question after changing the draft.
+  t.responder="accept";
+  await updateButton().click();
+  for(let i=0;i<40&&!(await t.p.evaluate(()=>window.__activando));i++)await t.p.clock.runFor(100);
+  assert.equal(await t.p.evaluate(()=>window.__activando),true,"worker activation held");
+  assert.deepEqual(t.dialogos,[],"no discard permission before async activation");
+  await recupera(t,"45.10");
+  if(limpiar){
+    await hoja(t.p).getByRole("button",{name:"Empezar de cero"}).click();
+    await t.p.keyboard.press("Escape");await hoja(t.p).waitFor({state:"detached"});
+  }else{
+    await hoja(t.p).locator("#s-quick-amount").fill("99.25");
+    assert.equal(await hoja(t.p).locator("#s-quick-amount").inputValue(),"99.25");
+  }
+  t.responder="dismiss";
+  await t.p.evaluate(()=>window.__soltar());
+  await correr(t,1500);
+  if(limpiar){
+    assert.equal(t.cargas,2,"cleared draft does not require old permission");assert.deepEqual(t.dialogos,[]);return t;
+  }
+  assert.equal(t.cargas,1,"dismissing the current draft prevents reload");
+  assert.deepEqual(t.dialogos.map(d=>d.tipo),["confirm"],"one fresh question at final reload boundary");
+  assert.equal(await hoja(t.p).locator("#s-quick-amount").inputValue(),"99.25","late edit survives");
+  assert.equal(await t.p.evaluate(()=>sessionStorage.getItem("panel-financiero-update-expected")),null);
+  await t.p.keyboard.press("Escape");await hoja(t.p).waitFor({state:"detached"});
+  if(manual)assert.equal(await boton(t.p).isEnabled(),true);else await updateButton().waitFor();
+  // Explicit retry is allowed, but again must wait for the current consent.
+  t.responder="accept";t.dialogos.length=0;
+  await t.p.evaluate(()=>{window.__hold=true;window.__activando=false;});
+  await updateButton().click();
+  for(let i=0;i<40&&!(await t.p.evaluate(()=>window.__activando));i++)await t.p.clock.runFor(100);
+  assert.equal(await t.p.evaluate(()=>window.__activando),true);
+  assert.deepEqual(t.dialogos,[]);
+  await t.p.evaluate(()=>window.__soltar());
+  for(let i=0;i<40&&t.cargas<2;i++)await t.p.clock.runFor(100);
+  assert.equal(t.cargas,2);assert.deepEqual(t.dialogos.map(d=>d.tipo),["confirm"]);
+  return t;
+}
+
 const casos = {
+  async "manual: aprobación final se refiere al nuevo borrador, cancelar protege la edición y reintentar funciona"(){return consentimientoFinal(true);},
+  async "automática: aprobación final se refiere al nuevo borrador, cancelar protege la edición y reintentar funciona"(){return consentimientoFinal(false);},
+  async "manual: borrador limpiado durante la activación no necesita confirmar"(){return consentimientoFinal(true,true);},
+
   async "manual: pregunta antes de descartar; cancelar conserva todo y no traba el botón"() {
     const t = await abrir("#/herramientas/ajustes");
     await boton(t.p).waitFor();

@@ -67,9 +67,9 @@ export default function AutoUpdate() {
     // A manual click may replace a scheduled interaction check, but never
     // start a second worker activation or reload already in flight.
     if ((reloadPending.current && !(manual && waitingForInteraction.current)) || !publishedRef.current.length) return;
-    // Explicit manual refresh is allowed, but never discard a draft by surprise.
-    const discardApproved=manual&&hasUnsaved();
-    if(discardApproved&&!window.confirm("Hay cambios sin guardar. ¿Actualizar y descartarlos?"))return;
+    // A manual request with an existing draft allows a confirmation at the
+    // final reload boundary, not permission to discard future edits.
+    const startedWithDraft=manual&&hasUnsaved();
     clearTimeout(reloadTimer.current);
     reloadPending.current=true;
     waitingForInteraction.current=!manual && hasInteractionSurface() && !hasUnsaved();
@@ -77,7 +77,7 @@ export default function AutoUpdate() {
     setPhase(waitingForInteraction.current ? interactionPhase() : "reloading");
     function defer(){
       waitingForInteraction.current=false;
-      if(hasUnsaved()&&!discardApproved){
+      if(hasUnsaved()&&!startedWithDraft){
         reloadPending.current=false;
         setPhase("offer");
         return true;
@@ -104,6 +104,15 @@ export default function AutoUpdate() {
       // A worker activation can take seconds: check a second time before reload.
       await activateUpdatedWorker().catch(()=>{});
       if(defer())return;
+      // No async work follows this question before the reload. The draft can
+      // have changed while the worker or sync was pending, even while dirty
+      // stayed true; always confirm the actual current draft, only now.
+      const discardApproved=hasUnsaved();
+      if(discardApproved&&!window.confirm("Hay cambios sin guardar. ¿Actualizar y descartarlos?")){
+        reloadPending.current=false;
+        setPhase("offer");
+        return;
+      }
       const published=publishedRef.current;
       try {
         sessionStorage.setItem(UPDATE_EXPECTED_KEY, fingerprint(published));

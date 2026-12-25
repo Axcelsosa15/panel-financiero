@@ -4,7 +4,8 @@ import {MasterContext,useMasterPrefs,loadProNav,saveProNav,approvedLabels} from 
 import {presentationStorage,loadPresentationUiPrefs} from "./master/presentationStorage.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, isClientStore } from "./api";
-import { SYNC_EVENT, getConfig as getSyncConfig, start as startSync } from "./sync/cloud.js";
+import { SYNC_EVENT, getConfig as getSyncConfig, start as startSync, usuarioBorradorId } from "./sync/cloud.js";
+import { getHouseholdGeneration, HOUSEHOLD_GENERATION_KEY, noteRemoteHouseholdReplacement } from "./clientStore.js";
 import LoginPage from "./sync/LoginPage.jsx";
 import useSyncStatus from "./sync/useSyncStatus.js";
 import AvisoEleccion from "./sync/AvisoEleccion.jsx";
@@ -66,7 +67,7 @@ import { sessionTrail } from "./simple/navMemory.js";
 import { parseHashRoute } from "./hashRoute";
 import { isStatePayload } from "./statePayload";
 import {createSaveQueue} from "./saveQueue.js";
-import { hasNavigationDrafts, installDraftUnloadGuard } from "./draftGuard.js";
+import { hasNavigationDrafts, installDraftUnloadGuard, setRetainedDraft } from "./draftGuard.js";
 import {STORAGE_KEY} from "./storageSafety.js";
 import CopiaDanada from "./CopiaDanada.jsx";
 import AvisoChoques from "./sync/AvisoChoques.jsx";
@@ -286,9 +287,32 @@ export default function App() {
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
-  // Lo escrito en Gasto rápido si cierras sin guardar. Vive aquí, no en SimpleApp,
-  // porque SimpleApp vuelve a nacer a medianoche y al pasar por el panel completo.
-  const borradorRapido=useRef(null);
+  // Keep the draft across ordinary route/day changes, but never across
+  // sessions or replacement households. A new slot is selected DURING render,
+  // before a child can initialize any input from the previous owner's slot.
+  const sync = useSyncStatus();
+  const config = isClientStore ? getSyncConfig() : null;
+  const owner = config ? usuarioBorradorId() : null;
+  const household = state?.household;
+  const generation = isClientStore ? getHouseholdGeneration() : 0;
+  const draftScope = config
+    ? owner ? JSON.stringify(["cloud", config.url, owner, generation]) : null
+    : household ? JSON.stringify(["local", household.id, household.name, generation]) : null;
+  const borradorRapido = useMemo(() => ({
+    current: null, scope: draftScope, active: true,
+    isCurrent: () => Boolean(draftScope) &&
+      (!isClientStore || getHouseholdGeneration() === generation) &&
+      (!isClientStore || (config ? getSyncConfig()?.url === config.url && usuarioBorradorId() === owner : !getSyncConfig())),
+  }), [draftScope]);
+  useLayoutEffect(() => {
+    borradorRapido.active = true;
+    return () => {
+      // Revoke even stale asynchronous save callbacks from the old sheet.
+      borradorRapido.active = false;
+      borradorRapido.current = null;
+      setRetainedDraft(false);
+    };
+  }, [borradorRapido]);
   const queue=useRef(null);
   if(queue.current===null)queue.current=createSaveQueue(setBusy);
   const [editMode, setEditMode] = useState(false);
@@ -345,14 +369,26 @@ export default function App() {
     // Native storage events are delivered only to the other tabs. Refresh
     // their displayed totals and invalidate stale whole-model undo photos.
     const onStorage = (event) => {
-      if (event.key === STORAGE_KEY && event.newValue !== null) reload().catch(() => {});
+      if ((event.key === STORAGE_KEY && event.newValue !== null) || event.key === HOUSEHOLD_GENERATION_KEY) reload().catch(() => {});
     };
     window.addEventListener(SYNC_EVENT, onSynced);
     window.addEventListener("storage", onStorage);
+    // Rare fallback if the financial replacement succeeded but writing the
+    // tiny presentation marker did not (quota or blocked storage).
+    let generationChannel;
+    try {
+      generationChannel = new BroadcastChannel(HOUSEHOLD_GENERATION_KEY);
+      generationChannel.onmessage = event => {
+        if (event.data !== "replacement") return;
+        noteRemoteHouseholdReplacement();
+        reload().catch(() => {});
+      };
+    } catch { /* marker storage event remains available */ }
     startSync().catch(() => {});
     return () => {
       window.removeEventListener(SYNC_EVENT, onSynced);
       window.removeEventListener("storage", onStorage);
+      generationChannel?.close();
     };
   }, [reload]);
 
@@ -542,8 +578,6 @@ export default function App() {
   const dismissUndo = useCallback(() => {
     save(() => api.clearUndo()).catch(() => {});
   }, [save]);
-
-  const sync = useSyncStatus();
 
   // Organizar ahora es Plan y Futuro ahora es Metas: los enlaces viejos siguen
   // sirviendo y la barra de direcciones muestra el nombre nuevo.
