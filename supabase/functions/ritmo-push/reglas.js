@@ -98,7 +98,7 @@ export function reglasQueCruzan(antes, ahora) {
   if (gastoAntes < 80 && gastoAhora >= 80) {
     reglas.push({
       regla: "gasto-grande",
-      body: `Un gasto de ${dinero(ahora.gastoGrandeHoy.monto)} se llevó el ${gastoAhora}% de tu día. Te quedan ${dinero(ahora.hoy.queda ?? 0)} hoy.`,
+      body: `Un gasto de ${dinero(ahora.gastoGrandeHoy.monto)} se llevó el ${gastoAhora}% de tu día. Te quedan ${dinero(ahora.hoy.queda ?? 0)} de tu presupuesto de hoy.`,
     });
   }
   const metaAntes = antes.meta?.pct ?? 0;
@@ -134,6 +134,8 @@ export function reglaDeudaVence(snapshot, fechaLocal) {
 /**
  * Resumen de las 8:00 AM, con el snapshot de hoy o el de ayer (y entonces lo
  * dice). Con el mes ya pasado no sale: de eso avisa mes-exceso.
+ * Habla de presupuesto, no de «puedes gastar»: eso lo dice «Para gastar» con
+ * el dinero que hay en el banco, y puede ser $0 con presupuesto de sobra.
  */
 export function reglaManana(ultimo, fechaLocal) {
   const snapshot = snapshotParaHoy(ultimo, fechaLocal);
@@ -142,7 +144,7 @@ export function reglaManana(ultimo, fechaLocal) {
   const dias = snapshot.mes.diasRestantes;
   return {
     regla: "manana",
-    body: `Hoy puedes gastar ${dinero(snapshot.hoy.queda)}. Te quedan ${dinero(snapshot.mes.restante)} del mes${dias ? ` (${dias} ${dias === 1 ? "día" : "días"})` : ""}.${snapshot.deAyer ? " Con lo anotado hasta ayer." : ""}`,
+    body: `De tu presupuesto quedan ${dinero(snapshot.hoy.queda)} para hoy y ${dinero(snapshot.mes.restante)} para el mes${dias ? ` (${dias} ${dias === 1 ? "día" : "días"})` : ""}.${snapshot.deAyer ? " Con lo anotado hasta ayer." : ""}`,
   };
 }
 

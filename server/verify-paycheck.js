@@ -65,6 +65,15 @@ assert.equal(plan.horizons[0].gap, "2026-12-18");
 assert.equal(plan.horizons[0].low, 70);
 assert.equal(plan.horizons[0].balance, 420);
 assert.deepEqual(plan.horizons.map((h) => h.days), [7, 30, 90, 365]);
+// margin30 va en dólares, como todo lo demás: el saldo más bajo de 30 días menos
+// el mínimo protegido. Es negativo si, y solo si, hay un cruce que enseñar.
+assert.equal(plan.margin30, -30);
+for (const floor of ["0", "0.01", "69.99", "70", "70.01", "100", "2500"]) for (const cash of ["500", "987.65", "9000"]) {
+  const p = planPaycheck(state, { ...input, floor, cash });
+  const { low, gap } = p.horizons[1];
+  assert.equal(p.margin30, Math.round((low - Number(floor)) * 100) / 100, `saldo ${cash}, mínimo ${floor}`);
+  assert.equal(p.margin30 < 0, Boolean(gap), `saldo ${cash}, mínimo ${floor}: aviso solo con cruce`);
+}
 assert.equal(plan.timeline.filter((e) => e.payday).length, 52);
 assert.equal(planPaycheck(state, { ...input, cash: "600.25", extra: "20.15" }).available, 50.1);
 assert.ok(planPaycheck(state, { ...input, payday: "2026-12-24" }).error);

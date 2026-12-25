@@ -26,7 +26,7 @@ export function resumenCheque(plan, input, fmt = (v) => String(v), day = (v) => 
   partes.push(`${cobro} salen ${fmt(num(plan.due))} en pagos y vencimientos y ${fmt(gastos)} en gastos y pago extra, y guardas ${fmt(num(input?.floor))}.`);
   if (num(plan.shortfall) > 0) partes.push(`Te faltan ${fmt(num(plan.shortfall))} para cubrirlo.`);
   else if (provisional) partes.push(`El margen provisional es ${fmt(num(plan.available))}.`);
-  else partes.push(`Te quedan ${fmt(num(plan.available))} para gastar.`);
+  else partes.push(`Tu margen hasta el cobro es ${fmt(num(plan.available))}, sin descontar pagos posteriores.`);
   if (provisional) partes.push("Revisa las alertas antes de usar esta estimación.");
   if (num(plan.nextDeposit) > 0) partes.push(`Ese día entra tu cheque de ${fmt(num(plan.nextDeposit))}.`);
   return partes.join(" ");

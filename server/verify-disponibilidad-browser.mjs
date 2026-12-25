@@ -138,6 +138,18 @@ try {
   } });
   console.log("ok  misma cifra y sin desbordes: 4 diseños × 320/390/430/1280");
 
+  // Cheque, adonde lleva la tarjeta, no la contradice: avisa de los 30 días solo si falta de verdad.
+  for (const ruta of ["/plan/cheque", "/cheque"]) for (const [renta, aviso] of [[950, null], [2600, "$774.50"]]) {
+    const { cx, p } = await abrir("/hoy", hogar({ renta }));
+    await p.goto(BASE + ruta);
+    await p.getByText("No descuenta pagos posteriores al cobro.").first().waitFor();
+    const avisos = p.getByText(/En 30 días podrías quedar/);
+    if (!aviso) assert.equal(await avisos.count(), 0, ruta);
+    else assert.equal((await avisos.first().innerText()).trim(), `En 30 días podrías quedar ${aviso} por debajo del saldo protegido. Primer cruce el 20/12/2026.`, ruta);
+    await cx.close();
+  }
+  console.log("ok  Cheque avisa de los 30 días solo cuando falta");
+
   // Lo que falta se dice; ninguna cifra, ni siquiera $0.
   await enParalelo(async ([ruta, prefs, nombre]) => {
     const cheque = ruta === "/hoy" ? "#/plan/cheque" : "#/cheque";
