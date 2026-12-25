@@ -265,6 +265,22 @@ try {
   await p.goto(`${base}/hoy`);
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
 
+  // Acción en el buscador (lista 1, punto 21): «anotar 7 alimentos» abre el +
+  // ya lleno; nada se guarda hasta tocar Guardar.
+  await p.keyboard.press("Control+k");
+  const buscadorAccion = p.getByRole("dialog", { name: "Buscar en el panel" });
+  await buscadorAccion.getByLabel("Buscar una pantalla").fill("anotar 7 alimentos");
+  await buscadorAccion.getByText("Acción", { exact: true }).waitFor();
+  await buscadorAccion.getByLabel("Buscar una pantalla").press("Enter");
+  await buscadorAccion.waitFor({ state: "detached" });
+  const hojaAccion = p.getByRole("dialog", { name: "Gasto rápido" });
+  await hojaAccion.waitFor();
+  assert.equal(await hojaAccion.getByLabel(/Monto/).inputValue(), "7", "el monto llega escrito");
+  assert.equal(await hojaAccion.getByRole("group", { name: "Categoría" }).getByRole("button", { name: "Alimentos", exact: true }).getAttribute("aria-pressed"), "true", "la categoría llega elegida");
+  await hojaAccion.getByLabel(/Monto/).fill("");
+  await p.keyboard.press("Escape");
+  await hojaAccion.waitFor({ state: "detached" });
+
   // Hoy: el movimiento se edita ahí mismo.
   await p.goto(`${base}/hoy`);
   const hoyList = p.getByRole("list", { name: "Movimientos de hoy" });
