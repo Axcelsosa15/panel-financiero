@@ -12,8 +12,12 @@ import { disponibilidad } from "./disponibilidad.js";
 import { paycheckDefaults } from "./paycheck.js";
 import { savedScenario } from "./paycheckScenario.js";
 import { fechaCorta, money } from "./format.js";
-import { trazar } from "./trazabilidad.js";
+import { trazarSeguro } from "./trazabilidad.js";
 import TrazaHoja from "./TrazaHoja.jsx";
+import { anotarError } from "./registroErrores.js";
+
+/** Si la traza falla, la cifra se queda como texto y el error queda anotado. */
+const trazarCifra = (data, periodo) => trazarSeguro(data, periodo, (error) => anotarError(error, "trazabilidad"));
 import "./paycheck.css";
 import "./disponibilidad.css";
 
@@ -53,8 +57,12 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
   const [oculto, alternarOculto] = useOculto(ocultoFuera);
   // La cifra que se está explicando: "hoy", "semana" o "mes".
   const [abierta, setAbierta] = useState(null);
-  const traza = useMemo(() => (abierta ? trazar(data, abierta) : null), [data, abierta]);
-  const abrir = (periodo) => (trazar(data, periodo) ? () => setAbierta(periodo) : null);
+  // Una sola vez por cálculo: la misma traza decide si la cifra se puede tocar y qué enseña la hoja.
+  const trazas = useMemo(() => ({ hoy: trazarCifra(data, "hoy"), semana: trazarCifra(data, "semana"), mes: trazarCifra(data, "mes") }), [data]);
+  // Si los datos cambian con la hoja abierta (sincronización, otro aparato) y
+  // ese periodo se queda sin cifra, la hoja se cierra sola.
+  const traza = abierta ? trazas[abierta] : null;
+  const abrir = (periodo) => (trazas[periodo] ? () => setAbierta(periodo) : null);
   const val = (value) => (oculto ? "••••" : usd(value));
   const link = diario ? "s-link" : "disp-link";
   // \u2060 une el signo a su importe: sin él, el renglón se puede partir entre los dos.

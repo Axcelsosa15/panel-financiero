@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { compute } from "./finance.js";
 import { paycheckDefaults } from "../src/paycheck.js";
 import { disponibilidad } from "../src/disponibilidad.js";
-import { hrefDe, trazar } from "../src/trazabilidad.js";
+import { hrefDe, trazar, trazarSeguro } from "../src/trazabilidad.js";
 
 const c = (n) => Math.round(n * 100);
 const MIE = new Date(2026, 11, 2); // miércoles 2 dic 2026; cobro sugerido el viernes 4
@@ -55,6 +55,8 @@ function cuadra(t, neto, nombre = "") {
   assert.ok(t, `${nombre}: hay traza`);
   assert.equal(t.cuadra, true, `${nombre}: los renglones suman la cifra`);
   assert.equal(t.partesCompletas, true, `${nombre}: ninguna parte sin explicar`);
+  assert.equal(t.coincideConTarjeta, true, `${nombre}: la hoja dice lo mismo que la tarjeta`);
+  assert.equal(t.ilegible, false, `${nombre}: todo se puede leer`);
   assert.equal(c(t.total), c(neto), `${nombre}: el total es la cifra de la tarjeta`);
   assert.equal(t.filas.reduce((s, row) => s + c(row.monto), 0), c(neto), `${nombre}: suma de renglones`);
   for (const row of t.filas) {
@@ -134,7 +136,7 @@ check("saldo cambiado a mano en Cheque: la cifra usa el tuyo y se dice cuánto",
   const saldo = t.filas.find((row) => row.clave === "saldo");
   assert.equal(saldo.origen, "escrito");
   assert.equal(saldo.ajuste, 100);
-  assert.deepEqual(saldo.hijos.at(-1), { label: "Cambiado a mano en Cheque", monto: 100, escrito: true });
+  assert.deepEqual(saldo.hijos.at(-1), { label: "Cambiado a mano en Cheque", cents: 10000, monto: 100, escrito: true });
 });
 
 check("transferencia futura al ahorro: aparece con su enlace al movimiento", () => {
@@ -183,6 +185,104 @@ check("enlaces: solo a lo que existe", () => {
   assert.equal(hrefDe({ tipo: "transferencia", id: "g" }), "#/cuentas#transferencia");
 });
 
+/** Ningún número de la traza es NaN ni infinito: lo que no se lee es null, dicho. */
+function sinNaN(t, nombre) {
+  const malos = [];
+  const mirar = (row, donde) => {
+    for (const key of ["monto", "total", "cents"]) if (key in row && row[key] != null && !Number.isFinite(row[key])) malos.push(`${donde}.${key}`);
+    for (const h of row.hijos || []) mirar(h, `${donde}>${h.label}`);
+  };
+  mirar(t, "total");
+  for (const row of t.filas || t.pasos || []) mirar(row, row.label);
+  assert.deepEqual(malos, [], `${nombre}: sin NaN`);
+}
+
+check("datos rotos: nunca se cae y no cuadra a la vista, sin NaN", () => {
+  const { d } = leer(hogar({ budgetLines: [fijo(7, "Luz", 300, 3)] }));
+  const copia = () => structuredClone(d);
+  const casos = {
+    "saldo no numérico": (x) => { x.semana.desglose.saldo = "abc"; },
+    "cuenta con monto NaN": (x) => { x.semana.fuentes.cuentas[0].monto = NaN; },
+    "cuentas no es lista": (x) => { x.semana.fuentes.cuentas = { roto: true }; },
+    "salida sin monto": (x) => { x.semana.fuentes.salidas[0].monto = undefined; },
+    "salida nula": (x) => { x.semana.fuentes.salidas.push(null); },
+    "fuentes vacías": (x) => { x.semana.fuentes = {}; },
+    "compromisos infinitos": (x) => { x.semana.desglose.compromisos = Infinity; },
+    "fecha imposible": (x) => { x.semana.fuentes.salidas[0].fecha = "mañana"; },
+    "neto distinto de la tarjeta": (x) => { x.semana.monto += 1; },
+  };
+  for (const [nombre, romper] of Object.entries(casos)) {
+    const x = copia();
+    romper(x);
+    const t = trazar(x, "semana");
+    assert.ok(t, `${nombre}: hay hoja`);
+    sinNaN(t, nombre);
+    if (nombre === "fecha imposible") {
+      assert.equal(t.cuadra, true, "una fecha rara no cambia la suma");
+      assert.equal(t.filas.find((r) => r.clave === "compromisos").hijos[0].fecha, null, "y no se enseña");
+      continue;
+    }
+    assert.equal(t.cuadra, false, `${nombre}: no cuadra`);
+  }
+  // Hoy roto: tampoco se cae.
+  const h = copia();
+  h.hoy.desglose.dias = 0;
+  const th = trazar(h, "hoy");
+  assert.equal(th.cuadra, false);
+  assert.equal(th.ilegible, true);
+  sinNaN(th, "hoy sin días");
+  // Basura entera: null, nunca una excepción.
+  for (const basura of [null, undefined, 3, "x", [], { semana: null }, { semana: { monto: 5 } }, { hoy: { monto: 1, desglose: {} } }]) {
+    for (const periodo of ["hoy", "semana", "mes", "otro"]) assert.doesNotThrow(() => trazar(basura, periodo));
+  }
+  // Y si algo lanzara igual, la versión segura avisa y devuelve null.
+  const avisos = [];
+  const trampa = { get semana() { throw new Error("roto"); } };
+  assert.equal(trazarSeguro(trampa, "semana", (e) => avisos.push(e.message)), null);
+  assert.deepEqual(avisos, ["roto"]);
+});
+
+check("casos límite de fechas: último día del mes, cobro mañana y cobro el mes que viene", () => {
+  for (const [hoy, payday] of [[new Date(2026, 11, 31), "2027-01-01"], [new Date(2026, 11, 30), "2027-01-01"], [new Date(2026, 11, 28), "2027-01-04"]]) {
+    const { d } = leer(hogar({ budgetLines: [fijo(1, "Renta", 600, 1), fijo(2, "Luz", 90, 31)] }), { ...ESCENARIO, payday }, hoy);
+    const nombre = d.today;
+    cuadra(trazar(d, "semana"), d.semana.desglose.neto, `${nombre} semana`);
+    if (d.mes.monto != null) cuadra(trazar(d, "mes"), d.mes.desglose.neto, `${nombre} mes`);
+    const th = trazar(d, "hoy");
+    assert.equal(th.cuadra, true, `${nombre} hoy`);
+    assert.equal(c(th.total), c(d.hoy.monto));
+  }
+});
+
+check("sobregiro, deuda atrasada, fijo sin id y pago con nombre raro: cuadra igual", () => {
+  const { d } = leer(hogar({
+    accounts: [
+      { id: 1, kind: "banco", openingBalance: -120.37, name: "", sortOrder: 1 },
+      { id: 3, kind: "efectivo", openingBalance: 15, name: "Efectivo", sortOrder: 2 },
+    ],
+    budgetLines: [{ group: "fijo", name: "  Seguro  ", monthlyAmount: 33.33, dueDay: 3, sortOrder: 1 }],
+    debts: [{ id: 2, name: "Préstamo", currentBalance: 500, minPayment: 40, dueDay: 25, apr: 0, sortOrder: 1 }],
+    txns: [txn(1, "2026-12-03", "variable", "", 9.99, 3)],
+  }));
+  const t = trazar(d, "semana");
+  cuadra(t, d.semana.desglose.neto, "semana");
+  const saldo = t.filas.find((r) => r.clave === "saldo");
+  assert.equal(saldo.hijos[0].label, "Cuenta sin nombre");
+  assert.equal(saldo.hijos[0].monto, -120.37, "un sobregiro resta, no se esconde");
+  for (const h of t.filas.find((r) => r.clave === "compromisos").hijos) assert.ok(h.label.trim(), "todo pago tiene nombre");
+  if (d.mes.monto != null) cuadra(trazar(d, "mes"), d.mes.desglose.neto, "mes");
+});
+
+check("la traza no cambia ninguna cifra: mismo resultado que sin mirar, y no toca el estado", () => {
+  const { state, input } = leer(hogar({ budgetLines: [fijo(1, "Renta", 1000, 6)] }));
+  const antes = JSON.stringify(state);
+  const d1 = disponibilidad(state, input);
+  for (const periodo of ["hoy", "semana", "mes"]) trazar(d1, periodo);
+  const d2 = disponibilidad(state, input);
+  assert.equal(JSON.stringify(d2), JSON.stringify(d1), "mirar no cambia nada");
+  assert.equal(JSON.stringify(state), antes, "ni el estado");
+});
+
 check("300 hogares al azar: todo cuadra al centavo, semana, mes y hoy", () => {
   let seed = 20261225;
   const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
@@ -199,7 +299,11 @@ check("300 hogares al azar: todo cuadra al centavo, semana, mes y hoy", () => {
       return txn(n + 1, iso(Math.floor(rnd() * 24) - 8), section, name, cent(400) + 0.01, 1 + Math.floor(rnd() * 5));
     }).filter((t) => t.date >= "2026-12-01" && t.date < "2027-02-01");
     const escenario = { net: String(cent(1200)), essentials: String(cent(150)), weekly: String(cent(300)), floor: String(cent(100)) };
+    // Algunos hogares con datos a medias: sin monto, sin fecha, sin cuenta, negativos.
+    if (rnd() < 0.3) txns.push(txn(90, iso(Math.floor(rnd() * 10)), "variable", "Raro", rnd() < 0.5 ? null : -cent(50), rnd() < 0.5 ? null : 1));
+    if (rnd() < 0.2) txns.push(txn(91, null, "variable", "Sin fecha", cent(40), 2));
     const { d } = leer(hogar({ budgetLines: lines, debts, txns }), escenario, hoy);
+    for (const periodo of ["hoy", "semana", "mes"]) { const t = trazar(d, periodo); if (t) sinNaN(t, `hogar ${i} ${periodo}`); }
     if (d.semana.monto == null) continue;
     vistos += 1;
     cuadra(trazar(d, "semana"), d.semana.desglose.neto, `hogar ${i} semana`);

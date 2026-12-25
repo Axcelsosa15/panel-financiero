@@ -6,21 +6,61 @@
  * atrapa el foco y la cierra con Esc. Al cerrar, el foco vuelve a la cifra.
  * Aquí no se suma nada: lo que se ve es lo que devolvió trazar().
  */
-import { useEffect, useRef } from "react";
+import { Component, useEffect, useRef } from "react";
 import { fechaCorta } from "./format.js";
+import { anotarError } from "./registroErrores.js";
 
-export default function TrazaHoja({ traza, val, conSigno, onClose }) {
+/** Un importe, o lo que pasa con él si no se puede leer. */
+const importe = (conSigno, value) => (value == null || !Number.isFinite(value) ? "Dato ilegible" : conSigno(value));
+const fecha = (value) => {
+  try { return value ? fechaCorta(value) : null; } catch { return null; }
+};
+
+/**
+ * Si algo falla al pintar la hoja, se cierra ella sola y la tarjeta sigue
+ * igual: un error aquí nunca deja la pantalla en blanco.
+ */
+class BordeHoja extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { error: true };
+  }
+
+  componentDidCatch(error) {
+    try { anotarError(error, "trazabilidad"); } catch { /* sin registro, igual se cierra */ }
+    this.props.onClose();
+  }
+
+  render() {
+    return this.state.error ? null : this.props.children;
+  }
+}
+
+export default function TrazaHoja(props) {
+  return <BordeHoja onClose={props.onClose}><Hoja {...props} /></BordeHoja>;
+}
+
+function Hoja({ traza, val, conSigno, onClose }) {
   const ref = useRef(null);
   useEffect(() => {
     const node = ref.current;
     const volver = document.activeElement;
-    if (!node.open) node.showModal?.();
+    // Un navegador sin showModal (o que lo rechaza) la abre igual, sin fondo.
+    try {
+      if (!node.open && typeof node.showModal === "function") node.showModal();
+    } catch { /* cae al open de abajo */ }
+    if (!node.open) node.setAttribute("open", "");
     return () => {
-      if (node.open) node.close();
-      volver?.focus?.({ preventScroll: true });
+      try { if (node.open) node.close?.(); } catch { node.removeAttribute("open"); }
+      if (volver?.isConnected) volver.focus?.({ preventScroll: true });
     };
   }, []);
-  const titulo = `${traza.titulo}${traza.hasta ? ` · hasta el ${fechaCorta(traza.hasta)}` : ""}`;
+  const ok = traza.cuadra && traza.partesCompletas !== false;
+  const titulo = `${traza.titulo}${fecha(traza.hasta) ? ` · hasta el ${fecha(traza.hasta)}` : ""}`;
   return (
     <dialog
       ref={ref}
@@ -35,17 +75,19 @@ export default function TrazaHoja({ traza, val, conSigno, onClose }) {
         <header className="disp-traza-head">
           <div>
             <h2 id="disp-traza-title">{titulo}</h2>
-            <p className="disp-traza-total" data-traza-total="">{conSigno(traza.total)}</p>
+            <p className="disp-traza-total" data-traza-total="">{importe(conSigno, traza.total)}</p>
           </div>
           <button type="button" className="disp-traza-cerrar" onClick={onClose} aria-label="Cerrar de dónde sale">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </header>
-        {traza.pasos ? <Pasos pasos={traza.pasos} val={val} conSigno={conSigno} /> : <Filas filas={traza.filas} val={val} conSigno={conSigno} />}
-        <p className={`disp-traza-cuadra${traza.cuadra && traza.partesCompletas !== false ? "" : " is-falla"}`} data-traza-cuadra={traza.cuadra && traza.partesCompletas !== false ? "si" : "no"}>
-          {traza.cuadra && traza.partesCompletas !== false
+        {traza.pasos ? <Pasos pasos={traza.pasos} val={val} conSigno={conSigno} alIr={onClose} /> : <Filas filas={traza.filas || []} val={val} conSigno={conSigno} alIr={onClose} />}
+        <p className={`disp-traza-cuadra${ok ? "" : " is-falla"}`} data-traza-cuadra={ok ? "si" : "no"} role={ok ? undefined : "status"}>
+          {ok
             ? "✓ Cuadra al centavo"
-            : "No cuadra: la diferencia está marcada arriba. Revisa ese dato antes de gastar."}
+            : traza.ilegible
+              ? "No cuadra: hay un dato que no se puede leer, marcado arriba. Revísalo antes de fiarte de la cifra."
+              : "No cuadra: la diferencia está marcada arriba. Revisa ese dato antes de gastar."}
         </p>
         <p className="disp-nota">Las flechas abren la cuenta, deuda, gasto fijo o movimiento de donde sale cada parte.</p>
       </div>
@@ -53,18 +95,18 @@ export default function TrazaHoja({ traza, val, conSigno, onClose }) {
   );
 }
 
-function Filas({ filas, val, conSigno }) {
+function Filas({ filas, val, conSigno, alIr }) {
   return (
     <ul className="disp-traza-filas">
       {filas.map((row) => (
-        <li key={row.clave} className={row.diferencia && !row.hijos.length ? "is-falla" : undefined}>
+        <li key={row.clave} className={(row.diferencia && !row.hijos.length) || row.monto == null ? "is-falla" : undefined}>
           {row.hijos.length ? (
             <details>
               <summary><Renglon row={row} conSigno={conSigno} abre /></summary>
-              <Partes hijos={row.hijos} conSigno={conSigno} />
+              <Partes hijos={row.hijos} conSigno={conSigno} alIr={alIr} />
             </details>
           ) : <Renglon row={row} conSigno={conSigno} />}
-          {row.bajo ? <p className="disp-nota">{`Sin esta reserva, tu saldo bajaría a ${val(row.bajo.saldo)} el ${fechaCorta(row.bajo.fecha)}, bajo tus ${val(row.bajo.protegido)} protegidos.`}</p> : null}
+          {row.bajo ? <p className="disp-nota">{`Sin esta reserva, tu saldo bajaría a ${val(row.bajo.saldo)} el ${fecha(row.bajo.fecha)}, bajo tus ${val(row.bajo.protegido)} protegidos.`}</p> : null}
         </li>
       ))}
     </ul>
@@ -78,12 +120,12 @@ function Renglon({ row, conSigno, abre = false }) {
         <span>{row.label}{abre ? <span className="disp-traza-cuantas"> · {row.hijos.length}</span> : null}</span>
         <small>{row.origenLabel}</small>
       </span>
-      <span className="disp-traza-monto">{conSigno(row.monto)}</span>
+      <span className="disp-traza-monto">{importe(conSigno, row.monto)}</span>
     </span>
   );
 }
 
-function Partes({ hijos, conSigno }) {
+function Partes({ hijos, conSigno, alIr }) {
   return (
     <ul className="disp-traza-partes">
       {hijos.map((hijo, index) => {
@@ -91,15 +133,15 @@ function Partes({ hijos, conSigno }) {
           <>
             <span className="disp-traza-nombre">
               <span>{hijo.label}</span>
-              <small>{[hijo.fecha ? fechaCorta(hijo.fecha) : null, hijo.nota, hijo.escrito ? "Escrito por ti" : null, hijo.diferencia ? "Sin explicar" : null].filter(Boolean).join(" · ")}</small>
+              <small>{[fecha(hijo.fecha), hijo.nota, hijo.escrito ? "Escrito por ti" : null, hijo.diferencia ? "Sin explicar" : null].filter(Boolean).join(" · ")}</small>
             </span>
-            <span className="disp-traza-monto">{conSigno(hijo.monto)}</span>
+            <span className="disp-traza-monto">{importe(conSigno, hijo.monto)}</span>
             {hijo.href ? <span className="disp-traza-flecha" aria-hidden="true">→</span> : null}
           </>
         );
         return (
-          <li key={`${hijo.label}-${hijo.fecha || ""}-${index}`} className={hijo.diferencia ? "is-falla" : undefined}>
-            {hijo.href ? <a className="disp-traza-parte" href={hijo.href}>{texto}</a> : <span className="disp-traza-parte">{texto}</span>}
+          <li key={`${hijo.label}-${hijo.fecha || ""}-${index}`} className={hijo.diferencia || hijo.monto == null ? "is-falla" : undefined}>
+            {hijo.href ? <a className="disp-traza-parte" href={hijo.href} onClick={alIr}>{texto}</a> : <span className="disp-traza-parte">{texto}</span>}
           </li>
         );
       })}
@@ -107,7 +149,7 @@ function Partes({ hijos, conSigno }) {
   );
 }
 
-function Pasos({ pasos, val, conSigno }) {
+function Pasos({ pasos, val, conSigno, alIr }) {
   return (
     <ol className="disp-traza-filas disp-traza-pasos">
       {pasos.map((paso) => (
@@ -115,9 +157,9 @@ function Pasos({ pasos, val, conSigno }) {
           {paso.hijos?.length ? (
             <details>
               <summary><Renglon row={{ ...paso, origenLabel: paso.nota || "Anotado hoy en Movimientos", hijos: paso.hijos }} conSigno={conSigno} abre /></summary>
-              <Partes hijos={paso.hijos} conSigno={conSigno} />
+              <Partes hijos={paso.hijos} conSigno={conSigno} alIr={alIr} />
             </details>
-          ) : <Renglon row={{ ...paso, origenLabel: paso.nota || "" }} conSigno={(value) => (value < 0 ? conSigno(value) : val(value))} />}
+          ) : <Renglon row={{ ...paso, origenLabel: paso.nota || "", hijos: [] }} conSigno={(value) => (value < 0 ? conSigno(value) : val(value))} />}
         </li>
       ))}
     </ol>

@@ -218,7 +218,7 @@ export function disponibilidad(state, input) {
   const semanal = completo ? cents(input.weekly) : 0;
   const compromisos = cents(plan.due);
   const cuentas = liquidAccounts(state).map((row) => ({
-    id: row.id, nombre: row.name || "Cuenta", tipo: row.kind,
+    id: row.id, nombre: row.name || null, tipo: row.kind,
     monto: dollars(cents((Object.hasOwn(row, "balanceToday") ? row.balanceToday : row.balance) || 0)),
   }));
   const tusGastos = { essentials: dollars(cents(input.essentials)), extra: dollars(cents(input.extra || 0)) };

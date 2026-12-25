@@ -41,6 +41,15 @@ movimientos, y «Presupuesto que te queda este mes» abierto por categoría.
 - **Lo que no cuadra se ve.** Una diferencia sin explicar es un renglón propio,
   y `server/verify-trazabilidad.js` falla si aparece en sus hogares de prueba
   (casos a mano y 300 al azar), así que no se puede publicar.
+- **Nunca se cae.** Un importe que no es número, una lista que falta o tiene
+  otra forma, un nombre vacío o una fecha rara se leen como «dato ilegible»:
+  ese renglón se marca, la hoja dice que no cuadra y nada suma NaN. Si la
+  traza lanzara un error igual, la cifra queda como texto y el error se anota
+  en el registro de fallos; si la hoja falla al pintarse, se cierra sola y la
+  tarjeta sigue igual. Si los datos cambian con la hoja abierta y ese periodo
+  se queda sin cifra, la hoja se cierra.
+- **La hoja y la tarjeta dicen lo mismo.** Además de sumar, la traza comprueba
+  que su total sea la cifra que enseña la tarjeta; si no, no cuadra.
 - **Sin cambios de datos.** No toca Supabase, sincronización ni migraciones, y
   ninguna cifra cambia (las suites de Cheque y Para gastar siguen iguales).
 - **Móvil primero.** Cifras como botones de al menos 44 px, hoja que sube desde
@@ -50,7 +59,10 @@ movimientos, y «Presupuesto que te queda este mes» abierto por categoría.
 ## Pruebas
 
 - `node server/verify-trazabilidad.js`: sumas al centavo, enlaces, saldo
-  cambiado a mano, pago parcial, transferencias, hoy en pasos, 300 hogares.
+  cambiado a mano, pago parcial, transferencias, hoy en pasos, datos rotos
+  (nueve formas), fin de mes y cobro en el mes siguiente, sobregiro y nombres
+  vacíos, que mirar no cambie ninguna cifra, y 300 hogares al azar, algunos con
+  movimientos sin monto, sin fecha, sin cuenta o negativos.
 - `server/verify-disponibilidad-browser.mjs`: abre la hoja de cada periodo en
   los cuatro diseños, en 320/390/430 y escritorio, sin desbordes, y comprueba
   que oculta importes con el ojo cerrado.
