@@ -97,6 +97,7 @@
 .disp-cifra-boton {
   display: grid;
   justify-items: start;
+  justify-content: start; /* el estilo general de los botones lo centra */
   gap: 0;
   /* Sin min-width: 0. Con él, el botón aportaría ancho cero a su columna y,
      con letra grande, las columnas no se apilarían y la cifra se saldría. */

@@ -81,6 +81,7 @@ const CIFRAS = [
   ["/patrimonio", { daily: "actual" }, "#cuenta-1", BANCO], ["/patrimonio", { daily: "v3" }, "#cuenta-3", TARJETA],
   ["/cuentas", { full: "actual" }, "#cuenta-1", BANCO], ["/cuentas", { full: "patrimonial" }, ".table-total", LIQUIDO],
   ["/plan/presupuesto/completo", { daily: "actual" }, ".s-hero", PRESUPUESTO], ["/plan/presupuesto/completo", { daily: "v3" }, ".s-hero", PRESUPUESTO],
+  ["/hoy", { daily: "actual" }, ".s-hoy-hero", PRESUPUESTO], ["/hoy", { daily: "v3" }, ".s-hoy-hero", PRESUPUESTO],
   ["/presupuesto", { full: "actual" }, ".ops-strip", PRESUPUESTO], ["/presupuesto", { full: "patrimonial" }, ".ops-strip", PRESUPUESTO],
 ];
 
@@ -117,6 +118,7 @@ try {
   // Cada parte llega a su registro, dentro del marco en el que estabas.
   await Promise.all([
     ["/plan/presupuesto/completo", {}, ".s-hero", "Límites", "Luz", "/plan/presupuesto/completo#budget-line-2"],
+    ["/hoy", { daily: "v3" }, ".s-hoy-hero", "Límites", "Luz", "/plan/presupuesto/completo#budget-line-2"],
     ["/presupuesto", { full: "patrimonial" }, ".ops-strip", "Límites", "Luz", "/presupuesto#budget-line-2"],
     ["/cuentas", { full: "patrimonial" }, ".table-total", "Banco", "Banco Demo", "/cuentas#cuenta-1"],
     ["/patrimonio", {}, "#cuenta-1", "Dic 2026", "Luz", null],

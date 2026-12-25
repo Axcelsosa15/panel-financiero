@@ -75,6 +75,7 @@ const importesRotos = (card) => card.evaluate((el) => {
   }
   // Dentro de su columna, no encima de la de al lado.
   for (const n of el.querySelectorAll(".disp-cifra")) if (n.scrollWidth > n.parentElement.clientWidth + 1) malas.push(`fuera de su columna: ${n.textContent}`);
+  for (const n of el.querySelectorAll(".disp-cifra-boton > *")) if (Math.abs(n.getBoundingClientRect().left - n.parentElement.getBoundingClientRect().left) > 1.5) malas.push(`no empieza donde su título: ${n.textContent}`);
   // El texto de una columna no toca la raya de la siguiente.
   const [a, b] = el.querySelectorAll(".disp-periodo");
   if (Math.abs(a.getBoundingClientRect().top - b.getBoundingClientRect().top) < 2) for (const n of a.children) {
