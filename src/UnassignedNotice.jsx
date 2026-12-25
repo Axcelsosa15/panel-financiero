@@ -5,7 +5,7 @@ export default function UnassignedNotice({state,className,href,children}) {
   if(!count)return null;
   return <div className={className} role="alert">
     {visibility.hidden?<span>{count} {count===1?"movimiento sin cuenta. No se incluye":"movimientos sin cuenta. No se incluyen"} en los saldos.</span>:children}
-    <a className="s-link" href={href}>Asignar cuenta</a>
-    <NoticeControls notice={notice} visibility={visibility}/>
+    <div className="pf-notice-inline-actions"><a className="s-link" href={href}>Asignar cuenta</a>
+    <NoticeControls notice={notice} visibility={visibility}/></div>
   </div>;
 }

@@ -34,11 +34,12 @@ try {
     const needs=p.getByRole("region",{name:"Necesita atención"});
     await needs.getByText("Deuda atrasada",{exact:true}).waitFor();
     assert.equal(await needs.locator(".s-senal.is-neutral").count(),0);
-    // Cierra la página, dice la urgencia en palabras y ocultar el aviso no pesa más que la alerta.
+    // Cierra la página, dice la urgencia en palabras y ocultar el aviso no pesa más que la alerta
+    // (el menú «…» de opciones, si la alerta lo tiene, mide lo de un toque y no más).
     assert.equal(await p.locator(".s-hoy-resumen > *:not(.s-widgets)").last().getAttribute("aria-label"),"Necesita atención");
     for(const fila of await needs.locator(".s-alerta").all()){
       assert.match(await fila.locator(".s-urgencia").innerText(),/^(Urgente|Por revisar)$/);
-      const m=await fila.evaluate(el=>{const s=el.querySelector("select").getBoundingClientRect(),a=el.querySelector(".s-alerta-pie a").getBoundingClientRect();return {fila:el.clientWidth,select:s.width,altos:[s.height,a.height],cifra:el.querySelector(".s-senal-value")?.textContent};});
+      const m=await fila.evaluate(el=>{const c=el.querySelector(".pf-notice-trigger")?.getBoundingClientRect(),a=el.querySelector(".s-alerta-pie a").getBoundingClientRect();return {fila:el.clientWidth,select:c?.width??0,altos:c?[c.height,a.height]:[a.height],cifra:el.querySelector(".s-senal-value")?.textContent};});
       assert.ok(m.select<=Math.max(200,m.fila*.7)&&m.altos.every(h=>h>=44)&&m.cifra!=="—",JSON.stringify(m));
     }
     assert.match(await needs.locator(".s-alerta-pie a").first().getAttribute("aria-label"),/^Ver .+: .+/);
