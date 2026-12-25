@@ -127,6 +127,7 @@ export function monthsIfConstantPayment(balance, apr, payment) {
   const principal = Number(balance);
   const pay = Number(payment);
   const rate = Number(apr || 0);
+  if (principal <= 0) return 0;
   if (rate === 0) return roundUp(principal / pay, 1);
   const monthlyRate = rate / 12;
   if (pay <= principal * monthlyRate) return "pago no cubre interés";
@@ -675,6 +676,12 @@ function centsOf(value) {
 }
 
 /** Suma exacta en centavos. */
+/** Lo que se debe de una deuda: null sin saldo anotado; un saldo a favor cuenta como 0. */
+function owedBalance(debt) {
+  if (!debt || isBlank(debt.currentBalance)) return null;
+  return Math.max(0, Number(debt.currentBalance));
+}
+
 function sumCents(items, pick) {
   return items.reduce((sum, item) => sum + centsOf(num(pick(item))), 0) / 100;
 }
@@ -1003,13 +1010,15 @@ export function compute(model, todayInput) {
     // Placeholder — exclusive same-name allocation runs below.
     const paidInDueMonth = debt.name && due ? (dueMonth ? sumNamed(named(debt.name), debt.name, dueMonth.id, undefined, debtPaidOpts) : 0) : null;
     const status = debt.name ? paymentStatus(debt.currentBalance, debt.minPayment, paidInDueMonth, Boolean(due)) : "";
-    const monthlyInterest = isBlank(debt.currentBalance) ? null : Number(debt.currentBalance) * num(debt.apr) / 12;
+    // Lo que se debe: un saldo a favor (negativo) no es deuda ni genera interés.
+    const owedNow = owedBalance(debt);
+    const monthlyInterest = owedNow == null ? null : owedNow * num(debt.apr) / 12;
     // Plazo e interés con lo pagado este mes; si aún no hay pago, con el mínimo.
     const payoffPayment = num(paymentThisMonth) > 0 ? paymentThisMonth : (isBlank(debt.minPayment) ? null : Number(debt.minPayment));
-    const monthsToPayoff = monthsIfConstantPayment(debt.currentBalance, debt.apr, payoffPayment);
+    const monthsToPayoff = monthsIfConstantPayment(owedNow, debt.apr, payoffPayment);
     let projectedInterest = null;
     if (typeof monthsToPayoff === "number") {
-      projectedInterest = num(debt.apr) === 0 ? 0 : num(payoffPayment) * monthsToPayoff - Number(debt.currentBalance);
+      projectedInterest = num(debt.apr) === 0 ? 0 : num(payoffPayment) * monthsToPayoff - owedNow;
     }
     const incomplete = Boolean(debt.name) && [debt.currentBalance, debt.apr, debt.minPayment, debt.dueDay].some(isBlank);
     const cycle = debt.name ? cycleDue(today, debt.dueDay) : null;
@@ -1086,18 +1095,19 @@ export function compute(model, todayInput) {
     }
   }
 
-  const balances = debtRows.filter((debt) => !isBlank(debt.currentBalance));
-  const totalBalance = balances.reduce((sum, debt) => sum + centsOf(Number(debt.currentBalance)), 0)/100;
+  // Saldo total = lo que se debe: los saldos a favor cuentan como 0, no restan.
+  const balances = debtRows.filter((debt) => owedBalance(debt) != null);
+  const totalBalance = balances.reduce((sum, debt) => sum + centsOf(owedBalance(debt)), 0)/100;
   const totalMin = sumCents(debtRows, (debt) => debt.minPayment);
   const activeDebt = activeDebtSummary(debtRows);
-  const weightedApr = totalBalance ? balances.reduce((sum, debt) => sum + Number(debt.currentBalance) * num(debt.apr), 0) / totalBalance : 0;
+  const weightedApr = totalBalance ? balances.reduce((sum, debt) => sum + owedBalance(debt) * num(debt.apr), 0) / totalBalance : 0;
   const interestMonth = debtRows.reduce((sum, debt) => sum + num(debt.monthlyInterest), 0);
   const totalPaidAll = sumCents(debtRows, (debt) => debt.totalPaid);
   // «Mayor APR»: la primera en avalancha, que ya deja fuera las saldadas.
   const highest = debtRows.find((debt) => debt.avalancheRank === 1 && !isBlank(debt.apr)) || null;
   const smallest = debtRows.find((debt) => debt.snowballRank === 1) || null;
   const inCollection = debtRows.filter((debt) => debt.inCollection === "Sí" || debt.inCollection === "Si");
-  const collectionBalance = sumCents(inCollection, (debt) => debt.currentBalance);
+  const collectionBalance = sumCents(inCollection, (debt) => owedBalance(debt));
   const collectionOffers = sumCents(inCollection, (debt) => debt.settlementOffer);
   const overdueRows = debtRows.filter((debt) => debt.overdue);
   const overdueCount = overdueRows.length;
@@ -1582,7 +1592,7 @@ export function compute(model, todayInput) {
     savings: savingsBlock,
     equity: buildEquity(investmentsBlock,savingsBlock,activeTotals.ahorro),
     balance: (() => {
-      const debtTotal = debtRows.reduce((sum, row) => sum + centsOf(num(row.currentBalance)), 0)/100;
+      const debtTotal = debtRows.reduce((sum, row) => sum + centsOf(num(owedBalance(row))), 0)/100;
       const liquid=accountsBlock.totalLiquid,liquidToday=accountsBlock.totalLiquidToday,invest=investmentsBlock.totalValue,save=savingsBlock.totalBalance;
       return {liquid,liquidToday,investments:invest,savings:save,debts:debtTotal,
         propNet:propBlock.net,netWorth:(centsOf(liquid)+centsOf(invest)+centsOf(save)-centsOf(debtTotal))/100,

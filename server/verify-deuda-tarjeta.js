@@ -48,6 +48,19 @@ const stateOf = m => ({ ...compute(m, today), settings: m.settings });
   assert.equal(tarjetas.total.cents, 34050, "cada tarjeta se suma una sola vez");
   assert.equal(tree.freeCards.length, 0);
   assert.deepEqual(tree.groups.find(g => g.id === "deudas").items.map(i => i.name), ["Préstamo QA"]);
+  assert.equal(cards.find(a => a.id === 2).debt.cuadre, null, "mismo saldo en Cuentas y Pasivos: cuadra");
+  // Si Pasivos dice otra cosa, se dice cuánto difieren y el grupo lo avisa.
+  m.debts[1].currentBalance = 25.5;
+  tree = buildAccountTree(stateOf(m));
+  tarjetas = tree.groups.find(g => g.id === "tarjetas");
+  const master = tarjetas.banks.flatMap(b => b.accounts).find(a => a.id === 3);
+  assert.deepEqual(master.debt.cuadre, { cuentasCents: 4000, pasivosCents: 2550, diffCents: 1450 });
+  assert.match(tarjetas.note, /1 tarjeta no cuadra/);
+  assert.equal(tarjetas.total.cents, 34050, "el total sigue con el saldo de Cuentas");
+  m.debts[1].currentBalance = null;
+  tree = buildAccountTree(stateOf(m));
+  assert.equal(tree.groups.find(g => g.id === "tarjetas").banks.flatMap(b => b.accounts).find(a => a.id === 3).debt.cuadre, null, "sin saldo en Pasivos no se compara");
+  m.debts[1].currentBalance = 40;
   // Una liga a una cuenta que no es tarjeta no se toma en cuenta: la deuda sale aparte, como antes.
   m.debts[0].accountId = 1;
   tree = buildAccountTree(stateOf(m));

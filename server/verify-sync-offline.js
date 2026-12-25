@@ -32,7 +32,8 @@ globalThis.localStorage = {
   get length() { return store.size; },
 };
 const noop = () => {};
-globalThis.window = { addEventListener: noop, removeEventListener: noop, dispatchEvent: noop, location: { search: "", pathname: "/", hash: "", origin: "http://localhost" }, history: { replaceState: noop }, matchMedia: () => ({ matches: false }) };
+const listeners = new Map();
+globalThis.window = { addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: noop, dispatchEvent: noop, location: { search: "", pathname: "/", hash: "", origin: "http://localhost" }, history: { replaceState: noop }, matchMedia: () => ({ matches: false }) };
 globalThis.document = { addEventListener: noop, visibilityState: "hidden" };
 if (typeof globalThis.CustomEvent === "undefined") globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
 
@@ -105,6 +106,72 @@ await check("sesión rechazada por Supabase: pide la cuenta", async () => {
   mode = "rejected";
   await cloud.start();
   assert.notEqual(cloud.getStatus().state, "offline");
+});
+
+// L2-25: al arrancar sin red solo se enseña una fecha confirmada del
+// mismo hogar y proyecto, incluso si hay cambios locales sin subir.
+const STAMP = `${STORAGE_KEY}.sync-status`;
+const AYER = "2026-12-24T09:12:00.000Z";
+function stamp({owner=USER, project, lastSync=AYER}={}) {
+  const url = project || JSON.parse(store.get(`${STORAGE_KEY}.supabase`)).url;
+  store.set(STAMP, JSON.stringify({owner,project:url,lastSync}));
+}
+
+await check("L2-25: arranque offline recupera una sincronización anterior y cambios pendientes", async () => {
+  seed({withMeta:true});
+  stamp();
+  const meta=JSON.parse(store.get(`${STORAGE_KEY}.sync`));
+  store.set(`${STORAGE_KEY}.sync`,JSON.stringify({...meta,dirty:true}));
+  mode="offline"; await cloud.start();
+  assert.equal(cloud.getStatus().state,"offline");
+  assert.equal(cloud.getStatus().lastSync,AYER);
+  assert.equal(cloud.getStatus().pending,true);
+  assert.equal(JSON.parse(store.get(STAMP)).lastSync,AYER,"offline no actualiza la hora");
+});
+await check("L2-25: anotar offline y datos de otra pestaña actualizan el aviso sin fingir sincronización",async()=>{
+  seed({withMeta:true});
+  const { clientApi } = await import("../src/clientStore.js");
+  clientApi.applySyncedModel(clientApi.exportModel());
+  const model=clientApi.exportModel();
+  store.set(`${STORAGE_KEY}.sync`,JSON.stringify({userId:USER,baseRev:3,base:model,dirty:false}));
+  stamp();mode="offline";await cloud.start();
+  assert.equal(cloud.getStatus().pending,false,"base inicial");
+  await clientApi.createTxn({monthId:model.months[0].id,week:1,section:"variable",name:"Offline QA",amount:0.01});
+  assert.equal(cloud.getStatus().pending,true);
+  assert.equal(cloud.getStatus().lastSync,AYER);
+  // Otra pestaña confirmó los datos: primero cambia base, después hora.
+  const synced=clientApi.exportModel();
+  store.set(`${STORAGE_KEY}.sync`,JSON.stringify({userId:USER,baseRev:4,base:synced,dirty:false}));
+  listeners.get("storage")({key:`${STORAGE_KEY}.sync`});
+  assert.equal(cloud.getStatus().pending,false,"base confirmada por otra pestaña");
+  const nueva="2026-12-25T10:30:00.000Z";
+  stamp({lastSync:nueva});
+  listeners.get("storage")({key:STAMP});
+  assert.equal(cloud.getStatus().lastSync,nueva);
+  stamp({owner:"otro",lastSync:nueva});
+  listeners.get("storage")({key:STAMP});
+  assert.equal(cloud.getStatus().lastSync,null);
+});
+
+await check("L2-25: arranque sin base completa no afirma que esté limpio ni inventa fecha",async()=>{
+  seed({withMeta:true}); mode="offline"; await cloud.start();
+  assert.equal(cloud.getStatus().lastSync,null);
+  assert.equal(cloud.getStatus().pending,null);
+  seed({withMeta:true});
+  store.set(`${STORAGE_KEY}.sync`,JSON.stringify({userId:USER,baseRev:3,base:{txns:[]},dirty:false}));
+  mode="offline";await cloud.start();
+  assert.equal(cloud.getStatus().pending,null);
+  assert.equal(store.has(STORAGE_KEY),false,"consultar estado no crea hogar si falta el modelo");
+});
+await check("L2-25: fecha de otro usuario/proyecto o corrupta no se enseña",async()=>{
+  for(const opts of [{owner:"otro"},{project:"https://otro.supabase.co"},{lastSync:"2026-02-30T00:00:00Z"}]){
+    seed({withMeta:true}); stamp(opts); mode="offline"; await cloud.start();
+    assert.equal(cloud.getStatus().lastSync,null);
+  }
+  seed({withMeta:false});stamp();mode="offline";await cloud.start();
+  assert.equal(cloud.getStatus().state,"signed-out");
+  assert.equal(cloud.getStatus().lastSync,null);
+  assert.equal(cloud.getStatus().pending,null);
 });
 
 cloud.stopForTests();

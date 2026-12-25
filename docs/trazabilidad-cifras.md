@@ -16,11 +16,9 @@ La misma hoja se abre también (`src/trazaCuentas.js`, `src/CifraTraza.jsx`) en:
 - **Saldo de cada cuenta** (Patrimonio y Cuentas): saldo inicial y movimientos por
   mes. Los que tienen fecha futura no cuentan aún, y la hoja lo dice.
 - **Saldo sin tarjetas**: cada cuenta, por tipo.
-- **Lo que queda del presupuesto del mes** (Límites): los límites que escribiste
+- **Lo que queda del presupuesto del mes** (Hoy y Límites): los límites que escribiste
   menos lo gastado en cada categoría, con fecha y cuenta. Por semana la cifra es
   otra y no se abre.
-
-Queda para después: la misma cifra de presupuesto en Hoy.
 
 ## Qué ve Axcel
 
@@ -38,6 +36,16 @@ Queda para después: la misma cifra de presupuesto en Hoy.
    gastaste hoy vuelve, entre los días hasta el cobro, menos lo gastado hoy), con
    el centavo de redondeo dicho cuando sobra.
 7. Si los importes están ocultos con el ojo, la hoja también los oculta.
+8. En la hoja de Hoy, cuando cuadra y quedan 2 días o más hasta el cobro:
+   «Mañana, si hoy no gastas más y nada cambia: $X para el día». Es la semana
+   repartida entre un día menos. Con los mismos datos, es exactamente lo que dirá
+   la tarjeta mañana (la prueba lo compara en todos los hogares al azar). El
+   último día antes del cobro, o con la semana en cero, no se dice nada.
+9. Si una cifra no cuadra con sus partes, la tarjeta lo dice sin abrirla: la
+   pista cambia de «De dónde sale ›» a «No cuadra · revisar ›», en el color de
+   aviso. Un gasto de hoy cuyo importe no se puede leer ya no deja Hoy sin
+   cifra: no cuenta (igual que en el saldo), Hoy pide revisar y la hoja lo pone
+   aparte, «Un gasto de hoy no cuenta», con su flecha al movimiento.
 
 ## Reglas
 

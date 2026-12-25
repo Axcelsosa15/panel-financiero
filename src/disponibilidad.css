@@ -97,6 +97,7 @@
 .disp-cifra-boton {
   display: grid;
   justify-items: start;
+  justify-content: start; /* el estilo general de los botones lo centra */
   gap: 0;
   /* Sin min-width: 0. Con él, el botón aportaría ancho cero a su columna y,
      con letra grande, las columnas no se apilarían y la cifra se saldría. */
@@ -115,6 +116,9 @@
 .disp-cifra-boton:focus-visible { outline: 2px solid var(--disp-accent); outline-offset: 3px; }
 .disp-cifra-pista { color: var(--disp-muted); font-size: 0.8rem; font-weight: 600; line-height: 1.3; }
 .disp-cifra-boton:hover .disp-cifra-pista { color: var(--disp-accent); }
+/* La cifra no cuadra con sus partes: la pista lo dice en el color de aviso. */
+.disp-cifra-boton.is-revisar .disp-cifra-pista,
+.disp-cifra-boton.is-revisar:hover .disp-cifra-pista { color: var(--disp-bad); }
 @media (prefers-reduced-motion: no-preference) {
   .disp-cifra-boton { transition: transform 120ms ease; }
   .disp-cifra-boton:active { transform: scale(0.98); }

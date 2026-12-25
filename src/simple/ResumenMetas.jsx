@@ -72,7 +72,6 @@ export default function ResumenMetas({ state, save }) {
         </header>
         {etapa.known ? (
           <>
-            <p className="s-big">{etapa.name}</p>
             {etapa.action ? <p>{etapa.action}</p> : null}
             {etapa.total ? (
               <div className="s-bar" role="img" aria-label={`Criterios cumplidos: ${etapa.done} de ${etapa.total}`}>

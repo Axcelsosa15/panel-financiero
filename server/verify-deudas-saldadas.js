@@ -58,3 +58,14 @@ sinMinimo.txns = [];
 assert.equal(compute(sinMinimo, today).debts.rows[0].monthsToPayoff, null);
 
 console.log("PASS deudas saldadas sin turno; mínimo del héroe = activeTotalMin; plazo con el mínimo cuando no hay pago del mes");
+
+// Saldo a favor (negativo): no resta del saldo total ni del patrimonio, y no da interés negativo.
+assert.equal(debts.totalBalance, 900 + 3000, "el saldo a favor no resta del saldo total");
+assert.equal(row("A favor").monthlyInterest, 0, "un saldo a favor no genera interés");
+assert.equal(row("A favor").monthsToPayoff, 0, "nada que pagar: plazo 0");
+assert.equal(row("A favor").projectedInterest, 0);
+assert.ok(Math.abs(debts.interestMonth - (900 * 0.29 + 3000 * 0.08) / 12) < 1e-9, "interés del mes sin el saldo a favor");
+assert.ok(Math.abs(debts.weightedApr - (900 * 0.29 + 3000 * 0.08) / 3900) < 1e-9);
+assert.equal(state.balance.debts, 3900, "el patrimonio resta solo lo que se debe");
+assert.equal(row("A favor").currentBalance, -15, "el saldo anotado se muestra tal cual");
+console.log("PASS saldo a favor cuenta como 0 en totales, interés y patrimonio");
