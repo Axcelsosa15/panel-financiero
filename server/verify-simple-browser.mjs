@@ -462,7 +462,7 @@ try {
 
   // Las pestañas viejas: cada panel es una tarjeta y sus funciones siguen ahí.
   const viejas = [
-    ["/plan/movimientos", "movimientos"], ["/plan/pasivos", "pasivos"],
+    ["/plan/movimientos", "movimientos"],
     ["/metas/anual", "anual"], ["/patrimonio", "cuentas"], ["/patrimonio/balance", "balance"],
     ["/patrimonio/capital", "capital"], ["/patrimonio/fondeo", "fondeo"],
   ];
@@ -481,6 +481,15 @@ try {
     await noOverflow(p, route);
     await p.screenshot({ path: `qa-screenshots/50-vieja-${name}.png`, fullPage: true });
   }
+
+  // Pasivos es nativo (25 dic): héroe, orden de pago, acreedores y la vista clásica a un toque.
+  await p.goto(`${base}/plan/pasivos`);
+  await p.getByRole("region", { name: "Resumen de deudas" }).waitFor();
+  assert.equal(await p.locator(".s-legacy .pw-panel").count(), 0, "Pasivos ya no usa el marco viejo");
+  await p.getByRole("heading", { name: /^Acreedores/ }).waitFor();
+  await p.getByRole("link", { name: /Vista clásica con paneles movibles/ }).waitFor();
+  await noOverflow(p, "/plan/pasivos");
+  await p.screenshot({ path: "qa-screenshots/50-pasivos-nativo.png", fullPage: true });
 
   // Cheque es nativo: primero lo que puedes gastar y recuerda tu cheque en este navegador.
   await p.goto(`${base}/plan/cheque`);
