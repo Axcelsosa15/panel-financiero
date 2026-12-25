@@ -125,6 +125,21 @@ const pruebas = {
     assert.deepEqual(await f.llamar("2026-12-23T14:05:00Z"), ["manana"], "9 AM");
     assert.deepEqual(await f.llamar("2026-12-23T15:05:00Z"), [], "10 AM: no repite");
   },
+  "si falla cualquier otra lectura, da error y no se salta el tope": async () => {
+    for (const tabla of ["push_subscriptions", "notificaciones_enviadas"]) {
+      const f = montar({ snapshot: el22(15), enviadas: ["umbral-80", "racha-7", "meta-cerca"].map((regla) => ({ regla, fecha: "2026-12-23" })) });
+      f.caidas.add(tabla);
+      assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z", undefined, undefined, 500), [], tabla);
+    }
+    const g = montar({ snapshot: el22(45), anterior: el22(24) });
+    g.caidas.add("ritmo_snapshot");
+    assert.deepEqual(await g.llamar("2026-12-22T18:00:00Z", { modo: "cruces", user_id: USUARIO }, "authenticated", 500), []);
+  },
+  "si falla una persona, a la otra le llega igual": async () => {
+    const f = montar({ snapshot: el22(15) });
+    f.tablas.ritmo_snapshot.unshift({ user_id: "roto", snapshot: { fecha: "2026-12-22" } });
+    assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z", undefined, undefined, 500), ["manana"]);
+  },
   "si a las 8 el aparato no lo acepta, se reintenta hasta las 10": async () => {
     const f = montar({ snapshot: el22(15), rechazo: 503 });
     assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z"), []);

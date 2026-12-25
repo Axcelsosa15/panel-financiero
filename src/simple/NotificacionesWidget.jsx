@@ -122,6 +122,7 @@ export default function NotificacionesWidget() {
     }
     const textos = {
       "sin-sesion": "Entra a tu cuenta primero (tarjeta de sincronización, arriba).",
+      "base-sin-respuesta": "Tu base en Supabase no respondió. Espera un minuto y vuelve a probar.",
       "sin-clave": "Falta la clave pública VAPID: genera las llaves en esta tarjeta o pégala arriba.",
       "sin-suscripcion":
         "Este aparato aún no está suscrito: activa las notificaciones primero y luego envía la prueba.",
