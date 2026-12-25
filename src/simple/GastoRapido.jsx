@@ -4,6 +4,7 @@ import { accountBody, blankAccount, localTime } from "../txnCapture.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { api } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
+import FondeoRapido from "./FondeoRapido.jsx";
 import { asDate, weekOf } from "../../server/finance.js";
 import { leerMonto } from "../../server/fieldParsers.js";
 import { categoriasFrecuentes, expenseCategories, money, parseIso, plantillasFrecuentes } from "./simpleModel.js";
@@ -121,6 +122,8 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState(null);
   const [busy, setBusy] = useState(false);
+  // Fondeo desde el + (lista 1, punto 26): compra de cuenta o payout.
+  const [fondeo, setFondeo] = useState(false);
   const busyRef=useRef(false);
   const inputRef = useRef(null);
   const formRef = useRef(null);
@@ -348,6 +351,24 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const variosGastos = <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Presupuesto →</a>;
   const accion = planned ? "Guardar previsto" : direction === "ingreso" ? "Guardar ingreso" : direction === "deuda" || direction === "ahorro" ? "Guardar movimiento" : "Guardar gasto";
 
+  if (fondeo) {
+    return (
+      <FondeoRapido
+        state={state}
+        save={save}
+        amountInicial={amount}
+        onCancel={() => setFondeo(false)}
+        onSaved={(text) => {
+          setFondeo(false);
+          limpiar();
+          retener(null);
+          setMessage(text);
+          onSaved?.(null, text);
+        }}
+      />
+    );
+  }
+
   return (
     <form ref={formRef} className={borrador ? "s-quick" : "s-quick is-inline"} onSubmit={submit} onFocus={revelarFoco} aria-label="Gasto rápido">
       {recuperado ? (
@@ -509,6 +530,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
           </label>
           {problemAt("notes")}
           {!planned ? <label className="s-field"><span>Método de pago</span><input value={method} onChange={(event) => setMethod(event.target.value)} placeholder="ACH, débito, tarjeta…" /></label> : null}
+          {!planned ? <button type="button" className="s-link-btn" onClick={() => { setProblem(null); setFondeo(true); }}>¿Es de fondeo? Compra de cuenta o payout →</button> : null}
         </div>
       ) : null}
 

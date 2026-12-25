@@ -64,6 +64,10 @@
    debajo de otra. La raya entre columnas queda fuera del borde al apilarse. */
 .disp-periodos { display: flex; flex-wrap: wrap; gap: 12px 25px; overflow: hidden; padding-top: 12px; border-top: 1px solid var(--disp-line); }
 .disp > .disp-periodos > .disp-periodo { flex: 1 1 calc(50% - 1px); min-width: min-content; margin-inline-start: -13px; padding-inline-start: 12px; border-inline-start: 1px solid var(--disp-line); }
+/* Una columna cuando el tamaño de letra deja poco ancho útil (incluye 200 %). */
+@container (max-width: 16rem) {
+  .disp > .disp-periodos > .disp-periodo { flex-basis: 100%; }
+}
 .disp-detalle { border-top: 1px solid var(--disp-line); }
 .disp-detalle > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: var(--disp-ink); font-size: 0.95rem; font-weight: 600; list-style: none; cursor: pointer; }
 .disp-detalle > summary::-webkit-details-marker { display: none; }
@@ -97,6 +101,7 @@
 .disp-cifra-boton {
   display: grid;
   justify-items: start;
+  justify-content: start; /* el estilo general de los botones lo centra */
   gap: 0;
   /* Sin min-width: 0. Con él, el botón aportaría ancho cero a su columna y,
      con letra grande, las columnas no se apilarían y la cifra se saldría. */

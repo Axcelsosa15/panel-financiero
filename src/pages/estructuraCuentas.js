@@ -165,3 +165,41 @@ export function montoTarjeta(value) {
   if (value == null || value === "" || !Number.isFinite(n)) return null;
   return n < 0 ? { text: money(-n), note: "a favor" } : { text: money(n), note: "debes" };
 }
+
+const sinAcentos = value => String(value ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
+
+/**
+ * Filtra el árbol por texto: nombre de la cuenta o deuda, banco, alias de tarjeta
+ * o deuda ligada, sin importar acentos ni mayúsculas. Si el banco coincide, se
+ * quedan todas sus cuentas. Los totales no se recalculan: siguen siendo los del grupo.
+ */
+export function filtrarArbol(tree, query) {
+  const q = sinAcentos(query);
+  if (!q) return tree;
+  const has = (...values) => values.some(value => sinAcentos(value).includes(q));
+  const groups = tree.groups.map(group => {
+    const banks = group.banks.map(bank => has(bank.name) ? bank : {
+      ...bank,
+      accounts: bank.accounts.filter(account => has(account.name, account.debt?.name, ...account.cards.map(card => card.name))),
+    }).filter(bank => bank.accounts.length);
+    const items = group.items.filter(item => has(item.name, item.detail));
+    return { ...group, banks, items, matches: banks.reduce((n, bank) => n + bank.accounts.length, 0) + items.length };
+  });
+  return { ...tree, groups, filtered: true, matches: groups.reduce((n, group) => n + group.matches, 0) };
+}
+
+/** Cuántos registros hacen falta para que el buscador valga la pena. */
+export const BUSCAR_DESDE = 8;
+
+/** Grupos que la persona cerró en este aparato. Solo presentación: no entra al hogar ni se sincroniza. */
+export const CERRADOS_KEY = "panel-financiero-estructura-cerrados-v1";
+export function leerCerrados(storage = globalThis.localStorage) {
+  try {
+    const raw = JSON.parse(storage?.getItem(CERRADOS_KEY) || "[]");
+    const ids = new Set(GRUPOS.map(group => group.id));
+    return Array.isArray(raw) ? raw.filter(id => ids.has(id)) : [];
+  } catch { return []; }
+}
+export function guardarCerrados(ids, storage = globalThis.localStorage) {
+  try { storage?.setItem(CERRADOS_KEY, JSON.stringify([...new Set(ids)])); } catch { /* almacenamiento lleno o bloqueado: solo se pierde la preferencia */ }
+}

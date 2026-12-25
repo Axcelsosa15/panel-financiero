@@ -16,11 +16,9 @@ La misma hoja se abre también (`src/trazaCuentas.js`, `src/CifraTraza.jsx`) en:
 - **Saldo de cada cuenta** (Patrimonio y Cuentas): saldo inicial y movimientos por
   mes. Los que tienen fecha futura no cuentan aún, y la hoja lo dice.
 - **Saldo sin tarjetas**: cada cuenta, por tipo.
-- **Lo que queda del presupuesto del mes** (Límites): los límites que escribiste
+- **Lo que queda del presupuesto del mes** (Hoy y Límites): los límites que escribiste
   menos lo gastado en cada categoría, con fecha y cuenta. Por semana la cifra es
   otra y no se abre.
-
-Queda para después: la misma cifra de presupuesto en Hoy.
 
 ## Qué ve Axcel
 
