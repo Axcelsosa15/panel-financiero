@@ -1,5 +1,6 @@
 import { resetNoticeScope } from "./noticeStore.js";
 import { normalizeBankDirectory, bankDirectorySignature, saveBankDirectory, unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
+import { parseDebtAccountLink, cleanDebtAccountLinks, unlinkDebtsFromAccount } from "../server/debtAccountLink.js";
 import { applyBatchMethod } from "./batchMethod.js";
 import {assignBatch} from "./batch.js";
 import { aplicarImportacion } from "./banco/aplicar.js";
@@ -248,6 +249,7 @@ export function migrateModel(model) {
   if (!Array.isArray(model.plans)) model.plans = [];
   if (!Array.isArray(model.journal)) model.journal = [];
   if (model.settings?.bankDirectory != null) model.settings.bankDirectory=normalizeBankDirectory(model.settings.bankDirectory,model.accounts);
+  if (Array.isArray(model.debts)) cleanDebtAccountLinks(model.debts, model.accounts);
   if (model.settings && "retos" in model.settings) {
     const retos = leerRetos(model.settings.retos);
     if (retos) model.settings.retos = retos;
@@ -1143,6 +1145,7 @@ export const clientApi = {
       if ("decision" in body) debt.decision = optionalText(body.decision);
       if ("overdueOverride" in body) debt.overdueOverride = optionalAmount(body.overdueOverride);
       if ("overdueMonths" in body) debt.overdueMonths = optionalMonths(body.overdueMonths);
+      if ("accountId" in body) debt.accountId = parseDebtAccountLink(body.accountId, model, debt.id, fail);
     }));
   },
 
@@ -1308,6 +1311,8 @@ export const clientApi = {
       }
       if ("kind" in body) {
         if (!ACCOUNT_KINDS.has(body.kind)) fail("Tipo de cuenta no válido");
+        // Una deuda solo se liga a una tarjeta: si deja de serlo, la deuda queda sin tarjeta.
+        if (body.kind !== "tarjeta") unlinkDebtsFromAccount(model.debts, account.id);
         account.kind = body.kind;
       }
       if ("openingBalance" in body) account.openingBalance = optionalAmount(body.openingBalance, { allowNegative: true });
@@ -1323,6 +1328,7 @@ export const clientApi = {
         fail("Quita o cambia los movimientos y planes de esa cuenta antes de borrarla");
       }
       if (model.settings.bankDirectory != null) model.settings.bankDirectory = unlinkBankDirectoryAccount(model.settings.bankDirectory, accountId);
+      unlinkDebtsFromAccount(model.debts, accountId);
       model.accounts = model.accounts.filter((account) => account.id !== accountId);
     }));
   },

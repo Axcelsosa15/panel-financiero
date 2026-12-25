@@ -20,6 +20,7 @@ Todo el hogar es **un objeto JSON** (el «modelo»). Se guarda entero en el apar
 
 - Cada registro tiene un `id` entero positivo y único en su colección (lo exige `validate_model` en la nube).
 - Las categorías se ligan **por nombre**, no por id (B7 / TD21).
+- Una deuda puede ligarse a su tarjeta con `debts[].accountId` (opcional, solo cuentas tipo `tarjeta`, una deuda por tarjeta; reglas en `server/debtAccountLink.js`). Sin ese campo, la deuda sigue como antes. Al borrar la tarjeta o cambiarle el tipo, la deuda queda sin tarjeta. No necesita migración: `validate_model` solo revisa ids.
 - Campos desconocidos se conservan: no se borran al guardar ni al importar.
 
 ## 2. Dónde vive cada copia
