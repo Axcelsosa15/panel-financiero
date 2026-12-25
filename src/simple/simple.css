@@ -235,6 +235,8 @@
 }
 .s-hero-number span { font-size: 1rem; font-weight: 500; opacity: 0.75; letter-spacing: 0; }
 .s-hero-foot { opacity: 0.9; }
+/* Un nombre sin espacios o un monto enorme parte línea; no ensancha la página. */
+.s-hero-number, .s-hero-foot { overflow-wrap: anywhere; }
 .s-hero.is-over { background: #5b1f1a; }
 
 .s-bar {
