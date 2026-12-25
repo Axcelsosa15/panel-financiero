@@ -20,6 +20,11 @@ Identidad: crema/verde/lima. No rediseñar sin que Axcel lo pida.
 7. Respuesta final corta: qué cambió, archivos, pruebas corridas y resultado. Sin pegar código ni diffs largos.
 8. No abras PR en paralelo que toquen el mismo CSS; espera a que el anterior mergee.
 
+## Linter y tipos (nivel 5)
+- `npm run lint` (ESLint) y `npm run typecheck` (TypeScript sobre el JS) corren en `verify` y fallan solo con problemas **nuevos**.
+- Lo viejo está congelado en `eslint-suppressions.json` y `server/typecheck-base.json`. Si arreglas algo viejo: `npm run lint:podar` o `npm run typecheck:base`.
+- Nunca subas esas listas para tapar un problema nuevo: arréglalo.
+
 ## Merge
 No mergees hasta que `verify` esté en `success` sobre la cabeza actual del PR
 (y `backend` cuando corra). Detalle y porqué en `CLAUDE.md`.

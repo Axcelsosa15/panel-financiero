@@ -25,6 +25,9 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
+      # Nivel 5: falla solo con problemas nuevos (los viejos están congelados).
+      - run: npm run lint
+      - run: npm run typecheck
       - run: npm test
       - run: npm run test:client
       - run: npm run build:pages
