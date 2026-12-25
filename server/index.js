@@ -185,7 +185,7 @@ function renameUses(oldName, newName, { section = null } = {}) {
   }
   const reglasRow = db.prepare("SELECT reglas_json FROM settings WHERE household_id = ?").get(HOUSEHOLD_ID);
   if (reglasRow?.reglas_json) {
-    let saved = null;
+    let saved;
     try { saved = leerReglas(JSON.parse(String(reglasRow.reglas_json))); } catch { saved = null; }
     const reglas = renameReglas(saved, oldName, newName, section);
     db.prepare("UPDATE settings SET reglas_json = ? WHERE household_id = ?").run(reglas ? JSON.stringify(reglas) : null, HOUSEHOLD_ID);
