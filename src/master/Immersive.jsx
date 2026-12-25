@@ -96,7 +96,7 @@ function Cockpit({state,onQuickAdd}){
   <section className={"im-hero"+(margin!==null&&margin<0?" im-hero-risk":"")} aria-label="Margen hasta el cobro">
    <p>CHEQUE · HASTA {fechaCorta(peek.input.payday)}</p><h2 data-im-margin={margin===null?"unknown":margin}>{usd(margin)}</h2>
    <div className="im-hero-label">{amountLabel}</div>
-   <p className="im-hero-note">{plan?"Proyección del escenario guardado, después de gastos, vencimientos y saldo protegido. No es un depósito confirmado.":"Completa el saldo operativo, cheque neto y gastos para calcularlo sin inventar datos."}</p>
+   <p className="im-hero-note">{plan?"Proyección del escenario guardado, después de gastos, vencimientos y saldo protegido. No es un depósito confirmado. No descuenta pagos posteriores al cobro.":"Completa el saldo operativo, cheque neto y gastos para calcularlo sin inventar datos."}</p>
    <dl><div><dt>Banco y efectivo hoy</dt><dd>{cashKnown?usd(Number(peek.input.cash)):peek.input.cash!==""?usd(Number(peek.input.cash))+" · parcial":"—"}</dd></div><div><dt>Vencimientos reservados</dt><dd>{usd(plan?.due)}</dd></div><div><dt>Saldo mínimo protegido</dt><dd>{plan?usd(Number(peek.input.floor)): "—"}</dd></div></dl>
    <PendingPlansNotice plan={plan} state={state} payday={peek.input.payday}/>
    {plan&&incomplete?<p className="im-hero-note">Hay datos incompletos o movimientos sin cuenta; confirma antes de gastar.</p>:null}

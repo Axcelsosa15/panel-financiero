@@ -160,6 +160,8 @@ try {
     assert.equal(semana, "$1,125.50");
     assert.match(mes, /Falta tu cheque neto y tus gastos por semana/);
     assert.match(await t.card.innerText(), /Provisional/);
+    assert.equal(await t.card.locator("details").evaluate((d) => d.open), false);
+    assert.match(await t.card.locator('.disp-periodo:has([data-disp="semana"])').innerText(), /Solo hasta cobrar: no revisa pagos posteriores\./, nombre);
     await t.cx.close();
     // Faltante: con signo, fecha y palabras.
     t = await abrir(ruta, hogar({ renta: 2600 }), { ...prefs, width: 320 });
@@ -201,12 +203,20 @@ try {
     const plan = (id, dueDate, amount) => ({ id, name: `Plan ${id}`, section: "variable", dueDate, amount, saved: 0, paidTxnId: null, paidDate: null, note: null, sortOrder: id });
     const t = await abrir(ruta, hogar({ planes: [plan(1, "2026-12-17", 30), plan(2, "2026-12-28", 3000), plan(3, null, 2000), plan(4, "2026-12-29", null)] }), { ...prefs, width: 320 });
     assert.deepEqual(await cifras(t.card), ["$425.50", "$875.50", "$1,575.50"], "no se restan");
-    assert.match(await t.card.locator('[data-disp-aparte="mes"]').innerText(), /^Con previstos: −\u2060?\$/);
+    // Junto a la cifra, sin abrir el detalle: qué se contó y cuántos faltan.
+    assert.equal(await t.card.locator("details").evaluate((d) => d.open), false);
+    for (const id of ["semana", "mes"]) assert.match(await t.card.locator(`[data-disp-aparte="${id}"]`).innerText(), /^Con previstos conocidos: [−\u2060]*\$[\d,.]+\. Falta contar 1 sin fecha y 1 sin monto\.$/, `${nombre} ${id}`);
     await t.card.locator("summary").click();
     const texto = (await t.card.innerText()).replace(/\s+/g, " ");
     for (const parte of [/Provisional/, /Hasta el cobro \(1\) \$30\.00/, /Después, hasta el 31 dic \(2\) \$3,000\.00 \+ 1 sin monto/, /Sin fecha \(1\) \$2,000\.00/, /no incluye los que no tienen fecha ni los que no tienen monto/]) assert.match(texto, parte, nombre);
     assert.deepEqual(await importesRotos(t.card), [], nombre);
     if (process.env.CAPTURAS) await t.card.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-320-plazos.png` });
+    await t.cx.close();
+  });
+  // Solo previstos que no se pueden contar: se dice cuántos, sin inventar un importe.
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    const t = await abrir(ruta, hogar({ planes: [{ id: 1, name: "Plan", section: "variable", dueDate: null, amount: 2000, saved: 0, paidTxnId: null, paidDate: null, note: null, sortOrder: 1 }] }), { ...prefs, width: 320 });
+    assert.equal(await t.card.locator('[data-disp-aparte="semana"]').innerText(), "Sin contar previstos: 1 sin fecha.", nombre);
     await t.cx.close();
   });
   console.log("ok  previstos por plazo, sin fecha y sin monto");
@@ -249,6 +259,28 @@ try {
   assert.deepEqual(await cifras(v3.card), ESPERADO);
   await v3.card.getByRole("button", { name: "Ocultar importes de Para gastar" }).click();
   assert.equal(await v3.p.getByRole("button", { name: "Ocultar saldo del cheque" }).count(), 1);
+  // Al revés: con esta tarjeta tapada por su ojo, ocultar y mostrar Cheque no la destapa.
+  const TAPADAS = ["••••", "••••", "••••"];
+  await v3.p.getByRole("button", { name: "Ocultar saldo del cheque" }).click();
+  assert.deepEqual(await cifras(v3.card), TAPADAS);
+  await v3.p.getByRole("button", { name: "Mostrar saldo del cheque" }).click();
+  assert.deepEqual(await cifras(v3.card), TAPADAS, "mostrar Cheque no revoca lo ocultado aquí");
+  await v3.p.reload();
+  await v3.card.waitFor();
+  assert.deepEqual(await cifras(v3.card), TAPADAS, "sigue tapada al recargar");
+  // Con Cheque oculto, el ojo propio sí destapa esta; volver a ocultar Cheque la tapa otra vez.
+  const propio = v3.card.getByRole("button", { name: "Ocultar importes de Para gastar" });
+  await v3.p.getByRole("button", { name: "Ocultar saldo del cheque" }).click();
+  await propio.click();
+  assert.deepEqual(await cifras(v3.card), ESPERADO);
+  assert.equal(await v3.p.getByRole("button", { name: "Mostrar saldo del cheque" }).count(), 1, "Cheque sigue oculto");
+  await v3.p.getByRole("button", { name: "Mostrar saldo del cheque" }).click();
+  await v3.p.getByRole("button", { name: "Ocultar saldo del cheque" }).click();
+  assert.deepEqual(await cifras(v3.card), TAPADAS);
+  await v3.p.getByRole("button", { name: "Mostrar saldo del cheque" }).click();
+  assert.deepEqual(await cifras(v3.card), ESPERADO);
+  // Dos cifras distintas en la misma pantalla: la de Cheque dice qué no descuenta.
+  assert.match(await v3.p.locator(".s-v3-paycheck").innerText(), /No descuenta pagos posteriores al cobro\./);
   await v3.cx.close();
   const act = await abrir("/hoy", hogar());
   await act.p.evaluate(() => localStorage.setItem("panel-financiero-hoy-widgets-v1", JSON.stringify({ hidden: ["disponible"] })));

@@ -278,6 +278,8 @@ export function disponibilidad(state, input) {
     despues: resumen(conFecha.filter((row) => row.date > corte)),
     corte,
     sinFecha: resumen(pendientes.filter((row) => !row.date)),
+    // Los que ninguna cuenta puede incluir, cada uno una sola vez.
+    sinContar: { sinFecha: pendientes.filter((row) => !row.date).length, sinMonto: resumen(conFecha)?.sinMonto || 0 },
     si: suma(conFecha) > 0 ? { semana: dollars(semanaSi), mes: mesSi == null ? null : dollars(mesSi) } : null,
   } : null;
 

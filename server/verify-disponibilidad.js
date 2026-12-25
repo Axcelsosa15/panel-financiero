@@ -248,6 +248,7 @@ check("previsto sin fecha, con fecha imposible o sin monto: provisional y dicho 
     const { d } = leer(hogar({ plans: [previsto(1, fecha, 2000)] }));
     assert.equal(d.provisional, true);
     assert.deepEqual(d.previstos.sinFecha, { count: 1, monto: 2000, sinMonto: 0 });
+    assert.equal(d.previstos.sinContar.sinFecha, 1);
     assert.equal(d.previstos.si, null, "sin fecha no se inventa cuánto quedaría");
     assert.deepEqual([d.previstos.cobro, d.previstos.mes, d.previstos.despues], [null, null, null]);
   }

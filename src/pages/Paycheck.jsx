@@ -89,6 +89,7 @@ export default function Paycheck({state, save}) {
           <section className={shortage?"pay-box":"pay-box is-holgado"} aria-live="polite">
             <div className="tower-eyebrow">{shortage?"Falta para cubrir el plan":incomplete?(plan.pendingPlans?.count?"Margen provisional sin previstos":"Margen provisional"):"Margen estimado"} · hasta el {fechaCorta(input.payday)}</div>
             <strong className={shortage?"pay-hero pay-red":"pay-hero"}>{usd(shortage?plan.shortfall:plan.available)}</strong>
+            <p>No descuenta pagos posteriores al cobro.</p>
             <div className="pay-line"><span>Banco y efectivo</span><b>{usd(input.cash)}</b></div>
             <div className="pay-line"><span>Pagos y vencimientos hasta cobrar</span><b>− {usd(plan.due)}</b></div>
             <div className="pay-line"><span>Gastos y pago extra</span><b>− {usd(Number(input.essentials)+Number(input.extra))}</b></div>

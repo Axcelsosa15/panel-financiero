@@ -40,7 +40,7 @@ export default function PaycheckPeek({ data, showBalance, onToggleBalance }) {
       <div className="s-v3-hero-top">
         <div><h2 id="s-v3-paycheck-title">{label}</h2>
           <p className="s-hero-number">{val(shortage ? plan.shortfall : plan.available)}</p>
-          <p className="s-hero-foot">Después de separar vencimientos, gastos y saldo protegido.</p>
+          <p className="s-hero-foot">Después de separar vencimientos, gastos y saldo protegido. No descuenta pagos posteriores al cobro.</p>
         </div>
         <button type="button" className="s-v3-eye" onClick={onToggleBalance} aria-label={showBalance ? "Ocultar saldo del cheque" : "Mostrar saldo del cheque"} aria-pressed={!showBalance}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.7"/>{!showBalance?<path d="m3 3 18 18"/>:null}</svg>
@@ -87,7 +87,7 @@ export function PaycheckDetails({ data, showBalance }) {
       <section className="s-card s-v3-breakdown" aria-labelledby="s-v3-breakdown-title">
         <header className="s-card-head"><div><p className="s-eyebrow">Esta semana</p><h2 id="s-v3-breakdown-title">Tu cheque, distribuido</h2></div><span className="s-tag">{provisional ? "Provisional" : "Estimado"}</span></header>
         <dl>{rows.map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{val(value)}</dd></div>)}
-          <div className="s-v3-breakdown-total"><dt>{plan.shortfall > 0 ? "Falta por cubrir" : provisional ? "Margen provisional" : "Margen libre"}</dt><dd>{val(plan.shortfall > 0 ? -plan.shortfall : plan.available)}</dd></div>
+          <div className="s-v3-breakdown-total"><dt>{plan.shortfall > 0 ? "Falta por cubrir" : provisional ? "Margen provisional" : "Margen hasta el cobro"}</dt><dd>{val(plan.shortfall > 0 ? -plan.shortfall : plan.available)}</dd></div>
         </dl>
         {plan.pendingPlans?.count?<p className="s-hint">El margen anterior no separa de nuevo tus previstos pendientes.</p>:null}
         <p className="s-hint">Escenario guardado, fecha sugerida. Edita fecha, horas extra y pago extra en Cheque.</p>

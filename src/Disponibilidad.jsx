@@ -7,7 +7,7 @@
  *
  * Un periodo sin cifra dice qué dato falta, nunca «$0».
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { disponibilidad } from "./disponibilidad.js";
 import { paycheckDefaults } from "./paycheck.js";
 import { savedScenario } from "./paycheckScenario.js";
@@ -19,24 +19,22 @@ const usd = (value) => money(value, { digits: 2 });
 const OCULTO_KEY = "panel-financiero-para-gastar-oculto-v1";
 
 /**
- * El ojo de esta tarjeta. No depende de que esté la de Cheque: se queda como lo
- * dejaste en este aparato, en los cuatro diseños. El ojo de Cheque (V3) también
- * la tapa y la destapa mientras lo usas, para que ocultar el saldo allí no lo
- * deje a la vista aquí.
+ * El ojo de esta tarjeta. Está tapada si la tapaste aquí (se queda así en este
+ * aparato, en los cuatro diseños) o si tapaste Cheque (V3). Mostrar Cheque no
+ * destapa lo que tapaste aquí. Este ojo sí la destapa con Cheque tapado, y vale
+ * hasta que vuelvas a tocar el de Cheque.
  */
 function useOculto(ocultoFuera) {
-  const [oculto, setOculto] = useState(() => {
-    try { return ocultoFuera || localStorage.getItem(OCULTO_KEY) === "1"; } catch { return ocultoFuera; }
+  const [aqui, setAqui] = useState(() => {
+    try { return localStorage.getItem(OCULTO_KEY) === "1"; } catch { return false; }
   });
-  const antes = useRef(ocultoFuera);
-  useEffect(() => {
-    if (antes.current === ocultoFuera) return;
-    antes.current = ocultoFuera;
-    setOculto(ocultoFuera);
-  }, [ocultoFuera]);
+  const [destapada, setDestapada] = useState(false);
+  useEffect(() => { if (!ocultoFuera) setDestapada(false); }, [ocultoFuera]);
+  const oculto = aqui || (ocultoFuera && !destapada);
   const alternar = () => {
     const next = !oculto;
-    setOculto(next);
+    setAqui(next);
+    setDestapada(!next && ocultoFuera);
     try {
       if (next) localStorage.setItem(OCULTO_KEY, "1");
       else localStorage.removeItem(OCULTO_KEY);
@@ -90,7 +88,16 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
   }
 
   // Debajo de cada cifra, la suya: lo que quedaría si los previstos van aparte.
-  const siAparte = (value, neto) => (oculto || value == null || value === neto ? null : `Con previstos: ${conSigno(value)}`);
+  // Los que no se pueden contar se dicen ahí mismo, no solo en «Cómo sale».
+  const sinContar = previstos ? lista([
+    previstos.sinContar.sinFecha ? `${previstos.sinContar.sinFecha} sin fecha` : null,
+    previstos.sinContar.sinMonto ? `${previstos.sinContar.sinMonto} sin monto` : null,
+  ].filter(Boolean)) : "";
+  const siAparte = (periodo, value) => {
+    if (oculto || periodo.monto == null) return null;
+    if (value == null || value === periodo.desglose.neto) return sinContar ? `Sin contar previstos: ${sinContar}.` : null;
+    return sinContar ? `Con previstos conocidos: ${conSigno(value)}. Falta contar ${sinContar}.` : `Con previstos: ${conSigno(value)}`;
+  };
   return (
     <section {...props}>
       {titulo}
@@ -100,10 +107,10 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
         <span className="disp-nota">{oculto ? "Importes ocultos." : notaHoy(hoy, semana, val)}</span>
       </div>
       <div className="disp-periodos">
-        <Periodo id="semana" label="Esta semana" sub={`Hasta el cobro · ${fechaCorta(semana.hasta)}`} periodo={semana} val={val} oculto={oculto} aparte={siAparte(previstos?.si?.semana, semana.desglose.neto)}
+        <Periodo id="semana" label="Esta semana" sub={`Hasta el cobro · ${fechaCorta(semana.hasta)}`} periodo={semana} val={val} oculto={oculto} aparte={siAparte(semana, previstos?.si?.semana)}
           nota={semana.desglose.despues > 0 ? `Ya reservados ${val(semana.desglose.despues)} para pagos de después` : null}
           faltaNota={semana.antesDelCobro ? "Falta antes del cobro" : `Falta para el ${fechaCorta(semana.fechaFalta)}`} />
-        <Periodo id="mes" label="Este mes" sub={`Proyección al ${fechaCorta(mes.hasta)}`} periodo={mes} val={val} oculto={oculto} aparte={siAparte(previstos?.si?.mes, mes.desglose?.neto)}
+        <Periodo id="mes" label="Este mes" sub={`Proyección al ${fechaCorta(mes.hasta)}`} periodo={mes} val={val} oculto={oculto} aparte={siAparte(mes, previstos?.si?.mes)}
           faltaNota="Falta aun con los cobros"
           sinDato={`Falta ${lista(faltan.map((row) => row.label))}`}
           nota={mes.porCobrar > 0 ? `Con ${val(mes.porCobrar)} por cobrar` : null} />
@@ -149,6 +156,7 @@ function Periodo({ id, label, sub, periodo, val, faltaNota, sinDato, nota, apart
         ? <span className="disp-nota" data-disp={id}>{sinDato}</span>
         : <strong className={`disp-cifra${falta ? " is-falta" : ""}${cifra.length > 10 ? " is-larga" : ""}`} data-disp={id} style={{ "--n": cifra.length }}>{cifra}</strong>}
       <span className="disp-nota">{sub}</span>
+      {periodo.sinMirarDespues ? <span className="disp-nota">Solo hasta cobrar: no revisa pagos posteriores.</span> : null}
       {falta ? <span className="disp-nota is-falta">{faltaNota}</span> : nota && !oculto ? <span className="disp-nota">{nota}</span> : null}
       {aparte ? <span className="disp-nota" data-disp-aparte={id}>{aparte}</span> : null}
     </div>
