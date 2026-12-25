@@ -1,5 +1,6 @@
 /**
- * Fondo Relieve del modo diario: curvas de nivel que se mueven despacio.
+ * Fondo Relieve del modo diario: curvas de nivel en hojas apiladas, con luz,
+ * sombra y una capa lejana, que se mueven despacio.
  * Lo dibuja la GPU en un lienzo fijo detrás de todo (ADR-003). Preferencia de
  * este dispositivo; nunca toca el hogar. Mientras hay dibujo, marca
  * <html data-relieve="on"> y relieve.css destapa el lienzo; si no se puede
@@ -16,7 +17,8 @@ export function guardarRelieve(activo, storage = globalThis.localStorage) {
   try { storage.setItem(RELIEVE_KEY, activo ? "relieve" : "liso"); } catch { /* Sin almacenamiento: dura solo esta visita. */ }
 }
 
-const CUADROS_POR_SEGUNDO = 24;
+/** Las curvas avanzan unos 3 px por segundo: a 20 cuadros no se nota el paso y la GPU trabaja menos. */
+export const CUADROS_POR_SEGUNDO = 20;
 /** Un iPhone Pro Max entero a 3x. En monitores más grandes baja la escala, no la fluidez. */
 const PIXELES_MAX = 3_700_000;
 
@@ -55,23 +57,68 @@ float altura(vec2 p) {
   }
   return suma;
 }
+/* Capa lejana: tres octavas, manchas grandes de color. */
+float lejos(vec2 p) {
+  float suma = 0.0, peso = 0.5;
+  for (int i = 0; i < 3; i++) {
+    suma += peso * ruido(p);
+    p = mat2(1.6, 1.2, -1.2, 1.6) * p;
+    peso *= 0.5;
+  }
+  return suma;
+}
 /* 1 sobre la curva, 0 lejos; el grosor sigue a la pendiente para que no engorde en lo plano. */
 float curva(float nivel, float grosor) {
   return 1.0 - smoothstep(0.0, grosor + 0.001, abs(fract(nivel - 0.5) - 0.5));
 }
 
+/* La luz viene de arriba a la izquierda de la pantalla (y hacia abajo). */
+const vec2 LUZ = vec2(-0.6, -0.8);
+const vec3 TINTA = vec3(0.13, 0.31, 0.24);
+/* Curvas maestras: cada una es el borde de una hoja de papel. */
+const float NIVELES = 6.8;
+
 void main() {
   vec2 p = vec2(gl_FragCoord.x, lienzo.y - gl_FragCoord.y) / escala / 390.0;
   vec2 q = p * 1.5 + vec2(t * 0.012, -t * 0.008);
   float z = altura(q + 0.35 * altura(q * 1.3 + t * 0.02));
-  float pendiente = length(vec2(dFdx(z), dFdy(z))) * escala;
+  // Cuánto sube z por píxel CSS, en pantalla.
+  vec2 g = vec2(dFdx(z), -dFdy(z)) * escala;
+  float pendiente = length(g);
   z += 0.02 * sin(t * 0.2);
+  // Lo de arriba queda más lejos: más bruma y trazos más suaves.
+  float bruma = smoothstep(0.45, 1.0, gl_FragCoord.y / lienzo.y);
+  float cerca = 1.0 - 0.4 * bruma;
 
   vec3 c = mix(vec3(0.953, 0.957, 0.937), vec3(0.827, 0.910, 0.769), smoothstep(0.35, 0.70, z) * 0.85);
   c = mix(c, vec3(0.810, 0.900, 0.882), smoothstep(0.42, 0.20, z) * 0.9);
-  c = mix(c, vec3(0.945, 0.898, 0.753), smoothstep(0.55, 0.80, altura(p * 1.1 + 7.0)) * 0.6);
-  float tinta = curva(z * 34.0, pendiente * 37.4) * 0.20 + curva(z * 6.8, pendiente * 11.6) * 0.26;
-  color = vec4(mix(c, vec3(0.13, 0.31, 0.24), tinta), 1.0);
+  // La capa lejana va a otro paso y en otra dirección: paralaje.
+  c = mix(c, vec3(0.945, 0.898, 0.753), smoothstep(0.55, 0.80, lejos(p * 0.9 + vec2(7.0 - t * 0.003, 7.0 + t * 0.005))) * 0.6);
+
+  // Luz rasante sobre las laderas.
+  vec3 normal = normalize(vec3(-g * 60.0, 1.0));
+  vec3 rayo = normalize(vec3(LUZ, 1.1));
+  c *= 1.0 + clamp(dot(normal, rayo) - rayo.z, -0.5, 0.5) * 0.2;
+
+  // Hojas apiladas: cada nivel un poco más claro, sombra suave de 12 px de la
+  // hoja de arriba y un filo de luz de 1.6 px donde la hoja mira a la luz.
+  float nivel = z * NIVELES;
+  float fz = fract(nivel);
+  float sube = dot(g, LUZ) * NIVELES;
+  float s = sube * 12.0;
+  float b = -sube * 1.6;
+  float sombra = s > 1e-4 ? clamp((s - (1.0 - fz)) / s, 0.0, 1.0) : 0.0;
+  float filo = b > 1e-4 ? clamp((b - fz) / b, 0.0, 1.0) : 0.0;
+  c *= 1.0 + 0.012 * (floor(nivel) - 3.0);
+  c *= 1.0 - 0.16 * sombra * sombra * cerca;
+  c = mix(c, vec3(1.0, 0.997, 0.985), filo * 0.75 * cerca);
+
+  float tinta = curva(z * 34.0, pendiente * 37.4) * 0.15 * cerca + curva(nivel, pendiente * 11.6) * 0.20 * (1.0 - 0.3 * bruma);
+  c = mix(c, TINTA, tinta);
+  c = mix(c, vec3(0.975, 0.978, 0.965), bruma * 0.08);
+  // Medio paso de color al azar: sin franjas en los degradados.
+  c += (azar(gl_FragCoord.xy) - 0.5) / 255.0;
+  color = vec4(c, 1.0);
 }`;
 
 /** Sin GPU el navegador igual dibuja, con la CPU: gastaría en cada cuadro y no lo dice por su cuenta. */

@@ -1,6 +1,6 @@
 /** Fondo Relieve: la preferencia de este dispositivo y el tamaño del lienzo. */
 import assert from "node:assert/strict";
-import { RELIEVE_KEY, guardarRelieve, porSoftware, relieveActivo, tamanoLienzo } from "../src/simple/relieve.js";
+import { CUADROS_POR_SEGUNDO, RELIEVE_KEY, guardarRelieve, porSoftware, relieveActivo, tamanoLienzo } from "../src/simple/relieve.js";
 
 const datos = new Map();
 const almacen = { getItem: (k) => datos.get(k) ?? null, setItem: (k, v) => datos.set(k, v) };
@@ -25,4 +25,6 @@ assert.deepEqual(tamanoLienzo(0, 0, 3), { ancho: 1, alto: 1, escala: 3 }, "un li
 for (const nombre of ["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)", "llvmpipe (LLVM 15.0.7, 256 bits)", "ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)"]) assert.ok(porSoftware(nombre), nombre);
 for (const nombre of ["Apple GPU", "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)", "Adreno (TM) 740", "", null]) assert.ok(!porSoftware(nombre), String(nombre));
 
-console.log("ok  relieve: preferencia propia y lienzo con tope de píxeles");
+assert.ok(CUADROS_POR_SEGUNDO <= 20, "la animación no pasa de 20 cuadros por segundo: cuida la batería");
+
+console.log("ok  relieve: preferencia propia, lienzo con tope de píxeles y de cuadros");

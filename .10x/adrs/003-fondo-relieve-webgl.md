@@ -12,7 +12,7 @@ Un `<canvas>` fijo detrás del modo diario, dibujado por la GPU a la resolución
 de la pantalla. Es un ajuste propio de este dispositivo (`panel-financiero-fondo`),
 encendido de inicio y separado de Vidrio.
 
-- 24 cuadros por segundo como máximo; se detiene con la app oculta.
+- 20 cuadros por segundo como máximo (eran 24 hasta el 25 dic); se detiene con la app oculta.
 - «Reducir movimiento»: un solo cuadro quieto. «Más contraste»: sin relieve.
 - Sin WebGL2, o si solo hay dibujo por software, queda el fondo de siempre.
 - El texto que no va en tarjeta lleva una veladura crema detrás.
@@ -30,3 +30,17 @@ encendido de inicio y separado de Vidrio.
 - El navegador no avisa cuando dibuja con la CPU (medido: acepta aunque se le pida que no); se detecta por el nombre del dibujante.
 - CI no tiene GPU: las suites de siempre corren sin relieve y la suya lo fuerza por software.
 - El panel completo queda fuera: tiene mucho texto directo sobre el fondo.
+
+## Actualización 2026-12-25: profundidad
+Axcel pidió más profundidad y calidad. Todo sigue en el mismo sombreador, sin
+texturas ni dependencias:
+- Cada curva maestra es el borde de una hoja: sombra suave de 12 px hacia abajo
+  a la derecha, filo de luz del lado de arriba a la izquierda y un tono por nivel.
+- Luz rasante sobre las laderas, desde arriba a la izquierda.
+- Capa lejana de manchas que se mueve más lento y en otra dirección (paralaje).
+- Bruma arriba: lo de arriba se lee más lejos.
+- Medio paso de color al azar, sin franjas en los degradados.
+- Las tarjetas llevan una sombra con la misma luz, para que floten encima.
+El costo por cuadro queda igual (la capa lejana usa 3 octavas en vez de 4) y
+baja a 20 cuadros por segundo. La veladura sigue midiéndose contra el píxel más
+oscuro en `verify-relieve-browser.mjs`.
