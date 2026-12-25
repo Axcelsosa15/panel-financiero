@@ -20,6 +20,7 @@ import Patrones from "./Patrones";
 import Retos from "./Retos";
 import PresupuestoCompleto from "./PresupuestoCompleto";
 import Rutina from "./Rutina";
+import Herramientas from "./Herramientas";
 import { classicHref } from "./links.js";
 import { frameHref } from "./frameLinks.js";
 import { useFrameLinks } from "./useFrameLinks.js";
@@ -269,6 +270,7 @@ export default function SimpleApp({
       </div>
     );
   } else if (current?.tab?.id === "rutina") body = <Rutina />;
+  else if (current?.tab?.id === "todas") body = <Herramientas state={state} />;
   else if (Page) body = <Page tab={current.tab.id} state={state} save={save} onQuickAdd={openQuick} layoutV3={layoutV3} />;
 
   return (

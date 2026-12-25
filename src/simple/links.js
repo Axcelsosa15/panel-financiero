@@ -119,6 +119,10 @@ function nativeLinks(page, state) {
       { id: "cuentas", href: "#/patrimonio", label: "Cuentas", hint: "Saldo líquido" },
       { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto" },
     ],
+    "herramientas/todas": [
+      { id: "ajustes", href: "#/herramientas/ajustes", label: "Ajustes", hint: "Preferencias del panel" },
+      { id: "guia", href: "#/herramientas/guia", label: "Guía", hint: "Cómo usar el panel" },
+    ],
     "herramientas/categorias": [
       { id: "ajustes", href: "#/herramientas/ajustes", label: "Ajustes", hint: "Catálogo y preferencias" },
       { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto", hint: "Dónde se usan" },

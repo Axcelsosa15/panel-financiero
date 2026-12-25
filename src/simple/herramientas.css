@@ -1,0 +1,29 @@
+/* Herramientas › Todas: filas con estrella para fijar y la lista «Por dentro». */
+.s-herr .s-herr-fila { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 6px; align-items: stretch; }
+.s-herr .s-herr-link { min-width: 0; }
+.s-herr .s-herr-link strong,
+.s-herr .s-herr-hint { overflow-wrap: anywhere; }
+.s-herr .s-herr-hint { font-size: 0.85rem; }
+.s-herr-pin {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: var(--s-card);
+  color: var(--s-muted);
+  cursor: pointer;
+}
+.s-herr-pin:hover:not(:disabled) { border-color: var(--s-green); color: var(--s-green); }
+.s-herr-pin.is-on { color: var(--s-lime-ink); background: var(--s-lime); border-color: var(--s-lime-ink); }
+.s-herr-pin:disabled { opacity: 0.45; cursor: not-allowed; }
+.s-herr-pin:focus-visible { outline: 2px solid var(--s-green); outline-offset: 2px; }
+.s-herr-buscar input { width: 100%; min-height: 44px; box-sizing: border-box; }
+.s-herr-dentro-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 12px; }
+.s-herr-dentro-item { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--s-line); min-width: 0; }
+.s-herr-dentro-item:first-child { padding-top: 0; border-top: 0; }
+.s-herr-dentro-item p { margin: 0; overflow-wrap: anywhere; }
+.s-herr-dentro-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.s-herr-dentro-head .s-pill { white-space: normal; text-align: left; }
+.s-herr-dentro-head .s-pill.is-info { background: #eceee7; color: var(--s-muted); }
