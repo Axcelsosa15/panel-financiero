@@ -486,6 +486,7 @@ try {
   await quitarQa.waitFor({ state: "detached" });
   await p.getByRole("navigation", { name: "Semanas del presupuesto" }).getByRole("link", { name: /^Semana 2/ }).click();
   await p.waitForURL(url => url.hash === "#/plan/presupuesto/completo/2", {timeout:30000});
+  await p.locator(".s-budget-weeks [aria-current='page']").filter({ hasText: /^Semana 2/ }).waitFor();
   assert.equal(await p.locator(".s-budget-weeks [aria-current='page']").innerText().then((text) => text.startsWith("Semana 2")), true, "la semana elegida se marca");
   assert.match(await p.getByRole("region", { name: "Indicadores de presupuesto" }).innerText(), /Semana 2/, "los indicadores siguen la semana");
   assert.equal(await p.getByLabel("Nueva línea de ingreso").getAttribute("placeholder"), "Agregar a semana 2");

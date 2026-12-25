@@ -1,0 +1,157 @@
+/**
+ * Tocar el saldo de una cuenta o el presupuesto del mes abre «¿De dónde sale?»
+ * (CifraTraza.jsx) en las dos carcasas: suma lo que dice, cada enlace llega a su
+ * registro, cabe, la cifra no parece un botón y el foco vuelve a ella.
+ * Hogar inventado. CAPTURAS=carpeta guarda imágenes.
+ */
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+
+const KEY = "panel-financiero-model-v1";
+const BASE = "http://127.0.0.1:4173/panel-financiero/#";
+
+function hogar({ muchos = 0 } = {}) {
+  const model = seedToModel(initialData(new Date(2026, 11, 16)));
+  model.months = [{ id: 1, year: 2026, month: 12, kind: "plan", label: "Dic 2026", sortOrder: 1 }];
+  model.settings.monthChoice = "Dic 2026";
+  model.settings.paycheck = { net: 900, hourlyNet: 0, essentials: 120, weekly: 200, floor: 100 };
+  model.accounts = [
+    { id: 1, kind: "banco", name: "Banco Demo", openingBalance: 1400, sortOrder: 1 },
+    { id: 2, kind: "efectivo", name: "Efectivo", openingBalance: 60, sortOrder: 2 },
+    { id: 3, kind: "tarjeta", name: "Tarjeta Demo", openingBalance: 400, sortOrder: 3 },
+  ];
+  model.debts = [{ id: 7, name: "Carro con un nombre bastante largo", currentBalance: 3000, minPayment: 87.5, dueDay: 17, apr: 0, sortOrder: 1 }];
+  model.budgetLines = [
+    { id: 1, group: "fijo", name: "Renta", monthlyAmount: 950, dueDay: 20, week: null, sortOrder: 1 },
+    { id: 2, group: "fijo", name: "Luz", monthlyAmount: 90, dueDay: 17, week: null, sortOrder: 2 },
+    { id: 3, group: "variable", name: "Comida", monthlyAmount: 600, dueDay: null, week: null, sortOrder: 3 },
+  ];
+  const txn = (id, date, section, name, amount, accountId) => ({ id, monthId: 1, week: 3, date, section, name, amount, accountId, time: null, mood: null, transferGroupId: null, transferLeg: null, sortOrder: id });
+  model.txns = [txn(1, "2026-12-16", "variable", "Comida", 24.5, 1), txn(2, "2026-12-15", "fijo", "Luz", 40, 1), txn(3, "2026-12-16", "variable", "Comida", 30, 3),
+    ...Array.from({ length: muchos }, (_, i) => txn(100 + i, "2026-12-10", "variable", "Comida", 0.37, 1))];
+  model.plans = [];
+  return model;
+}
+
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+async function abrir(ruta, { full = "actual", daily = "actual", width = 390, height = 844, letra = null, touch = false, model = hogar() } = {}) {
+  const cx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, serviceWorkers: "block", reducedMotion: touch ? "no-preference" : "reduce", timezoneId: "America/New_York" });
+  await cx.route("**/*", (r) => (r.request().url().startsWith("http://127.0.0.1:4173/") ? r.continue() : r.abort()));
+  const p = await cx.newPage();
+  const errores = [];
+  p.on("pageerror", (e) => errores.push(String(e)));
+  p.setDefaultTimeout(10000);
+  await p.clock.install({ time: new Date("2026-12-16T12:00:00-05:00") });
+  await p.addInitScript(({ KEY, model, full, daily, letra }) => {
+    if (letra) addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = letra; });
+    if (localStorage.getItem(KEY)) return;
+    localStorage.setItem(KEY, JSON.stringify(model));
+    localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ full, daily }));
+  }, { KEY, model, full, daily, letra });
+  await p.goto(BASE + ruta);
+  return { cx, p, errores, hoja: p.locator("dialog.disp-traza"), modelo: () => p.evaluate((k) => localStorage.getItem(k), KEY) };
+}
+const desplegar = async (hoja) => { for (const summary of await hoja.locator("summary").all()) await summary.click(); };
+/** Lo que se lee: renglones contra el total y partes contra su renglón, en centavos. */
+const sumas = (hoja) => hoja.evaluate((el) => {
+  const leer = (n) => Math.round(Number(n.textContent.replace(/[\u2060$,]/g, "").replace("−", "-")) * 100);
+  const suma = (nodos) => [...nodos].reduce((s, n) => s + leer(n), 0);
+  const malas = [], filas = [...el.querySelectorAll(".disp-traza-filas > li")];
+  const montos = filas.map((li) => li.querySelector(".disp-traza-renglon .disp-traza-monto"));
+  if (suma(montos) !== leer(el.querySelector("[data-traza-total]"))) malas.push("total");
+  filas.forEach((li, i) => { const partes = li.querySelectorAll(".disp-traza-partes .disp-traza-monto"); if (partes.length && suma(partes) !== leer(montos[i])) malas.push(li.textContent); });
+  return malas;
+});
+const rotos = (hoja) => hoja.evaluate((el) => {
+  const r = el.getBoundingClientRect(), malas = [];
+  if (r.left < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) malas.push("la hoja se sale");
+  if (el.scrollWidth > el.clientWidth + 1) malas.push("desliza de lado");
+  for (const n of el.querySelectorAll("a, summary, button")) if (n.getBoundingClientRect().height < 43.5) malas.push(`bajo: ${n.textContent}`);
+  if (getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)") malas.push("hoja sin fondo");
+  return malas;
+});
+const foto = async (p, nombre) => { if (process.env.CAPTURAS) await p.screenshot({ path: `${process.env.CAPTURAS}/${nombre}.png` }); };
+
+
+const BANCO = ["Banco Demo", "$1,335.50"], TARJETA = ["Tarjeta Demo · lo que debes", "$430.00"], LIQUIDO = ["Saldo sin tarjetas", "$1,395.50"], PRESUPUESTO = ["Presupuesto que te queda · Dic 2026", "$1,545.50"];
+const CIFRAS = [
+  ["/patrimonio", { daily: "actual" }, "#cuenta-1", BANCO], ["/patrimonio", { daily: "v3" }, "#cuenta-3", TARJETA],
+  ["/cuentas", { full: "actual" }, "#cuenta-1", BANCO], ["/cuentas", { full: "patrimonial" }, ".table-total", LIQUIDO],
+  ["/plan/presupuesto/completo", { daily: "actual" }, ".s-hero", PRESUPUESTO], ["/plan/presupuesto/completo", { daily: "v3" }, ".s-hero", PRESUPUESTO],
+  ["/presupuesto", { full: "actual" }, ".ops-strip", PRESUPUESTO], ["/presupuesto", { full: "patrimonial" }, ".ops-strip", PRESUPUESTO],
+];
+
+try {
+  await Promise.all(CIFRAS.map(async ([ruta, prefs, sel, [titulo, total]], i) => {
+    for (const width of [320, 390, 1280]) {
+      const donde = `${ruta} ${JSON.stringify(prefs)} ${width}`;
+      const { cx, p, hoja, errores, modelo } = await abrir(ruta, { ...prefs, width });
+      const boton = p.locator(sel).first().locator(".cifra-traza");
+      await boton.waitFor();
+      const antes = await modelo();
+      const piel = await boton.evaluate((b) => { const s = getComputedStyle(b), r = b.getBoundingClientRect(); return [s.backgroundColor, s.borderTopWidth, s.backgroundImage, r.height >= 43.5, r.right <= innerWidth && r.left >= 0]; });
+      assert.deepEqual(piel, ["rgba(0, 0, 0, 0)", "0px", "none", true, true], `${donde}: sigue siendo una cifra, no un botón pintado`);
+      if (width === 390) await foto(p, `cifra-${i}`);
+      await boton.click();
+      await hoja.waitFor();
+      assert.equal(await hoja.getByRole("heading").innerText(), titulo, donde);
+      assert.equal(await hoja.locator("[data-traza-total]").innerText(), total, donde);
+      assert.match(await hoja.innerText(), /Cuadra al centavo/, donde);
+      await desplegar(hoja);
+      assert.deepEqual(await sumas(hoja), [], donde);
+      assert.deepEqual(await rotos(hoja), [], donde);
+      if (width === 390) await foto(p, `hoja-${i}`);
+      await p.keyboard.press("Escape");
+      await hoja.waitFor({ state: "detached" });
+      assert.ok(await boton.evaluate((b) => b === document.activeElement), `${donde}: el foco vuelve a la cifra`);
+      assert.equal(await modelo(), antes, `${donde}: mirar no cambia datos`);
+      assert.deepEqual(errores, [], donde);
+      await cx.close();
+    }
+  }));
+  console.log("ok  saldos y presupuesto: suma, cabe y vuelve, en 4 diseños × 320/390/1280");
+
+  // Cada parte llega a su registro, dentro del marco en el que estabas.
+  await Promise.all([
+    ["/plan/presupuesto/completo", {}, ".s-hero", "Límites", "Luz", "/plan/presupuesto/completo#budget-line-2"],
+    ["/presupuesto", { full: "patrimonial" }, ".ops-strip", "Límites", "Luz", "/presupuesto#budget-line-2"],
+    ["/cuentas", { full: "patrimonial" }, ".table-total", "Banco", "Banco Demo", "/cuentas#cuenta-1"],
+    ["/patrimonio", {}, "#cuenta-1", "Dic 2026", "Luz", null],
+  ].map(async ([ruta, prefs, sel, grupo, texto, destino]) => {
+    const { cx, p, hoja } = await abrir(ruta, prefs);
+    await p.locator(sel).first().locator(".cifra-traza").click();
+    await hoja.locator("summary", { hasText: grupo }).click();
+    await hoja.getByRole("link", { name: texto }).click();
+    if (destino) await p.waitForURL((url) => url.hash === `#${destino}`);
+    else {
+      await p.waitForURL((url) => url.hash.endsWith("#mov-2"));
+      assert.ok(await p.locator(".simple").count(), "el movimiento abre sin salir del diseño nuevo");
+    }
+    await hoja.waitFor({ state: "detached" });
+    const id = destino ? destino.split("#")[1] : "mov-2";
+    await p.waitForFunction((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r && r.height && r.top < innerHeight && r.bottom > 0; }, id);
+    await cx.close();
+  }));
+  console.log("ok  cada parte abre su cuenta, límite o movimiento");
+
+  // Por semana la cifra es otra: no se ofrece el desglose del mes.
+  const semana = await abrir("/plan/presupuesto/completo/2");
+  await semana.p.locator(".s-hero").waitFor();
+  assert.equal(await semana.p.locator(".s-hero .cifra-traza").count(), 0);
+  await semana.cx.close();
+  const lote = await abrir("/patrimonio", { model: hogar({ muchos: 90 }) });
+  await lote.p.locator("#cuenta-1 .cifra-traza").click();
+  await desplegar(lote.hoja);
+  assert.equal(await lote.hoja.locator(".disp-traza-parte").count(), 92);
+  assert.deepEqual(await sumas(lote.hoja), []);
+  await lote.p.mouse.click(195, 10);
+  await lote.hoja.waitFor({ state: "detached" });
+  await lote.cx.close();
+  console.log("ok  semana sin desglose del mes; 92 movimientos; tocar fuera cierra");
+  console.log("PASS saldos y presupuesto dicen de dónde salen");
+} finally {
+  await browser.close();
+}

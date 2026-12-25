@@ -7,6 +7,8 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { money, pct, fechaCorta, cuenta, statusIsOk, statusIsWarn, statusText } from "../format";
 import { Edit } from "../ui";
+import CifraTraza from "../CifraTraza.jsx";
+import { trazaPresupuesto } from "../trazaCuentas.js";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
 import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
@@ -120,7 +122,7 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
         </article>
         <article className={`ops-cell ${over ? "ops-warn" : "ops-good"}`}>
           <div className="ops-label">{over ? "Te pasaste" : "Queda por gastar"}</div>
-          <div className="ops-value">{money(Math.abs(remaining))}</div>
+          <div className="ops-value">{selectedWeek == null && active ? <CifraTraza traza={() => trazaPresupuesto(state)} nombre="tu presupuesto del mes">{money(Math.abs(remaining))}</CifraTraza> : money(Math.abs(remaining))}</div>
           <div className="ops-meta">{plannedSpend === 0 ? "Sin gastos planeados todavía" : over ? "Gastaste más de lo planeado" : "Dentro del plan"}</div>
         </article>
         <article className="ops-cell">
