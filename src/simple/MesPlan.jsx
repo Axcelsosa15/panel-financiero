@@ -511,7 +511,7 @@ export default function MesPlan({ state, save, route }) {
       <section className="s-card s-mes-ledger" aria-label="Registro de movimientos">
         <div className="s-card-head">
           <h3>Movimientos</h3>
-          <span className="s-muted">{allTxns.length} en el mes</span>
+          <span className="s-muted" role="status">{filtering ? `${visible.length} de ${allTxns.length}` : `${allTxns.length} en el mes`}</span>
         </div>
 
         <nav className="s-seg s-mes-weeks" aria-label="Semanas del mes">
@@ -535,13 +535,6 @@ export default function MesPlan({ state, save, route }) {
           <SectionFilterChips filters={FILTERS} sectionId={sectionId} setSectionId={setSectionId} />
         </div>
 
-        {filtering ? (
-          <p className="s-note">
-            Filtro activo: {visible.length} de {cuenta(allTxns.length, "movimiento", "movimientos")}.{" "}
-            <button type="button" className="s-link-btn" onClick={() => { setQuery(""); setSectionId("all"); }}>Quitar filtros</button>
-          </p>
-        ) : null}
-
         <div className="s-mes-select" role="toolbar" aria-label="Acciones en grupo">
           {selectedVisible.length ? (
             <>
@@ -552,9 +545,12 @@ export default function MesPlan({ state, save, route }) {
             </>
           ) : (
             <button type="button" className="s-link-btn" onClick={() => setSelected(new Set(visible.map((txn) => txn.id)))} disabled={!visible.length}>
-              Seleccionar los {visible.length} visibles
+              {/* Corto con filtro: junto a «Quitar filtros» tiene que caber en una línea a 320 px. */}
+              {filtering ? `Seleccionar ${visible.length}` : `Seleccionar los ${visible.length} visibles`}
             </button>
           )}
+          {/* En esta fila, que siempre está: un aviso aparte empujaba la lista al filtrar. */}
+          {filtering ? <button type="button" className="s-link-btn" onClick={() => { setQuery(""); setSectionId("all"); }}>Quitar filtros</button> : null}
         </div>
         {selectedVisible.length ? (
           <div className="s-legacy s-legacy-inline">
