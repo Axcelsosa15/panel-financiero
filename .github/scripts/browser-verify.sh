@@ -113,6 +113,7 @@ suite node server/verify-simulator-draft-browser.mjs
 suite node server/verify-simulador-escenarios-browser.mjs
 suite node server/verify-neutral-signals-browser.mjs
 suite node server/verify-gota-continuity-browser.mjs
+suite node server/verify-barra-toque-browser.mjs
 suite node server/verify-reconciliation-batch-browser.mjs
 suite node server/verify-reconciliation-paging-browser.mjs
 suite node server/verify-obligaciones-incompletas-browser.mjs

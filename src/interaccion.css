@@ -19,6 +19,8 @@
 :where(button, a[href], summary) { transition: scale var(--t-toque) var(--curva), opacity var(--t-toque) ease; }
 button, a[href], summary, select, input, label { -webkit-tap-highlight-color: transparent; }
 button, a[href], summary { touch-action: manipulation; }
+/* Las barras de pestañas cambian al apoyar el dedo (alTocar.js): sin la vista previa del enlace al sostener. */
+nav:has(> .gota) > a[href] { -webkit-touch-callout: none; }
 button:active:not(:disabled):not([aria-busy="true"]):not(.pw-drag):not(.module-drag):not(.fm-drag-handle),
 a[href]:active,
 summary:active { scale: 0.97; opacity: 0.82; transition-duration: 40ms; }
