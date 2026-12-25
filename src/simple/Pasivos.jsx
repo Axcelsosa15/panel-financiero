@@ -32,7 +32,7 @@ import "./deudas.css";
  */
 
 const FILTROS = [
-  ["all", "Todos los estados"],
+  ["all", "Todos"],
   ["overdue", "Atrasados"],
   ["pending", "Pendientes"],
   ["partial", "Pago parcial"],
@@ -42,6 +42,9 @@ const FILTROS = [
   ["incomplete", "Incompletos"],
 ];
 const ORDENES = [["original", "Orden original"], ["name", "Nombre A–Z"], ["balance", "Mayor saldo"], ["apr", "Mayor APR"]];
+
+/** Para buscar sin que importen tildes ni mayúsculas: «credito» encuentra «Crédito». */
+const plano = (text) => String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
 
 const enCobranza = (debt) => debt.inCollection === "Sí" || debt.inCollection === "Si";
 
@@ -272,8 +275,8 @@ export default function Pasivos({ state, save }) {
 
   const conteo = useMemo(() => Object.fromEntries(FILTROS.map(([id]) => [id, rows.filter((debt) => pasaFiltro(debt, id)).length])), [rows]);
   const visibles = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase("es");
-    const list = rows.filter((debt) => (!q || String(debt.name || "").toLocaleLowerCase("es").includes(q)) && pasaFiltro(debt, filtro));
+    const q = plano(query.trim());
+    const list = rows.filter((debt) => (!q || plano(debt.name).includes(q)) && pasaFiltro(debt, filtro));
     const desc = (key) => (a, b) => Number(b[key] ?? -Infinity) - Number(a[key] ?? -Infinity);
     if (sort === "balance") list.sort(desc("currentBalance"));
     if (sort === "apr") list.sort(desc("apr"));
