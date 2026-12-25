@@ -461,10 +461,11 @@ export default function Pasivos({ state, save }) {
 
       <PagosSueltos state={state} save={save} />
 
-      <div className="s-actions-inline">
+      {/* Como en Cheque: un párrafo suelto lleva la veladura del fondo Relieve. */}
+      <p className="s-muted s-pas-pie">
         <a className="s-link" href={hrefOf("/metas/proximos")}>Ver vencimientos →</a>
         <a className="s-link" href="#/deudas" data-salir-del-marco="">Vista clásica con paneles movibles →</a>
-      </div>
+      </p>
     </div>
   );
 }

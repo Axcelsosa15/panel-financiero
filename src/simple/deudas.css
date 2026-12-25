@@ -100,3 +100,5 @@
   .s-pas-filtros > .s-field:first-child { grid-column: 1 / -1; }
   .s-pas-crear { grid-template-columns: 1fr; }
 }
+.s-pas-pie { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
+.s-pas-pie .s-link { display: inline-flex; align-items: center; min-height: 44px; }
