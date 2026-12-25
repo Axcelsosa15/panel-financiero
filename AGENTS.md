@@ -45,3 +45,9 @@ Ahorrar tokens nunca justifica bajar el estándar. En conflicto, gana calidad.
 6. Eficiencia con calidad: grep y rangos en vez de archivos enteros, prueba
    dirigida antes que `npm test`, una tanda coherente por PR, reutilizar
    patrones existentes antes de inventar nuevos.
+
+## Listas de mejoras (25 dic 2026)
+- `docs/mejoras-30.md`: 30 mejoras nuevas al flujo, con las bases para escalar y el carril de cada agente.
+- `docs/mejoras-existentes-30.md`: 30 arreglos a lo que ya existe, cada uno con evidencia (archivo:línea), cambio exacto, criterios de aceptación y archivos.
+- Carriles para no chocar: Codex hace reglas y cálculos (`server/`, `src/clientStore.js`, `src/sync/`, los `.js` de lógica) y no toca `.jsx` ni `.css`; Claude hace pantallas. En «Codex → Claude», la parte de Codex entra primero. Codex abre PRs en borrador y nunca une a main; la unión la hace Claude.
+- Un punto por PR, en el orden de la lista de tu carril. Antes de empezar uno, revisa que no haya un PR abierto sobre el mismo archivo.
