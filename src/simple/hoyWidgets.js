@@ -22,6 +22,7 @@ export const HOY_WIDGETS_KEY = "panel-financiero-hoy-widgets-v1";
  */
 export const HOY_WIDGETS = [
   { id: "atencion", label: "Necesita atención", hint: "Deudas atrasadas y lo que pide que lo mires", accent: "#b3261e", icon: "/ayuda" },
+  { id: "disponible", label: "Para gastar", hint: "Hoy, esta semana hasta el cobro y este mes, sin lo ya comprometido", accent: "#2f5446", icon: "/cuentas" },
   { id: "cheque", label: "Disponible hasta el cobro", hint: "Consulta el escenario guardado de Cheque, sin cambiarlo", accent: "#173f33", icon: "/cheque" },
   { id: "mes", label: "Te queda este mes", hint: "Mes, presupuesto por día y por semana, y cómo vas hoy", accent: "#213b32", icon: "/presupuesto" },
   { id: "movimientos", label: "Movimientos de hoy", hint: "Lo anotado hoy y tu progreso del día", accent: "#1f6f6b", icon: "/detalle" },
@@ -59,11 +60,11 @@ const KNOWN = new Set([...BUILT_IN, ...CATALOG]);
  */
 const CATALOG_IDS = HOY_CATALOGO.map((widget) => widget.id);
 export const ORDEN_HOY = Object.freeze([
-  "atencion", "cheque", "mes", "movimientos", "proximo", "cierre",
+  "atencion", "disponible", "cheque", "mes", "movimientos", "proximo", "cierre",
   "tope-dia", "tope-semana", "tope-mes", ...CATALOG_IDS, "otras",
 ]);
 export const ORDEN_HOY_V3 = Object.freeze([
-  "atencion", "cheque", "movimientos", "mes", "proximo", "cierre",
+  "atencion", "disponible", "cheque", "movimientos", "mes", "proximo", "cierre",
   "tope-dia", "tope-semana", "tope-mes", ...CATALOG_IDS, "otras",
 ]);
 
@@ -218,7 +219,7 @@ export function moveHoyWidgetTo(prefs, id, targetId, layoutV3 = false) {
 }
 
 const DUO = new Set(["proximo", "cierre"]);
-const FUERA_DE_REJILLA = new Set(["atencion", "otras", "dash"]);
+const FUERA_DE_REJILLA = new Set(["atencion", "disponible", "otras", "dash"]);
 
 /**
  * Bloques que Hoy pinta, en orden. Tipos:

@@ -6,6 +6,7 @@ import { api, isClientStore } from "../api";
 import { backupReminder, readLastDownload } from "../backupHistory";
 import { isBlankHousehold } from "../clientStore";
 import { downloadHouseholdJson } from "../downloadBackup";
+import Disponibilidad from "../Disponibilidad.jsx";
 import GastoRapido from "./GastoRapido";
 import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
@@ -430,6 +431,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     else if (id === "mes") node = monthlyCard;
     else if (id === "movimientos") node = movementCard;
     else if (isCatalogWidget(id)) node = <CatalogoCard id={id} state={state} />;
+    else if (id === "disponible") node = <Disponibilidad diario state={state} chequeHref={hrefOf("/plan/cheque")} cuentasHref={hrefOf("/patrimonio")} oculto={!showBalance} />;
     return node ? <Fragment key={id}>{arreglo(id, node)}</Fragment> : null;
   };
   const blocks = bloquesHoy(widgets, layoutV3, new Set(topesPartidos.conDatos));

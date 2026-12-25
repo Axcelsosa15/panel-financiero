@@ -1,0 +1,79 @@
+/* «Para gastar» (Disponibilidad.jsx). Una sola hoja para los cuatro diseños:
+   los colores salen de los tokens de cada superficie, panel o diario. */
+.disp {
+  --disp-ink: var(--text-primary);
+  --disp-muted: var(--text-secondary);
+  --disp-line: var(--border);
+  --disp-accent: var(--primary);
+  --disp-bad: var(--negative);
+  --disp-warn: var(--warning);
+  --disp-warn-bg: var(--warning-bg);
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+.simple .disp.s-card {
+  --disp-ink: var(--s-ink);
+  --disp-muted: var(--s-muted);
+  --disp-line: var(--s-line);
+  --disp-accent: var(--s-green-2);
+  --disp-bad: var(--s-bad);
+  --disp-warn: var(--s-warn);
+  --disp-warn-bg: var(--s-warn-bg);
+}
+.disp > *, .disp-periodos > *, .disp-desgloses > * { min-width: 0; }
+.disp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.disp .disp-head h2 { margin: 0; padding: 0; border: 0; }
+.disp-tag {
+  flex: none;
+  padding: 2px 10px;
+  border: 1px solid var(--disp-line);
+  border-radius: 999px;
+  color: var(--disp-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.disp-tag.is-provisional { border-color: transparent; background: var(--disp-warn-bg); color: var(--disp-warn); }
+.disp-hoy, .disp-periodo { display: grid; gap: 2px; align-content: start; }
+.disp-label { color: var(--disp-ink); font-size: 0.92rem; font-weight: 700; }
+.disp-cifra {
+  color: var(--disp-ink);
+  font-size: clamp(1.2rem, 5.4vw, 1.6rem);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+/* Seis cifras con centavos en media tarjeta de 320 px. */
+.disp-cifra.is-larga { font-size: clamp(0.98rem, 4.6vw, 1.6rem); }
+.disp-hoy .disp-cifra { color: var(--disp-accent); font-size: clamp(2.1rem, 10vw, 2.8rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; }
+.disp .disp-cifra.is-falta, .disp .disp-nota.is-falta { color: var(--disp-bad); }
+.disp .disp-nota { margin: 0; color: var(--disp-muted); font-size: 0.88rem; line-height: 1.4; overflow-wrap: anywhere; }
+.disp-periodos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 12px; border-top: 1px solid var(--disp-line); }
+.disp-periodo + .disp-periodo { padding-inline-start: 12px; border-inline-start: 1px solid var(--disp-line); }
+.disp-detalle { border-top: 1px solid var(--disp-line); }
+.disp-detalle > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: var(--disp-ink); font-weight: 600; list-style: none; cursor: pointer; }
+.disp-detalle > summary::-webkit-details-marker { display: none; }
+.disp-detalle > summary::after { content: "▾"; color: var(--disp-muted); }
+.disp-detalle[open] > summary::after { content: "▴"; }
+.disp .disp-detalle > * + * { margin-top: 8px; }
+.disp > a { justify-self: start; margin-block: -12px; }
+.disp .disp-detalle > .disp-nota { margin-top: 12px; }
+.disp-desgloses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 16px 32px; }
+.disp .disp-desgloses h3 { margin: 0; color: var(--disp-ink); font-size: 0.92rem; font-weight: 700; }
+.disp .disp-desgloses dl { display: grid; gap: 6px; margin: 6px 0 0; }
+.disp-desgloses dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 0.9rem; }
+.disp-desgloses dt { min-width: 0; color: var(--disp-muted); }
+.disp-desgloses dd { flex: none; margin: 0; white-space: nowrap; color: var(--disp-ink); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.disp-desgloses .is-sub, .disp-desgloses .is-total { padding-top: 6px; border-top: 1px solid var(--disp-line); }
+.disp-desgloses .is-total :is(dt, dd) { color: var(--disp-ink); font-weight: 750; }
+.disp-motivos { display: grid; gap: 4px; margin: 8px 0 0; padding-inline-start: 18px; color: var(--disp-muted); font-size: 0.88rem; line-height: 1.4; }
+.disp-link { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; color: var(--disp-accent); font-weight: 600; }
+/* En pantallas anchas los tres periodos van en una fila. */
+@media (min-width: 760px) {
+  .disp { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); column-gap: 32px; }
+  .disp > :not(.disp-hoy, .disp-periodos) { grid-column: 1 / -1; }
+  .disp-periodos { padding: 0 0 0 32px; border-top: 0; border-inline-start: 1px solid var(--disp-line); }
+}
