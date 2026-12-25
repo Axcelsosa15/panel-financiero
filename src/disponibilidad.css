@@ -98,7 +98,8 @@
   display: grid;
   justify-items: start;
   gap: 0;
-  min-width: 0;
+  /* Sin min-width: 0. Con él, el botón aportaría ancho cero a su columna y,
+     con letra grande, las columnas no se apilarían y la cifra se saldría. */
   min-height: 44px;
   margin: 0;
   padding: 2px 0;
