@@ -352,6 +352,8 @@ function Movimientos({ state, save }) {
 
 function Presupuesto({ state, save }) {
   const bars = categoryBars(state);
+  // Las líneas de una sola semana no son barras del mes (L2-22): se avisan aparte.
+  const semanales = categoryBars(state, "weekly");
   const [editing, setEditing] = useState(false);
   const [limits, setLimits] = useState({});
   const [caps, setCaps] = useState({});
@@ -571,6 +573,11 @@ function Presupuesto({ state, save }) {
             <input aria-label="Límite al mes" inputMode="decimal" placeholder="Límite al mes" value={newLine.amount} onChange={(event) => setNewLine((current) => ({ ...current, amount: event.target.value.replace(/[^0-9.,]/g, "") }))} />
             <button type="submit" className="s-ghost" disabled={busy || !newLine.category || !newLine.amount}>Añadir</button>
           </form>
+        ) : null}
+        {semanales.length ? (
+          <p className="s-hint" role="note">
+            {semanales.length === 1 ? "1 límite es" : `${semanales.length} límites son`} de una sola semana y no {semanales.length === 1 ? "sale" : "salen"} aquí: {semanales.slice(0, 3).map((bar) => `${bar.name} · semana ${bar.week}`).join(", ")}{semanales.length > 3 ? ` y ${semanales.length - 3} más` : ""}. <a className="s-link" href={hrefOf("/plan/presupuesto/completo")}>Verlos en Límites por semana →</a>
+          </p>
         ) : null}
         <p className="s-hint">El límite vale para todos los meses. Las líneas de ahorro y deudas están en <a className="s-link" href={hrefOf("/plan/presupuesto/completo")}>Límites por semana</a>.</p>
       </section>
