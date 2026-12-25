@@ -1,15 +1,10 @@
 import { useState } from "react";
 import { forgetConfig, getConfig, resolveFirstLink, saveConfig, signIn, signOut, signUp, syncNow } from "./cloud.js";
-import useSyncStatus, { syncLabel } from "./useSyncStatus.js";
+import useSyncStatus, { syncLabel, syncLastConfirmed, syncPendingText } from "./useSyncStatus.js";
 import BotonAccion, { useHecho } from "../BotonAccion.jsx";
 import ForgetDeviceCopies from "./ForgetDeviceCopies.jsx";
 import CloudVersions from "./CloudVersions.jsx";
-import { amPm, money } from "../format.js";
-
-function when(iso) {
-  if (!iso) return "";
-  return amPm(new Date(iso).toLocaleTimeString("es", { hour: "numeric", minute: "2-digit", hour12: true }));
-}
+import { money } from "../format.js";
 
 function Counts({ counts }) {
   return `${counts.movimientos} movimientos · ${counts.planes} planes · ${counts.deudas} deudas`;
@@ -109,14 +104,15 @@ export default function SyncCard() {
       <div className="s-stack">
         <p>
           <strong>{syncLabel(status)}</strong>
-          {status.state === "ok" && status.lastSync ? ` · ${when(status.lastSync)}` : ""}
           {status.email ? <span className="s-muted"> · {status.email}</span> : null}
         </p>
+        {syncLastConfirmed(status) && <p className="s-muted">{syncLastConfirmed(status)}</p>}
+        {syncPendingText(status) && <p className="s-muted">{syncPendingText(status)}</p>}
         {status.message && <p className="s-muted">{status.message}</p>}
         {status.bankReview && <BankCollisionReview review={status.bankReview}/>}
 
         <div className="s-actions-inline">
-          <BotonAccion className="s-ghost s-small" ocupado={busy || status.state === "syncing"} textoOcupado="Sincronizando…" hecho={sincronizado && status.state === "ok"} textoHecho="Sincronizado"
+          <BotonAccion className="s-ghost s-small" ocupado={busy || status.state === "syncing"} textoOcupado="Sincronizando…" hecho={sincronizado && status.state === "ok" && status.pending === false} textoHecho="Sincronizado"
             onClick={() => run(async () => { await syncNow(); marcarSincronizado(); })}>Sincronizar ahora</BotonAccion>
           <button className="s-link-btn" type="button" disabled={busy} onClick={() => run(() => signOut())}>Cerrar sesión</button>
         </div>

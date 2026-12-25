@@ -28,7 +28,7 @@ export function estadoSincronizacion(sync) {
   if (!sync || !sync.state) return null;
   const texto = syncLabel(sync);
   if (!texto) return null;
-  const nivel = sync.state === "ok" ? "ok" : ["error", "choose", "offline"].includes(sync.state) ? "warn" : "info";
+  const nivel = sync.state === "ok" && sync.pending === false ? "ok" : ["error", "choose", "offline", "ok"].includes(sync.state) ? "warn" : "info";
   return { texto, nivel };
 }
 

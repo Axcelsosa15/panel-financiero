@@ -16,10 +16,12 @@ import assert from "node:assert/strict";
 const store = new Map();
 let topeLocal = Infinity;
 let failSyncStamp = false;
+let failSyncBase = false;
 globalThis.localStorage = {
   getItem: (key) => (store.has(key) ? store.get(key) : null),
   setItem: (key, value) => {
     if(failSyncStamp && key.endsWith(".sync-status")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
+    if(failSyncBase && key.endsWith(".sync") && JSON.parse(value).base) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     const total = [...store].reduce((sum, [k, v]) => sum + (k === key ? 0 : v.length), String(value).length);
     if (total > topeLocal) throw Object.assign(new Error("lleno"), { name: "QuotaExceededError" });
     store.set(key, String(value));
@@ -330,6 +332,7 @@ let fila = null;
 let pedidos = [];
 let alRestaurar = noop;
 let rechazarSync = false;
+let rechazarCommit = false;
 const responder = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(typeof input === "string" ? input : input.url);
@@ -347,6 +350,7 @@ globalThis.fetch = async (input, init = {}) => {
   }
   if (url.pathname.endsWith("/rpc/panel_commit")) {
     pedidos.push("subir");
+    if (rechazarCommit) return responder({code:"XX000",message:"Prueba: error al confirmar"},500);
     return cuerpo.p_expected_rev === fila.rev ? subir(cuerpo.p_model) : responder({ applied: false, revision: fila.rev });
   }
   if (url.pathname.endsWith("/rpc/panel_restore_revision")) {
@@ -429,11 +433,76 @@ await check("L2-25: elegir el hogar de la nube confirma la fecha solo después d
   assert.equal(cloud.getStatus().state,"choose");
   assert.equal(cloud.getStatus().lastSync,null);
   assert.equal(store.has(key),false);
+  const revAntes = fila.rev;
   await cloud.resolveFirstLink("cloud");
+  assert.equal(fila.rev, revAntes, "si ya es canónica, elegir nube no reescribe");
   assert.equal(cloud.getStatus().state,"ok");
   assert.equal(cloud.getStatus().pending,false);
   assert.equal(clientApi.exportModel().txns[0].amount,22.01);
   assert.equal(JSON.parse(store.get(key)).lastSync,cloud.getStatus().lastSync);
+});
+
+await check("elegir nube con movimientos antiguos termina de sincronizar la normalización al confirmar", async () => {
+  await entrar(base);
+  store.delete(`${STORAGE_KEY}.sync`);
+  fila = { ...fila, model: cambiar(base, m => {
+    m.txns[0].amount = 42.01;
+    delete m.txns[0].time;
+    delete m.txns[0].mood;
+    delete m.txns[0].transferGroupId;
+    delete m.txns[0].transferLeg;
+  }) };
+  await cloud.start();
+  assert.equal(cloud.getStatus().state, "choose");
+  const previousRev = fila.rev;
+  await cloud.resolveFirstLink("cloud");
+  assert.equal(clientApi.exportModel().txns[0].amount, 42.01);
+  assert.equal(cloud.getStatus().pending, false, "no confirma limpio hasta subir la normalización");
+  assert.equal(cloud.getStatus().state, "ok");
+  assert.equal(fila.rev, previousRev + 1, "solo una escritura para normalizar");
+  assert.equal(fila.model.txns[0].time, null);
+  assert.equal(fila.model.txns[0].mood, null);
+  assert.equal(fila.model.txns[0].transferGroupId, null);
+  assert.equal(fila.model.txns[0].transferLeg, null);
+  assert.deepEqual(fila.model, clientApi.exportModel(), "la versión confirmada es idéntica");
+});
+
+await check("normalización pendiente: si falla la confirmación no oculta cambios y el reintento no los pierde", async () => {
+  await entrar(base);
+  store.delete(`${STORAGE_KEY}.sync`);
+  fila = { ...fila, model: cambiar(base, m => { m.txns[0].amount = 49.01; delete m.txns[0].time; }) };
+  await cloud.start();
+  assert.equal(cloud.getStatus().state, "choose");
+  const rev = fila.rev;
+  rechazarCommit = true;
+  try {
+    await cloud.resolveFirstLink("cloud");
+    assert.equal(cloud.getStatus().state, "error");
+    assert.equal(cloud.getStatus().pending, true);
+    assert.equal(fila.rev, rev);
+    assert.equal(clientApi.exportModel().txns[0].amount, 49.01);
+  } finally { rechazarCommit = false; }
+  await cloud.syncNow();
+  assert.equal(cloud.getStatus().pending, false);
+  assert.equal(fila.rev, rev + 1);
+  assert.deepEqual(fila.model, clientApi.exportModel());
+});
+
+await check("normalización con base que no cupo: sube por revisión pero indicador permanece desconocido", async () => {
+  await entrar(base);
+  store.delete(`${STORAGE_KEY}.sync`);
+  fila = { ...fila, model: cambiar(base, m => { m.txns[0].amount = 51.01; delete m.txns[0].time; }) };
+  await cloud.start();
+  assert.equal(cloud.getStatus().state, "choose");
+  const rev = fila.rev;
+  failSyncBase = true;
+  try {
+    await cloud.resolveFirstLink("cloud");
+    assert.equal(fila.rev, rev + 1);
+    assert.deepEqual(fila.model, clientApi.exportModel());
+    assert.equal(JSON.parse(store.get(`${STORAGE_KEY}.sync`)).base, null);
+    assert.equal(cloud.getStatus().pending, null, "sin base persistida no hay evidencia para el indicador");
+  } finally { failSyncBase = false; }
 });
 
 await check("sin cambios, cada minuto solo se pregunta la versión", async () => {

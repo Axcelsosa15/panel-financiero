@@ -4,7 +4,8 @@ import NavIcon from "../NavIcon";
 import BotonAccion from "../BotonAccion.jsx";
 import { useReacomodo } from "../movimientoCajas.js";
 import { api, isClientStore } from "../api";
-import { backupReminder, readLastDownload } from "../backupHistory";
+import { backupReminder, postponeBackupReminder, readBackupSnooze, readLastDownload } from "../backupHistory";
+import useSyncStatus from "../sync/useSyncStatus.js";
 import { isBlankHousehold } from "../clientStore";
 import { downloadHouseholdJson } from "../downloadBackup";
 import CifraTraza from "../CifraTraza.jsx";
@@ -687,31 +688,64 @@ function householdHasData(state) {
   return moves > 0 || (state.debts?.rows || []).length > 0;
 }
 
-/** Aviso suave en Hoy si hace más de 7 días que no se descarga un JSON. */
+/** Aviso suave: copia independiente, aunque la nube esté al día. */
 function RecordatorioRespaldo({ state }) {
-  const [stamp, setStamp] = useState(() => readLastDownload());
-  const reminder = backupReminder({ lastDownload: stamp, now: new Date(), hasData: householdHasData(state) });
+  const syncStatus = useSyncStatus();
+  const [, refresh] = useState(0);
+  const [error, setError] = useState("");
+  const now = new Date();
+  const stamp = readLastDownload();
+  const snoozeUntil = readBackupSnooze({ now });
+  // Relee las marcas al volver a la app, al cambiar en otra pestaña y al
+  // vencer el plazo aun con Hoy abierto. No cambia los datos del hogar.
+  useEffect(() => {
+    const reevaluar = () => refresh(value => value + 1);
+    const interval = window.setInterval(reevaluar, 60_000);
+    const expiry = snoozeUntil ? window.setTimeout(reevaluar, Math.max(0, Date.parse(snoozeUntil) - Date.now()) + 1) : null;
+    window.addEventListener("focus", reevaluar);
+    window.addEventListener("storage", reevaluar);
+    document.addEventListener("visibilitychange", reevaluar);
+    return () => {
+      window.clearInterval(interval);
+      if (expiry != null) window.clearTimeout(expiry);
+      window.removeEventListener("focus", reevaluar);
+      window.removeEventListener("storage", reevaluar);
+      document.removeEventListener("visibilitychange", reevaluar);
+    };
+  }, [snoozeUntil]);
+  const reminder = backupReminder({ lastDownload: stamp, now, hasData: householdHasData(state), syncStatus, snoozeUntil });
   if (!reminder?.due) return null;
   const text = reminder.never
-    ? "Todavía no descargas un respaldo. Si borras los datos de este sitio, se pierde lo que no esté en la nube."
+    ? "Todavía no descargas un respaldo."
     : `Hace ${reminder.days} ${reminder.days === 1 ? "día" : "días"} que no descargas un respaldo.`;
   return (
     <section className="s-note" role="status" aria-label="Recordatorio de respaldo">
-      <p>{text}</p>
+      <p>{text} {reminder.cloudCurrent
+        ? "Tu nube está al día; el JSON es tu copia fuera de ella."
+        : "Si borras los datos de este sitio, se pierde lo que no esté en la nube."}</p>
       <div className="s-actions-inline">
         <button
           type="button"
           className="s-ghost"
           onClick={() => {
             downloadHouseholdJson()
-              .then(() => setStamp(readLastDownload()))
+              .then(() => { setError(""); refresh(value => value + 1); })
               .catch((error) => alert(error.message || "No se pudo exportar"));
           }}
         >
           Descargar respaldo
         </button>
+        <button type="button" className="s-ghost" onClick={() => {
+          if (!postponeBackupReminder() || !readBackupSnooze()) {
+            setError("No se pudo guardar el recordatorio en este aparato. El aviso sigue visible.");
+            return;
+          }
+          setError("");
+          refresh(value => value + 1);
+        }}>Recordar en 7 días</button>
         <a className="s-link" href={`${hrefOf("/herramientas/guia")}#respaldos`}>Ver respaldos</a>
       </div>
+      {error && <p className="s-error" role="alert">{error}</p>}
     </section>
   );
 }
