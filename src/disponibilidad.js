@@ -63,19 +63,19 @@ function saldoConocido(state) {
  * Gasto variable de hoy que ya bajó el saldo líquido. Lo que paga una deuda o
  * un gasto fijo no cuenta: ese dinero ya estaba reservado, no era del día.
  */
-function gastadoHoy(state) {
+function gastosDeHoy(state) {
   const ids = new Set(liquidAccounts(state).map((row) => row.id));
   const reservados = new Set([
     ...(state.debts?.rows || []).map((row) => row.name),
     ...(state.budget?.fijo?.lines || []).map((row) => row.name),
   ].filter(Boolean));
-  let total = 0;
+  const rows = [];
   for (const month of state.ledger || []) for (const txn of month.transactions || []) {
     if (txn.date !== state.today || txn.section !== "variable" || txn.transferGroupId != null) continue;
     if (txn.amount == null || !ids.has(txn.accountId) || reservados.has(txn.name)) continue;
-    total += cents(txn.amount);
+    rows.push({ id: txn.id, monthId: txn.monthId ?? month.month?.id ?? null, nombre: txn.name || "Gasto", monto: cents(txn.amount) });
   }
-  return total;
+  return rows;
 }
 
 /** Una fecha que existe de verdad ("2026-02-31" no cuenta como fecha). */
@@ -159,15 +159,34 @@ function curva(plan, inicio, semanal, hoy) {
 
 /** El saldo más bajo entre `desde` (al cierre) y `hasta`. */
 function minimoDesde(puntos, desde, hasta) {
+  return puntoMasBajo(puntos, desde, hasta).saldo;
+}
+
+/** Lo mismo, con el día en que pasa (el primero, si se repite). */
+function puntoMasBajo(puntos, desde, hasta) {
   let cierre = puntos[0].close;
+  let fechaCierre = puntos[0].date;
   let low = null;
+  let fecha = null;
   for (const punto of puntos) {
     if (punto.date > hasta) break;
-    if (punto.date <= desde) cierre = punto.close;
-    else low = low == null ? punto.low : Math.min(low, punto.low);
+    if (punto.date <= desde) { cierre = punto.close; fechaCierre = punto.date; }
+    else if (low == null || punto.low < low) { low = punto.low; fecha = punto.date; }
   }
-  return low == null ? cierre : Math.min(cierre, low);
+  return low == null || cierre <= low ? { saldo: cierre, fecha: fechaCierre } : { saldo: low, fecha };
 }
+
+/**
+ * Cada salida del plan con su fecha y de dónde viene, hasta `hasta`. Son las
+ * mismas filas que suman los compromisos: no hay otra cuenta.
+ */
+function salidasHasta(plan, hasta) {
+  return plan.timeline.filter((row) => row.date <= hasta).flatMap((row) => row.items.map((item) => ({
+    fecha: row.date, nombre: item.name, monto: item.amount, ref: item.ref || null,
+  })));
+}
+
+const fechaBaja = (punto, floor) => ({ fecha: punto.fecha, saldo: dollars(punto.saldo), protegido: dollars(floor) });
 
 /**
  * @param state  estado de compute()
@@ -198,6 +217,11 @@ export function disponibilidad(state, input) {
   const floor = cents(input.floor || 0);
   const semanal = completo ? cents(input.weekly) : 0;
   const compromisos = cents(plan.due);
+  const cuentas = liquidAccounts(state).map((row) => ({
+    id: row.id, nombre: row.name || null, tipo: row.kind,
+    monto: dollars(cents((Object.hasOwn(row, "balanceToday") ? row.balanceToday : row.balance) || 0)),
+  }));
+  const tusGastos = { essentials: dollars(cents(input.essentials)), extra: dollars(cents(input.extra || 0)) };
   const puntos = curva(plan, cash - gastos, semanal, state.today);
   const treinta = isoDate(offset(today, HORIZONTE - 1));
   const horizonte = treinta > finMes ? treinta : finMes;
@@ -229,11 +253,17 @@ export function disponibilidad(state, input) {
       saldo: dollars(cash), compromisos: dollars(compromisos), gastos: dollars(gastos), protegido: dollars(floor),
       margenCobro: dollars(margenCobro), despues: dollars(margenCobro - semanaNeta), neto: dollars(semanaNeta),
     },
+    // De dónde sale cada renglón del desglose, para la hoja de «¿de dónde sale?».
+    fuentes: {
+      cuentas, salidas: salidasHasta(plan, input.payday), gastos: tusGastos,
+      bajo: completo && margenCobro > semanaNeta ? fechaBaja(puntoMasBajo(puntos, state.today, horizonte), floor) : null,
+    },
   };
 
   // Hoy: la parte del día. Lo que ya gastaste hoy vuelve antes de dividir, o
   // cada gasto encogería también el día siguiente (igual que presupuestoRitmo).
-  const usado = gastadoHoy(state);
+  const deHoy = gastosDeHoy(state);
+  const usado = deHoy.reduce((sum, row) => sum + row.monto, 0);
   const parte = Math.floor((semanaNeta + usado) / dias);
   const hoyNeto = Math.min(parte - usado, Math.max(0, semanaNeta));
   const hoy = {
@@ -241,6 +271,8 @@ export function disponibilidad(state, input) {
     parte: dollars(Math.max(0, parte)),
     gastado: dollars(usado),
     pasado: dollars(parte >= 0 && usado > 0 ? Math.max(0, usado - parte) : 0),
+    desglose: { semana: dollars(semanaNeta), gastado: dollars(usado), dias, parte: dollars(parte), neto: dollars(hoyNeto) },
+    fuentes: { gastos: deHoy.map((row) => ({ ...row, monto: dollars(row.monto) })) },
   };
 
   // Mes: lo mismo, pero se puede esperar a los cheques que llegan antes de fin de mes.
@@ -265,6 +297,11 @@ export function disponibilidad(state, input) {
         saldo: dollars(cash), porCobrar: dollars(porCobrar), compromisos: dollars(salidas),
         gastos: dollars(gastos + semanal * cobros.length), protegido: dollars(floor),
         margenMes: dollars(margenMes), despues: dollars(margenMes - mesNeto), neto: dollars(mesNeto),
+      },
+      fuentes: {
+        cuentas, salidas: salidasHasta(plan, finMes), gastos: { ...tusGastos, semanal: dollars(semanal), cobros: cobros.length },
+        cobros: cobros.map((punto) => ({ fecha: punto.date, monto: dollars(punto.deposit) })),
+        bajo: margenMes > mesNeto ? fechaBaja(puntoMasBajo(puntos, finMes, horizonte), floor) : null,
       },
     };
   }

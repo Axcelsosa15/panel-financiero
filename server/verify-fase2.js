@@ -147,7 +147,7 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   const cheque = readFileSync(new URL("../src/simple/Cheque.jsx", import.meta.url), "utf8");
   assert.match(cheque, /<h2>Este cheque va así<\/h2>/);
   assert.match(cheque, /planPaycheck\(state, input\)/, "mismo cálculo");
-  for (const piece of ["<DebtComparison", "<Weekly", "<Purchase", "<Audit", "<Emergency", "Restablecer escenario"]) {
+  for (const piece of ["<DebtComparison", "<Weekly", "<Purchase", "<Audit", "<Emergency", "Actualizar saldo y fecha", "Borrar lo guardado"]) {
     assert.ok(cheque.includes(piece), `Cheque conserva ${piece}`);
   }
   const mes = readFileSync(new URL("../src/simple/MesPlan.jsx", import.meta.url), "utf8");
