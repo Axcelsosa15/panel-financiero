@@ -1,5 +1,5 @@
 import {useMaster,MasterPickers,tabOrder} from "../master/Master.jsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import LoadingSkeleton from "../LoadingSkeleton";
 import NavIcon from "../NavIcon";
 import DayClock, { DayNotice } from "../DayClock.jsx";
@@ -130,6 +130,12 @@ export default function SimpleApp({
     setSheetOpen(false);
     setSavedNote("");
   }, [route]);
+
+  useLayoutEffect(() => {
+    setSheetOpen(false);
+    setSheetDirty(false);
+    setSavedNote("");
+  }, [borradorRapido]);
 
   useEffect(() => {
     if (!sheetOpen) setSheetDirty(false);
@@ -407,7 +413,7 @@ export default function SimpleApp({
       {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} state={state} /> : null}
 
       {hoja.montada && state ? (
-        <QuickSheet key={sheetKey} saliendo={hoja.saliendo} onClose={() => setSheetOpen(false)} keepOnBackdrop={sheetDirty}>
+        <QuickSheet key={`${borradorRapido?.scope ?? "unscoped"}:${sheetKey}`} saliendo={hoja.saliendo} onClose={() => setSheetOpen(false)} keepOnBackdrop={sheetDirty}>
           <GastoRapido
             state={state}
             save={save}
@@ -416,6 +422,7 @@ export default function SimpleApp({
             borrador={borradorRapido}
             onDirtyChange={setSheetDirty}
             onSaved={(_body, text) => {
+              if (borradorRapido && (!borradorRapido.active || (borradorRapido.scope && !borradorRapido.isCurrent()))) return;
               setSheetOpen(false);
               if (text) setSavedNote(text);
             }}

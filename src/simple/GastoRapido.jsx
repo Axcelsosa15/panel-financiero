@@ -89,7 +89,7 @@ export function borradorVigente(state, borrador) {
  */
 export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoFocus = false, initialDirection = "variable", borrador = null }) {
   // Solo se recupera si abres la hoja por el mismo acceso (gasto o ingreso).
-  const [previo] = useState(() => (borrador?.current?.acceso === initialDirection ? borradorVigente(state, borrador.current) : null));
+  const [previo] = useState(() => (borrador?.active && borrador.isCurrent() && borrador?.current?.acceso === initialDirection ? borradorVigente(state, borrador.current) : null));
   const [recuperado, setRecuperado] = useState(Boolean(previo));
   const [amount, setAmount] = useState(previo?.amount ?? "");
   const [showDetails, setShowDetails] = useState(Boolean(previo?.showDetails));
@@ -182,7 +182,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   }, [dirty, onDirtyChange]);
 
   const retener = (valor) => {
-    if (!borrador) return;
+    if (!borrador?.active || !borrador.isCurrent()) return;
     borrador.current = valor;
     setRetainedDraft(Boolean(valor));
   };
