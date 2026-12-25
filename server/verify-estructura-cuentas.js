@@ -3,7 +3,7 @@ import { compute } from "./finance.js";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
-import { buildAccountTree, moverCuentaDeBanco, montoTarjeta, SIN_BANCO } from "../src/pages/estructuraCuentas.js";
+import { buildAccountTree, moverCuentaDeBanco, montoTarjeta, filtrarArbol, leerCerrados, guardarCerrados, CERRADOS_KEY, SIN_BANCO } from "../src/pages/estructuraCuentas.js";
 
 // Estructura de cuentas: Tipo > Banco > Cuenta > Tarjeta, leída de lo que ya existe.
 const today = new Date(2026, 11, 25);
@@ -113,6 +113,33 @@ const group = (tree, id) => tree.groups.find(g => g.id === id);
   assert.deepEqual(montoTarjeta(0), { text: "$0", note: "debes" });
   assert.equal(montoTarjeta(null), null);
   assert.equal(montoTarjeta("x"), null);
+}
+
+{
+  // Buscar: por cuenta, banco o alias, sin acentos ni mayúsculas; sin búsqueda, el árbol queda igual.
+  const tree = buildAccountTree(stateOf());
+  assert.equal(filtrarArbol(tree, "  "), tree);
+  const byAlias = filtrarArbol(tree, "DEBITO");
+  assert.equal(byAlias.matches, 1);
+  assert.deepEqual(byAlias.groups.find(g => g.id === "disponible").banks.map(b => b.accounts.map(a => a.name)), [["Cheques QA"]]);
+  const byBank = filtrarArbol(tree, "banco a");
+  assert.deepEqual(byBank.groups.flatMap(g => g.banks.flatMap(b => b.accounts.map(a => a.name))), ["Cheques QA", "Tarjeta QA"], "el banco trae todas sus cuentas");
+  assert.equal(filtrarArbol(tree, "zzz").matches, 0);
+  assert.equal(byBank.groups.find(g => g.id === "disponible").total.cents, tree.groups.find(g => g.id === "disponible").total.cents, "los totales no cambian al buscar");
+}
+
+{
+  // Grupos cerrados: solo ids conocidos, y un almacenamiento roto no truena.
+  const mem = new Map();
+  const storage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
+  assert.deepEqual(leerCerrados(storage), []);
+  guardarCerrados(["tarjetas", "tarjetas", "fondeo"], storage);
+  assert.deepEqual(leerCerrados(storage), ["tarjetas", "fondeo"]);
+  mem.set(CERRADOS_KEY, JSON.stringify(["tarjetas", "inventado"]));
+  assert.deepEqual(leerCerrados(storage), ["tarjetas"]);
+  mem.set(CERRADOS_KEY, "{roto");
+  assert.deepEqual(leerCerrados(storage), []);
+  guardarCerrados(["tarjetas"], { setItem() { throw new Error("lleno"); } });
 }
 
 console.log("verify-estructura-cuentas: OK");

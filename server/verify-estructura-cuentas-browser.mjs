@@ -80,6 +80,15 @@ try {
     await mkdir("qa-screenshots", { recursive: true });
     await tree.screenshot({ path: `qa-screenshots/estructura-cuentas-${c.width}.png` });
 
+    // Un grupo que cierras se queda cerrado al volver a la página (solo en este aparato).
+    await disponible.locator("summary").click();
+    await waitForPageState(p, () => JSON.parse(localStorage.getItem("panel-financiero-estructura-cerrados-v1") || "[]").includes("disponible"), null, 4000);
+    await p.reload();
+    await tree.getByRole("heading", { name: "Estructura de cuentas" }).waitFor();
+    assert.equal(await disponible.locator("details").evaluate(el => el.open), false, "sigue cerrado");
+    await disponible.locator("summary").click();
+    await waitForPageState(p, () => !JSON.parse(localStorage.getItem("panel-financiero-estructura-cerrados-v1") || "[]").includes("disponible"), null, 4000);
+    assert.equal(await disponible.locator("details").evaluate(el => el.open), true);
     if (!c.mobile) {
       // «Agregar tarjeta aquí» deja el tipo listo y el cursor en el nombre.
       await tarjetas.getByRole("button", { name: "Agregar tarjeta aquí" }).click();
