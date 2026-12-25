@@ -11,7 +11,7 @@ import Disponibilidad from "../Disponibilidad.jsx";
 import GastoRapido from "./GastoRapido";
 import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
-import Senales, { ATENCION_TITULO } from "./Senales";
+import Senales, { ATENCION_TITULO, pestanaDe } from "./Senales";
 import { senalesHoy } from "./senales.js";
 import { CORTE_HORA, cierreDefault, cierreOpciones } from "./cierreDia.js";
 import "./cierre.css";
@@ -19,7 +19,6 @@ import { useDraftGuard } from "../draftGuard.js";
 import TopesWidget from "./TopesWidget";
 import { topesDe, topesHoy } from "./topes.js";
 import {
-  avisoUrgente,
   colorCategoria,
   contextoMes,
   movimientosPeriodo,
@@ -33,6 +32,8 @@ import {
   senalesSinEco,
   textoContextoMes,
   textoEstadoHoy,
+  textoTarjetasVacias,
+  tocaAhora,
   urgenciaProximo,
   textoTopesVacios,
 } from "./hoyResumen.js";
@@ -51,6 +52,7 @@ import {
   resetHoyWidgets,
   saveHoyWidgets,
   toggleHoyWidget,
+  sobranEnRejilla,
   widgetsEnEditor,
   widgetsEnPantalla,
 } from "./hoyWidgets.js";
@@ -191,7 +193,22 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     };
   };
   const enPantalla = widgetsEnPantalla(widgets, layoutV3);
-  const urgente = arreglando ? null : avisoUrgente(senales, enPantalla);
+  const toca = arreglando ? null : tocaAhora({ senales, enPantalla, proximo: nextItem, sinCategoria: pending.length });
+  // Las tarjetas sin nada que enseñar se juntan en una línea; con su dato vuelven
+  // a su sitio. Al ordenar se ven todas, para poder moverlas y quitarlas.
+  const chequeVacio = Boolean(paycheck) && !paycheck.plan;
+  const vacias = arreglando ? [] : [
+    chequeVacio ? { ids: ["cheque"], tipo: "falta", nombre: "Margen hasta el cobro", nota: "Falta tu saldo, tu cheque o tus gastos.", href: "/plan/cheque", accion: "Abrir Cheque →" } : null,
+    !nextItem && shown("proximo") ? { ids: ["proximo"], tipo: "nada", nombre: "Lo próximo", nota: "Nada en los próximos 7 días.", href: "/metas", accion: "Ver lo que viene →" } : null,
+    topesPartidos.vacios.length ? {
+      ids: topesPartidos.vacios.map((periodo) => `tope-${periodo}`), tipo: topesPartidos.conDatos.length ? "nada" : "falta",
+      nombre: "Topes por categoría", nota: textoTopesVacios(topesPartidos.vacios), href: "/plan/presupuesto", accion: "Poner topes →",
+    } : null,
+    ...enPantalla.filter(isCatalogWidget).map((id) => {
+      const vista = vistaCatalogo(id, state);
+      return vista?.vacia ? { ids: [id], tipo: vista.vacia, nombre: vista.title, nota: vista.note, href: vista.href, accion: vista.label } : null;
+    }),
+  ].filter(Boolean).sort((a, b) => (a.tipo === "falta" ? 0 : 1) - (b.tipo === "falta" ? 0 : 1));
   const irAAtencion = () => {
     const titulo = document.getElementById(ATENCION_TITULO);
     titulo?.scrollIntoView({ block: "start", behavior: "instant" });
@@ -298,6 +315,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
         </section>
       )}
   </>);
+  const todosMovimientos = <a className="s-link" href={hrefOf("/plan/movimientos")}>Todos tus movimientos →</a>;
   const movementCard = (<>
 {shown("movimientos") ? (
       <section className="s-card s-widget s-widget-movimientos" aria-labelledby="s-today-title">
@@ -316,11 +334,11 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
         </header>
         {layoutV3 ? <>
 <div className="s-seg s-v3-periods" role="group" aria-label="Período de movimientos">{[["hoy","Hoy"],["semana","Semana"],["mes","Mes"]].map(([id,label])=><button type="button" key={id} aria-pressed={periodoMov===id} className={periodoMov===id?"is-on":""} onClick={()=>{setPeriodoMov(id);setMovimientosAbiertos(false);}}>{label}</button>)}</div>
-        <dl className="s-v3-move-kpis" aria-label={`Totales: ${movesLabel}`}>
+        {displayedMoves.length ? <dl className="s-v3-move-kpis" aria-label={`Totales: ${movesLabel}`}>
           <div><dt>Entradas</dt><dd className="s-amount-in">{money(displayedTotal.entro)}</dd></div>
           <div><dt>Salidas</dt><dd>{money(displayedTotal.salio)}</dd></div>
           <div><dt>Neto</dt><dd>{money(displayedTotal.entro - displayedTotal.salio)}</dd></div>
-        </dl>
+        </dl> : null}
         </> : null}
         {displayedMoves.length ? (
           <p className="s-muted s-hoy-moves-total">
@@ -329,7 +347,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             {displayedTotal.entro > 0 ? ` · entró ${money(displayedTotal.entro)}` : ""}
           </p>
         ) : null}
-        {activePeriod === "hoy" && estadoHoy && ritmo.porDia > 0 ? (
+        {displayedMoves.length && activePeriod === "hoy" && estadoHoy && ritmo.porDia > 0 ? (
           <div className={`s-bar is-thin s-hoy-progreso is-${estadoHoy.nivel}`} role="img" aria-label={`Hoy llevas ${estadoHoy.pct}% de tu presupuesto del día`}>
             <span style={{ "--llena": `${Math.min(100, estadoHoy.pct)}%` }} />
           </div>
@@ -354,13 +372,13 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
         ) : (
           <div className="s-hoy-vacio">
             <p>{activePeriod==="hoy"?"Aún no anotas nada hoy.":"No hay movimientos registrados en este período."}</p>
-            <p className="s-muted">{layoutV3 ? "Anota un movimiento y aquí verás el total del período." : "Anota el primer gasto y aquí verás el total del día."}</p>
-            <a className="s-primary s-hoy-cta" href={hrefOf("/hoy/anotar")}>Anotar un gasto</a>
+            <div className="s-hoy-vacio-acciones">
+              <a className="s-primary s-hoy-cta" href={hrefOf("/hoy/anotar")}>Anotar un gasto</a>
+              {todosMovimientos}
+            </div>
           </div>
         )}
-        <p className="s-actions-inline">
-          <a className="s-link" href={hrefOf("/plan/movimientos")}>Todos tus movimientos →</a>
-        </p>
+        {displayedMoves.length ? <p className="s-actions-inline">{todosMovimientos}</p> : null}
       </section>
       ) : null}
   </>);
@@ -416,7 +434,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const dashboard = (block) => (
           <div key="dash" className={`s-v3-dashboard${paycheck?.plan && !paycheck.plan.error ? "" : " is-unconfigured"}`}>
             <div className="s-v3-home-main">
-              {paycheck ? arreglo("cheque", <PaycheckPeek data={paycheck} showBalance={showBalance} onToggleBalance={()=>setShowBalance(value=>!value)} />) : null}
+              {paycheck && (arreglando || !chequeVacio) ? arreglo("cheque", <PaycheckPeek data={paycheck} showBalance={showBalance} onToggleBalance={()=>setShowBalance(value=>!value)} />) : null}
               <nav className="s-v3-quick-actions" data-mueve="acciones" aria-label="Acciones rápidas de Hoy">
                 <button type="button" className="s-v3-quick-primary" onClick={()=>onQuickAdd("variable")}><span aria-hidden="true">+</span><strong>Anotar gasto</strong></button>
                 <button type="button" onClick={()=>onQuickAdd("ingreso")}><span aria-hidden="true"><NavIcon href="/cheque" fallback="" /></span><strong>Registrar ingreso</strong></button>
@@ -432,8 +450,9 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   // Cada bloque en el orden que elegiste en «Editar widgets» (hoyWidgets.js).
   // La rejilla se llama por su lugar, no por lo que trae: así reordenar no la crea de nuevo.
   const renderBlock = (block, index) => {
-    if (block.type === "grid") return <div key={`grid-${blocks.slice(0, index).filter((otro) => otro.type === "grid").length}`} className="s-v3-extra-grid">{block.blocks.map(renderBlock)}</div>;
+    if (block.type === "grid") return <div key={`grid-${blocks.slice(0, index).filter((otro) => otro.type === "grid").length}`} className="s-v3-extra-grid" data-sobran={sobranEnRejilla(block.blocks)}>{block.blocks.map(renderBlock)}</div>;
     if (block.type === "dash") return dashboard(block);
+    if (block.type === "vacias") return <TarjetasVacias key="vacias" vacias={vacias} />;
     if (block.type === "duo") return duoCards(block.ids);
     if (block.type === "tope") return <Fragment key={`tope-${block.periodo}`}>{arreglo(`tope-${block.periodo}`, <TopesWidget periodo={block.periodo} rows={topes} today={state.today} />)}</Fragment>;
     if (block.type === "topes-vacios") {
@@ -450,7 +469,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     else if (id === "disponible") node = <Disponibilidad diario state={state} chequeHref={hrefOf("/plan/cheque")} cuentasHref={hrefOf("/patrimonio")} oculto={!showBalance} />;
     return node ? <Fragment key={id}>{arreglo(id, node)}</Fragment> : null;
   };
-  const blocks = bloquesHoy(widgets, layoutV3, new Set(topesPartidos.conDatos));
+  const blocks = bloquesHoy(widgets, layoutV3, new Set(topesPartidos.conDatos), new Set(vacias.flatMap((item) => item.ids)));
 
   return (
     <div
@@ -466,13 +485,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
       {/* Orden de fábrica: lo que puedes gastar, cuánto queda, lo de hoy, lo que
           viene, el detalle por categoría y, al final, lo que pide atención. Tú lo cambias en «Editar
           widgets», al final: es una preferencia, no un dato. */}
-      {urgente ? (
-        <button type="button" className="s-aviso-urgente" onClick={irAAtencion}>
-          <span className="s-urgencia is-warn">{urgente.cuenta}</span>
-          <span className="s-aviso-texto">{urgente.texto}</span>
-          <span className="s-aviso-ver">Ver <span aria-hidden="true">↓</span></span>
-        </button>
-      ) : null}
+      {toca ? <TocaAhora toca={toca} onVerAlertas={irAAtencion} /> : null}
       <RecordatorioRespaldo state={state} />
       {blocks.map(renderBlock)}
 
@@ -610,18 +623,18 @@ function CatalogoCard({ id, state }) {
       <header className="s-cat-head">
         <span className="s-cat-icon" aria-hidden="true"><NavIcon href={widget.icon} fallback="" /></span>
         <p className="s-eyebrow" id={titleId}>{vista.title}</p>
-        <span className="s-cat-fuente">de {vista.fuente}</span>
+        <a className="s-link s-cat-ir" href={hrefOf(vista.href)} aria-label={vista.label}>{vista.corto || vista.fuente} →</a>
       </header>
       {sinDatos ? (
         <p className="s-cat-empty">{vista.note}</p>
       ) : (
-        <>
+        <div className="s-cat-cifra">
           <p className="s-cat-value">{vista.value}</p>
           <p className={`s-cat-note${vista.level === "warn" ? " is-warn" : ""}`}>
             {vista.level === "warn" ? <span className="s-estado-dot" aria-hidden="true" /> : null}
             <span>{vista.note}</span>
           </p>
-        </>
+        </div>
       )}
       {typeof vista.progress === "number" ? (
         <div className="s-bar is-thin s-cat-bar" role="img" aria-label={`${Math.round(vista.progress * 100)}% de la meta`}>
@@ -634,8 +647,58 @@ function CatalogoCard({ id, state }) {
           {vista.lines.map((line) => <li key={line}>{line}</li>)}
         </ul>
       ) : null}
-      <a className="s-link s-cat-link" href={hrefOf(vista.href)}>{vista.label}</a>
     </section>
+  );
+}
+
+/** Lo único que conviene hacer primero, con su cifra y su botón (tocaAhora, hoyResumen.js). */
+function TocaAhora({ toca, onVerAlertas }) {
+  // Las señales traen la ruta con «#»; los destinos de Hoy, sin él.
+  const href = !toca.href ? null : toca.href.startsWith("#") ? toca.href : hrefOf(toca.href);
+  return (
+    <section className={`s-card s-toca is-${toca.nivel}`} aria-labelledby="s-toca-title">
+      <header className="s-toca-head">
+        <p className="s-eyebrow" id="s-toca-title">Lo que toca ahora</p>
+        <span className={`s-urgencia is-${toca.nivel}`}>{toca.etiqueta}</span>
+      </header>
+      <div className="s-toca-cuerpo">
+        <p className="s-toca-titulo">{toca.titulo}</p>
+        {toca.cifra || toca.monto != null ? <p className="s-toca-cifra">{toca.cifra || money(toca.monto)}</p> : null}
+        {toca.detalle ? <p className="s-muted">{toca.detalle}</p> : null}
+      </div>
+      <div className="s-toca-acciones">
+        {href ? <a className="s-primary s-toca-ir" href={href}>{toca.accion || `Ver ${pestanaDe(href)} →`}</a> : null}
+        {toca.alertas ? (
+          <button type="button" className="s-link-btn s-aviso-urgente" onClick={onVerAlertas}>
+            {toca.alertas === 1 ? "Ver el detalle" : `Ver las ${toca.alertas} alertas`} <span aria-hidden="true">↓</span>
+          </button>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/** Las tarjetas sin nada que enseñar, en una línea que se abre: qué falta y a dónde ir a ponerlo. */
+function TarjetasVacias({ vacias }) {
+  const { titulo, resto } = textoTarjetasVacias(vacias);
+  return (
+    <details className="s-card s-senales is-plegada s-vacias" aria-label="Tarjetas sin datos">
+      <summary className="s-card-head">
+        <h2>{titulo}</h2>
+        <span className="s-muted">{resto}</span>
+      </summary>
+      <ul className="s-list">
+        {vacias.map((item) => (
+          <li key={item.ids[0]}>
+            <div className="s-list-main">
+              <strong>{item.nombre}</strong>
+              <small>{item.nota}</small>
+            </div>
+            <a className="s-link" href={hrefOf(item.href)} aria-label={`${item.accion} ${item.nombre}`}>{item.accion}</a>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

@@ -35,6 +35,7 @@ import {
   normalizeHoyWidgets,
   resetHoyWidgets,
   saveHoyWidgets,
+  sobranEnRejilla,
   toggleHoyWidget,
 } from "../src/simple/hoyWidgets.js";
 
@@ -268,6 +269,22 @@ check("un widget del catálogo agregado sale en su lugar", () => {
   // Ocultar todo deja Hoy sin tarjetas, pero no rompe.
   const todo = HOY_WIDGETS.map((w) => w.id);
   assert.deepEqual(bloquesHoy({ hidden: todo }, false), []);
+});
+
+check("las tarjetas vacías van en una línea antes de lo que cierra Hoy, sin tocar tu orden", () => {
+  const prefs = { hidden: [], added: ["colchon", "deuda"], order: [] };
+  const vacias = new Set(["proximo", "tope-dia", "tope-semana", "colchon"]);
+  const blocks = bloquesHoy(prefs, false, new Set(["mes"]), vacias);
+  assert.deepEqual(blocks.map((b) => b.id || b.ids?.join("+") || b.periodo || b.type), ["disponible", "mes", "movimientos", "cierre", "mes", "deuda", "vacias", "otras", "atencion"]);
+  assert.deepEqual(prefs, { hidden: [], added: ["colchon", "deuda"], order: [] });
+  // V3: fuera de la rejilla. Sin Cheque ni sus datos, las acciones rápidas se quedan.
+  const v3 = bloquesHoy(prefs, true, new Set(["mes"]), new Set([...vacias, "cheque"]));
+  assert.deepEqual(v3.map((b) => b.id || b.type), ["disponible", "dash", "grid", "vacias", "otras", "atencion"]);
+  assert.equal(sobranEnRejilla(v3[2].blocks), 1, "mes, cierre, topes del mes y deuda: una de más");
+  // Si subiste «Necesita atención», no se cuela delante de ella.
+  const arriba = bloquesHoy({ order: ["atencion", "disponible"] }, false, new Set(["mes"]), vacias).map((b) => b.id || b.type);
+  assert.ok(arriba.indexOf("vacias") > arriba.indexOf("mes") && arriba[0] === "atencion");
+  assert.equal(JSON.stringify(bloquesHoy({}, true)).includes("vacias"), false, "sin vacías no hay línea");
 });
 
 check("cada widget tiene un ícono que existe en NavIcon", () => {

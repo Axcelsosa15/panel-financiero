@@ -94,7 +94,14 @@ check("sin datos: cada tarjeta lo dice y no inventa un $0", () => {
     const vista = vistaCatalogo(id, { today: TODAY });
     formaValida(vista, id);
     assert.equal(vista.value, null, id);
+    // Hoy las junta en una línea: dice si falta un dato tuyo o si no hay nada que enseñar.
+    if (vista.vacia !== null) assert.ok(["falta", "nada"].includes(vista.vacia), id);
   }
+  for (const id of ["liquidez", "colchon", "metas"]) assert.equal(vistaCatalogo(id, { today: TODAY }).vacia, "falta", id);
+  assert.equal(vistaCatalogo("deuda", state).vacia, undefined, "con cifra no es una tarjeta vacía");
+  // Un cálculo que falla no se esconde en la línea: su tarjeta se queda a la vista.
+  const falla = vistaCatalogo("deuda", { get debts() { throw new Error("roto"); } });
+  assert.deepEqual([falla.value, falla.vacia], [null, null]);
 });
 
 check("datos rotos no rompen Hoy", () => {

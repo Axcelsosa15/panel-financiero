@@ -30,26 +30,21 @@
 .simple .s-alerta-pie { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-width: 0; }
 .simple .s-alerta .pf-notice-controls { margin: 0 0 0 auto; color: var(--s-muted); }
 
-/* Hoy, arriba: una sola línea y solo si algo es urgente. Baja a la tarjeta. */
-.simple button.s-aviso-urgente {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  grid-column: 1 / -1;
-  width: 100%;
-  min-width: 0;
-  min-height: 48px;
-  padding: 8px 14px;
-  border: 1px solid #efc6c1;
-  border-radius: var(--s-radius);
-  background: var(--s-card);
-  color: var(--s-ink);
-  text-align: left;
-  cursor: pointer;
-}
-.simple button.s-aviso-urgente:hover { border-color: var(--s-bad); }
-.s-aviso-urgente .s-urgencia { flex: none; }
-.s-aviso-texto { flex: 1; min-width: 0; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.s-aviso-ver { flex: none; color: var(--s-green-2); font-weight: 600; }
+/* Hoy, arriba: «Lo que toca ahora». Una cosa, su cifra y a dónde ir. */
+.simple .s-toca { display: grid; gap: 10px; grid-column: 1 / -1; }
+.simple .s-toca.is-warn { border-color: #efc6c1; }
+.simple .s-toca.is-caution { border-color: #ecd6b4; }
+.s-toca-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.s-toca-head .s-eyebrow { margin: 0; }
+.s-toca-head .s-urgencia { flex: none; }
+.s-toca-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 16px; }
+.s-toca-cuerpo p { margin: 0; }
+.s-toca-cuerpo .s-muted { grid-column: 1 / -1; }
+.s-toca-titulo { font-size: 1.15rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.s-toca-cifra { font-size: 1.5rem; font-weight: 750; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.s-toca.is-warn .s-toca-cifra { color: var(--s-bad); }
+.s-toca-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.s-toca-ir { display: inline-flex; align-items: center; text-decoration: none; }
+.simple .s-aviso-urgente { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
 /* Al bajar, el título queda debajo de la barra fija de arriba. */
 .simple #s-atencion-title { scroll-margin-top: max(96px, calc(var(--shell-offset, 72px) + 24px)); }

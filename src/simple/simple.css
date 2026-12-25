@@ -1947,6 +1947,10 @@
 .simple .s-senales.is-plegada > summary .s-muted::after { content: " ▾"; }
 .simple .s-senales.is-plegada[open] > summary { margin-bottom: 8px; }
 .simple .s-senales.is-plegada[open] > summary .s-muted::after { content: " ▴"; }
+/* Tarjetas sin datos: qué falta a la izquierda, a dónde ir a la derecha. */
+.simple .s-vacias .s-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; }
+.simple .s-vacias .s-list-main { flex: 1 1 12rem; }
+.simple .s-vacias .s-link { display: inline-flex; align-items: center; min-height: 44px; }
 /* En escritorio la cifra no queda a 900 px de su etiqueta. */
 @media (min-width: 761px) {
   .simple .s-hoy-resumen { max-width: 760px; }
@@ -2124,10 +2128,10 @@
 }
 .simple .s-hoy-moves-toggle:hover { background: #ddefec; }
 .s-hoy-vacio { display: grid; gap: 6px; justify-items: start; padding: 4px 0; }
+.s-hoy-vacio-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 4px; }
 .s-hoy-cta {
   display: inline-flex;
   align-items: center;
-  margin-top: 6px;
   text-decoration: none;
 }
 .s-topes-vacios { gap: 6px; }
@@ -2287,6 +2291,7 @@
 /* Urgencia de lo próximo: chip con texto, color según cercanía. */
 .s-urgencia {
   justify-self: start;
+  align-self: flex-start;
   padding: 2px 10px;
   border-radius: 999px;
   font-size: 0.85rem;
@@ -2402,8 +2407,11 @@
 .s-cat-head .s-eyebrow { margin: 0; color: var(--s-acc, var(--s-muted)); flex: 1; min-width: 0; }
 .s-cat-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px; color: var(--s-acc, var(--s-ink)); background: color-mix(in srgb, var(--s-acc, var(--s-ink)) 12%, #fff); }
 .s-cat-icon .nav-icon { width: 16px; height: 16px; }
-.s-cat-fuente { flex: none; font-size: 0.75rem; font-weight: 700; color: var(--s-muted); background: #eef0e9; border-radius: 999px; padding: 2px 8px; }
-.s-cat-value { margin: 2px 0 0; font-size: 1.6rem; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.simple .s-cat-ir { flex: none; display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin: -8px 0; font-size: 0.88rem; }
+/* La cifra manda; su nota va al lado y baja solo si no cabe. */
+.s-cat-cifra { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.s-cat-cifra .s-cat-note { flex: 1 1 10rem; }
+.s-cat-value { margin: 2px 0 0; font-size: 1.75rem; line-height: 1.15; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .s-cat-note { margin: 0; display: flex; gap: 8px; color: var(--s-muted); font-size: 0.92rem; line-height: 1.4; }
 .s-cat-note.is-warn { color: var(--s-warn); font-weight: 650; }
 .s-cat-note.is-warn .s-estado-dot { margin-top: 5px; background: var(--s-amber); }
@@ -2413,7 +2421,6 @@
 .s-cat-lines { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 0.9rem; color: var(--s-ink); }
 .s-cat-lines li { padding-left: 12px; position: relative; overflow-wrap: anywhere; }
 .s-cat-lines li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 5px; height: 5px; border-radius: 50%; background: var(--s-acc, var(--s-muted)); }
-.s-cat-link { margin-top: 4px; }
 .simple .s-widget-catalogo.is-warn { border-top-color: var(--s-warn); }
 
 /* Lo próximo o Cierre solos (el otro oculto desde Editar widgets):

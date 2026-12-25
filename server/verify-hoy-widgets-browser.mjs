@@ -7,6 +7,9 @@
  *  - «Ordenar en pantalla» (botón o mantener presionado): ↓ mueve la tarjeta,
  *    Quitar la saca y Deshacer la trae de vuelta.
  *  - «Volver al diseño de siempre» quita el catálogo y el orden.
+ *  - Las tarjetas sin datos van en una línea que se abre; al ordenar se ven
+ *    todas y, si pones el dato, la tarjeta vuelve a su sitio.
+ *  - «Lo que toca ahora» enseña la deuda atrasada con su cifra y su enlace.
  *  - Ningún error de la página en todo el recorrido.
  */
 import "./browserFailureAnnotation.mjs";
@@ -24,17 +27,18 @@ const model = seedToModel(seed);
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 await mkdir("qa-screenshots", { recursive: true });
 
-async function open(width, height, daily) {
+async function open(width, height, daily, hogar = model, added = null) {
   const movil = width < 700;
   const context = await browser.newContext({ viewport: { width, height }, isMobile: movil, hasTouch: movil, reducedMotion: "reduce" });
   const page = await context.newPage();
   const errores = [];
   page.on("pageerror", (error) => errores.push(String(error)));
-  await page.addInitScript(({ key, model, daily }) => {
+  await page.addInitScript(({ key, model, daily, added, widgetsKey }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+    if (added) localStorage.setItem(widgetsKey, JSON.stringify({ hidden: [], added, order: [] }));
     localStorage.setItem("panel-financiero-layout-version", daily);
     localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
-  }, { key, model, daily });
+  }, { key, model: hogar, daily, added, widgetsKey });
   await page.goto(url);
   await page.locator(".s-widgets-toggle").waitFor();
   return { context, page, errores };
@@ -51,6 +55,27 @@ try {
       const { context, page, errores } = await open(width, height, daily);
 
       assert.equal(await page.locator(".s-widget-catalogo").count(), 0, `${tag}: sin catálogo de entrada`);
+
+      // Una sola cosa arriba, con la misma cifra que «Necesita atención».
+      const toca = page.getByRole("region", { name: "Lo que toca ahora" });
+      const cifraAlerta = await page.locator(".s-alerta.is-warn .s-senal-value").first().innerText();
+      assert.equal(await toca.locator(".s-toca-cifra").innerText(), cifraAlerta, `${tag}: la cifra es la de la alerta`);
+      assert.match(await toca.getByRole("link").getAttribute("href"), /#\/plan\/pasivos$/);
+      assert.equal(await page.locator(".s-hoy-resumen > *").first().getAttribute("aria-labelledby"), "s-toca-title", `${tag}: abre la página`);
+
+      // Las tarjetas vacías: una línea, y dentro qué falta con su enlace.
+      const vacias = page.locator("details.s-vacias");
+      assert.match(await vacias.locator("summary").innerText(), /^(Falta 1 dato|Faltan \d+ datos|Sin novedades)/, tag);
+      assert.equal(await page.locator(".s-topes-vacios").count(), 0, `${tag}: sin tarjeta de topes vacía`);
+      await vacias.locator("summary").click();
+      for (const fila of await vacias.getByRole("listitem").all()) {
+        const box = await fila.getByRole("link").boundingBox();
+        assert.ok(box.height >= 44, `${tag}: enlace de ${box.height}px`);
+      }
+      const antesVacias = await vacias.getByRole("listitem").count();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${tag}: abierta no se desborda`);
+      await vacias.locator("summary").click();
+
       await page.locator(".s-widgets-toggle").click();
       const panel = page.locator("#s-widgets-panel");
       await panel.waitFor();
@@ -86,6 +111,14 @@ try {
       const despues = await ordenEditor(page);
       assert.equal(despues.indexOf("Avance de la deuda"), i - 1, `${tag}: ↑ lo sube un lugar`);
 
+      // Una tarjeta agregada sin datos entra en la línea, no como tarjeta en blanco.
+      await panel.getByRole("button", { name: "Agregar Colchón de emergencia a Hoy" }).click();
+      assert.equal(await page.locator(".s-widget-colchon").count(), 0, `${tag}: sin fondo no hay tarjeta en blanco`);
+      assert.equal(await vacias.locator("li").count(), antesVacias + 1, `${tag}: entra en la línea`);
+      assert.equal(await vacias.locator("a", { hasText: "Ver en Metas" }).count(), 1);
+      await panel.getByRole("button", { name: /^Colchón de emergencia: agregado/ }).click();
+      assert.equal(await vacias.locator("li").count(), antesVacias, `${tag}: al quitarla sale de la línea`);
+
       // Se guarda en este aparato.
       const saved = JSON.parse(await page.evaluate((k) => localStorage.getItem(k), widgetsKey));
       assert.deepEqual(saved.added, ["deuda"]);
@@ -116,6 +149,10 @@ try {
       }
       const ordenando = page.getByRole("region", { name: "Ordenando Hoy" });
       await ordenando.waitFor();
+      // Al ordenar se ven todas: también las que estaban en la línea.
+      assert.equal(await vacias.count(), 0, `${tag}: ordenando no hay línea`);
+      assert.equal(await page.locator('.s-arreglo[data-hoy-widget="proximo"]').count(), 1, `${tag}: Lo próximo se puede mover`);
+      assert.equal(await toca.count(), 0, `${tag}: ordenando, sin «Lo que toca ahora»`);
       await page.getByRole("button", { name: "Quitar Avance de la deuda de Hoy" }).click();
       assert.equal(await page.locator(".s-widget-catalogo.s-widget-deuda").count(), 0, `${tag}: Quitar la saca de Hoy`);
       await page.locator(".s-widgets-undo").getByRole("button", { name: "Deshacer" }).click();
@@ -129,6 +166,16 @@ try {
       assert.equal((await enPantalla()).indexOf("deuda"), iDeuda + 1, `${tag}: ↓ en pantalla la baja`);
       await ordenando.getByRole("button", { name: "Listo" }).click();
       assert.equal(await page.locator(".s-arreglo").count(), 0, `${tag}: Listo sale del modo de ordenar`);
+      assert.equal(await vacias.count(), 1, `${tag}: la línea vuelve`);
+
+      // Con el dato puesto, la tarjeta vuelve sola.
+      if (daily === "v3" && width < 700) {
+        const conFondo = await open(width, height, daily, { ...model, settings: { ...model.settings, emergencyFund: 500 } }, ["colchon"]);
+        await conFondo.page.locator(".s-widget-colchon .s-cat-value").waitFor();
+        assert.match(await conFondo.page.locator(".s-widget-colchon .s-cat-value").innerText(), /\$500/);
+        assert.equal(await conFondo.page.locator(".s-vacias li a", { hasText: "Ver en Metas" }).count(), 0);
+        await conFondo.context.close();
+      }
 
       // Volver al diseño de siempre.
       await page.locator(".s-widgets-toggle").click();

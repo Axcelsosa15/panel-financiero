@@ -47,11 +47,16 @@ try{
   await noViewportOverflow("After period selection");
   const after=await geometry();assert.deepEqual(after.layout,before.layout,"Selection keeps every segment's layout after release");
   assert.ok(Math.abs(before.width-after.width)<=1&&Math.abs(before.height-after.height)<=1,`Selection retains hit area after release: ${JSON.stringify({before,after})}`);
-  const details=p.locator(".s-senales.is-plegada");await details.waitFor();const summary=details.locator("summary");await summary.scrollIntoViewIfNeeded();
+  // Las dos líneas que se abren en Hoy: «Faltan N datos» y «De otras pestañas».
+  const plegadas=p.locator(".s-senales.is-plegada");await plegadas.last().waitFor();assert.equal(await plegadas.count(),2);
+  let closed,opened;
+  for(const details of await plegadas.all()){
+  const summary=details.locator("summary");await summary.scrollIntoViewIfNeeded();
   const cue=()=>summary.locator(".s-muted").evaluate(e=>{const s=getComputedStyle(e,"::after");return {content:s.content,transform:s.transform,width:s.width,height:s.height,transition:s.transitionProperty};});
-  const closed=await cue();await summary.tap();assert.equal(await details.evaluate(e=>e.open),true);await p.waitForTimeout(180);const opened=await cue();
+  closed=await cue();await summary.tap();assert.equal(await details.evaluate(e=>e.open),true);await p.waitForTimeout(180);opened=await cue();
   assert.notEqual(closed.transform,opened.transform,"Disclosure cue rotates");assert.equal(closed.width,opened.width);assert.equal(closed.height,opened.height);assert.equal(closed.transition,reducedMotion==="reduce"?"none":"transform");
   await summary.tap();assert.equal(await details.evaluate(e=>e.open),false);
+  }
   const add=p.locator(".s-bottom-add");await add.tap();const dialog=p.getByRole("dialog",{name:"Gasto rápido"});await dialog.waitFor();
   const amount=dialog.locator("#s-quick-amount");await amount.fill("8.75");
   // A reversible disclosure/choice must not erase the in-progress draft.

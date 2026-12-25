@@ -236,7 +236,8 @@ export function moveHoyWidgetTo(prefs, id, targetId, layoutV3 = false) {
 }
 
 const DUO = new Set(["proximo", "cierre"]);
-const FUERA_DE_REJILLA = new Set(["atencion", "disponible", "otras", "dash"]);
+const FUERA_DE_REJILLA = new Set(["atencion", "disponible", "otras", "dash", "vacias"]);
+const CIERRAN_HOY = new Set(["otras", "atencion"]);
 
 /**
  * Bloques que Hoy pinta, en orden. Tipos:
@@ -246,12 +247,15 @@ const FUERA_DE_REJILLA = new Set(["atencion", "disponible", "otras", "dash"]);
  *  - "tope": un periodo con datos. "topes-vacios": la invitación única, en el
  *    lugar del primer periodo sin datos.
  *  - "widget": cualquier otro, por su id.
+ *  - "vacias": una línea con las tarjetas sin nada que enseñar, antes de lo que
+ *    cierra la página. Tu orden guardado no cambia: con datos vuelven a su sitio.
  * `topesConDatos` es el Set de periodos ("dia", "semana", "mes") con datos.
+ * `vacias` es el Set de ids que van en esa línea en vez de en su tarjeta.
  * En V3 los bloques de rejilla seguidos se agrupan en `{ type: "grid", blocks }`.
  */
-export function bloquesHoy(prefs, layoutV3 = false, topesConDatos = new Set()) {
+export function bloquesHoy(prefs, layoutV3 = false, topesConDatos = new Set(), vacias = new Set()) {
   const order = ordenHoy(prefs, layoutV3);
-  const shown = (id) => isWidgetShown(prefs, id) && (layoutV3 || id !== "cheque");
+  const shown = (id) => isWidgetShown(prefs, id) && (layoutV3 || id !== "cheque") && !vacias.has(id);
   const used = new Set();
   const blocks = [];
   let invitacion = false;
@@ -282,6 +286,11 @@ export function bloquesHoy(prefs, layoutV3 = false, topesConDatos = new Set()) {
     }
     blocks.push({ type: "widget", id });
   });
+  if (vacias.size) {
+    let at = blocks.length;
+    while (at > 0 && CIERRAN_HOY.has(blocks[at - 1].id)) at -= 1;
+    blocks.splice(at, 0, { type: "vacias" });
+  }
   if (!layoutV3) return blocks;
   const grouped = [];
   for (const block of blocks) {
@@ -292,4 +301,9 @@ export function bloquesHoy(prefs, layoutV3 = false, topesConDatos = new Set()) {
     else grouped.push({ type: "grid", blocks: [block] });
   }
   return grouped;
+}
+
+/** Cuántas tarjetas quedan en la última fila de una rejilla de tres; 0 si está completa. */
+export function sobranEnRejilla(blocks) {
+  return blocks.reduce((total, block) => total + (block.type === "duo" ? block.ids.length : 1), 0) % 3;
 }

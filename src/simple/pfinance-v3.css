@@ -276,6 +276,11 @@
   .simple.s-v3-layout .s-v3-extra-grid :is(.s-widget,.s-topes-vacios) { display:flex; flex-direction:column; }
   .simple.s-v3-layout .s-v3-extra-grid :is(.s-widget,.s-topes-vacios) > .s-link:last-child { align-self:flex-start; margin-top:auto; }
   .simple.s-v3-layout .s-v3-extra-grid .s-hoy-duo { display:contents; }
+  /* La última tarjeta ocupa lo que sobra de su fila: no deja un hueco al lado. */
+  .simple.s-v3-layout .s-v3-extra-grid[data-sobran="1"] > :last-child,
+  .simple.s-v3-layout .s-v3-extra-grid[data-sobran="1"] > .s-hoy-duo:last-child > :last-child { grid-column:1 / -1; }
+  .simple.s-v3-layout .s-v3-extra-grid[data-sobran="2"] > :last-child,
+  .simple.s-v3-layout .s-v3-extra-grid[data-sobran="2"] > .s-hoy-duo:last-child > :last-child { grid-column:span 2; }
   .simple.s-v3-layout .s-v3-extra-grid .s-hoy-hero .s-hero-number { font-size:clamp(1.6rem,2.8vw,2.1rem); overflow-wrap:anywhere; }
   .simple.s-v3-layout .s-hoy-resumen > .s-note { display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .simple.s-v3-layout .s-hoy-resumen > .s-note .s-actions-inline { flex:0 0 auto; margin-top:0; }

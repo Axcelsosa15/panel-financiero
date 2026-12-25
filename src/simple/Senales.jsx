@@ -64,7 +64,7 @@ function resumenAlertas(signals) {
 }
 
 /** Nombre de la pestaña a la que lleva una señal («Cheque», «Pasivos»). */
-function pestanaDe(href) {
+export function pestanaDe(href) {
   return simpleRoute(href.slice(1).split(/[?#]/)[0])?.tab?.label || "detalle";
 }
 

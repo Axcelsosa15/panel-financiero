@@ -29,6 +29,8 @@ import {
   senalesSinEco,
   textoContextoMes,
   textoEstadoHoy,
+  textoTarjetasVacias,
+  tocaAhora,
   topeDestacado,
   urgenciaProximo,
   textoTopesVacios,
@@ -278,6 +280,35 @@ check("la línea de arriba sale solo con algo urgente y la tarjeta lejos", () =>
   assert.equal(avisoUrgente([warn], ["disponible", "mes"]), null, "quitaste la tarjeta");
   assert.equal(avisoUrgente([warn], ["disponible", "atencion", "mes"]), null, "ya la tienes arriba");
   assert.equal(avisoUrgente(null, null), null);
+});
+
+check("«Lo que toca ahora»: una sola cosa, en orden, y nada si no hay nada", () => {
+  const warn = { id: "atraso", level: "warn", label: "Deuda atrasada", value: "$682", status: "6 deudas atrasadas · $682 registrados para ponerte al día", href: "#/plan/pasivos" };
+  const caution = { id: "semana", level: "caution", label: "Vence en próximos 7 días", value: "—", status: "x", href: "#/metas" };
+  const enPantalla = ["disponible", "mes", "movimientos", "proximo", "otras", "atencion"];
+  const renta = { name: "Renta", amount: 950, days: 1, origen: "fijo" };
+  const urgente = tocaAhora({ senales: [caution, warn], enPantalla, proximo: renta, sinCategoria: 3 });
+  assert.deepEqual([urgente.tipo, urgente.titulo, urgente.cifra, urgente.detalle, urgente.href, urgente.alertas], ["urgente", "Deuda atrasada", "$682", "6 deudas atrasadas", "#/plan/pasivos", 2]);
+  assert.equal(tocaAhora({ senales: [{ ...warn, value: "—" }], enPantalla }).cifra, null, "sin importe no se enseña un guion ni $0");
+  // Sin urgencias: el pago de mañana, a la pestaña de donde sale.
+  const pago = tocaAhora({ senales: [caution], enPantalla, proximo: renta, sinCategoria: 3 });
+  assert.deepEqual([pago.tipo, pago.etiqueta, pago.monto, pago.href, pago.alertas], ["pago", "Mañana", 950, "/plan/pagos-fijos", 0]);
+  assert.equal(tocaAhora({ enPantalla, proximo: { ...renta, days: -2 } }).etiqueta, "Vencido");
+  // Un pago más lejos no interrumpe; siguen los movimientos sin categoría.
+  const ordenar = tocaAhora({ enPantalla, proximo: { ...renta, days: 2 }, sinCategoria: 1 });
+  assert.deepEqual([ordenar.tipo, ordenar.titulo], ["categoria", "1 movimiento sin categoría"]);
+  // Lo que quitaste de Hoy, o ya tienes arriba, no vuelve por aquí.
+  assert.equal(tocaAhora({ senales: [warn], enPantalla: ["disponible", "mes"], proximo: renta, sinCategoria: 3 }), null);
+  assert.equal(tocaAhora({ enPantalla: ["proximo", "mes"], proximo: renta }), null, "Lo próximo ya abre Hoy");
+  assert.equal(tocaAhora({ enPantalla, proximo: null, sinCategoria: 0 }), null, "no se inventa una tarea");
+  assert.equal(tocaAhora(), null);
+});
+
+check("las tarjetas vacías se cuentan por lo que son: falta un dato o no hay novedades", () => {
+  const falta = { tipo: "falta" }, nada = { tipo: "nada" };
+  assert.deepEqual(textoTarjetasVacias([falta, nada, falta]), { titulo: "Faltan 2 datos", resto: "1 sin novedades" });
+  assert.deepEqual(textoTarjetasVacias([falta]), { titulo: "Falta 1 dato", resto: "Ver" });
+  assert.deepEqual(textoTarjetasVacias([nada, nada]), { titulo: "Sin novedades", resto: "2 tarjetas" });
 });
 
 check("períodos del resumen: fechas reales de plan, sin futuro ni transferencias", () => {

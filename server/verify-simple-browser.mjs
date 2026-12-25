@@ -144,7 +144,11 @@ try {
   const railBox = await rail.boundingBox();
   const mainBox = await p.locator(".s-main").boundingBox();
   assert.ok(railBox.x <= 1 && railBox.width >= 200 && mainBox.x >= railBox.width - 1, "el rail no tapa el contenido");
-  await p.locator(".s-v3-paycheck a").waitFor();
+  // Sin escenario, Cheque no ocupa una tarjeta: está en la línea de lo que falta, con su enlace.
+  const faltan = p.locator("details.s-vacias");
+  await faltan.locator("summary").click();
+  await faltan.locator("a[href$='#/plan/cheque']").first().waitFor();
+  await faltan.locator("summary").click();
   assert.equal(await p.locator(".s-v3-paycheck .s-hero-number").count(), 0, "sin escenario no inventa dinero");
   const beforeDensity = await p.evaluate(k => localStorage.getItem(k), key);
   assert.ok(await p.locator(".simple.s-v3-compact").count(), "la versión V3 elegida abre compacta");

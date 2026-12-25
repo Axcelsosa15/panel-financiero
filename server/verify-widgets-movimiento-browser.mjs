@@ -21,6 +21,10 @@ import { TODOS_HOY_WIDGETS } from "../src/simple/hoyWidgets.js";
 const base = "http://127.0.0.1:4173/panel-financiero/#";
 const model = seedToModel(initialData());
 model.accounts = [{ id: 1, name: "Banco QA", kind: "banco", openingBalance: 1200, sortOrder: 1 }];
+// Con datos: sin ellos, estas tarjetas se juntan en «Faltan N datos» y no hay borde que medir.
+model.settings = { ...model.settings, emergencyFund: 5000 };
+const pasado = new Date(Date.now() + 2 * 86400000).getDate();
+model.budgetLines = [...(model.budgetLines || []), { id: 9001, name: "Renta QA", group: "fijo", monthlyAmount: 950, dueDay: pasado, sortOrder: 99 }];
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 
 async function open(ruta, daily, [width, height], reducedMotion = "no-preference") {

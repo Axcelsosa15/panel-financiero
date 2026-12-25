@@ -16,6 +16,7 @@ import { money, shortDate, upcomingBills } from "./simpleModel.js";
 import { movimientosPeriodo } from "./hoyResumen.js";
 import { enQueSeVa, horaDeGasto } from "./habitos.js";
 
+/** El encabezado enseña `corto` (o `fuente`) con flecha; `label` es lo que oye el lector de pantalla. */
 export const CATALOGO_LINKS = Object.freeze({
   liquidez: { href: "/plan/cheque", label: "Ver en Cheque →", fuente: "Cheque" },
   deuda: { href: "/plan/pasivos", label: "Ver tus deudas →", fuente: "Deudas" },
@@ -23,10 +24,11 @@ export const CATALOGO_LINKS = Object.freeze({
   "vence-semana": { href: "/metas", label: "Ver lo que viene →", fuente: "Lo que viene" },
   metas: { href: "/patrimonio/capital", label: "Ver en Capital →", fuente: "Capital" },
   "en-que-se-va": { href: "/plan/movimientos", label: "Ver tus movimientos →", fuente: "Movimientos" },
-  "hora-gasto": { href: "/hoy/patrones", label: "Ver tus patrones →", fuente: "Movimientos" },
+  "hora-gasto": { href: "/hoy/patrones", label: "Ver tus patrones →", fuente: "Movimientos", corto: "Patrones" },
 });
 
-const SIN_DATOS = (id, title, note) => ({ id, title, value: null, note, level: "ok", lines: [], ...CATALOGO_LINKS[id] });
+/** `vacia` dice por qué: "falta" un dato tuyo, o "nada" que enseñar hoy. Sin ella (un cálculo que falló) la tarjeta se queda a la vista. */
+const SIN_DATOS = (id, title, note, vacia = null) => ({ id, title, value: null, note, vacia, level: "ok", lines: [], ...CATALOGO_LINKS[id] });
 
 function seguro(id, title, fn) {
   try {
@@ -39,7 +41,7 @@ function seguro(id, title, fn) {
 export function vistaLiquidez(state) {
   return seguro("liquidez", "Liquidez 14 días", () => {
     const senal = liquidez14(state);
-    if (!senal) return SIN_DATOS("liquidez", "Liquidez 14 días", "Agrega tus cuentas para ver tu saldo de las próximas dos semanas.");
+    if (!senal) return SIN_DATOS("liquidez", "Liquidez 14 días", "Agrega tus cuentas para ver tu saldo de las próximas dos semanas.", "falta");
     return { id: "liquidez", title: "Liquidez 14 días", value: senal.value, note: senal.status, level: senal.level, lines: [], grafica: graficaLiquidez(state), ...CATALOGO_LINKS.liquidez };
   });
 }
@@ -47,7 +49,7 @@ export function vistaLiquidez(state) {
 export function vistaDeuda(state) {
   return seguro("deuda", "Avance de la deuda", () => {
     const h = encabezadoDeudas(state);
-    if (h.vacio) return SIN_DATOS("deuda", "Avance de la deuda", h.saldosDesconocidos?.length ? "Faltan saldos por completar en Deudas." : "Sin deudas con saldo.");
+    if (h.vacio) return SIN_DATOS("deuda", "Avance de la deuda", h.saldosDesconocidos?.length ? "Faltan saldos por completar en Deudas." : "Sin deudas con saldo.", h.saldosDesconocidos?.length ? "falta" : "nada");
     const partes = [`${h.count === 1 ? "1 deuda" : `${h.count} deudas`}`, `mínimo ${money(h.minimo)} al mes`];
     // Los mismos avisos que Deudas: si falta un saldo, un APR o un mínimo, la
     // fecha sale de un cálculo parcial y no se presenta como segura.
@@ -71,7 +73,7 @@ export function vistaDeuda(state) {
 export function vistaColchon(state) {
   return seguro("colchon", "Colchón de emergencia", () => {
     const { fondo } = resumenMetas(state, state?.today);
-    if (fondo.reserve == null) return SIN_DATOS("colchon", "Colchón de emergencia", "Todavía no anotas cuánto tienes de fondo.");
+    if (fondo.reserve == null) return SIN_DATOS("colchon", "Colchón de emergencia", "Todavía no anotas cuánto tienes de fondo.", "falta");
     const note = fondo.days == null
       ? "Faltan semanas de gasto anotadas para medir cuánto cubre."
       : `Cubre ${fondo.days} ${fondo.days === 1 ? "día" : "días"} de gasto`;
@@ -92,7 +94,7 @@ export function vistaColchon(state) {
 export function vistaVenceSemana(state) {
   return seguro("vence-semana", "Vence esta semana", () => {
     const rows = upcomingBills(state, 7);
-    if (!rows.length) return SIN_DATOS("vence-semana", "Vence esta semana", "Nada en los próximos 7 días.");
+    if (!rows.length) return SIN_DATOS("vence-semana", "Vence esta semana", "Nada en los próximos 7 días.", "nada");
     const total = rows.reduce((sum, row) => sum + row.amount, 0);
     const lines = rows.slice(0, 4).map((row) => `${row.name}: ${money(row.amount)} · ${row.overdue ? `venció el ${shortDate(row.date)}` : row.days === 0 ? "hoy" : shortDate(row.date)}`);
     if (rows.length > 4) lines.push(`y ${rows.length - 4} más`);
@@ -111,7 +113,7 @@ export function vistaVenceSemana(state) {
 export function vistaMetas(state) {
   return seguro("metas", "Metas", () => {
     const { metas } = resumenMetas(state, state?.today);
-    if (!metas.count) return SIN_DATOS("metas", "Metas", "Todavía no tienes metas; se crean en Capital.");
+    if (!metas.count) return SIN_DATOS("metas", "Metas", "Todavía no tienes metas; se crean en Capital.", "falta");
     const lines = [];
     if (metas.totalMissing > 0) lines.push(`Faltan ${money(metas.totalMissing)}`);
     if (metas.weeklyTotal > 0) lines.push(`Aparta ${money(metas.weeklyTotal)} por semana`);
@@ -133,7 +135,7 @@ const vecesTxt = (n) => (n === 1 ? "1 vez" : `${n} veces`);
 export function vistaEnQueSeVa(state) {
   return seguro("en-que-se-va", "En qué se va el mes", () => {
     const r = enQueSeVa(movimientosPeriodo(state, "mes"));
-    if (!r) return SIN_DATOS("en-que-se-va", "En qué se va el mes", "Aún no anotas gastos este mes.");
+    if (!r) return SIN_DATOS("en-que-se-va", "En qué se va el mes", "Aún no anotas gastos este mes.", "nada");
     const [primero] = r.items;
     const lines = [];
     if (r.masVeces.veces > 1 && r.masVeces.label !== primero.label) lines.push(`Lo que más repites: ${r.masVeces.label}, ${vecesTxt(r.masVeces.veces)} (${money(r.masVeces.monto)})`);
@@ -158,8 +160,8 @@ export function vistaEnQueSeVa(state) {
 export function vistaHoraGasto(state) {
   return seguro("hora-gasto", "A qué hora gastas", () => {
     const r = horaDeGasto(movimientosPeriodo(state, "mes"));
-    if (!r) return SIN_DATOS("hora-gasto", "A qué hora gastas", "Aún no anotas gastos variables este mes.");
-    if (!r.top) return SIN_DATOS("hora-gasto", "A qué hora gastas", "Tus gastos de este mes no tienen hora anotada.");
+    if (!r) return SIN_DATOS("hora-gasto", "A qué hora gastas", "Aún no anotas gastos variables este mes.", "nada");
+    if (!r.top) return SIN_DATOS("hora-gasto", "A qué hora gastas", "Tus gastos de este mes no tienen hora anotada.", "nada");
     const lines = r.sinHora ? [`${vecesTxt(r.sinHora)} sin hora, no entran`] : [];
     const mayor = Math.max(...r.bloques.map((b) => b.veces), 1);
     return {

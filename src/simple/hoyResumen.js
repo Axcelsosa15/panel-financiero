@@ -220,6 +220,55 @@ export function avisoUrgente(signals, enPantalla) {
 }
 
 /**
+ * «Lo que toca ahora»: una sola cosa por hacer, arriba de Hoy. En orden: lo
+ * urgente (las reglas de avisoUrgente), un pago vencido, de hoy o de mañana, y
+ * los movimientos sin categoría. Solo elige entre lo que Hoy ya calculó. Si
+ * quitaste la tarjeta de donde sale, esa parte no se propone. Sin nada que
+ * hacer devuelve null: no se inventa una tarea.
+ * `cifra` ya viene escrita (señales); `monto` es un número para money().
+ */
+export function tocaAhora({ senales, enPantalla, proximo, sinCategoria = 0 } = {}) {
+  const ids = Array.isArray(enPantalla) ? enPantalla : [];
+  const alertas = (Array.isArray(senales) ? senales : []).filter((signal) => signal?.level === "warn" || signal?.level === "caution");
+  if (avisoUrgente(alertas, ids)) {
+    const primera = alertas.find((signal) => signal.level === "warn");
+    return {
+      tipo: "urgente", nivel: "warn", etiqueta: "Urgente", titulo: primera.label,
+      // La primera parte del estado dice qué pasa; el resto repite la cifra de al lado.
+      detalle: String(primera.status || "").split(" · ")[0],
+      cifra: primera.value && primera.value !== "—" ? primera.value : null, monto: null,
+      href: primera.href || null, alertas: alertas.length,
+    };
+  }
+  if (proximo && ids.indexOf("proximo") >= 2 && Number.isFinite(proximo.days) && proximo.days <= 1) {
+    const urgencia = urgenciaProximo(proximo.days);
+    const destino = destinoProximo(proximo);
+    return {
+      tipo: "pago", nivel: urgencia.nivel, etiqueta: urgencia.etiqueta, titulo: proximo.name, detalle: destino.tipo.charAt(0).toUpperCase() + destino.tipo.slice(1),
+      cifra: null, monto: num(proximo.amount), href: destino.href, accion: destino.label, alertas: 0,
+    };
+  }
+  if (sinCategoria > 0 && ids.includes("movimientos")) {
+    return {
+      tipo: "categoria", nivel: "caution", etiqueta: "Por ordenar",
+      titulo: sinCategoria === 1 ? "1 movimiento sin categoría" : `${sinCategoria} movimientos sin categoría`,
+      detalle: "Sin categoría no cuentan en tus topes.",
+      cifra: null, monto: null, href: "/plan/pendientes", accion: "Ponerles categoría →", alertas: 0,
+    };
+  }
+  return null;
+}
+
+/** «Faltan 3 datos» y «1 sin novedades»: cómo se resumen las tarjetas vacías en una línea. */
+export function textoTarjetasVacias(vacias) {
+  const list = Array.isArray(vacias) ? vacias : [];
+  const faltan = list.filter((item) => item.tipo === "falta").length;
+  const quietas = list.length - faltan;
+  if (!faltan) return { titulo: "Sin novedades", resto: quietas === 1 ? "1 tarjeta" : `${quietas} tarjetas` };
+  return { titulo: faltan === 1 ? "Falta 1 dato" : `Faltan ${faltan} datos`, resto: quietas ? `${quietas} sin novedades` : "Ver" };
+}
+
+/**
  * Urgencia de «Lo próximo» según los días que faltan, con color y texto:
  * vencido y hoy piden acción ya; mañana y en 2–3 días, ojo; el resto, en
  * orden. El color nunca va solo: la etiqueta dice cuándo.
