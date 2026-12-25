@@ -12,9 +12,10 @@ import { compute } from "./finance.js";
 import { seedToModel } from "../src/clientStore.js";
 import { paycheckDefaults } from "../src/paycheck.js";
 import { evaluar, salidasPosibles } from "../src/simuladorEscenarios.js";
-import { fechaCorta, money } from "../src/format.js";
+import { fecha, fechaCorta, money } from "../src/format.js";
+import { weeklySpendDeviation, volatilityScenarios } from "../src/simulatorVolatility.js";
 
-const root = "http://127.0.0.1:4173/panel-financiero/", key = "panel-financiero-model-v1";
+const root = process.env.PANEL_TEST_URL || "http://127.0.0.1:4173/panel-financiero/", key = "panel-financiero-model-v1";
 const now = new Date("2026-12-22T12:00:00-05:00");
 const foto = async (nodo, nombre) => { if (process.env.CAPTURAS) await nodo.screenshot({ path: `${process.env.CAPTURAS}/sim-${nombre}.png` }); };
 function hogar(extra = {}) {
@@ -171,6 +172,77 @@ try {
     await cx.close();
   }
   console.log("ok  se guarda, avisa lo mal escrito y no inventa sin datos");
+
+  // Volatilidad usa semanas civiles cerradas; no confunde $0 con ausencia.
+  function hogarVol(grande = false, sinCheque = false) {
+    const m = hogar();
+    const nov = Math.max(...m.months.map((month) => month.id)) + 1;
+    m.months.push({ id: nov, label: "Nov-2026", year: 2026, month: 11, kind: "history", sortOrder: 0 });
+    const dic = m.months.find((month) => month.month === 12 && month.year === 2026).id;
+    const values = grande ? [12345678.90,23456789.12,1,34567890.12] : [10.25,30,1,60];
+    m.txns = ["2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14"].map((date,i) => ({
+      id:i+1, monthId:i<2?nov:dic, week:i<2?4:i, date, section:i===2?"ingreso":"variable", name:"Prueba sigma " + i,
+      amount:values[i], accountId:1, time:null, mood:null, transferGroupId:null, transferLeg:null, sortOrder:i
+    }));
+    if (sinCheque) m.settings.paycheck.net = null;
+    return m;
+  }
+
+  for (const [width, letra, grande] of [[320, null, false], [390, null, false], [430, null, true], [320, "200%", true]]) {
+    const m=hogarVol(grande);
+    const {cx,p,esc,modelo,errores}=await abrir({route:"/simulador",width,letra,m});
+    const vol=esc.locator(".sim-vol"), sample=weeklySpendDeviation(compute(m, new Date(2026,11,22)));
+    const stateVol={...compute(m,new Date(2026,11,22)),settings:m.settings};
+    const chequeVol={...paycheckDefaults(stateVol),...Object.fromEntries(Object.entries(m.settings.paycheck).map(([k,v])=>[k,String(v)]))};
+    const expected=volatilityScenarios(stateVol,chequeVol,sample);
+    const antes=await modelo(), escenariosAntes=await p.evaluate(()=>localStorage.getItem("panel-financiero-simulador-escenarios-v2"));
+    assert.equal(sample.n,4);
+    assert.equal(expected.status,"ready");
+    assert.equal(await vol.locator('[data-vol="sample"]').innerText(),"4/12");
+    assert.equal(await vol.locator('[data-vol="mean"]').innerText(),money(sample.meanCents/100,{digits:2}));
+    assert.equal(await vol.locator('[data-vol="sigma"]').innerText(),money(sample.sigmaCents/100,{digits:2}));
+    assert.equal(await vol.locator('[data-quality="provisional"]').count(),1);
+    for(const scenario of expected.scenarios){
+      const col=vol.locator(`[data-sigma="${scenario.sigmaMultiple}"]`);
+      assert.equal(await col.locator('[data-vol-value="weekly"]').innerText(),money(scenario.weeklyCents/100,{digits:2}));
+      assert.match(await col.locator('[data-vol-value="low"]').innerText(),new RegExp(fecha(scenario.lowDate)));
+      assert.ok((await col.locator('[data-vol-value="low"]').innerText()).startsWith(money(scenario.low,{digits:2})));
+      assert.ok((await col.locator('[data-vol-value="shortfall"]').innerText()).startsWith(scenario.shortfallDate?money(scenario.shortfall,{digits:2}):"Sin faltante"));
+    }
+    const summary=vol.locator("summary");
+    await summary.focus(); await p.keyboard.press("Enter");
+    assert.equal(await vol.locator("details[open]").count(),1);
+    assert.equal(await vol.locator("[data-week-status]").count(),12);
+    assert.equal(await vol.locator('[data-week-status="observed"] strong').filter({hasText:"$0.00"}).count(),1);
+    assert.equal(await vol.locator('[data-week-status="unobserved"]').count(),8);
+    assert.ok((await summary.boundingBox()).height>=44);
+    const overflow=await vol.evaluate(el=>[el,...el.querySelectorAll("h3,h4,dd,dt,li,summary,p,strong,time")].filter(n=>n.clientWidth>0 && n.scrollWidth>n.clientWidth+1 && getComputedStyle(n).display!=="inline").map(n=>n.textContent));
+    assert.deepEqual(overflow,[],`volatilidad ${width} ${letra||""}`);
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth),0);
+    assert.equal(await modelo(),antes);
+    assert.equal(await p.evaluate(()=>localStorage.getItem("panel-financiero-simulador-escenarios-v2")),escenariosAntes);
+    assert.deepEqual(errores,[]);
+    if (!grande && width===390) await foto(vol,"volatilidad-390");
+    await cx.close();
+  }
+  {
+    const {cx,esc}=await abrir({route:"/simulador",width:390});
+    const vol=esc.locator(".sim-vol");
+    assert.equal(await vol.locator('[data-vol="sample"]').innerText(),"0/12");
+    assert.equal(await vol.locator('[data-vol="sigma"]').innerText(),"—");
+    assert.equal(await vol.locator("[data-sigma]").count(),0);
+    await cx.close();
+  }
+  {
+    const {cx,esc}=await abrir({route:"/simulador",width:390,m:hogarVol(false,true)});
+    const vol=esc.locator(".sim-vol");
+    assert.equal(await vol.locator('[data-vol="sample"]').innerText(),"4/12");
+    assert.match(await vol.innerText(),/Completa los datos de Cheque/);
+    assert.equal(await vol.locator("[data-sigma]").count(),0);
+    await cx.close();
+  }
+  console.log("ok volatilidad: 320/390/430, letra 200%, detalle, centavos, sin datos, no modifica el plan ni escenarios");
+
 
   // Mover el deslizador responde: 30 pasos con 360 movimientos.
   {
