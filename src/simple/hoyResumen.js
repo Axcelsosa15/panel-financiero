@@ -205,6 +205,21 @@ export function ordenarAtencion(signals) {
 }
 
 /**
+ * Línea de arriba en Hoy cuando algo es urgente. «Necesita atención» cierra la
+ * página, a varias pantallas en el teléfono: sin esto, una deuda atrasada no se
+ * vería al abrir. Solo cuenta lo grave (warn). Devuelve null si no hay nada
+ * urgente, si quitaste la tarjeta o si ya la tienes entre las dos primeras.
+ */
+export function avisoUrgente(signals, enPantalla) {
+  const urgentes = (Array.isArray(signals) ? signals : []).filter((signal) => signal?.level === "warn");
+  if (!urgentes.length || (Array.isArray(enPantalla) ? enPantalla : []).indexOf("atencion") < 2) return null;
+  return {
+    cuenta: `${urgentes.length} ${urgentes.length === 1 ? "urgente" : "urgentes"}`,
+    texto: urgentes.length === 1 ? urgentes[0].label : `${urgentes[0].label} y ${urgentes.length - 1} más`,
+  };
+}
+
+/**
  * Urgencia de «Lo próximo» según los días que faltan, con color y texto:
  * vencido y hoy piden acción ya; mañana y en 2–3 días, ojo; el resto, en
  * orden. El color nunca va solo: la etiqueta dice cuándo.

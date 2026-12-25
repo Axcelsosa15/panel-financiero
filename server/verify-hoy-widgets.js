@@ -98,8 +98,8 @@ check("sin localStorage (modo privado) sigue funcionando", () => {
 check("cada tarjeta de Mi día se puede quitar y poner", () => {
   const ids = HOY_WIDGETS.map((widget) => widget.id);
   assert.deepEqual(ids, [
-    "disponible", "atencion", "cheque", "mes", "movimientos", "proximo", "cierre",
-    "tope-dia", "tope-semana", "tope-mes", "otras",
+    "disponible", "cheque", "mes", "movimientos", "proximo", "cierre",
+    "tope-dia", "tope-semana", "tope-mes", "otras", "atencion",
   ]);
   for (const widget of HOY_WIDGETS) {
     assert.ok(widget.label && widget.hint && /^#[0-9a-f]{6}$/i.test(widget.accent), widget.id);
@@ -151,21 +151,34 @@ check("el orden de fábrica de cada diseño no cambia si no tocas nada", () => {
 
 check("subir y bajar mueve entre los que ves, y se guarda", () => {
   const storage = memoryStorage();
-  let prefs = saveHoyWidgets(moveHoyWidget(loadHoyWidgets(storage), "otras", -1, false), storage);
+  let prefs = saveHoyWidgets(moveHoyWidget(loadHoyWidgets(storage), "atencion", -1, false), storage);
   const editor = widgetsEnEditor(loadHoyWidgets(storage), false);
-  assert.equal(editor.at(-1), "tope-mes", "«De otras pestañas» subió uno");
-  assert.equal(editor.at(-2), "otras");
+  assert.equal(editor.at(-1), "otras", "«Necesita atención» subió uno y así se queda al recargar");
+  assert.equal(editor.at(-2), "atencion");
   assert.equal(isHoyCustomized(prefs), true);
   // El primero no sube y el último no baja.
   assert.deepEqual(moveHoyWidget(prefs, "disponible", -1, false), prefs);
-  assert.deepEqual(moveHoyWidget(prefs, "tope-mes", 1, false), prefs);
+  assert.deepEqual(moveHoyWidget(prefs, "otras", 1, false), prefs);
   // En el diseño de siempre Cheque no está en el editor ni cuenta para mover.
   assert.equal(widgetsEnEditor({}, false).includes("cheque"), false);
   assert.equal(widgetsEnEditor({}, true).includes("cheque"), true);
-  prefs = moveHoyWidget({}, "mes", -1, false);
-  assert.deepEqual(widgetsEnEditor(prefs, false).slice(0, 3), ["disponible", "mes", "atencion"]);
-  prefs = moveHoyWidget(prefs, "mes", -1, false);
-  assert.deepEqual(widgetsEnEditor(prefs, false).slice(0, 2), ["mes", "disponible"]);
+  prefs = moveHoyWidget({}, "movimientos", -1, false);
+  assert.deepEqual(widgetsEnEditor(prefs, false).slice(0, 3), ["disponible", "movimientos", "mes"]);
+  prefs = moveHoyWidget(prefs, "movimientos", -1, false);
+  assert.deepEqual(widgetsEnEditor(prefs, false).slice(0, 2), ["movimientos", "disponible"]);
+});
+
+check("«Necesita atención» cierra la página, también con un orden guardado de antes", () => {
+  assert.equal(ORDEN_HOY.at(-1), "atencion");
+  assert.equal(ORDEN_HOY_V3.at(-1), "atencion");
+  const viejo = ["disponible", "atencion", "cierre", "mes", "movimientos", "otras"];
+  const storage = memoryStorage({ [HOY_WIDGETS_KEY]: JSON.stringify({ hidden: ["otras"], added: ["deuda"], order: viejo }) });
+  const prefs = loadHoyWidgets(storage);
+  assert.deepEqual(prefs, { hidden: ["otras"], added: ["deuda"], order: ["disponible", "cierre", "mes", "movimientos", "otras", "atencion"] }, "solo se mueve ella");
+  for (const v3 of [false, true]) assert.equal(widgetsEnPantalla(prefs, v3).at(-1), "atencion");
+  // Es una sola vez: si después la subes, se queda donde la pusiste.
+  saveHoyWidgets(moveHoyWidgetTo(prefs, "atencion", "disponible", false), storage);
+  assert.equal(loadHoyWidgets(storage).order[0], "atencion");
 });
 
 check("arrastrar pone el widget en el lugar del otro", () => {
@@ -209,13 +222,13 @@ check("bloques del diseño de siempre: mismo orden que antes", () => {
   const blocks = bloquesHoy({}, false, new Set(["dia"]));
   assert.deepEqual(blocks, [
     { type: "widget", id: "disponible" },
-    { type: "widget", id: "atencion" },
     { type: "widget", id: "mes" },
     { type: "widget", id: "movimientos" },
     { type: "duo", ids: ["proximo", "cierre"] },
     { type: "tope", periodo: "dia" },
     { type: "topes-vacios" },
     { type: "widget", id: "otras" },
+    { type: "widget", id: "atencion" },
   ]);
   // Cheque no existe en el diseño de siempre.
   assert.equal(JSON.stringify(blocks).includes("cheque"), false);
@@ -225,17 +238,17 @@ check("bloques de V3: Cheque y Movimientos arriba, el resto en la rejilla", () =
   const blocks = bloquesHoy({}, true, new Set());
   assert.deepEqual(blocks, [
     { type: "widget", id: "disponible" },
-    { type: "widget", id: "atencion" },
     { type: "dash", cheque: true, movimientos: true },
     { type: "grid", blocks: [{ type: "widget", id: "mes" }, { type: "duo", ids: ["proximo", "cierre"] }, { type: "topes-vacios" }] },
     { type: "widget", id: "otras" },
+    { type: "widget", id: "atencion" },
   ]);
   // Sin Cheque, las acciones rápidas siguen en su lugar.
-  assert.deepEqual(bloquesHoy({ hidden: ["cheque"] }, true)[2], { type: "dash", cheque: false, movimientos: true });
+  assert.deepEqual(bloquesHoy({ hidden: ["cheque"] }, true)[1], { type: "dash", cheque: false, movimientos: true });
   // Movimientos movido lejos de Cheque se pinta por su cuenta, en la rejilla.
   const lejos = bloquesHoy(moveHoyWidgetTo({}, "movimientos", "cierre", true), true);
-  assert.deepEqual(lejos[2], { type: "dash", cheque: true, movimientos: false });
-  assert.ok(JSON.stringify(lejos[3]).includes('"movimientos"'));
+  assert.deepEqual(lejos[1], { type: "dash", cheque: true, movimientos: false });
+  assert.ok(JSON.stringify(lejos[2]).includes('"movimientos"'));
 });
 
 check("Lo próximo y Cierre van juntos solo si los pones seguidos", () => {
@@ -265,15 +278,15 @@ check("cada widget tiene un ícono que existe en NavIcon", () => {
 });
 
 check("mover en pantalla salta los ocultos", () => {
-  // Con «Para gastar» y «Presupuesto que te queda este mes» ocultos, subir Movimientos lo pone antes de Atención en un solo toque.
-  const hidden = ["disponible", "mes"];
+  // Con «Presupuesto que te queda este mes» oculto, subir Movimientos lo pone antes de «Para gastar» en un solo toque.
+  const hidden = ["mes"];
   const prefs = { hidden };
-  assert.deepEqual(widgetsEnPantalla(prefs, false).slice(0, 2), ["atencion", "movimientos"]);
+  assert.deepEqual(widgetsEnPantalla(prefs, false).slice(0, 2), ["disponible", "movimientos"]);
   const movido = moveHoyWidgetEnPantalla(prefs, "movimientos", -1, false);
-  assert.deepEqual(widgetsEnPantalla(movido, false).slice(0, 2), ["movimientos", "atencion"]);
+  assert.deepEqual(widgetsEnPantalla(movido, false).slice(0, 2), ["movimientos", "disponible"]);
   assert.deepEqual(movido.hidden, hidden, "lo oculto sigue oculto");
   // Los extremos no se mueven; un oculto tampoco.
-  assert.deepEqual(moveHoyWidgetEnPantalla(prefs, "atencion", -1, false), { hidden, added: [], order: [] });
+  assert.deepEqual(moveHoyWidgetEnPantalla(prefs, "disponible", -1, false), { hidden, added: [], order: [] });
   assert.deepEqual(moveHoyWidgetEnPantalla(prefs, "mes", 1, false), { hidden, added: [], order: [] });
   assert.equal(widgetsEnPantalla({}, true).includes("liquidez"), false, "el catálogo sin agregar no está en pantalla");
 });

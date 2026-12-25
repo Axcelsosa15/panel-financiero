@@ -1,0 +1,69 @@
+/* «Necesita atención» (Hoy). Cada alerta: urgencia en palabras y cifra arriba,
+   qué pasa en medio, y abajo a dónde ir. Ocultar el aviso es secundario: antes
+   era un selector blanco a todo el ancho que pesaba más que la alerta. */
+.simple .s-senales.is-alerta { gap: 4px; }
+.simple .s-senales.is-urgente { border-color: #efc6c1; }
+.simple .s-senales.is-revisar { border-color: #ecd6b4; }
+.simple .s-senales.is-urgente .s-card-head h2 { color: var(--s-bad); }
+.simple .s-senales.is-revisar .s-card-head h2 { color: var(--s-warn); }
+.s-alerta-cuenta { color: var(--s-muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
+
+.simple .s-list > li.s-alerta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 14px 0 6px;
+}
+.simple .s-alerta .s-urgencia { grid-column: 1; }
+.simple .s-alerta .s-senal-value { grid-column: 2; max-width: none; font-size: 1.15rem; font-weight: 700; }
+.simple .s-alerta .s-list-main { grid-column: 1 / -1; gap: 2px; }
+.simple .s-alerta .s-list-main strong { white-space: normal; overflow-wrap: anywhere; }
+.simple .s-alerta .s-list-main small { font-size: .9rem; }
+
+/* Qué vence: nombre a la izquierda, monto y día a la derecha. */
+.simple .s-alerta .s-senal-items { display: grid; gap: 4px; max-width: 520px; margin-top: 6px; font-size: .9rem; }
+.simple .s-alerta .s-senal-items li { display: flex; justify-content: space-between; gap: 2px 16px; }
+.simple .s-alerta .s-senal-items span:first-child { min-width: 0; color: var(--s-ink); }
+.simple .s-alerta .s-senal-items span + span { flex: none; max-width: 65%; font-variant-numeric: tabular-nums; }
+
+.simple .s-alerta-pie { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-width: 0; }
+.simple .s-alerta .pf-notice-controls { margin: 0; color: var(--s-muted); }
+.simple .s-alerta .pf-notice-controls select { margin-left: -4px; }
+/* `.simple select` pide ancho completo y fondo blanco; aquí es una acción
+   secundaria. Conserva 44 px de alto y 16 px de letra (sin zoom en iPhone). */
+.simple .s-alerta .pf-notice-controls :is(select, button) {
+  width: auto;
+  padding: 6px 0 6px 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--s-muted);
+  font-weight: 400;
+}
+.simple .s-alerta .pf-notice-controls button { text-decoration: underline; text-underline-offset: 3px; }
+.simple .s-alerta .pf-notice-controls :is(select, button):hover { color: var(--s-ink); }
+.simple .s-alerta .pf-notice-controls :is(select, button):focus-visible { border-color: var(--s-green-2); }
+
+/* Hoy, arriba: una sola línea y solo si algo es urgente. Baja a la tarjeta. */
+.simple button.s-aviso-urgente {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1px solid #efc6c1;
+  border-radius: var(--s-radius);
+  background: var(--s-card);
+  color: var(--s-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.simple button.s-aviso-urgente:hover { border-color: var(--s-bad); }
+.s-aviso-urgente .s-urgencia { flex: none; }
+.s-aviso-texto { flex: 1; min-width: 0; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.s-aviso-ver { flex: none; color: var(--s-green-2); font-weight: 600; }
+/* Al bajar, el título queda debajo de la barra fija de arriba. */
+.simple #s-atencion-title { scroll-margin-top: max(96px, calc(var(--shell-offset, 72px) + 24px)); }
