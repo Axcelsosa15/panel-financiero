@@ -1,5 +1,5 @@
 import {noticeForUnassigned,useNoticeVisibility} from "../noticeCenter.js";
-import NoticeControls from "../NoticeControls.jsx";
+import NoticeControls,{hasNoticeControl} from "../NoticeControls.jsx";
 import { money, cuenta } from "../format";
 import "./account-widgets.css";
 
@@ -102,7 +102,7 @@ export function ActivityWidget({ activity }) {
 
 function QualityAlert({alert,state}) {
   const notice=alert.id==="unassigned"?noticeForUnassigned(state):null,visibility=useNoticeVisibility(notice,state);
-  return <li className={`is-${alert.level}`}>
+  return <li className={`is-${alert.level}${hasNoticeControl(notice)?" pf-has-notice":""}`}>
     <a className="aw-alert-link" href={alert.href}>
       <span><strong>{alert.label} · {alert.count}</strong><small>{visibility.hidden?"No se incluyen en saldos.":alert.detail}</small></span>
       <span aria-hidden="true">→</span>

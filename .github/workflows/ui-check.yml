@@ -16,7 +16,7 @@ concurrency:
   # cuando llega otro, y Pages quedaba en rojo al unir varios PR seguidos.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  verify:
+  logic:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -30,6 +30,25 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:client
+
+  browser:
+    name: browser (shard ${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    strategy:
+      # Un fallo no cancela los otros shards: conservamos todas las evidencias.
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      BROWSER_SHARD_COUNT: '4'
+      BROWSER_SHARD_INDEX: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
       - run: npm run build:pages
       - name: Install pinned browser test runner
         run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.52.0
@@ -49,19 +68,38 @@ jobs:
             if curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null; then break; fi
             sleep 1
           done
+          curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null
           bash .github/scripts/browser-verify.sh
       - name: Mobile audit (iPhone size)
-        if: always()
+        if: ${{ always() && matrix.shard == 0 }}
         run: |
           if ! curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null; then
             VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173 > /tmp/panel-preview-2.log 2>&1 &
             for i in {1..30}; do curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null && break; sleep 1; done
           fi
+          curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null
           MOBILE_STRICT=1 node server/verify-mobile-audit-browser.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: workspace-screenshots
+          name: workspace-screenshots-shard-${{ matrix.shard }}
           path: qa-screenshots/
           if-no-files-found: warn
           retention-days: 7
+
+  # Conserva el nombre del check que exige el protocolo de merge y Pages.
+  # Ni un fallo, cancelación ni job omitido cuentan como éxito.
+  verify:
+    needs: [logic, browser]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify all quality gates
+        env:
+          LOGIC_RESULT: ${{ needs.logic.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+        run: |
+          set -euo pipefail
+          echo "logic=$LOGIC_RESULT browser=$BROWSER_RESULT"
+          test "$LOGIC_RESULT" = success
+          test "$BROWSER_RESULT" = success

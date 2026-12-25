@@ -18,7 +18,10 @@ Identidad: crema/verde/lima. No rediseñar sin que Axcel lo pida.
 5. Prueba dirigida primero (`node server/verify-<area>.js`); `npm test` completo una sola vez al final, y `npm run build:pages` solo si tocaste build/UI global.
 6. Si un comando falla, lee solo las últimas ~40 líneas de salida.
 7. Respuesta final corta: qué cambió, archivos, pruebas corridas y resultado. Sin pegar código ni diffs largos.
-8. No abras PR en paralelo que toquen el mismo CSS; espera a que el anterior mergee.
+8. Una pantalla, un PR a la vez. No abras PR en paralelo que toquen la misma pantalla o el mismo CSS; espera a que el anterior mergee.
+   - Antes de empezar, mira qué archivos tocan los PR abiertos: `gh api "repos/{owner}/{repo}/pulls?state=open"` y `gh api repos/{owner}/{repo}/pulls/<n>/files`. Si alguno toca los tuyos, díselo a Axcel antes de editar.
+   - Antes de mergear, trae `main` y revisa si cambió lo mismo que tú; si cambió, vuelve a correr la prueba de esa pantalla.
+   - Ejemplo (25 dic 2026): el #293 reescribió parte de «Necesita atención» a la hora de publicarse el #291. Salió bien porque una prueba fijaba el resultado.
 
 ## Linter y tipos (nivel 5)
 - `npm run lint` (ESLint) y `npm run typecheck` (TypeScript sobre el JS) corren en `verify` y fallan solo con problemas **nuevos**.
@@ -47,3 +50,9 @@ Ahorrar tokens nunca justifica bajar el estándar. En conflicto, gana calidad.
 6. Eficiencia con calidad: grep y rangos en vez de archivos enteros, prueba
    dirigida antes que `npm test`, una tanda coherente por PR, reutilizar
    patrones existentes antes de inventar nuevos.
+
+## Listas de mejoras (25 dic 2026)
+- `docs/mejoras-30.md`: 30 mejoras nuevas al flujo, con las bases para escalar y el carril de cada agente.
+- `docs/mejoras-existentes-30.md`: 30 arreglos a lo que ya existe, cada uno con evidencia (archivo:línea), cambio exacto, criterios de aceptación y archivos.
+- Carriles para no chocar: Codex hace reglas y cálculos (`server/`, `src/clientStore.js`, `src/sync/`, los `.js` de lógica) y no toca `.jsx` ni `.css`; Claude hace pantallas. En «Codex → Claude», la parte de Codex entra primero. Codex abre PRs en borrador y nunca une a main; la unión la hace Claude.
+- Un punto por PR, en el orden de la lista de tu carril. Antes de empezar uno, revisa que no haya un PR abierto sobre el mismo archivo.

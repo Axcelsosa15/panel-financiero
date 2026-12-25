@@ -1,5 +1,5 @@
 import {noticeForUpcomingIncomplete,useNoticeVisibility} from "./noticeCenter.js";
-import NoticeControls from "./NoticeControls.jsx";
+import NoticeControls,{hasNoticeControl} from "./NoticeControls.jsx";
 import { obligacionesIncompletas } from "./obligacionesIncompletas.js";
 import "./obligaciones-incompletas.css";
 
@@ -11,8 +11,8 @@ function ownerLink(row, inFrame) {
 export default function ObligacionesIncompletas({ state, inFrame = false, rows = obligacionesIncompletas(state) }) {
   const notice=noticeForUpcomingIncomplete(state,rows),visibility=useNoticeVisibility(notice,state);
   if (!rows.length) return null;
-  return <section className="obligaciones-incompletas" aria-label="Obligaciones por completar">
-    {visibility.hidden?<div><strong>Por completar · {rows.length} {rows.length===1?"obligación necesita datos":"obligaciones necesitan datos"}</strong><p>Los vencimientos pueden estar incompletos.</p></div>:<details open={rows.length <= 3}>
+  return <section className={`obligaciones-incompletas${hasNoticeControl(notice)?" pf-has-notice":""}`} aria-label="Obligaciones por completar">
+    {visibility.hidden?<div className="pf-incomplete-summary"><strong>Por completar · {rows.length} {rows.length===1?"obligación necesita datos":"obligaciones necesitan datos"}</strong><p>Los vencimientos pueden estar incompletos.</p></div>:<details open={rows.length <= 3}>
       <summary>
         <strong>Por completar</strong>
         <span>{rows.length} {rows.length === 1 ? "obligación necesita datos" : "obligaciones necesitan datos"}</span>
