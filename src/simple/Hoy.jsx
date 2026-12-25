@@ -542,6 +542,19 @@ function MiniGrafica({ grafica }) {
       </ul>
     );
   }
+  if (grafica.type === "reparto") {
+    return (
+      <ul className="s-cat-chart s-cat-metas s-cat-reparto" aria-label={grafica.aria}>
+        {grafica.items.map((item, index) => (
+          <li key={`${item.label}-${index}`} className={item.top ? "is-top" : ""}>
+            <span className="s-cat-meta-name">{item.label}</span>
+            <span className="s-cat-meta-pct">{item.detalle}</span>
+            <span className="s-cat-progress is-small" aria-hidden="true"><span style={{ "--llena": `${Math.round(Math.max(0, Math.min(1, item.share)) * 100)}%` }} /></span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return null;
 }
 
