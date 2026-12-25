@@ -82,6 +82,7 @@ suite node server/verify-gasto-rapido-inline-browser.mjs
 suite node server/verify-quick-error-visibility-browser.mjs
 suite node server/verify-transfer-detail-browser.mjs
 suite node server/verify-account-guards-browser.mjs
+suite node server/verify-estructura-cuentas-browser.mjs
 suite node server/verify-detail-rename-guard-browser.mjs
 suite node server/verify-amount-edit-precision-browser.mjs
 suite node server/verify-inline-edit-feedback-browser.mjs

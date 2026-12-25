@@ -1,4 +1,5 @@
 import { normalizeBankDirectory } from "./bankDirectory.js";
+import { cleanDebtAccountLinks } from "./debtAccountLink.js";
 /**
  * Normalize / validate JSON that matches GET /api/export.json (loadModel shape).
  * Shared by Pages clientStore and Express POST /api/import.
@@ -178,6 +179,8 @@ export function normalizeImportModel(raw) {
       decision: item.decision ?? null,
       overdueOverride: money(item.overdueOverride, "Atraso"),
       overdueMonths: optionalMonths(item.overdueMonths, fail),
+      // Liga opcional con su tarjeta en Cuentas; se revisa cuando ya se leyeron las cuentas.
+      ...(item.accountId != null ? { accountId: Number(item.accountId) } : {}),
       sourceRow: Number(item.sourceRow ?? index + 17),
       sortOrder: Number(item.sortOrder ?? index + 1),
     };
@@ -223,6 +226,8 @@ export function normalizeImportModel(raw) {
   });
 
   if (settingsIn.bankDirectory != null) settings.bankDirectory = normalizeBankDirectory(settingsIn.bankDirectory, accounts);
+  // Una liga a una tarjeta que no viene en el respaldo no detiene la restauración: la deuda queda sin tarjeta.
+  cleanDebtAccountLinks(debts, accounts);
 
   if (settings.topes) {
     const topes = pruneTopesAccounts(settings.topes, accounts);

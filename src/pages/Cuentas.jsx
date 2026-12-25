@@ -17,6 +17,9 @@ import { trazaCuenta, trazaLiquido } from "../trazaCuentas.js";
 import { accountNameTaken } from "../../server/fieldParsers.js";
 import { leerTopes, topesLinkedToAccount } from "../../server/topesSettings.js";
 import EmptyState from "../EmptyState";
+import EstructuraCuentas from "./EstructuraCuentas.jsx";
+import { moverCuentaDeBanco, SIN_BANCO } from "./estructuraCuentas.js";
+import { normalizeBankDirectory, bankDirectorySignature } from "../../server/bankDirectory.js";
 import "./patrimonio.css";
 
 const KINDS = [
@@ -37,6 +40,10 @@ export default function Cuentas({ state, save }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState("banco");
   const [opening, setOpening] = useState("");
+  const [bankId, setBankId] = useState(SIN_BANCO);
+  const [bankProblem, setBankProblem] = useState("");
+  const nameInput = useRef(null);
+  const institutions = state.settings?.bankDirectory?.institutions || [];
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
   const [amount, setAmount] = useState("");
@@ -176,6 +183,13 @@ export default function Cuentas({ state, save }) {
         <WorkspacePanel id="account-activity-details" label="Detalle de actividad por cuenta" enabled={widgetPrefs.enabled("account-activity-details")} span={12} minSpan={6}>
           <AccountActivityDetails state={state} accounts={accounts}/>
         </WorkspacePanel>
+        <WorkspacePanel id="estructura" label="Estructura de cuentas" minSpan={6}>
+          <EstructuraCuentas state={state} save={save} onAdd={(nextKind) => {
+            setKind(nextKind);
+            jumpTo("accounts");
+            requestAnimationFrame(() => nameInput.current?.focus({ preventScroll: true }));
+          }} />
+        </WorkspacePanel>
         <WorkspacePanel id="accounts" label="Cuentas" minSpan={6}>
       <h2 id="nueva-cuenta">Cuentas</h2>
       <form
@@ -184,13 +198,33 @@ export default function Cuentas({ state, save }) {
           event.preventDefault();
           const next = name.trim();
           if (!next || nameTaken || openingBad) return;
-          createLock.run(async()=>{try{await save(()=>api.createAccount({name:next,kind,openingBalance:openingValue==null?null:openingValue}));setName("");setOpening("");}catch{/* Keep draft; App displays error. */}});
+          createLock.run(async()=>{
+            let created;
+            try{created=await save(()=>api.createAccount({name:next,kind,openingBalance:openingValue==null?null:openingValue}));setName("");setOpening("");}catch{return;/* Keep draft; App displays error. */}
+            if(bankId===SIN_BANCO)return;
+            // La cuenta ya existe: solo falta ponerla en su banco, por el mismo camino del Mapa bancario.
+            setBankProblem("");
+            try{
+              const rows=created?.accounts?.rows||[];
+              const account=rows.find(row=>row.name===next);
+              if(!account)throw new Error("La cuenta se creó, pero no la encontré para ponerla en su banco. Elige su banco en Estructura de cuentas.");
+              const current=created?.settings?.bankDirectory??state.settings?.bankDirectory??null;
+              const directory=normalizeBankDirectory(moverCuentaDeBanco(current,account.id,bankId),rows);
+              await save(()=>api.saveBankDirectory({expected:bankDirectorySignature(current),directory}));
+            }catch(error){setBankProblem(`${next} se creó sin banco. ${error?.message||""} Elige su banco en Estructura de cuentas.`.trim());}
+          });
         }}
       >
-        <input className="edit grow" disabled={createLock.busy} aria-label="Nombre de la cuenta" aria-invalid={Boolean(nameTaken)||undefined} aria-describedby={nameTaken?nameIssueId:undefined} placeholder="Nueva cuenta" value={name} onChange={(event) => setName(event.target.value)} />
+        <input ref={nameInput} className="edit grow" disabled={createLock.busy} aria-label="Nombre de la cuenta" aria-invalid={Boolean(nameTaken)||undefined} aria-describedby={nameTaken?nameIssueId:undefined} placeholder="Nueva cuenta" value={name} onChange={(event) => setName(event.target.value)} />
         <select className="edit" disabled={createLock.busy} aria-label="Tipo de cuenta" value={kind} onChange={(event) => setKind(event.target.value)}>
           {KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
+        {institutions.length ? (
+          <select className="edit" disabled={createLock.busy} aria-label="Banco de la cuenta nueva" value={bankId} onChange={(event) => setBankId(event.target.value)}>
+            <option value={SIN_BANCO}>Sin banco</option>
+            {institutions.map((inst) => <option key={inst.id} value={inst.id}>{inst.name}</option>)}
+          </select>
+        ) : null}
         <input
           className="edit"
           disabled={createLock.busy} aria-label="Saldo inicial"
@@ -205,6 +239,7 @@ export default function Cuentas({ state, save }) {
       </form>
       {nameTaken ? <p id={nameIssueId} className="hint cta-warn" role="status">Ya tienes una cuenta con ese nombre.</p> : null}
       {openingBad ? <p id={openingIssueId} className="hint cta-warn" role="status">{openingParsed.error}</p> : null}
+      {bankProblem ? <p className="hint cta-warn" role="alert">{bankProblem}</p> : null}
       {kind === "tarjeta" && !nameTaken && !openingBad ? <p className="hint">En una tarjeta, el saldo es lo que debes. No suma a tu dinero disponible.</p> : null}
 
       {accounts.length === 0 ? (
@@ -304,7 +339,9 @@ export default function Cuentas({ state, save }) {
                         const aliases = (state.settings?.bankDirectory?.cards || []).filter(card => card.accountId === account.id).length;
                         const grouped = (state.settings?.bankDirectory?.assignments || []).some(row => row.accountId === account.id);
                         const bankNote = aliases || grouped ? ` También se quitará su vínculo con el mapa bancario${aliases ? ` y ${aliases} ${aliases === 1 ? "alias de tarjeta" : "alias de tarjetas"}` : ""}.` : "";
-                        if (window.confirm(`¿Quitar ${account.name}? No tiene movimientos, planes ni categorías vinculados; su saldo registrado se quitará del patrimonio.${bankNote}`)) save(() => api.deleteAccount(account.id));
+                        const linkedDebt = (state.debts?.rows || []).find(debt => debt.accountId === account.id);
+                        const debtNote = linkedDebt ? ` La deuda ${linkedDebt.name} de Pasivos se conserva, sin tarjeta.` : "";
+                        if (window.confirm(`¿Quitar ${account.name}? No tiene movimientos, planes ni categorías vinculados; su saldo registrado se quitará del patrimonio.${bankNote}${debtNote}`)) save(() => api.deleteAccount(account.id));
                       }}
                     >
                       Quitar

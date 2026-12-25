@@ -1,0 +1,144 @@
+import { balanceHoy } from "../cuentasStats.js";
+
+/**
+ * Árbol de cuentas para Patrimonio > Cuentas: Tipo > Banco > Cuenta > Tarjeta.
+ *
+ * Solo lee lo que ya existe; no guarda nada ni calcula saldos nuevos.
+ * - Tipo: el `kind` de cada cuenta, más deudas, ahorros, inversiones y fondeo.
+ * - Banco: las instituciones del Mapa bancario (`settings.bankDirectory`).
+ * - Tarjeta: los alias del Mapa bancario (solo nombre, nunca números).
+ * - Una deuda de Pasivos ligada a una tarjeta (`debt.accountId`) cuelga de esa
+ *   tarjeta y ya no sale aparte: así cada tarjeta se ve y se suma una sola vez.
+ *
+ * Los saldos salen de las mismas filas que ya pinta la página y se suman en
+ * centavos enteros para no arrastrar decimales.
+ */
+
+export const GRUPOS = [
+  { id: "disponible", label: "Dinero disponible", hint: "Banco, efectivo y otras cuentas: suman a tu dinero de hoy", addKind: "banco" },
+  { id: "tarjetas", label: "Tarjetas", hint: "Lo que debes en cada tarjeta", addKind: "tarjeta" },
+  { id: "deudas", label: "Préstamos y otras deudas", hint: "Se manejan en Pasivos", href: "#/deudas", addLabel: "Agregar en Pasivos" },
+  { id: "ahorro", label: "Ahorro e inversión", hint: "Se manejan en Capital", href: "#/equity", addLabel: "Agregar en Capital" },
+  { id: "fondeo", label: "Fondeo", hint: "Evaluaciones de cuentas de fondeo", href: "#/prop-firms", addLabel: "Agregar en Fondeo" },
+];
+
+export const SIN_BANCO = "__sin-banco";
+
+const cents = value => {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.round(n * 100) : null;
+};
+
+/** Suma en centavos; null si ninguna fila tiene saldo. `partial` si faltó alguna. */
+function total(rows, pick) {
+  let sum = 0, known = 0;
+  for (const row of rows) {
+    const c = cents(pick(row));
+    if (c == null) continue;
+    sum += c; known += 1;
+  }
+  return { cents: known ? sum : null, partial: known > 0 && known < rows.length };
+}
+
+const esTarjetaDeuda = debt => /tarjeta/i.test(String(debt?.debtType || ""));
+
+function directory(state) {
+  const dir = state?.settings?.bankDirectory;
+  return {
+    institutions: Array.isArray(dir?.institutions) ? dir.institutions : [],
+    assignments: Array.isArray(dir?.assignments) ? dir.assignments : [],
+    cards: Array.isArray(dir?.cards) ? dir.cards : [],
+  };
+}
+
+/**
+ * Agrupa las cuentas de un tipo por banco, en orden alfabético; «Sin banco» al final.
+ * @param {any[]} accounts
+ * @param {{institutions:any[],assignments:any[],cards:any[]}} dir
+ * @param {(account: any) => any} [debtOf] deuda de Pasivos ligada a cada cuenta, si hay
+ */
+function porBanco(accounts, dir, debtOf = () => null) {
+  const bankOf = new Map(dir.assignments.map(row => [row.accountId, row.institutionId]));
+  const known = new Set(dir.institutions.map(row => row.id));
+  const banks = [...dir.institutions]
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), "es", { sensitivity: "base" }))
+    .map(inst => ({ id: inst.id, name: inst.name, accounts: [] }));
+  const byId = new Map(banks.map(bank => [bank.id, bank]));
+  const loose = { id: SIN_BANCO, name: "Sin banco", accounts: [] };
+  for (const account of accounts) {
+    const instId = bankOf.get(account.id);
+    const row = { ...account, institutionId: known.has(instId) ? instId : null, cards: dir.cards.filter(card => card.accountId === account.id), debt: debtOf(account) };
+    (known.has(instId) ? byId.get(instId) : loose).accounts.push(row);
+  }
+  return [...banks, loose]
+    .filter(bank => bank.accounts.length)
+    .map(bank => ({ ...bank, total: total(bank.accounts, balanceHoy) }));
+}
+
+/**
+ * @returns {{groups: Array<{id:string,label:string,hint:string,href?:string,addKind?:string,addLabel?:string,
+ *   banks:Array, items:Array, total:{cents:number|null,partial:boolean}, count:number, note?:string}>,
+ *   institutions:Array<{id:string,name:string}>, accountCount:number, freeCards:Array<{id:number,name:string}>}}
+ */
+export function buildAccountTree(state) {
+  const accounts = state?.accounts?.rows || [];
+  const dir = directory(state);
+  const debts = state?.debts?.rows || [];
+  const savings = state?.savings?.rows || [];
+  const invest = state?.investments?.accounts?.rows || [];
+  const props = state?.propFirms?.rows || [];
+
+  const kindOf = account => account.kind || "otro";
+  const disponible = accounts.filter(account => kindOf(account) !== "tarjeta");
+  const tarjetas = accounts.filter(account => kindOf(account) === "tarjeta");
+  const debtItem = debt => ({ id: "debt-" + debt.id, debtId: debt.id, name: debt.name || "Deuda sin nombre", detail: debt.debtType || "Deuda", amount: debt.currentBalance ?? null, minPayment: debt.minPayment ?? null, href: "#/deudas", source: "Pasivos" });
+  // Solo cuenta la liga si apunta a una tarjeta que existe; si no, la deuda sale aparte como antes.
+  const cardIds = new Set(tarjetas.map(account => account.id));
+  const linked = new Map(), loose = [];
+  for (const debt of debts) {
+    if (cardIds.has(debt.accountId) && !linked.has(debt.accountId)) linked.set(debt.accountId, debtItem(debt));
+    else loose.push(debt);
+  }
+  const cardDebts = loose.filter(esTarjetaDeuda).map(debtItem);
+  const otherDebts = loose.filter(debt => !esTarjetaDeuda(debt)).map(debtItem);
+  const freeCards = tarjetas.filter(account => !linked.has(account.id)).map(account => ({ id: account.id, name: account.name }));
+  const ahorro = [
+    ...savings.map(row => ({ id: "saving-" + row.id, name: row.name || "Ahorro sin nombre", detail: "Ahorro", amount: row.balance ?? null, href: "#/equity", source: "Capital" })),
+    ...invest.map(row => ({ id: "invest-" + row.id, name: row.name || "Inversión sin nombre", detail: row.count ? `Inversión · ${row.count} ${row.count === 1 ? "posición" : "posiciones"}` : "Inversión", amount: row.totalValue ?? null, href: "#/equity", source: "Capital" })),
+  ];
+  // El fondeo guarda lo que costó, no dinero que tengas: no se suma.
+  const fondeo = props.map(row => ({ id: "prop-" + row.id, name: [row.firmName, row.label].filter(Boolean).join(" · ") || "Evaluación", detail: row.status || "Fondeo", amount: null, href: "#/prop-firms", source: "Fondeo" }));
+
+  const build = (spec, { banks = [], items = [] }) => {
+    const bankAccounts = banks.flatMap(bank => bank.accounts);
+    const t = total([...bankAccounts.map(a => ({ v: balanceHoy(a) })), ...items.map(i => ({ v: i.amount }))], row => row.v);
+    return { ...spec, banks, items, total: t, count: bankAccounts.length + items.length };
+  };
+
+  const groups = [
+    build(GRUPOS[0], { banks: porBanco(disponible, dir) }),
+    (() => {
+      const group = build(GRUPOS[1], { banks: porBanco(tarjetas, dir, account => linked.get(account.id) || null), items: cardDebts });
+      // Una misma tarjeta puede estar como cuenta y como deuda en Pasivos.
+      // Mientras no estén ligadas, sumar las dos la contaría dos veces.
+      if (tarjetas.length && cardDebts.length) return { ...group, total: { cents: null, partial: false }, note: "Una tarjeta puede salir dos veces: como cuenta y como deuda en Pasivos. Liga cada deuda a su tarjeta para ver el total." };
+      return group;
+    })(),
+    build(GRUPOS[2], { items: otherDebts }),
+    build(GRUPOS[3], { items: ahorro }),
+    { ...build(GRUPOS[4], { items: fondeo }), total: { cents: null, partial: false } },
+  ];
+  const institutions = [...dir.institutions].sort((a, b) => String(a.name).localeCompare(String(b.name), "es", { sensitivity: "base" }));
+  return { groups, institutions, accountCount: accounts.length, freeCards };
+}
+
+/** Nuevo mapa bancario con la cuenta movida a otro banco (o sin banco). No toca nada más. */
+export function moverCuentaDeBanco(bankDirectory, accountId, institutionId) {
+  const dir = bankDirectory && typeof bankDirectory === "object"
+    ? structuredClone(bankDirectory)
+    : { version: 1, institutions: [], assignments: [], cards: [] };
+  dir.assignments = (dir.assignments || []).filter(row => row.accountId !== accountId);
+  if (institutionId && institutionId !== SIN_BANCO) dir.assignments.push({ accountId, institutionId });
+  return dir;
+}
