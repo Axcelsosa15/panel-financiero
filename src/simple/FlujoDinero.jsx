@@ -42,7 +42,7 @@ function Diagrama({ flujo }) {
     ...flujo.entradas.map((e) => `${e.nombre} ${pesos(e.centavos)}`),
     `Salió ${pesos(flujo.salio)}`,
     ...flujo.grupos.map((g) => `${g.label} ${pesos(g.centavos)}`),
-    flujo.queda >= 0 ? `Te quedó ${pesos(flujo.queda)}` : `Faltó ${pesos(-flujo.queda)}`,
+    flujo.queda >= 0 ? `Sobrante ${pesos(flujo.queda)}` : `Faltante ${pesos(-flujo.queda)}`,
   ].join(", ");
   return (
     <svg className="s-flujo-svg" viewBox={`0 -16 360 ${alto}`} role="img" aria-label={resumen}>
@@ -100,7 +100,7 @@ function Historial({ filas }) {
       <div className="s-flujo-tabla-wrap">
         <table className="s-flujo-tabla">
           <thead>
-            <tr><th scope="col">Mes</th><th scope="col">Entró</th><th scope="col">Gastos</th><th scope="col">Ahorro</th><th scope="col">Quedó</th></tr>
+            <tr><th scope="col">Mes</th><th scope="col">Entró</th><th scope="col">Gastos</th><th scope="col">Ahorro</th><th scope="col">Sobrante</th></tr>
           </thead>
           <tbody>
             {filas.map((f) => (
@@ -157,7 +157,7 @@ export default function FlujoDinero({ state }) {
             <dl className="s-flujo-totales">
               <div><dt>Entró</dt><dd>{pesos(flujo.ingreso)}</dd></div>
               <div><dt>Salió</dt><dd>{pesos(flujo.salio)}</dd></div>
-              <div className={flujo.queda < 0 ? "is-neg" : "is-pos"}><dt>{flujo.queda < 0 ? "Faltó" : "Te quedó"}</dt><dd>{pesos(Math.abs(flujo.queda))}</dd></div>
+              <div className={flujo.queda < 0 ? "is-neg" : "is-pos"}><dt>Sobrante</dt><dd>{pesos(flujo.queda)}</dd></div>
             </dl>
             <Diagrama flujo={flujo} />
           </>
