@@ -92,6 +92,53 @@ async function assertCreationWeeks(create, read, reject) {
  await reject({...txn,date:"2027-01-01",week:2},/tiene que ser de/);
  assert.deepEqual(await read(),before,"una fecha o semana inválida no escribe datos");
 }
+// A recorded movement must not silently lose its amount. Mes can still
+// create and complete an unfinished row, including saving other fields first.
+async function assertAmountEdits(create, patch, read, reject) {
+ const name="QA monto protegido";
+ await create({...txn,name});
+ const row=()=>read().then(m=>m.txns.find(t=>t.name===name));
+ const id=(await row()).id;
+ for(const amount of [null,"", "   ",0,"0.00","0,00"]){
+  const before=await read();
+  await reject(id,{amount,notes:"NO guardar",accountId:2},/monto.*mayor que cero/i);
+  assert.deepEqual(await read(),before,"no cambia monto, nota, cuenta ni el resto del modelo");
+ }
+ await patch(id,{amount:"0.01",notes:"Un centavo"});
+ assert.equal((await row()).amount,0.01);
+ await patch(id,{notes:"Solo nota",accountId:2});
+ assert.equal((await row()).amount,0.01);
+ assert.equal((await row()).accountId,2);
+
+ // A blank row is intentionally created without name, date or amount.
+ const before=await read();
+ await create({monthId:1,week:2,section:"variable"});
+ const blank=(await read()).txns.find(t=>!before.txns.some(b=>b.id===t.id));
+ assert.ok(blank);
+ assert.equal(blank.amount,null);
+ await patch(blank.id,{name:"QA fila de Mes"});
+ await patch(blank.id,{amount:null});
+ let saved=(await read()).txns.find(t=>t.id===blank.id);
+ assert.equal(saved.amount,null);assert.equal(saved.name,"QA fila de Mes");
+ const unfinished=await read();
+ await reject(blank.id,{amount:0,notes:"NO guardar"},/monto.*mayor que cero/i);
+ assert.deepEqual(await read(),unfinished,"una fila sin monto no se convierte en un movimiento de cero");
+ await patch(blank.id,{amount:"12.34"});
+ assert.equal((await read()).txns.find(t=>t.id===blank.id).amount,12.34);
+ const completed=await read();
+ await reject(blank.id,{amount:"",notes:"NO guardar"},/monto.*mayor que cero/i);
+ assert.deepEqual(await read(),completed,"la fila completada queda protegida");
+
+ // Transfers retain the existing atomic two-leg rule.
+ const leg=(await read()).txns.find(t=>t.transferLeg==="out");
+ for(const amount of [null,0,"0.00"]){
+  const snapshot=await read();
+  await reject(leg.id,{amount,notes:"NO guardar"},/monto.*mayor que cero/i);
+  assert.deepEqual(await read(),snapshot);
+ }
+ await patch(leg.id,{amount:"0.01"});
+ assert.ok((await read()).txns.filter(t=>t.transferGroupId===leg.transferGroupId).every(t=>t.amount===0.01));
+}
 const badDates=["2026-12-00","2026-12-32","2026-12-24junk","2026-12-24T25:00:00Z",["2026-12-24"]];
 const badMoney=[[],[null],["12.34"],{},true];
 const key="panel-financiero-model-v1",raw=new Map();
@@ -133,6 +180,13 @@ await assertCreationWeeks(
  (body,pattern)=>assert.rejects(async()=>clientApi.createTxn(body),pattern),
 );
 console.log("PASS Pages fecha civil determina semana al crear");
+await assertAmountEdits(
+ body=>clientApi.createTxn(body),
+ (id,body)=>clientApi.patchTxn(id,body),
+ async()=>JSON.parse(raw.get(key)),
+ (id,body,pattern)=>assert.rejects(async()=>clientApi.patchTxn(id,body),pattern),
+);
+console.log("PASS Pages edición protege montos y filas de Mes");
 
 
 const temp=await mkdtemp(join(tmpdir(),"pf-date-amount-stress-")),dbPath=join(temp,"qa.db"),backups=join(temp,"backups");
@@ -178,4 +232,14 @@ try{
   },
  );
  console.log("PASS HTTP/SQLite fecha civil determina semana al crear");
+ await assertAmountEdits(
+  async body=>assert.equal((await call("POST","/api/txns",body)).status,200),
+  async(id,body)=>assert.equal((await call("PATCH","/api/txns/"+id,body)).status,200),
+  async()=> (await call("GET","/api/export.json")).data,
+  async(id,body,pattern)=>{
+   const r=await call("PATCH","/api/txns/"+id,body);
+   assert.equal(r.status,400);assert.match(r.data.error||r.data.message,pattern);
+  },
+ );
+ console.log("PASS HTTP/SQLite edición protege montos y filas de Mes");
 }finally{if(child&&child.exitCode==null){child.kill();await new Promise(r=>child.once("exit",r));}await rm(temp,{recursive:true,force:true});}

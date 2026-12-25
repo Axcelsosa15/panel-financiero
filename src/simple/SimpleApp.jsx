@@ -1,5 +1,5 @@
 import {useMaster,MasterPickers,tabOrder} from "../master/Master.jsx";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import LoadingSkeleton from "../LoadingSkeleton";
 import NavIcon from "../NavIcon";
 import DayClock, { DayNotice } from "../DayClock.jsx";
@@ -29,6 +29,7 @@ import { useArrastreHoja } from "./useArrastreHoja.js";
 import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import Buscador, { useBuscadorAtajo } from "./Buscador.jsx";
 import { longDate } from "./simpleModel.js";
+import { contadoresPestanas } from "./contadores.js";
 import Avisos from "../Avisos.jsx";
 import Gota from "../Gota.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
@@ -161,6 +162,8 @@ export default function SimpleApp({
   }, [route]);
 
   const flow = current?.flow || null;
+  // Cuánto espera en Pendientes y Pagos fijos, a la vista en su pestaña.
+  const contadores = useMemo(() => contadoresPestanas(state), [state]);
   const visibleTabs = !flow ? [] : layoutV3
     ? flow.tabs.slice().sort((a,b)=>(tabOrder[flow.id]?.indexOf(a.id)??0)-(tabOrder[flow.id]?.indexOf(b.id)??0))
     : flow.tabs;
@@ -184,6 +187,8 @@ export default function SimpleApp({
 
   // «← Volver a…»: la pantalla de la que llegaste, si era del diseño nuevo y no
   // está ya a la vista en la barra de pestañas (otro flujo, una semana, un día…).
+  // Cuando se pinta, las vistas completas no ponen su propio «← Volver a {pestaña}»:
+  // eran dos enlaces de volver apilados, y la pestaña ya está marcada en la barra.
   const previous = sessionTrail.previous();
   const previousLabel = previous ? routeLabel(previous) : null;
   const fullBack = current?.full ? current.tab.path : null;
@@ -228,7 +233,7 @@ export default function SimpleApp({
         {state ? <PatrimonioEncabezado state={state} /> : null}
         {state ? <CierresPatrimonio state={state} save={save} /> : null}
         <div className="s-legacy">
-          {current.full ? (
+          {current.full && !showBack ? (
             <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
           ) : null}
           {legacy}
@@ -246,14 +251,14 @@ export default function SimpleApp({
   } else if (current?.tab?.id === "cheque" && current.legacy === "/cheque") {
     body = state ? <Cheque state={state} save={save} /> : null;
   } else if (current?.full?.tab === "presupuesto" && /^\/presupuesto(\/[1-4])?$/.test(current.legacy || "")) {
-    body = state ? <PresupuestoCompleto key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
+    body = state ? <PresupuestoCompleto key={current.legacy} state={state} save={save} route={current.legacy} volver={!showBack} /> : null;
   } else if (current?.tab?.id === "pasivos" && current.legacy === "/deudas") {
     // Pasivos: encabezado nuevo (total, mínimo y fecha libre) y la página completa debajo, sin cambios.
     body = (
       <div className="s-stack s-deudas-page">
         {state ? <DeudasEncabezado state={state} save={save} /> : null}
         <div className="s-legacy">
-          {current.full ? (
+          {current.full && !showBack ? (
             <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
           ) : null}
           {legacy}
@@ -263,7 +268,7 @@ export default function SimpleApp({
   } else if (current?.legacy) {
     body = (
       <div className="s-legacy">
-        {current.full ? (
+        {current.full && !showBack ? (
           <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
         ) : null}
         {legacy}
@@ -323,8 +328,16 @@ export default function SimpleApp({
                   href={hrefOf(tab.path)}
                   className={current.tab?.id === tab.id ? "is-on" : ""}
                   aria-current={current.tab?.id === tab.id ? "page" : undefined}
+                  aria-describedby={contadores[tab.id] ? `s-contador-${tab.id}` : undefined}
                 >
                   {tab.label}
+                  {contadores[tab.id] ? (
+                    <>
+                      {" "}<span className="s-badge" aria-hidden="true">{contadores[tab.id].n}</span>
+                      {/* Oculto: solo lo lee aria-describedby, así el nombre de la pestaña sigue siendo «Pendientes». */}
+                      <span hidden id={`s-contador-${tab.id}`}>{contadores[tab.id].texto}</span>
+                    </>
+                  ) : null}
                 </a>
               ))}
               <Gota activa={current.tab?.id} />

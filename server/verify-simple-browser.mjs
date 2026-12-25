@@ -92,6 +92,53 @@ try {
   await p.goto(`${base}/`);
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   assert.equal(await p.locator(".side-nav").count(), 0, "el modo simple no lleva el menú lateral");
+  // Un solo color de título en el diseño nuevo: la regla global `h2` de styles.css
+  // (azul marino #172436) no se cuela en las tarjetas nativas. Las páginas del panel
+  // completo envueltas (.s-legacy) conservan sus estilos y no se miden.
+  for (const path of ["/hoy", "/plan/cheque", "/metas/resumen", "/herramientas/todas", "/mas"]) {
+    await p.goto(`${base}${path}`);
+    await p.locator(".simple h1").first().waitFor();
+    const azules = await p.evaluate(() => [...document.querySelectorAll(".simple h2, .simple h3")]
+      .filter((h) => !h.closest(".s-legacy") && getComputedStyle(h).color === "rgb(23, 36, 54)")
+      .map((h) => h.textContent.trim().slice(0, 40)));
+    assert.deepEqual(azules, [], `${path}: títulos en el azul del panel completo`);
+  }
+  await p.goto(`${base}/`);
+  await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+  await p.locator(".s-widget-movimientos h2").waitFor();
+  assert.equal(
+    await p.evaluate(() => getComputedStyle(document.querySelector(".s-widget-movimientos h2")).color),
+    "rgb(31, 111, 107)",
+    "Movimientos de hoy conserva su verde azulado",
+  );
+  // Un solo «← Volver»: si arriba ya está el de la pantalla de la que llegaste,
+  // la vista completa no pone el suyo debajo. Y si llegaste desde su pestaña,
+  // queda el de la vista completa.
+  const volveres = () => p.locator(".simple a").filter({ hasText: /^\s*←\s*Volver a/ });
+  await p.goto(`${base}/herramientas/todas`);
+  await p.getByRole("heading", { name: "Herramientas", exact: true, level: 1 }).waitFor();
+  await p.goto(`${base}/plan/presupuesto/completo`);
+  await p.locator(".s-budget-full").waitFor();
+  assert.deepEqual(
+    (await volveres().allTextContents()).map((t) => t.replace(/\s+/g, " ").trim()),
+    ["← Volver a Herramientas · Todas"],
+    "Límites por semana desde otro flujo: un solo Volver",
+  );
+  // Por Hoy primero: volver a una ruta que está dos pasos atrás en el rastro
+  // cuenta como «volver» y no anota un paso nuevo.
+  await p.goto(`${base}/hoy`);
+  await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+  await p.goto(`${base}/plan/presupuesto`);
+  await p.locator(".simple h1").first().waitFor();
+  await p.goto(`${base}/plan/presupuesto/completo`);
+  await p.locator(".s-budget-full").waitFor();
+  assert.deepEqual(
+    (await volveres().allTextContents()).map((t) => t.replace(/\s+/g, " ").trim()),
+    ["← Volver a Presupuesto"],
+    "Límites por semana desde Límites: queda el Volver de la vista completa",
+  );
+  await p.goto(`${base}/`);
+  await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   // El cambio no invade la interfaz de usuarios existentes. Sin preferencia
   // se conserva el marco actual; el selector y recarga nunca alteran el hogar.
   assert.equal(await p.locator(".simple.s-v3-layout").count(), 0, "Actual es el diseño por defecto");

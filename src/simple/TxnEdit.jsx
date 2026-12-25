@@ -10,6 +10,7 @@ import { anchorRecordId } from "../hashRoute.js";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
 import { hora12 } from "../format";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
+import { problemaMonto } from "./montoEdit.js";
 
 const pad = (value) => String(value).padStart(2, "0");
 
@@ -130,7 +131,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                 </label>
                 <label>
                   <span>Monto</span>
-                  <Edit kind="number" label="Monto" placeholder="0.00" value={txn.amount} onSave={(value) => patch({ amount: value })} />
+                  <Edit kind="number" label="Monto" placeholder="0.00" value={txn.amount} validate={(next) => problemaMonto(next, txn.amount)} onSave={(value) => patch({ amount: value })} />
                 </label>
                 <label>
                   <span>Fecha</span>
