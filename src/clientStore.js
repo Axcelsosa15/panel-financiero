@@ -13,7 +13,7 @@ import { applyInstallmentChange } from "../server/installmentChanges.js";
  */
 import { validatePlan } from "../server/installments.js";
 import { initialData } from "../server/initial.js";
-import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
+import { asDate, compute, isoDate, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 import { applyDuplicateReview, bankDistinct, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
@@ -1361,12 +1361,16 @@ export const clientApi = {
       if ("label" in body) row.label = optionalText(body.label);
       if ("cost" in body) row.cost = optionalAmount(body.cost);
       if ("purchaseDate" in body) row.purchaseDate = optionalDate(body.purchaseDate);
+      const markingPaid = row.status !== "pagada" && body.status === "pagada";
       if ("status" in body) {
         if (!PROP_STATUSES.has(body.status)) fail("Estado no válido");
         row.status = body.status;
       }
       if ("payoutAmount" in body) row.payoutAmount = optionalAmount(body.payoutAmount);
-      if ("payoutDate" in body) row.payoutDate = optionalDate(body.payoutDate);
+      if ("payoutDate" in body || markingPaid) {
+        const payoutDate = "payoutDate" in body ? optionalDate(body.payoutDate) : row.payoutDate;
+        row.payoutDate = markingPaid ? payoutDate || row.payoutDate || isoDate(new Date()) : payoutDate;
+      }
       if ("notes" in body) row.notes = optionalText(body.notes);
     }));
   },

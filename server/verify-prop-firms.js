@@ -26,3 +26,101 @@ assert.equal(firms[2].rate, null);
 assert.equal(daysSince("2026-12-01", "2026-12-17"), 16);
 assert.equal(daysSince(null, "2026-12-17"), null);
 console.log("PASS prop-firms");
+
+// Keep the backend rule independent from which UI control changes the status.
+// Both stores are exercised with an empty synthetic household and a civil day
+// in a timezone deliberately different from UTC.
+import {mkdtemp,mkdir,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {fileURLToPath} from "node:url";
+import {spawn} from "node:child_process";
+import {createServer} from "node:net";
+import {initialData} from "./initial.js";
+import {seedToModel,clientApi} from "../src/clientStore.js";
+import {openDb,replaceModel} from "./db.js";
+
+const zone="Pacific/Kiritimati";
+process.env.TZ=zone;
+const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const fixture=()=>seedToModel(initialData(new Date(2026,11,25)));
+const historical="2026-11-30";
+async function assertPaidDates(create,patch,read,reject){
+ async function make(name,fields={}){
+  await create({firmName:name,cost:10.01,status:"activa",...fields});
+  return (await read()).propEvals.find(r=>r.firmName===name).id;
+ }
+ const row=async id=>(await read()).propEvals.find(r=>r.id===id);
+ const empty=await make("QA sin fecha",{payoutAmount:25.01});
+ const beforeDay=today();
+ await patch(empty,{status:"pagada"});
+ const afterDay=today(),paid=await row(empty);
+ assert.equal(paid.status,"pagada");
+ assert.ok([beforeDay,afterDay].includes(paid.payoutDate),"Pagada guarda la fecha civil local");
+ assert.equal(paid.payoutAmount,25.01);
+ await patch(empty,{status:"pagada",notes:"edición posterior"});
+ assert.equal((await row(empty)).payoutDate,paid.payoutDate,"repetir estado no cambia fecha");
+ const existing=await make("QA fecha histórica",{payoutDate:historical});
+ await patch(existing,{status:"pagada"});
+ assert.equal((await row(existing)).payoutDate,historical,"fecha anotada previamente no cambia");
+ const explicit=await make("QA fecha suministrada");
+ await patch(explicit,{status:"pagada",payoutDate:"2026-12-01T23:30:00-05:00"});
+ assert.equal((await row(explicit)).payoutDate,"2026-12-01","conserva la fecha explícita normalizada");
+ const blank=await make("QA fecha vacía");
+ const blankBefore=today();
+ await patch(blank,{status:"pagada",payoutDate:""});
+ assert.ok([blankBefore,today()].includes((await row(blank)).payoutDate),"una fecha vacía se completa en transición");
+ const keep=await make("QA conservar histórica",{payoutDate:historical});
+ await patch(keep,{status:"pagada",payoutDate:null});
+ assert.equal((await row(keep)).payoutDate,historical,"un vacío acompañando el estado no borra una fecha existente");
+ const other=await make("QA aún no pagada");
+ await patch(other,{status:"aprobada",notes:"aprobada"});
+ assert.equal((await row(other)).payoutDate,null);
+ await patch(other,{status:"quemada"});
+ assert.equal((await row(other)).payoutDate,null);
+ const legacy=await make("QA pagada histórica",{status:"pagada"});
+ await patch(legacy,{notes:"no reescribir historia"});
+ assert.equal((await row(legacy)).payoutDate,null,"una edición ajena no atribuye fechas históricas");
+ const snapshot=await read();
+ await reject(other,{status:"pagada",payoutDate:"2026-02-30",notes:"NO guardar"},/Fecha no válida/);
+ assert.deepEqual(await read(),snapshot,"fecha inválida no guarda estado, notas ni otra alteración");
+ await reject(other,{status:"NO",payoutDate:historical},/Estado no válido/);
+ assert.deepEqual(await read(),snapshot);
+}
+const memory=new Map();
+globalThis.localStorage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,String(v)),removeItem:k=>memory.delete(k)};
+await clientApi.importModel(fixture(),{replace:true});
+await assertPaidDates(
+ body=>clientApi.createPropEval(body),
+ (id,body)=>clientApi.patchPropEval(id,body),
+ async()=>clientApi.exportModel(),
+ (id,body,pattern)=>assert.rejects(async()=>clientApi.patchPropEval(id,body),pattern),
+);
+console.log("PASS Pages fecha de pago y transición de Fondeo");
+
+const temp=await mkdtemp(join(tmpdir(),"pf-prop-paid-")),dbPath=join(temp,"qa.db"),backups=join(temp,"backups");
+const listener=createServer();await new Promise(r=>listener.listen(0,"127.0.0.1",r));const port=listener.address().port;await new Promise(r=>listener.close(r));
+let child;
+try{
+ await mkdir(backups);
+ const db=openDb(dbPath);try{replaceModel(db,fixture());}finally{db.close();}
+ child=spawn(process.execPath,[fileURLToPath(new URL("./index.js",import.meta.url))],{env:{...process.env,TZ:zone,DB_PATH:dbPath,PANEL_BACKUPS_DIR:backups,PORT:String(port)},stdio:["ignore","pipe","pipe"]});
+ const call=async(method,route,body)=>{const r=await fetch("http://127.0.0.1:"+port+route,{method,headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json()};};
+ let ready=false;
+ for(let i=0;i<100;i++){
+  try{
+   if((await call("GET","/api/export.json")).status===200){ready=true;break;}
+  }catch{
+   // The isolated server can still be starting.
+  }
+  await new Promise(r=>setTimeout(r,50));
+ }
+ assert.ok(ready,"servidor SQLite temporal disponible");
+ await assertPaidDates(
+  async body=>assert.equal((await call("POST","/api/prop-evals",body)).status,200),
+  async(id,body)=>assert.equal((await call("PATCH","/api/prop-evals/"+id,body)).status,200),
+  async()=> (await call("GET","/api/export.json")).data,
+  async(id,body,pattern)=>{const r=await call("PATCH","/api/prop-evals/"+id,body);assert.equal(r.status,400);assert.match(r.data.error||r.data.message,pattern);},
+ );
+ console.log("PASS HTTP/SQLite fecha de pago y transición de Fondeo");
+}finally{if(child&&child.exitCode==null){child.kill();await new Promise(r=>child.once("exit",r));}await rm(temp,{recursive:true,force:true});}
