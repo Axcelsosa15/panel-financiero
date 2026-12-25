@@ -6,6 +6,8 @@
  *  Ronda 2: lo atrasado va primero. «Qué pagar primero» pide ponerse al día
  *  antes de la estrategia y lleva a las atrasadas; la fila dice cuánto debe y
  *  su fecha va en rojo.
+ *  Ronda 3: la lista abre con lo más urgente arriba (atrasadas, luego por
+ *  fecha, saldadas y sin saldo al final) y una fila incompleta dice qué le falta.
  */
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -24,6 +26,8 @@ model.debts = [
   { id: 2, name: "Préstamo estudiantil", currentBalance: 3000, minPayment: 120, apr: 0.08, dueDay: 25, sortOrder: 2 },
   { id: 3, name: "Crédito tienda", currentBalance: 250, minPayment: 25, apr: 0.3, dueDay: 28, sortOrder: 3 },
   { id: 4, name: "Multa", currentBalance: null, minPayment: null, apr: null, dueDay: null, sortOrder: 4 },
+  { id: 5, name: "Saldada", currentBalance: 0, minPayment: 30, apr: 0.2, dueDay: 21, sortOrder: 5 },
+  { id: 6, name: "Seguro", currentBalance: 520, minPayment: null, apr: 0, dueDay: null, sortOrder: 6 },
 ];
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
@@ -103,12 +107,25 @@ try {
     assert.deepEqual(await lista.locator(".s-list-main strong").allInnerTexts(), ["Tarjeta cara"]);
     await page.getByLabel("Filtrar acreedores").selectOption("all");
 
+    // Ronda 3 · más urgente primero, y qué le falta a cada incompleta.
+    assert.equal(await page.getByLabel("Orden de acreedores").inputValue(), "urgencia");
+    assert.deepEqual(await lista.locator(".s-list-main strong").allInnerTexts(),
+      ["Tarjeta cara", "Préstamo estudiantil", "Crédito tienda", "Seguro", "Multa", "Saldada"],
+      `${tag}: atrasada, luego por fecha, sin día, sin saldo y saldada al final`);
+    const fila = (name) => page.getByRole("button", { name: `Detalle de ${name}` }).locator(".s-list-main small");
+    assert.equal(await fila("Multa").innerText(), "Falta saldo, APR, mínimo y día de pago");
+    assert.equal(await fila("Seguro").innerText(), "Falta mínimo y día de pago");
+    assert.match(await fila("Préstamo estudiantil").innerText(), /^APR 8\.0% · mín\. \$120$/);
+    await page.getByLabel("Orden de acreedores").selectOption("original");
+    assert.deepEqual((await lista.locator(".s-list-main strong").allInnerTexts()).slice(0, 2), ["Tarjeta cara", "Préstamo estudiantil"]);
+    await page.getByLabel("Orden de acreedores").selectOption("urgencia");
+
     await noOverflow(page, tag);
     await page.screenshot({ path: `qa-screenshots/60-pasivos-${tag}.png`, fullPage: true });
     assert.deepEqual(errors, [], `${tag}: sin errores de página`);
     await context.close();
   }
-  console.log("PASS Pasivos en el navegador: detalle a lo ancho, filtro legible, búsqueda sin tildes; lo atrasado primero");
+  console.log("PASS Pasivos en el navegador: detalle a lo ancho, filtro legible, búsqueda sin tildes; lo atrasado primero; más urgente arriba y qué falta");
 } finally {
   await browser.close();
 }
