@@ -8,6 +8,8 @@
  * o cambian cada cobro, y se quedan en la pantalla.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { money } from "./format";
+import { paycheckDefaults } from "./paycheck";
 import { api } from "./api";
 import { useDraftGuard } from "./draftGuard.js";
 import { getStatus } from "./sync/cloud.js";
@@ -74,6 +76,42 @@ const same = (a, b) => PAYCHECK_KEYS.every(key => {
 });
 /** Lo que muestra un campo sin valor guardado (igual que paycheckDefaults). */
 const EMPTY = { net: "", hourlyNet: "0", essentials: "", weekly: "", floor: "0" };
+const NOMBRES = {
+  net: "Cheque neto habitual",
+  hourlyNet: "Neto por hora extra",
+  essentials: "Gastos hasta cobrar",
+  weekly: "Gastos por semana después",
+  floor: "Saldo mínimo protegido",
+};
+
+/** Los montos que se perderían al borrar, listos para leer. Un cero que ya sale solo no cuenta. */
+function montosGuardados(input) {
+  return PAYCHECK_KEYS.filter((key) => {
+    const text = String(input?.[key] ?? "").trim();
+    return text !== "" && !(EMPTY[key] === "0" && Number(text) === 0);
+  }).map((key) => `${NOMBRES[key]}: ${money(input[key], { digits: 2 })}`);
+}
+
+/**
+ * Las dos acciones de Cheque, iguales en las dos vistas. Van separadas porque
+ * lo guardado viaja a los otros aparatos: ponerse al día no lo toca, y
+ * borrarlo pregunta antes. «Deshacer» no cubre los ajustes.
+ */
+export function useAccionesEscenario(state, input, setInput, suggestedPayday) {
+  const montos = montosGuardados(input);
+  return {
+    hayGuardado: montos.length > 0,
+    actualizar() {
+      const { cash, payday } = paycheckDefaults(state);
+      suggestedPayday.current = payday;
+      setInput((prev) => ({ ...prev, cash, payday }));
+    },
+    borrar() {
+      if (!window.confirm(`¿Borrar estos montos de Cheque? También se borran en tus otros aparatos.\n\n${montos.join("\n")}\n\nNo se puede deshacer.`)) return;
+      setInput((prev) => ({ ...prev, ...EMPTY }));
+    },
+  };
+}
 
 /**
  * Guarda el escenario poco después de cada cambio y trae los cambios que
