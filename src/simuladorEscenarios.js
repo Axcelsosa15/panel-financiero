@@ -93,7 +93,7 @@ export function salidasDelExtra(state, extra, meses) {
 
 /**
  * Lo que el efectivo dice de un escenario, con la proyección de Cheque.
- * @param chequeInput  { ...paycheckDefaults(state), ...savedScenario(state) }
+ * `chequeInput` es lo de Cheque: paycheckDefaults(state) con savedScenario(state) encima.
  */
 function efectivo(state, chequeInput, salidas) {
   const faltan = [];
