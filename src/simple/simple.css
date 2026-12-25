@@ -2608,6 +2608,8 @@
 .s-cat-meta-pct { color: var(--s-muted); font-variant-numeric: tabular-nums; }
 .s-cat-metas li.is-done .s-cat-meta-pct { color: var(--s-good); font-weight: 700; }
 .s-cat-metas li.is-late .s-cat-meta-pct { color: var(--s-warn); font-weight: 700; }
+.s-cat-reparto li.is-top .s-cat-meta-name, .s-cat-reparto li.is-top .s-cat-meta-pct { font-weight: 700; color: var(--s-ink, inherit); }
+.s-cat-reparto li:not(.is-top) .s-cat-progress > span { opacity: 0.55; }
 
 /* El aviso de edición de Hoy queda sobre el dock de dos filas al ampliar texto. */
 @container simple-shell (max-width:15rem) {

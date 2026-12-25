@@ -128,6 +128,7 @@ const SUITES = [
   "server/verify-hoy-widgets.js",
   "server/verify-disponibilidad.js",
   "server/verify-hoy-catalogo.js",
+  "server/verify-hoy-habitos.js",
   "server/verify-hoy-resumen.js",
   "server/verify-simple-iphone.js",
   "server/verify-ritmo-snapshot.js",
