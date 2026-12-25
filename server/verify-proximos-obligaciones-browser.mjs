@@ -8,6 +8,7 @@ import { initialData } from "./initial.js";
 import { compute } from "./finance.js";
 import { seedToModel } from "../src/clientStore.js";
 import { upcomingBills } from "../src/simple/simpleModel.js";
+import { buildLiquidityTimeline } from "../src/liquidityTimeline.js";
 const root = process.env.BASE_URL || "http://127.0.0.1:4173/panel-financiero/";
 const today = new Date(2026, 11, 24, 12);
 const key = "panel-financiero-model-v1";
@@ -39,6 +40,7 @@ assert.deepEqual(upcomingBills(fixture,45).map(b=>[b.key,b.overdue,b.amount,b.ty
 const browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN});
 const results = [];
 await mkdir("evidence",{recursive:true});
+await mkdir("qa-screenshots",{recursive:true});
 try {for (const width of [320,390,430,1280]) {
   const cx = await browser.newContext({viewport:{width,height:width===320?568:width===390?844:width===430?932:900},isMobile:width<600,hasTouch:width<600,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
@@ -90,5 +92,83 @@ try {for (const width of [320,390,430,1280]) {
   assert.deepEqual(errors,[]);
   results.push({width,...info,errors});
   await cx.close();
+}
+// L2-7 y L2-13: planear con fecha pide la cuenta (y así baja Liquidez diaria);
+// Apartar deja de ofrecer botones cuando ya no falta nada.
+for (const daily of ["actual","v3"]) for (const width of [320,390]) {
+  const label=`${daily} ${width}`;
+  const conCuentas=structuredClone(model);
+  conCuentas.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:500,sortOrder:1},{id:2,name:"Ahorro QA",kind:"banco",openingBalance:50,sortOrder:2}];
+  conCuentas.plans=[
+    {id:1,name:"Plan viejo",amount:40,dueDate:"2026-12-30",dueTime:null,saved:0,section:"variable",category:null,notes:null,accountId:1,paidTxnId:null,paidDate:null,sortOrder:1},
+    {id:2,name:"Regalo QA",amount:60,dueDate:"2026-12-31",dueTime:null,saved:0,section:"variable",category:null,notes:null,accountId:2,paidTxnId:null,paidDate:null,sortOrder:2},
+  ];
+  const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  const p=await cx.newPage();
+  const errors=[];p.on("pageerror",error=>errors.push(error.message));
+  await p.clock.setFixedTime(today);
+  await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{model:conCuentas,key,daily});
+  const planes=()=>p.evaluate(key=>JSON.parse(localStorage.getItem(key)).plans,key);
+  const cabe=async()=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${label}: no se sale`);
+
+  await p.goto(root+"#/metas");
+  await p.getByRole("button",{name:"+ Planear gasto para apartar",exact:true}).click();
+  const nuevo=p.getByRole("region",{name:"Nuevo gasto planeado",exact:true});
+  const cuenta=nuevo.getByRole("combobox",{name:"Cuenta",exact:true});
+  await nuevo.getByLabel("¿Qué vas a pagar?").fill("Llantas QA");
+  await nuevo.getByLabel("Monto").fill("120");
+  assert.equal(await cuenta.count(),0,`${label}: sin fecha no pide cuenta`);
+  await nuevo.getByLabel("Fecha (opcional)").fill("2026-12-29");
+  assert.equal(await cuenta.inputValue(),"2",`${label}: propone la cuenta del último plan`);
+  assert.ok((await cuenta.boundingBox()).height>=44,`${label}: cuenta táctil`);
+  await cabe();
+  await cuenta.selectOption("1");
+  await nuevo.getByRole("button",{name:"Guardar plan",exact:true}).click();
+  await nuevo.waitFor({state:"detached"});
+  const fila=p.getByRole("listitem").filter({hasText:"Llantas QA"});
+  await fila.getByText(/Banco QA/).waitFor();
+  const creado=(await planes()).find(plan=>plan.name==="Llantas QA");
+  assert.equal(creado.accountId,1,`${label}: guarda la cuenta`);
+  const conPlan=compute(await p.evaluate(key=>JSON.parse(localStorage.getItem(key)),key),today);
+  const linea=buildLiquidityTimeline(conPlan);
+  assert.ok(linea.rows.some(row=>row.date==="2026-12-29"&&row.events===1&&row.outgoing===120),`${label}: sale en Liquidez diaria ese día`);
+  assert.equal(linea.excluded.unassignedOut,0,`${label}: ningún plan queda fuera por no tener cuenta`);
+
+  await p.goto(root+"#/metas/ideas");
+  const idea=p.getByRole("region",{name:"Ideas sin fecha",exact:true});
+  assert.equal(await idea.getByRole("combobox",{name:"Cuenta",exact:true}).count(),0,`${label}: una idea no pide cuenta`);
+  await idea.getByLabel("¿Qué vas a pagar?").fill("Idea QA");
+  await idea.getByRole("button",{name:"Guardar idea",exact:true}).click();
+  await p.getByText("Idea QA",{exact:true}).waitFor();
+  assert.equal((await planes()).find(plan=>plan.name==="Idea QA").accountId,null,`${label}: la idea queda sin cuenta`);
+
+  await p.goto(root+"#/metas/apartar");
+  const regalo=p.getByRole("region",{name:"Regalo QA",exact:true});
+  const otra=regalo.getByLabel("Otra cantidad para Regalo QA");
+  await regalo.getByRole("button",{name:"+$25",exact:true}).click();
+  await regalo.getByText("+$25 apartado para Regalo QA · faltan $35",{exact:true}).waitFor();
+  await regalo.getByRole("button",{name:"Todo lo que falta",exact:true}).click();
+  await regalo.getByText("+$35 apartado para Regalo QA · ya no falta nada",{exact:true}).waitFor();
+  assert.equal(await regalo.getByRole("button",{name:/^\+\$|Todo lo que falta|^Apartar$/}).count(),0,`${label}: ya sin botones para sumar`);
+  assert.equal(await otra.count(),0,`${label}: ya sin campo para sumar`);
+  for(const name of ["Listo · confirmar pago","Corregir lo apartado"])assert.ok((await regalo.getByRole("button",{name,exact:true}).boundingBox()).height>=44,`${label}: ${name} táctil`);
+  await cabe();
+  await p.screenshot({path:`qa-screenshots/69-apartar-${daily}-${width}.png`});
+  await regalo.getByRole("button",{name:"Corregir lo apartado",exact:true}).click();
+  await otra.fill("-10");
+  await regalo.getByRole("button",{name:"Apartar",exact:true}).click();
+  await regalo.getByText("$10 quitado de Regalo QA · faltan $10",{exact:true}).waitFor();
+  assert.equal((await planes()).find(plan=>plan.id===2).saved,50,`${label}: quitar con negativo sigue funcionando`);
+  await regalo.getByRole("button",{name:"Todo lo que falta",exact:true}).click();
+  await regalo.getByRole("button",{name:"Listo · confirmar pago",exact:true}).click();
+  await regalo.getByRole("button",{name:"Cancelar",exact:true}).click();
+  await regalo.getByRole("button",{name:"Listo · confirmar pago",exact:true}).click();
+  await regalo.getByRole("button",{name:"Confirmar movimiento",exact:true}).click();
+  await regalo.waitFor({state:"detached"});
+  const pagado=await p.evaluate(key=>{const m=JSON.parse(localStorage.getItem(key));return{plan:m.plans.find(plan=>plan.id===2),txns:m.txns};},key);
+  assert.equal(pagado.txns.length,1,`${label}: confirmar crea un solo movimiento`);
+  assert.equal(pagado.txns[0].accountId,2);assert.equal(pagado.plan.paidTxnId,pagado.txns[0].id);
+  assert.deepEqual(errors,[]);
+  await cx.close();console.log("ok  planear y apartar "+label);
 }} finally {await browser.close();await writeFile("evidence/proximos-obligaciones.json",JSON.stringify(results,null,2));}
 console.log("PASS Próximos: filtros, obligaciones y CTA, 4 anchos.");

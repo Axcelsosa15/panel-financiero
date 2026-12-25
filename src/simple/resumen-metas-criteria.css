@@ -1,4 +1,4 @@
-/* Criterios informativos; no son controles ni cambian los datos. */
+/* Cada criterio lleva a la página donde se arregla; aquí no se cambia nada. */
 .s-rm-criteria .s-rm-missing {
   list-style: none;
   padding: 0;
@@ -31,3 +31,14 @@
   line-height: 1.3;
 }
 .s-rm-criterion-status.is-pending { background: var(--s-warn-bg); color: var(--s-warn); }
+
+/* Una meta o un criterio enteros son el enlace: 44 px de alto o más. */
+.s-resumen-metas .s-rm-ir {
+  display: grid;
+  align-content: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+.s-resumen-metas .s-rm-ir strong { white-space: normal; overflow-wrap: anywhere; }
+.s-resumen-metas .s-rm-ir:hover strong { text-decoration: underline; }

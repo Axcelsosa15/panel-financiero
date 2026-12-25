@@ -82,19 +82,24 @@ const order = [
   'className="s-amount"',
   'className="s-keypad"',
   'className="s-field s-quick-cats"',
+  "{askMood ? (",
   'aria-label="Estado del movimiento"',
   "<TxnAccountField",
   'className="s-details-toggle"',
   'className="s-primary s-wide"',
 ].map((marker) => gastoRapido.indexOf(marker));
 assert.ok(order.every((pos) => pos >= 0), "falta una pieza de la hoja de Gasto rápido");
-assert.deepEqual([...order].sort((a, b) => a - b), order, "el orden debe ser monto, teclado, categoría, estado, cuenta, detalles y guardar");
+assert.deepEqual([...order].sort((a, b) => a - b), order, "el orden debe ser monto, teclado, categoría, emoción, estado, cuenta, detalles y guardar");
+// L2-3 (25 dic 2026): Patrones y Retos viven de la emoción, así que va a la
+// vista debajo de Categoría y fuera de «Añadir detalles». Sale una sola vez.
+assert.equal(gastoRapido.split("¿Cómo te sentías?").length - 1, 1, "la emoción se pregunta una sola vez");
 assert.ok(
-  gastoRapido.indexOf("¿Cómo te sentías?") > gastoRapido.indexOf("{showDetails ? ("),
-  "la emoción opcional vive dentro de «Añadir detalles», no entre el monto y la cuenta",
+  gastoRapido.indexOf("¿Cómo te sentías?") > gastoRapido.indexOf("{askMood ? (") &&
+    gastoRapido.indexOf("¿Cómo te sentías?") < gastoRapido.indexOf('aria-label="Estado del movimiento"'),
+  "la emoción va a la vista, debajo de Categoría y solo cuando askMood",
 );
 assert.match(rule(".s-quick > .s-primary"), /position:\s*sticky/, "guardar debe quedar pegado abajo de la hoja");
-ok("la hoja va monto → teclado → categoría → estado → cuenta → detalles → guardar pegado");
+ok("la hoja va monto → teclado → categoría → emoción → estado → cuenta → detalles → guardar pegado");
 
 // --- Inicio («Abriendo tu panel…») con marca y espera visible --------------
 const login = readFileSync(new URL("../src/sync/LoginPage.jsx", import.meta.url), "utf8");
