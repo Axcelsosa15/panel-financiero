@@ -59,7 +59,7 @@ assert.match(detalle, /Todavía no hay movimientos/, "Movimientos vacío se expl
 assert.match(detalle, /Anotar el primer movimiento/, "Movimientos vacío ofrece anotar");
 const pagosFijos = readFileSync(new URL("../src/simple/PagosFijos.jsx", import.meta.url), "utf8");
 assert.match(pagosFijos, /Poner día en Pasivos/, "Pagos fijos vacío enlaza a Pasivos");
-assert.match(pagosFijos, /Poner día en Presupuesto/, "Pagos fijos vacío enlaza a Presupuesto");
+assert.match(pagosFijos, /hrefOf\("\/plan\/presupuesto\/completo"\)\}>Poner día en Límites por semana/, "Pagos fijos vacío enlaza a la pantalla que sí tiene el día de pago (L2-19)");
 const futuro = readFileSync(new URL("../src/simple/Futuro.jsx", import.meta.url), "utf8");
 assert.match(futuro, /Planear el primer gasto/, "Próximos vacío ofrece planear");
 assert.match(futuro, /Registrar entrada prevista/, "Entradas vacío ofrece registrar");

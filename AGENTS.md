@@ -9,6 +9,7 @@ Identidad: crema/verde/lima. No rediseñar sin que Axcel lo pida.
 - `src/styles.css` CSS legacy (3.903 líneas: nunca lo leas entero, busca con grep y lee rangos)
 - `server/verify-*.js` pruebas por área · `server/run-verify.js` corre las 80 suites
 - `CLAUDE.md` regla de merge (abajo resumida) · `docs/` guías puntuales
+- Antes de cambiar algo grande lee el documento de su tema: `ARCHITECTURE.md`, `DATABASE.md`, `TESTING.md`, `SECURITY.md`
 
 ## Cómo trabajar gastando poco
 1. Busca primero (`grep -rn`), lee solo los rangos necesarios. Archivo de >300 líneas: nunca entero.
@@ -22,6 +23,10 @@ Identidad: crema/verde/lima. No rediseñar sin que Axcel lo pida.
    - Antes de empezar, mira qué archivos tocan los PR abiertos: `gh api "repos/{owner}/{repo}/pulls?state=open"` y `gh api repos/{owner}/{repo}/pulls/<n>/files`. Si alguno toca los tuyos, díselo a Axcel antes de editar.
    - Antes de mergear, trae `main` y revisa si cambió lo mismo que tú; si cambió, vuelve a correr la prueba de esa pantalla.
    - Ejemplo (25 dic 2026): el #293 reescribió parte de «Necesita atención» a la hora de publicarse el #291. Salió bien porque una prueba fijaba el resultado.
+
+## Linter y tipos (nivel 5)
+- `npm run lint` (ESLint) y `npm run typecheck` (TypeScript sobre el JS) corren en los PR y comparan con main: fallan solo si un archivo tiene **más** problemas de una regla que en main.
+- Lo que ya había en main no frena. Si el check marca algo, es tuyo: arréglalo, no lo tapes con un `eslint-disable` ni con `@ts-ignore`.
 
 ## Merge
 No mergees hasta que `verify` esté en `success` sobre la cabeza actual del PR
@@ -45,3 +50,9 @@ Ahorrar tokens nunca justifica bajar el estándar. En conflicto, gana calidad.
 6. Eficiencia con calidad: grep y rangos en vez de archivos enteros, prueba
    dirigida antes que `npm test`, una tanda coherente por PR, reutilizar
    patrones existentes antes de inventar nuevos.
+
+## Listas de mejoras (25 dic 2026)
+- `docs/mejoras-30.md`: 30 mejoras nuevas al flujo, con las bases para escalar y el carril de cada agente.
+- `docs/mejoras-existentes-30.md`: 30 arreglos a lo que ya existe, cada uno con evidencia (archivo:línea), cambio exacto, criterios de aceptación y archivos.
+- Carriles para no chocar: Codex hace reglas y cálculos (`server/`, `src/clientStore.js`, `src/sync/`, los `.js` de lógica) y no toca `.jsx` ni `.css`; Claude hace pantallas. En «Codex → Claude», la parte de Codex entra primero. Codex abre PRs en borrador y nunca une a main; la unión la hace Claude.
+- Un punto por PR, en el orden de la lista de tu carril. Antes de empezar uno, revisa que no haya un PR abierto sobre el mismo archivo.

@@ -9,6 +9,7 @@
 import { Component, useEffect, useRef } from "react";
 import { fechaCorta } from "./format.js";
 import { anotarError } from "./registroErrores.js";
+import { useArrastreHoja } from "./simple/useArrastreHoja.js";
 
 /** Un importe, o lo que pasa con él si no se puede leer. */
 const importe = (conSigno, value) => (value == null || !Number.isFinite(value) ? "Dato ilegible" : conSigno(value));
@@ -46,6 +47,8 @@ export default function TrazaHoja(props) {
 
 function Hoja({ traza, val, conSigno, onClose }) {
   const ref = useRef(null);
+  // En el teléfono, la hoja se baja con el dedo desde su cabecera, como Gasto rápido.
+  useArrastreHoja(ref, onClose);
   useEffect(() => {
     const node = ref.current;
     const volver = document.activeElement;
@@ -72,7 +75,7 @@ function Hoja({ traza, val, conSigno, onClose }) {
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
       <div className="disp-traza-cuerpo">
-        <header className="disp-traza-head">
+        <header className="disp-traza-head s-card-head">
           <div>
             <h2 id="disp-traza-title">{titulo}</h2>
             <p className="disp-traza-total" data-traza-total="" style={{ "--n": importe(conSigno, traza.total).length }}>{importe(conSigno, traza.total)}</p>

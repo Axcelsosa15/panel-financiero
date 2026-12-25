@@ -5,6 +5,8 @@ import { api } from "../api";
 import { aprInput, money, pct, cuenta } from "../format";
 import { Edit } from "../ui";
 import { anchorRecordId } from "../hashRoute.js";
+import BotonAccion from "../BotonAccion.jsx";
+import { useSubmitLock } from "../useSubmitLock.js";
 import "./patrimonio.css";
 
 const CLASSES = [
@@ -78,6 +80,8 @@ export default function Equity({ state, save }) {
   const [goalTarget, setGoalTarget] = useState("");
   const [goalDate, setGoalDate] = useState("");
   const [goalAccountId, setGoalAccountId] = useState("");
+  const goalLock = useSubmitLock();
+  const [goalCreada, setGoalCreada] = useState("");
   const [savingName, setSavingName] = useState("");
   const [savingBalance, setSavingBalance] = useState("");
   const [savingApr, setSavingApr] = useState("");
@@ -490,21 +494,24 @@ export default function Equity({ state, save }) {
           event.preventDefault();
           const next = goalName.trim();
           if (!next || goalTarget === "") return;
-          save(() => api.createInvestmentGoal({
+          setGoalCreada("");
+          goalLock.run(() => save(() => api.createInvestmentGoal({
             name: next,
             targetAmount: goalTarget,
             targetDate: goalDate || null,
             investmentAccountId: goalAccountId === "" ? null : goalAccountId,
           })).then(() => {
+            setGoalCreada(`Meta agregada: ${next}`);
             setGoalName("");
             setGoalTarget("");
             setGoalDate("");
             setGoalAccountId("");
-          }).catch(() => {});
+          }).catch(() => { /* save() enseña el error; se queda lo escrito. */ }));
         }}
       >
         <input
           className="edit grow"
+          disabled={goalLock.busy}
           aria-label="Nombre de la meta"
           placeholder="Meta (ej. Emergency ETF)"
           value={goalName}
@@ -512,6 +519,7 @@ export default function Equity({ state, save }) {
         />
         <input
           className="edit"
+          disabled={goalLock.busy}
           aria-label="Monto meta"
           placeholder="Monto meta"
           inputMode="decimal"
@@ -522,12 +530,14 @@ export default function Equity({ state, save }) {
         <input
           className="edit"
           type="date"
+          disabled={goalLock.busy}
           aria-label="Fecha meta (opcional)"
           value={goalDate}
           onChange={(event) => setGoalDate(event.target.value)}
         />
         <select
           className="edit"
+          disabled={goalLock.busy}
           aria-label="Cuenta de la meta"
           value={goalAccountId}
           onChange={(event) => setGoalAccountId(event.target.value)}
@@ -535,8 +545,9 @@ export default function Equity({ state, save }) {
           <option value="">Todo el portafolio</option>
           {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
         </select>
-        <button type="submit">Agregar meta</button>
+        <BotonAccion type="submit" ocupado={goalLock.busy}>Agregar meta</BotonAccion>
       </form>
+      {goalCreada ? <p className="hint ok-text" role="status">{goalCreada}</p> : null}
 
       {goals.length === 0 ? (
         <p className="hint">Sin metas todavía. Crea la primera con el formulario de arriba: nombre, objetivo y fecha.</p>

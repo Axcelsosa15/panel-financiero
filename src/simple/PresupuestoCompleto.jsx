@@ -3,10 +3,16 @@ import { PlanButton } from "../PaymentPlan";
 import { api } from "../api";
 import { money, pct, fechaCorta, statusIsOk, statusIsWarn, statusText } from "../format";
 import { Edit } from "../ui";
+import CifraTraza from "../CifraTraza.jsx";
+import { trazaPresupuesto } from "../trazaCuentas.js";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
 import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
-import { unplannedNote } from "../presupuestoStats";
+import { planShortNote, unplannedNote, weekStatus } from "../presupuestoStats";
+import PresupuestoAvisos from "../PresupuestoAvisos";
+import BotonAccion from "../BotonAccion.jsx";
+import { useSubmitLock } from "../useSubmitLock.js";
+import { useDraftGuard } from "../draftGuard.js";
 import { hrefOf } from "./routes.js";
 import { toSimpleHref } from "./links.js";
 import "./presupuesto.css";
@@ -14,7 +20,7 @@ import "./presupuesto.css";
 /**
  * Presupuesto completo con el diseño nuevo. Tiene todo lo de la página vieja:
  * filtro Mes / Semana 1-4, indicadores, los cinco grupos con sus líneas
- * editables, día de pago y cuotas de los fijos, y el aviso de duplicados.
+ * editables, día de pago y cuotas de los fijos, y los mismos avisos.
  */
 
 const BASE = "/plan/presupuesto/completo";
@@ -40,6 +46,7 @@ export default function PresupuestoCompleto({ state, save, route }) {
   const remaining = plannedSpend - actualSpend;
   const over = remaining < 0;
   const unplanned = selectedWeek == null ? unplannedNote(state.budgetUnplanned) : null;
+  const planShort = planShortNote(plannedIncome, plannedSpend);
   const vista = selectedWeek == null ? "Mes" : `Semana ${selectedWeek}`;
 
   const realHref = active
@@ -52,7 +59,7 @@ export default function PresupuestoCompleto({ state, save, route }) {
 
       <section className={`s-hero${over ? " is-over" : ""}`} aria-label="Indicadores de presupuesto">
         <p className="s-eyebrow">Queda · {vista} · {active?.label || "Sin mes"}</p>
-        <p className="s-hero-number">{money(remaining)}</p>
+        <p className="s-hero-number">{selectedWeek == null && active ? <CifraTraza traza={() => trazaPresupuesto(state)} nombre="tu presupuesto del mes">{money(remaining)}</CifraTraza> : money(remaining)}</p>
         <p className="s-hero-foot">{over ? "Sobre presupuesto" : "Dentro del plan"}</p>
         <dl className="s-cheque-lines">
           <div><dt>Ingreso plan</dt><dd>{money(plannedIncome)}</dd></div>
@@ -65,6 +72,7 @@ export default function PresupuestoCompleto({ state, save, route }) {
           <li>{selectedWeek == null ? "Mes completo" : `Semana ${selectedWeek}`}</li>
           <li>Ingreso real {money(actualIncome)}</li>
         </ul>
+        {planShort ? <p className="s-hero-foot">{planShort}.</p> : null}
         {unplanned ? <p className="s-hero-foot">{unplanned}</p> : null}
       </section>
 
@@ -82,6 +90,7 @@ export default function PresupuestoCompleto({ state, save, route }) {
               >
                 Semana {num}
                 {meta?.from ? <span className="s-muted"> · {fechaCorta(meta.from)}</span> : null}
+                {weekStatus(meta) === "over" ? <span className="s-week-over"> · pasada</span> : null}
               </a>
             );
           })}
@@ -101,6 +110,14 @@ export default function PresupuestoCompleto({ state, save, route }) {
               <span className="s-muted">{money(bucket.amount)} plan</span>
             </header>
             {note ? <p className="s-hint">{note}</p> : null}
+            <PresupuestoAvisos
+              group={group}
+              bucketLines={bucket.lines || []}
+              allLines={state.budget?.[group]?.lines || []}
+              selectedWeek={selectedWeek}
+              proximosHref={toSimpleHref("#/proximos")}
+              weekHref={(num) => hrefOf(`${BASE}/${num}`)}
+            />
             <Lines group={group} lines={bucket.lines || []} week={selectedWeek} state={state} save={save} />
             <p className="s-hint s-budget-sum">
               {money(bucket.amount)} plan · {money(bucket.spent)} {actualLabel} · Δ {money(bucket.difference)}
@@ -116,6 +133,8 @@ export default function PresupuestoCompleto({ state, save, route }) {
 
 function Lines({ group, lines, week, state, save }) {
   const [name, setName] = useState("");
+  const createLock = useSubmitLock();
+  useDraftGuard(Boolean(name.trim() || createLock.busy));
   const names = group === "deuda"
     ? (state.debts?.rows || []).map((debt) => debt.name)
     : (state.categories || []).filter((category) => category.group === group).map((category) => category.name);
@@ -182,17 +201,18 @@ function Lines({ group, lines, week, state, save }) {
           if (!window.confirm(`Ya existe «${next}» en este periodo. ¿Crear de todos modos?`)) return;
           allowDuplicate = true;
         } else if (!confirmOtherGroup(allBudgetLines(state), { name: next, group })) return;
-        setName("");
-        save(() => api.createBudget({ group, name: next, week, allowDuplicate })).catch(() => {});
+        // El nombre se queda hasta que se guarda: si falla, no hay que escribirlo otra vez.
+        createLock.run(() => save(() => api.createBudget({ group, name: next, week, allowDuplicate })).then(() => setName(""), () => {}));
       }}>
         <input
           list={`s-budget-${group}`}
           aria-label={`Nueva línea de ${group}`}
           placeholder={week == null ? "Agregar al mes" : `Agregar a semana ${week}`}
           value={name}
+          readOnly={createLock.busy}
           onChange={(event) => setName(event.target.value)}
         />
-        <button type="submit" className="s-ghost" disabled={!name.trim()}>Agregar</button>
+        <BotonAccion type="submit" className="s-ghost" ocupado={createLock.busy} disabled={!name.trim()}>Agregar</BotonAccion>
       </form>
       <datalist id={`s-budget-${group}`}>{names.map((item) => <option key={item} value={item} />)}</datalist>
     </>

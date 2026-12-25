@@ -1,0 +1,28 @@
+# Nivel 5 (mantenimiento): avisa de dependencias viejas con un PR a la semana.
+# Los PRs de Dependabot siguen las reglas de siempre: no se unen sin `verify`
+# en verde y sin el sí de Axcel. Los saltos de versión mayor (React 19, Vite 8,
+# Express 5…) no se proponen aquí: necesitan su propio plan y sus pruebas.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/New_York
+    open-pull-requests-limit: 3
+    groups:
+      menores:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      acciones:
+        patterns: ["*"]

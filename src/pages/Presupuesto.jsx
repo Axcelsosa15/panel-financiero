@@ -7,10 +7,13 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { money, pct, fechaCorta, cuenta, statusIsOk, statusIsWarn, statusText } from "../format";
 import { Edit } from "../ui";
+import CifraTraza from "../CifraTraza.jsx";
+import { trazaPresupuesto } from "../trazaCuentas.js";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
 import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
-import { biggestOverrun, linesTotals, missingDueDay, unplannedNote, weekStatus, weeklyLinesOf } from "../presupuestoStats";
+import { biggestOverrun, linesTotals, planShortNote, unplannedNote, weekStatus } from "../presupuestoStats";
+import PresupuestoAvisos from "../PresupuestoAvisos";
 import "./presupuesto.css";
 
 const GROUPS = [
@@ -50,12 +53,8 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
   const over = remaining < 0;
   const planGap = plannedIncome - plannedSpend;
   const usedShare = plannedSpend > 0 ? actualSpend / plannedSpend : null;
-  const incomeMeta = plannedIncome === 0 && plannedSpend > 0
-    ? `Planea tu ingreso: el plan gasta ${money(plannedSpend)}`
-    : planGap < 0
-      ? `El plan gasta ${money(-planGap)} más de lo que entra`
-      : `Recibido ${money(actualIncome)} · sobran ${money(planGap)} en el plan`;
-  const planShort = plannedIncome === 0 ? plannedSpend > 0 : planGap < 0;
+  const planShort = planShortNote(plannedIncome, plannedSpend);
+  const incomeMeta = planShort || `Recibido ${money(actualIncome)} · sobran ${money(planGap)} en el plan`;
   const unplanned = selectedWeek == null ? unplannedNote(state.budgetUnplanned) : null;
   const worst = biggestOverrun(weekBucket.groups);
   const GROUP_TITLES = Object.fromEntries(GROUPS.map(([id, title]) => [id, title]));
@@ -120,7 +119,7 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
         </article>
         <article className={`ops-cell ${over ? "ops-warn" : "ops-good"}`}>
           <div className="ops-label">{over ? "Te pasaste" : "Queda por gastar"}</div>
-          <div className="ops-value">{money(Math.abs(remaining))}</div>
+          <div className="ops-value">{selectedWeek == null && active ? <CifraTraza traza={() => trazaPresupuesto(state)} nombre="tu presupuesto del mes">{money(Math.abs(remaining))}</CifraTraza> : money(Math.abs(remaining))}</div>
           <div className="ops-meta">{plannedSpend === 0 ? "Sin gastos planeados todavía" : over ? "Gastaste más de lo planeado" : "Dentro del plan"}</div>
         </article>
         <article className="ops-cell">
@@ -157,11 +156,13 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
           <WorkspacePanel key={group} id={group} label={title} minSpan={6}>
             <h2 id={`budget-${group}`}>{title}</h2>
             {note ? <p className="hint">{note}</p> : null}
-            <GroupNotes
+            <PresupuestoAvisos
               group={group}
               bucketLines={bucket.lines || []}
               allLines={state.budget?.[group]?.lines || []}
               selectedWeek={selectedWeek}
+              proximosHref="#/proximos"
+              weekHref={(num) => `#/presupuesto/${num}`}
             />
             <Lines
               group={group}
@@ -291,43 +292,5 @@ function Lines({ group, lines, week, state, save }) {
       </form>
       <datalist id={`budget-options-${group}`}>{names.map((item) => <option key={item} value={item} />)}</datalist>
     </>
-  );
-}
-
-/**
- * Avisos de un grupo: líneas sin monto, gastos fijos sin día (no salen en
- * Próximos) y, en la vista de Mes, las líneas que viven en una semana y por
- * eso no aparecen en esta tabla.
- */
-function GroupNotes({ group, bucketLines, allLines, selectedWeek }) {
-  const totals = linesTotals(bucketLines);
-  const noDay = group === "fijo" ? missingDueDay(bucketLines) : [];
-  const weekly = selectedWeek == null ? weeklyLinesOf(allLines) : [];
-  if (!totals.withoutPlan && !noDay.length && !weekly.length) return null;
-  return (
-    <ul className="budget-notes">
-      {totals.withoutPlan ? (
-        <li>{cuenta(totals.withoutPlan, "línea no tiene", "líneas no tienen")} monto planeado: escribe cuánto esperas en la columna Plan.</li>
-      ) : null}
-      {noDay.length ? (
-        <li>
-          {noDay.length === 1 ? `«${noDay[0].name}» no tiene día de pago` : `${noDay.length} gastos fijos no tienen día de pago`}
-          {": no salen en "}<a href="#/proximos">Próximos</a>.
-        </li>
-      ) : null}
-      {weekly.length ? (
-        <li>
-          {"También hay líneas por semana que no se ven aquí: "}
-          {weekly.map((item, index) => (
-            <span key={item.week}>
-              {index ? ", " : ""}
-              <a href={`#/presupuesto/${item.week}`}>semana {item.week}</a>
-              {` (${cuenta(item.count, "línea", "líneas")}, ${money(item.plan)})`}
-            </span>
-          ))}
-          .
-        </li>
-      ) : null}
-    </ul>
   );
 }

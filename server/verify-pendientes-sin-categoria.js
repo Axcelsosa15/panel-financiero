@@ -4,7 +4,7 @@
  * Antes, si no había categorías del tipo del gasto (fijo o variable), el
  * selector salía vacío y no había forma de salir de ahí. Ahora sale un aviso
  * con «Crear categoría →», como en Gasto rápido. Con categorías, el selector y
- * Asignar siguen igual.
+ * guardar al elegir siguen igual.
  */
 import assert from "node:assert/strict";
 import { createServer } from "vite";
@@ -63,7 +63,7 @@ try {
     const html = pintar(estado([{ id: 1, name: "Comida", group: "variable", sortOrder: 1 }]));
     assert.equal((html.match(/<select/g) || []).length, 1, "solo el pendiente con categorías lleva selector");
     assert.match(html, /<option value="Comida">Comida<\/option>/, "el selector ofrece la categoría de su sección");
-    assert.match(html, />Asignar</, "Asignar sigue en el pendiente con categorías");
+    assert.doesNotMatch(html, />Asignar</, "elegir ya guarda: sin nada elegido no hay botón Asignar (L2-5)");
     assert.match(html, /No tienes categorías de gastos fijos\./, "el fijo sin categorías avisa");
     assert.doesNotMatch(html, /No tienes categorías de gastos variables\./, "el variable no avisa si hay categorías");
     ok("con categorías de una sola sección: selector donde hay, enlace donde falta");

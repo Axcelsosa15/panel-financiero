@@ -124,3 +124,10 @@
   }
   .simple .s-pagos-fijos > .s-stats > .s-stat:last-child > strong { text-align:start; }
 }
+
+/* Sin día de pago: el campo va debajo de cada fila, a lo ancho. */
+.simple .s-pagos-fijos .s-pf-sindia > li { flex-wrap: wrap; }
+.simple .s-pagos-fijos .s-pf-dia { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.simple .s-pagos-fijos .s-pf-dia .s-field { flex: 0 1 9.5rem; }
+.simple .s-pagos-fijos .s-pf-dia input { min-height: 44px; }
+.simple .s-pagos-fijos .s-pf-dia .s-problem { flex: 1 1 100%; margin: 0; }

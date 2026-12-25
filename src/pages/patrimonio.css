@@ -132,3 +132,8 @@ main.tower.balance-tower .sub a {
 
 .balance-data-quality{margin:10px 0;padding:10px 12px;border:1px solid var(--border);background:var(--surface-secondary);border-radius:6px;overflow-wrap:anywhere}
 .balance-data-quality a{color:var(--primary);text-decoration:underline;text-underline-offset:2px}
+
+/* Fondeo: las quemadas van plegadas al final de la tabla (L2-30). */
+main.tower.propfirms-tower .pf-quemadas button { min-height: 44px; }
+main.tower.propfirms-tower .add-form button[type="submit"],
+main.tower.propfirms-tower .pf-pending li button { min-height: 44px; }

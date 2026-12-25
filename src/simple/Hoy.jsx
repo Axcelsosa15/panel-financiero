@@ -13,7 +13,7 @@ import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
 import Senales, { ATENCION_TITULO } from "./Senales";
 import { senalesHoy } from "./senales.js";
-import { CORTE_HORA, cierreDefault, cierreOpciones } from "./cierreDia.js";
+import { CORTE_HORA, cierreDefault, cierreOpciones, tarjetaCierre } from "./cierreDia.js";
 import "./cierre.css";
 import { useDraftGuard } from "../draftGuard.js";
 import TopesWidget from "./TopesWidget";
@@ -94,7 +94,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const moves = todayTxns(state);
   const pending = pendingTxns(state);
   const nextItem = nextThing(state);
-  const closed = Boolean(state.journal?.today);
+  const cierre = tarjetaCierre(state.journal, state.today);
+  const closed = cierre.closed;
   const worst = summary.over ? mostOver(state) : null;
   const [creating, setCreating] = useState(false);
   const [movimientosAbiertos, setMovimientosAbiertos] = useState(false);
@@ -310,7 +311,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
               </a>
             ) : null}
             {displayedMoves.length ? (
-              <a className="s-ghost s-hoy-anotar" href={hrefOf("/hoy/anotar")}>+ Anotar</a>
+              <button type="button" className="s-ghost s-hoy-anotar" onClick={() => onQuickAdd("variable")}>+ Anotar</button>
             ) : null}
           </div>
         </header>
@@ -355,7 +356,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           <div className="s-hoy-vacio">
             <p>{activePeriod==="hoy"?"Aún no anotas nada hoy.":"No hay movimientos registrados en este período."}</p>
             <p className="s-muted">{layoutV3 ? "Anota un movimiento y aquí verás el total del período." : "Anota el primer gasto y aquí verás el total del día."}</p>
-            <a className="s-primary s-hoy-cta" href={hrefOf("/hoy/anotar")}>Anotar un gasto</a>
+            <button type="button" className="s-primary s-hoy-cta" onClick={() => onQuickAdd("variable")}>Anotar un gasto</button>
           </div>
         )}
         <p className="s-actions-inline">
@@ -390,10 +391,10 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           <p className="s-eyebrow" id="s-close-title">Cierre del día</p>
           <WeekStrip week={state.journal?.week || []} />
           <p className="s-muted">
-            {closed ? `Hoy: ${MOOD_LABEL[state.journal.today.mood] || "con nota"}.` : "1 minuto, opcional."}
+            {closed ? `${cierre.noche ? "Anoche" : "Hoy"}: ${MOOD_LABEL[cierre.mood] || "con nota"}.` : "1 minuto, opcional."}
             {state.journal?.streak > 1 ? ` Llevas ${state.journal.streak} días seguidos.` : ""}
           </p>
-          <a className="s-link" href={hrefOf("/hoy/cierre")}>{closed ? "Ver cierre →" : "Hacer el cierre →"}</a>
+          <a className="s-link" href={hrefOf("/hoy/cierre")}>{closed ? "Ver cierre →" : cierre.noche ? "Cerrar ayer →" : "Hacer el cierre →"}</a>
         </section>
   );
   // Lo próximo y Cierre del día van lado a lado cuando los pones seguidos.
