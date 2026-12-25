@@ -951,8 +951,10 @@ export function compute(model, todayInput) {
   const debtNames = new Set(model.debts.map((debt) => debt.name).filter(Boolean));
   const accountIndex = mapAccountsById(model.accounts);
   const debtPaidOpts = { forDebtPaid: true, accountsById: accountIndex };
-  const avalancheRank = ranks(model.debts, (debt) => (isBlank(debt.currentBalance) ? null : num(debt.apr)), true);
-  const snowballRank = ranks(model.debts, (debt) => (isBlank(debt.currentBalance) ? null : Number(debt.currentBalance)), false);
+  // Solo deudas con saldo por pagar: una saldada (0 o a favor) no tiene turno.
+  const owes = (debt) => !isBlank(debt.currentBalance) && Number(debt.currentBalance) > 0;
+  const avalancheRank = ranks(model.debts, (debt) => (owes(debt) ? num(debt.apr) : null), true);
+  const snowballRank = ranks(model.debts, (debt) => (owes(debt) ? Number(debt.currentBalance) : null), false);
 
   // Pagos hechos días antes del vencimiento del mes que sigue. Solo nombres con
   // un único vencimiento mensual; con cuotas a medida o atraso anotado, no aplica.
@@ -1002,10 +1004,12 @@ export function compute(model, todayInput) {
     const paidInDueMonth = debt.name && due ? (dueMonth ? sumNamed(named(debt.name), debt.name, dueMonth.id, undefined, debtPaidOpts) : 0) : null;
     const status = debt.name ? paymentStatus(debt.currentBalance, debt.minPayment, paidInDueMonth, Boolean(due)) : "";
     const monthlyInterest = isBlank(debt.currentBalance) ? null : Number(debt.currentBalance) * num(debt.apr) / 12;
-    const monthsToPayoff = monthsIfConstantPayment(debt.currentBalance, debt.apr, paymentThisMonth);
+    // Plazo e interés con lo pagado este mes; si aún no hay pago, con el mínimo.
+    const payoffPayment = num(paymentThisMonth) > 0 ? paymentThisMonth : (isBlank(debt.minPayment) ? null : Number(debt.minPayment));
+    const monthsToPayoff = monthsIfConstantPayment(debt.currentBalance, debt.apr, payoffPayment);
     let projectedInterest = null;
     if (typeof monthsToPayoff === "number") {
-      projectedInterest = num(debt.apr) === 0 ? 0 : num(paymentThisMonth) * monthsToPayoff - Number(debt.currentBalance);
+      projectedInterest = num(debt.apr) === 0 ? 0 : num(payoffPayment) * monthsToPayoff - Number(debt.currentBalance);
     }
     const incomplete = Boolean(debt.name) && [debt.currentBalance, debt.apr, debt.minPayment, debt.dueDay].some(isBlank);
     const cycle = debt.name ? cycleDue(today, debt.dueDay) : null;
@@ -1035,6 +1039,7 @@ export function compute(model, todayInput) {
       balanceAfter: isBlank(debt.currentBalance) ? null : (centsOf(debt.currentBalance) - centsOf(num(paymentThisMonth))) / 100,
       monthlyInterest,
       monthsToPayoff,
+      payoffBasis: monthsToPayoff == null ? null : num(paymentThisMonth) > 0 ? "pago del mes" : "mínimo",
       projectedInterest,
       avalancheRank: avalancheRank[index],
       snowballRank: snowballRank[index],
@@ -1088,9 +1093,8 @@ export function compute(model, todayInput) {
   const weightedApr = totalBalance ? balances.reduce((sum, debt) => sum + Number(debt.currentBalance) * num(debt.apr), 0) / totalBalance : 0;
   const interestMonth = debtRows.reduce((sum, debt) => sum + num(debt.monthlyInterest), 0);
   const totalPaidAll = sumCents(debtRows, (debt) => debt.totalPaid);
-  const aprValues = debtRows.map((debt) => debt.apr).filter((apr) => !isBlank(apr));
-  const maxApr = aprValues.length ? Math.max(...aprValues.map(Number)) : null;
-  const highest = maxApr == null ? null : debtRows.find((debt) => Number(debt.apr) === maxApr) || null;
+  // «Mayor APR»: la primera en avalancha, que ya deja fuera las saldadas.
+  const highest = debtRows.find((debt) => debt.avalancheRank === 1 && !isBlank(debt.apr)) || null;
   const smallest = debtRows.find((debt) => debt.snowballRank === 1) || null;
   const inCollection = debtRows.filter((debt) => debt.inCollection === "Sí" || debt.inCollection === "Si");
   const collectionBalance = sumCents(inCollection, (debt) => debt.currentBalance);

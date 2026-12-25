@@ -106,11 +106,13 @@ try {
   await p.goto(`${base}/`);
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   await p.locator(".s-widget-movimientos h2").waitFor();
-  assert.equal(
-    await p.evaluate(() => getComputedStyle(document.querySelector(".s-widget-movimientos h2")).color),
-    "rgb(31, 111, 107)",
-    "Movimientos de hoy conserva su verde azulado",
-  );
+  // Aspecto único (25 dic): una sola etiqueta por tarjeta. El título de cada
+  // widget de Hoy va en gris y mayúsculas, sin color propio; la raya de color
+  // de arriba sigue identificando cada widget.
+  const etiquetas = await p.evaluate(() => [...document.querySelectorAll(".s-hoy-resumen > .s-card > .s-card-head:first-child > h2, .s-hoy-resumen > .s-card > header:first-child > h2")]
+    .map((h) => { const s = getComputedStyle(h); return `${s.textTransform}|${s.color}`; }));
+  assert.ok(etiquetas.length >= 3, `etiquetas medidas: ${etiquetas.length}`);
+  assert.deepEqual([...new Set(etiquetas)], ["uppercase|rgb(90, 99, 94)"], "Hoy: todas las etiquetas iguales");
   // Un solo «← Volver»: si arriba ya está el de la pantalla de la que llegaste,
   // la vista completa no pone el suyo debajo. Y si llegaste desde su pestaña,
   // queda el de la vista completa.
