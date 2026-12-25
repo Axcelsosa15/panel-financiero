@@ -125,6 +125,35 @@ try {
     });
     assert.deepEqual(await importesRotos(card), [], `${nombre} ${width}`);
     assert.deepEqual(caja, { fuera: [], partidas: [], bajos: [], desborda: Math.min(0, caja.desborda) }, `${nombre} ${width}`);
+    // «¿De dónde sale?»: cada cifra abre su hoja, con el mismo total, cuadrada
+    // al centavo, sin desbordes, con toques de 44 px y el foco de vuelta al cerrar.
+    for (const [periodo, cifra, partes] of [
+      ["hoy", ESPERADO[0], [/Para gastar esta semana/, /Repartido entre 2 días/, /Comida/]],
+      ["semana", ESPERADO[1], [/Banco Demo/, /Efectivo/, /Luz/, /Escrito por ti en Cheque/, /Reservado: pagos de después/]],
+      ["mes", ESPERADO[2], [/Banco Demo/, /Renta/, /Cobro/, /Por cobrar/]],
+    ]) {
+      const boton = card.locator(`.disp-cifra-boton:has([data-disp="${periodo}"])`);
+      await boton.click();
+      const hoja = p.locator(`dialog.disp-traza[data-traza="${periodo}"]`);
+      await hoja.waitFor();
+      assert.equal(await hoja.locator("[data-traza-total]").innerText(), cifra, `${nombre} ${width} ${periodo}: mismo total`);
+      assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"), "si", `${nombre} ${width} ${periodo}: cuadra`);
+      for (const summary of await hoja.locator("summary").all()) await summary.click();
+      const textoHoja = await hoja.innerText();
+      for (const parte of partes) assert.match(textoHoja, parte, `${nombre} ${width} ${periodo}`);
+      const medidas = await hoja.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const fuera = [...el.querySelectorAll("*")].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > r.right + 1 || b.left < r.left - 1); }).map((n) => n.className || n.tagName);
+        const bajos = [...el.querySelectorAll("a, summary, button")].filter((n) => n.getBoundingClientRect().height < 44).map((n) => n.textContent);
+        const partidas = [...el.querySelectorAll(".disp-traza-monto, [data-traza-total]")].filter((n) => { const range = document.createRange(); range.selectNodeContents(n); return range.getClientRects().length > 1; }).map((n) => n.textContent);
+        return { fuera, bajos, partidas, enPantalla: r.left >= -1 && r.right <= innerWidth + 1, ancho: el.scrollWidth - el.clientWidth };
+      });
+      assert.deepEqual(medidas, { fuera: [], bajos: [], partidas: [], enPantalla: true, ancho: Math.min(0, medidas.ancho) }, `${nombre} ${width} ${periodo}: hoja`);
+      if (process.env.CAPTURAS && width === 390) await p.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-390-traza-${periodo}.png` });
+      await p.keyboard.press("Escape");
+      await hoja.waitFor({ state: "detached" });
+      assert.equal(await boton.evaluate((el) => el === document.activeElement), true, `${nombre} ${width} ${periodo}: el foco vuelve a la cifra`);
+    }
     assert.equal(await modelo(), antes, "mirar no cambia datos");
     assert.deepEqual(errores, []);
     await cx.close();
@@ -250,6 +279,16 @@ try {
       assert.equal(await t.card.locator(".is-falta").count(), 0, "ni el color dice que falta");
     };
     await tapada();
+    // Tapada, la hoja de «¿de dónde sale?» tampoco enseña importes.
+    for (const periodo of ["hoy", "semana", "mes"]) {
+      await t.card.locator(`.disp-cifra-boton:has([data-disp="${periodo}"])`).click();
+      const hoja = t.p.locator(`dialog.disp-traza[data-traza="${periodo}"]`);
+      await hoja.waitFor();
+      for (const summary of await hoja.locator("summary").all()) await summary.click();
+      assert.doesNotMatch(await hoja.innerText(), /\$\d/, `${nombre}: hoja ${periodo} tapada`);
+      await hoja.getByRole("button", { name: "Cerrar de dónde sale" }).click();
+      await hoja.waitFor({ state: "detached" });
+    }
     if (process.env.CAPTURAS) await t.card.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-320-oculto.png` });
     await t.p.reload();
     await t.card.waitFor();

@@ -12,6 +12,12 @@ import { disponibilidad } from "./disponibilidad.js";
 import { paycheckDefaults } from "./paycheck.js";
 import { savedScenario } from "./paycheckScenario.js";
 import { fechaCorta, money } from "./format.js";
+import { trazarSeguro } from "./trazabilidad.js";
+import TrazaHoja from "./TrazaHoja.jsx";
+import { anotarError } from "./registroErrores.js";
+
+/** Si la traza falla, la cifra se queda como texto y el error queda anotado. */
+const trazarCifra = (data, periodo) => trazarSeguro(data, periodo, (error) => anotarError(error, "trazabilidad"));
 import "./paycheck.css";
 import "./disponibilidad.css";
 
@@ -49,6 +55,14 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
     [state],
   );
   const [oculto, alternarOculto] = useOculto(ocultoFuera);
+  // La cifra que se está explicando: "hoy", "semana" o "mes".
+  const [abierta, setAbierta] = useState(null);
+  // Una sola vez por cálculo: la misma traza decide si la cifra se puede tocar y qué enseña la hoja.
+  const trazas = useMemo(() => ({ hoy: trazarCifra(data, "hoy"), semana: trazarCifra(data, "semana"), mes: trazarCifra(data, "mes") }), [data]);
+  // Si los datos cambian con la hoja abierta (sincronización, otro aparato) y
+  // ese periodo se queda sin cifra, la hoja se cierra sola.
+  const traza = abierta ? trazas[abierta] : null;
+  const abrir = (periodo) => (trazas[periodo] ? () => setAbierta(periodo) : null);
   const val = (value) => (oculto ? "••••" : usd(value));
   const link = diario ? "s-link" : "disp-link";
   // \u2060 une el signo a su importe: sin él, el renglón se puede partir entre los dos.
@@ -103,14 +117,16 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
       {titulo}
       <div className="disp-hoy">
         <span className="disp-label">Hoy</span>
-        <strong className={`disp-cifra${semana.falta > 0 && !oculto ? " is-falta" : ""}`} data-disp="hoy" style={{ "--n": val(hoy.monto).length }}>{val(hoy.monto)}</strong>
+        <Cifra abrir={abrir("hoy")}>
+          <strong className={`disp-cifra${semana.falta > 0 && !oculto ? " is-falta" : ""}`} data-disp="hoy" style={{ "--n": val(hoy.monto).length }}>{val(hoy.monto)}</strong>
+        </Cifra>
         <span className="disp-nota">{oculto ? "Importes ocultos." : notaHoy(hoy, semana, val)}</span>
       </div>
       <div className="disp-periodos">
-        <Periodo id="semana" label="Esta semana" sub={`Hasta el cobro · ${fechaCorta(semana.hasta)}`} periodo={semana} val={val} oculto={oculto} aparte={siAparte(semana, previstos?.si?.semana)}
+        <Periodo id="semana" abrir={abrir("semana")} label="Esta semana" sub={`Hasta el cobro · ${fechaCorta(semana.hasta)}`} periodo={semana} val={val} oculto={oculto} aparte={siAparte(semana, previstos?.si?.semana)}
           nota={semana.desglose.despues > 0 ? `Ya reservados ${val(semana.desglose.despues)} para pagos de después` : null}
           faltaNota={semana.antesDelCobro ? "Falta antes del cobro" : `Falta para el ${fechaCorta(semana.fechaFalta)}`} />
-        <Periodo id="mes" label="Este mes" sub={`Proyección al ${fechaCorta(mes.hasta)}`} periodo={mes} val={val} oculto={oculto} aparte={siAparte(mes, previstos?.si?.mes)}
+        <Periodo id="mes" abrir={abrir("mes")} label="Este mes" sub={`Proyección al ${fechaCorta(mes.hasta)}`} periodo={mes} val={val} oculto={oculto} aparte={siAparte(mes, previstos?.si?.mes)}
           faltaNota="Falta aun con los cobros"
           sinDato={`Falta ${lista(faltan.map((row) => row.label))}`}
           nota={mes.porCobrar > 0 ? `Con ${val(mes.porCobrar)} por cobrar` : null} />
@@ -130,6 +146,7 @@ export default function Disponibilidad({ state, diario = false, chequeHref, cuen
         ) : null}
       </details>
       <a className={link} href={chequeHref}>{mes.monto == null ? "Completar en Cheque →" : "Ajustar en Cheque →"}</a>
+      {traza ? <TrazaHoja traza={traza} val={val} conSigno={conSigno} onClose={() => setAbierta(null)} /> : null}
     </section>
   );
 }
@@ -145,7 +162,21 @@ function notaHoy(hoy, semana, val) {
   return semana.dias === 1 ? "Mañana cobras." : `Lo de la semana entre ${semana.dias} días.`;
 }
 
-function Periodo({ id, label, sub, periodo, val, faltaNota, sinDato, nota, aparte, oculto }) {
+/**
+ * Una cifra que se puede tocar para ver de dónde sale. Sin traza (periodo sin
+ * cifra), queda como texto.
+ */
+function Cifra({ abrir, children }) {
+  if (!abrir) return children;
+  return (
+    <button type="button" className="disp-cifra-boton" onClick={abrir} aria-haspopup="dialog">
+      {children}
+      <span className="disp-cifra-pista" aria-hidden="true">De dónde sale ›</span>
+    </button>
+  );
+}
+
+function Periodo({ id, abrir, label, sub, periodo, val, faltaNota, sinDato, nota, aparte, oculto }) {
   // Tapada, la tarjeta tampoco dice con el signo o el color que falta dinero.
   const falta = periodo.falta > 0 && !oculto;
   const cifra = periodo.monto == null ? null : falta ? `−${val(periodo.falta)}` : val(periodo.monto);
@@ -154,7 +185,7 @@ function Periodo({ id, label, sub, periodo, val, faltaNota, sinDato, nota, apart
       <span className="disp-label">{label}</span>
       {cifra == null
         ? <span className="disp-nota" data-disp={id}>{sinDato}</span>
-        : <strong className={`disp-cifra${falta ? " is-falta" : ""}${cifra.length > 10 ? " is-larga" : ""}`} data-disp={id} style={{ "--n": cifra.length }}>{cifra}</strong>}
+        : <Cifra abrir={abrir}><strong className={`disp-cifra${falta ? " is-falta" : ""}${cifra.length > 10 ? " is-larga" : ""}`} data-disp={id} style={{ "--n": cifra.length }}>{cifra}</strong></Cifra>}
       <span className="disp-nota">{sub}</span>
       {periodo.sinMirarDespues ? <span className="disp-nota">Solo hasta cobrar: no revisa pagos posteriores.</span> : null}
       {falta ? <span className="disp-nota is-falta">{faltaNota}</span> : nota && !oculto ? <span className="disp-nota">{nota}</span> : null}
