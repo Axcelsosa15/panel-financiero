@@ -148,9 +148,14 @@ try {
       // Otro toque a medio camino sigue desde donde se ve. Se espera a que la
       // tarjeta ya vaya en camino: si el toque llega antes de su primer cuadro,
       // sigue en su sitio de antes y no hay nada que deslizar (eso no es un salto).
-      await page.waitForFunction(() => [...document.querySelectorAll("[data-mueve]")]
-        .flatMap((nodo) => nodo.getAnimations())
-        .every((viaje) => viaje.playState !== "running" || (viaje.currentTime ?? 0) >= 20));
+      // (Se espera dentro de la página: waitForFunction evalúa texto y el CSP del sitio lo bloquea.)
+      await page.evaluate(() => new Promise((listo) => {
+        const enCamino = () => [...document.querySelectorAll("[data-mueve]")]
+          .flatMap((nodo) => nodo.getAnimations())
+          .every((viaje) => viaje.playState !== "running" || (viaje.currentTime ?? 0) >= 20);
+        const mirar = () => (enCamino() ? listo() : requestAnimationFrame(mirar));
+        mirar();
+      }));
       sinSalto(await tocar(page, "Subir Avance de la deuda"), `${tag}: subir a medio camino`);
       await quieto(page, `${tag}: mover`);
       const barra = await lleva.locator(".s-arreglo-bar").boundingBox();
