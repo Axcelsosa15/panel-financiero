@@ -10,13 +10,15 @@ import { MODEL_VERSION, STORAGE_KEY, getStorage } from "./storageSafety.js";
 
 export const HISTORY_KEY = `${STORAGE_KEY}.historial`;
 export const DOWNLOAD_KEY = `${STORAGE_KEY}.ultima-descarga`;
+export const BACKUP_SNOOZE_KEY = `${STORAGE_KEY}.respaldo-recordar`;
 export const DAILY_COPIES = 7;
 export const WEEKLY_COPIES = 8;
 /** Techo del historial: deja sitio al modelo vivo y a su respaldo de deshacer. */
 export const HISTORY_MAX_CHARS = 1_500_000;
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEK_MS = 7 * DAY_MS;
 
 /** AAAA-MM-DD en la zona local, para el nombre del archivo y la copia del día. */
 export function dayKey(date = new Date()) {
@@ -226,18 +228,69 @@ export function readLastDownload({ storage } = {}) {
   }
 }
 
-/**
- * Recordatorio suave: más de 7 días sin descargar, o nunca, y solo si hay datos.
- * @returns {{ due: true, never: boolean, days: number|null } | null}
+/** Las marcas nuevas son ISO canónicas; fechas imposibles no dan seguridad. */
+function validTimestamp(value) {
+  if (typeof value !== "string") return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) && new Date(ms).toISOString() === value ? ms : null;
+}
+
+/** Una sincronización reciente solo cuenta si se confirmó y no hay cambios pendientes. */
+export function backupCloudCurrent(syncStatus, now = new Date()) {
+  const last = validTimestamp(syncStatus?.lastSync);
+  const elapsed = now.getTime() - last;
+  return syncStatus?.state === "ok" && syncStatus.pending === false
+    && last != null && elapsed >= 0 && elapsed <= DAY_MS;
+}
+
+function activeSnooze(until, now) {
+  const expires = validTimestamp(until);
+  const remaining = expires == null ? NaN : expires - now.getTime();
+  return remaining > 0 && remaining <= WEEK_MS;
+}
+
+/** Posponer es una decisión local, nunca una falsa fecha de descarga.
+ * @param {{ storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">, now?: Date }} options
  */
-export function backupReminder({ lastDownload = null, now = new Date(), hasData = true } = {}) {
-  if (!hasData) return null;
-  if (!lastDownload) return { due: true, never: true, days: null };
-  const then = new Date(lastDownload);
-  if (Number.isNaN(then.getTime())) return { due: true, never: true, days: null };
+export function postponeBackupReminder({ storage, now = new Date() } = {}) {
+  const store = getStorage(storage);
+  if (!store || !Number.isFinite(now.getTime())) return false;
+  try {
+    store.setItem(BACKUP_SNOOZE_KEY, new Date(now.getTime() + WEEK_MS).toISOString());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** @param {{ storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">, now?: Date }} options */
+export function readBackupSnooze({ storage, now = new Date() } = {}) {
+  const store = getStorage(storage);
+  if (!store) return null;
+  try {
+    const until = store.getItem(BACKUP_SNOOZE_KEY);
+    return activeSnooze(until, now) ? until : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Aviso suave: 7 días, o 30 con nube confirmada en las últimas 24 horas.
+ * La persona puede posponer el aviso de Hoy; los diagnósticos sin snoozeUntil
+ * siguen diciendo el estado real de la copia independiente.
+ * @returns {{ due: true, never: boolean, days: number|null, cloudCurrent: boolean } | null}
+ */
+export function backupReminder({ lastDownload = null, now = new Date(), hasData = true, syncStatus = null, snoozeUntil = null } = {}) {
+  if (!hasData || activeSnooze(snoozeUntil, now)) return null;
+  const cloudCurrent = backupCloudCurrent(syncStatus, now);
+  const then = lastDownload ? new Date(lastDownload) : null;
+  if (!then || !Number.isFinite(then.getTime()) || then.getTime() > now.getTime()) {
+    return { due: true, never: true, days: null, cloudCurrent };
+  }
   const elapsed = now.getTime() - then.getTime();
-  if (elapsed > WEEK_MS) {
-    return { due: true, never: false, days: Math.floor(elapsed / (24 * 60 * 60 * 1000)) };
+  if (elapsed > (cloudCurrent ? 30 * DAY_MS : WEEK_MS)) {
+    return { due: true, never: false, days: Math.floor(elapsed / DAY_MS), cloudCurrent };
   }
   return null;
 }
@@ -257,6 +310,7 @@ export function clearDailyCopies({ storage } = {}) {
   try {
     store.removeItem(HISTORY_KEY);
     store.removeItem(DOWNLOAD_KEY);
+    store.removeItem(BACKUP_SNOOZE_KEY);
     return true;
   } catch {
     return false;

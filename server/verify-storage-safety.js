@@ -15,6 +15,11 @@ import {
   HISTORY_MAX_CHARS,
   clearDailyCopies,
   backupReminder,
+  BACKUP_SNOOZE_KEY,
+  postponeBackupReminder,
+  readBackupSnooze,
+  rememberDownload,
+  readLastDownload,
   exportJsonName,
   listDailyCopies,
   readDailyCopy,
@@ -303,6 +308,60 @@ check("el recordatorio aparece a los 7 días y no con un hogar vacío", () => {
   assert.equal(due.due, true);
   assert.equal(due.never, false);
   assert.equal(due.days, 11);
+});
+
+check("L2-26: solo nube confirmada reciente amplía a 30 días", () => {
+  const now = new Date("2026-12-25T17:00:00.000Z");
+  const fecha = days => new Date(+now - days * 86400000).toISOString();
+  const status = { state: "ok", pending: false, lastSync: fecha(1) };
+  const reminder = (days, syncStatus = status) => backupReminder({ lastDownload: fecha(days), now, syncStatus });
+  assert.equal(reminder(10), null);
+  assert.equal(reminder(30), null);
+  assert.equal(reminder(31).cloudCurrent, true);
+  for (const bad of [
+    {...status, lastSync: fecha(1.001)}, {...status, pending: true},
+    {...status, pending: null}, {...status, state: "offline"},
+    {...status, state: "error"}, {...status, lastSync: fecha(-1)},
+    {...status, lastSync: "2026-02-30T00:00:00.000Z"}, null,
+  ]) assert.equal(reminder(10, bad).cloudCurrent, false);
+  const never = backupReminder({ now, syncStatus: status });
+  assert.equal(never.never, true, "aunque haya nube, nunca descargó copia independiente");
+  assert.equal(backupReminder({ now, hasData: false, syncStatus: status }), null);
+});
+
+check("L2-26: posponer persiste siete días sin cambiar la descarga ni el diagnóstico", () => {
+  const storage = fakeStorage();
+  const now = new Date("2026-12-25T17:00:00.000Z");
+  const lastDownload = "2026-12-10T17:00:00.000Z";
+  assert.equal(rememberDownload(new Date(lastDownload), { storage }), true);
+  assert.equal(postponeBackupReminder({ storage, now }), true);
+  const saved = readBackupSnooze({ storage, now });
+  assert.equal(saved, "2027-01-01T17:00:00.000Z");
+  for (const offset of [0, 6 * 86400000, 7 * 86400000 - 1]) {
+    const at = new Date(+now + offset);
+    assert.equal(backupReminder({ lastDownload, now: at, snoozeUntil: readBackupSnooze({storage, now: at}) }), null);
+  }
+  const expires = new Date(+now + 7 * 86400000);
+  assert.equal(readBackupSnooze({storage, now: expires}), null);
+  assert.equal(backupReminder({ lastDownload, now: expires }).due, true);
+  assert.equal(readLastDownload({storage}), lastDownload);
+  assert.equal(backupReminder({ lastDownload, now }).due, true, "diagnóstico no se oculta sin solicitar snooze");
+  assert.equal(clearDailyCopies({storage}), true);
+  assert.equal(storage.getItem(BACKUP_SNOOZE_KEY), null, "no se hereda a otra cuenta");
+});
+
+check("L2-26: datos inválidos y cuota no silencian el aviso", () => {
+  const now = new Date("2026-12-25T17:00:00.000Z");
+  const storage = fakeStorage({ failOn: key => key === BACKUP_SNOOZE_KEY });
+  assert.equal(postponeBackupReminder({storage, now}), false);
+  assert.equal(readBackupSnooze({storage, now}), null);
+  const bad = fakeStorage();
+  for (const value of ["texto", "2027-12-25T17:00:00.000Z", "2026-02-30T17:00:00.000Z"]) {
+    bad.setItem(BACKUP_SNOOZE_KEY, value);
+    assert.equal(readBackupSnooze({storage: bad, now}), null);
+    assert.equal(backupReminder({now, snoozeUntil: value}).due, true);
+  }
+  assert.equal(backupReminder({now, lastDownload: "2027-01-25T17:00:00.000Z"}).never, true);
 });
 
 // --- parsers compartidos ----------------------------------------------------
