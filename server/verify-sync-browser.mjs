@@ -272,11 +272,18 @@ async function verifySinBase() {
       await tarjeta.getByText(/fallo pasajero|No se pudo|Error|error/).first().waitFor();
       assert.equal(rows.get(userId).rev, fila0.rev + 1, `${label}: con un fallo pasajero no se sube nada`);
       assert.deepEqual(notas(JSON.parse(await localModel(aparato.page))), ["no cambia:30", "se edita:11"], `${label}: con un fallo pasajero no se une a ciegas`);
+      const erroresAntes = fallosSubidos.length;
+      await waitForPageState(aparato.page, () => (JSON.parse(localStorage.getItem("panel-financiero-errores-v1") || "null")?.cola || [])
+        .some(f => f.origen === "sync" && f.mensaje.includes("fallo pasajero")), undefined, `${label}: el fallo quedó anotado`);
       versionesCaidas = false;
       await tarjeta.getByRole("button", { name: "Sincronizar ahora" }).click();
       await waitRemote(() => rows.get(userId).rev > fila0.rev + 1, `${label}: no se subió la unión`);
       assert.deepEqual(notas(rows.get(userId).model), ["de otro aparato:40", "no cambia:30", "se edita:11"], `${label}: ni duplica lo editado ni revive lo borrado`);
       assert.deepEqual(notas(JSON.parse(await localModel(aparato.page))), notas(rows.get(userId).model), `${label}: los dos lados quedan iguales`);
+      // La escritura del hogar no espera la subida de diagnósticos. Verifica
+      // el envío real antes de cerrar su contexto y cancelar la solicitud.
+      await waitRemote(() => fallosSubidos.slice(erroresAntes).some(f => f.origen === "sync" && f.mensaje.includes("fallo pasajero")),
+        `${label}: el fallo anotado no se subió`);
     } else {
       await tarjeta.getByText("Este aparato y la nube tienen datos distintos").waitFor();
       assert.equal(rows.get(userId).rev, fila0.rev + 1, `${label}: sin elegir, la nube no se toca`);

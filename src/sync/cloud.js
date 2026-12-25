@@ -735,7 +735,11 @@ export async function resolveFirstLink(choice) {
     let replaced=true;
     try{replaced=!sameValue(JSON.parse(localAtStart.model||"null"),row.model);}catch{/* Unreadable prior data was already replaced. */}
     if(replaced)resetNoticeScope("cloud:"+noticeRevision(owner));
-    writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
+    // applySyncedModel puede completar campos de un hogar antiguo. La base
+    // sigue siendo lo realmente confirmado en la nube, no la versión migrada
+    // aquí; incluso si no cabe la base, conserva el aviso de cambios.
+    const dirty = !sameValue(clientApi.exportModel(), row.model);
+    writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty });
   } else {
     const local = clientApi.exportModel();
     if (!(await pushModel(supabase, owner, local, row.rev))) {
@@ -748,6 +752,10 @@ export async function resolveFirstLink(choice) {
     if (result !== "ok") {await syncNow();return;}
   }
   confirmedSync(owner, project);
+  // Si quedó una normalización (o un guardado local), que la unión normal
+  // la suba comparando la revisión actual. No afirmar que está limpia ni
+  // esperar al siguiente sondeo: la elección queda pendiente hasta el éxito.
+  if (userId === owner && project && project === projectScope() && status.pending === true) await syncNow();
 }
 
 function schedulePush(delay = 1500) {
