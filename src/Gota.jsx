@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { cambiarAlTocar } from "./simple/alTocar.js";
 
 const DURA_MS = 280;
 /** Si la pantalla no llega a cambiar, la marca vuelve a su sitio. */
@@ -106,9 +107,11 @@ export default function Gota({ activa }) {
       viaje.current = este;
     };
 
+    const dejarDeTocar = cambiarAlTocar(nav);
     nav.addEventListener("click", onClick);
     movimientoReducido.addEventListener?.("change", onMotionChange);
     return () => {
+      dejarDeTocar();
       nav.removeEventListener("click", onClick);
       movimientoReducido.removeEventListener?.("change", onMotionChange);
       cancelAnimationFrame(limpieza);
