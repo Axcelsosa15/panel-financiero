@@ -13,6 +13,12 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import * as hoyModel from "../src/simple/hoyResumen.js";
+import { ritmoSnapshotDeEstado } from "../src/ritmoSnapshot.js";
+import { reglasQueCruzan } from "../supabase/functions/ritmo-push/reglas.js";
+import { compute } from "./finance.js";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
 import {
   avisoUrgente,
   COLORES_CATEGORIA,
@@ -121,6 +127,101 @@ check("presupuesto por día y semana: pasado, sin límites y sin días", () => {
   // Mirando otro mes no hay días conocidos: tampoco.
   assert.equal(presupuestoRitmo({ budget: 1000, left: 500 }, null), null);
   assert.equal(presupuestoRitmo(null, 12), null);
+});
+
+check("L2-8: renta, deuda y ahorro comprometidos; pagar no cambia el ritmo", () => {
+  assert.equal(typeof hoyModel.ritmoDisponible, "function");
+  const today = new Date(2026, 11, 22); // diez días contando hoy
+  const model = seedToModel(initialData(today));
+  const monthId = model.months[0].id;
+  model.budgetLines = [
+    {id:1, group:"fijo", name:"Renta QA", monthlyAmount:800, sortOrder:1},
+    {id:2, group:"fijo", name:"Luz QA", monthlyAmount:40, sortOrder:2},
+    {id:3, group:"deuda", name:"Deuda QA", monthlyAmount:100, sortOrder:3},
+    {id:4, group:"ahorro", name:"Reserva QA", monthlyAmount:60, sortOrder:4},
+    {id:5, group:"variable", name:"Comida QA", monthlyAmount:300, sortOrder:5},
+  ];
+  const txn = (id, section, name, amount, date="2026-12-22", extra={}) =>
+    ({id, monthId, week:3, section, name, amount, date, sortOrder:id, ...extra});
+  model.txns = [txn(1,"variable","Comida QA",10.01)];
+  const now = new Date("2026-12-22T15:00:00Z");
+  const ver = () => {
+    const state = compute(model,today);
+    const datos = hoyModel.ritmoDisponible(state);
+    const ritmo = presupuestoRitmo(datos,10,datos.gastadoHoy);
+    const estado = estadoRitmoHoy(ritmo,datos.gastadoHoy);
+    const snap = ritmoSnapshotDeEstado(state,now);
+    assert.equal(snap.hoy.presupuesto,ritmo.porDia);
+    assert.equal(snap.hoy.gastado,datos.gastadoHoy);
+    assert.equal(snap.hoy.queda-snap.hoy.exceso,estado.quedaHoy);
+    assert.equal(snap.semana.presupuesto,ritmo.porSemana);
+    assert.equal(snap.manana.presupuesto,Math.round(Math.max(0,datos.left)/9*100)/100);
+    assert.equal(snap.mes.restante,Math.round((state.budgetTotal-state.budgetSpent)*100)/100);
+    return {state,datos,ritmo,estado,snap};
+  };
+  const a = ver();
+  assert.equal(a.datos.reservado,1000);
+  assert.equal(a.datos.left,289.99);
+  assert.equal(a.ritmo.porDia,30);
+  assert.equal(a.estado.quedaHoy,19.99);
+  assert.equal(a.snap.gastoGrandeHoy.monto,10.01);
+  model.txns.push(txn(2,"fijo","Renta QA",800),txn(3,"deuda","Deuda QA",100),txn(4,"ahorro","Reserva QA",60));
+  const b = ver();
+  assert.equal(b.datos.reservado,40);
+  assert.equal(b.datos.left,a.datos.left);
+  assert.deepEqual(b.ritmo,a.ritmo);
+  assert.deepEqual(b.estado,a.estado);
+  assert.equal(b.snap.gastoGrandeHoy.monto,10.01);
+  assert.deepEqual(reglasQueCruzan(a.snap,b.snap).filter(r=>["umbral-80","umbral-100","gasto-grande","mes-exceso"].includes(r.regla)),[]);
+  // Sobrepagar la renta no liquidó la luz; el exceso sí consume margen.
+  model.txns.push(txn(5,"fijo","Renta QA",15.02),txn(6,"variable","Comida QA",999,"2026-12-22",{transferGroupId:99}));
+  const c = ver();
+  assert.equal(c.datos.reservado,40);
+  assert.equal(c.datos.left,274.97);
+  assert.equal(c.datos.gastadoHoy,10.01);
+  assert.equal(c.ritmo.porDia,28.5);
+  assert.equal(c.snap.gastoGrandeHoy.monto,10.01);
+  const shifted = {...c.state,activeMonth:{year:2027,month:1}};
+  const snapshot = structuredClone(shifted);
+  assert.deepEqual(hoyModel.ritmoDisponible(shifted),c.datos);
+  assert.equal(ritmoSnapshotDeEstado(shifted,now).hoy.presupuesto,c.ritmo.porDia);
+  assert.deepEqual(shifted,snapshot);
+});
+
+check("L2-8: la reserva respeta las líneas semanales y el pago anticipado comprobado", () => {
+  const state = {
+    today:"2027-01-02",budgetTotal:300,
+    budget:{
+      fijo:{amount:120.05,lines:[
+        {name:"Renta",monthlyAmount:100,week:null},
+        {name:"Agua",monthlyAmount:10.02,week:1},
+        {name:"Agua",monthlyAmount:10.03,week:2},
+      ]},
+      deuda:{amount:0,lines:[]},ahorro:{amount:0,lines:[]},
+      variable:{amount:179.95,lines:[]},
+    },
+    ledger:[
+      {month:{kind:"plan",year:2026,month:12},transactions:[
+        {id:1,section:"fijo",name:"Renta",amount:100,date:"2026-12-29",week:4},
+      ]},
+      {month:{kind:"plan",year:2027,month:1},fijo:15.02,variable:5.01,ahorro:0,deuda:0,transactions:[
+        {id:2,section:"fijo",name:"Agua",amount:15.02,date:"2027-01-02",week:1},
+        {id:3,section:"variable",name:"Agua",amount:5.01,date:"2027-01-02",week:1},
+      ]},
+    ],
+    earlyPayments:[{txnId:1,name:"Renta",from:"2026-12",cycle:"2027-01",amount:100}],
+  };
+  const datos=hoyModel.ritmoDisponible(state);
+  assert.equal(datos.reservado,10.03,"sobrepagar semana 1 no libera semana 2 ni el variable paga fijo");
+  assert.equal(datos.gastadoHoy,5.01);
+  assert.equal(datos.gastadoMes,20.03);
+  assert.equal(datos.left,269.94);
+  assert.equal(hoyModel.ritmoDisponible({...state,earlyPayments:[]}).reservado,110.03);
+  // Si se eliminó el mes, no se da por pagada ninguna línea sin evidencia.
+  const missing={...state,ledger:[],earlyPayments:[]};
+  assert.equal(hoyModel.ritmoDisponible(missing).reservado,120.05);
+  assert.equal(hoyModel.ritmoDisponible(missing).left,179.95);
+  assert.equal(ritmoSnapshotDeEstado(missing).rachaDias,null);
 });
 
 check("total de hoy: salidas y entradas por separado, sin monto no suma", () => {

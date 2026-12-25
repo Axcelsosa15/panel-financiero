@@ -152,6 +152,7 @@ const state = { today: "2026-12-18", settings: { strategy: "Bola de nieve", extr
   for (const field of ["name", "currentBalance", "apr", "minPayment", "dueDay", "overdueMonths", "overdueOverride", "debtType", "originalBalance", "status", "inCollection", "collector", "settlementOffer", "settlementDeadline", "decision", "notes"]) {
     assert.match(pasivos, new RegExp(`patch\\(\\{ ${field}: `), `Pasivos edita ${field}`);
   }
+  assert.match(pasivos, /payoffBasis === "mínimo" \? "Plazo pagando el mínimo"/, "Pasivos dice si el plazo usa el mínimo");
   for (const piece of ["<PagarButton", "<PlanButton", "api.createDebt", "api.deleteDebt", "api.createPayment", "api.patchPayment", "api.deletePayment", "doubleCountConfirmMessage", "isDuplicateDebt", "orderDebts("]) {
     assert.ok(pasivos.includes(piece), `Pasivos conserva ${piece}`);
   }
