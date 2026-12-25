@@ -27,7 +27,7 @@ try {
     p.on("pageerror",e=>errors.push(e.message));
     await p.clock.setFixedTime(clock);
     await p.addInitScript(({model,key,daily,glass})=>{
-      if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));if(glass)localStorage.setItem("panel-financiero-vidrio","on");}
+      if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));if(glass){localStorage.setItem("panel-financiero-vidrio","on");/* Relieve viene apagado de inicio desde el 25 dic: este caso lo prueba encendido. */localStorage.setItem("panel-financiero-fondo","relieve");}}
       if(glass){
         const original=HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext=function(type,opts){
