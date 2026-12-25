@@ -75,7 +75,7 @@ function Hoja({ traza, val, conSigno, onClose }) {
         <header className="disp-traza-head">
           <div>
             <h2 id="disp-traza-title">{titulo}</h2>
-            <p className="disp-traza-total" data-traza-total="">{importe(conSigno, traza.total)}</p>
+            <p className="disp-traza-total" data-traza-total="" style={{ "--n": importe(conSigno, traza.total).length }}>{importe(conSigno, traza.total)}</p>
           </div>
           <button type="button" className="disp-traza-cerrar" onClick={onClose} aria-label="Cerrar de dónde sale">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>

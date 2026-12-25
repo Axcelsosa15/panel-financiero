@@ -14,7 +14,7 @@ import { encabezadoDeudas } from "./deudasEncabezado.js";
 import { resumenMetas } from "./metasResumen.js";
 import { money, shortDate, upcomingBills } from "./simpleModel.js";
 import { movimientosPeriodo } from "./hoyResumen.js";
-import { enQueSeVa, horaDeGasto } from "./habitos.js";
+import { MIN_GASTOS_CON_HORA, enQueSeVa, horaDeGasto } from "./habitos.js";
 
 export const CATALOGO_LINKS = Object.freeze({
   liquidez: { href: "/plan/cheque", label: "Ver en Cheque →", fuente: "Cheque" },
@@ -137,7 +137,7 @@ export function vistaEnQueSeVa(state) {
     const [primero] = r.items;
     const lines = [];
     if (r.masVeces.veces > 1 && r.masVeces.label !== primero.label) lines.push(`Lo que más repites: ${r.masVeces.label}, ${vecesTxt(r.masVeces.veces)} (${money(r.masVeces.monto)})`);
-    if (r.resto) lines.push(`y ${r.resto === 1 ? "1 cosa más" : `${r.resto} cosas más`}`);
+    if (r.resto) lines.push(`y ${r.resto === 1 ? "1 categoría más" : `${r.resto} categorías más`}`);
     return {
       id: "en-que-se-va",
       title: "En qué se va el mes",
@@ -147,7 +147,7 @@ export function vistaEnQueSeVa(state) {
       lines,
       grafica: {
         type: "reparto",
-        aria: "Tus 3 gastos más grandes del mes",
+        aria: "Tus categorías con más gasto del mes",
         items: r.items.map((item, index) => ({ label: item.label, share: item.share, detalle: `${money(item.monto)} · ${vecesTxt(item.veces)}`, top: index === 0 })),
       },
       ...CATALOGO_LINKS["en-que-se-va"],
@@ -160,6 +160,11 @@ export function vistaHoraGasto(state) {
     const r = horaDeGasto(movimientosPeriodo(state, "mes"));
     if (!r) return SIN_DATOS("hora-gasto", "A qué hora gastas", "Aún no anotas gastos variables este mes.");
     if (!r.top) return SIN_DATOS("hora-gasto", "A qué hora gastas", "Tus gastos de este mes no tienen hora anotada.");
+    if (!r.alcanza) {
+      return SIN_DATOS("hora-gasto", "A qué hora gastas", r.veces < MIN_GASTOS_CON_HORA
+        ? `Aún es pronto para saberlo: llevas ${r.veces} de ${MIN_GASTOS_CON_HORA} gastos variables con hora este mes.`
+        : `No alcanza para saberlo: solo ${r.veces} de ${r.veces + r.sinHora} gastos variables tienen hora.`);
+    }
     const lines = r.sinHora ? [`${vecesTxt(r.sinHora)} sin hora, no entran`] : [];
     const mayor = Math.max(...r.bloques.map((b) => b.veces), 1);
     return {

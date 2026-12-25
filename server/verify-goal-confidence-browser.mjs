@@ -43,6 +43,24 @@ try {
     assert.deepEqual(errors,[]);
     await mkdir("qa-screenshots",{recursive:true});
     await p.screenshot({path:`qa-screenshots/metas-confianza-${daily}-${width}.png`,fullPage:true});
+    // L2-24: cada meta abre Capital en esa meta y cada criterio, su página.
+    const enlaces=p.locator(".s-rm-ir");
+    assert.equal(await enlaces.count(),7,"4 criterios y 3 metas con enlace");
+    assert.ok(await enlaces.evaluateAll(all=>all.every(a=>{const r=a.getBoundingClientRect();return r.height>=44&&r.width>=44;})),"enlaces táctiles");
+    const criterio=missing.getByRole("link",{name:/Presupuesto registrado/});
+    if(await criterio.count()){
+      assert.equal(await criterio.getAttribute("href"),"#/plan/presupuesto/completo");
+    }
+    const inventario=missing.getByRole("link",{name:/Inventario de pasivos completo/});
+    await inventario.click();
+    await p.waitForURL(url=>url.hash==="#/plan/pasivos");
+    await p.goBack();await missing.waitFor();
+    await goals.getByRole("link",{name:/Meta portafolio QA/}).click();
+    await p.waitForURL(url=>url.hash==="#/patrimonio/capital#goal-3");
+    await p.locator("#goal-3").waitFor();
+    await p.waitForTimeout(400);
+    assert.ok(await p.locator("#goal-3").evaluate(n=>{const r=n.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight;}),"la meta queda a la vista");
+    assert.deepEqual(errors,[]);
     await cx.close();
     console.log("PASS goals confidence",daily,width);
   }

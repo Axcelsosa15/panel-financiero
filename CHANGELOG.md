@@ -1,0 +1,323 @@
+# Historial de cambios
+
+- **Qué es:** cada PR unido a `main`, por día, con su número. El detalle de cada uno está en su PR de GitHub.
+- **Desde:** 16 dic 2026, cuando se creó el repo (#1). **Hasta:** 25 dic 2026 a las 12:30 PM (UTC).
+- **Cómo se mantiene:** no lo edites en cada PR (chocarían todos en las mismas líneas). Se regenera de vez en cuando desde la lista de PRs unidos de GitHub.
+- Los títulos son los de cada PR, tal como se escribieron.
+
+## 25 dic 2026 (13)
+
+- #292 Notificaciones y widget: lo que se ve es lo que hay
+- #291 Hoy: «Necesita atención» al final y más clara
+- #290 Avisos y Cheque: no llamar «para gastar» al presupuesto
+- #289 Widgets y paneles: acento visible, filas parejas y movimiento sin saltos
+- #288 Cheque: el aviso de 30 días ya no inventa un faltante
+- #287 Widget y avisos: lo último que anotas siempre llega
+- #286 Un nombre muy largo ya no ensancha la tarjeta principal
+- #285 Avisos: el resumen de las 8 se reintenta y un fallo se nota
+- #284 Protege borradores al actualizar, cambiar de usuario y reiniciar desde otra pestaña
+- #283 Un borrador no se pierde al actualizar ni a medianoche
+- #282 Para gastar: disponible hoy, hasta el cobro y en el mes
+- #281 Mapa bancario, conciliación segura, flujos diarios y Centro de avisos
+- #280 Fix: foco inmediato del formulario de pago móvil
+
+## 24 dic 2026 (29)
+
+- #279 Pulido Z.1: motion, nitidez y edición colectiva segura
+- #278 Ritmo del día: una sola fórmula para Hoy, widgets y avisos
+- #277 R6 Detalles IX — integridad, PWA y QA móvil
+- #276 Relieve no arranca si su lienzo ya se fue
+- #275 Importar movimientos del banco desde su CSV
+- #274 Relieve: veladura en todos los botones sueltos de widgets
+- #273 Cerrar el mes al abrir la app y poder corregirlo
+- #272 Montos sin partir, avisos claros y widgets de Hoy (incluye #267)
+- #271 Fondo Relieve: curvas de nivel animadas en el modo diario
+- #270 Guardar el patrimonio de cada mes al cerrarse
+- #269 Detalle por categoría en Presupuesto › Límites
+- #268 AGENTS.md: calidad primero
+- #266 Pruebas de RLS cruzadas y enlace para crear categoría en Pendientes
+- #265 Supabase: quitar permisos de tabla sin sesión en las tablas de ritmo
+- #264 ci: pasar las acciones de GitHub a Node 24
+- #263 feat(supabase): rechazar montos y fechas inválidos nuevos en movimientos
+- #262 Ajustar el alto del buscador y mantener el scroll dentro de los paneles
+- #261 Buscador simple · Filtrar por tipo y mostrar más resultados
+- #260 fix: que no se pierdan datos al unir, restaurar ni llenar el navegador
+- #259 Dinero: Hoy y Presupuesto iguales, ganancia real y pagos anticipados
+- #258 Patrimonio: el saldo de hoy ya no resta gastos futuros
+- #257 Movimiento: las filas suben al quitar una, el mes entra de su lado y «Pagado» confirma
+- #256 Deshacer sobrevive a recargar, deudas en centavos y verify por commit
+- #255 Deudas: totales en centavos exactos y sin «-$0»
+- #254 Detalles al tacto: casillas y filtros más fáciles de tocar, títulos y cifras parejos
+- #253 Presupuesto: gastar justo lo planeado ya no dice «te pasaste»
+- #252 Guardar lo elegido: «Pagado», selectores y fechas guardaban el valor anterior
+- #251 CI: corre la prueba de rendimiento patrimonial en verify
+- #250 Movimiento: la marca se desliza, la hoja sigue al dedo y los avisos se despiden
+
+## 23 dic 2026 (8)
+
+- #249 Pruebas: siete dependían de la fecha y habrían bloqueado Pages en enero
+- #248 Movimiento: pantallas que entran una vez y hojas que suben y bajan
+- #247 Resumen anual: promedios, tendencia y estimación solo con meses cerrados
+- #246 Registro de fallos: lo que se rompe en el teléfono queda anotado (trae migración)
+- #245 Sincronizar: aviso en todas las pantallas cuando falta elegir qué datos usar
+- #244 Sincronizar: sin la «base», recuperarla de la nube o preguntar
+- #243 Mes: un enlace a un movimiento llega aunque una búsqueda lo escondiera
+- #242 Fluidez: el mes abre sin congelarse y recargar no pierde el sitio
+
+## 22 dic 2026 (31)
+
+- #241 Gasto rápido: borrador con cuenta borrada y franja blanca en vidrio
+- #240 Mapa financiero: «1,250» se guarda como 1250, no como 1.25
+- #239 Gasto rápido: categoría a un toque, monto grande y borrador que no se pierde
+- #238 Teléfono: menú de Patrimonial legible, muestras de color visibles y Ajustes a 320 px
+- #237 Montos: «1,250» se guarda como 1250, no como 1.25
+- #236 Comparte 6 ayudantes de las pruebas de rendimiento (Graphify)
+- #235 Interacción: todo contesta al tocar, avisos a la vista y vidrio más notorio
+- #234 Fusiona stateSyncKey duplicado (Graphify)
+- #233 Corrige 3 hallazgos Graphify (check, accesibilidad, renombrar)
+- #232 Fusiona heavyModel y chips de filtro duplicados (Graphify)
+- #231 Fusiona las 5 copias idénticas de check en server/verify-check.js
+- #230 Fusiona el onSave duplicado de renombrar línea de presupuesto
+- #229 Vidrio flotante (opcional) en todas las apariencias
+- #228 P. Finance · Patrimonial inmersivo (opcional) + paridad funcional
+- #227 Docs: deuda técnica y nivel de madurez al 22 dic
+- #226 Ensayo de restauración: probar un respaldo sin tocar nada
+- #225 Guardia de migraciones: un PR con migración no se une sin la etiqueta de aprobación
+- #224 Errores visibles: la app ya no queda en blanco si una pantalla falla
+- #223 Fase 2: notificaciones de gasto grande, meta, deuda y racha
+- #222 P. Finance V3 compacta: versión opcional del diseño, Actual por defecto
+- #221 Fase 2: snapshot v2 y cuatro widgets Scriptable
+- #220 Notificaciones: sin falso error, toque directo al panel móvil y layout nuevo
+- #219 Notificaciones: generador VAPID sin cuelgue y errores precisos de ritmo-push
+- #218 Tus datos también en Ajustes, junto a la sincronización
+- #217 Nube: avisos de montos, fechas, secciones y semanas raras
+- #216 Docs: AUDITORIA.md y TECH_DEBT.md con el estado al 21 dic
+- #215 Topes: arreglos de la revisión (mes con varias líneas, renombrar, nombres)
+- #214 Categorías: renombrar sin dejar movimientos sueltos y presupuesto en centavos
+- #213 Organiza Ajustes y reubica Etapas, Simulador y Panorama
+- #212 Notificaciones: generar llaves VAPID en el panel, sin terminal
+- #211 Hoy y Anotar: toques de 44px y «Cerrar» legible tras guardar
+
+## 21 dic 2026 (20)
+
+- #210 Vacíos con acción: Movimientos sin paneles en $0 y enlaces en Pagos fijos y Metas
+- #209 Contraste: placeholder legible y deshabilitados que se leen
+- #208 Agentes: AGENTS.md y .cursorignore para gastar menos tokens
+- #207 Abrir el panel sin internet (modo sin conexión real)
+- #206 CI: verify también en main y techo de rendimiento
+- #205 Respaldos automáticos con fecha, historial y recordatorio
+- #204 Búsqueda global de datos (asignación #26)
+- #203 Cuentas, Liquidez y Patrimonio: toques de 44px y letra legible
+- #202 Anual y Mes: toques de 44px y letra legacy legible
+- #201 Deudas: toques de 44px y letra legacy legible
+- #200 Futuro, Simulador y Metas: toques de 44px y letra legacy legible
+- #199 Ajustes, Categorías, Guía y Más: toques de 44px y letra legacy legible
+- #198 Shell y Personalizar layout: toques de 44px y letra legacy legible
+- #197 Cierre y Pendientes: toques de 44px y letra legible
+- #196 Presupuesto: Quedan/Pasado y barra por nivel, como Hoy
+- #195 Presupuesto: toques de 44px y letra legacy legible
+- #194 Próximos: toques de 44px y letra legacy legible
+- #193 Movimientos: toques de 44px y letra legacy legible
+- #192 Movimientos: Tendencia compacta, meses sin datos plegados
+- #191 Hoy: héroe compacto, Movimientos en la primera pantalla
+
+## 20 dic 2026 (15)
+
+- #190 Hoy: Movimientos compacto con resumen de ocultos
+- #189 Hoy: Editar widgets completo, con restablecer y foco visible
+- #188 Hoy: más colores y widgets que reaccionan al estado
+- #187 Notificación inteligente Web Push y widget de Scriptable
+- #186 Hoy: atención sin eco del héroe
+- #185 Snapshot de ritmo: el panel publica su ritmo para widget y notificaciones
+- #184 Hoy de un vistazo: presupuesto por día y semana, movimientos en la primera pantalla
+- #183 Presupuesto conectado a cuentas: de dónde sale cada categoría
+- #182 Calidad en el teléfono 3: letra chica legible
+- #181 Calidad en el teléfono 2: ningún toque principal bajo 40px
+- #180 Calidad en el teléfono: pestañas, toques, safe-area y reduced-motion
+- #179 Gasto rápido reorganizado: monto y teclado arriba, guardar pegado abajo
+- #178 Actualización automática al abrir el panel publicado
+- #177 Teclado legible tras tocarlo e inicio con marca y espera visible
+- #176 Modo simple en iPhone: fecha/hora caben y ningún botón queda negro
+
+## 19 dic 2026 (22)
+
+- #175 Topes por categoría de día, semana y mes en Hoy
+- #174 Calidad: respaldo seguro, hogar vacío único y suite mantenible
+- #173 Unión entre aparatos e Importar: cierres, inversiones e historial de cuotas
+- #172 Hoy: widgets de presupuesto (día, semana, mes) y «Necesita atención» que se quita y se pone
+- #171 Supabase: alinear el registro de la migración de retención
+- #170 Jerarquía visual: lo importante primero en cada pantalla
+- #169 Atajos en Más: Liquidez diaria, fondo de emergencia y tus datos
+- #168 Respaldo con memoria de días y pantalla para volver a una versión
+- #167 Ajustes junto a su dato: fondo de emergencia y tu plan de deudas
+- #166 Una sola regla de montos en los dos almacenes
+- #165 Buscador en todo el panel: lupa, Ctrl+K y las 32 pantallas
+- #164 Deshacer no se lleva lo que se guardó después
+- #163 Importar rechaza JSON que traba la nube; el total del mes suma números
+- #162 Un solo orden en los dos menús y nombres sin choque
+- #161 Transferencias de dos aparatos no comparten grupo
+- #160 Anotar con las mismas reglas: Varios gastos, Gasto rápido y meses que faltan
+- #159 Medianoche sin perder lo escrito y cierre del turno de noche
+- #158 Guía: avisar que cambia la nube y no perder el respaldo
+- #157 Abrir el panel con lo local cuando Supabase no contesta
+- #156 Supabase: detectar posibles duplicados con la misma regla que la app
+- #155 Fechas dentro de su mes y quitar varios con transferencias
+- #154 Horas con AM/PM en todo el panel
+
+## 18 dic 2026 (19)
+
+- #153 CLAUDE.md: esperar el verde de `verify` antes de mergear
+- #152 ADR-001: el recuento de href nació desfasado; 101 en 31 archivos
+- #151 ADR-001: la acción 1 se decide por la cáscara paralela (Opción B)
+- #150 Fase 3: cuánto apartar por semana, días del fondo y patrimonio en tarjetas
+- #149 Horas en formato de 12 horas en todo el panel
+- #148 Reloj: cuenta regresiva como duración, sin horas sin AM/PM
+- #147 Actualizaciones: horas en formato de 12 horas
+- #146 Fase 2: encabezado de Deudas y «Este cheque va así»
+- #145 Supabase: no marcar como posible duplicado los pares "son distintos"
+- #144 Reloj arriba con cuenta regresiva a las 12:00 AM y paso al día nuevo
+- #143 Mapa de pestañas: Presupuesto, Deudas, Simulador en dos sitios y Resumen de metas
+- #142 Cabeceras de seguridad: CSP en Vercel y en el build de GitHub Pages
+- #141 Ajustes: botón para buscar actualizaciones
+- #140 Lienzos: las tablas de navegación ahora derivan del registro
+- #139 Seguridad local: CSV sin fórmulas, servidor solo en esta computadora y aviso de copias al salir
+- #138 Guía: enlaces para arreglar lo que falta y un Importar más claro
+- #137 Próximos: cuándo vence en palabras, conteos y siguiente pago
+- #136 Presupuesto: totales, lo que más se pasó y avisos por grupo
+- #128 Backend foundation: Supabase CAS, audit, recovery and financial projections
+
+## 17 dic 2026 (59)
+
+- #135 Ajustes: escribir colores a mano, quitar cambios y buscar atajos
+- #134 Lienzos: registro derivado de las tablas, con prueba de equivalencia
+- #133 Pasivos: próximo pago, avance y confirmaciones
+- #132 Movimientos: conciliación más rápida y tendencia con promedio
+- #131 Línea de liquidez: cuánto falta y cómo arreglarlo
+- #130 Cuentas: cambio, uso por cuenta y transferencias revisadas
+- #129 Categorías: uso de cada nombre, faltantes y borrar con aviso
+- #127 Guardia de enlaces del panel clásico + apagar los previews de Vercel en claude/*
+- #126 Anual: mes actual, faltantes en rojo, gastos y totales
+- #125 Simulador y Etapas: ¿y si pagas más?, totales y lo que falta
+- #124 Fondeo: tasa real, por firma, filtro y pagos que no cuentan
+- #123 Balance y Capital: totales, ganancia y detalles
+- #122 PF-01 y PF-02A · Conciliación y cuotas individuales
+- #121 Semilla con datos inventados en lugar de datos personales
+- #120 Marco: tapar la fuga de ⌘+clic al panel clásico (Opción B del ADR-001)
+- #119 Paso más suave entre pantallas
+- #118 Mapa financiero, Semana/Día y Mes: más detalle
+- #117 Liquidez, Cheque y Panorama: más detalle y enlaces que faltaban
+- #116 Zona simple: Hoy, Metas, Gasto rápido y Plan con más detalle
+- #115 Revisión y arreglos en el teléfono
+- #112 Zona plan: textos claros y números que cuadran
+- #111 Zona diaria: números que cuadran y textos claros
+- #110 Panel clásico: buscar y arreglar fallas
+- #109 Diseño nuevo y clásico conectados
+- #108 Panel clásico: botón para volver al diseño nuevo
+- #107 Liquidez diaria: horizonte, riesgo antes de cobrar y análisis por cuenta
+- #106 Mapa financiero: calendario interactivo, previsiones y conexiones
+- #105 Supabase: sync integrity, automatic revisions and migration history
+- #104 Cheque y Presupuesto con el diseño nuevo
+- #103 Captura móvil: cuentas, tarjetas, hora y movimientos previstos
+- #102 Pestañas viejas con el diseño nuevo
+- #101 Ajustes deja de ofrecer lo que dentro del marco no pasa
+- #100 Semana y Día con el diseño nuevo
+- #99 Editar movimientos y planes ahí mismo
+- #98 Herramientas dentro del marco, no fuera
+- #97 Reconstruir la página Mes con el diseño nuevo
+- #96 Modo simple: más definición en el diseño
+- #95 Entrada: decir qué hacer cuando Supabase no deja entrar
+- #94 Login: aviso de correo repetido y recuperar contraseña
+- #93 Página de entrada con una cuenta por persona
+- #92 docs: cómo poner el proyecto de Supabase al correr el panel en local
+- #91 Dejar Supabase conectado en el panel publicado
+- #90 Pulir lo nuevo: meses automáticos y sincronización más segura
+- #89 Sincronizar móvil y computadora (Supabase)
+- #88 Fase 1: un solo menú (Hoy, Plan, Metas, Patrimonio, Más) sin borrar nada
+- #87 Pestaña Hoy en el panel completo
+- #86 Modo simple: Hoy, Organizar y Futuro con 3 pestañas cada uno
+- #85 Pasivos · un solo panel de acreedores
+- #84 Panel semanal · primeras integraciones PF-01 a PF-08 y pruebas
+- #83 Presupuesto móvil y navegación entre paneles
+- #82 Próximos con cuotas por fecha, abonos y controles de diseño compartidos
+- #81 Cabecera más delgada, meses de atraso y botón de pago en Pasivos
+- #80 Saltar el pintado de las filas fuera de pantalla
+- #79 Datos a salvo, edición 4× más rápida y deshacer una baja
+- #78 Fase 4: design system fintech y legibilidad de datos
+- #77 UI/UX fase 3: workspaces de paneles con cuadrícula de 12 columnas
+- #76 UI/UX fase 2: tablas personalizables y edición mensual clara
+- #75 UI/UX: workspace adaptable y Panorama personalizable
+- #74 Plan financiero por etapas con avances semanales
+
+## 16 dic 2026 (71)
+
+- #73 Panorama KPIs + behavioral finance signals
+- #72 Exclude card purchases from debt Pagado allocation
+- #71 Align dual-storage migrate, sourceRow, import, and transfer week
+- #70 Fix leftover wiring and a11y from bug hunt
+- #69 Wire QuickAdd accounts and Enter-to-save edits
+- #68 Wire Semana/Día ledger confirms and account pickers
+- #67 Fix stale labels after sidebar renames (#65/#66)
+- #66 Tighten sidebar Spanish titles for tower clarity
+- #65 Rename sidebar to fintech Spanish labels and group titles
+- #64 Polish side panel motion (rail, drawer, Conexiones)
+- #63 Ajustes: color palette customizer (CSS tokens)
+- #62 Color system: cool slate + teal tower palette
+- #61 Layout quality: Ajustes / Ayuda / a11y sparse polish
+- #60 Layout quality: Presupuesto / Próximos / Simulador sparse controls
+- #58 Layout quality: Deudas / Equity / Balance sparse chrome
+- #57 Layout quality: Mes / Semana / Día ledger density
+- #56 Transfer vs card purchase ledger rules (no double-count)
+- #55 Layout quality foundation: sparse tower chrome + rhythm
+- #54 Reorganizar menú Flujo/Patrimonio/Herramientas y asegurar Mi cheque
+- #53 Fix Mi cheque Alta bugs from #46 review
+- #52 Empty Pages first-run without Supabase Auth
+- #51 Port Mi cheque (#46) onto main without Supabase Auth
+- #50 Polish empty states and loading skeleton
+- #49 Deudas: editar Dinero atrasado por deuda
+- #48 Improve accessibility for charts and navigation
+- #47 Make Mes and Deudas usable on mobile
+- #46 Fase 3 · Mi cheque y proyección de liquidez semanal
+- #45 Add debt payment and budget validation guards (DCDP-53)
+- #44 Deudas: sección Dinero atrasado por deuda
+- #43 Mes empty weeks polish (DCDP-52)
+- #42 Mes create → navigate to #/mes/:id (DCDP-51)
+- #41 Deudas: sección Atrasado por deuda
+- #40 Add JSON import/restore matching export shape
+- #39 Add sticky Conexiones tab at the bottom of the side panel
+- #38 Redesign sidebar: visible collapse, room groups, denser rail
+- #37 Decouple side panel: nav, conexiones, drawer, collapse modules
+- #36 Make left side panel collapsible (desktop rail)
+- #35 Resumen as ATC tower-control hub
+- #33 Fintech semantic color system (premium palette)
+- #32 Panel lateral: nav + Conexiones (móvil)
+- #31 Add Ajustes page and move Conexiones list
+- #30 Strip redundant copy and duplicate panels
+- #29 Tighten table/form density on tower pages
+- #28 Simplify tower page density (Spanish copy + spacing)
+- #27 Próximos pagos: create/edit/delete with persistence
+- #26 Data links, UI autonomy, and collapsible header
+- #25 Tower cockpit: Herramientas (Simulador, Categorías, Cómo usar)
+- #24 Tower cockpit: Patrimonio rest (Balance, Cuentas, Prop firms)
+- #23 Tower cockpit: Flujo planning (Presupuesto, Próximos)
+- #22 Tower cockpit: Flujo ledger (Mes, Semana, Día)
+- #21 Tower cockpit: Flujo overview (Resumen, Detalle, Anual)
+- #20 Equity + Deudas tower: ahorros, KPIs, ops cockpit
+- #19 Elevate sticky top shell (brand, context, stats strip)
+- #18 Presupuesto semanal con ingresos
+- #17 UI v2: export CSV y polish final
+- #16 UI v2: sparklines y charts en Balance
+- #15 UI v2: filtros y acciones en lote en Mes/Semana/Día
+- #14 UI v2 shell: salto rápido, FAB y densidad
+- #13 Add edit mode for nav bar and page fields (Spanish UI)
+- #12 Inversiones: cuentas de inversión y metas
+- #11 Mobile UI polish: nav, touch targets, forms, card tables
+- #10 Expand ledger Nombres presets (seed categories)
+- #9 Group Spanish nav into Flujo, Patrimonio, Herramientas
+- #8 Add Balance de todo net-worth overview
+- #7 Add Inversiones MTM holdings tracker
+- #6 Add Semana and Día quick-entry views under Mes
+- #5 Add Prop firms eval tracker page
+- #4 Add accounts and two-leg transfers (slice A)
+- #3 Polish panel UI typography, spacing, and mobile nav
+- #2 GitHub Pages: full seeded finance panel (localStorage)
+- #1 fix Windows npm test EBUSY cleanup

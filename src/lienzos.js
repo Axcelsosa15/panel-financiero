@@ -110,7 +110,7 @@ export const FLUJOS = [
   { id: "deudas", label: "Deudas", hint: "Pasivos, pagos fijos y simulador de pagos", tabs: ["pasivos", "pagos-fijos", "simulador"] },
   { id: "metas", label: "Metas", hint: "Resumen, lo que viene y lo que apartas", tabs: ["resumen-metas", "proximos", "apartar", "ideas", "anual", "etapas"] },
   { id: "patrimonio", label: "Patrimonio", hint: "Cuentas, balance, capital y fondeo", tabs: ["cuentas", "balance", "capital", "fondeo", "panorama"] },
-  { id: "herramientas", label: "Herramientas", hint: "Categorías, ajustes y guía", tabs: ["categorias", "ajustes", "guia"] },
+  { id: "herramientas", label: "Herramientas", hint: "Todas tus herramientas, categorías, ajustes y guía", tabs: ["todas", "categorias", "ajustes", "guia"] },
 ];
 
 /** Lienzos que son «vista completa» dentro de otra pestaña, en orden. */
@@ -147,6 +147,7 @@ export const LIENZOS = [
   { id: "panorama", label: "Panorama", flow: "patrimonio", simple: "/patrimonio/panorama", wraps: "/panorama", toolHint: "Todo junto en una pantalla, con paneles que puedes mover", nav: { href: "/panorama", label: "Panorama", rail: "Rs", room: "patrimonio" } },
   { id: "simulador", label: "Simulador", flow: "deudas", simple: "/plan/simulador", wraps: "/simulador", toolHint: "Prueba escenarios antes de decidir", nav: { href: "/simulador", label: "Simulador", rail: "Si", room: "deudas" } },
   { id: "etapas", label: "Etapas", flow: "metas", simple: "/metas/etapas", wraps: "/etapas", toolHint: "Plan maestro: estabilidad, emergencia y crecimiento", nav: { href: "/etapas", label: "Etapas", rail: "Et", room: "metas" } },
+  { id: "todas", label: "Todas", flow: "herramientas", simple: "/herramientas/todas", akin: "/ajustes", toolHint: "Buscar, fijar y ver lo que el panel hace por dentro" },
   { id: "categorias", label: "Categorías", flow: "herramientas", simple: "/herramientas/categorias", wraps: "/categorias", toolHint: "Mapa de páginas y categorías", nav: { href: "/categorias", label: "Categorías", rail: "Ca", room: "herramientas" } },
   { id: "ajustes", label: "Ajustes", flow: "herramientas", simple: "/herramientas/ajustes", wraps: "/ajustes", toolHint: "Conexiones, respaldo y preferencias", nav: { href: "/ajustes", label: "Ajustes", rail: "Aj", room: "herramientas" } },
   { id: "guia", label: "Guía", flow: "herramientas", simple: "/herramientas/guia", wraps: "/ayuda", toolHint: "Cómo usar el panel", nav: { href: "/ayuda", label: "Guía", rail: "Ay", room: "herramientas" } },

@@ -365,8 +365,14 @@ export const FLOWS_DORADO = [
     {
       "id": "herramientas",
       "label": "Herramientas",
-      "hint": "Categorías, ajustes y guía",
+      "hint": "Todas tus herramientas, categorías, ajustes y guía",
       "tabs": [
+        {
+          "id": "todas",
+          "label": "Todas",
+          "path": "/herramientas/todas",
+          "classic": "/ajustes"
+        },
         {
           "id": "categorias",
           "label": "Categorías",
@@ -431,6 +437,7 @@ export const TOOL_HINTS_DORADO = {
     "panorama": "Todo junto en una pantalla, con paneles que puedes mover",
     "simulador": "Prueba escenarios antes de decidir",
     "etapas": "Plan maestro: estabilidad, emergencia y crecimiento",
+    "todas": "Buscar, fijar y ver lo que el panel hace por dentro",
     "categorias": "Mapa de páginas y categorías",
     "ajustes": "Conexiones, respaldo y preferencias",
     "guia": "Cómo usar el panel"

@@ -11,7 +11,7 @@ import { senalesPresupuesto } from "./senales.js";
 import { colorCategoria } from "./hoyResumen.js";
 import { nivelBarra, presupuestoPorCuenta, textoQueda, topesConCambios, topesGuardados } from "./topes.js";
 import { normalizeTopes, assertTopesAccounts } from "../../server/topesSettings.js";
-import { optionalUserAmount } from "../../server/fieldParsers.js";
+import { leerMonto, optionalUserAmount } from "../../server/fieldParsers.js";
 import TxnEditList from "./TxnEdit";
 import BatchMethod from "./BatchMethod";
 import CategoriaDetalle from "./CategoriaDetalle";
@@ -356,6 +356,7 @@ function Presupuesto({ state, save }) {
   const [limits, setLimits] = useState({});
   const [caps, setCaps] = useState({});
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState("");
   const saved = topesGuardados(state);
   const capKey = (bar) => `${bar.group}:${bar.name.trim().toLocaleLowerCase("es")}`;
   const savedCap = (bar) => saved.find((row) => `${row.seccion}:${row.categoria.toLocaleLowerCase("es")}` === capKey(bar)) || null;
@@ -371,11 +372,32 @@ function Presupuesto({ state, save }) {
   const lineNames = new Set(bars.map((bar) => `${bar.group}:${bar.name}`));
   const free = expenseCategories(state).filter((option) => !lineNames.has(`${option.group}:${option.name}`));
 
+  // Lo que de verdad cambió: volver a dejar el valor de antes no cuenta. Un
+  // monto que no se entiende sí cuenta, para que Guardar lo revise y lo diga.
+  const cambioMonto = (escrito, guardado) => {
+    const { value, error } = leerMonto(escrito);
+    return Boolean(error) || (value ?? 0) !== (Number(guardado) || 0);
+  };
+  const changed = bars.filter((bar) => bar.id in limits && cambioMonto(limits[bar.id], bar.limit));
+  const cappedBars = bars.filter((bar) => {
+    const edit = caps[bar.id];
+    if (!edit) return false;
+    const cap = savedCap(bar);
+    return ["dia", "semana"].some((field) => field in edit && (cambioMonto(edit[field], cap?.[field]) || (String(edit[field]).trim() === "") !== (cap?.[field] == null)))
+      || ("cuentaId" in edit && String(edit.cuentaId) !== String(cap?.cuentaId ?? ""));
+  });
+  const cuantos = new Set([...changed, ...cappedBars].map((bar) => bar.id)).size;
+  useDraftGuard(editing && (cuantos > 0 || busy));
+
+  const cancelar = () => {
+    if (cuantos && !window.confirm(`¿Descartar los cambios de ${cuantos} ${cuantos === 1 ? "límite" : "límites"} sin guardar?`)) return;
+    setEditing(false);
+    setLimits({});
+    setCaps({});
+  };
+
   const saveLimits = async () => {
-    const changed = bars.filter((bar) => bar.id in limits && Number(limits[bar.id]) !== bar.limit);
-    const capChanges = bars
-      .filter((bar) => bar.id in caps)
-      .map((bar) => ({ categoria: bar.name, seccion: bar.group, ...caps[bar.id] }));
+    const capChanges = cappedBars.map((bar) => ({ categoria: bar.name, seccion: bar.group, ...caps[bar.id] }));
     setBusy(true);
     try {
       if (changed.length || capChanges.length) {
@@ -395,6 +417,7 @@ function Presupuesto({ state, save }) {
       setEditing(false);
       setLimits({});
       setCaps({});
+      setDone(cuantos ? `Guardaste ${cuantos} ${cuantos === 1 ? "límite" : "límites"}.` : "No había cambios que guardar.");
     } catch {
       // save() enseña el error.
     } finally {
@@ -426,13 +449,14 @@ function Presupuesto({ state, save }) {
           <h2 id="s-budget-title">Presupuesto por categoría</h2>
           {editing ? (
             <div className="s-actions-inline">
-              <button type="button" className="s-ghost" onClick={() => { setEditing(false); setLimits({}); setCaps({}); }}>Cancelar</button>
+              <button type="button" className="s-ghost" disabled={busy} onClick={cancelar}>Cancelar</button>
               <BotonAccion className="s-primary" ocupado={busy} onClick={saveLimits}>Guardar límites</BotonAccion>
             </div>
           ) : (
-            <button type="button" className="s-ghost" onClick={() => setEditing(true)}>Editar límites</button>
+            <button type="button" className="s-ghost" onClick={() => { setDone(""); setEditing(true); }}>Editar límites</button>
           )}
         </header>
+        {done ? <p className="s-done" role="status">{done}</p> : null}
         {bars.length ? (
           <ul className="s-bars">
             {bars.map((bar) => {
@@ -589,12 +613,25 @@ function Pendientes({ state, save }) {
   const rows = pendingTxns(state);
   const categories = expenseCategories(state);
   const [choice, setChoice] = useState({});
-  const [busy, setBusy] = useState(false);
+  // Cada fila lleva su propio «guardando»: puedes seguir con la próxima.
+  const [ocupadas, setOcupadas] = useState(() => new Set());
+  const ocupadasRef = useRef(new Set());
+  const [done, setDone] = useState(null);
+  // Con flechas, el selector cambia en cada opción que pasas: ahí se guarda al
+  // salir del campo o con Enter, no a medio camino.
+  const conFlechas = useRef(false);
+  const ocupar = (id, si) => {
+    if (si) ocupadasRef.current.add(id);
+    else ocupadasRef.current.delete(id);
+    setOcupadas(new Set(ocupadasRef.current));
+  };
 
   const assign = async (txn, boton) => {
-    const name = choice[txn.id];
-    if (!name || busy) return;
-    setBusy(true);
+    const name = boton.closest("li")?.querySelector("select")?.value;
+    if (!name || ocupadasRef.current.has(txn.id)) return;
+    conFlechas.current = false;
+    ocupar(txn.id, true);
+    setDone(null);
     try {
       // Naming an existing movement may make it count toward a debt that
       // already has a manual payment. Use the same guard as all ledger edits.
@@ -606,23 +643,26 @@ function Pendientes({ state, save }) {
       }))) return;
       suavizarBaja([boton.closest("li")]);
       await save(() => api.patchTxn(txn.id, { name }));
+      setDone({ id: txn.id, texto: `Asignado a ${name}` });
     } catch {
-      // save() enseña el error.
+      // save() enseña el error; la fila se queda con lo elegido y «Asignar».
     } finally {
-      setBusy(false);
+      ocupar(txn.id, false);
     }
   };
 
   const remove = async (txn, boton) => {
+    if (ocupadasRef.current.has(txn.id)) return;
     if (!window.confirm(`¿Quitar «${txn.notes || "Gasto sin nota"}» de ${money(txn.amount)}?`)) return;
     suavizarBaja([boton.closest("li")]);
-    setBusy(true);
+    ocupar(txn.id, true);
+    setDone(null);
     try {
       await save(() => api.deleteTxn(txn.id));
     } catch {
       // save() enseña el error.
     } finally {
-      setBusy(false);
+      ocupar(txn.id, false);
     }
   };
 
@@ -633,12 +673,15 @@ function Pendientes({ state, save }) {
           <h2 id="s-pending-title">Pendientes · {rows.length}</h2>
           <span className="s-muted">Gastos que anotaste sin categoría</span>
         </header>
+        {/* Con Deshacer la fila vuelve: el aviso ya no sería cierto. */}
+        {done && !rows.some((txn) => txn.id === done.id) ? <p className="s-done" role="status">{done.texto} · {rows.length ? `${rows.length === 1 ? "queda" : "quedan"} ${rows.length}` : "no queda ninguno"}</p> : null}
         {rows.length ? (
           <ul className="s-list s-pending">
             {rows.map((txn) => {
               const options = categories.filter((option) => option.group === txn.section);
+              const ocupada = ocupadas.has(txn.id);
               return (
-                <li key={txn.id}>
+                <li key={txn.id} aria-busy={ocupada || undefined}>
                   <span className="s-date-chip">{shortDate(txn.date)}</span>
                   <span className="s-list-main">
                     <strong>{txn.notes || "Gasto sin nota"}</strong>
@@ -650,12 +693,24 @@ function Pendientes({ state, save }) {
                         <select
                           aria-label={`Categoría para ${txn.notes || "el gasto"} de ${money(txn.amount)}`}
                           value={choice[txn.id] || ""}
-                          onChange={(event) => setChoice((current) => ({ ...current, [txn.id]: event.target.value }))}
+                          disabled={ocupada}
+                          onPointerDown={() => { conFlechas.current = false; }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" && choice[txn.id]) { event.preventDefault(); assign(txn, event.currentTarget); }
+                            else if (event.key !== "Tab") conFlechas.current = true;
+                          }}
+                          onBlur={({ currentTarget }) => { if (conFlechas.current) { conFlechas.current = false; assign(txn, currentTarget); } }}
+                          onChange={(event) => {
+                            const { value } = event.target;
+                            setChoice((current) => ({ ...current, [txn.id]: value }));
+                            if (value && !conFlechas.current) assign(txn, event.currentTarget);
+                          }}
                         >
                           <option value="">Elegir…</option>
                           {options.map((option) => <option key={option.name} value={option.name}>{option.name}</option>)}
                         </select>
-                        <button type="button" className="s-primary s-small" disabled={busy || !choice[txn.id]} onClick={({ currentTarget }) => assign(txn, currentTarget)}>Asignar</button>
+                        {/* Elegir ya guarda. El botón solo sale si quedó algo elegido sin guardar (falló o dijiste que no). */}
+                        {choice[txn.id] && !ocupada ? <button type="button" className="s-primary s-small" onClick={({ currentTarget }) => assign(txn, currentTarget)}>Asignar</button> : null}
                       </>
                     ) : (
                       /* Sin categorías de esta sección el selector salía vacío y sin salida (B3).
@@ -665,7 +720,7 @@ function Pendientes({ state, save }) {
                         <a className="s-link" href={hrefOf("/herramientas/categorias")}>Crear categoría →</a>
                       </span>
                     )}
-                    <button type="button" className="s-icon" aria-label={`Quitar ${txn.notes || "gasto"}`} disabled={busy} onClick={({ currentTarget }) => remove(txn, currentTarget)}>×</button>
+                    <button type="button" className="s-icon" aria-label={`Quitar ${txn.notes || "gasto"}`} disabled={ocupada} onClick={({ currentTarget }) => remove(txn, currentTarget)}>×</button>
                   </span>
                 </li>
               );

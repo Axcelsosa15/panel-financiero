@@ -1,0 +1,31 @@
+name: Dependencias
+# Nivel 5 (mantenimiento): revisa los paquetes con fallos de seguridad conocidos.
+# Falla con uno «critical» y deja la lista completa en el resumen del run.
+# Los «high» que ya se conocen están en TECH_DEBT.md (TD25).
+on:
+  pull_request:
+    branches: [main]
+    paths: [package.json, package-lock.json, .github/workflows/dependencias.yml]
+  schedule:
+    - cron: "0 14 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Lista de fallos conocidos
+        run: |
+          {
+            echo "## npm audit"
+            echo '```'
+            npm audit || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Falla con un fallo crítico
+        run: npm audit --audit-level=critical

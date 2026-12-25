@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { api } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
+import { useDraftGuard } from "../draftGuard.js";
+import { useSubmitLock } from "../useSubmitLock.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import PagarButton from "../PagoDeuda";
 import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
@@ -8,6 +10,34 @@ import { hrefOf } from "./routes.js";
 import { money, shortDate } from "./simpleModel.js";
 import { ESTADO_LABEL, pagoFijoTxn, pagosFijos } from "./pagosFijos.js";
 import "./pagos-fijos-layout.css";
+
+/** El día de pago ahí mismo: se guarda en la línea del presupuesto o en la deuda. */
+function DiaDePago({ row, save, onListo }) {
+  const [dia, setDia] = useState("");
+  const [error, setError] = useState("");
+  const lock = useSubmitLock();
+  const errorId = useId();
+  useDraftGuard(Boolean(dia) || lock.busy);
+  const guardar = (event) => {
+    event.preventDefault();
+    const dueDay = Number(dia);
+    if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) { setError("Pon un día entre 1 y 31."); return; }
+    lock.run(() => save(() => (row.tipo === "deuda" ? api.patchDebt(row.id, { dueDay }) : api.patchBudget(row.id, { dueDay })))
+      .then(() => onListo(`${row.nombre}: se paga el día ${dueDay}. Ya está en el calendario.`))
+      .catch(() => { /* save() enseña el error; se queda el día escrito. */ }));
+  };
+  return (
+    <form className="s-pf-dia" onSubmit={guardar} noValidate>
+      <label className="s-field">
+        <span>Día de pago (1-31)</span>
+        <input inputMode="numeric" maxLength={2} aria-label={`Día de pago de ${row.nombre}`} value={dia} disabled={lock.busy} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
+          onChange={(event) => { setError(""); setDia(event.target.value.replace(/\D/g, "")); }} />
+      </label>
+      <BotonAccion type="submit" className="s-ghost" ocupado={lock.busy} disabled={!dia} aria-label={`Guardar día de ${row.nombre}`}>Guardar día</BotonAccion>
+      {error ? <p id={errorId} className="s-problem" role="alert">{error}</p> : null}
+    </form>
+  );
+}
 
 const TONO = { vencido: "is-bad", hoy: "is-warn", parcial: "is-warn", pendiente: "", pagado: "is-good" };
 
@@ -27,6 +57,7 @@ export default function PagosFijos({ state, save }) {
   const data = pagosFijos(state);
   const debtsById = new Map((state?.debts?.rows || []).map((row) => [row.id, row]));
   const [busy, setBusy] = useState(null);
+  const [diaListo, setDiaListo] = useState("");
 
   const pagarFijo = async (item) => {
     const entry = pagoFijoTxn(item, data.today);
@@ -78,6 +109,7 @@ export default function PagosFijos({ state, save }) {
         <header className="s-card-head">
           <h2 id="s-pf-title">Calendario del mes</h2>
         </header>
+        {diaListo ? <p className="s-done" role="status">{diaListo}</p> : null}
         {data.items.length ? (
           <ul className="s-list s-pf-list">
             {data.items.map((item) => {
@@ -109,7 +141,7 @@ export default function PagosFijos({ state, save }) {
             <p className="s-empty">No hay pagos con día este mes. Cuando una deuda o un fijo tenga día de pago, aquí verás su calendario y podrás marcarlo pagado.</p>
             <div className="s-actions-inline">
               <a className="s-link" href={hrefOf("/plan/pasivos")}>Poner día en Pasivos →</a>
-              <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner día en Presupuesto →</a>
+              <a className="s-link" href={hrefOf("/plan/presupuesto/completo")}>Poner día en Límites por semana →</a>
             </div>
           </>
         )}
@@ -130,18 +162,19 @@ export default function PagosFijos({ state, save }) {
       {data.sinDia.length ? (
         <section className="s-card s-soft" aria-labelledby="s-pf-sindia">
           <header className="s-card-head"><h2 id="s-pf-sindia">Sin día de pago</h2></header>
-          <p className="s-muted">No entran al calendario hasta que tengan día.</p>
-          <ul className="s-list">
+          <p className="s-muted">No entran al calendario hasta que tengan día. Ponlo aquí mismo.</p>
+          <ul className="s-list s-pf-sindia">
             {data.sinDia.map((row) => (
               <li key={`${row.tipo}:${row.id}`}>
                 <span className="s-list-main"><strong>{row.nombre}</strong><small>{row.tipo === "deuda" ? "Deuda" : "Fijo"}</small></span>
                 <span className="s-amount-out">{money(row.monto)}</span>
+                <DiaDePago row={row} save={save} onListo={setDiaListo} />
               </li>
             ))}
           </ul>
           <div className="s-actions-inline">
             <a className="s-link" href={hrefOf("/plan/pasivos")}>Ir a Pasivos →</a>
-            <a className="s-link" href={hrefOf("/plan/presupuesto")}>Ir a Presupuesto →</a>
+            <a className="s-link" href={hrefOf("/plan/presupuesto/completo")}>Ir a Límites por semana →</a>
             <a className="s-link" href={hrefOf("/metas")}>Todo lo que viene, en Próximos →</a>
           </div>
         </section>

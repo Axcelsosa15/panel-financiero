@@ -2,6 +2,10 @@ import { useMemo, useState } from "react";
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
 import { localTime } from "../txnCapture.js";
+import BotonAccion from "../BotonAccion.jsx";
+import { useDraftGuard } from "../draftGuard.js";
+import { useSubmitLock } from "../useSubmitLock.js";
+import { leerMonto } from "../../server/fieldParsers.js";
 import { api } from "../api";
 import { fecha, fechaCorta, cuenta } from "../format";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -186,6 +190,9 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
   const [accountId, setAccountId] = useState("");
   const section = SECTIONS.find((item) => item.id === sectionId) || SECTIONS[0];
   const listId = `s-add-${current.id}`;
+  const lock = useSubmitLock();
+  const [hecho, setHecho] = useState("");
+  useDraftGuard(Boolean(name.trim() || amount.trim()) || lock.busy);
   return (
     <section className="s-card" aria-label={label}>
       <div className="s-card-head">
@@ -195,51 +202,56 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
       {disabled ? <p className="s-note is-warn">Esta fecha está fuera del mes: elige un día del mes para agregar.</p> : null}
       <form
         className="s-plan-form s-week-add"
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
           if (disabled) return;
-          const next = name.trim();
-          const nextAccountId = accountId === "" ? null : Number(accountId);
-          if (!(await guard(next, sectionId, nextAccountId))) return;
-          save(() => api.createTxn({
-            monthId: current.id,
-            week,
-            section: sectionId,
-            name: next || null,
-            amount: amount === "" ? null : amount,
-            date: (fixedDate || date) || null,
-            time: time || null,
-            accountId: nextAccountId,
-          })).then(() => {
-            setName("");
-            setAmount("");
-          }).catch(() => {});
+          lock.run(async () => {
+            setHecho("");
+            const next = name.trim();
+            const nextAccountId = accountId === "" ? null : Number(accountId);
+            if (!(await guard(next, sectionId, nextAccountId))) return;
+            await save(() => api.createTxn({
+              monthId: current.id,
+              week,
+              section: sectionId,
+              name: next || null,
+              amount: amount === "" ? null : amount,
+              date: (fixedDate || date) || null,
+              time: time || null,
+              accountId: nextAccountId,
+            })).then(() => {
+              const monto = leerMonto(amount).value;
+              setHecho(`Agregado: ${next || section.name}${monto == null ? " · sin monto" : ` por ${money(monto, { cents: !Number.isInteger(monto) })}`}`);
+              setName("");
+              setAmount("");
+            }).catch(() => { /* save() enseña el error; se queda lo escrito. */ });
+          });
         }}
       >
         <label className="s-field">
           <span>Sección</span>
-          <select aria-label="Sección" value={sectionId} disabled={disabled} onChange={(event) => setSectionId(event.target.value)}>
+          <select aria-label="Sección" value={sectionId} disabled={disabled || lock.busy} onChange={(event) => setSectionId(event.target.value)}>
             {SECTIONS.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
           </select>
         </label>
         <label className="s-field">
           <span>{section.name}</span>
-          <input list={listId} aria-label={section.name} placeholder={section.name} value={name} disabled={disabled} onChange={(event) => setName(event.target.value)} />
+          <input list={listId} aria-label={section.name} placeholder={section.name} value={name} disabled={disabled || lock.busy} onChange={(event) => setName(event.target.value)} />
         </label>
         <label className="s-field">
           <span>Monto</span>
-          <input aria-label="Monto" placeholder="0.00" inputMode="decimal" value={amount} disabled={disabled} onChange={(event) => setAmount(event.target.value)} />
+          <input aria-label="Monto" placeholder="0.00" inputMode="decimal" value={amount} disabled={disabled || lock.busy} onChange={(event) => setAmount(event.target.value.replace(/[^0-9.,]/g, ""))} />
         </label>
         {fixedDate ? null : (
           <label className="s-field">
             <span>Fecha</span>
-            <input type="date" aria-label="Fecha" value={date} onChange={(event) => { setDate(event.target.value); setTime(event.target.value === state.today ? localTime() : ""); }} />
+            <input type="date" aria-label="Fecha" value={date} disabled={lock.busy} onChange={(event) => { setDate(event.target.value); setTime(event.target.value === state.today ? localTime() : ""); }} />
           </label>
         )}
-        <label className="s-field"><span>Hora</span><input type="time" step="1" aria-label="Hora" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+        <label className="s-field"><span>Hora</span><input type="time" step="1" aria-label="Hora" value={time} disabled={lock.busy} onChange={(e) => setTime(e.target.value)} /></label>
         <label className="s-field">
           <span>Cuenta</span>
-          <select aria-label="Cuenta" value={accountId} disabled={disabled} onChange={(event) => setAccountId(event.target.value)}>
+          <select aria-label="Cuenta" value={accountId} disabled={disabled || lock.busy} onChange={(event) => setAccountId(event.target.value)}>
             <option value="">Sin cuenta</option>
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>{account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}</option>
@@ -247,10 +259,11 @@ function AddForm({ state, save, current, week, fixedDate, defaultDate, disabled,
           </select>
         </label>
         <div className="s-actions">
-          <button type="submit" className="s-primary" disabled={disabled}>Agregar</button>
+          <BotonAccion type="submit" className="s-primary" ocupado={lock.busy} disabled={disabled}>Agregar</BotonAccion>
         </div>
         <datalist id={listId}>{sectionOptions(state, section).map((option) => <option key={option} value={option} />)}</datalist>
       </form>
+      {hecho ? <p className="s-done" role="status">{hecho}</p> : null}
     </section>
   );
 }
