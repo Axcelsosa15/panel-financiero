@@ -59,11 +59,8 @@ export default function TopShell({
             apilar en móvil y dejaba dos filas de 44px medio vacías. */}
         <div className="brand-row">
           <a className="brand" href={powerhouse?"#"+IMMERSIVE_HOME:"#/"} aria-label={powerhouse?"P. Finance — Hoy":"Panel financiero — volver al modo simple"}>
-            <span className="brand-mark" aria-hidden="true">
-              <span className="brand-mark-bar" />
-              <span className="brand-mark-bar short" />
-              <span className="brand-mark-bar mid" />
-            </span>
+            {/* La misma marca «P.» del diseño nuevo: una sola app. */}
+            <span className="brand-mark is-p" aria-hidden="true">P.</span>
             <span className="brand-text">{powerhouse?"P. Finance":"Panel financiero"}</span>
           </a>
           {powerhouse?<span className="powerhouse-mode">Panel completo</span>:null}

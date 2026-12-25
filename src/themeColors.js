@@ -1,15 +1,15 @@
 /** Chart / SVG palette aligned with CSS semantic tokens in styles.css. */
 
 export const DEFAULT_THEME_COLORS = {
-  primary: "#0F766E",
-  primaryHover: "#0D5F59",
-  positive: "#047857",
-  savings: "#0891B2",
-  negative: "#B42318",
-  warning: "#A16207",
-  accent: "#155E75",
-  textSecondary: "#526174",
-  border: "#D7DEE6",
+  primary: "#213B32",
+  primaryHover: "#18302A",
+  positive: "#2F6B3F",
+  savings: "#2F5446",
+  negative: "#B3261E",
+  warning: "#9A5A0B",
+  accent: "#1F6F6B",
+  textSecondary: "#5A635E",
+  border: "#E3E6DE",
 };
 
 /** Mutable chart colors — updated when a palette is applied. */

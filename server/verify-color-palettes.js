@@ -42,7 +42,7 @@ function check(name, actual, expected) {
 
 check("default palette id", DEFAULT_PALETTE_ID, "slate-teal");
 check("preset count in range", COLOR_PALETTES.length >= 8 && COLOR_PALETTES.length <= 16, true);
-check("default tokens primary teal", DEFAULT_TOKENS.primary, "#0F766E");
+check("default tokens primary: diseño nuevo", DEFAULT_TOKENS.primary, "#213B32");
 check("known default id", isKnownPaletteId("slate-teal"), true);
 check("rejects unknown id", isKnownPaletteId("neon-purple"), false);
 check("getPaletteById fallback", getPaletteById("missing").id, "slate-teal");
@@ -68,7 +68,7 @@ check("expand derives subtle", /^#[0-9A-F]{6}$/.test(expanded.primarySubtle), tr
 const resolvedDefault = resolvePaletteTokens(null);
 check("resolve default id", resolvedDefault.paletteId, "slate-teal");
 check("resolve default not custom", resolvedDefault.isCustomized, false);
-check("resolve default primary", resolvedDefault.tokens.primary, "#0F766E");
+check("resolve default primary", resolvedDefault.tokens.primary, "#213B32");
 
 const resolvedCustom = resolvePaletteTokens({
   paletteId: "forest",
