@@ -8,7 +8,7 @@
  *  - Sin límites no se inventan cifras (estado sin-presupuesto, nulls).
  *  - Mes pasado: ritmo $0 y exceso aparte.
  *  - Desde el estado completo se usa el mes en curso, no el mes activo.
- *  - hoy.gastado incluye fijos/deuda/ahorro (criterio actual del panel).
+ *  - hoy.gastado solo incluye variable; mes mantiene su total general.
  *  - El cambio material ignora la hora de actualización.
  */
 import assert from "node:assert/strict";
@@ -141,9 +141,11 @@ check("desde el estado: mes en curso aunque el activo sea otro", () => {
   assert.equal(s.fecha, "2026-12-20");
   assert.equal(s.mes.gastado, 1393.15);
   assert.equal(s.mes.diasRestantes, 12);
-  // Hoy incluye el fijo de $12 (criterio actual) y no el ingreso.
-  assert.equal(s.hoy.gastado, 30.5);
-  assert.equal(s.hoy.queda, 22.61);
+  // L2-8: el fijo de $12 sigue en el total mensual, pero no en el día.
+  assert.equal(s.hoy.gastado, 18.5);
+  assert.equal(s.mes.restante, 606.85);
+  assert.equal(s.hoy.presupuesto, 52.11);
+  assert.equal(s.hoy.queda, 33.61);
 });
 
 check("cambio material ignora la hora, no las cifras", () => {

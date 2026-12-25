@@ -14,19 +14,15 @@
  * Sin límites mensuales: estado "sin-presupuesto" y cifras en null; no se
  * inventan números, igual que hace Hoy.
  *
- * Decisión conocida: `hoy.gastado` incluye fijos, deuda y ahorro, porque es
- * el criterio actual del panel (resumenMovimientosHoy: todo lo que no es
- * ingreso ni transferencia). El día que se paga la renta el % del día
- * saltará. Si algún día se quiere un ritmo solo de gasto variable, se
- * cambia este productor, no el contrato.
+ * L2-8: hoy.gastado solo mide variable. La parte pendiente de fijo, deuda
+ * y ahorro queda apartada antes de calcular día, semana y mañana. El objeto
+ * mes mantiene el presupuesto general (no se confunde con dinero disponible).
  *
  * Funciones puras, probadas en server/verify-ritmo-snapshot.js.
  */
-import { estadoRitmoHoy, presupuestoRitmo, resumenMovimientosHoy } from "./simple/hoyResumen.js";
-import { todayTxns } from "./simple/simpleModel.js";
+import { esGastoVariable, estadoRitmoHoy, presupuestoRitmo, ritmoDisponible } from "./simple/hoyResumen.js";
 
 const ESTADOS = { bien: "vas-bien", apretado: "apretado", pasado: "pasado" };
-const SPENDING = ["fijo", "variable", "ahorro", "deuda"];
 
 function num(value) {
   const n = Number(value);
@@ -42,7 +38,8 @@ function cents(value) {
  * @param {object} input
  * @param {number} input.budgetTotal    Suma de límites mensuales.
  * @param {number} input.gastadoMes     Fijo+variable+ahorro+deuda del mes en curso.
- * @param {number} input.gastadoHoy     Salidas de hoy (sin ingreso ni transferencias).
+ * @param {number} input.gastadoHoy     Gasto variable de hoy.
+ * @param {number} [input.reservado]     Fijo, deuda y ahorro pendientes del mes.
  * @param {number} input.diasRestantes  Días del mes contando hoy (>= 1).
  * @param {string} input.fecha          "YYYY-MM-DD" local.
  * @param {string} input.actualizadoEn  ISO 8601.
@@ -53,6 +50,7 @@ export function ritmoSnapshot(input) {
   const gastadoHoy = cents(input?.gastadoHoy);
   const dias = Math.floor(num(input?.diasRestantes));
   const restante = cents(budget - gastadoMes);
+  const restanteLibre = cents(restante - Math.max(0, cents(input?.reservado)));
 
   const base = {
     version: 2,
@@ -80,9 +78,9 @@ export function ritmoSnapshot(input) {
   }
 
   const excesoMes = restante < 0 ? cents(-restante) : 0;
-  const ritmo = presupuestoRitmo({ budget, left: restante }, dias, gastadoHoy);
+  const ritmo = presupuestoRitmo({ budget, left: restanteLibre }, dias, gastadoHoy);
   const dia = estadoRitmoHoy(ritmo, gastadoHoy);
-  const manana = dias > 1 ? cents(Math.max(0, restante) / (dias - 1)) : null;
+  const manana = dias > 1 ? cents(Math.max(0, restanteLibre) / (dias - 1)) : null;
 
   return {
     ...base,
@@ -133,8 +131,8 @@ function salidasPorDia(state){
   for(const mes of state?.ledger||[]){
     if(mes?.month?.kind!=="plan")continue;
     for(const t of mes.transactions||[]){
-      if(!t||t.transferGroupId!=null||t.section==="ingreso"||t.amount==null||!isoValida(t.date))continue;
-      porDia.set(t.date,(porDia.get(t.date)||0)+num(t.amount));
+      if(!t||t.transferGroupId!=null||t.transferLeg!=null||t.section==="ingreso"||t.amount==null||!isoValida(t.date))continue;
+      porDia.set(t.date,(porDia.get(t.date)||0)+(esGastoVariable(t)?Math.round(num(t.amount)*100):0));
     }
   }
   return porDia;
@@ -147,7 +145,7 @@ export function gastoGrandeHoy(state,presupuestoDia){
   for(const mes of state?.ledger||[]){
     if(mes?.month?.kind!=="plan")continue;
     for(const t of mes.transactions||[]){
-      if(!t||t.transferGroupId!=null||t.section==="ingreso"||t.amount==null||t.date!==hoy)continue;
+      if(!esGastoVariable(t)||t.date!==hoy)continue;
       mayor=Math.max(mayor,num(t.amount));
     }
   }
@@ -156,23 +154,25 @@ export function gastoGrandeHoy(state,presupuestoDia){
 }
 
 /**
- * Racha: días seguidos hasta hoy con salidas <= ritmo diario promedio del
- * mes (presupuesto mensual / días del mes). Hoy cuenta si va dentro; si hoy
+ * Racha: días seguidos hasta hoy con gastos variables <= ritmo diario promedio del
+ * mes (presupuesto variable / días del mes). Hoy cuenta si va dentro; si hoy
  * ya se pasó, la racha es la que terminó ayer. Sin presupuesto: null.
  */
 export function rachaDias(state){
-  const hoy=isoValida(state?.today); const budget=num(state?.budgetTotal);
+  const hoy=isoValida(state?.today); const budget=num(state?.budget?.variable?.amount ?? state?.budgetTotal);
   if(!hoy||!(budget>0))return null;
   const [y,m]=hoy.split("-").map(Number);
-  const ritmoDia=budget/new Date(y,m,0).getDate();
+  const ritmoDia=Math.round(budget*100)/new Date(y,m,0).getDate();
   const porDia=salidasPorDia(state);
+  if(!porDia.size)return null;
+  const primerDia=[...porDia.keys()].sort()[0];
   let racha=0; const cursor=new Date(Date.UTC(y,m-1,Number(hoy.slice(8,10))));
   // Si hoy ya se pasó, empieza ayer; si no, hoy suma.
   if((porDia.get(hoy)||0)>ritmoDia)cursor.setUTCDate(cursor.getUTCDate()-1);
   for(let i=0;i<366;i++){
     const iso=cursor.toISOString().slice(0,10);
     // Antes del primer movimiento registrado no se inventa racha.
-    if(porDia.size&&iso<[...porDia.keys()].sort()[0])break;
+    if(iso<primerDia)break;
     if((porDia.get(iso)||0)>ritmoDia)break;
     racha++; cursor.setUTCDate(cursor.getUTCDate()-1);
   }
@@ -183,7 +183,7 @@ export function rachaDias(state){
  * El snapshot desde el estado completo del panel. Usa el mes EN CURSO (el de
  * hoy), no el mes activo que la persona esté mirando: el widget habla de hoy
  * aunque en el panel estés revisando otro mes. Si el mes en curso no está en
- * el plan, gastado del mes es 0 y el ritmo sale del presupuesto entero; Hoy
+ * el plan, gastado del mes es 0 y el ritmo conserva los compromisos del presupuesto; Hoy
  * ofrece crear el mes y en cuanto exista, el snapshot se corrige solo.
  */
 export function ritmoSnapshotDeEstado(state, ahora = new Date()) {
@@ -191,15 +191,12 @@ export function ritmoSnapshotDeEstado(state, ahora = new Date()) {
   const [year, month, day] = fecha.slice(0, 10).split("-").map(Number);
   const diasRestantes =
     year && month && day ? new Date(year, month, 0).getDate() - day + 1 : 0;
-  const ledger = (state?.ledger || []).find(
-    (row) => row.month?.kind === "plan" && row.month?.year === year && row.month?.month === month,
-  );
-  const gastadoMes = ledger ? SPENDING.reduce((total, key) => total + num(ledger[key]), 0) : 0;
-  const gastadoHoy = resumenMovimientosHoy(todayTxns(state)).salio;
+  const datos = ritmoDisponible(state);
   const snap=ritmoSnapshot({
-    budgetTotal: state?.budgetTotal,
-    gastadoMes,
-    gastadoHoy,
+    budgetTotal: datos.budget,
+    gastadoMes: datos.gastadoMes,
+    gastadoHoy: datos.gastadoHoy,
+    reservado: datos.reservado,
     diasRestantes,
     fecha,
     actualizadoEn: ahora.toISOString(),
