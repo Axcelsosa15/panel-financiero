@@ -127,6 +127,7 @@ const SUITES = [
   "server/verify-ajustes-junto.js",
   "server/verify-hoy-widgets.js",
   "server/verify-disponibilidad.js",
+  "server/verify-trazabilidad.js",
   "server/verify-hoy-catalogo.js",
   "server/verify-hoy-habitos.js",
   "server/verify-hoy-resumen.js",

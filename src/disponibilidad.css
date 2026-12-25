@@ -8,6 +8,7 @@
   --disp-bad: var(--negative);
   --disp-warn: var(--warning);
   --disp-warn-bg: var(--warning-bg);
+  --disp-surface: var(--surface, #fff);
   display: grid;
   gap: 12px;
   align-content: start;
@@ -22,6 +23,7 @@
   --disp-bad: var(--s-bad);
   --disp-warn: var(--s-warn);
   --disp-warn-bg: var(--s-warn-bg);
+  --disp-surface: var(--s-card);
 }
 .disp > *, .disp-periodos > *, .disp-desgloses > * { min-width: 0; }
 .disp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
@@ -89,3 +91,89 @@
   .disp-hoy .disp-cifra { --cabe: calc(35cqi / (var(--n, 8) * 0.7)); }
   .disp-periodos { padding: 0; border-top: 0; }
 }
+
+/* «¿De dónde sale?»: la cifra es un botón que no parece botón; la pista de
+   abajo dice que se puede tocar. Toda el área mide al menos 44 px. */
+.disp-cifra-boton {
+  display: grid;
+  justify-items: start;
+  gap: 0;
+  /* Sin min-width: 0. Con él, el botón aportaría ancho cero a su columna y,
+     con letra grande, las columnas no se apilarían y la cifra se saldría. */
+  min-height: 44px;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.disp-cifra-boton:focus-visible { outline: 2px solid var(--disp-accent); outline-offset: 3px; }
+.disp-cifra-pista { color: var(--disp-muted); font-size: 0.8rem; font-weight: 600; line-height: 1.3; }
+.disp-cifra-boton:hover .disp-cifra-pista { color: var(--disp-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .disp-cifra-boton { transition: transform 120ms ease; }
+  .disp-cifra-boton:active { transform: scale(0.98); }
+}
+
+/* La hoja: sube desde abajo en el teléfono y va centrada en pantallas anchas.
+   Vive dentro de la tarjeta, así que usa los mismos tokens. */
+dialog.disp-traza {
+  box-sizing: border-box;
+  width: min(560px, 100vw);
+  max-width: 100vw;
+  max-height: min(88dvh, 760px);
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--disp-surface);
+  color: var(--disp-ink);
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 -12px 40px -18px rgba(23, 33, 29, 0.35);
+}
+dialog.disp-traza::backdrop { background: rgba(23, 33, 29, 0.38); }
+@media (min-width: 760px) {
+  dialog.disp-traza { margin: auto; border-radius: 20px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.disp-traza[open] { animation: disp-traza-sube 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+@keyframes disp-traza-sube { from { transform: translateY(24px); opacity: 0; } }
+.disp-traza-cuerpo { display: grid; gap: 14px; padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); }
+.disp-traza-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.disp-traza-head > div { min-width: 0; }
+.disp-traza .disp-traza-head h2 { margin: 0; padding: 0; border: 0; color: var(--disp-muted); font-size: 0.92rem; font-weight: 700; }
+.disp-traza .disp-traza-total { margin: 2px 0 0; color: var(--disp-ink); font-size: 1.9rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.disp-traza-cerrar { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -8px 0 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--disp-muted); cursor: pointer; }
+.disp-traza-cerrar:hover { color: var(--disp-ink); }
+.disp-traza .disp-traza-filas, .disp-traza .disp-traza-partes { display: grid; margin: 0; padding: 0; list-style: none; }
+.disp-traza-filas > li { border-top: 1px solid var(--disp-line); }
+.disp-traza-filas > li:last-child { border-bottom: 1px solid var(--disp-line); }
+.disp-traza-filas > li > .disp-nota { padding: 0 0 10px; }
+.disp-traza-filas summary { list-style: none; cursor: pointer; }
+.disp-traza-filas summary::-webkit-details-marker { display: none; }
+.disp-traza-renglon, .disp-traza-parte { display: flex; align-items: center; gap: 4px 12px; min-height: 44px; padding: 8px 0; }
+.disp-traza-filas summary .disp-traza-renglon::after { content: "▾"; flex: none; color: var(--disp-muted); }
+.disp-traza-filas details[open] > summary .disp-traza-renglon::after { content: "▴"; }
+.disp-traza-nombre { display: grid; flex: 1 1 auto; min-width: 0; gap: 1px; font-size: 0.95rem; font-weight: 600; overflow-wrap: anywhere; }
+.disp-traza-nombre small { color: var(--disp-muted); font-size: 0.8rem; font-weight: 500; }
+.disp-traza-cuantas { color: var(--disp-muted); font-weight: 500; }
+.disp-traza-monto { flex: none; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; text-align: end; }
+.disp-traza-partes { margin: 0 0 8px; padding-inline-start: 12px; border-inline-start: 2px solid var(--disp-line); }
+.disp-traza-partes .disp-traza-nombre { font-weight: 500; }
+.disp-traza-partes .disp-traza-monto { font-weight: 600; }
+a.disp-traza-parte { color: inherit; text-decoration: none; }
+a.disp-traza-parte:hover .disp-traza-nombre > span:first-child { text-decoration: underline; }
+a.disp-traza-parte:focus-visible { outline: 2px solid var(--disp-accent); outline-offset: 2px; border-radius: 6px; }
+.disp-traza-flecha { flex: none; color: var(--disp-accent); font-weight: 700; }
+.disp-traza .is-falla :is(.disp-traza-nombre, .disp-traza-monto) { color: var(--disp-bad); }
+.disp-traza .disp-traza-cuadra { margin: 0; color: var(--disp-accent); font-weight: 700; }
+.disp-traza .disp-traza-cuadra.is-falla { color: var(--disp-bad); }
+.disp-traza-pasos { counter-reset: paso; }
+body:has(dialog.disp-traza[open]) { overflow: hidden; }
