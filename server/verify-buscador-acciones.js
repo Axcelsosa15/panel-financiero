@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { accionDeBusqueda, prefillDeEnlace } from "../src/simple/buscadorAcciones.js";
+import { isSimpleRoute, simpleRoute } from "../src/simple/routes.js";
 
 const state = {
   categories: [
@@ -61,5 +62,9 @@ assert.equal(a("pagar nadie"), null);
   assert.equal(nueva.category, null);
   assert.equal(nueva.notes, "Panaderia", "una categoría que no existe queda como nota");
   assert.equal(prefillDeEnlace("/anotar/?monto=3", state).amount, "3");
+  // La ruta del enlace pinta Hoy en el diseño nuevo (no cae al panel clásico).
+  assert.ok(isSimpleRoute("/anotar?monto=9&categoria=alimentos"));
+  assert.equal(simpleRoute("/anotar").page, "hoy/resumen");
+  assert.equal(simpleRoute("/anotaron"), null);
 }
 console.log("verify-buscador-acciones: ok");

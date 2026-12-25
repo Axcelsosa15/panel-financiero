@@ -76,6 +76,8 @@ function legacyMatch(path, base, legacy) {
 export function simpleRoute(route) {
   const path = renamedPath(route) || clean(route);
   if (path === "/") return { flow: FLOWS[0], tab: FLOWS[0].tabs[0], page: "hoy/resumen" };
+  // «#/anotar?monto=12…» (atajo del iPhone): se ve Hoy y SimpleApp abre el + lleno.
+  if (/^\/anotar(?:[/?]|$)/.test(path)) return { flow: FLOWS[0], tab: FLOWS[0].tabs[0], page: "hoy/resumen", anotar: true };
   if (path === "/mas") return { flow: null, tab: null, page: "mas" };
 
   // Vistas completas primero: /plan/presupuesto/completo no debe caer en /plan/presupuesto.
