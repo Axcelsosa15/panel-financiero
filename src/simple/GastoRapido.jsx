@@ -94,23 +94,28 @@ export function borradorVigente(state, borrador) {
  * `borrador` es un ref opcional: guarda lo escrito si cierras la hoja sin guardar.
  * Mientras tenga algo, una recarga avisa o espera (setRetainedDraft).
  */
-export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoFocus = false, initialDirection = "variable", borrador = null }) {
+export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoFocus = false, initialDirection = "variable", borrador = null, prefill = null }) {
   // Solo se recupera si abres la hoja por el mismo acceso (gasto o ingreso).
   const [previo] = useState(() => (borrador?.active && borrador.isCurrent() && borrador?.current?.acceso === initialDirection ? borradorVigente(state, borrador.current) : null));
   const [recuperado, setRecuperado] = useState(Boolean(previo));
-  const [amount, setAmount] = useState(previo?.amount ?? "");
-  const [showDetails, setShowDetails] = useState(Boolean(previo?.showDetails));
+  const [amount, setAmount] = useState(previo?.amount ?? prefill?.amount ?? "");
+  const [showDetails, setShowDetails] = useState(Boolean(previo ? previo.showDetails : prefill?.notes));
   const [todas, setTodas] = useState(false);
-  const [category, setCategory] = useState(previo?.category ?? null);
-  const [notes, setNotes] = useState(previo?.notes ?? "");
+  const [category, setCategory] = useState(previo?.category ?? prefill?.category ?? null);
+  const [notes, setNotes] = useState(previo?.notes ?? prefill?.notes ?? "");
   // Fecha y hora que no tocaste se ponen al día: el borrador pudo quedar de ayer.
   const [fechaTocada, setFechaTocada] = useState(Boolean(previo?.fechaTocada));
   const [date, setDate] = useState(previo?.fechaTocada ? previo.date : state.today);
   const [time, setTime] = useState(() => (previo?.fechaTocada ? previo.time : previo?.planned ? "" : localTime()));
-  const [account, setAccount] = useState(() => previo?.account ?? blankAccount());
+  const [account, setAccount] = useState(() => {
+    if (previo?.account) return previo.account;
+    // Lo que trae el buscador lleva la cuenta conectada a esa categoría, como al tocarla.
+    const cuentaId = prefill?.category ? cuentaDeCategoria(state, prefill.category.group, prefill.category.name) : null;
+    return cuentaId != null ? { accountId: String(cuentaId), newAccount: null } : blankAccount();
+  });
   const [method, setMethod] = useState(previo?.method ?? "");
   const [planned, setPlanned] = useState(Boolean(previo?.planned));
-  const [direction, setDirection] = useState(previo?.direction ?? (initialDirection === "ingreso" ? "ingreso" : "variable"));
+  const [direction, setDirection] = useState(previo?.direction ?? prefill?.direction ?? (initialDirection === "ingreso" ? "ingreso" : "variable"));
   const [mood, setMood] = useState(previo?.mood ?? null);
   const [tecladoPropio] = useState(() => !sinTecladoPropio());
   const [message, setMessage] = useState("");

@@ -114,7 +114,9 @@ export default function SimpleApp({
   const elegirRelieve = (valor) => { guardarRelieve(valor); setRelieve(valor); };
   // Cada apertura es una hoja nueva, también si la anterior aún va saliendo.
   const [sheetKey, setSheetKey] = useState(0);
-  function openQuick(direction = "variable") { setSheetDirection(direction); setSheetKey((n) => n + 1); setSheetOpen(true); }
+  // prefill: lo que el + trae escrito, cuando viene de una acción del buscador.
+  const [sheetPrefill, setSheetPrefill] = useState(null);
+  function openQuick(direction = "variable", prefill = null) { setSheetDirection(direction); setSheetPrefill(prefill); setSheetKey((n) => n + 1); setSheetOpen(true); }
   const hoja = useSalida(sheetOpen);
   const [searchOpen, setSearchOpen] = useState(false);
   useBuscadorAtajo(setSearchOpen);
@@ -438,7 +440,7 @@ export default function SimpleApp({
         <Gota activa={flow?.id || route} />
       </nav>
 
-      {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} state={state} /> : null}
+      {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} state={state} onAccion={state ? (prefill) => openQuick(prefill.direction, prefill) : null} /> : null}
 
       {hoja.montada && state ? (
         <QuickSheet key={`${borradorRapido?.scope ?? "unscoped"}:${sheetKey}`} saliendo={hoja.saliendo} onClose={() => setSheetOpen(false)} keepOnBackdrop={sheetDirty}>
@@ -447,6 +449,7 @@ export default function SimpleApp({
             save={save}
             autoFocus
             initialDirection={sheetDirection}
+            prefill={sheetPrefill}
             borrador={borradorRapido}
             onDirtyChange={setSheetDirty}
             onSaved={(_body, text) => {
