@@ -11,7 +11,7 @@ const CAMPOS = {
   targetAmount: "monto de la meta", currentValue: "valor", costBasis: "costo", cost: "costo", payoutAmount: "retiro",
   targetDate: "fecha", payoutDate: "fecha del retiro", purchaseDate: "fecha", collectionDate: "fecha", settlementDeadline: "fecha límite", apr: "interés", date: "fecha", dueDate: "fecha", dueDay: "día de pago", time: "hora", dueTime: "hora",
   week: "semana", name: "nombre", debtName: "deuda", notes: "nota", note: "nota", mood: "cómo te fue", paid: "pagado",
-  method: "método", section: "tipo", status: "estado", accountId: "cuenta", monthId: "mes", plan: "cuotas", topes: "topes por categoría",
+  method: "método", section: "tipo", status: "estado", accountId: "cuenta", monthId: "mes", plan: "cuotas", topes: "topes por categoría", reglas: "reglas",
   retos: "reto", paycheck: "cheque", strategy: "estrategia", monthChoice: "mes activo", windowDays: "días de Próximos",
   collector: "agencia", decision: "decisión",
 };
@@ -22,6 +22,7 @@ export function valorChoque({ lista, ruta }, valor, state) {
   if (campo === "paid") return valor ? "sí" : "no";
   if (Array.isArray(valor)) {
     if (campo === "topes") return cuenta(valor.length, "tope", "topes");
+    if (campo === "reglas") return cuenta(valor.length, "regla", "reglas");
     return ruta[0] === "plan" ? cuenta(valor.length, "cuota", "cuotas") : cuenta(valor.length, "elemento", "elementos");
   }
   if (typeof valor === "object") {

@@ -231,11 +231,16 @@ function hoy(data) {
   const gastado = centsOf(d.gastado);
   const parteC = centsOf(d.parte);
   const dias = Number.isInteger(d.dias) && d.dias > 0 ? d.dias : null;
-  const gastos = lista(data.hoy.fuentes?.gastos).map((row) => parte(texto(row?.nombre, "Gasto sin nombre"), row?.monto, -1, {
-    nota: "Gasto de hoy", href: hrefDe({ tipo: "movimiento", id: row?.id, monthId: row?.monthId }),
-  }));
+  const gastos = lista(data.hoy.fuentes?.gastos).map((row) => {
+    const g = parte(texto(row?.nombre, "Gasto sin nombre"), row?.monto, -1, { href: hrefDe({ tipo: "movimiento", id: row?.id, monthId: row?.monthId }) });
+    return { ...g, nota: g.cents == null ? "Gasto de hoy · su importe no se puede leer y no cuenta" : "Gasto de hoy" };
+  });
+  // Un gasto ilegible no cuenta (como en el saldo): la cuenta cuadra con los
+  // demás, y la hoja lo marca para que lo arregles.
+  const legibles = gastos.filter((row) => row.cents != null);
+  const ilegibles = gastos.length - legibles.length;
   const tarjeta = centsOf(data.hoy.monto);
-  if (semanaC == null || gastado == null || parteC == null || dias == null || suma(gastos) == null) {
+  if (semanaC == null || gastado == null || parteC == null || dias == null || suma(legibles) == null) {
     return { periodo: "hoy", titulo: "Hoy", total: tarjeta == null ? null : dollars(tarjeta), pasos: [], cuadra: false, ilegible: true };
   }
   const base = semanaC + gastado;
@@ -245,16 +250,21 @@ function hoy(data) {
     { label: "Para gastar esta semana", monto: dollars(semanaC) },
     gastado ? { label: "Más lo que ya gastaste hoy", monto: dollars(gastado), nota: "Vuelve antes de repartir, para no encoger también mañana" } : null,
     { label: `Repartido entre ${dias} ${dias === 1 ? "día" : "días"} hasta el cobro`, monto: dollars(parteC), nota: resto ? `Por día, sin fracciones de centavo: ${resto === 1 ? "sobra 1 centavo, que se queda" : `sobran ${resto} centavos, que se quedan`} en la semana` : "Por día" },
-    gastado ? { label: "Menos lo que ya gastaste hoy", monto: dollars(-gastado), hijos: gastos } : null,
+    gastado ? { label: "Menos lo que ya gastaste hoy", monto: dollars(-gastado), hijos: legibles } : null,
+    ilegibles ? { label: ilegibles === 1 ? "Un gasto de hoy no cuenta" : `${ilegibles} gastos de hoy no cuentan`, monto: null, ilegible: true, nota: "Su importe no se puede leer: ábrelo y corrígelo", hijos: gastos.filter((row) => row.cents == null) } : null,
     neto < parteC - gastado ? { label: "Nunca más que la semana", monto: dollars(neto), nota: "La semana tiene menos que la parte del día" } : null,
     // La tarjeta nunca enseña un «hoy» negativo: el paso que lo lleva a cero se ve.
     neto < 0 ? { label: "Ya pasaste tu parte de hoy", monto: 0, cero: true, nota: "Se muestra en cero, no en negativo. Lo de más ya bajó la semana." } : null,
   ].filter(Boolean);
   const cuadra = neto === centsOf(d.neto)
     && Math.floor(base / dias) === parteC
-    && suma(gastos) === -gastado
+    && suma(legibles) === -gastado
     && tarjeta === Math.max(0, neto);
-  return { periodo: "hoy", titulo: "Hoy", total: dollars(Math.max(0, neto)), neto: dollars(neto), pasos, cuadra, ilegible: false };
+  // Mañana, si hoy no gastas más y nada más cambia: lo de hoy ya bajó la
+  // semana y mañana no hay nada «ya gastado» que devolver, así que la semana
+  // se reparte entre un día menos. El último día antes del cobro no hay mañana.
+  const manana = dias >= 2 && semanaC > 0 ? Math.min(Math.floor(semanaC / (dias - 1)), semanaC) : null;
+  return { periodo: "hoy", titulo: "Hoy", total: dollars(Math.max(0, neto)), neto: dollars(neto), pasos, cuadra, ilegible: ilegibles > 0, partesCompletas: ilegibles === 0, manana: manana == null ? null : dollars(manana) };
 }
 
 /**

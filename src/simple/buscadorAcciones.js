@@ -80,3 +80,24 @@ export function accionDeBusqueda(query, state) {
   }
   return null;
 }
+
+/**
+ * Enlace para un atajo del iPhone (lista 1, punto 22):
+ * «#/anotar?monto=12&categoria=Comida&nota=Súper» abre el + con eso escrito.
+ * Todo es opcional. Devuelve null si la ruta no es /anotar. Nunca guarda:
+ * lo que llega por el enlace solo llena el formulario.
+ */
+export function prefillDeEnlace(route, state) {
+  const texto = String(route || "");
+  const corte = texto.indexOf("?");
+  const path = (corte === -1 ? texto : texto.slice(0, corte)).replace(/\/+$/, "");
+  if (path !== "/anotar") return null;
+  const params = new URLSearchParams(corte === -1 ? "" : texto.slice(corte + 1));
+  const amount = leerMonto((params.get("monto") || "").trim().replace(/^\$/, "").slice(0, 12));
+  const nombre = (params.get("categoria") || "").slice(0, 80);
+  const category = nombre ? elegir(nombre, expenseCategories(state)) : null;
+  // Sin categoría que encaje, lo escrito queda como nota para no perderlo.
+  const nota = (params.get("nota") || "").slice(0, 200).trim();
+  const notes = nota || (nombre && !category ? nombre.trim() : "");
+  return { direction: "variable", amount: amount ? String(amount) : "", category, notes };
+}

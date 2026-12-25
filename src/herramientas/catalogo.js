@@ -33,6 +33,7 @@ const ENTRADAS = [
   { id: "anual", grupo: "ver", lienzo: "anual", hint: "Tu año, mes por mes" },
   { id: "categorias", grupo: "ordenar", lienzo: "categorias", hint: "Crear, renombrar y quitar categorías" },
   { id: "pendientes", grupo: "ordenar", lienzo: "pendientes", hint: "Ponle categoría a lo que quedó sin ella" },
+  { id: "reglas", grupo: "ordenar", lienzo: "reglas" },
   { id: "ajustes", grupo: "panel", lienzo: "ajustes" },
   { id: "centro-avisos", grupo: "panel", lienzo: "centro-avisos", hint: "Los avisos que escondiste o pospusiste" },
   { id: "guia", grupo: "panel", lienzo: "guia", hint: "Cómo usar el panel, descargar e importar" },

@@ -21,6 +21,7 @@ import Retos from "./Retos";
 import PresupuestoCompleto from "./PresupuestoCompleto";
 import Rutina from "./Rutina";
 import Herramientas from "./Herramientas";
+import Reglas from "./Reglas";
 import FlujoDinero from "./FlujoDinero";
 import { classicHref } from "./links.js";
 import { frameHref } from "./frameLinks.js";
@@ -31,6 +32,7 @@ import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import Buscador, { useBuscadorAtajo } from "./Buscador.jsx";
 import { longDate } from "./simpleModel.js";
 import { contadoresPestanas } from "./contadores.js";
+import { prefillDeEnlace } from "./buscadorAcciones.js";
 import Avisos from "../Avisos.jsx";
 import Gota from "../Gota.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
@@ -119,6 +121,20 @@ export default function SimpleApp({
   const [sheetPrefill, setSheetPrefill] = useState(null);
   function openQuick(direction = "variable", prefill = null) { setSheetDirection(direction); setSheetPrefill(prefill); setSheetKey((n) => n + 1); setSheetOpen(true); }
   const hoja = useSalida(sheetOpen);
+  // «#/anotar?monto=12…» (atajo del iPhone): se guarda lo que trae el enlace y
+  // se pasa a #/hoy con replace (Atrás no vuelve a abrirlo); el + se abre al
+  // llegar a Hoy, después del efecto que cierra la hoja en cada cambio de ruta.
+  const enlacePendiente = useRef(null);
+  const enlaceAbierto = useRef(null);
+  useEffect(() => {
+    if (!state || !String(route || "").startsWith("/anotar")) return;
+    if (enlaceAbierto.current === route) return;
+    const prefill = prefillDeEnlace(route, state);
+    if (!prefill) return;
+    enlaceAbierto.current = route;
+    enlacePendiente.current = prefill;
+    window.location.replace(`${window.location.pathname}${window.location.search}#/hoy`);
+  }, [route, state]);
   const [searchOpen, setSearchOpen] = useState(false);
   useBuscadorAtajo(setSearchOpen);
   const [sheetDirty, setSheetDirty] = useState(false);
@@ -135,6 +151,15 @@ export default function SimpleApp({
   useEffect(() => {
     setSheetOpen(false);
     setSavedNote("");
+  }, [route]);
+
+  // Va después del efecto de arriba a propósito: en el mismo cambio de ruta,
+  // primero se cierra la hoja de la ruta vieja y luego se abre la del enlace.
+  useEffect(() => {
+    const prefill = enlacePendiente.current;
+    if (!prefill || String(route || "").startsWith("/anotar")) return;
+    enlacePendiente.current = null;
+    openQuick("variable", prefill);
   }, [route]);
 
   useLayoutEffect(() => {
@@ -270,6 +295,7 @@ export default function SimpleApp({
     );
   } else if (current?.tab?.id === "rutina") body = <Rutina />;
   else if (current?.tab?.id === "todas") body = <Herramientas state={state} />;
+  else if (current?.tab?.id === "reglas") body = state ? <Reglas state={state} save={save} /> : null;
   else if (current?.tab?.id === "flujo") body = state ? <FlujoDinero state={state} /> : null;
   else if (Page) body = <Page tab={current.tab.id} state={state} save={save} onQuickAdd={openQuick} layoutV3={layoutV3} />;
 

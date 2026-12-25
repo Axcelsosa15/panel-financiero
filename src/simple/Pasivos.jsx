@@ -32,7 +32,7 @@ import "./deudas.css";
  */
 
 const FILTROS = [
-  ["all", "Todos los estados"],
+  ["all", "Todos"],
   ["overdue", "Atrasados"],
   ["pending", "Pendientes"],
   ["partial", "Pago parcial"],
@@ -42,6 +42,9 @@ const FILTROS = [
   ["incomplete", "Incompletos"],
 ];
 const ORDENES = [["original", "Orden original"], ["name", "Nombre A–Z"], ["balance", "Mayor saldo"], ["apr", "Mayor APR"]];
+
+/** Para buscar sin que importen tildes ni mayúsculas: «credito» encuentra «Crédito». */
+const plano = (text) => String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
 
 const enCobranza = (debt) => debt.inCollection === "Sí" || debt.inCollection === "Si";
 
@@ -97,7 +100,7 @@ function Detalle({ debt, state, save }) {
         <div><dt>Pagado en total</dt><dd>{money(debt.totalPaid)}{debt.percentPaid != null ? ` · ${pct(debt.percentPaid, 1)}` : ""}</dd></div>
         <div><dt>Interés al mes</dt><dd>{debt.monthlyInterest == null ? "—" : money(debt.monthlyInterest, { cents: true })}</dd></div>
         <div><dt>Saldo tras el pago del mes</dt><dd>{debt.balanceAfter == null ? "—" : money(debt.balanceAfter)}</dd></div>
-        <div><dt>Plazo con el pago del mes</dt><dd>{plazo}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
+        <div><dt>{debt.payoffBasis === "mínimo" ? "Plazo pagando el mínimo" : "Plazo con el pago del mes"}</dt><dd>{plazo}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
         <div><dt>Interés proyectado</dt><dd>{debt.projectedInterest == null ? "—" : money(debt.projectedInterest)}</dd></div>
         <div><dt>Turno avalancha · bola de nieve</dt><dd>{debt.avalancheRank ?? "—"} · {debt.snowballRank ?? "—"}</dd></div>
       </dl>
@@ -272,8 +275,8 @@ export default function Pasivos({ state, save }) {
 
   const conteo = useMemo(() => Object.fromEntries(FILTROS.map(([id]) => [id, rows.filter((debt) => pasaFiltro(debt, id)).length])), [rows]);
   const visibles = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase("es");
-    const list = rows.filter((debt) => (!q || String(debt.name || "").toLocaleLowerCase("es").includes(q)) && pasaFiltro(debt, filtro));
+    const q = plano(query.trim());
+    const list = rows.filter((debt) => (!q || plano(debt.name).includes(q)) && pasaFiltro(debt, filtro));
     const desc = (key) => (a, b) => Number(b[key] ?? -Infinity) - Number(a[key] ?? -Infinity);
     if (sort === "balance") list.sort(desc("currentBalance"));
     if (sort === "apr") list.sort(desc("apr"));

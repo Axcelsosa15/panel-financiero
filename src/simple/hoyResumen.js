@@ -6,6 +6,8 @@
  * Funciones puras, probadas en server/verify-hoy-resumen.js.
  */
 
+import { splitEarly } from "../../server/earlyPayments.js";
+
 function num(value) {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
@@ -30,6 +32,102 @@ export function contextoMes(summary, today, activeMonth) {
     dias = new Date(year, month, 0).getDate() - day + 1;
   }
   return { pct, dias };
+}
+
+const COMPROMETIDOS = ["fijo", "deuda", "ahorro"];
+const GASTOS_MES = [...COMPROMETIDOS, "variable"];
+const centavos = value => Math.round(num(value) * 100);
+
+/** Solo salida variable registrada; el ritmo no mide pagos ni transferencias. */
+export function esGastoVariable(txn) {
+  return txn?.section === "variable" && txn.transferGroupId == null
+    && txn.transferLeg == null && txn.amount != null && Number.isFinite(Number(txn.amount));
+}
+
+/**
+ * Reserva de presupuesto aún no cubierta por pagos del mismo grupo y concepto.
+ * Una línea semanal solo se cubre con su semana; si no hay línea para esa
+ * semana, el pago cubre la mensual. Un sobrepago no libera el límite de otro
+ * concepto, ni un movimiento de otra sección se supone un pago del compromiso.
+ * Es deliberadamente conservador: no adivina obligaciones que no están anotadas.
+ */
+function reservaPendiente(bloque, transacciones, grupo, totalPagado) {
+  if (!Array.isArray(bloque?.lines)) {
+    return Math.max(0, centavos(bloque?.amount) - Math.max(0, centavos(totalPagado)));
+  }
+  const porNombre = new Map();
+  for (const line of bloque.lines) {
+    if (!line || !(num(line.monthlyAmount) > 0)) continue;
+    const name = line.name || "";
+    const week = line.week == null || line.week === "" ? null : Number(line.week);
+    if (!porNombre.has(name)) porNombre.set(name, new Map());
+    const pools = porNombre.get(name);
+    const pool = pools.get(week) || { limite: 0, pagado: 0 };
+    pool.limite += centavos(line.monthlyAmount);
+    pools.set(week, pool);
+  }
+  for (const txn of transacciones) {
+    if (!txn || txn.section !== grupo || !txn.name || txn.amount == null
+      || txn.transferGroupId != null || txn.transferLeg != null) continue;
+    const pools = porNombre.get(txn.name);
+    const week = txn.week == null || txn.week === "" ? null : Number(txn.week);
+    const pool = pools?.get(week) || pools?.get(null);
+    if (pool) pool.pagado += centavos(txn.amount);
+  }
+  let reserva = 0;
+  for (const pools of porNombre.values()) for (const pool of pools.values()) {
+    reserva += Math.max(0, pool.limite - Math.max(0, pool.pagado));
+  }
+  return reserva;
+}
+
+/**
+ * La base común del ritmo de Hoy y del snapshot: presupuesto TOTAL menos lo
+ * ya anotado en el mes actual menos lo pendiente de fijo, deuda y ahorro.
+ * Solo se devuelve el gasto variable del día al reconstruir el amanecer.
+ * No cambia el mes activo ni la cifra general del presupuesto.
+ */
+export function ritmoDisponible(state) {
+  const today = String(state?.today || "");
+  const [year, month] = today.split("-").map(Number);
+  const rows = Array.isArray(state?.ledger) ? state.ledger : [];
+  const ledger = rows.find(row => row?.month?.kind === "plan"
+    && row.month.year === year && row.month.month === month);
+  const txns = Array.isArray(ledger?.transactions) ? ledger.transactions : [];
+  // El motor ya identifica el mes contractual de un pago anticipado.
+  // Solo para la reserva se aplica esa evidencia; gastadoMes sigue por fecha
+  // contable. Así un adelanto no ocupa el límite de dos meses.
+  const ciclo = today.slice(0, 7);
+  const early = Array.isArray(state?.earlyPayments) ? state.earlyPayments : [];
+  let pagosDelCiclo = txns;
+  if (early.length) {
+    const ids = new Set(early.filter(item => item.cycle === ciclo && item.from !== ciclo).map(item => item.txnId));
+    const anteriores = ids.size ? rows.filter(row => row !== ledger)
+      .flatMap(row => Array.isArray(row?.transactions) ? row.transactions : [])
+      .filter(txn => ids.has(txn?.id)) : [];
+    pagosDelCiclo = [
+      ...splitEarly(txns, early).filter(txn => !txn.cycle || txn.cycle === ciclo),
+      ...splitEarly(anteriores, early).filter(txn => txn.cycle === ciclo),
+    ];
+  }
+  const budget = centavos(state?.budgetTotal);
+  const gastadoMes = GASTOS_MES.reduce((sum, grupo) => sum + centavos(ledger?.[grupo]), 0);
+  const reservado = COMPROMETIDOS.reduce((sum, grupo) =>
+    sum + reservaPendiente(state?.budget?.[grupo], pagosDelCiclo, grupo, ledger?.[grupo]), 0);
+  let gastadoHoy = 0;
+  for (const row of rows) {
+    if (row?.month?.kind !== "plan") continue;
+    for (const txn of Array.isArray(row.transactions) ? row.transactions : []) {
+      if (txn?.date === today && esGastoVariable(txn)) gastadoHoy += centavos(txn.amount);
+    }
+  }
+  return {
+    budget: budget / 100,
+    gastadoMes: gastadoMes / 100,
+    reservado: reservado / 100,
+    left: (budget - gastadoMes - reservado) / 100,
+    gastadoHoy: gastadoHoy / 100,
+  };
 }
 
 /**

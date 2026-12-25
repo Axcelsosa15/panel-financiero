@@ -67,7 +67,7 @@ function nativeLinks(page, state) {
   const lists = {
     "hoy/resumen": [
       { id: "pendientes", href: "#/plan/pendientes", label: "Pendientes", hint: "Lo planeado sin pagar" },
-      { id: "cheque", href: "#/plan/cheque", label: "Cheque", hint: "Disponible hasta cobrar" },
+      { id: "cheque", href: "#/plan/cheque", label: "Cheque", hint: "Para gastar hasta cobrar" },
       { id: "proximos", href: "#/metas", label: "Próximos", hint: "Lo que viene" },
       mes,
     ],
@@ -79,7 +79,7 @@ function nativeLinks(page, state) {
     "hoy/cierre": [
       { id: "rutina", href: "#/rutina", label: "Rutina", hint: "Tu día" },
       { id: "movimientos", href: "#/plan/movimientos", label: "Movimientos", hint: "Lo de hoy" },
-      { id: "cheque", href: "#/plan/cheque", label: "Cheque", hint: "Disponible hasta cobrar" },
+      { id: "cheque", href: "#/plan/cheque", label: "Cheque", hint: "Para gastar hasta cobrar" },
     ],
     "hoy/rutina": [
       { id: "hoy", href: "#/hoy", label: "Resumen de hoy" },
@@ -105,7 +105,7 @@ function nativeLinks(page, state) {
     "plan/varios": [
       { id: "pendientes", href: "#/plan/pendientes", label: "Pendientes", hint: "Por pagar" },
       { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto" },
-      { id: "cheque", href: "#/plan/cheque", label: "Cheque", hint: "Disponible hasta cobrar" },
+      { id: "cheque", href: "#/plan/cheque", label: "Cheque", hint: "Para gastar hasta cobrar" },
       mes,
     ],
     "plan/pendientes": [
@@ -124,6 +124,11 @@ function nativeLinks(page, state) {
       { id: "capital", href: "#/patrimonio/capital#ahorros", label: "Ahorros (yield)", hint: "Capital" },
       { id: "cuentas", href: "#/patrimonio", label: "Cuentas", hint: "Saldo líquido" },
       { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto" },
+    ],
+    "herramientas/reglas": [
+      { id: "varios", href: "#/plan", label: "Importar del banco", hint: "Donde se usan las reglas" },
+      { id: "categorias", href: "#/herramientas/categorias", label: "Categorías", hint: "A dónde mandan" },
+      { id: "movimientos", href: "#/plan/movimientos", label: "Movimientos", hint: "Cambiar el tipo de uno" },
     ],
     "herramientas/todas": [
       { id: "ajustes", href: "#/herramientas/ajustes", label: "Ajustes", hint: "Preferencias del panel" },

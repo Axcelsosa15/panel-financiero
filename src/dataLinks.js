@@ -93,7 +93,7 @@ export function buildDataLinks(route, state) {
       push("presupuesto", "#/presupuesto", "Presupuesto", monthLabel);
     }
     push("proximos", "#/proximos", "Próximos");
-    push("cheque", "#/cheque", "Cheque", "Disponible hasta cobrar");
+    push("cheque", "#/cheque", "Cheque", "Para gastar hasta cobrar");
     push("balance", "#/balance", "Balance");
     if (onSemana || onDia) {
       push("mes", `#/mes/${monthId || ""}`.replace(/\/$/, ""), "Mes completo", monthLabel);
@@ -180,7 +180,7 @@ export function buildDataLinks(route, state) {
   if (onResumen || onDetalle) {
     push("mes", monthId ? `#/mes/${monthId}` : "#/mes", "Mes", monthLabel);
     push("presupuesto", "#/presupuesto", "Presupuesto");
-    push("cheque", "#/cheque", "Cheque", "Disponible hasta cobrar");
+    push("cheque", "#/cheque", "Cheque", "Para gastar hasta cobrar");
     push("balance", "#/balance", "Balance");
     push("equity", "#/equity", "Capital", "Patrimonio productivo");
     push("equity-ahorros", "#/equity#ahorros", "Ahorros (yield)", "Capital");
