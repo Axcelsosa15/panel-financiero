@@ -68,6 +68,9 @@
 .s-pas-fila:hover { background: #f6f7f2; }
 .s-pas-lista > li.is-open .s-pas-fila { background: #f6f7f2; }
 .s-pas-fila-fin { display: grid; justify-items: end; gap: 4px; }
+/* Fecha de una deuda atrasada: el mismo rojo que su píldora. */
+.s-pas-lista .s-pas-chip-tarde { background: var(--s-bad-bg); color: var(--s-bad); }
+.s-pas-aldia { margin: 0; }
 .s-pas-detalle {
   display: grid;
   gap: 12px;
