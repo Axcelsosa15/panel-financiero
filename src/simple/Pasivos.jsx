@@ -304,8 +304,9 @@ export default function Pasivos({ state, save }) {
   const mostrados = verOrden ? orden : orden.slice(0, 3);
   const mayorApr = orderDebts([...rows], "Avalancha")[0];
   const menorSaldo = orderDebts([...rows], "Bola de nieve")[0];
+  // El héroe suma solo deudas con saldo (activeTotalMin); el total general, todas.
   const minimoTodas = Math.round((Number(debts.totalMin) || 0) * 100);
-  const minimoActivas = orden.reduce((s, d) => s + Math.max(0, Math.round((Number(d.minPayment) || 0) * 100)), 0);
+  const minimoActivas = Math.round((Number(debts.activeTotalMin ?? debts.totalMin) || 0) * 100);
 
   return (
     <div className="s-stack s-deudas-page s-pasivos">
@@ -451,7 +452,7 @@ export default function Pasivos({ state, save }) {
           <dl className="s-pas-datos s-pas-totales" aria-label="Total de acreedores">
             <div><dt>Saldo total{missingBalances ? ` · faltan ${cuenta(missingBalances, "saldo", "saldos")}` : ""}</dt><dd>{money(debts.totalBalance)}</dd></div>
             <div><dt>APR ponderado</dt><dd>{pct(debts.weightedApr, 1)}</dd></div>
-            {minimoTodas !== minimoActivas ? <div><dt>Mínimos, también de saldadas</dt><dd>{money(debts.totalMin)}</dd></div> : null}
+            {minimoTodas !== minimoActivas ? <div><dt>Mínimos de todas las deudas, también saldadas o sin saldo</dt><dd>{money(debts.totalMin)}</dd></div> : null}
             <div><dt>Pagado en total</dt><dd>{money(debts.totalPaid)}</dd></div>
             <div><dt>En cobranza</dt><dd>{debts.collections?.count || 0} · {money(debts.collections?.balance)}</dd></div>
             <div><dt>Ofertas de liquidación</dt><dd>{money(debts.collections?.offers)}</dd></div>
