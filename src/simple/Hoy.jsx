@@ -112,7 +112,6 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   // «Movimientos de hoy» fuera de la primera pantalla.
   const periodos = ["dia", "semana", "mes"].filter((periodo) => shown(`tope-${periodo}`));
   const topesPartidos = partirTopes(periodos, new Set(periodos.filter((periodo) => topesDe(topes, periodo).length)));
-  const hoyTotal = resumenMovimientosHoy(moves);
   const activePeriod = layoutV3 ? periodoMov : "hoy";
   const displayedMoves = activePeriod === "hoy" ? moves : movimientosPeriodo(state, activePeriod);
   const displayedTotal = resumenMovimientosHoy(displayedMoves);
