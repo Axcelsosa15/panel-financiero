@@ -17,7 +17,7 @@
  *
  * Solo lee. Nunca lanza: con basura da cifras en 0 y la fecha en null.
  */
-import { asDate, simulate } from "../../server/finance.js";
+import { activeDebtSummary, asDate, simulate } from "../../server/finance.js";
 import {simulationDataQuality} from "../simuladorScenarios.js";
 
 export const ESTRATEGIAS = ["Avalancha", "Bola de nieve", "Híbrida"];
@@ -26,8 +26,6 @@ function num(value) {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
 }
-
-const cents = (value) => Math.round(num(value) * 100);
 
 /** La que guarda Ajustes/Simulador; cualquier otra cosa es Avalancha, igual que finance.js. */
 export function estrategiaElegida(settings) {
@@ -42,11 +40,9 @@ function inicio(today) {
 
 export function encabezadoDeudas(state) {
   const rows = Array.isArray(state?.debts?.rows) ? state.debts.rows : [];
-  const activas = rows.filter((d) => d && d.name && num(d.currentBalance) > 0);
+  const { rows: activas, totalBalance: total, totalMin: minimo } = activeDebtSummary(rows);
   const estrategia = estrategiaElegida(state?.settings);
   const extra = Math.max(0, num(state?.settings?.extraPayment));
-  const total = activas.reduce((s, d) => s + cents(d.currentBalance), 0) / 100;
-  const minimo = activas.reduce((s, d) => s + Math.max(0, cents(d.minPayment)), 0) / 100;
   const dataQuality=simulationDataQuality(state);
   const base = { saldosDesconocidos:dataQuality.unknownBalance, provisional:dataQuality.provisional, vacio: !activas.length, total, minimo, estrategia, extra, count: activas.length, libre: null, meses: null, faltan: [], opciones: [] };
   if (!activas.length) return base;
