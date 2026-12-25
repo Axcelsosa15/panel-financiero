@@ -18,7 +18,10 @@ Identidad: crema/verde/lima. No rediseñar sin que Axcel lo pida.
 5. Prueba dirigida primero (`node server/verify-<area>.js`); `npm test` completo una sola vez al final, y `npm run build:pages` solo si tocaste build/UI global.
 6. Si un comando falla, lee solo las últimas ~40 líneas de salida.
 7. Respuesta final corta: qué cambió, archivos, pruebas corridas y resultado. Sin pegar código ni diffs largos.
-8. No abras PR en paralelo que toquen el mismo CSS; espera a que el anterior mergee.
+8. Una pantalla, un PR a la vez. No abras PR en paralelo que toquen la misma pantalla o el mismo CSS; espera a que el anterior mergee.
+   - Antes de empezar, mira qué archivos tocan los PR abiertos: `gh api "repos/{owner}/{repo}/pulls?state=open"` y `gh api repos/{owner}/{repo}/pulls/<n>/files`. Si alguno toca los tuyos, díselo a Axcel antes de editar.
+   - Antes de mergear, trae `main` y revisa si cambió lo mismo que tú; si cambió, vuelve a correr la prueba de esa pantalla.
+   - Ejemplo (25 dic 2026): el #293 reescribió parte de «Necesita atención» a la hora de publicarse el #291. Salió bien porque una prueba fijaba el resultado.
 
 ## Merge
 No mergees hasta que `verify` esté en `success` sobre la cabeza actual del PR
