@@ -403,10 +403,6 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         </span>
       </label>
       {problemAt("amount")}
-            </>
-          )}
-        </details>
-      ) : null}
 
       <div className="s-keypad" role="group" aria-label="Teclado del monto">
         {KEYS.map((key) => (
@@ -516,6 +512,10 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
               {veredicto.alternativa ? (
                 <p className="s-muted">Si gastas {money(monto)} hoy, mañana tu presupuesto sería {money(veredicto.alternativa.manana)} por día.</p>
               ) : null}
+            </>
+          )}
+        </details>
+      ) : null}
 
       <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} />
       <div className="s-capture-datetime">
