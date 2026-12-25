@@ -116,6 +116,8 @@ check("una renta después del cobro: la reserva dice el día en que el saldo baj
   const reserva = t.filas.find((row) => row.clave === "despues");
   assert.equal(reserva.monto, -650);
   assert.equal(reserva.bajo.fecha, "2026-12-06");
+  // El punto más bajo con lo comprometido, menos lo protegido, es la cifra de la semana.
+  assert.equal(c(reserva.bajo.saldo) - c(reserva.bajo.protegido), c(d.semana.desglose.neto));
   assert.equal(reserva.origen, "calculado");
 });
 
@@ -281,6 +283,34 @@ check("la traza no cambia ninguna cifra: mismo resultado que sin mirar, y no toc
   const d2 = disponibilidad(state, input);
   assert.equal(JSON.stringify(d2), JSON.stringify(d1), "mirar no cambia nada");
   assert.equal(JSON.stringify(state), antes, "ni el estado");
+});
+
+check("pago anotado para después de su vencimiento: dice cuándo se reserva y cuándo es", () => {
+  const { d } = leer(hogar({ budgetLines: [fijo(1, "Luz", 300, 3)], txns: [txn(5, "2026-12-04", "fijo", "Luz", 300, 1)] }));
+  const t = trazar(d, "semana");
+  cuadra(t, d.semana.desglose.neto, "semana");
+  const luz = t.filas.find((r) => r.clave === "compromisos").hijos.filter((h) => /Luz/.test(h.label));
+  assert.equal(luz.length, 1);
+  assert.deepEqual([luz[0].fecha, luz[0].fechaOrigen, luz[0].fechaOrigenLabel, luz[0].href], ["2026-12-03", "2026-12-04", "Anotado para el", "#/mes/1#mov-5"]);
+});
+
+check("fijo vencido: se reserva hoy y dice cuándo vencía", () => {
+  const { d } = leer(hogar({ budgetLines: [fijo(1, "Agua", 40, 1)] }));
+  const agua = trazar(d, "semana").filas.find((r) => r.clave === "compromisos").hijos.find((h) => /Agua/.test(h.label));
+  assert.deepEqual([agua.fecha, agua.fechaOrigen, agua.fechaOrigenLabel, agua.nota], ["2026-12-02", "2026-12-01", "Vencía el", "Gasto fijo vencido"]);
+});
+
+check("gastaste más que tu parte de hoy: el paso a cero se ve", () => {
+  const { d } = leer(hogar({
+    accounts: [{ id: 1, kind: "banco", openingBalance: 100, name: "Banco", sortOrder: 1 }],
+    txns: [txn(1, "2026-12-02", "variable", "Cena", 80, 1)],
+  }), { net: "500", essentials: "0", weekly: "0", floor: "0" });
+  const t = trazar(d, "hoy");
+  assert.equal(t.cuadra, true);
+  assert.equal(t.total, 0);
+  assert.equal(t.pasos.at(-1).label, "Ya pasaste tu parte de hoy");
+  assert.equal(t.pasos.at(-2).monto, -80);
+  assert.equal(t.pasos[2].monto, 50, "(20 + 80) entre 2 días");
 });
 
 check("300 hogares al azar: todo cuadra al centavo, semana, mes y hoy", () => {

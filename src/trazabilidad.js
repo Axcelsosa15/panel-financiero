@@ -120,10 +120,26 @@ function saldo(desglose, fuentes) {
   return row.ajuste ? { ...row, origen: "escrito", origenLabel: ORIGEN.escrito } : row;
 }
 
+/**
+ * Cuándo se reserva un pago y cuándo es de verdad no siempre coinciden: un
+ * vencido se reserva hoy, y un pago anotado para después se reserva el día
+ * que vence lo que paga. Si difieren, la parte lleva las dos fechas.
+ */
+function otraFecha(ref, fecha) {
+  const suya = fechaISO(ref?.date);
+  if (!suya || !fecha || suya === fecha) return {};
+  if (ref.tipo === "movimiento") return { fechaOrigen: suya, fechaOrigenLabel: "Anotado para el" };
+  if (ref.tipo === "deuda" || ref.tipo === "fijo") return { fechaOrigen: suya, fechaOrigenLabel: suya < fecha ? "Vencía el" : "Vence el" };
+  return {};
+}
+
 function salidas(value, fuentes) {
-  const hijos = lista(fuentes.salidas).map((item) => parte(texto(item?.nombre, "Pago sin nombre"), item?.monto, -1, {
-    fecha: fechaISO(item?.fecha), nota: quePago(item?.ref), href: hrefDe(item?.ref),
-  }));
+  const hijos = lista(fuentes.salidas).map((item) => {
+    const fecha = fechaISO(item?.fecha);
+    return parte(texto(item?.nombre, "Pago sin nombre"), item?.monto, -1, {
+      fecha, nota: quePago(item?.ref), href: hrefDe(item?.ref), ...otraFecha(item?.ref, fecha),
+    });
+  });
   const row = conDiferencia(fila("compromisos", "Compromisos por vencer", value, -1, "pagos", hijos), "Sin desglosar");
   return formaRota(fuentes.salidas) ? { ...row, ilegible: true } : row;
 }
@@ -231,6 +247,8 @@ function hoy(data) {
     { label: `Repartido entre ${dias} ${dias === 1 ? "día" : "días"} hasta el cobro`, monto: dollars(parteC), nota: resto ? `Por día, sin fracciones de centavo: ${resto === 1 ? "sobra 1 centavo, que se queda" : `sobran ${resto} centavos, que se quedan`} en la semana` : "Por día" },
     gastado ? { label: "Menos lo que ya gastaste hoy", monto: dollars(-gastado), hijos: gastos } : null,
     neto < parteC - gastado ? { label: "Nunca más que la semana", monto: dollars(neto), nota: "La semana tiene menos que la parte del día" } : null,
+    // La tarjeta nunca enseña un «hoy» negativo: el paso que lo lleva a cero se ve.
+    neto < 0 ? { label: "Ya pasaste tu parte de hoy", monto: 0, cero: true, nota: "Se muestra en cero, no en negativo. Lo de más ya bajó la semana." } : null,
   ].filter(Boolean);
   const cuadra = neto === centsOf(d.neto)
     && Math.floor(base / dias) === parteC

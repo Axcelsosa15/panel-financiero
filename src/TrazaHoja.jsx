@@ -106,7 +106,7 @@ function Filas({ filas, val, conSigno, alIr }) {
               <Partes hijos={row.hijos} conSigno={conSigno} alIr={alIr} />
             </details>
           ) : <Renglon row={row} conSigno={conSigno} />}
-          {row.bajo ? <p className="disp-nota">{`Sin esta reserva, tu saldo bajaría a ${val(row.bajo.saldo)} el ${fecha(row.bajo.fecha)}, bajo tus ${val(row.bajo.protegido)} protegidos.`}</p> : null}
+          {row.bajo ? <p className="disp-nota">{`Contando todo lo que vence, tu saldo llegará a ${val(row.bajo.saldo)} el ${fecha(row.bajo.fecha)}, su punto más bajo. Para que entonces no quede bajo tus ${val(row.bajo.protegido)} protegidos, ${row.monto == null ? "se guarda una parte" : `se guardan ${val(-row.monto)}`} desde hoy.`}</p> : null}
         </li>
       ))}
     </ul>
@@ -133,7 +133,13 @@ function Partes({ hijos, conSigno, alIr }) {
           <>
             <span className="disp-traza-nombre">
               <span>{hijo.label}</span>
-              <small>{[fecha(hijo.fecha), hijo.nota, hijo.escrito ? "Escrito por ti" : null, hijo.diferencia ? "Sin explicar" : null].filter(Boolean).join(" · ")}</small>
+              <small>{[
+                hijo.fecha && hijo.fechaOrigen ? `Se reserva el ${fecha(hijo.fecha)}` : fecha(hijo.fecha),
+                hijo.nota,
+                hijo.fechaOrigen ? `${hijo.fechaOrigenLabel} ${fecha(hijo.fechaOrigen)}` : null,
+                hijo.escrito ? "Escrito por ti" : null,
+                hijo.diferencia ? "Sin explicar" : null,
+              ].filter(Boolean).join(" · ")}</small>
             </span>
             <span className="disp-traza-monto">{importe(conSigno, hijo.monto)}</span>
             {hijo.href ? <span className="disp-traza-flecha" aria-hidden="true">→</span> : null}
