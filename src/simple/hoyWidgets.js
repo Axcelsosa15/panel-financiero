@@ -45,7 +45,7 @@ export const HOY_CATALOGO = [
   { id: "colchon", label: "Colchón de emergencia", hint: "Cuánto tienes de fondo y cuántos días de gasto cubre, de Metas", accent: "#1f6f6b", icon: "/cuentas", catalog: true },
   { id: "vence-semana", label: "Vence esta semana", hint: "Pagos y gastos fijos de los próximos 7 días, de Lo que viene", accent: "#9a5a0b", icon: "/mes", catalog: true },
   { id: "metas", label: "Metas", hint: "Cuántas metas llevas y cuánto apartar por semana, de Capital", accent: "#46618c", icon: "/equity", catalog: true },
-  { id: "en-que-se-va", label: "En qué se va el mes", hint: "Tus 3 gastos más grandes del mes y cuántas veces los hiciste", accent: "#7a4a12", icon: "/categorias", catalog: true },
+  { id: "en-que-se-va", label: "En qué se va el mes", hint: "Las 3 categorías en que más gastaste este mes y cuántas veces", accent: "#7a4a12", icon: "/categorias", catalog: true },
   { id: "hora-gasto", label: "A qué hora gastas", hint: "Tus gastos variables del mes por madrugada, mañana, tarde y noche", accent: "#3d4f7a", icon: "/proximos", catalog: true },
 ];
 

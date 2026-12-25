@@ -9,6 +9,7 @@ import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
+import { waitForPageState } from "./browserWait.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
@@ -268,7 +269,7 @@ try {
     await monto.fill("24");
     await page.clock.setFixedTime(new Date(`${manana}T10:30:00`));
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await page.waitForFunction(() => document.querySelector(".s-capture-datetime input[type=time]").value.startsWith("10:30"));
+    await waitForPageState(page, () => document.querySelector(".s-capture-datetime input[type=time]").value.startsWith("10:30"));
     assert.equal(await fecha.inputValue(), manana, "lo que se ve es lo que se va a guardar");
     assert.deepEqual(errores, []);
     await context.close();
