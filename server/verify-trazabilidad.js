@@ -208,6 +208,22 @@ check("hoy dice cuánto tendrás mañana si hoy no gastas más", () => {
   assert.equal(trazar(corta, "hoy").manana, null);
 });
 
+check("cuadrar no hace firme una cifra provisional: la hoja dice por qué lo es", () => {
+  const sinMonto = { id: 9, group: "fijo", name: "Gimnasio", monthlyAmount: null, dueDay: 3, week: null, sortOrder: 9 };
+  const base = hogar();
+  const { d } = leer({ ...base, budgetLines: [...(base.budgetLines || []), sinMonto] });
+  assert.equal(d.provisional, true);
+  assert.ok(d.motivos.includes("Gimnasio: falta su monto o su fecha; no se reserva"), d.motivos.join(" | "));
+  for (const periodo of ["hoy", "semana", "mes"]) {
+    const t = trazar(d, periodo);
+    if (!t) continue;
+    assert.ok(t.provisional.includes("Gimnasio: falta su monto o su fecha; no se reserva"), `${periodo}: la hoja lo repite`);
+  }
+  // Sin motivos, nada que repetir.
+  const limpio = leer(hogar()).d;
+  if (!limpio.motivos.length) assert.deepEqual(trazar(limpio, "semana").provisional, []);
+});
+
 check("periodo sin cifra: no hay traza, no una de ceros", () => {
   const { d } = leer(hogar({ accounts: [] }));
   assert.equal(trazar(d, "semana"), null);
@@ -375,6 +391,10 @@ check("300 hogares al azar: todo cuadra al centavo, semana, mes y hoy", () => {
     vistos += 1;
     cuadra(trazar(d, "semana"), d.semana.desglose.neto, `hogar ${i} semana`);
     if (d.mes.monto != null) cuadra(trazar(d, "mes"), d.mes.desglose.neto, `hogar ${i} mes`);
+    for (const periodo of ["hoy", "semana", "mes"]) {
+      const t = trazar(d, periodo);
+      if (t) assert.deepEqual(t.provisional, d.motivos.slice(0, 4), `hogar ${i} ${periodo}: la hoja dice los mismos motivos que la tarjeta`);
+    }
     const h = trazar(d, "hoy");
     assert.equal(h.cuadra, true, `hogar ${i} hoy`);
     assert.equal(c(h.total), c(d.hoy.monto), `hogar ${i} hoy = tarjeta`);

@@ -191,6 +191,10 @@ a.disp-traza-parte:focus-visible { outline: 2px solid var(--disp-accent); outlin
 .disp-traza .is-falla :is(.disp-traza-nombre, .disp-traza-monto) { color: var(--disp-bad); }
 .disp-traza .disp-traza-cuadra { margin: 0; color: var(--disp-accent); font-weight: 700; }
 .disp-traza .disp-traza-cuadra.is-falla { color: var(--disp-bad); }
+/* Provisional: cuadrar al centavo no la hace firme; lo dice al lado del «✓». */
+.disp-traza .disp-traza-provisional { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--disp-warn-bg); color: var(--disp-ink); font-size: 0.85rem; line-height: 1.4; }
+.disp-traza .disp-traza-provisional p { margin: 0 0 4px; font-weight: 700; }
+.disp-traza .disp-traza-provisional ul { margin: 0; padding-left: 1.1em; }
 .disp-traza-pasos { counter-reset: paso; }
 body:has(dialog.disp-traza[open]) { overflow: hidden; }
 

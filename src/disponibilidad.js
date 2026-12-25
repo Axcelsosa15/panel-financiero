@@ -325,7 +325,15 @@ export function disponibilidad(state, input) {
 
   // Motivos para no tomar la cifra como firme. Los previstos llevan su propio
   // texto con importes, así que el aviso genérico del motor no se repite.
-  const motivos = (plan.warnings || []).filter((text) => !/^Hay previstos pendientes/.test(text));
+  // El motor avisa de una deuda o un gasto fijo incompletos con su nombre a
+  // secas; aquí se dice qué le falta, para que «Renta» no quede como un acertijo.
+  const deudas = new Set((state.debts?.rows || []).map((row) => row.name).filter(Boolean));
+  const fijos = new Set((state.budget?.fijo?.lines || []).map((row) => row.name).filter(Boolean));
+  const claro = (text) => (deudas.has(text) ? `${text}: falta su saldo, su pago mínimo o su fecha; no se reserva`
+    : fijos.has(text) ? `${text}: falta su monto o su fecha; no se reserva`
+      : text === "Deuda sin nombre" || text === "Gasto sin nombre" ? `${text}: no se reserva`
+        : text);
+  const motivos = (plan.warnings || []).filter((text) => !/^Hay previstos pendientes/.test(text)).map(claro);
   const sinCuenta = state.accounts?.withoutAccount || 0;
   if (sinCuenta) motivos.push(sinCuenta === 1 ? "1 movimiento sin cuenta: no cambia el saldo hasta que indiques cuál es" : `${sinCuenta} movimientos sin cuenta: no cambian el saldo hasta que indiques cuál es la de cada uno`);
   const { sinMonto, sinFecha } = movimientosIncompletos(state, horizonte);

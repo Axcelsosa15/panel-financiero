@@ -124,6 +124,12 @@ function Hoja({ traza, val, conSigno, onClose }) {
               ? "No cuadra: hay un dato que no se puede leer, marcado arriba. Revísalo antes de fiarte de la cifra."
               : "No cuadra: la diferencia está marcada arriba. Revisa ese dato antes de gastar."}
         </p>
+        {traza.provisional?.length ? (
+          <div className="disp-traza-provisional" data-traza-provisional="" role="note">
+            <p>{ok ? "Cuadra con lo que hay, pero la cifra es provisional:" : "Además, la cifra es provisional:"}</p>
+            <ul>{traza.provisional.map((motivo) => <li key={motivo}>{motivo}</li>)}</ul>
+          </div>
+        ) : null}
         <p className="disp-nota">Las flechas abren la cuenta, deuda, gasto fijo o movimiento de donde sale cada parte.</p>
       </div>
     </dialog>

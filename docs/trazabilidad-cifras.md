@@ -48,6 +48,11 @@ Queda para después: la misma cifra de presupuesto en Hoy.
    aviso. Un gasto de hoy cuyo importe no se puede leer ya no deja Hoy sin
    cifra: no cuenta (igual que en el saldo), Hoy pide revisar y la hoja lo pone
    aparte, «Un gasto de hoy no cuenta», con su flecha al movimiento.
+10. Cuadrar al centavo no hace firme una cifra provisional. Si la tarjeta dice
+    «Provisional», la hoja lo repite al lado del «✓»: «Cuadra con lo que hay,
+    pero la cifra es provisional:», con los mismos motivos que «Por revisar».
+    Esos motivos dicen qué falta: «Renta: falta su monto o su fecha; no se
+    reserva», en vez de «Renta» a secas.
 
 ## Reglas
 
