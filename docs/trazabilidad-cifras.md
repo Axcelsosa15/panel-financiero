@@ -38,6 +38,11 @@ Queda para después: la misma cifra de presupuesto en Hoy.
    gastaste hoy vuelve, entre los días hasta el cobro, menos lo gastado hoy), con
    el centavo de redondeo dicho cuando sobra.
 7. Si los importes están ocultos con el ojo, la hoja también los oculta.
+8. En la hoja de Hoy, cuando cuadra y quedan 2 días o más hasta el cobro:
+   «Mañana, si hoy no gastas más y nada cambia: $X para el día». Es la semana
+   repartida entre un día menos. Con los mismos datos, es exactamente lo que dirá
+   la tarjeta mañana (la prueba lo compara en todos los hogares al azar). El
+   último día antes del cobro, o con la semana en cero, no se dice nada.
 
 ## Reglas
 
