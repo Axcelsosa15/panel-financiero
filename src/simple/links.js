@@ -114,6 +114,12 @@ function nativeLinks(page, state) {
       { id: "cheque", href: "#/plan/cheque", label: "Cheque", hint: "Hasta el cobro" },
       mes,
     ],
+    "patrimonio/flujo": [
+      mes,
+      { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto", hint: "Límites del mes" },
+      { id: "balance", href: "#/patrimonio/balance", label: "Balance", hint: "Lo que tienes y lo que debes" },
+      { id: "apartar", href: "#/metas/apartar", label: "Apartar", hint: "Lo que guardas" },
+    ],
     "metas/apartar": [
       { id: "capital", href: "#/patrimonio/capital#ahorros", label: "Ahorros (yield)", hint: "Capital" },
       { id: "cuentas", href: "#/patrimonio", label: "Cuentas", hint: "Saldo líquido" },
