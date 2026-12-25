@@ -239,6 +239,52 @@ try {
   } });
   console.log("ok  letra al 200 %: cifras enteras y columnas apiladas");
 
+  // La hoja de «¿de dónde sale?»: todo crece con la letra, ninguna palabra ni
+  // importe se parte, las partes no tocan su raya y la X sigue a la vista al bajar.
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    const tamanos = [];
+    for (const [letra, width, saldo] of [[null, 390, 1400], ["200%", 390, 1400], ["200%", 320, 123456.78], [null, 320, 123456.78]]) {
+      const t = await abrir(ruta, hogar({ saldo }), { ...prefs, width, height: 700, letra });
+      for (const periodo of ["hoy", "semana", "mes"]) {
+        const donde = `${nombre} ${width} ${letra || "100%"} ${periodo}`;
+        await t.card.locator(`.disp-cifra-boton:has([data-disp="${periodo}"])`).click();
+        const hoja = t.p.locator("dialog.disp-traza");
+        for (const summary of await hoja.locator("summary").all()) await summary.click();
+        const visto = await hoja.evaluate((el) => {
+          const caja = el.getBoundingClientRect();
+          const lineas = (node, desde, hasta) => { const r = document.createRange(); r.setStart(node, desde); r.setEnd(node, hasta); return new Set([...r.getClientRects()].filter((b) => b.width > 0).map((b) => Math.round(b.top))).size; };
+          const partidas = [];
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) for (const m of n.data.matchAll(/\S+/g)) if (lineas(n, m.index, m.index + m[0].length) > 1) partidas.push(m[0]);
+          const px = (q) => [...new Set([...el.querySelectorAll(q)].map((n) => parseFloat(getComputedStyle(n).fontSize)))];
+          const pegadas = [...el.querySelectorAll(".disp-traza-partes .disp-traza-nombre")].filter((n) => n.getBoundingClientRect().left - n.closest("ul").getBoundingClientRect().left < 10).map((n) => n.textContent);
+          // Cada flecha, a la derecha de su importe y en su mismo renglón; el importe, a la derecha de la fila.
+          const sueltas = [...el.querySelectorAll(".disp-traza-flecha")].filter((n) => { const f = n.getBoundingClientRect(); const m = n.parentElement.querySelector(".disp-traza-monto").getBoundingClientRect(); return f.left < m.right || f.top > m.bottom || f.bottom < m.top; }).length;
+          el.scrollTop = el.scrollHeight;
+          const x = el.querySelector(".disp-traza-cerrar").getBoundingClientRect();
+          const tapa = document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2);
+          return {
+            partidas, pegadas, sueltas, ancho: el.scrollWidth - el.clientWidth > 0,
+            cerrarALaVista: x.top >= caja.top && x.bottom <= caja.bottom && Boolean(tapa?.closest(".disp-traza-cerrar")),
+            cabeza: el.querySelector(".disp-traza-head").getBoundingClientRect().height / caja.height,
+            tamanos: { monto: px(".disp-traza-monto"), flecha: px(".disp-traza-flecha"), cuadra: px(".disp-traza-cuadra") },
+          };
+        });
+        if (process.env.CAPTURAS) await t.p.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-${width}-hoja-${letra ? "200" : "100"}-${periodo}.png` });
+        const { tamanos: tam, cabeza, ...resto } = visto;
+        assert.deepEqual(resto, { partidas: [], pegadas: [], sueltas: 0, ancho: false, cerrarALaVista: true }, donde);
+        assert.ok(cabeza < 0.45 || periodo === "hoy", `${donde}: la cabecera fija deja sitio (${cabeza.toFixed(2)})`);
+        if (periodo === "semana" && width === 390) tamanos.push(tam);
+        await hoja.getByRole("button", { name: "Cerrar de dónde sale" }).click();
+        await hoja.waitFor({ state: "detached" });
+      }
+      assert.deepEqual(t.errores, []);
+      await t.cx.close();
+    }
+    for (const que of ["monto", "flecha", "cuadra"]) assert.deepEqual(tamanos[1][que], tamanos[0][que].map((n) => n * 2), `${nombre}: ${que} crece al 200 % como el resto`);
+  });
+  console.log("ok  hoja al 200 %: importes que crecen, palabras enteras y la X a la vista");
+
   // Avisos por plazo: el de la semana no tapa el del mes, y lo que no se sabe se dice.
   await enParalelo(async ([ruta, prefs, nombre]) => {
     const plan = (id, dueDate, amount) => ({ id, name: `Plan ${id}`, section: "variable", dueDate, amount, saved: 0, paidTxnId: null, paidDate: null, note: null, sortOrder: id });
