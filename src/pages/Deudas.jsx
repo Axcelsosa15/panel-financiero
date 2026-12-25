@@ -101,7 +101,7 @@ function CreditorDetail({ debt, save, today }) {
         <div><dt>Interés al mes</dt><dd>{money(debt.monthlyInterest)}</dd></div>
         <div><dt>Saldo tras pago</dt><dd>{money(debt.balanceAfter)}</dd></div>
         <div><dt>Pagado</dt><dd>{pct(debt.percentPaid, 1)}</dd></div>
-        <div><dt>Plazo con el pago del mes</dt><dd>{formatPayoff(debt.monthsToPayoff)}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
+        <div><dt>{debt.payoffBasis === "mínimo" ? "Plazo pagando el mínimo" : "Plazo con el pago del mes"}</dt><dd>{formatPayoff(debt.monthsToPayoff)}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
         <div><dt>Interés proyectado</dt><dd>{money(debt.projectedInterest)}</dd></div>
         <div><dt>Turno por interés (avalancha)</dt><dd>{debt.avalancheRank ?? "—"}</dd></div>
         <div><dt>Turno por saldo (bola de nieve)</dt><dd>{debt.snowballRank ?? "—"}</dd></div>
