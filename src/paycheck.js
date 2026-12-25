@@ -414,7 +414,7 @@ export function planPaycheck(state, input) {
     pendingPlans,
     available: dollars(Math.max(0, free)),
     shortfall: dollars(Math.max(0, -free)),
-    margin30: dollars(horizons[1].low - floor),
+    margin30: dollars(cents(horizons[1].low) - floor),
     timeline,
     horizons,
     warnings,
