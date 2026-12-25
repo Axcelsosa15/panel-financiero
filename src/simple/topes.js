@@ -91,28 +91,24 @@ export function topesHoy(state, today = state?.today) {
   const rows = new Map();
   const id = (seccion, categoria) => `${seccion}:${key(categoria)}`;
 
-  // Una categoría puede tener varias líneas (el mes y semanas sueltas). El tope
-  // del mes es la suma de todas. Lo gastado no se suma: la línea del mes ya
-  // cuenta todo el mes, y las de semana solo una parte de eso. Si hay línea del
-  // mes, manda la del mes; si solo hay semanas (que no se pisan), se suman.
+  // assignToBudget entrega cada gasto a una sola línea (semanal si coincide,
+  // mensual en los demás casos). Ambas asignaciones son disjuntas: para el
+  // tope agregado por categoría entran todas, en centavos, una sola vez.
   const mensual = new Map();
   for (const group of ["variable", "fijo"]) {
     for (const line of state?.budget?.[group]?.lines || []) {
       const name = String(line?.name || "").trim();
       if (!name) continue;
       const k = id(group, name);
-      const acc = mensual.get(k) || { categoria: name, seccion: group, limit: 0, mes: null, semanas: 0 };
-      acc.limit += num(line.monthlyAmount);
-      const week = line.week == null || line.week === "" ? null : Number(line.week);
-      if (week == null) acc.mes = Math.max(acc.mes ?? 0, num(line.spent));
-      else acc.semanas += num(line.spent);
+      const acc = mensual.get(k) || { categoria: name, seccion: group, limit: 0, spent: 0 };
+      acc.limit += Math.round(num(line.monthlyAmount) * 100);
+      acc.spent += Math.round(num(line.spent) * 100);
       mensual.set(k, acc);
     }
   }
   for (const [k, acc] of mensual) {
     if (!(acc.limit > 0)) continue;
-    const spent = acc.mes != null ? acc.mes : acc.semanas;
-    rows.set(k, { categoria: acc.categoria, seccion: acc.seccion, dia: null, semana: null, mes: medida(acc.limit, spent) });
+    rows.set(k, { categoria: acc.categoria, seccion: acc.seccion, dia: null, semana: null, mes: medida(acc.limit / 100, acc.spent / 100) });
   }
   for (const tope of topesGuardados(state)) {
     const k = id(tope.seccion, tope.categoria);
@@ -216,7 +212,7 @@ export function presupuestoPorCuenta(state) {
   const accounts = state?.accounts?.rows || [];
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const groups = new Map();
-  for (const bar of categoryBars(state)) {
+  for (const bar of categoryBars(state, "all")) {
     const cuentaId = cuentaDeCategoria(state, bar.group, bar.name);
     const account = cuentaId != null ? byId.get(cuentaId) : null;
     const k = account ? `cuenta:${account.id}` : "sin-cuenta";
@@ -230,7 +226,7 @@ export function presupuestoPorCuenta(state) {
     };
     row.limite = cents(row.limite + bar.limit);
     row.gastado = cents(row.gastado + bar.spent);
-    row.categorias.push(bar.name);
+    if (!row.categorias.some((name) => key(name) === key(bar.name))) row.categorias.push(bar.name);
     groups.set(k, row);
   }
   return [...groups.values()]

@@ -168,20 +168,25 @@ export function plantillasFrecuentes(state, opciones, cuantas = 3) {
 }
 
 /**
- * Barras de Presupuesto: una por línea de gasto fijo o variable, con lo
- * gastado este mes. Las que no tienen límite quedan al final.
+ * Barras editables de Presupuesto/Hoy: solo las líneas mensuales de fijo y
+ * variable. "weekly" permite avisar de las líneas que se editan por semana;
+ * "all" conserva todas las asignaciones para el resumen por cuenta.
+ * Las que no tienen límite quedan al final.
  */
-export function categoryBars(state) {
+export function categoryBars(state, scope = "monthly") {
   const groups = ["variable", "fijo"];
   const bars = [];
   for (const group of groups) {
     for (const line of state?.budget?.[group]?.lines || []) {
+      const week = line.week == null || line.week === "" ? null : Number(line.week);
+      if ((scope === "monthly" && week != null) || (scope === "weekly" && week == null)) continue;
       const limit = num(line.monthlyAmount);
       const spent = num(line.spent);
       bars.push({
         id: line.id,
         group,
         name: line.name,
+        week,
         limit,
         spent,
         left: Math.round((limit - spent) * 100) / 100,
