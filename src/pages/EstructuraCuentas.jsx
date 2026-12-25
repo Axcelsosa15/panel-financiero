@@ -4,7 +4,7 @@ import { money, cuenta } from "../format";
 import { balanceHoy } from "../cuentasStats";
 import { markInlineError } from "../inlineError.js";
 import { normalizeBankDirectory, bankDirectorySignature } from "../../server/bankDirectory.js";
-import { buildAccountTree, moverCuentaDeBanco, montoTarjeta, SIN_BANCO } from "./estructuraCuentas.js";
+import { buildAccountTree, moverCuentaDeBanco, montoTarjeta, filtrarArbol, leerCerrados, guardarCerrados, BUSCAR_DESDE, SIN_BANCO } from "./estructuraCuentas.js";
 
 const KIND_LABEL = { efectivo: "Efectivo", banco: "Banco", tarjeta: "Tarjeta", otro: "Otra cuenta" };
 
@@ -37,7 +37,18 @@ const enfocar = selector => requestAnimationFrame(() => document.querySelector(s
  * por el mismo camino que usa el Mapa bancario.
  */
 export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
-  const tree = useMemo(() => buildAccountTree(state), [state]);
+  const fullTree = useMemo(() => buildAccountTree(state), [state]);
+  const [query, setQuery] = useState("");
+  const tree = useMemo(() => filtrarArbol(fullTree, query), [fullTree, query]);
+  const totalRecords = fullTree.groups.reduce((n, group) => n + group.count, 0);
+  // Grupos cerrados a mano: se recuerdan en este aparato. Un grupo vacío siempre empieza cerrado.
+  const [cerrados, setCerrados] = useState(() => new Set(leerCerrados()));
+  const toggleGroup = (id, open) => setCerrados(prev => {
+    const next = new Set(prev);
+    if (open) next.delete(id); else next.add(id);
+    guardarCerrados([...next]);
+    return next;
+  });
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,12 +95,19 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
         </div>
         <a className="button ghost" href="#/mapa-bancario">Bancos y tarjetas →</a>
       </div>
+      {totalRecords >= BUSCAR_DESDE || query ? (
+        <div className="ec-search">
+          <input className="edit" type="search" aria-label="Buscar en tus cuentas" placeholder="Buscar cuenta, banco o tarjeta" value={query} onChange={event => setQuery(event.target.value)} />
+          {query ? <p className="hint" role="status">{tree.matches ? cuenta(tree.matches, "coincidencia", "coincidencias") : "Nada coincide con esa búsqueda."}</p> : null}
+        </div>
+      ) : null}
       {status ? <p className="hint ec-status" role="status">{status}</p> : null}
       {problem ? <p className="hint cta-warn" role="alert">{problem}</p> : null}
       <ul className="ec-groups">
-        {tree.groups.map(group => (
+        {tree.groups.filter(group => !tree.filtered || group.matches).map(group => (
           <li key={group.id} className="ec-group" data-group={group.id}>
-            <details open={group.count > 0}>
+            <details open={tree.filtered || (group.count > 0 && !cerrados.has(group.id))}
+              onToggle={event => { if (!tree.filtered && group.count > 0) toggleGroup(group.id, event.currentTarget.open); }}>
               <summary>
                 <span className="ec-group-name"><strong>{group.label}</strong><small>{group.count ? cuenta(group.count, "registro", "registros") : "Vacío"} · {group.hint}</small></span>
                 <Total total={group.total} card={group.id === "tarjetas" || group.id === "deudas"} />
