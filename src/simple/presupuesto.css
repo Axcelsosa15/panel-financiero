@@ -28,6 +28,24 @@
   display: inline-flex;
   align-items: center;
 }
+/* Avisos del grupo y semana pasada, como en la vista clásica. */
+.s-budget-full .budget-notes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--s-muted);
+  font-size: 0.9rem;
+}
+.s-budget-full .budget-notes a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.s-budget-full .s-week-over {
+  color: var(--s-bad);
+  font-weight: 600;
+}
 .s-budget-full .s-budget-due button {
   min-height: 44px;
 }
