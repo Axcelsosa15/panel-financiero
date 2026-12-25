@@ -1633,12 +1633,15 @@ export const clientApi = {
   createTxn(body = {}) {
     return Promise.resolve(mutate((model) => {
       const monthId = Number(body.monthId);
-      const week = Number(body.week);
       const section = body.section;
-      if (!model.months.some((month) => month.id === monthId)) fail("Mes no válido");
-      if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+      const month = model.months.find((row) => row.id === monthId);
+      if (!month) fail("Mes no válido");
       if (!SECTIONS.has(section)) fail("Sección no válida");
-      assertDateInMonth(optionalDate(body.date), model.months.find((month) => month.id === monthId), fail);
+      const date = optionalDate(body.date);
+      assertDateInMonth(date, month, fail);
+      // Una fecha válida manda; sin fecha conservamos la semana indicada.
+      const week = date ? weekOf(asDate(date), month.year, month.month) : Number(body.week);
+      if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
       const sortOrder = Math.max(0, ...model.txns.filter((txn) => txn.monthId === monthId && txn.week === week && txn.section === section).map((txn) => txn.sortOrder || 0)) + 1;
       model.txns.push({
         id: nextId(model.txns),
@@ -1646,7 +1649,7 @@ export const clientApi = {
         week,
         section,
         name: optionalText(body.name),
-        date: optionalDate(body.date),
+        date,
         time: optionalTime(body.time, fail),
         mood: optionalMood(body.mood, fail),
         amount: optionalAmount(body.amount),

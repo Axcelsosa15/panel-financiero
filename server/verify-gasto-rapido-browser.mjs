@@ -275,6 +275,72 @@ try {
     await context.close();
     console.log("ok  fecha y hora al guardar");
   }
+  // «+ Anotar» y «Anotar un gasto» de Hoy abren esta misma hoja (no la pestaña
+  // Anotar), y la emoción está a la vista solo en Salida y Realizado.
+  for (const daily of ["actual", "v3"]) for (const [width, height] of [[320, 568], [375, 600], [390, 664], [393, 740], [390, 844]]) {
+    const label = `Hoy → hoja ${daily} ${width}x${height}`;
+    const { context, page, hoja, monto, errores } = await open(width, height, daily);
+    await page.keyboard.press("Escape");
+    await hoja.waitFor({ state: "detached" });
+    // Sin movimientos de hoy sale la acción del estado vacío; con ellos, «+ Anotar».
+    await page.evaluate((k) => {
+      const m = JSON.parse(localStorage.getItem(k));
+      m.txns = [];
+      localStorage.setItem(k, JSON.stringify(m));
+    }, key);
+    await page.reload();
+    for (const [name, valor] of [["Anotar un gasto", "31"], ["+ Anotar", "32"]]) {
+      const accion = page.getByRole("button", { name, exact: true });
+      await accion.waitFor();
+      const caja = await accion.boundingBox();
+      assert.ok(caja.height >= 44 && caja.width >= 44, `${label}: ${name} mide 44 px o más`);
+      await accion.tap();
+      await hoja.waitFor();
+      assert.equal(new URL(page.url()).hash, "#/hoy", `${label}: ${name} no cambia de pantalla`);
+
+      const animo = hoja.getByRole("group", { name: /¿Cómo te sentías\?/ });
+      assert.equal(await hoja.getByRole("button", { name: /Añadir detalles/ }).getAttribute("aria-expanded"), "false", `${label}: detalles cerrados`);
+      assert.equal(await animo.getByRole("button").count(), 5, `${label}: las 5 emociones a la vista`);
+      assert.ok(await animo.getByRole("button").evaluateAll((all) => all.every((n) => n.getBoundingClientRect().height >= 44)), `${label}: emociones táctiles`);
+      const estado = hoja.getByRole("group", { name: "Estado del movimiento" });
+      const direccion = hoja.getByRole("group", { name: "Dirección del movimiento" });
+      for (const otra of ["Entrada", "Deuda", "Ahorro"]) {
+        await direccion.getByRole("button", { name: otra, exact: true }).click();
+        assert.equal(await animo.count(), 0, `${label}: ${otra} no pregunta la emoción`);
+      }
+      await direccion.getByRole("button", { name: "Salida", exact: true }).click();
+      await estado.getByRole("button", { name: "Previsto", exact: true }).click();
+      assert.equal(await animo.count(), 0, `${label}: Previsto no pregunta la emoción`);
+      await estado.getByRole("button", { name: "Realizado", exact: true }).click();
+
+      await monto.fill(valor);
+      await animo.getByRole("button", { name: "Estresado", exact: true }).click();
+      await hoja.evaluate((n) => { n.scrollTop = 0; });
+      assert.ok(await hoja.locator(".s-primary").evaluate((n) => {
+        const r = n.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight + 1 && n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }), `${label}: Guardar visible sin deslizar`);
+      // El 320x568 (iPhone SE de 2016) es la única medida donde hay que deslizar.
+      if (height >= 600) assert.ok(await animo.getByRole("button").last().evaluate((n) => {
+        const guardar = n.closest("form").querySelector(".s-primary").getBoundingClientRect();
+        return n.getBoundingClientRect().bottom <= guardar.top;
+      }), `${label}: la emoción no queda detrás de Guardar`);
+      if (name === "+ Anotar") await page.screenshot({ path: `qa-screenshots/67-emocion-${daily}-${width}x${height}.png` });
+      await hoja.locator(".s-primary").click();
+      await hoja.waitFor({ state: "detached" });
+      assert.equal(new URL(page.url()).hash, "#/hoy", `${label}: al guardar sigue en Hoy`);
+      await page.getByText(`Guardado: $${valor}`).first().waitFor();
+      assert.deepEqual(await page.evaluate((k) => {
+        const { amount, mood } = JSON.parse(localStorage.getItem(k)).txns.at(-1);
+        return { amount, mood };
+      }, key), { amount: Number(valor), mood: "estresado" }, `${label}: guarda monto y emoción`);
+      await page.locator(".s-widget-movimientos").getByText(`$${valor}`).first().waitFor();
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${label}: no se sale`);
+    assert.deepEqual(errores, [], `${label}: sin errores`);
+    await context.close();
+    console.log(`ok  ${label}`);
+  }
   console.log("\nPASS hoja de Gasto rápido");
 } finally {
   await browser.close();

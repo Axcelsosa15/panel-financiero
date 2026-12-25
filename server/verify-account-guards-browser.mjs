@@ -36,4 +36,60 @@ try{for(const width of [320,390,430]){
  assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).accounts.length,key),2);
  assert.deepEqual(dialogs,[]);assert.deepEqual(errors,[]);
  console.log("PASS",width,"duplicate rename blocked, correction saved, plan-only CTA no confirmation");await cx.close();
-}}finally{await b.close();}
+}
+// L2-10 y L2-30: un doble toque crea una sola evaluación y una sola meta, y
+// Fondeo muestra primero lo activo con las quemadas plegadas.
+for(const [ruta,capital] of [["#/prop-firms","#/equity"],["#/patrimonio/fondeo","#/patrimonio/capital"]])for(const width of [320,390]){
+ const label=ruta+" "+width,fondeo=structuredClone(model);
+ fondeo.propEvals=[
+  ...Array.from({length:10},(_,i)=>({id:i+1,firmName:"Quemada "+(i+1),label:null,cost:50,purchaseDate:`2026-10-${String(i+1).padStart(2,"0")}`,status:"quemada",payoutAmount:null,payoutDate:null,notes:null,sortOrder:i+1})),
+  {id:11,firmName:"Pagada QA",cost:100,purchaseDate:"2026-09-01",status:"pagada",payoutAmount:300,payoutDate:"2026-10-01",sortOrder:11},
+  {id:12,firmName:"Con pago suelto",cost:80,purchaseDate:"2026-08-01",status:"quemada",payoutAmount:120,payoutDate:null,sortOrder:12},
+  {id:13,firmName:"Aprobada QA",cost:90,purchaseDate:"2026-11-01",status:"aprobada",payoutAmount:null,payoutDate:null,sortOrder:13},
+  {id:14,firmName:"Activa vieja",cost:70,purchaseDate:"2026-11-02",status:"activa",payoutAmount:null,payoutDate:null,sortOrder:14},
+ ];
+ const cx=await b.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ const p=await cx.newPage();p.setDefaultTimeout(8000);const errors=[];p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>d.accept());await p.clock.setFixedTime(now);
+ await p.addInitScript(({model,key})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));}},{model:fondeo,key});
+ const leer=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+ // Dos envíos en la misma vuelta de React: el caso más duro del doble toque.
+ const dosVeces=form=>form.evaluate(node=>{node.requestSubmit();node.requestSubmit();});
+ const romper=()=>p.evaluate(()=>{const real=Storage.prototype.setItem;window.__reparar=()=>{Storage.prototype.setItem=real;};Storage.prototype.setItem=function(k,v){if(k==="panel-financiero-model-v1")throw new DOMException("lleno","QuotaExceededError");return real.call(this,k,v);};});
+ await p.goto(root+ruta);
+ const nombres=()=>p.getByRole("textbox",{name:/^Firma /}).evaluateAll(all=>all.map(n=>n.value));
+ const nombre=p.getByRole("combobox",{name:"Nombre de la prop firm"}).or(p.getByRole("textbox",{name:"Nombre de la prop firm"}));
+ await nombre.waitFor();
+ assert.deepEqual(await nombres(),["Activa vieja","Aprobada QA","Con pago suelto","Pagada QA"],label+": lo vivo primero, quemadas plegadas");
+ const quemadas=p.getByRole("button",{name:/^Quemadas \(10\)/});
+ assert.equal(await quemadas.getAttribute("aria-expanded"),"false");assert.ok((await quemadas.boundingBox()).height>=44,label+": Quemadas táctil");
+ const total=await p.locator("tr.table-total").innerText();
+ await quemadas.tap();assert.equal((await nombres()).length,14,label+": se abren con un toque");assert.equal((await nombres())[4],"Quemada 10",label+": la más reciente primero");
+ assert.equal(await p.locator("tr.table-total").innerText(),total,label+": los totales no cambian");
+ await quemadas.tap();
+
+ const alta=p.locator("form.add-form").filter({has:nombre});
+ await nombre.fill("Nueva QA");await alta.getByLabel("Costo de la compra").fill("60");
+ await romper();await dosVeces(alta);await alta.locator("button[type=submit]:not([disabled])").waitFor();
+ assert.equal(await nombre.inputValue(),"Nueva QA",label+": si falla se queda lo escrito");assert.equal((await leer()).propEvals.length,14);
+ await p.evaluate(()=>window.__reparar());await dosVeces(alta);
+ await p.getByText("Agregada: Nueva QA",{exact:true}).waitFor();
+ assert.equal((await leer()).propEvals.filter(e=>e.firmName==="Nueva QA").length,1,label+": una sola evaluación");
+ assert.equal((await nombres())[0],"Nueva QA",label+": la activa de hoy sale primero");
+ assert.ok((await alta.locator("button[type=submit]").boundingBox()).height>=44);
+
+ await p.getByRole("button",{name:"Marcar pagada",exact:true}).tap();
+ await waitForPageState(p,({key})=>JSON.parse(localStorage.getItem(key)).propEvals.find(e=>e.id===12).status==="pagada",{key},6000);
+ assert.equal((await leer()).propEvals.find(e=>e.id===12).payoutDate,"2026-12-24");
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+": no se sale");
+ await p.screenshot({path:`qa-screenshots/70-fondeo-${width}-${ruta.includes("prop")?"completo":"simple"}.png`,fullPage:true});
+
+ await p.goto(root+capital);
+ const meta=p.getByLabel("Nombre de la meta"),metas=p.locator("form.add-form").filter({has:meta});
+ await meta.fill("Meta QA");await metas.getByLabel("Monto meta").fill("1000");await dosVeces(metas);
+ await p.getByText("Meta agregada: Meta QA",{exact:true}).waitFor();
+ assert.equal((await leer()).investmentGoals.length,1,label+": una sola meta");
+ assert.equal(await meta.inputValue(),"");
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+": Capital no se sale");
+ assert.deepEqual(errors,[]);await cx.close();console.log("PASS",label,"sin duplicados y activas primero");
+}
+}finally{await b.close();}

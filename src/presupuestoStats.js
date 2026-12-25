@@ -89,6 +89,13 @@ export function biggestOverrun(groups) {
   return worst;
 }
 
+/** Por qué el ingreso planeado no cubre el gasto planeado, o null si lo cubre. */
+export function planShortNote(income, spend) {
+  if (num(income) === 0) return num(spend) > 0 ? `Planea tu ingreso: el plan gasta ${money(spend)}` : null;
+  const gap = num(income) - num(spend);
+  return gap < 0 ? `El plan gasta ${money(-gap)} más de lo que entra` : null;
+}
+
 /** "over" si la semana gastó más de lo planeado, "ok" si va dentro, null si no tiene plan. */
 export function weekStatus(meta) {
   if (!meta || !(num(meta.amount) > 0)) return null;
