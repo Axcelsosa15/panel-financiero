@@ -107,7 +107,7 @@ export function conDiferencia(row, etiqueta, { explicada = false } = {}) {
  */
 const formaRota = (value) => !Array.isArray(value);
 
-function saldo(desglose, fuentes) {
+export function saldo(desglose, fuentes) {
   const rota = formaRota(fuentes.cuentas);
   const hijos = lista(fuentes.cuentas).map((cuenta) => parte(texto(cuenta?.nombre, "Cuenta sin nombre"), cuenta?.monto, 1, {
     nota: cuenta?.tipo === "efectivo" ? "Efectivo · saldo de hoy" : "Banco · saldo de hoy",
@@ -133,7 +133,7 @@ function otraFecha(ref, fecha) {
   return {};
 }
 
-function salidas(value, fuentes) {
+export function salidas(value, fuentes) {
   const hijos = lista(fuentes.salidas).map((item) => {
     const fecha = fechaISO(item?.fecha);
     return parte(texto(item?.nombre, "Pago sin nombre"), item?.monto, -1, {
