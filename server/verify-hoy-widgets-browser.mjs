@@ -55,6 +55,11 @@ try {
       const panel = page.locator("#s-widgets-panel");
       await panel.waitFor();
 
+      // Los dos widgets de hábitos se ofrecen en «Agregar widget».
+      for (const name of ["En qué se va el mes", "A qué hora gastas"]) {
+        assert.equal(await panel.getByRole("button", { name: `Agregar ${name} a Hoy` }).count(), 1, `${tag}: falta ${name} en el catálogo`);
+      }
+
       // Agregar «Avance de la deuda».
       await panel.getByRole("button", { name: "Agregar Avance de la deuda a Hoy" }).click();
       const tarjeta = page.locator(".s-widget-catalogo.s-widget-deuda");
