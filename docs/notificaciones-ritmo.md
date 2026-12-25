@@ -145,7 +145,9 @@ select cron.schedule(
       'Content-Type', 'application/json',
       'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'ritmo_push_key')
     ),
-    body := '{"modo":"reloj"}'::jsonb
+    body := '{"modo":"reloj"}'::jsonb,
+    -- 20 s: con la función y la base en frío, los 5 s por defecto no bastan.
+    timeout_milliseconds := 20000
   );
   $$
 );
@@ -157,7 +159,11 @@ de deuda a 3 días y el cierre 9 PM necesitan el reloj: sin él no llegan
 con el panel cerrado. El resumen usa el snapshot de hoy o, si aún no has
 abierto el panel, el de ayer del mismo mes: manda el «mañana» que ayer
 quedó calculado y dice «Con lo anotado hasta ayer». Con dos días sin abrir,
-el día 1 o con el mes ya pasado no hay resumen. Para apagar el reloj:
+el día 1 o con el mes ya pasado no hay resumen. Si a las 8 algo falla, el
+resumen y el aviso de deuda se reintentan a las 9 y a las 10, sin repetirse;
+el resumen tardío no sale si ese día ya abriste el panel. El cierre de las
+9 PM no tiene reintento: a las 10 PM empieza el silencio. Si la base no
+responde, el reloj devuelve 500 en vez de «0 enviadas». Para apagar el reloj:
 `select cron.unschedule('ritmo-reloj');`
 
 ### 5. En el iPhone: instalar y activar

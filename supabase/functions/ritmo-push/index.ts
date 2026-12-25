@@ -7,7 +7,7 @@
 //                                             evalúa 80 % / 100 % / mes-exceso.
 //   { "modo": "reloj" }                     — lo llama pg_cron cada hora con
 //                                             la service role key; resumen
-//                                             8 AM, cierre 9 PM y mes-exceso
+//                                             8 AM (reintenta 9 y 10), cierre 9 PM y mes-exceso
 //                                             diferido tras el silencio.
 //   { "modo": "prueba", "user_id": "..." }  — botón «Enviar prueba» del panel.
 //
@@ -314,17 +314,22 @@ Deno.serve(async (req) => {
 
   if (modo === "reloj") {
     if (!esServicio) return responderJson({ error: "no-autorizado" }, 403);
-    const { data: filas } = await supabase
+    const { data: filas, error } = await supabase
       .from("ritmo_snapshot")
       .select("user_id, snapshot");
+    // Un fallo de la base no es «nada que avisar»: que quede como error.
+    if (error) return responderJson({ enviadas: 0, error: "base-sin-respuesta" }, 500);
     let enviadas = 0;
     for (const fila of filas ?? []) {
       const zona = await zonaDe(supabase, fila.user_id);
       const { fecha, hora } = horaYFechaEnZona(zona);
       const candidatas = [];
-      if (hora === 8) {
+      // Toca a las 8; a las 9 y a las 10 se reintenta por si algo falló. La
+      // tabla de enviadas evita repetirlo, y si hoy ya abriste el panel el
+      // resumen tardío sobra.
+      if (hora >= 8 && hora <= 10) {
         const manana = reglaManana(fila.snapshot, fecha);
-        if (manana) candidatas.push(manana);
+        if (manana && (hora === 8 || fila.snapshot.fecha !== fecha)) candidatas.push(manana);
         const deuda = reglaDeudaVence(fila.snapshot, fecha);
         if (deuda) candidatas.push(deuda);
       }
