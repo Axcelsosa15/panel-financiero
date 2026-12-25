@@ -4,6 +4,7 @@ import { FLOWS, IN_MAS, TOOL_HINTS, hrefOf } from "./routes.js";
 import { isClientStore } from "../api.js";
 import SyncCard from "../sync/SyncCard.jsx";
 import NotificacionesWidget from "./NotificacionesWidget.jsx";
+import FallosRecientes from "./FallosRecientes.jsx";
 import { ATAJOS } from "./atajos.js";
 import "./mas.css";
 
@@ -82,6 +83,7 @@ export default function Mas() {
       })}
       {isClientStore ? <section className="s-mas-conexion" tabIndex={-1} aria-label="Conexión del hogar" ref={syncRef}><SyncCard/></section> : null}
       {isClientStore ? <NotificacionesWidget/> : null}
+      {isClientStore ? <FallosRecientes/> : null}
     </div>
   );
 }
