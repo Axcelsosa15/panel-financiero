@@ -404,8 +404,8 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       </label>
       {problemAt("amount")}
       {veredicto ? (
-        <div className={`s-veredicto is-${veredicto.nivel || "sin-limites"}`} role="status">
-          <p className="s-veredicto-titulo">{veredicto.titulo}</p>
+        <details className={`s-veredicto is-${veredicto.nivel || "sin-limites"}`}>
+          <summary className="s-veredicto-titulo">{veredicto.titulo}{veredicto.sinLimites ? "" : ` · quedan ${money(Math.max(0, veredicto.despuesHoy))} hoy`}</summary>
           {veredicto.sinLimites ? <p className="s-muted">{veredicto.texto}</p> : (
             <>
               <ul className="s-veredicto-barras">
@@ -427,7 +427,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
               ) : null}
             </>
           )}
-        </div>
+        </details>
       ) : null}
 
       <div className="s-keypad" role="group" aria-label="Teclado del monto">
