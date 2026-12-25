@@ -3,6 +3,7 @@ import {immersiveRoute,immersiveNavDestination} from "./master/immersiveRoutes.j
 import {MasterContext,useMasterPrefs,loadProNav,saveProNav,approvedLabels} from "./master/Master.jsx";
 import {presentationStorage,loadPresentationUiPrefs} from "./master/presentationStorage.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Analytics } from "@vercel/analytics/react";
 import { api, isClientStore } from "./api";
 import { SYNC_EVENT, getConfig as getSyncConfig, start as startSync, usuarioBorradorId } from "./sync/cloud.js";
 import { getHouseholdGeneration, HOUSEHOLD_GENERATION_KEY, noteRemoteHouseholdReplacement } from "./clientStore.js";
@@ -867,6 +868,7 @@ export default function App() {
         shellCollapsed={shellCollapsed}
         sideCollapsed={sideCollapsed}
       />
+      <Analytics />
     </div>
     </MasterContext.Provider>
     </NoticeProvider>
