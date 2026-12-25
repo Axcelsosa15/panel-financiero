@@ -103,6 +103,15 @@ async function reset(page, route, errors) {
     await page.waitForTimeout(150);
   } catch (error) {
     const body = await page.evaluate(() => document.body?.innerText.slice(0, 600) || "").catch(() => "");
+    // El 25 dic 2026 /simulador salió vacía una vez en CI, sin errores, y no se
+    // pudo repetir. Esto deja dicho si faltó un archivo, el service worker o React.
+    const boot = await page.evaluate(() => ({
+      readyState: document.readyState,
+      serviceWorker: Boolean(navigator.serviceWorker?.controller),
+      root: document.getElementById("root")?.innerHTML.slice(0, 300) ?? "sin #root",
+      assets: performance.getEntriesByType("resource").map((r) => `${r.name.split("/").pop()} ${r.responseStatus} ${r.decodedBodySize}b ${Math.round(r.duration)}ms`),
+    })).catch((reason) => String(reason));
+    console.error("Arranque:", JSON.stringify(boot));
     throw new Error(`fixture reset failed for ${route}; actual URL=${page.url()}; page errors=${JSON.stringify(errors)}; body=${body}`, { cause: error });
   }
 }

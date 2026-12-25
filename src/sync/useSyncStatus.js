@@ -9,7 +9,7 @@ export default function useSyncStatus() {
 
 export function syncLabel(status) {
   switch (status.state) {
-    case "ok": return "Sincronizado";
+    case "ok": return status.pending === true ? "Cambios pendientes" : status.pending === false ? "Sincronizado" : "Estado sin confirmar";
     case "syncing": return "Sincronizando…";
     case "offline": return "Sin internet: se sube al volver";
     case "error": return "Sin sincronizar";
@@ -18,4 +18,22 @@ export function syncLabel(status) {
     case "needs-config": return "Sincronización apagada";
     default: return "";
   }
+}
+
+// Nunca confundir una última confirmación (pasada) con el estado de hoy.
+export function syncLastConfirmed(status) {
+  if (!["ok", "offline", "error", "syncing", "choose"].includes(status?.state)) return null;
+  const iso = status.lastSync;
+  const date = typeof iso === "string" ? new Date(iso) : null;
+  if (!date || !Number.isFinite(date.getTime()) || date.toISOString() !== iso) return "Sin sincronización confirmada en este aparato.";
+  const day = date.toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
+  const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+  return `Última confirmación: ${day} · ${time}`;
+}
+
+export function syncPendingText(status) {
+  if (!["ok", "offline", "error", "syncing", "choose"].includes(status?.state)) return null;
+  return status.pending === true ? "Hay cambios por subir."
+    : status.pending === false ? "No hay cambios locales pendientes."
+      : "No se sabe si quedan cambios por subir.";
 }

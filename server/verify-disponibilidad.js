@@ -196,7 +196,7 @@ check("deuda sin mínimo o movimiento sin cuenta: cifra provisional y con su mot
     txns: [txn(1, "2026-12-01", "variable", "Café", 10, null)],
   }));
   assert.equal(d.provisional, true);
-  assert.match(d.motivos.join(" · "), /Banco Z/);
+  assert.ok(d.motivos.includes("Banco Z: falta su saldo, su pago mínimo o su fecha; no se reserva"), "dice qué le falta a la deuda");
   assert.match(d.motivos.join(" · "), /1 movimiento sin cuenta: no cambia el saldo/);
 });
 

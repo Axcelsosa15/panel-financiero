@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
+import useSyncStatus, { syncLabel, syncLastConfirmed, syncPendingText } from "../sync/useSyncStatus.js";
 import { FLOWS, IN_MAS, TOOL_HINTS, hrefOf } from "./routes.js";
 import { isClientStore } from "../api.js";
 import SyncCard from "../sync/SyncCard.jsx";
@@ -32,6 +32,8 @@ export default function Mas() {
         <button type="button" className="s-mas-cloud-shortcut" onClick={openSync}>
           <span>Sincronización</span>
           <strong>{syncLabel(sync) || "Ver estado"} →</strong>
+          {syncLastConfirmed(sync) && <span className="s-muted">{syncLastConfirmed(sync)}</span>}
+          {syncPendingText(sync) && <span className="s-muted">{syncPendingText(sync)}</span>}
         </button>
       ) : null}
       <section className="s-card" aria-labelledby="s-mas-atajos">

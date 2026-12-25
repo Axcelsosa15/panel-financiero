@@ -276,12 +276,21 @@ export function trazar(data, periodo) {
   if (!data || typeof data !== "object") return null;
   const p = data[periodo];
   if (!p || typeof p !== "object" || p.monto == null) return null;
+  let traza = null;
   if (periodo === "semana" || periodo === "mes") {
     if (!p.desglose || !p.fuentes) return null;
-    return periodo === "semana" ? semana(data) : mes(data);
-  }
-  if (periodo === "hoy" && p.desglose && data.semana?.monto != null) return hoy(data);
-  return null;
+    traza = periodo === "semana" ? semana(data) : mes(data);
+  } else if (periodo === "hoy" && p.desglose && data.semana?.monto != null) traza = hoy(data);
+  return traza ? { ...traza, provisional: provisional(data) } : null;
+}
+
+/**
+ * Cuadrar al centavo no hace firme una cifra provisional: la hoja repite por
+ * qué lo es (lo mismo que dice la tarjeta), para no leer «✓» como «seguro».
+ */
+function provisional(data) {
+  // Los previstos ya tienen sus renglones en la tarjeta; aquí solo lo que falta o no cuadra en los datos.
+  return lista(data.motivos).filter((row) => typeof row === "string" && row.trim()).map((row) => row.trim()).slice(0, 4);
 }
 
 /**
