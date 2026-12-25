@@ -47,7 +47,7 @@ export default function UpdateCheck() {
   const [checkedAt, setCheckedAt] = useState("");
   const waitStarted = useRef(0);
   const expected = useRef("");
-  const discardApproved = useRef(false);
+  const startedWithDraft = useRef(false);
   const [tick, setTick] = useState(0);
 
   // Recarga en cuanto no haya una subida a medias.
@@ -58,12 +58,12 @@ export default function UpdateCheck() {
       return () => clearTimeout(timer);
     }
     let cancelled = false;
-    // Lo que escribiste después de aceptar (o sin que hubiera nada que
-    // preguntar) también frena la recarga: se mira antes y después de activar
-    // el service worker, que puede tardar segundos.
+    // Un borrador nuevo frena una actualización que empezó sin borrador.
+    // Si ya había uno, solo se pregunta por el borrador actual justo antes
+    // de recargar, nunca antes de una espera que permite seguir escribiendo.
     const stop = () => {
       if (cancelled) return true;
-      if (!hasUnsaved() || discardApproved.current) return false;
+      if (!hasUnsaved() || startedWithDraft.current) return false;
       setPhase("draft");
       return true;
     };
@@ -71,12 +71,17 @@ export default function UpdateCheck() {
       if (stop()) return;
       await activateUpdatedWorker().catch(() => {});
       if (stop()) return;
+      const discardApproved=hasUnsaved();
+      if(discardApproved&&!window.confirm("Hay cambios sin guardar. ¿Actualizar y descartarlos?")){
+        setPhase("draft");
+        return;
+      }
       try {
         sessionStorage.setItem(UPDATE_EXPECTED_KEY, expected.current);
       } catch {
         // Sin sessionStorage solo se pierde el aviso de después; la recarga sigue.
       }
-      if (discardApproved.current) approveDraftUnload();
+      if (discardApproved) approveDraftUnload();
       window.location.reload();
     }, 400);
     return () => {
@@ -87,6 +92,7 @@ export default function UpdateCheck() {
 
   async function check() {
     if (phase === "checking" || phase === "reloading") return;
+    startedWithDraft.current=hasUnsaved();
     setPhase("checking");
     const current = assetsFromDocument(document);
     const result = await checkForUpdate({
@@ -96,12 +102,6 @@ export default function UpdateCheck() {
     });
     setCheckedAt(timeNow());
     if (result.status === "new") {
-      const unsaved = hasUnsaved();
-      if (unsaved && !window.confirm("Hay cambios sin guardar. ¿Actualizar y descartarlos?")) {
-        setPhase("draft");
-        return;
-      }
-      discardApproved.current = unsaved;
       expected.current = fingerprint(result.published);
       waitStarted.current = Date.now();
       setPhase("reloading");

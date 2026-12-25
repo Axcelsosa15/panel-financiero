@@ -869,3 +869,11 @@ export async function clienteSupabase() {
 export function usuarioActualId() {
   return userId;
 }
+
+// The only non-authenticated owner we can prove is the cached household the
+// existing offline entry path already verified. Never derive ownership from
+// email, and never reuse it through a signed-out or password-recovery screen.
+export function usuarioBorradorId() {
+  if (["signed-out", "recovery", "needs-config", "off"].includes(status.state)) return null;
+  return userId || (offlineLocal && status.state === "offline" ? readMeta().userId || null : null);
+}

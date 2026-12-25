@@ -769,9 +769,41 @@ async function usarDescartado({ lista, fila, ruta, queda, descartado }) {
   return mutate((model) => { ponerValor(enSitio(model), ruta, descartado); });
 }
 
+// In-memory epoch: a complete household replacement must never inherit a draft
+// even if the old and new household have the same fixed id and display name.
+let householdGeneration = 0;
+// Not part of the financial model, backups or cloud synchronization. A
+// replacement in another tab must invalidate even a same-name/id household.
+export const HOUSEHOLD_GENERATION_KEY = STORAGE_KEY + ".household-generation";
+export const getHouseholdGeneration = () => {
+  let shared = null;
+  try { shared = globalThis.localStorage?.getItem(HOUSEHOLD_GENERATION_KEY) ?? null; } catch { /* unreadable storage */ }
+  return JSON.stringify([householdGeneration, shared]);
+};
+export const noteRemoteHouseholdReplacement = () => { householdGeneration += 1; };
+function markHouseholdReplacement() {
+  householdGeneration += 1;
+  try {
+    globalThis.localStorage.setItem(HOUSEHOLD_GENERATION_KEY,
+      globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`);
+  } catch {
+    // A completed financial write is never undone or reported as failed only
+    // because local UI metadata cannot be written. Notify other open tabs if
+    // possible, without placing household data in the message.
+    try {
+      if (typeof window !== "undefined" && typeof BroadcastChannel === "function") {
+        const channel = new BroadcastChannel(HOUSEHOLD_GENERATION_KEY);
+        channel.postMessage("replacement");
+        channel.close();
+      }
+    } catch { /* browser does not support cross-tab notifications */ }
+  }
+}
+
 /** Pone otro hogar entero. Quien llama ya respaldó el de ahora (conRespaldo). */
 function reemplazarHogar(model) {
   persist(model);
+  markHouseholdReplacement();
   resetNoticeScope(); // Only local notice preferences for the previous home.
   undoHistory.clear();
   return statePayload(model);
@@ -828,6 +860,7 @@ export const clientApi = {
     const backup = info?.db ? info : readBackup();
     undoHistory.clear();
     persist(seedToModel(initialData()), { fromSync: true });
+    markHouseholdReplacement();
     resetNoticeScope(); // Sign-out cannot transfer a snooze to the next home.
     clearBackup();
     clearDailyCopies();
