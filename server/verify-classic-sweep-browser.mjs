@@ -29,10 +29,10 @@ const monthId = model.months[0].id;
 
 const ROUTES = [
   "/panorama", "/detalle", "/mes", `/mes/${monthId}`, `/mes/${monthId}/semana/1`, `/mes/${monthId}/dia/${date}`,
-  "/presupuesto", "/presupuesto/2", "/proximos", "/mapa-financiero", "/anual", "/cheque", "/cuentas", "/deudas",
+  "/presupuesto", "/presupuesto/2", "/proximos", "/mapa-financiero", "/mapa-bancario", "/anual", "/cheque", "/cuentas", "/deudas",
   "/balance", "/equity", "/prop-firms", "/etapas", "/simulador", "/categorias", "/ajustes", "/ayuda",
 ];
-const CLASSIC = /^\/(panorama|etapas|balance|detalle|mes|cuentas|equity|inversiones|prop-firms|deudas|cheque|presupuesto|categorias|proximos|mapa-financiero|simulador|anual|ajustes|ayuda)(\/|$)/;
+const CLASSIC = /^\/(panorama|etapas|balance|detalle|mes|cuentas|equity|inversiones|prop-firms|deudas|cheque|presupuesto|categorias|proximos|mapa-financiero|mapa-bancario|simulador|anual|ajustes|ayuda)(\/|$)/;
 const known = (path) => Boolean(simpleRoute(path)) || CLASSIC.test(path);
 /** Botones que sacan de la página o cierran la sesión: se revisan aparte. */
 const SKIP = /cerrar sesión|salir|descargar|exportar|importar|imprimir/i;

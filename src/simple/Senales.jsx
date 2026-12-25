@@ -1,10 +1,12 @@
+import {noticeForSignal,useNoticeVisibility} from "../noticeCenter.js";
+import NoticeControls from "../NoticeControls.jsx";
 import "./senales-neutral.css";
 /**
  * Lista de conexiones de solo lectura (src/simple/senales.js). Cada fila dice
  * lo que pasa y lleva a la pestaña donde ese dato vive y se cambia. No escribe
  * nada; las señales ya llegan revisadas por normaliza().
  */
-export default function Senales({ title, signals: todas, here = "", solo = "" }) {
+export default function Senales({ title, signals: todas, here = "", solo = "", state }) {
   // solo="alertas": solo lo que pide atención, en tarjeta roja (va arriba en Hoy).
   // solo="enOrden": lo que está bien, plegado en una línea que se abre al tocarla.
   const signals = !Array.isArray(todas) ? [] : solo === "alertas"
@@ -18,7 +20,7 @@ export default function Senales({ title, signals: todas, here = "", solo = "" })
   if (signals.length === 0) return null;
   const list = (
     <ul className="s-list">
-      {signals.map((signal) => <Fila key={signal.id} signal={signal} here={here} />)}
+      {signals.map((signal) => <Fila key={signal.id} signal={signal} here={here} state={state} />)}
     </ul>
   );
   // Plegada: lo que está en orden se resume en una línea y se abre al tocarla.
@@ -45,14 +47,16 @@ export default function Senales({ title, signals: todas, here = "", solo = "" })
   );
 }
 
-function Fila({ signal, here }) {
+function Fila({ signal, here, state }) {
+  const notice=["warn","caution"].includes(signal.level)?noticeForSignal(signal,state):null;
+  const visibility=useNoticeVisibility(notice,state);
   return (
     <li className={`s-senal is-${signal.level}`}>
       <span className="s-senal-dot" aria-hidden="true" />
       <div className="s-list-main">
         <strong>{signal.label}</strong>
         <small>{signal.status}</small>
-        {signal.items.length ? (
+        {!visibility.hidden && signal.items.length ? (
           <ul className="s-senal-items">
             {signal.items.map((item, index) => (
               <li key={`${item.label}-${index}`}>{item.label}{item.value ? ` · ${item.value}` : ""}</li>
@@ -69,6 +73,7 @@ function Fila({ signal, here }) {
       {signal.href && signal.href !== here ? (
         <a className="s-senal-go" href={signal.href} aria-label={`Abrir ${signal.label}`}>→</a>
       ) : null}
+      <NoticeControls notice={notice} visibility={visibility}/>
     </li>
   );
 }

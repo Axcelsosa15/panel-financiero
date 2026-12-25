@@ -1,0 +1,10 @@
+/* Explicitly scoped local advisory controls, separate from numeric/validation UI. */
+.pf-notice-controls { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; min-width:0; max-width:100%; margin-top:6px; }
+.pf-notice-controls :is(select,button) { color:inherit; background:transparent; border:1px solid currentColor; border-radius:8px; min-height:44px; max-width:100%; min-width:0; padding:6px 10px; font:inherit; font-size:.82rem; line-height:1.2; }
+.pf-notice-controls select { width:auto; cursor:pointer; }
+.pf-notice-controls button { white-space:normal; cursor:pointer; }
+.pf-notice-controls small { overflow-wrap:anywhere; font-size:.78rem; }
+.pf-notice-controls :is(select,button):focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.s-senal > .pf-notice-controls { grid-column:2/-1; }
+.aw-alerts .pf-notice-controls { margin:0 10px 8px; }
+.s-alert > .pf-notice-controls,.s-senal > .pf-notice-controls { flex: 0 0 100%; }

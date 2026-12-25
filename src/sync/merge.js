@@ -1,3 +1,6 @@
+import { bankSyncReview } from "./bankSyncReview.js";
+import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts } from "../../server/bankDirectory.js";
+import { guardarChoques } from "./choques.js";
 import {mergePlanConfirmationConflicts,remapPlanConfirmationConflicts,normalizePlanConfirmationConflicts} from "../../server/planConfirmationConflicts.js";
 import {remapReconciliationReviews,normalizeReviewEvents} from "../../server/reconciliationReviews.js";
 import { sinPatrimonioMensual, unirPatrimonioMensual } from "../patrimonioMensual.js";
@@ -176,13 +179,37 @@ function unirHogares(base, local, remote, choques) {
     if (["txns","months","accounts"].includes(key) && incoming.settings?.reconciliationReviews) {
       incoming={...incoming,settings:{...incoming.settings,reconciliationReviews:remapReconciliationReviews(incoming.settings.reconciliationReviews,{[key]:moves})}};
     }
+    if (key === "accounts" && incoming.settings?.bankDirectory != null) incoming={...incoming,settings:{...incoming.settings,bankDirectory:remapBankDirectoryAccounts(incoming.settings.bankDirectory,moves)}};
     for (const collection of collections) {
       if (!Array.isArray(incoming[collection])) continue;
       incoming[collection] = incoming[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
     }
   }
   incoming = separateTransferGroups(common, local, incoming);
-  const merged = dedupeBankRows(common, dedupeMonths(preserveReferencedParents(mergeObject(common, local, incoming, choques && { choques }), local, incoming)));
+  // Directory rows are keyed by opaque string IDs/account IDs and carry
+  // relationships; the generic numeric-ID merge cannot safely union them.
+  const directoryPresent=[common,local,incoming].some(model=>model.settings?.bankDirectory!=null);
+  const strip=model=>{const {bankDirectory,...settings}=model.settings||{};return {...model,settings};};
+  let mergedModel=directoryPresent ? mergeObject(strip(common),strip(local),strip(incoming),choques&&{choques}) : mergeObject(common,local,incoming,choques&&{choques});
+  if(directoryPresent) {
+    const {directory,alternate}=mergeBankDirectory(common.settings?.bankDirectory,local.settings?.bankDirectory,incoming.settings?.bankDirectory);
+    mergedModel={...mergedModel,settings:{...mergedModel.settings,bankDirectory:directory}};
+    // A concurrent metadata edit can depend on an account deleted on the
+    // other device. Keep the existing account to preserve the relationship.
+    const refs=[...directory.assignments,...directory.cards,...(alternate?[...alternate.assignments,...alternate.cards]:[])];
+    const accountRows=new Map([...(incoming.accounts||[]),...(local.accounts||[])].map(row=>[row.id,row]));
+    const known=new Set((mergedModel.accounts||[]).map(row=>row.id));
+    for(const ref of refs) if(!known.has(ref.accountId)&&accountRows.has(ref.accountId)){
+      mergedModel={...mergedModel,accounts:[...(mergedModel.accounts||[]),accountRows.get(ref.accountId)]};known.add(ref.accountId);
+    }
+    normalizeBankDirectory(directory,mergedModel.accounts||[]);
+    if(alternate) {
+      normalizeBankDirectory(alternate,mergedModel.accounts||[]);
+      const conflict={lista:"",fila:null,nombre:"Mapa bancario",ruta:["settings","bankDirectory"],queda:directory,descartado:alternate};
+      if(choques)choques.push(conflict);else mergedModel=guardarChoques(mergedModel,[conflict]);
+    }
+  }
+  const merged = dedupeBankRows(common, dedupeMonths(preserveReferencedParents(mergedModel, local, incoming)));
   return mergePlanConfirmationConflicts(common,local,incoming,mergeCycleHistory(common, local, incoming, dedupeJournalDays(merged, choques)));
 }
 
@@ -342,8 +369,50 @@ export function dedupeBankRows(base, model) {
   const keyOf = (row) => `${row.accountId}|${row.bank.ref}`;
   const weight = (row) => (before.has(String(row.id)) ? 0 : row.transferGroupId != null ? 1 : 2);
   const rows = model.txns.filter((row) => isPlainObject(row) && row.bank?.ref && row.accountId != null);
-  const keep = new Map();
-  for (const row of [...rows].sort((a, b) => weight(a) - weight(b))) if (!keep.has(keyOf(row))) keep.set(keyOf(row), row);
+  // A matching statement reference proves the same bank source, not that two
+  // offline users chose the same financial classification. Never silently
+  // discard another destination/category or count the same source twice.
+  const conflict = (first, second, reason) => {
+    const error = new Error("Un movimiento del banco se registró de forma distinta en dos dispositivos. Revisa su categoría, importe, fecha y cuentas en ambos dispositivos antes de sincronizar. No se combinaron ni reemplazaron tus datos.");
+    error.code = "BANK_IMPORT_CONFLICT";
+    error.bankReview = bankSyncReview(model, first, second, reason);
+    throw error;
+  };
+  const transferLegs = new Map();
+  for (const row of model.txns) if (row?.transferGroupId != null) {
+    const legs = transferLegs.get(row.transferGroupId) || [];
+    legs.push(row); transferLegs.set(row.transferGroupId, legs);
+  }
+  // IDs, order and generated transfer labels are technical; the remaining
+  // fields carry financial/user evidence. Bank refs on *both* legs matter.
+  const evidence = (row, transfer = false) => [
+    row.accountId ?? null, row.monthId ?? null, row.week ?? null, row.section ?? null,
+    row.date ?? null, row.amount ?? null, transfer ? row.transferLeg ?? null : row.name ?? null,
+    row.time ?? null, row.notes ?? null, row.method ?? null, row.mood ?? null, Boolean(row.paid),
+    row.bank ? [row.bank.ref ?? null, row.bank.text ?? ""] : null,
+  ];
+  const event = row => {
+    if (row.transferGroupId == null) return JSON.stringify(["txn", evidence(row)]);
+    const legs = transferLegs.get(row.transferGroupId) || [];
+    const out = legs.find(t => t.transferLeg === "out"), inn = legs.find(t => t.transferLeg === "in");
+    if (legs.length !== 2 || !out || !inn || out.accountId == null || inn.accountId == null ||
+        out.accountId === inn.accountId || out.amount !== inn.amount || out.date !== inn.date || out.section !== "transferencia" || inn.section !== "transferencia") return null;
+    return JSON.stringify(["transfer", evidence(out, true), evidence(inn, true)]);
+  };
+  const keep = new Map(), canonicalGroups = new Map();
+  for (const row of [...rows].sort((a,b) => weight(a)-weight(b))) {
+    const key = keyOf(row), previous = keep.get(key);
+    const signature = event(row);
+    if (previous && (row !== previous && (!signature || signature !== event(previous) ||
+        (row.transferGroupId != null && row.transferGroupId === previous.transferGroupId)))) conflict(previous,row,"classification");
+    if (row.transferGroupId != null && signature) {
+      // Keep both statement refs on the same representative transfer group,
+      // even when accounting legs from the two devices are interleaved.
+      const group = canonicalGroups.get(signature) ?? row.transferGroupId;
+      canonicalGroups.set(signature, group);
+      for (const leg of transferLegs.get(group)) if (leg.bank?.ref && leg.accountId != null) keep.set(keyOf(leg), leg);
+    } else if (!previous) keep.set(key, row);
+  }
   const moved = new Map();
   const groups = new Set();
   // An explicit reconciliation decision is evidence tied to the original
@@ -369,10 +438,17 @@ export function dedupeBankRows(base, model) {
     }
     moved.set(row.id, kept.id);
   }
+  const retained = model.txns.filter(row => !moved.has(row?.id) && !(row?.transferGroupId != null && groups.has(row.transferGroupId)));
+  const survivingTransferRefs = new Map();
+  for (const row of retained) if (row?.transferGroupId != null && row.bank?.ref && row.accountId != null) {
+    const key = keyOf(row), previous = survivingTransferRefs.get(key);
+    if (previous != null && previous.transferGroupId !== row.transferGroupId) conflict(previous,row,"protected");
+    survivingTransferRefs.set(key, row);
+  }
   if (!moved.size) return model;
   return {
     ...model,
-    txns: model.txns.filter((row) => !moved.has(row?.id) && !(row?.transferGroupId != null && groups.has(row.transferGroupId))),
+    txns: retained,
     ...(Array.isArray(model.plans) ? { plans: model.plans.map((plan) => (moved.has(plan?.paidTxnId) ? { ...plan, paidTxnId: moved.get(plan.paidTxnId) } : plan)) } : {}),
   };
 }

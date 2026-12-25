@@ -50,7 +50,7 @@ export default function Proximos({ state, save, onPayment, inFrame = false }) {
       </header>
       <WorkflowBar />
       <PatrimonialPlanningLinks />
-      <ObligacionesIncompletas rows={incomplete} inFrame={inFrame} />
+      <ObligacionesIncompletas state={state} rows={incomplete} inFrame={inFrame} />
 
       <div className="month-row herramientas-controls">
         <label className="herramientas-field">

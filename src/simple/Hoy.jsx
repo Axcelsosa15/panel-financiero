@@ -425,8 +425,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     }
     const id = block.id;
     let node = null;
-    if (id === "atencion") node = <Senales title="Necesita atención" signals={senales} here="#/hoy" solo="alertas" />;
-    else if (id === "otras") node = <Senales title="De otras pestañas" signals={senales} here="#/hoy" solo="enOrden" />;
+    if (id === "atencion") node = <Senales state={state} title="Necesita atención" signals={senales} here="#/hoy" solo="alertas" />;
+    else if (id === "otras") node = <Senales state={state} title="De otras pestañas" signals={senales} here="#/hoy" solo="enOrden" />;
     else if (id === "mes") node = monthlyCard;
     else if (id === "movimientos") node = movementCard;
     else if (isCatalogWidget(id)) node = <CatalogoCard id={id} state={state} />;

@@ -1,3 +1,4 @@
+import { normalizeBankDirectory } from "./bankDirectory.js";
 /**
  * Normalize / validate JSON that matches GET /api/export.json (loadModel shape).
  * Shared by Pages clientStore and Express POST /api/import.
@@ -78,7 +79,7 @@ function assertUniqueIds(rows, label) {
 const TXN_SECTIONS = new Set([...SECTIONS, "transferencia"]);
 const KNOWN_SETTINGS = new Set([
   "householdName", "monthChoice", "extraPayment", "strategy", "windowDays", "emergencyFund",
-  "paycheck", "retos", "topes", "installmentHistory", "reconciliationReviews", "planConfirmationConflicts",
+  "paycheck", "retos", "topes", "bankDirectory", "installmentHistory", "reconciliationReviews", "planConfirmationConflicts",
 ]);
 const TRANSFER_LEGS = new Set(["out", "in"]);
 
@@ -220,6 +221,8 @@ export function normalizeImportModel(raw) {
       sortOrder: Number(item.sortOrder ?? index + 1),
     };
   });
+
+  if (settingsIn.bankDirectory != null) settings.bankDirectory = normalizeBankDirectory(settingsIn.bankDirectory, accounts);
 
   if (settings.topes) {
     const topes = pruneTopesAccounts(settings.topes, accounts);

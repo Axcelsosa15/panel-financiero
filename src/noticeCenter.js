@@ -1,0 +1,94 @@
+import React,{createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useState,useSyncExternalStore} from "react";
+import {createNoticeStore,makeNotice,noticeRevision,setActiveNoticeStore} from "./noticeStore.js";
+import {getConfig,usuarioActualId} from "./sync/cloud.js";
+import useSyncStatus from "./sync/useSyncStatus.js";
+import {senalesHoy,senalesMetas,senalesCheque,senalesPatrones,senalesPresupuesto} from "./simple/senales.js";
+import {obligacionesIncompletas} from "./obligacionesIncompletas.js";
+import {paycheckDefaults,planPaycheck} from "./paycheck.js";
+export {makeNotice,noticeRevision,createNoticeStore} from "./noticeStore.js";
+const list=v=>Array.isArray(v)?v:[];
+const byKey=rows=>[...rows].sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
+const rowsOf=state=>list(state?.ledger).flatMap(m=>list(m.transactions));
+const accounts=state=>byKey(list(state?.accounts?.rows).map(r=>[r.id,r.kind,r.openingBalance,r.balanceToday,r.name]));
+const debts=state=>byKey(list(state?.debts?.rows).map(r=>[r.id,r.name,r.currentBalance,r.minPayment,r.overdue,r.overdueAmount,r.nextDue,r.monthsOverdue,r.plan]));
+const upcoming=state=>byKey(list(state?.upcoming?.horizonRows||state?.upcoming?.rows).map(r=>[r.id??r.key,r.name,r.date,r.days,r.remaining,r.status,r.contractualLate]));
+const budget=state=>Object.entries(state?.budget||{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,group])=>[key,group?.total,byKey(list(group?.lines).map(r=>[r.id,r.name,r.monthlyAmount,r.spent,r.nextDue,r.dueDay,r.plan]))]);
+export function noticeForSignal(signal,state){
+ if(!signal||!["warn","caution"].includes(signal.level))return null;
+ const evidence={level:signal.level,label:signal.label,value:signal.value,status:signal.status,items:signal.items,links:signal.links,
+  source:state&&({plan:()=>[state.activeMonth,budget(state)],payday:()=>[state.today,accounts(state),upcoming(state),debts(state),budget(state),state.settings?.paycheck],
+  semana:()=>[state.today,upcoming(state),debts(state),budget(state)],atraso:()=>debts(state),avalanche:()=>debts(state),
+  buffer:()=>[state.settings?.emergencyFund,budget(state),accounts(state)],liquidez:()=>[state.today,accounts(state),upcoming(state),state.settings?.paycheck,rowsOf(state).map(t=>[t.id,t.accountId,t.date,t.amount,t.section,t.transferGroupId,t.transferLeg])],
+  etapa:()=>[state.settings?.emergencyFund,accounts(state),debts(state),upcoming(state),state.weekly],racha:()=>[state.history,state.kpis],fondeo:()=>state.propFirms,evaluaciones:()=>state.propFirms,habit:()=>[budget(state),state.journal?.counts]}[signal.id]?.()??null)};
+ return makeNotice({id:"signal:"+signal.id,title:signal.label,detail:signal.status,href:signal.href,level:signal.level,policy:state?"compact":"never",evidence});
+}
+export function noticeForPendingPlans(state,plan,payday){
+ const p=plan?.pendingPlans;if(!p?.count)return null;
+ const rows=byKey(list(state?.plans?.pending).filter(r=>r.paidTxnId==null&&!r.paid&&r.section!=="ingreso"&&r.dueDate&&r.dueDate<=payday).map(r=>[r.id,r.name,r.amount,r.dueDate,r.section,r.accountId,r.category,r.saved]));
+ return makeNotice({id:"paycheck:pending-plans",title:"Previstos pendientes hasta el cobro",detail:`${p.count} ${p.count===1?"previsto pendiente":"previstos pendientes"}. Revisa si ya están reservados; el margen sigue provisional.`,href:"#/metas",level:"warn",policy:"compact",evidence:[payday,p,rows]});
+}
+export function noticeForUnassigned(state){
+ const count=state?.accounts?.withoutAccount||0;if(!count)return null;
+ const ids=new Set(list(state.accounts?.rows).map(r=>r.id));
+ const rows=byKey(rowsOf(state).filter(r=>r.section!=="transferencia"&&r.transferGroupId==null&&r.amount!=null&&!ids.has(r.accountId)).map(r=>[r.id,r.accountId,r.amount,r.date,r.section,r.name,r.monthId]));
+ return makeNotice({id:"accounts:unassigned",title:"Movimientos sin cuenta",detail:`${count} ${count===1?"movimiento necesita":"movimientos necesitan"} una cuenta. Revisa antes de usar los saldos.`,href:"#/detalle#sin-cuenta",level:"caution",policy:"compact",evidence:[count,rows]});
+}
+export function noticeForUpcomingIncomplete(state,rows=obligacionesIncompletas(state)){
+ if(!rows.length)return null;
+ const raw=[...debts(state),...budget(state).filter(([key])=>key==="fijo")];
+ return makeNotice({id:"upcoming:incomplete",title:"Obligaciones por completar",detail:`${rows.length} ${rows.length===1?"obligación necesita datos":"obligaciones necesitan datos"}; pueden faltar vencimientos.`,href:"#/metas",level:"warn",policy:"compact",evidence:[byKey(rows.map(r=>[r.key,r.id,r.name,r.amount,r.balance,r.missing])),raw]});
+}
+export function buildNoticeCatalog(state,status=null){
+ if(!state)return [];
+ const notices=new Map(),add=n=>{if(n&&!notices.has(n.id))notices.set(n.id,n)};
+ for(const fn of [senalesHoy,senalesMetas,senalesCheque,senalesPatrones,senalesPresupuesto]){
+  try{for(const signal of fn(state))add(noticeForSignal(signal,state));}catch{/* partial state: never hide unverified alert */}
+ }
+ add(noticeForUnassigned(state));add(noticeForUpcomingIncomplete(state));
+ try{const input={...paycheckDefaults(state),...Object.fromEntries(Object.entries(state.settings?.paycheck||{}).filter(([,v])=>v!=null).map(([k,v])=>[k,String(v)]))};
+ add(noticeForPendingPlans(state,planPaycheck(state,input),input.payday));}catch{/* incomplete forecast */}
+ const conflicts=list(state.settings?.syncConflicts);
+ if(conflicts.length)add(makeNotice({id:"sync:conflicts",title:"Cambios que chocaron",detail:"Hay cambios entre dispositivos por revisar. No se pueden ocultar.",href:"#/mas",level:"critical",policy:"never",evidence:conflicts.length}));
+ if(status?.bankReview||status?.state==="error"||status?.state==="choose")add(makeNotice({id:"sync:blocked",title:"Sincronización por revisar",detail:"Revisa la conexión del hogar. Este aviso no se oculta.",href:"#/mas",level:"critical",policy:"never",evidence:[status.state,Boolean(status.bankReview)]}));
+ const simultaneous=list(state.planConfirmationConflicts).filter(r=>r.pending);
+ if(simultaneous.length)add(makeNotice({id:"reconciliation:confirmations",title:"Confirmaciones simultáneas",detail:"Hay movimientos vinculados que requieren una decisión explícita.",href:"#/detalle#duplicados",level:"critical",policy:"never",evidence:simultaneous.length}));
+ return [...notices.values()];
+}
+const Context=createContext(null),disabled=createNoticeStore({scope:null});
+const browserStorage=key=>{try{return globalThis[key]||null;}catch{return null;}};
+function memory(){const values=new Map();return {getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};}
+function scopeFor(state,status,demo){
+ if(!state?.household||demo)return null;
+ const user=usuarioActualId();if(user&&typeof user==="string")return "cloud:"+noticeRevision(user);
+ if(getConfig()||!["off","needs-config"].includes(status?.state))return null;
+ const {id,name}=state.household;return id!=null&&typeof name==="string"?"local:"+noticeRevision([id,name]):null;
+}
+export function NoticeProvider({state,demo=false,children}){
+ const sync=useSyncStatus(),scope=scopeFor(state,sync,demo);
+ const store=useMemo(()=>demo?createNoticeStore({scope:"preview",local:memory(),session:memory()}):scope?createNoticeStore({scope,local:browserStorage("localStorage"),session:browserStorage("sessionStorage")}):disabled,[scope,demo]);
+ useLayoutEffect(()=>scope&&!demo?setActiveNoticeStore(store):undefined,[scope,demo,store]);
+ const version=useSyncExternalStore(store.subscribe,store.snapshot,store.snapshot);
+ // Registry scoped by store identity. On account switch old mounted page
+ // descriptors cannot be admitted to the new household's catalog.
+ const [registry,setRegistry]=useState(()=>new Map());
+ const register=useCallback((notice)=>{
+  if(!notice)return ()=>{};
+  const token={};setRegistry(previous=>{const next=new Map(previous);next.set(token,{store,notice});return next});
+  return ()=>setRegistry(previous=>{const next=new Map(previous);next.delete(token);return next;});
+ },[store]);
+ const catalog=useMemo(()=>buildNoticeCatalog(state,sync),[state,sync]);
+ const descriptors=useMemo(()=>{const merged=new Map(catalog.map(n=>[n.id,n]));for(const item of registry.values())if(item.store===store)merged.set(item.notice.id,item.notice);return [...merged.values()];},[catalog,registry,store]);
+ useEffect(()=>{store.reconcile(descriptors)},[store,descriptors]);
+ const notices=useMemo(()=>descriptors.map(n=>({...n,...store.visibility(n)})),[store,descriptors,version]);
+ const api=useMemo(()=>({notices,hide:store.hide,restore:store.restore,restoreAll:store.restoreAll,hideAll:mode=>store.hideAll(descriptors,mode),activeCount:notices.filter(n=>!n.hidden).length,hiddenCount:notices.filter(n=>n.hidden).length,store,register}),[notices,store,register,descriptors]);
+ return React.createElement(Context.Provider,{value:api},children);
+}
+export function useNoticeCenter(state){
+ const center=useContext(Context);return center||{notices:[],activeCount:0,hiddenCount:0,hide:()=>false,hideAll:()=>0,restore:()=>false,restoreAll:()=>false};
+}
+export function useNoticeVisibility(notice,state){
+ const center=useContext(Context),register=center?.register;
+ const id=notice?.id,revision=notice?.revision,title=notice?.title,detail=notice?.detail,href=notice?.href,level=notice?.level,policy=notice?.policy;
+ useEffect(()=>register&&notice?register(notice):undefined,[register,id,revision,title,detail,href,level,policy]);
+ return {...(center?.store.visibility(notice)||{hidden:false,hiddenUntil:null,hiddenMode:null}),hide:mode=>center?.store.hide(notice,mode)??false,restore:()=>center?.store.restore(id)??false};
+}

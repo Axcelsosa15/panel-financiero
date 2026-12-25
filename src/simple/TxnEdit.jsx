@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useImperativeHandle, useState } from "react";
+import { useDraftGuard } from "../draftGuard.js";
 import TxnAccountField from "../TxnAccountField";
 import { accountBody } from "../txnCapture.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -24,11 +25,15 @@ const cents = (amount) => ({ cents: !Number.isInteger(Number(amount)) });
  * Lista de movimientos que se editan ahí mismo: toca uno y cambia concepto,
  * categoría, monto, fecha o cuenta. Los cambios se guardan al editar; confirma la cuenta con Guardar cuenta.
  */
-export default function TxnEditList({ state, save, rows, month, showDate = false, label = "Movimientos", colorCategoria = null }) {
+export default function TxnEditList({ state, save, rows, month, showDate = false, label = "Movimientos", colorCategoria = null, controlRef }) {
   const [openId, setOpenId] = useState(() => anchorRecordId("mov"));
   const [accountDraft, setAccountDraft] = useState(null);
   const [savingAccount, setSavingAccount] = useState(false);
   const accounts = state.accounts?.rows || [];
+  useDraftGuard(Boolean(accountDraft) || savingAccount);
+  const allowScopeChange = () => !savingAccount && (!accountDraft || window.confirm("¿Descartar el cambio de cuenta sin guardar?"));
+  const clearScopeChange = () => { setAccountDraft(null); setOpenId(null); };
+  useImperativeHandle(controlRef, () => ({ allowScopeChange, clearScopeChange }));
   const categories = expenseCategories(state);
 
   useEffect(() => {
@@ -97,7 +102,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
               className="s-txn-row"
               aria-expanded={open}
               aria-label={`${open ? "Cerrar" : "Editar"} ${title}, ${money(txn.amount, cents(txn.amount))}`}
-              onClick={() => { setAccountDraft(null); setOpenId(open ? null : txn.id); }}
+              onClick={() => { if (!allowScopeChange()) return; setAccountDraft(null); setOpenId(open ? null : txn.id); }}
             >
               {showDate ? <span className="s-date-chip">{shortDate(txn.date)}</span> : null}
               {colorCategoria && txn.name ? (
@@ -144,16 +149,17 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                   )}
                 </label>
                 <div className="is-wide">
-                  <TxnAccountField accounts={accounts} value={choice} onChange={setAccountDraft} disabled={savingAccount} />
+                  <TxnAccountField accounts={accounts} value={choice} onChange={value => setAccountDraft(!value.newAccount && String(value.accountId ?? "") === String(txn.accountId ?? "") ? null : value)} disabled={savingAccount} />
                   {accountDraft ? <BotonAccion className="s-primary s-small" ocupado={savingAccount} disabled={Boolean(choice.newAccount && !choice.newAccount.name.trim())} onClick={commitAccount}>Guardar cuenta</BotonAccion> : null}
                 </div>
                 <label className="is-wide"><span>Método</span><Edit label="Método de pago" value={txn.method} placeholder="ACH, débito…" onSave={(value) => patch({ method: value })} /></label>
                 <div className="s-txn-actions">
-                  <button type="button" className="s-ghost" onClick={() => { setAccountDraft(null); setOpenId(null); }}>Listo</button>
+                  <button type="button" className="s-ghost" onClick={() => { if (!allowScopeChange()) return; clearScopeChange(); }}>Listo</button>
                   <button
                     type="button"
                     className="s-ghost is-danger"
-                    onClick={() => { if (!window.confirm(`¿Quitar «${title}» de ${money(txn.amount, cents(txn.amount))}?`)) return; setOpenId(null); save(() => api.deleteTxn(txn.id)).catch(() => {}); }}
+                    disabled={savingAccount}
+                    onClick={() => { if (!window.confirm(`¿Quitar «${title}» de ${money(txn.amount, cents(txn.amount))}?`)) return; clearScopeChange(); save(() => api.deleteTxn(txn.id)).catch(() => {}); }}
                   >
                     Quitar
                   </button>

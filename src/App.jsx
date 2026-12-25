@@ -51,6 +51,7 @@ import Anual from "./pages/Anual";
 import Ayuda from "./pages/Ayuda";
 import Ajustes from "./pages/Ajustes";
 import Cuentas from "./pages/Cuentas";
+import MapaBancario from "./simple/MapaBancario";
 import PropFirms from "./pages/PropFirms";
 import Equity from "./pages/Equity";
 import Balance from "./pages/Balance";
@@ -69,6 +70,8 @@ import { hasNavigationDrafts, installDraftUnloadGuard } from "./draftGuard.js";
 import {STORAGE_KEY} from "./storageSafety.js";
 import CopiaDanada from "./CopiaDanada.jsx";
 import AvisoChoques from "./sync/AvisoChoques.jsx";
+import { NoticeProvider } from "./noticeCenter.js";
+import CentroAvisos from "./pages/CentroAvisos.jsx";
 
 function readHashParts() {
   return parseHashRoute(window.location.hash.replace(/^#/, "") || "/");
@@ -203,6 +206,35 @@ function useRoute() {
   return { route, anchor, historyScroll };
 }
 
+// Resume a history entry at the visible reading surface, not its offscreen
+// title. Sampling the viewport avoids forcing layout on thousands of rows.
+function readingFocusTarget(root, preferred) {
+  const header = document.querySelector(".s-top,.shell-top")?.getBoundingClientRect();
+  const dock = document.querySelector(".s-flows-bottom,.im-mobile-dock")?.getBoundingClientRect();
+  const bounds = root.getBoundingClientRect();
+  const top = Math.max(0, header?.bottom || 0);
+  const bottom = dock?.height && dock.top > top ? Math.min(window.innerHeight, dock.top) : window.innerHeight;
+  const left = Math.max(0, bounds.left), right = Math.min(window.innerWidth, bounds.right);
+  const visible = (element) => {
+    if (!element || !root.contains(element) || element.closest('[inert],[aria-hidden="true"]')) return false;
+    const r = element.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.top >= top - 1 && r.top < bottom - 24;
+  };
+  if (visible(preferred)) return preferred;
+  let fallback = null;
+  for (let y = top + 16; y < bottom - 12; y += 40) {
+    for (const fraction of [0.5, 0.22, 0.78]) {
+      const hit = document.elementFromPoint(left + (right - left) * fraction, y);
+      if (!hit || !root.contains(hit)) continue;
+      const row = hit.closest('h1,h2,h3,li,tr,[role="row"],[role="listitem"]');
+      if (visible(row)) return row;
+      const block = hit.closest('p,button,a[href],summary,section,article,div');
+      if (!fallback && block instanceof HTMLElement && block !== root && visible(block)) fallback = block;
+    }
+  }
+  return fallback || Array.from(root.querySelectorAll("h1,h2,h3")).find(visible) || root;
+}
+
 /** Rutas que el panel sabe servir. Lo que no case es un hash escrito a mano. */
 export function isKnownRoute(route) {
   return pageFor(route, { strict: true }) != null;
@@ -226,6 +258,8 @@ function pageFor(route, { strict = false } = {}) {
   if (route.startsWith("/categorias")) return Categorias;
   if (route.startsWith("/proximos")) return Proximos;
   if (route === "/mapa-financiero") return FinancialMap;
+  if (route === "/mapa-bancario") return MapaBancario;
+  if (route === "/avisos") return CentroAvisos;
   if (route.startsWith("/simulador")) return Simulador;
   if (route.startsWith("/anual")) return Anual;
   if (route.startsWith("/ajustes")) return Ajustes;
@@ -332,9 +366,11 @@ export default function App() {
     let timer = 0;
     const frame = window.requestAnimationFrame(() => {
       window.scrollTo({ top: saved, left: 0, behavior: "instant" });
-      // Las páginas que pintan en dos tiempos (gráficas, tablas) crecen después.
-      timer = window.setTimeout(() => {
-        if (window.scrollY < saved - 4) window.scrollTo({ top: saved, left: 0, behavior: "instant" });
+      // Some pages grow after their first render. Only retry a clamped
+      // landing, and never undo a reader's intervening scroll.
+      const landed = window.scrollY;
+      if (landed < saved - 4) timer = window.setTimeout(() => {
+        if (Math.abs(window.scrollY - landed) <= 1) window.scrollTo({ top: saved, left: 0, behavior: "instant" });
       }, 120);
     });
     return () => {
@@ -386,25 +422,20 @@ export default function App() {
       if (anchor) {
         const section = document.getElementById(anchor);
         if (section) {
-          // A restored reader may be far below the original anchor. Do not
-          // leave keyboard focus on a hidden section and yank the next Tab
-          // back to it; start at a visible heading if there is one.
-          const headerBottom = document.querySelector(".s-top,.shell-top")?.getBoundingClientRect().bottom || 0;
-          const visible = element => {
-            const r = element.getBoundingClientRect();
-            return r.height > 0 && r.top >= Math.max(0, headerBottom) && r.top < window.innerHeight - 48;
-          };
-          const target = historyScroll !== null && !visible(section)
-            ? Array.from(root.querySelectorAll("h1,h2,h3")).find(visible) || root
-            : section;
+          // A restored reader may be far below the original anchor.
+          const target = historyScroll !== null ? readingFocusTarget(root, section) : section;
           if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
           target.focus({ preventScroll: true });
           return;
         }
       }
-      const heading = root.querySelector("h1");
+      const heading = (route === "/avisos" || route === "/herramientas/avisos")
+        ? root.querySelector("[data-notice-center-heading]") || root.querySelector("h1")
+        : root.querySelector("h1");
       const main = root.querySelector("main");
-      const target = heading || main;
+      const target = historyScroll !== null || window.scrollY > 0
+        ? readingFocusTarget(root, heading || main)
+        : heading || main;
       if (!target) return;
       if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
       target.focus({ preventScroll: true });
@@ -638,6 +669,7 @@ export default function App() {
       </>
     ) : null;
     return (
+      <NoticeProvider state={state}>
       <MasterContext.Provider value={{...master,powerhouse:false,actualPowerhouse:master.powerhouse,route}}>
       <SimpleApp
         key={`dia-${day.epoch}`}
@@ -655,11 +687,13 @@ export default function App() {
         onRetry={loadInitial}
       />
       </MasterContext.Provider>
+      </NoticeProvider>
     );
   }
 
   const Page = pageFor(route);
   return (
+    <NoticeProvider state={state}>
     <MasterContext.Provider value={{...master,route}}>
     <div className={wrapClass} style={{ "--workspace-nav-width": uiPrefs.navWidth + "px" }}>
       <TopShell
@@ -797,6 +831,7 @@ export default function App() {
       />
     </div>
     </MasterContext.Provider>
+    </NoticeProvider>
   );
 }
 

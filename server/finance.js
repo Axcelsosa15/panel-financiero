@@ -1416,7 +1416,7 @@ export function compute(model, todayInput) {
     monthChoice: choice || "AUTO",
     dashboard: {
       income,
-      expenses: activeTotals.fijo + activeTotals.variable + activeTotals.deuda,
+      expenses: (centsOf(activeTotals.fijo) + centsOf(activeTotals.variable) + centsOf(activeTotals.deuda)) / 100,
       fixed: activeTotals.fijo,
       variable: activeTotals.variable,
       savings: activeTotals.ahorro,
@@ -1502,7 +1502,7 @@ export function compute(model, todayInput) {
         monthId: row.month.id,
         savingsRate: row.ingreso ? row.ahorro / row.ingreso : null,
         debtRate: row.ingreso ? row.deuda / row.ingreso : null,
-        cumulative: planTotals.slice(0, index + 1).reduce((sum, item) => sum + item.flow, 0),
+        cumulative: planTotals.slice(0, index + 1).reduce((sum, item) => sum + centsOf(item.flow), 0) / 100,
         vsPrevious: index === 0 || !row.hasData || !planTotals[index - 1].hasData ? null : row.flow - planTotals[index - 1].flow,
       })),
       totals: {

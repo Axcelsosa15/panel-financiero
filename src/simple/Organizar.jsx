@@ -256,6 +256,9 @@ const RANGES = [
 function Movimientos({ state, save }) {
   const focusId = anchorRecordId("mov");
   const batchControl = useRef(null);
+  const editControl = useRef(null);
+  const pageHeading = useRef(null);
+  const [page, setPage] = useState(0);
   const [range, setRange] = useState(() => (focusId != null || location.hash.endsWith("#metodos-grupo") ? "mes" : "semana"));
   const ledger = activeLedger(state);
   useEffect(() => {
@@ -276,13 +279,38 @@ function Movimientos({ state, save }) {
       })
       .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || b.id - a.id);
   }, [ledger, range, state.today]);
+  const pageSize = 40; // Batch API allows at most 41 (one anchored row + page).
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const currentPage = Math.min(page, pageCount - 1);
+  useEffect(() => { if (page !== currentPage) setPage(currentPage); }, [page, currentPage]);
   const shown = (() => {
-    const sliced = rows.slice(0, 40);
+    const sliced = rows.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
     const id = anchorRecordId("mov");
-    if (id == null || sliced.some((txn) => txn.id === id)) return sliced;
+    if (currentPage !== 0 || id == null || sliced.some((txn) => txn.id === id)) return sliced;
     const extra = rows.find((txn) => txn.id === id);
     return extra ? [extra, ...sliced] : sliced;
   })();
+  const prepareScopeChange = (scope = "periodo") => {
+    if (!(editControl.current?.allowScopeChange() ?? true)) return false;
+    if (!(batchControl.current?.preparePeriodChange(scope) ?? true)) return false;
+    editControl.current?.clearScopeChange();
+    return true;
+  };
+  const movePage = next => {
+    if (next === currentPage || next < 0 || next >= pageCount || !prepareScopeChange("página")) return;
+    setPage(next);
+    requestAnimationFrame(() => {
+      pageHeading.current?.focus({ preventScroll: true });
+      pageHeading.current?.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+  };
+  const pageControls = position => pageCount > 1 ? (
+    <div role="group" aria-label={`Paginación de movimientos ${position}`} className="s-moves-paging">
+      <button type="button" className="s-ghost" disabled={!currentPage} onClick={() => movePage(currentPage - 1)}>Anterior</button>
+      <span>Página {currentPage + 1} de {pageCount}</span>
+      <button type="button" className="s-ghost" disabled={currentPage + 1 >= pageCount} onClick={() => movePage(currentPage + 1)}>Siguiente</button>
+    </div>
+  ) : null;
 
   return (
     <section className="s-card" aria-labelledby="s-moves-title">
@@ -296,7 +324,7 @@ function Movimientos({ state, save }) {
               className={range === option.id ? "is-on" : ""}
               aria-pressed={range === option.id}
               onClick={() => {
-                if (range !== option.id && (batchControl.current?.preparePeriodChange() ?? true)) setRange(option.id);
+                if (range !== option.id && prepareScopeChange()) { setRange(option.id); setPage(0); }
               }}
             >
               {option.label}
@@ -304,13 +332,19 @@ function Movimientos({ state, save }) {
           ))}
         </div>
       </header>
+      {rows.length ? <div ref={pageHeading} className="s-moves-scope" tabIndex={-1} role="status">
+        {currentPage * pageSize + 1}–{Math.min((currentPage + 1) * pageSize, rows.length)} de {rows.length} movimientos · {RANGES.find(option => option.id === range)?.label}
+        {shown.length > Math.min(pageSize, rows.length - currentPage * pageSize) ? " · incluye el movimiento enlazado" : ""}
+        {pageCount > 1 ? " · edición en grupo: solo esta página" : ""}
+      </div> : null}
+      {pageControls("superior")}
       <BatchMethod key={ledger?.month?.id} controlRef={batchControl} rows={shown} state={state} save={save} />
       {shown.length ? (
-        <TxnEditList state={state} save={save} rows={shown} month={ledger?.month} showDate label="Movimientos del periodo" />
+        <TxnEditList controlRef={editControl} state={state} save={save} rows={shown} month={ledger?.month} showDate label="Movimientos del periodo" />
       ) : (
         <p className="s-empty">Nada anotado en este periodo. <a href={hrefOf("/hoy/anotar")}>Anotar un gasto →</a></p>
       )}
-      {rows.length > shown.length ? <p className="s-muted">Y {rows.length - shown.length} más en el mes.</p> : null}
+      {pageControls("inferior")}
       <a className="s-link" href={hrefOf("/plan/mes")}>Ver todo el mes →</a>
     </section>
   );
@@ -386,7 +420,7 @@ function Presupuesto({ state, save }) {
   return (
     <div className="s-stack s-budget-simple">
       <Stats state={state} />
-      <Senales title="Fondeo este mes" signals={senalesPresupuesto(state)} here="#/plan/presupuesto" />
+      <Senales state={state} title="Fondeo este mes" signals={senalesPresupuesto(state)} here="#/plan/presupuesto" />
       <section className="s-card" aria-labelledby="s-budget-title">
         <header className="s-card-head">
           <h2 id="s-budget-title">Presupuesto por categoría</h2>

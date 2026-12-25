@@ -38,3 +38,10 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Review controls remain local to the existing bank import layout. */
+.s-banco .s-banco-revision-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:4px 0 10px; }
+.s-banco .s-banco-revision-bar span { font-size:.875rem; }
+.s-banco .s-banco-revision-bar button[aria-pressed="true"] { border:1px solid currentColor; font-weight:700; }
+.s-banco .s-banco-fila .s-banco-conflicto { font-weight:700; overflow-wrap:anywhere; }
+.s-banco select[aria-invalid="true"] { outline:2px solid currentColor; outline-offset:-2px; }

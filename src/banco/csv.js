@@ -234,6 +234,12 @@ function huella(texto) {
 
 const SALE = /debit|debito|cargo|retiro|withdraw|compra|purchase|payment|pago|fee|comision|^dr$/i;
 const ENTRA = /credit|credito|abono|deposit|ingreso|interest|refund|^cr$/i;
+function sentidoTipo(value) {
+  const tipo = plano(value); // también Débito, Crédito y Comisión
+  const sale = SALE.test(tipo), entra = ENTRA.test(tipo);
+  return sale === entra ? 0 : sale ? -1 : 1;
+}
+const signoExplicito = value => /^[^\d]*[+\-−–]|[+\-−–]\s*$|^\(.*\)$|\b(?:CR|DR)\b\.?$/i.test(String(value ?? "").trim());
 
 /**
  * Las filas del archivo, ya con fecha, centavos con signo y huella.
@@ -266,21 +272,31 @@ export function leerFilas(datos, { columnas, orden, alReves = false }) {
       centavos = Math.abs(abono) - Math.abs(cargo);
     }
     if (!centavos) { malas.push({ linea, motivo: "el monto es cero" }); continue; }
-    leidas.push({ linea, fecha: dia, centavos, crudo: celdas[texto] || "", tipo: tipo == null ? "" : celdas[tipo] || "" });
+    leidas.push({ linea, fecha: dia, centavos, crudo: celdas[texto] || "", tipo: tipo == null ? "" : celdas[tipo] || "", explicito: !dosColumnas && signoExplicito(celdas[columnas.monto]) });
   }
-  // Montos sin signo (Capital One): el sentido lo da la columna de tipo.
-  let sinSigno = !dosColumnas && leidas.length > 1 && leidas.every((fila) => fila.centavos > 0);
-  if (sinSigno && leidas.every((fila) => SALE.test(fila.tipo) !== ENTRA.test(fila.tipo))) {
-    for (const fila of leidas) if (SALE.test(fila.tipo)) fila.centavos *= -1;
-    sinSigno = false;
-  }
+  // Montos sin signo (Capital One): el sentido lo da la columna de tipo,
+  // incluso si descargamos un solo movimiento. En archivos con signo no
+  // reescribir el signo por inferencia: una contradicción requiere revisión.
+  const sinSignoArchivo = !dosColumnas && leidas.length > 0 && leidas.every(fila => fila.centavos > 0 && !fila.explicito);
+  const sinSigno = sinSignoArchivo && tipo == null;
   const vistas = new Map();
-  const filas = leidas.map(({ linea, fecha: dia, centavos, crudo }) => {
-    const firmado = alReves ? -centavos : centavos;
+  const filas = [];
+  for (const { linea, fecha: dia, centavos, crudo, tipo: tipoFila } of leidas) {
+    const sentido = dosColumnas ? 0 : sentidoTipo(tipoFila);
+    if (sinSignoArchivo && tipo != null && !sentido) {
+      malas.push({ linea, motivo: "el tipo no indica con claridad si es cargo o abono" });
+      continue;
+    }
+    const interpretado = sinSignoArchivo && sentido ? sentido * centavos : centavos;
+    const firmado = alReves ? -interpretado : interpretado;
+    if (sentido && Math.sign(firmado) !== sentido) {
+      malas.push({ linea, motivo: "el signo del monto contradice el tipo de cargo o abono" });
+      continue;
+    }
     const base = huella(JSON.stringify([dia, firmado, crudo.toUpperCase().replace(/\s+/g, " ").trim()]));
     const vez = (vistas.get(base) || 0) + 1;
     vistas.set(base, vez);
-    return { linea, fecha: dia, centavos: firmado, crudo, texto: textoLimpio(crudo), ref: `b1:${base}:${vez}` };
-  });
+    filas.push({ linea, fecha: dia, centavos: firmado, crudo, texto: textoLimpio(crudo), ref: `b1:${base}:${vez}` });
+  }
   return { filas, malas, sinMonto, sinSigno };
 }

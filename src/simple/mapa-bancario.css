@@ -1,0 +1,302 @@
+/* Directory only: respect both diary palettes, glass, text zoom and system motion. */
+.s-mapa-bancario { --mb-gap: 12px; min-width:0; }
+.s-mapa-bancario *, .s-mapa-bancario *::before, .s-mapa-bancario *::after { box-sizing:border-box; }
+.s-mapa-bancario :is(h2,h3,h4,p,small,strong,span,a,button,label) { overflow-wrap:anywhere; min-width:0; }
+.s-mapa-bancario :is(h2,h3,h4,p) { margin:0; }
+.s-mapa-bancario h2 { font-size:1.12rem; line-height:1.25; letter-spacing:-.025em; }
+.s-mapa-bancario h3 { font-size:1rem; line-height:1.25; }
+.s-mapa-bancario h4 { font-size:.88rem; }
+.s-mapa-bancario p { line-height:1.45; }
+.s-mapa-bancario :is(button,a,input,select,summary) { min-height:44px; max-width:100%; }
+.s-mapa-bancario :is(button,a) { white-space:normal; }
+.s-mapa-bancario :is(input,select) { display:block; width:100%; min-width:0; }
+.s-mapa-bancario label { display:grid; gap:5px; font-size:.81rem; font-weight:600; color:var(--s-muted); min-width:0; }
+.s-mapa-bancario :is(.mb-overview,.mb-period,.mb-directory,.mb-transfers,.mb-exceptions,.mb-editor) { display:grid; gap:var(--mb-gap); min-width:0; }
+.s-mapa-bancario :is(.mb-overview-top,.mb-section-head) { display:flex; align-items:flex-start; flex-wrap:wrap; justify-content:space-between; gap:8px 16px; }
+.s-mapa-bancario :is(.mb-overview-top,.mb-section-head)>div { flex:1 1 12rem; min-width:0; }
+.s-mapa-bancario :is(.mb-overview-top,.mb-section-head) p { color:var(--s-muted); font-size:.87rem; margin-top:5px; }
+.s-mapa-bancario .mb-overview { border-top:3px solid var(--s-green-2); }
+.s-mapa-bancario .mb-overview h2 { font-size:clamp(1.25rem,3.7vw,1.72rem); margin-top:4px; }
+.s-mapa-bancario .mb-overview .s-eyebrow { color:var(--s-muted); }
+.s-mapa-bancario .mb-counts { display:flex; flex-wrap:wrap; gap:8px 18px; padding:12px 0; border-block:1px solid var(--s-line); color:var(--s-muted); font-size:.8rem; }
+.s-mapa-bancario .mb-counts strong { color:var(--s-ink); font-size:1.08rem; font-variant-numeric:tabular-nums; }
+.s-mapa-bancario .mb-security { display:flex; gap:7px; font-size:.78rem; color:var(--s-muted); align-items:baseline; }
+.s-mapa-bancario .mb-security>span { color:var(--s-green-2); flex:0 0 auto; min-width:max-content; }
+.s-mapa-bancario .mb-editor { border-color:var(--s-green-2); }
+.s-mapa-bancario .mb-editor h2:focus { outline:2px solid var(--s-green-2); outline-offset:4px; }
+.s-mapa-bancario .mb-buttons,.s-mapa-bancario .mb-group-actions,.s-mapa-bancario .mb-account-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.s-mapa-bancario .mb-dates,.s-mapa-bancario .mb-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr)); gap:8px; }
+.s-mapa-bancario .mb-flow { display:flex; align-items:stretch; flex-wrap:wrap; gap:1px; background:var(--s-line); border:1px solid var(--s-line); border-radius:10px; overflow:hidden; min-width:0; }
+.s-mapa-bancario .mb-figure { flex:1 1 min(100%,8rem); display:grid; align-content:start; gap:5px; background:var(--s-card); padding:10px; min-width:min(100%,max-content); }
+.s-mapa-bancario .mb-figure>span { color:var(--s-muted); font-size:.76rem; line-height:1.3; }
+.s-mapa-bancario .mb-figure>strong,.s-mapa-bancario .mb-account-balance>strong,.s-mapa-bancario .mb-amount { font-variant-numeric:tabular-nums lining-nums; font-feature-settings:"tnum","lnum"; letter-spacing:-.025em; overflow-wrap:anywhere; }
+.s-mapa-bancario .mb-figure>strong { font-size:1.05rem; line-height:1.15; }
+.s-mapa-bancario .mb-figure>small { color:var(--s-muted); font-size:.73rem; }
+.s-mapa-bancario .mb-positive { color:var(--s-good); }
+.s-mapa-bancario .mb-negative,.s-mapa-bancario .mb-delete { color:var(--s-bad); }
+.s-mapa-bancario .mb-warning { color:var(--s-warn); }
+.s-mapa-bancario .mb-notice { background:var(--s-warn-bg); color:var(--s-warn); padding:10px; border-radius:8px; font-size:.84rem; }
+.s-mapa-bancario .mb-future { display:grid; gap:7px; border-left:2px solid var(--s-line); padding-left:10px; }
+.s-mapa-bancario .mb-future>p { font-size:.79rem; }
+.s-mapa-bancario .mb-groups { display:grid; gap:8px; min-width:0; }
+.s-mapa-bancario .mb-group { border:1px solid var(--s-line); border-radius:12px; min-width:0; }
+.s-mapa-bancario button.mb-group-toggle.ghost { padding:10px 12px; width:100%; border:0; color:var(--s-ink); background:transparent; display:flex; align-items:center; gap:10px; text-align:left; border-radius:11px; }
+.s-mapa-bancario button.mb-group-toggle.ghost[aria-expanded=true] { border-radius:11px 11px 0 0; border-bottom:1px solid var(--s-line); }
+.s-mapa-bancario .mb-institution-icon,.s-mapa-bancario .mb-account-mark { display:grid; place-items:center; flex:none; color:var(--s-green-2); background:color-mix(in srgb,var(--s-green-2) 8%,var(--s-card)); width:40px; height:40px; border-radius:10px; }
+.s-mapa-bancario .mb-group-name { flex:1; display:grid; gap:4px; min-width:0; }
+.s-mapa-bancario .mb-group-name small,.s-mapa-bancario .mb-account-head p { font-size:.78rem; color:var(--s-muted); }
+.s-mapa-bancario .mb-group-name strong { font-size:1.03rem; line-height:1.25; }
+.s-mapa-bancario .mb-chevron { font-size:1.35rem; color:var(--s-muted); }
+.s-mapa-bancario .mb-group-body { padding:12px; display:grid; gap:10px; min-width:0; }
+.s-mapa-bancario .mb-group-balances { display:flex; flex-wrap:wrap; gap:8px; }
+.s-mapa-bancario .mb-group-balances .mb-figure { background:transparent; border:1px solid var(--s-line); border-radius:8px; flex:1 1 min(100%,9rem); }
+.s-mapa-bancario :is(.mb-accounts,.mb-aliases ul,.mb-movements,.mb-edges,.mb-issues) { margin:0; padding:0; list-style:none; min-width:0; }
+.s-mapa-bancario .mb-accounts { display:grid; gap:14px; }
+.s-mapa-bancario .mb-account { display:grid; gap:9px; padding-top:12px; border-top:1px solid var(--s-line); min-width:0; }
+.s-mapa-bancario .mb-account-head { display:flex; gap:8px 12px; flex-wrap:wrap; align-items:start; justify-content:space-between; }
+.s-mapa-bancario .mb-account-identity { flex:1 1 11rem; display:flex; align-items:center; gap:9px; min-width:0; }
+.s-mapa-bancario .mb-account-identity>div { min-width:0; }
+.s-mapa-bancario .mb-account-mark { width:34px;height:34px; border-radius:8px; }
+.s-mapa-bancario .mb-account-balance { display:grid; gap:4px; text-align:right; flex:0 1 auto; max-width:100%; min-width:0; }
+.s-mapa-bancario .mb-account-balance>span,.s-mapa-bancario .mb-account-balance small { font-size:.76rem; }
+.s-mapa-bancario .mb-account-balance>span { color:var(--s-muted); }
+.s-mapa-bancario .mb-account-balance>strong { font-size:1.14rem; line-height:1.1; }
+.s-mapa-bancario .mb-aliases { display:grid; gap:5px; border-left:2px solid var(--s-line); margin-left:10px; padding-left:10px; }
+.s-mapa-bancario .mb-aliases>header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 10px; }
+.s-mapa-bancario .mb-aliases h4>span,.s-mapa-bancario .mb-movement-details summary>span { color:var(--s-muted); font-size:.75rem; margin-left:4px; }
+.s-mapa-bancario .mb-aliases>p { font-size:.78rem; }
+.s-mapa-bancario .mb-aliases li { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; padding:3px 0; border-top:1px solid var(--s-line); }
+.s-mapa-bancario .mb-aliases li>strong { flex:1 1 7rem; }
+.s-mapa-bancario .mb-alias-icon { color:var(--s-muted); font-size:.8rem; }
+.s-mapa-bancario .mb-movement-details { border-top:1px solid var(--s-line); min-width:0; }
+.s-mapa-bancario .mb-movement-details summary { display:flex; gap:8px; align-items:center; cursor:pointer; font-weight:600; font-size:.84rem; }
+.s-mapa-bancario .mb-movement-details summary::before { content:"›"; color:var(--s-muted); font-size:1.12em; transform:rotate(0deg); }
+.s-mapa-bancario .mb-movement-details[open] summary::before { transform:rotate(90deg); }
+.s-mapa-bancario :is(.mb-movements,.mb-edges,.mb-issues)>li { display:flex; gap:8px 10px; align-items:baseline; flex-wrap:wrap; border-top:1px solid var(--s-line); padding:10px 0; min-width:0; }
+.s-mapa-bancario :is(.mb-movements,.mb-edges,.mb-issues)>li>div { flex:1 1 8rem; min-width:0; display:grid; gap:4px; font-size:.88rem; }
+.s-mapa-bancario .mb-date,.s-mapa-bancario :is(.mb-movements,.mb-edges,.mb-issues) small { font-size:.76rem; color:var(--s-muted); }
+.s-mapa-bancario .mb-amount { text-align:right; margin-left:auto; flex:0 1 auto; max-width:100%; }
+.s-mapa-bancario .mb-edges li>div>span { color:var(--s-green-2); line-height:1; }
+.s-mapa-bancario .mb-exceptions h2>span { font-size:.8rem; color:var(--s-warn); padding:3px 7px; background:var(--s-warn-bg); border-radius:999px; }
+@media(max-width:430px) {
+  .s-mapa-bancario { --mb-gap:10px; }
+  .s-mapa-bancario button.mb-group-toggle.ghost,.s-mapa-bancario .mb-group-body { padding:9px; }
+  .s-mapa-bancario .mb-figure { flex-basis:min(100%,7.5rem); padding:9px; }
+  .s-mapa-bancario .mb-account-balance { flex:1 1 100%; text-align:left; padding:6px 0 2px; }
+  .s-mapa-bancario .mb-aliases { margin-left:0; padding-left:8px; }
+}
+/* Classic / embedded legacy frame: use the shell's cold or dark semantic tokens. */
+.s-mapa-bancario:not(.simple *), .s-legacy .s-mapa-bancario {
+  --s-bg:var(--background);--s-card:var(--surface);--s-ink:var(--text-primary);
+  --s-muted:var(--text-secondary);--s-line:var(--border);--s-green:var(--primary);--s-green-2:var(--primary-hover);
+  --s-warn:var(--warning);--s-warn-bg:var(--warning-bg);--s-bad:var(--negative);--s-good:var(--positive);--s-radius:12px;
+  color:var(--s-ink);
+}
+.s-mapa-bancario :is(input,select) { font:inherit; color:var(--s-ink); background:var(--s-card); border:1px solid var(--s-line); border-radius:9px; padding:8px 10px; }
+.s-mapa-bancario :is(button,input,select,a,summary):focus-visible { outline:2px solid var(--s-green-2); outline-offset:2px; }
+.s-mapa-bancario :is(.s-card,.mb-group,.mb-flow) { max-width:100%; }
+.s-mapa-bancario .mb-figure { min-width:0; }
+.s-mapa-bancario .mb-figure>strong { width:max-content; max-width:100%; }
+@media(max-width:430px) {
+  .s-mapa-bancario .mb-overview-top>div { flex-basis:10rem; }
+  .s-mapa-bancario .mb-overview .mb-counts { padding:8px 0; gap:5px 12px; }
+  .s-mapa-bancario .mb-overview { gap:8px; padding:12px; }
+  .s-mapa-bancario .mb-section-head>div { flex-basis:10rem; }
+  .s-mapa-bancario .mb-dates { grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); }
+}
+/* Join the shell's semantic ghost class so the legacy rule for primary pills
+   never applies. The directory uses compact neutral rows and visible focus. */
+.s-mapa-bancario button.s-ghost.ghost,
+.simple .s-legacy .s-mapa-bancario button.s-ghost.ghost {
+  color:var(--s-ink); background:var(--s-card); border:1px solid var(--s-line); border-radius:9px;
+  min-height:44px; font-weight:600; box-shadow:none;
+}
+.s-mapa-bancario button.s-ghost.ghost.mb-delete,
+.simple .s-legacy .s-mapa-bancario button.s-ghost.ghost.mb-delete { color:var(--s-bad); }
+.s-mapa-bancario button.s-ghost.ghost:hover:not(:disabled),
+.simple .s-legacy .s-mapa-bancario button.s-ghost.ghost:hover:not(:disabled) {
+  background:color-mix(in srgb,var(--s-ink) 5%,var(--s-card)); color:var(--s-ink); border-color:var(--s-green-2);
+}
+.s-mapa-bancario button.s-ghost.ghost.mb-delete:hover:not(:disabled),
+.simple .s-legacy .s-mapa-bancario button.s-ghost.ghost.mb-delete:hover:not(:disabled) { color:var(--s-bad); }
+.s-mapa-bancario .s-primary { color:var(--s-card); background:var(--s-green); border-color:var(--s-green); }
+.s-mapa-bancario .s-primary:hover:not(:disabled) { background:var(--s-green-2); color:var(--s-card); }
+.s-mapa-bancario .mb-group-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 10px; }
+.s-mapa-bancario .mb-group-controls>span { font-size:.78rem; }
+.s-mapa-bancario .mb-group-controls>div { display:flex; flex-wrap:wrap; gap:6px; }
+.s-mapa-bancario button.mb-group-toggle.ghost { flex-wrap:wrap; }
+.s-mapa-bancario .mb-collapsed-balances { display:flex; flex-wrap:wrap; gap:6px 16px; flex:1 1 100%; margin-left:50px; }
+.s-mapa-bancario .mb-collapsed-balances>span { display:grid; gap:2px; flex:1 1 max-content; min-width:0; max-width:100%; }
+.s-mapa-bancario .mb-collapsed-balances small { color:var(--s-muted); font-size:.74rem; }
+.s-mapa-bancario .mb-collapsed-balances strong { font-variant-numeric:tabular-nums lining-nums; font-weight:650; font-size:.97rem; }
+.s-mapa-bancario .mb-collapsed-balances>.mb-warning { flex-basis:100%; color:var(--s-warn); }
+@media(min-width:800px) {
+  .s-mapa-bancario .mb-group-toggle:not([aria-expanded=true]) .mb-group-name { flex:1 1 12rem; }
+  .s-mapa-bancario .mb-collapsed-balances { flex:0 1 24rem; order:0; margin-left:0; text-align:right; }
+  .s-mapa-bancario .mb-chevron { order:1; }
+}
+@media(max-width:430px) {
+  .s-mapa-bancario .mb-collapsed-balances { margin-left:0; padding-left:0; }
+  .s-mapa-bancario .mb-group-controls>div { width:100%; }
+  .s-mapa-bancario .mb-group-controls>div>button { flex:1 1 min(100%,7rem); }
+}
+.s-mapa-bancario .mb-edge-controls { display:flex;flex-wrap:wrap;gap:6px; }
+.s-mapa-bancario .mb-edge-controls>button { flex:1 1 8rem; }
+.s-mapa-bancario .mb-edge-controls>button[aria-pressed=true] { border-color:var(--s-green-2);color:var(--s-green-2);background:color-mix(in srgb,var(--s-green-2) 8%,var(--s-card));font-weight:700; }
+
+/* In framed legacy the shell applies a pill to every unclassified button.
+   Match its selector deliberately; do not modify shared global rules. */
+.s-mapa-bancario button.mb-group-toggle.ghost,
+.simple .s-legacy .s-mapa-bancario button.mb-group-toggle.ghost {
+  background:var(--s-card); color:var(--s-ink); border:0; border-radius:11px;
+  font-weight:600; text-shadow:none; box-shadow:none;
+  padding:10px 12px; line-height:1.25; min-height:44px; gap:6px 10px;
+}
+.s-mapa-bancario button.mb-group-toggle.ghost[aria-expanded=true],
+.simple .s-legacy .s-mapa-bancario button.mb-group-toggle.ghost[aria-expanded=true] { border-radius:11px 11px 0 0; border-bottom:1px solid var(--s-line); }
+.s-mapa-bancario button.mb-group-toggle.ghost:hover,
+.simple .s-legacy .s-mapa-bancario button.mb-group-toggle.ghost:hover {
+  background:color-mix(in srgb,var(--s-ink) 4%,var(--s-card)); color:var(--s-ink); border-color:var(--s-line);
+}
+.s-mapa-bancario button.mb-group-toggle.ghost:focus-visible,
+.simple .s-legacy .s-mapa-bancario button.mb-group-toggle.ghost:focus-visible {
+  outline:2px solid var(--s-green-2); outline-offset:2px; box-shadow:none;
+}
+.s-mapa-bancario button.mb-group-toggle .mb-group-name,
+.s-mapa-bancario button.mb-group-toggle .mb-collapsed-balances strong { color:var(--s-ink); }
+.s-mapa-bancario button.mb-group-toggle .mb-group-name small,
+.s-mapa-bancario button.mb-group-toggle .mb-chevron,
+.s-mapa-bancario button.mb-group-toggle .mb-collapsed-balances span small { color:var(--s-muted); font-weight:500; }
+.s-mapa-bancario .mb-edge-controls>button.ghost[aria-pressed=true],
+.simple .s-legacy .s-mapa-bancario .mb-edge-controls>button.ghost[aria-pressed=true] {
+  border-color:var(--s-green-2);color:var(--s-green-2);background:color-mix(in srgb,var(--s-green-2) 8%,var(--s-card));font-weight:700;
+}
+@media(max-width:430px) {
+  .s-mapa-bancario button.mb-group-toggle.ghost,
+  .simple .s-legacy .s-mapa-bancario button.mb-group-toggle.ghost { padding:8px 10px; }
+  .s-mapa-bancario .mb-institution-icon { width:34px;height:34px;border-radius:8px; }
+  .s-mapa-bancario .mb-collapsed-balances { gap:5px 12px; }
+}
+
+.s-mapa-bancario .mb-import-link { justify-self:start; font-size:.86rem; }
+
+/* Progressive disclosure is deliberately static in layout: no animated height
+   or disappearing balances, and a short directional cue only when allowed. */
+.s-mapa-bancario :is(.mb-group-body,.mb-disclosure-body)[hidden] { display:none !important; }
+.s-mapa-bancario .mb-flow-disclosure { min-width:0; border:1px solid var(--s-line); border-radius:9px; }
+.s-mapa-bancario button.mb-disclosure-button.ghost,
+.simple .s-legacy .s-mapa-bancario button.mb-disclosure-button.ghost {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:4px 10px; width:100%; min-height:44px; padding:8px 10px; margin:0;
+  background:var(--s-card); color:var(--s-ink); border:0; border-radius:8px;
+  font-size:.85rem; font-weight:650; text-align:left; box-shadow:none;
+}
+.s-mapa-bancario button.mb-disclosure-button.ghost:hover,
+.simple .s-legacy .s-mapa-bancario button.mb-disclosure-button.ghost:hover {
+  background:color-mix(in srgb,var(--s-ink) 4%,var(--s-card));
+}
+.s-mapa-bancario .mb-disclosure-label { display:flex; align-items:center; flex:1 1 8rem; gap:7px; }
+.s-mapa-bancario .mb-disclosure-label small { display:block; margin-top:2px; color:var(--s-muted); font-weight:500; font-size:.73rem; }
+.s-mapa-bancario .mb-disclosure-button strong { font-variant-numeric:tabular-nums lining-nums; margin-left:auto; }
+.s-mapa-bancario .mb-disclosure-chevron { flex:none; color:var(--s-muted); transform:rotate(0); }
+.s-mapa-bancario button[aria-expanded=true] .mb-disclosure-chevron { transform:rotate(90deg); }
+@media(prefers-reduced-motion:no-preference) {
+  .s-mapa-bancario .mb-disclosure-chevron { transition:transform 150ms ease-out; }
+}
+.s-mapa-bancario .mb-disclosure-body { padding:8px; border-top:1px solid var(--s-line); }
+.s-mapa-bancario .mb-disclosure-body .mb-future { margin-top:8px; }
+.s-mapa-bancario .mb-chevron { display:flex; align-items:center; justify-content:center; }
+.s-mapa-bancario .mb-group-balances .mb-figure { flex:1 1 max-content; min-width:0; max-width:100%; }
+.s-mapa-bancario .mb-group-balances .mb-figure > :is(span,small) { width:0; min-width:100%; }
+.s-mapa-bancario .mb-account { gap:7px; }
+.s-mapa-bancario .mb-aliases li { column-gap:6px; }
+.s-mapa-bancario .mb-aliases li>strong { flex:1 1 9rem; }
+.s-mapa-bancario .mb-group-controls>div { gap:5px; }
+.s-mapa-bancario .mb-group-controls>span { line-height:1.35; }
+.s-mapa-bancario input[aria-invalid=true] { border-color:var(--s-bad); }
+@media(max-width:430px) {
+  .s-mapa-bancario .mb-account-balance { padding:3px 0; }
+  .s-mapa-bancario .mb-aliases li>strong { flex-basis:calc(100% - 28px); }
+  .s-mapa-bancario .mb-aliases li>button { flex:1 1 5rem; }
+  .s-mapa-bancario .mb-account-actions { gap:4px 8px; }
+}
+
+.s-mapa-bancario .mb-directory-period { display:block; font-size:.76rem; color:var(--s-muted); margin-top:4px; }
+
+/* Evidence drill-down: quiet, directly actionable figures; no alternate
+   palette, no clipped values and no extra financial totals. */
+.s-mapa-bancario button.mb-figure-inspect.ghost,
+.simple .s-legacy .s-mapa-bancario button.mb-figure-inspect.ghost {
+  display:grid; align-content:start; text-align:left; gap:4px; color:var(--s-ink);
+  border:0; border-radius:0; background:var(--s-card); box-shadow:none;
+  padding:10px; min-height:44px; font-weight:600;
+}
+.s-mapa-bancario button.mb-figure-inspect.ghost:hover,
+.simple .s-legacy .s-mapa-bancario button.mb-figure-inspect.ghost:hover { background:color-mix(in srgb,var(--s-ink) 3%,var(--s-card)); }
+.s-mapa-bancario button.mb-figure-inspect.ghost:focus-visible { outline-offset:-3px; }
+.s-mapa-bancario .mb-trace-link { color:var(--s-green-2); font-size:.76rem; font-weight:600; }
+.s-mapa-bancario .mb-trace { min-width:0; display:grid; gap:8px; padding:10px; border:1px solid var(--s-line); border-radius:9px; background:var(--s-card); }
+.s-mapa-bancario .mb-trace-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.s-mapa-bancario .mb-trace-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr)); gap:6px; }
+.s-mapa-bancario .mb-trace p { font-size:.78rem; }
+.s-mapa-bancario .mb-trace h4:focus { outline:2px solid var(--s-green-2); outline-offset:3px; }
+.s-mapa-bancario .mb-record-links { display:flex; flex-wrap:wrap; gap:0 10px; align-items:center; }
+.s-mapa-bancario .mb-record-links .s-link { font-size:.76rem; min-height:44px; }
+.s-mapa-bancario .mb-counterpart { display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; color:var(--s-ink); }
+.s-mapa-bancario .mb-counterpart>span:not([aria-hidden]) { min-width:0; flex:1 1 6rem; }
+.s-mapa-bancario .mb-counterpart>span>strong { font-size:.82rem; display:block; }
+.s-mapa-bancario .mb-counterpart>span[aria-hidden] { color:var(--s-muted); }
+.s-mapa-bancario .mb-balance-button { display:inline-flex; align-items:center; gap:6px; }
+.s-mapa-bancario .mb-balance-trace { min-width:0; }
+.s-mapa-bancario .mb-balance-body { display:grid; gap:8px; border:1px solid var(--s-line); border-radius:9px; margin-top:6px; padding:9px; min-width:0; }
+.s-mapa-bancario .mb-balance-body>p { font-size:.78rem; }
+.s-mapa-bancario .mb-balance-equation { margin:0; display:grid; gap:4px; min-width:0; }
+.s-mapa-bancario .mb-balance-equation>div { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 8px; padding:5px 0; border-bottom:1px solid var(--s-line); }
+.s-mapa-bancario .mb-balance-equation dt { color:var(--s-muted); font-size:.78rem; }
+.s-mapa-bancario .mb-balance-equation dd { margin:0; font-variant-numeric:tabular-nums lining-nums; font-weight:700; overflow-wrap:anywhere; max-width:100%; }
+.s-mapa-bancario .mb-edges>li>.mb-edge-evidence { flex:1 1 100%; min-width:0; }
+.s-mapa-bancario .mb-edge-trace { border-top:1px solid var(--s-line); margin-top:6px; padding:5px 0; min-width:0; }
+.s-mapa-bancario :is(.mb-balance-body,.mb-edge-trace)[hidden] { display:none !important; }
+@media(max-width:430px) {
+  .s-mapa-bancario .mb-trace { padding:7px; }
+  .s-mapa-bancario .mb-counterpart > span:not([aria-hidden]) { flex-basis:100%; }
+}
+
+/* Temporary statement comparison follows the existing quiet account surface. */
+.s-mapa-bancario .mb-reconcile { border:1px solid var(--s-line); border-radius:9px; min-width:0; }
+.s-mapa-bancario button.mb-reconcile-toggle.ghost,
+.simple .s-legacy .s-mapa-bancario button.mb-reconcile-toggle.ghost {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:4px 8px; width:100%; min-height:44px; padding:8px 10px; margin:0; background:var(--s-card); color:var(--s-ink); border:0; border-radius:8px;
+  font-size:.86rem; font-weight:650; text-align:left; box-shadow:none;
+}
+.s-mapa-bancario button.mb-reconcile-toggle.ghost:hover,
+.simple .s-legacy .s-mapa-bancario button.mb-reconcile-toggle.ghost:hover { background:color-mix(in srgb,var(--s-ink) 4%,var(--s-card)); }
+.s-mapa-bancario .mb-reconcile-toggle-label { display:flex; align-items:center; gap:6px; }
+.s-mapa-bancario .mb-reconcile-chip { font-size:.76rem; font-weight:600; color:var(--s-muted); }
+.s-mapa-bancario .mb-reconcile-chip.is-matched { color:var(--s-good); }
+.s-mapa-bancario .mb-reconcile-chip:is(.is-incomplete,.is-invalid,.is-difference) { color:var(--s-warn); }
+.s-mapa-bancario .mb-reconcile-body { padding:9px; border-top:1px solid var(--s-line); min-width:0; }
+.s-mapa-bancario .mb-reconcile-body[hidden] { display:none !important; }
+.s-mapa-bancario .mb-reconcile-form { display:grid; gap:8px; min-width:0; }
+.s-mapa-bancario :is(.mb-reconcile-intro,.mb-reconcile-form)>p { font-size:.78rem; line-height:1.4; color:var(--s-muted); }
+.s-mapa-bancario .mb-reconcile-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); align-items:end; gap:6px; min-width:0; }
+.s-mapa-bancario .mb-reconcile-fields>label { min-width:0; }
+.s-mapa-bancario .mb-reconcile-fields input { min-width:0; width:100%; min-height:44px; }
+.s-mapa-bancario .mb-reconcile-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.s-mapa-bancario .mb-reconcile-actions button { flex:1 1 max-content; }
+.s-mapa-bancario .mb-reconcile-results { display:grid; gap:8px; padding:9px; border:1px solid var(--s-line); border-radius:8px; min-width:0; }
+.s-mapa-bancario .mb-reconcile-results.is-matched { border-left:3px solid var(--s-good); }
+.s-mapa-bancario .mb-reconcile-results:is(.is-difference,.is-incomplete,.is-invalid) { border-left:3px solid var(--s-warn); }
+.s-mapa-bancario .mb-reconcile-result-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 8px; }
+.s-mapa-bancario .mb-reconcile-result-head strong { font-size:.9rem; }
+.s-mapa-bancario .mb-reconcile-result-head small { font-size:.76rem; color:var(--s-muted); }
+.s-mapa-bancario .mb-reconcile-dl { margin:0; display:grid; gap:4px; min-width:0; }
+.s-mapa-bancario .mb-reconcile-dl div { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:3px 8px; padding:6px 0; border-bottom:1px solid var(--s-line); }
+.s-mapa-bancario .mb-reconcile-dl dt { color:var(--s-muted); font-size:.78rem; min-width:0; }
+.s-mapa-bancario .mb-reconcile-dl dd { margin:0 0 0 auto; text-align:right; font-weight:700; font-variant-numeric:tabular-nums lining-nums; max-width:100%; overflow-wrap:anywhere; }
+.s-mapa-bancario .mb-reconcile-results.is-matched .mb-reconcile-difference dd { color:var(--s-good); }
+.s-mapa-bancario .mb-reconcile-results.is-difference .mb-reconcile-difference dd { color:var(--s-warn); }
+.s-mapa-bancario .mb-reconcile-issues { margin:0; padding-left:18px; color:var(--s-muted); font-size:.78rem; overflow-wrap:anywhere; }
+.s-mapa-bancario .mb-reconcile-results>p,.s-mapa-bancario .mb-review-summary { font-size:.78rem; color:var(--s-muted); }
+.s-mapa-bancario .mb-reconcile-form .mb-reconcile-caveat { padding-top:6px; border-top:1px solid var(--s-line); }

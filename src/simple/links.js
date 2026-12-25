@@ -124,6 +124,12 @@ function nativeLinks(page, state) {
       { id: "presupuesto", href: "#/plan/presupuesto", label: "Presupuesto", hint: "Dónde se usan" },
       { id: "movimientos", href: "#/plan/movimientos", label: "Movimientos", hint: "Lo anotado por categoría" },
     ],
+    // Full views inside Ajustes (e.g. internal notices) keep a way back
+    // without adding another global navigation entry.
+    "herramientas/ajustes": [
+      { id: "ajustes", href: "#/herramientas/ajustes", label: "Ajustes", hint: "Preferencias del panel" },
+      { id: "guia", href: "#/herramientas/guia", label: "Guía", hint: "Cómo usar el panel" },
+    ],
     "herramientas/guia": [
       { id: "ajustes", href: "#/herramientas/ajustes", label: "Ajustes", hint: "Respaldo y conexiones" },
       { id: "etapas", href: "#/metas/etapas", label: "Etapas", hint: "Plan financiero" },

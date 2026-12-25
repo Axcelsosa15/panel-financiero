@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import "./ajustes.css";
 import { buildAllDataLinkGroups } from "../dataLinks";
 import VidrioAjuste from "../simple/VidrioAjuste.jsx";
+import { useNoticeCenter } from "../noticeCenter.js";
 import {
   COLOR_PALETTES,
   DEFAULT_PALETTE_ID,
@@ -47,6 +48,7 @@ import {
  */
 export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame = false }) {
   const {powerhouse}=useMaster();
+  const { hiddenCount = 0 } = useNoticeCenter();
   const defaultPaletteId=powerhouse?PATRIMONIAL_PALETTE_ID:DEFAULT_PALETTE_ID;
   const paletteOptions=powerhouse?[PATRIMONIAL_PALETTE,...COLOR_PALETTES]:COLOR_PALETTES;
   const groups = buildAllDataLinkGroups(state);
@@ -148,6 +150,9 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
         {[["ajustes-datos", "Datos y respaldo"], ["ajustes-apariencia", "Apariencia"], ["conexiones", "Conexiones"], ["zona-de-riesgo", "Zona de riesgo"]].map(([id, label]) => (
           <button key={id} type="button" className="ghost" onClick={() => jumpToSection(id)}>{label}</button>
         ))}
+        <a className="button ghost ajustes-notice-entry" href={inFrame ? "#/herramientas/avisos" : "#/avisos"} aria-label={`Avisos internos, ${hiddenCount} ${hiddenCount === 1 ? "aviso oculto o reducido temporalmente" : "avisos ocultos o reducidos temporalmente"}`}>
+          <span>Avisos internos</span><span className="ajustes-notice-count">{hiddenCount} {hiddenCount === 1 ? "temporal" : "temporales"}</span>
+        </a>
       </nav>
       <section id="ajustes-datos" className="panel ajustes-data" aria-labelledby="ajustes-datos-heading">
         <h2 id="ajustes-datos-heading">Datos y respaldo</h2>

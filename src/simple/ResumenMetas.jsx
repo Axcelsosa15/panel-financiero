@@ -47,7 +47,7 @@ export default function ResumenMetas({ state, save }) {
         </div>
       </div>
 
-      <Senales title="Cómo vas" signals={senalesMetas(state)} here="#/metas/resumen" />
+      <Senales state={state} title="Cómo vas" signals={senalesMetas(state)} here="#/metas/resumen" />
 
       <section className="s-card" aria-labelledby="s-rm-etapa">
         <header className="s-card-head">

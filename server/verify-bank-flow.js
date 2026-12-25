@@ -1,0 +1,162 @@
+import assert from "node:assert/strict";
+import { buildBankFlow } from "../src/bankFlow.js";
+import { compute } from "./finance.js";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+import { pairKey } from "./reconciliationReviews.js";
+
+const date=new Date(2026,11,24,12),model=seedToModel(initialData(date)),month=model.months[0];
+model.accounts=[
+  {id:1,name:"Banco A · cuenta",kind:"banco",openingBalance:12345.67,sortOrder:1},
+  {id:2,name:"Banco A · tarjeta",kind:"tarjeta",openingBalance:99.95,sortOrder:2},
+  {id:3,name:"Banco B · cuenta",kind:"banco",openingBalance:-12.03,sortOrder:3},
+  {id:4,name:"Efectivo QA",kind:"efectivo",openingBalance:0,sortOrder:4},
+  {id:5,name:"Otro QA",kind:"otro",openingBalance:null,sortOrder:5},
+];
+const directory={version:1,institutions:[{id:"a",name:"Banco A"},{id:"b",name:"Banco B"}],
+  assignments:[{accountId:"1",institutionId:"a"},{accountId:2,institutionId:"a"},{accountId:3,institutionId:"b"}],
+  cards:[{id:"credit-a",name:"Crédito QA",accountId:2},{id:"credit-b",name:"Tarjeta adicional QA",accountId:2}]};
+let next=1;
+const txn=(accountId,section,amount,date,overrides={})=>{
+  const id=next++;return {id,monthId:month.id,week:3,section,name:"QA "+id,amount,date,accountId,transferGroupId:null,transferLeg:null,sortOrder:id,...overrides};
+};
+const day=n=>"2026-12-"+String(n).padStart(2,"0");
+const transfers=[];
+function transfer(from,to,amount,date,groupId){
+  const out=txn(from,"transferencia",amount,date,{transferGroupId:groupId,transferLeg:"out"});
+  const inn=txn(to,"transferencia",amount,date,{transferGroupId:groupId,transferLeg:"in"});
+  transfers.push([out,inn]);return [out,inn];
+}
+const ordinary=[];
+for(let i=0;i<2048;i++){
+  // Deterministic cent-sized records, alternating sections, accounts and dates.
+  const accountId=[1,2,3,4][i%4],section=["ingreso","fijo","variable","ahorro","deuda"][i%5];
+  const pennies=(i%31)-3;ordinary.push(txn(accountId,section,pennies/100,day(i%27+1)));
+}
+for(let i=0;i<256;i++){
+  const a=i%4+1,b=(i+1)%4+1;
+  transfer(a,b,(i%79+1)/100,day(i%27+1),10000+i);
+}
+ordinary.push(txn(1,"ingreso",100000000,day(23)),txn(1,"variable",0,day(23)),txn(2,"variable",-0.17,day(23)),
+  txn(2,"ingreso",0.19,day(23)),txn(1,"variable",0.33,null),txn(3,"fijo",0.88,day(29)),
+  txn(null,"variable",0.29,day(23)),txn(999,"ingreso",0.81,day(23)),txn(1,"variable",null,day(23)));
+const keep=txn(1,"variable",0.55,day(23),{name:"Exclusión QA"});
+const excluded=txn(1,"variable",0.55,day(23),{name:"Exclusión QA"});
+const distinct1=txn(1,"variable",0.22,day(23),{name:"Distintos QA"});
+const distinct2=txn(1,"variable",0.22,day(23),{name:"Distintos QA"});
+const same1=txn(1,"variable",0.16,day(23),{name:"Candidato QA"});
+const same2=txn(1,"variable",0.16,day(23),{name:"Candidato QA"});
+const bank1=txn(3,"variable",0.02,day(23),{name:"Banco QA",bank:{ref:"b1:a:1",text:"x"}});
+const bank2=txn(3,"variable",0.02,day(23),{name:"Banco QA",bank:{ref:"b1:b:1",text:"x"}});
+const evt=(id,action,a,b,more={})=>["00000000-0000-4000-8000-"+String(id).padStart(12,"0"),{action,ids:[a.id,b.id],key:pairKey(a,b),at:"2026-12-24T12:00:00Z",...more}];
+model.settings.reconciliationReviews=Object.fromEntries([evt(1,"exclude",keep,excluded,{keepId:keep.id,excludeId:excluded.id,reason:"QA"}),evt(2,"distinct",distinct1,distinct2)]);
+ordinary.push(keep,excluded,distinct1,distinct2,same1,same2,bank1,bank2);
+const incomplete=txn(1,"transferencia",0.77,day(23),{transferGroupId:99999,transferLeg:"out"});
+const mismatch=transfer(1,3,0.19,day(23),99998);mismatch[1].amount=0.18;
+const future=transfer(2,1,0.21,day(29),99997);
+model.txns=[...ordinary,...transfers.flat(),incomplete];
+model.plans=[{id:1,name:"No proyectar QA",amount:123.45,section:"variable",dueDate:day(23),accountId:1,sortOrder:1},
+  {id:2,name:"Ya confirmado QA",amount:0.55,section:"variable",dueDate:day(23),accountId:1,paidTxnId:keep.id,paidDate:day(23),sortOrder:2}];
+const state=compute(model,date),before=JSON.stringify(state),dirBefore=JSON.stringify(directory);
+const range={from:day(10),to:day(30)};
+const result=buildBankFlow(state,directory,range);
+assert.equal(JSON.stringify(state),before,"read-only state");assert.equal(JSON.stringify(directory),dirBefore,"read-only directory");
+const c=value=>Math.round(value*100);
+const actual=t=>t.date&&t.date>=range.from&&t.date<=range.to&&t.date<=state.today;
+const booked=t=>t.date&&t.date>=range.from&&t.date<=range.to&&t.date>state.today;
+const acc=result.accounts.find(a=>a.id===1),card=result.accounts.find(a=>a.id===2),unknown=result.accounts.find(a=>a.id===5);
+assert.equal(acc.balanceTodayCents,c(state.accounts.rows.find(a=>a.id===1).balanceToday));
+assert.equal(card.balanceTodayCents,c(state.accounts.rows.find(a=>a.id===2).balanceToday));
+assert.equal(unknown.balanceKnown,false);assert.equal(result.incomplete,true);
+assert.equal(card.cards.length,2);assert.equal(result.institutions.find(i=>i.id==="a").accountIds.length,2,"cards don't double-count balances");
+assert.equal(result.exceptionCounts["excluded-duplicate"],1);
+assert.equal(result.exceptionCounts["reviewed-duplicate"],1);
+assert.ok(result.exceptions.some(e=>e.type==="possible-duplicate"&&e.txnId===same1.id));
+assert.ok(!result.exceptions.some(e=>e.type==="possible-duplicate"&&[bank1.id,bank2.id,distinct1.id,distinct2.id].includes(e.txnId)));
+assert.equal(result.exceptionCounts["unassigned-account"],1);
+assert.equal(result.exceptionCounts["orphan-account"],1);
+assert.equal(result.exceptionCounts["missing-amount"],1);
+assert.equal(result.exceptionCounts["missing-date"],1);
+assert.equal(result.exceptionCounts["invalid-transfer"],2);
+assert.ok(!acc.transactions.some(t=>[excluded.id,incomplete.id,mismatch[0].id].includes(t.id)));
+assert.ok(acc.reconciliation.reconciled&&card.reconciliation.reconciled,"accountEffect reconciles the authoritative balance including incomplete legs and no-date");
+assert.equal(acc.reconciliation.periodUnclassifiedDeltaCents,-77-19);
+assert.equal(acc.reconciliation.undatedDeltaCents,-33);
+assert.equal(result.totals.balanceLiquidTodayCents,c(state.accounts.totalLiquidToday));
+assert.equal(result.unattributed.inCents,81);assert.equal(result.unattributed.outCents,29);
+assert.equal(result.unattributed.count,2);
+
+const effective=ordinary.filter(t=>t!==excluded&&t.amount!=null);
+const complete=transfers.filter(pair=>pair[0].transferGroupId!==99998);
+function oracleAccount(id,filter){
+  let inCents=0,outCents=0,transferInCents=0,transferOutCents=0,deltaCents=0,count=0;
+  for(const t of effective)if(t.accountId===id&&filter(t)){
+    const amount=c(t.amount);
+    if((t.section==="ingreso")===(amount>=0))inCents+=Math.abs(amount);else outCents+=Math.abs(amount);
+    deltaCents+=t.section==="ingreso"||(id===2&&["fijo","variable"].includes(t.section))?amount:-amount;count++;
+  }
+  for(const [out,inn] of complete)if(filter(out)){
+    if(out.accountId===id){transferOutCents+=c(out.amount);deltaCents+=(id===2?1:-1)*c(out.amount);count++;}
+    if(inn.accountId===id){transferInCents+=c(inn.amount);deltaCents+=(id===2?-1:1)*c(inn.amount);count++;}
+  }
+  return {inCents,outCents,transferInCents,transferOutCents,deltaCents,count,netCents:inCents-outCents+transferInCents-transferOutCents};
+}
+for(const account of result.accounts)for(const [filter,view] of [[actual,account],[booked,account.future]]){
+  const expected=oracleAccount(account.id,filter);
+  for(const [key,val] of Object.entries(expected))assert.equal(view[key],val,"account "+account.id+" "+key);
+}
+for(const [predicate,view,edges] of [[actual,result.totals,result.edges],[booked,result.totals.future,result.futureEdges]]){
+  const transfersTotal=complete.filter(pair=>predicate(pair[0])).reduce((sum,pair)=>sum+c(pair[0].amount),0);
+  const transactionCount=effective.filter(t=>[1,2,3,4,5].includes(t.accountId)&&predicate(t)).length+complete.filter(pair=>predicate(pair[0])).length;
+  assert.equal(view.transferInCents,transfersTotal);
+  assert.equal(view.transferOutCents,transfersTotal);
+  assert.equal(edges.reduce((sum,e)=>sum+e.cents,0),transfersTotal);
+  assert.equal(view.count,transactionCount,"each transfer group only once in aggregate");
+  assert.equal(view.netCents,view.inCents-view.outCents);
+}
+const inst=result.institutions.find(i=>i.id==="a");
+const internal=complete.filter(pair=>actual(pair[0])&&[1,2].includes(pair[0].accountId)&&[1,2].includes(pair[1].accountId)).length;
+assert.equal(inst.count,acc.count+card.count-internal,"internal transfers counted once in institution count");
+assert.equal(result.institutionEdges.reduce((sum,e)=>sum+e.count,0),complete.filter(pair=>actual(pair[0])&&pair.every(t=>[1,2,3].includes(t.accountId))).length);
+assert.ok(result.institutionEdges.some(e=>e.fromInstitutionId==="a"&&e.toInstitutionId==="a"&&e.count===internal));
+assert.ok(result.institutionEdges.every(e=>e.fromInstitutionId!=null&&e.toInstitutionId!=null),"no inferred institution edges");
+assert.equal(inst.balanceLiquidTodayCents,acc.balanceTodayCents);
+assert.equal(inst.liabilityTodayCents,card.balanceTodayCents);
+assert.equal(result.allLedgerExternal.inCents,result.totals.inCents+81);
+assert.equal(result.allLedgerExternal.outCents,result.totals.outCents+29);
+assert.ok(result.futureEdges.some(e=>e.fromAccountId===2&&e.toAccountId===1&&e.count>=1));
+assert.throws(()=>buildBankFlow(state,directory,{from:"2026-02-30",to:day(30)}),RangeError);
+
+// Invalid and conflicting directory inputs fail closed, rather than inferring
+// a bank based on the account or card name.
+const badDir={...directory,assignments:[...directory.assignments,{accountId:1,institutionId:"b"},{accountId:999,institutionId:"a"}],cards:[...directory.cards,{id:"bad",name:"Orphan QA",accountId:999}]};
+const bad=buildBankFlow(state,badDir,range);
+assert.equal(bad.accounts.find(a=>a.id===1).institutionId,null);
+assert.equal(bad.exceptionCounts["duplicate-assignment"],1);assert.equal(bad.exceptionCounts["orphan-assignment"],1);assert.equal(bad.exceptionCounts["orphan-card"],1);
+assert.equal(bad.totals.inCents,result.totals.inCents);
+
+// Corrupt raw computed rows must not silently coerce a value, invent a date,
+// duplicate a transaction, or claim a balanced account.
+const malformed=structuredClone(state),r=malformed.ledger[0].transactions;
+r.push(txn(1,"variable",1.001,day(23)),txn(1,"variable",1.005,day(29)),txn(1,"variable","10",day(23)),txn(1,"variable",10,"not a date"),txn("1","variable",3,day(23)),txn(1,"otro",3,day(23)));
+r.push({...r[0]});
+const corrupt=buildBankFlow(malformed,directory,range);
+assert.equal(corrupt.exceptionCounts["invalid-amount"],3);
+assert.equal(corrupt.exceptionCounts["invalid-date"],1);
+assert.ok(corrupt.exceptionCounts["orphan-account"]>=2);
+assert.equal(corrupt.exceptionCounts["unknown-section"],1);
+assert.equal(corrupt.exceptionCounts["duplicate-transaction-id"],2);
+assert.equal(corrupt.accounts.find(a=>a.id===1).balanceKnown,false);
+assert.equal(corrupt.accounts.find(a=>a.id===1).balanceTodayCents,acc.balanceTodayCents,"legacy invalid amounts do not replace the authoritative recorded balance");
+assert.ok(corrupt.exceptions.some(e=>e.type==="invalid-amount"&&e.date===day(29)&&e.amountCents===null));
+
+// A malformed legacy ledger outside safe integer aggregate range does not wrap,
+// truncate or return a misleading cent value. Preserve the authoritative row.
+const huge=structuredClone(state);
+huge.ledger[0].transactions.push(txn(1,"ingreso",50000000000000,day(23)),txn(1,"ingreso",50000000000000,day(23)));
+const overflow=buildBankFlow(huge,directory,range);
+assert.equal(overflow.accounts.find(a=>a.id===1).inCents,null);
+assert.ok(overflow.exceptionCounts.overflow>0);
+assert.equal(overflow.incomplete,true);
+assert.doesNotThrow(()=>JSON.stringify(result),"read-only view exposes plain cent integers, not BigInt or Map");
+console.log("PASS bank flow: "+model.txns.length+" deterministic ledger rows, exact cents, transfer groups, institution/card balances, effective ledger and explicit incomplete evidence.");
