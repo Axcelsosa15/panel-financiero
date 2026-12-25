@@ -4,6 +4,7 @@
  * día, sin límites y día de renta (fijo grande hoy no salta el %).
  */
 import assert from "node:assert/strict";
+import { presupuestoRitmo } from "../src/simple/hoyResumen.js";
 import {
   cargarPrefsControl, diasVentanaSemana, guardarPrefsControl,
   normalizarPrefsControl, sobranteHoy, veredictoGasto,
@@ -89,6 +90,65 @@ check("semana lunes-domingo acorta la ventana", () => {
   assert.equal(diasVentanaSemana("2026-12-20", "proximos7", 12), 7);
   const v = veredictoGasto(estado(), 10, { semana: "lunes-domingo" });
   assert.match(v.barras[1].etiqueta, /lun/);
+});
+
+check("ventana de siete días redondea una sola vez, igual que Hoy", () => {
+  const v = veredictoGasto(estado({ today: "2026-12-01", budgetTotal: 100 }), 0);
+  const ritmo = presupuestoRitmo({ budget: 100, left: 100 }, 31);
+  assert.equal(ritmo.porDia, 3.23);
+  assert.equal(ritmo.porSemana, 22.58);
+  assert.equal(v.quedaSemana, ritmo.porSemana);
+});
+
+check("reparto en mitades de centavo sin error binario", () => {
+  assert.equal(presupuestoRitmo({ budget: 100, left: .21 }, 6).porDia, .04);
+  for (let amount=1; amount<=99; amount++) for(let dias=1; dias<=31; dias++){
+    const ratio = ventana => Math.floor((2 * amount * Math.min(dias, ventana) + dias) / (2*dias));
+    const r = presupuestoRitmo({ budget: 100, left: amount/100 }, dias);
+    assert.equal(Math.round(r.porDia*100),ratio(1));
+    assert.equal(Math.round(r.porSemana*100),ratio(7));
+  }
+});
+
+check("semana calendario no vuelve a descontar gastos de ayer", () => {
+  const txns = [
+    { section: "variable", amount: 10, date: "2026-12-21", name: "Comida" },
+    { section: "variable", amount: 20, date: "2026-12-22", name: "Comida" },
+  ];
+  const v = veredictoGasto(estado({ today: "2026-12-22", budgetTotal: 310, txns }), 1,
+    { semana: "lunes-domingo" });
+  // Quedan seis días de semana, $30/día; ya se gastaron $20 de hoy.
+  assert.equal(v.quedaHoy, 10);
+  assert.equal(v.quedaSemana, 160);
+  assert.equal(v.despuesSemana, 159);
+  // La barra conserva los $10 de ayer como parte ya gastada (31/190).
+  assert.equal(v.barras[1].pct, 16);
+});
+
+check("semana calendario cruza mes sin restar gastos del mes anterior", () => {
+  const state = estado({ today: "2026-12-01", budgetTotal: 310,
+    txns: [{ section: "variable", amount: 2, date: "2026-12-01", name: "Café" }] });
+  state.ledger.push({
+    month: { kind: "plan", year: 2026, month: 11 },
+    variable: 10, transactions: [{ section: "variable", amount: 10, date: "2026-11-30", name: "Comida" }],
+  });
+  const v = veredictoGasto(state, 1, { semana: "lunes-domingo" });
+  assert.equal(v.quedaHoy, 8);
+  assert.equal(v.quedaSemana, 58);
+  assert.equal(v.despuesSemana, 57);
+  assert.equal(v.quedaMes, 308);
+  assert.equal(v.barras[1].pct, 19); // $13 de $70 (10 anteriores y 60 disponibles al amanecer).
+});
+
+check("domingo: quedan exactamente los mismos centavos en día y semana", () => {
+  const txns = [
+    { section: "variable", amount: 10, date: "2026-12-19", name: "Comida" },
+    { section: "variable", amount: 2.01, date: "2026-12-20", name: "Café" },
+  ];
+  const v = veredictoGasto(estado({ today: "2026-12-20", budgetTotal: 100, txns }), 1.01,
+    { semana: "lunes-domingo" });
+  assert.equal(v.quedaSemana, v.quedaHoy);
+  assert.equal(v.despuesSemana, v.despuesHoy);
 });
 
 check("sobrante: repartir y meta", () => {
