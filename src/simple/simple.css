@@ -1027,6 +1027,7 @@
   color: var(--s-ink);
   font-size: 0.92rem;
 }
+.simple .s-note > p + .s-actions-inline { margin-top: 10px; }
 .simple .s-note.is-warn { background: var(--s-warn-bg); color: var(--s-warn); font-weight: 600; }
 .simple .s-check { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
 .simple .s-ghost.is-danger,
@@ -1648,8 +1649,8 @@
 @keyframes s-despliega { from { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .s-mrow > .s-mrow-detail, .s-txn > .s-txn-form { animation: none; } }
 
-/* Copia de una fila quitada mientras se desvanece (movimientoFilas.js). */
-.s-fila-sale, .s-fila-sale * { animation: none !important; transition: none !important; }
+/* Copia de una fila o tarjeta quitada mientras se desvanece (movimientoFilas.js, movimientoCajas.js). */
+.s-fila-sale, .s-fila-sale *, .caja-sale, .caja-sale * { animation: none !important; transition: none !important; }
 
 /* La pestaña de abajo cambia de color sin salto. */
 .s-flows-bottom a { transition: color var(--t-toque) ease, background-color var(--t-toque) ease, scale var(--t-toque) var(--curva), opacity var(--t-toque) ease; }
@@ -2192,14 +2193,15 @@
   --s-amber: #f2c14e;
   --s-rose: #f08a80;
 }
-.s-widget { border-top: 3px solid var(--s-line); }
-.s-widget-movimientos { border-top-color: var(--s-teal); }
+/* `.simple .s-card` pone el borde gris y ganaba: el acento no se veía. */
+.simple .s-widget { border-top: 3px solid var(--s-line); }
+.simple .s-widget-movimientos { border-top-color: var(--s-teal); }
 .s-widget-movimientos h2 { color: var(--s-teal); }
-.s-widget-proximo { border-top-color: var(--s-warn); }
+.simple .s-widget-proximo { border-top-color: var(--s-warn); }
 .s-widget-proximo .s-eyebrow { color: var(--s-warn); }
-.s-widget-cierre { border-top-color: var(--s-plum); }
+.simple .s-widget-cierre { border-top-color: var(--s-plum); }
 .s-widget-cierre .s-eyebrow { color: var(--s-plum); }
-.s-widget-topes { border-top-color: #5c7a2e; }
+.simple .s-widget-topes { border-top-color: #5c7a2e; }
 .s-widget-topes h2 { color: #4a6423; }
 
 /* Estado del ritmo de hoy en el héroe: chip con punto de estado y texto. */
@@ -2395,7 +2397,7 @@
 .s-widgets-catalogo .s-widget-row { border-style: dashed; }
 .s-widgets-catalogo .s-widget-row:hover { border-style: solid; border-color: var(--s-acc, var(--s-lime-ink)); }
 
-.s-widget-catalogo { border-top-color: var(--s-acc, var(--s-line)); display: grid; gap: 6px; }
+.simple .s-widget-catalogo { border-top-color: var(--s-acc, var(--s-line)); display: grid; gap: 6px; }
 .s-cat-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .s-cat-head .s-eyebrow { margin: 0; color: var(--s-acc, var(--s-muted)); flex: 1; min-width: 0; }
 .s-cat-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px; color: var(--s-acc, var(--s-ink)); background: color-mix(in srgb, var(--s-acc, var(--s-ink)) 12%, #fff); }
@@ -2412,7 +2414,7 @@
 .s-cat-lines li { padding-left: 12px; position: relative; overflow-wrap: anywhere; }
 .s-cat-lines li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 5px; height: 5px; border-radius: 50%; background: var(--s-acc, var(--s-muted)); }
 .s-cat-link { margin-top: 4px; }
-.s-widget-catalogo.is-warn { border-top-color: var(--s-warn); }
+.simple .s-widget-catalogo.is-warn { border-top-color: var(--s-warn); }
 
 /* Lo próximo o Cierre solos (el otro oculto desde Editar widgets):
    la tarjeta que queda ocupa todo el ancho, no media fila huérfana. */
@@ -2543,14 +2545,16 @@
    tarjeta de Hoy trae arriba ↑ ↓ y Quitar; su contenido no se toca mientras
    ordenas. Quitar deja «Deshacer» unos segundos. */
 .s-widgets-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
-.s-arreglo { display: grid; gap: 6px; min-width: 0; padding: 6px; border: 2px dashed var(--s-lime-ink); border-radius: 18px; background: #f7faec; }
+.s-arreglo { display: grid; gap: 6px; min-width: 0; padding: 6px; border: 2px dashed var(--s-lime-ink); border-radius: calc(var(--s-radius) + 8px); background: #f7faec; grid-template-rows: auto minmax(0, 1fr); scroll-margin: 84px 0 100px; }
+/* Mover una tarjeta lo decide movimientoCajas.js; el navegador no corrige el scroll por su cuenta. */
+.s-hoy-resumen.is-arreglando { overflow-anchor: none; }
 .s-arreglo-bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .s-arreglo-label { flex: 1; min-width: 0; font-weight: 750; font-size: 0.9rem; overflow-wrap: anywhere; }
 .s-arreglo-btn { min-width: 44px; min-height: 44px; padding: 4px 10px; border: 1px solid var(--s-line); border-radius: 12px; background: #fff; font-weight: 750; cursor: pointer; }
 .s-arreglo-btn:disabled { opacity: 0.35; cursor: default; }
 .s-arreglo-btn:focus-visible { outline: 3px solid var(--s-lime-ink); outline-offset: 2px; }
 .s-arreglo-quitar { color: var(--s-bad); border-color: color-mix(in srgb, var(--s-bad) 35%, #fff); }
-.s-arreglo-body { pointer-events: none; opacity: 0.92; }
+.s-arreglo-body { display: grid; grid-template-columns: minmax(0, 1fr); pointer-events: none; }
 .s-hoy-flotante {
   position: fixed;
   left: 50%;
@@ -2582,6 +2586,7 @@
 @media (max-width: 760px) {
   /* Encima de la barra de abajo. */
   .s-hoy-flotante { bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .s-arreglo { scroll-margin-bottom: 190px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .s-arreglo { animation: s-arreglo-in 160ms ease-out; }
@@ -2596,12 +2601,14 @@
 .s-spark-line { fill: none; stroke: var(--s-acc, var(--s-green)); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .s-spark-area { fill: color-mix(in srgb, var(--s-acc, var(--s-green)) 12%, transparent); stroke: none; }
 .s-spark-cero { stroke: var(--s-bad); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
-.s-spark-min { fill: var(--s-card); stroke: var(--s-acc, var(--s-green)); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.s-cat-spark.is-negativo .s-spark-min { stroke: var(--s-bad); }
+.s-spark-min-aro, .s-spark-min { fill: none; stroke-linecap: round; }
+.s-spark-min-aro { stroke: var(--s-acc, var(--s-green)); stroke-width: 9; }
+.s-spark-min { stroke: var(--s-card); stroke-width: 5; }
+.s-cat-spark.is-negativo .s-spark-min-aro { stroke: var(--s-bad); }
 .s-cat-chart-cap { margin: 0; display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; color: var(--s-muted); font-variant-numeric: tabular-nums; }
 .s-cat-progress { display: block; height: 10px; border-radius: 999px; background: #eceee7; overflow: hidden; }
 .s-cat-progress.is-small { height: 6px; grid-column: 1 / -1; }
-.s-cat-progress > span { display: block; height: 100%; width: var(--llena, 0%); border-radius: inherit; background: var(--s-acc, var(--s-green-2)); }
+.s-cat-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--s-acc, var(--s-green-2)); transform: translateX(min(0%, calc(var(--llena, 0%) - 100%))); transition: transform var(--t-base) var(--curva); }
 .s-cat-metas { list-style: none; padding: 0; gap: 8px; }
 .s-cat-metas li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; font-size: 0.88rem; }
 .s-cat-meta-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
