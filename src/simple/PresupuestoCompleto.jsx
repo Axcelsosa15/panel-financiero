@@ -31,7 +31,7 @@ const GROUPS = [
   ["deuda", "Pago de deuda", "Nombre exacto de la deuda"],
 ];
 
-export default function PresupuestoCompleto({ state, save, route }) {
+export default function PresupuestoCompleto({ state, save, route, volver = true }) {
   const week = routeWeek(route);
   const selectedWeek = week == null ? null : Number(week);
   const active = state.activeMonth;
@@ -53,7 +53,8 @@ export default function PresupuestoCompleto({ state, save, route }) {
 
   return (
     <div className="s-stack s-budget-full">
-      <a className="s-link s-legacy-back" href={hrefOf("/plan/presupuesto")}>← Volver a Presupuesto</a>
+      {/* Si arriba ya está «← Volver a…» (la pantalla de la que llegaste), no se pinta un segundo. */}
+      {volver ? <a className="s-link s-legacy-back" href={hrefOf("/plan/presupuesto")}>← Volver a Presupuesto</a> : null}
 
       <section className={`s-hero${over ? " is-over" : ""}`} aria-label="Indicadores de presupuesto">
         <p className="s-eyebrow">Queda · {vista} · {active?.label || "Sin mes"}</p>

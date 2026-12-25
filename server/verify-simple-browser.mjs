@@ -92,6 +92,34 @@ try {
   await p.goto(`${base}/`);
   await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   assert.equal(await p.locator(".side-nav").count(), 0, "el modo simple no lleva el menú lateral");
+  // Un solo «← Volver»: si arriba ya está el de la pantalla de la que llegaste,
+  // la vista completa no pone el suyo debajo. Y si llegaste desde su pestaña,
+  // queda el de la vista completa.
+  const volveres = () => p.locator(".simple a").filter({ hasText: /^\s*←\s*Volver a/ });
+  await p.goto(`${base}/herramientas/todas`);
+  await p.getByRole("heading", { name: "Herramientas", exact: true, level: 1 }).waitFor();
+  await p.goto(`${base}/plan/presupuesto/completo`);
+  await p.locator(".s-budget-full").waitFor();
+  assert.deepEqual(
+    (await volveres().allTextContents()).map((t) => t.replace(/\s+/g, " ").trim()),
+    ["← Volver a Herramientas · Todas"],
+    "Límites por semana desde otro flujo: un solo Volver",
+  );
+  // Por Hoy primero: volver a una ruta que está dos pasos atrás en el rastro
+  // cuenta como «volver» y no anota un paso nuevo.
+  await p.goto(`${base}/hoy`);
+  await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
+  await p.goto(`${base}/plan/presupuesto`);
+  await p.locator(".simple h1").first().waitFor();
+  await p.goto(`${base}/plan/presupuesto/completo`);
+  await p.locator(".s-budget-full").waitFor();
+  assert.deepEqual(
+    (await volveres().allTextContents()).map((t) => t.replace(/\s+/g, " ").trim()),
+    ["← Volver a Presupuesto"],
+    "Límites por semana desde Límites: queda el Volver de la vista completa",
+  );
+  await p.goto(`${base}/`);
+  await p.getByRole("heading", { name: "Hoy", exact: true, level: 1 }).waitFor();
   // El cambio no invade la interfaz de usuarios existentes. Sin preferencia
   // se conserva el marco actual; el selector y recarga nunca alteran el hogar.
   assert.equal(await p.locator(".simple.s-v3-layout").count(), 0, "Actual es el diseño por defecto");
