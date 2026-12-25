@@ -679,6 +679,22 @@ function sumCents(items, pick) {
   return items.reduce((sum, item) => sum + centsOf(num(pick(item))), 0) / 100;
 }
 
+/** Pasivos: total y mínimo de las deudas con saldo conocido, positivo y nombre.
+ * No modifica el mínimo general que consumen los ratios y la exportación.
+ */
+export function activeDebtSummary(rows) {
+  const finite = (value) => {
+    const amount = Number(value);
+    return Number.isFinite(amount) ? amount : 0;
+  };
+  const active = (Array.isArray(rows) ? rows : []).filter((debt) => debt && debt.name && finite(debt.currentBalance) > 0);
+  return {
+    rows: active,
+    totalBalance: active.reduce((sum, debt) => sum + centsOf(finite(debt.currentBalance)), 0) / 100,
+    totalMin: active.reduce((sum, debt) => sum + Math.max(0, centsOf(finite(debt.minPayment))), 0) / 100,
+  };
+}
+
 export function budgetStatus(amount, spent) {
   if (isBlank(amount) || Number(amount) === 0) return "";
   if (centsOf(spent) > centsOf(amount)) return "⚠ Te pasaste";
@@ -1068,6 +1084,7 @@ export function compute(model, todayInput) {
   const balances = debtRows.filter((debt) => !isBlank(debt.currentBalance));
   const totalBalance = balances.reduce((sum, debt) => sum + centsOf(Number(debt.currentBalance)), 0)/100;
   const totalMin = sumCents(debtRows, (debt) => debt.minPayment);
+  const activeDebt = activeDebtSummary(debtRows);
   const weightedApr = totalBalance ? balances.reduce((sum, debt) => sum + Number(debt.currentBalance) * num(debt.apr), 0) / totalBalance : 0;
   const interestMonth = debtRows.reduce((sum, debt) => sum + num(debt.monthlyInterest), 0);
   const totalPaidAll = sumCents(debtRows, (debt) => debt.totalPaid);
@@ -1448,6 +1465,8 @@ export function compute(model, todayInput) {
       totalBalance,
       totalOriginal: sumCents(debtRows, (debt) => debt.originalBalance),
       totalMin,
+      activeTotalBalance: activeDebt.totalBalance,
+      activeTotalMin: activeDebt.totalMin,
       weightedApr,
       interestMonth,
       totalPaid: totalPaidAll,
