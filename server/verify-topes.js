@@ -21,6 +21,7 @@ import { loadModel, openDb, replaceModel } from "./db.js";
 import { cuentaDeCategoria, nivelBarra, presupuestoPorCuenta, semanaDe, textoQueda, topesConCambios, topesDe, topesHoy, totalDe } from "../src/simple/topes.js";
 import { HOY_WIDGETS } from "../src/simple/hoyWidgets.js";
 import { categoryBars } from "../src/simple/simpleModel.js";
+import * as topesModel from "../src/simple/topes.js";
 import { compute } from "./finance.js";
 import { initialData } from "./initial.js";
 
@@ -328,6 +329,70 @@ ok("una categoría con varias líneas suma su tope del mes");
   assert.deepEqual(computed,original,"no se modifica estado ni asignación semanal");
 }
 ok("L2-22: barras mensuales separadas; asignaciones semanales siguen en tope y cuenta, sin pérdidas ni duplicados");
+
+// L2-4: un gasto sin nombre no se atribuye a ningún tope. El importe adicional
+// se ve aparte y desaparece cuando se asigna una categoría; el total general no cambia.
+{
+  assert.equal(typeof topesModel.topesSinCategoria,"function","los topes deben ofrecer gastos sin categoría aparte");
+  const today = new Date(2026, 11, 20);
+  const model = seedToModel(initialData(today));
+  const month = model.months[0];
+  model.settings.topes = [{ categoria: "Comida", seccion: "variable", dia: 40, semana: 60, cuentaId: null }];
+  model.budgetLines = [{ id: 1, group: "variable", name: "Comida", monthlyAmount: 100, week: null, sortOrder: 1 }];
+  model.txns = [{ id: 1, monthId: month.id, week: 3, section: "variable", name: null, amount: 20, date: "2026-12-20", sortOrder: 1 }];
+  const st = () => ({ ...compute(model, today), settings: model.settings });
+  const before = st(), original = structuredClone(before), capsBefore = topesHoy(before);
+  assert.deepEqual(topesModel.topesSinCategoria(before),{dia:20,semana:20,mes:20});
+  assert.equal(before.budgetUnplanned.total,20);
+  assert.equal(capsBefore.find(r=>r.categoria==="Comida").dia.queda,40);
+  for(const periodo of ["dia","semana","mes"]) assert.equal(totalDe(capsBefore,periodo).gastado,0);
+  assert.deepEqual(before,original,"el cálculo aparte no muta los movimientos ni los topes");
+
+  model.txns[0].name="Comida";
+  const after=st(), capsAfter=topesHoy(after);
+  assert.deepEqual(topesModel.topesSinCategoria(after),{dia:0,semana:0,mes:0});
+  assert.equal(after.budgetUnplanned.total,0);
+  assert.equal(after.budgetSpent,before.budgetSpent);
+  assert.equal(after.budgetTotal,before.budgetTotal);
+  for(const periodo of ["dia","semana","mes"]){
+    assert.equal(totalDe(capsAfter,periodo).gastado,20);
+    assert.equal(totalDe(capsBefore,periodo).queda-totalDe(capsAfter,periodo).queda,20);
+  }
+}
+ok("L2-4: $20 sin categoría se informa aparte, al asignarla el tope baja $20");
+
+// La semana cruza el año; el mes es el activo del presupuesto, incluso para
+// un gasto registrado sin fecha. Día/semana no inventan fechas.
+{
+  const st = { today:"2027-01-02",activeMonth:{id:2},ledger:[
+    {month:{id:1,kind:"plan"},transactions:[
+      txn(1,"2026-12-28",null,1.01),
+      txn(2,"2026-12-27",null,2.02),
+      txn(3,"2026-12-31","Comida",88),
+    ]},
+    {month:{id:2,kind:"plan"},transactions:[
+      txn(4,"2027-01-02",null,20),
+      txn(5,"2027-01-03","",0.01,"fijo"),
+      txn(6,"2027-01-04","  ",4.02),
+      txn(7,null,null,3.33),
+      txn(8,"2027-01-00",null,7.77),
+      txn(9,"2027-01-02",null,99,"ahorro"),
+      txn(10,"2027-01-02",null,99,"variable",{transferGroupId:55}),
+      txn(11,"2027-01-02",null,99,"fijo",{transferLeg:"out"}),
+      txn(12,"2027-01-02","Sin tope",99),
+      txn(13,"2027-01-02",null,0),
+      txn(14,"2027-01-02",null,null),
+    ]},
+    {month:{id:3,kind:"history"},transactions:[txn(15,"2027-01-02",null,999)]},
+  ]};
+  const snapshot=structuredClone(st);
+  assert.deepEqual(topesModel.topesSinCategoria(st),{dia:20,semana:21.02,mes:35.13});
+  assert.deepEqual(st,snapshot);
+  assert.deepEqual(topesModel.topesSinCategoria({...st,activeMonth:{id:1}}),{dia:20,semana:21.02,mes:3.03});
+  assert.deepEqual(topesModel.topesSinCategoria({...st,activeMonth:null}),{dia:20,semana:21.02,mes:0});
+  assert.deepEqual(topesModel.topesSinCategoria({today:"2027-02-30",ledger:"x"}),{dia:0,semana:0,mes:0});
+}
+ok("L2-4: centavos, semana entre años, mes activo, sin fecha, exclusiones y estado vacío");
 
 // 2. El nombre se guarda como lo tiene la categoría: sin colapsar espacios ni cortar.
 {
