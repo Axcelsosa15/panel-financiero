@@ -296,4 +296,29 @@ assert.match(metasCss, /\.s-ideas \.s-icon \{[^}]*width:\s*44px/, "quitar una id
 assert.doesNotMatch(metasCss, /\.s-proximos/, "esta hoja no debe tocar la pestaña Próximos");
 ok("toques de Resumen, Apartar e Ideas a 44px, sin pisar Próximos");
 
+// --- L2-18: el día es el del panel (state.today), no el reloj del aparato ----------
+{
+  const { createElement } = await import("react");
+  const { renderToString } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const vite = await createServer({ logLevel: "silent", optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false }, appType: "custom" });
+  try {
+    const Vista = (await vite.ssrLoadModule("/src/simple/ResumenMetas.jsx")).default;
+    // Para el panel es 2020: el reloj real de quien corre la prueba ya pasó la fecha.
+    const state = {
+      today: "2020-01-01",
+      investments: { rows: [], goals: { rows: [{ id: 7, name: "Meta QA", targetAmount: 100, scopeValue: 40, remaining: 60, targetDate: "2020-01-15" }] } },
+    };
+    const html = renderToString(createElement(Vista, { state, save: null })).replace(/<!-- -->/g, "");
+    const { metas } = resumenMetas(state, state.today);
+    assert.equal(metas.rows[0].weekly, 30, "la misma cuenta que hacen Hoy y Señales");
+    assert.match(html, /Aparta \$30 por semana durante 2 semanas/, "el Resumen usa el día del panel");
+    assert.doesNotMatch(html, /Ya pasó la fecha/, "el Resumen no mira el reloj del aparato");
+    assert.match(html, /href="#\/patrimonio\/capital#goal-7"/, "la meta enlaza a Capital en esa meta");
+    ok("el Resumen usa el día del panel y cada meta enlaza a la suya en Capital");
+  } finally {
+    await vite.close();
+  }
+}
+
 console.log("PASS resumen de metas: lee bien, nunca se rompe y no escribe nada");

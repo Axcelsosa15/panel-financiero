@@ -59,4 +59,35 @@ try{for(const [full,width,fallback] of [["actual",1440,false],["patrimonial",390
  assert.deepEqual(await stored(),[11.11,22.22],"all declined/accepted drafts left confirmed data untouched");
  assert.deepEqual(errors,[]);await cx.close();
  console.log("PASS",full,width,fallback?"history markers fallback":"native history indexes","clean navigation, Back cancel/accept, Forward, failed draft, reload cancel/accept, modal retention");
-}}finally{await browser.close();}
+}
+// L2-12: «Agregar» en Semana y Día no duplica, confirma y protege lo escrito.
+for(const daily of ["actual","v3"])for(const width of [320,390]){
+ const cx=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ const p=await cx.newPage();p.setDefaultTimeout(8500);await p.clock.setFixedTime(now);
+ const errors=[],prompts=[];let accept=false;p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>{prompts.push(d.message());return accept?d.accept():d.dismiss();});
+ await p.addInitScript(({key,model,daily})=>{
+  if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}
+  window.qaFail=false;const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(window.qaFail&&k===key)throw new DOMException("QA quota","QuotaExceededError");return original.call(this,k,v);};
+ },{key,model,daily});
+ const txns=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+ let total=model.txns.length;
+ for(const ruta of [`#/plan/mes/${month.id}/semana/3`,`#/plan/mes/${month.id}/dia/2026-12-18`]){
+  const label=daily+" "+width+" "+ruta,form=p.locator("form.s-week-add"),monto=form.getByLabel("Monto"),nombre=form.locator("input[list]"),boton=form.locator("button[type=submit]");
+  const dosVeces=()=>form.evaluate(n=>{n.requestSubmit();n.requestSubmit();});
+  accept=false;await p.goto(root+ruta);await form.waitFor();
+  await nombre.fill("Tacos QA");await monto.fill("$1a2.50");assert.equal(await monto.inputValue(),"12.50",label+": limpia el monto");
+  assert.ok((await boton.boundingBox()).height>=44,label+": Agregar táctil");
+  await p.evaluate(()=>{window.qaFail=true;});await dosVeces();await form.locator("button[type=submit]:not([disabled])").waitFor();
+  assert.equal(await nombre.inputValue(),"Tacos QA",label+": si falla se queda lo escrito");assert.equal((await txns()).length,total);
+  await p.evaluate(()=>{window.qaFail=false;});
+  const antes=prompts.length;await p.goto(root+"#/plan/pendientes");await p.waitForURL(root+ruta);
+  assert.equal(prompts.length,antes+1,label+": salir con algo escrito pregunta");assert.equal(await monto.inputValue(),"12.50");
+  await dosVeces();await p.getByText("Agregado: Tacos QA por $12.50",{exact:true}).waitFor();
+  total+=1;assert.equal((await txns()).length,total,label+": dos toques crean un solo movimiento");
+  assert.equal(await monto.inputValue(),"");
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+": no se sale");
+  await p.goto(root+"#/plan/pendientes");await p.locator(".s-pendientes").waitFor();assert.equal(prompts.length,antes+1,label+": guardado, sale sin preguntar");
+ }
+ assert.deepEqual(errors,[]);await cx.close();console.log("PASS Agregar en Semana y Día",daily,width);
+}
+}finally{await browser.close();}

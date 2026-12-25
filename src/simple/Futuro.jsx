@@ -65,9 +65,22 @@ async function run(save, action, setBusy) {
   }
 }
 
+const montoExacto = (valor) => money(valor, { cents: !Number.isInteger(Number(valor)) });
+
+/** La cuenta del último gasto planeado, si todavía existe. Se ve en el formulario antes de guardar. */
+function cuentaDelUltimoPlan(state) {
+  const cuentas = new Set((state.accounts?.rows || []).map((cuenta) => cuenta.id));
+  const ultimo = (state.plans?.rows || [])
+    .filter((plan) => plan.section !== "ingreso" && cuentas.has(plan.accountId))
+    .reduce((mejor, plan) => (!mejor || plan.id > mejor.id ? plan : mejor), null);
+  return { accountId: String(ultimo?.accountId ?? ""), newAccount: null };
+}
+
 function PlanForm({ state, save, undated = false, onDone }) {
   const categories = expenseCategories(state);
   const [form, setForm] = useState({ name: "", amount: "", dueDate: "", category: "", saved: "" });
+  const [account, setAccount] = useState(() => cuentaDelUltimoPlan(state));
+  const conFecha = !undated && Boolean(form.dueDate);
   const [busy, setBusy] = useState(false);
   const busyRef=useRef(false);
   useDraftGuard(Boolean(form.name.trim() || String(form.amount).trim()));
@@ -86,6 +99,8 @@ function PlanForm({ state, save, undated = false, onDone }) {
       saved: form.saved,
       section: picked?.group || "variable",
       category: picked?.name || null,
+      // Sin cuenta, un plan con fecha no baja el saldo en Liquidez diaria.
+      ...(conFecha ? accountBody(account) : {}),
     }), setBusy);
     if (ok) {
       setForm({ name: "", amount: "", dueDate: "", category: "", saved: "" });
@@ -110,6 +125,7 @@ function PlanForm({ state, save, undated = false, onDone }) {
             <span>Fecha (opcional)</span>
             <input type="date" value={form.dueDate} min={state.today} onChange={(event) => set({ dueDate: event.target.value })} />
           </label>
+          {conFecha ? <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} /> : null}
           <label className="s-field">
             <span>Ya apartaste</span>
             <input inputMode="decimal" value={form.saved} onChange={(event) => set({ saved: event.target.value.replace(/[^0-9.,]/g, "") })} placeholder="0" />
@@ -398,31 +414,61 @@ function Apartar({ state, save }) {
   const plans = (state.plans?.pending || []).filter((plan) => plan.section !== "ingreso" && plan.amount != null);
   const [custom, setCustom] = useState({});
   const [busy, setBusy] = useState(false);
-  const aside = (plan, amount) => run(save, () => api.setAsidePlan(plan.id, amount), setBusy);
+  const [hecho, setHecho] = useState(null);
+  const [corregirId, setCorregirId] = useState(null);
+  const [confirmId, setConfirmId] = useState(null);
+  const aside = async (plan, amount) => {
+    setHecho(null);
+    const ok = await run(save, () => api.setAsidePlan(plan.id, amount), setBusy);
+    if (ok) setHecho({ id: plan.id, antes: Number(plan.saved) || 0 });
+    return ok;
+  };
+  const cerrarConfirmar = (plan) => {
+    setConfirmId(null);
+    requestAnimationFrame(() => document.getElementById(`s-apartar-${plan.id}`)?.focus({ preventScroll: true }));
+  };
 
   return (
     <div className="s-stack s-narrow s-apartar">
       <p className="s-muted">Apartar no mueve dinero: solo anota cuánto separaste para cada cosa, para que sepas cuánto te falta.</p>
       {plans.length ? plans.map((plan) => {
         const pct = plan.amount > 0 ? Math.min(100, Math.round((plan.saved / plan.amount) * 100)) : 0;
+        const completo = !(plan.missing > 0);
+        // Lo que de verdad cambió: quitar no baja de $0 y Deshacer lo devuelve.
+        const movido = hecho?.id === plan.id ? Math.round(((Number(plan.saved) || 0) - hecho.antes) * 100) / 100 : 0;
+        const corrigiendo = corregirId === plan.id;
         return (
           <section className="s-card" key={plan.id} aria-label={plan.name}>
             <header className="s-card-head">
-              <h2>{plan.name}</h2>
+              <h2 id={`s-apartar-${plan.id}`} tabIndex={-1}>{plan.name}</h2>
               <span className="s-muted">{plan.dueDate ? shortDate(plan.dueDate) : "Sin fecha"}</span>
             </header>
             <p className="s-big">{money(plan.saved)} <span className="s-muted">de {money(plan.amount)}</span></p>
             <div className="s-bar is-thin"><span style={{ "--llena": `${pct}%` }} /></div>
             <p className="s-muted">{plan.missing > 0 ? `Faltan ${money(plan.missing)}.` : "Ya tienes todo apartado."}</p>
-            <div className="s-actions-inline">
-              {[10, 25, 50].filter((step) => !(plan.missing > 0 && step >= plan.missing)).map((step) => (
-                <button type="button" key={step} className="s-chip" disabled={busy} onClick={() => aside(plan, step)}>+{money(step)}</button>
-              ))}
-              {plan.missing > 0 ? (
+            {movido ? (
+              <p className="s-done" role="status">
+                {movido < 0 ? `${montoExacto(-movido)} quitado de ${plan.name}` : `+${montoExacto(movido)} apartado para ${plan.name}`}
+                {completo ? " · ya no falta nada" : ` · faltan ${montoExacto(plan.missing)}`}
+              </p>
+            ) : null}
+            {completo ? (
+              confirmId === plan.id ? null : (
+                <div className="s-actions-inline">
+                  <button type="button" className="s-primary" disabled={busy} onClick={() => setConfirmId(plan.id)}>Listo · confirmar pago</button>
+                  <button type="button" className="s-ghost" aria-expanded={corrigiendo} onClick={() => setCorregirId(corrigiendo ? null : plan.id)}>Corregir lo apartado</button>
+                </div>
+              )
+            ) : (
+              <div className="s-actions-inline">
+                {[10, 25, 50].filter((step) => step < plan.missing).map((step) => (
+                  <button type="button" key={step} className="s-chip" disabled={busy} onClick={() => aside(plan, step)}>+{money(step)}</button>
+                ))}
                 <button type="button" className="s-chip" disabled={busy} onClick={() => aside(plan, plan.missing)}>Todo lo que falta</button>
-              ) : null}
-            </div>
-            <form
+              </div>
+            )}
+            {completo && confirmId === plan.id ? <ConfirmPlan plan={plan} state={state} save={save} onClose={() => cerrarConfirmar(plan)} /> : null}
+            {completo && (!corrigiendo || confirmId === plan.id) ? null : <form
               className="s-add-line"
               onSubmit={(event) => {
                 event.preventDefault();
@@ -439,7 +485,7 @@ function Apartar({ state, save }) {
                 onChange={(event) => setCustom((current) => ({ ...current, [plan.id]: event.target.value.replace(/[^0-9.,-]/g, "") }))}
               />
               <button type="submit" className="s-ghost" disabled={busy || !custom[plan.id]}>Apartar</button>
-            </form>
+            </form>}
           </section>
         );
       }) : (
