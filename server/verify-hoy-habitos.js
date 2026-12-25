@@ -6,7 +6,8 @@
  *    variable y deuda; el ahorro no cuenta porque sigue siendo tuyo), da las 3
  *    más grandes con su parte del total y cuenta las veces.
  *  - «A qué hora gastas» reparte los gastos variables con hora en madrugada,
- *    mañana, tarde y noche, y dice cuál bloque tiene más gastos.
+ *    mañana, tarde y noche (las partes del día de Patrones), y dice cuál tiene
+ *    más gastos solo si hay base: pocos con hora, o la mayoría sin hora, no bastan.
  *  - Los movimientos sin monto, sin nombre o sin hora no rompen nada.
  *  - Las tarjetas del catálogo usan estas cuentas con los movimientos del mes.
  */
@@ -14,7 +15,8 @@ import assert from "node:assert/strict";
 import { compute } from "./finance.js";
 import seed from "./seed-data.json" with { type: "json" };
 import { seedToModel } from "../src/clientStore.js";
-import { BLOQUES_HORA, bloqueDeHora, enQueSeVa, horaDeGasto } from "../src/simple/habitos.js";
+import { BLOQUES_HORA, MIN_GASTOS_CON_HORA, bloqueDeHora, enQueSeVa, horaDeGasto } from "../src/simple/habitos.js";
+import { FRANJAS } from "../src/simple/conducta.js";
 import { vistaCatalogo } from "../src/simple/hoyCatalogo.js";
 import { HOY_CATALOGO } from "../src/simple/hoyWidgets.js";
 
@@ -77,8 +79,8 @@ check("en qué se va: sin salidas no hay tarjeta llena", () => {
 check("bloques de hora: madrugada, mañana, tarde, noche", () => {
   assert.deepEqual(BLOQUES_HORA.map((b) => b.id), ["madrugada", "manana", "tarde", "noche"]);
   assert.equal(bloqueDeHora("00:00:00"), "madrugada");
-  assert.equal(bloqueDeHora("05:59"), "madrugada");
-  assert.equal(bloqueDeHora("06:00"), "manana");
+  assert.equal(bloqueDeHora("04:59"), "madrugada");
+  assert.equal(bloqueDeHora("05:00"), "manana");
   assert.equal(bloqueDeHora("11:59:59"), "manana");
   assert.equal(bloqueDeHora("12:00"), "tarde");
   assert.equal(bloqueDeHora("17:59"), "tarde");
@@ -92,10 +94,10 @@ check("bloques de hora: madrugada, mañana, tarde, noche", () => {
 check("a qué hora gastas: solo variables con hora, y el bloque con más gastos", () => {
   const r = horaDeGasto(MES);
   assert.equal(r.veces, 9);
-  assert.deepEqual(r.bloques.map((b) => [b.id, b.veces]), [["madrugada", 2], ["manana", 2], ["tarde", 2], ["noche", 3]]);
-  assert.equal(r.top.id, "noche");
-  assert.equal(r.top.monto, 38.99);
-  assert.equal(r.bloques.find((b) => b.id === "madrugada").monto, 34.59);
+  assert.deepEqual(r.bloques.map((b) => [b.id, b.veces]), [["madrugada", 1], ["manana", 3], ["tarde", 2], ["noche", 3]]);
+  assert.equal(r.top.id, "manana");
+  assert.equal(r.top.monto, 43.48);
+  assert.equal(r.bloques.find((b) => b.id === "madrugada").monto, 4.59);
   assert.equal(r.sinHora, 0);
   assert.equal(horaDeGasto([t("Comida", 5, "variable", null)]).veces, 0);
   assert.equal(horaDeGasto([]), null);
@@ -104,6 +106,37 @@ check("a qué hora gastas: solo variables con hora, y el bloque con más gastos"
 check("a qué hora gastas: empate gana el que suma más dinero", () => {
   const r = horaDeGasto([t("A", 5, "variable", "09:00"), t("B", 50, "variable", "20:00")]);
   assert.equal(r.top.id, "noche");
+});
+
+const conMovimientos = (rows) => ({ today: "2026-12-24", ledger: [{ month: { kind: "plan" }, transactions: rows.map((m, i) => ({ ...m, id: i + 1 })) }] });
+const varios = (n, time) => Array.from({ length: n }, () => t("Comida afuera", 10, "variable", time));
+
+check("las partes del día son las mismas de Patrones", () => {
+  for (let h = 0; h < 24; h += 1) {
+    const patrones = FRANJAS.find((f) => h >= f.from && h < f.to).id;
+    assert.equal(bloqueDeHora(`${String(h).padStart(2, "0")}:30`), patrones, `${h}:30`);
+  }
+  assert.deepEqual(BLOQUES_HORA.map((b) => b.rango), ["12 AM a 5 AM", "5 AM a 12 PM", "12 PM a 6 PM", "6 PM a 12 AM"]);
+});
+
+check("a qué hora gastas: con pocos datos no concluye", () => {
+  const ver = (rows) => vistaCatalogo("hora-gasto", conMovimientos(rows));
+  const uno = ver([...varios(30, null), ...varios(1, "20:00")]);
+  assert.equal(uno.value, null);
+  assert.equal(uno.note, `Aún es pronto para saberlo: llevas 1 de ${MIN_GASTOS_CON_HORA} gastos variables con hora este mes.`);
+  assert.equal(ver(varios(MIN_GASTOS_CON_HORA - 1, "20:00")).value, null);
+  assert.equal(ver(varios(MIN_GASTOS_CON_HORA, "20:00")).value, "Noche");
+  // Con la mayoría sin hora tampoco: lo que falta puede cambiar el resultado.
+  const minoria = ver([...varios(11, null), ...varios(10, "20:00")]);
+  assert.equal(minoria.value, null);
+  assert.equal(minoria.note, "No alcanza para saberlo: solo 10 de 21 gastos variables tienen hora.");
+  assert.equal(ver([...varios(10, null), ...varios(10, "20:00")]).value, "Noche");
+});
+
+check("en qué se va: lo que no tiene categoría se llama como en el resto de la app", () => {
+  const v = vistaCatalogo("en-que-se-va", conMovimientos([t(null, 40, "variable"), t("  ", 40, "variable"), t("Comida", 50, "variable")]));
+  assert.ok(v.note.endsWith("lo más grande: Sin categoría"), v.note);
+  assert.equal(v.grafica.items[0].detalle, "$80 · 2 veces");
 });
 
 check("las dos tarjetas están en el catálogo y leen el mes", () => {

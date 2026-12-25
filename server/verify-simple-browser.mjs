@@ -4,6 +4,7 @@ import { textoRespaldo } from "./leerRespaldoBrowser.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
+import { waitForPageState } from "./browserWait.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { FLOWS, FULL_VIEWS } from "../src/simple/routes.js";
@@ -459,13 +460,40 @@ try {
   assert.equal(await p.getByRole("region", { name: "Plan semanal" }).getByLabel("Cheque neto habitual").inputValue(), "500", "el cheque se recuerda");
   // El panel clásico ve el mismo escenario.
   await p.goto(`${base}/cheque`);
-  await p.getByRole("button", { name: "Restablecer escenario" }).waitFor();
+  await p.getByRole("button", { name: "Actualizar saldo y fecha" }).waitFor();
   assert.equal(await p.getByLabel("Cheque neto habitual").inputValue(), "500", "el panel clásico comparte el cheque");
   assert.equal(await p.getByLabel("Gastos por semana después").inputValue(), "200", "el panel clásico comparte los gastos por semana");
   await p.goto(`${base}/plan/cheque`);
   await p.getByRole("region", { name: "Plan semanal" }).waitFor();
-  await p.getByRole("button", { name: "Restablecer escenario" }).click();
-  assert.equal(await p.getByRole("region", { name: "Plan semanal" }).getByLabel("Cheque neto habitual").inputValue(), "", "restablecer vuelve a empezar");
+  // En las dos vistas: actualizar no toca lo guardado; borrar pregunta y lista los montos.
+  const guardado = () => p.evaluate(() => JSON.parse(localStorage.getItem("panel-financiero-model-v1")).settings.paycheck);
+  const antesDeBorrar = await guardado();
+  for (const ruta of ["/cheque", "/plan/cheque"]) {
+    await p.goto(`${base}${ruta}`);
+    const saldo = p.getByLabel("Banco y efectivo hoy");
+    const neto = p.getByLabel("Cheque neto habitual");
+    await saldo.waitFor();
+    const sugerido = await saldo.inputValue();
+    await saldo.fill("801");
+    await p.getByRole("button", { name: "Actualizar saldo y fecha" }).click();
+    assert.equal(await saldo.inputValue(), sugerido, `${ruta}: el saldo vuelve al de tus cuentas`);
+    assert.equal(await neto.inputValue(), "500", `${ruta}: actualizar no borra el cheque`);
+    const borrar = p.getByRole("button", { name: "Borrar lo guardado" });
+    assert.ok((await borrar.boundingBox()).height >= 44, `${ruta}: se toca bien`);
+    let pregunta = "";
+    p.once("dialog", (dialog) => { pregunta = dialog.message(); return dialog.dismiss(); });
+    await borrar.click();
+    assert.match(pregunta, /Cheque neto habitual: \$500\.00[^]*Gastos hasta cobrar: \$100\.00[^]*Gastos por semana después: \$200\.00/, `${ruta}: dice qué se borra`);
+    assert.doesNotMatch(pregunta, /hora extra|Saldo mínimo/, `${ruta}: no lista lo que está en cero`);
+    await p.waitForTimeout(1200);
+    assert.equal(await neto.inputValue(), "500", `${ruta}: cancelar deja todo`);
+    assert.deepEqual(await guardado(), antesDeBorrar, `${ruta}: cancelar no escribe nada`);
+  }
+  p.once("dialog", (dialog) => dialog.accept());
+  await p.getByRole("button", { name: "Borrar lo guardado" }).click();
+  assert.equal(await p.getByLabel("Cheque neto habitual").inputValue(), "", "borrar deja el cheque vacío");
+  await waitForPageState(p, () => !JSON.parse(localStorage.getItem("panel-financiero-model-v1")).settings.paycheck?.net);
+  assert.equal(await p.getByRole("button", { name: "Borrar lo guardado" }).count(), 0, "sin nada guardado no se ofrece borrar");
 
   // Presupuesto completo es nativo: Queda primero y los cinco grupos con todas sus funciones.
   await p.goto(`${base}/plan/presupuesto/completo`);
@@ -486,6 +514,7 @@ try {
   await quitarQa.waitFor({ state: "detached" });
   await p.getByRole("navigation", { name: "Semanas del presupuesto" }).getByRole("link", { name: /^Semana 2/ }).click();
   await p.waitForURL(url => url.hash === "#/plan/presupuesto/completo/2", {timeout:30000});
+  await p.locator(".s-budget-weeks [aria-current='page']").filter({ hasText: /^Semana 2/ }).waitFor();
   assert.equal(await p.locator(".s-budget-weeks [aria-current='page']").innerText().then((text) => text.startsWith("Semana 2")), true, "la semana elegida se marca");
   assert.match(await p.getByRole("region", { name: "Indicadores de presupuesto" }).innerText(), /Semana 2/, "los indicadores siguen la semana");
   assert.equal(await p.getByLabel("Nueva línea de ingreso").getAttribute("placeholder"), "Agregar a semana 2");
