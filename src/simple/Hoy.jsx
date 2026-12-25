@@ -10,7 +10,7 @@ import Disponibilidad from "../Disponibilidad.jsx";
 import GastoRapido from "./GastoRapido";
 import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
-import Senales from "./Senales";
+import Senales, { ATENCION_TITULO } from "./Senales";
 import { senalesHoy } from "./senales.js";
 import { CORTE_HORA, cierreDefault, cierreOpciones } from "./cierreDia.js";
 import "./cierre.css";
@@ -18,6 +18,7 @@ import { useDraftGuard } from "../draftGuard.js";
 import TopesWidget from "./TopesWidget";
 import { topesDe, topesHoy } from "./topes.js";
 import {
+  avisoUrgente,
   colorCategoria,
   contextoMes,
   movimientosPeriodo,
@@ -182,6 +183,12 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     };
   };
   const enPantalla = widgetsEnPantalla(widgets, layoutV3);
+  const urgente = arreglando ? null : avisoUrgente(senales, enPantalla);
+  const irAAtencion = () => {
+    const titulo = document.getElementById(ATENCION_TITULO);
+    titulo?.scrollIntoView({ block: "start", behavior: "instant" });
+    titulo?.focus({ preventScroll: true });
+  };
   const etiqueta = (id) => TODOS_HOY_WIDGETS.find((widget) => widget.id === id)?.label || id;
   const arreglo = (id, node, opciones = {}) => {
     if (!arreglando || !node) return node;
@@ -448,6 +455,13 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
       {/* Orden de fábrica: lo que puedes gastar, cuánto queda, lo de hoy, lo que
           viene, el detalle por categoría y, al final, lo que pide atención. Tú lo cambias en «Editar
           widgets», al final: es una preferencia, no un dato. */}
+      {urgente ? (
+        <button type="button" className="s-aviso-urgente" onClick={irAAtencion}>
+          <span className="s-urgencia is-warn">{urgente.cuenta}</span>
+          <span className="s-aviso-texto">{urgente.texto}</span>
+          <span className="s-aviso-ver">Ver <span aria-hidden="true">↓</span></span>
+        </button>
+      ) : null}
       <RecordatorioRespaldo state={state} />
       {blocks.map(renderBlock)}
 

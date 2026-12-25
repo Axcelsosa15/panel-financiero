@@ -49,6 +49,8 @@ export default function Senales({ title, signals: todas, here = "", solo = "", s
   );
 }
 
+/** A este título baja la línea «1 urgente · Ver» de Hoy. */
+export const ATENCION_TITULO = "s-atencion-title";
 const URGENCIA = { warn: "Urgente", caution: "Por revisar" };
 
 /** «1 urgente · 2 por revisar»: cuánto hay antes de leer la lista. */
@@ -72,7 +74,7 @@ function Alertas({ title, signals, here, state }) {
   return (
     <section className={`s-card s-senales is-alerta ${urgente ? "is-urgente" : "is-revisar"}`} aria-label={title}>
       <header className="s-card-head">
-        <h2>{title}</h2>
+        <h2 id={ATENCION_TITULO} tabIndex={-1}>{title}</h2>
         <span className="s-alerta-cuenta">{resumenAlertas(signals)}</span>
       </header>
       <ul className="s-list">

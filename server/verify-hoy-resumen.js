@@ -14,6 +14,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  avisoUrgente,
   COLORES_CATEGORIA,
   colorCategoria,
   contextoMes,
@@ -265,6 +266,18 @@ check("orden actual y V3: comparten las tarjetas y conservan sus acciones", () =
   // La acción principal se ve sin buscar el + de abajo.
   assert.ok(hoy.includes('className="s-ghost s-hoy-anotar"'), "falta «+ Anotar» en Movimientos de hoy");
   assert.ok(hoy.includes('className="s-primary s-hoy-cta"'), "falta la acción del estado vacío");
+});
+
+check("la línea de arriba sale solo con algo urgente y la tarjeta lejos", () => {
+  const warn = { id: "atraso", level: "warn", label: "Deuda atrasada" };
+  const caution = { id: "semana", level: "caution", label: "Vence en próximos 7 días" };
+  const abajo = ["disponible", "mes", "otras", "atencion"];
+  assert.deepEqual(avisoUrgente([warn, caution], abajo), { cuenta: "1 urgente", texto: "Deuda atrasada" });
+  assert.deepEqual(avisoUrgente([warn, { ...warn, label: "Pagos" }], abajo), { cuenta: "2 urgentes", texto: "Deuda atrasada y 1 más" });
+  assert.equal(avisoUrgente([caution], abajo), null, "por revisar no interrumpe");
+  assert.equal(avisoUrgente([warn], ["disponible", "mes"]), null, "quitaste la tarjeta");
+  assert.equal(avisoUrgente([warn], ["disponible", "atencion", "mes"]), null, "ya la tienes arriba");
+  assert.equal(avisoUrgente(null, null), null);
 });
 
 check("períodos del resumen: fechas reales de plan, sin futuro ni transferencias", () => {
