@@ -10,6 +10,7 @@ import BotonAccion from "./BotonAccion.jsx";
 import { asDate, weekOf } from "../server/finance.js";
 import { leerMonto } from "../server/fieldParsers.js";
 import { mesDeFecha, mesesTrasPago, montoSugerido } from "./debtPayment.js";
+import { canAdjustManualOverdue, payAmbiguous } from "./debtPaymentDisplay.js";
 import { money, cuenta } from "./format";
 import { mesCreable } from "./planMonths.js";
 import { ensurePlanMonths, monthForDate } from "./simple/GastoRapido";
@@ -43,7 +44,7 @@ export default function PagarButton({ debt, state, save }) {
     // Initialize the draft in the same render as the dialog; a delayed effect
     // could otherwise expose an empty/obsolete amount before it was selected.
     setChanged(false);setProblem("");createdRef.current=false;
-    setAmount(montoSugerido(debt));
+    setAmount(payAmbiguous(debt) || (debt.overdue && debt.overdueAmount == null) ? "" : montoSugerido(debt));
     setDate(state?.today || "");
     setAccountId("");
     setOpen(true);
@@ -78,7 +79,9 @@ export default function PagarButton({ debt, state, save }) {
   const monto = parsedAmount.value;
   const montoOk = Number.isFinite(monto) && monto > 0;
   const amountProblem = !montoOk ? parsedAmount.error || "Indica un monto mayor que $0." : "";
-  const quedan = montoOk ? mesesTrasPago(debt, monto) : null;
+  const ajusteSeguro = canAdjustManualOverdue(debt, state, date);
+  const quedan = montoOk && ajusteSeguro ? mesesTrasPago(debt, monto) : null;
+  const nombreCompartido = (state?.debts?.rows || []).filter(row => row.name === debt.name).length > 1;
 
   async function submit(event) {
     event.preventDefault();
@@ -141,10 +144,13 @@ export default function PagarButton({ debt, state, save }) {
               <strong>{debt.name}</strong>{" · "}
               {debt.overdue && Number(debt.overdueAmount) > 0
                 ? `Atrasado ${money(debt.overdueAmount)}`
+                : debt.overdue && debt.overdueAmount == null ? "Atraso por confirmar"
                 : `Mínimo ${debt.minPayment == null ? "sin definir" : money(debt.minPayment)}`}
               {debt.monthsOverdue > 1 ? ` · ${debt.monthsOverdue} meses` : ""}
               {debt.currentBalance == null ? "" : ` · balance ${money(debt.currentBalance)}`}
             </p>
+            {nombreCompartido || payAmbiguous(debt) ? <p className="hint caution-text" role="status">Hay acreedores con el mismo nombre o pagos por revisar. El movimiento se registrará, pero no se ajustará el atraso manual hasta confirmar su acreedor.</p> : null}
+            {date > state?.today ? <p className="hint caution-text" role="status">Fecha futura: se guarda el movimiento, pero no cuenta como pago efectivo ni disminuye el atraso manual.</p> : null}
             {powerhouse?<div className="pat-editor-summary"><div><span>Acreedor</span><b>{debt.name}</b></div><div><span>Saldo manual</span><b>{money(debt.currentBalance)}</b></div><div><span>Mínimo mensual</span><b>{money(debt.minPayment)}</b></div></div>:null}
             <form className="add-form pago-form" onSubmit={submit}>
               <label className={powerhouse?"pat-form-field":"pat-label-legacy"}><span>Monto del pago</span>

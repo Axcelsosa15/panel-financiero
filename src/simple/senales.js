@@ -164,7 +164,7 @@ export function deudaAtrasada(state) {
     label: "Deuda atrasada",
     value: count > unknown ? dinero(total) : "—",
     status: count
-      ? `${plural(count, "deuda atrasada", "deudas atrasadas")}${total > 0 ? ` · ${dinero(total)} registrados para ponerte al día` : ""}${unknown ? " · importes por confirmar" : ""}`
+      ? `${plural(count, "deuda atrasada", "deudas atrasadas")}${total > 0 ? ` · ${dinero(total)} ${unknown ? "conocidos; subtotal" : "registrados para ponerte al día"}` : ""}${unknown ? " · importes por confirmar" : ""}`
       : incomplete ? "Atrasos sin confirmar · completa el inventario" : "Ninguna deuda atrasada registrada",
     level: count ? "warn" : incomplete ? "caution" : "ok",
     href: `#${SENAL_LINKS.pasivos}`,
