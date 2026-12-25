@@ -12,6 +12,7 @@ import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
 import { setRetainedDraft, useDraftGuard } from "../draftGuard.js";
 import { cuentaDeCategoria } from "./topes.js";
+import { dayKey, isPastPanelDay } from "../dayClock.js";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 
@@ -70,6 +71,12 @@ export async function ensurePlanMonths(state, dates) {
 
 /** Con ratón y pantalla ancha no hay teclado propio (simple.css): ahí se escribe normal. */
 const sinTecladoPropio = () => window.matchMedia("(pointer: fine) and (min-width: 760px)").matches;
+
+/** El día y la hora de este momento. El día es el del panel, o el nuevo si ya pasó la medianoche. */
+const momentoActual = (today) => {
+  const now = new Date();
+  return { date: isPastPanelDay(today, now) ? dayKey(now) : today, time: localTime(now) };
+};
 
 /** El borrador sin la cuenta o la categoría que borraste mientras la hoja estaba cerrada. */
 export function borradorVigente(state, borrador) {
@@ -157,6 +164,25 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     }
   }, [problem]);
   useDraftGuard(Boolean(amount || notes.trim()));
+  // Mientras no toques la fecha ni la hora, el gasto es de «ahora»: lo que se
+  // ve sigue al reloj, y al guardar se vuelve a leer (submit). No se mueve con
+  // el foco en esos campos, para no cambiar el selector abierto.
+  const esAhora = !fechaTocada && !planned;
+  useEffect(() => {
+    if (!esAhora) return undefined;
+    const alDia = () => {
+      if (document.visibilityState !== "visible" || document.activeElement?.closest?.(".s-capture-datetime")) return;
+      const ahora = momentoActual(state.today);
+      setDate(ahora.date);
+      setTime(ahora.time);
+    };
+    const reloj = window.setInterval(alDia, 20_000);
+    document.addEventListener("visibilitychange", alDia);
+    return () => {
+      window.clearInterval(reloj);
+      document.removeEventListener("visibilitychange", alDia);
+    };
+  }, [esAhora, state.today]);
   const categories = direction === "variable" ? expenseCategories(state)
     : direction === "deuda" ? (state.debts?.rows || []).map((d) => ({ name: d.name, group: "deuda" }))
     : (state.categories || []).filter((c) => c.group === direction);
@@ -223,10 +249,11 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const submit = async (event) => {
     event?.preventDefault();
     if (busyRef.current) return;
-    if (!date || (!planned && date > state.today)) { reportProblem(!date ? "Elige una fecha." : "Para fechas futuras, usa Previsto.", "date"); return; }
+    const cuando = esAhora ? momentoActual(state.today) : { date, time };
+    if (!cuando.date || (!planned && !esAhora && date > state.today)) { reportProblem(!date ? "Elige una fecha." : "Para fechas futuras, usa Previsto.", "date"); return; }
     if (direction === "deuda" && !category?.name) { reportProblem("Elige el acreedor en Categoría.", "category"); setTodas(true); return; }
     if (planned && !notes.trim() && !category?.name) { reportProblem("Pon un concepto para identificar el movimiento previsto.", "notes"); setShowDetails(true); return; }
-    const input = { amount, category, notes, date, time, method, account, direction, mood: askMood ? mood : null };
+    const input = { amount, category, notes, ...cuando, method, account, direction, mood: askMood ? mood : null };
     const check = quickTxnBody(state, input);
     if (check.error && !check.missingMonth) {
       reportProblem(check.error, "amount");
@@ -242,7 +269,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       } else {
       if (!(await confirmLedgerName({ next: category?.name, section: category?.group || direction, accountId: account.accountId, accounts: state.accounts?.rows, txns: (state.ledger || []).flatMap((m) => m.transactions || []), manualPayments: state.manualPayments }))) return;
       await save(async () => {
-        const fresh = await ensurePlanMonths(state, [date]);
+        const fresh = await ensurePlanMonths(state, [cuando.date]);
         const built = quickTxnBody(fresh, input);
         if (built.error) throw new Error(built.error);
         body = built.body;
@@ -405,7 +432,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
 
       <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} />
       <div className="s-capture-datetime">
-        <label className="s-field"><span>{planned ? "Fecha prevista" : "Fecha"}</span><input ref={dateRef} type="date" value={date} max={planned ? undefined : state.today} required aria-invalid={invalidField("date")} aria-describedby={problemDescription("date")} onInvalid={(event) => { event.preventDefault(); reportProblem(!date ? "Elige una fecha." : "Para fechas futuras, usa Previsto.", "date"); }} onChange={(event) => { clearProblem("date"); setFechaTocada(true); setDate(event.target.value); setTime(!planned && event.target.value === state.today ? localTime() : ""); }} /></label>
+        <label className="s-field"><span>{planned ? "Fecha prevista" : "Fecha"}</span><input ref={dateRef} type="date" value={date} max={planned ? undefined : esAhora ? date : state.today} required aria-invalid={invalidField("date")} aria-describedby={problemDescription("date")} onInvalid={(event) => { event.preventDefault(); reportProblem(!date ? "Elige una fecha." : "Para fechas futuras, usa Previsto.", "date"); }} onChange={(event) => { clearProblem("date"); setFechaTocada(true); setDate(event.target.value); setTime(!planned && event.target.value === state.today ? localTime() : ""); }} /></label>
         <label className="s-field"><span>{planned ? "Hora prevista (opcional)" : "Hora"}</span><input type="time" step="1" value={time} onChange={(event) => { setFechaTocada(true); setTime(event.target.value); }} /></label>
       </div>
       {problemAt("date")}
