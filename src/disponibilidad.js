@@ -3,7 +3,7 @@
  *
  * No es otro motor: lee la proyección de planPaycheck (src/paycheck.js), la
  * misma de Cheque, y solo la resume. Es dinero en banco y efectivo; lo que
- * queda del presupuesto («Te queda este mes») es otra medida y no se mezcla.
+ * queda del presupuesto («Presupuesto que te queda este mes») es otra medida y no se mezcla.
  *
  * La semana (de hoy al cobro) es la unidad base:
  *   saldo real − compromisos − gastos hasta cobrar − saldo protegido
@@ -51,9 +51,12 @@ function liquidAccounts(state) {
   return (state?.accounts?.rows || []).filter((row) => ["efectivo", "banco"].includes(row.kind));
 }
 
-/** Una cuenta sin saldo inicial ni movimientos no es una cuenta en $0. */
+/**
+ * Una cuenta sin saldo inicial no es una cuenta en $0. Se mira el saldo de hoy:
+ * un depósito que todavía no llega no confirma lo que hay ahora.
+ */
 function saldoConocido(state) {
-  return liquidAccounts(state).some((row) => known(row.openingBalance) || cents(row.balance || 0) !== 0);
+  return liquidAccounts(state).some((row) => known(row.openingBalance) || cents((Object.hasOwn(row, "balanceToday") ? row.balanceToday : row.balance) || 0) !== 0);
 }
 
 /**
@@ -75,18 +78,65 @@ function gastadoHoy(state) {
   return total;
 }
 
+/** Una fecha que existe de verdad ("2026-02-31" no cuenta como fecha). */
+function fechaValida(value) {
+  const date = typeof value === "string" ? asDate(value) : null;
+  return Boolean(date) && isoDate(date) === value;
+}
+
 /**
- * Previstos sin pagar con fecha hasta `hasta`. No se restan: pueden ser el
- * mismo gasto que ya apartaste, y restarlo otra vez sería contar doble. Se
- * enseñan aparte, con lo que quedaría si fueran adicionales.
+ * Previstos sin pagar. No se restan de la cifra: pueden ser el mismo gasto que
+ * ya apartaste, y restarlo otra vez sería contar doble. Se enseñan aparte.
  */
-function previstosHasta(state, hasta, margen) {
-  const rows = (state.plans?.pending || []).filter((row) => !row.paid && row.paidTxnId == null
-    && row.section !== "ingreso" && row.dueDate && row.dueDate <= hasta);
+function previstosPendientes(state) {
+  return (state.plans?.pending || [])
+    .filter((row) => !row.paid && row.paidTxnId == null && row.section !== "ingreso")
+    .map((row) => ({
+      date: fechaValida(row.dueDate) ? row.dueDate : null,
+      monto: known(row.amount) && Number(row.amount) >= 0 ? cents(row.amount) : null,
+    }));
+}
+
+function resumen(rows) {
   if (!rows.length) return null;
-  const conMonto = rows.filter((row) => known(row.amount) && Number(row.amount) >= 0);
-  const monto = conMonto.reduce((sum, row) => sum + cents(row.amount), 0);
-  return { count: rows.length, monto: dollars(monto), sinMonto: rows.length - conMonto.length, siSonAdicionales: dollars(margen - monto) };
+  const conMonto = rows.filter((row) => row.monto != null);
+  return { count: rows.length, monto: dollars(suma(conMonto)), sinMonto: rows.length - conMonto.length };
+}
+
+const suma = (rows) => rows.reduce((sum, row) => sum + (row.monto || 0), 0);
+
+/** La misma curva si los previstos con fecha y monto fueran gastos adicionales. */
+function curvaConPrevistos(puntos, rows, hoy) {
+  const gastos = rows.map((row) => ({ date: row.date < hoy ? hoy : row.date, monto: row.monto || 0 }));
+  const fechas = [...new Set([...puntos, ...gastos].map((row) => row.date))].sort();
+  let cierre = puntos[0].close;
+  return fechas.flatMap((date) => {
+    const menos = suma(gastos.filter((row) => row.date <= date));
+    // Hoy puede tener dos puntos: el de partida y el de lo que vence hoy.
+    const delDia = puntos.filter((punto) => punto.date === date);
+    if (!delDia.length) return [{ date, low: cierre - menos, close: cierre - menos }];
+    cierre = delDia.at(-1).close;
+    return delDia.map((punto) => ({ ...punto, low: punto.low - menos, close: punto.close - menos }));
+  });
+}
+
+/**
+ * Movimientos a medio anotar que cambiarían el efectivo: sin monto (el saldo
+ * no los incluye) o sin fecha (no se sabe si ya pasaron).
+ */
+function movimientosIncompletos(state, hasta) {
+  const cuentas = new Map((state.accounts?.rows || []).map((row) => [row.id, row.kind]));
+  let sinMonto = 0;
+  let sinFecha = 0;
+  for (const month of state.ledger || []) for (const txn of month.transactions || []) {
+    const kind = cuentas.get(txn.accountId);
+    if (kind && !["efectivo", "banco"].includes(kind)) continue;
+    const conFecha = fechaValida(txn.date);
+    if (known(txn.amount)) {
+      if (!conFecha && kind) sinFecha += 1;
+    } else if ((!conFecha || txn.date <= hasta) && (txn.name?.trim?.() || conFecha || kind)) sinMonto += 1;
+  }
+  return { sinMonto, sinFecha };
 }
 
 /** Saldo al cierre de cada día con cambios y el punto más bajo de ese día (antes de que entre el cheque). */
@@ -132,7 +182,7 @@ export function disponibilidad(state, input) {
   const falta = (id) => faltan.some((row) => row.id === id);
   const base = {
     today: state.today, payday: input?.payday || null, finMes, faltan, error: null,
-    provisional: true, motivos: [], hoy: { monto: null }, semana: { monto: null }, mes: { monto: null },
+    provisional: true, motivos: [], hoy: { monto: null }, semana: { monto: null }, mes: { monto: null }, previstos: null,
   };
   // Sin saldo o sin tus gastos hasta cobrar no hay cifra segura para ningún periodo.
   if (falta("saldo") || falta("essentials")) return base;
@@ -156,6 +206,14 @@ export function disponibilidad(state, input) {
   const margenCobro = cash - gastos - compromisos - floor;
   const netoSemana = completo ? minimoDesde(puntos, state.today, horizonte) - floor : margenCobro;
   const semanaNeta = Math.min(margenCobro, netoSemana);
+  // Lo mismo si los previstos fueran aparte: cada uno baja la curva desde su fecha.
+  const pendientes = previstosPendientes(state);
+  const conFecha = pendientes.filter((row) => row.date && row.date <= horizonte);
+  const curvaSi = curvaConPrevistos(puntos, conFecha, state.today);
+  const antesCobro = conFecha.filter((row) => row.date <= input.payday);
+  const semanaSi = Math.min(margenCobro - suma(antesCobro),
+    completo ? minimoDesde(curvaSi, state.today, horizonte) - floor : Infinity);
+  const previstosDe = (rows, si) => (rows.length ? { ...resumen(rows), siSonAdicionales: dollars(si) } : null);
   const hueco = completo ? puntos.find((punto) => punto.date <= horizonte && punto.low < floor) : null;
   const dias = daysBetween(today, asDate(input.payday));
   const semana = {
@@ -166,7 +224,7 @@ export function disponibilidad(state, input) {
     fechaFalta: semanaNeta < 0 ? (margenCobro < 0 ? null : hueco?.date || null) : null,
     antesDelCobro: margenCobro < 0,
     sinMirarDespues: !completo,
-    previstos: previstosHasta(state, input.payday, semanaNeta),
+    previstos: previstosDe(antesCobro, semanaSi),
     desglose: {
       saldo: dollars(cash), compromisos: dollars(compromisos), gastos: dollars(gastos), protegido: dollars(floor),
       margenCobro: dollars(margenCobro), despues: dollars(margenCobro - semanaNeta), neto: dollars(semanaNeta),
@@ -187,6 +245,7 @@ export function disponibilidad(state, input) {
 
   // Mes: lo mismo, pero se puede esperar a los cheques que llegan antes de fin de mes.
   let mes = { monto: null, hasta: finMes };
+  let mesSi = null;
   if (completo) {
     const dentro = puntos.filter((punto) => punto.date <= finMes);
     const cobros = dentro.filter((punto) => punto.payday);
@@ -194,13 +253,14 @@ export function disponibilidad(state, input) {
     const salidas = dentro.reduce((sum, punto) => sum + punto.cost, 0);
     const margenMes = dentro.at(-1).close - floor;
     const mesNeto = minimoDesde(puntos, finMes, horizonte) - floor;
+    mesSi = minimoDesde(curvaSi, finMes, horizonte) - floor;
     mes = {
       hasta: finMes,
       monto: dollars(Math.max(0, mesNeto)),
       falta: dollars(Math.max(0, -mesNeto)),
       porCobrar: dollars(porCobrar),
       cobros: cobros.length,
-      previstos: previstosHasta(state, finMes, mesNeto),
+      previstos: previstosDe(conFecha.filter((row) => row.date <= finMes), mesSi),
       desglose: {
         saldo: dollars(cash), porCobrar: dollars(porCobrar), compromisos: dollars(salidas),
         gastos: dollars(gastos + semanal * cobros.length), protegido: dollars(floor),
@@ -209,11 +269,26 @@ export function disponibilidad(state, input) {
     };
   }
 
+  // Cada previsto en un solo plazo. Todos los que tienen fecha pesan en la
+  // semana y en el mes: la semana también guarda para lo que vence después.
+  const corte = input.payday > finMes ? input.payday : finMes;
+  const previstos = conFecha.length || pendientes.some((row) => !row.date) ? {
+    cobro: resumen(antesCobro),
+    mes: resumen(conFecha.filter((row) => row.date > input.payday && row.date <= finMes)),
+    despues: resumen(conFecha.filter((row) => row.date > corte)),
+    corte,
+    sinFecha: resumen(pendientes.filter((row) => !row.date)),
+    si: suma(conFecha) > 0 ? { semana: dollars(semanaSi), mes: mesSi == null ? null : dollars(mesSi) } : null,
+  } : null;
+
   // Motivos para no tomar la cifra como firme. Los previstos llevan su propio
   // texto con importes, así que el aviso genérico del motor no se repite.
   const motivos = (plan.warnings || []).filter((text) => !/^Hay previstos pendientes/.test(text));
   const sinCuenta = state.accounts?.withoutAccount || 0;
   if (sinCuenta) motivos.push(`${sinCuenta === 1 ? "1 movimiento sin cuenta" : `${sinCuenta} movimientos sin cuenta`}: no bajan el saldo hasta que indiques de dónde salieron`);
+  const { sinMonto, sinFecha } = movimientosIncompletos(state, horizonte);
+  if (sinMonto) motivos.push(`${sinMonto === 1 ? "1 movimiento sin monto" : `${sinMonto} movimientos sin monto`}: el saldo no lo${sinMonto === 1 ? "" : "s"} incluye`);
+  if (sinFecha) motivos.push(`${sinFecha === 1 ? "1 movimiento sin fecha" : `${sinFecha} movimientos sin fecha`}: no se sabe si ya salió del saldo de hoy`);
   if (!completo) motivos.push(`Falta ${faltan.map((row) => row.label).join(" y ")}: la cifra no revisa lo que vence después del cobro`);
-  return { ...base, provisional: motivos.length > 0 || Boolean(semana.previstos), motivos, hoy, semana, mes };
+  return { ...base, provisional: motivos.length > 0 || Boolean(previstos), motivos, previstos, hoy, semana, mes };
 }

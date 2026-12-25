@@ -225,7 +225,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const monthlyCard = (<>
 {!shown("mes") ? null : summary.hasMonth && summary.budget <= 0 ? (
         <section className="s-card" aria-labelledby="s-left-title">
-          <p className="s-eyebrow" id="s-left-title">Te queda este mes</p>
+          <p className="s-eyebrow" id="s-left-title">Presupuesto que te queda este mes</p>
           <p>
             Todavía no tienes límites de presupuesto, así que no puedo decirte cuánto te queda.
             {summary.spent > 0 ? ` Llevas ${money(summary.spent)} gastado en ${summary.monthLabel}.` : ""}
@@ -234,7 +234,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
         </section>
       ) : summary.hasMonth ? (
         <section className={`s-hero s-hoy-hero${summary.over ? " is-over" : ""}${estadoHoy ? ` is-ritmo-${estadoHoy.nivel}` : ""}`} aria-labelledby="s-left-title">
-          <p className="s-eyebrow" id="s-left-title">Te queda este mes</p>
+          <p className="s-eyebrow" id="s-left-title">Presupuesto que te queda este mes</p>
           <p className="s-hero-number">
             {money(summary.left)} <span>de {money(summary.budget)}</span>
           </p>

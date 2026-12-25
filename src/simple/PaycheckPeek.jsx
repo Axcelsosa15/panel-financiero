@@ -26,14 +26,14 @@ export default function PaycheckPeek({ data, showBalance, onToggleBalance }) {
   if (!plan || plan.error) {
     return (
       <section className="s-card s-v3-paycheck s-v3-paycheck-empty" aria-labelledby="s-v3-paycheck-title">
-        <div><p className="s-eyebrow">Tu ciclo de pago</p><h2 id="s-v3-paycheck-title">Disponible hasta el cobro</h2></div>
+        <div><p className="s-eyebrow">Tu ciclo de pago</p><h2 id="s-v3-paycheck-title">Margen hasta el cobro</h2></div>
         <p className="s-muted">Completa saldo, cheque y gastos para calcular tu margen.</p>
         <a className="s-link" href={hrefOf("/plan/cheque")}>Abrir Cheque →</a>
       </section>
     );
   }
   const shortage = plan.shortfall > 0;
-  const label = shortage ? "Falta para cubrir el plan" : provisional ? (plan.pendingPlans?.count ? "Margen provisional sin previstos pendientes" : "Margen provisional hasta el cobro") : "Disponible estimado hasta el cobro";
+  const label = shortage ? "Falta para cubrir el plan" : provisional ? (plan.pendingPlans?.count ? "Margen provisional sin previstos pendientes" : "Margen provisional hasta el cobro") : "Margen estimado hasta el cobro";
   const val = v => showBalance ? usd(v) : "••••";
   return (
     <section className={`s-hero s-v3-paycheck${shortage ? " is-over" : ""}`} aria-labelledby="s-v3-paycheck-title">

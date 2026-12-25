@@ -39,7 +39,7 @@ function hogar(extra = {}) {
 }
 const fijo = (id, name, monthlyAmount, dueDay) => ({ id, group: "fijo", name, monthlyAmount, dueDay, sortOrder: id });
 const txn = (id, date, section, name, amount, accountId, extra = {}) => ({
-  id, monthId: date.startsWith("2027") ? 2 : 1, week: 1, date, section, name, amount, accountId, sortOrder: id, ...extra,
+  id, monthId: date?.startsWith("2027") ? 2 : 1, week: 1, date, section, name, amount, accountId, sortOrder: id, ...extra,
 });
 const ESCENARIO = { net: "500", essentials: "100", weekly: "150", floor: "50" };
 function leer(model, escenario = ESCENARIO, hoy = MIE) {
@@ -209,6 +209,85 @@ check("previstos: se avisan con importe y no se restan solos", () => {
   assert.equal(d.mes.previstos.count, 3);
   assert.equal(d.mes.previstos.monto, 180);
   assert.equal(d.provisional, true);
+});
+
+const previsto = (id, dueDate, amount, extra = {}) => ({ id, name: `P${id}`, section: "variable", dueDate, amount, saved: 0, paidTxnId: null, paidDate: null, sortOrder: id, ...extra });
+
+check("previsto después del cobro: provisional, con la semana y el mes por separado", () => {
+  const { d } = leer(hogar({ plans: [previsto(1, "2026-12-20", 2000)] }));
+  cuadra(d);
+  assert.deepEqual([d.semana.monto, d.mes.monto], [850, 2250], "no se resta solo");
+  assert.equal(d.provisional, true);
+  assert.equal(d.previstos.cobro, null);
+  assert.deepEqual(d.previstos.mes, { count: 1, monto: 2000, sinMonto: 0 });
+  // El 20 ya entraron dos cheques (4, 11 y 18 dan 3 × 350): 850 + 1050 − 2000 = −100.
+  assert.deepEqual(d.previstos.si, { semana: -100, mes: 250 });
+});
+
+check("previstos antes y después del cobro: cada plazo con lo suyo, sin repetir ninguno", () => {
+  const { d } = leer(hogar({ plans: [previsto(1, "2026-12-03", 30), previsto(2, "2026-12-20", 3000), previsto(3, "2026-12-30", 10)] }));
+  assert.deepEqual(d.previstos.cobro, { count: 1, monto: 30, sinMonto: 0 });
+  assert.deepEqual(d.previstos.mes, { count: 2, monto: 3010, sinMonto: 0 });
+  assert.equal(d.previstos.si.mes, -790);
+  assert.equal(d.previstos.si.semana, 850 + 3 * 350 - 3030);
+});
+
+check("si van aparte, la cifra es la misma que si fueran gastos fijos", () => {
+  // Oráculo: el mismo gasto como movimiento futuro, que Cheque sí resta en su fecha.
+  for (const [fecha, monto] of [["2026-12-02", 40], ["2026-12-04", 700], ["2026-12-06", 1300], ["2026-12-20", 2000], ["2026-12-31", 2500]]) {
+    const base = { budgetLines: [fijo(1, "Renta", 600, 10)] };
+    const si = leer(hogar({ ...base, plans: [previsto(1, fecha, monto)] })).d.previstos.si;
+    if (fecha === "2026-12-02") { assert.equal(si.semana, leer(hogar(base)).d.semana.desglose.neto - monto); continue; }
+    const real = leer(hogar({ ...base, txns: [txn(9, fecha, "variable", "Compra", monto, 1)] })).d;
+    assert.deepEqual(si, { semana: real.semana.desglose.neto, mes: real.mes.desglose.neto }, fecha);
+  }
+});
+
+check("previsto sin fecha, con fecha imposible o sin monto: provisional y dicho aparte", () => {
+  for (const fecha of [null, "", "2026-02-31"]) {
+    const { d } = leer(hogar({ plans: [previsto(1, fecha, 2000)] }));
+    assert.equal(d.provisional, true);
+    assert.deepEqual(d.previstos.sinFecha, { count: 1, monto: 2000, sinMonto: 0 });
+    assert.equal(d.previstos.si, null, "sin fecha no se inventa cuánto quedaría");
+    assert.deepEqual([d.previstos.cobro, d.previstos.mes, d.previstos.despues], [null, null, null]);
+  }
+  const { d } = leer(hogar({ plans: [previsto(1, "2026-12-20", null)] }));
+  assert.equal(d.provisional, true);
+  assert.deepEqual(d.previstos.mes, { count: 1, monto: 0, sinMonto: 1 });
+  assert.equal(d.previstos.si, null);
+  // Fuera del plazo que miran las cifras, pagado o ingreso: no avisa.
+  const nada = leer(hogar({ plans: [previsto(1, "2027-02-20", 900), previsto(2, null, 90, { section: "ingreso" })] })).d;
+  assert.equal(nada.previstos, null);
+  assert.equal(nada.provisional, false);
+});
+
+check("movimiento sin monto que toca el efectivo: provisional con su motivo", () => {
+  const con = (extra) => leer(hogar({ txns: [txn(1, "2026-12-02", "variable", "Compra", null, 1, extra)] })).d;
+  for (const extra of [{}, { date: "2026-12-10" }, { date: null }, { accountId: null }, { section: "fijo" }]) {
+    const d = con(extra);
+    assert.equal(d.provisional, true, JSON.stringify(extra));
+    assert.match(d.motivos.join(), /1 movimiento sin monto: el saldo no lo incluye/);
+    assert.equal(d.semana.monto, 850, "no se inventa el importe");
+  }
+  // Con tarjeta o ahorro no cambia este dinero.
+  assert.equal(con({ accountId: 5 }).provisional, false);
+  assert.equal(con({ accountId: 4 }).provisional, false);
+  const sinFecha = leer(hogar({ txns: [txn(1, null, "variable", "Compra", 20, 1, { monthId: 1 })] })).d;
+  assert.match(sinFecha.motivos.join(), /1 movimiento sin fecha/);
+});
+
+check("saldo inicial desconocido con un depósito futuro: sin cifra, no $0", () => {
+  const cuenta = (id, openingBalance) => ({ id, kind: "banco", openingBalance, name: `C${id}`, sortOrder: id });
+  const deposito = txn(1, "2026-12-10", "ingreso", "Depósito", 500, 1);
+  const { d } = leer(hogar({ accounts: [cuenta(1, null)], txns: [deposito] }));
+  assert.deepEqual([d.hoy.monto, d.semana.monto, d.mes.monto], [null, null, null]);
+  assert.deepEqual(d.faltan.map((row) => row.id), ["saldo"]);
+  // Un $0 escrito sigue siendo un dato, y otra cuenta con saldo da cifra provisional.
+  assert.equal(leer(hogar({ accounts: [cuenta(1, 0)], txns: [deposito] })).d.semana.monto, 0);
+  const parcial = leer(hogar({ accounts: [cuenta(1, null), cuenta(2, 400)], txns: [deposito] })).d;
+  assert.equal(parcial.semana.monto, 250);
+  assert.equal(parcial.provisional, true);
+  assert.match(parcial.motivos.join(), /C1: falta saldo inicial/);
 });
 
 check("a fin de mes, el mes no promete más que la semana", () => {

@@ -12,6 +12,7 @@
   gap: 12px;
   align-content: start;
   min-width: 0;
+  container-type: inline-size;
 }
 .simple .disp.s-card {
   --disp-ink: var(--s-ink);
@@ -23,8 +24,11 @@
   --disp-warn-bg: var(--s-warn-bg);
 }
 .disp > *, .disp-periodos > *, .disp-desgloses > * { min-width: 0; }
-.disp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; }
-.disp .disp-head h2 { margin: 0; padding: 0; border: 0; }
+.disp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.disp-head > .disp-nota { flex: 1 0 100%; }
+.disp-ojo { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -8px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--disp-muted); cursor: pointer; }
+.disp-ojo:hover { color: var(--disp-ink); }
+.disp .disp-head h2 { flex: 1 1 auto; margin: 0; padding: 0; border: 0; }
 .disp-tag {
   flex: none;
   padding: 2px 10px;
@@ -39,41 +43,48 @@
 .disp-label { color: var(--disp-ink); font-size: 0.92rem; font-weight: 700; }
 .disp-cifra {
   color: var(--disp-ink);
-  font-size: clamp(1.2rem, 5.4vw, 1.6rem);
   font-weight: 750;
   letter-spacing: -0.02em;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
+/* Una cifra nunca se parte: con letra grande baja de tamaño hasta caber en un
+   renglón (--n es cuántos caracteres tiene). */
+.disp-cifra { --cabe: calc(100cqi / (var(--n, 8) * 0.64)); font-size: min(clamp(1.2rem, 5.4vw, 1.6rem), var(--cabe)); }
 /* Seis cifras con centavos en media tarjeta de 320 px. */
-.disp-cifra.is-larga { font-size: clamp(0.98rem, 4.6vw, 1.6rem); }
-.disp-hoy .disp-cifra { color: var(--disp-accent); font-size: clamp(2.1rem, 10vw, 2.8rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; }
+.disp-cifra.is-larga { font-size: min(clamp(0.98rem, 4.6vw, 1.6rem), var(--cabe)); }
+.disp-hoy .disp-cifra { color: var(--disp-accent); font-size: min(clamp(2.1rem, 10vw, 2.8rem), var(--cabe)); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; }
 .disp .disp-cifra.is-falta, .disp .disp-nota.is-falta { color: var(--disp-bad); }
-.disp .disp-nota { margin: 0; color: var(--disp-muted); font-size: 0.88rem; line-height: 1.4; overflow-wrap: anywhere; }
-.disp-periodos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 12px; border-top: 1px solid var(--disp-line); }
-.disp-periodo + .disp-periodo { padding-inline-start: 12px; border-inline-start: 1px solid var(--disp-line); }
+.disp .disp-nota { margin: 0; color: var(--disp-muted); font-size: 0.88rem; line-height: 1.4; overflow-wrap: break-word; }
+/* Dos columnas mientras las cifras y las palabras quepan enteras; si no, una
+   debajo de otra. La raya entre columnas queda fuera del borde al apilarse. */
+.disp-periodos { display: flex; flex-wrap: wrap; gap: 12px 25px; overflow: hidden; padding-top: 12px; border-top: 1px solid var(--disp-line); }
+.disp > .disp-periodos > .disp-periodo { flex: 1 1 calc(50% - 1px); min-width: min-content; margin-inline-start: -13px; padding-inline-start: 12px; border-inline-start: 1px solid var(--disp-line); }
 .disp-detalle { border-top: 1px solid var(--disp-line); }
-.disp-detalle > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: var(--disp-ink); font-weight: 600; list-style: none; cursor: pointer; }
+.disp-detalle > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: var(--disp-ink); font-size: 0.95rem; font-weight: 600; list-style: none; cursor: pointer; }
 .disp-detalle > summary::-webkit-details-marker { display: none; }
 .disp-detalle > summary::after { content: "▾"; color: var(--disp-muted); }
 .disp-detalle[open] > summary::after { content: "▴"; }
 .disp .disp-detalle > * + * { margin-top: 8px; }
-.disp > a { justify-self: start; margin-block: -12px; }
-.disp .disp-detalle > .disp-nota { margin-top: 12px; }
+.disp > a { font-size: 0.95rem; justify-self: start; margin-block: -12px; }
+.disp .disp-detalle > :is(.disp-nota, .disp-previstos) { margin-top: 16px; }
+.disp .disp-previstos .disp-nota { margin-top: 8px; }
 .disp-desgloses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 16px 32px; }
-.disp .disp-desgloses h3 { margin: 0; color: var(--disp-ink); font-size: 0.92rem; font-weight: 700; }
-.disp .disp-desgloses dl { display: grid; gap: 6px; margin: 6px 0 0; }
-.disp-desgloses dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 0.9rem; }
-.disp-desgloses dt { min-width: 0; color: var(--disp-muted); }
-.disp-desgloses dd { flex: none; margin: 0; white-space: nowrap; color: var(--disp-ink); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.disp :is(.disp-desgloses, .disp-previstos) h3 { margin: 0; color: var(--disp-ink); font-size: 0.92rem; font-weight: 700; }
+.disp :is(.disp-desgloses, .disp-previstos) dl { display: grid; gap: 6px; margin: 6px 0 0; }
+:is(.disp-desgloses, .disp-previstos) dl > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; font-size: 0.9rem; }
+:is(.disp-desgloses, .disp-previstos) dt { flex: 1 1 8em; min-width: 0; color: var(--disp-muted); }
+:is(.disp-desgloses, .disp-previstos) dd { flex: none; margin: 0 0 0 auto; white-space: nowrap; color: var(--disp-ink); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .disp-desgloses .is-sub, .disp-desgloses .is-total { padding-top: 6px; border-top: 1px solid var(--disp-line); }
 .disp-desgloses .is-total :is(dt, dd) { color: var(--disp-ink); font-weight: 750; }
 .disp-motivos { display: grid; gap: 4px; margin: 8px 0 0; padding-inline-start: 18px; color: var(--disp-muted); font-size: 0.88rem; line-height: 1.4; }
 .disp-link { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; color: var(--disp-accent); font-weight: 600; }
 /* En pantallas anchas los tres periodos van en una fila. */
 @media (min-width: 760px) {
-  .disp { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); column-gap: 32px; }
+  .disp, .simple .disp.s-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); column-gap: 32px; }
   .disp > :not(.disp-hoy, .disp-periodos) { grid-column: 1 / -1; }
-  .disp-periodos { padding: 0 0 0 32px; border-top: 0; border-inline-start: 1px solid var(--disp-line); }
+  .disp-hoy { border-inline-end: 1px solid var(--disp-line); }
+  .disp-hoy .disp-cifra { --cabe: calc(35cqi / (var(--n, 8) * 0.58)); }
+  .disp-periodos { padding: 0; border-top: 0; }
 }

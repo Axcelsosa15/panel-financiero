@@ -265,7 +265,7 @@ check("cada widget tiene un ícono que existe en NavIcon", () => {
 });
 
 check("mover en pantalla salta los ocultos", () => {
-  // Con «Para gastar» y «Te queda este mes» ocultos, subir Movimientos lo pone antes de Atención en un solo toque.
+  // Con «Para gastar» y «Presupuesto que te queda este mes» ocultos, subir Movimientos lo pone antes de Atención en un solo toque.
   const hidden = ["disponible", "mes"];
   const prefs = { hidden };
   assert.deepEqual(widgetsEnPantalla(prefs, false).slice(0, 2), ["atencion", "movimientos"]);

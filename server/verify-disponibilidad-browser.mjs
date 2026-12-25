@@ -13,7 +13,7 @@ const KEY = "panel-financiero-model-v1";
 const BASE = "http://127.0.0.1:4173/panel-financiero/#";
 const HOY = "2026-12-16T12:00:00-05:00"; // miércoles; cobro sugerido el viernes 18
 
-function hogar({ paycheck = { net: 900, hourlyNet: 0, essentials: 120, weekly: 200, floor: 100 }, rentaDia = 20, renta = 950, saldo = 1400, cuentas = true, previsto = true } = {}) {
+function hogar({ paycheck = { net: 900, hourlyNet: 0, essentials: 120, weekly: 200, floor: 100 }, rentaDia = 20, renta = 950, saldo = 1400, cuentas = true, previsto = true, planes = null } = {}) {
   const model = seedToModel(initialData(new Date(2026, 11, 16)));
   model.months = [{ id: 1, year: 2026, month: 12, kind: "plan", label: "Dic 2026", sortOrder: 1 }];
   model.settings.monthChoice = "Dic 2026";
@@ -35,12 +35,12 @@ function hogar({ paycheck = { net: 900, hourlyNet: 0, essentials: 120, weekly: 2
     txn(2, "2026-12-15", "fijo", "Luz", 40, 1), // pago parcial
     txn(3, "2026-12-16", "variable", "Comida", 30, 3), // tarjeta: no baja el efectivo
   ] : [];
-  model.plans = previsto ? [{ id: 1, name: "Regalo", section: "variable", dueDate: "2026-12-18", amount: 80, saved: 0, paidTxnId: null, paidDate: null, note: null, sortOrder: 1 }] : [];
+  model.plans = planes || (previsto ? [{ id: 1, name: "Regalo", section: "variable", dueDate: "2026-12-18", amount: 80, saved: 0, paidTxnId: null, paidDate: null, note: null, sortOrder: 1 }] : []);
   return model;
 }
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
-async function abrir(ruta, model, { full = "actual", daily = "actual", width = 390, height = 900, scale = 1 } = {}) {
+async function abrir(ruta, model, { full = "actual", daily = "actual", width = 390, height = 900, scale = 1, letra = null, widgets = null } = {}) {
   const cx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "America/New_York" });
   await cx.route("**/*", (r) => (r.request().url().startsWith("http://127.0.0.1:4173/") ? r.continue() : r.abort()));
   const p = await cx.newPage();
@@ -48,17 +48,41 @@ async function abrir(ruta, model, { full = "actual", daily = "actual", width = 3
   p.on("pageerror", (e) => errores.push(String(e)));
   p.setDefaultTimeout(10000);
   await p.clock.install({ time: new Date(HOY) });
-  await p.addInitScript(({ KEY, model, full, daily }) => {
+  await p.addInitScript(({ KEY, model, full, daily, letra, widgets }) => {
+    if (letra) addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = letra; });
     if (localStorage.getItem(KEY)) return;
     localStorage.setItem(KEY, JSON.stringify(model));
     localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ full, daily }));
-  }, { KEY, model, full, daily });
+    if (widgets) localStorage.setItem("panel-financiero-hoy-widgets-v1", JSON.stringify(widgets));
+  }, { KEY, model, full, daily, letra, widgets });
   await p.goto(BASE + ruta);
   const card = p.locator(".disp");
   await card.waitFor();
   return { cx, p, card, errores, modelo: () => p.evaluate((k) => localStorage.getItem(k), KEY) };
 }
 const cifras = (card) => card.locator("[data-disp]").allInnerTexts();
+
+/** Importes partidos entre renglones (o de su signo), fuera de la tarjeta o encima de la raya entre columnas. */
+const importesRotos = (card) => card.evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  const importe = /[−+]?\u2060?\$[\d,.]*\d/g;
+  const malas = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) for (const m of node.data.matchAll(importe)) {
+    const range = document.createRange(); range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length);
+    const cajas = [...range.getClientRects()].filter((b) => b.width > 0);
+    if (new Set(cajas.map((b) => Math.round(b.top))).size > 1 || cajas.some((b) => b.right > r.right + 1 || b.left < r.left - 1)) malas.push(m[0]);
+  }
+  // Dentro de su columna, no encima de la de al lado.
+  for (const n of el.querySelectorAll(".disp-cifra")) if (n.scrollWidth > n.parentElement.clientWidth + 1) malas.push(`fuera de su columna: ${n.textContent}`);
+  // El texto de una columna no toca la raya de la siguiente.
+  const [a, b] = el.querySelectorAll(".disp-periodo");
+  if (Math.abs(a.getBoundingClientRect().top - b.getBoundingClientRect().top) < 2) for (const n of a.children) {
+    const range = document.createRange(); range.selectNodeContents(n);
+    if (Math.max(...[...range.getClientRects()].map((r) => r.right)) > b.getBoundingClientRect().left - 6) malas.push(`toca la raya: ${n.textContent}`);
+  }
+  return malas;
+});
 
 const SUPERFICIES = [
   ["/hoy", { daily: "actual" }, "hoy-actual"],
@@ -90,14 +114,16 @@ try {
     }
     await card.locator("summary").click();
     const texto = await card.innerText();
-    for (const parte of [/Saldo real hoy/, /Compromisos por vencer/, /Reservado: pagos de después/, /Disponible neto/, /Por cobrar \(proyección\)/, /Provisional/, /No está restado/, /\$795\.50/]) assert.match(texto, parte, `${nombre} ${width}`);
+    for (const parte of [/Saldo real hoy/, /Compromisos por vencer/, /Reservado: pagos de después/, /Ya reservados \$250\.00 para pagos de después/, /No es tu presupuesto/, /Con previstos: \$795\.50/, /Con previstos: \$1,495\.50/, /Por cobrar \(proyección\)/, /Provisional/, /No están restados/, /\$795\.50/]) assert.match(texto, parte, `${nombre} ${width}`);
     const caja = await card.evaluate((el) => {
       const r = el.getBoundingClientRect();
-      const fuera = [...el.querySelectorAll("*")].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > r.right + 1 || b.left < r.left - 1); }).map((n) => n.className || n.tagName);
+      // .disp-periodo lleva su raya fuera del borde a propósito (se recorta); lo de dentro, no.
+      const fuera = [...el.querySelectorAll("*:not(.disp-periodo)")].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > r.right + 1 || b.left < r.left - 1); }).map((n) => n.className || n.tagName);
       const partidas = [...el.querySelectorAll(".disp-cifra, dd")].filter((n) => { const range = document.createRange(); range.selectNodeContents(n); return range.getClientRects().length > 1; }).map((n) => n.textContent);
-      const bajos = [...el.querySelectorAll("a, summary")].filter((n) => n.getBoundingClientRect().height < 44).map((n) => n.textContent);
+      const bajos = [...el.querySelectorAll("a, summary, button")].filter((n) => n.getBoundingClientRect().height < 44).map((n) => n.textContent);
       return { fuera, partidas, bajos, desborda: document.documentElement.scrollWidth - innerWidth };
     });
+    assert.deepEqual(await importesRotos(card), [], `${nombre} ${width}`);
     assert.deepEqual(caja, { fuera: [], partidas: [], bajos: [], desborda: Math.min(0, caja.desborda) }, `${nombre} ${width}`);
     assert.equal(await modelo(), antes, "mirar no cambia datos");
     assert.deepEqual(errores, []);
@@ -153,12 +179,72 @@ try {
   });
   console.log("ok  importes de seis cifras a 320");
 
-  // V3: el ojo oculta también esta tarjeta. Quitar y deshacer, como cualquier widget.
+  // Letra al 200 %: ninguna cifra se parte, se corta ni se sale; las columnas se apilan.
+  await enParalelo(async ([ruta, prefs, nombre]) => { for (const width of [320, 390, 1280]) for (const saldo of [1400, 987654.32]) {
+    const t = await abrir(ruta, hogar({ saldo }), { ...prefs, width, letra: "200%" });
+    await t.card.locator("summary").click();
+    const malas = await importesRotos(t.card);
+    assert.deepEqual(malas, [], `${nombre} ${width} al 200 %, saldo ${saldo}`);
+    const [a, b] = await Promise.all(["semana", "mes"].map((id) => t.card.locator(`[data-disp="${id}"]`).boundingBox()));
+    if (width < 500) assert.ok(b.y > a.y + a.height, `${nombre} ${width}: apiladas`);
+    if (process.env.CAPTURAS && saldo === 1400) await t.card.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-${width}-letra200.png` });
+    await t.cx.close();
+  } });
+  console.log("ok  letra al 200 %: cifras enteras y columnas apiladas");
+
+  // Avisos por plazo: el de la semana no tapa el del mes, y lo que no se sabe se dice.
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    const plan = (id, dueDate, amount) => ({ id, name: `Plan ${id}`, section: "variable", dueDate, amount, saved: 0, paidTxnId: null, paidDate: null, note: null, sortOrder: id });
+    const t = await abrir(ruta, hogar({ planes: [plan(1, "2026-12-17", 30), plan(2, "2026-12-28", 3000), plan(3, null, 2000), plan(4, "2026-12-29", null)] }), { ...prefs, width: 320 });
+    assert.deepEqual(await cifras(t.card), ["$425.50", "$875.50", "$1,575.50"], "no se restan");
+    assert.match(await t.card.locator('[data-disp-aparte="mes"]').innerText(), /^Con previstos: −\u2060?\$/);
+    await t.card.locator("summary").click();
+    const texto = (await t.card.innerText()).replace(/\s+/g, " ");
+    for (const parte of [/Provisional/, /Hasta el cobro \(1\) \$30\.00/, /Después, hasta el 31 dic \(2\) \$3,000\.00 \+ 1 sin monto/, /Sin fecha \(1\) \$2,000\.00/, /no incluye los que no tienen fecha ni los que no tienen monto/]) assert.match(texto, parte, nombre);
+    assert.deepEqual(await importesRotos(t.card), [], nombre);
+    if (process.env.CAPTURAS) await t.card.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-320-plazos.png` });
+    await t.cx.close();
+  });
+  console.log("ok  previstos por plazo, sin fecha y sin monto");
+
+  // El ojo propio: en los cuatro diseños, con teclado, aunque Cheque no esté, y se queda al recargar.
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    const t = await abrir(ruta, hogar({ renta: 2600 }), { ...prefs, width: 320, widgets: { hidden: ["cheque"] } });
+    assert.equal(await t.p.getByRole("button", { name: "Ocultar saldo del cheque" }).count(), 0, nombre);
+    const ojo = t.card.getByRole("button", { name: "Ocultar importes de Para gastar" });
+    assert.equal(await ojo.getAttribute("aria-pressed"), "false");
+    const antes = await t.modelo();
+    await ojo.focus();
+    await t.p.keyboard.press("Enter");
+    const tapada = async () => {
+      assert.equal(await ojo.getAttribute("aria-pressed"), "true");
+      if (!(await t.card.locator("details").evaluate((d) => d.open))) await t.card.locator("summary").click();
+      assert.deepEqual(await cifras(t.card), ["••••", "••••", "••••"], nombre);
+      assert.doesNotMatch(await t.card.innerText(), /\$\d|−\u2060?\$|No hay margen|Falta para|Falta antes/, nombre);
+      assert.equal(await t.card.locator(".is-falta").count(), 0, "ni el color dice que falta");
+    };
+    await tapada();
+    if (process.env.CAPTURAS) await t.card.screenshot({ path: `${process.env.CAPTURAS}/${nombre}-320-oculto.png` });
+    await t.p.reload();
+    await t.card.waitFor();
+    await tapada();
+    await ojo.click();
+    assert.match((await cifras(t.card))[1], /−\$774\.50/);
+    assert.equal(await t.modelo(), antes);
+    await t.cx.close();
+  });
+  console.log("ok  ojo propio en los cuatro diseños");
+
+  // V3: el ojo de Cheque oculta también esta tarjeta; el propio no toca la de Cheque.
   const v3 = await abrir("/hoy", hogar(), { daily: "v3" });
   await v3.p.getByRole("button", { name: "Ocultar saldo del cheque" }).click();
   await v3.card.locator("summary").click();
   assert.doesNotMatch(await v3.card.innerText(), /\$\d/);
   assert.deepEqual(await cifras(v3.card), ["••••", "••••", "••••"]);
+  await v3.p.getByRole("button", { name: "Mostrar saldo del cheque" }).click();
+  assert.deepEqual(await cifras(v3.card), ESPERADO);
+  await v3.card.getByRole("button", { name: "Ocultar importes de Para gastar" }).click();
+  assert.equal(await v3.p.getByRole("button", { name: "Ocultar saldo del cheque" }).count(), 1);
   await v3.cx.close();
   const act = await abrir("/hoy", hogar());
   await act.p.evaluate(() => localStorage.setItem("panel-financiero-hoy-widgets-v1", JSON.stringify({ hidden: ["disponible"] })));

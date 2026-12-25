@@ -16,7 +16,7 @@ function cents(value) {
 }
 
 /**
- * Contexto del héroe «Te queda este mes»: qué parte del presupuesto va usada
+ * Contexto del héroe «Presupuesto que te queda este mes»: qué parte del presupuesto va usada
  * (sin topar en 100: si te pasaste, dice 112%) y cuántos días quedan del mes
  * contando hoy. Los días solo salen si el mes activo es el mes de hoy; si
  * estás mirando otro mes, contar días de este sería mentir.
@@ -136,7 +136,7 @@ export function textoTopesVacios(vacios) {
 
 /**
  * Señales de Hoy sin eco del héroe. La señal «Ritmo del presupuesto» dice lo
- * mismo que la tarjeta «Te queda este mes» justo debajo (quedan $607 · 70%
+ * mismo que la tarjeta «Presupuesto que te queda este mes» justo debajo (quedan $607 · 70%
  * del plan, encima de $606.85 y 70% usado): ocupaba la primera pantalla sin
  * aportar una acción distinta. Cuando el héroe se ve, esa señal sobra en
  * «Necesita atención» y en «De otras pestañas»; las demás alertas reales
