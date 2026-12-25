@@ -1743,12 +1743,17 @@ export const clientApi = {
       if ("date" in body) assertDateInMonth(date, month, fail);
       const week = weekFromDateOrBody(body, txn.week, date, month);
       if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+      const amount = "amount" in body ? optionalAmount(body.amount) : txn.amount;
+      // Mes can leave an unfinished amount null; a recorded amount must not disappear.
+      if ("amount" in body && (amount === 0 || (amount == null && txn.amount != null))) {
+        fail("El monto tiene que ser mayor que cero");
+      }
       txn.week = week;
       if ("name" in body) txn.name = optionalText(body.name);
       if ("date" in body) txn.date = date;
       if ("time" in body) txn.time = optionalTime(body.time, fail);
       if ("mood" in body) txn.mood = optionalMood(body.mood, fail);
-      if ("amount" in body) txn.amount = optionalAmount(body.amount);
+      if ("amount" in body) txn.amount = amount;
       if ("notes" in body) txn.notes = optionalText(body.notes);
       if ("paid" in body) txn.paid = body.paid ? 1 : null;
       if ("method" in body) txn.method = optionalText(body.method);
