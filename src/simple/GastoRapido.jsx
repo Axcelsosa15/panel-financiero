@@ -403,28 +403,6 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         </span>
       </label>
       {problemAt("amount")}
-      {veredicto ? (
-        <details className={`s-veredicto is-${veredicto.nivel || "sin-limites"}`}>
-          <summary className="s-veredicto-titulo">{veredicto.titulo}{veredicto.sinLimites ? "" : ` · quedan ${money(Math.max(0, veredicto.despuesHoy))} hoy`}</summary>
-          {veredicto.sinLimites ? <p className="s-muted">{veredicto.texto}</p> : (
-            <>
-              <ul className="s-veredicto-barras">
-                {veredicto.barras.map((barra) => (
-                  <li key={barra.id}>
-                    <span>{barra.etiqueta}</span>
-                    <span className="s-bar is-thin" role="img" aria-label={`${barra.etiqueta}: ${barra.pct}% tras este gasto`}>
-                      <span style={{ "--llena": `${Math.min(100, barra.pct ?? 0)}%` }} />
-                    </span>
-                    <span>{barra.pct}%</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="s-muted">
-                Tras este gasto te quedan {money(Math.max(0, veredicto.despuesHoy))} hoy · {money(Math.max(0, veredicto.despuesSemana))} en la semana · {money(Math.max(0, veredicto.despuesMes))} en el mes.
-              </p>
-              {veredicto.alternativa ? (
-                <p className="s-muted">Si gastas {money(monto)} hoy, mañana tu presupuesto sería {money(veredicto.alternativa.manana)} por día.</p>
-              ) : null}
             </>
           )}
         </details>
@@ -515,6 +493,29 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       <div className="s-capture-modes s-capture-directions" role="group" aria-label="Dirección del movimiento">
         {[["variable", "Salida"], ["ingreso", "Entrada"], ["deuda", "Deuda"], ["ahorro", "Ahorro"]].map(([id, label]) => <button key={id} type="button" className={direction === id ? "s-chip is-on" : "s-chip"} aria-pressed={direction === id} onClick={() => { clearProblem("category"); setDirection(id); setCategory(null); setTodas(false); }}>{label}</button>)}
       </div>
+
+      {veredicto ? (
+        <details className={`s-veredicto is-${veredicto.nivel || "sin-limites"}`}>
+          <summary className="s-veredicto-titulo">{veredicto.titulo}{veredicto.sinLimites ? "" : ` · quedan ${money(Math.max(0, veredicto.despuesHoy))} hoy`}</summary>
+          {veredicto.sinLimites ? <p className="s-muted">{veredicto.texto}</p> : (
+            <>
+              <ul className="s-veredicto-barras">
+                {veredicto.barras.map((barra) => (
+                  <li key={barra.id}>
+                    <span>{barra.etiqueta}</span>
+                    <span className="s-bar is-thin" role="img" aria-label={`${barra.etiqueta}: ${barra.pct}% tras este gasto`}>
+                      <span style={{ "--llena": `${Math.min(100, barra.pct ?? 0)}%` }} />
+                    </span>
+                    <span>{barra.pct}%</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="s-muted">
+                Tras este gasto te quedan {money(Math.max(0, veredicto.despuesHoy))} hoy · {money(Math.max(0, veredicto.despuesSemana))} en la semana · {money(Math.max(0, veredicto.despuesMes))} en el mes.
+              </p>
+              {veredicto.alternativa ? (
+                <p className="s-muted">Si gastas {money(monto)} hoy, mañana tu presupuesto sería {money(veredicto.alternativa.manana)} por día.</p>
+              ) : null}
 
       <TxnAccountField accounts={state.accounts?.rows || []} value={account} onChange={setAccount} disabled={busy} />
       <div className="s-capture-datetime">
