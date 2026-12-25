@@ -102,14 +102,14 @@ export default function Cheque({ state, save }) {
         {resumen ? <p>{resumen}</p> : null}
       </header>
       {plan.error ? (
-        <section className="s-hero is-compact" aria-label="Disponible hasta el cobro">
-          <p className="s-eyebrow">Disponible hasta el cobro</p>
+        <section className="s-hero is-compact" aria-label="Para gastar hasta el cobro">
+          <p className="s-eyebrow">Para gastar hasta el cobro</p>
           <p className="s-hero-number" aria-hidden="true">—</p>
           <p className="s-hero-foot" role="status">{plan.error}</p>
           <button type="button" className="s-ghost s-cheque-complete" onClick={openWeeklyPlan}>Completar plan semanal →</button>
         </section>
       ) : (
-        <section className={`s-hero s-cheque-hero${shortage ? " is-over" : ""}`} aria-label="Disponible hasta el cobro" aria-live="polite">
+        <section className={`s-hero s-cheque-hero${shortage ? " is-over" : ""}`} aria-label="Para gastar hasta el cobro" aria-live="polite">
           <div className="s-cheque-hero-top">
             <div>
               <p className="s-eyebrow">{heroLabel} · hasta el {fechaCorta(input.payday)}</p>
