@@ -42,7 +42,7 @@ export default function Senales({ title, signals: todas, here = "", solo = "", s
     <section className="s-card s-senales" aria-label={title}>
       <header className="s-card-head">
         <h2>{title}</h2>
-        <span className="s-muted">Se cambia en su pestaña</span>
+        <span className="s-muted">Cada dato se edita en su pestaña</span>
       </header>
       {list}
     </section>

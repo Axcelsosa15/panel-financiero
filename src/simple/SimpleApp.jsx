@@ -187,6 +187,8 @@ export default function SimpleApp({
 
   // «← Volver a…»: la pantalla de la que llegaste, si era del diseño nuevo y no
   // está ya a la vista en la barra de pestañas (otro flujo, una semana, un día…).
+  // Cuando se pinta, las vistas completas no ponen su propio «← Volver a {pestaña}»:
+  // eran dos enlaces de volver apilados, y la pestaña ya está marcada en la barra.
   const previous = sessionTrail.previous();
   const previousLabel = previous ? routeLabel(previous) : null;
   const fullBack = current?.full ? current.tab.path : null;
@@ -231,7 +233,7 @@ export default function SimpleApp({
         {state ? <PatrimonioEncabezado state={state} /> : null}
         {state ? <CierresPatrimonio state={state} save={save} /> : null}
         <div className="s-legacy">
-          {current.full ? (
+          {current.full && !showBack ? (
             <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
           ) : null}
           {legacy}
@@ -249,14 +251,14 @@ export default function SimpleApp({
   } else if (current?.tab?.id === "cheque" && current.legacy === "/cheque") {
     body = state ? <Cheque state={state} save={save} /> : null;
   } else if (current?.full?.tab === "presupuesto" && /^\/presupuesto(\/[1-4])?$/.test(current.legacy || "")) {
-    body = state ? <PresupuestoCompleto key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
+    body = state ? <PresupuestoCompleto key={current.legacy} state={state} save={save} route={current.legacy} volver={!showBack} /> : null;
   } else if (current?.tab?.id === "pasivos" && current.legacy === "/deudas") {
     // Pasivos: encabezado nuevo (total, mínimo y fecha libre) y la página completa debajo, sin cambios.
     body = (
       <div className="s-stack s-deudas-page">
         {state ? <DeudasEncabezado state={state} save={save} /> : null}
         <div className="s-legacy">
-          {current.full ? (
+          {current.full && !showBack ? (
             <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
           ) : null}
           {legacy}
@@ -266,7 +268,7 @@ export default function SimpleApp({
   } else if (current?.legacy) {
     body = (
       <div className="s-legacy">
-        {current.full ? (
+        {current.full && !showBack ? (
           <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
         ) : null}
         {legacy}
