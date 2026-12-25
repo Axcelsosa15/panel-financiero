@@ -1,122 +1,193 @@
 /**
- * Escenarios lado a lado del Simulador, en el panel completo (1280) y en el
- * modo diario V3 (320): se ven, se guardan en el aparato, «Probar en el plan»
- * solo llena el escenario de arriba y nada cambia el plan real ni los datos.
+ * Escenarios del Simulador en los cuatro diseños: se prueba una idea, la
+ * respuesta sale del mismo cálculo, la salida propuesta aguanta, el día que
+ * falta abre «¿De dónde sale?», nada se sale de la pantalla y tus datos no
+ * cambian. Hogar inventado. CAPTURAS=carpeta guarda imágenes.
  */
 import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
+import { compute } from "./finance.js";
 import { seedToModel } from "../src/clientStore.js";
-import { simulate } from "./finance.js";
-import { cuenta } from "../src/format.js";
+import { paycheckDefaults } from "../src/paycheck.js";
+import { evaluar, salidasPosibles } from "../src/simuladorEscenarios.js";
+import { fechaCorta, money } from "../src/format.js";
 
-const root = "http://127.0.0.1:4173/panel-financiero/";
-const key = "panel-financiero-model-v1";
+const root = "http://127.0.0.1:4173/panel-financiero/", key = "panel-financiero-model-v1";
 const now = new Date("2026-12-22T12:00:00-05:00");
+const foto = async (nodo, nombre) => { if (process.env.CAPTURAS) await nodo.screenshot({ path: `${process.env.CAPTURAS}/sim-${nombre}.png` }); };
+function hogar(extra = {}) {
+  const m = seedToModel(initialData(now));
+  m.settings.strategy = "Avalancha";
+  m.settings.extraPayment = 25;
+  m.settings.paycheck = { net: 700, hourlyNet: 0, essentials: 120, weekly: 350, floor: 100 };
+  m.accounts = [{ id: 1, kind: "banco", name: "Banco QA", openingBalance: 1600, sortOrder: 1 }];
+  m.budgetLines = [{ id: 1, group: "fijo", name: "Renta", monthlyAmount: 900, dueDay: 28, week: null, sortOrder: 1 }];
+  m.debts = [
+    { id: 1, name: "Tarjeta QA", currentBalance: 1600, originalBalance: 2000, apr: 0.24, minPayment: 50, dueDay: 15, sortOrder: 1 },
+    { id: 2, name: "Préstamo QA", currentBalance: 700, originalBalance: 1000, apr: 0.08, minPayment: 35, dueDay: 18, sortOrder: 2 },
+  ];
+  m.txns = []; m.plans = [];
+  return Object.assign(m, extra);
+}
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+async function abrir({ full = "actual", daily = "actual", width, route, letra = null, m = hogar() }) {
+  const cx = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: width < 700, serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "America/New_York" });
+  await cx.route("**/*", (r) => (r.request().url().startsWith(root) ? r.continue() : r.abort()));
+  const p = await cx.newPage(), errores = [];
+  p.setDefaultTimeout(10000);
+  await p.clock.setFixedTime(now);
+  p.on("pageerror", (e) => errores.push(e.message));
+  await p.addInitScript(({ key, m, full, daily, letra }) => {
+    if (letra) addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = letra; });
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, JSON.stringify(m));
+    localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ full, daily }));
+  }, { key, m, full, daily, letra });
+  await p.goto(`${root}#${route}`);
+  const esc = p.locator(".sim-esc");
+  await esc.waitFor();
+  return { cx, p, esc, errores, modelo: () => p.evaluate((k) => localStorage.getItem(k), key) };
+}
+const medir = (esc) => esc.evaluate((el) => {
+  const visibles = [...el.querySelectorAll("button, input, select, a")];
+  const cortados = [...el.querySelectorAll("button, dd, dt, h3, header p, label span")].filter((n) => n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).display !== "inline");
+  return {
+    desborda: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+    bajos: visibles.filter((n) => { const b = n.getBoundingClientRect(); return b.height < 43.5 || b.width < 43.5; }).map((n) => n.outerHTML.slice(0, 90)),
+    fuera: [...el.querySelectorAll(":scope > *, .sim-esc-cambio *")].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.left < -1 || b.right > innerWidth + 1); }).map((n) => n.outerHTML.slice(0, 90)),
+    cortados: cortados.map((n) => n.textContent),
+  };
+});
+const LIMPIO = { desborda: 0, bajos: [], fuera: [], cortados: [] };
+
 try {
-  for (const [full, daily, width, height, route] of [["actual", "actual", 1280, 900, "/simulador"], ["patrimonial", "v3", 320, 640, "/plan/simulador"]]) {
-    const m = seedToModel(initialData(now));
-    m.settings.strategy = "Avalancha";
-    m.settings.extraPayment = 25;
-    m.settings.paycheck = { net: 700, hourlyNet: 0, essentials: 120, weekly: 250, floor: 100 };
-    m.accounts = [{ id: 1, kind: "banco", name: "Banco QA", openingBalance: 2500, sortOrder: 1 }];
-    m.debts = [
-      { id: 1, name: "Tarjeta QA", currentBalance: 1600, originalBalance: 2000, apr: 0.24, minPayment: 50, dueDay: 15, sortOrder: 1 },
-      { id: 2, name: "Préstamo QA", currentBalance: 700, originalBalance: 1000, apr: 0.08, minPayment: 35, dueDay: 18, sortOrder: 2 },
-    ];
-    const cx = await browser.newContext({ viewport: { width, height }, isMobile: width < 700, hasTouch: width < 700, serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "America/New_York" });
-    await cx.route("**/*", (r) => (r.request().url().startsWith(root) ? r.continue() : r.abort()));
-    const p = await cx.newPage();
-    await p.clock.setFixedTime(now);
-    const errors = [];
-    p.on("pageerror", (e) => errors.push(e.message));
-    await p.addInitScript(({ key, m, full, daily }) => {
-      if (!localStorage.getItem(key)) {
-        localStorage.setItem(key, JSON.stringify(m));
-        localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ full, daily }));
-      }
-      window.qaWrites = 0;
-      const set = Storage.prototype.setItem;
-      Storage.prototype.setItem = function (k, v) { if (k === key) window.qaWrites++; return set.call(this, k, v); };
-    }, { key, m, full, daily });
-    await p.goto(root + "#" + route);
-    const sim = p.locator(".simulador-tower");
-    await sim.waitFor();
-    const esc = sim.locator(".sim-esc");
-    await esc.waitFor();
-    const tarjetas = esc.locator(".sim-esc-card");
-    const saved = () => p.evaluate((k) => JSON.parse(localStorage.getItem(k)).settings, key);
-    const writes = () => p.evaluate(() => window.qaWrites);
-    const baseline = await writes();
-    const nombre = `${route} ${width}`;
+  const m = hogar();
+  const state = { ...compute(m, new Date(2026, 11, 22)), settings: m.settings };
+  const cheque = { ...paycheckDefaults(state), ...Object.fromEntries(Object.entries(m.settings.paycheck).map(([k, v]) => [k, String(v)])) };
+  const compra = { tipo: "compra", monto: "1500", fecha: "2026-12-29" };
+  const cara = evaluar(state, cheque, [compra]);
+  assert.equal(evaluar(state, cheque).falta, null, "el plan de prueba aguanta");
+  assert.ok(cara.falta, "la compra de prueba deja corto");
+  const [salida] = salidasPosibles(state, cheque, [compra]);
 
-    // Empieza con tu plan de hoy y el mismo con $100 más, con la deuda del mismo motor.
-    assert.equal(await tarjetas.count(), 2, nombre);
-    const start = new Date(2027, 0, 1);
-    for (const [i, extra] of [[0, 25], [1, 125]]) {
-      const run = simulate({ debts: m.debts, strategy: "Avalancha", extra, start });
-      const texto = await tarjetas.nth(i).innerText();
-      assert.ok(texto.includes(cuenta(run.months, "mes", "meses")), `${nombre} tarjeta ${i + 1}: meses del motor`);
-      assert.match(await tarjetas.nth(i).locator("[data-esc-efectivo]").getAttribute("data-esc-efectivo"), /^(aguanta|falta)$/, `${nombre}: efectivo calculado`);
+  const VISTAS = [{ full: "actual", route: "/simulador" }, { full: "patrimonial", route: "/simulador" }, { daily: "actual", route: "/plan/simulador" }, { daily: "v3", route: "/plan/simulador" }];
+  await Promise.all(VISTAS.map(async (vista, v) => { for (const [width, letra] of [[1280, null], [390, null], [320, null], [320, "200%"]]) {
+    const donde = `${JSON.stringify(vista)} ${width} ${letra || ""}`;
+    const { cx, p, esc, errores, modelo } = await abrir({ ...vista, width, letra });
+    const antes = await modelo();
+    const col = (letra) => esc.locator(`[data-col="${letra}"]`);
+    await col("plan").waitFor();
+    assert.equal(await esc.locator(".sim-esc-col").count(), 1, `${donde}: empieza con tu plan`);
+    assert.match(await col("plan").locator('[data-dato="falta"]').innerText(), /Nunca/, donde);
+
+    await esc.getByRole("button", { name: "Comprar algo", exact: true }).click();
+    const a = esc.locator('[data-cambio="compra"]');
+    await a.getByLabel("Cuánto cuesta ($)").fill("1500");
+    await a.getByLabel("Qué día").fill(compra.fecha);
+    await esc.locator('[data-respuesta="falta"]').getByText(`Te deja corto el ${fechaCorta(cara.falta)}`).waitFor();
+    assert.equal(await col("A").locator('[data-dato="falta"]').innerText(), fechaCorta(cara.falta), donde);
+    assert.ok((await col("A").locator('[data-dato="bajo"]').innerText()).startsWith(money(cara.bajo)), donde);
+    assert.deepEqual(await medir(esc), LIMPIO, `${donde}: con un escenario`);
+    if (!letra && width !== 320) await foto(esc, `${v}-${width}-uno`);
+
+    // El día que falta abre de qué sale, y cuadra.
+    await col("A").locator(".cifra-traza").click();
+    const hoja = p.locator("dialog.disp-traza");
+    await hoja.waitFor();
+    assert.match(await hoja.innerText(), /Lo que pruebas[\s\S]*Cuadra al centavo/, donde);
+    if (!letra && width === 390) await foto(p, `${v}-hoja`);
+    await p.keyboard.press("Escape");
+    await hoja.waitFor({ state: "detached" });
+
+    // B empieza como A; la salida propuesta se aplica con un toque y aguanta.
+    await esc.getByRole("button", { name: "Comparar con otro" }).click();
+    await col("B").waitFor();
+    const marca = await esc.locator(".sim-esc-cual button[aria-pressed]").evaluateAll((els) => els.map((el) => getComputedStyle(el).outlineStyle));
+    assert.deepEqual(marca, ["none", "solid"], `${donde}: se ve cuál escenario editas`);
+    await esc.locator('[data-respuesta="falta"]').nth(1).getByRole("button", { name: `Comprar desde el ${fechaCorta(salida.cambio.fecha)}` }).click();
+    await esc.locator('[data-respuesta="aguanta"]').waitFor();
+    assert.equal(await a.getByLabel("Qué día").inputValue(), salida.cambio.fecha, donde);
+    assert.match(await col("B").locator('[data-dato="falta"]').innerText(), /Nunca/, donde);
+    assert.equal(await col("A").locator('[data-dato="falta"]').innerText(), fechaCorta(cara.falta), `${donde}: A sigue igual`);
+
+    // Además, pagar más: con el deslizador, desde el teclado.
+    await esc.getByRole("button", { name: "Pagar más", exact: true }).click();
+    await esc.getByRole("slider", { name: "Mover extra al mes" }).focus();
+    await p.keyboard.press("ArrowRight");
+    assert.equal(await esc.getByLabel("Extra al mes ($)").inputValue(), "140", `${donde}: 125 se acerca a 130 y sube 10`);
+    await col("B").getByText(/antes/).waitFor();
+    assert.deepEqual(await medir(esc), LIMPIO, `${donde}: con tres columnas`);
+    if (letra) assert.equal(await esc.locator(".sim-esc-col").evaluateAll((els) => new Set(els.map((el) => Math.round(el.getBoundingClientRect().left))).size), 1, `${donde}: con letra grande van una debajo de otra`);
+    if (width < 640 && !letra) {
+      const asoma = await esc.locator(".sim-esc-tabla").evaluate((el) => { el.scrollLeft = 0; return el.getBoundingClientRect().right - el.querySelector('[data-col="B"]').getBoundingClientRect().left; });
+      assert.ok(asoma > 12, `${donde}: B asoma (${asoma}px)`);
+      const fijo = await esc.locator(".sim-esc-tabla").evaluate(async (el) => { el.scrollLeft = 9999; await new Promise(requestAnimationFrame); const t = el.getBoundingClientRect(), r = (s) => el.querySelector(s).getBoundingClientRect(); return { movio: el.scrollLeft > 0, plan: Math.abs(r('[data-col="plan"]').left - t.left) < 3, b: r('[data-col="B"]').right <= t.right + 2 && r('[data-col="B"]').left >= r('[data-col="plan"]').right - 2 }; });
+      assert.deepEqual(fijo, { movio: true, plan: true, b: true }, `${donde}: tu plan se queda y B cabe entero al lado`);
     }
-    assert.match(await tarjetas.nth(1).innerText(), /antes que tu plan, ahorras/, nombre);
+    if (!(width === 320 && !letra)) await foto(esc, `${v}-${width}${letra ? "-letra200" : ""}-tres`);
 
-    // Un extra imposible deja la cuenta corta: lo dice con fecha.
-    await tarjetas.nth(1).getByLabel("Extra al mes del escenario 2").fill("3000");
-    await p.waitForFunction(() => document.querySelectorAll('[data-esc-efectivo="falta"]').length > 0);
-    assert.match(await tarjetas.nth(1).innerText(), /Bajaría de lo protegido el \d+ [a-z]{3}/, nombre);
+    // Llevar al plan solo llena el escenario de arriba.
+    await col("B").getByRole("button", { name: "Llevar el pago extra al plan" }).click();
+    assert.equal(await p.getByLabel("Pago extra mensual", { exact: true }).inputValue(), "140");
+    assert.equal(await modelo(), antes, `${donde}: tus datos no cambian`);
+    assert.deepEqual(errores, [], donde);
+    await cx.close();
+  } }));
+  console.log("ok  probar, comparar y salir del apuro, en 4 diseños × 1280/390/320 y letra al 200 %");
 
-    // Agregar hasta 3; luego ya no se puede.
-    await esc.getByRole("button", { name: "Agregar escenario" }).click();
-    assert.equal(await tarjetas.count(), 3);
-    assert.equal(await esc.getByRole("button", { name: "Agregar escenario" }).count(), 0);
-    assert.match(await esc.innerText(), /Hasta 3 escenarios a la vez/);
-
-    // Un extra mal escrito avisa en su tarjeta y no rompe las demás.
-    await tarjetas.nth(2).getByLabel("Extra al mes del escenario 3").fill("abc");
-    assert.equal(await tarjetas.nth(2).getByRole("alert").count(), 1);
-    assert.ok(await tarjetas.nth(2).getByRole("button", { name: "Probar en el plan" }).isDisabled());
-    await tarjetas.nth(2).getByLabel("Extra al mes del escenario 3").fill("400");
-
-    assert.equal(await writes(), baseline, `${nombre}: editar escenarios no escribe tus datos`);
-    // Se guardan en el aparato: al recargar siguen ahí.
+  // Se guarda en el aparato; lo mal escrito avisa sin romper lo demás.
+  {
+    const { cx, p, esc, errores } = await abrir({ route: "/simulador", width: 390 });
+    await esc.getByRole("button", { name: "Entra dinero", exact: true }).click();
+    await esc.getByLabel("Cuánto entra ($)").fill("abc");
+    await esc.getByRole("alert").waitFor();
+    assert.match(await esc.innerText(), /Corrige el dato marcado/);
+    assert.match(await esc.locator('[data-col="plan"]').innerText(), /Nunca/, "tu plan sigue calculado");
+    await esc.getByLabel("Cuánto entra ($)").fill("$1,200");
+    await esc.locator('[data-respuesta="aguanta"]').waitFor();
     await p.reload();
     await esc.waitFor();
-    assert.equal(await tarjetas.count(), 3, `${nombre}: siguen al recargar`);
-    assert.equal(await tarjetas.nth(1).getByLabel("Extra al mes del escenario 2").inputValue(), "3000");
-
-    // Probar en el plan solo llena el escenario de arriba; el plan real no cambia.
-    // El contador de escrituras empieza otra vez al recargar.
-    const trasRecargar = await writes();
-    await tarjetas.nth(0).getByLabel("Estrategia del escenario 1").selectOption("Bola de nieve");
-    await tarjetas.nth(0).getByRole("button", { name: "Probar en el plan" }).click();
-    assert.equal(await sim.getByLabel("Pago extra mensual").inputValue(), "25");
-    assert.equal(await sim.getByLabel("Estrategia", { exact: true }).inputValue(), "Bola de nieve");
-    await sim.getByRole("region", { name: "Escenario sin guardar", exact: true }).waitFor();
-    const s = await saved();
-    assert.equal(s.extraPayment, 25);
-    assert.equal(s.strategy, "Avalancha");
-    assert.equal(await writes(), trasRecargar, `${nombre}: los escenarios no escriben tus datos`);
-
-    // Quitar uno.
-    await tarjetas.nth(2).getByRole("button", { name: "Quitar" }).click();
-    assert.equal(await tarjetas.count(), 2);
-
-    // Medidas: sin desbordar la pantalla, toques de 44 px.
-    const medidas = await esc.evaluate((el) => ({
-      desborda: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      bajos: [...el.querySelectorAll("button, input, select, a")].filter((n) => n.getBoundingClientRect().height < 44).map((n) => n.getAttribute("aria-label") || n.textContent),
-      fuera: [...el.querySelectorAll(".sim-esc-card *")].filter((n) => { const c = n.closest(".sim-esc-card").getBoundingClientRect(); const b = n.getBoundingClientRect(); return b.width && (b.right > c.right + 1 || b.left < c.left - 1); }).map((n) => n.className || n.tagName),
-    }));
-    assert.ok(medidas.desborda <= 2, `${nombre}: no desborda (${medidas.desborda})`);
-    assert.deepEqual(medidas.bajos, [], `${nombre}: toques de 44 px`);
-    assert.deepEqual(medidas.fuera, [], `${nombre}: nada se sale de su tarjeta`);
-    if (process.env.CAPTURAS) await esc.screenshot({ path: `${process.env.CAPTURAS}/simulador-escenarios-${width}.png` });
-    assert.deepEqual(errors, []);
+    assert.equal(await esc.getByLabel("Cuánto entra ($)").inputValue(), "$1,200", "sigue al recargar");
+    for (const boton of ["Dejar de cobrar", "Cambia un gasto", "Cambia un gasto", "Cambia un gasto", "Cambia un gasto"]) await esc.getByRole("button", { name: boton, exact: true }).click();
+    assert.ok(await esc.getByRole("button", { name: "Comprar algo", exact: true }).isDisabled(), "hasta 6 cambios");
+    assert.deepEqual(await medir(esc), LIMPIO, "6 cambios");
+    for (let i = 0; i < 6; i += 1) await esc.getByRole("button", { name: /^Quitar:/ }).first().click();
+    await esc.getByRole("heading", { name: "¿Qué quieres probar?" }).waitFor();
+    assert.deepEqual(errores, []);
     await cx.close();
-    console.log(`ok  escenarios lado a lado ${nombre}`);
+  }
+  // Sin datos de Cheque dice qué falta; sin deudas se puede probar igual.
+  {
+    const sin = hogar({ debts: [] });
+    sin.settings.paycheck = { net: null, hourlyNet: 0, essentials: 120, weekly: 350, floor: 100 };
+    const { cx, esc, errores } = await abrir({ route: "/simulador", width: 390, m: sin });
+    assert.match(await esc.innerText(), /falta tu cheque neto\. Completar en Cheque/);
+    assert.equal(await esc.getByRole("button", { name: "Pagar más", exact: true }).count(), 0);
+    await esc.getByRole("button", { name: "Comprar algo", exact: true }).click();
+    assert.equal(await esc.locator('[data-col="A"] [data-dato="falta"]').innerText(), "—");
+    assert.deepEqual(errores, []);
+    await cx.close();
+  }
+  console.log("ok  se guarda, avisa lo mal escrito y no inventa sin datos");
+
+  // Mover el deslizador responde: 30 pasos con 360 movimientos.
+  {
+    const lleno = hogar();
+    lleno.txns = Array.from({ length: 360 }, (_, i) => ({ id: i + 1, monthId: lleno.months[0].id, week: 1, date: `2026-12-${String(1 + (i % 20)).padStart(2, "0")}`, section: "variable", name: `C${i % 9}`, amount: 0.01, accountId: 1, time: null, mood: null, transferGroupId: null, transferLeg: null, sortOrder: i }));
+    const { cx, p, esc } = await abrir({ route: "/plan/simulador", daily: "v3", width: 390, m: lleno });
+    await esc.getByRole("button", { name: "Comprar algo", exact: true }).click();
+    await esc.getByRole("slider").focus();
+    const ms = await p.evaluate(async () => {
+      let peor = 0, total = 0;
+      const el = document.activeElement, set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      for (let i = 0; i < 30; i += 1) { const t = performance.now(); set.call(el, String(600 + i * 100)); el.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); const d = performance.now() - t; peor = Math.max(peor, d); total += d; }
+      return { media: Math.round(total / 30), peor: Math.round(peor) };
+    });
+    console.log(`    deslizador: ${ms.media} ms de media, ${ms.peor} ms el peor paso`);
+    assert.ok(ms.media < 100, `el deslizador responde (${ms.media} ms)`);
+    await cx.close();
   }
   console.log("PASS escenarios del simulador en el navegador");
 } finally {
