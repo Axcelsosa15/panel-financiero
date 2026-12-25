@@ -101,3 +101,4 @@ node server/verify-notice-center-navigation-browser.mjs
 node server/verify-notice-center-ui-browser.mjs
 node server/verify-notice-surfaces-browser.mjs
 node server/verify-payday-notice-context-browser.mjs
+node server/verify-notice-menu-browser.mjs
