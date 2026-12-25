@@ -6,7 +6,7 @@ import PendingPlansNotice from "../PendingPlansNotice.jsx";
 import DebtComparison from "../DebtComparison";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
-import { savedScenario, stateSyncKey, useSharedScenario } from "../paycheckScenario";
+import { savedScenario, stateSyncKey, useAccionesEscenario, useSharedScenario } from "../paycheckScenario";
 import { toSimpleHref } from "./links.js";
 import Senales from "./Senales";
 import { senalesCheque } from "./senales.js";
@@ -83,13 +83,7 @@ export default function Cheque({ state, save }) {
   // El escenario se guarda con el hogar: lo ven el panel clásico y el móvil.
   useSharedScenario(state, save, input, setInput);
 
-  function reset() {
-    const next = paycheckDefaults(state);
-    suggestedPayday.current = next.payday;
-    setInput(next);
-    setWeeks(4);
-    setDays(30);
-  }
+  const { hayGuardado, actualizar, borrar } = useAccionesEscenario(state, input, setInput, suggestedPayday);
 
   const plan = useMemo(() => planPaycheck(state, input), [state, input]);
   const horizon = plan.horizons?.find((h) => h.days === days);
@@ -122,7 +116,7 @@ export default function Cheque({ state, save }) {
               <p className="s-hero-number">{usd(shortage ? plan.shortfall : plan.available)}</p>
               <p className="s-hero-foot">No descuenta pagos posteriores al cobro.</p>
             </div>
-            <button type="button" className="s-ghost" onClick={reset}>Restablecer escenario</button>
+            <button type="button" className="s-ghost" onClick={actualizar}>Actualizar saldo y fecha</button>
           </div>
           <dl className="s-cheque-lines">
             <div><dt>Banco y efectivo</dt><dd>{usd(input.cash)}</dd></div>
@@ -193,6 +187,7 @@ export default function Cheque({ state, save }) {
           Simulación: no registra movimientos. Tu cheque, tus gastos y el saldo protegido se guardan con tu hogar,
           así que los ves igual en el móvil y en el panel clásico. El saldo y la fecha salen de tus cuentas.
         </p>
+        {hayGuardado ? <button type="button" className="s-ghost is-danger" onClick={borrar}>Borrar lo guardado</button> : null}
       </section>
 
       {!plan.error && (
