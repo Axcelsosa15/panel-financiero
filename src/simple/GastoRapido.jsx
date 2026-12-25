@@ -13,6 +13,7 @@ import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
 import { setRetainedDraft, useDraftGuard } from "../draftGuard.js";
 import { cuentaDeCategoria } from "./topes.js";
 import { dayKey, isPastPanelDay } from "../dayClock.js";
+import { cargarPrefsControl, veredictoGasto } from "./controlDiario.js";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 
@@ -345,6 +346,10 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   };
 
   const monto = leerMonto(amount).value;
+  // «¿Puedo gastar esto?»: veredicto en vivo solo para gasto variable de hoy.
+  const veredicto = !planned && direction === "variable" && date === state.today && monto > 0
+    ? veredictoGasto(state, monto, cargarPrefsControl())
+    : null;
   const variosGastos = <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Presupuesto →</a>;
   const accion = planned ? "Guardar previsto" : direction === "ingreso" ? "Guardar ingreso" : direction === "deuda" || direction === "ahorro" ? "Guardar movimiento" : "Guardar gasto";
 
@@ -398,6 +403,32 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         </span>
       </label>
       {problemAt("amount")}
+      {veredicto ? (
+        <div className={`s-veredicto is-${veredicto.nivel || "sin-limites"}`} role="status">
+          <p className="s-veredicto-titulo">{veredicto.titulo}</p>
+          {veredicto.sinLimites ? <p className="s-muted">{veredicto.texto}</p> : (
+            <>
+              <ul className="s-veredicto-barras">
+                {veredicto.barras.map((barra) => (
+                  <li key={barra.id}>
+                    <span>{barra.etiqueta}</span>
+                    <span className="s-bar is-thin" role="img" aria-label={`${barra.etiqueta}: ${barra.pct}% tras este gasto`}>
+                      <span style={{ "--llena": `${Math.min(100, barra.pct ?? 0)}%` }} />
+                    </span>
+                    <span>{barra.pct}%</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="s-muted">
+                Tras este gasto te quedan {money(Math.max(0, veredicto.despuesHoy))} hoy · {money(Math.max(0, veredicto.despuesSemana))} en la semana · {money(Math.max(0, veredicto.despuesMes))} en el mes.
+              </p>
+              {veredicto.alternativa ? (
+                <p className="s-muted">Si gastas {money(monto)} hoy, mañana tu presupuesto sería {money(veredicto.alternativa.manana)} por día.</p>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
 
       <div className="s-keypad" role="group" aria-label="Teclado del monto">
         {KEYS.map((key) => (
