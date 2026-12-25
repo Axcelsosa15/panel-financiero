@@ -207,3 +207,17 @@ body:has(dialog.disp-traza[open]) { overflow: hidden; }
     background: var(--disp-line);
   }
 }
+
+/* Al cerrar, la hoja sale como Gasto rápido: se encoge en pantalla grande y
+   baja en el teléfono, desde donde la soltaste si la bajabas con el dedo
+   (--hoja-y, de useArrastreHoja). Con «reducir movimiento» no hay salida. */
+@media (prefers-reduced-motion: no-preference) {
+  dialog.disp-traza.is-saliendo { pointer-events: none; animation: disp-traza-encoge var(--t-hoja-sale, 170ms) ease-in forwards; }
+  dialog.disp-traza.is-saliendo::backdrop { animation: disp-traza-tapa-sale var(--t-hoja-sale, 170ms) ease-in forwards; }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 760px) {
+  dialog.disp-traza.is-saliendo { animation-name: disp-traza-baja; }
+}
+@keyframes disp-traza-encoge { to { opacity: 0; transform: scale(0.98); } }
+@keyframes disp-traza-baja { from { transform: translateY(var(--hoja-y, 0)); } to { transform: translateY(100%); } }
+@keyframes disp-traza-tapa-sale { to { opacity: 0; } }

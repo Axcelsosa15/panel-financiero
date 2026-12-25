@@ -6,7 +6,7 @@
  * atrapa el foco y la cierra con Esc. Al cerrar, el foco vuelve a la cifra.
  * Aquí no se suma nada: lo que se ve es lo que devolvió trazar().
  */
-import { Component, useEffect, useRef } from "react";
+import { Component, useEffect, useRef, useState } from "react";
 import { fechaCorta } from "./format.js";
 import { anotarError } from "./registroErrores.js";
 import { useArrastreHoja } from "./simple/useArrastreHoja.js";
@@ -45,10 +45,37 @@ export default function TrazaHoja(props) {
   return <BordeHoja onClose={props.onClose}><Hoja {...props} /></BordeHoja>;
 }
 
+/** Lo que tarda en salir la hoja; si la animación no avisa, se cierra igual. */
+const SALIDA_MAX_MS = 400;
+
 function Hoja({ traza, val, conSigno, onClose }) {
   const ref = useRef(null);
+  // Al cerrar con la X, Esc, el fondo o el dedo, la hoja sale (baja en el
+  // teléfono, se encoge en pantalla grande) como Gasto rápido, y después se
+  // desmonta. Con «reducir movimiento» se cierra al instante.
+  const [saliendo, setSaliendo] = useState(false);
+  const cerrado = useRef(false);
+  const alCerrar = useRef(onClose);
+  useEffect(() => { alCerrar.current = onClose; });
+  const terminar = () => {
+    if (cerrado.current) return;
+    cerrado.current = true;
+    alCerrar.current();
+  };
+  const salir = () => {
+    if (saliendo || cerrado.current) return;
+    const quieto = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (quieto || typeof ref.current?.getAnimations !== "function") terminar();
+    else setSaliendo(true);
+  };
+  useEffect(() => {
+    if (!saliendo) return undefined;
+    const reloj = setTimeout(terminar, SALIDA_MAX_MS);
+    return () => clearTimeout(reloj);
+    // terminar lee refs; solo importa cuándo empieza la salida.
+  }, [saliendo]);
   // En el teléfono, la hoja se baja con el dedo desde su cabecera, como Gasto rápido.
-  useArrastreHoja(ref, onClose);
+  useArrastreHoja(ref, salir, !saliendo);
   useEffect(() => {
     const node = ref.current;
     const volver = document.activeElement;
@@ -67,12 +94,14 @@ function Hoja({ traza, val, conSigno, onClose }) {
   return (
     <dialog
       ref={ref}
-      className="disp-traza"
+      className={`disp-traza${saliendo ? " is-saliendo" : ""}`}
       aria-labelledby="disp-traza-title"
       data-traza={traza.periodo}
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      inert={saliendo ? "" : undefined}
+      onCancel={(event) => { event.preventDefault(); salir(); }}
       // Tocar fuera de la hoja (el fondo) también la cierra.
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) salir(); }}
+      onAnimationEnd={(event) => { if (saliendo && event.target === event.currentTarget) terminar(); }}
     >
       <div className="disp-traza-cuerpo">
         <header className="disp-traza-head s-card-head">
@@ -80,7 +109,7 @@ function Hoja({ traza, val, conSigno, onClose }) {
             <h2 id="disp-traza-title">{titulo}</h2>
             <p className="disp-traza-total" data-traza-total="" style={{ "--n": importe(conSigno, traza.total).length }}>{importe(conSigno, traza.total)}</p>
           </div>
-          <button type="button" className="disp-traza-cerrar" onClick={onClose} aria-label="Cerrar de dónde sale">
+          <button type="button" className="disp-traza-cerrar" onClick={salir} aria-label="Cerrar de dónde sale">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </header>
