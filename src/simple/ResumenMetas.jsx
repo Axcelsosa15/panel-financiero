@@ -5,14 +5,30 @@ import { money, shortDate } from "./simpleModel.js";
 import { FONDO_SEMANAS, resumenMetas } from "./metasResumen.js";
 import Senales from "./Senales";
 import { senalesMetas } from "./senales.js";
+import { financialStages } from "../etapas.js";
+import { toSimpleHref } from "./links.js";
 import "./resumen-metas-criteria.css";
+
+/**
+ * A dónde se arregla cada criterio. Etapas ya lo trae en cada uno; el resumen
+ * solo pasa el nombre, así que aquí se busca por ese nombre. Nunca lanza: sin
+ * enlace, el criterio se ve como antes.
+ */
+function enlacesDeCriterios(state) {
+  try {
+    return new Map(financialStages(state).stages.flatMap((stage) => stage.criteria.filter((c) => c.href).map((c) => [c.label, toSimpleHref(c.href)])));
+  } catch {
+    return new Map();
+  }
+}
 
 /**
  * Metas › Resumen de metas. Solo muestra y enlaza: cada tarjeta lleva a la
  * página donde ese dato vive y se edita (ver src/simple/metasResumen.js).
  */
 export default function ResumenMetas({ state, save }) {
-  const { etapa, fondo, metas, deuda, links } = resumenMetas(state);
+  const { etapa, fondo, metas, deuda, links } = resumenMetas(state, state?.today || undefined);
+  const enlaces = enlacesDeCriterios(state);
   const pct = (fraction) => `${Math.round((fraction ?? 0) * 100)}%`;
 
   return (
@@ -70,7 +86,9 @@ export default function ResumenMetas({ state, save }) {
                   {etapa.missing.map((criterion) => (
                     <li key={criterion.label}>
                       <span className={`s-rm-criterion-status is-${criterion.status}`}>{criterion.status === "pending" ? "Pendiente" : "Sin datos"}</span>
-                      <span><strong>{criterion.label}</strong><small>{criterion.detail}</small></span>
+                      {enlaces.has(criterion.label) ? (
+                        <a className="s-rm-ir" href={enlaces.get(criterion.label)}><strong>{criterion.label} <span aria-hidden="true">→</span></strong><small>{criterion.detail}</small></a>
+                      ) : <span><strong>{criterion.label}</strong><small>{criterion.detail}</small></span>}
                     </li>
                   ))}
                 </ul>
@@ -134,7 +152,7 @@ export default function ResumenMetas({ state, save }) {
               <li key={goal.id}>
                 <span className="s-date-chip">{goal.date ? shortDate(goal.date) : "Sin fecha"}</span>
                 <span className="s-list-main">
-                  <strong>{goal.name}</strong>
+                  <a className="s-rm-ir" href={`${hrefOf(links.capital)}#goal-${goal.id}`}><strong>{goal.name} <span aria-hidden="true">→</span></strong></a>
                   <small>
                     {goal.scopeIncomplete ? "Provisional · inversión sin valorar" : goal.done ? "Cumplida" : goal.remaining != null ? `Faltan ${money(goal.remaining)}` : goal.target == null ? "Sin objetivo" : "Saldo actual sin confirmar"}
                     {goal.late ? " · Ya pasó la fecha" : ""}
