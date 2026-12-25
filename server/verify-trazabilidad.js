@@ -174,6 +174,24 @@ check("hoy en pasos: la semana, lo gastado vuelve, entre los días, sin perder c
   assert.equal(t.total, 420.24);
 });
 
+check("un gasto de hoy que no se lee no deja Hoy sin cifra: no cuenta y se marca", () => {
+  const malo = { ...txn(2, "2026-12-02", "variable", "Raro", 1, 1), amount: "abc" };
+  const { d } = leer(hogar({ txns: [txn(1, "2026-12-02", "variable", "Café", 4.75, 1), malo] }), { ...ESCENARIO, essentials: "100.01" });
+  // Igual que sin el gasto raro: el saldo tampoco lo cuenta.
+  const { d: limpio } = leer(hogar({ txns: [txn(1, "2026-12-02", "variable", "Café", 4.75, 1)] }), { ...ESCENARIO, essentials: "100.01" });
+  assert.equal(c(d.hoy.monto), c(limpio.hoy.monto), "Hoy tiene cifra y es la misma que sin el gasto raro");
+  const t = trazar(d, "hoy");
+  assert.equal(t.cuadra, true, "la cuenta cuadra con lo que se lee");
+  assert.equal(t.partesCompletas, false, "pero falta una parte");
+  assert.equal(t.ilegible, true);
+  assert.equal(c(t.total), c(d.hoy.monto));
+  const paso = t.pasos.find((p) => p.label === "Un gasto de hoy no cuenta");
+  assert.ok(paso, "la hoja dice cuál no cuenta");
+  assert.deepEqual(paso.hijos.map((h) => [h.label, h.monto, h.href]), [["Raro", null, "#/mes/1#mov-2"]]);
+  assert.deepEqual(t.pasos.find((p) => p.label === "Menos lo que ya gastaste hoy").hijos.map((h) => h.label), ["Café"]);
+  sinNaN(t, "gasto ilegible");
+});
+
 check("hoy dice cuánto tendrás mañana si hoy no gastas más", () => {
   // Miércoles 2 con cobro el viernes 4: quedan 2 días; mañana es el último y toma toda la semana.
   const { d } = leer(hogar({ txns: [txn(1, "2026-12-02", "variable", "Café", 4.75, 1)] }), { ...ESCENARIO, essentials: "100.01" });

@@ -43,6 +43,11 @@ Queda para después: la misma cifra de presupuesto en Hoy.
    repartida entre un día menos. Con los mismos datos, es exactamente lo que dirá
    la tarjeta mañana (la prueba lo compara en todos los hogares al azar). El
    último día antes del cobro, o con la semana en cero, no se dice nada.
+9. Si una cifra no cuadra con sus partes, la tarjeta lo dice sin abrirla: la
+   pista cambia de «De dónde sale ›» a «No cuadra · revisar ›», en el color de
+   aviso. Un gasto de hoy cuyo importe no se puede leer ya no deja Hoy sin
+   cifra: no cuenta (igual que en el saldo), Hoy pide revisar y la hoja lo pone
+   aparte, «Un gasto de hoy no cuenta», con su flecha al movimiento.
 
 ## Reglas
 
