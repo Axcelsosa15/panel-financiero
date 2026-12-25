@@ -14,6 +14,9 @@
     "build:pages": "VITE_CLIENT_STORE=1 VITE_BASE=/panel-financiero/ vite build",
     "start": "node server/index.js",
     "test": "node server/run-verify.js",
+    "lint": "node server/calidad.js lint",
+    "typecheck": "node server/calidad.js tipos",
+    "calidad": "node server/calidad.js",
     "test:layout": "node server/verify-dashboard-layout.js",
     "test:panorama": "node server/verify-panorama.js",
     "test:ledger-rules": "node server/verify-ledger-rules.js",
@@ -57,7 +60,14 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "@types/react": "^18.3.33",
     "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "typescript": "^5.9.3",
     "vite": "^6.0.6"
   }
 }

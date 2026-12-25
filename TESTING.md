@@ -10,6 +10,7 @@
 | Capa | Comando | Qué cubre | Dónde corre |
 |---|---|---|---|
 | Lógica y reglas | `npm test` | 154 suites de `server/verify-*.js`: cálculos, validación, guardado, unión, importar, rutas, CSS clave | `logic` (dentro de `verify`), en cada PR y cada push a `main` |
+| Linter y tipos | `npm run calidad` (o `npm run lint`, `npm run typecheck`) | ESLint y TypeScript sobre el JS, comparados con main: falla si un archivo tiene más problemas de una regla que en main | `logic`, solo en PRs |
 | Almacén del navegador | `npm run test:client` | `verify-client.js` y la importación en el navegador | `logic` |
 | Build | `npm run build:pages` | Que la app compila para Pages | Cada shard de `browser`, antes de sus pruebas |
 | Navegador | `bash .github/scripts/browser-verify.sh` | Unas 90 suites con Playwright en escritorio y móvil (390 px) contra la build de Pages | `browser (shard 0–3)`: cada línea de `browser-verify.sh` cae en un shard |
