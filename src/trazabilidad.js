@@ -21,7 +21,7 @@
 import { roundHalfAway } from "../server/finance.js";
 
 /** Centavos de un importe, o null si no es un número de verdad. */
-function centsOf(value) {
+export function centsOf(value) {
   if (value == null || value === "" || typeof value === "boolean") return null;
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
@@ -76,13 +76,13 @@ function quePago(ref) {
 }
 
 /** Una parte de un renglón. Lleva los centavos para sumar sin redondeos de más. */
-function parte(label, value, signo, extra = {}) {
+export function parte(label, value, signo, extra = {}) {
   const c = centsOf(value);
   return { label, cents: c == null ? null : signo * c, monto: c == null ? null : dollars(signo * c), ...(c == null ? { ilegible: true } : {}), ...extra };
 }
 
 /** Un renglón con sus partes. `signo` −1 para lo que se resta. */
-function fila(clave, label, value, signo, origen, hijos = [], extra = {}) {
+export function fila(clave, label, value, signo, origen, hijos = [], extra = {}) {
   return { ...parte(label, value, signo), clave, origen, origenLabel: ORIGEN[origen], hijos, ...extra };
 }
 
@@ -90,7 +90,7 @@ function fila(clave, label, value, signo, origen, hijos = [], extra = {}) {
  * Si las partes no suman el renglón, la diferencia va como una parte más,
  * marcada. Nada se esconde para que «cuadre».
  */
-function conDiferencia(row, etiqueta, { explicada = false } = {}) {
+export function conDiferencia(row, etiqueta, { explicada = false } = {}) {
   if (!row.hijos.length) return row;
   const partes = suma(row.hijos);
   if (partes == null || row.cents == null) return { ...row, ilegible: true };
@@ -170,7 +170,7 @@ function despues(value, bajo) {
  * Cierra la traza: total, renglón de diferencia si hace falta y el veredicto.
  * `tarjeta` es lo que enseña la tarjeta (monto, o −falta), en centavos.
  */
-function cerrar(periodo, titulo, hasta, neto, filas, tarjeta) {
+export function cerrar(periodo, titulo, hasta, neto, filas, tarjeta) {
   const total = centsOf(neto);
   const visto = suma(filas);
   const ilegible = total == null || visto == null || filas.some((row) => row.ilegible || row.hijos.some((h) => h.ilegible));
