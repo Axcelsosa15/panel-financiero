@@ -13,7 +13,7 @@ import { applyInstallmentChange } from "../server/installmentChanges.js";
  */
 import { validatePlan } from "../server/installments.js";
 import { initialData } from "../server/initial.js";
-import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
+import { asDate, compute, isoDate, monthLabel, optionalBudgetWeek, weekOf } from "../server/finance.js";
 import { applyDuplicateReview, bankDistinct, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
@@ -1361,12 +1361,16 @@ export const clientApi = {
       if ("label" in body) row.label = optionalText(body.label);
       if ("cost" in body) row.cost = optionalAmount(body.cost);
       if ("purchaseDate" in body) row.purchaseDate = optionalDate(body.purchaseDate);
+      const markingPaid = row.status !== "pagada" && body.status === "pagada";
       if ("status" in body) {
         if (!PROP_STATUSES.has(body.status)) fail("Estado no válido");
         row.status = body.status;
       }
       if ("payoutAmount" in body) row.payoutAmount = optionalAmount(body.payoutAmount);
-      if ("payoutDate" in body) row.payoutDate = optionalDate(body.payoutDate);
+      if ("payoutDate" in body || markingPaid) {
+        const payoutDate = "payoutDate" in body ? optionalDate(body.payoutDate) : row.payoutDate;
+        row.payoutDate = markingPaid ? payoutDate || row.payoutDate || isoDate(new Date()) : payoutDate;
+      }
       if ("notes" in body) row.notes = optionalText(body.notes);
     }));
   },
@@ -1633,12 +1637,15 @@ export const clientApi = {
   createTxn(body = {}) {
     return Promise.resolve(mutate((model) => {
       const monthId = Number(body.monthId);
-      const week = Number(body.week);
       const section = body.section;
-      if (!model.months.some((month) => month.id === monthId)) fail("Mes no válido");
-      if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+      const month = model.months.find((row) => row.id === monthId);
+      if (!month) fail("Mes no válido");
       if (!SECTIONS.has(section)) fail("Sección no válida");
-      assertDateInMonth(optionalDate(body.date), model.months.find((month) => month.id === monthId), fail);
+      const date = optionalDate(body.date);
+      assertDateInMonth(date, month, fail);
+      // Una fecha válida manda; sin fecha conservamos la semana indicada.
+      const week = date ? weekOf(asDate(date), month.year, month.month) : Number(body.week);
+      if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
       const sortOrder = Math.max(0, ...model.txns.filter((txn) => txn.monthId === monthId && txn.week === week && txn.section === section).map((txn) => txn.sortOrder || 0)) + 1;
       model.txns.push({
         id: nextId(model.txns),
@@ -1646,7 +1653,7 @@ export const clientApi = {
         week,
         section,
         name: optionalText(body.name),
-        date: optionalDate(body.date),
+        date,
         time: optionalTime(body.time, fail),
         mood: optionalMood(body.mood, fail),
         amount: optionalAmount(body.amount),
@@ -1740,12 +1747,17 @@ export const clientApi = {
       if ("date" in body) assertDateInMonth(date, month, fail);
       const week = weekFromDateOrBody(body, txn.week, date, month);
       if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+      const amount = "amount" in body ? optionalAmount(body.amount) : txn.amount;
+      // Mes can leave an unfinished amount null; a recorded amount must not disappear.
+      if ("amount" in body && (amount === 0 || (amount == null && txn.amount != null))) {
+        fail("El monto tiene que ser mayor que cero");
+      }
       txn.week = week;
       if ("name" in body) txn.name = optionalText(body.name);
       if ("date" in body) txn.date = date;
       if ("time" in body) txn.time = optionalTime(body.time, fail);
       if ("mood" in body) txn.mood = optionalMood(body.mood, fail);
-      if ("amount" in body) txn.amount = optionalAmount(body.amount);
+      if ("amount" in body) txn.amount = amount;
       if ("notes" in body) txn.notes = optionalText(body.notes);
       if ("paid" in body) txn.paid = body.paid ? 1 : null;
       if ("method" in body) txn.method = optionalText(body.method);

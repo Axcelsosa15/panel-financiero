@@ -131,20 +131,62 @@ export function categoriasFrecuentes(state, opciones, cuantas = 4) {
 }
 
 /**
- * Barras de Presupuesto: una por línea de gasto fijo o variable, con lo
- * gastado este mes. Las que no tienen límite quedan al final.
+ * Gastos que repites tal cual (misma categoría, monto y nota) en los últimos
+ * 60 días, para anotarlos de un toque en el +. Solo cuenta los que van a una
+ * de las opciones dadas y se repiten al menos 2 veces. Devuelve hasta
+ * `cuantas`, del más repetido al menos; a igual uso, el más reciente primero.
+ * Solo lee el estado: no guarda nada.
  */
-export function categoryBars(state) {
+export function plantillasFrecuentes(state, opciones, cuantas = 3) {
+  const desde = parseIso(state?.today);
+  desde.setDate(desde.getDate() - 60);
+  const planIds = new Set((state?.months?.plan || []).map((month) => month.id));
+  const porClave = new Map((opciones || []).map((opcion) => [`${opcion.group}:${opcion.name}`, opcion]));
+  const vistas = new Map();
+  for (const row of state?.ledger || []) {
+    if (!planIds.has(row.month.id)) continue;
+    for (const txn of realTxns(row.transactions)) {
+      if (!txn.name || !txn.date || txn.date > state.today || parseIso(txn.date) < desde) continue;
+      const category = porClave.get(`${txn.section}:${txn.name}`);
+      const amount = Math.round(num(txn.amount) * 100) / 100;
+      if (!category || !(amount > 0)) continue;
+      const notes = String(txn.notes || "").trim();
+      const clave = `${txn.section}:${txn.name}:${amount}:${notes.toLowerCase()}`;
+      const previa = vistas.get(clave);
+      if (previa) {
+        previa.veces += 1;
+        if (txn.date > previa.ultima) previa.ultima = txn.date;
+      } else {
+        vistas.set(clave, { category, amount, notes, veces: 1, ultima: txn.date });
+      }
+    }
+  }
+  return [...vistas.values()]
+    .filter((plantilla) => plantilla.veces >= 2)
+    .sort((a, b) => b.veces - a.veces || (a.ultima < b.ultima ? 1 : a.ultima > b.ultima ? -1 : 0))
+    .slice(0, cuantas);
+}
+
+/**
+ * Barras editables de Presupuesto/Hoy: solo las líneas mensuales de fijo y
+ * variable. "weekly" permite avisar de las líneas que se editan por semana;
+ * "all" conserva todas las asignaciones para el resumen por cuenta.
+ * Las que no tienen límite quedan al final.
+ */
+export function categoryBars(state, scope = "monthly") {
   const groups = ["variable", "fijo"];
   const bars = [];
   for (const group of groups) {
     for (const line of state?.budget?.[group]?.lines || []) {
+      const week = line.week == null || line.week === "" ? null : Number(line.week);
+      if ((scope === "monthly" && week != null) || (scope === "weekly" && week == null)) continue;
       const limit = num(line.monthlyAmount);
       const spent = num(line.spent);
       bars.push({
         id: line.id,
         group,
         name: line.name,
+        week,
         limit,
         spent,
         left: Math.round((limit - spent) * 100) / 100,

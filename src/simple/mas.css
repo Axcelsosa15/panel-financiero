@@ -10,3 +10,9 @@
 .s-mas-cloud-shortcut strong { color:var(--s-green); overflow-wrap:anywhere; }
 .s-mas-conexion { min-width:0; scroll-margin-top:max(88px, calc(var(--shell-offset,72px) + 12px)); }
 .s-mas-conexion:focus-visible { outline:2px solid var(--s-green); outline-offset:3px; }
+
+/* Fallos de la app (nivel 5, monitoreo): una fila por fallo, sin desborde en 390 px. */
+.s-fallos-lista { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.s-fallo { display:grid; gap:2px; padding:10px 12px; border:1px solid var(--s-border); border-radius:12px; background:var(--s-card); min-width:0; }
+.s-fallo-mensaje { overflow-wrap:anywhere; font-weight:600; }
+.s-fallo-meta { font-size:0.85rem; overflow-wrap:anywhere; }

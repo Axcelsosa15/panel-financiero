@@ -8,9 +8,13 @@
  */
 export const RELIEVE_KEY = "panel-financiero-fondo";
 
-/** Encendido de inicio: solo «liso» lo apaga. */
+/**
+ * Apagado de inicio: solo «relieve» lo enciende. Desde el 25 dic 2026 el panel tiene
+ * un solo aspecto por defecto, y Relieve es uno de los aspectos de la sección Clásico.
+ * Quien ya lo había encendido a mano lo conserva.
+ */
 export function relieveActivo(storage = globalThis.localStorage) {
-  try { return storage.getItem(RELIEVE_KEY) !== "liso"; } catch { return true; }
+  try { return storage.getItem(RELIEVE_KEY) === "relieve"; } catch { return false; }
 }
 
 export function guardarRelieve(activo, storage = globalThis.localStorage) {
@@ -19,6 +23,13 @@ export function guardarRelieve(activo, storage = globalThis.localStorage) {
 
 /** Las curvas avanzan unos 3 px por segundo: a 20 cuadros no se nota el paso y la GPU trabaja menos. */
 export const CUADROS_POR_SEGUNDO = 20;
+/**
+ * Mientras deslizas o tocas la pantalla, el fondo no se redibuja: la GPU y el
+ * compositor quedan libres para el desplazamiento a 120 Hz. Las curvas avanzan
+ * ~3 px por segundo, así que la pausa no se ve, y al soltar siguen donde iban.
+ * Se reanuda este rato después del último movimiento.
+ */
+export const PAUSA_AL_MOVER_MS = 250;
 /** Un iPhone Pro Max entero a 3x. En monitores más grandes baja la escala, no la fluidez. */
 const PIXELES_MAX = 3_700_000;
 
@@ -184,6 +195,8 @@ function preparar(gl) {
   return Object.fromEntries(["lienzo", "escala", "t", "luz", "largo", "noche"].map((n) => [n, gl.getUniformLocation(programa, n)]));
 }
 
+const GESTOS = ["scroll", "wheel", "touchstart", "touchmove"];
+
 /**
  * Empieza a dibujar en `canvas` y devuelve cómo soltarlo.
  * `avisar(bool)` dice si este dispositivo pudo dibujarlo.
@@ -202,6 +215,8 @@ export function iniciarRelieve(canvas, avisar = () => {}) {
   let ultimo = null;
   let espera = 0;
   let cuadro = 0;
+  let moviendo = false;
+  let reanudar = 0;
 
   function pintar() {
     if (!datos) return;
@@ -242,11 +257,27 @@ export function iniciarRelieve(canvas, avisar = () => {}) {
   function seguir() {
     parar();
     if (!datos || document.hidden) return;
+    if (moviendo) return; // Vuelve solo al terminar el gesto (alMover).
     mirarReloj();
     reloj = setInterval(() => { mirarReloj(); if (quieto.matches) pintar(); }, 60_000);
     if (quieto.matches) pintar();
     else cuadro = requestAnimationFrame(paso);
   }
+  /** Deslizar, rueda o dedo en pantalla: pausa ahora y reanuda al quedar quieto. */
+  function alMover() {
+    // Sin animación (Reducir movimiento, más contraste) no hay bucle que parar.
+    if (quieto.matches || !datos) return;
+    clearTimeout(reanudar);
+    reanudar = setTimeout(() => { moviendo = false; seguir(); }, PAUSA_AL_MOVER_MS);
+    if (moviendo) return;
+    moviendo = true;
+    clearTimeout(espera);
+    cancelAnimationFrame(cuadro);
+    // Al volver, sigue donde iba: el tiempo de la pausa no cuenta.
+    ultimo = null;
+  }
+  /** Las barras de Safari cambian el alto al deslizar: no se redibuja a mitad del gesto. */
+  function alCambiarTamano() { if (!moviendo) pintar(); }
   function alPerder(event) {
     event.preventDefault(); // Sin esto el navegador no lo devuelve.
     datos = null;
@@ -263,8 +294,11 @@ export function iniciarRelieve(canvas, avisar = () => {}) {
   canvas.addEventListener("webglcontextlost", alPerder);
   canvas.addEventListener("webglcontextrestored", alVolver);
   document.addEventListener("visibilitychange", seguir);
-  window.addEventListener("resize", pintar);
+  window.addEventListener("resize", alCambiarTamano);
   quieto.addEventListener("change", seguir);
+  // capture: también los paneles que se deslizan por dentro (listas, hojas).
+  const gesto = { capture: true, passive: true };
+  for (const tipo of GESTOS) window.addEventListener(tipo, alMover, gesto);
   pintar();
   raiz.dataset.relieve = "on";
   avisar(true);
@@ -275,8 +309,10 @@ export function iniciarRelieve(canvas, avisar = () => {}) {
     canvas.removeEventListener("webglcontextlost", alPerder);
     canvas.removeEventListener("webglcontextrestored", alVolver);
     document.removeEventListener("visibilitychange", seguir);
-    window.removeEventListener("resize", pintar);
+    window.removeEventListener("resize", alCambiarTamano);
     quieto.removeEventListener("change", seguir);
+    for (const tipo of GESTOS) window.removeEventListener(tipo, alMover, gesto);
+    clearTimeout(reanudar);
     delete raiz.dataset.relieve;
     raiz.style.removeProperty("--relieve-sx");
     raiz.style.removeProperty("--relieve-sy");

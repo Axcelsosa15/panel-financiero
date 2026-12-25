@@ -132,7 +132,17 @@ try {
     }
     await hoja.waitFor({ state: "detached" });
     const id = destino ? destino.split("#")[1] : "mov-2";
-    await p.waitForFunction((id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r && r.height && r.top < innerHeight && r.bottom > 0; }, id);
+    // Se espera dentro de la página: waitForFunction evalúa texto y el CSP del sitio lo bloquea.
+    await p.evaluate((id) => new Promise((listo, falla) => {
+      const hasta = performance.now() + 6000;
+      const mirar = () => {
+        const r = document.getElementById(id)?.getBoundingClientRect();
+        if (r && r.height && r.top < innerHeight && r.bottom > 0) listo();
+        else if (performance.now() > hasta) falla(new Error(`«${id}» no quedó a la vista`));
+        else requestAnimationFrame(mirar);
+      };
+      mirar();
+    }), id);
     await cx.close();
   }));
   console.log("ok  cada parte abre su cuenta, límite o movimiento");

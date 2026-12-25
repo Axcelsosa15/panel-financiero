@@ -1,5 +1,5 @@
 import {useMaster,MasterPickers,tabOrder} from "../master/Master.jsx";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import LoadingSkeleton from "../LoadingSkeleton";
 import NavIcon from "../NavIcon";
 import DayClock, { DayNotice } from "../DayClock.jsx";
@@ -20,6 +20,7 @@ import Patrones from "./Patrones";
 import Retos from "./Retos";
 import PresupuestoCompleto from "./PresupuestoCompleto";
 import Rutina from "./Rutina";
+import Herramientas from "./Herramientas";
 import { classicHref } from "./links.js";
 import { frameHref } from "./frameLinks.js";
 import { useFrameLinks } from "./useFrameLinks.js";
@@ -28,6 +29,7 @@ import { useArrastreHoja } from "./useArrastreHoja.js";
 import { FLOWS, FULL_VIEWS, IN_MAS, hrefOf, simpleRoute } from "./routes.js";
 import Buscador, { useBuscadorAtajo } from "./Buscador.jsx";
 import { longDate } from "./simpleModel.js";
+import { contadoresPestanas } from "./contadores.js";
 import Avisos from "../Avisos.jsx";
 import Gota from "../Gota.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
@@ -160,6 +162,8 @@ export default function SimpleApp({
   }, [route]);
 
   const flow = current?.flow || null;
+  // Cuánto espera en Pendientes y Pagos fijos, a la vista en su pestaña.
+  const contadores = useMemo(() => contadoresPestanas(state), [state]);
   const visibleTabs = !flow ? [] : layoutV3
     ? flow.tabs.slice().sort((a,b)=>(tabOrder[flow.id]?.indexOf(a.id)??0)-(tabOrder[flow.id]?.indexOf(b.id)??0))
     : flow.tabs;
@@ -183,6 +187,8 @@ export default function SimpleApp({
 
   // «← Volver a…»: la pantalla de la que llegaste, si era del diseño nuevo y no
   // está ya a la vista en la barra de pestañas (otro flujo, una semana, un día…).
+  // Cuando se pinta, las vistas completas no ponen su propio «← Volver a {pestaña}»:
+  // eran dos enlaces de volver apilados, y la pestaña ya está marcada en la barra.
   const previous = sessionTrail.previous();
   const previousLabel = previous ? routeLabel(previous) : null;
   const fullBack = current?.full ? current.tab.path : null;
@@ -227,7 +233,7 @@ export default function SimpleApp({
         {state ? <PatrimonioEncabezado state={state} /> : null}
         {state ? <CierresPatrimonio state={state} save={save} /> : null}
         <div className="s-legacy">
-          {current.full ? (
+          {current.full && !showBack ? (
             <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
           ) : null}
           {legacy}
@@ -245,14 +251,14 @@ export default function SimpleApp({
   } else if (current?.tab?.id === "cheque" && current.legacy === "/cheque") {
     body = state ? <Cheque state={state} save={save} /> : null;
   } else if (current?.full?.tab === "presupuesto" && /^\/presupuesto(\/[1-4])?$/.test(current.legacy || "")) {
-    body = state ? <PresupuestoCompleto key={current.legacy} state={state} save={save} route={current.legacy} /> : null;
+    body = state ? <PresupuestoCompleto key={current.legacy} state={state} save={save} route={current.legacy} volver={!showBack} /> : null;
   } else if (current?.tab?.id === "pasivos" && current.legacy === "/deudas") {
     // Pasivos: encabezado nuevo (total, mínimo y fecha libre) y la página completa debajo, sin cambios.
     body = (
       <div className="s-stack s-deudas-page">
         {state ? <DeudasEncabezado state={state} save={save} /> : null}
         <div className="s-legacy">
-          {current.full ? (
+          {current.full && !showBack ? (
             <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
           ) : null}
           {legacy}
@@ -262,13 +268,14 @@ export default function SimpleApp({
   } else if (current?.legacy) {
     body = (
       <div className="s-legacy">
-        {current.full ? (
+        {current.full && !showBack ? (
           <a className="s-link s-legacy-back" href={hrefOf(current.tab.path)}>← Volver a {current.tab.label}</a>
         ) : null}
         {legacy}
       </div>
     );
   } else if (current?.tab?.id === "rutina") body = <Rutina />;
+  else if (current?.tab?.id === "todas") body = <Herramientas state={state} />;
   else if (Page) body = <Page tab={current.tab.id} state={state} save={save} onQuickAdd={openQuick} layoutV3={layoutV3} />;
 
   return (
@@ -321,8 +328,16 @@ export default function SimpleApp({
                   href={hrefOf(tab.path)}
                   className={current.tab?.id === tab.id ? "is-on" : ""}
                   aria-current={current.tab?.id === tab.id ? "page" : undefined}
+                  aria-describedby={contadores[tab.id] ? `s-contador-${tab.id}` : undefined}
                 >
                   {tab.label}
+                  {contadores[tab.id] ? (
+                    <>
+                      {" "}<span className="s-badge" aria-hidden="true">{contadores[tab.id].n}</span>
+                      {/* Oculto: solo lo lee aria-describedby, así el nombre de la pestaña sigue siendo «Pendientes». */}
+                      <span hidden id={`s-contador-${tab.id}`}>{contadores[tab.id].texto}</span>
+                    </>
+                  ) : null}
                 </a>
               ))}
               <Gota activa={current.tab?.id} />
@@ -360,11 +375,23 @@ export default function SimpleApp({
         ) : null}
 
         {layoutV3&&current?.tab?.id==="resumen"&&state&&!state.accounts?.rows?.length&&!state.debts?.rows?.length&&!(state.ledger||[]).some(m=>m.transactions?.length)?<section className="s-card pf-first-use"><div><p className="s-eyebrow">Primer uso · opcional</p><h2>Prepara tu primera semana</h2><p className="s-muted">Empieza con tus saldos y obligaciones. El margen se calculará cuando tengas datos.</p></div><nav aria-label="Primeros pasos"><a href="#/patrimonio"><b>01</b>Agregar cuenta</a><a href="#/plan/presupuesto"><b>02</b>Configurar límites</a><a href="#/plan/cheque"><b>03</b>Planificar cheque</a><a href="#/hoy/anotar"><b>04</b>Anotar primer movimiento</a></nav><a className="s-link" href="#/herramientas/guia#importar">O importar un respaldo de ejemplo →</a></section>:null}
-        {current?.tab?.id==="ajustes"?<MasterPickers simple/>:null}
         {state || onMas ? (
           <div className={`s-view is-${motion.current.dir}`} key={pageKey}>
-            {current?.tab?.id === "ajustes" ? <><VidrioAjuste /><RelieveAjuste activo={relieve} disponible={relieveDisponible} onElegir={elegirRelieve} /></> : null}
             {body}
+            {/* Un solo aspecto (25 dic): el diseño nuevo manda. Los demás aspectos siguen,
+                juntos al final de Ajustes, sin borrarse. */}
+            {current?.tab?.id === "ajustes" ? (
+              <section className="s-clasico" aria-labelledby="s-clasico-title">
+                <header className="s-card s-clasico-head">
+                  <p className="s-eyebrow">Apariencia</p>
+                  <h2 id="s-clasico-title">Clásico: otros aspectos</h2>
+                  <p className="s-hint">El panel usa un solo aspecto: este diseño. Aquí quedan los demás por si quieres probarlos en este dispositivo. No cambian tus datos ni tus pestañas.</p>
+                </header>
+                <MasterPickers simple />
+                <VidrioAjuste />
+                <RelieveAjuste activo={relieve} disponible={relieveDisponible} onElegir={elegirRelieve} />
+              </section>
+            ) : null}
           </div>
         ) : null}
 

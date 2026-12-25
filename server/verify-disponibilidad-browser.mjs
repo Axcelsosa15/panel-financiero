@@ -386,6 +386,35 @@ try {
   assert.equal(await act.card.count(), 0, "se puede quitar");
   await act.cx.close();
   console.log("ok  ocultar importes y quitar la tarjeta");
+  // En el teléfono la hoja de «¿de dónde sale?» se baja con el dedo desde su cabecera;
+  // un tirón corto la deja en su sitio.
+  await enParalelo(async ([ruta, prefs, nombre]) => {
+    const t = await abrir(ruta, hogar(), { ...prefs, width: 390 });
+    const abrirHoja = async () => {
+      await t.card.locator('.disp-cifra-boton:has([data-disp="semana"])').click();
+      const hoja = t.p.locator('dialog.disp-traza[data-traza="semana"]');
+      await hoja.waitFor();
+      return hoja;
+    };
+    const tirar = async (hoja, dy) => {
+      const head = await hoja.locator(".disp-traza-head h2").boundingBox();
+      await t.p.mouse.move(head.x + 20, head.y + 4);
+      await t.p.mouse.down();
+      for (let i = 1; i <= 6; i += 1) await t.p.mouse.move(head.x + 20, head.y + 4 + (dy * i) / 6);
+      await t.p.mouse.up();
+    };
+    let hoja = await abrirHoja();
+    await tirar(hoja, 8);
+    assert.equal(await hoja.count(), 1, `${nombre}: un tirón corto no la cierra`);
+    await tirar(hoja, 420);
+    await hoja.waitFor({ state: "detached" });
+    hoja = await abrirHoja();
+    assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"), "si", `${nombre}: vuelve a abrir bien`);
+    await t.p.keyboard.press("Escape");
+    await hoja.waitFor({ state: "detached" });
+    await t.cx.close();
+  });
+  console.log("ok  la hoja se baja con el dedo en el teléfono");
   console.log("PASS Para gastar: hoy, semana y mes en los cuatro diseños");
 } finally {
   await browser.close();

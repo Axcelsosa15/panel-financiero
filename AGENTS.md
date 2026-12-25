@@ -9,6 +9,7 @@ Identidad: crema/verde/lima. No rediseñar sin que Axcel lo pida.
 - `src/styles.css` CSS legacy (3.903 líneas: nunca lo leas entero, busca con grep y lee rangos)
 - `server/verify-*.js` pruebas por área · `server/run-verify.js` corre las 80 suites
 - `CLAUDE.md` regla de merge (abajo resumida) · `docs/` guías puntuales
+- Antes de cambiar algo grande lee el documento de su tema: `ARCHITECTURE.md`, `DATABASE.md`, `TESTING.md`, `SECURITY.md`
 
 ## Cómo trabajar gastando poco
 1. Busca primero (`grep -rn`), lee solo los rangos necesarios. Archivo de >300 líneas: nunca entero.
@@ -22,6 +23,10 @@ Identidad: crema/verde/lima. No rediseñar sin que Axcel lo pida.
    - Antes de empezar, mira qué archivos tocan los PR abiertos: `gh api "repos/{owner}/{repo}/pulls?state=open"` y `gh api repos/{owner}/{repo}/pulls/<n>/files`. Si alguno toca los tuyos, díselo a Axcel antes de editar.
    - Antes de mergear, trae `main` y revisa si cambió lo mismo que tú; si cambió, vuelve a correr la prueba de esa pantalla.
    - Ejemplo (25 dic 2026): el #293 reescribió parte de «Necesita atención» a la hora de publicarse el #291. Salió bien porque una prueba fijaba el resultado.
+
+## Linter y tipos (nivel 5)
+- `npm run lint` (ESLint) y `npm run typecheck` (TypeScript sobre el JS) corren en los PR y comparan con main: fallan solo si un archivo tiene **más** problemas de una regla que en main.
+- Lo que ya había en main no frena. Si el check marca algo, es tuyo: arréglalo, no lo tapes con un `eslint-disable` ni con `@ts-ignore`.
 
 ## Merge
 No mergees hasta que `verify` esté en `success` sobre la cabeza actual del PR

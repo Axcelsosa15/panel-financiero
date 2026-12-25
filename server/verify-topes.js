@@ -20,6 +20,9 @@ import { normalizeImportModel } from "./importModel.js";
 import { loadModel, openDb, replaceModel } from "./db.js";
 import { cuentaDeCategoria, nivelBarra, presupuestoPorCuenta, semanaDe, textoQueda, topesConCambios, topesDe, topesHoy, totalDe } from "../src/simple/topes.js";
 import { HOY_WIDGETS } from "../src/simple/hoyWidgets.js";
+import { categoryBars } from "../src/simple/simpleModel.js";
+import { compute } from "./finance.js";
+import { initialData } from "./initial.js";
 
 const checks = [];
 function ok(name) {
@@ -267,12 +270,12 @@ ok("nivelBarra y textoQueda leen igual en Hoy, categoría y cuenta");
   assert.equal(topesHoy(st).filter((row) => row.categoria === "Comida").length, 1);
 }
 {
-  // Línea del mes ($100) y de la semana 1 ($50) con un solo gasto de $20 en la semana 1:
-  // la del mes ya cuenta ese gasto, así que no se cuenta dos veces.
+  // assignToBudget asigna el gasto de $20 SOLO a la semana 1, no también al mes.
+  // El guard original contra contar dos veces sigue exigiendo $20.
   const st = {
     today: "2026-12-18",
     budget: { variable: { lines: [
-      { id: 1, name: "Comida", monthlyAmount: 100, spent: 20, week: null },
+      { id: 1, name: "Comida", monthlyAmount: 100, spent: 0, week: null },
       { id: 2, name: "Comida", monthlyAmount: 50, spent: 20, week: 1 },
     ] } },
     ledger: [],
@@ -282,6 +285,49 @@ ok("nivelBarra y textoQueda leen igual en Hoy, categoría y cuenta");
   assert.equal(comida.mes.gastado, 20, "el gasto de la semana no se cuenta dos veces");
 }
 ok("una categoría con varias líneas suma su tope del mes");
+
+// L2-22: test with the real computation rather than a fabricated overlapping
+// monthly/weekly state. Two genuinely disjoint allocations must sum exactly in
+// the aggregate cap and account rollup, but not be two editable monthly bars.
+{
+  const today = new Date(2026, 11, 20);
+  const model = seedToModel(initialData(today));
+  const month = model.months[0];
+  model.accounts = [{ id: 1, kind: "banco", name: "Banco QA", openingBalance: 500, sortOrder: 1 }];
+  model.settings.topes = [{ categoria: "Comida", seccion: "variable", dia: null, semana: null, cuentaId: 1 }];
+  model.budgetLines = [
+    { id: 1, group: "variable", name: "Comida", monthlyAmount: 10.01, week: null, sortOrder: 1 },
+    { id: 2, group: "variable", name: "Comida", monthlyAmount: 5.02, week: 2, sortOrder: 2 },
+    { id: 3, group: "fijo", name: "Gas", monthlyAmount: 7.03, week: 3, sortOrder: 3 },
+  ];
+  model.txns = [
+    { id: 1, monthId: month.id, week: 1, section: "variable", name: "Comida", amount: 12.04, date: "2026-12-01", accountId: 1, sortOrder: 1 },
+    { id: 2, monthId: month.id, week: 2, section: "variable", name: "Comida", amount: 6.05, date: "2026-12-08", accountId: 1, sortOrder: 2 },
+    { id: 3, monthId: month.id, week: 3, section: "fijo", name: "Gas", amount: 8.06, date: "2026-12-15", accountId: 1, sortOrder: 3 },
+  ];
+  const computed = { ...compute(model, today), settings: model.settings };
+  const original = structuredClone(computed);
+  assert.deepEqual(computed.budget.variable.lines.map(l => [l.id,l.spent]), [[1,12.04],[2,6.05]]);
+  assert.deepEqual(categoryBars(computed).map(b => b.id), [1], "solo la fila mensual se puede editar");
+  assert.equal(categoryBars(computed).filter(b => b.over).length, 1, "Hoy no repite Comida ni presenta Gas semanal como mensual");
+  const weekly = categoryBars(computed, "weekly");
+  assert.deepEqual(weekly.map(b => [b.id,b.week]).sort((a,b)=>a[0]-b[0]), [[2,2],[3,3]], "aviso de líneas semanales identificables");
+  assert.equal(categoryBars(computed, "all").length, 3, "la agrupación puede leer todas las asignaciones");
+  const caps = topesHoy(computed);
+  const comida = caps.find(r => r.categoria === "Comida");
+  assert.deepEqual(comida.mes, { tope:15.03, gastado:18.09, queda:-3.06, over:true, pct:100 });
+  assert.equal(caps.filter(r => r.categoria === "Comida").length,1);
+  const account = presupuestoPorCuenta(computed).find(r => r.cuentaId===1);
+  assert.equal(account.limite,15.03);
+  assert.equal(account.gastado,18.09);
+  assert.deepEqual(account.categorias,["Comida"],"una categoría se nombra una sola vez");
+  const gas = presupuestoPorCuenta(computed).find(r => r.cuentaId==null);
+  assert.equal(gas.limite,7.03);assert.equal(gas.gastado,8.06);
+  assert.equal(computed.budgetSpent,26.15);
+  assert.equal(computed.budgetTotal,22.06);
+  assert.deepEqual(computed,original,"no se modifica estado ni asignación semanal");
+}
+ok("L2-22: barras mensuales separadas; asignaciones semanales siguen en tope y cuenta, sin pérdidas ni duplicados");
 
 // 2. El nombre se guarda como lo tiene la categoría: sin colapsar espacios ni cortar.
 {

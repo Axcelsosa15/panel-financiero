@@ -32,14 +32,17 @@ const browser = await chromium.launch({
 });
 await mkdir("qa-screenshots", { recursive: true });
 
-async function open({ width = 390, daily = "actual", vidrio = true, motion = "reduce", contrast = "no-preference", webgl = "forzar" } = {}) {
+// Relieve viene apagado de inicio (un solo aspecto, 25 dic): las pruebas del dibujo lo encienden; `relieve: null` deja el de inicio.
+async function open({ width = 390, daily = "actual", vidrio = true, motion = "reduce", contrast = "no-preference", webgl = "forzar", horaFija = true, relieve = "relieve" } = {}) {
   const movil = width < 700;
   const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: motion, contrast, isMobile: movil, hasTouch: movil });
   const page = await context.newPage();
   page.on("pageerror", (error) => { throw error; });
-  await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
-  await page.addInitScript(({ key, model, daily, vidrio, webgl }) => {
+  // La hora fija también controla los temporizadores; quien mide pausas en tiempo real la apaga.
+  if (horaFija) await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+  await page.addInitScript(({ key, model, daily, vidrio, webgl, relieve }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
+    if (relieve && !localStorage.getItem("panel-financiero-fondo")) localStorage.setItem("panel-financiero-fondo", relieve);
     localStorage.setItem("panel-financiero-layout-version", daily);
     localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
     if (vidrio) localStorage.setItem("panel-financiero-vidrio", "on");
@@ -59,7 +62,7 @@ async function open({ width = 390, daily = "actual", vidrio = true, motion = "re
       window.__perder = gl.getExtension("WEBGL_lose_context");
       return gl;
     };
-  }, { key, model, daily, vidrio, webgl });
+  }, { key, model, daily, vidrio, webgl, relieve });
   return { context, page };
 }
 const listo = (page) => page.locator("html[data-relieve]").waitFor({ timeout: 15000 });
@@ -126,12 +129,19 @@ const masOscuro = (page) => page.evaluate(() => {
 });
 
 async function interruptor() {
-  const { context, page } = await open();
+  const { context, page } = await open({ relieve: null });
   await page.goto(`${base}/herramientas/ajustes`);
-  await listo(page);
-  const hogar = await page.evaluate((k) => localStorage.getItem(k), key);
-  assert.equal(await fondo(page), "rgba(0, 0, 0, 0)", "encendido de inicio: deja ver el lienzo");
   const grupo = page.getByRole("group", { name: "Fondo Relieve" });
+  // Vive en la sección «Clásico» de Ajustes.
+  assert.equal(await page.locator(".s-clasico").getByRole("group", { name: "Fondo Relieve" }).count(), 1, "Relieve está en Clásico");
+  await grupo.waitFor();
+  const hogar = await page.evaluate((k) => localStorage.getItem(k), key);
+  assert.equal(await page.locator("html[data-relieve]").count(), 0, "apagado de inicio: un solo aspecto");
+  assert.equal(await fondo(page), "rgb(243, 244, 239)", "apagado de inicio: el fondo de siempre");
+  assert.equal(await grupo.getByRole("button", { name: "Apagado" }).getAttribute("aria-pressed"), "true", "apagado de inicio en el interruptor");
+  await grupo.getByRole("button", { name: "Encendido" }).click();
+  await listo(page);
+  assert.equal(await fondo(page), "rgba(0, 0, 0, 0)", "encendido: deja ver el lienzo");
   await grupo.getByRole("button", { name: "Apagado" }).click();
   assert.equal(await page.locator(".s-relieve").count(), 0, "apagado: sin lienzo");
   assert.equal(await fondo(page), "rgb(243, 244, 239)", "apagado: el fondo de siempre");
@@ -170,6 +180,35 @@ async function movimiento() {
   assert.equal(await fondo(page), "rgb(243, 244, 239)", "sin GPU: el fondo de siempre, no un hueco");
   await page.evaluate(() => window.__perder.restoreContext());
   await listo(page);
+  await context.close();
+}
+
+/** Mientras deslizas no se redibuja: la GPU queda libre para el desplazamiento; al soltar sigue. */
+async function alDeslizar() {
+  const { context, page } = await open({ motion: "no-preference", horaFija: false });
+  await page.goto(`${base}/hoy`);
+  await listo(page);
+  await dibuja(page, (await cuadros(page)) + 3);
+  // Lo que dibuja sin tocar nada en el mismo rato: la vara contra la que se mide.
+  let antes = await cuadros(page);
+  let desde = Date.now();
+  await page.waitForTimeout(800);
+  const sinTocar = (await cuadros(page) - antes) / (Date.now() - desde);
+  await page.mouse.move(195, 500);
+  await page.mouse.wheel(0, 60);
+  await page.waitForTimeout(60);
+  antes = await cuadros(page);
+  desde = Date.now();
+  for (let i = 0; i < 10; i += 1) {
+    await page.mouse.wheel(0, i % 2 ? -60 : 60);
+    await page.waitForTimeout(60);
+  }
+  const deslizando = await cuadros(page) - antes;
+  const esperados = sinTocar * (Date.now() - desde);
+  assert.ok(esperados >= 4, `sin tocar dibuja muy poco para medir (${esperados.toFixed(1)} cuadros)`);
+  // Un cuadro de margen: con la GPU por software, CI a veces tarda más que la pausa entre dos giros de rueda.
+  assert.ok(deslizando <= 1, `mientras deslizas el fondo no se redibuja: ${deslizando} cuadros (sin tocar, ${esperados.toFixed(0)})`);
+  await dibuja(page, antes + deslizando + 2);
   await context.close();
 }
 
@@ -278,6 +317,9 @@ async function texto(daily, width, vidrio) {
 try {
   await Promise.all([interruptor(), movimiento(), quieto(), sinSoporte("no"), sinSoporte("software"), seVaAlEmpezar()]);
   console.log("ok  relieve: interruptor, movimiento, pausa, GPU perdida, quieto, sin WebGL y lienzo que se va al empezar");
+  // Sola: con otras páginas dibujando a la vez, los tiempos de la pausa no se miden bien.
+  await alDeslizar();
+  console.log("ok  relieve: mientras deslizas no se redibuja, y al soltar sigue");
   await Promise.all([["actual", 390, true], ["v3", 390, true], ["actual", 1280, false], ["v3", 1280, false]].map((caso) => texto(...caso)));
   console.log("ok  relieve: todo texto suelto del modo diario lleva veladura y conserva 4.5:1");
 } finally {

@@ -21,7 +21,7 @@ import {
   updatePlan,
   upsertJournal,
 } from "./plansJournal.js";
-import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
+import { asDate, compute, isoDate, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
 import { buildWorkbook } from "./export.js";
 import { normalizeImportModel } from "./importModel.js";
 import { createUndoHistory } from "./undoHistory.js";
@@ -659,6 +659,8 @@ app.patch("/api/prop-evals/:id", (req, res) => {
     if (!PROP_STATUSES.has(body.status)) fail("Estado no válido");
     status = body.status;
   }
+  const markingPaid = row.status !== "pagada" && status === "pagada";
+  const payoutDate = "payoutDate" in body ? optionalDate(body.payoutDate) : row.payout_date;
   db.prepare(`UPDATE prop_eval SET firm_name=?, label=?, cost=?, purchase_date=?, status=?, payout_amount=?, payout_date=?, notes=? WHERE id=?`).run(
     firmName,
     "label" in body ? optionalText(body.label) : row.label,
@@ -666,7 +668,7 @@ app.patch("/api/prop-evals/:id", (req, res) => {
     "purchaseDate" in body ? optionalDate(body.purchaseDate) : row.purchase_date,
     status,
     "payoutAmount" in body ? optionalAmount(body.payoutAmount) : row.payout_amount,
-    "payoutDate" in body ? optionalDate(body.payoutDate) : row.payout_date,
+    markingPaid ? payoutDate || row.payout_date || isoDate(new Date()) : payoutDate,
     "notes" in body ? optionalText(body.notes) : row.notes,
     id,
   );
@@ -931,13 +933,15 @@ app.delete("/api/transfers/:groupId", (req, res) => {
 
 app.post("/api/txns", (req, res) => {
   const monthId = Number(req.body?.monthId);
-  const week = Number(req.body?.week);
   const section = req.body?.section;
   const month = db.prepare("SELECT id, year, month FROM month WHERE id = ? AND household_id = ?").get(monthId, HOUSEHOLD_ID);
   if (!month) fail("Mes no válido");
-  if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
   if (!SECTIONS.has(section)) fail("Sección no válida");
-  assertDateInMonth(optionalDate(req.body?.date), month, fail);
+  const date = optionalDate(req.body?.date);
+  assertDateInMonth(date, month, fail);
+  // Una fecha válida manda; sin fecha conservamos la semana indicada.
+  const week = date ? weekOf(asDate(date), month.year, month.month) : Number(req.body?.week);
+  if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
   const time = optionalTime(req.body?.time, fail);
   const mood = optionalMood(req.body?.mood, fail);
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = ?").get(monthId, week, section).n;
@@ -947,7 +951,7 @@ app.post("/api/txns", (req, res) => {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`).run(
     HOUSEHOLD_ID, monthId, week, section,
     optionalText(req.body?.name),
-    optionalDate(req.body?.date),
+    date,
     optionalAmount(req.body?.amount),
     optionalText(req.body?.notes),
     req.body?.paid ? 1 : null,
@@ -1023,6 +1027,11 @@ app.patch("/api/txns/:id", (req, res) => {
   if ("date" in body) assertDateInMonth(date, month, fail);
   const week = weekFromDateOrBody(txn.week, date);
   if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+  const amount = "amount" in body ? optionalAmount(body.amount) : txn.amount;
+  // Mes can leave an unfinished amount null; a recorded amount must not disappear.
+  if ("amount" in body && (amount === 0 || (amount == null && txn.amount != null))) {
+    fail("El monto tiene que ser mayor que cero");
+  }
   tx(db, () => {
   const accountId = "accountId" in body || body.newAccount != null ? txnAccount(body) : txn.account_id;
   const mood = "mood" in body ? optionalMood(body.mood, fail) : leerMood(txn.mood);
@@ -1030,7 +1039,7 @@ app.patch("/api/txns/:id", (req, res) => {
     week,
     "name" in body ? optionalText(body.name) : txn.name,
     date,
-    "amount" in body ? optionalAmount(body.amount) : txn.amount,
+    amount,
     "notes" in body ? optionalText(body.notes) : txn.notes,
     "paid" in body ? (body.paid ? 1 : null) : txn.paid,
     "method" in body ? optionalText(body.method) : txn.method,

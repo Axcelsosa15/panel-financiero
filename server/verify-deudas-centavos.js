@@ -1,6 +1,7 @@
 /** Deudas en centavos exactos (B9 / TD20) y sin «-$0» en pantalla. */
 import assert from "node:assert/strict";
 import { compute } from "./finance.js";
+import { encabezadoDeudas } from "../src/simple/deudasEncabezado.js";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { money, moneyWhole, pct } from "../src/format.js";
@@ -48,6 +49,63 @@ const vacia = structuredClone(base);
 vacia.debts = [{ id: 1, name: "Sin saldo", currentBalance: null, minPayment: null, sortOrder: 1 }];
 assert.equal(compute(vacia, today).debts.rows[0].balanceAfter, null);
 assert.equal(compute(vacia, today).debts.totalMin, 0);
+
+// Pasivos solo suma mínimos de obligaciones con saldo positivo y nombre.
+// El mínimo histórico que consumen los ratios de Movimientos no debe cambiar.
+const mixed = structuredClone(base);
+mixed.txns = [{ id: 1, monthId: month.id, week: 1, section: "ingreso", name: "QA ingreso", amount: 1000, date: "2026-12-04", sortOrder: 1 }];
+mixed.debts = [
+  { id: 1, name: "Activa", currentBalance: 100.01, minPayment: 20.01, apr: 0, sortOrder: 1 },
+  { id: 2, name: "Saldada", currentBalance: 0, minPayment: 50, apr: 0, sortOrder: 2 },
+  { id: 3, name: "Sin saldo conocido", currentBalance: null, minPayment: 10.10, apr: 0, sortOrder: 3 },
+  { id: 4, name: "Sin mínimo", currentBalance: 0.02, minPayment: null, apr: 0, sortOrder: 4 },
+  { id: 5, name: null, currentBalance: 5, minPayment: 3, apr: 0, sortOrder: 5 },
+];
+const state = compute(mixed, today), header = encabezadoDeudas(state);
+assert.equal(header.total, 100.03);
+assert.equal(header.minimo, 20.01);
+assert.equal(state.debts.activeTotalBalance, header.total, "saldo activo coincide con encabezado");
+assert.equal(state.debts.activeTotalMin, header.minimo, "mínimo activo coincide con encabezado");
+assert.equal(state.debts.totalMin, 83.11, "mínimo general conserva su contrato");
+assert.equal(state.dashboard.totalMin, 83.11);
+assert.equal(state.kpis.minVsAverageIncome, 83.11 / 1000, "ratio de Movimientos no cambia");
+assert.ok(header.provisional);
+assert.ok(header.saldosDesconocidos.includes("Sin saldo conocido"));
+assert.ok(header.faltan.includes("Sin mínimo"));
+
+const inactive = structuredClone(mixed);
+inactive.debts = mixed.debts.filter(d => d.id === 2 || d.id === 3);
+const noActive = compute(inactive, today), noActiveHeader = encabezadoDeudas(noActive);
+assert.equal(noActive.debts.activeTotalBalance, 0);
+assert.equal(noActive.debts.activeTotalMin, 0);
+assert.equal(noActive.debts.totalMin, 60.10);
+assert.equal(noActiveHeader.minimo, 0);
+assert.ok(noActiveHeader.provisional, "saldo desconocido no se declara resuelto");
+
+// 150 mezclas deterministas de saldos positivos, cero, desconocidos y filas
+// sin nombre: el resultado esperado se calcula en enteros, no en floats.
+for (let i = 1; i <= 150; i++) {
+  const model = structuredClone(base);
+  model.debts = Array.from({length: 8}, (_, j) => {
+    const type = (i + j) % 4;
+    return { id: j+1, name: type === 3 ? null : "QA "+j,
+      currentBalance: type === 1 ? 0 : type === 2 ? null : (1 + (i*293+j*97)%12345)/100,
+      minPayment: j%3 === 0 ? null : (1 + (i*79+j*31)%5000)/100,
+      apr: 0, sortOrder: j+1 };
+  });
+  const active = model.debts.filter(d => d.name && d.currentBalance > 0);
+  const expectedBalance = suma(active.map(d => Math.round(d.currentBalance*100)))/100;
+  const expectedMin = suma(active.map(d => Math.round((d.minPayment??0)*100)))/100;
+  const allMin = suma(model.debts.map(d => Math.round((d.minPayment??0)*100)))/100;
+  const computed = compute(model, today);
+  const h = encabezadoDeudas(computed);
+  assert.equal(computed.debts.activeTotalBalance, expectedBalance);
+  assert.equal(computed.debts.activeTotalMin, expectedMin);
+  assert.equal(computed.debts.totalMin, allMin);
+  assert.equal(h.total, expectedBalance);
+  assert.equal(h.minimo, expectedMin);
+}
+console.log("PASS Pasivos: 150 mezclas exactas, mínimo del encabezado y base coherentes");
 
 assert.equal(money(-4e-17), "$0");
 assert.equal(money(-0.001), "$0");

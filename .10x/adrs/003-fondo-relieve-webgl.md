@@ -50,3 +50,14 @@ texturas ni dependencias:
 El costo por cuadro queda igual (la capa lejana usa 3 octavas en vez de 4) y
 baja a 20 cuadros por segundo. La veladura sigue midiéndose contra el píxel más
 oscuro en `verify-relieve-browser.mjs`.
+
+## Actualización 2026-12-25: pausa al deslizar
+Para que el desplazamiento a 120 Hz del iPhone no comparta la GPU con el fondo:
+- Mientras deslizas, giras la rueda o tienes el dedo en la pantalla, el lienzo
+  no se redibuja; sigue donde iba 250 ms después del último movimiento
+  (`PAUSA_AL_MOVER_MS`). A ~3 px por segundo la pausa no se ve.
+- El cambio de alto de las barras de Safari al deslizar ya no redibuja a mitad
+  del gesto (antes, cada `resize` pintaba un cuadro entero).
+- Diseño, nitidez (hasta 3x) y 20 cuadros por segundo en reposo, sin cambios.
+Medido en Chromium con GPU por software, 390×844 a 3x, 3 s deslizando: de 8
+cuadros (23,7 M píxeles) a 1 (3,0 M). `verify-relieve-browser.mjs` lo vigila.
