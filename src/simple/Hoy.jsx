@@ -328,7 +328,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
               </a>
             ) : null}
             {displayedMoves.length ? (
-              <a className="s-ghost s-hoy-anotar" href={hrefOf("/hoy/anotar")}>+ Anotar</a>
+              <button type="button" className="s-ghost s-hoy-anotar" onClick={() => onQuickAdd("variable")}>+ Anotar</button>
             ) : null}
           </div>
         </header>
@@ -373,7 +373,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           <div className="s-hoy-vacio">
             <p>{activePeriod==="hoy"?"Aún no anotas nada hoy.":"No hay movimientos registrados en este período."}</p>
             <div className="s-hoy-vacio-acciones">
-              <a className="s-primary s-hoy-cta" href={hrefOf("/hoy/anotar")}>Anotar un gasto</a>
+              <button type="button" className="s-primary s-hoy-cta" onClick={() => onQuickAdd("variable")}>Anotar un gasto</button>
               {todosMovimientos}
             </div>
           </div>

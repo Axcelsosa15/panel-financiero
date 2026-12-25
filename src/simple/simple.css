@@ -547,8 +547,8 @@
 /* iPhone bajito: teclas menos altas y categorías en una fila que se desliza. */
 @media (max-height: 700px) and (max-width: 760px) {
   .s-keypad button { min-height: 48px; }
-  .s-quick-cats .s-chips:not(.is-todas) { flex-wrap: nowrap; overflow-x: auto; margin-inline: -20px; padding-inline: 20px; scrollbar-width: none; }
-  .s-quick-cats .s-chip { flex: none; }
+  .s-quick-cats .s-chips:not(.is-todas), .s-quick .s-mood .s-chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -20px; padding-inline: 20px; scrollbar-width: none; }
+  .s-quick-cats .s-chip, .s-quick .s-mood .s-chip { flex: none; }
 }
 @media (pointer: fine) and (min-width: 760px) {
   .s-keypad { display: none; }
@@ -731,6 +731,25 @@
 @media (max-width: 760px) {
   .s-sheet-backdrop { place-items: end stretch; padding: 0; }
   .s-sheet { width: 100%; border-radius: 20px 20px 0 0; max-height: 92dvh; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+}
+/* La emoción se ve sin deslizar (L2-3): con menos alto, categorías y emociones
+   van en una fila que se desliza y el teclado se aprieta, sin bajar de 44 px. */
+@media (max-width: 760px) and (max-height: 860px) { .s-sheet-quick .s-quick { gap: 8px; } }
+@media (max-width: 760px) and (max-height: 780px) {
+  .s-sheet-quick .s-keypad button { min-height: 48px; }
+  .s-sheet-quick :is(.s-quick-cats .s-chips:not(.is-todas), .s-mood .s-chips) { flex-wrap: nowrap; overflow-x: auto; margin-inline: -20px; padding-inline: 20px; scrollbar-width: none; }
+  .s-sheet-quick :is(.s-quick-cats, .s-mood) .s-chip { flex: none; }
+}
+@media (max-width: 760px) and (max-height: 720px) {
+  .s-sheet-quick .s-quick { gap: 6px; }
+  .s-sheet-quick .s-keypad { gap: 4px; }
+  .s-sheet-quick .s-keypad button { min-height: 44px; }
+}
+@media (max-width: 760px) and (max-height: 600px) {
+  .s-sheet-quick .s-amount-field { padding-block: 1px; }
+  .s-sheet-quick .s-mood { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .s-sheet-quick .s-mood .s-muted { display: none; }
+  .s-sheet-quick .s-mood .s-chips { margin-left: 0; padding-left: 0; }
 }
 /* En pantallas bajas, dejar accesible la primera categoría sin tapar Guardar. */
 @media (max-width: 760px) and (max-height: 600px) { .s-sheet-quick .s-quick { gap: 6px; } }
@@ -2096,7 +2115,7 @@
 .s-hoy-moves-head h2 { min-width: 0; overflow-wrap: anywhere; }
 .s-hoy-moves-total { margin-top: -6px; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
 .s-hoy-moves-actions { display: flex; align-items: center; justify-content: flex-end; flex: 0 0 auto; min-width: 0; max-width: 50%; margin-inline-start: auto; flex-wrap: wrap; gap: 8px; }
-.s-hoy-moves-actions > a { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.s-hoy-moves-actions > :is(a, button) { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 /* The weekly title needs three lines at 320px with a wide fallback font.
    Reserve that measured height so changing period keeps the selector under
    the finger, while the action retains its full tap area. */
