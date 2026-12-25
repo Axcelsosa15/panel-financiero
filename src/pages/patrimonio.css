@@ -137,3 +137,56 @@ main.tower.balance-tower .sub a {
 main.tower.propfirms-tower .pf-quemadas button { min-height: 44px; }
 main.tower.propfirms-tower .add-form button[type="submit"],
 main.tower.propfirms-tower .pf-pending li button { min-height: 44px; }
+
+/* Estructura de cuentas: Tipo > Banco > Cuenta > Tarjeta.
+   Tokens del diseño nuevo dentro del marco (--s-*); los del panel completo fuera. */
+.ec-tree { display: grid; gap: var(--ds-space-3); }
+.ec-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--ds-space-2) var(--ds-space-4); }
+.ec-head h2 { margin: 0; }
+.ec-head .hint { margin: var(--ds-space-1) 0 0; max-width: 60ch; }
+.ec-head .button { display: inline-flex; align-items: center; min-height: 44px; }
+.ec-groups, .ec-accounts, .ec-items, .ec-cards { list-style: none; margin: 0; padding: 0; }
+.ec-groups { display: grid; gap: var(--ds-space-2); }
+.ec-group > details {
+  border: 1px solid var(--s-line, var(--ds-divider));
+  border-radius: var(--s-radius, var(--ds-radius-card));
+  background: var(--s-card, var(--surface));
+}
+.ec-group summary {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-3);
+  min-height: 44px; padding: var(--ds-space-3) var(--ds-space-4); cursor: pointer; list-style: none;
+}
+.ec-group summary::-webkit-details-marker { display: none; }
+.ec-group summary::after { content: "›"; color: var(--s-muted, var(--text-secondary)); transition: transform .18s ease; }
+.ec-group details[open] > summary::after { transform: rotate(90deg); }
+.ec-group-name { display: grid; gap: 2px; min-width: 0; margin-inline-end: auto; }
+.ec-group-name small, .ec-account-main small, .ec-total small { color: var(--s-muted, var(--text-secondary)); font-size: var(--ds-text-small); font-weight: 450; }
+.ec-total, .ec-amount { font-variant-numeric: tabular-nums; font-weight: 650; white-space: nowrap; }
+.ec-note { margin: 0 var(--ds-space-4) var(--ds-space-2); }
+.ec-bank { padding: 0 var(--ds-space-4) var(--ds-space-2); }
+.ec-bank + .ec-bank { border-top: 1px solid var(--s-line, var(--ds-divider)); padding-top: var(--ds-space-2); }
+.ec-bank-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ds-space-3); }
+.ec-bank-head h3 { margin: var(--ds-space-1) 0; font-size: var(--ds-text-label); text-transform: uppercase; letter-spacing: .04em; color: var(--s-muted, var(--text-secondary)); }
+.ec-accounts, .ec-items { display: grid; }
+.ec-items { padding: 0 var(--ds-space-4) var(--ds-space-2); }
+.ec-account {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--ds-space-1) var(--ds-space-3);
+  padding: var(--ds-space-2) 0 var(--ds-space-2) var(--ds-space-3);
+  border-inline-start: 2px solid var(--s-line, var(--ds-divider));
+}
+.ec-account + .ec-account { border-top: 1px dashed var(--s-line, var(--ds-divider)); }
+.ec-account-main { display: grid; gap: 1px; min-width: 0; }
+/* Enlace con área de toque de 44px aunque el nombre sea corto. */
+.ec-account-name { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; overflow-wrap: anywhere; }
+.ec-move { grid-column: 1 / -1; display: flex; }
+.ec-move select { min-height: 44px; max-width: 100%; }
+.ec-cards { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--ds-space-1); }
+.ec-actions { padding: 0 var(--ds-space-4) var(--ds-space-3); }
+.ec-actions .ghost, .ec-actions .button { min-height: 44px; }
+@media (min-width: 720px) {
+  .ec-account { grid-template-columns: minmax(0, 1fr) auto minmax(150px, 220px); }
+  .ec-move { grid-column: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .ec-group summary::after { transition: none; } }
+.ec-linked { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ds-space-1) var(--ds-space-3); font-size: var(--ds-text-small); color: var(--s-muted, var(--text-secondary)); }
+.ec-linked .ghost { min-height: 44px; }

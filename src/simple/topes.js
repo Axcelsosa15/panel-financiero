@@ -50,21 +50,57 @@ export function topesGuardados(state) {
   return (Array.isArray(state?.accounts?.rows) ? pruneTopesAccounts(saved,state.accounts.rows) : saved) || [];
 }
 
+function importeGasto(txn) {
+  if (!txn || txn.transferGroupId != null || txn.transferLeg != null) return 0;
+  if (txn.section !== "variable" && txn.section !== "fijo") return 0;
+  return Math.max(0, num(txn.amount));
+}
+
 /** Gastos de fijo y variable en los meses del plan, sin transferencias. */
 function gastos(state) {
   const out = [];
   for (const month of Array.isArray(state?.ledger) ? state.ledger : []) {
     if (month?.month?.kind && month.month.kind !== "plan") continue;
     for (const txn of Array.isArray(month?.transactions) ? month.transactions : []) {
-      if (!txn || txn.transferGroupId != null || txn.transferLeg != null) continue;
-      if (txn.section !== "variable" && txn.section !== "fijo") continue;
-      const amount = num(txn.amount);
+      const amount = importeGasto(txn);
+      if (amount <= 0) continue;
       const date = String(txn.date || "").slice(0, 10);
-      if (amount <= 0 || !ISO.test(date)) continue;
+      if (!ISO.test(date)) continue;
       out.push({ date, amount, section: txn.section, name: key(txn.name) });
     }
   }
   return out;
+}
+
+/** Día civil válido: no asignar un pago sin fecha o con fecha imposible a un día. */
+function fechaCivil(value) {
+  const date = String(value || "").slice(0, 10);
+  return ISO.test(date) && new Date(utc(date)).toISOString().slice(0, 10) === date ? date : null;
+}
+
+/**
+ * Gasto sin categoría, aparte de topesHoy/totalDe. Día y semana usan la fecha
+ * real de los gastos, incluso entre meses; mes usa el mes activo del presupuesto
+ * e incluye los registros sin fecha. No se atribuye a ningún tope ni se escribe.
+ */
+export function topesSinCategoria(state, today = state?.today) {
+  const hoy = fechaCivil(today);
+  const semana = hoy ? semanaDe(hoy) : null;
+  const activeId = state?.activeMonth?.id;
+  let dia = 0, semanal = 0, mes = 0;
+  for (const row of Array.isArray(state?.ledger) ? state.ledger : []) {
+    if (row?.month?.kind && row.month.kind !== "plan") continue;
+    for (const txn of Array.isArray(row?.transactions) ? row.transactions : []) {
+      const amount = importeGasto(txn);
+      if (amount <= 0 || key(txn.name)) continue;
+      const amountCents = Math.round(amount * 100);
+      if (activeId != null && row?.month?.id === activeId) mes += amountCents;
+      const date = fechaCivil(txn.date);
+      if (date && date === hoy) dia += amountCents;
+      if (date && semana && date >= semana.desde && date <= semana.hasta) semanal += amountCents;
+    }
+  }
+  return { dia: dia / 100, semana: semanal / 100, mes: mes / 100 };
 }
 
 function medida(tope, gastado) {

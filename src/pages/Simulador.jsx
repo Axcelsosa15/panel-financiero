@@ -63,7 +63,7 @@ export default function Simulador({ state, save }) {
     scenarioRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
   }
 
-  /** Un escenario de abajo llena el de arriba; el plan real sigue igual hasta aplicar. */
+  /** El pago extra de un escenario llena el de arriba; el plan real sigue igual hasta aplicar. */
   function probarEscenario({ extra, estrategia }) {
     setDraftStrategy(estrategia);
     chooseScenario(extra);
@@ -149,6 +149,9 @@ export default function Simulador({ state, save }) {
         {notice ? <p className="hint" role="status">{notice}</p> : null}
       </section>
       <PanelWorkspace page="simulador">
+        <WorkspacePanel id="escenarios" label="Escenarios lado a lado" minSpan={6}>
+          <SimuladorEscenarios state={state} busy={busy} onProbar={probarEscenario} />
+        </WorkspacePanel>
         <WorkspacePanel id="metrics" label="Indicadores" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores del simulador">
         <article className="ops-cell">
@@ -235,9 +238,6 @@ export default function Simulador({ state, save }) {
               </tbody>
             </table>
           </div>
-        </WorkspacePanel>
-        <WorkspacePanel id="escenarios" label="Escenarios lado a lado" enabled={sim.count > 0} minSpan={6}>
-          <SimuladorEscenarios state={state} busy={busy} onProbar={probarEscenario} />
         </WorkspacePanel>
         <WorkspacePanel id="chart" label="Estrategia vs mínimo" enabled={sim.count > 0} minSpan={6}>
           <h2>Estrategia vs mínimo</h2>

@@ -124,44 +124,57 @@
   .simulador-tower .sim-draft .herramientas-field .edit { width: 100%; min-width: 0; max-width: none; }
 }
 
-/* Escenarios lado a lado: una tarjeta por escenario, en columnas donde caben. */
-.simulador-tower .sim-esc { display: grid; gap: 10px; min-width: 0; }
-.simulador-tower .sim-esc h2 { margin: 0; }
-.simulador-tower .sim-esc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 10px; }
-.simulador-tower .sim-esc-card { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 12px; border: 1px solid var(--border, #cfd8d3); border-radius: 12px; }
-.simulador-tower .sim-esc-card.is-mejor { border-color: var(--positive, #2f7d4f); box-shadow: inset 0 0 0 1px var(--positive, #2f7d4f); }
-.simulador-tower .sim-esc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.simulador-tower .sim-esc-nombre { flex: 1 1 140px; min-width: 0; font-weight: 650; }
+/* Escenarios lado a lado: la pregunta, la respuesta y las columnas. */
+.simulador-tower .sim-esc { display: grid; gap: 14px; min-width: 0; container: sim-esc / inline-size; }
+.simulador-tower .sim-esc > * { min-width: 0; margin-block: 0; }
+.simulador-tower .sim-esc :is(h2, h3) { margin: 0; }
+.simulador-tower .sim-esc h3 { font-size: 1rem; }
+.simulador-tower .sim-esc .hint { margin: 0; }
+.simulador-tower .sim-esc :is(.sim-esc-cual, .sim-esc-pruebas, .sim-esc-salidas) { display: flex; flex-wrap: wrap; gap: 8px; }
+.simulador-tower .sim-esc button.ghost:not(.cifra-traza) { min-height: 44px; max-width: 100%; white-space: normal; }
+.simulador-tower .sim-esc .sim-esc-cual button.ghost[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; font-weight: 700; }
+.simulador-tower .sim-esc .sim-esc-cual button.ghost[aria-pressed="true"]:focus-visible { outline-offset: 2px; }
+.simulador-tower .sim-esc-editor { display: grid; gap: 10px; }
+.simulador-tower .sim-esc-cambio { display: grid; gap: 4px 10px; min-width: 0; margin: 0; padding: 10px 12px 12px; border: 1px solid var(--border, #cfd8d3); border-radius: 12px; }
+.simulador-tower .sim-esc-cambio legend { padding: 0 6px; margin-inline-start: -6px; font-weight: 700; }
 .simulador-tower .sim-esc-campos { display: flex; flex-wrap: wrap; gap: 8px; }
-.simulador-tower .sim-esc-campos .herramientas-field { flex: 1 1 110px; min-width: 0; }
+.simulador-tower .sim-esc-campos .herramientas-field { flex: 1 1 8.5em; min-width: 0; }
 .simulador-tower .sim-esc-campos .edit { width: 100%; min-width: 0; max-width: none; }
-.simulador-tower .sim-esc-dl { display: grid; gap: 6px; margin: 0; }
-.simulador-tower .sim-esc-dl > div { display: grid; gap: 1px; min-width: 0; }
-.simulador-tower .sim-esc-dl dt { font-size: 0.8rem; color: var(--text-secondary, #5b6b63); }
-.simulador-tower .sim-esc-dl dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.simulador-tower .sim-esc-dl dd a { display: inline-flex; align-items: center; min-height: 44px; }
-.simulador-tower .sim-esc-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
-.simulador-tower .sim-esc-acciones > button,
-.simple .s-legacy .simulador-tower .sim-esc-acciones > button,
-.simulador-tower .sim-esc-agregar { flex: 1 1 130px; min-height: 44px; max-width: 100%; white-space: normal; }
-.simulador-tower .sim-esc-agregar { justify-self: start; flex: none; }
-.simulador-tower .sim-esc-desliza { display: none; }
-/* En el teléfono, lado a lado de verdad: una tarjeta casi entera y la
-   siguiente asomando, que se desliza con el dedo y se detiene en cada una. */
-@media (max-width: 600px) {
-  .simulador-tower .sim-esc-desliza { display: block; margin: 0; }
-  .simulador-tower .sim-esc-grid {
-    grid-auto-flow: column;
-    grid-template-columns: none;
-    grid-auto-columns: min(86%, 340px);
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x mandatory;
-    scroll-padding-inline: 2px;
-    padding: 2px 2px 8px;
-  }
-  .simulador-tower .sim-esc-card { scroll-snap-align: start; }
+.simulador-tower .sim-esc input.sim-esc-mover { width: 100%; min-width: 0; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; accent-color: var(--primary, #1f5b3f); cursor: pointer; touch-action: pan-y; }
+.simulador-tower .sim-esc-quitar { justify-self: start; }
+.simulador-tower .sim-esc-respuestas { display: grid; gap: 8px; }
+.simulador-tower .sim-esc-respuestas:empty { display: none; }
+.simulador-tower .sim-esc-frase { display: grid; gap: 8px; margin: 0; padding: 10px 12px; border-inline-start: 3px solid var(--positive, #047857); font-weight: 600; }
+.simulador-tower .sim-esc-frase.is-mal { border-color: var(--negative, #b42318); }
+.simulador-tower .sim-esc-frase p { margin: 0; }
+
+/* Tu plan se queda a la vista y A y B pasan por al lado. Los renglones van
+   alineados entre columnas para comparar de un vistazo. */
+.simulador-tower .sim-esc-tabla { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: repeat(3, auto); overflow-x: auto; overscroll-behavior-x: contain; border: 1px solid var(--border, #cfd8d3); border-radius: 12px; }
+.simulador-tower .sim-esc-tabla:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.simulador-tower .sim-esc-col { display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; gap: 8px; align-content: start; min-width: 0; padding: 12px; }
+.simulador-tower .sim-esc-col + .sim-esc-col { border-inline-start: 1px solid var(--border, #cfd8d3); }
+.simulador-tower .sim-esc-col header { min-width: 0; }
+.simulador-tower .sim-esc-col header p { margin: 2px 0 0; color: var(--text-secondary, #5b6b63); font-size: 0.85rem; overflow-wrap: anywhere; }
+.simulador-tower .sim-esc-col dl { display: grid; grid-auto-rows: minmax(4.4em, auto); gap: 6px; margin: 0; }
+.simulador-tower .sim-esc-col dl > div { min-width: 0; }
+.simulador-tower .sim-esc-col dt { color: var(--text-secondary, #5b6b63); font-size: 0.8rem; }
+.simulador-tower .sim-esc-col dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.simulador-tower .sim-esc-col dd small { display: block; color: var(--text-secondary, #5b6b63); font-size: 0.8rem; font-weight: 500; }
+.simulador-tower .sim-esc-grafico { display: grid; gap: 6px; margin: 0; }
+.simulador-tower .sim-esc-grafico figcaption { font-weight: 700; }
+.simulador-tower .sim-esc-col header p::first-letter { text-transform: uppercase; }
+/* En el teléfono B asoma por el borde: se ve que hay algo más al lado. */
+@media (max-width: 640px) {
+  .simulador-tower .sim-esc-tabla.son-tres { grid-template-columns: 42%; grid-auto-columns: 50%; scroll-snap-type: x proximity; scroll-padding-inline-start: 42%; }
+  .simulador-tower .sim-esc-tabla.son-tres .sim-esc-col { scroll-snap-align: start; }
+  .simulador-tower .sim-esc-tabla.son-tres .es-plan { position: sticky; left: 0; z-index: 1; background: var(--surface, #fff); }
+  .simple .simulador-tower .sim-esc-tabla.son-tres .es-plan { background: var(--s-card, var(--surface, #fff)); }
 }
-@media (max-width: 600px) and (prefers-reduced-motion: no-preference) {
-  .simulador-tower .sim-esc-grid { scroll-behavior: smooth; }
+/* Con la letra muy grande dos columnas parten las palabras: van una debajo de otra. */
+@container sim-esc (max-width: 14rem) {
+  .simulador-tower .sim-esc-tabla, .simulador-tower .sim-esc-tabla.son-tres { grid-auto-flow: row; grid-template: none / minmax(0, 1fr); grid-auto-columns: auto; }
+  .simulador-tower .sim-esc-tabla .sim-esc-col { grid-row: auto; grid-template-rows: none; }
+  .simulador-tower .sim-esc-tabla.son-tres .es-plan { position: static; }
+  .simulador-tower .sim-esc-col + .sim-esc-col { border-inline-start: 0; border-block-start: 1px solid var(--border, #cfd8d3); }
 }

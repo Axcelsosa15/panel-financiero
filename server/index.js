@@ -1,4 +1,5 @@
 import { saveBankDirectory, unlinkBankDirectoryAccount } from "./bankDirectory.js";
+import { parseDebtAccountLink } from "./debtAccountLink.js";
 import { applyBatchMethod } from "../src/batchMethod.js";
 import { validatePlan } from "./installments.js";
 import { applyInstallmentChange } from "./installmentChanges.js";
@@ -344,6 +345,7 @@ app.patch("/api/debts/:id", (req, res) => {
     decision: debt.decision,
     overdue_override: debt.overdue_override,
     overdue_months: debt.overdue_months,
+    account_id: debt.account_id ?? null,
   };
   let renameFrom = null;
   if ("name" in body) {
@@ -374,17 +376,21 @@ app.patch("/api/debts/:id", (req, res) => {
   if ("decision" in body) next.decision = optionalText(body.decision);
   if ("overdueOverride" in body) next.overdue_override = optionalAmount(body.overdueOverride);
   if ("overdueMonths" in body) next.overdue_months = optionalMonths(body.overdueMonths);
+  if ("accountId" in body) {
+    const model = loadModel(db);
+    next.account_id = parseDebtAccountLink(body.accountId, model, id, fail);
+  }
   // Renombrar toca deuda + movimientos + pagos sueltos + presupuesto + categorías:
   // a medias dejaría pagos huérfanos que ya no suman al total pagado.
   tx(db, () => {
     if (renameFrom) renameUses(renameFrom, next.name);
     db.prepare(`UPDATE debt SET name=?, debt_type=?, original_balance=?, current_balance=?, apr=?, min_payment=?, due_day=?,
       status=?, notes=?, in_collection=?, collector=?, collection_date=?, settlement_offer=?, settlement_deadline=?, decision=?,
-      overdue_override=?, overdue_months=?, plan=?
+      overdue_override=?, overdue_months=?, account_id=?, plan=?
       WHERE id=?`).run(
       next.name, next.debt_type, next.original_balance, next.current_balance, next.apr, next.min_payment, next.due_day,
       next.status, next.notes, next.in_collection, next.collector, next.collection_date, next.settlement_offer,
-      next.settlement_deadline, next.decision, next.overdue_override, next.overdue_months,
+      next.settlement_deadline, next.decision, next.overdue_override, next.overdue_months, next.account_id,
       JSON.stringify(validatePlan("plan" in body ? body.plan : JSON.parse(debt.plan), next.min_payment, fail)), id,
     );
   });
@@ -597,7 +603,11 @@ app.patch("/api/accounts/:id", (req, res) => {
     kind = body.kind;
   }
   if ("openingBalance" in body) opening = optionalAmount(body.openingBalance, { allowNegative: true });
-  db.prepare("UPDATE account SET name=?, kind=?, opening_balance=? WHERE id=?").run(name, kind, opening, id);
+  tx(db, () => {
+    db.prepare("UPDATE account SET name=?, kind=?, opening_balance=? WHERE id=?").run(name, kind, opening, id);
+    // Una deuda solo se liga a una tarjeta: si deja de serlo, la deuda queda sin tarjeta.
+    if (kind !== "tarjeta") db.prepare("UPDATE debt SET account_id=NULL WHERE household_id=? AND account_id=?").run(HOUSEHOLD_ID, id);
+  });
   sendState(req, res);
 });
 
@@ -616,6 +626,7 @@ app.delete("/api/accounts/:id", (req, res) => {
   recordUndo("account");
   tx(db,()=>{
     if(unlinked)db.prepare("UPDATE settings SET bank_directory_json=? WHERE household_id=?").run(JSON.stringify(unlinked),HOUSEHOLD_ID);
+    db.prepare("UPDATE debt SET account_id=NULL WHERE household_id=? AND account_id=?").run(HOUSEHOLD_ID, id);
     db.prepare("DELETE FROM account WHERE id = ? AND household_id = ?").run(id, HOUSEHOLD_ID);
   });
   sendState(req, res);
