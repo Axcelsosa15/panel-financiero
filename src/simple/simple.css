@@ -1306,6 +1306,8 @@
 }
 .s-txn-form label { display: grid; gap: 4px; font-size: 0.8rem; font-weight: 700; color: var(--s-muted); }
 .s-txn-form .is-wide { grid-column: 1 / -1; }
+.s-txn-form .s-mood { display: grid; gap: 6px; }
+.s-txn-form .s-mood > span { font-size: 0.8rem; font-weight: 700; color: var(--s-muted); }
 .simple .s-txn-form input,
 .simple .s-txn-form select { width: 100%; font-weight: 500; color: var(--s-ink); background: #fff; }
 .s-txn-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
