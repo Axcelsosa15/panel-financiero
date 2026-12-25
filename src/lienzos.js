@@ -109,7 +109,7 @@ export const FLUJOS = [
   // siguen bajo /plan/* («/deudas» ya es la ruta vieja de Pasivos).
   { id: "deudas", label: "Deudas", hint: "Pasivos, pagos fijos y simulador de pagos", tabs: ["pasivos", "pagos-fijos", "simulador"] },
   { id: "metas", label: "Metas", hint: "Resumen, lo que viene y lo que apartas", tabs: ["resumen-metas", "proximos", "apartar", "ideas", "anual", "etapas"] },
-  { id: "patrimonio", label: "Patrimonio", hint: "Cuentas, balance, capital y fondeo", tabs: ["cuentas", "balance", "capital", "fondeo", "panorama"] },
+  { id: "patrimonio", label: "Patrimonio", hint: "Cuentas, balance, flujo, capital y fondeo", tabs: ["cuentas", "balance", "flujo", "capital", "fondeo", "panorama"] },
   { id: "herramientas", label: "Herramientas", hint: "Todas tus herramientas, categorías, ajustes y guía", tabs: ["todas", "categorias", "ajustes", "guia"] },
 ];
 
@@ -142,6 +142,8 @@ export const LIENZOS = [
   { id: "anual", label: "Anual", flow: "metas", simple: "/metas/anual", wraps: "/anual", nav: { href: "/anual", label: "Anual", rail: "An", room: "metas" } },
   { id: "cuentas", label: "Cuentas", flow: "patrimonio", simple: "/patrimonio", wraps: "/cuentas", nav: { href: "/cuentas", label: "Cuentas", rail: "Cu", room: "patrimonio" } },
   { id: "balance", label: "Balance", flow: "patrimonio", simple: "/patrimonio/balance", wraps: "/balance", nav: { href: "/balance", label: "Balance", rail: "Ba", room: "patrimonio" } },
+  // Flujo (25 dic): de dónde entra el dinero, a dónde va y la tabla de los últimos meses.
+  { id: "flujo", label: "Flujo", flow: "patrimonio", simple: "/patrimonio/flujo", akin: "/mes" },
   { id: "capital", label: "Capital", flow: "patrimonio", simple: "/patrimonio/capital", wraps: "/equity", nav: { href: "/equity", label: "Capital", rail: "Eq", room: "patrimonio" } },
   { id: "fondeo", label: "Fondeo", flow: "patrimonio", simple: "/patrimonio/fondeo", wraps: "/prop-firms", nav: { href: "/prop-firms", label: "Fondeo", rail: "Pf", room: "patrimonio" } },
   { id: "panorama", label: "Panorama", flow: "patrimonio", simple: "/patrimonio/panorama", wraps: "/panorama", toolHint: "Todo junto en una pantalla, con paneles que puedes mover", nav: { href: "/panorama", label: "Panorama", rail: "Rs", room: "patrimonio" } },
