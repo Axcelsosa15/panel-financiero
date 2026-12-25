@@ -4,6 +4,7 @@ import { textoRespaldo } from "./leerRespaldoBrowser.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
+import { waitForPageState } from "./browserWait.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { FLOWS, FULL_VIEWS } from "../src/simple/routes.js";
@@ -491,7 +492,7 @@ try {
   p.once("dialog", (dialog) => dialog.accept());
   await p.getByRole("button", { name: "Borrar lo guardado" }).click();
   assert.equal(await p.getByLabel("Cheque neto habitual").inputValue(), "", "borrar deja el cheque vacío");
-  await p.waitForFunction(() => !JSON.parse(localStorage.getItem("panel-financiero-model-v1")).settings.paycheck?.net);
+  await waitForPageState(p, () => !JSON.parse(localStorage.getItem("panel-financiero-model-v1")).settings.paycheck?.net);
   assert.equal(await p.getByRole("button", { name: "Borrar lo guardado" }).count(), 0, "sin nada guardado no se ofrece borrar");
 
   // Presupuesto completo es nativo: Queda primero y los cinco grupos con todas sus funciones.
