@@ -196,10 +196,10 @@ function calcular(state, cheque, cambios) {
 }
 
 /**
- * @param cheque   { ...paycheckDefaults(state), ...savedScenario(state) }
- * @param cambios  [] es tu plan de hoy
- * @returns {{ problema } | { deuda, faltan, error?, falta, bajo, fechaBajo, cuanto, linea }}
- *   `falta` es el primer día del año bajo tu saldo protegido.
+ * `cheque` es lo de Cheque: paycheckDefaults(state) con savedScenario(state) encima.
+ * Sin `cambios` es tu plan de hoy. Devuelve `problema` si un cambio no se puede
+ * calcular; si no, deuda, faltan, error, falta, bajo, fechaBajo, cuanto y linea.
+ * `falta` es el primer día del año bajo tu saldo protegido.
  */
 export function evaluar(state, cheque, cambios = []) {
   if (cambios.some((cambio) => problemaDe(state, cambio))) return { problema: true };
@@ -218,7 +218,7 @@ function mayor(max, cumple) {
  * Si un escenario te deja corto y tu plan no, qué cambiaría la respuesta: mover
  * la compra, o el monto (o las semanas) que sí aguanta. Cada salida se prueba
  * con la proyección completa y cambia una sola cosa.
- * @returns [{ index, cambio, clase: "fecha"|"monto"|"semanas" }]
+ * Devuelve una lista de salidas: index, cambio y clase («fecha», «monto» o «semanas»).
  */
 export function salidasPosibles(state, cheque, cambios) {
   const aguanta = (rows) => { const r = calcular(state, cheque, rows); return !r.faltan.length && !r.error && !r.falta; };
@@ -229,7 +229,7 @@ export function salidasPosibles(state, cheque, cambios) {
     const agregar = (clase, parcial) => lista.push({ index, clase, cambio: { ...cambio, ...parcial } });
     if (cambio.tipo === "compra") {
       const { max } = limitesFecha(state);
-      const dias = Math.round((asDate(max) - asDate(cambio.fecha)) / 86400000);
+      const dias = Math.round((asDate(max).getTime() - asDate(cambio.fecha).getTime()) / 86400000);
       // Cuantos menos días falten para el tope, más tarde es: se busca el más temprano que aguanta.
       const atras = mayor(dias, (n) => aguanta(con({ fecha: masDias(max, -n) })));
       if (atras >= 0 && atras < dias) agregar("fecha", { fecha: masDias(max, -atras) });
