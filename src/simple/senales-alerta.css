@@ -28,21 +28,7 @@
 .simple .s-alerta .s-senal-items span + span { flex: none; max-width: 65%; font-variant-numeric: tabular-nums; }
 
 .simple .s-alerta-pie { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-width: 0; }
-.simple .s-alerta .pf-notice-controls { margin: 0; color: var(--s-muted); }
-.simple .s-alerta .pf-notice-controls select { margin-left: -4px; }
-/* `.simple select` pide ancho completo y fondo blanco; aquí es una acción
-   secundaria. Conserva 44 px de alto y 16 px de letra (sin zoom en iPhone). */
-.simple .s-alerta .pf-notice-controls :is(select, button) {
-  width: auto;
-  padding: 6px 0 6px 4px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--s-muted);
-  font-weight: 400;
-}
-.simple .s-alerta .pf-notice-controls button { text-decoration: underline; text-underline-offset: 3px; }
-.simple .s-alerta .pf-notice-controls :is(select, button):hover { color: var(--s-ink); }
-.simple .s-alerta .pf-notice-controls :is(select, button):focus-visible { border-color: var(--s-green-2); }
+.simple .s-alerta .pf-notice-controls { margin: 0 0 0 auto; color: var(--s-muted); }
 
 /* Hoy, arriba: una sola línea y solo si algo es urgente. Baja a la tarjeta. */
 .simple button.s-aviso-urgente {
