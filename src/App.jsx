@@ -286,6 +286,9 @@ export default function App() {
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Lo escrito en Gasto rápido si cierras sin guardar. Vive aquí, no en SimpleApp,
+  // porque SimpleApp vuelve a nacer a medianoche y al pasar por el panel completo.
+  const borradorRapido=useRef(null);
   const queue=useRef(null);
   if(queue.current===null)queue.current=createSaveQueue(setBusy);
   const [editMode, setEditMode] = useState(false);
@@ -674,6 +677,7 @@ export default function App() {
       <SimpleApp
         key={`dia-${day.epoch}`}
         day={day}
+        borradorRapido={borradorRapido}
         legacy={legacy}
         state={state}
         save={save}

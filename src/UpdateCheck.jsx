@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import useSyncStatus from "./sync/useSyncStatus.js";
 import { amPm } from "./format.js";
+import { approveDraftUnload, hasUnsaved } from "./draftGuard.js";
 import {
   UPDATE_EXPECTED_KEY,
   activateUpdatedWorker,
@@ -45,6 +46,8 @@ export default function UpdateCheck() {
   });
   const [checkedAt, setCheckedAt] = useState("");
   const waitStarted = useRef(0);
+  const expected = useRef("");
+  const discardApproved = useRef(false);
   const [tick, setTick] = useState(0);
 
   // Recarga en cuanto no haya una subida a medias.
@@ -55,10 +58,26 @@ export default function UpdateCheck() {
       return () => clearTimeout(timer);
     }
     let cancelled = false;
-    const timer = setTimeout(() => {
-      activateUpdatedWorker().finally(() => {
-        if (!cancelled) window.location.reload();
-      });
+    // Lo que escribiste después de aceptar (o sin que hubiera nada que
+    // preguntar) también frena la recarga: se mira antes y después de activar
+    // el service worker, que puede tardar segundos.
+    const stop = () => {
+      if (cancelled) return true;
+      if (!hasUnsaved() || discardApproved.current) return false;
+      setPhase("draft");
+      return true;
+    };
+    const timer = setTimeout(async () => {
+      if (stop()) return;
+      await activateUpdatedWorker().catch(() => {});
+      if (stop()) return;
+      try {
+        sessionStorage.setItem(UPDATE_EXPECTED_KEY, expected.current);
+      } catch {
+        // Sin sessionStorage solo se pierde el aviso de después; la recarga sigue.
+      }
+      if (discardApproved.current) approveDraftUnload();
+      window.location.reload();
     }, 400);
     return () => {
       cancelled = true;
@@ -77,11 +96,13 @@ export default function UpdateCheck() {
     });
     setCheckedAt(timeNow());
     if (result.status === "new") {
-      try {
-        sessionStorage.setItem(UPDATE_EXPECTED_KEY, fingerprint(result.published));
-      } catch {
-        // Sin sessionStorage solo se pierde el aviso de después; la recarga sigue.
+      const unsaved = hasUnsaved();
+      if (unsaved && !window.confirm("Hay cambios sin guardar. ¿Actualizar y descartarlos?")) {
+        setPhase("draft");
+        return;
       }
+      discardApproved.current = unsaved;
+      expected.current = fingerprint(result.published);
       waitStarted.current = Date.now();
       setPhase("reloading");
       return;
@@ -98,6 +119,7 @@ export default function UpdateCheck() {
     reloading: waitingSync
       ? "Hay una versión nueva. Termino de sincronizar y actualizo…"
       : "Hay una versión nueva. Actualizando…",
+    draft: "Hay una versión nueva, pero tienes cambios sin guardar. Guárdalos y vuelve a buscar.",
     updated: "Listo: ya estás en la versión nueva.",
     "still-old": "La página se recargó, pero el navegador sigue con la versión anterior. Espera unos minutos y vuelve a buscar.",
     offline: "Sin internet no se puede revisar. Prueba cuando vuelva la conexión.",
@@ -106,7 +128,7 @@ export default function UpdateCheck() {
     dev: "Estás en modo desarrollo: aquí la página se actualiza sola cuando cambia el código.",
   }[phase];
   const tone = phase === "updated" || phase === "same" ? "is-ok"
-    : phase === "still-old" || phase === "offline" || phase === "error" || phase === "unknown" ? "is-warn"
+    : phase === "still-old" || phase === "offline" || phase === "error" || phase === "unknown" || phase === "draft" ? "is-warn"
       : "";
   const built = buildLabel(BUILT_AT);
 

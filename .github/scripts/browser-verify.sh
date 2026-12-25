@@ -69,6 +69,7 @@ node server/verify-patrimonial-table-detail-browser.mjs
 node server/verify-controles-guardan-browser.mjs
 node server/verify-datos-perdidos-browser.mjs
 node server/verify-auto-update-context-browser.mjs
+node server/verify-draft-update-guard-browser.mjs
 node server/verify-mobile-experience-browser.mjs
 node server/verify-anchor-continuity-browser.mjs
 node server/verify-responsive-layout-browser.mjs

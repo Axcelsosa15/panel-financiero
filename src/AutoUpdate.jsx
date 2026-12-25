@@ -11,7 +11,7 @@ import {
   hasWaitingWorker,
   triedFingerprint,
 } from "./appUpdate.js";
-import { approveDraftUnload, hasDrafts, onDraftsChange } from "./draftGuard.js";
+import { approveDraftUnload, hasDrafts, hasUnsaved, onDraftsChange } from "./draftGuard.js";
 import useSyncStatus from "./sync/useSyncStatus.js";
 
 const FIRST_CHECK_MS = 3000;
@@ -51,6 +51,7 @@ function hasInteractionSurface() {
 export default function AutoUpdate() {
   const sync = useSyncStatus();
   const [phase, setPhase] = useState("idle"); // idle | offer | deferred | reloading
+  const [escribiendo, setEscribiendo] = useState(hasDrafts);
   const publishedRef = useRef([]);
   const lastCheckRef = useRef(0);
   const syncingRef = useRef(false);
@@ -67,16 +68,16 @@ export default function AutoUpdate() {
     // start a second worker activation or reload already in flight.
     if ((reloadPending.current && !(manual && waitingForInteraction.current)) || !publishedRef.current.length) return;
     // Explicit manual refresh is allowed, but never discard a draft by surprise.
-    const discardApproved=manual&&hasDrafts();
+    const discardApproved=manual&&hasUnsaved();
     if(discardApproved&&!window.confirm("Hay cambios sin guardar. ¿Actualizar y descartarlos?"))return;
     clearTimeout(reloadTimer.current);
     reloadPending.current=true;
-    waitingForInteraction.current=!manual && hasInteractionSurface() && !hasDrafts();
+    waitingForInteraction.current=!manual && hasInteractionSurface() && !hasUnsaved();
     const interactionPhase=()=>hasModalSurface()?"idle":"deferred";
     setPhase(waitingForInteraction.current ? interactionPhase() : "reloading");
     function defer(){
       waitingForInteraction.current=false;
-      if(hasDrafts()&&!discardApproved){
+      if(hasUnsaved()&&!discardApproved){
         reloadPending.current=false;
         setPhase("offer");
         return true;
@@ -117,7 +118,7 @@ export default function AutoUpdate() {
   const decide = useCallback(() => {
     const decision = autoUpdateDecision({
       status: "new",
-      draft: hasDrafts(),
+      draft: hasUnsaved(),
       syncing: syncingRef.current,
       tried: readTried(),
       published: publishedRef.current,
@@ -173,8 +174,9 @@ export default function AutoUpdate() {
   }, [check]);
 
   // Si el borrador se guarda o se deja, la actualización pendiente sigue sola.
-  useEffect(() => onDraftsChange((draft) => {
-    if (!draft && publishedRef.current.length) decide();
+  useEffect(() => onDraftsChange((open, unsaved) => {
+    setEscribiendo(open);
+    if (!unsaved && publishedRef.current.length) decide();
   }), [decide]);
 
   // A sheet can open between two interaction checks. Hide only the new
@@ -220,7 +222,9 @@ export default function AutoUpdate() {
           ? "Hay una versión nueva. Actualizando…"
           : phase === "deferred"
             ? "Hay una versión nueva del panel. Puedes actualizar ahora o seguir usando el panel."
-            : "Hay una versión nueva del panel. Actualiza cuando termines lo que estás escribiendo."}
+            : escribiendo
+              ? "Hay una versión nueva del panel. Actualiza cuando termines lo que estás escribiendo."
+              : "Hay una versión nueva del panel. Dejaste un gasto rápido sin guardar en el modo diario: guárdalo antes de actualizar."}
       </span>
       {phase === "offer" || phase === "deferred" ? (
         <button
