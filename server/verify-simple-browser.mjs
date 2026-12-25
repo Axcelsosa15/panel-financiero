@@ -292,6 +292,20 @@ try {
   await p.keyboard.press("Escape");
   await hojaEnlace.waitFor({ state: "detached" });
 
+  // Fondeo desde el + (lista 1, punto 26): la compra de una cuenta se anota
+  // en Fondeo (evaluaciones), no como movimiento.
+  await p.getByRole("button", { name: "+ Gasto rápido", exact: true }).click();
+  const hojaFondeo = p.getByRole("dialog", { name: "Gasto rápido" });
+  await hojaFondeo.getByRole("button", { name: /Añadir detalles/ }).click();
+  await hojaFondeo.getByRole("button", { name: /¿Es de fondeo\?/ }).click();
+  await hojaFondeo.getByRole("group", { name: "Tipo de fondeo" }).getByRole("button", { name: "Compra de cuenta", exact: true }).click();
+  await hojaFondeo.getByLabel("Costo de la cuenta").fill("150");
+  await hojaFondeo.getByLabel("Prop firm").fill("QA Fondeo");
+  await hojaFondeo.getByRole("button", { name: "Guardar compra", exact: true }).click();
+  await hojaFondeo.waitFor({ state: "detached" });
+  await p.getByRole("status").filter({ hasText: "Guardado: compra de QA Fondeo · $150." }).waitFor();
+  assert.ok(await p.evaluate((k) => JSON.parse(localStorage.getItem(k)).propEvals.some((row) => row.firmName === "QA Fondeo" && Number(row.cost) === 150 && row.status === "activa"), key), "la compra queda como evaluación activa");
+
   // Hoy: el movimiento se edita ahí mismo.
   await p.goto(`${base}/hoy`);
   const hoyList = p.getByRole("list", { name: "Movimientos de hoy" });
