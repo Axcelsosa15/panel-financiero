@@ -8,6 +8,7 @@ import { money, moneyWhole, pct, cuenta } from "../format";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
 import { extraScenarios, parseDraftExtra, previewSimulation, simulationDataQuality } from "../simuladorScenarios";
+import SimuladorEscenarios from "./SimuladorEscenarios.jsx";
 import "./simulador.css";
 
 function listaNombres(names) {
@@ -60,6 +61,12 @@ export default function Simulador({ state, save }) {
     // enseñar cuánto cambia el resultado y dónde se aplica, sin abrir teclado.
     scenarioRef.current?.focus({ preventScroll: true });
     scenarioRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }
+
+  /** Un escenario de abajo llena el de arriba; el plan real sigue igual hasta aplicar. */
+  function probarEscenario({ extra, estrategia }) {
+    setDraftStrategy(estrategia);
+    chooseScenario(extra);
   }
 
   async function applyDraft() {
@@ -228,6 +235,9 @@ export default function Simulador({ state, save }) {
               </tbody>
             </table>
           </div>
+        </WorkspacePanel>
+        <WorkspacePanel id="escenarios" label="Escenarios lado a lado" enabled={sim.count > 0} minSpan={6}>
+          <SimuladorEscenarios state={state} busy={busy} onProbar={probarEscenario} />
         </WorkspacePanel>
         <WorkspacePanel id="chart" label="Estrategia vs mínimo" enabled={sim.count > 0} minSpan={6}>
           <h2>Estrategia vs mínimo</h2>
