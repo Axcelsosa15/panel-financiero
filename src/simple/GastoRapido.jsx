@@ -6,7 +6,7 @@ import { api } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
 import { asDate, weekOf } from "../../server/finance.js";
 import { leerMonto } from "../../server/fieldParsers.js";
-import { categoriasFrecuentes, expenseCategories, money, parseIso } from "./simpleModel.js";
+import { categoriasFrecuentes, expenseCategories, money, parseIso, plantillasFrecuentes } from "./simpleModel.js";
 import { hrefOf } from "./routes.js";
 import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
@@ -191,6 +191,20 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   // La elegida siempre se ve, aunque no sea de las frecuentes.
   const visibles = todas ? [...frecuentes, ...categories.filter((option) => !frecuentes.includes(option))]
     : category && !frecuentes.some((option) => igual(option, category)) ? [...frecuentes, category] : frecuentes;
+  // Gastos que repites tal cual: un toque llena monto, categoría y nota.
+  // Solo con el formulario vacío, para no pisar lo que ya escribiste.
+  const plantillas = direction === "variable" && !planned && !amount && !category && !notes.trim() ? plantillasFrecuentes(state, categories) : [];
+  const usarPlantilla = (plantilla) => {
+    setProblem(null);
+    setMessage("");
+    setAmount(String(plantilla.amount));
+    setCategory(plantilla.category);
+    if (plantilla.notes) setNotes(plantilla.notes);
+    if (!account.accountId && !account.newAccount) {
+      const cuentaId = cuentaDeCategoria(state, plantilla.category.group, plantilla.category.name);
+      if (cuentaId != null) setAccount({ accountId: String(cuentaId), newAccount: null });
+    }
+  };
   // La emoción solo se pregunta en gastos ya hechos: un toque y opcional.
   const askMood = !planned && direction === "variable";
 
@@ -336,6 +350,23 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
           Seguimos donde lo dejaste.
           <button type="button" className="s-link-btn" onClick={() => { limpiar(); setDirection(initialDirection === "ingreso" ? "ingreso" : "variable"); inputRef.current?.focus({ preventScroll: true }); }}>Empezar de cero</button>
         </p>
+      ) : null}
+      {plantillas.length ? (
+        <div className="s-field s-quick-plantillas">
+          <span id="s-quick-plantillas">Repetir un gasto <span className="s-muted">· Lo llena por ti</span></span>
+          <div className="s-chips" role="group" aria-labelledby="s-quick-plantillas">
+            {plantillas.map((plantilla) => (
+              <button
+                type="button"
+                key={`${plantilla.category.group}:${plantilla.category.name}:${plantilla.amount}:${plantilla.notes}`}
+                className="s-chip"
+                onClick={() => usarPlantilla(plantilla)}
+              >
+                {plantilla.notes ? `${plantilla.category.name} · ${plantilla.notes.length > 20 ? `${plantilla.notes.slice(0, 19)}…` : plantilla.notes}` : plantilla.category.name} · {money(plantilla.amount, { cents: !Number.isInteger(plantilla.amount) })}
+              </button>
+            ))}
+          </div>
+        </div>
       ) : null}
       <label className="s-amount" htmlFor="s-quick-amount">
         <span className="s-amount-label">
