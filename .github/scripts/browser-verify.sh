@@ -133,6 +133,7 @@ suite node server/verify-notice-center-ui-browser.mjs
 suite node server/verify-notice-surfaces-browser.mjs
 suite node server/verify-payday-notice-context-browser.mjs
 suite node server/verify-notice-menu-browser.mjs
+suite node server/verify-pasivos-browser.mjs
 
 if (( selected_count == 0 )); then
   echo "Shard sin suites: índice=$shard_index total=$shard_count" >&2

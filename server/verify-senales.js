@@ -223,7 +223,7 @@ const liq = liquidez14(cuentas);
 assert.equal(liq.minimum, linea.minimum, "mismo número que el Mapa financiero");
 assert.equal(liq.minimum, -60);
 assert.equal(liq.level, "warn");
-assert.match(liq.status, /negativo el 20\/12/);
+assert.match(liq.status, /negativo el 20 dic/);
 assert.equal(liquidez14({ ...cuentas, accounts: { rows: [] } }), null, "sin cuentas no dice «$0»");
 formaValida(senalesCheque(cuentas), "senalesCheque(cuentas)");
 assert.deepEqual(senalesCheque(cuentas).map((s) => s.id), ["payday", "liquidez"]);
