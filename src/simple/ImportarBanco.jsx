@@ -6,6 +6,8 @@ import { cuenta as contar } from "../format";
 import { leerMonto } from "../../server/fieldParsers.js";
 import { leerCsv, leerFilas, ordenFechas, reconocer, textoDeArchivo } from "../banco/csv.js";
 import { cambioDeSaldo, clasificar, claveComercio, mesDe } from "../banco/clasificar.js";
+import { agregarRegla, reglasGuardadas, textoSugerido } from "./reglas.js";
+import "./reglas.css";
 import { reviewProgress } from "../banco/review.js";
 import { hrefOf } from "./routes.js";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
@@ -58,8 +60,10 @@ function opcionesDe(state, cuentaId, sale) {
   };
 }
 
-function Fila({ fila, accion, opciones, disabled, onElegir, conflicto, focusNext }) {
+function Fila({ fila, accion, opciones, disabled, onElegir, conflicto, focusNext, onRegla }) {
   const titulo = fila.texto || "Sin descripción";
+  // «Siempre así»: una regla para que la próxima vez este comercio llegue ya ordenado.
+  const categoria = fila.grupo === "nuevo" && !fila.regla && /^nuevo:[^:]+:./.test(accion || "") ? accion.split(":").slice(2).join(":") : "";
   return (
     <li className="s-banco-fila">
       <span className="s-date-chip">{shortDate(fila.fecha)}</span>
@@ -69,6 +73,10 @@ function Fila({ fila, accion, opciones, disabled, onElegir, conflicto, focusNext
         {conflicto ? <small className="s-banco-conflicto">Este registro también está vinculado en otra fila. Cambia una elección.</small> : null}
         {fila.motivo ? <small>{fila.motivo}</small> : null}
         {fila.candidatos.length === 1 ? <small>Registro existente: {nombreDe(fila.candidatos[0])} · {shortDate(fila.candidatos[0].date)}</small> : null}
+        {categoria && onRegla ? (
+          <button type="button" className="s-ghost s-banco-siempre" disabled={disabled} onClick={() => onRegla(fila, accion)}
+            aria-label={`Siempre así: ${titulo} va a ${categoria}`}>Siempre así</button>
+        ) : null}
       </span>
       <span className={fila.centavos > 0 ? "s-amount-in" : "s-amount-out"}>{dinero(fila.centavos)}</span>
       <select disabled={disabled} aria-label={`Qué hacer con ${titulo}, ${shortDate(fila.fecha)}, ${dinero(fila.centavos)}, línea ${fila.linea}`} aria-invalid={conflicto || undefined} value={accion} onChange={(event) => { onElegir(fila, event.target.value); if (event.target.value) focusNext?.(); }}>
@@ -232,6 +240,25 @@ export default function ImportarBanco({ state, save, onClose }) {
     if (fila.grupo === "nuevo" && clave && /^nuevo:[^:]+:./.test(valor)) setPorComercio((current) => ({ ...current, [clave]: valor }));
   };
 
+  const crearRegla = async (fila, accion) => {
+    if (busyRef.current) return;
+    const [, seccion, ...resto] = accion.split(":");
+    const categoria = resto.join(":");
+    const resultado = agregarRegla(reglasGuardadas(state), { texto: textoSugerido(fila.texto || fila.crudo), seccion, categoria });
+    if ("error" in resultado) { setProblem(resultado.error); return; }
+    setProblem("");
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await save(() => api.patchSettings({ reglas: resultado.reglas }));
+    } catch {
+      // save() enseña el error arriba; la revisión sigue aquí.
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
   const guardar = async () => {
     if (busyRef.current) return;
     if (sinDecidir) { setProblem(`${sinDecidir === 1 ? "Falta decidir 1 movimiento" : `Faltan decidir ${sinDecidir} movimientos`} en «Por revisar».`); return; }
@@ -266,7 +293,7 @@ export default function ImportarBanco({ state, save, onClose }) {
   };
 
   const fila = (item, focusNext) => (
-    <Fila key={item.ref} fila={item} accion={accionDe(item)} opciones={item.centavos < 0 ? opciones.sale : opciones.entra} disabled={busy} onElegir={elegir} conflicto={conflictos.has(item.ref)} focusNext={focusNext} />
+    <Fila key={item.ref} fila={item} accion={accionDe(item)} opciones={item.centavos < 0 ? opciones.sale : opciones.entra} disabled={busy} onElegir={elegir} conflicto={conflictos.has(item.ref)} focusNext={focusNext} onRegla={crearRegla} />
   );
 
   return (

@@ -6,6 +6,7 @@
 import { mesCreable } from "../planMonths.js";
 import { comercio } from "./csv.js";
 import { validDate } from "../financialMap.js";
+import { leerReglas, reglaPara } from "../../server/reglasSettings.js";
 
 export const DIAS_CERCA = 3;
 const EGRESOS = new Set(["fijo", "variable", "ahorro", "deuda"]);
@@ -109,6 +110,7 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
   const cuentas = new Set(state.accounts.rows.map((row) => row.id));
   const grupos = gruposTransferencias(txns);
   const recuerdos = memoria(txns, cuentas, state.today);
+  const reglas = leerReglas(/** @type {any} */ (state).settings?.reglas);
   const enCuenta = new Set();
   const enOtra = new Map();
   for (const txn of txns) {
@@ -150,7 +152,14 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
       else if (fila.candidatos.length > 1) Object.assign(fila, { grupo: "revisar", motivo: "Hay más de un movimiento parecido; confirma cuál es o guárdalo como nuevo" });
       else if (fila.candidatos.length === 1) Object.assign(fila, { grupo: "revisar", motivo: "Coinciden importe y fecha cercana, no necesariamente la compra. Confirma si es el mismo movimiento." });
       else if (fila.centavos > 0 && REEMBOLSO.test(comercio(fila.crudo))) Object.assign(fila, { grupo: "revisar", motivo: "Parece un reembolso. Aquí no se puede restar de un gasto" });
-      else Object.assign(fila, { grupo: "nuevo", sugerida: opciones.has(recuerdo) ? recuerdo : `nuevo:${fila.centavos < 0 ? "variable" : "ingreso"}:` });
+      else {
+        // Una regla escrita por la persona manda sobre la última elección guardada.
+        const leida = /** @type {any} */ (fila);
+        const regla = reglaPara(leida.texto || leida.crudo, leida.centavos, reglas);
+        const porRegla = regla && `nuevo:${regla.seccion}:${regla.categoria}`;
+        if (porRegla && opciones.has(porRegla)) Object.assign(fila, { grupo: "nuevo", sugerida: porRegla, regla: regla.texto, motivo: `Regla: «${regla.texto}»` });
+        else Object.assign(fila, { grupo: "nuevo", sugerida: opciones.has(recuerdo) ? recuerdo : `nuevo:${fila.centavos < 0 ? "variable" : "ingreso"}:` });
+      }
     }
     fila.candidatos = fila.candidatos.map(({ txn }) => txn);
   }

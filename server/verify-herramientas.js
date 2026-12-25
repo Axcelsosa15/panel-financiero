@@ -45,7 +45,7 @@ ok(`${HERRAMIENTAS.length} herramientas en ${GRUPOS.length} grupos, todas abren 
 
 // 3) Pestañas.
 const herramientas = FLOWS.find((f) => f.id === "herramientas");
-assert.deepEqual(herramientas.tabs.map((t) => t.id), ["todas", "categorias", "ajustes", "guia"]);
+assert.deepEqual(herramientas.tabs.map((t) => t.id), ["todas", "categorias", "reglas", "ajustes", "guia"]);
 assert.equal(simpleRoute("/herramientas/todas").tab.id, "todas");
 assert.equal(simpleRoute("/herramientas/todas").legacy, undefined, "Todas es nativa: no envuelve una página vieja");
 assert.equal(simpleRoute("/herramientas").flow.id, "patrimonio", "la ruta vieja /herramientas sigue abriendo Panorama");

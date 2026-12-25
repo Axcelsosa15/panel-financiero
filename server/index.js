@@ -31,6 +31,7 @@ import { normalizePaycheck } from "./paycheckSettings.js";
 import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos, leerRetos, renameRetoCategory } from "./retosSettings.js";
 import { leerTopes, normalizeTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount } from "./topesSettings.js";
+import { leerReglas, normalizeReglas, renameReglas } from "./reglasSettings.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
@@ -182,6 +183,13 @@ function renameUses(oldName, newName, { section = null } = {}) {
     const topes = renameTopes(saved, oldName, newName, section);
     db.prepare("UPDATE settings SET topes_json = ? WHERE household_id = ?").run(topes ? JSON.stringify(topes) : null, HOUSEHOLD_ID);
   }
+  const reglasRow = db.prepare("SELECT reglas_json FROM settings WHERE household_id = ?").get(HOUSEHOLD_ID);
+  if (reglasRow?.reglas_json) {
+    let saved;
+    try { saved = leerReglas(JSON.parse(String(reglasRow.reglas_json))); } catch { saved = null; }
+    const reglas = renameReglas(saved, oldName, newName, section);
+    db.prepare("UPDATE settings SET reglas_json = ? WHERE household_id = ?").run(reglas ? JSON.stringify(reglas) : null, HOUSEHOLD_ID);
+  }
   if (section) {
     const row = db.prepare("SELECT retos_json FROM settings WHERE household_id = ?").get(HOUSEHOLD_ID);
     if (row?.retos_json) {
@@ -297,6 +305,12 @@ app.patch("/api/settings", (req, res) => {
     assertTopesAccounts(topes, db.prepare("SELECT id FROM account WHERE household_id=?").all(HOUSEHOLD_ID), fail);
     topesJson = topes ? JSON.stringify(topes) : null;
   }
+  /** @type {string | null | undefined} */
+  let reglasJson;
+  if ("reglas" in body) {
+    const reglas = normalizeReglas(body.reglas, fail);
+    reglasJson = reglas ? JSON.stringify(reglas) : null;
+  }
   let householdName = null;
   if ("householdName" in body) {
     householdName = String(body.householdName || "").trim();
@@ -305,6 +319,7 @@ app.patch("/api/settings", (req, res) => {
   tx(db, () => {
     db.prepare(`UPDATE settings SET month_choice = ?, extra_payment = ?, strategy = ?, window_days = ?, emergency_fund = ?, paycheck_json = ?, retos_json = ?, topes_json = ?
       WHERE household_id = ?`).run(monthChoice, extra, strategy, windowDays, emergency, paycheckJson, retosJson, topesJson, HOUSEHOLD_ID);
+    if (reglasJson !== undefined) db.prepare("UPDATE settings SET reglas_json = ? WHERE household_id = ?").run(reglasJson, HOUSEHOLD_ID);
     if (householdName != null) {
       db.prepare("UPDATE household SET name = ? WHERE id = ?").run(householdName, HOUSEHOLD_ID);
     }
