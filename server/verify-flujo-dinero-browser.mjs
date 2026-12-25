@@ -60,7 +60,7 @@ try {
       assert.equal(await p.getByRole("link", { name: "Flujo", exact: true }).first().getAttribute("aria-current"), "page", `${tag}: la pestaña Flujo está marcada`);
       assert.deepEqual(await card.locator(".s-flujo-totales dd").allInnerTexts(), ["$3,720", "$1,410", "$2,310"], `${tag}: la transferencia no cuenta`);
       const etiqueta = await p.locator("svg.s-flujo-svg").getAttribute("aria-label");
-      for (const parte of ["Entró $3,720", "Sueldo $3,300", "Fijos $210", "Variables $450", "Ahorro $500", "Pasivos $250", "Te quedó $2,310"]) {
+      for (const parte of ["Entró $3,720", "Sueldo $3,300", "Fijos $210", "Variables $450", "Ahorro $500", "Pasivos $250", "Sobrante $2,310"]) {
         assert.ok(etiqueta.includes(parte), `${tag}: el diagrama dice «${parte}»`);
       }
       // Las etiquetas del diagrama no se montan unas sobre otras.
@@ -87,7 +87,8 @@ try {
 
       await p.getByRole("button", { name: "Mes anterior" }).click();
       await p.locator(".s-flujo-etiqueta", { hasText: "Noviembre 2026" }).waitFor();
-      assert.deepEqual(await card.locator(".s-flujo-totales dt").allInnerTexts(), ["Entró", "Salió", "Faltó"], `${tag}: noviembre dice cuánto faltó`);
+      assert.deepEqual(await card.locator(".s-flujo-totales dt").allInnerTexts(), ["Entró", "Salió", "Sobrante"], `${tag}: noviembre también dice Sobrante`);
+      assert.equal(await card.locator(".s-flujo-totales dd").last().innerText(), "−$200", `${tag}: el sobrante negativo lleva su signo`);
       await p.getByRole("button", { name: "Mes siguiente" }).click();
       await p.locator(".s-flujo-etiqueta", { hasText: "Diciembre 2026" }).waitFor();
 
