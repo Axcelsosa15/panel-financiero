@@ -21,7 +21,7 @@ import {
   updatePlan,
   upsertJournal,
 } from "./plansJournal.js";
-import { asDate, compute, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
+import { asDate, compute, isoDate, monthLabel, optionalBudgetWeek, weekOf } from "./finance.js";
 import { buildWorkbook } from "./export.js";
 import { normalizeImportModel } from "./importModel.js";
 import { createUndoHistory } from "./undoHistory.js";
@@ -659,6 +659,8 @@ app.patch("/api/prop-evals/:id", (req, res) => {
     if (!PROP_STATUSES.has(body.status)) fail("Estado no válido");
     status = body.status;
   }
+  const markingPaid = row.status !== "pagada" && status === "pagada";
+  const payoutDate = "payoutDate" in body ? optionalDate(body.payoutDate) : row.payout_date;
   db.prepare(`UPDATE prop_eval SET firm_name=?, label=?, cost=?, purchase_date=?, status=?, payout_amount=?, payout_date=?, notes=? WHERE id=?`).run(
     firmName,
     "label" in body ? optionalText(body.label) : row.label,
@@ -666,7 +668,7 @@ app.patch("/api/prop-evals/:id", (req, res) => {
     "purchaseDate" in body ? optionalDate(body.purchaseDate) : row.purchase_date,
     status,
     "payoutAmount" in body ? optionalAmount(body.payoutAmount) : row.payout_amount,
-    "payoutDate" in body ? optionalDate(body.payoutDate) : row.payout_date,
+    markingPaid ? payoutDate || row.payout_date || isoDate(new Date()) : payoutDate,
     "notes" in body ? optionalText(body.notes) : row.notes,
     id,
   );
