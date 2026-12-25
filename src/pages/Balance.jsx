@@ -61,6 +61,7 @@ export default function Balance({ state }) {
   const kindTotals = groupAccountsByKind(accounts);
   const quality = patrimonialSummary({...state,balance:bal});
   const provisional = quality.warnings.length > 0;
+  const saldoCalidad = quality.saldoCalidad;
 
   const parts = [
     { id: "liquid", label: "Líquido", value: Math.max(0, Number(bal.liquidToday ?? bal.liquid) || 0), color: themeColors.primary },
@@ -162,7 +163,7 @@ export default function Balance({ state }) {
         <article className="ops-cell">
           <div className="ops-label">Líquido</div>
           <div className="ops-value">{money(quality.liquid)}</div>
-          <div className="ops-meta"><a href="#/cuentas">Cuentas</a>{quality.liquidExpected == null ? "" : ` · previsto ${money(quality.liquidExpected)} con ${cuenta(quality.futureCount, "movimiento futuro", "movimientos futuros")}`}</div>
+          <div className="ops-meta"><a href="#/cuentas">Cuentas</a>{quality.saldoProvisional ? " · registrado provisional" : ""}{quality.liquidExpected == null ? "" : ` · previsto ${money(quality.liquidExpected)} con ${cuenta(quality.futureCount, "movimiento futuro", "movimientos futuros")}`}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Inversiones</div>
@@ -355,7 +356,7 @@ export default function Balance({ state }) {
                 <li key={row.kind}>
                   <span>{row.label}</span>
                   <span className="muted">{row.count}</span>
-                  <strong>{money(row.total)}</strong>
+                  <strong>{money(row.total)}{accounts.some(a=>(a.kind||"otro")===row.kind&&saldoCalidad.get(a.id)?.length)?<small className="cta-note">Registrado provisional</small>:null}</strong>
                 </li>
               ))}
             </ul>
@@ -368,14 +369,14 @@ export default function Balance({ state }) {
                   <tr key={account.id}>
                     <td>{account.name}</td>
                     <td className="muted">{KIND_LABEL[account.kind] || account.kind}</td>
-                    <td className="num">{money(balanceHoy(account))}</td>
+                    <td className="num">{money(balanceHoy(account))}{saldoCalidad.get(account.id)?.length?<span className="cta-note cta-warn" data-saldo-provisional="">Saldo registrado provisional · {saldoCalidad.get(account.id).join(" · ")}</span>:null}</td>
                   </tr>
                 ))}
                 {accounts.length > 1 ? (
                   <tr className="table-total">
                     <td><strong>Total</strong></td>
                     <td />
-                    <td className="num">{money(accounts.reduce((sum, account) => sum + (Number(balanceHoy(account)) || 0), 0))}</td>
+                    <td className="num">{money(accounts.reduce((sum, account) => sum + (Number(balanceHoy(account)) || 0), 0))}{accounts.some(a=>saldoCalidad.get(a.id)?.length)?<span className="cta-note">Registrado provisional</span>:null}</td>
                   </tr>
                 ) : null}
               </tbody>

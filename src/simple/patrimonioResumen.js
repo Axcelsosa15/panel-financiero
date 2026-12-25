@@ -39,7 +39,7 @@ export function resumenPatrimonio(state) {
   const debts = finite(quality ? quality.debt : b.debts);
   const net = finite(quality ? quality.net : b.netWorthToday ?? b.netWorth);
   const provisional = !!quality?.warnings.length;
-  const liquidIncomplete = !!(quality?.unassigned || quality?.cashRows.some(a=>a.openingBalance==null || a.openingBalance===""));
+  const liquidIncomplete = !!(quality?.unassigned || quality?.saldoProvisional || quality?.cashRows.some(a=>a.openingBalance==null || a.openingBalance===""));
   const capital = investments == null && savings == null ? null : (investments ?? 0) + (savings ?? 0);
   const fondeo = finite(b.propNet);
   return [

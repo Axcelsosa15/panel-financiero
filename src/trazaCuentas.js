@@ -38,6 +38,19 @@ function motivosCuenta(cuenta, txns, hoy) {
   if (malos.length) motivos.push(`${malos.length} movimiento(s) con precisión no válida`);
   return motivos;
 }
+/** Calidad de los saldos registrados para las filas de Cuentas/Patrimonio.
+ * Las mismas razones de la hoja; un índice evita calcular todas las trazas.
+ */
+export function calidadSaldos(state) {
+  const porCuenta = new Map();
+  for (const bloque of state?.ledger || []) for (const txn of bloque.transactions || []) {
+    if (!porCuenta.has(txn.accountId)) porCuenta.set(txn.accountId, []);
+    porCuenta.get(txn.accountId).push(txn);
+  }
+  return new Map((state?.accounts?.rows || []).map(cuenta =>
+    [cuenta.id, motivosCuenta(cuenta, porCuenta.get(cuenta.id) || [], state?.today)]));
+}
+
 function certeza(traza, motivos) {
   if (!motivos.length) return traza;
   // La igualdad del registro y la certeza de sus datos son independientes.

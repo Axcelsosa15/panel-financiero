@@ -2,16 +2,17 @@ import { useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { money, cuenta } from "../format";
 import { balanceHoy } from "../cuentasStats";
+import { calidadSaldos } from "../trazaCuentas.js";
 import { markInlineError } from "../inlineError.js";
 import { normalizeBankDirectory, bankDirectorySignature } from "../../server/bankDirectory.js";
 import { buildAccountTree, moverCuentaDeBanco, montoTarjeta, filtrarArbol, leerCerrados, guardarCerrados, BUSCAR_DESDE, SIN_BANCO } from "./estructuraCuentas.js";
 
 const KIND_LABEL = { efectivo: "Efectivo", banco: "Banco", tarjeta: "Tarjeta", otro: "Otra cuenta" };
 
-function Total({ total, card = false }) {
+function Total({ total, card = false, provisional = false }) {
   if (total.cents == null) return null;
   const shown = card ? montoTarjeta(total.cents / 100) : { text: money(total.cents / 100), note: "" };
-  return <span className="ec-total">{shown.text}{shown.note ? <small> {shown.note}</small> : null}{total.partial ? <small> · faltan saldos</small> : null}</span>;
+  return <span className="ec-total">{shown.text}{shown.note ? <small> {shown.note}</small> : null}{total.partial ? <small> · faltan saldos</small> : null}{provisional ? <small> · provisional</small> : null}</span>;
 }
 
 function Monto({ value, card = false, empty = "Sin saldo" }) {
@@ -37,6 +38,7 @@ const enfocar = selector => requestAnimationFrame(() => document.querySelector(s
  * por el mismo camino que usa el Mapa bancario.
  */
 export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
+  const saldoCalidad = useMemo(()=>calidadSaldos(state),[state]);
   const fullTree = useMemo(() => buildAccountTree(state), [state]);
   const [query, setQuery] = useState("");
   const tree = useMemo(() => filtrarArbol(fullTree, query), [fullTree, query]);
@@ -110,14 +112,14 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
               onToggle={event => { if (!tree.filtered && group.count > 0) toggleGroup(group.id, event.currentTarget.open); }}>
               <summary>
                 <span className="ec-group-name"><strong>{group.label}</strong><small>{group.count ? cuenta(group.count, "registro", "registros") : "Vacío"} · {group.hint}</small></span>
-                <Total total={group.total} card={group.id === "tarjetas" || group.id === "deudas"} />
+                <Total total={group.total} card={group.id === "tarjetas" || group.id === "deudas"} provisional={group.banks.some(bank=>bank.accounts.some(a=>saldoCalidad.get(a.id)?.length))} />
               </summary>
               {group.note ? <p className="hint ec-note">{group.note}</p> : null}
               {group.banks.map(bank => (
                 <div key={bank.id} className="ec-bank">
                   <div className="ec-bank-head">
                     <h3>{bank.name}</h3>
-                    <Total total={bank.total} card={group.id === "tarjetas"} />
+                    <Total total={bank.total} card={group.id === "tarjetas"} provisional={bank.accounts.some(a=>saldoCalidad.get(a.id)?.length)} />
                   </div>
                   <ul className="ec-accounts">
                     {bank.accounts.map(account => (
@@ -129,7 +131,7 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
                               event.preventDefault();
                               if (!onJump(account.id)) setStatus("La tabla de Cuentas está quitada de la vista. Agrégala desde Distribución de paneles para ver esta cuenta.");
                             }}>{account.name}</a>
-                          <small>{KIND_LABEL[account.kind || "otro"] || "Otra cuenta"}</small>
+                          <small>{KIND_LABEL[account.kind || "otro"] || "Otra cuenta"}</small>{saldoCalidad.get(account.id)?.length?<small className="hint" data-saldo-provisional="">Saldo registrado provisional</small>:null}
                         </div>
                         <Monto value={balanceHoy(account)} card={(account.kind || "otro") === "tarjeta"} />
                         {tree.institutions.length ? (
