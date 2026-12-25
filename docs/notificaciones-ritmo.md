@@ -163,7 +163,7 @@ el día 1 o con el mes ya pasado no hay resumen. Si a las 8 algo falla, el
 resumen y el aviso de deuda se reintentan a las 9 y a las 10, sin repetirse;
 el resumen tardío no sale si ese día ya abriste el panel. El cierre de las
 9 PM no tiene reintento: a las 10 PM empieza el silencio. Si la base no
-responde, el reloj devuelve 500 en vez de «0 enviadas». Para apagar el reloj:
+responde, la función devuelve 500 en vez de «0 enviadas». Para apagar el reloj:
 `select cron.unschedule('ritmo-reloj');`
 
 ### 5. En el iPhone: instalar y activar
