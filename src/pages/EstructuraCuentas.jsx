@@ -126,6 +126,11 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
                         {account.debt ? (
                           <div className="ec-linked">
                             <span>Deuda en Pasivos: <a href={account.debt.href}>{account.debt.name}</a>{account.debt.minPayment != null ? ` · mínimo ${money(account.debt.minPayment)}` : ""}</span>
+                            {account.debt.cuadre ? (
+                              <span className="ec-cuadre" role="note">
+                                No cuadra por {money(account.debt.cuadre.diffCents / 100)}: Cuentas dice {montoTarjeta(account.debt.cuadre.cuentasCents / 100).text}{account.debt.cuadre.cuentasCents < 0 ? " a favor" : ""} y Pasivos dice {money(account.debt.cuadre.pasivosCents / 100)}. Actualiza el que esté viejo.
+                              </span>
+                            ) : null}
                             <button type="button" className="ghost" data-ec-unlink={account.debt.debtId} disabled={busy} aria-label={`Desligar ${account.debt.name} de ${account.name}`} onClick={() => linkDebt(account.debt, null)}>Desligar</button>
                           </div>
                         ) : null}

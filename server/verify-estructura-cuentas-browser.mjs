@@ -107,6 +107,7 @@ try {
       assert.match(await tarjetas.innerText(), /Deuda en Pasivos: Tarjeta QA deuda/);
       assert.doesNotMatch(await tarjetas.innerText(), /dos veces/);
       assert.match(await tarjetas.locator("summary").innerText(), /\$30\.04/);
+      assert.equal(await tarjetas.locator(".ec-cuadre").count(), 0, "mismo saldo: no hay aviso de cuadre");
       await tarjetas.getByRole("button", { name: "Desligar Tarjeta QA deuda de Tarjeta QA", exact: true }).click();
       await waitForPageState(p, ({ key }) => JSON.parse(localStorage.getItem(key)).debts.find(d => d.id === 1)?.accountId === null, { key }, 8000);
       await tarjetas.getByLabel("Tarjeta de Tarjeta QA deuda", { exact: true }).waitFor();
