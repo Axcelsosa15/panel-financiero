@@ -688,6 +688,21 @@
   .s-flow-dot { width: 22px; height: 6px; border-radius: 999px; background: var(--s-line); }
   .s-flows-bottom a[aria-current="page"] { color: var(--s-green); }
   .s-flows-bottom a[aria-current="page"] .s-flow-dot { background: var(--s-green); }
+  /* El toque cuenta en toda la altura de la barra, no solo sobre el icono y la
+     palabra: arriba, abajo y en la franja de la barra de inicio del iPhone el
+     dedo caía en vacío y había que apuntar. No cambia nada a la vista. */
+  html:not([data-vidrio]) .s-flows-bottom > a { position: relative; }
+  html:not([data-vidrio]) .s-flows-bottom > a::after,
+  html:not([data-vidrio]) .s-flows-bottom > .s-bottom-add::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -8px;
+    bottom: calc(-8px - env(safe-area-inset-bottom));
+  }
+  html:not([data-vidrio]) .s-flows-bottom > .s-bottom-add { position: relative; }
+  html:not([data-vidrio]) .s-flows-bottom > .s-bottom-add::after { top: 0; bottom: calc(-12px - env(safe-area-inset-bottom)); }
   .s-bottom-add {
     justify-self: center;
     width: 54px;
@@ -2568,6 +2583,8 @@
   .simple .s-flows-bottom a:nth-of-type(4) { grid-area:2/7/3/12; }
   .simple .s-flows-bottom a:nth-of-type(5) { grid-area:2/12/3/17; }
   .simple .s-flows-bottom .s-bottom-add { grid-area:1/14/2/17; margin:0; }
+  /* En dos filas, el área de toque extendida taparía la otra fila. */
+  html .simple .s-flows-bottom > a::after, html .simple .s-flows-bottom > .s-bottom-add::after { content: none; }
   .simple .s-flows-bottom .s-flow-label { white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; text-align:center; }
   .simple .s-main { padding-bottom:6rem; }
 }
