@@ -84,6 +84,7 @@ export default function SimpleApp({
   state,
   save,
   route,
+  borradorRapido,
   legacy,
   error,
   onDismissError,
@@ -115,7 +116,6 @@ export default function SimpleApp({
   const [searchOpen, setSearchOpen] = useState(false);
   useBuscadorAtajo(setSearchOpen);
   const [sheetDirty, setSheetDirty] = useState(false);
-  const borradorRef = useRef(null); // lo escrito en Gasto rápido si cierras sin guardar
   // La hoja se cierra al guardar; el «Guardado: $X» se queda aquí para verlo.
   const [savedNote, setSavedNote] = useState("");
   const tabsRef = useRef(null);
@@ -413,7 +413,7 @@ export default function SimpleApp({
             save={save}
             autoFocus
             initialDirection={sheetDirection}
-            borrador={borradorRef}
+            borrador={borradorRapido}
             onDirtyChange={setSheetDirty}
             onSaved={(_body, text) => {
               setSheetOpen(false);

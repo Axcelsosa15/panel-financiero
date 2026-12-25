@@ -1,3 +1,5 @@
+import {noticeForUpcomingIncomplete,useNoticeVisibility} from "./noticeCenter.js";
+import NoticeControls from "./NoticeControls.jsx";
 import { obligacionesIncompletas } from "./obligacionesIncompletas.js";
 import "./obligaciones-incompletas.css";
 
@@ -7,9 +9,10 @@ function ownerLink(row, inFrame) {
 }
 
 export default function ObligacionesIncompletas({ state, inFrame = false, rows = obligacionesIncompletas(state) }) {
+  const notice=noticeForUpcomingIncomplete(state,rows),visibility=useNoticeVisibility(notice,state);
   if (!rows.length) return null;
   return <section className="obligaciones-incompletas" aria-label="Obligaciones por completar">
-    <details open={rows.length <= 3}>
+    {visibility.hidden?<div><strong>Por completar · {rows.length} {rows.length===1?"obligación necesita datos":"obligaciones necesitan datos"}</strong><p>Los vencimientos pueden estar incompletos.</p></div>:<details open={rows.length <= 3}>
       <summary>
         <strong>Por completar</strong>
         <span>{rows.length} {rows.length === 1 ? "obligación necesita datos" : "obligaciones necesitan datos"}</span>
@@ -23,6 +26,7 @@ export default function ObligacionesIncompletas({ state, inFrame = false, rows =
           </a>
         </li>)}
       </ul>
-    </details>
+    </details>}
+    <NoticeControls notice={notice} visibility={visibility}/>
   </section>;
 }

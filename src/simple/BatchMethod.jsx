@@ -50,9 +50,9 @@ export default function BatchMethod({rows, state, save, controlRef}) {
   };
   const reset = () => {setSelected(new Set());setPreview(null);setValue("");setNote("");setCategory("");setClear(false);};
   useImperativeHandle(controlRef, () => ({
-    preparePeriodChange() {
+    preparePeriodChange(scope = "periodo") {
       if (lock.current || busy) return false;
-      if (dirty && !window.confirm("¿Descartar la edición en grupo sin guardar y cambiar de periodo?")) return false;
+      if (dirty && !window.confirm(`¿Descartar la edición en grupo sin guardar y cambiar de ${scope}?`)) return false;
       reset();setProblem("");
       return true;
     },
@@ -97,6 +97,7 @@ export default function BatchMethod({rows, state, save, controlRef}) {
       <p className="s-hint">{methods?"Selecciona movimientos visibles de este periodo. Solo cambia el método de pago; importes, cuentas y fechas se conservan.":categories?"Clasifica gastos variables: solo categorías existentes y seguras. El gasto por categoría, sus límites y retos pueden cambiar; el importe original y el saldo total no.":"Añade el mismo texto al final de cada nota seleccionada. Se conserva lo que ya escribiste, así como importes, cuentas y fechas."}</p>
       {rows.length > eligible.length ? <p className="s-hint">{rows.length - eligible.length} movimientos protegidos o no aptos. Edítalos individualmente si corresponde.</p> : null}
       <button type="button" className="s-ghost" disabled={!eligible.length || busy} onClick={() => setSelected(eligible.every(row => selected.has(row.id)) ? new Set() : new Set(eligible.map(row=>row.id)))}>{eligible.length && eligible.every(row => selected.has(row.id)) ? "Deseleccionar todos" : "Seleccionar visibles"}</button>
+      <p className="s-hint" role="status">{selectedRows.length} seleccionados de {eligible.length} aptos visibles</p>
       <ul className="s-batch-method-list">{eligible.map(row => <li key={row.id}>
         <label><input type="checkbox" checked={selected.has(row.id)} onChange={event => { const checked=event.target.checked;setSelected(current => {
           const next=new Set(current);if(checked)next.add(row.id);else next.delete(row.id);return next;

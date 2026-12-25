@@ -12,9 +12,11 @@ import { useLayoutEffect, useRef } from "react";
 const dirty = new Set();
 const navigationDirty = new Set();
 const listeners = new Set();
+/** Gasto rápido cerrado con algo escrito: ya no hay formulario en pantalla, pero el dato existe. */
+let retained = false;
 
 function notify() {
-  for (const fn of listeners) fn(dirty.size > 0);
+  for (const fn of listeners) fn(dirty.size > 0, hasUnsaved());
 }
 
 /** Marca (o desmarca) un formulario con algo sin guardar. */
@@ -32,10 +34,26 @@ export function hasDrafts() {
   return dirty.size > 0;
 }
 
+/**
+ * Un borrador que se guarda en memoria con su formulario ya cerrado. Solo una
+ * recarga lo borraría, así que solo frena recargas: no pregunta al navegar ni
+ * detiene el cambio de día (los demás formularios tienen que tomar la fecha nueva).
+ */
+export function setRetainedDraft(isRetained) {
+  if (retained === Boolean(isRetained)) return;
+  retained = Boolean(isRetained);
+  notify();
+}
+
+/** ¿Una recarga borraría algo? Formularios abiertos o el borrador retenido. */
+export function hasUnsaved() {
+  return dirty.size > 0 || retained;
+}
+
 /** Valid autosaving forms may flush on navigation; reload still protects them. */
 export function hasNavigationDrafts() { return navigationDirty.size > 0; }
 
-/** Avisa cada vez que cambia si hay borradores. Devuelve cómo dejar de escuchar. */
+/** Avisa con (hay formularios sin guardar, una recarga perdería algo). Devuelve cómo dejar de escuchar. */
 export function onDraftsChange(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -52,11 +70,11 @@ export function installDraftUnloadGuard(target = window) {
   let listening = false;
   function beforeUnload(event) {
     if (unloadApproved) { unloadApproved = false; return; }
-    if (!hasDrafts()) return;
+    if (!hasUnsaved()) return;
     event.preventDefault();
     event.returnValue = "";
   }
-  function update(isDirty) {
+  function update(_open, isDirty) {
     if (isDirty && !listening) {
       listening = true;
       target.addEventListener("beforeunload", beforeUnload);
@@ -67,7 +85,7 @@ export function installDraftUnloadGuard(target = window) {
     }
   }
   const stop = onDraftsChange(update);
-  update(hasDrafts());
+  update(hasDrafts(), hasUnsaved());
   return () => {
     stop();
     if (listening) target.removeEventListener("beforeunload", beforeUnload);
@@ -79,6 +97,7 @@ export function installDraftUnloadGuard(target = window) {
 export function clearDrafts() {
   dirty.clear();
   navigationDirty.clear();
+  retained = false;
   notify();
 }
 

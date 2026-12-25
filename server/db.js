@@ -1,3 +1,4 @@
+import { normalizeBankDirectory } from "./bankDirectory.js";
 import { normalizeInstallmentHistory } from "./installments.js";
 import { reconciliationSettings,reconciliationStorage } from "./reconciliationReviews.js";
 import { leerMood } from "./txnMood.js";
@@ -180,6 +181,7 @@ function migrateSchema(db) {
   if (!settingsCols.has("paycheck_json")) db.exec("ALTER TABLE settings ADD COLUMN paycheck_json TEXT");
   if (!settingsCols.has("retos_json")) db.exec("ALTER TABLE settings ADD COLUMN retos_json TEXT");
   if (!settingsCols.has("topes_json")) db.exec("ALTER TABLE settings ADD COLUMN topes_json TEXT");
+  if (!settingsCols.has("bank_directory_json")) db.exec("ALTER TABLE settings ADD COLUMN bank_directory_json TEXT");
   const txnCols = new Set(db.prepare("PRAGMA table_info(txn)").all().map((column) => column.name));
   if (!txnCols.has("txn_time")) db.exec("ALTER TABLE txn ADD COLUMN txn_time TEXT");
   if (!txnCols.has("mood")) db.exec("ALTER TABLE txn ADD COLUMN mood TEXT");
@@ -335,6 +337,7 @@ export function loadModel(db, householdId = 1) {
       paycheck: parsePaycheck(settingsRow.paycheck_json),
       ...(leerRetos(parsePaycheck(settingsRow.retos_json)) ? { retos: leerRetos(parsePaycheck(settingsRow.retos_json)) } : {}),
       ...(leerTopes(parsePaycheck(settingsRow.topes_json)) ? { topes: leerTopes(parsePaycheck(settingsRow.topes_json)) } : {}),
+      ...(settingsRow.bank_directory_json ? {bankDirectory:normalizeBankDirectory(JSON.parse(settingsRow.bank_directory_json),db.prepare("SELECT id FROM account WHERE household_id=?").all(householdId))} : {}),
       ...(settingsRow.installment_history_json ? { installmentHistory: normalizeInstallmentHistory(parsePaycheck(settingsRow.installment_history_json)) } : {}),
       ...(settingsRow.reconciliation_json ? reconciliationSettings(parsePaycheck(settingsRow.reconciliation_json)) : {}),
     },
@@ -405,6 +408,7 @@ export function tx(db, fn) {
 }
 
 export function replaceModel(db, model, householdId = 1) {
+  const bankDirectory=model.settings.bankDirectory==null?null:normalizeBankDirectory(model.settings.bankDirectory,model.accounts);
   const hid = householdId;
   db.exec("BEGIN");
   try {
@@ -431,8 +435,8 @@ export function replaceModel(db, model, householdId = 1) {
 
     // Always use householdId; JSON ids must not orphan children on hid.
     db.prepare("INSERT INTO household (id, name) VALUES (?, ?)").run(hid, model.household.name);
-    db.prepare(`INSERT INTO settings (household_id, month_choice, extra_payment, strategy, window_days, emergency_fund, paycheck_json, reconciliation_json, installment_history_json, retos_json, topes_json)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    db.prepare(`INSERT INTO settings (household_id, month_choice, extra_payment, strategy, window_days, emergency_fund, paycheck_json, reconciliation_json, installment_history_json, retos_json, topes_json, bank_directory_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       hid,
       model.settings.monthChoice || "AUTO",
       model.settings.extraPayment,
@@ -444,6 +448,7 @@ export function replaceModel(db, model, householdId = 1) {
       model.settings.installmentHistory ? JSON.stringify(model.settings.installmentHistory) : null,
       model.settings.retos ? JSON.stringify(model.settings.retos) : null,
       model.settings.topes ? JSON.stringify(model.settings.topes) : null,
+      bankDirectory ? JSON.stringify(bankDirectory) : null,
     );
 
     const insertCat = db.prepare("INSERT INTO category (id, household_id, grp, name, sort_order) VALUES (?, ?, ?, ?, ?)");

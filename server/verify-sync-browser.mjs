@@ -454,7 +454,57 @@ async function verifyInFlightTabLoss() {
   }finally{if(releaseRev)releaseRev();releaseRev=null;holdPage=null;await a.context.close();}
 }
 
-if(process.env.QA_SYNC_LOSS_ONLY==="1"){
+async function verifyBankCollisionReview(){
+  for(const width of [320,390,1280]){
+    rows.clear();versiones.clear();fallosSubidos.length=0;
+    const home=structuredClone(model);
+    home.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
+    const deviceQA=await device(width,width<600?844:900,home);
+    try {
+      await signIn(deviceQA.page);
+      const sync=deviceQA.page.locator(".s-sync");
+      await sync.getByText("Sincronizado",{exact:true}).first().waitFor();
+      const row=rows.get(userId);
+      const source={ref:"b1:private-qa:1",text:"Descripción privada QA"};
+      const txn={id:1,monthId:home.months[0].id,week:3,date:today,section:"variable",name:"Gasolina",amount:12.34,accountId:1,sortOrder:1,bank:source};
+      const local=JSON.parse(await localModel(deviceQA.page));local.txns.push(txn);
+      const remote=structuredClone(row.model);remote.txns.push({...txn,id:101,name:"Compras"});
+      const next={...row,rev:row.rev+1,model:remote};rows.set(userId,next);versiones.set(`${userId}:${next.rev}`,structuredClone(remote));
+      await deviceQA.page.evaluate(({key,local})=>localStorage.setItem(key,JSON.stringify(local)),{key,local});
+      const saved=await localModel(deviceQA.page);
+      await sync.getByRole("button",{name:"Sincronizar ahora"}).click();
+      const review=sync.getByRole("region",{name:"Revisión bancaria pendiente"});
+      await review.waitFor();
+      const text=await review.innerText();
+      assert.match(text,/Registro A/);assert.match(text,/Registro B/);assert.match(text,/Gasolina/);assert.match(text,/Compras/);assert.match(text,/12.34/);
+      assert.ok(!text.includes(source.ref)&&!text.includes(source.text));
+      assert.equal(await review.getByRole("link",{name:/Revisar Movimientos/}).getAttribute("href"),"#/plan/movimientos");
+      assert.equal(await review.getByRole("button").count(),0,"comparison must not offer a destructive shortcut");
+      assert.equal(await localModel(deviceQA.page),saved);
+      assert.deepEqual(rows.get(userId),next,"no cloud write on collision");
+      assert.ok(await deviceQA.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      await sync.getByRole("button",{name:"Sincronizar ahora"}).click();
+      await review.waitFor();
+      assert.equal(await localModel(deviceQA.page),saved);assert.deepEqual(rows.get(userId),next);
+      // A verified correction on the existing record makes both classifications match.
+      const corrected=JSON.parse(saved);corrected.txns[0].name="Compras";
+      await deviceQA.page.evaluate(({key,corrected})=>localStorage.setItem(key,JSON.stringify(corrected)),{key,corrected});
+      await sync.getByRole("button",{name:"Sincronizar ahora"}).click();
+      await review.waitFor({state:"detached"});
+      await sync.getByText("Sincronizado",{exact:true}).first().waitFor();
+      const united=JSON.parse(await localModel(deviceQA.page));
+      assert.equal(united.txns.length,1);assert.equal(united.txns[0].amount,12.34);assert.equal(united.txns[0].name,"Compras");
+      assert.equal(rows.get(userId).model.txns.length,1);
+      assert.deepEqual(deviceQA.errors,[]);
+      console.log("PASS bank collision review",width,"preserves both copies, redacted, no write; verified correction unblocks");
+    }finally{await deviceQA.context.close()}
+  }
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+}
+
+if(process.env.QA_BANK_REVIEW_ONLY==="1"){
+  try{await verifyBankCollisionReview();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_LOSS_ONLY==="1"){
   try{await verifyMetadataQuotaLoss();await verifyInFlightTabLoss();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_INSTALLMENTS_ONLY==="1"){
   try{await verifyInstallmentConflict();}finally{await browser.close();}
@@ -464,6 +514,7 @@ if(process.env.QA_SYNC_LOSS_ONLY==="1"){
   try{await verifySinBase();}finally{await browser.close();}
 }else{
 try {
+  await verifyBankCollisionReview();
   await verifyMetadataQuotaLoss();
   await verifyInFlightTabLoss();
   rows.clear();versiones.clear();fallosSubidos.length=0;

@@ -24,6 +24,8 @@ assert.equal(toSimpleHref("#/ayuda"), "#/herramientas/guia");
 assert.equal(toSimpleHref("#/mesada"), "#/mesada", "no confunde /mes con /mesada");
 assert.equal(toSimpleHref("https://ejemplo.com"), "https://ejemplo.com");
 assert.equal(toSimplePath("/deudas/"), "/plan/pasivos");
+assert.equal(toSimpleHref("#/mapa-bancario"), "#/patrimonio/mapa-bancario");
+assert.equal(classicHref(simpleRoute("/patrimonio/mapa-bancario")), "#/mapa-bancario");
 console.log("ok  rutas viejas → pestañas nuevas");
 
 // El pie «Panel completo →» abre la misma página en el panel clásico.

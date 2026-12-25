@@ -70,6 +70,7 @@ node server/verify-patrimonial-table-detail-browser.mjs
 node server/verify-controles-guardan-browser.mjs
 node server/verify-datos-perdidos-browser.mjs
 node server/verify-auto-update-context-browser.mjs
+node server/verify-draft-update-guard-browser.mjs
 node server/verify-mobile-experience-browser.mjs
 node server/verify-anchor-continuity-browser.mjs
 node server/verify-responsive-layout-browser.mjs
@@ -86,3 +87,15 @@ node server/verify-obligaciones-incompletas-browser.mjs
 node server/verify-account-widgets-browser.mjs
 node server/verify-creditor-layout-browser.mjs
 node server/verify-account-activity-browser.mjs
+
+node server/verify-bank-directory-browser.mjs
+node server/verify-bank-directory-refinement-browser.mjs
+node server/verify-bank-trace-browser.mjs
+node server/verify-bank-statement-ui-browser.mjs
+node server/verify-movimientos-pagination-browser.mjs
+node server/verify-paycheck-pending-plans-browser.mjs
+node server/verify-daily-navigation-continuity-browser.mjs
+node server/verify-notice-center-navigation-browser.mjs
+node server/verify-notice-center-ui-browser.mjs
+node server/verify-notice-surfaces-browser.mjs
+node server/verify-payday-notice-context-browser.mjs

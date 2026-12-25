@@ -382,7 +382,9 @@ export function senalesMetas(state) {
 
 /** Presupuesto › Cheque: presión antes del cobro y liquidez de 14 días. */
 export function senalesCheque(state, quality = {}) {
-  return junta(state, [s => paydayPressure(s, quality), s => liquidez14(s, quality)]);
+  // The seven-day registered-payments signal is shared with Hoy and the
+  // notice center. Only the local liquidity estimate depends on draft quality.
+  return junta(state, [paydayPressure, s => liquidez14(s, quality)]);
 }
 
 /**

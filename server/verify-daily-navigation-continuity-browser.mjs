@@ -1,0 +1,36 @@
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import {chromium} from "playwright";
+import {initialData} from "./initial.js";
+import {seedToModel} from "../src/clientStore.js";
+const root=process.env.DAILY_MOTION_URL||"http://127.0.0.1:4173/panel-financiero/",key="panel-financiero-model-v1",today=new Date("2026-12-24T12:00:00-05:00"),m=seedToModel(initialData(today));
+m.accounts=[{id:101,name:"Cuenta QA principal",kind:"banco",openingBalance:1000,sortOrder:1},{id:102,name:"Cuenta QA ahorro",kind:"banco",openingBalance:200,sortOrder:2}];
+m.budgetLines=Array.from({length:24},(_,i)=>({id:i+1,name:`Categoría QA ${i+1}`,group:"variable",monthlyAmount:100+i,sortOrder:i+1}));
+m.txns=Array.from({length:24},(_,i)=>({id:i+1,monthId:m.months[0].id,week:3,section:"variable",name:`Categoría QA ${i+1}`,amount:7+i,date:"2026-12-24",accountId:101,sortOrder:i+1}));
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
+try{for(const [width,height,motion] of [[320,568,"no-preference"],[390,844,"reduce"]]){
+ const cx=await browser.newContext({viewport:{width,height},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:motion,timezoneId:"America/New_York"});await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);const prompts=[],errors=[];p.on("dialog",d=>{prompts.push(d.message());return d.dismiss();});p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({key,m})=>{localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",'{"daily":"v3","full":"patrimonial"}');},{key,m});
+ await p.goto(root+"#/hoy");await p.locator("h1").first().waitFor();await p.waitForTimeout(250);
+ const financial=()=>p.evaluate(k=>{const s=JSON.parse(localStorage.getItem(k));return {txns:s.txns,accounts:s.accounts,budgetLines:s.budgetLines};},key),original=await financial();
+ const snapshot=()=>p.evaluate(()=>{const e=document.activeElement,r=e?.getBoundingClientRect(),head=document.querySelector(".s-top,.shell-top")?.getBoundingClientRect(),dock=document.querySelector(".s-flows-bottom,.im-mobile-dock")?.getBoundingClientRect();return {hash:location.hash,y:scrollY,focus:e?.tagName,focusY:r?.top,focusBottom:r?.bottom,header:head?.bottom||0,dock:dock?.height?dock.top:innerHeight};});
+ const go=async(loc,hash)=>{await loc.tap();await p.waitForURL("**/#"+hash);await p.waitForTimeout(350);};
+ await go(p.locator(".s-view a[href='#/plan/cheque']").first(),"/plan/cheque");assert.ok((await snapshot()).y<24,"fresh Cheque starts at top");
+ await go(p.locator(".s-subtabs a[href='#/plan/presupuesto']"),"/plan/presupuesto");assert.ok((await snapshot()).y<24,"fresh Presupuesto starts at top");
+ await p.locator(".s-bars li").nth(12).scrollIntoViewIfNeeded();await p.waitForTimeout(200);const reading=await snapshot();assert.ok(reading.y>800);
+ await go(p.locator(".s-flows-bottom a[href='#/mas']"),"/mas");await go(p.locator(".s-view a[href='#/patrimonio']").first(),"/patrimonio");
+ await p.goBack();await p.waitForURL("**/#/mas");await p.goBack();await p.waitForURL("**/#/plan/presupuesto");await p.waitForTimeout(350);const back=await snapshot();
+ assert.ok(Math.abs(back.y-reading.y)<=4,`Back restores reading position: ${JSON.stringify({reading,back})}`);
+ assert.ok(back.focusY>=back.header-1&&back.focusY<back.dock-24,`Back restores visible focus: ${JSON.stringify(back)}`);
+ await p.keyboard.press("Tab");await p.waitForTimeout(250);const tab=await snapshot();
+ assert.ok(Math.abs(tab.y-back.y)<=80,`Next Tab must not jump to beginning of route: ${JSON.stringify({back,tab})}`);
+ assert.ok(tab.focusY>=tab.header-1&&tab.focusY<tab.dock-24,`Next Tab remains in reading area: ${JSON.stringify(tab)}`);
+ // A later restore must not fight the reader's motion inside the retry window.
+ await p.evaluate(y=>window.scrollTo({top:y,behavior:"instant"}),reading.y);await p.goForward();await p.waitForURL("**/#/mas");await p.waitForTimeout(200);
+ await p.evaluate(()=>{const native=window.scrollTo.bind(window);window.__retryProbe=[];let moved=false;window.scrollTo=function(options,...args){native(options,...args);if(location.hash==="#/plan/presupuesto"&&options?.top>400){window.__retryProbe.push({kind:"restore",top:options.top});if(!moved){moved=true;setTimeout(()=>{native({top:options.top-240,behavior:"instant"});window.__retryProbe.push({kind:"reader",top:scrollY});},30);}}};});
+ await p.goBack();await p.waitForURL("**/#/plan/presupuesto");await p.waitForTimeout(350);const retry=await p.evaluate(()=>({y:scrollY,events:window.__retryProbe}));
+ assert.deepEqual(retry.events.map(e=>e.kind),["restore","reader"]);assert.equal(retry.y,retry.events[1].top,"A reader's upward movement wins over a stale retry");
+ assert.deepEqual(await financial(),original);assert.deepEqual(prompts,[]);assert.deepEqual(errors,[]);
+ console.log("PASS daily navigation continuity",width,motion,JSON.stringify({reading,back,tab,retry}));await cx.close();
+}}finally{await browser.close();}

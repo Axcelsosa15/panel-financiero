@@ -25,8 +25,22 @@ const FLOW_OUT = new Set(["fijo", "variable", "ahorro", "deuda"]);
 export function liquidCashToday(state) {
   const liquid = state.accounts.rows.filter((a) => ["efectivo", "banco"].includes(a.kind));
   if (!liquid.length) return "";
-  const ids = new Set(liquid.map((a) => a.id));
-  let total = liquid.reduce((sum, a) => sum + cents(a.balance), 0);
+  // compute() already supplies today's amount using the effective ledger.
+  // Do not reverse future entries a second time using an independent rounding
+  // rule (a legacy fractional-cent transaction could otherwise shift cash).
+  // Only older snapshots without balanceToday require ledger reversal.
+  const ids = new Set();
+  const knownBalance = value => (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) &&
+    Number.isFinite(Number(value));
+  let total = 0;
+  for (const account of liquid) {
+    const computed = Object.hasOwn(account, "balanceToday");
+    const balance = computed ? account.balanceToday : account.balance;
+    if (!knownBalance(balance)) return "";
+    total += cents(balance);
+    if (!computed) ids.add(account.id);
+  }
+  if (!ids.size) return String(dollars(total));
   for (const month of state.ledger || []) {
     for (const t of month.transactions || []) {
       if (!t.date || t.date <= state.today || t.amount == null || t.accountId == null || !ids.has(t.accountId)) continue;
@@ -376,10 +390,28 @@ export function planPaycheck(state, input) {
     }
   }
   const free = cash - essentials - extra - due - floor;
+  // Manual previstos are not confirmed ledger rows, and may describe the
+  // same fixed bill, recorded movement or essential expense already reserved.
+  // Do not silently match or double deduct them. Show the separate exposure
+  // and a conditional margin if they are additional obligations.
+  const pending = (state.plans?.pending || []).filter(row => !row.paid && row.paidTxnId == null && row.section !== "ingreso");
+  const dated = pending.filter(row => typeof row.dueDate === "string" && asDate(row.dueDate) && isoDate(asDate(row.dueDate)) === row.dueDate);
+  const beforePayday = dated.filter(row => row.dueDate <= input.payday);
+  const known = row => typeof row.amount === "number" && Number.isFinite(row.amount) && row.amount >= 0;
+  const knownCents = beforePayday.reduce((sum,row) => sum + (known(row) ? cents(row.amount) : 0), 0);
+  const pendingPlans = {
+    count: beforePayday.length, knownAmount: dollars(knownCents),
+    unknownAmountCount: beforePayday.filter(row => !known(row)).length,
+    undatedCount: pending.length - dated.length,
+    conditionalMargin: dollars(free - knownCents),
+  };
+  if (pendingPlans.count) warnings.push("Hay previstos pendientes hasta el cobro que no están incluidos por separado. Revisa si ya los reservaste o si son adicionales.");
+
   return {
     overtime: dollars(overtime),
     nextDeposit: dollars(net + overtime),
     due: dollars(due),
+    pendingPlans,
     available: dollars(Math.max(0, free)),
     shortfall: dollars(Math.max(0, -free)),
     margin30: dollars(horizons[1].low - floor),

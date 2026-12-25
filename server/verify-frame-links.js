@@ -79,7 +79,7 @@ console.log("ok  idempotente y a prueba de raíz vacía");
 const viejas = [
   "#/detalle", "#/deudas", "#/anual", "#/cuentas", "#/balance", "#/equity",
   "#/prop-firms", "#/panorama", "#/simulador", "#/etapas", "#/categorias",
-  "#/ajustes", "#/ayuda", "#/mapa-financiero", "#/presupuesto", "#/proximos",
+  "#/ajustes", "#/avisos", "#/ayuda", "#/mapa-financiero", "#/mapa-bancario", "#/presupuesto", "#/proximos",
   "#/mes", "#/cheque", "#/mes/12/semana/2", "#/cuentas#transferencia",
 ];
 for (const href of viejas) {

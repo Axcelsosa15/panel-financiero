@@ -1,3 +1,4 @@
+import { resetNoticeScope, noticeRevision } from "../noticeStore.js";
 /**
  * Sincronización con Supabase (solo en la versión del navegador / Pages).
  *
@@ -53,7 +54,7 @@ let offlineLocal = false;
 let retrying = false;
 
 function setStatus(patch) {
-  status = { ...status, ...patch };
+  status = { ...status, ...(patch.state ? {bankReview:null} : {}), ...patch };
   for (const fn of listeners) fn(status);
 }
 
@@ -596,7 +597,7 @@ export async function syncNow() {
     if (isNetworkFailure(error)) setStatus({ state: "offline", message: "Sin conexión con Supabase. Lo que anotes se sube al volver." });
     else {
       anotarError(error, "sync");
-      setStatus({ state: "error", message: syncErrorMessage(error) });
+      setStatus({ state: "error", message: syncErrorMessage(error), ...(error.code === "BANK_IMPORT_CONFLICT" && error.bankReview ? {bankReview:error.bankReview} : {}) });
     }
   } finally {
     running = false;
@@ -646,6 +647,9 @@ export async function resolveFirstLink(choice) {
       setStatus({state:"choose",message:"Los datos cambiaron. Revisa de nuevo antes de elegir.",choice:{rev:row.rev,device:row.device || "otro aparato",local:modelCounts(clientApi.exportModel()),cloud:modelCounts(row.model)}});
       return;
     }
+    let replaced=true;
+    try{replaced=!sameValue(JSON.parse(localAtStart.model||"null"),row.model);}catch{/* Unreadable prior data was already replaced. */}
+    if(replaced)resetNoticeScope("cloud:"+noticeRevision(owner));
     writeMeta({ userId: owner, baseRev: row.rev, base: row.model, dirty: false });
   } else {
     const local = clientApi.exportModel();
@@ -835,6 +839,7 @@ export async function restoreCloudVersion(sourceRev) {
     anotado = writes !== writesAtStart || !sameSnapshot(localAtStart, syncSnapshot()) || needsSync(readMeta());
     if (anotado) return fresh.rev;
     if (!applyModel(fresh.model, { expectedRaw: localAtStart.model })) { anotado = true;return fresh.rev; }
+    resetNoticeScope("cloud:"+noticeRevision(owner));
     writeMeta({ userId: owner, baseRev: fresh.rev, base: fresh.model, dirty: false });
     setStatus({ state: "ok", lastSync: new Date().toISOString(), message: "" });
     return fresh.rev;
@@ -843,7 +848,7 @@ export async function restoreCloudVersion(sourceRev) {
       setStatus({ state: "ok", message: "" });
       throw new Error("Esa versión ya no está guardada en la nube.");
     }
-    setStatus({ state: "error", message: syncErrorMessage(error) });
+    setStatus({ state: "error", message: syncErrorMessage(error), ...(error.code === "BANK_IMPORT_CONFLICT" && error.bankReview ? {bankReview:error.bankReview} : {}) });
     throw error;
   } finally {
     running = false;

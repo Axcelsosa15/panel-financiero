@@ -9,7 +9,7 @@ import { resolveExclusions } from "../../server/reconciliationReviews.js";
 import { nextIdAbove } from "../../server/plansJournal.js";
 import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
 import { MAX_FILAS } from "./csv.js";
-import { enlazable, mesDe } from "./clasificar.js";
+import { enlazable, mesDe, gruposTransferencias, bloqueoEnlace } from "./clasificar.js";
 
 const CAMBIO = "Tu panel cambió mientras revisabas. No se guardó nada: revisa la lista y vuelve a guardar.";
 
@@ -36,6 +36,7 @@ export function aplicarImportacion(model, body, { today, fail }) {
   const refs = new Set(model.txns.filter((txn) => txn.bank && txn.accountId === cuenta.id).map((txn) => txn.bank.ref));
   const porId = new Map(model.txns.map((txn) => [txn.id, txn]));
   const { excludedIds } = resolveExclusions(model);
+  const grupos = gruposTransferencias(model.txns.filter(txn => !excludedIds.has(txn.id)));
   const enlazados = new Set();
   const nuevoId = contador(model.txns);
   const nuevoMes = contador(model.months);
@@ -81,6 +82,8 @@ export function aplicarImportacion(model, body, { today, fail }) {
       const txn = porId.get(Number(valor));
       const mes = txn && model.months.find((item) => item.id === txn.monthId);
       if (!txn || excludedIds.has(txn.id) || enlazados.has(txn.id) || (txn.bank?.ref ?? null) !== (row.antes ?? null) || !enlazable({ fecha, centavos: row.centavos }, txn, { cuentaId: cuenta.id, cuentas, mes })) fail(CAMBIO);
+      const bloqueo = bloqueoEnlace(txn, { today, cuentas, grupos });
+      if (bloqueo) fail(bloqueo);
       enlazados.add(txn.id);
       // Las notas no se tocan: son parte de la evidencia de un duplicado ya excluido.
       txn.bank = bank;

@@ -6,6 +6,7 @@ import { cuenta as contar } from "../format";
 import { leerMonto } from "../../server/fieldParsers.js";
 import { leerCsv, leerFilas, ordenFechas, reconocer, textoDeArchivo } from "../banco/csv.js";
 import { cambioDeSaldo, clasificar, claveComercio, mesDe } from "../banco/clasificar.js";
+import { reviewProgress } from "../banco/review.js";
 import { hrefOf } from "./routes.js";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
 import "./banco.css";
@@ -57,20 +58,23 @@ function opcionesDe(state, cuentaId, sale) {
   };
 }
 
-function Fila({ fila, accion, opciones, disabled, onElegir }) {
+function Fila({ fila, accion, opciones, disabled, onElegir, conflicto, focusNext }) {
   const titulo = fila.texto || "Sin descripción";
   return (
     <li className="s-banco-fila">
       <span className="s-date-chip">{shortDate(fila.fecha)}</span>
       <span className="s-list-main">
         <strong>{titulo}</strong>
+        <small>Línea {fila.linea} del CSV</small>
+        {conflicto ? <small className="s-banco-conflicto">Este registro también está vinculado en otra fila. Cambia una elección.</small> : null}
         {fila.motivo ? <small>{fila.motivo}</small> : null}
+        {fila.candidatos.length === 1 ? <small>Registro existente: {nombreDe(fila.candidatos[0])} · {shortDate(fila.candidatos[0].date)}</small> : null}
       </span>
       <span className={fila.centavos > 0 ? "s-amount-in" : "s-amount-out"}>{dinero(fila.centavos)}</span>
-      <select disabled={disabled} aria-label={`Qué hacer con ${titulo}, ${shortDate(fila.fecha)}, ${dinero(fila.centavos)}`} value={accion} onChange={(event) => onElegir(fila, event.target.value)}>
-        {accion ? null : <option value="">Elige qué hacer…</option>}
+      <select disabled={disabled} aria-label={`Qué hacer con ${titulo}, ${shortDate(fila.fecha)}, ${dinero(fila.centavos)}, línea ${fila.linea}`} aria-invalid={conflicto || undefined} value={accion} onChange={(event) => { onElegir(fila, event.target.value); if (event.target.value) focusNext?.(); }}>
+        {fila.grupo === "revisar" || !accion ? <option value="">Elige qué hacer…</option> : null}
         {fila.candidatos.length ? (
-          <optgroup label="Ya está anotado como">
+          <optgroup label="Vincular con registro existente">
             {fila.candidatos.map((txn) => <option key={txn.id} value={`enlazar:${txn.id}`}>{`${nombreDe(txn)} · ${shortDate(txn.date)}`}</option>)}
           </optgroup>
         ) : null}
@@ -88,8 +92,13 @@ function Fila({ fila, accion, opciones, disabled, onElegir }) {
   );
 }
 
-function Grupo({ id, titulo, ayuda, filas, children }) {
+function Grupo({ id, titulo, ayuda, filas, children, porResolver, disabled }) {
   const [cuantas, setCuantas] = useState(PAGINA);
+  const [soloPendientes, setSoloPendientes] = useState(false);
+  const filtroRef = useRef(null);
+  const pendientes = porResolver ? filas.filter(fila => porResolver.has(fila.ref)) : [];
+  const visibles = soloPendientes && porResolver ? pendientes : filas;
+  const count = pendientes.length;
   if (!filas.length) return null;
   return (
     <section className="s-card" aria-labelledby={`s-banco-${id}`}>
@@ -98,9 +107,14 @@ function Grupo({ id, titulo, ayuda, filas, children }) {
         <span className="s-muted">{filas.length}</span>
       </header>
       <p className="s-muted">{ayuda}</p>
-      <ul className="s-list">{filas.slice(0, cuantas).map(children)}</ul>
-      {filas.length > cuantas ? (
-        <button type="button" className="s-ghost" onClick={() => setCuantas((n) => n + PAGINA)}>Ver {Math.min(PAGINA, filas.length - cuantas)} más de {filas.length - cuantas}</button>
+      {porResolver ? <div className="s-banco-revision-bar">
+        <span aria-live="polite">{filas.length - count} de {filas.length} resueltos · {count} por resolver</span>
+        <button ref={filtroRef} type="button" className="s-ghost" disabled={disabled} aria-pressed={soloPendientes} onClick={() => { setSoloPendientes(v => !v); setCuantas(PAGINA); }}>Solo pendientes</button>
+      </div> : null}
+      <ul className="s-list">{visibles.slice(0, cuantas).map(item => children(item, soloPendientes ? () => requestAnimationFrame(() => { if (document.activeElement === document.body) filtroRef.current?.focus({preventScroll:true}); }) : undefined))}</ul>
+      {soloPendientes && !visibles.length ? <p className="s-muted">No quedan pendientes. Desactiva el filtro para volver a ver todas las elecciones.</p> : null}
+      {visibles.length > cuantas ? (
+        <button type="button" className="s-ghost" onClick={() => setCuantas((n) => n + PAGINA)}>Ver {Math.min(PAGINA, visibles.length - cuantas)} más de {visibles.length - cuantas}</button>
       ) : null}
     </section>
   );
@@ -143,10 +157,16 @@ export default function ImportarBanco({ state, save, onClose }) {
     return clasificar({ filas: leido.filas, cuentaId, state, desde, opciones: valores });
   }, [leido, cuentaId, state, desde, opciones]);
 
-  const accionDe = (fila) => elecciones[fila.ref] ?? ((fila.grupo === "nuevo" && porComercio[claveComercio(fila)]) || fila.sugerida);
+  const accionDe = (fila) => {
+    const accion = elecciones[fila.ref] ?? ((fila.grupo === "nuevo" && porComercio[claveComercio(fila)]) || fila.sugerida);
+    if (accion?.startsWith("enlazar:") && !fila.candidatos.some(txn => txn.id === Number(accion.slice(8)))) return "";
+    return accion;
+  };
   const elegidas = filas.map((fila) => ({ fila, accion: accionDe(fila) }));
   const guardables = elegidas.filter(({ fila, accion }) => fila.grupo !== "fuera" && accion && accion !== "omitir");
-  const sinDecidir = elegidas.filter(({ accion }) => !accion).length;
+  const { pendientes, conflictos, porResolver } = reviewProgress(elegidas);
+  const sinDecidir = pendientes.size;
+  const hayConflictos = conflictos.size > 0;
   const de = (grupo) => filas.filter((fila) => fila.grupo === grupo);
   const fuera = Object.entries(de("fuera").reduce((n, fila) => ({ ...n, [fila.motivo]: (n[fila.motivo] || 0) + 1 }), {}));
   const mesesNuevos = [...new Set(guardables.filter(({ fila, accion }) => !accion.startsWith("enlazar:") && !mesDe(state.ledger.map((row) => row.month), fila.fecha)).map(({ fila }) => fila.fecha.slice(0, 7)))];
@@ -245,8 +265,8 @@ export default function ImportarBanco({ state, save, onClose }) {
     }
   };
 
-  const fila = (item) => (
-    <Fila key={item.ref} fila={item} accion={accionDe(item)} opciones={item.centavos < 0 ? opciones.sale : opciones.entra} disabled={busy} onElegir={elegir} />
+  const fila = (item, focusNext) => (
+    <Fila key={item.ref} fila={item} accion={accionDe(item)} opciones={item.centavos < 0 ? opciones.sale : opciones.entra} disabled={busy} onElegir={elegir} conflicto={conflictos.has(item.ref)} focusNext={focusNext} />
   );
 
   return (
@@ -319,8 +339,7 @@ export default function ImportarBanco({ state, save, onClose }) {
         ) : null}
       </section>
 
-      <Grupo id="revisar" titulo="Por revisar" ayuda="Elige qué hacer con cada uno antes de guardar." filas={de("revisar")}>{fila}</Grupo>
-      <Grupo id="probable" titulo="Probablemente ya lo anotaste" ayuda="Se une al que ya tienes: no se duplica y gana la cuenta." filas={de("probable")}>{fila}</Grupo>
+      <Grupo id="revisar" titulo="Por revisar" ayuda="Compara la descripción del banco con la anotada. Vincular no crea otro movimiento; guardar como nuevo sí. Elige explícitamente antes de guardar." filas={de("revisar")} porResolver={porResolver} disabled={busy} key={lectura.current + ":" + cuentaId}>{fila}</Grupo>
       <Grupo id="nuevo" titulo="Nuevos" ayuda="La categoría que elijas se aplica a los demás del mismo comercio." filas={de("nuevo")}>{fila}</Grupo>
 
       {leido && cuentaId != null && (fuera.length || leido.sinMonto || leido.malas.length) ? (
@@ -342,13 +361,17 @@ export default function ImportarBanco({ state, save, onClose }) {
           <header className="s-card-head"><h2 id="s-banco-saldo">Saldo de {cuentaRow.name}</h2></header>
           <div className="s-stats">
             <div className="s-stat"><span>Ahora</span><strong>{money(antes / 100)}</strong></div>
-            <div className="s-stat"><span>Después de importar</span><strong>{money((ajustar && diferencia ? banco : despues) / 100)}</strong></div>
+            <div className="s-stat"><span>Después de importar</span><strong>{sinDecidir || hayConflictos ? "Por confirmar" : money((ajustar && diferencia ? banco : despues) / 100)}</strong></div>
           </div>
           <label className="s-field">
             <span>Saldo de hoy según el banco (opcional)</span>
             <input disabled={busy} inputMode="text" value={saldo} placeholder="0.00" onChange={(event) => { setSaldo(event.target.value.replace(/[^0-9.,−-]/g, "")); setAjustar(false); }} />
           </label>
-          {diferencia ? (
+          {sinDecidir ? (
+            <p className="s-muted" role="status">{sinDecidir === 1 ? "Falta decidir 1 movimiento" : `Faltan decidir ${sinDecidir} movimientos`} en «Por revisar».</p>
+          ) : hayConflictos ? (
+            <p className="s-problem" role="alert">{conflictos.size} filas apuntan al mismo movimiento anotado. Corrige las elecciones antes de guardar.</p>
+          ) : diferencia ? (
             <>
               <p className="s-muted">Hay {money(Math.abs(diferencia) / 100)} de diferencia. Si importaste meses viejos, suele ser el saldo inicial; si no, puede faltar un movimiento.</p>
               <label className="s-check">
@@ -360,7 +383,7 @@ export default function ImportarBanco({ state, save, onClose }) {
           {mesesNuevos.length ? <p className="s-muted">También se {mesesNuevos.length === 1 ? "crea el mes" : "crean los meses"} que {mesesNuevos.length === 1 ? "falta" : "faltan"}: {mesesNuevos.map(nombreMes).join(", ")}.</p> : null}
           {problem ? <p className="s-problem" role="alert">{problem}</p> : null}
           <div className="s-actions">
-            <BotonAccion className="s-primary" ocupado={busy} disabled={!guardables.length} onClick={guardar}>
+            <BotonAccion className="s-primary" ocupado={busy} disabled={!guardables.length || sinDecidir > 0 || hayConflictos} onClick={guardar}>
               {`Guardar ${contar(guardables.length, "movimiento", "movimientos")}`}
             </BotonAccion>
           </div>

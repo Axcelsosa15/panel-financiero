@@ -116,6 +116,8 @@
 }
 .ajustes-tower .ajustes-index { margin-bottom: 12px; }
 .ajustes-tower .ajustes-index button { flex: 1 1 auto; }
+.ajustes-tower .ajustes-index .ajustes-notice-entry { display: inline-flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: center; min-width: 0; min-height: 44px; max-width: 100%; gap: 6px; text-align: center; text-decoration: none; white-space: normal; }
+.ajustes-notice-count { font-size: .82em; color: var(--text-secondary, currentColor); font-variant-numeric: tabular-nums; }
 .ajustes-tower .ajustes-data,
 .ajustes-tower .ajustes-section-title,
 .ajustes-tower .ajustes-danger { scroll-margin-top: 5.5rem; }

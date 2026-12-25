@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import {mkdtempSync,rmSync} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {initialData} from "./initial.js";
+import {seedToModel} from "../src/clientStore.js";
+import {bankDirectorySignature,normalizeBankDirectory} from "./bankDirectory.js";
+import {openDb,replaceModel,loadModel} from "./db.js";
+const dir=mkdtempSync(path.join(os.tmpdir(),"bank-directory-qa-"));
+const dbPath=path.join(dir,"panel.db");
+const port=Number(process.env.VERIFY_PORT||8796);
+const root=`http://127.0.0.1:${port}`;
+const raw=seedToModel(initialData(new Date(2026,11,24,12)));
+raw.accounts=[{id:1,name:"Checking QA",kind:"banco",openingBalance:123.45,sortOrder:1},{id:2,name:"Ahorro QA",kind:"banco",openingBalance:67.89,sortOrder:2}];
+const db=openDb(dbPath);
+replaceModel(db,raw);db.close();
+const initial=normalizeBankDirectory();
+const directory={version:1,institutions:[{id:"inst-a",name:"Banco QA"}],assignments:[{accountId:1,institutionId:"inst-a"}],cards:[{id:"card-a",name:"Compras QA",accountId:2}]};
+const child=spawn(process.execPath,["server/index.js"],{env:{...process.env,DB_PATH:dbPath,PORT:String(port),PANEL_HOST:"127.0.0.1",PANEL_BACKUPS_DIR:dir},stdio:["ignore","pipe","pipe"]});
+let logs="";child.stdout.on("data",b=>logs+=b);child.stderr.on("data",b=>logs+=b);
+const call=async(method,route,body)=>{const res=await fetch(root+route,{method,headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});return {status:res.status,data:await res.json()}};
+const snapshot=async()=>{const response=await call("GET","/api/export.json");assert.equal(response.status,200);return response.data};
+try{
+  let ready=false;
+  for(let n=0;n<70;n++){try{ready=(await fetch(root+"/api/health")).ok}catch{}if(ready)break;await new Promise(r=>setTimeout(r,100))}
+  assert.ok(ready,logs);
+  const before=await snapshot();
+  const update=await call("PUT","/api/bank-directory",{expected:bankDirectorySignature(initial),directory});
+  assert.equal(update.status,200,JSON.stringify(update.data));assert.deepEqual(update.data.settings.bankDirectory,directory);
+  const after=await snapshot();assert.deepEqual(after.accounts,before.accounts);assert.deepEqual(after.txns,before.txns);
+  const stale=await call("PUT","/api/bank-directory",{expected:bankDirectorySignature(initial),directory:initial});assert.equal(stale.status,409);
+  const invalid=await call("PUT","/api/bank-directory",{expected:bankDirectorySignature(directory),directory:{...directory,cards:[{id:"card-x",name:"4111 1111 1111 1111",accountId:2}]}});assert.equal(invalid.status,400);
+  const lastFour=await call("PUT","/api/bank-directory",{expected:bankDirectorySignature(directory),directory:{...directory,cards:[{id:"card-x",name:"Visa 1234",accountId:2}]}});assert.equal(lastFour.status,400);assert.match(lastFour.data.error,/no guardes números ni últimos cuatro/i);
+  assert.equal((await call("PATCH","/api/settings",{bankDirectory:initial})).status,400);
+  assert.deepEqual((await snapshot()).settings.bankDirectory,directory);
+  const restored=await call("POST","/api/import",{replace:true,model:after});assert.equal(restored.status,200,JSON.stringify(restored.data));
+  assert.deepEqual(restored.data.settings.bankDirectory,directory);
+  const deleted=await call("DELETE","/api/accounts/2");assert.equal(deleted.status,200);assert.deepEqual(deleted.data.settings.bankDirectory,{...directory,cards:[]});
+  const undone=await call("POST","/api/undo");assert.equal(undone.status,200);assert.deepEqual(undone.data.settings.bankDirectory,directory);
+  const persisted=openDb(dbPath);assert.deepEqual(loadModel(persisted).settings.bankDirectory,directory);persisted.close();
+  console.log("PASS SQLite bank directory: migration, endpoint, stale/invalid rejection, export/import, atomic account unlink and undo");
+}finally{if(child.exitCode===null&&child.signalCode===null){const stopped=new Promise(r=>child.once("exit",r));child.kill();await stopped}rmSync(dir,{recursive:true,force:true})}

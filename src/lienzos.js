@@ -114,7 +114,7 @@ export const FLUJOS = [
 ];
 
 /** Lienzos que son «vista completa» dentro de otra pestaña, en orden. */
-export const VISTAS_COMPLETAS = ["mapa-financiero", "presupuesto-completo", "proximos-completo"];
+export const VISTAS_COMPLETAS = ["mapa-financiero", "mapa-bancario", "presupuesto-completo", "proximos-completo", "centro-avisos"];
 
 /** Flujos que viven dentro de «Más» en el teléfono. */
 export const EN_MAS = ["patrimonio", "herramientas"];
@@ -151,8 +151,10 @@ export const LIENZOS = [
   { id: "ajustes", label: "Ajustes", flow: "herramientas", simple: "/herramientas/ajustes", wraps: "/ajustes", toolHint: "Conexiones, respaldo y preferencias", nav: { href: "/ajustes", label: "Ajustes", rail: "Aj", room: "herramientas" } },
   { id: "guia", label: "Guía", flow: "herramientas", simple: "/herramientas/guia", wraps: "/ayuda", toolHint: "Cómo usar el panel", nav: { href: "/ayuda", label: "Guía", rail: "Ay", room: "herramientas" } },
   { id: "mapa-financiero", label: "Mapa financiero", flow: "patrimonio", simple: "/patrimonio/mapa-financiero", wraps: "/mapa-financiero", within: "cuentas", nav: { href: "/mapa-financiero", label: "Mapa financiero", rail: "Mf", room: "patrimonio" } },
+  { id: "mapa-bancario", label: "Mapa bancario", flow: "patrimonio", simple: "/patrimonio/mapa-bancario", wraps: "/mapa-bancario", within: "cuentas" },
   { id: "presupuesto-completo", label: "Límites por semana", flow: "plan", simple: "/plan/presupuesto/completo", wraps: "/presupuesto", within: "presupuesto", nav: { href: "/presupuesto", label: "Límites por semana", rail: "Pb", room: "plan" } },
   { id: "proximos-completo", label: "Próximos completo", flow: "metas", simple: "/metas/proximos", wraps: "/proximos", within: "proximos", nav: { href: "/proximos", label: "Próximos", rail: "Px", room: "metas" } },
+  { id: "centro-avisos", label: "Avisos internos", flow: "herramientas", simple: "/herramientas/avisos", wraps: "/avisos", within: "ajustes" },
 ];
 
 // ---------------------------------------------------------------------------

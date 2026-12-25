@@ -1,3 +1,4 @@
+import {makeNotice,useNoticeVisibility} from "./noticeCenter.js";
 import { useEffect, useState } from "react";
 import { clockText, countdownParts, countdownWords, isPastPanelDay, msToMidnight } from "./dayClock.js";
 import { longDate } from "./simple/simpleModel.js";
@@ -69,7 +70,11 @@ export default function DayClock({ today, switching = false, onMidnight, variant
 
 /** Aviso de que todo el panel ya pasó al día nuevo. */
 export function DayNotice({ day, onDismiss, variant = "simple", waiting = false }) {
-  if (!day) return null;
+  // The completed day change is informational. A waiting draft is never
+  // hidden, even if the user snoozed a notice for the same calendar date.
+  const notice=day&&!waiting?makeNotice({id:"day:rollover",title:"Día nuevo",detail:`El panel ya muestra el ${longDate(day).toLowerCase()} en todas las pestañas.`,level:"info",policy:"hide",evidence:day}):null;
+  const visibility=useNoticeVisibility(notice);
+  if (!day || (!waiting && visibility.hidden)) return null;
   return (
     <div className={`day-notice is-${variant}`} role="status">
       <span>

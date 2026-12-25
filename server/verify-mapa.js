@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { FLOWS, FULL_VIEWS, IN_MAS, TOOL_HINTS, allSimplePaths, isSimpleRoute, renamedPath, simpleRoute } from "../src/simple/routes.js";
 
 // Rutas que entiende pageFor() en src/App.jsx (copia a mano: App.jsx es JSX y Node no lo importa).
-const FULL_PANEL = ["/panorama", "/etapas", "/balance", "/detalle", "/mes", "/cuentas", "/equity", "/prop-firms", "/deudas", "/cheque", "/presupuesto", "/categorias", "/proximos", "/mapa-financiero", "/simulador", "/anual", "/ajustes", "/ayuda"];
+const FULL_PANEL = ["/panorama", "/etapas", "/balance", "/detalle", "/mes", "/cuentas", "/equity", "/prop-firms", "/deudas", "/cheque", "/presupuesto", "/categorias", "/proximos", "/mapa-financiero", "/mapa-bancario", "/simulador", "/anual", "/ajustes", "/ayuda", "/avisos"];
 
 for (const path of allSimplePaths()) {
   const hit = simpleRoute(path);
@@ -56,6 +56,7 @@ assert.equal(simpleRoute("/herramientas/simulador").legacy, "/simulador");
 assert.equal(simpleRoute("/herramientas/etapas").legacy, "/etapas");
 assert.equal(simpleRoute("/herramientas/categorias").legacy, "/categorias");
 assert.equal(simpleRoute("/herramientas/ajustes").legacy, "/ajustes");
+assert.equal(simpleRoute("/herramientas/avisos").legacy, "/avisos");
 assert.equal(simpleRoute("/herramientas/guia").legacy, "/ayuda");
 assert.equal(simpleRoute("/herramientas/").tab.id, "panorama", "barra final ignorada");
 const tools = FLOWS.find((flow) => flow.id === "herramientas");

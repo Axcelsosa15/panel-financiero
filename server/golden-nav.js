@@ -398,6 +398,13 @@ export const FULL_VIEWS_DORADO = [
       "label": "Mapa financiero"
     },
     {
+      "flow": "patrimonio",
+      "tab": "cuentas",
+      "path": "/patrimonio/mapa-bancario",
+      "legacy": "/mapa-bancario",
+      "label": "Mapa bancario"
+    },
+    {
       "flow": "plan",
       "tab": "presupuesto",
       "path": "/plan/presupuesto/completo",
@@ -410,6 +417,13 @@ export const FULL_VIEWS_DORADO = [
       "path": "/metas/proximos",
       "legacy": "/proximos",
       "label": "Próximos completo"
+    },
+    {
+      "flow": "herramientas",
+      "tab": "ajustes",
+      "path": "/herramientas/avisos",
+      "legacy": "/avisos",
+      "label": "Avisos internos"
     }
   ];
 

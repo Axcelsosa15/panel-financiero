@@ -29,7 +29,8 @@
 @media(max-width:360px){.cuentas-tower .aw-card-debt,.cuentas-tower .aw-row-title { grid-template-columns:minmax(0,1fr); gap:3px; }.cuentas-tower .aw-kpis { grid-template-columns:1fr; }}
 
 .cuentas-tower .aw-quick-links { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
-.cuentas-tower .aw-quick-links button { min-height:44px; padding:7px 12px; font-size:.82rem; }
+.cuentas-tower .aw-quick-links :is(button,.aw-bank-link) { min-height:44px; padding:7px 12px; font-size:.82rem; }
+.cuentas-tower .aw-bank-link { display:inline-flex; align-items:center; text-decoration:none; }
 .cuentas-tower .aw-cash-breakdown { margin:0; display:grid; gap:7px; padding:10px; background:var(--surface-secondary); border-radius:10px; }
 .cuentas-tower .aw-cash-breakdown div { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
 .cuentas-tower .aw-cash-breakdown dt { font-size:.78rem; color:var(--ink-soft); min-width:0; }

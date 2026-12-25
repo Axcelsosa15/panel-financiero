@@ -103,6 +103,7 @@ export default function Cuentas({ state, save }) {
       <nav className="aw-quick-links" aria-label="Acciones rápidas de Cuentas">
         <button type="button" className="ghost" onClick={()=>jumpTo("accounts")}>Ir a nueva cuenta</button>
         <button type="button" className="ghost" onClick={()=>jumpTo("transfer")}>Ir a transferencia</button>
+        <a className="button ghost aw-bank-link" href="#/mapa-bancario">Mapa bancario →</a>
         {widgetPrefs.visibleCount>0?<button type="button" className="ghost" onClick={()=>jumpTo(["cash-today","distribution","activity-week","account-quality","account-activity-details"].find(widgetPrefs.enabled))}>Ver widgets</button>:null}
         <AccountWidgetControls prefs={widgetPrefs} />
       </nav>
@@ -168,7 +169,7 @@ export default function Cuentas({ state, save }) {
           <ActivityWidget activity={widgets.activity} />
         </WorkspacePanel>
         <WorkspacePanel id="account-quality" enabled={widgetPrefs.enabled("account-quality")} label="Salud de los registros" span={6} minSpan={4}>
-          <QualityWidget alerts={widgets.alerts} count={accounts.length} />
+          <QualityWidget state={state} alerts={widgets.alerts} count={accounts.length} />
         </WorkspacePanel>
         <WorkspacePanel id="account-activity-details" label="Detalle de actividad por cuenta" enabled={widgetPrefs.enabled("account-activity-details")} span={12} minSpan={6}>
           <AccountActivityDetails state={state} accounts={accounts}/>
@@ -298,7 +299,10 @@ export default function Cuentas({ state, save }) {
                           window.alert(`No puedo quitar ${account.name}: tiene ${cuenta(use.txns + use.transfers, "movimiento", "movimientos")}. Primero cámbialos a otra cuenta en Detalle.`);
                           return;
                         }
-                        if (window.confirm(`¿Quitar ${account.name}? No tiene movimientos, planes ni categorías vinculados; su saldo registrado se quitará del patrimonio.`)) save(() => api.deleteAccount(account.id));
+                        const aliases = (state.settings?.bankDirectory?.cards || []).filter(card => card.accountId === account.id).length;
+                        const grouped = (state.settings?.bankDirectory?.assignments || []).some(row => row.accountId === account.id);
+                        const bankNote = aliases || grouped ? ` También se quitará su vínculo con el mapa bancario${aliases ? ` y ${aliases} ${aliases === 1 ? "alias de tarjeta" : "alias de tarjetas"}` : ""}.` : "";
+                        if (window.confirm(`¿Quitar ${account.name}? No tiene movimientos, planes ni categorías vinculados; su saldo registrado se quitará del patrimonio.${bankNote}`)) save(() => api.deleteAccount(account.id));
                       }}
                     >
                       Quitar

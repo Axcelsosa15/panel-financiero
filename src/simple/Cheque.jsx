@@ -1,6 +1,8 @@
+import UnassignedNotice from "../UnassignedNotice.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Weekly, Purchase } from "../Weekly";
 import { Audit, Emergency } from "../FinancialHealth";
+import PendingPlansNotice from "../PendingPlansNotice.jsx";
 import DebtComparison from "../DebtComparison";
 import { fechaCorta, fecha, money } from "../format";
 import { paycheckDefaults, planPaycheck } from "../paycheck";
@@ -95,7 +97,7 @@ export default function Cheque({ state, save }) {
   const withoutAccount = state.accounts?.withoutAccount || 0;
   const incomplete = (plan.warnings?.length || 0) > 0 || withoutAccount > 0;
   const rows = plan.timeline?.filter((row) => Date.parse(row.date) - Date.parse(state.today) < days * 86400000) || [];
-  const heroLabel = shortage ? "Falta para cubrir el plan" : incomplete ? "Margen provisional" : "Disponible para gastar";
+  const heroLabel = shortage ? "Falta para cubrir el plan" : incomplete ? (plan.pendingPlans?.count ? "Margen provisional sin previstos" : "Margen provisional") : "Disponible para gastar";
 
   const resumen = resumenCheque(plan, input, usd, fechaCorta, {provisional:incomplete});
 
@@ -129,6 +131,7 @@ export default function Cheque({ state, save }) {
             <div><dt>Próximo cheque{plan.overtime > 0 ? ` · incluye ${usd(plan.overtime)} de horas extra` : ""}</dt><dd>{usd(plan.nextDeposit)}</dd></div>
           </dl>
           <p className="s-hero-foot">Los pagos se reservan antes del depósito, por su fecha prevista o vencimiento si es anterior.</p>
+          <PendingPlansNotice plan={plan} state={state} payday={input.payday}/>
         </section>
       )}
 
@@ -146,22 +149,16 @@ export default function Cheque({ state, save }) {
           <a className="s-link" href="#/plan/pasivos">Ver Pasivos</a>
         </div>
       )}
-      {withoutAccount > 0 && (
-        <div className="s-alert s-cheque-warn" role="alert">
-          <span>
-            {withoutAccount === 1 ? "1 movimiento sin cuenta. No cuenta" : `${withoutAccount} movimientos sin cuenta. No cuentan`} como pagos
-            hasta que indiques la cuenta líquida.
-          </span>
-          <a className="s-link" href={toSimpleHref("#/detalle#sin-cuenta")}>Asignar cuenta</a>
-        </div>
-      )}
+      <UnassignedNotice state={state} className="s-alert s-cheque-warn" href={toSimpleHref("#/detalle#sin-cuenta")}>
+        <span>{withoutAccount === 1 ? "1 movimiento sin cuenta. No cuenta" : `${withoutAccount} movimientos sin cuenta. No cuentan`} como pagos hasta que indiques la cuenta líquida.</span>
+      </UnassignedNotice>
       {!plan.error && plan.margin30 < 0 && (
         <div className="s-alert s-cheque-warn" role="alert">
           <span>En 30 días podrías quedar {usd(-plan.margin30)} por debajo del saldo protegido. Primer cruce el {fecha(plan.horizons[1].gap)}.</span>
         </div>
       )}
 
-      <Senales title="Indicadores complementarios" signals={senalesCheque(state, { incomplete: incomplete || Boolean(plan.error), floor: input.floor })} here="#/plan/cheque" />
+      <Senales state={state} title="Indicadores complementarios" signals={senalesCheque(state, { incomplete: incomplete || Boolean(plan.error), floor: input.floor })} here="#/plan/cheque" />
 
       <section className="s-card s-cheque-plan-form" aria-label="Plan semanal" ref={planFormRef} tabIndex={-1}>
         <div className="s-card-head">

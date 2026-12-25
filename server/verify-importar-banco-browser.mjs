@@ -40,7 +40,7 @@ const key = "panel-financiero-model-v1";
 const BASE_URL = process.env.BASE_URL || "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 try {
-  for (const daily of ["actual", "v3"]) {
+  for (const daily of process.env.QA_BANK_SETTLEMENT_ONLY === "1" ? [] : ["actual", "v3"]) {
     const cx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, serviceWorkers: "block" });
     const fuera = [];
     await cx.route("**/*", (r) => {
@@ -108,10 +108,13 @@ try {
     const nuevos = p.getByRole("region", { name: "Nuevos" });
     await nuevos.waitFor();
     assert.equal(await input.evaluate((el) => el.files[0]?.name), "movimientos.csv", "se ve qué archivo está abierto");
-    const probable = p.getByRole("region", { name: "Probablemente ya lo anotaste" });
-    assert.match(await probable.locator("select option:checked").innerText(), /Súper con Ana · 18 dic/);
     const revisar = p.getByRole("region", { name: "Por revisar" });
-    assert.equal(await revisar.locator("li").count(), 1);
+    assert.equal(await revisar.locator("li").count(), 2);
+    const supermercado = revisar.getByRole("combobox", { name: /SUPERMERCADO NORTE/ });
+    assert.equal(await supermercado.inputValue(), "", "un único candidato exige una elección");
+    assert.match(await revisar.innerText(), /Registro existente:.*Súper con Ana · 18 dic/);
+    const cafe = revisar.getByRole("combobox", { name: /CAFE UNO/ });
+    assert.equal(await cafe.inputValue(), "");
     assert.match(await p.getByRole("region", { name: "No se importan" }).innerText(), /con fecha futura[\s\S]*1 fila sin monto[\s\S]*Línea 10\s*no entiendo el monto/);
 
     // Una elección vale para el mismo comercio.
@@ -121,10 +124,14 @@ try {
     await nuevos.getByRole("combobox", { name: /TRANSFER/ }).selectOption({ label: "Pasó a Ahorros QA" });
 
     const guardar = p.getByRole("button", { name: /^Guardar \d/ });
-    await guardar.click();
-    await p.getByText("Falta decidir 1 movimiento en «Por revisar».").waitFor();
+    assert.ok(await guardar.isDisabled());
+    await p.getByText("Faltan decidir 2 movimientos en «Por revisar».").waitFor();
     assert.equal(await guardado(), antes, "revisar no guarda nada");
-    await revisar.locator("select").selectOption({ label: "Sin categoría · Café · 19 dic" });
+    await supermercado.selectOption({ label: "Sin categoría · Súper con Ana · 18 dic" });
+    await p.getByText("Falta decidir 1 movimiento en «Por revisar».").waitFor();
+    assert.ok(await guardar.isDisabled());
+    await cafe.selectOption({ label: "Sin categoría · Café · 19 dic" });
+    assert.ok(await guardar.isEnabled());
 
     const saldo = p.getByRole("region", { name: "Saldo de Cheques QA" });
     // 100 + 1500 − 42.10 − 5 − 30 − 31.50 − 200 − 60
@@ -179,6 +186,105 @@ try {
     assert.deepEqual(errors, []);
     await cx.close();
   }
+
+  // Targeted micro-purchase flow: same amount, day and account, different store.
+  // No decision is preselected, and an unrelated legitimate manual link remains possible.
+  for (const [width,daily] of process.env.QA_BANK_SETTLEMENT_ONLY === "1" ? [] : [[320,"v3"],[390,"actual"]]) {
+    const micro=seedToModel(initialData(today)),mes=micro.months.find(m=>m.year===2026&&m.month===12);
+    micro.accounts=[{id:1,name:"Cuenta QA",kind:"banco",openingBalance:100,sortOrder:1}];
+    micro.txns=[{id:1,monthId:mes.id,week:3,section:"variable",name:"Alimentos",notes:"Cafetería QA",amount:2.5,date:"2026-12-23",accountId:1,transferGroupId:null,transferLeg:null,sortOrder:1,time:null,mood:null,method:null,paid:1}];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    await cx.route("**/*",r=>r.request().url().startsWith(BASE_URL+"/")?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(today);
+    await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{model:micro,key,daily});
+    const read=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    await p.goto(BASE_URL+"/panel-financiero/#/plan");await p.getByRole("button",{name:"Importar del banco"}).click();
+    const before=await read(),cuenta=p.getByRole("combobox",{name:"Cuenta",exact:true});
+    await cuenta.selectOption("1");
+    const csv="Date,Description,Amount\n12/23/2026,PARKING QA,-2.50\n12/23/2026,CAFETERIA QA,-2.50\n";
+    const input=p.getByLabel("Archivo CSV");
+    const review=p.getByRole("region",{name:"Por revisar"});
+    // Forty-five repeated micro-purchases remain independent by CSV line and
+    // a conflict selected on a different page is counted without a write.
+    const repeated="Date,Description,Amount\n"+Array.from({length:45},()=>"12/23/2026,MICRO QA,-2.50").join("\n")+"\n";
+    await input.setInputFiles(archivo(repeated));await review.waitFor();
+    assert.equal(await review.locator("li").count(),40);
+    await review.getByRole("combobox",{name:/MICRO QA.*línea 2$/}).selectOption("enlazar:1");
+    await review.getByRole("button",{name:"Ver 5 más de 5"}).click();
+    await review.getByRole("combobox",{name:/MICRO QA.*línea 46$/}).selectOption("enlazar:1");
+    assert.equal(await review.locator('select[aria-invalid="true"]').count(),2);
+    assert.match(await review.innerText(),/0 de 45 resueltos · 45 por resolver/);
+    await review.getByRole("combobox",{name:/MICRO QA.*línea 46$/}).selectOption("");
+    await review.getByRole("button",{name:"Solo pendientes"}).click();
+    assert.match(await review.innerText(),/1 de 45 resueltos · 44 por resolver/);
+    assert.equal(await review.getByRole("combobox",{name:/MICRO QA.*línea 2$/}).count(),0);
+    assert.deepEqual(await read(),before);
+    if(width===390)await p.screenshot({path:"qa-screenshots/banco-pendientes-390.png",fullPage:false});
+    await input.setInputFiles(archivo(csv));await review.waitFor();
+    const parking=review.getByRole("combobox",{name:/PARKING QA/}),coffee=review.getByRole("combobox",{name:/CAFETERIA QA/});
+    assert.equal(await parking.inputValue(),"");assert.equal(await coffee.inputValue(),"");
+    assert.match(await review.innerText(),/PARKING QA[\s\S]*Registro existente: Alimentos · Cafetería QA/);
+    const saldo=p.getByRole("region",{name:"Saldo de Cuenta QA"}),save=p.getByRole("button",{name:/^Guardar \d/});
+    assert.match(await saldo.innerText(),/Después de importar[\s\S]*Por confirmar/);
+    assert.ok(await save.isDisabled());assert.deepEqual(await read(),before);
+    if(width===390)await p.screenshot({path:"qa-screenshots/banco-micro-390-sin-decidir.png",fullPage:true});
+    await parking.selectOption("enlazar:1");
+    await coffee.selectOption("enlazar:1");
+    assert.ok(await save.isDisabled(),"un registro no puede vincular dos filas");
+    assert.match(await saldo.innerText(),/Por confirmar/);
+    assert.equal(await review.locator('select[aria-invalid="true"]').count(),2);
+    assert.match(await review.innerText(),/0 de 2 resueltos · 2 por resolver/);
+    assert.deepEqual(await read(),before);
+    if(width===390)await p.screenshot({path:"qa-screenshots/banco-conflicto-390.png",fullPage:true});
+    await coffee.selectOption("");
+    await review.getByRole("button",{name:"Solo pendientes"}).click();
+    assert.equal(await review.locator("li").count(),1);
+    assert.match(await review.innerText(),/1 de 2 resueltos · 1 por resolver/);
+    await review.getByRole("button",{name:"Solo pendientes"}).click();
+    await parking.selectOption("nuevo:variable:");
+    assert.ok(await save.isDisabled(),"un pendiente todavía bloquea");
+    await coffee.selectOption("enlazar:1");
+    assert.ok(await save.isEnabled());assert.match(await saldo.innerText(),/Ahora[\s\S]*\$97.50[\s\S]*Después de importar[\s\S]*\$95/);
+    assert.deepEqual(await read(),before);
+    if(width===390)await p.screenshot({path:"qa-screenshots/banco-micro-390-decision-explicita.png",fullPage:true});
+    await save.evaluate(button=>{button.click();button.click()});
+    await p.getByText("Listo: 1 movimiento nuevo, 1 que ya tenías.").waitFor();
+    const after=await read();assert.equal(after.txns.length,2);
+    assert.equal(after.txns.find(t=>t.id===1).bank.text,"CAFETERIA QA");
+    assert.equal(after.txns.filter(t=>t.bank?.text==="PARKING QA").length,1);
+    await input.setInputFiles(archivo(csv));
+    await p.getByRole("region",{name:"No se importan"}).getByText("ya importado").waitFor();
+    assert.equal(await save.count(),0);assert.deepEqual(await read(),after);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await cx.close();console.log("ok  microtransacciones explícitas, saldo, deduplicación",width,daily);
+  }
+
+  // Settled statement rows must never adopt a future plan or orphan transfer.
+  for (const [width,daily] of [[320,"v3"],[390,"actual"]]) {
+    const settled=seedToModel(initialData(today)),mes=settled.months.find(m=>m.year===2026&&m.month===12);
+    settled.accounts=[{id:1,name:"Cuenta QA",kind:"banco",openingBalance:100,sortOrder:1},{id:2,name:"Ahorros QA",kind:"banco",openingBalance:10,sortOrder:2}];
+    const t=(id,amount,extra)=>({id,monthId:mes.id,week:4,section:"variable",name:"QA",notes:"",amount,date:"2026-12-24",accountId:1,sortOrder:id,transferGroupId:null,transferLeg:null,...extra});
+    settled.txns=[t(1,12.34,{date:"2026-12-26"}),t(2,5.67,{section:"transferencia",transferGroupId:17,transferLeg:"out"})];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    await cx.route("**/*",r=>r.request().url().startsWith(BASE_URL+"/")?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(today);
+    await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{model:settled,key,daily});
+    const read=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    await p.goto(BASE_URL+"/panel-financiero/#/plan");await p.getByRole("button",{name:"Importar del banco"}).click();
+    await p.getByRole("combobox",{name:"Cuenta",exact:true}).selectOption("1");const before=await read();
+    await p.getByLabel("Archivo CSV").setInputFiles(archivo("Date,Description,Amount\n12/24/2026,COMPRA QA,-12.34\n12/24/2026,TRASPASO QA,-5.67\n"));
+    const review=p.getByRole("region",{name:"Por revisar"});await review.waitFor();
+    const future=review.getByRole("combobox",{name:/COMPRA QA/}),orphan=review.getByRole("combobox",{name:/TRASPASO QA/}),save=p.getByRole("button",{name:/^Guardar \d/});
+    assert.equal(await future.inputValue(),"");assert.equal(await orphan.inputValue(),"");assert.equal(await review.locator('option[value^="enlazar:"]').count(),0);
+    assert.match(await review.innerText(),/registro futuro/);assert.match(await review.innerText(),/transferencia incompleta/);
+    assert.ok(await save.isDisabled());assert.deepEqual(await read(),before);
+    if(width===390)await p.screenshot({path:"qa-screenshots/banco-liquidacion-390.png",fullPage:true});
+    await future.selectOption("nuevo:variable:");assert.ok(await save.isDisabled());await orphan.selectOption("omitir");assert.ok(await save.isEnabled());
+    await save.click();await p.getByText(/Listo: 1 movimiento nuevo/).waitFor();const after=await read();
+    assert.equal(after.txns.length,before.txns.length+1);assert.deepEqual(after.txns.find(r=>r.id===1),before.txns.find(r=>r.id===1));assert.deepEqual(after.txns.find(r=>r.id===2),before.txns.find(r=>r.id===2));
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await cx.close();console.log("PASS settled statement UI excludes future/orphan link",width,daily);
+  }
+
   console.log("ok  importar del banco en el navegador");
 } finally {
   await browser.close();
