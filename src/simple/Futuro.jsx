@@ -260,7 +260,7 @@ function Proximos({ state, save }) {
         {adding ? null : <button type="button" className="s-primary" onClick={() => setAdding(true)}>+ Planear gasto para apartar</button>}
       </div>
       <div className="s-proximos-capture">
-        <a className="s-link s-link-quiet" href={hrefOf("/hoy/anotar")}>Registrar entrada o salida prevista con cuenta →</a>
+        <a className="s-link" href={hrefOf("/hoy/anotar")}>Registrar entrada o salida prevista con cuenta →</a>
         <small className="s-muted">En Anotar, elige «Previsto» para indicar fecha, hora y cuenta.</small>
       </div>
       {confirmPlan ? <ConfirmPlan key={confirmPlan.id} plan={confirmPlan} state={state} save={save} onClose={closeConfirm} /> : null}

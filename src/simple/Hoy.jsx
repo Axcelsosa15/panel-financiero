@@ -743,7 +743,7 @@ function RecordatorioRespaldo({ state }) {
           setError("");
           refresh(value => value + 1);
         }}>Recordar en 7 días</button>
-        <a className="s-link" href={`${hrefOf("/herramientas/guia")}#respaldos`}>Ver respaldos</a>
+        <a className="s-link" href={`${hrefOf("/herramientas/guia")}#respaldos`}>Ver respaldos →</a>
       </div>
       {error && <p className="s-error" role="alert">{error}</p>}
     </section>
