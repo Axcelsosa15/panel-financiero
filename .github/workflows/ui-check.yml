@@ -77,6 +77,11 @@ jobs:
           done
           curl -fsS http://127.0.0.1:4173/panel-financiero/ > /dev/null
           bash .github/scripts/browser-verify.sh
+      - name: Real offline upgrade (when capture or update changes)
+        if: ${{ matrix.shard == 2 }}
+        env:
+          UPDATE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash .github/scripts/verify-update-upgrade.sh
       - name: Mobile audit (iPhone size)
         if: ${{ always() && matrix.shard == 0 }}
         run: |
