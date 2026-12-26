@@ -270,7 +270,8 @@ function gastadoEn(state, { categoria, seccion }, desde, hasta) {
 
 /**
  * Cómo va un reto hoy. Estados: por-empezar, en-curso, logrado, roto, dejado,
- * sin-datos (terminó hace más de 90 días y el diario ya no llega tan atrás).
+ * sin-datos (faltan cierres para confirmar el resultado o el diario ya no llega
+ * tan atrás).
  */
 export function progresoReto(reto, state, today) {
   const hoy = hoyDe(state, today);
@@ -312,6 +313,11 @@ export function progresoReto(reto, state, today) {
   }
   const out = { ...base, dia, faltan, limpios, sinMarca };
   if (rotoEl) return { ...out, estado: "roto", rotoEl };
+  // Una ausencia de cierres es desconocida, no prueba días sin impulsos.
+  // Reutiliza el estado neutral existente; el motivo permite explicar la falta.
+  if (fin < hoy && sinMarca > 0) {
+    return { ...out, estado: "sin-datos", motivo: "cierres-incompletos" };
+  }
   return { ...out, estado: fin < hoy ? "logrado" : "en-curso" };
 }
 

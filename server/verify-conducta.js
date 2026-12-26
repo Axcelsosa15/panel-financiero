@@ -165,6 +165,25 @@ assert.equal(progresoReto(reto({ dejado: true }), limpio).estado, "dejado");
 assert.equal(progresoReto(reto({ inicio: "2026-08-01", dias: 3 }), limpio).estado, "sin-datos");
 assert.equal(progresoReto(reto({ inicio: "2026-02-30" }), limpio).estado, "sin-datos");
 ok("reto sin impulsos: en curso, roto, logrado, por empezar, dejado y sin datos");
+const pasado = reto({ inicio: "2026-11-01" });
+const estadoPasado = (history) => ({ today: "2026-11-08", journal: { history } });
+const todos = Array.from({ length: 7 }, (_, i) => ({ date: `2026-11-0${i + 1}`, mood: "planeado" }));
+const sinCierres = progresoReto(pasado, estadoPasado([]));
+assert.deepEqual(
+  [sinCierres.estado, sinCierres.motivo, sinCierres.limpios, sinCierres.sinMarca],
+  ["sin-datos", "cierres-incompletos", 0, 7],
+  "no registrar nada no prueba un reto logrado",
+);
+const incompleto = progresoReto(pasado, estadoPasado(todos.slice(0, 6)));
+assert.deepEqual([incompleto.estado, incompleto.limpios, incompleto.sinMarca], ["sin-datos", 6, 1]);
+assert.equal(progresoReto(pasado, estadoPasado(todos)).estado, "logrado", "completar evidencia confirma el logro");
+assert.equal(progresoReto(pasado, { ...estadoPasado(todos.slice(0, 6)), today: "2026-11-07" }).estado, "en-curso", "el último día aún está en curso");
+for (const mood of ["impulsivo", "ambos"]) {
+  const prueba = progresoReto(pasado, estadoPasado([{ date: "2026-11-04", mood }]));
+  assert.deepEqual([prueba.estado, prueba.rotoEl], ["roto", "2026-11-04"], "un cierre impulsivo prueba fallo incluso con días sin cerrar");
+}
+ok("reto sin impulsos terminado: evidencia incompleta no se convierte en éxito");
+
 
 const cat = (limite) => ({ id: 2, tipo: "categoria", inicio: "2026-12-11", dias: 7, dejado: false, categoria: "Comida fuera", seccion: "variable", limite });
 const logrado = progresoReto(cat(100), state);
