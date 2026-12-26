@@ -127,6 +127,13 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
 
   function resetColors() {
     if (!canEditPalette) return;
+    // Es la única acción de Ajustes que descarta trabajo sin preguntar: los
+    // colores escritos a mano no vuelven (tras el reseteo ya no hay estado
+    // «personalizado» del que deshacer). Se confirma diciendo cuántos son.
+    const pierde = resolved.isCustomized
+      ? ` Se perderán los ${changedFields.length === 1 ? "1 color cambiado" : `${changedFields.length} colores cambiados`} a mano.`
+      : "";
+    if (!window.confirm(`¿Restablecer los colores a la paleta por defecto?${pierde}`)) return;
     setHexDrafts({});
     onUiPrefsChange({
       ...(uiPrefs || {}),

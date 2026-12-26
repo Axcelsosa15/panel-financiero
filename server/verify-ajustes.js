@@ -58,6 +58,12 @@ assert.match(css, /\.tower\.ajustes-tower \.token-tweak-hex \{ min-height: 44px/
 assert.match(css, /\.tower\.ajustes-tower \.ajustes-update-action button \{ min-height: 44px/, "Buscar actualizaciones debe poder tocarse (44px)");
 assert.match(css, /\.tower\.ajustes-tower \.s-link,[\s\S]*?min-height:\s*44px/, "el enlace de sincronizar en Ajustes debe poder tocarse (44px)");
 
+// «Restablecer colores» descarta los colores a mano: debe confirmar antes.
+const ajustesJsx = readFileSync(new URL("../src/pages/Ajustes.jsx", import.meta.url), "utf8");
+const resetColorsBody = ajustesJsx.slice(ajustesJsx.indexOf("function resetColors"), ajustesJsx.indexOf("function resetColors") + 900);
+assert.match(resetColorsBody, /window\.confirm/, "Restablecer colores debe pedir confirmación antes de descartar la paleta personalizada");
+assert.match(resetColorsBody, /changedFields\.length/, "la confirmación debe decir cuántos colores a mano se pierden");
+
 console.log("PASS ajustes");
 
 const { RESET_PHRASE, resetBlocker } = await import("../src/ajustesStats.js");
