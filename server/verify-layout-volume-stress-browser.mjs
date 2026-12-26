@@ -43,8 +43,11 @@ try{
     };
     const checkAmounts=async(locator)=>{
       const amounts=await locator.evaluateAll(nodes=>nodes.filter(el=>/^[+−-]?\s*\$[\d,.]+$/.test(el.textContent.trim())&&el.checkVisibility({checkVisibilityCSS:true})).map(el=>{
-        const range=document.createRange(); range.selectNodeContents(el);
-        const lines=new Set([...range.getClientRects()].filter(r=>r.width>1&&r.height>1).map(r=>Math.round(r.top))).size;
+        // Solo las cajas del texto: si la cifra se toca (CifraTraza), la caja de su
+        // botón de 44 px no es otra línea del importe.
+        const tops=new Set(),walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+        for(let node=walker.nextNode();node;node=walker.nextNode()){const range=document.createRange();range.selectNodeContents(node);for(const r of range.getClientRects())if(r.width>1&&r.height>1)tops.add(Math.round(r.top));}
+        const lines=tops.size;
         return {name:el.textContent.trim(),lines,overflow:el.scrollWidth-el.clientWidth};
       }));
       assert.ok(amounts.length,"fixture should render currency amounts");
