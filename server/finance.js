@@ -478,15 +478,16 @@ function buildInvestments(model) {
     .map((goal) => {
       const investmentAccountId = goal.investmentAccountId ?? null;
       const account = investmentAccountId != null ? accountById.get(investmentAccountId) : null;
-      const scopeValue = investmentAccountId == null
-        ? portfolioValue
+      // Compare the same cent totals shown for the portfolio and its accounts.
+      const scopeCents = investmentAccountId == null
+        ? centsOf(portfolioValue)
         : rows.filter((row) => row.investmentAccountId === investmentAccountId)
-          .reduce((sum, row) => sum + num(row.currentValue), 0);
+          .reduce((sum, row) => sum + centsOf(num(row.currentValue)), 0);
+      const scopeValue = scopeCents / 100;
       const targetAmount = goal.targetAmount ?? null;
-      const progressPct = targetAmount != null && Number(targetAmount) > 0
-        ? scopeValue / Number(targetAmount)
-        : null;
-      const remaining = targetAmount != null ? Number(targetAmount) - scopeValue : null;
+      const targetCents = targetAmount == null ? null : centsOf(targetAmount);
+      const progressPct = targetCents != null && targetCents > 0 ? scopeCents / targetCents : null;
+      const remaining = targetCents == null ? null : (targetCents - scopeCents) / 100;
       return {
         id: goal.id,
         name: goal.name || "",
