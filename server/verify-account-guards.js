@@ -45,8 +45,13 @@ try {
  await mkdir(backups);
  const db=openDb(dbPath);try{replaceModel(db,normalizeImportModel(fixture()));}finally{db.close();}
  child=spawn(process.execPath,[index],{env:{...process.env,DB_PATH:dbPath,PANEL_BACKUPS_DIR:backups,PORT:String(port)},stdio:["ignore","pipe","pipe"]});
+ let childErr="";child.stderr.on("data",d=>{childErr+=d;});
  const call=async(method,route,body)=>{const r=await fetch(url+route,{method,headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json()};};
- for(let i=0;i<60;i++){try{if((await call("GET","/api/export.json")).status===200)break;}catch{}await new Promise(r=>setTimeout(r,100));}
+ // Espera con plazo real (60 s) y aserción: en máquinas lentas el arranque
+ // supera los ~6 s del bucle anterior y el fallo era un ECONNREFUSED sin contexto.
+ let listo=false;const limiteArranque=Date.now()+60000;
+ while(Date.now()<limiteArranque){try{if((await call("GET","/api/export.json")).status===200){listo=true;break;}}catch{}await new Promise(r=>setTimeout(r,250));}
+ assert.ok(listo,"el servidor de prueba no arrancó en 60 s"+(childErr?"\n--- stderr del servidor ---\n"+childErr.slice(-2000):""));
  const before=(await call("GET","/api/export.json")).data;
  for(const [method,path,body,pattern] of [
  ["POST","/api/accounts",{name:" BANCO qa ",kind:"banco"},/existe una cuenta/],

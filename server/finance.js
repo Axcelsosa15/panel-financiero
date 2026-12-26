@@ -1346,10 +1346,21 @@ export function compute(model, todayInput) {
   // y estimación solo cuentan meses cerrados. Con la renta pagada el día 2, el mes
   // parecía un desastre; recién cobrado, una bonanza. Sin ninguno cerrado, los
   // promedios enseñan lo que hay.
+  // El eje del ajuste es tiempo civil, no posición de las filas. Incluso
+  // cuando un mes no existe en el plan, ese intervalo de tiempo transcurrió.
+  const monthIndex = month => month.year * 12 + month.month;
+  const originIndex = plan.length ? monthIndex(plan[0]) : 0;
   const closedRows = planTotals
-    .map((row, index) => ({ ...row, x: index + 1 }))
+    .map(row => ({ ...row, x: monthIndex(row.month) - originIndex + 1 }))
     .filter((row) => row.hasData && new Date(row.month.year, row.month.month, 1) <= today);
-  const baseRows = closedRows.length ? closedRows : planTotals.filter((row) => row.hasData);
+  // Sin meses cerrados, no usar los importes previstos de meses futuros
+  // (ni los movimientos fechados después de hoy dentro del mes actual).
+  // El registro del plan sigue intacto; la base del indicador es distinta.
+  const currentRows = plan
+    .filter(month => month.year === today.getFullYear() && month.month === today.getMonth() + 1)
+    .map(month => ({ month, ...monthTotals((txnsByMonth.get(month.id) || []).filter(txn => actualDate(txn.date)), month.id) }))
+    .filter(row => row.hasData);
+  const baseRows = closedRows.length ? closedRows : currentRows;
   const average = (key) => (baseRows.length ? baseRows.reduce((sum, row) => sum + centsOf(row[key]), 0) / 100 / baseRows.length : 0);
   const activeStart = active ? new Date(active.year, active.month - 1, 1) : null;
   const ytdRows = activeStart ? planTotals.filter((row) => new Date(row.month.year, row.month.month - 1, 1) <= activeStart) : [];
@@ -1659,7 +1670,9 @@ export function compute(model, todayInput) {
         closed: closedRows.length,
       },
       best: best ? best.month.label : null,
+      bestFlow: best?.flow ?? null,
       worst: worst ? worst.month.label : null,
+      worstFlow: worst?.flow ?? null,
       negative: negativeMonths.length,
       slope: trendSlope,
       forecast,

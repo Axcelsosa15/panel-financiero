@@ -203,9 +203,14 @@ let server;
 try {
  const db=openDb(dbPath);try{replaceModel(db,fixture());}finally{db.close();}
  server=spawn(process.execPath,["server/index.js"],{env:{...process.env,DB_PATH:dbPath,PANEL_BACKUPS_DIR:join(tmp,"backups"),PORT:String(port),PANEL_HOST:"127.0.0.1"},stdio:"pipe"});
+ let serverErr="";server.stderr.on("data",d=>{serverErr+=d;});
  const call=async(method,path,body)=>{const r=await fetch("http://127.0.0.1:"+port+path,{method,headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw Error(data.error);return data;};
  const get=()=>call("GET","/api/export.json");
- for(let i=0;i<100;i++){try{await get();break;}catch{}await new Promise(r=>setTimeout(r,50));}
+ // Espera con plazo real (60 s) y aserción: en máquinas lentas el arranque
+ // supera los ~5 s del bucle anterior y el fallo era un ECONNREFUSED sin contexto.
+ let listo=false;const limiteArranque=Date.now()+60000;
+ while(Date.now()<limiteArranque){try{await get();listo=true;break;}catch{}await new Promise(r=>setTimeout(r,250));}
+ assert.ok(listo,"el servidor de prueba no arrancó en 60 s"+(serverErr?"\n--- stderr del servidor ---\n"+serverErr.slice(-2000):""));
  await verify(get,(entries,mode)=>call("POST","/api/txns/batch-method",{entries,mode}),(id,body)=>call("PATCH","/api/txns/"+id,body),"HTTP/SQLite");
  await testPreviousUndo(get,id=>call("DELETE","/api/txns/"+id),(entries,mode)=>call("POST","/api/txns/batch-method",{entries,mode}),()=>call("GET","/api/state"),"HTTP/SQLite");
 }finally{if(server&&server.exitCode===null){server.kill();await new Promise(r=>server.once("exit",r));}await rm(tmp,{recursive:true,force:true});}
