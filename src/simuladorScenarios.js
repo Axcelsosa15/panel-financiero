@@ -3,7 +3,7 @@
  * de hoy más 50, 100 y 200 al mes, para ver cuánto antes terminas y cuánto
  * interés te ahorras. Mismo inicio (el mes que viene) y misma estrategia.
  */
-import { asDate, simulate } from "../server/finance.js";
+import { asDate, simulate, sumCents } from "../server/finance.js";
 import { optionalAmount } from "../server/fieldParsers.js";
 
 export const EXTRA_STEPS = [50, 100, 200];
@@ -42,15 +42,16 @@ export function extraScenarios(state, steps = EXTRA_STEPS) {
   const base = Number(state.settings?.extraPayment) || 0;
   const now = simulate({ debts, strategy, extra: base, start });
   return steps.map((step) => {
-    const run = simulate({ debts, strategy, extra: base + step, start });
+    const extra = sumCents([base, step], value => value);
+    const run = simulate({ debts, strategy, extra, start });
     return {
       step,
-      extra: base + step,
+      extra,
       months: run.months,
       freeLabel: run.freeLabel,
       interest: run.months == null ? null : run.interest,
       monthsSooner: run.months != null && now.months != null ? now.months - run.months : null,
-      interestSaved: run.months != null && now.months != null ? now.interest - run.interest : null,
+      interestSaved: run.months != null && now.months != null ? sumCents([now.interest, -run.interest], value => value) : null,
     };
   });
 }
