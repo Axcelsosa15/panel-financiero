@@ -13,7 +13,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "vite";
 import { createElement } from "react";
-import { renderToString } from "react-dom/server";
+import { renderToString as rts } from "react-dom/server";
+
+// React separa textos vecinos con <!-- -->; se quitan para leer el texto tal cual.
+const renderToString = (el) => rts(el).replaceAll("<!-- -->", "");
 
 const ok = (msg) => console.log("ok ", msg);
 globalThis.localStorage = {
