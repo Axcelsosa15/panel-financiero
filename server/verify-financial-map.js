@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { buildCalendarEvents, buildAccountEdges, calendarRange, filterCalendarEvents, findPotentialOverlaps, groupByDate, monthBounds, periodSummary, projectAccounts, shiftMonth, validDate } from "../src/financialMap.js";
 import { buildDataLinks } from "../src/dataLinks.js";
 import { activeNavLabel } from "../src/navGroups.js";
+import { compute } from "./finance.js";
 const today = "2026-12-17", horizon = "2026-12-31";
 const make = (id, date, section, amount, accountId, extra={}) => ({id,date,section,amount,accountId,name:"Txn "+id,...extra});
 const out = make(3,"2026-12-16","transferencia",40,1,{transferGroupId:5,transferLeg:"out",time:"12:30:00"});
@@ -90,6 +91,48 @@ assert.equal(result.currentLiquid,1255);
 assert.equal(result.projectedLiquid,1255);
 assert.equal(result.unassignedPlans,2);
 assert.equal(result.undatedLedger,1);
+// An impossible legacy date was treated as future by compute's recorded
+// convention but rejected in the Mapa reconstruction. Use the authoritative
+// current balance, and don't claim the forecast is confirmed.
+const legacyModel = {
+  household:{id:1,name:"QA"}, settings:{monthChoice:"AUTO",strategy:"Avalancha"},
+  months:[{id:1,year:2026,month:12,kind:"plan",label:"Diciembre",sortOrder:1}],
+  accounts:[{id:1,name:"Banco",kind:"banco",openingBalance:100,sortOrder:1}],
+  budgetLines:[],debts:[],debtPayments:[],manualPayments:[],categories:[],investments:[],
+  investmentAccounts:[],investmentGoals:[],savings:[],plans:[],
+  txns:[
+    make(1,"2026-12-32","variable",12.34,1,{monthId:1,week:4,sortOrder:1}),
+    make(2,"2026-12-29","variable",5,1,{monthId:1,week:4,sortOrder:2})
+  ]
+};
+const badDate = compute(legacyModel,new Date(2026,11,25));
+const snapshotBefore = JSON.stringify(badDate);
+const projection = projectAccounts(badDate,"2027-01-31");
+assert.equal(projection.currentLiquid,badDate.accounts.totalLiquidToday);
+assert.equal(projection.currentLiquid,100);
+assert.equal(projection.accounts[0].booked,-5,"sólo el gasto con fecha válida");
+assert.equal(projection.projectedLiquid,95);
+assert.equal(projection.accounts[0].provisional,true);
+assert.equal(projection.provisional,true);
+assert.equal(projection.invalidDatedLedger,1);
+assert.equal(JSON.stringify(badDate),snapshotBefore);
+const noAuthority = structuredClone(badDate);
+delete noAuthority.accounts.rows[0].balanceToday;
+const incomplete = projectAccounts(noAuthority,"2027-01-31");
+assert.equal(incomplete.currentLiquid,null,"sin saldo autoritativo ni fecha válida no se puede reconstruir");
+assert.equal(incomplete.projectedLiquid,null);
+assert.equal(incomplete.provisional,true);
+const unknownToday = structuredClone(badDate);
+unknownToday.accounts.rows[0].balanceToday = null;
+assert.equal(projectAccounts(unknownToday,"2027-01-31").currentLiquid,null,"null explícito no debe volver a saldo previsto");
+const validAuthority = {...state,accounts:{rows:[{id:1,name:"Banco",kind:"banco",balance:985,balanceToday:1055}]},ledger:state.ledger};
+assert.equal(projectAccounts(validAuthority,horizon).currentLiquid,1055);
+const unknownOpening = structuredClone(validAuthority);
+unknownOpening.accounts.rows[0].openingBalance = null;
+assert.equal(projectAccounts(unknownOpening,horizon).currentLiquid,null,"saldo calculado sobre saldo inicial desconocido no es saldo confirmado");
+unknownOpening.accounts.rows[0].openingBalance = 0;
+assert.equal(projectAccounts(unknownOpening,horizon).currentLiquid,1055,"cero inicial confirmado es válido");
+
 assert.equal(activeNavLabel("/mapa-financiero"),"Mapa financiero");
 assert.ok(buildDataLinks("/cuentas",state).some(l=>l.href==="#/mapa-financiero"));
 const fmCss = readFileSync(new URL("../src/pages/financialMap.css", import.meta.url), "utf8");
