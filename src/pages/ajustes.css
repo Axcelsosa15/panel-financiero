@@ -138,3 +138,21 @@
   .ajustes-tower .ajustes-reset-actions > *,
   .ajustes-tower .ajustes-reset-intro > button { width: 100%; }
 }
+
+/* Horario de cierre: siete selectores nativos con espacio de toque suficiente. */
+.ajustes-tower .ajustes-cierre { scroll-margin-top: 5.5rem; }
+.ajustes-tower .ajustes-cierre-dias {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 12px 0;
+}
+.ajustes-tower .ajustes-cierre-dias legend { font-weight: 600; margin-bottom: 8px; }
+.ajustes-tower .ajustes-cierre-dias label { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); gap: 8px; align-items: center; }
+.ajustes-tower .ajustes-cierre-dias label span { overflow-wrap: anywhere; }
+.ajustes-tower .ajustes-cierre-dias select { min-width: 0; width: 100%; min-height: 44px; font-size: 1rem; }
+.ajustes-tower .ajustes-cierre-acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ajustes-tower .ajustes-cierre-acciones button { flex: 1 1 auto; max-width: 100%; min-height: 44px; white-space: normal; }

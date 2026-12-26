@@ -37,6 +37,7 @@ import {
 import { createUndoHistory } from "../server/undoHistory.js";
 import { mergeModels, sameValue } from "./sync/merge.js";
 import { SALDOS, cerrarMeses, corregirMes, leerPatrimonioMensual } from "./patrimonioMensual.js";
+import { normalizarHorarioCierre } from "../supabase/functions/ritmo-push/horarioCierre.js";
 import { leerChoques, ponerValor, quitarChoque } from "./sync/choques.js";
 import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import {
@@ -271,6 +272,11 @@ export function migrateModel(model) {
     const mensual = leerPatrimonioMensual(model.settings.patrimonioMensual);
     if (mensual) model.settings.patrimonioMensual = mensual;
     else delete model.settings.patrimonioMensual;
+  }
+  if (model.settings && "cierrePorDia" in model.settings) {
+    const horario = normalizarHorarioCierre(model.settings.cierrePorDia);
+    if (horario) model.settings.cierrePorDia = horario;
+    else delete model.settings.cierrePorDia;
   }
   for (const txn of model.txns) {
     if (!("time" in txn)) txn.time = null;
@@ -527,6 +533,8 @@ function settingsAreDefault(model) {
     && s.paycheck == null
     && !s.retos
     && !s.topes
+    // A closing-hour preference is user data even if no transactions exist yet.
+    && s.cierrePorDia == null
     && bankDirectoryEmpty
     // The automatically initialized month marker alone is not user data.
     // Historical monthly closing points (including a corrected zero) are.
@@ -1089,6 +1097,14 @@ export const clientApi = {
         const reglas = normalizeReglas(body.reglas, fail);
         if (reglas) model.settings.reglas = reglas;
         else delete model.settings.reglas;
+      }
+      if ("cierrePorDia" in body) {
+        if (body.cierrePorDia == null) delete model.settings.cierrePorDia;
+        else {
+          const horario = normalizarHorarioCierre(body.cierrePorDia);
+          if (!horario) fail("El horario de cierre tiene que ser siete horas enteras, de 7 AM a 11 PM");
+          model.settings.cierrePorDia = horario;
+        }
       }
       if ("householdName" in body) {
         const name = String(body.householdName || "").trim();

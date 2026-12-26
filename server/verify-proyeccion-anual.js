@@ -9,15 +9,16 @@ import { compute } from "./finance.js";
 import { seedToModel } from "../src/clientStore.js";
 
 /** filas: [índice de mes, sección, monto] */
-function anual(hoy, filas, ajustes = {}) {
+function anual(hoy, filas, ajustes = {}, omit = []) {
   // Fecha fija: sin ella el plan empieza en el mes en que se corre la prueba.
   const raw = initialData(new Date(2026, 11, 1));
   const planes = raw.months.filter((month) => month.kind === "plan");
-  filas.forEach(([indice, section, amount], sortOrder) => {
+  filas.forEach(([indice, section, amount, date], sortOrder) => {
     const month = planes[indice];
     raw.transactions.push({ monthLabel: month.label, week: 1, section, name: "QA", amount, sortOrder,
-      date: `${month.year}-${String(month.month).padStart(2, "0")}-02` });
+      date: date ?? `${month.year}-${String(month.month).padStart(2, "0")}-02` });
   });
+  raw.months = raw.months.filter(month => !omit.includes(planes.indexOf(month)));
   const model = seedToModel(raw);
   Object.assign(model.settings, ajustes);
   const state = compute(model, hoy);
@@ -81,5 +82,35 @@ const mes = (indice, ingreso, fijo) => [[indice, "ingreso", ingreso], [indice, "
   // Un hueco en medio cuenta como tiempo que pasó: 100 → (nada) → 300 es +100 al mes.
   const r = anual("2027-03-05", [...mes(0, 1000, 900), ...mes(2, 1000, 700)]);
   casi(r.slope, 100, "tendencia con un mes sin datos");
+}
+{
+  // Sin meses cerrados, no confundir el plan futuro con la realidad de hoy.
+  const r = anual("2026-12-20", [
+    [0, "ingreso", 100.01], [0, "fijo", 20.02],
+    [0, "ingreso", 500, "2026-12-25"], [4, "ingreso", 9000],
+  ]);
+  casi(r.average.ingreso, 100.01, "solo ingresos efectivos del mes en curso");
+  casi(r.average.flow, 79.99, "solo flujo efectivo hasta hoy");
+  assert.equal(r.average.months, 1);
+  assert.equal(r.best, "Dic-2026");
+  assert.equal(r.bestFlow, 79.99);
+  assert.equal(r.worstFlow, 79.99);
+  casi(r.rows[0].ingreso, 600.01, "el registro mensual conserva lo previsto");
+  casi(r.totals.ingreso, 9600.01, "el plan completo conserva lo previsto");
+}
+{
+  const r = anual("2026-12-01", [[0, "ingreso", 500, "2026-12-25"], [4, "ingreso", 9000]]);
+  assert.equal(r.average.months, 0, "solo futuros: aún no hay base histórica");
+  assert.equal(r.best, null);
+  assert.equal(r.worst, null);
+  assert.equal(r.forecast, null);
+}
+{
+  // A month omitted from the ledger is still time on the calendar.
+  const r = anual("2027-03-05", [...mes(0,1000,900), ...mes(2,1000,700)], {}, [1]);
+  casi(r.slope,100,"dos meses reales entre diciembre y febrero");
+  casi(r.forecast,500,"abril, no dos saltos de una serie comprimida");
+  assert.equal(r.forecastLabel,"Abr-2027");
+  assert.deepEqual(r.rows.slice(0,2).map(row=>row.label),["Dic-2026","Feb-2027"]);
 }
 console.log("PASS proyección anual: solo meses cerrados, con resultados hechos a mano");

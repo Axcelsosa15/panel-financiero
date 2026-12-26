@@ -28,6 +28,10 @@ function enlacesDeCriterios(state) {
  */
 export default function ResumenMetas({ state, save }) {
   const { etapa, fondo, metas, deuda, links } = resumenMetas(state, state?.today || undefined);
+  // Lo que se enseña es el plan exacto en centavos (weeklyRecommended): el
+  // promedio teórico (weekly) puede quedarse corto por centavos al multiplicar
+  // por las semanas. Solo se cae al teórico si el plan en centavos no existe.
+  const semanalTotal = metas.weeklyRecommendedTotal ?? metas.weeklyTotal;
   const enlaces = enlacesDeCriterios(state);
   const pct = (fraction) => `${Math.round((fraction ?? 0) * 100)}%`;
 
@@ -58,7 +62,7 @@ export default function ResumenMetas({ state, save }) {
               ) : `Faltan ${money(metas.confirmedMissing)}`
             ) : "Se crean en Capital"}
             {metas.missingUnknown > 0 ? ` · ${metas.missingUnknown} ${metas.missingUnknown === 1 ? "meta sin saldo confirmado" : "metas sin saldo confirmado"}` : ""}
-            {metas.weeklyTotal > 0 ? ` · aparta ${money(metas.weeklyTotal)} por semana` : ""}
+            {semanalTotal > 0 ? ` · aparta ${money(semanalTotal)} por semana` : ""}
           </small>
         </div>
       </div>
@@ -156,9 +160,9 @@ export default function ResumenMetas({ state, save }) {
                     {goal.scopeIncomplete ? "Provisional · inversión sin valorar" : goal.done ? "Cumplida" : goal.remaining != null ? `Faltan ${money(goal.remaining)}` : goal.target == null ? "Sin objetivo" : "Saldo actual sin confirmar"}
                     {goal.late ? " · Ya pasó la fecha" : ""}
                   </small>
-                  {goal.weekly != null ? (
+                  {(goal.weeklyRecommended ?? goal.weekly) != null ? (
                     <small className="s-rm-semana">
-                      Aparta {money(goal.weekly)} por semana{goal.weeksLeft > 1 ? ` durante ${goal.weeksLeft} semanas` : " esta semana"} para llegar a la fecha.
+                      Aparta {money(goal.weeklyRecommended ?? goal.weekly)} por semana{goal.weeksLeft > 1 ? ` durante ${goal.weeksLeft} semanas` : " esta semana"} para llegar a la fecha.
                     </small>
                   ) : !goal.scopeIncomplete && !goal.done && !goal.date && goal.remaining > 0 ? (
                     <small className="s-rm-semana">Ponle fecha en Capital para saber cuánto apartar por semana.</small>

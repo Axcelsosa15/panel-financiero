@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { compute } from "./finance.js";
 import { resumenPatrimonio } from "../src/simple/patrimonioResumen.js";
-import { trazaPatrimonio } from "../src/trazaCuentas.js";
+import { trazaCapital, trazaDeudas, trazaPatrimonio } from "../src/trazaCuentas.js";
 
 const c = (n) => Math.round(n * 100);
 const base = (extra = {}) => ({
@@ -25,7 +25,7 @@ const base = (extra = {}) => ({
   investments: [], investmentAccounts: [], investmentGoals: [], savings: [], propFirms: [], plans: [], ...extra,
 });
 const leer = (model, hoy = new Date(2026, 11, 14)) => compute(model, hoy);
-const cifra = (state) => resumenPatrimonio(state).find((row) => row.id === "neto").value;
+const cifra = (state, id = "neto") => resumenPatrimonio(state).find((row) => row.id === id).value;
 const deuda = (id, name, currentBalance) => ({ id, name, currentBalance, minPayment: 25, dueDay: 10, apr: 0, sortOrder: id });
 
 function cuadra(t, total, donde) {
@@ -57,6 +57,26 @@ check("neto: cuentas sin tarjeta + inversiones + ahorro − deudas, cada parte c
   const auto = t.filas[3].hijos.find((h) => h.label === "Auto");
   assert.equal(auto.href, "#/deudas#deuda-1");
   assert.equal(t.filas[3].hijos.find((h) => h.label === "Saldada").nota, "Saldada");
+});
+
+check("inversiones y ahorro, y deudas: cada una con sus partes y la cifra de su tarjeta", () => {
+  const state = leer(base({
+    investments: [{ id: 1, name: "Índice", currentValue: 1200.55, costBasis: 1000, sortOrder: 1 }, { id: 2, name: "Bonos", currentValue: 99.45, costBasis: 90, sortOrder: 2 }],
+    savings: [{ id: 1, name: "Colchón", balance: 800, apr: 4, sortOrder: 1 }],
+    debts: [deuda(1, "Auto", 3000), deuda(2, "Tarjeta tienda", 412.3), deuda(3, "Saldada", -5)],
+  }));
+  const capital = trazaCapital(state, cifra(state, "capital"));
+  cuadra(capital, 2100, "capital");
+  assert.equal(capital.cuadra, true);
+  assert.deepEqual(capital.filas.map((row) => [row.label, row.monto]), [["Inversiones", 1300], ["Ahorro registrado", 800]]);
+  const deudas = trazaDeudas(state, cifra(state, "deudas"));
+  cuadra(deudas, 3412.3, "deudas");
+  assert.equal(deudas.cuadra, true);
+  assert.deepEqual(deudas.filas[0].hijos.map((h) => [h.label, h.monto, h.href]), [["Auto", 3000, "#/deudas#deuda-1"], ["Tarjeta tienda", 412.3, "#/deudas#deuda-2"], ["Saldada", 0, "#/deudas#deuda-3"]]);
+  // Sin filas, no hay traza.
+  const vacio = leer(base());
+  assert.equal(trazaCapital(vacio, cifra(vacio, "capital")), null);
+  assert.equal(trazaDeudas(vacio, cifra(vacio, "deudas")), null);
 });
 
 check("lo que falta no es cero: sin valor, sin saldo o deuda sin saldo quitan el visto", () => {
@@ -97,6 +117,13 @@ check("300 hogares al azar: el neto cuadra al centavo con la cifra de Patrimonio
     if (neto == null) continue;
     vistos += 1;
     cuadra(t, neto, `hogar ${i}`);
+    for (const [id, traza] of [["capital", trazaCapital], ["deudas", trazaDeudas]]) {
+      const valor = cifra(state, id);
+      const t2 = traza(state, valor);
+      if (valor == null) continue;
+      if (!t2) { assert.equal(valor, 0, `hogar ${i} ${id}: sin filas solo si es cero`); continue; }
+      cuadra(t2, valor, `hogar ${i} ${id}`);
+    }
     const falta = investments.some((r) => r.currentValue == null) || savings.some((r) => r.balance == null) || debts.some((r) => r.currentBalance == null);
     if (falta) assert.equal(t.cuadra, false, `hogar ${i}: con datos que faltan no hay visto`);
     for (const h of t.filas.flatMap((row) => row.hijos)) assert.ok(Number.isFinite(h.monto), `hogar ${i}: ${h.label} con importe`);

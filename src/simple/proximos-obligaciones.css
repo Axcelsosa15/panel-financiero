@@ -29,3 +29,12 @@
   grid-column: 2 / -1;
   justify-self: start;
 }
+
+.simple .s-auto-obligation-summary { display: grid; gap: 4px; margin-block: 8px 4px; }
+.simple .s-auto-obligation-summary > div { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; justify-content: space-between; }
+.simple .s-auto-obligation-summary dt { color: var(--s-muted); overflow-wrap: anywhere; min-width: 0; }
+.simple .s-auto-obligation-summary dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; min-width: 0; }
+.simple .s-auto-obligation-summary > div:first-child { padding-bottom: 4px; border-bottom: 1px solid var(--s-line); }
+.simple .s-auto-obligation-summary > div:first-child dd { color: var(--s-ink); }
+.simple .s-auto-obligation-more { min-height: 44px; justify-self: start; }
+.simple .s-auto-obligation-links { display: flex; flex-wrap: wrap; gap: 0 14px; }

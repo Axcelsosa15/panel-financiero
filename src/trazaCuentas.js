@@ -152,28 +152,52 @@ export function trazaPresupuesto(state) {
  * deuda (nunca menos de cero). Un dato que falta no se vuelve cero en silencio:
  * esa fila se marca y la hoja no da el visto bueno.
  */
+// Las partes del patrimonio, una sola vez para el neto, Capital y Deudas.
+const partesInversiones = (state) => (state?.investments?.rows || []).filter((row) => !blank(row.currentValue)).map((row) =>
+  parte(row.name || "Inversión sin nombre", Number(row.currentValue), 1, { nota: [row.accountName, "Valor de hoy, escrito por ti"].filter(Boolean).join(" · ") }));
+const partesAhorros = (state) => (state?.savings?.rows || []).filter((row) => !blank(row.balance)).map((row) =>
+  parte(row.name || "Ahorro sin nombre", Number(row.balance), 1, { nota: "Saldo escrito por ti" }));
+const partesDeudas = (state, signo) => (state?.debts?.rows || []).filter((row) => !blank(row.currentBalance)).map((row) =>
+  parte(row.name || "Deuda sin nombre", Math.max(0, Number(row.currentBalance)), signo, {
+    nota: Number(row.currentBalance) > 0 ? "Lo que debes hoy" : "Saldada", href: hrefDe({ tipo: "deuda", id: row.id }),
+  }));
+const filaInversiones = (hijos) => (hijos.length ? fila("inversiones", "Inversiones", sumar(hijos), 1, "escrito", hijos, { origenLabel: "Valor de hoy, escrito por ti en Capital" }) : null);
+const filaAhorros = (hijos) => (hijos.length ? fila("ahorros", "Ahorro registrado", sumar(hijos), 1, "escrito", hijos, { origenLabel: "Escrito por ti en Capital" }) : null);
+
 export function trazaPatrimonio(state, tarjeta = state?.balance?.netWorthToday ?? state?.balance?.netWorth) {
   const total = state?.balance?.netWorthToday ?? state?.balance?.netWorth;
   if (total == null || !Number.isFinite(Number(total))) return null;
   const liquido = trazaLiquido(state);
   const cuentas = (liquido?.filas || []).filter((row) => row.clave !== "diferencia").flatMap((row) => row.hijos);
-  const inversiones = (state?.investments?.rows || []).filter((row) => !blank(row.currentValue)).map((row) =>
-    parte(row.name || "Inversión sin nombre", Number(row.currentValue), 1, { nota: [row.accountName, "Valor de hoy, escrito por ti"].filter(Boolean).join(" · ") }));
-  const ahorros = (state?.savings?.rows || []).filter((row) => !blank(row.balance)).map((row) =>
-    parte(row.name || "Ahorro sin nombre", Number(row.balance), 1, { nota: "Saldo escrito por ti" }));
-  const deudas = (state?.debts?.rows || []).filter((row) => !blank(row.currentBalance)).map((row) =>
-    parte(row.name || "Deuda sin nombre", Math.max(0, Number(row.currentBalance)), -1, {
-      nota: Number(row.currentBalance) > 0 ? "Lo que debes hoy" : "Saldada", href: hrefDe({ tipo: "deuda", id: row.id }),
-    }));
+  const deudas = partesDeudas(state, -1);
   const filas = [
     fila("cuentas", "Cuentas sin tarjeta", sumar(cuentas), 1, "cuentas", cuentas),
-    inversiones.length ? fila("inversiones", "Inversiones", sumar(inversiones), 1, "escrito", inversiones, { origenLabel: "Valor de hoy, escrito por ti en Capital" }) : null,
-    ahorros.length ? fila("ahorros", "Ahorro registrado", sumar(ahorros), 1, "escrito", ahorros, { origenLabel: "Escrito por ti en Capital" }) : null,
+    filaInversiones(partesInversiones(state)),
+    filaAhorros(partesAhorros(state)),
     deudas.length ? fila("deudas", "Menos lo que debes", sumar(deudas), 1, "escrito", deudas, { origenLabel: "Saldo de cada deuda en Pasivos" }) : null,
   ].filter(Boolean);
   // Lo que falta (sin valor, sin saldo, deuda incompleta…) lo dice como en la tarjeta.
   const motivos = [...(liquido?.provisional || []), ...patrimonioIncompleto(state)];
   return certeza(cerrar("patrimonio", "Patrimonio neto", null, Number(total), filas, centsOf(tarjeta)), [...new Set(motivos)]);
+}
+
+/** «Inversiones y ahorro»: el valor de hoy de cada inversión y el saldo de cada ahorro. */
+export function trazaCapital(state, tarjeta) {
+  const inversiones = partesInversiones(state), ahorros = partesAhorros(state);
+  if (!inversiones.length && !ahorros.length) return null;
+  const total = (centsOf(state?.balance?.investments ?? 0) + centsOf(state?.balance?.savings ?? 0)) / 100;
+  const motivos = patrimonioIncompleto(state).filter((row) => !/falta lo que debes/.test(row));
+  return certeza(cerrar("capital", "Inversiones y ahorro", null, total, [filaInversiones(inversiones), filaAhorros(ahorros)].filter(Boolean), centsOf(tarjeta ?? total)), motivos);
+}
+
+/** «Deudas»: lo que debes hoy de cada deuda, con su flecha; nunca menos de cero. */
+export function trazaDeudas(state, tarjeta) {
+  const deudas = partesDeudas(state, 1);
+  if (!deudas.length) return null;
+  const total = state?.balance?.debts;
+  if (total == null || !Number.isFinite(Number(total))) return null;
+  const motivos = patrimonioIncompleto(state).filter((row) => /falta lo que debes/.test(row));
+  return certeza(cerrar("deudas", "Deudas", null, Number(total), [fila("deudas", "Lo que debes", sumar(deudas), 1, "escrito", deudas, { origenLabel: "Saldo de cada deuda en Pasivos" })], centsOf(tarjeta ?? total)), motivos);
 }
 
 function patrimonioIncompleto(state) {

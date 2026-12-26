@@ -10,7 +10,7 @@ import BotonAccion from "../BotonAccion.jsx";
 import { hrefOf } from "./routes.js";
 import ResumenMetas from "./ResumenMetas.jsx";
 import ObligacionesIncompletas from "../ObligacionesIncompletas.jsx";
-import { expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
+import { automaticBillSummary, expenseCategories, money, plansByMonth, shortDate, upcomingBills } from "./simpleModel.js";
 import { hora12 } from "../format";
 import "../pages/proximos.css";
 import "./metas.css";
@@ -221,7 +221,9 @@ function Proximos({ state, save }) {
   const [confirmPlan, setConfirmPlan] = useState(null);
   const groups = plansByMonth(plans);
   const bills = upcomingBills(state, 45);
-  const visibleBills = bills.slice(0, 8);
+  const automatic = automaticBillSummary(bills);
+  const [showAllBills, setShowAllBills] = useState(false);
+  const visibleBills = showAllBills ? bills : bills.slice(0, 8);
   const billHorizon = Math.min(45, Number(state.settings?.windowDays) || 45);
   const isLateBill = (bill) => bill.overdue || bill.contractualLate;
   const billGroups = [
@@ -363,7 +365,12 @@ function Proximos({ state, save }) {
             <h2 id="s-bills-title">Pagos que vienen</h2>
             <span className="s-muted">Próximos {billHorizon} días</span>
           </header>
-          <p className="s-muted">Deudas y gastos fijos con saldo pendiente registrado. Incluye atrasos y vencimientos hasta {billHorizon} días.</p>
+          <p className="s-muted">Previstos automáticos a partir de tus fijos y deudas. Incluye atrasos y vencimientos hasta {billHorizon} días. No necesitas copiarlos a los gastos previstos manuales ni volver a reservar el mismo pago.</p>
+          <dl className="s-auto-obligation-summary" aria-label="Total de previstos automáticos por fecha">
+            <div><dt>Total pendiente automático</dt><dd>{automatic.total == null ? "Por confirmar" : money(automatic.total, { cents: true })}</dd></div>
+            {automatic.months.map(month => <div key={month.key}><dt>{month.label} · {month.count} {month.count === 1 ? "cuota" : "cuotas"}</dt><dd>{month.amount == null ? "Por confirmar" : money(month.amount, { cents: true })}</dd></div>)}
+          </dl>
+          {automatic.provisional ? <p className="s-muted" role="status">Hay obligaciones que necesitan revisión; el total no está confirmado.</p> : null}
           {billGroups.map((group) => (
             <section key={group.id} className="s-month-group" aria-labelledby={`s-bills-${group.id}`}>
               <h3 id={`s-bills-${group.id}`}>{group.label}</h3>
@@ -376,7 +383,7 @@ function Proximos({ state, save }) {
                       {bill.type ? <small>{bill.type}</small> : null}
                       {bill.contractualLate && bill.contractualDate && bill.contractualDate !== bill.date ? <small>Fecha contractual: {shortDate(bill.contractualDate)}</small> : null}
                     </span>
-                    <span className="s-amount-out">{money(bill.amount)}</span>
+                    <span className="s-amount-out">{money(bill.amount, { cents: true })}</span>
                     {bill.contractualLate && !bill.overdue ? <span className="s-pill is-bad">Vencido contractual</span> : bill.overdue ? <span className="s-pill is-bad">Vencido</span> : bill.days === 0 ? <span className="s-pill is-warn">Vence hoy</span> : null}
                   </li>
                 ))}
@@ -384,7 +391,11 @@ function Proximos({ state, save }) {
             </section>
           ))}
           {visibleBills.length < bills.length ? <p className="s-muted">Mostrando {visibleBills.length} de {bills.length} obligaciones pendientes.</p> : null}
-          <a className="s-link" href={hrefOf("/metas/proximos")}>Ver calendario completo →</a>
+          {bills.length > 8 ? <button type="button" className="s-ghost s-auto-obligation-more" aria-expanded={showAllBills} onClick={() => setShowAllBills(open => !open)}>{showAllBills ? "Mostrar menos" : `Mostrar las ${bills.length} obligaciones`}</button> : null}
+          <div className="s-auto-obligation-links">
+            <a className="s-link" href={hrefOf("/metas/proximos")}>Ver calendario completo →</a>
+            <a className="s-link" href={hrefOf("/plan/pagos-fijos")}>Gestionar pagos fijos →</a>
+          </div>
         </section>
       ) : null}
 

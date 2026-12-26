@@ -102,8 +102,14 @@ try {
  await mkdir(backups);
  const db=openDb(dbPath);try{replaceModel(db,normalizeImportModel(fixture()));}finally{db.close();}
  child=spawn(process.execPath,[index],{env:{...process.env,DB_PATH:dbPath,PANEL_BACKUPS_DIR:backups,PORT:String(port)},stdio:["ignore","pipe","pipe"]});
+ let childErr="";child.stderr.on("data",d=>{childErr+=d;});
  const call=async(method,route,body)=>{const r=await fetch(url+route,{method,headers:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json()};};
- for(let i=0;i<100;i++){try{if((await call("GET","/api/export.json")).status===200)break;}catch{}await new Promise(r=>setTimeout(r,50));}
+ // El arranque puede tardar bastante en máquinas lentas o compartidas: se espera
+ // con un plazo real y, si el servidor no llega, el fallo dice por qué (stderr
+ // del hijo) en vez de un ECONNREFUSED suelto en la primera llamada útil.
+ let listo=false;const limiteArranque=Date.now()+60000;
+ while(Date.now()<limiteArranque){try{if((await call("GET","/api/export.json")).status===200){listo=true;break;}}catch{}await new Promise(r=>setTimeout(r,250));}
+ assert.ok(listo,"el servidor de prueba no arrancó en 60 s"+(childErr?"\n--- stderr del servidor ---\n"+childErr.slice(-2000):""));
  const exp=async()=>{const r=await call("GET","/api/export.json");assert.equal(r.status,200);return r.data};
  assert.equal((await call("PATCH","/api/categories/"+cid,{name:newCat})).status,200);checkRename(await exp());
  assert.equal((await call("POST","/api/plans/1/pay",{date})).status,200);checkPaid(await exp());

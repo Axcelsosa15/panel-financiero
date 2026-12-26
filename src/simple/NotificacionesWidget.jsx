@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { api } from "../api.js";
+import { normalizarHorarioCierre } from "../../supabase/functions/ritmo-push/horarioCierre.js";
 import { clienteSupabase, getConfig, usuarioActualId } from "../sync/cloud.js";
 import {
   REGLAS,
@@ -27,6 +29,14 @@ import {
  * permiso; sin clave pública VAPID no se pide nada y se dice qué falta.
  * Guía completa en docs/notificaciones-ritmo.md.
  */
+const DIAS_CIERRE = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+const HORAS_CIERRE = Array.from({ length: 17 }, (_, i) => i + 7);
+
+function textoHoraCierre(hora) {
+  if (hora === 12) return "12 PM";
+  return hora < 12 ? `${hora} AM` : `${hora - 12} PM`;
+}
+
 export default function NotificacionesWidget() {
   // La tarjeta se ve desde el primer render: el estado inicial se calcula
   // en síncrono y refrescar() solo lo completa (suscripción y sesión). Antes
@@ -43,6 +53,10 @@ export default function NotificacionesWidget() {
   const [clave, setClave] = useState(() => clavePublicaGuardada());
   const [reglas, setReglas] = useState(null);
   const [reglasSinLeer, setReglasSinLeer] = useState(false);
+  // Horario del aviso de cierre (settings.cierrePorDia): null = sin
+  // preferencia guardada, se enseña el default de las 9 PM.
+  const [cierre, setCierre] = useState(null);
+  const [errorCierre, setErrorCierre] = useState("");
   // Junto a las casillas: al pie de la tarjeta no se vería.
   const [errorReglas, setErrorReglas] = useState("");
   const [tokenActivo, setTokenActivo] = useState(false);
@@ -72,6 +86,8 @@ export default function NotificacionesWidget() {
     if (supabase && ownerId) {
       setTokenActivo(await hayTokenWidget(supabase, ownerId).catch(() => false));
     }
+    const estadoPanel = await api.state().catch(() => null);
+    setCierre(normalizarHorarioCierre(estadoPanel?.settings?.cierrePorDia));
   }
 
   useEffect(() => {
@@ -166,6 +182,38 @@ export default function NotificacionesWidget() {
     } catch {
       setReglas(antes);
       setErrorReglas("No se guardó el cambio. Revisa tu conexión y vuelve a intentarlo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cambiarCierre(dia, hora) {
+    const antes = cierre;
+    const nuevas = [...(cierre || DIAS_CIERRE.map(() => 21))];
+    nuevas[dia] = hora;
+    setCierre(nuevas);
+    setErrorCierre("");
+    setBusy(true);
+    try {
+      await api.patchSettings({ cierrePorDia: nuevas });
+    } catch {
+      setCierre(antes);
+      setErrorCierre("No se guardó la hora de cierre. Revisa tu conexión y vuelve a intentarlo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restablecerCierre() {
+    const antes = cierre;
+    setCierre(null);
+    setErrorCierre("");
+    setBusy(true);
+    try {
+      await api.patchSettings({ cierrePorDia: null });
+    } catch {
+      setCierre(antes);
+      setErrorCierre("No se pudo restablecer la hora de cierre. Revisa tu conexión y vuelve a intentarlo.");
     } finally {
       setBusy(false);
     }
@@ -326,6 +374,36 @@ export default function NotificacionesWidget() {
           ) : null}
         </div>
       )}
+
+      <div className="s-notif-widget">
+        <h3>Hora del aviso de cierre</h3>
+        <p className="s-muted">
+          A qué hora te llega el aviso de cierre de cada día. Sin tocar nada, llega a las
+          9 PM todos los días.
+        </p>
+        {DIAS_CIERRE.map((dia, indice) => (
+          <label key={dia} className="s-field">
+            <span>{dia}</span>
+            <select
+              value={(cierre || DIAS_CIERRE.map(() => 21))[indice]}
+              disabled={busy}
+              onChange={(event) => cambiarCierre(indice, Number(event.target.value))}
+            >
+              {HORAS_CIERRE.map((hora) => (
+                <option key={hora} value={hora}>{textoHoraCierre(hora)}</option>
+              ))}
+            </select>
+          </label>
+        ))}
+        {cierre ? (
+          <div className="s-actions-inline">
+            <button className="s-ghost" type="button" disabled={busy} onClick={restablecerCierre}>
+              Usar las 9 PM todos los días
+            </button>
+          </div>
+        ) : null}
+        {errorCierre ? <p className="s-error" role="alert">{errorCierre}</p> : null}
+      </div>
 
       <div className="s-notif-widget">
         <h3>Llaves VAPID</h3>

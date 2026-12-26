@@ -18,6 +18,8 @@ import { readFileSync } from "node:fs";
 import {
   enSilencio,
   horaYFechaEnZona,
+  horaCierrePorDia,
+  normalizarHorarioCierre,
   ordenarPorPrioridad,
   reglaCierre,
   reglaDeudaVence,
@@ -138,6 +140,24 @@ check("cierre solo si mañana baja 20% o más", () => {
   const baja = { ...snap(95), manana: { presupuesto: 50 } }; // hoy 81.07 → -38%
   assert.equal(reglaCierre(baja, "2026-12-20").regla, "manana-baja");
   assert.equal(reglaCierre({ ...snap(50), manana: { presupuesto: 70 } }, "2026-12-20"), null);
+});
+
+check("horario de cierre lunes a domingo, validación y zona local", () => {
+  const horas = [17,18,19,20,21,22,23];
+  for (let i=0; i<7; i++) assert.equal(horaCierrePorDia(horas, `2026-12-${21+i}`), horas[i]);
+  assert.equal(horaCierrePorDia(null, "2026-12-22"), 21);
+  assert.equal(horaCierrePorDia(horas, "2026-02-30"), null);
+  assert.equal(horaCierrePorDia(horas, "2026-12-22T00:00Z"), null);
+  for (const inv of [[21,23], [...horas.slice(0,6),24], [...horas.slice(0,6),"23"], Array(7), [6,18,19,20,21,22,23], {}]) {
+    assert.equal(normalizarHorarioCierre(inv), null);
+    assert.equal(horaCierrePorDia(inv, "2026-12-22"), 21);
+  }
+  const normal = normalizarHorarioCierre(horas);
+  assert.notEqual(normal, horas);
+  const verano = horaYFechaEnZona("America/New_York", new Date("2027-07-06T03:05:00Z"));
+  assert.equal(verano.fecha, "2027-07-05");
+  assert.equal(verano.hora, 23);
+  assert.equal(horaCierrePorDia(horas, verano.fecha), 17);
 });
 
 check("mes-exceso pendiente para tras el silencio", () => {
