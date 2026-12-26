@@ -34,7 +34,9 @@ const meses = (n) => (n === 1 ? "1 mes" : `${n} meses`);
 
 /**
  * Cuánto te adelanta el pago extra, con el mismo simulate() del Simulador.
- * Con extra: frente a solo el mínimo. Sin extra: lo que harían $50 al mes.
+ * Con extra: frente a la misma estrategia sin extra (los mínimos que se liberan
+ * siguen pasando a la próxima deuda; no es «solo el mínimo» del Simulador).
+ * Sin extra: lo que harían $50 al mes.
  * Solo lee; con datos raros devuelve null y no se enseña nada.
  */
 export function impactoExtra(state, h) {
@@ -248,7 +250,7 @@ export default function DeudasEncabezado({ state, save }) {
           {impacto.adelanto > 0 ? <> {impacto.tipo === "actual" ? "quedas" : "quedarías"} libre <strong>{meses(impacto.adelanto)} antes</strong>{impacto.tipo === "prueba" && impacto.libre ? ` (${impacto.libre})` : ""}</> : null}
           {impacto.adelanto > 0 && impacto.ahorro >= 1 ? " y" : null}
           {impacto.ahorro >= 1 ? <> {impacto.tipo === "actual" ? "pagas" : "pagarías"} <strong>{money(impacto.ahorro)} menos</strong> de interés</> : null}
-          {impacto.tipo === "actual" ? " que solo con el mínimo." : "."}
+          {impacto.tipo === "actual" ? " que sin pago extra." : "."}
         </p>
       ) : null}
 

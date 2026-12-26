@@ -74,7 +74,7 @@ for(const daily of ["v3","actual"])for(const [width,height,reducedMotion] of [[3
  assert.equal(Number((await ajustes()).extraPayment),100,label);
  assert.equal(await cien.getAttribute("aria-pressed"),"true",label);
  assert.equal(await heroe.getByLabel("Pago extra al mes").inputValue(),"100",label+": el campo muestra el atajo");
- assert.match(await heroe.locator(".s-deudas-impacto").innerText(),/Con tus \$100 de extra quedas libre .* que solo con el mínimo\./,label);
+ assert.match(await heroe.locator(".s-deudas-impacto").innerText(),/Con tus \$100 de extra quedas libre .* que sin pago extra\./,label);
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+": no se sale con el aviso");
  await heroe.screenshot({path:`qa-screenshots/deudas-encabezado-${daily}-${width}-${reducedMotion}.png`});
  assert.deepEqual(errores,[],label);

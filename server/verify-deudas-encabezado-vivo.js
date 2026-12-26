@@ -73,8 +73,8 @@ try {
   html = renderToString(createElement(DeudasEncabezado, { state, save }));
   assert.match(html, /aria-pressed="true"[^>]*>\+\$100<\/button>/, "el atajo de $100 sale marcado");
   assert.match(html, /Con tus <strong>\$100<\/strong> de extra/);
-  assert.match(html, /que solo con el mínimo\./);
-  ok("con extra, la línea dice cuánto te adelanta frente a solo el mínimo");
+  assert.match(html, /que sin pago extra\./);
+  ok("con extra, la línea dice cuánto te adelanta frente a no pagar extra");
 
   assert.doesNotMatch(html, /role="status"/, "sin un cambio hecho aquí no hay ningún aviso de estado");
   html = renderToString(createElement(DeudasEncabezado, { state }));
