@@ -23,6 +23,13 @@ assert.ok(fingerprints.every(Boolean) && fingerprints[0] !== fingerprints[1], "T
 const workers = await Promise.all(dirs.map(p=>readFile(resolve(p,"sw.js"),"utf8")));
 const caches = workers.map(sw=>sw.match(/panel-precache-[a-f0-9]+/)?.[0]);
 assert.ok(caches.every(Boolean) && caches[0] !== caches[1], "Two real versioned precaches required");
+const reuseMode=process.env.QA_REUSE_PRECACHE==="1";
+const manifests=workers.map(sw=>JSON.parse(/const PRECACHE = (\[[^;]+\]);/.exec(sw)[1]));
+const immutable=path=>path.includes("/assets/")&&/-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+$/.test(path);
+const common=manifests[0].filter(file=>manifests[1].includes(file)&&immutable(file)).map(file=>prefix+file.replace(/^\.\//,""));
+const newAssets=manifests[1].filter(file=>!manifests[0].includes(file)&&immutable(file)).map(file=>prefix+file.replace(/^\.\//,""));
+if(reuseMode)assert.ok(common.length&&newAssets.length,"two builds must have both reusable and changed hashes");
+const bRequests=new Map();
 let published=0;
 const types={".js":"application/javascript",".css":"text/css",".html":"text/html",".json":"application/json",".webmanifest":"application/manifest+json",".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2"};
 const server=createServer(async (req,res)=>{
@@ -31,7 +38,8 @@ const server=createServer(async (req,res)=>{
   if(!pathname.startsWith(prefix)){res.writeHead(404).end();return;}
   const path=resolve(dirs[published],pathname.slice(prefix.length)||"index.html");
   if(!path.startsWith(dirs[published]+sep)||!(await stat(path)).isFile()){res.writeHead(404).end();return;}
-  res.writeHead(200,{"Content-Type":types[extname(path)]||"application/octet-stream","Cache-Control":"no-store"});res.end(await readFile(path));
+  if(published===1&&immutable(pathname))bRequests.set(pathname,(bRequests.get(pathname)||0)+1);
+  res.writeHead(200,{"Content-Type":types[extname(path)]||"application/octet-stream","Cache-Control":reuseMode&&immutable(pathname)?"public, max-age=31536000, immutable":"no-store"});res.end(await readFile(path));
  }catch{res.writeHead(404).end();}
 });
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
@@ -76,7 +84,7 @@ const fingerprintPage=p=>p.evaluate(()=>[...new Set([...document.querySelectorAl
 function checkExpense(household){assert.equal(household.txns.length,1);assert.equal(household.txns[0].amount,7.25);assert.equal(household.txns[0].accountId,1);assert.equal(compute(household,day).accounts.rows[0].balanceToday,42.75);}
 try{
  for(const width of [320,390,430]){
- published=0;remote=null;allowCommit=true;rejected=0;applied=0;revisions.clear();
+ published=0;remote=null;allowCommit=true;rejected=0;applied=0;revisions.clear();bRequests.clear();
  const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:"reduce",timezoneId:"America/New_York",serviceWorkers:"allow"});
  await cx.route("**/*",route=>{const u=new URL(route.request().url());if(u.origin===fake)return supabase(route);if(u.origin===origin)return route.continue();return route.abort();});
  const p=await cx.newPage();p.setDefaultTimeout(15000);await p.clock.setFixedTime(day);
@@ -114,6 +122,11 @@ try{
  assert.equal(await fingerprintPage(p),fingerprints[1]);checkExpense(await storage(p));assert.equal((await pending(p)).dirty,true);
  allowCommit=true;await cx.setOffline(false);await p.goto(root+"#/mas");const card=p.locator(".s-sync");await card.getByRole("button",{name:"Sincronizar ahora"}).click();
  await until(async()=>remote?.model?.txns?.length===1&&(await pending(p)).dirty===false,"pending expense never confirmed after reconnect");checkExpense(remote.model);checkExpense(await storage(p));assert.equal(remote.model.txns.length,1);assert.equal(errors.length,0,errors.join("\n"));
+ if(reuseMode){
+   assert.ok(newAssets.some(path=>bRequests.has(path)),"new hashed bytes really fetched from B");
+   assert.deepEqual(common.filter(path=>bRequests.has(path)),[],"unchanged hashes must not be fetched again in B");
+   console.log("PASS real unchanged precache reuse",{width,reused:common.length,newAssets:newAssets.filter(path=>bRequests.has(path)).length});
+ }
  assert.equal(assetFailures.length,0,assetFailures.join("\n"));console.log("PASS real automatic A→B upgrade, offline B reload, pending expense $42.75, one remote row and confirmed sync",{width,fingerprints,caches,navigations,rejected,applied});
  await cx.close();
  }

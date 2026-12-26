@@ -32,16 +32,22 @@ try{
   assert.deepEqual(alerts,[]);assert.deepEqual(errors,[]);await cx.close();console.log("PASS real XLSX and JSON downloads",full,daily,route,width,wb.worksheets.length,"worksheets");
  }
  // The same dynamic ExcelJS module must also work from the real PWA cache.
+ // Assert the installed manifest itself includes Excel, independent of any
+ // online visibility/prefetch of the export screen.
+ const swText=await fs.readFile(new URL("../dist/sw.js",import.meta.url),"utf8");
+ const manifest=JSON.parse(/const PRECACHE = (\[[^;]+\]);/.exec(swText)[1]);
+ assert.ok(manifest.some(path=>/export-.*\.js$/.test(path)),"Excel must be installed before first offline visit");
  const offline=await browser.newContext({viewport:{width:390,height:844},acceptDownloads:true});
  const page=await offline.newPage(),alerts=[];page.on("dialog",async d=>{alerts.push(d.message());await d.accept();});
  await page.addInitScript(({key,model})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));},{key,model});
- await page.goto(root+"#/ajustes");
+ await page.goto(root+"#/hoy");
  await page.waitForFunction(async()=>{
   const reg=await navigator.serviceWorker?.ready;if(!reg?.active||!navigator.serviceWorker.controller)return false;
   const name=(await caches.keys()).find(k=>k.startsWith("panel-precache-"));
   if(!name)return false;return (await (await caches.open(name)).keys()).some(r=>/export-.*\.js/.test(r.url));
  },null,{timeout:20000});
- await offline.setOffline(true);await page.reload();await page.locator(".tus-datos").waitFor();
+ await offline.setOffline(true);await page.reload();await page.locator(".s-hoy-resumen").waitFor();
+ await page.goto(root+"#/ajustes");await page.locator(".tus-datos").waitFor();
  const ev=page.waitForEvent("download",{timeout:15000});await page.getByRole("button",{name:"Descargar Excel",exact:true}).click();
  const bytes=await fs.readFile(await (await ev).path(),"utf8");assert.equal(bytes.slice(0,2),"PK");assert.deepEqual(alerts,[]);
  await offline.close();console.log("PASS real Excel export from offline PWA precache");

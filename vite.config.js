@@ -178,19 +178,10 @@ function panelOfflineShell() {
         hash.update(readFileSync(path.join(outDir, file)));
       }
       const version = hash.digest("hex").slice(0, 16);
-      // Pero la precarga solo baja el cascarón: el HTML, lo que el HTML
-      // referencia (JS/CSS de entrada y preloads), las fuentes y los iconos.
-      // Los trozos diferidos (la exportación a Excel, las páginas que se
-      // cargan al visitarlas) no se descargan en cada actualización: el
-      // service worker los guarda la primera vez que se usan.
-      const html = readFileSync(path.join(outDir, "index.html"), "utf8");
-      const referenced = new Set(
-        [...html.matchAll(/assets\/[A-Za-z0-9_./-]+/g)].map((match) => match[0]),
-      );
-      const shell = files.filter((file) => (
-        !file.startsWith("assets/") || referenced.has(file) || file.endsWith(".woff2")
-      ));
-      const precache = shell.map((file) => `./${file}`);
+      // Full offline contract: optional exports and every build chunk are
+      // precached too. The worker reuses safe unchanged hashed responses from
+      // the previous cache rather than downloading those bytes again.
+      const precache = files.map((file) => `./${file}`);
       const next = source
         .replaceAll("__PANEL_CACHE__", version)
         .replace("__PANEL_PRECACHE__", JSON.stringify(precache));
