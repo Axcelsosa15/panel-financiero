@@ -31,7 +31,7 @@
 .simple:not(.s-v3-layout) .s-card:not(.s-sheet) > header:first-child > div > h2,
 .simple:not(.s-v3-layout) .s-card:not(.s-sheet) > h2:first-child,
 .simple:not(.s-v3-layout) .s-card .s-eyebrow {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   line-height: 1.3;
   text-transform: uppercase;
   letter-spacing: 0.08em;
