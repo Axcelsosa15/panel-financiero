@@ -13,6 +13,7 @@ import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
+import { initialData } from "./initial.js";
 import seed from "./seed-data.json" with { type: "json" };
 import { seedToModel } from "../src/clientStore.js";
 
@@ -141,6 +142,49 @@ try {
       await context.close();
       console.log(`ok  editar widgets de Hoy (${tag})`);
     }
+  }
+  // L2-4: lo gastado sin categoría se dice aparte en los topes, con «Asignar».
+  for (const daily of ["actual", "v3"]) for (const width of [320, 390]) for (const conTopes of [true, false]) {
+    const tag = `sin categoría ${daily} ${width} ${conTopes ? "con topes" : "sin topes"}`;
+    const raw = initialData();
+    const mes = raw.months.find((row) => row.kind === "plan") || raw.months[0];
+    const hoy = `${mes.year}-${String(mes.month).padStart(2, "0")}-15`;
+    raw.transactions.push({ monthLabel: mes.label, week: 3, section: "variable", name: null, notes: "Taxi QA", date: hoy, amount: 20, sortOrder: 1 });
+    const m = seedToModel(raw);
+    m.categories = [{ id: 901, name: "Comida QA", group: "variable", sortOrder: 1 }];
+    m.budgetLines = conTopes ? [{ id: 801, group: "variable", name: "Comida QA", monthlyAmount: 200, sortOrder: 1 }] : [];
+    m.settings.topes = conTopes ? [{ categoria: "Comida QA", seccion: "variable", dia: 30, semana: 90 }] : null;
+    const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    const errores = [];
+    page.on("pageerror", (error) => errores.push(String(error)));
+    await page.clock.setFixedTime(new Date(`${hoy}T12:00:00`));
+    await page.addInitScript(({ key, m, daily }) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(m));
+      localStorage.setItem("panel-financiero-layout-version", daily);
+      localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
+    }, { key, m, daily });
+    await page.goto(url);
+    const lineas = page.locator(".s-topes-sin");
+    await lineas.first().waitFor();
+    const texto = conTopes ? "+ $20 sin categoría (no entra en ningún tope)" : "+ $20 sin categoría este mes (no entra en ningún tope)";
+    assert.deepEqual(await lineas.locator("span").allInnerTexts(), Array(conTopes ? 3 : 1).fill(texto), tag);
+    assert.ok(await lineas.locator("a").evaluateAll((all) => all.every((a) => a.getBoundingClientRect().height >= 44)), `${tag}: Asignar táctil`);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${tag}: no se sale`);
+    if (conTopes) {
+      const tarjeta = page.locator("section[aria-labelledby='s-topes-dia']");
+      await tarjeta.getByText("Quedan $30", { exact: true }).first().waitFor();
+      await tarjeta.screenshot({ path: `qa-screenshots/73-topes-${daily}-${width}.png` });
+      await tarjeta.getByRole("link", { name: "Asignar →" }).tap();
+      await page.locator(".s-pending select").first().selectOption("Comida QA");
+      await page.getByText("Asignado a Comida QA", { exact: false }).waitFor();
+      await page.goto(url);
+      await tarjeta.getByText("Quedan $10", { exact: true }).first().waitFor();
+      assert.equal(await lineas.count(), 0, `${tag}: asignado, la línea se va y el tope baja`);
+    }
+    assert.deepEqual(errores, [], tag);
+    await context.close();
+    console.log(`ok  ${tag}`);
   }
 } finally {
   await browser.close();

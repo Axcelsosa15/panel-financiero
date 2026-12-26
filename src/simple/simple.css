@@ -2091,6 +2091,7 @@
 /* ---------- Topes por categoría: widgets de Hoy y campos en Editar límites ---------- */
 .s-topes .s-bars { margin-top: 8px; }
 .s-topes-foot { margin: 10px 0 0; }
+.s-topes-sin { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 8px 0 0; }
 .s-topes-inputs { margin-top: 6px; gap: 12px; }
 .s-topes-inputs .s-inline-input span { color: var(--s-muted); font-size: 0.85rem; }
 .s-topes-inputs .s-inline-input input { width: 84px !important; }
