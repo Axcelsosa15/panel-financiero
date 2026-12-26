@@ -353,6 +353,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "pago");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       debtName: item.debtName ?? null,
       date: realDate(item.date ?? item.pay_date, "Pago suelto"),
       amount: money(item.amount, "Pago suelto"),
