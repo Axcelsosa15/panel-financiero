@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {compute} from "./finance.js";
-import {planPaycheck,paycheckDefaults} from "../src/paycheck.js";
+import {planPaycheck,paycheckDefaults,liquidCashToday} from "../src/paycheck.js";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
 const today=new Date(2026,11,16),date="2026-12-16",payday="2026-12-18";
@@ -14,6 +14,26 @@ const debt=(name,amount,dueDay,extra={})=>({id:1,name,currentBalance:1000,apr:.1
 function plan(m,over={}){
  const s=compute(m,today);return planPaycheck(s,{...paycheckDefaults(s),payday,net:"0",essentials:"0",weekly:"0",floor:"0",extra:"0",...over});
 }
+const dateEditModel=model({accounts:[{id:1,name:"Bank QA",kind:"banco",openingBalance:100,sortOrder:1}],txns:[t(1,"variable","Gasto",7.25,"2026-12-17")]});
+const beforeEdit=compute(dateEditModel,today);
+assert.equal(paycheckDefaults(beforeEdit).cash,"100");
+dateEditModel.txns[0].date=date;
+const afterEdit=compute(dateEditModel,today);
+assert.equal(beforeEdit.accounts.rows[0].balance,afterEdit.accounts.rows[0].balance,"all-date balance unchanged");
+assert.equal(paycheckDefaults(afterEdit).cash,"92.75");
+dateEditModel.accounts[0].openingBalance=null;
+const unknownCash=compute(dateEditModel,today);
+assert.equal(paycheckDefaults(unknownCash).cash,"","unknown opening balance must not yield a cash estimate");
+assert.equal(liquidCashToday(unknownCash),"-7.25","registered amount remains available to explicitly provisional widgets");
+assert.ok(planPaycheck(unknownCash,{...paycheckDefaults(unknownCash),payday,net:"0",essentials:"0",weekly:"0",floor:"0"}).error);
+const mixedModel=structuredClone(dateEditModel);
+mixedModel.accounts.push({id:2,name:"Confirmado",kind:"banco",openingBalance:20,sortOrder:2});
+const mixedCash=compute(mixedModel,today);
+assert.equal(paycheckDefaults(mixedCash).cash,"12.75","mixed opening balances retain the existing provisional estimate");
+const mixedPlan=planPaycheck(mixedCash,{...paycheckDefaults(mixedCash),payday,net:"0",essentials:"0",weekly:"0",floor:"0"});
+assert.ok(mixedPlan.warnings.some(w=>w.includes("falta saldo inicial")),"the partial estimate must not be presented as confirmed");
+dateEditModel.accounts[0].openingBalance=0;
+assert.equal(paycheckDefaults(compute(dateEditModel,today)).cash,"-7.25","explicit zero is not unknown");
 const future=plan(model({budgetLines:[bill("Renta",100,18)],txns:[t(1,"fijo","Renta",100,"2026-12-18")]}));
 assert.equal(future.due,100,"future posted rent still leaves cash on payday; reserve exactly once");
 assert.equal(future.available,900);

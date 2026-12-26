@@ -22,7 +22,7 @@ const FLOW_OUT = new Set(["fijo", "variable", "ahorro", "deuda"]);
  * Suggested liquid cash as of today: reverse future-dated ledger effects on
  * banco/efectivo so the plan does not double-count deposits still ahead.
  */
-export function liquidCashToday(state) {
+export function liquidCashToday(state, { requireConfirmed = false } = {}) {
   const liquid = state.accounts.rows.filter((a) => ["efectivo", "banco"].includes(a.kind));
   if (!liquid.length) return "";
   // compute() already supplies today's amount using the effective ledger.
@@ -33,6 +33,11 @@ export function liquidCashToday(state) {
   const knownBalance = value => (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) &&
     Number.isFinite(Number(value));
   let total = 0;
+  // If no cash account has a confirmed starting value, compute()'s numeric
+  // base of zero is not a cash suggestion. Mixed accounts retain the
+  // existing partial estimate with the explicit warnings in obligations().
+  // Older snapshots lacking the field retain their balance fallback.
+  if (requireConfirmed && !liquid.some(account => !Object.hasOwn(account, "openingBalance") || knownBalance(account.openingBalance))) return "";
   for (const account of liquid) {
     const computed = Object.hasOwn(account, "balanceToday");
     const balance = computed ? account.balanceToday : account.balance;
@@ -60,7 +65,7 @@ export function liquidCashToday(state) {
 export function paycheckDefaults(state) {
   const today = asDate(state.today);
   return {
-    cash: liquidCashToday(state),
+    cash: liquidCashToday(state, { requireConfirmed: true }),
     payday: isoDate(offset(today, (5 - today.getDay() + 7) % 7 || 7)),
     net: "",
     hours: "0",
