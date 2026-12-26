@@ -182,6 +182,28 @@ const pruebas = {
     assert.deepEqual(await f.llamar("2026-12-22T21:05:00Z"), ["mes-exceso"]);
     assert.deepEqual(f.registradas(), ["2026-12-22 mes-exceso"]);
   },
+  "cierre configurable solo en la hora local elegida, con anti-spam intacto": async () => {
+    const horario = [21, 23, 19, 21, 21, 21, 20]; // lunes a domingo
+    const snapshot = { ...el22(20), manana: { presupuesto: 10 }, cierrePorDia: horario };
+    const f = montar({ snapshot });
+    assert.deepEqual(await f.llamar("2026-12-23T02:05:00Z"), [], "martes 9 PM anterior ya no manda cierre");
+    assert.deepEqual(await f.llamar("2026-12-23T04:05:00Z"), ["manana-baja"], "martes 11 PM explícito");
+    assert.deepEqual(await f.llamar("2026-12-23T04:40:00Z"), [], "no repite");
+    assert.deepEqual(f.registradas(), ["2026-12-22 manana-baja"]);
+    const cap = montar({ snapshot, enviadas: ["umbral-80", "racha-7", "meta-cerca"].map(regla => ({ regla, fecha: "2026-12-22" })) });
+    assert.deepEqual(await cap.llamar("2026-12-23T04:05:00Z"), [], "conserva el cupo");
+    const apagado = montar({ snapshot });
+    apagado.tablas.push_subscriptions[0].reglas = { "manana-baja": false };
+    assert.deepEqual(await apagado.llamar("2026-12-23T04:05:00Z"), [], "apagado no manda");
+    const noche = montar({ snapshot: {...snapshot, mes: { ...snapshot.mes, restante: -10 }, excesoMes: 10 }, anterior: el22(15) });
+    assert.deepEqual(await noche.llamar("2026-12-23T04:05:00Z"), ["manana-baja"], "solo cierre, no otras reglas nocturnas");
+    const legacy = montar({snapshot: {...snapshot, cierrePorDia: null}});
+    assert.deepEqual(await legacy.llamar("2026-12-23T02:05:00Z"), ["manana-baja"], "legado conserva 9 PM");
+    const invalid = montar({snapshot: {...snapshot, cierrePorDia: [21,23,24,21,21,21,21]}});
+    assert.deepEqual(await invalid.llamar("2026-12-23T04:05:00Z"), [], "configuración rota no habilita noche");
+    const stale = montar({snapshot});
+    assert.deepEqual(await stale.llamar("2026-12-24T00:05:00Z"), [], "miércoles 7 PM no usa snapshot del martes");
+  },
   "tope de 3 al día": async () => {
     const f = montar({ snapshot: el22(15), enviadas: ["umbral-80", "racha-7", "meta-cerca"].map((regla) => ({ regla, fecha: "2026-12-23" })) });
     assert.deepEqual(await f.llamar("2026-12-23T13:05:00Z"), []);

@@ -10,6 +10,8 @@ import "./ajustes.css";
 import { buildAllDataLinkGroups } from "../dataLinks";
 import VidrioAjuste from "../simple/VidrioAjuste.jsx";
 import { useNoticeCenter } from "../noticeCenter.js";
+import { isClientStore } from "../api.js";
+import HorarioCierre from "./HorarioCierre.jsx";
 import {
   COLOR_PALETTES,
   DEFAULT_PALETTE_ID,
@@ -146,7 +148,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
       </header>
       <WorkflowBar />
       <nav className="ajustes-index" aria-label="Secciones de Ajustes">
-        {[["ajustes-datos", "Datos y respaldo"], ["ajustes-apariencia", "Apariencia"], ["conexiones", "Conexiones"], ["zona-de-riesgo", "Zona de riesgo"]].map(([id, label]) => (
+        {[["ajustes-datos", "Datos y respaldo"], ...(isClientStore ? [["ajustes-cierre", "Horario de cierre"]] : []), ["ajustes-apariencia", "Apariencia"], ["conexiones", "Conexiones"], ["zona-de-riesgo", "Zona de riesgo"]].map(([id, label]) => (
           <button key={id} type="button" className="ghost" onClick={() => jumpToSection(id)}>{label}</button>
         ))}
         <a className="button ghost ajustes-notice-entry" href={inFrame ? "#/herramientas/avisos" : "#/avisos"} aria-label={`Avisos internos, ${hiddenCount} ${hiddenCount === 1 ? "aviso oculto o reducido temporalmente" : "avisos ocultos o reducidos temporalmente"}`}>
@@ -164,6 +166,7 @@ export default function Ajustes({ state, save, uiPrefs, onUiPrefsChange, inFrame
         <TusDatos state={state} save={save}/>
         <CycleLog state={state} save={save}/>
       </section>
+      {isClientStore ? <HorarioCierre state={state} save={save}/> : null}
       <UpdateCheck/>
       <div id="ajustes-apariencia" className="ajustes-section-title">
         <h2>Apariencia y vistas</h2>
