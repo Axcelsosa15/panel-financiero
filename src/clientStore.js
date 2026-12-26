@@ -1897,6 +1897,8 @@ export const clientApi = {
     return Promise.resolve(mutate((model) => {
       const accountId = txnAccount(model, body);
       model.plans = addPlan(livePlans(model), { ...body, accountId }, fail);
+      // Only the newly submitted plan receives a new stable operation identity.
+      model.plans[model.plans.length - 1].creationId = newCreationId();
     }));
   },
 
@@ -1926,6 +1928,7 @@ export const clientApi = {
       const sortOrder = Math.max(0, ...model.txns.filter((row) => row.monthId === month.id && row.week === week && row.section === txn.section).map((row) => row.sortOrder || 0)) + 1;
       model.txns.push({
         id: txnId,
+        creationId: newCreationId(),
         monthId: month.id,
         week,
         section: txn.section,

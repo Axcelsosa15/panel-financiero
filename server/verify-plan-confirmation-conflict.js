@@ -36,3 +36,57 @@ const fs=await import("node:fs/promises"),os=await import("node:os"),path=await 
 const dir=await fs.mkdtemp(path.join(os.tmpdir(),"plan-conflict-qa-"));
 try{const db=openDb(path.join(dir,"test.db"));try{replaceModel(db,restored);const back=loadModel(db);assert.deepEqual(back.settings.planConfirmationConflicts,restored.settings.planConfirmationConflicts);assert.deepEqual(back.settings.reconciliationReviews,restored.settings.reconciliationReviews);assert.equal(compute(back,today).planConfirmationConflicts[0].pending,true);}finally{db.close();}}finally{await fs.rm(dir,{recursive:true,force:true});}
 console.log("PASS SQLite round-trip with legacy reconciliation JSON");
+
+// Real client write path: two independent intended plans may coincide in all
+// visible fields and the clock. The forecast must not silently drop one.
+{
+ const {clientApi}=await import("../src/clientStore.js"),{setIdFloor}=await import("./plansJournal.js");
+ const storage=new Map();globalThis.localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
+ setIdFloor(()=>1900000000000);
+ const start=structuredClone(base);start.plans=[];start.txns=[];start.accounts[0].openingBalance=50;
+ const fields={name:"Cuota QA",section:"variable",amount:7.25,dueDate:"2026-12-16",accountId:1};
+ clientApi.applySyncedModel(start);await clientApi.createPlan(fields);const phone=clientApi.exportModel();
+ clientApi.applySyncedModel(start);await clientApi.createPlan(fields);const pc=clientApi.exportModel();
+ assert.equal(phone.plans[0].id,pc.plans[0].id,"fixed clock produces the same numeric ref");
+ const mergedPlans=mergeModels(start,pc,phone);
+ assert.equal(mergedPlans.plans.length,2,"independently created identical plans both survive");
+ assert.equal(mergedPlans.plans.reduce((sum,p)=>sum+Math.round(p.amount*100),0),1450);
+ assert.equal(mergeModels(start,phone,phone).plans.length,1,"retry same creation is idempotent");
+ assert.equal(normalizeImportModel(phone).plans[0].creationId,phone.plans[0].creationId,"identity survives backup");
+ clientApi.applySyncedModel(phone);await clientApi.patchPlan(phone.plans[0].id,{amount:"8.25"});
+ const edited=mergeModels(phone,clientApi.exportModel(),mergedPlans);
+ assert.equal(edited.plans.length,2);assert.deepEqual(edited.plans.map(p=>p.amount).sort(),[7.25,8.25]);
+ clientApi.applySyncedModel(phone);await clientApi.deletePlan(phone.plans[0].id);
+ assert.equal(mergeModels(phone,clientApi.exportModel(),mergedPlans).plans.length,1);
+
+ // Both devices confirm the very same known plan at the same millisecond.
+ // Do not infer duplicate exclusion: preserve both reported payments and mark
+ // them for explicit review, unlike a retry of the same operation.
+ clientApi.applySyncedModel(phone);await clientApi.payPlan(phone.plans[0].id,{date:"2026-12-16"});const confirmedA=clientApi.exportModel();
+ clientApi.applySyncedModel(phone);await clientApi.payPlan(phone.plans[0].id,{date:"2026-12-16"});const confirmedB=clientApi.exportModel();
+ assert.equal(confirmedA.txns[0].id,confirmedB.txns[0].id);
+ assert.equal(mergeModels(phone,confirmedA,confirmedA).txns.length,1);
+ const settled=mergeModels(phone,confirmedA,confirmedB);
+ assert.equal(settled.txns.length,2,"both independent confirmations are evidence");
+ assert.equal(Object.keys(settled.settings.planConfirmationConflicts).length,1);
+ assert.equal(compute(settled,today).accounts.totalLiquidToday,35.50);
+ assert.equal(compute(settled,today).planConfirmationConflicts[0].pending,true);
+ assert.equal(new Set(settled.txns.map(t=>t.creationId)).size,2);
+
+ // Distinct planned purchases (same numerical id) are not a duplicate
+ // confirmation for one obligation even when both are paid offline.
+ clientApi.applySyncedModel(pc);await clientApi.payPlan(pc.plans[0].id,{date:"2026-12-16"});
+ const paidPc=clientApi.exportModel();
+ const independent=mergeModels(start,paidPc,confirmedA);
+ assert.equal(independent.plans.length,2);
+ assert.equal(independent.txns.length,2);
+ assert.equal(new Set(independent.plans.map(p=>p.paidTxnId)).size,2);
+ assert.ok(independent.plans.every(p=>independent.txns.some(t=>t.id===p.paidTxnId)));
+ assert.ok(!Object.keys(independent.settings.planConfirmationConflicts||{}).length);
+ // A pre-existing reconciliation record must follow a plan renumbering.
+ const withConflict=mergeModels(start,pc,settled);
+ const original=withConflict.plans.find(p=>p.creationId===phone.plans[0].creationId);
+ assert.equal(Object.values(withConflict.settings.planConfirmationConflicts)[0].planId,original.id);
+ assert.ok(Object.values(withConflict.settings.planConfirmationConflicts)[0].ids.every(id=>withConflict.txns.some(t=>t.id===id)));
+ console.log("PASS identical plans/confirmations, exact $14.50 planned and $35.50 balance, retries and explicit review");
+}

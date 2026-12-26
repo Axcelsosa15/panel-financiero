@@ -40,6 +40,7 @@ function cents(value) {
 export function normalizePlan(item, index = 0) {
   return {
     id: Number(item.id ?? index + 1),
+    ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
     name: String(item.name || "").trim(),
     amount: item.amount ?? null,
     dueDate: item.dueDate ?? null,
