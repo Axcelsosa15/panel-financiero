@@ -26,9 +26,19 @@ assert.equal(await check({header:"https://evil.invalid",expected:false}),1);
 assert.equal(await check({candidate:resp("Origin","https://evil.invalid/panel-financiero/assets/index-Ab12CD34.js"),expected:false}),2);
 assert.equal(await check({candidate:resp("Origin",scope+"assets/other-Ab12CD34.js"),expected:false}),2);
 assert.equal(await check({candidate:resp("Origin",asset,false),expected:false}),2);
-for(const req of [new Request(scope,{cache:"reload"}),new Request(scope,{cache:"no-store"}),new Request(scope+"api/data"),new Request(asset,{method:"POST"}),new Request("https://evil.invalid/a")]){
+for(const req of [new Request(scope,{cache:"reload"}),new Request(scope,{cache:"no-store"}),new Request(scope+"api/data"),new Request(asset,{method:"POST"}),new Request("https://evil.invalid/a"),new Request(scope+"assets/unhashed.js",{cache:"reload"}),new Request(asset,{cache:"no-store"})]){
   let handled=false;
   events.fetch({request:req,respondWith(){handled=true;}});
   assert.equal(handled,false);
 }
-console.log("PASS 20 cache-safety checks: exact preference, scope/hash/Origin/Vary, response provenance and update/API/POST/cross-origin bypass.");
+// A browser reload may mark the hashed subresources reload/no-cache. Keep
+// offline cache fallback for those assets while preserving HTML/API bypass.
+const cachedResponse = new Response("immutable build asset", {status:200});
+ctx.caches={open:async()=>({match:async()=>cachedResponse})};
+for(const mode of ["reload","no-cache"]){
+ for(const url of [asset,scope+"assets/theme-12345678.css",scope+"assets/font-12345678.woff2"]){
+  let handled=null;events.fetch({request:new Request(url,{cache:mode}),respondWith(promise){handled=promise;}});
+  assert.ok(handled,"hashed resource handled in offline reload");assert.equal(await handled,cachedResponse);
+ }
+}
+console.log("PASS cache-safety checks: exact preference, scope/hash/Origin/Vary, response provenance and update/API/POST/cross-origin bypass.");
