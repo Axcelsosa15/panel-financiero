@@ -1,7 +1,9 @@
 /* Service worker del panel.
-   Precarga una versión completa del build (caché con nombre versionado)
-   para abrir sin internet, y sigue entregando las notificaciones Web Push
-   con el panel cerrado.
+   Precarga el cascarón de cada versión (caché con nombre versionado)
+   para abrir sin internet: HTML, JS/CSS de entrada, fuentes e iconos.
+   Los trozos diferidos (exportación, páginas bajo demanda) se guardan
+   la primera vez que se usan, no en cada actualización. Y sigue
+   entregando las notificaciones Web Push con el panel cerrado.
 
    No mezcla dos versiones: cada build tiene su propia caché. La versión
    nueva se instala en segundo plano y solo toma el control cuando la
@@ -186,5 +188,15 @@ async function responder(request) {
   }
   const cached = await matchCached(request);
   if (cached) return cached;
-  return fetch(request);
+  const response = await fetch(request);
+  // Trozo diferido (con huella, inmutable): se guarda al primer uso para
+  // que la próxima vez abra sin red, sin precargarlo en cada versión.
+  const scope = new URL(self.registration.scope);
+  const url = new URL(request.url);
+  const immutableAsset = url.pathname.startsWith(`${scope.pathname}assets/`)
+    && /-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+$/.test(url.pathname);
+  if (response.ok && immutableAsset) {
+    await cache.put(request, response.clone());
+  }
+  return response;
 }

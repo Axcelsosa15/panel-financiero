@@ -41,4 +41,43 @@ for(const mode of ["reload","no-cache"]){
   assert.ok(handled,"hashed resource handled in offline reload");assert.equal(await handled,cachedResponse);
  }
 }
+// La precarga solo baja el cascarón: el plugin de vite.config.js elige los
+// archivos desde el HTML (entrada, preloads, fuentes e iconos) y NO incluye
+// los trozos diferidos; esos se guardan al primer uso (abajo).
+const viteConfig = readFileSync(new URL("../vite.config.js", import.meta.url), "utf8");
+assert.match(viteConfig, /readFileSync\(path\.join\(outDir, "index\.html"\)/, "la precarga debe partir del HTML");
+assert.match(viteConfig, /referenced\.has\(file\)/, "la precarga debe limitarse a lo que el HTML referencia");
+const swSource = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+assert.match(swSource, /await cache\.put\(request, response\.clone\(\)\)/, "el trozo diferido debe guardarse al primer uso");
+
+// Trozo diferido: no está en caché, se pide a la red y queda guardado.
+{
+  const puts = [];
+  const chunk = new Response("chunk diferido", { status: 200 });
+  ctx.caches = {
+    open: async () => ({
+      match: async () => null,
+      put: async (request, response) => { puts.push([request.url, response]); },
+    }),
+  };
+  ctx.fetch = async () => chunk;
+  let handled = null;
+  const deferred = scope + "assets/export-Ab12CD34.js";
+  events.fetch({ request: new Request(deferred), respondWith(promise) { handled = promise; } });
+  assert.ok(handled, "el trozo diferido debe pasar por el service worker");
+  const result = await handled;
+  assert.equal(await result.text(), "chunk diferido");
+  assert.equal(puts.length, 1, "el trozo diferido debe quedar en caché al primer uso");
+  assert.equal(puts[0][0], deferred);
+
+  // Un archivo sin huella no se guarda en tiempo de uso.
+  puts.length = 0;
+  let handled2 = null;
+  events.fetch({ request: new Request(scope + "assets/unhashed.js"), respondWith(promise) { handled2 = promise; } });
+  assert.ok(handled2);
+  await handled2;
+  assert.equal(puts.length, 0, "sin huella no hay guardado en tiempo de uso");
+}
+
 console.log("PASS cache-safety checks: exact preference, scope/hash/Origin/Vary, response provenance and update/API/POST/cross-origin bypass.");
+console.log("PASS precache solo cascarón y guardado de trozos diferidos al primer uso.");
