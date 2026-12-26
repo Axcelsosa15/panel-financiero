@@ -100,6 +100,7 @@ export default function SimpleApp({
   dismissUndo,
   loadError,
   onRetry,
+  onDownloadBackup,
   day = null,
 }) {
   const current = simpleRoute(route);
@@ -490,7 +491,7 @@ export default function SimpleApp({
         <Gota activa={flow?.id || route} />
       </nav>
 
-      {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} state={state} onAccion={state ? (prefill) => openQuick(prefill.direction, prefill) : null} /> : null}
+      {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} state={state} onAccion={state ? (prefill) => openQuick(prefill.direction, prefill) : null} onDownloadBackup={onDownloadBackup} /> : null}
 
       {hoja.montada && state ? (
         <QuickSheet key={`${borradorRapido?.scope ?? "unscoped"}:${sheetKey}`} saliendo={hoja.saliendo} onClose={closeSheet} keepOnBackdrop={sheetDirty}>
