@@ -8,7 +8,7 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import { LEDGER_MARK_LABEL, SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
 import { DateEdit, Edit } from "../ui";
-import { asDate, monthLabel, weekOf } from "../../server/finance.js";
+import { asDate, assignToBudget, monthLabel, weekOf } from "../../server/finance.js";
 import { anchorRecordId } from "../hashRoute.js";
 import { useBajarAMovimiento, useFilasPorPartes } from "../porPartes.js";
 import { confirmarMarca, suavizarBaja, useEntradaLateral } from "./movimientoFilas.js";
@@ -54,31 +54,34 @@ export function SectionFilterChips({ filters, sectionId, setSectionId }) {
   );
 }
 
-/** Límite del presupuesto contra lo anotado en ESTE mes, por categoría. */
-function planVsReal(state, txns) {
+/**
+ * Límite del presupuesto contra lo anotado en ESTE mes, por categoría. Usa la
+ * misma regla que Límites (assignToBudget): en el mes activo lee lo que ya
+ * calculó el motor; en otro mes reparte los movimientos de ese mes entre TODAS
+ * las líneas, para no contar aquí lo que cubre un ahorro o una deuda.
+ * Las líneas de una sola semana no salen como mensuales: van en el aviso.
+ */
+function planVsReal(state, txns, esActivo) {
+  const lines = Object.values(state.budget || {}).flatMap((group) => group?.lines || []);
+  const { spentByLine } = esActivo ? {} : assignToBudget(lines, txns);
   const rows = [];
-  for (const group of ["fijo", "variable"]) {
-    const lines = state.budget?.[group]?.lines || [];
-    const used = new Map();
-    for (const txn of txns) {
-      if (txn.section !== group || isTransfer(txn)) continue;
-      const key = String(txn.name || "").trim();
-      // En centavos: gastar justo el límite no es pasarse.
-      used.set(key, Math.round((num(used.get(key)) + num(txn.amount)) * 100) / 100);
+  const semanales = [];
+  for (const line of lines) {
+    if (line.group !== "fijo" && line.group !== "variable") continue;
+    if (line.week != null && line.week !== "") {
+      semanales.push(line);
+      continue;
     }
-    for (const line of lines) {
-      const limit = num(line.monthlyAmount);
-      const spent = num(used.get(String(line.name || "").trim()));
-      used.delete(String(line.name || "").trim());
-      if (!limit && !spent) continue;
-      rows.push({ key: `${group}-${line.id}`, group, name: line.name, limit, spent });
-    }
-    for (const [name, spent] of used) {
-      if (!spent) continue;
-      rows.push({ key: `${group}-sin-${name}`, group, name: name || "Sin categoría", limit: 0, spent });
-    }
+    const limit = num(line.monthlyAmount);
+    const spent = esActivo ? num(line.spent) : num(spentByLine.get(line.id)) / 100;
+    if (!limit && !spent) continue;
+    rows.push({ key: `${line.group}-${line.id}`, group: line.group, name: line.name, limit, spent });
   }
-  return rows.sort((a, b) => (b.limit > 0) - (a.limit > 0) || b.spent / (b.limit || 1) - a.spent / (a.limit || 1));
+  // Que un gasto tenga línea no depende de los demás gastos: aquí solo fijos y variables, como siempre.
+  const sinLinea = assignToBudget(lines, txns.filter((txn) => txn.section === "fijo" || txn.section === "variable")).budgetUnplanned.rows;
+  for (const row of sinLinea) rows.push({ key: `sin-${row.name}`, group: "variable", name: row.name || "Sin categoría", limit: 0, spent: row.amount });
+  rows.sort((a, b) => (b.limit > 0) - (a.limit > 0) || b.spent / (b.limit || 1) - a.spent / (a.limit || 1));
+  return { rows, semanales };
 }
 
 function CreateMonth({ save, today, months, compact }) {
@@ -324,7 +327,7 @@ export default function MesPlan({ state, save, route }) {
   }, [allTxns, destino]);
   const visibleIds = useMemo(() => new Set(visible.map((txn) => txn.id)), [visible]);
   const selectedVisible = useMemo(() => [...selected].filter((id) => visibleIds.has(id)), [selected, visibleIds]);
-  const plan = useMemo(() => (ledger ? planVsReal(state, allTxns) : []), [state, ledger, allTxns]);
+  const { rows: plan, semanales } = useMemo(() => (ledger ? planVsReal(state, allTxns, current?.id === state.activeMonth?.id) : { rows: [], semanales: [] }), [state, ledger, allTxns, current]);
 
   if (!current || !ledger) {
     return (
@@ -497,6 +500,11 @@ export default function MesPlan({ state, save, route }) {
               })}
             </ul>
           )}
+          {semanales.length ? (
+            <p className="s-muted">
+              {semanales.length === 1 ? "1 límite es" : `${semanales.length} límites son`} de una sola semana y no {semanales.length === 1 ? "sale" : "salen"} aquí. <a className="s-link" href="#/plan/presupuesto/completo">Verlos en Límites por semana →</a>
+            </p>
+          ) : null}
           {plan.length > 8 ? <p className="s-muted">Y {plan.length - 8} más. <a className="s-link" href="#/plan/presupuesto">Ver todas en Presupuesto →</a></p> : null}
         </section>
         <section className="s-card">
