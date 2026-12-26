@@ -77,7 +77,7 @@ button:not([class]):hover, .button:not(.ghost):hover { color: var(--on-primary-h
 /* Headings, numeric hierarchy and shared surfaces. */
 .tower-head { border-bottom-color: var(--ds-divider); padding-block: 5px 15px; gap: 10px; }
 .tower-head h1, .app-main h1 { font-size: clamp(1.8rem, 2.4vw, 2.4rem); line-height: 1.15; font-weight: 740; letter-spacing: -.035em; }
-.tower-eyebrow { font-size: .72rem; text-transform: none; letter-spacing: .02em; font-weight: 620; }
+.tower-eyebrow { font-size: .8125rem; text-transform: none; letter-spacing: .02em; font-weight: 620; }
 .tower-brief, .sub, .hint { color: var(--text-secondary); font-size: .88rem; }
 .tower h2, h2 { font-size: 1.12rem; letter-spacing: -.018em; font-weight: 690; }
 .tower h2 { border-color: var(--ds-divider); }
