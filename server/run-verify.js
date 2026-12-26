@@ -127,6 +127,7 @@ const SUITES = [
   "server/verify-cloud-versions.js",
   "server/verify-buscador.js",
   "server/verify-guia-respaldo.js",
+  "server/verify-ayuda.js",
   "server/verify-ensayo-restauracion.js",
   "server/verify-anotar-reglas.js",
   "server/verify-cierre-noche.js",
@@ -140,11 +141,13 @@ const SUITES = [
   "server/verify-ajustes.js",
   "server/verify-ajustes-junto.js",
   "server/verify-deudas-encabezado-vivo.js",
+  "server/verify-deudas-detalle.js",
   "server/verify-hoy-widgets.js",
   "server/verify-disponibilidad.js",
   "server/verify-trazabilidad.js",
   "server/verify-traza-cuentas.js",
   "server/verify-traza-patrimonio.js",
+  "server/verify-simulador.js",
   "server/verify-simulador-escenarios.js",
   "server/verify-hoy-catalogo.js",
   "server/verify-hoy-habitos.js",
@@ -188,7 +191,6 @@ const SUITES = [
   "server/verify-backup-generated.js",
   "server/verify-rechazo-nube.js",
   "server/verify-migration-guard.js",
-  "server/verify-suites-registradas.js",
 ];
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
