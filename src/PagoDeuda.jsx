@@ -9,7 +9,7 @@ import { api } from "./api";
 import BotonAccion from "./BotonAccion.jsx";
 import { asDate, weekOf } from "../server/finance.js";
 import { leerMonto } from "../server/fieldParsers.js";
-import { mesDeFecha, mesesTrasPago, montoSugerido } from "./debtPayment.js";
+import { mesDeFecha, mesesTrasPago, montoSugerido, ultimaCuentaPago } from "./debtPayment.js";
 import { canAdjustManualOverdue, payAmbiguous } from "./debtPaymentDisplay.js";
 import { money, cuenta } from "./format";
 import { mesCreable } from "./planMonths.js";
@@ -33,6 +33,7 @@ export default function PagarButton({ debt, state, save }) {
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState("");
   const [accountId, setAccountId] = useState("");
+  const [sugerida, setSugerida] = useState("");
   const amountRef = useRef(null);
   const amountProblemId = useId();
   const triggerRef=useRef(null);
@@ -46,7 +47,10 @@ export default function PagarButton({ debt, state, save }) {
     setChanged(false);setProblem("");createdRef.current=false;
     setAmount(payAmbiguous(debt) || (debt.overdue && debt.overdueAmount == null) ? "" : montoSugerido(debt));
     setDate(state?.today || "");
-    setAccountId("");
+    // La cuenta del último pago de esta deuda: se ve y se cambia antes de guardar.
+    const ultima = ultimaCuentaPago(state, debt.name, "deuda");
+    const propuesta = ultima == null ? "" : String(ultima);
+    setAccountId(propuesta);setSugerida(propuesta);
     setOpen(true);
   }
 
@@ -86,6 +90,10 @@ export default function PagarButton({ debt, state, save }) {
   async function submit(event) {
     event.preventDefault();
     if ((!month && !creable) || !montoOk || savingRef.current || createdRef.current) return;
+    if (accountId !== "" && !accounts.some((account) => String(account.id) === String(accountId))) {
+      setAccountId("");setSugerida("");setProblem("Esa cuenta ya no existe. Elige otra o deja «Sin cuenta».");
+      return;
+    }
     savingRef.current=true;setSaving(true);setProblem("");
     const parsed = asDate(date);
     const week = (parsed ? weekOf(parsed, parsed.getFullYear(), parsed.getMonth() + 1) : 0) || 1;
@@ -187,7 +195,8 @@ export default function PagarButton({ debt, state, save }) {
                     {account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}
                   </option>
                 ))}
-              </select></label>
+              </select>
+              {sugerida && accountId === sugerida ? <small className="hint">La de tu último pago</small> : null}</label>
               {powerhouse?<div className="pat-editor-preview" aria-live="polite"><strong>Impacto previo</strong><div><span>Movimiento de deuda</span><b>{montoOk?money(monto):"—"}</b></div><div><span>Mes del libro</span><b>{month?.label|| (creable?date.slice(0,7):"—")}</b></div><div><span>Saldo manual del acreedor</span><b>No cambia</b></div>{!accountId?<p className="hint caution-text">Sin cuenta: quedará pendiente de asignación.</p>:null}</div>:null}
               {problem?<p className="pat-editor-error" role="alert">{problem}</p>:null}
               <BotonAccion type="submit" ocupado={saving} disabled={createdRef.current||(!month && !creable) || !montoOk}>Registrar pago</BotonAccion>
