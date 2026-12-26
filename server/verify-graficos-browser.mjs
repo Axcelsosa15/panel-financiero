@@ -81,6 +81,24 @@ try {
       }
       const sparks = await page.evaluate(() => [...document.querySelectorAll("svg.sparkline")].map((svg) => svg.querySelector("desc")?.textContent || ""));
       for (const desc of sparks) assert.ok(desc.length > 10, `${route} @${width}: sparkline sin <desc>`);
+      if (route === "#/balance") {
+        // P2-9: punto final en toda sparkline y color por significado en los
+        // KPI de Balance (flujo = primario, deuda = negativo de la paleta).
+        const kpiSparks = await page.evaluate(() => [...document.querySelectorAll("svg.sparkline")].map((svg) => ({
+          label: svg.getAttribute("aria-label") || "",
+          stroke: svg.querySelector("polyline")?.getAttribute("stroke") || "",
+          endR: svg.querySelector(".spark-end")?.getAttribute("r") || null,
+        })));
+        assert.ok(kpiSparks.length >= 2, `@${width}: Balance sin las sparklines de KPI`);
+        for (const spark of kpiSparks) {
+          assert.equal(spark.endR, "3", `@${width}: sparkline «${spark.label}» sin punto final r=3`);
+        }
+        const flow = kpiSparks.find((spark) => spark.label === "Flujo neto por mes");
+        const debt = kpiSparks.find((spark) => spark.label === "Tendencia de deuda (estrategia)");
+        assert.ok(flow && debt, `@${width}: faltan las sparklines de flujo o de deuda en Balance`);
+        assert.equal(flow.stroke.toLowerCase(), "#213b32", `@${width}: el flujo no usa el primario (${flow.stroke})`);
+        assert.equal(debt.stroke.toLowerCase(), "#b3261e", `@${width}: la deuda no usa el token negativo (${debt.stroke})`);
+      }
     }
     assert.ok(chartsSeen >= 2, `muy pocos gráficos LineChart en pantallas reales @${width}: ${chartsSeen}`);
 
