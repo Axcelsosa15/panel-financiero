@@ -56,7 +56,7 @@
 .s-flujo-tabla-wrap { overflow-x: auto; margin-top: 10px; }
 .s-flujo-tabla { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.82rem; background: none; min-width: 0; }
 .s-flujo-tabla th, .s-flujo-tabla td { background: none; min-width: 0; padding: 8px 3px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--s-line); }
-.s-flujo-tabla thead th { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--s-muted); font-weight: 700; }
+.s-flujo-tabla thead th { font-size: 0.78125rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--s-muted); font-weight: 700; }
 .s-flujo-tabla th:first-child, .s-flujo-tabla td[colspan] { text-align: left; }
 .s-flujo-tabla td[colspan] { white-space: normal; }
 .s-flujo-tabla tbody th { font-weight: 600; color: var(--s-ink); }
