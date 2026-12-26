@@ -1998,6 +1998,16 @@
 @media (min-width: 761px) {
   .simple .s-hoy-resumen { max-width: 760px; }
 }
+/* En pantallas anchas Hoy usa todo el ancho, como las demás pestañas:
+   «Para gastar» y «Presupuesto que te queda» van lado a lado (cada cifra
+   cerca de su etiqueta) y lo demás ocupa la fila entera. Con la letra
+   agrandada no caben dos columnas de 30rem y todo vuelve a una. */
+@media (min-width: 1100px) {
+  .simple:not(.s-v3-layout) .s-hoy-resumen { max-width: none; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); }
+  .simple:not(.s-v3-layout) .s-hoy-resumen > * { grid-column: 1 / -1; min-width: 0; }
+  .simple:not(.s-v3-layout) .s-hoy-resumen > .disp:has(+ [aria-labelledby="s-left-title"]),
+  .simple:not(.s-v3-layout) .s-hoy-resumen > .disp + [aria-labelledby="s-left-title"] { grid-column: auto; }
+}
 
 /* Cheque: la cifra primero; los avisos en una línea que se abre. */
 .simple .s-cheque-warn-list { flex: 1; min-width: 0; }

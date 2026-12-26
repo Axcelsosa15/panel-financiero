@@ -6,6 +6,7 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { ensurePlanMonths, quickTxnBody } from "./GastoRapido";
 import { suavizarBaja } from "./movimientoFilas.js";
 import { hrefOf } from "./routes.js";
+import RevisionSemanal from "./RevisionSemanal.jsx";
 import Senales from "./Senales";
 import { senalesPresupuesto } from "./senales.js";
 import { colorCategoria } from "./hoyResumen.js";
@@ -28,7 +29,6 @@ import {
   pendingTxns,
   shortDate,
   simpleSummary,
-  weekReview,
 } from "./simpleModel.js";
 import "./pendientes.css";
 
@@ -76,7 +76,6 @@ function VariosAMano({ state, save, onBanco }) {
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef=useRef(false);
-  const review = weekReview(state);
   const filled = rows.filter((row) => String(row.amount).trim() !== "");
   // A category or date by itself is also work the person entered. Compare
   // against the row's creation date, not today's date after midnight.
@@ -176,11 +175,7 @@ function VariosAMano({ state, save, onBanco }) {
 
   return (
     <div className="s-stack s-varios">
-      <p className="s-review">
-        <span className="s-eyebrow">Revisión semanal</span>
-        Esta semana anotaste {review.count} {review.count === 1 ? "gasto" : "gastos"} por {money(review.total)}.
-        {" "}Cerraste {review.closedDays} de 7 días{review.impulsive ? `, y ${review.impulsive} tuvieron impulsos` : ""}.
-      </p>
+      <RevisionSemanal state={state} />
       <Stats state={state} />
 
       {onBanco ? (

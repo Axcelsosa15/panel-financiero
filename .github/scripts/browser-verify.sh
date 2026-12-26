@@ -71,6 +71,7 @@ suite node server/verify-interaccion-browser.mjs
 suite node server/verify-montos-enteros-browser.mjs
 suite node server/verify-gasto-rapido-browser.mjs
 suite node server/verify-organizar-browser.mjs
+suite node server/verify-revision-semanal-browser.mjs
 suite node server/verify-hoy-widgets-browser.mjs
 suite node server/verify-disponibilidad-browser.mjs
 suite node server/verify-traza-cuentas-browser.mjs

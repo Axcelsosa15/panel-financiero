@@ -1,0 +1,5 @@
+/* Revisión semanal guiada, en Presupuesto › Varios. */
+.simple .s-revision { display: grid; gap: 8px; justify-items: start; }
+.simple .s-revision :is(p, h2) { margin: 0; }
+.simple .s-revision h2:focus { outline: none; }
+.simple .s-revision button { min-height: 44px; }
