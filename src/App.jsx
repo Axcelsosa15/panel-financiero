@@ -4,7 +4,7 @@ import {MasterContext,useMasterPrefs,loadProNav,saveProNav,approvedLabels} from 
 import {presentationStorage,loadPresentationUiPrefs} from "./master/presentationStorage.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, isClientStore } from "./api";
-import { SYNC_EVENT, getConfig as getSyncConfig, start as startSync, usuarioBorradorId } from "./sync/cloud.js";
+import { SYNC_EVENT, getConfig as getSyncConfig, getStatus as getSyncStatus, start as startSync, usuarioBorradorId } from "./sync/cloud.js";
 import { getHouseholdGeneration, HOUSEHOLD_GENERATION_KEY, noteRemoteHouseholdReplacement } from "./clientStore.js";
 import LoginPage from "./sync/LoginPage.jsx";
 import useSyncStatus from "./sync/useSyncStatus.js";
@@ -34,6 +34,7 @@ import { sideCollapsedWrapClass } from "./sidePanelMode";
 import TopShell from "./TopShell";
 import { DayNotice } from "./DayClock.jsx";
 import { useDayRollover } from "./useDayRollover.js";
+import { automaticPlanMonthTarget } from "./planMonths.js";
 import { useMobileDrawer } from "./useMobileDrawer";
 import { useShellOffset } from "./useShellOffset";
 import Resumen from "./pages/Resumen";
@@ -391,6 +392,30 @@ export default function App() {
       generationChannel?.close();
     };
   }, [reload]);
+
+  // La creación automática no puede preceder la elección/confirmación del
+  // hogar en la nube. También deja intacto cualquier borrador abierto.
+  const autoMonthTarget = isClientStore && state
+    ? automaticPlanMonthTarget(state.months?.plan, state.today, state.settings?.automaticPlanMonth)
+    : null;
+  const autoMonthKey = autoMonthTarget && draftScope ? `${draftScope}:${autoMonthTarget.key}` : null;
+  const triedAutoMonth = useRef(null);
+  useEffect(() => {
+    const ready = !getSyncConfig() || (sync.state === "ok" && sync.pending === false);
+    if (!autoMonthKey || !ready || busy || hasNavigationDrafts() || triedAutoMonth.current === autoMonthKey) return;
+    triedAutoMonth.current = autoMonthKey;
+    queue.current.run(async () => {
+      const status = getSyncStatus();
+      if (!borradorRapido.isCurrent() || hasNavigationDrafts() || (getSyncConfig() && !(status.state === "ok" && status.pending === false))) {
+        triedAutoMonth.current = null;
+        return;
+      }
+      const result = await api.ensureCurrentPlanMonth();
+      if (result && borradorRapido.isCurrent()) setState(result);
+    }).catch(() => {
+      if (borradorRapido.isCurrent()) setError("No pude preparar el mes automáticamente. Tus datos siguen intactos; puedes volver a abrir o crear el mes desde Hoy.");
+    });
+  }, [autoMonthKey, sync.state, sync.pending, busy, borradorRapido]);
 
   // New pages start at the top; section links retain their own anchor behavior.
   // Al volver atrás, la página vuelve a donde la dejaste (cuando ya hay datos que pintar).

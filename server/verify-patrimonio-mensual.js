@@ -8,9 +8,10 @@ import assert from "node:assert/strict";
 import { mock } from "node:test";
 
 const store = new Map();
+let failAutomaticWrite = false;
 globalThis.localStorage = {
   getItem: (key) => (store.has(key) ? store.get(key) : null),
-  setItem: (key, value) => store.set(key, String(value)),
+  setItem: (key, value) => { if (failAutomaticWrite && key === "panel-financiero-model-v1") throw Object.assign(new Error("sin espacio"), { name:"QuotaExceededError" }); store.set(key, String(value)); },
   removeItem: (key) => store.delete(key),
 };
 const dia = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
@@ -230,6 +231,44 @@ const unir = (base, aqui, nube) => {
   // Empezar de cero en la nube no resucita los cierres.
   const cerrado = en(finDeDiciembre, 2027, 1, 2);
   assert.equal("patrimonioMensual" in unir(cerrado, cerrado, sin).model.settings, false);
+}
+// L1-8: el mes nuevo se crea al final del plan, una sola vez, sin duplicar
+// el presupuesto recurrente, sin mostrarlo como guardado si no hay espacio.
+{
+  const base=structuredClone(finDeDiciembre);
+  base.months=base.months.filter(m=>m.year===2026&&m.month===12);
+  base.settings.monthChoice=base.months[0].label; // la elección manual no cambia
+  base.budgetLines=[{id:1,group:"fijo",name:"Renta",monthlyAmount:300.01,dueDay:3,sortOrder:1,week:null}];
+  delete base.settings.automaticPlanMonth;
+  store.set("panel-financiero-model-v1",JSON.stringify(base));
+  mock.timers.setTime(dia(2027,1,2));
+  const before=store.get("panel-financiero-model-v1");
+  await clientApi.state();
+  assert.equal(store.get("panel-financiero-model-v1"),before,"leer nunca crea el mes");
+  failAutomaticWrite=true;
+  await assert.rejects(async()=>clientApi.ensureCurrentPlanMonth());
+  assert.equal(store.get("panel-financiero-model-v1"),before,"cuota fallida no crea mes fantasma");
+  failAutomaticWrite=false;
+  const newState=await clientApi.ensureCurrentPlanMonth(), persisted=hogar();
+  assert.equal(newState.months.plan.filter(m=>m.year===2027&&m.month===1).length,1);
+  assert.equal(persisted.settings.monthChoice,base.settings.monthChoice,"selección histórica intacta");
+  assert.deepEqual(persisted.budgetLines,base.budgetLines,"el presupuesto recurrente no se copia");
+  assert.deepEqual(persisted.txns,base.txns,"ningún movimiento nuevo");
+  assert.equal(persisted.settings.automaticPlanMonth,"2027-01");
+  const raw=store.get("panel-financiero-model-v1");
+  assert.equal(await clientApi.ensureCurrentPlanMonth(),null);
+  assert.equal(store.get("panel-financiero-model-v1"),raw,"repetir no vuelve a escribir");
+  const remote=structuredClone(persisted);
+  remote.months.find(m=>m.year===2027&&m.month===1).id+=100000;
+  const merged=mergeModels(base,persisted,remote);
+  assert.equal(merged.months.filter(m=>m.year===2027&&m.month===1).length,1,"dos aparatos deduplican el mes");
+  const current=persisted.months.find(m=>m.year===2027&&m.month===1);
+  await clientApi.deleteMonth(current.id);
+  assert.equal(await clientApi.ensureCurrentPlanMonth(),null,"borrado deliberado no se recrea");
+  const gap=structuredClone(base);
+  gap.months.push({id:998,kind:"plan",year:2027,month:2,label:"Feb-2027",sortOrder:202702});
+  store.set("panel-financiero-model-v1",JSON.stringify(gap));
+  assert.equal(await clientApi.ensureCurrentPlanMonth(),null,"no se rellena un hueco dentro de un plan futuro");
 }
 mock.timers.reset();
 console.log("PASS patrimonio mensual: cierra al abrir, gastos atrasados, corrección, 200 hogares y dos aparatos");
