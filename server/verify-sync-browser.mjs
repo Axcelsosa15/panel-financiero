@@ -51,6 +51,8 @@ function eqParam(url, name) {
   return value && value.startsWith("eq.") ? value.slice(3) : null;
 }
 let holdPage = null, releaseRev = null;
+let dropExpenseAckFor = null;
+let unacknowledgedExpenseRev = null;
 async function fakeSupabase(route) {
   const request = route.request();
   const url = new URL(request.url());
@@ -101,6 +103,10 @@ async function fakeSupabase(route) {
       device: body.p_device, updated_at: new Date().toISOString() };
     rows.set(body.p_owner_id, saved);
     versiones.set(`${body.p_owner_id}:${saved.rev}`, structuredClone(saved.model));
+    if (dropExpenseAckFor && request.frame().page() === dropExpenseAckFor) {
+      unacknowledgedExpenseRev = saved.rev;
+      return route.abort("internetdisconnected");
+    }
     return json(route, 200, { applied: true, revision: saved.rev, updatedAt: saved.updated_at });
   }
   if (url.pathname === "/rest/v1/panel_errors" && method === "POST") {
@@ -113,6 +119,9 @@ async function fakeSupabase(route) {
     return json(route, 200, guardada ? [{ model: guardada }] : []);
   }
   if (url.pathname === "/rest/v1/panel_state") {
+    if (dropExpenseAckFor && unacknowledgedExpenseRev && request.frame().page() === dropExpenseAckFor) {
+      return route.abort("internetdisconnected");
+    }
     if (method === "GET" && url.searchParams.get("select") === "rev" && holdPage && request.frame().page() === holdPage) {
       holdPage = null;
       await new Promise(resolve => { releaseRev = resolve; });
@@ -199,6 +208,123 @@ async function waitForUploaded(page, timeout = 15000) {
 
 function localModel(page) {
   return page.evaluate((key) => localStorage.getItem(key) || "", key);
+}
+
+async function verifyDailyExpense(width) {
+  rows.clear();
+  versiones.clear();
+  const household = structuredClone(model);
+  household.txns = [];
+  household.accounts = [{ id: 1, name: "Banco QA", kind: "banco", openingBalance: 50, sortOrder: 1 }];
+  const first = await device(width, 844, household);
+  const second = await device(1280, 900, null);
+  const observer = await device(1280, 900, null);
+  const syncCard = (page) => page.locator(".s-sync");
+  const syncButton = (page) => syncCard(page).getByRole("button", { name: "Sincronizar ahora" });
+  const confirmed = (page) => syncCard(page).getByText("Sincronizado", { exact: true }).first().waitFor();
+  const stamp = (page) => page.evaluate((k) => JSON.parse(localStorage.getItem(`${k}.sync-status`))?.lastSync, key);
+  const checkBalance = async (page, amount) => {
+    await page.goto(`${base}/cuentas`);
+    await page.locator("#cuenta-1").getByText(amount, { exact: true }).first().waitFor({ timeout: 8000 }).catch(async (error) => {
+      throw new Error(`Expected ${amount} at ${page.url()}: ${(await page.locator("body").innerText()).slice(0, 1200)}`, { cause: error });
+    });
+  };
+  const checkLocalExpenses = async (page, count) => {
+    const txns = JSON.parse(await localModel(page)).txns;
+    assert.deepEqual(txns.map(t => [t.amount, t.accountId]), Array.from({ length: count }, () => [7.25, 1]));
+    return txns;
+  };
+  try {
+    await signIn(first.page);
+    await confirmed(first.page);
+    await signIn(second.page);
+    await confirmed(second.page);
+    const previousStamp = await stamp(first.page);
+    assert.ok(previousStamp, "initial remote confirmation exists");
+    await waitForPageState(first.page, () => Boolean(navigator.serviceWorker?.controller), undefined, "offline app cached");
+    await first.context.setOffline(true);
+    await second.context.setOffline(true);
+    await quickAdd(first.page, "7.25", 1);
+    await quickAdd(second.page, "7.25", 1);
+    const [[left], [right]] = await Promise.all([checkLocalExpenses(first.page, 1), checkLocalExpenses(second.page, 1)]);
+    assert.equal(left.id, right.id, "both devices used the same numeric ID at the fixed clock time");
+    assert.notEqual(left.creationId, right.creationId, "the two submissions have independent identities");
+
+    // Playwright request routing disables browser caching. With the context
+    // already offline, reopen without interception, as an installed app does.
+    await first.context.unroute(`${supabaseUrl}/**`, fakeSupabase);
+    await first.page.close();
+    first.page = await first.context.newPage();
+    await first.page.clock.setFixedTime(new Date(`${today}T13:00:00`));
+    await checkBalance(first.page, "$42.75");
+    assert.deepEqual(await checkLocalExpenses(first.page, 1), [left]);
+    await first.page.goto(`${base}/mas`);
+    await syncCard(first.page).getByText("Hay cambios por subir.", { exact: true }).waitFor();
+    assert.equal(await stamp(first.page), previousStamp, "opening offline does not advance confirmation time");
+
+    dropExpenseAckFor = first.page;
+    await first.context.route(`${supabaseUrl}/**`, fakeSupabase);
+    await first.context.setOffline(false);
+    await waitRemote(() => unacknowledgedExpenseRev != null, "cloud applied the expense before the response was lost");
+    await syncCard(first.page).getByText(/Sin conexión con Supabase/i).first().waitFor();
+    assert.equal(await stamp(first.page), previousStamp, "lost response must not show a new confirmation");
+    const appliedRev = unacknowledgedExpenseRev;
+    dropExpenseAckFor = null;
+    unacknowledgedExpenseRev = null;
+    await syncButton(first.page).click();
+    await waitForUploaded(first.page);
+    await confirmed(first.page);
+    assert.notEqual(await stamp(first.page), previousStamp, "confirmed retry advances the confirmation timestamp");
+    assert.equal(rows.get(userId).rev, appliedRev, "retry verified the existing commit without creating a revision");
+    assert.equal(rows.get(userId).model.txns.length, 1);
+    await signIn(observer.page);
+    await confirmed(observer.page);
+    await checkLocalExpenses(observer.page, 1);
+    await checkBalance(observer.page, "$42.75");
+    await second.context.setOffline(false);
+    await waitForUploaded(second.page);
+    assert.equal(rows.get(userId).model.txns.length, 2, "the second distinct offline expense must not vanish");
+    await checkBalance(second.page, "$35.50");
+    await checkLocalExpenses(second.page, 2);
+
+    await syncButton(first.page).click();
+    await waitForPageState(first.page, (k) => JSON.parse(localStorage.getItem(k)).txns.length === 2, key, "first device picks up both distinct expenses");
+    await checkBalance(first.page, "$35.50");
+    const beforeFailure = await localModel(first.page);
+    const beforeFailureRev = rows.get(userId).rev;
+    await first.page.goto(`${base}/hoy`);
+    await first.page.getByRole("button", { name: /Gasto rápido/ }).first().click();
+    const sheet = first.page.getByRole("dialog", { name: "Gasto rápido" });
+    await sheet.getByLabel(/Monto/).fill("7.25");
+    await sheet.getByLabel("Cuenta", { exact: true }).selectOption("1");
+    await first.page.evaluate((k) => {
+      window.qaRejectExpenseSave = true;
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name, value) {
+        if (name === k && window.qaRejectExpenseSave) throw new DOMException("QA storage full", "QuotaExceededError");
+        return write.call(this, name, value);
+      };
+    }, key);
+    await sheet.getByRole("button", { name: "Guardar gasto" }).click();
+    await first.page.getByText(/Lo último no se guardó/).first().waitFor();
+    assert.equal(await sheet.getByLabel(/Monto/).inputValue(), "7.25", "the failed submit keeps the draft");
+    assert.equal(await localModel(first.page), beforeFailure);
+    assert.equal(rows.get(userId).rev, beforeFailureRev);
+    await first.page.evaluate(() => { window.qaRejectExpenseSave = false; });
+    await sheet.getByRole("button", { name: "Guardar gasto" }).click();
+    await sheet.waitFor({ state: "detached" });
+    await waitForUploaded(first.page);
+    assert.equal(rows.get(userId).rev, beforeFailureRev + 1);
+    assert.equal(rows.get(userId).model.txns.length, 3);
+    await checkBalance(first.page, "$28.25");
+    console.log(`PASS daily expense ${width}px: reopen offline, lost acknowledgement, distinct expenses and storage retry`);
+  } finally {
+    dropExpenseAckFor = null;
+    unacknowledgedExpenseRev = null;
+    await first.context.close();
+    await second.context.close();
+    await observer.context.close();
+  }
 }
 
 async function quickAdd(page, amount, accountId = null) {
@@ -509,7 +635,9 @@ async function verifyBankCollisionReview(){
   rows.clear();versiones.clear();fallosSubidos.length=0;
 }
 
-if(process.env.QA_BANK_REVIEW_ONLY==="1"){
+if(process.env.QA_DAILY_EXPENSES_ONLY==="1"){
+  try{for (const width of [320, 390, 430]) await verifyDailyExpense(width);}finally{await browser.close();}
+}else if(process.env.QA_BANK_REVIEW_ONLY==="1"){
   try{await verifyBankCollisionReview();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_LOSS_ONLY==="1"){
   try{await verifyMetadataQuotaLoss();await verifyInFlightTabLoss();}finally{await browser.close();}
@@ -521,6 +649,7 @@ if(process.env.QA_BANK_REVIEW_ONLY==="1"){
   try{await verifySinBase();}finally{await browser.close();}
 }else{
 try {
+  for (const width of [320, 390, 430]) await verifyDailyExpense(width);
   await verifyBankCollisionReview();
   await verifyMetadataQuotaLoss();
   await verifyInFlightTabLoss();
