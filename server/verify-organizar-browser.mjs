@@ -167,6 +167,72 @@ try {
       console.log(`ok  ${label}`);
     }
   }
+  // --- L2-28: «Plan por categoría» de Mes cuenta igual que Límites ------------
+  for (const daily of ["actual", "v3"]) for (const width of [320, 390, 430]) {
+    const label = `Mes = Límites ${daily} ${width}px`;
+    const otro = model.months.find((row) => row.kind === "plan" && row.id !== model.months.find((m) => m.year === month.year && m.month === month.month).id);
+    const activo = model.months.find((m) => m.year === month.year && m.month === month.month);
+    const conPlan = structuredClone(model);
+    conPlan.budgetLines = [
+      { id: 801, group: "variable", name: "Seguro QA", monthlyAmount: 60, sortOrder: 1 },
+      { id: 802, group: "variable", name: "Repetida QA", monthlyAmount: 30, sortOrder: 2 },
+      { id: 803, group: "variable", name: "Repetida QA", monthlyAmount: 30, sortOrder: 3 },
+      { id: 804, group: "variable", name: "Comida QA", monthlyAmount: 200, sortOrder: 4 },
+      { id: 805, group: "variable", name: "Comida QA", monthlyAmount: 50, week: 3, sortOrder: 5 },
+      { id: 806, group: "ahorro", name: "Colchón QA", monthlyAmount: 40, sortOrder: 6 },
+    ];
+    const gastos = [
+      ["fijo", "Seguro QA", 60.01], // un fijo con el nombre de una línea variable
+      ["variable", "Repetida QA", 45.5],
+      ["variable", "Comida QA", 25], // semana 3: es de la línea semanal
+      ["variable", "Colchón QA", 9], // lo cubre la línea de ahorro
+      ["variable", null, 7],
+    ];
+    const meses = otro ? [activo, otro] : [activo];
+    conPlan.txns = meses.flatMap((mes, m) => gastos.map(([section, name, amount], i) => ({
+      id: m * 100 + i + 1, monthId: mes.id, week: 3, section, name, amount, sortOrder: i + 1, paid: 1,
+      date: `${mes.year}-${String(mes.month).padStart(2, "0")}-15`,
+    })));
+    const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    const errores = [];
+    page.on("pageerror", (error) => errores.push(String(error)));
+    await page.clock.setFixedTime(new Date(`${today}T12:00:00`));
+    await page.addInitScript(({ key, model, daily }) => {
+      localStorage.setItem(key, JSON.stringify(model));
+      localStorage.setItem("panel-financiero-layout-version", daily);
+      localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
+    }, { key, model: conPlan, daily });
+    const dinero = (t) => t.match(/\$[\d,.]+/g).slice(0, 2).join(" / ");
+    await page.goto(`${root}#/plan/presupuesto`);
+    await page.locator(".s-bars li").first().waitFor();
+    const limites = (await page.locator(".s-bars li").evaluateAll((all) => all.map((li) => [li.querySelector("strong").innerText.trim(), li.innerText, li.className.includes("is-over")])))
+      .filter(([nombre]) => /QA/.test(nombre)).map(([nombre, texto, over]) => {
+        // Límites enseña lo que queda (o de cuánto te pasaste) y el límite: de ahí sale lo gastado.
+        const [resto, limite] = dinero(texto).split(" / ").map((t) => Number(t.replace(/[$,]/g, "")));
+        const gastado = Math.round((over ? limite + resto : limite - resto) * 100) / 100;
+        return [nombre.match(/^.*?QA/)[0], `$${Number.isInteger(gastado) ? gastado : gastado.toFixed(2)} / $${limite}`, over];
+      }).sort();
+    for (const mes of meses) {
+      await page.goto(`${root}#/plan/mes/${mes.id}`);
+      const tarjeta = page.locator(".s-card").filter({ has: page.getByRole("heading", { name: "Plan por categoría" }) });
+      await tarjeta.waitFor();
+      const filas = await tarjeta.locator(".s-mes-plan li").evaluateAll((all) => all.map((li) => [li.querySelector("span").innerText.trim(), li.querySelector("strong").innerText, li.className.includes("is-over")]));
+      const conLimite = filas.filter(([, texto]) => !/sin límite/.test(texto)).map(([nombre, texto, over]) => [nombre, dinero(texto), over]).sort();
+      assert.deepEqual(conLimite, limites, `${label}: ${mes === activo ? "mes activo" : "otro mes"}`);
+      assert.deepEqual(filas.filter(([, texto]) => /sin límite/.test(texto)).map(([nombre, texto]) => [nombre, dinero(texto)]), [["Sin categoría", "$7"]], `${label}: lo que cubre el ahorro no sale sin límite`);
+      await tarjeta.getByText("1 pasada", { exact: true }).waitFor();
+      await tarjeta.getByText(/^1 límite es de una sola semana y no sale aquí/).waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${label}: no se sale`);
+      if (mes === activo) await tarjeta.screenshot({ path: `qa-screenshots/75-mes-plan-${daily}-${width}.png` });
+      await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+      assert.ok(await tarjeta.evaluate((n) => n.scrollWidth <= n.clientWidth + 1), `${label}: letra al 200 % cabe en la tarjeta`);
+      await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+    }
+    assert.deepEqual(errores, [], label);
+    await context.close();
+    console.log(`ok  ${label} (${meses.length} meses)`);
+  }
   console.log("\nPASS Pendientes y Límites");
 } finally {
   await browser.close();
