@@ -102,7 +102,7 @@ main.mes-tower .pw-control-fields label {
 }
 /* La fila de Mes creció con toques de 44px; la estimación de content-visibility
    tiene que seguir el alto real menos ~22px, si no la barra de scroll miente. */
-main.mes-tower .txn { contain-intrinsic-size: auto 143px; }
+main.mes-tower .txn { contain-intrinsic-size: auto 146px; }
 @media (max-width: 700px) {
   main.mes-tower .txn { contain-intrinsic-size: auto 443px; }
 }
