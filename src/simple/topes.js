@@ -12,7 +12,7 @@
 import { leerTopes, pruneTopesAccounts } from "../../server/topesSettings.js";
 import { categoryBars } from "./simpleModel.js";
 
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
+import { validDate } from "../financialMap.js";
 
 function num(value) {
   const n = Number(value);
@@ -28,8 +28,7 @@ function key(name) {
 }
 
 function utc(iso) {
-  const [y, m, d] = iso.split("-").map(Number);
-  return Date.UTC(y, m - 1, d);
+  return Date.parse(iso + "T00:00:00Z");
 }
 
 function plusDays(iso, n) {
@@ -38,10 +37,12 @@ function plusDays(iso, n) {
 
 /** Lunes y domingo de la semana de `iso`. */
 export function semanaDe(iso) {
-  if (!ISO.test(String(iso || ""))) return null;
+  if (!validDate(iso)) return null;
   const weekday = new Date(utc(iso)).getUTCDay(); // 0 = domingo
   const desde = plusDays(iso, -((weekday + 6) % 7));
-  return { desde, hasta: plusDays(desde, 6) };
+  if (!validDate(desde)) return null;
+  const hasta = plusDays(desde, 6);
+  return validDate(hasta) ? { desde, hasta } : null;
 }
 
 /** Topes guardados, ya revisados. Nunca lanza: algo roto cuenta como vacío. */
@@ -64,8 +65,8 @@ function gastos(state) {
     for (const txn of Array.isArray(month?.transactions) ? month.transactions : []) {
       const amount = importeGasto(txn);
       if (amount <= 0) continue;
-      const date = String(txn.date || "").slice(0, 10);
-      if (!ISO.test(date)) continue;
+      const date = fechaCivil(txn.date);
+      if (!date) continue;
       out.push({ date, amount, section: txn.section, name: key(txn.name) });
     }
   }
@@ -74,8 +75,7 @@ function gastos(state) {
 
 /** Día civil válido: no asignar un pago sin fecha o con fecha imposible a un día. */
 function fechaCivil(value) {
-  const date = String(value || "").slice(0, 10);
-  return ISO.test(date) && new Date(utc(date)).toISOString().slice(0, 10) === date ? date : null;
+  return validDate(value) ? value : null;
 }
 
 /**
@@ -122,7 +122,7 @@ function medida(tope, gastado) {
  * { tope, gastado, queda, over, pct } o null si no tiene tope.
  */
 export function topesHoy(state, today = state?.today) {
-  const hoy = ISO.test(String(today || "")) ? today : null;
+  const hoy = fechaCivil(today);
   const semana = hoy ? semanaDe(hoy) : null;
   const rows = new Map();
   const id = (seccion, categoria) => `${seccion}:${key(categoria)}`;
