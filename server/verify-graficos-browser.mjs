@@ -1,7 +1,11 @@
 /** Gráficos centrales en pantallas reales: eje Y dentro del lienzo, <desc>,
  * inspección táctil y de teclado con valores, y cero errores de consola.
  * Fija en navegador los arreglos P0/P1 de la auditoría de gráficos.
- * La matemática pura vive en server/verify-graficos.js. */
+ * La matemática pura vive en server/verify-graficos.js.
+ * Cubre también los dos usos que las rondas P0/P1/P2 solo midieron por
+ * harness: PatrimonialOverview (Panorama en modo patrimonial, con su línea
+ * de cero ≥3.5:1) y SimuladorEscenarios (con escenario sembrado y Cheque
+ * completo). Ambas vistas solo aparecen con esas semillas. */
 import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -125,6 +129,79 @@ try {
     const keyText = await chart.evaluate((svg) => svg.querySelector(".chart-inspect-text")?.textContent || "");
     assert.match(keyText, /\$[\d.,]+/, `la inspección con teclado no muestra un valor: «${keyText}»`);
     assert.deepEqual(errors, [], `errores de consola @${width}: ${errors.join(" | ")}`);
+    await context.close();
+  }
+
+  // Los dos usos nunca medidos en pantalla real por las rondas anteriores.
+  // Semillas de aparato: vista patrimonial activa, Cheque completo en los
+  // ajustes del modelo y un escenario guardado del Simulador. Un mes con
+  // flujo negativo para que la línea de cero exista en Panorama.
+  const modelVistas = JSON.parse(JSON.stringify(model));
+  modelVistas.settings.paycheck = { net: "3200", hourlyNet: "0", essentials: "900", weekly: "450", floor: "100" };
+  for (const txn of modelVistas.txns) if (txn.monthId === 12 && txn.section === "variable") txn.amount = 4400;
+  const ratioDe = (stroke, bg) => {
+    const parse = (value) => {
+      const nums = String(value).match(/[\d.]+/g).map(Number);
+      return String(value).startsWith("color(srgb") ? nums.slice(0, 3).map((n) => n * 255) : nums.slice(0, 3);
+    };
+    const lum = (rgb) => {
+      const [r, g, b] = rgb.map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [l1, l2] = [lum(parse(stroke)), lum(parse(bg))].sort((a, b) => b - a);
+    return (l1 + 0.05) / (l2 + 0.05);
+  };
+  for (const width of [320, 390]) {
+    const context = await browser.newContext({ viewport: { width, height: 1000 }, serviceWorkers: "block", timezoneId: "America/New_York" });
+    await context.route("**/*", (route) => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+    await page.addInitScript(({ model: payload, storageKey }) => {
+      if (!localStorage.getItem(storageKey)) localStorage.setItem(storageKey, JSON.stringify(payload));
+      localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily: "actual", full: "patrimonial" }));
+      localStorage.setItem("panel-financiero-simulador-escenarios-v2", JSON.stringify([{ cambios: [{ tipo: "deuda", monto: "250", estrategia: "Avalancha" }] }]));
+    }, { model: modelVistas, storageKey: key });
+
+    const salud = () => [...document.querySelectorAll("svg.chart")].map((svg) => {
+      const rect = svg.getBoundingClientRect();
+      const viewBox = svg.viewBox.baseVal;
+      const scaleX = viewBox.width / rect.width;
+      return {
+        aria: svg.getAttribute("aria-label") || "",
+        desc: svg.querySelector("desc")?.textContent || "",
+        ticksFuera: [...svg.querySelectorAll("text.tick")].filter((text) => (text.getBoundingClientRect().left - rect.left) * scaleX < -1).length,
+        hitCount: svg.querySelectorAll(".chart-hit").length,
+        titleCount: svg.querySelectorAll(".chart-hit title").length,
+        zeroStroke: svg.querySelector(".zero-line") ? getComputedStyle(svg.querySelector(".zero-line")).stroke : null,
+        fondo: (() => { let el = svg; while (el) { const bg = getComputedStyle(el).backgroundColor; if (bg && !/rgba\(0, 0, 0, 0\)|transparent/.test(bg)) return bg; el = el.parentElement; } return "rgb(255, 255, 255)"; })(),
+      };
+    });
+
+    await page.goto(base + "#/panorama", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(1100);
+    const panorama = await page.evaluate(salud);
+    const flujo = panorama.find((chart) => chart.aria === "Flujo por meses con registros");
+    assert.ok(flujo, `@${width}: Panorama patrimonial sin el gráfico de flujo por meses`);
+    assert.ok(flujo.desc.length > 20, `@${width}: el gráfico patrimonial no trae <desc> con valores`);
+    assert.equal(flujo.ticksFuera, 0, `@${width}: ticks fuera del lienzo en Panorama patrimonial`);
+    assert.ok(flujo.hitCount > 0 && flujo.titleCount === flujo.hitCount, `@${width}: puntos sin <title> en Panorama patrimonial`);
+    assert.ok(flujo.zeroStroke, `@${width}: Panorama patrimonial sin línea de cero (la semilla cruza cero)`);
+    const ratioCero = ratioDe(flujo.zeroStroke, flujo.fondo);
+    assert.ok(ratioCero >= 3.5, `@${width}: línea de cero patrimonial a ${ratioCero.toFixed(2)}:1 (< 3.5:1)`);
+
+    await page.goto(base + "#/simulador", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(1100);
+    await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 700) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); });
+    await page.waitForTimeout(300);
+    const simulador = await page.evaluate(salud);
+    const escenarios = simulador.find((chart) => chart.aria.startsWith("Saldo de los próximos 12 meses"));
+    assert.ok(escenarios, `@${width}: Simulador sin el gráfico de Escenarios lado a lado`);
+    assert.ok(escenarios.desc.length > 20, `@${width}: el gráfico de Escenarios no trae <desc> con valores`);
+    assert.equal(escenarios.ticksFuera, 0, `@${width}: ticks fuera del lienzo en Escenarios`);
+    assert.ok(escenarios.hitCount > 0 && escenarios.titleCount === escenarios.hitCount, `@${width}: puntos sin <title> en Escenarios`);
+    assert.deepEqual(errors, [], `errores de consola en las vistas nuevas @${width}: ${errors.join(" | ")}`);
     await context.close();
   }
   console.log("verify-graficos-browser: OK");
