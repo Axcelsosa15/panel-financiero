@@ -116,4 +116,25 @@ for(const width of [320,390,430]){
  assert.equal(after.accounts[0].openingBalance,0);assert.deepEqual(after.settings.paycheck,model.settings.paycheck);
  await cx.close();console.log("PASS cross-tab cash refresh and unknown vs confirmed zero",width);
 }
+// A malformed incoming leg cannot cancel a positive recorded debit in
+// available cash. Both layouts present the same conservative scenario.
+for(const width of [320,390,430,1280]){
+ const model=seedToModel(initialData(new Date(2026,11,16)));
+ model.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
+ model.settings.monthChoice="Dic 2026";model.settings.paycheck={net:0,hourlyNet:0,essentials:0,weekly:0,floor:0};
+ model.accounts=[{id:1,kind:"banco",name:"A QA",openingBalance:100,sortOrder:1},{id:2,kind:"banco",name:"B QA",openingBalance:0,sortOrder:2}];
+ model.budgetLines=[];model.debts=[];
+ model.txns=[{time:null,mood:null,id:10,monthId:1,week:3,section:"transferencia",name:"QA",amount:80,date:"2026-12-17",accountId:1,transferGroupId:1,transferLeg:"out"},{time:null,mood:null,id:10,monthId:1,week:3,section:"transferencia",name:"QA",amount:80,date:"2026-12-17",accountId:2,transferGroupId:1,transferLeg:"in"}];
+ const cx=await browser.newContext({viewport:{width,height:900},isMobile:width<760,hasTouch:width<760,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.install({time:new Date("2026-12-16T12:00:00-05:00")});
+ await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"patrimonial",daily:"v3"}));}},{key,model});
+ await p.goto(base+"/plan/cheque");const hero=p.locator(".s-cheque-hero .s-hero-number");await hero.waitFor();
+ assert.equal(await hero.innerText(),"$20.00");
+ await p.locator(".s-cheque-warn-list summary").click();await p.getByText(/sin acreditar entradas sin verificar/).waitFor();
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ await p.goto(base+"/cheque");await p.locator(".pay-hero").waitFor();assert.equal(await p.locator(".pay-hero").innerText(),"$20.00");
+ const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.deepEqual(after.accounts,model.accounts);assert.deepEqual(after.txns,model.txns);
+ await cx.close();console.log("PASS unverified future transfer reserves $80 in both layouts",width);
+}
 }finally{await browser.close();}
