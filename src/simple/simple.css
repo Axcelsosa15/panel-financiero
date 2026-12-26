@@ -1710,6 +1710,14 @@ a.s-tag { min-height: 44px; }
   .is-saliendo > .s-sheet { animation: s-hoja-baja var(--t-hoja-sale) ease-in forwards; }
 }
 
+/* Con movimiento reducido las hojas no cruzan la pantalla: aparecen en su
+   sitio. La hoja rápida ya tenía su propio bloque (quickSheet.css); estas
+   son las demás hojas del modo simple. */
+@media (prefers-reduced-motion: reduce) {
+  .simple .s-sheet-backdrop,
+  .simple .s-sheet { animation: none !important; }
+}
+
 /* La hoja se baja con el dedo desde su cabecera: la rayita lo dice. */
 @media (max-width: 760px) {
   .s-sheet-backdrop > .s-sheet:not(.s-search) > .s-card-head { position: relative; margin: -20px -20px 0; padding: 20px 20px 0; touch-action: none; cursor: grab; }
