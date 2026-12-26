@@ -16,6 +16,7 @@ import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
+import { compute } from "./finance.js";
 import { seedToModel } from "../src/clientStore.js";
 
 const base = "http://127.0.0.1:4173/panel-financiero/";
@@ -125,6 +126,43 @@ try {
 
   assert.equal(pageErrors.length, 0, `errores en la página: ${pageErrors.join(" | ")}`);
   console.log("\nPASS pago de deuda en el navegador");
+
+  // An exact decimal multiple must reduce precisely three months, in the
+  // mobile payment sheet, without decrementing the manual debt balance.
+  for (const width of [320,390,430]) {
+    const now=new Date(2026,11,16), today="2026-12-16";
+    const m=seedToModel(initialData(now));
+    m.months=[{id:1,year:2026,month:12,label:"Dic 2026",kind:"plan",sortOrder:1}];
+    m.settings.monthChoice="Dic 2026";
+    m.accounts=[{id:1,kind:"banco",name:"Banco QA",openingBalance:100,sortOrder:1}];
+    m.debts=[{...model.debts.at(-1),id:1,name:"Acreedor QA centavos",minPayment:10.05,overdueMonths:8,sortOrder:1}];
+    m.txns=[];m.manualPayments=[];m.budgetLines=[];
+    const c=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+    await c.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+    const p=await c.newPage();p.setDefaultTimeout(10000);
+    await p.clock.setFixedTime(new Date("2026-12-16T12:00:00-05:00"));
+    await p.addInitScript(({key,m})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"patrimonial",daily:"v3"}));}},{key,m});
+    await p.goto(base+"#/plan/pasivos");
+    await p.getByRole("button",{name:"Detalle de Acreedor QA centavos"}).click();
+    await p.getByRole("button",{name:"Registrar un pago de Acreedor QA centavos"}).click();
+    const dialog=p.getByRole("dialog",{name:"Pago de Acreedor QA centavos"});
+    await dialog.getByLabel("Monto del pago").fill("30.15");
+    await dialog.getByLabel("Fecha del pago").fill(today);
+    await dialog.getByLabel("Cuenta",{exact:true}).selectOption("1");
+    assert.match(await dialog.innerText(),/El atraso baja de 8 meses a 5 meses/);
+    await dialog.getByRole("button",{name:"Registrar pago"}).click();
+    await dialog.waitFor({state:"detached"});
+    const saved=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    assert.equal(saved.debts[0].overdueMonths,5);
+    assert.equal(saved.debts[0].currentBalance,4800);
+    assert.deepEqual(saved.txns.map(t=>[t.section,t.amount,t.accountId,t.date]),[["deuda",30.15,1,today]]);
+    assert.equal(saved.manualPayments.length,0);
+    const state=compute(saved,now);
+    assert.equal(state.accounts.rows[0].balanceToday,69.85);
+    assert.equal(state.debts.rows[0].paidViaMes,30.15);
+    await c.close();
+    console.log("PASS mobile exact arrears months and ledger cash",width);
+  }
 } finally {
   await browser.close();
 }

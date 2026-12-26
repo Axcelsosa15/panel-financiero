@@ -104,4 +104,89 @@ try {
   console.log("PASS liquidity chart detail",width,dpr,glass,dark,zoom,"tick errors",geometry.ticks.map(t=>t.error),"contrast",geometry.scaleContrast.toFixed(2));
   await c.close();
  }
+
+ // A missing baseline is not a zero balance or a guarantee of no deficit.
+ // Keep a known account's deficit and linked income/outflow visible in a mixed pool.
+ const incomplete=structuredClone(model);
+ incomplete.accounts=[
+  {id:1,name:"Banco conocido QA",kind:"banco",openingBalance:100,sortOrder:1},
+  {id:2,name:"Banco pendiente QA",kind:"banco",openingBalance:null,sortOrder:2},
+  {id:3,name:"Banco cero QA",kind:"banco",openingBalance:0,sortOrder:3}
+ ];
+ incomplete.txns=[
+  {id:1,monthId,date:"2026-12-26",section:"variable",week:4,name:"Salida vinculada QA",amount:150,accountId:1},
+  {id:2,monthId,date:"2026-12-29",section:"ingreso",week:4,name:"Ingreso vinculado QA",amount:25,accountId:2},
+  {id:3,monthId,date:"2026-12-32",section:"variable",week:4,name:"Fecha imposible QA",amount:12.34,accountId:1},
+  {id:4,monthId,date:null,section:"variable",week:4,name:"Sin fecha QA",amount:7,accountId:2}
+ ];
+ for(const [width,height,zoom,route] of [
+  [320,720,100,"/patrimonio/mapa-financiero"],
+  [390,844,200,"/patrimonio/mapa-financiero"],
+  [430,932,100,"/mapa-financiero"],
+  [1280,900,100,"/mapa-financiero"]
+ ]){
+  const c=await browser.newContext({viewport:{width,height},deviceScaleFactor:width<760?3:2,isMobile:width<760,hasTouch:width<760,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+  await c.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+  const p=await c.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(now);
+  await p.addInitScript(({incomplete,key})=>{
+   if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(incomplete));
+   localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));
+  },{incomplete,key});
+  await p.goto(base+"#"+route);
+  const panel=p.locator(".lt-panel"),summary=p.locator(".fm-summary"),account=panel.getByLabel("Cuenta de liquidez");
+  const kpis=panel.locator(".lt-kpis"),snapshot=panel.locator(".lt-snapshot"),day=panel.locator(".lt-inspector");
+  await kpis.waitFor();
+  await p.evaluate(zoom=>document.documentElement.style.fontSize=zoom+"%",zoom);
+  await p.evaluate(()=>document.fonts.ready);
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  assert.equal(await summary.locator("article").nth(3).locator("strong").innerText(),"Saldo sin confirmar");
+  assert.equal(await summary.locator("article").nth(4).locator("strong").innerText(),"Saldo sin confirmar");
+  assert.match(await p.locator(".fm-warnings").innerText(),/1 movimiento con fecha inválida/);
+  assert.match(await p.locator(".fm-warnings").innerText(),/1 movimiento sin fecha/);
+  assert.match(await kpis.innerText(),/Disponible registrado\s*Saldo sin confirmar/);
+  assert.match(await kpis.innerText(),/Próximo ingreso\s*\$25/);
+  assert.match(await panel.innerText(),/Banco pendiente QA/);
+  assert.match(await panel.innerText(),/Banco conocido QA: faltan \$50/);
+  assert.doesNotMatch(await panel.innerText(),/El total aguanta|Sin déficit|Ni el total ni ninguna cuenta/);
+  assert.equal(await panel.locator(".lt-chart,.lt-bar,.lt-minimum-line").count(),0);
+  assert.match(await snapshot.innerText(),/Cambio en el horizonte\s*Sin confirmar/);
+  await panel.locator('[data-liquidity-date="2026-12-26"]').click();
+  assert.match(await day.innerText(),/Salidas netas\s*−\$150/);
+  assert.match(await day.innerText(),/Saldo al cierre\s*Saldo sin confirmar/);
+  assert.match(await day.innerText(),/Banco conocido QA\s*-\$50/);
+  await panel.locator('[data-liquidity-date="2026-12-29"]').click();
+  assert.match(await day.innerText(),/Entradas netas\s*\+\$25/);
+  await panel.getByLabel("Solo riesgos").check();
+  await account.selectOption("2");
+  assert.match(await panel.locator(".lt-day-list").innerText(),/No se detectaron riesgos con los datos disponibles/);
+  assert.doesNotMatch(await panel.innerText(),/Sin déficit|El total aguanta|Ni el total ni ninguna cuenta/);
+  await panel.getByLabel("Solo riesgos").uncheck();
+  assert.equal(await panel.locator(".lt-chart").count(),0);
+  // Known, but dated evidence is incomplete: retain the estimate and mark it.
+  await account.selectOption("1");
+  assert.match(await kpis.innerText(),/Disponible registrado\s*\$100/);
+  assert.match(await panel.innerText(),/Proyección provisional/);
+  assert.equal(await panel.locator(".lt-chart").count(),1);
+  // A genuinely known zero on an unaffected account stays a numeric zero.
+  await account.selectOption("3");
+  assert.match(await kpis.innerText(),/Disponible registrado\s*\$0/);
+  assert.match(await kpis.innerText(),/Sin déficit/);
+  assert.equal(await panel.locator(".lt-chart").count(),1);
+  assert.doesNotMatch(await kpis.innerText(),/Saldo sin confirmar/);
+  await account.selectOption("all");
+  assert.equal(await panel.locator(".lt-chart").count(),0);
+  const mapAccount=p.getByLabel("Filtrar por cuenta");
+  await mapAccount.selectOption("2");
+  assert.match(await summary.locator("article").nth(3).innerText(),/Banco pendiente QA\s*Saldo sin confirmar/);
+  await mapAccount.selectOption("3");
+  assert.match(await summary.locator("article").nth(3).innerText(),/Banco cero QA\s*\$0/);
+  assert.equal(await summary.locator("article").nth(4).locator("strong").innerText(),"$0");
+  await mapAccount.selectOption("all");
+  if(width===320)assert.equal(await p.getByRole("group",{name:"Vista de calendario"}).getByRole("button",{name:"Lista"}).getAttribute("aria-pressed"),"true");
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  assert.deepEqual(errors,[]);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`overflow ${width} @ ${zoom}%`);
+  console.log("PASS saldo desconocido, cero confirmado y fechas inválidas",width,zoom);
+  await c.close();
+ }
 }finally{await browser.close();}

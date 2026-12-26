@@ -338,9 +338,14 @@ export function liquidez14(state, { incomplete = false, floor = state?.settings?
   // Sin cuentas no hay saldo de partida: mejor no decir nada que decir «$0».
   if (!Array.isArray(line?.accounts) || line.accounts.length === 0) return null;
   const minimum = finite(line?.minimum);
-  if (minimum == null) return null;
+  if (minimum == null) return {
+    id: "liquidez", label: "Mapa financiero · cuentas en 14 días", value: "—",
+    status: "Saldo inicial sin confirmar · Proyección parcial; revisa las cuentas antes de decidir cuánto gastar" +
+      (line.firstAccountDeficit ? " · Cuenta en riesgo: " + line.firstAccountDeficit.accounts.map(a => a.name).join(", ") : ""),
+    level: line.firstAccountDeficit ? "warn" : "caution", href: "#/patrimonio/mapa-financiero", minimum: null,
+  };
   const excluded = line.excluded || {};
-  const provisional = incomplete || pressureDataIncomplete(state) ||
+  const provisional = line.provisional || incomplete || pressureDataIncomplete(state) ||
     rowsOf(state.accounts).some(a => a.kind !== "tarjeta" && (finite(a.balance) == null || (Object.hasOwn(a, "openingBalance") && finite(a.openingBalance) == null))) ||
     ["unassigned", "unknownAmount", "undated", "overdue", "due", "dueUnknown", "incompleteTransfer"].some(key => Number(excluded[key]) > 0);
   const belowFloor = finite(floor) != null && minimum < Number(floor);

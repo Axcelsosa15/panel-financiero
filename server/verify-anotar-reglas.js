@@ -32,6 +32,12 @@ check("se crea el mes a un año o menos; un año mal tecleado no", () => {
   assert.equal(mesCreable("2026-12-19", "2028-01-01"), false);
   assert.equal(mesCreable("2026-12-19", "1999-03-04"), false, "el caso de la prueba de Pagar");
   assert.equal(mesCreable("2026-12-19", ""), false);
+  for(const invalid of ["2026-12-32","2027-02-29","2026-00-01","2026-12","2026-12-01T12:00:00"]) {
+    assert.equal(mesesDesdeHoy("2026-12-19",invalid),null);
+    assert.equal(mesCreable("2026-12-19",invalid),false);
+  }
+  assert.equal(mesCreable("2027-12-19","2028-02-29"),true);
+  assert.equal(mesCreable("2026-02-30","2026-03-01"),false);
   assert.match(mensajeFechaLejana("1999-03-04"), /más de un año de hoy/);
 });
 
