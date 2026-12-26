@@ -20,3 +20,43 @@ export function verifiedTransferPair(legs, { accountFor, duplicateTxn, validDate
     || !validDate(out.date) || out.date !== inn.date) return null;
   return { out, inn, a, b, amount };
 }
+
+/** Same numeric/string identity index used by Mapa financiero and Mapa bancario.
+ * A duplicate ID or a mismatched typed reference is not verified evidence. */
+export function transferEvidenceLookups(accounts, txns) {
+  const keyOf = value => value == null ? null : String(value);
+  const accountIndex = new Map(), duplicateAccounts = new Set(), txnCounts = new Map();
+  for (const account of accounts) {
+    const key = keyOf(account?.id);
+    if (key == null || accountIndex.has(key)) duplicateAccounts.add(key);
+    else accountIndex.set(key, account);
+  }
+  for (const txn of txns) {
+    const key = keyOf(txn?.id);
+    txnCounts.set(key,(txnCounts.get(key)||0)+1);
+  }
+  return {
+    accountFor(txn) {
+      const key=keyOf(txn?.accountId), row=accountIndex.get(key);
+      return row && row.id===txn?.accountId && !duplicateAccounts.has(key) ? row : null;
+    },
+    duplicateTxn(txn) {
+      const key=keyOf(txn?.id);
+      return key==null || txnCounts.get(key)!==1;
+    },
+  };
+}
+
+/** Every orphan remains a distinct review item. Numeric and string aliases
+ * of a group are considered together; the strict pair predicate then rejects
+ * malformed or extra legs instead of certifying a partial group. */
+export function transferEvidenceGroups(txns, isTransfer) {
+  const groups=new Map();
+  txns.forEach((txn,i)=>{
+    if(!isTransfer(txn))return;
+    const key=txn.transferGroupId==null ? "orphan:"+i : "group:"+String(txn.transferGroupId);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(txn);
+  });
+  return groups;
+}

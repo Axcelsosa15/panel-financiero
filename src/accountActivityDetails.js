@@ -3,6 +3,7 @@
 import { roundHalfAway } from "../server/finance.js";
 import { isTransfer } from "../server/reconciliationReviews.js";
 import { reconciliationIndex } from "./reconciliation.js";
+import { transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "./transferEvidence.js";
 import { validDate, shiftDay } from "./financialMap.js";
 
 const OUT = new Set(["fijo","variable","ahorro","deuda"]);
@@ -82,12 +83,8 @@ export function accountActivityDetails(state={}, {accountId=null,period="recent"
   // One row per transfer group, not one per accounting leg. A malformed
   // transfer never contributes to either the income/expense or known transfer
   // subtotal; it remains visible and marked incomplete for review.
-  const groups=new Map();
-  for(const t of txns.filter(isTransfer)){
-    const key=t.transferGroupId==null?"orphan:"+t.monthId+":"+t.id:idOf(t.transferGroupId);
-    if(!groups.has(key))groups.set(key,[]);
-    groups.get(key).push(t);
-  }
+  const groups=transferEvidenceGroups(txns,isTransfer);
+  const evidence=transferEvidenceLookups(Array.isArray(state.accounts?.rows)?state.accounts.rows:[],txns);
   const transferRows=[];
   let undatedTransferCount=0;
   for(const [groupId,legs] of groups){
@@ -95,13 +92,14 @@ export function accountActivityDetails(state={}, {accountId=null,period="recent"
     const date=validDate(out?.date)?out.date:validDate(inn?.date)?inn.date:legs.find(t=>validDate(t.date))?.date;
     const src=accountFields(out?.accountId),dst=accountFields(inn?.accountId);
     const accountIds=[...new Set(legs.map(t=>idOf(t.accountId)).filter(id=>accounts.has(id)))];
-    const complete=legs.length===2&&!!out&&!!inn&&out.transferGroupId!=null&&src.accountId!=null&&dst.accountId!=null&&
-      src.accountId!==dst.accountId&&validDate(out.date)&&out.date===inn.date&&cents(out.amount)!=null&&cents(out.amount)===cents(inn.amount);
-    const row={id:"transfer:"+groupId,source:"transfer",entityId:out?.transferGroupId??inn?.transferGroupId??null,
+    const pair=verifiedTransferPair(legs,{...evidence,validDate});
+    const complete=pair!=null;
+    const entityId=legs[0]?.transferGroupId??null;
+    const row={id:"transfer:"+(entityId==null?groupId:String(entityId)),source:"transfer",entityId,
       name: (src.accountId!=null?src.accountName:"Sin origen")+" → "+(dst.accountId!=null?dst.accountName:"Sin destino"),
-      date,time:validTime(out?.time||inn?.time),section:"transferencia",amount:complete?amount(out.amount):null,
+      date,time:validTime(out?.time||inn?.time),section:"transferencia",amount:pair?pair.amount/100:null,
       kind:"transfer",accountId:null,accountName:[src.accountName,dst.accountName].join(" → "),accountKind:null,accountIds,
-      unassigned:!complete&&(src.accountId==null||dst.accountId==null),complete,
+      unassigned:!complete&&(!evidence.accountFor(out)||!evidence.accountFor(inn)),complete,
       href:out?.monthId!=null&&out?.id!=null?"#/mes/"+out.monthId+"#mov-"+out.id:
         inn?.monthId!=null&&inn?.id!=null?"#/mes/"+inn.monthId+"#mov-"+inn.id:"#/cuentas#transferencia",
       possibleDuplicate:false,possibleOverlap:false};
