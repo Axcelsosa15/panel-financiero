@@ -48,6 +48,43 @@ for(const daily of ["actual","v3"])for(const width of [320,390]){
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+": no se sale");
  assert.deepEqual(errors,[]);await cx.close();console.log("PASS día de pago en Pagos fijos",label);
 }
+// L2-6: Pagar y Marcar pagado proponen la cuenta del último pago, y se ve antes de guardar.
+for(const daily of ["actual","v3"])for(const width of [320,390]){
+ const label=daily+" "+width,con=structuredClone(m),mes=con.months.find(x=>x.year===2026&&x.month===12).id;
+ con.accounts=[{id:1,name:"Banco A",kind:"banco",openingBalance:900,sortOrder:1},{id:2,name:"Banco B",kind:"banco",openingBalance:900,sortOrder:2}];
+ con.debts=[{id:60,name:"Deuda QA",currentBalance:500,minPayment:50,apr:.1,dueDay:28,sortOrder:1}];
+ con.budgetLines=[{id:61,group:"fijo",name:"Renta QA",monthlyAmount:300,dueDay:26,sortOrder:1},{id:62,group:"fijo",name:"Sin historial QA",monthlyAmount:20,dueDay:27,sortOrder:2}];
+ // Un pago parcial de este mes deja evidencia: la renta y la deuda salieron de B.
+ con.txns=[{id:1,monthId:mes,week:1,section:"fijo",name:"Renta QA",date:"2026-12-02",amount:100,accountId:2,sortOrder:1},{id:2,monthId:mes,week:1,section:"deuda",name:"Deuda QA",date:"2026-12-02",amount:10,accountId:2,sortOrder:2}];
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ const p=await cx.newPage();p.setDefaultTimeout(8000);const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);
+ await p.addInitScript(({m,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{m:con,key,daily});
+ const txns=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+ await p.goto(root+"#/plan/pagos-fijos");
+ const renta=p.getByRole("button",{name:/^Marcar pagado Renta QA/}),hoja=p.getByRole("form",{name:"Pago de Renta QA",exact:true}),cuenta=hoja.getByLabel("Cuenta para Renta QA");
+ await renta.tap();assert.equal(await cuenta.inputValue(),"2",label+": propone la del último pago");
+ assert.equal((await txns()).length,2,label+": abrir no guarda");
+ for(const nodo of [cuenta,hoja.getByRole("button",{name:"Confirmar $200",exact:true}),hoja.getByRole("button",{name:"Cancelar",exact:true})])assert.ok((await nodo.boundingBox()).height>=44,label+": táctil");
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+": no se sale");
+ await p.screenshot({path:`qa-screenshots/74-cuenta-${daily}-${width}.png`});
+ await hoja.getByRole("button",{name:"Cancelar",exact:true}).tap();await hoja.waitFor({state:"detached"});assert.equal((await txns()).length,2,label+": cancelar no guarda");
+ await renta.tap();await hoja.evaluate(n=>{n.requestSubmit();});await hoja.waitFor({state:"detached"});
+ let ultimo=(await txns()).at(-1);assert.deepEqual([ultimo.name,ultimo.amount,ultimo.accountId],["Renta QA",200,2],label+": sale de B");
+ // Sin historial empieza en «Sin cuenta» y se puede elegir otra.
+ await p.getByRole("button",{name:/^Marcar pagado Sin historial QA/}).tap();
+ const otra=p.getByRole("form",{name:"Pago de Sin historial QA",exact:true});assert.equal(await otra.getByLabel("Cuenta para Sin historial QA").inputValue(),"");
+ await otra.getByLabel("Cuenta para Sin historial QA").selectOption("1");await otra.getByRole("button",{name:"Confirmar $20",exact:true}).tap();await otra.waitFor({state:"detached"});
+ ultimo=(await txns()).at(-1);assert.deepEqual([ultimo.name,ultimo.accountId],["Sin historial QA",1]);
+ // Pagar una deuda: la misma regla en su hoja.
+ await p.getByRole("button",{name:"Registrar un pago de Deuda QA"}).tap();
+ const pago=p.getByRole("dialog",{name:"Pago de Deuda QA"});assert.equal(await pago.getByLabel("Cuenta",{exact:true}).inputValue(),"2",label+": Pagar propone B");
+ await pago.getByText("La de tu último pago",{exact:true}).waitFor();
+ await pago.getByLabel("Cuenta",{exact:true}).selectOption("1");assert.equal(await pago.getByText("La de tu último pago",{exact:true}).count(),0);
+ await pago.getByRole("button",{name:"Registrar pago",exact:true}).tap();await pago.waitFor({state:"detached"});
+ ultimo=(await txns()).at(-1);assert.deepEqual([ultimo.name,ultimo.accountId],["Deuda QA",1],label+": manda la que eliges");
+ assert.equal((await txns()).length,5);
+ assert.deepEqual(errors,[]);await cx.close();console.log("PASS cuenta sugerida",label);
+}
 }finally{await b.close();}
 
 assert.equal(results.length,8);

@@ -63,6 +63,29 @@ const historyMatched=plan(model({months:[planMonth,historyMonth],budgetLines:[bi
 assert.equal(historyMatched.due,100,"historical-month future matched payment reserves the bill exactly once");
 assert.equal(historyMatched.available,900);
 
+// Aggregate liquidity is not the debit account's liquidity. Never deduct the
+// same known debit twice, invent a funding account or assume future inflows.
+const twoBanks=[{id:1,name:"Débito QA",kind:"banco",openingBalance:25,sortOrder:1},{id:2,name:"Reserva QA",kind:"banco",openingBalance:225,sortOrder:2}];
+const out=t(1,"variable","Pago próximo",80,"2026-12-17",1);
+const split=plan(model({accounts:twoBanks,txns:[out]}));
+assert.equal(split.available,170);assert.equal(split.shortfall,0);assert.equal(split.due,80);
+assert.deepEqual(split.accountLiquidity.risks,[{accountId:1,name:"Débito QA",balanceToday:25,recordedDebits:80,shortfall:55,firstShortfallDate:"2026-12-17",provisional:false,txnIds:[1]}]);
+assert.ok(split.warnings.some(w=>w.includes("Débito QA")&&w.includes("$55.00")&&w.includes("si no entra dinero antes")));
+const plus=plan(model({accounts:twoBanks,txns:[out,t(2,"variable","Otro",.01,"2026-12-18",1),t(3,"ingreso","No confirmado",100,"2026-12-17",1)]}));
+assert.equal(plus.accountLiquidity.risks[0].shortfall,55.01);assert.equal(plus.available,169.99);
+assert.equal(plus.accountLiquidity.includesFutureInflows,false);
+const covered=plan(model({accounts:twoBanks,txns:[{...out,accountId:2}]}));
+assert.equal(covered.available,170);assert.deepEqual(covered.accountLiquidity.risks,[]);
+const unknown=plan(model({accounts:[{...twoBanks[0],openingBalance:null},twoBanks[1]],txns:[out]}),{cash:"250"});
+assert.deepEqual(unknown.accountLiquidity.risks,[]);assert.equal(unknown.accountLiquidity.unknownAccounts[0].balanceKnown,false);
+const transferRisk=plan(model({accounts:twoBanks,txns:[t(1,"transferencia",null,25.01,"2026-12-17",1,{transferGroupId:10,transferLeg:"out"}),t(2,"transferencia",null,25.01,"2026-12-17",2,{transferGroupId:10,transferLeg:"in"})]}));
+assert.equal(transferRisk.available,250);assert.equal(transferRisk.accountLiquidity.risks[0].shortfall,.01);assert.equal(transferRisk.accountLiquidity.risks.length,1);
+const later=plan(model({accounts:twoBanks,txns:[{...out,date:"2026-12-19"}]}));
+assert.equal(later.accountLiquidity.risks.length,0);
+const noAccount=plan(model({accounts:twoBanks,txns:[{...out,accountId:null}]}));
+assert.equal(noAccount.accountLiquidity.risks.length,0);
+console.log("PASS account liquidity stress: $250 total/$25 debit account/$80 due, exact $55 gap, transfer, unknown, no inferred account");
+
 for(let i=0;i<256;i++){
  const cash=10000+(i*3179)%200000,gas=100+(i*1327)%30000,food=150+(i*527)%40000,ess=(i*391)%10000,extra=(i*71)%5000,floor=(i*397)%8000,net=(i*197)%50000,weekly=(i*41)%7000;
  const m=model({accounts:[{id:1,name:"Bank QA",kind:"banco",openingBalance:cash/100,sortOrder:1}],txns:[t(1,"variable","Gas",gas/100,"2026-12-17"),t(2,"variable","Food",food/100,"2026-12-18")]});

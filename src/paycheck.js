@@ -258,6 +258,54 @@ function expandBillSlots(bills) {
   return slots;
 }
 
+/** Estrés de liquidez por cuenta, no una proyección bancaria garantizada.
+ * Solo salidas futuras registradas con cuenta líquida explícita, incluidos
+ * débitos de transferencia. No inventa destino para el cheque, no acredita
+ * entradas futuras ni vuelve a restar pagos en el margen agregado.
+ */
+export function accountLiquidityUntilPayday(state, txns, payday) {
+  const validCents = value => {
+    if (!(typeof value === "number" || (typeof value === "string" && value.trim() !== ""))) return null;
+    const scaled = Number(value) * 100, rounded = Math.round(scaled);
+    return Number.isSafeInteger(rounded) && Math.abs(scaled - rounded) <= 1e-5 ? rounded : null;
+  };
+  const accounts = new Map((state.accounts.rows || []).filter(a => ["banco", "efectivo"].includes(a.kind)).map(a => [a.id, a]));
+  const byAccount = new Map();
+  for (const txn of txns) {
+    const date = txn.date;
+    if (!accounts.has(txn.accountId) || typeof date !== "string" || date <= state.today || date > payday) continue;
+    const civil = asDate(date);
+    if (!civil || isoDate(civil) !== date) continue;
+    const transfer = txn.section === "transferencia" || txn.transferGroupId != null;
+    if (transfer ? txn.transferLeg !== "out" : !FLOW_OUT.has(txn.section)) continue;
+    const amount = validCents(txn.amount);
+    const entry = byAccount.get(txn.accountId) || { debits: [], unknown: 0 };
+    if (amount == null || amount < 0) entry.unknown++;
+    else if (amount > 0) entry.debits.push({ date, amount, txnId: txn.id });
+    byAccount.set(txn.accountId, entry);
+  }
+  const risks = [], unknownAccounts = [];
+  for (const [id, { debits, unknown }] of byAccount) {
+    const account = accounts.get(id);
+    if (!debits.length && !unknown) continue;
+    // The finance engine may show a numerical balanceToday even if the
+    // opening balance was never entered; that is not a confirmed balance.
+    const current = validCents(account.openingBalance) == null ? null : validCents(account.balanceToday);
+    if (current == null || unknown) unknownAccounts.push({ accountId: id, name: account.name, unknownDebits: unknown, balanceKnown: current != null });
+    if (current == null || !debits.length) continue;
+    let balance = current, firstShortfallDate = null;
+    const sorted = [...debits].sort((a, b) => a.date.localeCompare(b.date));
+    for (const debit of sorted) {
+      balance -= debit.amount;
+      if (balance < 0 && firstShortfallDate == null) firstShortfallDate = debit.date;
+    }
+    if (firstShortfallDate) risks.push({ accountId: id, name: account.name, balanceToday: dollars(current),
+      recordedDebits: dollars(current - balance), shortfall: dollars(-balance), firstShortfallDate,
+      provisional: unknown > 0, txnIds: sorted.map(t => t.txnId) });
+  }
+  return { risks, unknownAccounts, includesFutureInflows: false };
+}
+
 export function planPaycheck(state, input) {
   const today = asDate(state.today);
   const payday = asDate(input.payday);
@@ -415,6 +463,13 @@ export function planPaycheck(state, input) {
     }
   }
   const free = cash - essentials - extra - due - floor;
+  const accountLiquidity = accountLiquidityUntilPayday(state, txns, input.payday);
+  for (const risk of accountLiquidity.risks) {
+    warnings.push(`${risk.name || "Cuenta sin nombre"}: faltan ${risk.shortfall.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 })} para las salidas registradas antes de cobrar (primer faltante ${fechaCorta(risk.firstShortfallDate)}), si no entra dinero antes. El margen total no garantiza el saldo de esa cuenta.`);
+  }
+  for (const account of accountLiquidity.unknownAccounts) {
+    warnings.push(`${account.name || "Cuenta sin nombre"}: no se puede confirmar la cobertura de sus salidas registradas; revisa el saldo y los importes.`);
+  }
   // Manual previstos are not confirmed ledger rows, and may describe the
   // same fixed bill, recorded movement or essential expense already reserved.
   // Do not silently match or double deduct them. Show the separate exposure
@@ -437,6 +492,7 @@ export function planPaycheck(state, input) {
     nextDeposit: dollars(net + overtime),
     due: dollars(due),
     pendingPlans,
+    accountLiquidity,
     available: dollars(Math.max(0, free)),
     shortfall: dollars(Math.max(0, -free)),
     margin30: dollars(cents(horizons[1].low) - floor),

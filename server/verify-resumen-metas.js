@@ -15,7 +15,7 @@ import { initialData } from "./initial.js";
 import { compute } from "./finance.js";
 import { seedToModel } from "../src/clientStore.js";
 import { simpleRoute } from "../src/simple/routes.js";
-import { FONDO_SEMANAS, RESUMEN_LINKS, apartarPorSemana, clamp01, diasEntre, finite, isoToday, resumenMetas } from "../src/simple/metasResumen.js";
+import { FONDO_SEMANAS, RESUMEN_LINKS, apartarPorSemana, apartarPorSemanaCentavos, clamp01, diasEntre, finite, isoToday, resumenMetas } from "../src/simple/metasResumen.js";
 import { PATRIMONIO_LINKS, resumenPatrimonio } from "../src/simple/patrimonioResumen.js";
 import { readFileSync } from "node:fs";
 
@@ -196,6 +196,22 @@ assert.deepEqual(apartarPorSemana(0, "2027-01-30", TODAY), { weeksLeft: null, we
 assert.deepEqual(apartarPorSemana(300, null, TODAY), { weeksLeft: null, weekly: null });
 assert.deepEqual(apartarPorSemana("abc", "2027-01-30", TODAY), { weeksLeft: null, weekly: null });
 
+assert.equal(diasEntre("2026-02-30","2026-03-04"),null,"no inventar fecha civil");
+const exacto = apartarPorSemanaCentavos(100, "2027-01-15", "2026-12-25");
+assert.deepEqual(exacto,{weeksLeft:3,targetCents:10000,baseCents:3333,extraWeeks:1,recommendedCents:3334,surplusCents:2});
+assert.equal(exacto.baseCents*exacto.weeksLeft+exacto.extraWeeks,exacto.targetCents);
+assert.deepEqual(apartarPorSemanaCentavos(.01,"2027-01-15","2026-12-25"),
+  {weeksLeft:3,targetCents:1,baseCents:0,extraWeeks:1,recommendedCents:1,surplusCents:2});
+assert.equal(apartarPorSemanaCentavos(1.005,"2027-01-15","2026-12-25"),null,"monto imposible no redondear a ciegas");
+assert.equal(apartarPorSemanaCentavos(1.11e-16,"2027-01-15","2026-12-25"),null,"residuo binario no crea meta");
+assert.equal(apartarPorSemanaCentavos(100,"2027-02-30","2026-12-25"),null);
+for(let cents=1;cents<=400;cents++)for(let w=1;w<=13;w++){
+  const date=new Date(Date.UTC(2026,11,18+7*w)).toISOString().slice(0,10);
+  const p=apartarPorSemanaCentavos(cents/100,date,TODAY);
+  assert.equal(p.baseCents*p.weeksLeft+p.extraWeeks,cents);
+  assert.ok(p.recommendedCents*w>=cents);
+  assert.ok(p.recommendedCents*w-cents<w);
+}
 const conFechas = resumenMetas({
   investments: { goals: [
     { id: 1, name: "Moto", targetAmount: 2000, scopeValue: 600, targetDate: "2027-01-29" },
@@ -207,6 +223,9 @@ const conFechas = resumenMetas({
 const porId = Object.fromEntries(conFechas.metas.rows.map((g) => [g.id, g]));
 assert.equal(porId[1].weeksLeft, 6, "del 18 dic al 29 ene son 42 días: 6 semanas");
 assert.ok(Math.abs(porId[1].weekly - 1400 / 6) < 1e-9, "faltan 1,400 en 6 semanas");
+assert.equal(porId[1].weeklyRecommended,233.34);
+assert.equal(porId[1].weeklyPlan.baseCents*6+porId[1].weeklyPlan.extraWeeks,140000);
+assert.equal(conFechas.metas.weeklyRecommendedTotal,233.34);
 assert.equal(porId[2].weekly, null, "una meta cumplida no pide apartar nada");
 assert.equal(porId[3].weekly, null, "sin fecha no hay monto por semana");
 assert.equal(porId[4].weekly, null, "con la fecha pasada tampoco");

@@ -43,6 +43,29 @@ const clone = (value) => structuredClone(value);
   console.log("ok  mismo id en los dos lados: entran los dos");
 }
 
+// A recorded operation survives a lost acknowledgement. Two independent
+// operations with identical fields and clocks each count toward the balance.
+{
+  const original = { ...txn(3, "Café", 7.25), creationId: "a".repeat(32) };
+  const independent = { ...original, creationId: "b".repeat(32) };
+  const committed = { ...base, txns: [...base.txns, original] };
+  const edited = { ...committed, txns: [...base.txns, { ...original, amount: 8.25 }] };
+  const other = { ...base, txns: [...base.txns, independent] };
+  assert.deepEqual(mergeModels(base, committed, committed).txns.slice(2), [original]);
+  assert.deepEqual(mergeModels(base, edited, committed).txns.slice(2), [{ ...original, amount: 8.25 }]);
+  const combined = mergeModels(base, other, committed);
+  assert.deepEqual(combined.txns.slice(2), [independent, { ...original, id: 4 }]);
+  const editedAfterRekey = mergeModels(committed, edited, combined).txns.slice(2);
+  assert.equal(editedAfterRekey.length, 2);
+  assert.deepEqual(editedAfterRekey.find(t => t.creationId === original.creationId), { ...original, amount: 8.25 });
+  assert.equal(editedAfterRekey.find(t => t.creationId === independent.creationId)?.amount, 7.25);
+  assert.equal(mergeModels(committed, base, combined).txns.filter(t => t.creationId === original.creationId).length, 0);
+  const oldBackup = { ...original };
+  delete oldBackup.creationId;
+  assert.deepEqual(mergeModels(base, committed, { ...base, txns: [...base.txns, oldBackup] }).txns.slice(2), [original]);
+  console.log("ok  operaciones iguales conservadas, reintento único y edición o borrado después de renumerar");
+}
+
 // 3. Borrado sin cambios del otro lado → se borra; borrado vs cambiado → se queda.
 {
   const local = clone(base);

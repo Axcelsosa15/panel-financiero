@@ -1670,8 +1670,13 @@ export const clientApi = {
       const week = date ? weekOf(asDate(date), month.year, month.month) : Number(body.week);
       if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
       const sortOrder = Math.max(0, ...model.txns.filter((txn) => txn.monthId === monthId && txn.week === week && txn.section === section).map((txn) => txn.sortOrder || 0)) + 1;
+      // The numeric ID is a local reference. Two devices at the same clock
+      // tick can create that ID independently, even with identical fields.
+      const creationId = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        (byte) => byte.toString(16).padStart(2, "0")).join("");
       model.txns.push({
         id: nextId(model.txns),
+        creationId,
         monthId,
         week,
         section,

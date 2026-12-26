@@ -104,3 +104,33 @@ export function cuenta(n, uno, varios) {
   const value = Number(n) || 0;
   return `${value} ${value === 1 ? uno : varios}`;
 }
+
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const ABREV = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
+/** @param {string | undefined | null} label */
+function partesMes(label) {
+  const [abbr, year] = String(label || "").replace(/^Hist\s+/, "").split("-");
+  const index = ABREV.indexOf(abbr);
+  return index >= 0 && /^\d{4}$/.test(year || "") ? { index, year } : null;
+}
+
+/**
+ * «Dic-2026» o «Hist Dic-2025» → «diciembre 2026», como lo escribe una
+ * persona. La etiqueta corta sigue siendo la clave del mes; esto es solo
+ * para leerla. Lo que no es un mes se queda igual.
+ * @param {string | undefined | null} label
+ */
+export function mesLegible(label) {
+  const mes = partesMes(label);
+  return mes ? `${MESES[mes.index]} ${mes.year}` : String(label || "");
+}
+
+/**
+ * «Dic-2026» → «dic 2026», para tablas y listas donde no cabe el nombre entero.
+ * @param {string | undefined | null} label
+ */
+export function mesCorto(label) {
+  const mes = partesMes(label);
+  return mes ? `${MESES[mes.index].slice(0, 3)} ${mes.year}` : String(label || "");
+}

@@ -1,0 +1,120 @@
+/** Real two-build upgrade with a live service worker and a pending cloud write.
+ * Run with UPDATE_BUILD_A and UPDATE_BUILD_B pointing to separately compiled Pages dist trees.
+ * The HTTP server and Supabase stub are local/test-only. No deployed data is used.
+ */
+import "./browserFailureAnnotation.mjs";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile, stat } from "node:fs/promises";
+import { resolve, extname, sep } from "node:path";
+import { chromium } from "playwright";
+import { initialData } from "./initial.js";
+import { seedToModel } from "../src/clientStore.js";
+import { compute } from "./finance.js";
+import { assetsFromHtml, fingerprint } from "../src/appUpdate.js";
+
+const args = [process.env.UPDATE_BUILD_A, process.env.UPDATE_BUILD_B];
+assert.ok(args.every(Boolean), "Supply two real builds via UPDATE_BUILD_A / UPDATE_BUILD_B");
+const dirs = args.map(p => resolve(p));
+const prefix = "/panel-financiero/", key = "panel-financiero-model-v1";
+const htmls = await Promise.all(dirs.map(p=>readFile(resolve(p,"index.html"),"utf8")));
+const fingerprints = htmls.map(html=>fingerprint(assetsFromHtml(html)));
+assert.ok(fingerprints.every(Boolean) && fingerprints[0] !== fingerprints[1], "Two distinct asset fingerprints required, not a fake version response");
+const workers = await Promise.all(dirs.map(p=>readFile(resolve(p,"sw.js"),"utf8")));
+const caches = workers.map(sw=>sw.match(/panel-precache-[a-f0-9]+/)?.[0]);
+assert.ok(caches.every(Boolean) && caches[0] !== caches[1], "Two real versioned precaches required");
+let published=0;
+const types={".js":"application/javascript",".css":"text/css",".html":"text/html",".json":"application/json",".webmanifest":"application/manifest+json",".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2"};
+const server=createServer(async (req,res)=>{
+ try{
+  const u=new URL(req.url,"http://localhost"), pathname=decodeURIComponent(u.pathname);
+  if(!pathname.startsWith(prefix)){res.writeHead(404).end();return;}
+  const path=resolve(dirs[published],pathname.slice(prefix.length)||"index.html");
+  if(!path.startsWith(dirs[published]+sep)||!(await stat(path)).isFile()){res.writeHead(404).end();return;}
+  res.writeHead(200,{"Content-Type":types[extname(path)]||"application/octet-stream","Cache-Control":"no-store"});res.end(await readFile(path));
+ }catch{res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+const port=server.address().port;
+// .localhost is resolved to loopback and is a trustworthy origin for real SW.
+// It also exercises AutoUpdate's production host path, unlike exact localhost.
+const origin=`http://pfinance-qa.localhost:${port}`, root=origin+prefix, fake="https://fake-proyecto.supabase.co";
+const id="00000000-0000-0000-0000-0000000000aa", user={id,aud:"authenticated",role:"authenticated",email:"axcel@ejemplo.com",app_metadata:{},user_metadata:{},created_at:"2026-12-01T00:00:00Z"};
+const day=new Date(2026,11,16,12), model=seedToModel(initialData(day));
+model.months=[{id:1,year:2026,month:12,label:"Dic-2026",kind:"plan",sortOrder:1}];
+model.accounts=[{id:1,name:"Débito QA",kind:"banco",openingBalance:50,sortOrder:1}];model.txns=[];model.debts=[];model.budgetLines=[];
+let remote=null, allowCommit=true, rejected=0, applied=0;const revisions=new Map();
+const headers={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,PATCH,PUT,OPTIONS","access-control-expose-headers":"*","content-type":"application/json"};
+const json=(route,status,body)=>route.fulfill({status,headers,body:body==null?"":JSON.stringify(body)});
+async function supabase(route){
+ const req=route.request(),u=new URL(req.url()),method=req.method(),body=()=>JSON.parse(req.postData()||"{}");
+ if(method==="OPTIONS")return json(route,200,null);
+ if(u.pathname==="/auth/v1/token")return json(route,200,{access_token:"token-falso",token_type:"bearer",expires_in:31536000,expires_at:4102444800,refresh_token:"refresco-qa",user});
+ if(u.pathname==="/auth/v1/user")return json(route,200,user);
+ if(u.pathname==="/rest/v1/rpc/panel_commit"&&method==="POST"){
+  const b=body(),rev=remote?.rev??0;if(!allowCommit){rejected++;return json(route,503,{message:"QA nube no disponible"});}
+  if(b.p_expected_rev!==rev)return json(route,200,{applied:false,revision:remote?.rev??null,updatedAt:remote?.updated_at??null});
+  remote={user_id:id,model:structuredClone(b.p_model),rev:rev+1,device:b.p_device,updated_at:new Date().toISOString()};revisions.set(remote.rev,structuredClone(remote.model));applied++;
+  return json(route,200,{applied:true,revision:remote.rev,updatedAt:remote.updated_at});
+ }
+ if(u.pathname==="/rest/v1/panel_state"&&method==="GET"){
+  if((req.headers().accept||"").includes("vnd.pgrst.object"))return remote?json(route,200,remote):json(route,406,{code:"PGRST116",message:"zero rows"});
+  return json(route,200,remote?[remote]:[]);
+ }
+ if(u.pathname==="/rest/v1/panel_revisions"&&method==="GET"){
+  const version=revisions.get(Number(u.searchParams.get("revision")?.slice(3)));return json(route,200,version?[{model:version}]:[]);
+ }
+ if(u.pathname==="/rest/v1/panel_errors"&&method==="POST")return json(route,201,null);
+ return json(route,404,{message:`QA unsupported ${method} ${u.pathname}`});
+}
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:["--no-proxy-server"]});
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function until(fn,why,timeout=30000){const limit=Date.now()+timeout;for(;;){try{if(await fn())return;}catch{/* The page may be between navigations while the real worker activates. */}if(Date.now()>limit)throw Error(why);await sleep(100);}}
+const storage=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||"null"),key);
+const pending=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k+".sync")||"{}"),key);
+const fingerprintPage=p=>p.evaluate(()=>[...new Set([...document.querySelectorAll("script[src],link[href]")].map(el=>(el.getAttribute("src")||el.getAttribute("href")||"").match(/assets\/[^"'\s>?#]+\.(?:js|css)/)?.[0]).filter(Boolean))].sort().join("|"));
+function checkExpense(household){assert.equal(household.txns.length,1);assert.equal(household.txns[0].amount,7.25);assert.equal(household.txns[0].accountId,1);assert.equal(compute(household,day).accounts.rows[0].balanceToday,42.75);}
+try{
+ for(const width of [320,390,430]){
+ published=0;remote=null;allowCommit=true;rejected=0;applied=0;revisions.clear();
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:"reduce",timezoneId:"America/New_York",serviceWorkers:"allow"});
+ await cx.route("**/*",route=>{const u=new URL(route.request().url());if(u.origin===fake)return supabase(route);if(u.origin===origin)return route.continue();return route.abort();});
+ const p=await cx.newPage();p.setDefaultTimeout(15000);await p.clock.setFixedTime(day);
+ const errors=[],assetFailures=[];let navigations=0;
+ p.on("pageerror",e=>errors.push(String(e)));p.on("request",req=>{if(req.isNavigationRequest()&&req.url().startsWith(root))navigations++;});p.on("requestfailed",req=>{if(req.url().includes("/assets/"))assetFailures.push(req.url());});
+ await p.addInitScript(({key,model,fake})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem(key+".supabase",JSON.stringify({url:fake,key:"clave-anon-de-prueba-0123456789"}));},{key,model,fake});
+ await p.goto(root+"#/mas");assert.equal(await p.evaluate(()=>isSecureContext),true,"real SW requires secure test origin");
+ const form=p.getByRole("form",{name:"Entrar"});await form.getByLabel("Correo").fill(user.email);await form.getByLabel("Contraseña").fill("clave-de-prueba");await form.getByRole("button",{name:"Entrar"}).click();
+ await p.locator(".s-sync").getByRole("heading",{name:"Sincronizar móvil y computadora"}).waitFor();
+ await until(async()=>remote?.rev>=1&&(await pending(p)).dirty===false,"initial sync not confirmed");
+ await until(()=>p.evaluate(async cache=>!!navigator.serviceWorker.controller&&(await caches.keys()).includes(cache),caches[0]),"worker A never controlled");
+ assert.equal(await fingerprintPage(p),fingerprints[0]);
+ // Leave a genuinely unsynced $7.25 expense while offline with A active.
+ await cx.setOffline(true);await p.goto(root+"#/hoy");await p.getByRole("button",{name:/Gasto rápido/}).first().click();
+ const sheet=p.getByRole("dialog",{name:"Gasto rápido"});await sheet.getByLabel(/Monto/).fill("7.25");await sheet.getByLabel("Cuenta",{exact:true}).selectOption("1");await sheet.getByRole("button",{name:"Guardar gasto"}).click();await sheet.waitFor({state:"detached"});
+ checkExpense(await storage(p));assert.equal((await pending(p)).dirty,true);assert.equal(remote.model.txns.length,0);
+ allowCommit=false;published=1;await cx.setOffline(false);
+ // Focus after the real recheck interval; no manual update or synthetic HTML.
+ await p.clock.setFixedTime(new Date(day.getTime()+120000));await p.evaluate(()=>window.dispatchEvent(new Event("focus")));
+ const baselineNav=navigations;
+ await until(async()=>await fingerprintPage(p)===fingerprints[1],"automatic update failed to load build B",45000);
+ await until(()=>p.evaluate(async cache=>{
+  const registration=await navigator.serviceWorker.ready;
+  return !!navigator.serviceWorker.controller&&registration.active===navigator.serviceWorker.controller&&!registration.waiting&&(await caches.keys()).includes(cache);
+ },caches[1]),"worker B never controlled",30000);
+ // A delayed reload or further sync retry must not duplicate or erase the expense.
+ await p.getByRole("button",{name:/Gasto rápido/}).first().waitFor();checkExpense(await storage(p));assert.equal((await pending(p)).dirty,true);assert.equal(remote.model.txns.length,0);assert.ok(rejected>0,"mock should reject at least one pending upload");
+ assert.equal(navigations,baselineNav+1,"automatic upgrade reloads once");
+ // Prove that B's new hashed assets really work from the upgraded worker cache,
+ // not merely in one online navigation after its installation.
+ await cx.setOffline(true);await p.reload();
+ try{await p.getByRole("button",{name:/Gasto rápido/}).first().waitFor();}catch(e){
+ console.log("QA offline B state",{width,url:p.url(),errors,assetFailures,body:(await p.locator("body").innerText()).slice(0,2000),worker:await p.evaluate(async()=>({controller:navigator.serviceWorker.controller?.state,caches:await caches.keys(),secure:isSecureContext,online:navigator.onLine,auth:!!localStorage.getItem("panel-financiero-auth"),meta:JSON.parse(localStorage.getItem("panel-financiero-model-v1.sync")||"{}")?.dirty}))});throw e;
+ }
+ assert.equal(await fingerprintPage(p),fingerprints[1]);checkExpense(await storage(p));assert.equal((await pending(p)).dirty,true);
+ allowCommit=true;await cx.setOffline(false);await p.goto(root+"#/mas");const card=p.locator(".s-sync");await card.getByRole("button",{name:"Sincronizar ahora"}).click();
+ await until(async()=>remote?.model?.txns?.length===1&&(await pending(p)).dirty===false,"pending expense never confirmed after reconnect");checkExpense(remote.model);checkExpense(await storage(p));assert.equal(remote.model.txns.length,1);assert.equal(errors.length,0,errors.join("\n"));
+ assert.equal(assetFailures.length,0,assetFailures.join("\n"));console.log("PASS real automatic A→B upgrade, offline B reload, pending expense $42.75, one remote row and confirmed sync",{width,fingerprints,caches,navigations,rejected,applied});
+ await cx.close();
+ }
+}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

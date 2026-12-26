@@ -131,3 +131,9 @@
 .simple .s-pagos-fijos .s-pf-dia .s-field { flex: 0 1 9.5rem; }
 .simple .s-pagos-fijos .s-pf-dia input { min-height: 44px; }
 .simple .s-pagos-fijos .s-pf-dia .s-problem { flex: 1 1 100%; margin: 0; }
+
+/* De qué cuenta sale: debajo de la fila, a lo ancho, antes de anotar. */
+.simple .s-pagos-fijos .s-pf-row { flex-wrap: wrap; }
+.simple .s-pagos-fijos .s-pf-confirmar { grid-column: 1 / -1; flex: 1 1 100%; width: 100%; display: grid; gap: 8px; padding: 10px 0 4px; text-align: start; }
+.simple .s-pagos-fijos .s-pf-confirmar :is(select, button) { min-height: 44px; }
+.simple .s-pagos-fijos .s-pf-confirmar .s-problem { margin: 0; }

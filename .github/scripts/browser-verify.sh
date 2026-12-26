@@ -97,6 +97,7 @@ suite node server/verify-motion-polish-browser.mjs
 suite node server/verify-sheet-interruption-browser.mjs
 suite node server/verify-financial-typography-browser.mjs
 suite node server/verify-liquidity-chart-detail-browser.mjs
+suite node server/verify-graficos-browser.mjs
 suite node server/verify-payment-sheet-validation-browser.mjs
 suite node server/verify-r6-budget-total-detail-browser.mjs
 suite node server/verify-retina-strokes-browser.mjs

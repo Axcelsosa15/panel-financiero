@@ -145,27 +145,34 @@ try {
   // Filtrar no mueve ni los filtros ni el comienzo de la lista.
   // Un píxel de margen: el desplazamiento puede quedar en medio píxel.
   const igual = (a, b, que) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= 1), `${que} (${b} → ${a})`);
-  for (const width of [320, 390, 1440]) {
-    const { context, page, errores } = await open("#/plan/mes", { viewport: { width, height: 844 } });
-    await todas(page, ".s-mrow");
+  const plan = model.months.find((month) => month.kind === "plan") || model.months[0];
+  const dia = `${plan.year}-${String(plan.month).padStart(2, "0")}-10`;
+  const lugares = [
+    ["Mes", "#/plan/mes", ROWS, ".s-mes-week"],
+    ["Semana", `#/plan/mes/${plan.id}/semana/2`, ROWS / 4, ".s-mes-block"],
+    ["Día", `#/plan/mes/${plan.id}/dia/${dia}`, model.txns.filter((txn) => txn.date === dia).length, ".s-mes-block"],
+  ];
+  for (const [lugar, ruta, cuantas, comienzo] of lugares) for (const width of [320, 390, 1440]) {
+    const { context, page, errores } = await open(ruta, { viewport: { width, height: 844 } });
+    await filas(page, ".s-mrow", (n) => n >= cuantas, `${lugar}: llegan las ${cuantas}`);
     await page.locator(".s-mes-tools").evaluate((node) => { node.scrollIntoView({ block: "start", behavior: "instant" }); scrollBy({ top: -120, behavior: "instant" }); });
     await quieto(page);
     // Contra el documento: Chrome compensa el scroll y escondería el salto.
-    const alturas = () => page.evaluate(() => [".s-mes-filters", ".s-mes-select", ".s-mes-week, .s-mes-ledger > p.s-muted"]
-      .map((sel) => Math.round(document.querySelector(sel).getBoundingClientRect().top + scrollY)));
+    const alturas = () => page.evaluate((lista) => [".s-mes-filters", ".s-mes-select", `${lista}, .s-mes-ledger > p.s-muted`]
+      .map((sel) => Math.round(document.querySelector(sel).getBoundingClientRect().top + scrollY)), comienzo);
     const antes = await alturas();
     const quitar = page.locator(".s-mes-ledger").getByRole("button", { name: "Quitar filtros" });
     const filtros = page.locator(".s-mes-filters button");
     for (let i = 1; i < await filtros.count(); i += 1) {
       await filtros.nth(i).click();
       await quitar.waitFor();
-      igual(await alturas(), antes, `${width}px: «${await filtros.nth(i).textContent()}» no mueve la lista`);
+      igual(await alturas(), antes, `${lugar} ${width}px: «${await filtros.nth(i).textContent()}» no mueve la lista`);
     }
-    assert.ok((await quitar.boundingBox()).height >= 44, `${width}px: «Quitar filtros» se toca bien`);
+    assert.ok((await quitar.boundingBox()).height >= 44, `${lugar} ${width}px: «Quitar filtros» se toca bien`);
     await page.locator(".s-mes-ledger [role=status]").getByText(/^\d+ de \d+$/).waitFor();
     await quitar.click();
     await quitar.waitFor({ state: "detached" });
-    igual(await alturas(), antes, `${width}px: quitar los filtros tampoco`);
+    igual(await alturas(), antes, `${lugar} ${width}px: quitar los filtros tampoco`);
     assert.deepEqual(errores, []);
     await context.close();
   }
