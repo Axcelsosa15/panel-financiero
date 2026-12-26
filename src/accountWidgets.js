@@ -4,6 +4,7 @@
 import { liquidCashToday } from "./paycheck.js";
 import { reconciliationIndex } from "./reconciliation.js";
 import { isTransfer } from "../server/reconciliationReviews.js";
+import { transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "./transferEvidence.js";
 import { roundHalfAway } from "../server/finance.js";
 
 const cashKinds = new Set(["banco", "efectivo"]);
@@ -47,7 +48,8 @@ export function accountWidgets(state = {}) {
   const unknownTodayBalances = liquid.filter(a=>Object.hasOwn(a,"balanceToday")&&!validCentAmount(a.balanceToday));
   const candidateCount = findings.duplicateCount;
   const candidates = findings.duplicateIds;
-  const isPossiblyLiquid = t => !accountById.has(t.accountId) || cashKinds.has(accountById.get(t.accountId)?.kind);
+  const evidence=transferEvidenceLookups(accounts,findings.rows);
+  const isPossiblyLiquid = t => !evidence.accountFor(t) || cashKinds.has(evidence.accountFor(t)?.kind);
   const cashReasons = [];
   if (!today) cashReasons.push("Fecha de referencia sin confirmar");
   if (!liquid.length) cashReasons.push("No hay cuentas de banco o efectivo");
@@ -59,20 +61,8 @@ export function accountWidgets(state = {}) {
   if (unknownTodayBalances.length) cashReasons.push("Saldo de hoy sin confirmar");
   if (rows.some(t=>candidates.has(t.id)&&isPossiblyLiquid(t))) cashReasons.push("Coincidencias por conciliar");
   // A broken transfer cannot be assumed to leave aggregate cash unchanged.
-  const transferred = rows.filter(isTransfer);
-  const groups = new Map();
-  for (const row of transferred) {
-    const key = row.transferGroupId ?? "missing:"+row.id;
-    if (!groups.has(key)) groups.set(key,[]);
-    groups.get(key).push(row);
-  }
-  const incompleteTransfers = [...groups.values()].filter(parts => {
-    const incoming = parts.find(t=>t.transferLeg==="in"), outgoing=parts.find(t=>t.transferLeg==="out");
-    return parts.length!==2 || !incoming || !outgoing || incoming.accountId===outgoing.accountId ||
-      !accountById.has(incoming.accountId) || !accountById.has(outgoing.accountId) ||
-      !validDate(incoming.date) || incoming.date!==outgoing.date || !known(incoming.amount) ||
-      !known(outgoing.amount) || cents(incoming.amount)!==cents(outgoing.amount);
-  });
+  const groups=transferEvidenceGroups(rows,isTransfer);
+  const incompleteTransfers=[...groups.values()].filter(parts=>!verifiedTransferPair(parts,{...evidence,validDate}));
   if (incompleteTransfers.some(parts=>parts.some(isPossiblyLiquid))) cashReasons.push("Transferencias por revisar");
   const knownLiquid = liquid.filter(a=>known(a.balance));
   // Don't fabricate a value for a missing balance; compute returns numbers,

@@ -124,6 +124,7 @@ suite node server/verify-reconciliation-batch-browser.mjs
 suite node server/verify-reconciliation-paging-browser.mjs
 suite node server/verify-obligaciones-incompletas-browser.mjs
 suite node server/verify-account-widgets-browser.mjs
+suite node server/verify-transfer-evidence-browser.mjs
 suite node server/verify-creditor-layout-browser.mjs
 suite node server/verify-account-activity-browser.mjs
 

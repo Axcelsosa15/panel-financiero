@@ -100,7 +100,7 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
     row.monthLinkAvailable=idKey(row.monthId)===idKey(month.month?.id)&&linkableMonths.has(idKey(row.monthId));
     rows.push(row);const key=idKey(row.id);txnIdCounts.set(key,(txnIdCounts.get(key)||0)+1);
     if(isTransfer(row)&&row.transferGroupId!=null){
-      const group=row.transferGroupId,legs=transferGroups.get(group)||[];legs.push(row);transferGroups.set(group,legs);
+      const group=idKey(row.transferGroupId),legs=transferGroups.get(group)||[];legs.push(row);transferGroups.set(group,legs);
     }
   }
   const duplicateTxn = t=>idKey(t.id)==null || txnIdCounts.get(idKey(t.id))!==1;

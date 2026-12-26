@@ -138,7 +138,7 @@ export default function Cheque({ state, save }) {
               Estimación incompleta: {plan.warnings.length === 1 ? "1 aviso" : `${plan.warnings.length} avisos`} sobre importes o fechas. Revísalos antes de gastar. <span className="s-cheque-warn-more">Ver lista</span>
             </summary>
             <ul>
-              {plan.warnings.map((warning, index) => <li key={`${index}-${warning}`}>{warning}</li>)}
+              {plan.warnings.map((warning, index) => <li key={`${index}-${warning}`}>{warning}{/transferencias? por revisar/.test(warning)?<> <a className="s-link" href={toSimpleHref("#/cuentas#transferencia")}>Revisar transferencias →</a></>:null}</li>)}
             </ul>
           </details>
           <a className="s-link" href="#/plan/pasivos">Ver Pasivos →</a>

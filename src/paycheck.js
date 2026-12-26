@@ -8,6 +8,9 @@ import {
   roundHalfAway,
 } from "../server/finance.js";
 
+import { isTransfer } from "../server/ledgerRules.js";
+import { transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "./transferEvidence.js";
+import { validDate } from "./financialMap.js";
 import { fechaCorta } from "./format.js";
 
 const cents = (n) => Math.round(roundHalfAway(Number(n), 2) * 100);
@@ -108,6 +111,13 @@ function obligations(state) {
   const today = asDate(state.today);
   const txns = collectProjectionTxns(state);
   const liquidIds = liquidAccountIds(state);
+  // Reserve/forecast uses registered figures, never certifies a malformed
+  // transfer merely because both raw amounts match.
+  const allRows=(state.ledger||[]).flatMap(month=>(month.transactions||[]).filter(Boolean));
+  const evidence=transferEvidenceLookups(state.accounts.rows||[],allRows);
+  const affected=[...transferEvidenceGroups(allRows,isTransfer).values()]
+    .filter(legs=>!verifiedTransferPair(legs,{...evidence,validDate})&&legs.some(t=>!evidence.accountFor(t)||liquidIds.has(t.accountId)));
+  if(affected.length)warnings.push(`${affected.length} ${affected.length===1?"transferencia":"transferencias"} por revisar; el margen usa los importes registrados, no una conciliación confirmada.`);
 
   for (const d of state.debts.rows) {
     if (d.currentBalance != null && d.currentBalance <= 0) continue;
