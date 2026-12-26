@@ -61,6 +61,35 @@ assert.deepEqual(semanaDe("2027-01-02"), { desde: "2026-12-28", hasta: "2027-01-
 assert.equal(semanaDe("no"), null);
 ok("la semana va de lunes a domingo");
 
+// Una fecha imposible no debe entrar en una semana que cruza de mes.
+{
+  const dateState = {
+    today: "2026-03-01",
+    settings: { topes: [{ categoria: "Comida", seccion: "variable", dia: 10, semana: 10 }] },
+    budget: {},
+    activeMonth: { id: 1 },
+    ledger: [{ month: { id: 1, kind: "plan" }, transactions: [
+      { date: "2026-02-28", name: "Comida", section: "variable", amount: 1.23 },
+      { date: "2026-02-30", name: "Comida", section: "variable", amount: 9.99 },
+      { date: "2026-02-28", name: "", section: "variable", amount: 1.23 },
+      { date: "2026-02-30", name: "", section: "variable", amount: 9.99 },
+    ] }],
+  };
+  assert.equal(topesHoy(dateState)[0].semana.gastado, 1.23);
+  assert.equal(topesModel.topesSinCategoria(dateState).semana, 1.23);
+  assert.equal(semanaDe("2026-02-30"), null);
+  assert.equal(topesHoy(dateState, "2026-02-30")[0].semana, null);
+  assert.equal(topesHoy(dateState, "2026-02-30")[0].dia, null);
+  assert.equal(topesHoy(dateState, "2026-02-28")[0].dia.gastado, 1.23);
+  assert.deepEqual(semanaDe("2028-02-29"), { desde: "2028-02-28", hasta: "2028-03-05" });
+  assert.equal(semanaDe("2027-02-29"), null);
+  for (const invalida of ["2026-13-01", "2026-02-28T00:00:00Z", "2026-00-10", "0000-01-01", "9999-12-31"]) {
+    assert.equal(semanaDe(invalida), null, invalida);
+  }
+  assert.deepEqual(semanaDe("0099-03-01"), { desde: "0099-02-23", hasta: "0099-03-01" });
+}
+ok("M06 topes con o sin categoría: fecha civil real, incluido año bisiesto");
+
 const txn = (id, date, name, amount, section = "variable", extra = {}) => ({ id, date, name, amount, section, ...extra });
 const state = {
   today: "2027-01-02",
