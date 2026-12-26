@@ -1177,7 +1177,12 @@ export function compute(model, todayInput) {
   const totalBalance = balances.reduce((sum, debt) => sum + centsOf(owedBalance(debt)), 0)/100;
   const totalMin = sumCents(debtRows, (debt) => debt.minPayment);
   const activeDebt = activeDebtSummary(debtRows);
-  const weightedApr = totalBalance ? balances.reduce((sum, debt) => sum + owedBalance(debt) * num(debt.apr), 0) / totalBalance : 0;
+  // APR ponderado solo con las deudas que tienen tasa: no saber el APR no es pagar 0%.
+  const owing = balances.filter((debt) => owedBalance(debt) > 0);
+  const owingWithApr = owing.filter((debt) => !isBlank(debt.apr));
+  const owedWithApr = sumCents(owingWithApr, (debt) => owedBalance(debt));
+  const weightedApr = owedWithApr ? owingWithApr.reduce((sum, debt) => sum + owedBalance(debt) * num(debt.apr), 0) / owedWithApr : null;
+  const weightedAprMissing = owing.length - owingWithApr.length;
   const interestMonth = debtRows.reduce((sum, debt) => sum + num(debt.monthlyInterest), 0);
   const totalPaidAll = sumCents(debtRows, (debt) => debt.totalPaid);
   // «Mayor APR»: la primera en avalancha, que ya deja fuera las saldadas.
@@ -1559,6 +1564,7 @@ export function compute(model, todayInput) {
       activeTotalBalance: activeDebt.totalBalance,
       activeTotalMin: activeDebt.totalMin,
       weightedApr,
+      weightedAprMissing,
       interestMonth,
       totalPaid: totalPaidAll,
       actualPaid: sumCents(debtRows, debt => debt.actualPaid),
