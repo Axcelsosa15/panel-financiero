@@ -183,6 +183,7 @@ const SUITES = [
   "server/verify-save-queue.js",
   "server/verify-sync-parent-conflicts.js",
   "server/verify-plan-confirmation-conflict.js",
+  "server/verify-plan-reservations.js",
   "server/verify-sync-generated.js",
   "server/verify-debt-payment-submission.js",
   "server/verify-presupuesto-coherente.js",

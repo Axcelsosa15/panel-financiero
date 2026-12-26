@@ -1,3 +1,4 @@
+import { mergeReservation } from "../../server/planReservations.js";
 import { bankSyncReview } from "./bankSyncReview.js";
 import { normalizarTextoHuella } from "../banco/csv.js";
 import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts } from "../../server/bankDirectory.js";
@@ -63,14 +64,14 @@ function nombreDe(fila) {
   return String(fila?.name || fila?.label || fila?.debtName || fila?.firm || fila?.date || "");
 }
 
-function mergeValue(base, local, remote, ctx = null) {
+function mergeValue(base, local, remote, ctx = null, collection = null) {
   if (sameValue(local, remote)) return local;
   if (sameValue(local, base)) return remote;
   if (sameValue(remote, base)) return local;
   const lists = [base, local, remote].filter((value) => value !== undefined);
   if (lists.length && lists.every((value) => Array.isArray(value)) && lists.some(isIdList)
     && lists.every((value) => value.length === 0 || isIdList(value))) {
-    return mergeIdList(base || [], local || [], remote || [], ctx);
+    return mergeIdList(base || [], local || [], remote || [], ctx, collection);
   }
   if (isPlainObject(local) && isPlainObject(remote)) {
     return mergeObject(isPlainObject(base) ? base : {}, local, remote, ctx);
@@ -97,7 +98,7 @@ function mergeObject(base, local, remote, ctx = null) {
       out[key] = remote[key];
       continue;
     }
-    out[key] = mergeValue(base[key], local[key], remote[key], dentro(ctx, key));
+    out[key] = mergeValue(base[key], local[key], remote[key], dentro(ctx, key), key);
   }
   return out;
 }
@@ -119,7 +120,7 @@ function distinctNewRows(local, remote) {
   return !sameValue(localFields, remoteFields);
 }
 
-function mergeIdList(base, local, remote, ctx = null) {
+function mergeIdList(base, local, remote, ctx = null, collection = null) {
   const baseMap = byId(base);
   const localMap = byId(local);
   const remoteMap = byId(remote);
@@ -137,7 +138,19 @@ function mergeIdList(base, local, remote, ctx = null) {
         reId.push(r);
         continue;
       }
-      out.push(mergeValue(b, l, r, ctx && { choques: ctx.choques, lista: ctx.lista || ctx.ruta.join("."), fila: l }));
+      const rowCtx = ctx && { choques: ctx.choques, lista: ctx.lista || ctx.ruta.join("."), fila: l };
+      const reservation = collection === "plans" ? mergeReservation(b,l,r) : null;
+      if (reservation) {
+        const strip = row => { const rest = { ...row }; delete rest.saved; delete rest.reservationState; return rest; };
+        const { conflict, ...fields } = reservation;
+        if (conflict) {
+          if (!rowCtx) throw new Error("Dos dispositivos cambiaron el importe apartado sin una base común. Revisa ambos importes antes de sincronizar.");
+          anotarChoque(dentro(rowCtx,"saved"),conflict.queda,conflict.descartado);
+        }
+        const row = { ...mergeValue(strip(b),strip(l),strip(r),rowCtx), ...fields };
+        if (row.section === "ingreso" && row.saved > 0) throw new Error("Un dispositivo cambió el plan a ingreso y otro apartó dinero. Revisa el tipo y el importe antes de sincronizar.");
+        out.push(row);
+      } else out.push(mergeValue(b, l, r, rowCtx));
     } else if (l) {
       if (b && sameValue(l, b)) continue; // la nube lo borró
       out.push(l);

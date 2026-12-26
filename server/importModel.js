@@ -1,3 +1,4 @@
+import { readReservation } from "./planReservations.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
 import { cleanDebtAccountLinks } from "./debtAccountLink.js";
 /**
@@ -372,6 +373,7 @@ export function normalizeImportModel(raw) {
     if (plan.section === "ingreso" && saved > 0) fail("Un ingreso esperado no se puede apartar antes de recibirlo");
     return { ...plan, id: requireId(item.id, index + 1), accountId,
       amount: money(plan.amount, "Movimiento planeado"), saved,
+      ...(item.reservationState != null ? { reservationState: readReservation({ ...item, saved }, fail) } : {}),
       dueDate: realDate(plan.dueDate, "Movimiento planeado"),
       paidDate: realDate(plan.paidDate, "Movimiento planeado pagado"),
       paidTxnId: optionalId(plan.paidTxnId),
