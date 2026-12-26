@@ -42,9 +42,9 @@ for(const [width,height] of [[320,568],[390,844],[430,932]])for(const daily of [
  await amount.fill("125.50");
  assert.ok(await save.isEnabled(),label+": con monto, Guardar se habilita");
  const checkCTA=async()=>assert.ok(await save.evaluate(node=>{
-  const r=node.getBoundingClientRect(),dock=document.querySelector(".s-flows-bottom").getBoundingClientRect();
+  const r=node.getBoundingClientRect();
   const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
-  return r.top>=0&&r.bottom<=innerHeight&&node.contains(hit);
+  return r.top>=0&&r.bottom<=innerHeight&&node.contains(hit)&&node.scrollWidth<=node.clientWidth+1;
  }),label+": CTA visible y tocable dentro de la hoja");
  await checkCTA();
  await f.getByRole("button",{name:/Añadir detalles/}).click();

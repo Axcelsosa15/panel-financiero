@@ -47,6 +47,7 @@ import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import "./simple.css";
 import "./pfinance-v3.css";
 import "./aspecto.css";
+import "./quickSheet.css";
 
 /** Deudas solo tiene una pestaña nativa: las otras dos envuelven páginas viejas. */
 function DeudasPage({ state, save }) {

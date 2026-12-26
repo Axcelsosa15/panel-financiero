@@ -21,12 +21,12 @@ async function check(form,field,text) {
  assert.equal(await field.getAttribute("aria-describedby"),data.id);
  return data;
 }
-try{for(const width of [320,390,430])for(const mode of ["inline","sheet"]){
+try{for(const width of [320,390,430])for(const mode of ["route","sheet"]){
  const cx=await b.newContext({viewport:{width,height:width===320?568:width===390?844:932},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();p.setDefaultTimeout(5000);let errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(now);
  await p.addInitScript(({model,key})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));localStorage.setItem("panel-financiero-vidrio","on");}},{model,key});
- await p.goto(root+(mode==="inline"?"#/hoy/anotar":"#/hoy"));if(mode==="sheet")await p.locator(".s-bottom-add").tap();
- const form=mode==="inline"?p.locator(".s-quick.is-inline"):p.getByRole("dialog").locator(".s-quick");
+ await p.goto(root+(mode==="route"?"#/hoy/anotar":"#/hoy"));if(mode==="sheet")await p.locator(".s-bottom-add").tap();
+ const form=p.getByRole("dialog",{name:"Gasto rápido"}).locator(".s-quick");
  await form.waitFor();const input=form.locator("#s-quick-amount");
  const before=await p.evaluate(k=>localStorage.getItem(k),key);
  await input.fill("0");await form.getByRole("button",{name:"Guardar gasto",exact:true}).tap();
@@ -50,15 +50,18 @@ try{for(const width of [320,390,430])for(const mode of ["inline","sheet"]){
  await form.getByRole("button",{name:/Guardar gasto/}).tap();await check(form,date,"Para fechas futuras");
  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
  await date.fill("2026-12-24");
- if(mode==="sheet"){
+ {
   await p.getByRole("dialog").getByRole("button",{name:"Cerrar",exact:true}).tap();await p.getByRole("dialog").waitFor({state:"detached"});
-  await p.locator(".s-bottom-add").tap();await form.waitFor();
+  if(mode==="route"){ await p.waitForURL("**/#/hoy"); await p.goto(root+"#/hoy/anotar"); }
+  else await p.locator(".s-bottom-add").tap();
+  await form.waitFor();
   assert.equal(await input.inputValue(),"10.25","The draft survives close/reopen after validation errors");
  }
  await form.getByLabel("Cuenta",{exact:true}).selectOption("1");
  await form.getByRole("button",{name:/Guardar gasto/}).tap();
  await waitForPageState(p, ({key})=>JSON.parse(localStorage.getItem(key)).txns.length===1, {key}, 5000);
  const saved=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+ if(mode==="route")await p.waitForURL("**/#/hoy");
  assert.equal(saved[0].amount,10.25);assert.equal(saved[0].accountId,1);assert.deepEqual(errors,[]);
  console.log("PASS",width,mode,JSON.stringify(invalid));
  await cx.close();
