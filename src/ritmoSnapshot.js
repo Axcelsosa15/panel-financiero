@@ -20,6 +20,7 @@
  *
  * Funciones puras, probadas en server/verify-ritmo-snapshot.js.
  */
+import { normalizarHorarioCierre } from "../supabase/functions/ritmo-push/horarioCierre.js";
 import { esGastoVariable, estadoRitmoHoy, presupuestoRitmo, ritmoDisponible } from "./simple/hoyResumen.js";
 
 const ESTADOS = { bien: "vas-bien", apretado: "apretado", pasado: "pasado" };
@@ -43,6 +44,7 @@ function cents(value) {
  * @param {number} input.diasRestantes  Días del mes contando hoy (>= 1).
  * @param {string} input.fecha          "YYYY-MM-DD" local.
  * @param {string} input.actualizadoEn  ISO 8601.
+ * @param {number[]} [input.cierrePorDia] Horas locales de lunes a domingo.
  */
 export function ritmoSnapshot(input) {
   const budget = cents(input?.budgetTotal);
@@ -52,8 +54,10 @@ export function ritmoSnapshot(input) {
   const restante = cents(budget - gastadoMes);
   const restanteLibre = cents(restante - Math.max(0, cents(input?.reservado)));
 
+  const cierrePorDia = normalizarHorarioCierre(input?.cierrePorDia);
   const base = {
     version: 2,
+    ...(cierrePorDia ? { cierrePorDia } : {}),
     fecha: String(input?.fecha || ""),
     actualizadoEn: String(input?.actualizadoEn || ""),
     moneda: "USD",
@@ -203,6 +207,7 @@ export function ritmoSnapshotDeEstado(state, ahora = new Date()) {
     meta: metaPrincipal(state),
     deudaProxima: deudaProxima(state),
     rachaDias: rachaDias(state),
+    cierrePorDia: state?.settings?.cierrePorDia,
   });
   snap.gastoGrandeHoy=gastoGrandeHoy(state,snap.hoy.presupuesto);
   return snap;

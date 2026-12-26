@@ -148,7 +148,9 @@ export function reglaManana(ultimo, fechaLocal) {
   };
 }
 
-/** Cierre 9:00 PM: mañana baja ≥ 20 % frente a lo que podías gastar hoy. */
+export { horaCierrePorDia, normalizarHorarioCierre } from "./horarioCierre.js";
+
+/** Cierre a la hora elegida: mañana baja ≥ 20 % frente a lo que podías gastar hoy. */
 export function reglaCierre(snapshot, fechaLocal) {
   if (!snapshot || snapshot.estado === "sin-presupuesto") return null;
   if (snapshot.fecha !== fechaLocal) return null;

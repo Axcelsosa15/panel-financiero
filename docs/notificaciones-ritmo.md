@@ -40,7 +40,7 @@ quiere un ritmo solo de gasto variable, se cambia el productor.
 | `manana` | 8:00 AM local: «De tu presupuesto quedan $X para hoy» | encendida |
 | `umbral-80` | el % del día cruza 80 hacia arriba | encendida |
 | `umbral-100` | gastas más que tu día, aunque sea un centavo | encendida |
-| `manana-baja` | 9:00 PM, si mañana baja ≥ 20 % vs hoy | encendida |
+| `manana-baja` | 9:00 PM por defecto, si mañana baja ≥ 20 % vs hoy | encendida |
 | `mes-exceso` | el restante del mes cruza a negativo | encendida |
 | `gasto-grande` | un gasto de hoy cruza el 80 % de tu día | encendida |
 | `meta-cerca` | tu meta principal cruza el 90 % | encendida |
@@ -52,7 +52,8 @@ quiere un ritmo solo de gasto variable, se cambia el productor.
   racha-7 > manana. Lo que sobra se descarta, no se encola.
 - **Silencio 10:00 PM – 7:00 AM** locales (zona guardada en la
   suscripción); lo que caiga ahí se descarta, salvo mes-exceso, que espera
-  a las 7:00 AM (si ayer no se avisó ya, aunque no abras el panel).
+  a las 7:00 AM (si ayer no se avisó ya, aunque no abras el panel). Solo el
+  cierre programado explícitamente a las 10 u 11 PM puede salir durante el silencio.
 - Un aviso que ningún aparato aceptó no cuenta: no gasta el cupo del día.
 - Cada regla, **una vez por día** (tabla `notificaciones_enviadas`), aunque
   borres un gasto y vuelvas a cruzar el umbral.
@@ -120,7 +121,7 @@ aparato y en tu suscripción, así que tus otros aparatos la leen de ahí.
 si está, manda esa.) Sin clave, la tarjeta dice exactamente que falta y
 no pide permiso de notificaciones.
 
-### 4. Reloj: resumen 8 AM, deuda por vencer y cierre 9 PM
+### 4. Reloj: resumen 8 AM, deuda por vencer y cierre configurable
 
 Los umbrales se evalúan solos al guardar (el panel avisa a la función).
 El resumen de las 8:00 AM y el aviso de cierre necesitan un reloj que
@@ -155,14 +156,18 @@ select cron.schedule(
 
 Si este paso se salta, los cruces (80/100 %, gasto grande, meta cerca,
 racha, mes-exceso) funcionan igual al guardar. El resumen 8 AM, el aviso
-de deuda a 3 días y el cierre 9 PM necesitan el reloj: sin él no llegan
+de deuda a 3 días y el cierre (9 PM por defecto) necesitan el reloj: sin él no llegan
 con el panel cerrado. El resumen usa el snapshot de hoy o, si aún no has
 abierto el panel, el de ayer del mismo mes: manda el «mañana» que ayer
 quedó calculado y dice «Con lo anotado hasta ayer». Con dos días sin abrir,
 el día 1 o con el mes ya pasado no hay resumen. Si a las 8 algo falla, el
 resumen y el aviso de deuda se reintentan a las 9 y a las 10, sin repetirse;
-el resumen tardío no sale si ese día ya abriste el panel. El cierre de las
-9 PM no tiene reintento: a las 10 PM empieza el silencio. Si la base no
+el resumen tardío no sale si ese día ya abriste el panel. El cierre solo
+se evalúa durante la hora local configurada. Contrato para conectar Ajustes:
+`settings.cierrePorDia` es un arreglo de siete horas enteras (lunes a domingo,
+7–23), enviado en el snapshot. Si falta o es inválido, conserva las 9 PM.
+La interfaz y la persistencia de esa preferencia quedan para la integración
+de Ajustes; no se añade una tabla ni se modifica el cron. Si la base no
 responde, la función devuelve 500 en vez de «0 enviadas». Para apagar el reloj:
 `select cron.unschedule('ritmo-reloj');`
 

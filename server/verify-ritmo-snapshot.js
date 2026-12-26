@@ -146,6 +146,13 @@ check("desde el estado: mes en curso aunque el activo sea otro", () => {
   assert.equal(s.mes.restante, 606.85);
   assert.equal(s.hoy.presupuesto, 52.11);
   assert.equal(s.hoy.queda, 33.61);
+  const cierrePorDia = [21,23,19,21,21,21,20];
+  const configurado = ritmoSnapshotDeEstado({...state, settings: {cierrePorDia}}, new Date("2026-12-20T15:04:05Z"));
+  assert.deepEqual(configurado.cierrePorDia, cierrePorDia);
+  assert.notEqual(configurado.cierrePorDia, cierrePorDia);
+  assert.equal(snapshotCambioMaterial(s, configurado), true);
+  assert.deepEqual(configurado.hoy, s.hoy);
+  assert.equal(Object.hasOwn(ritmoSnapshotDeEstado({...state, settings: {cierrePorDia: [21,23]} }), "cierrePorDia"), false);
 });
 
 check("cambio material ignora la hora, no las cifras", () => {
