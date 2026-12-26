@@ -77,6 +77,11 @@ for(const daily of ["v3","actual"])for(const [width,height,reducedMotion] of [[3
  assert.match(await heroe.locator(".s-deudas-impacto").innerText(),/Con tus \$100 de extra quedas libre .* que sin pago extra\./,label);
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+": no se sale con el aviso");
  await heroe.screenshot({path:`qa-screenshots/deudas-encabezado-${daily}-${width}-${reducedMotion}.png`});
+ // TEMPORAL (se quita antes de unir): las capturas de CI no se pueden bajar desde la sesión que revisa.
+ if(process.env.QA_PNG_LOG&&reducedMotion==="no-preference"&&width!==320){
+  const img=await heroe.screenshot({type:"jpeg",quality:60});
+  console.log(`QA-IMG ${daily}-${width} ${img.toString("base64")}`);
+ }
  assert.deepEqual(errores,[],label);
  await cx.close();
  console.log("PASS encabezado de Deudas vivo",label);
