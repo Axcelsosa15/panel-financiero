@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { api } from "../api";
 import { Edit } from "../ui";
+import { activeDebtSummary, asDate, simulate } from "../../server/finance.js";
 import { hrefOf } from "./routes.js";
 import { money } from "./simpleModel.js";
 import { encabezadoDeudas } from "./deudasEncabezado.js";
@@ -15,9 +16,82 @@ import "./deudas.css";
  * pago extra se cambian también aquí, junto a lo que mueven. Son el MISMO ajuste
  * del hogar que cambia el Simulador (`settings.strategy`, `settings.extraPayment`):
  * otra entrada, no una copia.
+ *
+ * 26 dic: más vivo sin quitar ninguna cifra. Las tarjetas de Avalancha y Bola
+ * de nieve también eligen la estrategia (el selector sigue), cada una lleva una
+ * barra con su plazo comparado y lo que ganas o pierdes frente a la tuya, y el
+ * pago extra trae atajos y una línea que dice cuánto te adelanta. El movimiento
+ * sigue las reglas del 24 dic: solo transform y opacity, 200 ms o menos, nada
+ * con «reducir movimiento», y las cifras nunca «cuentan» hasta el total.
  */
+
+/** Atajos del pago extra. 0 es «sin extra». */
+export const ATAJOS_EXTRA = [0, 50, 100, 200];
+/** Lo que se prueba en la línea de impacto cuando aún no pagas extra. */
+const EXTRA_DE_PRUEBA = 50;
+
+const meses = (n) => (n === 1 ? "1 mes" : `${n} meses`);
+
+/**
+ * Cuánto te adelanta el pago extra, con el mismo simulate() del Simulador.
+ * Con extra: frente a solo el mínimo. Sin extra: lo que harían $50 al mes.
+ * Solo lee; con datos raros devuelve null y no se enseña nada.
+ */
+export function impactoExtra(state, h) {
+  if (!h || h.vacio || !h.meses || !h.opciones.length) return null;
+  try {
+    const rows = Array.isArray(state?.debts?.rows) ? state.debts.rows : [];
+    const debts = activeDebtSummary(rows).rows;
+    const hoy = asDate(state?.today);
+    if (!(hoy instanceof Date) || Number.isNaN(hoy.getTime())) return null;
+    const start = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
+    const elegida = h.opciones.find((o) => o.elegida);
+    const prueba = h.extra > 0 ? 0 : EXTRA_DE_PRUEBA;
+    const otra = simulate({ debts, strategy: h.estrategia, extra: prueba, start });
+    if (!otra.months || !Number.isFinite(otra.interest) || elegida?.interes == null) return null;
+    if (h.extra > 0) {
+      const adelanto = otra.months - h.meses;
+      const ahorro = Math.round((otra.interest - elegida.interes) * 100) / 100;
+      return adelanto > 0 || ahorro >= 1 ? { tipo: "actual", extra: h.extra, adelanto, ahorro } : null;
+    }
+    const adelanto = h.meses - otra.months;
+    const ahorro = Math.round((elegida.interes - otra.interest) * 100) / 100;
+    return adelanto > 0 || ahorro >= 1 ? { tipo: "prueba", extra: prueba, adelanto, ahorro, libre: otra.freeLabel } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Frente a la tuya: «2 meses antes · $410 menos de interés», o «igual que la tuya». */
+export function frenteATuya(o, tuya) {
+  if (!tuya || o.elegida || o.meses == null || tuya.meses == null) return "";
+  const partes = [];
+  const dm = tuya.meses - o.meses;
+  if (dm) partes.push(`${meses(Math.abs(dm))} ${dm > 0 ? "antes" : "después"}`);
+  if (o.interes != null && tuya.interes != null) {
+    const di = Math.round((tuya.interes - o.interes) * 100) / 100;
+    if (Math.abs(di) >= 1) partes.push(`${money(Math.abs(di))} ${di > 0 ? "menos" : "más"} de interés`);
+  }
+  return partes.length ? partes.join(" · ") : "igual que la tuya";
+}
+
+/**
+ * Una cifra que, cuando cambia, se asienta en su sitio (sin contar hasta el
+ * total). La primera vez se enseña quieta.
+ */
+function Cifra({ valor, children }) {
+  const [previo, setPrevio] = useState(valor);
+  const [vuelta, setVuelta] = useState(0);
+  if (previo !== valor) {
+    setPrevio(valor);
+    setVuelta(vuelta + 1);
+  }
+  return <dd key={vuelta} className={`s-deudas-num${vuelta ? " is-cambio" : ""}`}>{children}</dd>;
+}
+
 export default function DeudasEncabezado({ state, save }) {
   const h = useMemo(() => encabezadoDeudas(state), [state]);
+  const impacto = useMemo(() => (save ? impactoExtra(state, h) : null), [save, state, h]);
 
   // Lo que había antes del último cambio hecho aquí, para compararlo y volver.
   const [cambio, setCambio] = useState(null);
@@ -58,23 +132,29 @@ export default function DeudasEncabezado({ state, save }) {
     );
   }
 
+  const tuya = h.opciones.find((o) => o.elegida);
+  // La barra de cada estrategia: su plazo frente al más largo de las tres.
+  const masLargo = Math.max(0, ...h.opciones.map((o) => o.meses || 0));
+  const largo = (o) => (o.meses && masLargo ? Math.max(0.06, o.meses / masLargo) : 1);
+  const elegible = (o) => Boolean(save) && o.strategy !== "Híbrida";
+
   return (
     <>
     <section className="s-hero s-deudas-hero" aria-label="Resumen de deudas">
       <dl className="s-deudas-cifras">
-        <div>
+        <div className="is-total">
           <dt className="s-eyebrow">Deuda registrada</dt>
-          <dd className="s-deudas-num">{money(h.total)}</dd>
+          <Cifra valor={h.total}>{money(h.total)}</Cifra>
           <dd className="s-deudas-sub">{h.count === 1 ? "1 deuda" : `${h.count} deudas`}</dd>
         </div>
         <div>
           <dt className="s-eyebrow">Mínimo del mes</dt>
-          <dd className="s-deudas-num">{money(h.minimo)}</dd>
+          <Cifra valor={h.minimo}>{money(h.minimo)}</Cifra>
           <dd className="s-deudas-sub">{h.extra > 0 ? `+ ${money(h.extra)} de extra` : "sin pago extra"}</dd>
         </div>
         <div>
           <dt className="s-eyebrow">{h.provisional?"Plazo provisional":"Plazo estimado"}</dt>
-          <dd className="s-deudas-num">{h.libre || "—"}</dd>
+          <Cifra valor={h.libre}>{h.libre || "—"}</Cifra>
           <dd className="s-deudas-sub">{h.estrategia}{h.meses ? ` · ${h.meses} meses` : ""}</dd>
         </div>
       </dl>
@@ -85,13 +165,36 @@ export default function DeudasEncabezado({ state, save }) {
 
       {h.opciones.length ? (
         <ul className="s-deudas-estrategias" aria-label="Las tres estrategias con el mismo pago">
-          {h.opciones.map((o) => (
-            <li key={o.strategy} className={o.elegida ? "is-elegida" : ""}>
-              <span>{o.strategy}{o.elegida ? " · la tuya" : o.strategy === "Híbrida" ? " · solo para comparar" : ""}</span>
-              <strong>{o.libre || "Más de 30 años"}</strong>
-              <small>{o.interes == null ? "interés sin calcular" : `${money(o.interes)} de interés estimado`}</small>
-            </li>
-          ))}
+          {h.opciones.map((o) => {
+            const frente = frenteATuya(o, tuya);
+            const contenido = (
+              <>
+                <span>{o.strategy}{o.elegida ? " · la tuya" : o.strategy === "Híbrida" ? " · solo para comparar" : ""}</span>
+                <strong>{o.libre || "Más de 30 años"}</strong>
+                <small>{o.interes == null ? "interés sin calcular" : `${money(o.interes)} de interés estimado`}</small>
+                {frente ? <small className="s-deudas-frente">{frente}</small> : null}
+                <i className="s-deudas-barra" aria-hidden="true" style={{ "--largo": largo(o) }} />
+              </>
+            );
+            const clase = [o.elegida && "is-elegida", o.strategy === "Híbrida" && "is-comparar"].filter(Boolean).join(" ");
+            return (
+              <li key={o.strategy} className={clase || undefined}>
+                {elegible(o) ? (
+                  <button
+                    type="button"
+                    className="s-deudas-opcion"
+                    aria-pressed={o.elegida}
+                    disabled={ocupado}
+                    onClick={() => { if (!o.elegida) cambiar("strategy", o.strategy).catch(() => {}); }}
+                  >
+                    {contenido}
+                  </button>
+                ) : (
+                  <div className="s-deudas-opcion">{contenido}</div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       ) : null}
 
@@ -119,7 +222,34 @@ export default function DeudasEncabezado({ state, save }) {
               onSave={(value) => cambiar("extraPayment", value)}
             />
           </label>
+          <div className="s-chips s-deudas-atajos" role="group" aria-label="Probar un pago extra">
+            {ATAJOS_EXTRA.map((n) => {
+              const on = h.extra === n;
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  className={on ? "s-chip is-on" : "s-chip"}
+                  aria-pressed={on}
+                  disabled={ocupado}
+                  onClick={() => { if (!on) cambiar("extraPayment", n).catch(() => {}); }}
+                >
+                  {n ? `+${money(n)}` : "Sin extra"}
+                </button>
+              );
+            })}
+          </div>
         </div>
+      ) : null}
+
+      {impacto ? (
+        <p className="s-deudas-impacto">
+          {impacto.tipo === "actual" ? <>Con tus <strong>{money(impacto.extra)}</strong> de extra</> : <>Con <strong>{money(impacto.extra)}</strong> de extra al mes</>}
+          {impacto.adelanto > 0 ? <> {impacto.tipo === "actual" ? "quedas" : "quedarías"} libre <strong>{meses(impacto.adelanto)} antes</strong>{impacto.tipo === "prueba" && impacto.libre ? ` (${impacto.libre})` : ""}</> : null}
+          {impacto.adelanto > 0 && impacto.ahorro >= 1 ? " y" : null}
+          {impacto.ahorro >= 1 ? <> {impacto.tipo === "actual" ? "pagas" : "pagarías"} <strong>{money(impacto.ahorro)} menos</strong> de interés</> : null}
+          {impacto.tipo === "actual" ? " que solo con el mínimo." : "."}
+        </p>
       ) : null}
 
       {/* Si el valor ya volvió a ser el de antes (Deshacer de arriba), no hay nada que contar. */}
@@ -134,7 +264,7 @@ export default function DeudasEncabezado({ state, save }) {
       ) : null}
 
       <p className="s-hero-foot">
-        <a href={hrefOf("/plan/simulador")}>Probar otros pagos en el Simulador →</a>
+        <a className="s-deudas-simular" href={hrefOf("/plan/simulador")}>Probar otros pagos en el Simulador <span aria-hidden="true">→</span></a>
       </p>
     </section>
     {/* El aviso va fuera del bloque oscuro para no competir con las cifras. */}
