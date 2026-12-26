@@ -1,7 +1,7 @@
 /** Simulador: escenarios «¿Y si pagas más?» y lectura del pago extra. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { simulate, compute } from "./finance.js";
+import { simulate, compute, ledgerFlowTotals, simulatorOrderTotals, sumCents } from "./finance.js";
 import { extraScenarios, parseExtra, parseDraftExtra, previewSimulation, simulationDataQuality } from "../src/simuladorScenarios.js";
 
 const debts = [
@@ -66,3 +66,19 @@ assert.deepEqual(parseDraftExtra("$1,250.05"),{value:1250.05,error:""});
 assert.deepEqual(parseDraftExtra(""),{value:null,error:""});
 for(const bad of ["100.1234","100000000.01","-1","abc"]){assert.ok(parseDraftExtra(bad).error,bad);}
 console.log("PASS precise scenario projection matches saved engine, including empty, cents and max amount");
+
+// L1-9: independent monthly-cent example: 24% APR, $1,000 principal, $50/min.
+const exact = simulate({ debts:[{id:1,name:"Céntimos",currentBalance:1000,apr:.24,minPayment:50}],strategy:"Avalancha",extra:0,start:new Date(2027,0,1) });
+assert.equal(exact.interest,289.88);
+assert.equal(exact.savings,0);
+assert.equal(exact.centPrecisionLimited,false);
+assert.equal(exact.projection[0].interest,20);
+assert.equal(simulate({debts:[{id:1,name:"Medio centavo",currentBalance:1,apr:.06,minPayment:2}],strategy:"Avalancha",extra:0,start:new Date(2027,0,1)}).interest,.01);
+const flowRows=[{section:"ingreso",amount:.8},{section:"fijo",amount:.1},{section:"variable",amount:.7},{section:"transferencia",amount:200},{section:"deuda",amount:10,transferGroupId:1}];
+const flow=ledgerFlowTotals(flowRows);
+assert.equal(flow.spent,.8);assert.equal(flow.flow,0);assert.equal(flow.deuda,0);
+assert.equal(sumCents([.1,.7],x=>x),.8);
+assert.deepEqual(simulatorOrderTotals([{balance:.1,minPayment:.1,interest:.1,payoff:1},{balance:.7,minPayment:.7,interest:.7,payoff:2},{balance:1,minPayment:0,interest:100,payoff:null}]),{balance:1.8,min:.8,interest:.8});
+const extreme=simulate({debts:[{id:1,name:"No liquidable",currentBalance:100000000,apr:1,minPayment:0}],strategy:"Avalancha",extra:0,start:new Date(2027,0,1)});
+assert.equal(extreme.months,null);assert.equal(extreme.centPrecisionLimited,true);assert.ok(Number.isFinite(extreme.interest));
+console.log("PASS exact monthly cents, half-cent rounding, daily/weekly flow, transfer exclusion, table total and extreme projection flag");

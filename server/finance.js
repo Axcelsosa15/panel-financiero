@@ -684,8 +684,28 @@ function owedBalance(debt) {
   return Math.max(0, Number(debt.currentBalance));
 }
 
-function sumCents(items, pick) {
+export function sumCents(items, pick) {
   return items.reduce((sum, item) => sum + centsOf(num(pick(item))), 0) / 100;
+}
+
+/** Totales de un día o conjunto de movimientos, con la misma regla que Mes. */
+export function ledgerFlowTotals(items) {
+  const cents = { ingreso: 0, fijo: 0, variable: 0, ahorro: 0, deuda: 0 };
+  for (const item of items) {
+    if (!isTransfer(item) && Object.hasOwn(cents, item.section)) cents[item.section] += centsOf(num(item.amount));
+  }
+  const spent = cents.fijo + cents.variable + cents.deuda;
+  return { ...Object.fromEntries(Object.entries(cents).map(([key, value]) => [key, value / 100])),
+    spent: spent / 100, flow: (cents.ingreso - spent - cents.ahorro) / 100 };
+}
+
+/** Totales de la tabla del simulador (interés solo de deudas liquidables). */
+export function simulatorOrderTotals(rows) {
+  return {
+    balance: sumCents(rows, row => row.balance),
+    min: sumCents(rows, row => row.minPayment),
+    interest: sumCents(rows, row => row.payoff != null ? row.interest : 0),
+  };
 }
 
 /** Pasivos: total y mínimo de las deudas con saldo conocido, positivo y nombre.
@@ -742,7 +762,7 @@ export function orderDebts(debts, strategy) {
 
 /**
  * Simulador: mínimo primero y el sobrante (extra + mínimos que ya no hacen falta)
- * se aplica en el orden de la estrategia. 360 meses como máximo, umbral $0.005.
+ * se aplica en el orden de la estrategia. 360 meses como máximo, saldo exacto a centavos.
  * Sin tope de 15 saldos; Híbrida = menor saldo primero, luego Avalancha.
  */
 export function simulate({ debts, strategy, extra, start }) {
@@ -751,51 +771,72 @@ export function simulate({ debts, strategy, extra, start }) {
   if (!ordered.length) return emptySimulation(strategy, extra, start, debts);
 
   const omitted = debts.filter((debt) => Number(debt.currentBalance) > 0).length - ordered.length;
-  const rates = ordered.map((debt) => num(debt.apr) / 12);
-  const mins = ordered.map((debt) => num(debt.minPayment));
-  const budget = mins.reduce((sum, value) => sum + value, 0) + num(extra);
-  const months = 360;
+  // APR decimal exacto: se calcula y redondea cada interés mensual en centavos,
+  // no se arrastra un saldo fraccional ni se redondea solo al final.
+  const rates = ordered.map((debt) => {
+    const [coefficient, exponent = "0"] = String(Math.max(0, num(debt.apr))).split("e");
+    const [whole, fraction = ""] = coefficient.split(".");
+    const scale = fraction.length - Number(exponent);
+    const numerator = BigInt(whole + fraction) * 10n ** BigInt(Math.max(0, -scale));
+    return { numerator, denominator: 12n * 10n ** BigInt(Math.max(0, scale)) };
+  });
+  const mins = ordered.map((debt) => BigInt(centsOf(Math.max(0, num(debt.minPayment)))));
+  const initialBalances = ordered.map((debt) => BigInt(centsOf(debt.currentBalance)));
+  const sum = (values) => values.reduce((total, value) => total + value, 0n);
+  const budgetCents = sum(mins) + BigInt(centsOf(Math.max(0, num(extra))));
+  const months = 360, chartMonths = 120;
+  const smaller = (a, b) => a < b ? a : b;
+  /** @param {bigint} balance @param {number} index */
+  const feeFor = (balance, index) => {
+    const { numerator, denominator } = rates[index];
+    return (balance * numerator * 2n + denominator) / (2n * denominator);
+  };
+  let centPrecisionLimited = false;
+  const dollars = (value) => {
+    const amount = Number(value) / 100;
+    if (!Number.isSafeInteger(Math.round(amount * 100)) || BigInt(Math.round(amount * 100)) !== value) centPrecisionLimited = true;
+    return amount;
+  };
 
   function run(rollExtra) {
-    let balances = ordered.map((debt) => Number(debt.currentBalance));
-    const starts = ordered.map(() => []);
-    const positiveEnds = ordered.map(() => 0);
-    const totals = [];
-    for (let month = 0; month < months; month += 1) {
-      balances.forEach((balance, index) => starts[index].push(balance));
-      const afterInterest = balances.map((balance, index) => balance * (1 + rates[index]));
-      const afterMin = afterInterest.map((balance, index) => Math.max(0, balance - mins[index]));
-      const newBalances = afterMin.slice();
+    let balances = [...initialBalances];
+    const interest = ordered.map(() => 0n);
+    const payoffs = ordered.map(() => null);
+    const totals = [], details = [];
+    for (let month = 1; month <= months; month += 1) {
+      const fees = balances.map(feeFor);
+      fees.forEach((fee, index) => { interest[index] += fee; });
+      const afterInterest = balances.map((balance, index) => balance + fees[index]);
+      const paidMin = afterInterest.map((balance, index) => smaller(balance, mins[index]));
+      balances = afterInterest.map((balance, index) => balance - paidMin[index]);
       if (rollExtra) {
-        const actualMins = afterInterest.reduce((sum, value) => sum + value, 0) - afterMin.reduce((sum, value) => sum + value, 0);
-        let leftover = budget - actualMins;
-        let consumed = 0;
-        afterMin.forEach((balance, index) => {
-          const extraPay = Math.min(balance, Math.max(0, leftover - consumed));
-          newBalances[index] = balance - extraPay;
-          consumed += balance;
+        let leftover = budgetCents - sum(paidMin);
+        balances = balances.map((balance) => {
+          const payment = smaller(balance, leftover);
+          leftover -= payment;
+          return balance - payment;
         });
       }
-      balances = newBalances;
-      totals.push(balances.reduce((sum, value) => sum + value, 0));
       balances.forEach((balance, index) => {
-        if (balance > 0.005) positiveEnds[index] += 1;
+        if (balance === 0n && payoffs[index] == null) payoffs[index] = month;
       });
+      const end = sum(balances);
+      totals.push(end);
+      if (month <= chartMonths) details.push({ paid: sum(afterInterest) - end, interest: sum(fees) });
+      // No hay más intereses ni pagos después de liquidar todo el portafolio.
+      if (end === 0n) {
+        while (totals.length < months) totals.push(0n);
+        while (details.length < chartMonths) details.push({ paid: 0n, interest: 0n });
+        break;
+      }
     }
-    const portfolioPositive = totals.filter((value) => value > 0.005).length;
-    const portfolioMonths = portfolioPositive >= months ? null : portfolioPositive + 1;
-    const rows = ordered.map((debt, index) => {
-      const interest = rates[index] * starts[index].reduce((sum, value) => sum + value, 0);
-      const payoff = positiveEnds[index] >= months ? null : positiveEnds[index] + 1;
-      return { debt, interest, payoff };
-    });
-    return { rows, portfolioMonths, totals, endBalance: totals[totals.length - 1] };
+    const free = totals.indexOf(0n);
+    const rows = ordered.map((debt, index) => ({ debt, interest: interest[index], payoff: payoffs[index] }));
+    return { rows, portfolioMonths: free < 0 ? null : free + 1, totals, details };
   }
-
-  const strategyRun = run(true);
-  const minimumRun = run(false);
-  const interest = strategyRun.rows.reduce((sum, row) => sum + row.interest, 0);
-  const minimumInterest = minimumRun.rows.reduce((sum, row) => sum + row.interest, 0);
+  const strategyRun = run(true), minimumRun = run(false);
+  const interestCents = sum(strategyRun.rows.map(row => row.interest));
+  const minimumInterestCents = sum(minimumRun.rows.map(row => row.interest));
 
   function labelFor(payoff) {
     if (!payoff) return null;
@@ -803,47 +844,17 @@ export function simulate({ debts, strategy, extra, start }) {
     return monthLabel(date.getFullYear(), date.getMonth() + 1);
   }
 
-  const chartMonths = 120;
-  const initial = ordered.reduce((sum, debt) => sum + Number(debt.currentBalance), 0);
+  const initial = dollars(sum(initialBalances));
   const chart = [{ month: 0, strategy: initial, minimum: initial }];
-  for (let month = 1; month <= chartMonths; month += 1) {
-    chart.push({
-      month,
-      strategy: strategyRun.totals[month - 1] ?? 0,
-      minimum: minimumRun.totals[month - 1] ?? 0,
-    });
-  }
-
   const precise = [];
-  let balS = ordered.map((debt) => Number(debt.currentBalance));
-  let balM = ordered.map((debt) => Number(debt.currentBalance));
   for (let month = 1; month <= chartMonths; month += 1) {
     const date = addMonths(start, month - 1);
-    const interestMonth = balS.reduce((sum, balance, index) => sum + balance * rates[index], 0);
-    const after = balS.map((balance, index) => balance * (1 + rates[index]));
-    const afterMin = after.map((balance, index) => Math.max(0, balance - mins[index]));
-    const actualMins = after.reduce((sum, value) => sum + value, 0) - afterMin.reduce((sum, value) => sum + value, 0);
-    let leftover = budget - actualMins;
-    let consumed = 0;
-    const nextS = afterMin.map((balance) => {
-      const extraPay = Math.min(balance, Math.max(0, leftover - consumed));
-      consumed += balance;
-      return balance - extraPay;
-    });
-    const nextM = balM.map((balance, index) => Math.max(0, balance * (1 + rates[index]) - mins[index]));
-    const endS = nextS.reduce((sum, value) => sum + value, 0);
-    const endM = nextM.reduce((sum, value) => sum + value, 0);
-    precise.push({
-      month,
-      label: monthLabel(date.getFullYear(), date.getMonth() + 1),
-      date: isoDate(date),
-      strategy: endS,
-      minimum: endM,
-      paid: after.reduce((sum, value) => sum + value, 0) - endS,
-      interest: interestMonth,
-    });
-    balS = nextS;
-    balM = nextM;
+    const strategy = dollars(strategyRun.totals[month - 1]);
+    const minimum = dollars(minimumRun.totals[month - 1]);
+    chart.push({ month, strategy, minimum });
+    const detail = strategyRun.details[month - 1];
+    precise.push({ month, label: monthLabel(date.getFullYear(), date.getMonth() + 1), date: isoDate(date),
+      strategy, minimum, paid: dollars(detail.paid), interest: dollars(detail.interest) });
   }
 
   const withoutBalance = debts.filter((debt) => debt.name && !(Number(debt.currentBalance) > 0)).map((debt) => debt.name);
@@ -851,7 +862,7 @@ export function simulate({ debts, strategy, extra, start }) {
   return {
     strategy,
     extra: isBlank(extra) ? null : Number(extra),
-    budget,
+    budget: dollars(budgetCents),
     count: ordered.length,
     omitted: Math.max(0, omitted),
     withoutBalance,
@@ -860,9 +871,9 @@ export function simulate({ debts, strategy, extra, start }) {
     freeLabel: strategyRun.portfolioMonths ? labelFor(strategyRun.portfolioMonths) : "—",
     minimumMonths: minimumRun.portfolioMonths,
     minimumMonthsLabel: minimumRun.portfolioMonths ? String(minimumRun.portfolioMonths) : ordered.length ? "No se liquida (30+ años)" : "—",
-    interest,
-    minimumInterest,
-    savings: minimumInterest - interest,
+    interest: dollars(interestCents),
+    minimumInterest: dollars(minimumInterestCents),
+    savings: dollars(minimumInterestCents - interestCents),
     monthsSaved: strategyRun.portfolioMonths && minimumRun.portfolioMonths ? minimumRun.portfolioMonths - strategyRun.portfolioMonths : null,
     startLabel: monthLabel(start.getFullYear(), start.getMonth() + 1),
     rows: strategyRun.rows.map((row, index) => ({
@@ -873,13 +884,14 @@ export function simulate({ debts, strategy, extra, start }) {
       minPayment: isBlank(row.debt.minPayment) ? null : Number(row.debt.minPayment),
       payoff: row.payoff,
       payoffLabel: labelFor(row.payoff) || (row.payoff ? null : "Más de 30 años"),
-      interest: row.interest,
+      interest: dollars(row.interest),
       minimumPayoff: minimumRun.rows[index].payoff,
       minimumPayoffLabel: labelFor(minimumRun.rows[index].payoff) || "No se liquida",
-      minimumInterest: minimumRun.rows[index].interest,
+      minimumInterest: dollars(minimumRun.rows[index].interest),
     })),
     chart,
     projection: precise,
+    centPrecisionLimited,
   };
 }
 
@@ -904,6 +916,7 @@ function emptySimulation(strategy, extra, start, debts) {
     rows: [],
     chart: [],
     projection: [],
+    centPrecisionLimited: false,
   };
 }
 
@@ -1490,25 +1503,12 @@ export function compute(model, todayInput) {
     const weeks = [1, 2, 3, 4].map((week) => {
       const range = weekRange(month.year, month.month, week);
       const items = rows.filter((txn) => txn.week === week);
-      const sub = (section) => items
-        .filter((txn) => txn.section === section && !isTransfer(txn))
-        .reduce((sum, txn) => sum + centsOf(num(txn.amount)), 0)/100;
-      const ingreso = sub("ingreso");
-      const fijo = sub("fijo");
-      const variable = sub("variable");
-      const ahorro = sub("ahorro");
-      const deuda = sub("deuda");
       return {
         week,
         from: isoDate(range.from),
         to: isoDate(range.to),
         items,
-        ingreso,
-        fijo,
-        variable,
-        ahorro,
-        deuda,
-        flow: (centsOf(ingreso)-centsOf(fijo)-centsOf(variable)-centsOf(ahorro)-centsOf(deuda))/100,
+        ...ledgerFlowTotals(items),
       };
     });
     return { ...totalsByMonth.get(month.id), month, weeks, transactions: rows };
