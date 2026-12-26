@@ -29,7 +29,11 @@ export default function SyncCard() {
   // de Más; el resto del panel protege sus borradores con esta guardia. La
   // contraseña queda fuera a propósito: no se retiene, solo se avisa por el
   // resto (URL, clave anon y correo son largos de volver a pegar).
-  useDraftGuard(Boolean(url || key || email));
+  const connecting = status.state === "needs-config" || !config;
+  const entering = !connecting && status.state === "signed-out";
+  // Guard only the form that is actually visible. Once connected, previously
+  // typed values must not keep navigation locked in an invisible form.
+  useDraftGuard(connecting ? Boolean(url || key) : entering ? Boolean(email) : false);
 
   async function run(fn) {
     setBusy(true);
@@ -50,7 +54,11 @@ export default function SyncCard() {
         className="s-stack s-sync-form"
         onSubmit={(event) => {
           event.preventDefault();
-          run(() => saveConfig(url, key));
+          run(async () => {
+            await saveConfig(url, key);
+            setUrl("");
+            setKey("");
+          });
         }}
       >
         <p className="s-muted">Pega la URL y la clave anon de tu proyecto de Supabase (Settings → API). Se guardan en este aparato.</p>
@@ -71,7 +79,11 @@ export default function SyncCard() {
         className="s-stack s-sync-form"
         onSubmit={(event) => {
           event.preventDefault();
-          run(() => signIn(email, password));
+          run(async () => {
+            await signIn(email, password);
+            setEmail("");
+            setPassword("");
+          });
         }}
       >
         <p className="s-muted">Entra con la misma cuenta en el móvil y en la computadora.</p>
