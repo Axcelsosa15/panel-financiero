@@ -134,6 +134,7 @@ function Grupo({ id, titulo, ayuda, filas, children, porResolver, disabled }) {
  */
 export default function ImportarBanco({ state, save, onClose }) {
   const cuentas = (state.accounts?.rows || []).filter((row) => row.kind !== "tarjeta");
+  const soloTarjetas = cuentas.length === 0 && (state.accounts?.rows || []).some((row) => row.kind === "tarjeta");
   const [cuentaElegida, setCuentaElegida] = useState(() => (cuentas.length === 1 ? cuentas[0].id : null));
   const [archivo, setArchivo] = useState(null);
   const [ajustes, setAjustes] = useState({});
@@ -319,7 +320,11 @@ export default function ImportarBanco({ state, save, onClose }) {
             </label>
           </div>
         ) : (
-          <p className="s-empty">Primero crea la cuenta del banco. <a href={hrefOf("/patrimonio")}>Ir a Cuentas →</a></p>
+          soloTarjetas ? (
+            <p className="s-empty">El CSV se importa a una cuenta de banco o de efectivo; las tarjetas no se importan aquí. Crea una cuenta que no sea tarjeta y vuelve. <a href={hrefOf("/patrimonio")}>Ir a Cuentas →</a></p>
+          ) : (
+            <p className="s-empty">Primero crea la cuenta del banco. <a href={hrefOf("/patrimonio")}>Ir a Cuentas →</a></p>
+          )
         )}
 
         {archivo ? (
