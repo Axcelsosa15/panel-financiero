@@ -22,4 +22,7 @@ assert.equal(stepDay(rows, "z", 1), null);
 assert.equal(dayChange(rows[0]), -19.9);
 assert.equal(dayChange(rows[1]), -85.1);
 assert.equal(riskDays(rows), 2);
+assert.equal(cushionNeeded({minimum:null}).total,null);
+assert.equal(dayChange({opening:null,closing:null}),null);
+assert.equal(dayChange({opening:0,closing:-0.01}),-0.01);
 console.log("PASS liquidez");

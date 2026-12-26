@@ -2,7 +2,7 @@
  * All arithmetic is in cents. No write or implied bank balance, no credit-card cash. */
 import { accountDelta, buildCalendarEvents, projectAccounts, shiftDay, validDate } from "./financialMap.js";
 const cents = value => value == null || value === "" || !Number.isFinite(Number(value)) ? null : Math.round(Number(value)*100);
-const dollars = n => n / 100;
+const dollars = n => n == null ? null : n / 100;
 const id = x => String(x);
 const clock = x => typeof x === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(x) ? x.slice(0,5) + (x.length === 5 ? ":00" : x.slice(5)) : null;
 const sum = items => items.reduce((a,b)=>a+b,0);
@@ -20,7 +20,7 @@ function simulate(events, start, ids) {
   let balance=start, low=start, incoming=0, outgoing=0, nextIncome=null;
   for(const e of ordered) {
     if(!nextIncome && e.income>0) nextIncome={name:e.name,amount:dollars(e.income),time:e.time,kind:e.kind,before:dollars(balance),minBefore:dollars(low)};
-    balance+=e.delta; low=Math.min(low,balance);
+    if (balance != null) { balance+=e.delta; low=Math.min(low,balance); }
     if(e.delta>0) incoming+=e.delta; else outgoing-=e.delta;
   }
   return {close:balance,low,incoming,outgoing,nextIncome};
@@ -82,31 +82,34 @@ export function buildLiquidityTimeline(state, days = 14, selected = "all") {
     excluded.due++;
     if(amount==null)excluded.dueUnknown++;else excluded.dueOut+=amount;
   }
-  let pool=sum(balances.filter(a=>ids.has(a.id)).map(a=>cents(a.current)||0));
-  const start=pool, perAccount=new Map(balances.map(a=>[a.id,cents(a.current)||0]));
-  const rows=[]; let nextIncome=null, minimum=pool, minimumDate=today, beforeIncome=pool;
+  const scopedBalances=balances.filter(a=>ids.has(a.id));
+  const unknownAccounts=scopedBalances.filter(a=>a.current==null).map(({id,name})=>({id,name}));
+  const provisional=scopedBalances.some(a=>a.provisional);
+  let pool=unknownAccounts.length ? null : sum(scopedBalances.map(a=>cents(a.current)));
+  const start=pool, perAccount=new Map(balances.map(a=>[a.id,cents(a.current)]));
+  const rows=[]; let nextIncome=null, minimum=pool, minimumDate=pool == null ? null : today, beforeIncome=pool;
   let firstDeficit=null, firstAccountDeficit=null;
   for(let i=0;i<length;i++) {
     const date=shiftDay(today,i), events=[...(byDate.get(date)?.values()||[])];
     const opening=pool;
     const scoped=simulate(events,opening,ids);pool=scoped.close;
-    if(scoped.low<minimum){minimum=scoped.low;minimumDate=date;}
+    if(scoped.low!=null && scoped.low<minimum){minimum=scoped.low;minimumDate=date;}
     if(!nextIncome){
-      if(scoped.nextIncome){beforeIncome=Math.min(beforeIncome,cents(scoped.nextIncome.minBefore));nextIncome={...scoped.nextIncome,date};}
-      else beforeIncome=Math.min(beforeIncome,scoped.low);
+      if(scoped.nextIncome){if(beforeIncome!=null)beforeIncome=Math.min(beforeIncome,cents(scoped.nextIncome.minBefore));nextIncome={...scoped.nextIncome,date};}
+      else if(beforeIncome!=null)beforeIncome=Math.min(beforeIncome,scoped.low);
     }
-    if(!firstDeficit && scoped.low<0)firstDeficit=date;
+    if(!firstDeficit && scoped.low!=null && scoped.low<0)firstDeficit=date;
     const risks=[];
     for(const [accountId,balance] of perAccount){
       const result=simulate(events,balance,new Set([accountId]));
       perAccount.set(accountId,result.close);
-      if(ids.has(accountId)&&result.low<0)risks.push({id:accountId,name:accounts.get(accountId).name,minimum:dollars(result.low),closing:dollars(result.close)});
+      if(ids.has(accountId)&&result.low!=null&&result.low<0)risks.push({id:accountId,name:accounts.get(accountId).name,minimum:dollars(result.low),closing:dollars(result.close)});
     }
     if(!firstAccountDeficit && risks.length)firstAccountDeficit={date,accounts:risks};
     rows.push({date,opening:dollars(opening),closing:dollars(pool),minimum:dollars(scoped.low),incoming:dollars(scoped.incoming),outgoing:dollars(scoped.outgoing),risks,events:events.filter(e=>deltaFor(e,ids)!==0 || [...e.deltas.keys()].some(a=>ids.has(a))).length,
       income:scoped.nextIncome,unknownTime:events.some(e=>!e.time && (deltaFor(e,ids)!==0 || [...e.deltas.keys()].some(a=>ids.has(a))))});
   }
   const nextFriday=shiftDay(today,(5-new Date(today+"T00:00:00Z").getUTCDay()+7)%7);
-  return {today,horizon,focus,accounts:balances.map(({id,name})=>({id,name})),rows,start:dollars(start),closing:dollars(pool),minimum:dollars(minimum),minimumDate,firstDeficit,firstAccountDeficit,nextIncome,nextFriday,minBeforeIncome:dollars(beforeIncome),
+  return {today,horizon,focus,unknownAccounts,provisional,accounts:balances.map(({id,name})=>({id,name})),rows,start:dollars(start),closing:dollars(pool),minimum:dollars(minimum),minimumDate,firstDeficit,firstAccountDeficit,nextIncome,nextFriday,minBeforeIncome:dollars(beforeIncome),
     excluded:{...excluded,unassignedOut:dollars(excluded.unassignedOut),unassignedIn:dollars(excluded.unassignedIn),overdueOut:dollars(excluded.overdueOut),dueOut:dollars(excluded.dueOut)}};
 }

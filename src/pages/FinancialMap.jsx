@@ -18,6 +18,7 @@ const shortMonth = new Intl.DateTimeFormat("es-US", { month: "long", year: "nume
 const longDay = new Intl.DateTimeFormat("es-US", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const dateObj = (iso) => new Date(iso + "T00:00:00Z");
 const signedMoney = (amount) => (amount > 0 ? "+" : amount < 0 ? "−" : "") + money(Math.abs(amount));
+const balanceLabel = (amount) => amount == null ? "Saldo sin confirmar" : money(amount);
 const amountLabel = (event) => event.amount == null ? "Monto pendiente" : event.kind === "transfer" ? money(event.amount) : signedMoney(event.section === "ingreso" ? event.amount : -event.amount);
 const nameOf = (accounts, id) => accounts.find(a => String(a.id) === String(id))?.name || "Sin cuenta";
 const cx = (value) => value < 0 ? "fm-negative" : value > 0 ? "fm-positive" : "";
@@ -135,9 +136,9 @@ function AccountNode({ account, selected, edges, onSelect, horizon }) {
   return <button type="button" aria-pressed={selected} className={"fm-account-node" + (selected ? " fm-node-selected" : "") + (account.kind === "tarjeta" ? " fm-card-node" : "")} onClick={() => onSelect(account.id)}>
     <span className="fm-node-top"><span className="fm-node-icon" aria-hidden="true">{account.kind === "tarjeta" ? "▤" : account.kind === "efectivo" ? "$" : "▦"}</span><span>{KINDS[account.kind] || account.kind}</span><span className="fm-node-link-count">{links.length} vínc.</span></span>
     <strong className="fm-node-name">{account.name}</strong>
-    <strong className="fm-node-balance">{money(account.current)}</strong>
-    <span className="fm-node-caption">{account.kind === "tarjeta" ? "Deuda registrada" : "Saldo a hoy"}</span>
-    <span className="fm-node-bottom"><span>Al {fechaCorta(horizon)}</span><strong className={account.kind !== "tarjeta" ? cx(account.projected) : ""}>{money(account.projected)}</strong></span>
+    <strong className="fm-node-balance">{balanceLabel(account.current)}</strong>
+    <span className="fm-node-caption">{account.kind === "tarjeta" ? "Deuda registrada" : "Saldo a hoy"}{account.provisional ? " · Provisional" : ""}</span>
+    <span className="fm-node-bottom"><span>Al {fechaCorta(horizon)}</span><strong className={account.kind !== "tarjeta" ? cx(account.projected) : ""}>{balanceLabel(account.projected)}</strong></span>
   </button>;
 }
 
@@ -204,6 +205,8 @@ export default function FinancialMap({ state, save }) {
   const dayEvents = byDate.get(date) || [];
   const undated = filtered.filter(e => !e.date);
   const focus = accounts.find(a => a.id === account);
+  const unknownBalances = accounts.filter(a => a.kind !== "tarjeta" && a.current == null);
+  const missingDates = projection.undatedLedger - projection.invalidDatedLedger;
   const investmentAccounts = state.investments?.accounts?.rows || [];
   const savings = state.savings?.rows || [];
   const propFirms = state.propFirms?.rows || [];
@@ -249,20 +252,23 @@ export default function FinancialMap({ state, save }) {
           <article><span>Flujo realizado</span><strong className={cx(sum.actualIncome - sum.actualOut)}>{money(sum.actualIncome - sum.actualOut)}</strong><small>Entró {money(sum.actualIncome)} · salió {money(sum.actualOut)}</small></article>
           <article><span>Previsto neto</span><strong>{money(sum.plannedIncome - sum.plannedOut)}</strong><small>Entraría {money(sum.plannedIncome)} · saldría {money(sum.plannedOut)}</small></article>
           <article><span>Vencimientos pendientes</span><strong className={sum.due > 0 ? "fm-negative" : ""}>{money(sum.due)}</strong><small>Vencen en este período, según Próximos</small></article>
-          <article><span>{focus ? "Saldo de " + focus.name : "Dinero disponible hoy"}</span><strong>{money(focus ? focus.current : projection.currentLiquid)}</strong><small>{focus ? KINDS[focus.kind] : "Banco y efectivo, sin tarjetas"}</small></article>
-          <article><span>Saldo estimado al {fechaCorta(horizon)}</span><strong className={(!focus || focus.kind !== "tarjeta") ? cx(focus ? focus.projected : projection.projectedLiquid) : ""}>{money(focus ? focus.projected : projection.projectedLiquid)}</strong><small>Solo movimientos con cuenta asignada</small></article>
+          <article><span>{focus ? "Saldo de " + focus.name : "Dinero disponible hoy"}</span><strong>{balanceLabel(focus ? focus.current : projection.currentLiquid)}</strong><small>{focus ? KINDS[focus.kind] : "Banco y efectivo, sin tarjetas"}</small></article>
+          <article><span>Saldo estimado al {fechaCorta(horizon)}</span><strong className={(!focus || focus.kind !== "tarjeta") ? cx(focus ? focus.projected : projection.projectedLiquid) : ""}>{balanceLabel(focus ? focus.projected : projection.projectedLiquid)}</strong><small>Solo movimientos con cuenta asignada</small></article>
         </div>
         <p className="fm-projection-note">La proyección parte del saldo registrado a hoy; incluye movimientos futuros vinculados y excluye vencimientos sin cuenta, vencidos no confirmados y previsiones sin importe o fecha. No es un saldo bancario en vivo.{sum.bookedIncome || sum.bookedOut ? " Registrado futuro: " + money(sum.bookedIncome - sum.bookedOut) + "." : ""}</p>
-        {(projection.unassignedPlans > 0 || projection.undatedLedger > 0 || negativeForecasts.length > 0 || overlaps.length > 0 || sum.unknown > 0) && <div className="fm-warnings" role="status">
+        {(projection.provisional || projection.unassignedPlans > 0 || projection.undatedLedger > 0 || negativeForecasts.length > 0 || overlaps.length > 0 || sum.unknown > 0) && <div className="fm-warnings" role="status">
           {negativeForecasts.length > 0 && <span>{negativeForecasts.length === 1 ? "1 cuenta con saldo proyectado negativo" : `${negativeForecasts.length} cuentas con saldo proyectado negativo`}: {negativeForecasts.map(a => a.name).join(", ")}</span>}
           {projection.unassignedPlans > 0 && <span>{cuenta(projection.unassignedPlans, "previsto", "previstos")} sin cuenta o monto en la proyección</span>}
-          {projection.undatedLedger > 0 && <span>{cuenta(projection.undatedLedger, "movimiento", "movimientos")} sin fecha; el saldo base los incluye</span>}
+          {projection.provisional && <span>Proyección provisional. Revisa los saldos y movimientos en <a href="#/cuentas">Cuentas</a>.</span>}
+          {unknownBalances.length > 0 && <span>{cuenta(unknownBalances.length, "cuenta", "cuentas")} sin saldo confirmado: {unknownBalances.map(a=>a.name).join(", ")}</span>}
+          {missingDates > 0 && <span>{cuenta(missingDates, "movimiento", "movimientos")} sin fecha; revisa el saldo base</span>}
+          {projection.invalidDatedLedger > 0 && <span>{cuenta(projection.invalidDatedLedger, "movimiento", "movimientos")} con fecha inválida; no se incluye en la proyección por fecha. <a href="#/detalle">Revisar movimientos</a></span>}
           {overlaps.length > 0 && <span title={overlaps.map(o=>o.plan.name).join(", ")}>{overlaps.length === 1 ? "1 posible coincidencia" : `${overlaps.length} posibles coincidencias`} entre previstos y vencimientos; no se suman automáticamente</span>}
           {sum.unknown > 0 && <span>{cuenta(sum.unknown, "evento", "eventos")} del período sin importe</span>}
         </div>}
       </WorkspacePanel>
       <WorkspacePanel id="liquidity" label="Liquidez diaria" minSpan={6}>
-        <LiquidityTimeline state={state} onOpenDay={(day,scope)=>{changeDay(day);setAccount(scope);setKind("all");setQuery(""); requestAnimationFrame(()=>document.querySelector('[data-panel="agenda"]')?.scrollIntoView({block:"start",behavior:"auto"}));}} />
+        <LiquidityTimeline state={state} projection={projection} onOpenDay={(day,scope)=>{changeDay(day);setAccount(scope);setKind("all");setQuery(""); requestAnimationFrame(()=>document.querySelector('[data-panel="agenda"]')?.scrollIntoView({block:"start",behavior:"auto"}));}} />
       </WorkspacePanel>
       <WorkspacePanel id="calendar" label="Calendario financiero" span={8} minSpan={6}>
         <div className="fm-heading fm-wrap"><h2>Calendario</h2><label className="fm-checkbox"><input type="checkbox" checked={showFriday} onChange={e=>setShowFriday(e.target.checked)} /> Marcar viernes</label></div>
