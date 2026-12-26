@@ -79,11 +79,13 @@ const foto = async (p, nombre) => { if (process.env.CAPTURAS) await p.screenshot
 
 // 1,395.50 en cuentas sin tarjeta − 3,000 del carro.
 const NETO = ["Patrimonio neto", "−\u2060$1,604.50"];
+const DEUDAS = ["Deudas", "$3,000.00"];
 const BANCO = ["Banco Demo", "$1,335.50"], TARJETA = ["Tarjeta Demo · lo que debes", "$430.00"], LIQUIDO = ["Saldo sin tarjetas", "$1,395.50"], PRESUPUESTO = ["Presupuesto que te queda · Dic 2026", "$1,545.50"];
 const CIFRAS = [
   ["/patrimonio", { daily: "actual" }, "#cuenta-1", BANCO], ["/patrimonio", { daily: "v3" }, "#cuenta-3", TARJETA],
   ["/patrimonio", { daily: "actual" }, ".s-patrimonio-head .s-stat.is-neto", NETO], ["/patrimonio", { daily: "v3" }, ".s-patrimonio-head .s-stat.is-neto", NETO],
   ["/patrimonio", { daily: "actual" }, ".s-patrimonio-head .s-stat.is-efectivo", LIQUIDO],
+  ["/patrimonio", { daily: "actual" }, ".s-patrimonio-head .s-stat.is-deudas", DEUDAS], ["/patrimonio", { daily: "v3" }, ".s-patrimonio-head .s-stat.is-deudas", DEUDAS],
   ["/cuentas", { full: "actual" }, "#cuenta-1", BANCO], ["/cuentas", { full: "patrimonial" }, ".table-total", LIQUIDO],
   ["/plan/presupuesto/completo", { daily: "actual" }, ".s-hero", PRESUPUESTO], ["/plan/presupuesto/completo", { daily: "v3" }, ".s-hero", PRESUPUESTO],
   ["/hoy", { daily: "actual" }, ".s-hoy-hero", PRESUPUESTO], ["/hoy", { daily: "v3" }, ".s-hoy-hero", PRESUPUESTO],

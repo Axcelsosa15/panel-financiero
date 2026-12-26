@@ -31,6 +31,10 @@ una deuda sin saldo no se vuelven cero en silencio: la hoja dice qué falta y no
 da el visto. `server/verify-traza-patrimonio.js` lo compara al centavo con la
 cifra de la tarjeta en 300 hogares al azar.
 
+«Inversiones y ahorro» y «Deudas» también se tocan (dic 26): la primera se abre
+en cada inversión y cada ahorro; la segunda en cada deuda, con su flecha. Las
+dos cuadran con su tarjeta en los mismos 300 hogares.
+
 ## Qué ve Axcel
 
 1. Toca una cifra de Para gastar. Sube una hoja con la cifra arriba.
