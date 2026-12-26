@@ -195,3 +195,8 @@ main.tower.propfirms-tower .pf-pending li button { min-height: 44px; }
 .ec-search input { min-height: 44px; width: 100%; max-width: 420px; }
 .ec-bank-head h3 { overflow-wrap: anywhere; }
 .ec-group-name strong, .ec-group-name small { overflow-wrap: anywhere; }
+.ec-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-2); }
+.ec-status-row .ghost { min-height: 44px; }
+.ec-empty { display: grid; gap: var(--ds-space-2); margin: 0 var(--ds-space-4) var(--ds-space-3); padding: var(--ds-space-3); border: 1px dashed var(--s-line, var(--ds-border)); border-radius: var(--s-radius, var(--ds-radius-card)); }
+.ec-empty .ec-actions { padding: 0; display: flex; flex-wrap: wrap; gap: var(--ds-space-2); }
+.ec-empty .button, .ec-empty .ghost { min-height: 44px; }

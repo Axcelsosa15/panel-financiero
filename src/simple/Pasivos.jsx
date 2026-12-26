@@ -132,7 +132,7 @@ function Detalle({ debt, state, save }) {
         <div><dt>Saldo tras el pago del mes</dt><dd>{debt.balanceAfter == null ? "—" : money(debt.balanceAfter)}</dd></div>
         <div><dt>{debt.payoffBasis === "mínimo" ? "Plazo pagando el mínimo" : "Plazo con el pago del mes"}</dt><dd>{plazo}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
         <div><dt>Interés proyectado</dt><dd>{debt.projectedInterest == null ? "—" : money(debt.projectedInterest)}</dd></div>
-        <div><dt>Turno avalancha · bola de nieve</dt><dd>{debt.avalancheRank ?? "—"} · {debt.snowballRank ?? "—"}</dd></div>
+        <div><dt>Lugar en Avalancha · Bola de nieve</dt><dd>{debt.avalancheRank ?? "—"} · {debt.snowballRank ?? "—"}</dd></div>
       </dl>
 
       {payAmbiguous(debt) ? <p className="s-problem" role="status">Hay pagos de este nombre sin acreedor inequívoco. Los importes efectivos solo incluyen pagos asignados; verifica los movimientos antes de repetir un pago.</p> : null}
@@ -479,14 +479,16 @@ export default function Pasivos({ state, save }) {
             {visibles.map((debt) => {
               const open = opened === debt.id;
               const e = estado(debt);
-              const fechaFila = debt.overdue ? debt.cycleDue : debt.nextDue;
+              // Una deuda saldada no tiene próximo pago: su fecha no va en la fila.
+              const saldada = !vacio(debt.currentBalance) && Number(debt.currentBalance) <= 0;
+              const fechaFila = debt.overdue ? debt.cycleDue : saldada ? null : debt.nextDue;
               const apr = debt.apr == null || debt.apr === "" ? "sin APR" : `APR ${pct(debt.apr, 1)}`;
               const minimo = debt.minPayment == null ? "sin mínimo" : `mín. ${money(debt.minPayment)}`;
               return (
                 <li key={debt.id} id={`deuda-${debt.id}`} className={open ? "is-open" : ""}>
                   <button type="button" className="credit-toggle s-pas-fila" aria-expanded={open} aria-label={`Detalle de ${debt.name}`}
                     onClick={() => setOpened(open ? null : debt.id)}>
-                    <span className={debt.overdue ? "s-date-chip s-pas-chip-tarde" : "s-date-chip"}>{fechaFila ? shortDate(fechaFila) : "Sin día"}</span>
+                    <span className={debt.overdue ? "s-date-chip s-pas-chip-tarde" : "s-date-chip"}>{fechaFila ? shortDate(fechaFila) : saldada ? "—" : "Sin día"}</span>
                     <span className="s-list-main">
                       <strong>{debt.name}</strong>
                       <small>{debt.incomplete && faltantes(debt) ? `Falta ${faltantes(debt)}` : `${apr} · ${minimo}`}</small>
@@ -506,7 +508,7 @@ export default function Pasivos({ state, save }) {
         {rows.length ? (
           <dl className="s-pas-datos s-pas-totales" aria-label="Total de acreedores">
             <div><dt>Saldo total{missingBalances ? ` · faltan ${cuenta(missingBalances, "saldo", "saldos")}` : ""}</dt><dd>{money(debts.totalBalance)}</dd></div>
-            <div><dt>APR ponderado</dt><dd>{pct(debts.weightedApr, 1)}</dd></div>
+            <div><dt>APR ponderado{debts.weightedAprMissing ? ` · sin contar ${cuenta(debts.weightedAprMissing, "deuda sin APR", "deudas sin APR")}` : ""}</dt><dd>{pct(debts.weightedApr, 1)}</dd></div>
             {minimoTodas !== minimoActivas ? <div><dt>Mínimos de todas las deudas, también saldadas o sin saldo</dt><dd>{money(debts.totalMin)}</dd></div> : null}
             <div><dt>Pagado en total</dt><dd>{debtMoney(actualTotal(debts))}</dd></div>
             <div><dt>En cobranza</dt><dd>{debts.collections?.count || 0} · {money(debts.collections?.balance)}</dd></div>

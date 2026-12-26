@@ -19,8 +19,8 @@ import { senalesHoy } from "./senales.js";
 import { CORTE_HORA, cierreDefault, cierreOpciones, tarjetaCierre } from "./cierreDia.js";
 import "./cierre.css";
 import { useDraftGuard } from "../draftGuard.js";
-import TopesWidget from "./TopesWidget";
-import { topesDe, topesHoy } from "./topes.js";
+import TopesWidget, { SinCategoria } from "./TopesWidget";
+import { topesDe, topesHoy, topesSinCategoria } from "./topes.js";
 import {
   avisoUrgente,
   colorCategoria,
@@ -110,6 +110,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const paycheck = usePaycheckPeek(state, layoutV3 && shown("cheque"));
   const [showBalance, setShowBalance] = useState(true);
   const topes = topesHoy(state);
+  const sinCategoria = topesSinCategoria(state);
   // Los topes con datos van en su tarjeta de siempre; los vacíos se juntan en
   // una sola invitación al final, para que tres estados vacíos no empujen
   // «Movimientos de hoy» fuera de la primera pantalla.
@@ -439,12 +440,17 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
         {ids.map((id) => <Fragment key={id}>{arreglo(id, id === "proximo" ? proximoCard : cierreCard)}</Fragment>)}
       </div>
   );
+  // Sin topes en un periodo no hay tarjeta: lo que falta por asignar se dice una
+  // vez en la invitación, con el periodo más largo que tenga algo.
+  const vacioSinCategoria = [["mes", "este mes"], ["semana", "esta semana"], ["dia", "hoy"]]
+    .find(([periodo]) => topesPartidos.vacios.includes(periodo) && sinCategoria[periodo] > 0);
   const topesVacios = (
         <section key="topes-vacios" className="s-card s-soft s-topes-vacios" aria-labelledby="s-topes-vacios-title">
           <h2 id="s-topes-vacios-title">Topes por categoría</h2>
           <p className="s-muted">
             {textoTopesVacios(topesPartidos.vacios)} Aquí verías cuánto te queda por categoría.
           </p>
+          {vacioSinCategoria ? <SinCategoria monto={sinCategoria[vacioSinCategoria[0]]} cuando={vacioSinCategoria[1]} /> : null}
           <a className="s-link" href={hrefOf("/plan/presupuesto")}>Poner topes →</a>
         </section>
   );
@@ -472,7 +478,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     if (block.type === "grid") return <div key={`grid-${blocks.slice(0, index).filter((otro) => otro.type === "grid").length}`} className="s-v3-extra-grid">{block.blocks.map(renderBlock)}</div>;
     if (block.type === "dash") return dashboard(block);
     if (block.type === "duo") return duoCards(block.ids);
-    if (block.type === "tope") return <Fragment key={`tope-${block.periodo}`}>{arreglo(`tope-${block.periodo}`, <TopesWidget periodo={block.periodo} rows={topes} today={state.today} />)}</Fragment>;
+    if (block.type === "tope") return <Fragment key={`tope-${block.periodo}`}>{arreglo(`tope-${block.periodo}`, <TopesWidget periodo={block.periodo} rows={topes} today={state.today} sinCategoria={sinCategoria[block.periodo]} />)}</Fragment>;
     if (block.type === "topes-vacios") {
       // La invitación junta los topes sin datos: Quitar los quita todos; no se mueve sola.
       return <Fragment key="topes-vacios">{arreglo(`tope-${topesPartidos.vacios[0]}`, topesVacios, { ids: topesPartidos.vacios.map((periodo) => `tope-${periodo}`), label: "Topes sin datos", mover: false })}</Fragment>;
@@ -743,7 +749,7 @@ function RecordatorioRespaldo({ state }) {
           setError("");
           refresh(value => value + 1);
         }}>Recordar en 7 días</button>
-        <a className="s-link" href={`${hrefOf("/herramientas/guia")}#respaldos`}>Ver respaldos</a>
+        <a className="s-link" href={`${hrefOf("/herramientas/guia")}#respaldos`}>Ver respaldos →</a>
       </div>
       {error && <p className="s-error" role="alert">{error}</p>}
     </section>

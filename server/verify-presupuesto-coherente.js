@@ -3,7 +3,7 @@
  * en su línea o, si ninguna lo cubre, en «sin línea».
  */
 import assert from "node:assert/strict";
-import { compute } from "./finance.js";
+import { assignToBudget, compute } from "./finance.js";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { simpleSummary } from "../src/simple/simpleModel.js";
@@ -22,7 +22,15 @@ function estado(lines, txns) {
     id: i + 1, monthId: mes.id, week, section, name, amount, date: `2026-12-0${week}`, paid: 1, sortOrder: i + 1,
     accountId: null, transferGroupId: null, transferLeg: null,
   }));
-  return compute(m, today);
+  const snapshot = structuredClone({ lines: m.budgetLines, txns: m.txns });
+  const assigned = assignToBudget(m.budgetLines, m.txns);
+  assert.deepEqual({ lines: m.budgetLines, txns: m.txns }, snapshot, "la asignación es pura");
+  const s = compute(m, today);
+  for (const line of Object.values(s.budget).flatMap((g) => g.lines)) {
+    assert.equal((assigned.spentByLine.get(line.id) || 0) / 100, line.spent, `misma asignación por línea ${line.id}`);
+  }
+  assert.deepEqual(assigned.budgetUnplanned, s.budgetUnplanned, "misma regla para gastos sin línea");
+  return s;
 }
 const linea = (s, id) => Object.values(s.budget).flatMap((g) => g.lines).find((l) => l.id === id);
 function coherente(s) {
@@ -53,6 +61,13 @@ function coherente(s) {
 {
   const s = estado([["fijo", "Carro", 455]], [["deuda", "Carro", 455]]);
   assert.equal(linea(s, 1).spent, 455);
+  assert.equal(s.budgetUnplanned.total, 0);
+  coherente(s);
+}
+// L2-28: el nombre de un fijo también cubre una línea variable; $0.01 nunca se pierde.
+{
+  const s = estado([["variable", "Seguro", 60], ["variable", "Seguro", 60]], [["fijo", "Seguro", 60.01], ["variable", "Seguro", 0.01]]);
+  assert.deepEqual([linea(s, 1).spent, linea(s, 2).spent], [60, 0.02]);
   assert.equal(s.budgetUnplanned.total, 0);
   coherente(s);
 }

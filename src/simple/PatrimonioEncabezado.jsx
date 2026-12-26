@@ -1,12 +1,19 @@
 import { hrefOf } from "./routes.js";
 import { money } from "./simpleModel.js";
 import { resumenPatrimonio } from "./patrimonioResumen.js";
+import CifraTraza from "../CifraTraza.jsx";
+import { trazaLiquido, trazaPatrimonio } from "../trazaCuentas.js";
 import "./patrimonio.css";
 
 /**
  * Patrimonio › Cuentas: cinco tarjetas arriba de la página de siempre.
- * Solo muestra y enlaza (ver src/simple/patrimonioResumen.js).
+ * Solo muestra y enlaza (ver src/simple/patrimonioResumen.js). El neto y el
+ * saldo sin tarjetas se tocan y dicen de dónde salen (src/trazaCuentas.js).
  */
+const TRAZAS = {
+  neto: [(state) => trazaPatrimonio(state), "tu patrimonio neto"],
+  efectivo: [(state) => trazaLiquido(state), "tu saldo sin tarjetas"],
+};
 export default function PatrimonioEncabezado({ state }) {
   const cards = resumenPatrimonio(state);
   return (
@@ -15,7 +22,9 @@ export default function PatrimonioEncabezado({ state }) {
         {cards.map((card) => (
           <div key={card.id} className={`s-stat is-${card.id}${card.warn ? " is-warn" : ""}`}>
             <span>{card.label}</span>
-            <strong>{card.value == null ? "Sin datos" : money(card.value)}</strong>
+            <strong>{card.value == null ? "Sin datos" : TRAZAS[card.id]
+              ? <CifraTraza traza={() => TRAZAS[card.id][0](state)} nombre={TRAZAS[card.id][1]}>{money(card.value)}</CifraTraza>
+              : money(card.value)}</strong>
             <small>
               {card.note}
               {card.link ? (

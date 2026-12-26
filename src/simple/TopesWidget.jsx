@@ -16,10 +16,24 @@ function corto(iso) {
 }
 
 /**
+ * Lo gastado sin categoría en el periodo: no baja ningún tope, así que se dice
+ * aparte y con el enlace para asignarlo. No cambia ningún total.
+ */
+export function SinCategoria({ monto, cuando = "" }) {
+  if (!(monto > 0)) return null;
+  return (
+    <p className="s-topes-sin">
+      <span>+ {money(monto)} sin categoría{cuando ? ` ${cuando}` : ""} (no entra en ningún tope)</span>
+      {" "}<a className="s-link" href={hrefOf("/plan/pendientes")}>Asignar →</a>
+    </p>
+  );
+}
+
+/**
  * Un widget de Hoy · Mi día: lo que te queda en cada categoría con tope en el
  * periodo (día, semana o mes). Solo lee; los topes se cambian en Presupuesto.
  */
-export default function TopesWidget({ periodo, rows, today }) {
+export default function TopesWidget({ periodo, rows, today, sinCategoria = 0 }) {
   const list = topesDe(rows, periodo);
   const total = totalDe(rows, periodo);
   const id = `s-topes-${periodo}`;
@@ -68,6 +82,7 @@ export default function TopesWidget({ periodo, rows, today }) {
       ) : (
         <p className="s-empty">{VACIO[periodo]} {editar}</p>
       )}
+      <SinCategoria monto={sinCategoria} />
       {list.length ? <p className="s-hero-foot s-topes-foot">{editar}</p> : null}
     </section>
   );

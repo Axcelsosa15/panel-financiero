@@ -69,3 +69,19 @@ assert.ok(Math.abs(debts.weightedApr - (900 * 0.29 + 3000 * 0.08) / 3900) < 1e-9
 assert.equal(state.balance.debts, 3900, "el patrimonio resta solo lo que se debe");
 assert.equal(row("A favor").currentBalance, -15, "el saldo anotado se muestra tal cual");
 console.log("PASS saldo a favor cuenta como 0 en totales, interés y patrimonio");
+
+// APR ponderado: una deuda sin APR no cuenta como 0% (no saber la tasa no es pagar 0%).
+const sinApr = structuredClone(m);
+sinApr.debts = [
+  { id: 1, name: "Con APR", currentBalance: 1000, minPayment: 40, apr: 0.24, dueDay: 10, sortOrder: 1 },
+  { id: 2, name: "Sin APR", currentBalance: 3000, minPayment: 60, apr: null, dueDay: 12, sortOrder: 2 },
+  { id: 3, name: "Cero anotado", currentBalance: 1000, minPayment: 20, apr: 0, dueDay: 14, sortOrder: 3 },
+  { id: 4, name: "Saldada sin APR", currentBalance: 0, minPayment: 20, apr: null, dueDay: 14, sortOrder: 4 },
+];
+const sa = compute(sinApr, today).debts;
+assert.ok(Math.abs(sa.weightedApr - 0.12) < 1e-9, `solo promedia las que tienen APR (0% anotado sí cuenta): ${sa.weightedApr}`);
+assert.equal(sa.weightedAprMissing, 1, "una deuda con saldo no tiene APR; la saldada no cuenta");
+const ninguna = structuredClone(m);
+ninguna.debts = [{ id: 1, name: "Sin APR", currentBalance: 500, minPayment: 20, apr: null, dueDay: 10, sortOrder: 1 }];
+assert.equal(compute(ninguna, today).debts.weightedApr, null, "sin ningún APR no hay promedio");
+console.log("PASS APR ponderado sin contar deudas sin APR como 0%");
