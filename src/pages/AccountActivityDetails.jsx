@@ -40,7 +40,7 @@ function ActivityRow({ row }) {
 export default function AccountActivityDetails({state,accounts}) {
   const [selected,setSelected]=useState("all");
   const [period,setPeriod]=useState("recent");
-  const [expanded,setExpanded]=useState(false);
+  const [shown,setShown]=useState(3);
   const active=selected;
   const missingSelection=active!=="all"&&active!=="unassigned"&&!accounts.some(a=>String(a.id)===active);
   const accountId=active==="all"?null:active==="unassigned"?"unassigned":accounts.find(a=>String(a.id)===active)?.id??active;
@@ -48,16 +48,16 @@ export default function AccountActivityDetails({state,accounts}) {
   const future=period==="future";
   const selectedCard=accounts.some(a=>String(a.id)===active&&a.kind==="tarjeta");
   const issueCount=[detail.invalidAccount,detail.unassignedCount,detail.unknownCount,detail.undatedCount,detail.duplicateCount,detail.overlapCount].filter(Boolean).length;
-  const visibleRows=detail.rows.slice(0,expanded?6:3);
+  const visibleRows=detail.rows.slice(0,shown);
   return (
     <div className="account-widget aw-detail">
       <div className="aw-heading"><h2>Actividad por cuenta</h2><span className={`aw-badge ${detail.provisional?"is-caution":""}`}>{`${dateLabel(detail.from)} – ${dateLabel(detail.to)}`}</span></div>
       <div className="aw-detail-controls">
         <div className="aw-detail-period" role="group" aria-label="Período de actividad por cuenta">
-          <button type="button" className="ghost" aria-pressed={!future} onClick={()=>{setPeriod("recent");setExpanded(false);}}>Últimos 7 días</button>
-          <button type="button" className="ghost" aria-pressed={future} onClick={()=>{setPeriod("future");setExpanded(false);}}>Próximos 14 días</button>
+          <button type="button" className="ghost" aria-pressed={!future} onClick={()=>{setPeriod("recent");setShown(3);}}>Últimos 7 días</button>
+          <button type="button" className="ghost" aria-pressed={future} onClick={()=>{setPeriod("future");setShown(3);}}>Próximos 14 días</button>
         </div>
-        <label className="aw-detail-filter"><span>Cuenta</span><select className="edit" aria-label="Filtrar actividad por cuenta" value={active} onChange={e=>{setSelected(e.target.value);setExpanded(false);}}>
+        <label className="aw-detail-filter"><span>Cuenta</span><select className="edit" aria-label="Filtrar actividad por cuenta" value={active} onChange={e=>{setSelected(e.target.value);setShown(3);}}>
           <option value="all">Todas las cuentas</option>
           {accounts.map(a=><option key={a.id} value={String(a.id)}>{a.name}{a.kind==="tarjeta"?" · tarjeta":""}</option>)}
           <option value="unassigned">Sin cuenta válida</option>
@@ -85,7 +85,7 @@ export default function AccountActivityDetails({state,accounts}) {
       </ul>:<p className="aw-empty">No hay registros de esta cuenta en el período seleccionado.</p>}
       <div className="aw-detail-foot">
         <small aria-live="polite">{detail.count? `Mostrando ${visibleRows.length} de ${detail.count} registros`:"0 registros"}</small>
-        {detail.rows.length>3?<button type="button" className="ghost aw-detail-more" aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?"Mostrar menos":`Ver ${detail.rows.length-3} más`}</button>:null}
+        {detail.rows.length>3?(shown<detail.rows.length?<button type="button" className="ghost aw-detail-more" aria-expanded={false} onClick={()=>setShown(value=>value+6)}>{`Ver ${Math.min(6,detail.rows.length-shown)} más`}</button>:<button type="button" className="ghost aw-detail-more" aria-expanded={true} onClick={()=>setShown(3)}>Mostrar menos</button>):null}
         <a className="aw-link" href={future?"#/metas":"#/detalle"}>{future?"Ver Próximos →":"Ver Movimientos →"}</a>
       </div>
     </div>
