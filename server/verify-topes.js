@@ -154,8 +154,8 @@ const conCuentas = {
     { categoria: "Renta", seccion: "fijo", dia: null, semana: null, cuentaId: 2 },
   ] },
   accounts: { rows: [
-    { id: 1, name: "Chase", kind: "banco", balance: 500 },
-    { id: 2, name: "Ally", kind: "banco", balance: 300 },
+    { id: 1, name: "Chase", kind: "banco", openingBalance: 500, balance: 500, balanceToday: 500 },
+    { id: 2, name: "Ally", kind: "banco", openingBalance: 300, balance: 300, balanceToday: 300 },
   ] },
 };
 assert.equal(cuentaDeCategoria(conCuentas, "variable", "comida"), 1);
@@ -168,6 +168,31 @@ assert.deepEqual(
 );
 assert.equal(porCuenta.find((row) => row.nombre === "Ally").alcanza, false, "saldo 300 no cubre lo que queda de Renta");
 ok("cuenta por categoría: se guarda, agrupa el presupuesto y avisa si el saldo alcanza");
+
+// M05: the known balance as of today must be used, not its future forecast.
+{
+  const base = { id: 1, name: "Chase", kind: "banco", openingBalance: 100 };
+  function grupo(account, state = conCuentas) {
+    return presupuestoPorCuenta({ ...state, accounts: { rows: [account] } }).find(row => row.cuentaId === 1);
+  }
+  const hoy = grupo({ ...base, balance: 500, balanceToday: 364.99 });
+  assert.equal(hoy.saldo, 364.99);assert.equal(hoy.alcanza, false);
+  assert.equal(grupo({ ...base, balance: 500, balanceToday: 365 }).alcanza, true);
+  const unknown = grupo({ ...base, balance: 500, balanceToday: null });
+  assert.equal(unknown.saldo, null);assert.equal(unknown.alcanza, null);
+  assert.equal(grupo({ ...base, balance: 500 }).saldo, null,"legacy projected balance isn't a confirmed current balance");
+  assert.equal(grupo({ ...base, openingBalance: null, balance: 500, balanceToday: 500 }).alcanza, null);
+  assert.equal(grupo({ ...base, openingBalance: 0, balance: 0, balanceToday: 0 }).saldo, 0);
+  assert.equal(grupo({ ...base, balance: 0, balanceToday: 0 }).alcanza, false);
+  for (const kind of ["tarjeta","otro"]) assert.equal(grupo({ ...base, kind, balance: 500, balanceToday: 500 }).saldo, null);
+  assert.equal(grupo({ ...base, balanceToday: 1.005 }).saldo, null,"invalid legacy fractional cent");
+  const centState = { ...conCuentas, budget: { variable: { lines: [{ id: 1, name: "Comida", monthlyAmount: 0.80, spent: 0.70 }] } } };
+  const alCentavo = grupo({ ...base, balance: 0.10, balanceToday: 0.10 },centState);
+  assert.equal(alCentavo.queda, 0.10);assert.equal(alCentavo.alcanza, true);
+  const overspent = { ...conCuentas, budget: { variable: { lines: [{ id: 1, name: "Comida", monthlyAmount: 0.10, spent: 0.80 }] } } };
+  assert.equal(grupo({ ...base, balanceToday: -.01 },overspent).alcanza,false);
+}
+ok("M05: saldo hoy autorizado, sin falso cero ni cobertura por tarjeta, comparación exacta");
 
 for (const id of ["atencion", "mes", "tope-dia", "tope-semana", "tope-mes"]) {
   assert.ok(HOY_WIDGETS.some((widget) => widget.id === id), id);

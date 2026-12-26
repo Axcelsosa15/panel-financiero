@@ -244,6 +244,18 @@ export function cuentaDeCategoria(state, seccion, categoria) {
  * mes le toca a cada cuenta y si su saldo alcanza. Las categorías sin
  * cuenta van en una fila «Sin cuenta» al final.
  */
+function saldoCuentaHoy(account) {
+  const conocido = value => typeof value === "number" && Number.isFinite(value);
+  // La tarjeta expresa deuda, no crédito disponible. «Otro» tampoco
+  // demuestra disponibilidad de dinero. Solo banco/efectivo comprobados.
+  if (!account || !["banco", "efectivo"].includes(account.kind)) return null;
+  // compute() puede arrojar una cifra aunque no se haya registrado apertura.
+  // Sin apertura ni saldo a hoy confirmado no usar el saldo previsto.
+  if (!conocido(account.openingBalance) || !conocido(account.balanceToday)) return null;
+  const scaled = account.balanceToday * 100, rounded = Math.round(scaled);
+  return Number.isSafeInteger(rounded) && Math.abs(scaled - rounded) <= 1e-5 ? rounded / 100 : null;
+}
+
 export function presupuestoPorCuenta(state) {
   const accounts = state?.accounts?.rows || [];
   const byId = new Map(accounts.map((a) => [a.id, a]));
@@ -255,7 +267,7 @@ export function presupuestoPorCuenta(state) {
     const row = groups.get(k) || {
       cuentaId: account?.id ?? null,
       nombre: account?.name || "Sin cuenta",
-      saldo: account ? cents(account.balance) : null,
+      saldo: saldoCuentaHoy(account),
       limite: 0,
       gastado: 0,
       categorias: [],
@@ -266,6 +278,10 @@ export function presupuestoPorCuenta(state) {
     groups.set(k, row);
   }
   return [...groups.values()]
-    .map((row) => ({ ...row, queda: cents(row.limite - row.gastado), alcanza: row.saldo == null ? null : row.saldo >= row.limite - row.gastado }))
+    .map((row) => {
+      const queda = cents(row.limite - row.gastado);
+      // El límite ya pasado no implica que un saldo negativo sea suficiente.
+      return { ...row, queda, alcanza: row.saldo == null ? null : row.saldo >= Math.max(0, queda) };
+    })
     .sort((a, b) => (a.cuentaId == null) - (b.cuentaId == null) || b.limite - a.limite);
 }
