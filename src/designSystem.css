@@ -143,10 +143,19 @@ table { font-variant-numeric: tabular-nums lining-nums; }
 .palette-contrast-warning p, .palette-contrast-warning ul { margin: 5px 0; }
 .palette-contrast-warning ul { padding-left: 20px; font-size: .86rem; }
 .chart { display: block; width: 100%; height: auto; }
-.chart .gridline { stroke: var(--ds-divider); }
-.chart .zero-line { stroke: var(--ds-control-border); stroke-dasharray: 4 4; }
+/* Referencias de los gráficos (P2-10): tokens propios, sin tocar los
+   divisores globales — rejilla ~1.6:1 y línea de cero ≥3.5:1 contra la
+   superficie en la paleta por defecto (medido por cálculo en
+   server/verify-graficos.js). */
+.chart, .sparkline {
+  --chart-gridline: color-mix(in srgb, var(--border) 80%, var(--text-secondary));
+  --chart-zero: color-mix(in srgb, var(--text-secondary) 78%, var(--surface));
+}
+.chart .gridline { stroke: var(--chart-gridline); }
+.chart .zero-line { stroke: var(--chart-zero); stroke-dasharray: 4 4; }
 .chart .tick { font-size: 12px; font-variant-numeric: tabular-nums; }
-.chart .chart-minor-tick { stroke: var(--ds-divider); stroke-width: 1; }
+.chart .chart-minor-tick { stroke: var(--chart-gridline); stroke-width: 1; }
+.sparkline .spark-zero { stroke: var(--chart-zero); stroke-width: 1; stroke-dasharray: 3 3; }
 .chart .chart-hit { fill: transparent; stroke: none; cursor: pointer; }
 .chart .chart-inspect-line { stroke: var(--ds-control-border); stroke-dasharray: 3 3; }
 .chart .chart-inspect-dot { stroke: var(--surface); stroke-width: 1.5; }

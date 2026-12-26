@@ -154,7 +154,7 @@ const CLASSIC_SLATE_TEAL = {
   editableText: "#422006",
   editableBorder: "#B45309",
   accent: "#155E75",
-  savings: "#0891B2",
+  savings: "#077E9B",
 };
 
 /** Expand key (or partial) tokens into the full semantic palette. */
@@ -215,7 +215,7 @@ export const PATRIMONIAL_PALETTE = {
   tokens:expandTokens({background:"#FFFFFF",surface:"#FFFFFF",surfaceSecondary:"#F4F7F3",border:"#E1E7DF",
     textPrimary:"#222B24",textSecondary:"#647368",primary:"#2C6046",primaryHover:"#23503A",primarySubtle:"#E5EEE2",
     positive:"#27694B",positiveBg:"#EAF4EB",negative:"#AA493E",negativeBg:"#FFF0EB",warning:"#956124",warningBg:"#F9F0E1",
-    editable:"#FCFBF4",editableText:"#374538",editableBorder:"#D0DBCB",accent:"#507D80",savings:"#689B79"})
+    editable:"#FCFBF4",editableText:"#374538",editableBorder:"#D0DBCB",accent:"#507D80",savings:"#547E62"})
 };
 
 /**
@@ -255,7 +255,7 @@ export const COLOR_PALETTES = [
       negative: "#B91C1C",
       editable: "#FEF3C7",
       accent: "#9A3412",
-      savings: "#D97706",
+      savings: "#B06005",
     }),
   },
   {
@@ -299,7 +299,7 @@ export const COLOR_PALETTES = [
       negative: "#B42318",
       editable: "#FEF3C7",
       accent: "#0E7490",
-      savings: "#0891B2",
+      savings: "#077E9B",
     }),
   },
   {
@@ -365,7 +365,7 @@ export const COLOR_PALETTES = [
       negative: "#B42318",
       editable: "#FEF3C7",
       accent: "#164E63",
-      savings: "#06B6D4",
+      savings: "#047F94",
     }),
   },
   {
@@ -387,7 +387,7 @@ export const COLOR_PALETTES = [
       negative: "#B42318",
       editable: "#FEF3C7",
       accent: "#365314",
-      savings: "#65A30D",
+      savings: "#51820A",
     }),
   },
   {
@@ -431,7 +431,7 @@ export const COLOR_PALETTES = [
       negative: "#B91C1C",
       editable: "#FFEDD5",
       accent: "#9A3412",
-      savings: "#EA580C",
+      savings: "#C94C0A",
     }),
   },
   {
@@ -475,7 +475,7 @@ export const COLOR_PALETTES = [
       negative: "#B42318",
       editable: "#FEF3C7",
       accent: "#4D7C0F",
-      savings: "#65A30D",
+      savings: "#51820A",
     }),
   },
 ];
