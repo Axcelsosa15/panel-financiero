@@ -9,6 +9,7 @@
  * ítem no aparece. Y que el cableado App → CommandPalette sigue presente.
  */
 import { readFileSync } from "node:fs";
+import { buscaDescargaRespaldo } from "../src/simple/buscadorAcciones.js";
 import { buildCommandItems, filterCommandItems } from "../src/commandItems.js";
 
 const failures = [];
@@ -57,9 +58,14 @@ check(
 // nunca llega a la pantalla aunque commandItems lo sepa construir.
 const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
 check("App importa downloadHouseholdJson", app.includes('from "./downloadBackup"'), true);
-check("App pasa onDownloadBackup a la paleta", app.includes("onDownloadBackup={downloadBackup}"), true);
+check("App pasa onDownloadBackup a la paleta", app.match(/onDownloadBackup=\{state \? downloadBackup : null\}/g)?.length === 2, true);
 const palette = readFileSync(new URL("../src/CommandPalette.jsx", import.meta.url), "utf8");
 check("CommandPalette reenvía onDownloadBackup", palette.includes("onDownloadBackup,"), true);
+
+for (const q of ["respaldo", "Descargar respaldo", "backup", "exportar JSON", "descargar mi copia"]) check("consulta de descarga: "+q,buscaDescargaRespaldo(q),true);
+for (const q of ["restaurar respaldo", "borrar respaldo", "importar JSON", "excel", "pagar 10"]) check("no confundir acción: "+q,buscaDescargaRespaldo(q),false);
+const simple = readFileSync(new URL("../src/simple/SimpleApp.jsx",import.meta.url),"utf8");
+check("Buscador recibe la acción sin duplicar exportación",simple.includes("onDownloadBackup={onDownloadBackup}"),true);
 
 if (failures.length) {
   console.error("\nPaleta/respaldo checks failed:");

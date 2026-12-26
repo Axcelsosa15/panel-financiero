@@ -45,6 +45,7 @@ suite node server/verify-pago-browser.mjs
 suite node server/verify-partial-debt-payment-browser.mjs
 suite node server/verify-deudas-encabezado-browser.mjs
 suite node server/verify-simple-browser.mjs
+suite node server/verify-paleta-respaldo-browser.mjs
 suite node server/verify-no-footer-connections-browser.mjs
 suite node server/verify-layout-modes-browser.mjs
 suite node server/verify-immersive-browser.mjs

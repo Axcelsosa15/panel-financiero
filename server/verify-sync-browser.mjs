@@ -556,6 +556,54 @@ async function verifyInstallmentConflict(){
 }
 /** Separate user gestures may create identical planned payments on two
  * offline devices. The forecast must include both but cash stays untouched. */
+/** The daily Pasivos screen creates a blank loose-payment row and then
+ * edits it. Two independent offline rows with equal fields must both count. */
+async function verifyManualPaymentCollision(){
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const household=structuredClone(model);household.txns=[];household.plans=[];household.manualPayments=[];
+  household.debts=[{id:1,name:"Deuda QA",currentBalance:100,minPayment:10,apr:0,dueDay:15,sourceRow:18,sortOrder:1}];
+  const a=await device(390,844,household),b=await device(1280,900,null);
+  const region=page=>page.getByRole("region",{name:"Pagos sueltos",exact:true});
+  const confirmed=page=>page.locator(".s-sync").getByText("Sincronizado",{exact:true}).first().waitFor();
+  try{
+    await signIn(a.page);await confirmed(a.page);await signIn(b.page);await confirmed(b.page);
+    for(const d of [a,b]){
+      await d.page.goto(base+"/plan/pasivos");
+      const section=region(d.page);await section.waitFor();
+      await d.context.setOffline(true);
+      await section.getByRole("button",{name:"Agregar pago suelto",exact:true}).click();
+      const debt=section.getByLabel("Deuda del pago suelto",{exact:true});
+      await debt.fill("Deuda QA");await debt.press("Enter");
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).manualPayments[0]?.debtName==="Deuda QA",key,"loose payment debt saved");
+      await section.getByLabel("Fecha del pago suelto").fill(today);
+      await waitForPageState(d.page,({k,t})=>JSON.parse(localStorage.getItem(k)).manualPayments[0]?.date===t,{k:key,t:today},"loose payment date saved");
+      const amount=section.getByLabel("Monto del pago suelto");
+      await amount.fill("7.25");await amount.press("Enter");
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).manualPayments[0]?.amount===7.25,key,"loose payment amount saved");
+    }
+    const left=JSON.parse(await localModel(a.page)).manualPayments[0],right=JSON.parse(await localModel(b.page)).manualPayments[0];
+    assert.equal(left.id,right.id,"fixed clock produces same numerical ID");
+    assert.notEqual(left.creationId,right.creationId);
+    await a.context.setOffline(false);await waitForUploaded(a.page);
+    assert.equal(rows.get(userId).model.manualPayments.length,1);
+    await b.context.setOffline(false);await waitForUploaded(b.page);
+    const cloud=rows.get(userId).model;
+    assert.equal(cloud.manualPayments.length,2);
+    assert.equal(cloud.manualPayments.reduce((sum,p)=>sum+Math.round(p.amount*100),0),1450);
+    assert.equal(cloud.txns.length,0,"loose debt payments must not silently create ledger rows");
+    for(const d of [a,b]){
+      await d.page.goto(base+"/mas");await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).manualPayments.length===2,key,"both recorded debt payments");
+      await d.page.goto(base+"/plan/pasivos");
+      await region(d.page).locator(".s-pas-total strong").waitFor();
+      assert.equal((await region(d.page).locator(".s-pas-total strong").innerText()).trim(),"$14.50");
+      assert.equal(await region(d.page).getByLabel("Monto del pago suelto").count(),2);
+    }
+    assert.deepEqual([...a.errors,...b.errors],[]);
+    console.log("PASS manual-payment collision 390/1280: both independent $7.25 debt payments, $14.50 total, no extra ledger rows");
+  }finally{await a.context.close();await b.context.close();rows.clear();versiones.clear();fallosSubidos.length=0;}
+}
+
 async function verifyPlanCreationCollision() {
   rows.clear();versiones.clear();fallosSubidos.length=0;
   const household=structuredClone(model);household.txns=[];household.plans=[];
@@ -767,7 +815,9 @@ async function verifyBankCollisionReview(){
   rows.clear();versiones.clear();fallosSubidos.length=0;
 }
 
-if(process.env.QA_SYNC_PLAN_CREATION_ONLY==="1"){
+if(process.env.QA_SYNC_MANUAL_PAYMENT_ONLY==="1"){
+  try{await verifyManualPaymentCollision();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_PLAN_CREATION_ONLY==="1"){
   try{await verifyPlanCreationCollision();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_TRANSFER_ONLY==="1"){
   try{await verifyTransferCollision();}finally{await browser.close();}
@@ -788,6 +838,7 @@ try {
   for (const width of [320, 390, 430]) await verifyDailyExpense(width);
   await verifyTransferCollision();
   await verifyPlanCreationCollision();
+  await verifyManualPaymentCollision();
   await verifyPlanConfirmationConflict();
   await verifyPlanConfirmationConflict(true);
   await verifyBankCollisionReview();

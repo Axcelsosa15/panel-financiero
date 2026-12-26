@@ -1867,6 +1867,7 @@ export const clientApi = {
       const sortOrder = Math.max(0, ...model.manualPayments.map((payment) => payment.sortOrder || 0)) + 1;
       model.manualPayments.push({
         id: nextId(model.manualPayments),
+        creationId: newCreationId(),
         debtName: optionalText(body.debtName),
         date: optionalDate(body.date),
         amount: optionalAmount(body.amount),

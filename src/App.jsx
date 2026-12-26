@@ -756,6 +756,7 @@ export default function App() {
         dismissUndo={dismissUndo}
         loadError={loadError}
         onRetry={loadInitial}
+        onDownloadBackup={state ? downloadBackup : null}
       />
       </MasterContext.Provider>
       </NoticeProvider>
@@ -896,7 +897,7 @@ export default function App() {
         onToggleDensity={flipDensity}
         onToggleShell={flipShell}
         onToggleSide={flipSide}
-        onDownloadBackup={downloadBackup}
+        onDownloadBackup={state ? downloadBackup : null}
         density={density}
         shellCollapsed={shellCollapsed}
         sideCollapsed={sideCollapsed}
