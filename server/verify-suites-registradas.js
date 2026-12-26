@@ -1,0 +1,75 @@
+/**
+ * Guardia de registro: ninguna suite `verify-*` puede existir sin correr
+ * en algún sitio. Antes de esta guardia, cuatro suites unitarias
+ * (liquidez, movimientos, deudas-detalle, proximos-detalle) vivían en
+ * `server/` sin estar en `run-verify.js`, ni en `package.json`, ni en
+ * ningún workflow: existían, pero no protegían nada.
+ *
+ * Una suite cuenta como registrada si su nombre aparece en alguno de los
+ * textos que la pueden correr: la lista de `run-verify.js`, los scripts
+ * de `package.json`, los scripts de `.github/scripts/` o los workflows
+ * de `.github/workflows/`. Las únicas excepciones permitidas son las de
+ * la lista de abajo, cada una con su motivo escrito; una suite nueva
+ * que no corra en ningún sitio hace fallar esta prueba a propósito.
+ */
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const serverDir = path.join(root, "server");
+
+const EXCEPCIONES = {
+  // Ayudantes que las suites importan; no son suites.
+  "verify-check.js": "fábrica de `check` que importan las suites",
+  "verify-perf-model.mjs": "modelo compartido de las suites de rendimiento",
+  // QA opt-in: pesadas o con requisitos locales; se corren a mano con QA_*.
+  "verify-amortization-generated.js": "QA opt-in (QA_AMORTIZATION_SEEDS)",
+  "verify-year-workflow.js": "QA opt-in (QA_HOUSEHOLDS)",
+  "verify-household-lifecycle-scale.js": "QA opt-in (QA_SCALE_WEEKS)",
+  "verify-http-year-parity.js": "QA opt-in (QA_HTTP_PARITY_PORT)",
+  "verify-old-main-backup-browserless.js": "QA opt-in (QA_OLD_ROOT, pide un checkout anterior)",
+};
+
+function textosRunner() {
+  const textos = [];
+  const fijos = [
+    "server/run-verify.js",
+    "package.json",
+    ".github/scripts/browser-verify.sh",
+    ".github/scripts/patrimonial-release.sh",
+  ];
+  for (const rel of fijos) {
+    const full = path.join(root, rel);
+    if (existsSync(full)) textos.push(readFileSync(full, "utf8"));
+  }
+  const workflowsDir = path.join(root, ".github", "workflows");
+  for (const name of readdirSync(workflowsDir)) {
+    if (name.endsWith(".yml") || name.endsWith(".yaml")) {
+      textos.push(readFileSync(path.join(workflowsDir, name), "utf8"));
+    }
+  }
+  return textos.join("\n");
+}
+
+const runners = textosRunner();
+const archivos = readdirSync(serverDir).filter((name) => /^verify-.+\.(js|mjs)$/.test(name));
+assert.ok(archivos.length > 100, "se esperaban muchas suites en server/");
+
+const huerfanas = archivos.filter((name) => !(name in EXCEPCIONES) && !runners.includes(name));
+assert.deepEqual(
+  huerfanas,
+  [],
+  `Suites que existen pero no corren en ningún runner: ${huerfanas.join(", ")}. ` +
+    "Regístralas donde corresponda o anótalas en EXCEPCIONES con su motivo.",
+);
+
+// Y al revés: todo lo que la lista de run-verify nombra tiene que existir.
+const lista = readFileSync(path.join(serverDir, "run-verify.js"), "utf8");
+const nombradas = [...lista.matchAll(/"(server\/verify-[^"]+)"/g)].map((m) => m[1]);
+assert.ok(nombradas.length > 100, "la lista de run-verify debería nombrar muchas suites");
+const fantasma = nombradas.filter((rel) => !existsSync(path.join(root, rel)));
+assert.deepEqual(fantasma, [], `Suites nombradas en run-verify.js que no existen: ${fantasma.join(", ")}`);
+
+console.log(`PASS suites registradas (${archivos.length} archivos verify-*, ${nombradas.length} en run-verify)`);
