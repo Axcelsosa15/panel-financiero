@@ -2,7 +2,7 @@ import Immersive,{ImmersiveRelated,ImmersiveDock} from "./master/Immersive.jsx";
 import {immersiveRoute,immersiveNavDestination} from "./master/immersiveRoutes.js";
 import {MasterContext,useMasterPrefs,loadProNav,saveProNav,approvedLabels} from "./master/Master.jsx";
 import {presentationStorage,loadPresentationUiPrefs} from "./master/presentationStorage.js";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, isClientStore } from "./api";
 import { SYNC_EVENT, getConfig as getSyncConfig, getStatus as getSyncStatus, start as startSync, usuarioBorradorId } from "./sync/cloud.js";
 import { getHouseholdGeneration, HOUSEHOLD_GENERATION_KEY, noteRemoteHouseholdReplacement } from "./clientStore.js";
@@ -37,27 +37,31 @@ import { useDayRollover } from "./useDayRollover.js";
 import { automaticPlanMonthTarget } from "./planMonths.js";
 import { useMobileDrawer } from "./useMobileDrawer";
 import { useShellOffset } from "./useShellOffset";
-import Resumen from "./pages/Resumen";
-import Detalle from "./pages/Detalle";
-import Mes from "./pages/Mes";
-import Semana from "./pages/Semana";
-import Dia from "./pages/Dia";
-import Deudas from "./pages/Deudas";
-import Paycheck from "./pages/Paycheck";
-import Presupuesto from "./pages/Presupuesto";
-import Categorias from "./pages/Categorias";
-import Proximos from "./pages/Proximos";
-import FinancialMap from "./pages/FinancialMap";
-import Simulador from "./pages/Simulador";
-import Anual from "./pages/Anual";
-import Ayuda from "./pages/Ayuda";
-import Ajustes from "./pages/Ajustes";
-import Cuentas from "./pages/Cuentas";
-import MapaBancario from "./simple/MapaBancario";
-import PropFirms from "./pages/PropFirms";
-import Equity from "./pages/Equity";
-import Balance from "./pages/Balance";
-import Etapas from "./pages/Etapas";
+// Las páginas del modo completo se cargan al visitarlas (React.lazy): el
+// arranque —y cada actualización— solo descarga el cascarón y el modo
+// simple, que es lo que se usa a diario. El service worker guarda cada
+// página la primera vez que se abre.
+const Resumen = lazy(() => import("./pages/Resumen"));
+const Detalle = lazy(() => import("./pages/Detalle"));
+const Mes = lazy(() => import("./pages/Mes"));
+const Semana = lazy(() => import("./pages/Semana"));
+const Dia = lazy(() => import("./pages/Dia"));
+const Deudas = lazy(() => import("./pages/Deudas"));
+const Paycheck = lazy(() => import("./pages/Paycheck"));
+const Presupuesto = lazy(() => import("./pages/Presupuesto"));
+const Categorias = lazy(() => import("./pages/Categorias"));
+const Proximos = lazy(() => import("./pages/Proximos"));
+const FinancialMap = lazy(() => import("./pages/FinancialMap"));
+const Simulador = lazy(() => import("./pages/Simulador"));
+const Anual = lazy(() => import("./pages/Anual"));
+const Ayuda = lazy(() => import("./pages/Ayuda"));
+const Ajustes = lazy(() => import("./pages/Ajustes"));
+const Cuentas = lazy(() => import("./pages/Cuentas"));
+const MapaBancario = lazy(() => import("./simple/MapaBancario"));
+const PropFirms = lazy(() => import("./pages/PropFirms"));
+const Equity = lazy(() => import("./pages/Equity"));
+const Balance = lazy(() => import("./pages/Balance"));
+const Etapas = lazy(() => import("./pages/Etapas"));
 import Avisos from "./Avisos.jsx";
 import {isInlineError} from "./inlineError.js";
 import { tomarScrollRecarga } from "./scrollRecarga.js";
@@ -73,7 +77,7 @@ import {STORAGE_KEY} from "./storageSafety.js";
 import CopiaDanada from "./CopiaDanada.jsx";
 import AvisoChoques from "./sync/AvisoChoques.jsx";
 import { NoticeProvider } from "./noticeCenter.js";
-import CentroAvisos from "./pages/CentroAvisos.jsx";
+const CentroAvisos = lazy(() => import("./pages/CentroAvisos.jsx"));
 
 function readHashParts() {
   return parseHashRoute(window.location.hash.replace(/^#/, "") || "/");
@@ -713,7 +717,7 @@ export default function App() {
     const simple = simpleRoute(route);
     const LegacyPage = simple?.legacy ? pageFor(simple.legacy) : null;
     const legacy = LegacyPage && state ? (
-      <>
+      <Suspense fallback={<LoadingSkeleton />}>
         <LegacyPage
           anchor={anchor}
           onPayment={(row) => {
@@ -729,7 +733,7 @@ export default function App() {
           inFrame
         />
         <QuickAddFab payment={payment} open={quickAddOpen} onClose={closeQuickAdd} state={state} save={save} />
-      </>
+      </Suspense>
     ) : null;
     return (
       <NoticeProvider state={state}>
@@ -850,6 +854,7 @@ export default function App() {
                 </div>
               ) : null}
               {master.powerhouse?<ImmersiveRelated route={route}/>:null}
+              <Suspense fallback={<LoadingSkeleton />}>
               <Page
                 key={`dia-${day.epoch}`}
                 onQuickAdd={openQuickAdd}
@@ -862,6 +867,7 @@ export default function App() {
                 uiPrefs={uiPrefs}
                 onUiPrefsChange={applyUiPrefs}
               />
+              </Suspense>
             </>
           ) : null}
           {!state && !loadError ? <LoadingSkeleton /> : null}

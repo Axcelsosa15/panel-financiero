@@ -29,7 +29,10 @@ const pagesHtml = `<!doctype html><html><head>
 // Lo mismo publicado en Vercel (base "/").
 const vercelHtml = pagesHtml.replaceAll("/panel-financiero/assets/", "/assets/");
 
-const expected = ["assets/index-AbC123.js", "assets/index-Css1.css", "assets/vendor-Zz99.js"];
+// La huella es el script de entrada y las hojas de estilo: los
+// modulepreload no cuentan (al navegar se agregan los de los trozos
+// diferidos y la pestaña abierta parecería siempre vieja).
+const expected = ["assets/index-AbC123.js", "assets/index-Css1.css"];
 assert.deepEqual(assetsFromHtml(pagesHtml), expected);
 assert.deepEqual(assetsFromHtml(vercelHtml), expected, "la base no cambia la comparación");
 assert.deepEqual(assetsFromHtml(""), []);
@@ -44,22 +47,36 @@ assert.deepEqual(
   ["assets/a-1.js"],
 );
 
-// Página abierta: lee del DOM (doble falso con lo justo).
+// Página abierta: lee del DOM (doble falso con lo justo). El selector
+// pide script[src] y link[rel=stylesheet][href]: el modulepreload del
+// trozo compartido queda fuera, igual que en el HTML publicado.
+const fakeEls = [
+  { tag: "script", getAttribute: (n) => (n === "src" ? "/panel-financiero/assets/index-AbC123.js" : null) },
+  { tag: "link", rel: "stylesheet", getAttribute: (n) => (n === "href" ? "https://panel.example/panel-financiero/assets/index-Css1.css" : null) },
+  { tag: "link", rel: "modulepreload", getAttribute: (n) => (n === "href" ? "/panel-financiero/assets/vendor-Zz99.js" : null) },
+  { tag: "link", rel: "stylesheet", getAttribute: (n) => (n === "href" ? "https://fonts.googleapis.com/css2" : null) },
+];
 const fakeDoc = {
-  querySelectorAll: () => [
-    { getAttribute: (n) => (n === "src" ? "/panel-financiero/assets/index-AbC123.js" : null) },
-    { getAttribute: (n) => (n === "href" ? "https://panel.example/panel-financiero/assets/index-Css1.css" : null) },
-    { getAttribute: (n) => (n === "href" ? "/panel-financiero/assets/vendor-Zz99.js" : null) },
-    { getAttribute: (n) => (n === "href" ? "https://fonts.googleapis.com/css2" : null) },
-  ],
+  querySelectorAll: (selector) => (selector.includes("stylesheet")
+    ? fakeEls.filter((el) => el.tag === "script" || el.rel === "stylesheet")
+    : fakeEls),
 };
 assert.deepEqual(assetsFromDocument(fakeDoc), expected);
 assert.deepEqual(assetsFromDocument(null), []);
 
 assert.equal(compareAssets(expected, [...expected]), "same");
-assert.equal(compareAssets(expected, ["assets/index-NUEVO.js", "assets/index-Css1.css", "assets/vendor-Zz99.js"]), "new");
+assert.equal(compareAssets(expected, ["assets/index-NUEVO.js", "assets/index-Css1.css"]), "new");
 // Solo cambió el CSS: también es versión nueva.
 assert.equal(compareAssets(expected, ["assets/index-AbC123.js", "assets/index-Css2.css", "assets/vendor-Zz99.js"]), "new");
+// La pestaña abierta tiene CSS de más (hojas de páginas diferidas que ya
+// visitó): no es una versión nueva.
+assert.equal(
+  compareAssets([...expected, "assets/Ajustes-Xyz9.css", "assets/Simulador-Xyz9.css"], expected),
+  "same",
+  "el CSS diferido ya cargado no cuenta como versión nueva",
+);
+// Pero si al publicado le falta en la pestaña una hoja que el HTML declara, sí.
+assert.equal(compareAssets(["assets/index-AbC123.js"], expected), "new");
 assert.equal(compareAssets([], expected), "unknown");
 assert.equal(compareAssets(expected, []), "unknown");
 
@@ -116,6 +133,13 @@ const nuevoAssets = ["assets/index-Nuevo77.js", "assets/index-Css1.css"];
 assert.equal(afterReloadResult(null, expected), null, "sin búsqueda previa no se dice nada");
 assert.equal(afterReloadResult(fingerprint(nuevoAssets), nuevoAssets), "updated");
 assert.equal(afterReloadResult(fingerprint(nuevoAssets), expected), "still-old");
+// Tras la recarga la pestaña puede traer CSS de páginas diferidas de más:
+// sigue siendo la versión nueva.
+assert.equal(
+  afterReloadResult(fingerprint(nuevoAssets), [...nuevoAssets, "assets/Ajustes-Xyz9.css"]),
+  "updated",
+  "el CSS diferido de más no marca la recarga como vieja",
+);
 assert.equal(afterReloadResult(fingerprint(nuevoAssets), []), null);
 
 assert.equal(buildLabel(""), "");

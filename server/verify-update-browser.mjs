@@ -82,7 +82,9 @@ async function checkFlow(page, label) {
 
   // 5) Recarga que sí trajo la versión esperada.
   await page.evaluate((k) => {
-    const own = [...document.querySelectorAll("script[src], link[href]")]
+    // La huella que la app guarda: script de entrada y hojas de estilo,
+    // sin modulepreload (la misma regla de assetsFromDocument).
+    const own = [...document.querySelectorAll("script[src], link[rel=\"stylesheet\"][href]")]
       .map((el) => (el.getAttribute("src") || el.getAttribute("href") || "").match(/assets\/[^"'\s>?#]+\.(?:js|css)/)?.[0])
       .filter(Boolean);
     sessionStorage.setItem(k, [...new Set(own)].sort().join("|"));
