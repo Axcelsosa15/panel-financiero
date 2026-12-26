@@ -16,8 +16,7 @@ export default function Anual({ state }) {
     { name: "Flujo neto", color: themeColors.accent, values: annual.rows.map((row) => row.flow) },
   ];
   const activeId = state.activeMonth?.id;
-  const bestRow = annual.rows.find((row) => row.label === annual.best);
-  const worstRow = annual.rows.find((row) => row.label === annual.worst);
+
   // Los promedios salen de meses cerrados; el primer mes, de lo que lleves.
   const base = annual.average.closed
     ? cuenta(annual.average.closed, "mes cerrado", "meses cerrados")
@@ -48,14 +47,14 @@ export default function Anual({ state }) {
         <WorkspacePanel id="metrics" label="Indicadores anuales" minSpan={4}>
       <section className="ops-strip" aria-label="Indicadores anuales">
         <article className="ops-cell">
-          <div className="ops-label">Ingreso en el año</div>
+          <div className="ops-label">Ingreso acumulado del plan</div>
           <div className="ops-value">{money(annual.ytd.ingreso)}</div>
           <div className="ops-meta">Hasta {state.activeMonth?.label ? mesLegible(state.activeMonth.label) : "hoy"}</div>
         </article>
         <article className={`ops-cell ${annual.ytd.flow >= 0 ? "ops-good" : "ops-warn"}`}>
-          <div className="ops-label">{annual.ytd.flow >= 0 ? "Sobrante en el año" : "Faltante en el año"}</div>
+          <div className="ops-label">{annual.ytd.flow >= 0 ? "Sobrante del plan hasta el mes" : "Faltante del plan hasta el mes"}</div>
           <div className="ops-value">{money(annual.ytd.flow)}</div>
-          <div className="ops-meta">Ahorrado en el año {money(annual.ytd.ahorro)}</div>
+          <div className="ops-meta">Ahorrado del plan {money(annual.ytd.ahorro)}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Ingreso promedio</div>
@@ -71,11 +70,11 @@ export default function Anual({ state }) {
           <div className="ops-label">Mejor mes</div>
           <div className="ops-value ops-value-sm">{annual.best || "—"}</div>
           <div className="ops-meta">{annual.best
-            ? `${bestRow ? `${signed(bestRow.flow)} · ` : ""}El más flojo: ${annual.worst}${worstRow ? ` (${signed(worstRow.flow)})` : ""}`
+            ? `${annual.bestFlow != null ? `${signed(annual.bestFlow)} · ` : ""}El más flojo: ${annual.worst}${annual.worstFlow != null ? ` (${signed(annual.worstFlow)})` : ""}`
             : "Aparece cuando anotes movimientos"}</div>
         </article>
         <article className={`ops-cell ${annual.negative ? "ops-warn" : ""}`}>
-          <div className="ops-label">Meses en negativo</div>
+          <div className="ops-label">Meses del plan en negativo</div>
           <div className="ops-value">{annual.negative}</div>
           <div className="ops-meta">{annual.forecast == null ? "Con 2 meses cerrados estimo el próximo" : `Estimado para ${annual.forecastLabel}: ${money(annual.forecast)}`}</div>
         </article>
@@ -129,7 +128,7 @@ export default function Anual({ state }) {
               <td data-label=""></td>
             </tr>
             <tr className="table-total">
-              <td className="name" data-label="Hasta ahora"><strong>Año hasta {state.activeMonth?.label ? mesLegible(state.activeMonth.label) : "hoy"}</strong></td>
+              <td className="name" data-label="Hasta ahora"><strong>Plan hasta {state.activeMonth?.label ? mesLegible(state.activeMonth.label) : "hoy"}</strong></td>
               <td className="num" data-label="Ingreso">{money(annual.ytd.ingreso)}</td>
               <td className="num" data-label="Fijos">{money(annual.ytd.fijo)}</td>
               <td className="num" data-label="Variables">{money(annual.ytd.variable)}</td>
