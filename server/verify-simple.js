@@ -17,6 +17,7 @@ import path from "node:path";
 import { buildJournal, buildPlans, upsertJournal } from "./plansJournal.js";
 import { normalizeImportModel } from "./importModel.js";
 import { simpleSummary, pendingTxns, categoryBars, mesLegible } from "../src/simple/simpleModel.js";
+import { mesCorto } from "../src/format.js";
 
 const checks = [];
 function check(name, fn) {
@@ -260,6 +261,8 @@ assert.equal(mesLegible("Dic-2026"), "diciembre 2026");
 assert.equal(mesLegible("Hist Ene-2025"), "enero 2025");
 assert.equal(mesLegible("Otro"), "Otro", "una etiqueta que no es de mes se queda igual");
 assert.equal(mesLegible(undefined), "");
+assert.equal(mesCorto("Dic-2026"), "dic 2026");
+assert.equal(mesCorto("Hist Sep-2025"), "sep 2025");
 for (const line of checks) console.log(line);
 if (process.exitCode) console.error("\nFalló el modo simple.");
 else console.log("\nPASS modo simple: planeado no es pagado, pagar enlaza un movimiento y el diario es uno por día");

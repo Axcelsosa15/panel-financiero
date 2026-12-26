@@ -51,4 +51,23 @@ for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",39
 
  await cx.close();console.log("PASS paycheck future outflows and rapid shared scenario handoff",full,daily,width);
 }
+// The risk is visible in both existing layouts without changing aggregate dollars.
+for(const width of [320,390,430]){
+ const model=seedToModel(initialData(new Date(2026,11,16)));model.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
+ model.settings.paycheck={net:0,hourlyNet:0,essentials:0,weekly:0,floor:0};model.settings.monthChoice="Dic 2026";
+ model.accounts=[{id:1,kind:"banco",name:"Débito QA",openingBalance:25,sortOrder:1},{id:2,kind:"banco",name:"Reserva QA",openingBalance:225,sortOrder:2}];
+ model.budgetLines=[];model.debts=[];model.txns=[{time:null,mood:null,transferGroupId:null,transferLeg:null,id:1,monthId:1,week:3,section:"variable",name:"Pago próximo",date:"2026-12-17",amount:80,accountId:1,sortOrder:1}];
+ const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.install({time:new Date("2026-12-16T12:00:00-05:00")});
+ await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"patrimonial",daily:"v3"}));}},{key,model});
+ await p.goto(base+"/plan/cheque");const hero=p.locator(".s-cheque-hero .s-hero-number");await hero.waitFor();assert.equal(await hero.innerText(),"$170.00");
+ await p.locator(".s-cheque-warn-list summary").click();const warn=p.getByText(/Débito QA: faltan \$55\.00/);await warn.waitFor();
+ assert.match(await warn.innerText(),/si no entra dinero antes/);
+ assert.ok(await p.locator(".s-cheque-warn").evaluate(el=>el.scrollWidth<=el.clientWidth+1),"no horizontal overflow of visible warning");
+ await p.goto(base+"/cheque");await p.locator(".pay-hero").waitFor();assert.equal(await p.locator(".pay-hero").innerText(),"$170.00");
+ await p.getByText(/Débito QA: faltan \$55\.00/).first().waitFor();
+ const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.deepEqual(after.accounts,model.accounts);assert.deepEqual(after.txns,model.txns);
+ await cx.close();console.log("PASS account-specific debit warning with aggregate margin unchanged",width);
+}
 }finally{await browser.close();}

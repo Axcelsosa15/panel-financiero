@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Review } from "../Review";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
 import { api } from "../api";
-import { fecha, money, pct } from "../format";
+import { fechaCorta, mesLegible, money, pct } from "../format";
 import { Edit, formatPayoff } from "../ui";
 import TableWorkspace from "../TableWorkspace";
 import { trendTotals, payoffLabel, partirTendencia, esMovimientosVacio } from "../movimientosStats.js";
@@ -45,7 +45,7 @@ export default function Detalle({ state, save, anchor }) {
           <h1>Movimientos</h1>
         </div>
         <p className="sub tower-brief detalle-brief">
-          <span>{active} · hoy {fecha(state.today)}</span>
+          <span>{mesLegible(active)} · hoy {fechaCorta(state.today)}</span>
           <a className="tw-transaction-link" href="#/mes">Editar transacciones del mes →</a>
           {hasEditableMonth ? <a className="tw-transaction-link" href="#/plan#metodos-grupo">Editar movimientos en grupo (modo diario) →</a> : null}
         </p>

@@ -15,6 +15,7 @@
  */
 import { financialStages } from "../etapas.js";
 import { liquidCashToday } from "../paycheck.js";
+import { validDate } from "../financialMap.js";
 
 /** Rutas del marco a las que lleva cada tarjeta. Una sola fuente para la pestaña y sus pruebas. */
 export const RESUMEN_LINKS = Object.freeze({
@@ -54,7 +55,7 @@ function text(raw, fallback) {
 }
 
 function isoDay(raw) {
-  return typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
+  return validDate(raw) ? raw : null;
 }
 
 /** Efectivo líquido de hoy, o null si no hay cuentas o el dato no sirve. */
@@ -116,9 +117,7 @@ function fondoDe(state, etapa) {
 /** Días enteros de `from` a `to` (AAAA-MM-DD), contados en UTC para que el horario de verano no mueva nada. */
 export function diasEntre(from, to) {
   if (!isoDay(from) || !isoDay(to)) return null;
-  const [y1, m1, d1] = from.split("-").map(Number);
-  const [y2, m2, d2] = to.split("-").map(Number);
-  const days = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+  const days = (Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / 86400000;
   return Number.isFinite(days) ? days : null;
 }
 
@@ -136,6 +135,29 @@ export function apartarPorSemana(remaining, date, today) {
   return { weeksLeft, weekly: falta / weeksLeft };
 }
 
+/**
+ * Calendario de aportes en centavos. El promedio teórico anterior se conserva
+ * para lectores existentes; la recomendación de dinero usa este plan.
+ * Las primeras extraWeeks aportan un centavo adicional sobre baseCents.
+ * Una aportación fija de recommendedCents no deja un centavo descubierto.
+ */
+export function apartarPorSemanaCentavos(remaining, date, today) {
+  const falta = finite(remaining);
+  if (falta == null || falta <= 0) return null;
+  const scaled = falta * 100, cents = Math.round(scaled);
+  // Importes fraccionarios de legado no dan un plan ejecutable. Los residuos
+  // de la aritmética binaria al representar centavos sí se toleran.
+  if (!Number.isSafeInteger(cents) || cents <= 0 || Math.abs(scaled - cents) > 1e-6) return null;
+  const days = diasEntre(today, date);
+  if (days == null || days < 0) return null;
+  const weeksLeft = Math.max(1, Math.ceil(days / 7));
+  const whole = BigInt(cents), weeks = BigInt(weeksLeft);
+  const base = whole / weeks, extra = whole % weeks;
+  const recommended = base + (extra > 0n ? 1n : 0n);
+  return {weeksLeft, targetCents:cents, baseCents:Number(base), extraWeeks:Number(extra),
+    recommendedCents:Number(recommended), surplusCents:Number(recommended * weeks - whole)};
+}
+
 function metaDe(row, index, today, holdings) {
   const target = finite(row.targetAmount);
   const current = finite(row.scopeValue);
@@ -150,6 +172,7 @@ function metaDe(row, index, today, holdings) {
     (row.investmentAccountId == null || String(holding.investmentAccountId) === String(row.investmentAccountId))
       && finite(holding.currentValue) == null);
   const plan = done || scopeIncomplete ? { weeksLeft: null, weekly: null } : apartarPorSemana(left, date, today);
+  const weeklyPlan = done || scopeIncomplete ? null : apartarPorSemanaCentavos(left, date, today);
   return {
     id: row.id ?? `meta-${index}`,
     name: text(row.name, "Meta sin nombre"),
@@ -162,6 +185,8 @@ function metaDe(row, index, today, holdings) {
     date,
     weeksLeft: plan.weeksLeft,
     weekly: plan.weekly,
+    weeklyPlan,
+    weeklyRecommended: weeklyPlan == null ? null : weeklyPlan.recommendedCents / 100,
     late: Boolean(date && isoDay(today) && date < today && !(progress != null && progress >= 1)),
   };
 }
@@ -188,6 +213,8 @@ function metasDe(state, today) {
   const totalTarget = goals.reduce((sum, g) => sum + (g.target ?? 0), 0);
   const totalMissing = goals.reduce((sum, g) => sum + (g.remaining ?? 0), 0);
   const weeklyTotal = goals.reduce((sum, g) => sum + (g.weekly ?? 0), 0);
+  const weeklyRecommendedCents = goals.reduce((sum, g) => sum + BigInt(g.weeklyPlan?.recommendedCents ?? 0), 0n);
+  const weeklyRecommendedTotal = weeklyRecommendedCents <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(weeklyRecommendedCents) / 100 : null;
   return {
     rows: goals,
     count: goals.length,
@@ -200,6 +227,7 @@ function metasDe(state, today) {
     targetUnknown: goals.filter((g) => g.target == null).length,
     // Suma de lo que hay que apartar por semana en las metas con fecha por delante.
     weeklyTotal,
+    weeklyRecommendedTotal,
     sinFecha: goals.filter((g) => !g.done && !g.date && (g.remaining ?? 0) > 0).length,
   };
 }

@@ -4,7 +4,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import { api } from "../api";
-import { money, cuenta, fecha } from "../format";
+import { money, cuenta, fecha, mesLegible } from "../format";
 import { accountActivity, accountTotals, balanceHoy, accountAmount, parseAmount, transferProblem, transferMonthForDate, transfersTotal } from "../cuentasStats";
 import { accountWidgets } from "../accountWidgets.js";
 import { CashWidget, DistributionWidget, ActivityWidget, QualityWidget } from "./AccountWidgets.jsx";
@@ -414,7 +414,7 @@ export default function Cuentas({ state, save }) {
         <input className="edit" disabled={transferLock.busy} aria-label="Monto a transferir" aria-invalid={fieldIssue("amount")||undefined} aria-describedby={fieldDescription("amount")} placeholder="Monto" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required />
         <input className="edit" type="date" disabled={transferLock.busy} aria-label="Fecha de transferencia" aria-invalid={fieldIssue("date")||undefined} aria-describedby={fieldDescription("date")} value={date} onChange={(event) => {const next=event.target.value;setDate(next);const match=transferMonthForDate(months,next,monthId);if(match)setMonthId(String(match.id));}} />
         <select className="edit" disabled={transferLock.busy} aria-label="Mes de la transferencia" aria-invalid={fieldIssue("month")||undefined} aria-describedby={fieldDescription("month")} value={monthId} onChange={(event) => setMonthId(event.target.value)}>
-          {months.map((month) => <option key={month.id} value={month.id}>{month.label}</option>)}
+          {months.map((month) => <option key={month.id} value={month.id}>{mesLegible(month.label)}</option>)}
         </select>
         <input className="edit grow" disabled={transferLock.busy} aria-label="Notas de transferencia" placeholder="Notas" value={notes} onChange={(event) => setNotes(event.target.value)} />
         <button type="submit" disabled={transferLock.busy||Boolean(issue)}>Transferir</button>

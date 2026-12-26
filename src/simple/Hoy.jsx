@@ -749,7 +749,7 @@ function RecordatorioRespaldo({ state }) {
           setError("");
           refresh(value => value + 1);
         }}>Recordar en 7 días</button>
-        <a className="s-link" href={`${hrefOf("/herramientas/guia")}#respaldos`}>Ver respaldos</a>
+        <a className="s-link" href={`${hrefOf("/herramientas/guia")}#respaldos`}>Ver respaldos →</a>
       </div>
       {error && <p className="s-error" role="alert">{error}</p>}
     </section>
@@ -935,7 +935,7 @@ export function WeekStrip({ week }) {
         <li key={day.date} className={`s-day ${day.mood ? `is-${day.mood}` : day.closed ? "is-note" : ""}`}>
           <span className="s-day-dot" aria-hidden="true" />
           <span className="s-day-letter">{weekdayLetter(day.date)}</span>
-          <span className="sr-only">{day.date}: {day.mood ? MOOD_LABEL[day.mood] : day.closed ? "con nota" : "sin cierre"}</span>
+          <span className="sr-only">{shortDate(day.date)}: {day.mood ? MOOD_LABEL[day.mood] : day.closed ? "con nota" : "sin cierre"}</span>
         </li>
       ))}
     </ol>

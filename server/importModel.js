@@ -325,6 +325,8 @@ export function normalizeImportModel(raw) {
     const transferLeg = item.transferLeg ?? null;
     if (transferLeg != null && !TRANSFER_LEGS.has(transferLeg)) fail(`${label}: pata de transferencia no válida`);
     const bank = leerBank(item.bank);
+    const creationId = typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId)
+      ? item.creationId : null;
     return {
       id: requireId(item.id, index + 1),
       monthId,
@@ -342,6 +344,7 @@ export function normalizeImportModel(raw) {
       accountId,
       transferGroupId: optionalId(item.transferGroupId),
       transferLeg,
+      ...(creationId ? { creationId } : {}),
       ...(bank ? { bank } : {}),
     };
   });

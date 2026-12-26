@@ -108,6 +108,17 @@ function byId(list) {
   return map;
 }
 
+function distinctNewRows(local, remote) {
+  if (local.creationId && remote.creationId) return local.creationId !== remote.creationId;
+  if (!local.creationId && !remote.creationId) return !sameValue(local, remote);
+  // A backup or an older client can have the same row without its creation ID.
+  const localFields = { ...local };
+  const remoteFields = { ...remote };
+  delete localFields.creationId;
+  delete remoteFields.creationId;
+  return !sameValue(localFields, remoteFields);
+}
+
 function mergeIdList(base, local, remote, ctx = null) {
   const baseMap = byId(base);
   const localMap = byId(local);
@@ -121,7 +132,7 @@ function mergeIdList(base, local, remote, ctx = null) {
     const l = localMap.get(id);
     const r = remoteMap.get(id);
     if (l && r) {
-      if (!b && !sameValue(l, r)) {
+      if (!b && distinctNewRows(l, r)) {
         out.push(l);
         reId.push(r);
         continue;
@@ -169,10 +180,33 @@ function unirHogares(base, local, remote, choques) {
     const here = byId(local[key] || []);
     const rows = incoming[key] || [];
     const moves = new Map();
+    const alignedIds = new Set();
+    if (key === "txns") {
+      const localIds = new Map();
+      for (const [id, row] of shared) {
+        if (row.creationId && !here.has(id)) localIds.set(row.creationId, id);
+      }
+      for (const [id, row] of here) {
+        if (row.creationId) localIds.set(row.creationId, id);
+      }
+      // A previous merge on the other device may have changed its numeric
+      // reference. Match the original operation before merging edits or deletions.
+      for (const row of rows) {
+        const id = String(row.id);
+        const localId = localIds.get(row.creationId);
+        if (localId != null && localId !== id && !alignedIds.has(localId)) {
+          moves.set(id, Number(localId));
+          alignedIds.add(localId);
+        }
+      }
+    }
     let max = Math.max(0, ...[...here.values(), ...rows, ...shared.values()].map((r) => Number(r.id) || 0));
     for (const row of rows) {
       const id = String(row.id);
-      if (!shared.has(id) && here.has(id) && !sameValue(here.get(id), row)) moves.set(id, ++max);
+      if (moves.has(id)) continue;
+      if (alignedIds.has(id) || (!shared.has(id) && here.has(id) && distinctNewRows(here.get(id), row))) {
+        moves.set(id, ++max);
+      }
     }
     if (!moves.size) continue;
     incoming = { ...incoming, [key]: rows.map((row) => moves.has(String(row.id)) ? { ...row, id: moves.get(String(row.id)) } : row) };

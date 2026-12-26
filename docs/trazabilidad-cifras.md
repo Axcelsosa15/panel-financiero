@@ -20,6 +20,17 @@ La misma hoja se abre también (`src/trazaCuentas.js`, `src/CifraTraza.jsx`) en:
   menos lo gastado en cada categoría, con fecha y cuenta. Por semana la cifra es
   otra y no se abre.
 
+## Patrimonio neto (dic 26)
+
+En Patrimonio › Cuentas, el patrimonio neto y el saldo sin tarjetas también se
+tocan. El neto se abre en cuentas sin tarjeta (cada cuenta), inversiones (valor
+de hoy de cada una), ahorro registrado (cada uno) y «Menos lo que debes» (cada
+deuda, con su flecha; nunca menos de cero). Es la misma regla que
+`state.balance.netWorthToday`. Una inversión sin valor, un ahorro sin saldo o
+una deuda sin saldo no se vuelven cero en silencio: la hoja dice qué falta y no
+da el visto. `server/verify-traza-patrimonio.js` lo compara al centavo con la
+cifra de la tarjeta en 300 hogares al azar.
+
 ## Qué ve Axcel
 
 1. Toca una cifra de Para gastar. Sube una hoja con la cifra arriba.

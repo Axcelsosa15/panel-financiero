@@ -39,6 +39,31 @@ function DiaDePago({ row, save, onListo }) {
   );
 }
 
+/**
+ * De qué cuenta sale, antes de anotar. Viene elegida la del último pago de ese
+ * fijo; se puede cambiar o dejar «Sin cuenta». Sin tocar Confirmar no se guarda.
+ */
+function ConfirmarFijo({ item, inicial, accounts, ocupado, onConfirmar, onCancelar }) {
+  const [accountId, setAccountId] = useState(inicial);
+  const perdida = accountId !== "" && !accounts.some((account) => String(account.id) === accountId);
+  return (
+    <form className="s-pf-confirmar" aria-label={`Pago de ${item.nombre}`} onSubmit={(event) => { event.preventDefault(); if (!perdida) onConfirmar(accountId); }}>
+      <label className="s-field">
+        <span>Sale de{inicial !== "" && accountId === inicial ? " · la de tu último pago" : ""}</span>
+        <select aria-label={`Cuenta para ${item.nombre}`} autoFocus value={perdida ? "" : accountId} disabled={ocupado} onChange={(event) => setAccountId(event.target.value)}>
+          <option value="">Sin cuenta</option>
+          {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}{account.kind === "tarjeta" ? " · tarjeta" : ""}</option>)}
+        </select>
+      </label>
+      {perdida ? <p className="s-problem" role="alert">Esa cuenta ya no existe. Elige otra.</p> : null}
+      <div className="s-actions-inline">
+        <BotonAccion type="submit" className="s-primary" ocupado={ocupado} textoOcupado="Anotando…" disabled={perdida}>Confirmar {money(item.falta)}</BotonAccion>
+        <button type="button" className="s-ghost" disabled={ocupado} onClick={onCancelar}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
 const TONO = { vencido: "is-bad", hoy: "is-warn", parcial: "is-warn", pendiente: "", pagado: "is-good" };
 
 function cuando(item) {
@@ -59,11 +84,19 @@ export default function PagosFijos({ state, save }) {
   const [busy, setBusy] = useState(null);
   const [diaListo, setDiaListo] = useState("");
 
-  const pagarFijo = async (item) => {
-    const entry = pagoFijoTxn(item, data.today);
-    if (!entry) return;
+  const accounts = state?.accounts?.rows || [];
+  const [confirmando, setConfirmando] = useState(null);
+  const cerrar = (item) => {
+    setConfirmando(null);
+    requestAnimationFrame(() => document.getElementById(`s-pf-pagar-${item.id}`)?.focus({ preventScroll: true }));
+  };
+
+  const pagarFijo = async (item, accountId = "") => {
+    const borrador = pagoFijoTxn(item, data.today, state);
+    if (!borrador) return;
+    const entry = { ...borrador, account: { accountId, newAccount: null } };
     const txns = (state?.ledger || []).flatMap((month) => month.transactions || []);
-    if (!(await confirmLedgerName({ next: item.nombre, section: "fijo", accountId: null, accounts: state?.accounts?.rows || [], txns, manualPayments: state?.manualPayments || [] }))) return;
+    if (!(await confirmLedgerName({ next: item.nombre, section: "fijo", accountId: accountId === "" ? null : Number(accountId), accounts, txns, manualPayments: state?.manualPayments || [] }))) return;
     setBusy(item.key);
     try {
       await save(async () => {
@@ -72,6 +105,7 @@ export default function PagosFijos({ state, save }) {
         if (error) throw new Error(error);
         return api.createTxn(body);
       });
+      setConfirmando(null);
     } catch {
       // save() ya enseña el error arriba.
     } finally {
@@ -126,11 +160,21 @@ export default function PagosFijos({ state, save }) {
                   {item.estado !== "pagado" ? (
                     <span className="s-pf-action">
                       {debt ? <PagarButton debt={debt} state={state} save={save} /> : item.tipo === "fijo" && item.falta > 0 ? (
-                        <BotonAccion className="s-ghost s-pf-pay" ocupado={busy === item.key} textoOcupado="Anotando…" disabled={busy != null} onClick={() => pagarFijo(item)} aria-label={`Marcar pagado ${item.nombre} por ${money(item.falta)}`}>
+                        <BotonAccion id={`s-pf-pagar-${item.id}`} aria-expanded={accounts.length ? confirmando === item.key : undefined} className="s-ghost s-pf-pay" ocupado={busy === item.key && confirmando !== item.key} textoOcupado="Anotando…" disabled={busy != null} onClick={() => { if (accounts.length) setConfirmando(confirmando === item.key ? null : item.key); else pagarFijo(item); }} aria-label={`Marcar pagado ${item.nombre} por ${money(item.falta)}`}>
                           Marcar pagado
                         </BotonAccion>
                       ) : null}
                     </span>
+                  ) : null}
+                  {confirmando === item.key && item.estado !== "pagado" ? (
+                    <ConfirmarFijo
+                      item={item}
+                      inicial={pagoFijoTxn(item, data.today, state)?.account?.accountId ?? ""}
+                      accounts={accounts}
+                      ocupado={busy === item.key}
+                      onConfirmar={(accountId) => pagarFijo(item, accountId)}
+                      onCancelar={() => cerrar(item)}
+                    />
                   ) : null}
                 </li>
               );
