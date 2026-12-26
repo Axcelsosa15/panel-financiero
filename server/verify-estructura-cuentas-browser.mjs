@@ -79,6 +79,13 @@ try {
     assert.equal(await inBank(disponible, "Sin banco", "Efectivo QA").count(), 0);
     await mkdir("qa-screenshots", { recursive: true });
     await tree.screenshot({ path: `qa-screenshots/estructura-cuentas-${c.width}.png` });
+    // «Deshacer» regresa la cuenta al banco donde estaba y luego desaparece.
+    await tree.getByRole("button", { name: "Deshacer: Efectivo QA quedó en Banco B.", exact: true }).click();
+    await tree.getByRole("status").filter({ hasText: "Efectivo QA quedó sin banco." }).waitFor();
+    await waitForPageState(p, ({ key }) => !JSON.parse(localStorage.getItem(key)).settings.bankDirectory.assignments.some(a => a.accountId === 2), { key }, 8000);
+    assert.equal(await inBank(disponible, "Sin banco", "Efectivo QA").count(), 1, "volvió a Sin banco");
+    assert.equal(await tree.getByRole("button", { name: /^Deshacer/ }).count(), 0, "no se deshace dos veces");
+    await waitForPageState(p, () => document.activeElement?.getAttribute("aria-label") === "Banco de Efectivo QA", null, 4000);
 
     // Un grupo que cierras se queda cerrado al volver a la página (solo en este aparato).
     await disponible.locator("summary").click();
@@ -121,8 +128,40 @@ try {
       await waitForPageState(p, ({ key }) => JSON.parse(localStorage.getItem(key)).debts.find(d => d.id === 1)?.accountId === null, { key }, 8000);
       await tarjetas.getByLabel("Tarjeta de Tarjeta QA deuda", { exact: true }).waitFor();
       await waitForPageState(p, () => document.activeElement?.getAttribute("aria-label") === "Tarjeta de Tarjeta QA deuda", null, 4000);
+      // Desligar por error se deshace con un toque: la deuda vuelve a su tarjeta.
+      await tree.getByRole("button", { name: "Deshacer: Tarjeta QA deuda quedó sin tarjeta.", exact: true }).click();
+      await waitForPageState(p, ({ key }) => JSON.parse(localStorage.getItem(key)).debts.find(d => d.id === 1)?.accountId === 3, { key }, 8000);
+      await tree.getByRole("status").filter({ hasText: "Tarjeta QA deuda quedó ligada a Tarjeta QA." }).waitFor();
+      assert.match(await tarjetas.innerText(), /Deuda en Pasivos: Tarjeta QA deuda/);
     }
     assert.deepEqual(errors, []);
     await cx.close(); console.log("PASS estructura de cuentas", c.width);
+  }
+  {
+    // Sin ninguna cuenta: el árbol dice por dónde empezar y el botón lleva al formulario.
+    const cx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "America/New_York" });
+    await cx.route("**/*", r => r.request().url().startsWith(root) ? r.continue() : r.abort());
+    const p = await cx.newPage(); p.setDefaultTimeout(8000);
+    const errors = []; p.on("pageerror", e => errors.push(e.message));
+    await p.clock.setFixedTime(now);
+    const empty = fixture(); empty.accounts = []; empty.debts = []; empty.settings.bankDirectory = null;
+    await p.addInitScript(({ m, key }) => {
+      if (!localStorage.getItem(key)) { localStorage.setItem(key, JSON.stringify(m)); localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily: "actual", full: "actual" })); }
+    }, { m: empty, key });
+    await p.goto(root + "#/cuentas");
+    const tree = p.locator('[data-page-layout="cuentas"] [data-panel="estructura"]');
+    await tree.getByRole("heading", { name: "Estructura de cuentas" }).waitFor();
+    const start = tree.locator(".ec-empty");
+    assert.match(await start.innerText(), /Aún no tienes cuentas/);
+    const add = start.getByRole("button", { name: "Agregar tarjeta", exact: true });
+    assert.ok((await add.boundingBox()).height >= 43, "el botón se puede tocar");
+    await add.click();
+    const form = p.locator('[data-page-layout="cuentas"] [data-panel="accounts"]');
+    assert.equal(await form.getByLabel("Tipo de cuenta", { exact: true }).inputValue(), "tarjeta");
+    const sizes = await p.evaluate(() => ({ w: innerWidth, doc: document.documentElement.scrollWidth }));
+    assert.ok(sizes.doc <= sizes.w + 2, "sin desborde lateral " + JSON.stringify(sizes));
+    console.log("PASS estructura de cuentas vacía");
+    assert.deepEqual(errors, []);
+    await cx.close();
   }
 } finally { await b.close(); }
