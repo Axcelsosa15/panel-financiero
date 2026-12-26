@@ -18,19 +18,7 @@ export function monthName(month) {
   return month ? MONTHS[month - 1] : "";
 }
 
-const ABREV = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
-
-/**
- * «Dic-2026» o «Hist Dic-2025» → «diciembre 2026», como lo escribe una
- * persona. La etiqueta corta sigue siendo la clave del mes; esto es solo
- * para leerla.
- * @param {string | undefined | null} label
- */
-export function mesLegible(label) {
-  const [abbr, year] = String(label || "").replace(/^Hist\s+/, "").split("-");
-  const index = ABREV.indexOf(abbr);
-  return index >= 0 && /^\d{4}$/.test(year || "") ? `${MONTHS[index]} ${year}` : String(label || "");
-}
+export { mesLegible } from "../format.js";
 
 export function parseIso(text) {
   const [y, m, d] = String(text || "").slice(0, 10).split("-").map(Number);

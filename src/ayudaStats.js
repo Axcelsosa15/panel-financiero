@@ -1,3 +1,4 @@
+import { mesLegible } from "./format.js";
 // Lista de datos que faltan en la Guía, cada uno con el lugar donde se arregla.
 
 const BUDGET_GROUPS = [
@@ -54,7 +55,7 @@ export function collectGaps(state) {
   if ((state?.dashboard?.income || 0) === 0) {
     gaps.push({
       key: "ingresos",
-      text: `El mes en uso (${state?.activeMonth?.label || "—"}) todavía no tiene ingresos.`,
+      text: `El mes en uso (${state?.activeMonth?.label ? mesLegible(state.activeMonth.label) : "—"}) todavía no tiene ingresos.`,
       href: "#/mes",
       link: "Anotar un ingreso",
     });

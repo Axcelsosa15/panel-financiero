@@ -1,6 +1,6 @@
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { money, pct, cuenta } from "../format";
+import { money, pct, cuenta, mesCorto, mesLegible } from "../format";
 import { Legend, LineChart } from "../ui";
 import { themeColors } from "../themeColors";
 import "./anual.css";
@@ -50,7 +50,7 @@ export default function Anual({ state }) {
         <article className="ops-cell">
           <div className="ops-label">Ingreso en el año</div>
           <div className="ops-value">{money(annual.ytd.ingreso)}</div>
-          <div className="ops-meta">Hasta {state.activeMonth?.label || "hoy"}</div>
+          <div className="ops-meta">Hasta {state.activeMonth?.label ? mesLegible(state.activeMonth.label) : "hoy"}</div>
         </article>
         <article className={`ops-cell ${annual.ytd.flow >= 0 ? "ops-good" : "ops-warn"}`}>
           <div className="ops-label">{annual.ytd.flow >= 0 ? "Sobrante en el año" : "Faltante en el año"}</div>
@@ -105,7 +105,7 @@ export default function Anual({ state }) {
               const classes = [isActive ? "anual-active" : "", row.hasData && row.flow < 0 ? "anual-row-neg" : "", row.hasData ? "" : "anual-empty"].filter(Boolean).join(" ");
               return (
               <tr key={row.label} className={classes}>
-                <td className="name" data-label="Mes"><a href={`#/mes/${row.monthId}`}>{row.label}</a>{isActive ? <span className="anual-badge">Este mes</span> : null}</td>
+                <td className="name" data-label="Mes"><a href={`#/mes/${row.monthId}`}>{mesCorto(row.label)}</a>{isActive ? <span className="anual-badge">Este mes</span> : null}</td>
                 <td className="num" data-label="Ingreso">{money(row.ingreso)}</td>
                 <td className="num" data-label="Fijos">{money(row.fijo)}</td>
                 <td className="num" data-label="Variables">{money(row.variable)}</td>
@@ -129,7 +129,7 @@ export default function Anual({ state }) {
               <td data-label=""></td>
             </tr>
             <tr className="table-total">
-              <td className="name" data-label="Hasta ahora"><strong>Año hasta {state.activeMonth?.label || "hoy"}</strong></td>
+              <td className="name" data-label="Hasta ahora"><strong>Año hasta {state.activeMonth?.label ? mesLegible(state.activeMonth.label) : "hoy"}</strong></td>
               <td className="num" data-label="Ingreso">{money(annual.ytd.ingreso)}</td>
               <td className="num" data-label="Fijos">{money(annual.ytd.fijo)}</td>
               <td className="num" data-label="Variables">{money(annual.ytd.variable)}</td>
@@ -164,7 +164,7 @@ export default function Anual({ state }) {
             {annual.history.length === 0 ? <tr><td colSpan={5} data-label="">Sin historial todavía. Los meses anteriores al plan aparecen aquí.</td></tr> : null}
             {annual.history.map((row) => (
               <tr key={row.label} className={row.flow < 0 ? "anual-row-neg" : ""}>
-                <td className="name" data-label="Mes"><a href={`#/mes/${row.monthId}`}>{row.label}</a></td>
+                <td className="name" data-label="Mes"><a href={`#/mes/${row.monthId}`}>{mesCorto(row.label)}</a></td>
                 <td className="num" data-label="Ingreso">{money(row.ingreso)}</td>
                 <td className="num" data-label="Gastado">{money(row.spent)}</td>
                 <td className="num" data-label="Ahorro">{money(row.ahorro)}</td>
