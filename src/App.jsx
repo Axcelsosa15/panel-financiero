@@ -27,6 +27,7 @@ import {
   toggleSideCollapsed,
 } from "./uiPrefs";
 import CommandPalette from "./CommandPalette";
+import { downloadHouseholdJson } from "./downloadBackup";
 import LoadingSkeleton from "./LoadingSkeleton";
 import QuickAddFab from "./QuickAddFab";
 import SidePanel from "./SidePanel";
@@ -525,6 +526,12 @@ export default function App() {
 
   const closePalette = useCallback(() => setPaletteOpen(false), []);
 
+  // El mismo respaldo de Tus datos, sin duplicarlo: la paleta solo lo dispara,
+  // con el mismo aviso de error que usa el botón «Descargar JSON».
+  const downloadBackup = useCallback(() => {
+    downloadHouseholdJson().catch((error) => alert(error.message || "No se pudo exportar"));
+  }, []);
+
   const openQuickAdd = useCallback(() => {
     setPaletteOpen(false);
     setQuickAddOpen(true);
@@ -889,6 +896,7 @@ export default function App() {
         onToggleDensity={flipDensity}
         onToggleShell={flipShell}
         onToggleSide={flipSide}
+        onDownloadBackup={downloadBackup}
         density={density}
         shellCollapsed={shellCollapsed}
         sideCollapsed={sideCollapsed}
