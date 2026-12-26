@@ -125,6 +125,13 @@ const group = (tree, id) => tree.groups.find(g => g.id === id);
   const byBank = filtrarArbol(tree, "banco a");
   assert.deepEqual(byBank.groups.flatMap(g => g.banks.flatMap(b => b.accounts.map(a => a.name))), ["Cheques QA", "Tarjeta QA"], "el banco trae todas sus cuentas");
   assert.equal(filtrarArbol(tree, "zzz").matches, 0);
+  // El grupo y el tipo también cuentan: «tarjetas» trae el grupo entero y «otra cuenta» las cuentas de ese tipo.
+  const byGroup = filtrarArbol(tree, "TARJETAS");
+  assert.equal(byGroup.groups.find(g => g.id === "tarjetas").matches, tree.groups.find(g => g.id === "tarjetas").count);
+  assert.deepEqual(byGroup.groups.find(g => g.id === "tarjetas").banks, tree.groups.find(g => g.id === "tarjetas").banks);
+  assert.equal(byGroup.groups.find(g => g.id === "disponible").matches, 0);
+  const byKind = filtrarArbol(tree, "otra cuenta");
+  assert.deepEqual(byKind.groups.flatMap(g => g.banks.flatMap(b => b.accounts.map(a => a.name))), ["Otro QA"], "busca por el tipo que se ve en la fila");
   assert.equal(byBank.groups.find(g => g.id === "disponible").total.cents, tree.groups.find(g => g.id === "disponible").total.cents, "los totales no cambian al buscar");
 }
 

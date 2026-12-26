@@ -8,6 +8,8 @@
  *  su fecha va en rojo.
  *  Ronda 3: la lista abre con lo más urgente arriba (atrasadas, luego por
  *  fecha, saldadas y sin saldo al final) y una fila incompleta dice qué le falta.
+ *  Ronda 4: el APR ponderado no cuenta una deuda sin APR como 0% y lo dice; una
+ *  saldada no muestra fecha de pago; el turno se lee «Lugar en Avalancha».
  */
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -28,6 +30,7 @@ model.debts = [
   { id: 4, name: "Multa", currentBalance: null, minPayment: null, apr: null, dueDay: null, sortOrder: 4 },
   { id: 5, name: "Saldada", currentBalance: 0, minPayment: 30, apr: 0.2, dueDay: 21, sortOrder: 5 },
   { id: 6, name: "Seguro", currentBalance: 520, minPayment: null, apr: 0, dueDay: null, sortOrder: 6 },
+  { id: 7, name: "Sin tasa", currentBalance: 400, minPayment: 20, apr: null, dueDay: 27, sortOrder: 7 },
 ];
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
@@ -110,7 +113,7 @@ try {
     // Ronda 3 · más urgente primero, y qué le falta a cada incompleta.
     assert.equal(await page.getByLabel("Orden de acreedores").inputValue(), "urgencia");
     assert.deepEqual(await lista.locator(".s-list-main strong").allInnerTexts(),
-      ["Tarjeta cara", "Préstamo estudiantil", "Crédito tienda", "Seguro", "Multa", "Saldada"],
+      ["Tarjeta cara", "Préstamo estudiantil", "Sin tasa", "Crédito tienda", "Seguro", "Multa", "Saldada"],
       `${tag}: atrasada, luego por fecha, sin día, sin saldo y saldada al final`);
     const fila = (name) => page.getByRole("button", { name: `Detalle de ${name}` }).locator(".s-list-main small");
     assert.equal(await fila("Multa").innerText(), "Falta saldo, APR, mínimo y día de pago");
@@ -120,12 +123,23 @@ try {
     assert.deepEqual((await lista.locator(".s-list-main strong").allInnerTexts()).slice(0, 2), ["Tarjeta cara", "Préstamo estudiantil"]);
     await page.getByLabel("Orden de acreedores").selectOption("urgencia");
 
+    // Ronda 4 · APR ponderado honesto, saldada sin fecha, turno en palabras.
+    const totales = page.getByLabel("Total de acreedores");
+    const aprFila = totales.locator("div", { has: page.locator("dt", { hasText: "APR ponderado" }) });
+    assert.equal(await aprFila.locator("dt").innerText(), "APR ponderado · sin contar 1 deuda sin APR");
+    const esperado = (900 * 0.29 + 3000 * 0.08 + 250 * 0.3 + 520 * 0) / (900 + 3000 + 250 + 520);
+    assert.equal(await aprFila.locator("dd").innerText(), `${(Math.round(esperado * 1000) / 10).toFixed(1)}%`);
+    assert.equal(await page.getByRole("button", { name: "Detalle de Saldada" }).locator(".s-date-chip").innerText(), "—");
+    assert.equal(await page.getByRole("button", { name: "Detalle de Multa" }).locator(".s-date-chip").innerText(), "Sin día");
+    // El detalle de Tarjeta cara sigue abierto desde la ronda 1.
+    await page.getByRole("group", { name: "Detalle de Tarjeta cara" }).getByText("Lugar en Avalancha · Bola de nieve").waitFor();
+
     await noOverflow(page, tag);
     await page.screenshot({ path: `qa-screenshots/60-pasivos-${tag}.png`, fullPage: true });
     assert.deepEqual(errors, [], `${tag}: sin errores de página`);
     await context.close();
   }
-  console.log("PASS Pasivos en el navegador: detalle a lo ancho, filtro legible, búsqueda sin tildes; lo atrasado primero; más urgente arriba y qué falta");
+  console.log("PASS Pasivos en el navegador: detalle a lo ancho, filtro legible, búsqueda sin tildes; lo atrasado primero; más urgente arriba y qué falta; APR ponderado honesto");
 } finally {
   await browser.close();
 }

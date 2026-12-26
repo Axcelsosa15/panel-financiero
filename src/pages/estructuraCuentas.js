@@ -168,19 +168,24 @@ export function montoTarjeta(value) {
 
 const sinAcentos = value => String(value ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
 
+/** Nombre del tipo de cuenta, el mismo que se ve en cada fila. */
+export const KIND_LABEL = { efectivo: "Efectivo", banco: "Banco", tarjeta: "Tarjeta", otro: "Otra cuenta" };
+
 /**
- * Filtra el árbol por texto: nombre de la cuenta o deuda, banco, alias de tarjeta
- * o deuda ligada, sin importar acentos ni mayúsculas. Si el banco coincide, se
- * quedan todas sus cuentas. Los totales no se recalculan: siguen siendo los del grupo.
+ * Filtra el árbol por texto: nombre de la cuenta o deuda, tipo, banco, alias de
+ * tarjeta o deuda ligada, sin importar acentos ni mayúsculas. Si coincide el
+ * grupo («tarjetas») o el banco, se quedan todas sus cuentas. Los totales no se
+ * recalculan: siguen siendo los del grupo.
  */
 export function filtrarArbol(tree, query) {
   const q = sinAcentos(query);
   if (!q) return tree;
   const has = (...values) => values.some(value => sinAcentos(value).includes(q));
   const groups = tree.groups.map(group => {
+    if (has(group.label)) return { ...group, matches: group.count };
     const banks = group.banks.map(bank => has(bank.name) ? bank : {
       ...bank,
-      accounts: bank.accounts.filter(account => has(account.name, account.debt?.name, ...account.cards.map(card => card.name))),
+      accounts: bank.accounts.filter(account => has(account.name, KIND_LABEL[account.kind || "otro"], account.debt?.name, ...account.cards.map(card => card.name))),
     }).filter(bank => bank.accounts.length);
     const items = group.items.filter(item => has(item.name, item.detail));
     return { ...group, banks, items, matches: banks.reduce((n, bank) => n + bank.accounts.length, 0) + items.length };

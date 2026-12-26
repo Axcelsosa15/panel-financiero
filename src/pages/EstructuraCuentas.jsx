@@ -5,9 +5,7 @@ import { balanceHoy } from "../cuentasStats";
 import { calidadSaldos } from "../trazaCuentas.js";
 import { markInlineError } from "../inlineError.js";
 import { normalizeBankDirectory, bankDirectorySignature } from "../../server/bankDirectory.js";
-import { buildAccountTree, moverCuentaDeBanco, montoTarjeta, filtrarArbol, leerCerrados, guardarCerrados, BUSCAR_DESDE, SIN_BANCO } from "./estructuraCuentas.js";
-
-const KIND_LABEL = { efectivo: "Efectivo", banco: "Banco", tarjeta: "Tarjeta", otro: "Otra cuenta" };
+import { buildAccountTree, moverCuentaDeBanco, montoTarjeta, filtrarArbol, leerCerrados, guardarCerrados, BUSCAR_DESDE, SIN_BANCO, KIND_LABEL } from "./estructuraCuentas.js";
 
 function Total({ total, card = false, provisional = false }) {
   if (total.cents == null) return null;
@@ -54,11 +52,15 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
+  // Lo último que cambiaste aquí, para deshacerlo con un toque. Se guarda como datos, no como
+  // función, para que «Deshacer» use el hogar de ese momento y no uno viejo.
+  const [undo, setUndo] = useState(/** @type {null | {type:"move", account:{id:number,name:string}, institutionId:string} | {type:"link", item:{debtId:number,name:string}, accountId:number|null, cardName?:string}} */ (null));
   const lock = useRef(false);
 
-  const moveBank = async (account, institutionId) => {
+  const moveBank = async (account, institutionId, { deshacer = false } = {}) => {
     if (lock.current) return;
-    lock.current = true; setBusy(true); setStatus(""); setProblem("");
+    lock.current = true; setBusy(true); setStatus(""); setProblem(""); setUndo(null);
+    const before = account.institutionId || SIN_BANCO;
     try {
       const current = state.settings?.bankDirectory ?? null;
       const expected = bankDirectorySignature(current);
@@ -66,6 +68,7 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
       await save(() => api.saveBankDirectory({ expected, directory }));
       const bank = tree.institutions.find(row => row.id === institutionId)?.name;
       setStatus(bank ? `${account.name} quedó en ${bank}.` : `${account.name} quedó sin banco.`);
+      if (!deshacer) setUndo({ type: "move", account: { id: account.id, name: account.name }, institutionId: before });
       // La fila cambia de banco y React la vuelve a pintar: sin esto el foco se pierde.
       enfocar(`[data-ec-move="${account.id}"]`);
     } catch (error) {
@@ -75,12 +78,13 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
   };
 
   // Ligar o desligar una deuda de Pasivos con su tarjeta. Solo cambia `accountId` de esa deuda.
-  const linkDebt = async (item, accountId, cardName) => {
+  const linkDebt = async (item, accountId, cardName, { deshacer = false, antes = null } = {}) => {
     if (lock.current) return;
-    lock.current = true; setBusy(true); setStatus(""); setProblem("");
+    lock.current = true; setBusy(true); setStatus(""); setProblem(""); setUndo(null);
     try {
       await save(() => api.patchDebt(item.debtId, { accountId: accountId ?? null }));
       setStatus(accountId ? `${item.name} quedó ligada a ${cardName}.` : `${item.name} quedó sin tarjeta.`);
+      if (!deshacer) setUndo({ type: "link", item: { debtId: item.debtId, name: item.name }, accountId: antes?.id ?? null, cardName: antes?.name });
       enfocar(accountId ? `[data-ec-unlink="${item.debtId}"]` : `[data-ec-link="${item.debtId}"]`);
     } catch (error) {
       markInlineError(error);
@@ -103,7 +107,26 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
           {query ? <p className="hint" role="status">{tree.matches ? cuenta(tree.matches, "coincidencia", "coincidencias") : "Nada coincide con esa búsqueda."}</p> : null}
         </div>
       ) : null}
-      {status ? <p className="hint ec-status" role="status">{status}</p> : null}
+      {status ? (
+        <div className="ec-status-row">
+          <p className="hint ec-status" role="status">{status}</p>
+          {undo ? (
+            <button type="button" className="ghost" disabled={busy} aria-label={`Deshacer: ${status}`}
+              onClick={() => undo.type === "move"
+                ? moveBank(undo.account, undo.institutionId, { deshacer: true })
+                : linkDebt(undo.item, undo.accountId, undo.cardName, { deshacer: true })}>Deshacer</button>
+          ) : null}
+        </div>
+      ) : null}
+      {totalRecords === 0 ? (
+        <div className="ec-empty">
+          <p>Aún no tienes cuentas aquí. Empieza por la cuenta donde cobras o por tu tarjeta.</p>
+          <div className="ec-actions">
+            <button type="button" className="button" onClick={() => onAdd?.("banco")}>Agregar cuenta de banco</button>
+            <button type="button" className="ghost" onClick={() => onAdd?.("tarjeta")}>Agregar tarjeta</button>
+          </div>
+        </div>
+      ) : null}
       {problem ? <p className="hint cta-warn" role="alert">{problem}</p> : null}
       <ul className="ec-groups">
         {tree.groups.filter(group => !tree.filtered || group.matches).map(group => (
@@ -129,7 +152,7 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
                             onClick={event => {
                               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0 || !onJump) return;
                               event.preventDefault();
-                              if (!onJump(account.id)) setStatus("La tabla de Cuentas está quitada de la vista. Agrégala desde Distribución de paneles para ver esta cuenta.");
+                              if (!onJump(account.id)) { setUndo(null); setStatus("La tabla de Cuentas está quitada de la vista. Agrégala desde Distribución de paneles para ver esta cuenta."); }
                             }}>{account.name}</a>
                           <small>{KIND_LABEL[account.kind || "otro"] || "Otra cuenta"}</small>{saldoCalidad.get(account.id)?.length?<small className="hint" data-saldo-provisional="">Saldo registrado provisional</small>:null}
                         </div>
@@ -151,7 +174,7 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
                                 No cuadra por {money(account.debt.cuadre.diffCents / 100)}: Cuentas dice {montoTarjeta(account.debt.cuadre.cuentasCents / 100).text}{account.debt.cuadre.cuentasCents < 0 ? " a favor" : ""} y Pasivos dice {money(account.debt.cuadre.pasivosCents / 100)}. Actualiza el que esté viejo.
                               </span>
                             ) : null}
-                            <button type="button" className="ghost" data-ec-unlink={account.debt.debtId} disabled={busy} aria-label={`Desligar ${account.debt.name} de ${account.name}`} onClick={() => linkDebt(account.debt, null)}>Desligar</button>
+                            <button type="button" className="ghost" data-ec-unlink={account.debt.debtId} disabled={busy} aria-label={`Desligar ${account.debt.name} de ${account.name}`} onClick={() => linkDebt(account.debt, null, undefined, { antes: { id: account.id, name: account.name } })}>Desligar</button>
                           </div>
                         ) : null}
                         {account.cards.length ? (
