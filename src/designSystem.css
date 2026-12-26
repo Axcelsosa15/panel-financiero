@@ -146,6 +146,13 @@ table { font-variant-numeric: tabular-nums lining-nums; }
 .chart .gridline { stroke: var(--ds-divider); }
 .chart .zero-line { stroke: var(--ds-control-border); stroke-dasharray: 4 4; }
 .chart .tick { font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart .chart-minor-tick { stroke: var(--ds-divider); stroke-width: 1; }
+.chart .chart-hit { fill: transparent; stroke: none; cursor: pointer; }
+.chart .chart-inspect-line { stroke: var(--ds-control-border); stroke-dasharray: 3 3; }
+.chart .chart-inspect-dot { stroke: var(--surface); stroke-width: 1.5; }
+.chart .chart-inspect-box { fill: var(--surface); stroke: var(--ds-control-border); }
+.chart .chart-inspect-text { font-size: 12px; fill: var(--text-primary); font-variant-numeric: tabular-nums; }
+.chart:focus-visible { outline: 2px solid var(--ds-control-border); outline-offset: 2px; }
 .legend { gap: 8px 18px; font-size: .82rem; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { height: 0; width: 20px; margin: 0; background: transparent; border-top: 3px solid currentColor; }

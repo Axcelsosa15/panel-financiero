@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { inputNumber, money, moneyWhole, roundHalfAway } from "./format";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { inputNumber, money, roundHalfAway } from "./format";
+import { chartDescription, formatAxisValue, niceScale, sparkDescription, sparkSegments } from "./chartMath.js";
 import { themeColors } from "./themeColors";
 import {decimalInputProblem} from "../server/fieldParsers.js";
 import {setDraft} from "./draftGuard.js";
@@ -130,70 +131,172 @@ export function DateEdit({ value, onSave, label = "Fecha", className = "edit", m
   );
 }
 
+function measureChartNode(node) {
+  const rect = Math.round(node.getBoundingClientRect().width);
+  return rect > 0 ? Math.max(220, Math.min(1100, rect)) : null;
+}
+
 export function LineChart({ series, labels, labelEvery = 1, label = "Gráfico de líneas", compact = false, showPoints = false }) {
   const chartRef = useRef(null);
-  const [width, setWidth] = useState(720);
-  const all = (series || []).flatMap(item => item.values.map(Number));
-  const hasSeries = Boolean(series?.length && series[0].values.length && all.every(Number.isFinite));
+  const [width, setWidth] = useState(null);
+  const [active, setActive] = useState(null);
+  // La medición ocurre en el callback ref y en useLayoutEffect, antes del
+  // primer pintado: el gráfico nunca se ve al ancho provisional (P1-5).
+  const setChartRef = useCallback((node) => {
+    chartRef.current = node;
+    if (node) {
+      const next = measureChartNode(node);
+      if (next) setWidth((previous) => (previous === next ? previous : next));
+    }
+  }, []);
+  useLayoutEffect(() => {
+    if (!chartRef.current) return;
+    const next = measureChartNode(chartRef.current);
+    if (next) setWidth((previous) => (previous === next ? previous : next));
+  }, []);
   useEffect(() => {
-    if (!hasSeries || !chartRef.current) return;
     const node = chartRef.current;
-    const measure = () => {
-      const next = Math.max(220, Math.min(1100, Math.round(node.getBoundingClientRect().width)));
-      setWidth(previous => previous === next ? previous : next);
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const next = measureChartNode(node);
+      if (next) setWidth((previous) => (previous === next ? previous : next));
+    });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [hasSeries]);
+  }, []);
+
+  const seriesData = (series || []).map((item) => {
+    const segments = sparkSegments(item.values);
+    return { ...item, segments, points: segments.flat() };
+  });
+  const allValues = seriesData.flatMap((item) => item.points.map((point) => point.value));
+  const hasSeries = allValues.length > 0;
   if (!hasSeries) return null;
-  const height = compact ? (width<460?205:190) : (width < 460 ? 230 : 280);
-  let min = Math.min(0, ...all);
-  let max = Math.max(0, ...all);
-  if (!Number.isFinite(min) || !Number.isFinite(max)) return null;
-  if (max - min < 1) max = min + 1;
-  const pad = { l: Math.min(width * .47, Math.max(62, Math.max(moneyWhole(min).length, moneyWhole(max).length) * 7 + 12)), r: 18, t: 18, b: 36 };
-  const count = series[0].values.length;
-  const plotWidth = width - pad.l - pad.r;
+  const scale = niceScale(Math.min(...allValues), Math.max(...allValues));
+  if (!scale) return null;
+  const { min, max, ticks } = scale;
+  const widthFinal = width ?? 720;
+  const height = compact ? (widthFinal < 460 ? 205 : 190) : (widthFinal < 460 ? 230 : 280);
+  const tickLabels = ticks.map((tick) => formatAxisValue(tick, scale.decimals));
+  const longestTick = Math.max(...tickLabels.map((text) => text.length));
+  const pad = { l: Math.min(widthFinal * 0.28, Math.max(40, longestTick * 8.5 + 12)), r: 18, t: 18, b: 36 };
+  const count = Math.max(1, ...seriesData.map((item) => (item.values || []).length));
+  const plotWidth = widthFinal - pad.l - pad.r;
   const x = (index) => pad.l + (count === 1 ? plotWidth / 2 : (index * plotWidth) / (count - 1));
   const y = (value) => pad.t + ((max - value) * (height - pad.t - pad.b)) / (max - min);
-  const span = max - min;
-  const ticks = span <= 1 ? [min, max] : [0, 1, 2, 3].map((step) => min + (span * step) / 3);
   const longestLabel = Math.max(4, ...(labels || []).map(value => String(value).length));
   const labelCapacity = Math.max(2, Math.floor(plotWidth / Math.max(54, longestLabel * 6.7 + 12)));
   const interval = Math.max(labelEvery, Math.ceil((count - 1) / (labelCapacity - 1)));
   const visibleTicks = (labels || []).map((_, index) => index).filter(index =>
     index < count && (index === 0 || index === count - 1 || (index % interval === 0 && count - 1 - index >= interval)));
+  const visibleSet = new Set(visibleTicks);
+
+  const pointTitle = (item, point) => `${labels?.[point.index] ?? `Punto ${point.index + 1}`}: ${money(point.value)}`;
+  const pickNearest = (clientX, clientY) => {
+    const node = chartRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const px = (clientX - rect.left) * (widthFinal / rect.width);
+    const py = (clientY - rect.top) * (height / rect.height);
+    let best = null;
+    seriesData.forEach((item, seriesIndex) => {
+      item.points.forEach((point) => {
+        const distance = (x(point.index) - px) ** 2 + (y(point.value) - py) ** 2;
+        if (!best || distance < best.distance) best = { distance, seriesIndex, point };
+      });
+    });
+    if (best) setActive({ s: best.seriesIndex, index: best.point.index });
+  };
+  const onKeyDown = (event) => {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      const nextSeries = active ? (active.s + delta + seriesData.length) % seriesData.length : 0;
+      const first = seriesData[nextSeries]?.points[0];
+      if (first) setActive({ s: nextSeries, index: first.index });
+      return;
+    }
+    const seriesIndex = active?.s ?? 0;
+    const points = seriesData[seriesIndex]?.points || [];
+    if (!points.length) return;
+    const position = active && active.s === seriesIndex ? points.findIndex((point) => point.index === active.index) : -1;
+    let nextPosition;
+    if (event.key === "Home") nextPosition = 0;
+    else if (event.key === "End") nextPosition = points.length - 1;
+    else if (event.key === "ArrowRight") nextPosition = position < 0 ? 0 : Math.min(points.length - 1, position + 1);
+    else nextPosition = position < 0 ? points.length - 1 : Math.max(0, position - 1);
+    setActive({ s: seriesIndex, index: points[nextPosition].index });
+  };
+
+  const activeItem = active ? seriesData[active.s] : null;
+  const activePoint = activeItem ? activeItem.points.find((point) => point.index === active.index) : null;
+  let inspect = null;
+  if (activeItem && activePoint) {
+    const text = `${activeItem.name} · ${labels?.[activePoint.index] ?? `Punto ${activePoint.index + 1}`}: ${money(activePoint.value)}`;
+    const naturalWidth = text.length * 6.8;
+    const boxWidth = Math.min(naturalWidth + 16, widthFinal - pad.r - pad.l);
+    const cx = x(activePoint.index);
+    const cy = y(activePoint.value);
+    const boxX = Math.max(pad.l, Math.min(cx - boxWidth / 2, widthFinal - pad.r - boxWidth));
+    const boxY = cy - 44 >= 4 ? cy - 44 : Math.min(cy + 14, height - pad.b - 32);
+    inspect = { text, boxWidth, boxX, boxY, cx, cy, color: activeItem.color, squeeze: naturalWidth > boxWidth - 12 ? boxWidth - 12 : null };
+  }
+
   return (
-    <svg ref={chartRef} className="chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+    <svg ref={setChartRef} className="chart" viewBox={`0 0 ${widthFinal} ${height}`} role="img" aria-label={label}
+      tabIndex={0} onClick={(event) => pickNearest(event.clientX, event.clientY)}
+      onPointerDown={(event) => pickNearest(event.clientX, event.clientY)} onKeyDown={onKeyDown}>
       <title>{label}</title>
-      {ticks.map((tick) => (
+      <desc>{chartDescription(series, labels)}</desc>
+      {ticks.map((tick, tickIndex) => (
         <g key={tick}>
-          <line x1={pad.l} x2={width - pad.r} y1={y(tick)} y2={y(tick)} className="gridline" />
+          <line x1={pad.l} x2={widthFinal - pad.r} y1={y(tick)} y2={y(tick)} className="gridline" />
           <text x={pad.l - 8} y={y(tick) + 4} textAnchor="end" className="tick">
-            {moneyWhole(tick).replace("$", "$")}
+            {tickLabels[tickIndex]}
           </text>
         </g>
       ))}
-      {min < 0 && max > 0 && <line x1={pad.l} x2={width - pad.r} y1={y(0)} y2={y(0)} className="zero-line" />}
-      {series.map((item) => {
-        const points = item.values.map((value, index) => `${x(index)},${y(Number(value))}`).join(" ");
-        return item.values.length === 1 ? (
-          <circle key={item.name} cx={x(0)} cy={y(Number(item.values[0]))} r="4" fill={item.color} />
-        ) : (
-          <g key={item.name}><polyline
-            fill="none"
-            stroke={item.color}
-            strokeWidth="2.5"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            strokeDasharray={item.dash || undefined}
-            points={points}
-          />{showPoints&&item.values.map((value,index)=><circle key={index} cx={x(index)} cy={y(Number(value))} r="3.5" fill={item.color}><title>{labels?.[index]||index+1}: {money(value)}</title></circle>)}</g>
-        );
-      })}
+      {min < 0 && max > 0 && <line x1={pad.l} x2={widthFinal - pad.r} y1={y(0)} y2={y(0)} className="zero-line" />}
+      {seriesData.map((item, seriesIndex) => (
+        <g key={item.name}>
+          {item.segments.map((segment, segmentIndex) => (
+            segment.length === 1 ? (
+              <circle key={segmentIndex} cx={x(segment[0].index)} cy={y(segment[0].value)} r={item.points.length === 1 ? 4 : 3.5} fill={item.color}>
+                <title>{pointTitle(item, segment[0])}</title>
+              </circle>
+            ) : (
+              <polyline
+                key={segmentIndex}
+                fill="none"
+                stroke={item.color}
+                strokeWidth="2.5"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                strokeDasharray={item.dash || undefined}
+                points={segment.map((point) => `${x(point.index)},${y(point.value)}`).join(" ")}
+              />
+            )
+          ))}
+          {showPoints && item.points.map((point) => (
+            <circle key={point.index} cx={x(point.index)} cy={y(point.value)} r="3.5" fill={item.color}>
+              <title>{pointTitle(item, point)}</title>
+            </circle>
+          ))}
+          {item.points.map((point) => (
+            <circle key={`hit-${point.index}`} className="chart-hit" cx={x(point.index)} cy={y(point.value)} r="12" fill="transparent"
+              onPointerEnter={() => setActive({ s: seriesIndex, index: point.index })}>
+              <title>{pointTitle(item, point)}</title>
+            </circle>
+          ))}
+        </g>
+      ))}
+      {(labels || []).map((_, index) => (
+        index < count && !visibleSet.has(index) ? (
+          <line key={`minor-${index}`} className="chart-minor-tick" x1={x(index)} x2={x(index)} y1={height - pad.b} y2={height - pad.b + 5} />
+        ) : null
+      ))}
       {labels?.map((axisLabel, index) => (
         visibleTicks.includes(index) ? (
           <text key={`${axisLabel}-${index}`} x={x(index)} y={height - 12}
@@ -202,6 +305,15 @@ export function LineChart({ series, labels, labelEvery = 1, label = "Gráfico de
           </text>
         ) : null
       ))}
+      {inspect && (
+        <g className="chart-inspect" pointerEvents="none">
+          <line x1={inspect.cx} x2={inspect.cx} y1={pad.t} y2={height - pad.b} className="chart-inspect-line" />
+          <circle cx={inspect.cx} cy={inspect.cy} r="5" fill={inspect.color} className="chart-inspect-dot" />
+          <rect x={inspect.boxX} y={inspect.boxY} width={inspect.boxWidth} height="30" rx="6" className="chart-inspect-box" />
+          <text x={inspect.boxX + inspect.boxWidth / 2} y={inspect.boxY + 19} textAnchor="middle" className="chart-inspect-text"
+            textLength={inspect.squeeze || undefined} lengthAdjust={inspect.squeeze ? "spacingAndGlyphs" : undefined}>{inspect.text}</text>
+        </g>
+      )}
     </svg>
   );
 }
@@ -221,22 +333,20 @@ export function Legend({ series }) {
 
 /** Compact trend polyline for KPI / Balance strips. */
 export function Sparkline({ values, color = themeColors.primary, width = 120, height = 36, label }) {
-  const nums = (values || []).map(Number).filter((value) => Number.isFinite(value));
-  if (nums.length < 2) return null;
-  let min = Math.min(...nums);
-  let max = Math.max(...nums);
+  const raw = values || [];
+  const segments = sparkSegments(raw);
+  const finite = segments.flat().map((point) => point.value);
+  if (finite.length < 2) return null;
+  let min = Math.min(...finite);
+  let max = Math.max(...finite);
   if (max - min < 1e-9) {
     min -= 1;
     max += 1;
   }
   const pad = 2;
-  const points = nums
-    .map((value, index) => {
-      const x = pad + (index * (width - pad * 2)) / (nums.length - 1);
-      const y = pad + ((max - value) * (height - pad * 2)) / (max - min);
-      return `${x},${y}`;
-    })
-    .join(" ");
+  const total = raw.length;
+  const x = (index) => pad + (index * (width - pad * 2)) / (total - 1);
+  const y = (value) => pad + ((max - value) * (height - pad * 2)) / (max - min);
   return (
     <svg
       className="sparkline"
@@ -246,7 +356,23 @@ export function Sparkline({ values, color = themeColors.primary, width = 120, he
       role="img"
       aria-label={label || "Tendencia"}
     >
-      <polyline fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" points={points} />
+      <title>{label || "Tendencia"}</title>
+      <desc>{sparkDescription(raw)}</desc>
+      {segments.map((segment, segmentIndex) => (
+        segment.length === 1 ? (
+          <circle key={segmentIndex} cx={x(segment[0].index)} cy={y(segment[0].value)} r="1.8" fill={color} />
+        ) : (
+          <polyline
+            key={segmentIndex}
+            fill="none"
+            stroke={color}
+            strokeWidth="2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            points={segment.map((point) => `${x(point.index)},${y(point.value)}`).join(" ")}
+          />
+        )
+      ))}
     </svg>
   );
 }
