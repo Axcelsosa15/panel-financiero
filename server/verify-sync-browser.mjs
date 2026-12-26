@@ -710,6 +710,76 @@ async function verifyReservationCollision(width=390) {
   }
 }
 
+async function verifyPatrimonyCollision() {
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const household=structuredClone(model);household.txns=[];
+  for(const key of ["propEvals","investmentAccounts","investments","investmentGoals","savings"]) household[key]=[];
+  const phone=await device(390,844,household),pc=await device(1280,900,null);
+  const ready=page=>page.locator(".s-sync").getByText("Sincronizado",{exact:true}).first().waitFor();
+  const collections=["propEvals","investmentAccounts","investments","investmentGoals","savings"];
+  try{
+    await signIn(phone.page);await ready(phone.page);await signIn(pc.page);await ready(pc.page);
+    for(const [d,capital,fondeo] of [[phone,"/patrimonio/capital","/patrimonio/fondeo"],[pc,"/equity","/prop-firms"]]){
+      await d.page.goto(base+capital);
+      await d.page.getByLabel("Nombre del ahorro",{exact:true}).waitFor();
+      await d.context.setOffline(true);
+      await d.page.getByLabel("Nombre del ahorro",{exact:true}).fill("Ahorro QA");
+      await d.page.getByLabel("Balance del ahorro",{exact:true}).fill("10.01");
+      await d.page.getByRole("button",{name:"Agregar ahorro",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).savings.length===1,key,"one local saving");
+      await d.page.getByLabel("Nombre de la cuenta de inversión",{exact:true}).fill("Broker QA");
+      await d.page.getByRole("button",{name:"Agregar cuenta",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).investmentAccounts.length===1,key,"one local broker account");
+      const account=JSON.parse(await localModel(d.page)).investmentAccounts[0];
+      const position=d.page.locator("form").filter({has:d.page.getByLabel("Nombre de la inversión",{exact:true})});
+      await position.getByLabel("Nombre de la inversión").fill("Posición QA");
+      await position.getByLabel("Valor actual",{exact:true}).fill("8.03");
+      await position.getByLabel("Costo base",{exact:true}).fill("8");
+      await position.getByLabel("Cuenta de inversión",{exact:true}).selectOption(String(account.id));
+      await position.getByRole("button",{name:"Agregar",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).investments.length===1,key,"one local position");
+      const goal=d.page.locator("form").filter({has:d.page.getByLabel("Nombre de la meta",{exact:true})});
+      await goal.getByLabel("Nombre de la meta",{exact:true}).fill("Meta QA");
+      await goal.getByLabel("Monto meta",{exact:true}).fill("20.01");
+      await goal.getByLabel("Cuenta de la meta",{exact:true}).selectOption(String(account.id));
+      await goal.getByRole("button",{name:"Agregar meta",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).investmentGoals.length===1,key,"one local goal");
+      await d.page.goto(base+fondeo);
+      const firm=d.page.locator("form").filter({has:d.page.getByLabel("Nombre de la prop firm",{exact:true})});
+      await firm.getByLabel("Nombre de la prop firm").fill("Firm QA");
+      await firm.getByLabel("Costo de la compra").fill("7.25");
+      await firm.getByLabel("Fecha de compra").fill(today);
+      await firm.getByRole("button",{name:"Agregar",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).propEvals.length===1,key,"one local evaluation");
+    }
+    const a=JSON.parse(await localModel(phone.page)),b=JSON.parse(await localModel(pc.page));
+    for(const field of collections){assert.equal(a[field][0].id,b[field][0].id);assert.notEqual(a[field][0].creationId,b[field][0].creationId);}
+    await phone.context.setOffline(false);await waitForUploaded(phone.page);
+    await pc.context.setOffline(false);await waitForUploaded(pc.page);
+    const merged=rows.get(userId).model;
+    const sum=(key,field)=>merged[key].reduce((s,r)=>s+Math.round(r[field]*100),0);
+    for(const field of collections)assert.equal(merged[field].length,2);
+    assert.equal(sum("savings","balance"),2002);assert.equal(sum("propEvals","cost"),1450);
+    assert.equal(sum("investments","currentValue"),1606);assert.equal(sum("investmentGoals","targetAmount"),4002);
+    for(const original of [a,b]){
+      const account=merged.investmentAccounts.find(x=>x.creationId===original.investmentAccounts[0].creationId);
+      for(const k of ["investments","investmentGoals"])assert.equal(merged[k].find(x=>x.creationId===original[k][0].creationId).investmentAccountId,account.id);
+    }
+    assert.equal(merged.txns.length,0);
+    for(const [d,capital] of [[phone,"/patrimonio/capital"],[pc,"/equity"]]){
+      await d.page.goto(base+"/mas");await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForPageState(d.page,k=>{const m=JSON.parse(localStorage.getItem(k));return ["propEvals","investmentAccounts","investments","investmentGoals","savings"].every(f=>m[f].length===2)},key,"both devices see all ten records");
+      await d.page.goto(base+capital);await d.page.getByLabel("Nombre del ahorro",{exact:true}).waitFor();
+      assert.ok(await d.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    }
+    assert.deepEqual([...phone.errors,...pc.errors],[]);
+    console.log("PASS patrimony sync 390/1280: identical savings, evaluations, broker accounts, positions and goals, exact values/links, no financial ledger mutation");
+  }finally{
+    await phone.context.close();await pc.context.close();
+    rows.clear();versiones.clear();fallosSubidos.length=0;
+  }
+}
+
 async function verifyPlanConfirmationConflict(sameAmount=false){
   rows.clear();versiones.clear();fallosSubidos.length=0;
   const household=structuredClone(model);household.txns=[];
@@ -868,6 +938,8 @@ async function verifyBankCollisionReview(){
 
 if(process.env.QA_SYNC_MANUAL_PAYMENT_ONLY==="1"){
   try{await verifyManualPaymentCollision();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_PATRIMONY_ONLY==="1"){
+  try{await verifyPatrimonyCollision();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_RESERVATION_ONLY==="1"){
   try{for(const width of [320,390,430]) await verifyReservationCollision(width);}finally{await browser.close();}
 }else if(process.env.QA_SYNC_PLAN_CREATION_ONLY==="1"){
@@ -892,6 +964,7 @@ try {
   await verifyTransferCollision();
   await verifyPlanCreationCollision();
   await verifyReservationCollision();
+  await verifyPatrimonyCollision();
   await verifyManualPaymentCollision();
   await verifyPlanConfirmationConflict();
   await verifyPlanConfirmationConflict(true);

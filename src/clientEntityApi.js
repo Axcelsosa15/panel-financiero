@@ -10,7 +10,7 @@ import { parseDebtAccountLink, unlinkDebtsFromAccount } from "../server/debtAcco
 import { leerTopes, topesLinkedToAccount } from "../server/topesSettings.js";
 import { unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
 
-export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount }) {
+export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount, newCreationId }) {
   const optionalNumber = value => parseOptionalNumber(value, fail);
   const optionalAmount = (value, options = undefined) => parseOptionalAmount(value, fail, options);
   const optionalDate = value => parseOptionalDate(value, fail);
@@ -255,6 +255,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const sortOrder = Math.max(0, ...model.propEvals.map((row) => row.sortOrder || 0)) + 1;
           model.propEvals.push({
             id: nextId(model.propEvals),
+            creationId: newCreationId(),
             firmName,
             label: optionalText(body.label),
             cost: optionalAmount(body.cost),
@@ -309,6 +310,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const sortOrder = Math.max(0, ...model.investmentAccounts.map((row) => row.sortOrder || 0)) + 1;
           model.investmentAccounts.push({
             id: nextId(model.investmentAccounts),
+            creationId: newCreationId(),
             name,
             notes: optionalText(body.notes),
             sortOrder,
@@ -353,6 +355,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const sortOrder = Math.max(0, ...model.investmentGoals.map((row) => row.sortOrder || 0)) + 1;
           model.investmentGoals.push({
             id: nextId(model.investmentGoals),
+            creationId: newCreationId(),
             name,
             targetAmount,
             targetDate: optionalDate(body.targetDate),
@@ -400,6 +403,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const sortOrder = Math.max(0, ...model.investments.map((row) => row.sortOrder || 0)) + 1;
           model.investments.push({
             id: nextId(model.investments),
+            creationId: newCreationId(),
             name,
             assetClass,
             currentValue: optionalAmount(body.currentValue),
@@ -446,6 +450,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const sortOrder = Math.max(0, ...model.savings.map((row) => row.sortOrder || 0)) + 1;
           model.savings.push({
             id: nextId(model.savings),
+            creationId: newCreationId(),
             name,
             balance: optionalAmount(body.balance),
             apr: assertApr(optionalNumber(body.apr), fail),

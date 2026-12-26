@@ -241,6 +241,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "prop");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       firmName: String(item.firmName || "").trim(),
       label: item.label ?? null,
       cost: money(item.cost, "Evaluación"),
@@ -257,6 +258,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "cuenta de inversión");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       notes: item.notes ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
@@ -267,6 +269,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "inversión");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       assetClass: String(item.assetClass || "otro"),
       currentValue: money(item.currentValue, "Inversión"),
@@ -281,6 +284,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "meta");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       targetAmount: money(item.targetAmount, "Meta"),
       targetDate: item.targetDate ?? null,
@@ -299,6 +303,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "ahorro");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       balance: money(item.balance, "Ahorro"),
       apr: assertApr(optionalNumber(item.apr, fail), fail),
