@@ -57,9 +57,12 @@
   .simple a.s-tag { min-height: 44px; min-width: 44px; justify-content: center; padding-inline: 12px; }
   .patrimonial .im-context a { display: inline-flex; align-items: center; min-height: 40px; }
   main .chip, main.mes-tower .chip { min-height: 44px; }
-  /* «Más» en Rutina necesita 44px, sin márgenes negativos que hagan
-     sobresalir las líneas de Cheque o del detalle de categoría a 320px. */
-  .simple .s-routine .s-link { min-width: 44px; justify-content: center; }
+  /* El «Más» de Rutina medía 32px de ancho: su área de toque crece con un
+     ::after extendido, como en .s-mrow-check, sin tocar el flujo del texto.
+     Solo en Rutina: en un párrafo ajeno, extender el enlace que cierra la
+     línea desborda su caja con fuentes anchas (verify-categoria-detalle). */
+  .s-routine .s-link { position: relative; }
+  .s-routine .s-link::after { content: ""; position: absolute; inset: 0 -7px; }
   /* Semana y Día comparten los enlaces de Mes: misma zona de 44px que
      main.mes-tower ya da a .ledger-week-link en su torre. */
   main.semana-tower .ledger-week-link, main.dia-tower .ledger-week-link {
