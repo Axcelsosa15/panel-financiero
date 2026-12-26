@@ -218,6 +218,41 @@ export function upcomingBills(state, days = 45) {
     }));
 }
 
+/** Previsión derivada de las obligaciones canónicas, no de plans ni de movimientos.
+ * La clave de cada cuota distingue homónimos y cuotas parciales. Agrupa por
+ * fecha del próximo desembolso (no por el mes del contrato). Nunca escribe.
+ */
+export function automaticBillSummary(bills) {
+  const months = new Map();
+  const seen = new Set();
+  let total = 0, provisional = false;
+  for (const bill of bills || []) {
+    const month = typeof bill.date === "string" && /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(bill.date)
+      && isoOf(parseIso(bill.date)) === bill.date ? bill.date.slice(0, 7) : null;
+    const cents = Math.round(Number(bill.amount) * 100);
+    if (!month || !bill.key || seen.has(bill.key) || typeof bill.amount !== "number"
+      || !Number.isSafeInteger(cents) || cents <= 0 || Math.abs(bill.amount * 100 - cents) > 1e-6) {
+      provisional = true;
+      continue;
+    }
+    seen.add(bill.key);
+    const group = months.get(month) || { key: month, cents: 0, count: 0 };
+    group.cents += cents;
+    total += cents;
+    if (!Number.isSafeInteger(total) || !Number.isSafeInteger(group.cents)) provisional = true;
+    group.count += 1;
+    months.set(month, group);
+  }
+  return {
+    total: provisional ? null : total / 100,
+    provisional,
+    months: [...months.values()].sort((a, b) => a.key.localeCompare(b.key)).map(group => ({
+      key: group.key, label: `${monthName(Number(group.key.slice(5)))} ${group.key.slice(0, 4)}`,
+      count: group.count, amount: provisional ? null : group.cents / 100,
+    })),
+  };
+}
+
 /** Los planes pendientes agrupados por mes («enero 2027»), en orden. */
 export function plansByMonth(plans) {
   const groups = new Map();
