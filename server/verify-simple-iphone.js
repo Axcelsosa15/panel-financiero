@@ -139,4 +139,14 @@ assert.match(css, /\.s-flows-bottom a \{ font-size: 0\.8rem/, "la barra inferior
 assert.match(css, /conexiones-search input \{ min-height:\s*44px/, "buscar atajo debe poder tocarse (44px)");
 ok("casillas y campos del marco con tamaño de dedo");
 
+// --- Héroe: el sobrante y los ajustes ocupan todo el ancho ------------------
+// La rejilla del ritmo (.s-hero-ritmo) es de dos columnas para las cifras de
+// día y semana. La nota ya cruzaba completa (grid-column: 1 / -1), pero el
+// sobrante y «Ajustes del ritmo» caían en celdas sueltas: la frase quedaba
+// aplastada en media columna (152 de 362px medidos a 390) junto al enlace.
+assert.match(rule(".s-hero-ritmo-nota"), /grid-column:\s*1 \/ -1/, "la nota del ritmo debe cruzar la rejilla completa");
+assert.match(rule(".s-hero-sobrante"), /grid-column:\s*1 \/ -1/, "el sobrante debe cruzar la rejilla completa, no media columna");
+assert.match(rule(".s-control-ajustes"), /grid-column:\s*1 \/ -1/, "los ajustes del ritmo deben cruzar la rejilla completa, no media columna");
+ok("sobrante y ajustes del héroe a ancho completo, como la nota del ritmo");
+
 console.log("\n✓ verify-simple-iphone en verde.");
