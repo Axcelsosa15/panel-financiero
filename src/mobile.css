@@ -24,7 +24,7 @@
     text-decoration-color: color-mix(in srgb, var(--blue) 35%, transparent);
     text-underline-offset: 3px;
   }
-  :where(main, .s-main) summary { padding-block: 9px; }
+  :where(main, .s-main) summary { padding-block: 9px; min-height: 44px; }
   .conexiones-open { display: inline-flex; align-items: center; min-height: 40px; padding-inline: 8px; }
   .fm-period-nav button { min-width: 44px; }
   .fm-page button.fm-small { min-height: 36px; }
@@ -54,9 +54,17 @@
   .simple .s-foot { flex-wrap: wrap; gap: 0 14px; }
   .simple .s-foot a { display: inline-flex; align-items: center; min-height: 44px; }
   .simple .s-flows-bottom a { min-height: 44px; align-content: center; }
-  .simple a.s-tag { min-height: 44px; padding-inline: 12px; }
+  .simple a.s-tag { min-height: 44px; min-width: 44px; justify-content: center; padding-inline: 12px; }
   .patrimonial .im-context a { display: inline-flex; align-items: center; min-height: 40px; }
-  main .chip, main.mes-tower .chip { min-height: 40px; }
+  main .chip, main.mes-tower .chip { min-height: 44px; }
+  /* Enlaces cortos de prosa («Más», «Deudas →»): el área crece con relleno y
+     margen negativo, como en .brand, sin mover el texto ni la línea. */
+  .s-link { padding-inline: 6px; margin-inline: -6px; }
+  /* Semana y Día comparten los enlaces de Mes: misma zona de 44px que
+     main.mes-tower ya da a .ledger-week-link en su torre. */
+  main.semana-tower .ledger-week-link, main.dia-tower .ledger-week-link {
+    display: inline-flex; align-items: center; min-height: 44px; min-width: 44px;
+  }
 
   /* Filas de Mes en el modo simple: el monto no le quita el ancho al nombre ni a la fecha. */
   .simple .s-mrow-main { grid-template-columns: 44px minmax(0, 1fr) minmax(104px, 38%); }
