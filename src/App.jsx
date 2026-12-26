@@ -2,7 +2,7 @@ import Immersive,{ImmersiveRelated,ImmersiveDock} from "./master/Immersive.jsx";
 import {immersiveRoute,immersiveNavDestination} from "./master/immersiveRoutes.js";
 import {MasterContext,useMasterPrefs,loadProNav,saveProNav,approvedLabels} from "./master/Master.jsx";
 import {presentationStorage,loadPresentationUiPrefs} from "./master/presentationStorage.js";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, isClientStore } from "./api";
 import { SYNC_EVENT, getConfig as getSyncConfig, getStatus as getSyncStatus, start as startSync, usuarioBorradorId } from "./sync/cloud.js";
 import { getHouseholdGeneration, HOUSEHOLD_GENERATION_KEY, noteRemoteHouseholdReplacement } from "./clientStore.js";
@@ -38,27 +38,31 @@ import { useDayRollover } from "./useDayRollover.js";
 import { automaticPlanMonthTarget } from "./planMonths.js";
 import { useMobileDrawer } from "./useMobileDrawer";
 import { useShellOffset } from "./useShellOffset";
-import Resumen from "./pages/Resumen";
-import Detalle from "./pages/Detalle";
-import Mes from "./pages/Mes";
-import Semana from "./pages/Semana";
-import Dia from "./pages/Dia";
-import Deudas from "./pages/Deudas";
-import Paycheck from "./pages/Paycheck";
-import Presupuesto from "./pages/Presupuesto";
-import Categorias from "./pages/Categorias";
-import Proximos from "./pages/Proximos";
-import FinancialMap from "./pages/FinancialMap";
-import Simulador from "./pages/Simulador";
-import Anual from "./pages/Anual";
-import Ayuda from "./pages/Ayuda";
-import Ajustes from "./pages/Ajustes";
-import Cuentas from "./pages/Cuentas";
-import MapaBancario from "./simple/MapaBancario";
-import PropFirms from "./pages/PropFirms";
-import Equity from "./pages/Equity";
-import Balance from "./pages/Balance";
-import Etapas from "./pages/Etapas";
+// Las páginas del modo completo se cargan al visitarlas (React.lazy): el
+// arranque ejecuta el cascarón y el modo simple, que se usa a diario.
+// La precarga completa del service worker conserva disponibles también
+// las rutas todavía no visitadas cuando no hay conexión.
+const Resumen = lazy(() => import("./pages/Resumen"));
+const Detalle = lazy(() => import("./pages/Detalle"));
+const Mes = lazy(() => import("./pages/Mes"));
+const Semana = lazy(() => import("./pages/Semana"));
+const Dia = lazy(() => import("./pages/Dia"));
+const Deudas = lazy(() => import("./pages/Deudas"));
+const Paycheck = lazy(() => import("./pages/Paycheck"));
+const Presupuesto = lazy(() => import("./pages/Presupuesto"));
+const Categorias = lazy(() => import("./pages/Categorias"));
+const Proximos = lazy(() => import("./pages/Proximos"));
+const FinancialMap = lazy(() => import("./pages/FinancialMap"));
+const Simulador = lazy(() => import("./pages/Simulador"));
+const Anual = lazy(() => import("./pages/Anual"));
+const Ayuda = lazy(() => import("./pages/Ayuda"));
+const Ajustes = lazy(() => import("./pages/Ajustes"));
+const Cuentas = lazy(() => import("./pages/Cuentas"));
+const MapaBancario = lazy(() => import("./simple/MapaBancario"));
+const PropFirms = lazy(() => import("./pages/PropFirms"));
+const Equity = lazy(() => import("./pages/Equity"));
+const Balance = lazy(() => import("./pages/Balance"));
+const Etapas = lazy(() => import("./pages/Etapas"));
 import Avisos from "./Avisos.jsx";
 import {isInlineError} from "./inlineError.js";
 import { tomarScrollRecarga } from "./scrollRecarga.js";
@@ -74,7 +78,7 @@ import {STORAGE_KEY} from "./storageSafety.js";
 import CopiaDanada from "./CopiaDanada.jsx";
 import AvisoChoques from "./sync/AvisoChoques.jsx";
 import { NoticeProvider } from "./noticeCenter.js";
-import CentroAvisos from "./pages/CentroAvisos.jsx";
+const CentroAvisos = lazy(() => import("./pages/CentroAvisos.jsx"));
 
 function readHashParts() {
   return parseHashRoute(window.location.hash.replace(/^#/, "") || "/");
@@ -278,14 +282,24 @@ function isTypingTarget(target) {
   return Boolean(target.closest("[contenteditable='true']"));
 }
 
+// This effect commits only after the deferred page has actually mounted.
+// A route with data but an unresolved chunk is not yet a focus/scroll target.
+function DeferredPageReady({ route, onReady }) {
+  useLayoutEffect(() => { onReady(route); }, [route, onReady]);
+  return null;
+}
+
 export default function App() {
   const { route, anchor, historyScroll } = useRoute();
   const master=useMasterPrefs();
   const simpleMode = isSimpleRoute(route);
+  const [committedRoute, setCommittedRoute] = useState(null);
+
   const scope=master.powerhouse&&!simpleMode?"patrimonial":"actual";
   const prefsStore=useMemo(()=>presentationStorage(scope),[scope]);
   const [proNav,setProNav]=useState(loadProNav);
   const [state, setState] = useState(null);
+  const pageReady = Boolean(state) && committedRoute === route;
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -421,7 +435,7 @@ export default function App() {
   // New pages start at the top; section links retain their own anchor behavior.
   // Al volver atrás, la página vuelve a donde la dejaste (cuando ya hay datos que pintar).
   useEffect(() => {
-    if (anchor) return undefined;
+    if (anchor || !pageReady) return undefined;
     const recarga = state ? tomarScrollRecarga() : null;
     const saved = recarga ?? historyScroll ?? (sessionTrail.cameBack() ? sessionTrail.scrollOf(route) : null);
     if (!saved || !state) {
@@ -444,11 +458,10 @@ export default function App() {
     };
     // state solo importa en la primera carga; después no debe re-disparar el scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route, anchor, Boolean(state), historyScroll]);
+  }, [route, anchor, pageReady, historyScroll]);
 
   // Defer section scroll until the data-backed page has rendered (not the loading placeholder).
   // A data refresh must not pull the reader back to an earlier section.
-  const pageReady = Boolean(state);
   useEffect(() => {
     if (!pageReady || !anchor) return undefined;
     const saved = historyScroll;
@@ -720,7 +733,7 @@ export default function App() {
     const simple = simpleRoute(route);
     const LegacyPage = simple?.legacy ? pageFor(simple.legacy) : null;
     const legacy = LegacyPage && state ? (
-      <>
+      <Suspense fallback={<LoadingSkeleton animated={false} />}>
         <LegacyPage
           anchor={anchor}
           onPayment={(row) => {
@@ -736,7 +749,8 @@ export default function App() {
           inFrame
         />
         <QuickAddFab payment={payment} open={quickAddOpen} onClose={closeQuickAdd} state={state} save={save} />
-      </>
+        <DeferredPageReady route={route} onReady={setCommittedRoute} />
+      </Suspense>
     ) : null;
     return (
       <NoticeProvider state={state}>
@@ -756,6 +770,7 @@ export default function App() {
         dismissUndo={dismissUndo}
         loadError={loadError}
         onRetry={loadInitial}
+        onPageReady={setCommittedRoute}
         onDownloadBackup={state ? downloadBackup : null}
       />
       </MasterContext.Provider>
@@ -858,6 +873,7 @@ export default function App() {
                 </div>
               ) : null}
               {master.powerhouse?<ImmersiveRelated route={route}/>:null}
+              <Suspense fallback={<LoadingSkeleton animated={false} />}>
               <Page
                 key={`dia-${day.epoch}`}
                 onQuickAdd={openQuickAdd}
@@ -870,6 +886,8 @@ export default function App() {
                 uiPrefs={uiPrefs}
                 onUiPrefsChange={applyUiPrefs}
               />
+              <DeferredPageReady route={route} onReady={setCommittedRoute} />
+              </Suspense>
             </>
           ) : null}
           {!state && !loadError ? <LoadingSkeleton /> : null}

@@ -29,7 +29,7 @@ function ActivityRow({ row }) {
     <>
       <span className="aw-detail-date">{dateLabel(row.date)}{row.time?<small>{row.time.slice(0,5)}</small>:null}</span>
       <span className="aw-detail-name"><strong>{row.name||"Sin nombre"}</strong><small>{row.accountName||"Sin cuenta válida"} · {tag} · {type}</small>{row.possibleOverlap||row.possibleDuplicate?<small className="aw-detail-overlap">Posible coincidencia · revisar</small>:null}</span>
-      <span className="aw-detail-amount">{row.amount == null?"Sin importe":fmt(row.amount)}{row.href?<span className="aw-detail-chevron" aria-hidden="true">›</span>:null}</span>
+      <span className="aw-detail-amount">{row.amount == null?(row.source==="transfer"?"Por confirmar":"Sin importe"):fmt(row.amount)}{row.href?<span className="aw-detail-chevron" aria-hidden="true">›</span>:null}</span>
     </>
   );
   return (

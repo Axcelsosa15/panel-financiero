@@ -101,6 +101,7 @@ export default function SimpleApp({
   loadError,
   onRetry,
   onDownloadBackup,
+  onPageReady,
   day = null,
 }) {
   const current = simpleRoute(route);
@@ -286,8 +287,10 @@ export default function SimpleApp({
   }
 
   let body = null;
+  let awaitsLegacy = false;
   if (onMas) body = <Mas />;
   else if (current?.tab?.id === "cuentas" && current.legacy === "/cuentas") {
+    awaitsLegacy = true;
     // Patrimonio › Cuentas (fase 3): tarjetas de patrimonio arriba y la página de siempre debajo, sin cambios.
     body = (
       <div className="s-stack">
@@ -317,6 +320,7 @@ export default function SimpleApp({
     // Pasivos nativo: héroe, qué pagar primero, acreedores y pagos sueltos. La página vieja sigue en «Vista clásica».
     body = state ? <Pasivos state={state} save={save} /> : null;
   } else if (current?.legacy) {
+    awaitsLegacy = true;
     body = (
       <div className="s-legacy">
         {current.full && !showBack ? (
@@ -331,6 +335,13 @@ export default function SimpleApp({
   else if (current?.tab?.id === "flujo") body = state ? <FlujoDinero state={state} /> : null;
   // En Anotar, detrás de la hoja va Resumen: el formulario vive en la hoja.
   else if (Page) body = <Page tab={enAnotar ? "resumen" : current.tab.id} state={state} save={save} onQuickAdd={openQuick} layoutV3={layoutV3} />;
+
+  // Some daily routes have a legacy mapping but render a native component.
+  // Readiness belongs to the actual branch, not the navigation metadata.
+  const hasState=Boolean(state);
+  useLayoutEffect(()=>{
+    if(hasState&&!awaitsLegacy) onPageReady?.(route);
+  },[hasState,awaitsLegacy,route,onPageReady]);
 
   return (
     <div className={`simple${layoutV3 ? ` s-v3-layout pf-master-design ${compact ? "s-v3-compact" : "s-v3-original"}` : ""}`} ref={frameRef} onClick={keepInFrame}>
