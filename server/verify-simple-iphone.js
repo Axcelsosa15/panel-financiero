@@ -132,7 +132,7 @@ assert.match(css, /\.day-clock-left \{ font-size: 0\.8rem/, "la cuenta regresiva
 // .s-eyebrow de simple.css (0.8rem): a 0.78rem medía 12.48px en el iPhone,
 // bajo el piso de 12.5px que el resto del modo simple ya respeta.
 const aspecto = readFileSync(new URL("../src/simple/aspecto.css", import.meta.url), "utf8");
-assert.match(aspecto, /\.s-card \.s-eyebrow \{\n  font-size: 0\.8rem;/, "la etiqueta unificada de tarjeta debe ir a 0.8rem como la base");
+assert.match(aspecto, /\.s-card \.s-eyebrow \{\s+font-size: 0\.8rem;/, "la etiqueta unificada de tarjeta debe ir a 0.8rem como la base");
 ok("sin letra por debajo de 0.78rem en el modo simple");
 
 // --- Cuarta ronda: casillas y campos del marco ------------------------------
