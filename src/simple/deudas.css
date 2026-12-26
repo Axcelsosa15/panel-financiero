@@ -35,7 +35,7 @@
 }
 /* Qué cambió en tu plan y cómo volver, sobre el héroe oscuro. */
 .simple .s-deudas-hero .s-deudas-cambio { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--s-lime); }
-.simple .s-deudas-hero .s-deudas-cambio p { flex: 1 1 12rem; margin: 0; color: #fff; }
+.simple .s-deudas-hero .s-deudas-cambio p { flex: 1 1 12rem; margin: 0; color: inherit; }
 .simple .s-deudas-hero .s-deudas-cambio .s-ghost { min-height: 44px; color: var(--s-ink); background: #fff; }
 
 /* ---------- Pasivos nativo (25 dic) ----------
@@ -105,3 +105,129 @@
 }
 .s-pas-pie { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
 .s-pas-pie .s-link { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* ---------- Encabezado de Deudas vivo (26 dic) ----------
+   Vale para el diseño nuevo (tarjeta blanca) y para el Modo diario (bloque
+   verde oscuro): los tonos salen de currentColor y de un solo acento,
+   --s-deudas-acento. Movimiento con las reglas del 24 dic: solo transform y
+   opacity, 200 ms o menos, nada con «reducir movimiento»; las cifras no
+   cuentan hasta el total, solo se asientan cuando cambian. */
+.s-deudas-hero { --s-deudas-acento: var(--s-lime); }
+.simple:not(.s-v3-layout) .s-deudas-hero { --s-deudas-acento: var(--s-green-2); }
+
+/* Cifras: el total manda; en desktop, tres columnas separadas por una línea fina. */
+.simple .s-deudas-hero .s-deudas-cifras { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 0; }
+.simple .s-deudas-hero .s-deudas-cifras > div { padding-inline: 18px; border-inline-start: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+.simple .s-deudas-hero .s-deudas-cifras > div:first-child { padding-inline-start: 0; border-inline-start: 0; }
+.simple .s-deudas-hero .s-deudas-cifras .is-total .s-deudas-num { font-size: clamp(1.9rem, 7vw, 2.6rem); }
+.s-deudas-sub { opacity: 0.82; }
+@keyframes s-deudas-asienta { from { opacity: 0.4; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.s-deudas-hero .s-deudas-num.is-cambio { animation: s-deudas-asienta 180ms var(--curva, ease-out); }
+
+/* Estrategias: cada tarjeta es la caja; el botón la llena entera. */
+.simple .s-deudas-hero .s-deudas-estrategias { gap: 8px; }
+.simple .s-deudas-hero .s-deudas-estrategias li {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  opacity: 1;
+  transition: background-color 150ms var(--curva, ease), border-color 150ms var(--curva, ease);
+}
+.s-deudas-opcion {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  padding: 10px 12px 16px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  /* Un botón centra su contenido: aquí va pegado a la izquierda, como las demás tarjetas. */
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  justify-items: start;
+}
+.s-deudas-opcion > * { min-width: 0; overflow-wrap: anywhere; }
+.simple .s-deudas-hero .s-deudas-estrategias li:not(.is-elegida) .s-deudas-opcion > :not(.s-deudas-barra) { opacity: 0.82; transition: opacity 150ms var(--curva, ease); }
+.s-deudas-hero button.s-deudas-opcion { cursor: pointer; }
+.s-deudas-hero button.s-deudas-opcion:hover:not(:disabled) { background: color-mix(in srgb, currentColor 7%, transparent); }
+.simple .s-deudas-hero .s-deudas-estrategias li:not(.is-elegida) button.s-deudas-opcion:hover:not(:disabled) > * { opacity: 1; }
+.s-deudas-hero button.s-deudas-opcion:focus-visible { outline: 2px solid var(--s-deudas-acento); outline-offset: -2px; }
+.s-deudas-hero button.s-deudas-opcion:disabled { cursor: progress; }
+.simple .s-deudas-hero .s-deudas-estrategias li.is-elegida { border-color: var(--s-deudas-acento); box-shadow: inset 0 0 0 1px var(--s-deudas-acento); }
+.simple .s-deudas-hero .s-deudas-estrategias li.is-comparar { border-style: dashed; }
+.simple .s-deudas-hero .s-deudas-estrategias strong { font-size: 1.05rem; }
+.s-deudas-frente { font-weight: 600; }
+
+/* Barra del plazo frente a la estrategia más larga: se mueve con transform. */
+.s-deudas-barra {
+  position: absolute;
+  inset-inline: 12px;
+  bottom: 8px;
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  overflow: hidden;
+}
+.s-deudas-barra::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0.45;
+  transform: scaleX(var(--largo, 1));
+  transform-origin: left center;
+  transition: transform 200ms var(--curva, ease);
+}
+.s-deudas-hero li.is-elegida .s-deudas-barra::after { background: var(--s-deudas-acento); opacity: 1; }
+
+/* Plan: estrategia y pago extra lado a lado; los atajos debajo, a lo ancho. */
+.simple .s-deudas-hero .s-deudas-plan { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+.s-deudas-hero .s-deudas-atajos { grid-column: 1 / -1; gap: 8px; }
+.s-deudas-hero .s-deudas-atajos .s-chip { font-variant-numeric: tabular-nums; color: var(--s-ink); }
+.s-deudas-hero .s-deudas-atajos .s-chip.is-on { color: var(--s-lime-ink); }
+.s-deudas-impacto {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  line-height: 1.4;
+}
+.s-deudas-impacto strong { font-variant-numeric: tabular-nums; }
+@keyframes s-deudas-aparece { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.s-deudas-hero .s-deudas-cambio { animation: s-deudas-aparece 160ms var(--curva, ease-out); }
+
+/* Simulador: la flecha avanza un poco al pasar o tocar; va pegada al texto aunque parta línea. */
+.s-deudas-hero a.s-deudas-simular { display: inline-block; min-height: 44px; padding-block: 10px; line-height: 1.5; }
+.s-deudas-simular span { display: inline-block; margin-inline-start: 4px; transition: transform 150ms var(--curva, ease); }
+.s-deudas-simular:hover span,
+.s-deudas-simular:focus-visible span { transform: translateX(3px); }
+
+@media (max-width: 600px) {
+  .simple .s-deudas-hero .s-deudas-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 0; }
+  .simple .s-deudas-hero .s-deudas-cifras > .is-total { grid-column: 1 / -1; padding-inline: 0; border-inline-start: 0; padding-bottom: 12px; border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+  .simple .s-deudas-hero .s-deudas-cifras > .is-total + div { padding-inline-start: 0; border-inline-start: 0; }
+  .simple .s-deudas-hero .s-deudas-estrategias { grid-template-columns: minmax(0, 1fr); }
+  .s-deudas-opcion { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+  .s-deudas-opcion > span,
+  .s-deudas-opcion > small { grid-column: 1; }
+  .s-deudas-opcion > strong { grid-column: 2; grid-row: 1 / span 2; align-self: center; justify-self: end; text-align: right; }
+  .simple .s-deudas-hero .s-deudas-plan { grid-template-columns: minmax(0, 1fr); }
+  .s-deudas-hero .s-deudas-atajos { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); }
+  .s-deudas-hero .s-deudas-atajos .s-chip { padding-inline: 6px; white-space: nowrap; font-size: 0.88rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s-deudas-hero .s-deudas-num.is-cambio,
+  .s-deudas-hero .s-deudas-cambio { animation: none; }
+  .simple .s-deudas-hero .s-deudas-estrategias li,
+  .simple .s-deudas-hero .s-deudas-estrategias li .s-deudas-opcion > *,
+  .s-deudas-barra::after,
+  .s-deudas-simular span { transition: none; }
+}
