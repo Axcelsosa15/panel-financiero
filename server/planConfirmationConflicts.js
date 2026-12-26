@@ -18,11 +18,12 @@ export function isPlanConfirmationPair(raw,a,b){
  if(!a||!b)return false;
  return Object.values(normalizePlanConfirmationConflicts(raw)).some(e=>e.ids.includes(a.id)&&e.ids.includes(b.id));
 }
-export function remapPlanConfirmationConflicts(raw,moves){
+export function remapPlanConfirmationConflicts(raw,moves,planMoves=new Map()){
  const clean={};
  for(const event of Object.values(normalizePlanConfirmationConflicts(raw))){
   const ids=event.ids.map(v=>moves.get(String(v))??v);
-  if(ids[0]!==ids[1])clean[planConflictKey(event.planId,ids)]={planId:event.planId,ids:ids.sort((a,b)=>a-b)};
+  const planId=planMoves.get(String(event.planId))??event.planId;
+  if(ids[0]!==ids[1])clean[planConflictKey(planId,ids)]={planId,ids:ids.sort((a,b)=>a-b)};
  }
  return clean;
 }

@@ -174,6 +174,7 @@ function unirHogares(base, local, remote, choques) {
     ["months", "monthId", ["txns"]],
     ["accounts", "accountId", ["txns", "plans", "debts"]],
     ["txns", "paidTxnId", ["plans"]],
+    ["plans", null, []],
     ["investmentAccounts", "investmentAccountId", ["investments", "investmentGoals"]],
   ]) {
     const shared = byId(common[key] || []);
@@ -181,7 +182,7 @@ function unirHogares(base, local, remote, choques) {
     const rows = incoming[key] || [];
     const moves = new Map();
     const alignedIds = new Set();
-    if (key === "txns") {
+    if (key === "txns" || key === "plans") {
       const localIds = new Map();
       for (const [id, row] of shared) {
         if (row.creationId && !here.has(id)) localIds.set(row.creationId, id);
@@ -210,7 +211,7 @@ function unirHogares(base, local, remote, choques) {
     }
     if (!moves.size) continue;
     incoming = { ...incoming, [key]: rows.map((row) => moves.has(String(row.id)) ? { ...row, id: moves.get(String(row.id)) } : row) };
-    if(key==="txns"&&incoming.settings?.planConfirmationConflicts)incoming={...incoming,settings:{...incoming.settings,planConfirmationConflicts:remapPlanConfirmationConflicts(incoming.settings.planConfirmationConflicts,moves)}};
+    if((key==="txns"||key==="plans")&&incoming.settings?.planConfirmationConflicts)incoming={...incoming,settings:{...incoming.settings,planConfirmationConflicts:remapPlanConfirmationConflicts(incoming.settings.planConfirmationConflicts,key==="txns"?moves:new Map(),key==="plans"?moves:new Map())}};
     if (["txns","months","accounts"].includes(key) && incoming.settings?.reconciliationReviews) {
       incoming={...incoming,settings:{...incoming.settings,reconciliationReviews:remapReconciliationReviews(incoming.settings.reconciliationReviews,{[key]:moves})}};
     }
