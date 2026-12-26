@@ -32,4 +32,14 @@ assert.match(masCss, /\.s-mas \.s-mas-item \{[\s\S]*?min-height:\s*44px/, "cada 
 assert.doesNotMatch(masCss, /s-notif|s-sync|NotificacionesWidget|SyncCard/, "el CSS de Más no toca notificaciones ni sincronización");
 ok("Más deja toques de 44px sin tocar Ruta A ni sincronización");
 
+// La tarjeta de sincronización: sus dos acciones miden 44px (sin s-small,
+// que las dejaba en 34px) y lo escrito para conectar queda protegido por la
+// guardia de borradores, sin retener la contraseña.
+const syncCard = readFileSync(new URL("../src/sync/SyncCard.jsx", import.meta.url), "utf8");
+const cloudVersions = readFileSync(new URL("../src/sync/CloudVersions.jsx", import.meta.url), "utf8");
+assert.doesNotMatch(syncCard, /s-small/, "«Sincronizar ahora» debe medir 44px, no 34px");
+assert.doesNotMatch(cloudVersions, /s-small/, "«Volver a esta» debe medir 44px, no 34px");
+assert.match(syncCard, /useDraftGuard\(Boolean\(url \|\| key \|\| email\)\)/, "lo escrito en Conectar/Entrar se protege al navegar, sin la contraseña");
+ok("Sincronizar y restaurar versiones a 44px, y el formulario de conexión protegido");
+
 console.log("PASS atajos-mas");
