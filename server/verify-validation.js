@@ -2,6 +2,7 @@ import "./relojFijo.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnAmount } from "./txnWriteRules.js";
 import { compute } from "./finance.js";
 import { openDb, loadModel } from "./db.js";
 import {
@@ -40,6 +41,33 @@ async function expectReject(name, fn, message) {
     check(name, error.message, message);
   }
 }
+
+// A single contract now powers localStorage and HTTP/SQLite. Preserve the
+// deliberate distinction between creation (date wins) and editing (explicit
+// week wins), including unfinished Mes rows and atomic transfer amounts.
+const fail = message => { throw new Error(message); };
+const month = { year: 2024, month: 2 };
+const previous = { date: "2024-02-03", week: 1 };
+for (const [day, week] of [[1, 1], [7, 1], [8, 2], [14, 2], [15, 3], [21, 3], [22, 4], [29, 4]]) {
+  const date = "2024-02-" + String(day).padStart(2, "0");
+  for (const transfer of [false, true]) {
+    check("shared create week " + day + "/" + transfer,
+      newTxnPlacement({ date: date + "T23:30:00-05:00", week: 1, section: "variable" }, month, fail, { transfer }).week, week);
+  }
+  check("shared edit from date " + day, editedTxnPlacement({ date }, previous, month, fail).week, week);
+  check("shared explicit edit " + day, editedTxnPlacement({ date, week: 2 }, previous, month, fail).week, 2);
+}
+check("shared undated create", newTxnPlacement({ section: "variable", week: "3" }, month, fail).week, 3);
+check("shared clear date keeps week", editedTxnPlacement({ date: null }, previous, month, fail).week, 1);
+check("shared edit note keeps amount", editedTxnAmount({ notes: "nota" }, 7.25, fail), 7.25);
+check("shared incomplete row", editedTxnAmount({ amount: " " }, null, fail), null);
+check("shared cent", positiveTransferAmount("0.01", fail), 0.01);
+for (const value of [null, "", 0, "0.00"]) {
+  expectFail("shared transfer rejects empty/zero", () => positiveTransferAmount(value, fail), "El monto tiene que ser mayor que cero");
+  expectFail("shared edit rejects empty/zero", () => editedTxnAmount({ amount: value }, 7.25, fail), "El monto tiene que ser mayor que cero");
+}
+expectFail("shared invalid new date", () => newTxnPlacement({ section: "variable", date: "2024-02-30", week: 2 }, month, fail), "Fecha no válida");
+expectFail("shared invalid week", () => editedTxnPlacement({ week: 5 }, previous, month, fail), "Semana no válida");
 
 check("apr min", APR_MIN, 0);
 check("apr max", APR_MAX, 1);

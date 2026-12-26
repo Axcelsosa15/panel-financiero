@@ -1,3 +1,4 @@
+import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnAmount } from "../server/txnWriteRules.js";
 import { resetNoticeScope } from "./noticeStore.js";
 import { normalizeBankDirectory, bankDirectorySignature, saveBankDirectory, unlinkBankDirectoryAccount } from "../server/bankDirectory.js";
 import { parseDebtAccountLink, cleanDebtAccountLinks, unlinkDebtsFromAccount } from "../server/debtAccountLink.js";
@@ -40,14 +41,13 @@ import { SALDOS, cerrarMeses, corregirMes, leerPatrimonioMensual } from "./patri
 import { normalizarHorarioCierre } from "../supabase/functions/ritmo-push/horarioCierre.js";
 import { automaticPlanMonthTarget } from "./planMonths.js";
 import { leerChoques, ponerValor, quitarChoque } from "./sync/choques.js";
-import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
+import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import {
   ACCOUNT_KINDS,
   ASSET_CLASSES,
   BUDGET_GROUPS,
   GROUPS,
   PROP_STATUSES,
-  SECTIONS,
   isEmpty,
   optionalNumber as parseOptionalNumber,
   optionalUserAmount as parseOptionalAmount,
@@ -316,15 +316,6 @@ export function nextDebtSourceRow(debts) {
     if (Number.isFinite(row)) maxRow = Math.max(maxRow, row);
   }
   return (Number.isFinite(maxRow) ? maxRow : 17) + 1;
-}
-
-function weekFromDateOrBody(body, currentWeek, date, month) {
-  if ("week" in body) return Number(body.week);
-  if ("date" in body && date && month) {
-    const fromDate = weekOf(asDate(date), month.year, month.month);
-    if (fromDate) return fromDate;
-  }
-  return currentWeek;
 }
 
 /**
@@ -1644,20 +1635,10 @@ export const clientApi = {
       const toAccountId = requireAccount(model, body.toAccountId);
       if (fromAccountId == null || toAccountId == null) fail("Elige cuenta de origen y destino");
       if (fromAccountId === toAccountId) fail("Origen y destino tienen que ser distintas");
-      const amount = optionalAmount(body.amount);
-      if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
+      const amount = positiveTransferAmount(body.amount, fail);
       const monthId = Number(body.monthId);
       const month = model.months.find((row) => row.id === monthId);
-      if (!month) fail("Mes no válido");
-      const date = optionalDate(body.date);
-      assertDateInMonth(date, month, fail);
-      const time = optionalTime(body.time, fail);
-      let week = Number(body.week);
-      if (date) {
-        const fromDate = weekOf(asDate(date), month.year, month.month);
-        if (fromDate) week = fromDate;
-      }
-      if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+      const { date, week, time } = newTxnPlacement(body, month, fail, { transfer: true });
       const notes = optionalText(body.notes);
       const fromName = model.accounts.find((account) => account.id === fromAccountId).name;
       const toName = model.accounts.find((account) => account.id === toAccountId).name;
@@ -1720,13 +1701,7 @@ export const clientApi = {
       const monthId = Number(body.monthId);
       const section = body.section;
       const month = model.months.find((row) => row.id === monthId);
-      if (!month) fail("Mes no válido");
-      if (!SECTIONS.has(section)) fail("Sección no válida");
-      const date = optionalDate(body.date);
-      assertDateInMonth(date, month, fail);
-      // Una fecha válida manda; sin fecha conservamos la semana indicada.
-      const week = date ? weekOf(asDate(date), month.year, month.month) : Number(body.week);
-      if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+      const { date, week, time } = newTxnPlacement(body, month, fail);
       const sortOrder = Math.max(0, ...model.txns.filter((txn) => txn.monthId === monthId && txn.week === week && txn.section === section).map((txn) => txn.sortOrder || 0)) + 1;
       // The numeric ID is a local reference. Two devices at the same clock
       // tick can create that ID independently, even with identical fields.
@@ -1739,7 +1714,7 @@ export const clientApi = {
         section,
         name: optionalText(body.name),
         date,
-        time: optionalTime(body.time, fail),
+        time,
         mood: optionalMood(body.mood, fail),
         amount: optionalAmount(body.amount),
         notes: optionalText(body.notes),
@@ -1810,15 +1785,11 @@ export const clientApi = {
         if (body.mood != null && body.mood !== "") fail("Una transferencia no lleva emoción");
         const legs = model.txns.filter((row) => row.transferGroupId === txn.transferGroupId);
         if ("amount" in body) {
-          const amount = optionalAmount(body.amount);
-          if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
+          const amount = positiveTransferAmount(body.amount, fail);
           for (const leg of legs) leg.amount = amount;
         }
         if ("date" in body || "week" in body || "notes" in body || "time" in body) {
-          const date = "date" in body ? optionalDate(body.date) : txn.date;
-          if ("date" in body) assertDateInMonth(date, month, fail);
-          const week = weekFromDateOrBody(body, txn.week, date, month);
-          if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+          const { date, week } = editedTxnPlacement(body, txn, month, fail);
           for (const leg of legs) {
             leg.week = week;
             if ("date" in body) leg.date = date;
@@ -1828,15 +1799,8 @@ export const clientApi = {
         }
         return;
       }
-      const date = "date" in body ? optionalDate(body.date) : txn.date;
-      if ("date" in body) assertDateInMonth(date, month, fail);
-      const week = weekFromDateOrBody(body, txn.week, date, month);
-      if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
-      const amount = "amount" in body ? optionalAmount(body.amount) : txn.amount;
-      // Mes can leave an unfinished amount null; a recorded amount must not disappear.
-      if ("amount" in body && (amount === 0 || (amount == null && txn.amount != null))) {
-        fail("El monto tiene que ser mayor que cero");
-      }
+      const { date, week } = editedTxnPlacement(body, txn, month, fail);
+      const amount = editedTxnAmount(body, txn.amount, fail);
       txn.week = week;
       if ("name" in body) txn.name = optionalText(body.name);
       if ("date" in body) txn.date = date;
