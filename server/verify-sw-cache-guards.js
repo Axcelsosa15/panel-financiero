@@ -41,4 +41,37 @@ for(const mode of ["reload","no-cache"]){
   assert.ok(handled,"hashed resource handled in offline reload");assert.equal(await handled,cachedResponse);
  }
 }
-console.log("PASS cache-safety checks: exact preference, scope/hash/Origin/Vary, response provenance and update/API/POST/cross-origin bypass.");
+// Full offline contract remains unchanged. A new build can *reuse* safe
+// hash-identical assets instead of downloading them again, including Excel.
+const viteConfig=readFileSync(new URL("../vite.config.js",import.meta.url),"utf8");
+assert.match(viteConfig,/const precache = files\.map\(\(file\)/,"every build asset remains in the installed cache");
+const source=readFileSync(new URL("../public/sw.js",import.meta.url),"utf8");
+const reuse=vm.runInContext("reusablePrecache",ctx);
+const valid=(url=asset,headers={},options={})=> {
+ const response=new Response("immutable",{status:options.status||200,headers});
+ Object.defineProperty(response,"url",{value:url});
+ if(options.redirected)Object.defineProperty(response,"redirected",{value:true});
+ return response;
+};
+assert.equal(reuse(valid(),new URL(asset),new URL(scope)),true);
+for(const candidate of [valid(scope+"assets/wrong-Ab12CD34.js"),valid("https://evil.invalid/file-Ab12CD34.js"),valid(asset,{Vary:"Cookie"}),valid(asset,{"Cache-Control":"private"}),valid(asset,{"Cache-Control":"no-store"}),valid(asset,{},{status:404}),valid(asset,{},{redirected:true}),new Response("unknown")]){
+ assert.equal(reuse(candidate,new URL(asset),new URL(scope)),false);
+}
+assert.equal(reuse(valid(scope+"index.html"),new URL(scope+"index.html"),new URL(scope)),false);
+{
+ const previousName="panel-precache-previous",newName="panel-precache-candidate";
+ const exportUrl=scope+"assets/export-Ab12CD34.js",changed=scope+"assets/theme-Xy98ZZ12.css",bad=scope+"assets/auth-Qw12Er34.js";
+ const files=["./index.html","./assets/index-Ab12CD34.js","./assets/export-Ab12CD34.js","./assets/theme-Xy98ZZ12.css","./assets/auth-Qw12Er34.js"];
+ const writes=new Map(),fetched=[];
+ const previous={match:async req=>req.url===asset?valid(asset):req.url===exportUrl?valid(exportUrl,{Vary:"Origin"}):req.url===bad?valid("https://evil.invalid/assets/auth-Qw12Er34.js"):null};
+ const candidate={put:async(req,response)=>{writes.set(new URL(typeof req==="string"?req:req.url,scope).href,await response.text());},match:async req=>{const value=writes.get(new URL(typeof req==="string"?req:req.url,scope).href);return value==null?null:new Response(value);}};
+ const meta={match:async()=>new Response(previousName)};
+ const installEvents={},installSelf={...self,addEventListener:(type,handler)=>installEvents[type]=handler};
+ const testCtx=vm.createContext({self:installSelf,URL,Request,Response,Headers,caches:{open:async name=>name===previousName?previous:name===newName?candidate:meta},fetch:async req=>{fetched.push(req.url);return valid(req.url);}});
+ vm.runInContext(source.replaceAll("__PANEL_CACHE__","candidate").replace("__PANEL_PRECACHE__",JSON.stringify(files)),testCtx);
+ let installing=null;installEvents.install({waitUntil:p=>{installing=p;}});await installing;
+ assert.deepEqual([...fetched].sort(),[scope+"index.html",changed,bad].sort(),"fetch only the HTML, changed hash and unsafe previous response");
+ for(const path of files)assert.ok(writes.has(new URL(path,scope).href),path+" present after install");
+ assert.ok(writes.has(scope),"navigation alias remains installed");
+}
+console.log("PASS cache-safety checks and complete offline precache with exact hashed reuse, unsafe responses refetched");
