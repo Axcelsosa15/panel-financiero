@@ -80,6 +80,49 @@ try {
     assert.deepEqual(errors, [], `${tag}: sin errores`);
     await cx.close();
   }
+  // Captura manual: el mismo negocio propone la categoría sin escribir datos.
+  // Una elección o descarte explícito gana, incluso después de cerrar el borrador.
+  for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"],[390,"actual"]]){
+    const sample=structuredClone(model);
+    sample.categories.push({id:9090,group:"variable",name:"Otro QA",sortOrder:9090});
+    sample.settings.reglas=[{texto:"Sunoco",seccion:"variable",categoria}];
+    const cx=await browser.newContext({ viewport:{width,height:844},hasTouch:true,isMobile:true,reducedMotion:"reduce",serviceWorkers:"block" });
+    await cx.route("**/*",r=>r.request().url().startsWith(BASE_URL)?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+    await p.addInitScript(({sample,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(sample));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{sample,key,daily});
+    await p.goto(`${BASE_URL}/panel-financiero/#/hoy/anotar`);
+    const form=p.getByRole("dialog",{name:"Gasto rápido"});await form.waitFor();
+    const records=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+    const before=await records();
+    await form.locator("#s-quick-amount").fill("7.25");
+    await form.getByRole("button",{name:/Añadir detalles/}).click();
+    await form.getByPlaceholder("Café, gasolina, farmacia…").fill("SUNOCO 123");
+    await form.getByRole("status").filter({hasText:"Por tu regla:"}).waitFor();
+    const suggested=form.getByRole("button",{name:categoria,exact:true});
+    assert.equal(await suggested.getAttribute("aria-pressed"),"true");
+    assert.equal(await form.getByRole("combobox",{name:"Cuenta",exact:true}).inputValue(),"","no account inferred by text");
+    assert.deepEqual(await records(),before);
+    const all=form.getByRole("button",{name:/Todas \(/});
+    if(await all.count())await all.click();
+    await form.getByRole("button",{name:"Otro QA",exact:true}).click();
+    assert.equal(await form.getByRole("button",{name:"Otro QA",exact:true}).getAttribute("aria-pressed"),"true");
+    assert.equal(await form.getByRole("status").filter({hasText:"Por tu regla:"}).count(),0);
+    await form.getByRole("button",{name:"Otro QA",exact:true}).click();
+    await form.getByRole("button",{name:`Usar regla: ${categoria}`}).click();
+    await form.getByRole("button",{name:"Quitar sugerencia",exact:true}).click();
+    await form.getByRole("button",{name:"Cerrar",exact:true}).click();await form.waitFor({state:"detached"});
+    await p.waitForURL("**/#/hoy");await p.goto(`${BASE_URL}/panel-financiero/#/hoy/anotar`);await form.waitFor();
+    await form.getByRole("button",{name:`Usar regla: ${categoria}`}).click();
+    assert.equal(await suggested.getAttribute("aria-pressed"),"true");
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+    await form.getByRole("combobox",{name:"Cuenta",exact:true}).selectOption("1");
+    await form.getByRole("button",{name:/^Guardar gasto/}).click();
+    await form.waitFor({state:"detached"});
+    const after=await records();
+    assert.equal(after.length,before.length+1);assert.equal(after.at(-1).amount,7.25);assert.equal(after.at(-1).name,categoria);assert.equal(after.at(-1).accountId,1);
+    assert.deepEqual(errors,[]);
+    await cx.close();console.log("PASS regla de comercio captura",width,daily);
+  }
   console.log("PASS reglas en el navegador: crear, quitar, «Siempre así» y la propuesta al importar");
 } finally {
   await browser.close();

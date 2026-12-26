@@ -545,6 +545,7 @@ function settingsAreDefault(model) {
     && s.paycheck == null
     && !s.retos
     && !s.topes
+    && !s.reglas
     // A closing-hour preference is user data even if no transactions exist yet.
     && s.cierrePorDia == null
     && bankDirectoryEmpty
