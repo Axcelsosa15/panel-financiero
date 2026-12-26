@@ -159,6 +159,49 @@ export function sparkSegments(values) {
 }
 
 /**
+ * Geometría pura de la Sparkline (P2-9): los segmentos de `sparkSegments`
+ * con sus coordenadas ya proyectadas a la vista 120×36 (o el tamaño dado),
+ * el punto final del último segmento con dato — el que la Sparkline marca
+ * con un círculo visible — y la ordenada del cero SOLO cuando la serie lo
+ * cruza de verdad (mínimo < 0 < máximo en los datos, sin contar el margen
+ * que centra una serie constante). Devuelve null con menos de 2 datos
+ * finitos: en ese caso la Sparkline no se dibuja, igual que siempre.
+ *
+ * @returns {{segments: Array<Array<{index:number, value:number, x:number, y:number}>>,
+ *   endPoint: {index:number, value:number, x:number, y:number},
+ *   zeroY: number | null, min: number, max: number} | null}
+ */
+export function sparkGeometry(values, width = 120, height = 36) {
+  const raw = values || [];
+  const rawSegments = sparkSegments(raw);
+  const finite = rawSegments.flat().map((point) => point.value);
+  if (finite.length < 2) return null;
+  const dataMin = Math.min(...finite);
+  const dataMax = Math.max(...finite);
+  let min = dataMin;
+  let max = dataMax;
+  if (max - min < 1e-9) {
+    min -= 1;
+    max += 1;
+  }
+  const pad = 2;
+  const total = raw.length;
+  const x = (index) => pad + (index * (width - pad * 2)) / (total - 1);
+  const y = (value) => pad + ((max - value) * (height - pad * 2)) / (max - min);
+  const segments = rawSegments.map((segment) =>
+    segment.map((point) => ({ ...point, x: x(point.index), y: y(point.value) })));
+  const lastSegment = segments[segments.length - 1];
+  const endPoint = lastSegment[lastSegment.length - 1];
+  return {
+    segments,
+    endPoint,
+    zeroY: dataMin < 0 && dataMax > 0 ? y(0) : null,
+    min,
+    max,
+  };
+}
+
+/**
  * Resumen textual de una serie para el `<desc>` accesible (P1-8):
  * primero, último, mínimo y máximo con su período.
  */
