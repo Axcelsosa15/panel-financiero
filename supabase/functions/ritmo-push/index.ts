@@ -24,6 +24,7 @@ import webpush from "npm:web-push@3.6.7";
 import {
   enSilencio,
   horaYFechaEnZona,
+  horaCierrePorDia,
   ordenarPorPrioridad,
   reglaCierre,
   reglaDeudaVence,
@@ -155,6 +156,7 @@ async function evaluar(
   candidatas: { regla: string; body: string }[],
   fecha: string,
   horaLocal: number,
+  cierreNocturno = false,
 ): Promise<number> {
   if (!candidatas.length) return 0;
   const { data: subs } = await leer(supabase
@@ -164,9 +166,10 @@ async function evaluar(
   if (!subs?.length) return 0;
 
   if (enSilencio(horaLocal)) {
-    // Todo se descarta salvo mes-exceso, que el reloj manda a las 7 AM
-    // (reglaMesExcesoPendiente); aquí no se registra nada.
-    return 0;
+    // Solo el cierre elegido explícitamente en el reloj puede salir de noche.
+    // Las demás reglas conservan el silencio (mes-exceso se difiere a las 7 AM).
+    candidatas = cierreNocturno ? candidatas.filter(c => c.regla === "manana-baja") : [];
+    if (!candidatas.length) return 0;
   }
 
   const { count } = await leer(supabase
@@ -350,10 +353,9 @@ async function atender(req: Request): Promise<Response> {
           const deuda = reglaDeudaVence(fila.snapshot, fecha);
           if (deuda) candidatas.push(deuda);
         }
-        if (hora === 21) {
-          const cierre = reglaCierre(fila.snapshot, fecha);
-          if (cierre) candidatas.push(cierre);
-        }
+        const horaCierre = horaCierrePorDia(fila.snapshot?.cierrePorDia, fecha);
+        const cierre = horaCierre === hora ? reglaCierre(fila.snapshot, fecha) : null;
+        if (cierre) candidatas.push(cierre);
         if (hora >= 7) {
           const exceso = reglaMesExcesoPendiente(fila.snapshot, fecha);
           // Con el snapshot de ayer solo sale si ayer quedó sin avisar.
@@ -361,7 +363,7 @@ async function atender(req: Request): Promise<Response> {
             candidatas.push(exceso);
           }
         }
-        enviadas += await evaluar(supabase, fila.user_id, candidatas, fecha, hora);
+        enviadas += await evaluar(supabase, fila.user_id, candidatas, fecha, hora, Boolean(cierre && hora >= 22));
       } catch {
         fallos += 1; // que una persona falle no deja sin aviso a las demás
       }
