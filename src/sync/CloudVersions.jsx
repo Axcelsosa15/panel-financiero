@@ -79,7 +79,7 @@ export default function CloudVersions() {
               </span>
               {row.isCurrent
                 ? <span className="s-muted">Lo de ahora</span>
-                : <button className="s-ghost s-small" type="button" disabled={busy} onClick={() => restore(row)}>Volver a esta</button>}
+                : <button className="s-ghost" type="button" disabled={busy} onClick={() => restore(row)}>Volver a esta</button>}
             </li>
           ))}
         </ul>
