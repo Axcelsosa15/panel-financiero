@@ -35,7 +35,7 @@
 }
 /* Qué cambió en tu plan y cómo volver, sobre el héroe oscuro. */
 .simple .s-deudas-hero .s-deudas-cambio { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--s-lime); }
-.simple .s-deudas-hero .s-deudas-cambio p { flex: 1 1 12rem; margin: 0; color: #fff; }
+.simple .s-deudas-hero .s-deudas-cambio p { flex: 1 1 12rem; margin: 0; color: inherit; }
 .simple .s-deudas-hero .s-deudas-cambio .s-ghost { min-height: 44px; color: var(--s-ink); background: #fff; }
 
 /* ---------- Pasivos nativo (25 dic) ----------
@@ -147,6 +147,10 @@
   color: inherit;
   font: inherit;
   text-align: left;
+  /* Un botón centra su contenido: aquí va pegado a la izquierda, como las demás tarjetas. */
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  justify-items: start;
 }
 .s-deudas-opcion > * { min-width: 0; overflow-wrap: anywhere; }
 .simple .s-deudas-hero .s-deudas-estrategias li:not(.is-elegida) .s-deudas-opcion > :not(.s-deudas-barra) { opacity: 0.82; transition: opacity 150ms var(--curva, ease); }
@@ -186,7 +190,8 @@
 /* Plan: estrategia y pago extra lado a lado; los atajos debajo, a lo ancho. */
 .simple .s-deudas-hero .s-deudas-plan { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
 .s-deudas-hero .s-deudas-atajos { grid-column: 1 / -1; gap: 8px; }
-.s-deudas-hero .s-deudas-atajos .s-chip { font-variant-numeric: tabular-nums; }
+.s-deudas-hero .s-deudas-atajos .s-chip { font-variant-numeric: tabular-nums; color: var(--s-ink); }
+.s-deudas-hero .s-deudas-atajos .s-chip.is-on { color: var(--s-lime-ink); }
 .s-deudas-impacto {
   margin: 0;
   padding: 10px 12px;
@@ -198,7 +203,8 @@
 @keyframes s-deudas-aparece { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 .s-deudas-hero .s-deudas-cambio { animation: s-deudas-aparece 160ms var(--curva, ease-out); }
 
-/* Simulador: la flecha avanza un poco al pasar o tocar. */
+/* Simulador: la flecha avanza un poco al pasar o tocar; va pegada al texto aunque parta línea. */
+.s-deudas-hero a.s-deudas-simular { display: inline-block; min-height: 44px; padding-block: 10px; line-height: 1.5; }
 .s-deudas-simular span { display: inline-block; margin-inline-start: 4px; transition: transform 150ms var(--curva, ease); }
 .s-deudas-simular:hover span,
 .s-deudas-simular:focus-visible span { transform: translateX(3px); }
@@ -211,10 +217,10 @@
   .s-deudas-opcion { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
   .s-deudas-opcion > span,
   .s-deudas-opcion > small { grid-column: 1; }
-  .s-deudas-opcion > strong { grid-column: 2; grid-row: 1 / span 2; align-self: center; text-align: right; }
+  .s-deudas-opcion > strong { grid-column: 2; grid-row: 1 / span 2; align-self: center; justify-self: end; text-align: right; }
   .simple .s-deudas-hero .s-deudas-plan { grid-template-columns: minmax(0, 1fr); }
-  .s-deudas-hero .s-deudas-atajos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .s-deudas-hero .s-deudas-atajos .s-chip { padding-inline: 6px; }
+  .s-deudas-hero .s-deudas-atajos { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); }
+  .s-deudas-hero .s-deudas-atajos .s-chip { padding-inline: 6px; white-space: nowrap; font-size: 0.88rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
