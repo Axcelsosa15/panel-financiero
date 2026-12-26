@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const SUITES = [
+  "server/verify-suites-registradas.js",
   "server/verify-weekly.js",
   "server/verify-deudas-saldadas.js",
   "server/verify-weekly-ui.js",
@@ -154,6 +155,7 @@ const SUITES = [
   "server/verify-hoy-resumen.js",
   "server/verify-simple-iphone.js",
   "server/verify-ritmo-snapshot.js",
+  "server/verify-horario-cierre.js",
   "server/verify-control-diario.js",
   "server/verify-ritmo-push.js",
   "server/verify-ritmo-push-funcion.js",
@@ -162,9 +164,11 @@ const SUITES = [
   "server/verify-avisos-reglas.js",
   "server/verify-anual-mes.js",
   "server/verify-proyeccion-anual.js",
+  "server/verify-categorias.js",
   "server/verify-categorias-centavos.js",
   "server/verify-finance-centavos.js",
   "server/verify-finance-volume-stress.js",
+  "server/verify-presupuesto.js",
   "server/verify-presupuesto-centavos.js",
   "server/verify-deudas-centavos.js",
   "server/verify-layout-prefs.js",

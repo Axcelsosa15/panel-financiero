@@ -16,6 +16,7 @@
  * contaría dos veces.
  */
 import { asDate, isoDate } from "../server/finance.js";
+import { leerMonto } from "../server/fieldParsers.js";
 
 /**
  * Meses de atraso que quedan tras pagar `amount`.
@@ -24,11 +25,13 @@ import { asDate, isoDate } from "../server/finance.js";
  */
 export function mesesTrasPago(debt, amount) {
   const meses = Number(debt?.overdueMonths);
-  const minimo = Number(debt?.minPayment);
-  if (!Number.isInteger(meses) || meses < 1) return null;
-  if (!(minimo > 0)) return null;
-  const pagado = Number(amount);
-  if (!Number.isFinite(pagado) || pagado <= 0) return null;
+  if (!Number.isSafeInteger(meses) || meses < 1) return null;
+  // Reuse the same validation as the payment form. Divide whole cents, not
+  // binary dollars: 30.15 / 10.05 is 2.9999999999999996 in JavaScript.
+  const minimum = leerMonto(debt?.minPayment).value;
+  const payment = leerMonto(amount).value;
+  if (!(minimum > 0) || !(payment > 0)) return null;
+  const minimo = Math.round(minimum * 100), pagado = Math.round(payment * 100);
   const cubiertos = Math.floor(pagado / minimo);
   if (cubiertos < 1) return null;
   const quedan = Math.max(0, meses - cubiertos);
@@ -37,8 +40,8 @@ export function mesesTrasPago(debt, amount) {
 
 /** El mes del libro que corresponde a una fecha ISO, o null si no existe. */
 export function mesDeFecha(state, iso) {
+  if (!fechaValida(iso)) return null;
   const date = asDate(iso);
-  if (!date) return null;
   const months = [...(state?.months?.plan || []), ...(state?.months?.history || [])];
   return months.find((month) => month.year === date.getFullYear() && month.month === date.getMonth() + 1) || null;
 }

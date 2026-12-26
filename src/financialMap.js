@@ -193,19 +193,34 @@ export function projectAccounts(state, horizon) {
   const txns = (state.ledger || []).flatMap(m => m.transactions || []);
   const result = accounts.map(account => {
     const id = idOf(account.id);
-    const future = txns.filter(t => idOf(t.accountId) === id && validDate(t.date) && t.date > state.today);
-    const current = (cents(account.balance) || 0) - future.reduce((sum, t) => sum + accountDelta(account, t), 0);
+    const own = txns.filter(t => idOf(t.accountId) === id);
+    const future = own.filter(t => validDate(t.date) && t.date > state.today);
+    const invalidDated = own.filter(t => t.date != null && t.date !== "" && !validDate(t.date) && cents(t.amount) != null);
+    const undated = own.filter(t => !validDate(t.date) && cents(t.amount) != null);
+    // New snapshots already have the engine's actual-period calculation. Do
+    // not independently reverse it with a different civil date interpretation.
+    // Explicit null is unknown; a legacy snapshot with an impossible date
+    // cannot be reconstructed reliably from its future-inclusive balance.
+    const balance = cents(account.balance);
+    const unknownOpening = Object.hasOwn(account, "openingBalance") && cents(account.openingBalance) == null;
+    const current = unknownOpening ? null : Object.hasOwn(account, "balanceToday") ? cents(account.balanceToday)
+      : balance == null || invalidDated.length ? null : balance - future.reduce((sum, t) => sum + accountDelta(account, t), 0);
     const booked = future.filter(t => t.date <= horizon).reduce((sum, t) => sum + accountDelta(account, t), 0);
     const planned = (state.plans?.pending || []).filter(p => !p.paid && p.paidTxnId == null && idOf(p.accountId) === id && validDate(p.dueDate) && p.dueDate >= state.today && p.dueDate <= horizon && cents(p.amount) != null)
       .reduce((sum, p) => sum + accountDelta(account, p), 0);
-    return { ...account, id, current: dollars(current), booked: dollars(booked), planned: dollars(planned), projected: dollars(current + booked + planned) };
+    return { ...account, id, current: current == null ? null : dollars(current), booked: dollars(booked), planned: dollars(planned),
+      projected: current == null ? null : dollars(current + booked + planned),
+      provisional: current == null || undated.length > 0, invalidDatedLedger: invalidDated.length };
   });
   const liquid = result.filter(a => a.kind !== "tarjeta");
+  const aggregate = (field) => liquid.some(a => a[field] == null) ? null : dollars(liquid.reduce((sum, a) => sum + cents(a[field]), 0));
+  const invalidDatedLedger = txns.filter(t => t.date != null && t.date !== "" && !validDate(t.date) && cents(t.amount) != null).length;
+  const undatedLedger = txns.filter(t => !validDate(t.date) && cents(t.amount) != null).length;
   return {
-    accounts: result, currentLiquid: dollars(liquid.reduce((sum, a) => sum + cents(a.current), 0)),
-    projectedLiquid: dollars(liquid.reduce((sum, a) => sum + cents(a.projected), 0)),
+    accounts: result, currentLiquid: aggregate("current"), projectedLiquid: aggregate("projected"),
+    provisional: result.some(a => a.provisional) || undatedLedger > 0, invalidDatedLedger,
     unassignedPlans: (state.plans?.pending || []).filter(p => !p.paid && p.paidTxnId == null && validDate(p.dueDate) && p.dueDate >= state.today && p.dueDate <= horizon && (!accounts.some(a => idOf(a.id) === idOf(p.accountId)) || cents(p.amount) == null)).length,
-    undatedLedger: txns.filter(t => !validDate(t.date) && cents(t.amount) != null).length,
+    undatedLedger,
   };
 }
 

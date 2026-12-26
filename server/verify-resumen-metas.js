@@ -340,4 +340,29 @@ ok("toques de Resumen, Apartar e Ideas a 44px, sin pisar Próximos");
   }
 }
 
+// --- El «aparta por semana» que se enseña es el plan exacto en centavos --------
+{
+  const { createElement } = await import("react");
+  const { renderToString } = await import("react-dom/server");
+  const { createServer } = await import("vite");
+  const vite = await createServer({ logLevel: "silent", optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false }, appType: "custom" });
+  try {
+    const Vista = (await vite.ssrLoadModule("/src/simple/ResumenMetas.jsx")).default;
+    // Faltan $1,400 en 6 semanas: el promedio teórico es $233.33 (×6 = $1,399.98,
+    // queda corto) y el plan en centavos recomienda $233.34. Se enseña el exacto.
+    const state = {
+      today: "2020-01-01",
+      investments: { rows: [], goals: { rows: [{ id: 9, name: "Meta centavos", targetAmount: 1500, scopeValue: 100, remaining: 1400, targetDate: "2020-02-11" }] } },
+    };
+    const { metas } = resumenMetas(state, state.today);
+    assert.equal(metas.rows[0].weeklyRecommended, 233.34);
+    const html = renderToString(createElement(Vista, { state, save: null })).replace(/<!-- -->/g, "");
+    assert.match(html, /Aparta \$233\.34 por semana/, "el Resumen enseña el plan exacto en centavos");
+    assert.doesNotMatch(html, /\$233\.33/, "el promedio que queda corto no se enseña");
+    ok("el Resumen enseña el apartar semanal exacto en centavos, no el promedio corto");
+  } finally {
+    await vite.close();
+  }
+}
+
 console.log("PASS resumen de metas: lee bien, nunca se rompe y no escribe nada");

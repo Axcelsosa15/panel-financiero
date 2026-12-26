@@ -5,11 +5,16 @@
  * bloqueaban. Ahora todos lo crean, pero solo si la fecha está a un año o
  * menos de hoy: un año mal tecleado (1999, 2062) no inventa un mes.
  */
+import { optionalDate } from "../server/fieldParsers.js";
+
 export const VENTANA_MESES = 12;
 
 function partes(iso) {
-  const [year, month] = String(iso || "").slice(0, 7).split("-").map(Number);
-  return Number.isFinite(year) && Number.isFinite(month) && month >= 1 && month <= 12 ? { year, month } : null;
+  if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  try { optionalDate(iso, message => { throw new Error(message); }); }
+  catch { return null; }
+  const [year, month] = iso.split("-").map(Number);
+  return { year, month };
 }
 
 /** Meses entre hoy y la fecha (positivo hacia adelante). null si alguna no es fecha. */

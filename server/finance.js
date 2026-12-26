@@ -478,15 +478,16 @@ function buildInvestments(model) {
     .map((goal) => {
       const investmentAccountId = goal.investmentAccountId ?? null;
       const account = investmentAccountId != null ? accountById.get(investmentAccountId) : null;
-      const scopeValue = investmentAccountId == null
-        ? portfolioValue
+      // Compare the same cent totals shown for the portfolio and its accounts.
+      const scopeCents = investmentAccountId == null
+        ? centsOf(portfolioValue)
         : rows.filter((row) => row.investmentAccountId === investmentAccountId)
-          .reduce((sum, row) => sum + num(row.currentValue), 0);
+          .reduce((sum, row) => sum + centsOf(num(row.currentValue)), 0);
+      const scopeValue = scopeCents / 100;
       const targetAmount = goal.targetAmount ?? null;
-      const progressPct = targetAmount != null && Number(targetAmount) > 0
-        ? scopeValue / Number(targetAmount)
-        : null;
-      const remaining = targetAmount != null ? Number(targetAmount) - scopeValue : null;
+      const targetCents = targetAmount == null ? null : centsOf(targetAmount);
+      const progressPct = targetCents != null && targetCents > 0 ? scopeCents / targetCents : null;
+      const remaining = targetCents == null ? null : (targetCents - scopeCents) / 100;
       return {
         id: goal.id,
         name: goal.name || "",
@@ -1348,7 +1349,14 @@ export function compute(model, todayInput) {
   const closedRows = planTotals
     .map((row, index) => ({ ...row, x: index + 1 }))
     .filter((row) => row.hasData && new Date(row.month.year, row.month.month, 1) <= today);
-  const baseRows = closedRows.length ? closedRows : planTotals.filter((row) => row.hasData);
+  // Sin meses cerrados, no usar los importes previstos de meses futuros
+  // (ni los movimientos fechados después de hoy dentro del mes actual).
+  // El registro del plan sigue intacto; la base del indicador es distinta.
+  const currentRows = plan
+    .filter(month => month.year === today.getFullYear() && month.month === today.getMonth() + 1)
+    .map(month => ({ month, ...monthTotals((txnsByMonth.get(month.id) || []).filter(txn => actualDate(txn.date)), month.id) }))
+    .filter(row => row.hasData);
+  const baseRows = closedRows.length ? closedRows : currentRows;
   const average = (key) => (baseRows.length ? baseRows.reduce((sum, row) => sum + centsOf(row[key]), 0) / 100 / baseRows.length : 0);
   const activeStart = active ? new Date(active.year, active.month - 1, 1) : null;
   const ytdRows = activeStart ? planTotals.filter((row) => new Date(row.month.year, row.month.month - 1, 1) <= activeStart) : [];
@@ -1658,7 +1666,9 @@ export function compute(model, todayInput) {
         closed: closedRows.length,
       },
       best: best ? best.month.label : null,
+      bestFlow: best?.flow ?? null,
       worst: worst ? worst.month.label : null,
+      worstFlow: worst?.flow ?? null,
       negative: negativeMonths.length,
       slope: trendSlope,
       forecast,

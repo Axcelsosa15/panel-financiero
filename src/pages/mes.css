@@ -76,6 +76,19 @@ main.mes-tower .txn-workspace-actions .pill {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* ≤340px (auditoría visual P2): antes que recortarse, la pill cede en dos
+   líneas y la fila de acciones se parte. */
+@media (max-width: 340px) {
+  main.mes-tower .txn-workspace-actions {
+    flex-wrap: wrap;
+  }
+  main.mes-tower .txn-workspace-actions .pill {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+}
 main.mes-tower .txn-workspace-actions button {
   flex-shrink: 0;
   white-space: nowrap;
@@ -89,7 +102,7 @@ main.mes-tower .pw-control-fields label {
 }
 /* La fila de Mes creció con toques de 44px; la estimación de content-visibility
    tiene que seguir el alto real menos ~22px, si no la barra de scroll miente. */
-main.mes-tower .txn { contain-intrinsic-size: auto 143px; }
+main.mes-tower .txn { contain-intrinsic-size: auto 146px; }
 @media (max-width: 700px) {
   main.mes-tower .txn { contain-intrinsic-size: auto 443px; }
 }

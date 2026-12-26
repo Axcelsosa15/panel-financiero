@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { compute } from "./finance.js";
 import { seedToModel } from "../src/clientStore.js";
-import { upcomingBills } from "../src/simple/simpleModel.js";
+import { automaticBillSummary, upcomingBills } from "../src/simple/simpleModel.js";
 import { buildLiquidityTimeline } from "../src/liquidityTimeline.js";
 const root = process.env.BASE_URL || "http://127.0.0.1:4173/panel-financiero/";
 const today = new Date(2026, 11, 24, 12);
@@ -23,7 +23,7 @@ model.debts = [
 model.budgetLines = [
   { id:1, group:"fijo", name:"Internet de ejemplo", monthlyAmount:65, dueDay:18, sortOrder:1, plan:{repeat:false,parts:[{date:"2026-12-18",amount:65}],cycles:{"2026-12":[{date:"2026-12-25",amount:65,origin:0}]}} },
   { id:2, group:"fijo", name:"Seguro vence hoy", monthlyAmount:45, dueDay:24, sortOrder:2 },
-  ...Array.from({length:6},(_,i)=>({id:3+i, group:"fijo", name:`Servicio futuro ${i+1}`, monthlyAmount:10+i, dueDay:27, sortOrder:3+i})),
+  ...Array.from({length:6},(_,i)=>({id:3+i, group:"fijo", name:`Servicio futuro ${i+1}`, monthlyAmount:i===0?10.01:10+i, dueDay:27, sortOrder:3+i})),
 ];
 model.txns = []; model.plans = [];
 const expected = upcomingBills(compute(model,today),45);
@@ -37,6 +37,33 @@ const fixture = { upcoming: { rows: [
   {key:"unknown",name:"F",date:"2026-12-31",days:null,remaining:100,type:"Deuda"},
 ] }};
 assert.deepEqual(upcomingBills(fixture,45).map(b=>[b.key,b.overdue,b.amount,b.type]),[["late",true,65,"Deuda"],["today",false,55,"Gasto fijo"],["45",false,100,"Deuda"]]);
+// Two distinct obligations with the same name and amount remain separate.
+const centBills = [
+  {key:"fijo:1:2026-12-03:0",name:"Renta",date:"2026-12-03",amount:179.99},
+  {key:"fijo:2:2026-12-03:0",name:"Renta",date:"2026-12-03",amount:0.01},
+  {key:"deuda:1:2027-01-05:0",name:"Pago",date:"2027-01-05",amount:0.02},
+];
+const untouched=JSON.stringify(centBills);
+assert.deepEqual(automaticBillSummary(centBills),{total:180.02,provisional:false,
+  months:[{key:"2026-12",label:"diciembre 2026",count:2,amount:180},{key:"2027-01",label:"enero 2027",count:1,amount:0.02}]});
+assert.equal(JSON.stringify(centBills),untouched);
+assert.equal(automaticBillSummary([...centBills,centBills[0]]).total,null,"duplicated canonical key is not a second obligation");
+assert.equal(automaticBillSummary([{key:"fijo:bad",date:"2026-12-32",amount:1}]).provisional,true);
+// The next monthly obligation is derived when the calendar advances, without
+// writing a copied planned expense. A paid cycle does not reappear as pending.
+const recurring=structuredClone(model);
+recurring.debts=[];recurring.budgetLines=[{id:11,group:"fijo",name:"Renta",monthlyAmount:300.01,dueDay:3,sortOrder:1}];
+recurring.accounts=[{id:1,kind:"banco",name:"Banco QA",openingBalance:1000,sortOrder:1}];
+recurring.txns=[];recurring.plans=[];
+const december=recurring.months.find(m=>m.year===2026&&m.month===12);
+assert.equal(automaticBillSummary(upcomingBills(compute(recurring,new Date(2026,11,2)),45)).total,300.01);
+recurring.txns=[{id:1,monthId:december.id,week:1,date:"2026-12-02",section:"fijo",name:"Renta",amount:300.01,accountId:1,sortOrder:1}];
+const beforeRecurring=JSON.stringify(recurring);
+const jan=upcomingBills(compute(recurring,new Date(2027,0,1)),45);
+assert.deepEqual(jan.map(b=>[b.date,b.amount]),[["2027-01-03",300.01]]);
+assert.equal(JSON.stringify(recurring),beforeRecurring);
+const actualSummary=automaticBillSummary(expected);
+assert.equal(Math.round(actualSummary.total*100),expected.reduce((sum,bill)=>sum+Math.round(bill.amount*100),0));
 const browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN});
 const results = [];
 await mkdir("evidence",{recursive:true});
@@ -64,6 +91,18 @@ try {for (const width of [320,390,430,1280]) {
   assert.equal(await future.getByText("Vencido",{exact:true}).count(),0);
   const rows=section.getByRole("listitem");
   assert.equal(await rows.count(),8);
+  const auto=section.locator("[aria-label='Total de previstos automáticos por fecha']");
+  await auto.getByText("Total pendiente automático",{exact:true}).waitFor();
+  assert.ok((await auto.innerText()).includes(actualSummary.total.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})));
+  const beforeModel=await p.evaluate(key=>localStorage.getItem(key),key);
+  const expand=section.getByRole("button",{name:`Mostrar las ${expected.length} obligaciones`});
+  await expand.click();
+  assert.equal(await rows.count(),expected.length,"all automatic obligations visible, not only eight");
+  await section.getByText("$10.01",{exact:true}).waitFor();
+  await section.getByRole("button",{name:"Mostrar menos"}).click();
+  assert.equal(await rows.count(),8);
+  assert.equal(await p.evaluate(key=>localStorage.getItem(key),key),beforeModel,"no model change when expanding derived forecasts");
+
   await section.getByText(`Mostrando 8 de ${expected.length} obligaciones pendientes.`).waitFor();
   const info = await section.evaluate(el=>({
     viewport:innerWidth,

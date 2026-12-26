@@ -31,12 +31,7 @@ const EXCEPCIONES = {
   "verify-http-year-parity.js": "QA opt-in (QA_HTTP_PARITY_PORT)",
   "verify-old-main-backup-browserless.js": "QA opt-in (QA_OLD_ROOT, pide un checkout anterior)",
   "verify-three-device-generated.js": "QA opt-in (QA_THREE_DEVICE_SEEDS)",
-  // Registro por tandas (26 dic): entran en el siguiente commit de esta misma rama.
-  "verify-deudas-detalle.js": "en registro por tandas",
-  "verify-ayuda.js": "en registro por tandas",
-  "verify-simulador.js": "en registro por tandas",
   // De navegador con montaje especial: se corren a mano, no en el CI.
-  "verify-auto-update-real-browser.mjs": "manual: pide UPDATE_BUILD_A y UPDATE_BUILD_B, dos builds compilados",
   "verify-real-upgrade-browser.mjs": "manual: pide QA_OLD_DIST y QA_NEW_DIST, dos builds compilados",
   "verify-http-ui-workflow.mjs": "manual: pide un build en modo servidor en una copia aislada",
   "verify-reconciliation-batch-node-browser.mjs": "manual: se corre tras el build en modo Node, contra SQLite temporal",
@@ -49,6 +44,8 @@ function textosRunner() {
     "package.json",
     ".github/scripts/browser-verify.sh",
     ".github/scripts/patrimonial-release.sh",
+    ".github/scripts/verify-update-upgrade.sh",
+    ".github/scripts/verify-save-order.sh",
   ];
   for (const rel of fijos) {
     const full = path.join(root, rel);

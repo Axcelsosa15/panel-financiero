@@ -9,7 +9,7 @@ const pesos = (cents) => money(cents / 100);
 /** Coordenadas del diagrama (viewBox 360 de ancho; el texto va por fuera de las barras). */
 const X = { izq: 112, centro: 176, der: 236, barra: 8 };
 /** Espacio mínimo entre dos etiquetas (nombre y cifra), para que no se monten. */
-const RENGLON = 32;
+const RENGLON = 40;
 
 /** El centro vertical de cada etiqueta: junto a su barra, o más abajo si choca con la anterior. */
 function etiquetas(nodos) {
@@ -36,7 +36,7 @@ function Diagrama({ flujo }) {
   if (!d) return null;
   const yIzq = etiquetas(d.izquierda);
   const yDer = etiquetas(d.derecha);
-  const alto = Math.max(d.alto, ...yIzq.map((y) => y + 16), ...yDer.map((y) => y + 16)) + 20;
+  const alto = Math.max(d.alto, ...yIzq.map((y) => y + 24), ...yDer.map((y) => y + 24)) + 20;
   const resumen = [
     `Entró ${pesos(flujo.ingreso)}`,
     ...flujo.entradas.map((e) => `${e.nombre} ${pesos(e.centavos)}`),
@@ -51,7 +51,7 @@ function Diagrama({ flujo }) {
         <g key={n.id} className={`s-flujo-nodo is-${n.tipo}`}>
           <rect x={X.izq} y={n.y} width={X.barra} height={n.h} rx="2" />
           <text x={X.izq - 6} y={yIzq[i] - 3} textAnchor="end" className="s-flujo-nombre">{corto(n.nombre, 13)}</text>
-          <text x={X.izq - 6} y={yIzq[i] + 12} textAnchor="end" className="s-flujo-cifra">{pesos(n.centavos)}</text>
+          <text x={X.izq - 6} y={yIzq[i] + 17} textAnchor="end" className="s-flujo-cifra">{pesos(n.centavos)}</text>
         </g>
       ))}
       <g className="s-flujo-nodo is-entro">
@@ -62,7 +62,7 @@ function Diagrama({ flujo }) {
         <g key={n.id} className={`s-flujo-nodo is-${n.tipo}`}>
           <rect x={X.der} y={n.y} width={X.barra} height={n.h} rx="2" />
           <text x={X.der + X.barra + 6} y={yDer[i] - 3} className="s-flujo-nombre">{corto(n.nombre, 13)}</text>
-          <text x={X.der + X.barra + 6} y={yDer[i] + 12} className="s-flujo-cifra">{pesos(n.centavos)}</text>
+          <text x={X.der + X.barra + 6} y={yDer[i] + 17} className="s-flujo-cifra">{pesos(n.centavos)}</text>
         </g>
       ))}
     </svg>

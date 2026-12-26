@@ -47,6 +47,7 @@ import useSyncStatus, { syncLabel } from "../sync/useSyncStatus.js";
 import "./simple.css";
 import "./pfinance-v3.css";
 import "./aspecto.css";
+import "./quickSheet.css";
 
 /** Deudas solo tiene una pestaña nativa: las otras dos envuelven páginas viejas. */
 function DeudasPage({ state, save }) {
@@ -121,6 +122,14 @@ export default function SimpleApp({
   const [sheetPrefill, setSheetPrefill] = useState(null);
   function openQuick(direction = "variable", prefill = null) { setSheetDirection(direction); setSheetPrefill(prefill); setSheetKey((n) => n + 1); setSheetOpen(true); }
   const hoja = useSalida(sheetOpen);
+  // La pestaña Anotar no pinta el formulario en la página: abre esta misma
+  // hoja sobre Hoy, y al cerrarla la ruta vuelve a #/hoy.
+  const enAnotar = current?.tab?.id === "anotar";
+  const hojaDeRuta = useRef(false);
+  const notaTrasRuta = useRef("");
+  function closeSheet() {
+    setSheetOpen(false);
+  }
   // «#/anotar?monto=12…» (atajo del iPhone): se guarda lo que trae el enlace y
   // se pasa a #/hoy con replace (Atrás no vuelve a abrirlo); el + se abre al
   // llegar a Hoy, después del efecto que cierra la hoja en cada cambio de ruta.
@@ -150,7 +159,15 @@ export default function SimpleApp({
 
   useEffect(() => {
     setSheetOpen(false);
+    hojaDeRuta.current = false;
     setSavedNote("");
+    // La nota «Guardado…» de la hoja abierta desde Anotar se pide al
+    // volver a #/hoy: se repone aquí, tras limpiar la de la ruta vieja.
+    if (notaTrasRuta.current) {
+      const text = notaTrasRuta.current;
+      notaTrasRuta.current = "";
+      setSavedNote(text);
+    }
   }, [route]);
 
   // Va después del efecto de arriba a propósito: en el mismo cambio de ruta,
@@ -161,6 +178,20 @@ export default function SimpleApp({
     enlacePendiente.current = null;
     openQuick("variable", prefill);
   }, [route]);
+
+  // Entrar en la pestaña Anotar abre la hoja sobre Hoy (detrás va Resumen,
+  // no el formulario en línea). También va después del efecto que cierra
+  // la hoja en cada cambio de ruta, por el mismo motivo.
+  useEffect(() => {
+    if (!enAnotar || !state || hoja.montada) return;
+    if (hojaDeRuta.current) {
+      // El formulario libera el bloqueo de navegación al desmontarse.
+      window.location.hash = "#/hoy";
+      return;
+    }
+    hojaDeRuta.current = true;
+    openQuick("variable");
+  }, [enAnotar, state, hoja.montada]);
 
   useLayoutEffect(() => {
     setSheetOpen(false);
@@ -297,7 +328,8 @@ export default function SimpleApp({
   else if (current?.tab?.id === "todas") body = <Herramientas state={state} />;
   else if (current?.tab?.id === "reglas") body = state ? <Reglas state={state} save={save} /> : null;
   else if (current?.tab?.id === "flujo") body = state ? <FlujoDinero state={state} /> : null;
-  else if (Page) body = <Page tab={current.tab.id} state={state} save={save} onQuickAdd={openQuick} layoutV3={layoutV3} />;
+  // En Anotar, detrás de la hoja va Resumen: el formulario vive en la hoja.
+  else if (Page) body = <Page tab={enAnotar ? "resumen" : current.tab.id} state={state} save={save} onQuickAdd={openQuick} layoutV3={layoutV3} />;
 
   return (
     <div className={`simple${layoutV3 ? ` s-v3-layout pf-master-design ${compact ? "s-v3-compact" : "s-v3-original"}` : ""}`} ref={frameRef} onClick={keepInFrame}>
@@ -461,7 +493,7 @@ export default function SimpleApp({
       {searchOpen ? <Buscador onClose={() => setSearchOpen(false)} state={state} onAccion={state ? (prefill) => openQuick(prefill.direction, prefill) : null} /> : null}
 
       {hoja.montada && state ? (
-        <QuickSheet key={`${borradorRapido?.scope ?? "unscoped"}:${sheetKey}`} saliendo={hoja.saliendo} onClose={() => setSheetOpen(false)} keepOnBackdrop={sheetDirty}>
+        <QuickSheet key={`${borradorRapido?.scope ?? "unscoped"}:${sheetKey}`} saliendo={hoja.saliendo} onClose={closeSheet} keepOnBackdrop={sheetDirty}>
           <GastoRapido
             state={state}
             save={save}
@@ -472,8 +504,13 @@ export default function SimpleApp({
             onDirtyChange={setSheetDirty}
             onSaved={(_body, text) => {
               if (borradorRapido && (!borradorRapido.active || (borradorRapido.scope && !borradorRapido.isCurrent()))) return;
-              setSheetOpen(false);
-              if (text) setSavedNote(text);
+              const deRuta = hojaDeRuta.current;
+              closeSheet();
+              if (text) {
+                // Desde Anotar, la nota se muestra ya en Hoy, tras la ruta.
+                if (deRuta) notaTrasRuta.current = text;
+                else setSavedNote(text);
+              }
             }}
           />
         </QuickSheet>

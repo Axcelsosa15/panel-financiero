@@ -146,6 +146,13 @@ check("desde el estado: mes en curso aunque el activo sea otro", () => {
   assert.equal(s.mes.restante, 606.85);
   assert.equal(s.hoy.presupuesto, 52.11);
   assert.equal(s.hoy.queda, 33.61);
+  const cierrePorDia = [21,23,19,21,21,21,20];
+  const configurado = ritmoSnapshotDeEstado({...state, settings: {cierrePorDia}}, new Date("2026-12-20T15:04:05Z"));
+  assert.deepEqual(configurado.cierrePorDia, cierrePorDia);
+  assert.notEqual(configurado.cierrePorDia, cierrePorDia);
+  assert.equal(snapshotCambioMaterial(s, configurado), true);
+  assert.deepEqual(configurado.hoy, s.hoy);
+  assert.equal(Object.hasOwn(ritmoSnapshotDeEstado({...state, settings: {cierrePorDia: [21,23]} }), "cierrePorDia"), false);
 });
 
 check("cambio material ignora la hora, no las cifras", () => {
@@ -198,6 +205,49 @@ check("fase 2: sin datos, extras en null y racha no se inventa", () => {
   assert.equal(s.gastoGrandeHoy,null); assert.equal(s.rachaDias,null);
 });
 
+// Pages: la preferencia real persiste en settings y viaja al snapshot, sin
+// tocar cuentas, transacciones u otras preferencias. No hay envío de red.
+const almacen = () => {
+  const datos = new Map();
+  return { getItem: k => datos.get(k) ?? null, setItem: (k,v) => datos.set(k,String(v)),
+    removeItem: k => datos.delete(k), key: i => [...datos.keys()][i] ?? null, get length() { return datos.size; } };
+};
+globalThis.localStorage = almacen();
+globalThis.sessionStorage = almacen();
+const { clientApi } = await import("../src/clientStore.js");
+await clientApi.resetToSeed();
+await clientApi.patchSettings({windowDays:30}); // inicializa cierre patrimonial como cualquier guardado
+const antes = clientApi.exportModel();
+const horas = [7,23,21,21,19,21,22];
+const estadoGuardado = await clientApi.patchSettings({cierrePorDia: horas});
+assert.deepEqual(estadoGuardado.settings.cierrePorDia, horas);
+assert.deepEqual((await clientApi.state()).settings.cierrePorDia, horas);
+assert.deepEqual(ritmoSnapshotDeEstado(estadoGuardado).cierrePorDia, horas);
+const conHorario = clientApi.exportModel();
+assert.deepEqual(conHorario, {...antes, settings:{...antes.settings,cierrePorDia:horas}});
+for (const invalido of [[21], [21,23,21,21,21,21,24], ["21",21,21,21,21,21,21], {}]) {
+  await assert.rejects(async () => clientApi.patchSettings({cierrePorDia:invalido}), /horario de cierre/);
+  assert.deepEqual(clientApi.exportModel(), conHorario);
+}
+await clientApi.patchSettings({windowDays:45});
+assert.deepEqual((await clientApi.state()).settings.cierrePorDia, horas);
+const restaurado = await clientApi.patchSettings({cierrePorDia:null});
+assert.equal(Object.hasOwn(restaurado.settings,"cierrePorDia"), false);
+assert.equal(Object.hasOwn(ritmoSnapshotDeEstado(restaurado),"cierrePorDia"), false);
+const { mergeModels } = await import("../src/sync/merge.js");
+const { normalizeImportModel } = await import("./importModel.js");
+const unido = mergeModels(antes, conHorario, {...antes,settings:{...antes.settings,windowDays:60}});
+assert.deepEqual(unido.settings.cierrePorDia, horas);
+assert.equal(unido.settings.windowDays,60);
+assert.deepEqual(normalizeImportModel(unido).settings.cierrePorDia, horas);
+const nuevoAparato = clientApi.applySyncedModel(unido);
+assert.deepEqual(ritmoSnapshotDeEstado(nuevoAparato).cierrePorDia, horas);
+await clientApi.patchSettings({cierrePorDia:null});
+const sinHorario = clientApi.exportModel();
+const unidoSinHorario = mergeModels(unido,sinHorario,{...unido,settings:{...unido.settings,windowDays:90}});
+assert.equal(Object.hasOwn(unidoSinHorario.settings,"cierrePorDia"),false);
+assert.equal(unidoSinHorario.settings.windowDays,90);
+console.log("ok  Pages persiste, valida, sincroniza y restaura el mismo horario del snapshot");
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("\n✗ verify-ritmo-snapshot falló");
 else console.log("\n✓ verify-ritmo-snapshot en verde");
