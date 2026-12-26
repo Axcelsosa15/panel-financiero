@@ -371,6 +371,7 @@
   text-decoration: none;
   white-space: nowrap;
 }
+a.s-tag { min-height: 44px; }
 .s-badge { background: var(--s-warn-bg); color: var(--s-warn); }
 .s-pill.is-good { background: var(--s-good-bg); color: var(--s-good); }
 .s-pill.is-warn { background: var(--s-warn-bg); color: var(--s-warn); }
@@ -1207,7 +1208,7 @@
 .s-mrow.is-paid { background: #f7faf3; }
 .s-mrow-main {
   display: grid;
-  grid-template-columns: 28px minmax(140px, 1fr) 150px 120px 92px 64px;
+  grid-template-columns: 44px minmax(140px, 1fr) 150px 120px 92px 64px;
   align-items: center;
   gap: 8px;
 }
@@ -1323,7 +1324,7 @@
   .s-mes-week-head > a { width: 100%; }
   .s-mes-block { padding-left: 8px; }
   .s-mrow { padding: 8px; }
-  .s-mrow-main { grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-areas: "check name more" ". date amount" ". paid paid"; }
+  .s-mrow-main { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "check name more" ". date amount" ". paid paid"; }
   .s-mrow-check { grid-area: check; }
   .s-mrow-name { grid-area: name; }
   .s-mrow-more { grid-area: more; }
@@ -2556,7 +2557,7 @@
 }
 @media (max-width: 760px) {
   .simple:not(.s-v3-layout) .s-mrow:not(.is-open):not(.is-transfer):not([data-long-note="true"]) { contain-intrinsic-size: auto 137px; }
-  .simple:not(.s-v3-layout) .s-mrow[data-section="fijo"]:not(.is-open):not([data-long-note="true"]) { contain-intrinsic-size: auto 163px; }
+  .simple:not(.s-v3-layout) .s-mrow[data-section="fijo"]:not(.is-open):not([data-long-note="true"]) { contain-intrinsic-size: auto 181px; }
 }
 
 /* V3 monthly ledger: defer offscreen rows, not their DOM or controls.
@@ -2568,13 +2569,13 @@
 }
 @media(max-width:760px){
   .simple.s-v3-layout .s-mrow:not(.is-open):not(.is-transfer){contain-intrinsic-size:auto 132px}
-  .simple.s-v3-layout .s-mrow[data-section="fijo"]:not(.is-open){contain-intrinsic-size:auto 158px}
+  .simple.s-v3-layout .s-mrow[data-section="fijo"]:not(.is-open){contain-intrinsic-size:auto 176px}
   .simple.s-v3-layout .s-mrow[data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 194px}
-  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 220px}
+  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 238px}
 }
 @media(max-width:360px){
   .simple.s-v3-layout .s-mrow[data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 212px}
-  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 238px}
+  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 256px}
 }
 
 /* Cheque: ir al dato que falta, con una sola acción y sin recorrido largo. */

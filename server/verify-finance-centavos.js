@@ -115,3 +115,29 @@ console.log("PASS 256 exact-cent payment/account/ledger fixtures; no phantom arr
   assert.ok(plan.warnings.some(msg=>msg.includes("sin acreedor inequívoco")));
   console.log("PASS pagos actualizados al corte, ingresos/futuros excluidos, homónimos ambiguos sin duplicados");
 }
+
+// M09: metas de inversión usan los mismos centavos que los totales de cuenta.
+{
+ const m=structuredClone(base);m.investmentAccounts=[{id:1,name:"Roth",sortOrder:1},{id:2,name:"Otra",sortOrder:2}];
+ m.investments=[{id:1,name:"A",investmentAccountId:1,currentValue:.1,sortOrder:1},{id:2,name:"B",investmentAccountId:1,currentValue:.7,sortOrder:2},{id:3,name:"C",investmentAccountId:2,currentValue:.01,sortOrder:3}];
+ m.investmentGoals=[{id:1,name:"Exacta",investmentAccountId:1,targetAmount:.8,sortOrder:1},{id:2,name:"Un centavo falta",investmentAccountId:1,targetAmount:.81,sortOrder:2},{id:3,name:"Un centavo sobra",investmentAccountId:1,targetAmount:.79,sortOrder:3},{id:4,name:"Cartera",targetAmount:.81,sortOrder:4},{id:5,name:"Sin meta",investmentAccountId:1,targetAmount:null,sortOrder:5}];
+ const {investments,equity}=compute(m,today);const rows=investments.goals.rows;
+ assert.equal(rows[0].scopeValue,investments.accounts.rows[0].totalValue);
+ assert.equal(rows[0].progressPct,1);assert.equal(rows[0].remaining,0);
+ assert.equal(rows[1].remaining,.01);assert.equal(rows[2].remaining,-.01);assert.equal(rows[3].progressPct,1);
+ assert.equal(rows[4].progressPct,null);assert.equal(rows[4].remaining,null);
+ assert.equal(equity.goalsOnTrack,3);
+}
+
+for(let i=1;i<=256;i++){
+ const m=structuredClone(base);const partes=Array.from({length:2+i%9},(_,j)=>1+(i*157+j*53)%100000);const scoped=partes.reduce((a,b)=>a+b,0);
+ m.investmentAccounts=[{id:1,name:"Roth",sortOrder:1},{id:2,name:"Otra",sortOrder:2}];
+ m.investments=[...partes.map((c,j)=>({id:j+1,name:`Parte ${j}`,investmentAccountId:1,currentValue:c/100,sortOrder:j+1})),{id:99,name:"Separada",investmentAccountId:2,currentValue:.01,sortOrder:99}];
+ m.investmentGoals=[{id:1,name:"Exacta",investmentAccountId:1,targetAmount:scoped/100,sortOrder:1},{id:2,name:"Falta",investmentAccountId:1,targetAmount:(scoped+1)/100,sortOrder:2},{id:3,name:"Sobra",investmentAccountId:1,targetAmount:(scoped-1)/100,sortOrder:3},{id:4,name:"Cartera",targetAmount:(scoped+1)/100,sortOrder:4}];
+ const before=JSON.stringify(m),{investments,equity}=compute(m,today),r=investments.goals.rows;
+ assert.equal(r[0].scopeValue,scoped/100);assert.equal(r[0].remaining,0);assert.equal(r[0].progressPct,1);
+ assert.equal(r[1].remaining,.01);assert.ok(r[1].progressPct<1);assert.equal(r[2].remaining,-.01);assert.ok(r[2].progressPct>1);
+ assert.equal(r[3].scopeValue,(scoped+1)/100);assert.equal(r[3].progressPct,1);assert.equal(r[3].remaining,0);
+ assert.equal(equity.goalsOnTrack,3);assert.equal(JSON.stringify(m),before);
+}
+console.log("PASS M09 256 portfolios: goals match cent totals, exact target and ±1 cent");
