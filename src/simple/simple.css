@@ -2040,7 +2040,6 @@
 .simple .s-deudas-estrategias small { font-size: 0.8rem; }
 
 /* Una sola acción fuerte por pantalla: las demás, como enlace normal. */
-.simple .s-link.s-link-quiet { color: var(--s-ink); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 
 /* Patrimonio › Cuentas: el neto manda; efectivo y deudas después; lo demás, más chico. */
 .simple .s-patrimonio-head .s-stats { grid-template-columns: 1fr 1fr; }

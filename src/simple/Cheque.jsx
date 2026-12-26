@@ -141,7 +141,7 @@ export default function Cheque({ state, save }) {
               {plan.warnings.map((warning, index) => <li key={`${index}-${warning}`}>{warning}</li>)}
             </ul>
           </details>
-          <a className="s-link" href="#/plan/pasivos">Ver Pasivos</a>
+          <a className="s-link" href="#/plan/pasivos">Ver Pasivos →</a>
         </div>
       )}
       <UnassignedNotice state={state} className="s-alert s-cheque-warn" href={toSimpleHref("#/detalle#sin-cuenta")}>
@@ -159,7 +159,7 @@ export default function Cheque({ state, save }) {
         <div className="s-card-head">
           <h2>Plan semanal</h2>
           <span className="s-muted">
-            <a className="s-link" href="#/patrimonio">Revisar cuentas</a> · <a className="s-link" href="#/plan/presupuesto">Presupuesto</a>
+            <a className="s-link" href="#/patrimonio">Revisar cuentas →</a> · <a className="s-link" href="#/plan/presupuesto">Presupuesto →</a>
           </span>
         </div>
         <div className="s-cheque-groups">
