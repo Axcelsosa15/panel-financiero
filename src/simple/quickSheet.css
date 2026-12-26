@@ -1,0 +1,15 @@
+/* Keep the sticky save button's cover out of its scrollable layout. The
+   20px paint extension still hides scrolled fields in the sheet's gutters. */
+.simple .s-sheet-quick .s-quick > .s-primary::after {
+  left: 0;
+  right: 0;
+  box-shadow: -20px 0 var(--s-card), 20px 0 var(--s-card);
+}
+html[data-vidrio] .simple .s-sheet-quick .s-quick > .s-primary::after {
+  box-shadow: -20px 0 var(--vd-tapa), 20px 0 var(--vd-tapa);
+}
+/* Reduced motion must not start on the translated entry frame. */
+@media (prefers-reduced-motion: reduce) {
+  .simple .s-sheet-backdrop:has(> .s-sheet-quick),
+  .simple .s-sheet-quick { animation: none !important; }
+}
