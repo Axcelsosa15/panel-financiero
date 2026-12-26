@@ -163,14 +163,15 @@ quedó calculado y dice «Con lo anotado hasta ayer». Con dos días sin abrir,
 el día 1 o con el mes ya pasado no hay resumen. Si a las 8 algo falla, el
 resumen y el aviso de deuda se reintentan a las 9 y a las 10, sin repetirse;
 el resumen tardío no sale si ese día ya abriste el panel. El cierre solo
-se evalúa durante la hora local configurada. Contrato para conectar Ajustes:
+se evalúa durante la hora local configurada. Contrato de la preferencia:
 `settings.cierrePorDia` es un arreglo de siete horas enteras (lunes a domingo,
 7–23), enviado en el snapshot. Si falta o es inválido, conserva las 9 PM.
-En el panel publicado, **Herramientas → Ajustes → Horario de cierre** permite
-guardar las siete horas o restaurar las 9 PM. La preferencia viaja con el
-hogar sincronizado y se aplica al publicar su snapshot, con la función de
-avisos actualizada. Las 10 y 11 PM permiten solo el aviso de cierre durante
-el silencio nocturno. No se añade una tabla ni se modifica el cron. Si la base no
+La interfaz vive en Más → Notificaciones y widget → «Hora del aviso de
+cierre» y la persistencia en el almacén del panel (`patchSettings` +
+`migrateModel` de clientStore, con la misma validación
+`normalizarHorarioCierre`); no se añade una tabla ni se modifica el cron.
+Tras unir este cambio hay que redesplegar la función `ritmo-push` para que
+el horario configurable corra en Supabase (paso 2 de esta guía). Si la base no
 responde, la función devuelve 500 en vez de «0 enviadas». Para apagar el reloj:
 `select cron.unschedule('ritmo-reloj');`
 
