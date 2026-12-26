@@ -30,16 +30,16 @@ El panel debe ayudarte a decidir qué hacer con el siguiente cheque, cubrir obli
 2. Aplicar el diff del candidato sobre una rama de revisión. Verificar git apply --check o resolver explícitamente solapamientos.
 3. npm test y flujo de verificación original completos. Con build local Pages (VITE_SUPABASE_URL="" VITE_SUPABASE_ANON_KEY="" npm run build:pages) lanzar VITE_BASE=/panel-financiero/ npx vite preview --host 127.0.0.1 --port 4173.
 4. Ejecutar bash .github/scripts/patrimonial-release.sh antes de publicar. Solo si se necesita validación de escala: QA_HEAVY=1 bash .github/scripts/patrimonial-release.sh (incluye pruebas generadas y la matriz responsive). La prueba de cuota llena de navegador y la de dos pestañas usan únicamente datos sintéticos. La variante pesada incluye años de CRUD semanal con oráculo de centavos, paridad HTTP/SQLite, tres dispositivos con colisiones, amortización generada, ciclo de vida de 156 semanas y la matriz de paletas.
-5. Variante HTTP/SQLite: preparar preview de la build de servidor sin claves reales (VITE_CLIENT_STORE=0 VITE_BASE=/panel-financiero/ npx vite build --outDir dist-server-qa) y servirla en 4175. Ejecutar node server/verify-save-order-browser.mjs. Para el flujo real navegador→HTTP→SQLite, crear otra copia aislada, construir VITE_CLIENT_STORE=0 VITE_BASE=/ npm run build y ejecutar node server/verify-http-ui-workflow.mjs; la prueba crea y elimina su propia base temporal. La exportación local y PWA de Excel se verifica desde la build Pages con verify-xlsx-browser.mjs.
+5. Variante HTTP/SQLite: preparar preview de la build de servidor sin claves reales (VITE_CLIENT_STORE=0 VITE_BASE=/panel-financiero/ npx vite build --outDir dist-server-qa) y servirla en 4175. Con ese preview arriba, el script del paso 4 ejecuta las tres suites de este paso con QA_SERVER_MODE=1 (verify-save-order-browser, verify-http-ui-workflow y verify-reconciliation-batch-node-browser); ya no hay que acordarse de lanzarlas a mano. Para el flujo real navegador→HTTP→SQLite, crear otra copia aislada, construir VITE_CLIENT_STORE=0 VITE_BASE=/ npm run build; la prueba crea y elimina su propia base temporal. La exportación local y PWA de Excel se verifica desde la build Pages con verify-xlsx-browser.mjs.
 6. Revisar la demo sintética y la lista de funciones. Mantener el layout Actual como valor inicial de las preferencias existentes; no imponer Patrimonial.
 7. No fusionar/deploy hasta el visto bueno del propietario y los checks verdes del commit exacto. Tras integrar, verificar flujo funcional con una cuenta de prueba separada, no con finanzas reales. Si hay regresión, revertir el código de presentación sin restaurar ni borrar datos del hogar.
 
 ## Actualización real y rollback en entorno local
-Prepara dos builds Pages en directorios separados (main anterior y candidato), con el mismo VITE_BASE. Ejecuta:
+Prepara dos builds Pages en directorios separados (main anterior y candidato), con el mismo VITE_BASE. El script del paso 4 las ejecuta todas con QA_UPGRADE=1:
 ```sh
-QA_OLD_DIST=/ruta/local/al/main/dist QA_NEW_DIST=/ruta/local/al/candidato/dist node server/verify-real-upgrade-browser.mjs
+QA_UPGRADE=1 QA_OLD_DIST=/ruta/local/al/main/dist QA_NEW_DIST=/ruta/local/al/candidato/dist bash .github/scripts/patrimonial-release.sh
 ```
-La compatibilidad de archivos del main anterior también puede comprobarse con QA_OLD_ROOT=/ruta/local/al/main QA_LEGACY_SEEDS=64 node server/verify-old-main-backup-browserless.js.
+Eso corre verify-real-upgrade-browser y verify-auto-update-real-browser (con UPDATE_BUILD_A/B tomados de las mismas rutas). La compatibilidad de archivos del main anterior también puede comprobarse añadiendo QA_OLD_ROOT=/ruta/local/al/main QA_LEGACY_SEEDS=64, que suma verify-old-main-backup-browserless.
 
 El harness sirve ambos builds en localhost, cambia la versión publicada dentro de la prueba y usa exclusivamente un hogar sintético. Comprueba actualización, vuelta al código anterior, re-actualización, caché offline, pestaña anterior y preferencias. No despliega ni toca ningún hogar real.
 
