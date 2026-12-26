@@ -93,6 +93,19 @@ export function reglaPara(texto, centavos, reglas) {
   return mejor;
 }
 
+/** Propuesta para captura escrita a mano. Solo usa categorías existentes
+ * del tipo elegido; nunca asigna automáticamente un acreedor o una cuenta.
+ * La persona puede mantener su elección explícita o quitar la sugerencia.
+ */
+export function reglaParaCaptura(texto, direction, raw, categories) {
+  if (!["variable", "ingreso", "ahorro"].includes(direction) || !Array.isArray(categories)) return null;
+  const allowed = direction === "variable" ? ["variable", "fijo"] : [direction];
+  const reglas = (leerReglas(raw) || []).filter(rule =>
+    allowed.includes(rule.seccion) && categories.some(category => category.group === rule.seccion && category.name === rule.categoria));
+  const rule = reglaPara(texto, direction === "ingreso" ? 1 : -1, reglas);
+  return rule ? { group: rule.seccion, name: rule.categoria } : null;
+}
+
 /**
  * Al renombrar una categoría, sus reglas la siguen. `section` limita el cambio
  * a un tipo, como renameUses.

@@ -13,3 +13,7 @@ html[data-vidrio] .simple .s-sheet-quick .s-quick > .s-primary::after {
   .simple .s-sheet-backdrop:has(> .s-sheet-quick),
   .simple .s-sheet-quick { animation: none !important; }
 }
+
+.simple .s-regla-captura { flex-wrap: wrap; align-items: center; }
+.simple .s-regla-captura span { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.simple .s-regla-captura button { min-height: 44px; }
