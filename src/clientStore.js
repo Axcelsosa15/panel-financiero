@@ -524,7 +524,7 @@ function fotoSobre(llega) {
   return choques.length ? null : { ...entrada, model };
 }
 
-const entityApi = createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount });
+const entityApi = createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount, newCreationId });
 
 export const clientApi = {
   isClientStore: true,

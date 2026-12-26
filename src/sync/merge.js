@@ -190,13 +190,17 @@ function unirHogares(base, local, remote, choques) {
     ["plans", null, []],
     ["manualPayments", null, []],
     ["investmentAccounts", "investmentAccountId", ["investments", "investmentGoals"]],
+    ["investments", null, []],
+    ["investmentGoals", null, []],
+    ["savings", null, []],
+    ["propEvals", null, []],
   ]) {
     const shared = byId(common[key] || []);
     const here = byId(local[key] || []);
     const rows = incoming[key] || [];
     const moves = new Map();
     const alignedIds = new Set();
-    if (key === "txns" || key === "plans" || key === "manualPayments") {
+    if (["txns","plans","manualPayments","investmentAccounts","investments","investmentGoals","savings","propEvals"].includes(String(key))) {
       const localIds = new Map();
       for (const [id, row] of shared) {
         if (row.creationId && !here.has(id)) localIds.set(row.creationId, id);
