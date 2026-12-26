@@ -780,6 +780,61 @@ async function verifyPatrimonyCollision() {
   }
 }
 
+async function verifyTopesAccountCollision() {
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const household=structuredClone(model);household.txns=[];household.accounts=[];
+  household.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:100,week:null,sortOrder:1}];
+  delete household.settings.topes;
+  const phone=await device(390,844,household),pc=await device(1280,900,null);
+  const ready=page=>page.locator(".s-sync").getByText("Sincronizado",{exact:true}).first().waitFor();
+  const add=async(d,name,balance)=>{
+    await d.page.goto(base+"/cuentas");
+    await d.page.getByLabel("Nombre de la cuenta",{exact:true}).fill(name);
+    await d.page.getByLabel("Tipo de cuenta",{exact:true}).selectOption("banco");
+    await d.page.getByLabel("Saldo inicial",{exact:true}).fill(balance);
+    await d.page.getByRole("button",{name:"Agregar cuenta",exact:true}).click();
+    await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).accounts.length===1,key,"one local account");
+    return JSON.parse(await localModel(d.page)).accounts[0].id;
+  };
+  try{
+    await signIn(phone.page);await ready(phone.page);await signIn(pc.page);await ready(pc.page);
+    await phone.context.setOffline(true);await pc.context.setOffline(true);
+    const bId=await add(phone,"Banco B QA","20.02"),aId=await add(pc,"Banco A QA","10.01");
+    assert.equal(aId,bId,"same-clock account creation must collide for this regression");
+    await phone.page.goto(base+"/plan/presupuesto");
+    await phone.page.getByRole("button",{name:"Editar límites",exact:true}).click();
+    await phone.page.getByLabel("Cuenta de donde sale Comida QA",{exact:true}).selectOption(String(bId));
+    await phone.page.getByRole("button",{name:"Guardar límites",exact:true}).click();
+    await waitForPageState(phone.page,k=>JSON.parse(localStorage.getItem(k)).settings.topes?.some(t=>t.categoria==="Comida QA"),key,"category assigned to B offline");
+    // B reaches the cloud first. A must rekey the remote B row, including
+    // the category's reference, instead of leaving it pointed to local A.
+    for(const d of [phone,pc]){
+      await d.context.setOffline(false);await d.page.goto(base+"/mas");
+      await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForUploaded(d.page);
+    }
+    const joined=rows.get(userId).model;
+    assert.equal(joined.accounts.length,2);assert.equal(joined.txns.length,0);
+    assert.equal(joined.accounts.reduce((sum,a)=>sum+Math.round(a.openingBalance*100),0),3003);
+    const target=joined.settings.topes.find(t=>t.categoria==="Comida QA").cuentaId;
+    assert.equal(joined.accounts.find(a=>a.id===target).name,"Banco B QA");
+    for(const d of [phone,pc]){
+      await d.page.goto(base+"/mas");await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).accounts.length===2,key,"both real accounts");
+      await d.page.goto(base+"/plan/presupuesto");
+      await d.page.getByRole("button",{name:"Editar límites",exact:true}).click();
+      const select=d.page.getByLabel("Cuenta de donde sale Comida QA",{exact:true});
+      assert.equal(await select.locator("option:checked").innerText(),"Banco B QA");
+      await d.page.getByRole("button",{name:"Cancelar",exact:true}).click();
+      assert.equal(JSON.parse(await localModel(d.page)).txns.length,0);
+    }
+    assert.deepEqual([...phone.errors,...pc.errors],[]);
+    console.log("PASS budget account collision 390/1280: Comida QA stays linked to Banco B $20.02; Banco A $10.01; total $30.03; no ledger rows");
+  }finally{
+    await phone.context.close();await pc.context.close();rows.clear();versiones.clear();fallosSubidos.length=0;
+  }
+}
+
 async function verifyPlanConfirmationConflict(sameAmount=false){
   rows.clear();versiones.clear();fallosSubidos.length=0;
   const household=structuredClone(model);household.txns=[];
@@ -942,6 +997,8 @@ if(process.env.QA_SYNC_MANUAL_PAYMENT_ONLY==="1"){
   try{await verifyPatrimonyCollision();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_RESERVATION_ONLY==="1"){
   try{for(const width of [320,390,430]) await verifyReservationCollision(width);}finally{await browser.close();}
+}else if(process.env.QA_SYNC_TOPES_ONLY==="1"){
+  try{await verifyTopesAccountCollision();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_PLAN_CREATION_ONLY==="1"){
   try{await verifyPlanCreationCollision();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_TRANSFER_ONLY==="1"){
@@ -963,6 +1020,7 @@ try {
   for (const width of [320, 390, 430]) await verifyDailyExpense(width);
   await verifyTransferCollision();
   await verifyPlanCreationCollision();
+  await verifyTopesAccountCollision();
   await verifyReservationCollision();
   await verifyPatrimonyCollision();
   await verifyManualPaymentCollision();

@@ -93,6 +93,7 @@ const SUITES = [
   "server/verify-datos-perdidos.js",
   "server/verify-union-extra.js",
   "server/verify-topes.js",
+  "server/verify-topes-sync-accounts.js",
   "server/verify-overdue-months.js",
   "server/verify-pago-deuda.js",
   "server/verify-simple-links.js",
