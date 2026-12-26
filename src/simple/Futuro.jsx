@@ -311,7 +311,7 @@ function Proximos({ state, save }) {
           <p className="s-eyebrow" id="s-first-title">Primero en la lista</p>
           <p className="s-big">{next.name}</p>
           <p>Faltan {money(next.missing)} por apartar antes del {shortDate(next.dueDate)}{next.overdue ? " (ya pasó la fecha)" : ""}.</p>
-          <a href={hrefOf("/metas/apartar")}>Apartar ahora →</a>
+          <a className="s-link" href={hrefOf("/metas/apartar")}>Apartar ahora →</a>
         </section>
       ) : null}
 
@@ -413,13 +413,20 @@ function Proximos({ state, save }) {
 function Apartar({ state, save }) {
   const plans = (state.plans?.pending || []).filter((plan) => plan.section !== "ingreso" && plan.amount != null);
   const [custom, setCustom] = useState({});
-  const [busy, setBusy] = useState(false);
+  // El ocupado es por plan, como en Pendientes: guardar un apartado no
+  // bloquea los botones de las demás tarjetas mientras tanto.
+  const [busyIds, setBusyIds] = useState(() => new Set());
   const [hecho, setHecho] = useState(null);
   const [corregirId, setCorregirId] = useState(null);
   const [confirmId, setConfirmId] = useState(null);
+  const busySetter = (id) => (value) => setBusyIds((current) => {
+    const next = new Set(current);
+    if (value) next.add(id); else next.delete(id);
+    return next;
+  });
   const aside = async (plan, amount) => {
     setHecho(null);
-    const ok = await run(save, () => api.setAsidePlan(plan.id, amount), setBusy);
+    const ok = await run(save, () => api.setAsidePlan(plan.id, amount), busySetter(plan.id));
     if (ok) setHecho({ id: plan.id, antes: Number(plan.saved) || 0 });
     return ok;
   };
@@ -455,16 +462,16 @@ function Apartar({ state, save }) {
             {completo ? (
               confirmId === plan.id ? null : (
                 <div className="s-actions-inline">
-                  <button type="button" className="s-primary" disabled={busy} onClick={() => setConfirmId(plan.id)}>Listo · confirmar pago</button>
+                  <button type="button" className="s-primary" disabled={busyIds.has(plan.id)} onClick={() => setConfirmId(plan.id)}>Listo · confirmar pago</button>
                   <button type="button" className="s-ghost" aria-expanded={corrigiendo} onClick={() => setCorregirId(corrigiendo ? null : plan.id)}>Corregir lo apartado</button>
                 </div>
               )
             ) : (
               <div className="s-actions-inline">
                 {[10, 25, 50].filter((step) => step < plan.missing).map((step) => (
-                  <button type="button" key={step} className="s-chip" disabled={busy} onClick={() => aside(plan, step)}>+{money(step)}</button>
+                  <button type="button" key={step} className="s-chip" disabled={busyIds.has(plan.id)} onClick={() => aside(plan, step)}>+{money(step)}</button>
                 ))}
-                <button type="button" className="s-chip" disabled={busy} onClick={() => aside(plan, plan.missing)}>Todo lo que falta</button>
+                <button type="button" className="s-chip" disabled={busyIds.has(plan.id)} onClick={() => aside(plan, plan.missing)}>Todo lo que falta</button>
               </div>
             )}
             {completo && confirmId === plan.id ? <ConfirmPlan plan={plan} state={state} save={save} onClose={() => cerrarConfirmar(plan)} /> : null}
@@ -484,7 +491,7 @@ function Apartar({ state, save }) {
                 value={custom[plan.id] || ""}
                 onChange={(event) => setCustom((current) => ({ ...current, [plan.id]: event.target.value.replace(/[^0-9.,-]/g, "") }))}
               />
-              <button type="submit" className="s-ghost" disabled={busy || !custom[plan.id]}>Apartar</button>
+              <button type="submit" className="s-ghost" disabled={busyIds.has(plan.id) || !custom[plan.id]}>Apartar</button>
             </form>}
           </section>
         );
