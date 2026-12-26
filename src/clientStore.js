@@ -38,6 +38,7 @@ import { createUndoHistory } from "../server/undoHistory.js";
 import { mergeModels, sameValue } from "./sync/merge.js";
 import { SALDOS, cerrarMeses, corregirMes, leerPatrimonioMensual } from "./patrimonioMensual.js";
 import { normalizarHorarioCierre } from "../supabase/functions/ritmo-push/horarioCierre.js";
+import { automaticPlanMonthTarget } from "./planMonths.js";
 import { leerChoques, ponerValor, quitarChoque } from "./sync/choques.js";
 import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateMessage } from "../server/validation.js";
 import {
@@ -272,6 +273,11 @@ export function migrateModel(model) {
     const mensual = leerPatrimonioMensual(model.settings.patrimonioMensual);
     if (mensual) model.settings.patrimonioMensual = mensual;
     else delete model.settings.patrimonioMensual;
+  }
+  // Marcador de la revisión automática; no es un dato monetario.
+  if (model.settings?.automaticPlanMonth != null &&
+      (typeof model.settings.automaticPlanMonth !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(model.settings.automaticPlanMonth))) {
+    delete model.settings.automaticPlanMonth;
   }
   if (model.settings && "cierrePorDia" in model.settings) {
     const horario = normalizarHorarioCierre(model.settings.cierrePorDia);
@@ -1310,9 +1316,36 @@ export const clientApi = {
     }));
   },
 
+  /** Crear solo el nuevo mes actual, cuando el cliente ya confirmó el hogar.
+   * No duplicar categorías/topes/presupuesto: sus reglas ya son recurrentes.
+   * Una llamada repetida o un mes borrado deliberadamente no vuelve a escribir.
+   */
+  ensureCurrentPlanMonth() {
+    invalidateStaleUndo();
+    const model = loadModel();
+    if (isBlankHousehold(model)) return null;
+    const target = automaticPlanMonthTarget(model.months, dayKey(new Date()), model.settings?.automaticPlanMonth);
+    if (!target) return null;
+    const { year, month, key } = target;
+    const next = clone(model);
+    next.months.push({ id: nextId(next.months), label: monthLabel(year, month), year, month, kind: "plan", sortOrder: year * 100 + month });
+    next.settings = { ...next.settings, automaticPlanMonth: key };
+    // Verificar escrito antes de exponer el mes. No invalida el deshacer
+    // de una edición anterior, al igual que el cierre al abrir.
+    persist(next);
+    if (undoExpectedRaw !== null) undoExpectedRaw = JSON.stringify(next);
+    saveUndo();
+    return statePayload(next);
+  },
+
   deleteMonth(id) {
     return Promise.resolve(mutateDestructive("month", (model) => {
       const monthId = Number(id);
+      const deleted = model.months.find(row => row.id === monthId);
+      const hoy = dayKey(new Date()).slice(0, 7);
+      if (deleted?.kind === "plan" && hoy === `${deleted.year}-${String(deleted.month).padStart(2, "0")}`) {
+        model.settings.automaticPlanMonth = hoy; // respetar la baja explícita
+      }
       invalidateDeletedReviews(model, model.txns.filter(t => t.monthId === monthId).map(t => t.id));
       model.txns = model.txns.filter((txn) => txn.monthId !== monthId);
       model.months = model.months.filter((month) => month.id !== monthId);

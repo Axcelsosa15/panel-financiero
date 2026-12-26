@@ -39,6 +39,7 @@ const serverApi = {
   clearUndo: () => request("/api/undo/clear", { method: "POST" }),
   state: () => request("/api/state"),
   abrir: () => request("/api/state"),
+  ensureCurrentPlanMonth: () => null,
   importModel: (model, options = {}) => request("/api/import", { method: "POST", body: { model, ...options } }),
   reviewDuplicate: (body) => request("/api/reconciliation/reviews", { method: "POST", body }),
   patchSettings: (body) => request("/api/settings", { method: "PATCH", body }),

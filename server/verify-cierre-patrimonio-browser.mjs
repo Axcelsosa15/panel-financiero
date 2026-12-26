@@ -66,6 +66,46 @@ try {
     assert.deepEqual(errors, []);
     await cx.close();
   }
+  // El plan de un hogar real que terminaba en diciembre se extiende al mes
+  // actual al abrir (no al leer ni copiando las reglas de dinero).
+  const finPlan=structuredClone(model);
+  finPlan.months=finPlan.months.filter(m=>m.year===2026&&m.month===12);
+  finPlan.budgetLines=[{id:1,group:"fijo",name:"Renta",monthlyAmount:300.01,dueDay:3,sortOrder:1,week:null}];
+  finPlan.settings.monthChoice="AUTO";
+  for(const width of [320,390,430]){
+    const cx=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,reducedMotion:"reduce",serviceWorkers:"block"});
+    await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+    const p=await cx.newPage(), errors=[];p.on("pageerror",e=>errors.push(e.message));
+    await p.clock.setFixedTime(new Date("2027-01-01T09:00:00"));
+    await p.addInitScript(({finPlan,key})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(finPlan));},{finPlan,key});
+    await p.goto(base+"/hoy");
+    await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).months.filter(m=>m.year===2027&&m.month===1).length===1,key);
+    const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    assert.deepEqual(after.budgetLines,finPlan.budgetLines);
+    assert.deepEqual(after.txns,finPlan.txns);
+    assert.equal(after.settings.automaticPlanMonth,"2027-01");
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+    await p.reload();await p.locator(".s-main").first().waitFor();
+    assert.equal(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).months.filter(m=>m.year===2027&&m.month===1).length,key),1);
+    assert.deepEqual(errors,[]);
+    await cx.close();
+    console.log("PASS mes automático",width);
+  }
+  // Si la nube aún no confirmó quién es el dueño del hogar, no se autoanota.
+  {
+    const cx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
+    await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(new Date("2027-01-01T09:00:00"));
+    await p.addInitScript(({finPlan,key})=>{
+      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(finPlan));
+      localStorage.setItem(key+".supabase",JSON.stringify({url:"https://fake-proyecto.supabase.co",key:"clave-prueba-no-real-0123456789"}));
+    },{finPlan,key});
+    await p.goto(base+"/hoy");
+    await p.getByRole("form",{name:"Entrar"}).waitFor();
+    const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    assert.equal(after.months.filter(m=>m.year===2027&&m.month===1).length,0,"no hay escritura automática antes de autenticar");
+    await cx.close();
+  }
   console.log("PASS cierre del patrimonio: cierra al abrir, se corrige y cabe en iPhone");
 } finally {
   await browser.close();
