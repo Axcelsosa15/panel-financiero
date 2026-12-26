@@ -1,3 +1,4 @@
+import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnAmount } from "./txnWriteRules.js";
 import { saveBankDirectory, unlinkBankDirectoryAccount } from "./bankDirectory.js";
 import { parseDebtAccountLink } from "./debtAccountLink.js";
 import { applyBatchMethod } from "../src/batchMethod.js";
@@ -26,7 +27,7 @@ import { asDate, compute, isoDate, monthLabel, optionalBudgetWeek, weekOf } from
 import { buildWorkbook } from "./export.js";
 import { normalizeImportModel } from "./importModel.js";
 import { createUndoHistory } from "./undoHistory.js";
-import { assertApr, assertDateInMonth, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
+import { assertApr, findDuplicateBudgetLine, budgetDuplicateMessage } from "./validation.js";
 import { normalizePaycheck } from "./paycheckSettings.js";
 import { leerMood, optionalMood } from "./txnMood.js";
 import { normalizeRetos, leerRetos, renameRetoCategory } from "./retosSettings.js";
@@ -38,7 +39,6 @@ import {
   BUDGET_GROUPS,
   GROUPS,
   PROP_STATUSES,
-  SECTIONS,
   isEmpty,
   optionalNumber as parseOptionalNumber,
   optionalUserAmount as parseOptionalAmount,
@@ -916,21 +916,10 @@ app.post("/api/transfers", (req, res) => {
   const toAccountId = optionalAccountId(req.body?.toAccountId);
   if (fromAccountId == null || toAccountId == null) fail("Elige cuenta de origen y destino");
   if (fromAccountId === toAccountId) fail("Origen y destino tienen que ser distintas");
-  const amount = optionalAmount(req.body?.amount);
-  if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
+  const amount = positiveTransferAmount(req.body?.amount, fail);
   const monthId = Number(req.body?.monthId);
   const month = db.prepare("SELECT * FROM month WHERE id = ? AND household_id = ?").get(monthId, HOUSEHOLD_ID);
-  if (!month) fail("Mes no válido");
-  const date = optionalDate(req.body?.date);
-  assertDateInMonth(date, month, fail);
-  const time = optionalTime(req.body?.time, fail);
-  let week = Number(req.body?.week);
-  if (date) {
-    const parsed = asDate(date);
-    const fromDate = weekOf(parsed, month.year, month.month);
-    if (fromDate) week = fromDate;
-  }
-  if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+  const { date, week, time } = newTxnPlacement(req.body || {}, month, fail, { transfer: true });
   const notes = optionalText(req.body?.notes);
   const fromName = db.prepare("SELECT name FROM account WHERE id = ?").get(fromAccountId).name;
   const toName = db.prepare("SELECT name FROM account WHERE id = ?").get(toAccountId).name;
@@ -961,14 +950,7 @@ app.post("/api/txns", (req, res) => {
   const monthId = Number(req.body?.monthId);
   const section = req.body?.section;
   const month = db.prepare("SELECT id, year, month FROM month WHERE id = ? AND household_id = ?").get(monthId, HOUSEHOLD_ID);
-  if (!month) fail("Mes no válido");
-  if (!SECTIONS.has(section)) fail("Sección no válida");
-  const date = optionalDate(req.body?.date);
-  assertDateInMonth(date, month, fail);
-  // Una fecha válida manda; sin fecha conservamos la semana indicada.
-  const week = date ? weekOf(asDate(date), month.year, month.month) : Number(req.body?.week);
-  if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
-  const time = optionalTime(req.body?.time, fail);
+  const { date, week, time } = newTxnPlacement(req.body || {}, month, fail);
   const mood = optionalMood(req.body?.mood, fail);
   const sort = db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM txn WHERE month_id = ? AND week = ? AND section = ?").get(monthId, week, section).n;
   tx(db, () => {
@@ -1013,29 +995,17 @@ app.patch("/api/txns/:id", (req, res) => {
   if (!txn) fail("No encontré ese movimiento", 404);
   const body = req.body || {};
   const month = db.prepare("SELECT * FROM month WHERE id = ? AND household_id = ?").get(txn.month_id, HOUSEHOLD_ID);
-  const weekFromDateOrBody = (currentWeek, date) => {
-    if ("week" in body) return Number(body.week);
-    if ("date" in body && date && month) {
-      const fromDate = weekOf(asDate(date), month.year, month.month);
-      if (fromDate) return fromDate;
-    }
-    return currentWeek;
-  };
   const time = "time" in body ? optionalTime(body.time, fail) : txn.txn_time;
   if (txn.transfer_group_id != null) {
     if (body.newAccount != null) fail("No puedes cambiar la cuenta de una transferencia por separado");
     if (body.mood != null && body.mood !== "") fail("Una transferencia no lleva emoción");
     tx(db, () => {
     if ("amount" in body) {
-      const amount = optionalAmount(body.amount);
-      if (amount == null || amount <= 0) fail("El monto tiene que ser mayor que cero");
+      const amount = positiveTransferAmount(body.amount, fail);
       db.prepare("UPDATE txn SET amount=? WHERE household_id = ? AND transfer_group_id = ?").run(amount, HOUSEHOLD_ID, txn.transfer_group_id);
     }
     if ("date" in body || "week" in body || "notes" in body || "time" in body) {
-      const date = "date" in body ? optionalDate(body.date) : txn.txn_date;
-      if ("date" in body) assertDateInMonth(date, month, fail);
-      const week = weekFromDateOrBody(txn.week, date);
-      if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
+      const { date, week } = editedTxnPlacement(body, { date: txn.txn_date, week: txn.week }, month, fail);
       db.prepare("UPDATE txn SET week=?, txn_date=?, notes=?, txn_time=? WHERE household_id = ? AND transfer_group_id = ?").run(
         week,
         date,
@@ -1049,15 +1019,8 @@ app.patch("/api/txns/:id", (req, res) => {
     sendState(req, res);
     return;
   }
-  const date = "date" in body ? optionalDate(body.date) : txn.txn_date;
-  if ("date" in body) assertDateInMonth(date, month, fail);
-  const week = weekFromDateOrBody(txn.week, date);
-  if (![1, 2, 3, 4].includes(week)) fail("Semana no válida");
-  const amount = "amount" in body ? optionalAmount(body.amount) : txn.amount;
-  // Mes can leave an unfinished amount null; a recorded amount must not disappear.
-  if ("amount" in body && (amount === 0 || (amount == null && txn.amount != null))) {
-    fail("El monto tiene que ser mayor que cero");
-  }
+  const { date, week } = editedTxnPlacement(body, { date: txn.txn_date, week: txn.week }, month, fail);
+  const amount = editedTxnAmount(body, txn.amount, fail);
   tx(db, () => {
   const accountId = "accountId" in body || body.newAccount != null ? txnAccount(body) : txn.account_id;
   const mood = "mood" in body ? optionalMood(body.mood, fail) : leerMood(txn.mood);
