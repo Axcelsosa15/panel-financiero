@@ -1,7 +1,7 @@
 /**
  * Guardia de registro: ninguna suite `verify-*` puede existir sin correr
- * en algún sitio. Antes de esta guardia, cuatro suites unitarias
- * (liquidez, movimientos, deudas-detalle, proximos-detalle) vivían en
+ * en algún sitio. Antes de esta guardia, cinco suites unitarias
+ * (liquidez, movimientos, deudas-detalle, proximos-detalle, ayuda) vivían en
  * `server/` sin estar en `run-verify.js`, ni en `package.json`, ni en
  * ningún workflow: existían, pero no protegían nada.
  *
@@ -30,6 +30,12 @@ const EXCEPCIONES = {
   "verify-household-lifecycle-scale.js": "QA opt-in (QA_SCALE_WEEKS)",
   "verify-http-year-parity.js": "QA opt-in (QA_HTTP_PARITY_PORT)",
   "verify-old-main-backup-browserless.js": "QA opt-in (QA_OLD_ROOT, pide un checkout anterior)",
+  "verify-three-device-generated.js": "QA opt-in (QA_THREE_DEVICE_SEEDS)",
+  // De navegador con montaje especial: se corren a mano, no en el CI.
+  "verify-auto-update-real-browser.mjs": "manual: pide UPDATE_BUILD_A y UPDATE_BUILD_B, dos builds compilados",
+  "verify-real-upgrade-browser.mjs": "manual: pide QA_OLD_DIST y QA_NEW_DIST, dos builds compilados",
+  "verify-http-ui-workflow.mjs": "manual: pide un build en modo servidor en una copia aislada",
+  "verify-reconciliation-batch-node-browser.mjs": "manual: se corre tras el build en modo Node, contra SQLite temporal",
 };
 
 function textosRunner() {
@@ -53,11 +59,28 @@ function textosRunner() {
   return textos.join("\n");
 }
 
+/**
+ * `patrimonial-release.sh` nombra parte de sus suites construyéndolas en
+ * un bucle (`verify-${test}-browser.mjs`): esos nombres no aparecen
+ * literales en ningún texto, así que se sintetizan desde su lista.
+ */
+function nombresDelBuclePatrimonial() {
+  const full = path.join(root, ".github", "scripts", "patrimonial-release.sh");
+  if (!existsSync(full)) return [];
+  const texto = readFileSync(full, "utf8");
+  const bucle = /for test in ([^;]+); do/.exec(texto);
+  if (!bucle) return [];
+  return bucle[1].split(/\s+/).filter(Boolean).map((token) => `verify-${token}-browser.mjs`);
+}
+
 const runners = textosRunner();
+const registradas = new Set(nombresDelBuclePatrimonial());
 const archivos = readdirSync(serverDir).filter((name) => /^verify-.+\.(js|mjs)$/.test(name));
 assert.ok(archivos.length > 100, "se esperaban muchas suites en server/");
 
-const huerfanas = archivos.filter((name) => !(name in EXCEPCIONES) && !runners.includes(name));
+const huerfanas = archivos.filter(
+  (name) => !(name in EXCEPCIONES) && !registradas.has(name) && !runners.includes(name),
+);
 assert.deepEqual(
   huerfanas,
   [],
