@@ -46,9 +46,43 @@ assert.equal(filterCalendarEvents(events,{account:"2",kind:"transfer"}).length,1
 assert.equal(filterCalendarEvents(events,{account:"none",kind:"due"}).length,2);
 assert.equal(filterCalendarEvents(events,{query:"NÓMINA"}).length,1);
 const totals=periodSummary(events,"2026-12-01",horizon);
-assert.deepEqual([totals.actualIncome,totals.actualOut,totals.bookedOut,totals.plannedIncome,totals.plannedOut,totals.due,totals.transfer,totals.unknown],[100,15,82,100,860,45,45,1]);
+assert.deepEqual([totals.actualIncome,totals.actualOut,totals.bookedOut,totals.plannedIncome,totals.plannedOut,totals.due,totals.transfer,totals.unknown],[100,15,82,100,860,45,40,2]);
 assert.deepEqual(buildAccountEdges(events,null,null,today),[{id:"1>2",from:"1",to:"2",count:1,latest:"2026-12-16",amount:40}]);
 assert.equal(buildAccountEdges(events,"2026-12-17",horizon,today).length,0);
+// Legacy malformed groups must remain visible but never acquire a verified edge
+// merely because the summary exposes one apparently matching pair.
+const invalidCases = [
+  [out,inn,{...out,id:10}],
+  [out,{...inn,id:out.id}],
+  [out,{...inn,accountId:1}],
+  [out,{...inn,accountId:999}],
+  [{...out,date:"2026-02-30"},{...inn,date:"2026-02-30"}],
+  [{...out,amount:1.005},{...inn,amount:1.005}],
+  [{...out,amount:0},{...inn,amount:0}],
+  [out,{...inn,amount:39.99}],
+  [out,{...inn,date:"2026-12-15"}],
+  [out,{...inn,transferLeg:"out"}],
+  [out,{...inn,id:null}],
+];
+for (const legs of invalidCases) {
+  const bad = {...state, ledger:[{month:{id:1},transactions:legs}],transfers:[state.transfers[0]]};
+  const before = JSON.stringify(bad);
+  const ev = buildCalendarEvents(bad).find(e=>e.kind==="transfer");
+  assert.equal(ev.complete,false,JSON.stringify(legs));
+  assert.equal(ev.unassigned,true);
+  assert.equal(ev.amount,null,"no afirmar un monto de transferencia sin conciliar");
+  assert.equal(ev.legs.length,legs.length,"conservar todas las patas como evidencia");
+  assert.deepEqual(buildAccountEdges([ev],null,null,today),[]);
+  assert.equal(JSON.stringify(bad),before);
+}
+const missingSummary = {...state,transfers:[],ledger:[{month:{id:1},transactions:[out,inn]}]};
+assert.equal(buildCalendarEvents(missingSummary).find(e=>e.kind==="transfer").complete,true,"libro autoritativo, no resumen derivado");
+const orphan = {...state,transfers:[],ledger:[{month:{id:1},transactions:[{...out,transferGroupId:null}]}]};
+const orphanEvent = buildCalendarEvents(orphan).find(e=>e.kind==="transfer");
+assert.equal(orphanEvent.complete,false,"una pata sin grupo sigue visible");
+assert.equal(orphanEvent.amount,null);
+assert.equal(orphanEvent.legs.length,1);
+
 assert.equal(findPotentialOverlaps(events).length,1);
 const result=projectAccounts(state,horizon);
 assert.deepEqual(result.accounts.map(a=>[a.id,a.current,a.projected]),[["1",1055,1055],["2",180,212],["3",200,200]]);
