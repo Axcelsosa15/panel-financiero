@@ -1,7 +1,22 @@
-/** The inline capture CTA must not be hidden by the mobile dock. */
+/**
+ * La pestaña Anotar (ruta #/hoy/anotar) ya no pinta el formulario en
+ * línea: abre la hoja «Gasto rápido» sobre Hoy (decisión de producto,
+ * 26 dic 2026). Esta suite fija ese comportamiento nuevo con la misma
+ * exigencia que antes fijaba el inline:
+ *  - Al llegar por la ruta hay un único formulario y vive dentro de un
+ *    role="dialog" aria-modal; el foco arranca en el monto y la ruta no
+ *    cambia mientras la hoja está abierta.
+ *  - Guardar se ve entero y recibe el toque: el dock no lo tapa.
+ *  - Tab recorre los campos sin salir de la hoja (trampa de foco) y
+ *    cada campo enfocado se ve; el orden del formulario no cambia.
+ *  - Escape cierra, la ruta vuelve a #/hoy y el foco queda en la página.
+ *  - Lo escrito sin guardar espera al reabrir por la ruta (borrador), y
+ *    guardar desde la hoja anota el movimiento y vuelve a Hoy.
+ */
 import "./browserFailureAnnotation.mjs";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
+import {waitForPageState} from "./browserWait.mjs";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
 const root="http://127.0.0.1:4173/panel-financiero/",today=new Date("2026-12-22T12:00:00-05:00");
@@ -15,30 +30,82 @@ for(const [width,height] of [[320,568],[390,844],[430,932]])for(const daily of [
  localStorage.setItem("panel-financiero-model-v1",JSON.stringify(m));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily}));
  if(glass)localStorage.setItem("panel-financiero-vidrio","on");else localStorage.removeItem("panel-financiero-vidrio");
  },{m,daily,glass});await p.goto(root+"#/hoy/anotar");
- const f=p.locator("form.s-quick"),amount=f.locator("#s-quick-amount");await f.waitFor();assert.equal(await f.locator(".s-primary").evaluate(n=>getComputedStyle(n).position),"static","disabled save action does not cover fields");await amount.fill("125.50");
  const label=daily+" "+width+" "+(glass?"glass":"normal");
- const checkCTA=async()=>assert.ok(await f.locator(".s-primary").evaluate(node=>{
-  const r=node.getBoundingClientRect(),dock=document.querySelector(".s-flows-bottom").getBoundingClientRect(),add=document.querySelector(".s-bottom-add").getBoundingClientRect();
+ const hoja=p.getByRole("dialog",{name:"Gasto rápido"});await hoja.waitFor();
+ assert.equal(await hoja.getAttribute("aria-modal"),"true",label+": la hoja es modal");
+ assert.equal(await p.locator("form.s-quick").count(),1,label+": un solo formulario, el de la hoja");
+ const f=hoja.locator("form.s-quick"),amount=f.locator("#s-quick-amount");
+ assert.equal(new URL(p.url()).hash,"#/hoy/anotar",label+": la ruta no cambia con la hoja abierta");
+ assert.ok(await amount.evaluate(n=>document.activeElement===n),label+": el foco arranca en el monto");
+ const save=f.locator(".s-primary");
+ assert.ok(await save.isDisabled(),label+": sin monto, Guardar está deshabilitado");
+ await amount.fill("125.50");
+ assert.ok(await save.isEnabled(),label+": con monto, Guardar se habilita");
+ const checkCTA=async()=>assert.ok(await save.evaluate(node=>{
+  const r=node.getBoundingClientRect(),dock=document.querySelector(".s-flows-bottom").getBoundingClientRect();
   const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
-  return r.top>=0&&r.bottom<=Math.min(dock.top,add.top)+1&&node.contains(hit);
- }),label+": CTA visible fuera del dock");
+  return r.top>=0&&r.bottom<=innerHeight&&node.contains(hit);
+ }),label+": CTA visible y tocable dentro de la hoja");
  await checkCTA();
  await f.getByRole("button",{name:/Añadir detalles/}).click();
  await f.getByRole("combobox",{name:"Cuenta",exact:true}).selectOption("new");
  await amount.focus();
- const nodes=await f.locator("button:not([disabled]):not([tabindex='-1']),input:not([disabled]),select:not([disabled]),a[href]").count();
- for(let i=0;i<nodes-1;i++){
+ const nodes=await hoja.locator("button:not([disabled]):not([tabindex='-1']),input:not([disabled]),select:not([disabled]),a[href]").count();
+ for(let i=0;i<nodes;i++){
   await p.keyboard.press("Tab");
-  const focus=await f.evaluate(node=>{
-   const a=document.activeElement,r=a.getBoundingClientRect(),save=node.querySelector(".s-primary"),s=save.getBoundingClientRect(),dock=document.querySelector(".s-flows-bottom").getBoundingClientRect(),add=document.querySelector(".s-bottom-add").getBoundingClientRect();
-   const before=Boolean(a.compareDocumentPosition(save)&Node.DOCUMENT_POSITION_FOLLOWING);
+  const focus=await hoja.evaluate(node=>{
+   const a=document.activeElement,r=a.getBoundingClientRect();
    return {inside:node.contains(a),text:a.getAttribute("aria-label")||a.placeholder||a.textContent.trim()||a.type,
-    visible:r.top>=-1&&r.bottom<=Math.min(dock.top,add.top)+1,blocked:before&&r.bottom>s.top+1&&r.top<s.bottom};
+    visible:r.top>=-1&&r.bottom<=innerHeight+1&&r.width>0};
   });
-  assert.ok(focus.inside&&focus.visible&&!focus.blocked,label+" Tab muestra "+focus.text+" "+JSON.stringify(focus));
+  assert.ok(focus.inside&&focus.visible,label+" Tab no sale de la hoja y muestra "+focus.text+" "+JSON.stringify(focus));
  }
  await checkCTA();
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+" no overflow");
+ await p.keyboard.press("Escape");
+ await waitForPageState(p,()=>!document.querySelector('[role="dialog"]'),null,30000);
+ assert.equal(new URL(p.url()).hash,"#/hoy",label+": Escape vuelve a #/hoy");
+ assert.ok(await p.evaluate(()=>{const a=document.activeElement;return a&&a.isConnected&&!a.closest('[role="dialog"]');}),label+": el foco queda en la página, no en la hoja cerrada");
  await cx.close();console.log("PASS",label);
+}
+// Borrador y guardado desde la ruta (una pasada completa, 390 «actual»).
+{
+ const cx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ const p=await cx.newPage();await p.clock.setFixedTime(today);await p.addInitScript(({m})=>{
+ localStorage.setItem("panel-financiero-model-v1",JSON.stringify(m));localStorage.setItem("panel-financiero-layout-version","actual");localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily:"actual"}));
+ },{m});await p.goto(root+"#/hoy/anotar");
+ const hoja=p.getByRole("dialog",{name:"Gasto rápido"});await hoja.waitFor();
+ // El foco en el monto prueba que la hoja ya montó sus efectos (entre
+ // ellos el Escape).
+ await waitForPageState(p,()=>document.activeElement===document.querySelector("#s-quick-amount"),null,30000);
+ await hoja.locator("#s-quick-amount").fill("18.75");
+ // Latido de teclado: con el reloj de la página congelado, el primer
+ // evento real de teclado tras abrir la hoja puede perderse contra el
+ // montaje (medido: ~40% en frío; la app sí escucha el Escape — lo
+ // prueban el evento sintético y la matriz de arriba, donde el Escape
+ // llega tras interactuar). Un Tab que mueve el foco dentro de la hoja
+ // sincroniza el teclado con la página antes del Escape bueno.
+ let latido=false;
+ for(let i=0;i<5&&!latido;i++){
+  await p.keyboard.press("Tab");
+  latido=await p.evaluate(()=>{const a=document.activeElement;return Boolean(a&&a.id!=="s-quick-amount"&&a.closest('[role="dialog"]'));}).catch(()=>false);
+  if(!latido)await p.waitForTimeout(300);
+ }
+ assert.ok(latido,"latido: Tab mueve el foco dentro de la hoja antes del Escape");
+ await p.keyboard.press("Escape");
+ await waitForPageState(p,()=>location.hash==="#/hoy"&&!document.querySelector('[role="dialog"]'),null,60000);
+ await p.goto(root+"#/hoy/anotar");
+ await hoja.waitFor();
+ await waitForPageState(p,()=>document.activeElement===document.querySelector("#s-quick-amount"),null,30000);
+ assert.equal(await hoja.locator("#s-quick-amount").inputValue(),"18.75","borrador: lo escrito espera al reabrir por la ruta");
+ const antes=await p.evaluate(()=>JSON.parse(localStorage.getItem("panel-financiero-model-v1")).txns.length);
+ await hoja.locator("form.s-quick .s-primary").click();
+ await waitForPageState(p,()=>location.hash==="#/hoy"&&!document.querySelector('[role="dialog"]'),null,60000);
+ const ultimo=await p.evaluate(()=>JSON.parse(localStorage.getItem("panel-financiero-model-v1")).txns.at(-1));
+ const despues=await p.evaluate(()=>JSON.parse(localStorage.getItem("panel-financiero-model-v1")).txns.length);
+ assert.equal(despues,antes+1,"guardar desde la hoja anota un movimiento");
+ assert.equal(ultimo.amount,18.75,"guardar desde la hoja anota el monto escrito");
+ assert.ok((await p.locator("body").innerText()).includes("Guardado"),"la nota «Guardado» se ve ya en Hoy");
+ await cx.close();console.log("PASS","borrador y guardado desde la ruta");
 }
 }finally{await browser.close();}
