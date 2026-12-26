@@ -127,6 +127,12 @@ function nextId(rows) {
   return nextIdAbove(max);
 }
 
+/** Identity of an operation leg, independent of device clock/numeric reference. */
+function newCreationId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** Build a client model from seed/fixture JSON (also used by verify* with the golden workbook). */
 export function seedToModel(data) {
   const household = { id: HOUSEHOLD_ID, name: data.settings.householdName || "Mi hogar" };
@@ -1660,6 +1666,7 @@ export const clientApi = {
       const sortOrder = Math.max(0, ...model.txns.filter((txn) => txn.monthId === monthId && txn.week === week && txn.section === "transferencia").map((txn) => txn.sortOrder || 0)) + 1;
       model.txns.push({
         id: nextId(model.txns),
+        creationId: newCreationId(),
         monthId,
         week,
         section: "transferencia",
@@ -1678,6 +1685,7 @@ export const clientApi = {
       });
       model.txns.push({
         id: nextId(model.txns),
+        creationId: newCreationId(),
         monthId,
         week,
         section: "transferencia",
@@ -1721,8 +1729,7 @@ export const clientApi = {
       const sortOrder = Math.max(0, ...model.txns.filter((txn) => txn.monthId === monthId && txn.week === week && txn.section === section).map((txn) => txn.sortOrder || 0)) + 1;
       // The numeric ID is a local reference. Two devices at the same clock
       // tick can create that ID independently, even with identical fields.
-      const creationId = Array.from(crypto.getRandomValues(new Uint8Array(16)),
-        (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const creationId = newCreationId();
       model.txns.push({
         id: nextId(model.txns),
         creationId,
