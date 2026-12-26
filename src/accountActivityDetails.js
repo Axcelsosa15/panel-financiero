@@ -125,6 +125,6 @@ export function accountActivityDetails(state={}, {accountId=null,period="recent"
     (future?plans.filter(p=>!validDate(p.dueDate)&&matches(accountFields(p.accountId))).length:0)+undatedTransferCount;
   rows.sort((a,b)=>future?(dateSort(a,b)||(a.time||"99").localeCompare(b.time||"99")||compareId(a,b)):
     (-dateSort(a,b)||(b.time||"00").localeCompare(a.time||"00")||compareId(a,b)));
-  return {accountId,period,from,to,count:rows.length,rows:rows.slice(0,6),totals,unassignedCount,unknownCount,
+  return {accountId,period,from,to,count:rows.length,rows,totals,unassignedCount,unknownCount,
     duplicateCount,overlapCount,undatedCount,invalidAccount,provisional:!today||invalidAccount||unassignedCount>0||unknownCount>0||duplicateCount>0||overlapCount>0||undatedCount>0};
 }

@@ -45,7 +45,7 @@ const state=compute(fixture(),today);
 const snap=JSON.stringify(state);
 const recent=accountActivityDetails(state,{period:"recent"});
 assert.equal(recent.from,"2026-12-28");assert.equal(recent.to,"2027-01-03");
-assert.equal(recent.count,8);assert.equal(recent.rows.length,6);
+assert.equal(recent.count,8);assert.equal(recent.rows.length,8);assert.equal(recent.rows.length,recent.count);
 assert.equal(recent.rows[0].entityId,3);
 assert.deepEqual(recent.totals.ledger,{count:7,knownCount:6,income:101.06,expense:23.12,net:77.94,unknownCount:1});
 assert.deepEqual(recent.totals.transfers,{count:1,knownCount:1,amount:5.06,unknownCount:0});
@@ -66,7 +66,7 @@ assert.equal(unassigned.totals.ledger.income,1.05);
 
 const future=accountActivityDetails(state,{period:"future"});
 assert.equal(future.from,"2027-01-04");assert.equal(future.to,"2027-01-17");
-assert.equal(future.count,8);assert.equal(future.rows.length,6);
+assert.equal(future.count,8);assert.equal(future.rows.length,8);assert.equal(future.rows.length,future.count);
 assert.deepEqual(future.totals.ledger,{count:3,knownCount:3,income:50.02,expense:32.08,net:17.94,unknownCount:0});
 assert.deepEqual(future.totals.plans,{count:4,knownCount:3,income:33.33,expense:50.02,net:-16.69,unknownCount:1});
 assert.deepEqual(future.totals.transfers,{count:1,knownCount:1,amount:12.34,unknownCount:0});
@@ -100,4 +100,4 @@ assert.equal(JSON.stringify(state),snap,"Selectors never write to financial stat
  assert.equal(empty.count,0);assert.equal(empty.totals.ledger.knownCount,0);assert.equal(empty.totals.plans.knownCount,0);
  assert.deepEqual(empty.rows,[]);
 }
-console.log("PASS account activity details: 7/14 days across year, account filters, six-row cap, cents, separate ledger/plans/transfers, same-source candidates and cross-source overlaps");
+console.log("PASS account activity details: 7/14 days across year, account filters, all rows returned, cents, separate ledger/plans/transfers, same-source candidates and cross-source overlaps");
