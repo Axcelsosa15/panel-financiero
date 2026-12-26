@@ -345,17 +345,59 @@ function transferGroups(model) {
  * choca con uno de este aparato que tiene otras patas, el de la nube recibe un
  * número nuevo.
  */
+function transferIdentities(model) {
+  // Only complete groups have an immutable identity. Legacy rows and broken
+  // groups are never guessed from amount, accounts, names or dates.
+  const groups = new Map();
+  for (const row of Array.isArray(model?.txns) ? model.txns : []) {
+    if (!isPlainObject(row) || row.transferGroupId == null) continue;
+    const key = String(row.transferGroupId);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  const tokens = new Map();
+  for (const [key, rows] of groups) {
+    if (rows.length !== 2 || !rows.some(t => t.transferLeg === "in") || !rows.some(t => t.transferLeg === "out")) continue;
+    const ids = rows.map(t => t.creationId);
+    if (ids.every(id => typeof id === "string" && /^[a-f0-9]{32}$/.test(id)) && ids[0] !== ids[1]) {
+      tokens.set(key, ids.sort().join(":"));
+    }
+  }
+  return tokens;
+}
+
 function separateTransferGroups(base, local, remote) {
   const shared = transferGroups(base);
   const here = transferGroups(local);
   const there = transferGroups(remote);
+  const sharedTokens = transferIdentities(base);
+  const hereTokens = transferIdentities(local);
+  const thereTokens = transferIdentities(remote);
+  const target = new Map();
+  for (const [key, token] of [...sharedTokens, ...hereTokens]) target.set(token, key);
+  const occupied = new Set([...shared.keys(), ...here.keys(), ...there.keys()]);
   const moves = new Map();
-  let max = Math.max(0, ...[...shared.keys(), ...here.keys(), ...there.keys()].map((key) => Number(key) || 0));
+  let max = Math.max(0, ...[...occupied].map((key) => Number(key) || 0));
   for (const [key, legs] of there) {
-    if (shared.has(key) || !here.has(key)) continue;
-    const mine = here.get(key);
-    if ([...legs].some((id) => mine.has(id))) continue; // es el mismo grupo
-    moves.set(key, ++max);
+    const token = thereTokens.get(key);
+    const match = token && target.get(token);
+    // A previous sync might have renumbered both legs as well as the group.
+    // Align its reference to the local/base group before merging edits/deletes.
+    if (match != null) {
+      if (match !== key) moves.set(key, Number(match));
+      continue;
+    }
+    const mine = here.get(key) || shared.get(key);
+    if (!mine) continue;
+    const existingToken = hereTokens.get(key) || sharedTokens.get(key);
+    if (!(token && existingToken && token !== existingToken)) {
+      if (shared.has(key) || [...legs].some(id => mine.has(id))) continue;
+    }
+    // Another independent group occupies the same number. Make room even
+    // if it was the original base group's ID on the device that last merged.
+    while (occupied.has(String(++max))) { /* skip used group IDs */ }
+    occupied.add(String(max));
+    moves.set(key, max);
   }
   if (!moves.size) return remote;
   return {
