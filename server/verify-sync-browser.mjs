@@ -659,6 +659,57 @@ async function verifyPlanCreationCollision() {
   }
 }
 
+async function verifyReservationCollision(width=390) {
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const household=structuredClone(model);household.txns=[];
+  household.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:50,sortOrder:1}];
+  household.plans=[{id:1,name:"Apartado QA",section:"variable",amount:100,saved:0,dueDate:today,accountId:1,paidTxnId:null,paidDate:null,sortOrder:1}];
+  const mobile=await device(width,844,household),desktop=await device(1280,900,null);
+  const confirmed=page=>page.locator(".s-sync").getByText("Sincronizado",{exact:true}).first().waitFor();
+  try {
+    await signIn(mobile.page);await confirmed(mobile.page);
+    await signIn(desktop.page);await confirmed(desktop.page);
+    for(const d of [mobile,desktop]){
+      await d.page.goto(base+"/metas/apartar");
+      const card=d.page.getByRole("region",{name:"Apartado QA"});
+      const field=card.getByLabel("Otra cantidad para Apartado QA");
+      await field.waitFor();
+      assert.ok(await d.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"no horizontal overflow");
+      const target=await card.getByRole("button",{name:"Apartar",exact:true}).boundingBox();
+      assert.ok(target.width>=44&&target.height>=44,"touch target");
+      await d.context.setOffline(true);
+      await card.getByLabel("Otra cantidad para Apartado QA").fill("10.01");
+      await card.getByRole("button",{name:"Apartar",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).plans[0].saved===10.01,key,"local reservation exact");
+      assert.match(await card.locator(".s-big").innerText(),/\$10\.01/);
+    }
+    const left=JSON.parse(await localModel(mobile.page)).plans[0],right=JSON.parse(await localModel(desktop.page)).plans[0];
+    assert.notEqual(left.reservationState.ops[0].id,right.reservationState.ops[0].id);
+    await mobile.context.setOffline(false);await waitForUploaded(mobile.page);
+    assert.equal(rows.get(userId).model.plans[0].saved,10.01);
+    await desktop.context.setOffline(false);await waitForUploaded(desktop.page);
+    assert.equal(rows.get(userId).model.plans[0].saved,20.02);
+    assert.equal(rows.get(userId).model.txns.length,0);
+    for(const d of [mobile,desktop]){
+      await d.page.goto(base+"/mas");
+      await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).plans[0].saved===20.02,key,"both reservations are visible");
+      await d.page.goto(base+"/metas/apartar");
+      const card=d.page.getByRole("region",{name:"Apartado QA"});
+      assert.match(await card.locator(".s-big").innerText(),/\$20\.02/);
+      await d.page.goto(base+"/cuentas");
+      const cash=d.page.locator('[data-panel="cash-today"] .aw-hero');
+      assert.equal((await cash.innerText()).trim(),"$50.00");
+    }
+    assert.equal(rows.get(userId).model.plans[0].reservationState.ops.length,2);
+    assert.deepEqual([...mobile.errors,...desktop.errors],[]);
+    console.log("PASS two offline reservations "+width+"/1280: $20.02 exactly once each, no ledger writes, $50 cash");
+  } finally {
+    await mobile.context.close();await desktop.context.close();
+    rows.clear();versiones.clear();fallosSubidos.length=0;
+  }
+}
+
 async function verifyPlanConfirmationConflict(sameAmount=false){
   rows.clear();versiones.clear();fallosSubidos.length=0;
   const household=structuredClone(model);household.txns=[];
@@ -817,6 +868,8 @@ async function verifyBankCollisionReview(){
 
 if(process.env.QA_SYNC_MANUAL_PAYMENT_ONLY==="1"){
   try{await verifyManualPaymentCollision();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_RESERVATION_ONLY==="1"){
+  try{for(const width of [320,390,430]) await verifyReservationCollision(width);}finally{await browser.close();}
 }else if(process.env.QA_SYNC_PLAN_CREATION_ONLY==="1"){
   try{await verifyPlanCreationCollision();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_TRANSFER_ONLY==="1"){
@@ -838,6 +891,7 @@ try {
   for (const width of [320, 390, 430]) await verifyDailyExpense(width);
   await verifyTransferCollision();
   await verifyPlanCreationCollision();
+  await verifyReservationCollision();
   await verifyManualPaymentCollision();
   await verifyPlanConfirmationConflict();
   await verifyPlanConfirmationConflict(true);
