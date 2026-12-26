@@ -54,7 +54,7 @@
   .simple .s-foot { flex-wrap: wrap; gap: 0 14px; }
   .simple .s-foot a { display: inline-flex; align-items: center; min-height: 44px; }
   .simple .s-flows-bottom a { min-height: 44px; align-content: center; }
-  .simple a.s-tag { min-height: 40px; padding-inline: 12px; }
+  .simple a.s-tag { min-height: 44px; padding-inline: 12px; }
   .patrimonial .im-context a { display: inline-flex; align-items: center; min-height: 40px; }
   main .chip, main.mes-tower .chip { min-height: 40px; }
 
