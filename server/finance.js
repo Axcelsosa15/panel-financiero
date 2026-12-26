@@ -1346,8 +1346,12 @@ export function compute(model, todayInput) {
   // y estimación solo cuentan meses cerrados. Con la renta pagada el día 2, el mes
   // parecía un desastre; recién cobrado, una bonanza. Sin ninguno cerrado, los
   // promedios enseñan lo que hay.
+  // El eje del ajuste es tiempo civil, no posición de las filas. Incluso
+  // cuando un mes no existe en el plan, ese intervalo de tiempo transcurrió.
+  const monthIndex = month => month.year * 12 + month.month;
+  const originIndex = plan.length ? monthIndex(plan[0]) : 0;
   const closedRows = planTotals
-    .map((row, index) => ({ ...row, x: index + 1 }))
+    .map(row => ({ ...row, x: monthIndex(row.month) - originIndex + 1 }))
     .filter((row) => row.hasData && new Date(row.month.year, row.month.month, 1) <= today);
   // Sin meses cerrados, no usar los importes previstos de meses futuros
   // (ni los movimientos fechados después de hoy dentro del mes actual).
