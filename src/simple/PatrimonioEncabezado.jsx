@@ -2,7 +2,7 @@ import { hrefOf } from "./routes.js";
 import { money } from "./simpleModel.js";
 import { resumenPatrimonio } from "./patrimonioResumen.js";
 import CifraTraza from "../CifraTraza.jsx";
-import { trazaLiquido, trazaPatrimonio } from "../trazaCuentas.js";
+import { trazaCapital, trazaDeudas, trazaLiquido, trazaPatrimonio } from "../trazaCuentas.js";
 import "./patrimonio.css";
 
 /**
@@ -13,6 +13,8 @@ import "./patrimonio.css";
 const TRAZAS = {
   neto: [(state) => trazaPatrimonio(state), "tu patrimonio neto"],
   efectivo: [(state) => trazaLiquido(state), "tu saldo sin tarjetas"],
+  capital: [(state, card) => trazaCapital(state, card.value), "tus inversiones y ahorro"],
+  deudas: [(state, card) => trazaDeudas(state, card.value), "tus deudas"],
 };
 export default function PatrimonioEncabezado({ state }) {
   const cards = resumenPatrimonio(state);
@@ -23,7 +25,7 @@ export default function PatrimonioEncabezado({ state }) {
           <div key={card.id} className={`s-stat is-${card.id}${card.warn ? " is-warn" : ""}`}>
             <span>{card.label}</span>
             <strong>{card.value == null ? "Sin datos" : TRAZAS[card.id]
-              ? <CifraTraza traza={() => TRAZAS[card.id][0](state)} nombre={TRAZAS[card.id][1]}>{money(card.value)}</CifraTraza>
+              ? <CifraTraza traza={() => TRAZAS[card.id][0](state, card)} nombre={TRAZAS[card.id][1]}>{money(card.value)}</CifraTraza>
               : money(card.value)}</strong>
             <small>
               {card.note}
