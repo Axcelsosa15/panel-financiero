@@ -1,4 +1,6 @@
 /** Read-only calendar and account relationship selectors. No new ledger or balance store. */
+import { isTransfer } from "../server/ledgerRules.js";
+import { verifiedTransferPair } from "./transferEvidence.js";
 const DAY = 86400000;
 const cents = (value) => value == null || value === "" || !Number.isFinite(Number(value)) ? null : Math.round(Number(value) * 100);
 const dollars = (value) => value / 100;
@@ -46,11 +48,30 @@ function normalEvent(source, fields, today) {
  * the ledger and are deliberately not emitted again. */
 export function buildCalendarEvents(state) {
   const events = [];
-  const accounts = new Set((state.accounts?.rows || []).map(a => idOf(a.id)));
+  const accounts = new Set(), accountIndex = new Map(), duplicateAccounts = new Set();
+  for (const account of state.accounts?.rows || []) {
+    const key = idOf(account.id);
+    if (accounts.has(key)) duplicateAccounts.add(key);
+    accounts.add(key);
+    accountIndex.set(key, account);
+  }
   const txns = (state.ledger || []).flatMap(m => (m.transactions || []).map(t => ({ ...t, monthId: t.monthId ?? m.month?.id })));
-  const txnById = new Map(txns.map(t => [String(t.id), t]));
+  const txnCounts = new Map(), transferGroups = new Map();
+  txns.forEach((txn, i) => {
+    const key = idOf(txn.id);
+    txnCounts.set(key, (txnCounts.get(key) || 0) + 1);
+    if (!isTransfer(txn)) return;
+    const group = txn.transferGroupId == null ? "orphan:" + i : "group:" + idOf(txn.transferGroupId);
+    if (!transferGroups.has(group)) transferGroups.set(group, []);
+    transferGroups.get(group).push(txn);
+  });
+  const duplicateTxn = txn => txnCounts.get(idOf(txn.id)) !== 1;
+  const accountFor = txn => {
+    const key = idOf(txn.accountId), row = accountIndex.get(key);
+    return row?.id === txn.accountId && !duplicateAccounts.has(key) ? row : null;
+  };
   for (const t of txns) {
-    if (t.transferGroupId != null || t.section === "transferencia") continue;
+    if (isTransfer(t)) continue;
     if (cents(t.amount) == null && !validDate(t.date) && !t.notes) continue;
     const account = idOf(t.accountId);
     events.push(normalEvent("ledger", {
@@ -61,14 +82,26 @@ export function buildCalendarEvents(state) {
       note: t.notes || null,
     }, state.today));
   }
-  for (const t of state.transfers || []) {
-    const from = idOf(t.fromAccountId), to = idOf(t.toAccountId);
-    const out = txnById.get(String(t.outId)), inn = txnById.get(String(t.inId));
-    const complete = accounts.has(from) && accounts.has(to) && from !== to && t.outId != null && t.inId != null && Boolean(out && inn) && cents(out.amount) === cents(inn.amount) && out.date === inn.date;
+  // Derive evidence from all effective ledger legs, not the first pair in
+  // the summary. A malformed group is still an event, but cannot contribute
+  // a verified amount or edge, and retains every original leg for review.
+  for (const [key, legs] of transferGroups) {
+    const pair = verifiedTransferPair(legs, { accountFor, duplicateTxn, validDate });
+    const out = legs.find(t => t.transferLeg === "out"), inn = legs.find(t => t.transferLeg === "in");
+    const a = out && accountFor(out), b = inn && accountFor(inn);
+    const from = idOf(a?.id), to = idOf(b?.id);
+    const groupId = legs[0].transferGroupId ?? null;
+    const date = legs.find(t => validDate(t.date))?.date;
+    const accountIds = [...new Set(legs.map(t => idOf(accountFor(t)?.id)).filter(id => id != null))];
     events.push(normalEvent("transfer", {
-      id: "transfer:" + t.groupId, entityId: t.groupId, name: (t.fromName || "Sin origen") + " → " + (t.toName || "Sin destino"), date: t.date,
-      time: out?.time || inn?.time || null, amount: t.amount, section: "transferencia", kind: "transfer", complete, from, to,
-      accountIds: [from, to].filter(a => accounts.has(a)), unassigned: !complete, href: "#/cuentas#transferencia", note: t.notes || null,
+      id: "transfer:" + (groupId == null ? key : groupId), entityId: groupId,
+      name: (a?.name || "Sin origen") + " → " + (b?.name || "Sin destino"), date,
+      time: out?.time || inn?.time || null, amount: pair ? dollars(pair.amount) : null,
+      section: "transferencia", kind: "transfer", complete: pair != null, from, to,
+      accountIds, unassigned: pair == null, href: "#/cuentas#transferencia",
+      note: pair ? (out?.notes || inn?.notes || null) : "Transferencia sin conciliar: revisa sus movimientos",
+      legs: legs.map(({ id, monthId, accountId, amount, date, transferGroupId, transferLeg }) =>
+        ({ id, monthId, accountId, amount, date, transferGroupId, transferLeg })),
     }, state.today));
   }
   for (const p of state.plans?.pending || []) {

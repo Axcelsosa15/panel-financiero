@@ -6,19 +6,13 @@ import { accountEffect } from "../server/finance.js";
 import { FLOW_SECTIONS, isTransfer, isCardAccount } from "../server/ledgerRules.js";
 import { reconciliationIndex } from "./reconciliation.js";
 import { validDate } from "./financialMap.js";
+import { exactTransferCents as cents, verifiedTransferPair } from "./transferEvidence.js";
 
 const idKey = id => id == null ? null : String(id);
 const list = value => Array.isArray(value) ? value : [];
 const missing = value => value == null || value === "";
 const MAX = BigInt(Number.MAX_SAFE_INTEGER);
 
-// Stored model amounts are numbers, normalized to cents by both stores.
-// A malformed legacy string or fraction of a cent is not silently rounded.
-function cents(value) {
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  const scaled = value * 100, rounded = Math.round(scaled);
-  return Number.isSafeInteger(rounded) && Math.abs(scaled-rounded) <= 1e-5 ? rounded || 0 : null;
-}
 const emptyFlow = () => ({ inCents:0n,outCents:0n,transferInCents:0n,transferOutCents:0n,deltaCents:0n,events:new Set() });
 function bucket() { return { actual:emptyFlow(),future:emptyFlow() }; }
 function bump(flow,direction,amount,delta,event) {
@@ -188,10 +182,9 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
   };
   const verifiedGroups=new Set();
   for(const legs of transferGroups.values()){
-    const out=legs.find(t=>t.transferLeg==="out"),inn=legs.find(t=>t.transferLeg==="in");
-    const a=out&&accountFor(out),b=inn&&accountFor(inn),amount=out?cents(out.amount):null;
-    if(legs.length!==2||!out||!inn||!Number.isSafeInteger(out.transferGroupId)||out.transferGroupId<=0||!a||!b||idKey(a.id)===idKey(b.id)||duplicateTxn(out)||duplicateTxn(inn)||
-      amount==null||amount<=0||amount!==cents(inn.amount)||!validDate(out.date)||out.date!==inn.date){invalidGroup(legs);continue;}
+    const pair=verifiedTransferPair(legs,{accountFor,duplicateTxn,validDate});
+    if(!pair){invalidGroup(legs);continue;}
+    const {out,inn,a,b,amount}=pair;
     verifiedGroups.add(out.transferGroupId);
     const kind=periodOf(out);if(!kind)continue;
     const event="g:"+out.transferGroupId;
