@@ -9,7 +9,7 @@ import { compute } from "./finance.js";
 import { seedToModel } from "../src/clientStore.js";
 
 /** filas: [índice de mes, sección, monto] */
-function anual(hoy, filas, ajustes = {}) {
+function anual(hoy, filas, ajustes = {}, omit = []) {
   // Fecha fija: sin ella el plan empieza en el mes en que se corre la prueba.
   const raw = initialData(new Date(2026, 11, 1));
   const planes = raw.months.filter((month) => month.kind === "plan");
@@ -18,6 +18,7 @@ function anual(hoy, filas, ajustes = {}) {
     raw.transactions.push({ monthLabel: month.label, week: 1, section, name: "QA", amount, sortOrder,
       date: date ?? `${month.year}-${String(month.month).padStart(2, "0")}-02` });
   });
+  raw.months = raw.months.filter(month => !omit.includes(planes.indexOf(month)));
   const model = seedToModel(raw);
   Object.assign(model.settings, ajustes);
   const state = compute(model, hoy);
@@ -103,5 +104,13 @@ const mes = (indice, ingreso, fijo) => [[indice, "ingreso", ingreso], [indice, "
   assert.equal(r.best, null);
   assert.equal(r.worst, null);
   assert.equal(r.forecast, null);
+}
+{
+  // A month omitted from the ledger is still time on the calendar.
+  const r = anual("2027-03-05", [...mes(0,1000,900), ...mes(2,1000,700)], {}, [1]);
+  casi(r.slope,100,"dos meses reales entre diciembre y febrero");
+  casi(r.forecast,500,"abril, no dos saltos de una serie comprimida");
+  assert.equal(r.forecastLabel,"Abr-2027");
+  assert.deepEqual(r.rows.slice(0,2).map(row=>row.label),["Dic-2026","Feb-2027"]);
 }
 console.log("PASS proyección anual: solo meses cerrados, con resultados hechos a mano");
