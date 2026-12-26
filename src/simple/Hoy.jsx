@@ -929,7 +929,7 @@ export function WeekStrip({ week }) {
         <li key={day.date} className={`s-day ${day.mood ? `is-${day.mood}` : day.closed ? "is-note" : ""}`}>
           <span className="s-day-dot" aria-hidden="true" />
           <span className="s-day-letter">{weekdayLetter(day.date)}</span>
-          <span className="sr-only">{day.date}: {day.mood ? MOOD_LABEL[day.mood] : day.closed ? "con nota" : "sin cierre"}</span>
+          <span className="sr-only">{shortDate(day.date)}: {day.mood ? MOOD_LABEL[day.mood] : day.closed ? "con nota" : "sin cierre"}</span>
         </li>
       ))}
     </ol>
