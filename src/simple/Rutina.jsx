@@ -98,7 +98,7 @@ export default function Rutina() {
         </ul>
         <p className="s-muted">
           Categorías, ajustes y guía están en{" "}
-          <a href={hrefOf("/herramientas/ajustes")}>Herramientas</a> (en el teléfono, dentro de <a href={hrefOf("/mas")}>Más</a>)
+          <a className="s-link" href={hrefOf("/herramientas/ajustes")}>Herramientas</a> (en el teléfono, dentro de <a className="s-link" href={hrefOf("/mas")}>Más</a>)
           y se abren aquí mismo. Etapas vive en Metas, Simulador en Deudas y Panorama en Patrimonio. El panel completo sigue disponible desde el enlace del pie.
         </p>
       </section>
