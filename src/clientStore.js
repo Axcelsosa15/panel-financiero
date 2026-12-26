@@ -18,6 +18,7 @@ import { asDate, compute, isoDate, monthLabel, optionalBudgetWeek, weekOf } from
 import { applyDuplicateReview, bankDistinct, invalidateDeletedReviews } from "../server/reconciliationReviews.js";
 import { normalizeImportModel } from "../server/importModel.js";
 import { normalizePaycheck } from "../server/paycheckSettings.js";
+import { normalizarHorarioCierre } from "../supabase/functions/ritmo-push/horarioCierre.js";
 import { normalizeRetos, leerRetos, renameRetoCategory } from "../server/retosSettings.js";
 import { normalizeTopes, leerTopes, renameTopes, assertTopesAccounts, topesLinkedToAccount } from "../server/topesSettings.js";
 import { normalizeReglas, leerReglas, renameReglas } from "../server/reglasSettings.js";
@@ -1073,6 +1074,14 @@ export const clientApi = {
       }
       if ("paycheck" in body) {
         model.settings.paycheck = normalizePaycheck(body.paycheck, fail);
+      }
+      if ("cierrePorDia" in body) {
+        if (body.cierrePorDia === null) delete model.settings.cierrePorDia;
+        else {
+          const horario = normalizarHorarioCierre(body.cierrePorDia);
+          if (!horario) fail("El horario de cierre necesita siete horas enteras entre las 7 AM y las 11 PM");
+          model.settings.cierrePorDia = horario;
+        }
       }
       if ("retos" in body) {
         const retos = normalizeRetos(body.retos, fail, {strict:true});

@@ -9,7 +9,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { money } from "./format";
-import { paycheckDefaults } from "./paycheck";
+import { liquidCashToday, paycheckDefaults } from "./paycheck";
 import { api } from "./api";
 import { useDraftGuard } from "./draftGuard.js";
 import { getStatus } from "./sync/cloud.js";
@@ -40,6 +40,9 @@ function clearLegacy() {
 export function stateSyncKey(state) {
   return [
     state.today,
+    // Editing only a transaction date can leave every all-date balance and
+    // row count unchanged while changing the actual cash available today.
+    liquidCashToday(state, { requireConfirmed: true }),
     (state.accounts.rows || []).map((a) => `${a.id}:${a.balance}`).join(","),
     (state.debts.rows || []).map((d) => `${d.id}:${d.currentBalance}:${d.nextDue}:${d.minPayment}`).join(","),
     (state.budget?.fijo?.lines || []).map((l) => `${l.id}:${l.monthlyAmount}:${l.nextDue}:${l.dueDay}`).join(","),

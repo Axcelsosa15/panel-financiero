@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { inputNumber, money, roundHalfAway } from "./format";
-import { chartDescription, formatAxisValue, niceScale, sparkDescription, sparkSegments } from "./chartMath.js";
+import { chartDescription, formatAxisValue, niceScale, sparkDescription, sparkGeometry, sparkSegments } from "./chartMath.js";
 import { themeColors } from "./themeColors";
 import {decimalInputProblem} from "../server/fieldParsers.js";
 import {setDraft} from "./draftGuard.js";
@@ -136,7 +136,17 @@ function measureChartNode(node) {
   return rect > 0 ? Math.max(220, Math.min(1100, rect)) : null;
 }
 
-export function LineChart({ series, labels, labelEvery = 1, label = "Gráfico de líneas", compact = false, showPoints = false }) {
+/**
+ * Gráfico de líneas central.
+ *
+ * `labelEveryMin` es el intervalo MÍNIMO entre etiquetas del eje X, no el
+ * intervalo exacto (P2-12): si el ancho no admite tantas etiquetas, el
+ * intervalo efectivo crece a `max(labelEveryMin, ceil((n−1)/(capacidad−1)))`
+ * y se ven menos etiquetas de las que el número sugiere. `labelEvery` es el
+ * alias histórico de `labelEveryMin`; si se pasan ambos, manda
+ * `labelEveryMin`. Sin ninguno, el mínimo es 1.
+ */
+export function LineChart({ series, labels, labelEvery, labelEveryMin, label = "Gráfico de líneas", compact = false, showPoints = false }) {
   const chartRef = useRef(null);
   const [width, setWidth] = useState(null);
   const [active, setActive] = useState(null);
@@ -186,7 +196,8 @@ export function LineChart({ series, labels, labelEvery = 1, label = "Gráfico de
   const y = (value) => pad.t + ((max - value) * (height - pad.t - pad.b)) / (max - min);
   const longestLabel = Math.max(4, ...(labels || []).map(value => String(value).length));
   const labelCapacity = Math.max(2, Math.floor(plotWidth / Math.max(54, longestLabel * 6.7 + 12)));
-  const interval = Math.max(labelEvery, Math.ceil((count - 1) / (labelCapacity - 1)));
+  const labelEveryFloor = labelEveryMin ?? labelEvery ?? 1;
+  const interval = Math.max(labelEveryFloor, Math.ceil((count - 1) / (labelCapacity - 1)));
   const visibleTicks = (labels || []).map((_, index) => index).filter(index =>
     index < count && (index === 0 || index === count - 1 || (index % interval === 0 && count - 1 - index >= interval)));
   const visibleSet = new Set(visibleTicks);
@@ -334,19 +345,9 @@ export function Legend({ series }) {
 /** Compact trend polyline for KPI / Balance strips. */
 export function Sparkline({ values, color = themeColors.primary, width = 120, height = 36, label }) {
   const raw = values || [];
-  const segments = sparkSegments(raw);
-  const finite = segments.flat().map((point) => point.value);
-  if (finite.length < 2) return null;
-  let min = Math.min(...finite);
-  let max = Math.max(...finite);
-  if (max - min < 1e-9) {
-    min -= 1;
-    max += 1;
-  }
-  const pad = 2;
-  const total = raw.length;
-  const x = (index) => pad + (index * (width - pad * 2)) / (total - 1);
-  const y = (value) => pad + ((max - value) * (height - pad * 2)) / (max - min);
+  const geometry = sparkGeometry(raw, width, height);
+  if (!geometry) return null;
+  const { segments, endPoint, zeroY } = geometry;
   return (
     <svg
       className="sparkline"
@@ -358,9 +359,12 @@ export function Sparkline({ values, color = themeColors.primary, width = 120, he
     >
       <title>{label || "Tendencia"}</title>
       <desc>{sparkDescription(raw)}</desc>
+      {zeroY != null && (
+        <line className="spark-zero" x1="2" x2={width - 2} y1={zeroY} y2={zeroY} />
+      )}
       {segments.map((segment, segmentIndex) => (
         segment.length === 1 ? (
-          <circle key={segmentIndex} cx={x(segment[0].index)} cy={y(segment[0].value)} r="1.8" fill={color} />
+          <circle key={segmentIndex} cx={segment[0].x} cy={segment[0].y} r="1.8" fill={color} />
         ) : (
           <polyline
             key={segmentIndex}
@@ -369,10 +373,11 @@ export function Sparkline({ values, color = themeColors.primary, width = 120, he
             strokeWidth="2"
             strokeLinejoin="round"
             strokeLinecap="round"
-            points={segment.map((point) => `${x(point.index)},${y(point.value)}`).join(" ")}
+            points={segment.map((point) => `${point.x},${point.y}`).join(" ")}
           />
         )
       ))}
+      <circle className="spark-end" cx={endPoint.x} cy={endPoint.y} r="3" fill={color} />
     </svg>
   );
 }

@@ -182,7 +182,7 @@ export default function Balance({ state }) {
             <a href="#/deudas">{cuenta(debts.length, "deuda", "deudas")}</a>
             {debtSpark.length > 1 ? (
               <span className="kpi-spark">
-                <Sparkline values={debtSpark} color={themeColors.primary} label="Tendencia de deuda (estrategia)" />
+                <Sparkline values={debtSpark} color={themeColors.negative} label="Tendencia de deuda (estrategia)" />
               </span>
             ) : null}
           </div>

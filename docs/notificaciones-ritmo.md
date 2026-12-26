@@ -166,8 +166,11 @@ el resumen tardío no sale si ese día ya abriste el panel. El cierre solo
 se evalúa durante la hora local configurada. Contrato para conectar Ajustes:
 `settings.cierrePorDia` es un arreglo de siete horas enteras (lunes a domingo,
 7–23), enviado en el snapshot. Si falta o es inválido, conserva las 9 PM.
-La interfaz y la persistencia de esa preferencia quedan para la integración
-de Ajustes; no se añade una tabla ni se modifica el cron. Si la base no
+En el panel publicado, **Herramientas → Ajustes → Horario de cierre** permite
+guardar las siete horas o restaurar las 9 PM. La preferencia viaja con el
+hogar sincronizado y se aplica al publicar su snapshot, con la función de
+avisos actualizada. Las 10 y 11 PM permiten solo el aviso de cierre durante
+el silencio nocturno. No se añade una tabla ni se modifica el cron. Si la base no
 responde, la función devuelve 500 en vez de «0 enviadas». Para apagar el reloj:
 `select cron.unschedule('ritmo-reloj');`
 
