@@ -43,7 +43,7 @@ suite node server/verify-topshell-browser.mjs
 suite node server/verify-overdue-browser.mjs
 suite node server/verify-pago-browser.mjs
 suite node server/verify-partial-debt-payment-browser.mjs
-suite node server/verify-deudas-encabezado-browser.mjs
+suite env QA_PNG_LOG=1 node server/verify-deudas-encabezado-browser.mjs
 suite node server/verify-simple-browser.mjs
 suite node server/verify-no-footer-connections-browser.mjs
 suite node server/verify-layout-modes-browser.mjs
