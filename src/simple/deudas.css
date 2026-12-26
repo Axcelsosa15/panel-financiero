@@ -215,9 +215,14 @@
   .simple .s-deudas-hero .s-deudas-cifras > .is-total + div { padding-inline-start: 0; border-inline-start: 0; }
   .simple .s-deudas-hero .s-deudas-estrategias { grid-template-columns: minmax(0, 1fr); }
   .s-deudas-opcion { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
-  .s-deudas-opcion > span,
-  .s-deudas-opcion > small { grid-column: 1; }
-  .s-deudas-opcion > strong { grid-column: 2; grid-row: 1 / span 2; align-self: center; justify-self: end; text-align: right; }
+  /* Nombre y fecha en la primera línea; el interés y la comparación debajo, a lo ancho. */
+  .s-deudas-opcion > span { grid-column: 1; grid-row: 1; align-self: baseline; }
+  .s-deudas-opcion > strong { grid-column: 2; grid-row: 1; align-self: baseline; justify-self: end; text-align: right; }
+  .s-deudas-opcion > small { grid-column: 1 / -1; }
+  /* Mínimo y plazo lado a lado: aunque una etiqueta parta línea, las cifras quedan a la misma altura. */
+  .simple .s-deudas-hero .s-deudas-cifras > div { grid-row: span 3; grid-template-rows: subgrid; row-gap: 2px; align-content: start; }
+  .simple .s-deudas-hero .s-deudas-cifras > div:last-child { padding-inline: 12px 0; }
+  .simple .s-deudas-hero .s-deudas-cifras > div:not(.is-total) .s-eyebrow { letter-spacing: 0.03em; align-self: end; }
   .simple .s-deudas-hero .s-deudas-plan { grid-template-columns: minmax(0, 1fr); }
   .s-deudas-hero .s-deudas-atajos { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); }
   .s-deudas-hero .s-deudas-atajos .s-chip { padding-inline: 6px; white-space: nowrap; font-size: 0.88rem; }
