@@ -2676,6 +2676,54 @@ details.block[open] summary { margin-bottom: 8px; }
   align-items: center;
 }
 
+/* Casilla de selección (auditoría visual): la zona de toque es de 44px y la
+   caja visible de 23px, dibujada sobre el propio input. */
+.txn-select input[type="checkbox"],
+main.mes-tower .check input[type="checkbox"] {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.txn-select input[type="checkbox"]::before,
+main.mes-tower .check input[type="checkbox"]::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 23px;
+  height: 23px;
+  border: 2px solid color-mix(in srgb, var(--primary) 40%, var(--border));
+  border-radius: 6px;
+  background: var(--surface);
+}
+.txn-select input[type="checkbox"]::after,
+main.mes-tower .check input[type="checkbox"]::after {
+  content: "✓";
+  grid-area: 1 / 1;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  opacity: 0;
+}
+.txn-select input[type="checkbox"]:checked::before,
+main.mes-tower .check input[type="checkbox"]:checked::before {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.txn-select input[type="checkbox"]:checked::after,
+main.mes-tower .check input[type="checkbox"]:checked::after { opacity: 1; }
+.txn-select input[type="checkbox"]:focus-visible,
+main.mes-tower .check input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 /* has-select desktop grids must not undo the ≤700px 1-col stack */
 @media (max-width: 700px) {
   .txn, .txn.fijo,

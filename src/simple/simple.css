@@ -1220,8 +1220,48 @@
 .simple .s-mrow-name input { font-weight: 650; width: 100%; }
 .simple .s-mrow-amount input { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; width: 100%; }
 .simple .s-mrow-date { width: 100%; color: var(--s-muted); }
-.s-mrow-check { display: grid; place-items: center; }
-.s-mrow-check input, .s-mrow-paid input { width: 18px; height: 18px; accent-color: var(--s-green); }
+.s-mrow-check { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+/* Casillas de la fila (auditoría visual): zona de toque de 44px y caja
+   visible de 23px, dibujada sobre el propio input. */
+.simple .s-mrow-check input[type="checkbox"], .simple .s-mrow-paid input[type="checkbox"] {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.simple .s-mrow-check input[type="checkbox"]::before, .simple .s-mrow-paid input[type="checkbox"]::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 23px;
+  height: 23px;
+  border: 2px solid color-mix(in srgb, var(--s-green) 40%, var(--s-line));
+  border-radius: 6px;
+  background: var(--s-card);
+}
+.simple .s-mrow-check input[type="checkbox"]::after, .simple .s-mrow-paid input[type="checkbox"]::after {
+  content: "✓";
+  grid-area: 1 / 1;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  opacity: 0;
+}
+.simple .s-mrow-check input[type="checkbox"]:checked::before, .simple .s-mrow-paid input[type="checkbox"]:checked::before {
+  background: var(--s-green);
+  border-color: var(--s-green);
+}
+.simple .s-mrow-check input[type="checkbox"]:checked::after, .simple .s-mrow-paid input[type="checkbox"]:checked::after { opacity: 1; }
+.simple .s-mrow-check input[type="checkbox"]:focus-visible, .simple .s-mrow-paid input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--s-green);
+  outline-offset: 2px;
+}
 .s-mrow-paid { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--s-muted); cursor: pointer; }
 .s-mrow.is-paid .s-mrow-paid { color: var(--s-good); }
 .simple .s-mrow-more {
