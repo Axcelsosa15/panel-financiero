@@ -68,10 +68,13 @@ for(const [width,height] of [[320,568],[390,844],[430,932]])for(const daily of [
  assert.ok(await p.evaluate(()=>{const a=document.activeElement;return a&&a.isConnected&&!a.closest('[role="dialog"]');}),label+": el foco queda en la página, no en la hoja cerrada");
  await cx.close();console.log("PASS",label);
 }
-// Borrador y guardado desde la ruta (una pasada completa, 390 «actual»).
+// Borrador y guardado desde la ruta con la animación de salida activa.
 {
- const cx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
- const p=await cx.newPage();await p.clock.setFixedTime(today);await p.addInitScript(({m})=>{
+ const cx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"no-preference"});
+ const p=await cx.newPage();await p.clock.setFixedTime(today);
+ const dialogs=[];
+ p.on("dialog",dialog=>{dialogs.push(dialog.message());void dialog.dismiss();});
+ await p.addInitScript(({m})=>{
  localStorage.setItem("panel-financiero-model-v1",JSON.stringify(m));localStorage.setItem("panel-financiero-layout-version","actual");localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily:"actual"}));
  },{m});await p.goto(root+"#/hoy/anotar");
  const hoja=p.getByRole("dialog",{name:"Gasto rápido"});await hoja.waitFor();
@@ -94,6 +97,7 @@ for(const [width,height] of [[320,568],[390,844],[430,932]])for(const daily of [
  assert.ok(latido,"latido: Tab mueve el foco dentro de la hoja antes del Escape");
  await p.keyboard.press("Escape");
  await waitForPageState(p,()=>location.hash==="#/hoy"&&!document.querySelector('[role="dialog"]'),null,60000);
+ assert.deepEqual(dialogs,[],"Cerrar con animación retiene el borrador sin preguntar si se descarta");
  await p.goto(root+"#/hoy/anotar");
  await hoja.waitFor();
  await waitForPageState(p,()=>document.activeElement===document.querySelector("#s-quick-amount"),null,30000);

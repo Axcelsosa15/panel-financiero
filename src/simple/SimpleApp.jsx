@@ -129,10 +129,6 @@ export default function SimpleApp({
   const notaTrasRuta = useRef("");
   function closeSheet() {
     setSheetOpen(false);
-    if (hojaDeRuta.current) {
-      hojaDeRuta.current = false;
-      window.location.hash = "#/hoy";
-    }
   }
   // «#/anotar?monto=12…» (atajo del iPhone): se guarda lo que trae el enlace y
   // se pasa a #/hoy con replace (Atrás no vuelve a abrirlo); el + se abre al
@@ -187,10 +183,15 @@ export default function SimpleApp({
   // no el formulario en línea). También va después del efecto que cierra
   // la hoja en cada cambio de ruta, por el mismo motivo.
   useEffect(() => {
-    if (!enAnotar || !state || sheetOpen) return;
+    if (!enAnotar || !state || hoja.montada) return;
+    if (hojaDeRuta.current) {
+      // El formulario libera el bloqueo de navegación al desmontarse.
+      window.location.hash = "#/hoy";
+      return;
+    }
     hojaDeRuta.current = true;
     openQuick("variable");
-  }, [enAnotar, state, sheetOpen]);
+  }, [enAnotar, state, hoja.montada]);
 
   useLayoutEffect(() => {
     setSheetOpen(false);
