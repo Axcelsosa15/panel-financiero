@@ -48,7 +48,12 @@ ritmo lo pone Axcel: no le pidas que deje de fusionar ni que espere a que se pub
    `verify` en `main`, ese commit sigue siendo el último. Una fusión mientras corre
    hace que se salte la publicación anterior (el run sale en `success`, pero el paso
    `actions/deploy-pages` queda en `skipped`). No se pierde nada: esos cambios
-   salen con la siguiente publicación.
+   salen con la siguiente publicación. El gate omite antes del build los SHA
+   ya superados y vuelve a leer main inmediatamente antes del deploy, también
+   para publicación manual (que solo admite main). Los checks de cada PR y del
+   main vigente no se acortan. La concurrencia de Pages se serializa con
+   `queue: max`: una verificación vieja que llega tarde no sustituye una
+   publicación nueva que ya espera (GitHub Actions, [control de concurrencia](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)).
 5. **«Fusionado» no es «publicado».** Di «publicado» solo cuando ese paso haya
    corrido en `success` para un commit que contenga el PR. Avisa una vez por tanda,
    no una por PR.

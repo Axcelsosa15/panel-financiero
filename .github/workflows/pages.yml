@@ -4,7 +4,8 @@
 # No publica en el push. Espera a que «PR quality check» (`verify`) termine
 # en success sobre ese mismo commit. Si verify falla, se cancela o no es un
 # push a main, este workflow queda en rojo y el sitio anterior sigue publicado.
-# Una publicación manual (workflow_dispatch) corre la misma suite antes de subir.
+# Una publicación manual desde main corre la misma suite antes de subir.
+# Un SHA superado se omite antes de instalar/build y se comprueba otra vez al desplegar.
 name: Deploy GitHub Pages panel
 
 on:
@@ -24,14 +25,25 @@ concurrency:
   # No cancelar: un verify viejo que termina tarde no debe matar el despliegue
   # del commit nuevo. El job deploy se niega a publicar un SHA que ya no es main.
   cancel-in-progress: false
+  # GitHub's default queue=single replaces a waiting run even when
+  # cancel-in-progress is false. A late stale verify must not evict the latest.
+  # Retain queued releases; stale ones exit at the lightweight gate below.
+  queue: max
 
 jobs:
   gate:
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.pick.outputs.sha }}
       manual: ${{ steps.pick.outputs.manual }}
+      publish: ${{ steps.pick.outputs.publish }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 1
       - id: pick
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -39,24 +51,16 @@ jobs:
           RUN_EVENT: ${{ github.event.workflow_run.event }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-            echo "manual=true" >> "$GITHUB_OUTPUT"
-            echo "Publicación manual: el job build corre verify antes de subir el artefacto."
-            exit 0
-          fi
-          echo "manual=false" >> "$GITHUB_OUTPUT"
-          echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
-          echo "verify event=$RUN_EVENT conclusion=$CONCLUSION sha=$HEAD_SHA"
-          if [ "$RUN_EVENT" != "push" ] || [ "$CONCLUSION" != "success" ]; then
-            echo "::error title=Pages bloqueado::verify terminó en ${CONCLUSION:-sin veredicto} (evento ${RUN_EVENT:-desconocido}). No se publica."
-            exit 1
-          fi
+          TIP_SHA="$(git rev-parse HEAD)" bash .github/scripts/pages-release-gate.sh candidate
 
   build:
     needs: gate
+    # A verified but superseded main commit could never be deployed. Save
+    # the duplicate install/test/build; current main still runs every check.
+    if: needs.gate.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -98,6 +102,10 @@ jobs:
           done
           bash .github/scripts/browser-verify.sh
           MOBILE_STRICT=1 node server/verify-mobile-audit-browser.mjs
+          # Manual runs have no PR diff to select the conditional gates.
+          # Run both reliability gates, not just the usual browser suite.
+          UPDATE_FORCE=1 bash .github/scripts/verify-update-upgrade.sh
+          SAVE_ORDER_DIFF_BASE="" npm run test:save-order
       - run: npm run build:pages
         env:
           # Proyecto de Supabase del panel. La URL y la clave publishable son
@@ -121,17 +129,12 @@ jobs:
         with:
           ref: ${{ needs.gate.outputs.sha }}
       - id: tip
-        if: needs.gate.outputs.manual != 'true'
+        env:
+          CANDIDATE_SHA: ${{ needs.gate.outputs.sha }}
         run: |
-          git fetch origin main
-          tip="$(git rev-parse origin/main)"
-          echo "tip=$tip"
-          if [ "$tip" != "${{ needs.gate.outputs.sha }}" ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Pages no pisa un main más nuevo::main está en $tip y verify cubrió ${{ needs.gate.outputs.sha }}. No se publica este SHA."
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
+          set -euo pipefail
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          TIP_SHA="$(git rev-parse origin/main)" bash .github/scripts/pages-release-gate.sh tip
       - id: deployment
-        if: needs.gate.outputs.manual == 'true' || steps.tip.outputs.skip != 'true'
+        if: steps.tip.outputs.skip == 'false'
         uses: actions/deploy-pages@v5
