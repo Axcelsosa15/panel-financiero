@@ -109,6 +109,8 @@ function seedToModel(data) {
 const today = new Date(2026, 11, 16);
 const model = seedToModel(seed);
 const exported = structuredClone(model);
+const creationId = "a1".repeat(16);
+exported.txns[0].creationId = creationId;
 const imported = normalizeImportModel(exported);
 const state = compute(imported, today);
 
@@ -116,6 +118,8 @@ check("client import total paid", state.debts.totalPaid, 745);
 check("client import free", state.simulator.freeLabel, "Jul-2029");
 check("client import debts", imported.debts.length, model.debts.length);
 check("client import name", imported.household.name, model.household.name);
+check("client import preserves the operation identity", imported.txns[0].creationId, creationId);
+check("legacy transactions need no operation identity", "creationId" in imported.txns[1], false);
 
 let blocked = false;
 try {
