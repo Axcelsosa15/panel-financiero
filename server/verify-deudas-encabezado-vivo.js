@@ -1,0 +1,104 @@
+/**
+ * Encabezado de Deudas vivo (26 dic 2026).
+ *
+ * - Avalancha y Bola de nieve se eligen también tocando su tarjeta; Híbrida
+ *   solo compara. El selector «Tu estrategia» sigue.
+ * - Cada estrategia lleva una barra de plazo y lo que gana o pierde frente a la tuya.
+ * - El pago extra trae atajos y una línea de impacto calculada con el mismo
+ *   simulate() del Simulador.
+ * - Solo hay un aviso con role=status (el de Guardado), y nada se anima con
+ *   «reducir movimiento». Las cifras no cuentan hasta el total.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createServer } from "vite";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+
+const ok = (msg) => console.log("ok ", msg);
+globalThis.localStorage = {
+  getItem(k) { return this[k] ?? null; },
+  setItem(k, v) { this[k] = String(v); },
+  removeItem(k) { delete this[k]; },
+};
+
+const server = await createServer({ optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false }, appType: "custom" });
+try {
+  const { clientApi } = await server.ssrLoadModule("/src/clientStore.js");
+  const mod = await server.ssrLoadModule("/src/simple/DeudasEncabezado.jsx");
+  const DeudasEncabezado = mod.default;
+  const { encabezadoDeudas } = await server.ssrLoadModule("/src/simple/deudasEncabezado.js");
+  const { simulate, activeDebtSummary, asDate } = await server.ssrLoadModule("/server/finance.js");
+
+  for (const [name, b, apr, min] of [["Tarjeta A", 2400, 0.29, 70], ["Préstamo B", 600, 0.08, 40]]) {
+    await clientApi.createDebt({ name });
+    const st = await clientApi.state();
+    const d = st.debts.rows.find((r) => r.name === name);
+    await clientApi.patchDebt(d.id, { currentBalance: b, originalBalance: b, apr, minPayment: min });
+  }
+  let state = await clientApi.patchSettings({ strategy: "Bola de nieve", extraPayment: null });
+  const save = () => {};
+  const h = encabezadoDeudas(state);
+  assert.equal(h.vacio, false);
+
+  let html = renderToString(createElement(DeudasEncabezado, { state, save }));
+  assert.match(html, /aria-label="Tu estrategia"/, "el selector sigue");
+  assert.match(html, /<button[^>]*class="s-deudas-opcion"[^>]*aria-pressed="true"[^>]*>[\s\S]*?Bola de nieve · la tuya/, "tu estrategia sale marcada en su tarjeta");
+  assert.match(html, /<button[^>]*class="s-deudas-opcion"[^>]*aria-pressed="false"[^>]*>[\s\S]*?Avalancha/, "Avalancha se puede elegir tocando su tarjeta");
+  assert.match(html, /<div class="s-deudas-opcion"><span>Híbrida · solo para comparar<\/span>/, "Híbrida solo compara: no es un botón");
+  assert.equal((html.match(/class="s-deudas-barra"/g) || []).length, 3, "una barra de plazo por estrategia");
+  assert.match(html, /class="s-deudas-frente"/, "las otras dicen qué ganan o pierden frente a la tuya");
+  ok("las tarjetas eligen la estrategia y comparan su plazo");
+
+  for (const label of ["Sin extra", "+$50", "+$100", "+$200"]) assert.ok(html.includes(`>${label}</button>`), `atajo ${label}`);
+  assert.match(html, /aria-pressed="true"[^>]*>Sin extra<\/button>/, "sin extra guardado: el atajo «Sin extra» sale marcado");
+  ok("el pago extra trae atajos y marca el guardado");
+
+  // La línea de impacto usa el mismo simulate(): $50 de prueba frente a 0.
+  const debts = activeDebtSummary(state.debts.rows).rows;
+  const hoy = asDate(state.today);
+  const start = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
+  const con50 = simulate({ debts, strategy: "Bola de nieve", extra: 50, start });
+  const i = mod.impactoExtra(state, h);
+  assert.equal(i.tipo, "prueba");
+  assert.equal(i.adelanto, h.meses - con50.months, "los meses de adelanto salen del Simulador");
+  assert.match(html, /class="s-deudas-impacto"/);
+  assert.match(html, /quedarías libre/);
+  ok("sin extra, la línea dice qué harían $50 al mes, con las cuentas del Simulador");
+
+  state = await clientApi.patchSettings({ extraPayment: 100 });
+  html = renderToString(createElement(DeudasEncabezado, { state, save }));
+  assert.match(html, /aria-pressed="true"[^>]*>\+\$100<\/button>/, "el atajo de $100 sale marcado");
+  assert.match(html, /Con tus <strong>\$100<\/strong> de extra/);
+  assert.match(html, /que solo con el mínimo\./);
+  ok("con extra, la línea dice cuánto te adelanta frente a solo el mínimo");
+
+  assert.doesNotMatch(html, /role="status"/, "sin un cambio hecho aquí no hay ningún aviso de estado");
+  html = renderToString(createElement(DeudasEncabezado, { state }));
+  assert.doesNotMatch(html, /<button/, "sin save no hay botones: solo lectura");
+  assert.doesNotMatch(html, /s-deudas-impacto/, "sin save no hay línea de impacto");
+  ok("sin save, el encabezado sigue siendo solo lectura");
+
+  const css = readFileSync(new URL("../src/simple/deudas.css", import.meta.url), "utf8");
+  const vivo = css.slice(css.indexOf("Encabezado de Deudas vivo"));
+  assert.ok(vivo.length > 100, "el bloque del encabezado vivo existe");
+  for (const [, props] of vivo.matchAll(/transition:\s*([^;]+);/g)) {
+    for (const parte of props.replace(/var\([^)]*\)/g, "curva").split(",")) {
+      assert.match(parte.trim(), /^(none|transform|opacity|background-color|border-color)\b/, `solo se animan transform, opacity o color: ${parte}`);
+      const ms = parte.match(/(\d+)ms/);
+      if (ms) assert.ok(Number(ms[1]) <= 200, `200 ms o menos: ${parte}`);
+    }
+  }
+  const keyframes = vivo.split("\n").filter((l) => l.startsWith("@keyframes"));
+  assert.ok(keyframes.length >= 2, "hay keyframes del encabezado");
+  for (const linea of keyframes) {
+    const props = [...linea.matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1]);
+    assert.ok(props.length && props.every((x) => x === "opacity" || x === "transform"), `los keyframes solo tocan transform y opacity: ${linea}`);
+  }
+  assert.match(vivo, /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none[\s\S]*transition: none/, "con reducir movimiento no se mueve nada");
+  ok("movimiento dentro de las reglas del 24 dic");
+
+  console.log("PASS deudas-encabezado-vivo");
+} finally {
+  await server.close();
+}
