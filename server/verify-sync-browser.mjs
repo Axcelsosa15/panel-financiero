@@ -327,6 +327,73 @@ async function verifyDailyExpense(width) {
   }
 }
 
+/** Independent transfers with an identical clock, amount and account pair. */
+async function verifyTransferCollision() {
+  rows.clear(); versiones.clear(); fallosSubidos.length=0;
+  const household=structuredClone(model);
+  household.txns=[];
+  household.accounts=[
+    {id:1,name:"Banco QA",kind:"banco",openingBalance:50,sortOrder:1},
+    {id:2,name:"Efectivo QA",kind:"efectivo",openingBalance:0,sortOrder:2},
+  ];
+  const first=await device(390,844,household);
+  const second=await device(1280,900,null);
+  const syncCard=page=>page.locator(".s-sync");
+  const confirmed=page=>syncCard(page).getByText("Sincronizado",{exact:true}).first().waitFor();
+  const openTransfer=async page=>{
+    await page.goto(base+"/patrimonio");
+    const panel=page.locator('[data-panel="transfer"]');
+    await panel.waitFor();
+    await page.getByRole("button",{name:"Ir a transferencia",exact:true}).click();
+    return panel;
+  };
+  const add=async (page,panel)=>{
+    await panel.getByLabel("Cuenta origen").selectOption("1");
+    await panel.getByLabel("Cuenta destino").selectOption("2");
+    await panel.getByLabel("Monto a transferir").fill("7.25");
+    await panel.getByLabel("Fecha de transferencia").fill(today);
+    await panel.getByRole("button",{name:"Transferir",exact:true}).click();
+    await waitForPageState(page,k=>JSON.parse(localStorage.getItem(k)).txns.length===2,key,"local transfer must have exactly two legs");
+    return JSON.parse(await localModel(page)).txns;
+  };
+  try{
+    await signIn(first.page); await confirmed(first.page);
+    await signIn(second.page); await confirmed(second.page);
+    const a=await openTransfer(first.page),b=await openTransfer(second.page);
+    await first.context.setOffline(true); await second.context.setOffline(true);
+    const left=await add(first.page,a),right=await add(second.page,b);
+    assert.deepEqual(left.map(t=>[t.id,t.transferGroupId]),right.map(t=>[t.id,t.transferGroupId]),"same time reproduces both numeric collisions");
+    assert.equal(new Set([...left,...right].map(t=>t.creationId)).size,4);
+    await first.context.setOffline(false); await waitForUploaded(first.page);
+    assert.equal(rows.get(userId).model.txns.length,2);
+    await second.context.setOffline(false); await waitForUploaded(second.page);
+    const cloud=rows.get(userId).model.txns;
+    assert.equal(cloud.length,4);
+    const groups=Map.groupBy(cloud,t=>t.transferGroupId);
+    assert.equal(groups.size,2);
+    for(const legs of groups.values()){
+      assert.deepEqual(legs.map(t=>[t.transferLeg,t.amount]).sort(),[["in",7.25],["out",7.25]]);
+    }
+    const check=async page=>{
+      await page.goto(base+"/cuentas");
+      await page.locator("#cuenta-1").getByText("$35.50",{exact:true}).first().waitFor();
+      await page.locator("#cuenta-2").getByText("$14.50",{exact:true}).first().waitFor();
+    };
+    await check(second.page);
+    const rev=rows.get(userId).rev;
+    await first.page.goto(base+"/mas");
+    await syncCard(first.page).getByRole("button",{name:"Sincronizar ahora"}).click();
+    await waitForPageState(first.page,k=>JSON.parse(localStorage.getItem(k)).txns.length===4,key,"first device picks up both independent transfers");
+    await check(first.page);
+    assert.equal(rows.get(userId).rev,rev,"reading/retrying the existing commit does not double transfers");
+    assert.deepEqual([...first.errors,...second.errors],[]);
+    console.log("PASS transfer collision 390/1280: two offline transfers, four legs, two groups, exact $35.50/$14.50, no retry duplicate");
+  }finally{
+    await first.context.close();await second.context.close();
+    rows.clear();versiones.clear();fallosSubidos.length=0;
+  }
+}
+
 async function quickAdd(page, amount, accountId = null) {
   await page.goto(`${base}/hoy`);
   await page.getByRole("button", { name: /Gasto rápido/ }).first().click();
@@ -635,7 +702,9 @@ async function verifyBankCollisionReview(){
   rows.clear();versiones.clear();fallosSubidos.length=0;
 }
 
-if(process.env.QA_DAILY_EXPENSES_ONLY==="1"){
+if(process.env.QA_SYNC_TRANSFER_ONLY==="1"){
+  try{await verifyTransferCollision();}finally{await browser.close();}
+}else if(process.env.QA_DAILY_EXPENSES_ONLY==="1"){
   try{for (const width of [320, 390, 430]) await verifyDailyExpense(width);}finally{await browser.close();}
 }else if(process.env.QA_BANK_REVIEW_ONLY==="1"){
   try{await verifyBankCollisionReview();}finally{await browser.close();}
@@ -650,6 +719,7 @@ if(process.env.QA_DAILY_EXPENSES_ONLY==="1"){
 }else{
 try {
   for (const width of [320, 390, 430]) await verifyDailyExpense(width);
+  await verifyTransferCollision();
   await verifyBankCollisionReview();
   await verifyMetadataQuotaLoss();
   await verifyInFlightTabLoss();
