@@ -116,6 +116,11 @@ const ahora = new Date("2026-12-25T12:00:00Z");
 assert.equal(estadoRespaldo({ lastDownload: null, now: ahora }).nivel, "warn");
 assert.match(estadoRespaldo({ lastDownload: "2026-12-10T12:00:00Z", now: ahora }).texto, /^Hace 15 días/);
 assert.equal(estadoRespaldo({ lastDownload: "2026-12-24T12:00:00Z", now: ahora }).nivel, "ok");
+// Con la nube al día (sync ok y reciente), el plazo es de 30 días como en el
+// recordatorio de Hoy: a los 15 días sin descargar no hay aviso en esta fila.
+const nubeAlDia = { state: "ok", pending: false, lastSync: "2026-12-25T10:00:00.000Z" };
+assert.equal(estadoRespaldo({ lastDownload: "2026-12-10T12:00:00Z", now: ahora, syncStatus: nubeAlDia }).nivel, "ok");
+assert.match(estadoRespaldo({ lastDownload: "2026-11-20T12:00:00Z", now: ahora, syncStatus: nubeAlDia }).texto, /^Hace 35 días/);
 assert.equal(estadoRespaldo({ hasData: false, now: ahora }), null, "sin datos no pide respaldo");
 assert.equal(estadoNotificaciones({ soportado: true, permiso: "granted" }).nivel, "ok");
 assert.equal(estadoNotificaciones({ soportado: true, permiso: "denied" }).nivel, "warn");

@@ -40,9 +40,12 @@ export function estadoCopias(copias) {
   return { texto: ultima ? `${cuantas} · la última del ${fechaCorta(`${ultima}T12:00:00`) || ultima}` : cuantas, nivel: "ok" };
 }
 
-export function estadoRespaldo({ lastDownload = null, now = new Date(), hasData = true } = {}) {
+export function estadoRespaldo({ lastDownload = null, now = new Date(), hasData = true, syncStatus = null } = {}) {
   if (!hasData) return null;
-  const aviso = backupReminder({ lastDownload, now, hasData });
+  // La misma regla que el recordatorio de Hoy: con la nube al día el plazo es
+  // de 30 días, no 7. Sin pasar la sync, esta fila avisaba a los 7 días
+  // mientras el recordatorio real seguía en silencio.
+  const aviso = backupReminder({ lastDownload, now, hasData, syncStatus });
   if (aviso?.never) return { texto: "Nunca lo has descargado en este aparato", nivel: "warn" };
   if (aviso) return { texto: `Hace ${aviso.days} días del último`, nivel: "warn" };
   const fecha = lastDownload ? fechaCorta(lastDownload) : null;
@@ -77,10 +80,10 @@ export const POR_DENTRO = Object.freeze([
   {
     id: "respaldo",
     label: "Respaldo descargado",
-    hace: "Te recuerda descargar tu respaldo cuando pasan 7 días sin hacerlo.",
+    hace: "Te recuerda descargar tu respaldo cuando pasan 7 días sin hacerlo, o 30 si tu nube está al día.",
     donde: ruta("ajustes", "#ajustes-datos"),
     dondeLabel: "Descargar en Ajustes",
-    estado: (ctx) => estadoRespaldo({ lastDownload: ctx.lastDownload, now: ctx.now, hasData: ctx.hasData }),
+    estado: (ctx) => estadoRespaldo({ lastDownload: ctx.lastDownload, now: ctx.now, hasData: ctx.hasData, syncStatus: ctx.sync }),
   },
   {
     id: "versiones",
