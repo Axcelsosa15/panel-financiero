@@ -403,3 +403,15 @@ console.log(`ok  importar del banco: ${n} comprobaciones`);
   assertReview.equal(reviewProgress(many).porResolver.size,1);
   console.log("PASS review progress 120 rows: conflicts across pages, exclusions, independent new purchases");
 }
+
+// El estado vacío distingue «no hay cuentas» de «solo hay tarjetas»: en el
+// segundo caso la cuenta sí existe, lo que no se puede es importar a una
+// tarjeta, y el texto debe decirlo en vez de mandar a crear otra cuenta.
+{
+  const { readFileSync } = await import("node:fs");
+  const jsx = readFileSync(new URL("../src/simple/ImportarBanco.jsx", import.meta.url), "utf8");
+  assert.match(jsx, /soloTarjetas/, "el estado vacío debe distinguir el hogar con solo tarjetas");
+  assert.match(jsx, /las tarjetas no se importan aquí/, "el texto debe explicar que las tarjetas no se importan");
+  assert.match(jsx, /Primero crea la cuenta del banco/, "el texto de «sin cuentas» se conserva");
+  console.log("PASS estado vacío: sin cuentas y solo-tarjetas dicen cosas distintas");
+}
