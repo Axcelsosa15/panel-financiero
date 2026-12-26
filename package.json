@@ -37,6 +37,7 @@
     "test:storage": "node server/verify-storage-safety.js",
     "test:api": "node server/verify-api-guards.js",
     "test:save": "node server/verify-save-contract.js",
+    "test:save-order": "bash .github/scripts/verify-save-order.sh",
     "test:undo": "node server/verify-undo.js",
     "test:overdue": "node server/verify-overdue-months.js",
     "test:pago": "node server/verify-pago-deuda.js",
