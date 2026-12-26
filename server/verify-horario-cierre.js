@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { initialData } from "./initial.js";
-import { seedToModel, clientApi, migrateModel } from "../src/clientStore.js";
+import { seedToModel, clientApi, migrateModel, isBlankHousehold } from "../src/clientStore.js";
 import { ritmoSnapshotDeEstado } from "../src/ritmoSnapshot.js";
 import { normalizarHorarioCierre, horaCierrePorDia } from "../supabase/functions/ritmo-push/horarioCierre.js";
 
@@ -27,6 +27,12 @@ globalThis.localStorage = { getItem: k => raw.get(k) ?? null, setItem: (k, v) =>
 await clientApi.importModel(seedToModel(initialData(new Date(2026, 11, 24))), { replace: true });
 
 const valido = [21, 21, 22, 21, 23, 20, 21];
+const soloHorario = seedToModel(initialData(new Date(2026, 11, 24)));
+assert.equal(isBlankHousehold(soloHorario), true, "semilla sin preferencia sigue vacía");
+soloHorario.settings.cierrePorDia = valido;
+assert.equal(isBlankHousehold(soloHorario), false, "un hogar con solo el horario no es vacío ni descartable");
+delete soloHorario.settings.cierrePorDia;
+assert.equal(isBlankHousehold(soloHorario), true, "restaurar el horario vuelve a la semilla");
 await clientApi.patchSettings({ cierrePorDia: valido });
 assert.deepEqual((await clientApi.state()).settings.cierrePorDia, valido, "patchSettings guarda el horario");
 assert.deepEqual(JSON.parse(raw.get(key)).settings.cierrePorDia, valido, "el horario queda persistido");

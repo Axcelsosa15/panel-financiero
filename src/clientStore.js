@@ -533,6 +533,8 @@ function settingsAreDefault(model) {
     && s.paycheck == null
     && !s.retos
     && !s.topes
+    // A closing-hour preference is user data even if no transactions exist yet.
+    && s.cierrePorDia == null
     && bankDirectoryEmpty
     // The automatically initialized month marker alone is not user data.
     // Historical monthly closing points (including a corrected zero) are.
