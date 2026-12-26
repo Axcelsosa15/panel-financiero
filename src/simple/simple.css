@@ -371,6 +371,7 @@
   text-decoration: none;
   white-space: nowrap;
 }
+a.s-tag { min-height: 44px; }
 .s-badge { background: var(--s-warn-bg); color: var(--s-warn); }
 .s-pill.is-good { background: var(--s-good-bg); color: var(--s-good); }
 .s-pill.is-warn { background: var(--s-warn-bg); color: var(--s-warn); }

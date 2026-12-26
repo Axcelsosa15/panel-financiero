@@ -62,7 +62,7 @@
 .notice-center .nc-notice-copy { flex:1; min-width:0; display:grid; gap:4px; }
 .notice-center .nc-notice-title { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:baseline; }
 .notice-center .nc-notice-title>strong { font-size:.94rem; line-height:1.3; flex:1 1 9rem; }
-.notice-center .nc-chip { font-size:.73rem; font-weight:650; color:var(--nc-muted); }
+.notice-center .nc-chip { font-size:.8125rem; font-weight:650; color:var(--nc-muted); }
 .notice-center .nc-chip.is-danger { color:var(--nc-danger); }
 .notice-center .nc-chip.is-warning { color:var(--nc-warn); }
 .notice-center .nc-chip.is-success { color:var(--nc-good); }
@@ -105,7 +105,7 @@
 .notice-center .nc-notice.is-danger,.notice-center .nc-notice.is-warning { border-left:0; }
 .notice-center .nc-notice-main { gap:8px; }
 .notice-center .nc-status-mark { width:28px; height:28px; border-radius:7px; }
-.notice-center .nc-notice-meta { display:flex; flex-wrap:wrap; gap:2px 8px; color:var(--nc-muted); font-size:.73rem; line-height:1.25; }
+.notice-center .nc-notice-meta { display:flex; flex-wrap:wrap; gap:2px 8px; color:var(--nc-muted); font-size:.8125rem; line-height:1.25; }
 .notice-center .nc-notice-copy { gap:3px; }
 .notice-center .nc-notice-title>strong { flex:1 1 auto; }
 .notice-center .nc-notice-actions { margin-left:36px; }
