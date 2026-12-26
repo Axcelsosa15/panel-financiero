@@ -6,7 +6,7 @@ import { readDamagedText } from "./storageSafety";
 export async function downloadHouseholdJson() {
   let model;
   let filename = exportJsonName(new Date());
-  if (isClientStore && api.exportModel) {
+  if (isClientStore && "exportModel" in api && typeof api.exportModel === "function") {
     model = withFormatVersion(api.exportModel());
   } else {
     const response = await fetch("/api/export.json");

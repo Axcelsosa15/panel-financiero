@@ -293,14 +293,13 @@ export default function App() {
   const { route, anchor, historyScroll } = useRoute();
   const master=useMasterPrefs();
   const simpleMode = isSimpleRoute(route);
-  const deferred = !simpleMode || Boolean(simpleRoute(route)?.legacy);
   const [committedRoute, setCommittedRoute] = useState(null);
 
   const scope=master.powerhouse&&!simpleMode?"patrimonial":"actual";
   const prefsStore=useMemo(()=>presentationStorage(scope),[scope]);
   const [proNav,setProNav]=useState(loadProNav);
   const [state, setState] = useState(null);
-  const pageReady = Boolean(state) && (!deferred || committedRoute === route);
+  const pageReady = Boolean(state) && committedRoute === route;
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -771,6 +770,7 @@ export default function App() {
         dismissUndo={dismissUndo}
         loadError={loadError}
         onRetry={loadInitial}
+        onPageReady={setCommittedRoute}
         onDownloadBackup={state ? downloadBackup : null}
       />
       </MasterContext.Provider>
