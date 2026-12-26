@@ -42,7 +42,7 @@
    Solo tokens y piezas del diseño nuevo (.s-card, .s-list, .s-stat, .s-pill,
    .s-date-chip, .s-field). Lo de aquí es el acomodo de la fila de acreedor,
    su detalle y las rejillas de datos: no hay colores propios. */
-.s-pasivos .s-card-head h2 .s-muted { font-weight: 600; font-size: 0.9em; }
+.s-pasivos .s-card-head h2 .s-muted { font-weight: 600; font-size: 0.8125rem; }
 .s-pasivos .s-pas-orden > li { gap: 12px; }
 .s-pas-filtros {
   display: grid;

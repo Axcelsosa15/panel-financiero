@@ -18,6 +18,7 @@ const shortMonth = new Intl.DateTimeFormat("es-US", { month: "long", year: "nume
 const longDay = new Intl.DateTimeFormat("es-US", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const dateObj = (iso) => new Date(iso + "T00:00:00Z");
 const signedMoney = (amount) => (amount > 0 ? "+" : amount < 0 ? "−" : "") + money(Math.abs(amount));
+const balanceLabel = (amount) => amount == null ? "Saldo sin confirmar" : money(amount);
 const amountLabel = (event) => event.amount == null ? "Monto pendiente" : event.kind === "transfer" ? money(event.amount) : signedMoney(event.section === "ingreso" ? event.amount : -event.amount);
 const nameOf = (accounts, id) => accounts.find(a => String(a.id) === String(id))?.name || "Sin cuenta";
 const cx = (value) => value < 0 ? "fm-negative" : value > 0 ? "fm-positive" : "";
@@ -26,8 +27,8 @@ function EventPill({ kind }) {
   return <span className={"fm-event-pill fm-kind-" + kind}>{EVENTS[kind]}</span>;
 }
 
-function Calendar({ days, date, today, range, byDate, onDay, showFriday, dragging, dragCycle, dropTarget, onDropDay, onTarget, canDropDay }) {
-  return <section aria-label="Días del calendario">
+function Calendar({ days, date, today, range, byDate, onDay, showFriday, dragging, dragCycle, dropTarget, onDropDay, onTarget, canDropDay, asList }) {
+  return <section aria-label="Días del calendario" className={asList ? "fm-cal-list" : undefined}>
     <div className="fm-weekdays">{["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"].map(day => <span key={day}>{day}</span>)}</div>
     <div className="fm-calendar">
       {days.map(iso => {
@@ -135,9 +136,9 @@ function AccountNode({ account, selected, edges, onSelect, horizon }) {
   return <button type="button" aria-pressed={selected} className={"fm-account-node" + (selected ? " fm-node-selected" : "") + (account.kind === "tarjeta" ? " fm-card-node" : "")} onClick={() => onSelect(account.id)}>
     <span className="fm-node-top"><span className="fm-node-icon" aria-hidden="true">{account.kind === "tarjeta" ? "▤" : account.kind === "efectivo" ? "$" : "▦"}</span><span>{KINDS[account.kind] || account.kind}</span><span className="fm-node-link-count">{links.length} vínc.</span></span>
     <strong className="fm-node-name">{account.name}</strong>
-    <strong className="fm-node-balance">{money(account.current)}</strong>
-    <span className="fm-node-caption">{account.kind === "tarjeta" ? "Deuda registrada" : "Saldo a hoy"}</span>
-    <span className="fm-node-bottom"><span>Al {fechaCorta(horizon)}</span><strong className={account.kind !== "tarjeta" ? cx(account.projected) : ""}>{money(account.projected)}</strong></span>
+    <strong className="fm-node-balance">{balanceLabel(account.current)}</strong>
+    <span className="fm-node-caption">{account.kind === "tarjeta" ? "Deuda registrada" : "Saldo a hoy"}{account.provisional ? " · Provisional" : ""}</span>
+    <span className="fm-node-bottom"><span>Al {fechaCorta(horizon)}</span><strong className={account.kind !== "tarjeta" ? cx(account.projected) : ""}>{balanceLabel(account.projected)}</strong></span>
   </button>;
 }
 
@@ -183,6 +184,7 @@ export default function FinancialMap({ state, save }) {
   useEffect(()=>{if(proposal){reviewRef.current?.scrollIntoView({block:"nearest"});reviewRef.current?.focus({preventScroll:true});}},[proposal]);
   const [date, setDate] = useState(state.today);
   const [mode, setMode] = useState("month");
+  const [view, setView] = useState(() => (typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 340px)").matches) ? "list" : "grid");
   const [account, setAccount] = useState("all");
   const [kind, setKind] = useState("all");
   const [query, setQuery] = useState("");
@@ -203,6 +205,8 @@ export default function FinancialMap({ state, save }) {
   const dayEvents = byDate.get(date) || [];
   const undated = filtered.filter(e => !e.date);
   const focus = accounts.find(a => a.id === account);
+  const unknownBalances = accounts.filter(a => a.kind !== "tarjeta" && a.current == null);
+  const missingDates = projection.undatedLedger - projection.invalidDatedLedger;
   const investmentAccounts = state.investments?.accounts?.rows || [];
   const savings = state.savings?.rows || [];
   const propFirms = state.propFirms?.rows || [];
@@ -236,7 +240,7 @@ export default function FinancialMap({ state, save }) {
       <WorkflowBar />
     <div className="fm-toolbar">
       <div className="fm-period-nav"><button type="button" className="ghost" aria-label="Período anterior" onClick={() => navigate(-1)}>‹</button><strong>{mode === "month" ? shortMonth.format(dateObj(date)) : fechaCorta(range.from) + " – " + fechaCorta(range.to)}</strong><button type="button" className="ghost" aria-label="Período siguiente" onClick={() => navigate(1)}>›</button><button type="button" className="ghost" onClick={() => changeDay(state.today)}>Hoy</button></div>
-      <div className="fm-segment" role="group" aria-label="Vista de calendario"><button type="button" aria-pressed={mode==="month"} onClick={() => setMode("month")}>Mes</button><button type="button" aria-pressed={mode==="week"} onClick={() => setMode("week")}>Semana</button></div>
+      <div className="fm-segment" role="group" aria-label="Vista de calendario"><button type="button" aria-pressed={view==="grid"&&mode==="month"} onClick={() => { setMode("month"); setView("grid"); }}>Mes</button><button type="button" aria-pressed={view==="grid"&&mode==="week"} onClick={() => { setMode("week"); setView("grid"); }}>Semana</button><button type="button" aria-pressed={view==="list"} onClick={() => setView("list")}>Lista</button></div>
       <label className="fm-control">Cuenta<select className="edit" aria-label="Filtrar por cuenta" value={account} onChange={e => setAccount(e.target.value)}><option value="all">Todas las cuentas</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}<option value="none">Sin cuenta / sin asignar</option></select></label>
       <label className="fm-control">Movimiento<select className="edit" aria-label="Filtrar por movimiento" value={kind} onChange={e => setKind(e.target.value)}><option value="all">Todos</option>{Object.entries(EVENTS).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <label className="fm-control fm-search">Buscar<input className="edit" type="search" aria-label="Buscar evento" placeholder="Concepto…" value={query} onChange={e=>setQuery(e.target.value)} /></label>
@@ -248,24 +252,27 @@ export default function FinancialMap({ state, save }) {
           <article><span>Flujo realizado</span><strong className={cx(sum.actualIncome - sum.actualOut)}>{money(sum.actualIncome - sum.actualOut)}</strong><small>Entró {money(sum.actualIncome)} · salió {money(sum.actualOut)}</small></article>
           <article><span>Previsto neto</span><strong>{money(sum.plannedIncome - sum.plannedOut)}</strong><small>Entraría {money(sum.plannedIncome)} · saldría {money(sum.plannedOut)}</small></article>
           <article><span>Vencimientos pendientes</span><strong className={sum.due > 0 ? "fm-negative" : ""}>{money(sum.due)}</strong><small>Vencen en este período, según Próximos</small></article>
-          <article><span>{focus ? "Saldo de " + focus.name : "Dinero disponible hoy"}</span><strong>{money(focus ? focus.current : projection.currentLiquid)}</strong><small>{focus ? KINDS[focus.kind] : "Banco y efectivo, sin tarjetas"}</small></article>
-          <article><span>Saldo estimado al {fechaCorta(horizon)}</span><strong className={(!focus || focus.kind !== "tarjeta") ? cx(focus ? focus.projected : projection.projectedLiquid) : ""}>{money(focus ? focus.projected : projection.projectedLiquid)}</strong><small>Solo movimientos con cuenta asignada</small></article>
+          <article><span>{focus ? "Saldo de " + focus.name : "Dinero disponible hoy"}</span><strong>{balanceLabel(focus ? focus.current : projection.currentLiquid)}</strong><small>{focus ? KINDS[focus.kind] : "Banco y efectivo, sin tarjetas"}</small></article>
+          <article><span>Saldo estimado al {fechaCorta(horizon)}</span><strong className={(!focus || focus.kind !== "tarjeta") ? cx(focus ? focus.projected : projection.projectedLiquid) : ""}>{balanceLabel(focus ? focus.projected : projection.projectedLiquid)}</strong><small>Solo movimientos con cuenta asignada</small></article>
         </div>
         <p className="fm-projection-note">La proyección parte del saldo registrado a hoy; incluye movimientos futuros vinculados y excluye vencimientos sin cuenta, vencidos no confirmados y previsiones sin importe o fecha. No es un saldo bancario en vivo.{sum.bookedIncome || sum.bookedOut ? " Registrado futuro: " + money(sum.bookedIncome - sum.bookedOut) + "." : ""}</p>
-        {(projection.unassignedPlans > 0 || projection.undatedLedger > 0 || negativeForecasts.length > 0 || overlaps.length > 0 || sum.unknown > 0) && <div className="fm-warnings" role="status">
+        {(projection.provisional || projection.unassignedPlans > 0 || projection.undatedLedger > 0 || negativeForecasts.length > 0 || overlaps.length > 0 || sum.unknown > 0) && <div className="fm-warnings" role="status">
           {negativeForecasts.length > 0 && <span>{negativeForecasts.length === 1 ? "1 cuenta con saldo proyectado negativo" : `${negativeForecasts.length} cuentas con saldo proyectado negativo`}: {negativeForecasts.map(a => a.name).join(", ")}</span>}
           {projection.unassignedPlans > 0 && <span>{cuenta(projection.unassignedPlans, "previsto", "previstos")} sin cuenta o monto en la proyección</span>}
-          {projection.undatedLedger > 0 && <span>{cuenta(projection.undatedLedger, "movimiento", "movimientos")} sin fecha; el saldo base los incluye</span>}
+          {projection.provisional && <span>Proyección provisional. Revisa los saldos y movimientos en <a href="#/cuentas">Cuentas</a>.</span>}
+          {unknownBalances.length > 0 && <span>{cuenta(unknownBalances.length, "cuenta", "cuentas")} sin saldo confirmado: {unknownBalances.map(a=>a.name).join(", ")}</span>}
+          {missingDates > 0 && <span>{cuenta(missingDates, "movimiento", "movimientos")} sin fecha; revisa el saldo base</span>}
+          {projection.invalidDatedLedger > 0 && <span>{cuenta(projection.invalidDatedLedger, "movimiento", "movimientos")} con fecha inválida; no se incluye en la proyección por fecha. <a href="#/detalle">Revisar movimientos</a></span>}
           {overlaps.length > 0 && <span title={overlaps.map(o=>o.plan.name).join(", ")}>{overlaps.length === 1 ? "1 posible coincidencia" : `${overlaps.length} posibles coincidencias`} entre previstos y vencimientos; no se suman automáticamente</span>}
           {sum.unknown > 0 && <span>{cuenta(sum.unknown, "evento", "eventos")} del período sin importe</span>}
         </div>}
       </WorkspacePanel>
       <WorkspacePanel id="liquidity" label="Liquidez diaria" minSpan={6}>
-        <LiquidityTimeline state={state} onOpenDay={(day,scope)=>{changeDay(day);setAccount(scope);setKind("all");setQuery(""); requestAnimationFrame(()=>document.querySelector('[data-panel="agenda"]')?.scrollIntoView({block:"start",behavior:"auto"}));}} />
+        <LiquidityTimeline state={state} projection={projection} onOpenDay={(day,scope)=>{changeDay(day);setAccount(scope);setKind("all");setQuery(""); requestAnimationFrame(()=>document.querySelector('[data-panel="agenda"]')?.scrollIntoView({block:"start",behavior:"auto"}));}} />
       </WorkspacePanel>
       <WorkspacePanel id="calendar" label="Calendario financiero" span={8} minSpan={6}>
         <div className="fm-heading fm-wrap"><h2>Calendario</h2><label className="fm-checkbox"><input type="checkbox" checked={showFriday} onChange={e=>setShowFriday(e.target.checked)} /> Marcar viernes</label></div>
-        <Calendar days={range.days} date={date} today={state.today} range={range} byDate={byDate} onDay={changeDay} showFriday={showFriday} dragging={dragging} dragCycle={dragRef.current?.cycle} canDropDay={iso=>Boolean(dragRef.current&&(!dragRef.current.cycle||iso.startsWith(dragRef.current.cycle)))} dropTarget={dropTarget} onTarget={setDropTarget} onDropDay={dropDay}/>
+        <Calendar days={range.days} date={date} today={state.today} range={range} byDate={byDate} onDay={changeDay} showFriday={showFriday} dragging={dragging} dragCycle={dragRef.current?.cycle} canDropDay={iso=>Boolean(dragRef.current&&(!dragRef.current.cycle||iso.startsWith(dragRef.current.cycle)))} dropTarget={dropTarget} onTarget={setDropTarget} onDropDay={dropDay} asList={view==="list"}/>
         {powerhouse?<p className="hint fm-drag-hint">Arrastra un previsto o el saldo de una cuota desde Agenda a otro día, o usa Mover. Las cuotas solo se ajustan dentro de su ciclo; no se modifican movimientos confirmados ni fechas contractuales.</p>:null}
         {proposal?<section className="fm-move-review" aria-label="Confirmar cambio de fecha" ref={reviewRef} tabIndex={-1}><h3>{proposal.event.kind==="due"?"Mover saldo pendiente":"Mover previsto"}</h3><strong>{proposal.event.name} · {money(proposal.event.amount)}</strong><div><span>Fecha anterior: {proposal.event.date?fechaCorta(proposal.event.date):"Sin fecha"}</span><span>Nueva fecha: {fechaCorta(proposal.day)}</span></div><p className="hint">{proposal.event.kind==="due"?"Solo se reprograma el saldo pendiente dentro del mismo ciclo; el vencimiento contractual y los abonos no cambian.":"Solo cambia la fecha prevista. No crea pagos ni modifica el libro."}</p><div className="fm-inline"><button type="button" className="ghost" disabled={moveSaving} onClick={()=>{setProposal(null);setMoveError("");}}>Cancelar</button><button type="button" disabled={moveSaving} onClick={confirmMove}>{moveSaving?"Guardando…":"Confirmar nueva fecha"}</button></div></section>:null}
         {moveError?<p role="alert" className="fm-negative">{moveError}</p>:null}
