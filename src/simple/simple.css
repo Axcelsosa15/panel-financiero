@@ -1208,7 +1208,7 @@ a.s-tag { min-height: 44px; }
 .s-mrow.is-paid { background: #f7faf3; }
 .s-mrow-main {
   display: grid;
-  grid-template-columns: 28px minmax(140px, 1fr) 150px 120px 92px 64px;
+  grid-template-columns: 44px minmax(140px, 1fr) 150px 120px 92px 64px;
   align-items: center;
   gap: 8px;
 }
@@ -1221,8 +1221,48 @@ a.s-tag { min-height: 44px; }
 .simple .s-mrow-name input { font-weight: 650; width: 100%; }
 .simple .s-mrow-amount input { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; width: 100%; }
 .simple .s-mrow-date { width: 100%; color: var(--s-muted); }
-.s-mrow-check { display: grid; place-items: center; }
-.s-mrow-check input, .s-mrow-paid input { width: 18px; height: 18px; accent-color: var(--s-green); }
+.s-mrow-check { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+/* Casillas de la fila (auditoría visual): zona de toque de 44px y caja
+   visible de 23px, dibujada sobre el propio input. */
+.simple .s-mrow-check input[type="checkbox"], .simple .s-mrow-paid input[type="checkbox"] {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.simple .s-mrow-check input[type="checkbox"]::before, .simple .s-mrow-paid input[type="checkbox"]::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 23px;
+  height: 23px;
+  border: 2px solid color-mix(in srgb, var(--s-green) 40%, var(--s-line));
+  border-radius: 6px;
+  background: var(--s-card);
+}
+.simple .s-mrow-check input[type="checkbox"]::after, .simple .s-mrow-paid input[type="checkbox"]::after {
+  content: "✓";
+  grid-area: 1 / 1;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  opacity: 0;
+}
+.simple .s-mrow-check input[type="checkbox"]:checked::before, .simple .s-mrow-paid input[type="checkbox"]:checked::before {
+  background: var(--s-green);
+  border-color: var(--s-green);
+}
+.simple .s-mrow-check input[type="checkbox"]:checked::after, .simple .s-mrow-paid input[type="checkbox"]:checked::after { opacity: 1; }
+.simple .s-mrow-check input[type="checkbox"]:focus-visible, .simple .s-mrow-paid input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--s-green);
+  outline-offset: 2px;
+}
 .s-mrow-paid { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--s-muted); cursor: pointer; }
 .s-mrow.is-paid .s-mrow-paid { color: var(--s-good); }
 .simple .s-mrow-more {
@@ -1284,7 +1324,7 @@ a.s-tag { min-height: 44px; }
   .s-mes-week-head > a { width: 100%; }
   .s-mes-block { padding-left: 8px; }
   .s-mrow { padding: 8px; }
-  .s-mrow-main { grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-areas: "check name more" ". date amount" ". paid paid"; }
+  .s-mrow-main { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "check name more" ". date amount" ". paid paid"; }
   .s-mrow-check { grid-area: check; }
   .s-mrow-name { grid-area: name; }
   .s-mrow-more { grid-area: more; }
@@ -2517,7 +2557,7 @@ a.s-tag { min-height: 44px; }
 }
 @media (max-width: 760px) {
   .simple:not(.s-v3-layout) .s-mrow:not(.is-open):not(.is-transfer):not([data-long-note="true"]) { contain-intrinsic-size: auto 137px; }
-  .simple:not(.s-v3-layout) .s-mrow[data-section="fijo"]:not(.is-open):not([data-long-note="true"]) { contain-intrinsic-size: auto 163px; }
+  .simple:not(.s-v3-layout) .s-mrow[data-section="fijo"]:not(.is-open):not([data-long-note="true"]) { contain-intrinsic-size: auto 181px; }
 }
 
 /* V3 monthly ledger: defer offscreen rows, not their DOM or controls.
@@ -2529,13 +2569,13 @@ a.s-tag { min-height: 44px; }
 }
 @media(max-width:760px){
   .simple.s-v3-layout .s-mrow:not(.is-open):not(.is-transfer){contain-intrinsic-size:auto 132px}
-  .simple.s-v3-layout .s-mrow[data-section="fijo"]:not(.is-open){contain-intrinsic-size:auto 158px}
+  .simple.s-v3-layout .s-mrow[data-section="fijo"]:not(.is-open){contain-intrinsic-size:auto 176px}
   .simple.s-v3-layout .s-mrow[data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 194px}
-  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 220px}
+  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 238px}
 }
 @media(max-width:360px){
   .simple.s-v3-layout .s-mrow[data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 212px}
-  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 238px}
+  .simple.s-v3-layout .s-mrow[data-section="fijo"][data-long-note="true"]:not(.is-open){contain-intrinsic-size:auto 256px}
 }
 
 /* Cheque: ir al dato que falta, con una sola acción y sin recorrido largo. */
