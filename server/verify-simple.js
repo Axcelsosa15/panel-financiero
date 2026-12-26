@@ -215,14 +215,20 @@ const ROUTES = {
 };
 
 try {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
+  // Espera con plazo real (60 s) y aserción: en máquinas lentas el arranque
+  // supera los ~9 s del bucle anterior y cada prueba de Node moría con un
+  // «fetch failed» sin decir que el servidor nunca llegó a arrancar.
+  let listo = false;
+  const limiteArranque = Date.now() + 60000;
+  while (Date.now() < limiteArranque) {
     try {
-      if ((await fetch(`${BASE}/api/health`)).ok) break;
+      if ((await fetch(`${BASE}/api/health`)).ok) { listo = true; break; }
     } catch {
       // arrancando
     }
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise((resolve) => setTimeout(resolve, 250));
   }
+  if (!listo) throw new Error(`el servidor de prueba no arrancó en 60 s\n--- salida del servidor ---\n${serverLog.slice(-2000)}`);
 
   await check("Node: mismo guion, mismo resultado que el navegador", async () => {
     const serverResult = await scenario((method, ...args) => ROUTES[method](...args));
