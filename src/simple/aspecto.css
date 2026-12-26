@@ -63,8 +63,8 @@
 .simple:not(.s-v3-layout) .s-hero.is-over .s-hero-ritmo-cifra span { color: var(--s-bad); }
 
 /* ---------- 4. Filas limpias ---------- */
-/* El detalle abierto de un acreedor (Pasivos) no es una cifra: va a lo ancho y alineado a la izquierda. */
-.simple:not(.s-v3-layout) .s-list > li > :last-child:not(:first-child):not(.s-list-main):not(.s-row-actions):not(.s-pas-detalle) {
+/* El detalle abierto de un acreedor (Pasivos) y la cuenta de un pago (Pagos fijos) no son una cifra: van a lo ancho y a la izquierda. */
+.simple:not(.s-v3-layout) .s-list > li > :last-child:not(:first-child):not(.s-list-main):not(.s-row-actions):not(.s-pas-detalle):not(.s-pf-confirmar) {
   margin-left: auto;
   text-align: right;
   font-variant-numeric: tabular-nums;
