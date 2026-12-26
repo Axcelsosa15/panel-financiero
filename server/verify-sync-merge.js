@@ -130,4 +130,41 @@ const clone = (value) => structuredClone(value);
   console.log("ok  mismo mes creado en los dos aparatos queda uno");
 }
 
+// 8. A second independently recorded loose debt payment with identical
+// amount/day/clock must not disappear. This is real clientStore admission,
+// not two manually fabricated records; edits and deletes follow its identity.
+{
+  const { clientApi, seedToModel } = await import("../src/clientStore.js");
+  const { initialData } = await import("./initial.js");
+  const { setIdFloor } = await import("./plansJournal.js");
+  const { compute } = await import("./finance.js");
+  const { normalizeImportModel } = await import("./importModel.js");
+  const storage = new Map();
+  globalThis.localStorage = { getItem:k=>storage.get(k)??null, setItem:(k,v)=>storage.set(k,String(v)), removeItem:k=>storage.delete(k) };
+  const today = new Date(2026,11,26,12);
+  const start = seedToModel(initialData(today));
+  start.debts=[{id:1,name:"Deuda QA",currentBalance:100,minPayment:10,sortOrder:1,dueDay:26,apr:0}];
+  start.manualPayments=[];
+  setIdFloor(()=>1_900_000_000_000);
+  const body={debtName:"Deuda QA",date:"2026-12-26",amount:"7.25",notes:"QA"};
+  const paid = model => compute(model,today).debts.rows[0].totalPaid;
+  clientApi.applySyncedModel(start);await clientApi.createPayment(body);const phone=clientApi.exportModel();
+  clientApi.applySyncedModel(start);await clientApi.createPayment(body);const laptop=clientApi.exportModel();
+  assert.equal(phone.manualPayments[0].id,laptop.manualPayments[0].id,"same numerical reference");
+  assert.equal(mergeModels(start,phone,phone).manualPayments.length,1,"same operation retry once");
+  const merged=mergeModels(start,laptop,phone);
+  assert.equal(merged.manualPayments.length,2,"two separate debt payments both survive");
+  assert.equal(paid(merged),14.50);
+  assert.notEqual(phone.manualPayments[0].creationId,laptop.manualPayments[0].creationId);
+  assert.equal(normalizeImportModel(phone).manualPayments[0].creationId,phone.manualPayments[0].creationId,"backup keeps identity");
+  clientApi.applySyncedModel(phone);await clientApi.patchPayment(phone.manualPayments[0].id,{amount:"8.25"});
+  const edited=mergeModels(phone,clientApi.exportModel(),merged);
+  assert.equal(edited.manualPayments.length,2);assert.equal(paid(edited),15.50);
+  clientApi.applySyncedModel(phone);await clientApi.deletePayment(phone.manualPayments[0].id);
+  const removed=mergeModels(phone,clientApi.exportModel(),merged);
+  assert.equal(removed.manualPayments.length,1);assert.equal(paid(removed),7.25);
+  console.log("ok  pagos sueltos: $14.50 exactos, mismos campos y reloj, reintento, edición/borrado tras rekey");
+  setIdFloor(null);
+}
+
 console.log("\nPASS sincronización");
