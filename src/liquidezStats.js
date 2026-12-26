@@ -19,7 +19,7 @@ export function relativeDay(today, date) {
 
 // How much money is missing to keep the total and each account at zero or more.
 export function cushionNeeded(timeline) {
-  const total = round(Math.max(0, -(Number(timeline?.minimum) || 0)));
+  const total = timeline?.minimum == null ? null : round(Math.max(0, -timeline.minimum));
   const accounts = (timeline?.firstAccountDeficit?.accounts || [])
     .map(a => ({ id: a.id, name: a.name, need: round(Math.max(0, -(Number(a.minimum) || 0))) }))
     .filter(a => a.need > 0);
@@ -33,6 +33,6 @@ export function stepDay(rows, date, dir) {
   return list[i + dir]?.date || null;
 }
 
-export const dayChange = row => round((Number(row?.closing) || 0) - (Number(row?.opening) || 0));
+export const dayChange = row => row?.closing == null || row?.opening == null ? null : round(row.closing - row.opening);
 
 export const riskDays = rows => (rows || []).filter(r => r.minimum < 0 || (r.risks || []).length).length;
