@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildDataIndex, buildSearchIndex, searchPanel } from "./buscador.js";
 import { hrefOf } from "./routes.js";
-import { accionDeBusqueda } from "./buscadorAcciones.js";
+import { accionDeBusqueda, buscaDescargaRespaldo } from "./buscadorAcciones.js";
 import {useDialogFocusTrap} from "../master/useDialogFocusTrap.js";
 
 /**
@@ -35,7 +35,7 @@ export function useBuscadorAtajo(setOpen) {
   }, [setOpen]);
 }
 
-export default function Buscador({ onClose, state = null, onAccion = null }) {
+export default function Buscador({ onClose, state = null, onAccion = null, onDownloadBackup = null }) {
   const index = useMemo(() => buildSearchIndex(), []);
   const dataIndex = useMemo(() => buildDataIndex(state), [state]);
   const [query, setQuery] = useState("");
@@ -51,7 +51,10 @@ export default function Buscador({ onClose, state = null, onAccion = null }) {
   ), [index, dataIndex, query]);
   // «anotar 12 comida» o «pagar Discover»: una acción arriba que abre el + lleno.
   const accion = useMemo(() => (onAccion ? accionDeBusqueda(query, state) : null), [onAccion, query, state]);
-  const accionGrupo = accion && !kind ? [{ kind: "accion", label: "Acción", items: [{ id: "accion", label: accion.label, where: accion.detail, accion }] }] : [];
+  const backup = typeof onDownloadBackup === "function" && buscaDescargaRespaldo(query);
+  const actionItems = [...(accion ? [{ id: "accion", label: accion.label, where: accion.detail, accion }] : []),
+    ...(backup ? [{ id: "backup", label: "Descargar respaldo (JSON)", where: "Copia de tus datos", download: true }] : [])];
+  const accionGrupo = actionItems.length && !kind ? [{ kind: "accion", label: "Acción", items: actionItems }] : [];
   const matches = [...accionGrupo, ...(kind ? found.groups.filter(group => group.kind === kind) : found.groups)];
   const total = matches.reduce((sum, group) => sum + group.items.length, 0);
   const groups = matches.map(group => ({
@@ -82,6 +85,7 @@ export default function Buscador({ onClose, state = null, onAccion = null }) {
   const go = (item) => {
     if (!item) return;
     onClose();
+    if (item.download) { onDownloadBackup?.(); return; }
     if (item.accion) { onAccion?.(item.accion.prefill); return; }
     window.location.hash = hrefOf(item.path);
   };
@@ -129,7 +133,7 @@ export default function Buscador({ onClose, state = null, onAccion = null }) {
             <select className="s-input" aria-label="Filtrar por tipo" value={kind}
               style={{ flex: "1 1 160px", minWidth: 0, minHeight: 44, fontSize: "1rem" }}
               onChange={event => { resetResults(event.target.value); inputRef.current?.focus({ preventScroll: true }); }}>
-              <option value="">Todos ({found.flat.length})</option>
+              <option value="">Todos ({found.flat.length + actionItems.length})</option>
               {found.groups.map(group => (
                 <option key={group.kind} value={group.kind}>{group.label} ({group.items.length})</option>
               ))}
@@ -148,7 +152,7 @@ export default function Buscador({ onClose, state = null, onAccion = null }) {
                   return (
                     <div key={item.id} id={`s-search-${item.id}`} role="option" aria-selected={i === active}>
                       <a
-                        href={item.accion ? "#" : hrefOf(item.path)} tabIndex={-1}
+                        href={item.accion || item.download ? "#" : hrefOf(item.path)} tabIndex={-1}
                         className={i === active ? "is-on" : ""}
                         onClick={(event) => { event.preventDefault(); go(item); }}
                         onMouseMove={() => active !== i && setActive(i)}

@@ -58,14 +58,9 @@ export function autoUpdateDecision({ status, draft = false, syncing = false, tri
 const ASSET_RE = /assets\/[^"'\s>?#]+\.(?:js|css)/g;
 
 /**
- * La huella de una versión: el script de entrada y las hojas de estilo que
- * declara el HTML, sin la base, ordenados y sin repetir. Los modulepreload
- * NO cuentan: al navegar, Vite agrega preloads de los trozos diferidos
- * (páginas bajo demanda) al documento abierto, y contarlos haría creer que
- * hay una versión nueva en cada visita. No hace falta contarlos para
- * detectar cambios: si un trozo compartido cambia, cambia su nombre con
- * huella y con él el contenido —y la huella— del script de entrada que lo
- * referencia.
+ * Exact hashed assets declared by the original HTML, including static
+ * modulepreload links. A lazy page may add links later; those are not a
+ * change to the version that started this document.
  * @param {string} html
  * @returns {string[]}
  */
@@ -75,8 +70,6 @@ export function assetsFromHtml(html) {
   const tagRe = /<(?:script|link)\b[^>]*>/gi;
   let tag;
   while ((tag = tagRe.exec(html))) {
-    const isLink = /^<link/i.test(tag[0]);
-    if (isLink && !/\brel\s*=\s*["']stylesheet["']/i.test(tag[0])) continue;
     const attr = /\b(?:src|href)\s*=\s*["']([^"']+)["']/i.exec(tag[0]);
     if (!attr) continue;
     const match = attr[1].match(ASSET_RE);
@@ -90,15 +83,23 @@ export function assetsFromHtml(html) {
  * @param {Document} doc
  * @returns {string[]}
  */
-export function assetsFromDocument(doc) {
+function readDocumentAssets(doc) {
   if (!doc?.querySelectorAll) return [];
   const found = new Set();
-  for (const el of doc.querySelectorAll("script[src], link[rel=\"stylesheet\"][href]")) {
+  for (const el of doc.querySelectorAll("script[src], link[href]")) {
     const value = el.getAttribute("src") || el.getAttribute("href") || "";
     const match = value.match(ASSET_RE);
     if (match) found.add(match[0]);
   }
   return [...found].sort();
+}
+
+// AutoUpdate is statically imported by main.jsx, before React mounts any
+// lazy route. The parsed HTML is authoritative even after navigation.
+const bootDocument = typeof document === "undefined" ? null : document;
+const bootAssets = readDocumentAssets(bootDocument);
+export function assetsFromDocument(doc) {
+  return doc && doc === bootDocument ? [...bootAssets] : readDocumentAssets(doc);
 }
 
 /** Una sola cadena para guardar y comparar. */
@@ -114,16 +115,7 @@ export function fingerprint(assets) {
  */
 export function compareAssets(current, published) {
   if (!current?.length || !published?.length) return "unknown";
-  // El script de entrada tiene que ser el mismo: si cambia cualquier trozo
-  // (también uno diferido), cambia el nombre al que el de entrada apunta y
-  // con él su propia huella. Y todo el CSS que el HTML publicado declara
-  // tiene que estar en esta pestaña. Lo que esta pestaña tenga DE MÁS no
-  // cuenta: al navegar, las páginas diferidas agregan sus propias hojas de
-  // estilo al documento, y eso no es una versión nueva.
-  const js = (list) => list.filter((asset) => asset.endsWith(".js"));
-  const css = (list) => list.filter((asset) => asset.endsWith(".css"));
-  if (fingerprint(js(current)) !== fingerprint(js(published))) return "new";
-  return css(published).every((asset) => css(current).includes(asset)) ? "same" : "new";
+  return fingerprint(current) === fingerprint(published) ? "same" : "new";
 }
 
 /** Mensaje que la página manda al service worker en espera para que tome el control. */
@@ -178,9 +170,7 @@ export function documentUrl(loc) {
 export function afterReloadResult(expected, current) {
   if (!expected) return null;
   if (!current?.length) return null;
-  // Misma comparación que compareAssets: la pestaña recargada puede traer
-  // hojas de páginas diferidas de más, y eso no es seguir en la anterior.
-  return compareAssets(current, expected.split("|")) === "same" ? "updated" : "still-old";
+  return fingerprint(current) === expected ? "updated" : "still-old";
 }
 
 /**

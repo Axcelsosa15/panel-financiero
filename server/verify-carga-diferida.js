@@ -25,11 +25,13 @@ for (const name of PAGINAS) {
     `${name} no debe importarse de forma estática en App.jsx`,
   );
 }
-assert.match(app, /<Suspense fallback=\{<LoadingSkeleton \/>\}>/, "la página diferida necesita Suspense con el esqueleto de carga");
+assert.match(app, /<Suspense fallback=\{<LoadingSkeleton animated=\{false\} \/>\}>/, "la página diferida necesita Suspense con el esqueleto de carga");
 assert.ok(
-  (app.match(/<Suspense fallback=\{<LoadingSkeleton \/>\}>/g) || []).length >= 2,
+  (app.match(/<Suspense fallback=\{<LoadingSkeleton animated=\{false\} \/>\}>/g) || []).length >= 2,
   "hacen falta dos Suspense: la página del panel completo y la página clásica dentro del marco simple (legacy)",
 );
+assert.match(app, /pageReady = Boolean\(state\) && \(!deferred \|\| committedRoute === route\)/);
+assert.equal((app.match(/<DeferredPageReady route=\{route\} onReady=\{setCommittedRoute\} \/>/g)||[]).length,2);
 assert.match(app, /^import SimpleApp from "\.\/simple\/SimpleApp";$/m, "el modo simple sigue estático: es la carga inicial");
 
 console.log(`✓ verify-carga-diferida en verde: ${PAGINAS.length} páginas del modo completo bajo React.lazy.`);

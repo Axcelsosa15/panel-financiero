@@ -168,6 +168,9 @@ function panelOfflineShell() {
       const files = walkFiles(outDir)
         .filter((file) => file !== "sw.js" && !file.endsWith(".map"))
         .sort();
+      // La versión sigue saliendo de TODOS los archivos: si cambia cualquier
+      // trozo, la caché se renueva y la detección de actualizaciones no se
+      // entera tarde.
       const hash = createHash("sha256");
       for (const file of files) {
         hash.update(file);
@@ -175,6 +178,9 @@ function panelOfflineShell() {
         hash.update(readFileSync(path.join(outDir, file)));
       }
       const version = hash.digest("hex").slice(0, 16);
+      // Full offline contract: optional exports and every build chunk are
+      // precached too. The worker reuses safe unchanged hashed responses from
+      // the previous cache rather than downloading those bytes again.
       const precache = files.map((file) => `./${file}`);
       const next = source
         .replaceAll("__PANEL_CACHE__", version)

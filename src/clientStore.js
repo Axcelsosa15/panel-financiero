@@ -545,6 +545,7 @@ function settingsAreDefault(model) {
     && s.paycheck == null
     && !s.retos
     && !s.topes
+    && !s.reglas
     // A closing-hour preference is user data even if no transactions exist yet.
     && s.cierrePorDia == null
     && bankDirectoryEmpty
@@ -1867,6 +1868,7 @@ export const clientApi = {
       const sortOrder = Math.max(0, ...model.manualPayments.map((payment) => payment.sortOrder || 0)) + 1;
       model.manualPayments.push({
         id: nextId(model.manualPayments),
+        creationId: newCreationId(),
         debtName: optionalText(body.debtName),
         date: optionalDate(body.date),
         amount: optionalAmount(body.amount),

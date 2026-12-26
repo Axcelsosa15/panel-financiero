@@ -27,6 +27,7 @@ import {
   toggleSideCollapsed,
 } from "./uiPrefs";
 import CommandPalette from "./CommandPalette";
+import { downloadHouseholdJson } from "./downloadBackup";
 import LoadingSkeleton from "./LoadingSkeleton";
 import QuickAddFab from "./QuickAddFab";
 import SidePanel from "./SidePanel";
@@ -38,9 +39,9 @@ import { automaticPlanMonthTarget } from "./planMonths.js";
 import { useMobileDrawer } from "./useMobileDrawer";
 import { useShellOffset } from "./useShellOffset";
 // Las páginas del modo completo se cargan al visitarlas (React.lazy): el
-// arranque —y cada actualización— solo descarga el cascarón y el modo
-// simple, que es lo que se usa a diario. El service worker guarda cada
-// página la primera vez que se abre.
+// arranque ejecuta el cascarón y el modo simple, que se usa a diario.
+// La precarga completa del service worker conserva disponibles también
+// las rutas todavía no visitadas cuando no hay conexión.
 const Resumen = lazy(() => import("./pages/Resumen"));
 const Detalle = lazy(() => import("./pages/Detalle"));
 const Mes = lazy(() => import("./pages/Mes"));
@@ -281,14 +282,25 @@ function isTypingTarget(target) {
   return Boolean(target.closest("[contenteditable='true']"));
 }
 
+// This effect commits only after the deferred page has actually mounted.
+// A route with data but an unresolved chunk is not yet a focus/scroll target.
+function DeferredPageReady({ route, onReady }) {
+  useLayoutEffect(() => { onReady(route); }, [route, onReady]);
+  return null;
+}
+
 export default function App() {
   const { route, anchor, historyScroll } = useRoute();
   const master=useMasterPrefs();
   const simpleMode = isSimpleRoute(route);
+  const deferred = !simpleMode || Boolean(simpleRoute(route)?.legacy);
+  const [committedRoute, setCommittedRoute] = useState(null);
+
   const scope=master.powerhouse&&!simpleMode?"patrimonial":"actual";
   const prefsStore=useMemo(()=>presentationStorage(scope),[scope]);
   const [proNav,setProNav]=useState(loadProNav);
   const [state, setState] = useState(null);
+  const pageReady = Boolean(state) && (!deferred || committedRoute === route);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -424,7 +436,7 @@ export default function App() {
   // New pages start at the top; section links retain their own anchor behavior.
   // Al volver atrás, la página vuelve a donde la dejaste (cuando ya hay datos que pintar).
   useEffect(() => {
-    if (anchor) return undefined;
+    if (anchor || !pageReady) return undefined;
     const recarga = state ? tomarScrollRecarga() : null;
     const saved = recarga ?? historyScroll ?? (sessionTrail.cameBack() ? sessionTrail.scrollOf(route) : null);
     if (!saved || !state) {
@@ -447,11 +459,10 @@ export default function App() {
     };
     // state solo importa en la primera carga; después no debe re-disparar el scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route, anchor, Boolean(state), historyScroll]);
+  }, [route, anchor, pageReady, historyScroll]);
 
   // Defer section scroll until the data-backed page has rendered (not the loading placeholder).
   // A data refresh must not pull the reader back to an earlier section.
-  const pageReady = Boolean(state);
   useEffect(() => {
     if (!pageReady || !anchor) return undefined;
     const saved = historyScroll;
@@ -528,6 +539,12 @@ export default function App() {
   }, []);
 
   const closePalette = useCallback(() => setPaletteOpen(false), []);
+
+  // El mismo respaldo de Tus datos, sin duplicarlo: la paleta solo lo dispara,
+  // con el mismo aviso de error que usa el botón «Descargar JSON».
+  const downloadBackup = useCallback(() => {
+    downloadHouseholdJson().catch((error) => alert(error.message || "No se pudo exportar"));
+  }, []);
 
   const openQuickAdd = useCallback(() => {
     setPaletteOpen(false);
@@ -717,7 +734,7 @@ export default function App() {
     const simple = simpleRoute(route);
     const LegacyPage = simple?.legacy ? pageFor(simple.legacy) : null;
     const legacy = LegacyPage && state ? (
-      <Suspense fallback={<LoadingSkeleton />}>
+      <Suspense fallback={<LoadingSkeleton animated={false} />}>
         <LegacyPage
           anchor={anchor}
           onPayment={(row) => {
@@ -733,6 +750,7 @@ export default function App() {
           inFrame
         />
         <QuickAddFab payment={payment} open={quickAddOpen} onClose={closeQuickAdd} state={state} save={save} />
+        <DeferredPageReady route={route} onReady={setCommittedRoute} />
       </Suspense>
     ) : null;
     return (
@@ -753,6 +771,7 @@ export default function App() {
         dismissUndo={dismissUndo}
         loadError={loadError}
         onRetry={loadInitial}
+        onDownloadBackup={state ? downloadBackup : null}
       />
       </MasterContext.Provider>
       </NoticeProvider>
@@ -854,7 +873,7 @@ export default function App() {
                 </div>
               ) : null}
               {master.powerhouse?<ImmersiveRelated route={route}/>:null}
-              <Suspense fallback={<LoadingSkeleton />}>
+              <Suspense fallback={<LoadingSkeleton animated={false} />}>
               <Page
                 key={`dia-${day.epoch}`}
                 onQuickAdd={openQuickAdd}
@@ -867,6 +886,7 @@ export default function App() {
                 uiPrefs={uiPrefs}
                 onUiPrefsChange={applyUiPrefs}
               />
+              <DeferredPageReady route={route} onReady={setCommittedRoute} />
               </Suspense>
             </>
           ) : null}
@@ -895,6 +915,7 @@ export default function App() {
         onToggleDensity={flipDensity}
         onToggleShell={flipShell}
         onToggleSide={flipSide}
+        onDownloadBackup={state ? downloadBackup : null}
         density={density}
         shellCollapsed={shellCollapsed}
         sideCollapsed={sideCollapsed}

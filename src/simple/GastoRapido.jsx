@@ -7,6 +7,7 @@ import BotonAccion from "../BotonAccion.jsx";
 import FondeoRapido from "./FondeoRapido.jsx";
 import { asDate, weekOf } from "../../server/finance.js";
 import { leerMonto } from "../../server/fieldParsers.js";
+import { reglaParaCaptura } from "../../server/reglasSettings.js";
 import { categoriasFrecuentes, expenseCategories, money, parseIso, plantillasFrecuentes } from "./simpleModel.js";
 import { hrefOf } from "./routes.js";
 import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
@@ -103,7 +104,8 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const [amount, setAmount] = useState(previo?.amount ?? prefill?.amount ?? "");
   const [showDetails, setShowDetails] = useState(Boolean(previo ? previo.showDetails : prefill?.notes));
   const [todas, setTodas] = useState(false);
-  const [category, setCategory] = useState(previo?.category ?? prefill?.category ?? null);
+  const [chosenCategory, setCategory] = useState(previo?.category ?? prefill?.category ?? null);
+  const [categoryManual, setCategoryManual] = useState(Boolean(previo?.categoryManual || previo?.category || prefill?.category));
   const [notes, setNotes] = useState(previo?.notes ?? prefill?.notes ?? "");
   // Fecha y hora que no tocaste se ponen al día: el borrador pudo quedar de ayer.
   const [fechaTocada, setFechaTocada] = useState(Boolean(previo?.fechaTocada));
@@ -195,6 +197,9 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const categories = direction === "variable" ? expenseCategories(state)
     : direction === "deuda" ? (state.debts?.rows || []).map((d) => ({ name: d.name, group: "deuda" }))
     : (state.categories || []).filter((c) => c.group === direction);
+  const ruledCategory = reglaParaCaptura(notes, direction, state.settings?.reglas, categories);
+  const suggestedCategory = !categoryManual && !chosenCategory ? ruledCategory : null;
+  const category = chosenCategory || suggestedCategory;
   const frecuentes = categoriasFrecuentes(state, categories);
   const igual = (a, b) => a?.name === b?.name && a?.group === b?.group;
   // La elegida siempre se ve, aunque no sea de las frecuentes.
@@ -208,6 +213,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     setMessage("");
     setAmount(String(plantilla.amount));
     setCategory(plantilla.category);
+    setCategoryManual(true);
     if (plantilla.notes) setNotes(plantilla.notes);
     if (!account.accountId && !account.newAccount) {
       const cuentaId = cuentaDeCategoria(state, plantilla.category.group, plantilla.category.name);
@@ -236,7 +242,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     setRetainedDraft(Boolean(valor));
   };
   useLayoutEffect(() => {
-    retener(dirty ? { acceso: initialDirection, amount, category, notes, date, time, fechaTocada, account, method, planned, direction, mood, showDetails } : null);
+    retener(dirty ? { acceso: initialDirection, amount, category: chosenCategory, categoryManual, notes, date, time, fechaTocada, account, method, planned, direction, mood, showDetails } : null);
   });
 
   const limpiar = () => {
@@ -244,6 +250,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     setAmount("");
     setNotes("");
     setCategory(null);
+    setCategoryManual(false);
     setDate(state.today);
     setTime(localTime());
     setFechaTocada(false);
@@ -466,6 +473,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
                   onClick={() => {
                     setProblem(current => ["category", "notes"].includes(current?.field) ? null : current);
                     setCategory(active ? null : option);
+                    setCategoryManual(true);
                     // Categoría conectada a una cuenta en Presupuesto:
                     // esa cuenta queda elegida sola (si no pusiste otra).
                     if (!active && !account.accountId && !account.newAccount) {
@@ -511,7 +519,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
         <button type="button" className={planned ? "s-chip is-on" : "s-chip"} aria-pressed={planned} onClick={() => { clearProblem("date"); setPlanned(true); setTime(""); setShowDetails(true); }}>Previsto</button>
       </div>
       <div className="s-capture-modes s-capture-directions" role="group" aria-label="Dirección del movimiento">
-        {[["variable", "Salida"], ["ingreso", "Entrada"], ["deuda", "Deuda"], ["ahorro", "Ahorro"]].map(([id, label]) => <button key={id} type="button" className={direction === id ? "s-chip is-on" : "s-chip"} aria-pressed={direction === id} onClick={() => { clearProblem("category"); setDirection(id); setCategory(null); setTodas(false); }}>{label}</button>)}
+        {[["variable", "Salida"], ["ingreso", "Entrada"], ["deuda", "Deuda"], ["ahorro", "Ahorro"]].map(([id, label]) => <button key={id} type="button" className={direction === id ? "s-chip is-on" : "s-chip"} aria-pressed={direction === id} onClick={() => { clearProblem("category"); setDirection(id); setCategory(null); setCategoryManual(false); setTodas(false); }}>{label}</button>)}
       </div>
 
       {veredicto ? (
@@ -565,6 +573,10 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
             <input ref={notesRef} value={notes} aria-invalid={invalidField("notes")} aria-describedby={problemDescription("notes")} onChange={(event) => { clearProblem("notes"); setNotes(event.target.value); }} placeholder="Café, gasolina, farmacia…" />
           </label>
           {problemAt("notes")}
+          {suggestedCategory ? <div className="s-quick-previo s-regla-captura">
+            <span role="status">Por tu regla: <strong>{suggestedCategory.name}</strong>. Revisa la cuenta antes de guardar.</span>
+            <button type="button" className="s-ghost" onClick={() => setCategoryManual(true)}>Quitar sugerencia</button>
+          </div> : ruledCategory && categoryManual && !chosenCategory ? <button type="button" className="s-ghost" onClick={() => setCategoryManual(false)}>{`Usar regla: ${ruledCategory.name}`}</button> : null}
           {!planned ? <label className="s-field"><span>Método de pago</span><input value={method} onChange={(event) => setMethod(event.target.value)} placeholder="ACH, débito, tarjeta…" /></label> : null}
           {!planned ? <button type="button" className="s-link-btn" onClick={() => { setProblem(null); setFondeo(true); }}>¿Es de fondeo? Compra de cuenta o payout →</button> : null}
         </div>

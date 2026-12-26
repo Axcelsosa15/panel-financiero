@@ -26,7 +26,7 @@
 .s-flujo-banda { opacity: 0.32; }
 .s-flujo-nodo rect { fill: var(--s-ink); }
 .s-flujo-nombre { font-size: 12.5px; font-weight: 600; fill: var(--s-ink); }
-.s-flujo-cifra { font-size: 12px; fill: var(--s-muted); font-variant-numeric: tabular-nums; }
+.s-flujo-cifra { font-size: 12.5px; fill: var(--s-muted); font-variant-numeric: tabular-nums; }
 .s-flujo .is-ingreso rect, .s-flujo-banda.is-ingreso, .s-flujo .is-entro rect { fill: var(--s-flujo-ingreso); }
 .s-flujo .is-fijo rect, .s-flujo-banda.is-fijo { fill: var(--s-flujo-fijo); }
 .s-flujo .is-variable rect, .s-flujo-banda.is-variable { fill: var(--s-flujo-variable); }
@@ -42,7 +42,7 @@
 .s-flujo-grupo { padding: 12px 0 4px; }
 .s-flujo-grupo h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 0.95rem; font-weight: 650; color: var(--s-ink); }
 .s-flujo-grupo h3 strong { margin-left: auto; font-variant-numeric: tabular-nums; }
-.s-flujo-pct { font-size: 0.78rem; font-weight: 500; color: var(--s-muted); }
+.s-flujo-pct { font-size: 0.78125rem; font-weight: 500; color: var(--s-muted); }
 .s-flujo-punto { width: 10px; height: 10px; border-radius: 50%; flex: none; align-self: center; background: var(--s-muted); }
 .s-flujo-grupo.is-fijo .s-flujo-punto { background: var(--s-flujo-fijo); }
 .s-flujo-grupo.is-variable .s-flujo-punto { background: var(--s-flujo-variable); }
@@ -60,7 +60,7 @@
 .s-flujo-tabla th:first-child, .s-flujo-tabla td[colspan] { text-align: left; }
 .s-flujo-tabla td[colspan] { white-space: normal; }
 .s-flujo-tabla tbody th { font-weight: 600; color: var(--s-ink); }
-.s-flujo-tabla small { display: block; font-size: 0.74rem; color: var(--s-muted); }
+.s-flujo-tabla small { display: block; font-size: 0.78125rem; color: var(--s-muted); }
 .s-flujo-tabla .is-neg { color: var(--s-bad); }
 .s-flujo-tabla tr.is-vacio th { color: var(--s-muted); font-weight: 500; }
 /* Teléfonos angostos: la tabla entra sin deslizar aunque la letra sea más ancha. */
