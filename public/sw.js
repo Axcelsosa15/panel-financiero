@@ -40,7 +40,15 @@ self.addEventListener("fetch", (event) => {
   // que no hay red ni que hay una versión nueva. Una recarga de la página
   // sí es navegación: sin red se sirve la versión guardada.
   const bypass = request.cache === "reload" || request.cache === "no-store" || request.cache === "no-cache";
-  if (bypass && request.mode !== "navigate") return;
+  // Una recarga normal del navegador también marca los JS/CSS/fuentes con
+  // reload/no-cache. Son archivos inmutables con huella, ya precargados:
+  // saltarse su caché deja el HTML offline pero la app en blanco. La consulta
+  // de versión (HTML), los no-store explícitos, APIs y activos sin huella
+  // siguen yendo a la red como antes.
+  const scope = new URL(self.registration.scope);
+  const immutableAsset = url.pathname.startsWith(`${scope.pathname}assets/`)
+    && /-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+$/.test(url.pathname);
+  if (bypass && request.mode !== "navigate" && (!immutableAsset || request.cache === "no-store")) return;
 
   event.respondWith(responder(request));
 });
