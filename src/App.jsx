@@ -66,6 +66,7 @@ import { isSimpleRoute, renamedPath, simpleRoute } from "./simple/routes.js";
 import { sessionTrail } from "./simple/navMemory.js";
 
 import { parseHashRoute } from "./hashRoute";
+import { canonicalClassicRoute } from "./routeAliases";
 import { isStatePayload } from "./statePayload";
 import {createSaveQueue} from "./saveQueue.js";
 import { hasNavigationDrafts, installDraftUnloadGuard, setRetainedDraft } from "./draftGuard.js";
@@ -89,6 +90,13 @@ function useRoute() {
     if (initial.path.startsWith("/inversiones")) {
       window.location.replace(`${window.location.pathname}${window.location.search}#/equity`);
       return "/equity";
+    }
+    // Alias con nombre (TD22): la URL queda en la ruta canónica de siempre.
+    const canonical = canonicalClassicRoute(initial.path);
+    if (canonical !== initial.path) {
+      const anchorPart = initial.anchor ? `#${initial.anchor}` : "";
+      window.location.replace(`${window.location.pathname}${window.location.search}#${canonical}${anchorPart}`);
+      return canonical;
     }
     return initial.path;
   });
@@ -191,6 +199,14 @@ function useRoute() {
         window.location.replace(`${window.location.pathname}${window.location.search}#/equity`);
         setRoute("/equity");
         setAnchor("");
+        return;
+      }
+      const canonical = canonicalClassicRoute(path);
+      if (canonical !== path) {
+        const anchorPart = nextAnchor ? `#${nextAnchor}` : "";
+        window.location.replace(`${window.location.pathname}${window.location.search}#${canonical}${anchorPart}`);
+        setRoute(canonical);
+        setAnchor(nextAnchor);
         return;
       }
       setRoute(path);
