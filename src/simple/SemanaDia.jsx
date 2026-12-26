@@ -89,18 +89,12 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
     <section className="s-card s-mes-ledger" aria-label={label}>
       <div className="s-card-head">
         <h3>Movimientos</h3>
-        <span className="s-muted">{items.length} en total</span>
+        <span className="s-muted" role="status">{filtering ? `${visible.length} de ${items.length}` : `${items.length} en total`}</span>
       </div>
       <div className="s-mes-tools">
         <input type="search" aria-label="Buscar movimientos" placeholder="Buscar nombre, nota, monto…" value={query} onChange={(event) => setQuery(event.target.value)} />
         <SectionFilterChips filters={filters} sectionId={sectionId} setSectionId={setSectionId} />
       </div>
-      {filtering ? (
-        <p className="s-note">
-          Filtro activo: {visible.length} de {cuenta(items.length, "movimiento", "movimientos")}.{" "}
-          <button type="button" className="s-link-btn" onClick={() => { setQuery(""); setSectionId("all"); }}>Quitar filtros</button>
-        </p>
-      ) : null}
       <div className="s-mes-select" role="toolbar" aria-label="Acciones en grupo">
         {selectedVisible.length ? (
           <>
@@ -111,9 +105,12 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
           </>
         ) : (
           <button type="button" className="s-link-btn" onClick={() => setSelected(new Set(visible.map((txn) => txn.id)))} disabled={!visible.length}>
-            Seleccionar los {visible.length} visibles
+            {/* Corto con filtro: junto a «Quitar filtros» tiene que caber en una línea a 320 px. */}
+            {filtering ? `Seleccionar ${visible.length}` : `Seleccionar los ${visible.length} visibles`}
           </button>
         )}
+        {/* En esta fila, que siempre está: un aviso aparte empujaba la lista al filtrar. */}
+        {filtering ? <button type="button" className="s-link-btn" onClick={() => { setQuery(""); setSectionId("all"); }}>Quitar filtros</button> : null}
       </div>
       {selectedVisible.length ? (
         <div className="s-legacy s-legacy-inline">
