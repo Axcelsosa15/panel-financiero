@@ -71,7 +71,7 @@ export default function Paycheck({state, save}) {
         <p>Incluye comida, transporte y otros gastos aún sin registrar. No repitas los pagos, atrasos o mínimos ya reservados por el sistema.</p>
         <p>El cheque, el neto por hora, los gastos y el saldo mínimo se guardan y se comparten con el diseño nuevo y tus otros aparatos.</p>
         {hayGuardado && <p><button type="button" className="button ghost" style={{minHeight:44}} onClick={borrar}>Borrar lo guardado</button></p>}
-        <a href="#/cuentas">Revisar cuentas</a> · <a href="#/presupuesto">Presupuesto</a>
+        <p className="pay-links"><a href="#/cuentas">Revisar cuentas</a> · <a href="#/presupuesto">Presupuesto</a></p>
       </section>
       </WorkspacePanel>
       <WorkspacePanel id="available" label="Disponible hasta el cobro" span={7} minSpan={4}>
