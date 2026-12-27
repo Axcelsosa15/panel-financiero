@@ -73,10 +73,11 @@ function storedBody(state) {
 
 /** Only the fields whose displayed default is zero are equivalent to blank.
  * A confirmed zero paycheck/essentials/weekly is different from unknown. */
-const same = (a, b) => PAYCHECK_KEYS.every(key => {
+const sameField = (key, a, b) => {
   const left=a?.[key]??null, right=b?.[key]??null;
   return key==="floor"||key==="hourlyNet" ? (left??0)===(right??0) : left===right;
-});
+};
+const same = (a, b) => PAYCHECK_KEYS.every(key => sameField(key, a, b));
 /** Lo que muestra un campo sin valor guardado (igual que paycheckDefaults). */
 const EMPTY = { net: "", hourlyNet: "0", essentials: "", weekly: "", floor: "0" };
 const NOMBRES = {
@@ -160,8 +161,31 @@ export function useSharedScenario(state, save, input, setInput) {
   // Cambió en la nube (otra vista u otro aparato): se refleja aquí ANTES de programar escrituras.
   useLayoutEffect(() => {
     if (seen.current === storedKey) return;
+    const before = JSON.parse(seen.current);
     seen.current = storedKey;
-    if (pending.current) return;
+    const draft = scenarioBody(input);
+    if (pending.current || !draft || failedBodyKey === JSON.stringify(draft)) {
+      // Rebase only untouched fields, even when one input is currently invalid
+      // or a save failed. An invalid field has no parseable value but is still
+      // a local edit, not permission to replace it on remote refresh.
+      const untouched = PAYCHECK_KEYS.filter(key => {
+        try {
+          const value = paycheckAmount(input?.[key], message => { throw Error(message); });
+          return sameField(key, { [key]: value }, before);
+        } catch { return false; }
+      });
+      if (untouched.some(key => !sameField(key, before, stored))) {
+        adopting.current = true;
+        setInput(prev => {
+          const next = { ...prev };
+          for (const key of untouched) next[key] = stored[key] == null ? EMPTY[key] : String(stored[key]);
+          return next;
+        });
+      }
+      // If only a dirty field changed remotely, the already-pending local
+      // value remains in the form; let the next effect reschedule its save.
+      return;
+    }
     adopting.current=true;
     setInput((prev) => {
       if (same(scenarioBody(prev), stored)) return prev;
