@@ -11,7 +11,7 @@ import { compute } from "./finance.js";
 import { simpleSummary } from "../src/simple/simpleModel.js";
 import { accountTotals } from "../src/cuentasStats.js";
 import { patrimonialSummary } from "../src/master/patrimonialSummary.js";
-import { trazaCuenta, trazaLiquido, trazaPresupuesto, calidadSaldos } from "../src/trazaCuentas.js";
+import { trazaCuenta, trazaLiquido, trazaPresupuesto, trazaPatrimonio, calidadSaldos } from "../src/trazaCuentas.js";
 
 const c = (n) => Math.round(n * 100);
 const base = (extra = {}) => ({
@@ -85,8 +85,8 @@ function check(name, fn) {
 check("cuenta: saldo inicial, movimientos por mes, transferencias y tarjeta con su signo", () => {
   const state = leer(base({ txns: [
     txn(1, "2026-12-01", "ingreso", "Cheque", 900, 1), txn(2, "2026-12-03", "variable", "Comida", 45.67, 1),
-    txn(3, "2026-12-04", "transferencia", null, 100, 1, { transferGroupId: "g", transferLeg: "out" }),
-    txn(4, "2026-12-04", "transferencia", null, 100, 3, { transferGroupId: "g", transferLeg: "in" }),
+    txn(3, "2026-12-04", "transferencia", null, 100, 1, { transferGroupId: 1, transferLeg: "out" }),
+    txn(4, "2026-12-04", "transferencia", null, 100, 3, { transferGroupId: 1, transferLeg: "in" }),
     txn(5, "2026-12-05", "variable", "Zapatos", 60, 3), txn(6, "2026-12-30", "fijo", "Seguro", 80, 1),
     txn(7, null, "variable", "Sin fecha", 5, 1), txn(8, "2026-12-06", "variable", "Sin monto", null, 1), txn(9, "2027-01-02", "fijo", "Enero", 7, 2),
   ] }));
@@ -178,6 +178,37 @@ check("fecha inválida o ausente y monto pendiente no se convierten en saldo con
   assert.equal(JSON.stringify(state),before,"sólo se leen datos");
 });
 
+check("una transferencia sin contrapartida no confirma el patrimonio de hoy", () => {
+  const rows=[txn(1,"2026-12-10","transferencia","Abono sin par",75.03,1,{transferGroupId:7,transferLeg:"in"})];
+  const accounts=[
+    {id:1,kind:"banco",openingBalance:17.50,name:"Banco QA",sortOrder:1},
+    {id:2,kind:"efectivo",openingBalance:200,name:"Cuenta sin transferencias",sortOrder:2},
+  ];
+  const state=leer(base({accounts,txns:rows}));
+  const before=JSON.stringify(state);
+  const quality=calidadSaldos(state);
+  const bank=trazaCuenta(state,1),unaffected=trazaCuenta(state,2);
+  cuadra(bank,92.53,"saldo registrado, no confirmado",true);
+  assert.match(bank.provisional.join(" "),/transferencia sin conciliar/);
+  assert.deepEqual(quality.get(1),bank.provisional);
+  assert.deepEqual(quality.get(2),[]);
+  cuadra(unaffected,200,"otra cuenta");
+  cuadra(trazaLiquido(state),292.53,"saldo agregado provisional",true);
+  cuadra(trazaPatrimonio(state),292.53,"patrimonio provisional",true);
+  assert.ok(patrimonialSummary(state).warnings.some(w=>w[1]==="cuentas con transferencias sin conciliar"));
+  assert.equal(JSON.stringify(state),before);
+  const valid=leer(base({accounts,txns:[...rows,txn(2,"2026-12-10","transferencia","Salida",75.03,2,{transferGroupId:7,transferLeg:"out"})]}));
+  cuadra(trazaCuenta(valid,1),92.53,"par válido");
+  cuadra(trazaCuenta(valid,2),124.97,"par válido");
+  cuadra(trazaLiquido(valid),217.50,"no altera el total");
+  const stringGroup=leer(base({accounts,txns:[
+    {...rows[0],transferGroupId:"7"},txn(2,"2026-12-10","transferencia","Salida",75.03,2,{transferGroupId:"7",transferLeg:"out"})
+  ]}));
+  cuadra(trazaCuenta(stringGroup,1),92.53,"grupo legado no verificable",true);
+  cuadra(trazaCuenta(stringGroup,2),124.97,"grupo legado no verificable",true);
+  const future=leer(base({accounts,txns:[{...rows[0],date:"2026-12-25"}]}));
+  cuadra(trazaCuenta(future,1),17.5,"transferencia futura no entra hoy");
+});
 check("cuenta de tarjeta sin inicial no contamina el total sin tarjetas", () => {
   const state = leer(base({ accounts: [
     { id: 1, kind: "banco", name: "Banco", openingBalance: 0, sortOrder: 1 },
@@ -233,7 +264,7 @@ check("300 hogares al azar cuadran al centavo", () => {
       const date = rnd() < 0.05 ? null : dia > 31 ? `2027-01-${String(dia - 31).padStart(2, "0")}` : `2026-12-${String(dia).padStart(2, "0")}`;
       if (rnd() < 0.2) {
         const monto = cent(300) + 0.01, a = 1 + Math.floor(rnd() * 4), b = (a % 4) + 1;
-        txns.push(txn(n * 10, date, "transferencia", null, monto, a, { transferGroupId: `g${n}`, transferLeg: "out" }), txn(n * 10 + 1, date, "transferencia", null, monto, b, { transferGroupId: `g${n}`, transferLeg: "in" }));
+        txns.push(txn(n * 10, date, "transferencia", null, monto, a, { transferGroupId: n, transferLeg: "out" }), txn(n * 10 + 1, date, "transferencia", null, monto, b, { transferGroupId: n, transferLeg: "in" }));
       } else {
         const [section, name] = nombres[Math.floor(rnd() * nombres.length)];
         txns.push(txn(n * 10, date, section, name, rnd() < 0.05 ? null : cent(400) + 0.01, 1 + Math.floor(rnd() * 5)));

@@ -13,6 +13,7 @@ export function patrimonialSummary(state = {}){
  const dateMissing=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("sin fecha"))).length;
  const dateInvalid=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("fecha inválida"))).length;
  const amountMissing=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("sin importe"))).length;
+ const transferPending=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("transferencia sin conciliar"))).length;
  const saldoProvisional=cashRows.some(a=>saldoCalidad.get(a.id)?.length);
  const missingInvestments=investments.filter(a=>!known(a.currentValue)).length;
  const missingSavings=savings.filter(a=>!known(a.balance)).length;
@@ -27,6 +28,7 @@ export function patrimonialSummary(state = {}){
   [dateMissing,"cuentas con movimientos sin fecha","/cuentas"],
   [dateInvalid,"cuentas con fechas inválidas","/cuentas"],
   [amountMissing,"cuentas con movimientos sin importe","/cuentas"],
+  [transferPending,"cuentas con transferencias sin conciliar","/cuentas"],
   [missingInvestments,"inversiones sin valoración","/equity"],
   [missingSavings,"ahorros sin saldo","/equity"],
   [errores(calidadPatrimonio.capital),"inversiones o ahorros con importes por revisar","/equity"],
