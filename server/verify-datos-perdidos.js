@@ -262,6 +262,24 @@ for (const conDb of [false, true]) {
     assert.equal(clientApi.exportModel().household.name, "Importado", "se puede recuperar el hogar previo después del reintento");
   });
 
+  await check(`${donde}: una lectura de confirmación fallida conserva el respaldo original y permite reintentar`, async () => {
+    usar();
+    await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Importado"; }), { replace: true });
+    const antes = [store.get(STORAGE_KEY), store.get(BACKUP_KEY)];
+    const infoAnterior = clientApi.backupInfo();
+    const textoAnterior = infoAnterior.db ? datos.get(infoAnterior.db)?.texto : null;
+    failBackup = "readback";
+    try {
+      await assert.rejects(async () => clientApi.restoreBackup(), /almacenamiento del navegador está lleno/);
+      assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], antes);
+      if (infoAnterior.db) assert.equal(datos.get(infoAnterior.db)?.texto, textoAnterior);
+    } finally { failBackup = false; failBackupRead = false; }
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().household.name, base.household.name);
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().household.name, "Importado");
+  });
+
   if (!conDb) continue;
 
   await check("IndexedDB: si falla la lectura de una ficha recién escrita, no borrar su texto", async () => {

@@ -38,6 +38,7 @@ import {
   readBackup,
   readModel,
   writeBackup,
+  writeBackupInfo,
   writeModel,
 } from "../src/storageSafety.js";
 import {
@@ -190,6 +191,57 @@ check("respaldo va y vuelve entero", () => {
 check("respaldo que no cabe no rompe la operación", () => {
   const storage = fakeStorage({ failOn: (key) => key === BACKUP_KEY });
   assert.equal(writeBackup(model(), { storage }), null);
+});
+
+check("una copia anterior ilegible no se sobrescribe al guardar hogar ni ficha", () => {
+  const storage = fakeStorage();
+  writeBackup(model(), { storage, label: "anterior" });
+  const anterior = storage.map.get(BACKUP_KEY);
+  const get = storage.getItem;
+  storage.getItem = (key) => {
+    if (key === BACKUP_KEY) throw new Error("lectura bloqueada");
+    return get(key);
+  };
+  assert.equal(writeBackup(model(), { storage, label: "nueva" }), null);
+  assert.equal(writeBackupInfo({ db: "respaldo:nuevo" }, { storage }), false);
+  assert.equal(storage.map.get(BACKUP_KEY), anterior);
+});
+
+for (const ficha of [false, true]) check(`la lectura incierta conserva la copia anterior (${ficha ? "ficha" : "hogar"})`, () => {
+  const storage = fakeStorage();
+  writeBackup(model(), { storage, label: "anterior" });
+  const anterior = storage.map.get(BACKUP_KEY);
+  const get = storage.getItem;
+  const set = storage.setItem;
+  let incierta = false;
+  storage.setItem = (key, value) => { set(key, value); if (key === BACKUP_KEY) incierta = true; };
+  storage.getItem = (key) => {
+    if (key === BACKUP_KEY && incierta) throw new Error("lectura de confirmación bloqueada");
+    return get(key);
+  };
+  if (ficha) assert.equal(writeBackupInfo({ db: "respaldo:nuevo" }, { storage }), false);
+  else assert.equal(writeBackup(model(), { storage, label: "nueva" }), null);
+  assert.equal(storage.map.get(BACKUP_KEY), anterior);
+});
+
+check("una copia confirmada por otra pestaña no se pisa al recuperar una lectura fallida", () => {
+  const storage = fakeStorage();
+  writeBackup(model(), { storage, label: "anterior" });
+  const otra = JSON.stringify({ savedAt: "2026-12-20", label: "otra pestaña", model: model() });
+  const get = storage.getItem;
+  const set = storage.setItem;
+  let fallar = false;
+  storage.setItem = (key, value) => { set(key, value); if (key === BACKUP_KEY) fallar = true; };
+  storage.getItem = (key) => {
+    if (key === BACKUP_KEY && fallar) {
+      fallar = false;
+      storage.map.set(BACKUP_KEY, otra);
+      throw new Error("lectura fallida");
+    }
+    return get(key);
+  };
+  assert.equal(writeBackup(model(), { storage, label: "nueva" }), null);
+  assert.equal(storage.map.get(BACKUP_KEY), otra);
 });
 
 check("respaldo con forma inválida se ignora", () => {

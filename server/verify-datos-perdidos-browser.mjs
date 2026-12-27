@@ -117,6 +117,52 @@ try {
     await context.close();
   }
 
+  // La ficha puede haberse escrito correctamente y fallar justo al leerla.
+  // La restauración abortada no debe convertir el respaldo en una copia de lo
+  // que ya está vivo (perdiendo el hogar que se quería recuperar).
+  {
+    const actual = hogar(8, "Hogar actual");
+    const vieja = hogar(3, "Respaldo anterior");
+    const { context, page, errores } = await abrir({ datos: {
+      [key]: JSON.stringify(actual),
+      [`${key}.respaldo`]: JSON.stringify({ savedAt: "2026-12-19T15:00:00.000Z", label: "antes de importar JSON", model: vieja }),
+    } });
+    await page.goto(`${base}/ajustes`);
+    await hasta(page, (k) => JSON.parse(localStorage.getItem(`${k}.respaldo`) || "null")?.db, "respaldo migrado", key);
+    const respaldo = await textoRespaldo(page);
+    await page.evaluate((backupKey) => {
+      const set = Storage.prototype.setItem;
+      const get = Storage.prototype.getItem;
+      let fallarLectura = false;
+      Storage.prototype.setItem = function(k, value) {
+        set.call(this, k, value);
+        if (k === backupKey) fallarLectura = true;
+      };
+      Storage.prototype.getItem = function(k) {
+        if (k === backupKey && fallarLectura) {
+          fallarLectura = false;
+          throw new Error("lectura de respaldo falló");
+        }
+        return get.call(this, k);
+      };
+    }, `${key}.respaldo`);
+    await page.locator(".backup-notice").getByRole("button", { name: "Deshacer" }).click();
+    await page.getByText(/almacenamiento del navegador está lleno/).first().waitFor();
+    assert.equal((await vivo(page)).txns.length, 8);
+    // Recargamos para recuperar acceso normal al storage, no para restaurar
+    // la copia anterior: esta ya debe haber quedado conservada en el disco.
+    await page.reload();
+    assert.equal(await textoRespaldo(page), respaldo);
+    assert.ok(await cabe(page));
+    await page.locator(".backup-notice").getByRole("button", { name: "Deshacer" }).click();
+    await hasta(page, (k) => JSON.parse(localStorage.getItem(k)).txns.length === 3, "se restaura al reintentar", key);
+    await page.locator(".backup-notice").getByRole("button", { name: "Deshacer" }).click();
+    await hasta(page, (k) => JSON.parse(localStorage.getItem(k)).txns.length === 8, "se puede deshacer el reintento", key);
+    assert.deepEqual(errores, []);
+    console.log("ok  móvil: falló la lectura de confirmación, se conserva el respaldo anterior y vuelve al reintentar");
+    await context.close();
+  }
+
   // 3. Aviso de choques, en los dos diseños y dos anchos.
   const conChoques = guardarChoques(hogar(3), [
     { lista: "txns", fila: 1, nombre: "Compra 1", ruta: ["amount"], queda: 10, descartado: 45.5 },
