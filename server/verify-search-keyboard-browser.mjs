@@ -4,12 +4,13 @@ import {chromium} from "playwright";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
-const key="panel-financiero-model-v1",base="http://127.0.0.1:4173/panel-financiero/#";
+const key="panel-financiero-model-v1",origin=`http://127.0.0.1:${process.env.PF_PREVIEW_PORT || "4173"}/`,base=origin+"panel-financiero/#";
 try{
- for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",390]]){
+ for(const [full,daily,width] of [["actual","actual",1440],["actual","actual",320],["patrimonial","v3",390],["patrimonial","v3",430]]){
   const model=seedToModel(initialData());model.accounts.push({id:88,name:"Cuenta teclado QA",kind:"banco",openingBalance:200,sortOrder:1});
+  model.accounts.push(...Array.from({length:38},(_,i)=>({id:101+i,name:`Banco prueba ${String(i+1).padStart(2,"0")}`,kind:"banco",openingBalance:i,sortOrder:i+2})));
   const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce"});
-  await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
   const p=await cx.newPage();p.setDefaultTimeout(8000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
   await p.addInitScript(({key,model,full,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full,daily}));}},{key,model,full,daily});
   for(const simple of [false,true]){
@@ -33,6 +34,28 @@ try{
    await p.waitForURL(simple?"**/#/patrimonio#cuenta-88":"**/#/cuentas#cuenta-88");
    await p.locator("#cuenta-88").waitFor({state:"attached"});
    assert.equal(await p.locator("#cuenta-88").count(),1);
+   if (!simple) {
+    await p.goto(base+"/panorama");await trigger.click();await focused();
+    await input.fill("Banco prueba");
+    const filter=dialog.getByRole("combobox",{name:"Filtrar por tipo de resultado"});
+    await filter.selectOption("cuenta");
+    const status=dialog.getByRole("status");
+    assert.equal(await status.textContent(),"6 de 38");
+    const more=dialog.getByRole("button",{name:"Mostrar más resultados"});
+    const touchTarget=await more.boundingBox(); assert.ok(touchTarget.height>=44);
+    const filterBox=await filter.boundingBox();assert.ok(filterBox.height>=44);
+    await input.press("ArrowDown");const selectedBefore=await selected.textContent();
+    await more.click();assert.equal(await status.textContent(),"26 de 38");
+    assert.equal(await selected.textContent(),selectedBefore,"expansion preserves keyboard selection by ID");
+    await more.click();assert.equal(await status.textContent(),"38 de 38");
+    assert.equal(await more.count(),0);await focused();
+    assert.equal(await dialog.locator('.cmd-list [role="option"]').count(),38);
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"palette fits mobile width");
+    assert.ok(await dialog.locator(".cmd-list").evaluate(el=>el.scrollHeight>el.clientHeight),"list remains scrollable");
+    const last=dialog.getByRole("option",{name:/Banco prueba 38/});
+    await last.click();await p.waitForURL("**/#/cuentas#cuenta-138");
+    await p.locator("#cuenta-138").waitFor({state:"attached"});
+   }
   }
   assert.deepEqual(errors,[]);await cx.close();console.log("PASS keyboard search and record link",full,daily,width);
  }
