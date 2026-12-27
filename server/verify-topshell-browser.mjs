@@ -23,12 +23,13 @@
  *  - La migaja no repite el grupo de navegación.
  */
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
-const base = "http://127.0.0.1:4173/panel-financiero/";
+const base = process.env.TOPSHELL_TEST_URL || "http://127.0.0.1:4173/panel-financiero/";
 const key = "panel-financiero-model-v1";
 
 // El caso peor para el alto: las tres cifras con valor.
@@ -157,9 +158,53 @@ async function check(viewport, label, maxHeight) {
   }
 }
 
+async function checkDrawer(full, width, reducedMotion) {
+  const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,reducedMotion,hasTouch:true});
+  await context.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+  const page=await context.newPage();page.setDefaultTimeout(10000);
+  if(reducedMotion==="no-preference"){const cdp=await context.newCDPSession(page);await cdp.send("Emulation.setCPUThrottlingRate",{rate:4});}
+  await page.clock.setFixedTime(new Date(`${day}T12:00:00`));
+  const errors=[];page.on("pageerror",e=>errors.push(e.message));
+  await page.addInitScript(({key,model,full})=>{
+    if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full}));}
+  },{key,model,full});
+  try {
+    await page.goto(base+"#/panorama");
+    await page.locator(".app-main h1").first().waitFor();
+    const original=await page.evaluate(k=>localStorage.getItem(k),key);
+    const trigger=page.locator(".nav-toggle:visible");
+    const drawer=page.locator("#main-side-panel");
+    const close=drawer.getByRole("button",{name:"Cerrar",exact:true});
+    await trigger.click();await drawer.locator("a").first().waitFor();
+    await waitForPageState(page,()=>document.activeElement?.matches(".side-panel-close"));
+    assert.ok(await close.evaluate(el=>el===document.activeElement),"opening moves focus into navigation");
+    assert.equal(await drawer.getAttribute("role"),"dialog","mobile drawer announces a modal navigation surface");
+    assert.equal(await drawer.getAttribute("aria-modal"),"true");
+    for(const key of ["Tab","Shift+Tab"])for(let i=0;i<25;i++){
+      await page.keyboard.press(key);
+      assert.ok(await drawer.evaluate(el=>el.contains(document.activeElement)),`${full} ${width}: focus cannot leave the open drawer`);
+    }
+    await page.keyboard.press("Control+k");assert.equal(await page.locator(".cmd-dialog").count(),0);
+    await page.keyboard.press("Escape");await page.locator("#main-side-panel[inert]").waitFor({state:"attached"});
+    assert.ok(await trigger.evaluate(el=>el===document.activeElement),"Escape returns focus to mobile menu trigger");
+    await trigger.click();await drawer.waitFor();
+    await page.setViewportSize({width:1024,height:900});
+    await waitForPageState(page,()=>!document.documentElement.classList.contains("side-panel-open"));
+    assert.notEqual(await drawer.getAttribute("role"),"dialog","desktop sidebar stays non-modal");
+    await page.setViewportSize({width,height:844});
+    await page.locator("#main-side-panel[inert]").waitFor({state:"attached"});
+    assert.equal(await trigger.getAttribute("aria-expanded"),"false","returning to mobile does not resurrect an old drawer");
+    await trigger.click();await close.click();await page.locator("#main-side-panel[inert]").waitFor({state:"attached"});
+    assert.ok(await trigger.evaluate(el=>el===document.activeElement),"explicit close restores trigger too");
+    assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),original);
+    assert.deepEqual(errors,[]);
+    console.log("PASS drawer",full,width,reducedMotion,"focus, keyboard containment, exit and resize without financial writes");
+  }finally{await context.close();}
+}
 try {
   await check({ width: 390, height: 844 }, "móvil 390px", 170);
   await check({ width: 1440, height: 900 }, "escritorio", 180);
+  for (const [full,width,motion] of [["actual",320,"reduce"],["patrimonial",390,"no-preference"],["actual",430,"no-preference"],["patrimonial",430,"reduce"]]) await checkDrawer(full,width,motion);
   console.log("PASS cabecera: presupuesto de alto y de controles, menú de ajustes");
 } finally {
   await browser.close();

@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 const MOBILE_MQ = "(max-width: 700px)";
 
 /**
- * Mobile side-drawer open state + media query + Escape / body scroll lock.
+ * Mobile side-drawer state, media query and body scroll lock. Keyboard/focus
+ * are handled by the shared dialog contract in SidePanel.
  * Desktop keeps the panel in the grid; this only drives the ≤700px drawer.
  */
 export function useMobileDrawer({ route, anchor } = {}) {
@@ -19,46 +20,31 @@ export function useMobileDrawer({ route, anchor } = {}) {
 
   useEffect(() => {
     const mq = window.matchMedia(MOBILE_MQ);
-    const sync = () => setMobileDrawer(mq.matches);
+    const sync = () => {
+      setMobileDrawer(mq.matches);
+      // Leaving the mobile breakpoint ends the modal, not just its visual
+      // presentation. Rotating back must start with the drawer closed.
+      if (!mq.matches) setOpen(false);
+    };
     sync();
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  function focusNavToggle() {
-    window.requestAnimationFrame(() => {
-      document.querySelector(".nav-toggle")?.focus?.({ preventScroll: true });
-    });
-  }
-
-  function closeDrawer() {
-    setOpen(false);
-    if (mobileDrawer) focusNavToggle();
-  }
+  function closeDrawer() { setOpen(false); }
 
   useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event) => {
-      if (event.key === "Escape") closeDrawer();
-    };
-    window.addEventListener("keydown", onKey);
+    if (!open || !mobileDrawer) return undefined;
     document.documentElement.classList.add("side-panel-open");
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.documentElement.classList.remove("side-panel-open");
-    };
+    return () => document.documentElement.classList.remove("side-panel-open");
   }, [open, mobileDrawer]);
 
   return {
     open,
     setOpen,
     mobileDrawer,
-    openDrawer: () => setOpen(true),
+    openDrawer: () => { if (mobileDrawer) setOpen(true); },
     closeDrawer,
-    toggleDrawer: () => setOpen((value) => {
-      const next = !value;
-      if (!next && mobileDrawer) focusNavToggle();
-      return next;
-    }),
+    toggleDrawer: () => { if (mobileDrawer) setOpen(value => !value); },
   };
 }
