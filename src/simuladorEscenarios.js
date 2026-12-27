@@ -182,13 +182,13 @@ function calcular(state, cheque, cambios) {
   const faltan = queFaltaEnCheque(cheque);
   if (faltan.length) return { deuda, faltan };
   const plan = planPaycheck(state, { ...cheque, extraOutflows: salen, extraInflows: entran, sinCobro });
-  if (plan.error) return { deuda, faltan, error: plan.error };
+  if (plan.error) return { deuda, faltan, error: plan.error, warnings: plan.warnings };
   const curva = puntos(state, cheque, plan);
   const anio = plan.horizons.at(-1);
   const bajo = curva.reduce((menor, punto) => (punto.low < menor.low ? punto : menor));
   const piso = cents(cheque.floor || 0);
   return {
-    deuda, faltan, curva, piso,
+    deuda, faltan, curva, piso, warnings: plan.warnings,
     falta: anio.gap || null,
     bajo: anio.low, fechaBajo: bajo.date,
     cuanto: Math.max(0, piso - cents(anio.low)) / 100,

@@ -123,6 +123,22 @@ check("sin datos de Cheque no se inventa un día; sin deudas queda el efectivo",
   assert.equal(typeof sinDeuda.bajo, "number");
 });
 
+check("el simulador no oculta los avisos del mismo Cheque cuando el total alcanza", () => {
+  const { state, cheque } = leer(hogar({
+    debts: [], budgetLines: [],
+    accounts: [{ id: 1, kind: "banco", name: "Débito QA", openingBalance: 25, sortOrder: 1 }, { id: 2, kind: "banco", name: "Reserva QA", openingBalance: 225, sortOrder: 2 }],
+    txns: [{ id: 1, monthId: 1, week: 1, date: "2026-12-03", section: "variable", name: "Pago próximo", amount: 80, accountId: 1, sortOrder: 1 }],
+  }), { net: "0", weekly: "0", essentials: "0", floor: "0" });
+  const directo = planPaycheck(state, cheque);
+  assert.equal(directo.available, 170);
+  assert.ok(directo.warnings.some(w => w.includes("Débito QA") && w.includes("$55.00")));
+  for (const cambios of [[], [compra(10, "2026-12-03")]]) {
+    const r = evaluar(state, cheque, cambios);
+    assert.equal(r.falta, null, "la proyección total no implica que cada cuenta tenga fondos");
+    assert.deepEqual(r.warnings, directo.warnings, "la misma advertencia al usuario");
+  }
+});
+
 check("montos y fechas raras se dicen; no se calculan a medias", () => {
   const { state, cheque } = leer();
   for (const malo of [compra("1.005", "2027-01-10"), compra("0x20", "2027-01-10"), compra("1e2", "2027-01-10"), compra("5$2", "2027-01-10"), compra("abc", "2027-01-10"), compra("-5", "2027-01-10"), compra("2000000", "2027-01-10"), compra(5, "2026-12-01"), compra(5, "2027-12-02"), compra(5, "")]) {
