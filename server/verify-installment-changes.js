@@ -43,8 +43,9 @@ for(const override of [
  assert.deepEqual(partsFor(plan,cycle).map(p=>[p.date,p.amount,p.origin]),validParts.map(p=>[p.date,p.amount,p.origin]),"usar base contractual completa al fallar el ajuste");
  assert.deepEqual(rows(fixtureModel).map(r=>[r.amount,r.paid,r.remaining]),[[100.01,50.01,50],[199.99,0,199.99]]);
  assert.equal(rows(fixtureModel).reduce((sum,r)=>sum+Math.round(r.remaining*100),0),24999);
+ assert.ok(rows(fixtureModel).every(r=>r.adjustmentFallback),"el ajuste inválido no se presenta como fechas elegidas");
  const computed=compute(fixtureModel,today), cheque=planPaycheck(computed,{...paycheckDefaults(computed),net:"0",essentials:"0",weekly:"0",floor:"0",extra:"0"});
- assert.ok(!cheque.error);const projected=cheque.timeline.filter(day=>day.date.startsWith(cycle)).flatMap(day=>day.items).filter(item=>item.name==="Fixture");
+ assert.ok(!cheque.error);assert.ok(cheque.warnings.some(x=>x.includes("ajuste guardado")&&x.includes("Fixture")));const projected=cheque.timeline.filter(day=>day.date.startsWith(cycle)).flatMap(day=>day.items).filter(item=>item.name==="Fixture");
  assert.equal(projected.reduce((sum,item)=>sum+Math.round(item.amount*100),0),24999,"Cheque y Próximos reservan los mismos centavos pendientes");
  assert.equal(JSON.stringify(fixtureModel),raw,"la lectura no reescribe los ajustes");
 }
@@ -53,6 +54,16 @@ assert.deepEqual(rows(fixture(validSplit,50.01)).map(r=>[r.amount,r.paid,r.remai
 for(const invalidParts of [[{date:"2026-12-32",amount:300}],[null],[{date:"2026-12-28",amount:0}]]){
  assert.equal(partsFor({repeat:false,parts:invalidParts},cycle),null,"no inventar una plantilla inválida");
 }
+// A well-formed legacy template can nevertheless disagree with the actual
+// parent obligation. Do not use its small amount as confirmed money due.
+const wrongTemplate={repeat:false,parts:[{date:"2026-12-28",amount:.01}]};
+const wrong=fixture(wrongTemplate,0),rawWrong=JSON.stringify(wrong),computedWrong=compute(wrong,today);
+assert.equal(rows(wrong).reduce((t,r)=>t+Math.round(r.remaining*100),0),30000,"the parent contractual total controls the fallback");
+assert.ok(rows(wrong).every(r=>r.planIssue),"the fallback must be visible, not a silently repaired plan");
+const chequeWrong=planPaycheck(computedWrong,{...paycheckDefaults(computedWrong),net:"0",essentials:"0",weekly:"0",floor:"0",extra:"0"});
+assert.equal(chequeWrong.timeline.filter(d=>d.date.startsWith(cycle)).flatMap(d=>d.items).filter(i=>i.name==="Fixture").reduce((t,i)=>t+Math.round(i.amount*100),0),30000);
+assert.ok(chequeWrong.warnings.some(x=>x.includes("plan de cuotas")&&x.includes("Fixture")),"Cheque must explain why the configured amounts fell back");
+assert.equal(JSON.stringify(wrong),rawWrong);
 const m=fixture();
 const before=compute(m,today),row=rows(m)[0];
 assert.equal(row.remaining,200);

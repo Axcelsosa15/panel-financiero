@@ -109,6 +109,20 @@ for(const width of [320,390,430]){
   const saved=await p.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);assert.deepEqual(saved.budgetLines[0].plan,plan);assert.deepEqual(saved.txns,[]);console.log("PASS ajuste legado conserva cuota íntegra",width);
  }finally{await cx.close();}
 }
+// A syntactically valid legacy template may be smaller than its contractual
+// obligation. Both presentations must keep the correct amount, and say why.
+for(const width of [320,390,430]){
+ const february=new Date(2026,1,26,12),home=seedToModel(initialData(february));
+ const plan={repeat:false,parts:[{date:"2026-02-28",amount:.01}]};home.budgetLines=[{id:1,group:"fijo",name:"Cuota base QA",monthlyAmount:80,dueDay:28,sortOrder:1,plan}];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();await p.clock.setFixedTime(february);
+  await p.addInitScript(({key,home})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(home));},{key,home});
+  await p.goto(root+"#/proximos");const row=p.locator(".proximos-tower tbody tr").filter({hasText:"Cuota base QA"});await row.waitFor();assert.match(await row.innerText(),/\$80\b/);assert.match(await row.innerText(),/Plan no cuadra · importe contractual/);
+  await p.goto(root+"#/metas");const simple=p.locator(".s-month-group li").filter({hasText:"Cuota base QA"});await simple.first().waitFor();assert.match(await simple.first().innerText(),/\$80\.00/);assert.match(await simple.first().innerText(),/Plan no cuadra · importe contractual/);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));const saved=await p.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);assert.deepEqual(saved.budgetLines[0].plan,plan);assert.deepEqual(saved.txns,[]);console.log("PASS total contractual de plantilla legado y aviso simple/clásico",width);
+ }finally{await cx.close();}
+}
 for (const width of [320,390,430,1280]) {
   const cx = await browser.newContext({viewport:{width,height:width===320?568:width===390?844:width===430?932:900},isMobile:width<600,hasTouch:width<600,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());

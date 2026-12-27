@@ -203,6 +203,7 @@ export default function Proximos({ state, save, onPayment, inFrame = false }) {
                           {whenLabel(row.days) || "Fecha por confirmar"}
                         </small>
                         {row.contractualDate && row.contractualDate!==row.date && <small className="pf-note">Contractual {fecha(row.contractualDate)}{row.contractualLate?" · vencido":""}</small>}
+                        {row.planIssue ? <small className="pf-note warn-text">Plan no cuadra · {row.amount==null?"importe por confirmar":"importe contractual"}</small> : row.adjustmentFallback ? <small className="pf-note warn-text">Ajuste por revisar · serie contractual</small> : null}
                       </td>
                       <td data-label="Concepto" className="name">
                         {row.name}

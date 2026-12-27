@@ -213,6 +213,7 @@ export function upcomingBills(state, days = 45) {
       overdue: row.days < 0,
       contractualLate: Boolean(row.contractualLate),
       contractualDate: row.contractualDate || null,
+      ...(row.planIssue?{planIssue:true}:{}), ...(row.adjustmentFallback?{adjustmentFallback:true}:{}),
       // «Deuda» o «Gasto fijo»: Hoy enlaza cada uno a su pestaña.
       type: row.type || null,
     }));

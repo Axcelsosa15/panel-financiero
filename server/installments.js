@@ -68,21 +68,32 @@ export function validatePlan(plan,total,fail=defaultFail) {
   return result;
 }
 
-export function partsFor(plan,month) {
+/** A valid-looking legacy template may still disagree with its parent bill. */
+export function planContractIssue(plan,expectedTotal) {
+  if (plan==null) return false;
+  const amount=Number(expectedTotal);
+  if (expectedTotal==null || expectedTotal==="" || !Number.isFinite(amount) || !(amount>0) || !Number.isSafeInteger(cents(amount)) || Math.abs(amount*100-cents(amount))>1e-6) return true;
+  const first=typeof plan?.parts?.[0]?.date==="string"?plan.parts[0].date.slice(0,7):"";
+  const base=templateParts(plan,first);
+  return !base || base.reduce((sum,p)=>sum+cents(p.amount),0)!==cents(amount);
+}
+
+export function partsFor(plan,month,expectedTotal = undefined) {
+  if (arguments.length>=3 && planContractIssue(plan,expectedTotal)) return null;
   const base=templateParts(plan,month);
   if (!base) return null;
   const override=plan.cycles?.[month];
   // Stored adjustments can predate validation. A wrong amount or origin
   // is just as unsafe as an invalid date. Keep the entire valid contractual
   // series when the override cannot establish every original cent. Read only.
-  let source=base;
+  let source=base, adjustmentFallback=false;
   if (override!=null) {
     try { cleanCycle(base,month,override); source=override; }
-    catch { /* The malformed override remains in storage for explicit repair. */ }
+    catch { adjustmentFallback=true; /* The malformed override remains in storage for explicit repair. */ }
   }
   return source.map((p,i)=>{
     const origin=p.origin??i;
-    return {...p,origin,originalDate:base[origin]?.date??p.date};
+    return {...p,origin,originalDate:base[origin]?.date??p.date,...(adjustmentFallback?{adjustmentFallback:true}:{})};
   });
 }
 
@@ -98,7 +109,7 @@ export function applyCredit(parts,paid) {
 }
 
 export function revisePart(plan,index,patch,total,cycle=patch.date?.slice(0,7)) {
-  const parts=partsFor(plan,cycle);
+  const parts=partsFor(plan,cycle,total);
   if (!parts?.[index] || patch.date?.slice(0,7)!==cycle || (index&&parts[index-1].date>patch.date)||parts[index+1]?.date<patch.date)
     throw Error("Mantén la cuota entre las fechas vecinas del mismo ciclo.");
   const changed=parts.map((p,i)=>i===index?{...p,date:patch.date,note:patch.note}:p);
@@ -107,7 +118,7 @@ export function revisePart(plan,index,patch,total,cycle=patch.date?.slice(0,7)) 
 
 /** Replace only the unpaid remainder. Never move or reallocate the already credited portion. */
 export function splitRemaining(plan,cycle,index,paid,proposed,total,fail=defaultFail) {
-  const parts=partsFor(plan,cycle),part=parts?.[index];
+  const parts=partsFor(plan,cycle,total),part=parts?.[index];
   const paidCents=cents(paid);
   if (!part||!Number.isSafeInteger(paidCents)||paidCents<0||paidCents>=cents(part.amount))
     return fail("Esta cuota ya no tiene saldo pendiente.");

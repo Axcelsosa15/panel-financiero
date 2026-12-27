@@ -1,6 +1,6 @@
 import { resolveExclusions, activeReviewIndex, pairKey } from "./reconciliationReviews.js";
 import {normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
-import { partsFor, applyCredit } from "./installments.js";
+import { partsFor, applyCredit, planContractIssue } from "./installments.js";
 import { buildJournal, buildPlans, unlinkDeletedTxns } from "./plansJournal.js";
 /**
  * Cálculos del panel, traducidos de las fórmulas del libro
@@ -785,11 +785,13 @@ export function compute(model, todayInput) {
   const upcomingForWindow = (days) => {
     const bills = [];
     function schedule(item, source, order, amount) {
-      if (!item.name || (!item.nextDue && !item.plan)) return;
-      for (let i = 0; i <= (item.plan ? 13 : 0); i++) {
+      const planIssue=planContractIssue(item.plan,amount);
+      const usablePlan=planIssue?null:item.plan;
+      if (!item.name || (!item.nextDue && !usablePlan)) return;
+      for (let i = 0; i <= (usablePlan ? 13 : 0); i++) {
         const month = isoDate(new Date(today.getFullYear(), today.getMonth()+i, 1)).slice(0,7);
-        const parts = partsFor(item.plan, month);
-        const standard = item.nextDue && (!item.plan || item.nextDue.startsWith(month));
+        const parts = partsFor(usablePlan, month, amount);
+        const standard = item.nextDue && (!usablePlan || item.nextDue.startsWith(month));
         if (!parts && !standard) continue;
         const date = parts?.at(-1).date ?? item.nextDue;
         if (daysBetween(today, asDate(date)) > days && !parts) continue;
@@ -800,7 +802,7 @@ export function compute(model, todayInput) {
           key: source + ":" + item.id + ":" + date, cycle, cycleKey: source+":"+item.id+":"+cycle, contractualDate, id: item.id, source, order,
           name: item.name, type: source === "deuda" ? "Deuda" : "Gasto fijo",
           dueDay: item.dueDay ?? null, week: item.week, date, kind: source,
-          amount: isBlank(amount) ? null : Number(amount), parts,
+          amount: isBlank(amount) ? null : Number(amount), parts, ...(planIssue?{planIssue:true}:{}),
         });
       }
     }

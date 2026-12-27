@@ -387,6 +387,7 @@ function Proximos({ state, save }) {
                       <strong>{bill.name}</strong>
                       {bill.type ? <small>{bill.type}</small> : null}
                       {bill.contractualLate && bill.contractualDate && bill.contractualDate !== bill.date ? <small>Fecha contractual: {shortDate(bill.contractualDate)}</small> : null}
+                      {bill.planIssue ? <small className="s-problem-text">Plan no cuadra · importe contractual</small> : bill.adjustmentFallback ? <small className="s-problem-text">Ajuste por revisar · serie contractual</small> : null}
                     </span>
                     <span className="s-amount-out">{money(bill.amount, { cents: true })}</span>
                     {bill.contractualLate && !bill.overdue ? <span className="s-pill is-bad">Vencido contractual</span> : bill.overdue ? <span className="s-pill is-bad">Vencido</span> : bill.days === 0 ? <span className="s-pill is-warn">Vence hoy</span> : null}
