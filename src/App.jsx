@@ -239,12 +239,16 @@ function useRoute() {
       shownIndex = shownState?.[historyKey]?.index ?? (crossesSession ? 0 : shownIndex + (replacesInPlace ? 0 : 1));
       shownNativeIndex = nativeIndex();
       shownLength = window.history.length;
-      setHistoryScroll(positions.get(shownScrollEntry) ?? null);
+      const destinationScroll = positions.get(shownScrollEntry) ?? null;
+      setHistoryScroll(destinationScroll);
       if (path !== shown) {
         sessionTrail.saveScroll(shown, window.scrollY);
         sessionTrail.note(path);
         shown = path;
       }
+      // The row scheduler needs the precise destination before React renders.
+      // A Back/Forward entry at zero is not a deep restoration.
+      sessionTrail.setHistoryTarget(destinationScroll);
       if (shownEntry !== null) {
         // A newly created hash entry may have replaced the forward branch;
         // only genuine existing-entry traversals retain that future branch.

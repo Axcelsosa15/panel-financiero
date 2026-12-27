@@ -28,6 +28,7 @@ export function createTrail() {
   const trail = [];
   const scroll = new Map();
   let back = false;
+  let historyTarget = null;
 
   return {
     /** Anota una ruta nueva. Devuelve true si fue un «volver» a la anterior. */
@@ -35,6 +36,7 @@ export function createTrail() {
       const path = clean(route);
       const size = trail.length;
       if (size && trail[size - 1] === path) return back;
+      historyTarget = null;
       if (size >= 2 && trail[size - 2] === path) {
         trail.pop();
         back = true;
@@ -58,6 +60,14 @@ export function createTrail() {
     },
     scrollOf(route) {
       return scroll.get(clean(route)) ?? null;
+    },
+    /** Exact per-history-entry target takes priority, even when it is zero. */
+    setHistoryTarget(y) {
+      historyTarget = y == null ? null : Math.max(0, Math.round(y));
+    },
+    /** Target that App will restore; a new/top route need not render all rows. */
+    restorationScroll() {
+      return historyTarget ?? (back ? scroll.get(trail.at(-1)) ?? null : null);
     },
     size() {
       return trail.length;
