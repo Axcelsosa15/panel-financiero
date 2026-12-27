@@ -1,7 +1,7 @@
 import { ambiguousAccountLabels } from "../server/fieldParsers.js";
 /** Read-only calendar and account relationship selectors. No new ledger or balance store. */
 import { isTransfer } from "../server/ledgerRules.js";
-import { verifiedTransferPair } from "./transferEvidence.js";
+import { transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "./transferEvidence.js";
 const DAY = 86400000;
 const cents = (value) => value == null || value === "" || !Number.isFinite(Number(value)) ? null : Math.round(Number(value) * 100);
 const dollars = (value) => value / 100;
@@ -193,12 +193,25 @@ export function projectAccounts(state, horizon) {
   const accounts = state.accounts?.rows || [];
   const repeatedLabels=ambiguousAccountLabels(accounts);
   const txns = (state.ledger || []).flatMap(m => m.transactions || []);
+  // Keep the amounts already recorded in the projection (including a leg
+  // that may be a real debit), but never certify the resulting availability
+  // without verifying both identities, the date and the matching cents.
+  const lookup = transferEvidenceLookups(accounts, txns);
+  const unverifiedTransfers = new Set();
+  for (const legs of transferEvidenceGroups(txns, isTransfer).values()) {
+    if (!verifiedTransferPair(legs, { ...lookup, validDate })) {
+      for (const leg of legs) {
+        if (!validDate(leg.date) || leg.date <= horizon) unverifiedTransfers.add(leg);
+      }
+    }
+  }
   const result = accounts.map(account => {
     const id = idOf(account.id);
     const own = txns.filter(t => idOf(t.accountId) === id);
     const future = own.filter(t => validDate(t.date) && t.date > state.today);
     const invalidDated = own.filter(t => t.date != null && t.date !== "" && !validDate(t.date) && cents(t.amount) != null);
     const undated = own.filter(t => !validDate(t.date) && cents(t.amount) != null);
+    const unverifiedTransferLedger = own.filter(t => unverifiedTransfers.has(t)).length;
     // New snapshots already have the engine's actual-period calculation. Do
     // not independently reverse it with a different civil date interpretation.
     // Explicit null is unknown; a legacy snapshot with an impossible date
@@ -212,7 +225,8 @@ export function projectAccounts(state, horizon) {
       .reduce((sum, p) => sum + accountDelta(account, p), 0);
     return { ...account, id, current: current == null ? null : dollars(current), booked: dollars(booked), planned: dollars(planned),
       projected: current == null ? null : dollars(current + booked + planned),
-      provisional: current == null || undated.length > 0 || repeatedLabels.has(account.id), invalidDatedLedger: invalidDated.length };
+      provisional: current == null || undated.length > 0 || unverifiedTransferLedger > 0 || repeatedLabels.has(account.id),
+      invalidDatedLedger: invalidDated.length, unverifiedTransferLedger };
   });
   const liquid = result.filter(a => a.kind !== "tarjeta");
   const aggregate = (field) => liquid.some(a => a[field] == null) ? null : dollars(liquid.reduce((sum, a) => sum + cents(a[field]), 0));
@@ -220,7 +234,8 @@ export function projectAccounts(state, horizon) {
   const undatedLedger = txns.filter(t => !validDate(t.date) && cents(t.amount) != null).length;
   return {
     accounts: result, currentLiquid: aggregate("current"), projectedLiquid: aggregate("projected"),
-    provisional: result.some(a => a.provisional) || undatedLedger > 0, invalidDatedLedger,
+    provisional: result.some(a => a.provisional) || undatedLedger > 0 || unverifiedTransfers.size > 0, invalidDatedLedger,
+    unverifiedTransferLedger: unverifiedTransfers.size,
     unassignedPlans: (state.plans?.pending || []).filter(p => !p.paid && p.paidTxnId == null && validDate(p.dueDate) && p.dueDate >= state.today && p.dueDate <= horizon && (!accounts.some(a => idOf(a.id) === idOf(p.accountId)) || cents(p.amount) == null)).length,
     undatedLedger,
   };
