@@ -324,6 +324,16 @@ try {
       }
       await offer.waitFor({state:"detached"});
     }
+    const truncated="Date,Description,Amount\n"+["ALFA","BETA","GAMMA"].map((name,i)=>`12/${20+i}/2026,PAGO TARJETA ${"!".repeat(85)} ${name},-0.3${i+1}`).join("\n");
+    await input.setInputFiles(archivo(truncated));
+    const nuevosTruncados=p.getByRole("region",{name:"Nuevos"});await nuevosTruncados.waitFor();
+    await nuevosTruncados.getByRole("combobox",{name:/PAGO TARJETA/}).first().selectOption(`nuevo:variable:${categoria}`);
+    const antesTruncados=await read();
+    await p.getByRole("button",{name:"Guardar 3 movimientos",exact:true}).click();
+    await p.getByText("Listo: 3 movimientos nuevos.").waitFor();
+    assert.equal(await p.locator('[aria-label="Regla sugerida"]').count(),0,"texto recortado no se convierte en regla");
+    assert.equal((await read()).txns.length,antesTruncados.txns.length+3);
+    assert.deepEqual((await read()).settings.reglas,antesTruncados.settings.reglas);
     await cx.close();console.log("ok  microtransacciones explícitas, saldo, deduplicación",width,daily);
   }
 

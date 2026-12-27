@@ -167,6 +167,11 @@ await check("una propuesta de regla requiere tres filas coherentes y elección e
   assert.equal(propuestaReglaDeTanda(elegidas,{},[]),null,"memoria sola no propone otra regla");
   assert.equal(propuestaReglaDeTanda([...elegidas,{fila:{...filas[0],ref:"b1:abcd:4"},accion:"omitir"}],elecciones,[]),null,"una decisión contraria bloquea");
   assert.equal(propuestaReglaDeTanda(elegidas,elecciones,[{texto:"cafe",seccion:"variable",categoria:"Otros"}]),null,"regla existente no se sustituye");
+  const truncadas=leer("Date,Description,Amount\n"+["ALFA","BETA","GAMMA"].map((comercio,i)=>`12/${20+i}/2026,PAGO TARJETA ${"!".repeat(85)} ${comercio},-0.0${i+1}`).join("\n")).filas.map(fila=>({...fila,grupo:"nuevo"}));
+  const decisiones=Object.fromEntries(truncadas.map(f=>[f.ref,accion]));
+  assert.equal(propuestaReglaDeTanda(truncadas.map(fila=>({fila,accion})),decisiones,[]),null,"descripciones truncadas no prueban comercio común");
+  const cortas=leer("Date,Description,Amount\n12/20/2026,PAGO TARJETA,-0.11\n12/21/2026,PAGO TARJETA,-0.12\n12/22/2026,PAGO TARJETA,-0.13\n").filas.map(fila=>({...fila,grupo:"nuevo"}));
+  assert.equal(propuestaReglaDeTanda([...cortas,...truncadas].map(fila=>({fila,accion})),Object.fromEntries(cortas.map(f=>[f.ref,accion])),[]),null,"la abreviación ambigua de otra fila también bloquea la propuesta");
   assert.equal(propuestaReglaDeTanda(elegidas.map(x=>({...x,accion:"nuevo:deuda:Alimentos"})),Object.fromEntries(filas.map(f=>[f.ref,"nuevo:deuda:Alimentos"])),[]),null,"no aprender acreedor automáticamente");
 });
 

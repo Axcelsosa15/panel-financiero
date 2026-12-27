@@ -299,8 +299,17 @@ export function leerCentavos(valor, decimal) {
 }
 
 /** La descripción sin tarjetas, cuentas ni referencias largas. */
+function textoSinReferencias(crudo) {
+  return String(crudo ?? "").replace(/(?:\b[xX]+|[#*•]+)?\d[\d-]{3,}/g, " ").replace(/\s+/g, " ").replace(/^[\s:;,.#*-]+|[\s:;,#*-]+$/g, "").trim();
+}
+
 export function textoLimpio(crudo) {
-  return String(crudo ?? "").replace(/(?:\b[xX]+|[#*•]+)?\d[\d-]{3,}/g, " ").replace(/\s+/g, " ").replace(/^[\s:;,.#*-]+|[\s:;,#*-]+$/g, "").slice(0, BANK_TEXT_MAX).trim();
+  return textoSinReferencias(crudo).slice(0, BANK_TEXT_MAX).trim();
+}
+
+/** No normalizar un prefijo recortado como prueba de un comercio completo. */
+export function textoRecortado(crudo) {
+  return textoSinReferencias(crudo).length > BANK_TEXT_MAX;
 }
 
 /** El comercio sin cifras ni signos: «SUPER 0123 #4» y «Super 0456» son el mismo. */

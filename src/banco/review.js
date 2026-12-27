@@ -1,3 +1,4 @@
+import { textoRecortado } from "./csv.js";
 import { reglaPara, textoRegla, MAX_REGLAS, TEXTO_MAX } from "../../server/reglasSettings.js";
 import { accountAmount } from "../cuentasStats.js";
 import { exactTransferCents } from "../transferEvidence.js";
@@ -45,16 +46,19 @@ export function bankBalanceReview(account, delta, input) {
 export function propuestaReglaDeTanda(elegidas, elecciones, reglas) {
   if (reglas.length >= MAX_REGLAS) return null;
   const grupos = new Map();
+  const incompletos = new Set();
   for (const {fila, accion} of elegidas) {
     if (fila.grupo === "fuera" || fila.centavos >= 0) continue;
     const texto = textoRegla(fila.texto || fila.crudo);
     if (!texto || texto.length > TEXTO_MAX) continue;
+    if (typeof fila.crudo !== "string" || textoRecortado(fila.crudo)) { incompletos.add(texto); continue; }
     const list = grupos.get(texto) || [];
     list.push({fila,accion});
     grupos.set(texto,list);
   }
   const propuestas = [];
   for (const [texto, list] of grupos) {
+    if (incompletos.has(texto)) continue;
     const accion = list[0].accion;
     const [,seccion,...resto] = String(accion || "").split(":");
     const categoria = resto.join(":");
