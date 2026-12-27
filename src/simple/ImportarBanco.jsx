@@ -388,7 +388,7 @@ export default function ImportarBanco({ state, save, onClose }) {
       </section>
 
       <Grupo id="revisar" titulo="Por revisar" ayuda="Compara la descripción del banco con la anotada. Vincular no crea otro movimiento; guardar como nuevo sí. Elige explícitamente antes de guardar." filas={de("revisar")} porResolver={porResolver} disabled={busy} key={lectura.current + ":" + cuentaId}>{fila}</Grupo>
-      <Grupo id="nuevo" titulo="Nuevos" ayuda="La categoría que elijas se aplica a los demás del mismo comercio." filas={de("nuevo")} porResolver={porResolver} disabled={busy}>{fila}</Grupo>
+      <Grupo id="nuevo" titulo="Nuevos" ayuda="La categoría que elijas se aplica a los demás del mismo comercio." filas={de("nuevo")} porResolver={de("nuevo").some(item=>porResolver.has(item.ref)) ? porResolver : undefined} disabled={busy}>{fila}</Grupo>
 
       {leido && cuentaId != null && (fuera.length || leido.sinMonto || leido.malas.length) ? (
         <section className="s-card s-soft" aria-labelledby="s-banco-fuera">

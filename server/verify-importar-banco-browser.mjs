@@ -370,14 +370,17 @@ try {
     const coffee=p.getByRole("combobox",{name:/Qué hacer con CAFE QA/}),transfer=p.getByRole("combobox",{name:/Qué hacer con TRASPASO QA/});
     await coffee.selectOption("nuevo:variable:Categoría QA");await transfer.selectOption("transferencia:2");
     const save=p.getByRole("button",{name:/^Guardar \d/});assert.ok(await save.isEnabled());
+    const nuevos=p.getByRole("region",{name:"Nuevos"});assert.equal(await nuevos.getByRole("button",{name:"Solo pendientes"}).count(),0);
     const another=await cx.newPage();await another.clock.setFixedTime(today);await another.goto(BASE_URL+"/panel-financiero/#/hoy");
     await another.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.categories=[];m.accounts=m.accounts.filter(x=>x.id!==2);localStorage.setItem(k,JSON.stringify(m));},key);
     await p.getByText("La elección anterior ya no está disponible. Elige de nuevo.",{exact:true}).first().waitFor();
     assert.equal(await coffee.inputValue(),"");assert.equal(await transfer.inputValue(),"");assert.ok(await save.isDisabled());
+    assert.ok(await nuevos.getByRole("button",{name:"Solo pendientes"}).isVisible());
     assert.equal(await coffee.getAttribute("aria-invalid"),"true");assert.equal(await transfer.getAttribute("aria-invalid"),"true");
     const afterOther=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(afterOther.txns.length,0);
     await coffee.selectOption("nuevo:variable:");assert.ok(await save.isDisabled());
     await transfer.selectOption("omitir");assert.ok(await save.isEnabled());
+    assert.equal(await nuevos.getByRole("button",{name:"Solo pendientes"}).count(),0);
     await save.click();await p.getByText("Listo: 1 movimiento nuevo.").waitFor();
     const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
     assert.equal(after.txns.length,1);assert.equal(after.txns[0].amount,7.25);assert.equal(after.txns[0].name,null);assert.equal(after.txns[0].accountId,1);
