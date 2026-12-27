@@ -207,6 +207,7 @@ export function createClientEntityApi({ mutate, mutateDestructive, nextId, nextD
           const sortOrder = Math.max(0, ...model.accounts.map((account) => account.sortOrder || 0)) + 1;
           model.accounts.push({
             id: nextId(model.accounts),
+            creationId: newCreationId(),
             name,
             kind,
             openingBalance: optionalAmount(body.openingBalance, { allowNegative: true }),

@@ -1,3 +1,4 @@
+import { ambiguousAccountLabels } from "../server/fieldParsers.js";
 /** Read-only, cent-accurate institutional view over the effective ledger.
  * No name/amount matching, planned entries, inferred counterparties or extra
  * card balances. Transfers are one event with two verified stored legs.
@@ -55,6 +56,8 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
     if(key==null||accounts.has(key)){duplicateAccountIds.add(key);issue("duplicate-account-id","directory",{accountId:a.id});continue;}
     accounts.set(key,{id:a.id,name:a.name||"Cuenta sin nombre",kind:a.kind||"otro",institutionId:null,cardIds:[],cards:[],openingBalanceCents:cents(a.openingBalance),balanceTodayCents:cents(a.balanceToday),balanceKnown:false,incomplete:false,flows:bucket(),transactions:[],futureTransactions:[],balanceTransactions:[],futureBalanceTransactions:[],todayDelta:0n,recordedFutureDelta:0n,undatedDelta:0n,periodUnclassifiedDelta:0n,balanceEvidence:true});
   }
+  for(const id of ambiguousAccountLabels(state.accounts?.rows||[]))
+    issue("duplicate-account-label","directory",{accountId:id,detail:"Confirma si son cuentas distintas; ambos registros se conservan"});
   for(const inst of list(directory.institutions)){
     const key=idKey(inst.id);
     if(key==null||institutions.has(key)) {ambiguousInstitutions.add(key);issue("invalid-institution","directory",{institutionId:inst.id});continue;}

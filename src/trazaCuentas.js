@@ -1,3 +1,4 @@
+import { ambiguousAccountLabels } from "../server/fieldParsers.js";
 /**
  * «¿De dónde sale?» del saldo de una cuenta, del saldo sin tarjetas y del
  * presupuesto que queda en el mes.
@@ -30,8 +31,9 @@ const cuentaHoy = (txn, hoy) => !(txn.date && txn.date > hoy);
 
 // Revisamos las mismas filas que entran en el saldo registrado de hoy. No
 // alteramos el motor, la cantidad original ni el efecto ya registrado.
-function motivosCuenta(cuenta, txns, hoy) {
+function motivosCuenta(cuenta, txns, hoy, repeatedLabels = new Set()) {
   const motivos = [];
+  if(repeatedLabels.has(cuenta.id))motivos.push("Nombre de cuenta repetido; confirma si es una cuenta distinta");
   if (blank(cuenta.openingBalance)) motivos.push("Falta confirmar el saldo inicial");
   else if (!centavosValidos(cuenta.openingBalance)) motivos.push("Saldo inicial con precisión no válida");
   const malos = txns.filter((txn) => cuentaHoy(txn, hoy) && !blank(txn.amount) && !centavosValidos(txn.amount));
@@ -47,8 +49,9 @@ export function calidadSaldos(state) {
     if (!porCuenta.has(txn.accountId)) porCuenta.set(txn.accountId, []);
     porCuenta.get(txn.accountId).push(txn);
   }
+  const repeatedLabels=ambiguousAccountLabels(state?.accounts?.rows||[]);
   return new Map((state?.accounts?.rows || []).map(cuenta =>
-    [cuenta.id, motivosCuenta(cuenta, porCuenta.get(cuenta.id) || [], state?.today)]));
+    [cuenta.id, motivosCuenta(cuenta, porCuenta.get(cuenta.id) || [], state?.today,repeatedLabels)]));
 }
 
 function certeza(traza, motivos) {
@@ -87,13 +90,14 @@ export function trazaCuenta(state, id) {
       });
     });
   return certeza(cerrar("cuenta", tarjeta ? `${cuenta.name} · lo que debes` : cuenta.name, null, balanceHoy(cuenta) ?? 0, [inicial, ...meses], centsOf(balanceHoy(cuenta) ?? 0)),
-    motivosCuenta(cuenta, bloques.flatMap(bloque => bloque.txns), state.today));
+    motivosCuenta(cuenta, bloques.flatMap(bloque => bloque.txns), state.today,ambiguousAccountLabels(state.accounts.rows)));
 }
 
 /** «Saldo sin tarjetas»: tus cuentas, por tipo, con lo que tienen hoy. */
 export function trazaLiquido(state) {
   const rows = state?.accounts?.rows || [];
   const total = accountTotals(rows).liquid;
+  const repeatedLabels=ambiguousAccountLabels(rows);
   const tipos = new Map();
   const porCuenta = new Map();
   for (const bloque of state?.ledger || []) for (const txn of bloque.transactions || []) {
@@ -106,7 +110,7 @@ export function trazaLiquido(state) {
     const tipo = TIPOS[row.kind] || "Otras";
     if (!tipos.has(tipo)) tipos.set(tipo, []);
     const nombre = row.name || "Cuenta sin nombre";
-    const razones = motivosCuenta(row, porCuenta.get(row.id) || [], state.today);
+    const razones = motivosCuenta(row, porCuenta.get(row.id) || [], state.today,repeatedLabels);
     motivos.push(...razones.map(razon => `${nombre}: ${razon}`));
     tipos.get(tipo).push(parte(nombre, balanceHoy(row) ?? 0, 1, {
       nota: ["Saldo de hoy", ...razones].join(" · "), href: hrefDe({ tipo: "cuenta", id: row.id }),

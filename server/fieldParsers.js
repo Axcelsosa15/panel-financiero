@@ -34,6 +34,19 @@ export function accountNameTaken(accounts, rawName, current = null) {
   return (accounts || []).some(a => (!current || String(a.id) !== String(current.id)) &&
     String(a.name || "").trim().toLowerCase() === key);
 }
+/** Same normalization as the account-name guard. An offline join may
+ * preserve two independent creations with identical labels; do not guess
+ * whether they represent the same real bank account. */
+export function ambiguousAccountLabels(accounts) {
+  const byName=new Map(),ids=new Set();
+  for(const account of accounts||[]){
+    const name=String(account?.name||"").trim().toLowerCase();
+    if(!name)continue;
+    if(byName.has(name)){ids.add(byName.get(name));ids.add(account.id);}
+    else byName.set(name,account.id);
+  }
+  return ids;
+}
 export function parseAccountName(rawName, accounts, fail, current = null) {
   const name = String(rawName || "").trim();
   if (!name) fail("Ponle nombre a la cuenta");

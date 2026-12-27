@@ -221,6 +221,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "cuenta");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       kind: String(item.kind || "otro"),
       openingBalance: money(item.openingBalance, `Cuenta «${item.name || index + 1}»`, { allowNegative: true }),

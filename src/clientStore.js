@@ -222,7 +222,7 @@ function txnAccount(model, body) {
   if (body.newAccount == null) return requireAccount(model, body.accountId);
   const input = parseNewTxnAccount(body, model.accounts, fail);
   const id = nextId(model.accounts);
-  model.accounts.push({ id, ...input, sortOrder: Math.max(0, ...model.accounts.map((a) => a.sortOrder || 0)) + 1 });
+  model.accounts.push({ id, creationId: newCreationId(), ...input, sortOrder: Math.max(0, ...model.accounts.map((a) => a.sortOrder || 0)) + 1 });
   return id;
 }
 
