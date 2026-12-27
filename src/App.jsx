@@ -36,6 +36,7 @@ import TopShell from "./TopShell";
 import { DayNotice } from "./DayClock.jsx";
 import { useDayRollover } from "./useDayRollover.js";
 import { automaticPlanMonthTarget } from "./planMonths.js";
+import { activeModal } from "./master/modalKeyboard.js";
 import { useMobileDrawer } from "./useMobileDrawer";
 import { useShellOffset } from "./useShellOffset";
 // Las páginas del modo completo se cargan al visitarlas (React.lazy): el
@@ -544,7 +545,7 @@ export default function App() {
   useEffect(() => {
     if (!editMode) return undefined;
     const onKey = (event) => {
-      if (event.key === "Escape") setEditMode(false);
+      if (event.key === "Escape" && !event.defaultPrevented && !activeModal()) setEditMode(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -658,7 +659,7 @@ export default function App() {
       // panel completo y aquí abrirían cosas que no se ven.
       if (simpleMode) {
         const undoKey = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z";
-        if (!undoKey || isTypingTarget(event.target) || !undoInfo || busy) return;
+        if (!undoKey || isTypingTarget(event.target) || activeModal() || !undoInfo || busy) return;
         event.preventDefault();
         runUndo();
         return;
@@ -666,8 +667,9 @@ export default function App() {
       const metaK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k";
       if (metaK) {
         event.preventDefault();
-        if (paletteOpen) closePalette();
-        else openPalette();
+        const dialog = activeModal();
+        if (paletteOpen && (!dialog || dialog.matches(".cmd-dialog"))) closePalette();
+        else if (!dialog && !paletteOpen) openPalette();
         return;
       }
       // Ctrl/⌘+Z deshace la última baja. Va antes del corte por modo edición
@@ -676,14 +678,14 @@ export default function App() {
       // tecleado, que es lo que el navegador ya hace y lo que se espera.
       const metaZ = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z";
       if (metaZ) {
-        if (isTypingTarget(event.target)) return;
+        if (isTypingTarget(event.target) || activeModal()) return;
         if (!undoInfo || busy) return;
         event.preventDefault();
         runUndo();
         return;
       }
-      if (paletteOpen || quickAddOpen || editMode) return;
-      if (isTypingTarget(event.target)) return;
+      if (paletteOpen || quickAddOpen || editMode || isTypingTarget(event.target)) return;
+      if (!["/", "n", "f"].includes(event.key.toLowerCase()) || activeModal()) return;
       if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         openPalette();
