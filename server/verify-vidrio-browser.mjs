@@ -9,8 +9,22 @@ import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
+import { guardarVidrio, estadoVidrio, sincronizarVidrio } from "../src/simple/vidrio.js";
 
-const base = "http://127.0.0.1:4173/panel-financiero/#";
+// Storage readback rather than setItem's return confirms a durable preference.
+{
+  const root={dataset:{}},store={getItem(k){return this[k]??null;},setItem(k,v){this[k]=v;}};
+  assert.equal(guardarVidrio(true,store,root),true);
+  assert.deepEqual(estadoVidrio(store,root),{activo:true,guardado:true});
+  store.setItem=()=>{};
+  assert.equal(guardarVidrio(false,store,root),false);
+  assert.deepEqual(estadoVidrio(store,root),{activo:false,guardado:false});
+  sincronizarVidrio(store,root);assert.deepEqual(estadoVidrio(store,root),{activo:true,guardado:true});
+  store.getItem=()=>{throw Error("QA unavailable");};
+  sincronizarVidrio(store,root);assert.equal(root.dataset.vidrio,"on","unavailable storage is not an external off choice");
+}
+
+const base = (process.env.VIDRIO_TEST_URL || "http://127.0.0.1:4173/panel-financiero/")+"#";
 const key = "panel-financiero-model-v1";
 const raw = initialData();
 const month = raw.months[0];
@@ -60,6 +74,24 @@ try {
   await grupo.getByRole("button", { name: "Apagado" }).click();
   assert.equal((await estilo(page, ".s-flows-bottom")).izquierda, 0, "se apaga con un toque");
   assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), hogar, "el vidrio no escribe el hogar");
+  const glassAlert=page.locator(".s-vidrio-ajuste").getByRole("alert");
+  // A denied save still changes the visual session; remounting Ajustes must
+  // not show the old stored selection while the actual bars remain glass.
+  await page.evaluate(()=>{const original=Storage.prototype.setItem;window.qaRestoreVidrio=()=>{Storage.prototype.setItem=original;};Storage.prototype.setItem=function(k,v){if(k==="panel-financiero-vidrio")throw Error("QA quota");return original.call(this,k,v);};});
+  await grupo.getByRole("button", { name: "Encendido" }).click();
+  assert.equal(await page.evaluate(()=>document.documentElement.dataset.vidrio),"on");
+  await glassAlert.waitFor();assert.match(await glassAlert.innerText(),/solo en esta pestaña/);
+  await page.goto(`${base}/hoy`);await page.goto(`${base}/herramientas/ajustes`);
+  await grupo.waitFor();assert.equal(await grupo.getByRole("button", { name: "Encendido" }).getAttribute("aria-pressed"),"true");await glassAlert.waitFor();
+  await page.evaluate(()=>window.qaRestoreVidrio());await grupo.getByRole("button", { name: "Encendido" }).click();
+  await glassAlert.waitFor({state:"detached"});assert.equal(await page.evaluate(()=>localStorage.getItem("panel-financiero-vidrio")),"on");
+  await page.evaluate(()=>{Storage.prototype.setItem=(original=>function(k,v){if(k==="panel-financiero-vidrio")return;return original.call(this,k,v);})(Storage.prototype.setItem);});
+  await grupo.getByRole("button",{name:"Apagado"}).click();await glassAlert.waitFor();assert.equal(await page.evaluate(()=>localStorage.getItem("panel-financiero-vidrio")),"on");
+  await page.reload();await grupo.waitFor();assert.equal(await grupo.getByRole("button",{name:"Encendido"}).getAttribute("aria-pressed"),"true");await glassAlert.waitFor({state:"detached"});
+  const second=await context.newPage();await second.clock.setFixedTime(new Date(`${today}T12:00:00`));await second.goto(`${base}/herramientas/ajustes`);await second.getByRole("group",{name:"Vidrio flotante"}).getByRole("button",{name:"Apagado"}).click();
+  await grupo.getByRole("button",{name:"Apagado"}).and(page.locator('[aria-pressed="true"]')).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.dataset.vidrio),undefined);await second.close();
+  assert.equal(await page.evaluate((k)=>localStorage.getItem(k),key),hogar);
+  console.log("PASS glass preference temporary, retry, reload and real second tab");
   await context.close();
 
   for (const layout of ["actual", "v3"]) {
