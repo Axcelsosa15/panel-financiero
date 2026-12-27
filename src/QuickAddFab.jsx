@@ -36,7 +36,13 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
   const [saving, setSaving] = useState(false);
   const savingRef=useRef(false);
   function closeRequest(event){if(savingRef.current){event?.preventDefault();return;}if(powerhouse&&changed&&!window.confirm("¿Descartar este movimiento sin guardar?")){event?.preventDefault();return;}onClose();}
-  useDraftGuard(Boolean(open && (String(amount).trim() || name.trim() || notes.trim())));
+  // Date, account, section, time and method edits are drafts too, even before
+  // the amount is entered. The rollover must not remount the open editor.
+  const dirty = Boolean(changed || String(amount).trim() || name.trim() || notes.trim());
+  useDraftGuard(Boolean(open && dirty));
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const captureSession = useRef(null);
   const month = state?.ledger?.find(
     ({ month: m }) =>
       m.kind === "plan" &&
@@ -51,7 +57,12 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
   );
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) { captureSession.current = null; return undefined; }
+    // On midnight refresh the current capture stays intact if the user has
+    // started it. A pristine capture still follows today, and a freshly opened
+    // editor (or a different payment intent) receives its initial values.
+    if (captureSession.current && captureSession.current.payment === payment && dirtyRef.current) return undefined;
+    captureSession.current = { payment };
     setDate(
       payment && !payment.date.startsWith(today.slice(0, 7))
         ? payment.date

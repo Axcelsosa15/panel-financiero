@@ -108,4 +108,38 @@ for (const full of ["actual","patrimonial"]){
  await p.keyboard.press("Control+k");await search.waitFor({state:"detached"});
  await cx.close();console.log("PASS",full,"global shortcuts respect complete-layout dialogs");
 }
+// The complete capture editor must survive midnight even when only a date
+// was edited, as well as when amount/concept have been filled.
+for(const [width,full] of [[320,"actual"],[390,"patrimonial"],[430,"actual"],[430,"patrimonial"]]){
+ const pristine=width===430&&full==="patrimonial";
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,timezoneId:"America/New_York",reducedMotion:"reduce",serviceWorkers:"block"});
+ await cx.route("**/*",r=>r.request().url().startsWith(base.split("#")[0])?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);
+ await p.clock.install({time:new Date("2026-12-18T23:59:40-05:00")});
+ await p.addInitScript(({key,model,full})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full}));}},{key,model,full});
+ await p.goto(base+"/panorama");
+ await p.getByRole("button",{name:"Agregar movimiento",exact:true}).click();
+ const dialog=p.getByRole("dialog",{name:"Captura rápida"});await dialog.waitFor();
+ if(width!==430)await dialog.getByLabel("Fecha del movimiento").fill("2026-12-17");
+ if(width===430&&!pristine)await dialog.getByLabel("Cuenta",{exact:true}).selectOption("1");
+ if(width===390){await dialog.getByLabel("Monto",{exact:true}).fill("7.25");await dialog.getByLabel("Notas",{exact:true}).fill("QA borrador");}
+ // A route change must not silently discard even the date/account-only draft.
+ if(!pristine){
+  let prompts=0;const reject=d=>{prompts++;return d.dismiss();};p.on("dialog",reject);
+  await p.evaluate(()=>location.hash="#/cuentas");
+  await p.waitForURL("**/#/panorama");assert.equal(prompts,1,"date/account-only draft blocks navigation");
+  p.off("dialog",reject);
+ }
+ const before=await p.evaluate(k=>localStorage.getItem(k),key);
+ await p.clock.runFor(30_000);await p.locator(".day-notice").waitFor();
+ assert.equal(await dialog.getByLabel("Fecha del movimiento").inputValue(),pristine?"2026-12-19":width===430?"2026-12-18":"2026-12-17",`${width}: draft date survives midnight`);
+ if(width===430&&!pristine)assert.equal(await dialog.getByLabel("Cuenta",{exact:true}).inputValue(),"1");
+ if(width===390){assert.equal(await dialog.getByLabel("Monto",{exact:true}).inputValue(),"7.25");assert.equal(await dialog.getByLabel("Notas",{exact:true}).inputValue(),"QA borrador");}
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+ p.on("dialog",d=>d.accept());await dialog.getByRole("button",{name:"Cerrar",exact:true}).click();await dialog.waitFor({state:"detached"});
+ await p.clock.runFor(100);await p.getByRole("button",{name:"Agregar movimiento",exact:true}).click();await dialog.waitFor();
+ assert.equal(await dialog.getByLabel("Fecha del movimiento").inputValue(),"2026-12-19","new draft uses new day");
+ assert.equal(await dialog.getByLabel("Monto",{exact:true}).inputValue(),"");
+ await cx.close();console.log("PASS complete capture midnight draft",width,full,pristine?"pristine follows today":"dirty retained");
+}
 }finally{await browser.close();}
