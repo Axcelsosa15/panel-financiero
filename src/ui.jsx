@@ -69,7 +69,7 @@ function useInlineDraft(display,onSave,prepare){
    }
   }
  }
- return {text,saving,failed,saved,saveError,change,commit,revert};
+ return {text,saving,failed,saved,saveError,dirty:current.dirty,change,commit,revert};
 }
 
 function InlineEditFeedback({id,error,onRetry,onDiscard}) {
@@ -85,13 +85,14 @@ export function Edit({ value, onSave, placeholder = "", kind = "text", list, lab
   const display = kind === "number" ? inputNumber(value) : (value ?? "");
   const issueId=useId();
   const validation=next=>validate?.(next)||(kind==="number"?decimalInputProblem(next):"");
-  const {text,saving,failed,saved,saveError,change,commit,revert}=useInlineDraft(display,onSave,next=>validation(next)?{block:true}:({value:kind==="number"?(next.trim()===""?null:next.trim()):next}));
+  const {text,saving,failed,saved,saveError,dirty,change,commit,revert}=useInlineDraft(display,onSave,next=>validation(next)?{block:true}:({value:kind==="number"?(next.trim()===""?null:next.trim()):next}));
   const issue=validation(text);
   return (
     <>
     <input
       className={`edit${failed||issue?" is-unsaved":saved?" is-saved":""}`}
       aria-invalid={Boolean(issue)||failed||undefined}
+      data-inline-draft={saving?"saving":dirty?"dirty":undefined}
       aria-describedby={issue||failed?issueId:undefined}
       aria-description={failed&&!issue?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined}
       title={issue|| (failed?"No guardado · Enter reintenta · Escape descarta":undefined)}
@@ -118,9 +119,9 @@ export function Edit({ value, onSave, placeholder = "", kind = "text", list, lab
 export function DateEdit({ value, onSave, label = "Fecha", className = "edit", min, max, required = true }) {
   const shown=value||"";
   const issueId=useId();
-  const {text,saving,failed,saved,saveError,change,commit,revert}=useInlineDraft(shown,onSave,next=>!next&&required?{skip:true}:{value:next||null});
+  const {text,saving,failed,saved,saveError,dirty,change,commit,revert}=useInlineDraft(shown,onSave,next=>!next&&required?{skip:true}:{value:next||null});
   return (
-    <><input className={`${className}${failed?" is-unsaved":saved?" is-saved":""}`} aria-invalid={failed||undefined} aria-describedby={failed?issueId:undefined} aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined} title={failed?"No guardado · Enter reintenta · Escape descarta":undefined} type="date" aria-label={label} min={min} max={max} value={text} disabled={saving}
+    <><input className={`${className}${failed?" is-unsaved":saved?" is-saved":""}`} aria-invalid={failed||undefined} data-inline-draft={saving?"saving":dirty?"dirty":undefined} aria-describedby={failed?issueId:undefined} aria-description={failed?"No guardado. Pulsa Enter para reintentar o Escape para descartar.":undefined} title={failed?"No guardado · Enter reintenta · Escape descarta":undefined} type="date" aria-label={label} min={min} max={max} value={text} disabled={saving}
       onChange={event=>change(event.target.value)} onBlur={commit}
       onKeyDown={event=>{
         if(event.key==="Escape"){event.preventDefault();revert();event.currentTarget.blur();return;}
