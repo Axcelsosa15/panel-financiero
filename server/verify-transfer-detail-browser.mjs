@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {seedToModel} from "../src/clientStore.js";
 import {initialData} from "./initial.js";
-const base="http://127.0.0.1:4173/panel-financiero/",mode=process.argv[2]||"after",key="panel-financiero-model-v1",now=new Date(2026,11,24,12);
+const base=process.env.BASE_URL||"http://127.0.0.1:4173/panel-financiero/",mode=process.argv[2]||"after",key="panel-financiero-model-v1",now=new Date(2026,11,24,12);
 const m=seedToModel(initialData(now));
 m.months=[{id:1,year:2026,month:12,label:"Dic 2026",kind:"plan",sortOrder:1},{id:2,year:2027,month:1,label:"Ene 2027",kind:"plan",sortOrder:2}];m.settings.monthChoice="Dic 2026";m.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:3000,sortOrder:1},{id:2,name:"Efectivo QA",kind:"efectivo",openingBalance:100,sortOrder:2}];m.txns=[];
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
@@ -31,6 +31,16 @@ try{for(const width of mode==="before"?[390]:[320,390,430,1280]){
  await date.fill("2027-01-07");assert.equal(await month.inputValue(),"2");
  await amt.fill("0x10");assert.equal(await submit.isEnabled(),false);
  await amt.fill("2.345");assert.equal(await submit.isEnabled(),false);
+ for(const pasted of ["$1 2.34","12 34","1, 234"]){
+  await amt.fill(pasted);assert.equal(await submit.isEnabled(),false);
+  assert.equal(await amt.getAttribute("aria-invalid"),"true");
+  assert.match(await panel.locator('[role="status"]').innerText(),/espacios del monto/);
+ }
+ const name=p.getByLabel("Nombre de la cuenta",{exact:true}),opening=p.getByLabel("Saldo inicial",{exact:true}),add=p.getByRole("button",{name:"Agregar cuenta",exact:true});
+ await name.fill("Cuenta QA sin guardar");await opening.fill("1 2.34");
+ assert.equal(await add.isEnabled(),false);assert.equal(await opening.getAttribute("aria-invalid"),"true");
+ await name.fill("");await opening.fill("");
+ await amt.fill("1 250.50");assert.equal(await submit.isEnabled(),true);
  await amt.fill("$1,250.50");assert.equal(await submit.isEnabled(),true);
  assert.equal(JSON.stringify(await model()),before,"all invalid and corrected drafts are read-only until submit");
  await p.evaluate(()=>{const s=document.querySelector('[data-panel="transfer"] button[type="submit"]');s.click();s.click();});await waitForPageState(p, k=>JSON.parse(localStorage.getItem(k)).txns.filter(t=>t.section==="transferencia").length===2, key, 30000);

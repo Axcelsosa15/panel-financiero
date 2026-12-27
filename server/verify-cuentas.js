@@ -33,6 +33,16 @@ assert.ok(Number.isNaN(parseAmount("100000000.01")));
 assert.equal(parseAmount("-$25.50"),-25.50);
 assert.equal(parseAmount("1,234"),1234);
 assert.match(accountAmount("1.250").error,/no queda claro/);
+// Never concatenate pasted fields, arbitrary whitespace or stray symbols
+// into a different amount. Conventional 3-digit space groups remain valid.
+for (const malformed of ["$1 2.34","12 34","2\n5","1  234.50","1 .25","$","+","1, 234"]) {
+  assert.ok(Number.isNaN(parseAmount(malformed)),`no convertir silenciosamente ${JSON.stringify(malformed)}`);
+}
+assert.equal(parseAmount(" $1 234.56 "),1234.56);
+assert.equal(parseAmount("1\u202f234,56"),1234.56);
+assert.equal(parseAmount("-$1\u00a0234.56"),-1234.56);
+assert.equal(parseAmount("  "),null);
+
 const available=[{id:1,year:2026,month:12},{id:2,year:2027,month:1}];
 assert.equal(transferMonthForDate(available,"2027-01-07",1).id,2);
 assert.equal(transferMonthForDate(available,"2027-03-07",1),null);
