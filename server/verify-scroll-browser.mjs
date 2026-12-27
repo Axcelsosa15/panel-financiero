@@ -148,10 +148,49 @@ async function check(viewport, label) {
   }
 }
 
+/** Returning to a month at y=0 must not synchronously mount its whole ledger.
+ * A real deep history target still needs all rows before scroll restoration. */
+async function checkReturn(width, simple) {
+  const context = await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+  await context.route("**/*",route=>route.request().url().startsWith(base)?route.continue():route.abort());
+  const page=await context.newPage(), errors=[];page.on("pageerror",e=>errors.push(String(e)));page.setDefaultTimeout(10000);
+  await page.addInitScript(({key,model})=>{
+    if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));
+    localStorage.setItem("panel-financiero-layout-prefs-v1",'{"daily":"v3","full":"actual"}');
+    window.__watchRows=null;window.__firstRows=null;
+    new MutationObserver(()=>{if(!window.__watchRows)return;const n=document.querySelectorAll(window.__watchRows).length;if(n){window.__firstRows=n;window.__watchRows=null;}}).observe(document,{subtree:true,childList:true});
+  },{key,model});
+  const path=simple?`/plan/mes/${month.id}`:`/mes/${month.id}`,selector=simple?".s-mrow":".txn";
+  const go=route=>page.evaluate(route=>{location.hash=route;},route);
+  const hoy=()=>page.getByRole("heading",{name:"Hoy",exact:true,level:1}).waitFor();
+  const all=()=>page.locator(selector).nth(ROWS-1).waitFor({state:"attached"});
+  const capture=()=>page.evaluate(selector=>{window.__firstRows=null;window.__watchRows=selector;},selector);
+  const first=async()=>{await page.locator(selector).first().waitFor({state:"attached"});return page.evaluate(()=>window.__firstRows);};
+  const scroll=()=>page.evaluate(()=>window.scrollY);
+  try {
+    await page.goto(`${base}#/mas`);await page.getByRole("heading",{name:"Más",exact:true,level:1}).waitFor();await go(path);await all();
+    const before=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).txns,key);
+    await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));assert.equal(await scroll(),0);
+    await go("/hoy");await hoy();await capture();await go(path);
+    const top=await first();assert.ok(top>0&&top<=80,`${width} ${simple?"simple":"clásico"}: volver arriba montó ${top} filas de golpe`);await all();
+    // Move by actual history entries. A zero position is an explicit target.
+    await page.goBack();await hoy();await capture();await page.goForward();
+    const forwardTop=await first();assert.ok(forwardTop>0&&forwardTop<=80,`Forward arriba montó ${forwardTop}`);await all();
+    await page.evaluate(()=>window.scrollTo({top:6000,behavior:"instant"}));await page.waitForTimeout(100);const y=await scroll();assert.ok(y>5900);
+    await page.goBack();await hoy();await capture();await page.goForward();
+    assert.equal(await first(),ROWS,"Forward con posición profunda debe montar todas las filas");await all();
+    for(let i=0;i<30&&Math.abs((await scroll())-y)>5;i++)await page.waitForTimeout(30);
+    assert.ok(Math.abs((await scroll())-y)<=5,`Forward profundo perdió punto ${y} → ${await scroll()}`);
+    const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).txns,key);assert.deepEqual(saved,before,"volver no altera ningún movimiento");assert.deepEqual(errors,[]);
+    console.log(`PASS retorno mes ${width} ${simple?"simple":"clásico"}: primera tanda ${top}/${forwardTop}, profundo ${ROWS}, restauró ${y}px`);
+  } finally {await context.close();}
+}
+
 try {
   await check({ width: 1440, height: 900 }, "escritorio");
   await check({ width: 390, height: 844 }, "móvil 390px");
   console.log("PASS scroll: pintado saltado fuera de pantalla sin mentirle a la barra");
+  for(const [width,simple] of [[390,false],[320,true],[430,true],[430,false]])await checkReturn(width,simple);
 } finally {
   await browser.close();
 }
