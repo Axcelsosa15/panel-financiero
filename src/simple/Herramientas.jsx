@@ -115,14 +115,15 @@ export default function Herramientas({ state }) {
   const buscarId = useId();
   const [texto, setTexto] = useState("");
   const [fijadas, setFijadas] = useState(() => leerFijadas());
-  const [pinStatus, setPinStatus] = useState("");
+  const [pinStatus, setPinStatus] = useState({ texto: "", temporal: false });
+  const searchRef = useRef(null);
   const rootRef = useRef(null);
   const focusPin = useRef(null);
   useEffect(() => {
     function refresh(event) {
       if (event.key === FIJADAS_KEY || event.key === null) {
         setFijadas(leerFijadas());
-        setPinStatus("");
+        setPinStatus({ texto: "", temporal: false });
       }
     }
     window.addEventListener("storage", refresh);
@@ -155,7 +156,7 @@ export default function Herramientas({ state }) {
     const estabaFijada = fijadas.includes(id);
     const { fijadas: siguientes, guardado } = guardarFijadasConEstado(alternarFijada(fijadas, id));
     setFijadas(siguientes);
-    setPinStatus(`${nombre}: ${estabaFijada ? "soltada" : "fijada"}.${guardado ? "" : " No se pudo guardar en este aparato; el cambio es temporal."}`);
+    setPinStatus({ texto: `${nombre}: ${estabaFijada ? "soltada" : "fijada"}.${guardado ? "" : " No se pudo guardar en este aparato; el cambio es temporal."}`, temporal: !guardado });
   }
 
   const fila = (herramienta) => (
@@ -165,21 +166,28 @@ export default function Herramientas({ state }) {
   return (
     <div className="s-stack s-mas s-herr" ref={rootRef}>
       <section className="s-card s-herr-buscar" aria-label="Buscar herramienta">
-        <label className="s-field" htmlFor={buscarId}>
-          <span>Buscar herramienta</span>
-          <input
-            id={buscarId}
-            type="search"
-            value={texto}
-            onChange={(event) => setTexto(event.target.value)}
-            placeholder="Simulador, categorías, respaldo…"
-            autoComplete="off"
-            enterKeyHint="search"
-          />
-        </label>
+        <div className="s-field">
+          <label htmlFor={buscarId}>Buscar herramienta</label>
+          <div className={`s-herr-search-box${texto ? " has-text" : ""}`} >
+            <input
+              id={buscarId}
+              ref={searchRef}
+              type="search"
+              value={texto}
+              onChange={(event) => setTexto(event.target.value)}
+              placeholder="Simulador, categorías, respaldo…"
+              autoComplete="off"
+              enterKeyHint="search"
+            />
+            {texto && <button type="button" className="s-herr-clear" aria-label="Limpiar búsqueda" onClick={() => {
+              setTexto("");
+              searchRef.current?.focus();
+            }}>×</button>}
+          </div>
+        </div>
       </section>
 
-      <p className="s-muted s-herr-pin-status" role="status" aria-label="Estado de herramientas fijadas">{pinStatus}</p>
+      <p className={`s-muted s-herr-pin-status${pinStatus.temporal ? " is-temporary" : ""}`} role="status" aria-label="Estado de herramientas fijadas">{pinStatus.texto}</p>
       {buscando ? (
         <section className="s-card" aria-labelledby="s-herr-resultados">
           <header className="s-card-head"><h2 id="s-herr-resultados">Herramientas encontradas</h2></header>
