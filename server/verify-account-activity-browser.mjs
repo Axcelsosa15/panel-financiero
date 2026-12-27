@@ -89,4 +89,40 @@ try {
   assert.deepEqual(errors,[]);
   await cx.close();console.log("PASS activity/prefs",c.full,c.width);
  }
+ // Malformed amounts and duplicated identity do not enter exact subtotals.
+ for(const c of cases.filter(c=>c.width<600)){
+  const broken=structuredClone(m);broken.plans=[];broken.txns=[
+   t(31,"variable","Válido QA",7.25,"2027-01-03",1),
+   t(32,"variable","Subcent QA",1.005,"2027-01-03",1),
+   t(33,"variable","Hex QA","0x10","2027-01-03",1),
+   t(34,"variable","Negativo QA",-0.01,"2027-01-03",1),
+   t(35,"variable","Boolean QA",true,"2027-01-03",1),
+   t(36,"variable","Identidad A QA",2.03,"2027-01-03",1),
+   t(36,"variable","Identidad B QA",4.05,"2027-01-03",1),
+   t(37,"variable","Cuenta de tipo distinto QA",0.05,"2027-01-03","1"),
+  ];
+  const cx=await b.newContext({viewport:{width:c.width,height:c.height},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  await cx.addInitScript(({broken,key,c})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(broken));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:c.daily,full:c.full}));},{broken,key,c});
+  const p=await cx.newPage();await p.clock.setFixedTime(today);await p.goto(root+"#"+c.route);
+  const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  await detail.getByLabel("Filtrar actividad por cuenta").selectOption("1");
+  await detail.getByText("Mostrando 3 de 7 registros",{exact:true}).waitFor();
+  assert.match(await detail.innerText(),/Salidas[\s\S]*\$7\.25/);
+  await detail.getByRole("button",{name:"Ver 4 más",exact:true}).click();
+  const list=detail.getByRole("list",{name:"Detalle de movimientos por cuenta"});
+  assert.equal(await list.getByRole("listitem").count(),7);
+  for(const name of ["Subcent QA","Hex QA","Negativo QA","Boolean QA","Identidad A QA","Identidad B QA"]){
+   const row=list.getByRole("listitem").filter({hasText:name});
+   assert.match(await row.innerText(),/por confirmar/i);
+  }
+  assert.equal(await list.getByText("Cuenta de tipo distinto QA",{exact:true}).count(),0);
+  await detail.getByLabel("Filtrar actividad por cuenta").selectOption("unassigned");
+  await list.getByText("Cuenta de tipo distinto QA",{exact:true}).waitFor();
+  assert.match(await list.innerText(),/Cuenta por confirmar/);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  await cx.close();
+ }
+ console.log("PASS malformed activity amounts, typed account and repeated IDs 320/390/430");
 }finally{await b.close();}
