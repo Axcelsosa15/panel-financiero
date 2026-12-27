@@ -12,6 +12,7 @@ const date=month.year+"-"+String(month.month).padStart(2,"0")+"-06";
 await api.createAccount({name:"Banco QA",kind:"banco",openingBalance:123.45});
 await api.createAccount({name:"Banco QA 2",kind:"banco",openingBalance:100});
 await api.createDebt({name:"Acreedor QA"});
+await api.createPayment({debtName:"Acreedor QA",amount:7.25,date});
 await api.createBudget({group:"fijo",name:"Gasto QA",monthlyAmount:25.05,dueDay:15});
 await api.createTxn({monthId:month.id,week:1,section:"variable",name:"Compra QA",date,amount:3.21,accountId:1});
 await api.createTransfer({fromAccountId:1,toAccountId:2,amount:1.01,monthId:month.id,week:1,date});
@@ -58,6 +59,9 @@ const checks=[
  ["versioned missing debts",m=>{m.formatVersion=1;delete m.debts;}],
  ["versioned missing categories",m=>{m.formatVersion=1;delete m.categories;}],
  ["versioned missing budget",m=>{m.formatVersion=1;delete m.budgetLines;}],
+ ...["accounts","propEvals","investmentAccounts","investments","investmentGoals","savings","manualPayments","plans","journal"].map(key=>[
+   "versioned missing "+key,m=>{m.formatVersion=1;delete m[key];}
+ ]),
  ["no replacement consent",m=>m.household.name="Otro",false],
 ];
 const accepted=[];

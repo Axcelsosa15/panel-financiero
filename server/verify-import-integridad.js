@@ -32,6 +32,30 @@ rejects("mes que no existe", withTxns(txn({ monthId: 77777 })), /mes no está/);
 rejects("cuenta que no existe", withTxns(txn({ accountId: 424242 })), /cuenta no está/);
 rejects("saldo de cuenta en texto", { ...withTxns(), accounts: [{ id: 1, name: "B", openingBalance: "abc" }] }, /monto no válido/);
 
+// Version 1 has always exported the full model: even lists without
+// foreign-key dependents must be explicitly present, not implied empty.
+{
+  const versioned={...withTxns(),formatVersion:1};
+  versioned.investmentAccounts=[{id:1,name:"Broker QA",sortOrder:1}];
+  for(const key of ["accounts","investmentAccounts"]){
+    const truncated=structuredClone(versioned);
+    delete truncated[key];
+    rejects("versioned account-only backup without "+key,truncated,/Respaldo incompleto/);
+  }
+  const legitimate=normalizeImportModel(versioned);
+  assert.equal(legitimate.accounts[0].openingBalance,100);
+  assert.equal(legitimate.investmentAccounts[0].name,"Broker QA");
+  assert.deepEqual(legitimate.txns,[]);
+  const legacy=structuredClone(versioned);
+  delete legacy.formatVersion;
+  for(const key of ["accounts","investmentAccounts","propEvals","investments","investmentGoals","savings","manualPayments","plans","journal"])delete legacy[key];
+  const migrated=normalizeImportModel(legacy);
+  assert.deepEqual(migrated.accounts,[]);
+  assert.deepEqual(migrated.plans,[]);
+  assert.deepEqual(migrated.manualPayments,[]);
+  console.log("ok  old unversioned backups still load; explicit empty v1 lists are valid");
+}
+
 {
   const out = normalizeImportModel(withTxns(txn({ id: 1, amount: "12" }), txn({ id: 2, amount: "1,234.50" }), txn({ id: 3, amount: null, date: null })));
   assert.deepEqual(out.txns.map((t) => t.amount), [12, 1234.5, null]);
