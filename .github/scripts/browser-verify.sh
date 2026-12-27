@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 
 # Reparto opcional entre runners independientes. Sin variables se ejecuta la suite
 # completa (publicación manual y desarrollo local). Cada línea se asigna una sola
-# vez por índice; nunca se ejecutan dos navegadores de estas suites en paralelo
+# vez por peso de duración medido; nunca se ejecutan dos navegadores de estas suites en paralelo
 # dentro del mismo runner, para no contaminar las mediciones de rendimiento.
 shard_count=${BROWSER_SHARD_COUNT:-1}
 shard_index=${BROWSER_SHARD_INDEX:-0}
@@ -17,15 +17,22 @@ if ! [[ "$shard_count" =~ ^[1-9][0-9]?$ && "$shard_index" =~ ^(0|[1-9][0-9]?)$ ]
 fi
 suite_index=0
 selected_count=0
+phase=run
+assignments=()
 suite() {
-  if (( suite_index % shard_count == shard_index )); then
+  if [[ "$phase" == list ]]; then
+    printf '%s\n' "$*"
+    return
+  fi
+  if (( shard_count == 1 )) || [[ "${assignments[$suite_index]:-missing}" == "$shard_index" ]]; then
     printf '\n=== Shard %s/%s: %s ===\n' "$((shard_index + 1))" "$shard_count" "$*"
-    "$@"
+    if [[ "${BROWSER_SHARD_PLAN_ONLY:-0}" != 1 ]]; then "$@"; fi
     selected_count=$((selected_count + 1))
   fi
   suite_index=$((suite_index + 1))
 }
 
+declare_suites() {
 suite node server/verify-workspace-browser.mjs
 suite node server/verify-panel-browser.mjs
 suite node server/verify-panel-quitar-browser.mjs
@@ -146,8 +153,34 @@ suite node server/verify-menu-tras-navegar-browser.mjs
 suite node server/verify-dia-a-dia-browser.mjs
 
 suite node server/verify-sync-card-draft-browser.mjs
+}
+if (( shard_count > 1 )); then
+  phase=list
+  # Explicit command substitution means a failed planner fails closed. Do not
+  # execute a partial/invalid plan or silently skip unknown suites.
+  commands=$(declare_suites)
+  assignment_output=$(printf '%s\n' "$commands" | node .github/scripts/browser-shard-plan.mjs "$shard_count")
+  while IFS= read -r entry; do
+    if ! [[ "$entry" =~ ^(0|[1-9][0-9]?)$ ]] || (( entry >= shard_count )); then
+      echo "Asignación inválida: $entry" >&2
+      exit 1
+    fi
+    assignments+=("$entry")
+  done <<< "$assignment_output"
+  total=$(printf '%s\n' "$commands" | wc -l)
+  if (( ${#assignments[@]} != total )); then
+    echo "Plan incompleto: ${#assignments[@]} de $total suites" >&2
+    exit 1
+  fi
+fi
+phase=run
+declare_suites
 if (( selected_count == 0 )); then
   echo "Shard sin suites: índice=$shard_index total=$shard_count" >&2
   exit 1
 fi
-printf '\n✓ Shard %s/%s: %s de %s suites en verde.\n' "$((shard_index + 1))" "$shard_count" "$selected_count" "$suite_index"
+if [[ "${BROWSER_SHARD_PLAN_ONLY:-0}" == 1 ]]; then
+  printf '\nPlan shard %s/%s: %s de %s suites asignadas (sin ejecutar).\n' "$((shard_index + 1))" "$shard_count" "$selected_count" "$suite_index"
+else
+  printf '\n✓ Shard %s/%s: %s de %s suites en verde.\n' "$((shard_index + 1))" "$shard_count" "$selected_count" "$suite_index"
+fi
