@@ -204,6 +204,7 @@ const SUITES = [
   "server/verify-rechazo-nube.js",
   "server/verify-migration-guard.js",
   "server/verify-carga-diferida.js",
+  "server/verify-browser-shard-plan.js",
 ];
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
