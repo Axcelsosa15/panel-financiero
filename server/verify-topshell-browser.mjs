@@ -133,8 +133,25 @@ async function check(viewport, label, maxHeight) {
       `${label}: el disparador no anuncia que está abierto`,
     );
 
+    const trigger = page.locator(".shell-menu-trigger");
+    const menu = page.locator(".shell-menu-sheet");
+    const menuItems = menu.getByRole("menuitem");
+    const assertFocus = async (index) => assert.ok(await menuItems.nth(index).evaluate(n => n === document.activeElement), `${label}: foco en ajuste ${index + 1}`);
+    await assertFocus(0);
+    assert.equal(await trigger.getAttribute("aria-controls"), await menu.getAttribute("id"), `${label}: relaciona botón y menú`);
+    await page.keyboard.press("ArrowUp"); await assertFocus(2);
+    await page.keyboard.press("ArrowDown"); await assertFocus(0);
+    await page.keyboard.press("End"); await assertFocus(2);
+    await page.keyboard.press("Home"); await assertFocus(0);
     await page.keyboard.press("Escape");
-    await page.waitForSelector(".shell-menu-sheet", { state: "detached" });
+    await menu.waitFor({ state: "detached" });
+    assert.ok(await trigger.evaluate(n => n === document.activeElement), `${label}: Escape recupera foco`);
+    await page.keyboard.press("ArrowUp"); await menu.waitFor(); await assertFocus(2);
+    await page.keyboard.press("Shift+Tab"); await menu.waitFor({state:"detached"});
+    assert.ok(await page.locator(".cmd-trigger").evaluate(n => n === document.activeElement), `${label}: Shift+Tab sale del menú a Buscar`);
+    await trigger.focus(); await page.keyboard.press("ArrowDown"); await menu.waitFor(); await assertFocus(0);
+    await page.keyboard.press("Tab"); await menu.waitFor({state:"detached"});
+    assert.ok(!await trigger.evaluate(n => n === document.activeElement), `${label}: Tab sigue a la página`);
 
     await page.click(".shell-menu-trigger");
     await page.waitForSelector(".shell-menu-sheet");
@@ -172,6 +189,22 @@ async function checkDrawer(full, width, reducedMotion) {
     await page.goto(base+"#/panorama");
     await page.locator(".app-main h1").first().waitFor();
     const original=await page.evaluate(k=>localStorage.getItem(k),key);
+    const settings=page.locator(".shell-menu-trigger");
+    const settingsMenu=page.locator(".shell-menu-sheet");
+    await settings.tap(); await settingsMenu.waitFor();
+    const opts=settingsMenu.getByRole("menuitem");
+    assert.ok(await opts.first().evaluate(n=>n===document.activeElement),`${full} ${width}: touch opens with menu focus`);
+    assert.ok(await opts.evaluateAll(nodes=>nodes.every(n=>n.getBoundingClientRect().height>=44)),"Menu options have 44px tap targets");
+    await page.keyboard.press("End");
+    assert.ok(await opts.last().evaluate(n=>n===document.activeElement));
+    await page.keyboard.press("Escape"); await settingsMenu.waitFor({state:"detached"});
+    assert.ok(await settings.evaluate(n=>n===document.activeElement));
+    await page.evaluate(()=>{document.documentElement.style.fontSize="200%";});
+    await settings.tap(); await settingsMenu.waitFor();
+    const bounds=await settingsMenu.evaluate(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,viewport:innerWidth,items:[...n.querySelectorAll("button")].map(b=>({scroll:b.scrollWidth,client:b.clientWidth}))};});
+    assert.ok(bounds.left>=0&&bounds.right<=bounds.viewport+1&&bounds.items.every(b=>b.scroll<=b.client+1),`${full} ${width}: 200% text menu visible ${JSON.stringify(bounds)}`);
+    await page.keyboard.press("Escape"); await settingsMenu.waitFor({state:"detached"});
+    await page.evaluate(()=>{document.documentElement.style.fontSize="";});
     const trigger=page.locator(".nav-toggle:visible");
     const drawer=page.locator("#main-side-panel");
     const close=drawer.getByRole("button",{name:"Cerrar",exact:true});

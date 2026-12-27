@@ -1,5 +1,5 @@
 import {IMMERSIVE_HOME} from "./master/immersiveRoutes.js";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { fecha } from "./format";
 import { shellContext, shellStripStats } from "./shellContext";
 import { newDesignHref } from "./simple/links.js";
@@ -28,27 +28,70 @@ export default function TopShell({
   // dinero. Arriba solo quedan «+ Nuevo» y «Buscar»; el resto vive aquí dentro.
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  const menuTrigger = useRef(null);
+  const firstItem = useRef(0);
+  const menuId = useId();
+
+  function focusItem(index) {
+    const items = menuRef.current?.querySelectorAll('[role="menuitem"]');
+    if (items?.length) items[(index + items.length) % items.length]?.focus({ preventScroll: true });
+  }
+
+  useLayoutEffect(() => {
+    if (!menuOpen) return;
+    const items = menuRef.current?.querySelectorAll('[role="menuitem"]');
+    if (items?.length) items[(firstItem.current + items.length) % items.length]?.focus({ preventScroll: true });
+  }, [menuOpen]);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
-    const onPointer = (event) => {
+    const outside = (event) => {
       if (!menuRef.current?.contains(event.target)) setMenuOpen(false);
     };
-    const onKey = (event) => {
-      if (event.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
     return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
     };
   }, [menuOpen]);
 
-  /** Cada opción del menú actúa y lo cierra: nadie quiere cerrarlo a mano. */
-  const pick = (action) => () => {
-    action();
+  function closeMenu(restore = false) {
+    if (restore) menuTrigger.current?.focus({ preventScroll: true });
     setMenuOpen(false);
+  }
+
+  function openMenu(index = 0) {
+    firstItem.current = index;
+    if (menuOpen) focusItem(index);
+    else setMenuOpen(true);
+  }
+
+  function menuKeys(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu(true);
+      return;
+    }
+    if (event.key === "Tab") {
+      // Same keyboard convention as contextual notice menus: continue from
+      // the trigger rather than cycling through or trapping focus in options.
+      closeMenu(true);
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const items = [...(menuRef.current?.querySelectorAll('[role="menuitem"]') || [])];
+    if (!items.length) return;
+    const current = items.indexOf(document.activeElement);
+    focusItem(event.key === "Home" ? 0 : event.key === "End" ? -1 : current + (event.key === "ArrowDown" ? 1 : -1));
+  }
+
+  /** Cada opción del menú actúa, devuelve el foco y lo cierra. */
+  const pick = (action) => () => {
+    closeMenu(true);
+    action();
   };
 
   return (
@@ -98,26 +141,34 @@ export default function TopShell({
             <button
               type="button"
               className={menuOpen ? "edit-toggle is-on shell-menu-trigger" : "edit-toggle shell-menu-trigger"}
+              ref={menuTrigger}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
+              aria-controls={menuOpen ? menuId : undefined}
               aria-label="Ajustes de la vista"
               title="Ajustes de la vista"
-              onClick={() => setMenuOpen((open) => !open)}
+              onClick={() => menuOpen ? closeMenu(true) : openMenu()}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  openMenu(event.key === "ArrowDown" ? 0 : -1);
+                } else if (event.key === "Escape" && menuOpen) menuKeys(event);
+              }}
             >
               <span aria-hidden="true">⋯</span>
             </button>
             {menuOpen ? (
-              <div className="shell-menu-sheet" role="menu" aria-label="Ajustes de la vista">
-                {ctx.household ? <p className="shell-menu-who">{ctx.household}</p> : null}
-                <button type="button" role="menuitem" className="shell-menu-item" onClick={pick(onToggleDensity)}>
+              <div id={menuId} className="shell-menu-sheet" role="menu" aria-label="Ajustes de la vista" onKeyDown={menuKeys}>
+                {ctx.household ? <p className="shell-menu-who" role="presentation">{ctx.household}</p> : null}
+                <button type="button" role="menuitem" tabIndex={-1} className="shell-menu-item" onClick={pick(onToggleDensity)}>
                   <span>Densidad</span>
                   <span className="shell-menu-value">{density === "compact" ? "Compacta" : "Cómoda"}</span>
                 </button>
-                <button type="button" role="menuitem" className="shell-menu-item" onClick={pick(onToggleShell)}>
+                <button type="button" role="menuitem" tabIndex={-1} className="shell-menu-item" onClick={pick(onToggleShell)}>
                   <span>Panel superior</span>
                   <span className="shell-menu-value">{shellCollapsed ? "Oculto" : "Visible"}</span>
                 </button>
-                <button type="button" role="menuitem" className="shell-menu-item" onClick={pick(onToggleEdit)}>
+                <button type="button" role="menuitem" tabIndex={-1} className="shell-menu-item" onClick={pick(onToggleEdit)}>
                   <span>Personalizar</span>
                   <span className="shell-menu-value">{editMode ? "Activo" : "Apagado"}</span>
                 </button>
