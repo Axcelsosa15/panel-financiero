@@ -355,6 +355,39 @@ try {
     await cx.close();console.log("PASS import unknown/opening zero, explicit reapproval and raw amount",width,daily);
   }
 
+  // A real cross-tab storage event invalidates a selected option. No invisible
+  // deleted category can be posted, including a row in the "Nuevos" group.
+  for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+    const fixture=seedToModel(initialData(today));fixture.txns=[];
+    fixture.accounts=[{id:1,name:"Cheques QA",kind:"banco",openingBalance:50,sortOrder:1},{id:2,name:"Ahorro QA",kind:"banco",openingBalance:0,sortOrder:2}];
+    fixture.categories=[{id:999,name:"Categoría QA",group:"variable",sortOrder:1}];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    const p=await cx.newPage();await p.clock.setFixedTime(today);
+    await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{key,fixture,daily});
+    await p.goto(BASE_URL+"/panel-financiero/#/plan");await p.getByRole("button",{name:"Importar del banco"}).click();
+    await p.getByRole("combobox",{name:"Cuenta",exact:true}).selectOption("1");
+    await p.getByLabel("Archivo CSV").setInputFiles(archivo("Date,Description,Amount\n12/23/2026,CAFE QA,-7.25\n12/24/2026,TRASPASO QA,-0.01"));
+    const coffee=p.getByRole("combobox",{name:/Qué hacer con CAFE QA/}),transfer=p.getByRole("combobox",{name:/Qué hacer con TRASPASO QA/});
+    await coffee.selectOption("nuevo:variable:Categoría QA");await transfer.selectOption("transferencia:2");
+    const save=p.getByRole("button",{name:/^Guardar \d/});assert.ok(await save.isEnabled());
+    const nuevos=p.getByRole("region",{name:"Nuevos"});assert.equal(await nuevos.getByRole("button",{name:"Solo pendientes"}).count(),0);
+    const another=await cx.newPage();await another.clock.setFixedTime(today);await another.goto(BASE_URL+"/panel-financiero/#/hoy");
+    await another.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.categories=[];m.accounts=m.accounts.filter(x=>x.id!==2);localStorage.setItem(k,JSON.stringify(m));},key);
+    await p.getByText("La elección anterior ya no está disponible. Elige de nuevo.",{exact:true}).first().waitFor();
+    assert.equal(await coffee.inputValue(),"");assert.equal(await transfer.inputValue(),"");assert.ok(await save.isDisabled());
+    assert.ok(await nuevos.getByRole("button",{name:"Solo pendientes"}).isVisible());
+    assert.equal(await coffee.getAttribute("aria-invalid"),"true");assert.equal(await transfer.getAttribute("aria-invalid"),"true");
+    const afterOther=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(afterOther.txns.length,0);
+    await coffee.selectOption("nuevo:variable:");assert.ok(await save.isDisabled());
+    await transfer.selectOption("omitir");assert.ok(await save.isEnabled());
+    assert.equal(await nuevos.getByRole("button",{name:"Solo pendientes"}).count(),0);
+    await save.click();await p.getByText("Listo: 1 movimiento nuevo.").waitFor();
+    const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    assert.equal(after.txns.length,1);assert.equal(after.txns[0].amount,7.25);assert.equal(after.txns[0].name,null);assert.equal(after.txns[0].accountId,1);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await cx.close();
+  }
+  console.log("PASS stale bank category and transfer account race, 320/390/430");
   console.log("ok  importar del banco en el navegador");
 } finally {
   await browser.close();
