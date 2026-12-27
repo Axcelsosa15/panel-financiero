@@ -18,10 +18,12 @@ let topeLocal = Infinity;
 let failSyncStamp = false;
 let failSyncBase = false;
 let failBackup = false;
+let failStash = false;
 globalThis.localStorage = {
   getItem: (key) => (store.has(key) ? store.get(key) : null),
   setItem: (key, value) => {
     if(failBackup && key.endsWith(".respaldo")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
+    if(failStash && key.includes(".pendiente.")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     if(failSyncStamp && key.endsWith(".sync-status")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     if(failSyncBase && key.endsWith(".sync") && JSON.parse(value).base) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     const total = [...store].reduce((sum, [k, v]) => sum + (k === key ? 0 : v.length), String(value).length);
@@ -424,6 +426,63 @@ await check("L2-25: falta de espacio para la fecha no invalida el guardado ni in
   assert.equal(cloud.getStatus().lastSync,null);
   assert.equal(cloud.getStatus().pending,null);
   assert.equal(store.has(key),false);
+});
+
+await check("cerrar sesión sin espacio para el hogar pendiente conserva la sesión y los datos", async () => {
+  await entrar(base);
+  await clientApi.patchTxn(1, { amount: 7.25, accountId: 1 });
+  const actual = store.get(STORAGE_KEY);
+  const meta = store.get(`${STORAGE_KEY}.sync`);
+  const auth = store.get("panel-financiero-auth");
+  await clientApi.backupCurrent("respaldo por conservar");
+  const respaldo = store.get(BACKUP_KEY);
+  rechazarSync = true;
+  failStash = true;
+  try {
+    await assert.rejects(() => cloud.signOut(), /No pude apartar.*no se cambiaron/i);
+    assert.equal(store.get(STORAGE_KEY), actual);
+    assert.equal(store.get(`${STORAGE_KEY}.sync`), meta);
+    assert.equal(store.get(BACKUP_KEY), respaldo);
+    assert.equal(store.get("panel-financiero-auth"), auth);
+    assert.equal(cloud.usuarioActualId(), USER);
+    assert.notEqual(cloud.getStatus().state, "signed-out");
+    assert.equal(fila.model.txns[0].amount, 10, "el cambio tampoco llegó a la nube");
+    assert.equal(cloud.deviceCopies(), 0);
+    failStash = false;
+    await cloud.signOut();
+    const stash = JSON.parse(store.get(`${STORAGE_KEY}.pendiente.${USER}`));
+    assert.equal(stash.model.txns[0].amount, 7.25, "el movimiento pendiente queda ligado a su dueño");
+    assert.equal(stash.backup.label, "respaldo por conservar");
+    assert.equal(cloud.getStatus().state, "signed-out");
+    assert.equal(cloud.usuarioActualId(), null);
+  } finally { failStash = false; rechazarSync = false; }
+});
+
+await check("otra cuenta no entra ni sincroniza si no hay sitio para apartar el hogar anterior", async () => {
+  await entrar(base);
+  const auth = store.get("panel-financiero-auth");
+  await clientApi.patchTxn(1, { amount: 7.25 });
+  const actual = store.get(STORAGE_KEY);
+  const meta = store.get(`${STORAGE_KEY}.sync`);
+  const nueva = JSON.parse(auth);
+  nueva.user = { ...nueva.user, id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", email: "otra@ejemplo.com" };
+  store.set("panel-financiero-auth", JSON.stringify(nueva));
+  failStash = true;
+  pedidos = [];
+  try {
+    await cloud.start();
+    assert.equal(cloud.getStatus().state, "signed-out", "la cuenta ajena no ve el panel");
+    assert.match(cloud.getStatus().message, /No pude apartar/);
+    assert.equal(cloud.usuarioActualId(), null);
+    assert.equal(store.get(STORAGE_KEY), actual);
+    assert.equal(store.get(`${STORAGE_KEY}.sync`), meta);
+    assert.deepEqual(pedidos, [], "no lee ni escribe en la nube de la cuenta ajena");
+    store.set("panel-financiero-auth", auth);
+    failStash = false;
+    await cloud.start();
+    assert.equal(cloud.usuarioActualId(), USER);
+    assert.equal(fila.model.txns[0].amount, 7.25, "el dueño puede entrar y recuperar el movimiento");
+  } finally { failStash = false; }
 });
 
 await check("L2-25: elegir el hogar de la nube confirma la fecha solo después de elegir",async()=>{
