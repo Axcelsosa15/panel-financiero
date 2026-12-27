@@ -3,7 +3,7 @@ import {compute} from "./finance.js";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
 import {senalesHoy,senalesCheque} from "../src/simple/senales.js";
-import {noticeForSignal,buildNoticeCatalog,buildNoticeSnapshot,createNoticeStore,makeNotice} from "../src/noticeCenter.js";
+import {noticeForSignal,buildNoticeCatalog,buildNoticeSnapshot,buildFinancialNoticeSnapshot,overlaySyncNotice,createNoticeStore,makeNotice} from "../src/noticeCenter.js";
 import {paycheckDefaults,planPaycheck} from "../src/paycheck.js";
 const today=new Date(2026,11,16,12),model=seedToModel(initialData(today));
 model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:500,sortOrder:1}];
@@ -35,4 +35,25 @@ store.reconcile(resolvedSnapshot.notices,resolvedSnapshot.resolvedIds);
 assert.equal(store.visibility(c).hidden,false);
 const partial=buildNoticeSnapshot({today:s.today,accounts:{withoutAccount:0}});
 assert.equal(partial.resolvedIds.size,0,"partial state is never evidence of resolution");
+// Connectivity is a lightweight overlay independent of immutable financial
+// snapshots. New state payloads must still rebuild evidence, and critical
+// sync statuses must appear/disappear immediately without stale notices.
+const deepFreeze=value=>{if(value&&typeof value==="object"&&!Object.isFrozen(value)){Object.freeze(value);Object.values(value).forEach(deepFreeze);}return value;};
+const frozen=deepFreeze(structuredClone(s)),financial=buildFinancialNoticeSnapshot(frozen);
+for(const [status,bankReview] of [["ok",false],["syncing",false],["offline",false],["error",false],["choose",false],["ok",true],["ok",false]]){
+ const overlay=overlaySyncNotice(financial,status,bankReview);
+ assert.equal(overlay.resolvedIds,financial.resolvedIds);
+ const expectedBlocked=bankReview||status==="error"||status==="choose";
+ const blocked=overlay.notices.find(n=>n.id==="sync:blocked");
+ assert.equal(Boolean(blocked),expectedBlocked);
+ if(blocked){assert.equal(blocked.level,"critical");assert.equal(blocked.policy,"never");assert.equal(store.hide(blocked,"day"),false);}
+ else assert.equal(overlay.notices,financial.notices,"neutral stamps reuse financial notice array");
+ assert.deepEqual(overlay.notices.filter(n=>n.id!=="sync:blocked"),financial.notices);
+ assert.deepEqual(overlay,buildNoticeSnapshot(frozen,{state:status,bankReview}));
+}
+assert.deepEqual(buildNoticeSnapshot(null,{state:"error"}).notices,[]);
+const changedModel=structuredClone(model);changedModel.plans[0].amount=20.01;
+const changedSnapshot=buildFinancialNoticeSnapshot(deepFreeze(compute(changedModel,today)));
+assert.notEqual(changedSnapshot.notices.find(n=>n.id==="signal:payday").revision,financial.notices.find(n=>n.id==="signal:payday").revision);
+assert.ok(buildFinancialNoticeSnapshot(deepFreeze(compute(resolvedModel,today))).resolvedIds.has("signal:payday"));
 console.log("PASS canonical shared payday revision, exact cent/new ID/date/unknown changes visible, critical protection");

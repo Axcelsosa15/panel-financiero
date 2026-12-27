@@ -992,10 +992,20 @@ async function verifyBankCollisionReview(){
       await sync.getByRole("button",{name:"Sincronizar ahora"}).click();
       await review.waitFor();
       assert.equal(await localModel(deviceQA.page),saved);assert.deepEqual(rows.get(userId),next);
+      // The mounted notice center must follow sync status independently of
+      // the financial payload. A connection retry may occur on this page.
+      await deviceQA.page.goto(`${base}/herramientas/avisos`);
+      const blocked=deviceQA.page.locator('.notice-center [data-notice-id="sync:blocked"]');
+      await blocked.waitFor();
+      assert.equal(await blocked.getAttribute("data-policy"),"never");
+      assert.match(await blocked.innerText(),/Protegido/);assert.equal(await blocked.locator("button").count(),0);
       // A verified correction on the existing record makes both classifications match.
       const corrected=JSON.parse(saved);corrected.txns[0].name="Compras";
-      await deviceQA.page.evaluate(({key,corrected})=>localStorage.setItem(key,JSON.stringify(corrected)),{key,corrected});
-      await sync.getByRole("button",{name:"Sincronizar ahora"}).click();
+      await deviceQA.page.evaluate(({key,corrected})=>{localStorage.setItem(key,JSON.stringify(corrected));window.dispatchEvent(new Event("online"));},{key,corrected});
+      await blocked.waitFor({state:"detached"});
+      await waitForUploaded(deviceQA.page);
+      assert.equal(await blocked.count(),0,"resolved connection must not reuse an older protected notice");
+      await deviceQA.page.goto(`${base}/mas`);
       await review.waitFor({state:"detached"});
       await sync.getByText("Sincronizado",{exact:true}).first().waitFor();
       const united=JSON.parse(await localModel(deviceQA.page));

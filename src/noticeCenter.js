@@ -43,15 +43,16 @@ export function noticeForUpcomingIncomplete(state,rows=obligacionesIncompletas(s
  * Mere absence is not resolution: a surface may be unmounted or its
  * calculation may have failed. Ignore unknown/neutral results.
  */
-export function buildNoticeSnapshot(state,status=null){
+export function buildFinancialNoticeSnapshot(state){
  const resolvedIds=new Set();
- if(!state)return {notices:[],resolvedIds};
+ if(!state)return {notices:[],resolvedIds,hasState:false};
  const notices=new Map(),add=n=>{if(n&&!notices.has(n.id))notices.set(n.id,n)};
  const completeSnapshot=Array.isArray(state.ledger)&&Array.isArray(state.accounts?.rows)&&Array.isArray(state.debts?.rows)&&Array.isArray(state.budget?.fijo?.lines)&&Array.isArray(state.upcoming?.horizonRows||state.upcoming?.rows)&&Array.isArray(state.plans?.pending);
  for(const fn of [senalesHoy,senalesMetas,senalesCheque,senalesPatrones,senalesPresupuesto]){
   try{
    for(const signal of fn(state)){
-    add(noticeForSignal(signal,state));
+    // Multiple screens share signals; hash evidence only for the first one.
+    if(!notices.has("signal:"+signal.id))add(noticeForSignal(signal,state));
     if(completeSnapshot&&signal.level==="ok")resolvedIds.add("signal:"+signal.id);
    }
   }catch{/* partial state: never hide unverified alert */}
@@ -69,10 +70,23 @@ export function buildNoticeSnapshot(state,status=null){
  }catch{/* incomplete forecast */}
  const conflicts=list(state.settings?.syncConflicts);
  if(conflicts.length)add(makeNotice({id:"sync:conflicts",title:"Cambios que chocaron",detail:"Hay cambios entre dispositivos por revisar. No se pueden ocultar.",href:"#/mas",level:"critical",policy:"never",evidence:conflicts.length}));
- if(status?.bankReview||status?.state==="error"||status?.state==="choose")add(makeNotice({id:"sync:blocked",title:"Sincronización por revisar",detail:"Revisa la conexión del hogar. Este aviso no se oculta.",href:"#/mas",level:"critical",policy:"never",evidence:[status.state,Boolean(status.bankReview)]}));
  const simultaneous=list(state.planConfirmationConflicts).filter(r=>r.pending);
  if(simultaneous.length)add(makeNotice({id:"reconciliation:confirmations",title:"Confirmaciones simultáneas",detail:"Hay movimientos vinculados que requieren una decisión explícita.",href:"#/detalle#duplicados",level:"critical",policy:"never",evidence:simultaneous.length}));
- return {notices:[...notices.values()],resolvedIds};
+ return {notices:[...notices.values()],resolvedIds,hasState:true};
+}
+/** Cloud connectivity can change several times without a new financial
+ * snapshot. This cheap overlay keeps protections live without recomputing
+ * forecasts or hashing the ledger again. */
+export function overlaySyncNotice(financial,state,bankReview){
+ const {notices,resolvedIds,hasState}=financial;
+ if(!hasState||(!bankReview&&state!=="error"&&state!=="choose"))return {notices,resolvedIds};
+ const blocked=makeNotice({id:"sync:blocked",title:"Sincronización por revisar",detail:"Revisa la conexión del hogar. Este aviso no se oculta.",href:"#/mas",level:"critical",policy:"never",evidence:[state,Boolean(bankReview)]});
+ // Preserve the historical order of the catalog, including protected items.
+ const index=notices.findIndex(n=>n.id==="reconciliation:confirmations");
+ return {notices:index===-1?[...notices,blocked]:[...notices.slice(0,index),blocked,...notices.slice(index)],resolvedIds};
+}
+export function buildNoticeSnapshot(state,status=null){
+ return overlaySyncNotice(buildFinancialNoticeSnapshot(state),status?.state,Boolean(status?.bankReview));
 }
 export function buildNoticeCatalog(state,status=null){
  return buildNoticeSnapshot(state,status).notices;
@@ -99,7 +113,11 @@ export function NoticeProvider({state,demo=false,children}){
   const token={};setRegistry(previous=>{const next=new Map(previous);next.set(token,{store,notice});return next});
   return ()=>setRegistry(previous=>{const next=new Map(previous);next.delete(token);return next;});
  },[store]);
- const {notices:catalog,resolvedIds}=useMemo(()=>buildNoticeSnapshot(state,sync),[state,sync]);
+ // App installs a new computed payload on reload, save, cloud data changes
+ // and day rollover. Connection/pending stamps alone are not model changes.
+ const financial=useMemo(()=>buildFinancialNoticeSnapshot(state),[state]);
+ const syncState=sync?.state,bankReview=Boolean(sync?.bankReview);
+ const {notices:catalog,resolvedIds}=useMemo(()=>overlaySyncNotice(financial,syncState,bankReview),[financial,syncState,bankReview]);
  const descriptors=useMemo(()=>{const merged=new Map(catalog.map(n=>[n.id,n]));for(const item of registry.values())if(item.store===store)merged.set(item.notice.id,item.notice);return [...merged.values()];},[catalog,registry,store]);
  useEffect(()=>{store.reconcile(descriptors,resolvedIds)},[store,descriptors,resolvedIds]);
  const notices=useMemo(()=>descriptors.map(n=>({...n,...store.visibility(n)})),[store,descriptors,version]);
