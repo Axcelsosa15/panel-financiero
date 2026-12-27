@@ -1,3 +1,4 @@
+import { ambiguousAccountLabels } from "../server/fieldParsers.js";
 import { splitEarly } from "../server/earlyPayments.js";
 import { partsFor, applyCredit } from "../server/installments.js";
 import {
@@ -28,6 +29,10 @@ const FLOW_OUT = new Set(["fijo", "variable", "ahorro", "deuda"]);
 export function liquidCashToday(state, { requireConfirmed = false } = {}) {
   const liquid = state.accounts.rows.filter((a) => ["efectivo", "banco"].includes(a.kind));
   if (!liquid.length) return "";
+  if(requireConfirmed){
+    const repeated=ambiguousAccountLabels(state.accounts.rows);
+    if(liquid.some(a=>repeated.has(a.id)))return "";
+  }
   // compute() already supplies today's amount using the effective ledger.
   // Do not reverse future entries a second time using an independent rounding
   // rule (a legacy fractional-cent transaction could otherwise shift cash).
@@ -111,6 +116,10 @@ function obligations(state) {
   const today = asDate(state.today);
   const txns = collectProjectionTxns(state);
   const liquidIds = liquidAccountIds(state);
+  const repeatedLabels=ambiguousAccountLabels(state.accounts.rows||[]);
+  if((state.accounts.rows||[]).some(a=>liquidIds.has(a.id)&&repeatedLabels.has(a.id)))
+    warnings.push("Nombres de cuenta repetidos: confirma si son cuentas distintas antes de confiar en el margen.");
+
   // Reserve/forecast uses registered figures, never certifies a malformed
   // transfer merely because both raw amounts match.
   const allRows=(state.ledger||[]).flatMap(month=>(month.transactions||[]).filter(Boolean));

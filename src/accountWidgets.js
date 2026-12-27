@@ -1,3 +1,4 @@
+import { ambiguousAccountLabels } from "../server/fieldParsers.js";
 /** Read-only account widgets. Balances and ledger activity come from compute();
  * only today's banco/efectivo subtotal uses Cheque's authoritative current cash.
  * Older snapshots fall back to reversing dated future entries. Display uncertainty rather than filling gaps. */
@@ -50,7 +51,9 @@ export function accountWidgets(state = {}) {
   const candidates = findings.duplicateIds;
   const evidence=transferEvidenceLookups(accounts,findings.rows);
   const isPossiblyLiquid = t => !evidence.accountFor(t) || cashKinds.has(evidence.accountFor(t)?.kind);
+  const repeatedLabels=ambiguousAccountLabels(accounts);
   const cashReasons = [];
+  if(liquid.some(a=>repeatedLabels.has(a.id)))cashReasons.push("Nombres de cuenta repetidos: confirma si son cuentas distintas");
   if (!today) cashReasons.push("Fecha de referencia sin confirmar");
   if (!liquid.length) cashReasons.push("No hay cuentas de banco o efectivo");
   if (liquid.some(a=>!knownOpening(a))) cashReasons.push("Saldo inicial de banco o efectivo sin confirmar");
@@ -77,7 +80,7 @@ export function accountWidgets(state = {}) {
   // Current sheet balances include all ledger dates; show this as registered,
   // not equivalent to today's cash. Cards remain obligations, not allocation.
   const distributionUncertain = noAccount.length>0 || Number(state.accounts?.withoutAccount)>0 || noAmount.some(t=>!isTransfer(t)) ||
-    candidateCount>0 || incompleteTransfers.length>0 || invalidAmounts.length>0 || invalidOpenings.length>0;
+    candidateCount>0 || incompleteTransfers.length>0 || invalidAmounts.length>0 || invalidOpenings.length>0 || repeatedLabels.size>0;
   const categories = [...new Set(nonCard.map(a=>a.kind || "otro"))];
   const order = ["efectivo","banco","ahorro","otro"];
   categories.sort((a,b)=>(order.includes(a)?order.indexOf(a):order.length)-(order.includes(b)?order.indexOf(b):order.length) || a.localeCompare(b));
@@ -121,6 +124,7 @@ export function accountWidgets(state = {}) {
     invalidAmounts.length+invalidOpenings.length,invalidAmounts.length?"#/detalle":accountLink(invalidOpenings));
   alert("unknownTodayBalance","caution","Saldos de hoy por confirmar","Falta el saldo calculado de hoy; no se sustituye por el saldo previsto.",
     unknownTodayBalances.length,accountLink(unknownTodayBalances));
+  alert("accountNames","caution","Nombres de cuenta repetidos","Revisa si son cuentas distintas y renómbralas. Ambos registros se conservan; no se supone un saldo único.",repeatedLabels.size,accountLink(accounts.filter(a=>repeatedLabels.has(a.id))));
   alert("duplicates","caution","Coincidencias por conciliar","Son candidatos, no duplicados confirmados; ambos cuentan hasta que se resuelva la revisión.",candidateCount,"#/detalle#duplicados");
   alert("transfers","caution","Transferencias por revisar","Verifica cuentas, fecha y ambas entradas de cada transferencia.",incompleteTransfers.length,"#/cuentas#transferencia");
   const futureIncome = today ? flowRows.filter(t=>t.section==="ingreso"&&validDate(t.date)&&t.date>today) : [];

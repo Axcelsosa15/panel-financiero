@@ -780,7 +780,7 @@ async function verifyPatrimonyCollision() {
   }
 }
 
-async function verifyTopesAccountCollision() {
+async function verifyTopesAccountCollision(staleEdit=false) {
   rows.clear();versiones.clear();fallosSubidos.length=0;
   const household=structuredClone(model);household.txns=[];household.accounts=[];
   household.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:100,week:null,sortOrder:1}];
@@ -812,12 +812,29 @@ async function verifyTopesAccountCollision() {
       await d.context.setOffline(false);await d.page.goto(base+"/mas");
       await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
       await waitForUploaded(d.page);
+      if(staleEdit&&d===phone){
+        await d.context.setOffline(true);
+        await d.page.goto(base+"/cuentas");
+        const input=d.page.getByLabel("Saldo inicial de Banco B QA",{exact:true});
+        await input.fill("25.03");await input.press("Enter");
+        await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).accounts[0].openingBalance===25.03,key,"stale B edit saved locally");
+      }
     }
     const joined=rows.get(userId).model;
     assert.equal(joined.accounts.length,2);assert.equal(joined.txns.length,0);
     assert.equal(joined.accounts.reduce((sum,a)=>sum+Math.round(a.openingBalance*100),0),3003);
     const target=joined.settings.topes.find(t=>t.categoria==="Comida QA").cuentaId;
     assert.equal(joined.accounts.find(a=>a.id===target).name,"Banco B QA");
+    if(staleEdit){
+      await phone.context.setOffline(false);await phone.page.goto(base+"/mas");
+      await phone.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForUploaded(phone.page);
+      const edited=rows.get(userId).model;
+      assert.equal(edited.accounts.find(a=>a.name==="Banco A QA").openingBalance,10.01);
+      assert.equal(edited.accounts.find(a=>a.name==="Banco B QA").openingBalance,25.03);
+      assert.equal(edited.accounts.reduce((sum,a)=>sum+Math.round(a.openingBalance*100),0),3504);
+      assert.equal(edited.accounts.find(a=>a.id===edited.settings.topes.find(t=>t.categoria==="Comida QA").cuentaId).name,"Banco B QA");
+    }
     for(const d of [phone,pc]){
       await d.page.goto(base+"/mas");await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
       await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).accounts.length===2,key,"both real accounts");
@@ -829,7 +846,7 @@ async function verifyTopesAccountCollision() {
       assert.equal(JSON.parse(await localModel(d.page)).txns.length,0);
     }
     assert.deepEqual([...phone.errors,...pc.errors],[]);
-    console.log("PASS budget account collision 390/1280: Comida QA stays linked to Banco B $20.02; Banco A $10.01; total $30.03; no ledger rows");
+    console.log(staleEdit?"PASS stale balance edit 390/1280: Banco A $10.01 preserved; Banco B $25.03; Comida correctly linked; total $35.04; no ledger rows":"PASS budget account collision 390/1280: Comida QA stays linked to Banco B $20.02; Banco A $10.01; total $30.03; no ledger rows");
   }finally{
     await phone.context.close();await pc.context.close();rows.clear();versiones.clear();fallosSubidos.length=0;
   }
@@ -997,6 +1014,8 @@ if(process.env.QA_SYNC_MANUAL_PAYMENT_ONLY==="1"){
   try{await verifyPatrimonyCollision();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_RESERVATION_ONLY==="1"){
   try{for(const width of [320,390,430]) await verifyReservationCollision(width);}finally{await browser.close();}
+}else if(process.env.QA_SYNC_ACCOUNT_IDENTITIES_ONLY==="1"){
+  try{await verifyTopesAccountCollision(true);}finally{await browser.close();}
 }else if(process.env.QA_SYNC_TOPES_ONLY==="1"){
   try{await verifyTopesAccountCollision();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_PLAN_CREATION_ONLY==="1"){
@@ -1021,6 +1040,7 @@ try {
   await verifyTransferCollision();
   await verifyPlanCreationCollision();
   await verifyTopesAccountCollision();
+  await verifyTopesAccountCollision(true);
   await verifyReservationCollision();
   await verifyPatrimonyCollision();
   await verifyManualPaymentCollision();

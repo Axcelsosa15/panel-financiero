@@ -200,7 +200,7 @@ function unirHogares(base, local, remote, choques) {
     const rows = incoming[key] || [];
     const moves = new Map();
     const alignedIds = new Set();
-    if (["txns","plans","manualPayments","investmentAccounts","investments","investmentGoals","savings","propEvals"].includes(String(key))) {
+    if (["accounts","txns","plans","manualPayments","investmentAccounts","investments","investmentGoals","savings","propEvals"].includes(String(key))) {
       const localIds = new Map();
       for (const [id, row] of shared) {
         if (row.creationId && !here.has(id)) localIds.set(row.creationId, id);
@@ -223,7 +223,13 @@ function unirHogares(base, local, remote, choques) {
     for (const row of rows) {
       const id = String(row.id);
       if (moves.has(id)) continue;
-      if (alignedIds.has(id) || (!shared.has(id) && here.has(id) && distinctNewRows(here.get(id), row))) {
+      // An already shared ID can now belong to a different bank after a
+      // previous rekey on the other device. Align by creation identity, not
+      // by the stale numeric ID; also handle the original bank being deleted
+      // remotely (i.e. no aligned row remains to trigger the rekey).
+      const existingIdentity=here.get(id)?.creationId||shared.get(id)?.creationId;
+      const accountCollision=key==="accounts"&&existingIdentity&&row.creationId&&existingIdentity!==row.creationId;
+      if (alignedIds.has(id) || accountCollision || (!shared.has(id) && here.has(id) && distinctNewRows(here.get(id), row))) {
         moves.set(id, ++max);
       }
     }

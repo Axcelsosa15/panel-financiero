@@ -91,4 +91,22 @@ try{
   await mkdir("qa-screenshots",{recursive:true});await p.screenshot({path:`qa-screenshots/accounts-widgets-${c.case}-${c.width}-${c.full}.png`,fullPage:true});
   await cx.close();console.log("PASS accounts widgets",c.case,c.width,c.full);
  }
+ // Duplicate labels created independently are evidence, not confirmed cash.
+ // The recorded total is visible, but Cheque must not suggest it as spendable.
+ for(const width of [320,390,430,1280]){
+  const m=fixture();m.accounts=[{id:11,name:"Cuenta QA",kind:"banco",openingBalance:7.25,sortOrder:1},{id:12,name:"Cuenta QA",kind:"banco",openingBalance:7.25,sortOrder:2}];m.txns=[];
+  const cx=await b.newContext({viewport:{width,height:900},isMobile:width<760,hasTouch:width<760,serviceWorkers:"block",reducedMotion:"reduce"});
+  const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(8000);
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  await p.addInitScript(({key,model})=>{localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"actual"}));},{key,model:m});
+  await p.goto(root+"#/cuentas");const cash=p.locator('[data-panel="cash-today"]');await cash.locator(".aw-hero").waitFor();
+  assert.equal((await cash.locator(".aw-hero").innerText()).trim(),"$14.50");
+  await cash.getByText("Provisional",{exact:true}).waitFor();await cash.getByText(/Nombres de cuenta repetidos/).waitFor();
+  const before=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).accounts,key);
+  await p.goto(root+"#/plan/cheque");await p.locator(".s-cheque-warn-list summary").click();await p.getByText(/Nombres de cuenta repetidos: confirma/).waitFor();
+  assert.ok(await p.getByRole("region",{name:"Para gastar hasta el cobro"}).getByText("—",{exact:true}).count()>=1);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).accounts,key),before);
+  await cx.close();console.log("PASS duplicate account evidence UI, registered $14.50 but no confirmed margin",width);
+ }
 }finally{await b.close();}
