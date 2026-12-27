@@ -11,6 +11,7 @@
  * lienzo que existe y que ninguna herramienta de antes se queda fuera.
  */
 import { lienzo } from "../lienzos.js";
+import { buildSearchIndex, normaliza, searchScreens } from "../simple/buscador.js";
 
 export const GRUPOS = Object.freeze([
   { id: "calcular", label: "Calcular y probar", hint: "Prueba un escenario antes de decidir" },
@@ -27,13 +28,20 @@ const ENTRADAS = [
   { id: "simulador", grupo: "calcular", lienzo: "simulador" },
   { id: "cheque", grupo: "calcular", lienzo: "cheque", hint: "Plan y escenario hasta el próximo cobro" },
   { id: "etapas", grupo: "calcular", lienzo: "etapas" },
+  { id: "presupuesto", grupo: "calcular", lienzo: "presupuesto", hint: "Límites de gasto por categoría" },
+  { id: "apartar", grupo: "calcular", lienzo: "apartar", hint: "Organiza tus reservas y metas" },
   { id: "panorama", grupo: "ver", lienzo: "panorama" },
   { id: "mapa-financiero", grupo: "ver", lienzo: "mapa-financiero", hint: "Tus cuentas y tu liquidez día por día" },
   { id: "mapa-bancario", grupo: "ver", lienzo: "mapa-bancario", hint: "Cómo se mueve el dinero entre tus bancos" },
   { id: "anual", grupo: "ver", lienzo: "anual", hint: "Tu año, mes por mes" },
+  { id: "cuentas", grupo: "ver", lienzo: "cuentas", hint: "Saldos, tarjetas y cuentas bancarias" },
+  { id: "balance", grupo: "ver", lienzo: "balance", hint: "Tu patrimonio neto y su composición" },
   { id: "categorias", grupo: "ordenar", lienzo: "categorias", hint: "Crear, renombrar y quitar categorías" },
   { id: "pendientes", grupo: "ordenar", lienzo: "pendientes", hint: "Ponle categoría a lo que quedó sin ella" },
   { id: "reglas", grupo: "ordenar", lienzo: "reglas" },
+  { id: "movimientos", grupo: "ordenar", lienzo: "movimientos", hint: "Revisa y edita tus movimientos, conciliación y duplicados" },
+  { id: "varios", grupo: "ordenar", lienzo: "varios", hint: "Registra varios gastos juntos, incluso de pocos centavos" },
+  { id: "pagos-fijos", grupo: "ordenar", lienzo: "pagos-fijos", hint: "Gestiona tus obligaciones y recibos" },
   { id: "ajustes", grupo: "panel", lienzo: "ajustes" },
   { id: "centro-avisos", grupo: "panel", lienzo: "centro-avisos", hint: "Los avisos que escondiste o pospusiste" },
   { id: "guia", grupo: "panel", lienzo: "guia", hint: "Cómo usar el panel, descargar e importar" },
@@ -63,18 +71,28 @@ export function herramientasDe(grupo) {
   return HERRAMIENTAS.filter((herramienta) => herramienta.grupo === grupo);
 }
 
-/** Texto sin acentos ni mayúsculas, para buscar «categoria» y encontrar «Categorías». */
-export function plano(texto) {
-  return String(texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+/** Usa el mismo vocabulario y la misma relevancia que el buscador global. */
+export const plano = normaliza;
+const PANTALLAS = new Map(buildSearchIndex().map((entrada) => [entrada.id, entrada]));
+
+export function buscarHerramientas(texto, lista = HERRAMIENTAS) {
+  if (!normaliza(texto)) return lista.slice();
+  const porId = new Map(lista.map((herramienta) => [herramienta.id, herramienta]));
+  const index = lista.map((herramienta, rank) => {
+    const pantalla = PANTALLAS.get(herramienta.lienzo);
+    const grupo = GRUPOS.find((item) => item.id === herramienta.grupo);
+    const keys = [...(pantalla?.keys || []), normaliza(herramienta.hint), normaliza(grupo?.label)];
+    return { id: herramienta.id, label: herramienta.label, where: pantalla?.where || "", hint: herramienta.hint, path: herramienta.path, rank, label_n: normaliza(herramienta.label), keys, haystack: keys.join(" · ") };
+  });
+  return searchScreens(index, texto, lista.length).map((entrada) => porId.get(entrada.id)).filter(Boolean);
 }
 
-/** Las herramientas cuyo nombre, pista o grupo contienen todas las palabras buscadas. */
-export function buscarHerramientas(texto, lista = HERRAMIENTAS) {
-  const palabras = plano(texto).split(/\s+/).filter(Boolean);
-  if (!palabras.length) return lista.slice();
-  return lista.filter((herramienta) => {
-    const grupo = GRUPOS.find((item) => item.id === herramienta.grupo);
-    const pajar = plano(`${herramienta.label} ${herramienta.hint} ${grupo?.label || ""}`);
-    return palabras.every((palabra) => pajar.includes(palabra));
+/** El buscador de herramientas también encuentra las funciones internas. */
+export function buscarPorDentro(texto, entradas) {
+  const palabras = normaliza(texto).split(" ").filter(Boolean);
+  if (!palabras.length) return entradas.slice();
+  return entradas.filter((entrada) => {
+    const contenido = normaliza([entrada.label, entrada.hace, entrada.dondeLabel, entrada.id].join(" "));
+    return palabras.every((palabra) => contenido.includes(palabra));
   });
 }

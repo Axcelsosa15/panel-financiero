@@ -4,7 +4,7 @@ import { isClientStore } from "../api.js";
 import { listDailyCopies, readLastDownload } from "../backupHistory.js";
 import { hayCopiasDb, listarCopiasDelDia } from "../copiasDb.js";
 import { estadoPush } from "../pushClient.js";
-import { GRUPOS, HERRAMIENTAS, buscarHerramientas } from "../herramientas/catalogo.js";
+import { GRUPOS, HERRAMIENTAS, buscarHerramientas, buscarPorDentro } from "../herramientas/catalogo.js";
 import { POR_DENTRO, estadoDe } from "../herramientas/porDentro.js";
 import { MAX_FIJADAS, alternarFijada, guardarFijadas, leerFijadas } from "../herramientas/fijadas.js";
 import { hrefOf } from "./routes.js";
@@ -81,6 +81,7 @@ export default function Herramientas({ state }) {
 
   const encontradas = useMemo(() => buscarHerramientas(texto), [texto]);
   const buscando = texto.trim().length > 0;
+  const dentro = useMemo(() => buscarPorDentro(texto, POR_DENTRO), [texto]);
   const lleno = fijadas.length >= MAX_FIJADAS;
   const porId = useMemo(() => new Map(HERRAMIENTAS.map((herramienta) => [herramienta.id, herramienta])), []);
 
@@ -110,12 +111,13 @@ export default function Herramientas({ state }) {
       </section>
 
       {buscando ? (
-        <section className="s-card" aria-labelledby="s-herr-resultados" aria-live="polite">
-          <header className="s-card-head"><h2 id="s-herr-resultados">Resultados</h2></header>
+        <section className="s-card" aria-labelledby="s-herr-resultados">
+          <header className="s-card-head"><h2 id="s-herr-resultados">Herramientas encontradas</h2></header>
+          <p className="s-muted" role="status">{encontradas.length} herramientas · {dentro.length} funciones internas</p>
           {encontradas.length ? (
             <ul className="s-mas-list">{encontradas.map(fila)}</ul>
           ) : (
-            <p className="s-muted">Ninguna herramienta se llama así. Prueba con otra palabra o usa la lupa de arriba para buscar en todo el panel.</p>
+            <p className="s-muted">{dentro.length ? "Las funciones internas que coinciden aparecen abajo." : "Sin coincidencias. Prueba otra palabra o usa la lupa de arriba para buscar en todo el panel."}</p>
           )}
         </section>
       ) : (
@@ -144,11 +146,11 @@ export default function Herramientas({ state }) {
         </>
       )}
 
-      <section className="s-card s-herr-dentro" aria-labelledby="s-herr-por-dentro">
+      {dentro.length > 0 && <section className="s-card s-herr-dentro" aria-labelledby="s-herr-por-dentro">
         <header className="s-card-head"><h2 id="s-herr-por-dentro">Por dentro</h2></header>
         <p className="s-muted">Lo que el panel hace solo, sin que lo veas. El estado es el de este aparato.</p>
         <ul className="s-herr-dentro-list">
-          {POR_DENTRO.map((entrada) => {
+          {dentro.map((entrada) => {
             const estado = estadoDe(entrada, ctx);
             return (
               <li key={entrada.id} className="s-herr-dentro-item">
@@ -162,7 +164,7 @@ export default function Herramientas({ state }) {
             );
           })}
         </ul>
-      </section>
+      </section>}
     </div>
   );
 }

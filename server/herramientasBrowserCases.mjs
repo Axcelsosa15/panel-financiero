@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+
+/** Same internal search vocabulary and canonical routes on a real phone layout. */
+export async function verifyHerramientasSearch(page, base) {
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`${base}/herramientas/todas`);
+    const root = page.locator(".s-herr");
+    await root.waitFor();
+    const search = root.getByRole("searchbox", { name: "Buscar herramienta" });
+    await search.fill("avalancha");
+    await root.getByRole("link", { name: /Simulador/ }).waitFor();
+    assert.equal(await root.getByRole("link", { name: /Simulador/ }).count(), 1);
+    assert.equal(await root.getByRole("heading", { name: "Por dentro" }).count(), 0, "no unrelated internal info");
+    await search.fill("corte del dia");
+    await root.getByRole("heading", { name: "Por dentro" }).waitFor();
+    assert.equal(await root.locator(".s-herr-dentro-item").count(), 1);
+    assert.match(await root.locator(".s-herr-dentro-item").innerText(), /Corte del día/);
+    assert.match(await root.getByRole("status").innerText(), /1 funciones internas/);
+    await search.fill("zzz ninguna coincidencia");
+    await root.getByText("Sin coincidencias.", { exact: false }).waitFor();
+    assert.equal(await root.locator(".s-herr-dentro-item").count(), 0);
+    await search.fill("conciliacion");
+    const target = root.getByRole("link", { name: /Movimientos/ });
+    await target.waitFor();
+    assert.equal(await target.getAttribute("href"), "#/plan/movimientos");
+    assert.ok((await target.boundingBox()).height >= 44, "mobile link target");
+    const geometry = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
+    assert.ok(geometry.scroll <= geometry.width + 2, `Herramientas ${width}px: ${JSON.stringify(geometry)}`);
+    await target.click();
+    await page.waitForURL((url) => url.hash === "#/plan/movimientos");
+    await page.getByRole("heading", { name: "Presupuesto", level: 1, exact: true }).waitFor();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  console.log("PASS Herramientas: shared search, internal results and canonical navigation 320/390/430");
+}

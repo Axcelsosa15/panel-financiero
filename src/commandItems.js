@@ -42,8 +42,10 @@ export function buildCommandItems({
   const items = [];
   const destination=href=>immersive?immersiveHref(href):href;
 
+  const screenIndex = buildSearchIndex();
   for (const [href, label] of FLAT_LINKS) {
-    const keywords = [label, href];
+    const screen = screenIndex.find((entry) => lienzoPorId(entry.id)?.nav?.href === href);
+    const keywords = [label, href, ...(screen?.keys || [])];
     if (href === "/cheque") {
       keywords.push(
         "viernes",
@@ -81,7 +83,7 @@ export function buildCommandItems({
   // Pagos fijos, Apartar…): antes Ctrl+K solo conocía las 19 del menú clásico.
   // Salen del mismo índice que el buscador del diseño nuevo (cambio B, 19 dic).
   const enMenu = new Set(FLAT_LINKS.map(([href]) => href));
-  for (const entry of buildSearchIndex()) {
+  for (const entry of screenIndex) {
     const lienzo = lienzoPorId(entry.id);
     if (lienzo?.nav && enMenu.has(lienzo.nav.href)) continue;
     items.push({
@@ -212,7 +214,7 @@ export function filterCommandItems(items, query) {
     const hay = normaliza([item.label, item.hint, item.group, ...(item.keywords || [])]
       .filter(Boolean)
       .join(" "));
-    return hay.includes(q);
+    return q.split(" ").every((word) => hay.includes(word));
   });
 }
 

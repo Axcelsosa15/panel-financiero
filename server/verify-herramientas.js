@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { lienzo } from "../src/lienzos.js";
 import { FLOWS, simpleRoute } from "../src/simple/routes.js";
-import { GRUPOS, HERRAMIENTAS, ENTRADAS_CATALOGO, buscarHerramientas, herramientasDe } from "../src/herramientas/catalogo.js";
+import { GRUPOS, HERRAMIENTAS, ENTRADAS_CATALOGO, buscarHerramientas, buscarPorDentro, herramientasDe } from "../src/herramientas/catalogo.js";
 import { MAX_FIJADAS, FIJADAS_KEY, alternarFijada, guardarFijadas, leerFijadas, limpiarFijadas } from "../src/herramientas/fijadas.js";
 import { POR_DENTRO, estadoDe, estadoCopias, estadoNotificaciones, estadoRespaldo, estadoSincronizacion } from "../src/herramientas/porDentro.js";
 import { syncLastConfirmed, syncPendingText } from "../src/sync/useSyncStatus.js";
@@ -62,6 +62,16 @@ assert.ok(buscarHerramientas("dinero").length >= 3, "busca también por el nombr
 assert.equal(buscarHerramientas("   ").length, HERRAMIENTAS.length, "sin texto devuelve todas");
 assert.deepEqual(buscarHerramientas("zzz no existe"), []);
 ok("buscar ignora acentos, mayúsculas y espacios");
+for (const [consulta, id] of [["avalancha", "simulador"], ["conciliacion", "movimientos"], ["paycheck", "cheque"], ["instituciones", "mapa-bancario"], ["posponer", "centro-avisos"], ["lote", "varios"]]) {
+  assert.ok(buscarHerramientas(consulta).some((h) => h.id === id), `${consulta} encuentra ${id}`);
+}
+assert.equal(buscarHerramientas("mapa bancario")[0].id, "mapa-bancario");
+assert.equal(buscarHerramientas("reglas")[0].id, "reglas");
+assert.deepEqual(buscarPorDentro("corte del dia", POR_DENTRO).map((e) => e.id), ["cierre"]);
+assert.ok(buscarPorDentro("deshacer", POR_DENTRO).some((e) => e.id === "deshacer"));
+assert.deepEqual(buscarPorDentro("zzz sin coincidencias", POR_DENTRO), []);
+assert.equal(buscarPorDentro("   ", POR_DENTRO).length, POR_DENTRO.length);
+ok("vocabulario común, accesos a herramientas existentes y búsqueda de funciones internas");
 
 // 5) Fijadas.
 const memoria = () => {
