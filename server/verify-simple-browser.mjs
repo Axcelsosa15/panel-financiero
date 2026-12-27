@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { waitForPageState } from "./browserWait.mjs";
-import { verifyHerramientasSearch, verifyHerramientasPins } from "./herramientasBrowserCases.mjs";
+import { verifyHerramientasSearch, verifyHerramientasPins, verifyHerramientasEvidence } from "./herramientasBrowserCases.mjs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { FLOWS, FULL_VIEWS } from "../src/simple/routes.js";
@@ -716,6 +716,16 @@ try {
   await m.screenshot({ path: "qa-screenshots/45-simple-herramientas-mobile.png", fullPage: true });
   await verifyHerramientasSearch(m, base);
   await verifyHerramientasPins(m, base);
+  const diagModel = structuredClone(model);
+  diagModel.household = { ...diagModel.household, name: "Hogar ficticio de diagnóstico" };
+  const diag = await open(320, 844, diagModel);
+  try {
+    await verifyHerramientasEvidence(diag.page, base);
+    await noOverflow(diag.page, "diagnóstico Por dentro 320");
+    assert.deepEqual(diag.errors, []);
+  } finally {
+    await diag.context.close();
+  }
   await m.goto(`${base}/hoy`);
   await m.getByRole("button", { name: "Gasto rápido", exact: true }).click();
   await m.getByRole("dialog", { name: "Gasto rápido" }).waitFor();

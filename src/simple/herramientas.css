@@ -32,3 +32,14 @@
 .s-herr-pin-status { margin: 0; }
 .s-herr-pin-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .s-herr #s-herr-fijadas + .s-muted { font-variant-numeric: tabular-nums; }
+
+/* El diagnóstico mantiene lo urgente visible; lo informativo se consulta. */
+.s-herr-dentro-more > summary {
+  min-height: 44px;
+  display: list-item;
+  align-content: center;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--s-green-2);
+}
+.s-herr-dentro-more > summary:focus-visible { outline: 2px solid var(--s-green); outline-offset: 2px; border-radius: 6px; }
