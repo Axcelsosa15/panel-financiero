@@ -560,11 +560,7 @@ export default function MesPlan({ state, save, route }) {
           {/* En esta fila, que siempre está: un aviso aparte empujaba la lista al filtrar. */}
           {filtering ? <button type="button" className="s-link-btn" onClick={() => { setQuery(""); setSectionId("all"); }}>Quitar filtros</button> : null}
         </div>
-        {selectedVisible.length ? (
-          <div className="s-legacy s-legacy-inline">
-            <BatchAccount key={current.id} rows={visible.filter((txn) => selected.has(txn.id))} accounts={accounts} save={save} />
-          </div>
-        ) : null}
+        <BatchAccount embedded key={current.id} rows={visible.filter((txn) => selected.has(txn.id))} accounts={accounts} save={save} />
 
         {weeks.map((item) => {
           const weekVisible = visible.filter((txn) => txn.week === item.week);

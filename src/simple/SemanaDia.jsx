@@ -112,11 +112,7 @@ function Ledger({ state, save, items, ledgerState, label, emptyText, showTransfe
         {/* En esta fila, que siempre está: un aviso aparte empujaba la lista al filtrar. */}
         {filtering ? <button type="button" className="s-link-btn" onClick={() => { setQuery(""); setSectionId("all"); }}>Quitar filtros</button> : null}
       </div>
-      {selectedVisible.length ? (
-        <div className="s-legacy s-legacy-inline">
-          <BatchAccount key={batchKey} rows={visible.filter((txn) => selected.has(txn.id))} accounts={accounts} save={save} />
-        </div>
-      ) : null}
+      <BatchAccount embedded key={batchKey} rows={visible.filter((txn) => selected.has(txn.id))} accounts={accounts} save={save} />
 
       {items.length === 0 ? (
         <div className="s-mes-empty"><p>{emptyText}</p></div>

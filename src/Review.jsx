@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { bankProtected } from "./batch.js";
 import { useDraftGuard } from "./draftGuard.js";
-import { makeAssignmentPreview, grossAmount, verifyAssignmentPreview, verifyAssignmentUndo } from "./reconciliationBatch.js";
-import "./reconciliationBatch.css";
+import { makeAssignmentPreview, verifyAssignmentPreview, verifyAssignmentUndo } from "./reconciliationBatch.js";
+import AssignmentReview from "./AssignmentReview.jsx";
 import { pairKey, exclusionBlocker } from "../server/reconciliationReviews.js";
 import { reconciliationFindings, reconciliationIndex } from "./reconciliation.js";
 import { money, fecha, hora12 } from "./format";
@@ -292,29 +292,9 @@ export function Review({state, anchor, save, showClear = false}) {
           <button type="button" className="ghost" disabled={!bulkAccount || pending !== null} onClick={openBulkPreview}>Revisar grupo ({eligibleBulk.length})</button>
         </div>}
         {withoutAccount.some(t=>t.accountId!=null) && <p className="hint">Los movimientos con una referencia de cuenta inválida deben corregirse por separado.</p>}
-        {bulkPreview && <>
-          <h4>Revisar asignación a {bulkPreview.account.name}</h4>
-          <p className="hint">Selecciona las filas que pertenecen realmente a esta cuenta. No se crean ni borran movimientos.</p>
-          <dl className="rev-batch-summary">
-            <div><dt>Movimientos seleccionados</dt><dd>{selectedRows.length} de {bulkPreview.rows.length}</dd></div>
-            <div><dt>Importe bruto (no es saldo neto)</dt><dd>{money(grossAmount(selectedRows),{digits:2})}</dd></div>
-            <div><dt>Coincidencias seleccionadas</dt><dd>{flaggedRows.length}</dd></div>
-          </dl>
-          {bulkPreview.rows.some(row=>row.duplicate) && <p className="hint warn-text">Las posibles coincidencias se apartan por defecto. <a href="#/detalle#duplicados">Revisar pares similares</a></p>}
-          <div className="rev-batch-list">
-            {bulkPreview.rows.map(row=><label key={row.id} className="rev-batch-item">
-              <input type="checkbox" aria-label={`Seleccionar #${row.id}`} checked={bulkSelected.has(row.id)} disabled={pending !== null} onChange={()=>toggleBulk(row.id)}/>
-              <span><strong>#{row.id} · {row.name || "Sin concepto"} · {money(row.amount,{digits:2})}</strong>
-                <small>{row.date ? fecha(row.date) : "Sin fecha"} · {row.section}{row.duplicate ? " · Posible duplicado" : ""}</small></span>
-            </label>)}
-          </div>
-          {flaggedRows.length > 0 && <label className="rev-batch-item"><input type="checkbox" checked={bulkAcknowledged} disabled={pending !== null} onChange={e=>setBulkAcknowledged(e.target.checked)}/> <span>Confirmo que revisé las coincidencias y que son movimientos distintos.</span></label>}
-          {!atomic && <p className="hint warn-text">En este servidor se guardan las filas una por una. Si alguna falla, las anteriores pueden quedar aplicadas. No hay deshacer del grupo.</p>}
-          <div className="rev-bulk">
-            <button type="button" className="ghost" disabled={pending !== null} onClick={cancelBulk}>Cancelar asignación</button>
-            <button type="button" disabled={pending !== null || !selectedRows.length || (flaggedRows.length > 0 && !bulkAcknowledged)} onClick={assignAll}>{pending === "bulk" ? "Guardando…" : "Aplicar asignación ("+selectedRows.length+")"}</button>
-          </div>
-        </>}
+        {bulkPreview && <AssignmentReview preview={bulkPreview} selected={bulkSelected} acknowledged={bulkAcknowledged}
+          pending={pending !== null} saving={pending === "bulk"} atomic={atomic} onToggle={toggleBulk}
+          onAcknowledge={setBulkAcknowledged} onCancel={cancelBulk} onApply={assignAll} />}
         {bulkFeedback && <p className={bulkFeedback.error?"warn-text":"hint"} role={bulkFeedback.error?"alert":"status"}>{bulkFeedback.text}</p>}
       </section>}
       {!total && <p>Sin pendientes en este filtro.</p>}

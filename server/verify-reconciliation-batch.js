@@ -27,6 +27,12 @@ const model={txns:structuredClone(txns),accounts},inverse=assignBatch(model,expe
 assert.deepEqual(verifyAssignmentUndo(state(model.txns),inverse),inverse);
 assert.throws(()=>verifyAssignmentUndo(state(model.txns.filter(t=>t.id!==1)),inverse),/grupo cambió/,"excluded ledger row cannot be undone");
 assert.equal(signature(model.txns[0]),inverse[0].signature);
+const subset=makeAssignmentPreview(findings,accounts[0],new Set([1,3,4,5,6]));
+assert.deepEqual(subset.rows.map(t=>t.id),[1],"ledger selection excludes ineligible rows and other unselected rows");
+assert.ok(subset.rows[0].duplicate,"a duplicate outside the selected scope still requires review");
+assert.deepEqual(verifyAssignmentPreview(initial,subset,new Set([1])),[{id:1,signature:subset.rows[0].signature}]);
+assert.throws(()=>verifyAssignmentPreview(initial,subset,new Set([1,2])),/selección ya no es válida/);
+assert.throws(()=>verifyAssignmentPreview(state(newDuplicate),subset,new Set([1])),/coincidencias cambiaron/);
 console.log("PASS eligibility excludes dangling IDs, cents, own sequential writes, full evidence and effective undo");
 
 // A successful scoped assignment must invalidate a prior global deletion

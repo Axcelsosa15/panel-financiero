@@ -8,8 +8,8 @@ const reviewEvidence = t => JSON.stringify([signature(t), t.week ?? null, t.time
   t.method ?? null, t.notes ?? null, t.mood ?? null, Boolean(t.paid), t.sortOrder ?? null]);
 
 /** Snapshot only eligible rows. Invalid orphan IDs and bank references require individual repair. */
-export function makeAssignmentPreview(findings, account) {
-  const rows = findings.withoutAccount.filter(t => t.accountId == null && !bankProtected(t)).map(t => ({
+export function makeAssignmentPreview(findings, account, scope = null) {
+  const rows = findings.withoutAccount.filter(t => t.accountId == null && !bankProtected(t) && (!scope || scope.has(t.id))).map(t => ({
     ...t, signature: signature(t), evidence: reviewEvidence(t), duplicate: findings.duplicateIds.has(t.id),
   }));
   const eligible = new Set(rows.map(row=>row.id));
