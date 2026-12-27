@@ -49,6 +49,10 @@ export default function Gota({ activa }) {
     const onMotionChange = (event) => {
       if (event.matches) viaje.current?.soltar(true);
     };
+    // A resize (especially phone rotation) invalidates the captured pixel
+    // coordinates. Let the CSS active tab take over immediately; it knows the
+    // new layout, and the obsolete marker must not cover it.
+    const onResize = () => viaje.current?.soltar(true);
 
     const onClick = (event) => {
       if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -109,10 +113,12 @@ export default function Gota({ activa }) {
 
     const dejarDeTocar = cambiarAlTocar(nav);
     nav.addEventListener("click", onClick);
+    window.addEventListener("resize", onResize);
     movimientoReducido.addEventListener?.("change", onMotionChange);
     return () => {
       dejarDeTocar();
       nav.removeEventListener("click", onClick);
+      window.removeEventListener("resize", onResize);
       movimientoReducido.removeEventListener?.("change", onMotionChange);
       cancelAnimationFrame(limpieza);
       viaje.current?.cerrar();
