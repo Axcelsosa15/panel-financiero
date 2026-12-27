@@ -2,6 +2,9 @@ import { api, isClientStore } from "./api";
 import { exportJsonName, rememberDownload, withFormatVersion } from "./backupHistory";
 import { readDamagedText } from "./storageSafety";
 
+// StorageEvent only reaches other documents, not the mounted page that exported.
+export const BACKUP_DOWNLOAD_EVENT = "panel-backup-download-recorded";
+
 /** Descarga el JSON con fecha en el nombre y versión de formato, y anota cuándo fue. */
 export async function downloadHouseholdJson() {
   let model;
@@ -18,7 +21,7 @@ export async function downloadHouseholdJson() {
     if (match) filename = match[1];
   }
   descargar(JSON.stringify(model, null, 2), filename, "application/json");
-  rememberDownload();
+  if (rememberDownload()) window.dispatchEvent(new Event(BACKUP_DOWNLOAD_EVENT));
 }
 
 function descargar(text, filename, type) {

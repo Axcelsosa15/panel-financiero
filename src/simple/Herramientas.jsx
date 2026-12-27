@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import useSyncStatus from "../sync/useSyncStatus.js";
 import { isClientStore } from "../api.js";
 import { readLastDownload } from "../backupHistory.js";
+import { BACKUP_DOWNLOAD_EVENT } from "../downloadBackup.js";
 import { tieneDatosPorDentro, leerCopiasPorDentro, leerPushPorDentro } from "../herramientas/porDentroContext.js";
 import { GRUPOS, HERRAMIENTAS, buscarHerramientas, buscarPorDentro } from "../herramientas/catalogo.js";
 import { POR_DENTRO, estadoDe } from "../herramientas/porDentro.js";
@@ -47,6 +48,7 @@ function usePorDentroCtx(state) {
     refresh();
     window.addEventListener("focus", refresh);
     window.addEventListener("storage", refresh);
+    window.addEventListener(BACKUP_DOWNLOAD_EVENT, refresh);
     document.addEventListener("visibilitychange", refresh);
     // La antigüedad cambia con el reloj aun sin cambiar el modelo. No
     // volvemos a leer el almacenamiento de copias cada minuto.
@@ -58,6 +60,7 @@ function usePorDentroCtx(state) {
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
       window.removeEventListener("storage", refresh);
+      window.removeEventListener(BACKUP_DOWNLOAD_EVENT, refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [scope, state]);
