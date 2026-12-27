@@ -149,3 +149,31 @@ assert.equal(malformedHistory.due,80);assert.equal(malformedHistory.available,92
 const undatedPlaceholder=plan(model({txns:[t(1,"variable","Sin monto",null,null)]}));
 assert.ok(!undatedPlaceholder.warnings.some(w=>w.includes("no se usan como prueba de pago")));
 console.log("PASS malformed dates never release known obligations or disappear as verified future payments");
+
+// Two distinct fixed lines with the same name/day but different installment
+// plans can be legitimate. The duplicate warning stays, but neither series
+// nor its trace identity can disappear when their future plan starts.
+const planned1={...bill("Internet",100.01,18),id:1,plan:{repeat:true,parts:[{date:"2027-01-05",amount:70.01},{date:"2027-01-18",amount:30}]}};
+const planned2={...bill("Internet",100.02,18),id:2,plan:{repeat:true,parts:[{date:"2027-01-18",amount:100.02}]}};
+const repeatedFixed=plan(model({budgetLines:[planned1,planned2]}));
+assert.equal(repeatedFixed.due,200.03);
+assert.ok(repeatedFixed.warnings.some(w=>w.includes("posible duplicado en presupuesto")));
+const january=repeatedFixed.timeline.filter(r=>r.date.startsWith("2027-01")).flatMap(r=>r.items);
+assert.equal(january.reduce((sum,item)=>sum+cents(item.amount),0),20003,"both installment series must be reserved");
+assert.deepEqual(january.filter(x=>x.ref.id===1).map(x=>x.amount),[70.01,30]);
+assert.deepEqual(january.filter(x=>x.ref.id===2).map(x=>x.amount),[100.02]);
+for(let mo=1;mo<=11;mo++){
+ const prefix="2027-"+String(mo).padStart(2,"0");
+ assert.equal(repeatedFixed.timeline.filter(r=>r.date.startsWith(prefix)).flatMap(r=>r.items).reduce((sum,item)=>sum+cents(item.amount),0),20003,prefix);
+}
+// An unplanned duplicate still pools as before. A distinct planned duplicate
+// is kept separately regardless of insertion order.
+const plain={...bill("Internet",100.02,18),id:2};
+for(const lines of [[planned1,plain],[plain,planned1]]){
+ const mixed=plan(model({budgetLines:lines}));
+ assert.equal(mixed.due,200.03);
+ assert.equal(mixed.timeline.filter(r=>r.date.startsWith("2027-01")).flatMap(r=>r.items).reduce((sum,item)=>sum+cents(item.amount),0),20003);
+}
+const ordinary=plan(model({budgetLines:[{...bill("Internet",100.01,18),id:1},plain],txns:[t(1,"fijo","Internet",50,"2026-12-15")]}));
+assert.equal(ordinary.due,150.03);
+console.log("PASS distinct fixed recurrence schedules and exact trace ids; unchanged ordinary duplicate pooling");
