@@ -81,6 +81,16 @@ sinApr.debts = [
 const sa = compute(sinApr, today).debts;
 assert.ok(Math.abs(sa.weightedApr - 0.12) < 1e-9, `solo promedia las que tienen APR (0% anotado sí cuenta): ${sa.weightedApr}`);
 assert.equal(sa.weightedAprMissing, 1, "una deuda con saldo no tiene APR; la saldada no cuenta");
+assert.equal(sa.rows[1].monthlyInterest,null,"APR desconocido no da interés cero");
+assert.equal(sa.rows[1].monthsToPayoff,null,"sin APR no hay plazo de liquidación confirmado");
+assert.equal(sa.rows[1].projectedInterest,null,"sin APR no hay total de interés confirmado");
+assert.equal(sa.rows[2].monthlyInterest,0,"APR 0% anotado sí es conocido");
+assert.equal(sa.rows[3].monthlyInterest,0,"saldada no genera interés incluso sin APR");
+assert.equal(sa.rows[2].projectedInterest,0);
+assert.equal(sa.interestMonth,20,"subtotal de tasas conocidas");
+assert.equal(sa.interestMonthMissing,1);
+assert.equal(compute(sinApr,today).dashboard.interestMonthMissing,1);
+
 const ninguna = structuredClone(m);
 ninguna.debts = [{ id: 1, name: "Sin APR", currentBalance: 500, minPayment: 20, apr: null, dueDay: 10, sortOrder: 1 }];
 assert.equal(compute(ninguna, today).debts.weightedApr, null, "sin ningún APR no hay promedio");
