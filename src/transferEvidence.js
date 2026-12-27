@@ -12,7 +12,8 @@ const validId = value => Number.isSafeInteger(value) && value > 0;
 export function verifiedTransferPair(legs, { accountFor, duplicateTxn, validDate }) {
   if (legs.length !== 2) return null;
   const out = legs.find(t => t.transferLeg === "out"), inn = legs.find(t => t.transferLeg === "in");
-  if (!out || !inn || !validId(out.transferGroupId) || out.transferGroupId !== inn.transferGroupId
+  if (!out || !inn || out.section !== "transferencia" || inn.section !== "transferencia"
+    || !validId(out.transferGroupId) || out.transferGroupId !== inn.transferGroupId
     || !validId(out.id) || !validId(inn.id) || out.id === inn.id || duplicateTxn(out) || duplicateTxn(inn)) return null;
   const a = accountFor(out), b = accountFor(inn), amount = exactTransferCents(out.amount);
   if (!a || !b || !validId(a.id) || !validId(b.id) || a.id === b.id

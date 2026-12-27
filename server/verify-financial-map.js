@@ -64,6 +64,9 @@ const invalidCases = [
   [out,{...inn,date:"2026-12-15"}],
   [out,{...inn,transferLeg:"out"}],
   [out,{...inn,id:null}],
+  [{...out,section:"variable"},inn],
+  [out,{...inn,section:"ingreso"}],
+  [{...out,section:"fijo"},{...inn,section:"ingreso"}],
 ];
 for (const legs of invalidCases) {
   const bad = {...state, ledger:[{month:{id:1},transactions:legs}],transfers:[state.transfers[0]]};
