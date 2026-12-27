@@ -85,6 +85,38 @@ try {
     await context.close();
   }
 
+  // En móvil, un rechazo silencioso al guardar la nueva ficha del respaldo
+  // debe bloquear Restaurar sin alterar el hogar ni perder la copia anterior.
+  {
+    const actual = hogar(8, "Hogar actual");
+    const vieja = hogar(3, "Respaldo anterior");
+    const { context, page, errores } = await abrir({ datos: {
+      [key]: JSON.stringify(actual),
+      [`${key}.respaldo`]: JSON.stringify({ savedAt: "2026-12-19T15:00:00.000Z", label: "antes de importar JSON", model: vieja }),
+    } });
+    await page.goto(`${base}/ajustes`);
+    await hasta(page, (k) => JSON.parse(localStorage.getItem(`${k}.respaldo`) || "null")?.db, "respaldo migrado", key);
+    const respaldo = await textoRespaldo(page);
+    await page.evaluate((backupKey) => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(k, value) {
+        if (k !== backupKey) original.call(this, k, value);
+      };
+    }, `${key}.respaldo`);
+    const aviso = page.locator(".backup-notice");
+    await aviso.getByRole("button", { name: "Deshacer" }).click();
+    await page.getByText(/almacenamiento del navegador está lleno/).first().waitFor();
+    assert.equal((await vivo(page)).txns.length, 8);
+    assert.equal(await textoRespaldo(page), respaldo);
+    assert.ok(await cabe(page));
+    await page.reload(); // La escritura del navegador funciona otra vez.
+    await page.locator(".backup-notice").getByRole("button", { name: "Deshacer" }).click();
+    await hasta(page, (k) => JSON.parse(localStorage.getItem(k)).txns.length === 3, "se restaura al reintentar", key);
+    assert.deepEqual(errores, []);
+    console.log("ok  móvil: el respaldo no confirmado bloquea la restauración y permite reintentar");
+    await context.close();
+  }
+
   // 3. Aviso de choques, en los dos diseños y dos anchos.
   const conChoques = guardarChoques(hogar(3), [
     { lista: "txns", fila: 1, nombre: "Compra 1", ruta: ["amount"], queda: 10, descartado: 45.5 },

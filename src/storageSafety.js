@@ -174,8 +174,9 @@ export function writeBackup(model, { storage, label = "" } = {}) {
   if (!store) return null;
   const entry = { savedAt: new Date().toISOString(), label, model };
   try {
-    store.setItem(BACKUP_KEY, JSON.stringify(entry));
-    return entry;
+    const text = JSON.stringify(entry);
+    store.setItem(BACKUP_KEY, text);
+    return store.getItem(BACKUP_KEY) === text ? entry : null;
   } catch {
     // Devuelve null; quien llama decide si bloquea (requireSnapshot sí bloquea:
     // sin respaldo no se reemplaza el hogar).
@@ -201,8 +202,10 @@ export function readBackupInfo({ storage } = {}) {
 /** Deja la ficha de un respaldo que está en IndexedDB. */
 export function writeBackupInfo({ savedAt = "", label = "", db }, { storage } = {}) {
   try {
-    getStorage(storage).setItem(BACKUP_KEY, JSON.stringify({ savedAt, label, db }));
-    return true;
+    const store = getStorage(storage);
+    const text = JSON.stringify({ savedAt, label, db });
+    store.setItem(BACKUP_KEY, text);
+    return store.getItem(BACKUP_KEY) === text;
   } catch {
     return false;
   }
