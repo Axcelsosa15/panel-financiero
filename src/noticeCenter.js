@@ -39,21 +39,43 @@ export function noticeForUpcomingIncomplete(state,rows=obligacionesIncompletas(s
  const raw=[...debts(state),...budget(state).filter(([key])=>key==="fijo")];
  return makeNotice({id:"upcoming:incomplete",title:"Obligaciones por completar",detail:`${rows.length} ${rows.length===1?"obligación necesita datos":"obligaciones necesitan datos"}; pueden faltar vencimientos.`,href:"#/metas",level:"warn",policy:"compact",evidence:[byKey(rows.map(r=>[r.key,r.id,r.name,r.amount,r.balance,r.missing])),raw]});
 }
-export function buildNoticeCatalog(state,status=null){
- if(!state)return [];
+/** Canonical notices plus conditions explicitly known to be resolved.
+ * Mere absence is not resolution: a surface may be unmounted or its
+ * calculation may have failed. Ignore unknown/neutral results.
+ */
+export function buildNoticeSnapshot(state,status=null){
+ const resolvedIds=new Set();
+ if(!state)return {notices:[],resolvedIds};
  const notices=new Map(),add=n=>{if(n&&!notices.has(n.id))notices.set(n.id,n)};
+ const completeSnapshot=Array.isArray(state.ledger)&&Array.isArray(state.accounts?.rows)&&Array.isArray(state.debts?.rows)&&Array.isArray(state.budget?.fijo?.lines)&&Array.isArray(state.upcoming?.horizonRows||state.upcoming?.rows)&&Array.isArray(state.plans?.pending);
  for(const fn of [senalesHoy,senalesMetas,senalesCheque,senalesPatrones,senalesPresupuesto]){
-  try{for(const signal of fn(state))add(noticeForSignal(signal,state));}catch{/* partial state: never hide unverified alert */}
+  try{
+   for(const signal of fn(state)){
+    add(noticeForSignal(signal,state));
+    if(completeSnapshot&&signal.level==="ok")resolvedIds.add("signal:"+signal.id);
+   }
+  }catch{/* partial state: never hide unverified alert */}
  }
- add(noticeForUnassigned(state));add(noticeForUpcomingIncomplete(state));
- try{const input={...paycheckDefaults(state),...Object.fromEntries(Object.entries(state.settings?.paycheck||{}).filter(([,v])=>v!=null).map(([k,v])=>[k,String(v)]))};
- add(noticeForPendingPlans(state,planPaycheck(state,input),input.payday));}catch{/* incomplete forecast */}
+ add(noticeForUnassigned(state));
+ if(Array.isArray(state.accounts?.rows)&&Array.isArray(state.ledger)&&state.accounts.withoutAccount===0)resolvedIds.add("accounts:unassigned");
+ const incomplete=obligacionesIncompletas(state);
+ add(noticeForUpcomingIncomplete(state,incomplete));
+ if(Array.isArray(state.debts?.rows)&&Array.isArray(state.budget?.fijo?.lines)&&incomplete.length===0)resolvedIds.add("upcoming:incomplete");
+ try{
+  const input={...paycheckDefaults(state),...Object.fromEntries(Object.entries(state.settings?.paycheck||{}).filter(([,v])=>v!=null).map(([k,v])=>[k,String(v)]))};
+  const plan=planPaycheck(state,input);
+  add(noticeForPendingPlans(state,plan,input.payday));
+  if(Array.isArray(state.plans?.pending)&&!plan.error&&plan.pendingPlans?.count===0&&plan.pendingPlans?.undatedCount===0)resolvedIds.add("paycheck:pending-plans");
+ }catch{/* incomplete forecast */}
  const conflicts=list(state.settings?.syncConflicts);
  if(conflicts.length)add(makeNotice({id:"sync:conflicts",title:"Cambios que chocaron",detail:"Hay cambios entre dispositivos por revisar. No se pueden ocultar.",href:"#/mas",level:"critical",policy:"never",evidence:conflicts.length}));
  if(status?.bankReview||status?.state==="error"||status?.state==="choose")add(makeNotice({id:"sync:blocked",title:"Sincronización por revisar",detail:"Revisa la conexión del hogar. Este aviso no se oculta.",href:"#/mas",level:"critical",policy:"never",evidence:[status.state,Boolean(status.bankReview)]}));
  const simultaneous=list(state.planConfirmationConflicts).filter(r=>r.pending);
  if(simultaneous.length)add(makeNotice({id:"reconciliation:confirmations",title:"Confirmaciones simultáneas",detail:"Hay movimientos vinculados que requieren una decisión explícita.",href:"#/detalle#duplicados",level:"critical",policy:"never",evidence:simultaneous.length}));
- return [...notices.values()];
+ return {notices:[...notices.values()],resolvedIds};
+}
+export function buildNoticeCatalog(state,status=null){
+ return buildNoticeSnapshot(state,status).notices;
 }
 const Context=createContext(null),disabled=createNoticeStore({scope:null});
 const browserStorage=key=>{try{return globalThis[key]||null;}catch{return null;}};
@@ -77,9 +99,9 @@ export function NoticeProvider({state,demo=false,children}){
   const token={};setRegistry(previous=>{const next=new Map(previous);next.set(token,{store,notice});return next});
   return ()=>setRegistry(previous=>{const next=new Map(previous);next.delete(token);return next;});
  },[store]);
- const catalog=useMemo(()=>buildNoticeCatalog(state,sync),[state,sync]);
+ const {notices:catalog,resolvedIds}=useMemo(()=>buildNoticeSnapshot(state,sync),[state,sync]);
  const descriptors=useMemo(()=>{const merged=new Map(catalog.map(n=>[n.id,n]));for(const item of registry.values())if(item.store===store)merged.set(item.notice.id,item.notice);return [...merged.values()];},[catalog,registry,store]);
- useEffect(()=>{store.reconcile(descriptors)},[store,descriptors]);
+ useEffect(()=>{store.reconcile(descriptors,resolvedIds)},[store,descriptors,resolvedIds]);
  const notices=useMemo(()=>descriptors.map(n=>({...n,...store.visibility(n)})),[store,descriptors,version]);
  const api=useMemo(()=>({notices,hide:store.hide,restore:store.restore,restoreAll:store.restoreAll,hideAll:(mode,ids)=>store.hideAll(ids?descriptors.filter(n=>ids.has(n.id)):descriptors,mode),activeCount:notices.filter(n=>!n.hidden).length,hiddenCount:notices.filter(n=>n.hidden).length,store,register}),[notices,store,register,descriptors]);
  return React.createElement(Context.Provider,{value:api},children);

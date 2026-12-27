@@ -87,11 +87,17 @@ export function createNoticeStore({local=null,session=null,now=()=>Date.now(),sc
   if(!a||!b)for(const id of ids)failed.add(id);else failed.clear();
   emit();return a&&b;
  }
- function reconcile(notices){
-  const current=new Map((notices||[]).filter(n=>n?.revision).map(n=>[n.id,n.revision]));
+ function reconcile(notices,resolvedIds=new Set()){
+  // Missing from a mounted route is not proof of resolution. Only a
+  // complete, explicitly assessed condition or changed/protected evidence
+  // can retire a preference.
+  const current=new Map((notices||[]).filter(n=>n?.id).map(n=>[n.id,n]));
   let changed=false;
   for(const [storage,mode] of [[local,"durable"],[session,"session"]]){
-   const entries=read(storage,mode);const stale=Object.keys(entries).filter(id=>current.has(id)&&current.get(id)!==entries[id].revision);
+   const entries=read(storage,mode);const stale=Object.keys(entries).filter(id=>{
+    const notice=current.get(id);
+    return notice?!eligible(notice)||notice.revision!==entries[id].revision:resolvedIds.has(id);
+   });
    for(const id of stale)delete entries[id];
    if(stale.length){if(write(storage,entries))changed=true;else for(const id of stale){if(!failed.has(id)){failed.add(id);changed=true;}}}
   }

@@ -38,4 +38,16 @@ test('fault: day→session cleanup failure returns false and does not silently p
 test('fault: restoreAll partial cleanup cannot report success if any nonempty store remains',()=>{const l=faultable(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'restore-fault'}),x=n('restore-fault'),y=n('restore-fault-session');model.hide(x,'day');model.hide(y,'session');l.fail();assert.equal(model.restoreAll(),false);assert.equal(model.visibility(x).hidden,false,'current UI fails open while persisted removal failed');assert.equal(model.visibility(y).hidden,false);});
 test('fault: restore ID failure cannot report success; current UI must be visible',()=>{const l=faultable(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'restore-id-fault'}),x=n('restore-id-fault');model.hide(x,'day');l.fail();assert.equal(model.restore(x.id),false);assert.equal(model.visibility(x).hidden,false);});
 test('new evidence reconciled then original returns: old revision is not re-snoozed',()=>{const l=mem(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'reconcile'}),x=n('reconcile',{amount:100}),y=n('reconcile',{amount:101});model.hide(x,'day');assert.equal(hidden(model,y),false);model.reconcile([y]);assert.equal(hidden(model,x),false);});
+test('an explicitly resolved condition invalidates the pause; a merely absent surface does not',()=>{
+ const l=mem(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'resolved'}),x=n('resolved',{amount:100}),mounted=n('mounted',{amount:100});
+ model.hide(x,'day');model.hide(mounted,'session');
+ model.reconcile([],new Set([x.id]));
+ assert.equal(hidden(model,x),false,'identical recurring warning must be visible');
+ assert.equal(hidden(model,mounted),true,'navigation is not evidence of resolution');
+});
+test('a protected phase discards a prior pause even if evidence token was unchanged',()=>{
+ const l=mem(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'protected'}),x=n('protected',{amount:100}),blocked=n('protected',{amount:100},'never');
+ model.hide(x,'day');model.reconcile([blocked]);
+ assert.equal(hidden(model,x),false,'returning to hideable must not resurrect prior pause');
+});
 console.log(checks.join('\n'));console.log(`${checks.length-failures}/${checks.length} passed; ${failures} failed`);if(failures)process.exitCode=1;

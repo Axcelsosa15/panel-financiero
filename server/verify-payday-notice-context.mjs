@@ -3,7 +3,7 @@ import {compute} from "./finance.js";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
 import {senalesHoy,senalesCheque} from "../src/simple/senales.js";
-import {noticeForSignal,buildNoticeCatalog,createNoticeStore,makeNotice} from "../src/noticeCenter.js";
+import {noticeForSignal,buildNoticeCatalog,buildNoticeSnapshot,createNoticeStore,makeNotice} from "../src/noticeCenter.js";
 import {paycheckDefaults,planPaycheck} from "../src/paycheck.js";
 const today=new Date(2026,11,16,12),model=seedToModel(initialData(today));
 model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:500,sortOrder:1}];
@@ -24,4 +24,15 @@ for(const patch of [{amount:20.01},{id:2},{dueDate:"2026-12-18"},{amount:null}])
 for(const patch of [{dueDate:"2026-12-24"},{section:"ingreso"},{dueDate:null}]){const changed=structuredClone(model);Object.assign(changed.plans[0],patch);const state=compute(changed,today);assert.doesNotMatch(fromCatalog(state).detail,/Datos incompletos/);assert.equal(fromHoy(state).revision,fromCheque(state).revision);}
 const edge=structuredClone(model);edge.plans[0].dueDate="2026-12-23";assert.match(fromCatalog(compute(edge,today)).detail,/Datos incompletos/);
 const critical=makeNotice({id:"critical",title:"QA",level:"critical",policy:"never",evidence:1});assert.equal(store.hide(critical,"day"),false);
+// Use the actual financial model: fixing an overdue pressure makes the
+// signal explicitly healthy, and restoring the original inputs must not
+// resurrect the original pause. A partial state must not claim resolution.
+const resolvedModel=structuredClone(model);resolvedModel.budgetLines[0].monthlyAmount=10;resolvedModel.plans=[];
+const resolvedSnapshot=buildNoticeSnapshot(compute(resolvedModel,today));
+assert.ok(resolvedSnapshot.resolvedIds.has("signal:payday"));
+assert.ok(!resolvedSnapshot.notices.some(n=>n.id==="signal:payday"));
+store.reconcile(resolvedSnapshot.notices,resolvedSnapshot.resolvedIds);
+assert.equal(store.visibility(c).hidden,false);
+const partial=buildNoticeSnapshot({today:s.today,accounts:{withoutAccount:0}});
+assert.equal(partial.resolvedIds.size,0,"partial state is never evidence of resolution");
 console.log("PASS canonical shared payday revision, exact cent/new ID/date/unknown changes visible, critical protection");
