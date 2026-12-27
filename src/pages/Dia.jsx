@@ -2,18 +2,21 @@ import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { fecha, money, cuenta } from "../format";
 import { asDate, weekOf } from "../../server/finance.js";
 import { Edit } from "../ui";
 import { SECTIONS, resolveMonth, sectionOptions } from "../ledgerSections";
+import { ledgerDayHref, shiftedLedgerDayHref } from "../ledgerDayRoute.js";
 import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 
 export default function Dia({ state, save, route }) {
-  const { current, ledger } = resolveMonth(state, route);
+  const { all, current, ledger } = resolveMonth(state, route);
+  const [dayProblem, setDayProblem] = useState("");
+  useEffect(() => setDayProblem(""), [route]);
   const day = route.split("/")[4] || state.today;
   const [sectionId, setSectionId] = useState("variable");
   const [name, setName] = useState("");
@@ -66,13 +69,16 @@ export default function Dia({ state, save, route }) {
   const monthToDate = allTxns
     .filter((txn) => txn.date && txn.date <= day && ["fijo", "variable", "deuda"].includes(txn.section) && !txn.transferGroupId)
     .reduce((sum, txn) => sum + (Number(txn.amount) || 0), 0);
-  const shiftDay = (iso, delta) => {
-    const [y, m, d] = String(iso).split("-").map(Number);
-    if (!y || !m || !d) return null;
-    return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
+  const hrefFor = date => ledgerDayHref(all,current,date);
+  const prevHref = shiftedLedgerDayHref(all,current,day,-1);
+  const nextHref = shiftedLedgerDayHref(all,current,day,1);
+  const todayHref = hrefFor(state.today);
+  const chooseDay = event => {
+    if (!event.target.value) return;
+    const href=hrefFor(event.target.value);
+    if (!href) { setDayProblem("No hay un mes creado para esa fecha. Puedes crearlo en Mes."); return; }
+    setDayProblem(""); window.location.hash=href;
   };
-  const prevDay = shiftDay(day, -1);
-  const nextDay = shiftDay(day, 1);
 
   if (!current || !ledger) {
     return (
@@ -141,26 +147,24 @@ export default function Dia({ state, save, route }) {
             type="date"
             aria-label="Elegir día"
             value={day}
-            onChange={(event) => {
-              if (event.target.value) window.location.hash = `#/mes/${current.id}/dia/${event.target.value}`;
-            }}
+            onChange={chooseDay}
           />
         </label>
-        {prevDay ? <a className="ledger-week-link" href={`#/mes/${current.id}/dia/${prevDay}`} aria-label="Día anterior">← Anterior</a> : null}
-        {nextDay ? <a className="ledger-week-link" href={`#/mes/${current.id}/dia/${nextDay}`} aria-label="Día siguiente">Siguiente →</a> : null}
+        {prevHref ? <a className="ledger-week-link" href={prevHref} aria-label="Día anterior">← Anterior</a> : null}
+        {nextHref ? <a className="ledger-week-link" href={nextHref} aria-label="Día siguiente">Siguiente →</a> : null}
         {!outside ? (
           <a className="ledger-week-link" href={`#/mes/${current.id}/semana/${effectiveWeek}`}>
             Ver semana {effectiveWeek}
           </a>
         ) : null}
-        <a
-          className={day === state.today ? "ledger-week-link is-active" : "ledger-week-link"}
-          href={`#/mes/${current.id}/dia/${state.today}`}
-          aria-current={day === state.today ? "page" : undefined}
-        >
-          Hoy
-        </a>
+        {todayHref ? <a
+          className={day === state.today && !outside ? "ledger-week-link is-active" : "ledger-week-link"}
+          href={todayHref}
+          aria-current={day === state.today && !outside ? "page" : undefined}
+        >Hoy</a> : null}
       </div>
+
+      {dayProblem ? <p className="warn-text" role="alert">{dayProblem}</p> : null}
 
       <PanelWorkspace page="dia" title="Distribución de paneles">
         <WorkspacePanel id="metrics" label="Totales del día" minSpan={4}>

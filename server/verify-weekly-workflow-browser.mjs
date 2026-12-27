@@ -9,6 +9,7 @@ import {partsFor} from "./installments.js";
 import {pairKey} from "./reconciliationReviews.js";
 import {assignToBudget,compute} from "./finance.js";
 import {semanaSinLinea} from "../src/semanaSinLinea.js";
+import {ledgerDayHref,shiftedLedgerDayHref} from "../src/ledgerDayRoute.js";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 const key="panel-financiero-model-v1",base="http://127.0.0.1:4173/panel-financiero/#";
 const cases=[["2027-01",31],["2027-02",28],["2028-02",29],["2027-04",30]];
@@ -155,6 +156,45 @@ for(const [width,route,daily] of [[320,"simple","actual"],[390,"simple","v3"],[4
   assert.deepEqual(errors,[]);
   console.log("PASS semana sin línea",width,route,"7 registros, $6.18, revisión, enlaces y solo lectura");
  }finally{await context.close();}
+}
+
+// Calendar navigation preserves the explicit history/plan when both exist.
+{
+ const feb={id:11,year:2028,month:2,kind:"history"},march={id:12,year:2028,month:3,kind:"history"},plan={id:13,year:2028,month:3,kind:"plan"};
+ assert.equal(shiftedLedgerDayHref([feb,march,plan],feb,"2028-02-29",1),"#/mes/12/dia/2028-03-01");
+ assert.equal(ledgerDayHref([feb,march,plan],plan,"2028-03-03"),"#/mes/13/dia/2028-03-03");
+ assert.equal(ledgerDayHref([feb,march,plan],feb,"2028-02-30"),null);
+ assert.equal(shiftedLedgerDayHref([feb,march],march,"2028-03-31",1),null);
+}
+// Crossing month boundaries must follow the calendar, not the old month id.
+for(const [width,prefix] of [[320,"/plan/mes"],[390,"/plan/mes"],[430,"/plan/mes"],[1280,"/mes"]]){
+ const today=new Date("2026-12-27T12:00:00"),fixture=seedToModel(initialData(today));
+ const dec=fixture.months[0],jan=fixture.months[1];fixture.months=fixture.months.slice(0,2);
+ fixture.txns=[{id:881,monthId:dec.id,week:4,section:"variable",name:"Fin de diciembre QA",amount:0.01,date:"2026-12-31",sortOrder:1},{id:882,monthId:jan.id,week:1,section:"variable",name:"Inicio de enero QA",amount:75.03,date:"2027-01-01",sortOrder:2}];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:width<500,hasTouch:width<500,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+  const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(10000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({fixture,key,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"actual":"v3",full:"actual"}));}},{fixture,key,width});
+  const route=(m,d)=>prefix+"/"+m.id+"/dia/"+d;
+  await p.goto(base+route(dec,"2026-12-31"));
+  const next=p.getByRole("link",{name:"Día siguiente",exact:true});await next.waitFor();
+  assert.equal(await next.getAttribute("href"),"#"+route(jan,"2027-01-01"),"next day selects January ledger");
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  await next.click();await p.waitForURL(url=>url.hash==="#"+route(jan,"2027-01-01"));
+  const totals=prefix.startsWith("/plan")?p.getByRole("region",{name:"Totales del día"}):p.locator('.ops-strip[aria-label="Totales del día"]');await totals.waitFor();assert.match(await totals.innerText(),/\$75\.03/);
+  const prev=p.getByRole("link",{name:"Día anterior",exact:true});assert.equal(await prev.getAttribute("href"),"#"+route(dec,"2026-12-31"));
+  const nav=p.locator(prefix.startsWith("/plan")?".s-mes-bar":".ledger-day-nav");
+  await nav.getByRole("link",{name:"Hoy",exact:true}).click();await p.waitForURL(url=>url.hash==="#"+route(dec,"2026-12-27"));
+  const input=nav.locator('input[type="date"]');
+  await input.fill("2027-01-01");await p.waitForURL(url=>url.hash==="#"+route(jan,"2027-01-01"));
+  await input.fill("2027-02-01");await p.getByText(/No hay un mes creado para esa fecha/).waitFor();
+  assert.equal(new URL(p.url()).hash,"#"+route(jan,"2027-01-01"),"missing month keeps previous ledger");
+  assert.equal(await input.inputValue(),"2027-01-01");
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"navigation is read-only");
+  assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  console.log("PASS navegación diaria cambia mes, Hoy, selector y mes ausente",width,prefix);
+ }finally{await cx.close();}
 }
 console.log("PASS weekly workflow 8 calendar/viewport cases");
 }finally{await browser.close();}
