@@ -7,7 +7,7 @@ import { Edit } from "../ui";
 import EmptyState from "../EmptyState";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
-import { byFirm, daysSince, passRate, sumMoney, unpaidPayouts } from "../propFirmsStats";
+import { byFirm, daysSince, passRate, propAmountCents, propCashEvidence, sumMoney, unpaidPayouts } from "../propFirmsStats";
 import "./patrimonio.css";
 
 const STATUSES = [
@@ -23,7 +23,7 @@ const CHIP_TONE = { activa: "", aprobada: "traffic-ok", pagada: "traffic-ok", qu
  * Solo el orden en pantalla: primero lo que sigue vivo. Un pago anotado que
  * todavía no cuenta va antes que lo cerrado, aunque la cuenta esté quemada.
  */
-const conPagoSinContar = (row) => row.status !== "pagada" && Number(row.payoutAmount) > 0;
+const conPagoSinContar = (row) => row.status !== "pagada" && (propAmountCents(row.payoutAmount) ?? 0) > 0;
 const turno = (row) => (row.status === "activa" ? 0 : row.status === "aprobada" ? 1 : conPagoSinContar(row) ? 2 : row.status === "pagada" ? 3 : 4);
 const porTurno = (a, b) => turno(a) - turno(b) || String(b.purchaseDate || "").localeCompare(String(a.purchaseDate || "")) || b.id - a.id;
 
@@ -44,6 +44,7 @@ export default function PropFirms({ state, save }) {
 
   const rows = props.rows || [];
   const rate = passRate(rows);
+  const cash = propCashEvidence(rows);
   const finished = props.passed + props.quemada;
   const firms = byFirm(rows);
   const pending = unpaidPayouts(rows);
@@ -52,8 +53,7 @@ export default function PropFirms({ state, save }) {
   // Al filtrar por Quemadas ya las pediste: ahí no se esconden.
   const plegadas = filter === "todas" ? shown.filter((row) => turno(row) === 4) : [];
   const visibles = shown.filter((row) => !plegadas.includes(row));
-  const shownCost = sumMoney(shown, (row) => row.cost);
-  const shownPaid = sumMoney(shown, (row) => (row.status === "pagada" ? row.payoutAmount : 0));
+  const shownCash = propCashEvidence(shown);
   const firmList = [...new Set(rows.map((row) => String(row.firmName || "").trim()).filter(Boolean))];
 
   // save() enseña el error; el campo vuelve solo al valor guardado.
@@ -119,7 +119,7 @@ export default function PropFirms({ state, save }) {
             className="danger"
             type="button"
             onClick={() => {
-              const extra = row.status === "pagada" && Number(row.payoutAmount) > 0 ? ` Su pago de ${money(row.payoutAmount)} deja de sumar.` : "";
+              const extra = row.status === "pagada" && (propAmountCents(row.payoutAmount) ?? 0) > 0 ? ` Su pago de ${money(row.payoutAmount)} deja de sumar.` : "";
               if (window.confirm(`¿Eliminar ${row.firmName}${row.label ? ` (${row.label})` : ""}${row.purchaseDate ? ` del ${fecha(row.purchaseDate)}` : ""}?${extra}`)) {
                 save(() => api.deletePropEval(row.id)).catch(() => {});
               }
@@ -148,8 +148,8 @@ export default function PropFirms({ state, save }) {
       <section className="ops-strip ops-strip-compact" aria-label="Resumen fondeo">
         <article className="ops-cell">
           <div className="ops-label">Gastado</div>
-          <div className="ops-value">{money(props.spent)}</div>
-          <div className="ops-meta">En {cuenta(props.count, "evaluación", "evaluaciones")}{props.count ? ` · ${money(props.spent / props.count)} cada una` : ""}</div>
+          <div className="ops-value">{money(cash.spentKnown ? cash.spent : null)}</div>
+          <div className="ops-meta">En {cuenta(props.count, "evaluación", "evaluaciones")}{cash.missingCosts ? ` · ${cuenta(cash.missingCosts, "costo por confirmar", "costos por confirmar")}` : props.count ? ` · ${money(cash.spent / props.count)} cada una` : ""}</div>
         </article>
         <article className="ops-cell">
           <div className="ops-label">Aprobadas</div>
@@ -161,10 +161,10 @@ export default function PropFirms({ state, save }) {
           <div className="ops-value">{props.quemada}</div>
           <div className="ops-meta">{props.activa ? `${cuenta(props.activa, "sigue activa", "siguen activas")}` : "Ninguna activa ahora"}</div>
         </article>
-        <article className={`ops-cell ${props.net >= 0 ? "ops-good" : "ops-warn"}`}>
+        <article className={`ops-cell ${cash.provisional ? "ops-warn" : cash.net >= 0 ? "ops-good" : "ops-warn"}`}>
           <div className="ops-label">Pagos recibidos</div>
-          <div className="ops-value">{money(props.payouts)}</div>
-          <div className="ops-meta">{props.net >= 0 ? `Ganancia neta ${money(props.net)}` : `Pérdida neta ${money(-props.net)}`}</div>
+          <div className="ops-value">{money(cash.payoutsKnown ? cash.payouts : null)}</div>
+          <div className="ops-meta">{cash.provisional ? cash.netKnown ? `Neto parcial ${money(cash.net)} · importes por confirmar` : "Neto por confirmar" : cash.net >= 0 ? `Ganancia neta ${money(cash.net)}` : `Pérdida neta ${money(-cash.net)}`}</div>
         </article>
       </section>
 
@@ -261,9 +261,9 @@ export default function PropFirms({ state, save }) {
               <tr key={firm.name} className={firm.net < 0 && firm.activa === 0 ? "missing" : ""}>
                 <td className="name" data-label="Firma">{firm.name}</td>
                 <td data-label="Evaluaciones">{firm.count}{firm.activa ? ` · ${cuenta(firm.activa, "activa", "activas")}` : ""}</td>
-                <td data-label="Gastado">{money(firm.spent)}</td>
-                <td data-label="Pagos">{money(firm.payouts)}</td>
-                <td data-label="Neto" className={firm.net >= 0 ? "pf-pos" : "pf-neg"}>{firm.net >= 0 ? money(firm.net) : `−${money(-firm.net)}`}</td>
+                <td data-label="Gastado">{money(firm.spentKnown ? firm.spent : null)}{firm.missingCosts > 0 && <span className="hint"> · Por confirmar</span>}</td>
+                <td data-label="Pagos">{money(firm.payoutsKnown ? firm.payouts : null)}{firm.missingPayouts > 0 && <span className="hint"> · Por confirmar</span>}</td>
+                <td data-label="Neto" className={firm.provisional ? "" : firm.net >= 0 ? "pf-pos" : "pf-neg"}>{firm.provisional ? firm.netKnown ? `${money(firm.net)} · parcial` : "Por confirmar" : firm.net >= 0 ? money(firm.net) : `−${money(-firm.net)}`}</td>
                 <td data-label="Apruebas">{firm.rate === null ? "—" : `${pct(firm.rate)} de ${firm.passed + firm.quemada}`}</td>
               </tr>
             ))}
@@ -324,10 +324,10 @@ export default function PropFirms({ state, save }) {
                 <tr className="table-total">
                   <td className="name" data-label="Total">Total</td>
                   <td data-label="Evaluaciones">{cuenta(shown.length, "evaluación", "evaluaciones")}</td>
-                  <td data-label="Costo">{money(shownCost)}</td>
+                  <td data-label="Costo">{money(shownCash.spentKnown ? shownCash.spent : null)}{shownCash.missingCosts > 0 && <span className="hint"> · Parcial</span>}</td>
                   <td data-label="Compra"></td>
                   <td data-label="Estado"></td>
-                  <td data-label="Pagos que cuentan">{money(shownPaid)}</td>
+                  <td data-label="Pagos que cuentan">{money(shownCash.payoutsKnown ? shownCash.payouts : null)}{shownCash.missingPayouts > 0 && <span className="hint"> · Parcial</span>}</td>
                   <td data-label="Fecha pago"></td>
                   <td data-label="Notas"></td>
                   <td data-label=""></td>

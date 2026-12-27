@@ -1,6 +1,7 @@
 /** Account, transfer and patrimonial projections (read-only). */
 import { isTransfer, isCardAccount } from "./ledgerRules.js";
 import { centsOf, num, isBlank, sumCents } from "./financePrimitives.js";
+import { propCashEvidence } from "../src/propFirmsStats.js";
 
 const FLOW_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
 
@@ -238,15 +239,11 @@ export function buildPropFirms(model) {
       notes: row.notes ?? null,
       sortOrder: row.sortOrder,
     }));
-  let spent = 0;
-  let payouts = 0;
   let activa = 0;
   let aprobada = 0;
   let pagada = 0;
   let quemada = 0;
   for (const row of rows) {
-    spent += centsOf(num(row.cost));
-    if (row.status === "pagada") payouts += centsOf(num(row.payoutAmount));
     if (row.status === "activa") activa += 1;
     else if (row.status === "aprobada") aprobada += 1;
     else if (row.status === "pagada") pagada += 1;
@@ -254,9 +251,7 @@ export function buildPropFirms(model) {
   }
   return {
     rows,
-    spent: spent / 100,
-    payouts: payouts / 100,
-    net: (payouts - spent) / 100,
+    ...propCashEvidence(rows),
     activa,
     aprobada,
     pagada,

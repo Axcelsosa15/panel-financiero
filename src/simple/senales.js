@@ -1,3 +1,4 @@
+import { propCashEvidence } from "../propFirmsStats.js";
 /**
  * Conexiones de solo lectura entre pestañas (mapa de pestañas, 18 dic 2026).
  *
@@ -242,8 +243,7 @@ export function rachaFlujo(state) {
 /** Ingreso de trading que sí cuenta: solo evaluaciones «pagada» de Fondeo. */
 export function pagosFondeo(state) {
   const rows = rowsOf(state?.propFirms).filter((row) => row.status === "pagada");
-  const total = cents(rows.reduce((sum, row) => sum + (finite(row.payoutAmount) ?? 0), 0));
-  const unknown = rows.filter(row => finite(row.payoutAmount) == null).length;
+  const { payouts: total, missingPayouts: unknown } = propCashEvidence(rows);
   return {
     id: "fondeo",
     label: "Pagos de fondeo",
@@ -306,7 +306,7 @@ export function costoEvaluaciones(state) {
   if (!today) return null;
   const month = today.slice(0, 7);
   const rows = rowsOf(state?.propFirms).filter((row) => isoDay(row.purchaseDate)?.slice(0, 7) === month);
-  const total = cents(rows.reduce((sum, row) => sum + Math.max(0, finite(row.cost) ?? 0), 0));
+  const { spent: total, missingCosts: unknown } = propCashEvidence(rows);
   const enLibro = rows.filter((row) => cuotasEnLibro(state, row).length > 0);
   const count = rows.length;
   let status = count ? `${plural(count, "evaluación comprada", "evaluaciones compradas")} este mes` : "No compraste evaluaciones este mes";
@@ -320,9 +320,9 @@ export function costoEvaluaciones(state) {
   return {
     id: "evaluaciones",
     label: "Costo de evaluaciones",
-    value: count ? dinero(total) : "—",
-    status,
-    level: count && !enLibro.length ? "caution" : "ok",
+    value: count > unknown ? dinero(total) : "—",
+    status: status + (unknown ? " · costos por confirmar" : ""),
+    level: unknown || (count && !enLibro.length) ? "caution" : "ok",
     href: `#${SENAL_LINKS.fondeo}`,
     count,
     total,
