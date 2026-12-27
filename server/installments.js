@@ -62,7 +62,12 @@ export function validatePlan(plan,total,fail=defaultFail) {
 export function partsFor(plan,month) {
   const base=templateParts(plan,month);
   if (!base) return null;
-  const source=plan.cycles?.[month]||base;
+  const override=plan.cycles?.[month];
+  // Stored adjustments can predate validation. Keep the original schedule
+  // if any adjusted date is unusable; taking only valid rows can lose part of a payment.
+  const source=Array.isArray(override) && override.length>0
+    && override.every(part=>validDate(part?.date) && part.date.slice(0,7)===month)
+    ? override : base;
   return source.map((p,i)=>{
     const origin=p.origin??i;
     return {...p,origin,originalDate:base[origin]?.date??p.date};
