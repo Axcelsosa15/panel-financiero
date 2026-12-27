@@ -47,7 +47,16 @@ export function esMovimientosVacio(dash, kpis, trendMonths) {
 }
 
 export function payoffLabel(debts, paymentThisMonth) {
-  const months = (debts || []).map(d => d.monthsToPayoff).filter(m => typeof m === "number");
+  const rows = debts || [];
+  const knownPeriod = m => typeof m === "number" && Number.isFinite(m) && m >= 0;
+  // A date for the whole portfolio cannot be inferred from just the known
+  // subset. A named balance not confirmed, or an outstanding debt without a
+  // finite payoff period, makes the aggregate provisional.
+  if (rows.some(d => d.name && (
+    d.currentBalance == null || d.currentBalance === "" || !Number.isFinite(Number(d.currentBalance)) ||
+    (Number(d.currentBalance) > 0 && !knownPeriod(d.monthsToPayoff))
+  ))) return "Por confirmar";
+  const months = rows.map(d => d.monthsToPayoff).filter(knownPeriod);
   if (months.length) return Math.max(...months);
   return paymentThisMonth ? "Nunca" : "Sin pagos";
 }

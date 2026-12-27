@@ -158,6 +158,7 @@ for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]) {
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await p.goto(base+"/detalle");
  await p.locator(".ops-cell").filter({hasText:"Interés / mes"}).getByText("$0.01 conocidos · por confirmar",{exact:true}).waitFor();
+ await p.getByText(/Al ritmo de pago actual terminas tus deudas en:/).getByText("Por confirmar",{exact:true}).waitFor();
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
  await cx.close();console.log("PASS APR desconocido distinto de cero en Pasivos y Movimientos",daily,width);
 }
