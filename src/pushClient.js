@@ -16,7 +16,7 @@ export const REGLAS = [
   { id: "manana", label: "Resumen de mañana (8:00 AM)", defecto: true },
   { id: "umbral-80", label: "Al llegar al 80% de tu día", defecto: true },
   { id: "umbral-100", label: "Al pasarte de tu día", defecto: true },
-  { id: "manana-baja", label: "Cierre 9:00 PM si mañana tu día baja mucho", defecto: true },
+  { id: "manana-baja", label: "Cierre en la hora elegida si mañana tu día baja mucho", defecto: true },
   { id: "mes-exceso", label: "Si el mes se pasa de presupuesto", defecto: true },
   { id: "gasto-grande", label: "Gasto grande (80% de tu día en un gasto)", defecto: true },
   { id: "meta-cerca", label: "Meta cerca de cumplirse (90%)", defecto: true },
