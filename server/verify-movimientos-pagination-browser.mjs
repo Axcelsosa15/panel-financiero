@@ -1,3 +1,4 @@
+import { waitForPageState } from "./browserWait.mjs";
 /** Daily movements: all pages reachable, explicit scoped batch + protected account draft. */
 import './browserFailureAnnotation.mjs';
 import assert from 'node:assert/strict';import {chromium} from 'playwright';import {initialData} from './initial.js';import {seedToModel} from '../src/clientStore.js';
@@ -14,7 +15,7 @@ const batch=card.getByRole('region',{name:'Editar movimientos en grupo'});await 
 await batch.getByRole('button',{name:'Deshacer métodos (40)'}).click();await batch.getByText('Métodos restaurados.').waitFor();assert.deepEqual((await read()).txns,before.txns);assert.equal(await writes(),w0+2);await batch.getByRole('button',{name:'Cerrar edición en grupo'}).click();await next.click();assert.deepEqual(await ids(),Array.from({length:40},(_,i)=>41-i));await bottom.getByRole('button',{name:'Siguiente'}).click();assert.deepEqual(await ids(),[1]);assert.match(await top.innerText(),/Página 4 de 4/);assert.ok(await next.isDisabled());
 await list.locator('#mov-1 button.s-txn-row').click();await list.getByRole('combobox',{name:'Cuenta',exact:true}).selectOption('2');p.once('dialog',async d=>d.dismiss());await list.getByRole('button',{name:'Listo'}).click();assert.equal(await list.getByRole('combobox',{name:'Cuenta',exact:true}).inputValue(),'2');await list.getByRole('button',{name:'Guardar cuenta'}).click();await list.getByRole('button',{name:'Guardar cuenta'}).waitFor({state:'detached'});assert.equal((await read()).txns.find(t=>t.id===1).accountId,2);assert.equal(await writes(),w0+3);
 // A confirmed deletion must clamp from a now-empty last page to the preceding page.
-p.once('dialog',async d=>d.accept());await list.getByRole('button',{name:'Quitar',exact:true}).click();await p.waitForFunction(()=>document.querySelector('.s-moves-scope')?.textContent.includes('81–120 de 120'));assert.match(await top.innerText(),/Página 3 de 3/);assert.deepEqual(await ids(),Array.from({length:40},(_,i)=>41-i).filter(id=>id!==1));assert.equal(await writes(),w0+4);
+p.once('dialog',async d=>d.accept());await list.getByRole('button',{name:'Quitar',exact:true}).click();await waitForPageState(p,()=>document.querySelector('.s-moves-scope')?.textContent.includes('81–120 de 120'));assert.match(await top.innerText(),/Página 3 de 3/);assert.deepEqual(await ids(),Array.from({length:40},(_,i)=>41-i).filter(id=>id!==1));assert.equal(await writes(),w0+4);
 assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(await card.locator('.s-moves-paging button').evaluateAll(els=>els.filter(e=>e.getBoundingClientRect().height<44).map(e=>e.textContent)),[]);assert.deepEqual(errors,[]);if(process.env.EVIDENCE_DIR)await p.screenshot({path:process.env.EVIDENCE_DIR+`/daily-page-${width}.png`,fullPage:false});await cx.close();console.log('PASS daily movements pagination',width,daily,'121 rows, account draft cancel, scoped 40 batch/undo, single save, clamp, exact cents');}
 // A draft belongs to one transaction, not whichever editor happens to be
 // open. Hoy's period and list controls must honor the same draft guard as
@@ -42,7 +43,7 @@ for(const [width,daily] of [[320,'v3'],[390,'actual'],[430,'v3']]){
  // old URL anchor when the list refreshes.
  await row(8).locator('button.s-txn-row').click();await account(8).selectOption('2');
  await row(8).getByRole('button',{name:'Feliz',exact:true}).click();
- await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).txns.find(t=>t.id===8).mood==='feliz',key);
+ await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).txns.find(t=>t.id===8).mood==='feliz',key);
  assert.equal(await account(8).inputValue(),'2');assert.equal(await account(7).count(),0);assert.equal(await save(8).count(),1);
  const afterEmotion=await read(),wEmotion=await writes();
  if(daily==='v3'){
@@ -66,7 +67,7 @@ for(const [width,daily] of [[320,'v3'],[390,'actual'],[430,'v3']]){
  if(width===390){
   const other=await cx.newPage();await other.clock.setFixedTime(today);await other.goto(root+'#/hoy');await other.locator('h1').first().waitFor();
   const changed=await other.evaluate(k=>{const model=JSON.parse(localStorage.getItem(k));model.txns.find(t=>t.id===8).accountId=3;localStorage.setItem(k,JSON.stringify(model));return model.txns;},key);
-  await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).txns.find(t=>t.id===8).accountId===3,key);
+  await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).txns.find(t=>t.id===8).accountId===3,key);
   await save(8).click();await p.getByText(/La cuenta del movimiento cambió/).first().waitFor();
   assert.deepEqual((await read()).txns,changed);assert.equal(await writes(),wEmotion);assert.equal(await account(8).inputValue(),'2');await other.close();
  }
