@@ -308,6 +308,53 @@ try {
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await cx.close();console.log("PASS settled statement UI excludes future/orphan link",width,daily);
   }
 
+  // Unknown opening is not $0. Import alone preserves it; an explicit
+  // confirmation of the bank balance may establish a real zero opening.
+  for (const [width,daily] of [[320,"v3"],[390,"actual"],[430,"v3"]]) {
+    const local=seedToModel(initialData(today));
+    local.accounts=[{id:1,name:"Sin apertura QA",kind:"banco",openingBalance:null,sortOrder:1},{id:2,name:"Cero real QA",kind:"banco",openingBalance:0,sortOrder:2}];
+    local.txns=[];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    await cx.route("**/*",r=>r.request().url().startsWith(BASE_URL+"/")?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(today);
+    await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{model:local,key,daily});
+    const read=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    await p.goto(BASE_URL+"/panel-financiero/#/plan");await p.getByRole("button",{name:"Importar del banco"}).click();
+    const cuenta=p.getByRole("combobox",{name:"Cuenta",exact:true}), input=p.getByLabel("Archivo CSV");
+    const first=archivo("Date,Description,Amount\n12/23/2026,CAFE QA,-7.25\n12/24/2026,PAN QA,-0.01");
+    await cuenta.selectOption("2");await input.setInputFiles(first);
+    const trueZero=p.getByRole("region",{name:"Saldo de Cero real QA"});
+    await trueZero.waitFor();assert.match(await trueZero.innerText(),/Ahora[\s\S]*\$0[\s\S]*Después de importar[\s\S]*−\$7\.26/);
+    await cuenta.selectOption("1");
+    const saldo=p.getByRole("region",{name:"Saldo de Sin apertura QA"}), save=p.getByRole("button",{name:/^Guardar \d/});
+    await saldo.waitFor();
+    assert.match(await saldo.innerText(),/Ahora[\s\S]*Por confirmar[\s\S]*Después de importar[\s\S]*Por confirmar/);
+    assert.match(await saldo.innerText(),/No has confirmado el saldo inicial/);
+    const typed=saldo.getByLabel(/según el banco/);
+    const before=await read();
+    await typed.fill("1e3");assert.equal(await typed.inputValue(),"1e3");
+    assert.ok(await save.isDisabled());assert.equal(await typed.getAttribute("aria-invalid"),"true");assert.deepEqual(await read(),before);
+    await typed.fill("");assert.ok(await save.isEnabled());
+    await save.click();await p.getByText("Listo: 2 movimientos nuevos.").waitFor();
+    const unconfirmed=await read();assert.equal(unconfirmed.accounts.find(x=>x.id===1).openingBalance,null);assert.equal(unconfirmed.txns.length,2);
+    const next=archivo("Date,Description,Amount\n12/23/2026,OTRO QA,-0.25\n12/24/2026,ULTIMO QA,-0.50");
+    await input.setInputFiles(next);await saldo.waitFor();
+    await typed.fill("-8.01");
+    const confirm=saldo.getByLabel("Confirmar el saldo inicial con el saldo de hoy según el banco");
+    await confirm.waitFor();assert.ok(!(await confirm.isChecked()));assert.match(await saldo.innerText(),/Después de importar[\s\S]*Por confirmar/);
+    await confirm.check();assert.match(await saldo.innerText(),/Después de importar[\s\S]*−\$8\.01/);
+    const otro=p.getByRole("combobox",{name:/Qué hacer con OTRO QA/});
+    await otro.selectOption("omitir");assert.ok(!(await confirm.isChecked()),"cambio de revisión invalida el ajuste");
+    await otro.selectOption("nuevo:variable:");assert.ok(!(await confirm.isChecked()),"volver tampoco aprueba solo");
+    assert.deepEqual(await read(),unconfirmed);
+    await confirm.check();await save.click();await p.getByText("Listo: 2 movimientos nuevos.").waitFor();
+    const after=await read();
+    assert.equal(after.accounts.find(x=>x.id===1).openingBalance,0);
+    assert.equal(after.txns.reduce((sum,t)=>sum+Math.round(t.amount*100),0),801);assert.equal(after.txns.length,4);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await cx.close();console.log("PASS import unknown/opening zero, explicit reapproval and raw amount",width,daily);
+  }
+
   console.log("ok  importar del banco en el navegador");
 } finally {
   await browser.close();

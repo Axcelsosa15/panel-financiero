@@ -3,12 +3,11 @@ import { api } from "../api";
 import BotonAccion from "../BotonAccion.jsx";
 import { useDraftGuard } from "../draftGuard.js";
 import { cuenta as contar } from "../format";
-import { leerMonto } from "../../server/fieldParsers.js";
 import { leerCsv, leerFilas, ordenFechas, reconocer, textoDeArchivo } from "../banco/csv.js";
 import { cambioDeSaldo, clasificar, claveComercio, mesDe } from "../banco/clasificar.js";
 import { agregarRegla, reglasGuardadas, textoSugerido } from "./reglas.js";
 import "./reglas.css";
-import { reviewProgress } from "../banco/review.js";
+import { bankBalanceReview, reviewProgress } from "../banco/review.js";
 import { hrefOf } from "./routes.js";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
 import "./banco.css";
@@ -142,7 +141,7 @@ export default function ImportarBanco({ state, save, onClose }) {
   const [elecciones, setElecciones] = useState({});
   const [porComercio, setPorComercio] = useState({});
   const [saldo, setSaldo] = useState("");
-  const [ajustar, setAjustar] = useState(false);
+  const [ajusteAprobado, setAjusteAprobado] = useState(null);
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -179,12 +178,16 @@ export default function ImportarBanco({ state, save, onClose }) {
   const de = (grupo) => filas.filter((fila) => fila.grupo === grupo);
   const fuera = Object.entries(de("fuera").reduce((n, fila) => ({ ...n, [fila.motivo]: (n[fila.motivo] || 0) + 1 }), {}));
   const mesesNuevos = [...new Set(guardables.filter(({ fila, accion }) => !accion.startsWith("enlazar:") && !mesDe(state.ledger.map((row) => row.month), fila.fecha)).map(({ fila }) => fila.fecha.slice(0, 7)))];
-  const antes = Math.round((cuentaRow?.balanceToday || 0) * 100);
-  const despues = antes + cambioDeSaldo(guardables, { cuentaId, today: state.today });
-  const saldoNegativo = /^\s*[-−]/.test(saldo);
-  const saldoLeido = leerMonto(saldo.replace(/^\s*[-−]\s*/, ""));
-  const banco = saldoLeido.value == null ? null : Math.round(saldoLeido.value * 100) * (saldoNegativo ? -1 : 1);
-  const diferencia = banco == null ? 0 : banco - despues;
+  const { antes, despues, banco, diferencia, aperturaAusente, puedeAjustar, error: errorSaldo } = bankBalanceReview(
+    cuentaRow, cambioDeSaldo(guardables, { cuentaId, today: state.today }), saldo,
+  );
+  // A background sync may change the account or the selected link without an
+  // event in this form. An approval belongs to this exact preview, not to a
+  // boolean that remains checked when a different set of rows is saved.
+  const firmaAjuste = JSON.stringify([cuentaId, cuentaRow?.openingBalance, cuentaRow?.balanceToday, state.today, banco,
+    guardables.map(({ fila, accion }) => [fila.ref, accion, accion.startsWith("enlazar:") ? fila.candidatos.find(t => t.id === Number(accion.slice(8)))?.bank?.ref ?? null : null])]);
+  const ajustar = puedeAjustar && ajusteAprobado === firmaAjuste;
+  const saldoAjustado = ajustar ? banco : null;
 
   const soltar = () => {
     lectura.current += 1;
@@ -194,7 +197,7 @@ export default function ImportarBanco({ state, save, onClose }) {
     setPorComercio({});
     setDesde("");
     setSaldo("");
-    setAjustar(false);
+    setAjusteAprobado(null);
   };
   // Vacío, el selector vuelve a avisar aunque se elija el mismo archivo.
   const vaciarSelector = () => { if (inputRef.current) inputRef.current.value = ""; };
@@ -225,6 +228,7 @@ export default function ImportarBanco({ state, save, onClose }) {
     guardarColumnas(archivo.firma, nuevo);
     setElecciones({});
     setPorComercio({});
+    setAjusteAprobado(null);
   };
   const cambiarColumna = (campo, valor) => {
     const nuevas = { ...columnas };
@@ -236,6 +240,7 @@ export default function ImportarBanco({ state, save, onClose }) {
   const elegir = (fila, valor) => {
     setProblem("");
     setElecciones((current) => ({ ...current, [fila.ref]: valor }));
+    setAjusteAprobado(null);
     // Una categoría elegida vale para los demás nuevos del mismo comercio.
     const clave = claveComercio(fila);
     if (fila.grupo === "nuevo" && clave && /^nuevo:[^:]+:./.test(valor)) setPorComercio((current) => ({ ...current, [clave]: valor }));
@@ -263,7 +268,7 @@ export default function ImportarBanco({ state, save, onClose }) {
   const guardar = async () => {
     if (busyRef.current) return;
     if (sinDecidir) { setProblem(`${sinDecidir === 1 ? "Falta decidir 1 movimiento" : `Faltan decidir ${sinDecidir} movimientos`} en «Por revisar».`); return; }
-    if (saldo.trim() && saldoLeido.error) { setProblem(saldoLeido.error); return; }
+    if (errorSaldo) { setProblem(errorSaldo); return; }
     const usados = guardables.map(({ accion }) => accion).filter((accion) => accion.startsWith("enlazar:"));
     if (new Set(usados).size !== usados.length) { setProblem("Dos filas del banco apuntan al mismo movimiento anotado. Cambia una."); return; }
     busyRef.current = true;
@@ -276,7 +281,7 @@ export default function ImportarBanco({ state, save, onClose }) {
           fecha: fila.fecha, centavos: fila.centavos, ref: fila.ref, texto: fila.texto, accion,
           antes: accion.startsWith("enlazar:") ? fila.candidatos.find((txn) => txn.id === Number(accion.slice(8)))?.bank?.ref ?? null : null,
         })),
-        bankBalance: ajustar && diferencia ? banco / 100 : null,
+        bankBalance: saldoAjustado == null ? null : saldoAjustado / 100,
       }));
       soltar();
       vaciarSelector();
@@ -309,7 +314,7 @@ export default function ImportarBanco({ state, save, onClose }) {
           <div className="s-plan-form">
             <label className="s-field">
               <span>Cuenta</span>
-              <select disabled={busy} value={cuentaId ?? ""} onChange={(event) => { setCuentaElegida(Number(event.target.value) || null); setElecciones({}); setPorComercio({}); setSaldo(""); setAjustar(false); }}>
+              <select disabled={busy} value={cuentaId ?? ""} onChange={(event) => { setCuentaElegida(Number(event.target.value) || null); setElecciones({}); setPorComercio({}); setSaldo(""); setAjusteAprobado(null); }}>
                 <option value="">Elige la cuenta…</option>
                 {cuentas.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
               </select>
@@ -366,7 +371,7 @@ export default function ImportarBanco({ state, save, onClose }) {
         {listo && cuentaId != null ? (
           <label className="s-field s-banco-desde">
             <span>Importar desde (opcional)</span>
-            <input disabled={busy} type="date" max={state.today} value={desde} onChange={(event) => setDesde(event.target.value)} />
+            <input disabled={busy} type="date" max={state.today} value={desde} onChange={(event) => { setDesde(event.target.value); setAjusteAprobado(null); }} />
           </label>
         ) : null}
       </section>
@@ -392,30 +397,37 @@ export default function ImportarBanco({ state, save, onClose }) {
         <section className="s-card" aria-labelledby="s-banco-saldo">
           <header className="s-card-head"><h2 id="s-banco-saldo">Saldo de {cuentaRow.name}</h2></header>
           <div className="s-stats">
-            <div className="s-stat"><span>Ahora</span><strong>{money(antes / 100)}</strong></div>
-            <div className="s-stat"><span>Después de importar</span><strong>{sinDecidir || hayConflictos ? "Por confirmar" : money((ajustar && diferencia ? banco : despues) / 100)}</strong></div>
+            <div className="s-stat"><span>Ahora</span><strong>{antes == null ? "Por confirmar" : money(antes / 100)}</strong></div>
+            <div className="s-stat"><span>Después de importar</span><strong>{sinDecidir || hayConflictos || (saldoAjustado ?? despues) == null ? "Por confirmar" : money((saldoAjustado ?? despues) / 100)}</strong></div>
           </div>
           <label className="s-field">
             <span>Saldo de hoy según el banco (opcional)</span>
-            <input disabled={busy} inputMode="text" value={saldo} placeholder="0.00" onChange={(event) => { setSaldo(event.target.value.replace(/[^0-9.,−-]/g, "")); setAjustar(false); }} />
+            <input disabled={busy} inputMode="text" value={saldo} placeholder="0.00" aria-invalid={Boolean(errorSaldo) || undefined} onChange={(event) => { setSaldo(event.target.value); setAjusteAprobado(null); setProblem(""); }} />
           </label>
+          {errorSaldo ? <p className="s-problem" role="alert">{errorSaldo}</p> : null}
+          {antes == null ? <p className="s-muted">{aperturaAusente ? "No has confirmado el saldo inicial de esta cuenta. Los movimientos siguen siendo válidos." : "No se puede confirmar el saldo actual. Revisa la cuenta antes de ajustar su saldo inicial."}</p> : null}
           {sinDecidir ? (
             <p className="s-muted" role="status">{sinDecidir === 1 ? "Falta decidir 1 movimiento" : `Faltan decidir ${sinDecidir} movimientos`} en «Por revisar».</p>
           ) : hayConflictos ? (
             <p className="s-problem" role="alert">{conflictos.size} filas apuntan al mismo movimiento anotado. Corrige las elecciones antes de guardar.</p>
-          ) : diferencia ? (
+          ) : puedeAjustar && aperturaAusente ? (
+            <label className="s-check">
+              <input disabled={busy} type="checkbox" checked={ajustar} onChange={(event) => setAjusteAprobado(event.target.checked ? firmaAjuste : null)} />
+              Confirmar el saldo inicial con el saldo de hoy según el banco
+            </label>
+          ) : puedeAjustar && diferencia != null ? (
             <>
               <p className="s-muted">Hay {money(Math.abs(diferencia) / 100)} de diferencia. Si importaste meses viejos, suele ser el saldo inicial; si no, puede faltar un movimiento.</p>
               <label className="s-check">
-                <input disabled={busy} type="checkbox" checked={ajustar} onChange={(event) => setAjustar(event.target.checked)} />
+                <input disabled={busy} type="checkbox" checked={ajustar} onChange={(event) => setAjusteAprobado(event.target.checked ? firmaAjuste : null)} />
                 Ajustar el saldo inicial para que cuadre
               </label>
             </>
-          ) : banco != null && guardables.length ? <p className="s-done" role="status">Cuadra con el banco.</p> : null}
+          ) : banco != null && despues != null && diferencia === 0 && guardables.length ? <p className="s-done" role="status">Cuadra con el banco.</p> : null}
           {mesesNuevos.length ? <p className="s-muted">También se {mesesNuevos.length === 1 ? "crea el mes" : "crean los meses"} que {mesesNuevos.length === 1 ? "falta" : "faltan"}: {mesesNuevos.map(nombreMes).join(", ")}.</p> : null}
           {problem ? <p className="s-problem" role="alert">{problem}</p> : null}
           <div className="s-actions">
-            <BotonAccion className="s-primary" ocupado={busy} disabled={!guardables.length || sinDecidir > 0 || hayConflictos} onClick={guardar}>
+            <BotonAccion className="s-primary" ocupado={busy} disabled={!guardables.length || sinDecidir > 0 || hayConflictos || Boolean(errorSaldo)} onClick={guardar}>
               {`Guardar ${contar(guardables.length, "movimiento", "movimientos")}`}
             </BotonAccion>
           </div>

@@ -54,4 +54,27 @@ for(const target of [b,c]){
 state=await load([txn(1,{date:null})]);f=review(state);assert.equal(f.candidatos.length,1);state=await api.importBank(body());assert.equal(api.exportModel().txns[0].date,date);assert.equal(cents(state,a),8766);count++;
 // Explicit separate transaction remains possible after the ambiguity is shown.
 state=await load([txn(1,{date:'2026-12-26'})]);f=review(state);assert.equal(f.sugerida,'');state=await api.importBank({accountId:a,rows:[{...row,accion:'nuevo:variable:QA distinto'}],bankBalance:87.66});assert.equal(cents(state,a),8766);assert.equal(cents(compute(api.exportModel(),new Date(2026,11,26,12)),a),7532);assert.equal(api.exportModel().accounts.find(x=>x.id===a).openingBalance,100);assert.equal(api.exportModel().txns.length,2);count++;
+// The importer must distinguish a ledger projection from a known opening.
+const {bankBalanceReview}=await import('../src/banco/review.js');
+const unknow={openingBalance:null,balanceToday:0};
+assert.deepEqual(bankBalanceReview(unknow,-725,''),{antes:null,despues:null,banco:null,diferencia:null,aperturaAusente:true,puedeAjustar:false,error:''});
+assert.equal(bankBalanceReview(unknow,-725,'-7.25').puedeAjustar,true,'equal nominal does not establish opening');
+assert.equal(bankBalanceReview(unknow,0,'0').puedeAjustar,true,'observed zero needs confirmation too');
+assert.equal(bankBalanceReview({openingBalance:0,balanceToday:0},-725,'-7.25').diferencia,0);
+assert.equal(bankBalanceReview({openingBalance:0,balanceToday:0},-725,'-7.25').puedeAjustar,false);
+assert.equal(bankBalanceReview({openingBalance:0,balanceToday:0},-725,'0').puedeAjustar,true);
+assert.equal(bankBalanceReview({openingBalance:0,balanceToday:0},-725,'−7.25').banco,-725);
+for(const invalid of ['1e3','1-2.00','1.250','1.005','abc'])assert.ok(bankBalanceReview(unknow,-725,invalid).error,invalid);
+assert.equal(bankBalanceReview({openingBalance:1.005,balanceToday:0},-725,'-7.25').puedeAjustar,false);
+assert.equal(bankBalanceReview({openingBalance:100,balanceToday:null},-725,'-7.25').despues,null);
+assert.equal(bankBalanceReview({openingBalance:100,balanceToday:100},NaN,'-7.25').despues,null);
+const unknownOpening={...structuredClone(base),txns:[],accounts:base.accounts.map(x=>x.id===a?{...x,openingBalance:null}:x)};
+state=await api.importModel(unknownOpening,{replace:true});
+const rowNew={...row,accion:'nuevo:variable:QA distinto',centavos:-725};
+state=await api.importBank({accountId:a,rows:[rowNew]});
+assert.equal(api.exportModel().accounts.find(x=>x.id===a).openingBalance,null,'ordinary import does not confirm opening');
+assert.equal(cents(state,a),-725,'nominal amount is not observed balance');
+state=await api.importBank({accountId:a,rows:[{...rowNew,ref:'b1:ded:1',centavos:-1}],bankBalance:-7.26});
+assert.equal(api.exportModel().accounts.find(x=>x.id===a).openingBalance,0,'explicit matching bank balance confirms zero');
+assert.equal(cents(state,a),-726);count++;
 console.log(`PASS bank settlement: ${count} targeted fixtures; future/orphan review + atomic reject; correction, double-sided link, credit payoff, exact observed balance, genuinely separate explicit movement`);
