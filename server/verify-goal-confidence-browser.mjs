@@ -127,4 +127,37 @@ try {
     assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),snapshot);
     await cx.close();console.log("PASS civil weekly evidence in goals and stages",daily,width);
   }
+  // A real dated expense is not canceled by a malformed legacy negative or
+  // rounded from a fractional cent, even when all four paychecks exist.
+  const badAmounts=structuredClone(evidence);
+  badAmounts.txns=badAmounts.txns.filter(t=>t.date!=="2026-11-30x");
+  const income=badAmounts.txns.find(t=>t.date==="2026-11-31");
+  income.date="2026-11-27";
+  badAmounts.txns.push({id:991,monthId:1,week:4,section:"variable",amount:-100.01,date:"2026-11-30",name:"Importe legado QA",accountId:1,sortOrder:991});
+  badAmounts.txns.push({id:992,monthId:1,week:4,section:"variable",amount:1.005,date:"2026-11-30",name:"Subcentavo QA",accountId:1,sortOrder:992});
+  for(const width of [320,390,430])for(const daily of ["actual","v3"]){
+    const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+    await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+    const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(new Date("2026-12-16T12:00:00-05:00"));
+    await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));},{model:badAmounts,key,daily});
+    await p.goto(root+"#/metas/resumen");
+    await p.getByText("Importes de semanas cerradas por revisar",{exact:true}).waitFor();
+    const fund=p.locator("section[aria-labelledby='s-rm-fondo']");
+    assert.match(await fund.innerText(),/Revisa 2 movimientos con importe sin confirmar antes de estimar la cobertura/);
+    assert.doesNotMatch(await fund.innerText(),/Hoy cubre|La meta de 13 semanas/);
+    const snapshot=await p.evaluate(k=>localStorage.getItem(k),key);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    await p.goto(root+"#/etapas");
+    const week=p.locator(".etapas-week-card").nth(2);
+    await week.getByText("Flujo parcial · 2 importes por revisar",{exact:true}).waitFor();
+    assert.match(await week.innerText(),/Salidas \$100\.01/);
+    assert.match(await week.innerText(),/\$100\.02/);
+    assert.equal(await week.locator("strong").getAttribute("class"),"");
+    assert.match(await p.locator(".etapas-week-total").innerText(),/Flujo registrado parcial/);
+    assert.doesNotMatch(await p.locator(".etapas-week-total").innerText(),/por semana/);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),snapshot);
+    await cx.close();
+    console.log("PASS incomplete monetary weekly evidence in goals and stages",daily,width);
+  }
 } finally {await browser.close();}

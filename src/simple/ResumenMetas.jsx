@@ -47,10 +47,10 @@ export default function ResumenMetas({ state, save }) {
           <strong>{etapa.known ? etapa.name : "Sin datos"}</strong>
           <small>{etapa.known && etapa.total ? `${etapa.done} de ${etapa.total} criterios cumplidos` : "Revisa Etapas"}</small>
         </div>
-        <div className={fondo.firstStep === false ? "s-stat is-warn" : "s-stat"}>
+        <div className={fondo.firstStep === false || fondo.unverified > 0 ? "s-stat is-warn" : "s-stat"}>
           <span>Fondo de emergencia</span>
           <strong>{fondo.reserve == null ? "Sin anotar" : money(fondo.reserve)}</strong>
-          <small>{fondo.weeks == null ? "Faltan semanas de gasto para medirlo" : `Cubre ${fondo.days} ${fondo.days === 1 ? "día" : "días"} de gasto (${fondo.weeks.toFixed(1)} semanas)`}</small>
+          <small>{fondo.weeks == null ? fondo.unverified > 0 ? "Importes de semanas cerradas por revisar" : "Faltan semanas de gasto para medirlo" : `Cubre ${fondo.days} ${fondo.days === 1 ? "día" : "días"} de gasto (${fondo.weeks.toFixed(1)} semanas)`}</small>
         </div>
         <div className={metas.late ? "s-stat is-warn" : "s-stat"}>
           <span>Metas de inversión</span>
@@ -112,7 +112,7 @@ export default function ResumenMetas({ state, save }) {
         {fondo.reserve == null ? (
           <p className="s-empty">Todavía no anotas cuánto tienes de fondo.</p>
         ) : fondo.target == null ? (
-          <p className="s-muted">Para medirlo hacen falta 4 semanas completas con ingreso y gastos anotados.</p>
+          <p className="s-muted">{fondo.unverified > 0 ? "Revisa " + (fondo.unverified === 1 ? "1 movimiento" : fondo.unverified + " movimientos") + " con importe sin confirmar antes de estimar la cobertura." : "Para medirlo hacen falta 4 semanas completas con ingreso y gastos anotados."}</p>
         ) : (
           <>
             {fondo.days != null ? <p>Hoy cubre {fondo.days} {fondo.days === 1 ? "día" : "días"} de gasto.</p> : null}

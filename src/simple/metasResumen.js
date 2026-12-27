@@ -92,6 +92,7 @@ function etapaDe(state) {
       detail: text(c.detail, "Sin datos"),
     })),
     weeklySpend: finite(plan?.weeklySpend),
+    unverified: finite(plan?.unverified) ?? 0,
     reserveWeeks: finite(plan?.reserveWeeks),
   };
 }
@@ -105,6 +106,7 @@ function fondoDe(state, etapa) {
     reserve,
     weeks: weeks != null && weeks >= 0 ? weeks : null,
     weeklySpend,
+    unverified: etapa.unverified ?? 0,
     target,
     missing: target != null && reserve != null ? Math.max(0, target - reserve) : null,
     progress: target != null && reserve != null ? clamp01(reserve / target) : null,

@@ -57,7 +57,7 @@ export default function Etapas({ state }) {
         <article className="ops-cell"><div className="ops-label">Pasivos</div><div className="ops-value">{displayMoney(plan.total)}</div><a href="#/deudas">Actualizar saldos</a></article>
         <article className="ops-cell"><div className="ops-label">Fondo de emergencia</div><div className="ops-value">{displayMoney(plan.reserve)}</div><a href="#/detalle">Actualizar fondo</a></article>
         <article className="ops-cell"><div className="ops-label">Cobertura</div><div className="ops-value">{plan.reserveWeeks == null ? "—" : `${plan.reserveWeeks.toFixed(1)} sem`}</div><div className="ops-meta">{plan.reserveWeeks == null ? "Anota gastos y el fondo para calcularla" : "Semanas de gasto registrado"}</div></article>
-        <article className="ops-cell"><div className="ops-label">Semanas sin déficit</div><div className="ops-value">{plan.positive} de 4</div><div className="ops-meta">{plan.recorded} de 4 con ingreso anotado</div></article>
+        <article className="ops-cell"><div className="ops-label">Semanas sin déficit</div><div className="ops-value">{plan.positive} de 4</div><div className="ops-meta">{plan.recorded} de 4 con ingreso anotado{plan.unverified > 0 ? " · Importes por revisar" : ""}</div></article>
       </section>
         </WorkspacePanel>
         <WorkspacePanel id="weeks" label="Últimas 4 semanas" minSpan={5}>
@@ -67,15 +67,16 @@ export default function Etapas({ state }) {
           {plan.weeks.map(w => (
             <article key={w.start} className="etapas-week-card">
               <div className="ops-label">{shortDate(w.start)} – {shortDate(w.end)}</div>
-              <strong className={!w.hasIncome ? "" : w.flow < 0 ? "warn-text" : "ok-text"}>{w.count ? money(w.flow) : "—"}</strong>
+              <strong className={!w.hasIncome || w.unverified ? "" : w.flow < 0 ? "warn-text" : "ok-text"}>{w.count ? money(w.flow) : "—"}</strong>
               <span>{w.hasIncome ? "Ingreso " + money(w.income) : "Sin ingreso registrado"}</span>
-              <span>{w.count ? "Salidas " + money(w.out) : "Sin movimientos"}</span>
+              <span>{w.count ? "Salidas " + money(w.out) : w.unverified ? "Sin importes confirmados" : "Sin movimientos"}</span>
+              {w.unverified > 0 && <span className="warn-text">Flujo parcial · {w.unverified === 1 ? "1 importe por revisar" : `${w.unverified} importes por revisar`}</span>}
             </article>
           ))}
         </div>
         {closed.length > 0 && (
-          <p className={"etapas-week-total " + (fourWeeks < 0 ? "warn-text" : "ok-text")}>
-            {closed.length === 1 ? "En la semana con movimientos" : `En ${closed.length} semanas con movimientos`}: {money(fourWeeks)}{closed.length > 1 ? ` · ${money(fourWeeks / closed.length)} por semana` : ""}
+          <p className={"etapas-week-total " + (plan.unverified || fourWeeks < 0 ? "warn-text" : "ok-text")}>
+            {plan.unverified ? "Flujo registrado parcial" : closed.length === 1 ? "En la semana con movimientos" : `En ${closed.length} semanas con movimientos`}: {money(fourWeeks)}{!plan.unverified && closed.length > 1 ? ` · ${money(fourWeeks / closed.length)} por semana` : ""}
           </p>
         )}
         <p className="hint">Flujo = ingresos − gastos − pagos de deuda − ahorro. No incluye transferencias ni fechas futuras.</p>
