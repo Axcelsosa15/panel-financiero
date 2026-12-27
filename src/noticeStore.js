@@ -47,7 +47,11 @@ export function createNoticeStore({local=null,session=null,now=()=>Date.now(),sc
  }
  function write(storage,entries){
   if(!key||!storage)return false;
-  try{if(!Object.keys(entries).length)storage.removeItem(key);else storage.setItem(key,JSON.stringify({version:1,entries}));return true;}catch{return false;}
+  try{
+   if(!Object.keys(entries).length){storage.removeItem(key);return storage.getItem(key)===null;}
+   const value=JSON.stringify({version:1,entries});storage.setItem(key,value);
+   return storage.getItem(key)===value;
+  }catch{return false;}
  }
  function schedule(){
   clearTimeout(timer);timer=null;if(!listeners.size)return;

@@ -36,6 +36,25 @@ if(route==='/hoy'&&title==='Previstos pendientes hasta el cobro'){
   await menu.getByRole('menuitem',{name:'Hasta mañana',exact:true}).click();await menu.waitFor({state:'detached'});
   await trigger.click();await menu.getByRole('menuitem',{name:'Mostrar aviso',exact:true}).click();await menu.waitFor({state:'detached'});
   assert.notEqual(await trigger.getAttribute('data-hidden'),'true');
+  // Reject the write without throwing, as an unavailable browser store may.
+  // Report the storage failure, keep the warning visible and allow retry.
+  await p.evaluate(()=>{window.qaNoticeWrite=Storage.prototype.setItem;Storage.prototype.setItem=function(k,...args){if(k.startsWith('panel-financiero-notice-prefs-v1:'))return;return window.qaNoticeWrite.call(this,k,...args);};});
+  await trigger.click();await menu.getByRole('menuitem',{name:'Hasta mañana',exact:true}).click();
+  const noWrite=menu.getByRole('alert');await noWrite.waitFor();assert.match(await noWrite.innerText(),/No se pudo guardar la preferencia/);
+  assert.notEqual(await trigger.getAttribute('data-hidden'),'true');
+  await p.evaluate(()=>{Storage.prototype.setItem=window.qaNoticeWrite;delete window.qaNoticeWrite;});
+  await menu.getByRole('menuitem',{name:'Hasta mañana',exact:true}).click();await menu.waitFor({state:'detached'});
+  assert.equal(await trigger.getAttribute('data-hidden'),'true');
+  await p.evaluate(()=>{window.qaNoticeWrite=Storage.prototype.setItem;window.qaNoticeRemove=Storage.prototype.removeItem;
+    for(const method of ['setItem','removeItem']){const original=Storage.prototype[method];Storage.prototype[method]=function(k,...args){if(k.startsWith('panel-financiero-notice-prefs-v1:'))return;return original.call(this,k,...args);};}
+  });
+  await trigger.click();await menu.getByRole('menuitem',{name:'Mostrar aviso',exact:true}).click();
+  assert.notEqual(await trigger.getAttribute('data-hidden'),'true');
+  await menu.getByRole('alert').waitFor();assert.match(await menu.getByRole('alert').innerText(),/No se pudo eliminar la preferencia guardada/);
+  await p.evaluate(()=>{Storage.prototype.setItem=window.qaNoticeWrite;Storage.prototype.removeItem=window.qaNoticeRemove;delete window.qaNoticeWrite;delete window.qaNoticeRemove;});
+  await menu.getByRole('menuitem',{name:'Hasta mañana',exact:true}).click();await menu.waitFor({state:'detached'});
+  await trigger.click();await menu.getByRole('menuitem',{name:'Mostrar aviso',exact:true}).click();await menu.waitFor({state:'detached'});
+  assert.notEqual(await trigger.getAttribute('data-hidden'),'true');
 }
 assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),raw);assert.deepEqual(errors,[]);console.log('PASS',width,route,title,'menu hidden/open/arrow/Escape/outside/pause/restore/focus, model unchanged');total++;}
 await p.goto(root+'#/herramientas/avisos');const critical=p.locator('.nc-notice[data-policy="never"]').first();await critical.waitFor();assert.equal(await critical.locator('button.pf-notice-trigger,button[aria-label^="Ocultar temporalmente"],button[aria-label^="Reducir temporalmente"]').count(),0);await c.close();} }finally{await b.close();}console.log('PASS',total,'surface checks plus critical protection');

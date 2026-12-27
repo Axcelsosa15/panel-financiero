@@ -50,4 +50,31 @@ test('a protected phase discards a prior pause even if evidence token was unchan
  model.hide(x,'day');model.reconcile([blocked]);
  assert.equal(hidden(model,x),false,'returning to hideable must not resurrect prior pause');
 });
+// Storage implementations may return without throwing while rejecting a
+// write/removal. Never report a pause or restore as persisted without readback.
+test('silent storage write rejection does not report a saved pause',()=>{
+ const l=mem(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'silent-set'}),x=n('silent-set');
+ l.setItem=()=>{};
+ assert.equal(model.hide(x,'day'),false);
+ assert.equal(hidden(model,x),false);
+ assert.equal(l.getItem(KEY+'silent-set'),null);
+ assert.equal(model.hideAll([x],'day'),0);
+});
+test('silent storage removal failure does not report restored pause',()=>{
+ const l=mem(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'silent-remove'}),x=n('silent-remove');
+ assert.equal(model.hide(x,'day'),true);
+ l.removeItem=()=>{};
+ assert.equal(model.restore(x.id),false);
+ assert.equal(hidden(model,x),false);
+ assert.ok(l.getItem(KEY+'silent-remove'),'failed durable preference still exists');
+ assert.equal(model.hide(x,'session'),false,'cannot switch modes when old one survives');
+ assert.equal(s.getItem(KEY+'silent-remove'),null);
+});
+test('silent replacement failure cannot leave stale pause silently effective',()=>{
+ const l=mem(),s=mem(),model=createNoticeStore({local:l,session:s,now:()=>now,scope:'silent-replace'}),x=n('silent-replace'),y=n('untouched');
+ assert.equal(model.hide(x,'day'),true);assert.equal(model.hide(y,'day'),true);
+ l.setItem=()=>{};
+ assert.equal(model.restore(x.id),false);assert.equal(hidden(model,x),false);
+ assert.equal(hidden(model,y),true,'unrelated preference still valid');
+});
 console.log(checks.join('\n'));console.log(`${checks.length-failures}/${checks.length} passed; ${failures} failed`);if(failures)process.exitCode=1;
