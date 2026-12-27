@@ -82,7 +82,7 @@ export function buscarHerramientas(texto, lista = HERRAMIENTAS) {
     const pantalla = PANTALLAS.get(herramienta.lienzo);
     const grupo = GRUPOS.find((item) => item.id === herramienta.grupo);
     const keys = [...(pantalla?.keys || []), normaliza(herramienta.hint), normaliza(grupo?.label)];
-    return { id: herramienta.id, rank, label_n: normaliza(herramienta.label), keys, haystack: keys.join(" · ") };
+    return { id: herramienta.id, label: herramienta.label, where: pantalla?.where || "", hint: herramienta.hint, path: herramienta.path, rank, label_n: normaliza(herramienta.label), keys, haystack: keys.join(" · ") };
   });
   return searchScreens(index, texto, lista.length).map((entrada) => porId.get(entrada.id)).filter(Boolean);
 }
