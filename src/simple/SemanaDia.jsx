@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import SemanaSinLinea from "../SemanaSinLinea.jsx";
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
 import { localTime } from "../txnCapture.js";
@@ -367,6 +368,8 @@ export function SemanaPlan({ state, save, route }) {
           </div>
         )}
       />
+
+      <SemanaSinLinea key={`${current.id}-${weekNum}`} state={state} items={items} monthId={current.id} weekNum={weekNum} simple />
 
       <div className="s-grid-2">
         <AddForm
