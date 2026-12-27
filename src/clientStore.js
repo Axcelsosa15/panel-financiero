@@ -150,6 +150,7 @@ async function copiarDiaAhora() {
   clearTimeout(copiaPendiente);
   copiaPendiente = null;
   const texto = rawGuardado();
+  const generation = getHouseholdGeneration();
   let model = null;
   try {
     model = JSON.parse(texto);
@@ -161,7 +162,10 @@ async function copiarDiaAhora() {
   try {
     await guardarCopiaDelDia({ day: dayKey(ahora), savedAt: ahora.toISOString(), txnCount: model.txns?.length ?? 0, texto, now: ahora });
   } catch {
-    recordDailyCopy(model); // IndexedDB falló: como siempre, en localStorage
+    // IndexedDB may fail after the old account has already signed out or a
+    // different household was installed. Never resurrect that snapshot in
+    // localStorage, even if the two households happen to have the same data.
+    if (generation === getHouseholdGeneration() && texto === rawGuardado()) recordDailyCopy(model);
   }
 }
 

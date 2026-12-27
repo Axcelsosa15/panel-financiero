@@ -303,6 +303,38 @@ for (const conDb of [false, true]) {
     assert.equal(clientApi.exportModel().household.name, base.household.name);
   });
 
+  await check("una copia diaria fallida después de salir no devuelve los datos del dueño anterior", async () => {
+    usar();
+    let rechazarCopia;
+    const copiaEnCurso = new Promise((_, reject) => { rechazarCopia = reject; });
+    let iniciada = false;
+    copias.usarAlmacenDeCopias({
+      ...memoria,
+      poner: async (ficha, texto) => {
+        if (ficha.clave.startsWith("dia:")) {
+          iniciada = true;
+          await copiaEnCurso;
+        }
+        return memoria.poner(ficha, texto);
+      },
+    });
+    await clientApi.patchTxn(1, { amount: 7.25 });
+    await hasta(() => iniciada, "la copia del dueño está escribiéndose");
+    clientApi.takeOutForSignOut();
+    assert.equal(store.has(HISTORY_KEY), false, "el historial quedó vacío al salir");
+    rechazarCopia(new Error("IndexedDB se cerró al pasar a segundo plano"));
+    await clientApi.listBackupCopies();
+    await esperar(20);
+    assert.equal(store.has(HISTORY_KEY), false, "no reaparece el historial de la cuenta que salió");
+    assert.equal((await clientApi.listBackupCopies()).length, 0);
+    // If the household has not changed, fallback is still useful.
+    copias.usarAlmacenDeCopias({ ...memoria, poner: async () => { throw new Error("falla"); } });
+    poner(cambiar(base, (m) => { m.txns[0].amount = 8.75; }));
+    await hasta(() => store.has(HISTORY_KEY), "la copia actual se guarda localmente si falla IndexedDB");
+    const history = JSON.parse(store.get(HISTORY_KEY));
+    assert.equal(history.copies[0].model.txns[0].amount, 8.75);
+  });
+
   await check("si IndexedDB falla, el respaldo va a localStorage como antes", async () => {
     usar();
     falla = true;
