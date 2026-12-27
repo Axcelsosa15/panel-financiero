@@ -100,4 +100,38 @@ assert.equal(JSON.stringify(state),snap,"Selectors never write to financial stat
  assert.equal(empty.count,0);assert.equal(empty.totals.ledger.knownCount,0);assert.equal(empty.totals.plans.knownCount,0);
  assert.deepEqual(empty.rows,[]);
 }
+// Legacy malformed amounts or identities are visible review items, never
+// rounded into a confirmed subtotal or inferred into a bank account.
+{
+ const broken=structuredClone(state),month=broken.ledger.find(x=>x.month.id===2);
+ const add=(id,name,amount,accountId=1)=>({id,section:"variable",name,amount,accountId,date:"2027-01-02",week:1,monthId:2});
+ month.transactions.push(add(201,"Subcent QA",1.005),add(202,"Hex QA","0x10"),add(203,"Boolean QA",true),add(204,"Negative QA",-0.01),add(205,"Zero QA",0),add(206,"Duplicate A QA",2.03),add(206,"Duplicate B QA",4.05),add(207,"Typed reference QA",3.05,"1"));
+ const before=JSON.stringify(broken),r=accountActivityDetails(broken,{accountId:1});
+ for(const name of ["Subcent QA","Hex QA","Boolean QA","Negative QA","Duplicate A QA","Duplicate B QA"])assert.equal(r.rows.find(x=>x.name===name)?.amount,null,name);
+ assert.equal(r.rows.find(x=>x.name==="Zero QA").amount,0);
+ assert.equal(r.totals.ledger.expense,6.06);
+ assert.equal(r.rows.some(x=>x.name==="Typed reference QA"),false);
+ const duplicates=r.rows.filter(x=>x.entityId===206);
+ assert.equal(duplicates.length,2);assert.notEqual(duplicates[0].id,duplicates[1].id);
+ assert.ok(duplicates.every(x=>x.possibleDuplicate&&x.href==="#/detalle"));
+ const unassigned=accountActivityDetails(broken,{accountId:"unassigned"});
+ assert.equal(unassigned.rows.find(x=>x.name==="Typed reference QA").amount,3.05);
+ assert.equal(JSON.stringify(broken),before);
+ broken.accounts.rows.push({...broken.accounts.rows[0],id:"1",name:"Ambiguous QA"});
+ const ambiguous=accountActivityDetails(broken,{accountId:1});
+ assert.equal(ambiguous.invalidAccount,true);assert.equal(ambiguous.count,0);
+ assert.equal(accountActivityDetails(broken,{accountId:2}).totals.ledger.expense,10.02);
+ const all=accountActivityDetails(broken);
+ assert.equal(all.ambiguousAccountCount,1);assert.equal(all.provisional,true);
+ assert.equal(all.rows.find(x=>x.entityId===4).accountId,null);
+}
+{
+ const broken=structuredClone(state);
+ broken.plans.pending.push({id:321,section:"variable",name:"Exponente QA",amount:"1e3",dueDate:"2027-01-05",accountId:1},{id:322,section:"variable",name:"Plan colisión A",amount:1.01,dueDate:"2027-01-05",accountId:1},{id:322,section:"variable",name:"Plan colisión B",amount:2.02,dueDate:"2027-01-06",accountId:1});
+ const r=accountActivityDetails(broken,{accountId:1,period:"future"});
+ assert.equal(r.totals.plans.expense,0);
+ assert.ok(r.rows.filter(x=>x.source==="plan"&&x.entityId>=321).every(x=>x.amount===null));
+ assert.equal(r.rows.filter(x=>x.source==="plan"&&x.entityId===322).length,2);
+ assert.equal(r.provisional,true);
+}
 console.log("PASS account activity details: 7/14 days across year, account filters, all rows returned, cents, separate ledger/plans/transfers, same-source candidates and cross-source overlaps");
