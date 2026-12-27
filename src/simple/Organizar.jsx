@@ -630,15 +630,12 @@ function Pendientes({ state, save }) {
     setOcupadas(new Set(ocupadasRef.current));
   };
 
-  const assign = async (txn, boton, sugerida = null) => {
-    const name = sugerida?.name ?? boton.closest("li")?.querySelector("select")?.value;
+  const assign = async (txn, boton) => {
+    const sugerida = boton.dataset.categoriaSugerida;
+    const name = sugerida || boton.closest("li")?.querySelector("select")?.value;
     if (!name || ocupadasRef.current.has(txn.id) ||
         !categories.some(option => option.group === txn.section && option.name === name)) return;
-    if (sugerida) {
-      const actual = reglaParaPendiente(txn, state.settings?.reglas, categories);
-      if (!actual || actual.name !== name || actual.clave !== sugerida.clave) return;
-      setChoice(current => ({ ...current, [txn.id]: name }));
-    }
+    if (sugerida && reglaParaPendiente(txn, state.settings?.reglas, categories)?.name !== sugerida) return;
     conFlechas.current = false;
     ocupar(txn.id, true);
     setDone(null);
@@ -701,8 +698,11 @@ function Pendientes({ state, save }) {
                     {sugerida ? (
                       <span className="s-pending-suggestion">
                         <small>Por tu regla guardada</small>
-                        <button type="button" className="s-ghost s-small" disabled={ocupada}
-                          onClick={({ currentTarget }) => assign(txn, currentTarget, sugerida)}>Usar {sugerida.name}</button>
+                        <button type="button" className="s-ghost s-small" disabled={ocupada} data-categoria-sugerida={sugerida.name}
+                          onClick={({ currentTarget }) => {
+                            setChoice(current => ({ ...current, [txn.id]: sugerida.name }));
+                            assign(txn, currentTarget);
+                          }}>Usar {sugerida.name}</button>
                         <button type="button" className="s-ghost s-small" disabled={ocupada}
                           aria-label={`No sugerir categoría para ${txn.notes || "este gasto"} durante esta revisión`}
                           onClick={() => setOmitidas(current => new Set([...current, sugerida.clave]))}>Ahora no</button>
