@@ -45,7 +45,7 @@ export default function Buscador({ onClose, state = null, onAccion = null, onDow
   const index = useMemo(() => buildSearchIndex(), []);
   const dataIndex = useMemo(() => buildDataIndex(state), [state]);
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
+  const [selectedId, setSelectedId] = useState(null);
   const inputRef = useRef(null);
   const dialogRef=useRef(null);
   useDialogFocusTrap(true,dialogRef,{ onEscape: onClose });
@@ -60,8 +60,11 @@ export default function Buscador({ onClose, state = null, onAccion = null, onDow
   const backup = typeof onDownloadBackup === "function" && buscaDescargaRespaldo(query);
   const actionItems = [...(accion ? [{ id: "accion", label: accion.label, where: accion.detail, accion }] : []),
     ...(backup ? [{ id: "backup", label: "Descargar respaldo (JSON)", where: "Copia de tus datos", download: true }] : [])];
-  const accionGrupo = actionItems.length && !kind ? [{ kind: "accion", label: "Acción", items: actionItems }] : [];
-  const matches = [...accionGrupo, ...(kind ? found.groups.filter(group => group.kind === kind) : found.groups)];
+  // Like the complete palette, a live refresh can remove a filtered group.
+  // Return to all instead of showing an empty list with a vanished filter.
+  const selectedKind = found.groups.some(group => group.kind === kind) ? kind : "";
+  const accionGrupo = actionItems.length && !selectedKind ? [{ kind: "accion", label: "Acción", items: actionItems }] : [];
+  const matches = [...accionGrupo, ...(selectedKind ? found.groups.filter(group => group.kind === selectedKind) : found.groups)];
   const total = matches.reduce((sum, group) => sum + group.items.length, 0);
   const groups = matches.map(group => ({
     ...group,
@@ -69,10 +72,14 @@ export default function Buscador({ onClose, state = null, onAccion = null, onDow
   }));
   const results = groups.flatMap(group => group.items);
   const positions = new Map(results.map((item, i) => [item.id, i]));
+  // A new query (null) starts with its first result as usual. If the
+  // current record disappears, do not substitute a different result for Enter.
+  // An empty ID requires the user to choose again, even if that record returns.
+  const active = selectedId === null ? (results.length ? 0 : -1) : (positions.get(selectedId) ?? -1);
   const resetResults = (filter) => {
     setKind(filter);
     setLimit(6);
-    setActive(0);
+    setSelectedId(null);
     if (listRef.current) listRef.current.scrollTop = 0;
   };
 
@@ -84,6 +91,13 @@ export default function Buscador({ onClose, state = null, onAccion = null, onDow
   }, []);
 
   const activeId = results[active]?.id;
+  useEffect(() => {
+    if (kind && !selectedKind) setKind("");
+  }, [kind, selectedKind]);
+  useEffect(() => {
+    if (selectedId === null && activeId) setSelectedId(activeId);
+    else if (selectedId && !activeId) setSelectedId("");
+  }, [activeId, selectedId]);
   useEffect(() => {
     if (activeId) document.getElementById(`s-search-${activeId}`)?.scrollIntoView({ block: "nearest" });
   }, [activeId]);
@@ -99,10 +113,10 @@ export default function Buscador({ onClose, state = null, onAccion = null, onDow
   const onKeyDown = (event) => {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActive((i) => Math.min(i + 1, Math.max(results.length - 1, 0)));
+      if (results.length) setSelectedId(results[Math.min(active + 1, results.length - 1)].id);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActive((i) => Math.max(i - 1, 0));
+      if (results.length) setSelectedId(results[Math.max(active - 1, 0)].id);
     } else if (event.key === "Enter") {
       event.preventDefault();
       go(results[active]);
@@ -133,7 +147,7 @@ export default function Buscador({ onClose, state = null, onAccion = null, onDow
         />
         {query.trim() && found.flat.length > 0 && (
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <select className="s-input" aria-label="Filtrar por tipo" value={kind}
+            <select className="s-input" aria-label="Filtrar por tipo" value={selectedKind}
               style={{ flex: "1 1 160px", minWidth: 0, minHeight: 44, fontSize: "1rem" }}
               onChange={event => { resetResults(event.target.value); inputRef.current?.focus({ preventScroll: true }); }}>
               <option value="">Todos ({found.flat.length + actionItems.length})</option>
@@ -141,7 +155,7 @@ export default function Buscador({ onClose, state = null, onAccion = null, onDow
                 <option key={group.kind} value={group.kind}>{group.label} ({group.items.length})</option>
               ))}
             </select>
-            <span className="s-muted" role="status">{results.length} de {total}</span>
+            <span className="s-muted" role="status">{results.length} de {total}{active < 0 && results.length > 0 ? " · Selecciona otro resultado" : ""}</span>
           </div>
         )}
         {results.length ? (
@@ -158,7 +172,7 @@ export default function Buscador({ onClose, state = null, onAccion = null, onDow
                         href={item.accion || item.download ? "#" : hrefOf(item.path)} tabIndex={-1}
                         className={i === active ? "is-on" : ""}
                         onClick={(event) => { event.preventDefault(); go(item); }}
-                        onMouseMove={() => active !== i && setActive(i)}
+                        onMouseMove={event => { if (event.movementX || event.movementY) setSelectedId(item.id); }}
                       >
                         <strong>{item.label}</strong>
                         <span className="s-muted">{detail}</span>
