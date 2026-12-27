@@ -149,7 +149,8 @@ function useRoute() {
         return id;
       } catch { return null; }
     }
-    const sessionId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const newSessionId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let sessionId = newSessionId();
     try { previousRestoration = window.history.scrollRestoration; } catch { /* no history access */ }
     let shownEntry = claimEntry();
     let shownUrl = window.location.href;
@@ -209,7 +210,16 @@ function useRoute() {
       // With no Navigation API, a marker from an older page session cannot
       // establish the direction/index of a traversal. Don't claim a previous
       // route until we have reliable entries in this session again.
-      if (nativeIndex() === null && typeof destination?.id === "string" && !destination.id.startsWith(sessionId)) routeEntries.clear();
+      const crossesSession = nativeIndex() === null && typeof destination?.id === "string" && !destination.id.startsWith(sessionId);
+      if (crossesSession) {
+        // Unknown travel direction at a reload boundary: invalidate every
+        // previous marker, not only the in-memory map. A subsequent Forward
+        // cannot then mistake an entry on the other side for a Back entry.
+        sessionId = newSessionId();
+        routeEntries.clear();
+        positions.clear();
+        shownIndex = 0;
+      }
       if (path !== rawPath) replaceAliasLocation(path, nextAnchor);
       // Existing app redirects replace the hash in place; Safari has no
       // native index to distinguish these from a new entry without this hint.
@@ -218,10 +228,10 @@ function useRoute() {
         (/^\/anotar(?:[/?]|$)/.test(shown) && path === "/hoy") ||
         (shown.startsWith("/inversiones") && path === "/equity")
       );
-      shownEntry = claimEntry(shownIndex + (replacesInPlace ? 0 : 1));
+      shownEntry = claimEntry(crossesSession ? 0 : shownIndex + (replacesInPlace ? 0 : 1));
       shownUrl = window.location.href;
       shownState = window.history.state;
-      shownIndex = shownState?.[historyKey]?.index ?? shownIndex + (replacesInPlace ? 0 : 1);
+      shownIndex = shownState?.[historyKey]?.index ?? (crossesSession ? 0 : shownIndex + (replacesInPlace ? 0 : 1));
       shownNativeIndex = nativeIndex();
       shownLength = window.history.length;
       setHistoryScroll(positions.get(shownEntry) ?? null);

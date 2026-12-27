@@ -60,6 +60,21 @@ try {
     await hash("/mas");await p.getByRole("heading",{name:"Más",level:1}).waitFor();await wait();
     await hash("/organizar/presupuesto");await p.waitForURL("**/#/plan/presupuesto");await wait();
     assert.equal(await chip.getAttribute("href"),"#/mas");await chip.tap();await p.waitForURL("**/#/mas");
+    if(width===390){
+      // Safari fallback: page reload invalidates directional evidence from
+      // the old session. Crossing back/forward must never invent a back link
+      // that actually points forward.
+      await hash("/hoy");await p.getByRole("heading",{name:"Hoy",level:1}).waitFor();
+      await hash("/mas");await p.getByRole("heading",{name:"Más",level:1}).waitFor();
+      await p.reload();await p.getByRole("heading",{name:"Más",level:1}).waitFor();
+      await p.goBack();await p.waitForURL("**/#/hoy");await wait();
+      await p.goForward();await p.waitForURL("**/#/mas");await wait();
+      await p.goBack();await p.waitForURL("**/#/hoy");await wait();
+      assert.notEqual(await chip.getAttribute("href",{timeout:500}).catch(()=>null),"#/mas","forward entry cannot appear as a back link after reload");
+      // A known fresh link after the boundary restores the normal behavior.
+      await hash("/mas");await p.getByRole("heading",{name:"Más",level:1}).waitFor();await wait();
+      assert.equal(await chip.getAttribute("href"),"#/hoy");await chip.tap();await p.waitForURL("**/#/hoy");
+    }
     console.log("PASS route chip skips anchors and respects new revisit and aliases",width,width===390?"indexed history fallback":"native history indexes");
   }
   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),JSON.stringify(model));
