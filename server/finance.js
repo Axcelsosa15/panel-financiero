@@ -1026,7 +1026,7 @@ export function compute(model, todayInput) {
   const accountsBlock=buildAccounts(model,txns,isoDate(today));
   const investmentsBlock=buildInvestments(model);
   const savingsBlock=buildSavings(model);
-  const propBlock=buildPropFirms(model);
+  const propBlock=buildPropFirms(model,isoDate(today));
   return {
     today: isoDate(today),
     reconciliationReviews: model.settings.reconciliationReviews || {},

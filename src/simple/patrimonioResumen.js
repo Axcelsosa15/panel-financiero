@@ -10,7 +10,7 @@
  * Nunca lanza: si falta un dato o viene roto, esa tarjeta dice «Sin datos» y
  * las demás se siguen pintando. Lo prueba `server/verify-resumen-metas.js`.
  */
-import { propCashEvidence } from "../propFirmsStats.js";
+import { propCashEvidence, propEvidenceReason } from "../propFirmsStats.js";
 import { cuenta, money } from "../format.js";
 import { finite } from "./metasResumen.js";
 import {patrimonialSummary} from "../master/patrimonialSummary.js";
@@ -47,7 +47,7 @@ export function resumenPatrimonio(state) {
   const conDeudas = hasDetail && Boolean(state.debts.rows.length);
   const liquidIncomplete = !!(quality?.unassigned || quality?.saldoProvisional || quality?.cashRows.some(a=>a.openingBalance==null || a.openingBalance===""));
   const capital = investments == null && savings == null ? null : (investments ?? 0) + (savings ?? 0);
-  const fundEvidence = Array.isArray(state?.propFirms?.rows) ? propCashEvidence(state.propFirms.rows) : null;
+  const fundEvidence = Array.isArray(state?.propFirms?.rows) ? propCashEvidence(state.propFirms.rows,state.today) : null;
   const fondeo = fundEvidence && !fundEvidence.netKnown ? null : finite(b.propNet);
   const fondoParcial = !!fundEvidence?.provisional;
   return [
@@ -55,6 +55,6 @@ export function resumenPatrimonio(state) {
     { id: "efectivo", label: "Saldo sin tarjetas", value: liquid, note: [(liquidIncomplete ? "Provisional · revisa registros" : null), quality?.liquidExpected == null ? (!liquidIncomplete?"Cuenta por cuenta, abajo":null) : `Previsto ${money(quality.liquidExpected)} con ${cuenta(quality.futureCount, "movimiento futuro", "movimientos futuros")}`].filter(Boolean).join(" · "), link: null, linkLabel: null, inspectable: conCuentas, warn: liquidIncomplete },
     { id: "capital", label: "Inversiones y ahorro", value: capital, note: motivos.capital.length ? "Provisional · revisa los valores" : capital == null ? "Sin valores registrados" : "Valor registrado; metas en Capital", link: PATRIMONIO_LINKS.capital, linkLabel: "Ver Capital", inspectable: conCapital, warn: Boolean(motivos.capital.length) },
     { id: "deudas", label: "Deudas", value: debts == null ? null : Math.max(0, debts), note: motivos.deudas.length ? "Provisional · revisa los saldos" : debts == null ? "Sin saldos registrados" : "Ya restadas del neto", link: PATRIMONIO_LINKS.pasivos, linkLabel: "Ver Pasivos", inspectable: conDeudas, warn: Boolean(motivos.deudas.length) },
-    { id: "fondeo", label: "Fondeo (neto)", value: fondeo, note: fondoParcial ? fundEvidence.netKnown ? "Neto parcial · importes por confirmar; no entra en el neto" : "Neto por confirmar; no entra en el neto" : "Pagos recibidos menos lo gastado; no entra en el neto", link: PATRIMONIO_LINKS.fondeo, linkLabel: "Ver Fondeo", warn: fondoParcial || (fondeo != null && fondeo < 0) },
+    { id: "fondeo", label: "Fondeo (neto)", value: fondeo, note: fondoParcial ? fundEvidence.netKnown ? `Neto parcial · ${propEvidenceReason(fundEvidence)}; no entra en el neto` : "Neto por confirmar; no entra en el neto" : "Pagos recibidos menos lo gastado; no entra en el neto", link: PATRIMONIO_LINKS.fondeo, linkLabel: "Ver Fondeo", warn: fondoParcial || (fondeo != null && fondeo < 0) },
   ];
 }
