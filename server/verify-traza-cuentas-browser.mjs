@@ -302,6 +302,38 @@ try {
     await cx.close();
   }
   console.log("ok  fechas y montos incompletos: registro exacto pero no certificado, cero independiente y móvil");
+  // Historical unmatched transfers keep the exact recorded cents, but
+  // neither the account row nor the detail certifies a balance on one leg.
+  for(const [ruta,prefs,width] of [
+    ["/patrimonio",{daily:"actual"},320],
+    ["/patrimonio",{daily:"v3"},390],
+    ["/cuentas",{full:"patrimonial"},430],
+  ]){
+    const model=hogar();
+    model.accounts[0].openingBalance=17.50;
+    model.accounts[1].openingBalance=200;
+    model.txns=[{...model.txns[0],date:"2026-12-10",name:"Abono sin par",section:"transferencia",amount:75.03,transferLeg:"in",transferGroupId:1}];
+    const {cx,p,hoja,errores,modelo}=await abrir(ruta,{...prefs,width,model});
+    const antes=await modelo(),row=p.locator("#cuenta-1");
+    await row.locator(".cifra-traza").waitFor();
+    assert.match(await row.locator("[data-saldo-provisional]").innerText(),/transferencia sin conciliar/);
+    await row.locator(".cifra-traza").click();await hoja.waitFor();
+    assert.equal(await hoja.locator("[data-traza-total]").innerText(),"$92.53");
+    assert.match(await hoja.locator("[data-traza-provisional]").innerText(),/transferencia sin conciliar/);
+    assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"),"no");
+    await desplegar(hoja);
+    assert.deepEqual(await sumas(hoja),[]);
+    assert.deepEqual(await rotos(hoja),[]);
+    await p.keyboard.press("Escape");await hoja.waitFor({state:"detached"});
+    assert.equal(await p.locator("#cuenta-2 [data-saldo-provisional]").count(),0);
+    await p.locator("#cuenta-2 .cifra-traza").click();await hoja.waitFor();
+    assert.equal(await hoja.locator("[data-traza-total]").innerText(),"$200.00");
+    assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"),"si");
+    await p.keyboard.press("Escape");await hoja.waitFor({state:"detached"});
+    assert.equal(await modelo(),antes);assert.deepEqual(errores,[]);
+    await cx.close();
+  }
+  console.log("ok transferencia histórica sin conciliar: saldo registrado provisional en tres anchos móviles");
   console.log("PASS saldos y presupuesto dicen de dónde salen");
 } finally {
   await browser.close();

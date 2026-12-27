@@ -12,6 +12,7 @@ import { centsOf as centavosRegistro } from "../server/financePrimitives.js";
 import { isCardAccount, isTransfer } from "../server/ledgerRules.js";
 import { accountTotals, balanceHoy } from "./cuentasStats.js";
 import { validDate } from "./financialMap.js";
+import { transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "./transferEvidence.js";
 import { simpleSummary } from "./simple/simpleModel.js";
 import { centsOf, cerrar, conDiferencia, fila, hrefDe, parte } from "./trazabilidad.js";
 
@@ -33,7 +34,7 @@ const cuentaHoy = (txn, hoy) => !(txn.date && txn.date > hoy);
 
 // Revisamos las mismas filas que entran en el saldo registrado de hoy. No
 // alteramos el motor, la cantidad original ni el efecto ya registrado.
-function motivosCuenta(cuenta, txns, hoy, repeatedLabels = new Set()) {
+function motivosCuenta(cuenta, txns, hoy, repeatedLabels = new Set(), transferenciasPendientes = 0) {
   const motivos = [];
   if(repeatedLabels.has(cuenta.id))motivos.push("Nombre de cuenta repetido; confirma si es una cuenta distinta");
   if (blank(cuenta.openingBalance)) motivos.push("Falta confirmar el saldo inicial");
@@ -48,6 +49,7 @@ function motivosCuenta(cuenta, txns, hoy, repeatedLabels = new Set()) {
   const sinMonto = txns.filter(txn => blank(txn.amount) && (!validDate(txn.date) || cuentaHoy(txn, hoy)));
   if (sinFecha.length) motivos.push(`${sinFecha.length} movimiento(s) sin fecha: no se confirma si corresponde(n) a hoy`);
   if (fechaInvalida.length) motivos.push(`${fechaInvalida.length} movimiento(s) con fecha inválida: revisa su fecha real`);
+  if (transferenciasPendientes) motivos.push(`${transferenciasPendientes} parte(s) de transferencia sin conciliar: efecto registrado, no confirmado`);
   if (sinMonto.length) motivos.push(`${sinMonto.length} movimiento(s) sin importe: no entra(n) en el saldo registrado`);
   return motivos;
 }
@@ -55,14 +57,27 @@ function motivosCuenta(cuenta, txns, hoy, repeatedLabels = new Set()) {
  * Las mismas razones de la hoja; un índice evita calcular todas las trazas.
  */
 export function calidadSaldos(state) {
-  const porCuenta = new Map();
-  for (const bloque of state?.ledger || []) for (const txn of bloque.transactions || []) {
+  const cuentas = state?.accounts?.rows || [];
+  const txns = (state?.ledger || []).flatMap(bloque => bloque.transactions || []);
+  const porCuenta = new Map(), pendientes = new Map();
+  for (const txn of txns) {
     if (!porCuenta.has(txn.accountId)) porCuenta.set(txn.accountId, []);
     porCuenta.get(txn.accountId).push(txn);
   }
-  const repeatedLabels=ambiguousAccountLabels(state?.accounts?.rows||[]);
-  return new Map((state?.accounts?.rows || []).map(cuenta =>
-    [cuenta.id, motivosCuenta(cuenta, porCuenta.get(cuenta.id) || [], state?.today,repeatedLabels)]));
+  const lookup = transferEvidenceLookups(cuentas, txns);
+  for (const legs of transferEvidenceGroups(txns,isTransfer).values()) {
+    if (verifiedTransferPair(legs,{...lookup,validDate})) continue;
+    // Record both legs as facts if available, but a broken pair cannot certify
+    // either affected account's current balance. Future-only legs do not
+    // contaminate today's balance (the projection presents its own warnings).
+    for (const leg of legs) if (!validDate(leg.date) || cuentaHoy(leg,state?.today)) {
+      const key=String(leg.accountId);
+      pendientes.set(key,(pendientes.get(key)||0)+1);
+    }
+  }
+  const repeatedLabels=ambiguousAccountLabels(cuentas);
+  return new Map(cuentas.map(cuenta =>
+    [cuenta.id, motivosCuenta(cuenta, porCuenta.get(cuenta.id) || [], state?.today,repeatedLabels,pendientes.get(String(cuenta.id)) || 0)]));
 }
 
 function certeza(traza, motivos) {
@@ -113,27 +128,22 @@ export function trazaCuenta(state, id) {
       });
     }).filter(row=>row.origenLabel);
   return certeza(cerrar("cuenta", tarjeta ? `${cuenta.name} · lo que debes` : cuenta.name, null, balanceHoy(cuenta) ?? 0, [inicial, ...meses], centsOf(balanceHoy(cuenta) ?? 0)),
-    motivosCuenta(cuenta, bloques.flatMap(bloque => bloque.txns), state.today,ambiguousAccountLabels(state.accounts.rows)));
+    calidadSaldos(state).get(cuenta.id) || []);
 }
 
 /** «Saldo sin tarjetas»: tus cuentas, por tipo, con lo que tienen hoy. */
 export function trazaLiquido(state, tarjeta = undefined) {
   const rows = state?.accounts?.rows || [];
   const total = accountTotals(rows).liquid;
-  const repeatedLabels=ambiguousAccountLabels(rows);
+  const calidad=calidadSaldos(state);
   const tipos = new Map();
-  const porCuenta = new Map();
-  for (const bloque of state?.ledger || []) for (const txn of bloque.transactions || []) {
-    if (!porCuenta.has(txn.accountId)) porCuenta.set(txn.accountId, []);
-    porCuenta.get(txn.accountId).push(txn);
-  }
   const motivos = [];
   for (const row of rows) {
     if (isCardAccount(row)) continue;
     const tipo = TIPOS[row.kind] || "Otras";
     if (!tipos.has(tipo)) tipos.set(tipo, []);
     const nombre = row.name || "Cuenta sin nombre";
-    const razones = motivosCuenta(row, porCuenta.get(row.id) || [], state.today,repeatedLabels);
+    const razones = calidad.get(row.id) || [];
     motivos.push(...razones.map(razon => `${nombre}: ${razon}`));
     tipos.get(tipo).push(parte(nombre, balanceHoy(row) ?? 0, 1, {
       nota: ["Saldo de hoy", ...razones].join(" · "), href: hrefDe({ tipo: "cuenta", id: row.id }),
