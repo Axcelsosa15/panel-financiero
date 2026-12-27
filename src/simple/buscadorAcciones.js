@@ -7,6 +7,7 @@
  * Para agregar un verbo, suma una entrada en ACCIONES.
  */
 import { expenseCategories, money } from "./simpleModel.js";
+import { leerMonto as parseMonto } from "../../server/fieldParsers.js";
 
 function plano(texto) {
   return String(texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -20,17 +21,17 @@ export function buscaDescargaRespaldo(query) {
 const MONTO = String.raw`\$?(\d{1,7}(?:[.,]\d{1,2})?)`;
 
 function leerMonto(texto) {
-  if (!texto) return null;
-  const value = Number(String(texto).replace(",", "."));
-  return Number.isFinite(value) && value > 0 ? value : null;
+  if (!texto || texto.length > 80) return null; // Reject; never truncate a money value.
+  const { value, error } = parseMonto(texto);
+  return !error && value > 0 ? value : null;
 }
 
 /** La opción cuyo nombre es el texto, o la única que empieza con él. */
 function elegir(texto, opciones) {
   const buscado = plano(texto);
   if (!buscado) return null;
-  const exacta = opciones.find((opcion) => plano(opcion.name) === buscado);
-  if (exacta) return exacta;
+  const exactas = opciones.filter((opcion) => plano(opcion.name) === buscado);
+  if (exactas.length) return exactas.length === 1 ? exactas[0] : null;
   const empiezan = opciones.filter((opcion) => plano(opcion.name).startsWith(buscado));
   if (empiezan.length === 1) return empiezan[0];
   const contienen = opciones.filter((opcion) => plano(opcion.name).includes(buscado));
@@ -98,7 +99,7 @@ export function prefillDeEnlace(route, state) {
   const path = (corte === -1 ? texto : texto.slice(0, corte)).replace(/\/+$/, "");
   if (path !== "/anotar") return null;
   const params = new URLSearchParams(corte === -1 ? "" : texto.slice(corte + 1));
-  const amount = leerMonto((params.get("monto") || "").trim().replace(/^\$/, "").slice(0, 12));
+  const amount = leerMonto((params.get("monto") || "").trim().replace(/^\$/, ""));
   const nombre = (params.get("categoria") || "").slice(0, 80);
   const category = nombre ? elegir(nombre, expenseCategories(state)) : null;
   // Sin categoría que encaje, lo escrito queda como nota para no perderlo.
