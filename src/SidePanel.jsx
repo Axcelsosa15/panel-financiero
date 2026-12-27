@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { activeModal } from "./master/modalKeyboard.js";
+import { useDialogFocusTrap } from "./master/useDialogFocusTrap.js";
 import SideCollapseToggle from "./SideCollapseToggle";
 import SideConexiones from "./SideConexiones";
 import SideNav from "./SideNav";
@@ -26,6 +28,7 @@ export default function SidePanel({
 }) {
   const panelRef = useRef(null);
   const drawerClosed = Boolean(mobileDrawer && !open);
+  const drawerOpen = Boolean(mobileDrawer && open);
   const rail = isSideRail({ collapsed, mobileDrawer, editMode });
 
   // React 18: set inert via DOM so closed mobile drawer is removed from focus/AT.
@@ -37,6 +40,30 @@ export default function SidePanel({
     return undefined;
   }, [drawerClosed]);
 
+  // The backdrop makes the mobile drawer a modal. Use the same focus/keyboard
+  // contract as the editors; the desktop sidebar is ordinary navigation.
+  const trigger = typeof document === "undefined" ? null : document.querySelector(".nav-toggle");
+  useDialogFocusTrap(drawerOpen, panelRef, {
+    onEscape: onClose,
+    returnFocus: trigger && trigger instanceof HTMLElement ? trigger : null,
+  });
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const panel = panelRef.current;
+    const focus = () => {
+      if (!panel || activeModal() !== panel) return false;
+      if (!panel.contains(document.activeElement)) panel.querySelector(".side-panel-close")?.focus({ preventScroll: true });
+      return panel.contains(document.activeElement);
+    };
+    if (focus()) return;
+    // With the slide animation, visibility may need a frame before focus is
+    // accepted. Stop immediately if the user has already focused an item.
+    let frame = requestAnimationFrame(() => {
+      if (!focus()) frame = requestAnimationFrame(focus);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [drawerOpen]);
+
   return (
     <>
       {mobileDrawer ? (
@@ -44,8 +71,8 @@ export default function SidePanel({
           type="button"
           className={open ? "side-backdrop is-open" : "side-backdrop"}
           aria-label="Cerrar panel lateral"
-          aria-hidden={open ? undefined : true}
-          tabIndex={open ? undefined : -1}
+          aria-hidden="true"
+          tabIndex={-1}
           onClick={onClose}
         />
       ) : null}
@@ -54,6 +81,8 @@ export default function SidePanel({
         id="main-side-panel"
         className={sidePanelClassName({ open, rail })}
         aria-label="Navegación y conexiones"
+        role={drawerOpen ? "dialog" : undefined}
+        aria-modal={drawerOpen ? true : undefined}
         aria-hidden={drawerClosed ? true : undefined}
       >
         {powerhouse?<div className="powerhouse-rail-header"><span className="ph-mark">P.</span><span className="ph-title"><b>P. Finance</b><small>POWERHOUSE</small></span></div>:null}
