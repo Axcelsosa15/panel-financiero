@@ -57,6 +57,7 @@ export default function Simulador({ state, save }) {
   }
 
   function chooseScenario(extra) {
+    if (busyRef.current) return;
     changeExtra(String(extra));
     // El botón puede estar varias pantallas abajo: vuelve al escenario para
     // enseñar cuánto cambia el resultado y dónde se aplica, sin abrir teclado.
@@ -66,6 +67,7 @@ export default function Simulador({ state, save }) {
 
   /** El pago extra de un escenario llena el de arriba; el plan real sigue igual hasta aplicar. */
   function probarEscenario({ extra, estrategia }) {
+    if (busyRef.current) return;
     setDraftStrategy(estrategia);
     chooseScenario(extra);
   }

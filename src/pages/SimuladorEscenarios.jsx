@@ -50,6 +50,9 @@ function textoSalida({ clase, cambio }) {
 
 export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
   const [escenarios, setEscenarios] = useState(() => leerEscenarios(state));
+  // Ref only for event handlers: state updates can be pending while the old
+  // recommendation is still on screen. An older action must never edit a new draft.
+  const vigentes = useRef(escenarios);
   const [activo, setActivo] = useState(0);
   const [sinGuardar, setSinGuardar] = useState(false);
   const primera = useRef(true);
@@ -64,17 +67,26 @@ export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
   // Mover A no vuelve a calcular B ni tu plan.
   const memoria = useMemo(() => ({ state, cheque, hechos: new WeakMap() }), [state, cheque]);
   const plan = useMemo(() => intentar(() => evaluar(state, cheque)), [state, cheque]);
-  const resultados = calculados.map(({ cambios }) => {
+  const resultados = new Map(calculados.map(({ cambios }) => {
     if (!memoria.hechos.has(cambios)) memoria.hechos.set(cambios, intentar(() => ({ ...evaluar(state, cheque, cambios), salidas: salidasPosibles(state, cheque, cambios) })));
-    return memoria.hechos.get(cambios);
-  });
+    return [cambios, memoria.hechos.get(cambios)];
+  }));
 
-  const editar = (index, fn) => setEscenarios((rows) => rows.map((row, i) => (i === index ? { cambios: fn(row.cambios) } : row)));
-  const ponerCambio = (index, i, cambio) => editar(index, (cambios) => cambios.map((row, n) => (n === i ? cambio : row)));
+  function actualizar(fn) {
+    const next = fn(vigentes.current);
+    if (next === vigentes.current) return;
+    vigentes.current = next;
+    setEscenarios(next);
+  }
+  const editar = (index, fn) => actualizar((rows) => rows.map((row, i) => (i === index ? { cambios: fn(row.cambios) } : row)));
+  const ponerCambio = (index, i, parcial) => editar(index, (cambios) => cambios.map((row, n) => (n === i ? { ...row, ...parcial } : row)));
+  const vigente = (index, cambios) => vigentes.current[index]?.cambios === cambios;
   const actual = Math.min(activo, escenarios.length - 1);
   const { cambios } = escenarios[actual];
   const hayDeuda = Boolean(plan?.deuda);
-  const columnas = [{ letra: null, r: plan }, ...calculados.map((row, i) => ({ letra: LETRAS[i], r: resultados[i], cambios: row.cambios })).filter((col) => col.cambios.length)];
+  // Use the current draft to select results. An unchanged B can still be read
+  // while A calculates; old A is never displayed as the new A (or as B).
+  const columnas = [{ letra: null, r: plan }, ...escenarios.map((row, i) => ({ letra: LETRAS[i], r: resultados.get(row.cambios), pendiente: !resultados.has(row.cambios), cambios: row.cambios })).filter((col) => col.cambios.length)];
   const conLinea = columnas.filter(({ r }) => r?.linea);
 
   return (
@@ -96,10 +108,10 @@ export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
           <button key={LETRAS[i]} type="button" className="ghost" aria-pressed={actual === i} onClick={() => setActivo(i)}>Escenario {LETRAS[i]}</button>
         ))}
         {escenarios.length < MAX_ESCENARIOS && cambios.length ? (
-          <button type="button" className="ghost" onClick={() => { setEscenarios((rows) => [...rows, { cambios: rows[0].cambios.map((row) => ({ ...row })) }]); setActivo(1); }}>Comparar con otro</button>
+          <button type="button" className="ghost" onClick={() => { actualizar((rows) => rows.length < MAX_ESCENARIOS && rows[0].cambios.length ? [...rows, { cambios: rows[0].cambios.map((row) => ({ ...row })) }] : rows); setActivo(1); }}>Comparar con otro</button>
         ) : null}
         {escenarios.length > 1 ? (
-          <button type="button" className="ghost" onClick={() => { setEscenarios((rows) => rows.filter((_, i) => i !== actual)); setActivo(0); }}>Quitar {LETRAS[actual]}</button>
+          <button type="button" className="ghost" onClick={() => { if (!vigente(actual, cambios)) return; actualizar((rows) => rows.length > 1 ? rows.filter((_, i) => i !== actual) : rows); setActivo(0); }}>Quitar {LETRAS[actual]}</button>
         ) : null}
       </div>
 
@@ -108,21 +120,21 @@ export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
         <div className="sim-esc-pruebas">
           {Object.entries(PRUEBAS).filter(([tipo]) => tipo !== "deuda" || hayDeuda).map(([tipo, prueba]) => (
             <button key={tipo} type="button" className="ghost" disabled={cambios.length >= MAX_CAMBIOS || (tipo === "deuda" && cambios.some((row) => row.tipo === "deuda"))}
-              onClick={() => editar(actual, (rows) => [...rows, cambioNuevo(state, tipo)])}>{prueba.boton}</button>
+              onClick={() => editar(actual, (rows) => rows.length >= MAX_CAMBIOS || (tipo === "deuda" && rows.some((row) => row.tipo === "deuda")) ? rows : [...rows, cambioNuevo(state, tipo)])}>{prueba.boton}</button>
           ))}
         </div>
         {cambios.map((cambio, i) => (
           <Cambio key={`${actual}-${i}-${cambio.tipo}`} state={state} cambio={cambio}
-            onCambio={(parcial) => ponerCambio(actual, i, { ...cambio, ...parcial })}
-            onQuitar={() => editar(actual, (rows) => rows.filter((_, n) => n !== i))} />
+            onCambio={(parcial) => ponerCambio(actual, i, parcial)}
+            onQuitar={() => { if (vigente(actual, cambios)) editar(actual, (rows) => rows.filter((_, n) => n !== i)); }} />
         ))}
       </section>
 
       <div className="sim-esc-respuestas" aria-live="polite">
         {columnas.slice(1).map((col) => {
           const index = LETRAS.indexOf(col.letra);
-          return <Respuesta key={col.letra} letra={escenarios.length > 1 ? col.letra : null} r={col.r} plan={plan}
-            onSalida={(salida) => { setActivo(index); ponerCambio(index, salida.index, salida.cambio); }} />;
+          return <Respuesta key={col.letra} letra={escenarios.length > 1 ? col.letra : null} r={col.r} pendiente={col.pendiente} plan={plan}
+            onSalida={(salida) => { if (!vigente(index, col.cambios)) return; setActivo(index); ponerCambio(index, salida.index, salida.cambio); }} />;
         })}
       </div>
       {plan?.faltan?.length ? <p className="hint warn-text">Para decirte el día en que te faltaría dinero, falta {lista(plan.faltan)}. <a href="#/cheque">Completar en Cheque</a></p> : null}
@@ -130,7 +142,7 @@ export default function SimuladorEscenarios({ state, busy = false, onProbar }) {
 
       <div className={`sim-esc-tabla${columnas.length > 2 ? " son-tres" : ""}`} role="group" aria-label="Comparación de escenarios" tabIndex={columnas.length > 2 ? 0 : undefined}>
         {columnas.map((col) => (
-          <Columna key={col.letra || "plan"} {...col} state={state} cheque={cheque} plan={plan} hayDeuda={hayDeuda} busy={busy} onProbar={onProbar} />
+          <Columna key={col.letra || "plan"} {...col} state={state} cheque={cheque} plan={plan} hayDeuda={hayDeuda} busy={busy} onProbar={(params) => { if (col.letra && vigente(LETRAS.indexOf(col.letra), col.cambios)) onProbar?.(params); }} />
         ))}
       </div>
 
@@ -276,7 +288,8 @@ function Cambio({ state, cambio, onCambio, onQuitar }) {
 }
 
 /** La respuesta en una frase, y qué la cambiaría. */
-function Respuesta({ letra, r, plan, onSalida }) {
+function Respuesta({ letra, r, pendiente, plan, onSalida }) {
+  if (pendiente) return <p className="hint">{letra ? `${letra}: ` : ""}Recalculando escenario…</p>;
   if (!r) return null;
   const quien = letra ? `${letra}: ` : "";
   if (r.fallo) return <p className="hint warn-text">{quien}No pude calcular este escenario. Revisa tus datos en Pasivos y Cheque.</p>;
@@ -297,7 +310,7 @@ function Respuesta({ letra, r, plan, onSalida }) {
   );
 }
 
-function Columna({ letra, r, cambios, state, cheque, plan, hayDeuda, busy, onProbar }) {
+function Columna({ letra, r, pendiente, cambios, state, cheque, plan, hayDeuda, busy, onProbar }) {
   const calculado = r && !r.problema && !r.fallo;
   const efectivo = calculado && !r.faltan?.length && !r.error;
   const pago = cambios?.find((row) => row.tipo === "deuda");
@@ -305,10 +318,11 @@ function Columna({ letra, r, cambios, state, cheque, plan, hayDeuda, busy, onPro
   const antes = letra && deuda?.meses != null && plan?.deuda?.meses != null ? plan.deuda.meses - deuda.meses : 0;
   const ahorro = letra && deuda?.interes != null && plan?.deuda?.interes != null ? sumCents([plan.deuda.interes, -deuda.interes], value => value) : 0;
   return (
-    <section className={`sim-esc-col${letra ? "" : " es-plan"}`} aria-label={letra ? `Escenario ${letra}, resultado` : "Tu plan de hoy, resultado"} data-col={letra || "plan"}>
+    <section className={`sim-esc-col${letra ? "" : " es-plan"}`} aria-label={letra ? `Escenario ${letra}, resultado` : "Tu plan de hoy, resultado"} data-col={letra || "plan"} aria-busy={pendiente || undefined}>
       <header>
         <h3>{letra ? `Escenario ${letra}` : "Tu plan de hoy"}</h3>
         <p>{letra ? lista(cambios.map(resumen)) : "Sin cambios"}</p>
+        {pendiente ? <p>Recalculando…</p> : null}
         {deuda?.centPrecisionLimited ? <p className="warn-text">Importes extremos: precisión limitada.</p> : null}
       </header>
       <dl>
