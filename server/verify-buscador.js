@@ -70,7 +70,11 @@ const cierre = filterCommandItems(items, "cierre").map((i) => i.id);
 assert.ok(cierre.includes("lienzo:cierre"), "Ctrl+K encuentra Cierre");
 const categoria = filterCommandItems(items, "categoria").map((i) => i.id);
 assert.ok(categoria.includes("nav:/categorias"), "Ctrl+K ignora acentos: «categoria» encuentra Categorías");
-ok("Ctrl+K encuentra pestañas nuevas e ignora acentos");
+assert.ok(filterCommandItems(items, "avalancha").some((i) => i.id === "nav:/simulador"));
+assert.ok(filterCommandItems(items, "duplicados conciliacion").some((i) => i.id === "nav:/detalle"));
+assert.ok(filterCommandItems(items, "inside tools").some((i) => i.id === "lienzo:todas"));
+assert.ok(filterCommandItems(items, "posponer").some((i) => i.id === "lienzo:centro-avisos"));
+ok("Ctrl+K comparte vocabulario, encuentra varias palabras en cualquier orden y encuentra las nuevas herramientas");
 
 const hogar = {
   today: "2026-12-15",
