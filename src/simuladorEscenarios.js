@@ -101,7 +101,7 @@ export function montoDe(value) {
 }
 /** Qué le falta a un cambio para poder calcularse, en palabras; null si está bien. */
 export function problemaDe(state, cambio) {
-  if (cambio.tipo !== "sinCobro" && montoDe(cambio.monto) == null) return "Escribe un número positivo, hasta $1,000,000.";
+  if (cambio.tipo !== "sinCobro" && montoDe(cambio.monto) == null) return "Escribe un importe válido, con hasta 2 decimales y máximo $1,000,000.";
   if (cambio.tipo === "deuda") return null;
   const { min, max } = limitesFecha(state);
   if (!esFecha(cambio.fecha)) return "Elige una fecha.";
@@ -238,8 +238,8 @@ export function salidasPosibles(state, cheque, cambios) {
       const semanas = mayor(cambio.semanas - 1, (n) => aguanta(n ? con({ semanas: n }) : cambios.filter((_, i) => i !== index)));
       if (semanas > 0) agregar("semanas", { semanas });
     } else if (cambio.tipo !== "entra" && !(cambio.tipo === "gasto" && cambio.sentido === "baja")) {
-      const monto = mayor(Math.floor(montoDe(cambio.monto) / 100), (n) => aguanta(con({ monto: String(n) })));
-      if (monto > 0) agregar("monto", { monto: String(monto) });
+      const monto = mayor(montoDe(cambio.monto), (n) => aguanta(con({ monto: texto(n) })));
+      if (monto > 0) agregar("monto", { monto: texto(monto) });
     }
   });
   return lista;

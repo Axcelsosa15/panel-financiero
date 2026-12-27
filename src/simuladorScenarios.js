@@ -4,23 +4,29 @@
  * interés te ahorras. Mismo inicio (el mes que viene) y misma estrategia.
  */
 import { asDate, simulate, sumCents } from "../server/finance.js";
-import { optionalAmount } from "../server/fieldParsers.js";
+import { optionalUserAmount } from "../server/fieldParsers.js";
 
 export const EXTRA_STEPS = [50, 100, 200];
 
+/** Keep the input notation consistent with the rest of the Panel. */
 export function parseExtra(text) {
-  const clean = String(text ?? "").replace(/[$\s]/g, "").replace(/,(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  if (clean === "") return "";
-  const value = Number(clean);
-  return Number.isFinite(value) && value >= 0 ? String(value) : null;
+  const { value, error } = parseDraftExtra(text);
+  return error ? null : value == null ? "" : String(value);
 }
 
 /** El borrador sigue la misma validación monetaria que ambos almacenes. */
 export function parseDraftExtra(text) {
-  const parsed = parseExtra(text);
-  if (parsed === null) return { value: null, error: "Escribe un número positivo o cero." };
   try {
-    return { value: optionalAmount(parsed, message => { throw new Error(message); }), error: "" };
+    if (text != null && typeof text !== "string" && typeof text !== "number") {
+      throw new Error("Número no válido.");
+    }
+    let input = String(text ?? "").trim();
+    // Allow a pasted currency prefix, never strip stray currency signs.
+    if (input.startsWith("$")) {
+      input = input.slice(1).trim();
+      if (!input) throw new Error("Escribe un importe después de $.");
+    }
+    return { value: optionalUserAmount(input, message => { throw new Error(message); }), error: "" };
   } catch (error) {
     return { value: null, error: error.message };
   }
