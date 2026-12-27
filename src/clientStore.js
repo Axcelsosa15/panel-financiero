@@ -592,8 +592,15 @@ export const clientApi = {
 
   /** Devuelve el respaldo de una persona cuando vuelve a entrar en este aparato. */
   restoreBackupEntry(entry) {
-    if (entry?.db) writeBackupInfo(entry);
-    else if (entry?.model) writeBackup(entry.model, { label: entry.label || "" });
+    if (entry?.db) {
+      if (!writeBackupInfo(entry)) return false;
+      const restored = readBackupInfo();
+      return restored?.db === entry.db && restored.savedAt === (entry.savedAt || "") && restored.label === (entry.label || "");
+    }
+    if (!entry?.model) return false;
+    const written = writeBackup(entry.model, { label: entry.label || "" });
+    const restored = written && readBackup();
+    return Boolean(restored && sameValue(written, restored));
   },
 
   /** Al salir de una cuenta: borra ya los respaldos que no quedaron a nombre de nadie. */
