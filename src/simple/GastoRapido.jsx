@@ -174,7 +174,14 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       else window.scrollBy({ top: delta, behavior: "instant" });
     }
   }, [problem]);
-  useDraftGuard(Boolean(amount || notes.trim()));
+  // The sheet can be configured before entering an amount. Treat explicit
+  // selections as draft data, not just typed text. Auto clock/default fields
+  // are not edits and must not produce a retained empty draft.
+  const defaultDirection = initialDirection === "ingreso" ? "ingreso" : "variable";
+  const dirty = Boolean(amount || notes.trim() || chosenCategory || fechaTocada
+    || account.accountId || account.newAccount || method.trim() || planned
+    || mood != null || direction !== defaultDirection);
+  useDraftGuard(dirty);
   // Mientras no toques la fecha ni la hora, el gasto es de «ahora»: lo que se
   // ve sigue al reloj, y al guardar se vuelve a leer (submit). No se mueve con
   // el foco en esos campos, para no cambiar el selector abierto.
@@ -231,7 +238,6 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   // useLayoutEffect y no useEffect: el aviso tiene que llegar antes de que
   // el toque fuera se procese; con el efecto normal había una carrera y en
   // CI la hoja se cerraba con el monto escrito (verify-simple-browser).
-  const dirty = Boolean(amount || notes.trim());
   useLayoutEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -257,6 +263,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
     setAccount(blankAccount());
     setMethod("");
     setPlanned(false);
+    setDirection(defaultDirection);
     setMood(null);
     setShowDetails(false);
     setTodas(false);
@@ -311,7 +318,6 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       const text = `${planned ? "Previsto" : "Guardado"}: ${money(body.amount, { cents: !Number.isInteger(body.amount) })}${where}.`;
       setMessage(text);
       limpiar();
-      setDirection("variable");
       // La hoja se cierra ya (sale en un instante): el borrador se borra aquí.
       retener(null);
       onSaved?.(body, text);
@@ -389,7 +395,7 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       {recuperado ? (
         <p className="s-quick-previo" role="status">
           Seguimos donde lo dejaste.
-          <button type="button" className="s-link-btn" onClick={() => { limpiar(); setDirection(initialDirection === "ingreso" ? "ingreso" : "variable"); inputRef.current?.focus({ preventScroll: true }); }}>Empezar de cero</button>
+          <button type="button" className="s-link-btn" onClick={() => { limpiar(); inputRef.current?.focus({ preventScroll: true }); }}>Empezar de cero</button>
         </p>
       ) : null}
       {plantillas.length ? (
