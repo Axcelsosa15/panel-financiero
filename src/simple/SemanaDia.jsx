@@ -12,6 +12,7 @@ import { fecha, fechaCorta, cuenta } from "../format";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import { SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
+import { ledgerDayHref, shiftedLedgerDayHref } from "../ledgerDayRoute.js";
 import { asDate, weekOf } from "../../server/finance.js";
 import { SectionFilterChips, TransferRow, TxnRow } from "./MesPlan.jsx";
 import { suavizarBaja, useEntradaLateral } from "./movimientoFilas.js";
@@ -410,7 +411,8 @@ export function SemanaPlan({ state, save, route }) {
 }
 
 export function DiaPlan({ state, save, route }) {
-  const { current, ledger } = resolveMonth(state, route);
+  const { all, current, ledger } = resolveMonth(state, route);
+  const [dayProblem, setDayProblem] = useState("");
   const day = route.split("/")[4] || state.today;
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
   const items = useMemo(() => allTxns.filter((txn) => txn.date === day && !isTransfer(txn)), [allTxns, day]);
@@ -426,39 +428,40 @@ export function DiaPlan({ state, save, route }) {
   const ingreso = sum(items.filter((txn) => txn.section === "ingreso"));
   const gasto = sum(items.filter((txn) => SPEND_IDS.includes(txn.section)));
   const ahorro = sum(items.filter((txn) => txn.section === "ahorro"));
-  const shift = (days) => {
-    const base = asDate(day);
-    if (!base) return null;
-    const next = new Date(base.getTime());
-    next.setDate(next.getDate() + days);
-    const iso = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`;
-    return `#/plan/mes/${current.id}/dia/${iso}`;
+  const hrefFor = date => ledgerDayHref(all,current,date,"#/plan/mes");
+  const prevHref = shiftedLedgerDayHref(all,current,day,-1,"#/plan/mes");
+  const nextHref = shiftedLedgerDayHref(all,current,day,1,"#/plan/mes");
+  const todayHref = hrefFor(state.today);
+  const chooseDay = event => {
+    if (!event.target.value) return;
+    const href=hrefFor(event.target.value);
+    if (!href) { setDayProblem("No hay un mes creado para esa fecha. Puedes crearlo en Mes."); return; }
+    setDayProblem(""); window.location.hash=href;
   };
-  const prevHref = shift(-1);
-  const nextHref = shift(1);
 
   return (
     <div className="s-stack s-mes s-week-page" ref={lateral}>
       <section className="s-mes-bar" aria-label="Elegir día">
-        <a className={`s-icon-btn${prevHref ? "" : " is-off"}`} href={prevHref || undefined} aria-label="Día anterior">‹</a>
+        <a className={`s-icon-btn${prevHref ? "" : " is-off"}`} href={prevHref || undefined} aria-disabled={!prevHref} aria-label="Día anterior">‹</a>
         <div className="s-mes-title">
           <h2>{fecha(day)}</h2>
           <span className={`s-pill ${outside ? "is-warn" : "is-good"}`}>{outside ? "Fuera del mes" : `Semana ${effectiveWeek}`}</span>
         </div>
-        <a className={`s-icon-btn${nextHref ? "" : " is-off"}`} href={nextHref || undefined} aria-label="Día siguiente">›</a>
+        <a className={`s-icon-btn${nextHref ? "" : " is-off"}`} href={nextHref || undefined} aria-disabled={!nextHref} aria-label="Día siguiente">›</a>
         <input
           type="date"
           aria-label="Cambiar día"
           value={day}
-          onChange={(event) => { if (event.target.value) window.location.hash = `#/plan/mes/${current.id}/dia/${event.target.value}`; }}
+          onChange={chooseDay}
         />
         <div className="s-mes-bar-actions">
           {!outside ? <a className="s-ghost" href={`#/plan/mes/${current.id}/semana/${effectiveWeek}`}>Ver semana {effectiveWeek}</a> : null}
-          {day !== state.today ? <a className="s-ghost" href={`#/plan/mes/${current.id}/dia/${state.today}`}>Hoy</a> : null}
+          {todayHref && (day !== state.today || outside) ? <a className="s-ghost" href={todayHref}>Hoy</a> : null}
           <a className="s-ghost" href={`#/plan/mes/${current.id}`}>← {mesLegible(current.label)}</a>
         </div>
       </section>
 
+      {dayProblem ? <p className="s-problem" role="alert">{dayProblem}</p> : null}
       <Totals
         label="Totales del día"
         eyebrow={day === state.today ? "Neto de hoy" : "Neto del día"}
