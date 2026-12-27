@@ -1,4 +1,4 @@
-/* Reloj con cuenta regresiva al cierre del día (DayClock.jsx). */
+/* Reloj con cuenta regresiva al cambio de fecha (DayClock.jsx). */
 .day-clock {
   display: inline-grid;
   justify-items: end;
@@ -78,7 +78,7 @@
    fila (presupuesto de alto en server/verify-topshell-browser.mjs) y sin
    recortar el nombre de la página ni el mes (server/verify-mobile-audit-browser.mjs).
    Por eso aquí queda «Hoy 18/12 · 2h 13m»: sin el año, sin la hora, sin
-   «Cierre en» y sin segundos; el título y la etiqueta accesible siguen
+   «Día nuevo en» y sin segundos; el título y la etiqueta accesible siguen
    diciendo qué es. La cuenta va con «h» y «m» para que no se lea como una
    hora sin AM/PM. */
 @media (max-width: 760px) {

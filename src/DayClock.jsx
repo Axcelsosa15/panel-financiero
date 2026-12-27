@@ -29,7 +29,7 @@ function useNow() {
 }
 
 /**
- * Reloj de la barra de arriba con la cuenta regresiva al cierre del día.
+ * Reloj de la barra de arriba con la cuenta regresiva al cambio del día calendario.
  *
  * `today` es el día que muestra el panel. Si el reloj ya pasó la medianoche y
  * el panel todavía no, dice «Pasando al día nuevo…» en vez de empezar a contar
@@ -44,15 +44,15 @@ export default function DayClock({ today, switching = false, onMidnight, variant
     if (behind && onMidnight) onMidnight();
   }, [behind, onMidnight]);
 
-  // «Cierre en» va aparte: en el panel completo de un teléfono se esconde y
+  // «Día nuevo en» va aparte: en el panel completo de un teléfono se esconde y
   // queda solo la cuenta, para que la línea de «Hoy» quepa en una fila.
   const parts = countdownParts(left);
   const status = behind || switching
     ? "Pasando al día nuevo…"
-    : <><span className="day-clock-word">Cierre en </span>{parts.main}<span className="day-clock-seconds">{parts.seconds}</span></>;
+    : <><span className="day-clock-word">Día nuevo en </span>{parts.main}<span className="day-clock-seconds">{parts.seconds}</span></>;
   const label = behind || switching
     ? `Son las ${clockText(now, { seconds: false })}. Pasando al día nuevo.`
-    : `Son las ${clockText(now, { seconds: false })}. Faltan ${countdownWords(left)} para el cierre del día.`;
+    : `Son las ${clockText(now, { seconds: false })}. Faltan ${countdownWords(left)} para el cambio de fecha a medianoche.`;
 
   return (
     <span
