@@ -71,6 +71,19 @@ for(const [width,scope] of [[320,"actual"],[390,"patrimonial"],[430,"patrimonial
   assert.deepEqual(await page.evaluate(({key,ui,panel,prefix,scope})=>({model:localStorage.getItem(key),ui:localStorage.getItem(ui),panel:localStorage.getItem(panel),other:localStorage.getItem((scope==="actual"?prefix:"")+"panel-financiero-panel-layout-v2:other-qa")}),{key,ui,panel,prefix,scope}),before);
   assert.equal(await page.evaluate(journal=>localStorage.getItem(journal),journal),null);
   await details.locator("summary").tap();await apply.waitFor();await Promise.all([page.waitForEvent("load"),apply.tap()]);await widthField.waitFor();assert.equal(await widthField.inputValue(),"focused");
+  // Keep a partially applied presentation: the mounted UI must reload to
+  // reflect the already persisted preference, without changing financial data.
+  await details.locator("summary").tap();
+  await widthField.selectOption("fluid");
+  await page.evaluate(panel=>localStorage.setItem(panel,'[{"id":"old","span":12}]'),panel);
+  await page.evaluate(({ui,panel})=>{const original=Storage.prototype.setItem;let changed=false;Storage.prototype.setItem=function(k,v){if(k===ui){if(changed)throw Error("QA rollback blocked");changed=true;return original.call(this,k,v);}if(k===panel)throw Error("QA panel blocked");return original.call(this,k,v);};},{ui,panel});
+  await apply.tap();
+  await details.getByRole("button",{name:"Conservar presentación actual"}).waitFor();
+  assert.equal(await widthField.inputValue(),"fluid","mounted UI still reflects the previous preference");
+  assert.equal(await page.evaluate(ui=>JSON.parse(localStorage.getItem(ui)).workspaceWidth,ui),"focused");
+  await Promise.all([page.waitForEvent("load"),details.getByRole("button",{name:"Conservar presentación actual"}).tap()]);
+  await widthField.waitFor();assert.equal(await widthField.inputValue(),"focused","keeping partial result synchronizes mounted presentation");
+  assert.equal(await page.evaluate(journal=>localStorage.getItem(journal),journal),null);
   await details.locator("summary").tap();await details.getByLabel("Nombre de la vista").fill("Silenciosa QA");
   await page.evaluate(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k.startsWith("pf-views-v1-"))return;return original.call(this,k,v);};});
   await details.getByRole("button",{name:"Guardar vista actual"}).tap();await details.getByRole("alert").waitFor();assert.match(await details.getByRole("alert").innerText(),/No se pudo guardar/);assert.equal(await details.getByRole("button",{name:"Aplicar · Silenciosa QA"}).count(),0);

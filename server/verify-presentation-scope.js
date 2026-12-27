@@ -76,4 +76,25 @@ function faultStore(){
  assert.throws(()=>restore(store,null),/no válida/);
  assert.deepEqual(capture(store),before,"invalid view never mutates current preferences");
 }
+// A realistic byte budget: shrinking UI frees room for a new key,
+// then a later write fails. Restoring the old UI must free that key first.
+for(const scope of ["actual","patrimonial"]){
+ const store=faultStore(),scoped=k=>presentationKey(k,scope),ui=scoped(safeKey);
+ store.setItem(ui,"x".repeat(600));
+ const before=capture(store,scope),other=capture(store,scope==="actual"?"patrimonial":"actual");
+ const journal="panel-financiero-view-recovery-v1:"+scope;
+ const fresh=PANEL_LAYOUT_PREFIX+"new-quota",tooBig=TABLE_PREFS_PREFIX+"quota-fail";
+ const size=()=>Object.keys(store).filter(k=>typeof store[k]==="string").reduce((total,k)=>total+k.length+store[k].length,0);
+ const limit=size()+journal.length+JSON.stringify(before).length+20;
+ const write=store.setItem;
+ store.setItem=function(k,v){
+   const existing=this.getItem(k),next=size()+(existing===null?k.length: -existing.length)+String(v).length;
+   if(next>limit)throw Error("quota");
+   write.call(this,k,v);
+ };
+ assert.throws(()=>restore(store,{[safeKey]:"small",[fresh]:"y".repeat(400),[tooBig]:"z".repeat(900)},scope),/quota/);
+ assert.deepEqual(capture(store,scope),before,"rollback restores complete snapshot at unchanged quota");
+ assert.equal(readViewRecovery(store,scope),null);
+ assert.deepEqual(capture(store,scope==="actual"?"patrimonial":"actual"),other);
+}
 console.log("PASS presentation scopes: independent panel, table, UI and saved views; preserves model and layout selection");

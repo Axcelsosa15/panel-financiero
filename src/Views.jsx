@@ -37,7 +37,7 @@ function SavedViews({scope}){
   }
   function keepCurrent(){
     if(!confirm("¿Conservar la presentación actual y descartar la copia anterior?"))return;
-    try{discardViewRecovery(localStorage,scope);setRecovery(null);setError("")}
+    try{discardViewRecovery(localStorage,scope);location.reload()}
     catch{setError("No se pudo descartar la copia anterior.")}
   }
   return <details className="pay-box"><summary>Vistas guardadas · {mobile?"Móvil":"Escritorio"}</summary>

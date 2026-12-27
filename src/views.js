@@ -35,12 +35,20 @@ function remove(store,key){
   store.removeItem(key);
   if(store.getItem(key)!=null)throw Error("El almacenamiento no confirmó la eliminación");
 }
-function replace(store,scope,target){
+function replace(store,scope,target,recovering=false){
   // Writes first, and only where values change. Never erase the old layout
   // before a possibly rejected write. The journal below covers partial failure.
   const current=capture(store,scope);
-  for(const [key,value] of Object.entries(target))if(current[key]!==value)put(store,presentationKey(key,scope),value);
-  for(const key of Object.keys(current))if(!Object.hasOwn(target,key))remove(store,presentationKey(key,scope));
+  const obsolete=Object.keys(current).filter(key=>!Object.hasOwn(target,key));
+  const changes=Object.entries(target).filter(([key,value])=>current[key]!==value);
+  if(recovering){
+    // The verified journal stays durable: release only keys absent from it
+    // and shrink existing values before asking for space for larger values.
+    for(const key of obsolete)remove(store,presentationKey(key,scope));
+    changes.sort(([a,x],[b,y])=>(x.length-(current[a]?.length??-a.length))-(y.length-(current[b]?.length??-b.length)));
+  }
+  for(const [key,value] of changes)put(store,presentationKey(key,scope),value);
+  if(!recovering)for(const key of obsolete)remove(store,presentationKey(key,scope));
   if(!same(capture(store,scope),target))throw Error("No se pudo verificar la presentación");
 }
 export function readViewRecovery(store,scope="actual"){
@@ -61,7 +69,7 @@ export function discardViewRecovery(store,scope="actual"){
 export function recoverView(store,scope="actual"){
   const recovery=readViewRecovery(store,scope);
   if(!recovery?.data)throw Error("No se pudo leer la presentación anterior");
-  replace(store,scope,recovery.data);
+  replace(store,scope,recovery.data,true);
   // A failed cleanup leaves the prior layout available rather than claiming
   // the journal is gone. Applying/recovering it again is harmless.
   try{discardViewRecovery(store,scope);}catch{/* keep recovery */}
@@ -76,7 +84,7 @@ export function restore(store,view,scope="actual"){
   put(store,journal,JSON.stringify(previous));
   try{replace(store,scope,target);}
   catch(error){
-    try{replace(store,scope,previous);discardViewRecovery(store,scope);}catch{/* preserve durable recovery */}
+    try{replace(store,scope,previous,true);discardViewRecovery(store,scope);}catch{/* preserve durable recovery */}
     throw error;
   }
   try{discardViewRecovery(store,scope);}catch{/* target verified; keep prior presentation recoverable */}
