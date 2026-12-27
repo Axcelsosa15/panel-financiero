@@ -8,6 +8,7 @@ const key="panel-financiero-model-v1",origin=`http://127.0.0.1:${process.env.PF_
 try{
  for(const [full,daily,width] of [["actual","actual",1440],["actual","actual",320],["patrimonial","v3",390],["patrimonial","v3",430]]){
   const model=seedToModel(initialData());model.accounts.push({id:88,name:"Cuenta teclado QA",kind:"banco",openingBalance:200,sortOrder:1});
+  model.accounts.push({id:199,name:"Sobregiro QA",kind:"banco",openingBalance:-7.25,sortOrder:99},{id:200,name:"Sin apertura QA",kind:"banco",openingBalance:null,sortOrder:100});
   model.accounts.push(...Array.from({length:38},(_,i)=>({id:101+i,name:`Banco prueba ${String(i+1).padStart(2,"0")}`,kind:"banco",openingBalance:i,sortOrder:i+2})));
   const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce"});
   await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
@@ -26,7 +27,12 @@ try{
    for(let i=0;i<8;i++){await p.keyboard.press("Tab");assert.ok(await focusInside());}
    for(let i=0;i<8;i++){await p.keyboard.press("Shift+Tab");assert.ok(await focusInside());}
    await input.fill("zzzz-no-existe-qa");assert.equal(await input.getAttribute("aria-expanded"),"false");assert.equal(await input.getAttribute("aria-activedescendant"),null);
-   await input.fill("Cuenta teclado QA");const selected=dialog.locator('[role="option"][aria-selected="true"]');await selected.waitFor();
+   const selected=dialog.locator('[role="option"][aria-selected="true"]');
+   await input.fill("−$7.25");await selected.waitFor();assert.match(await selected.textContent(),/Sobregiro QA/);
+   assert.match(await selected.textContent(),/−\$7\.25/);
+   await input.fill("Sin apertura QA");await selected.waitFor();assert.match(await selected.textContent(),/Saldo de hoy por confirmar/);
+   assert.doesNotMatch(await selected.textContent(),/\$0/);
+   await input.fill("Cuenta teclado QA");await selected.waitFor();
    const activeId=await input.getAttribute("aria-activedescendant");assert.equal(await selected.getAttribute("id"),activeId);
    await close.focus();await p.keyboard.press("Enter");await dialog.waitFor({state:"detached"});for(let i=0;i<20;i++){if(await trigger.evaluate(e=>e===document.activeElement))break;await p.waitForTimeout(30);}
    assert.ok(await trigger.evaluate(e=>e===document.activeElement),"close restores trigger focus");

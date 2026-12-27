@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { LIENZOS } from "../src/lienzos.js";
 import { anchorRecordId } from "../src/hashRoute.js";
 import { isSimpleRoute } from "../src/simple/routes.js";
-import { buildDataIndex, buildSearchIndex, normaliza, searchPanel, searchScreens } from "../src/simple/buscador.js";
+import { buildDataIndex, buildSearchIndex, normaliza, searchPanel, searchScreens, searchData, parseAmountWord } from "../src/simple/buscador.js";
 import { buildCommandItems, commandResults, commandMatches, visibleCommandResults, dataCommandItem, filterCommandItems } from "../src/commandItems.js";
 
 const ok = (msg) => console.log("ok ", msg);
@@ -228,4 +228,32 @@ assert.equal(expanded.items.length, 38);
 assert.equal(new Set(expanded.items.map(item => item.id)).size, 38);
 assert.equal(expanded.items.find(item => item.id === "dato:cuenta:138").href, "#/cuentas#cuenta-138");
 assert.equal(visibleCommandResults(rows, { kind: "cuenta", limit: 46, immersive: true }).items.length, 38);
+// The search hint/amount filter is evidence, not a balance projection. Never
+// turn a missing opening/current balance or finer-than-cent legacy data into
+// an apparently exact monetary match.
+const evidenceSearch = buildDataIndex({
+  accounts: { rows: [
+    { id: 11, name: "Sin apertura", kind: "banco", openingBalance: null, balanceToday: 42, balance: 42 },
+    { id: 12, name: "Saldo futuro", kind: "banco", openingBalance: 0, balanceToday: null, balance: 42 },
+    { id: 13, name: "Negativo", kind: "banco", openingBalance: 0, balanceToday: -7.25, balance: 0 },
+    { id: 14, name: "Cero conocido", kind: "banco", openingBalance: 0, balanceToday: 0, balance: 500 },
+  ] },
+  ledger: [{ month: hogar.months.plan[0], transactions: [
+    { id: 20, name: "Inválido", date: "2026-12-01", amount: 1.005, section: "variable" },
+    { id: 21, name: "Positivo", date: "2026-12-01", amount: 7.25, section: "variable" },
+  ] }],
+});
+assert.equal(evidenceSearch.find(row=>row.id==="cuenta:11").amountText,"Saldo de hoy por confirmar");
+assert.equal(evidenceSearch.find(row=>row.id==="cuenta:12").amountText,"Saldo de hoy por confirmar");
+assert.equal(evidenceSearch.find(row=>row.id==="cuenta:14").amountText,"$0");
+assert.equal(evidenceSearch.find(row=>row.id==="movimiento:20").amountText,"Monto por confirmar");
+assert.deepEqual(searchData(evidenceSearch,"42"),[]);
+assert.deepEqual(searchData(evidenceSearch,"1.00"),[]);
+assert.deepEqual(searchData(evidenceSearch,"−$7.25").map(row=>row.id),["cuenta:13"]);
+assert.deepEqual(searchData(evidenceSearch,"-$7,25").map(row=>row.id),["cuenta:13"]);
+assert.deepEqual(searchData(evidenceSearch,"+7.25").map(row=>row.id),["movimiento:21"]);
+assert.equal(searchData(evidenceSearch,"7.25").length,2,"unsigned amount remains absolute");
+for(const malformed of ["1,23.45","1.2,34","1,250.505","12.34,56"]){assert.equal(parseAmountWord(malformed),null,malformed);}
+assert.equal(parseAmountWord("1,250.50").value,1250.5);
+assert.equal(parseAmountWord("1.250,50").value,1250.5);
 console.log("PASS buscador");
