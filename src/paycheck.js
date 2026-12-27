@@ -1,3 +1,4 @@
+import { nextPaydayReference } from "./paydayReference.js";
 import { ambiguousAccountLabels } from "../server/fieldParsers.js";
 import { splitEarly } from "../server/earlyPayments.js";
 import { partsFor, applyCredit } from "../server/installments.js";
@@ -71,10 +72,9 @@ export function liquidCashToday(state, { requireConfirmed = false } = {}) {
 }
 
 export function paycheckDefaults(state) {
-  const today = asDate(state.today);
   return {
     cash: liquidCashToday(state, { requireConfirmed: true }),
-    payday: isoDate(offset(today, (5 - today.getDay() + 7) % 7 || 7)),
+    payday: nextPaydayReference(state.today),
     net: "",
     hours: "0",
     hourlyNet: "0",

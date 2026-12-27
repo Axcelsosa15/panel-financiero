@@ -1,3 +1,4 @@
+import { paycheckDefaults } from "../src/paycheck.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildLiquidityTimeline } from "../src/liquidityTimeline.js";
@@ -52,6 +53,24 @@ assert.equal(focused.rows[1].outgoing,80);
 assert.equal(buildLiquidityTimeline(state,3,"3").focus,"all");
 assert.equal(buildLiquidityTimeline({...state,plans:{pending:[]}},1).nextIncome,null);
 assert.equal(buildLiquidityTimeline({...state,plans:{pending:[]}},1).nextFriday,tomorrow);
+
+// Cheque's default is the NEXT Friday, not today's Friday. This is a
+// calendar reference, not an income event: all balance rows remain exact.
+for(const [date,expected] of [["2026-12-24","2026-12-25"],["2026-12-25","2027-01-01"],["2026-12-26","2027-01-01"],["2027-01-01","2027-01-08"]]){
+ const fixture={today:date,accounts:{rows:[{id:1,name:"QA",kind:"banco",balance:1000.01,openingBalance:1000.01}]},ledger:[],transfers:[],plans:{pending:[]},upcoming:{rows:[]}};
+ const before=JSON.stringify(fixture);
+ const reference=paycheckDefaults(fixture).payday;
+ for(const days of [7,14,30,90]){
+  const timeline=buildLiquidityTimeline(fixture,days);
+  assert.equal(timeline.nextFriday,expected,"misma fecha civil en Cheque y Liquidez");
+  assert.equal(timeline.nextFriday,reference);
+  assert.equal(timeline.nextIncome,null,"una referencia no crea un ingreso");
+  assert.equal(timeline.closing,1000.01);assert.equal(timeline.minimum,1000.01);
+  assert.ok(timeline.rows.every(r=>r.incoming===0&&r.outgoing===0&&r.closing===1000.01));
+ }
+ assert.equal(JSON.stringify(fixture),before);
+}
+
 assert.equal(buildLiquidityTimeline({...state,accounts:{rows:[]}},1).start,0);
 const sameTime={...state,plans:{pending:[{id:11,dueDate:today,dueTime:"00:00",section:"ingreso",accountId:1,amount:100},{id:12,dueDate:today,section:"variable",accountId:1,amount:200}]}};
 assert.equal(buildLiquidityTimeline(sameTime,1,"1").minimum,-100,"unknown debit precedes known midnight credit");

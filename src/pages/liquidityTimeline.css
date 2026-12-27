@@ -15,6 +15,9 @@
 .lt-bar-negative,.lt-risk-dot { fill:var(--negative); }
 .lt-selected-bar { fill:var(--primary-subtle); stroke:var(--primary); stroke-width:.65; }
 .lt-minimum-line { stroke:var(--warning); fill:none; stroke-width:2; stroke-linejoin:round; }
+.lt-payday-reference { stroke:var(--text-secondary); stroke-width:1.4; stroke-dasharray:4 3; vector-effect:non-scaling-stroke; pointer-events:none; }
+.lt-payday-legend { min-width:0; overflow-wrap:anywhere; }
+.lt-payday-legend .lt-key-payday { flex:none; width:12px; height:0; border-radius:0; border-top:2px dashed var(--text-secondary); background:none; }
 .lt-chart-dates { display:flex; justify-content:space-between; gap:4px; font-size:.8rem; color:var(--text-secondary); margin:0 0 7px; }
 .lt-chart-legend { display:flex; flex-wrap:wrap; gap:8px 14px; color:var(--text-secondary); font-size:.8rem; }
 .lt-chart-legend span { display:flex; align-items:center; gap:5px; }

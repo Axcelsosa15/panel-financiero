@@ -11,7 +11,7 @@ const moneyClass = n => n < 0 ? "fm-negative" : "";
 const signClass = n => n < 0 ? "fm-negative" : n > 0 ? "fm-positive" : "";
 const balanceLabel = n => n == null ? "Saldo sin confirmar" : money(n);
 const signed = n => n == null ? "Sin confirmar" : (n > 0 ? "+" : n < 0 ? "−" : "") + money(Math.abs(n));
-function LiquidityChart({ rows, active, onPick }) {
+function LiquidityChart({ rows, active, onPick, paydayReference }) {
   // A null baseline cannot be plotted as zero (nor connected to a known day).
   if (!rows.length || rows.some(r=>[r.opening,r.closing,r.minimum].some(n=>n==null))) {
     return <p className="fm-empty">Gráfico no disponible: saldo sin confirmar. <a href="#/cuentas">Revisar cuentas</a>.</p>;
@@ -25,9 +25,11 @@ function LiquidityChart({ rows, active, onPick }) {
   const zero=y(0);
   const points=rows.map((r,i)=>x(i)+","+y(r.minimum)).join(" ");
   const tickIndices=[...new Set([0,Math.round((rows.length-1)/3),Math.round((rows.length-1)*2/3),rows.length-1])];
+  const paydayIndex=rows.findIndex(row=>row.date===paydayReference);
+  const paydayLabel=paydayReference ? `Fecha sugerida de Cheque: ${fechaCorta(paydayReference)} · no suma ingreso` : "";
   return <div className="lt-chart-wrap">
     <div className="lt-chart-scale" role="group" aria-label="Rango vertical del gráfico"><span><small>Máximo de escala</small><strong>{money(high)}</strong></span><span><small>Mínimo de escala</small><strong>{money(low)}</strong></span></div>
-    <svg className="lt-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Gráfico diario de saldo al cierre y mínimo intradía proyectados">
+    <svg className="lt-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Gráfico diario de saldo al cierre y mínimo intradía proyectados${paydayIndex>=0?`. ${paydayLabel}`:""}`}>
       {[top,(top+bottom)/2,bottom].map(line=><line key={line} x1={left} y1={line} x2={right} y2={line} className="lt-grid"/>)}
       <line x1={left} y1={zero} x2={right} y2={zero} className="lt-zero"/>
       {rows.map((r,i)=><g key={r.date}>
@@ -35,11 +37,12 @@ function LiquidityChart({ rows, active, onPick }) {
         <rect x={x(i)-Math.max(1,step*.31)} y={Math.min(y(r.closing),zero)} width={Math.max(2,step*.62)} height={Math.max(1,Math.abs(y(r.closing)-zero))} rx={Math.min(3,step*.18)} className={r.closing<0?"lt-bar lt-bar-negative":"lt-bar"}/>
         <rect x={left+i*step} y={top-3} width={step} height={bottom-top+6} className="lt-hit" onClick={()=>onPick(r.date)}><title>{fechaCorta(r.date)+" · cierre "+money(r.closing)}</title></rect>
       </g>)}
+      {paydayIndex>=0?<line data-payday-reference={paydayReference} x1={x(paydayIndex)} x2={x(paydayIndex)} y1={top} y2={bottom} className="lt-payday-reference"/>:null}
       <polyline points={points} className="lt-minimum-line" />
       {rows.map((r,i)=>r.minimum<0?<circle key={r.date} cx={x(i)} cy={y(r.minimum)} r={Math.min(3,step*.27)} className="lt-risk-dot"/>:null)}
     </svg>
     <div className="lt-chart-dates">{tickIndices.map(i=><span key={i} className="lt-date-tick" data-tick-index={i} style={{"--lt-tick-x":x(i)/width*100+"%"}}><span className="lt-date-label">{fechaCorta(rows[i].date)}</span></span>)}</div>
-    <div className="lt-chart-legend"><span><i className="lt-key"/> Saldo al cierre</span><span><i className="lt-key lt-key-min"/> Mínimo del día</span><span><i className="lt-key lt-key-risk"/> Déficit</span><span className="lt-chart-tip">Toca una barra para ver ese día</span></div>
+    <div className="lt-chart-legend"><span><i className="lt-key"/> Saldo al cierre</span><span><i className="lt-key lt-key-min"/> Mínimo del día</span><span><i className="lt-key lt-key-risk"/> Déficit</span>{paydayLabel?<span className="lt-payday-legend">{paydayIndex>=0?<i className="lt-key lt-key-payday" aria-hidden="true"/>:null}{paydayLabel}{paydayIndex<0?" · fuera del horizonte":""}</span>:null}<span className="lt-chart-tip">Toca una barra para ver ese día</span></div>
   </div>;
 }
 
@@ -78,10 +81,10 @@ export default function LiquidityTimeline({state, projection, onOpenDay}) {
       <div className="lt-kpis">
         <article><span>Disponible registrado</span><strong>{balanceLabel(timeline.start)}</strong><small>Hoy, sin crédito</small></article>
         <article><span>{next?"Mínimo antes del ingreso":"Mínimo del horizonte"}</span><strong className={moneyClass(timeline.minBeforeIncome)}>{balanceLabel(timeline.minBeforeIncome)}</strong><small>{next?"Hasta "+fechaCorta(next.date):"No hay ingreso con fecha y cuenta"}</small></article>
-        <article><span>Próximo ingreso</span><strong>{next?money(next.amount):"Sin registrar"}</strong><small>{next?fechaCorta(next.date)+" ("+relativeDay(timeline.today,next.date)+") · "+next.name+(next.kind==="planned"?" (previsto)":" (registrado futuro)"):"Viernes de referencia: "+fechaCorta(timeline.nextFriday)}</small></article>
+        <article><span>Próximo ingreso</span><strong>{next?money(next.amount):"Sin registrar"}</strong><small>{next?fechaCorta(next.date)+" ("+relativeDay(timeline.today,next.date)+") · "+next.name+(next.kind==="planned"?" (previsto)":" (registrado futuro)"):timeline.nextFriday?"Fecha sugerida de Cheque: "+fechaCorta(timeline.nextFriday)+" (no suma ingreso)":"Sin fecha de referencia"}</small></article>
         <article><span>Primer riesgo de liquidez</span><strong className={timeline.firstDeficit||timeline.firstAccountDeficit?"fm-negative":""}>{earliestRisk?fechaCorta(earliestRisk):provisional?"Por confirmar":"Sin déficit"}</strong><small>{earliestRisk?relativeDay(timeline.today,earliestRisk)+" · ":""}{earliestRisk&&earliestRisk===timeline.firstDeficit?"Saldo conjunto inferior a cero":earliestRisk?"Una cuenta quedaría en negativo":provisional?"Información incompleta":"Según movimientos asignados"}</small></article>
       </div>
-      <LiquidityChart rows={timeline.rows} active={day.date} onPick={setActive}/>
+      <LiquidityChart rows={timeline.rows} active={day.date} onPick={setActive} paydayReference={timeline.nextFriday}/>
       <div className="lt-snapshot"><div><span>Saldo al final del horizonte</span><strong className={moneyClass(timeline.closing)}>{balanceLabel(timeline.closing)}</strong></div><div><span>Menor saldo proyectado{timeline.minimumDate?" · "+fechaCorta(timeline.minimumDate):""}</span><strong className={moneyClass(timeline.minimum)}>{balanceLabel(timeline.minimum)}</strong></div><div><span>Cambio en el horizonte</span><strong className={signClass(horizonChange)}>{signed(horizonChange)}</strong></div><div><span>{provisional?"Días con riesgo detectado":"Días con riesgo"}</span><strong className={riskCount?"fm-negative":""}>{provisional&&!riskCount?"Por confirmar":riskCount+"/"+timeline.rows.length}</strong></div></div>
       {(cushion.total>0||cushion.accounts.length>0)&&<div className="lt-cushion" role="status"><strong>{cushion.total>0?<>Te faltan {money(cushion.total)} para no quedar en negativo el {fechaCorta(cushion.date)} ({relativeDay(timeline.today,cushion.date)}).</>:<>{provisional?"El saldo total no está confirmado y ":"El total aguanta, pero "}{cushion.accounts.length===1?"una cuenta necesita fondos":"algunas cuentas necesitan fondos"} el {fechaCorta(cushion.accountDate)}.</>}</strong>{cushion.accounts.length>0&&<span>{cushion.accounts.map(a=>a.name+": faltan "+money(a.need)).join(" · ")}</span>}<span className="lt-cushion-actions"><a href="#/cuentas">Mover dinero entre cuentas</a><a href={powerhouse?immersiveHref("#/metas"):"#/metas"}>Mover o recortar previstos</a></span></div>}
       {timeline.firstAccountDeficit&&<p className="lt-risk-banner" role="status">Primera cuenta en riesgo: {timeline.firstAccountDeficit.accounts.map(a=>a.name+" "+money(a.minimum)).join(" · ")} el {fechaCorta(timeline.firstAccountDeficit.date)}. {provisional?"El saldo conjunto no está confirmado.":"Aunque el total sea positivo, las cuentas pueden necesitar fondos."}</p>}
