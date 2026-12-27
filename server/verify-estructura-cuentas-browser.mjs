@@ -137,6 +137,44 @@ try {
     assert.deepEqual(errors, []);
     await cx.close(); console.log("PASS estructura de cuentas", c.width);
   }
+  // Filtering by a card alias is presentation only. The retained full
+  // balances must still carry warnings from accounts hidden by that filter.
+  for (const width of [320,390,430]) {
+    const cx = await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+    await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+    const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(now);
+    const m=fixture();
+    m.accounts.push({id:4,name:"Cuenta por conciliar",kind:"banco",openingBalance:5,sortOrder:4});
+    for(let id=5;id<=9;id++)m.accounts.push({id,name:"Banco adicional "+id,kind:"banco",openingBalance:0,sortOrder:id});
+    m.settings.bankDirectory.assignments.push({accountId:4,institutionId:"inst-a"},{accountId:5,institutionId:"inst-b"});
+    m.settings.bankDirectory.cards.push({id:"card-b",name:"Alias confirmado",accountId:5});
+    m.txns.push({id:1,monthId:1,week:1,section:"variable",name:"Micropago sin fecha",amount:0.01,date:null,accountId:4,sortOrder:1});
+    await p.addInitScript(({m,key,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"v3":"actual",full:"actual"}));}},{m,key,width});
+    await p.goto(root+"#/patrimonio");
+    const tree=p.locator('[data-page-layout="cuentas"] [data-panel="estructura"]'), group=tree.locator('[data-group="disponible"]');
+    await tree.getByRole("heading",{name:"Estructura de cuentas"}).waitFor();
+    const bank=group.locator(".ec-bank").filter({has:p.getByRole("heading",{name:"Banco A",exact:true})});
+    const groupTotal=group.locator("summary .ec-total"), bankTotal=bank.locator(".ec-bank-head .ec-total");
+    assert.match(await groupTotal.innerText(),/\$115\.02.*provisional/);
+    assert.match(await bankTotal.innerText(),/\$105.*provisional/);
+    const before=await p.evaluate(k=>localStorage.getItem(k),key);
+    await tree.getByRole("searchbox",{name:"Buscar en tus cuentas"}).fill("Débito diario");
+    assert.equal(await group.locator(".ec-account").count(),1,"solo la cuenta del alias coincide");
+    assert.equal(await group.locator(".ec-account [data-saldo-provisional]").count(),0,"la cuenta visible sí está confirmada");
+    assert.match(await groupTotal.innerText(),/\$115\.02.*provisional/,"el total no pierde el aviso al ocultar una cuenta por revisar");
+    assert.match(await bankTotal.innerText(),/\$105.*provisional/,"el banco conserva el aviso");
+    assert.match(await tree.innerText(),/totales completos/,"no se confunden con la suma de coincidencias");
+    await tree.getByRole("searchbox",{name:"Buscar en tus cuentas"}).fill("Alias confirmado");
+    assert.match(await groupTotal.innerText(),/\$115\.02.*provisional/,"el total de todas las cuentas sigue provisional");
+    const otherBank=group.locator(".ec-bank").filter({has:p.getByRole("heading",{name:"Banco B",exact:true})});
+    assert.doesNotMatch(await otherBank.locator(".ec-bank-head .ec-total").innerText(),/provisional/,"el aviso no se propaga a un banco confirmado");
+    await tree.getByRole("searchbox",{name:"Buscar en tus cuentas"}).fill("");
+    assert.match(await bankTotal.innerText(),/\$105.*provisional/);
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"buscar no escribe datos");
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"sin desborde");
+    await cx.close();
+  }
+  console.log("PASS bank/account hierarchy filtered balance certainty 320/390/430");
   {
     // Sin ninguna cuenta: el árbol dice por dónde empezar y el botón lleva al formulario.
     const cx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "block", reducedMotion: "reduce", timezoneId: "America/New_York" });

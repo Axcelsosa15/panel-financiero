@@ -41,6 +41,12 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
   const [query, setQuery] = useState("");
   const tree = useMemo(() => filtrarArbol(fullTree, query), [fullTree, query]);
   const totalRecords = fullTree.groups.reduce((n, group) => n + group.count, 0);
+  // Search removes rows, not the balances already summed for each scope.
+  // Preserve evidence from every underlying account, including hidden rows.
+  const saldoCalidadCompleta = useMemo(() => new Map(fullTree.groups.map(group => {
+    const banks = new Set(group.banks.filter(bank => bank.accounts.some(a => saldoCalidad.get(a.id)?.length)).map(bank => bank.id));
+    return [group.id, banks];
+  })), [fullTree, saldoCalidad]);
   // Grupos cerrados a mano: se recuerdan en este aparato. Un grupo vacío siempre empieza cerrado.
   const [cerrados, setCerrados] = useState(() => new Set(leerCerrados()));
   const toggleGroup = (id, open) => setCerrados(prev => {
@@ -104,7 +110,7 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
       {totalRecords >= BUSCAR_DESDE || query ? (
         <div className="ec-search">
           <input className="edit" type="search" aria-label="Buscar en tus cuentas" placeholder="Buscar cuenta, banco o tarjeta" value={query} onChange={event => setQuery(event.target.value)} />
-          {query ? <p className="hint" role="status">{tree.matches ? cuenta(tree.matches, "coincidencia", "coincidencias") : "Nada coincide con esa búsqueda."}</p> : null}
+          {query ? <p className="hint" role="status">{tree.matches ? <>{cuenta(tree.matches, "coincidencia", "coincidencias")} · Los importes son totales completos, no solo las coincidencias.</> : "Nada coincide con esa búsqueda."}</p> : null}
         </div>
       ) : null}
       {status ? (
@@ -135,14 +141,14 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
               onToggle={event => { if (!tree.filtered && group.count > 0) toggleGroup(group.id, event.currentTarget.open); }}>
               <summary>
                 <span className="ec-group-name"><strong>{group.label}</strong><small>{group.count ? cuenta(group.count, "registro", "registros") : "Vacío"} · {group.hint}</small></span>
-                <Total total={group.total} card={group.id === "tarjetas" || group.id === "deudas"} provisional={group.banks.some(bank=>bank.accounts.some(a=>saldoCalidad.get(a.id)?.length))} />
+                <Total total={group.total} card={group.id === "tarjetas" || group.id === "deudas"} provisional={Boolean(saldoCalidadCompleta.get(group.id)?.size)} />
               </summary>
               {group.note ? <p className="hint ec-note">{group.note}</p> : null}
               {group.banks.map(bank => (
                 <div key={bank.id} className="ec-bank">
                   <div className="ec-bank-head">
                     <h3>{bank.name}</h3>
-                    <Total total={bank.total} card={group.id === "tarjetas"} provisional={bank.accounts.some(a=>saldoCalidad.get(a.id)?.length)} />
+                    <Total total={bank.total} card={group.id === "tarjetas"} provisional={saldoCalidadCompleta.get(group.id)?.has(bank.id)} />
                   </div>
                   <ul className="ec-accounts">
                     {bank.accounts.map(account => (
