@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { leerReglas, normalizeReglas, reglaPara, reglaParaCaptura, renameReglas, textoRegla } from "./reglasSettings.js";
+import { leerReglas, normalizeReglas, reglaPara, reglaParaCaptura, reglaParaPendiente, renameReglas, textoRegla } from "./reglasSettings.js";
 import { normalizeImportModel } from "./importModel.js";
 import { initialData } from "./initial.js";
 import { loadModel, openDb, replaceModel } from "./db.js";
@@ -75,6 +75,13 @@ assert.equal(reglaParaCaptura("UBER", "ingreso", reglas, captureCats), null);
 assert.equal(reglaParaCaptura("UBER", "deuda", reglas, captureCats), null);
 assert.deepEqual(reglaParaCaptura("NOMINA ACME", "ingreso", reglas, captureCats), {group:"ingreso",name:"Sueldo"});
 assert.equal(reglaParaCaptura("UBER", "variable", reglas, []), null, "category deleted: do not recreate it");
+// The pending ledger keeps its section and amount, and only proposes a
+// matching current user-authored rule. No inference from arbitrary history.
+const p = {section:"variable",name:null,amount:0.01,notes:"UBER EATS 77"};
+assert.deepEqual(reglaParaPendiente(p, reglas, captureCats), {name:"Comida", clave:"variable:uber eats"});
+assert.deepEqual(reglaParaPendiente({...p,bank:{text:"UBER 222"}}, reglas,captureCats), {name:"Transporte",clave:"variable:uber"});
+for (const bad of [{...p,section:"fijo"},{...p,name:"Ya asignado"},{...p,transferGroupId:10},{...p,amount:null},{...p,amount:0.001},{...p,notes:"UBERX"}]) assert.equal(reglaParaPendiente(bad,reglas,captureCats),null);
+assert.equal(reglaParaPendiente(p,reglas,[]),null,"regla de categoría eliminada no es sugerencia");
 assert.deepEqual(renameReglas(reglas, "Transporte", "Viajes", "variable")[0], { ...UBER, categoria: "Viajes" });
 assert.deepEqual(renameReglas(reglas, "Transporte", "Viajes", "fijo"), reglas, "otro tipo no se toca");
 assert.equal(textoSugerido("SUPER NORTE S.A. 0123 MEXICO"), "super norte s");
