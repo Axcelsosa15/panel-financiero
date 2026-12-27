@@ -188,7 +188,10 @@ try {
       ["variable", "Colchón QA", 9], // lo cubre la línea de ahorro
       ["variable", null, 7],
     ];
-    const meses = otro ? [activo, otro] : [activo];
+    const prev = new Date(activo.year, activo.month - 2, 15);
+    const historico = {id:9999,year:prev.getFullYear(),month:prev.getMonth()+1,kind:"history",label:"Hist QA",sortOrder:9999};
+    conPlan.months.push(historico);
+    const meses = [...(otro ? [activo, otro] : [activo]), historico];
     conPlan.txns = meses.flatMap((mes, m) => gastos.map(([section, name, amount], i) => ({
       id: m * 100 + i + 1, monthId: mes.id, week: 3, section, name, amount, sortOrder: i + 1, paid: 1,
       date: `${mes.year}-${String(mes.month).padStart(2, "0")}-15`,
@@ -217,6 +220,11 @@ try {
       await page.goto(`${root}#/plan/mes/${mes.id}`);
       const tarjeta = page.locator(".s-card").filter({ has: page.getByRole("heading", { name: "Plan por categoría" }) });
       await tarjeta.waitFor();
+      const contexto = tarjeta.getByText(mes.kind === "history" ? "Comparación con los límites vigentes, no es el presupuesto histórico." : "Los límites vigentes se comparten entre meses.", {exact:true});
+      await contexto.waitFor({timeout:4000});
+      const editar = tarjeta.getByRole("link",{name:"Editar límites vigentes →",exact:true});
+      assert.equal(await editar.getAttribute("href"),"#/plan/presupuesto");
+      assert.ok((await editar.boundingBox()).height>=44,`${label}: enlace táctil`);
       const filas = await tarjeta.locator(".s-mes-plan li").evaluateAll((all) => all.map((li) => [li.querySelector("span").innerText.trim(), li.querySelector("strong").innerText, li.className.includes("is-over")]));
       const conLimite = filas.filter(([, texto]) => !/sin límite/.test(texto)).map(([nombre, texto, over]) => [nombre, dinero(texto), over]).sort();
       assert.deepEqual(conLimite, limites, `${label}: ${mes === activo ? "mes activo" : "otro mes"}`);
