@@ -163,15 +163,18 @@ export function useSharedScenario(state, save, input, setInput) {
     if (seen.current === storedKey) return;
     const before = JSON.parse(seen.current);
     seen.current = storedKey;
-    if (pending.current) {
-      // Another tab/device saved while this form had a valid pending edit.
-      // Adopt remote values for fields the user did not change. For fields
-      // they changed, preserve the existing local-pending priority. Otherwise
-      // the autosave sends an old value for an unrelated remote field.
-      const draft = scenarioBody(input);
-      if (!draft) return;
-      const untouched = PAYCHECK_KEYS.filter(key => sameField(key, draft, before));
-      if (untouched.some(key => !sameField(key, draft, stored))) {
+    const draft = scenarioBody(input);
+    if (pending.current || !draft || failedBodyKey === JSON.stringify(draft)) {
+      // Rebase only untouched fields, even when one input is currently invalid
+      // or a save failed. An invalid field has no parseable value but is still
+      // a local edit, not permission to replace it on remote refresh.
+      const untouched = PAYCHECK_KEYS.filter(key => {
+        try {
+          const value = paycheckAmount(input?.[key], message => { throw Error(message); });
+          return sameField(key, { [key]: value }, before);
+        } catch { return false; }
+      });
+      if (untouched.some(key => !sameField(key, before, stored))) {
         adopting.current = true;
         setInput(prev => {
           const next = { ...prev };

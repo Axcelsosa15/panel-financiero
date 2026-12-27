@@ -814,8 +814,27 @@ try {
     await p.clock.runFor(1200);
     assert.equal((await stored()).net,600.01,"la edición local pendiente con el mismo campo conserva la prioridad anterior");
     assert.equal((await stored()).weekly,222.22);
+    // An invalid draft cannot be queued or saved, but must remain editable.
+    // The peer updates another saved field and then the dirty field itself.
+    await net.fill("-1");
+    const draftError=p.getByText(/Completa los importes en dólares/).first();
+    await draftError.waitFor();
+    await peer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.settings.paycheck.weekly=333.33;m.accounts[0].openingBalance=1300;localStorage.setItem(k,JSON.stringify(m));},key);
+    await waitCash("1300");await p.clock.runFor(1200);
+    assert.equal(await net.inputValue(),"-1","la edición inválida no se pierde al recibir otro campo");
+    assert.equal(await weekly.inputValue(),"333.33");await draftError.waitFor();
+    assert.equal((await stored()).net,600.01,"no guardar el borrador inválido");
+    assert.equal((await stored()).weekly,333.33);
+    await peer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.settings.paycheck.net=660.03;m.accounts[0].openingBalance=1400;localStorage.setItem(k,JSON.stringify(m));},key);
+    await waitCash("1400");await p.clock.runFor(1200);
+    assert.equal(await net.inputValue(),"-1","la edición inválida local sigue visible si cambia ese mismo campo");
+    assert.equal((await stored()).net,660.03,"sin guardar el borrador inválido se conserva el valor remoto");
+    await net.fill("601.01");await p.clock.runFor(1200);
+    assert.equal((await stored()).net,601.01,"corregir el importe guarda la edición local");
+    assert.equal((await stored()).weekly,333.33,"conservar el campo remoto adoptado");
+    await draftError.waitFor({state:"hidden"});
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-    await cx.close();console.log("PASS Cheque preserva edición concurrente",route,width);
+    await cx.close();console.log("PASS Cheque preserva edición concurrente válida e inválida",route,width);
   }
   console.log("Simple browser checks passed.");
 } finally {
