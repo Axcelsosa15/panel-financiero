@@ -110,4 +110,35 @@ const whole=dedupeBankRows(base,interleaved);assert.equal(whole.txns.length,2);a
 // reference in another account is independent, since it is account-scoped.
 const different=mergeModels(base,side([txn(1)]),side([txn(101,{bank:b}),txn(102,{accountId:2})]),[]);
 assert.equal(different.txns.length,3);assert.equal(flow(different).totals.outCents,3702);checks++;
+// The other device may have retained another transfer under the original
+// shared numeric group, then deleted the first transfer. A concurrent edit
+// of the original must preserve two complete, separate transfer events.
+{
+  const original=side(transfer(5,5,2,parsedBank("QA entrada A",7.25)).map((row,i)=>({
+    ...row,amount:7.25,creationId:["a","b"][i].repeat(32),
+    ...(i===0?{bank:parsedBank("QA salida A",-7.25)}:{})
+  })));
+  const other=side(transfer(5,5,3,parsedBank("QA entrada B",12.34)).map((row,i)=>({
+    ...row,amount:12.34,creationId:["c","d"][i].repeat(32),
+    ...(i===0?{bank:parsedBank("QA salida B",-12.34)}:{})
+  })));
+  const combined=mergeModels(base,other,original,[]);
+  assert.equal(combined.txns.length,4);
+  const remote={...combined,txns:combined.txns.filter(t=>["c","d"].includes(t.creationId[0]))};
+  const edited={...original,txns:original.txns.map(t=>({...t,amount:8.25}))};
+  const expect=(left,right,editedOriginal)=>{
+    const model=mergeModels(original,left,right,[]);
+    const groups=new Map();
+    for(const row of model.txns){const rows=groups.get(row.transferGroupId)||[];rows.push(row);groups.set(row.transferGroupId,rows);}
+    assert.equal(groups.size,editedOriginal?2:1);
+    for(const rows of groups.values()){assert.equal(rows.length,2);assert.equal(rows[0].amount,rows[1].amount);assert.deepEqual(rows.map(t=>t.transferLeg).sort(),["in","out"]);}
+    const f=flow(model);
+    assert.equal(f.totals.balanceBankTodayCents,30000);
+    assert.deepEqual(f.edges.map(e=>[e.fromAccountId,e.toAccountId,e.cents]).sort((a,b)=>a[1]-b[1]),editedOriginal?[[1,2,825],[1,3,1234]]:[[1,3,1234]]);
+    assert.deepEqual(mergeModels(model,model,model,[]),model);
+    checks++;
+  };
+  for(const [l,r] of [[edited,remote],[remote,edited]])expect(l,r,true);
+  for(const [l,r] of [[original,remote],[remote,original]])expect(l,r,false);
+}
 console.log("PASS bank statement collision guard:",checks,"deterministic cases; exact cents, both device directions, retry, no source mutation, no ref exposure");

@@ -66,6 +66,44 @@ const clone = (value) => structuredClone(value);
   console.log("ok  operaciones iguales conservadas, reintento único y edición o borrado después de renumerar");
 }
 
+// A shared numeric ID can now refer to another operation after the other
+// device merged independently and removed the original. The new operation
+// must not inherit the edited value (or the older operation's relationships).
+{
+  const earlier = { ...txn(3, "Café", 7.25), accountId: 1, creationId: "a".repeat(32), bank: { ref: "b1:cafe:1", text: "Café" } };
+  const other = { ...txn(3, "Gas", 12.34), accountId: 1, creationId: "b".repeat(32), bank: { ref: "b1:gas:1", text: "Gas" } };
+  const clean = { ...base, txns: [], accounts: [{ id: 1, name: "Banco", openingBalance: 50 }] };
+  const recorded = { ...clean, txns: [earlier] };
+  const combined = mergeModels(clean, { ...clean, txns: [other] }, recorded);
+  assert.equal(combined.txns.length, 2);
+  const remote = { ...combined, txns: combined.txns.filter(t => t.creationId !== earlier.creationId),
+    plans: [{ id: 1, name: "Gas", paidTxnId: other.id, creationId: "c".repeat(32) }] };
+  const edited = { ...recorded, txns: [{ ...earlier, amount: 8.25 }] };
+  const result = (left,right)=>mergeModels(recorded,left,right);
+  for(const merged of [result(edited,remote),result(remote,edited)]){
+    assert.equal(merged.txns.length, 2, "a local edit survives the other device's deletion of its original identity");
+  const restoredEarlier = merged.txns.find(t => t.creationId === earlier.creationId);
+  const restoredOther = merged.txns.find(t => t.creationId === other.creationId);
+  assert.equal(restoredEarlier.amount, 8.25);
+  assert.equal(restoredEarlier.bank.ref, earlier.bank.ref);
+  assert.equal(restoredOther.amount, 12.34);
+  assert.equal(restoredOther.bank.ref, other.bank.ref);
+  assert.notEqual(restoredEarlier.id, restoredOther.id);
+  assert.equal(merged.plans[0].paidTxnId, restoredOther.id);
+  assert.equal(merged.txns.reduce((sum,t)=>sum+Math.round(t.amount*100),0),2059);
+    assert.deepEqual(mergeModels(merged,merged,merged),merged,"retry is stable");
+  }
+  for(const unchanged of [recorded,{...recorded,txns:[]}]){
+    for(const merged of [result(unchanged,remote),result(remote,unchanged)]){
+      assert.equal(merged.txns.length,1,"no edit: only the new identity survives");
+      assert.equal(merged.txns[0].creationId,other.creationId);
+      assert.equal(merged.txns[0].amount,12.34);
+      assert.equal(merged.plans[0].paidTxnId,merged.txns[0].id);
+    }
+  }
+  console.log("ok  deleted shared bank identity never receives a different record's cents or plan linkage");
+}
+
 // 3. Borrado sin cambios del otro lado → se borra; borrado vs cambiado → se queda.
 {
   const local = clone(base);
