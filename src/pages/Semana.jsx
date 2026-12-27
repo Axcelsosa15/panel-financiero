@@ -10,6 +10,7 @@ import { DateEdit, Edit } from "../ui";
 import { SECTIONS, LEDGER_MARK_LABEL, resolveMonth, sectionOptions } from "../ledgerSections";
 import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import LedgerTools from "../LedgerTools";
+import SemanaSinLinea from "../SemanaSinLinea.jsx";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 
 export default function Semana({ state, save, route }) {
@@ -182,6 +183,7 @@ export default function Semana({ state, save, route }) {
         </article>
       </section>
 
+      <SemanaSinLinea key={`${current.id}-${weekNum}`} state={state} items={weekItems} monthId={current.id} weekNum={weekNum} />
       <section className="traffic-board" aria-label="Estado de la semana">
         <span className={`traffic-chip ${week.flow >= 0 ? "traffic-ok" : "traffic-warn"}`}>
           {!flowItems.length ? "Sin movimientos" : week.flow > 0 ? "Sobra dinero" : week.flow < 0 ? "Sale más de lo que entra" : "Entra lo mismo que sale"}

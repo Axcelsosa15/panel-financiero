@@ -6,6 +6,9 @@ import assert from "node:assert/strict";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
 import {partsFor} from "./installments.js";
+import {pairKey} from "./reconciliationReviews.js";
+import {assignToBudget,compute} from "./finance.js";
+import {semanaSinLinea} from "../src/semanaSinLinea.js";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 const key="panel-financiero-model-v1",base="http://127.0.0.1:4173/panel-financiero/#";
 const cases=[["2027-01",31],["2027-02",28],["2028-02",29],["2027-04",30]];
@@ -69,6 +72,89 @@ for(const [cycle,last] of cases)for(const width of [390,1440]){
  assert.equal((await getModel()).txns.length,3);assert.deepEqual(errors,[]);
  console.log("PASS",cycle,width,"exact 100.01, partial 20.17, current-only adjustment, end-month next cycle, transfer pair and cross-layout");
  await context.close();
+}
+// The trace reuses the engine even when signed legacy rows cancel out.
+for(const count of [360,4000]){
+ const lines=Array.from({length:200},(_,i)=>({id:i+1,group:"fijo",name:"Cubierto "+i,monthlyAmount:100,week:i%2?1:null,sortOrder:i}));
+ const items=Array.from({length:count},(_,i)=>({id:i+1,week:1,section:["fijo","variable","ahorro","deuda"][i%4],name:i%2?"Sin línea "+(i%100):"Cubierto "+(i%200),amount:(i%3?1:-1)/100}));
+ const state={budget:{fijo:{lines}}};
+ const snapshot=JSON.stringify({state,items});
+ const expected=assignToBudget(lines,items).budgetUnplanned.total;
+ const t0=performance.now(),actual=semanaSinLinea(state,items);
+ const elapsed=performance.now()-t0;
+ assert.equal(actual.total,expected);
+ assert.equal(actual.rows.length,count/2);
+ assert.deepEqual(actual.rows.map(t=>t.id),items.filter((_,i)=>i%2).map(t=>t.id));
+ assert.equal(JSON.stringify({state,items}),snapshot,"read-only at scale");
+ console.log("PASS semana trace scale",count,Math.round(elapsed)+"ms");
+}
+{
+ const items=[{id:1,name:"Cancelado",week:1,section:"variable",amount:.01},{id:2,name:"Cancelado",week:1,section:"variable",amount:-.01}];
+ assert.deepEqual(semanaSinLinea({budget:{}},items),{rows:items,total:0},"dos movimientos sin línea pueden sumar cero");
+}
+// Budget trace: two legitimate identical expenses, a reviewed duplicate,
+// a matching line in another group, and weekly-only budget outside this week.
+for(const [width,route,daily] of [[320,"simple","actual"],[390,"simple","v3"],[430,"classic","actual"]]){
+ const today=new Date("2026-12-20T12:00:00"),model=seedToModel(initialData(today));
+ const month=model.months[0];
+ model.accounts=[{id:101,name:"Cuenta de prueba",kind:"banco",openingBalance:300,sortOrder:1}];
+ model.budgetLines=[
+  {id:501,name:"Mensual",group:"variable",monthlyAmount:100,week:null,sortOrder:1},
+  {id:502,name:"Cubierto cruzado",group:"deuda",monthlyAmount:100,week:null,sortOrder:2},
+  {id:503,name:"Solo otra semana",group:"variable",monthlyAmount:100,week:2,sortOrder:3},
+  {id:504,name:"Otro ingreso",group:"ingreso",monthlyAmount:100,week:null,sortOrder:4},
+  {id:505,name:"Esta semana",group:"variable",monthlyAmount:10,week:1,sortOrder:5},
+ ];
+ const row=(id,name,amount,section="variable",week=1,extra={})=>({id,name,amount,section,week,monthId:month.id,date:week===1?"2026-12-05":"2026-12-12",accountId:101,paid:1,sortOrder:id,...extra});
+ model.txns=[
+  row(1,"Dos gastos legítimos",.01),row(2,"Dos gastos legítimos",.01),
+  row(3,"Solo otra semana",5.07),row(4,"Solo otra semana",2.01,"variable",2),
+  row(5,"Mensual",9.11),row(6,"Cubierto cruzado",2.34),row(7,"Esta semana",4.56),
+  row(8,"Ingreso",100,"ingreso"),row(9,"Transferencia",99,"variable",1,{transferGroupId:900,transferLeg:"out"}),
+  row(10,"Revisado",1.03),row(11,"Revisado",1.03),
+  row(12,"Otro ingreso",.01),row(13,"Ahorro sin línea",.02,"ahorro"),
+  row(14,"Deuda sin línea",.03,"deuda"),
+ ];
+ model.settings.reconciliationReviews={"00000000-0000-4000-8000-000000000001":{action:"exclude",ids:[10,11],keepId:10,excludeId:11,key:pairKey(model.txns[9],model.txns[10]),reason:"Recibo repetido",at:today.toISOString()}};
+ const computed=compute(model,today);
+ assert.equal(computed.reconciliationExclusions[0].status,"active");
+ const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce"});
+ await context.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ const p=await context.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(12000);
+ const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));}},{model,key,daily});
+ try{
+  const weekBase=route==="simple"?"/plan/mes/":"/mes/";
+  await p.goto(base+weekBase+month.id+"/semana/1");
+  const region=p.getByRole("region",{name:"Movimientos sin línea de presupuesto"});
+  await region.waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  assert.match(await region.locator("summary").innerText(),/7 movimientos/);
+  assert.match(await region.locator("summary").innerText(),/\$6\.18/);
+  await region.locator("summary").click();
+  const ids=await region.getByRole("link",{name:/Editar movimiento/}).evaluateAll(links=>links.map(a=>Number(a.getAttribute("href").split("#mov-")[1])));
+  assert.deepEqual(ids,[1,2,3,10,12,13,14],"los dos gastos legítimos cuentan por separado; el excluido, ingreso, transferencia, otra semana y cubiertos no salen");
+  const text=await region.innerText();assert.match(text,/\$0\.01/);
+  const touch=await region.locator("summary,a").evaluateAll(els=>els.every(el=>el.getBoundingClientRect().height>=44));
+  assert.ok(touch,"acciones de al menos 44 px");
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"sin desborde horizontal");
+  const budget=region.getByRole("link",{name:"Revisar límites"});
+  assert.match(await budget.getAttribute("href"),/presupuesto(?:\/completo)?\/1$/);
+  await budget.click();
+  const indicators=p.getByRole("region",{name:"Indicadores de presupuesto"});
+  await indicators.waitFor();assert.match(await indicators.innerText(),/Semana 1/);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"la revisión de límites no escribe datos");
+  await p.goto(base+weekBase+month.id+"/semana/1");
+  await region.locator("summary").click();
+  await region.getByRole("link",{name:/Editar movimiento.*Dos gastos legítimos/}).first().click();
+  await p.locator("#mov-1").waitFor();
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"traza y navegación no escriben datos");
+  await p.goto(base+weekBase+month.id+"/semana/2");
+  await p.getByRole("region",{name:"Totales de la semana"}).waitFor();
+  assert.equal(await p.getByRole("region",{name:"Movimientos sin línea de presupuesto"}).count(),0,"no confunde línea de otra semana");
+  assert.deepEqual(errors,[]);
+  console.log("PASS semana sin línea",width,route,"7 registros, $6.18, revisión, enlaces y solo lectura");
+ }finally{await context.close();}
 }
 console.log("PASS weekly workflow 8 calendar/viewport cases");
 }finally{await browser.close();}
