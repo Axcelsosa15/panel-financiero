@@ -221,8 +221,8 @@ export function readLastDownload({ storage } = {}) {
   try {
     const text = store.getItem(DOWNLOAD_KEY);
     if (!text) return null;
-    const date = new Date(text);
-    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+    const ms = validDownloadTimestamp(text);
+    return ms == null ? null : new Date(ms).toISOString();
   } catch {
     return null;
   }
@@ -233,6 +233,15 @@ function validTimestamp(value) {
   if (typeof value !== "string") return null;
   const ms = Date.parse(value);
   return Number.isFinite(ms) && new Date(ms).toISOString() === value ? ms : null;
+}
+
+/** Descargas guardan ISO en UTC. También acepta el formato histórico sin
+ * milisegundos, pero nunca la normalización de fechas civiles imposibles. */
+function validDownloadTimestamp(value) {
+  if (typeof value !== "string") return null;
+  const canonical = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)
+    ? value.replace(/Z$/, ".000Z") : value;
+  return validTimestamp(canonical);
 }
 
 /** Una sincronización reciente solo cuenta si se confirmó y no hay cambios pendientes. */
@@ -284,11 +293,12 @@ export function readBackupSnooze({ storage, now = new Date() } = {}) {
 export function backupReminder({ lastDownload = null, now = new Date(), hasData = true, syncStatus = null, snoozeUntil = null } = {}) {
   if (!hasData || activeSnooze(snoozeUntil, now)) return null;
   const cloudCurrent = backupCloudCurrent(syncStatus, now);
-  const then = lastDownload ? new Date(lastDownload) : null;
-  if (!then || !Number.isFinite(then.getTime()) || then.getTime() > now.getTime()) {
+  const then = validDownloadTimestamp(lastDownload);
+  const current = now.getTime();
+  if (then == null || !Number.isFinite(current) || then > current) {
     return { due: true, never: true, days: null, cloudCurrent };
   }
-  const elapsed = now.getTime() - then.getTime();
+  const elapsed = current - then;
   if (elapsed > (cloudCurrent ? 30 * DAY_MS : WEEK_MS)) {
     return { due: true, never: false, days: Math.floor(elapsed / DAY_MS), cloudCurrent };
   }
