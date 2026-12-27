@@ -146,6 +146,12 @@
 .simulador-tower .sim-esc-respuestas:empty { display: none; }
 .simulador-tower .sim-esc-frase { display: grid; gap: 8px; margin: 0; padding: 10px 12px; border-inline-start: 3px solid var(--positive, #047857); font-weight: 600; }
 .simulador-tower .sim-esc-frase.is-mal { border-color: var(--negative, #b42318); }
+.simulador-tower .sim-esc-frase.is-provisional { border-color: var(--warning, #9a6700); }
+.simulador-tower .sim-esc-avisos { border: 1px solid var(--border, #cfd8d3); border-radius: 12px; padding: 8px 12px; overflow-wrap: anywhere; }
+.simulador-tower .sim-esc-avisos summary { min-height: 44px; display: list-item; cursor: pointer; font-weight: 650; padding-block: 8px; }
+.simulador-tower .sim-esc-avisos summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.simulador-tower .sim-esc-avisos ul { padding-inline-start: 20px; margin-block: 6px; }
+.simulador-tower .sim-esc-avisos a { display: inline-flex; align-items: center; min-height: 44px; }
 .simulador-tower .sim-esc-frase p { margin: 0; }
 
 /* Tu plan se queda a la vista y A y B pasan por al lado. Los renglones van

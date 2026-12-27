@@ -81,7 +81,7 @@ try {
     const col = (letra) => esc.locator(`[data-col="${letra}"]`);
     await col("plan").waitFor();
     assert.equal(await esc.locator(".sim-esc-col").count(), 1, `${donde}: empieza con tu plan`);
-    assert.match(await col("plan").locator('[data-dato="falta"]').innerText(), /Nunca/, donde);
+    assert.match(await col("plan").locator('[data-dato="falta"]').innerText(), /Nunca|Sin faltante total proyectado/, donde);
 
     await esc.getByRole("button", { name: "Comprar algo", exact: true }).click();
     const a = esc.locator('[data-cambio="compra"]');
@@ -110,7 +110,7 @@ try {
     await esc.locator('[data-respuesta="falta"]').nth(1).getByRole("button", { name: `Comprar desde el ${fechaCorta(salida.cambio.fecha)}` }).click();
     await esc.locator('[data-respuesta="aguanta"]').waitFor();
     assert.equal(await a.getByLabel("Qué día").inputValue(), salida.cambio.fecha, donde);
-    assert.match(await col("B").locator('[data-dato="falta"]').innerText(), /Nunca/, donde);
+    assert.match(await col("B").locator('[data-dato="falta"]').innerText(), /Nunca|Sin faltante total proyectado/, donde);
     assert.equal(await col("A").locator('[data-dato="falta"]').innerText(), fechaCorta(cara.falta), `${donde}: A sigue igual`);
 
     // Además, pagar más: con el deslizador, desde el teclado.
@@ -148,7 +148,7 @@ try {
       await esc.getByText(/Corrige el dato marcado/).waitFor();
       assert.equal(await esc.locator('[data-col="A"] [data-dato="bajo"]').innerText(), "—", invalid);
     }
-    assert.match(await esc.locator('[data-col="plan"]').innerText(), /Nunca/, "tu plan sigue calculado");
+    assert.match(await esc.locator('[data-col="plan"]').innerText(), /Nunca|Sin faltante total proyectado/, "tu plan sigue calculado");
     await esc.getByLabel("Cuánto entra ($)").fill("$1,200");
     await esc.locator('[data-respuesta="aguanta"]').waitFor();
     await p.reload();
@@ -175,6 +175,33 @@ try {
     await cx.close();
   }
   console.log("ok  se guarda, avisa lo mal escrito y no inventa sin datos");
+
+  // El simulador usa la misma advertencia de cobertura por cuenta que Cheque.
+  for (const width of [320, 390, 430]) {
+    const m = hogar({ debts: [], budgetLines: [], accounts: [
+      { id: 1, kind: "banco", name: "Débito QA", openingBalance: 25, sortOrder: 1 },
+      { id: 2, kind: "banco", name: "Reserva QA", openingBalance: 225, sortOrder: 2 },
+    ] });
+    m.settings.paycheck = { net: 0, hourlyNet: 0, essentials: 0, weekly: 0, floor: 0 };
+    m.txns = [{ id: 1, monthId: m.months.find(month => month.year === 2026 && month.month === 12).id, week: 4, date: "2026-12-23", section: "variable", name: "Pago próximo", amount: 80, accountId: 1, sortOrder: 1 }];
+    const { cx, p, esc, modelo, errores } = await abrir({ route: "/plan/simulador", daily: "v3", width, m });
+    const antes = await modelo();
+    const avisos = esc.locator(".sim-esc-avisos");
+    await avisos.locator("summary").waitFor();
+    assert.match(await avisos.locator("summary").innerText(), /saldo total no garantiza el de cada cuenta/);
+    assert.equal(await esc.locator('[data-col="plan"] [data-dato="falta"]').innerText(), "Sin faltante total proyectado");
+    assert.ok((await avisos.locator("summary").boundingBox()).height >= 44);
+    await avisos.locator("summary").focus(); await p.keyboard.press("Enter");
+    await avisos.getByText(/Débito QA: faltan \$55\.00/).waitFor();
+    await esc.getByRole("button", {name: "Comprar algo", exact: true}).click();
+    await esc.getByLabel("Cuánto cuesta ($)").fill("10");
+    await esc.locator('[data-respuesta="aguanta"]').getByText(/quedan avisos por revisar/).waitFor();
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
+    assert.equal(await modelo(), antes);
+    assert.deepEqual(errores, []);
+    await cx.close();
+  }
+  console.log("ok  cuenta específica: $250 total/$25 débito/$80 pago advierte $55 exactos, 320/390/430");
 
   // Volatilidad usa semanas civiles cerradas; no confunde $0 con ausencia.
   function hogarVol(grande = false, sinCheque = false) {
