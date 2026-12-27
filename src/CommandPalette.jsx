@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { buildCommandItems, commandResults } from "./commandItems";
+import { buildCommandItems, commandMatches, visibleCommandResults } from "./commandItems";
 import {useDialogFocusTrap} from "./master/useDialogFocusTrap.js";
 import {buildDataIndex} from "./simple/buscador.js";
+import "./commandPalette.css";
 
 export default function CommandPalette({
   open,
@@ -19,9 +20,12 @@ export default function CommandPalette({
   sideCollapsed = false,
 }) {
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
+  const [activeId, setActiveId] = useState(null);
+  const [kind, setKind] = useState("");
+  const [limit, setLimit] = useState(6);
   const inputRef = useRef(null);
   const dialogRef = useRef(null);
+  const listRef = useRef(null);
   useDialogFocusTrap(open,dialogRef,{ onEscape: onClose });
 
   const items = useMemo(
@@ -54,22 +58,32 @@ export default function CommandPalette({
   );
   const indexing=Boolean(open&&query.trim());
   const dataIndex=useMemo(()=>indexing?buildDataIndex(state):null,[indexing,state]);
-  const filtered = useMemo(() => open?commandResults(items,state,query,dataIndex,immersive):[],[open,items,state,query,dataIndex,immersive]);
+  const matches = useMemo(() => open ? commandMatches(items, state, query, dataIndex) : { pages: [], groups: [] }, [open, items, state, query, dataIndex]);
+  // A live state refresh may remove a filtered group. Return to all rather
+  // than showing an empty result set under a filter that no longer exists.
+  const selectedKind = matches.groups.some(group => group.kind === kind) ? kind : "";
+  const {items: filtered, total} = useMemo(() => visibleCommandResults(matches, { kind: selectedKind, limit, immersive }), [matches, selectedKind, limit, immersive]);
+  const active = Math.max(0, filtered.findIndex(item => item.id === activeId));
+
+  function resetResults(nextKind = "") {
+    setKind(nextKind);
+    setLimit(6);
+    setActiveId(null);
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }
 
   useEffect(() => {
     if (!open) return undefined;
     setQuery("");
-    setActive(0);
+    setKind("");
+    setLimit(6);
+    setActiveId(null);
+    if (listRef.current) listRef.current.scrollTop = 0;
     const id = window.requestAnimationFrame(() => inputRef.current?.focus());
     return () => {
       window.cancelAnimationFrame(id);
     };
   }, [open]);
-
-  useEffect(() => {
-    setActive(0);
-  }, [query]);
-
 
   useEffect(()=>{if(open&&filtered[active])document.getElementById(`cmd-option-${active}`)?.scrollIntoView({block:"nearest"});},[open,active,filtered]);
   if (!open) return null;
@@ -84,10 +98,10 @@ export default function CommandPalette({
   function onInputKeyDown(event) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActive((index) => Math.min(index + 1, Math.max(0, filtered.length - 1)));
+      setActiveId(filtered[Math.min(active + 1, Math.max(0, filtered.length - 1))]?.id ?? null);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActive((index) => Math.max(0, index - 1));
+      setActiveId(filtered[Math.max(0, active - 1)]?.id ?? null);
     } else if (event.key === "Enter") {
       event.preventDefault();
       runItem(filtered[active]);
@@ -116,10 +130,19 @@ export default function CommandPalette({
           role="combobox" aria-autocomplete="list" aria-expanded={filtered.length>0}
           aria-controls="cmd-results" aria-activedescendant={filtered[active]?`cmd-option-${active}`:undefined}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => { setQuery(event.target.value); resetResults(); }}
           onKeyDown={onInputKeyDown}
         /><button type="button" className="ghost cmd-close" aria-label="Cerrar salto rápido" onClick={onClose}>×</button></div>
-        <ul id="cmd-results" className="cmd-list" role="listbox" aria-label="Resultados">
+        {query.trim() && matches.groups.length > 0 && (
+          <div className="cmd-result-controls">
+            <select aria-label="Filtrar por tipo de resultado" value={selectedKind} onChange={event => { resetResults(event.target.value); inputRef.current?.focus({ preventScroll: true }); }}>
+              <option value="">Todos ({matches.pages.length + matches.groups.reduce((sum, group) => sum + group.entries.length, 0)})</option>
+              {matches.groups.map(group => <option key={group.kind} value={group.kind}>{group.label} ({group.entries.length})</option>)}
+            </select>
+            <span role="status">{filtered.length} de {total}</span>
+          </div>
+        )}
+        <ul ref={listRef} id="cmd-results" className="cmd-list" role="listbox" aria-label="Resultados">
           {filtered.length === 0 ? (
             <li className="cmd-empty" role="presentation">Sin coincidencias. Prueba “deudas”, “45.20” o “marzo”.</li>
           ) : (
@@ -134,7 +157,7 @@ export default function CommandPalette({
                     role="option" id={`cmd-option-${index}`} tabIndex={-1}
                     aria-selected={index === active}
                     className={index === active ? "cmd-item is-active" : "cmd-item"}
-                    onMouseEnter={() => setActive(index)}
+                    onMouseMove={event => { if (event.movementX || event.movementY) setActiveId(item.id); }}
                     onClick={() => runItem(item)}
                   >
                     <span className="cmd-item-label">{item.label}</span>
@@ -145,6 +168,14 @@ export default function CommandPalette({
             })
           )}
         </ul>
+        {filtered.length < total && (
+          <button type="button" className="cmd-show-more" onClick={() => {
+            // Keep the same keyboard selection while new rows are inserted.
+            setActiveId(filtered[active]?.id ?? null);
+            setLimit(value => value + 20);
+            inputRef.current?.focus({ preventScroll: true });
+          }}>Mostrar más resultados</button>
+        )}
         <p className="cmd-footer">
           <kbd>↑</kbd><kbd>↓</kbd> mover · <kbd>Enter</kbd> abrir · <kbd>Esc</kbd> cerrar ·{" "}
           <kbd>Ctrl</kbd>/<kbd>⌘</kbd><kbd>K</kbd> o <kbd>/</kbd>

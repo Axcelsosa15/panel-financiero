@@ -239,13 +239,28 @@ export function dataCommandItem(entry,immersive=false) {
  * Las pantallas van primero para que Enter siga abriendo la página que coincide.
  * Vacío deja la lista de siempre: no vuelca todos los movimientos.
  */
-export function commandResults(items, state, query, index = null, immersive=false) {
+export function commandMatches(items, state, query, index = null) {
   const pages = filterCommandItems(items, query);
-  if (!normaliza(query)) return pages;
-  const data = searchData(index??buildDataIndex(state), query, Number.POSITIVE_INFINITY);
-  const grouped = [];
-  for (const group of orderedDataGroups(data,query)) {
-    grouped.push(...data.filter((entry) => entry.kind === group.kind).slice(0, 6).map(entry=>dataCommandItem(entry,immersive)));
-  }
-  return [...pages, ...grouped];
+  if (!normaliza(query)) return { pages, groups: [] };
+  const data = searchData(index ?? buildDataIndex(state), query, Number.POSITIVE_INFINITY);
+  const groups = orderedDataGroups(data, query).map(group => ({
+    ...group, entries: data.filter(entry => entry.kind === group.kind),
+  })).filter(group => group.entries.length);
+  return { pages, groups };
+}
+
+/** Keep the search match set intact; pagination is a presentation choice. */
+export function visibleCommandResults(matches, { kind = "", limit = 6, immersive = false } = {}) {
+  const pages = kind ? [] : matches.pages;
+  const groups = kind ? matches.groups.filter(group => group.kind === kind) : matches.groups;
+  return {
+    items: [...pages, ...groups.flatMap(group => group.entries.slice(0, limit).map(entry => dataCommandItem(entry, immersive)))],
+    total: pages.length + groups.reduce((sum, group) => sum + group.entries.length, 0),
+  };
+}
+
+// Compatibility: callers that just need the initial suggestions keep the same
+// result limit and ordering. The actual palette offers filtering/pagination.
+export function commandResults(items, state, query, index = null, immersive = false) {
+  return visibleCommandResults(commandMatches(items, state, query, index), { immersive }).items;
 }

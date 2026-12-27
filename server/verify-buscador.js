@@ -19,7 +19,7 @@ import { LIENZOS } from "../src/lienzos.js";
 import { anchorRecordId } from "../src/hashRoute.js";
 import { isSimpleRoute } from "../src/simple/routes.js";
 import { buildDataIndex, buildSearchIndex, normaliza, searchPanel, searchScreens } from "../src/simple/buscador.js";
-import { buildCommandItems, commandResults, dataCommandItem, filterCommandItems } from "../src/commandItems.js";
+import { buildCommandItems, commandResults, commandMatches, visibleCommandResults, dataCommandItem, filterCommandItems } from "../src/commandItems.js";
 
 const ok = (msg) => console.log("ok ", msg);
 
@@ -213,4 +213,19 @@ const exact=searchPanel(index,exactIndex,"Cuenta QA 38");
 assert.equal(exact.flat[0].id,"cuenta:38","exact account name above incidental transaction matches");
 const exactClassic=commandResults(buildCommandItems({state:heavySearch}),heavySearch,"Cuenta QA 38",exactIndex);
 assert.equal(exactClassic[0].id,"dato:cuenta:38","exact keyboard Enter targets the account");
+// Todos los registros coincidentes son alcanzables en Salto rápido. Antes se
+// perdía la séptima cuenta sin un contador, filtro, ni un botón para ver más.
+const large = { ...hogar, accounts: { rows: Array.from({ length: 38 }, (_, i) => ({ id: 101+i, name: "Banco prueba " + String(i+1).padStart(2,"0"), kind: "banco", balance: i })) } };
+const rows = commandMatches(buildCommandItems({ state: large }), large, "Banco prueba");
+const accountGroup = rows.groups.find(group => group.kind === "cuenta");
+assert.equal(accountGroup.entries.length, 38);
+const paged = visibleCommandResults(rows, { kind: "cuenta", limit: 6 });
+assert.equal(paged.total, 38);
+assert.equal(paged.items.length, 6);
+assert.ok(!paged.items.some(item => item.id === "dato:cuenta:138"));
+const expanded = visibleCommandResults(rows, { kind: "cuenta", limit: 46 });
+assert.equal(expanded.items.length, 38);
+assert.equal(new Set(expanded.items.map(item => item.id)).size, 38);
+assert.equal(expanded.items.find(item => item.id === "dato:cuenta:138").href, "#/cuentas#cuenta-138");
+assert.equal(visibleCommandResults(rows, { kind: "cuenta", limit: 46, immersive: true }).items.length, 38);
 console.log("PASS buscador");

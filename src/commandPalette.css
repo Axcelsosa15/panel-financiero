@@ -1,0 +1,24 @@
+/* Global-search pagination controls match touch targets in the daily search. */
+.cmd-result-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px 4px;
+  color: var(--muted);
+  font-size: .85rem;
+}
+.cmd-result-controls select {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.cmd-show-more {
+  display: block;
+  width: calc(100% - 24px);
+  min-height: 44px;
+  margin: 4px 12px 8px;
+  flex-shrink: 0;
+}
