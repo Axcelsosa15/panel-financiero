@@ -321,7 +321,7 @@ export function preserveReferencedParents(merged, local, remote) {
   let result = merged;
   for (const [parent, field, children] of [
     ["months","monthId",["txns"]],
-    ["accounts","accountId",["txns","plans"]],
+    ["accounts","accountId",["txns","plans","debts"]],
     ["investmentAccounts","investmentAccountId",["investments","investmentGoals"]],
   ]) {
     const rows = Array.isArray(result?.[parent]) ? result[parent] : [];
