@@ -45,6 +45,7 @@ suite node server/verify-pago-browser.mjs
 suite node server/verify-partial-debt-payment-browser.mjs
 suite node server/verify-deudas-encabezado-browser.mjs
 suite node server/verify-simple-browser.mjs
+suite node server/verify-paleta-respaldo-browser.mjs
 suite node server/verify-no-footer-connections-browser.mjs
 suite node server/verify-layout-modes-browser.mjs
 suite node server/verify-immersive-browser.mjs
@@ -81,6 +82,7 @@ suite node server/verify-movimiento-browser.mjs
 suite node server/verify-widgets-movimiento-browser.mjs
 suite node server/verify-detail-mobile-lock-browser.mjs
 suite node server/verify-anchor-history-browser.mjs
+suite node server/verify-route-aliases-browser.mjs
 suite node server/verify-draft-navigation-browser.mjs
 suite node server/verify-ajustes-continuity-browser.mjs
 suite node server/verify-workspace-continuity-browser.mjs
@@ -123,6 +125,7 @@ suite node server/verify-reconciliation-batch-browser.mjs
 suite node server/verify-reconciliation-paging-browser.mjs
 suite node server/verify-obligaciones-incompletas-browser.mjs
 suite node server/verify-account-widgets-browser.mjs
+suite node server/verify-transfer-evidence-browser.mjs
 suite node server/verify-creditor-layout-browser.mjs
 suite node server/verify-account-activity-browser.mjs
 

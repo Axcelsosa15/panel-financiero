@@ -21,6 +21,7 @@ export function goHash(href) {
  * @param {() => void} [options.onToggleDensity]
  * @param {() => void} [options.onToggleShell]
  * @param {() => void} [options.onToggleSide]
+ * @param {() => void} [options.onDownloadBackup]
  * @param {string} [options.density]
  * @param {boolean} [options.shellCollapsed]
  * @param {boolean} [options.sideCollapsed]
@@ -33,6 +34,7 @@ export function buildCommandItems({
   onToggleDensity,
   onToggleShell,
   onToggleSide,
+  onDownloadBackup,
   density = "comfortable",
   shellCollapsed = false,
   sideCollapsed = false,
@@ -185,6 +187,17 @@ export function buildCommandItems({
       hint: sideCollapsed ? "Ahora en riel" : "Ahora expandido",
       keywords: ["colapsar", "expandir", "lateral", "sidebar", "menú", "menu", "navegación", "navegacion", "riel"],
       run: onToggleSide,
+    });
+  }
+
+  if (typeof onDownloadBackup === "function") {
+    items.push({
+      id: "action:backup",
+      group: "Acciones",
+      label: "Descargar respaldo (JSON)",
+      hint: "Copia de tus datos",
+      keywords: ["respaldo", "copia", "descargar", "backup", "json", "exportar"],
+      run: onDownloadBackup,
     });
   }
 

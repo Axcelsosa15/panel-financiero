@@ -659,6 +659,199 @@ async function verifyPlanCreationCollision() {
   }
 }
 
+async function verifyReservationCollision(width=390) {
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const household=structuredClone(model);household.txns=[];
+  household.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:50,sortOrder:1}];
+  household.plans=[{id:1,name:"Apartado QA",section:"variable",amount:100,saved:0,dueDate:today,accountId:1,paidTxnId:null,paidDate:null,sortOrder:1}];
+  const mobile=await device(width,844,household),desktop=await device(1280,900,null);
+  const confirmed=page=>page.locator(".s-sync").getByText("Sincronizado",{exact:true}).first().waitFor();
+  try {
+    await signIn(mobile.page);await confirmed(mobile.page);
+    await signIn(desktop.page);await confirmed(desktop.page);
+    for(const d of [mobile,desktop]){
+      await d.page.goto(base+"/metas/apartar");
+      const card=d.page.getByRole("region",{name:"Apartado QA"});
+      const field=card.getByLabel("Otra cantidad para Apartado QA");
+      await field.waitFor();
+      assert.ok(await d.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"no horizontal overflow");
+      const target=await card.getByRole("button",{name:"Apartar",exact:true}).boundingBox();
+      assert.ok(target.width>=44&&target.height>=44,"touch target");
+      await d.context.setOffline(true);
+      await card.getByLabel("Otra cantidad para Apartado QA").fill("10.01");
+      await card.getByRole("button",{name:"Apartar",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).plans[0].saved===10.01,key,"local reservation exact");
+      assert.match(await card.locator(".s-big").innerText(),/\$10\.01/);
+    }
+    const left=JSON.parse(await localModel(mobile.page)).plans[0],right=JSON.parse(await localModel(desktop.page)).plans[0];
+    assert.notEqual(left.reservationState.ops[0].id,right.reservationState.ops[0].id);
+    await mobile.context.setOffline(false);await waitForUploaded(mobile.page);
+    assert.equal(rows.get(userId).model.plans[0].saved,10.01);
+    await desktop.context.setOffline(false);await waitForUploaded(desktop.page);
+    assert.equal(rows.get(userId).model.plans[0].saved,20.02);
+    assert.equal(rows.get(userId).model.txns.length,0);
+    for(const d of [mobile,desktop]){
+      await d.page.goto(base+"/mas");
+      await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).plans[0].saved===20.02,key,"both reservations are visible");
+      await d.page.goto(base+"/metas/apartar");
+      const card=d.page.getByRole("region",{name:"Apartado QA"});
+      assert.match(await card.locator(".s-big").innerText(),/\$20\.02/);
+      await d.page.goto(base+"/cuentas");
+      const cash=d.page.locator('[data-panel="cash-today"] .aw-hero');
+      assert.equal((await cash.innerText()).trim(),"$50.00");
+    }
+    assert.equal(rows.get(userId).model.plans[0].reservationState.ops.length,2);
+    assert.deepEqual([...mobile.errors,...desktop.errors],[]);
+    console.log("PASS two offline reservations "+width+"/1280: $20.02 exactly once each, no ledger writes, $50 cash");
+  } finally {
+    await mobile.context.close();await desktop.context.close();
+    rows.clear();versiones.clear();fallosSubidos.length=0;
+  }
+}
+
+async function verifyPatrimonyCollision() {
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const household=structuredClone(model);household.txns=[];
+  for(const key of ["propEvals","investmentAccounts","investments","investmentGoals","savings"]) household[key]=[];
+  const phone=await device(390,844,household),pc=await device(1280,900,null);
+  const ready=page=>page.locator(".s-sync").getByText("Sincronizado",{exact:true}).first().waitFor();
+  const collections=["propEvals","investmentAccounts","investments","investmentGoals","savings"];
+  try{
+    await signIn(phone.page);await ready(phone.page);await signIn(pc.page);await ready(pc.page);
+    for(const [d,capital,fondeo] of [[phone,"/patrimonio/capital","/patrimonio/fondeo"],[pc,"/equity","/prop-firms"]]){
+      await d.page.goto(base+capital);
+      await d.page.getByLabel("Nombre del ahorro",{exact:true}).waitFor();
+      await d.context.setOffline(true);
+      await d.page.getByLabel("Nombre del ahorro",{exact:true}).fill("Ahorro QA");
+      await d.page.getByLabel("Balance del ahorro",{exact:true}).fill("10.01");
+      await d.page.getByRole("button",{name:"Agregar ahorro",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).savings.length===1,key,"one local saving");
+      await d.page.getByLabel("Nombre de la cuenta de inversión",{exact:true}).fill("Broker QA");
+      await d.page.getByRole("button",{name:"Agregar cuenta",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).investmentAccounts.length===1,key,"one local broker account");
+      const account=JSON.parse(await localModel(d.page)).investmentAccounts[0];
+      const position=d.page.locator("form").filter({has:d.page.getByLabel("Nombre de la inversión",{exact:true})});
+      await position.getByLabel("Nombre de la inversión").fill("Posición QA");
+      await position.getByLabel("Valor actual",{exact:true}).fill("8.03");
+      await position.getByLabel("Costo base",{exact:true}).fill("8");
+      await position.getByLabel("Cuenta de inversión",{exact:true}).selectOption(String(account.id));
+      await position.getByRole("button",{name:"Agregar",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).investments.length===1,key,"one local position");
+      const goal=d.page.locator("form").filter({has:d.page.getByLabel("Nombre de la meta",{exact:true})});
+      await goal.getByLabel("Nombre de la meta",{exact:true}).fill("Meta QA");
+      await goal.getByLabel("Monto meta",{exact:true}).fill("20.01");
+      await goal.getByLabel("Cuenta de la meta",{exact:true}).selectOption(String(account.id));
+      await goal.getByRole("button",{name:"Agregar meta",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).investmentGoals.length===1,key,"one local goal");
+      await d.page.goto(base+fondeo);
+      const firm=d.page.locator("form").filter({has:d.page.getByLabel("Nombre de la prop firm",{exact:true})});
+      await firm.getByLabel("Nombre de la prop firm").fill("Firm QA");
+      await firm.getByLabel("Costo de la compra").fill("7.25");
+      await firm.getByLabel("Fecha de compra").fill(today);
+      await firm.getByRole("button",{name:"Agregar",exact:true}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).propEvals.length===1,key,"one local evaluation");
+    }
+    const a=JSON.parse(await localModel(phone.page)),b=JSON.parse(await localModel(pc.page));
+    for(const field of collections){assert.equal(a[field][0].id,b[field][0].id);assert.notEqual(a[field][0].creationId,b[field][0].creationId);}
+    await phone.context.setOffline(false);await waitForUploaded(phone.page);
+    await pc.context.setOffline(false);await waitForUploaded(pc.page);
+    const merged=rows.get(userId).model;
+    const sum=(key,field)=>merged[key].reduce((s,r)=>s+Math.round(r[field]*100),0);
+    for(const field of collections)assert.equal(merged[field].length,2);
+    assert.equal(sum("savings","balance"),2002);assert.equal(sum("propEvals","cost"),1450);
+    assert.equal(sum("investments","currentValue"),1606);assert.equal(sum("investmentGoals","targetAmount"),4002);
+    for(const original of [a,b]){
+      const account=merged.investmentAccounts.find(x=>x.creationId===original.investmentAccounts[0].creationId);
+      for(const k of ["investments","investmentGoals"])assert.equal(merged[k].find(x=>x.creationId===original[k][0].creationId).investmentAccountId,account.id);
+    }
+    assert.equal(merged.txns.length,0);
+    for(const [d,capital] of [[phone,"/patrimonio/capital"],[pc,"/equity"]]){
+      await d.page.goto(base+"/mas");await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForPageState(d.page,k=>{const m=JSON.parse(localStorage.getItem(k));return ["propEvals","investmentAccounts","investments","investmentGoals","savings"].every(f=>m[f].length===2)},key,"both devices see all ten records");
+      await d.page.goto(base+capital);await d.page.getByLabel("Nombre del ahorro",{exact:true}).waitFor();
+      assert.ok(await d.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    }
+    assert.deepEqual([...phone.errors,...pc.errors],[]);
+    console.log("PASS patrimony sync 390/1280: identical savings, evaluations, broker accounts, positions and goals, exact values/links, no financial ledger mutation");
+  }finally{
+    await phone.context.close();await pc.context.close();
+    rows.clear();versiones.clear();fallosSubidos.length=0;
+  }
+}
+
+async function verifyTopesAccountCollision(staleEdit=false) {
+  rows.clear();versiones.clear();fallosSubidos.length=0;
+  const household=structuredClone(model);household.txns=[];household.accounts=[];
+  household.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:100,week:null,sortOrder:1}];
+  delete household.settings.topes;
+  const phone=await device(390,844,household),pc=await device(1280,900,null);
+  const ready=page=>page.locator(".s-sync").getByText("Sincronizado",{exact:true}).first().waitFor();
+  const add=async(d,name,balance)=>{
+    await d.page.goto(base+"/cuentas");
+    await d.page.getByLabel("Nombre de la cuenta",{exact:true}).fill(name);
+    await d.page.getByLabel("Tipo de cuenta",{exact:true}).selectOption("banco");
+    await d.page.getByLabel("Saldo inicial",{exact:true}).fill(balance);
+    await d.page.getByRole("button",{name:"Agregar cuenta",exact:true}).click();
+    await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).accounts.length===1,key,"one local account");
+    return JSON.parse(await localModel(d.page)).accounts[0].id;
+  };
+  try{
+    await signIn(phone.page);await ready(phone.page);await signIn(pc.page);await ready(pc.page);
+    await phone.context.setOffline(true);await pc.context.setOffline(true);
+    const bId=await add(phone,"Banco B QA","20.02"),aId=await add(pc,"Banco A QA","10.01");
+    assert.equal(aId,bId,"same-clock account creation must collide for this regression");
+    await phone.page.goto(base+"/plan/presupuesto");
+    await phone.page.getByRole("button",{name:"Editar límites",exact:true}).click();
+    await phone.page.getByLabel("Cuenta de donde sale Comida QA",{exact:true}).selectOption(String(bId));
+    await phone.page.getByRole("button",{name:"Guardar límites",exact:true}).click();
+    await waitForPageState(phone.page,k=>JSON.parse(localStorage.getItem(k)).settings.topes?.some(t=>t.categoria==="Comida QA"),key,"category assigned to B offline");
+    // B reaches the cloud first. A must rekey the remote B row, including
+    // the category's reference, instead of leaving it pointed to local A.
+    for(const d of [phone,pc]){
+      await d.context.setOffline(false);await d.page.goto(base+"/mas");
+      await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForUploaded(d.page);
+      if(staleEdit&&d===phone){
+        await d.context.setOffline(true);
+        await d.page.goto(base+"/cuentas");
+        const input=d.page.getByLabel("Saldo inicial de Banco B QA",{exact:true});
+        await input.fill("25.03");await input.press("Enter");
+        await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).accounts[0].openingBalance===25.03,key,"stale B edit saved locally");
+      }
+    }
+    const joined=rows.get(userId).model;
+    assert.equal(joined.accounts.length,2);assert.equal(joined.txns.length,0);
+    assert.equal(joined.accounts.reduce((sum,a)=>sum+Math.round(a.openingBalance*100),0),3003);
+    const target=joined.settings.topes.find(t=>t.categoria==="Comida QA").cuentaId;
+    assert.equal(joined.accounts.find(a=>a.id===target).name,"Banco B QA");
+    if(staleEdit){
+      await phone.context.setOffline(false);await phone.page.goto(base+"/mas");
+      await phone.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForUploaded(phone.page);
+      const edited=rows.get(userId).model;
+      assert.equal(edited.accounts.find(a=>a.name==="Banco A QA").openingBalance,10.01);
+      assert.equal(edited.accounts.find(a=>a.name==="Banco B QA").openingBalance,25.03);
+      assert.equal(edited.accounts.reduce((sum,a)=>sum+Math.round(a.openingBalance*100),0),3504);
+      assert.equal(edited.accounts.find(a=>a.id===edited.settings.topes.find(t=>t.categoria==="Comida QA").cuentaId).name,"Banco B QA");
+    }
+    for(const d of [phone,pc]){
+      await d.page.goto(base+"/mas");await d.page.locator(".s-sync").getByRole("button",{name:"Sincronizar ahora"}).click();
+      await waitForPageState(d.page,k=>JSON.parse(localStorage.getItem(k)).accounts.length===2,key,"both real accounts");
+      await d.page.goto(base+"/plan/presupuesto");
+      await d.page.getByRole("button",{name:"Editar límites",exact:true}).click();
+      const select=d.page.getByLabel("Cuenta de donde sale Comida QA",{exact:true});
+      assert.equal(await select.locator("option:checked").innerText(),"Banco B QA");
+      await d.page.getByRole("button",{name:"Cancelar",exact:true}).click();
+      assert.equal(JSON.parse(await localModel(d.page)).txns.length,0);
+    }
+    assert.deepEqual([...phone.errors,...pc.errors],[]);
+    console.log(staleEdit?"PASS stale balance edit 390/1280: Banco A $10.01 preserved; Banco B $25.03; Comida correctly linked; total $35.04; no ledger rows":"PASS budget account collision 390/1280: Comida QA stays linked to Banco B $20.02; Banco A $10.01; total $30.03; no ledger rows");
+  }finally{
+    await phone.context.close();await pc.context.close();rows.clear();versiones.clear();fallosSubidos.length=0;
+  }
+}
+
 async function verifyPlanConfirmationConflict(sameAmount=false){
   rows.clear();versiones.clear();fallosSubidos.length=0;
   const household=structuredClone(model);household.txns=[];
@@ -817,6 +1010,14 @@ async function verifyBankCollisionReview(){
 
 if(process.env.QA_SYNC_MANUAL_PAYMENT_ONLY==="1"){
   try{await verifyManualPaymentCollision();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_PATRIMONY_ONLY==="1"){
+  try{await verifyPatrimonyCollision();}finally{await browser.close();}
+}else if(process.env.QA_SYNC_RESERVATION_ONLY==="1"){
+  try{for(const width of [320,390,430]) await verifyReservationCollision(width);}finally{await browser.close();}
+}else if(process.env.QA_SYNC_ACCOUNT_IDENTITIES_ONLY==="1"){
+  try{await verifyTopesAccountCollision(true);}finally{await browser.close();}
+}else if(process.env.QA_SYNC_TOPES_ONLY==="1"){
+  try{await verifyTopesAccountCollision();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_PLAN_CREATION_ONLY==="1"){
   try{await verifyPlanCreationCollision();}finally{await browser.close();}
 }else if(process.env.QA_SYNC_TRANSFER_ONLY==="1"){
@@ -838,6 +1039,10 @@ try {
   for (const width of [320, 390, 430]) await verifyDailyExpense(width);
   await verifyTransferCollision();
   await verifyPlanCreationCollision();
+  await verifyTopesAccountCollision();
+  await verifyTopesAccountCollision(true);
+  await verifyReservationCollision();
+  await verifyPatrimonyCollision();
   await verifyManualPaymentCollision();
   await verifyPlanConfirmationConflict();
   await verifyPlanConfirmationConflict(true);

@@ -1,3 +1,4 @@
+import { ambiguousAccountLabels } from "../server/fieldParsers.js";
 import { splitEarly } from "../server/earlyPayments.js";
 import { partsFor, applyCredit } from "../server/installments.js";
 import {
@@ -8,6 +9,9 @@ import {
   roundHalfAway,
 } from "../server/finance.js";
 
+import { isTransfer } from "../server/ledgerRules.js";
+import { exactTransferCents, transferEvidenceGroups, transferEvidenceLookups, verifiedTransferPair } from "./transferEvidence.js";
+import { validDate } from "./financialMap.js";
 import { fechaCorta } from "./format.js";
 
 const cents = (n) => Math.round(roundHalfAway(Number(n), 2) * 100);
@@ -25,6 +29,10 @@ const FLOW_OUT = new Set(["fijo", "variable", "ahorro", "deuda"]);
 export function liquidCashToday(state, { requireConfirmed = false } = {}) {
   const liquid = state.accounts.rows.filter((a) => ["efectivo", "banco"].includes(a.kind));
   if (!liquid.length) return "";
+  if(requireConfirmed){
+    const repeated=ambiguousAccountLabels(state.accounts.rows);
+    if(liquid.some(a=>repeated.has(a.id)))return "";
+  }
   // compute() already supplies today's amount using the effective ledger.
   // Do not reverse future entries a second time using an independent rounding
   // rule (a legacy fractional-cent transaction could otherwise shift cash).
@@ -108,6 +116,21 @@ function obligations(state) {
   const today = asDate(state.today);
   const txns = collectProjectionTxns(state);
   const liquidIds = liquidAccountIds(state);
+  const repeatedLabels=ambiguousAccountLabels(state.accounts.rows||[]);
+  if((state.accounts.rows||[]).some(a=>liquidIds.has(a.id)&&repeatedLabels.has(a.id)))
+    warnings.push("Nombres de cuenta repetidos: confirma si son cuentas distintas antes de confiar en el margen.");
+
+  // Reserve/forecast uses registered figures, never certifies a malformed
+  // transfer merely because both raw amounts match.
+  const allRows=(state.ledger||[]).flatMap(month=>(month.transactions||[]).filter(Boolean));
+  const evidence=transferEvidenceLookups(state.accounts.rows||[],allRows);
+  const verifiedTransfers=new Set();let affected=0;
+  for(const legs of transferEvidenceGroups(allRows,isTransfer).values()){
+    const pair=verifiedTransferPair(legs,{...evidence,validDate});
+    if(pair)verifiedTransfers.add(pair.out.transferGroupId);
+    else if(legs.some(t=>!evidence.accountFor(t)||liquidIds.has(t.accountId)))affected++;
+  }
+  if(affected)warnings.push(`${affected} ${affected===1?"transferencia":"transferencias"} por revisar; las salidas positivas del libro se reservan sin acreditar entradas sin verificar.`);
 
   for (const d of state.debts.rows) {
     if (d.currentBalance != null && d.currentBalance <= 0) continue;
@@ -215,7 +238,7 @@ function obligations(state) {
   }
 
   for(const account of state.accounts.rows||[])if(liquidIds.has(account.id)&&account.openingBalance==null)warnings.push(`${account.name}: falta saldo inicial; confirma el efectivo disponible a hoy`);
-  return { bills, warnings, txns, liquidIds };
+  return { bills, warnings, txns, liquidIds, verifiedTransfers };
 }
 
 function expandBillSlots(bills) {
@@ -314,7 +337,7 @@ export function accountLiquidityUntilPayday(state, txns, payday) {
 export function planPaycheck(state, input) {
   const today = asDate(state.today);
   const payday = asDate(input.payday);
-  const { bills, warnings, txns, liquidIds } = obligations(state);
+  const { bills, warnings, txns, liquidIds, verifiedTransfers } = obligations(state);
   // Aviso de deuda sin acreedor inequívoco: depende solo del estado, no del
   // cobro ni de los importes, así que se calcula antes de validar el escenario
   // para que el error de cobro no lo tape. No cambia ningún número del plan.
@@ -411,6 +434,15 @@ export function planPaycheck(state, input) {
   for(const t of txns){
     if(!t.date||t.date<=state.today||t.amount==null||!liquidIds.has(t.accountId))continue;
     if(t.section==="transferencia"||t.transferGroupId!=null){
+      if(!verifiedTransfers.has(t.transferGroupId)){
+        // Do not credit an ambiguous inbound leg against a known outgoing
+        // debit. Keep each positive, dated outgoing row as provisional
+        // exposure; no amount or counterparty is inferred.
+        const amount=exactTransferCents(t.amount);
+        if(t.transferLeg==="out"&&validDate(t.date)&&amount>0)
+          addOutflow(t.date,"Transferencia por revisar",amount,{tipo:"movimiento",id:t.id,monthId:t.monthId,date:t.date,transferPending:true});
+        continue;
+      }
       const key=`${t.transferGroupId??t.id}|${t.date}`;
       const old=futureTransfers.get(key)||{date:t.date,amount:0,ref:{tipo:"transferencia",id:t.transferGroupId??t.id,monthId:t.monthId,txnId:t.id}};
       old.amount+=t.transferLeg==="out"?cents(t.amount):t.transferLeg==="in"?-cents(t.amount):0;

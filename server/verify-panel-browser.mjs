@@ -7,7 +7,10 @@ import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { PANEL_LAYOUT_PREFIX } from "../src/panelLayout.js";
 const base = process.env.BASE_URL ? process.env.BASE_URL.replace(/#?$/, "#") : "http://127.0.0.1:4173/panel-financiero/#";
-const raw = initialData();
+// Layout geometry is independent of the live clock. The dedicated day
+// rollover suite exercises the intentional page remount at midnight.
+const fixedToday = new Date(2026, 11, 26, 12);
+const raw = initialData(fixedToday);
 const first = raw.months[0];
 const date = `${first.year}-${String(first.month).padStart(2,"0")}-01`;
 raw.debts.push({name:"Deuda QA",currentBalance:1500,originalBalance:2000,apr:.16,minPayment:80,dueDay:16,sortOrder:1});
@@ -29,6 +32,7 @@ await mkdir("qa-screenshots",{recursive:true});
 async function open(width,height,legacy=false){
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,reducedMotion:"reduce"});
   const page=await context.newPage();
+  await page.clock.setFixedTime(fixedToday);
   page.setDefaultTimeout(12000);
   const errors=[];
   page.on("pageerror", error=>errors.push(String(error)));

@@ -12,6 +12,11 @@ function plano(texto) {
   return String(texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+/** A deliberate download query, never a request to restore/import/delete. */
+export function buscaDescargaRespaldo(query) {
+  return /^(?:backup|respaldo(?: json)?|copia de (?:mis|tus) datos|descargar(?: (?:el|un|mi))? (?:respaldo|copia)(?: json)?|exportar (?:respaldo|json))$/.test(plano(query));
+}
+
 const MONTO = String.raw`\$?(\d{1,7}(?:[.,]\d{1,2})?)`;
 
 function leerMonto(texto) {

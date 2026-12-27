@@ -116,3 +116,18 @@ for(let i=0;i<256;i++){
  assert.equal(cents(p.horizons[0].balance),cash-gas-food-ess-extra+net-weekly);
 }
 console.log("PASS forward paycheck: exact future expenses, partial / overdue debt, transfers and 256 cent-exact independent cases");
+
+// A malformed inbound leg is not evidence that a recorded debit is covered.
+const ambiguousBanks=[{id:1,name:"A QA",kind:"banco",openingBalance:100,sortOrder:1},{id:2,name:"B QA",kind:"banco",openingBalance:0,sortOrder:2}];
+const twoLegs=[t(10,"transferencia",null,80,"2026-12-17",1,{transferGroupId:1,transferLeg:"out"}),t(11,"transferencia",null,80,"2026-12-17",2,{transferGroupId:1,transferLeg:"in"})];
+const clean=plan(model({accounts:ambiguousBanks,budgetLines:[],debts:[],txns:twoLegs}));
+assert.equal(clean.available,100);assert.equal(clean.due,0);
+for(const mutate of [rows=>rows[1].id=10,rows=>rows[1].transferGroupId="1",rows=>rows[1].date="2026-12-18",rows=>rows[1].amount=80.01,rows=>rows.pop()]){
+ const rows=structuredClone(twoLegs);mutate(rows);
+ const result=plan(model({accounts:ambiguousBanks,budgetLines:[],debts:[],txns:rows}));
+ assert.equal(result.available,20);assert.equal(result.due,80);
+ assert.ok(result.warnings.some(w=>w.includes("sin acreditar entradas sin verificar")));
+ const item=result.timeline.flatMap(x=>x.items).find(x=>x.name==="Transferencia por revisar");
+ assert.equal(item.amount,80);assert.equal(item.ref.id,10);
+}
+console.log("PASS known $80 debit without unverified inbound credit: $20 safe margin; valid bank-to-bank pair remains $100");

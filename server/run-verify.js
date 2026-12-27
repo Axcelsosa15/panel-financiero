@@ -22,6 +22,7 @@ const SUITES = [
   "server/verify.js",
   "server/verify-nav-prefs.js",
   "server/verify-ui-prefs.js",
+  "server/verify-paleta-respaldo.js",
   "server/verify-route-aliases.js",
   "server/verify-color-palettes.js",
   "server/verify-graficos.js",
@@ -93,6 +94,8 @@ const SUITES = [
   "server/verify-datos-perdidos.js",
   "server/verify-union-extra.js",
   "server/verify-topes.js",
+  "server/verify-topes-sync-accounts.js",
+  "server/verify-account-identities.js",
   "server/verify-overdue-months.js",
   "server/verify-pago-deuda.js",
   "server/verify-simple-links.js",
@@ -183,6 +186,8 @@ const SUITES = [
   "server/verify-save-queue.js",
   "server/verify-sync-parent-conflicts.js",
   "server/verify-plan-confirmation-conflict.js",
+  "server/verify-plan-reservations.js",
+  "server/verify-patrimony-identities.js",
   "server/verify-sync-generated.js",
   "server/verify-debt-payment-submission.js",
   "server/verify-presupuesto-coherente.js",
@@ -197,6 +202,7 @@ const SUITES = [
   "server/verify-backup-generated.js",
   "server/verify-rechazo-nube.js",
   "server/verify-migration-guard.js",
+  "server/verify-carga-diferida.js",
 ];
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));

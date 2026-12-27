@@ -55,7 +55,7 @@ Casi toda la lógica de dinero y guardado está en pocos archivos. Antes de toca
 |---|---|---|
 | `src/styles.css` | 3.926 | CSS del panel completo |
 | `src/simple/simple.css` | 2.615 | CSS del diseño nuevo |
-| `src/clientStore.js` | 1.874 | Almacén del navegador |
+| `src/clientStore.js` | 1.160 | Adaptador de persistencia del navegador (entidades en `clientEntityApi.js` y modelo puro en `clientModel.js`) |
 | `server/finance.js` | 1.159 | Orquestación y entrada pública (las reglas reutilizables están en tres módulos separados) |
 | `server/index.js` | 1.308 | API de la versión local |
 

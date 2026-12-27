@@ -55,6 +55,26 @@ const fakeDoc = {
 };
 assert.deepEqual(assetsFromDocument(fakeDoc), expected);
 assert.deepEqual(assetsFromDocument(null), []);
+// A real document is captured at bootstrap, not rescanned after visiting a
+// lazy page. CSS-only removal still indicates a genuinely new version.
+const bootEls = [
+  { getAttribute: n => n === "src" ? "/panel-financiero/assets/index-AbC123.js" : null },
+  { getAttribute: n => n === "href" ? "/panel-financiero/assets/index-Css1.css" : null },
+  { getAttribute: n => n === "href" ? "/panel-financiero/assets/vendor-Zz99.js" : null },
+];
+const bootDoc={querySelectorAll:()=>bootEls};
+globalThis.document=bootDoc;
+try {
+  const boot=await import("../src/appUpdate.js?lazy-asset-fixture");
+  assert.deepEqual(boot.assetsFromDocument(bootDoc),expected);
+  bootEls.push({getAttribute:n=>n==="href"?"/panel-financiero/assets/lazy-page-New.css":null},
+    {getAttribute:n=>n==="href"?"/panel-financiero/assets/lazy-page-New.js":null});
+  assert.deepEqual(boot.assetsFromDocument(bootDoc),expected);
+  assert.equal(boot.compareAssets(boot.assetsFromDocument(bootDoc),expected),"same");
+  assert.equal(boot.compareAssets(boot.assetsFromDocument(bootDoc),expected.filter(x=>!x.endsWith(".css"))),"new");
+  assert.equal(boot.afterReloadResult(boot.fingerprint(expected),boot.assetsFromDocument(bootDoc)),"updated");
+} finally { delete globalThis.document; }
+
 
 assert.equal(compareAssets(expected, [...expected]), "same");
 assert.equal(compareAssets(expected, ["assets/index-NUEVO.js", "assets/index-Css1.css", "assets/vendor-Zz99.js"]), "new");

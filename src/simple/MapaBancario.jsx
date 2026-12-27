@@ -94,7 +94,7 @@ const ISSUE = {
   "incomplete-transfer": "Transferencia incompleta", "invalid-transfer": "Transferencia por revisar",
   "transfer-mismatch": "Transferencia no cuadra", "duplicate": "Posible duplicado",
   "unknown-opening-balance": "Saldo inicial por confirmar", "invalid-opening-balance": "Saldo inicial no válido",
-  "unassigned-institution": "Sin institución asignada", "orphan-assignment": "Asociación sin cuenta o institución", "duplicate-assignment": "Asociación duplicada", "orphan-card": "Alias sin cuenta", "duplicate-account-id": "Cuenta duplicada",
+  "unassigned-institution": "Sin institución asignada", "orphan-assignment": "Asociación sin cuenta o institución", "duplicate-assignment": "Asociación duplicada", "orphan-card": "Alias sin cuenta", "duplicate-account-id": "Cuenta duplicada", "duplicate-account-label": "Nombre de cuenta repetido",
   "possible-duplicate": "Posible duplicado", "reviewed-duplicate": "Coincidencia revisada", "excluded-duplicate": "Excluido del libro", "stale-exclusion": "Exclusión por revisar", "balance-mismatch": "Saldo registrado no cuadra", "overflow": "Importe fuera del rango válido",
   "duplicate-transaction-id": "Identificador de movimiento duplicado", "unknown-section": "Tipo de movimiento no válido", "invalid-institution": "Institución no válida",
 };
