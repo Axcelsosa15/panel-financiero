@@ -149,3 +149,82 @@ assert.equal(malformedHistory.due,80);assert.equal(malformedHistory.available,92
 const undatedPlaceholder=plan(model({txns:[t(1,"variable","Sin monto",null,null)]}));
 assert.ok(!undatedPlaceholder.warnings.some(w=>w.includes("no se usan como prueba de pago")));
 console.log("PASS malformed dates never release known obligations or disappear as verified future payments");
+
+// Two distinct fixed lines with the same name/day but different installment
+// plans can be legitimate. The duplicate warning stays, but neither series
+// nor its trace identity can disappear when their future plan starts.
+const planned1={...bill("Internet",100.01,18),id:1,plan:{repeat:true,parts:[{date:"2027-01-05",amount:70.01},{date:"2027-01-18",amount:30}]}};
+const planned2={...bill("Internet",100.02,18),id:2,plan:{repeat:true,parts:[{date:"2027-01-18",amount:100.02}]}};
+const repeatedFixed=plan(model({budgetLines:[planned1,planned2]}));
+assert.equal(repeatedFixed.due,200.03);
+assert.ok(repeatedFixed.warnings.some(w=>w.includes("posible duplicado en presupuesto")));
+const january=repeatedFixed.timeline.filter(r=>r.date.startsWith("2027-01")).flatMap(r=>r.items);
+assert.equal(january.reduce((sum,item)=>sum+cents(item.amount),0),20003,"both installment series must be reserved");
+assert.deepEqual(january.filter(x=>x.ref.id===1).map(x=>x.amount),[70.01,30]);
+assert.deepEqual(january.filter(x=>x.ref.id===2).map(x=>x.amount),[100.02]);
+for(let mo=1;mo<=11;mo++){
+ const prefix="2027-"+String(mo).padStart(2,"0");
+ assert.equal(repeatedFixed.timeline.filter(r=>r.date.startsWith(prefix)).flatMap(r=>r.items).reduce((sum,item)=>sum+cents(item.amount),0),20003,prefix);
+}
+// An unplanned duplicate still pools as before. A distinct planned duplicate
+// is kept separately regardless of insertion order.
+const plain={...bill("Internet",100.02,18),id:2};
+for(const lines of [[planned1,plain],[plain,planned1]]){
+ const mixed=plan(model({budgetLines:lines}));
+ assert.equal(mixed.due,200.03);
+ assert.equal(mixed.timeline.filter(r=>r.date.startsWith("2027-01")).flatMap(r=>r.items).reduce((sum,item)=>sum+cents(item.amount),0),20003);
+}
+const ordinary=plan(model({budgetLines:[{...bill("Internet",100.01,18),id:1},plain],txns:[t(1,"fijo","Internet",50,"2026-12-15")]}));
+assert.equal(ordinary.due,150.03);
+console.log("PASS distinct fixed recurrence schedules and exact trace ids; unchanged ordinary duplicate pooling");
+// Credits to a shared label/calendar slot must be pooled across its series:
+// separate traces must never manufacture an unpaid cent or credit a payment twice.
+for(const lines of [[planned1,planned2],[planned2,planned1],[planned1,plain],[plain,planned1]]){
+ for(const [paid,remaining] of [[200.03,0],[50,150.03],[100.03,100],[150.02,50.01],[200.04,0]]){
+  const settled=plan(model({budgetLines:lines,txns:[t(1,"fijo","Internet",paid,"2026-12-15")]}));
+  assert.equal(settled.due,remaining,`same-cycle paid ${paid}`);
+  assert.equal(cents(settled.available),100000-cents(paid)-cents(remaining));
+ }
+ const futurePaid=plan(model({budgetLines:lines,txns:[t(1,"fijo","Internet",200.03,"2026-12-17")]}));
+ assert.equal(futurePaid.due,200.03,"future pooled funding remains one cash outflow");
+ const traced=futurePaid.timeline.filter(x=>x.date.startsWith("2026-12")).flatMap(x=>x.items);
+ assert.equal(traced.reduce((s,x)=>s+cents(x.amount),0),20003);
+ assert.equal(traced.filter(x=>x.ref.tipo==="movimiento"&&x.ref.id===1).reduce((s,x)=>s+cents(x.amount),0),20003);
+ const partials=plan(model({budgetLines:lines,txns:[t(1,"fijo","Internet",100.01,"2026-12-14"),t(2,"fijo","Internet",100.02,"2026-12-15")]}));
+ assert.equal(partials.due,0);
+ const noAccount=plan(model({budgetLines:lines,txns:[t(1,"fijo","Internet",200.03,"2026-12-15",null)]}));
+ assert.equal(noAccount.due,200.03);
+}
+const active1={...planned1,plan:{repeat:true,parts:[{date:"2026-12-17",amount:70.01},{date:"2026-12-18",amount:30}]}};
+const active2={...planned2,plan:{repeat:true,parts:[{date:"2026-12-18",amount:100.02}]}};
+const active=plan(model({budgetLines:[active1,active2],txns:[t(1,"fijo","Internet",200.03,"2026-12-15")]}));
+assert.equal(active.due,0,"active split installments also share a fixed-cycle pooled payment");
+const excessFuture=plan(model({budgetLines:[planned1,planned2],txns:[t(1,"fijo","Internet",200.04,"2026-12-17")]}));
+assert.equal(excessFuture.due,200.04,"one excess cent still leaves cash exactly once");
+const unrelatedIncome=plan(model({budgetLines:[planned1,planned2],txns:[t(1,"ingreso","Internet",200.03,"2026-12-15")]}));
+assert.equal(unrelatedIncome.due,200.03);
+const differentDates=plan(model({budgetLines:[planned1,{...planned2,dueDay:19}],txns:[t(1,"fijo","Internet",200.03,"2026-12-17")]}));
+assert.equal(differentDates.timeline.filter(r=>r.date==="2026-12-19").flatMap(r=>r.items).reduce((s,x)=>s+cents(x.amount),0),10002,"credit must not spill to different contractual dates");
+console.log("PASS pooled credits across same-cycle series: partial, future, excess, account and date isolation");
+// A payment in another expense section still matches the equivalent pooled
+// fixed obligation only by exact aggregate amount and near due date.
+for(const section of ["variable","ahorro"]){
+ for(const lines of [[planned1,planned2],[planned2,planned1],[planned1,plain],[plain,planned1]]){
+  const settled=plan(model({budgetLines:lines,txns:[t(1,section,"Internet",200.03,"2026-12-15")]}));
+  assert.equal(settled.due,0,`cross-section pooled ${section}`);
+  assert.equal(settled.available,799.97);
+  const future=plan(model({budgetLines:lines,txns:[t(1,section,"Internet",200.03,"2026-12-17")]}));
+  assert.equal(future.due,200.03);
+  const dec=future.timeline.filter(x=>x.date.startsWith("2026-12")).flatMap(x=>x.items);
+  assert.equal(dec.reduce((s,x)=>s+cents(x.amount),0),20003);
+  assert.equal(dec.filter(x=>x.ref.tipo==="movimiento"&&x.ref.id===1).reduce((s,x)=>s+cents(x.amount),0),20003);
+  for(const [amount,at,account] of [[200.02,"2026-12-15",1],[200.04,"2026-12-15",1],[200.03,"2026-12-14",1],[200.03,"2026-12-15",null]]){
+   assert.equal(plan(model({budgetLines:lines,txns:[t(1,section,"Internet",amount,at,account)]})).due,200.03);
+  }
+  const individual=plan(model({budgetLines:lines,txns:[t(1,section,"Internet",100.01,"2026-12-15")]}));
+  assert.equal(individual.due,100.02,"individual matching is unchanged");
+ }
+}
+const ambiguousPool=plan(model({budgetLines:[planned1,planned2,{...planned1,id:3,dueDay:17},{...planned2,id:4,dueDay:17}],txns:[t(1,"variable","Internet",200.03,"2026-12-15")]}));
+assert.equal(ambiguousPool.due,400.06,"do not guess between two aggregate matches");
+console.log("PASS cross-section aggregate exact matching, distinct obligations and ambiguity");

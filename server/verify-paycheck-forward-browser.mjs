@@ -4,7 +4,8 @@ import {chromium} from "playwright";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
-const key="panel-financiero-model-v1",base="http://127.0.0.1:4173/panel-financiero/#";
+const origin=process.env.PAYCHECK_PREVIEW_ORIGIN||"http://127.0.0.1:4173";
+const key="panel-financiero-model-v1",base=origin+"/panel-financiero/#";
 try{
 for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",390]]){
  const model=seedToModel(initialData(new Date(2026,11,16)));model.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
@@ -13,7 +14,7 @@ for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",39
  model.budgetLines=[{id:1,group:"fijo",name:"Renta QA",monthlyAmount:300,dueDay:18,week:null,sortOrder:1}];
  model.txns=[{time:null,mood:null,transferGroupId:null,transferLeg:null,id:1,monthId:1,week:3,section:"fijo",name:"Renta QA",date:"2026-12-18",amount:300,accountId:1,sortOrder:1},{time:null,mood:null,transferGroupId:null,transferLeg:null,id:2,monthId:1,week:3,section:"variable",name:"Gas QA",date:"2026-12-17",amount:25,accountId:1,sortOrder:2}];
  const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
- await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.install({time:new Date("2026-12-16T12:00:00-05:00")});
  await p.addInitScript(({key,model,full,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full,daily}));}},{key,model,full,daily});
  const modelNow=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
@@ -58,7 +59,7 @@ for(const width of [320,390,430]){
  model.accounts=[{id:1,kind:"banco",name:"Débito QA",openingBalance:25,sortOrder:1},{id:2,kind:"banco",name:"Reserva QA",openingBalance:225,sortOrder:2}];
  model.budgetLines=[];model.debts=[];model.txns=[{time:null,mood:null,transferGroupId:null,transferLeg:null,id:1,monthId:1,week:3,section:"variable",name:"Pago próximo",date:"2026-12-17",amount:80,accountId:1,sortOrder:1}];
  const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
- await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.install({time:new Date("2026-12-16T12:00:00-05:00")});
  await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"patrimonial",daily:"v3"}));}},{key,model});
  await p.goto(base+"/plan/cheque");const hero=p.locator(".s-cheque-hero .s-hero-number");await hero.waitFor();assert.equal(await hero.innerText(),"$170.00");
@@ -81,7 +82,7 @@ for(const width of [320,390,430]){
  model.accounts=[{id:1,kind:"banco",name:"Banco QA",openingBalance:100,sortOrder:1}];
  model.budgetLines=[];model.debts=[];model.txns=[{id:1,monthId:1,week:3,section:"variable",name:"Gasto QA",amount:7.25,date:"2026-12-17",accountId:1,sortOrder:1}];
  const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
- await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
  const tabs=[];
  for(const route of ["/cheque","/plan/cheque"]){
   const p=await cx.newPage();p.setDefaultTimeout(10000);
@@ -93,7 +94,7 @@ for(const width of [320,390,430]){
   tabs.push({p,hero});
  }
  const writer=await cx.newPage();
- await writer.goto("http://127.0.0.1:4173/panel-financiero/");
+ await writer.goto(origin+"/panel-financiero/");
  await writer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.txns[0].date="2026-12-16";localStorage.setItem(k,JSON.stringify(m));},key);
  for(const {p,hero} of tabs){
   // Give storage event and React effects a bounded opportunity.
@@ -126,7 +127,7 @@ for(const width of [320,390,430,1280]){
  model.budgetLines=[];model.debts=[];
  model.txns=[{time:null,mood:null,id:10,monthId:1,week:3,section:"transferencia",name:"QA",amount:80,date:"2026-12-17",accountId:1,transferGroupId:1,transferLeg:"out"},{time:null,mood:null,id:10,monthId:1,week:3,section:"transferencia",name:"QA",amount:80,date:"2026-12-17",accountId:2,transferGroupId:1,transferLeg:"in"}];
  const cx=await browser.newContext({viewport:{width,height:900},isMobile:width<760,hasTouch:width<760,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
- await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.install({time:new Date("2026-12-16T12:00:00-05:00")});
  await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"patrimonial",daily:"v3"}));}},{key,model});
  await p.goto(base+"/plan/cheque");const hero=p.locator(".s-cheque-hero .s-hero-number");await hero.waitFor();
@@ -147,7 +148,7 @@ for(const width of [320,390,430]){
  model.budgetLines=[{id:1,group:"fijo",name:"Internet QA",monthlyAmount:80,dueDay:18,week:null,sortOrder:1}];
  model.debts=[];model.txns=[{time:null,mood:null,transferGroupId:null,transferLeg:null,id:1,monthId:1,week:3,section:"fijo",name:"Internet QA",date:"2026-12-17x",amount:80,accountId:1,sortOrder:1}];
  const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
- await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.install({time:new Date("2026-12-16T12:00:00-05:00")});
  await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"patrimonial",daily:"v3"}));}},{key,model});
  await p.goto(base+"/plan/cheque");const hero=p.locator(".s-cheque-hero .s-hero-number");await hero.waitFor();assert.equal(await hero.innerText(),"$20.00");
@@ -158,5 +159,33 @@ for(const width of [320,390,430]){
  await p.getByText(/sin fecha válida; no se usan como prueba de pago/).first().waitFor();
  assert.deepEqual((await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key)).txns,model.txns);
  await cx.close();console.log("PASS malformed payment date does not release $80 bill in both layouts",width);
+}
+// Distinct installment series sharing a label must both appear once
+// their future contractual month begins, even when December was pooled.
+for(const width of [320,390,430]) for(const paid of [false,"fijo","variable","ahorro"]){
+ const model=seedToModel(initialData(new Date(2026,11,16)));
+ model.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
+ model.settings.monthChoice="Dic 2026";model.settings.paycheck={net:0,hourlyNet:0,essentials:0,weekly:0,floor:0};
+ model.accounts=[{id:1,kind:"banco",name:"Banco QA",openingBalance:1000,sortOrder:1}];
+ model.budgetLines=[
+  {id:1,group:"fijo",name:"Internet QA",monthlyAmount:100.01,dueDay:18,week:null,sortOrder:1,plan:{repeat:true,parts:[{date:"2027-01-05",amount:70.01},{date:"2027-01-18",amount:30}]}},
+  {id:2,group:"fijo",name:"Internet QA",monthlyAmount:100.02,dueDay:18,week:null,sortOrder:2,plan:{repeat:true,parts:[{date:"2027-01-18",amount:100.02}]}}
+ ];model.debts=[];model.txns=paid?[{id:1,monthId:1,week:3,date:"2026-12-15",section:paid,name:"Internet QA",amount:200.03,accountId:1,sortOrder:1}]:[];
+ const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.install({time:new Date("2026-12-16T12:00:00-05:00")});
+ await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"patrimonial",daily:"v3"}));}},{key,model});
+ await p.goto(base+"/plan/cheque");await p.locator(".s-cheque-hero .s-hero-number").waitFor();assert.equal(await p.locator(".s-cheque-hero .s-hero-number").innerText(),"$799.97");
+ const before=await p.evaluate(k=>localStorage.getItem(k),key);
+ await p.getByRole("button",{name:/^90 días/}).click();
+ let row=p.locator(".s-cheque-events li").filter({hasText:"18/01/2027"});
+ assert.match(await row.innerText(),/\$30\.00[\s\S]*\$100\.02|\$100\.02[\s\S]*\$30\.00/);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ await p.goto(base+"/cheque");await p.locator(".pay-hero").waitFor();assert.equal(await p.locator(".pay-hero").innerText(),"$799.97");
+ await p.getByRole("button",{name:/^90 días/}).click();
+ row=p.locator(".pay-events article").filter({hasText:"18/01/2027"});
+ assert.match(await row.innerText(),/\$30\.00[\s\S]*\$100\.02|\$100\.02[\s\S]*\$30\.00/);
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+ await cx.close();console.log("PASS two distinct future installment series in both layouts",width,paid?("pooled current payment "+paid):"unpaid");
 }
 }finally{await browser.close();}

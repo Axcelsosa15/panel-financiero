@@ -113,6 +113,7 @@ function obligations(state) {
   if(simultaneous)warnings.push(`${simultaneous} confirmaciones simultáneas por revisar en Movimientos; ambos registros cuentan hasta decidir.`);
   const debts = new Set(state.debts.rows.map((d) => d.name));
   const fixed = new Map();
+  const seenFixed = new Set();
   const today = asDate(state.today);
   const txns = collectProjectionTxns(state);
   const liquidIds = liquidAccountIds(state);
@@ -210,13 +211,19 @@ function obligations(state) {
     }
 
     const key = JSON.stringify([line.name, line.nextDue, line.dueDay, line.week ?? null]);
-    if (fixed.has(key)) {
-      fixed.get(key).amount += cents(line.monthlyAmount);
+    if (seenFixed.has(key)) {
       const dup = line.name + " (posible duplicado en presupuesto)";
       if (!warnings.includes(dup)) warnings.push(dup);
+    }
+    seenFixed.add(key);
+    // Ordinary same-name/date lines can retain their cash pool, but merging
+    // a line with its own installment series into that pool discards one
+    // plan's scheduled parts once they begin. Keep each series and its trace.
+    if (!line.plan && fixed.has(key)) {
+      fixed.get(key).amount += cents(line.monthlyAmount);
       continue;
     }
-    fixed.set(key, {
+    const bill = {
       key: `fijo:${line.id ?? key}`,
       name: line.name, plan: line.plan,
       date: line.nextDue,
@@ -225,7 +232,9 @@ function obligations(state) {
       amount: cents(line.monthlyAmount),
       kind: "fijo",
       ref: { tipo: "fijo", id: line.id },
-    });
+    };
+    if (line.plan) bills.push(bill);
+    else fixed.set(key, bill);
   }
 
   bills.push(...fixed.values());
@@ -376,6 +385,7 @@ export function planPaycheck(state, input) {
   const matchesDebt = (txn, slot) => slot.kind !== "deuda" || !assignments || assignments[txn.id] === slot.ref?.id;
   const paidMap = allocateNamedPayments(slots, splitEarly(txns.filter(t => validDate(t.date)), early), {
     liquidIds,
+    poolFixedCycle: true,
     acceptPayment:(txn,slot)=>FLOW_OUT.has(txn.section)&&matchesDebt(txn,slot)&&(!slot.creditAfter||txn.date>slot.creditAfter),
     onApplied(txn,slot){if(!credited.has(slot.key))credited.set(slot.key,[]);credited.get(slot.key).push(txn);},
     onSkippedNoAccount(skipped) {
