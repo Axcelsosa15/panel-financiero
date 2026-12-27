@@ -144,7 +144,11 @@ function useRoute() {
           return marker.id;
         }
         const id = `${sessionId}:${++sequence}`;
-        window.history.replaceState({ ...existing, [historyKey]: { id, hash, index: nativeIndex() ?? index } }, "", window.location.href);
+        // A traversal can invalidate directional evidence without changing
+        // the actual history entry. Keep its reading-position identity; a
+        // fresh hash, including a new anchor, must acquire a new identity.
+        const scrollId = marker?.hash === hash && typeof marker.id === "string" ? marker.scrollId ?? marker.id : id;
+        window.history.replaceState({ ...existing, [historyKey]: { id, scrollId, hash, index: nativeIndex() ?? index } }, "", window.location.href);
         window.history.scrollRestoration = "manual";
         return id;
       } catch { return null; }
@@ -155,6 +159,7 @@ function useRoute() {
     let shownEntry = claimEntry();
     let shownUrl = window.location.href;
     let shownState = window.history.state;
+    let shownScrollEntry = shownEntry === null ? null : shownState?.[historyKey]?.scrollId ?? shownEntry;
     let shownIndex = shownState?.[historyKey]?.index ?? 0;
     let shownNativeIndex = nativeIndex();
     let shownLength = window.history.length;
@@ -205,7 +210,7 @@ function useRoute() {
         cancelChange();
         return;
       }
-      if (shownEntry !== null) positions.set(shownEntry, Math.max(0, Math.round(window.scrollY)));
+      if (shownScrollEntry !== null) positions.set(shownScrollEntry, Math.max(0, Math.round(window.scrollY)));
       const destination = window.history.state?.[historyKey];
       // With no Navigation API, a marker from an older page session cannot
       // establish the direction/index of a traversal. Don't claim a previous
@@ -217,7 +222,6 @@ function useRoute() {
         // cannot then mistake an entry on the other side for a Back entry.
         sessionId = newSessionId();
         routeEntries.clear();
-        positions.clear();
         shownIndex = 0;
       }
       if (path !== rawPath) replaceAliasLocation(path, nextAnchor);
@@ -231,10 +235,11 @@ function useRoute() {
       shownEntry = claimEntry(crossesSession ? 0 : shownIndex + (replacesInPlace ? 0 : 1));
       shownUrl = window.location.href;
       shownState = window.history.state;
+      shownScrollEntry = shownEntry === null ? null : shownState?.[historyKey]?.scrollId ?? shownEntry;
       shownIndex = shownState?.[historyKey]?.index ?? (crossesSession ? 0 : shownIndex + (replacesInPlace ? 0 : 1));
       shownNativeIndex = nativeIndex();
       shownLength = window.history.length;
-      setHistoryScroll(positions.get(shownEntry) ?? null);
+      setHistoryScroll(positions.get(shownScrollEntry) ?? null);
       if (path !== shown) {
         sessionTrail.saveScroll(shown, window.scrollY);
         sessionTrail.note(path);

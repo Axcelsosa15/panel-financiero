@@ -66,14 +66,29 @@ try {
       // that actually points forward.
       await hash("/hoy");await p.getByRole("heading",{name:"Hoy",level:1}).waitFor();
       await hash("/mas");await p.getByRole("heading",{name:"Más",level:1}).waitFor();
-      await p.reload();await p.getByRole("heading",{name:"Más",level:1}).waitFor();
+      await p.reload();await p.getByRole("heading",{name:"Más",level:1}).waitFor();await wait();
+      await p.evaluate(()=>window.scrollTo({top:240,behavior:"instant"}));await wait();
+      const reloadedMasY=await scroll();assert.ok(reloadedMasY>80,"fixture must scroll before crossing generation");
       await p.goBack();await p.waitForURL("**/#/hoy");await wait();
       await p.goForward();await p.waitForURL("**/#/mas");await wait();
+      assertNear(await scroll(),reloadedMasY,"Forward across a reload generation preserves Más reading position");
       await p.goBack();await p.waitForURL("**/#/hoy");await wait();
       assert.notEqual(await chip.getAttribute("href",{timeout:500}).catch(()=>null),"#/mas","forward entry cannot appear as a back link after reload");
       // A known fresh link after the boundary restores the normal behavior.
       await hash("/mas");await p.getByRole("heading",{name:"Más",level:1}).waitFor();await wait();
       assert.equal(await chip.getAttribute("href"),"#/hoy");await chip.tap();await p.waitForURL("**/#/hoy");
+      // The route-name fallback can happen to restore Más correctly, but
+      // cannot distinguish anchor entries. Reopen an anchored page at another
+      // reading position, then cross the reload boundary in both directions.
+      await hash(path+"#ajustes-datos");await p.locator("#ajustes-datos:focus").waitFor();
+      await p.reload();await p.locator("#ajustes-datos:focus").waitFor();await wait();
+      const reloadAnchorY=await scroll();
+      const reloadedReadingY=await jump("ajustes-apariencia");await wait();
+      assert.ok(Math.abs(reloadedReadingY-reloadAnchorY)>80,"fixture moved away from anchor");
+      await p.goBack();await p.waitForURL("**/#/hoy");await wait();
+      await p.goForward();await p.waitForURL("**/#"+path+"#ajustes-datos");await wait();
+      assertNear(await scroll(),reloadedReadingY,"Forward across generation restores reading, not original anchor");
+
     }
     console.log("PASS route chip skips anchors and respects new revisit and aliases",width,width===390?"indexed history fallback":"native history indexes");
   }
