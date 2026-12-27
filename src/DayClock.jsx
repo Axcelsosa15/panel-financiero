@@ -44,12 +44,12 @@ export default function DayClock({ today, switching = false, onMidnight, variant
     if (behind && onMidnight) onMidnight();
   }, [behind, onMidnight]);
 
-  // «12 AM en» va aparte: en el panel completo de un teléfono se esconde y
+  // «12 AM ·» va aparte: en el panel completo de un teléfono se esconde y
   // queda solo la cuenta, para que la línea de «Hoy» quepa en una fila.
   const parts = countdownParts(left);
   const status = behind || switching
     ? "Pasando al día nuevo…"
-    : <><span className="day-clock-word">12 AM en </span>{parts.main}<span className="day-clock-seconds">{parts.seconds}</span></>;
+    : <><span className="day-clock-word">12 AM · </span>{parts.main}<span className="day-clock-seconds">{parts.seconds}</span></>;
   const label = behind || switching
     ? `Son las ${clockText(now, { seconds: false })}. Pasando al día nuevo.`
     : `Son las ${clockText(now, { seconds: false })}. Faltan ${countdownWords(left)} para el cambio de fecha a medianoche.`;
