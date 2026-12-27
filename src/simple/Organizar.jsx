@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, isClientStore } from "../api";
+import { accountKindLabels } from "../txnCapture.js";
 import BotonAccion from "../BotonAccion.jsx";
 import { useDraftGuard } from "../draftGuard.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -61,7 +62,7 @@ function Stats({ state }) {
   );
 }
 
-const blankRow = (today) => ({ key: Math.random().toString(36).slice(2), notes: "", amount: "", category: "", date: today, initialDate: today });
+const blankRow = (today) => ({ key: Math.random().toString(36).slice(2), notes: "", amount: "", category: "", accountId: "", date: today, initialDate: today });
 
 /** Varios gastos: a mano o, si vienen del banco, desde su CSV. */
 function Varios({ state, save }) {
@@ -72,6 +73,7 @@ function Varios({ state, save }) {
 
 function VariosAMano({ state, save, onBanco }) {
   const categories = expenseCategories(state);
+  const accounts = state.accounts?.rows || [];
   const [rows, setRows] = useState(() => [blankRow(state.today), blankRow(state.today), blankRow(state.today)]);
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState("");
@@ -80,7 +82,8 @@ function VariosAMano({ state, save, onBanco }) {
   const filled = rows.filter((row) => String(row.amount).trim() !== "");
   // A category or date by itself is also work the person entered. Compare
   // against the row's creation date, not today's date after midnight.
-  const dirty = rows.some((row) => String(row.amount).trim() !== "" || row.notes.trim() !== "" || row.category !== "" || row.date !== row.initialDate);
+  const rowEdited = row => row.notes.trim() !== "" || row.category !== "" || row.accountId !== "" || row.date !== row.initialDate;
+  const dirty = rows.some(row => String(row.amount).trim() !== "" || rowEdited(row));
   useDraftGuard(dirty || busy);
 
   const abrirBanco = () => {
@@ -99,7 +102,7 @@ function VariosAMano({ state, save, onBanco }) {
     event.preventDefault();
     if (busyRef.current || !filled.length) return;
     // Una fila con concepto pero sin monto ya no se tira sin avisar.
-    const sinMonto = rows.findIndex((row) => String(row.amount).trim() === "" && row.notes.trim() !== "");
+    const sinMonto = rows.findIndex((row) => String(row.amount).trim() === "" && rowEdited(row));
     if (sinMonto >= 0) {
       setProblem(`Fila ${sinMonto + 1}: falta el monto. Escríbelo o quita la fila.`);
       return;
@@ -107,8 +110,12 @@ function VariosAMano({ state, save, onBanco }) {
     const entries = [];
     for (const [index, row] of filled.entries()) {
       const category = categories.find((option) => `${option.group}:${option.name}` === row.category) || null;
-      const entry = { key: row.key, amount: row.amount, category, notes: row.notes, date: row.date || state.today };
+      const entry = { key: row.key, amount: row.amount, category, notes: row.notes, date: row.date || state.today, account: { accountId: row.accountId, newAccount: null } };
       const where = `Fila ${rows.indexOf(row) + 1 || index + 1}`;
+      if (row.accountId && !accounts.some(a => String(a.id) === row.accountId)) {
+        setProblem(`${where}: la cuenta ya no está disponible. Elige otra o deja Sin cuenta.`);
+        return;
+      }
       // Misma regla que Anotar: aquí van gastos ya hechos; lo futuro va como Previsto.
       if (entry.date > state.today) {
         setProblem(`${where}: la fecha es futura. Para eso usa Previsto en Anotar.`);
@@ -130,9 +137,9 @@ function VariosAMano({ state, save, onBanco }) {
       const asked=new Set();
       for(const entry of entries){
         const name=entry.category?.name;
-        if(!name||asked.has(`${entry.category.group}:${name}`))continue;
-        asked.add(`${entry.category.group}:${name}`);
-        if(!(await confirmLedgerName({next:name,section:entry.category.group,accountId:null,accounts:state.accounts?.rows||[],txns,manualPayments:state.manualPayments||[]})))return;
+        if(!name||asked.has(`${entry.category.group}:${name}:${entry.account.accountId}`))continue;
+        asked.add(`${entry.category.group}:${name}:${entry.account.accountId}`);
+        if(!(await confirmLedgerName({next:name,section:entry.category.group,accountId:entry.account.accountId,accounts,txns,manualPayments:state.manualPayments||[]})))return;
       }
       await save(async()=>{
         const fresh=await ensurePlanMonths(state,entries.map(entry=>entry.date));
@@ -200,6 +207,7 @@ function VariosAMano({ state, save, onBanco }) {
             <span role="columnheader">Monto</span>
             <span role="columnheader">Categoría</span>
             <span role="columnheader">Fecha</span>
+            <span role="columnheader">Cuenta</span>
             <span role="columnheader"><span className="sr-only">Quitar</span></span>
           </div>
           {rows.map((row, index) => (
@@ -215,6 +223,11 @@ function VariosAMano({ state, save, onBanco }) {
                 ))}
               </select>
               <input disabled={busy} aria-label={`Fecha, fila ${index + 1}`} type="date" max={state.today} value={row.date} onChange={(event) => update(row.key, { date: event.target.value })} />
+              <select disabled={busy} aria-label={`Cuenta, fila ${index + 1}`} value={row.accountId} onChange={event => update(row.key, { accountId: event.target.value })}>
+                <option value="">Sin cuenta · pendiente</option>
+                {row.accountId && !accounts.some(a => String(a.id) === row.accountId) ? <option value={row.accountId}>Cuenta no disponible</option> : null}
+                {accounts.map(a => <option key={a.id} value={a.id}>{a.name} · {accountKindLabels[a.kind] || a.kind}</option>)}
+              </select>
               <button
                 type="button"
                 className="s-icon"

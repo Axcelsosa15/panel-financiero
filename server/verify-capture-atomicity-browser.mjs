@@ -1,13 +1,14 @@
 import "./browserFailureAnnotation.mjs";
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
+import {compute} from "./finance.js";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
 const key="panel-financiero-model-v1",base="http://127.0.0.1:4173/panel-financiero/#";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 const wait=async(p,predicate)=>{for(let i=0;i<50;i++){if(await predicate())return;await p.waitForTimeout(80);}throw Error("Expected state did not arrive");};
 try{
-for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",390]]){
+for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",390],["actual","actual",320],["patrimonial","v3",430]]){
  const today=new Date(2026,11,16),m=seedToModel(initialData(today));m.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1},{id:2,name:"Ahorro QA",kind:"banco",openingBalance:500,sortOrder:2}];
  const cx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
  await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
@@ -26,7 +27,17 @@ for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",39
  await go("/plan");const batch=p.getByRole("form",{name:"Registrar varios gastos"});await batch.waitFor();
  await batch.getByLabel("Concepto, fila 1").fill("QA lote uno");await batch.getByLabel("Monto, fila 1").fill("11.20");
  await batch.getByLabel("Concepto, fila 2").fill("QA lote dos");await batch.getByLabel("Monto, fila 2").fill("12.35");
- const before=(await model()).txns.length;
+ await batch.getByLabel("Cuenta, fila 1").selectOption("1");
+ await batch.getByLabel("Cuenta, fila 2").selectOption("2");
+ // A selected account without an amount is not a disposable empty row.
+ await batch.getByLabel("Cuenta, fila 3").selectOption("1");
+ const beforeModel=await model();
+ const before=beforeModel.txns.length;
+ await batch.getByRole("button",{name:"Guardar 2 gastos"}).click();
+ await batch.getByRole("alert").getByText(/Fila 3: falta el monto/).waitFor();
+ assert.equal((await model()).txns.length,before);
+ await batch.getByLabel("Cuenta, fila 3").selectOption("");
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
  // Inject storage-full failure on precisely the second batch write; first
  // write remains confirmed. Retry must submit only the still-visible row.
  await p.evaluate(({key,before})=>{const original=Storage.prototype.setItem;let failed=false;Storage.prototype.setItem=function(k,v){if(k===key&&!failed&&JSON.parse(v).txns.length===before+2){failed=true;throw new DOMException("QA quota","QuotaExceededError");}return original.call(this,k,v);};},{key,before});
@@ -34,11 +45,18 @@ for(const [full,daily,width] of [["actual","actual",1440],["patrimonial","v3",39
  assert.equal((await model()).txns.length,before+1);
  assert.equal(await batch.getByLabel("Concepto, fila 1").inputValue(),"QA lote dos");
  assert.equal(await batch.getByLabel("Monto, fila 1").inputValue(),"12.35");
+ assert.equal(await batch.getByLabel("Cuenta, fila 1").inputValue(),"2");
  // The visible weekly totals and list refresh from the confirmed first write.
  assert.ok(await p.getByText(/QA lote uno/).count()>0);
  await batch.getByRole("button",{name:"Guardar 1 gasto"}).click();
  await wait(p,async()=> (await model()).txns.length===before+2);
  assert.equal((await model()).txns.filter(t=>t.notes==="QA lote uno").length,1);assert.equal((await model()).txns.filter(t=>t.notes==="QA lote dos").length,1);
+ assert.equal((await model()).txns.find(t=>t.notes==="QA lote uno").accountId,1);
+ assert.equal((await model()).txns.find(t=>t.notes==="QA lote dos").accountId,2);
+ const saldo=(state,id)=>Math.round(compute(state,today).accounts.rows.find(a=>a.id===id).balanceToday*100);
+ const afterModel=await model();
+ assert.equal(saldo(beforeModel,1)-saldo(afterModel,1),1120,"cuenta 1: exactitud en centavos");
+ assert.equal(saldo(beforeModel,2)-saldo(afterModel,2),1235,"cuenta 2: exactitud en centavos");
  // Account create storage failure leaves the exact draft ready to retry.
  await go("/cuentas");const accountBefore=(await model()).accounts.length;
  await p.getByLabel("Nombre de la cuenta").fill("Cuenta nueva QA");await p.getByLabel("Saldo inicial",{exact:true}).fill("45.67");
