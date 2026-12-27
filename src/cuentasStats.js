@@ -37,8 +37,18 @@ export function accountTotals(accounts) {
 /** Same cent/limit validation as the ledger. Reject ambiguous group separators
  * instead of turning «1.250» into a transfer for $1.25. */
 export function accountAmount(text) {
-  const clean = String(text ?? "").trim().replace(/^([+-]?)\$\s*/, "$1").replace(/\s*\$$/, "").replace(/\s/g, "").replace(/^\+/, "");
-  if (clean === "") return { value: null, error: "" };
+  const raw = String(text ?? "").trim();
+  if (raw === "") return { value: null, error: "" };
+  let clean = raw.replace(/^([+-]?)\$[ \u00a0\u202f]*/, "$1").replace(/[ \u00a0\u202f]*\$$/, "").replace(/^\+/, "");
+  // Removing arbitrary whitespace can turn two copied amounts into one:
+  // e.g. "1 2.34" becomes $12.34. Only conventional 3-digit grouping
+  // spaces are formatting; reject every other internal separator.
+  if (/\s/.test(clean)) {
+    if (!/^-?\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{0,2})?$/.test(clean)) {
+      return { value: null, error: "Revisa los espacios del monto; escribe un único importe, por ejemplo 1,250.50." };
+    }
+    clean = clean.replace(/[ \u00a0\u202f]/g, "");
+  }
   if (/^-?\d{1,3}(\.\d{3})+$/.test(clean)) return { value: null, error: `«${clean}» no queda claro. Escríbelo sin punto de miles: ${clean.replace(/\./g, "")}.` };
   if (!/^-?(?:\d+(?:[.,]\d{0,2})?|[.,]\d{1,2}|\d{1,3}(?:,\d{3})+(?:\.\d{0,2})?)$/.test(clean)) {
     return { value: null, error: "Usa un monto con máximo 2 decimales, por ejemplo 1,250.50." };
