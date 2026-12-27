@@ -1,3 +1,4 @@
+import { mergeReservation } from "../../server/planReservations.js";
 import { bankSyncReview } from "./bankSyncReview.js";
 import { normalizarTextoHuella } from "../banco/csv.js";
 import { mergeBankDirectory, normalizeBankDirectory, remapBankDirectoryAccounts } from "../../server/bankDirectory.js";
@@ -63,14 +64,14 @@ function nombreDe(fila) {
   return String(fila?.name || fila?.label || fila?.debtName || fila?.firm || fila?.date || "");
 }
 
-function mergeValue(base, local, remote, ctx = null) {
+function mergeValue(base, local, remote, ctx = null, collection = null) {
   if (sameValue(local, remote)) return local;
   if (sameValue(local, base)) return remote;
   if (sameValue(remote, base)) return local;
   const lists = [base, local, remote].filter((value) => value !== undefined);
   if (lists.length && lists.every((value) => Array.isArray(value)) && lists.some(isIdList)
     && lists.every((value) => value.length === 0 || isIdList(value))) {
-    return mergeIdList(base || [], local || [], remote || [], ctx);
+    return mergeIdList(base || [], local || [], remote || [], ctx, collection);
   }
   if (isPlainObject(local) && isPlainObject(remote)) {
     return mergeObject(isPlainObject(base) ? base : {}, local, remote, ctx);
@@ -97,7 +98,7 @@ function mergeObject(base, local, remote, ctx = null) {
       out[key] = remote[key];
       continue;
     }
-    out[key] = mergeValue(base[key], local[key], remote[key], dentro(ctx, key));
+    out[key] = mergeValue(base[key], local[key], remote[key], dentro(ctx, key), key);
   }
   return out;
 }
@@ -119,7 +120,7 @@ function distinctNewRows(local, remote) {
   return !sameValue(localFields, remoteFields);
 }
 
-function mergeIdList(base, local, remote, ctx = null) {
+function mergeIdList(base, local, remote, ctx = null, collection = null) {
   const baseMap = byId(base);
   const localMap = byId(local);
   const remoteMap = byId(remote);
@@ -137,7 +138,19 @@ function mergeIdList(base, local, remote, ctx = null) {
         reId.push(r);
         continue;
       }
-      out.push(mergeValue(b, l, r, ctx && { choques: ctx.choques, lista: ctx.lista || ctx.ruta.join("."), fila: l }));
+      const rowCtx = ctx && { choques: ctx.choques, lista: ctx.lista || ctx.ruta.join("."), fila: l };
+      const reservation = collection === "plans" ? mergeReservation(b,l,r) : null;
+      if (reservation) {
+        const strip = row => { const rest = { ...row }; delete rest.saved; delete rest.reservationState; return rest; };
+        const { conflict, ...fields } = reservation;
+        if (conflict) {
+          if (!rowCtx) throw new Error("Dos dispositivos cambiaron el importe apartado sin una base común. Revisa ambos importes antes de sincronizar.");
+          anotarChoque(dentro(rowCtx,"saved"),conflict.queda,conflict.descartado);
+        }
+        const row = { ...mergeValue(strip(b),strip(l),strip(r),rowCtx), ...fields };
+        if (row.section === "ingreso" && row.saved > 0) throw new Error("Un dispositivo cambió el plan a ingreso y otro apartó dinero. Revisa el tipo y el importe antes de sincronizar.");
+        out.push(row);
+      } else out.push(mergeValue(b, l, r, rowCtx));
     } else if (l) {
       if (b && sameValue(l, b)) continue; // la nube lo borró
       out.push(l);
@@ -177,13 +190,17 @@ function unirHogares(base, local, remote, choques) {
     ["plans", null, []],
     ["manualPayments", null, []],
     ["investmentAccounts", "investmentAccountId", ["investments", "investmentGoals"]],
+    ["investments", null, []],
+    ["investmentGoals", null, []],
+    ["savings", null, []],
+    ["propEvals", null, []],
   ]) {
     const shared = byId(common[key] || []);
     const here = byId(local[key] || []);
     const rows = incoming[key] || [];
     const moves = new Map();
     const alignedIds = new Set();
-    if (key === "txns" || key === "plans" || key === "manualPayments") {
+    if (["accounts","txns","plans","manualPayments","investmentAccounts","investments","investmentGoals","savings","propEvals"].includes(String(key))) {
       const localIds = new Map();
       for (const [id, row] of shared) {
         if (row.creationId && !here.has(id)) localIds.set(row.creationId, id);
@@ -206,7 +223,13 @@ function unirHogares(base, local, remote, choques) {
     for (const row of rows) {
       const id = String(row.id);
       if (moves.has(id)) continue;
-      if (alignedIds.has(id) || (!shared.has(id) && here.has(id) && distinctNewRows(here.get(id), row))) {
+      // An already shared ID can now belong to a different bank after a
+      // previous rekey on the other device. Align by creation identity, not
+      // by the stale numeric ID; also handle the original bank being deleted
+      // remotely (i.e. no aligned row remains to trigger the rekey).
+      const existingIdentity=here.get(id)?.creationId||shared.get(id)?.creationId;
+      const accountCollision=key==="accounts"&&existingIdentity&&row.creationId&&existingIdentity!==row.creationId;
+      if (alignedIds.has(id) || accountCollision || (!shared.has(id) && here.has(id) && distinctNewRows(here.get(id), row))) {
         moves.set(id, ++max);
       }
     }
@@ -217,6 +240,13 @@ function unirHogares(base, local, remote, choques) {
       incoming={...incoming,settings:{...incoming.settings,reconciliationReviews:remapReconciliationReviews(incoming.settings.reconciliationReviews,{[key]:moves})}};
     }
     if (key === "accounts" && incoming.settings?.bankDirectory != null) incoming={...incoming,settings:{...incoming.settings,bankDirectory:remapBankDirectoryAccounts(incoming.settings.bankDirectory,moves)}};
+    if (key === "accounts" && Array.isArray(incoming.settings?.topes)) {
+      // The suggested debit account is a reference too. Do not leave a
+      // category pointing at the other device's coincident numeric account.
+      incoming={...incoming,settings:{...incoming.settings,topes:incoming.settings.topes.map(row=>
+        row?.cuentaId != null && moves.has(String(row.cuentaId))
+          ? {...row,cuentaId:moves.get(String(row.cuentaId))} : row)}};
+    }
     for (const collection of collections) {
       if (!Array.isArray(incoming[collection])) continue;
       incoming[collection] = incoming[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
@@ -269,9 +299,15 @@ export function preserveReferencedParents(merged, local, remote) {
     const existing = byId(rows);
     const available = new Map([...byId(remote?.[parent] || []), ...byId(local?.[parent] || [])]);
     const missing = [];
-    for (const collection of children) for (const row of Array.isArray(result?.[collection]) ? result[collection] : []) {
-      if (row?.[field] == null) continue;
-      const id = String(row[field]);
+    const refs = [];
+    for (const collection of children) for (const row of Array.isArray(result?.[collection]) ? result[collection] : []) refs.push(row?.[field]);
+    // A category linked on another device must not silently lose its account
+    // when this device deleted the same account before seeing the link.
+    if (parent === "accounts" && Array.isArray(result.settings?.topes))
+      refs.push(...result.settings.topes.map(row=>row?.cuentaId));
+    for (const ref of refs) {
+      if (ref == null) continue;
+      const id = String(ref);
       if (existing.has(id) || !available.has(id)) continue;
       const retained = available.get(id);
       missing.push(retained);

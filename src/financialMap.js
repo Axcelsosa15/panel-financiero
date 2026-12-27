@@ -1,3 +1,4 @@
+import { ambiguousAccountLabels } from "../server/fieldParsers.js";
 /** Read-only calendar and account relationship selectors. No new ledger or balance store. */
 import { isTransfer } from "../server/ledgerRules.js";
 import { verifiedTransferPair } from "./transferEvidence.js";
@@ -190,6 +191,7 @@ export function accountDelta(account, txn) {
  * and might overlap a hand-entered plan). */
 export function projectAccounts(state, horizon) {
   const accounts = state.accounts?.rows || [];
+  const repeatedLabels=ambiguousAccountLabels(accounts);
   const txns = (state.ledger || []).flatMap(m => m.transactions || []);
   const result = accounts.map(account => {
     const id = idOf(account.id);
@@ -210,7 +212,7 @@ export function projectAccounts(state, horizon) {
       .reduce((sum, p) => sum + accountDelta(account, p), 0);
     return { ...account, id, current: current == null ? null : dollars(current), booked: dollars(booked), planned: dollars(planned),
       projected: current == null ? null : dollars(current + booked + planned),
-      provisional: current == null || undated.length > 0, invalidDatedLedger: invalidDated.length };
+      provisional: current == null || undated.length > 0 || repeatedLabels.has(account.id), invalidDatedLedger: invalidDated.length };
   });
   const liquid = result.filter(a => a.kind !== "tarjeta");
   const aggregate = (field) => liquid.some(a => a[field] == null) ? null : dollars(liquid.reduce((sum, a) => sum + cents(a[field]), 0));

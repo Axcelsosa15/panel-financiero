@@ -1944,6 +1944,7 @@ details.block[open] summary { margin-bottom: 8px; }
   border-radius: 2px;
   animation: skel-pulse 1.4s ease-in-out infinite;
 }
+.loading-skeleton.is-static .skel { animation: none; }
 .skel-title {
   height: 20px;
   width: 38%;

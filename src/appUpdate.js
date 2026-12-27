@@ -58,8 +58,9 @@ export function autoUpdateDecision({ status, draft = false, syncing = false, tri
 const ASSET_RE = /assets\/[^"'\s>?#]+\.(?:js|css)/g;
 
 /**
- * Los archivos con huella que carga un HTML (script, hojas de estilo y
- * modulepreload), sin la base, ordenados y sin repetir.
+ * Exact hashed assets declared by the original HTML, including static
+ * modulepreload links. A lazy page may add links later; those are not a
+ * change to the version that started this document.
  * @param {string} html
  * @returns {string[]}
  */
@@ -82,7 +83,7 @@ export function assetsFromHtml(html) {
  * @param {Document} doc
  * @returns {string[]}
  */
-export function assetsFromDocument(doc) {
+function readDocumentAssets(doc) {
   if (!doc?.querySelectorAll) return [];
   const found = new Set();
   for (const el of doc.querySelectorAll("script[src], link[href]")) {
@@ -91,6 +92,14 @@ export function assetsFromDocument(doc) {
     if (match) found.add(match[0]);
   }
   return [...found].sort();
+}
+
+// AutoUpdate is statically imported by main.jsx, before React mounts any
+// lazy route. The parsed HTML is authoritative even after navigation.
+const bootDocument = typeof document === "undefined" ? null : document;
+const bootAssets = readDocumentAssets(bootDocument);
+export function assetsFromDocument(doc) {
+  return doc && doc === bootDocument ? [...bootAssets] : readDocumentAssets(doc);
 }
 
 /** Una sola cadena para guardar y comparar. */

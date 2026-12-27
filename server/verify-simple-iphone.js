@@ -135,6 +135,18 @@ const aspecto = readFileSync(new URL("../src/simple/aspecto.css", import.meta.ur
 assert.match(aspecto, /\.s-card \.s-eyebrow \{\s+font-size: 0\.8rem;/, "la etiqueta unificada de tarjeta debe ir a 0.8rem como la base");
 ok("sin letra por debajo de 0.78rem en el modo simple");
 
+// --- Movimiento reducido: las hojas genéricas tampoco se animan -------------
+// La hoja rápida (quickSheet.css) ya apaga su animación con movimiento
+// reducido; las demás hojas de simple.css (búsqueda y compañía) deben hacer
+// lo mismo: medido en el navegador, la hoja de búsqueda entraba con
+// «s-hoja-asoma» también con reduced-motion activo.
+const reduceBlocks = css.match(/@media \(prefers-reduced-motion: reduce\) \{[^}]*\{[^}]*\}[^}]*\}/g) || [];
+assert.ok(
+  reduceBlocks.some((b) => b.includes(".s-sheet") && b.includes("animation: none")),
+  "las hojas del modo simple deben quedarse quietas con movimiento reducido",
+);
+ok("hojas quietas con movimiento reducido");
+
 // --- Cuarta ronda: casillas y campos del marco ------------------------------
 assert.match(css, /\.simple input\[type="checkbox"\] \{[^}]*width:\s*20px/, "las casillas deben poder tocarse (20px)");
 assert.match(css, /\.simple \.s-legacy \.pw-jump \{ min-height:\s*44px/, "«Ir a panel…» debe poder tocarse (44px)");

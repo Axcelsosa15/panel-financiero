@@ -121,7 +121,10 @@ export function setAsidePlan(plans, id, delta, fail) {
   const current = plans[index];
   if (current.section === "ingreso") fail("No puedes apartar un ingreso que aún no recibiste");
   const next = [...plans];
-  next[index] = { ...current, saved: Math.max(0, cents((current.saved || 0) + step)) };
+  const before = optionalAmount(current.saved, fail) ?? 0;
+  const nextCents = Math.max(0, Math.round(before * 100) + Math.round(step * 100));
+  // The resulting balance must remain importable in both stores.
+  next[index] = { ...current, saved: optionalAmount(nextCents / 100, fail) };
   return next;
 }
 

@@ -81,11 +81,15 @@ async function checkFlow(page, label) {
   await status(page).filter({ hasText: "sigue con la versión anterior" }).waitFor();
 
   // 5) Recarga que sí trajo la versión esperada.
-  await page.evaluate((k) => {
-    const own = [...document.querySelectorAll("script[src], link[href]")]
-      .map((el) => (el.getAttribute("src") || el.getAttribute("href") || "").match(/assets\/[^"'\s>?#]+\.(?:js|css)/)?.[0])
+  await page.evaluate(async (k) => {
+    // The authoritative HTML, not the live DOM with dynamically appended
+    // lazy assets. This mirrors the startup snapshot.
+    const response=await fetch(location.pathname,{cache:"no-store"});
+    const boot=new DOMParser().parseFromString(await response.text(),"text/html");
+    const own=[...boot.querySelectorAll("script[src], link[href]")]
+      .map(el=>(el.getAttribute("src")||el.getAttribute("href")||"").match(/assets\/[^"'\s>?#]+\.(?:js|css)/)?.[0])
       .filter(Boolean);
-    sessionStorage.setItem(k, [...new Set(own)].sort().join("|"));
+    sessionStorage.setItem(k,[...new Set(own)].sort().join("|"));
   }, "panel-financiero-update-expected");
   await page.reload();
   await status(page).filter({ hasText: "Listo: ya estás en la versión nueva." }).waitFor();

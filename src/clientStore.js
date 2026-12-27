@@ -1,3 +1,4 @@
+import { recordReservation, resetReservation } from "../server/planReservations.js";
 import { seedToModel, migrateModel, nextDebtSourceRow, isBlankHousehold, findDuplicates, renameUses } from "./clientModel.js";
 import { createClientEntityApi } from "./clientEntityApi.js";
 import { newTxnPlacement, editedTxnPlacement, positiveTransferAmount, editedTxnAmount } from "../server/txnWriteRules.js";
@@ -221,7 +222,7 @@ function txnAccount(model, body) {
   if (body.newAccount == null) return requireAccount(model, body.accountId);
   const input = parseNewTxnAccount(body, model.accounts, fail);
   const id = nextId(model.accounts);
-  model.accounts.push({ id, ...input, sortOrder: Math.max(0, ...model.accounts.map((a) => a.sortOrder || 0)) + 1 });
+  model.accounts.push({ id, creationId: newCreationId(), ...input, sortOrder: Math.max(0, ...model.accounts.map((a) => a.sortOrder || 0)) + 1 });
   return id;
 }
 
@@ -523,7 +524,7 @@ function fotoSobre(llega) {
   return choques.length ? null : { ...entrada, model };
 }
 
-const entityApi = createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount });
+const entityApi = createClientEntityApi({ mutate, mutateDestructive, nextId, nextDebtSourceRow, renameUses, fail, requireInvestmentAccount, newCreationId });
 
 export const clientApi = {
   isClientStore: true,
@@ -1092,13 +1093,21 @@ export const clientApi = {
   patchPlan(id, body = {}) {
     return Promise.resolve(mutate((model) => {
       const fields = "accountId" in body || body.newAccount != null ? { ...body, accountId: txnAccount(model, body) } : body;
-      model.plans = updatePlan(livePlans(model), id, fields, fail);
+      const plans = livePlans(model);
+      model.plans = updatePlan(plans, id, fields, fail);
+      if ("saved" in fields) {
+        const index = model.plans.findIndex(row => row.id === Number(id));
+        model.plans[index] = resetReservation(plans[index], model.plans[index], newCreationId(), fail);
+      }
     }));
   },
 
   setAsidePlan(id, amount) {
     return Promise.resolve(mutate((model) => {
-      model.plans = setAsidePlan(livePlans(model), id, amount, fail);
+      const plans = livePlans(model);
+      model.plans = setAsidePlan(plans, id, amount, fail);
+      const index = model.plans.findIndex(row => row.id === Number(id));
+      model.plans[index] = recordReservation(plans[index], model.plans[index], newCreationId(), fail);
     }));
   },
 

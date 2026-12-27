@@ -291,7 +291,13 @@ async function texto(daily, width, vidrio) {
   for (const ruta of rutas) {
     const label = `${daily} ${width}px ${ruta}`;
     await page.goto(`${base}${ruta}`);
-    await page.locator(".s-view").waitFor();
+    const vista = page.locator(".s-view");
+    await vista.waitFor();
+    // El marco puede estar listo mientras la página diferida aún muestra su
+    // esqueleto. La auditoría de contraste mide contenido real, no el
+    // anuncio sr-only de carga. No reduce ninguna comprobación de texto.
+    await vista.locator(".loading-skeleton").waitFor({state:"detached",timeout:15000});
+    assert.ok((await vista.innerText()).trim(), `${label}: contenido real montado`);
     await listo(page);
     if (!peor) {
       const lienzo = await masOscuro(page);

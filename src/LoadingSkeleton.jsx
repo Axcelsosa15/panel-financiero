@@ -1,7 +1,7 @@
 /** Sparse loading placeholder — light bars, not full chrome. */
-export default function LoadingSkeleton() {
+export default function LoadingSkeleton({ animated = true } = {}) {
   return (
-    <div className="loading-skeleton" role="status" aria-busy="true" aria-live="polite">
+    <div className={animated ? "loading-skeleton" : "loading-skeleton is-static"} role="status" aria-busy="true" aria-live="polite">
       <span className="sr-only">Cargando el panel…</span>
       <div className="skel skel-title" />
       <div className="skel skel-line" />

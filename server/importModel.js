@@ -1,3 +1,4 @@
+import { readReservation } from "./planReservations.js";
 import { normalizeBankDirectory } from "./bankDirectory.js";
 import { cleanDebtAccountLinks } from "./debtAccountLink.js";
 /**
@@ -220,6 +221,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "cuenta");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       kind: String(item.kind || "otro"),
       openingBalance: money(item.openingBalance, `Cuenta «${item.name || index + 1}»`, { allowNegative: true }),
@@ -240,6 +242,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "prop");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       firmName: String(item.firmName || "").trim(),
       label: item.label ?? null,
       cost: money(item.cost, "Evaluación"),
@@ -256,6 +259,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "cuenta de inversión");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       notes: item.notes ?? null,
       sortOrder: Number(item.sortOrder ?? index + 1),
@@ -266,6 +270,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "inversión");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       assetClass: String(item.assetClass || "otro"),
       currentValue: money(item.currentValue, "Inversión"),
@@ -280,6 +285,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "meta");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       targetAmount: money(item.targetAmount, "Meta"),
       targetDate: item.targetDate ?? null,
@@ -298,6 +304,7 @@ export function normalizeImportModel(raw) {
     const item = asObject(row, "ahorro");
     return {
       id: requireId(item.id, index + 1),
+      ...(typeof item.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? { creationId: item.creationId } : {}),
       name: String(item.name || "").trim(),
       balance: money(item.balance, "Ahorro"),
       apr: assertApr(optionalNumber(item.apr, fail), fail),
@@ -372,6 +379,7 @@ export function normalizeImportModel(raw) {
     if (plan.section === "ingreso" && saved > 0) fail("Un ingreso esperado no se puede apartar antes de recibirlo");
     return { ...plan, id: requireId(item.id, index + 1), accountId,
       amount: money(plan.amount, "Movimiento planeado"), saved,
+      ...(item.reservationState != null ? { reservationState: readReservation({ ...item, saved }, fail) } : {}),
       dueDate: realDate(plan.dueDate, "Movimiento planeado"),
       paidDate: realDate(plan.paidDate, "Movimiento planeado pagado"),
       paidTxnId: optionalId(plan.paidTxnId),

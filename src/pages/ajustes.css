@@ -156,3 +156,14 @@
 .ajustes-tower .ajustes-cierre-dias select { min-width: 0; width: 100%; min-height: 44px; font-size: 1rem; }
 .ajustes-tower .ajustes-cierre-acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ajustes-tower .ajustes-cierre-acciones button { flex: 1 1 auto; max-width: 100%; min-height: 44px; white-space: normal; }
+
+/* The page stylesheet may load after the shell's global styles. Keep
+   section destinations below the measured sticky full-mode header. */
+.wrap .ajustes-tower :is(#ajustes-datos,#ajustes-cierre,#ajustes-apariencia,#conexiones,#zona-de-riesgo) {
+  scroll-margin-top: max(5.5rem, calc(var(--shell-sticky-top, 0px) + var(--shell-offset, 72px) + 12px));
+}
+/* A changing notice count must not move the entry between flex rows when
+   returning from Centro Avisos. Use one stable, tappable row on mobile. */
+@media (max-width: 600px) {
+  .ajustes-tower .ajustes-index .ajustes-notice-entry { flex-basis: 100%; }
+}
