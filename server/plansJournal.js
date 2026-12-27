@@ -211,15 +211,23 @@ function parseIso(text) {
  */
 export function buildPlans(plans, today) {
   const todayIso = isoOf(today);
+  // Legacy/imported values that are not executable cent amounts remain
+  // unknown in the summary, not a zero valued or fully funded commitment.
+  const knownAmount = value => {
+    try { return optionalAmount(value, message => { throw new Error(message); }); }
+    catch { return null; }
+  };
   const rows = (plans || []).map((plan) => {
-    const amount = plan.amount == null ? null : Number(plan.amount);
-    const saved = Number(plan.saved) || 0;
-    const missing = plan.section === "ingreso" ? 0 : amount == null ? null : Math.max(0, cents(amount - saved));
+    const amount = knownAmount(plan.amount);
+    const savedBlank = plan.saved == null || (typeof plan.saved === "string" && !plan.saved.trim());
+    const saved = savedBlank ? 0 : knownAmount(plan.saved);
+    const missing = plan.section === "ingreso" ? 0 : amount == null || saved == null ? null : Math.max(0, cents(amount - saved));
     const paid = plan.paidTxnId != null;
     let status = "por_apartar";
     if (paid) status = "pagado";
     else if (plan.section === "ingreso") status = "esperado";
-    else if (amount != null && saved >= amount) status = "listo";
+    else if (missing == null) status = "por_confirmar";
+    else if (saved >= amount) status = "listo";
     else if (saved > 0) status = "parcial";
     const days = plan.dueDate ? Math.round((parseIso(plan.dueDate) - parseIso(todayIso)) / 86400000) : null;
     return { ...plan, amount, saved, missing, paid, status, days, overdue: !paid && days != null && days < 0 };
@@ -236,19 +244,23 @@ export function buildPlans(plans, today) {
   const outgoing = pending.filter((row) => row.section !== "ingreso");
   const dated = outgoing.filter((row) => row.dueDate);
   const undated = outgoing.filter((row) => !row.dueDate);
-  const sum = (list, key) => cents(list.reduce((total, row) => total + (Number(row[key]) || 0), 0));
-  const firstMissing = dated.find((row) => (row.missing ?? 0) > 0) || null;
+  const sum = (list, key) => list.reduce((total, row) => total + Math.round((row[key] ?? 0) * 100), 0) / 100;
+  const firstMissing = dated.find((row) => row.missing == null || row.missing > 0) || null;
   return {
     rows,
     pending,
     incoming,
     totalExpectedIncome: sum(incoming, "amount"),
+    unknownExpectedIncomeAmounts: incoming.filter(row => row.amount == null).length,
     dated,
     undated,
     paid: rows.filter((row) => row.paid).sort((a, b) => String(b.paidDate).localeCompare(String(a.paidDate))),
     totalPlanned: sum(dated, "amount"),
     totalSaved: sum(outgoing, "saved"),
     totalMissing: sum(dated, "missing"),
+    unknownDatedAmounts: dated.filter(row => row.amount == null).length,
+    unknownDatedMissing: dated.filter(row => row.missing == null).length,
+    unknownSaved: outgoing.filter(row => row.saved == null).length,
     next: firstMissing,
     overdue: dated.filter((row) => row.overdue).length,
   };

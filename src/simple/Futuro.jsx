@@ -20,6 +20,7 @@ const STATUS = {
   listo: { label: "Listo", tone: "is-good" },
   parcial: { label: "Parcial", tone: "is-warn" },
   por_apartar: { label: "Por apartar", tone: "" },
+  por_confirmar: { label: "Por confirmar", tone: "is-warn" },
 };
 
 function usePlanFocus(plans) {
@@ -66,6 +67,8 @@ async function run(save, action, setBusy) {
 }
 
 const montoExacto = (valor) => money(valor, { cents: !Number.isInteger(Number(valor)) });
+const resumenMonto = (valor, unknown = 0) => unknown > 0 ? (valor > 0 ? `Al menos ${money(valor)}` : "Por confirmar") : money(valor);
+const textoImportes = (count) => `${count} ${count === 1 ? "importe por confirmar" : "importes por confirmar"}`;
 
 /** La cuenta del último gasto planeado, si todavía existe. Se ve en el formulario antes de guardar. */
 function cuentaDelUltimoPlan(state) {
@@ -276,29 +279,31 @@ function Proximos({ state, save }) {
 
       {plans.dated.length || (plans.incoming || []).length ? (
       <div className="s-stats s-stats-main">
-        <div className={plans.totalMissing > 0 ? "s-stat is-warn is-main" : "s-stat is-good is-main"}>
+        <div className={plans.totalMissing > 0 || plans.unknownDatedMissing > 0 ? "s-stat is-warn is-main" : "s-stat is-good is-main"}>
           <span>Falta apartar</span>
-          <strong>{money(plans.totalMissing)}</strong>
+          <strong>{resumenMonto(plans.totalMissing, plans.unknownDatedMissing)}</strong>
+          {plans.unknownDatedMissing > 0 ? <small>{textoImportes(plans.unknownDatedMissing)}</small> : null}
         </div>
         <div className="s-stat">
           <span>Previsto</span>
-          <strong>{money(plans.totalPlanned)}</strong>
-          <small>{plans.dated.length} {plans.dated.length === 1 ? "gasto" : "gastos"} con fecha</small>
+          <strong>{resumenMonto(plans.totalPlanned, plans.unknownDatedAmounts)}</strong>
+          <small>{plans.dated.length} {plans.dated.length === 1 ? "gasto" : "gastos"} con fecha{plans.unknownDatedAmounts > 0 ? ` · ${textoImportes(plans.unknownDatedAmounts)}` : ""}</small>
         </div>
         <div className="s-stat">
           <span>Ya apartado</span>
-          <strong>{money(plans.totalSaved)}</strong>
-          <small>No cuenta como gasto</small>
+          <strong>{resumenMonto(plans.totalSaved, plans.unknownSaved)}</strong>
+          <small>No cuenta como gasto{plans.unknownSaved > 0 ? ` · ${textoImportes(plans.unknownSaved)}` : ""}</small>
         </div>
       </div>
       ) : null}
 
       <section className="s-card" aria-label="Ingresos esperados">
-        <header className="s-card-head"><h2>Entradas esperadas</h2><strong className="s-amount-in">{money(plans.totalExpectedIncome || 0)}</strong></header>
+        <header className="s-card-head"><h2>Entradas esperadas</h2><strong className="s-amount-in">{resumenMonto(plans.totalExpectedIncome || 0, plans.unknownExpectedIncomeAmounts)}</strong></header>
+        {plans.unknownExpectedIncomeAmounts > 0 ? <p className="s-muted">{textoImportes(plans.unknownExpectedIncomeAmounts)}.</p> : null}
         {(plans.incoming || []).length ? <ul className="s-list">{plans.incoming.map((plan) => <li key={plan.id} id={`plan-${plan.id}`}>
           <span className="s-date-chip">{plan.dueDate ? shortDate(plan.dueDate) : "Sin fecha"}</span>
           <span className="s-list-main"><strong>{plan.name}</strong><small>{hora12(plan.dueTime) || "Sin hora"} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.overdue ? " · Atrasado" : ""}</small></span>
-          <strong className="s-amount-in">+{money(plan.amount)}</strong>
+          <strong className="s-amount-in">{plan.amount == null ? "Sin monto" : `+${money(plan.amount)}`}</strong>
           <span className="s-row-actions"><button type="button" className="s-ghost s-small" onClick={() => setEditId(editId === plan.id ? null : plan.id)}>Editar</button><button type="button" className="s-ghost s-small" disabled={busy} onClick={(event) => pay(plan, event)}>Recibido</button><button type="button" className="s-icon" aria-label={`Quitar ${plan.name}`} disabled={busy} onClick={() => remove(plan)}>×</button></span>
           {editId === plan.id ? <PlanEdit key={plan.id} plan={plan} state={state} save={save} onClose={() => setEditId(null)} /> : null}
         </li>)}</ul> : (
@@ -312,8 +317,8 @@ function Proximos({ state, save }) {
         <section className="s-hero is-compact" aria-labelledby="s-first-title">
           <p className="s-eyebrow" id="s-first-title">Primero en la lista</p>
           <p className="s-big">{next.name}</p>
-          <p>Faltan {money(next.missing)} por apartar antes del {shortDate(next.dueDate)}{next.overdue ? " (ya pasó la fecha)" : ""}.</p>
-          <a className="s-link" href={hrefOf("/metas/apartar")}>Apartar ahora →</a>
+          <p>{next.missing == null ? "Falta confirmar el importe por apartar" : `Faltan ${money(next.missing)} por apartar`} antes del {shortDate(next.dueDate)}{next.overdue ? " (ya pasó la fecha)" : ""}.</p>
+          {next.missing == null ? <a className="s-link" href={`${hrefOf("/metas")}#plan-${next.id}`}>Completar previsto →</a> : <a className="s-link" href={hrefOf("/metas/apartar")}>Apartar ahora →</a>}
         </section>
       ) : null}
 
@@ -327,7 +332,7 @@ function Proximos({ state, save }) {
         {groups.length ? groups.map((group) => (
           <div key={group.key} className="s-month-group">
             <h3>
-              {group.label} <span className="s-muted">· {money(group.total)}{group.missing > 0 ? ` · faltan ${money(group.missing)}` : ""}</span>
+              {group.label} <span className="s-muted">· {resumenMonto(group.total, group.unknownAmounts)}{group.missing > 0 || group.unknownMissing > 0 ? ` · ${group.unknownMissing > 0 ? "pendiente: " + resumenMonto(group.missing, group.unknownMissing) : "faltan " + money(group.missing)}` : ""}{group.unknownAmounts > 0 ? ` · ${textoImportes(group.unknownAmounts)}` : ""}</span>
             </h3>
             <ul className="s-list">
               {group.rows.map((plan) => {
@@ -337,7 +342,7 @@ function Proximos({ state, save }) {
                     <span className="s-date-chip">{shortDate(plan.dueDate)}</span>
                     <span className="s-list-main">
                       <strong>{plan.name}</strong>
-                      <small>{plan.amount != null ? `${money(plan.saved)} de ${money(plan.amount)} apartado` : "Sin monto"}{plan.category ? ` · ${plan.category}` : ""} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.dueTime ? ` · ${hora12(plan.dueTime)}` : ""}</small>
+                      <small>{plan.amount == null ? "Sin monto" : plan.saved == null ? `Apartado sin confirmar de ${money(plan.amount)}` : `${money(plan.saved)} de ${money(plan.amount)} apartado`}{plan.category ? ` · ${plan.category}` : ""} · {state.accounts?.rows?.find((a) => a.id === plan.accountId)?.name || "Sin cuenta"}{plan.dueTime ? ` · ${hora12(plan.dueTime)}` : ""}</small>
                     </span>
                     <span className={`s-pill ${status.tone}`}>{status.label}</span>
                     <span className="s-row-actions">
@@ -410,7 +415,7 @@ function Proximos({ state, save }) {
                 <li key={plan.id} id={`plan-${plan.id}`}>
                   <span className="s-date-chip">{shortDate(plan.paidDate)}</span>
                   <span className="s-list-main"><strong>{plan.name}</strong><small>Ya está en Movimientos</small></span>
-                  <span className="s-amount-out">{money(plan.amount)}</span>
+                  <span className="s-amount-out">{plan.amount == null ? "Sin monto previsto" : money(plan.amount)}</span>
                 </li>
               ))}
             </ul>
@@ -422,7 +427,9 @@ function Proximos({ state, save }) {
 }
 
 function Apartar({ state, save }) {
-  const plans = (state.plans?.pending || []).filter((plan) => plan.section !== "ingreso" && plan.amount != null);
+  const outgoing = (state.plans?.pending || []).filter((plan) => plan.section !== "ingreso");
+  const pendingData = outgoing.filter(plan => plan.amount == null || plan.missing == null);
+  const plans = outgoing.filter(plan => plan.amount != null && plan.missing != null);
   const [custom, setCustom] = useState({});
   // El ocupado es por plan, como en Pendientes: guardar un apartado no
   // bloquea los botones de las demás tarjetas mientras tanto.
@@ -449,6 +456,7 @@ function Apartar({ state, save }) {
   return (
     <div className="s-stack s-narrow s-apartar">
       <p className="s-muted">Apartar no mueve dinero: solo anota cuánto separaste para cada cosa, para que sepas cuánto te falta.</p>
+      {pendingData.length ? <p className="s-muted">{pendingData.length} {pendingData.length === 1 ? "previsto necesita" : "previstos necesitan"} confirmar importes antes de apartar. {pendingData.some(p => p.dueDate) ? <a href={hrefOf("/metas")}>Completar en Próximos →</a> : null}{pendingData.some(p => !p.dueDate) ? <> <a href={hrefOf("/metas/ideas")}>Completar en Ideas →</a></> : null}</p> : null}
       {plans.length ? plans.map((plan) => {
         const pct = plan.amount > 0 ? Math.min(100, Math.round((plan.saved / plan.amount) * 100)) : 0;
         const completo = !(plan.missing > 0);
