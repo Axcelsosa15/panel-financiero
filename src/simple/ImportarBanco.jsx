@@ -158,7 +158,7 @@ export default function ImportarBanco({ state, save, onClose }) {
   const orden = ordenLeido || ajustes.orden || "";
   const faltan = archivo ? [columnas.fecha == null && "la fecha", columnas.texto == null && "la descripción", columnas.monto == null && columnas.cargo == null && columnas.abono == null && "el monto"].filter(Boolean) : [];
   const listo = Boolean(archivo) && !faltan.length && Boolean(orden);
-  const leido = useMemo(() => (listo ? leerFilas(archivo.datos, { columnas, orden, alReves: Boolean(ajustes.alReves) }) : null), [listo, archivo, columnas, orden, ajustes.alReves]);
+  const leido = useMemo(() => (listo ? leerFilas(archivo.datos, { columnas, orden, alReves: Boolean(ajustes.alReves), identidad: archivo.columnas.identidad ?? -1 }) : null), [listo, archivo, columnas, orden, ajustes.alReves]);
   const opciones = useMemo(() => ({ sale: opcionesDe(state, cuentaId, true), entra: opcionesDe(state, cuentaId, false) }), [state, cuentaId]);
   const accionesPermitidas = useMemo(() => {
     const valores = lado => new Set([...lado.categorias, ...lado.cuentas].map(item => item.valor));

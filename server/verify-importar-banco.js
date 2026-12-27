@@ -140,6 +140,23 @@ await check("la huella: dos compras iguales son dos, y el orden del archivo no i
   assert.deepEqual(a.filas.map((f) => f.ref).sort(), b.filas.map((f) => f.ref).sort());
 });
 
+await check("identidad repetida en el mismo extracto: nunca añadir ambos cargos", () => {
+  const cabecera = "Transaction Number,Date,Description,Amount\n";
+  for (const second of ["A123,12/20/2026,MICRO,-0.01", "A123,12/20/2026,MICRO,-0.02", "A123,12/21/2026,MICRO,mal"]) {
+    const result = leer(cabecera + "A123,12/20/2026,MICRO,-0.01\n" + second + "\nB456,12/20/2026,MICRO,-0.01\n");
+    assert.equal(result.filas.length,0,"no guardar un extracto parcialmente cuando su identidad es ambigua");
+    assert.deepEqual(result.malas.map(f => f.linea).sort(), [2,3]);
+    assert.ok(result.malas.every(f => /identificador repetido/.test(f.motivo)));
+    assert.doesNotMatch(JSON.stringify({filas:result.filas,malas:result.malas}), /A123|B456/, "no exponer ID bancario");
+  }
+  const independientes = leer(cabecera + "A123,12/20/2026,MICRO,-0.01\nB456,12/20/2026,MICRO,-0.01\n,12/20/2026,MICRO,-0.01\n,12/20/2026,MICRO,-0.01\n");
+  assert.equal(independientes.filas.length,4);
+  assert.equal(independientes.malas.length,0);
+  assert.equal(new Set(independientes.filas.map(f=>f.ref)).size,4);
+  const cuenta = leer("Account Number,Date,Description,Amount\n12345,12/20/2026,MICRO,-0.01\n12345,12/20/2026,MICRO,-0.01\n");
+  assert.equal(cuenta.filas.length,2,"un número de cuenta no identifica movimientos");
+});
+
 // --- comparar y guardar -----------------------------------------------------
 const OPCIONES = { has: (accion) => Boolean(accion) };
 const revisar = (texto, cuentaId, state, extra = {}) => clasificar({ filas: leer(texto).filas, cuentaId, state, opciones: OPCIONES, ...extra });
