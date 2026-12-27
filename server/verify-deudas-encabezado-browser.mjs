@@ -17,7 +17,8 @@ const model=seedToModel(raw);
 const month=model.months.find(m=>m.kind==="plan")||model.months[0];
 const today=`${month.year}-${String(month.month).padStart(2,"0")}-15`;
 const key="panel-financiero-model-v1";
-const base="http://127.0.0.1:4173/panel-financiero/#";
+const origin=process.env.DEBT_BROWSER_ORIGIN || "http://127.0.0.1:4173/";
+const base=origin+"panel-financiero/#";
 mkdirSync("qa-screenshots",{recursive:true});
 
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
@@ -26,7 +27,7 @@ for(const daily of ["v3","actual"])for(const [width,height,reducedMotion] of [[3
  const label=`${daily} ${width} ${reducedMotion}`;
  const movil=width<700;
  const cx=await browser.newContext({viewport:{width,height},isMobile:movil,hasTouch:movil,serviceWorkers:"block",reducedMotion});
- await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(new Date(today+"T12:00:00"));
  const errores=[];p.on("pageerror",e=>errores.push(e.message));
  await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{model,key,daily});
@@ -80,5 +81,53 @@ for(const daily of ["v3","actual"])for(const [width,height,reducedMotion] of [[3
  assert.deepEqual(errores,[],label);
  await cx.close();
  console.log("PASS encabezado de Deudas vivo",label);
+}
+// Both Pasivos experiences must use the same next pending installment and
+// preserve a cent. Earlier fully paid creditor and future recorded payment
+// are not candidates; navigating to the full view leaves the model untouched.
+for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]) {
+ const testDate="2026-12-16", data=seedToModel(initialData(new Date(2026,11,16)));
+ const mid=data.months.find(row=>row.year===2026&&row.month===12).id;
+ data.debts=[
+  {id:1,name:"Cubierta QA",currentBalance:500,minPayment:35,apr:.1,dueDay:17,sortOrder:1},
+  {id:2,name:"Dividida QA",currentBalance:1000,minPayment:100.05,apr:.2,dueDay:21,sortOrder:2,
+   plan:{repeat:false,parts:[{date:"2026-12-18",amount:40.02},{date:"2026-12-21",amount:60.03}]}},
+  {id:3,name:"Posterior QA",currentBalance:400,minPayment:25,apr:.1,dueDay:20,sortOrder:3},
+  {id:4,name:"Liquidada QA",currentBalance:0,minPayment:10,apr:.1,dueDay:19,sortOrder:4},
+ ];
+ data.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:500,sortOrder:1}];data.budgetLines=[];
+ data.txns=[["Cubierta QA","2026-12-10",35],["Dividida QA","2026-12-11",40.01],["Dividida QA","2026-12-21",60.03]].map(([name,date,amount],i)=>({id:i+1,monthId:mid,week:2,section:"deuda",name,date,amount,accountId:1,sortOrder:i+1}));
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(new Date(testDate+"T12:00:00-05:00"));
+ const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({data,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{data,key,daily});
+ await p.goto(base+"/plan/pasivos");
+ const tile=p.locator(".s-stat").filter({hasText:"Próximo pago pendiente"});await tile.waitFor();
+ assert.match(await tile.innerText(),/Dividida QA · \$0\.01/);assert.doesNotMatch(await tile.innerText(),/Cubierta QA|100\.05/);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ const read=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key), before=await read();
+ await p.goto(base+"/deudas");
+ const metric=p.locator(".liability-stats > div").filter({hasText:"Próximo pago pendiente"});await metric.waitFor();
+ assert.match(await metric.innerText(),/Dividida QA · \$0\.01/);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ // Patrimonial uses a separate selected-creditor inspector. Keep the
+ // contractual date under its original label, but the pending date must be
+ // the same split installment used by the header, even with a future payment.
+ await p.evaluate(()=>{const k="panel-financiero-layout-prefs-v1";const prefs=JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify({...prefs,full:"patrimonial"}));});
+ await p.reload();
+ await p.getByRole("button",{name:"Detalle de Dividida QA",exact:true}).click();
+ const inspector=p.getByRole("complementary",{name:"Detalle seleccionado: Dividida QA"});await inspector.waitFor();
+ const pending=inspector.locator(".pat-inspector-summary > div").filter({hasText:"Próximo pago pendiente"});
+ assert.equal(await pending.locator("b").innerText(),"18/12/2026", "El inspector no confunde la próxima cuota con el vencimiento contractual");
+ await p.getByRole("button",{name:"Detalle de Posterior QA",exact:true}).click();
+ const later=p.getByRole("complementary",{name:"Detalle seleccionado: Posterior QA"});await later.waitFor();
+ assert.equal(await later.locator(".pat-inspector-summary > div").filter({hasText:"Próximo pago pendiente"}).locator("b").innerText(),"20/12/2026","El inspector se limita al acreedor seleccionado");
+ await p.getByRole("button",{name:"Detalle de Liquidada QA",exact:true}).click();
+ const settled=p.getByRole("complementary",{name:"Detalle seleccionado: Liquidada QA"});await settled.waitFor();
+ assert.equal(await settled.locator(".pat-inspector-summary > div").filter({hasText:"Próximo pago pendiente"}).locator("b").innerText(),"—","No inventa un pago pendiente de una deuda liquidada");
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ assert.deepEqual(await read(),before);assert.deepEqual(errors,[]);
+ await cx.close();console.log("PASS próximo pago pendiente en ambas vistas e inspector patrimonial",daily,width);
 }
 }finally{await browser.close();}

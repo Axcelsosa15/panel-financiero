@@ -267,7 +267,7 @@ export default function Pasivos({ state, save }) {
   const orden = useMemo(() => orderDebts([...rows], estrategia), [rows, estrategia]);
   const [verOrden, setVerOrden] = useState(false);
   const progress = debtProgress(rows);
-  const nextDue = nextDueDebt(rows, state.today);
+  const nextDue = nextDueDebt(rows, state.today, state.upcoming?.rows);
   const missingBalances = rows.filter((debt) => debt.currentBalance == null).length;
 
   const [opened, setOpened] = useState(() => anchorRecordId("deuda"));
@@ -412,9 +412,9 @@ export default function Pasivos({ state, save }) {
           <small>{debts.overdueCount ? `${cuenta(debts.overdueCount, "deuda", "deudas")}${debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}` : "Nada atrasado"}</small>
         </div>
         <div className="s-stat">
-          <span>Próximo vencimiento</span>
+          <span>Próximo pago pendiente</span>
           <strong>{nextDue ? (nextDue.days === 0 ? "Hoy" : nextDue.days === 1 ? "Mañana" : shortDate(nextDue.date)) : "—"}</strong>
-          <small>{nextDue ? `${nextDue.name}${nextDue.amount != null ? ` · ${money(nextDue.amount)}` : ""}${nextDue.sameDay > 1 ? ` y ${nextDue.sameDay - 1} más` : ""}` : "Sin días de pago anotados"}</small>
+          <small>{nextDue ? `${nextDue.name}${nextDue.amount != null ? ` · ${money(nextDue.amount,{cents:true})}` : " · importe por confirmar"}${nextDue.sameDay > 1 ? ` y ${nextDue.sameDay - 1} más` : ""}` : "Sin cuotas pendientes con fecha en Próximos"}</small>
         </div>
         {progress.share != null ? (
           <div className="s-stat">
