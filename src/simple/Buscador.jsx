@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { buildDataIndex, buildSearchIndex, searchPanel } from "./buscador.js";
 import { hrefOf } from "./routes.js";
 import { accionDeBusqueda, buscaDescargaRespaldo } from "./buscadorAcciones.js";
+import { activeModal } from "../master/modalKeyboard.js";
 import {useDialogFocusTrap} from "../master/useDialogFocusTrap.js";
 
 /**
@@ -16,17 +17,22 @@ import {useDialogFocusTrap} from "../master/useDialogFocusTrap.js";
 export function useBuscadorAtajo(setOpen) {
   useEffect(() => {
     const onKey = (event) => {
+      if (event.defaultPrevented) return;
       const key = event.key?.toLowerCase();
       if ((event.metaKey || event.ctrlKey) && key === "k") {
         event.preventDefault();
-        setOpen(true);
+        const dialog = activeModal();
+        // Match Ctrl/⌘K in the complete layout: toggle the active search,
+        // but never cover a different editor or native detail dialog.
+        if (!dialog) setOpen(true);
+        else if (dialog.matches(".s-search")) setOpen(false);
         return;
       }
       if (key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target;
       const typing = target instanceof HTMLElement
         && (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName));
-      if (typing) return;
+      if (typing || activeModal()) return;
       event.preventDefault();
       setOpen(true);
     };
