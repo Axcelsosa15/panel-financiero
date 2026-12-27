@@ -176,6 +176,7 @@ function metaDe(row, index, today, holdings) {
   return {
     id: row.id ?? `meta-${index}`,
     name: text(row.name, "Meta sin nombre"),
+    investmentAccountId: row.investmentAccountId ?? null,
     current,
     target,
     progress,
@@ -199,6 +200,21 @@ export function isoToday(now = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
+/** A goal values a scope, not a separate money envelope. A whole-portfolio
+ * scope shares holdings with every account scope; repeated account goals also
+ * refer to the same holdings. Do not present their raw sum as funding needed. */
+function sharesFundingScope(goals) {
+  if (goals.length < 2) return false;
+  const accounts = new Set();
+  for (const goal of goals) {
+    if (goal.investmentAccountId == null) return true;
+    const id = String(goal.investmentAccountId);
+    if (accounts.has(id)) return true;
+    accounts.add(id);
+  }
+  return false;
+}
+
 function metasDe(state, today) {
   const rows = rowsOf(state?.investments?.goals);
   const holdings = rowsOf(state?.investments?.rows);
@@ -218,6 +234,8 @@ function metasDe(state, today) {
   return {
     rows: goals,
     count: goals.length,
+    sharedScope: sharesFundingScope(goals),
+    sharedOpenScope: sharesFundingScope(goals.filter(g => !g.done || g.scopeIncomplete)),
     done: goals.filter((g) => g.done && !g.scopeIncomplete).length,
     late: goals.filter((g) => g.late).length,
     totalTarget,

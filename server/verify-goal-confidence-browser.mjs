@@ -22,7 +22,7 @@ m.investmentGoals = [
 ];
 const browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 try {
-  for (const [width,height] of [[320,568],[390,844],[1280,900]]) for(const daily of ["actual","v3"]) {
+  for (const [width,height] of [[320,568],[390,844],[430,932],[1280,900]]) for(const daily of ["actual","v3"]) {
     const cx = await browser.newContext({viewport:{width,height},deviceScaleFactor:1,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
     await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
     const p=await cx.newPage();await p.clock.setFixedTime(today);
@@ -38,7 +38,8 @@ try {
     assert.equal(await goals.getByText("Provisional · inversión sin valorar",{exact:true}).count(),2);
     assert.equal(await goals.getByText(/Faltan \$60/).count(),1);
     assert.equal(await goals.getByText(/Aparta .*por semana/).count(),1);
-    assert.match(await p.locator(".s-stats-main").innerText(),/Faltan al menos \$60.*2 metas sin saldo confirmado/s);
+    assert.match(await p.locator(".s-stats-main").innerText(),/comparten inversiones.*2 metas sin saldo confirmado/s);
+    assert.doesNotMatch(await p.locator(".s-stats-main").innerText(),/Aparta .*por semana|Faltan al menos/);
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
     assert.deepEqual(errors,[]);
     await mkdir("qa-screenshots",{recursive:true});
@@ -63,5 +64,36 @@ try {
     assert.deepEqual(errors,[]);
     await cx.close();
     console.log("PASS goals confidence",daily,width);
+  }
+  // Two otherwise known goals share identical capital. Their individual
+  // recommendations are shown, but they cannot be displayed as a combined
+  // cash requirement. No mutation takes place in either daily layout.
+  for(const width of [320,390,430])for(const daily of ["actual","v3"]){
+    const overlap=structuredClone(m);
+    overlap.investments[0].currentValue=40;overlap.investments[1].currentValue=0;
+    overlap.investmentGoals=[
+      {id:1,name:"Meta cuenta QA",investmentAccountId:1,targetAmount:100,targetDate:"2027-01-07",sortOrder:1},
+      {id:2,name:"Meta portafolio QA",investmentAccountId:null,targetAmount:100,targetDate:"2027-01-07",sortOrder:2}
+    ];
+    const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+    await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(today);
+    await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));},{model:overlap,key,daily});
+    await p.goto(root+"#/metas/resumen");
+    const stats=p.locator(".s-stats-main"),goals=p.locator("section[aria-labelledby='s-rm-metas']");
+    await goals.waitFor();
+    const snapshot=await p.evaluate(k=>localStorage.getItem(k),key);
+    assert.match(await stats.innerText(),/comparten inversiones/);
+    assert.doesNotMatch(await stats.innerText(),/Faltan \$120|aparta \$60/);
+    assert.equal(await goals.getByText(/^Faltan \$60$/).count(),2);
+    assert.equal(await goals.getByText(/^Aparta \$30 por semana/).count(),2);
+    assert.equal(await goals.getByText("Objetivos individuales",{exact:true}).count(),1);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),snapshot);
+    await p.evaluate(k=>{const model=JSON.parse(localStorage.getItem(k));model.investmentGoals[1].investmentAccountId=2;localStorage.setItem(k,JSON.stringify(model));},key);
+    await p.reload();await goals.waitFor();
+    assert.match(await stats.innerText(),/Faltan \$160.*aparta \$80 por semana/s);
+    assert.doesNotMatch(await stats.innerText(),/comparten inversiones/);
+    await cx.close();console.log("PASS shared goal scope vs distinct account scope",daily,width);
   }
 } finally {await browser.close();}

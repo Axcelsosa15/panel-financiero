@@ -113,14 +113,18 @@ export function vistaMetas(state) {
     const { metas } = resumenMetas(state, state?.today);
     if (!metas.count) return SIN_DATOS("metas", "Metas", "Todavía no tienes metas; se crean en Capital.");
     const lines = [];
-    if (metas.totalMissing > 0) lines.push(`Faltan ${money(metas.totalMissing)}`);
-    if (metas.weeklyTotal > 0) lines.push(`Aparta ${money(metas.weeklyTotal)} por semana`);
+    if (metas.sharedOpenScope) lines.push("Hay metas que comparten inversiones; revisa los aportes por separado.");
+    else {
+      if (metas.confirmedMissing > 0) lines.push(`Faltan ${metas.missingUnknown ? "al menos " : ""}${money(metas.confirmedMissing)}`);
+      if (metas.weeklyRecommendedTotal > 0) lines.push(`Aparta ${money(metas.weeklyRecommendedTotal)} por semana`);
+    }
+    if (metas.missingUnknown > 0) lines.push(`${metas.missingUnknown} ${metas.missingUnknown === 1 ? "meta sin saldo confirmado" : "metas sin saldo confirmado"}`);
     return {
       id: "metas",
       title: "Metas",
       value: `${metas.done} de ${metas.count}`,
       note: metas.late ? `${metas.late} ${metas.late === 1 ? "va atrasada" : "van atrasadas"}` : "cumplidas",
-      level: metas.late ? "warn" : "ok",
+      level: metas.late || metas.missingUnknown || metas.sharedOpenScope ? "warn" : "ok",
       lines,
       grafica: graficaMetas(metas),
       ...CATALOGO_LINKS.metas,
