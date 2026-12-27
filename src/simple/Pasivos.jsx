@@ -107,6 +107,14 @@ function razon(debt, estrategia) {
   return apr == null ? `Sin APR anotado · saldo ${money(debt.currentBalance)}` : `APR ${pct(apr, 1)} · saldo ${money(debt.currentBalance)}`;
 }
 
+// Only drafts inside the part about to unmount matter; other open forms
+// must not block this creditor's filters or disclosure controls.
+function allowDetailChange(scope) {
+  if (scope?.querySelector('[data-inline-draft="saving"]')) return false;
+  const draft = scope?.querySelector('[data-inline-draft="dirty"]');
+  return !draft || window.confirm("¿Descartar las ediciones sin guardar de este acreedor?");
+}
+
 function Campo({ label, children, wide = false }) {
   return (
     <label className={`s-field${wide ? " s-pas-wide" : ""}`}>
@@ -169,7 +177,7 @@ function Detalle({ debt, state, save }) {
         ) : null}
       </div>
 
-      <button type="button" className="s-details-toggle" aria-expanded={cobranza} onClick={() => setCobranza(!cobranza)}>
+      <button type="button" className="s-details-toggle" aria-expanded={cobranza} onClick={event => { if (!cobranza || allowDetailChange(event.currentTarget.nextElementSibling)) setCobranza(!cobranza); }}>
         <span>Datos y cobranza</span><span aria-hidden="true">{cobranza ? "−" : "+"}</span>
       </button>
       {cobranza ? (
@@ -271,6 +279,7 @@ export default function Pasivos({ state, save }) {
   const missingBalances = rows.filter((debt) => debt.currentBalance == null).length;
 
   const [opened, setOpened] = useState(() => anchorRecordId("deuda"));
+  const listRef = useRef(null);
   const [query, setQuery] = useState("");
   const [filtro, setFiltro] = useState("all");
   const [sort, setSort] = useState("urgencia");
@@ -317,6 +326,14 @@ export default function Pasivos({ state, save }) {
     if (sort === "name") list.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "es"));
     return list;
   }, [rows, query, filtro, sort]);
+  const allowOpenChange = () => allowDetailChange(listRef.current?.querySelector(".s-pas-detalle"));
+  const changeFilter = (nextQuery, nextFilter) => {
+    const current = rows.find(debt => debt.id === opened);
+    const q = plano(nextQuery.trim());
+    if (current && (!plano(current.name).includes(q) || !pasaFiltro(current, nextFilter)) && !allowOpenChange()) return;
+    setQuery(nextQuery);
+    setFiltro(nextFilter);
+  };
   const limpiar = () => { setQuery(""); setFiltro("all"); };
 
   const crear = async (event) => {
@@ -341,8 +358,7 @@ export default function Pasivos({ state, save }) {
   // Atrasadas, la más vieja primero: van antes que cualquier estrategia.
   const atrasadas = rows.filter((debt) => debt.overdue).sort((a, b) => String(a.cycleDue || "").localeCompare(String(b.cycleDue || "")));
   const verAtrasadas = () => {
-    setQuery("");
-    setFiltro("overdue");
+    changeFilter("", "overdue");
     window.requestAnimationFrame(() => document.getElementById("s-pas-acreedores")?.scrollIntoView({ block: "start" }));
   };
   const mostrados = verOrden ? orden : orden.slice(0, 3);
@@ -445,7 +461,7 @@ export default function Pasivos({ state, save }) {
         {conteo.incomplete ? (
           <p className="s-hint">
             {cuenta(conteo.incomplete, "acreedor tiene", "acreedores tienen")} datos por completar{missingBalances ? ` (${cuenta(missingBalances, "sin saldo", "sin saldo")})` : ""}.{" "}
-            <button type="button" className="s-link-btn" onClick={() => setFiltro("incomplete")}>Ver incompletos</button>
+            <button type="button" className="s-link-btn" onClick={() => changeFilter(query, "incomplete")}>Ver incompletos</button>
           </p>
         ) : null}
 
@@ -453,11 +469,11 @@ export default function Pasivos({ state, save }) {
           <div className="s-pas-filtros">
             <label className="s-field">
               <span>Buscar</span>
-              <input type="search" placeholder="Buscar acreedor…" aria-label="Buscar acreedor" value={query} onChange={(event) => setQuery(event.target.value)} />
+              <input type="search" placeholder="Buscar acreedor…" aria-label="Buscar acreedor" value={query} onChange={(event) => changeFilter(event.target.value, filtro)} />
             </label>
             <label className="s-field">
               <span>Estado</span>
-              <select aria-label="Filtrar acreedores" value={filtro} onChange={(event) => setFiltro(event.target.value)}>
+              <select aria-label="Filtrar acreedores" value={filtro} onChange={(event) => changeFilter(query, event.target.value)}>
                 {FILTROS.map(([id, label]) => <option key={id} value={id}>{id === "all" ? label : `${label} (${conteo[id]})`}</option>)}
               </select>
             </label>
@@ -475,7 +491,7 @@ export default function Pasivos({ state, save }) {
         ) : !visibles.length ? (
           <p className="s-empty">No hay acreedores con esos filtros. <button type="button" className="s-link-btn" onClick={limpiar}>Limpiar filtros</button></p>
         ) : (
-          <ul className="s-list s-pas-lista">
+          <ul ref={listRef} className="s-list s-pas-lista">
             {visibles.map((debt) => {
               const open = opened === debt.id;
               const e = estado(debt);
@@ -487,7 +503,7 @@ export default function Pasivos({ state, save }) {
               return (
                 <li key={debt.id} id={`deuda-${debt.id}`} className={open ? "is-open" : ""}>
                   <button type="button" className="credit-toggle s-pas-fila" aria-expanded={open} aria-label={`Detalle de ${debt.name}`}
-                    onClick={() => setOpened(open ? null : debt.id)}>
+                    onClick={() => { if (allowOpenChange()) setOpened(open ? null : debt.id); }}>
                     <span className={debt.overdue ? "s-date-chip s-pas-chip-tarde" : "s-date-chip"}>{fechaFila ? shortDate(fechaFila) : saldada ? "—" : "Sin día"}</span>
                     <span className="s-list-main">
                       <strong>{debt.name}</strong>
