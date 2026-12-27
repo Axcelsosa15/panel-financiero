@@ -52,13 +52,26 @@ for (const [daily,width,motion] of [["actual",320,"reduce"],["v3",390,"no-prefer
  await p.keyboard.press("Control+k");
  const search=p.getByRole("dialog",{name:"Buscar en el panel"});await search.waitFor();
  await p.keyboard.press("Control+k");await search.waitFor({state:"detached"});
- await opener.tap();await sheet.waitFor();assert.equal(await amount.inputValue(),"8.75","closing/reopening preserves quick draft");
+ await opener.tap();await sheet.waitFor();assert.equal(await amount.inputValue(),"8.75","closing/reopening preserves quick draft");await amount.fill("");
  await p.keyboard.press("Escape");await sheet.waitFor({state:"detached"});
  const figure=p.locator(".disp-cifra-boton:has([data-disp=semana])");await figure.click();
  const native=p.locator("dialog.disp-traza[open]");await native.waitFor();
  await p.keyboard.press("Control+k");await p.waitForTimeout(60);
  assert.equal(await p.locator(".s-search").count(),0,"no search underneath native detail");
  await p.keyboard.press("Escape");await native.waitFor({state:"detached"});
+ // Search action intentionally hands off to a different modal. Focus must
+ // belong to the new editor, not jump back to the old search trigger.
+ const searchTrigger=p.getByRole("button",{name:"Buscar en el panel",exact:true});await searchTrigger.click();
+ await search.waitFor();const query=search.getByLabel("Buscar una pantalla");
+ await query.fill("anotar 7 alimentos");await search.getByText("Acción",{exact:true}).waitFor();await query.press("Enter");
+ await sheet.waitFor();await p.waitForTimeout(80);
+ assert.equal(await amount.inputValue(),"7");
+ assert.ok(await amount.evaluate(el=>document.activeElement===el),"search handoff keeps focus in capture");
+ await amount.evaluate(el=>el.addEventListener("keydown",event=>{if(event.key==="Escape")event.preventDefault();},{once:true}));
+ await amount.press("Escape");await p.waitForTimeout(50);
+ assert.ok(await sheet.isVisible(),"an editor-consumed Escape must not close its containing sheet");
+ await amount.press("Escape");await sheet.waitFor({state:"detached"});
+ await p.waitForTimeout(80);assert.ok(await searchTrigger.evaluate(el=>document.activeElement===el),"handoff restores original search trigger");
  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),stored);
  assert.deepEqual(errors,[]);await cx.close();console.log("PASS",daily,width,motion,"global shortcuts respect editor and search surfaces");
 }
@@ -81,6 +94,16 @@ for (const full of ["actual","patrimonial"]){
  await p.keyboard.press("Control+k");await p.waitForTimeout(60);
  assert.ok(await capture.isVisible(),"Ctrl+K cannot dismiss unsaved capture");assert.equal(await p.getByRole("dialog",{name:"Salto rápido"}).count(),0);
  await p.keyboard.press("Escape");await capture.waitFor({state:"detached"});
+ // Simulate simultaneous modal-entry actions in the same live page, as can
+ // occur from a delayed callback. Only the last-opened dialog owns keys.
+ await pay.click();await dialog.waitFor();
+ await add.evaluate(el=>el.click());await capture.waitFor();
+ const captureAmount=capture.getByLabel("Monto",{exact:true});await captureAmount.focus();
+ for(let i=0;i<12;i++){await p.keyboard.press("Tab");assert.ok(await capture.evaluate(el=>el.contains(document.activeElement)),"stack focus belongs to newest dialog");}
+ await p.keyboard.press("Escape");await capture.waitFor({state:"detached"});
+ assert.ok(await dialog.isVisible(),"one Escape closes only the newest dialog");
+ await p.waitForTimeout(60);assert.ok(await dialog.evaluate(el=>el.contains(document.activeElement)),"focus returns to underlying dialog");
+ await p.keyboard.press("Escape");await dialog.waitFor({state:"detached"});
  await p.keyboard.press("Control+k");const search=p.getByRole("dialog",{name:"Salto rápido"});await search.waitFor();
  await p.keyboard.press("Control+k");await search.waitFor({state:"detached"});
  await cx.close();console.log("PASS",full,"global shortcuts respect complete-layout dialogs");

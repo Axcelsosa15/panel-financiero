@@ -533,25 +533,10 @@ export default function SimpleApp({
 
 function QuickSheet({ onClose, children, keepOnBackdrop = false, saliendo = false }) {
   const ref = useRef(null);
-  const cerrar = useRef(onClose);
   // Se toma al crear la hoja: después el foco ya está en el monto.
   const [antes] = useState(() => document.activeElement);
-  useDialogFocusTrap(!saliendo, ref);
+  useDialogFocusTrap(!saliendo, ref, { onEscape: onClose, returnFocus: antes });
   useArrastreHoja(ref, onClose, !saliendo);
-  useEffect(() => { cerrar.current = onClose; });
-
-  // Al empezar a salir suelta el teclado y devuelve el foco, sin esperar a irse.
-  useEffect(() => {
-    if (saliendo) return undefined;
-    const onKey = (event) => {
-      if (event.key === "Escape") cerrar.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      if (antes instanceof HTMLElement && antes.isConnected) antes.focus({ preventScroll: true });
-    };
-  }, [antes, saliendo]);
 
   return (
     <div

@@ -4,7 +4,7 @@ import {useDialogFocusTrap} from "./master/useDialogFocusTrap.js";
 import {createPortal} from "react-dom";
 import {useMaster} from "./master/Master.jsx";
 import {useDraftGuard} from "./draftGuard.js";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { api } from "./api";
 import BotonAccion from "./BotonAccion.jsx";
 import { asDate, weekOf } from "../server/finance.js";
@@ -37,7 +37,7 @@ export default function PagarButton({ debt, state, save }) {
   const amountRef = useRef(null);
   const amountProblemId = useId();
   const triggerRef=useRef(null);
-  const dialogRef=useRef(null);useDialogFocusTrap(open,dialogRef);
+  const dialogRef=useRef(null);useDialogFocusTrap(open,dialogRef,{ onEscape: close, returnFocus: triggerRef });
   const accounts = state?.accounts?.rows || [];
 
   function openPayment() {
@@ -61,20 +61,8 @@ export default function PagarButton({ debt, state, save }) {
     // from a field the user has already tapped.
     amountRef.current?.focus({preventScroll:true});
     amountRef.current?.select();
-    return () => triggerRef.current?.focus({preventScroll:true});
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        close();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open,changed,saving,powerhouse]);
 
   const month = mesDeFecha(state, date);
   // Sin mes: se crea al guardar si la fecha está a un año o menos de hoy.

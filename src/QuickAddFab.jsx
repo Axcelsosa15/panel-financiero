@@ -30,7 +30,7 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
   const [notes, setNotes] = useState("");
   const [method, setMethod] = useState("");
   const amountRef = useRef(null);
-  const dialogRef=useRef(null);useDialogFocusTrap(open,dialogRef);
+  const dialogRef=useRef(null);useDialogFocusTrap(open,dialogRef,{ onEscape: closeRequest });
   const [date, setDate] = useState("");
   const [again, setAgain] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -69,17 +69,6 @@ export default function QuickAddFab({ open, onClose, state, save, payment }) {
     return () => window.cancelAnimationFrame(id);
   }, [open, payment, today]);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeRequest();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose, changed, powerhouse, saving]);
 
   const sameMonth = !payment || date.slice(0, 7) === payment.date.slice(0, 7);
   // Sin mes en el libro: se crea al guardar, como en Gasto rápido, salvo que la
