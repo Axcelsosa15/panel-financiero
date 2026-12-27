@@ -778,6 +778,45 @@ try {
   await peek.page.screenshot({ path: "qa-screenshots/57-v3-cheque-hoy.png", fullPage: true });
   assert.deepEqual(peek.errors, []);
   await peek.context.close();
+  // Different fields edited in another tab during the Cheque debounce must
+  // survive together; a pending edit to the same field retains local priority.
+  for (const [route,width] of [["/plan/cheque",320],["/cheque",390],["/plan/cheque",430]]) {
+    const data=seedToModel(initialData(new Date(2026,11,16)));
+    data.settings.paycheck={net:500,hourlyNet:0,essentials:50,weekly:100,floor:100};
+    data.accounts=[{id:1,kind:"banco",name:"Banco QA",openingBalance:1000,sortOrder:1}];
+    data.txns=[];data.budgetLines=[];data.debts=[];
+    const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce"});
+    const origin=base.split("/panel-financiero/")[0];
+    await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.install({time:new Date("2026-12-16T12:00:00")});
+    await p.addInitScript(({data,key})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));}},{data,key});
+    await p.goto(base+route);const net=p.getByLabel("Cheque neto habitual"),weekly=p.getByLabel("Gastos por semana después"),cash=p.getByLabel("Banco y efectivo hoy");
+    await net.waitFor();await p.clock.pauseAt(new Date("2026-12-16T12:01:00"));
+    const peer=await cx.newPage();
+    const peerUrl=origin+"/panel-financiero/qa-storage-peer";
+    await peer.route(peerUrl,r=>r.fulfill({contentType:"text/html",body:"<!doctype html><title>QA storage peer</title>"}));
+    await peer.goto(peerUrl); // same-origin storage writer, without mounting a second app
+    const waitCash=async value=>{
+      const deadline=Date.now()+5000;
+      while(await cash.inputValue()!==value&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,30));
+      assert.equal(await cash.inputValue(),value,"la vista recibió la actualización remota");
+    };
+    await net.fill("543.21");
+    await peer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.settings.paycheck.weekly=222.22;m.accounts[0].openingBalance=1100;localStorage.setItem(k,JSON.stringify(m));},key);
+    await waitCash("1100");
+    await p.clock.runFor(1200);
+    const stored=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).settings.paycheck,key);
+    assert.equal((await stored()).net,543.21);assert.equal((await stored()).weekly,222.22,"no sobrescribir el campo remoto intacto");
+    assert.equal(await weekly.inputValue(),"222.22");
+    await net.fill("600.01");
+    await peer.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.settings.paycheck.net=650.02;m.accounts[0].openingBalance=1200;localStorage.setItem(k,JSON.stringify(m));},key);
+    await waitCash("1200");
+    await p.clock.runFor(1200);
+    assert.equal((await stored()).net,600.01,"la edición local pendiente con el mismo campo conserva la prioridad anterior");
+    assert.equal((await stored()).weekly,222.22);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await cx.close();console.log("PASS Cheque preserva edición concurrente",route,width);
+  }
   console.log("Simple browser checks passed.");
 } finally {
   await browser.close();

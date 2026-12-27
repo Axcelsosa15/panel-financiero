@@ -73,10 +73,11 @@ function storedBody(state) {
 
 /** Only the fields whose displayed default is zero are equivalent to blank.
  * A confirmed zero paycheck/essentials/weekly is different from unknown. */
-const same = (a, b) => PAYCHECK_KEYS.every(key => {
+const sameField = (key, a, b) => {
   const left=a?.[key]??null, right=b?.[key]??null;
   return key==="floor"||key==="hourlyNet" ? (left??0)===(right??0) : left===right;
-});
+};
+const same = (a, b) => PAYCHECK_KEYS.every(key => sameField(key, a, b));
 /** Lo que muestra un campo sin valor guardado (igual que paycheckDefaults). */
 const EMPTY = { net: "", hourlyNet: "0", essentials: "", weekly: "", floor: "0" };
 const NOMBRES = {
@@ -160,8 +161,28 @@ export function useSharedScenario(state, save, input, setInput) {
   // Cambió en la nube (otra vista u otro aparato): se refleja aquí ANTES de programar escrituras.
   useLayoutEffect(() => {
     if (seen.current === storedKey) return;
+    const before = JSON.parse(seen.current);
     seen.current = storedKey;
-    if (pending.current) return;
+    if (pending.current) {
+      // Another tab/device saved while this form had a valid pending edit.
+      // Adopt remote values for fields the user did not change. For fields
+      // they changed, preserve the existing local-pending priority. Otherwise
+      // the autosave sends an old value for an unrelated remote field.
+      const draft = scenarioBody(input);
+      if (!draft) return;
+      const untouched = PAYCHECK_KEYS.filter(key => sameField(key, draft, before));
+      if (untouched.some(key => !sameField(key, draft, stored))) {
+        adopting.current = true;
+        setInput(prev => {
+          const next = { ...prev };
+          for (const key of untouched) next[key] = stored[key] == null ? EMPTY[key] : String(stored[key]);
+          return next;
+        });
+      }
+      // If only a dirty field changed remotely, the already-pending local
+      // value remains in the form; let the next effect reschedule its save.
+      return;
+    }
     adopting.current=true;
     setInput((prev) => {
       if (same(scenarioBody(prev), stored)) return prev;

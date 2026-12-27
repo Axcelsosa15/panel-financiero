@@ -147,10 +147,16 @@ try {
     assert.equal(bad.status, 400, "un importe negativo se rechaza");
     const response = await call("PATCH", "/api/settings", { paycheck: { net: 500, weekly: "200", essentials: "" } });
     assert.equal(response.status, 200);
+    assert.ok(isStatePayload(response.data), "guardar Cheque devuelve estado adoptable");
     assert.deepEqual(response.data.settings.paycheck, { net: 500, hourlyNet: null, essentials: null, weekly: 200, floor: null });
     const again = (await call("GET", "/api/state")).data;
     assert.equal(again.settings.paycheck.net, 500, "se lee igual al volver");
+    const updated = await call("PATCH", "/api/settings", { paycheck: { net: 600.01, weekly: 222.22, essentials: 0, hourlyNet: 0, floor: 100 } });
+    assert.equal(updated.status, 200);
+    assert.ok(isStatePayload(updated.data), "editar Cheque devuelve estado adoptable");
+    assert.deepEqual(updated.data.settings.paycheck, { net: 600.01, hourlyNet: 0, essentials: 0, weekly: 222.22, floor: 100 });
     const cleared = await call("PATCH", "/api/settings", { paycheck: null });
+    assert.ok(isStatePayload(cleared.data), "borrar Cheque devuelve estado adoptable");
     assert.equal(cleared.data.settings.paycheck, null, "restablecer lo borra");
   });
 

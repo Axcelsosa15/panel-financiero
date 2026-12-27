@@ -98,6 +98,20 @@ for (const [name, run] of mutations) {
   });
 }
 
+await check("guardar, editar y borrar Cheque devuelve estado adoptable", async () => {
+  const before = await clientApi.state();
+  for (const paycheck of [
+    { net: 543.21, hourlyNet: 0, essentials: 0, weekly: 222.22, floor: 100 },
+    { net: 600.01, hourlyNet: 0, essentials: 0, weekly: 222.22, floor: 100 },
+    null,
+  ]) {
+    const result = await clientApi.patchSettings({ paycheck });
+    assert.ok(isStatePayload(result));
+    assert.deepEqual(result.settings.paycheck, paycheck);
+    assert.equal(result.settings.windowDays, before.settings.windowDays);
+  }
+});
+
 // Transferencia necesita las dos cuentas ya creadas.
 await check("createTransfer devuelve un estado completo", async () => {
   const state = await clientApi.state();
