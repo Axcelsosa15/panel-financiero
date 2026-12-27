@@ -198,30 +198,35 @@ export async function activarNotificaciones(supabase, ownerId, vapidPublicKey) {
 }
 
 export async function desactivarNotificaciones(supabase) {
-  const suscripcion = await suscripcionActual();
+  let suscripcion;
+  try { suscripcion = await suscripcionActual(); }
+  catch { return { ok: false, motivo: "desactivacion-sin-confirmar" }; }
   if (!suscripcion) return { ok: true };
   if (supabase) {
-    await supabase.from("push_subscriptions").delete().eq("endpoint", suscripcion.endpoint);
+    try { await supabase.from("push_subscriptions").delete().eq("endpoint", suscripcion.endpoint); }
+    catch { /* Desactivar el aparato aunque no responda la base. */ }
   }
-  await suscripcion.unsubscribe().catch(() => {});
-  return { ok: true };
+  try {
+    const desactivada = await suscripcion.unsubscribe();
+    if (desactivada || !(await suscripcionActual())) return { ok: true };
+  } catch {
+    try { if (!(await suscripcionActual())) return { ok: true }; } catch { /* No se confirmó el estado. */ }
+  }
+  return { ok: false, motivo: "desactivacion-sin-confirmar" };
 }
 
-/**
- * Reglas guardadas para este aparato (o los defectos si aún no hay fila).
- * Si no se pueden leer, falla: enseñar los defectos haría que el siguiente
- * toque guardara encima y volviera a encender lo apagado.
- */
+/** Reglas confirmadas por la base; sin fila no hay registro, no preferencias. */
 export async function leerReglas(supabase) {
   const suscripcion = await suscripcionActual();
-  if (!supabase || !suscripcion) return reglasPorDefecto();
+  if (!supabase || !suscripcion) return null;
   const { data, error } = await supabase
     .from("push_subscriptions")
     .select("reglas, vapid_public_key")
     .eq("endpoint", suscripcion.endpoint)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return { ...reglasPorDefecto(), ...(data?.reglas || {}) };
+  if (!data) return null;
+  return { ...reglasPorDefecto(), ...(data.reglas || {}) };
 }
 
 export async function guardarReglas(supabase, reglas) {

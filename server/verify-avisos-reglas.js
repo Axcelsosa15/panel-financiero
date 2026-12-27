@@ -4,7 +4,7 @@
  * encender un aviso que la persona había apagado.
  */
 import assert from "node:assert/strict";
-import { activarNotificaciones, guardarReglas, leerReglas, reglasPorDefecto } from "../src/pushClient.js";
+import { activarNotificaciones, desactivarNotificaciones, guardarReglas, leerReglas, reglasPorDefecto } from "../src/pushClient.js";
 
 const ENDPOINT = "https://push.example/aparato";
 const suscripcion = {
@@ -77,4 +77,16 @@ tabla = base(null);
 assert.equal((await activarNotificaciones(tabla, "yo", "AQID")).ok, true);
 assert.deepEqual(tabla.fila.reglas, reglasPorDefecto(), "la primera vez, todos encendidos");
 
+assert.equal(await leerReglas(base(null)),null,"sin fila no inventa reglas");
+assert.equal(await leerReglas(null),null,"sin sesión no inventa reglas");
+let actual = suscripcion;
+registro.pushManager.getSubscription=async()=>actual;
+suscripcion.unsubscribe=async()=>false;
+assert.deepEqual(await desactivarNotificaciones(null),{ok:false,motivo:"desactivacion-sin-confirmar"});
+suscripcion.unsubscribe=async()=>{throw Error("falló")};
+assert.equal((await desactivarNotificaciones(null)).ok,false);
+suscripcion.unsubscribe=async()=>{actual=null;return true;};
+const baseFallida={from:()=>({delete:()=>({eq:async()=>{throw Error("offline");}})})};
+assert.equal((await desactivarNotificaciones(baseFallida)).ok,true,"retira suscripción local aunque falle nube");
+assert.equal(actual,null);
 console.log("PASS avisos: lo apagado sigue apagado y un fallo se dice");
