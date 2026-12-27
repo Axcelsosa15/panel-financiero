@@ -1,3 +1,4 @@
+import PaycheckGap from "../PaycheckGap.jsx";
 import UnassignedNotice from "../UnassignedNotice.jsx";
 import PendingPlansNotice from "../PendingPlansNotice.jsx";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
@@ -113,6 +114,7 @@ export default function Paycheck({state, save}) {
             <div className="pay-terms">{plan.horizons.map(h=><button key={h.days} aria-pressed={h.days===days} onClick={()=>setDays(h.days)}>
               {h.days} días <b>{usd(h.balance)}</b></button>)}</div>
             <p>Saldo más bajo <strong>{usd(horizon.low)}</strong> · {horizon.gap?"Bajo el mínimo el "+fecha(horizon.gap):"Sin cruces del mínimo"}</p>
+            <PaycheckGap gap={horizon.gapDetail} />
             <p>Se repiten el cheque y los gastos semanales, los fijos y los mínimos mensuales. Incluye salidas registradas futuras sin duplicar obligaciones. No se estima la liquidación de deudas. Los periodos incluyen hoy.</p>
             <div className="pay-events" tabIndex={0} aria-label="Calendario de cobros y pagos">
               {rows.map(row=><article key={row.date}>

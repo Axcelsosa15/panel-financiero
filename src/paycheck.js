@@ -477,22 +477,39 @@ export function planPaycheck(state, input) {
 
   let balance = cash - essentials - extra;
   let lowest = balance;
-  let firstGap = balance < floor ? state.today : null;
+  let firstGap = null;
+  let gapDetail = null;
+  // Capture the stage that first crosses the floor, not the later minimum or
+  // the closing balance after that day's deposit. This is a cash-pool scenario
+  // (not a guarantee for any individual bank account).
+  function captureGap(date, stage, before, items) {
+    if (firstGap || balance >= floor) return;
+    firstGap = date;
+    gapDetail = {
+      date, stage, before: dollars(before), balance: dollars(balance),
+      shortfall: dollars(floor - balance),
+      items: items.filter(item => item.amount > 0).map(item => ({ name: item.name, amount: dollars(item.amount) })),
+    };
+  }
+  captureGap(state.today, "initial", cash, cash < floor ? [] : [
+    { name: "Gastos hasta cobrar", amount: essentials }, { name: "Pago extra hoy", amount: extra },
+  ]);
   let next = input.payday;
   let due = 0;
   const timeline = [];
   const horizons = [];
-  function check(date) {
+  function check(date, stage, before, items) {
     lowest = Math.min(lowest, balance);
-    if (!firstGap && balance < floor) firstGap = date;
+    captureGap(date, stage, before, items);
   }
   for (let i = 0; i < 365; i++) {
     const day = offset(today, i);
     const date = isoDate(day);
     const items = events.get(date) || [];
     const cost = items.reduce((sum, row) => sum + row.amount, 0);
+    const beforeCost = balance;
     balance -= cost;
-    check(date);
+    check(date, "payments", beforeCost, items);
     // Reserve bills on payday before the deposit clears.
     if (date <= input.payday) due += cost;
     // Una entrada llega como el cheque: después de reservar lo que vence ese día.
@@ -501,9 +518,10 @@ export function planPaycheck(state, input) {
     const paydayNow = date === next;
     const deposit = paydayNow && !sinCobro.some((row) => date >= row.desde && date <= row.hasta) ? net + (date === input.payday ? overtime : 0) : 0;
     if (paydayNow) {
+      const beforeWeekly = balance + deposit;
       balance += deposit - weekly;
       next = isoDate(offset(day, 7));
-      check(date);
+      check(date, "weekly", beforeWeekly, [{ name: "Reserva semanal", amount: weekly }]);
     }
     if (cost || paydayNow || entrada) {
       timeline.push({
@@ -516,7 +534,7 @@ export function planPaycheck(state, input) {
       });
     }
     if ([7, 30, 90, 365].includes(i + 1)) {
-      horizons.push({ days: i + 1, balance: dollars(balance), low: dollars(lowest), gap: firstGap });
+      horizons.push({ days: i + 1, balance: dollars(balance), low: dollars(lowest), gap: firstGap, gapDetail });
     }
   }
   const free = cash - essentials - extra - due - floor;

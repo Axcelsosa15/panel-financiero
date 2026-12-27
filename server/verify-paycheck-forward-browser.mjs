@@ -188,4 +188,30 @@ for(const width of [320,390,430]) for(const paid of [false,"fijo","variable","ah
  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
  await cx.close();console.log("PASS two distinct future installment series in both layouts",width,paid?("pooled current payment "+paid):"unpaid");
 }
+// A cent below the protected floor before payday's deposit; the closing
+// balance has recovered, but both layouts still explain the first crossing.
+for(const width of [320,390,430]){
+ const model=seedToModel(initialData(new Date(2026,11,16)));
+ model.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
+ model.settings.monthChoice="Dic 2026";model.settings.paycheck={net:500,hourlyNet:0,essentials:0,weekly:0,floor:100};
+ model.accounts=[{id:1,kind:"banco",name:"Banco QA",openingBalance:100.01,sortOrder:1}];
+ model.budgetLines=[];model.debts=[];model.txns=[{id:1,monthId:1,week:3,date:"2026-12-18",section:"variable",name:"Pago QA",amount:0.02,accountId:1,sortOrder:1,time:null,mood:null,transferGroupId:null,transferLeg:null}];
+ const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.install({time:new Date("2026-12-16T12:00:00-05:00")});
+ await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"patrimonial",daily:"v3"}));}},{key,model});
+ for(const route of ["/plan/cheque","/cheque"]){
+   await p.goto(base+route);const detail=p.locator("[data-paycheck-first-gap]");await detail.waitFor();
+   await p.getByRole("button",{name:/^7 días/}).click();
+   const label=await detail.innerText();
+   assert.match(label,/Primer cruce · 18\/12\/2026: faltan \$0\.01/);
+   assert.match(label,/antes de cualquier entrada: \$100\.01 → \$99\.99/);
+   assert.match(label,/Pago QA \(\$0\.02\)/);
+   assert.match(label,/saldo combinado, no por cuenta/);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   const saved=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+   assert.deepEqual(saved.txns,model.txns);assert.deepEqual(saved.accounts,model.accounts);
+ }
+ await cx.close();console.log("PASS first floor breach trace before same-day deposit",width);
+}
 }finally{await browser.close();}
