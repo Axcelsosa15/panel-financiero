@@ -131,6 +131,45 @@ try {
     await page.goto(`${BASE}#/hoy/cierre`);
     const dias = await page.locator(".s-cierre").getByLabel("Día del cierre").locator("option").allInnerTexts();
     assert.equal(dias.filter((texto) => texto.endsWith("· cerrado")).length, 3, `${daily}: los 3 días quedaron cerrados`);
+    // Un recorrido diario no termina al capturar. Desde Herramientas,
+    // encuentra la cuenta, sigue la cifra exacta, encuentra el mismo ID por
+    // monto, vuelve a la lectura anterior y abre Simulador sin editar nada.
+    const ultimo = final.txns.at(-1);
+    await page.goto(`${BASE}#/herramientas/todas`);
+    const herramientas = page.locator(".s-herr");
+    await herramientas.waitFor();
+    const buscar = herramientas.getByRole("searchbox", { name: "Buscar herramienta" });
+    await buscar.fill("saldo bancos");
+    await herramientas.getByRole("link", { name: /Cuentas/ }).click();
+    await page.waitForURL(url => url.hash === "#/patrimonio");
+    const saldo = page.locator("#cuenta-1 .cifra-traza");
+    await saldo.waitFor();
+    assert.equal(centavos(await saldo.innerText()), 140000 - suma, `${daily}: saldo de cuenta al centavo`);
+    await saldo.click();
+    const traza = page.getByRole("dialog");
+    await traza.waitFor();
+    assert.ok((await traza.innerText()).includes((1400 - suma / 100).toLocaleString("en-US", {minimumFractionDigits:2,maximumFractionDigits:2})), `${daily}: la misma cifra en traza`);
+    await page.keyboard.press("Escape");
+    await traza.waitFor({state:"detached"});
+    await page.keyboard.press("Control+k");
+    const global = page.getByRole("dialog", { name: "Buscar en el panel" });
+    await global.getByLabel("Buscar una pantalla").fill(ultimo.amount.toFixed(2));
+    const resultado = global.getByRole("link", { name: /0\.20/ });
+    await resultado.click();
+    await global.waitFor({state:"detached"});
+    await page.waitForURL(url=>url.hash.endsWith(`#mov-${ultimo.id}`));
+    await page.goBack();
+    await page.waitForURL(url=>url.hash==="#/patrimonio");
+    await saldo.waitFor();
+    assert.equal(centavos(await saldo.innerText()), 140000-suma);
+    await page.goto(`${BASE}#/herramientas/todas`);
+    await buscar.fill("avalancha");
+    await herramientas.getByRole("link", { name: /Simulador/ }).click();
+    await page.waitForURL(url=>url.hash==="#/plan/simulador");
+    await page.locator(".sim-esc").waitFor();
+    assert.deepEqual((await modelo(page)).txns, final.txns, `${daily}: buscar, volver, trazar y simular no escriben movimientos`);
+    assert.deepEqual((await modelo(page)).accounts, final.accounts, `${daily}: mismas cuentas y saldo inicial`);
+    console.log(`PASS ${daily}: herramientas → cuenta exacta → mismo movimiento → atrás → simulador, sin escrituras`);
     assert.deepEqual(errores, [], `${daily}: sin errores de JavaScript`);
     assert.deepEqual(afuera, [], `${daily}: nada sale a otro sitio`);
     await context.close();

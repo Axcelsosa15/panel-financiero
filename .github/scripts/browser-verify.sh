@@ -143,6 +143,7 @@ suite node server/verify-bank-statement-ui-browser.mjs
 suite node server/verify-movimientos-pagination-browser.mjs
 suite node server/verify-paycheck-pending-plans-browser.mjs
 suite node server/verify-daily-navigation-continuity-browser.mjs
+suite node server/verify-dialog-focus-browser.mjs
 suite node server/verify-notice-center-navigation-browser.mjs
 suite node server/verify-notice-center-ui-browser.mjs
 suite node server/verify-notice-surfaces-browser.mjs
