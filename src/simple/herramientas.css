@@ -1,5 +1,5 @@
 /* Herramientas › Todas: filas con estrella para fijar y la lista «Por dentro». */
-.s-herr .s-herr-fila { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 6px; align-items: stretch; }
+.s-herr .s-herr-fila { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 6px; align-items: center; }
 .s-herr .s-herr-link { min-width: 0; }
 .s-herr .s-herr-link strong,
 .s-herr .s-herr-hint { overflow-wrap: anywhere; }
@@ -7,6 +7,8 @@
 .s-herr-pin {
   display: grid;
   place-items: center;
+  width: 44px;
+  height: 44px;
   min-width: 44px;
   min-height: 44px;
   border: 1px solid var(--s-line);
@@ -30,7 +32,7 @@
 
 /* El estado de guardado aparece solo cuando hay una acción que confirmar. */
 .s-herr-pin-status { margin: 0; }
-.s-herr-pin-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.s-herr-pin-status:not(.is-temporary) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .s-herr #s-herr-fijadas + .s-muted { font-variant-numeric: tabular-nums; }
 
 /* El diagnóstico mantiene lo urgente visible; lo informativo se consulta. */
@@ -43,3 +45,17 @@
   color: var(--s-green-2);
 }
 .s-herr-dentro-more > summary:focus-visible { outline: 2px solid var(--s-green); outline-offset: 2px; border-radius: 6px; }
+
+/* One consistent, accessible search control; the native tiny cancel target
+   is replaced only here with an explicit 44px in-panel button. */
+.s-herr-buscar .s-field > label { font-size: .88rem; font-weight: 600; color: var(--s-muted); }
+.s-herr-search-box { position: relative; }
+.s-herr-search-box.has-text input { padding-inline-end: 48px; }
+.s-herr-search-box input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.s-herr-clear {
+  position: absolute; inset-inline-end: 2px; top: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 44px; min-height: 44px;
+  border: 0; background: transparent; color: var(--s-green-2);
+  font-size: 1.35rem; line-height: 1; border-radius: 10px;
+}
+.s-herr-clear:focus-visible { outline: 2px solid var(--s-green); outline-offset: -2px; }

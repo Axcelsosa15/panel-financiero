@@ -17,6 +17,12 @@ export async function verifyHerramientasSearch(page, base) {
     assert.equal(await root.locator(".s-herr-dentro-item").count(), 1);
     assert.match(await root.locator(".s-herr-dentro-item").innerText(), /Corte del día/);
     assert.match(await root.getByRole("status", { name: "Resultados de búsqueda" }).innerText(), /1 función interna/);
+    const clear = root.getByRole("button", { name: "Limpiar búsqueda" });
+    const targetBox = await clear.boundingBox();
+    assert.ok(targetBox && targetBox.width >= 44 && targetBox.height >= 44);
+    await clear.click();
+    assert.equal(await search.inputValue(), "");
+    assert.equal(await search.evaluate(node => document.activeElement === node), true);
     await search.fill("zzz ninguna coincidencia");
     await root.getByText("Sin coincidencias.", { exact: false }).waitFor();
     assert.equal(await root.locator(".s-herr-dentro-item").count(), 0);
@@ -47,6 +53,9 @@ export async function verifyHerramientasPins(page, base) {
   await pinned.getByRole("link", { name: /Simulador/ }).waitFor();
   assert.equal(await root.getByRole("link", { name: /Simulador/ }).count(), 1);
   const unpin = pinned.getByRole("button", { name: "Soltar Simulador" });
+  const buttonSize = await unpin.boundingBox();
+  assert.ok(buttonSize && buttonSize.width >= 44 && buttonSize.height >= 44 && buttonSize.height <= 45);
+  assert.equal(await root.getByRole("status", { name: "Estado de herramientas fijadas" }).evaluate(node => getComputedStyle(node).position), "absolute", "success announcement does not shift the layout");
   assert.equal(await unpin.evaluate(node => document.activeElement === node), true);
   await page.reload();
   await pinned.getByRole("link", { name: /Simulador/ }).waitFor();
