@@ -10,6 +10,9 @@ export function patrimonialSummary(state = {}){
  const missingOpening=cashRows.filter(a=>!known(a.openingBalance)).length;
  const saldoCalidad=calidadSaldos(state);
  const precisionInvalid=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("precisión"))).length;
+ const dateMissing=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("sin fecha"))).length;
+ const dateInvalid=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("fecha inválida"))).length;
+ const amountMissing=cashRows.filter(a=>saldoCalidad.get(a.id)?.some(m=>m.includes("sin importe"))).length;
  const saldoProvisional=cashRows.some(a=>saldoCalidad.get(a.id)?.length);
  const missingInvestments=investments.filter(a=>!known(a.currentValue)).length;
  const missingSavings=savings.filter(a=>!known(a.balance)).length;
@@ -19,6 +22,9 @@ export function patrimonialSummary(state = {}){
   [unassigned,"movimientos sin cuenta","/detalle"],
   [missingOpening,"cuentas sin saldo inicial","/cuentas"],
   [precisionInvalid,"cuentas con importes de precisión no válida","/cuentas"],
+  [dateMissing,"cuentas con movimientos sin fecha","/cuentas"],
+  [dateInvalid,"cuentas con fechas inválidas","/cuentas"],
+  [amountMissing,"cuentas con movimientos sin importe","/cuentas"],
   [missingInvestments,"inversiones sin valoración","/equity"],
   [missingSavings,"ahorros sin saldo","/equity"],
   [cardBalances,"tarjetas por conciliar con acreedores","/deudas"],

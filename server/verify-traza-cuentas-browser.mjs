@@ -211,6 +211,50 @@ try {
     await cx.close();
   }
   console.log("ok  saldos provisionales: suma registrada, motivos, no escritura, 200% en móvil");
+  // A cuenta with malformed or absent dates and a missing amount may have a
+  // reproducible recorded total, but neither the row nor its trace certifies
+  // availability; an unaffected zero account remains known.
+  for(const [ruta,prefs,width,letra] of [
+    ["/patrimonio",{daily:"actual"},320,null],
+    ["/patrimonio",{daily:"v3"},390,"200%"],
+    ["/cuentas",{full:"patrimonial"},430,null],
+  ]){
+    const model=hogar();
+    model.accounts[0].openingBalance=100;
+    model.accounts[1].openingBalance=0;
+    model.txns=[
+      {...model.txns[0],date:"2026-12-32",amount:12.34},
+      {...model.txns[0],id:2,date:"2026-02-31",amount:4.5},
+      {...model.txns[0],id:3,date:null,amount:2},
+      {...model.txns[0],id:4,date:"2026-12-04",amount:null},
+    ];
+    const {cx,p,hoja,errores,modelo}=await abrir(ruta,{...prefs,width,letra,model});
+    const antes=await modelo();
+    const row=p.locator("#cuenta-1");
+    await row.locator(".cifra-traza").waitFor();
+    const warning=await row.locator("[data-saldo-provisional]").innerText();
+    assert.match(warning,/sin fecha/); assert.match(warning,/fecha inválida/); assert.match(warning,/sin importe/);
+    await row.locator(".cifra-traza").click();
+    await hoja.waitFor();
+    assert.equal(await hoja.locator("[data-traza-total]").innerText(),"$93.50");
+    assert.match(await hoja.locator("[data-traza-registro=provisional]").innerText(),/faltan datos por confirmar/);
+    await desplegar(hoja);
+    assert.deepEqual(await sumas(hoja),[]);
+    assert.deepEqual(await rotos(hoja),[]);
+    assert.match(await hoja.innerText(),/fecha inválida fuera del saldo/);
+    assert.doesNotMatch(await hoja.innerText(),/fecha futura|✓ Cuadra al centavo/);
+    await p.keyboard.press("Escape"); await hoja.waitFor({state:"detached"});
+    assert.equal(await p.locator("#cuenta-2 [data-saldo-provisional]").count(),0);
+    await p.locator("#cuenta-2 .cifra-traza").click();
+    await hoja.waitFor();
+    assert.equal(await hoja.locator("[data-traza-total]").innerText(),"$0.00");
+    assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"),"si");
+    await p.keyboard.press("Escape"); await hoja.waitFor({state:"detached"});
+    assert.equal(await modelo(),antes);
+    assert.deepEqual(errores,[]);
+    await cx.close();
+  }
+  console.log("ok  fechas y montos incompletos: registro exacto pero no certificado, cero independiente y móvil");
   console.log("PASS saldos y presupuesto dicen de dónde salen");
 } finally {
   await browser.close();
