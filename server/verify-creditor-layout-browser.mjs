@@ -27,6 +27,9 @@ async function verifyPasivosResponsive(){
   await p.goto(root+"#/plan/pasivos");
   const credit=p.locator("#deuda-1 .s-pas-fila");await credit.waitFor();
   await p.evaluate(zoom=>document.documentElement.style.fontSize=zoom+"%",zoom);await p.evaluate(()=>document.fonts.ready);
+  // Linux CI and iPhone may resolve different fallback font metrics. Use a
+  // wider numeric fallback as an additional stress on the narrowest amount.
+  if(width===320&&zoom===200)await credit.locator(".s-amount-out").evaluate(e=>e.style.fontFamily='"DejaVu Sans", Arial, sans-serif');
   const before=await p.evaluate(k=>localStorage.getItem(k),key);
   const geometry=await credit.evaluate(e=>{
    const rect=n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {text:n.textContent,x:r.x,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,scroll:n.scrollWidth-n.clientWidth,font:parseFloat(s.fontSize),line:parseFloat(s.lineHeight)};};
@@ -41,7 +44,7 @@ async function verifyPasivosResponsive(){
   assert.match(geometry.status.text,/Atrasado.*1,234,567.89/,label+" intact status");
   assert.ok(geometry.name.font>=zoom*0.16-0.2,label+" text respects font size");
   assert.ok(geometry.name.height<=geometry.name.line*(zoom===100?5:9)+1,label+" name not letter-by-letter");
-  assert.ok(geometry.amount.height<=geometry.amount.line+1,label+" amount fits one line");
+  assert.ok(geometry.amount.height<=geometry.amount.line+1,label+" amount fits one line "+JSON.stringify(geometry.amount));
   for(const field of ["name","detail","date","fin","amount","status"]){
    assert.ok(geometry[field].scroll<=1&&geometry[field].x>=geometry.button.x-1&&geometry[field].right<=geometry.button.right+1,label+" "+field+" clipping");
   }

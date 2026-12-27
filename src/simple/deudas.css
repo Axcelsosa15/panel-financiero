@@ -143,6 +143,13 @@
     overflow-wrap: anywhere;
   }
 }
+/* On 320px phones, recover the card's inner gutter for the list only.
+   A wide fallback font at 200% can otherwise wrap a complete currency value
+   despite the responsive group already occupying its own row. */
+@media (max-width: 360px) {
+  .simple .s-pasivos .s-pas-lista { margin-inline: -14px; }
+  .simple .s-pasivos .s-pas-lista .s-pas-fila { padding-inline: 0; }
+}
 .s-pas-pie { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
 .s-pas-pie .s-link { display: inline-flex; align-items: center; min-height: 44px; }
 
