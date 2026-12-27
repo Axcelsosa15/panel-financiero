@@ -234,6 +234,13 @@ function unirHogares(base, local, remote, choques) {
       incoming={...incoming,settings:{...incoming.settings,reconciliationReviews:remapReconciliationReviews(incoming.settings.reconciliationReviews,{[key]:moves})}};
     }
     if (key === "accounts" && incoming.settings?.bankDirectory != null) incoming={...incoming,settings:{...incoming.settings,bankDirectory:remapBankDirectoryAccounts(incoming.settings.bankDirectory,moves)}};
+    if (key === "accounts" && Array.isArray(incoming.settings?.topes)) {
+      // The suggested debit account is a reference too. Do not leave a
+      // category pointing at the other device's coincident numeric account.
+      incoming={...incoming,settings:{...incoming.settings,topes:incoming.settings.topes.map(row=>
+        row?.cuentaId != null && moves.has(String(row.cuentaId))
+          ? {...row,cuentaId:moves.get(String(row.cuentaId))} : row)}};
+    }
     for (const collection of collections) {
       if (!Array.isArray(incoming[collection])) continue;
       incoming[collection] = incoming[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
@@ -286,9 +293,15 @@ export function preserveReferencedParents(merged, local, remote) {
     const existing = byId(rows);
     const available = new Map([...byId(remote?.[parent] || []), ...byId(local?.[parent] || [])]);
     const missing = [];
-    for (const collection of children) for (const row of Array.isArray(result?.[collection]) ? result[collection] : []) {
-      if (row?.[field] == null) continue;
-      const id = String(row[field]);
+    const refs = [];
+    for (const collection of children) for (const row of Array.isArray(result?.[collection]) ? result[collection] : []) refs.push(row?.[field]);
+    // A category linked on another device must not silently lose its account
+    // when this device deleted the same account before seeing the link.
+    if (parent === "accounts" && Array.isArray(result.settings?.topes))
+      refs.push(...result.settings.topes.map(row=>row?.cuentaId));
+    for (const ref of refs) {
+      if (ref == null) continue;
+      const id = String(ref);
       if (existing.has(id) || !available.has(id)) continue;
       const retained = available.get(id);
       missing.push(retained);
