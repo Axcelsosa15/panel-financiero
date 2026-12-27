@@ -94,6 +94,21 @@ for (const width of [320,390,430]) {
     console.log(`ok  fecha imposible en ajuste guardado: se conserva el vencimiento contractual (${width}px)`);
   } finally {await cx.close();}
 }
+// A legacy adjustment may have a perfectly valid calendar date but a
+// different amount or origin. Never show only 1c of an $80 obligation.
+for(const width of [320,390,430]){
+ const february=new Date(2026,1,26,12),home=seedToModel(initialData(february));
+ const override={date:"2026-02-27",amount:width===320?.01:width===390?80:79.99,origin:width===390?99:0};
+ const plan={repeat:false,parts:[{date:"2026-02-28",amount:80}],cycles:{"2026-02":[override]}};
+ home.budgetLines=[{id:1,group:"fijo",name:"Cuota íntegra QA",monthlyAmount:80,dueDay:28,sortOrder:1,plan}];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();await p.clock.setFixedTime(february);
+  await p.addInitScript(({key,home})=>localStorage.setItem(key,JSON.stringify(home)),{key,home});await p.goto(root+"#/proximos");
+  const row=p.locator(".proximos-tower tbody tr").filter({hasText:"Cuota íntegra QA"});await row.waitFor();assert.match(await row.locator('[data-label="Fecha"]').innerText(),/^28\/02\/2026\b/);assert.match(await row.innerText(),/\$80\b/);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  const saved=await p.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);assert.deepEqual(saved.budgetLines[0].plan,plan);assert.deepEqual(saved.txns,[]);console.log("PASS ajuste legado conserva cuota íntegra",width);
+ }finally{await cx.close();}
+}
 for (const width of [320,390,430,1280]) {
   const cx = await browser.newContext({viewport:{width,height:width===320?568:width===390?844:width===430?932:900},isMobile:width<600,hasTouch:width<600,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
