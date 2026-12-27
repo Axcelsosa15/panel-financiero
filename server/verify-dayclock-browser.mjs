@@ -18,7 +18,8 @@ import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 
-const base = "http://127.0.0.1:4173/panel-financiero/#";
+const origin = `http://127.0.0.1:${process.env.PF_PREVIEW_PORT || "4173"}/`;
+const base = origin + "panel-financiero/#";
 const key = "panel-financiero-model-v1";
 const model = seedToModel(initialData());
 const ny = (text) => new Date(`${text}-05:00`);
@@ -125,7 +126,7 @@ try {
   nocheModel.journal = [{ id: 1, date: "2026-12-18", mood: "planeado", note: "QA cierre" }];
   for (const [width, daily] of [[320, "actual"], [390, "v3"], [430, "actual"]]) {
     const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", timezoneId: "America/New_York", serviceWorkers: "block" });
-    await context.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:4173/") ? route.continue() : route.abort());
+    await context.route("**/*", route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
     const page = await context.newPage(), errors = [];
     let navigations = 0;
     page.on("pageerror", error => errors.push(error.message));
@@ -171,6 +172,57 @@ try {
     assert.deepEqual(errors, []);
     await context.close();
     console.log(`ok  ritmo exacto y Cierre 00:00/05:00 sin recargar, ${width}px ${daily}`);
+  }
+
+  // Recuperar un cierre omitido después del corte sin cambiar el cierre de hoy.
+  for (const [width, daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]) {
+    const missed={...nocheModel, txns:nocheModel.txns.filter(t=>t.date==="2026-12-18"), journal:[]};
+    const context=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",timezoneId:"America/New_York",serviceWorkers:"block"});
+    await context.route("**/*", route=>route.request().url().startsWith(origin)?route.continue():route.abort());
+    const page=await context.newPage(), errors=[];
+    page.on("pageerror", error=>errors.push(error.message));
+    await page.addInitScript(({key,missed,daily})=>{
+      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(missed));
+      localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily}));
+    },{key,missed,daily});
+    await page.clock.install({time:ny("2026-12-19T04:59:40")});
+    await page.goto(base+"/hoy");
+    const card=page.locator(".s-widget-cierre");
+    await card.getByText("Cerrar ayer →").waitFor();
+    assert.equal(await card.getByText("Ayer quedó sin cerrar").count(),0);
+    const before=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    await page.clock.runFor(42_000);
+    await card.getByText("Ayer quedó sin cerrar").waitFor();
+    await card.getByText("Hacer el cierre →").waitFor();
+    assert.equal(await page.getByText("Ayer quedó sin cerrar").count(),1);
+    await noOverflow(page,`recuperar cierre ${width}`);
+    await card.getByText("Cerrar ayer →").click();
+    const date=page.getByLabel("Día del cierre");
+    assert.equal(await date.inputValue(),"2026-12-18");
+    assert.deepEqual(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).journal,key),before.journal);
+    await page.getByRole("button",{name:"Planeados",exact:true}).click();
+    await page.getByRole("button",{name:"+ Escribir una nota",exact:true}).click();
+    await page.getByLabel("Nota", {exact:true}).fill("Cierre omitido QA");
+    const reject=dialog=>dialog.dismiss();
+    page.once("dialog",reject);
+    await date.selectOption("2026-12-19");
+    assert.equal(await date.inputValue(),"2026-12-18","cancelar mantiene fecha");
+    assert.equal(await page.locator(".s-cierre textarea").inputValue(),"Cierre omitido QA","cancelar mantiene borrador");
+    await page.getByRole("button",{name:"Guardar cierre",exact:true}).click();
+    await page.getByText("Cierre omitido QA",{exact:true}).waitFor();
+    const saved=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    assert.deepEqual(saved.txns,before.txns);
+    assert.deepEqual(saved.journal.map(({date,mood,note})=>({date,mood,note})),[{date:"2026-12-18",mood:"planeado",note:"Cierre omitido QA"}]);
+    await page.goto(base+"/hoy");
+    await card.getByText("Hacer el cierre →").waitFor();
+    assert.equal(await card.getByText("Ayer quedó sin cerrar").count(),0);
+    await card.getByText("Hacer el cierre →").click();
+    assert.equal(await date.inputValue(),"2026-12-19");
+    assert.equal(await page.getByRole("button",{name:"Planeados",exact:true}).getAttribute("aria-pressed"),"false");
+    await noOverflow(page,`cierre recuperado ${width}`);
+    assert.deepEqual(errors,[]);
+    await context.close();
+    console.log("PASS recuperar cierre omitido",width,daily);
   }
 
   // 2) Escritorio, panel completo, con los temporizadores dormidos.

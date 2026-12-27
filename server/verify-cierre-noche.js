@@ -9,7 +9,7 @@
  */
 import assert from "node:assert/strict";
 import { clearDrafts, hasDrafts, onDraftsChange, setDraft } from "../src/draftGuard.js";
-import { CORTE_HORA, cierreDefault, cierreOpciones, diaAnterior, tarjetaCierre } from "../src/simple/cierreDia.js";
+import { CORTE_HORA, cierreDefault, cierreOpciones, diaAnterior, tarjetaCierre, recuperarCierreAyer, fechaCierreEnlace } from "../src/simple/cierreDia.js";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -89,6 +89,23 @@ await check("la tarjeta de Hoy mira la noche que vas a cerrar", () => {
   assert.equal(tarjetaCierre(null, "2026-12-19", new Date(2026, 11, 19, 2, 0)).closed, false);
 });
 
+await check("recuperar ayer tras el corte solo con evidencia real de cierre pendiente", () => {
+  const today="2026-12-19", ayer="2026-12-18";
+  const journal={today:null,week:[{date:ayer,closed:false},{date:today,closed:false}]};
+  const at5=new Date(2026,11,19,5,0);
+  assert.equal(recuperarCierreAyer(journal,today,[],new Date(2026,11,19,4,59)),null);
+  assert.equal(recuperarCierreAyer(journal,today,[],at5),ayer);
+  assert.equal(recuperarCierreAyer(journal,today,[{section:"ingreso",amount:10}],at5),ayer);
+  assert.equal(recuperarCierreAyer(journal,today,[{section:"variable",amount:0.01}],at5),null);
+  assert.equal(recuperarCierreAyer(journal,today,[{section:"variable",amount:0.01,transferLeg:"out"}],at5),ayer);
+  assert.equal(recuperarCierreAyer({...journal,today:{mood:"planeado"}},today,[],at5),null);
+  assert.equal(recuperarCierreAyer({...journal,week:[{date:ayer,closed:true}]},today,[],at5),null);
+  assert.equal(recuperarCierreAyer({today:null,week:[]},today,[],at5),null);
+  assert.equal(fechaCierreEnlace(journal.week,today,"#/hoy/cierre#cierre-"+ayer),ayer);
+  assert.equal(fechaCierreEnlace(journal.week,today,"#/inmersiva/hoy/cierre#cierre-"+ayer),ayer);
+  assert.equal(fechaCierreEnlace(journal.week,today,"#/hoy/cierre#cierre-2026-12-20"),null);
+  assert.equal(fechaCierreEnlace(journal.week,today,"#/hoy/cierre#cierre-2026-02-30"),null);
+});
 await check("cerrar un día pasado y quitarlo (con deshacer)", async () => {
   const state = await clientApi.state();
   const ayer = diaAnterior(state.today);

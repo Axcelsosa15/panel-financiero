@@ -56,3 +56,19 @@ export function tarjetaCierre(journal, today, now = new Date()) {
   const day = (journal?.week || []).find((entry) => entry?.date === date) || null;
   return { date, noche, closed: Boolean(day?.closed), mood: day?.mood || null };
 }
+
+/** Ayer sigue pendiente tras el corte, pero solo antes de empezar a gastar hoy.
+ * No se interpreta un cierre ausente como un juicio sobre el día. */
+export function recuperarCierreAyer(journal, today, moves, now = new Date()) {
+  if (!today || dayKey(now) !== today || now.getHours() < CORTE_HORA || journal?.today) return null;
+  if ((moves || []).some(txn => ["fijo", "variable", "deuda", "ahorro"].includes(txn.section) && txn.transferGroupId == null && txn.transferLeg == null && Number(txn.amount) > 0)) return null;
+  const ayer = diaAnterior(today);
+  const entry = journal?.week?.find(day => day.date === ayer);
+  return entry && !entry.closed ? ayer : null;
+}
+
+/** Un enlace de Cierre solo preselecciona fechas que el selector permite. */
+export function fechaCierreEnlace(week, today, hash) {
+  const requested = String(hash || "").match(/#cierre-(\d{4}-\d{2}-\d{2})$/)?.[1];
+  return requested && cierreOpciones(week, today).some(option => option.date === requested) ? requested : null;
+}
