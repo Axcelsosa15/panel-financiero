@@ -53,7 +53,7 @@ function tituloReto(reto) {
  * Hoy › Retos. Guarda solo lo que decides (retos y la lista de 48 h) en tus
  * ajustes. Nunca anota un gasto: si decides comprar, lo anotas en Anotar.
  */
-export default function Retos({ state, save }) {
+export default function Retos({ state, save, onQuickAdd }) {
   const now = new Date();
   const retos = listaRetos(state);
   const espera = listaEspera(state, now);
@@ -200,7 +200,7 @@ export default function Retos({ state, save }) {
                   <small>
                     {estado === "esperando" ? `Faltan ${plural(horasFaltan, "hora", "horas")} para decidir`
                       : estado === "decide" ? "Ya pasaron 48 horas: ¿todavía lo quieres?"
-                        : estado === "comprar" ? "Decidiste comprarlo: anótalo cuando lo pagues"
+                        : estado === "comprar" ? "Decidiste comprarlo: anota el importe real cuando lo pagues"
                           : `No lo compraste${item.decidido ? ` (${shortDate(item.decidido)})` : ""}`}
                   </small>
                 </span>
@@ -212,7 +212,9 @@ export default function Retos({ state, save }) {
                       <button type="button" className="s-ghost s-small" disabled={busy} onClick={() => guardar(() => decidirEspera(state, item.id, "comprar"))}>Lo compro</button>
                     </>
                   ) : null}
-                  {estado === "comprar" ? <a className="s-ghost s-small s-espera-anotar" href={hrefOf("/hoy/anotar")}>Anotar</a> : null}
+                  {estado === "comprar" ? (onQuickAdd ? (
+                    <button type="button" className="s-ghost s-small s-espera-anotar" disabled={busy} aria-label={`Anotar ${item.nombre}`} onClick={() => onQuickAdd("variable", { direction: "variable", amount: "", category: null, notes: item.nombre })}>Anotar</button>
+                  ) : <a className="s-ghost s-small s-espera-anotar" href={hrefOf("/hoy/anotar")}>Anotar</a>) : null}
                   {estado === "comprar" || estado === "no" ? (
                     <button type="button" className="s-link-btn s-espera-cambiar" disabled={busy} onClick={() => guardar(() => decidirEspera(state, item.id, null))}>Cambiar</button>
                   ) : null}

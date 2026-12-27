@@ -129,4 +129,39 @@ for(const [width,kind] of [[320,"date"],[390,"account"],[430,"direction"],[430,"
  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
  assert.deepEqual(errors,[]);await cx.close();console.log("PASS quick sheet retains partial draft",width,kind);
 }
+
+ // A decision after 48h is not a booked expense. Opening the capture from
+ // Retos keeps the context and suggests the concept, never the estimated price.
+ const fromWait=structuredClone(model);
+ fromWait.accounts=[{id:800,kind:"banco",name:"Cuenta QA",openingBalance:50,sortOrder:1}];
+ fromWait.settings.retos={retos:[],espera:[
+  {id:1,nombre:"Audífonos QA",monto:79.99,creado:"2026-12-21T12:00:00.000Z",decision:"comprar",decidido:"2026-12-24"},
+  {id:2,nombre:"Café QA",monto:null,creado:"2026-12-20T12:00:00.000Z",decision:"comprar",decidido:"2026-12-24"},
+  {id:3,nombre:"Tenis QA",monto:100,creado:"2026-12-21T12:00:00.000Z",decision:null,decidido:null},
+  {id:4,nombre:"No QA",monto:25,creado:"2026-12-21T12:00:00.000Z",decision:"no",decidido:"2026-12-24"}
+ ]};
+ for(const width of [320,390,430]){
+  const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);p.setDefaultTimeout(5000);
+  await p.addInitScript(({fromWait,key})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fromWait));localStorage.setItem("panel-financiero-layout-prefs-v1",'{"daily":"v3","full":"patrimonial"}');},{fromWait,key});
+  await p.goto(root+"#/hoy/retos");const list=p.locator(".s-espera-list");await list.waitFor();
+  const row=name=>list.locator("li").filter({has:p.getByText(name,{exact:true})}),sheet=p.getByRole("dialog",{name:"Gasto rápido"});
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  assert.equal(await row("Tenis QA").locator(".s-espera-anotar").count(),0);assert.equal(await row("No QA").locator(".s-espera-anotar").count(),0);
+  assert.ok(await row("Audífonos QA").locator(".s-espera-anotar").evaluate(el=>el.getBoundingClientRect().height>=44));
+  await row("Café QA").locator(".s-espera-anotar").click();await sheet.waitFor();
+  assert.equal(await p.evaluate(()=>location.hash),"#/hoy/retos","abrir la hoja no abandona Retos");
+  assert.equal(await sheet.getByLabel("Concepto / nota").inputValue(),"Café QA");assert.equal(await sheet.locator("#s-quick-amount").inputValue(),"");
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"abrir no guarda decisión ni gasto");
+  await sheet.getByRole("button",{name:"Cerrar",exact:true}).click();await sheet.waitFor({state:"detached"});
+  p.once("dialog",async d=>{assert.match(d.message(),/Descartarlo y abrir/);await d.dismiss();});await row("Audífonos QA").locator(".s-espera-anotar").click();
+  await p.locator(".s-bottom-add").click();await sheet.waitFor();assert.equal(await sheet.getByLabel("Concepto / nota").inputValue(),"Café QA");
+  await sheet.getByRole("button",{name:"Cerrar",exact:true}).click();await sheet.waitFor({state:"detached"});
+  p.once("dialog",d=>d.accept());await row("Audífonos QA").locator(".s-espera-anotar").click();await sheet.waitFor();
+  assert.equal(await sheet.getByLabel("Concepto / nota").inputValue(),"Audífonos QA");assert.equal(await sheet.locator("#s-quick-amount").inputValue(),"","el precio pensado no se copia como pago real");assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  await sheet.locator("#s-quick-amount").fill("7.25");await sheet.getByLabel("Cuenta",{exact:true}).selectOption("800");
+  await sheet.getByRole("button",{name:"Guardar gasto"}).click();await sheet.waitFor({state:"detached"});
+  const saved=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(saved.txns.length,fromWait.txns.length+1);const txn=saved.txns.at(-1);assert.equal(txn.amount,7.25);assert.equal(txn.notes,"Audífonos QA");assert.equal(txn.accountId,800);
+  assert.deepEqual(saved.settings.retos,JSON.parse(before).settings.retos,"anotar no altera decisiones");assert.equal(await p.evaluate(()=>location.hash),"#/hoy/retos");assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));console.log("PASS Retos captura real opcional, sin duplicar",width);await cx.close();
+ }
 }finally{await b.close();}
