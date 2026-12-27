@@ -24,7 +24,7 @@ export function textoDeArchivo(buffer) {
   }
 }
 
-function separarCeldas(texto, separador) {
+function separarCeldas(texto, separador, maxFilas = Infinity) {
   const filas = [];
   let celdas = [];
   let celda = "";
@@ -46,7 +46,7 @@ function separarCeldas(texto, separador) {
       else celda += c;
     } else if (c === '"' && !celda.trim()) { comillas = true; celda = ""; }
     else if (c === separador) { celdas.push(celda.trim()); celda = ""; }
-    else if (c === "\n") { cerrarFila(); inicio = linea; }
+    else if (c === "\n") { cerrarFila(); inicio = linea; if (filas.length >= maxFilas) return filas; }
     else if (c !== "\r") celda += c;
   }
   if (comillas) throw new Error("El archivo está cortado: hay unas comillas sin cerrar. Descárgalo otra vez.");
@@ -54,15 +54,58 @@ function separarCeldas(texto, separador) {
   return filas;
 }
 
+// For dialect detection only, a quote can start after any possible
+// separator. This prevents punctuation inside a quoted description from
+// winning the count for a different dialect (including headerless files).
+function separadoresPorFila(texto) {
+  const posibles = [",", ";", "\t"];
+  const filas = [];
+  let cuenta = [0, 0, 0], inicio = true, comillas = false;
+  for (let i = 0; i < texto.length && filas.length < 30; i += 1) {
+    const c = texto[i];
+    if (comillas) {
+      if (c === '"' && texto[i + 1] === '"') i += 1;
+      else if (c === '"') { comillas = false; inicio = false; }
+    } else if (c === '"' && inicio) comillas = true;
+    else if (c === "\n") { filas.push(cuenta); cuenta = [0, 0, 0]; inicio = true; }
+    else if (posibles.includes(c)) { cuenta[posibles.indexOf(c)] += 1; inicio = true; }
+    else if (c !== " ") inicio = false;
+  }
+  if (filas.length < 30) filas.push(cuenta);
+  return filas;
+}
+
 /** @returns {{ linea: number, celdas: string[] }[]} filas con algo escrito */
 export function leerCsv(texto) {
   const limpio = String(texto ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-  const muestra = limpio.split("\n").slice(0, 30);
-  // El separador bueno es el que más se repite en las primeras líneas.
-  const cuenta = (s) => muestra.reduce((n, l) => n + l.split(s).length - 1, 0);
-  const separador = [",", ";", "\t"].sort((a, b) => cuenta(b) - cuenta(a))[0];
-  if (!cuenta(separador)) throw new Error("No parece un CSV: no encontré columnas.");
-  const filas = separarCeldas(limpio, separador);
+  // Parse complete logical rows, rather than count punctuation in physical
+  // lines. A description can contain commas, semicolons, tabs and newlines.
+  // A known header also outranks a decimal separator in the amount column.
+  const conteo = separadoresPorFila(limpio);
+  const candidatos = [",", ";", "\t"].flatMap((separador, indice) => {
+    try {
+      const muestra = separarCeldas(limpio, separador, 30);
+      const anchos = new Map();
+      for (const fila of conteo) {
+        const ancho = fila[indice] + 1;
+        if (ancho > 1) anchos.set(ancho, (anchos.get(ancho) || 0) + 1);
+      }
+      if (!anchos.size) return [];
+      const frecuencias = [...anchos].map(([ancho, cantidad]) => cantidad * (ancho - 1));
+      const conocido = muestra.slice(0, 15).some(({ celdas }) => completas(columnasPorNombre(celdas)));
+      return [{ separador, conocido, puntos: Math.max(...frecuencias) }];
+    } catch { return []; }
+  }).sort((a, b) => Number(b.conocido) - Number(a.conocido) || b.puntos - a.puntos);
+  if (!candidatos.length) {
+    // Preserve the existing, more useful error for an unterminated quote.
+    for (const s of [",", ";", "\t"]) separarCeldas(limpio, s, 30);
+    throw new Error("No parece un CSV: no encontré columnas.");
+  }
+  const [mejor, otro] = candidatos;
+  if (otro && mejor.conocido === otro.conocido && mejor.puntos === otro.puntos) {
+    throw new Error("No queda claro qué separa las columnas. Descarga el archivo otra vez como CSV.");
+  }
+  const filas = separarCeldas(limpio, mejor.separador);
   if (filas.length > MAX_FILAS) throw new Error(`El archivo trae más de ${MAX_FILAS.toLocaleString("en-US")} filas. Descarga un periodo más corto.`);
   return filas;
 }
@@ -185,9 +228,11 @@ export function separadorDecimal(valores) {
     if (!signos) continue;
     const ultimo = signos.at(-1);
     const otro = ultimo === "." ? "," : ".";
-    if (signos.includes(otro)) votos.add(ultimo);
-    else if (signos.length > 1) votos.add(otro);
-    else if (cifras.length - cifras.lastIndexOf(ultimo) - 1 !== 3) votos.add(ultimo);
+    const voto = signos.includes(otro) ? ultimo : signos.length > 1 ? otro :
+      cifras.length - cifras.lastIndexOf(ultimo) - 1 !== 3 ? ultimo : null;
+    // A broken row must not stop otherwise valid rows from establishing the
+    // dialect. It will still be listed individually in «No se importan».
+    if (voto && Number.isFinite(leerCentavos(valor, voto))) votos.add(voto);
   }
   return votos.size === 1 ? [...votos][0] : null;
 }
@@ -196,16 +241,57 @@ export function separadorDecimal(valores) {
 export function leerCentavos(valor, decimal) {
   const texto = String(valor ?? "").trim();
   if (!texto) return null;
-  const negativo = /^\(.*\)$/.test(texto) || /^[^\d]*[-−–]/.test(texto) || /[-−–]\s*$/.test(texto) || /\bDR\b\.?$/i.test(texto);
-  const cifras = texto.replace(/[^\d.,]/g, "");
-  if (!/\d/.test(cifras) || /\d\s+\d/.test(texto) || /[a-z]{4,}/i.test(texto)) return NaN;
+  // Only one sign and one currency marker, in positions a statement can
+  // legitimately use. Do not turn punctuation/letters in the middle into
+  // a different number ("1-2.00" / "1e3" / "USD 1:2" → 12 or 13).
+  let cuerpo = texto;
+  let signo = null;
+  const tomarSigno = (valor) => {
+    if (signo != null) return false;
+    signo = valor;
+    return true;
+  };
+  if (cuerpo.startsWith("(") && cuerpo.endsWith(")")) {
+    tomarSigno(-1);
+    cuerpo = cuerpo.slice(1, -1).trim();
+  }
+  const signoFinal = /(?:([+−–-])|\b(CR|DR)\.?)(?:\s*)$/i.exec(cuerpo);
+  if (signoFinal) {
+    if (!tomarSigno(signoFinal[1] === "+" || signoFinal[2]?.toUpperCase() === "CR" ? 1 : -1)) return NaN;
+    cuerpo = cuerpo.slice(0, signoFinal.index).trim();
+  }
+  const inicio = /^[+−–-]/.exec(cuerpo);
+  if (inicio) {
+    if (!tomarSigno(inicio[0] === "+" ? 1 : -1)) return NaN;
+    cuerpo = cuerpo.slice(1).trim();
+  }
+  // A currency symbol/code is optional; a second marker or arbitrary text
+  // is not. Currency is a decoration, not part of the numerical value.
+  const moneda = /^(?:US\$|RD\$|USD\b|CAD\b|EUR\b|GBP\b|MXN\b|DOP\b|[$€£¥])\s*/i.exec(cuerpo);
+  if (moneda) cuerpo = cuerpo.slice(moneda[0].length).trim();
+  else cuerpo = cuerpo.replace(/\s*(?:US\$|RD\$|\bUSD|\bCAD|\bEUR|\bGBP|\bMXN|\bDOP|[$€£¥])$/i, "").trim();
+  // Some banks put the currency before the sign, e.g. "$-12.00".
+  const trasMoneda = /^[+−–-]/.exec(cuerpo);
+  if (trasMoneda) {
+    if (!tomarSigno(trasMoneda[0] === "+" ? 1 : -1)) return NaN;
+    cuerpo = cuerpo.slice(1).trim();
+  }
+  if (!/^[\d.,]+$/.test(cuerpo) || !/\d/.test(cuerpo)) return NaN;
+  const cifras = cuerpo;
   if (/[.,]/.test(cifras) && !decimal) return NaN;
   const miles = decimal === "," ? "." : ",";
   if (cifras.includes(miles) && !new RegExp(`^\\d{1,3}(\\${miles}\\d{3})+(\\${decimal}\\d*)?$`).test(cifras)) return NaN;
-  const numero = Number(cifras.replaceAll(miles, "").replace(decimal, "."));
-  const centavos = Math.round(numero * 100);
-  if (!Number.isFinite(numero) || numero > AMOUNT_MAX || Math.abs(centavos - numero * 100) > 1e-6) return NaN;
-  return negativo ? -centavos : centavos;
+  const normalizado = cifras.replaceAll(miles, "").replace(decimal, ".");
+  // The file has decimal digits, so construct integer cents directly rather
+  // than rounding with a floating tolerance. Even a tiny sub-cent is invalid.
+  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(normalizado)) return NaN;
+  const [enteros, fraccion = ""] = normalizado.split(".");
+  // Leading zeros are harmless; limit the integer length before BigInt.
+  const entero = enteros.replace(/^0+/, "") || "0";
+  if (entero.length > String(AMOUNT_MAX).length) return NaN;
+  const centavos = BigInt(entero) * 100n + BigInt(fraccion.padEnd(2, "0"));
+  if (centavos > BigInt(AMOUNT_MAX) * 100n) return NaN;
+  return Number(signo === -1 ? -centavos : centavos);
 }
 
 /** La descripción sin tarjetas, cuentas ni referencias largas. */

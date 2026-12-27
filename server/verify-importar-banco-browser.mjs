@@ -256,6 +256,29 @@ try {
     await p.getByRole("region",{name:"No se importan"}).getByText("ya importado").waitFor();
     assert.equal(await save.count(),0);assert.deepEqual(await read(),after);
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    // Importer must neither split a quoted note at its punctuation nor
+    // manufacture an amount by stripping malformed characters.
+    const punctuation='Date,Description,Amount\n12/22/2026,"PAGO;a;b;c;d;e",-7.25\n12/22/2026,"MICRO;f;g;h;i;j",-0.01\n12/22/2026,MALFORMADA,1e3\n12/22/2026,SUBCENTAVO,1.0000000001';
+    await input.setInputFiles(archivo(punctuation));
+    const nuevos=p.getByRole("region",{name:"Nuevos"});
+    await nuevos.waitFor();
+    assert.equal(await nuevos.locator("li").count(),2);
+    assert.match(await nuevos.innerText(),/PAGO;a;b;c;d;e/);
+    assert.match(await nuevos.innerText(),/MICRO;f;g;h;i;j/);
+    const mal=p.getByRole("region",{name:"No se importan"});
+    assert.equal(await mal.getByText("no entiendo el monto",{exact:true}).count(),2);
+    assert.match(await saldo.innerText(),/Ahora[\s\S]*\$95[\s\S]*Después de importar[\s\S]*\$87\.74/);
+    assert.deepEqual(await read(),after,"la revisión no guarda nada");
+    await save.click();
+    await p.getByText("Listo: 2 movimientos nuevos.").waitFor();
+    const afterPunctuation=await read();
+    assert.deepEqual(afterPunctuation.txns.filter(t=>!after.txns.some(a=>a.id===t.id)).map(t=>Math.round(t.amount*100)).sort((a,b)=>a-b),[1,725]);
+    assert.equal(afterPunctuation.txns.length,4);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await input.setInputFiles(archivo(punctuation));
+    await mal.getByText("ya importado").waitFor();
+    assert.equal(await save.count(),0);
+    assert.deepEqual(await read(),afterPunctuation,"reintentar no duplica");
     await cx.close();console.log("ok  microtransacciones explícitas, saldo, deduplicación",width,daily);
   }
 
