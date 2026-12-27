@@ -61,7 +61,17 @@ export function Review({state, anchor, save, showClear = false}) {
     if(next<0||next>lastPage||pending!==null)return;
     if((selection||reason||Object.values(dates).some(Boolean))&&!confirm("Hay cambios sin guardar. ¿Cambiar de página y descartarlos?"))return;
     setSelection(null);setReason("");setDates({});setPageState({anchor,page:next});
-    requestAnimationFrame(()=>{reviewHeading.current?.scrollIntoView({block:"start",behavior:"instant"});reviewHeading.current?.focus({preventScroll:true});});
+    const destination = window.location.hash;
+    requestAnimationFrame(() => {
+      const heading = reviewHeading.current;
+      if (!heading || window.location.hash !== destination) return;
+      // The h3 is inside a sticky shell in both classic and daily modes.
+      // Align to its visible reading area, not viewport y=0 behind the header.
+      const shell = heading.closest(".simple")?.querySelector(".s-top") || heading.closest(".wrap")?.querySelector(".shell-top");
+      const top = Math.max(window.visualViewport?.offsetTop || 0, shell?.getBoundingClientRect().bottom || 0) + 12;
+      window.scrollBy({ top: heading.getBoundingClientRect().top - top, behavior: "instant" });
+      heading.focus({ preventScroll: true });
+    });
   }
   function pagination(where){
     if(total<=pageSize)return null;
