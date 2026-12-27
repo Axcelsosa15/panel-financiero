@@ -71,6 +71,7 @@ import { isSimpleRoute, renamedPath, simpleRoute } from "./simple/routes.js";
 import { sessionTrail } from "./simple/navMemory.js";
 
 import { parseHashRoute } from "./hashRoute";
+import { canonicalClassicRoute } from "./routeAliases";
 import { isStatePayload } from "./statePayload";
 import {createSaveQueue} from "./saveQueue.js";
 import { hasNavigationDrafts, installDraftUnloadGuard, setRetainedDraft } from "./draftGuard.js";
@@ -88,12 +89,26 @@ function readHashParts() {
  * Path + section anchor from the location hash.
  * Scroll is owned by App after data-backed pages render (not here).
  */
+function replaceAliasLocation(path, anchor) {
+  const target = `${window.location.pathname}${window.location.search}#${path}${anchor ? `#${anchor}` : ""}`;
+  // Canonicalizing an alias is not a second navigation. Keep the current
+  // history entry and let useRoute claim it once with its canonical hash.
+  try { window.history.replaceState(window.history.state, "", target); }
+  catch { window.location.replace(target); }
+}
+
 function useRoute() {
   const initial = readHashParts();
   const [route, setRoute] = useState(() => {
     if (initial.path.startsWith("/inversiones")) {
       window.location.replace(`${window.location.pathname}${window.location.search}#/equity`);
       return "/equity";
+    }
+    // Alias con nombre (TD22): la URL queda en la ruta canónica de siempre.
+    const canonical = canonicalClassicRoute(initial.path);
+    if (canonical !== initial.path) {
+      replaceAliasLocation(canonical, initial.anchor);
+      return canonical;
     }
     return initial.path;
   });
@@ -161,7 +176,7 @@ function useRoute() {
       } else restoreLocation();
     };
     // Keep the existing route trail for the in-app "Volver" links too.
-    let shown = initial.path;
+    let shown = canonicalClassicRoute(initial.path);
     sessionTrail.note(shown);
     const onChange = (event) => {
       if(restoring) {
@@ -170,16 +185,20 @@ function useRoute() {
         else { restoring=false;clearTimeout(restoreTimer); }
         return;
       }
-      const { path, anchor: nextAnchor } = readHashParts();
+      const { path: rawPath, anchor: nextAnchor } = readHashParts();
+      const path = canonicalClassicRoute(rawPath);
+      const priorAnchor = parseHashRoute(new URL(shownUrl).hash.slice(1)).anchor;
+      const sameAliasDestination = rawPath !== path && path === shown && nextAnchor === priorAnchor;
       // Hash changes can unmount an active editor without a blur (browser
       // Back, a programmatic route, or a link after a failed write).
-      if(window.location.href!==shownUrl && renamedPath(shown)!==path && hasNavigationDrafts() &&
+      if(window.location.href!==shownUrl && !sameAliasDestination && renamedPath(shown)!==path && hasNavigationDrafts() &&
         !window.confirm("Hay cambios sin guardar. ¿Salir de esta página y descartarlos?")) {
         event.stopImmediatePropagation();
         cancelChange();
         return;
       }
       if (shownEntry !== null) positions.set(shownEntry, Math.max(0, Math.round(window.scrollY)));
+      if (path !== rawPath) replaceAliasLocation(path, nextAnchor);
       shownEntry = claimEntry(shownIndex + 1);
       shownUrl = window.location.href;
       shownState = window.history.state;

@@ -82,6 +82,7 @@ suite node server/verify-movimiento-browser.mjs
 suite node server/verify-widgets-movimiento-browser.mjs
 suite node server/verify-detail-mobile-lock-browser.mjs
 suite node server/verify-anchor-history-browser.mjs
+suite node server/verify-route-aliases-browser.mjs
 suite node server/verify-draft-navigation-browser.mjs
 suite node server/verify-ajustes-continuity-browser.mjs
 suite node server/verify-workspace-continuity-browser.mjs
