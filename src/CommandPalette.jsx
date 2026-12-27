@@ -22,7 +22,7 @@ export default function CommandPalette({
   const [active, setActive] = useState(0);
   const inputRef = useRef(null);
   const dialogRef = useRef(null);
-  useDialogFocusTrap(open,dialogRef);
+  useDialogFocusTrap(open,dialogRef,{ onEscape: onClose });
 
   const items = useMemo(
     () => buildCommandItems({
@@ -70,18 +70,6 @@ export default function CommandPalette({
     setActive(0);
   }, [query]);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
 
   useEffect(()=>{if(open&&filtered[active])document.getElementById(`cmd-option-${active}`)?.scrollIntoView({block:"nearest"});},[open,active,filtered]);
   if (!open) return null;

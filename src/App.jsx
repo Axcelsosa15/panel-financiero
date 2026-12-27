@@ -573,7 +573,6 @@ export default function App() {
   const closeQuickAdd = useCallback(() => {
     setPayment(null);
     setQuickAddOpen(false);
-    window.requestAnimationFrame(() => document.querySelector(".quick-add-header")?.focus({ preventScroll: true }));
   }, []);
 
   const applyUiPrefs = useCallback((next) => {

@@ -48,7 +48,7 @@ export default function Buscador({ onClose, state = null, onAccion = null, onDow
   const [active, setActive] = useState(0);
   const inputRef = useRef(null);
   const dialogRef=useRef(null);
-  useDialogFocusTrap(true,dialogRef);
+  useDialogFocusTrap(true,dialogRef,{ onEscape: onClose });
   const [kind, setKind] = useState("");
   const [limit, setLimit] = useState(6);
   const listRef = useRef(null);
@@ -97,10 +97,7 @@ export default function Buscador({ onClose, state = null, onAccion = null, onDow
   };
 
   const onKeyDown = (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onClose();
-    } else if (event.key === "ArrowDown") {
+    if (event.key === "ArrowDown") {
       event.preventDefault();
       setActive((i) => Math.min(i + 1, Math.max(results.length - 1, 0)));
     } else if (event.key === "ArrowUp") {
@@ -114,7 +111,7 @@ export default function Buscador({ onClose, state = null, onAccion = null, onDow
 
   return (
     <div className="s-sheet-backdrop s-search-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div ref={dialogRef} className="s-sheet s-search" style={{ maxHeight: "min(80dvh, 720px)", gridTemplateRows: query.trim() && found.flat.length ? "auto auto auto minmax(0, 1fr)" : "auto auto auto" }} role="dialog" aria-modal="true" aria-labelledby="s-search-title" onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();onClose();}}}>
+      <div ref={dialogRef} className="s-sheet s-search" style={{ maxHeight: "min(80dvh, 720px)", gridTemplateRows: query.trim() && found.flat.length ? "auto auto auto minmax(0, 1fr)" : "auto auto auto" }} role="dialog" aria-modal="true" aria-labelledby="s-search-title">
         <header className="s-card-head">
           <h2 id="s-search-title">Buscar en el panel</h2>
           <button type="button" className="s-icon" onClick={onClose} aria-label="Cerrar">×</button>
@@ -130,7 +127,7 @@ export default function Buscador({ onClose, state = null, onAccion = null, onDow
           role="combobox" aria-autocomplete="list" aria-expanded={results.length>0}
           aria-controls={results.length?"s-search-results":undefined}
           aria-activedescendant={results[active] ? `s-search-${results[active].id}` : undefined}
-          onKeyDown={event=>{if(event.key!=="Escape")onKeyDown(event);}}
+          onKeyDown={onKeyDown}
           autoComplete="off"
           enterKeyHint="go"
         />
