@@ -45,11 +45,39 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
   const acceptedHash = useRef(destinationHash(typeof window === "undefined" ? "" : window.location.hash));
   const openedAnchor = useRef(null);
   const visibleRows = useRef(rows);
+  const listRef = useRef(null);
+  const returnRow = useRef(null);
   const accounts = state.accounts?.rows || [];
   useDraftGuard(Boolean(accountDraft) || savingAccount);
-  const allowScopeChange = () => !savingAccount && (!accountDraft || window.confirm("¿Descartar el cambio de cuenta sin guardar?"));
+  const allowScopeChange = () => {
+    // The global draft guard handles routes/reloads, but a row/period/page
+    // switch unmounts the inline fields without changing the route. Scope the
+    // same evidence to this list: unrelated forms must not block it.
+    if (savingAccount || listRef.current?.querySelector('[data-inline-draft="saving"]')) return false;
+    const dirty = Boolean(listRef.current?.querySelector('[data-inline-draft="dirty"]'));
+    if (dirty && accountDraft) return window.confirm("¿Descartar el cambio de cuenta y las ediciones sin guardar?");
+    if (dirty) return window.confirm("¿Descartar las ediciones sin guardar de este movimiento?");
+    return !accountDraft || window.confirm("¿Descartar el cambio de cuenta sin guardar?");
+  };
   const clearScopeChange = () => { setAccountDraft(null); setOpenId(null); };
   useImperativeHandle(controlRef, () => ({ allowScopeChange, clearScopeChange }));
+  // Listo is below a tall mobile form. When it unmounts, returning focus to
+  // the same movement also returns the reader to that visible summary row.
+  useLayoutEffect(() => {
+    if (openId !== null || returnRow.current === null) return;
+    const button = listRef.current?.querySelector(`#mov-${returnRow.current} .s-txn-row`);
+    returnRow.current = null;
+    if (!button) return;
+    const frame = button.closest(".simple");
+    const header = frame?.querySelector(".s-top")?.getBoundingClientRect();
+    const dock = frame?.querySelector(".s-flows-bottom")?.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const top = Math.max(viewport?.offsetTop || 0, header?.bottom || 0);
+    const bottom = Math.min((viewport?.offsetTop || 0) + (viewport?.height || innerHeight), dock?.height ? dock.top : innerHeight);
+    const rect = button.getBoundingClientRect();
+    if (rect.top < top + 4 || rect.bottom > bottom - 4) button.scrollIntoView({ block: "center", behavior: "instant" });
+    button.focus({ preventScroll: true });
+  }, [openId]);
   const categories = expenseCategories(state);
 
   const openAnchor = useCallback(currentRows => {
@@ -86,7 +114,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
 
 
   return (
-    <ul className="s-list s-txn-list" aria-label={label}>
+    <ul ref={listRef} className="s-list s-txn-list" aria-label={label}>
       {rows.map((txn) => {
         const range = monthRange((state.months?.plan || []).find((m) => m.id === txn.monthId) || month);
         const open = openId === txn.id;
@@ -219,7 +247,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                 </div>
                 <label className="is-wide"><span>Método</span><Edit label="Método de pago" value={txn.method} placeholder="ACH, débito…" onSave={(value) => patch({ method: value })} /></label>
                 <div className="s-txn-actions">
-                  <button type="button" className="s-ghost" onClick={() => { if (!allowScopeChange()) return; clearScopeChange(); }}>Listo</button>
+                  <button type="button" className="s-ghost" onClick={() => { if (!allowScopeChange()) return; returnRow.current = txn.id; clearScopeChange(); }}>Listo</button>
                   <button
                     type="button"
                     className="s-ghost is-danger"
