@@ -32,7 +32,7 @@ model.budgetLines = [
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 await mkdir("qa-screenshots", { recursive: true });
 
-async function open(hash, daily, width) {
+async function open(hash, daily, width, fixture = model) {
   const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
   const page = await context.newPage();
   const errores = [];
@@ -48,7 +48,7 @@ async function open(hash, daily, width) {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(model));
     localStorage.setItem("panel-financiero-layout-version", daily);
     localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ daily, full: "actual" }));
-  }, { key, model, daily });
+  }, { key, model: fixture, daily });
   await page.goto(root + hash);
   const leer = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
   const cabe = async (label) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${label}: no se sale`);
@@ -232,6 +232,46 @@ try {
     assert.deepEqual(errores, [], label);
     await context.close();
     console.log(`ok  ${label} (${meses.length} meses)`);
+  }
+  // Categorization suggestions use only an explicit current matching rule.
+  // Dismissal affects the merchant during this review without a model write.
+  for (const [daily, width] of [["v3",320],["actual",390],["v3",430]]) {
+    const fixture=structuredClone(model);
+    fixture.txns[0].notes="Taxi 123";
+    fixture.txns[1].notes="Taxi 456";
+    fixture.txns[2].notes="Farmacia";
+    fixture.txns[3].notes="Cine";
+    fixture.settings.reglas=[
+      {texto:"Taxi",seccion:"variable",categoria:"Transporte QA"},
+      {texto:"Farmacia",seccion:"variable",categoria:"Salud QA"},
+      {texto:"Cine",seccion:"fijo",categoria:"Comida QA"},
+    ];
+    const {context,page,leer,cabe,errores}=await open("#/plan/pendientes",daily,width,fixture);
+    const suggestion=page.getByRole("button",{name:"Usar Transporte QA",exact:true});
+    const farmacia=page.getByRole("button",{name:"Usar Salud QA",exact:true});
+    await suggestion.first().waitFor();
+    const before=await leer();
+    assert.equal(await suggestion.count(),2);
+    assert.equal(await farmacia.count(),1);
+    assert.equal(await page.getByRole("button",{name:"Usar Comida QA",exact:true}).count(),0);
+    assert.ok((await suggestion.first().boundingBox()).height>=44);
+    assert.ok((await page.getByRole("button",{name:/No sugerir categoría para Taxi/}).first().boundingBox()).height>=44);
+    await cabe("sugerencias de reglas");
+    await page.getByRole("button",{name:/No sugerir categoría para Taxi 123/}).click();
+    assert.equal(await suggestion.count(),0,"misma identidad comercial queda omitida durante revisión");
+    assert.deepEqual(await leer(),before,"ver u omitir sugerencia no modifica datos");
+    await farmacia.click();
+    await page.getByText(/^Asignado a Salud QA · quedan 3$/).waitFor();
+    const after=await leer();
+    const saved=after.txns.find(t=>t.notes==="Farmacia");
+    const original=before.txns.find(t=>t.notes==="Farmacia");
+    assert.deepEqual(saved,{...original,name:"Salud QA"},"sólo cambia categoría, no importe ni cuenta");
+    assert.deepEqual(after.settings.reglas,before.settings.reglas);
+    await page.evaluate(()=>document.documentElement.style.fontSize="200%");
+    await cabe("sugerencias a 200%");
+    assert.deepEqual(errores,[]);
+    await context.close();
+    console.log("ok  Pendientes: reglas explícitas, omisión sin escribir y guardar exactamente una categoría",daily,width);
   }
   console.log("\nPASS Pendientes y Límites");
 } finally {

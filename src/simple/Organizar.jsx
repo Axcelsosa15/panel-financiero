@@ -11,6 +11,7 @@ import Senales from "./Senales";
 import { senalesPresupuesto } from "./senales.js";
 import { colorCategoria } from "./hoyResumen.js";
 import { nivelBarra, presupuestoPorCuenta, textoQueda, topesConCambios, topesGuardados } from "./topes.js";
+import { reglaParaPendiente } from "../../server/reglasSettings.js";
 import { normalizeTopes, assertTopesAccounts } from "../../server/topesSettings.js";
 import { leerMonto, optionalUserAmount } from "../../server/fieldParsers.js";
 import TxnEditList from "./TxnEdit";
@@ -615,6 +616,7 @@ function Pendientes({ state, save }) {
   const rows = pendingTxns(state);
   const categories = expenseCategories(state);
   const [choice, setChoice] = useState({});
+  const [omitidas, setOmitidas] = useState(() => new Set());
   // Cada fila lleva su propio «guardando»: puedes seguir con la próxima.
   const [ocupadas, setOcupadas] = useState(() => new Set());
   const ocupadasRef = useRef(new Set());
@@ -628,9 +630,15 @@ function Pendientes({ state, save }) {
     setOcupadas(new Set(ocupadasRef.current));
   };
 
-  const assign = async (txn, boton) => {
-    const name = boton.closest("li")?.querySelector("select")?.value;
-    if (!name || ocupadasRef.current.has(txn.id)) return;
+  const assign = async (txn, boton, sugerida = null) => {
+    const name = sugerida?.name ?? boton.closest("li")?.querySelector("select")?.value;
+    if (!name || ocupadasRef.current.has(txn.id) ||
+        !categories.some(option => option.group === txn.section && option.name === name)) return;
+    if (sugerida) {
+      const actual = reglaParaPendiente(txn, state.settings?.reglas, categories);
+      if (!actual || actual.name !== name || actual.clave !== sugerida.clave) return;
+      setChoice(current => ({ ...current, [txn.id]: name }));
+    }
     conFlechas.current = false;
     ocupar(txn.id, true);
     setDone(null);
@@ -682,12 +690,24 @@ function Pendientes({ state, save }) {
             {rows.map((txn) => {
               const options = categories.filter((option) => option.group === txn.section);
               const ocupada = ocupadas.has(txn.id);
+              const propuesta = !choice[txn.id] ? reglaParaPendiente(txn, state.settings?.reglas, categories) : null;
+              const sugerida = propuesta && !omitidas.has(propuesta.clave) ? propuesta : null;
               return (
                 <li key={txn.id} aria-busy={ocupada || undefined}>
                   <span className="s-date-chip">{shortDate(txn.date)}</span>
                   <span className="s-list-main">
                     <strong>{txn.notes || "Gasto sin nota"}</strong>
                     <small>{money(txn.amount, { cents: !Number.isInteger(Number(txn.amount)) })}</small>
+                    {sugerida ? (
+                      <span className="s-pending-suggestion">
+                        <small>Por tu regla guardada</small>
+                        <button type="button" className="s-ghost s-small" disabled={ocupada}
+                          onClick={({ currentTarget }) => assign(txn, currentTarget, sugerida)}>Usar {sugerida.name}</button>
+                        <button type="button" className="s-ghost s-small" disabled={ocupada}
+                          aria-label={`No sugerir categoría para ${txn.notes || "este gasto"} durante esta revisión`}
+                          onClick={() => setOmitidas(current => new Set([...current, sugerida.clave]))}>Ahora no</button>
+                      </span>
+                    ) : null}
                   </span>
                   <span className="s-pending-actions">
                     {options.length ? (
