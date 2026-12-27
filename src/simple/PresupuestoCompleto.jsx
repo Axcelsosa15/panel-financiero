@@ -10,7 +10,7 @@ import { trazaPresupuesto } from "../trazaCuentas.js";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
 import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
-import { planShortNote, unplannedNote, weekStatus } from "../presupuestoStats";
+import { incomeOutsidePlanNote, planShortNote, unplannedNote, weekStatus } from "../presupuestoStats";
 import PresupuestoAvisos from "../PresupuestoAvisos";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
@@ -43,6 +43,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
     || { groups: {}, income: 0, incomeActual: 0, amount: 0, spent: 0 };
   const plannedIncome = selectedWeek == null ? state.budgetIncome : weekBucket.income;
   const actualIncome = selectedWeek == null ? state.budgetIncomeActual : weekBucket.incomeActual;
+  const incomeOutside = incomeOutsidePlanNote(actualIncome, selectedWeek == null ? state.budget?.ingreso?.spent : weekBucket.groups?.ingreso?.spent, selectedWeek);
   const plannedSpend = selectedWeek == null ? state.budgetTotal : weekBucket.amount;
   const actualSpend = selectedWeek == null ? state.budgetSpent : weekBucket.spent;
   const remaining = plannedSpend - actualSpend;
@@ -75,6 +76,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
           <li>{selectedWeek == null ? "Mes completo" : `Semana ${selectedWeek}`}</li>
           <li>Ingreso real {money(actualIncome)}</li>
         </ul>
+        {incomeOutside ? <p className="s-hero-foot">{incomeOutside}</p> : null}
         {planShort ? <p className="s-hero-foot">{planShort}.</p> : null}
         {unplanned ? <p className="s-hero-foot">{unplanned}</p> : null}
       </section>

@@ -337,7 +337,7 @@ function monthTotals(txns, monthId) {
   const flow = totals.ingreso - totals.fijo - totals.variable - totals.ahorro - totals.deuda;
   const spent = totals.fijo + totals.variable + totals.deuda;
   const hasData = totals.ingreso + totals.fijo + totals.variable + totals.ahorro + totals.deuda > 0;
-  return { ...Object.fromEntries(Object.entries(totals).map(([key,value])=>[key,value/100])), flow:flow/100, spent:spent/100, hasData };
+  return { ingreso:totals.ingreso/100, fijo:totals.fijo/100, variable:totals.variable/100, ahorro:totals.ahorro/100, deuda:totals.deuda/100, flow:flow/100, spent:spent/100, hasData };
 }
 
 function paymentStatus(balance, minPayment, paidInDueMonth, hasDue) {
@@ -750,7 +750,14 @@ export function compute(model, todayInput) {
   const budgetSpent = sumCents(expenseBudgetGroups, (group) => activeTotals[group]);
   const budgetLeft = (centsOf(budgetTotal) - centsOf(budgetSpent)) / 100;
   const budgetIncome = budget.ingreso.amount;
-  const budgetIncomeActual = budget.ingreso.spent;
+  // Recibido es flujo real del mes, no solo ingreso que encontró una línea.
+  const budgetIncomeActual = activeTotals.ingreso;
+  const incomeByWeek = new Map();
+  for (const txn of txnsByMonth.get(activeId) || []) {
+    if (txn.section !== "ingreso" || isBlank(txn.amount) || isTransfer(txn)) continue;
+    const week = Number(txn.week);
+    if ([1, 2, 3, 4].includes(week)) incomeByWeek.set(week, (incomeByWeek.get(week) || 0) + centsOf(num(txn.amount)));
+  }
   const budgetWeeks = [null, 1, 2, 3, 4].map((week) => {
     const ranges = active && week != null ? weekRange(active.year, active.month, week) : null;
     const groups = {};
@@ -768,7 +775,7 @@ export function compute(model, todayInput) {
       to: ranges ? isoDate(ranges.to) : null,
       groups,
       income: groups.ingreso.amount,
-      incomeActual: groups.ingreso.spent,
+      incomeActual: week == null ? groups.ingreso.spent : (incomeByWeek.get(week) || 0) / 100,
       amount: expenseAmount,
       spent: expenseSpent,
     };
