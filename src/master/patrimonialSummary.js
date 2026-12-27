@@ -1,5 +1,5 @@
 // Presentation only: preserve the existing balance formula and expose its completeness.
-import { calidadSaldos } from "../trazaCuentas.js";
+import { calidadSaldos, calidadPatrimonioDetalle } from "../trazaCuentas.js";
 const known=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
 export function patrimonialSummary(state = {}){
  const balance=state.balance||{},accounts=state.accounts?.rows||[],debts=state.debts?.rows||[];
@@ -16,6 +16,8 @@ export function patrimonialSummary(state = {}){
  const saldoProvisional=cashRows.some(a=>saldoCalidad.get(a.id)?.length);
  const missingInvestments=investments.filter(a=>!known(a.currentValue)).length;
  const missingSavings=savings.filter(a=>!known(a.balance)).length;
+ const calidadPatrimonio = calidadPatrimonioDetalle(state);
+ const errores = rows => rows.filter(text=>/precisión no válida|importe no válido/.test(text)).length;
  const cardBalances=cards.filter(a=>!known(a.openingBalance)||Number(a.balance)!==0).length;
  const warnings=[
   [missing,"deudas incompletas","/deudas"],
@@ -27,6 +29,8 @@ export function patrimonialSummary(state = {}){
   [amountMissing,"cuentas con movimientos sin importe","/cuentas"],
   [missingInvestments,"inversiones sin valoración","/equity"],
   [missingSavings,"ahorros sin saldo","/equity"],
+  [errores(calidadPatrimonio.capital),"inversiones o ahorros con importes por revisar","/equity"],
+  [errores(calidadPatrimonio.deudas),"deudas con importes por revisar","/deudas"],
   [cardBalances,"tarjetas por conciliar con acreedores","/deudas"],
   [(state.planConfirmationConflicts||[]).filter(e=>e.pending).length,"confirmaciones simultáneas por revisar","/detalle#duplicados"],
  ].filter(([n])=>n>0);

@@ -13,6 +13,7 @@
 import { cuenta, money } from "../format.js";
 import { finite } from "./metasResumen.js";
 import {patrimonialSummary} from "../master/patrimonialSummary.js";
+import { calidadPatrimonioDetalle } from "../trazaCuentas.js";
 
 /** Rutas del marco que abre cada tarjeta. Una sola fuente para la vista y sus pruebas. */
 export const PATRIMONIO_LINKS = Object.freeze({
@@ -38,15 +39,19 @@ export function resumenPatrimonio(state) {
   const savings = finite(quality ? quality.savings : b.savings);
   const debts = finite(quality ? quality.debt : b.debts);
   const net = finite(quality ? quality.net : b.netWorthToday ?? b.netWorth);
-  const provisional = !!quality?.warnings.length;
+  const motivos = hasDetail ? calidadPatrimonioDetalle(state) : {capital:[],deudas:[]};
+  const provisional = !!quality?.warnings.length || Boolean(motivos.capital.length || motivos.deudas.length);
+  const conCuentas = Boolean(quality?.cashRows.length);
+  const conCapital = hasDetail && Boolean(state.investments.rows.length || state.savings.rows.length);
+  const conDeudas = hasDetail && Boolean(state.debts.rows.length);
   const liquidIncomplete = !!(quality?.unassigned || quality?.saldoProvisional || quality?.cashRows.some(a=>a.openingBalance==null || a.openingBalance===""));
   const capital = investments == null && savings == null ? null : (investments ?? 0) + (savings ?? 0);
   const fondeo = finite(b.propNet);
   return [
-    { id: "neto", label: "Patrimonio neto", value: net, note: net==null?"Sin datos suficientes":provisional?"Provisional · revisa el Balance":"Activos registrados menos pasivos registrados", link: PATRIMONIO_LINKS.balance, linkLabel: "Ver Balance", warn: provisional || (net != null && net < 0) },
-    { id: "efectivo", label: "Saldo sin tarjetas", value: liquid, note: [(liquidIncomplete ? "Provisional · revisa registros" : null), quality?.liquidExpected == null ? (!liquidIncomplete?"Cuenta por cuenta, abajo":null) : `Previsto ${money(quality.liquidExpected)} con ${cuenta(quality.futureCount, "movimiento futuro", "movimientos futuros")}`].filter(Boolean).join(" · "), link: null, linkLabel: null, warn: liquidIncomplete },
-    { id: "capital", label: "Inversiones y ahorro", value: capital, note: "Valor registrado; metas en Capital", link: PATRIMONIO_LINKS.capital, linkLabel: "Ver Capital", warn: false },
-    { id: "deudas", label: "Deudas", value: debts == null ? null : Math.max(0, debts), note: "Ya restadas del neto", link: PATRIMONIO_LINKS.pasivos, linkLabel: "Ver Pasivos", warn: false },
+    { id: "neto", label: "Patrimonio neto", value: net, note: net==null?"Sin datos suficientes":provisional?"Provisional · revisa el Balance":"Activos registrados menos pasivos registrados", link: PATRIMONIO_LINKS.balance, linkLabel: "Ver Balance", inspectable: conCuentas || conCapital || conDeudas, warn: provisional || (net != null && net < 0) },
+    { id: "efectivo", label: "Saldo sin tarjetas", value: liquid, note: [(liquidIncomplete ? "Provisional · revisa registros" : null), quality?.liquidExpected == null ? (!liquidIncomplete?"Cuenta por cuenta, abajo":null) : `Previsto ${money(quality.liquidExpected)} con ${cuenta(quality.futureCount, "movimiento futuro", "movimientos futuros")}`].filter(Boolean).join(" · "), link: null, linkLabel: null, inspectable: conCuentas, warn: liquidIncomplete },
+    { id: "capital", label: "Inversiones y ahorro", value: capital, note: motivos.capital.length ? "Provisional · revisa los valores" : capital == null ? "Sin valores registrados" : "Valor registrado; metas en Capital", link: PATRIMONIO_LINKS.capital, linkLabel: "Ver Capital", inspectable: conCapital, warn: Boolean(motivos.capital.length) },
+    { id: "deudas", label: "Deudas", value: debts == null ? null : Math.max(0, debts), note: motivos.deudas.length ? "Provisional · revisa los saldos" : debts == null ? "Sin saldos registrados" : "Ya restadas del neto", link: PATRIMONIO_LINKS.pasivos, linkLabel: "Ver Pasivos", inspectable: conDeudas, warn: Boolean(motivos.deudas.length) },
     { id: "fondeo", label: "Fondeo (neto)", value: fondeo, note: "Pagos recibidos menos lo gastado; no entra en el neto", link: PATRIMONIO_LINKS.fondeo, linkLabel: "Ver Fondeo", warn: fondeo != null && fondeo < 0 },
   ];
 }

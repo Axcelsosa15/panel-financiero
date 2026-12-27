@@ -11,8 +11,8 @@ import "./patrimonio.css";
  * saldo sin tarjetas se tocan y dicen de dónde salen (src/trazaCuentas.js).
  */
 const TRAZAS = {
-  neto: [(state) => trazaPatrimonio(state), "tu patrimonio neto"],
-  efectivo: [(state) => trazaLiquido(state), "tu saldo sin tarjetas"],
+  neto: [(state, card) => trazaPatrimonio(state, card.value), "tu patrimonio neto"],
+  efectivo: [(state, card) => trazaLiquido(state, card.value), "tu saldo sin tarjetas"],
   capital: [(state, card) => trazaCapital(state, card.value), "tus inversiones y ahorro"],
   deudas: [(state, card) => trazaDeudas(state, card.value), "tus deudas"],
 };
@@ -24,9 +24,9 @@ export default function PatrimonioEncabezado({ state }) {
         {cards.map((card) => (
           <div key={card.id} className={`s-stat is-${card.id}${card.warn ? " is-warn" : ""}`}>
             <span>{card.label}</span>
-            <strong>{card.value == null ? "Sin datos" : TRAZAS[card.id]
-              ? <CifraTraza traza={() => TRAZAS[card.id][0](state, card)} nombre={TRAZAS[card.id][1]}>{money(card.value)}</CifraTraza>
-              : money(card.value)}</strong>
+            <strong>{TRAZAS[card.id] && (card.value != null || card.inspectable)
+              ? <CifraTraza traza={() => TRAZAS[card.id][0](state, card)} nombre={TRAZAS[card.id][1]}>{card.value == null ? "Sin datos" : money(card.value)}</CifraTraza>
+              : card.value == null ? "Sin datos" : money(card.value)}</strong>
             <small>
               {card.note}
               {card.link ? (

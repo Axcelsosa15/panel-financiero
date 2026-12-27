@@ -122,6 +122,53 @@ try {
   }));
   console.log("ok  saldos y presupuesto: suma, cabe y vuelve, en 4 diseños × 320/390/1280");
 
+  // The same sheet explains an unavailable headline instead of making
+  // "Sin datos" an inert dead end. Partial figures retain a registered subtotal.
+  for (const [width,daily,letra] of [[320,"actual",null],[390,"v3","200%"],[430,"actual",null],[1280,"v3",null]]) {
+    const model=hogar();
+    model.accounts=[{id:1,kind:"banco",name:"Banco pendiente",openingBalance:null,sortOrder:1}];
+    model.txns=[];
+    model.investments=[{id:1,name:"Cripto pendiente",currentValue:null,sortOrder:1}];
+    model.savings=[{id:2,name:"Fondo pendiente",balance:null,sortOrder:1}];
+    model.debts=[{...model.debts[0],name:"Préstamo pendiente",currentBalance:null}];
+    const {cx,p,hoja,errores,modelo}=await abrir("/patrimonio",{width,daily,letra,model});
+    const antes=await modelo();
+    for(const [id,reason] of [["neto","Banco pendiente"],["efectivo","saldo inicial"],["capital","Cripto pendiente"],["deudas","Préstamo pendiente"]]){
+      const card=p.locator(".s-patrimonio-head .s-stat.is-"+id);
+      const button=card.locator(".cifra-traza");
+      await button.waitFor();assert.equal(await button.innerText(),"Sin datos");
+      await button.click();await hoja.waitFor();
+      assert.equal(await hoja.locator("[data-traza-total]").innerText(),"Sin datos");
+      assert.match(await hoja.locator("[data-traza-provisional]").innerText(),new RegExp(reason,"i"));
+      assert.match(await hoja.locator("[data-traza-cuadra]").innerText(),/Faltan datos para confirmar/);
+      assert.doesNotMatch(await hoja.innerText(),/No cuadra:|Dato ilegible|\$0\.00/);
+      assert.deepEqual(await rotos(hoja),[]);
+      await p.keyboard.press("Escape");await hoja.waitFor({state:"detached"});
+      assert.ok(await button.evaluate(b=>b===document.activeElement));
+    }
+    assert.equal(await modelo(),antes);assert.deepEqual(errores,[]);
+    await cx.close();
+  }
+  const parcialModel=hogar();
+  parcialModel.investments=[{id:1,name:"Índice",currentValue:100,sortOrder:1},{id:2,name:"Cripto pendiente",currentValue:null,sortOrder:2}];
+  parcialModel.savings=[];
+  parcialModel.debts=[{...parcialModel.debts[0],currentBalance:10},{...parcialModel.debts[0],id:8,name:"Préstamo pendiente",currentBalance:null}];
+  const parcial=await abrir("/patrimonio",{width:320,daily:"v3",model:parcialModel});
+  const stateAntes=await parcial.modelo();
+  for(const [id,total,reason] of [["capital","$100.00","Cripto pendiente"],["deudas","$10.00","Préstamo pendiente"]]){
+    const card=parcial.p.locator(".s-patrimonio-head .s-stat.is-"+id);
+    assert.match(await card.innerText(),/Provisional/);
+    await card.locator(".cifra-traza").click();await parcial.hoja.waitFor();
+    assert.equal(await parcial.hoja.locator("[data-traza-total]").innerText(),total);
+    assert.match(await parcial.hoja.locator("[data-traza-provisional]").innerText(),new RegExp(reason));
+    assert.match(await parcial.hoja.locator("[data-traza-registro=provisional]").innerText(),/La suma del registro coincide/);
+    await desplegar(parcial.hoja);assert.deepEqual(await sumas(parcial.hoja),[]);
+    await parcial.p.keyboard.press("Escape");await parcial.hoja.waitFor({state:"detached"});
+  }
+  assert.equal(await parcial.modelo(),stateAntes);assert.deepEqual(parcial.errores,[]);
+  await parcial.cx.close();
+  console.log("ok  Patrimonio sin datos o parcial: mismos motivos en tarjetas y hojas en móvil y escritorio");
+
   // Cada parte llega a su registro, dentro del marco en el que estabas.
   await Promise.all([
     ["/plan/presupuesto/completo", {}, ".s-hero", "Límites", "Luz", "/plan/presupuesto/completo#budget-line-2"],

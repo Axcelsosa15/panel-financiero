@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { compute } from "./finance.js";
 import { resumenPatrimonio } from "../src/simple/patrimonioResumen.js";
-import { trazaCapital, trazaDeudas, trazaPatrimonio } from "../src/trazaCuentas.js";
+import { trazaCapital, trazaDeudas, trazaPatrimonio, trazaLiquido } from "../src/trazaCuentas.js";
 
 const c = (n) => Math.round(n * 100);
 const base = (extra = {}) => ({
@@ -89,9 +89,63 @@ check("lo que falta no es cero: sin valor, sin saldo o deuda sin saldo quitan el
   cuadra(t, cifra(state), "incompleto");
   assert.equal(t.cuadra, false, "sin visto");
   assert.equal(t.cuadraRegistro, true, "aunque lo registrado sí suma");
-  assert.ok(t.provisional.includes("1 inversión sin valor de hoy: no entra"), t.provisional.join(" | "));
-  assert.ok(t.provisional.includes("1 ahorro sin saldo: no entra"));
+  assert.ok(t.provisional.includes("1 inversión sin valor de hoy: no entra · Cripto"), t.provisional.join(" | "));
+  assert.ok(t.provisional.includes("1 ahorro sin saldo: no entra · Vacaciones"));
   assert.ok(t.provisional.includes("Préstamo: falta lo que debes; no se resta"));
+});
+
+check("todas las cifras pendientes explican lo que falta, sin presentar cero", () => {
+  const state=leer(base({
+    accounts:[{id:1,name:"Banco pendiente",kind:"banco",openingBalance:null,sortOrder:1}],
+    investments:[{id:1,name:"Cripto pendiente",currentValue:null,sortOrder:1}],
+    savings:[{id:2,name:"Fondo pendiente",balance:null,sortOrder:1}],
+    debts:[deuda(3,"Préstamo pendiente",null)],
+  }));
+  const before=JSON.stringify(state);
+  for(const [id,fn,text] of [
+    ["neto",trazaPatrimonio,"Banco pendiente"],["efectivo",trazaLiquido,"saldo inicial"],
+    ["capital",trazaCapital,"Cripto pendiente"],["deudas",trazaDeudas,"Préstamo pendiente"],
+  ]){
+    const card=resumenPatrimonio(state).find(c=>c.id===id);
+    assert.equal(card.value,null,id);
+    assert.equal(card.inspectable,true,id);
+    assert.equal(card.warn,true,id);
+    const t=fn(state,card.value);
+    assert.ok(t.sinDatos,id);
+    assert.equal(t.total,null);
+    assert.equal(t.cuadra,false);
+    assert.ok(t.provisional.some(m=>m.includes(text)),JSON.stringify(t));
+  }
+  assert.equal(JSON.stringify(state),before);
+});
+
+check("capital y deudas parciales conservan centavos, señalan precisión y no inventan un importe legado", () => {
+  const state=leer(base({
+    investments:[
+      {id:1,name:"Índice",currentValue:100,sortOrder:1},
+      {id:2,name:"Pendiente",currentValue:null,sortOrder:2},
+      {id:3,name:"Fracción",currentValue:1.005,sortOrder:3},
+      {id:4,name:"Cadena antigua",currentValue:"99",sortOrder:4},
+    ],
+    savings:[{id:1,name:"Fondo pendiente",balance:null,sortOrder:1}],
+    debts:[deuda(1,"Auto",10.005),deuda(2,"Pendiente",null)],
+  }));
+  const before=JSON.stringify(state);
+  for(const [id,fn,expected] of [["capital",trazaCapital,state.balance.investments],["deudas",trazaDeudas,state.balance.debts]]){
+    const card=resumenPatrimonio(state).find(c=>c.id===id);
+    assert.equal(card.warn,true,id);assert.match(card.note,/Provisional/);
+    const t=fn(state,card.value);
+    cuadra(t,expected,id);
+    assert.equal(t.cuadra,false);
+    assert.equal(t.cuadraRegistro,true);
+    assert.ok(t.provisional.some(m=>m.includes("precisión no válida")));
+    assert.ok(t.provisional.some(m=>m.includes("Pendiente")));
+    if(id==="capital"){assert.ok(t.provisional.some(m=>m.includes("Cadena antigua")));assert.ok(!t.filas.flatMap(r=>r.hijos).some(h=>h.label==="Cadena antigua"));}
+  }
+  const patrimonio=trazaPatrimonio(state);
+  cuadra(patrimonio,cifra(state),"neto parcial");
+  assert.equal(patrimonio.cuadra,false);
+  assert.equal(JSON.stringify(state),before);
 });
 
 check("sin datos de patrimonio: no hay traza, no una de ceros", () => {
