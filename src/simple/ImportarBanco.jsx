@@ -59,7 +59,7 @@ function opcionesDe(state, cuentaId, sale) {
   };
 }
 
-function Fila({ fila, accion, opciones, disabled, onElegir, conflicto, focusNext, onRegla }) {
+function Fila({ fila, accion, opciones, disabled, onElegir, conflicto, invalida, focusNext, onRegla }) {
   const titulo = fila.texto || "Sin descripción";
   // «Siempre así»: una regla para que la próxima vez este comercio llegue ya ordenado.
   const categoria = fila.grupo === "nuevo" && !fila.regla && /^nuevo:[^:]+:./.test(accion || "") ? accion.split(":").slice(2).join(":") : "";
@@ -70,6 +70,7 @@ function Fila({ fila, accion, opciones, disabled, onElegir, conflicto, focusNext
         <strong>{titulo}</strong>
         <small>Línea {fila.linea} del CSV</small>
         {conflicto ? <small className="s-banco-conflicto">Este registro también está vinculado en otra fila. Cambia una elección.</small> : null}
+        {invalida ? <small className="s-banco-conflicto">La elección anterior ya no está disponible. Elige de nuevo.</small> : null}
         {fila.motivo ? <small>{fila.motivo}</small> : null}
         {fila.candidatos.length === 1 ? <small>Registro existente: {nombreDe(fila.candidatos[0])} · {shortDate(fila.candidatos[0].date)}</small> : null}
         {categoria && onRegla ? (
@@ -78,7 +79,7 @@ function Fila({ fila, accion, opciones, disabled, onElegir, conflicto, focusNext
         ) : null}
       </span>
       <span className={fila.centavos > 0 ? "s-amount-in" : "s-amount-out"}>{dinero(fila.centavos)}</span>
-      <select disabled={disabled} aria-label={`Qué hacer con ${titulo}, ${shortDate(fila.fecha)}, ${dinero(fila.centavos)}, línea ${fila.linea}`} aria-invalid={conflicto || undefined} value={accion} onChange={(event) => { onElegir(fila, event.target.value); if (event.target.value) focusNext?.(); }}>
+      <select disabled={disabled} aria-label={`Qué hacer con ${titulo}, ${shortDate(fila.fecha)}, ${dinero(fila.centavos)}, línea ${fila.linea}`} aria-invalid={conflicto || invalida || undefined} value={accion} onChange={(event) => { onElegir(fila, event.target.value); if (event.target.value) focusNext?.(); }}>
         {fila.grupo === "revisar" || !accion ? <option value="">Elige qué hacer…</option> : null}
         {fila.candidatos.length ? (
           <optgroup label="Vincular con registro existente">
@@ -159,16 +160,25 @@ export default function ImportarBanco({ state, save, onClose }) {
   const listo = Boolean(archivo) && !faltan.length && Boolean(orden);
   const leido = useMemo(() => (listo ? leerFilas(archivo.datos, { columnas, orden, alReves: Boolean(ajustes.alReves) }) : null), [listo, archivo, columnas, orden, ajustes.alReves]);
   const opciones = useMemo(() => ({ sale: opcionesDe(state, cuentaId, true), entra: opcionesDe(state, cuentaId, false) }), [state, cuentaId]);
+  const accionesPermitidas = useMemo(() => {
+    const valores = lado => new Set([...lado.categorias, ...lado.cuentas].map(item => item.valor));
+    return {sale: valores(opciones.sale), entra: valores(opciones.entra)};
+  }, [opciones]);
   const filas = useMemo(() => {
     if (!leido || cuentaId == null) return [];
     const valores = new Set([opciones.sale, opciones.entra].flatMap((lado) => [...lado.categorias, ...lado.cuentas]).map(({ valor }) => valor));
     return clasificar({ filas: leido.filas, cuentaId, state, desde, opciones: valores });
   }, [leido, cuentaId, state, desde, opciones]);
 
+  const accionPropuesta = (fila) => elecciones[fila.ref] ?? ((fila.grupo === "nuevo" && porComercio[claveComercio(fila)]) || fila.sugerida);
   const accionDe = (fila) => {
-    const accion = elecciones[fila.ref] ?? ((fila.grupo === "nuevo" && porComercio[claveComercio(fila)]) || fila.sugerida);
-    if (accion?.startsWith("enlazar:") && !fila.candidatos.some(txn => txn.id === Number(accion.slice(8)))) return "";
-    return accion;
+    const accion = accionPropuesta(fila);
+    if (!accion || accion === "omitir") return accion;
+    if (accion.startsWith("enlazar:")) return fila.candidatos.some(txn => txn.id === Number(accion.slice(8))) ? accion : "";
+    // Una sincronización puede borrar/renombrar una categoría o cuenta
+    // mientras la revisión está abierta. No guardar una elección invisible.
+    const lado = fila.centavos < 0 ? accionesPermitidas.sale : accionesPermitidas.entra;
+    return lado.has(accion) ? accion : "";
   };
   const elegidas = filas.map((fila) => ({ fila, accion: accionDe(fila) }));
   const guardables = elegidas.filter(({ fila, accion }) => fila.grupo !== "fuera" && accion && accion !== "omitir");
@@ -277,6 +287,7 @@ export default function ImportarBanco({ state, save, onClose }) {
     try {
       const { importado } = await save(() => api.importBank({
         accountId: cuentaId,
+        requireCurrentCategory: true,
         rows: guardables.map(({ fila, accion }) => ({
           fecha: fila.fecha, centavos: fila.centavos, ref: fila.ref, texto: fila.texto, accion,
           antes: accion.startsWith("enlazar:") ? fila.candidatos.find((txn) => txn.id === Number(accion.slice(8)))?.bank?.ref ?? null : null,
@@ -299,7 +310,7 @@ export default function ImportarBanco({ state, save, onClose }) {
   };
 
   const fila = (item, focusNext) => (
-    <Fila key={item.ref} fila={item} accion={accionDe(item)} opciones={item.centavos < 0 ? opciones.sale : opciones.entra} disabled={busy} onElegir={elegir} conflicto={conflictos.has(item.ref)} focusNext={focusNext} onRegla={crearRegla} />
+    <Fila key={item.ref} fila={item} accion={accionDe(item)} opciones={item.centavos < 0 ? opciones.sale : opciones.entra} disabled={busy} onElegir={elegir} conflicto={conflictos.has(item.ref)} invalida={Boolean(accionPropuesta(item) && !accionDe(item))} focusNext={focusNext} onRegla={crearRegla} />
   );
 
   return (
@@ -377,7 +388,7 @@ export default function ImportarBanco({ state, save, onClose }) {
       </section>
 
       <Grupo id="revisar" titulo="Por revisar" ayuda="Compara la descripción del banco con la anotada. Vincular no crea otro movimiento; guardar como nuevo sí. Elige explícitamente antes de guardar." filas={de("revisar")} porResolver={porResolver} disabled={busy} key={lectura.current + ":" + cuentaId}>{fila}</Grupo>
-      <Grupo id="nuevo" titulo="Nuevos" ayuda="La categoría que elijas se aplica a los demás del mismo comercio." filas={de("nuevo")}>{fila}</Grupo>
+      <Grupo id="nuevo" titulo="Nuevos" ayuda="La categoría que elijas se aplica a los demás del mismo comercio." filas={de("nuevo")} porResolver={porResolver} disabled={busy}>{fila}</Grupo>
 
       {leido && cuentaId != null && (fuera.length || leido.sinMonto || leido.malas.length) ? (
         <section className="s-card s-soft" aria-labelledby="s-banco-fuera">

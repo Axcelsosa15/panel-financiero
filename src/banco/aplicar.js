@@ -20,7 +20,7 @@ function contador(rows) {
 
 /**
  * @param {object} model   hogar, se modifica
- * @param {{ accountId: number, rows: { fecha, centavos, ref, texto, accion, antes? }[] }} body
+ * @param {{ accountId: number, requireCurrentCategory?: boolean, rows: { fecha, centavos, ref, texto, accion, antes? }[] }} body
  *   `antes`: la huella que ya tenía el movimiento que se enlaza, si tenía una.
  * @returns {{ nuevos: number, enlazados: number, transferencias: number, meses: string[] }}
  */
@@ -92,7 +92,14 @@ export function aplicarImportacion(model, body, { today, fail }) {
       hecho.enlazados += 1;
     } else if (tipo === "nuevo") {
       if (!SECTIONS.has(valor) || (valor === "ingreso") !== (row.centavos > 0)) fail("Esa categoría no va con el sentido del movimiento");
-      agregar(mesPara(fecha), fecha, { section: valor, name: resto.join(":").trim() || null, amount, notes, paid: 1, accountId: cuenta.id, bank });
+      const nombre = resto.join(":").trim();
+      if (body.requireCurrentCategory === true && nombre) {
+        const existe = valor === "deuda"
+          ? (model.debts || []).some(item => item.name === nombre)
+          : (model.categories || []).some(item => item.group === valor && item.name === nombre);
+        if (!existe) fail(CAMBIO);
+      }
+      agregar(mesPara(fecha), fecha, { section: valor, name: nombre || null, amount, notes, paid: 1, accountId: cuenta.id, bank });
       hecho.nuevos += 1;
     } else if (tipo === "transferencia") {
       const otra = model.accounts.find((item) => item.id === Number(valor));

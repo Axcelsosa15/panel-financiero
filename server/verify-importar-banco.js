@@ -201,6 +201,10 @@ await check("todo o nada: una fila mala no guarda ninguna", async () => {
   const malo = cuerpo(filas, cheques, elegir);
   malo.rows.at(-1).accion = "";
   await assert.rejects(async () => api.importBank(malo), /Falta decidir/);
+  const categoriaBorrada = {...cuerpo(filas, cheques, elegir), requireCurrentCategory:true};
+  categoriaBorrada.rows.at(-1).accion = "nuevo:variable:Categoría borrada QA";
+  await assert.rejects(async () => api.importBank(categoriaBorrada), /panel cambió/);
+  assert.equal(JSON.stringify(api.exportModel()), inicio,"no crear categoría fantasma ni guardar ninguna fila");
   for (const cambio of [{ centavos: 1.5 }, { fecha: "2026-13-01" }, { fecha: "2026-12-31" }, { ref: "x" }, { accion: "nuevo:ingreso:X", centavos: -100 }, { accion: "enlazar:999999" }, { accion: `transferencia:${cheques}` }]) {
     const body = cuerpo(filas, cheques, elegir);
     Object.assign(body.rows.at(-1), cambio);
