@@ -8,6 +8,7 @@ import { doubleCountConfirmMessage } from "../../server/validation.js";
 import { orderDebts } from "../../server/finance.js";
 import { isDuplicateDebt, debtProgress, nextDueDebt, deadlineNote, paymentsTotal } from "../deudasStats.js";
 import { anchorRecordId } from "../hashRoute.js";
+import { hrefDe } from "../trazabilidad.js";
 import DeudasEncabezado from "./DeudasEncabezado";
 import { estrategiaElegida } from "./deudasEncabezado.js";
 import { hrefOf } from "./routes.js";
@@ -146,6 +147,12 @@ function Detalle({ debt, state, save }) {
       {payAmbiguous(debt) ? <p className="s-problem" role="status">Hay pagos de este nombre sin acreedor inequívoco. Los importes efectivos solo incluyen pagos asignados; verifica los movimientos antes de repetir un pago.</p> : null}
       {recordedGap(debt) > 0 ? <p className="s-muted">Registrado sin confirmar: {debtMoney(recordedGap(debt))}. No suma a lo pagado.</p> : null}
       {Number(debt.scheduledPaidInDueMonth) > 0 ? <p className="s-muted">Programado para el vencimiento: {debtMoney(debt.scheduledPaidInDueMonth)} · aún no pagado.</p> : null}
+      {(debt.earlyPaymentEvidence || []).map(item => (
+        <p key={item.txnId} className="s-hint">
+          Pago del {shortDate(item.date)}: {debtMoney(item.amount)} aplicado al vencimiento del {shortDate(item.due)}.{" "}
+          <a className="s-link" href={hrefDe({ tipo: "movimiento", id: item.txnId, monthId: item.monthId })}>Ver movimiento →</a>
+        </p>
+      ))}
       {debt.overdue ? (
         <p className="s-problem" role="status">
           Venció el {shortDate(debt.cycleDue)} · {debt.daysOverdue ?? "—"} días de atraso

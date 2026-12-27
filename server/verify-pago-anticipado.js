@@ -67,6 +67,26 @@ assert.equal(fila(deuda("2027-01-06", [["2026-12-05", 50], ["2026-12-28", 50]], 
   assert.equal(fila(s).overdueAmount, 100);
 }
 
+// Evidencia por acreedor: solo pagos efectivos, importe atribuido, origen y vencimiento.
+for (const hoy of ["2026-12-30", "2027-01-02"]) {
+  const s = deuda(hoy, [["2026-12-01", 50], ["2026-12-29", 50.01]]);
+  assert.deepEqual(fila(s).earlyPaymentEvidence, [{
+    txnId: 2, monthId: mesDe("2026-12-29"), date: "2026-12-29", due: "2027-01-01", amount: 50.01,
+  }]);
+  assert.equal(fila(s).actualPaid, 100.01, "no se duplica el pago en importes reales");
+}
+const partial = deuda("2027-02-02", [["2026-12-01", 50], ["2027-01-05", 30.01], ["2027-01-29", 50]]);
+assert.equal(fila(partial).earlyPaymentEvidence[0].amount, 30.01);
+assert.equal(fila(partial).paidInCycle, 30.01);
+assert.equal(fila(partial).overdueAmount, 19.99);
+for (const day of [28, 29, 30]) {
+  const s = deuda("2027-01-06", [["2026-12-05", 50], [`2026-12-${day}`, 50]], { dueDay: 5 });
+  assert.equal(fila(s).earlyPaymentEvidence.length, day === 28 ? 0 : 1, "8/7/6 días");
+}
+assert.deepEqual(fila(deuda("2026-12-28", [["2026-12-29", 50]])).earlyPaymentEvidence, [], "futuro no es pago confirmado");
+assert.deepEqual(fila(deuda("2027-01-02", [["2026-12-29", 50]], { overdueMonths: 2 })).earlyPaymentEvidence, []);
+assert.deepEqual(fila(deuda("2027-01-02", [["2026-12-29", 50]], { plan: { installments: [] } })).earlyPaymentEvidence, []);
+
 // Fijos: la renta pagada el 29 dic no sale vencida el 2 ene.
 function renta(hoy, pagos) {
   const m = structuredClone(base);
