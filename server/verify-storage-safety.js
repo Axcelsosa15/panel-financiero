@@ -566,7 +566,10 @@ check("el hogar activo sigue en la clave de localStorage (ADR-001)", () => {
   assert.equal(STORAGE_KEY, "panel-financiero-model-v1");
   assert.equal(formatStorageBytes(null), null);
   assert.equal(formatStorageBytes(-1), null);
+  assert.equal(formatStorageBytes(0), "0 B");
   assert.equal(formatStorageBytes(512), "512 B");
+  assert.equal(formatStorageBytes(73728), "72 KB");
+  assert.match(storageStatusCopy({ supported: true, canEstimate: true, persisted: false, usage: 73728, quota: 10 * 1024 * 1024 * 1024 }).usage, /72 KB de 10 GB/);
 });
 
 await Promise.all(asyncChecks);

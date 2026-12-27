@@ -80,14 +80,15 @@ export default function TusDatos({ state, save, resetHref = "" }) {
   useDraftGuard(recovery.busy);
 
   const refreshStorage = useCallback(() => {
+    const empty = { supported: false, canPersist: false, canEstimate: false, persisted: null, usage: null, quota: null };
     const pending = api.storageStatus?.();
     if (!pending) {
-      setStorageStatus({ supported: false, canPersist: false, canEstimate: false, persisted: null, usage: null, quota: null });
-      return;
+      setStorageStatus(empty);
+      return Promise.resolve();
     }
-    Promise.resolve(pending).then(
-      (status) => setStorageStatus(status && typeof status === "object" ? status : { supported: false }),
-      () => setStorageStatus({ supported: false, canPersist: false, canEstimate: false, persisted: null, usage: null, quota: null }),
+    return Promise.resolve(pending).then(
+      (status) => setStorageStatus(status && typeof status === "object" ? status : empty),
+      () => setStorageStatus(empty),
     );
   }, []);
 
@@ -116,7 +117,10 @@ export default function TusDatos({ state, save, resetHref = "" }) {
     setInspection(null);
     refreshBackup();
     refreshCopies();
+    // La primera estimate() suele devolver 0 B hasta que IndexedDB asienta las copias.
     refreshStorage();
+    const later = window.setTimeout(() => { refreshStorage(); }, 800);
+    return () => window.clearTimeout(later);
   }, [refreshBackup, refreshCopies, refreshStorage, state]);
   const blocker = importBlocker({ replaceAll, fileName });
   const storageCopy = storageStatusCopy(storageStatus);
