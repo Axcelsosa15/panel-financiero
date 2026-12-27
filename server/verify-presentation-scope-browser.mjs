@@ -5,11 +5,12 @@ import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
 const raw=initialData();raw.settings.householdName="QA solo sintético";raw.debts.push({name:"Acreedor prueba",currentBalance:900,originalBalance:1000,apr:.15,minPayment:50,dueDay:15,sortOrder:1});
 const model=seedToModel(raw),key="panel-financiero-model-v1",prefix="panel-financiero-patrimonial-prefs-v1:";
+const root=process.env.VIEWS_TEST_URL||"http://127.0.0.1:4173/panel-financiero/";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 try{
 const cx=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:"block",reducedMotion:"reduce"});
-await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
-const p=await cx.newPage();p.setDefaultTimeout(10000);const base="http://127.0.0.1:4173/panel-financiero/#",errors=[];p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>d.accept());
+await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+const p=await cx.newPage();p.setDefaultTimeout(10000);const base=root+"#",errors=[];p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>d.accept());
 await p.addInitScript(({model,key})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));},{model,key});
 const snapshot=()=>p.evaluate(()=>Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith("panel-financiero-panel-layout")||k.startsWith("panel-financiero-table")||k==="panel-financiero-ui-prefs-v1").map(k=>[k,localStorage.getItem(k)])));
 const go=async path=>{await p.goto(base+path);await p.locator("h1").first().waitFor()};
@@ -46,5 +47,36 @@ await go("/ajustes");assert.equal(await p.getByLabel("Ancho del área de trabajo
 await go("/deudas");assert.equal(await p.locator('th[data-col="day"]').count(),0);
 assert.equal(await getModel(),originalModel,"all presentation operations preserve finance model byte for byte");
 assert.deepEqual(errors,[]);
+// Same operation on touch devices with an actual mid-apply quota failure.
+for(const [width,scope] of [[320,"actual"],[390,"patrimonial"],[430,"patrimonial"]]){
+ const c=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const page=await c.newPage(),issues=[];page.on("pageerror",e=>issues.push(e.message));page.on("dialog",d=>d.accept());
+  const scopePrefix=scope==="patrimonial"?prefix:"",ui=scopePrefix+"panel-financiero-ui-prefs-v1",panel=scopePrefix+"panel-financiero-panel-layout-v2:qa-view",journal="panel-financiero-view-recovery-v1:"+scope;
+  await page.addInitScript(({key,model,scope,panel,prefix})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:scope}));localStorage.setItem(panel,"[]");localStorage.setItem((scope==="actual"?prefix:"")+"panel-financiero-panel-layout-v2:other-qa","[]");}},{key,model,scope,panel,prefix});
+  await page.goto(root+"#/ajustes");
+  const details=page.locator("details").filter({hasText:"Vistas guardadas"}).first();await details.locator("summary").tap();
+  const widthField=page.getByLabel("Ancho del área de trabajo");await widthField.selectOption("focused");
+  await details.getByLabel("Nombre de la vista").fill("Vista QA segura");await details.getByRole("button",{name:"Guardar vista actual"}).tap();
+  const apply=details.getByRole("button",{name:"Aplicar · Vista QA segura",exact:true});await apply.waitFor();
+  await widthField.selectOption("fluid");await page.evaluate(panel=>localStorage.setItem(panel,'[{"id":"old","span":12}]'),panel);
+  const before=await page.evaluate(({key,ui,panel,prefix,scope})=>({model:localStorage.getItem(key),ui:localStorage.getItem(ui),panel:localStorage.getItem(panel),other:localStorage.getItem((scope==="actual"?prefix:"")+"panel-financiero-panel-layout-v2:other-qa")}),{key,ui,panel,prefix,scope});
+  await page.evaluate(({ui,panel})=>{const original=Storage.prototype.setItem;let writes=0;window.restoreQaStorage=()=>{Storage.prototype.setItem=original;};Storage.prototype.setItem=function(k,v){if((k===ui||k===panel)&&++writes>=2)throw Error("QA mid-apply quota");return original.call(this,k,v);};},{ui,panel});
+  await apply.tap();await details.getByRole("alert").waitFor();assert.match(await details.getByRole("alert").innerText(),/Conservamos una copia/);assert.ok(await apply.isDisabled());
+  const recovery=details.getByRole("button",{name:"Recuperar presentación anterior"});await recovery.waitFor();
+  const copy=await page.evaluate(journal=>JSON.parse(localStorage.getItem(journal)),journal);assert.equal(copy["panel-financiero-ui-prefs-v1"],before.ui);assert.equal(copy["panel-financiero-panel-layout-v2:qa-view"],before.panel);
+  await page.evaluate(()=>window.restoreQaStorage());await Promise.all([page.waitForEvent("load"),recovery.tap()]);
+  await widthField.waitFor();assert.equal(await widthField.inputValue(),"fluid");
+  assert.deepEqual(await page.evaluate(({key,ui,panel,prefix,scope})=>({model:localStorage.getItem(key),ui:localStorage.getItem(ui),panel:localStorage.getItem(panel),other:localStorage.getItem((scope==="actual"?prefix:"")+"panel-financiero-panel-layout-v2:other-qa")}),{key,ui,panel,prefix,scope}),before);
+  assert.equal(await page.evaluate(journal=>localStorage.getItem(journal),journal),null);
+  await details.locator("summary").tap();await apply.waitFor();await Promise.all([page.waitForEvent("load"),apply.tap()]);await widthField.waitFor();assert.equal(await widthField.inputValue(),"focused");
+  await details.locator("summary").tap();await details.getByLabel("Nombre de la vista").fill("Silenciosa QA");
+  await page.evaluate(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k.startsWith("pf-views-v1-"))return;return original.call(this,k,v);};});
+  await details.getByRole("button",{name:"Guardar vista actual"}).tap();await details.getByRole("alert").waitFor();assert.match(await details.getByRole("alert").innerText(),/No se pudo guardar/);assert.equal(await details.getByRole("button",{name:"Aplicar · Silenciosa QA"}).count(),0);
+  assert.deepEqual(issues,[]);assert.equal(await page.evaluate(key=>localStorage.getItem(key),key),before.model);
+  console.log("PASS saved-presentation recovery on write failure and verified save",width,scope);
+ }finally{await c.close();}
+}
 console.log("PASS presentation browser: independent UI/panels/tables/views, saved view restore, Actual exact, embedded daily scope, persisted Patrimonial, unchanged model");
 }finally{await browser.close();}
