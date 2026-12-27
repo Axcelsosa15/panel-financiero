@@ -81,7 +81,7 @@ export function NoticeProvider({state,demo=false,children}){
  const descriptors=useMemo(()=>{const merged=new Map(catalog.map(n=>[n.id,n]));for(const item of registry.values())if(item.store===store)merged.set(item.notice.id,item.notice);return [...merged.values()];},[catalog,registry,store]);
  useEffect(()=>{store.reconcile(descriptors)},[store,descriptors]);
  const notices=useMemo(()=>descriptors.map(n=>({...n,...store.visibility(n)})),[store,descriptors,version]);
- const api=useMemo(()=>({notices,hide:store.hide,restore:store.restore,restoreAll:store.restoreAll,hideAll:mode=>store.hideAll(descriptors,mode),activeCount:notices.filter(n=>!n.hidden).length,hiddenCount:notices.filter(n=>n.hidden).length,store,register}),[notices,store,register,descriptors]);
+ const api=useMemo(()=>({notices,hide:store.hide,restore:store.restore,restoreAll:store.restoreAll,hideAll:(mode,ids)=>store.hideAll(ids?descriptors.filter(n=>ids.has(n.id)):descriptors,mode),activeCount:notices.filter(n=>!n.hidden).length,hiddenCount:notices.filter(n=>n.hidden).length,store,register}),[notices,store,register,descriptors]);
  return React.createElement(Context.Provider,{value:api},children);
 }
 export function useNoticeCenter(state){
