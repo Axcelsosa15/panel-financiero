@@ -66,6 +66,20 @@ await check("los abonos no se pierden con otros nombres de columna", () => {
 await check("sin encabezado (Wells Fargo)", () => {
   assert.deepEqual(corto(leer('"12/20/2026","-42.10","*","","SUPERMERCADO NORTE"\n"12/02/2026","10.00","*","","INTERESES"\n')), [["2026-12-20", -4210, "SUPERMERCADO NORTE"], ["2026-12-02", 1000, "INTERESES"]]);
 });
+await check("dialecto: descripciones con separadores entre comillas", () => {
+  for (const [texto, bien] of [
+    ['Date,Description,Amount\n12/20/2026,"Pago;a;b;c;d;e",-7.25\n12/21/2026,"Pago;f;g;h;i;j",-5.00', [["2026-12-20",-725,"Pago;a;b;c;d;e"],["2026-12-21",-500,"Pago;f;g;h;i;j"]]],
+    ['"12/20/2026","-42.10","*","","SUPER;a;b;c;d;e;f;g;h"\n"12/02/2026","10.00","*","","INTERESES;a;b;c;d;e;f;g;h"', [["2026-12-20",-4210,"SUPER;a;b;c;d;e;f;g;h"],["2026-12-02",1000,"INTERESES;a;b;c;d;e;f;g;h"]]],
+    ['Fecha;Concepto;Monto\n2026-12-20;"Pago\ncon,nota,extra,extra";-7,25', [["2026-12-20",-725,"Pago con,nota,extra,extra"]]],
+    ['Fecha\tConcepto\tMonto\n2026-12-20\t"Pago,a,b,c;d;e;f"\t-7.25', [["2026-12-20",-725,"Pago,a,b,c;d;e;f"]]],
+  ]) {
+    const r = leer(texto);
+    assert.deepEqual(corto(r), bien);
+    assert.equal(r.malas.length, 0);
+    assert.equal(r.sinMonto, 0);
+  }
+  assert.throws(() => leerCsv("a,b;c\nd,e;f"), /No queda claro/);
+});
 await check("cargo y abono aparte, coma decimal y punto y coma", () => {
   const r = leer("Fecha;Concepto;Cargo;Abono\n20/12/2026;SUPER;1.042,10;\n15/12/2026;NÓMINA;;1.500,00\n");
   assert.deepEqual(corto(r), [["2026-12-20", -104210, "SUPER"], ["2026-12-15", 150000, "NÓMINA"]]);
@@ -95,6 +109,16 @@ await check("montos: ilegible antes que equivocado", () => {
   assert.equal(leerCentavos("0.29", "."), 29);
   assert.equal(leerCentavos("", "."), null);
   for (const malo of ["1.005", "12,34.50", "pendiente", "999999999.00"]) assert.ok(Number.isNaN(leerCentavos(malo, ".")), malo);
+});
+await check("un monto no se inventa al borrar puntuación, texto o subcentavos", () => {
+  const invalidos = ["$1-2.00", "12.00--", "12.00abc", "1e3", "1:2.00", "foo12.34", "1.0000000001", "1.000", "1.23.4", "($1.25-)", "++1.00", "USD$1.00"];
+  for (const monto of invalidos) assert.ok(Number.isNaN(leerCentavos(monto, ".")), monto);
+  for (const [monto, centavos] of [["USD 1.00",100],["1.00 USD",100],["$-12.00",-1200],["1.00 DR",-100],["1.00 CR",100],["0.01",1],["100000000.00",10000000000]]) {
+    assert.equal(leerCentavos(monto,"."), centavos, monto);
+  }
+  const r = leer('Date,Description,Amount\n12/20/2026,OK,-7.25\n' + invalidos.map((m,i)=>`12/21/2026,ROTA ${i},"${m}"`).join("\n"));
+  assert.deepEqual(corto(r), [["2026-12-20",-725,"OK"]]);
+  assert.equal(r.malas.length, invalidos.length);
 });
 await check("archivos que no son CSV, cortados o en Windows-1252", () => {
   assert.throws(() => textoDeArchivo(new Uint8Array([0x50, 0x4b, 3, 4]).buffer), /Excel/);
