@@ -64,7 +64,7 @@ for(const strategy of ["Avalancha","Bola de nieve"])for(const extraPayment of [n
 }
 assert.deepEqual(parseDraftExtra("$1,250.05"),{value:1250.05,error:""});
 assert.deepEqual(parseDraftExtra(""),{value:null,error:""});
-for(const bad of ["100.1234","100000000.01","-1","abc"]){assert.ok(parseDraftExtra(bad).error,bad);}
+for(const bad of ["100.1234","100000000.01","-1","abc","0x10","1e2","1,2,3","5$2","$","$$25","1.005"]){assert.ok(parseDraftExtra(bad).error,bad);}
 console.log("PASS precise scenario projection matches saved engine, including empty, cents and max amount");
 
 // L1-9: independent monthly-cent example: 24% APR, $1,000 principal, $50/min.

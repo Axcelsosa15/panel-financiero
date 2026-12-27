@@ -100,7 +100,7 @@ check("las salidas aguantan, y un paso más no", () => {
   const fecha = lista.find((s) => s.clase === "fecha"), monto = lista.find((s) => s.clase === "monto" && s.index === 0);
   const con = (cambio) => [cambio, cara[1]];
   assert.ok(aguanta(con(fecha.cambio)) && !aguanta(con({ ...fecha.cambio, fecha: masDias(fecha.cambio.fecha, -1) })), `primera fecha: ${fecha.cambio.fecha}`);
-  assert.ok(aguanta(con(monto.cambio)) && !aguanta(con({ ...monto.cambio, monto: String(Number(monto.cambio.monto) + 1) })), `máximo: ${monto.cambio.monto}`);
+  assert.ok(aguanta(con(monto.cambio)) && !aguanta(con({ ...monto.cambio, monto: String((c(monto.cambio.monto) + 1) / 100) })), `máximo: ${monto.cambio.monto}`);
   const parado = [{ tipo: "sinCobro", semanas: 12, fecha: "2027-01-04" }];
   const semanas = salidasPosibles(state, cheque, parado)[0];
   assert.ok(aguanta([semanas.cambio]) && !aguanta([{ ...semanas.cambio, semanas: semanas.cambio.semanas + 1 }]), `semanas: ${semanas.cambio.semanas}`);
@@ -125,13 +125,19 @@ check("sin datos de Cheque no se inventa un día; sin deudas queda el efectivo",
 
 check("montos y fechas raras se dicen; no se calculan a medias", () => {
   const { state, cheque } = leer();
-  for (const malo of [compra("abc", "2027-01-10"), compra("-5", "2027-01-10"), compra("2000000", "2027-01-10"), compra(5, "2026-12-01"), compra(5, "2027-12-02"), compra(5, "")]) {
+  for (const malo of [compra("1.005", "2027-01-10"), compra("0x20", "2027-01-10"), compra("1e2", "2027-01-10"), compra("5$2", "2027-01-10"), compra("abc", "2027-01-10"), compra("-5", "2027-01-10"), compra("2000000", "2027-01-10"), compra(5, "2026-12-01"), compra(5, "2027-12-02"), compra(5, "")]) {
     assert.ok(problemaDe(state, malo), JSON.stringify(malo));
     assert.deepEqual(evaluar(state, cheque, [malo]), { problema: true });
     assert.deepEqual(salidasPosibles(state, cheque, [malo]), []);
   }
   assert.equal(problemaDe(state, compra("", limitesFecha(state).max)), null, "vacío cuenta como $0");
   assert.deepEqual([montoDe("$1,250.50"), montoDe("75,5"), montoDe("")], [125050, 7550, 0]);
+  const centavo = leer(hogar({ accounts: [{ id: 1, name: "Banco", kind: "banco", openingBalance: 1200.43, sortOrder: 1 }] }));
+  const cambio = compra(1500, "2026-12-20");
+  const sugerencia = salidasPosibles(centavo.state, centavo.cheque, [cambio]).find(s => s.clase === "monto");
+  assert.ok(sugerencia, "hay un máximo asequible");
+  assert.equal(evaluar(centavo.state, centavo.cheque, [sugerencia.cambio]).falta, null);
+  assert.ok(evaluar(centavo.state, centavo.cheque, [{ ...sugerencia.cambio, monto: String((c(sugerencia.cambio.monto) + 1) / 100) }]).falta, "un centavo más no aguanta");
   for (const tipo of TIPOS) assert.equal(problemaDe(state, cambioNuevo(state, tipo)), null, tipo);
 });
 

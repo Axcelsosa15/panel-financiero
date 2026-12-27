@@ -142,9 +142,12 @@ try {
   {
     const { cx, p, esc, errores } = await abrir({ route: "/simulador", width: 390 });
     await esc.getByRole("button", { name: "Entra dinero", exact: true }).click();
-    await esc.getByLabel("Cuánto entra ($)").fill("abc");
-    await esc.getByRole("alert").waitFor();
-    assert.match(await esc.innerText(), /Corrige el dato marcado/);
+    for (const invalid of ["abc", "1.005", "0x20", "1e2"]) {
+      await esc.getByLabel("Cuánto entra ($)").fill(invalid);
+      await esc.getByRole("alert").waitFor();
+      await esc.getByText(/Corrige el dato marcado/).waitFor();
+      assert.equal(await esc.locator('[data-col="A"] [data-dato="bajo"]').innerText(), "—", invalid);
+    }
     assert.match(await esc.locator('[data-col="plan"]').innerText(), /Nunca/, "tu plan sigue calculado");
     await esc.getByLabel("Cuánto entra ($)").fill("$1,200");
     await esc.locator('[data-respuesta="aguanta"]').waitFor();
