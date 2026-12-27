@@ -19,7 +19,7 @@ import {chromium} from "playwright";
 import {waitForPageState} from "./browserWait.mjs";
 import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
-const root="http://127.0.0.1:4173/panel-financiero/",today=new Date("2026-12-22T12:00:00-05:00");
+const origin=process.env.QUICK_PREVIEW_ORIGIN||"http://127.0.0.1:4173",root=origin+"/panel-financiero/",today=new Date("2026-12-22T12:00:00-05:00");
 const m=seedToModel(initialData(today));
 m.categories.push(...["Gasolina","Comida fuera","Suscripciones","Farmacia"].map((name,i)=>({id:901+i,name,group:"variable",sortOrder:901+i})));
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
@@ -122,7 +122,7 @@ for(const width of [320,390,430])for(const daily of ["actual","v3"]){
  m.settings.monthChoice="Dic 2026";m.txns=[];m.debts=[];
  m.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:6200,sortOrder:1}];
  const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
- await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
  const p=await cx.newPage();await p.clock.setFixedTime(date);
  const key="panel-financiero-model-v1";
  await p.addInitScript(({m,daily,key})=>{
@@ -153,5 +153,35 @@ for(const width of [320,390,430])for(const daily of ["actual","v3"]){
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key),before);
  await cx.close();console.log("PASS same visible threshold and honest zero daily margin",daily,width);
+}
+// The cash warning remains visible even with the budget details collapsed;
+// selecting a different account or card must not inherit that cash risk.
+for(const width of [320,390,430])for(const daily of ["actual","v3"]){
+ const key="panel-financiero-model-v1",m=seedToModel(initialData(today));
+ m.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];m.settings.monthChoice="Dic 2026";
+ m.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:3100,sortOrder:1}];m.debts=[];
+ m.accounts=[{id:1,name:"Débito QA",kind:"banco",openingBalance:100.01,sortOrder:1},{id:2,name:"Reserva QA",kind:"banco",openingBalance:200,sortOrder:2},{id:3,name:"Crédito QA",kind:"tarjeta",openingBalance:0,sortOrder:3},{id:4,name:"Sin saldo QA",kind:"efectivo",openingBalance:null,sortOrder:4}];
+ m.txns=[{id:1,monthId:1,date:"2026-12-24",week:4,section:"variable",name:"Pago QA",amount:40.02,accountId:1,sortOrder:1,time:null,mood:null,transferGroupId:null,transferLeg:null},{id:2,monthId:1,date:"2026-12-23",week:4,section:"ingreso",name:"Entrada QA",amount:100,accountId:1,sortOrder:2,time:null,mood:null,transferGroupId:null,transferLeg:null}];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
+ const p=await cx.newPage();await p.clock.setFixedTime(today);
+ await p.addInitScript(({m,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily}));},{m,key,daily});
+ await p.goto(root+"#/hoy/anotar");const hoja=p.getByRole("dialog",{name:"Gasto rápido"});await hoja.waitFor();
+ const before=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+ await hoja.locator("#s-quick-amount").fill("60");
+ const cuenta=hoja.getByRole("combobox",{name:"Cuenta",exact:true}),warn=hoja.locator("[data-gasto-cash-warning]");
+ await cuenta.selectOption("1");await warn.waitFor();
+ assert.match(await warn.innerText(),/Débito QA: faltarían \$0\.01 el 24 dic sin entradas futuras/);
+ assert.ok(await hoja.locator(".s-veredicto.is-apretado").isVisible());
+ assert.equal(await hoja.locator(".s-veredicto").getAttribute("open"),null);
+ await hoja.locator(".s-veredicto-titulo").click();
+ assert.match(await hoja.locator(".s-veredicto").innerText(),/14 días[\s\S]*solo salidas fechadas registradas[\s\S]*No es una garantía/);
+ await hoja.locator("#s-quick-amount").fill("59.99");await warn.waitFor({state:"hidden"});
+ await hoja.locator("#s-quick-amount").fill("60");await warn.waitFor();
+ for(const id of ["2","3",""]){await cuenta.selectOption(id);await warn.waitFor({state:"hidden"});}
+ await cuenta.selectOption("4");await warn.waitFor();assert.equal(await warn.innerText(),"Sin saldo QA: saldo sin confirmar");
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.deepEqual(after.accounts,before.accounts);assert.deepEqual(after.txns,before.txns);
+ await cx.close();console.log("PASS selected cash-account 14-day debit stress, visible and exact",width,daily);
 }
 }finally{await browser.close();}
