@@ -388,6 +388,36 @@ try {
     await cx.close();
   }
   console.log("PASS stale bank category and transfer account race, 320/390/430");
+  // Generic transfer descriptions are not global destinations. With many
+  // accounts a penny transfer must use its own account history or ask.
+  for(const [width,daily,source,ambiguous] of [[320,"actual",101,false],[390,"v3",105,false],[430,"actual",101,true]]){
+    const fixture=seedToModel(initialData(today));
+    const month=fixture.months.find(m=>m.year===2026&&m.month===12).id;
+    fixture.accounts=[101,102,103,104,105].map((id,i)=>({id,name:"Banco QA "+id,kind:"banco",openingBalance:100,sortOrder:i}));
+    const legs=(id,from,to,date)=>[
+      {id:id*2,monthId:month,week:2,date,section:"transferencia",name:"Salida",amount:5,accountId:from,transferGroupId:id,transferLeg:"out",sortOrder:id*2,bank:{ref:"b1:"+id+":1",text:"ONLINE TRANSFER"}},
+      {id:id*2+1,monthId:month,week:2,date,section:"transferencia",name:"Entrada",amount:5,accountId:to,transferGroupId:id,transferLeg:"in",sortOrder:id*2+1}
+    ];
+    fixture.txns=[...legs(301,101,102,"2026-12-10"),...legs(302,103,104,"2026-12-11")];
+    if(ambiguous)fixture.txns.push(...legs(303,101,105,"2026-12-12"));
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    await cx.route("**/*",r=>r.request().url().startsWith(BASE_URL+"/")?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(today);
+    await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{key,fixture,daily});
+    await p.goto(BASE_URL+"/panel-financiero/#/plan");
+    await p.getByRole("button",{name:"Importar del banco"}).click();
+    const before=await p.evaluate(k=>localStorage.getItem(k),key);
+    await p.getByRole("combobox",{name:"Cuenta",exact:true}).selectOption(String(source));
+    await p.getByLabel("Archivo CSV").setInputFiles(archivo("Date,Description,Amount\n12/21/2026,ONLINE TRANSFER,-0.01"));
+    const choice=p.getByRole("combobox",{name:/Qué hacer con ONLINE TRANSFER/});await choice.waitFor();
+    const expected=source===101&&!ambiguous?"transferencia:102":"";
+    assert.equal(await choice.inputValue(),expected);
+    if(!expected){assert.ok(await p.getByText(/su otra cuenta no está confirmada/).isVisible());assert.ok(await p.getByRole("button",{name:/^Guardar \d/}).isDisabled());}
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"la revisión nunca escribe");
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await cx.close();
+  }
+  console.log("PASS account-scoped transfer memory, ambiguous and unknown counterpart 320/390/430");
   console.log("ok  importar del banco en el navegador");
 } finally {
   await browser.close();
