@@ -170,15 +170,18 @@ export function borrarCopiasDelDia() {
 
 /**
  * Guarda un respaldo y deja su ficha en localStorage.
+ * @param {string} texto
+ * @param {{label?: string, savedAt?: string, siSigue?: string|null, vigente?: () => boolean}} [options]
  * @returns {Promise<boolean>} false si no se pudo; el respaldo anterior sigue
  */
-export function guardarRespaldo(texto, { label = "", savedAt = new Date().toISOString(), siSigue } = {}) {
+export function guardarRespaldo(texto, { label = "", savedAt = new Date().toISOString(), siSigue, vigente = () => true } = {}) {
   return enFila(async (db) => {
+    if (!vigente()) return false;
     // Si mientras tanto alguien puso otro respaldo, ese manda.
     const previo = siSigue === undefined ? local(BACKUP_KEY) : siSigue;
     const clave = `${RESPALDO}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     await db.poner({ clave, savedAt, label, creado: Date.now() }, texto);
-    if (local(BACKUP_KEY) === previo) {
+    if (vigente() && local(BACKUP_KEY) === previo) {
       try {
         getStorage().setItem(BACKUP_KEY, JSON.stringify({ savedAt, label, db: clave }));
         return true;

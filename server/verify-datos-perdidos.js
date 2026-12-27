@@ -335,6 +335,67 @@ for (const conDb of [false, true]) {
     assert.equal(history.copies[0].model.txns[0].amount, 8.75);
   });
 
+  await check("una restauración pendiente no instala datos del dueño anterior tras salir", async () => {
+    for (const tipo of ["respaldo", "diaria"]) {
+      usar();
+      if (tipo === "respaldo") assert.equal(await clientApi.backupCurrent("Respaldo QA"), "saved");
+      else await copias.guardarCopiaDelDia({ day: "2026-12-20", savedAt: "2026-12-20T10:00:00Z", txnCount: base.txns.length, texto: JSON.stringify(base) });
+      let liberar;
+      const espera = new Promise(resolve => { liberar = resolve; });
+      let leida = false;
+      copias.usarAlmacenDeCopias({
+        ...memoria,
+        texto: async clave => {
+          const texto = await memoria.texto(clave);
+          leida = true;
+          await espera;
+          return texto;
+        },
+      });
+      const restaurar = tipo === "respaldo" ? clientApi.restoreBackup() : clientApi.restoreBackupCopy("2026-12-20");
+      const rechazo = assert.rejects(restaurar, /El hogar cambió.*No se restauró/i);
+      await hasta(() => leida, "lectura de la copia pendiente");
+      clientApi.takeOutForSignOut();
+      const siguiente = cambiar(base, m => { m.household.name = "Siguiente cuenta"; m.txns[0].amount = 8.75; });
+      poner(siguiente);
+      liberar();
+      await rechazo;
+      assert.equal(clientApi.exportModel().household.name, "Siguiente cuenta", tipo);
+      assert.equal(clientApi.exportModel().txns[0].amount, 8.75, tipo);
+      assert.equal(clientApi.backupInfo(), null, "sin respaldo ajeno en la cuenta nueva");
+      await clientApi.listBackupCopies();
+    }
+  });
+
+  await check("un reemplazo pendiente tampoco puede guardar un respaldo en otro hogar", async () => {
+    usar();
+    let liberar;
+    const espera = new Promise(resolve => { liberar = resolve; });
+    let iniciada = false;
+    copias.usarAlmacenDeCopias({
+      ...memoria,
+      poner: async (ficha, texto) => {
+        if (ficha.clave.startsWith("respaldo:")) {
+          iniciada = true;
+          await espera;
+        }
+        return memoria.poner(ficha, texto);
+      },
+    });
+    const reset = clientApi.resetToSeed();
+    const rechazo = assert.rejects(reset, /El hogar cambió.*No se restauró/i);
+    await hasta(() => iniciada, "escritura del respaldo pendiente");
+    clientApi.takeOutForSignOut();
+    poner(cambiar(base, m => { m.household.name = "Otro hogar"; m.txns[0].amount = 8.75; }));
+    liberar();
+    await rechazo;
+    assert.equal(clientApi.exportModel().household.name, "Otro hogar");
+    assert.equal(clientApi.exportModel().txns[0].amount, 8.75);
+    assert.equal(clientApi.backupInfo(), null, "no aparece un puntero a un respaldo del dueño anterior");
+    await clientApi.listBackupCopies();
+    assert.equal([...datos.keys()].some(k => k.startsWith("respaldo:")), false, "se retira la escritura tardía");
+  });
+
   await check("si IndexedDB falla, el respaldo va a localStorage como antes", async () => {
     usar();
     falla = true;

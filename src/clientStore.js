@@ -289,7 +289,9 @@ function statePayload(model, extra = {}) {
  *   unreadable: hay algo guardado que no se puede leer (corrupto); reemplazarlo
  *   destruiría la única copia, así que quien llama debe parar.
  */
-function snapshotCurrent(label) {
+function snapshotCurrent(label, generation = getHouseholdGeneration()) {
+  const vigente = () => generation === getHouseholdGeneration();
+  if (!vigente()) return "failed";
   let read;
   try {
     read = readModel();
@@ -299,9 +301,9 @@ function snapshotCurrent(label) {
   if (read.status === "vacio") return "empty";
   if (read.status !== "ok") return "unreadable";
   if (isBlankHousehold(read.raw) && readBackupInfo()) return "kept";
-  const enLocal = () => (writeBackup(read.raw, { label }) ? "saved" : "failed");
+  const enLocal = () => (vigente() && writeBackup(read.raw, { label }) ? "saved" : "failed");
   if (!hayCopiasDb()) return enLocal();
-  return guardarRespaldo(rawGuardado(), { label }).then((guardado) => (guardado ? "saved" : enLocal()));
+  return guardarRespaldo(rawGuardado(), { label, vigente }).then((guardado) => (guardado ? "saved" : enLocal()));
 }
 
 /**
@@ -310,17 +312,25 @@ function snapshotCurrent(label) {
  * respaldo, se respalda otra vez: ese cambio también tiene que estar.
  * @param {(resultado: string) => object} reemplazar
  */
-function conRespaldo(label, reemplazar) {
+function conRespaldo(label, reemplazar, generation = getHouseholdGeneration()) {
+  exigirMismoHogar(generation);
   const antes = rawGuardado();
-  const result = snapshotCurrent(label);
+  const result = snapshotCurrent(label, generation);
   if (typeof result === "string") {
     exigirRespaldo(result);
     return reemplazar(result);
   }
   return result.then((guardado) => {
+    exigirMismoHogar(generation);
     exigirRespaldo(guardado);
-    return rawGuardado() === antes ? reemplazar(guardado) : conRespaldo(label, reemplazar);
+    return rawGuardado() === antes ? reemplazar(guardado) : conRespaldo(label, reemplazar, generation);
   });
+}
+
+function exigirMismoHogar(generation) {
+  if (generation !== getHouseholdGeneration()) {
+    fail("El hogar cambió mientras se preparaba la copia. No se restauró ni reemplazó nada. Vuelve a intentarlo desde el hogar actual.");
+  }
 }
 
 function exigirRespaldo(result) {
@@ -654,10 +664,12 @@ export const clientApi = {
    * respaldo de deshacer, para poder volver si la copia no era la que se quería.
    */
   restoreBackupCopy(id) {
+    const generation = getHouseholdGeneration();
     const restaurar = (guardada) => {
+      exigirMismoHogar(generation);
       const model = isModelShape(guardada) ? guardada : readDailyCopy(id)?.model;
       if (!model) fail("No hay esa copia");
-      return conRespaldo("antes de restaurar una copia", () => reemplazarHogar(migrateModel(clone(model))));
+      return conRespaldo("antes de restaurar una copia", () => reemplazarHogar(migrateModel(clone(model))), generation);
     };
     if (!hayCopiasDb()) return Promise.resolve(restaurar(null));
     return leerCopiaDelDia(id).catch(() => null).then(restaurar);
@@ -669,10 +681,12 @@ export const clientApi = {
    * copiar y el respaldo se consume.
    */
   restoreBackup() {
+    const generation = getHouseholdGeneration();
     const guardado = getStorage()?.getItem(BACKUP_KEY);
     const info = readBackupInfo();
     if (!info) fail("No hay respaldo que restaurar");
     const restaurar = (previo) => {
+      exigirMismoHogar(generation);
       if (!isModelShape(previo)) fail("Ese respaldo no se puede leer. No se cambió nada.");
       return conRespaldo("antes de restaurar el respaldo", (resultado) => {
         try {
@@ -684,7 +698,7 @@ export const clientApi = {
           if (resultado === "saved") getStorage()?.setItem(BACKUP_KEY, guardado);
           throw error;
         }
-      });
+      }, generation);
     };
     if (!info.db) return Promise.resolve(restaurar(readBackup()?.model));
     return leerRespaldo(info.db).catch(() => null).then(restaurar);
