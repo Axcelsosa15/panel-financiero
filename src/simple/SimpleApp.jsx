@@ -1,12 +1,12 @@
 import {useMaster,MasterPickers,tabOrder} from "../master/Master.jsx";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import LoadingSkeleton from "../LoadingSkeleton";
 import NavIcon from "../NavIcon";
 import DayClock, { DayNotice } from "../DayClock.jsx";
 import Cheque from "./Cheque";
 import Pasivos from "./Pasivos";
 import Futuro from "./Futuro";
-import GastoRapido from "./GastoRapido";
+import GastoRapido, { borradorVigente } from "./GastoRapido";
 import { useDialogFocusTrap } from "../master/useDialogFocusTrap.js";
 import Hoy from "./Hoy";
 import Mas from "./Mas";
@@ -33,6 +33,7 @@ import Buscador, { useBuscadorAtajo } from "./Buscador.jsx";
 import { longDate } from "./simpleModel.js";
 import { contadoresPestanas } from "./contadores.js";
 import { prefillDeEnlace } from "./buscadorAcciones.js";
+import { cuentaDeCategoria } from "./topes.js";
 import Avisos from "../Avisos.jsx";
 import Gota from "../Gota.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
@@ -123,7 +124,32 @@ export default function SimpleApp({
   const [sheetKey, setSheetKey] = useState(0);
   // prefill: lo que el + trae escrito, cuando viene de una acción del buscador.
   const [sheetPrefill, setSheetPrefill] = useState(null);
-  function openQuick(direction = "variable", prefill = null) { setSheetDirection(direction); setSheetPrefill(prefill); setSheetKey((n) => n + 1); setSheetOpen(true); }
+  const openQuick = useCallback((direction = "variable", prefill = null) => {
+    // A bare /anotar link is the normal capture access, not a new draft.
+    const explicit = prefill && (prefill.amount || prefill.category || prefill.notes || prefill.direction !== "variable");
+    if (!explicit) prefill = null;
+    const retained = prefill && borradorRapido?.active && borradorRapido.isCurrent()
+      ? borradorVigente(state, borradorRapido.current) : null;
+    if (retained) {
+      const sameCategory = retained.category?.group === prefill.category?.group && retained.category?.name === prefill.category?.name;
+      const linkedAccount = prefill.category ? cuentaDeCategoria(state, prefill.category.group, prefill.category.name) : null;
+      // Compatible selections (e.g. category, with amount still empty) can
+      // continue with the shortcut. Never combine a new amount/category with
+      // an unrelated old date, account, note or movement direction silently.
+      const conflict = (retained.amount && retained.amount !== prefill.amount)
+        || (retained.category && !sameCategory) || (retained.categoryManual && !retained.category && prefill.category)
+        || (retained.notes?.trim() && retained.notes !== prefill.notes)
+        || retained.fechaTocada || retained.account?.newAccount
+        || (retained.account?.accountId && String(retained.account.accountId) !== String(linkedAccount ?? ""))
+        || retained.method?.trim() || retained.planned || retained.mood != null
+        || retained.direction !== prefill.direction;
+      if (conflict && !window.confirm("Hay un gasto rápido sin guardar. ¿Descartarlo y abrir los datos de este atajo?")) {
+        // Cancel keeps the existing draft and its original access intact.
+        return;
+      }
+    }
+    setSheetDirection(direction); setSheetPrefill(prefill); setSheetKey((n) => n + 1); setSheetOpen(true);
+  }, [state, borradorRapido]);
   const hoja = useSalida(sheetOpen);
   // La pestaña Anotar no pinta el formulario en la página: abre esta misma
   // hoja sobre Hoy, y al cerrarla la ruta vuelve a #/hoy.
@@ -139,8 +165,11 @@ export default function SimpleApp({
   const enlacePendiente = useRef(null);
   const enlaceAbierto = useRef(null);
   useEffect(() => {
-    if (!state || !String(route || "").startsWith("/anotar")) return;
-    if (enlaceAbierto.current === route) return;
+    if (!String(route || "").startsWith("/anotar")) {
+      enlaceAbierto.current = null;
+      return;
+    }
+    if (!state || enlaceAbierto.current === route) return;
     const prefill = prefillDeEnlace(route, state);
     if (!prefill) return;
     enlaceAbierto.current = route;
@@ -180,7 +209,7 @@ export default function SimpleApp({
     if (!prefill || String(route || "").startsWith("/anotar")) return;
     enlacePendiente.current = null;
     openQuick("variable", prefill);
-  }, [route]);
+  }, [route, openQuick]);
 
   // Entrar en la pestaña Anotar abre la hoja sobre Hoy (detrás va Resumen,
   // no el formulario en línea). También va después del efecto que cierra
@@ -194,7 +223,7 @@ export default function SimpleApp({
     }
     hojaDeRuta.current = true;
     openQuick("variable");
-  }, [enAnotar, state, hoja.montada]);
+  }, [enAnotar, state, hoja.montada, openQuick]);
 
   useLayoutEffect(() => {
     setSheetOpen(false);

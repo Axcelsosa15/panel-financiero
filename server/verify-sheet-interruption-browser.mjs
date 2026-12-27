@@ -72,4 +72,61 @@ try {
   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),modelBefore,"Gesture never writes financial data");
   assert.deepEqual(errors,[]);await cx.close();console.log("PASS sheet interruption",width,reducedMotion);
  }
+
+// The amount is not the only draft: closing a sheet before entering a
+// number must not discard the user's explicit account, date or plan kind.
+for(const [width,kind] of [[320,"date"],[390,"account"],[430,"direction"],[430,"planned"]]){
+ const fixture=structuredClone(model);fixture.accounts=[{id:800,name:"Cuenta QA",kind:"banco",openingBalance:100,sortOrder:1}];
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(6000);await p.clock.setFixedTime(today);
+ const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({key,fixture})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",'{"daily":"v3","full":"patrimonial"}');}},{key,fixture});
+ await p.goto(root+"#/hoy");const opener=p.locator(".s-bottom-add");await opener.tap();
+ const sheet=p.getByRole("dialog",{name:"Gasto rápido"});await sheet.waitFor();
+ const before=await p.evaluate(k=>localStorage.getItem(k),key);
+ await sheet.getByRole("button",{name:"Cerrar",exact:true}).tap();await sheet.waitFor({state:"detached"});await opener.tap();await sheet.waitFor();
+ assert.equal(await sheet.getByText("Seguimos donde lo dejaste.").count(),0,"pristine default fields are not a draft");
+ if(kind==="date")await sheet.locator("input[type=date]").fill("2026-12-17");
+ if(kind==="account")await sheet.getByLabel("Cuenta",{exact:true}).selectOption("800");
+ if(kind==="direction")await sheet.getByRole("button",{name:"Ahorro",exact:true}).tap();
+ if(kind==="planned")await sheet.getByRole("button",{name:"Previsto",exact:true}).tap();
+ await sheet.getByRole("button",{name:"Cerrar",exact:true}).tap();await sheet.waitFor({state:"detached"});
+ await opener.tap();await sheet.waitFor();
+ if(kind==="date")assert.equal(await sheet.locator("input[type=date]").inputValue(),"2026-12-17", "date-only draft lost");
+ if(kind==="account")assert.equal(await sheet.getByLabel("Cuenta",{exact:true}).inputValue(),"800", "account-only draft lost");
+ if(kind==="direction")assert.equal(await sheet.getByRole("button",{name:"Ahorro",exact:true}).getAttribute("aria-pressed"),"true");
+ if(kind==="planned")assert.equal(await sheet.getByRole("button",{name:"Previsto",exact:true}).getAttribute("aria-pressed"),"true");
+ assert.equal(await sheet.locator("#s-quick-amount").inputValue(),"");
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ if(kind==="date"||kind==="account"){
+  // An explicit iPhone shortcut must not inherit unrelated date/account
+  // fields. Cancel keeps the existing partial draft, including its blank
+  // amount; accepting intentionally starts a new, prefilled draft.
+  await sheet.getByRole("button",{name:"Cerrar",exact:true}).tap();await sheet.waitFor({state:"detached"});
+  const shortcut="#/anotar?monto=9&categoria=alimentos&nota=Atajo%20QA";
+  const cancelled=p.waitForEvent("dialog").then(async dialog=>{assert.match(dialog.message(),/Descartarlo y abrir/);await dialog.dismiss();});
+  await p.evaluate(hash=>location.hash=hash,shortcut);await cancelled;
+  await p.waitForURL(url=>url.hash==="#/hoy");await opener.tap();await sheet.waitFor();
+  assert.equal(await sheet.locator("#s-quick-amount").inputValue(),"");
+  if(kind==="date")assert.equal(await sheet.locator("input[type=date]").inputValue(),"2026-12-17");
+  else assert.equal(await sheet.getByLabel("Cuenta",{exact:true}).inputValue(),"800");
+  await sheet.getByRole("button",{name:"Cerrar",exact:true}).tap();await sheet.waitFor({state:"detached"});
+  const accepted=p.waitForEvent("dialog").then(async dialog=>{assert.match(dialog.message(),/Descartarlo y abrir/);await dialog.accept();});
+  await p.evaluate(hash=>location.hash=hash,shortcut);await accepted;await p.waitForURL(url=>url.hash==="#/hoy");await sheet.waitFor();
+  assert.equal(await sheet.locator("#s-quick-amount").inputValue(),"9");
+  assert.equal(await sheet.getByRole("button",{name:"Alimentos",exact:true}).getAttribute("aria-pressed"),"true");
+  assert.notEqual(await sheet.locator("input[type=date]").inputValue(),"2026-12-17");
+  assert.equal(await sheet.getByLabel("Cuenta",{exact:true}).inputValue(),"");
+  assert.equal(await sheet.getByText("Seguimos donde lo dejaste.").count(),0);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  await sheet.getByRole("button",{name:"Cerrar",exact:true}).tap();await sheet.waitFor({state:"detached"});
+  await opener.tap();await sheet.waitFor();assert.equal(await sheet.locator("#s-quick-amount").inputValue(),"9");
+ }
+ await sheet.getByRole("button",{name:"Empezar de cero"}).tap();
+ await sheet.getByRole("button",{name:"Cerrar",exact:true}).tap();await sheet.waitFor({state:"detached"});
+ await opener.tap();await sheet.waitFor();assert.equal(await sheet.getByText("Seguimos donde lo dejaste.").count(),0);
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+ assert.deepEqual(errors,[]);await cx.close();console.log("PASS quick sheet retains partial draft",width,kind);
+}
 }finally{await b.close();}
