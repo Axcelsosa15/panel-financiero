@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { lienzo } from "../src/lienzos.js";
 import { FLOWS, simpleRoute } from "../src/simple/routes.js";
 import { GRUPOS, HERRAMIENTAS, ENTRADAS_CATALOGO, buscarHerramientas, buscarPorDentro, herramientasDe } from "../src/herramientas/catalogo.js";
-import { MAX_FIJADAS, FIJADAS_KEY, alternarFijada, guardarFijadas, leerFijadas, limpiarFijadas } from "../src/herramientas/fijadas.js";
+import { MAX_FIJADAS, FIJADAS_KEY, alternarFijada, guardarFijadas, guardarFijadasConEstado, leerFijadas, limpiarFijadas } from "../src/herramientas/fijadas.js";
 import { POR_DENTRO, estadoDe, estadoCopias, estadoNotificaciones, estadoRespaldo, estadoSincronizacion } from "../src/herramientas/porDentro.js";
 import { syncLastConfirmed, syncPendingText } from "../src/sync/useSyncStatus.js";
 
@@ -91,7 +91,10 @@ store.setItem(FIJADAS_KEY, "{no es json");
 assert.deepEqual(leerFijadas({ storage: store }), [], "un valor roto no rompe la página");
 const lleno = { getItem: () => null, setItem: () => { throw new Error("QuotaExceeded"); } };
 assert.deepEqual(guardarFijadas(["guia"], { storage: lleno }), ["guia"], "sin espacio, se queda en memoria");
-ok("fijadas: limpias, con tope y a prueba de basura");
+assert.deepEqual(guardarFijadasConEstado(["guia"], { storage: lleno }), { fijadas: ["guia"], guardado: false });
+assert.deepEqual(guardarFijadasConEstado(["guia"], { storage: memoria() }), { fijadas: ["guia"], guardado: true });
+assert.equal(guardarFijadasConEstado(["guia"], { storage: { getItem: () => null, setItem: () => {} } }).guardado, false);
+ok("fijadas: limpias, con tope y guardado confirmado (fallar no afirma persistencia)");
 
 // 6) Por dentro.
 assert.equal(new Set(POR_DENTRO.map((e) => e.id)).size, POR_DENTRO.length);

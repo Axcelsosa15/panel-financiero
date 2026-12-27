@@ -27,3 +27,8 @@
 .s-herr-dentro-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .s-herr-dentro-head .s-pill { white-space: normal; text-align: left; }
 .s-herr-dentro-head .s-pill.is-info { background: #eceee7; color: var(--s-muted); }
+
+/* El estado de guardado aparece solo cuando hay una acción que confirmar. */
+.s-herr-pin-status { margin: 0; }
+.s-herr-pin-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.s-herr #s-herr-fijadas + .s-muted { font-variant-numeric: tabular-nums; }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import useSyncStatus from "../sync/useSyncStatus.js";
 import { isClientStore } from "../api.js";
 import { listDailyCopies, readLastDownload } from "../backupHistory.js";
@@ -6,7 +6,7 @@ import { hayCopiasDb, listarCopiasDelDia } from "../copiasDb.js";
 import { estadoPush } from "../pushClient.js";
 import { GRUPOS, HERRAMIENTAS, buscarHerramientas, buscarPorDentro } from "../herramientas/catalogo.js";
 import { POR_DENTRO, estadoDe } from "../herramientas/porDentro.js";
-import { MAX_FIJADAS, alternarFijada, guardarFijadas, leerFijadas } from "../herramientas/fijadas.js";
+import { FIJADAS_KEY, MAX_FIJADAS, alternarFijada, guardarFijadasConEstado, leerFijadas } from "../herramientas/fijadas.js";
 import { hrefOf } from "./routes.js";
 import "./herramientas.css";
 
@@ -60,6 +60,7 @@ function Fila({ herramienta, fijada, lleno, onFijar }) {
         type="button"
         className={`s-herr-pin${fijada ? " is-on" : ""}`}
         aria-pressed={fijada}
+        data-herr-pin={herramienta.id}
         aria-label={fijada ? `Soltar ${herramienta.label}` : `Fijar ${herramienta.label} arriba`}
         title={bloqueada ? `Ya fijaste ${MAX_FIJADAS}. Suelta una para fijar esta.` : undefined}
         disabled={bloqueada}
@@ -77,6 +78,27 @@ export default function Herramientas({ state }) {
   const buscarId = useId();
   const [texto, setTexto] = useState("");
   const [fijadas, setFijadas] = useState(() => leerFijadas());
+  const [pinStatus, setPinStatus] = useState("");
+  const rootRef = useRef(null);
+  const focusPin = useRef(null);
+  useEffect(() => {
+    function refresh(event) {
+      if (event.key === FIJADAS_KEY || event.key === null) {
+        setFijadas(leerFijadas());
+        setPinStatus("");
+      }
+    }
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, []);
+  useEffect(() => {
+    if (focusPin.current) {
+      const pin = [...(rootRef.current?.querySelectorAll("[data-herr-pin]") || [])]
+        .find((node) => node.getAttribute("data-herr-pin") === focusPin.current);
+      if (pin instanceof HTMLButtonElement) pin.focus();
+      focusPin.current = null;
+    }
+  }, [fijadas]);
   const ctx = usePorDentroCtx(state);
 
   const encontradas = useMemo(() => buscarHerramientas(texto), [texto]);
@@ -86,7 +108,13 @@ export default function Herramientas({ state }) {
   const porId = useMemo(() => new Map(HERRAMIENTAS.map((herramienta) => [herramienta.id, herramienta])), []);
 
   function onFijar(id) {
-    setFijadas((actual) => guardarFijadas(alternarFijada(actual, id)));
+    const nombre = porId.get(id)?.label || "Herramienta";
+    // La misma herramienta solo aparece una vez: al moverla, conserva foco.
+    if (document.activeElement?.getAttribute("data-herr-pin") === id) focusPin.current = id;
+    const estabaFijada = fijadas.includes(id);
+    const { fijadas: siguientes, guardado } = guardarFijadasConEstado(alternarFijada(fijadas, id));
+    setFijadas(siguientes);
+    setPinStatus(`${nombre}: ${estabaFijada ? "soltada" : "fijada"}.${guardado ? "" : " No se pudo guardar en este aparato; el cambio es temporal."}`);
   }
 
   const fila = (herramienta) => (
@@ -94,7 +122,7 @@ export default function Herramientas({ state }) {
   );
 
   return (
-    <div className="s-stack s-mas s-herr">
+    <div className="s-stack s-mas s-herr" ref={rootRef}>
       <section className="s-card s-herr-buscar" aria-label="Buscar herramienta">
         <label className="s-field" htmlFor={buscarId}>
           <span>Buscar herramienta</span>
@@ -110,10 +138,11 @@ export default function Herramientas({ state }) {
         </label>
       </section>
 
+      <p className="s-muted s-herr-pin-status" role="status" aria-label="Estado de herramientas fijadas">{pinStatus}</p>
       {buscando ? (
         <section className="s-card" aria-labelledby="s-herr-resultados">
           <header className="s-card-head"><h2 id="s-herr-resultados">Herramientas encontradas</h2></header>
-          <p className="s-muted" role="status">{encontradas.length} herramientas · {dentro.length} funciones internas</p>
+          <p className="s-muted" role="status" aria-label="Resultados de búsqueda">{encontradas.length} {encontradas.length === 1 ? "herramienta" : "herramientas"} · {dentro.length} {dentro.length === 1 ? "función interna" : "funciones internas"}</p>
           {encontradas.length ? (
             <ul className="s-mas-list">{encontradas.map(fila)}</ul>
           ) : (
@@ -123,7 +152,8 @@ export default function Herramientas({ state }) {
       ) : (
         <>
           <section className="s-card" aria-labelledby="s-herr-fijadas">
-            <header className="s-card-head"><h2 id="s-herr-fijadas">Fijadas</h2></header>
+            <header className="s-card-head"><h2 id="s-herr-fijadas">Fijadas</h2><span className="s-muted">{fijadas.length}/{MAX_FIJADAS}</span></header>
+            {lleno && <p className="s-muted">Suelta una herramienta para fijar otra.</p>}
             {fijadas.length ? (
               <ul className="s-mas-list">{fijadas.map((id) => porId.get(id)).filter(Boolean).map(fila)}</ul>
             ) : (
@@ -132,7 +162,7 @@ export default function Herramientas({ state }) {
           </section>
 
           {GRUPOS.map((grupo) => {
-            const lista = HERRAMIENTAS.filter((herramienta) => herramienta.grupo === grupo.id);
+            const lista = HERRAMIENTAS.filter((herramienta) => herramienta.grupo === grupo.id && !fijadas.includes(herramienta.id));
             if (!lista.length) return null;
             const titleId = `s-herr-${grupo.id}`;
             return (
