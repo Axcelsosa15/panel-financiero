@@ -112,4 +112,46 @@ for(const [width,height] of [[320,568],[390,844],[430,932]])for(const daily of [
  assert.ok((await p.locator("body").innerText()).includes("Guardado"),"la nota «Guardado» se ve ya en Hoy");
  await cx.close();console.log("PASS","borrador y guardado desde la ruta");
 }
+// Near the visible 80% boundary and a daily amount that rounds to $0:
+// Hoy and Gasto rápido must tell one story, without "null%" or a fake
+// monthly overspend. Only hypothetical drafts; no ledger write occurs.
+for(const width of [320,390,430])for(const daily of ["actual","v3"]){
+ const date=new Date("2026-12-01T12:00:00-05:00");
+ const m=seedToModel(initialData(date));
+ m.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
+ m.settings.monthChoice="Dic 2026";m.txns=[];m.debts=[];
+ m.budgetLines=[{id:1,group:"variable",name:"Comida QA",monthlyAmount:6200,sortOrder:1}];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ const p=await cx.newPage();await p.clock.setFixedTime(date);
+ const key="panel-financiero-model-v1";
+ await p.addInitScript(({m,daily,key})=>{
+  if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(m));
+  localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily}));
+ },{m,daily,key});
+ await p.goto(root+"#/hoy/anotar");
+ const hoja=p.getByRole("dialog",{name:"Gasto rápido"});await hoja.waitFor();
+ const before=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+ const monto=hoja.locator("#s-quick-amount");
+ await monto.fill("158.99");await hoja.locator(".s-veredicto.is-bien").waitFor();
+ await monto.fill("159");await hoja.locator(".s-veredicto.is-apretado").waitFor();
+ assert.match(await hoja.locator(".s-veredicto-titulo").innerText(),/Cabe, pero te deja apretado/);
+ assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key),before);
+ // New synthetic model loaded from storage. Clear the hypothetical draft;
+ // only the fixture writer changes the budget for this second case.
+ await p.keyboard.press("Escape");await waitForPageState(p,()=>location.hash==="#/hoy"&&!document.querySelector('[role="dialog"]'),null,30000);
+ await p.evaluate(k=>{const v=JSON.parse(localStorage.getItem(k));v.budgetLines[0].monthlyAmount=.01;localStorage.setItem(k,JSON.stringify(v));},key);
+ await p.reload();
+ await p.getByText(/Sin margen hoy/).waitFor();
+ assert.equal(await p.getByText(/Pasado este mes/).count(),0);
+ await p.goto(root+"#/hoy/anotar");await hoja.waitFor();
+ await monto.fill("0.01");await hoja.locator(".s-veredicto.is-pasado").waitFor();
+ await hoja.locator(".s-veredicto-titulo").click();
+ assert.ok(await hoja.getByRole("img",{name:"Hoy: sin presupuesto asignado"}).isVisible());
+ assert.doesNotMatch(await hoja.locator(".s-veredicto-barras").innerText(),/null%|NaN%/);
+ assert.doesNotMatch(await hoja.locator(".s-veredicto-barras").innerText(),/undefined%/);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key),before);
+ await cx.close();console.log("PASS same visible threshold and honest zero daily margin",daily,width);
+}
 }finally{await browser.close();}

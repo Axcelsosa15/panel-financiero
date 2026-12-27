@@ -4,7 +4,7 @@
  * día, sin límites y día de renta (fijo grande hoy no salta el %).
  */
 import assert from "node:assert/strict";
-import { presupuestoRitmo } from "../src/simple/hoyResumen.js";
+import { presupuestoRitmo, estadoRitmoHoy, ritmoDisponible } from "../src/simple/hoyResumen.js";
 import {
   cargarPrefsControl, diasVentanaSemana, guardarPrefsControl,
   normalizarPrefsControl, sobranteHoy, veredictoGasto,
@@ -63,6 +63,23 @@ check("primer día del mes", () => {
   const v = veredictoGasto(estado({ today: "2026-12-01" }), 100);
   assert.equal(v.quedaHoy, 100); // 3100/31
   assert.equal(v.nivel, "apretado"); // justo el día completo
+});
+
+check("Hoy y Gasto rápido comparten el umbral visible y nunca inventan exceso mensual", () => {
+  const near80=estado({today:"2026-12-01",budgetTotal:6200});
+  const before=veredictoGasto(near80,159);
+  const view=estadoRitmoHoy(presupuestoRitmo(ritmoDisponible(near80),31),159);
+  assert.equal(view.pct,80);
+  assert.equal(before.nivel,view.nivel);
+  assert.equal(before.nivel,"apretado");
+  assert.equal(veredictoGasto(near80,158.99).nivel,"bien");
+  const tiny=estado({today:"2026-12-01",budgetTotal:.01});
+  const r=presupuestoRitmo(ritmoDisponible(tiny),31);
+  const zero=estadoRitmoHoy(r,0);
+  assert.equal(r.exceso,0);assert.equal(zero.etiqueta,"Sin margen hoy");
+  assert.equal(zero.nivel,"apretado");assert.equal(zero.pct,null);
+  assert.equal(veredictoGasto(tiny,0).nivel,zero.nivel);
+  assert.equal(veredictoGasto(tiny,.01).nivel,"pasado");
 });
 
 check("sin límites no inventa cifras", () => {

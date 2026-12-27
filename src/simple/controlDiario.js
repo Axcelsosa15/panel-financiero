@@ -11,7 +11,7 @@
  * 7 días y tono suave. Viven en localStorage, como los widgets de Hoy.
  * Probado en server/verify-control-diario.js.
  */
-import { esGastoVariable, presupuestoRitmo, ritmoDisponible } from "./hoyResumen.js";
+import { esGastoVariable, estadoRitmoHoy, presupuestoRitmo, ritmoDisponible } from "./hoyResumen.js";
 import { metaPrincipal } from "../ritmoSnapshot.js";
 
 export const PREFS_CONTROL_DEFECTO = Object.freeze({
@@ -120,8 +120,10 @@ export function veredictoGasto(state, monto, prefsCrudas) {
   const quedaSemana = cents(presupuestoSemana - gastadoSemana);
   const quedaMes = cents(datos.left);
   const despuesHoy = cents(quedaHoy - gasto);
-  const nivel = ritmo.exceso > 0 || despuesHoy < 0 ? "pasado"
-    : ritmo.porDia > 0 && (datos.gastadoHoy + gasto) / ritmo.porDia >= 0.8 ? "apretado" : "bien";
+  // The proposed spend is compared with the exact same state classifier as
+  // Hoy and the widget, including the rounded visible 80% boundary.
+  const estado = estadoRitmoHoy(ritmo, cents(datos.gastadoHoy + gasto));
+  const nivel = estado.nivel;
   const titulos = {
     suave: { bien: "Sí, cabe en tu día", apretado: "Cabe, pero te deja apretado", pasado: "Hoy no cabe sin pasarte" },
     directo: { bien: "Sí. Gástalo", apretado: "Cabe justo. Nada más hoy", pasado: "No. Te pasas del día" },
