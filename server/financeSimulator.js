@@ -1,6 +1,28 @@
 /** Payoff order and exact-cent amortization, independent of UI/storage. */
 import { addMonths, centsOf, isBlank, isoDate, monthLabel, num } from "./financePrimitives.js";
 
+// Shared exact fee convention: APR is an annual decimal fraction, balance is
+// integer cents, monthly fee uses half-up to the nearest cent. The same
+// convention feeds Pasivos and the first-month amortization projection.
+function monthlyRate(apr) {
+  const [coefficient, exponent = "0"] = String(Math.max(0, num(apr))).split("e");
+  const [whole, fraction = ""] = coefficient.split(".");
+  const scale = fraction.length - Number(exponent);
+  const numerator = BigInt(whole + fraction) * 10n ** BigInt(Math.max(0, -scale));
+  return { numerator, denominator: 12n * 10n ** BigInt(Math.max(0, scale)) };
+}
+
+/** @param {bigint} balance */
+function monthlyFee(balance, { numerator, denominator }) {
+  return (balance * numerator * 2n + denominator) / (2n * denominator);
+}
+
+export function monthlyDebtInterest(balance, apr) {
+  const cents = balance == null ? null : centsOf(Math.max(0, balance));
+  if (cents == null || !Number.isSafeInteger(cents)) return null;
+  return Number(monthlyFee(BigInt(cents), monthlyRate(apr))) / 100;
+}
+
 export function orderDebts(debts, strategy) {
   const active = debts.filter((d) => d.name && Number(d.currentBalance) > 0);
   const tie = (a, b) => (a.sourceRow || a.id || 0) - (b.sourceRow || b.id || 0);
@@ -29,13 +51,7 @@ export function simulate({ debts, strategy, extra, start }) {
   const omitted = debts.filter((debt) => Number(debt.currentBalance) > 0).length - ordered.length;
   // APR decimal exacto: se calcula y redondea cada interés mensual en centavos,
   // no se arrastra un saldo fraccional ni se redondea solo al final.
-  const rates = ordered.map((debt) => {
-    const [coefficient, exponent = "0"] = String(Math.max(0, num(debt.apr))).split("e");
-    const [whole, fraction = ""] = coefficient.split(".");
-    const scale = fraction.length - Number(exponent);
-    const numerator = BigInt(whole + fraction) * 10n ** BigInt(Math.max(0, -scale));
-    return { numerator, denominator: 12n * 10n ** BigInt(Math.max(0, scale)) };
-  });
+  const rates = ordered.map(debt => monthlyRate(debt.apr));
   const mins = ordered.map((debt) => BigInt(centsOf(Math.max(0, num(debt.minPayment)))));
   const initialBalances = ordered.map((debt) => BigInt(centsOf(debt.currentBalance)));
   const sum = (values) => values.reduce((total, value) => total + value, 0n);
@@ -43,10 +59,7 @@ export function simulate({ debts, strategy, extra, start }) {
   const months = 360, chartMonths = 120;
   const smaller = (a, b) => a < b ? a : b;
   /** @param {bigint} balance @param {number} index */
-  const feeFor = (balance, index) => {
-    const { numerator, denominator } = rates[index];
-    return (balance * numerator * 2n + denominator) / (2n * denominator);
-  };
+  const feeFor = (balance, index) => monthlyFee(balance, rates[index]);
   let centPrecisionLimited = false;
   const dollars = (value) => {
     const amount = Number(value) / 100;

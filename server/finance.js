@@ -23,7 +23,7 @@ import { earlyPayments, splitEarly } from "./earlyPayments.js";
 
 import { MONTH_ABBR, monthLabel, parseMonthLabel, asDate, isoDate, addMonths, daysBetween, roundHalfAway, roundUp, isBlank, num, weekRange, weekOf, centsOf, sumCents } from "./financePrimitives.js";
 import { accountEffect, buildAccounts, buildInvestments, buildSavings, buildEquity, buildPropFirms, buildTransfers } from "./financeBalances.js";
-import { orderDebts, simulate } from "./financeSimulator.js";
+import { orderDebts, simulate, monthlyDebtInterest } from "./financeSimulator.js";
 
 // Keep the existing public entry point stable for both runtimes and callers.
 export { MONTH_ABBR, monthLabel, parseMonthLabel, asDate, isoDate, addMonths, daysBetween, roundHalfAway, weekRange, weekOf, sumCents };
@@ -537,7 +537,7 @@ export function compute(model, todayInput) {
     const status = debt.name ? paymentStatus(debt.currentBalance, debt.minPayment, paidInDueMonth, Boolean(due)) : "";
     // Lo que se debe: un saldo a favor (negativo) no es deuda ni genera interés.
     const owedNow = owedBalance(debt);
-    const monthlyInterest = owedNow == null ? null : owedNow * num(debt.apr) / 12;
+    const monthlyInterest = monthlyDebtInterest(owedNow, debt.apr);
     // Plazo e interés con lo pagado este mes; si aún no hay pago, con el mínimo.
     const payoffPayment = num(actualPaymentThisMonth) > 0 ? actualPaymentThisMonth : (isBlank(debt.minPayment) ? null : Number(debt.minPayment));
     const monthsToPayoff = monthsIfConstantPayment(owedNow, debt.apr, payoffPayment);
@@ -643,7 +643,7 @@ export function compute(model, todayInput) {
   const owedWithApr = sumCents(owingWithApr, (debt) => owedBalance(debt));
   const weightedApr = owedWithApr ? owingWithApr.reduce((sum, debt) => sum + owedBalance(debt) * num(debt.apr), 0) / owedWithApr : null;
   const weightedAprMissing = owing.length - owingWithApr.length;
-  const interestMonth = debtRows.reduce((sum, debt) => sum + num(debt.monthlyInterest), 0);
+  const interestMonth = sumCents(debtRows, debt => debt.monthlyInterest);
   const totalPaidAll = sumCents(debtRows, (debt) => debt.totalPaid);
   // «Mayor APR»: la primera en avalancha, que ya deja fuera las saldadas.
   const highest = debtRows.find((debt) => debt.avalancheRank === 1 && !isBlank(debt.apr)) || null;
