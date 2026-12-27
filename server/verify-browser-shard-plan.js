@@ -15,6 +15,7 @@ function plan(count,index){
 }
 const whole=plan(1,0);
 assert.ok(whole.length>100,"full declared browser suite retained");
+assert.equal(whole.filter(cmd => cmd === "node server/verify-dialog-focus-browser.mjs").length, 1, "the editor handoff regression runs exactly once in the normal gate");
 for(const count of [2,4,7]){
   const shards=Array.from({length:count},(_,i)=>plan(count,i));
   assert.ok(shards.every(a=>a.length>0));
