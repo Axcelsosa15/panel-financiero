@@ -45,16 +45,22 @@ export function leerFijadas({ storage } = {}) {
   }
 }
 
-export function guardarFijadas(lista, { storage } = {}) {
+export function guardarFijadasConEstado(lista, { storage } = {}) {
   const limpias = limpiarFijadas(lista);
   const store = almacen(storage);
-  if (!store) return limpias;
+  if (!store) return { fijadas: limpias, guardado: false };
+  const serial = JSON.stringify(limpias);
   try {
-    store.setItem(FIJADAS_KEY, JSON.stringify(limpias));
+    store.setItem(FIJADAS_KEY, serial);
+    // Una escritura que no queda en el almacén tampoco cuenta como guardada.
+    return { fijadas: limpias, guardado: store.getItem(FIJADAS_KEY) === serial };
   } catch {
-    // Sin espacio o en modo privado: se quedan fijadas solo mientras la página siga abierta.
+    return { fijadas: limpias, guardado: false };
   }
-  return limpias;
+}
+
+export function guardarFijadas(lista, options = {}) {
+  return guardarFijadasConEstado(lista, options).fijadas;
 }
 
 /** Fija o suelta una herramienta. Si ya hay el máximo, la nueva no entra. */

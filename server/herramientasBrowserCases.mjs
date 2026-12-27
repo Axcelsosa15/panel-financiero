@@ -16,7 +16,7 @@ export async function verifyHerramientasSearch(page, base) {
     await root.getByRole("heading", { name: "Por dentro" }).waitFor();
     assert.equal(await root.locator(".s-herr-dentro-item").count(), 1);
     assert.match(await root.locator(".s-herr-dentro-item").innerText(), /Corte del día/);
-    assert.match(await root.getByRole("status").innerText(), /1 funciones internas/);
+    assert.match(await root.getByRole("status", { name: "Resultados de búsqueda" }).innerText(), /1 función interna/);
     await search.fill("zzz ninguna coincidencia");
     await root.getByText("Sin coincidencias.", { exact: false }).waitFor();
     assert.equal(await root.locator(".s-herr-dentro-item").count(), 0);
@@ -33,4 +33,37 @@ export async function verifyHerramientasSearch(page, base) {
   }
   await page.setViewportSize({ width: 390, height: 844 });
   console.log("PASS Herramientas: shared search, internal results and canonical navigation 320/390/430");
+}
+
+/** Fijar una sola vez, recuperar foco, no prometer persistencia si se pierde. */
+export async function verifyHerramientasPins(page, base) {
+  await page.goto(`${base}/herramientas/todas`);
+  const root = page.locator(".s-herr");
+  await root.waitFor();
+  const pinned = root.getByRole("region", { name: "Fijadas" });
+  const first = root.getByRole("button", { name: "Fijar Simulador arriba" });
+  await first.focus();
+  await page.keyboard.press("Enter");
+  await pinned.getByRole("link", { name: /Simulador/ }).waitFor();
+  assert.equal(await root.getByRole("link", { name: /Simulador/ }).count(), 1);
+  const unpin = pinned.getByRole("button", { name: "Soltar Simulador" });
+  assert.equal(await unpin.evaluate(node => document.activeElement === node), true);
+  await page.reload();
+  await pinned.getByRole("link", { name: /Simulador/ }).waitFor();
+  await unpin.click();
+  await first.waitFor();
+  assert.equal(await root.getByRole("link", { name: /Simulador/ }).count(), 1);
+  // Storage failure must not look like a successful persistent favorite.
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key === "panel-financiero-herramientas-fijadas-v1") throw new DOMException("Quota", "QuotaExceededError");
+      return original.call(this, key, value);
+    };
+  });
+  await first.click();
+  assert.match(await root.getByRole("status", { name: "Estado de herramientas fijadas" }).innerText(), /No se pudo guardar/);
+  await page.reload();
+  await first.waitFor();
+  console.log("PASS Herramientas: favoritos sin duplicación, foco, recarga y error de persistencia");
 }
