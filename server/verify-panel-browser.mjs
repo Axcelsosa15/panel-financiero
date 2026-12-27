@@ -248,4 +248,38 @@ try{
   assert.deepEqual(mobile.errors,[]);
   await mobile.context.close();
   console.log("PASS 17 page workspaces: placement, resizing, legacy migration, persistent isolated prefs, draft state, no collisions, desktop/mobile geometry");
+  // Annual plan: selected month and civil month are different concepts, and
+  // recorded future deficits are not closed results. Nothing recorded is not green.
+  for(const width of [320,390,430]){
+    const context=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,reducedMotion:"reduce"});
+    const page=await context.newPage();await page.clock.setFixedTime(fixedToday);
+    const annualModel=seedToModel(initialData(fixedToday));
+    const current=annualModel.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12);
+    const future=annualModel.months.find(m=>m.kind==="plan"&&m.year===2027&&m.month===1);
+    assert.ok(current&&future);
+    annualModel.settings.monthChoice=future.label;annualModel.txns=[{id:50001,monthId:future.id,week:1,section:"fijo",name:"Previsto QA",date:"2027-01-02",amount:80,sortOrder:0}];
+    await page.addInitScript(({dataKey,annualModel})=>{if(!localStorage.getItem(dataKey))localStorage.setItem(dataKey,JSON.stringify(annualModel));},{dataKey,annualModel});
+    const root=await go(page,"/anual","anual");
+    const currentRow=root.locator('a[href="#/mes/'+current.id+'"]').first().locator('../..');
+    const futureRow=root.locator('a[href="#/mes/'+future.id+'"]').first().locator('../..');
+    await currentRow.getByText("Este mes",{exact:true}).waitFor();
+    await futureRow.getByText("Seleccionado",{exact:true}).waitFor();
+    await futureRow.getByText("Previsto",{exact:true}).waitFor();
+    assert.ok(await futureRow.getByText("-$80",{exact:true}).count());
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    const before=await page.evaluate(k=>localStorage.getItem(k),dataKey);
+    assert.equal(JSON.parse(before).txns.length,1);
+    await page.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.txns=[];localStorage.setItem(k,JSON.stringify(m));},dataKey);
+    await page.reload();
+    await page.getByText("Sin registros para evaluar faltantes",{exact:true}).waitFor();
+    const income=page.locator(".ops-cell").filter({hasText:"Ingreso acumulado del plan"});
+    assert.equal(await income.locator(".ops-value").textContent(),"—");
+    const flow=page.locator(".ops-cell").filter({hasText:"Sobrante del plan hasta el mes"});
+    assert.equal(await flow.locator(".ops-value").textContent(),"—");
+    assert.equal(await flow.evaluate(e=>e.classList.contains("ops-good")),false);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns.length,dataKey),0);
+    await context.close();
+  }
+  console.log("PASS annual current/selected/anticipated and no-data evidence, 320/390/430");
 }finally{await browser.close()}
