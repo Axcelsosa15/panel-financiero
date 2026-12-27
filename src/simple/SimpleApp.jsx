@@ -206,15 +206,29 @@ export default function SimpleApp({
   }, [sheetOpen]);
 
   // Con 7 pestañas no caben todas en el teléfono: la activa siempre a la vista.
-  useEffect(() => {
+  // The route is unchanged when rotating, resizing, or increasing text size.
+  // Keep the indicator visible without scrolling the reading area vertically.
+  useLayoutEffect(() => {
     const tabs = tabsRef.current;
     const active = tabs?.querySelector('[aria-current="page"]');
-    if (!active || tabs.scrollWidth <= tabs.clientWidth) return;
-    const bar = tabs.getBoundingClientRect(), item = active.getBoundingClientRect();
-    if (item.left < bar.left || item.right > bar.right) {
-      tabs.scrollTo({ left: tabs.scrollLeft + item.left - bar.left - (bar.width - item.width) / 2, behavior: "instant" });
-    }
-  }, [route]);
+    if (!tabs || !active) return;
+    const asegurarVisible = () => {
+      if (tabs.scrollWidth <= tabs.clientWidth) return;
+      const bar = tabs.getBoundingClientRect(), item = active.getBoundingClientRect();
+      if (item.left < bar.left || item.right > bar.right) {
+        tabs.scrollTo({ left: tabs.scrollLeft + item.left - bar.left - Math.max(0, (bar.width - item.width) / 2), behavior: "instant" });
+      }
+    };
+    asegurarVisible();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(asegurarVisible) : null;
+    observer?.observe(tabs);
+    observer?.observe(active);
+    window.addEventListener("resize", asegurarVisible);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", asegurarVisible);
+    };
+  }, [route, layoutV3, compact]);
 
   useFrameLinks(frameRef, route);
 
