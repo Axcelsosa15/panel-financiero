@@ -114,7 +114,12 @@ export function normalizeImportModel(raw) {
   // sections; the versioned export has always contained the core lists.
   if(data.formatVersion!=null&&![1,"1"].includes(data.formatVersion))fail("Versión del respaldo no compatible. Usa una versión del panel que pueda leerlo.");
   const core=[["months",data.months],["txns",data.txns??data.transactions]];
-  if(data.formatVersion!=null)core.push(["categories",data.categories],["debts",data.debts],["budgetLines",data.budgetLines??data.budget]);
+  if(data.formatVersion!=null)core.push(
+    ["categories",data.categories],["debts",data.debts],["budgetLines",data.budgetLines??data.budget],
+    // Every downloaded v1 backup (both local and SQLite) has included these
+    // lists since formatVersion was introduced. Missing differs from empty.
+    ...["accounts","propEvals","investmentAccounts","investments","investmentGoals","savings","manualPayments","plans","journal"].map(key=>[key,data[key]]),
+  );
   for(const [label,list] of core)if(!Array.isArray(list))fail(`Respaldo incompleto: falta la lista ${label}. No se reemplazaron tus datos.`);
 
   const monthChoice = String(settingsIn.monthChoice || "AUTO");
