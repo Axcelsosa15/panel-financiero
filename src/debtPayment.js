@@ -46,11 +46,24 @@ export function mesDeFecha(state, iso) {
   return months.find((month) => month.year === date.getFullYear() && month.month === date.getMonth() + 1) || null;
 }
 
-/** Lo que conviene cobrar: lo atrasado si lo hay, si no el mínimo. */
+/** Propone lo pendiente del ciclo, no el mínimo otra vez tras un pago.
+ * Un pago futuro no es efectivo. «Saldo a favor» o mínimo ya cubierto dejan
+ * el campo vacío: aún es posible registrar un abono voluntario distinto. */
 export function montoSugerido(debt) {
-  if (debt?.overdue && Number(debt.overdueAmount) > 0) return String(debt.overdueAmount);
-  if (Number(debt?.minPayment) > 0) return String(debt.minPayment);
-  return "";
+  if (debt?.currentBalance != null && debt.currentBalance !== "" && Number(debt.currentBalance) <= 0) return "";
+  if (debt?.overdue && debt.overdueAmount != null) {
+    const amount = leerMonto(debt.overdueAmount).value;
+    return amount > 0 ? String(amount) : "";
+  }
+  const minimum = leerMonto(debt?.minPayment).value;
+  if (!(minimum > 0)) return "";
+  // El motor asigna anticipos al ciclo correcto. Para deudas sin día de pago,
+  // queda la evidencia del mes; no usamos el total registrado (incluye futuro).
+  const evidence = debt?.paidInCycle ?? debt?.actualPaymentThisMonth;
+  const paid = evidence == null ? 0 : leerMonto(evidence).value;
+  if (paid == null) return "";
+  const remaining = Math.round(minimum * 100) - Math.round(paid * 100);
+  return remaining > 0 ? String(remaining / 100) : "";
 }
 
 // Solo fechas civiles exactas; asDate por sí solo puede normalizar un día imposible.

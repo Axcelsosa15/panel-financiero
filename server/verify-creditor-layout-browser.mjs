@@ -78,10 +78,20 @@ for(const daily of ["actual","v3"])for(const width of [320,390]){
  // Pagar una deuda: la misma regla en su hoja.
  await p.getByRole("button",{name:"Registrar un pago de Deuda QA"}).tap();
  const pago=p.getByRole("dialog",{name:"Pago de Deuda QA"});assert.equal(await pago.getByLabel("Cuenta",{exact:true}).inputValue(),"2",label+": Pagar propone B");
+ assert.equal(await pago.getByLabel("Monto del pago").inputValue(),"40",label+": solo propone el mínimo restante, no $50 otra vez");
  await pago.getByText("La de tu último pago",{exact:true}).waitFor();
  await pago.getByLabel("Cuenta",{exact:true}).selectOption("1");assert.equal(await pago.getByText("La de tu último pago",{exact:true}).count(),0);
  await pago.getByRole("button",{name:"Registrar pago",exact:true}).tap();await pago.waitFor({state:"detached"});
- ultimo=(await txns()).at(-1);assert.deepEqual([ultimo.name,ultimo.accountId],["Deuda QA",1],label+": manda la que eliges");
+ ultimo=(await txns()).at(-1);assert.deepEqual([ultimo.name,ultimo.amount,ultimo.accountId],["Deuda QA",40,1],label+": manda la cuenta elegida y solo el saldo pendiente");
+ // Pagos fijos removes a covered entry from the pending list. Open the
+ // shared editor from Pasivos to verify a voluntary second payment is blank.
+ await p.goto(root+"#/plan/pasivos");
+ await p.getByRole("button",{name:"Detalle de Deuda QA"}).tap();
+ await p.getByRole("button",{name:"Registrar un pago de Deuda QA"}).tap();
+ await pago.getByText(/Mínimo del ciclo cubierto/).waitFor();
+ assert.equal(await pago.getByLabel("Monto del pago").inputValue(),"",label+": un mínimo cubierto no se sugiere otra vez");
+ assert.equal(await pago.getByRole("button",{name:"Registrar pago",exact:true}).isDisabled(),true);
+ await pago.getByRole("button",{name:"Cerrar",exact:true}).tap();await pago.waitFor({state:"detached"});
  assert.equal((await txns()).length,5);
  assert.deepEqual(errors,[]);await cx.close();console.log("PASS cuenta sugerida",label);
 }
