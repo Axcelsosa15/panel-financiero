@@ -61,7 +61,7 @@ try {
   const eyebrow = p.locator(".s-page-head .s-eyebrow");
   assert.match(await text(eyebrow), /viernes 18 de diciembre/, "antes de medianoche el panel dice viernes 18");
   assert.match(await text(clock), /11:59:\d\d PM/, "el reloj muestra la hora");
-  assert.match(await text(clock), /Día nuevo en \d\ds/, "cuenta regresiva a las 12:00 AM");
+  assert.match(await text(clock), /12 AM en \d\ds/, "cuenta regresiva a las 12:00 AM");
   assert.match(await clock.getAttribute("aria-label"), /cambio de fecha a medianoche/);
 
 
@@ -87,7 +87,7 @@ try {
   assert.match(await text(notice), /Lo que estás escribiendo sigue ahí/, "el aviso dice que el formulario espera");
   assert.equal(await p.locator("#s-quick-amount").inputValue(), "7", "a medianoche no se borra lo que escribías");
   assert.match(await text(clock), /12:00:\d\d AM/);
-  assert.match(await text(clock), /Día nuevo en 23h 59m \d\ds/, "la cuenta empieza el día nuevo");
+  assert.match(await text(clock), /12 AM en 23h 59m \d\ds/, "la cuenta empieza el día nuevo");
 
   // Al dejar el formulario, las pestañas pasan al día nuevo.
   await p.keyboard.press("Escape");
@@ -116,7 +116,7 @@ try {
   const today = d.locator(".shell-today");
   assert.match(await text(today), /Hoy 18\/12\/2026/);
   assert.match(await text(deskClock), /10:00:\d\d PM/);
-  assert.match(await text(deskClock), /Día nuevo en 1h 59m \d\ds|Día nuevo en 2h 00m 00s/);
+  assert.match(await text(deskClock), /12 AM en 1h 59m \d\ds|12 AM en 2h 00m 00s/);
   await d.locator(".shell-context").screenshot({ path: "qa-screenshots/72-reloj-escritorio.png" });
 
   // La hora salta (pantalla apagada toda la noche) y la app vuelve a primer plano.
@@ -126,7 +126,7 @@ try {
   assert.match(await text(today), /Hoy 19\/12\/2026/, "el panel completo también pasó al día nuevo");
   await d.clock.runFor(2_000);
   assert.match(await text(deskClock), /7:00:\d\d AM/);
-  assert.match(await text(deskClock), /Día nuevo en 1[67]h \d\dm \d\ds/);
+  assert.match(await text(deskClock), /12 AM en 1[67]h \d\dm \d\ds/);
   await noOverflow(d, "escritorio");
   assert.deepEqual(desk.errors, []);
   await desk.context.close();
@@ -156,7 +156,7 @@ try {
     await compact.page.goto(`${base}/herramientas/todas`);
     const timer = compact.page.locator(".s-top .day-clock");
     await timer.waitFor();
-    assert.match(await text(timer), /Día nuevo en 11h 00m/);
+    assert.match(await text(timer), /12 AM en 11h 00m/);
     assert.match(await timer.getAttribute("aria-label"), /medianoche/);
     await noOverflow(compact.page, `reloj ${width}`);
     assert.deepEqual(compact.errors, []);

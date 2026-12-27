@@ -78,7 +78,7 @@
    fila (presupuesto de alto en server/verify-topshell-browser.mjs) y sin
    recortar el nombre de la página ni el mes (server/verify-mobile-audit-browser.mjs).
    Por eso aquí queda «Hoy 18/12 · 2h 13m»: sin el año, sin la hora, sin
-   «Día nuevo en» y sin segundos; el título y la etiqueta accesible siguen
+   «12 AM en» y sin segundos; el título y la etiqueta accesible siguen
    diciendo qué es. La cuenta va con «h» y «m» para que no se lea como una
    hora sin AM/PM. */
 @media (max-width: 760px) {
