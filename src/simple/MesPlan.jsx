@@ -1,3 +1,4 @@
+import { focoMovimientoAlQuitar } from "../focoAlQuitar.js";
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
@@ -213,8 +214,9 @@ export function TxnRow({ txn, section, listId, accounts, selected, onToggle, ope
               className="s-ghost is-danger"
               onClick={({ currentTarget }) => {
                 if (!window.confirm("¿Quitar este movimiento?")) return;
+                const restore = focoMovimientoAlQuitar(currentTarget);
                 suavizarBaja([currentTarget.closest("li")]);
-                save(() => api.deleteTxn(txn.id));
+                save(() => api.deleteTxn(txn.id)).then(restore, () => {});
               }}
             >
               Quitar
@@ -244,8 +246,9 @@ export function TransferRow({ txn, accounts, selected, onToggle, save }) {
           className="s-mrow-more is-danger"
           onClick={({ currentTarget }) => {
             if (!window.confirm("¿Eliminar esta transferencia (ambos lados)?")) return;
+            const restore = focoMovimientoAlQuitar(currentTarget);
             suavizarBaja([currentTarget.closest("li")]);
-            save(() => api.deleteTxn(txn.id));
+            save(() => api.deleteTxn(txn.id)).then(restore, () => {});
           }}
         >
           Quitar
@@ -374,9 +377,10 @@ export default function MesPlan({ state, save, route }) {
 
   acciones.current = { toggle, toggleOpen, save, guard };
 
-  async function bulkDelete() {
+  async function bulkDelete(event) {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
+    const restore = focoMovimientoAlQuitar(event?.currentTarget);
     try {
       const ids = deletableIds(selectedVisible, visible);
       suavizarBaja(ids.map((id) => document.getElementById(`mov-${id}`)));
@@ -385,6 +389,7 @@ export default function MesPlan({ state, save, route }) {
       return; // save() ya enseña el error; la selección queda para reintentar
     }
     setSelected(clearSelection());
+    restore();
   }
 
   async function bulkMarkPaid() {

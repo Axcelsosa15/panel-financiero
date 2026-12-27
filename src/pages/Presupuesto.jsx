@@ -1,3 +1,4 @@
+import { focoPresupuestoAlQuitar } from "../focoAlQuitar.js";
 import {useSubmitLock} from "../useSubmitLock.js";
 import {useDraftGuard} from "../draftGuard.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
@@ -238,11 +239,12 @@ function Lines({ group, lines, week, state, save }) {
                     className="danger"
                     type="button"
                     aria-label={`Quitar ${line.name || "línea sin nombre"}`}
-                    onClick={() => {
+                    onClick={({ currentTarget }) => {
                       const plan = Number(line.monthlyAmount) || 0;
                       const detail = plan ? ` (plan ${money(plan)})` : "";
                       if (!window.confirm(`¿Quitar «${line.name || "línea sin nombre"}»${detail} del presupuesto? Los movimientos que ya anotaste no se borran.`)) return;
-                      save(() => api.deleteBudget(line.id));
+                      const restore = focoPresupuestoAlQuitar(currentTarget);
+                      save(() => api.deleteBudget(line.id)).then(restore, () => {});
                     }}
                   >
                     Quitar
