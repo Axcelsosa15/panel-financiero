@@ -598,6 +598,12 @@ export function compute(model, todayInput) {
     const incomplete = paymentAllocationAmbiguous || (Boolean(debt.name) && [debt.currentBalance, debt.apr, debt.minPayment, debt.dueDay].some(isBlank));
     const cycle = debt.name ? cycleDue(today, debt.dueDay) : null;
     const cycleMonth = cycle ? months.find(month => month.year === cycle.getFullYear() && month.month === cycle.getMonth() + 1) : null;
+    // Evidencia de la atribución que ya calcula el motor: solo pagos efectivos,
+    // asignados a este acreedor, de su ciclo actual o próximo vencimiento.
+    const relevantDues = new Map([cycle, due].filter(Boolean).map(date => [isoDate(date).slice(0, 7), isoDate(date)]));
+    const earlyPaymentEvidence = (actualEarlyByDebt.get(debt.id) || [])
+      .filter(txn => relevantDues.has(txn.cycle))
+      .map(txn => ({ txnId: txn.id, monthId: txn.monthId, date: txn.date, due: relevantDues.get(txn.cycle), amount: txn.amount }));
     // Conserva la regla previa para el primer pago anticipado; se excluye lo no ejecutado.
     const paidInCycle = debt.name && cycle
       ? (centsOf(sumCents(confirmedTxns.filter(txn => cycleMonth && txn.monthId === cycleMonth.id), txn => txn.amount))
@@ -626,6 +632,7 @@ export function compute(model, todayInput) {
       actualPaid,
       actualPaidViaMes,
       actualPaidViaManual,
+      earlyPaymentEvidence,
       balanceAfter: isBlank(debt.currentBalance) ? null : (centsOf(debt.currentBalance) - centsOf(num(actualPaymentThisMonth))) / 100,
       monthlyInterest,
       monthsToPayoff,

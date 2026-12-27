@@ -140,7 +140,7 @@ for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]) {
  ];
  data.txns=[];data.budgetLines=[];data.manualPayments=[];
  const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
- await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(new Date("2026-12-16T12:00:00-05:00"));
  const errors=[];p.on("pageerror",e=>errors.push(e.message));
  await p.addInitScript(({data,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{data,key,daily});
@@ -161,5 +161,31 @@ for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]) {
  await p.getByText(/Al ritmo de pago actual terminas tus deudas en:/).getByText("Por confirmar",{exact:true}).waitFor();
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
  await cx.close();console.log("PASS APR desconocido distinto de cero en Pasivos y Movimientos",daily,width);
+}
+// The real early payment's attribution is visible and reaches the source row.
+for (const [daily,width] of [["actual",320],["v3",390],["actual",430]]) {
+ const data=seedToModel(initialData(new Date(2026,11,24)));
+ const dec=data.months.find(m=>m.year===2026&&m.month===12);
+ data.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:500,sortOrder:1}];
+ data.debts=[{id:1,name:"Anticipada QA",currentBalance:500,minPayment:50,apr:.1,dueDay:1,sortOrder:1},{id:2,name:"Futura QA",currentBalance:400,minPayment:50,apr:.1,dueDay:1,sortOrder:2}];
+ data.txns=[{id:1,monthId:dec.id,week:1,section:"deuda",name:"Anticipada QA",date:"2026-12-01",amount:50,paid:1,accountId:1,sortOrder:1},{id:2,monthId:dec.id,week:4,section:"deuda",name:"Anticipada QA",date:"2026-12-29",amount:49.99,paid:1,accountId:1,sortOrder:2},{id:3,monthId:dec.id,week:4,section:"deuda",name:"Futura QA",date:"2026-12-31",amount:50,paid:1,accountId:1,sortOrder:3}];
+ data.budgetLines=[];data.manualPayments=[];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+ await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+ const p=await cx.newPage();await p.clock.setFixedTime(new Date("2026-12-30T12:00:00-05:00"));
+ await p.addInitScript(({data,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{data,key,daily});
+ await p.goto(base+"/plan/pasivos");await p.getByRole("button",{name:"Detalle de Futura QA"}).click();
+ assert.equal(await p.getByRole("group",{name:"Detalle de Futura QA"}).getByRole("link",{name:"Ver movimiento →"}).count(),0,"el pago futuro sigue sin confirmar");
+ await p.getByRole("button",{name:"Detalle de Anticipada QA"}).click();
+ const detail=p.getByRole("group",{name:"Detalle de Anticipada QA"});
+ const link=detail.getByRole("link",{name:"Ver movimiento →"});
+ await link.waitFor();assert.match(await detail.innerText(),/Pago del 29 dic: \$49\.99 aplicado al vencimiento del 1 ene/);
+ assert.equal(await link.getAttribute("href"),`#/plan/mes/${dec.id}#mov-2`);
+ assert.ok(await link.evaluate(e=>e.getBoundingClientRect().height>=43.5));
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ const stored=await p.evaluate(k=>localStorage.getItem(k),key);
+ await link.click();await p.locator("#mov-2").waitFor();
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),stored,"la evidencia es solo lectura");
+ await cx.close();console.log("PASS evidencia de pago anticipado",daily,width);
 }
 }finally{await browser.close();}
