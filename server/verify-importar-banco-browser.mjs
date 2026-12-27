@@ -295,6 +295,35 @@ try {
     await mal.getByText("ya importado").waitFor();
     assert.equal(await save.count(),0);
     assert.deepEqual(await read(),afterPunctuation,"reintentar no duplica");
+    // Offer a rule only AFTER a successful batch with a deliberate category.
+    for (const [merchant,confirm] of [["NUEVA CAFETERIA QA",false],["NUEVA FERRETERIA QA",true]]) {
+      const csv="Date,Description,Amount\n"+ (confirm?["0.21","0.22","0.23"]:["0.11","0.12","0.13"]).map((m,i)=>`12/${20+i}/2026,${merchant},-${m}`).join("\n")+"\n";
+      await input.setInputFiles(archivo(csv));
+      const nuevo=p.getByRole("region",{name:"Nuevos"});
+      await nuevo.waitFor();
+      await nuevo.getByRole("combobox",{name:new RegExp(merchant)}).first().selectOption(`nuevo:variable:${categoria}`);
+      assert.equal(await nuevo.getByRole("combobox",{name:new RegExp(merchant)}).count(),3);
+      assert.equal(await p.getByRole("button",{name:"Crear regla",exact:true}).count(),0);
+      const antes=await read();
+      await p.getByRole("button",{name:"Guardar 3 movimientos",exact:true}).click();
+      const offer=p.locator('[aria-label="Regla sugerida"]');await offer.waitFor();
+      assert.match(await offer.innerText(),/Guardaste 3 movimientos/);
+      const imported=await read();
+      assert.equal(imported.txns.length,antes.txns.length+3);
+      assert.deepEqual(imported.settings.reglas,antes.settings.reglas,"importar no crea regla");
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(confirm){
+        await offer.getByRole("button",{name:"Crear regla",exact:true}).click();
+        await p.getByText(/Regla guardada/).waitFor();
+        const after=await read();
+        assert.deepEqual(after.txns,imported.txns,"crear regla no vuelve a importar");
+        assert.ok(after.settings.reglas.some(r=>r.texto===merchant.toLowerCase()&&r.categoria===categoria));
+      } else {
+        await offer.getByRole("button",{name:"Ahora no",exact:true}).click();
+        assert.deepEqual(await read(),imported,"omitir no modifica nada");
+      }
+      await offer.waitFor({state:"detached"});
+    }
     await cx.close();console.log("ok  microtransacciones explícitas, saldo, deduplicación",width,daily);
   }
 
