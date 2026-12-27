@@ -1,4 +1,5 @@
 import "./browserFailureAnnotation.mjs";
+import { waitForPageState } from "./browserWait.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
@@ -47,6 +48,19 @@ try {
     await nav.locator(".gota").waitFor({state:"hidden"});
     await nav.locator(`a[href="${target}"]`).evaluate(e=>e.click());
     await nav.locator(`a[href="${target}"][aria-current="page"]`).waitFor();
+    await p.evaluate(()=>{window.__gotas.at(-1).currentTime=90;});
+    // The target rect was captured at the previous viewport. Resizing must
+    // release the old pixel marker instead of covering the active tab.
+    await p.evaluate(()=>{window.__resizeAnimationState=null;window.addEventListener("resize",()=>{window.__resizeAnimationState=window.__gotas.at(-1).playState;},{once:true});});
+    await p.setViewportSize({width:width<760?430:1120,height});
+    await waitForPageState(p,()=>window.__resizeAnimationState!==null);
+    assert.equal(await p.evaluate(()=>window.__resizeAnimationState),"idle","Resize immediately cancels stale marker geometry");
+    await nav.locator(".gota").waitFor({state:"hidden"});
+    assert.equal(await nav.locator('a[aria-current="page"]').getAttribute("href"),target,"Resize keeps the selected route");
+    await p.setViewportSize({width,height});
+    await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    await nav.locator(`a[href="${original}"]`).evaluate(e=>e.click());
+    await nav.locator(`a[href="${original}"][aria-current="page"]`).waitFor();
     await p.emulateMedia({reducedMotion:"reduce"});
     await nav.locator(".gota").waitFor({state:"hidden"});
     assert.equal(await p.evaluate(()=>window.__gotas.at(-1).playState),"idle","Motion setting change cancels a current animation");
