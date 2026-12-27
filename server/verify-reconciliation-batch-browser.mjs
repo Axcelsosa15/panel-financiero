@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
-const key="panel-financiero-model-v1",root="http://127.0.0.1:4173/panel-financiero/",today=new Date("2026-12-22T12:00:00-05:00");
+const key="panel-financiero-model-v1",root=process.env.QA_BASE_URL||"http://127.0.0.1:4173/panel-financiero/",today=new Date("2026-12-22T12:00:00-05:00");
 const m=seedToModel(initialData(today)),month=m.months[0];
 m.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1},{id:2,name:"Tarjeta QA",kind:"tarjeta",openingBalance:0,sortOrder:2}];
 const row=(id,name,amount,accountId=null,extra={})=>({id,monthId:month.id,week:3,section:"variable",name,date:"2026-12-18",amount,accountId,transferGroupId:null,sortOrder:id,...extra});
@@ -105,5 +105,58 @@ try{
   const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
   assert.ok(dims[1]<=dims[0]+2);
   assert.deepEqual(errors,[]);await cx.close();console.log("PASS asignación masiva",width,route,"preview/cancel/duplicate/stale/atomic/quota/undo");
+ }
+ // Mes, Semana and Día use the same review as Conciliación, but only the
+ // current selection. Even a candidate outside that selection is evidence.
+ for(const [width,daily,route] of [[320,"v3","/plan/mes/1"],[390,"actual","/plan/mes/1/semana/3"],[430,"v3","/plan/mes/1/dia/2026-12-18"],[1280,"actual","/mes/1"]]){
+  const scoped=structuredClone(m);scoped.months=[{id:1,year:2026,month:12,label:"Dic 2026",kind:"plan",sortOrder:1}];scoped.txns=scoped.txns.map(t=>({...t,monthId:1}));
+  const cx=await browser.newContext({viewport:{width,height:844},isMobile:width<700,hasTouch:width<700,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  await cx.addInitScript(({key,m,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"actual",daily}));}
+   window.qaWrites=0;const orig=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)window.qaWrites++;return orig.call(this,k,v);};},{key,m:scoped,daily});
+  const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(9000);const errors=[];p.on("pageerror",e=>errors.push(e.message));p.on("dialog",d=>d.accept());
+  await p.goto(root+"#"+route);
+  const rowCheck=id=>p.locator("#mov-"+id).getByRole("checkbox",{name:/Seleccionar/});
+  const panel=p.getByRole("region",{name:"Asignar cuenta en grupo"}),clear=p.getByRole("button",{name:"Limpiar",exact:true});
+  const get=(page=p)=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+  const writes=()=>p.evaluate(()=>window.qaWrites);
+  await rowCheck(1).waitFor();assert.equal(await panel.count(),0,"no wrapper before a selection");
+  const start=await get(),w0=await writes();
+  await rowCheck(1).check();await rowCheck(3).check();
+  const open=async()=>{const details=panel.locator("details");if(!await details.evaluate(el=>el.open))await details.locator("summary").click();await panel.getByLabel("Cuenta del grupo").selectOption("1");await panel.getByRole("button",{name:/Revisar grupo/}).click();await panel.getByRole("heading",{name:"Revisar asignación a Banco QA"}).waitFor();};
+  await open();
+  await panel.getByText("1 de 2",{exact:true}).waitFor();
+  assert.equal(await panel.getByLabel("Seleccionar #2").count(),0,"unselected movement not offered");
+  assert.equal(await panel.getByLabel("Seleccionar #3").isChecked(),false,"duplicate outside selection requires explicit review");
+  await panel.getByLabel("Seleccionar #3").check();
+  const apply=panel.getByRole("button",{name:/Aplicar asignación/});
+  assert.ok(await apply.isDisabled());await panel.getByText(/Confirmo que revisé las coincidencias/).click();assert.ok(await apply.isEnabled());
+  await clear.click();assert.ok(await apply.isDisabled());assert.match(await panel.getByRole("alert").innerText(),/selección de movimientos cambió/);
+  await panel.getByRole("button",{name:"Cancelar asignación"}).click();assert.equal(await panel.count(),0,"cancel empty selection removes wrapper");
+  assert.deepEqual(await get(),start);assert.equal(await writes(),w0);
+  await rowCheck(1).check();await rowCheck(3).check();await open();await panel.getByLabel("Seleccionar #3").check();await panel.getByText(/Confirmo que revisé/).click();
+  const other=await cx.newPage();await other.clock.setFixedTime(today);await other.goto(root+"#/hoy");await other.locator("h1").first().waitFor();
+  const change=async(id,field,value)=>{
+   for(let i=0;i<60;i++){if(JSON.stringify(await get(other))===JSON.stringify(await get()))break;await other.waitForTimeout(25);}
+   const changed=await other.evaluate(({key,id,field,value})=>{const current=JSON.parse(localStorage.getItem(key));current.txns.find(t=>t.id===id)[field]=value;localStorage.setItem(key,JSON.stringify(current));return current.txns;},{key,id,field,value});
+   for(let i=0;i<60;i++){if(JSON.stringify(await get())===JSON.stringify(changed))break;await p.waitForTimeout(25);}
+   return changed;
+  };
+  const changed=await change(4,"notes","Nueva evidencia QA"),wBlocked=await writes();
+  await apply.click();await panel.getByRole("alert").waitFor();assert.match(await panel.getByRole("alert").innerText(),/coincidencias cambiaron/);assert.deepEqual(await get(),changed);assert.equal(await writes(),wBlocked);
+  await panel.getByRole("button",{name:"Cancelar asignación"}).click();await open();
+  const beforeApply=await writes();
+  await apply.evaluate(btn=>{btn.click();btn.click()});await panel.getByText("Cuenta asignada a 1 movimiento.",{exact:true}).waitFor();
+  assert.equal(await writes(),beforeApply+1);assert.equal((await get()).find(t=>t.id===1).accountId,1);assert.equal((await get()).find(t=>t.id===3).accountId,null);
+  await clear.click();const undo=panel.getByRole("button",{name:/Deshacer asignación del grupo/});
+  await undo.waitFor();await undo.click();await panel.getByText(/Asignación deshecha/).waitFor();assert.deepEqual(await get(),changed,"undo survives clearing selection");
+  await rowCheck(1).check();await open();await apply.click();await panel.getByText("Cuenta asignada a 1 movimiento.",{exact:true}).waitFor();
+  const stale=await change(1,"amount",11),wStale=await writes();await undo.click();await panel.getByRole("alert").waitFor();
+  assert.match(await panel.getByRole("alert").innerText(),/grupo cambió/);assert.deepEqual(await get(),stale);assert.equal(await writes(),wStale);
+  await p.reload();await rowCheck(1).waitFor();assert.deepEqual(await get(),stale);assert.equal(await panel.count(),0,"reload preserves assignment without inventing an inverse");
+  await rowCheck(3).check();await open();const targets=await panel.locator("button,select,summary,label.rev-batch-item").evaluateAll(nodes=>nodes.filter(n=>n.getClientRects().length).map(n=>({tag:n.tagName,h:n.getBoundingClientRect().height})));
+  if(width<700)assert.ok(targets.every(t=>t.h>=43),JSON.stringify(targets));
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2));
+  assert.deepEqual(errors,[]);await cx.close();console.log("PASS asignación selección",width,route,"same duplicate preview, scope change, concurrency, double tap, empty selection undo, reload");
  }
 }finally{await browser.close();}
