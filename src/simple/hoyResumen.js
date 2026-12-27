@@ -274,8 +274,15 @@ export function destinoProximo(item) {
 export function estadoRitmoHoy(ritmo, salioHoy) {
   if (!ritmo) return null;
   const salio = cents(salioHoy);
-  if (ritmo.exceso > 0 || ritmo.porDia <= 0) {
+  if (ritmo.exceso > 0) {
     return { nivel: "pasado", etiqueta: "Pasado este mes", salio, quedaHoy: 0, pct: 100 };
+  }
+  // No room today is not proof of overspending this month. The daily ratio
+  // has no denominator; an actual expense can exceed $0 without inventing
+  // a percentage or falsely claiming the entire month is already over.
+  if (ritmo.porDia <= 0) {
+    return { nivel: salio > 0 ? "pasado" : "apretado", etiqueta: salio > 0 ? "Pasado hoy" : "Sin margen hoy",
+      salio, quedaHoy: cents(-salio) || 0, pct: null };
   }
   const pct = Math.round((salio / ritmo.porDia) * 100);
   const nivel = salio > ritmo.porDia ? "pasado" : pct >= 80 ? "apretado" : "bien";

@@ -97,6 +97,13 @@ check("mes pasado: ritmo $0, exceso aparte, estado pasado", () => {
   assert.equal(s.manana.presupuesto, 0);
 });
 
+check("sin margen diario redondeado no inventa exceso ni porcentaje", () => {
+  const s=ritmoSnapshot({...base,budgetTotal:1000,gastadoMes:999.99,gastadoHoy:0,diasRestantes:31});
+  assert.equal(s.mes.restante,.01);assert.equal(s.hoy.presupuesto,0);
+  assert.equal(s.hoy.queda,0);assert.equal(s.hoy.exceso,0);assert.equal(s.hoy.pctUsado,null);
+  assert.equal(s.excesoMes,0);assert.equal(s.estado,"apretado");
+});
+
 check("sin límites no se inventan cifras", () => {
   const s = ritmoSnapshot({ ...base, budgetTotal: 0, gastadoMes: 300 });
   assert.equal(s.estado, "sin-presupuesto");

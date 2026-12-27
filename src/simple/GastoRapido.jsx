@@ -531,10 +531,10 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
                 {veredicto.barras.map((barra) => (
                   <li key={barra.id}>
                     <span>{barra.etiqueta}</span>
-                    <span className="s-bar is-thin" role="img" aria-label={`${barra.etiqueta}: ${barra.pct}% tras este gasto`}>
+                    <span className="s-bar is-thin" role="img" aria-label={barra.pct == null ? `${barra.etiqueta}: sin presupuesto asignado` : `${barra.etiqueta}: ${barra.pct}% tras este gasto`}>
                       <span style={{ "--llena": `${Math.min(100, barra.pct ?? 0)}%` }} />
                     </span>
-                    <span>{barra.pct}%</span>
+                    <span>{barra.pct == null ? "—" : `${barra.pct}%`}</span>
                   </li>
                 ))}
               </ul>
