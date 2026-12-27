@@ -936,7 +936,11 @@ export async function restoreCloudVersion(sourceRev) {
   try {
     const rev = await fetchRev(supabase, owner);
     if (rev == null) throw new Error("La nube no tiene datos todavía.");
-    await clientApi.backupCurrent(`antes de volver a una versión guardada (${rev})`);
+    const backup = await clientApi.backupCurrent(`antes de volver a una versión guardada (${rev})`);
+    if (userId !== owner || project !== projectScope()) return null;
+    if (backup === "failed" || backup === "unreadable") {
+      throw new Error("No pude guardar un respaldo de este aparato antes de restaurar. No se cambió nada: descarga el JSON o libera espacio y vuelve a intentar.");
+    }
     const result = await restorePanelRevision(supabase, owner, rev, Number(sourceRev), deviceLabel());
     if (!result.applied) throw new Error("La nube cambió mientras elegías. Vuelve a abrir la lista e intenta otra vez.");
     const fresh = await fetchRow(supabase, owner);

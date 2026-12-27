@@ -17,9 +17,11 @@ const store = new Map();
 let topeLocal = Infinity;
 let failSyncStamp = false;
 let failSyncBase = false;
+let failBackup = false;
 globalThis.localStorage = {
   getItem: (key) => (store.has(key) ? store.get(key) : null),
   setItem: (key, value) => {
+    if(failBackup && key.endsWith(".respaldo")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     if(failSyncStamp && key.endsWith(".sync-status")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     if(failSyncBase && key.endsWith(".sync") && JSON.parse(value).base) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     const total = [...store].reduce((sum, [k, v]) => sum + (k === key ? 0 : v.length), String(value).length);
@@ -354,6 +356,7 @@ globalThis.fetch = async (input, init = {}) => {
     return cuerpo.p_expected_rev === fila.rev ? subir(cuerpo.p_model) : responder({ applied: false, revision: fila.rev });
   }
   if (url.pathname.endsWith("/rpc/panel_restore_revision")) {
+    pedidos.push("restaurar");
     const respuesta = subir(versiones.get(cuerpo.p_source_rev));
     await alRestaurar();
     return respuesta;
@@ -556,6 +559,26 @@ await check("volver a una versión sin tocar nada deja exactamente esa versión"
   assert.equal(JSON.parse(store.get(`${STORAGE_KEY}.sync`)).dirty, false);
   assert.equal(JSON.parse(store.get(`${STORAGE_KEY}.sync-status`)).lastSync,cloud.getStatus().lastSync);
   assert.equal(cloud.getStatus().pending,false);
+});
+
+await check("volver a una versión exige respaldo local antes de modificar la nube", async () => {
+  await entrar(base);
+  versiones.set(3, cambiar(base, (m) => { m.txns[0].amount = 1; }));
+  alRestaurar = noop;
+  assert.equal(await clientApi.backupCurrent("previo QA"), "saved");
+  const previo = [store.get(STORAGE_KEY), store.get(BACKUP_KEY), store.get(`${STORAGE_KEY}.sync`)];
+  pedidos = [];
+  failBackup = true;
+  try {
+    await assert.rejects(() => cloud.restoreCloudVersion(3), /respaldo.*No se cambió nada/i);
+    assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY), store.get(`${STORAGE_KEY}.sync`)], previo);
+    assert.equal(fila.rev, 5, "no se creó una revisión remota");
+    assert.deepEqual(fila.model, base, "la nube queda igual");
+    assert.ok(!pedidos.includes("restaurar"), "ni siquiera se pidió la restauración");
+    assert.equal(cloud.getStatus().state, "error");
+  } finally { failBackup = false; }
+  assert.equal(await cloud.restoreCloudVersion(3), 6, "se puede volver a intentar");
+  assert.equal(clientApi.exportModel().txns[0].amount, 1);
 });
 
 await check("lo anotado mientras se restaura no se pierde", async () => {
