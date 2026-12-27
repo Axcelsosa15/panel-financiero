@@ -168,7 +168,7 @@ function calcular(state, cheque, cambios) {
   const estrategia = pago ? pago.estrategia : estrategiaDelPlan(state);
   const debts = state?.debts?.rows || [];
   const run = debts.some((debt) => Number(debt.currentBalance) > 0) ? simulate({ debts, strategy: estrategia, extra, start: inicioDeuda(state) }) : null;
-  const deuda = run && { meses: run.months, libre: run.freeLabel, interes: run.months == null ? null : run.interest, extra, estrategia };
+  const deuda = run && { meses: run.months, libre: run.freeLabel, interes: run.months == null ? null : run.interest, centPrecisionLimited: run.centPrecisionLimited, extra, estrategia };
 
   const salen = run ? salidasDelExtra(state, extra, run.months) : [], entran = [], sinCobro = [];
   for (const cambio of cambios) {

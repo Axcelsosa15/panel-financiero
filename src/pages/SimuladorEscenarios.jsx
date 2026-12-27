@@ -8,7 +8,8 @@
  * cambia únicamente con «Aplicar cambios al plan».
  */
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
-import { cuenta, fecha, fechaCorta, money, moneyWhole } from "../format";
+import { cuenta, fecha, fechaCorta, money } from "../format";
+import { sumCents } from "../../server/finance.js";
 import { paycheckDefaults } from "../paycheck.js";
 import { savedScenario } from "../paycheckScenario.js";
 import { themeColors } from "../themeColors";
@@ -302,12 +303,13 @@ function Columna({ letra, r, cambios, state, cheque, plan, hayDeuda, busy, onPro
   const pago = cambios?.find((row) => row.tipo === "deuda");
   const deuda = calculado ? r.deuda : null;
   const antes = letra && deuda?.meses != null && plan?.deuda?.meses != null ? plan.deuda.meses - deuda.meses : 0;
-  const ahorro = letra && deuda?.interes != null && plan?.deuda?.interes != null ? plan.deuda.interes - deuda.interes : 0;
+  const ahorro = letra && deuda?.interes != null && plan?.deuda?.interes != null ? sumCents([plan.deuda.interes, -deuda.interes], value => value) : 0;
   return (
     <section className={`sim-esc-col${letra ? "" : " es-plan"}`} aria-label={letra ? `Escenario ${letra}, resultado` : "Tu plan de hoy, resultado"} data-col={letra || "plan"}>
       <header>
         <h3>{letra ? `Escenario ${letra}` : "Tu plan de hoy"}</h3>
         <p>{letra ? lista(cambios.map(resumen)) : "Sin cambios"}</p>
+        {deuda?.centPrecisionLimited ? <p className="warn-text">Importes extremos: precisión limitada.</p> : null}
       </header>
       <dl>
         <div>
@@ -328,7 +330,7 @@ function Columna({ letra, r, cambios, state, cheque, plan, hayDeuda, busy, onPro
             </div>
             <div>
               <dt>Interés total</dt>
-              <dd data-dato="interes">{deuda?.interes == null ? "—" : <>{moneyWhole(deuda.interes)}{Math.abs(ahorro) >= 0.5 ? <small> {moneyWhole(Math.abs(ahorro))} {ahorro > 0 ? "menos" : "más"}</small> : null}</>}</dd>
+              <dd data-dato="interes">{deuda?.interes == null ? "—" : <>{money(deuda.interes)}{Math.abs(ahorro) >= 0.01 ? <small> {money(Math.abs(ahorro))} {ahorro > 0 ? "menos" : "más"}</small> : null}</>}</dd>
             </div>
           </>
         ) : null}
