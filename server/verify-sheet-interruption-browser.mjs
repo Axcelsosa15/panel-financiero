@@ -36,6 +36,36 @@ try {
   }
   assert.equal(await amount.inputValue(),"8.75");
   const modelBefore=await p.evaluate(k=>localStorage.getItem(k),key);
+  if(reducedMotion!=="reduce"){
+    // Escape can dismiss while a finger is still holding the sheet down.
+    // The closing animation must start at the visible offset, not jump up to
+    // its rest position, and the old surface must release its pointer.
+    await p.emulateMedia({reducedMotion:"no-preference"});await p.waitForTimeout(350);
+    const beforeCloseRest=await y();
+    await p.evaluate(()=>{
+      const sheet=document.querySelector(".s-sheet-quick"),handle=sheet.querySelector(".s-card-head");
+      handle.addEventListener("pointerdown",e=>{window.__activeDragPointer=e.pointerId;},{once:true});
+      const observer=new MutationObserver(()=>{if(sheet.parentElement?.classList.contains("is-saliendo")){
+        window.__activeDragClose={offset:parseFloat(sheet.style.getPropertyValue("--hoja-y"))||0,transform:sheet.style.transform,captured:handle.hasPointerCapture(window.__activeDragPointer)};observer.disconnect();
+      }});observer.observe(sheet.parentElement,{attributes:true,attributeFilter:["class"]});
+    });
+    await drag(beforeCloseRest+14,60);assert.ok(Math.abs((await y())-beforeCloseRest-60)<3);
+    await p.keyboard.press("Escape");await sheet.waitFor({state:"detached"});await touch("touchCancel");
+    const closed=await p.evaluate(()=>window.__activeDragClose);
+    assert.ok(Math.abs(closed.offset-60)<3,`Exit begins at visible offset: ${JSON.stringify(closed)}`);
+    assert.equal(closed.transform,"");assert.equal(closed.captured,false,"Closing releases active drag pointer");
+    await opener.tap();await sheet.waitFor();await p.waitForTimeout(350);assert.equal(await amount.inputValue(),"8.75");
+    // Crossing the desktop breakpoint mid-swipe should cancel the mobile
+    // gesture, not leave a translated dialog or let pointerup close it.
+    const rotatedRest=await y();
+    await drag(rotatedRest+14,60);
+    await p.setViewportSize({width:900,height});await p.waitForTimeout(180);
+    assert.equal(await sheet.evaluate(n=>n.style.transform),"","Desktop dialog is not left translated after rotation");
+    await touch("touchEnd");assert.equal(await sheet.isVisible(),true,"Release after rotation does not close the dialog");
+    await p.setViewportSize({width,height});await p.waitForTimeout(350);
+    assert.equal(await amount.inputValue(),"8.75");
+    await p.emulateMedia({reducedMotion:"reduce"});
+  }
   await drag(rest+14,Math.min(350,height*.6));await touch("touchEnd");await sheet.waitFor({state:"detached"});
   assert.ok(await opener.evaluate(e=>document.activeElement===e));await opener.tap();await sheet.waitFor();
   assert.equal(await amount.inputValue(),"8.75","Dismissed capture preserves draft");
