@@ -4,7 +4,7 @@ import {initialData} from "./initial.js";
 import {seedToModel} from "../src/clientStore.js";
 import assert from "node:assert/strict";
 
-const today=new Date(2026,11,24,12),raw=initialData(today),key="panel-financiero-model-v1",root="http://127.0.0.1:4173/panel-financiero/";
+const today=new Date(2026,11,24,12),raw=initialData(today),key="panel-financiero-model-v1",root=process.env.BASE_URL||"http://127.0.0.1:4173/panel-financiero/";
 const m=seedToModel(raw);m.settings.householdName="Auditoría · datos sintéticos";m.accounts=[{id:1,name:"Cuenta de ejemplo",kind:"banco",openingBalance:125,sortOrder:1},{id:2,name:"Tarjeta ejemplo",kind:"tarjeta",openingBalance:0,sortOrder:2}];
 m.debts=[{id:1,name:"Préstamo de ejemplo con nombre bastante largo y referencia de acreedor internacional",currentBalance:12345678.90,minPayment:1234567.89,apr:.16,dueDay:16,sortOrder:1},{id:2,name:"Tarjeta ficticia",currentBalance:2500,minPayment:100,apr:.24,dueDay:26,sortOrder:2}];
 m.budgetLines=[{id:1,group:"fijo",name:"Servicio de Internet con descripción muy larga para pruebas de responsive",monthlyAmount:987654.32,dueDay:18,sortOrder:1},{id:2,group:"variable",name:"Supermercado con descripción larga",monthlyAmount:200,week:1,sortOrder:2}];
@@ -13,7 +13,52 @@ m.plans=[];
 m.budgetLines.push({id:3,group:"fijo",name:"Seguro pagado",monthlyAmount:25,dueDay:15,sortOrder:3});
 m.txns.push({id:3,monthId:m.months.find(x=>x.year===2026&&x.month===12)?.id||m.months[0].id,week:3,section:"fijo",name:"Seguro pagado",date:"2026-12-15",amount:25,accountId:1,sortOrder:3});
 const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN});const results=[];
-try{for(const [width,height] of [[320,568],[390,844],[430,932],[1280,900]])for(const glass of [false,true]){
+// Pasivos is a different component from the fixed-payments list. A
+// 44px button alone can still leave the creditor in a 12px-wide column.
+async function verifyPasivosResponsive(){
+ for(const daily of ["actual","v3"])for(const width of [320,390,430])for(const zoom of [100,200]){
+  const label=daily+" "+width+" @"+zoom+"%",glass=daily==="v3";
+  const cx=await b.newContext({viewport:{width,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);
+  await p.addInitScript(({m,key,daily,glass})=>{
+   if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));localStorage.setItem("panel-financiero-simple-density","original");localStorage.setItem("panel-financiero-vidrio",glass?"on":"off");}
+  },{m,key,daily,glass});
+  await p.goto(root+"#/plan/pasivos");
+  const credit=p.locator("#deuda-1 .s-pas-fila");await credit.waitFor();
+  await p.evaluate(zoom=>document.documentElement.style.fontSize=zoom+"%",zoom);await p.evaluate(()=>document.fonts.ready);
+  // Linux CI and iPhone may resolve different fallback font metrics. Use a
+  // wider numeric fallback as an additional stress on the narrowest amount.
+  if(width===320&&zoom===200)await credit.locator(".s-amount-out").evaluate(e=>e.style.fontFamily='"DejaVu Sans", Arial, sans-serif');
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  const geometry=await credit.evaluate(e=>{
+   const rect=n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return {text:n.textContent,x:r.x,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,scroll:n.scrollWidth-n.clientWidth,font:parseFloat(s.fontSize),line:parseFloat(s.lineHeight)};};
+   return {button:rect(e),main:rect(e.querySelector(".s-list-main")),name:rect(e.querySelector(".s-list-main strong")),detail:rect(e.querySelector(".s-list-main small")),date:rect(e.querySelector(".s-date-chip")),fin:rect(e.querySelector(".s-pas-fila-fin")),amount:rect(e.querySelector(".s-amount-out")),status:rect(e.querySelector(".s-pill")),viewport:document.documentElement.clientWidth,doc:document.documentElement.scrollWidth};
+  });
+  assert.ok(geometry.button.height>=44&&geometry.button.width>=44,label+" tap");
+  assert.ok(geometry.button.right<=width+1&&geometry.button.x>=-1,label+" within phone viewport");
+  assert.ok(geometry.main.width>=geometry.button.width-12,label+" name gets entire row "+JSON.stringify(geometry.main));
+  assert.equal(geometry.name.text,m.debts[0].name,label+" full creditor name");
+  assert.match(geometry.detail.text,/APR 16.0%.*1,234,567.89/,label+" intact APR/minimum");
+  assert.equal(geometry.amount.text,"$12,345,678.90",label+" intact cents");
+  assert.match(geometry.status.text,/Atrasado.*1,234,567.89/,label+" intact status");
+  assert.ok(geometry.name.font>=zoom*0.16-0.2,label+" text respects font size");
+  assert.ok(geometry.name.height<=geometry.name.line*(zoom===100?5:9)+1,label+" name not letter-by-letter");
+  assert.ok(geometry.amount.height<=geometry.amount.line+1,label+" amount fits one line "+JSON.stringify(geometry.amount));
+  for(const field of ["name","detail","date","fin","amount","status"]){
+   assert.ok(geometry[field].scroll<=1&&geometry[field].x>=geometry.button.x-1&&geometry[field].right<=geometry.button.right+1,label+" "+field+" clipping");
+  }
+  assert.ok(geometry.viewport<=width+1&&geometry.doc<=width+1,label+" no layout expansion "+JSON.stringify(geometry));
+  assert.equal(await credit.getAttribute("aria-expanded"),"false");
+  await credit.tap();await p.locator("#deuda-1 .s-pas-detalle").waitFor();
+  assert.equal(await credit.getAttribute("aria-expanded"),"true");
+  await credit.tap();assert.equal(await credit.getAttribute("aria-expanded"),"false");
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,label+" viewing never writes");
+  assert.deepEqual(errors,[]);await cx.close();
+  console.log("PASS Pasivos responsive",label,"main",Math.round(geometry.main.width),"row height",Math.round(geometry.button.height));
+ }
+}
+try{await verifyPasivosResponsive();for(const [width,height] of [[320,568],[390,844],[430,932],[1280,900]])for(const glass of [false,true]){
 const cx=await b.newContext({viewport:{width,height},deviceScaleFactor:1,isMobile:width<600,hasTouch:width<600,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();await p.clock.setFixedTime(today);await p.addInitScript(({m,key,glass})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));localStorage.setItem("panel-financiero-simple-density","original");localStorage.setItem("panel-financiero-vidrio",glass?"on":"off");}},{m,key,glass});
 const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.goto(root+"#/plan/pagos-fijos");const rows=p.locator(".s-pf-list > li");await rows.first().waitFor();await p.evaluate(()=>document.fonts.ready);
 const info=await rows.evaluateAll(nodes=>{const rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.width),h:Math.round(r.height),overflow:e.scrollWidth-e.clientWidth,text:e.textContent.trim()}};return nodes.map(row=>({row:rect(row),date:rect(row.querySelector(".s-date-chip")),name:rect(row.querySelector(".s-list-main strong")),detail:rect(row.querySelector(".s-list-main small")),status:rect(row.querySelector(".s-pill")),amount:rect(row.querySelector(".s-amount-out")),action:rect(row.querySelector("button"))}));});

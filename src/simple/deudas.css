@@ -102,6 +102,53 @@
   .s-pas-filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .s-pas-filtros > .s-field:first-child { grid-column: 1 / -1; }
   .s-pas-crear { grid-template-columns: 1fr; }
+  /* Give the creditor its own full line, as in Pagos fijos. Date and
+     financial summary wrap as intact groups rather than squeezing the name
+     between a long amount and an overdue status. */
+  .simple .s-pas-lista,
+  .simple .s-pas-lista > li { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .simple .s-pas-lista .s-pas-fila {
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px 10px;
+    min-width: 0;
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+  .simple .s-pas-fila > .s-list-main {
+    order: -1;
+    flex: 1 1 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    text-align: start;
+  }
+  .simple .s-pas-fila .s-list-main strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    overflow: visible;
+  }
+  .simple .s-pas-fila > .s-date-chip { flex: 0 0 auto; max-width: 100%; }
+  .simple .s-pas-fila-fin {
+    flex: 1 1 max-content;
+    min-width: 0;
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    text-align: right;
+  }
+  .simple .s-pas-fila-fin > :is(.s-pill, .s-amount-out) {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+/* On 320px phones, recover the card's inner gutter for the list only.
+   A wide fallback font at 200% can otherwise wrap a complete currency value
+   despite the responsive group already occupying its own row. */
+@media (max-width: 360px) {
+  .simple .s-pasivos .s-pas-lista { margin-inline: -14px; }
+  .simple .s-pasivos .s-pas-lista .s-pas-fila { padding-inline: 0; }
 }
 .s-pas-pie { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
 .s-pas-pie .s-link { display: inline-flex; align-items: center; min-height: 44px; }
