@@ -162,7 +162,7 @@ for(const width of [320,390,430]){
 }
 // Distinct installment series sharing a label must both appear once
 // their future contractual month begins, even when December was pooled.
-for(const width of [320,390,430]) for(const paid of [false,true]){
+for(const width of [320,390,430]) for(const paid of [false,"fijo","variable","ahorro"]){
  const model=seedToModel(initialData(new Date(2026,11,16)));
  model.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
  model.settings.monthChoice="Dic 2026";model.settings.paycheck={net:0,hourlyNet:0,essentials:0,weekly:0,floor:0};
@@ -170,7 +170,7 @@ for(const width of [320,390,430]) for(const paid of [false,true]){
  model.budgetLines=[
   {id:1,group:"fijo",name:"Internet QA",monthlyAmount:100.01,dueDay:18,week:null,sortOrder:1,plan:{repeat:true,parts:[{date:"2027-01-05",amount:70.01},{date:"2027-01-18",amount:30}]}},
   {id:2,group:"fijo",name:"Internet QA",monthlyAmount:100.02,dueDay:18,week:null,sortOrder:2,plan:{repeat:true,parts:[{date:"2027-01-18",amount:100.02}]}}
- ];model.debts=[];model.txns=paid?[{id:1,monthId:1,week:3,date:"2026-12-15",section:"fijo",name:"Internet QA",amount:200.03,accountId:1,sortOrder:1}]:[];
+ ];model.debts=[];model.txns=paid?[{id:1,monthId:1,week:3,date:"2026-12-15",section:paid,name:"Internet QA",amount:200.03,accountId:1,sortOrder:1}]:[];
  const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
  await cx.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());
  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.install({time:new Date("2026-12-16T12:00:00-05:00")});
@@ -186,6 +186,6 @@ for(const width of [320,390,430]) for(const paid of [false,true]){
  row=p.locator(".pay-events article").filter({hasText:"18/01/2027"});
  assert.match(await row.innerText(),/\$30\.00[\s\S]*\$100\.02|\$100\.02[\s\S]*\$30\.00/);
  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
- await cx.close();console.log("PASS two distinct future installment series in both layouts",width,paid?"pooled current payment":"unpaid");
+ await cx.close();console.log("PASS two distinct future installment series in both layouts",width,paid?("pooled current payment "+paid):"unpaid");
 }
 }finally{await browser.close();}

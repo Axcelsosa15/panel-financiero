@@ -208,7 +208,8 @@ function dayDistanceIso(a, b) {
  * `cycle` ("YYYY-MM") says which month it covers instead of its date.
  * Optional liquidIds: only credit payments that hit banco/efectivo (cash-safe).
  * Optional poolFixedCycle: distribute fixed-section credits conservatively across
- * same-name/date/week fixed slots, without spilling to distinct dates or debts.
+ * same-name/date/week fixed slots, and match a unique near-date aggregate
+ * exactly for other expense sections, without spilling to distinct cycles.
  */
 export function allocateNamedPayments(bills, txns, opts = {}) {
   const paid = new Map(bills.map((bill) => [bill.key, 0]));
@@ -238,10 +239,13 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
     const paymentKey = t.cycle ? `${t.id}|${t.cycle}` : t.id;
     if (applied.has(paymentKey)) continue;
     const amount = num(t.amount);
-    const eligible = (billsByName.get(t.name) || []).filter((bill) => {
+    const sameCycle = (billsByName.get(t.name) || []).filter((bill) => {
       if (typeof opts.acceptPayment === "function" && !opts.acceptPayment(t, bill)) return false;
       if (bill.week != null && t.week != null && Number(t.week) !== Number(bill.week)) return false;
       if ((t.cycle || String(t.date).slice(0, 7)) !== String(bill.date).slice(0, 7)) return false;
+      return true;
+    });
+    const eligible = sameCycle.filter(bill => {
       const section = t.section || "";
       if (bill.kind === "deuda") {
         if (section === "deuda") return true;
@@ -253,7 +257,25 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
       // Cross-section credit only when name + amount + near due date match.
       return Math.abs(amount - num(bill.amount)) < 1e-9 && dayDistanceIso(t.date, bill.date) <= 3;
     });
-    if (!eligible.length) continue;
+    // The parent pooled same-name fixed lines before allocation. When no
+    // individual matches, allow their original aggregate amount to match a
+    // cross-section expense, but only for one exact near-date group. Never
+    // infer partial, excessive or ambiguous cross-section credits.
+    let aggregate = [];
+    if (opts.poolFixedCycle && !eligible.length && amount > 0 &&
+        (t.section === "variable" || t.section === "ahorro")) {
+      const groups = new Map();
+      for (const b of sameCycle) {
+        if (b.kind !== "fijo" || b.once || dayDistanceIso(t.date, b.date) > 3 || !(num(b.amount) > 0)) continue;
+        const key = JSON.stringify([b.date, b.day ?? null, b.week ?? null]);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(b);
+      }
+      const matches = [...groups.values()].filter(group => group.length > 1 &&
+        Math.abs(amount - group.reduce((sum, b) => sum + centsOf(num(b.amount)), 0) / 100) < 1e-9);
+      if (matches.length === 1) aggregate = matches[0];
+    }
+    if (!eligible.length && !aggregate.length) continue;
 
     const hasLiquid = t.accountId != null && (!requireLiquid || liquidIds.has(t.accountId));
     if (requireLiquid && !hasLiquid) {
@@ -266,9 +288,9 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
       if (byDate) return byDate;
       return Math.abs(num(a.amount) - amount) - Math.abs(num(b.amount) - amount);
     });
-    const best = eligible[0];
+    const best = eligible[0] || aggregate[0];
     applied.add(paymentKey);
-    const pool = opts.poolFixedCycle && t.section === "fijo" && best.kind === "fijo" && amount > 0
+    const pool = aggregate.length ? aggregate : opts.poolFixedCycle && t.section === "fijo" && best.kind === "fijo" && amount > 0
       ? eligible.filter(b => b.kind === "fijo" && b.date === best.date &&
         (b.week ?? null) === (best.week ?? null) && Boolean(b.once) === Boolean(best.once))
       : [];

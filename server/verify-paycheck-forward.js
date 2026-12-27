@@ -206,3 +206,25 @@ assert.equal(unrelatedIncome.due,200.03);
 const differentDates=plan(model({budgetLines:[planned1,{...planned2,dueDay:19}],txns:[t(1,"fijo","Internet",200.03,"2026-12-17")]}));
 assert.equal(differentDates.timeline.filter(r=>r.date==="2026-12-19").flatMap(r=>r.items).reduce((s,x)=>s+cents(x.amount),0),10002,"credit must not spill to different contractual dates");
 console.log("PASS pooled credits across same-cycle series: partial, future, excess, account and date isolation");
+// A payment in another expense section still matches the equivalent pooled
+// fixed obligation only by exact aggregate amount and near due date.
+for(const section of ["variable","ahorro"]){
+ for(const lines of [[planned1,planned2],[planned2,planned1],[planned1,plain],[plain,planned1]]){
+  const settled=plan(model({budgetLines:lines,txns:[t(1,section,"Internet",200.03,"2026-12-15")]}));
+  assert.equal(settled.due,0,`cross-section pooled ${section}`);
+  assert.equal(settled.available,799.97);
+  const future=plan(model({budgetLines:lines,txns:[t(1,section,"Internet",200.03,"2026-12-17")]}));
+  assert.equal(future.due,200.03);
+  const dec=future.timeline.filter(x=>x.date.startsWith("2026-12")).flatMap(x=>x.items);
+  assert.equal(dec.reduce((s,x)=>s+cents(x.amount),0),20003);
+  assert.equal(dec.filter(x=>x.ref.tipo==="movimiento"&&x.ref.id===1).reduce((s,x)=>s+cents(x.amount),0),20003);
+  for(const [amount,at,account] of [[200.02,"2026-12-15",1],[200.04,"2026-12-15",1],[200.03,"2026-12-14",1],[200.03,"2026-12-15",null]]){
+   assert.equal(plan(model({budgetLines:lines,txns:[t(1,section,"Internet",amount,at,account)]})).due,200.03);
+  }
+  const individual=plan(model({budgetLines:lines,txns:[t(1,section,"Internet",100.01,"2026-12-15")]}));
+  assert.equal(individual.due,100.02,"individual matching is unchanged");
+ }
+}
+const ambiguousPool=plan(model({budgetLines:[planned1,planned2,{...planned1,id:3,dueDay:17},{...planned2,id:4,dueDay:17}],txns:[t(1,"variable","Internet",200.03,"2026-12-15")]}));
+assert.equal(ambiguousPool.due,400.06,"do not guess between two aggregate matches");
+console.log("PASS cross-section aggregate exact matching, distinct obligations and ambiguity");
