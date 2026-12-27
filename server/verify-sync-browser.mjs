@@ -1149,7 +1149,26 @@ try {
   const backup = await textoRespaldo(other.page);
   assert.ok(backup && backup.includes("3.1"), "lo de este aparato quedó en el respaldo");
 
-  // 4b. Al salir, lo que solo está en este aparato (el respaldo) se avisa y se puede borrar.
+  // 4b. A silent storage rejection must not acknowledge the sign-out, even
+  // where the only local evidence is a backup of the prior household.
+  await other.page.setViewportSize({width:390,height:844});
+  await other.page.goto(`${base}/mas`);
+  const beforeStashFailure = await localModel(other.page);
+  await other.page.evaluate(() => {
+    window.qaStashSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key.startsWith("panel-financiero-model-v1.pendiente.")) return;
+      return window.qaStashSetItem.call(this,key,value);
+    };
+  });
+  await other.page.locator(".s-sync").getByRole("button", { name: "Cerrar sesión" }).click();
+  await other.page.locator(".s-sync").getByRole("alert").filter({hasText:"No pude apartar los datos de esta cuenta"}).waitFor();
+  assert.equal(await other.page.getByRole("form",{name:"Entrar"}).count(),0);
+  assert.equal(await localModel(other.page),beforeStashFailure);
+  assert.equal(await textoRespaldo(other.page),backup,"the only recoverable copy remains");
+  await other.page.evaluate(() => {Storage.prototype.setItem=window.qaStashSetItem;delete window.qaStashSetItem;});
+  console.log("PASS silent stash rejection: mobile sign-out stops and keeps current household plus backup");
+  // Al salir, lo que solo está en este aparato (el respaldo) se avisa y se puede borrar.
   await signOut(other.page);
   const stashed = () => other.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("panel-financiero-model-v1.pendiente.")));
   assert.equal((await stashed()).length, 1, "el respaldo queda aparte, no se pierde sin preguntar");

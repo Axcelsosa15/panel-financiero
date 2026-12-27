@@ -473,7 +473,12 @@ function putAwayLocal(owner) {
         backup: backup || readStash(who)?.backup || null,
       };
       try {
-        localStorage.setItem(STASH_PREFIX + who, JSON.stringify(stash));
+        const key = STASH_PREFIX + who;
+        const snapshot = JSON.stringify(stash);
+        localStorage.setItem(key, snapshot);
+        // Never clear the only live model/backup on an unconfirmed write.
+        // Some browser storage failures return without throwing.
+        if (localStorage.getItem(key) !== snapshot) throw new Error("respaldo apartado no confirmado");
         kept = keepModel ? "pending" : "backup";
       } catch {
         throw new Error("No pude apartar los datos de esta cuenta. No se cambiaron: libera espacio, descarga el JSON o vuelve a sincronizar antes de salir.");

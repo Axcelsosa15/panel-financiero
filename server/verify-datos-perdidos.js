@@ -24,6 +24,7 @@ globalThis.localStorage = {
   setItem: (key, value) => {
     if(failBackup === "silent" && key.endsWith(".respaldo")) return;
     if(failBackup && key.endsWith(".respaldo")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
+    if(failStash === "silent" && key.includes(".pendiente.")) return;
     if(failStash && key.includes(".pendiente.")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     if(failSyncStamp && key.endsWith(".sync-status")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     if(failSyncBase && key.endsWith(".sync") && JSON.parse(value).base) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
@@ -522,7 +523,7 @@ await check("L2-25: falta de espacio para la fecha no invalida el guardado ni in
   assert.equal(store.has(key),false);
 });
 
-await check("cerrar sesión sin espacio para el hogar pendiente conserva la sesión y los datos", async () => {
+for (const failMode of [true, "silent"]) await check(`cerrar sesión sin confirmar hogar pendiente conserva sesión y datos (${failMode})`, async () => {
   await entrar(base);
   await clientApi.patchTxn(1, { amount: 7.25, accountId: 1 });
   const actual = store.get(STORAGE_KEY);
@@ -531,7 +532,7 @@ await check("cerrar sesión sin espacio para el hogar pendiente conserva la sesi
   await clientApi.backupCurrent("respaldo por conservar");
   const respaldo = store.get(BACKUP_KEY);
   rechazarSync = true;
-  failStash = true;
+  failStash = failMode;
   try {
     await assert.rejects(() => cloud.signOut(), /No pude apartar.*no se cambiaron/i);
     assert.equal(store.get(STORAGE_KEY), actual);
@@ -628,7 +629,7 @@ for (const reshelve of [false, true]) await check(`la recuperación de cambios p
   assert.equal(store.has(key), false);
 });
 
-await check("otra cuenta no entra ni sincroniza si no hay sitio para apartar el hogar anterior", async () => {
+for (const failMode of [true, "silent"]) await check(`otra cuenta no entra ni sincroniza sin confirmar hogar anterior (${failMode})`, async () => {
   await entrar(base);
   const auth = store.get("panel-financiero-auth");
   await clientApi.patchTxn(1, { amount: 7.25 });
@@ -637,7 +638,7 @@ await check("otra cuenta no entra ni sincroniza si no hay sitio para apartar el 
   const nueva = JSON.parse(auth);
   nueva.user = { ...nueva.user, id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", email: "otra@ejemplo.com" };
   store.set("panel-financiero-auth", JSON.stringify(nueva));
-  failStash = true;
+  failStash = failMode;
   pedidos = [];
   try {
     await cloud.start();
