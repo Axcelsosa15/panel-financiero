@@ -121,8 +121,13 @@ function useRoute() {
   // keep their own reading position. A fresh hash gets a different entry,
   // even when it points at a section visited earlier during the session.
   const [historyScroll, setHistoryScroll] = useState(null);
+  const [historyBack, setHistoryBack] = useState(null);
   useEffect(() => {
     const positions = new Map();
+    // A route-level return link can skip several same-page anchor entries.
+    // Keep the actual indexed entries, not an inferred stack of route names.
+    const routeEntries = new Map();
+    const sameScreen = (path) => renamedPath(path) || (path.replace(/\/+$/, "") || "/hoy");
     const historyKey = "panelFinancieroScrollEntry";
     let sequence = 0;
     let previousRestoration;
@@ -176,9 +181,10 @@ function useRoute() {
         window.history.go(delta);
       } else restoreLocation();
     };
-    // Keep the existing route trail for the in-app "Volver" links too.
+    // Retain the older trail for scroll restoration when history is restricted.
     let shown = canonicalClassicRoute(initial.path);
     sessionTrail.note(shown);
+    if (shownEntry !== null) routeEntries.set(shownIndex, { id: shownEntry, path: shown, hash: window.location.hash || `#${shown}` });
     const onChange = (event) => {
       if(restoring) {
         event.stopImmediatePropagation();
@@ -199,11 +205,23 @@ function useRoute() {
         return;
       }
       if (shownEntry !== null) positions.set(shownEntry, Math.max(0, Math.round(window.scrollY)));
+      const destination = window.history.state?.[historyKey];
+      // With no Navigation API, a marker from an older page session cannot
+      // establish the direction/index of a traversal. Don't claim a previous
+      // route until we have reliable entries in this session again.
+      if (nativeIndex() === null && typeof destination?.id === "string" && !destination.id.startsWith(sessionId)) routeEntries.clear();
       if (path !== rawPath) replaceAliasLocation(path, nextAnchor);
-      shownEntry = claimEntry(shownIndex + 1);
+      // Existing app redirects replace the hash in place; Safari has no
+      // native index to distinguish these from a new entry without this hint.
+      const replacesInPlace = window.history.length === shownLength && (
+        renamedPath(shown) === path ||
+        (/^\/anotar(?:[/?]|$)/.test(shown) && path === "/hoy") ||
+        (shown.startsWith("/inversiones") && path === "/equity")
+      );
+      shownEntry = claimEntry(shownIndex + (replacesInPlace ? 0 : 1));
       shownUrl = window.location.href;
       shownState = window.history.state;
-      shownIndex = shownState?.[historyKey]?.index ?? shownIndex + 1;
+      shownIndex = shownState?.[historyKey]?.index ?? shownIndex + (replacesInPlace ? 0 : 1);
       shownNativeIndex = nativeIndex();
       shownLength = window.history.length;
       setHistoryScroll(positions.get(shownEntry) ?? null);
@@ -211,6 +229,27 @@ function useRoute() {
         sessionTrail.saveScroll(shown, window.scrollY);
         sessionTrail.note(path);
         shown = path;
+      }
+      if (shownEntry !== null) {
+        // A newly created hash entry may have replaced the forward branch;
+        // only genuine existing-entry traversals retain that future branch.
+        if (routeEntries.get(shownIndex)?.id !== shownEntry) {
+          for (const index of routeEntries.keys()) if (index >= shownIndex) routeEntries.delete(index);
+        }
+        routeEntries.set(shownIndex, { id: shownEntry, path, hash: window.location.hash || `#${path}` });
+        let back = null;
+        for (let index = shownIndex - 1; routeEntries.has(index); index -= 1) {
+          const candidate = routeEntries.get(index);
+          if (sameScreen(candidate.path) === sameScreen(path)) continue;
+          back = { path: candidate.path, hash: candidate.hash, delta: index - shownIndex };
+          break;
+        }
+        setHistoryBack(back);
+      } else {
+        // Restricted history access: a normal href is honest even when the
+        // exact previous browser entry is not available.
+        const previous = sessionTrail.previous();
+        setHistoryBack(previous ? { path: previous, hash: `#${previous}`, delta: 0 } : null);
       }
       if (path.startsWith("/inversiones")) {
         window.location.replace(`${window.location.pathname}${window.location.search}#/equity`);
@@ -230,7 +269,7 @@ function useRoute() {
     };
   }, []);
 
-  return { route, anchor, historyScroll };
+  return { route, anchor, historyScroll, historyBack };
 }
 
 // Resume a history entry at the visible reading surface, not its offscreen
@@ -310,7 +349,7 @@ function DeferredPageReady({ route, onReady }) {
 }
 
 export default function App() {
-  const { route, anchor, historyScroll } = useRoute();
+  const { route, anchor, historyScroll, historyBack } = useRoute();
   const master=useMasterPrefs();
   const simpleMode = isSimpleRoute(route);
   const [committedRoute, setCommittedRoute] = useState(null);
@@ -783,6 +822,7 @@ export default function App() {
         state={state}
         save={save}
         route={route}
+        historyBack={historyBack}
         error={error}
         onDismissError={() => setError("")}
         undoInfo={undoInfo}
