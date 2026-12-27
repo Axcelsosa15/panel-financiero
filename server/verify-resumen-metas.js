@@ -15,6 +15,7 @@ import { initialData } from "./initial.js";
 import { compute } from "./finance.js";
 import { seedToModel } from "../src/clientStore.js";
 import { simpleRoute } from "../src/simple/routes.js";
+import { vistaMetas } from "../src/simple/hoyCatalogo.js";
 import { FONDO_SEMANAS, RESUMEN_LINKS, apartarPorSemana, apartarPorSemanaCentavos, clamp01, diasEntre, finite, isoToday, resumenMetas } from "../src/simple/metasResumen.js";
 import { PATRIMONIO_LINKS, resumenPatrimonio } from "../src/simple/patrimonioResumen.js";
 import { readFileSync } from "node:fs";
@@ -233,6 +234,42 @@ assert.equal(porId[4].late, true);
 assert.ok(Math.abs(conFechas.metas.weeklyTotal - 1400 / 6) < 1e-9, "el total por semana solo suma las metas con fecha por delante");
 assert.equal(conFechas.metas.sinFecha, 1, "cuenta las metas abiertas sin fecha para pedirla");
 sinNumerosRotos(conFechas);
+
+// Each target is evaluated against its selected holding(s), not a dedicated
+// funded envelope. Two targets can refer to the exact same $40, so their
+// $60 deficits aren't automatically $120 of new deposits.
+{
+  const fixture=seedToModel(initialData(new Date(2026,11,18)));
+  fixture.investmentAccounts=[{id:1,name:"Cuenta QA",sortOrder:1},{id:2,name:"Otra QA",sortOrder:2}];
+  fixture.investments=[{id:1,investmentAccountId:1,currentValue:40,name:"Activo QA",sortOrder:1},{id:2,investmentAccountId:2,currentValue:0,name:"Otra posición",sortOrder:2}];
+  fixture.investmentGoals=[
+    {id:1,name:"Meta cuenta QA",investmentAccountId:1,targetAmount:100,targetDate:"2027-01-01",sortOrder:1},
+    {id:2,name:"Meta portafolio QA",investmentAccountId:null,targetAmount:100,targetDate:"2027-01-01",sortOrder:2}
+  ];
+  const s=compute(fixture,TODAY), r=resumenMetas(s,TODAY).metas;
+  assert.equal(r.sharedOpenScope,true);
+  assert.equal(r.sharedScope,true);
+  assert.deepEqual(r.rows.map(g=>[g.remaining,g.weeklyRecommended]),[[60,30],[60,30]]);
+  assert.match(vistaMetas(s).lines.join(" "),/comparten inversiones/i);
+  assert.doesNotMatch(vistaMetas(s).lines.join(" "),/Faltan \$120|Aparta \$60/);
+  fixture.investmentGoals[1].investmentAccountId=1;
+  assert.equal(resumenMetas(compute(fixture,TODAY),TODAY).metas.sharedOpenScope,true,"two goals on one account overlap too");
+  fixture.investmentGoals[1].investmentAccountId=2;
+  const independent=compute(fixture,TODAY);
+  assert.equal(resumenMetas(independent,TODAY).metas.sharedOpenScope,false);
+  assert.deepEqual(vistaMetas(independent).lines,["Faltan $160","Aparta $80 por semana"]);
+  // A completed goal requires no further contribution and no overlapping
+  // pending obligation; only the still-open goal is used for funding.
+  fixture.investmentGoals[1].investmentAccountId=null;
+  fixture.investmentGoals[1].targetAmount=20;
+  const achieved=compute(fixture,TODAY);
+  assert.equal(resumenMetas(achieved,TODAY).metas.sharedScope,true);
+  assert.equal(resumenMetas(achieved,TODAY).metas.sharedOpenScope,false);
+  assert.deepEqual(vistaMetas(achieved).lines,["Faltan $60","Aparta $30 por semana"]);
+  const centGoal={today:TODAY,investments:{goals:[{id:1,investmentAccountId:1,targetAmount:100,scopeValue:0,targetDate:"2027-01-08"}]}};
+  assert.deepEqual(vistaMetas(centGoal).lines,["Faltan $100","Aparta $33.34 por semana"]);
+}
+ok("metas con alcance compartido no se suman como reservas independientes");
 
 const realFase3 = resumenMetas(lleno, TODAY);
 if (realFase3.fondo.weeks != null) {

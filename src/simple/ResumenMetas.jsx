@@ -31,7 +31,7 @@ export default function ResumenMetas({ state, save }) {
   // Lo que se enseña es el plan exacto en centavos (weeklyRecommended): el
   // promedio teórico (weekly) puede quedarse corto por centavos al multiplicar
   // por las semanas. Solo se cae al teórico si el plan en centavos no existe.
-  const semanalTotal = metas.weeklyRecommendedTotal ?? metas.weeklyTotal;
+  const semanalTotal = metas.sharedOpenScope ? null : (metas.weeklyRecommendedTotal ?? metas.weeklyTotal);
   const enlaces = enlacesDeCriterios(state);
   const pct = (fraction) => `${Math.round((fraction ?? 0) * 100)}%`;
 
@@ -57,7 +57,7 @@ export default function ResumenMetas({ state, save }) {
           <strong>{metas.count ? `${metas.done} de ${metas.count}` : "Ninguna"}</strong>
           <small>
             {metas.count ? (
-              metas.missingUnknown ? (
+              metas.sharedOpenScope ? "Hay metas que comparten inversiones; no sumes sus aportes." : metas.missingUnknown ? (
                 metas.count - metas.done === metas.missingUnknown ? "Sin monto pendiente confirmado" : `Faltan al menos ${money(metas.confirmedMissing)}`
               ) : `Faltan ${money(metas.confirmedMissing)}`
             ) : "Se crean en Capital"}
@@ -147,7 +147,7 @@ export default function ResumenMetas({ state, save }) {
       <section className="s-card" aria-labelledby="s-rm-metas">
         <header className="s-card-head">
           <h2 id="s-rm-metas">Metas de inversión</h2>
-          {metas.count ? <strong>{metas.targetUnknown === metas.count ? "Sin monto" : `${metas.targetUnknown ? "Al menos " : ""}${money(metas.totalTarget)}`}</strong> : null}
+          {metas.count ? <strong>{metas.sharedScope ? "Objetivos individuales" : metas.targetUnknown === metas.count ? "Sin monto" : `${metas.targetUnknown ? "Al menos " : ""}${money(metas.totalTarget)}`}</strong> : null}
         </header>
         {metas.count ? (
           <ul className="s-list">
@@ -180,6 +180,7 @@ export default function ResumenMetas({ state, save }) {
         ) : (
           <p className="s-empty">No tienes metas de inversión todavía. Una meta pone objetivo y fecha a lo que apartas, y aquí verás cuánto falta por semana.</p>
         )}
+        {metas.sharedOpenScope ? <p className="s-muted">Una misma inversión puede acercarte a varias metas. Revisa los aportes por separado antes de decidir cuánto reservar.</p> : null}
         <p className="s-rm-links">
           <a className="s-link s-rm-main" href={hrefOf(links.capital)}>{metas.count ? "Cambiar metas en Capital →" : "Crear una meta en Capital →"}</a>
           <a className="s-link" href={hrefOf(links.balance)}>Ver en Balance →</a>
