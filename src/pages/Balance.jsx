@@ -1,3 +1,4 @@
+import { propCashEvidence } from "../propFirmsStats.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import {patrimonialSummary} from "../master/patrimonialSummary.js";
 import PanelWorkspace, { WorkspacePanel } from "../PanelWorkspace";
@@ -51,6 +52,7 @@ export default function Balance({ state }) {
     netWorth: 0,
     withoutAccount: state.accounts?.withoutAccount || 0,
   };
+  const fundEvidence = Array.isArray(state.propFirms?.rows) ? propCashEvidence(state.propFirms.rows) : null;
   const accounts = state.accounts?.rows || [];
   const investments = state.investments?.rows || [];
   const savingsRows = state.savings?.rows || [];
@@ -187,10 +189,10 @@ export default function Balance({ state }) {
             ) : null}
           </div>
         </article>
-        <article className={`ops-cell ${bal.propNet >= 0 ? "ops-good" : ""}`}>
+        <article className={`ops-cell ${fundEvidence?.provisional ? "ops-warn" : bal.propNet >= 0 ? "ops-good" : ""}`}>
           <div className="ops-label">Fondeo neto</div>
-          <div className="ops-value">{money(bal.propNet)}</div>
-          <div className="ops-meta"><a href="#/prop-firms">Pagos recibidos menos lo gastado</a></div>
+          <div className="ops-value">{money(fundEvidence && !fundEvidence.netKnown ? null : bal.propNet)}</div>
+          <div className="ops-meta"><a href="#/prop-firms">{fundEvidence?.provisional ? fundEvidence.netKnown ? "Neto parcial · importes por confirmar" : "Neto por confirmar" : "Pagos recibidos menos lo gastado"}</a></div>
         </article>
       </section>
 
@@ -318,8 +320,8 @@ export default function Balance({ state }) {
       <section className="stats">
         <article className="kpi">
           <div className="label">Fondeo (neto)</div>
-          <div className="value">{money(bal.propNet)}</div>
-          <p className="sub"><a href="#/prop-firms">Pagos recibidos menos lo gastado</a></p>
+          <div className="value">{money(fundEvidence && !fundEvidence.netKnown ? null : bal.propNet)}</div>
+          <p className="sub"><a href="#/prop-firms">{fundEvidence?.provisional ? fundEvidence.netKnown ? "Neto parcial · importes por confirmar" : "Neto por confirmar" : "Pagos recibidos menos lo gastado"}</a></p>
         </article>
         <article className="kpi">
           <div className="label">Movimientos sin cuenta</div>

@@ -92,4 +92,36 @@ for(const [ruta,capital] of [["#/prop-firms","#/equity"],["#/patrimonio/fondeo",
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+": Capital no se sale");
  assert.deepEqual(errors,[]);await cx.close();console.log("PASS",label,"sin duplicados y activas primero");
 }
+// Same partial evidence in Fondeo, filtered rows, and Balance on mobile.
+for (const width of [320,390,430]) {
+ const cx=await b.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ const p=await cx.newPage(),fixture=structuredClone(model);
+ fixture.propEvals=[
+  {id:21,firmName:"Sin monto QA",cost:null,status:"pagada",payoutAmount:null,purchaseDate:"2026-12-20",sortOrder:1},
+  {id:22,firmName:"Con monto QA",cost:10.01,status:"pagada",payoutAmount:15.03,purchaseDate:"2026-12-21",sortOrder:2},
+  {id:23,firmName:"Costo cero QA",cost:0,status:"activa",purchaseDate:"2026-12-22",sortOrder:3},
+ ];
+ await p.clock.setFixedTime(now);
+ await p.addInitScript(({fixture,key})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));}},{fixture,key});
+ await p.goto(root+"#/patrimonio/fondeo");
+ const headline=p.getByText("Neto parcial $5.02 · importes por confirmar",{exact:true}); await headline.waitFor();
+ assert.equal(await headline.locator("..").evaluate(el=>el.classList.contains("ops-good")),false);
+ assert.ok(await p.getByText("1 costo por confirmar").count());
+ assert.ok(await p.getByText(" · parcial",{exact:false}).count());
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ const before=await p.evaluate(k=>localStorage.getItem(k),key);
+ await p.goto(root+"#/patrimonio/balance");
+ await p.getByRole("link",{name:"Neto parcial · importes por confirmar"}).first().waitFor();
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+ // Entirely unknown is displayed as an em dash, not an apparent $0 result.
+ await p.evaluate(k=>{const m=JSON.parse(localStorage.getItem(k));m.propEvals=[m.propEvals[0]];localStorage.setItem(k,JSON.stringify(m));},key);
+ await p.reload();
+ const unknownLink=p.getByRole("link",{name:"Neto por confirmar"}).first();await unknownLink.waitFor();
+ await p.goto(root+"#/patrimonio/fondeo");
+ await p.getByText("Neto por confirmar",{exact:true}).waitFor();
+ assert.equal(await p.locator(".ops-cell").filter({hasText:"Pagos recibidos"}).locator(".ops-value").textContent(),"—");
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await cx.close();
+}
 }finally{await b.close();}

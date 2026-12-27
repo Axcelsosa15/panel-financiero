@@ -1,7 +1,7 @@
 /** Fondeo: por firma, tasa de aprobación de las terminadas y pagos que no cuentan. */
 import assert from "node:assert/strict";
 import "./verify-cuentas.js"; // Cuentas: actividad, totales y transferencias (va aquí para no tocar package.json).
-import { byFirm, daysSince, passRate, unpaidPayouts } from "../src/propFirmsStats.js";
+import { byFirm, daysSince, passRate, propAmountCents, propCashEvidence, unpaidPayouts } from "../src/propFirmsStats.js";
 
 const rows = [
   { id: 1, firmName: "Lucid", cost: 100, status: "quemada" },
@@ -25,6 +25,25 @@ assert.equal(firms[2].name, "Sin nombre");
 assert.equal(firms[2].rate, null);
 assert.equal(daysSince("2026-12-01", "2026-12-17"), 16);
 assert.equal(daysSince(null, "2026-12-17"), null);
+// Zero is evidence; omitted/malformed legacy values are not.
+const uncertain = [
+  {id: 21, firmName: "QA", cost: null, status: "pagada", payoutAmount: null},
+  {id: 22, firmName: "QA", cost: 0, status: "pagada", payoutAmount: 0},
+  {id: 23, firmName: "QA", cost: 10.01, status: "pagada", payoutAmount: 15.03},
+  {id: 24, firmName: "QA", cost: 1.005, status: "activa", payoutAmount: "1e3"},
+];
+const evidence = {spent:10.01,payouts:15.03,net:5.02,missingCosts:2,missingPayouts:1,provisional:true,spentKnown:true,payoutsKnown:true,netKnown:true};
+assert.deepEqual(propCashEvidence(uncertain), evidence);
+assert.deepEqual(Object.fromEntries(Object.keys(evidence).map(key=>[key,byFirm(uncertain)[0][key]])), evidence);
+assert.equal(unpaidPayouts(uncertain).length,0);
+for(const invalid of [null, "", "0x10", "1e3", "1.005", false, -1, Infinity]) assert.equal(propAmountCents(invalid),null);
+assert.equal(propAmountCents("0"),0);
+assert.equal(propAmountCents(0.01),1);
+const complete = propCashEvidence([{cost:0,status:"pagada",payoutAmount:0}]);
+assert.equal(complete.provisional,false);
+assert.equal(complete.net,0);
+const unknown=propCashEvidence([{cost:null,status:"pagada",payoutAmount:null}]);
+assert.deepEqual([unknown.spentKnown,unknown.payoutsKnown,unknown.netKnown],[false,false,false]);
 console.log("PASS prop-firms");
 
 // Keep the backend rule independent from which UI control changes the status.
