@@ -234,6 +234,26 @@ for (const conDb of [false, true]) {
     assert.ok(clientApi.exportModel().txns.some((t) => t.name === "Anotado después"), "lo de antes de restaurar vuelve");
   });
 
+  await check(`${donde}: probar respaldo lee datos reales sin cambiar hogar o copia`, async () => {
+    usar();
+    await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Importado"; }), { replace: true });
+    const antes = [store.get(STORAGE_KEY), store.get(BACKUP_KEY)];
+    const dbAntes = [...datos];
+    const probado = await clientApi.inspectBackup();
+    assert.equal(probado.txnCount, base.txns.length);
+    assert.equal(probado.accountCount, base.accounts.length);
+    assert.equal(probado.savedAt, clientApi.backupInfo().savedAt);
+    assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], antes);
+    assert.deepEqual([...datos], dbAntes);
+    if (conDb) {
+      const ficha = JSON.parse(store.get(BACKUP_KEY));
+      datos.delete(ficha.db);
+    } else store.set(BACKUP_KEY, "JSON roto");
+    const dañado = [store.get(STORAGE_KEY), store.get(BACKUP_KEY)];
+    await assert.rejects(() => clientApi.inspectBackup(), /no se puede leer|No hay respaldo/);
+    assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], dañado);
+  });
+
   await check(`${donde}: si no cabe la copia previa, no se restaura`, async () => {
     usar();
     await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Importado"; }), { replace: true });

@@ -85,6 +85,32 @@ try {
     await context.close();
   }
 
+  // Probar una copia usa sus datos, no la ficha; nunca restaura el hogar.
+  for (const ancho of [320, 390, 430]) {
+    const actual = hogar(8), vieja = hogar(3);
+    const { context, page, errores } = await abrir({ ancho, datos: {
+      [key]: JSON.stringify(actual),
+      [`${key}.historial`]: JSON.stringify({ copies: [{ id: "2026-12-20", day: "2026-12-20", savedAt: "2026-12-20T15:00:00.000Z", txnCount: 3, model: vieja }] }),
+      [`${key}.respaldo`]: JSON.stringify({ savedAt: "2026-12-19T15:00:00.000Z", label: "antes de importar JSON", model: vieja }),
+    } });
+    await page.goto(`${base}/ajustes`);
+    await hasta(page, (k) => JSON.parse(localStorage.getItem(`${k}.respaldo`) || "null")?.db, "respaldo migrado", key);
+    const snapshot = await vivo(page);
+    const respaldo = await textoRespaldo(page);
+    await page.getByRole("button", { name: "Probar respaldo" }).click();
+    await page.getByText(/Lectura y cálculo verificados · 3 movimientos/).waitFor();
+    assert.deepEqual(await vivo(page), snapshot);
+    assert.equal(await textoRespaldo(page), respaldo);
+    await page.getByRole("button", { name: "Probar copia" }).click();
+    await page.getByText(/Lectura y cálculo verificados · 3 movimientos/).waitFor();
+    assert.deepEqual(await vivo(page), snapshot);
+    assert.equal(await textoRespaldo(page), respaldo);
+    assert.ok(await cabe(page));
+    assert.deepEqual(errores, []);
+    await context.close();
+    console.log(`ok  probar respaldo y última copia, sin escritura, ${ancho}px`);
+  }
+
   // En móvil, un rechazo silencioso al guardar la nueva ficha del respaldo
   // debe bloquear Restaurar sin alterar el hogar ni perder la copia anterior.
   {

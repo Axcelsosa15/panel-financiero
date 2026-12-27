@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isClientStore } from "./api";
-import { isBlankHousehold } from "./clientStore";
+import { clientApi, isBlankHousehold } from "./clientStore";
 import { downloadHouseholdJson } from "./downloadBackup";
 import useSyncStatus from "./sync/useSyncStatus.js";
 import { amPm, cuenta } from "./format";
@@ -68,6 +68,7 @@ export default function TusDatos({ state, save, resetHref = "" }) {
   const [replaceAll, setReplaceAll] = useState(false);
   const [backup, setBackup] = useState(null);
   const [copies, setCopies] = useState([]);
+  const [inspection, setInspection] = useState(null);
   const [fileName, setFileName] = useState("");
   // These operations all replace or discard the same recovery copy. Lock
   // before confirmation and FileReader, not merely while save() is pending.
@@ -96,6 +97,7 @@ export default function TusDatos({ state, save, resetHref = "" }) {
   }, []);
 
   useEffect(() => {
+    setInspection(null);
     refreshBackup();
     refreshCopies();
   }, [refreshBackup, refreshCopies, state]);
@@ -125,6 +127,26 @@ export default function TusDatos({ state, save, resetHref = "" }) {
     await save(() => api.importModel(parsed, { replace: true }));
     refreshBackup();
     refreshCopies();
+  }
+
+  async function inspectCopy(id = null) {
+    setInspection(null);
+    try {
+      const result = await clientApi.inspectBackup(id);
+      setInspection({ id, ...result, error: "" });
+    } catch (error) {
+      setInspection({ id, error: error.message || "No pude leer la copia." });
+    }
+  }
+  function inspectionText(id = null) {
+    if (!inspection || inspection.id !== id) return null;
+    return (
+      <small role="status" className="hint">
+        {inspection.error
+          ? `No se verificó: ${inspection.error}`
+          : `Lectura y cálculo verificados · ${cuenta(inspection.txnCount, "movimiento", "movimientos")} · ${cuenta(inspection.accountCount, "cuenta", "cuentas")}${backupStamp(inspection.savedAt) ? ` · ${backupStamp(inspection.savedAt)}` : ""}. No se restauró ni se modificaron tus datos.`}
+      </small>
+    );
   }
 
   async function restoreCopy(copy) {
@@ -163,7 +185,11 @@ export default function TusDatos({ state, save, resetHref = "" }) {
             {backup.label ? ` (${backup.label})` : ""}
             {backupStamp(backup.savedAt) ? ` del ${backupStamp(backup.savedAt)}` : ""}. Restaurarlo devuelve el hogar
             tal como estaba justo antes de esa operación.
+            {inspectionText()}
           </span>
+          <button type="button" className="button ghost" disabled={recovery.busy} onClick={() => recovery.run(() => inspectCopy())}>
+            Probar respaldo
+          </button>
           <button
             type="button"
             className="button"
@@ -203,7 +229,7 @@ export default function TusDatos({ state, save, resetHref = "" }) {
         <p className="hint">Todavía no hay copias automáticas.</p>
       ) : (
         <ul className="ayuda-respaldos">
-          {copies.map((copy) => (
+          {copies.map((copy, index) => (
             <li key={copy.id || copy.day} className="ayuda-respaldo">
               <span className="ayuda-respaldo-text">
                 <strong>{backupStamp(copy.savedAt) || copy.day}</strong>
@@ -211,7 +237,13 @@ export default function TusDatos({ state, save, resetHref = "" }) {
                 {copy.txnCount == null
                   ? "copia de la base"
                   : cuenta(copy.txnCount, "movimiento", "movimientos")}
+                {index === 0 && inspectionText(copy.id || copy.day)}
               </span>
+              {isClientStore && index === 0 ? (
+                <button type="button" className="button ghost" disabled={recovery.busy} onClick={() => recovery.run(() => inspectCopy(copy.id || copy.day))}>
+                  Probar copia
+                </button>
+              ) : null}
               <button type="button" className="button" disabled={recovery.busy} onClick={() => recovery.run(() => restoreCopy(copy).catch((error) => alert(error.message || "No se pudo restaurar")))}>
                 Restaurar esta copia
               </button>

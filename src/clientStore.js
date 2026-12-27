@@ -666,6 +666,31 @@ export const clientApi = {
     });
   },
 
+  /** Comprueba la copia en memoria, sin reemplazar el hogar ni escribir otra copia. */
+  async inspectBackup(id = null) {
+    const generation = getHouseholdGeneration();
+    const ficha = id ? (await this.listBackupCopies()).find(copy => (copy.id || copy.day) === id) : readBackupInfo();
+    if (!ficha) fail("No hay respaldo que probar");
+    const original = id ? null : getStorage()?.getItem(BACKUP_KEY);
+    let raw;
+    if (id) {
+      const guardada = hayCopiasDb() ? await leerCopiaDelDia(id).catch(() => null) : null;
+      raw = isModelShape(guardada) ? guardada : readDailyCopy(id)?.model;
+      const ahora = (await this.listBackupCopies()).find(copy => (copy.id || copy.day) === id);
+      if (!ahora || ahora.savedAt !== ficha.savedAt) fail("La copia cambió; vuelve a probarla.");
+    } else {
+      raw = ficha.db ? await leerRespaldo(ficha.db).catch(() => null) : readBackup()?.model;
+      if (original !== getStorage()?.getItem(BACKUP_KEY)) fail("El respaldo cambió; vuelve a probarlo.");
+    }
+    exigirMismoHogar(generation);
+    // A malformed array would be replaced with [] by migration. Don't call
+    // that a verified copy even though an older restoration could accept it.
+    if (!isModelShape(raw) || !Array.isArray(raw.txns) || !Array.isArray(raw.accounts)) fail("Ese respaldo no se puede leer completo.");
+    const model = migrateModel(clone(raw));
+    compute(model, new Date()); // Exercise the same calculation as restore, on memory only.
+    return { savedAt: ficha.savedAt, txnCount: model.txns.length, accountCount: model.accounts.length };
+  },
+
   /**
    * Restaura una copia del historial. Antes deja el hogar actual en el
    * respaldo de deshacer, para poder volver si la copia no era la que se quería.
