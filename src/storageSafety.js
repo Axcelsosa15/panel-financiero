@@ -82,6 +82,38 @@ export function writeModel(model, { storage } = {}) {
   return model;
 }
 
+/** Confirm a small set of browser-storage changes before a session closes.
+ * Do not report completion on a rejected or silently ignored write. On failure
+ * restore previously observed values when they still match our attempted
+ * changes; never overwrite an independently changed value. */
+export function replaceStoredEntries(store, entries) {
+  const attempted = [];
+  try {
+    for (const {key,before,after} of entries) {
+      if (store.getItem(key) !== before) throw new Error("El almacenamiento cambió");
+      if (before === after) continue;
+      attempted.push({key,before,after});
+      if (after === null) store.removeItem(key);
+      else store.setItem(key,after);
+      if (store.getItem(key) !== after) throw new Error("Escritura no confirmada");
+    }
+    for (const {key,after} of entries) if (store.getItem(key) !== after) throw new Error("Confirmación falló");
+  } catch {
+    for (const {key,before,after} of attempted.reverse()) {
+      try {
+        const current = store.getItem(key);
+        if (current !== after || current === before) continue;
+        if (before === null) store.removeItem(key);
+        else store.setItem(key,before);
+      } catch {
+        // The browser may reject recovery writes too. The caller stays in
+        // the current session and can retry or export the saved copy.
+      }
+    }
+    throw new StorageError("No se confirmó que los datos de este aparato se apartaran. No se cerró la sesión: revisa el almacenamiento y vuelve a intentar.", {kind:"escritura"});
+  }
+}
+
 /**
  * Lee el modelo crudo.
  * @returns {{ status: "vacio" } | { status: "ok", raw: object } | { status: "corrupto", error: StorageError }}

@@ -20,8 +20,15 @@ let failSyncBase = false;
 let failBackup = false;
 let failBackupRead = false;
 let failStash = false;
+let failModelClear = false;
+let failBackupClear = false;
+let failHistoryMarkerRead = false;
+let failHistoryMarkerClear = false;
+let failHistoryMarkerWrite = false;
+let failHistoryClear = false;
 globalThis.localStorage = {
   getItem: (key) => {
+    if (failHistoryMarkerRead && key.endsWith(".historial-por-borrar")) throw new Error("marca ilegible");
     if (failBackupRead && key.endsWith(".respaldo")) {
       failBackupRead = false;
       throw new Error("lectura de respaldo falló");
@@ -29,6 +36,8 @@ globalThis.localStorage = {
     return store.has(key) ? store.get(key) : null;
   },
   setItem: (key, value) => {
+    if (failModelClear && key === "panel-financiero-model-v1") return;
+    if (failHistoryMarkerWrite && key.endsWith(".historial-por-borrar")) return;
     if(failBackup === "silent" && key.endsWith(".respaldo")) return;
     if(failBackup === "readback" && key.endsWith(".respaldo")) {
       store.set(key, String(value));
@@ -44,7 +53,7 @@ globalThis.localStorage = {
     if (total > topeLocal) throw Object.assign(new Error("lleno"), { name: "QuotaExceededError" });
     store.set(key, String(value));
   },
-  removeItem: (key) => store.delete(key),
+  removeItem: (key) => { if (failBackupClear && key.endsWith(".respaldo")) return; if(failHistoryClear && key.endsWith(".historial")) return; if(failHistoryMarkerClear && key.endsWith(".historial-por-borrar")) return; store.delete(key); },
   key: (index) => [...store.keys()][index] ?? null,
   get length() { return store.size; },
 };
@@ -234,6 +243,26 @@ for (const conDb of [false, true]) {
     assert.ok(clientApi.exportModel().txns.some((t) => t.name === "Anotado después"), "lo de antes de restaurar vuelve");
   });
 
+  await check(`${donde}: probar respaldo lee datos reales sin cambiar hogar o copia`, async () => {
+    usar();
+    await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Importado"; }), { replace: true });
+    const antes = [store.get(STORAGE_KEY), store.get(BACKUP_KEY)];
+    const dbAntes = [...datos];
+    const probado = await clientApi.inspectBackup();
+    assert.equal(probado.txnCount, base.txns.length);
+    assert.equal(probado.accountCount, base.accounts.length);
+    assert.equal(probado.savedAt, clientApi.backupInfo().savedAt);
+    assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], antes);
+    assert.deepEqual([...datos], dbAntes);
+    if (conDb) {
+      const ficha = JSON.parse(store.get(BACKUP_KEY));
+      datos.delete(ficha.db);
+    } else store.set(BACKUP_KEY, "JSON roto");
+    const dañado = [store.get(STORAGE_KEY), store.get(BACKUP_KEY)];
+    await assert.rejects(() => clientApi.inspectBackup(), /no se puede leer|No hay respaldo/);
+    assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], dañado);
+  });
+
   await check(`${donde}: si no cabe la copia previa, no se restaura`, async () => {
     usar();
     await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Importado"; }), { replace: true });
@@ -278,6 +307,26 @@ for (const conDb of [false, true]) {
     assert.equal(clientApi.exportModel().household.name, base.household.name);
     await clientApi.restoreBackup();
     assert.equal(clientApi.exportModel().household.name, "Importado");
+  });
+
+  await check(`${donde}: cerrar sesión exige lectura y limpieza confirmadas`, async () => {
+    for (const fallo of ["lectura","modelo","respaldo","historial",...(conDb?["marca"]:[])]) {
+      usar();
+      await clientApi.importModel(cambiar(base,m=>{m.household.name="Importado";}),{replace:true});
+      store.set(HISTORY_KEY,JSON.stringify({copies:[]}));
+      const antes=[store.get(STORAGE_KEY),store.get(BACKUP_KEY),store.get(HISTORY_KEY)];
+      const generation=JSON.parse(store.get(STORAGE_KEY)).household.name;
+      failBackupRead=fallo==="lectura";failModelClear=fallo==="modelo";failBackupClear=fallo==="respaldo";failHistoryClear=fallo==="historial";failHistoryMarkerWrite=fallo==="marca";
+      try {
+        assert.throws(()=>clientApi.takeOutForSignOut(),/No pude|No se pudo|No se confirmó/);
+        assert.deepEqual([store.get(STORAGE_KEY),store.get(BACKUP_KEY),store.get(HISTORY_KEY)],antes,"copia y hogar conservados tras fallo");
+        assert.equal(clientApi.exportModel().household.name,generation);
+      } finally { failBackupRead=false;failModelClear=false;failBackupClear=false;failHistoryClear=false;failHistoryMarkerWrite=false; }
+      const resultado=clientApi.takeOutForSignOut();
+      assert.ok(resultado.backup);
+      assert.equal(store.has(BACKUP_KEY),false);
+      assert.notEqual(clientApi.exportModel().household.name,"Importado");
+    }
   });
 
   if (!conDb) continue;
@@ -349,6 +398,21 @@ for (const conDb of [false, true]) {
     datos.set("dia:2026-12-20", { ficha: { clave: "dia:2026-12-20", day: "2026-12-20" }, texto: "{}" });
     store.set(copias.BORRAR_KEY, "1");
     assert.deepEqual(await clientApi.listBackupCopies(), []);
+  });
+
+  await check("una marca de historial no confirmada bloquea la operación hasta reintentar", async () => {
+    usar();
+    await copias.guardarCopiaDelDia({day:"2026-12-20",savedAt:"2026-12-20T10:00:00Z",txnCount:1,texto:JSON.stringify(base)});
+    store.set(copias.BORRAR_KEY,"1");
+    failHistoryMarkerRead=true;
+    try { await assert.rejects(()=>copias.listarCopiasDelDia(),/marca ilegible/); }
+    finally { failHistoryMarkerRead=false; }
+    failHistoryMarkerClear=true;
+    try { await assert.rejects(()=>copias.listarCopiasDelDia(),/No se confirmó el fin/); }
+    finally { failHistoryMarkerClear=false; }
+    assert.equal(store.get(copias.BORRAR_KEY),"1");
+    assert.deepEqual(await copias.listarCopiasDelDia(),[]);
+    assert.equal(store.has(copias.BORRAR_KEY),false);
   });
 
   await check("quien sale conserva su respaldo y al volver lo recupera", async () => {

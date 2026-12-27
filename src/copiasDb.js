@@ -127,9 +127,15 @@ function local(clave) {
 const dias = (fichas) => fichas.filter((ficha) => ficha.clave.startsWith(DIA));
 
 async function terminarBorrado(db) {
-  if (!local(BORRAR_KEY)) return;
+  // If the cleanup marker can't be read, do not assume it is absent.
+  // No read or new daily write should proceed without a confirmed cleanup.
+  const store = getStorage();
+  if (!store) throw new Error("No se pudo comprobar el historial");
+  if (!store.getItem(BORRAR_KEY)) return;
   await db.quitar(dias(await db.fichas()).map((ficha) => ficha.clave));
-  getStorage()?.removeItem(BORRAR_KEY);
+  if (dias(await db.fichas()).length) throw new Error("No se confirmó el borrado del historial");
+  store.removeItem(BORRAR_KEY);
+  if (store.getItem(BORRAR_KEY) !== null) throw new Error("No se confirmó el fin del borrado");
 }
 
 /** Pone (o actualiza) la copia de un día y suelta las que ya no tocan. */
