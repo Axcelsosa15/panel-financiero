@@ -99,6 +99,30 @@ for(const [width,kind] of [[320,"date"],[390,"account"],[430,"direction"],[430,"
  if(kind==="planned")assert.equal(await sheet.getByRole("button",{name:"Previsto",exact:true}).getAttribute("aria-pressed"),"true");
  assert.equal(await sheet.locator("#s-quick-amount").inputValue(),"");
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ if(kind==="date"||kind==="account"){
+  // An explicit iPhone shortcut must not inherit unrelated date/account
+  // fields. Cancel keeps the existing partial draft, including its blank
+  // amount; accepting intentionally starts a new, prefilled draft.
+  await sheet.getByRole("button",{name:"Cerrar",exact:true}).tap();await sheet.waitFor({state:"detached"});
+  const shortcut="#/anotar?monto=9&categoria=alimentos&nota=Atajo%20QA";
+  const cancelled=p.waitForEvent("dialog").then(async dialog=>{assert.match(dialog.message(),/Descartarlo y abrir/);await dialog.dismiss();});
+  await p.evaluate(hash=>location.hash=hash,shortcut);await cancelled;
+  await p.waitForURL(url=>url.hash==="#/hoy");await opener.tap();await sheet.waitFor();
+  assert.equal(await sheet.locator("#s-quick-amount").inputValue(),"");
+  if(kind==="date")assert.equal(await sheet.locator("input[type=date]").inputValue(),"2026-12-17");
+  else assert.equal(await sheet.getByLabel("Cuenta",{exact:true}).inputValue(),"800");
+  await sheet.getByRole("button",{name:"Cerrar",exact:true}).tap();await sheet.waitFor({state:"detached"});
+  const accepted=p.waitForEvent("dialog").then(async dialog=>{assert.match(dialog.message(),/Descartarlo y abrir/);await dialog.accept();});
+  await p.evaluate(hash=>location.hash=hash,shortcut);await accepted;await p.waitForURL(url=>url.hash==="#/hoy");await sheet.waitFor();
+  assert.equal(await sheet.locator("#s-quick-amount").inputValue(),"9");
+  assert.equal(await sheet.getByRole("button",{name:"Alimentos",exact:true}).getAttribute("aria-pressed"),"true");
+  assert.notEqual(await sheet.locator("input[type=date]").inputValue(),"2026-12-17");
+  assert.equal(await sheet.getByLabel("Cuenta",{exact:true}).inputValue(),"");
+  assert.equal(await sheet.getByText("Seguimos donde lo dejaste.").count(),0);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  await sheet.getByRole("button",{name:"Cerrar",exact:true}).tap();await sheet.waitFor({state:"detached"});
+  await opener.tap();await sheet.waitFor();assert.equal(await sheet.locator("#s-quick-amount").inputValue(),"9");
+ }
  await sheet.getByRole("button",{name:"Empezar de cero"}).tap();
  await sheet.getByRole("button",{name:"Cerrar",exact:true}).tap();await sheet.waitFor({state:"detached"});
  await opener.tap();await sheet.waitFor();assert.equal(await sheet.getByText("Seguimos donde lo dejaste.").count(),0);

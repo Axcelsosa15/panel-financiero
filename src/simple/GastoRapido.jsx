@@ -98,8 +98,9 @@ export function borradorVigente(state, borrador) {
  * Mientras tenga algo, una recarga avisa o espera (setRetainedDraft).
  */
 export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoFocus = false, initialDirection = "variable", borrador = null, prefill = null }) {
-  // Solo se recupera si abres la hoja por el mismo acceso (gasto o ingreso).
-  const [previo] = useState(() => (borrador?.active && borrador.isCurrent() && borrador?.current?.acceso === initialDirection ? borradorVigente(state, borrador.current) : null));
+  // Solo se recupera desde el mismo acceso; una acción explícita inicia con
+  // sus propios valores después de que SimpleApp confirme cualquier conflicto.
+  const [previo] = useState(() => (!prefill && borrador?.active && borrador.isCurrent() && borrador?.current?.acceso === initialDirection ? borradorVigente(state, borrador.current) : null));
   const [recuperado, setRecuperado] = useState(Boolean(previo));
   const [amount, setAmount] = useState(previo?.amount ?? prefill?.amount ?? "");
   const [showDetails, setShowDetails] = useState(Boolean(previo ? previo.showDetails : prefill?.notes));
