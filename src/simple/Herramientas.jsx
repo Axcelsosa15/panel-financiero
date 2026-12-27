@@ -1,9 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import useSyncStatus from "../sync/useSyncStatus.js";
 import { isClientStore } from "../api.js";
-import { listDailyCopies, readLastDownload } from "../backupHistory.js";
-import { hayCopiasDb, listarCopiasDelDia } from "../copiasDb.js";
-import { estadoPush } from "../pushClient.js";
+import { readLastDownload } from "../backupHistory.js";
+import { tieneDatosPorDentro, leerCopiasPorDentro, leerPushPorDentro } from "../herramientas/porDentroContext.js";
 import { GRUPOS, HERRAMIENTAS, buscarHerramientas, buscarPorDentro } from "../herramientas/catalogo.js";
 import { POR_DENTRO, estadoDe } from "../herramientas/porDentro.js";
 import { FIJADAS_KEY, MAX_FIJADAS, alternarFijada, guardarFijadasConEstado, leerFijadas } from "../herramientas/fijadas.js";
@@ -23,26 +22,47 @@ import "./herramientas.css";
  * lo único que escribe son las fijadas, en este aparato.
  */
 
-function leerPush() {
-  try {
-    return typeof window === "undefined" ? null : estadoPush();
-  } catch {
-    return null; // Sin APIs del navegador: la fila de notificaciones queda sin estado.
-  }
-}
-
 function usePorDentroCtx(state) {
   const sync = useSyncStatus();
-  const [copias, setCopias] = useState(null);
-  const [ctxFijo] = useState(() => ({ lastDownload: readLastDownload(), push: leerPush() }));
+  const scope = isClientStore ? `${sync.email || ""}|${sync.state === "signed-out" ? "fuera" : "dentro"}` : "local";
+  const [status, setStatus] = useState(null);
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     let vivo = true;
-    const leer = hayCopiasDb() ? listarCopiasDelDia() : Promise.resolve(listDailyCopies());
-    leer.then((lista) => { if (vivo) setCopias(lista); }, () => { if (vivo) setCopias(null); });
-    return () => { vivo = false; };
-  }, []);
-  const hasData = Boolean(state && ((state.ledger || []).some((mes) => mes.transactions?.length) || state.accounts?.rows?.length));
-  return { sync: isClientStore ? sync : null, copias, lastDownload: ctxFijo.lastDownload, push: ctxFijo.push, now: new Date(), hasData };
+    let generacion = 0;
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      const id = ++generacion;
+      setNow(new Date());
+      const snapshot = { scope, hasData: tieneDatosPorDentro(state, { client: isClientStore }), lastDownload: readLastDownload() };
+      // Invalida la evidencia previa al cambiar de cuenta: nunca muestra
+      // copias o suscripciones de la sesión que terminó.
+      setStatus((anterior) => ({ ...snapshot, copias: anterior?.scope === scope ? anterior.copias : null, push: anterior?.scope === scope ? anterior.push : null }));
+      Promise.all([leerCopiasPorDentro(), leerPushPorDentro()]).then(([copias, push]) => {
+        if (vivo && generacion === id) setStatus({ ...snapshot, copias, push });
+      }, () => {
+        if (vivo && generacion === id) setStatus({ ...snapshot, copias: { copies: [], incomplete: true }, push: null });
+      });
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("storage", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    // La antigüedad cambia con el reloj aun sin cambiar el modelo. No
+    // volvemos a leer el almacenamiento de copias cada minuto.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "hidden") setNow(new Date());
+    }, 60_000);
+    return () => {
+      vivo = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("storage", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [scope, state]);
+  const actual = status?.scope === scope ? status : null;
+  return { sync: isClientStore ? sync : null, copias: actual?.copias ?? null, lastDownload: actual?.lastDownload ?? null, push: actual?.push ?? null, now, hasData: actual?.hasData ?? null, today: state?.today, journal: state?.journal };
 }
 
 function Fila({ herramienta, fijada, lleno, onFijar }) {
@@ -71,6 +91,23 @@ function Fila({ herramienta, fijada, lleno, onFijar }) {
         </svg>
       </button>
     </li>
+  );
+}
+
+function ListaInterna({ funciones }) {
+  return (
+    <ul className="s-herr-dentro-list">
+      {funciones.map(({ entrada, estado }) => (
+        <li key={entrada.id} className="s-herr-dentro-item">
+          <div className="s-herr-dentro-head">
+            <strong>{entrada.label}</strong>
+            {estado ? <span className={`s-pill is-${estado.nivel === "warn" ? "warn" : estado.nivel === "ok" ? "good" : "info"}`}>{estado.texto}</span> : null}
+          </div>
+          <p className="s-muted">{entrada.hace}</p>
+          {entrada.donde ? <a className="s-link" href={hrefOf(entrada.donde)}>{entrada.dondeLabel} →</a> : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -105,6 +142,10 @@ export default function Herramientas({ state }) {
   const buscando = texto.trim().length > 0;
   const dentro = useMemo(() => buscarPorDentro(texto, POR_DENTRO), [texto]);
   const lleno = fijadas.length >= MAX_FIJADAS;
+  const funciones = dentro.map((entrada) => ({ entrada, estado: estadoDe(entrada, ctx) }));
+  const atencion = funciones.filter(({ estado }) => estado?.nivel === "warn");
+  const resto = funciones.filter(({ estado }) => estado?.nivel !== "warn");
+  const confirmadas = resto.filter(({ estado }) => estado?.nivel === "ok").length;
   const porId = useMemo(() => new Map(HERRAMIENTAS.map((herramienta) => [herramienta.id, herramienta])), []);
 
   function onFijar(id) {
@@ -179,21 +220,16 @@ export default function Herramientas({ state }) {
       {dentro.length > 0 && <section className="s-card s-herr-dentro" aria-labelledby="s-herr-por-dentro">
         <header className="s-card-head"><h2 id="s-herr-por-dentro">Por dentro</h2></header>
         <p className="s-muted">Lo que el panel hace solo, sin que lo veas. El estado es el de este aparato.</p>
-        <ul className="s-herr-dentro-list">
-          {dentro.map((entrada) => {
-            const estado = estadoDe(entrada, ctx);
-            return (
-              <li key={entrada.id} className="s-herr-dentro-item">
-                <div className="s-herr-dentro-head">
-                  <strong>{entrada.label}</strong>
-                  {estado ? <span className={`s-pill is-${estado.nivel === "warn" ? "warn" : estado.nivel === "ok" ? "good" : "info"}`}>{estado.texto}</span> : null}
-                </div>
-                <p className="s-muted">{entrada.hace}</p>
-                {entrada.donde ? <a className="s-link" href={hrefOf(entrada.donde)}>{entrada.dondeLabel} →</a> : null}
-              </li>
-            );
-          })}
-        </ul>
+        {!buscando && (
+          <p className="s-muted">{atencion.length} {atencion.length === 1 ? "requiere" : "requieren"} atención · {confirmadas} {confirmadas === 1 ? "confirmada" : "confirmadas"}</p>
+        )}
+        {(buscando || atencion.length > 0) && <ListaInterna funciones={buscando ? funciones : atencion}/>}
+        {!buscando && resto.length > 0 && (
+          <details className="s-herr-dentro-more">
+            <summary>Ver otras {resto.length} funciones</summary>
+            <ListaInterna funciones={resto}/>
+          </details>
+        )}
       </section>}
     </div>
   );

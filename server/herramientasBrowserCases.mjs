@@ -67,3 +67,44 @@ export async function verifyHerramientasPins(page, base) {
   await first.waitFor();
   console.log("PASS Herramientas: favoritos sin duplicación, foco, recarga y error de persistencia");
 }
+
+/** Local diagnostic reads evidence, refreshes on device changes, expands detail. */
+export async function verifyHerramientasEvidence(page, base) {
+  await page.goto(`${base}/herramientas/todas`);
+  const root = page.locator(".s-herr");
+  await root.waitFor();
+  const search = root.getByRole("searchbox", { name: "Buscar herramienta" });
+  const section = root.getByRole("region", { name: "Por dentro" });
+  const disclosure = section.locator("details");
+  await disclosure.waitFor();
+  assert.equal(await disclosure.evaluate(node => node.open), false);
+  await disclosure.locator("summary").click();
+  assert.equal(await disclosure.evaluate(node => node.open), true);
+  await section.getByText("Regla de montos", { exact: true }).waitFor();
+  await search.fill("deshacer");
+  await section.getByText("Deshacer", { exact: true }).waitFor();
+  assert.equal(await section.locator("details").count(), 0);
+  await search.fill("respaldo descargado");
+  const row = section.locator(".s-herr-dentro-item").filter({ hasText: "Respaldo descargado" });
+  await row.waitFor();
+  const key = "panel-financiero-model-v1.ultima-descarga";
+  await page.evaluate(key => {
+    localStorage.setItem(key,"2026-02-30T00:00:00.000Z");
+    dispatchEvent(new StorageEvent("storage",{key}));
+  },key);
+  await row.locator(".s-pill.is-warn").waitFor();
+  assert.match(await row.locator(".s-pill.is-warn").innerText(), /Sin descarga confirmada/);
+  await page.evaluate(key => {
+    localStorage.setItem(key,new Date().toISOString());
+    dispatchEvent(new StorageEvent("storage",{key}));
+  },key);
+  await row.locator(".s-pill.is-good").waitFor();
+  assert.match(await row.locator(".s-pill.is-good").innerText(), /Último:/);
+  await page.evaluate(key => {
+    localStorage.removeItem(key);
+    dispatchEvent(new StorageEvent("storage",{key}));
+  },key);
+  await row.locator(".s-pill.is-warn").waitFor();
+  await search.fill("");
+  console.log("PASS Por dentro: disclosure, matching detail, invalid evidence not confirmed");
+}

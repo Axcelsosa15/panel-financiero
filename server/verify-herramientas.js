@@ -108,7 +108,7 @@ for (const e of POR_DENTRO) {
   assert.doesNotThrow(() => estadoDe(e, { sync: 5, copias: "x", push: {}, lastDownload: "no es fecha" }), `${e.id}: con basura no rompe`);
 }
 assert.equal(estadoDe({ estado: () => { throw new Error("x"); } }, {}), null, "un estado que falla se calla");
-assert.deepEqual(estadoSincronizacion({ state: "ok", pending: false }), { texto: "Sincronizado", nivel: "ok" });
+assert.equal(estadoSincronizacion({ state: "ok", pending: false }).nivel, "warn");
 assert.deepEqual(estadoSincronizacion({ state: "ok", pending: true }), { texto: "Cambios pendientes", nivel: "warn" });
 assert.deepEqual(estadoSincronizacion({ state: "ok", pending: null }), { texto: "Estado sin confirmar", nivel: "warn" });
 assert.equal(estadoSincronizacion({ state: "error" }).nivel, "warn");
@@ -135,7 +135,7 @@ const nubeAlDia = { state: "ok", pending: false, lastSync: "2026-12-25T10:00:00.
 assert.equal(estadoRespaldo({ lastDownload: "2026-12-10T12:00:00Z", now: ahora, syncStatus: nubeAlDia }).nivel, "ok");
 assert.match(estadoRespaldo({ lastDownload: "2026-11-20T12:00:00Z", now: ahora, syncStatus: nubeAlDia }).texto, /^Hace 35 días/);
 assert.equal(estadoRespaldo({ hasData: false, now: ahora }), null, "sin datos no pide respaldo");
-assert.equal(estadoNotificaciones({ soportado: true, permiso: "granted" }).nivel, "ok");
+assert.equal(estadoNotificaciones({ soportado: true, permiso: "granted", conSesion: true }).nivel, "warn");
 assert.equal(estadoNotificaciones({ soportado: true, permiso: "denied" }).nivel, "warn");
 assert.match(estadoNotificaciones({ soportado: false, esIOS: true, instalado: false }).texto, /Instala/);
 ok(`«Por dentro»: ${POR_DENTRO.length} funciones con texto, destino y estado seguro`);

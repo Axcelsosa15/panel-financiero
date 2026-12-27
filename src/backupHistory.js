@@ -121,7 +121,7 @@ function readStore(store) {
     const parsed = JSON.parse(text);
     const copies = Array.isArray(parsed?.copies) ? parsed.copies : null;
     if (!copies) return { status: "unreadable", copies: [] };
-    return { status: "ok", copies: copies.filter(isCopy) };
+    return { status: "ok", copies: copies.filter(isCopy), incomplete: copies.some((copy) => !isCopy(copy)) };
   } catch {
     return { status: "unreadable", copies: [] };
   }
@@ -193,6 +193,16 @@ export function listDailyCopies({ storage } = {}) {
   return existing.copies
     .map(summarize)
     .sort((a, b) => b.day.localeCompare(a.day) || String(b.savedAt).localeCompare(String(a.savedAt)));
+}
+
+/** Read-only metadata, distinguishing missing storage and corrupt entries.
+ * @param {{storage?:Storage}} [options]
+ */
+export function readDailyCopiesStatus({ storage } = {}) {
+  const store = getStorage(storage);
+  if (!store) return { copies: [], incomplete: true };
+  const existing = readStore(store);
+  return { copies: existing.copies.map(summarize), incomplete: existing.status === "unreadable" || existing.incomplete === true };
 }
 
 export function readDailyCopy(id, { storage } = {}) {
