@@ -1,3 +1,4 @@
+import { focoPresupuestoAlQuitar } from "../focoAlQuitar.js";
 import { useState } from "react";
 import { PlanButton } from "../PaymentPlan";
 import { api } from "../api";
@@ -186,7 +187,11 @@ function Lines({ group, lines, week, state, save }) {
                   {statusText(line.status)}
                 </td>
                 <td className="s-budget-remove">
-                  <button className="s-ghost" type="button" aria-label={`Quitar ${line.name}`} onClick={() => { if (window.confirm(`¿Quitar «${line.name || "línea sin nombre"}» del presupuesto? Los movimientos que ya anotaste no se borran.`)) save(() => api.deleteBudget(line.id)).catch(() => {}); }}>Quitar</button>
+                  <button className="s-ghost" type="button" aria-label={`Quitar ${line.name}`} onClick={({ currentTarget }) => {
+                    if (!window.confirm(`¿Quitar «${line.name || "línea sin nombre"}» del presupuesto? Los movimientos que ya anotaste no se borran.`)) return;
+                    const restore = focoPresupuestoAlQuitar(currentTarget);
+                    save(() => api.deleteBudget(line.id)).then(restore, () => {});
+                  }}>Quitar</button>
                 </td>
               </tr>
             ))}

@@ -1,3 +1,4 @@
+import { focoMovimientoAlQuitar } from "../focoAlQuitar.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import BatchAccount from "../BatchAccount";
 import DueCalendar from "../DueCalendar";
@@ -105,8 +106,10 @@ const FilaMes = memo(function FilaMes({ txn, section, listId, accounts, selected
       <button
         className="danger txn-action"
         type="button"
-        onClick={() => {
-          if (window.confirm("¿Quitar este movimiento?")) acciones.current.save(() => api.deleteTxn(txn.id));
+        onClick={({ currentTarget }) => {
+          if (!window.confirm("¿Quitar este movimiento?")) return;
+          const restore = focoMovimientoAlQuitar(currentTarget);
+          acciones.current.save(() => api.deleteTxn(txn.id)).then(restore, () => {});
         }}
       >
         Quitar
@@ -245,9 +248,10 @@ export default function Mes({ state, save, route }) {
   const methods = state.categories.filter((category) => category.group === "metodo").map((category) => category.name);
   const filtering = Boolean(busca.trim()) || sectionId !== "all";
 
-  async function bulkDelete() {
+  async function bulkDelete(event) {
     if (!selectedVisible.length) return;
     if (!window.confirm(`¿Quitar ${cuenta(selectedVisible.length, "movimiento", "movimientos")}?`)) return;
+    const restore = focoMovimientoAlQuitar(event?.currentTarget);
     try {
       await save(async () => {
         for (const id of deletableIds(selectedVisible, visible)) await api.deleteTxn(id);
@@ -256,6 +260,7 @@ export default function Mes({ state, save, route }) {
       return; // el aviso de error ya se muestra; la selección queda para reintentar
     }
     setSelected(clearSelection());
+    restore();
   }
 
   async function bulkMarkPaid() {
@@ -478,10 +483,10 @@ export default function Mes({ state, save, route }) {
                         <button
                           className="danger txn-action"
                           type="button"
-                          onClick={() => {
-                            if (window.confirm("¿Eliminar esta transferencia (ambos lados)?")) {
-                              save(() => api.deleteTxn(txn.id));
-                            }
+                          onClick={({ currentTarget }) => {
+                            if (!window.confirm("¿Eliminar esta transferencia (ambos lados)?")) return;
+                            const restore = focoMovimientoAlQuitar(currentTarget);
+                            save(() => api.deleteTxn(txn.id)).then(restore, () => {});
                           }}
                         >
                           Quitar
