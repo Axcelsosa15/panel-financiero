@@ -1,4 +1,4 @@
-import { reviewProgress, propuestaReglaDeTanda } from "../src/banco/review.js";
+import { reviewProgress, revisionIdentidad, propuestaReglaDeTanda } from "../src/banco/review.js";
 import assertReview from "node:assert/strict";
 /**
  * Importar el CSV del banco (ADR-005). Datos inventados.
@@ -155,6 +155,25 @@ await check("identidad repetida en el mismo extracto: nunca añadir ambos cargos
   assert.equal(new Set(independientes.filas.map(f=>f.ref)).size,4);
   const cuenta = leer("Account Number,Date,Description,Amount\n12345,12/20/2026,MICRO,-0.01\n12345,12/20/2026,MICRO,-0.01\n");
   assert.equal(cuenta.filas.length,2,"un número de cuenta no identifica movimientos");
+});
+
+await check("dos extractos parciales con identificadores distintos no se deben tratar como identidad probada",()=>{
+ const head="Transaction Number,Date,Description,Amount\n";
+ const a=leer(head+"A123,12/20/2026,MICRO,-0.01\n").filas[0];
+ const b=leer(head+"B456,12/20/2026,MICRO,-0.01\n").filas[0];
+ const model={today:"2026-12-24",ledger:[{month:{id:1,year:2026,month:12,kind:"plan"},transactions:[{id:7,monthId:1,name:"MICRO",date:"2026-12-20",week:3,section:"variable",amount:.01,accountId:1,bank:{ref:a.ref,text:a.texto}}]}],accounts:{rows:[{id:1,kind:"banco",name:"QA"}]},settings:{},reconciliationExclusions:[]};
+ const original=JSON.stringify(model),options=new Set(["nuevo:variable:"]);
+ const report=f=>clasificar({filas:f,cuentaId:1,state:model,opciones:options});
+ assert.equal(a.ref,b.ref,"huella antigua no puede distinguir IDs en distintos archivos");
+ const second=report([b])[0];assert.equal(second.identidadSinConfirmar,true,"no llamar mismo cargo con ID sin guardar");assert.equal(second.grupo,"fuera","no arriesgar escritura con referencia heredada repetida");assert.equal(second.sugerida,"omitir");
+ assert.doesNotMatch(JSON.stringify(second),/A123|B456/,"no exponer identificadores bancarios crudos");
+ const full=report(leer(head+"A123,12/20/2026,MICRO,-0.01\nB456,12/20/2026,MICRO,-0.01\n").filas);
+ assert.equal(full[0].identidadSinConfirmar,true);assert.equal(full[1].grupo,"nuevo","extracto completo conserva segundo céntimo separado");
+ const review=revisionIdentidad(full,1);assert.equal(review.pendiente,true);assert.equal(revisionIdentidad(full,1,review.firma).pendiente,false);assert.equal(revisionIdentidad(full,2,review.firma).pendiente,true,"otra cuenta requiere comprobar de nuevo");
+ assert.equal(revisionIdentidad([{...full[0],anterior:{...full[0].anterior,amount:.02}},full[1]],1,review.firma).pendiente,true,"un movimiento previo modificado invalida la confirmación");
+ assert.equal(revisionIdentidad([full[1]],1,review.firma).pendiente,false,"sin coincidencias no añade fricción");
+ const noId=leer("Date,Description,Amount\n12/20/2026,MICRO,-0.01\n").filas;assert.equal(report(noId)[0].motivo,"ya importado","regla histórica sin identidad de banco sigue igual");
+ assert.equal(JSON.stringify(model),original);
 });
 
 await check("una propuesta de regla requiere tres filas coherentes y elección explícita", () => {

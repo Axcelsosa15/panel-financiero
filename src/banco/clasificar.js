@@ -124,16 +124,16 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
   const grupos = gruposTransferencias(txns);
   const { recuerdos, destinos, transferencias, noTransferenciasPropias } = memoria(txns, cuentas, state.today, cuentaId);
   const reglas = leerReglas(/** @type {any} */ (state).settings?.reglas);
-  const enCuenta = new Set();
+  const enCuenta = new Map();
   const enOtra = new Map();
   for (const txn of txns) {
     if (!txn.bank) continue;
-    if (txn.accountId === cuentaId) enCuenta.add(txn.bank.ref);
+    if (txn.accountId === cuentaId) enCuenta.set(txn.bank.ref, txn);
     else enOtra.set(txn.bank.ref, txn);
   }
   // Excluido como duplicado: no sale en el libro, pero ya se importó.
   for (const { status, exclude } of state.reconciliationExclusions || []) {
-    if (status === "active" && exclude?.bank && exclude.accountId === cuentaId) enCuenta.add(exclude.bank.ref);
+    if (status === "active" && exclude?.bank && exclude.accountId === cuentaId) enCuenta.set(exclude.bank.ref, exclude);
   }
   const enArchivo = new Set(filas.map((fila) => fila.ref));
   const fechas = filas.map((fila) => fila.fecha).sort();
@@ -143,7 +143,18 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
 
   const salida = filas.map((fila) => {
     const fuera = (motivo) => ({ ...fila, grupo: "fuera", motivo, candidatos: [], sugerida: "omitir" });
-    if (enCuenta.has(fila.ref)) return fuera("ya importado");
+    if (enCuenta.has(fila.ref)) {
+      // An exported operation ID does not exist in a legacy b1 reference.
+      // In two partial extracts the same date/amount/text can be distinct
+      // operations. Keep it outside the write set, but require confirmation
+      // rather than silently declaring the bank identity proven.
+      if (fila.identidadDeclarada && fila.fecha <= state.today && (!desde || fila.fecha >= desde)) {
+        const prior = enCuenta.get(fila.ref);
+        return {...fuera("coincide con una huella anterior; identidad no confirmada"), identidadSinConfirmar:true,
+          anterior:{id:prior?.id ?? null, date:prior?.date ?? null, amount:prior?.amount ?? null, name:prior?.name ?? null, accountId:prior?.accountId ?? null, section:prior?.section ?? null}};
+      }
+      return fuera("ya importado");
+    }
     if (fila.fecha > state.today) return fuera("con fecha futura");
     if (desde && fila.fecha < desde) return fuera("antes de la fecha elegida");
     if (!mesDe(months, fila.fecha) && !mesCreable(state.today, fila.fecha)) return fuera("de hace más de un año");

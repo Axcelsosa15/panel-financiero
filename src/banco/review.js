@@ -20,6 +20,14 @@ export function reviewProgress(elegidas) {
   return { pendientes, conflictos, porResolver: new Set([...pendientes, ...conflictos]) };
 }
 
+/** A confirmation only applies to these exact partial-statement matches and
+ * this account. No raw bank ID, new reference format or persistent approval. */
+export function revisionIdentidad(filas, cuentaId, aprobada = null) {
+  const coincidencias = filas.filter(fila=>fila.identidadSinConfirmar);
+  const firma = JSON.stringify([cuentaId, coincidencias.map(fila=>[fila.ref,fila.linea,fila.fecha,fila.centavos,fila.texto,fila.anterior])]);
+  return { coincidencias, firma, pendiente:coincidencias.length>0 && aprobada!==firma };
+}
+
 /** The recorded ledger delta can be computed with a missing opening balance,
  * but it is not the observed account balance. Never show that nominal sum as
  * confirmed. A bank balance entered by the user can confirm the opening

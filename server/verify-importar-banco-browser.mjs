@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
+import { leerCsv,reconocer,ordenFechas,leerFilas } from "../src/banco/csv.js";
 
 mkdirSync("qa-screenshots", { recursive: true });
 const today = new Date("2026-12-24T12:00:00");
@@ -161,6 +162,7 @@ try {
     // El mismo archivo otra vez: nada que guardar.
     await input.setInputFiles(archivo(CSV));
     await p.getByRole("region", { name: "No se importan" }).getByText("ya importado").waitFor();
+    assert.match(await p.getByRole("region", { name: "No se importan" }).innerText(),/huella de fecha, monto y descripción/);
     assert.equal(await guardar.count(), 0);
 
     await p.getByRole("button", { name: "Deshacer", exact: true }).click();
@@ -476,6 +478,36 @@ try {
     await cx.close();
   }
   console.log("PASS account-scoped transfer memory, ambiguous and unknown counterpart and mixed category history 320/390/430");
+  // A different operation ID can have the same old fingerprint in partial
+  // exports. The UI may not silently count it as definitely imported or
+  // adjust opening balance before the user verifies the overlap.
+  const head="Transaction Number,Date,Description,Amount\n", a="QA-A123,12/20/2026,MICRO QA,-0.01\n", b="QA-B456,12/20/2026,MICRO QA,-0.01\n", other="QA-C789,12/21/2026,OTRO QA,-0.02\n";
+  const parse=csv=>{const h=reconocer(leerCsv(csv));return leerFilas(h.datos,{columnas:h.columnas,orden:ordenFechas(h.datos.map(f=>f.celdas[h.columnas.fecha]))}).filas;};
+  const ref=parse(head+a)[0];
+  for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+    const fixture=seedToModel(initialData(today));const mon=fixture.months.find(m=>m.year===2026&&m.month===12).id;
+    fixture.accounts=[{id:1,name:"Banco QA identidad",kind:"banco",openingBalance:100,sortOrder:1}];
+    fixture.txns=[{id:70,monthId:mon,week:3,section:"variable",name:categoria,amount:.01,date:"2026-12-20",accountId:1,sortOrder:1,bank:{ref:ref.ref,text:ref.texto}}];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    await cx.route("**/*",r=>r.request().url().startsWith(BASE_URL+"/")?r.continue():r.abort());const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);
+    await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{key,fixture,daily});
+    await p.goto(BASE_URL+"/panel-financiero/#/plan");await p.getByRole("button",{name:"Importar del banco"}).click();
+    const before=await p.evaluate(k=>localStorage.getItem(k),key),file=p.getByLabel("Archivo CSV"),warning=p.getByRole("region",{name:"Coincidencias sin identidad confirmada"});
+    await file.setInputFiles(archivo(head+b,"parcial.csv"));await warning.waitFor();
+    assert.match(await warning.innerText(),/No podemos asegurar que sean el mismo cargo/);assert.match(await warning.innerText(),/Línea 2.*0\.01/);assert.equal(await p.getByRole("button",{name:/^Guardar \d/}).count(),0);assert.doesNotMatch(await warning.innerText(),/QA-[ABC]\d+/);
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+    await file.setInputFiles(archivo(head+b+other,"parcial-con-otro.csv"));const acknowledge=p.getByRole("checkbox",{name:"Confirmé que las coincidencias ya están registradas"});await acknowledge.waitFor();
+    const save=p.getByRole("button",{name:/^Guardar \d/}),choice=p.getByRole("combobox",{name:/Qué hacer con OTRO QA/});await choice.selectOption(`nuevo:variable:${categoria}`);assert.ok(await save.isDisabled());
+    await p.getByLabel("Saldo de hoy según el banco (opcional)").fill("99.96");assert.match(await p.getByText(/Saldo provisional: comprueba las coincidencias/).innerText(),/Saldo provisional/);assert.equal(await p.getByRole("checkbox",{name:"Ajustar el saldo inicial para que cuadre"}).count(),0);
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+    await acknowledge.check();assert.ok(await save.isEnabled());
+    await file.setInputFiles(archivo(head+a+b+other,"extracto-completo.csv"));await acknowledge.waitFor();assert.equal(await acknowledge.isChecked(),false,"otro archivo no hereda confirmación");
+    await p.getByRole("combobox",{name:/Qué hacer con MICRO QA/}).selectOption(`nuevo:variable:${categoria}`);await p.getByRole("combobox",{name:/Qué hacer con OTRO QA/}).selectOption(`nuevo:variable:${categoria}`);
+    assert.ok(await save.isDisabled());await acknowledge.check();await p.getByLabel("Saldo de hoy según el banco (opcional)").fill("99.96");await p.getByText("Cuadra con el banco.",{exact:true}).waitFor();
+    await p.getByRole("button",{name:"Guardar 2 movimientos",exact:true}).click();await p.getByText(/Listo: 2 movimientos nuevos/).waitFor();
+    const stored=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(stored.txns.length,3);assert.deepEqual(stored.txns.map(x=>Math.round(x.amount*100)).sort((a,b)=>a-b),[1,1,2]);assert.equal(stored.accounts[0].openingBalance,100);assert.equal(new Set(stored.txns.map(x=>x.bank.ref)).size,3);assert.doesNotMatch(JSON.stringify(stored),/QA-[ABC]\d+/);
+    assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));console.log("PASS identidad no confirmada, extracto completo conserva dos cargos legítimos",width);await cx.close();
+  }
   console.log("ok  importar del banco en el navegador");
 } finally {
   await browser.close();
