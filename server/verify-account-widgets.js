@@ -143,6 +143,9 @@ console.log("PASS account widgets: cash today, future ledger/transfer effects, s
   ["same account",m=>m.txns[1].accountId=1],
   ["ambiguous account",m=>m.accounts.push(acc(1,"Banco duplicado","banco",40))],
   ["typed mismatch",m=>m.txns[1].accountId="2"],
+  ["out leg declares ordinary expense",m=>m.txns[0].section="variable"],
+  ["in leg declares ordinary income",m=>m.txns[1].section="ingreso"],
+  ["both ordinary sections conflict with transfer evidence",m=>{m.txns[0].section="fijo";m.txns[1].section="ingreso";}],
   ["mixed group",m=>m.txns.push({...m.txns[0],id:3,transferGroupId:"1"},{...m.txns[1],id:4,transferGroupId:"1"})],
  ];
  for(const [label,corrupt] of cases){
@@ -155,5 +158,15 @@ console.log("PASS account widgets: cash today, future ledger/transfer effects, s
   assert.ok(v.calendar.length&&v.calendar.every(x=>!x.complete&&x.amount===null),label);
   assert.equal(v.bank.edges.length,0,label);assert.ok(v.check.warnings.some(x=>/transferencias? por revisar/.test(x)),label);
  }
- console.log("PASS 12 malformed transfer types vs verified $7.25, four consistent read-only surfaces plus Cheque warning");
+ // Explicitly verify the safe-to-spend effect for a future $80 debit.
+ const m=make();m.accounts[1].openingBalance=0;m.budgetLines=[];m.debts=[];m.plans=[];
+ m.txns.forEach(t=>{t.amount=80;t.date=day(25);});
+ const pay=()=>{const state=compute(m,today);return planPaycheck(state,{...paycheckDefaults(state),payday:day(26),net:"0",essentials:"0",weekly:"0",floor:"0",extra:"0"});};
+ assert.equal(pay().available,100,"verified internal transfer conserves margin");
+ m.txns[1].section="ingreso";
+ const result=pay();
+ assert.equal(result.available,20,"do not credit contradictory $80 inbound leg");
+ assert.equal(result.due,80);
+ assert.ok(result.warnings.some(w=>w.includes("sin acreditar entradas sin verificar")));
+ console.log("PASS 15 malformed transfer types vs verified $7.25, four consistent read-only surfaces plus Cheque warning");
 }

@@ -88,6 +88,18 @@ verifiedDeposit.accounts.rows[1].balance=124.97;
 assert.equal(buildLiquidityTimeline(verifiedDeposit,2).provisional,false);
 assert.equal(buildLiquidityTimeline(verifiedDeposit,2).closing,217.50,"verified internal transfer conserves liquidity");
 
+// A conflicting ledger section is not transfer evidence, even when both
+// amounts and identities match. Keep recorded arithmetic provisional.
+for(const [leg,section] of [[0,"ingreso"],[1,"variable"]]){
+ const mixed=structuredClone(verifiedDeposit);
+ mixed.ledger[0].transactions[leg].section=section;
+ const snapshot=JSON.stringify(mixed),tl=buildLiquidityTimeline(mixed,2);
+ assert.equal(tl.provisional,true,"mixed classification cannot certify funds");
+ assert.equal(tl.excluded.incompleteTransfer,2);
+ assert.equal(tl.closing,217.50,"preserve book amounts for explicit review");
+ assert.equal(JSON.stringify(mixed),snapshot);
+}
+
 const unknownState=structuredClone(state);
 unknownState.accounts.rows[0].balanceToday=null;
 const unknown=buildLiquidityTimeline(unknownState,3);

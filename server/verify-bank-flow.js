@@ -127,6 +127,22 @@ assert.equal(result.allLedgerExternal.outCents,result.totals.outCents+29);
 assert.ok(result.futureEdges.some(e=>e.fromAccountId===2&&e.toAccountId===1&&e.count>=1));
 assert.throws(()=>buildBankFlow(state,directory,{from:"2026-02-30",to:day(30)}),RangeError);
 
+// Both amounts and endpoints can match while a leg declares an ordinary
+// ledger section. A bank edge must not certify that contradictory group.
+const mixedBook=structuredClone(state);
+const [source,destination]=transfers.find(pair=>actual(pair[0])&&pair[0].accountId===1);
+for(const [leg,section] of [[source,"variable"],[destination,"ingreso"]]){
+ const mixed=structuredClone(mixedBook);
+ mixed.ledger.flatMap(m=>m.transactions).find(t=>t.id===leg.id).section=section;
+ const snapshot=JSON.stringify(mixed),checked=buildBankFlow(mixed,directory,range);
+ assert.equal(checked.exceptionCounts["invalid-transfer"],result.exceptionCounts["invalid-transfer"]+1);
+ const edge=result.edges.find(e=>e.fromAccountId===source.accountId&&e.toAccountId===destination.accountId);
+ const changed=checked.edges.find(e=>e.fromAccountId===source.accountId&&e.toAccountId===destination.accountId);
+ assert.equal(changed.count,edge.count-1);
+ assert.equal(changed.cents,edge.cents-c(source.amount));
+ assert.equal(JSON.stringify(mixed),snapshot);
+}
+
 // Invalid and conflicting directory inputs fail closed, rather than inferring
 // a bank based on the account or card name.
 const badDir={...directory,assignments:[...directory.assignments,{accountId:1,institutionId:"b"},{accountId:999,institutionId:"a"}],cards:[...directory.cards,{id:"bad",name:"Orphan QA",accountId:999}]};
