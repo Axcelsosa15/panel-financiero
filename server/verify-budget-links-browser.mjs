@@ -108,4 +108,34 @@ for(const width of [320,390,430]){
   console.log("PASS category dependency evidence, delete warning, repair and unchanged references",width);
  }finally{await cx.close();}
 }
+
+// Ingreso recibido no equivale a ingreso asignado a líneas. El mismo total
+// aparece en Mes y Límites; las semanas no ocultan el ingreso fuera del plan.
+for(const width of [320,390,430,1280]){
+ const fixture=structuredClone(model),month=fixture.months[0].id;
+ fixture.budgetLines=[{id:9100,group:"ingreso",name:"Sueldo QA",monthlyAmount:500,sortOrder:1,week:null}];
+ fixture.txns=[
+  {id:9101,monthId:month,week:1,section:"ingreso",name:"Sueldo QA",amount:300.01,date:"2026-12-01",sortOrder:1},
+  {id:9102,monthId:month,week:1,section:"ingreso",name:"Bono QA",amount:75.03,date:"2026-12-02",sortOrder:2},
+  {id:9103,monthId:month,week:2,section:"ingreso",name:"Extra QA",amount:0.01,date:"2026-12-09",sortOrder:3},
+ ];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:width<500,hasTouch:width<500,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  const p=await cx.newPage();await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({fixture,key,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"actual":"v3",full:"patrimonial"}));}},{fixture,key,width});
+  for(const path of ["/plan/presupuesto/completo","/presupuesto"]){
+   await p.goto(base+path);
+   const content=p.locator(path.startsWith("/plan")?".s-budget-full":".presupuesto-tower");
+   await content.getByText("Ingreso sin línea de presupuesto: $75.04. Ya cuenta en Recibido.",{exact:true}).waitFor();
+   await content.getByText(/Ingreso real \$375.05|Ingreso recibido \$375.05/).waitFor();
+   await p.goto(base+path+"/1");
+   await content.getByText("Ingreso fuera de las líneas de semana 1: $375.04. Ya cuenta en Recibido.",{exact:true}).waitFor();
+   await content.getByText(/Ingreso real \$375.04|Ingreso recibido \$375.04/).waitFor();
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`sin desborde ${width} ${path}`);
+  }
+  assert.deepEqual(errors,[]);
+  console.log("PASS ingreso recibido vs asignado, mes y semana, ambos diseños",width);
+ }finally{await cx.close();}
+}
 }finally{await browser.close();}

@@ -13,7 +13,7 @@ import { trazaPresupuesto } from "../trazaCuentas.js";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
 import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
-import { biggestOverrun, linesTotals, planShortNote, unplannedNote, weekStatus } from "../presupuestoStats";
+import { incomeOutsidePlanNote, biggestOverrun, linesTotals, planShortNote, unplannedNote, weekStatus } from "../presupuestoStats";
 import PresupuestoAvisos from "../PresupuestoAvisos";
 import "./presupuesto.css";
 
@@ -48,6 +48,7 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
     || { groups: {}, income: 0, incomeActual: 0, amount: 0, spent: 0 };
   const plannedIncome = selectedWeek == null ? state.budgetIncome : weekBucket.income;
   const actualIncome = selectedWeek == null ? state.budgetIncomeActual : weekBucket.incomeActual;
+  const incomeOutside = incomeOutsidePlanNote(actualIncome, selectedWeek == null ? state.budget?.ingreso?.spent : weekBucket.groups?.ingreso?.spent, selectedWeek);
   const plannedSpend = selectedWeek == null ? state.budgetTotal : weekBucket.amount;
   const actualSpend = selectedWeek == null ? state.budgetSpent : weekBucket.spent;
   const remaining = plannedSpend - actualSpend;
@@ -147,7 +148,7 @@ export default function Presupuesto({ state, save, route, inFrame = false }) {
         <span className="traffic-chip">Ingreso recibido {money(actualIncome)}</span>
         {planShort ? <span className="traffic-chip traffic-warn">El plan no está cubierto por el ingreso</span> : null}
       </section>
-      {unplanned ? <ul className="budget-notes"><li>{unplanned}</li></ul> : null}
+      {incomeOutside || unplanned ? <ul className="budget-notes">{incomeOutside ? <li>{incomeOutside}</li> : null}{unplanned ? <li>{unplanned}</li> : null}</ul> : null}
 
         </WorkspacePanel>
       {GROUPS.map(([group, title, note]) => {

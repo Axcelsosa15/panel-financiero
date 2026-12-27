@@ -101,3 +101,12 @@ export function weekStatus(meta) {
   if (!meta || !(num(meta.amount) > 0)) return null;
   return num(meta.spent) > num(meta.amount) ? "over" : "ok";
 }
+
+/** Ingreso real que no está reflejado en las líneas del periodo mostrado. */
+export function incomeOutsidePlanNote(actual, assigned, week = null) {
+  const outside = (Math.round(num(actual) * 100) - Math.round(num(assigned) * 100)) / 100;
+  if (!outside) return null;
+  return week == null
+    ? `Ingreso sin línea de presupuesto: ${money(outside)}. Ya cuenta en Recibido.`
+    : `Ingreso fuera de las líneas de semana ${week}: ${money(outside)}. Ya cuenta en Recibido.`;
+}
