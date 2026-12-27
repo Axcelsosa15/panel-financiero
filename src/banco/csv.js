@@ -394,7 +394,7 @@ export function leerFilas(datos, { columnas, orden, alReves = false, identidad =
       centavos = Math.abs(abono) - Math.abs(cargo);
     }
     if (!centavos) { malas.push({ linea, motivo: "el monto es cero" }); continue; }
-    leidas.push({ linea, fecha: dia, centavos, crudo: celdas[texto] || "", tipo: tipo == null ? "" : celdas[tipo] || "", explicito: !dosColumnas && signoExplicito(celdas[columnas.monto]) });
+    leidas.push({ linea, fecha: dia, centavos, crudo: celdas[texto] || "", tipo: tipo == null ? "" : celdas[tipo] || "", explicito: !dosColumnas && signoExplicito(celdas[columnas.monto]), identidadDeclarada: Number.isInteger(identidad) && identidad >= 0 && Boolean(String(celdas[identidad] ?? "").trim()) });
   }
   // Montos sin signo (Capital One): el sentido lo da la columna de tipo,
   // incluso si descargamos un solo movimiento. En archivos con signo no
@@ -403,7 +403,7 @@ export function leerFilas(datos, { columnas, orden, alReves = false, identidad =
   const sinSigno = sinSignoArchivo && tipo == null;
   const vistas = new Map();
   const filas = [];
-  for (const { linea, fecha: dia, centavos, crudo, tipo: tipoFila } of leidas) {
+  for (const { linea, fecha: dia, centavos, crudo, tipo: tipoFila, identidadDeclarada } of leidas) {
     const sentido = dosColumnas ? 0 : sentidoTipo(tipoFila);
     if (sinSignoArchivo && tipo != null && !sentido) {
       malas.push({ linea, motivo: "el tipo no indica con claridad si es cargo o abono" });
@@ -418,7 +418,9 @@ export function leerFilas(datos, { columnas, orden, alReves = false, identidad =
     const base = huella(JSON.stringify([dia, firmado, normalizarTextoHuella(crudo)]));
     const vez = (vistas.get(base) || 0) + 1;
     vistas.set(base, vez);
-    filas.push({ linea, fecha: dia, centavos: firmado, crudo, texto: textoLimpio(crudo), ref: `b1:${base}:${vez}` });
+    // Only the presence of a bank operation ID is needed for a cautious
+    // review. Never expose or persist that raw value or change legacy refs.
+    filas.push({ linea, fecha: dia, centavos: firmado, crudo, texto: textoLimpio(crudo), ref: `b1:${base}:${vez}`, ...(identidadDeclarada ? { identidadDeclarada: true } : {}) });
   }
   return { filas, malas, sinMonto, sinSigno };
 }
