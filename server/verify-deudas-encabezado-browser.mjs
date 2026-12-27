@@ -81,4 +81,34 @@ for(const daily of ["v3","actual"])for(const [width,height,reducedMotion] of [[3
  await cx.close();
  console.log("PASS encabezado de Deudas vivo",label);
 }
+// Both Pasivos experiences must use the same next pending installment and
+// preserve a cent. Earlier fully paid creditor and future recorded payment
+// are not candidates; navigating to the full view leaves the model untouched.
+for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]) {
+ const testDate="2026-12-16", data=seedToModel(initialData(new Date(2026,11,16)));
+ const mid=data.months.find(row=>row.year===2026&&row.month===12).id;
+ data.debts=[
+  {id:1,name:"Cubierta QA",currentBalance:500,minPayment:35,apr:.1,dueDay:17,sortOrder:1},
+  {id:2,name:"Dividida QA",currentBalance:1000,minPayment:100.05,apr:.2,dueDay:21,sortOrder:2,
+   plan:{repeat:false,parts:[{date:"2026-12-18",amount:40.02},{date:"2026-12-21",amount:60.03}]}},
+ ];
+ data.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:500,sortOrder:1}];data.budgetLines=[];
+ data.txns=[["Cubierta QA","2026-12-10",35],["Dividida QA","2026-12-11",40.01],["Dividida QA","2026-12-21",60.03]].map(([name,date,amount],i)=>({id:i+1,monthId:mid,week:2,section:"deuda",name,date,amount,accountId:1,sortOrder:i+1}));
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(new Date(testDate+"T12:00:00-05:00"));
+ const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({data,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{data,key,daily});
+ await p.goto(base+"/plan/pasivos");
+ const tile=p.locator(".s-stat").filter({hasText:"Próximo pago pendiente"});await tile.waitFor();
+ assert.match(await tile.innerText(),/Dividida QA · \$0\.01/);assert.doesNotMatch(await tile.innerText(),/Cubierta QA|100\.05/);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ const read=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key), before=await read();
+ await p.goto(base+"/deudas");
+ const metric=p.locator(".liability-stats > div").filter({hasText:"Próximo pago pendiente"});await metric.waitFor();
+ assert.match(await metric.innerText(),/Dividida QA · \$0\.01/);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ assert.deepEqual(await read(),before);assert.deepEqual(errors,[]);
+ await cx.close();console.log("PASS próximo pago pendiente en ambas vistas",daily,width);
+}
 }finally{await browser.close();}

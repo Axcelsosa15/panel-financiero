@@ -169,7 +169,7 @@ export default function Deudas({ state, save }) {
   const debts = state.debts;
   const missingBalances = debts.rows.filter((debt) => debt.currentBalance == null).length;
   const progress = debtProgress(debts.rows);
-  const nextDue = nextDueDebt(debts.rows, state.today);
+  const nextDue = nextDueDebt(debts.rows, state.today, state.upcoming?.rows);
   const loosePaid = paymentsTotal(state.manualPayments);
   const pendingName = useRef(null);
   const expandedRow = useRef(null);
@@ -274,7 +274,7 @@ export default function Deudas({ state, save }) {
             <div><dt>Mínimos al mes{debts.activeTotalMin != null && debts.activeTotalMin !== debts.totalMin ? " · solo deudas con saldo" : ""}</dt><dd>{money(debts.activeTotalMin ?? debts.totalMin)}</dd></div>
             <div><dt>Pagado este mes</dt><dd>{money(actualMonth(debts))}</dd>{recordedGap(debts, "month") > 0 ? <small className="muted">{money(recordedGap(debts, "month"))} registrado sin confirmar</small> : null}</div>
             <div><dt>Interés al mes</dt><dd>{money(debts.interestMonth)}</dd></div>
-            {nextDue && <div><dt>Próximo vencimiento · {nextDue.days === 0 ? "hoy" : nextDue.days === 1 ? "mañana" : `en ${nextDue.days} días`}</dt><dd>{nextDue.name}{nextDue.amount != null ? ` · ${money(nextDue.amount)}` : ""}{nextDue.sameDay > 1 ? ` y ${nextDue.sameDay - 1} más` : ""}</dd></div>}
+            {nextDue && <div><dt>Próximo pago pendiente · {nextDue.days === 0 ? "hoy" : nextDue.days === 1 ? "mañana" : `en ${nextDue.days} días`}</dt><dd>{nextDue.name}{nextDue.amount != null ? ` · ${money(nextDue.amount,{digits:2})}` : " · importe por confirmar"}{nextDue.sameDay > 1 ? ` y ${nextDue.sameDay - 1} más` : ""}</dd></div>}
             {progress.share != null && <div><dt>Ya pagado de lo original · {cuenta(progress.counted, "deuda", "deudas")}</dt><dd>{pct(progress.share, 0)} · {money(progress.paid)}</dd></div>}
             <div className={traffic.overdue ? "caution-text" : ""}><dt>Atrasado · {traffic.overdue}{debts.overdueMonthsMax > 1 ? ` · hasta ${debts.overdueMonthsMax} meses` : ""}</dt><dd>{overdueDisplay(debts).value}</dd></div>
           </dl>
@@ -442,7 +442,7 @@ export default function Deudas({ state, save }) {
           {powerhouse&&selectedDebt?<aside ref={inspectorRef} className="pat-credit-inspector" aria-label={"Detalle seleccionado: "+selectedDebt.name}>
             <header className="pat-inspector-head"><div><span>DETALLE DEL ACREEDOR</span><h2>{selectedDebt.name}</h2></div><button className="ghost" type="button" onClick={()=>setOpened(null)} aria-label="Cerrar detalle">×</button></header>
             <div className="pat-inspector-balance">{money(selectedDebt.currentBalance)}</div><p className="hint">Saldo manual · {statusText(selectedDebt.paymentStatus)}</p>
-            <div className="pat-inspector-summary"><div><span>APR</span><b>{pct(selectedDebt.apr)}</b></div><div><span>Mínimo</span><b>{money(selectedDebt.minPayment)}</b></div><div><span>Próximo vencimiento</span><b>{fecha(selectedDebt.nextDue)}</b></div></div>
+            <div className="pat-inspector-summary"><div><span>APR</span><b>{pct(selectedDebt.apr)}</b></div><div><span>Mínimo</span><b>{money(selectedDebt.minPayment)}</b></div><div><span>Próximo pago pendiente</span><b>{fecha(selectedDebt.nextDue)}</b></div></div>
             {narrow?<div className="pat-inspector-actions"><PagarButton debt={selectedDebt} state={state} save={save}/><PlanButton item={selectedDebt} source="deuda" today={state.today} save={save}>{selectedDebt.plan?"Editar cuotas":"Dividir"}</PlanButton></div>:<p className="hint">Pagar y dividir permanecen en las acciones de la fila; los campos de cobranza se editan aquí.</p>}
             <CreditorDetail debt={selectedDebt} save={save} today={state.today}/>
           </aside>:null}
