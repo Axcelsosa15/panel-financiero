@@ -16,9 +16,9 @@ import TxnEditList from "./TxnEdit";
 import { hrefOf } from "./routes.js";
 import Senales, { ATENCION_TITULO } from "./Senales";
 import { senalesHoy } from "./senales.js";
-import { CORTE_HORA, cierreDefault, cierreOpciones, tarjetaCierre } from "./cierreDia.js";
+import { CORTE_HORA, cierreDefault, cierreOpciones, tarjetaCierre, recuperarCierreAyer, fechaCierreEnlace } from "./cierreDia.js";
 import "./cierre.css";
-import { useDraftGuard } from "../draftGuard.js";
+import { hasNavigationDrafts, useDraftGuard } from "../draftGuard.js";
 import TopesWidget, { SinCategoria } from "./TopesWidget";
 import { topesDe, topesHoy, topesSinCategoria } from "./topes.js";
 import {
@@ -90,7 +90,10 @@ export default function Hoy({ tab, state, save, onQuickAdd, layoutV3 = false }) 
       </section>
     );
   }
-  if (tab === "cierre") return <Cierre state={state} save={save} />;
+  if (tab === "cierre") {
+    const initialDay = fechaCierreEnlace(state.journal?.week, state.today, window.location.hash);
+    return <Cierre key={initialDay || "normal"} state={state} save={save} initialDay={initialDay} />;
+  }
   return <Resumen state={state} save={save} onQuickAdd={onQuickAdd} layoutV3={layoutV3} />;
 }
 
@@ -101,6 +104,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const nextItem = nextThing(state);
   const cierre = tarjetaCierre(state.journal, state.today);
   const closed = cierre.closed;
+  const ayerPendiente = recuperarCierreAyer(state.journal, state.today, moves);
   const worst = summary.over ? mostOver(state) : null;
   const [creating, setCreating] = useState(false);
   const [movimientosAbiertos, setMovimientosAbiertos] = useState(false);
@@ -438,6 +442,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             {state.journal?.streak > 1 ? ` Llevas ${state.journal.streak} días seguidos.` : ""}
           </p>
           <a className="s-link" href={hrefOf("/hoy/cierre")}>{closed ? "Ver cierre →" : cierre.noche ? "Cerrar ayer →" : "Hacer el cierre →"}</a>
+          {ayerPendiente ? <div className="s-stack-sm"><p className="s-muted">Ayer quedó sin cerrar</p><a className="s-link" href={hrefOf(`/hoy/cierre#cierre-${ayerPendiente}`)}>Cerrar ayer →</a></div> : null}
         </section>
   );
   // Lo próximo y Cierre del día van lado a lado cuando los pones seguidos.
@@ -952,10 +957,10 @@ export function WeekStrip({ week }) {
   );
 }
 
-function Cierre({ state, save }) {
+function Cierre({ state, save, initialDay = null }) {
   const journal = state.journal || { week: [], streak: 0, last30: {} };
   const options = cierreOpciones(journal.week, state.today);
-  const [day, setDay] = useState(() => cierreDefault(state.today));
+  const [day, setDay] = useState(() => initialDay || cierreDefault(state.today));
   const picked = options.find((option) => option.date === day) || options[0] || { date: state.today, closed: false };
 
   return (
@@ -963,9 +968,12 @@ function Cierre({ state, save }) {
       <section className="s-card" aria-labelledby="s-cierre-title">
         <p className="s-eyebrow">1 min · opcional</p>
         <h2 id="s-cierre-title">¿Cómo fueron tus gastos{picked.date === state.today ? " hoy" : ""}?</h2>
-        <label className="s-field">
+        <label className="s-field" id={`cierre-${picked.date}`}>
           <span>Día del cierre</span>
-          <select value={picked.date} onChange={(event) => setDay(event.target.value)}>
+          <select value={picked.date} onChange={(event) => {
+            if (hasNavigationDrafts() && !window.confirm("Hay cambios sin guardar. ¿Cambiar de día y descartarlos?")) return;
+            setDay(event.target.value);
+          }}>
             {options.map((option) => (
               <option key={option.date} value={option.date}>
                 {option.label}{option.closed ? " · cerrado" : ""}
