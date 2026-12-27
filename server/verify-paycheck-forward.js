@@ -131,3 +131,21 @@ for(const mutate of [rows=>rows[1].id=10,rows=>rows[1].transferGroupId="1",rows=
  assert.equal(item.amount,80);assert.equal(item.ref.id,10);
 }
 console.log("PASS known $80 debit without unverified inbound credit: $20 safe margin; valid bank-to-bank pair remains $100");
+
+
+// A legacy invalid date can look like a future string and match the bill
+// month, but never occur on its civil-date timeline. It is not a payment.
+const malformedDates=["2026-12-17x","2026-12-00","2026-12-32",null];
+for(const invalidDate of malformedDates){
+ const m=model({accounts:[{id:1,name:"Bank QA",kind:"banco",openingBalance:100,sortOrder:1}],budgetLines:[bill("Internet",80,18)],txns:[t(1,"fijo","Internet",80,invalidDate)]});
+ const p=plan(m);
+ assert.equal(p.due,80,`invalid date ${invalidDate} must not release a known bill`);
+ assert.ok(p.warnings.some(w=>w.includes("fecha válida")&&w.includes("no se usan como prueba de pago")));
+ assert.deepEqual(p.timeline.filter(r=>r.date==="2026-12-18").flatMap(r=>r.items).map(i=>i.amount),[80]);
+ if(invalidDate==="2026-12-17x"){assert.equal(p.available,20);assert.equal(p.shortfall,0);}
+}
+const malformedHistory=plan(model({months:[planMonth,historyMonth],budgetLines:[bill("Internet",80,18)],txns:[t(1,"fijo","Internet",80,"2026-12-17x",1,{monthId:2})]}));
+assert.equal(malformedHistory.due,80);assert.equal(malformedHistory.available,920);
+const undatedPlaceholder=plan(model({txns:[t(1,"variable","Sin monto",null,null)]}));
+assert.ok(!undatedPlaceholder.warnings.some(w=>w.includes("no se usan como prueba de pago")));
+console.log("PASS malformed dates never release known obligations or disappear as verified future payments");

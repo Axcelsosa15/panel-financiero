@@ -137,4 +137,26 @@ for(const width of [320,390,430,1280]){
  const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.deepEqual(after.accounts,model.accounts);assert.deepEqual(after.txns,model.txns);
  await cx.close();console.log("PASS unverified future transfer reserves $80 in both layouts",width);
 }
+// The malformed legacy date never appears on the real timeline. It must
+// not clear a fixed bill or promise unreserved cash.
+for(const width of [320,390,430]){
+ const model=seedToModel(initialData(new Date(2026,11,16)));
+ model.months=[{id:1,year:2026,month:12,kind:"plan",label:"Dic 2026",sortOrder:1}];
+ model.settings.monthChoice="Dic 2026";model.settings.paycheck={net:0,hourlyNet:0,essentials:0,weekly:0,floor:0};
+ model.accounts=[{id:1,kind:"banco",name:"Banco QA",openingBalance:100,sortOrder:1}];
+ model.budgetLines=[{id:1,group:"fijo",name:"Internet QA",monthlyAmount:80,dueDay:18,week:null,sortOrder:1}];
+ model.debts=[];model.txns=[{time:null,mood:null,transferGroupId:null,transferLeg:null,id:1,monthId:1,week:3,section:"fijo",name:"Internet QA",date:"2026-12-17x",amount:80,accountId:1,sortOrder:1}];
+ const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.install({time:new Date("2026-12-16T12:00:00-05:00")});
+ await p.addInitScript(({key,model})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({full:"patrimonial",daily:"v3"}));}},{key,model});
+ await p.goto(base+"/plan/cheque");const hero=p.locator(".s-cheque-hero .s-hero-number");await hero.waitFor();assert.equal(await hero.innerText(),"$20.00");
+ await p.locator(".s-cheque-warn-list summary").click();await p.getByText(/sin fecha válida; no se usan como prueba de pago/).waitFor();
+ assert.match(await p.locator(".s-cheque-hero").innerText(),/Margen provisional/i);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ await p.goto(base+"/cheque");await p.locator(".pay-hero").waitFor();assert.equal(await p.locator(".pay-hero").innerText(),"$20.00");
+ await p.getByText(/sin fecha válida; no se usan como prueba de pago/).first().waitFor();
+ assert.deepEqual((await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key)).txns,model.txns);
+ await cx.close();console.log("PASS malformed payment date does not release $80 bill in both layouts",width);
+}
 }finally{await browser.close();}

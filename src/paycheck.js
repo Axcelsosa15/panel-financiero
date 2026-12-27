@@ -168,7 +168,14 @@ function obligations(state) {
     });
   }
 
-  const early = state.earlyPayments || [];
+  // A malformed or missing civil date must not release an obligation. Its
+  // ledger balance is still recorded, but we cannot establish payment timing
+  // or a contractual advance from it.
+  const validDatedIds = new Set(allRows.filter(t=>validDate(t.date)).map(t=>t.id));
+  const early = (state.earlyPayments || []).filter(item=>validDatedIds.has(item.txnId));
+  const invalidLiquidDates = txns.filter(t=>liquidIds.has(t.accountId) && !isTransfer(t) &&
+    (FLOW_OUT.has(t.section)||t.section==="ingreso") && t.amount!=null && String(t.amount).trim()!=="" && !validDate(t.date)).length;
+  if(invalidLiquidDates) warnings.push(`${invalidLiquidDates} ${invalidLiquidDates===1?"movimiento":"movimientos"} de banco/efectivo sin fecha válida; no se usan como prueba de pago ni como entradas futuras confirmadas. Revisa el saldo antes de gastar.`);
   for (const line of state.budget.fijo.lines) {
     if (debts.has(line.name)) {
       warnings.push(line.name + " (también en Pasivos, se excluye el fijo)");
@@ -226,7 +233,7 @@ function obligations(state) {
   let futureLiquid = 0;
   let futureIncome = 0;
   for (const t of txns) {
-    if (!t.date || t.date <= state.today || t.amount == null || !liquidIds.has(t.accountId)) continue;
+    if (!validDate(t.date) || t.date <= state.today || t.amount == null || !liquidIds.has(t.accountId)) continue;
     futureLiquid += 1;
     if (t.section === "ingreso") futureIncome += 1;
   }
@@ -238,7 +245,7 @@ function obligations(state) {
   }
 
   for(const account of state.accounts.rows||[])if(liquidIds.has(account.id)&&account.openingBalance==null)warnings.push(`${account.name}: falta saldo inicial; confirma el efectivo disponible a hoy`);
-  return { bills, warnings, txns, liquidIds, verifiedTransfers };
+  return { bills, warnings, txns, liquidIds, verifiedTransfers, early };
 }
 
 function expandBillSlots(bills) {
@@ -337,7 +344,7 @@ export function accountLiquidityUntilPayday(state, txns, payday) {
 export function planPaycheck(state, input) {
   const today = asDate(state.today);
   const payday = asDate(input.payday);
-  const { bills, warnings, txns, liquidIds, verifiedTransfers } = obligations(state);
+  const { bills, warnings, txns, liquidIds, verifiedTransfers, early } = obligations(state);
   // Aviso de deuda sin acreedor inequívoco: depende solo del estado, no del
   // cobro ni de los importes, así que se calcula antes de validar el escenario
   // para que el error de cobro no lo tape. No cambia ningún número del plan.
@@ -367,7 +374,7 @@ export function planPaycheck(state, input) {
   const credited=new Map();
   const assignments=state.debtPaymentAssignments;
   const matchesDebt = (txn, slot) => slot.kind !== "deuda" || !assignments || assignments[txn.id] === slot.ref?.id;
-  const paidMap = allocateNamedPayments(slots, splitEarly(txns, state.earlyPayments), {
+  const paidMap = allocateNamedPayments(slots, splitEarly(txns.filter(t => validDate(t.date)), early), {
     liquidIds,
     acceptPayment:(txn,slot)=>FLOW_OUT.has(txn.section)&&matchesDebt(txn,slot)&&(!slot.creditAfter||txn.date>slot.creditAfter),
     onApplied(txn,slot){if(!credited.has(slot.key))credited.set(slot.key,[]);credited.get(slot.key).push(txn);},
@@ -432,7 +439,7 @@ export function planPaycheck(state, input) {
   // Income is not replayed: the user's recurring net paycheck is authoritative.
   const futureTransfers=new Map();
   for(const t of txns){
-    if(!t.date||t.date<=state.today||t.amount==null||!liquidIds.has(t.accountId))continue;
+    if(!validDate(t.date)||t.date<=state.today||t.amount==null||!liquidIds.has(t.accountId))continue;
     if(t.section==="transferencia"||t.transferGroupId!=null){
       if(!verifiedTransfers.has(t.transferGroupId)){
         // Do not credit an ambiguous inbound leg against a known outgoing
