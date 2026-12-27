@@ -6,7 +6,7 @@ import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { mkdir } from "node:fs/promises";
 
-const root = "http://127.0.0.1:4173/panel-financiero/";
+const root = (process.env.GOAL_PREVIEW_ORIGIN || "http://127.0.0.1:4173") + "/panel-financiero/";
 const key = "panel-financiero-model-v1";
 const today = new Date("2026-12-24T12:00:00-05:00");
 const m = seedToModel(initialData(today));
@@ -95,5 +95,36 @@ try {
     assert.match(await stats.innerText(),/Faltan \$160.*aparta \$80 por semana/s);
     assert.doesNotMatch(await stats.innerText(),/comparten inversiones/);
     await cx.close();console.log("PASS shared goal scope vs distinct account scope",daily,width);
+  }
+  // An impossible civil paycheck date must not create weekly reserve evidence
+  // in either goal layout or the complete Etapas panel.
+  const evidence = seedToModel(initialData(new Date(2026,11,16)));
+  evidence.months=[
+    {id:1,year:2026,month:11,label:"Nov 2026",kind:"history",sortOrder:1},
+    {id:2,year:2026,month:12,label:"Dic 2026",kind:"plan",sortOrder:2}
+  ];
+  evidence.accounts=[{id:1,kind:"banco",name:"Banco QA",openingBalance:1000,sortOrder:1}];
+  evidence.settings.emergencyFund=100.01;
+  evidence.txns=[
+    ...["2026-11-13","2026-11-20","2026-11-31","2026-12-04"].map(date=>({date,section:"ingreso",amount:200.03})),
+    ...["2026-11-19","2026-11-26","2026-12-03","2026-12-10"].map(date=>({date,section:"variable",amount:100.01})),
+    {date:"2026-11-30x",section:"variable",amount:100.07}
+  ].map((t,i)=>({...t,id:i+1,monthId:t.date.startsWith("2026-11")?1:2,week:3,name:"QA",accountId:1,sortOrder:i+1}));
+  for(const width of [320,390,430])for(const daily of ["actual","v3"]){
+    const cx=await browser.newContext({viewport:{width,height:844},serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+    await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+    const p=await cx.newPage();await p.clock.setFixedTime(new Date("2026-12-16T12:00:00-05:00"));
+    await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));},{model:evidence,key,daily});
+    await p.goto(root+"#/metas/resumen");
+    await p.getByText("Faltan semanas de gasto para medirlo",{exact:true}).waitFor();
+    const snapshot=await p.evaluate(k=>localStorage.getItem(k),key);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    await p.goto(root+"#/etapas");
+    await p.getByText("3 de 4 con ingreso anotado",{exact:true}).waitFor();
+    const week=p.locator(".etapas-week-card").nth(2);
+    assert.match(await week.innerText(),/Sin ingreso registrado/);
+    assert.match(await week.innerText(),/Salidas \$100\.01/);
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),snapshot);
+    await cx.close();console.log("PASS civil weekly evidence in goals and stages",daily,width);
   }
 } finally {await browser.close();}

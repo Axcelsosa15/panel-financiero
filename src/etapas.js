@@ -1,4 +1,6 @@
 /** Read-only financial roadmap. Rules are illustrative, not a financial health certification. */
+import { validDate } from "./financialMap.js";
+import { isTransfer } from "../server/ledgerRules.js";
 const DAY = 86400000;
 const dateKey = (time) => new Date(time).toISOString().slice(0, 10);
 const value = (raw) => raw == null || raw === "" || !Number.isFinite(Number(raw)) ? null : Number(raw);
@@ -7,8 +9,8 @@ const outgoing = new Set(["fijo", "variable", "deuda", "ahorro"]);
 
 /** Four fully elapsed Friday–Thursday periods; independent of activeMonth and timezone. */
 export function closedWeeks(state) {
-  const today = Date.parse(state?.today + "T00:00:00Z");
-  if (!Number.isFinite(today)) return [];
+  if (!validDate(state?.today)) return [];
+  const today = Date.parse(state.today + "T00:00:00Z");
   const friday = today - ((new Date(today).getUTCDay() + 2) % 7) * DAY;
   const weeks = Array.from({ length: 4 }, (_, i) => ({
     start: dateKey(friday - (4 - i) * 7 * DAY),
@@ -18,7 +20,7 @@ export function closedWeeks(state) {
   for (const month of state.ledger || []) {
     for (const txn of month.transactions || []) {
       const amount = value(txn.amount);
-      if (amount == null || !txn.date || txn.transferGroupId != null || txn.section === "transferencia") continue;
+      if (amount == null || !validDate(txn.date) || isTransfer(txn)) continue;
       const week = weeks.find((w) => txn.date >= w.start && txn.date <= w.end);
       if (!week) continue;
       if (txn.section === "ingreso") {

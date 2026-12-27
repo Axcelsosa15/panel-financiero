@@ -44,3 +44,32 @@ const missingAmount = {...state, accounts:{rows:[{kind:"banco",balance:300,openi
  upcoming:{sum7:0,horizonRows:[{days:2,amount:null,remaining:null,status:"Pendiente"}]}};
 assert.equal(financialStages(missingAmount,300).current.criteria.find(c=>c.label.includes("Saldo para")).result,"unknown","importe pendiente desconocido no equivale a cero");
 console.log("PASS etapas: weeks, missing data, transfers, future dates, gates and regression");
+
+// Invalid civil dates cannot become a Friday/Thursday observation by string
+// sorting. Nov 31 would otherwise invent the fourth paycheck and a completed
+// stability criterion, despite there being only three valid income weeks.
+const closed = closedWeeks(empty);
+const invalidEvidence = {
+  ...state,
+  ledger: [{ transactions: [
+    ...closed.filter((_,i)=>i!==2).map(w=>({date:w.start,section:"ingreso",amount:200.03})),
+    ...closed.map(w=>({date:w.end,section:"variable",amount:100.01})),
+    {date:"2026-11-31",section:"ingreso",amount:200.03},
+    {date:"2026-11-30x",section:"variable",amount:100.07},
+    {date:"2026-11-30",section:"ingreso",amount:200.03,transfer_group_id:77},
+  ]}],
+};
+const checked=financialStages(invalidEvidence,300);
+assert.equal(checked.recorded,3,"invalid income and legacy transfer are not paycheck evidence");
+assert.equal(checked.weeks[2].income,0);
+assert.equal(checked.weeks[2].spent,100.01,"invalid date expense is not an observed weekly amount");
+assert.equal(checked.weeklySpend,null,"no four-week recommendation with only three valid paychecks");
+assert.equal(checked.reserveWeeks,null);
+assert.equal(checked.current.name,"Estabilidad");
+const validIncome=structuredClone(invalidEvidence);
+validIncome.ledger[0].transactions.push({date:"2026-11-30",section:"ingreso",amount:200.03});
+const verified=financialStages(validIncome,300);
+assert.equal(verified.recorded,4);
+assert.equal(verified.weeklySpend,100.01);
+assert.equal(verified.weeks[2].flow,100.02);
+console.log("PASS etapas: invalid civil dates and legacy transfer cannot fabricate weekly evidence");
