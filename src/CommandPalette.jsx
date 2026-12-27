@@ -63,7 +63,17 @@ export default function CommandPalette({
   // than showing an empty result set under a filter that no longer exists.
   const selectedKind = matches.groups.some(group => group.kind === kind) ? kind : "";
   const {items: filtered, total} = useMemo(() => visibleCommandResults(matches, { kind: selectedKind, limit, immersive }), [matches, selectedKind, limit, immersive]);
-  const active = Math.max(0, filtered.findIndex(item => item.id === activeId));
+  // Match the daily search: null chooses the first result only for a new
+  // query. A vanished selection stays empty until the user chooses again.
+  const active = activeId === null ? (filtered.length ? 0 : -1) : filtered.findIndex(item => item.id === activeId);
+  const chosenId = filtered[active]?.id;
+  useEffect(() => {
+    if (kind && !selectedKind) setKind("");
+  }, [kind, selectedKind]);
+  useEffect(() => {
+    if (activeId === null && chosenId) setActiveId(chosenId);
+    else if (activeId && !chosenId) setActiveId("");
+  }, [activeId, chosenId]);
 
   function resetResults(nextKind = "") {
     setKind(nextKind);
@@ -85,7 +95,7 @@ export default function CommandPalette({
     };
   }, [open]);
 
-  useEffect(()=>{if(open&&filtered[active])document.getElementById(`cmd-option-${active}`)?.scrollIntoView({block:"nearest"});},[open,active,filtered]);
+  useEffect(()=>{if(open&&chosenId)document.getElementById(`cmd-option-${chosenId}`)?.scrollIntoView({block:"nearest"});},[open,chosenId]);
   if (!open) return null;
 
   function runItem(item) {
@@ -98,10 +108,10 @@ export default function CommandPalette({
   function onInputKeyDown(event) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveId(filtered[Math.min(active + 1, Math.max(0, filtered.length - 1))]?.id ?? null);
+      if (filtered.length) setActiveId(filtered[Math.min(active + 1, filtered.length - 1)].id);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveId(filtered[Math.max(0, active - 1)]?.id ?? null);
+      if (filtered.length) setActiveId(filtered[Math.max(0, active - 1)].id);
     } else if (event.key === "Enter") {
       event.preventDefault();
       runItem(filtered[active]);
@@ -128,7 +138,7 @@ export default function CommandPalette({
           placeholder="Página, movimiento, monto, marzo…"
           aria-label="Buscar comando"
           role="combobox" aria-autocomplete="list" aria-expanded={filtered.length>0}
-          aria-controls="cmd-results" aria-activedescendant={filtered[active]?`cmd-option-${active}`:undefined}
+          aria-controls="cmd-results" aria-activedescendant={chosenId?`cmd-option-${chosenId}`:undefined}
           value={query}
           onChange={(event) => { setQuery(event.target.value); resetResults(); }}
           onKeyDown={onInputKeyDown}
@@ -139,9 +149,10 @@ export default function CommandPalette({
               <option value="">Todos ({matches.pages.length + matches.groups.reduce((sum, group) => sum + group.entries.length, 0)})</option>
               {matches.groups.map(group => <option key={group.kind} value={group.kind}>{group.label} ({group.entries.length})</option>)}
             </select>
-            <span role="status">{filtered.length} de {total}</span>
+            <span role="status">{filtered.length} de {total}{active < 0 && filtered.length > 0 ? " · Selecciona otro resultado" : ""}</span>
           </div>
         )}
+        {active < 0 && filtered.length > 0 && !matches.groups.length && <p className="cmd-footer" role="status">Selecciona otro resultado</p>}
         <ul ref={listRef} id="cmd-results" className="cmd-list" role="listbox" aria-label="Resultados">
           {filtered.length === 0 ? (
             <li className="cmd-empty" role="presentation">Sin coincidencias. Prueba “deudas”, “45.20” o “marzo”.</li>
@@ -154,7 +165,7 @@ export default function CommandPalette({
                   {showGroup ? <div className="cmd-group">{item.group}</div> : null}
                   <button
                     type="button"
-                    role="option" id={`cmd-option-${index}`} tabIndex={-1}
+                    role="option" id={`cmd-option-${item.id}`} tabIndex={-1}
                     aria-selected={index === active}
                     className={index === active ? "cmd-item is-active" : "cmd-item"}
                     onMouseMove={event => { if (event.movementX || event.movementY) setActiveId(item.id); }}
@@ -170,8 +181,7 @@ export default function CommandPalette({
         </ul>
         {filtered.length < total && (
           <button type="button" className="cmd-show-more" onClick={() => {
-            // Keep the same keyboard selection while new rows are inserted.
-            setActiveId(filtered[active]?.id ?? null);
+            // The current ID (or invalidated selection) survives expansion.
             setLimit(value => value + 20);
             inputRef.current?.focus({ preventScroll: true });
           }}>Mostrar más resultados</button>

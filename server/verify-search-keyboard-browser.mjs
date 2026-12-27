@@ -6,7 +6,7 @@ import {seedToModel} from "../src/clientStore.js";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 const key="panel-financiero-model-v1",origin=`http://127.0.0.1:${process.env.PF_PREVIEW_PORT || "4173"}/`,base=origin+"panel-financiero/#";
 try{
- for(const [full,daily,width] of [["actual","actual",1440],["actual","actual",320],["patrimonial","v3",390],["patrimonial","v3",430]]){
+ for(const [full,daily,width] of [["actual","actual",320],["patrimonial","v3",390],["patrimonial","v3",430],["actual","actual",1440]]){
   const model=seedToModel(initialData());model.accounts.push({id:88,name:"Cuenta teclado QA",kind:"banco",openingBalance:200,sortOrder:1});
   model.accounts.push({id:201,name:"Cuentas QA temporal",kind:"banco",openingBalance:50,sortOrder:101});
   model.accounts.push({id:199,name:"Sobregiro QA",kind:"banco",openingBalance:-7.25,sortOrder:99},{id:200,name:"Sin apertura QA",kind:"banco",openingBalance:null,sortOrder:100});
@@ -62,12 +62,13 @@ try{
     const last=dialog.getByRole("option",{name:/Banco prueba 38/});
     await last.click();await p.waitForURL("**/#/cuentas#cuenta-138");
     await p.locator("#cuenta-138").waitFor({state:"attached"});
-   } else {
-    // A different tab can rename records while the simple search is open.
+   }
+   {
+    // A different tab can rename records while either search is open.
     // Preserve the keyboard target rather than silently moving it by index.
-    await p.goto(base+"/hoy");await trigger.click();await focused();
+    await p.goto(base+(simple?"/hoy":"/panorama"));await trigger.click();await focused();
     await input.fill("Banco prueba");
-    const filter=dialog.getByRole("combobox",{name:"Filtrar por tipo"});
+    const filter=dialog.getByRole("combobox",{name:simple?"Filtrar por tipo":"Filtrar por tipo de resultado"});
     await filter.selectOption("cuenta");
     await input.press("ArrowDown");
     assert.match(await selected.textContent(),/Banco prueba 02/);
@@ -81,11 +82,11 @@ try{
     assert.equal(await input.getAttribute("aria-activedescendant"),chosenId,"same record remains selected across refresh");
     assert.match(await selected.textContent(),/Banco prueba 02/);
     const externalModel=await other.evaluate(k=>localStorage.getItem(k),key);
-    await input.press("Enter");await p.waitForURL("**/#/patrimonio#cuenta-102");
+    await input.press("Enter");await p.waitForURL(simple?"**/#/patrimonio#cuenta-102":"**/#/cuentas#cuenta-102");
     assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),externalModel,"search navigation writes no financial data");
     // If the selected account itself vanishes, Enter cannot open a
     // substitute until the user explicitly selects another result.
-    await p.goto(base+"/hoy");await trigger.click();await focused();
+    await p.goto(base+(simple?"/hoy":"/panorama"));await trigger.click();await focused();
     await input.fill("Banco prueba");await filter.selectOption("cuenta");
     assert.match(await selected.textContent(),/Banco prueba 02/);
     await other.evaluate(({key})=>{const m=JSON.parse(localStorage.getItem(key));m.accounts.find(a=>a.id===102).name="Renombrada elegida QA";localStorage.setItem(key,JSON.stringify(m));},{key});
@@ -93,27 +94,36 @@ try{
     assert.match(await status.textContent(),/^6 de 36/);
     assert.equal(await input.getAttribute("aria-activedescendant"),null,"no arbitrary replacement when selected account disappears");
     assert.equal(await selected.count(),0);
-    await input.press("Enter");assert.ok(await dialog.isVisible());assert.equal(p.url(),base+"/hoy");
+    assert.match(await status.textContent(),/Selecciona otro resultado/);
+    // Loading additional results is not an explicit choice of a record.
+    await dialog.getByRole("button",{name:"Mostrar más resultados"}).click();
+    assert.equal(await input.getAttribute("aria-activedescendant"),null);
+    assert.equal(await selected.count(),0);
+    await input.press("Enter");assert.ok(await dialog.isVisible());assert.equal(p.url(),base+(simple?"/hoy":"/panorama"));
     await input.press("ArrowDown");assert.match(await selected.textContent(),/Banco prueba 03/);
-    await input.press("Enter");await p.waitForURL("**/#/patrimonio#cuenta-103");
+    await input.press("Enter");await p.waitForURL(simple?"**/#/patrimonio#cuenta-103":"**/#/cuentas#cuenta-103");
     // If the only record in a filter no longer matches, users must see
     // the remaining search results, not an empty list under an invalid filter.
-    await p.goto(base+"/hoy");await trigger.click();await focused();
+    await p.goto(base+(simple?"/hoy":"/panorama"));await trigger.click();await focused();
     await input.fill("cuentas");await filter.selectOption("cuenta");
     assert.match(await selected.textContent(),/Cuentas QA temporal/);
     await other.evaluate(({key})=>{const m=JSON.parse(localStorage.getItem(key));m.accounts.find(a=>a.id===201).name="Renombrada temporal QA";localStorage.setItem(key,JSON.stringify(m));},{key});
     for(let i=0;i<40&&(await filter.locator('option[value="cuenta"]').count())>0;i++)await p.waitForTimeout(50);
     assert.equal(await filter.locator('option[value="cuenta"]').count(),0,"filter category disappeared");
-    assert.equal(await filter.inputValue(),"");
+    if(simple)assert.equal(await filter.inputValue(),"");else assert.equal(await filter.count(),0);
     assert.ok(await dialog.locator('[role="option"]').count()>0,"remaining screen results are visible");
     assert.equal(await input.getAttribute("aria-activedescendant"),null,"filter loss does not silently choose a screen");
-    await input.press("Enter");assert.ok(await dialog.isVisible());assert.equal(p.url(),base+"/hoy");
+    assert.match(await dialog.getByRole("status").textContent(),/Selecciona otro resultado/);
+    await input.press("Enter");assert.ok(await dialog.isVisible());assert.equal(p.url(),base+(simple?"/hoy":"/panorama"));
     await other.evaluate(({key})=>{const m=JSON.parse(localStorage.getItem(key));m.accounts.find(a=>a.id===201).name="Cuentas QA temporal";localStorage.setItem(key,JSON.stringify(m));},{key});
     await filter.locator('option[value="cuenta"]').waitFor({state:"attached"});
     assert.equal(await filter.inputValue(),"","a restored result type must not silently reactivate the old filter");
     assert.equal(await input.getAttribute("aria-activedescendant"),null,"returning account must not reactivate selection");
     await input.fill("Cuentas QA temporal");assert.match(await selected.textContent(),/Cuentas QA temporal/,"new query selects first result normally");
-    await close.click();await other.close();
+    await close.click();
+    // Restore synthetic account names before exercising the other shell.
+    await other.evaluate(({key})=>{const m=JSON.parse(localStorage.getItem(key));m.accounts.find(a=>a.id===101).name="Banco prueba 01";m.accounts.find(a=>a.id===102).name="Banco prueba 02";localStorage.setItem(key,JSON.stringify(m));},{key});
+    await other.close();
    }
   }
   assert.deepEqual(errors,[]);await cx.close();console.log("PASS keyboard search and record link",full,daily,width);
