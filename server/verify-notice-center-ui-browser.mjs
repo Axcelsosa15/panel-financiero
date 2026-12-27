@@ -38,11 +38,37 @@ try{for(const [width,daily,full,route,glass] of [[320,"v3","patrimonial","/herra
  assert.equal(await protect.locator("button").count(),0,"protected notices have no hide action");
  assert.ok(await eligible.count()>0,"fixture supplies eligible notices");
  const rowCount=await rows.count();
+ const initialEligible=await eligible.count();
  assert.equal(await center.locator('[data-notice-group]').first().getAttribute('data-notice-group'),'protected');
  const source=center.getByLabel('Origen',{exact:true}),priority=center.getByLabel('Prioridad / estado');
  await source.selectOption("Cuentas");
  assert.equal(await rows.count(),1);
  assert.equal(await rows.first().getAttribute("data-notice-id"),"accounts:unassigned");
+ // Filtered bulk actions must act only on the visible match, never the
+ // unrelated notices in other sections or protected notices.
+ await center.getByRole("button",{name:"Ocultar o reducir resultados (1)"}).click();
+ await center.getByText("No hay coincidencias",{exact:true}).waitFor();
+ await center.getByRole("button",{name:"Quitar filtros"}).click();
+ assert.equal(await eligible.count(),initialEligible-1);
+ assert.ok(await protect.count()>0);
+ // With a second temporarily hidden result, filtered restoration must leave
+ // the other preference intact.
+ const second=eligible.first().locator("xpath=ancestor::li[1]");
+ const secondId=await second.getAttribute("data-notice-id");
+ await second.locator("button[aria-label^='Ocultar temporalmente'],button[aria-label^='Reducir temporalmente']").click();
+ await hiddenTab.click();
+ assert.equal(await rows.count(),2);
+ await source.selectOption("Cuentas");
+ await center.getByRole("button",{name:"Restaurar resultados (1)"}).click();
+ await center.getByText("No hay coincidencias",{exact:true}).waitFor();
+ await center.getByRole("button",{name:"Quitar filtros"}).click();
+ assert.equal(await rows.count(),1);
+ assert.equal(await byId(secondId).count(),1);
+ await byId(secondId).getByRole("button",{name:/Restaurar/}).click();
+ await activeTab.click();
+ assert.equal(await eligible.count(),initialEligible);
+ assert.equal(await rows.count(),rowCount);
+ await source.selectOption("Cuentas");
  await priority.selectOption("protected");
  assert.ok(await center.getByText("No hay coincidencias",{exact:true}).isVisible());
  await center.getByRole("button",{name:"Quitar filtros"}).click();assert.equal(await rows.count(),rowCount);

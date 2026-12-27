@@ -69,7 +69,6 @@ export default function CentroAvisos({state}){
   useEffect(()=>()=>cancelAnimationFrame(focusFrame.current),[]);
   const active=notices.filter(notice=>!temporarilyHidden(notice)),hidden=notices.filter(temporarilyHidden);
   const protectedCount=active.filter(protectedNotice).length;
-  const eligibleCount=active.filter(canHide).length;
   const sorted=useMemo(()=>[...notices].sort((a,b)=>Number(protectedNotice(b))-Number(protectedNotice(a))||levelOf(a)[0]-levelOf(b)[0]||String(a.title).localeCompare(String(b.title),"es")),[notices]);
   const showingHidden=tab==="hidden",q=normalize(query.trim());
   const subset=showingHidden?hidden:active;
@@ -82,6 +81,8 @@ export default function CentroAvisos({state}){
   useEffect(()=>{if(!hasTimed)return;setNow(Date.now());const timer=setInterval(()=>setNow(Date.now()),60000);return ()=>clearInterval(timer);},[hasTimed]);
   const switchTab=next=>{setTab(next);setSource("");setPriority("");setFeedback(null);};
   const filtered=Boolean(q||source||priority);
+  const eligibleRows=(filtered?rows:active).filter(canHide),eligibleCount=eligibleRows.length;
+  const restoreCount=filtered?rows.length:hidden.length;
   const focusList=()=>{
     cancelAnimationFrame(focusFrame.current);
     focusFrame.current=requestAnimationFrame(()=>{
@@ -100,8 +101,16 @@ export default function CentroAvisos({state}){
   const inform=(ok,message)=>setFeedback({ok,message});
   const hideOne=notice=>{const ok=hide(notice,mode);inform(ok,ok?(notice.policy==="compact"?"Aviso reducido temporalmente.":"Aviso oculto temporalmente."):"No se pudo guardar la preferencia. El aviso sigue visible.");focusList();};
   const restoreOne=id=>{const ok=restore(id);inform(ok,ok?"Aviso restaurado.":"No se pudo eliminar la preferencia guardada. Revisa el almacenamiento del navegador.");focusList();};
-  const hideAvailable=()=>{const n=hideAll(mode);inform(n===eligibleCount,n===eligibleCount?`${plural(n,"aviso reducido u oculto","avisos reducidos u ocultos")} temporalmente.`:`Solo se cambiaron ${n} de ${eligibleCount} avisos. Revisa el almacenamiento del navegador.`);focusList();};
-  const restoreEverything=()=>{const ok=restoreAll();inform(ok,ok?"Preferencias temporales restauradas.":"No se pudieron eliminar todas las preferencias guardadas.");focusList();};
+  const hideAvailable=()=>{const n=hideAll(mode,filtered?new Set(eligibleRows.map(n=>n.id)):null);inform(n===eligibleCount,n===eligibleCount?`${plural(n,"aviso reducido u oculto","avisos reducidos u ocultos")} temporalmente.`:`Solo se cambiaron ${n} de ${eligibleCount} avisos. Revisa el almacenamiento del navegador.`);focusList();};
+  const restoreEverything=()=>{
+    if(filtered){
+      const n=rows.reduce((total,notice)=>total+Number(restore(notice.id)),0);
+      inform(n===restoreCount,n===restoreCount?"Preferencias temporales restauradas.":`Solo se restauraron ${n} de ${restoreCount} avisos. Revisa el almacenamiento del navegador.`);
+    }else{
+      const ok=restoreAll();inform(ok,ok?"Preferencias temporales restauradas.":"No se pudieron eliminar todas las preferencias guardadas.");
+    }
+    focusList();
+  };
   return <main className="notice-center" aria-labelledby="nc-title">
     <section className="nc-card nc-overview">
       <div><p className="nc-eyebrow">Control de presentación</p><h1 id="nc-title" tabIndex={-1} data-notice-center-heading>Centro de avisos</h1><p>Oculta o reduce avisos por un tiempo y restáuralos aquí.</p></div>
@@ -126,11 +135,11 @@ export default function CentroAvisos({state}){
         {!showingHidden?<label className="nc-duration">Duración al ocultar o reducir<select value={mode} onChange={event=>setMode(event.target.value)}><option value="session">Esta sesión</option><option value="day">Hasta mañana</option><option value="24h">24 horas</option></select></label>:null}
       </div>
       {!showingHidden?<div className="nc-bulk">
-        <p>{eligibleCount?plural(eligibleCount,"aviso disponible en todo el centro","avisos disponibles en todo el centro"):"No hay avisos que se puedan ocultar o reducir."}</p>
-        <button type="button" className="ghost nc-button" disabled={!eligibleCount} onClick={hideAvailable}>Ocultar o reducir disponibles ({eligibleCount})</button>
+        <p>{eligibleCount?plural(eligibleCount,filtered?"aviso disponible en los resultados":"aviso disponible en todo el centro",filtered?"avisos disponibles en los resultados":"avisos disponibles en todo el centro"):"No hay avisos que se puedan ocultar o reducir."}</p>
+        <button type="button" className="ghost nc-button" disabled={!eligibleCount} onClick={hideAvailable}>{filtered?"Ocultar o reducir resultados":"Ocultar o reducir disponibles"} ({eligibleCount})</button>
       </div>:<div className="nc-bulk">
-        <p>Restaurar todos incluye otras vistas. El aviso vuelve al vencer el plazo o cambiar información importante.</p>
-        <button type="button" className="ghost nc-button nc-restore" onClick={restoreEverything}>Restaurar todos ({hidden.length})</button>
+        <p>{filtered?"Restaura solo los avisos de estos resultados. Quita los filtros para restaurar todos.":"Restaurar todos incluye otras vistas. El aviso vuelve al vencer el plazo o cambiar información importante."}</p>
+        <button type="button" className="ghost nc-button nc-restore" disabled={filtered&&!restoreCount} onClick={restoreEverything}>{filtered?"Restaurar resultados":"Restaurar todos"} ({restoreCount})</button>
       </div>}
       {feedback?<p className={`nc-feedback ${feedback.ok?"is-ok":"is-error"}`} role={feedback.ok?"status":"alert"}>{feedback.message}</p>:null}
       <header className="nc-list-head"><h2 tabIndex={-1} ref={listHeading} id="nc-list-title">{showingHidden?"Avisos temporales":"Avisos activos"}</h2><span aria-live="polite">{rows.length} de {subset.length}</span>{filtered?<button type="button" className="ghost nc-button" onClick={()=>{setQuery("");setPriority("");setSource("");search.current?.focus();}}>Quitar filtros</button>:null}</header>
