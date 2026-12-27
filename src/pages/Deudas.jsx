@@ -233,6 +233,9 @@ export default function Deudas({ state, save }) {
     return rows;
   }, [debts.rows, query, statusFilter, sort]);
   const selectedDebt=visibleDebts.find(debt=>debt.id===opened);
+  const selectedPending=powerhouse&&selectedDebt
+    ? nextDueDebt([selectedDebt], state.today, state.upcoming?.rows?.filter(row=>row.id===selectedDebt.id))
+    : null;
   const inspectorRef=useRef(null);
   useEffect(()=>{if(powerhouse&&opened&&window.matchMedia("(max-width: 850px)").matches){requestAnimationFrame(()=>inspectorRef.current?.scrollIntoView({block:"start"}));}},[opened,powerhouse]);
   const traffic = useMemo(() => {
@@ -442,7 +445,7 @@ export default function Deudas({ state, save }) {
           {powerhouse&&selectedDebt?<aside ref={inspectorRef} className="pat-credit-inspector" aria-label={"Detalle seleccionado: "+selectedDebt.name}>
             <header className="pat-inspector-head"><div><span>DETALLE DEL ACREEDOR</span><h2>{selectedDebt.name}</h2></div><button className="ghost" type="button" onClick={()=>setOpened(null)} aria-label="Cerrar detalle">×</button></header>
             <div className="pat-inspector-balance">{money(selectedDebt.currentBalance)}</div><p className="hint">Saldo manual · {statusText(selectedDebt.paymentStatus)}</p>
-            <div className="pat-inspector-summary"><div><span>APR</span><b>{pct(selectedDebt.apr)}</b></div><div><span>Mínimo</span><b>{money(selectedDebt.minPayment)}</b></div><div><span>Próximo pago pendiente</span><b>{fecha(selectedDebt.nextDue)}</b></div></div>
+            <div className="pat-inspector-summary"><div><span>APR</span><b>{pct(selectedDebt.apr)}</b></div><div><span>Mínimo</span><b>{money(selectedDebt.minPayment)}</b></div><div><span>Próximo pago pendiente</span><b>{fecha(selectedPending?.date)}</b></div></div>
             {narrow?<div className="pat-inspector-actions"><PagarButton debt={selectedDebt} state={state} save={save}/><PlanButton item={selectedDebt} source="deuda" today={state.today} save={save}>{selectedDebt.plan?"Editar cuotas":"Dividir"}</PlanButton></div>:<p className="hint">Pagar y dividir permanecen en las acciones de la fila; los campos de cobranza se editan aquí.</p>}
             <CreditorDetail debt={selectedDebt} save={save} today={state.today}/>
           </aside>:null}
