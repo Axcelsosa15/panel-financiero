@@ -678,6 +678,8 @@ export default function App() {
       const result = await action();
       if (isStatePayload(result)) setState(result);
       else await reload();
+      // Tras guardar, volver a pedir persistencia (Pages y local). Nunca tumba el guardado.
+      void api.requestPersistentStorage?.();
       return result;
     } catch (saveError) {
       // The editor's rejection handler gets the same error in a microtask.
