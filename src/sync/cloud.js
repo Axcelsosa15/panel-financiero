@@ -374,12 +374,22 @@ export async function signOut() {
       await waitIdle();
     }
   }
-  userId = null; // así el aviso de «sesión cerrada» no se dispara por esta salida
+  userId = null; // no hay más subidas del hogar que se está apartando
+  let kept;
+  try {
+    kept = putAwayLocal(owner);
+  } catch (error) {
+    // No cerrar la sesión antes de tener una copia recuperable. El usuario
+    // todavía puede descargar su JSON o volver a sincronizar.
+    userId = owner;
+    setStatus({ state: "error", message: syncErrorMessage(error), pending: pendingNow(owner || readMeta().userId) });
+    throw error;
+  }
+  offlineLocal = false; // no reabrir automáticamente por focus/online
   olvidarSnapshotPublicado();
   setIdFloor(null);
   // Solo este aparato: el móvil o la computadora de la misma persona siguen dentro.
   if (supabase) await supabase.auth.signOut({ scope: "local" }).catch(() => {});
-  const kept = putAwayLocal(owner);
   if (!owner) forgetSyncStamp();
   const messages = {
     pending: "Saliste. Lo que no se alcanzó a subir queda guardado en este aparato y se sube cuando vuelvas a entrar. Si este aparato no es tuyo, puedes borrarlo abajo.",
@@ -449,22 +459,26 @@ function readStash(owner) {
 function putAwayLocal(owner) {
   const meta = readMeta();
   const who = meta.userId || owner;
+  let kept = null;
+  clientApi.takeOutForSignOut({
+    beforeClear: ({ model, backup }) => {
+      const keepModel = model && (meta.baseRev == null || needsSync(meta, model)) && !isBlankModel(model);
+      if (!keepModel && !backup) return;
+      if (!who) throw new Error("No pude identificar de quién son los datos de este aparato. No se cambiaron: descarga el JSON antes de salir.");
+      const stash = {
+        model: keepModel ? model : null,
+        meta: keepModel && meta.userId === who && meta.baseRev != null ? meta : null,
+        backup: backup || null,
+      };
+      try {
+        localStorage.setItem(STASH_PREFIX + who, JSON.stringify(stash));
+        kept = keepModel ? "pending" : "backup";
+      } catch {
+        throw new Error("No pude apartar los datos de esta cuenta. No se cambiaron: libera espacio, descarga el JSON o vuelve a sincronizar antes de salir.");
+      }
+    },
+  });
   if (who) forgetSyncStamp(who);
-  const { model, backup } = clientApi.takeOutForSignOut();
-  const keepModel = model && (meta.baseRev == null || needsSync(meta, model)) && !isBlankModel(model);
-  if (who && (keepModel || backup)) {
-    const stash = {
-      model: keepModel ? model : null,
-      meta: keepModel && meta.userId === who && meta.baseRev != null ? meta : null,
-      backup: backup || null,
-    };
-    try {
-      localStorage.setItem(STASH_PREFIX + who, JSON.stringify(stash));
-    } catch {
-      // Sin espacio: queda en el respaldo del aparato como último recurso.
-      if (keepModel) clientApi.restoreBackupEntry({ model, label: "sin subir al salir" });
-    }
-  }
   try {
     localStorage.removeItem(META_KEY);
   } catch {
@@ -472,9 +486,7 @@ function putAwayLocal(owner) {
   }
   clientApi.forgetLooseBackups();
   window.dispatchEvent(new CustomEvent(SYNC_EVENT));
-  if (!who) return null;
-  if (keepModel) return "pending";
-  return backup ? "backup" : null;
+  return kept;
 }
 
 /** Al entrar: si otra persona dejó su hogar aquí, se aparta; si esta persona dejó algo, vuelve. */
@@ -838,8 +850,15 @@ export async function start({ skipRecovery = false } = {}) {
         const owner = userId;
         userId = null;
         setIdFloor(null);
-        putAwayLocal(owner);
-        setStatus({ state: "signed-out", email: "", message: "Tu sesión se cerró. Entra otra vez para seguir sincronizando.", choice: null });
+        let message = "Tu sesión se cerró. Entra otra vez para seguir sincronizando.";
+        try {
+          putAwayLocal(owner);
+        } catch {
+          // Auth already ended externally. Keep the local model bound to its
+          // owner and hide it behind LoginPage; do not expose it to another user.
+          message = "Tu sesión se cerró, pero no pude apartar los datos de este aparato. Se conservaron: vuelve a entrar con la misma cuenta para recuperarlos.";
+        }
+        setStatus({ state: "signed-out", email: "", message, choice: null });
       }
     });
   }
@@ -880,8 +899,16 @@ export async function start({ skipRecovery = false } = {}) {
     return;
   }
   offlineLocal = false;
+  try {
+    takeBackLocal(session.user.id);
+  } catch (error) {
+    // Never start synchronization with another account's unshelved model.
+    userId = null;
+    setIdFloor(null);
+    setStatus({ state: "signed-out", email: "", choice: null, message: syncErrorMessage(error) });
+    return;
+  }
   userId = session.user.id;
-  takeBackLocal(userId);
   setIdFloor(() => Date.now());
   setStatus({ email: session.user.email || "", lastSync: lastGoodSync(userId), pending: pendingFor(userId) });
   await syncNow();

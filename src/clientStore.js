@@ -555,14 +555,19 @@ export const clientApi = {
   /**
    * Al cerrar sesión: saca de este aparato el hogar de la persona que sale y
    * deja uno vacío para la siguiente. Devuelve lo que había para guardarlo aparte.
+   * @param {{beforeClear?: (entry: {model: object|null, backup: object|null}) => void}} [options]
    */
-  takeOutForSignOut() {
+  takeOutForSignOut({ beforeClear } = {}) {
     const read = readModel();
+    if (read.status === "corrupto") fail("No pude leer el hogar de este aparato. No se cambió nada: descarga la copia dañada antes de salir.");
     const model = read.status === "ok" ? read.raw : null;
     const info = readBackupInfo();
     const backup = info?.db ? info : readBackup();
-    undoHistory.clear();
+    // The caller must preserve anything not safely synchronized before the
+    // only live copy is cleared. A failed stash leaves model and backup intact.
+    beforeClear?.({ model, backup });
     persist(seedToModel(initialData()), { fromSync: true });
+    undoHistory.clear();
     markHouseholdReplacement();
     resetNoticeScope(); // Sign-out cannot transfer a snooze to the next home.
     clearBackup();
