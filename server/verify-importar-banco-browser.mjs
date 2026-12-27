@@ -204,6 +204,22 @@ try {
     const csv="Date,Description,Amount\n12/23/2026,PARKING QA,-2.50\n12/23/2026,CAFETERIA QA,-2.50\n";
     const input=p.getByLabel("Archivo CSV");
     const review=p.getByRole("region",{name:"Por revisar"});
+    // Old saved column preferences lack the newly detected ID column.
+    await p.evaluate(() => localStorage.setItem("panel-financiero-banco-columnas-v1", JSON.stringify({"transaction number|date|description|amount":{columnas:{fecha:1,texto:2,monto:3},orden:"md"}})));
+    const colision="Transaction Number,Date,Description,Amount\nQA_PRIVATE_123,12/23/2026,MICRO QA,-0.01\nQA_PRIVATE_123,12/23/2026,MICRO QA,-0.02\nQA_PRIVATE_456,12/23/2026,MICRO QA,-0.01\n";
+    await input.setInputFiles(archivo(colision));
+    const bloqueado=p.getByRole("region",{name:"No se importan"});
+    await bloqueado.waitFor();
+    assert.equal(await bloqueado.getByText(/identificador repetido/).count(),2);
+    assert.equal(await p.getByRole("button",{name:/^Guardar \d/}).count(),0,"no guardar parcialmente el extracto ambiguo");
+    assert.doesNotMatch(await p.locator("body").innerText(), /QA_PRIVATE_123|QA_PRIVATE_456/);
+    assert.deepEqual(await read(),before);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    // Re-export with distinct IDs is accepted; no raw IDs are shown.
+    await input.setInputFiles(archivo(colision.replace("QA_PRIVATE_123,12/23/2026,MICRO QA,-0.02","QA_PRIVATE_789,12/23/2026,MICRO QA,-0.02")));
+    const correctos=p.getByRole("region",{name:"Nuevos"});await correctos.waitFor();
+    assert.equal(await correctos.locator("li").count(),3);
+    assert.deepEqual(await read(),before);
     // Forty-five repeated micro-purchases remain independent by CSV line and
     // a conflict selected on a different page is counted without a write.
     const repeated="Date,Description,Amount\n"+Array.from({length:45},()=>"12/23/2026,MICRO QA,-2.50").join("\n")+"\n";

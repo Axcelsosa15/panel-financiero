@@ -173,6 +173,10 @@ export function reconocer(filas) {
   const nombres = Array.from({ length: ancho }, (_, i) => (encabezado >= 0 && filas[encabezado].celdas[i]) || `Columna ${i + 1}`);
   const porNombre = encabezado >= 0 ? columnasPorNombre(filas[encabezado].celdas) : {};
   const columnas = completas(porNombre) ? porNombre : { ...columnasPorContenido(datos), ...porNombre };
+  // Only an unambiguous, explicit transaction-ID header is evidence here;
+  // account/card/check numbers and arbitrary row numbers are never inferred.
+  const ids = encabezado < 0 ? [] : nombres.flatMap((name, i) => /^(transaction (id|number)|id de transaccion|numero de transaccion)$/.test(plano(name)) ? [i] : []);
+  if (ids.length === 1) columnas.identidad = ids[0];
   return { encabezado, columnas, nombres, datos, firma: nombres.map(plano).join("|") };
 }
 
@@ -334,11 +338,30 @@ const signoExplicito = value => /^[^\d]*[+\-−–]|[+\-−–]\s*$|^\(.*\)$|\b(
 /**
  * Las filas del archivo, ya con fecha, centavos con signo y huella.
  * @param {object[]} datos      filas de reconocer()
- * @param {{ columnas: object, orden: string, alReves: boolean }} config
+ * @param {{ columnas: object, orden: string, alReves?: boolean, identidad?: number }} config
  * @returns {{ filas: object[], malas: { linea: number, motivo: string }[], sinMonto: number, sinSigno: boolean }}
  *   `sinMonto` cuenta las filas con fecha y sin monto: un saldo inicial o una columna mal elegida.
  */
-export function leerFilas(datos, { columnas, orden, alReves = false }) {
+export function leerFilas(datos, { columnas, orden, alReves = false, identidad = columnas.identidad }) {
+  // An ID repeated inside a single statement is ambiguous, even when the
+  // other fields differ or one row cannot be parsed. Do not guess which row
+  // to retain, or import the rest with shifted legacy occurrence references.
+  // Identifiers stay in this temporary map; never include them in output.
+  if (Number.isInteger(identidad) && identidad >= 0) {
+    const lineasPorId = new Map();
+    for (const { linea, celdas } of datos) {
+      const id = String(celdas[identidad] ?? "").trim();
+      if (!id) continue;
+      const lineas = lineasPorId.get(id) || [];
+      lineas.push(linea);
+      lineasPorId.set(id, lineas);
+    }
+    const repetidas = [...lineasPorId.values()].filter(lineas => lineas.length > 1).flat().sort((a,b) => a-b);
+    if (repetidas.length) return {
+      filas: [], sinMonto: 0, sinSigno: false,
+      malas: repetidas.map(linea => ({ linea, motivo: "El archivo tiene un identificador repetido. No se importó ninguna fila: descarga un extracto sin repeticiones o confirma los movimientos con tu banco." })),
+    };
+  }
   const { fecha, texto, tipo } = columnas;
   const dosColumnas = columnas.monto == null;
   const campos = dosColumnas ? [columnas.cargo, columnas.abono].filter((i) => i != null) : [columnas.monto];
