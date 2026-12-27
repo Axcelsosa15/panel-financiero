@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useDraftGuard } from "../draftGuard.js";
 import TxnAccountField from "../TxnAccountField";
 import { accountBody } from "../txnCapture.js";
@@ -6,7 +6,10 @@ import { confirmLedgerName } from "../ledgerConfirm.js";
 import { api } from "../api";
 import { DateEdit, Edit } from "../ui";
 import BotonAccion from "../BotonAccion.jsx";
-import { anchorRecordId } from "../hashRoute.js";
+import { anchorRecordId, parseHashRoute } from "../hashRoute.js";
+import { canonicalClassicRoute } from "../routeAliases.js";
+import { renamedPath } from "./routes.js";
+import { useSubmitLock } from "../useSubmitLock.js";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
 import { hora12 } from "../format";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
@@ -23,6 +26,14 @@ function monthRange(month) {
 
 const cents = (amount) => ({ cents: !Number.isInteger(Number(amount)) });
 
+// Match the application's route aliases so canonicalizing an existing URL
+// does not discard a draft merely because its spelling changed.
+function destinationHash(hash) {
+  const {path, anchor} = parseHashRoute(String(hash || "").replace(/^#/, ""));
+  const canonical = canonicalClassicRoute(path);
+  return `${renamedPath(canonical) || canonical}#${anchor}`;
+}
+
 /**
  * Lista de movimientos que se editan ahí mismo: toca uno y cambia concepto,
  * categoría, monto, fecha o cuenta. Los cambios se guardan al editar; confirma la cuenta con Guardar cuenta.
@@ -30,7 +41,10 @@ const cents = (amount) => ({ cents: !Number.isInteger(Number(amount)) });
 export default function TxnEditList({ state, save, rows, month, showDate = false, label = "Movimientos", colorCategoria = null, controlRef }) {
   const [openId, setOpenId] = useState(() => anchorRecordId("mov"));
   const [accountDraft, setAccountDraft] = useState(null);
-  const [savingAccount, setSavingAccount] = useState(false);
+  const { busy: savingAccount, run: saveAccountOnce } = useSubmitLock();
+  const acceptedHash = useRef(destinationHash(typeof window === "undefined" ? "" : window.location.hash));
+  const openedAnchor = useRef(null);
+  const visibleRows = useRef(rows);
   const accounts = state.accounts?.rows || [];
   useDraftGuard(Boolean(accountDraft) || savingAccount);
   const allowScopeChange = () => !savingAccount && (!accountDraft || window.confirm("¿Descartar el cambio de cuenta sin guardar?"));
@@ -38,19 +52,37 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
   useImperativeHandle(controlRef, () => ({ allowScopeChange, clearScopeChange }));
   const categories = expenseCategories(state);
 
+  const openAnchor = useCallback(currentRows => {
+    const destination = acceptedHash.current;
+    const id = anchorRecordId("mov", destination);
+    if (openedAnchor.current === destination || id == null || !currentRows.some(txn => txn.id === id)) return;
+    openedAnchor.current = destination;
+    setOpenId(id);
+    setAccountDraft(draft => draft?.id === id ? draft : null);
+    window.requestAnimationFrame(() => {
+      if (openedAnchor.current === destination) document.getElementById(`mov-${id}`)?.scrollIntoView({ block: "center" });
+    });
+  }, []);
+  useLayoutEffect(() => {
+    visibleRows.current = rows;
+    openAnchor(rows);
+  }, [rows, openAnchor]);
   useEffect(() => {
-    const openFromHash = () => {
-      const id = anchorRecordId("mov");
-      if (id == null || !rows.some((txn) => txn.id === id)) return;
-      setOpenId(id);
-      window.requestAnimationFrame(() => {
-        document.getElementById(`mov-${id}`)?.scrollIntoView({ block: "center" });
-      });
+    // Keep one listener while App commits the new route. Replacing the
+    // listener when rows change can lose the same event App is processing.
+    const onHashChange = () => {
+      const destination = destinationHash(window.location.hash);
+      if (destination !== acceptedHash.current) {
+        acceptedHash.current = destination;
+        openedAnchor.current = null;
+        setAccountDraft(null);
+        setOpenId(null);
+      }
+      openAnchor(visibleRows.current);
     };
-    openFromHash();
-    window.addEventListener("hashchange", openFromHash);
-    return () => window.removeEventListener("hashchange", openFromHash);
-  }, [rows]);
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [openAnchor]);
 
 
   return (
@@ -91,15 +123,24 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
           isIn ? "ingreso" : null,
           txn.mood ? TXN_MOOD_LABEL[txn.mood] : null,
         ].filter(Boolean).join(" · ");
-        const choice = accountDraft || { accountId: String(txn.accountId ?? ""), newAccount: null };
+        // A draft belongs to a record, never to whichever row is currently
+        // open. Even a scope change from elsewhere cannot copy its selection.
+        const draft = accountDraft?.id === txn.id ? accountDraft : null;
+        const originalAccount = String(txn.accountId ?? "");
+        const choice = draft?.choice || { accountId: originalAccount, newAccount: null };
         const commitAccount = async () => {
-          if (savingAccount) return;
-          setSavingAccount(true);
-          try {
-            if (!(await confirmLedgerName({ next: txn.name, section: txn.section, accountId: choice.accountId, accounts, txns: (state.ledger || []).flatMap((m) => m.transactions || []), manualPayments: state.manualPayments }))) return;
-            await patch(accountBody(choice));
-            setAccountDraft(null);
-          } catch { /* save() ya enseña el error arriba y lo relanza. */ } finally { setSavingAccount(false); }
+          if (!draft || savingAccount) return;
+          await saveAccountOnce(async () => {
+            try {
+              if (!(await confirmLedgerName({ next: txn.name, section: txn.section, accountId: choice.accountId, accounts, txns: (state.ledger || []).flatMap((m) => m.transactions || []), manualPayments: state.manualPayments }))) return;
+              await save(async () => {
+                const fresh = (await api.state()).ledger.flatMap(m => m.transactions || []).find(row => row.id === draft.id);
+                if (!fresh || String(fresh.accountId ?? "") !== draft.before) throw Error("La cuenta del movimiento cambió. Revisa la selección antes de guardar.");
+                return api.patchTxn(draft.id, accountBody(choice));
+              });
+              setAccountDraft(current => current?.id === draft.id ? null : current);
+            } catch { /* save() ya enseña el error arriba y conserva el borrador. */ }
+          });
         };
         return (
           <li key={txn.id} id={`mov-${txn.id}`} className={`s-txn${open ? " is-open" : ""}`}>
@@ -173,8 +214,8 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                   </div>
                 ) : null}
                 <div className="is-wide">
-                  <TxnAccountField accounts={accounts} value={choice} onChange={value => setAccountDraft(!value.newAccount && String(value.accountId ?? "") === String(txn.accountId ?? "") ? null : value)} disabled={savingAccount} />
-                  {accountDraft ? <BotonAccion className="s-primary s-small" ocupado={savingAccount} disabled={Boolean(choice.newAccount && !choice.newAccount.name.trim())} onClick={commitAccount}>Guardar cuenta</BotonAccion> : null}
+                  <TxnAccountField accounts={accounts} value={choice} onChange={value => setAccountDraft(!value.newAccount && String(value.accountId ?? "") === originalAccount ? null : { id: txn.id, before: originalAccount, choice: value })} disabled={savingAccount} />
+                  {draft ? <BotonAccion className="s-primary s-small" ocupado={savingAccount} disabled={Boolean(choice.newAccount && !choice.newAccount.name.trim())} onClick={commitAccount}>Guardar cuenta</BotonAccion> : null}
                 </div>
                 <label className="is-wide"><span>Método</span><Edit label="Método de pago" value={txn.method} placeholder="ACH, débito…" onSave={(value) => patch({ method: value })} /></label>
                 <div className="s-txn-actions">
