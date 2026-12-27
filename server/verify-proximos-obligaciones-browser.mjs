@@ -209,5 +209,45 @@ for (const daily of ["actual","v3"]) for (const width of [320,390]) {
   assert.equal(pagado.txns[0].accountId,2);assert.equal(pagado.plan.paidTxnId,pagado.txns[0].id);
   assert.deepEqual(errors,[]);
   await cx.close();console.log("ok  planear y apartar "+label);
-}} finally {await browser.close();await writeFile("evidence/proximos-obligaciones.json",JSON.stringify(results,null,2));}
+}
+// A missing amount is not a $0 obligation. The prompt links directly to
+// its editable plan; after completing it the ordinary exact reserve returns.
+for(const width of [320,390,430])for(const daily of ["actual","v3"]){
+  const fixture=structuredClone(model);
+  fixture.debts=[];fixture.budgetLines=[];fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:500,sortOrder:1}];
+  fixture.plans=[
+    {id:1,name:"Reparación sin cotizar",amount:null,saved:null,dueDate:"2026-12-25",section:"variable",accountId:1,sortOrder:1},
+    {id:2,name:"Seguro conocido",amount:100.01,saved:20.01,dueDate:"2026-12-26",section:"fijo",accountId:1,sortOrder:2},
+    {id:3,name:"Ingreso sin confirmar",amount:null,saved:null,dueDate:"2026-12-27",section:"ingreso",accountId:1,sortOrder:3}
+  ];fixture.txns=[];
+  const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();await p.clock.setFixedTime(today);
+  await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{model:fixture,key,daily});
+  await p.goto(root+"#/metas");
+  const stats=p.locator(".s-proximos .s-stats-main").first(),row=p.locator("#plan-1"),income=p.locator("#plan-3");
+  await row.waitFor();
+  assert.match(await stats.locator(".s-stat.is-main").innerText(),/Falta apartar[\s\S]*Al menos \$80[\s\S]*1 importe por confirmar/);
+  assert.match(await stats.locator(".s-stat.is-main").getAttribute("class"),/is-warn/);
+  assert.match(await row.innerText(),/Sin monto[\s\S]*Por confirmar/);
+  assert.match(await income.innerText(),/Sin monto/);assert.doesNotMatch(await income.innerText(),/\+\$0/);
+  assert.match(await p.getByRole("region",{name:"Ingresos esperados"}).locator("header strong").innerText(),/Por confirmar/);
+  const initial=await p.evaluate(k=>localStorage.getItem(k),key);
+  await p.goto(root+"#/metas/apartar");await p.getByText(/1 previsto necesita confirmar importes/).waitFor();
+  assert.equal(await p.getByRole("region",{name:"Reparación sin cotizar",exact:true}).count(),0);
+  await p.getByRole("link",{name:"Completar en Próximos →"}).click();
+  await row.waitFor();
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),initial,"navigation never writes");
+  await p.getByRole("link",{name:"Completar previsto →"}).click();
+  const amount=row.locator(".s-txn-form").getByLabel("Monto",{exact:true});await amount.waitFor();
+  await amount.fill("50.01");await amount.press("Enter");
+  await stats.locator(".s-stat.is-main").getByText("$130.01",{exact:true}).waitFor();
+  assert.doesNotMatch(await stats.locator(".s-stat.is-main").innerText(),/por confirmar|Al menos/);
+  const edited=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  assert.equal(edited.plans.find(plan=>plan.id===1).amount,50.01);
+  assert.deepEqual(edited.txns,[]);assert.deepEqual(edited.accounts,fixture.accounts);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await cx.close();console.log("PASS incomplete planned amount repaired without false zero or ledger write",daily,width);
+}
+} finally {await browser.close();await writeFile("evidence/proximos-obligaciones.json",JSON.stringify(results,null,2));}
 console.log("PASS Próximos: filtros, obligaciones y CTA, 4 anchos.");

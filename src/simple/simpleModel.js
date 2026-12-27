@@ -260,12 +260,14 @@ export function plansByMonth(plans) {
     const date = parseIso(plan.dueDate);
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
     if (!groups.has(key)) {
-      groups.set(key, { key, label: `${MONTHS[date.getMonth()]} ${date.getFullYear()}`, rows: [], total: 0, missing: 0 });
+      groups.set(key, { key, label: `${MONTHS[date.getMonth()]} ${date.getFullYear()}`, rows: [], total: 0, missing: 0, unknownAmounts: 0, unknownMissing: 0 });
     }
     const group = groups.get(key);
     group.rows.push(plan);
-    group.total += num(plan.amount);
-    group.missing += num(plan.missing);
+    if (plan.amount == null) group.unknownAmounts++;
+    else group.total = (Math.round(group.total * 100) + Math.round(plan.amount * 100)) / 100;
+    if (plan.missing == null) group.unknownMissing++;
+    else group.missing = (Math.round(group.missing * 100) + Math.round(plan.missing * 100)) / 100;
   }
   return [...groups.values()];
 }
