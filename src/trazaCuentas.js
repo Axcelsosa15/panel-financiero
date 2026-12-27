@@ -10,6 +10,7 @@ import { ambiguousAccountLabels } from "../server/fieldParsers.js";
 import { accountEffect } from "../server/finance.js";
 import { isCardAccount, isTransfer } from "../server/ledgerRules.js";
 import { accountTotals, balanceHoy } from "./cuentasStats.js";
+import { validDate } from "./financialMap.js";
 import { simpleSummary } from "./simple/simpleModel.js";
 import { centsOf, cerrar, conDiferencia, fila, hrefDe, parte } from "./trazabilidad.js";
 
@@ -38,6 +39,15 @@ function motivosCuenta(cuenta, txns, hoy, repeatedLabels = new Set()) {
   else if (!centavosValidos(cuenta.openingBalance)) motivos.push("Saldo inicial con precisión no válida");
   const malos = txns.filter((txn) => cuentaHoy(txn, hoy) && !blank(txn.amount) && !centavosValidos(txn.amount));
   if (malos.length) motivos.push(`${malos.length} movimiento(s) con precisión no válida`);
+  // The ledger includes undated amounts in the registered balance, and a
+  // malformed date may be treated as past or future by its lexical cutoff.
+  // That still explains the arithmetic, not whether it happened by today.
+  const sinFecha = txns.filter(txn => blank(txn.date));
+  const fechaInvalida = txns.filter(txn => !blank(txn.date) && !validDate(txn.date));
+  const sinMonto = txns.filter(txn => blank(txn.amount) && (!validDate(txn.date) || cuentaHoy(txn, hoy)));
+  if (sinFecha.length) motivos.push(`${sinFecha.length} movimiento(s) sin fecha: no se confirma si corresponde(n) a hoy`);
+  if (fechaInvalida.length) motivos.push(`${fechaInvalida.length} movimiento(s) con fecha inválida: revisa su fecha real`);
+  if (sinMonto.length) motivos.push(`${sinMonto.length} movimiento(s) sin importe: no entra(n) en el saldo registrado`);
   return motivos;
 }
 /** Calidad de los saldos registrados para las filas de Cuentas/Patrimonio.
@@ -74,21 +84,26 @@ export function trazaCuenta(state, id) {
     origenLabel: `${!confirmado ? "Por confirmar: cuenta como $0 registrado" : !inicialValido ? "Precisión no válida: revisa el importe original " + String(cuenta.openingBalance) : "Escrito por ti en Cuentas"}${tarjeta ? " · lo que debías" : ""}`,
   });
   const bloques = (state.ledger || [])
-    .map(({ month, transactions }) => ({ month, txns: (transactions || []).filter((txn) => txn.accountId === id && !blank(txn.amount)) }))
+    .map(({ month, transactions }) => ({ month, txns: (transactions || []).filter((txn) => txn.accountId === id) }))
     .filter((row) => row.txns.length)
     .sort((a, b) => b.month.year - a.month.year || b.month.month - a.month.month || b.month.id - a.month.id);
   const meses = bloques.map(({ month, txns }) => {
-      const hijos = txns.filter((txn) => cuentaHoy(txn, state.today)).sort(porFecha)
+      const conMonto = txns.filter(txn => !blank(txn.amount));
+      const hijos = conMonto.filter((txn) => cuentaHoy(txn, state.today)).sort(porFecha)
         .map((txn) => parte(nombreDe(txn), accountEffect(txn, tarjeta) / 100, 1, {
           nota: [isTransfer(txn) ? "Transferencia" : GRUPOS[txn.section],
+            blank(txn.date) ? "Sin fecha: efecto registrado, no confirmado a hoy" : !validDate(txn.date) ? `Fecha inválida: ${String(txn.date).slice(0,60)}` : null,
             !centavosValidos(txn.amount) ? `Precisión no válida · original: ${String(txn.amount)}` : null].filter(Boolean).join(" · "),
-          ...refTxn(txn, month.id),
+          ...refTxn(txn, month.id), fecha: validDate(txn.date) ? txn.date : null,
         }));
-      const futuros = txns.length - hijos.length;
+      const fuera = conMonto.filter(txn => !cuentaHoy(txn, state.today));
+      const futuros = fuera.filter(txn => validDate(txn.date)).length;
+      const invalidosFuera = fuera.length - futuros;
       return fila(`mes-${month.id}`, month.label, sumar(hijos), 1, "calculado", hijos, {
-        origenLabel: [hijos.length ? "Anotado en Movimientos" : null, futuros ? `${futuros} con fecha futura, aún no ${futuros === 1 ? "cuenta" : "cuentan"}` : null].filter(Boolean).join(" · "),
+        origenLabel: [hijos.length ? "Anotado en Movimientos" : null, futuros ? `${futuros} con fecha futura, aún no ${futuros === 1 ? "cuenta" : "cuentan"}` : null,
+          invalidosFuera ? `${invalidosFuera} con fecha inválida fuera del saldo registrado a hoy` : null].filter(Boolean).join(" · "),
       });
-    });
+    }).filter(row=>row.origenLabel);
   return certeza(cerrar("cuenta", tarjeta ? `${cuenta.name} · lo que debes` : cuenta.name, null, balanceHoy(cuenta) ?? 0, [inicial, ...meses], centsOf(balanceHoy(cuenta) ?? 0)),
     motivosCuenta(cuenta, bloques.flatMap(bloque => bloque.txns), state.today,ambiguousAccountLabels(state.accounts.rows)));
 }

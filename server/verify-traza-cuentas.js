@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 import { compute } from "./finance.js";
 import { simpleSummary } from "../src/simple/simpleModel.js";
 import { accountTotals } from "../src/cuentasStats.js";
-import { trazaCuenta, trazaLiquido, trazaPresupuesto } from "../src/trazaCuentas.js";
+import { patrimonialSummary } from "../src/master/patrimonialSummary.js";
+import { trazaCuenta, trazaLiquido, trazaPresupuesto, calidadSaldos } from "../src/trazaCuentas.js";
 
 const c = (n) => Math.round(n * 100);
 const base = (extra = {}) => ({
@@ -36,7 +37,7 @@ const leer = (model, hoy = new Date(2026, 11, 14)) => compute(model, hoy);
 const renglon = (traza, clave) => traza.filas.find((row) => row.clave === clave);
 
 /** Suma por su cuenta, sin fiarse de `cuadra`. */
-function cuadra(traza, cifra, donde) {
+function cuadra(traza, cifra, donde, provisional = false) {
   assert.equal(c(traza.total), c(cifra), `${donde}: el total es la cifra de la pantalla`);
   assert.equal(traza.filas.reduce((sum, row) => sum + c(row.monto), 0), c(cifra), `${donde}: los renglones suman`);
   assert.equal(new Set(traza.filas.map((row) => row.clave)).size, traza.filas.length, `${donde}: claves únicas`);
@@ -44,7 +45,10 @@ function cuadra(traza, cifra, donde) {
     assert.ok(row.origenLabel, `${donde}: ${row.label} dice de dónde viene`);
     if (row.hijos.length) assert.equal(row.hijos.reduce((sum, hijo) => sum + c(hijo.monto), 0), c(row.monto), `${donde}: partes de ${row.label}`);
   }
-  assert.deepEqual([traza.cuadra, traza.partesCompletas, traza.ilegible], [true, true, false], donde);
+  if (provisional) {
+    assert.deepEqual([traza.cuadraRegistro, traza.cuadra, traza.partesCompletas], [true, false, false], donde);
+    assert.ok(traza.provisional.length, `${donde}: explica qué falta`);
+  } else assert.deepEqual([traza.cuadra, traza.partesCompletas, traza.ilegible], [true, true, false], donde);
 }
 /** Cada parte lleva a un registro que existe. */
 function enlacesReales(state, traza) {
@@ -59,12 +63,18 @@ function enlacesReales(state, traza) {
   }
 }
 function todas(state, donde) {
+  // The randomized fixtures deliberately include movements without date or
+  // amount. Preserve the exact reconciliation assertions, but do not certify
+  // the available balance when an independent inspection sees missing evidence.
+  const transactions = state.ledger.flatMap(m=>m.transactions);
+  const provisional = (id) => transactions.some(t=>t.accountId===id &&
+    (t.date==null || t.date==="" || ((t.amount==null || t.amount==="") && t.date<=state.today)));
   const trazas = [
-    ...state.accounts.rows.map((row) => [trazaCuenta(state, row.id), row.balanceToday, row.name]),
-    [trazaLiquido(state), accountTotals(state.accounts.rows).liquid, "sin tarjetas"],
+    ...state.accounts.rows.map((row) => [trazaCuenta(state, row.id), row.balanceToday, row.name, provisional(row.id)]),
+    [trazaLiquido(state), accountTotals(state.accounts.rows).liquid, "sin tarjetas", state.accounts.rows.some(a=>a.kind!=="tarjeta"&&provisional(a.id))],
     [trazaPresupuesto(state), simpleSummary(state).left, "presupuesto"],
   ];
-  for (const [traza, cifra, nombre] of trazas) { cuadra(traza, cifra, `${donde} ${nombre}`); enlacesReales(state, traza); }
+  for (const [traza, cifra, nombre, parcial] of trazas) { cuadra(traza, cifra, `${donde} ${nombre}`, parcial); enlacesReales(state, traza); }
 }
 
 const checks = [];
@@ -131,6 +141,41 @@ check("una fracción de centavo legada no recibe certificado de exactitud", () =
   cuadra(trazaCuenta(state, 2), 0, "cero explícito: futuro inválido no afecta hoy");
   cuadra(trazaCuenta(state, 3), 100, "otra cuenta");
   assert.equal(JSON.stringify(state), before, "traza no cambia registros");
+});
+
+check("fecha inválida o ausente y monto pendiente no se convierten en saldo confirmado", () => {
+  const state = leer(base({accounts:[
+    {id:1,kind:"banco",openingBalance:100,name:"Banco QA",sortOrder:1},
+    {id:2,kind:"efectivo",openingBalance:0,name:"Cero confirmado",sortOrder:2},
+  ],txns:[
+    txn(1,"2026-12-32","variable","Día imposible fuera de hoy",12.34,1),
+    txn(2,"2026-02-31","variable","Día imposible registrado",4.5,1,{monthId:1}),
+    txn(3,null,"variable","Fecha pendiente",2,1),
+    txn(4,"2026-12-04","variable","Importe pendiente",null,1),
+    txn(5,"2027-01-05","variable","Importe futuro",null,2),
+  ]}));
+  const before=JSON.stringify(state);
+  const bank=trazaCuenta(state,1);
+  assert.equal(bank.total,93.5,"se conserva el efecto de hoy, no se altera el motor");
+  cuadra(bank,93.5,"fecha no válida",true);
+  assert.match(bank.provisional.join(" "),/1 movimiento\(s\) sin fecha/);
+  assert.match(bank.provisional.join(" "),/2 movimiento\(s\) con fecha inválida/);
+  assert.match(bank.provisional.join(" "),/1 movimiento\(s\) sin importe/);
+  const row=renglon(bank,"mes-1");
+  assert.match(row.origenLabel,/1 con fecha inválida fuera del saldo/);
+  assert.doesNotMatch(row.origenLabel,/fecha futura/,"una fecha imposible no es una fecha futura");
+  const invalid=row.hijos.find(h=>h.label==="Día imposible registrado");
+  assert.equal(invalid.fecha,null);
+  assert.match(invalid.nota,/Fecha inválida/);
+  assert.match(row.hijos.find(h=>h.label==="Fecha pendiente").nota,/Sin fecha/);
+  assert.deepEqual(calidadSaldos(state).get(1),bank.provisional);
+  assert.deepEqual(calidadSaldos(state).get(2),[]);
+  cuadra(trazaCuenta(state,2),0,"cero explícito aún conocido");
+  const liquid=trazaLiquido(state);
+  cuadra(liquid,93.5,"saldo sin tarjeta",true);
+  assert.ok(patrimonialSummary(state).warnings.some(w=>w[1]==="cuentas con fechas inválidas"));
+  assert.ok(patrimonialSummary(state).warnings.some(w=>w[1]==="cuentas con movimientos sin importe"));
+  assert.equal(JSON.stringify(state),before,"sólo se leen datos");
 });
 
 check("cuenta de tarjeta sin inicial no contamina el total sin tarjetas", () => {
