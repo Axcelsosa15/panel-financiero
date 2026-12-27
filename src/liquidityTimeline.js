@@ -1,6 +1,7 @@
 /** Daily cash forecast using the same account deltas and starting balances as Mapa financiero.
  * All arithmetic is in cents. No write or implied bank balance, no credit-card cash. */
 import { accountDelta, buildCalendarEvents, projectAccounts, shiftDay, validDate } from "./financialMap.js";
+import { nextPaydayReference } from "./paydayReference.js";
 const cents = value => value == null || value === "" || !Number.isFinite(Number(value)) ? null : Math.round(Number(value)*100);
 const dollars = n => n == null ? null : n / 100;
 const id = x => String(x);
@@ -111,7 +112,7 @@ export function buildLiquidityTimeline(state, days = 14, selected = "all") {
     rows.push({date,opening:dollars(opening),closing:dollars(pool),minimum:dollars(scoped.low),incoming:dollars(scoped.incoming),outgoing:dollars(scoped.outgoing),risks,events:events.filter(e=>deltaFor(e,ids)!==0 || [...e.deltas.keys()].some(a=>ids.has(a))).length,
       income:scoped.nextIncome,unknownTime:events.some(e=>!e.time && (deltaFor(e,ids)!==0 || [...e.deltas.keys()].some(a=>ids.has(a))))});
   }
-  const nextFriday=shiftDay(today,(5-new Date(today+"T00:00:00Z").getUTCDay()+7)%7);
+  const nextFriday=nextPaydayReference(today);
   return {today,horizon,focus,unknownAccounts,provisional,provisionalTransfers,accounts:balances.map(({id,name})=>({id,name})),rows,start:dollars(start),closing:dollars(pool),minimum:dollars(minimum),minimumDate,firstDeficit,firstAccountDeficit,nextIncome,nextFriday,minBeforeIncome:dollars(beforeIncome),
     excluded:{...excluded,unassignedOut:dollars(excluded.unassignedOut),unassignedIn:dollars(excluded.unassignedIn),overdueOut:dollars(excluded.overdueOut),dueOut:dollars(excluded.dueOut)}};
 }

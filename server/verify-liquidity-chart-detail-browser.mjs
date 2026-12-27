@@ -38,6 +38,11 @@ try {
   const scale=panel.getByRole("group",{name:"Rango vertical del gráfico"});
   assert.match(await scale.innerText(),/Máximo de escala\s*\$8,707\.06/);
   assert.match(await scale.innerText(),/Mínimo de escala\s*-\$1,281\.79/);
+  const reference=panel.locator('[data-payday-reference="2026-12-25"]');await reference.waitFor({state:"attached"});
+  assert.match(await panel.locator(".lt-payday-legend").innerText(),/Fecha sugerida de Cheque.*no suma ingreso/);
+  const marker=await panel.evaluate(el=>{const line=el.querySelector('[data-payday-reference]'),hit=el.querySelectorAll('.lt-hit')[1];return {x:line.x1.baseVal.value,center:hit.x.baseVal.value+hit.width.baseVal.value/2,pointer:getComputedStyle(line).pointerEvents};});
+  assert.ok(Math.abs(marker.x-marker.center)<.01);assert.equal(marker.pointer,"none");
+  assert.match(await panel.locator(".lt-kpis").innerText(),/Próximo ingreso\s*\$9,988\.85/);
   const geometry=await panel.evaluate(el=>{
    const chart=el.querySelector(".lt-chart"),axis=el.querySelector(".lt-chart-dates"),axisRect=axis.getBoundingClientRect(),hits=[...chart.querySelectorAll(".lt-hit")];
    const ticks=[...axis.querySelectorAll(".lt-date-tick")].map(n=>{
@@ -56,7 +61,7 @@ try {
    const contrast=(a,b)=>{const v=[light(a),light(b)].sort((x,y)=>y-x);return(v[0]+.05)/(v[1]+.05);};
    const bg=rgb(getComputedStyle(el.querySelector(".lt-chart-wrap")).backgroundColor);
    const fg=rgb(getComputedStyle(el.querySelector(".lt-chart-scale strong")).color);
-   const labelContrasts=[...el.querySelectorAll(".lt-chart-scale small,.lt-date-label")].map(n=>contrast(rgb(getComputedStyle(n).color),bg));
+   const labelContrasts=[...el.querySelectorAll(".lt-chart-scale small,.lt-date-label,.lt-payday-legend")].map(n=>contrast(rgb(getComputedStyle(n).color),bg));
    return {ticks,head,rows,axisLeft:axisRect.left,axisRight:axisRect.right,doc:document.documentElement.scrollWidth,dpr:devicePixelRatio,font:getComputedStyle(document.documentElement).fontSize,scaleContrast:contrast(fg,bg),labelContrasts,surface:bg};
   });
   assert.equal(geometry.dpr,dpr);assert.ok(geometry.doc<=width+2,JSON.stringify(geometry));
@@ -223,5 +228,30 @@ try {
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`overflow ${width}`);
   console.log("PASS liquidez sin conciliación",width);
   await c.close();
+ }
+ // Friday's reference is next Friday, even when actual entries are absent.
+ // A 7-day horizon on Friday does not contain the next Friday. The reference
+ // outside the range must not fabricate a mark or change the account balance.
+ const friday=new Date("2026-12-25T12:00:00-05:00"),empty=structuredClone(model);
+ empty.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000.01,sortOrder:1}];empty.txns=[];empty.plans=[];
+ for(const [width,route,zoom] of [[320,"/patrimonio/mapa-financiero",100],[390,"/mapa-financiero",200],[430,"/mapa-financiero",100]]){
+  const c=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+  await c.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+  const p=await c.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(friday);
+  await p.addInitScript(({empty,key})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(empty));localStorage.setItem("panel-financiero-layout-prefs-v1",'{"daily":"v3","full":"patrimonial"}');},{empty,key});
+  await p.goto(base+"#"+route);const panel=p.locator(".lt-panel");await panel.locator(".lt-chart").waitFor();await p.evaluate(zoom=>document.documentElement.style.fontSize=zoom+"%",zoom);
+  const before=await p.evaluate(k=>localStorage.getItem(k),key),select=panel.getByLabel("Horizonte de liquidez"),legend=panel.locator(".lt-payday-legend");
+  assert.match(await panel.locator(".lt-kpis").innerText(),/Próximo ingreso\s*Sin registrar/);
+  await select.selectOption("7");assert.equal(await panel.locator("[data-payday-reference]").count(),0);assert.match(await legend.innerText(),/fuera del horizonte/);
+  for(const days of [14,30,90]){
+   await select.selectOption(String(days));const reference=panel.locator('[data-payday-reference="2027-01-01"]');await reference.waitFor({state:"attached"});
+   const aligned=await panel.evaluate(el=>{const line=el.querySelector('[data-payday-reference]'),hit=el.querySelectorAll('.lt-hit')[7];return Math.abs(line.x1.baseVal.value-hit.x.baseVal.value-hit.width.baseVal.value/2);});assert.ok(aligned<.01);
+   assert.doesNotMatch(await legend.innerText(),/fuera del horizonte/);assert.match(await legend.innerText(),/no suma ingreso/);
+   await panel.locator('.lt-hit').nth(7).click();assert.equal(await panel.locator('[data-liquidity-date="2027-01-01"]').getAttribute("aria-pressed"),"true");
+   assert.match(await panel.locator(".lt-snapshot").innerText(),/Saldo al final del horizonte\s*\$1,000\.01/);
+   assert.match(await panel.locator(".lt-kpis").innerText(),/Próximo ingreso\s*Sin registrar/);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`overflow ${width} @${zoom}%`);
+  }
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);console.log("PASS referencia Cheque viernes siguiente, no ingreso",width,zoom);await c.close();
  }
 }finally{await browser.close();}
