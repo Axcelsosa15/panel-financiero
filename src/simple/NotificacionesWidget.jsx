@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { clienteSupabase, getConfig, usuarioActualId, SYNC_EVENT } from "../sync/cloud.js";
+import { leerPushPorDentro } from "../herramientas/porDentroContext.js";
 import { leerResumenHorarioAviso } from "./resumenHorarioAviso.js";
 import {
   REGLAS,
@@ -16,7 +17,6 @@ import {
   hayTokenWidget,
   leerReglas,
   revocarTokenWidget,
-  suscripcionActual,
 } from "../pushClient.js";
 
 /**
@@ -36,9 +36,9 @@ export default function NotificacionesWidget() {
   // Más y el token no se encontraba.
   const [estado, setEstado] = useState(() => {
     try {
-      return { ...estadoPush(), suscrito: false, conSesion: Boolean(usuarioActualId()) };
+      return { ...estadoPush(), suscrito: null, conSesion: Boolean(usuarioActualId()) };
     } catch {
-      return { soportado: false, instalado: false, esIOS: false, permiso: "sin-soporte", suscrito: false, conSesion: false };
+      return { soportado: false, instalado: false, esIOS: false, permiso: "sin-soporte", suscrito: null, conSesion: false };
     }
   });
   const [clave, setClave] = useState(() => clavePublicaGuardada());
@@ -62,25 +62,49 @@ export default function NotificacionesWidget() {
   // general vive al pie de la tarjeta y ahí no se veía al generar.
   const [avisoLlaves, setAvisoLlaves] = useState(null);
 
+  const consulta = useRef(0);
+  function invalidarConsulta() { consulta.current++; }
   async function refrescar() {
-    const push = estadoPush();
-    const suscripcion = push.soportado ? await suscripcionActual().catch(() => null) : null;
-    const supabase = await clienteSupabase().catch(() => null);
+    const turno = ++consulta.current;
     const ownerId = usuarioActualId();
-    setEstado({ ...push, suscrito: Boolean(suscripcion), conSesion: Boolean(ownerId) });
-    if (supabase && suscripcion) {
-      const leidas = await leerReglas(supabase).catch(() => null);
+    const vigente = () => turno === consulta.current && ownerId === usuarioActualId();
+    const push = await leerPushPorDentro();
+    if (!vigente() || !push) return;
+    setEstado(push);
+    setReglas(null);
+    setReglasSinLeer(false);
+    setTokenActivo(false);
+    const supabase = ownerId ? await clienteSupabase().catch(() => null) : null;
+    if (!vigente()) return;
+    if (push.suscrito) {
+      const leidas = supabase ? await leerReglas(supabase).catch(() => null) : null;
+      if (!vigente()) return;
       setReglas(leidas);
       setReglasSinLeer(!leidas);
     }
     if (supabase && ownerId) {
-      setTokenActivo(await hayTokenWidget(supabase, ownerId).catch(() => false));
+      const token = await hayTokenWidget(supabase, ownerId).catch(() => false);
+      if (vigente()) setTokenActivo(token);
     }
   }
 
   useEffect(() => {
+    let timer;
+    const actualizar = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => refrescar().catch(() => {}), 100);
+    };
     refrescar().catch(() => {});
-    // Solo al montar: el estado cambia por acciones de esta misma tarjeta.
+    window.addEventListener("focus", actualizar);
+    window.addEventListener(SYNC_EVENT, actualizar);
+    document.addEventListener("visibilitychange", actualizar);
+    return () => {
+      invalidarConsulta();
+      clearTimeout(timer);
+      window.removeEventListener("focus", actualizar);
+      window.removeEventListener(SYNC_EVENT, actualizar);
+      document.removeEventListener("visibilitychange", actualizar);
+    };
   }, []);
 
   useEffect(() => {
@@ -145,6 +169,7 @@ export default function NotificacionesWidget() {
     const textos = {
       "sin-sesion": "Entra a tu cuenta primero (tarjeta de sincronización, arriba).",
       "base-sin-respuesta": "Tu base en Supabase no respondió. Espera un minuto y vuelve a probar.",
+      "desactivacion-sin-confirmar": "No se pudo confirmar que el aparato quedó desactivado. Vuelve a intentarlo.",
       "sin-clave": "Falta la clave pública VAPID: genera las llaves en esta tarjeta o pégala arriba.",
       "sin-suscripcion":
         "Este aparato aún no está suscrito: activa las notificaciones primero y luego envía la prueba.",
@@ -271,11 +296,9 @@ export default function NotificacionesWidget() {
           <strong>Agregar a pantalla de inicio</strong>, y abre el panel desde el icono nuevo.
           Sin ese paso iOS no entrega notificaciones.
         </p>
-      ) : !estado.conSesion ? (
-        <p className="s-muted">Entra a tu cuenta (tarjeta de sincronización, arriba) para activarlas.</p>
-      ) : estado.suscrito ? (
+      ) : estado.suscrito === true ? (
         <div className="s-stack">
-          <p className="s-muted">Notificaciones activadas en este aparato.</p>
+          <p className="s-muted">{estado.permiso === "denied" ? "Permiso bloqueado; queda una suscripción local." : reglas ? "Suscripción registrada en este aparato. La entrega no está comprobada." : "Suscripción local; registro en la nube sin confirmar."}</p>
           {reglas ? (
             <fieldset className="s-notif-reglas">
               <legend>Qué avisos quieres</legend>
@@ -284,7 +307,7 @@ export default function NotificacionesWidget() {
                   <input
                     type="checkbox"
                     checked={Boolean(reglas[regla.id])}
-                    disabled={busy}
+                    disabled={busy || !estado.conSesion || estado.permiso !== "granted"}
                     onChange={(event) => cambiarRegla(regla.id, event.target.checked)}
                   />
                   <span>{regla.label}</span>
@@ -293,7 +316,7 @@ export default function NotificacionesWidget() {
             </fieldset>
           ) : reglasSinLeer ? (
             <p className="s-muted">
-              No se pudo leer qué avisos tienes encendidos. Revisa tu conexión y vuelve a abrir Más.
+              No se pudo confirmar el registro del aparato ni leer tus reglas. Revisa tu conexión o desactiva y vuelve a activar.
             </p>
           ) : null}
           {errorReglas ? <p className="s-error" role="alert">{errorReglas}</p> : null}
@@ -301,7 +324,7 @@ export default function NotificacionesWidget() {
             <button
               className="s-ghost"
               type="button"
-              disabled={busy}
+              disabled={busy || !reglas || !estado.conSesion || estado.permiso !== "granted"}
               onClick={async () => {
                 const supabase = await clienteSupabase();
                 await run(() => enviarPrueba(supabase, usuarioActualId()), "Prueba enviada. Debe llegar en segundos.");
@@ -322,6 +345,13 @@ export default function NotificacionesWidget() {
             </button>
           </div>
         </div>
+      ) : estado.suscrito == null ? (
+        <div className="s-stack">
+          <p className="s-muted">No se pudo confirmar la suscripción de este aparato.</p>
+          <button className="s-ghost" type="button" disabled={busy} onClick={() => refrescar().catch(() => {})}>Revisar estado</button>
+        </div>
+      ) : !estado.conSesion ? (
+        <p className="s-muted">Entra a tu cuenta (tarjeta de sincronización, arriba) para activarlas.</p>
       ) : (
         <div className="s-stack">
           <label className="s-field">
