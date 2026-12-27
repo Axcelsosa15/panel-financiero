@@ -1828,7 +1828,7 @@ a.s-tag { min-height: 44px; }
 .s-reto-form .s-seg button { min-height: 40px; }
 .s-reto-dejar { min-height: 40px; }
 .s-espera-actions { flex-wrap: wrap; justify-content: flex-end; }
-.s-espera-actions .s-small { min-height: 40px; }
+.s-espera-actions .s-small, .s-espera-actions .s-espera-cambiar { min-height: 44px; }
 .s-espera-anotar { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
 .s-espera-cambiar { min-height: 44px; min-width: 44px; }
 .s-espera-list > li.is-no .s-list-main strong { color: var(--s-muted); }

@@ -58,7 +58,7 @@ function DeudasPage({ state, save }) {
 /** Hoy reparte sus pestañas nuevas aquí para no crecer Hoy.jsx. */
 function HoyPage({ tab, state, save, onQuickAdd, layoutV3 }) {
   if (tab === "patrones") return <Patrones state={state} />;
-  if (tab === "retos") return <Retos state={state} save={save} />;
+  if (tab === "retos") return <Retos state={state} save={save} onQuickAdd={onQuickAdd} />;
   return <Hoy tab={tab} state={state} save={save} onQuickAdd={onQuickAdd} layoutV3={layoutV3} />;
 }
 
