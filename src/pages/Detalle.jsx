@@ -1,4 +1,4 @@
-import { actualMonth } from "../debtPaymentDisplay.js";
+import { actualMonth, interestMonthDisplay } from "../debtPaymentDisplay.js";
 import {immersiveHref} from "../master/immersiveRoutes.js";
 import {WorkflowBar,useMaster} from "../master/Master.jsx";
 import { useState } from "react";
@@ -83,7 +83,7 @@ export default function Detalle({ state, save, anchor }) {
         </article>
         <article className={`ops-cell ${dash.interestMonth > 0 ? "ops-warn" : ""}`}>
           <div className="ops-label">Interés / mes</div>
-          <div className="ops-value">{money(dash.interestMonth)}</div>
+          <div className="ops-value">{interestMonthDisplay(dash)}</div>
           <div className="ops-meta">Pagado a deudas este mes {money(dash.debtPaid)}</div>
         </article>
         <article className="ops-cell">

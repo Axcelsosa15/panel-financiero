@@ -28,6 +28,15 @@ export function overdueDisplay(debts) {
   return { value, unknown, text: `${value}${hasSubtotal ? " + importe sin confirmar" : ""}` };
 }
 
+/** Suma conocida de interés; no presentar importe parcial como total confirmado. */
+export function interestMonthDisplay(summary) {
+  const subtotal = summary?.interestMonth;
+  const missing = known(summary?.interestMonthMissing) ? Number(summary.interestMonthMissing)
+    : (summary?.rows || []).filter(row => row.name && Object.hasOwn(row,"monthlyInterest") && !known(row.monthlyInterest)).length;
+  if (!missing) return money(subtotal);
+  return known(subtotal) && Number(subtotal) > 0 ? `${money(subtotal)} conocidos · por confirmar` : "Por confirmar";
+}
+
 export function ambiguousPaymentText(debts) {
   const recorded = debts?.unallocatedRecordedPaid;
   const actual = debts?.unallocatedPaid;

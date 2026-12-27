@@ -584,10 +584,13 @@ export function compute(model, todayInput) {
     const status = debt.name ? paymentStatus(debt.currentBalance, debt.minPayment, paidInDueMonth, Boolean(due)) : "";
     // Lo que se debe: un saldo a favor (negativo) no es deuda ni genera interés.
     const owedNow = owedBalance(debt);
-    const monthlyInterest = monthlyDebtInterest(owedNow, debt.apr);
+    const knownApr = typeof debt.apr === "number" && Number.isFinite(debt.apr) && debt.apr >= 0;
+    // Un saldo conocido de $0 no genera interés; una tasa desconocida sobre
+    // saldo positivo no equivale a 0% ni permite proyectar el plazo.
+    const monthlyInterest = owedNow === 0 || knownApr ? monthlyDebtInterest(owedNow, debt.apr) : null;
     // Plazo e interés con lo pagado este mes; si aún no hay pago, con el mínimo.
     const payoffPayment = num(actualPaymentThisMonth) > 0 ? actualPaymentThisMonth : (isBlank(debt.minPayment) ? null : Number(debt.minPayment));
-    const monthsToPayoff = monthsIfConstantPayment(owedNow, debt.apr, payoffPayment);
+    const monthsToPayoff = owedNow > 0 && !knownApr ? null : monthsIfConstantPayment(owedNow, debt.apr, payoffPayment);
     let projectedInterest = null;
     if (typeof monthsToPayoff === "number") {
       projectedInterest = num(debt.apr) === 0 ? 0 : num(payoffPayment) * monthsToPayoff - owedNow;
@@ -691,6 +694,7 @@ export function compute(model, todayInput) {
   const weightedApr = owedWithApr ? owingWithApr.reduce((sum, debt) => sum + owedBalance(debt) * num(debt.apr), 0) / owedWithApr : null;
   const weightedAprMissing = owing.length - owingWithApr.length;
   const interestMonth = sumCents(debtRows, debt => debt.monthlyInterest);
+  const interestMonthMissing = debtRows.filter(debt => debt.name && debt.monthlyInterest == null).length;
   const totalPaidAll = sumCents(debtRows, (debt) => debt.totalPaid);
   // «Mayor APR»: la primera en avalancha, que ya deja fuera las saldadas.
   const highest = debtRows.find((debt) => debt.avalancheRank === 1 && !isBlank(debt.apr)) || null;
@@ -1044,6 +1048,7 @@ export function compute(model, todayInput) {
       totalMin,
       weightedApr,
       interestMonth,
+      interestMonthMissing,
       freeLabel: simulator.freeLabel,
       simulatorInterest: simulator.interest,
       due15: sumUpcoming(15),
@@ -1071,6 +1076,7 @@ export function compute(model, todayInput) {
       weightedApr,
       weightedAprMissing,
       interestMonth,
+      interestMonthMissing,
       totalPaid: totalPaidAll,
       actualPaid: sumCents(debtRows, debt => debt.actualPaid),
       actualPaymentThisMonth: sumCents(debtRows, debt => debt.actualPaymentThisMonth),

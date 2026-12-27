@@ -12,7 +12,7 @@ import DeudasEncabezado from "./DeudasEncabezado";
 import { estrategiaElegida } from "./deudasEncabezado.js";
 import { hrefOf } from "./routes.js";
 import { money, shortDate } from "./simpleModel.js";
-import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
+import { actualMonth, actualTotal, actualPercent, recordedGap, payAmbiguous, overdueDisplay, interestMonthDisplay, ambiguousPaymentText } from "../debtPaymentDisplay.js";
 import "./deudas.css";
 
 /**
@@ -128,10 +128,10 @@ function Detalle({ debt, state, save }) {
         <div><dt>Próximo vencimiento</dt><dd>{debt.nextDue ? shortDate(debt.nextDue) : "—"}</dd></div>
         <div><dt>Pagado este mes</dt><dd>{debtMoney(actualMonth(debt))}</dd></div>
         <div><dt>Pagado en total</dt><dd>{debtMoney(actualTotal(debt))}{actualPercent(debt) != null ? ` · ${pct(actualPercent(debt), 1)}` : ""}</dd></div>
-        <div><dt>Interés al mes</dt><dd>{debt.monthlyInterest == null ? "—" : money(debt.monthlyInterest, { cents: true })}</dd></div>
+        <div><dt>Interés al mes</dt><dd>{debt.monthlyInterest == null ? "Por confirmar" : money(debt.monthlyInterest, { cents: true })}</dd></div>
         <div><dt>Saldo tras el pago del mes</dt><dd>{debt.balanceAfter == null ? "—" : money(debt.balanceAfter)}</dd></div>
-        <div><dt>{debt.payoffBasis === "mínimo" ? "Plazo pagando el mínimo" : "Plazo con el pago del mes"}</dt><dd>{plazo}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
-        <div><dt>Interés proyectado</dt><dd>{debt.projectedInterest == null ? "—" : money(debt.projectedInterest)}</dd></div>
+        <div><dt>{debt.payoffBasis === "mínimo" ? "Plazo pagando el mínimo" : debt.payoffBasis === "pago del mes" ? "Plazo con el pago del mes" : "Plazo por confirmar"}</dt><dd>{plazo}{typeof debt.monthsToPayoff === "number" ? " meses" : ""}</dd></div>
+        <div><dt>Interés proyectado</dt><dd>{debt.projectedInterest == null ? "Por confirmar" : money(debt.projectedInterest)}</dd></div>
         <div><dt>Lugar en Avalancha · Bola de nieve</dt><dd>{debt.avalancheRank ?? "—"} · {debt.snowballRank ?? "—"}</dd></div>
       </dl>
 
@@ -403,7 +403,7 @@ export default function Pasivos({ state, save }) {
           <span>Pagado este mes</span>
           <strong>{debtMoney(actualMonth(debts))}</strong>
           {recordedGap(debts, "month") > 0 ? <small>{debtMoney(recordedGap(debts, "month"))} registrado sin confirmar</small> : null}
-          <small>Interés al mes {money(debts.interestMonth, { cents: true })}</small>
+          <small>Interés al mes {interestMonthDisplay(debts)}</small>
         </div>
         <div className={debts.overdueCount ? "s-stat is-warn" : "s-stat"}>
           <span>Atrasado</span>

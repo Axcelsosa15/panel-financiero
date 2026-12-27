@@ -130,4 +130,35 @@ for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]) {
  assert.deepEqual(await read(),before);assert.deepEqual(errors,[]);
  await cx.close();console.log("PASS próximo pago pendiente en ambas vistas e inspector patrimonial",daily,width);
 }
+// A missing APR is not a recorded zero in either Pasivos or Movimientos.
+for(const [daily,width] of [["actual",320],["v3",390],["actual",430]]) {
+ const data=seedToModel(initialData(new Date(2026,11,16)));
+ data.debts=[
+  {id:1,name:"APR sin dato QA",currentBalance:100,minPayment:10,apr:null,dueDay:18,sortOrder:1},
+  {id:2,name:"APR conocido QA",currentBalance:1,minPayment:1,apr:.06,dueDay:19,sortOrder:2},
+  {id:3,name:"APR cero QA",currentBalance:100,minPayment:10,apr:0,dueDay:20,sortOrder:3},
+ ];
+ data.txns=[];data.budgetLines=[];data.manualPayments=[];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(new Date("2026-12-16T12:00:00-05:00"));
+ const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.addInitScript(({data,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(data));localStorage.setItem("panel-financiero-layout-version",daily);localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{data,key,daily});
+ await p.goto(base+"/plan/pasivos");
+ const simpleMetric=p.locator(".s-stats").getByText(/Interés al mes \$0\.01 conocidos · por confirmar/);await simpleMetric.waitFor();
+ await p.getByRole("button",{name:"Detalle de APR sin dato QA"}).tap();
+ const missing=p.getByRole("group",{name:"Detalle de APR sin dato QA"});await missing.getByText("Plazo por confirmar",{exact:true}).waitFor();
+ assert.equal(await missing.locator(".s-pas-datos>div").filter({hasText:"Interés al mes"}).locator("dd").innerText(),"Por confirmar");
+ await p.getByRole("button",{name:"Detalle de APR cero QA"}).tap();
+ const zero=p.getByRole("group",{name:"Detalle de APR cero QA"});
+ assert.equal(await zero.locator(".s-pas-datos>div").filter({hasText:"Interés al mes"}).locator("dd").innerText(),"$0.00");
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await p.goto(base+"/deudas");
+ await p.locator(".liability-stats>div").filter({hasText:"Interés al mes"}).getByText("$0.01 conocidos · por confirmar",{exact:true}).waitFor();
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await p.goto(base+"/detalle");
+ await p.locator(".ops-cell").filter({hasText:"Interés / mes"}).getByText("$0.01 conocidos · por confirmar",{exact:true}).waitFor();
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
+ await cx.close();console.log("PASS APR desconocido distinto de cero en Pasivos y Movimientos",daily,width);
+}
 }finally{await browser.close();}
