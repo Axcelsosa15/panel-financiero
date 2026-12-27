@@ -45,6 +45,11 @@ assert.equal(a("Pagué capital 25").prefill.amount, "25");
 assert.equal(a("pagar chase"), null, "si dos deudas encajan, no adivina");
 assert.equal(a("pagar chase sapphire 40").prefill.category.name, "Chase Sapphire");
 assert.equal(a("pagar nadie"), null);
+// Homónimos exactos son tan ambiguos como un prefijo: no escoger la primera fila.
+const ambiguous = { ...state, categories: [...state.categories, { name: "COMIDA", group: "fijo" }], debts: { rows: [{ id: 1, name: "Banco X" }, { id: 2, name: "Banco X" }] } };
+assert.equal(accionDeBusqueda("pagar Banco X 25", ambiguous), null);
+assert.equal(accionDeBusqueda("anotar 12 comida", ambiguous).prefill.category, null);
+assert.equal(accionDeBusqueda("anotar 12 comida", ambiguous).prefill.notes, "comida");
 
 
 // Enlace del atajo del iPhone (lista 1, punto 22).
@@ -58,6 +63,15 @@ assert.equal(a("pagar nadie"), null);
   assert.equal(prefillDeEnlace("/anotar?monto=$40", state).amount, "40");
   assert.equal(prefillDeEnlace("/anotar?monto=abc", state).amount, "", "un monto raro no se pone");
   assert.equal(prefillDeEnlace("/anotar?monto=0", state).amount, "");
+  // Deep links use precisely the same admission rules as manual entry.
+  for (const raw of ["1e3", "0x10", "1.005", "100000000.01", "12345678901234567", "1.2.3"]) {
+    assert.equal(prefillDeEnlace("/anotar?monto=" + encodeURIComponent(raw), state).amount, "", raw);
+  }
+  assert.equal(prefillDeEnlace("/anotar?monto=1%2C250.50", state).amount, "1250.5");
+  assert.equal(prefillDeEnlace("/anotar?monto=0%2C01", state).amount, "0.01");
+  const ambigua = prefillDeEnlace("/anotar?monto=5&categoria=Comida", ambiguous);
+  assert.equal(ambigua.category, null);
+  assert.equal(ambigua.notes, "Comida");
   const nueva = prefillDeEnlace("/anotar?monto=5&categoria=Panaderia", state);
   assert.equal(nueva.category, null);
   assert.equal(nueva.notes, "Panaderia", "una categoría que no existe queda como nota");
