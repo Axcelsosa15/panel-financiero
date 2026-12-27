@@ -176,6 +176,38 @@ try {
   }
   console.log("ok  se guarda, avisa lo mal escrito y no inventa sin datos");
 
+  // Interacción rápida: un resultado diferido pertenece al borrador que lo
+  // produjo. No aplica consejos viejos a un importe nuevo ni excede límites.
+  for (const width of [320, 390, 430]) {
+    const { cx, p, esc, modelo, errores } = await abrir({ route: "/plan/simulador", daily: "v3", width });
+    const antes = await modelo();
+    await esc.getByRole("button", {name:"Comprar algo", exact:true}).click();
+    const amount = esc.getByLabel("Cuánto cuesta ($)");
+    await amount.fill("1500"); await esc.getByLabel("Qué día").fill("2026-12-29");
+    await esc.getByRole("button", {name:/Gastar hasta/}).waitFor();
+    await p.evaluate(() => {
+      const input = document.querySelector('[data-cambio="compra"] input[inputmode="decimal"]');
+      const old = [...document.querySelectorAll(".sim-esc-salidas button")].find(b => b.textContent.includes("Gastar hasta"));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "10");
+      input.dispatchEvent(new Event("input", {bubbles:true}));
+      old.click(); // before the deferred result finishes
+    });
+    await esc.locator('[data-respuesta="aguanta"]').waitFor();
+    assert.equal(await amount.inputValue(), "10", `${width}: consejo viejo no pisa el importe nuevo`);
+    await esc.getByRole("button", {name:"Comparar con otro"}).evaluate(b => { b.click(); b.click(); });
+    await esc.locator('[data-col="B"]').waitFor();
+    assert.equal(await esc.locator('.sim-esc-cual button[aria-pressed]').count(), 2, `${width}: máximo dos escenarios`);
+    await esc.getByRole("button", {name:"Pagar más",exact:true}).evaluate(b => { b.click(); b.click(); });
+    assert.equal(await esc.locator('[data-cambio="deuda"]').count(), 1, `${width}: un cambio de deuda`);
+    await esc.getByRole("button", {name:"Cambia un gasto",exact:true}).evaluate(b => { for(let i=0;i<8;i++) b.click(); });
+    assert.equal(await esc.locator('.sim-esc-cambio').count(), 6, `${width}: máximo seis cambios`);
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth-document.documentElement.clientWidth),0);
+    assert.equal(await modelo(),antes);
+    assert.deepEqual(errores,[]);
+    await cx.close();
+  }
+  console.log("ok  consejos vigentes y límites con toques rápidos, 320/390/430");
+
   // El simulador usa la misma advertencia de cobertura por cuenta que Cheque.
   for (const width of [320, 390, 430]) {
     const m = hogar({ debts: [], budgetLines: [], accounts: [
