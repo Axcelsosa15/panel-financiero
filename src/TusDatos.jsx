@@ -5,6 +5,8 @@ import { downloadHouseholdJson } from "./downloadBackup";
 import useSyncStatus from "./sync/useSyncStatus.js";
 import { amPm, cuenta } from "./format";
 import { cloudOnFor, destructiveConfirm, importBlocker } from "./ayudaStats";
+import { useSubmitLock } from "./useSubmitLock.js";
+import { useDraftGuard } from "./draftGuard.js";
 import "./tusDatos.css";
 
 /**
@@ -67,6 +69,10 @@ export default function TusDatos({ state, save, resetHref = "" }) {
   const [backup, setBackup] = useState(null);
   const [copies, setCopies] = useState([]);
   const [fileName, setFileName] = useState("");
+  // These operations all replace or discard the same recovery copy. Lock
+  // before confirmation and FileReader, not merely while save() is pending.
+  const recovery = useSubmitLock();
+  useDraftGuard(recovery.busy);
 
   // Respaldo que dejan «Importar JSON» y «Empezar de cero» (solo en Pages/localStorage).
   const refreshBackup = useCallback(() => {
@@ -130,7 +136,7 @@ export default function TusDatos({ state, save, resetHref = "" }) {
   }
 
   return (
-    <div className="tus-datos">
+    <div className="tus-datos" aria-busy={recovery.busy || undefined}>
       <p>
         {isClientStore
           ? (cloudOn
@@ -161,23 +167,27 @@ export default function TusDatos({ state, save, resetHref = "" }) {
           <button
             type="button"
             className="button"
-            onClick={() => {
+            disabled={recovery.busy}
+            onClick={() => recovery.run(async () => {
               if (!window.confirm(confirmText("restore"))) return;
-              save(() => api.restoreBackup()).then(() => {
+              try {
+                await save(() => api.restoreBackup());
                 refreshBackup();
                 refreshCopies();
-              }, () => {});
-            }}
+              } catch { /* save() exposes the error. */ }
+            })}
           >
             Deshacer
           </button>
           <button
             type="button"
             className="button ghost"
-            onClick={() => {
+            disabled={recovery.busy}
+            onClick={() => recovery.run(async () => {
               if (!window.confirm("¿Descartar el respaldo? Deja de poder deshacerse.")) return;
-              save(() => api.discardBackup()).then(refreshBackup, () => {});
-            }}
+              try { await save(() => api.discardBackup()); refreshBackup(); }
+              catch { /* save() exposes the error. */ }
+            })}
           >
             Descartar
           </button>
@@ -202,7 +212,7 @@ export default function TusDatos({ state, save, resetHref = "" }) {
                   ? "copia de la base"
                   : cuenta(copy.txnCount, "movimiento", "movimientos")}
               </span>
-              <button type="button" className="button" onClick={() => restoreCopy(copy).catch((error) => alert(error.message || "No se pudo restaurar"))}>
+              <button type="button" className="button" disabled={recovery.busy} onClick={() => recovery.run(() => restoreCopy(copy).catch((error) => alert(error.message || "No se pudo restaurar")))}>
                 Restaurar esta copia
               </button>
             </li>
@@ -217,6 +227,7 @@ export default function TusDatos({ state, save, resetHref = "" }) {
           <input
             type="checkbox"
             checked={replaceAll}
+            disabled={recovery.busy}
             onChange={(event) => setReplaceAll(event.target.checked)}
           />
           Reemplazar todo
@@ -226,33 +237,33 @@ export default function TusDatos({ state, save, resetHref = "" }) {
           className="ayuda-file"
           type="file"
           accept="application/json,.json"
+          disabled={recovery.busy}
           aria-label="Archivo JSON"
           onChange={(event) => setFileName(event.target.files?.[0]?.name || "")}
         />
         <button
           type="button"
           className="button ghost"
-          disabled={Boolean(blocker)}
-          onClick={() => {
+          disabled={recovery.busy || Boolean(blocker)}
+          onClick={() => recovery.run(async () => {
             const file = fileRef.current?.files?.[0];
             if (!file) {
               alert("Elige un archivo JSON");
               return;
             }
-            importJsonFile(file)
-              .then(() => {
-                if (fileRef.current) fileRef.current.value = "";
-                setFileName("");
-                setReplaceAll(false);
-              })
-              .catch((error) => alert(error.message || "No se pudo importar"));
-          }}
+            try {
+              await importJsonFile(file);
+              if (fileRef.current) fileRef.current.value = "";
+              setFileName("");
+              setReplaceAll(false);
+            } catch (error) { alert(error.message || "No se pudo importar"); }
+          })}
         >
           Importar
         </button>
       </div>
       <p className="hint ayuda-import-state" role="status">
-        {blocker || `Listo para importar «${fileName}».${isClientStore ? " Antes de reemplazar se guarda un respaldo que puedes deshacer." : ""}`}
+        {recovery.busy ? "Procesando la operación de datos…" : blocker || `Listo para importar «${fileName}».${isClientStore ? " Antes de reemplazar se guarda un respaldo que puedes deshacer." : ""}`}
       </p>
     </div>
   );
