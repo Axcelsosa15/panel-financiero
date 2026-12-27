@@ -1,4 +1,4 @@
-import { reviewProgress } from "../src/banco/review.js";
+import { reviewProgress, propuestaReglaDeTanda } from "../src/banco/review.js";
 import assertReview from "node:assert/strict";
 /**
  * Importar el CSV del banco (ADR-005). Datos inventados.
@@ -155,6 +155,24 @@ await check("identidad repetida en el mismo extracto: nunca añadir ambos cargos
   assert.equal(new Set(independientes.filas.map(f=>f.ref)).size,4);
   const cuenta = leer("Account Number,Date,Description,Amount\n12345,12/20/2026,MICRO,-0.01\n12345,12/20/2026,MICRO,-0.01\n");
   assert.equal(cuenta.filas.length,2,"un número de cuenta no identifica movimientos");
+});
+
+await check("una propuesta de regla requiere tres filas coherentes y elección explícita", () => {
+  const filas=leer("Date,Description,Amount\n12/20/2026,CAFE QA,-0.01\n12/21/2026,CAFE QA,-0.02\n12/22/2026,CAFE QA,-0.03\n").filas.map(fila=>({...fila,grupo:"nuevo"}));
+  const accion="nuevo:variable:Alimentos";
+  const elegidas=filas.map(fila=>({fila,accion}));
+  const elecciones=Object.fromEntries(filas.map(fila=>[fila.ref,accion]));
+  assert.deepEqual(propuestaReglaDeTanda(elegidas,elecciones,[]),{texto:"cafe qa",seccion:"variable",categoria:"Alimentos",veces:3});
+  assert.deepEqual(propuestaReglaDeTanda(elegidas,{[filas[0].ref]:accion},[]),{texto:"cafe qa",seccion:"variable",categoria:"Alimentos",veces:3},"una elección explícita y lote posteriormente confirmado");
+  assert.equal(propuestaReglaDeTanda(elegidas,{},[]),null,"memoria sola no propone otra regla");
+  assert.equal(propuestaReglaDeTanda([...elegidas,{fila:{...filas[0],ref:"b1:abcd:4"},accion:"omitir"}],elecciones,[]),null,"una decisión contraria bloquea");
+  assert.equal(propuestaReglaDeTanda(elegidas,elecciones,[{texto:"cafe",seccion:"variable",categoria:"Otros"}]),null,"regla existente no se sustituye");
+  const truncadas=leer("Date,Description,Amount\n"+["ALFA","BETA","GAMMA"].map((comercio,i)=>`12/${20+i}/2026,PAGO TARJETA ${"!".repeat(85)} ${comercio},-0.0${i+1}`).join("\n")).filas.map(fila=>({...fila,grupo:"nuevo"}));
+  const decisiones=Object.fromEntries(truncadas.map(f=>[f.ref,accion]));
+  assert.equal(propuestaReglaDeTanda(truncadas.map(fila=>({fila,accion})),decisiones,[]),null,"descripciones truncadas no prueban comercio común");
+  const cortas=leer("Date,Description,Amount\n12/20/2026,PAGO TARJETA,-0.11\n12/21/2026,PAGO TARJETA,-0.12\n12/22/2026,PAGO TARJETA,-0.13\n").filas.map(fila=>({...fila,grupo:"nuevo"}));
+  assert.equal(propuestaReglaDeTanda([...cortas,...truncadas].map(fila=>({fila,accion})),Object.fromEntries(cortas.map(f=>[f.ref,accion])),[]),null,"la abreviación ambigua de otra fila también bloquea la propuesta");
+  assert.equal(propuestaReglaDeTanda(elegidas.map(x=>({...x,accion:"nuevo:deuda:Alimentos"})),Object.fromEntries(filas.map(f=>[f.ref,"nuevo:deuda:Alimentos"])),[]),null,"no aprender acreedor automáticamente");
 });
 
 // --- comparar y guardar -----------------------------------------------------

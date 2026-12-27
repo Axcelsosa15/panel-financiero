@@ -5,9 +5,10 @@ import { useDraftGuard } from "../draftGuard.js";
 import { cuenta as contar } from "../format";
 import { leerCsv, leerFilas, ordenFechas, reconocer, textoDeArchivo } from "../banco/csv.js";
 import { cambioDeSaldo, clasificar, claveComercio, mesDe } from "../banco/clasificar.js";
-import { agregarRegla, reglasGuardadas, textoSugerido } from "./reglas.js";
+import { agregarRegla, destinosRegla, reglasGuardadas, textoSugerido } from "./reglas.js";
 import "./reglas.css";
-import { bankBalanceReview, reviewProgress } from "../banco/review.js";
+import { reglaPara } from "../../server/reglasSettings.js";
+import { bankBalanceReview, reviewProgress, propuestaReglaDeTanda } from "../banco/review.js";
 import { hrefOf } from "./routes.js";
 import { expenseCategories, money, shortDate } from "./simpleModel.js";
 import "./banco.css";
@@ -145,6 +146,7 @@ export default function ImportarBanco({ state, save, onClose }) {
   const [ajusteAprobado, setAjusteAprobado] = useState(null);
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState("");
+  const [reglaPropuesta, setReglaPropuesta] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const inputRef = useRef(null);
@@ -217,6 +219,7 @@ export default function ImportarBanco({ state, save, onClose }) {
     soltar();
     setProblem("");
     setDone("");
+    setReglaPropuesta(null);
     const turno = lectura.current;
     try {
       const hoja = reconocer(leerCsv(textoDeArchivo(await file.arrayBuffer())));
@@ -285,6 +288,7 @@ export default function ImportarBanco({ state, save, onClose }) {
     setBusy(true);
     setProblem("");
     try {
+      const propuesta = propuestaReglaDeTanda(elegidas, elecciones, reglasGuardadas(state));
       const { importado } = await save(() => api.importBank({
         accountId: cuentaId,
         requireCurrentCategory: true,
@@ -296,6 +300,7 @@ export default function ImportarBanco({ state, save, onClose }) {
       }));
       soltar();
       vaciarSelector();
+      setReglaPropuesta(propuesta);
       setDone(`Listo: ${[
         importado.nuevos && contar(importado.nuevos, "movimiento nuevo", "movimientos nuevos"),
         importado.enlazados && contar(importado.enlazados, "que ya tenías", "que ya tenías"),
@@ -303,6 +308,37 @@ export default function ImportarBanco({ state, save, onClose }) {
       ].filter(Boolean).join(", ")}.`);
     } catch {
       // save() enseña el error arriba; la revisión sigue aquí.
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  const aceptarPropuesta = async () => {
+    if (!reglaPropuesta || busyRef.current) return;
+    const { texto, seccion, categoria } = reglaPropuesta;
+    if (!destinosRegla(state).some(item => item.seccion === seccion && item.categoria === categoria)) {
+      setProblem("La categoría ya no está disponible. No se creó la regla.");
+      setReglaPropuesta(null);
+      return;
+    }
+    const actuales = reglasGuardadas(state);
+    if (reglaPara(texto, -1, actuales)) {
+      setProblem("Ya tienes una regla que coincide. No se creó otra.");
+      setReglaPropuesta(null);
+      return;
+    }
+    const resultado = agregarRegla(actuales, { texto, seccion, categoria });
+    if ("error" in resultado) { setProblem(resultado.error); setReglaPropuesta(null); return; }
+    busyRef.current = true;
+    setBusy(true);
+    setProblem("");
+    try {
+      await save(() => api.patchSettings({ reglas: resultado.reglas }));
+      setReglaPropuesta(null);
+      setDone(previous => previous + " Regla guardada.");
+    } catch {
+      // Sigue visible para reintentar; no se repite la importación.
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -379,6 +415,15 @@ export default function ImportarBanco({ state, save, onClose }) {
         {listo && cuentaId == null ? <p className="s-problem" role="alert">Elige la cuenta de este archivo.</p> : null}
         {!filas.length && problem ? <p className="s-problem" role="alert">{problem}</p> : null}
         {done ? <p className="s-done" role="status">{done}</p> : null}
+        {reglaPropuesta ? (
+          <div className="s-stack" aria-label="Regla sugerida">
+            <p className="s-muted">Guardaste {reglaPropuesta.veces} movimientos de «{reglaPropuesta.texto}» en {reglaPropuesta.categoria}. ¿Siempre así?</p>
+            <div className="s-actions">
+              <BotonAccion className="s-primary" ocupado={busy} onClick={aceptarPropuesta}>Crear regla</BotonAccion>
+              <button type="button" className="s-ghost" disabled={busy} onClick={() => setReglaPropuesta(null)}>Ahora no</button>
+            </div>
+          </div>
+        ) : null}
         {listo && cuentaId != null ? (
           <label className="s-field s-banco-desde">
             <span>Importar desde (opcional)</span>
