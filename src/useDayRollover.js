@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dayKey, isPastPanelDay, msToMidnight } from "./dayClock.js";
 import { hasDrafts, onDraftsChange } from "./draftGuard.js";
+import { CORTE_HORA } from "./simple/cierreDia.js";
 
 /** Cada cuánto se revisa además del temporizador de medianoche (el teléfono duerme los temporizadores). */
 const CHECK_EVERY_MS = 20_000;
@@ -27,13 +28,34 @@ export function useDayRollover(today, reload) {
   const todayRef = useRef(today);
   const reloadRef = useRef(reload);
   const tried = useRef(null);
+  const cierreWindow = useRef(null);
+  const cierreRefreshing = useRef(false);
   todayRef.current = today;
   reloadRef.current = reload;
 
   const check = useCallback(() => {
     const shown = todayRef.current;
     const now = new Date();
-    if (!isPastPanelDay(shown, now)) return;
+    if (!isPastPanelDay(shown, now)) {
+      if (!shown || shown !== dayKey(now)) return;
+      const beforeCut = now.getHours() < CORTE_HORA;
+      const previous = cierreWindow.current;
+      if (!previous || previous.day !== shown || beforeCut || !previous.beforeCut) {
+        cierreWindow.current = { day: shown, beforeCut };
+        return;
+      }
+      // At 5 AM the closing card must switch from yesterday to today even
+      // if the phone stayed open. Refresh state only: no day notice or
+      // epoch change, so a Cierre or transaction draft stays intact.
+      if (cierreRefreshing.current) return;
+      cierreRefreshing.current = true;
+      Promise.resolve()
+        .then(() => reloadRef.current())
+        .then(() => { cierreWindow.current = { day: shown, beforeCut: false }; })
+        .catch(() => { /* retry on the next visibility/periodic check */ })
+        .finally(() => { cierreRefreshing.current = false; });
+      return;
+    }
     const target = dayKey(now);
     // Un intento por día: si el estado nuevo sigue sin decir ese día (p. ej.
     // un servidor en otro huso), no se insiste en bucle.
@@ -84,8 +106,15 @@ export function useDayRollover(today, reload) {
   useEffect(() => {
     if (!today) return undefined;
     check();
-    const timer = window.setTimeout(check, msToMidnight(new Date()) + 250);
-    return () => window.clearTimeout(timer);
+    const now = new Date();
+    const timer = window.setTimeout(check, msToMidnight(now) + 250);
+    const cut = new Date(now);
+    cut.setHours(CORTE_HORA, 0, 0, 0);
+    const cutTimer = cut > now ? window.setTimeout(check, cut.getTime() - now.getTime() + 250) : null;
+    return () => {
+      window.clearTimeout(timer);
+      if (cutTimer != null) window.clearTimeout(cutTimer);
+    };
   }, [today, check]);
 
   // Red de seguridad: revisión periódica y al volver a la app (el iPhone congela

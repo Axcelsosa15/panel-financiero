@@ -107,6 +107,72 @@ try {
   assert.deepEqual(phone.errors, []);
   await phone.context.close();
 
+  // A full overnight session: precise day/week amount and closure refresh
+  // independently at midnight and at the 05:00 cutoff, without navigation.
+  const nocheModel = seedToModel(initialData(ny("2026-12-18T22:00:00")));
+  nocheModel.months = [{ id: 1, year: 2026, month: 12, kind: "plan", label: "Dic 2026", sortOrder: 1 }];
+  nocheModel.settings.monthChoice = "Dic 2026";
+  nocheModel.debts = [];
+  nocheModel.plans = [];
+  nocheModel.accounts = [{ id: 1, kind: "banco", name: "QA", openingBalance: 100, sortOrder: 1 }];
+  nocheModel.budgetLines = [{ id: 1, group: "variable", name: "Comida", monthlyAmount: 310, sortOrder: 1 }];
+  nocheModel.categories = [{ id: 1, name: "Comida", group: "variable", sortOrder: 1 }];
+  nocheModel.txns = [18, 19].map((day, i) => ({
+    id: i + 1, monthId: 1, week: 3, date: "2026-12-" + day, section: "variable",
+    name: "Comida", amount: i ? 5.02 : 10.01, accountId: 1, time: null, mood: null,
+    transferGroupId: null, transferLeg: null, sortOrder: i + 1,
+  }));
+  nocheModel.journal = [{ id: 1, date: "2026-12-18", mood: "planeado", note: "QA cierre" }];
+  for (const [width, daily] of [[320, "actual"], [390, "v3"], [430, "actual"]]) {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", timezoneId: "America/New_York", serviceWorkers: "block" });
+    await context.route("**/*", route => route.request().url().startsWith("http://127.0.0.1:4173/") ? route.continue() : route.abort());
+    const page = await context.newPage(), errors = [];
+    let navigations = 0;
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("framenavigated", frame => { if (frame === page.mainFrame()) navigations++; });
+    await page.addInitScript(({ key, nocheModel, daily }) => {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, JSON.stringify(nocheModel));
+      localStorage.setItem("panel-financiero-layout-prefs-v1", JSON.stringify({ full: "actual", daily }));
+    }, { key, nocheModel, daily });
+    await page.clock.install({ time: ny("2026-12-18T23:59:40") });
+    await page.goto(`${base}/hoy`);
+    const cifras = page.locator(".s-hero-ritmo-cifra strong"), moves = page.locator(".s-hoy-moves-total"), cierre = page.locator(".s-widget-cierre");
+    await cifras.first().waitFor();
+    const rowsBefore = await page.evaluate(k => JSON.parse(localStorage.getItem(k)).txns, key);
+    const navsBefore = navigations;
+    assert.deepEqual(await cifras.allTextContents(), ["$21.78", "$152.49"]);
+    assert.match(await moves.innerText(), /\$10\.01/);
+    assert.match(await cierre.innerText(), /Hoy:/);
+    await page.clock.runFor(30_000);
+    await page.locator(".day-notice").filter({ hasText: "sábado 19 de diciembre" }).waitFor();
+    assert.deepEqual(await cifras.allTextContents(), ["$23.08", "$161.53"]);
+    assert.match(await moves.innerText(), /\$5\.02/);
+    assert.doesNotMatch(await moves.innerText(), /\$10\.01|\$15\.03/);
+    assert.match(await cierre.innerText(), /Anoche: Planeado/);
+
+    await page.clock.setSystemTime(ny("2026-12-19T04:59:40"));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    if (daily === "v3") {
+      await page.getByRole("button", { name: "Gasto rápido" }).last().click();
+      await page.locator("#s-quick-amount").fill("7.25");
+    }
+    await page.clock.runFor(42_000); // periodic fallback also fires when iPhone slept
+    if (daily === "v3") {
+      assert.equal(await page.locator("#s-quick-amount").inputValue(), "7.25", "el corte no borra el borrador");
+      await page.keyboard.press("Escape");
+    }
+    await cierre.getByText("Hacer el cierre →").waitFor();
+    assert.doesNotMatch(await cierre.innerText(), /Anoche:/);
+    assert.deepEqual(await cifras.allTextContents(), ["$23.08", "$161.53"]);
+    assert.equal(navigations, navsBefore);
+    assert.deepEqual(await page.evaluate(k => JSON.parse(localStorage.getItem(k)).txns, key), rowsBefore);
+    await noOverflow(page, `corte de cierre ${width}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+    console.log(`ok  ritmo exacto y Cierre 00:00/05:00 sin recargar, ${width}px ${daily}`);
+  }
+
   // 2) Escritorio, panel completo, con los temporizadores dormidos.
   const desk = await open({ viewport: { width: 1440, height: 900 } }, ny("2026-12-18T22:00:00"));
   const d = desk.page;
