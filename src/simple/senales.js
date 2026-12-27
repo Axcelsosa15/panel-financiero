@@ -1,4 +1,4 @@
-import { propCashEvidence } from "../propFirmsStats.js";
+import { propCashEvidence, propDateState } from "../propFirmsStats.js";
 /**
  * Conexiones de solo lectura entre pestañas (mapa de pestañas, 18 dic 2026).
  *
@@ -243,13 +243,13 @@ export function rachaFlujo(state) {
 /** Ingreso de trading que sí cuenta: solo evaluaciones «pagada» de Fondeo. */
 export function pagosFondeo(state) {
   const rows = rowsOf(state?.propFirms).filter((row) => row.status === "pagada");
-  const { payouts: total, missingPayouts: unknown } = propCashEvidence(rows);
+  const { payouts: total, missingPayouts: unknown, payoutDates, payoutsKnown } = propCashEvidence(rows,state?.today);
   return {
     id: "fondeo",
     label: "Pagos de fondeo",
-    value: rows.length > unknown ? dinero(total) : "—",
-    status: rows.length ? `${plural(rows.length, "pago registrado", "pagos registrados")} como «Pagada»${unknown ? " · importes por confirmar" : ""}` : "Sin pagos cobrados registrados",
-    level: unknown ? "caution" : total > 0 ? "ok" : "neutral",
+    value: rows.length && payoutsKnown ? dinero(total) : "—",
+    status: rows.length ? `${plural(rows.length, "pago registrado", "pagos registrados")} como «Pagada»${unknown ? " · importes por confirmar" : ""}${payoutDates ? " · fechas por confirmar" : ""}` : "Sin pagos cobrados registrados",
+    level: unknown || payoutDates ? "caution" : total > 0 ? "ok" : "neutral",
     href: `#${SENAL_LINKS.fondeo}`,
     total,
     links: [
@@ -306,23 +306,24 @@ export function costoEvaluaciones(state) {
   if (!today) return null;
   const month = today.slice(0, 7);
   const rows = rowsOf(state?.propFirms).filter((row) => isoDay(row.purchaseDate)?.slice(0, 7) === month);
-  const { spent: total, missingCosts: unknown } = propCashEvidence(rows);
-  const enLibro = rows.filter((row) => cuotasEnLibro(state, row).length > 0);
+  const { spent: total, missingCosts: unknown, costDates, spentKnown } = propCashEvidence(rows,today);
+  const settled = rows.filter(row => ["today","past"].includes(propDateState(row.purchaseDate,today)));
+  const enLibro = settled.filter(row => cuotasEnLibro(state, row).length > 0);
   const count = rows.length;
-  let status = count ? `${plural(count, "evaluación comprada", "evaluaciones compradas")} este mes` : "No compraste evaluaciones este mes";
+  let status = count ? `${plural(count, "evaluación registrada", "evaluaciones registradas")} este mes` : "No compraste evaluaciones este mes";
   if (enLibro.length) {
-    status += enLibro.length === count
-      ? " · ya están en el libro, no las sumes otra vez"
+    status += enLibro.length === settled.length
+      ? settled.length===count ? " · ya están en el libro, no las sumes otra vez" : " · las compras confirmadas están en el libro, no las sumes otra vez"
       : ` · ${enLibro.length} ya en el libro, no las sumes otra vez`;
-  } else if (count) {
-    status += " · no están en el libro, así que el presupuesto no las ve";
+  } else if (settled.length) {
+    status += settled.length===count ? " · no están en el libro, así que el presupuesto no las ve" : " · las compras confirmadas no están en el libro, así que el presupuesto no las ve";
   }
   return {
     id: "evaluaciones",
     label: "Costo de evaluaciones",
-    value: count > unknown ? dinero(total) : "—",
-    status: status + (unknown ? " · costos por confirmar" : ""),
-    level: unknown || (count && !enLibro.length) ? "caution" : "ok",
+    value: count && spentKnown ? dinero(total) : "—",
+    status: status + (unknown ? " · costos por confirmar" : "")+(costDates?" · fechas por confirmar":""),
+    level: unknown || costDates || (count && !enLibro.length) ? "caution" : "ok",
     href: `#${SENAL_LINKS.fondeo}`,
     count,
     total,

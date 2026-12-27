@@ -124,4 +124,37 @@ for (const width of [320,390,430]) {
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await cx.close();
 }
+// Temporal evidence: future and malformed dates are not cash received today.
+for (const width of [320,390,430]) {
+ const cx=await b.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ const p=await cx.newPage(),fixture=structuredClone(model);fixture.txns=[];
+ fixture.propEvals=[
+  {id:31,firmName:"Real QA",cost:10.01,purchaseDate:"2026-12-20",status:"pagada",payoutAmount:15.03,payoutDate:"2026-12-24",sortOrder:1},
+  {id:32,firmName:"Futuro QA",cost:100.01,purchaseDate:"2026-12-25",status:"pagada",payoutAmount:250.02,payoutDate:"2026-12-30",sortOrder:2},
+  {id:33,firmName:"Inválido QA",cost:2.01,purchaseDate:"2026-02-30",status:"pagada",payoutAmount:9.03,payoutDate:"2026-12-40",sortOrder:3},
+  {id:34,firmName:"Activa futura QA",cost:0,purchaseDate:"2026-12-26",status:"activa",sortOrder:4},
+ ];
+ await p.clock.setFixedTime(now);
+ await p.addInitScript(({fixture,key})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"actual",full:"actual"}));}},{fixture,key});
+ await p.goto(root+"#/patrimonio/fondeo");
+ await p.getByText("Neto parcial $5.02 · fechas por confirmar",{exact:true}).waitFor();
+ assert.equal(await p.getByText("Comprada hoy",{exact:true}).count(),0);
+ assert.equal(await p.getByText("Compra futura · no cuenta hoy",{exact:true}).count(),2);
+ assert.equal(await p.getByText("Pago futuro · no recibido hoy",{exact:true}).count(),1);
+ assert.equal(await p.getByText("Fecha de pago por confirmar",{exact:true}).count(),1);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ const before=await p.evaluate(k=>localStorage.getItem(k),key);
+ await p.goto(root+"#/patrimonio/balance");
+ await p.getByRole("link",{name:"Neto parcial · fechas por confirmar"}).first().waitFor();
+ assert.equal(await p.locator(".ops-cell").filter({hasText:"Fondeo neto"}).locator(".ops-value").textContent(),"$5.02");
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+ await p.clock.setFixedTime(new Date(2026,11,30,12));
+ await p.goto(root+"#/patrimonio/fondeo");await p.reload();
+ await p.getByText("Neto parcial $155.03 · fechas por confirmar",{exact:true}).waitFor();
+ assert.equal(await p.getByText("Pago futuro · no recibido hoy",{exact:true}).count(),0);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+ await cx.close();
+}
+console.log("PASS Fondeo future/invalid dates, exact cents, date transition on 320/390/430");
 }finally{await b.close();}

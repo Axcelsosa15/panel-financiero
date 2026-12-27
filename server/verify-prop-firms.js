@@ -1,7 +1,7 @@
 /** Fondeo: por firma, tasa de aprobación de las terminadas y pagos que no cuentan. */
 import assert from "node:assert/strict";
 import "./verify-cuentas.js"; // Cuentas: actividad, totales y transferencias (va aquí para no tocar package.json).
-import { byFirm, daysSince, passRate, propAmountCents, propCashEvidence, unpaidPayouts } from "../src/propFirmsStats.js";
+import { byFirm, daysSince, passRate, propAmountCents, propCashEvidence, propDateState, unpaidPayouts } from "../src/propFirmsStats.js";
 
 const rows = [
   { id: 1, firmName: "Lucid", cost: 100, status: "quemada" },
@@ -32,7 +32,7 @@ const uncertain = [
   {id: 23, firmName: "QA", cost: 10.01, status: "pagada", payoutAmount: 15.03},
   {id: 24, firmName: "QA", cost: 1.005, status: "activa", payoutAmount: "1e3"},
 ];
-const evidence = {spent:10.01,payouts:15.03,net:5.02,missingCosts:2,missingPayouts:1,provisional:true,spentKnown:true,payoutsKnown:true,netKnown:true};
+const evidence = {spent:10.01,payouts:15.03,net:5.02,missingCosts:2,missingPayouts:1,costDates:0,payoutDates:0,provisional:true,spentKnown:true,payoutsKnown:true,netKnown:true};
 assert.deepEqual(propCashEvidence(uncertain), evidence);
 assert.deepEqual(Object.fromEntries(Object.keys(evidence).map(key=>[key,byFirm(uncertain)[0][key]])), evidence);
 assert.equal(unpaidPayouts(uncertain).length,0);
@@ -44,6 +44,25 @@ assert.equal(complete.provisional,false);
 assert.equal(complete.net,0);
 const unknown=propCashEvidence([{cost:null,status:"pagada",payoutAmount:null}]);
 assert.deepEqual([unknown.spentKnown,unknown.payoutsKnown,unknown.netKnown],[false,false,false]);
+const dated = [
+ {firmName:"Real",cost:10.01,purchaseDate:"2026-12-20",status:"pagada",payoutAmount:15.03,payoutDate:"2026-12-24"},
+ {firmName:"Future",cost:100.01,purchaseDate:"2026-12-25",status:"pagada",payoutAmount:250.02,payoutDate:"2026-12-30"},
+ {firmName:"Invalid",cost:2.01,purchaseDate:"2026-02-30",status:"pagada",payoutAmount:9.03,payoutDate:"2026-12-40"},
+ {firmName:"Legacy",cost:0,purchaseDate:null,status:"pagada",payoutAmount:0,payoutDate:null},
+];
+const datedEvidence=propCashEvidence(dated,"2026-12-24");
+assert.deepEqual([datedEvidence.spent,datedEvidence.payouts,datedEvidence.net,datedEvidence.costDates,datedEvidence.payoutDates],[10.01,15.03,5.02,2,2]);
+assert.equal(datedEvidence.provisional,true);
+const futureFirm=byFirm(dated,"2026-12-24").find(row=>row.name==="Future");
+assert.deepEqual([futureFirm.spentKnown,futureFirm.payoutsKnown,futureFirm.netKnown],[false,false,false]);
+assert.equal(daysSince("2026-02-30","2026-03-04"),null);
+assert.equal(daysSince("2026-12-25","2026-12-24"),null);
+assert.equal(propDateState("2026-12-25","2026-12-24"),"future");
+assert.equal(daysSince("2024-02-29","2024-03-01"),1);
+assert.equal(daysSince("2026-12-24","2026-12-24"),0);
+const next=propCashEvidence(dated,"2026-12-30");
+assert.deepEqual([next.spent,next.payouts,next.net,next.costDates,next.payoutDates],[110.02,265.05,155.03,1,1]);
+
 console.log("PASS prop-firms");
 
 // Keep the backend rule independent from which UI control changes the status.

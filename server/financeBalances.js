@@ -224,7 +224,7 @@ export function buildEquity(investments, savings, monthAhorro) {
   };
 }
 
-export function buildPropFirms(model) {
+export function buildPropFirms(model,today=null) {
   const rows = [...(Array.isArray(model.propEvals) ? model.propEvals : [])]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || a.id - b.id)
     .map((row) => ({
@@ -251,7 +251,7 @@ export function buildPropFirms(model) {
   }
   return {
     rows,
-    ...propCashEvidence(rows),
+    ...propCashEvidence(rows,today),
     activa,
     aprobada,
     pagada,

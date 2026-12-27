@@ -210,6 +210,17 @@ assert.equal(pagosFondeo(incompleteState).level,"caution");
 assert.match(pagosFondeo(incompleteState).status,/por confirmar/);
 assert.equal(costoEvaluaciones(incompleteState).level,"caution");
 assert.match(costoEvaluaciones(incompleteState).status,/costos por confirmar/);
+const datedModel=structuredClone(model);
+datedModel.propEvals.push({id:99998,firmName:"Future QA",status:"pagada",purchaseDate:"2026-12-31",cost:100.01,payoutDate:"2026-12-31",payoutAmount:5000.02});
+const datedState=compute(datedModel,TODAY);
+assert.equal(datedState.propFirms.spent,conFondeo.propFirms.spent);
+assert.equal(datedState.propFirms.payouts,conFondeo.propFirms.payouts);
+assert.equal(datedState.balance.propNet,conFondeo.balance.propNet);
+assert.equal(datedState.propFirms.costDates,1);
+assert.equal(datedState.propFirms.payoutDates,1);
+assert.equal(pagosFondeo(datedState).total,fondeo.total);assert.match(pagosFondeo(datedState).status,/fechas por confirmar/);
+assert.equal(costoEvaluaciones(datedState).total,costo.total);assert.match(costoEvaluaciones(datedState).status,/fechas por confirmar/);
+
 assert.deepEqual(normaliza(fondeo).links.map((l) => l.label), ["Balance", "Capital", "Anual"]);
 formaValida(senalesPresupuesto(conFondeo), "senalesPresupuesto(conFondeo)");
 assert.deepEqual(senalesPresupuesto(conFondeo).map((s) => s.id), ["evaluaciones"], "Presupuesto lo enseña cuando compraste evaluaciones");
