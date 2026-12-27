@@ -178,12 +178,35 @@ export function mergeModels(base, local, remote, choques = null) {
   return unirPatrimonioMensual(base, local, remote, unido, { nubeCambio: !sameValue(b, r), aquiCambio: !sameValue(b, l) });
 }
 
+/** Preserve dependent references whenever a record's numeric ID changes. */
+function remapRows(model, key, moves, foreignKey, collections) {
+  if (!moves.size) return model;
+  let result = { ...model, [key]: (model[key] || []).map((row) => moves.has(String(row.id)) ? { ...row, id: moves.get(String(row.id)) } : row) };
+  if((key==="txns"||key==="plans")&&result.settings?.planConfirmationConflicts)result={...result,settings:{...result.settings,planConfirmationConflicts:remapPlanConfirmationConflicts(result.settings.planConfirmationConflicts,key==="txns"?moves:new Map(),key==="plans"?moves:new Map())}};
+  if (["txns","months","accounts"].includes(key) && result.settings?.reconciliationReviews) {
+    result={...result,settings:{...result.settings,reconciliationReviews:remapReconciliationReviews(result.settings.reconciliationReviews,{[key]:moves})}};
+  }
+  if (key === "accounts" && result.settings?.bankDirectory != null) result={...result,settings:{...result.settings,bankDirectory:remapBankDirectoryAccounts(result.settings.bankDirectory,moves)}};
+  if (key === "accounts" && Array.isArray(result.settings?.topes)) {
+    // The suggested debit account is a reference too. Do not leave a
+    // category pointing at the other device's coincident numeric account.
+    result={...result,settings:{...result.settings,topes:result.settings.topes.map(row=>
+      row?.cuentaId != null && moves.has(String(row.cuentaId))
+        ? {...row,cuentaId:moves.get(String(row.cuentaId))} : row)}};
+  }
+  for (const collection of collections) {
+    if (!Array.isArray(result[collection])) continue;
+    result[collection] = result[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
+  }
+  return result;
+}
+
 function unirHogares(base, local, remote, choques) {
-  const common = isPlainObject(base) ? base : {};
+  let common = isPlainObject(base) ? base : {};
   // Un id nuevo puede coincidir entre aparatos sin conexión. Renombrar la
   // fila remota ANTES de unir listas conserva también sus relaciones.
   let incoming = remote;
-  for (const [key, foreignKey, collections] of [
+  const specs = /** @type {[string, string|null, string[]][]} */ ([
     ["months", "monthId", ["txns"]],
     ["accounts", "accountId", ["txns", "plans", "debts"]],
     ["txns", "paidTxnId", ["plans"]],
@@ -194,13 +217,36 @@ function unirHogares(base, local, remote, choques) {
     ["investmentGoals", null, []],
     ["savings", null, []],
     ["propEvals", null, []],
-  ]) {
-    const shared = byId(common[key] || []);
+  ]);
+  for (const [key, foreignKey, collections] of specs) {
+    let shared = byId(common[key] || []);
     const here = byId(local[key] || []);
     const rows = incoming[key] || [];
     const moves = new Map();
     const alignedIds = new Set();
-    if (["accounts","txns","plans","manualPayments","investmentAccounts","investments","investmentGoals","savings","propEvals"].includes(String(key))) {
+    let max = Math.max(0, ...[...here.values(), ...rows, ...shared.values()].map((r) => Number(r.id) || 0));
+    const tracksCreation = ["accounts","txns","plans","manualPayments","investmentAccounts","investments","investmentGoals","savings","propEvals"].includes(String(key));
+    if (tracksCreation) {
+      // A stale base reference may now be used by a different local record.
+      // Move the shared row (and its relationships) to its current local
+      // identity, or a free ID when the original is absent on this device.
+      // This keeps a deletion a deletion rather than a change to another row.
+      const hereByCreation = new Map([...here].filter(([,row])=>row.creationId).map(([id,row])=>[row.creationId,id]));
+      const baseMoves = new Map(), baseAligned = new Set();
+      for (const [id,row] of shared) {
+        const target = hereByCreation.get(row.creationId);
+        if (target != null && target !== id && !baseAligned.has(target)) {
+          baseMoves.set(id,Number(target));
+          baseAligned.add(target);
+        }
+      }
+      for (const [id,row] of shared) {
+        if (baseMoves.has(id)) continue;
+        const hereIdentity = here.get(id)?.creationId;
+        if (baseAligned.has(id) || (row.creationId && hereIdentity && row.creationId !== hereIdentity)) baseMoves.set(id,++max);
+      }
+      common = remapRows(common,key,baseMoves,foreignKey,collections);
+      shared = byId(common[key]||[]);
       const localIds = new Map();
       for (const [id, row] of shared) {
         if (row.creationId && !here.has(id)) localIds.set(row.creationId, id);
@@ -219,39 +265,22 @@ function unirHogares(base, local, remote, choques) {
         }
       }
     }
-    let max = Math.max(0, ...[...here.values(), ...rows, ...shared.values()].map((r) => Number(r.id) || 0));
     for (const row of rows) {
       const id = String(row.id);
       if (moves.has(id)) continue;
-      // An already shared ID can now belong to a different bank after a
-      // previous rekey on the other device. Align by creation identity, not
-      // by the stale numeric ID; also handle the original bank being deleted
-      // remotely (i.e. no aligned row remains to trigger the rekey).
+      // An already shared ID can now belong to a different operation after
+      // a previous rekey on the other device. The original may have been
+      // deleted remotely, so no aligned row remains to trigger the rekey.
+      // Never combine fields of separately created records by numeric ID.
       const existingIdentity=here.get(id)?.creationId||shared.get(id)?.creationId;
-      const accountCollision=key==="accounts"&&existingIdentity&&row.creationId&&existingIdentity!==row.creationId;
-      if (alignedIds.has(id) || accountCollision || (!shared.has(id) && here.has(id) && distinctNewRows(here.get(id), row))) {
+      const identityCollision=tracksCreation&&existingIdentity&&row.creationId&&existingIdentity!==row.creationId;
+      if (alignedIds.has(id) || identityCollision || (!shared.has(id) && here.has(id) && distinctNewRows(here.get(id), row))) {
         moves.set(id, ++max);
       }
     }
-    if (!moves.size) continue;
-    incoming = { ...incoming, [key]: rows.map((row) => moves.has(String(row.id)) ? { ...row, id: moves.get(String(row.id)) } : row) };
-    if((key==="txns"||key==="plans")&&incoming.settings?.planConfirmationConflicts)incoming={...incoming,settings:{...incoming.settings,planConfirmationConflicts:remapPlanConfirmationConflicts(incoming.settings.planConfirmationConflicts,key==="txns"?moves:new Map(),key==="plans"?moves:new Map())}};
-    if (["txns","months","accounts"].includes(key) && incoming.settings?.reconciliationReviews) {
-      incoming={...incoming,settings:{...incoming.settings,reconciliationReviews:remapReconciliationReviews(incoming.settings.reconciliationReviews,{[key]:moves})}};
-    }
-    if (key === "accounts" && incoming.settings?.bankDirectory != null) incoming={...incoming,settings:{...incoming.settings,bankDirectory:remapBankDirectoryAccounts(incoming.settings.bankDirectory,moves)}};
-    if (key === "accounts" && Array.isArray(incoming.settings?.topes)) {
-      // The suggested debit account is a reference too. Do not leave a
-      // category pointing at the other device's coincident numeric account.
-      incoming={...incoming,settings:{...incoming.settings,topes:incoming.settings.topes.map(row=>
-        row?.cuentaId != null && moves.has(String(row.cuentaId))
-          ? {...row,cuentaId:moves.get(String(row.cuentaId))} : row)}};
-    }
-    for (const collection of collections) {
-      if (!Array.isArray(incoming[collection])) continue;
-      incoming[collection] = incoming[collection].map((row) => moves.has(String(row[foreignKey])) ? { ...row, [foreignKey]: moves.get(String(row[foreignKey])) } : row);
-    }
+    incoming = remapRows(incoming, key, moves, foreignKey, collections);
   }
+  common = alignSharedTransferGroups(common, local, incoming);
   incoming = separateTransferGroups(common, local, incoming);
   // Directory rows are keyed by opaque string IDs/account IDs and carry
   // relationships; the generic numeric-ID merge cannot safely union them.
@@ -404,6 +433,37 @@ function transferIdentities(model) {
   return tokens;
 }
 
+/** Align the shared group identity to the local numeric namespace too. */
+function alignSharedTransferGroups(base, local, remote) {
+  const shared = transferGroups(base), here = transferGroups(local);
+  const sharedTokens = transferIdentities(base), hereTokens = transferIdentities(local);
+  const byToken = new Map([...hereTokens].map(([key, token])=>[token,key]));
+  const targetIds = new Set(), moves = new Map();
+  let max = Math.max(0,...[...shared.keys(),...here.keys(),...transferGroups(remote).keys()].map(key=>Number(key)||0));
+  for (const [key, token] of sharedTokens) {
+    const target = byToken.get(token);
+    if (target != null && target !== key && !targetIds.has(target)) {
+      moves.set(key,Number(target));
+      targetIds.add(target);
+    }
+  }
+  for (const [key, token] of sharedTokens) {
+    if (moves.has(key)) continue;
+    if (targetIds.has(key) || (hereTokens.has(key) && hereTokens.get(key)!==token)) moves.set(key,++max);
+  }
+  return remapTransferGroups(base,moves);
+}
+
+function remapTransferGroups(model, moves) {
+  if (!moves.size) return model;
+  return {
+    ...model,
+    txns: model.txns.map((row) => (isPlainObject(row) && moves.has(String(row.transferGroupId))
+      ? { ...row, transferGroupId: moves.get(String(row.transferGroupId)) }
+      : row)),
+  };
+}
+
 function separateTransferGroups(base, local, remote) {
   const shared = transferGroups(base);
   const here = transferGroups(local);
@@ -437,13 +497,7 @@ function separateTransferGroups(base, local, remote) {
     occupied.add(String(max));
     moves.set(key, max);
   }
-  if (!moves.size) return remote;
-  return {
-    ...remote,
-    txns: remote.txns.map((row) => (isPlainObject(row) && moves.has(String(row.transferGroupId))
-      ? { ...row, transferGroupId: moves.get(String(row.transferGroupId)) }
-      : row)),
-  };
+  return remapTransferGroups(remote,moves);
 }
 
 /**
