@@ -62,6 +62,25 @@ assert.equal(plan.due, 380);
 assert.equal(plan.shortfall, 30);
 assert.equal(plan.available, 0);
 assert.equal(plan.horizons[0].gap, "2026-12-18");
+assert.deepEqual(plan.horizons[0].gapDetail, { date: "2026-12-18", stage: "payments", before: 370, balance: 70, shortfall: 30, items: [{ name: "Renta", amount: 300 }] });
+// The very first crossing is different from the deepest shortfall; do not
+// attribute a weekly reserve or a pre-existing gap to a later payment.
+const gapState = compute({...model, budgetLines:[], debts:[], txns:[]}, new Date(2026,11,16));
+const gapInput = {...paycheckDefaults(gapState), cash:"100.01", floor:"100", net:"0", essentials:"0", extra:"0", weekly:"0.02"};
+const weeklyGap = planPaycheck(gapState,gapInput);
+assert.deepEqual(weeklyGap.horizons[0].gapDetail,{date:"2026-12-18",stage:"weekly",before:100.01,balance:99.99,shortfall:0.01,items:[{name:"Reserva semanal",amount:0.02}]});
+assert.equal(weeklyGap.horizons[1].gapDetail.shortfall,0.01);
+assert.ok(weeklyGap.horizons[1].low < weeklyGap.horizons[0].low);
+const initialGap = planPaycheck(gapState,{...gapInput,essentials:"0.02"});
+assert.deepEqual(initialGap.horizons[0].gapDetail,{date:"2026-12-16",stage:"initial",before:100.01,balance:99.99,shortfall:0.01,items:[{name:"Gastos hasta cobrar",amount:0.02}]});
+assert.equal(planPaycheck(gapState,{...gapInput,cash:"99.99",weekly:"0"}).horizons[0].gapDetail.items.length,0);
+assert.equal(planPaycheck(gapState,{...gapInput,weekly:"0.01"}).horizons[0].gapDetail,null,"touching the floor is not a breach");
+const twoPayments = planPaycheck(gapState,{...gapInput,weekly:"0",net:"500",extraOutflows:[{date:"2026-12-18",name:"A",amount:"0.01"},{date:"2026-12-18",name:"B",amount:"0.01"}]});
+assert.deepEqual(twoPayments.horizons[0].gapDetail,{date:"2026-12-18",stage:"payments",before:100.01,balance:99.99,shortfall:0.01,items:[{name:"A",amount:0.01},{name:"B",amount:0.01}]});
+assert.equal(twoPayments.timeline.find(t=>t.date==="2026-12-18").balance,599.99,"deposit restores closing balance, not first breach");
+const laterGap = planPaycheck(gapState,{...gapInput,weekly:"0",extraOutflows:[{date:"2026-12-25",name:"Más tarde",amount:"0.02"}]});
+assert.equal(laterGap.horizons[0].gapDetail,null);
+assert.equal(laterGap.horizons[1].gapDetail.date,"2026-12-25");
 assert.equal(plan.horizons[0].low, 70);
 assert.equal(plan.horizons[0].balance, 420);
 assert.deepEqual(plan.horizons.map((h) => h.days), [7, 30, 90, 365]);

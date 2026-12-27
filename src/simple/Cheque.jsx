@@ -1,3 +1,4 @@
+import PaycheckGap from "../PaycheckGap.jsx";
 import UnassignedNotice from "../UnassignedNotice.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Weekly, Purchase } from "../Weekly";
@@ -206,6 +207,7 @@ export default function Cheque({ state, save }) {
             Saldo más bajo <strong>{usd(horizon.low)}</strong> ·{" "}
             {horizon.gap ? `Bajo el mínimo el ${fecha(horizon.gap)}` : "Sin cruces del mínimo"}
           </p>
+          <PaycheckGap gap={horizon.gapDetail} />
           <ol className="s-cheque-events" tabIndex={0} aria-label="Calendario de cobros y pagos">
             {rows.map((row) => (
               <li key={row.date}>
