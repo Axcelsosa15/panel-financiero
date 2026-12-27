@@ -257,6 +257,66 @@ await check("recuerda la categoría y la transferencia de cada comercio", () => 
   const sinEsa = clasificar({ filas: leer("Date,Description,Amount\n12/22/2026,GASOLINERA 99,-25.00\n").filas, cuentaId: cheques, state, opciones: new Set() });
   assert.equal(sinEsa[0].sugerida, "nuevo:variable:", "una categoría borrada no se propone");
 });
+await check("la memoria de transferencias no cruza cuentas ni adivina entre destinos", () => {
+  const fixture = structuredClone(state);
+  fixture.accounts.rows = [101,102,103,104,105].map(id=>({id,name:"Banco "+id,kind:"banco"}));
+  const month = fixture.ledger.find(block=>block.month.year===2026&&block.month.month===12);
+  for(const block of fixture.ledger)block.transactions=[];
+  const legs = (id,from,to,date) => [
+    {id:id*2,monthId:month.month.id,week:2,date,section:"transferencia",name:"Salida",amount:5,accountId:from,transferGroupId:id,transferLeg:"out",bank:{ref:"bank-"+id,text:"ONLINE TRANSFER"}},
+    {id:id*2+1,monthId:month.month.id,week:2,date,section:"transferencia",name:"Entrada",amount:5,accountId:to,transferGroupId:id,transferLeg:"in"}
+  ];
+  month.transactions.push(...legs(301,101,102,"2026-12-10"),...legs(302,103,104,"2026-12-11"));
+  const opciones = new Set([102,103,104,105].map(id=>"transferencia:"+id));
+  const line = "Date,Description,Amount\n12/21/2026,ONLINE TRANSFER,-0.01\n";
+  const one = revisar(line,101,fixture,{opciones})[0];
+  assert.equal(one.sugerida,"transferencia:102","la cuenta 101 no hereda el destino de 103");
+  const unknown = revisar(line,105,fixture,{opciones})[0];
+  assert.equal(unknown.grupo,"revisar");
+  assert.equal(unknown.sugerida,"","en otra cuenta no conocemos el destino");
+  month.transactions.push(...legs(303,101,105,"2026-12-12"));
+  const ambiguous = revisar(line,101,fixture,{opciones})[0];
+  assert.equal(ambiguous.grupo,"revisar");
+  assert.equal(ambiguous.sugerida,"","dos destinos en la misma cuenta no prueban cuál corresponde");
+  // 40 accounts and a common descriptor; a one-cent transfer must never
+  // inherit a counterparty from the other 19 account pairs.
+  fixture.accounts.rows = Array.from({length:40},(_,i)=>({id:1000+i,name:"Cuenta "+i,kind:"banco"}));
+  month.transactions=[];
+  const allOptions=new Set(fixture.accounts.rows.map(a=>"transferencia:"+a.id));
+  for(let i=0;i<20;i++)month.transactions.push(...legs(400+i,1000+i*2,1001+i*2,"2026-12-10"));
+  for(let i=0;i<20;i++) {
+    const row=revisar(line,1000+i*2,fixture,{opciones:allOptions})[0];
+    assert.equal(row.sugerida,"transferencia:"+(1001+i*2));
+  }
+});
+await check("la memoria no confunde un gasto y una transferencia de la misma cuenta", () => {
+  const fixture=structuredClone(state);
+  fixture.settings.reglas=null;
+  fixture.accounts.rows=[101,102,103].map(id=>({id,name:"Banco "+id,kind:"banco"}));
+  const month=fixture.ledger.find(block=>block.month.year===2026&&block.month.month===12);
+  for(const block of fixture.ledger)block.transactions=[];
+  const bank=(ref)=>({ref,text:"ONLINE TRANSFER"});
+  const category=(date,accountId)=>({id:603,monthId:month.month.id,week:2,date,section:"variable",name:"Gasolina",amount:5,accountId,bank:bank("cat")});
+  const legs=(date)=>[
+    {id:601,monthId:month.month.id,week:2,date,section:"transferencia",name:"Salida",amount:5,accountId:101,transferGroupId:301,transferLeg:"out",bank:bank("out")},
+    {id:602,monthId:month.month.id,week:2,date,section:"transferencia",name:"Entrada",amount:5,accountId:102,transferGroupId:301,transferLeg:"in"}
+  ];
+  const opciones=new Set(["transferencia:102","nuevo:variable:Gasolina"]);
+  const line="Date,Description,Amount\n12/21/2026,ONLINE TRANSFER,-0.01\n";
+  for(const [transferDate,categoryDate] of [["2026-12-10","2026-12-12"],["2026-12-12","2026-12-10"]]){
+    month.transactions=[...legs(transferDate),category(categoryDate,101)];
+    const row=revisar(line,101,fixture,{opciones})[0];
+    assert.equal(row.grupo,"revisar","historial mixto en cualquier orden");
+    assert.equal(row.sugerida,"","la categoría y la otra cuenta necesitan confirmación");
+  }
+  month.transactions=[...legs("2026-12-10"),category("2026-12-12",103)];
+  assert.equal(revisar(line,101,fixture,{opciones})[0].sugerida,"transferencia:102","la categoría ajena no afecta a su transferencia");
+  month.transactions=[...legs("2026-12-10"),category("2026-12-12",101)];
+  fixture.settings.reglas=[{texto:"ONLINE TRANSFER",seccion:"variable",categoria:"Gasolina"}];
+  const prescribed=revisar(line,101,fixture,{opciones})[0];
+  assert.equal(prescribed.sugerida,"nuevo:variable:Gasolina","la regla explícita gana");
+  assert.equal(prescribed.regla,"ONLINE TRANSFER");
+});
 await check("si el banco reescribe una fila, se pregunta en vez de duplicar", () => {
   const r = revisar(CSV.replace("NOMINA ACME", "ACME PAYROLL FINAL"), cheques, state).find((f) => f.crudo.startsWith("ACME"));
   assert.equal(r.grupo, "revisar");

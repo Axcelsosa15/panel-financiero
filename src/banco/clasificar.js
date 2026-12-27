@@ -75,8 +75,8 @@ export function bloqueoEnlace(txn, { today, cuentas, grupos }) {
 }
 
 /** Comercio y sentido → lo último que se eligió para él. */
-function memoria(txns, cuentas, today) {
-  const recuerdos = new Map();
+function memoria(txns, cuentas, today, cuentaId) {
+  const recuerdos = new Map(), destinos = new Map(), transferencias = new Set(), noTransferenciasPropias = new Set();
   const grupos = gruposTransferencias(txns);
   for (const txn of [...txns].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || a.id - b.id)) {
     if (!txn.bank || bloqueoEnlace(txn, { today, cuentas, grupos })) continue;
@@ -84,10 +84,23 @@ function memoria(txns, cuentas, today) {
     if (!clave) continue;
     if (txn.transferGroupId != null) {
       const otra = grupos.get(txn.transferGroupId).find((row) => row.id !== txn.id);
-      if (otra && cuentas.has(otra.accountId)) recuerdos.set(clave, `transferencia:${otra.accountId}`);
-    } else if (txn.name) recuerdos.set(clave, `nuevo:${txn.section}:${txn.name}`);
+      if (otra && cuentas.has(otra.accountId)) {
+        transferencias.add(clave);
+        if (txn.accountId === cuentaId) {
+          const opciones = destinos.get(clave) || new Set();
+          opciones.add(`transferencia:${otra.accountId}`);
+          destinos.set(clave, opciones);
+        }
+      }
+    } else {
+      // A generic descriptor can identify both bank transfers and regular
+      // debits/credits. Only conflicting history on this statement account
+      // can invalidate its remembered transfer destination.
+      if (txn.accountId === cuentaId) noTransferenciasPropias.add(clave);
+      if (txn.name) recuerdos.set(clave, `nuevo:${txn.section}:${txn.name}`);
+    }
   }
-  return recuerdos;
+  return { recuerdos, destinos, transferencias, noTransferenciasPropias };
 }
 
 /** Clave para aplicar la misma elección a otras filas del mismo comercio. "" si no hay texto. */
@@ -109,7 +122,7 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
   const txns = state.ledger.flatMap((row) => row.transactions);
   const cuentas = new Set(state.accounts.rows.map((row) => row.id));
   const grupos = gruposTransferencias(txns);
-  const recuerdos = memoria(txns, cuentas, state.today);
+  const { recuerdos, destinos, transferencias, noTransferenciasPropias } = memoria(txns, cuentas, state.today, cuentaId);
   const reglas = leerReglas(/** @type {any} */ (state).settings?.reglas);
   const enCuenta = new Set();
   const enOtra = new Map();
@@ -146,7 +159,9 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
   // Only an identical persisted bank fingerprint can skip a row automatically.
   for (const fila of salida) {
     if (!fila.grupo) {
-      const recuerdo = recuerdos.get(claveComercio(fila));
+      const clave = claveComercio(fila);
+      const propios = destinos.get(clave);
+      const recuerdo = recuerdos.get(clave);
       if (enOtra.has(fila.ref)) Object.assign(fila, { grupo: "revisar", motivo: "Ya está importado en otra cuenta" });
       else if (fila.candidatos.some(({ txn }) => reescritos.has(txn.id))) Object.assign(fila, { grupo: "revisar", motivo: "Se parece a uno ya importado; el banco pudo cambiar el texto" });
       else if (fila.candidatos.length > 1) Object.assign(fila, { grupo: "revisar", motivo: "Hay más de un movimiento parecido; confirma cuál es o guárdalo como nuevo" });
@@ -158,7 +173,15 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
         const regla = reglaPara(leida.texto || leida.crudo, leida.centavos, reglas);
         const porRegla = regla && `nuevo:${regla.seccion}:${regla.categoria}`;
         if (porRegla && opciones.has(porRegla)) Object.assign(fila, { grupo: "nuevo", sugerida: porRegla, regla: regla.texto, motivo: `Regla: «${regla.texto}»` });
-        else Object.assign(fila, { grupo: "nuevo", sugerida: opciones.has(recuerdo) ? recuerdo : `nuevo:${fila.centavos < 0 ? "variable" : "ingreso"}:` });
+        else if (transferencias.has(clave)) {
+          // The same generic bank description can connect unrelated accounts.
+          // Learn destinations only from this account and never pick among
+          // multiple prior counterparties (even if one was more recent).
+          const destino = propios?.size === 1 ? [...propios][0] : null;
+          if (propios?.size && noTransferenciasPropias.has(clave)) Object.assign(fila, { grupo: "revisar", motivo: "Esta cuenta tiene gastos o ingresos y transferencias con el mismo texto. Elige cómo registrarlo." });
+          else if (destino && opciones.has(destino)) Object.assign(fila, { grupo: "nuevo", sugerida: destino });
+          else Object.assign(fila, { grupo: "revisar", motivo: "Se parece a una transferencia, pero su otra cuenta no está confirmada. Elige cómo registrarla." });
+        } else Object.assign(fila, { grupo: "nuevo", sugerida: opciones.has(recuerdo) ? recuerdo : `nuevo:${fila.centavos < 0 ? "variable" : "ingreso"}:` });
       }
     }
     fila.candidatos = fila.candidatos.map(({ txn }) => txn);
