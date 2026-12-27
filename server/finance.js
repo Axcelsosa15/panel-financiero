@@ -202,11 +202,13 @@ function dayDistanceIso(a, b) {
 }
 
 /**
- * Assign each ledger payment to at most one same-name bill (exclusive).
+ * By default, assign each ledger payment to at most one same-name bill (exclusive).
  * Same calendar month as the bill due; prefer closest due date, then amount.
  * A payment made days ahead arrives already split by splitEarly(), and its
  * `cycle` ("YYYY-MM") says which month it covers instead of its date.
  * Optional liquidIds: only credit payments that hit banco/efectivo (cash-safe).
+ * Optional poolFixedCycle: distribute fixed-section credits conservatively across
+ * same-name/date/week fixed slots, without spilling to distinct dates or debts.
  */
 export function allocateNamedPayments(bills, txns, opts = {}) {
   const paid = new Map(bills.map((bill) => [bill.key, 0]));
@@ -266,8 +268,31 @@ export function allocateNamedPayments(bills, txns, opts = {}) {
     });
     const best = eligible[0];
     applied.add(paymentKey);
-    paid.set(best.key, (centsOf(num(paid.get(best.key)))+centsOf(amount))/100);
-    if(typeof opts.onApplied==="function")opts.onApplied(t,best);
+    const pool = opts.poolFixedCycle && t.section === "fijo" && best.kind === "fijo" && amount > 0
+      ? eligible.filter(b => b.kind === "fijo" && b.date === best.date &&
+        (b.week ?? null) === (best.week ?? null) && Boolean(b.once) === Boolean(best.once))
+      : [];
+    if (pool.length > 1) {
+      // Preserve original match priority, then consume only uncredited cents
+      // in equivalent slots. No payment is credited twice; excess remains an
+      // ordinary ledger outflow (not a credit to a different cycle).
+      let left = centsOf(amount);
+      for (const bill of pool) {
+        const due = bill.parts
+          ? bill.parts.reduce((sum, part) => sum + centsOf(num(part.amount)), 0)
+          : centsOf(num(bill.amount));
+        const prior = centsOf(num(paid.get(bill.key)));
+        const used = Math.min(left, Math.max(0, due - prior));
+        if (used <= 0) continue;
+        paid.set(bill.key, (prior + used) / 100);
+        if (typeof opts.onApplied === "function") opts.onApplied({ ...t, amount: used / 100 }, bill);
+        left -= used;
+        if (!left) break;
+      }
+    } else {
+      paid.set(best.key, (centsOf(num(paid.get(best.key)))+centsOf(amount))/100);
+      if(typeof opts.onApplied==="function")opts.onApplied(t,best);
+    }
   }
 
   if (typeof opts.onSkippedNoAccount === "function" && skippedNoAccount.length) {

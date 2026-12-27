@@ -385,6 +385,7 @@ export function planPaycheck(state, input) {
   const matchesDebt = (txn, slot) => slot.kind !== "deuda" || !assignments || assignments[txn.id] === slot.ref?.id;
   const paidMap = allocateNamedPayments(slots, splitEarly(txns.filter(t => validDate(t.date)), early), {
     liquidIds,
+    poolFixedCycle: true,
     acceptPayment:(txn,slot)=>FLOW_OUT.has(txn.section)&&matchesDebt(txn,slot)&&(!slot.creditAfter||txn.date>slot.creditAfter),
     onApplied(txn,slot){if(!credited.has(slot.key))credited.set(slot.key,[]);credited.get(slot.key).push(txn);},
     onSkippedNoAccount(skipped) {
