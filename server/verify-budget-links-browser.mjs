@@ -7,12 +7,12 @@ const today=new Date("2026-12-22T12:00:00");
 const raw=initialData(today);raw.settings.householdName="QA presupuesto";
 raw.budget.push({group:"variable",name:"Comida",monthlyAmount:10,week:1,sortOrder:1});
 raw.transactions.push({monthLabel:raw.months[0].label,week:1,section:"variable",name:"Comida",date:"2026-12-03",amount:90,sortOrder:1});
-const model=seedToModel(raw),key="panel-financiero-model-v1",base="http://127.0.0.1:4173/panel-financiero/#";
+const model=seedToModel(raw),key="panel-financiero-model-v1",origin=`http://127.0.0.1:${process.env.BUDGET_LINKS_PORT||"4173"}/`,base=origin+"panel-financiero/#";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 try{
 for(const mode of [{daily:"actual",full:"actual",embedded:false},{daily:"v3",full:"patrimonial",embedded:true}]){
  const cx=await browser.newContext({viewport:{width:768,height:900},serviceWorkers:"block"});
- await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);
  const errors=[];p.on("pageerror",e=>errors.push(e.message));
  await p.addInitScript(({model,key,mode})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:mode.daily,full:mode.full}));}},{model,key,mode});
@@ -46,7 +46,7 @@ for(const daily of ["actual","v3"]){
  const conAvisos=structuredClone(model);
  conAvisos.budgetLines.push({id:9001,group:"fijo",name:"Renta QA",monthlyAmount:600,dueDay:null,week:null,sortOrder:9},{id:9002,group:"variable",name:"Sin monto QA",monthlyAmount:null,dueDay:null,week:null,sortOrder:9});
  const cx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
- await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+ await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
  const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);
  await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{model:conAvisos,key,daily});
  const nombres=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)).budgetLines.map(l=>l.name).filter(n=>/^Nueva QA/.test(n)),key);
@@ -77,4 +77,35 @@ for(const daily of ["actual","v3"]){
  await cx.close();
 }
 console.log("PASS budget anchors, weekly route preservation, unique datalists, category tablet overflow");
+// A category with only pending/automation references is not unused. The
+// actual delete action preserves the references and exposes a repair path.
+for(const width of [320,390,430]){
+ const fixture=structuredClone(model),name="Mantenimiento QA referencias";
+ fixture.categories.push({id:9901,name,group:"variable",sortOrder:100});
+ fixture.plans.push({id:9902,name:"Filtro futuro QA",section:"variable",category:name,amount:15.25,saved:0,dueDate:"2026-12-26",sortOrder:100});
+ fixture.settings.topes=[{categoria:name,seccion:"variable",dia:10,semana:20}];
+ fixture.settings.reglas=[{texto:"Taller especial QA",seccion:"variable",categoria:name}];
+ fixture.settings.retos={retos:[{id:9903,tipo:"categoria",categoria:name,seccion:"variable",inicio:"2026-12-22",dias:7,limite:5}],espera:[]};
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  const p=await cx.newPage();await p.clock.setFixedTime(today);const errors=[],messages=[];
+  p.on("pageerror",error=>errors.push(error.message));p.on("dialog",async dialog=>{messages.push(dialog.message());await dialog.accept();});
+  await p.addInitScript(({fixture,key,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"actual":"v3",full:"patrimonial"}));}},{fixture,key,width});
+  await p.goto(base+"/herramientas/categorias");
+  const row=p.locator("#cat-item-9901");await row.waitFor();
+  const use=await row.locator(".cat-use").innerText();
+  for(const text of ["1 movimiento previsto","1 límite o cuenta vinculada","1 regla","1 reto"])assert.ok(use.includes(text),`${width}: ${use}`);
+  const remove=row.getByRole("button",{name:`Borrar ${name}`});assert.ok((await remove.boundingBox()).height>=44);await remove.tap();await row.waitFor({state:"detached"});
+  assert.match(messages[0],/movimiento previsto.*regla.*reto/);assert.match(messages[0],/volver a agregarla/);
+  const missing=p.getByRole("region",{name:"Nombres usados fuera de la lista"}).locator("li").filter({hasText:name});await missing.waitFor();
+  const read=()=>p.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  const deleted=await read();assert.equal(deleted.categories.some(category=>category.id===9901),false);
+  assert.equal(deleted.plans.find(plan=>plan.id===9902).category,name);assert.equal(deleted.settings.topes[0].categoria,name);assert.equal(deleted.settings.reglas[0].categoria,name);assert.equal(deleted.settings.retos.retos[0].categoria,name);
+  const add=missing.getByRole("button",{name:"Agregar",exact:true});assert.ok((await add.boundingBox()).height>=44);await add.tap();await missing.waitFor({state:"detached"});
+  assert.equal((await read()).categories.filter(category=>category.name===name&&category.group==="variable").length,1);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+  console.log("PASS category dependency evidence, delete warning, repair and unchanged references",width);
+ }finally{await cx.close();}
+}
 }finally{await browser.close();}
