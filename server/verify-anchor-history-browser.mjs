@@ -10,7 +10,7 @@ try {
   const cx=await b.newContext({viewport:{width,height},hasTouch:width<760,isMobile:width<760,serviceWorkers:"block",reducedMotion:"no-preference",timezoneId:"America/New_York"});
   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
   const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(10000);
-  await p.addInitScript(({key,model,daily,full})=>{localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));const orig=Element.prototype.scrollIntoView;window.__anchorCalls=[];Element.prototype.scrollIntoView=function(opts){if(this.closest(".ajustes-tower"))window.__anchorCalls.push({id:this.id,opts});return orig.call(this,opts);};},{key,model,daily,full});
+  await p.addInitScript(({key,model,daily,full,fallback})=>{if(fallback)Object.defineProperty(window,"navigation",{value:undefined,configurable:true});localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full}));const orig=Element.prototype.scrollIntoView;window.__anchorCalls=[];Element.prototype.scrollIntoView=function(opts){if(this.closest(".ajustes-tower"))window.__anchorCalls.push({id:this.id,opts});return orig.call(this,opts);};},{key,model,daily,full,fallback:width===390});
   const scroll=()=>p.evaluate(()=>Math.round(scrollY));
   const hash=route=>p.evaluate(r=>{location.hash=r;},route);
   const wait=()=>p.waitForTimeout(180);
@@ -34,6 +34,64 @@ try {
   assert.equal(await p.evaluate(()=>window.__anchorCalls.filter(x=>x.id==="ajustes-datos").length),anchorCalls+1,"Fresh anchor gets a single direct scroll");
   const target=await p.locator("#ajustes-datos").evaluate(e=>({top:e.getBoundingClientRect().top,margin:parseFloat(getComputedStyle(e).scrollMarginTop)||0}));
   assertNear(target.top,target.margin,"Fresh anchor lands at its current computed offset");
+  if(path.startsWith("/herramientas")){
+    // The in-app route-level chip must skip anchor-only entries, unlike the
+    // browser's own Back button. It must not create a duplicate history entry.
+    await hash("/mas");await p.getByRole("heading",{name:"Más",level:1}).waitFor();await wait();
+    await p.evaluate(()=>window.scrollTo({top:180,behavior:"instant"}));const masY=await scroll();
+    await hash(path+"#ajustes-datos");await p.locator("#ajustes-datos:focus").waitFor();await wait();
+    await hash(path+"#zona-de-riesgo");await p.locator("#zona-de-riesgo:focus").waitFor();await wait();
+    const chip=p.locator(".s-trail-back");assert.equal(await chip.getAttribute("href"),"#/mas");
+    const historyLen=await p.evaluate(()=>history.length);
+    await chip.tap();await p.waitForURL("**/#/mas",{timeout:4000});await wait();
+    assertNear(await scroll(),masY,"Volver skips in-page anchors and restores route reading position");
+    assert.equal(await p.evaluate(()=>history.length),historyLen,"Volver traverses existing entries");
+    await p.goForward();await p.waitForURL("**/#"+path+"#ajustes-datos");await wait();
+    await p.goForward();await p.waitForURL("**/#"+path+"#zona-de-riesgo");await wait();
+    assert.equal(await chip.getAttribute("href"),"#/mas","Forward can recreate the same route-level chip");
+    // A fresh revisit to Más is a new entry, not the approximate route stack
+    // treating the repeated route as a browser Back. The link advertises the
+    // exact prior anchored URL (also when opened via keyboard in a new tab).
+    await hash("/mas");await p.getByRole("heading",{name:"Más",level:1}).waitFor();await wait();
+    assert.equal(await chip.getAttribute("href"),"#"+path+"#zona-de-riesgo");
+    await chip.tap();await p.waitForURL("**/#"+path+"#zona-de-riesgo");await wait();
+    // Legacy aliases replace in place. No imaginary entry may make Volver
+    // overshoot the actual prior screen when the Navigation API is absent.
+    await hash("/mas");await p.getByRole("heading",{name:"Más",level:1}).waitFor();await wait();
+    await hash("/organizar/presupuesto");await p.waitForURL("**/#/plan/presupuesto");await wait();
+    assert.equal(await chip.getAttribute("href"),"#/mas");await chip.tap();await p.waitForURL("**/#/mas");
+    if(width===390){
+      // Safari fallback: page reload invalidates directional evidence from
+      // the old session. Crossing back/forward must never invent a back link
+      // that actually points forward.
+      await hash("/hoy");await p.getByRole("heading",{name:"Hoy",level:1}).waitFor();
+      await hash("/mas");await p.getByRole("heading",{name:"Más",level:1}).waitFor();
+      await p.reload();await p.getByRole("heading",{name:"Más",level:1}).waitFor();await wait();
+      await p.evaluate(()=>window.scrollTo({top:240,behavior:"instant"}));await wait();
+      const reloadedMasY=await scroll();assert.ok(reloadedMasY>80,"fixture must scroll before crossing generation");
+      await p.goBack();await p.waitForURL("**/#/hoy");await wait();
+      await p.goForward();await p.waitForURL("**/#/mas");await wait();
+      assertNear(await scroll(),reloadedMasY,"Forward across a reload generation preserves Más reading position");
+      await p.goBack();await p.waitForURL("**/#/hoy");await wait();
+      assert.notEqual(await chip.getAttribute("href",{timeout:500}).catch(()=>null),"#/mas","forward entry cannot appear as a back link after reload");
+      // A known fresh link after the boundary restores the normal behavior.
+      await hash("/mas");await p.getByRole("heading",{name:"Más",level:1}).waitFor();await wait();
+      assert.equal(await chip.getAttribute("href"),"#/hoy");await chip.tap();await p.waitForURL("**/#/hoy");
+      // The route-name fallback can happen to restore Más correctly, but
+      // cannot distinguish anchor entries. Reopen an anchored page at another
+      // reading position, then cross the reload boundary in both directions.
+      await hash(path+"#ajustes-datos");await p.locator("#ajustes-datos:focus").waitFor();
+      await p.reload();await p.locator("#ajustes-datos:focus").waitFor();await wait();
+      const reloadAnchorY=await scroll();
+      const reloadedReadingY=await jump("ajustes-apariencia");await wait();
+      assert.ok(Math.abs(reloadedReadingY-reloadAnchorY)>80,"fixture moved away from anchor");
+      await p.goBack();await p.waitForURL("**/#/hoy");await wait();
+      await p.goForward();await p.waitForURL("**/#"+path+"#ajustes-datos");await wait();
+      assertNear(await scroll(),reloadedReadingY,"Forward across generation restores reading, not original anchor");
+
+    }
+    console.log("PASS route chip skips anchors and respects new revisit and aliases",width,width===390?"indexed history fallback":"native history indexes");
+  }
   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),JSON.stringify(model));
   console.log("PASS anchor history",width,daily,full,{origin,firstY,secondAnchorY,secondY,back});
   await cx.close();

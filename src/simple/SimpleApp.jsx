@@ -38,7 +38,7 @@ import Gota from "../Gota.jsx";
 import VidrioAjuste from "./VidrioAjuste.jsx";
 import { Relieve, RelieveAjuste } from "./Relieve.jsx";
 import { guardarRelieve, relieveActivo } from "./relieve.js";
-import { routeLabel, sessionTabs, sessionTrail } from "./navMemory.js";
+import { routeLabel, sessionTabs } from "./navMemory.js";
 import AvisoEleccion from "../sync/AvisoEleccion.jsx";
 import AvisoChoques from "../sync/AvisoChoques.jsx";
 import CopiaDanada from "../CopiaDanada.jsx";
@@ -91,6 +91,7 @@ export default function SimpleApp({
   state,
   save,
   route,
+  historyBack = null,
   borradorRapido,
   legacy,
   error,
@@ -265,7 +266,7 @@ export default function SimpleApp({
   // está ya a la vista en la barra de pestañas (otro flujo, una semana, un día…).
   // Cuando se pinta, las vistas completas no ponen su propio «← Volver a {pestaña}»:
   // eran dos enlaces de volver apilados, y la pestaña ya está marcada en la barra.
-  const previous = sessionTrail.previous();
+  const previous = historyBack?.path || null;
   const previousLabel = previous ? routeLabel(previous) : null;
   const fullBack = current?.full ? current.tab.path : null;
   const showBack = Boolean(
@@ -278,11 +279,11 @@ export default function SimpleApp({
 
   function goBack(event) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    // El historial del navegador ya tiene esa pantalla: volver con él deja el
-    // botón Atrás del teléfono en orden y devuelve el scroll donde estaba.
-    if (window.history.length > 1) {
+    // El enlace anuncia una pantalla, no un ancla intermedia de la misma
+    // pantalla. Traversal keeps both Back/Forward and its reading position.
+    if (historyBack?.delta < 0) {
       event.preventDefault();
-      window.history.back();
+      window.history.go(historyBack.delta);
     }
   }
 
@@ -447,7 +448,7 @@ export default function SimpleApp({
 
         {showBack ? (
           <p className="s-trail">
-            <a className="s-trail-back" href={hrefOf(previous)} onClick={goBack}>
+            <a className="s-trail-back" href={historyBack.hash} onClick={goBack}>
               <span aria-hidden="true">←</span> Volver a {previousLabel}
             </a>
           </p>
