@@ -306,6 +306,60 @@ try {
   console.log("ok volatilidad: 320/390/430, letra 200%, detalle, centavos, sin datos, no modifica el plan ni escenarios");
 
 
+  // Every comparison column is self-sufficient, even when the workspace
+  // hides/reorders its separate metrics panel.
+  for(const [width,daily,route] of [[320,"actual","/plan/simulador"],[390,"v3","/plan/simulador"],[430,"actual","/simulador"]]) {
+    for(const known of [false,true]) {
+      const m=hogar({debts:[
+        {id:1,name:"Sin APR QA",currentBalance:100,minPayment:10,apr:known?0:null,dueDay:28,sortOrder:1},
+        {id:2,name:"APR cero QA",currentBalance:100,minPayment:10,apr:0,dueDay:28,sortOrder:2},
+        {id:3,name:"APR positivo QA",currentBalance:1,minPayment:2,apr:.06,dueDay:28,sortOrder:3},
+        {id:4,name:"Saldada sin APR QA",currentBalance:0,minPayment:10,apr:null,dueDay:28,sortOrder:4}
+      ]});
+      const {cx,p,esc,modelo,errores}=await abrir({width,daily,route,m});const before=await modelo();
+      const planCol=esc.locator('[data-col="plan"]');await planCol.waitFor();
+      await esc.getByRole("button",{name:"Pagar más",exact:true}).click();
+      const scenario=esc.locator('[data-col="A"]');await scenario.locator('[data-dato="deuda"]').waitFor();
+      for(const col of [planCol,scenario]){
+        if(!known){
+          assert.match(await col.innerText(),/Proyección de deuda provisional/);
+          assert.match(await col.innerText(),/Sin APR QA.*supuesto 0%/);
+          assert.match(await col.innerText(),/Interés total provisional/);
+          assert.match(await col.innerText(),/Puede cambiar.*pago extra/);
+          assert.equal(await col.locator('[data-dato="falta"]').innerText(),"Sin faltante total proyectado");
+          assert.doesNotMatch(await col.innerText(),/APR sin anotar:.*Saldada sin APR QA/);
+        }else{
+          assert.doesNotMatch(await col.innerText(),/Proyección de deuda provisional|Interés total provisional/);
+          assert.equal(await col.locator('[data-dato="interes"]').innerText(),"$0.01");
+          assert.equal(await col.locator('[data-dato="falta"]').innerText(),"Nunca, en 12 meses");
+        }
+      }
+      const respuesta=esc.locator('[data-respuesta="aguanta"]');await respuesta.waitFor();
+      assert.equal(await respuesta.evaluate(e=>e.classList.contains("is-provisional")),!known);
+      assert.equal(await esc.locator(".sim-esc-avisos").count(),0,"no hay advertencias de Cheque que oculten esta regresión");
+      assert.equal(await modelo(),before);assert.deepEqual(errores,[]);
+      const dimensions=await medir(esc);assert.deepEqual(dimensions,LIMPIO);
+      // The same state remains now distinguishable in Cheque's comparison
+      // and Pasivos' effective interest, not only in the hypothetical run.
+      for(const path of ["/plan/cheque","/cheque"]){
+        await p.goto(root+"#"+path);
+        const comparison=p.locator(".pay-box").filter({has:p.getByRole("heading",{name:"Impacto del pago extra",exact:true})});
+        await comparison.waitFor();
+        if(!known){
+          assert.match(await comparison.innerText(),/Completa saldo, APR y mínimo.*Sin APR QA/);
+          assert.equal(await comparison.locator(".debt-options").count(),0);
+        }else assert.equal(await comparison.locator(".debt-options article").count(),3);
+      }
+      await p.goto(root+"#/plan/pasivos");
+      await p.getByRole("button",{name:"Detalle de Sin APR QA"}).click();
+      const detail=p.getByRole("group",{name:"Detalle de Sin APR QA"});
+      const interest=detail.locator(".s-pas-datos>div").filter({hasText:"Interés al mes"}).locator("dd");
+      assert.equal(await interest.innerText(),known?"$0.00":"Por confirmar");
+      assert.equal(await modelo(),before);assert.deepEqual(errores,[]);
+      await cx.close();console.log("PASS APR quality per scenario column",width,daily,known);
+    }
+  }
+
   // Mover el deslizador responde: 30 pasos con 360 movimientos.
   {
     const lleno = hogar();

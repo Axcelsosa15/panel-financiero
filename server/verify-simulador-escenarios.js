@@ -66,6 +66,28 @@ check("pagar más: el mismo motor, y el extra sale el día 1 mientras quede deud
   assert.equal(salidasDelExtra(state, 0, 5).length, 0);
 });
 
+check("APR sin confirmar no se confunde con 0% confirmado en las columnas", () => {
+  const debts = [
+    {id:1,name:"Sin APR QA",currentBalance:100,minPayment:10,apr:null,dueDay:18,sortOrder:1},
+    {id:2,name:"APR cero QA",currentBalance:100,minPayment:10,apr:0,dueDay:18,sortOrder:2},
+    {id:3,name:"APR positivo QA",currentBalance:1,minPayment:2,apr:.06,dueDay:18,sortOrder:3},
+    {id:4,name:"Saldada sin APR QA",currentBalance:0,minPayment:10,apr:null,dueDay:18,sortOrder:4}
+  ];
+  for (const known of [false,true]) {
+    const {state,cheque}=leer(hogar({debts:debts.map(d=>known&&d.id===1?{...d,apr:0}:d)}));
+    for (const cambios of [[],[{tipo:"deuda",monto:"100",estrategia:"Avalancha"}]]) {
+      const r=evaluar(state,cheque,cambios);
+      assert.equal(r.deuda.calidad.provisional,!known);
+      assert.deepEqual(r.deuda.calidad.noApr,known?[]:["Sin APR QA"]);
+      assert.deepEqual(r.deuda.calidad.closed,["Saldada sin APR QA"]);
+      assert.equal(state.debts.rows[0].monthlyInterest,known?0:null);
+      assert.equal(state.debts.rows[1].monthlyInterest,0);
+      assert.equal(state.debts.rows[2].monthlyInterest,.01);
+      assert.equal(state.debts.rows[3].monthlyInterest,0);
+    }
+  }
+});
+
 check("cada cambio mueve el saldo justo lo suyo, desde su día", () => {
   const { state, cheque } = leer();
   const cierre = (r, fecha) => r.curva.filter((p) => p.date <= fecha).at(-1).close;

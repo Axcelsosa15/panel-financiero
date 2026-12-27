@@ -287,6 +287,11 @@ function Cambio({ state, cambio, onCambio, onQuitar }) {
   );
 }
 
+// El plazo de deuda determina cuántos meses se reserva el pago extra en
+// liquidez. Si parte de supuestos, tampoco es un margen confirmado.
+const deudaProvisional = deuda => Boolean(deuda?.calidad?.provisional || deuda?.centPrecisionLimited);
+const liquidezProvisional = r => Boolean(r?.warnings?.length || (r?.deuda?.extra > 0 && deudaProvisional(r.deuda)));
+
 /** La respuesta en una frase, y qué la cambiaría. */
 function Respuesta({ letra, r, pendiente, plan, onSalida }) {
   if (pendiente) return <p className="hint">{letra ? `${letra}: ` : ""}Recalculando escenario…</p>;
@@ -295,14 +300,14 @@ function Respuesta({ letra, r, pendiente, plan, onSalida }) {
   if (r.fallo) return <p className="hint warn-text">{quien}No pude calcular este escenario. Revisa tus datos en Pasivos y Cheque.</p>;
   if (r.problema) return <p className="hint warn-text">{quien}Corrige el dato marcado para ver la respuesta.</p>;
   if (r.faltan?.length || r.error) return null;
-  if (!r.falta) return <p className={`sim-esc-frase ${r.warnings?.length ? "is-provisional" : "is-bien"}`} data-respuesta="aguanta">{quien}{r.warnings?.length ? "No se proyecta un faltante total en 12 meses, pero quedan avisos por revisar." : plan?.falta ? "Con esto ya no te quedas corto en los próximos 12 meses." : "Aguanta los próximos 12 meses."}</p>;
+  if (!r.falta) return <p className={`sim-esc-frase ${liquidezProvisional(r) ? "is-provisional" : "is-bien"}`} data-respuesta="aguanta">{quien}{liquidezProvisional(r) ? "No se proyecta un faltante total en 12 meses, pero quedan avisos por revisar." : plan?.falta ? "Con esto ya no te quedas corto en los próximos 12 meses." : "Aguanta los próximos 12 meses."}</p>;
   const peor = `En el peor día te faltarían ${money(r.cuanto)}.`;
   return (
     <div className="sim-esc-frase is-mal" data-respuesta="falta">
       <p>{quien}{plan?.falta ? `Tu plan de hoy ya se queda corto el ${fechaCorta(plan.falta)}. Con esto, el ${fechaCorta(r.falta)}.` : `Te deja corto el ${fechaCorta(r.falta)}.`} {peor}</p>
       {r.salidas?.length ? (
         <>
-          <p>{r.warnings?.length ? "Estos cambios evitan el faltante total proyectado; revisa los avisos:" : r.salidas.length > 1 ? "Con cualquiera de estos cambios sí aguanta:" : "Con este cambio sí aguanta:"}</p>
+          <p>{liquidezProvisional(r) ? "Estos cambios evitan el faltante total proyectado; revisa los avisos:" : r.salidas.length > 1 ? "Con cualquiera de estos cambios sí aguanta:" : "Con este cambio sí aguanta:"}</p>
           <div className="sim-esc-salidas">{r.salidas.map((salida) => <button key={`${salida.index}-${salida.clase}`} type="button" className="ghost" onClick={() => onSalida(salida)}>{textoSalida(salida)}</button>)}</div>
         </>
       ) : plan?.falta ? null : <p>Cambiar una sola cosa no lo arregla.</p>}
@@ -324,12 +329,19 @@ function Columna({ letra, r, pendiente, cambios, state, cheque, plan, hayDeuda, 
         <p>{letra ? lista(cambios.map(resumen)) : "Sin cambios"}</p>
         {pendiente ? <p>Recalculando…</p> : null}
         {deuda?.centPrecisionLimited ? <p className="warn-text">Importes extremos: precisión limitada.</p> : null}
+        {deuda?.calidad?.provisional ? <p className="warn-text">
+          Proyección de deuda provisional.
+          {deuda.calidad.noApr.length ? ` APR sin anotar: ${lista(deuda.calidad.noApr)} (supuesto 0%).` : ""}
+          {deuda.calidad.unknownBalance.length ? ` Saldos sin confirmar (excluidos): ${lista(deuda.calidad.unknownBalance)}.` : ""}
+          {deuda.calidad.noMinimum.length ? ` Mínimos sin confirmar o en cero: ${lista(deuda.calidad.noMinimum)}.` : ""}
+        </p> : null}
+        {deuda?.extra > 0 && deudaProvisional(deuda) ? <p className="warn-text">Puede cambiar la duración del pago extra y el saldo proyectado.</p> : null}
       </header>
       <dl>
         <div>
           <dt>Te falta dinero</dt>
           <dd className={efectivo && r.falta ? "warn-text" : undefined} data-dato="falta">
-            {!efectivo ? "—" : r.falta ? <CifraTraza traza={() => trazaFalta(state, cheque, r)} nombre="el día en que te falta dinero">{fechaCorta(r.falta)}</CifraTraza> : r.warnings?.length ? "Sin faltante total proyectado" : "Nunca, en 12 meses"}
+            {!efectivo ? "—" : r.falta ? <CifraTraza traza={() => trazaFalta(state, cheque, r)} nombre="el día en que te falta dinero">{fechaCorta(r.falta)}</CifraTraza> : liquidezProvisional(r) ? "Sin faltante total proyectado" : "Nunca, en 12 meses"}
           </dd>
         </div>
         <div>
@@ -339,11 +351,11 @@ function Columna({ letra, r, pendiente, cambios, state, cheque, plan, hayDeuda, 
         {hayDeuda ? (
           <>
             <div>
-              <dt>Sin deudas</dt>
+              <dt>{deudaProvisional(deuda) ? "Sin deudas (provisional)" : "Sin deudas"}</dt>
               <dd data-dato="deuda">{!deuda ? "—" : deuda.meses == null ? "Más de 30 años" : <>{deuda.libre} <small>{antes ? `${cuenta(Math.abs(antes), "mes", "meses")} ${antes > 0 ? "antes" : "después"}` : cuenta(deuda.meses, "mes", "meses")}</small></>}</dd>
             </div>
             <div>
-              <dt>Interés total</dt>
+              <dt>{deudaProvisional(deuda) ? "Interés total provisional" : "Interés total"}</dt>
               <dd data-dato="interes">{deuda?.interes == null ? "—" : <>{money(deuda.interes)}{Math.abs(ahorro) >= 0.01 ? <small> {money(Math.abs(ahorro))} {ahorro > 0 ? "menos" : "más"}</small> : null}</>}</dd>
             </div>
           </>
@@ -359,7 +371,7 @@ function Grafico({ columnas }) {
   const estilo = { plan: [themeColors.primary, undefined], A: [themeColors.warning, "7 4"], B: [themeColors.savings, "2 4"] };
   const series = columnas.map(({ letra, r }) => ({ name: letra ? `Escenario ${letra}` : "Tu plan de hoy", color: estilo[letra || "plan"][0], dash: estilo[letra || "plan"][1], values: r.linea.map((punto) => punto.monto) }));
   if (piso > 0) series.push({ name: "Lo que proteges", color: themeColors.negative, dash: "1 3", values: columnas[0].r.linea.map(() => piso) });
-  const texto = columnas.map(({ letra, r }) => `${letra ? `Escenario ${letra}` : "Tu plan"}: ${r.falta ? `falta dinero el ${fechaCorta(r.falta)}` : r.warnings?.length ? "no se proyecta faltante total, quedan avisos" : "no falta dinero"}`).join(". ");
+  const texto = columnas.map(({ letra, r }) => `${letra ? `Escenario ${letra}` : "Tu plan"}: ${r.falta ? `falta dinero el ${fechaCorta(r.falta)}` : liquidezProvisional(r) ? "no se proyecta faltante total, quedan avisos" : "no falta dinero"}`).join(". ");
   return (
     <figure className="sim-esc-grafico">
       <figcaption>Tu saldo más bajo de cada semana</figcaption>
