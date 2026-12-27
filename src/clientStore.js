@@ -51,7 +51,9 @@ import {
   parseNewTxnAccount,
 } from "../server/fieldParsers.js";
 import {
-  clearDailyCopies,
+  HISTORY_KEY,
+  DOWNLOAD_KEY,
+  BACKUP_SNOOZE_KEY,
   clearHistoryKey,
   dayKey,
   listDailyCopies,
@@ -59,6 +61,7 @@ import {
   recordDailyCopy,
 } from "./backupHistory.js";
 import {
+  BORRAR_KEY,
   borrarCopiasDelDia,
   guardarCopiaDelDia,
   guardarRespaldo,
@@ -77,6 +80,7 @@ import {
   readBackup,
   readBackupInfo,
   readModel,
+  replaceStoredEntries,
   writeBackup,
   writeBackupInfo,
   writeModel,
@@ -575,17 +579,36 @@ export const clientApi = {
     const read = readModel();
     if (read.status === "corrupto") fail("No pude leer el hogar de este aparato. No se cambió nada: descarga la copia dañada antes de salir.");
     const model = read.status === "ok" ? read.raw : null;
-    const info = readBackupInfo();
-    const backup = info?.db ? info : readBackup();
+    const store = getStorage();
+    const entries = [];
+    let backup = null;
+    try {
+      if (!store) throw new Error("sin almacen");
+      const modelText = store.getItem(STORAGE_KEY);
+      if (model ? !sameValue(JSON.parse(modelText), model) : modelText != null && modelText !== "") throw new Error("hogar cambió");
+      const original = store.getItem(BACKUP_KEY);
+      if (original !== null) {
+        const entry = JSON.parse(original);
+        if (typeof entry?.db === "string" && entry.db) backup = { savedAt:entry.savedAt || "",label:entry.label || "",db:entry.db };
+        else if (isModelShape(entry?.model)) backup = { savedAt:entry.savedAt || "",label:entry.label || "",model:entry.model };
+        else throw new Error("respaldo ilegible");
+      }
+      entries.push({key:STORAGE_KEY,before:modelText,after:JSON.stringify(seedToModel(initialData()))});
+      entries.push({key:BACKUP_KEY,before:original,after:null});
+      for (const key of [HISTORY_KEY, DOWNLOAD_KEY, BACKUP_SNOOZE_KEY]) {
+        entries.push({key,before:store.getItem(key),after:null});
+      }
+      if (hayCopiasDb()) entries.push({key:BORRAR_KEY,before:store.getItem(BORRAR_KEY),after:"1"});
+    } catch {
+      fail("No pude leer todos los datos de este aparato. No se cerró la sesión: revisa el respaldo antes de salir.");
+    }
     // The caller must preserve anything not safely synchronized before the
     // only live copy is cleared. A failed stash leaves model and backup intact.
     beforeClear?.({ model, backup });
-    persist(seedToModel(initialData()), { fromSync: true });
+    replaceStoredEntries(store, entries);
     undoHistory.clear();
     markHouseholdReplacement();
-    resetNoticeScope(); // Sign-out cannot transfer a snooze to the next home.
-    clearBackup();
-    clearDailyCopies();
+    resetNoticeScope();
     borrarCopiasDelDia();
     return { model, backup };
   },
