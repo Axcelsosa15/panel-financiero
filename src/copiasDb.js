@@ -9,7 +9,7 @@
  * hogar como texto (`textos`), para listar sin cargar megas.
  */
 import { retainDays } from "./backupHistory.js";
-import { BACKUP_KEY, STORAGE_KEY, getStorage } from "./storageSafety.js";
+import { BACKUP_KEY, STORAGE_KEY, getStorage, writeBackupInfo } from "./storageSafety.js";
 
 const DB_NAME = "panel-financiero-copias";
 const LIMITE_MS = 10_000;
@@ -182,11 +182,14 @@ export function guardarRespaldo(texto, { label = "", savedAt = new Date().toISOS
     const clave = `${RESPALDO}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     await db.poner({ clave, savedAt, label, creado: Date.now() }, texto);
     if (vigente() && local(BACKUP_KEY) === previo) {
+      if (writeBackupInfo({ savedAt, label, db: clave })) return true;
+      // Si no sabemos si la ficha llegó a escribirse, no borremos su
+      // texto: podría ser la única copia que esa ficha referencia.
       try {
-        getStorage().setItem(BACKUP_KEY, JSON.stringify({ savedAt, label, db: clave }));
-        return true;
+        const raw = getStorage().getItem(BACKUP_KEY);
+        if (JSON.parse(raw || "null")?.db === clave) return false;
       } catch {
-        // Ni la ficha cabe.
+        return false; // limpiarRespaldos revisará más adelante las referencias.
       }
     }
     await db.quitar([clave]);

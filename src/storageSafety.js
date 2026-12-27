@@ -168,14 +168,45 @@ export function readDamagedText({ storage } = {}) {
   }
 }
 
+/**
+ * Reemplaza una copia solo si se puede confirmar. Una lectura inicial fallida
+ * tampoco autoriza a pisar una copia que no alcanzamos a leer.
+ * Si setItem tuvo éxito pero la lectura de confirmación falló, conservamos
+ * el valor anterior (incluida una ficha de IndexedDB), sin cambiar el hogar.
+ */
+function replaceBackupText(store, text) {
+  let previous;
+  try {
+    previous = store.getItem(BACKUP_KEY);
+    store.setItem(BACKUP_KEY, text);
+  } catch {
+    return false; // setItem que lanza no modifica el valor anterior.
+  }
+  try {
+    return store.getItem(BACKUP_KEY) === text;
+  } catch {
+    if (previous !== null) {
+      // Puede haber llegado otra copia desde otra pestaña; no la pisamos
+      // si alcanzamos a leerla. Sin lectura, intentamos recuperar la anterior.
+      let current = text;
+      try { current = store.getItem(BACKUP_KEY); } catch { /* lectura incierta */ }
+      if (current === text) {
+        try { store.setItem(BACKUP_KEY, previous); } catch { /* almacén inaccesible */ }
+      }
+    }
+    // Si no había copia, dejamos la recién escrita por si es recuperable.
+    return false;
+  }
+}
+
 /** Copia recuperable antes de una operación destructiva. */
 export function writeBackup(model, { storage, label = "" } = {}) {
   const store = getStorage(storage);
   if (!store) return null;
   const entry = { savedAt: new Date().toISOString(), label, model };
   try {
-    store.setItem(BACKUP_KEY, JSON.stringify(entry));
-    return entry;
+    const text = JSON.stringify(entry);
+    return replaceBackupText(store, text) ? entry : null;
   } catch {
     // Devuelve null; quien llama decide si bloquea (requireSnapshot sí bloquea:
     // sin respaldo no se reemplaza el hogar).
@@ -201,8 +232,9 @@ export function readBackupInfo({ storage } = {}) {
 /** Deja la ficha de un respaldo que está en IndexedDB. */
 export function writeBackupInfo({ savedAt = "", label = "", db }, { storage } = {}) {
   try {
-    getStorage(storage).setItem(BACKUP_KEY, JSON.stringify({ savedAt, label, db }));
-    return true;
+    const store = getStorage(storage);
+    const text = JSON.stringify({ savedAt, label, db });
+    return replaceBackupText(store, text);
   } catch {
     return false;
   }

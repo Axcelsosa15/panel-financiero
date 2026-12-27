@@ -18,11 +18,23 @@ let topeLocal = Infinity;
 let failSyncStamp = false;
 let failSyncBase = false;
 let failBackup = false;
+let failBackupRead = false;
 let failStash = false;
 globalThis.localStorage = {
-  getItem: (key) => (store.has(key) ? store.get(key) : null),
+  getItem: (key) => {
+    if (failBackupRead && key.endsWith(".respaldo")) {
+      failBackupRead = false;
+      throw new Error("lectura de respaldo falló");
+    }
+    return store.has(key) ? store.get(key) : null;
+  },
   setItem: (key, value) => {
     if(failBackup === "silent" && key.endsWith(".respaldo")) return;
+    if(failBackup === "readback" && key.endsWith(".respaldo")) {
+      store.set(key, String(value));
+      failBackupRead = true;
+      return;
+    }
     if(failBackup && key.endsWith(".respaldo")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     if(failStash === "silent" && key.includes(".pendiente.")) return;
     if(failStash && key.includes(".pendiente.")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
@@ -233,7 +245,53 @@ for (const conDb of [false, true]) {
     assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], antes);
   });
 
+  await check(`${donde}: el respaldo previo debe confirmarse incluso si la escritura no lanza excepción`, async () => {
+    usar();
+    await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Importado"; }), { replace: true });
+    const antes = [store.get(STORAGE_KEY), store.get(BACKUP_KEY)];
+    const claves = [...datos.keys()];
+    failBackup = "silent";
+    try {
+      await assert.rejects(async () => clientApi.restoreBackup(), /almacenamiento del navegador está lleno/);
+      assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], antes);
+      assert.deepEqual([...datos.keys()], claves, "no dejar un respaldo nuevo inaccesible");
+    } finally { failBackup = false; }
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().household.name, base.household.name);
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().household.name, "Importado", "se puede recuperar el hogar previo después del reintento");
+  });
+
+  await check(`${donde}: una lectura de confirmación fallida conserva el respaldo original y permite reintentar`, async () => {
+    usar();
+    await clientApi.importModel(cambiar(base, (m) => { m.household.name = "Importado"; }), { replace: true });
+    const antes = [store.get(STORAGE_KEY), store.get(BACKUP_KEY)];
+    const infoAnterior = clientApi.backupInfo();
+    const textoAnterior = infoAnterior.db ? datos.get(infoAnterior.db)?.texto : null;
+    failBackup = "readback";
+    try {
+      await assert.rejects(async () => clientApi.restoreBackup(), /almacenamiento del navegador está lleno/);
+      assert.deepEqual([store.get(STORAGE_KEY), store.get(BACKUP_KEY)], antes);
+      if (infoAnterior.db) assert.equal(datos.get(infoAnterior.db)?.texto, textoAnterior);
+    } finally { failBackup = false; failBackupRead = false; }
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().household.name, base.household.name);
+    await clientApi.restoreBackup();
+    assert.equal(clientApi.exportModel().household.name, "Importado");
+  });
+
   if (!conDb) continue;
+
+  await check("IndexedDB: si falla la lectura de una ficha recién escrita, no borrar su texto", async () => {
+    usar();
+    const texto = store.get(STORAGE_KEY);
+    failBackup = "readback";
+    try {
+      assert.equal(await copias.guardarRespaldo(texto, { label: "lectura no confirmada" }), false);
+      const info = JSON.parse(store.get(BACKUP_KEY));
+      assert.equal(datos.get(info.db)?.texto, texto, "la ficha posiblemente escrita conserva su texto");
+    } finally { failBackup = false; failBackupRead = false; }
+  });
 
   /* ---------- 15 · copias en IndexedDB ---------- */
 
