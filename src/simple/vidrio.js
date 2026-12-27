@@ -5,8 +5,16 @@
  */
 export const VIDRIO_KEY = "panel-financiero-vidrio";
 
-export function vidrioActivo(storage = globalThis.localStorage) {
-  try { return storage.getItem(VIDRIO_KEY) === "on"; } catch { return false; }
+function leerVidrio(storage) {
+  try {
+    const store=storage ?? globalThis.localStorage;
+    if(!store)return {activo:false,conocido:false};
+    const value=store.getItem(VIDRIO_KEY);
+    return {activo:value==="on",conocido:value==null||value==="on"||value==="off"};
+  }catch{return {activo:false,conocido:false};}
+}
+export function vidrioActivo(storage) {
+  return leerVidrio(storage).activo;
 }
 
 export function aplicarVidrio(activo, root = globalThis.document?.documentElement) {
@@ -15,7 +23,26 @@ export function aplicarVidrio(activo, root = globalThis.document?.documentElemen
   else delete root.dataset.vidrio;
 }
 
-export function guardarVidrio(activo, storage = globalThis.localStorage, root = globalThis.document?.documentElement) {
+/** The HTML state is the current session, not necessarily the stored choice. */
+export function estadoVidrio(storage, root=globalThis.document?.documentElement) {
+  const saved=leerVidrio(storage);
+  const activo=root?root.dataset.vidrio==="on":saved.activo;
+  return {activo,guardado:saved.conocido&&saved.activo===activo};
+}
+
+/** Only adopt another document's confirmed choice; don't reset a temporary
+ * session just because reading storage is unavailable. */
+export function sincronizarVidrio(storage,root=globalThis.document?.documentElement){
+  const saved=leerVidrio(storage);
+  if(saved.conocido)aplicarVidrio(saved.activo,root);
+}
+
+export function guardarVidrio(activo, storage, root = globalThis.document?.documentElement) {
   aplicarVidrio(activo, root);
-  try { storage.setItem(VIDRIO_KEY, activo ? "on" : "off"); } catch { /* Sin almacenamiento: dura solo esta visita. */ }
+  try {
+    const store=storage??globalThis.localStorage,value=activo?"on":"off";
+    if(!store)return false;
+    store.setItem(VIDRIO_KEY,value);
+    return store.getItem(VIDRIO_KEY)===value;
+  }catch{return false;/* Sin almacenamiento: dura solo esta visita. */}
 }
