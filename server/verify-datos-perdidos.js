@@ -22,6 +22,7 @@ let failStash = false;
 globalThis.localStorage = {
   getItem: (key) => (store.has(key) ? store.get(key) : null),
   setItem: (key, value) => {
+    if(failBackup === "silent" && key.endsWith(".respaldo")) return;
     if(failBackup && key.endsWith(".respaldo")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     if(failStash && key.includes(".pendiente.")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
     if(failSyncStamp && key.endsWith(".sync-status")) throw Object.assign(new Error("lleno"),{name:"QuotaExceededError"});
@@ -549,6 +550,82 @@ await check("cerrar sesión sin espacio para el hogar pendiente conserva la sesi
     assert.equal(cloud.getStatus().state, "signed-out");
     assert.equal(cloud.usuarioActualId(), null);
   } finally { failStash = false; rechazarSync = false; }
+});
+
+await check("volver a entrar conserva el respaldo apartado si no cabe al recuperarlo", async () => {
+  await entrar(base);
+  const auth = store.get("panel-financiero-auth");
+  await clientApi.backupCurrent("respaldo para recuperar");
+  await cloud.signOut();
+  const key = `${STORAGE_KEY}.pendiente.${USER}`;
+  const stash = store.get(key);
+  assert.ok(JSON.parse(stash).backup);
+  store.set("panel-financiero-auth", auth);
+  failBackup = true;
+  pedidos = [];
+  try {
+    await cloud.start();
+    assert.equal(store.get(key), stash, "no consumir la única copia si no se pudo recuperar");
+    assert.equal(cloud.getStatus().state, "signed-out");
+    assert.match(cloud.getStatus().message, /respaldo/i);
+    assert.deepEqual(pedidos, [], "no sincronizar mientras se recupera el respaldo");
+  } finally { failBackup = false; }
+  await cloud.start();
+  assert.equal(cloud.usuarioActualId(), USER);
+  assert.equal(clientApi.backupInfo().label, "respaldo para recuperar");
+  assert.equal(store.has(key), false, "solo consumir al confirmar la recuperación");
+});
+
+await check("un respaldo IndexedDB apartado no desaparece si se rechaza su ficha sin excepción", async () => {
+  await entrar(base);
+  const auth = store.get("panel-financiero-auth");
+  await cloud.signOut();
+  const key = `${STORAGE_KEY}.pendiente.${USER}`;
+  const backup = { db: "respaldo:prueba", label: "respaldo en IndexedDB", savedAt: "2026-12-20T10:00:00Z" };
+  const stash = JSON.stringify({ model: null, meta: null, backup });
+  store.set(key, stash);
+  store.set("panel-financiero-auth", auth);
+  failBackup = "silent";
+  try {
+    await cloud.start();
+    assert.equal(store.get(key), stash);
+    assert.equal(cloud.getStatus().state, "signed-out");
+  } finally { failBackup = false; }
+  await cloud.start();
+  assert.equal(cloud.usuarioActualId(), USER);
+  assert.deepEqual(JSON.parse(store.get(BACKUP_KEY)), backup);
+  assert.equal(store.has(key), false);
+});
+
+for (const reshelve of [false, true]) await check(`la recuperación de cambios pendientes conserva el respaldo apartado (${reshelve ? "re-apartar" : "reintentar"})`, async () => {
+  await entrar(base);
+  const auth = store.get("panel-financiero-auth");
+  await clientApi.backupCurrent("respaldo y cambios");
+  await clientApi.patchTxn(1, { amount: 7.25, accountId: 1 });
+  rechazarSync = true;
+  try { await cloud.signOut(); } finally { rechazarSync = false; }
+  const key = `${STORAGE_KEY}.pendiente.${USER}`;
+  const stash = store.get(key);
+  assert.equal(JSON.parse(stash).model.txns[0].amount, 7.25);
+  store.set("panel-financiero-auth", auth);
+  failBackup = true;
+  try {
+    await cloud.start();
+    assert.equal(store.get(key), stash);
+    assert.equal(clientApi.exportModel().txns[0].amount, 7.25, "los cambios instalados siguen ligados al dueño");
+    assert.equal(JSON.parse(store.get(`${STORAGE_KEY}.sync`)).userId, USER);
+    assert.equal(cloud.getStatus().state, "signed-out");
+    if (reshelve) {
+      await cloud.signOut(); // re-apartar después de un intento parcial
+      assert.equal(JSON.parse(store.get(key)).backup.label, "respaldo y cambios");
+      store.set("panel-financiero-auth", auth);
+    }
+  } finally { failBackup = false; }
+  await cloud.start();
+  assert.equal(cloud.usuarioActualId(), USER);
+  assert.equal(clientApi.backupInfo().label, "respaldo y cambios");
+  assert.equal(fila.model.txns[0].amount, 7.25);
+  assert.equal(store.has(key), false);
 });
 
 await check("otra cuenta no entra ni sincroniza si no hay sitio para apartar el hogar anterior", async () => {

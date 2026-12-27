@@ -468,7 +468,9 @@ function putAwayLocal(owner) {
       const stash = {
         model: keepModel ? model : null,
         meta: keepModel && meta.userId === who && meta.baseRev != null ? meta : null,
-        backup: backup || null,
+        // A previous login may have recovered its model but not its backup.
+        // Re-shelving that same account must not discard the remaining copy.
+        backup: backup || readStash(who)?.backup || null,
       };
       try {
         localStorage.setItem(STASH_PREFIX + who, JSON.stringify(stash));
@@ -495,12 +497,20 @@ function takeBackLocal(owner) {
   if (meta.userId && meta.userId !== owner) putAwayLocal(meta.userId);
   const stash = readStash(owner);
   if (!stash) return;
-  if (stash.model && !isBlankModel(clientApi.exportModel())) return; // no pisar lo que ya hay
   if (stash.model) {
-    applyModel(stash.model);
-    writeMeta(stash.meta || {});
+    const local = clientApi.exportModel();
+    if (!isBlankModel(local)) {
+      // La recuperación puede haber instalado ya este hogar, pero no su
+      // respaldo. Reintenta solo con el mismo dueño y nunca pisa otro modelo.
+      if (readMeta().userId !== owner || !sameValue(local, stash.model)) return;
+    } else {
+      applyModel(stash.model);
+      writeMeta(stash.meta || { userId: owner, dirty: true });
+    }
   }
-  if (stash.backup) clientApi.restoreBackupEntry(stash.backup);
+  if (stash.backup && !clientApi.restoreBackupEntry(stash.backup)) {
+    throw new Error("No pude recuperar el respaldo de esta cuenta. Sigue apartado en este aparato: libera espacio y vuelve a entrar con la misma cuenta.");
+  }
   localStorage.removeItem(STASH_PREFIX + owner);
 }
 
