@@ -6,12 +6,15 @@ export default function Views(){
   const scope=powerhouse?"patrimonial":"actual";
   return <SavedViews key={scope} scope={scope}/>;
 }
+function recoveryFor(scope){
+  try{return readViewRecovery(localStorage,scope)}catch{return null}
+}
 function SavedViews({scope}){
   const [mobile]=useState(()=>globalThis.matchMedia?.("(max-width: 760px)").matches??false);
   const key="pf-views-v1-"+(scope==="patrimonial"?"patrimonial-":"")+(mobile?"mobile":"desktop");
   const [name,setName]=useState(mobile?"Viernes":"Revisión");
   const [error,setError]=useState("");
-  const [recovery,setRecovery]=useState(()=>readViewRecovery(localStorage,scope));
+  const [recovery,setRecovery]=useState(()=>recoveryFor(scope));
   const [views,setViews]=useState(()=>{
     try{const v=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(v)?v:[]}
     catch{return []}
@@ -24,7 +27,7 @@ function SavedViews({scope}){
     if(!confirm("¿Reemplazar la presentación actual y recargar? Guarda primero tu vista si deseas conservarla."))return;
     try{restore(localStorage,view,scope);location.reload()}
     catch{
-      const pending=readViewRecovery(localStorage,scope);setRecovery(pending);
+      const pending=recoveryFor(scope);setRecovery(pending);
       setError(pending?"No se pudo completar el cambio. Conservamos una copia de la presentación anterior para recuperarla.":"No se pudo aplicar la vista. Revisa el almacenamiento del navegador.");
     }
   }
