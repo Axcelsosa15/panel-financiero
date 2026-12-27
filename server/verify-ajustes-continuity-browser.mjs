@@ -55,6 +55,18 @@ try {
   assert.deepEqual(actual,esperado,"solo cambia el horario en el modelo");
   await p.reload();
   assert.equal(await tarjeta.getByLabel("Martes",{exact:true}).inputValue(),"23","permanece al recargar");
+  // Más no repite el editor: muestra lo guardado, incluso sin red, y vuelve
+  // a la misma sección de Ajustes con foco y ancla.
+  await p.goto(root+"#/mas");
+  const avisos=p.getByRole("region",{name:"Notificaciones y widget"});
+  const hora=avisos.getByRole("heading",{name:"Hora del aviso de cierre",exact:true});
+  await hora.waitFor();
+  assert.match(await hora.locator("..").innerText(),/Mar 11 PM/);
+  assert.equal(await hora.locator("..").getByRole("combobox").count(),0);
+  await avisos.getByRole("link",{name:"Cambiar horario en Ajustes",exact:false}).click();
+  await p.locator("#ajustes-cierre:focus").waitFor();
+  assert.equal(new URL(p.url()).hash,"#/herramientas/ajustes#ajustes-cierre");
+  assert.equal(await tarjeta.getByLabel("Martes",{exact:true}).inputValue(),"23");
   await tarjeta.getByRole("button",{name:"Restaurar 9 PM",exact:true}).click();
   await tarjeta.getByText("Horario restaurado: 9 PM todos los días.",{exact:true}).waitFor();
   for(const dia of dias)assert.equal(await tarjeta.getByLabel(dia,{exact:true}).inputValue(),"21");

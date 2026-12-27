@@ -12,7 +12,7 @@
  *    hace con retos/topes/reglas: la clave no se pierde al cargar ni al
  *    sincronizar.
  *  - El snapshot incluye cierrePorDia solo si la preferencia es válida.
- *  - La tarjeta de Más enseña los siete días y guarda con patchSettings.
+ *  - Más muestra el resumen real y abre el único editor, en Ajustes.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -20,6 +20,7 @@ import { initialData } from "./initial.js";
 import { seedToModel, clientApi, migrateModel, isBlankHousehold } from "../src/clientStore.js";
 import { ritmoSnapshotDeEstado } from "../src/ritmoSnapshot.js";
 import { normalizarHorarioCierre, horaCierrePorDia } from "../supabase/functions/ritmo-push/horarioCierre.js";
+import { leerResumenHorarioAviso, resumenHorarioAviso } from "../src/simple/resumenHorarioAviso.js";
 
 const key = "panel-financiero-model-v1", raw = new Map();
 globalThis.localStorage = { getItem: k => raw.get(k) ?? null, setItem: (k, v) => raw.set(k, String(v)), removeItem: k => raw.delete(k) };
@@ -63,7 +64,20 @@ assert.equal(horaCierrePorDia(null, "2026-12-28"), 21, "sin preferencia → 9 PM
 
 const tarjeta = readFileSync(new URL("../src/simple/NotificacionesWidget.jsx", import.meta.url), "utf8");
 assert.match(tarjeta, /Hora del aviso de cierre/, "la tarjeta enseña la sección del horario");
-assert.match(tarjeta, /patchSettings\(\{ cierrePorDia/, "la tarjeta guarda con patchSettings");
-assert.match(tarjeta, /DIAS_CIERRE/, "la tarjeta cubre los siete días");
+assert.match(tarjeta, /#\/herramientas\/ajustes#ajustes-cierre/, "Más abre directamente el editor en Ajustes");
+assert.doesNotMatch(tarjeta, /patchSettings\(\{ cierrePorDia/, "no hay dos editores con acciones de guardado diferentes");
+const editor = readFileSync(new URL("../src/pages/HorarioCierre.jsx",import.meta.url),"utf8");
+assert.match(editor,/id="ajustes-cierre"/);
+assert.match(editor,/patchSettings\(\{ cierrePorDia/,"el editor canónico conserva guardado");
+assert.match(editor,/DIAS\.map/,"el editor cubre los siete días");
+assert.equal(resumenHorarioAviso({}),"9 PM todos los días (predeterminado).");
+assert.equal(resumenHorarioAviso({cierrePorDia:[19,19,19,19,19,19,19]}),"7 PM todos los días.");
+assert.match(leerResumenHorarioAviso(),/Mié 10 PM/,"el resumen lee el horario persistido");
+assert.equal(resumenHorarioAviso({cierrePorDia:[21,22]}),null,"no mostrar horas por defecto si el dato es inválido");
+const dato = raw.get(key);
+raw.set(key,"{dañado");
+assert.equal(leerResumenHorarioAviso(),null);
+assert.equal(raw.get(key),"{dañado","lectura no modifica el hogar");
+raw.set(key,dato);
 
-console.log("PASS horario de cierre: persistencia en clientStore, validación, snapshot y UI en Más");
+console.log("PASS horario de cierre: persistencia en clientStore, validación, snapshot, resumen Más y editor Ajustes");
