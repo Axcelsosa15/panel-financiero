@@ -18,7 +18,7 @@ import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { TODOS_HOY_WIDGETS } from "../src/simple/hoyWidgets.js";
 
-const base = "http://127.0.0.1:4173/panel-financiero/#";
+const base = `http://127.0.0.1:${process.env.PF_PREVIEW_PORT || "4173"}/panel-financiero/#`;
 const model = seedToModel(initialData());
 model.accounts = [{ id: 1, name: "Banco QA", kind: "banco", openingBalance: 1200, sortOrder: 1 }];
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
@@ -210,6 +210,43 @@ try {
     await quieto(page, "panorama: quitar");
     assert.deepEqual(errores, [], "panorama: errores");
     await context.close();
+  }
+
+  // El desplazamiento explícito, a diferencia del CSS, también respeta
+  // «reducir movimiento». Mide la llamada y la posición al instante.
+  for (const [daily, width, motion, textSize] of [
+    ["actual", 320, "reduce", "200%"],
+    ["v3", 390, "reduce", ""],
+    ["v3", 430, "no-preference", ""],
+  ]) {
+    const { context, page, errores } = await open("/hoy", daily, [width,844], motion);
+    try {
+      if(textSize) await page.evaluate(size => {document.documentElement.style.fontSize=size;},textSize);
+      const button = page.locator(".s-widgets-ordenar");
+      await button.waitFor();
+      const result = await button.evaluate(async el => {
+        el.scrollIntoView({ block:"center", behavior:"instant" });
+        const before=window.scrollY;
+        const calls=[];
+        const native=window.scrollTo;
+        window.scrollTo=function(options,...rest) {
+          calls.push(options);
+          return native.call(this,options,...rest);
+        };
+        try {
+          el.click();
+          await Promise.resolve();
+          return {before, after:window.scrollY, calls:calls.filter(x=>x?.top===0)};
+        }finally{window.scrollTo=native;}
+      });
+      assert.ok(result.before>100,`ordenar ${width}: parte lejos del inicio`);
+      const behavior=motion==="reduce"?"instant":"smooth";
+      assert.equal(result.calls.at(-1)?.behavior,behavior,`ordenar ${width}: desplazamiento ${behavior}`);
+      if(motion==="reduce") assert.equal(result.after,0,`ordenar ${width}: sin desplazamiento animado`);
+      await page.locator(".s-arreglo").first().waitFor();
+      assert.deepEqual(errores,[]);
+      console.log("PASS ordenar widgets",daily,width,motion,textSize||"100%",JSON.stringify(result));
+    } finally { await context.close(); }
   }
 
   // Reducir movimiento: mismo resultado, sin animar nada.

@@ -805,7 +805,11 @@ function WidgetsEditor({ prefs, onChange, onQuitar, onReset, onOrdenar, layoutV3
           {open ? "Listo" : hiddenCount ? `Editar widgets · ${hiddenCount} oculto${hiddenCount === 1 ? "" : "s"}` : "Editar widgets"}
         </button>
         {!open ? (
-          <button type="button" className="s-link-btn s-widgets-ordenar" onClick={() => { onOrdenar(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+          <button type="button" className="s-link-btn s-widgets-ordenar" onClick={() => {
+            onOrdenar();
+            const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            window.scrollTo({ top: 0, behavior: reduced ? "instant" : "smooth" });
+          }}>
             Ordenar en pantalla
           </button>
         ) : null}
