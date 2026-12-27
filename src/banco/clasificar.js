@@ -76,7 +76,7 @@ export function bloqueoEnlace(txn, { today, cuentas, grupos }) {
 
 /** Comercio y sentido → lo último que se eligió para él. */
 function memoria(txns, cuentas, today, cuentaId) {
-  const recuerdos = new Map(), destinos = new Map(), transferencias = new Set();
+  const recuerdos = new Map(), destinos = new Map(), transferencias = new Set(), noTransferenciasPropias = new Set();
   const grupos = gruposTransferencias(txns);
   for (const txn of [...txns].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || a.id - b.id)) {
     if (!txn.bank || bloqueoEnlace(txn, { today, cuentas, grupos })) continue;
@@ -92,9 +92,15 @@ function memoria(txns, cuentas, today, cuentaId) {
           destinos.set(clave, opciones);
         }
       }
-    } else if (txn.name) recuerdos.set(clave, `nuevo:${txn.section}:${txn.name}`);
+    } else {
+      // A generic descriptor can identify both bank transfers and regular
+      // debits/credits. Only conflicting history on this statement account
+      // can invalidate its remembered transfer destination.
+      if (txn.accountId === cuentaId) noTransferenciasPropias.add(clave);
+      if (txn.name) recuerdos.set(clave, `nuevo:${txn.section}:${txn.name}`);
+    }
   }
-  return { recuerdos, destinos, transferencias };
+  return { recuerdos, destinos, transferencias, noTransferenciasPropias };
 }
 
 /** Clave para aplicar la misma elección a otras filas del mismo comercio. "" si no hay texto. */
@@ -116,7 +122,7 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
   const txns = state.ledger.flatMap((row) => row.transactions);
   const cuentas = new Set(state.accounts.rows.map((row) => row.id));
   const grupos = gruposTransferencias(txns);
-  const { recuerdos, destinos, transferencias } = memoria(txns, cuentas, state.today, cuentaId);
+  const { recuerdos, destinos, transferencias, noTransferenciasPropias } = memoria(txns, cuentas, state.today, cuentaId);
   const reglas = leerReglas(/** @type {any} */ (state).settings?.reglas);
   const enCuenta = new Set();
   const enOtra = new Map();
@@ -172,7 +178,8 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
           // Learn destinations only from this account and never pick among
           // multiple prior counterparties (even if one was more recent).
           const destino = propios?.size === 1 ? [...propios][0] : null;
-          if (destino && opciones.has(destino)) Object.assign(fila, { grupo: "nuevo", sugerida: destino });
+          if (propios?.size && noTransferenciasPropias.has(clave)) Object.assign(fila, { grupo: "revisar", motivo: "Esta cuenta tiene gastos o ingresos y transferencias con el mismo texto. Elige cómo registrarlo." });
+          else if (destino && opciones.has(destino)) Object.assign(fila, { grupo: "nuevo", sugerida: destino });
           else Object.assign(fila, { grupo: "revisar", motivo: "Se parece a una transferencia, pero su otra cuenta no está confirmada. Elige cómo registrarla." });
         } else Object.assign(fila, { grupo: "nuevo", sugerida: opciones.has(recuerdo) ? recuerdo : `nuevo:${fila.centavos < 0 ? "variable" : "ingreso"}:` });
       }

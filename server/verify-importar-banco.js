@@ -289,6 +289,34 @@ await check("la memoria de transferencias no cruza cuentas ni adivina entre dest
     assert.equal(row.sugerida,"transferencia:"+(1001+i*2));
   }
 });
+await check("la memoria no confunde un gasto y una transferencia de la misma cuenta", () => {
+  const fixture=structuredClone(state);
+  fixture.settings.reglas=null;
+  fixture.accounts.rows=[101,102,103].map(id=>({id,name:"Banco "+id,kind:"banco"}));
+  const month=fixture.ledger.find(block=>block.month.year===2026&&block.month.month===12);
+  for(const block of fixture.ledger)block.transactions=[];
+  const bank=(ref)=>({ref,text:"ONLINE TRANSFER"});
+  const category=(date,accountId)=>({id:603,monthId:month.month.id,week:2,date,section:"variable",name:"Gasolina",amount:5,accountId,bank:bank("cat")});
+  const legs=(date)=>[
+    {id:601,monthId:month.month.id,week:2,date,section:"transferencia",name:"Salida",amount:5,accountId:101,transferGroupId:301,transferLeg:"out",bank:bank("out")},
+    {id:602,monthId:month.month.id,week:2,date,section:"transferencia",name:"Entrada",amount:5,accountId:102,transferGroupId:301,transferLeg:"in"}
+  ];
+  const opciones=new Set(["transferencia:102","nuevo:variable:Gasolina"]);
+  const line="Date,Description,Amount\n12/21/2026,ONLINE TRANSFER,-0.01\n";
+  for(const [transferDate,categoryDate] of [["2026-12-10","2026-12-12"],["2026-12-12","2026-12-10"]]){
+    month.transactions=[...legs(transferDate),category(categoryDate,101)];
+    const row=revisar(line,101,fixture,{opciones})[0];
+    assert.equal(row.grupo,"revisar","historial mixto en cualquier orden");
+    assert.equal(row.sugerida,"","la categoría y la otra cuenta necesitan confirmación");
+  }
+  month.transactions=[...legs("2026-12-10"),category("2026-12-12",103)];
+  assert.equal(revisar(line,101,fixture,{opciones})[0].sugerida,"transferencia:102","la categoría ajena no afecta a su transferencia");
+  month.transactions=[...legs("2026-12-10"),category("2026-12-12",101)];
+  fixture.settings.reglas=[{texto:"ONLINE TRANSFER",seccion:"variable",categoria:"Gasolina"}];
+  const prescribed=revisar(line,101,fixture,{opciones})[0];
+  assert.equal(prescribed.sugerida,"nuevo:variable:Gasolina","la regla explícita gana");
+  assert.equal(prescribed.regla,"ONLINE TRANSFER");
+});
 await check("si el banco reescribe una fila, se pregunta en vez de duplicar", () => {
   const r = revisar(CSV.replace("NOMINA ACME", "ACME PAYROLL FINAL"), cheques, state).find((f) => f.crudo.startsWith("ACME"));
   assert.equal(r.grupo, "revisar");
