@@ -275,6 +275,7 @@ function statePayload(model, extra = {}) {
     household: model.household,
     settings: model.settings,
     manualPayments: model.manualPayments,
+    storedPlans: model.plans || [],
     cycleHistory: model.cycleHistory || [],
     // Viaja con el estado para que save() lo adopte sin una llamada extra.
     undo: undoHistory.info(),

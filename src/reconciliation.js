@@ -170,3 +170,14 @@ export function reconciliationFindings(state) {
   const duplicatePairs=index.page("duplicate",0,index.duplicateCount);
   return {...index,duplicatePairs,reviewedPairs:index.page("reviewed",0,index.reviewedCount),duplicateIds:new Set(duplicatePairs.flatMap(pair=>pair.map(t=>t.id)))};
 }
+
+/** Conteos y filas de Conciliación para la lista de salud. No modifica nada. */
+export function reconciliationHealth(state) {
+  const findings = reconciliationFindings(state);
+  return {
+    duplicateCount: findings.duplicateCount,
+    duplicatePairs: findings.duplicatePairs,
+    withoutAccount: findings.withoutAccount,
+    withoutDate: findings.withoutDate,
+  };
+}
