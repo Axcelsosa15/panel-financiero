@@ -57,6 +57,37 @@ const sameTime={...state,plans:{pending:[{id:11,dueDate:today,dueTime:"00:00",se
 assert.equal(buildLiquidityTimeline(sameTime,1,"1").minimum,-100,"unknown debit precedes known midnight credit");
 const cardPay={...state,ledger:[{month:{id:1},transactions:[{id:1,section:"transferencia",date:tomorrow,amount:50,accountId:1,transferGroupId:22,transferLeg:"out"},{id:2,section:"transferencia",date:tomorrow,amount:50,accountId:3,transferGroupId:22,transferLeg:"in"}]}],transfers:[{groupId:22,outId:1,inId:2,fromAccountId:1,toAccountId:3,date:tomorrow,amount:50}],plans:{pending:[]},accounts:{rows:[{id:1,name:"Bank",kind:"banco",balance:50},{id:3,name:"Card",kind:"tarjeta",balance:250}]}};
 assert.deepEqual(buildLiquidityTimeline(cardPay,2).rows.map(r=>[r.closing,r.outgoing]),[[100,0],[50,50]]);
+// A lonely future deposit is still visible as a recorded amount, not proof
+// of funds. An incomplete transfer invalidates confidence for the account
+// affected within the chosen horizon, but not unrelated verified accounts.
+const loneDeposit = {...state,accounts:{rows:[
+  {id:1,name:"Checking",kind:"banco",balance:92.53,balanceToday:17.50},
+  {id:2,name:"Savings bank",kind:"banco",balance:200,balanceToday:200}
+]},ledger:[{month:{id:1},transactions:[
+  {id:101,section:"transferencia",date:tomorrow,amount:75.03,accountId:1,transferLeg:"in",transferGroupId:201}
+]}],plans:{pending:[]},upcoming:{rows:[]}};
+const projected = projectAccounts(loneDeposit,tomorrow);
+assert.equal(projected.accounts[0].projected,92.53,"recorded amount is not silently changed");
+assert.equal(projected.accounts[0].provisional,true,"unverified cash cannot be confirmed");
+assert.equal(projected.accounts[1].provisional,false,"unrelated account remains usable");
+assert.equal(projected.provisional,true);
+const projectedTimeline = buildLiquidityTimeline(loneDeposit,2,"1");
+assert.equal(projectedTimeline.start,17.50);
+assert.equal(projectedTimeline.closing,92.53);
+assert.equal(projectedTimeline.provisional,true);
+assert.equal(projectedTimeline.excluded.incompleteTransfer,1);
+assert.equal(buildLiquidityTimeline(loneDeposit,1,"1").provisional,false,"outside horizon is not today's balance");
+assert.equal(buildLiquidityTimeline(loneDeposit,2,"2").provisional,false);
+const pastOrphan=structuredClone(loneDeposit);
+pastOrphan.ledger[0].transactions[0].date=today;
+pastOrphan.accounts.rows[0].balanceToday=92.53;
+assert.equal(buildLiquidityTimeline(pastOrphan,1,"1").provisional,true,"historical unmatched leg affects today's certainty");
+const verifiedDeposit=structuredClone(loneDeposit);
+verifiedDeposit.ledger[0].transactions.push({id:102,section:"transferencia",date:tomorrow,amount:75.03,accountId:2,transferLeg:"out",transferGroupId:201});
+verifiedDeposit.accounts.rows[1].balance=124.97;
+assert.equal(buildLiquidityTimeline(verifiedDeposit,2).provisional,false);
+assert.equal(buildLiquidityTimeline(verifiedDeposit,2).closing,217.50,"verified internal transfer conserves liquidity");
+
 const unknownState=structuredClone(state);
 unknownState.accounts.rows[0].balanceToday=null;
 const unknown=buildLiquidityTimeline(unknownState,3);

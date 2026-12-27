@@ -32,7 +32,8 @@ function simulate(events, start, ids) {
 export function buildLiquidityTimeline(state, days = 14, selected = "all") {
   const length = Math.min(90, Math.max(1, Number.isFinite(Number(days)) ? Math.round(Number(days)) : 14));
   const today=state.today, horizon=shiftDay(today,length-1);
-  const balances=projectAccounts(state,today).accounts.filter(a=>a.kind!=="tarjeta");
+  const projection=projectAccounts(state,horizon);
+  const balances=projection.accounts.filter(a=>a.kind!=="tarjeta");
   const accounts=new Map(balances.map(a=>[id(a.id),a]));
   const focus=accounts.has(id(selected)) ? id(selected) : "all";
   const ids=new Set(focus==="all" ? [...accounts.keys()] : [focus]);
@@ -84,7 +85,8 @@ export function buildLiquidityTimeline(state, days = 14, selected = "all") {
   }
   const scopedBalances=balances.filter(a=>ids.has(a.id));
   const unknownAccounts=scopedBalances.filter(a=>a.current==null).map(({id,name})=>({id,name}));
-  const provisional=scopedBalances.some(a=>a.provisional);
+  const provisionalTransfers=focus==="all"?projection.unverifiedTransferLedger:sum(scopedBalances.map(a=>a.unverifiedTransferLedger));
+  const provisional=scopedBalances.some(a=>a.provisional)||provisionalTransfers>0;
   let pool=unknownAccounts.length ? null : sum(scopedBalances.map(a=>cents(a.current)));
   const start=pool, perAccount=new Map(balances.map(a=>[a.id,cents(a.current)]));
   const rows=[]; let nextIncome=null, minimum=pool, minimumDate=pool == null ? null : today, beforeIncome=pool;
@@ -110,6 +112,6 @@ export function buildLiquidityTimeline(state, days = 14, selected = "all") {
       income:scoped.nextIncome,unknownTime:events.some(e=>!e.time && (deltaFor(e,ids)!==0 || [...e.deltas.keys()].some(a=>ids.has(a))))});
   }
   const nextFriday=shiftDay(today,(5-new Date(today+"T00:00:00Z").getUTCDay()+7)%7);
-  return {today,horizon,focus,unknownAccounts,provisional,accounts:balances.map(({id,name})=>({id,name})),rows,start:dollars(start),closing:dollars(pool),minimum:dollars(minimum),minimumDate,firstDeficit,firstAccountDeficit,nextIncome,nextFriday,minBeforeIncome:dollars(beforeIncome),
+  return {today,horizon,focus,unknownAccounts,provisional,provisionalTransfers,accounts:balances.map(({id,name})=>({id,name})),rows,start:dollars(start),closing:dollars(pool),minimum:dollars(minimum),minimumDate,firstDeficit,firstAccountDeficit,nextIncome,nextFriday,minBeforeIncome:dollars(beforeIncome),
     excluded:{...excluded,unassignedOut:dollars(excluded.unassignedOut),unassignedIn:dollars(excluded.unassignedIn),overdueOut:dollars(excluded.overdueOut),dueOut:dollars(excluded.dueOut)}};
 }

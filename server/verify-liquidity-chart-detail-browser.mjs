@@ -189,4 +189,39 @@ try {
   console.log("PASS saldo desconocido, cero confirmado y fechas inválidas",width,zoom);
   await c.close();
  }
+ // An unmatched inbound leg must not make coverage look guaranteed.
+ const unmatched=structuredClone(model);
+ unmatched.accounts=[
+  {id:1,name:"Checking QA",kind:"banco",openingBalance:17.50,sortOrder:1},
+  {id:2,name:"Savings QA",kind:"banco",openingBalance:200,sortOrder:2}
+ ];
+ unmatched.txns=[{id:1,monthId,date:"2026-12-26",section:"transferencia",week:4,
+  name:"Depósito sin par QA",amount:75.03,accountId:1,transferGroupId:1,transferLeg:"in"}];
+ for(const width of [320,390,430]){
+  const c=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",timezoneId:"America/New_York"});
+  await c.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
+  const p=await c.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(now);
+  await p.addInitScript(({unmatched,key})=>{
+   if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(unmatched));
+   localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));
+  },{unmatched,key});
+  await p.goto(base+"#/mapa-financiero");
+  const panel=p.locator(".lt-panel"),account=panel.getByLabel("Cuenta de liquidez"),kpis=panel.locator(".lt-kpis");
+  await kpis.waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  assert.match(await p.locator(".fm-warnings").innerText(),/Proyección provisional/);
+  await account.selectOption("1");
+  assert.match(await kpis.innerText(),/Disponible registrado\s*\$17\.5/);
+  assert.match(await panel.locator(".lt-snapshot").innerText(),/Saldo al final del horizonte\s*\$92\.53/);
+  assert.match(await panel.innerText(),/Proyección provisional\.[\s\S]*transferencias sin conciliar/);
+  assert.match(await kpis.innerText(),/Primer riesgo de liquidez\s*Por confirmar/);
+  assert.doesNotMatch(await kpis.innerText(),/Sin déficit/);
+  await account.selectOption("2");
+  assert.match(await kpis.innerText(),/Sin déficit/,"unrelated account retains its own evidence");
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  assert.deepEqual(errors,[]);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`overflow ${width}`);
+  console.log("PASS liquidez sin conciliación",width);
+  await c.close();
+ }
 }finally{await browser.close();}
