@@ -162,6 +162,7 @@ async function checkDrawer(full, width, reducedMotion) {
   const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,reducedMotion,hasTouch:true});
   await context.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());
   const page=await context.newPage();page.setDefaultTimeout(10000);
+  if(reducedMotion==="no-preference"){const cdp=await context.newCDPSession(page);await cdp.send("Emulation.setCPUThrottlingRate",{rate:4});}
   await page.clock.setFixedTime(new Date(`${day}T12:00:00`));
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.addInitScript(({key,model,full})=>{

@@ -56,12 +56,28 @@ export default function SidePanel({
       return panel.contains(document.activeElement);
     };
     if (focus()) return;
-    // With the slide animation, visibility may need a frame before focus is
-    // accepted. Stop immediately if the user has already focused an item.
-    let frame = requestAnimationFrame(() => {
-      if (!focus()) frame = requestAnimationFrame(focus);
-    });
-    return () => cancelAnimationFrame(frame);
+    // Visibility changes discretely during the normal-motion CSS transition.
+    // Two frames may still be hidden on a loaded phone. Retry only while this
+    // drawer is opening, bounded and cancellable; never steal from a newer
+    // modal or override focus already placed inside by the user.
+    let frame = 0;
+    let attempts = 0;
+    function retry() {
+      if (!panel?.isConnected || panel.getAttribute("aria-modal") !== "true" || panel.hasAttribute("inert")) return;
+      const active = activeModal();
+      if (active && active !== panel) return;
+      if (focus() || ++attempts >= 120) return;
+      frame = requestAnimationFrame(retry);
+    }
+    const onTransition = () => {
+      if (focus()) cancelAnimationFrame(frame);
+    };
+    panel?.addEventListener("transitionend", onTransition);
+    frame = requestAnimationFrame(retry);
+    return () => {
+      cancelAnimationFrame(frame);
+      panel?.removeEventListener("transitionend", onTransition);
+    };
   }, [drawerOpen]);
 
   return (
