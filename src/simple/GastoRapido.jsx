@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import TxnAccountField from "../TxnAccountField";
 import { accountBody, blankAccount, localTime } from "../txnCapture.js";
 import { confirmLedgerName } from "../ledgerConfirm.js";
@@ -16,6 +16,8 @@ import { setRetainedDraft, useDraftGuard } from "../draftGuard.js";
 import { cuentaDeCategoria } from "./topes.js";
 import { dayKey, isPastPanelDay } from "../dayClock.js";
 import { cargarPrefsControl, veredictoGasto } from "./controlDiario.js";
+import { gastoCashProjection, gastoCashRisk } from "./gastoLiquidity.js";
+import { fechaCorta } from "../format.js";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 
@@ -368,6 +370,11 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
   const veredicto = !planned && direction === "variable" && date === state.today && monto > 0
     ? veredictoGasto(state, monto, prefsControl)
     : null;
+  const cashAccountId = veredicto && !account.newAccount ? account.accountId : null;
+  const cashProjection = useMemo(() => gastoCashProjection(state, cashAccountId), [state, cashAccountId]);
+  const cashRisk = gastoCashRisk(cashProjection, monto);
+  const cashWarning = cashRisk?.kind === "deficit" ? `${cashRisk.account}: faltarían ${money(cashRisk.missing, {cents:true})} el ${fechaCorta(cashRisk.date)} sin entradas futuras`
+    : cashRisk?.kind === "unknown" ? `${cashRisk.account}: saldo sin confirmar` : null;
   const margenTras = (valor, periodo) => valor < 0 ? `faltan ${money(-valor)} ${periodo}` : `quedan ${money(valor)} ${periodo}`;
   const semanalTexto = prefsControl.semana === "lunes-domingo" ? "hasta el domingo" : "en los próximos 7 días";
   const variosGastos = <a className="s-link s-center" href={hrefOf("/plan")}>¿Varios gastos? Ve a Presupuesto →</a>;
@@ -530,8 +537,10 @@ export default function GastoRapido({ state, save, onSaved, onDirtyChange, autoF
       </div>
 
       {veredicto ? (
-        <details className={`s-veredicto is-${veredicto.nivel || "sin-limites"}`}>
-          <summary className="s-veredicto-titulo">{veredicto.titulo}{veredicto.sinLimites ? "" : ` · ${margenTras(veredicto.despuesHoy, "hoy")}`}</summary>
+        <details className={`s-veredicto is-${cashRisk && veredicto.nivel !== "pasado" ? "apretado" : veredicto.nivel || "sin-limites"}`}>
+          <summary className="s-veredicto-titulo">{cashWarning ? <span data-gasto-cash-warning>{cashWarning}</span> : <>{veredicto.titulo}{veredicto.sinLimites ? "" : ` · ${margenTras(veredicto.despuesHoy, "hoy")}`}</>}</summary>
+          {cashRisk ? <p className="s-muted">{cashRisk.kind === "deficit" ? `${cashRisk.existing ? "Ya había un faltante en esa cuenta; este gasto lo aumentaría. " : "El gasto adelantaría o provocaría un faltante. "}Prueba de 14 días con solo salidas fechadas registradas, sin contar entradas futuras ni previstos que puedan solaparse. No es una garantía del saldo bancario.` : "No se puede comprobar el saldo de esta cuenta con los datos actuales. El presupuesto no confirma dinero disponible."}</p> : null}
+          {cashRisk && !veredicto.sinLimites ? <p className="s-muted">Presupuesto: {margenTras(veredicto.despuesHoy, "hoy")}.</p> : null}
           {veredicto.sinLimites ? <p className="s-muted">{veredicto.texto}</p> : (
             <>
               <ul className="s-veredicto-barras">

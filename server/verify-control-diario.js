@@ -4,6 +4,7 @@
  * día, sin límites y día de renta (fijo grande hoy no salta el %).
  */
 import assert from "node:assert/strict";
+import { gastoCashProjection, gastoCashRisk } from "../src/simple/gastoLiquidity.js";
 import { presupuestoRitmo, estadoRitmoHoy, ritmoDisponible } from "../src/simple/hoyResumen.js";
 import {
   cargarPrefsControl, diasVentanaSemana, guardarPrefsControl,
@@ -48,6 +49,42 @@ check("normal: cabe y barras hoy/semana/mes", () => {
   assert.equal(v.despuesHoy, 208.33);
   assert.deepEqual(v.barras.map((b) => b.id), ["hoy", "semana", "mes"]);
   assert.equal(v.alternativa, null);
+});
+
+check("Gasto rápido: riesgo de saldo de esa cuenta sin contar entradas futuras", () => {
+  const s=estado({today:"2026-12-20",txns:[
+    {id:1,section:"variable",amount:40.02,date:"2026-12-22",accountId:1},
+    {id:2,section:"ingreso",amount:100,date:"2026-12-21",accountId:1},
+    {id:3,section:"variable",amount:90,date:"2026-12-22",accountId:2},
+    {id:4,section:"variable",amount:100,date:"2027-01-03",accountId:1},
+  ]});
+  s.accounts={rows:[{id:1,name:"Débito QA",kind:"banco",balanceToday:100.01,openingBalance:100.01},
+    {id:2,name:"Reserva QA",kind:"banco",balanceToday:200,openingBalance:200},
+    {id:3,name:"Crédito QA",kind:"tarjeta",balanceToday:0,openingBalance:0}]};
+  // Pending could describe the same future booked debit: never count both in
+  // the conservative recorded-only stress, and never credit a planned income.
+  s.plans={pending:[{id:9,section:"variable",amount:40.02,dueDate:"2026-12-22",accountId:1},
+    {id:10,section:"ingreso",amount:500,dueDate:"2026-12-21",accountId:1}]};
+  const before=JSON.stringify(s);
+  const p=gastoCashProjection(s,"1");
+  assert.equal(gastoCashRisk(p,59.99),null,"zero is not a deficit");
+  assert.deepEqual(gastoCashRisk(p,60),{kind:"deficit",account:"Débito QA",date:"2026-12-22",missing:0.01,existing:false});
+  assert.deepEqual(gastoCashRisk(p,100.02),{kind:"deficit",account:"Débito QA",date:"2026-12-20",missing:0.01,existing:false});
+  assert.equal(gastoCashRisk(gastoCashProjection(s,"2"),60),null,"never use another account's debit or credit");
+  assert.equal(gastoCashProjection(s,"3"),null,"card purchase is not a cash debit");
+  assert.equal(gastoCashProjection(s,""),null);assert.equal(gastoCashProjection(s,"99"),null);
+  assert.equal(JSON.stringify(s),before);
+  const unknown=structuredClone(s);unknown.accounts.rows[0].balanceToday=null;
+  assert.deepEqual(gastoCashRisk(gastoCashProjection(unknown,"1"),60),{kind:"unknown",account:"Débito QA"});
+  const invalid=structuredClone(s);invalid.ledger[0].transactions[0].amount=40.005;
+  assert.deepEqual(gastoCashRisk(gastoCashProjection(invalid,"1"),60),{kind:"unknown",account:"Débito QA"});
+  assert.equal(gastoCashRisk(gastoCashProjection(s,"2"),60),null);
+  assert.equal(gastoCashRisk(p,60.005),null,"no subcent hypothesis");
+  const orphan=structuredClone(s);orphan.ledger[0].transactions.push({id:99,section:"transferencia",date:"2026-12-21",accountId:1,transferGroupId:8,transferLeg:"in",amount:200});
+  assert.deepEqual(gastoCashRisk(gastoCashProjection(orphan,"1"),60),{kind:"unknown",account:"Débito QA"});
+  assert.equal(gastoCashRisk(gastoCashProjection(orphan,"2"),60),null,"unverified transfer does not contaminate a known unrelated account");
+  const existing=structuredClone(s);existing.accounts.rows[0].balanceToday=20;
+  assert.deepEqual(gastoCashRisk(gastoCashProjection(existing,"1"),1),{kind:"deficit",account:"Débito QA",date:"2026-12-22",missing:21.02,existing:true});
 });
 
 check("mes apretado: pasado con alternativa de mañana", () => {
