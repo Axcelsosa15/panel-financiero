@@ -89,7 +89,9 @@ function Hoja({ traza, val, conSigno, onClose }) {
       if (volver?.isConnected) volver.focus?.({ preventScroll: true });
     };
   }, []);
-  const ok = traza.cuadra && traza.partesCompletas !== false;
+  const sinDatos = traza.sinDatos === true;
+  const totalTexto = sinDatos ? "Sin datos" : importe(conSigno, traza.total);
+  const ok = !sinDatos && traza.cuadra && traza.partesCompletas !== false;
   const registroProvisional = !ok && traza.cuadraRegistro === true && Boolean(traza.provisional?.length);
   const titulo = `${traza.titulo}${fecha(traza.hasta) ? ` · hasta el ${fecha(traza.hasta)}` : ""}`;
   return (
@@ -108,18 +110,18 @@ function Hoja({ traza, val, conSigno, onClose }) {
         <header className="disp-traza-head s-card-head">
           <div>
             <h2 id="disp-traza-title">{titulo}</h2>
-            <p className="disp-traza-total" data-traza-total="" style={{ "--n": importe(conSigno, traza.total).length }}>{importe(conSigno, traza.total)}</p>
+            <p className="disp-traza-total" data-traza-total="" style={{ "--n": totalTexto.length }}>{totalTexto}</p>
           </div>
           <button type="button" className="disp-traza-cerrar" onClick={salir} aria-label="Cerrar de dónde sale">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </header>
-        {traza.pasos ? <Pasos pasos={traza.pasos} val={val} conSigno={conSigno} alIr={onClose} /> : <Filas filas={traza.filas || []} val={val} conSigno={conSigno} alIr={onClose} />}
+        {sinDatos ? null : traza.pasos ? <Pasos pasos={traza.pasos} val={val} conSigno={conSigno} alIr={onClose} /> : <Filas filas={traza.filas || []} val={val} conSigno={conSigno} alIr={onClose} />}
         {traza.manana != null && ok ? (
           <p className="disp-nota disp-traza-manana" data-traza-manana="">{`Mañana, si hoy no gastas más y nada cambia: ${val(traza.manana)} para el día.`}</p>
         ) : null}
-        <p className={registroProvisional ? "disp-nota" : `disp-traza-cuadra${ok ? "" : " is-falla"}`} data-traza-cuadra={ok ? "si" : "no"} data-traza-registro={registroProvisional ? "provisional" : undefined} role={ok ? undefined : "status"}>
-          {ok
+        <p className={sinDatos || registroProvisional ? "disp-nota" : `disp-traza-cuadra${ok ? "" : " is-falla"}`} data-traza-cuadra={ok ? "si" : "no"} data-traza-registro={registroProvisional ? "provisional" : undefined} role={ok ? undefined : "status"}>
+          {sinDatos ? "Faltan datos para confirmar esta cifra. No se muestra un saldo de cero." : ok
             ? "✓ Cuadra al centavo"
             : registroProvisional ? "La suma del registro coincide, pero faltan datos por confirmar."
               : traza.ilegible
@@ -128,11 +130,11 @@ function Hoja({ traza, val, conSigno, onClose }) {
         </p>
         {traza.provisional?.length ? (
           <div className="disp-traza-provisional" data-traza-provisional="" role="note">
-            <p>{registroProvisional ? "Saldo registrado provisional:" : ok ? "Cuadra con lo que hay, pero la cifra es provisional:" : "Además, la cifra es provisional:"}</p>
+            <p>{sinDatos ? "Datos pendientes:" : registroProvisional ? "Saldo registrado provisional:" : ok ? "Cuadra con lo que hay, pero la cifra es provisional:" : "Además, la cifra es provisional:"}</p>
             <ul>{traza.provisional.map((motivo) => <li key={motivo}>{motivo}</li>)}</ul>
           </div>
         ) : null}
-        <p className="disp-nota">Las flechas abren la cuenta, deuda, gasto fijo o movimiento de donde sale cada parte.</p>
+        {sinDatos ? null : <p className="disp-nota">Las flechas abren la cuenta, deuda, gasto fijo o movimiento de donde sale cada parte.</p>}
       </div>
     </dialog>
   );
