@@ -337,7 +337,7 @@ function monthTotals(txns, monthId) {
   const flow = totals.ingreso - totals.fijo - totals.variable - totals.ahorro - totals.deuda;
   const spent = totals.fijo + totals.variable + totals.deuda;
   const hasData = totals.ingreso + totals.fijo + totals.variable + totals.ahorro + totals.deuda > 0;
-  return { ...Object.fromEntries(Object.entries(totals).map(([key,value])=>[key,value/100])), flow:flow/100, spent:spent/100, hasData };
+  return { ingreso:totals.ingreso/100, fijo:totals.fijo/100, variable:totals.variable/100, ahorro:totals.ahorro/100, deuda:totals.deuda/100, flow:flow/100, spent:spent/100, hasData };
 }
 
 function paymentStatus(balance, minPayment, paidInDueMonth, hasDue) {
