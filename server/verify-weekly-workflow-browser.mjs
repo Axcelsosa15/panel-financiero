@@ -9,7 +9,7 @@ import {partsFor} from "./installments.js";
 import {pairKey} from "./reconciliationReviews.js";
 import {assignToBudget,compute} from "./finance.js";
 import {semanaSinLinea} from "../src/semanaSinLinea.js";
-import {ledgerDayHref,shiftedLedgerDayHref} from "../src/ledgerDayRoute.js";
+import {ledgerDayHref,shiftedLedgerDayHref,adjacentLedgerWeek} from "../src/ledgerDayRoute.js";
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined});
 const key="panel-financiero-model-v1",base="http://127.0.0.1:4173/panel-financiero/#";
 const cases=[["2027-01",31],["2027-02",28],["2028-02",29],["2027-04",30]];
@@ -165,6 +165,9 @@ for(const [width,route,daily] of [[320,"simple","actual"],[390,"simple","v3"],[4
  assert.equal(ledgerDayHref([feb,march,plan],plan,"2028-03-03"),"#/mes/13/dia/2028-03-03");
  assert.equal(ledgerDayHref([feb,march,plan],feb,"2028-02-30"),null);
  assert.equal(shiftedLedgerDayHref([feb,march],march,"2028-03-31",1),null);
+ assert.equal(adjacentLedgerWeek([feb,march,plan],feb,{from:"2028-02-22",to:"2028-02-29"},1).href,"#/mes/12/semana/1");
+ assert.equal(adjacentLedgerWeek([feb,march,plan],march,{from:"2028-03-01",to:"2028-03-07"},-1).href,"#/mes/11/semana/4");
+ assert.equal(adjacentLedgerWeek([feb,march],march,{from:"2028-03-22",to:"2028-03-31"},1),null);
 }
 // Crossing month boundaries must follow the calendar, not the old month id.
 for(const [width,prefix] of [[320,"/plan/mes"],[390,"/plan/mes"],[430,"/plan/mes"],[1280,"/mes"]]){
@@ -192,8 +195,38 @@ for(const [width,prefix] of [[320,"/plan/mes"],[390,"/plan/mes"],[430,"/plan/mes
   assert.equal(new URL(p.url()).hash,"#"+route(jan,"2027-01-01"),"missing month keeps previous ledger");
   assert.equal(await input.inputValue(),"2027-01-01");
   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"navigation is read-only");
+  const weekly=(m,w)=>prefix+"/"+m.id+"/semana/"+w;
+  await p.goto(base+weekly(dec,4));
+  const nextWeek=p.getByRole("link",{name:/^Semana siguiente/});await nextWeek.waitFor();
+  assert.equal(await nextWeek.getAttribute("href"),"#"+weekly(jan,1),"week 4 crosses to January week 1");
+  await nextWeek.click();await p.waitForURL(url=>url.hash==="#"+weekly(jan,1));
+  const weekTotals=p.getByRole("region",{name:"Totales de la semana"});await weekTotals.waitFor();
+  assert.match(await weekTotals.innerText(),/\$75\.03/);
+  const dateField=prefix.startsWith("/plan")?p.locator('form input[type="date"]').first():p.locator('form.add-form input[type="date"]');
+  assert.equal(await dateField.inputValue(),"2027-01-01","capture date defaults to the displayed week");
+  const todayWeekLink=p.getByRole("navigation",{name:"Otras semanas"}).getByRole("link",{name:/^Hoy/});
+  assert.equal(await todayWeekLink.getAttribute("href"),"#"+route(dec,"2026-12-27"));
+  const prevWeek=p.getByRole("link",{name:/^Semana anterior/});
+  assert.equal(await prevWeek.getAttribute("href"),"#"+weekly(dec,4));
+  // The previous ledger must remain read-only, including if a draft is discarded.
+  const capture=prefix.startsWith("/plan")?p.getByRole("region",{name:"Agregar a la semana"}):p.locator("form.add-form");
+  const amount=capture.getByRole("textbox",{name:"Monto",exact:true});
+  await amount.fill("7.25");
+  await Promise.all([p.waitForEvent("dialog").then(d=>{assert.match(d.message(),/cambios sin guardar/);return d.dismiss();}),prevWeek.click()]);
+  await p.waitForURL(url=>url.hash==="#"+weekly(jan,1));
+  assert.equal(await amount.inputValue(),"7.25");
+  await Promise.all([p.waitForEvent("dialog").then(d=>{assert.match(d.message(),/cambios sin guardar/);return d.accept();}),prevWeek.click()]);
+  await p.waitForURL(url=>url.hash==="#"+weekly(dec,4));
+  assert.equal(await amount.inputValue(),"");
+  assert.equal(await dateField.inputValue(),"2026-12-27");
+  assert.match(await weekTotals.innerText(),/\$0\.01/);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  await p.goto(base+weekly(jan,4));
+  const absent=p.getByRole("link",{name:/^No hay semana siguiente/});
+  if(await absent.count()) assert.equal(await absent.getAttribute("href"),null);
+  else assert.equal(await p.getByRole("link",{name:/^Semana siguiente/}).count(),0);
   assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-  console.log("PASS navegación diaria cambia mes, Hoy, selector y mes ausente",width,prefix);
+  console.log("PASS navegación diaria y semanal cambia mes, Hoy, selector y mes ausente",width,prefix);
  }finally{await cx.close();}
 }
 console.log("PASS weekly workflow 8 calendar/viewport cases");
