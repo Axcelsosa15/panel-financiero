@@ -526,6 +526,7 @@ export function planPaycheck(state, input) {
     conditionalMargin: dollars(free - knownCents),
   };
   if (pendingPlans.count) warnings.push("Hay previstos pendientes hasta el cobro que no están incluidos por separado. Revisa si ya los reservaste o si son adicionales.");
+  if (pendingPlans.undatedCount) warnings.push(`${pendingPlans.undatedCount} ${pendingPlans.undatedCount === 1 ? "previsto pendiente sin fecha válida" : "previstos pendientes sin fecha válida"}; no se puede saber si vence antes de cobrar.`);
 
   return {
     overtime: dollars(overtime),

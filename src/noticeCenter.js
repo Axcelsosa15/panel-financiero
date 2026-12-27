@@ -6,6 +6,7 @@ import {senalesHoy,senalesMetas,senalesCheque,senalesPatrones,senalesPresupuesto
 import {pendingPressureRows} from "./panoramaSignals.js";
 import {obligacionesIncompletas} from "./obligacionesIncompletas.js";
 import {paycheckDefaults,planPaycheck} from "./paycheck.js";
+import {validDate} from "./financialMap.js";
 export {makeNotice,noticeRevision,createNoticeStore} from "./noticeStore.js";
 const list=v=>Array.isArray(v)?v:[];
 const byKey=rows=>[...rows].sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
@@ -24,9 +25,11 @@ export function noticeForSignal(signal,state){
  return makeNotice({id:"signal:"+signal.id,title:signal.label,detail:signal.status,href:signal.href,level:signal.level,policy:state?"compact":"never",evidence});
 }
 export function noticeForPendingPlans(state,plan,payday){
- const p=plan?.pendingPlans;if(!p?.count)return null;
- const rows=byKey(list(state?.plans?.pending).filter(r=>r.paidTxnId==null&&!r.paid&&r.section!=="ingreso"&&r.dueDate&&r.dueDate<=payday).map(r=>[r.id,r.name,r.amount,r.dueDate,r.section,r.accountId,r.category,r.saved]));
- return makeNotice({id:"paycheck:pending-plans",title:"Previstos pendientes hasta el cobro",detail:`${p.count} ${p.count===1?"previsto pendiente":"previstos pendientes"}. Revisa si ya están reservados; el margen sigue provisional.`,href:"#/metas",level:"warn",policy:"compact",evidence:[payday,p,rows]});
+ const p=plan?.pendingPlans;if(!p||!(p.count||p.undatedCount))return null;
+ const rows=byKey(list(state?.plans?.pending).filter(r=>r.paidTxnId==null&&!r.paid&&r.section!=="ingreso"&&(!validDate(r.dueDate)||r.dueDate<=payday)).map(r=>[r.id,r.name,r.amount,r.dueDate,r.section,r.accountId,r.category,r.saved]));
+ const dated=p.count?`${p.count} ${p.count===1?"previsto pendiente":"previstos pendientes"} hasta el cobro.`:"";
+ const undated=p.undatedCount?`${p.undatedCount} ${p.undatedCount===1?"previsto":"previstos"} sin fecha válida.`:"";
+ return makeNotice({id:"paycheck:pending-plans",title:"Previstos pendientes hasta el cobro",detail:[dated,undated,"Revisa si ya están reservados; el margen sigue provisional."].filter(Boolean).join(" "),href:"#/metas",level:"warn",policy:"compact",evidence:[payday,p,rows]});
 }
 export function noticeForUnassigned(state){
  const count=state?.accounts?.withoutAccount||0;if(!count)return null;
