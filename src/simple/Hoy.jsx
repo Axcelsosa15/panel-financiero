@@ -105,6 +105,12 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const [creating, setCreating] = useState(false);
   const [movimientosAbiertos, setMovimientosAbiertos] = useState(false);
   const [periodoMov, setPeriodoMov] = useState("hoy");
+  const editControl = useRef(null);
+  const prepareMovesScope = () => {
+    if (!(editControl.current?.allowScopeChange() ?? true)) return false;
+    editControl.current?.clearScopeChange();
+    return true;
+  };
   const [widgets, setWidgets] = useState(() => loadHoyWidgets());
   const shown = (id) => isWidgetShown(widgets, id);
   const paycheck = usePaycheckPeek(state, layoutV3 && shown("cheque"));
@@ -146,9 +152,11 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const raizHoy = useRef(null);
   const { reacomodar, alTocar } = useReacomodo(raizHoy);
   const changeWidgets = (fn) => {
+    if (shown("movimientos") && !isWidgetShown(fn(widgets), "movimientos") && !prepareMovesScope()) return false;
     // Desde el editor, el editor se queda bajo el dedo aunque arriba cambien las tarjetas.
     reacomodar((boton) => (!arreglando || boton?.closest(".s-widgets") ? ".s-widgets" : ""));
     setWidgets((current) => saveHoyWidgets(fn(current)));
+    return true;
   };
   const resetWidgets = () => changeWidgets(() => resetHoyWidgets());
   // Quitar siempre deja «Deshacer» unos segundos: vuelve todo como estaba antes del toque.
@@ -159,13 +167,11 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
     return () => clearTimeout(timer);
   }, [deshacer]);
   const quitarWidgets = (ids, label) => {
-    setDeshacer({ label, prev: widgets });
-    changeWidgets((current) => ids.reduce((acc, id) => (isWidgetShown(acc, id) ? toggleHoyWidget(acc, id) : acc), current));
+    if (changeWidgets((current) => ids.reduce((acc, id) => (isWidgetShown(acc, id) ? toggleHoyWidget(acc, id) : acc), current))) setDeshacer({ label, prev: widgets });
   };
   const deshacerQuitar = () => {
     if (!deshacer) return;
-    changeWidgets(() => deshacer.prev);
-    setDeshacer(null);
+    if (changeWidgets(() => deshacer.prev)) setDeshacer(null);
   };
   // «Ordenar en pantalla»: cada tarjeta trae ↑ ↓ y Quitar ahí mismo. Se entra
   // con el botón de abajo o manteniendo presionada una tarjeta.
@@ -353,7 +359,7 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
           </div>
         </header>
         {layoutV3 ? <>
-<div className="s-seg s-v3-periods" role="group" aria-label="Período de movimientos">{[["hoy","Hoy"],["semana","Semana"],["mes","Mes"]].map(([id,label])=><button type="button" key={id} aria-pressed={periodoMov===id} className={periodoMov===id?"is-on":""} onClick={()=>{setPeriodoMov(id);setMovimientosAbiertos(false);}}>{label}</button>)}</div>
+<div className="s-seg s-v3-periods" role="group" aria-label="Período de movimientos">{[["hoy","Hoy"],["semana","Semana"],["mes","Mes"]].map(([id,label])=><button type="button" key={id} aria-pressed={periodoMov===id} className={periodoMov===id?"is-on":""} onClick={()=>{if(periodoMov!==id && prepareMovesScope()){setPeriodoMov(id);setMovimientosAbiertos(false);}}}>{label}</button>)}</div>
         <dl className="s-v3-move-kpis" aria-label={`Totales: ${movesLabel}`}>
           <div><dt>Entradas</dt><dd className="s-amount-in">{money(displayedTotal.entro)}</dd></div>
           <div><dt>Salidas</dt><dd>{money(displayedTotal.salio)}</dd></div>
@@ -374,13 +380,13 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
         ) : null}
         {displayedMoves.length ? (
           <>
-            <TxnEditList state={state} save={save} rows={movimientos.visibles} month={activeLedger(state)?.month} label={movesLabel} showDate={activePeriod !== "hoy"} colorCategoria={colorCategoria} />
+            <TxnEditList controlRef={editControl} state={state} save={save} rows={movimientos.visibles} month={activeLedger(state)?.month} label={movesLabel} showDate={activePeriod !== "hoy"} colorCategoria={colorCategoria} />
             {movimientos.ocultos || movimientosAbiertos ? (
               <button
                 type="button"
                 className="s-hoy-moves-toggle"
                 aria-expanded={movimientosAbiertos}
-                onClick={() => setMovimientosAbiertos((value) => !value)}
+                onClick={() => { if (!movimientosAbiertos || prepareMovesScope()) setMovimientosAbiertos((value) => !value); }}
               >
                 {movimientosAbiertos
                   ? "Ver menos"
