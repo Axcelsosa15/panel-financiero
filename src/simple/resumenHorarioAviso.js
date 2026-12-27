@@ -14,6 +14,7 @@ export function resumenHorarioAviso(settings) {
   return horas.map((hora, indice) => `${DIAS[indice]} ${textoHora(hora)}`).join(" · ");
 }
 
+/** @param {{ storage?: Pick<Storage,"getItem"> }} [options] */
 export function leerResumenHorarioAviso({ storage } = {}) {
   try {
     const text = getStorage(storage)?.getItem(STORAGE_KEY);
