@@ -1,5 +1,5 @@
 /**
- * Reloj del panel y cuenta regresiva al cierre del día (12:00 AM).
+ * Reloj del panel y cuenta regresiva al cambio del día calendario (12:00 AM).
  *
  * El panel decide qué día es «hoy» con la hora local del teléfono o la
  * computadora (clientStore → compute(model, new Date())). Aquí se usa la misma
