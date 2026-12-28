@@ -30,10 +30,21 @@ export function verifiedTransferPair(legs, { accountFor, duplicateTxn, validDate
   return { out, inn, a, b, amount };
 }
 
+/** Creation IDs are optional on old rows. Repeated immutable identities
+ * invalidate evidence without deleting or identifying either original row.
+ * Hex case aliases count only for ambiguity, never upgrade a legacy value. */
+export function duplicateCreationIdentity(txns) {
+  const key=t=>typeof t?.creationId==="string"&&/^[a-f0-9]{32}$/i.test(t.creationId)?t.creationId.toLowerCase():null;
+  const counts=new Map();
+  for(const txn of txns){const id=key(txn);if(id!=null)counts.set(id,(counts.get(id)||0)+1);}
+  return txn=>{const id=key(txn);return id!=null&&counts.get(id)>1;};
+}
+
 /** Same numeric/string identity index used by Mapa financiero and Mapa bancario.
  * A duplicate ID or a mismatched typed reference is not verified evidence. */
 export function transferEvidenceLookups(accounts, txns) {
   const keyOf = transferIdentityKey;
+  const duplicateCreation=duplicateCreationIdentity(txns);
   const accountIndex = new Map(), duplicateAccounts = new Set(), txnCounts = new Map();
   for (const account of accounts) {
     const key = keyOf(account?.id);
@@ -51,7 +62,7 @@ export function transferEvidenceLookups(accounts, txns) {
     },
     duplicateTxn(txn) {
       const key=keyOf(txn?.id);
-      return !validId(txn?.id) || key==null || txnCounts.get(key)!==1;
+      return !validId(txn?.id) || key==null || txnCounts.get(key)!==1 || duplicateCreation(txn);
     },
   };
 }

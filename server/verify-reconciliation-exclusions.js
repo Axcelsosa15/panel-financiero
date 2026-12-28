@@ -246,3 +246,15 @@ for (const update of [
  assert.equal(JSON.stringify(model),before);
 }
 console.log("PASS excluded IDs with aliases, malformed evidence and linked payment aliases preserve all movement cents");
+
+// A later immutable creation-ID collision invalidates a previously accepted
+// exclusion, even if all numerical IDs are still unique.
+{
+ const repeated="a".repeat(32),model=fixture([row(1,{amount:7.25,creationId:repeated}),row(2,{amount:7.25,creationId:"b".repeat(32)})]);
+ exclude(model);model.txns.push(row(9,{amount:.01,name:"Independiente QA",creationId:repeated}));
+ const before=JSON.stringify(model),projection=resolveExclusions(model);
+ assert.equal(projection.records[0].status,"stale");assert.equal(projection.excludedIds.size,0);
+ assert.equal(projection.effectiveTxns.reduce((n,t)=>n+Math.round(t.amount*100),0),1451);
+ assert.throws(()=>applyDuplicateReview(model,{action:"distinct",ids:[1,2],key:pairKey(...model.txns.slice(0,2))},fail),/cambió|identidad/);
+ assert.equal(JSON.stringify(model),before);
+}

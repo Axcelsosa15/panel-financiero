@@ -265,3 +265,11 @@ const beforeInvalidCategory=JSON.stringify(invalidCategory);
 assert.throws(()=>applyBatchMethod(invalidCategory,[{id:9,signature:methodSignature(invalidCategoryRow),category:"Comida QA"}],undefined,"category"),/grupo cambió/);
 assert.equal(JSON.stringify(invalidCategory),beforeInvalidCategory);
 console.log("PASS bulk category cannot recategorize an amount that is not exact cents");
+
+{
+ const m=fixture(),shared="a".repeat(32);m.txns[0].creationId=shared;
+ m.txns.push({...m.txns[0],id:900,creationId:shared.toUpperCase()});
+ const before=JSON.stringify(m),selected=entries(m,[1,2],"ACH");
+ assert.throws(()=>applyBatchMethod(m,selected),/grupo cambió/,"immutable duplicate blocks the entire edit");
+ assert.equal(JSON.stringify(m),before);
+}

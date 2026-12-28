@@ -1,17 +1,17 @@
 import { leerBank } from "../server/bankTxn.js";
 import { isTransfer } from "../server/ledgerRules.js";
-import { exactTransferCents } from "./transferEvidence.js";
+import { exactTransferCents, duplicateCreationIdentity } from "./transferEvidence.js";
 
 // A numeric string alias is evidence of an ambiguous identity, not another
 // independently writable row. Keep only one canonical positive numeric ID.
 export function batchIdentityIndex(rows) {
-  const index=new Map();
+  const index=new Map(), repeated=duplicateCreationIdentity(rows||[]);
   for(const row of rows||[]) {
     const raw=row?.id;
     if(typeof raw!=="number"&&typeof raw!=="string")continue;
     const id=Number(raw);
     if(!Number.isSafeInteger(id)||id<=0)continue;
-    index.set(id,index.has(id)||raw!==id?null:row);
+    index.set(id,index.has(id)||raw!==id||repeated(row)?null:row);
   }
   return index;
 }

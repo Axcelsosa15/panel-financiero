@@ -1,6 +1,6 @@
 import {isTransfer} from "./ledgerRules.js";
 import { AMOUNT_MAX } from "./fieldParsers.js";
-import { exactTransferCents, transferIdentityKey } from "../src/transferEvidence.js";
+import { exactTransferCents, transferIdentityKey, duplicateCreationIdentity } from "../src/transferEvidence.js";
 import { validDate } from "../src/financialMap.js";
 import {isPlanConfirmationPair,normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 /**
@@ -16,11 +16,11 @@ const identityKey = id => transferIdentityKey(id) ?? String(id);
 // Numeric/string aliases are not separate trustworthy identities. Build a
 // unique index once for each projection, never select first/last duplicate.
 function identityIndex(rows) {
-  const counts = new Map(), unique = new Map();
+  const counts = new Map(), unique = new Map(), repeated=duplicateCreationIdentity(rows||[]);
   for (const row of rows || []) {
     const key=identityKey(row?.id);
     counts.set(key,(counts.get(key)||0)+1);
-    if(validId(row?.id)) unique.set(row.id,row);
+    if(validId(row?.id)&&!repeated(row)) unique.set(row.id,row);
   }
   for (const id of unique.keys()) if(counts.get(identityKey(id))!==1) unique.delete(id);
   return { unique, counts };

@@ -154,3 +154,13 @@ assert.equal(JSON.stringify(api.exportModel()),once);
  assert.equal(referenciasDudosas([{id:3,accountId:b,bank:{ref:repeated.ref}}],a).size,0,"other account is not a same-account collision");
 }
 console.log("PASS bank reference boundary: arrays reject, legacy collisions held without rewrite, other row saves and canonical replay remains idempotent");
+
+
+// Two numerical ledger rows with the same immutable operation identity are
+// not safe CSV link targets even when cent/date/account evidence matches.
+await blocked('repeated immutable operation ID',[
+ txn(1,{creationId:'a'.repeat(32)}),txn(2,{creationId:'a'.repeat(32)})
+],/identidad.*no confirmada/i);
+state=await load([txn(1,{creationId:'a'.repeat(32)}),txn(2,{creationId:'b'.repeat(32)})]);
+assert.deepEqual(review(state).candidatos.map(t=>t.id).sort(),[1,2]);
+state=await api.importBank({accountId:a,rows:body().rows});assert.equal(api.exportModel().txns.length,2);assert.equal(cents(state,a),7532);
