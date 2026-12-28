@@ -2,7 +2,8 @@ import {useMaster} from "../master/Master.jsx";
 import {immersiveHref} from "../master/immersiveRoutes.js";
 import { useMemo, useState } from "react";
 import { money, fechaCorta } from "../format";
-import { buildLiquidityTimeline } from "../liquidityTimeline";
+import { buildLiquidityTimeline, liquidityCashForecast } from "../liquidityTimeline";
+import { cashForecastDefaults, FORECAST_HORIZONS } from "../cashForecast";
 import { relativeDay, cushionNeeded, stepDay, dayChange, riskDays } from "../liquidezStats";
 import "./liquidityTimeline.css";
 
@@ -46,6 +47,65 @@ function LiquidityChart({ rows, active, onPick, paydayReference }) {
   </div>;
 }
 
+function CashForecastChart({ rows, floor }) {
+  if (!rows.length || rows.some(r => [r.opening, r.closing, r.low].some(n => n == null))) {
+    return <p className="fm-empty">Gráfico del pronóstico no disponible: saldo sin confirmar. <a href="#/cuentas">Revisar cuentas</a>.</p>;
+  }
+  const values = rows.flatMap(r => [r.closing, r.low, r.opening, floor]);
+  const high = Math.max(0, ...values), low = Math.min(0, ...values), spread = Math.max(1, high - low);
+  const width = 720, height = 156, left = 8, right = 712, top = 12, bottom = 150;
+  const step = (right - left) / rows.length;
+  const x = i => left + (i + .5) * step;
+  const y = n => top + (high - n) / spread * (bottom - top);
+  const points = rows.map((r, i) => x(i) + "," + y(r.low)).join(" ");
+  const tickIndices = [...new Set([0, Math.round((rows.length - 1) / 3), Math.round((rows.length - 1) * 2 / 3), rows.length - 1])];
+  return <div className="cf-chart-wrap">
+    <svg className="cf-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Pronóstico diario de saldo consolidado">
+      {[top, (top + bottom) / 2, bottom].map(line => <line key={line} x1={left} y1={line} x2={right} y2={line} className="lt-grid"/>)}
+      <line x1={left} y1={y(0)} x2={right} y2={y(0)} className="lt-zero"/>
+      {floor > 0 ? <line x1={left} y1={y(floor)} x2={right} y2={y(floor)} className="cf-floor-line"/> : null}
+      <polyline points={points} className="lt-minimum-line"/>
+      {rows.map((r, i) => r.low < floor ? <circle key={r.date} cx={x(i)} cy={y(r.low)} r={Math.min(3, step * .27)} className="lt-risk-dot"/> : null)}
+    </svg>
+    <div className="lt-chart-dates">{tickIndices.map(i => <span key={i} className="lt-date-tick" data-tick-index={i} style={{"--lt-tick-x": x(i) / width * 100 + "%"}}><span className="lt-date-label">{fechaCorta(rows[i].date)}</span></span>)}</div>
+  </div>;
+}
+
+function CashForecastPanel({ state }) {
+  const defaults = useMemo(() => cashForecastDefaults(state), [state]);
+  const [horizon, setHorizon] = useState(30);
+  const [weekly, setWeekly] = useState(defaults.weekly || "0");
+  const forecast = useMemo(() => liquidityCashForecast(state, horizon, weekly), [state, horizon, weekly]);
+  const lowLabel = forecast.minimum == null ? "Saldo sin confirmar" : money(forecast.minimum);
+  const floorDrop = forecast.firstBelowFloor;
+  return <section className="cf-panel" aria-label="Pronóstico de flujo de caja">
+    <div className="fm-heading fm-wrap">
+      <div>
+        <h2>Pronóstico de flujo de caja</h2>
+        <p className="hint">{fechaCorta(forecast.today)} – {fechaCorta(forecast.horizon)} · saldo líquido, cobros, planes de ingreso, fijos, mínimos, cuotas y gastos planeados. Solo lectura.</p>
+      </div>
+      <div className="cf-horizons" role="group" aria-label="Horizonte del pronóstico">
+        {FORECAST_HORIZONS.map(n => <button type="button" key={n} className="ghost cf-horizon-btn" aria-pressed={horizon === n} onClick={() => setHorizon(n)}>{n} días</button>)}
+      </div>
+    </div>
+    <div className="cf-kpis">
+      <article><span>Saldo líquido hoy</span><strong>{forecast.start == null ? "Sin confirmar" : money(forecast.start)}</strong><small>Banco y efectivo</small></article>
+      <article><span>Punto más bajo</span><strong className={forecast.minimum < 0 || forecast.belowFloor ? "fm-negative" : ""} data-forecast-low>{lowLabel}</strong><small>{forecast.minimumDate ? fechaCorta(forecast.minimumDate) + " · " + relativeDay(forecast.today, forecast.minimumDate) : "Sin fecha"}</small></article>
+      <article><span>Baja del mínimo</span><strong className={floorDrop ? "fm-negative" : ""} data-forecast-floor-date>{floorDrop ? fechaCorta(floorDrop) : "No baja"}</strong><small>{floorDrop ? "Saldo protegido " + money(forecast.floor) : "Se mantiene en o sobre " + money(forecast.floor)}</small></article>
+      <article><span>Saldo al día {horizon}</span><strong className={forecast.closing < 0 ? "fm-negative" : ""}>{forecast.closing == null ? "Sin confirmar" : money(forecast.closing)}</strong><small>Cierre del horizonte</small></article>
+    </div>
+    <div className="cf-horizon-grid" aria-label="Mínimos a 30, 60 y 90 días">
+      {forecast.horizons.map(row => <article key={row.days}><span>{row.days} días</span><strong className={row.low < forecast.floor || row.low < 0 ? "fm-negative" : ""}>{row.low == null ? "—" : money(row.low)}</strong><small>{row.lowDate ? fechaCorta(row.lowDate) : "Sin fecha"}{row.firstBelowFloor && row.firstBelowFloor !== row.lowDate ? " · bajo el mínimo el " + fechaCorta(row.firstBelowFloor) : row.firstBelowFloor ? " · bajo el mínimo" : ""}</small></article>)}
+    </div>
+    <label className="fm-control cf-weekly">Si gasto por semana
+      <input className="edit" inputMode="decimal" aria-label="Si gasto por semana" value={weekly} onChange={e => setWeekly(e.target.value)} />
+    </label>
+    <p className="hint">El escenario semanal no guarda ni cambia Cheque, el libro ni los planes. {forecast.net > 0 ? "Usa el cheque neto de " + money(forecast.net) + " cada cobro." : "Sin cheque neto guardado: suma ingresos registrados y planes de ingreso."} <a href="#/cheque">Abrir Cheque</a></p>
+    {forecast.warnings.length > 0 ? <ul className="cf-warnings">{forecast.warnings.slice(0, 4).map(text => <li key={text}>{text}</li>)}</ul> : null}
+    <CashForecastChart rows={forecast.rows} floor={forecast.floor || 0} />
+  </section>;
+}
+
 export default function LiquidityTimeline({state, projection, onOpenDay}) {
   const {powerhouse}=useMaster();
   const [days,setDays]=useState(14);
@@ -69,7 +129,7 @@ export default function LiquidityTimeline({state, projection, onOpenDay}) {
   const provisional=timeline.provisional;
   const scopedAccounts=(projection?.accounts || []).filter(a=>a.kind!=="tarjeta" && (timeline.focus==="all" || String(a.id)===String(timeline.focus)));
   const invalidDates=scopedAccounts.reduce((sum,a)=>sum+a.invalidDatedLedger,0);
-  return <section className="lt-panel" aria-label="Proyección diaria de liquidez">
+  return <><CashForecastPanel state={state}/><section className="lt-panel" aria-label="Proyección diaria de liquidez">
     <div className="fm-heading fm-wrap"><div><h2>Liquidez diaria</h2><p className="hint">{fechaCorta(timeline.today)} – {fechaCorta(timeline.horizon)} · proyección desde hoy para {focusName}</p></div>
       <div className="lt-controls">
         <label className="fm-control">Horizonte<select aria-label="Horizonte de liquidez" className="edit" value={days} onChange={e=>setDays(+e.target.value)}>{rangeOptions.map(n=><option key={n} value={n}>{n} días</option>)}</select></label>
@@ -113,5 +173,5 @@ export default function LiquidityTimeline({state, projection, onOpenDay}) {
         <p className="hint">No se restan obligaciones sin cuenta para evitar duplicar pagos que ya anotaste como previstos. Esta proyección no garantiza disponibilidad real; no incluye saldos bancarios en vivo, crédito ni ingresos sin registrar. <a href="#/proximos">Revisar vencimientos</a> · <a href={powerhouse?immersiveHref("#/metas"):"#/metas"}>Revisar previstos</a></p>
       </div>
     </>}
-  </section>;
+  </section></>;
 }
