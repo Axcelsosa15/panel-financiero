@@ -484,8 +484,11 @@ export default function MesPlan({ state, save, route }) {
           <div className="s-card-head">
             <h3>Plan por categoría</h3>
             {overCount ? <span className="s-pill is-warn">{cuenta(overCount, "pasada", "pasadas")}</span> : null}
-            <a className="s-link" href="#/plan/presupuesto">Editar límites →</a>
+            <a className="s-link" href="#/plan/presupuesto">Editar límites vigentes →</a>
           </div>
+          <p className="s-hint">{current.kind === "history"
+            ? "Comparación con los límites vigentes, no es el presupuesto histórico."
+            : "Los límites vigentes se comparten entre meses."}</p>
           {plan.length === 0 ? (
             <p className="s-muted">Aún no hay gastos ni límites en este mes.</p>
           ) : (
