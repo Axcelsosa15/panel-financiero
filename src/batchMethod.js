@@ -1,4 +1,5 @@
 import { normalizeReviewEvents } from "../server/reconciliationReviews.js";
+import { isTransfer } from "../server/ledgerRules.js";
 
 // Method and note are normally metadata, but both are part of review evidence.
 // Protect even stale historical pairs: restoring their evidence can change totals.
@@ -14,7 +15,7 @@ const validMethod = value => value === null || (typeof value === "string" && val
 const validExistingNote = value => value === null || (typeof value === "string" && value.length <= 6000);
 const validAddition = value => typeof value === "string" && value === value.trim() && value.length > 0 && value.length <= 500;
 export const appendNote = (previous, addition) => previous ? previous + "\n" + addition : addition;
-const allowedRow = (row, protectedIds) => row.transferGroupId == null && row.section !== "transferencia" &&
+const allowedRow = (row, protectedIds) => !isTransfer(row) &&
   row.amount != null && !protectedIds.has(row.id);
 export const canBatchMethod = (row, protectedIds) => allowedRow(row, protectedIds) && validMethod(row.method ?? null);
 export const canBatchNote = (row, protectedIds) => allowedRow(row, protectedIds) && validExistingNote(row.notes ?? null);
