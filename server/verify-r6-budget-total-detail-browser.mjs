@@ -145,4 +145,36 @@ try{for(const w of [320,390,430,1280]){
    assert.deepEqual(errors,[]);console.log("PASS budget identity/date exact provisional and clean independent week",w,daily);
   }finally{await c.close();}
  }
+ // Aliased budget line identities cannot target an edit or a delete.
+ for(const [w,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+  const model=structuredClone(m),key="panel-financiero-model-v1";
+  model.budgetLines=[{id:1,group:"fijo",name:"Renta QA",monthlyAmount:100.01,dueDay:18,sortOrder:1,week:1},{id:"01",group:"variable",name:"Comida QA",monthlyAmount:20.02,sortOrder:2,week:2},{id:2,group:"variable",name:"Gas QA",monthlyAmount:30.03,sortOrder:3,week:3}];
+  model.txns=[];model.debts=[];
+  const c=await b.newContext({viewport:{width:w,height:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());const p=await c.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(10000);await p.clock.setFixedTime(now);
+   await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));}},{model,key,daily});
+   let before;
+   for(const path of ["#/plan/presupuesto/completo","#/presupuesto"]){
+    await p.goto(base+path);const indicators=p.getByRole("region",{name:"Indicadores de presupuesto"});await indicators.waitFor();before??=await p.evaluate(k=>localStorage.getItem(k),key);
+    assert.match(await indicators.innerText(),/líneas con identidad por confirmar/);assert.match(await indicators.innerText(),/\$150\.06/);
+    for(const [suffix,amount] of [["/1","$100.01"],["/2","$20.02"]]){
+     await p.goto(base+path+suffix);const row=p.locator("[data-budget-identity-uncertain]");await row.waitFor();
+     assert.match(await row.innerText(),/Identidad por confirmar/);assert.ok((await row.innerText()).includes(amount));
+     assert.equal(await row.locator("input").count(),0);assert.equal(await row.getByRole("button",{name:/Quitar/}).isEnabled(),false);
+     assert.equal(await row.getAttribute("id"),null);assert.equal(await row.locator('td[data-label="Diferencia"],td[data-label="Δ"]').innerText(),"—");
+     await indicators.locator(".cifra-traza").click();const sheet=p.getByRole("dialog");await sheet.waitFor();
+     assert.equal(await sheet.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"),"no");assert.match(await sheet.locator("[data-traza-provisional]").innerText(),/identidad/i);
+     assert.equal(await sheet.locator('a[href*="#budget-line-"]').count(),0);
+     await sheet.getByRole("button",{name:"Cerrar de dónde sale"}).click();
+     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    }
+    await p.goto(base+path+"/3");const clean=p.locator("#budget-line-2");await clean.waitFor();
+    assert.equal(await clean.getByRole("button",{name:/Quitar/}).isEnabled(),true);assert.ok(await clean.locator("input").count()>0);
+    assert.doesNotMatch(await indicators.innerText(),/Margen provisional/);
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+   }
+   assert.deepEqual(errors,[]);console.log("PASS ambiguous plan edits blocked, valid independent line editable",w,daily);
+  }finally{await c.close();}
+ }
 }finally{await b.close();}

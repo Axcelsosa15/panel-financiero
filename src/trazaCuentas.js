@@ -14,6 +14,7 @@ import { accountTotals, balanceHoy } from "./cuentasStats.js";
 import { validDate } from "./financialMap.js";
 import { transferEvidenceGroups, transferEvidenceLookups, transferIdentityKey, verifiedTransferPair } from "./transferEvidence.js";
 import { simpleSummary } from "./simple/simpleModel.js";
+import { budgetLineEvidence } from "./presupuestoStats.js";
 import { centsOf, cerrar, conDiferencia, fila, hrefDe, parte } from "./trazabilidad.js";
 
 const blank = (value) => value == null || value === "";
@@ -183,6 +184,8 @@ export function trazaPresupuesto(state) {
   const resumen = simpleSummary(state);
   if (!resumen.hasMonth) return null;
   const pendientes = new Set();
+  const identityUncertain=budgetLineEvidence(state);
+  if(GASTO.some(group=>(state.budget?.[group]?.lines||[]).some(identityUncertain)))pendientes.add("Hay límites del mes con identidad por confirmar.");
   const montoRegistrado = value => centavosRegistro(numeroRegistro(value)) / 100;
   const notaLegado = value => blank(value) ? "Monto sin confirmar · no suma" : centavosValidos(value) ? (value < 0 ? "Importe negativo por revisar" : null)
     : typeof value !== "number" || !Number.isFinite(value)
@@ -194,8 +197,8 @@ export function trazaPresupuesto(state) {
       if (!centavosValidos(line.monthlyAmount)) pendientes.add("Hay límites del mes con precisión no válida.");
       else if (line.monthlyAmount < 0) pendientes.add("Hay límites del mes con importe negativo.");
       return parte(line.name || "Sin nombre", montoRegistrado(line.monthlyAmount), 1, {
-        nota: [GRUPOS[grupo], line.week ? `Semana ${line.week}` : null, notaLegado(line.monthlyAmount)].filter(Boolean).join(" · "),
-        href: `#/presupuesto${line.week ? `/${line.week}` : ""}#budget-line-${encodeURIComponent(line.id)}`,
+        nota: [GRUPOS[grupo], line.week ? `Semana ${line.week}` : null, notaLegado(line.monthlyAmount), identityUncertain(line)?"Identidad por confirmar":null].filter(Boolean).join(" · "),
+        href: identityUncertain(line)?null:`#/presupuesto${line.week ? `/${line.week}` : ""}#budget-line-${encodeURIComponent(line.id)}`,
       });
     }));
   const { month, transactions } = state.ledger.find((row) => row.month.id === state.activeMonth.id);
@@ -241,6 +244,8 @@ export function trazaPresupuestoSemana(state, week) {
   const {duplicateTxn}=transferEvidenceLookups([],state.ledger.flatMap(row=>row.transactions||[]));
   const lines = GASTO.flatMap(group => state.budget?.[group]?.lines || []);
   const seleccion = GASTO.flatMap(group => bucket.groups?.[group]?.lines || []);
+  const identityUncertain=budgetLineEvidence(state);
+  if(seleccion.some(identityUncertain))pendientes.add("Hay límites con identidad por confirmar.");
   const selectedIds = new Set(seleccion.map(line => line.id));
   const byName = new Map();
   for (const line of lines) {
@@ -253,8 +258,8 @@ export function trazaPresupuestoSemana(state, week) {
     else if (!centavosValidos(line.monthlyAmount)) pendientes.add("Hay límites con precisión no válida.");
     else if (line.monthlyAmount < 0) pendientes.add("Hay límites con importe negativo.");
     return parte(line.name || "Sin nombre", centavosRegistro(numeroRegistro(line.monthlyAmount)) / 100, 1, {
-      nota: [GRUPOS[line.group], blank(line.monthlyAmount) ? "Monto sin confirmar · no suma" : !centavosValidos(line.monthlyAmount) ? `Original: ${String(line.monthlyAmount)}` : line.monthlyAmount < 0 ? "Importe negativo por revisar" : null].filter(Boolean).join(" · "),
-      href: `#/presupuesto/${week}#budget-line-${encodeURIComponent(line.id)}`,
+      nota: [GRUPOS[line.group], identityUncertain(line)?"Identidad por confirmar":null, blank(line.monthlyAmount) ? "Monto sin confirmar · no suma" : !centavosValidos(line.monthlyAmount) ? `Original: ${String(line.monthlyAmount)}` : line.monthlyAmount < 0 ? "Importe negativo por revisar" : null].filter(Boolean).join(" · "),
+      href: identityUncertain(line)?null:`#/presupuesto/${week}#budget-line-${encodeURIComponent(line.id)}`,
     });
   });
   const cuentas = new Map((state.accounts?.rows || []).map(row => [row.id, row.name]));

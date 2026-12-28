@@ -1,7 +1,7 @@
 /** Pruebas de src/presupuestoStats.js (página Presupuesto). */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { linesTotals, missingDueDay, weeklyLinesOf, biggestOverrun, weekStatus, weeklySpendNote, movimientosPorConfirmar, lineaRealPorConfirmar } from "../src/presupuestoStats.js";
+import { linesTotals, missingDueDay, weeklyLinesOf, biggestOverrun, weekStatus, weeklySpendNote, movimientosPorConfirmar, lineaRealPorConfirmar, planesPorConfirmar } from "../src/presupuestoStats.js";
 
 let t = linesTotals([
   { monthlyAmount: 100, spent: 40 },
@@ -106,3 +106,9 @@ const evidence={activeMonth:{id:2},ledger:[
 ]};
 assert.deepEqual(movimientosPorConfirmar(evidence).map(t=>t.id),[10,11]);
 assert.deepEqual(movimientosPorConfirmar(evidence,2),[]);
+
+const linesAmbiguous={budget:{fijo:{lines:[{id:1,monthlyAmount:100.01,week:1}]},variable:{lines:[{id:"01",monthlyAmount:20.02,week:2},{id:2,monthlyAmount:30.03,week:3}]}}};
+assert.equal(planesPorConfirmar(linesAmbiguous),2,"both alias identities must be provisional");
+assert.equal(planesPorConfirmar(linesAmbiguous,1),1);
+assert.equal(planesPorConfirmar(linesAmbiguous,2),1);
+assert.equal(planesPorConfirmar(linesAmbiguous,3),0);
