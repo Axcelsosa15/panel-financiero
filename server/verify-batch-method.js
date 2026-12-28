@@ -157,6 +157,32 @@ for(const [mode,change,undoMode] of [
 }
 console.log("PASS bank provenance: three modes, stale preview/inverse atomic rejection, exact field-only edit and undo");
 
+// Imported legacy legs can carry the snake_case group even when their
+// section says variable. They're transfers in the finance engine and must
+// not be relabeled or edited as ordinary spending, even with a fresh preview.
+for(const [mode,undoMode,change] of [["method","method",{method:"ACH"}],["append-note","undo-note",{append:"Comprobante"}],["category","undo-category",{category:"Comida QA"}]]){
+ const model=fixture(), ids=[9,10];
+ const entriesFor=()=>ids.map(id=>({id,signature:methodSignature(model.txns.find(t=>t.id===id)),...change}));
+ const beforeAlias=entriesFor();
+ model.txns.find(t=>t.id===10).transfer_group_id=88;
+ const batch=entriesFor();
+ const before=structuredClone(model);
+ assert.throws(()=>applyBatchMethod(model,batch,undefined,mode),/protegido/);
+ assert.deepEqual(model,before,"no partial write to the regular row");
+ assert.throws(()=>applyBatchMethod(model,beforeAlias,undefined,mode),/protegido/);
+ assert.deepEqual(model,before,"alias added after preview also rejects the whole batch");
+ const ordinary=fixture();
+ const saved=applyBatchMethod(ordinary,ids.map(id=>({id,signature:methodSignature(ordinary.txns.find(t=>t.id===id)),...change})),undefined,mode);
+ ordinary.txns.find(t=>t.id===10).transfer_group_id=88;
+ const changed=structuredClone(ordinary);
+ assert.throws(()=>applyBatchMethod(ordinary,saved,undefined,undoMode),/protegido/);
+ assert.deepEqual(ordinary,changed,"old inverse must not change a newly identified transfer");
+ store.set(key,JSON.stringify(before));
+ await assert.rejects(async()=>clientApi.batchMethod(batch,mode),/protegido/);
+ assert.deepEqual(JSON.parse(store.get(key)),before,"Pages rejected atomically");
+}
+console.log("PASS legacy transfer group protected by all three batch modes");
+
 await clientApi.importModel(fixture(),{replace:true});
 await verify(async()=>JSON.parse(store.get(key)),(e,mode)=>clientApi.batchMethod(e,mode),(id,body)=>clientApi.patchTxn(id,body),"Pages");
 await testPreviousUndo(async()=>JSON.parse(store.get(key)),id=>clientApi.deleteTxn(id),(e,mode)=>clientApi.batchMethod(e,mode),()=>clientApi.state(),"Pages");

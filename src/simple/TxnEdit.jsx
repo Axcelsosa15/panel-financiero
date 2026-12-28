@@ -14,6 +14,7 @@ import { expenseCategories, money, shortDate } from "./simpleModel.js";
 import { hora12 } from "../format";
 import { TXN_MOODS, TXN_MOOD_LABEL } from "../../server/txnMood.js";
 import { problemaMonto } from "./montoEdit.js";
+import { exactTransferCents } from "../transferEvidence.js";
 
 const pad = (value) => String(value).padStart(2, "0");
 
@@ -119,6 +120,11 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
         const range = monthRange((state.months?.plan || []).find((m) => m.id === txn.monthId) || month);
         const open = openId === txn.id;
         const isIn = txn.section === "ingreso";
+        const amountMissing = txn.amount == null || txn.amount === "";
+        const exact = exactTransferCents(txn.amount);
+        const amountUnverified = !amountMissing && (exact == null || exact < 0);
+        const amountLabel = amountMissing ? "Sin monto" : amountUnverified ? "Revisar monto" : money(txn.amount, cents(txn.amount));
+        const signedAmount = amountMissing || amountUnverified || exact === 0 ? amountLabel : `${isIn ? "+" : "−"}${amountLabel}`;
         const title = txn.notes || txn.name || (isIn ? "Ingreso" : "Gasto");
         const options = categories.filter((option) => option.group === txn.section);
         const pickable = txn.section === "variable" || txn.section === "fijo";
@@ -176,7 +182,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
               type="button"
               className="s-txn-row"
               aria-expanded={open}
-              aria-label={`${open ? "Cerrar" : "Editar"} ${title}, ${money(txn.amount, cents(txn.amount))}`}
+              aria-label={`${open ? "Cerrar" : "Editar"} ${title}, ${amountLabel}`}
               onClick={() => { if (!allowScopeChange()) return; setAccountDraft(null); setOpenId(open ? null : txn.id); }}
             >
               {showDate ? <span className="s-date-chip">{shortDate(txn.date)}</span> : null}
@@ -187,8 +193,8 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                 <strong>{title}</strong>
                 <small>{detalle}</small>
               </span>
-              <span className={isIn ? "s-amount-in" : "s-amount-out"}>
-                {isIn ? "+" : "−"}{money(txn.amount, cents(txn.amount))}
+              <span className={amountMissing || amountUnverified ? "s-amount-unknown s-muted" : isIn ? "s-amount-in" : "s-amount-out"}>
+                {signedAmount}
               </span>
               <span className="s-txn-edit" aria-hidden="true">{open ? "Cerrar" : "Editar"}</span>
             </button>
@@ -200,7 +206,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                 </label>
                 <label>
                   <span>Monto</span>
-                  <Edit kind="number" label="Monto" placeholder="0.00" value={txn.amount} validate={(next) => problemaMonto(next, txn.amount)} onSave={(value) => patch({ amount: value })} />
+                  <Edit kind="number" label="Monto" placeholder="0.00" value={txn.amount} preserveRawNumber={amountUnverified} validate={(next) => problemaMonto(next, txn.amount)} onSave={(value) => patch({ amount: value })} />
                 </label>
                 <label>
                   <span>Fecha</span>
@@ -252,7 +258,7 @@ export default function TxnEditList({ state, save, rows, month, showDate = false
                     type="button"
                     className="s-ghost is-danger"
                     disabled={savingAccount}
-                    onClick={() => { if (!window.confirm(`¿Quitar «${title}» de ${money(txn.amount, cents(txn.amount))}?`)) return; clearScopeChange(); save(() => api.deleteTxn(txn.id)).catch(() => {}); }}
+                    onClick={() => { if (!window.confirm(`¿Quitar «${title}» (${amountLabel})?`)) return; clearScopeChange(); save(() => api.deleteTxn(txn.id)).catch(() => {}); }}
                   >
                     Quitar
                   </button>
