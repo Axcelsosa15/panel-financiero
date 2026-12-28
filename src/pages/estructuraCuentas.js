@@ -119,7 +119,11 @@ export function buildAccountTree(state) {
     else {loose.push(debt);if(allCardKeys.has(numericIdentityKey(debt.accountId)))ambiguousLink=true;}
   }
   const cardDebts = loose.filter(esTarjetaDeuda).map(debtItem);
-  const otherDebts = loose.filter(debt => !esTarjetaDeuda(debt)).map(debtItem);
+  const otherDebtRows = loose.filter(debt => !esTarjetaDeuda(debt));
+  const otherDebts = otherDebtRows.map(debtItem);
+  // A rejected card link can leave a debt in another group. That group must
+  // not certify either duplicate identities or the same liability twice.
+  const ambiguousOtherDebt = otherDebts.some(item => !item.identityValid) || otherDebtRows.some(debt => allCardKeys.has(numericIdentityKey(debt.accountId)));
   const freeCards = tarjetas.filter(account => accountValid(account)&&!claims.has(account.id)).map(account => ({ id: account.id, name: account.name }));
   const ahorro = [
     ...savings.map(row => ({ id: "saving-" + row.id, name: row.name || "Ahorro sin nombre", detail: "Ahorro", amount: row.balance ?? null, href: "#/equity", source: "Capital" })),
@@ -138,7 +142,7 @@ export function buildAccountTree(state) {
     build(GRUPOS[0], { banks: porBanco(disponible, dir) }),
     (() => {
       const group = build(GRUPOS[1], { banks: porBanco(tarjetas, dir, account => accountValid(account)?linked.get(account.id) || null:null), items: cardDebts });
-      if(ambiguousLink||tarjetas.some(a=>!accountValid(a)))return {...group,total:{cents:null,partial:false},note:"Identidad de tarjeta o deuda por confirmar. No se suma ni se liga una cuenta ambigua."};
+      if(ambiguousLink||tarjetas.some(a=>!accountValid(a))||cardDebts.some(item=>!item.identityValid))return {...group,total:{cents:null,partial:false},note:"Identidad de tarjeta o deuda por confirmar. No se suma ni se liga una cuenta ambigua."};
       // Una misma tarjeta puede estar como cuenta y como deuda en Pasivos.
       // Mientras no estén ligadas, sumar las dos la contaría dos veces.
       if (tarjetas.length && cardDebts.length) return { ...group, total: { cents: null, partial: false }, note: "Una tarjeta puede salir dos veces: como cuenta y como deuda en Pasivos. Liga cada deuda a su tarjeta para ver el total." };
@@ -146,7 +150,10 @@ export function buildAccountTree(state) {
       if (noCuadran) return { ...group, note: `${noCuadran === 1 ? "1 tarjeta no cuadra" : `${noCuadran} tarjetas no cuadran`} con su deuda en Pasivos. El total usa el saldo de Cuentas.` };
       return group;
     })(),
-    build(GRUPOS[2], { items: otherDebts }),
+    (() => {
+      const group = build(GRUPOS[2], { items: otherDebts });
+      return ambiguousOtherDebt ? { ...group, total: { cents: null, partial: false }, note: "Identidad de deuda o vínculo de tarjeta por confirmar. No se suma una obligación ambigua." } : group;
+    })(),
     build(GRUPOS[3], { items: ahorro }),
     { ...build(GRUPOS[4], { items: fondeo }), total: { cents: null, partial: false } },
   ];

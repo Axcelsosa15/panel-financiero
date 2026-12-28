@@ -194,3 +194,20 @@ console.log("verify-deuda-tarjeta: OK");
  assert.equal(store.get(key),debtBefore);
  await clientApi.patchDebt(2,{accountId:3});assert.equal(saved().debts.find(d=>d.id===2).accountId,3);
 }
+
+// The destination group must not certify a sum made from ambiguous debt IDs.
+{
+ const m=fixture();
+ m.debts=[debt(1,"Préstamo vinculado QA","Personal",300,{accountId:2}),debt("1","Alias préstamo QA","Personal",300),debt(3,"Préstamo independiente QA","Personal",100.01)];
+ const before=JSON.stringify(m),tree=buildAccountTree(stateOf(m)),other=tree.groups.find(g=>g.id==="deudas"),cards=tree.groups.find(g=>g.id==="tarjetas");
+ assert.equal(other.total.cents,null,"ambiguous loans are retained but not certified");
+ assert.match(other.note,/Identidad.*confirmar/);
+ assert.deepEqual(other.items.map(d=>d.name),["Préstamo vinculado QA","Alias préstamo QA","Préstamo independiente QA"]);
+ assert.equal(cards.total.cents,null,"linked card remains provisional");
+ assert.equal(JSON.stringify(m),before);
+ const standalone=fixture();standalone.accounts=standalone.accounts.filter(a=>a.kind!=="tarjeta");
+ standalone.debts=[debt(1,"Tarjeta sin liga QA","Tarjeta",300),debt("01","Alias tarjeta deuda QA","Tarjeta",300),debt(3,"Préstamo sano QA","Personal",100.01)];
+ const separate=buildAccountTree(stateOf(standalone));
+ assert.equal(separate.groups.find(g=>g.id==="tarjetas").total.cents,null);
+ assert.equal(separate.groups.find(g=>g.id==="deudas").total.cents,10001,"unrelated loans retain their exact total");
+}

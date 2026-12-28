@@ -208,10 +208,15 @@ try {
       await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();await p.clock.setFixedTime(now);
       const m=fixture();m.accounts.push({...m.accounts[2],id:"3",name:"Alias tarjeta QA"},{id:4,name:"Tarjeta sana QA",kind:"tarjeta",openingBalance:7.25,sortOrder:4});
       m.debts[0].accountId=3;m.debts.push({...m.debts[0],id:"1",name:"Alias deuda QA",accountId:null},{...m.debts[0],id:2,name:"Deuda sana QA",accountId:null});
+      m.debts.push({...m.debts[0],id:5,name:"Préstamo vinculado QA",debtType:"Personal",currentBalance:300,accountId:3},{...m.debts[0],id:"05",name:"Alias préstamo QA",debtType:"Personal",currentBalance:300,accountId:null});
       await p.addInitScript(({m,key,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"v3":"actual",full:"actual"}));}},{m,key,width});
       await p.goto(root+"#/patrimonio");const tree=p.locator('[data-page-layout="cuentas"] [data-panel="estructura"]'),cards=tree.locator('[data-group="tarjetas"]');await tree.getByRole("heading",{name:"Estructura de cuentas"}).waitFor();
       const before=await p.evaluate(k=>localStorage.getItem(k),key);
       assert.match(await cards.innerText(),/Identidad de tarjeta o deuda por confirmar/);
+      const other=tree.locator('[data-group="deudas"]');assert.match(await other.innerText(),/Identidad de deuda o vínculo de tarjeta por confirmar/);
+      assert.equal(await other.locator("summary .ec-total").count(),0,"cannot certify $600 from ambiguous loan copies");
+      assert.match(await other.innerText(),/Préstamo vinculado QA[\s\S]*Alias préstamo QA/);
+      if(width===390&&process.env.EVIDENCE_DIR)await other.screenshot({path:process.env.EVIDENCE_DIR+"/deudas-identidad-390.png"});
       assert.equal(await cards.getByLabel("Tarjeta de Tarjeta QA deuda",{exact:true}).count(),0);assert.equal(await cards.getByLabel("Tarjeta de Alias deuda QA",{exact:true}).count(),0);
       assert.equal(await cards.getByRole("button",{name:/Desligar Tarjeta QA deuda/}).count(),0);
       const sane=cards.getByLabel("Tarjeta de Deuda sana QA",{exact:true});assert.deepEqual(await sane.locator("option").evaluateAll(xs=>xs.map(x=>x.value)),["","4"]);
