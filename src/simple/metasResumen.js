@@ -13,7 +13,7 @@
  * datos» y la pestaña se sigue pintando. `server/verify-resumen-metas.js` lo
  * prueba con estados vacíos y con basura.
  */
-import { financialStages } from "../etapas.js";
+import { financialStages, reserveInvalid, reserveValue } from "../etapas.js";
 import { liquidCashToday } from "../paycheck.js";
 import { validDate } from "../financialMap.js";
 
@@ -98,12 +98,13 @@ function etapaDe(state) {
 }
 
 function fondoDe(state, etapa) {
-  const reserve = finite(state?.kpis?.emergencyFund);
+  const reserve = reserveValue(state);
   const weeks = etapa.known ? etapa.reserveWeeks : null;
   const weeklySpend = etapa.known ? etapa.weeklySpend : null;
   const target = weeklySpend != null && weeklySpend > 0 ? weeklySpend * FONDO_SEMANAS.completa : null;
   return {
     reserve,
+    reserveInvalid: reserveInvalid(state),
     weeks: weeks != null && weeks >= 0 ? weeks : null,
     weeklySpend,
     unverified: etapa.unverified ?? 0,
