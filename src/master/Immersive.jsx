@@ -83,13 +83,13 @@ function Cockpit({state,onQuickAdd}){
  const plan=peek.plan&&!peek.plan.error?peek.plan:null;
  const pat=patrimonialSummary(state),moves=todayTxns(state),pending=pendingTxns(state);
  const cashAccounts=state.accounts?.rows?.filter(a=>["banco","efectivo"].includes(a.kind))||[];
- const cashKnown=cashAccounts.length>0&&cashAccounts.every(a=>a.openingBalance!==null&&a.openingBalance!==undefined&&a.openingBalance!=="");
+ const cashKnown=!peek.cashConfidence?.provisional&&cashAccounts.length>0&&cashAccounts.every(a=>a.openingBalance!==null&&a.openingBalance!==undefined&&a.openingBalance!=="");
  const incomplete=Boolean(peek.provisional||!cashKnown);
  const margin=plan?(plan.shortfall>0?-plan.shortfall:plan.available):null;
  const dueItems=(plan?.timeline||[]).filter(r=>r.date<=peek.input.payday).flatMap(r=>r.items.map(i=>({...i,date:r.date})));
  const journal=state.journal||{},close=Boolean(journal.today),quality=pat.warnings.length;
  const dataReady=state.accounts?.rows?.length||state.debts?.rows?.length||moves.length;
- const amountLabel=margin===null?"Configura tu cheque":margin<0?"Falta para cubrir el plan":incomplete?(plan?.pendingPlans?.count?"Margen provisional sin previstos":"Margen provisional"):"Margen estimado hasta el cobro";
+ const amountLabel=margin===null?"Configura tu cheque":margin<0?(peek.cashConfidence?.provisional?"Falta provisional para cubrir el plan":"Falta para cubrir el plan"):incomplete?(plan?.pendingPlans?.count?"Margen provisional sin previstos":"Margen provisional"):"Margen estimado hasta el cobro";
  return <main className="tower im-cockpit" aria-label="Centro de decisiones financiero">
  <header className="im-heading"><div><p>CONTROL FINANCIERO · {fechaCorta(state.today)}</p><h1>Hoy</h1><span>Tu próximo cobro, compromisos y decisiones en una sola vista.</span></div><div className="im-heading-actions"><a className="workspace-button" href={link("/rutina")}>Recorrido diario</a><a className="workspace-button is-primary" href="#/cheque">Plan semanal</a></div></header>
  <div className="im-hero-grid">
@@ -144,7 +144,7 @@ function PurchasePage({state}){
  const peek=usePaycheckPeek(state,true);
  return <main className="tower im-cockpit"><header className="im-heading"><div><p>PLANIFICACIÓN · CHEQUE</p><h1>Simular compra</h1><span>Compara el escenario antes de gastar. Simular nunca crea un movimiento.</span></div><a href="#/cheque" className="workspace-button">Editar cheque →</a></header>
  <div className="im-board"><Card title="Impacto en caja" subtitle="Motor de proyección del producto, hasta 365 días.">
- {peek.plan&&!peek.plan.error?<><Purchase plan={peek.plan} input={peek.input} today={state.today} initiallyOpen/><p className="im-muted">El escenario supone un pago de efectivo. Una compra a crédito requiere revisar la obligación y el calendario de pagos reales; no se inventa una cuota.</p></>:<div className="im-empty">Completa los datos del cheque antes de simular. <a href="#/cheque">Abrir Cheque →</a></div>}
+ {peek.plan&&!peek.plan.error?<><Purchase plan={peek.plan} input={peek.input} today={state.today} provisional={peek.provisional} initiallyOpen/><p className="im-muted">El escenario supone un pago de efectivo. Una compra a crédito requiere revisar la obligación y el calendario de pagos reales; no se inventa una cuota.</p></>:<div className="im-empty">Completa los datos del cheque antes de simular. <a href="#/cheque">Abrir Cheque →</a></div>}
  </Card><Card title="¿Qué hago después?" subtitle="No se aplica ningún cambio automáticamente."><Decision href={link("/hoy/retos")} label="Esperar 48 horas" description="Guarda una intención y revisa más adelante"/><Decision href={link("/metas/ideas")} label="Guardar una idea" description="Sin cargo al libro"/><Decision href={link("/hoy/anotar")} label="Registrar si ya ocurrió" description="Solo después de comprar o realizar el pago"/></Card></div>
  </main>
 }
