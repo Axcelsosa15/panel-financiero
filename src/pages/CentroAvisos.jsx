@@ -85,9 +85,15 @@ export default function CentroAvisos({state}){
   const restoreCount=filtered?rows.length:hidden.length;
   const focusList=()=>{
     cancelAnimationFrame(focusFrame.current);
+    const origin=document.activeElement;
     focusFrame.current=requestAnimationFrame(()=>{
       const heading=listHeading.current;
       if(!heading)return;
+      const focused=document.activeElement;
+      // The user may have reached another control while a slow frame was
+      // pending. Restore list focus only if the action still owns it or
+      // removing its row reset the browser to the document body.
+      if(focused!==origin&&focused!==document.body&&focused!==document.documentElement&&focused!==heading)return;
       // Native focus may start a smooth scroll that survives a rapid Back.
       // Move focus without scrolling, then reveal it immediately if needed.
       heading.focus({preventScroll:true});
