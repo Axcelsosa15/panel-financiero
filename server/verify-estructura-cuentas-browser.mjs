@@ -202,4 +202,23 @@ try {
     assert.deepEqual(errors, []);
     await cx.close();
   }
+  for(const width of [320,390,430]){
+    const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();await p.clock.setFixedTime(now);
+      const m=fixture();m.accounts.push({...m.accounts[2],id:"3",name:"Alias tarjeta QA"},{id:4,name:"Tarjeta sana QA",kind:"tarjeta",openingBalance:7.25,sortOrder:4});
+      m.debts[0].accountId=3;m.debts.push({...m.debts[0],id:"1",name:"Alias deuda QA",accountId:null},{...m.debts[0],id:2,name:"Deuda sana QA",accountId:null});
+      await p.addInitScript(({m,key,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"v3":"actual",full:"actual"}));}},{m,key,width});
+      await p.goto(root+"#/patrimonio");const tree=p.locator('[data-page-layout="cuentas"] [data-panel="estructura"]'),cards=tree.locator('[data-group="tarjetas"]');await tree.getByRole("heading",{name:"Estructura de cuentas"}).waitFor();
+      const before=await p.evaluate(k=>localStorage.getItem(k),key);
+      assert.match(await cards.innerText(),/Identidad de tarjeta o deuda por confirmar/);
+      assert.equal(await cards.getByLabel("Tarjeta de Tarjeta QA deuda",{exact:true}).count(),0);assert.equal(await cards.getByLabel("Tarjeta de Alias deuda QA",{exact:true}).count(),0);
+      assert.equal(await cards.getByRole("button",{name:/Desligar Tarjeta QA deuda/}).count(),0);
+      const sane=cards.getByLabel("Tarjeta de Deuda sana QA",{exact:true});assert.deepEqual(await sane.locator("option").evaluateAll(xs=>xs.map(x=>x.value)),["","4"]);
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+      await sane.selectOption("4");await waitForPageState(p,k=>JSON.parse(localStorage.getItem(k)).debts.find(d=>d.id===2)?.accountId===4,key,8000);
+      assert.match(await cards.innerText(),/Deuda en Pasivos: Deuda sana QA/);console.log("PASS ambiguous debt/card links untouched; valid pair linked",width);
+    }finally{await cx.close();}
+  }
 } finally { await b.close(); }

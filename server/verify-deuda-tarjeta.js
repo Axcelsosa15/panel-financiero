@@ -175,3 +175,22 @@ await clientApi.importModel(fixture(), { replace: true });
 }
 
 console.log("verify-deuda-tarjeta: OK");
+
+// Legacy typed/numeric aliases cannot select an arbitrary card or debt.
+{
+ const m=fixture();m.accounts.push({...m.accounts[1],id:"2",name:"Alias Visa QA"});
+ store.set(key,JSON.stringify(m));const before=store.get(key);
+ await assert.rejects(async()=>clientApi.patchDebt(1,{accountId:2}),/identidad.*tarjeta/i);
+ assert.equal(store.get(key),before);
+ const tree=buildAccountTree(stateOf(m));assert.equal(tree.freeCards.some(c=>String(c.id)==="2"),false);
+ m.debts[0].accountId=2;const linkedTree=buildAccountTree(stateOf(m));
+ assert.ok(linkedTree.groups.find(g=>g.id==="tarjetas").items.some(d=>d.name==="Visa QA deuda"));
+ assert.ok(linkedTree.groups.find(g=>g.id==="tarjetas").banks.flatMap(b=>b.accounts).filter(c=>String(c.id)==="2").every(c=>!c.debt));
+ store.set(key,JSON.stringify(m));const linkedBefore=store.get(key);
+ await assert.rejects(async()=>clientApi.patchDebt(1,{accountId:null}),/identidad.*tarjeta/i);assert.equal(store.get(key),linkedBefore);
+ const debtAlias=fixture();debtAlias.debts.push({...debtAlias.debts[0],id:"1",name:"Alias deuda QA"});
+ store.set(key,JSON.stringify(debtAlias));const debtBefore=store.get(key);
+ for(const accountId of [2,null])await assert.rejects(async()=>clientApi.patchDebt(1,{accountId}),/identidad.*deuda/i);
+ assert.equal(store.get(key),debtBefore);
+ await clientApi.patchDebt(2,{accountId:3});assert.equal(saved().debts.find(d=>d.id===2).accountId,3);
+}
