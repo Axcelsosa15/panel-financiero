@@ -1,0 +1,402 @@
+/**
+ * Movimientos recurrentes y plantillas.
+ *
+ * Un recurrente (mensual, cada dos semanas o semanal) no entra al libro solo:
+ * al abrir un mes el panel propone borradores. Hasta que la persona confirma,
+ * ningún total cambia. Una plantilla solo rellena Gasto rápido.
+ *
+ * Las reglas viven aquí para que SQLite y el almacén del navegador apliquen
+ * las mismas. No toca finance.js: los borradores no son movimientos.
+ */
+import { optionalUserAmount as optionalAmount, optionalDate, optionalText, SECTIONS } from "./fieldParsers.js";
+import { asDate, weekOf } from "./finance.js";
+import { nextIdAbove } from "./plansJournal.js";
+
+export const RECURRING_KINDS = new Set(["recurring", "template"]);
+export const RECURRING_CADENCES = new Set(["monthly", "biweekly", "weekly"]);
+export const DRAFT_STATUSES = new Set(["pending", "confirmed", "skipped"]);
+
+const defaultFail = (message) => {
+  throw new Error(message);
+};
+
+function cents(value) {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+function isoDate(year, month, day) {
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function daysInMonth(year, month) {
+  return new Date(year, month, 0).getDate();
+}
+
+function addDays(iso, days) {
+  const [year, month, day] = String(iso).split("-").map(Number);
+  const next = new Date(year, month - 1, day + days);
+  return isoDate(next.getFullYear(), next.getMonth() + 1, next.getDate());
+}
+
+function validIso(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
+
+function nextId(rows) {
+  return nextIdAbove((rows || []).reduce((max, row) => Math.max(max, Number(row.id) || 0), 0));
+}
+
+function creationIdOf(item) {
+  return typeof item?.creationId === "string" && /^[a-f0-9]{32}$/.test(item.creationId) ? item.creationId : undefined;
+}
+
+/** Día 31 en un mes corto cae en el último día de ese mes. */
+export function clampDay(year, month, day) {
+  const last = daysInMonth(year, month);
+  const wanted = Number(day);
+  if (!Number.isInteger(wanted) || wanted < 1) return 1;
+  return Math.min(last, wanted);
+}
+
+export function normalizeRecurring(item, index = 0) {
+  const kind = RECURRING_KINDS.has(item?.kind) ? item.kind : "template";
+  const cadence = kind === "recurring" && RECURRING_CADENCES.has(item?.cadence) ? item.cadence : (kind === "recurring" ? "monthly" : null);
+  const startDate = validIso(item?.startDate) ? item.startDate : null;
+  const dayOfMonth = Number.isInteger(Number(item?.dayOfMonth)) && Number(item.dayOfMonth) >= 1 && Number(item.dayOfMonth) <= 31
+    ? Number(item.dayOfMonth)
+    : (startDate ? Number(startDate.slice(-2)) : null);
+  return {
+    id: Number(item?.id ?? index + 1),
+    ...(creationIdOf(item) ? { creationId: item.creationId } : {}),
+    kind,
+    cadence,
+    name: String(item?.name || "").trim(),
+    amount: item?.amount == null || item?.amount === "" ? null : cents(item.amount),
+    section: SECTIONS.has(item?.section) ? item.section : "variable",
+    category: item?.category == null || item?.category === "" ? null : String(item.category),
+    notes: item?.notes == null || item?.notes === "" ? null : String(item.notes),
+    method: item?.method == null || item?.method === "" ? null : String(item.method),
+    accountId: item?.accountId == null || item?.accountId === "" ? null : Number(item.accountId),
+    startDate,
+    dayOfMonth: kind === "recurring" ? dayOfMonth : null,
+    weekday: item?.weekday == null || item?.weekday === "" ? null : Number(item.weekday),
+    active: item?.active === false || item?.active === 0 ? false : true,
+    sortOrder: Number(item?.sortOrder ?? index + 1),
+  };
+}
+
+export function normalizeDraft(item, index = 0) {
+  return {
+    id: Number(item?.id ?? index + 1),
+    ...(creationIdOf(item) ? { creationId: item.creationId } : {}),
+    recurringId: Number(item?.recurringId),
+    monthId: Number(item?.monthId),
+    txnId: item?.txnId == null || item?.txnId === "" ? null : Number(item.txnId),
+    date: validIso(item?.date) ? item.date : null,
+    amount: item?.amount == null || item?.amount === "" ? null : cents(item.amount),
+    section: SECTIONS.has(item?.section) ? item.section : "variable",
+    name: item?.name == null || item?.name === "" ? null : String(item.name),
+    notes: item?.notes == null || item?.notes === "" ? null : String(item.notes),
+    method: item?.method == null || item?.method === "" ? null : String(item.method),
+    accountId: item?.accountId == null || item?.accountId === "" ? null : Number(item.accountId),
+    status: DRAFT_STATUSES.has(item?.status) ? item.status : "pending",
+    sortOrder: Number(item?.sortOrder ?? index + 1),
+  };
+}
+
+function readRuleFields(body, fail) {
+  const kind = body.kind === "recurring" ? "recurring" : "template";
+  let cadence = null;
+  if (kind === "recurring") {
+    const value = String(body.cadence || "");
+    if (!RECURRING_CADENCES.has(value)) fail("Elige cada cuánto se repite: mensual, cada dos semanas o semanal.");
+    cadence = value;
+  }
+  const name = optionalText(body.name) || optionalText(body.category);
+  if (!name) fail("Ponle un nombre a la plantilla o al recurrente.");
+  const amount = optionalAmount(body.amount, fail);
+  if (!(amount > 0)) fail("El monto tiene que ser mayor que cero.");
+  const section = SECTIONS.has(body.section) ? body.section : "variable";
+  const startDate = optionalDate(body.startDate ?? body.date, fail);
+  if (kind === "recurring" && !startDate) fail("El recurrente necesita la fecha de inicio.");
+  const dayOfMonth = kind === "recurring"
+    ? (body.dayOfMonth == null || body.dayOfMonth === "" ? Number(startDate.slice(-2)) : Number(body.dayOfMonth))
+    : null;
+  if (kind === "recurring" && (!Number.isInteger(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31)) {
+    fail("El día del mes tiene que estar entre 1 y 31.");
+  }
+  return {
+    kind,
+    cadence,
+    name,
+    amount,
+    section,
+    category: optionalText(body.category),
+    notes: optionalText(body.notes),
+    method: optionalText(body.method),
+    accountId: body.accountId == null || body.accountId === "" ? null : Number(body.accountId),
+    startDate,
+    dayOfMonth,
+    weekday: startDate ? asDate(startDate).getDay() : null,
+    active: body.active === false ? false : true,
+  };
+}
+
+export function addRecurring(list, body = {}, fail) {
+  if (typeof fail !== "function") fail = defaultFail;
+  const fields = readRuleFields(body, fail);
+  if (fields.accountId != null && !Number.isInteger(fields.accountId)) fail("Cuenta no válida");
+  const sortOrder = (list || []).reduce((max, row) => Math.max(max, row.sortOrder || 0), 0) + 1;
+  return [...(list || []), { id: nextId(list), ...fields, sortOrder }];
+}
+
+export function updateRecurring(list, id, body = {}, fail) {
+  if (typeof fail !== "function") fail = defaultFail;
+  const index = (list || []).findIndex((row) => row.id === Number(id));
+  if (index < 0) fail("No encontré ese recurrente o plantilla");
+  const current = list[index];
+  const next = { ...current };
+  if ("active" in body) next.active = body.active !== false;
+  if ("name" in body) {
+    const name = optionalText(body.name);
+    if (!name) fail("Ponle un nombre a la plantilla o al recurrente.");
+    next.name = name;
+  }
+  if ("amount" in body) {
+    const amount = optionalAmount(body.amount, fail);
+    if (!(amount > 0)) fail("El monto tiene que ser mayor que cero.");
+    next.amount = amount;
+  }
+  if ("notes" in body) next.notes = optionalText(body.notes);
+  if ("method" in body) next.method = optionalText(body.method);
+  if ("cadence" in body && current.kind === "recurring") {
+    if (!RECURRING_CADENCES.has(String(body.cadence))) fail("Elige cada cuánto se repite: mensual, cada dos semanas o semanal.");
+    next.cadence = body.cadence;
+  }
+  const copy = [...list];
+  copy[index] = next;
+  return copy;
+}
+
+export function removeRecurring(list, id, fail) {
+  if (typeof fail !== "function") fail = defaultFail;
+  const next = (list || []).filter((row) => row.id !== Number(id));
+  if (next.length === (list || []).length) fail("No encontré ese recurrente o plantilla");
+  return next;
+}
+
+/** Fechas de un recurrente que caen dentro de un mes civil. */
+export function occurrencesInMonth(rule, year, month) {
+  if (!rule || rule.kind !== "recurring" || rule.active === false) return [];
+  if (!RECURRING_CADENCES.has(rule.cadence) || !validIso(rule.startDate)) return [];
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) return [];
+  const last = daysInMonth(year, month);
+  const monthStart = isoDate(year, month, 1);
+  const monthEnd = isoDate(year, month, last);
+  if (rule.cadence === "monthly") {
+    const date = isoDate(year, month, clampDay(year, month, rule.dayOfMonth || Number(rule.startDate.slice(-2))));
+    return date >= rule.startDate ? [date] : [];
+  }
+  const step = rule.cadence === "weekly" ? 7 : 14;
+  const dates = [];
+  let cursor = rule.startDate;
+  while (cursor < monthStart) cursor = addDays(cursor, step);
+  while (cursor <= monthEnd) {
+    if (cursor >= rule.startDate && cursor >= monthStart) dates.push(cursor);
+    cursor = addDays(cursor, step);
+  }
+  return dates;
+}
+
+/**
+ * Crea los borradores que falten para un mes. No toca movimientos ni totales.
+ * Un borrador ya confirmado o saltado no se vuelve a proponer.
+ */
+export function proposeDrafts(model, monthId, fail) {
+  if (typeof fail !== "function") fail = defaultFail;
+  const month = (model.months || []).find((row) => row.id === Number(monthId));
+  if (!month) fail("No encontré ese mes");
+  if (!Array.isArray(model.recurring)) model.recurring = [];
+  if (!Array.isArray(model.recurringDrafts)) model.recurringDrafts = [];
+  let created = 0;
+  for (const raw of model.recurring) {
+    const rule = normalizeRecurring(raw);
+    if (rule.kind !== "recurring" || !rule.active) continue;
+    for (const date of occurrencesInMonth(rule, month.year, month.month)) {
+      const exists = model.recurringDrafts.some((draft) => Number(draft.recurringId) === rule.id && draft.date === date);
+      if (exists) continue;
+      if (alreadyRecorded(model, rule, date)) continue;
+      const sortOrder = model.recurringDrafts.reduce((max, row) => Math.max(max, row.sortOrder || 0), 0) + 1;
+      model.recurringDrafts.push({
+        id: nextId(model.recurringDrafts),
+        recurringId: rule.id,
+        monthId: month.id,
+        txnId: null,
+        date,
+        amount: rule.amount,
+        section: rule.section,
+        name: rule.category || rule.name,
+        notes: rule.notes,
+        method: rule.method,
+        accountId: rule.accountId,
+        status: "pending",
+        sortOrder,
+      });
+      created += 1;
+    }
+  }
+  return created;
+}
+
+function alreadyRecorded(model, rule, date) {
+  const labels = new Set([rule.category, rule.name].filter(Boolean).map(String));
+  return (model.txns || []).some((txn) => {
+    if (!txn || txn.date !== date || cents(txn.amount) !== cents(rule.amount) || txn.section !== rule.section) return false;
+    const txnName = String(txn.name || "");
+    if (txnName) return labels.has(txnName);
+    return !rule.category;
+  });
+}
+
+export function pendingDraftsForMonth(model, monthId) {
+  return (model.recurringDrafts || [])
+    .map((row, index) => normalizeDraft(row, index))
+    .filter((draft) => draft.monthId === Number(monthId) && draft.status === "pending" && draft.date);
+}
+
+function monthForDate(model, iso) {
+  const [year, month] = String(iso).split("-").map(Number);
+  const candidates = (model.months || []).filter((row) => row.year === year && row.month === month);
+  return candidates.find((row) => row.kind === "plan") || candidates[0] || null;
+}
+
+/** Confirma un borrador: crea UN movimiento real y deja el borrador enlazado. */
+export function confirmDraft(model, draftId, fail) {
+  if (typeof fail !== "function") fail = defaultFail;
+  const drafts = Array.isArray(model.recurringDrafts) ? model.recurringDrafts : [];
+  const index = drafts.findIndex((row) => row.id === Number(draftId));
+  if (index < 0) fail("No encontré ese borrador");
+  const draft = normalizeDraft(drafts[index], index);
+  if (draft.status !== "pending") fail("Ese borrador ya se resolvió");
+  if (!draft.date || !(draft.amount > 0)) fail("El borrador no tiene fecha o monto");
+  const month = monthForDate(model, draft.date) || (model.months || []).find((row) => row.id === draft.monthId);
+  if (!month) fail("No hay un mes creado para esa fecha.");
+  const week = weekOf(asDate(draft.date), month.year, month.month) || 1;
+  const sortOrder = Math.max(0, ...(model.txns || [])
+    .filter((row) => row.monthId === month.id && row.week === week && row.section === draft.section)
+    .map((row) => row.sortOrder || 0)) + 1;
+  const txn = {
+    id: nextId(model.txns),
+    monthId: month.id,
+    week,
+    section: draft.section,
+    name: draft.name,
+    date: draft.date,
+    time: null,
+    mood: null,
+    amount: draft.amount,
+    notes: draft.notes,
+    paid: draft.section === "fijo" ? 1 : null,
+    method: draft.method,
+    sortOrder,
+    accountId: draft.accountId,
+    transferGroupId: null,
+    transferLeg: null,
+  };
+  model.txns = [...(model.txns || []), txn];
+  drafts[index] = { ...drafts[index], status: "confirmed", txnId: txn.id, monthId: month.id };
+  model.recurringDrafts = drafts;
+  return txn;
+}
+
+export function skipDraft(model, draftId, fail) {
+  if (typeof fail !== "function") fail = defaultFail;
+  const drafts = Array.isArray(model.recurringDrafts) ? model.recurringDrafts : [];
+  const index = drafts.findIndex((row) => row.id === Number(draftId));
+  if (index < 0) fail("No encontré ese borrador");
+  const draft = drafts[index];
+  if (draft.status !== "pending") fail("Ese borrador ya se resolvió");
+  drafts[index] = { ...draft, status: "skipped" };
+  model.recurringDrafts = drafts;
+  return drafts[index];
+}
+
+/**
+ * Sugerencias para la sección Repetir de Gasto rápido: plantillas guardadas,
+ * recurrentes activos y los últimos movimientos frecuentes.
+ * @param {object} model
+ * @param {{ today?: string, limit?: number }} [opts]
+ */
+export function repeatSuggestions(model, opts = {}) {
+  const { today, limit = 6 } = opts;
+  const rules = (model?.recurring || []).map((row, index) => normalizeRecurring(row, index)).filter((row) => row.active && row.amount > 0);
+  const templates = rules.filter((row) => row.kind === "template");
+  const recurrings = rules.filter((row) => row.kind === "recurring");
+  const seen = new Set();
+  const out = [];
+  const push = (item) => {
+    const key = `${item.section}:${item.name}:${item.amount}:${String(item.notes || "").toLowerCase()}`;
+    if (seen.has(key) || out.length >= limit) return;
+    seen.add(key);
+    out.push(item);
+  };
+  for (const row of templates) {
+    push({
+      source: "template",
+      id: row.id,
+      name: row.name,
+      amount: row.amount,
+      section: row.section,
+      category: row.category,
+      notes: row.notes,
+      method: row.method,
+      accountId: row.accountId,
+    });
+  }
+  for (const row of recurrings) {
+    push({
+      source: "recurring",
+      id: row.id,
+      name: row.name,
+      amount: row.amount,
+      section: row.section,
+      category: row.category,
+      notes: row.notes,
+      method: row.method,
+      accountId: row.accountId,
+      cadence: row.cadence,
+    });
+  }
+  const txns = [...(model?.txns || [])]
+    .filter((txn) => txn && txn.amount > 0 && txn.date && (!today || txn.date <= today) && txn.section !== "transferencia")
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.id || 0) - (a.id || 0));
+  const counts = new Map();
+  for (const txn of txns) {
+    const key = `${txn.section}:${txn.name || ""}:${cents(txn.amount)}:${String(txn.notes || "").trim().toLowerCase()}`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  for (const txn of txns) {
+    const key = `${txn.section}:${txn.name || ""}:${cents(txn.amount)}:${String(txn.notes || "").trim().toLowerCase()}`;
+    if ((counts.get(key) || 0) < 2 && out.length >= Math.min(3, limit)) continue;
+    push({
+      source: "recent",
+      id: txn.id,
+      name: txn.name || txn.notes || (txn.section === "ingreso" ? "Ingreso" : "Gasto"),
+      amount: cents(txn.amount),
+      section: txn.section,
+      category: txn.name,
+      notes: txn.notes,
+      method: txn.method,
+      accountId: txn.accountId,
+    });
+  }
+  return out;
+}
+
+export function dropDraftsForMonth(model, monthId) {
+  if (!Array.isArray(model.recurringDrafts)) return;
+  model.recurringDrafts = model.recurringDrafts.filter((draft) => Number(draft.monthId) !== Number(monthId));
+}

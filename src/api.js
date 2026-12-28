@@ -91,6 +91,12 @@ const serverApi = {
   deletePlan: (id) => request(`/api/plans/${id}`, { method: "DELETE" }),
   saveJournal: (body) => request("/api/journal", { method: "PUT", body }),
   deleteJournal: (date) => request(`/api/journal/${date}`, { method: "DELETE" }),
+  createRecurring: (body) => request("/api/recurring", { method: "POST", body }),
+  patchRecurring: (id, body) => request(`/api/recurring/${id}`, { method: "PATCH", body }),
+  deleteRecurring: (id) => request(`/api/recurring/${id}`, { method: "DELETE" }),
+  proposeRecurringDrafts: (body) => request("/api/recurring/propose", { method: "POST", body }),
+  confirmRecurringDraft: (id) => request(`/api/recurring/drafts/${id}/confirm`, { method: "POST" }),
+  skipRecurringDraft: (id) => request(`/api/recurring/drafts/${id}/skip`, { method: "POST" }),
   listBackupCopies: () => request("/api/backups").then((data) => data?.copies || []),
   restoreBackupCopy: (id) => request(`/api/backups/${encodeURIComponent(id)}/restore`, { method: "POST" }),
   // Storage API del navegador: el hogar local vive en SQLite, pero la UI

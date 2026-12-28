@@ -2750,3 +2750,9 @@ a.s-tag { min-height: 44px; }
 .s-control-ajustes select { min-height: 44px; border-radius: 10px; padding: 8px; font: inherit; }
 
 .s-veredicto summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; overflow-wrap: anywhere; }
+
+.s-recurring-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.s-recurring-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.s-recurring-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-recurring-actions .s-primary,
+.s-recurring-actions .s-ghost { min-height: 44px; min-width: 44px; }

@@ -36,6 +36,15 @@ import {
   updatePlan,
   upsertJournal,
 } from "../server/plansJournal.js";
+import {
+  addRecurring,
+  confirmDraft,
+  dropDraftsForMonth,
+  proposeDrafts,
+  removeRecurring,
+  skipDraft,
+  updateRecurring,
+} from "../server/recurring.js";
 import { createUndoHistory } from "../server/undoHistory.js";
 import { mergeModels, sameValue } from "./sync/merge.js";
 import { SALDOS, cerrarMeses, corregirMes } from "./patrimonioMensual.js";
@@ -280,6 +289,8 @@ function statePayload(model, extra = {}) {
     manualPayments: model.manualPayments,
     storedPlans: model.plans || [],
     cycleHistory: model.cycleHistory || [],
+    recurring: model.recurring || [],
+    recurringDrafts: model.recurringDrafts || [],
     // Viaja con el estado para que save() lo adopte sin una llamada extra.
     undo: undoHistory.info(),
     ...extra,
@@ -891,6 +902,7 @@ export const clientApi = {
       const sortOrder = year * 100 + month + (kind === "history" ? 100000 : 0);
       const created = { id: nextId(model.months), label, year, month, kind, sortOrder };
       model.months.push(created);
+      proposeDrafts(model, created.id, fail);
       return statePayload(model, { createdMonthId: created.id });
     }));
   },
@@ -909,6 +921,7 @@ export const clientApi = {
     const next = clone(model);
     next.months.push({ id: nextId(next.months), label: monthLabel(year, month), year, month, kind: "plan", sortOrder: year * 100 + month });
     next.settings = { ...next.settings, automaticPlanMonth: key };
+    proposeDrafts(next, next.months[next.months.length - 1].id, fail);
     // Verificar escrito antes de exponer el mes. No invalida el deshacer
     // de una edición anterior, al igual que el cierre al abrir.
     persist(next);
@@ -927,6 +940,7 @@ export const clientApi = {
       }
       invalidateDeletedReviews(model, model.txns.filter(t => t.monthId === monthId).map(t => t.id));
       model.txns = model.txns.filter((txn) => txn.monthId !== monthId);
+      dropDraftsForMonth(model, monthId);
       model.months = model.months.filter((month) => month.id !== monthId);
     }));
   },
@@ -1251,6 +1265,52 @@ export const clientApi = {
 
   requestPersistentStorage() {
     return requestPersistentStorage();
+  },
+
+  createRecurring(body = {}) {
+    return Promise.resolve(mutate((model) => {
+      const accountId = "accountId" in body || body.newAccount != null ? txnAccount(model, body) : (body.accountId ?? null);
+      model.recurring = addRecurring(model.recurring || [], { ...body, accountId }, fail);
+      model.recurring[model.recurring.length - 1].creationId = newCreationId();
+    }));
+  },
+
+  patchRecurring(id, body = {}) {
+    return Promise.resolve(mutate((model) => {
+      model.recurring = updateRecurring(model.recurring || [], id, body, fail);
+    }));
+  },
+
+  deleteRecurring(id) {
+    return Promise.resolve(mutateDestructive("recurring", (model) => {
+      model.recurring = removeRecurring(model.recurring || [], id, fail);
+      model.recurringDrafts = (model.recurringDrafts || []).filter((draft) => Number(draft.recurringId) !== Number(id) || draft.status !== "pending");
+    }));
+  },
+
+  proposeRecurringDrafts(body = {}) {
+    invalidateStaleUndo();
+    const model = loadModel();
+    const created = proposeDrafts(model, Number(body.monthId), fail);
+    if (!created) return Promise.resolve(statePayload(model));
+    persist(model);
+    undoHistory.noteWrite();
+    undoExpectedRaw = undoHistory.info() ? JSON.stringify(model) : null;
+    saveUndo();
+    return Promise.resolve(statePayload(model));
+  },
+
+  confirmRecurringDraft(id) {
+    return Promise.resolve(mutate((model) => {
+      const txn = confirmDraft(model, id, fail);
+      txn.creationId = newCreationId();
+    }));
+  },
+
+  skipRecurringDraft(id) {
+    return Promise.resolve(mutate((model) => {
+      skipDraft(model, id, fail);
+    }));
   },
 };
 

@@ -207,10 +207,13 @@ function unirHogares(base, local, remote, choques) {
   // fila remota ANTES de unir listas conserva también sus relaciones.
   let incoming = remote;
   const specs = /** @type {[string, string|null, string[]][]} */ ([
-    ["months", "monthId", ["txns"]],
-    ["accounts", "accountId", ["txns", "plans", "debts"]],
+    ["months", "monthId", ["txns", "recurringDrafts"]],
+    ["accounts", "accountId", ["txns", "plans", "debts", "recurring", "recurringDrafts"]],
     ["txns", "paidTxnId", ["plans"]],
+    ["txns", "txnId", ["recurringDrafts"]],
     ["plans", null, []],
+    ["recurring", "recurringId", ["recurringDrafts"]],
+    ["recurringDrafts", null, []],
     ["manualPayments", null, []],
     ["investmentAccounts", "investmentAccountId", ["investments", "investmentGoals"]],
     ["investments", null, []],
@@ -225,7 +228,7 @@ function unirHogares(base, local, remote, choques) {
     const moves = new Map();
     const alignedIds = new Set();
     let max = Math.max(0, ...[...here.values(), ...rows, ...shared.values()].map((r) => Number(r.id) || 0));
-    const tracksCreation = ["accounts","txns","plans","manualPayments","investmentAccounts","investments","investmentGoals","savings","propEvals"].includes(String(key));
+    const tracksCreation = ["accounts","txns","plans","manualPayments","investmentAccounts","investments","investmentGoals","savings","propEvals","recurring","recurringDrafts"].includes(String(key));
     if (tracksCreation) {
       // A stale base reference may now be used by a different local record.
       // Move the shared row (and its relationships) to its current local
@@ -320,8 +323,9 @@ function unirHogares(base, local, remote, choques) {
 export function preserveReferencedParents(merged, local, remote) {
   let result = merged;
   for (const [parent, field, children] of [
-    ["months","monthId",["txns"]],
-    ["accounts","accountId",["txns","plans","debts"]],
+    ["months","monthId",["txns","recurringDrafts"]],
+    ["accounts","accountId",["txns","plans","debts","recurring","recurringDrafts"]],
+    ["recurring","recurringId",["recurringDrafts"]],
     ["investmentAccounts","investmentAccountId",["investments","investmentGoals"]],
   ]) {
     const rows = Array.isArray(result?.[parent]) ? result[parent] : [];

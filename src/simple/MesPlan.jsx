@@ -14,6 +14,7 @@ import { anchorRecordId } from "../hashRoute.js";
 import { useBajarAMovimiento, useFilasPorPartes } from "../porPartes.js";
 import { confirmarMarca, suavizarBaja, useEntradaLateral } from "./movimientoFilas.js";
 import { mesLegible, money } from "./simpleModel.js";
+import { pendingDraftsForMonth } from "../../server/recurring.js";
 
 /**
  * Mes reconstruido para el modo simple: es donde se arregla y se planifica.
@@ -328,6 +329,13 @@ export default function MesPlan({ state, save, route }) {
     window.addEventListener("hashchange", openFromHash);
     return () => window.removeEventListener("hashchange", openFromHash);
   }, [allTxns, destino]);
+  const pendingDrafts = pendingDraftsForMonth(state, current?.id);
+  useEffect(() => {
+    if (!current?.id) return undefined;
+    let alive = true;
+    save(() => api.proposeRecurringDrafts({ monthId: current.id })).catch(() => {});
+    return () => { alive = false; void alive; };
+  }, [current?.id, save]);
   const visibleIds = useMemo(() => new Set(visible.map((txn) => txn.id)), [visible]);
   const selectedVisible = useMemo(() => [...selected].filter((id) => visibleIds.has(id)), [selected, visibleIds]);
   const { rows: plan, semanales } = useMemo(() => (ledger ? planVsReal(state, allTxns, current?.id === state.activeMonth?.id) : { rows: [], semanales: [] }), [state, ledger, allTxns, current]);
@@ -440,6 +448,29 @@ export default function MesPlan({ state, save, route }) {
       </section>
 
       {current.kind === "history" ? <p className="s-note">Este mes es historial: los pagos sí suman.</p> : null}
+      {pendingDrafts.length ? (
+        <section className="s-card s-recurring-drafts" aria-label="Recurrentes por confirmar">
+          <div className="s-card-head">
+            <h3>Por confirmar</h3>
+            <span className="s-muted">{pendingDrafts.length} recurrente{pendingDrafts.length === 1 ? "" : "s"}</span>
+          </div>
+          <p className="s-hint">No entran a los totales hasta que los confirmes.</p>
+          <ul className="s-recurring-list">
+            {pendingDrafts.map((draft) => (
+              <li key={draft.id} className="s-recurring-row">
+                <div>
+                  <strong>{draft.name || "Recurrente"}</strong>
+                  <span className="s-muted"> · {fechaCorta(draft.date)} · {money(draft.amount)}</span>
+                </div>
+                <div className="s-recurring-actions">
+                  <button type="button" className="s-ghost" onClick={() => save(() => api.skipRecurringDraft(draft.id))}>Saltar</button>
+                  <button type="button" className="s-primary" onClick={() => save(() => api.confirmRecurringDraft(draft.id))}>Confirmar</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {cardRisks.length > 0 ? (
         <p className="s-note is-warn" role="status">
           Compra en tarjeta y pago de la tarjeta: {cardRisks.map((row) => row.name).join(", ")}. La compra es el gasto; el pago no lo repite.
