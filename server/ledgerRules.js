@@ -158,3 +158,155 @@ export function transferPayoffConfirmMessage(name) {
   const label = name ? ` «${name}»` : "";
   return `Hay un pago de deuda${label} y también una transferencia a la tarjeta. Suele doble-contar el payoff. ¿Continuar?`;
 }
+
+const NAME_SECTIONS = new Set(["ingreso", "fijo", "variable", "ahorro", "deuda"]);
+
+function exactName(value) {
+  return typeof value === "string" ? value : "";
+}
+
+function ledgerRows(state) {
+  if (Array.isArray(state?.ledger)) {
+    return state.ledger.flatMap((month) => (month.transactions || []).map((txn) => ({
+      ...txn,
+      monthId: txn.monthId ?? month.month?.id,
+    })));
+  }
+  return Array.isArray(state?.txns) ? state.txns : [];
+}
+
+function debtNameSet(state) {
+  const rows = state?.debts?.rows || state?.debts || [];
+  return new Set(rows.map((debt) => exactName(debt?.name)).filter(Boolean));
+}
+
+function categoryNameSet(state) {
+  return new Set((state?.categories || []).map((category) => `${category.group}|${exactName(category.name)}`));
+}
+
+function budgetLinesOf(state) {
+  if (Array.isArray(state?.budgetLines)) return state.budgetLines;
+  const budget = state?.budget || {};
+  return ["ingreso", "fijo", "variable", "ahorro", "deuda"].flatMap((group) =>
+    (budget[group]?.lines || []).map((line) => ({ ...line, group: line.group || group })));
+}
+
+function plansOf(state) {
+  if (Array.isArray(state?.storedPlans)) return state.storedPlans;
+  if (Array.isArray(state?.plans)) return state.plans;
+  return state?.plans?.rows || [];
+}
+
+function nameCountsSomewhere(name, section, debts, categories) {
+  if (!name) return true;
+  if (debts.has(name)) return true;
+  if (section === "deuda") return false;
+  return categories.has(`${section}|${name}`);
+}
+
+/**
+ * Movimientos con nombre que no coincide con ninguna deuda ni categoría de su
+ * sección: el libro no los suma a esa deuda ni a esa categoría.
+ * Los nombres vacíos quedan en Pendientes, no aquí.
+ */
+export function unmatchedLedgerNames(state) {
+  const debts = debtNameSet(state);
+  const categories = categoryNameSet(state);
+  const seen = new Set();
+  const rows = [];
+  for (const txn of ledgerRows(state)) {
+    if (!txn || isTransfer(txn) || !NAME_SECTIONS.has(txn.section)) continue;
+    const name = exactName(txn.name);
+    if (!name || seen.has(txn.id)) continue;
+    if (nameCountsSomewhere(name, txn.section, debts, categories)) continue;
+    seen.add(txn.id);
+    rows.push(txn);
+  }
+  return rows;
+}
+
+/** Líneas de presupuesto repetidas: mismo grupo, semana y nombre. */
+export function duplicateBudgetLines(state) {
+  const lines = budgetLinesOf(state);
+  const groups = new Map();
+  for (const line of lines) {
+    const name = exactName(line?.name).trim();
+    if (!name || !line?.group) continue;
+    const week = line.week == null || line.week === "" ? "" : String(Number(line.week));
+    const key = `${line.group}|${week}|${name}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(line);
+  }
+  const extras = [];
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const ordered = [...list].sort((a, b) => (a.id || 0) - (b.id || 0));
+    extras.push(...ordered.slice(1));
+  }
+  return extras;
+}
+
+/**
+ * Pagos sueltos que repiten un pago de deuda del mes: mismo nombre, fecha y monto.
+ * Misma regla que `possible_duplicate_debt_payment` en panel_data_issues.
+ */
+export function loosePaymentsRepeatingMonth(state) {
+  const payments = state?.manualPayments || [];
+  const txns = ledgerRows(state).filter((txn) =>
+    txn && !isTransfer(txn) && txn.section === "deuda" && txn.amount != null && txn.date);
+  const rows = [];
+  const seen = new Set();
+  for (const payment of payments) {
+    const debtName = exactName(payment?.debtName || payment?.debt_name);
+    if (!debtName || payment?.date == null || payment?.amount == null) continue;
+    const match = txns.find((txn) =>
+      exactName(txn.name) === debtName
+      && txn.date === payment.date
+      && Number(txn.amount) === Number(payment.amount));
+    if (!match || seen.has(payment.id)) continue;
+    seen.add(payment.id);
+    rows.push({ payment, txn: match });
+  }
+  return rows;
+}
+
+/**
+ * Restos al borrar una categoría o una deuda: líneas, pagos sueltos y
+ * previstos que siguen usando el nombre que ya no está en la lista.
+ * Los movimientos con ese nombre salen en unmatchedLedgerNames.
+ */
+export function orphanedAfterDelete(state) {
+  const debts = debtNameSet(state);
+  const categories = categoryNameSet(state);
+  const orphans = [];
+  for (const line of budgetLinesOf(state)) {
+    const name = exactName(line?.name);
+    if (!name || !line?.group) continue;
+    if (line.group === "deuda") {
+      if (!debts.has(name)) orphans.push({ kind: "budget", id: line.id, name, group: line.group, line });
+    } else if (!categories.has(`${line.group}|${name}`)) {
+      orphans.push({ kind: "budget", id: line.id, name, group: line.group, line });
+    }
+  }
+  for (const payment of state?.manualPayments || []) {
+    const name = exactName(payment?.debtName || payment?.debt_name);
+    if (name && !debts.has(name)) {
+      orphans.push({ kind: "payment", id: payment.id, name, payment });
+    }
+  }
+  for (const plan of plansOf(state)) {
+    const name = exactName(plan?.category);
+    if (!name) continue;
+    const group = NAME_SECTIONS.has(plan.section) ? plan.section : "variable";
+    if (group === "deuda" ? !debts.has(name) : !categories.has(`${group}|${name}`)) {
+      orphans.push({ kind: "plan", id: plan.id, name, group, plan });
+    }
+  }
+  return orphans;
+}
+
+/** Planes marcados pagados cuyo movimiento ya no está en el libro. */
+export function brokenPlanPayments(state) {
+  const live = new Set(ledgerRows(state).map((txn) => txn.id));
+  return plansOf(state).filter((plan) => plan?.paidTxnId != null && !live.has(plan.paidTxnId));
+}

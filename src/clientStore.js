@@ -85,6 +85,7 @@ import {
   writeBackupInfo,
   writeModel,
 } from "./storageSafety.js";
+import { readStorageStatus, requestPersistentStorage } from "./persistentStorage.js";
 
 // Existing public imports remain valid while internal model functions move.
 export { seedToModel, migrateModel, nextDebtSourceRow, isBlankHousehold, findDuplicates };
@@ -252,6 +253,8 @@ export function setPersistListener(fn) {
 
 function persist(model, { fromSync = false } = {}) {
   const saved = writeModel(model);
+  // Pedir persistencia no puede tumbar un guardado: si falta la API o rechaza, se ignora.
+  void requestPersistentStorage();
   try {
     if (hayCopiasDb()) programarCopiaDelDia();
     else recordDailyCopy(model, { blank: isBlankHousehold(model) });
@@ -275,6 +278,7 @@ function statePayload(model, extra = {}) {
     household: model.household,
     settings: model.settings,
     manualPayments: model.manualPayments,
+    storedPlans: model.plans || [],
     cycleHistory: model.cycleHistory || [],
     // Viaja con el estado para que save() lo adopte sin una llamada extra.
     undo: undoHistory.info(),
@@ -1239,6 +1243,14 @@ export const clientApi = {
     return Promise.resolve(mutateDestructive("journal", (model) => {
       model.journal = removeJournal(model.journal, date, fail);
     }));
+  },
+
+  storageStatus() {
+    return readStorageStatus();
+  },
+
+  requestPersistentStorage() {
+    return requestPersistentStorage();
   },
 };
 

@@ -5,6 +5,7 @@ import { downloadHouseholdJson } from "./downloadBackup";
 import useSyncStatus from "./sync/useSyncStatus.js";
 import { amPm, cuenta } from "./format";
 import { cloudOnFor, destructiveConfirm, importBlocker } from "./ayudaStats";
+import { storageStatusCopy } from "./persistentStorage.js";
 import { useSubmitLock } from "./useSubmitLock.js";
 import { useDraftGuard } from "./draftGuard.js";
 import "./tusDatos.css";
@@ -61,6 +62,12 @@ function backupStamp(savedAt) {
   return amPm(date.toLocaleString("es", { dateStyle: "medium", timeStyle: "short", hour12: true }));
 }
 
+// Origin-level browser metadata, not household data. Keep the last reading
+// during a route remount so a slow storage query does not collapse the card
+// and move the reader after history restores their scroll. Still refresh on entry.
+let storageStatusSnapshot = null;
+let storageStatusRequest = 0;
+
 export default function TusDatos({ state, save, resetHref = "" }) {
   const fileRef = useRef(null);
   const sync = useSyncStatus();
@@ -70,10 +77,25 @@ export default function TusDatos({ state, save, resetHref = "" }) {
   const [copies, setCopies] = useState([]);
   const [inspection, setInspection] = useState(null);
   const [fileName, setFileName] = useState("");
+  const [storageStatus, setStorageStatus] = useState(() => storageStatusSnapshot);
+  const [storageNote, setStorageNote] = useState("");
+  const [storageBusy, setStorageBusy] = useState(false);
   // These operations all replace or discard the same recovery copy. Lock
   // before confirmation and FileReader, not merely while save() is pending.
   const recovery = useSubmitLock();
   useDraftGuard(recovery.busy);
+
+  const refreshStorage = useCallback(() => {
+    const empty = { supported: false, canPersist: false, canEstimate: false, persisted: null, usage: null, quota: null };
+    const request = ++storageStatusRequest;
+    const accept = (status) => {
+      // A previous mount or slower earlier query must not replace newer evidence.
+      if (request !== storageStatusRequest) return;
+      storageStatusSnapshot = status && typeof status === "object" ? status : empty;
+      setStorageStatus(storageStatusSnapshot);
+    };
+    return Promise.resolve().then(() => api.storageStatus?.()).then(accept, () => accept(empty));
+  }, []);
 
   // Respaldo que dejan «Importar JSON» y «Empezar de cero» (solo en Pages/localStorage).
   const refreshBackup = useCallback(() => {
@@ -100,8 +122,13 @@ export default function TusDatos({ state, save, resetHref = "" }) {
     setInspection(null);
     refreshBackup();
     refreshCopies();
-  }, [refreshBackup, refreshCopies, state]);
+    // La primera estimate() suele devolver 0 B hasta que IndexedDB asienta las copias.
+    refreshStorage();
+    const later = window.setTimeout(() => { refreshStorage(); }, 800);
+    return () => window.clearTimeout(later);
+  }, [refreshBackup, refreshCopies, refreshStorage, state]);
   const blocker = importBlocker({ replaceAll, fileName });
+  const storageCopy = storageStatusCopy(storageStatus);
   // Un hogar vacío no pisa el respaldo que ya hay (clientStore), así que solo
   // se avisa de reemplazarlo cuando lo de ahora tiene algo anotado.
   const confirmText = (kind) => destructiveConfirm(kind, {
@@ -166,6 +193,45 @@ export default function TusDatos({ state, save, resetHref = "" }) {
             : "Tus datos están solo en este navegador. Si borras los datos del sitio, se pierden. Entra a tu cuenta para guardarlos en la nube, o descarga un JSON como respaldo.")
           : "Un hogar en este servidor · datos locales. Copia de seguridad: detén la app y copia data/panel.db."}
       </p>
+      <section className="tus-datos-almacen" aria-labelledby="almacen-navegador">
+        <h2 id="almacen-navegador">Almacenamiento de este navegador</h2>
+        <p className="hint" role="status">{storageCopy.persist}</p>
+        {storageCopy.usage ? (
+          <p className="hint">{storageCopy.usage}</p>
+        ) : null}
+        {storageStatus?.canPersist && storageStatus.persisted !== true ? (
+          <div className="gap">
+            <button
+              type="button"
+              className="button ghost"
+              disabled={storageBusy || recovery.busy}
+              onClick={() => {
+                setStorageBusy(true);
+                setStorageNote("");
+                Promise.resolve(api.requestPersistentStorage?.())
+                  .then((result) => {
+                    if (!result?.supported) {
+                      setStorageNote("Este navegador no deja pedir almacenamiento persistente.");
+                    } else if (result.granted) {
+                      setStorageNote("El navegador concedió el almacenamiento persistente.");
+                    } else {
+                      setStorageNote("El navegador no concedió el almacenamiento persistente.");
+                    }
+                    refreshStorage();
+                  })
+                  .catch(() => {
+                    setStorageNote("No se pudo pedir el almacenamiento persistente.");
+                    refreshStorage();
+                  })
+                  .finally(() => setStorageBusy(false));
+              }}
+            >
+              Pedir almacenamiento persistente
+            </button>
+          </div>
+        ) : null}
+        {storageNote ? <p className="hint" role="status">{storageNote}</p> : null}
+      </section>
       <div className="gap">
         <button type="button" className="button" onClick={() => downloadXlsx().catch((error) => alert(error.message || "No se pudo exportar"))}>
           Descargar Excel

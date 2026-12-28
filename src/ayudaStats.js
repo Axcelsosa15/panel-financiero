@@ -1,5 +1,12 @@
 import { mesLegible } from "./format.js";
+import { collectDataHealth } from "./dataHealth.js";
 // Lista de datos que faltan en la Guía, cada uno con el lugar donde se arregla.
+
+export { collectDataHealth };
+
+export function dataHealthCount(state) {
+  return collectDataHealth(state).total;
+}
 
 const BUDGET_GROUPS = [
   ["ingreso", "ingresos"],
