@@ -231,6 +231,27 @@ try {
     console.log(`ok  copia dañada ${ruta}`);
     await context.close();
   }
+  // A previous damaged snapshot may be the only recoverable copy of older
+  // data. Never replace it or claim that an ignored setItem saved a copy.
+  for(const mode of ["prior","ignored"]){
+    const current=JSON.stringify(hogar(4,"Nueva copia QA")).slice(0,-36),prior=JSON.stringify(hogar(7,"Copia previa QA")).slice(0,-23);
+    const qkey=`${key}.cuarentena`,data={[key]:current};
+    if(mode==="prior")data[qkey]=prior;
+    const {context,page}=await abrir({datos:data});
+    if(mode==="ignored")await page.addInitScript(qkey=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===qkey)return;return original.call(this,k,v);};},qkey);
+    try{
+      await page.goto(`${base}/hoy`);await page.getByRole("heading",{name:"No se pudo cargar el panel"}).waitFor();
+      const text=await page.locator(".app-main").innerText();
+      if(mode==="prior")assert.match(text,/no lo sobrescribió ni reemplazó otra copia dañada previa/i);
+      else assert.match(text,/no se confirmó otra copia/i);
+      assert.doesNotMatch(text,/apartó una copia igual/i);
+      const [download]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Descargar copia dañada"}).click()]);
+      assert.equal(fs.readFileSync(await download.path(),"utf8"),current);
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),current);
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),qkey),mode==="prior"?prior:null);
+      assert.ok(await cabe(page));console.log("PASS prior quarantine retained and readback honest",mode);
+    }finally{await context.close();}
+  }
 } finally {
   await browser.close();
 }
