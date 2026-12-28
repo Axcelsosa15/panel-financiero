@@ -106,6 +106,10 @@ try {
   const p=await cx.newPage();await p.clock.setFixedTime(today);await p.goto(root+"#"+c.route);
   const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();
   const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  const summary=p.locator('[data-panel="activity-week"]');
+  assert.match(await summary.innerText(),/Salidas[\s\S]*\$7\.30[\s\S]*Flujo registrado[\s\S]*-\$7\.30/);
+  assert.match(await detail.innerText(),/Salidas[\s\S]*\$7\.30/);
+  assert.match(await summary.innerText(),/6 importes por confirmar/);
   await detail.getByLabel("Filtrar actividad por cuenta").selectOption("1");
   await detail.getByText("Mostrando 3 de 7 registros",{exact:true}).waitFor();
   assert.match(await detail.innerText(),/Salidas[\s\S]*\$7\.25/);
