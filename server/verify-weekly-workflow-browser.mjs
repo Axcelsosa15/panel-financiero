@@ -240,6 +240,10 @@ for (const [width, daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]) {
    txn(904,"ingreso","Transferencia legacy QA",25.02,{transfer_group_id:123}),
    txn(905,"variable","Subcentavo A QA",.005),txn(906,"variable","Subcentavo B QA",.005),
  ];
+ fixture.budgetLines=[{id:701,group:"variable",name:"Límite texto QA",monthlyAmount:"80.01",sortOrder:1}];
+ fixture.txns.push(txn(907,"fijo","Renta QA",3.02,{week:1,date:"2026-12-02"}),
+    txn(908,"fijo","Monto fijo por revisar QA","80.01",{week:1,date:"2026-12-02"}),
+    txn(909,"fijo","Transferencia fijo legacy QA",25.02,{week:1,date:"2026-12-02",transfer_group_id:124}));
  const state=compute(fixture,today),week=state.ledger.find(r=>r.month.id===month.id).weeks.find(w=>w.week===4);
  assert.equal(week.ingreso,100.01);assert.equal(week.spent,5.05);assert.equal(week.flow,94.96);
  const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
@@ -262,6 +266,22 @@ for (const [width, daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]) {
    await weeklyList.getByRole("button",{name:"Transferencias",exact:true}).click();
    assert.equal(await weeklyList.getByText("Transferencia legacy QA",{exact:true}).count(),1);
    assert.equal(await weeklyList.getByText("Sueldo QA",{exact:true}).count(),0);
+   await p.goto(base+"/plan/mes/"+month.id);
+   const monthly=p.getByRole("region",{name:"Totales del mes"});await monthly.waitFor();
+   assert.equal(await monthly.locator(".s-hero-number").innerText(),"$91.94");
+   assert.match(await monthly.locator(".s-eyebrow").innerText(),/provisional/i);
+   assert.match(await monthly.locator(".s-mes-paid").innerText(),/2 de 2[\s\S]*\$3\.02 de \$3\.02/);
+   assert.match(await monthly.innerText(),/2 importes no numéricos o sin monto no incluidos/);
+   const list=p.getByRole("region",{name:"Registro de movimientos"});
+   const w4=list.getByRole("region",{name:"Semana 4"});
+   assert.equal(await w4.locator(".s-mes-block.is-variable .s-mes-block-head span").innerText(),"$5.05");
+   const plan=p.locator(".s-mes-plan li").filter({hasText:"Límite texto QA"});
+   assert.match(await plan.innerText(),/Monto por confirmar/i);
+   assert.equal(await plan.locator(".s-bar").count(),0);
+   await list.getByRole("button",{name:"Transferencias",exact:true}).click();
+   assert.equal(await list.getByText("Transferencia legacy QA",{exact:true}).count(),1);
+   assert.equal(await list.getByText("Transferencia fijo legacy QA",{exact:true}).count(),1);
+   assert.equal(await list.locator(".s-mes-block.is-variable").count(),0);
    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    console.log("PASS semana y día centavos, legacy y transferencias",width,daily);
