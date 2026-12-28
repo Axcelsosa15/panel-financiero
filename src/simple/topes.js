@@ -145,9 +145,9 @@ export function topesHoy(state, today = state?.today) {
     mensual.set(k, acc);
   }
   for (const [k, acc] of mensual) {
-    if (!(acc.limit > 0)) continue;
+    if (!(acc.limit > 0) && !acc.provisional) continue;
     rows.set(k, { categoria: acc.categoria, seccion: acc.seccion, dia: null, semana: null, mes: {
-      ...medida(acc.limit / 100, acc.spent / 100), ...(acc.provisional ? { limitProvisional: true } : {}),
+      ...medida(acc.limit / 100, acc.spent / 100), ...(acc.provisional ? { limitProvisional: true, over: false, pct: null } : {}),
     } });
   }
   for (const tope of topesGuardados(state)) {
@@ -186,7 +186,7 @@ export function totalDe(rows, periodo) {
   const list = topesDe(rows, periodo);
   const tope = cents(list.reduce((s, row) => s + row[periodo].tope, 0));
   const gastado = cents(list.reduce((s, row) => s + row[periodo].gastado, 0));
-  return { count: list.length, tope, gastado, queda: cents(tope - gastado), over: gastado > tope + 0.005 };
+  return { count: list.length, tope, gastado, queda: cents(tope - gastado), over: !list.some(row => row[periodo].limitProvisional) && gastado > tope + 0.005 };
 }
 
 /**

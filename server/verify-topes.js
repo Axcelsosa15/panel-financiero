@@ -216,6 +216,16 @@ ok("cuenta por categoría: se guarda, agrupa el presupuesto y avisa si el saldo 
   assert.equal(cap.mes.tope,100.01);assert.equal(cap.mes.queda,94.98);assert.equal(cap.mes.limitProvisional,true);
   assert.deepEqual(st,before);
 }
+{
+  const st={...conCuentas,budget:{variable:{lines:[
+    {id:1,name:"Comida",monthlyAmount:"80.01",spent:5.03},
+    {id:4,name:"Transporte",monthlyAmount:100.01,spent:0,week:1},
+  ]},fijo:{lines:[]}}};
+  const rows=topesHoy(st),cap=rows.find(b=>b.categoria==="Comida");
+  assert.equal(cap?.mes?.limitProvisional,true,"categoría sin límite confirmado no desaparece");
+  assert.equal(cap.mes.gastado,5.03);assert.equal(cap.mes.pct,null);assert.equal(cap.mes.over,false);
+  const total=totalDe(rows,"mes");assert.equal(total.tope,100.01);assert.equal(total.gastado,5.03);assert.equal(total.queda,94.98);
+}
 ok("límites legados: no se inventa plan ni suficiencia por cuenta");
 
 
