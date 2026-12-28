@@ -209,6 +209,23 @@ for(const daily of ["actual","v3"])for(const width of [320,390,430]){
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await cx.close();console.log("PASS fixed first early cycle and rollover",width,daily);
 }
+// Even a single fixed bill can be week-specific. A quick debit created on
+// the wrong week would leave it open; only the matching week is actionable.
+for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+ const fixture=structuredClone(m);fixture.debts=[];fixture.txns=[];
+ fixture.budgetLines=[{id:71,group:"fijo",name:"Seguro semana 1 QA",monthlyAmount:80,dueDay:5,week:1,sortOrder:1},{id:72,group:"fijo",name:"Servicio semana 3 QA",monthlyAmount:30.01,dueDay:18,week:3,sortOrder:2}];
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+ const p=await cx.newPage();await p.clock.setFixedTime(new Date("2026-12-18T12:00:00-05:00"));
+ await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{fixture,key,daily});
+ await p.goto(root+"#/plan/pagos-fijos");
+ const wrong=p.locator(".s-pf-list > li").filter({hasText:"Seguro semana 1 QA"}),right=p.locator(".s-pf-list > li").filter({hasText:"Servicio semana 3 QA"});
+ await wrong.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+ assert.match(await wrong.innerText(),/Revisa la cuota en Próximos/);assert.equal(await wrong.getByRole("button",{name:/Marcar pagado/}).count(),0);
+ assert.equal(await right.getByRole("button",{name:/Marcar pagado/}).count(),1);
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await cx.close();console.log("PASS single-name fixed bill respects week before offering payment",width,daily);
+}
 }finally{await b.close();}
 
 assert.equal(results.length,8);

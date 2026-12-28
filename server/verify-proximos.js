@@ -229,5 +229,12 @@ console.log("\nPróximos pagos entry checks passed");
   const malformedDue=structuredClone(first);
   malformedDue.budget.fijo.lines[0].dueDay=2.5;
   assert.equal(pagosFijos(malformedDue).sinDia.length,1,"fractional due day is not truncated to a different deadline");
+  const weekBill={today:"2026-12-18",debts:{rows:[]},budget:{fijo:{lines:[{id:1,name:"Seguro semana 1",monthlyAmount:80,dueDay:5,week:1}]}},ledger:[]};
+  const wrongWeek=pagosFijos(weekBill).items[0];
+  assert.equal(wrongWeek.requiereDetalle,true,"single-name bill scoped to week 1 cannot be covered by a week 3 quick payment");
+  assert.equal(pagoFijoTxn(wrongWeek,weekBill.today,weekBill),null,"do not offer another debit that would not settle the bill");
+  const sameWeek={...weekBill,today:"2026-12-05"};
+  const payable=pagosFijos(sameWeek).items[0];
+  assert.equal(payable.requiereDetalle,false);assert.equal(pagoFijoTxn(payable,sameWeek.today,sameWeek).amount,80);
   console.log("PASS calendario fijo: no duplica cuotas, fecha/importe incierto, previsto y adelanto");
 }

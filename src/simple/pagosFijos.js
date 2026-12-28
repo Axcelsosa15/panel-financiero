@@ -147,7 +147,6 @@ function asignarCreditos(bills,payments,today) {
  */
 function aplicaAlFijo(bill,falta,today,bills,payments) {
   const same=bills.filter(b=>b.name===bill.name);
-  if(same.length<=1)return true;
   const history=payments.filter(t=>t.name===bill.name);
   let id=0;
   for(const t of history)if(Number.isSafeInteger(t.id)&&t.id>id)id=t.id;
