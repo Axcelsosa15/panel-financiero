@@ -7,7 +7,7 @@ import { accountEffect } from "../server/finance.js";
 import { FLOW_SECTIONS, isTransfer, isCardAccount } from "../server/ledgerRules.js";
 import { reconciliationIndex } from "./reconciliation.js";
 import { validDate } from "./financialMap.js";
-import { exactTransferCents as cents, verifiedTransferPair, transferEvidenceGroups, transferIdentityKey } from "./transferEvidence.js";
+import { exactTransferCents as cents, verifiedTransferPair, transferEvidenceGroups, transferIdentityKey, duplicateCreationIdentity } from "./transferEvidence.js";
 
 const idKey = id => typeof id==="number"||typeof id==="string"?String(id):null;
 const validId = id => Number.isSafeInteger(id)&&id>0;
@@ -110,7 +110,9 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
     row.monthLinkAvailable=idKey(row.monthId)===idKey(month.month?.id)&&linkableMonths.has(idKey(row.monthId));
     rows.push(row);const key=transferIdentityKey(row.id);txnIdCounts.set(key,(txnIdCounts.get(key)||0)+1);
   }
-  const duplicateTxn = t=>transferIdentityKey(t.id)==null || txnIdCounts.get(transferIdentityKey(t.id))!==1;
+  const duplicateNumericTxn = t=>transferIdentityKey(t.id)==null || txnIdCounts.get(transferIdentityKey(t.id))!==1;
+  const duplicateCreation=duplicateCreationIdentity(rows);
+  const duplicateTxn=t=>duplicateNumericTxn(t)||duplicateCreation(t);
   const invalidTxn=t=>!validId(t.id);
   const accountFor=t=>{
     const key=idKey(t.accountId),account=accounts.get(key);
@@ -135,7 +137,10 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
       // Arithmetic agreement does not establish that an undated effect
       // belongs to today, or that an unclassified current row has no effect.
       if(!valid||(t.date<=today&&!isTransfer(t)&&!FLOW_SECTIONS.has(t.section)))a.balanceEvidence=false;
-      if(delta==null||duplicateTxn(t)||invalidTxn(t)){a.balanceEvidence=false;}
+      if(duplicateCreation(t))a.balanceEvidence=false;
+      // Distinct numerical rows remain in recorded balance arithmetic and
+      // trace even when immutable operation identity is unconfirmed.
+      if(delta==null||duplicateNumericTxn(t)||invalidTxn(t)){a.balanceEvidence=false;}
       else{
         // Same calendar convention as buildAccounts: undated entries affect
         // today's *recorded* balance; they can't be assigned a period date.
@@ -146,7 +151,7 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
         // the recorded balance. Undated and unverified transfer legs are not
         // thereby promoted to verified period movements.
         (future?a.futureBalanceTransactions:a.balanceTransactions).push({
-          id:t.id,monthId:t.monthId,monthLinkAvailable:t.monthLinkAvailable,accountId:a.id,date:t.date??null,name:t.name??"Sin concepto",
+          id:t.id,monthId:t.monthId,monthLinkAvailable:t.monthLinkAvailable&&!duplicateCreation(t),accountId:a.id,date:t.date??null,name:t.name??"Sin concepto",
           notes:t.notes??null,section:t.section,groupId:t.transferGroupId??null,deltaCents:delta,
           dateKnown:valid,transfer:isTransfer(t),
         });

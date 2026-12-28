@@ -160,3 +160,10 @@ assert.throws(()=>verifyAssignmentPreview(state([...suspectRows,row(7,2.5,null,{
 const badAccountState={...state(suspectRows),accounts:{rows:[...accounts,{...accounts[0],id:"01"}]}};
 assert.throws(()=>makeAssignmentPreview(reconciliationFindings(badAccountState),accounts[0]),/cuenta cambió/);
 console.log("PASS preview, stale confirmation and account selection reject ambiguous evidence before fallback");
+
+{
+ const shared="a".repeat(32),m={accounts,txns:[row(1,10.25,null,{creationId:shared}),row(2,10.25,null,{creationId:shared}),row(3,.01)]};
+ const before=JSON.stringify(m),expected=[m.txns[0],m.txns[2]].map(t=>({id:t.id,signature:signature(t)}));
+ assert.throws(()=>assignBatch(m,expected,1),/grupo cambió/);
+ assert.equal(JSON.stringify(m),before);
+}

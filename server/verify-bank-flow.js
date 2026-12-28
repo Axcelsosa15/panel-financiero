@@ -275,3 +275,26 @@ console.log("PASS bank flow: "+model.txns.length+" deterministic ledger rows, ex
  assert.equal(lookup.accountFor({accountId:"01"}),null);assert.equal(lookup.accountFor({accountId:[1]}),null);assert.equal(lookup.accountFor({accountId:1})?.id,1);
  assert.equal(transferEvidenceGroups([...pair,leg(103,null,"out",1,0.01,{transfer_group_id:[1]})],isTransfer).size,2);
 }
+
+// Repeated immutable creation identities are uncertain operations even when
+// numeric ledger IDs differ. Keep registered arithmetic; don't certify flow.
+{
+ const accounts=[1,2,3,4].map(id=>({id,name:"Creation QA "+id,kind:"banco",openingBalance:100,balanceToday:100}));
+ const txn=(id,accountId,amount,creationId,extra={})=>({id,accountId,amount,creationId,section:"variable",date:day(24),...extra});
+ const repeated='a'.repeat(32),independent1='b'.repeat(32),independent2='c'.repeat(32);
+ const ordinary=[txn(101,1,7.25,repeated),txn(102,1,7.25,repeated.toUpperCase()),txn(201,3,0.01,independent1),txn(202,3,0.01,independent2)];
+ const a={today:day(24),accounts:{rows:structuredClone(accounts)},ledger:[{month:{id:1},transactions:ordinary}]};
+ a.accounts.rows[0].balanceToday=85.50;a.accounts.rows[2].balanceToday=99.98;
+ const snap=JSON.stringify(a),r=buildBankFlow(a,{},range);
+ assert.equal(r.accounts[0].outCents,0);assert.equal(r.accounts[0].balanceTodayCents,8550);assert.equal(r.accounts[0].balanceKnown,false);
+ assert.equal(r.accounts[0].reconciliation.calculatedTodayCents,8550);assert.deepEqual(r.accounts[0].balanceTransactions.map(t=>t.id).sort(),[101,102]);assert.ok(r.accounts[0].balanceTransactions.every(t=>!t.monthLinkAvailable));
+ assert.equal(r.accounts[2].outCents,2);assert.equal(r.accounts[2].balanceKnown,true);assert.equal(r.totals.outCents,2);
+ const {accountActivityDetails}=await import('../src/accountActivityDetails.js');const {accountWidgets}=await import('../src/accountWidgets.js');
+ const detail=accountActivityDetails(a);assert.equal(detail.totals.ledger.expense,0.02);assert.ok(detail.rows.filter(row=>[101,102].includes(row.entityId)).every(row=>row.amount===null&&row.href==="#/detalle"));
+ const widgets=accountWidgets(a);assert.equal(widgets.activity.expense,0.02);assert.equal(widgets.cash.amount,null);
+ assert.deepEqual(r.exceptions.filter(e=>e.type==='duplicate-transaction-id').map(e=>e.txnId).sort(),[101,102]);assert.equal(JSON.stringify(a),snap);
+ const pair=[txn(101,1,7.25,repeated,{section:'transferencia',transferGroupId:1,transferLeg:'out'}),txn(102,2,7.25,repeated,{section:'transferencia',transferGroupId:1,transferLeg:'in'}),txn(201,3,0.01,independent1,{section:'transferencia',transferGroupId:2,transferLeg:'out'}),txn(202,4,0.01,independent2,{section:'transferencia',transferGroupId:2,transferLeg:'in'})];
+ const s={...a,ledger:[{month:{id:1},transactions:pair}]};const bank=buildBankFlow(s,{},range);
+ assert.deepEqual(bank.edges.map(e=>e.cents),[1]);assert.equal(bank.totals.transferInCents,1);assert.equal(bank.totals.transferOutCents,1);
+ assert.equal(accountActivityDetails(s).totals.transfers.amount,0.01);
+}

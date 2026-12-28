@@ -139,7 +139,7 @@ const cerradas = (model) => model.settings.patrimonioMensual.meses;
   // Tres meses sin abrir la app: se cierran todos. Lo anotado con fecha futura
   // cuenta desde su mes, no antes.
   const conFuturo = structuredClone(finDeDiciembre);
-  conFuturo.txns.push({ ...conFuturo.txns[0], id: 99, amount: 50, date: "2027-02-10" });
+  conFuturo.txns.push({ ...conFuturo.txns[0], id: 99, creationId:"00000000000000000000000000000063", amount: 50, date: "2027-02-10" });
   assert.deepEqual(netos(en(conFuturo, 2027, 4, 3)), { "2026-12": 499.7, "2027-01": 499.7, "2027-02": 449.7, "2027-03": 449.7 });
   // Reloj adelantado años: como mucho 24 cierres, y al corregirlo se quitan.
   const loco = en(finDeDiciembre, 2040, 6, 1);
@@ -161,36 +161,40 @@ const cerradas = (model) => model.settings.patrimonioMensual.meses;
 {
   const original=structuredClone(finDeDiciembre);
   Object.assign(original.debts[0],{apr:.2,minPayment:25,dueDay:5,originalBalance:500});
-  original.accounts.push({id:99,name:"Segundo banco QA",kind:"banco",openingBalance:0,sortOrder:2});
+  original.accounts.push({id:99, creationId:"00000000000000000000000000000063",name:"Segundo banco QA",kind:"banco",openingBalance:0,sortOrder:2});
   const closed=en(original,2027,1,2);
   assert.equal(corregirMes(closed,"2026-12",{deudas:350.10}),true);
   const point=model=>historialPatrimonio(estado(model,new Date(2027,0,2,12)))[0];
   assert.equal(point(closed).neto,549.70);
   assert.equal(point(closed).provisional,false);
   const undated=structuredClone(closed);
-  undated.txns.push({...undated.txns[0],id:800,amount:.01,date:null});
+  undated.txns.push({...undated.txns[0],id:800, creationId:"00000000000000000000000000000320",amount:.01,date:null});
   assert.equal(point(undated).neto,549.69);
   assert.equal(point(undated).corregido,true);
   assert.equal(point(undated).provisional,true,"a manual debt correction cannot certify undated cash");
   const future=structuredClone(closed);
-  future.txns.push({...future.txns[0],id:801,amount:.01,date:"2027-01-03"});
+  future.txns.push({...future.txns[0],id:801, creationId:"00000000000000000000000000000321",amount:.01,date:"2027-01-03"});
   assert.equal(point(future).neto,549.70);
   assert.equal(point(future).provisional,false,"confirmed future expense does not contaminate the historical close");
+  const duplicateIdentity=structuredClone(future);
+  duplicateIdentity.txns.at(-1).creationId=duplicateIdentity.txns[0].creationId;
+  assert.equal(point(duplicateIdentity).neto,549.70);
+  assert.equal(point(duplicateIdentity).provisional,true,"a conflicting immutable creation identity contaminates the evidence of the historical row even if the other row is future");
   const orphan=structuredClone(closed);
-  orphan.txns.push({...orphan.txns[0],id:802,amount:.01,date:"2026-12-30",section:"transferencia",transferGroupId:81,transferLeg:"out"});
+  orphan.txns.push({...orphan.txns[0],id:802, creationId:"00000000000000000000000000000322",amount:.01,date:"2026-12-30",section:"transferencia",transferGroupId:81,transferLeg:"out"});
   assert.equal(point(orphan).neto,549.69);
   assert.equal(point(orphan).provisional,true,"an unmatched transfer cannot certify the historical close");
-  orphan.txns.push({...orphan.txns.at(-1),id:803,accountId:99,transferLeg:"in"});
+  orphan.txns.push({...orphan.txns.at(-1),id:803, creationId:"00000000000000000000000000000323",accountId:99,transferLeg:"in"});
   assert.equal(point(orphan).neto,549.70);
   assert.equal(point(orphan).provisional,false,"balanced validated transfer restores certainty");
   const missingAccount=structuredClone(closed);
-  missingAccount.txns.push({...missingAccount.txns[0],id:804,amount:1,date:"2026-12-30",accountId:null});
+  missingAccount.txns.push({...missingAccount.txns[0],id:804, creationId:"00000000000000000000000000000324",amount:1,date:"2026-12-30",accountId:null});
   assert.equal(point(missingAccount).provisional,true);
   const unknownOpening=structuredClone(closed);
   unknownOpening.accounts[1].openingBalance=null;
   assert.equal(point(unknownOpening).provisional,true);
   const malformed=structuredClone(closed);
-  malformed.txns.push({...malformed.txns[0],id:805,amount:1.005,date:"2026-12-30"});
+  malformed.txns.push({...malformed.txns[0],id:805, creationId:"00000000000000000000000000000325",amount:1.005,date:"2026-12-30"});
   assert.equal(point(malformed).provisional,true);
   const snapshot=JSON.stringify(undated);
   point(undated);
@@ -206,7 +210,7 @@ for (let i = 1; i <= 200; i += 1) {
   model.txns = Array.from({ length: 24 }, (_, k) => {
     const transferencia = r(5, k) === 0;
     return {
-      ...finDeDiciembre.txns[0], id: k + 1, amount: r(9000, k + 5) / 100,
+      ...finDeDiciembre.txns[0], id: k + 1, creationId:(k+1).toString(16).padStart(32,"0"), amount: r(9000, k + 5) / 100,
       section: transferencia ? "transferencia" : ["ingreso", "fijo", "variable", "ahorro", "deuda"][r(5, k + 9)],
       accountId: [1, 2, 3, null][r(4, k + 13)], transferGroupId: transferencia ? k + 1 : null, transferLeg: transferencia ? ["in", "out"][r(2, k)] : null,
       date: r(9, k + 17) === 0 ? null : `2027-0${1 + r(4, k + 21)}-${String(1 + r(28, k + 25)).padStart(2, "0")}`,
@@ -241,7 +245,7 @@ const unir = (base, aqui, nube) => {
   const exacto = unir(completa, en(completa, 2027, 1, 2), conDeuda(completa, 300)).meses["2026-12"];
   assert.deepEqual([exacto.deudas, exacto.provisional], [300, false], "sin cambios aquí, es exacto");
   assert.equal(soloAbrir.mes, "2027-01");
-  aqui.txns.push({ ...aqui.txns[0], id: 50, amount: 7, date: "2027-01-02" });
+  aqui.txns.push({ ...aqui.txns[0], id: 50, creationId:"00000000000000000000000000000032", amount: 7, date: "2027-01-02" });
   assert.equal(unir(finDeDiciembre, aqui, nube).meses["2026-12"].provisional, true, "con cambios de los dos, no se puede asegurar");
 }
 {
