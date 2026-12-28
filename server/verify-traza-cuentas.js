@@ -415,3 +415,33 @@ else console.log("PASS saldos y presupuesto se explican al centavo");
  assert.ok(original.provisional.some(reason=>/identidad/i.test(reason)));
  assert.equal(trazaCuenta(state,2).cuadra,true);
 }
+
+// Numeric-looking legacy aliases contaminate a canonical account, but never
+// change its recorded arithmetic or authorize editing a different movement.
+{
+ const state=leer(base());
+ state.accounts.rows.push({...state.accounts.rows[0],id:"01",name:"Alias QA"});
+ const before=JSON.stringify(state),trace=trazaCuenta(state,1);
+ assert.equal(trace.cuadra,false,"canonical #1 cannot certify when alias 01 exists");
+ assert.ok(trace.provisional.some(reason=>/identidad/i.test(reason)));
+ assert.equal(trazaCuenta(state,2).cuadra,true);
+ assert.equal(JSON.stringify(state),before);
+}
+{
+ const state=leer(base({txns:[txn(601,"2026-12-03","variable","Débito alias QA",.01,"01")]}));
+ const before=JSON.stringify(state),trace=trazaCuenta(state,1);
+ assert.equal(trace.cuadra,false,"a typed reference that looks like #1 must not disappear from confidence");
+ assert.ok(trace.provisional.some(reason=>/referencia de cuenta/i.test(reason)));
+ assert.equal(trace.total,1650,"keep strict recorded arithmetic; no inferred cent adjustment");
+ assert.equal(trazaCuenta(state,2).cuadra,true);
+ assert.equal(JSON.stringify(state),before);
+ const future=leer(base({txns:[txn(602,"2027-01-03","variable","Débito futuro alias QA",.01,"01")]}));
+ assert.equal(trazaCuenta(future,1).cuadra,true,"future valid date does not contaminate today's balance");
+}
+{
+ const state=leer(base({txns:[txn(603,"2026-12-03","variable","Importe legado QA",-.01,1),txn(604,"2026-12-03","variable","Excede límite QA",100000001,1)]}));
+ const trace=trazaCuenta(state,1);
+ assert.equal(trace.cuadra,false,"negative/over-limit transaction amounts are not confirmed");
+ assert.match(trace.provisional.join(" "),/2 movimiento\(s\) con precisión no válida/);
+ assert.equal(trazaCuenta(state,2).cuadra,true);
+}
