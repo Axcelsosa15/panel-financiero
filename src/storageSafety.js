@@ -177,14 +177,18 @@ export function isModelShape(value) {
  * Si ni la cuarentena se puede escribir, el original se queda donde está.
  */
 function quarantine(store, text, reason, cause) {
-  let saved = false;
+  let saved = false, preservedPrior = false;
   try {
-    store.setItem(QUARANTINE_KEY, text);
-    saved = true;
-  } catch {
-    saved = false;
-  }
-  const where = saved ? "El panel no lo sobrescribió y apartó una copia igual." : "El panel no lo sobrescribió; no cupo otra copia, así que no lo borres.";
+    const previous=store.getItem(QUARANTINE_KEY);
+    if(previous===text)saved=true;
+    else if(previous==null){
+      store.setItem(QUARANTINE_KEY,text);
+      saved=store.getItem(QUARANTINE_KEY)===text;
+    } else preservedPrior=true;
+  } catch { /* Never claim a second copy when the write/readback failed. */ }
+  const where = saved ? "El panel no lo sobrescribió y apartó una copia igual." : preservedPrior
+    ? "El panel no lo sobrescribió ni reemplazó otra copia dañada previa."
+    : "El panel no lo sobrescribió; no se confirmó otra copia, así que no lo borres.";
   return new StorageError(
     `${reason} ${where} Descarga la copia dañada antes de hacer nada más: es lo que hace falta para rescatar tus datos.`,
     { kind: "corrupto", cause: cause || undefined },
