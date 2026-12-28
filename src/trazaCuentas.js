@@ -158,11 +158,21 @@ export function trazaLiquido(state, tarjeta = undefined) {
 export function trazaPresupuesto(state) {
   const resumen = simpleSummary(state);
   if (!resumen.hasMonth) return null;
-  const limites = GASTO.flatMap((grupo) => (state.budget?.[grupo]?.lines || []).filter((line) => centsOf(line.monthlyAmount))
-    .map((line) => parte(line.name || "Sin nombre", line.monthlyAmount, 1, {
-      nota: [GRUPOS[grupo], line.week ? `Semana ${line.week}` : null].filter(Boolean).join(" · "),
-      href: `#/presupuesto${line.week ? `/${line.week}` : ""}#budget-line-${encodeURIComponent(line.id)}`,
-    })));
+  const pendientes = new Set();
+  const montoRegistrado = value => centavosRegistro(numeroRegistro(value)) / 100;
+  const notaLegado = value => centavosValidos(value) ? null
+    : typeof value !== "number" || !Number.isFinite(value)
+      ? `Importe no numérico · no suma · original: ${String(value)}`
+      : `Precisión no válida · original: ${String(value)}`;
+  const limites = GASTO.flatMap((grupo) => (state.budget?.[grupo]?.lines || [])
+    .filter(line => !blank(line.monthlyAmount) && (montoRegistrado(line.monthlyAmount) !== 0 || !centavosValidos(line.monthlyAmount)))
+    .map(line => {
+      if (!centavosValidos(line.monthlyAmount)) pendientes.add("Hay límites del mes con precisión no válida.");
+      return parte(line.name || "Sin nombre", montoRegistrado(line.monthlyAmount), 1, {
+        nota: [GRUPOS[grupo], line.week ? `Semana ${line.week}` : null, notaLegado(line.monthlyAmount)].filter(Boolean).join(" · "),
+        href: `#/presupuesto${line.week ? `/${line.week}` : ""}#budget-line-${encodeURIComponent(line.id)}`,
+      });
+    }));
   const { month, transactions } = state.ledger.find((row) => row.month.id === state.activeMonth.id);
   const cuentas = new Map((state.accounts?.rows || []).map((row) => [row.id, row.name]));
   const categorias = new Map();
@@ -173,13 +183,19 @@ export function trazaPresupuesto(state) {
     categorias.get(clave).push(txn);
   }
   const gastado = [...categorias].map(([clave, txns]) => {
-    const hijos = txns.sort(porFecha).map((txn) => parte(nombreDe(txn), txn.amount, -1, { nota: cuentas.get(txn.accountId) || "Sin cuenta", ...refTxn(txn, month.id) }));
+    const hijos = txns.sort(porFecha).map(txn => {
+      if (!centavosValidos(txn.amount)) pendientes.add("Hay movimientos del mes con precisión no válida.");
+      return parte(nombreDe(txn), montoRegistrado(txn.amount), -1, {
+        nota: [cuentas.get(txn.accountId) || "Sin cuenta", notaLegado(txn.amount)].filter(Boolean).join(" · "),
+        ...refTxn(txn, month.id),
+      });
+    });
     return fila(clave, `Gastado · ${txns[0].name || "Sin categoría"}`, -sumar(hijos), -1, "calculado", hijos, { origenLabel: GRUPOS[txns[0].section] });
   }).sort((a, b) => (a.cents ?? 0) - (b.cents ?? 0));
-  return cerrar("presupuesto", `Presupuesto que te queda · ${month.label}`, null, resumen.left, [
+  return certeza(cerrar("presupuesto", `Presupuesto que te queda · ${month.label}`, null, resumen.left, [
     conDiferencia(fila("limites", "Límites del mes", resumen.budget, 1, "escrito", limites, { origenLabel: "Escritos por ti en Presupuesto" }), "Sin desglosar"),
     ...gastado,
-  ], centsOf(resumen.left));
+  ], centsOf(resumen.left)), [...pendientes]);
 }
 
 /** Margen de las líneas de una semana, no el flujo completo de esa semana.

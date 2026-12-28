@@ -237,6 +237,29 @@ check("presupuesto: límites y gastos por categoría, cada uno con su enlace", (
   assert.equal(trazaPresupuesto(leer(base({ months: [] }))), null, "sin mes no hay cifra que explicar");
 });
 
+check("traza mensual: importes legados coinciden con el motor y no certifican", () => {
+  const state=leer(base({budgetLines:[
+    linea(1,"variable","Comida",100.01),linea(2,"variable","Plan texto","80.01"),linea(3,"ahorro","Plan subcentavo",.005),
+  ],txns:[
+    txn(1,"2026-12-02","variable","Comida",5.03,1),
+    txn(2,"2026-12-02","variable","Comida",.005,1),
+    txn(3,"2026-12-02","variable","Comida","60.03",1),
+    txn(4,"2026-12-02","variable","Comida",99,1,{transfer_group_id:7}),
+  ]}));
+  const before=JSON.stringify(state),trace=trazaPresupuesto(state);
+  assert.equal(state.budgetTotal,100.02);assert.equal(state.budgetSpent,5.04);
+  cuadra(trace,94.98,"mensual legacy",true);
+  assert.match(trace.provisional.join(" "),/límites.*precisión/i);
+  assert.match(trace.provisional.join(" "),/movimientos.*precisión/i);
+  const limits=renglon(trace,"limites").hijos;
+  assert.equal(limits.find(h=>h.label==="Plan texto").monto,0);
+  assert.match(limits.find(h=>h.label==="Plan texto").nota,/no suma/);
+  const gastos=trace.filas.find(x=>x.label==="Gastado · Comida").hijos;
+  assert.equal(gastos.length,3);assert.ok(gastos.find(h=>h.href.endsWith("#mov-3")).monto===0);
+  assert.match(gastos.find(h=>h.href.endsWith("#mov-3")).nota,/no suma/);
+  enlacesReales(state,trace);assert.equal(JSON.stringify(state),before);
+});
+
 check("margen semanal explica solo límites y gastos asignados a esa semana", () => {
   assert.equal(typeof traceModel.trazaPresupuestoSemana,"function");
   const state=leer(base({budgetLines:[
