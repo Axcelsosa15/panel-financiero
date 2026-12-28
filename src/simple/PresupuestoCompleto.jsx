@@ -10,7 +10,7 @@ import { trazaPresupuesto, trazaPresupuestoSemana } from "../trazaCuentas.js";
 import { routeWeek } from "../dataLinks";
 import { findDuplicateBudgetLine } from "../../server/validation.js";
 import { allBudgetLines, confirmOtherGroup, renameBudgetLine } from "../presupuestoRename";
-import { incomeOutsidePlanNote, planShortNote, unplannedNote, weekStatus, weeklySpendNote, planPorConfirmar, planesPorConfirmar } from "../presupuestoStats";
+import { incomeOutsidePlanNote, planShortNote, unplannedNote, weekStatus, weeklySpendNote, planPorConfirmar, planesPorConfirmar, movimientosPorConfirmar, lineaRealPorConfirmar } from "../presupuestoStats";
 import PresupuestoAvisos from "../PresupuestoAvisos";
 import BotonAccion from "../BotonAccion.jsx";
 import { useSubmitLock } from "../useSubmitLock.js";
@@ -51,6 +51,10 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
   const unplanned = selectedWeek == null ? unplannedNote(state.budgetUnplanned) : null;
   const weeklySpend = weeklySpendNote(state, selectedWeek, actualSpend);
   const planProvisional = planesPorConfirmar(state, selectedWeek);
+  const actualIncierto = movimientosPorConfirmar(state, selectedWeek);
+  const provisional = planProvisional > 0 || actualIncierto.length > 0;
+  const avisoProvisional = planProvisional && actualIncierto.length ? "Margen provisional · hay montos del plan y movimientos por confirmar"
+    : planProvisional ? "Margen provisional · hay montos del plan por confirmar" : "Margen provisional · hay movimientos por confirmar";
   const planShort = planProvisional ? null : planShortNote(plannedIncome, plannedSpend);
   const vista = selectedWeek == null ? "Mes" : `Semana ${selectedWeek}`;
 
@@ -63,10 +67,10 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
       {/* Si arriba ya está «← Volver a…» (la pantalla de la que llegaste), no se pinta un segundo. */}
       {volver ? <a className="s-link s-legacy-back" href={hrefOf("/plan/presupuesto")}>← Volver a Presupuesto</a> : null}
 
-      <section className={`s-hero${over ? " is-over" : ""}`} aria-label="Indicadores de presupuesto">
+      <section className={`s-hero${over && !provisional ? " is-over" : ""}`} aria-label="Indicadores de presupuesto">
         <p className="s-eyebrow">Margen del plan · {vista} · {active?.label ? mesLegible(active.label) : "Sin mes"}</p>
         <p className="s-hero-number">{active ? <CifraTraza traza={() => selectedWeek == null ? trazaPresupuesto(state) : trazaPresupuestoSemana(state, selectedWeek)} nombre={selectedWeek == null ? "tu presupuesto del mes" : `tu margen de la semana ${selectedWeek}`}>{money(remaining)}</CifraTraza> : money(remaining)}</p>
-        <p className="s-hero-foot">{planProvisional ? "Margen provisional · hay montos del plan por confirmar" : over ? "Sobre presupuesto" : "Dentro del plan"}</p>
+        <p className="s-hero-foot">{provisional ? avisoProvisional : over ? "Sobre presupuesto" : "Dentro del plan"}</p>
         <dl className="s-cheque-lines">
           <div><dt>Ingreso plan</dt><dd>{money(plannedIncome)}</dd></div>
           <div><dt>Recibido</dt><dd>{money(actualIncome)}</dd></div>
@@ -74,10 +78,11 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
           <div><dt>{selectedWeek == null ? "Gastado" : "En límites semanales"}</dt><dd>{money(actualSpend)}</dd></div>
         </dl>
         <ul className="s-budget-chips" aria-label="Estado del presupuesto">
-          <li className={planProvisional || over ? "is-warn" : "is-ok"}>{planProvisional ? "Plan provisional" : over ? "Sobre plan" : "Dentro del plan"}</li>
+          <li className={provisional || over ? "is-warn" : "is-ok"}>{provisional ? "Plan provisional" : over ? "Sobre plan" : "Dentro del plan"}</li>
           <li>{selectedWeek == null ? "Mes completo" : `Semana ${selectedWeek}`}</li>
           <li>Ingreso real {money(actualIncome)}</li>
         </ul>
+        {actualIncierto.length && realHref ? <p className="s-hero-foot"><a className="s-link" href={realHref}>Revisar movimientos por confirmar →</a></p> : null}
         {weeklySpend ? <p className="s-hero-foot">{weeklySpend}</p> : null}
         {incomeOutside ? <p className="s-hero-foot">{incomeOutside}</p> : null}
         {planShort ? <p className="s-hero-foot">{planShort}.</p> : null}
@@ -99,7 +104,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
               >
                 Semana {num}
                 {meta?.from ? <span className="s-muted"> · {fechaCorta(meta.from)}</span> : null}
-                {weekStatus(meta) === "over" ? <span className="s-week-over"> · pasada</span> : null}
+                {weekStatus(meta, movimientosPorConfirmar(state, num).length > 0) === "over" ? <span className="s-week-over"> · pasada</span> : null}
               </a>
             );
           })}
@@ -112,6 +117,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
       {GROUPS.map(([group, title, note]) => {
         const bucket = weekBucket.groups?.[group] || { lines: [], amount: 0, spent: 0, difference: 0 };
         const actualLabel = group === "ingreso" ? "recibido" : "gastado";
+        const groupProvisional = (bucket.lines || []).some(line => planPorConfirmar(line) || lineaRealPorConfirmar(line, actualIncierto));
         return (
           <section key={group} className="s-card s-budget-group" aria-label={title}>
             <header className="s-card-head">
@@ -127,9 +133,9 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
               proximosHref={toSimpleHref("#/proximos")}
               weekHref={(num) => hrefOf(`${BASE}/${num}`)}
             />
-            <Lines group={group} lines={bucket.lines || []} week={selectedWeek} state={state} save={save} />
+            <Lines group={group} lines={bucket.lines || []} week={selectedWeek} state={state} save={save} actualIncierto={actualIncierto} />
             <p className="s-hint s-budget-sum">
-              {money(bucket.amount)} plan · {money(bucket.spent)} {actualLabel} · Δ {money(bucket.difference)}
+              {money(bucket.amount)} plan · {money(bucket.spent)} {actualLabel} · {groupProvisional ? "subtotal provisional" : `Δ ${money(bucket.difference)}`}
             </p>
           </section>
         );
@@ -140,7 +146,7 @@ export default function PresupuestoCompleto({ state, save, route, volver = true 
   );
 }
 
-function Lines({ group, lines, week, state, save }) {
+function Lines({ group, lines, week, state, save, actualIncierto = [] }) {
   const [name, setName] = useState("");
   const createLock = useSubmitLock();
   useDraftGuard(Boolean(name.trim() || createLock.busy));
@@ -149,6 +155,8 @@ function Lines({ group, lines, week, state, save }) {
     : (state.categories || []).filter((category) => category.group === group).map((category) => category.name);
   const amountLabel = week == null ? "Monto" : `Semana ${week}`;
   const actualHeader = group === "ingreso" ? "Recibido" : "Gastado";
+  const realIncierto = line => lineaRealPorConfirmar(line, actualIncierto);
+  const lineaIncierta = line => planPorConfirmar(line) || realIncierto(line);
   const colSpan = group === "fijo" ? 8 : 7;
 
   return (
@@ -187,10 +195,10 @@ function Lines({ group, lines, week, state, save }) {
                   </td>
                 ) : null}
                 <td className="num" data-label={actualHeader}>{money(line.spent)}</td>
-                <td className="num" data-label="Diferencia">{planPorConfirmar(line) || line.difference == null ? "—" : money(line.difference)}</td>
-                <td className="num" data-label="% del plan">{planPorConfirmar(line) || line.used == null ? "—" : pct(line.used, 0)}</td>
-                <td data-label="Estado" className={planPorConfirmar(line) ? "muted" : statusIsWarn(line.status) ? "is-warn" : statusIsOk(line.status) ? "is-ok" : ""}>
-                  {planPorConfirmar(line) ? "Monto por confirmar" : statusText(line.status)}
+                <td className="num" data-label="Diferencia">{lineaIncierta(line) || line.difference == null ? "—" : money(line.difference)}</td>
+                <td className="num" data-label="% del plan">{lineaIncierta(line) || line.used == null ? "—" : pct(line.used, 0)}</td>
+                <td data-label="Estado" className={lineaIncierta(line) ? "muted" : statusIsWarn(line.status) ? "is-warn" : statusIsOk(line.status) ? "is-ok" : ""}>
+                  {planPorConfirmar(line) ? "Monto por confirmar" : realIncierto(line) ? "Movimiento por confirmar" : statusText(line.status)}
                 </td>
                 <td className="s-budget-remove">
                   <button className="s-ghost" type="button" aria-label={`Quitar ${line.name}`} onClick={({ currentTarget }) => {

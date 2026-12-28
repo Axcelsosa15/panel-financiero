@@ -73,7 +73,10 @@ function todas(state, donde) {
   const trazas = [
     ...state.accounts.rows.map((row) => [trazaCuenta(state, row.id), row.balanceToday, row.name, provisional(row.id)]),
     [trazaLiquido(state), accountTotals(state.accounts.rows).liquid, "sin tarjetas", state.accounts.rows.some(a=>a.kind!=="tarjeta"&&provisional(a.id))],
-    [trazaPresupuesto(state), simpleSummary(state).left, "presupuesto"],
+    [trazaPresupuesto(state), simpleSummary(state).left, "presupuesto",
+      state.ledger.find(m=>m.month.id===state.activeMonth?.id)?.transactions.some(t=>
+        ["fijo","variable","ahorro","deuda"].includes(t.section) && t.transferGroupId==null && t.transfer_group_id==null &&
+        (t.name||t.notes) && (t.amount==null||t.amount==="")) ?? false],
   ];
   for (const [traza, cifra, nombre, parcial] of trazas) { cuadra(traza, cifra, `${donde} ${nombre}`, parcial); enlacesReales(state, traza); }
 }
@@ -260,6 +263,34 @@ check("traza mensual: importes legados coinciden con el motor y no certifican", 
   enlacesReales(state,trace);assert.equal(JSON.stringify(state),before);
 });
 
+check("traza: gasto nombrado sin monto no se oculta ni certifica margen", () => {
+  const state=leer(base({budgetLines:[linea(1,"variable","Comida",100.01,null,{week:1})],txns:[
+    txn(1,"2026-12-02","variable","Comida",5.03,1,{week:1}),
+    txn(2,"2026-12-02","variable","Comida",null,1,{week:1}),
+    txn(3,"2026-12-02","variable","",null,1,{week:1}),
+  ]}));
+  for(const traza of [trazaPresupuesto(state),traceModel.trazaPresupuestoSemana(state,1)]){
+    cuadra(traza,94.98,"movimiento sin monto",true);
+    assert.match(traza.provisional.join(" "),/sin (importe|monto)/i);
+    const hijo=traza.filas.flatMap(x=>x.hijos||[]).find(x=>x.href?.endsWith("#mov-2"));
+    assert.ok(hijo,"fuente reparable en despiece");
+    assert.match(hijo.nota,/sin confirmar.*no suma/i);
+    assert.ok(!traza.filas.flatMap(x=>x.hijos||[]).some(x=>x.href?.endsWith("#mov-3")),"fila vacía no es registro");
+  }
+});
+check("traza: límite negativo legado conserva su importe pero no certifica el margen", () => {
+  const state=leer(base({budgetLines:[linea(1,"variable","Comida",100.01,null,{week:1}),linea(2,"variable","Límite inválido",-5.03,null,{week:1})],txns:[]}));
+  const before=JSON.stringify(state);
+  for(const traza of [trazaPresupuesto(state),traceModel.trazaPresupuestoSemana(state,1)]){
+    cuadra(traza,94.98,"límite negativo legado",true);
+    assert.match(traza.provisional.join(" "),/negativo/i);
+    const hijo=renglon(traza,"limites").hijos.find(x=>x.label==="Límite inválido");
+    assert.equal(hijo.monto,-5.03);
+    assert.match(hijo.nota,/negativo/i);
+    assert.ok(hijo.href.endsWith("#budget-line-2"));
+  }
+  assert.equal(JSON.stringify(state),before);
+});
 check("margen semanal explica solo límites y gastos asignados a esa semana", () => {
   assert.equal(typeof traceModel.trazaPresupuestoSemana,"function");
   const state=leer(base({budgetLines:[
