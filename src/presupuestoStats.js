@@ -4,7 +4,8 @@
 
 import { money } from "./format.js";
 import { sumCents as sumRegistro } from "../server/financePrimitives.js";
-import { exactTransferCents } from "./transferEvidence.js";
+import { exactTransferCents, transferEvidenceLookups } from "./transferEvidence.js";
+import { validDate } from "./financialMap.js";
 import { isTransfer } from "../server/ledgerRules.js";
 
 const EXPENSE_GROUPS = ["fijo", "variable", "ahorro", "deuda"];
@@ -38,11 +39,12 @@ export function planesPorConfirmar(state, week = null) {
  * week as the budget allocation, not a guessed transaction date. */
 export function movimientosPorConfirmar(state, week = null) {
   const ledger = state?.ledger?.find(row => row.month.id === state.activeMonth?.id);
+  const {duplicateTxn}=transferEvidenceLookups([], (state?.ledger||[]).flatMap(row=>row.transactions||[]));
   return (ledger?.transactions || []).filter(txn =>
     !isTransfer(txn) && (txn.section === "ingreso" || EXPENSE_GROUPS.includes(txn.section))
     && (week == null || Number(txn.week) === week)
     && (txn.name || txn.notes || !blank(txn.amount))
-    && (exactTransferCents(txn.amount) == null || txn.amount < 0));
+    && (exactTransferCents(txn.amount) == null || txn.amount < 0 || !validDate(txn.date) || duplicateTxn(txn)));
 }
 
 /** An unconfirmed named record can be allocated to a line of the same

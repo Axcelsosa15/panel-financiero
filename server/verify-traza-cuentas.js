@@ -76,7 +76,7 @@ function todas(state, donde) {
     [trazaPresupuesto(state), simpleSummary(state).left, "presupuesto",
       state.ledger.find(m=>m.month.id===state.activeMonth?.id)?.transactions.some(t=>
         ["fijo","variable","ahorro","deuda"].includes(t.section) && t.transferGroupId==null && t.transfer_group_id==null &&
-        (t.name||t.notes) && (t.amount==null||t.amount==="")) ?? false],
+        (t.name||t.notes||t.amount!=null) && (t.amount==null||t.amount===""||t.date==null||t.date==="")) ?? false],
   ];
   for (const [traza, cifra, nombre, parcial] of trazas) { cuadra(traza, cifra, `${donde} ${nombre}`, parcial); enlacesReales(state, traza); }
 }
@@ -444,4 +444,24 @@ else console.log("PASS saldos y presupuesto se explican al centavo");
  assert.equal(trace.cuadra,false,"negative/over-limit transaction amounts are not confirmed");
  assert.match(trace.provisional.join(" "),/2 movimiento\(s\) con precisión no válida/);
  assert.equal(trazaCuenta(state,2).cuadra,true);
+}
+
+{
+ const op="000000000000000000000000000000a1";
+ const state=leer(base({budgetLines:[linea(1,"variable","Comida",100.01,null,{week:1}),linea(2,"variable","Gas",10.01,null,{week:2})],txns:[
+  txn(101,"2026-12-02","variable","Comida",.01,1,{creationId:op}),
+  txn(102,"2026-12-32","variable","Comida",.01,1),
+  txn(103,"2026-12-09","variable","Gas",.01,1,{week:2,creationId:"000000000000000000000000000000a2"}),
+  txn(104,"2027-01-02","variable","Comida",.01,1,{creationId:op})
+ ]}));
+ const before=JSON.stringify(state);
+ for(const [t,value] of [[trazaPresupuesto(state),109.99],[traceModel.trazaPresupuestoSemana(state,1),99.99]]){
+  cuadra(t,value,"presupuesto de identidad y fecha",true);
+  assert.match(t.provisional.join(" "),/identidad/);assert.match(t.provisional.join(" "),/fecha/);
+  assert.ok(t.filas.flatMap(r=>r.hijos).some(h=>h.nota?.includes("Identidad por confirmar")&&h.href==null),"ambiguous edit target blocked");
+  assert.equal(t.filas.flatMap(r=>r.hijos).filter(h=>h.href?.endsWith("#mov-102")).length,1,"valid id with bad date still links to repair");
+ }
+ cuadra(traceModel.trazaPresupuestoSemana(state,2),10,"unaffected week");
+ assert.equal(JSON.stringify(state),before);
+ console.log("PASS budget identity and date remain provisional with exact cents and no ambiguous edit");
 }
