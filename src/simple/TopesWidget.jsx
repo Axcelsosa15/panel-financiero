@@ -52,6 +52,7 @@ export default function TopesWidget({ periodo, rows, today, sinCategoria = 0 }) 
           </span>
         ) : null}
       </header>
+      {list.some(row => row[periodo].limitProvisional) ? <p className="s-hint">Total provisional · hay límites por confirmar.</p> : null}
       {semana ? <p className="s-hint">Lunes {corto(semana.desde)} a domingo {corto(semana.hasta)}</p> : null}
       {list.length ? (
         <ul className="s-bars">

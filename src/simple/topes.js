@@ -134,20 +134,21 @@ export function topesHoy(state, today = state?.today) {
   // mensual en los demás casos). Ambas asignaciones son disjuntas: para el
   // tope agregado por categoría entran todas, en centavos, una sola vez.
   const mensual = new Map();
-  for (const group of ["variable", "fijo"]) {
-    for (const line of state?.budget?.[group]?.lines || []) {
-      const name = String(line?.name || "").trim();
-      if (!name) continue;
-      const k = id(group, name);
-      const acc = mensual.get(k) || { categoria: name, seccion: group, limit: 0, spent: 0 };
-      acc.limit += Math.round(num(line.monthlyAmount) * 100);
-      acc.spent += Math.round(num(line.spent) * 100);
-      mensual.set(k, acc);
-    }
+  for (const bar of categoryBars(state, "all")) {
+    const name = String(bar.name || "").trim();
+    if (!name) continue;
+    const k = id(bar.group, name);
+    const acc = mensual.get(k) || { categoria: name, seccion: bar.group, limit: 0, spent: 0, provisional: false };
+    acc.limit += centsOf(bar.limit);
+    acc.spent += centsOf(bar.spent);
+    acc.provisional ||= Boolean(bar.limitProvisional);
+    mensual.set(k, acc);
   }
   for (const [k, acc] of mensual) {
     if (!(acc.limit > 0)) continue;
-    rows.set(k, { categoria: acc.categoria, seccion: acc.seccion, dia: null, semana: null, mes: medida(acc.limit / 100, acc.spent / 100) });
+    rows.set(k, { categoria: acc.categoria, seccion: acc.seccion, dia: null, semana: null, mes: {
+      ...medida(acc.limit / 100, acc.spent / 100), ...(acc.provisional ? { limitProvisional: true } : {}),
+    } });
   }
   for (const tope of topesGuardados(state)) {
     const k = id(tope.seccion, tope.categoria);
@@ -277,6 +278,7 @@ export function presupuestoPorCuenta(state) {
     };
     row.limite = cents(row.limite + bar.limit);
     row.gastado = cents(row.gastado + bar.spent);
+    if (bar.limitProvisional) row.limitProvisional = true;
     if (!row.categorias.some((name) => key(name) === key(bar.name))) row.categorias.push(bar.name);
     groups.set(k, row);
   }
@@ -284,7 +286,7 @@ export function presupuestoPorCuenta(state) {
     .map((row) => {
       const queda = cents(row.limite - row.gastado);
       // El límite ya pasado no implica que un saldo negativo sea suficiente.
-      return { ...row, queda, alcanza: row.saldo == null ? null : row.saldo >= Math.max(0, queda) };
+      return { ...row, queda, alcanza: row.saldo == null || row.limitProvisional ? null : row.saldo >= Math.max(0, queda) };
     })
     .sort((a, b) => (a.cuentaId == null) - (b.cuentaId == null) || b.limite - a.limite);
 }

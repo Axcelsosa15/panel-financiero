@@ -7,7 +7,7 @@
  */
 
 import { isTransfer } from "../../server/ledgerRules.js";
-import { sumCents } from "../../server/financePrimitives.js";
+import { sumCents, centsOf, num as montoRegistro } from "../../server/financePrimitives.js";
 import { validDate } from "../financialMap.js";
 import { exactTransferCents } from "../transferEvidence.js";
 
@@ -189,8 +189,10 @@ export function categoryBars(state, scope = "monthly") {
     for (const line of state?.budget?.[group]?.lines || []) {
       const week = line.week == null || line.week === "" ? null : Number(line.week);
       if ((scope === "monthly" && week != null) || (scope === "weekly" && week == null)) continue;
-      const limit = num(line.monthlyAmount);
-      const spent = num(line.spent);
+      const limit = centsOf(montoRegistro(line.monthlyAmount)) / 100;
+      const spent = centsOf(montoRegistro(line.spent)) / 100;
+      const provisional = line.monthlyAmount != null && line.monthlyAmount !== "" &&
+        (exactTransferCents(line.monthlyAmount) == null || line.monthlyAmount < 0);
       bars.push({
         id: line.id,
         group,
@@ -198,6 +200,7 @@ export function categoryBars(state, scope = "monthly") {
         week,
         limit,
         spent,
+        ...(provisional ? { limitProvisional: true } : {}),
         left: Math.round((limit - spent) * 100) / 100,
         pct: limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : 0,
         over: limit > 0 && spent > limit,
