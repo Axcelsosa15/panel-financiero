@@ -89,4 +89,30 @@ try{
   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
   await cx.close();console.log("PASS undated cent balance remains provisional by account",width);
  }
+ // A third snake_case leg must invalidate the apparent $7.25 route, never
+ // hide an original balance record or downgrade an unrelated 1¢ transfer.
+ for(const width of [320,390,430]){
+  const fixture=structuredClone(m);fixture.accounts=[1,2,3,4].map(id=>({id,name:"Banco grupo QA "+id,kind:"banco",openingBalance:100,sortOrder:id}));
+  fixture.settings.bankDirectory={version:1,institutions:[{id:"inst-a",name:"Banco QA"}],assignments:fixture.accounts.map(a=>({accountId:a.id,institutionId:"inst-a"})),cards:[]};
+  fixture.txns=[t(101,"transferencia",7.25,1,{transferGroupId:1,transferLeg:"out"}),t(102,"transferencia",7.25,2,{transferGroupId:1,transferLeg:"in"}),t(103,"transferencia",0.01,1,{transfer_group_id:width===320?1:width===390?"01":"1e0",transferLeg:"out"}),t(201,"transferencia",0.01,3,{transferGroupId:2,transferLeg:"out"}),t(202,"transferencia",0.01,4,{transferGroupId:2,transferLeg:"in"})];
+  const cx=await b.newContext({viewport:{width,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  try{
+   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+   await p.addInitScript(({key,fixture,width})=>{localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"actual":"v3",full:"patrimonial"}));},{key,fixture,width});
+   await p.goto(root+"#/patrimonio/mapa-bancario");const page=p.locator(".s-mapa-bancario");await page.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   const bank=page.getByRole("region",{name:"Banco QA",exact:true});await bank.locator(".mb-group-toggle").click();
+   for(const [id,amount,ids] of [[1,"$92.74",[101,103]],[2,"$107.25",[102]]]){
+    const affected=bank.locator(".mb-account").filter({hasText:"Banco grupo QA "+id});
+    assert.match(await affected.locator(".mb-account-balance").innerText(),new RegExp(amount.replace("$","\\$").replace(".","\\.")+".*Provisional","s"));
+    await affected.getByRole("button",{name:/Ver origen del saldo/}).click();const trace=affected.locator(".mb-balance-trace");assert.match(await trace.innerText(),/Provisional/);assert.equal(await trace.getByText(/Los importes coinciden/).count(),0);
+    await trace.getByRole("button",{name:/Ver registros que afectan el saldo/}).click();assert.equal(await trace.locator(".mb-movements li").count(),ids.length);
+    for(const row of ids){const item=trace.locator(".mb-movements li").filter({hasText:"Registro QA "+row});assert.match(await item.innerText(),/transferencia por revisar/);assert.equal(await item.getByRole("link",{name:new RegExp("Abrir registro "+row+" →$")}).getAttribute("href"),"#/plan/mes/1#mov-"+row);assert.equal(await item.locator(".mb-counterpart").count(),0);}
+   }
+   for(const id of [3,4]){const clean=bank.locator(".mb-account").filter({hasText:"Banco grupo QA "+id});assert.equal(await clean.locator(".mb-account-balance").getByText(/Provisional/).count(),0);}
+   await page.getByRole("button",{name:"Por cuenta",exact:true}).click();const edges=page.locator(".mb-edges").first();assert.equal(await edges.locator(":scope > li").count(),1);assert.match(await edges.innerText(),/Banco grupo QA 3[\s\S]*Banco grupo QA 4[\s\S]*\$0\.01/);assert.doesNotMatch(await edges.innerText(),/\$7\.25/);
+   await edges.getByRole("button",{name:/Ver transferencias de esta ruta/i}).click();const edge=edges.locator(".mb-edge-trace");assert.match(await edge.innerText(),/Transferencia verificada/);const hrefs=await edge.locator("a[href*='#mov-']").evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href")).sort());assert.deepEqual(hrefs,["#/plan/mes/1#mov-201","#/plan/mes/1#mov-202"]);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);
+   console.log("PASS legacy alias: 3 ambiguous legs preserved, independent 1¢ route only",width);
+  }finally{await cx.close();}
+ }
 }finally{await b.close();}

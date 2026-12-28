@@ -7,9 +7,9 @@ import { accountEffect } from "../server/finance.js";
 import { FLOW_SECTIONS, isTransfer, isCardAccount } from "../server/ledgerRules.js";
 import { reconciliationIndex } from "./reconciliation.js";
 import { validDate } from "./financialMap.js";
-import { exactTransferCents as cents, verifiedTransferPair } from "./transferEvidence.js";
+import { exactTransferCents as cents, verifiedTransferPair, transferEvidenceGroups, transferIdentityKey } from "./transferEvidence.js";
 
-const idKey = id => id == null ? null : String(id);
+const idKey = id => typeof id==="number"||typeof id==="string"?String(id):null;
 const validId = id => Number.isSafeInteger(id)&&id>0;
 const list = value => Array.isArray(value) ? value : [];
 const missing = value => value == null || value === "";
@@ -39,7 +39,7 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
   const accounts=new Map(), institutions=new Map(), assignmentGroups=new Map(), duplicateAccountIds=new Set(), invalidAccountIds=new Set(), ambiguousInstitutions=new Set();
   const unknown=bucket(),unattributedTransactions=[],unattributedFutureTransactions=[];
   const edges=new Map(),futureEdges=new Map();
-  const transferGroups=new Map(), rows=[], txnIdCounts=new Map();
+  const rows=[], txnIdCounts=new Map();
   const issue=(type,scope,{txn=null,groupId=null,accountId=txn?.accountId??null,institutionId=null,cardId=null,amountCents=txn?cents(txn.amount):null,blocking=true,txnIds=null,detail=null}={})=>{
     exceptions.push({type,scope,blocking,txnId:txn?.id??null,groupId,accountId,institutionId,cardId,date:txn?.date??null,name:txn?.name??txn?.notes??null,amountCents,txnIds,detail});
     exceptionCounts[type]=(exceptionCounts[type]||0)+1;
@@ -52,10 +52,13 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
   const scopeOf=t=>!validDate(t?.date)?"undated":t.date<from||t.date>to?"balance":t.date>today?"future":"actual";
   const periodOf=t=> validDate(t.date)&&t.date>=from&&t.date<=to ? (t.date>today?"future":"actual") : null;
 
+  const accountIdentityCounts=new Map();
+  for(const a of list(state.accounts?.rows)){const key=transferIdentityKey(a.id);if(key!=null)accountIdentityCounts.set(key,(accountIdentityCounts.get(key)||0)+1);}
   for(const a of list(state.accounts?.rows)){
     const key=idKey(a.id);
     if(key==null||accounts.has(key)){duplicateAccountIds.add(key);issue("duplicate-account-id","directory",{accountId:a.id});continue;}
     accounts.set(key,{id:a.id,name:a.name||"Cuenta sin nombre",kind:a.kind||"otro",institutionId:null,cardIds:[],cards:[],openingBalanceCents:cents(a.openingBalance),balanceTodayCents:cents(a.balanceToday),balanceKnown:false,incomplete:false,flows:bucket(),transactions:[],futureTransactions:[],balanceTransactions:[],futureBalanceTransactions:[],todayDelta:0n,recordedFutureDelta:0n,undatedDelta:0n,periodUnclassifiedDelta:0n,balanceEvidence:true});
+    if(accountIdentityCounts.get(transferIdentityKey(a.id))>1&&!duplicateAccountIds.has(key)){duplicateAccountIds.add(key);issue("duplicate-account-id","directory",{accountId:a.id});}
     if(!validId(a.id)){invalidAccountIds.add(key);issue("invalid-account-id","directory",{accountId:a.id});accounts.get(key).balanceEvidence=false;}
   }
   for(const id of ambiguousAccountLabels(state.accounts?.rows||[])){
@@ -105,12 +108,9 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
   for(const month of list(state.ledger))for(const t of list(month.transactions)){
     const row={...t,monthId:t.monthId??month.month?.id};
     row.monthLinkAvailable=idKey(row.monthId)===idKey(month.month?.id)&&linkableMonths.has(idKey(row.monthId));
-    rows.push(row);const key=idKey(row.id);txnIdCounts.set(key,(txnIdCounts.get(key)||0)+1);
-    if(isTransfer(row)&&row.transferGroupId!=null){
-      const group=idKey(row.transferGroupId),legs=transferGroups.get(group)||[];legs.push(row);transferGroups.set(group,legs);
-    }
+    rows.push(row);const key=transferIdentityKey(row.id);txnIdCounts.set(key,(txnIdCounts.get(key)||0)+1);
   }
-  const duplicateTxn = t=>idKey(t.id)==null || txnIdCounts.get(idKey(t.id))!==1;
+  const duplicateTxn = t=>transferIdentityKey(t.id)==null || txnIdCounts.get(transferIdentityKey(t.id))!==1;
   const invalidTxn=t=>!validId(t.id);
   const accountFor=t=>{
     const key=idKey(t.accountId),account=accounts.get(key);
@@ -193,7 +193,7 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
     }
   };
   const verifiedGroups=new Set();
-  for(const legs of transferGroups.values()){
+  for(const legs of transferEvidenceGroups(rows,isTransfer).values()){
     const pair=verifiedTransferPair(legs,{accountFor,duplicateTxn,validDate});
     if(!pair){invalidGroup(legs);continue;}
     const {out,inn,a,b,amount}=pair;
@@ -204,7 +204,6 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
     attach(b,inn,amount,kind,"transfer-in",deltaOf(b,inn,amount),event,"transferInCents");
     addEdge(kind==="actual"?edges:futureEdges,out,inn,amount);
   }
-  for(const t of rows)if(isTransfer(t)&&t.transferGroupId==null)invalidGroup([t]);
 
   const index=reconciliationIndex(state);
   for(const t of index.rows)if(index.duplicateIds.has(t.id)){
