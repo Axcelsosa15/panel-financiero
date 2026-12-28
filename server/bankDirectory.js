@@ -85,10 +85,12 @@ export function mergeBankDirectory(base, local, remote) {
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const collisions=(before,here,there)=>{
     const known=new Set(before.map(x=>x.id)), local=new Map(here.map(x=>[x.id,x])), used=new Set([...before,...here,...there].map(x=>x.id)), moves=new Map();
+    // Generate a new opaque identity instead of appending to the source ID:
+    // a valid source label near the digit/length limit could otherwise turn
+    // into a forbidden card-number-like identifier and block the whole sync.
+    let n=1;
     for (const row of there) if (!known.has(row.id) && local.has(row.id) && !same(local.get(row.id),row)) {
-      let n=1,next; do { const suffix=`-remote-${n++}`; next=row.id.slice(0,80-suffix.length)+suffix; } while(used.has(next));
-      // A bare UUID can start with a digit; use an alphabetic prefix for a new opaque id.
-      if (!/^[a-z]/i.test(next)) { do { const suffix=`-remote-${n++}`; next="r-"+row.id.slice(0,78-suffix.length)+suffix; } while(used.has(next)); }
+      let next; do { next=`remote-${n++}`; } while(used.has(next));
       used.add(next); moves.set(row.id,next);
     }
     return moves;

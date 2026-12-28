@@ -178,14 +178,17 @@ console.log("PASS account widgets: cash today, future ledger/transfer effects, s
  const add=(id,name,amount,accountId=1)=>txn(id,"variable",name,amount,day(24),accountId);
  month.transactions.push(add(201,"Texto no numérico QA","0x10"),add(202,"Fracción de centavo QA",1.005),add(203,"Booleano QA",true),add(204,"Reversión inválida QA",-0.01),add(205,"Cero conocido QA",0),add(206,"ID repetido A QA",2.03),add(206,"ID repetido B QA",4.05),add(207,"Referencia ambigua QA",3.05,"1"),add("legacy-id","ID no numérico QA",9.99),add(0,"ID cero QA",8.88));
  const before=JSON.stringify(state),w=accountWidgets(state);
- const reference=structuredClone(state);reference.ledger[0].transactions=reference.ledger[0].transactions.filter(t=>t.id!=="legacy-id"&&t.id!==0);
- const details=accountActivityDetails(reference);
+ const details=accountActivityDetails(state);
  assert.equal(w.activity.expense,details.totals.ledger.expense,"weekly summary must equal the known subtotal of its detailed rows");
  assert.equal(w.activity.knownCount,details.totals.ledger.knownCount);
- assert.equal(w.activity.unknownAmountCount,details.totals.ledger.unknownCount+2);
- assert.equal(w.activity.duplicateCount,details.duplicateCount+2);
+ assert.equal(w.activity.unknownAmountCount,details.totals.ledger.unknownCount);
+ assert.equal(w.activity.duplicateCount,details.duplicateCount);
  assert.equal(w.activity.unassignedCount,details.unassignedCount);
  assert.equal(w.activity.expense,22.10);
+ for(const id of ["legacy-id",0]) {
+  const row=details.rows.find(r=>r.entityId===id);
+  assert.ok(row && row.amount===null && row.possibleDuplicate && row.href==="#/detalle", "invalid IDs remain visible without an ambiguous deep link");
+ }
  assert.equal(w.activity.provisional,true);
  assert.equal(w.cash.amount,null);
  assert.ok(w.alerts.some(a=>a.id==="duplicateTxnIds"));

@@ -386,3 +386,32 @@ check("300 hogares al azar cuadran al centavo", () => {
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("verify-traza-cuentas: FALLÓ");
 else console.log("PASS saldos y presupuesto se explican al centavo");
+
+// A cent-exact registered sum is not a certificate of duplicated record
+// identities or an unknown section. Never deep-link to an ambiguous edit.
+{
+ const state=leer(base({txns:[
+  txn(101,"2026-12-01","variable","A QA",7.25,1),
+  txn(101,"2026-12-02","variable","B QA",2.05,1),
+  txn(102,"2026-12-03","sin-clasificar","C QA",80,1)
+ ]}));
+ const before=JSON.stringify(state),trace=trazaCuenta(state,1);
+ assert.equal(trace.total,1640.70);
+ assert.equal(trace.cuadraRegistro,true);
+ assert.equal(trace.cuadra,false,"ambiguous ledger identities do not certify the sum");
+ assert.ok(trace.provisional.some(reason=>/identidad/i.test(reason)));
+ assert.ok(trace.provisional.some(reason=>/clasific/i.test(reason)));
+ const duplicated=trace.filas.flatMap(row=>row.hijos).filter(row=>["A QA","B QA"].includes(row.label));
+ assert.ok(duplicated.every(row=>!row.href),"duplicate IDs must not link to an arbitrary transaction");
+ assert.equal(trazaCuenta(state,2).cuadra,true,"unrelated healthy account remains independently verifiable");
+ assert.equal(trazaLiquido(state).cuadra,false);
+ assert.equal(JSON.stringify(state),before);
+}
+{
+ const state=leer(base());
+ state.accounts.rows.push({...state.accounts.rows[0],id:"1",name:"Cuenta ambigua QA"});
+ const original=trazaCuenta(state,1);
+ assert.equal(original.cuadra,false);
+ assert.ok(original.provisional.some(reason=>/identidad/i.test(reason)));
+ assert.equal(trazaCuenta(state,2).cuadra,true);
+}

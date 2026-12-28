@@ -1,6 +1,13 @@
 import { compute, asDate, weekOf } from "./finance.js";
 import { normalizeInstallmentHistory, installmentHeads, conflictingInstallmentHeads, partsFor, splitRemaining, validatePlan } from "./installments.js";
 
+// An imported numeric alias must not make a canonical ID look unique.
+export function uniqueObligationById(rows,id) {
+  if(!Number.isSafeInteger(id)||id<=0||!Array.isArray(rows)) return null;
+  const matches=rows.filter(row=>row&&(typeof row.id==="number"||typeof row.id==="string")&&Number(row.id)===id);
+  return matches.length===1&&matches[0].id===id?matches[0]:null;
+}
+
 // Fingerprint of the current obligation and credit, not just its index/date.
 export function installmentKey(row) {
   return JSON.stringify([row.source,row.id,row.cycle,row.index,row.origin??0,row.date,row.originalDate,row.contractualDate,
@@ -18,9 +25,11 @@ export function applyInstallmentChange(model,body,fail,today=new Date()) {
   const {source,id,cycle,index,expected,parts}=body||{};
   if((body?.action!=null&&body.action!=="resolve")||!["deuda","fijo"].includes(source)||!Number.isSafeInteger(id)||!Number.isSafeInteger(index)||
      typeof cycle!=="string"||typeof expected!=="string") return fail("Identificación de cuota no válida.");
-  const item=(source==="deuda"?model.debts:model.budgetLines).find(t=>t.id===id&&(source==="deuda"||t.group==="fijo"));
+  const item=uniqueObligationById(source==="deuda"?model.debts:model.budgetLines,id);
+  if(!item||(source==="fijo"&&item.group!=="fijo")) return fail("Identidad de cuota ambigua o no válida.",409);
   const state=compute(model,today);
-  const row=state.upcoming.rows.find(r=>r.source===source&&r.id===id&&r.cycle===cycle&&r.index===index);
+  const matching=state.upcoming.rows.filter(r=>r.source===source&&r.id===id&&r.cycle===cycle&&r.index===index);
+  const row=matching.length===1?matching[0]:null;
   if(!item||!row||installmentKey(row)!==expected) return fail("El calendario o los abonos cambiaron. Recarga antes de editar.",409);
   if(!(row.remaining>0)) return fail("La cuota no tiene saldo pendiente.",409);
   const plan=editablePlan(item,row);

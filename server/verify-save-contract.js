@@ -11,7 +11,8 @@
 import "./relojFijo.js";
 import assert from "node:assert/strict";
 import { isStatePayload } from "../src/statePayload.js";
-import { clientApi, seedToModel } from "../src/clientStore.js";
+import { clientApi, seedToModel, setPersistListener } from "../src/clientStore.js";
+import { STORAGE_KEY } from "../src/storageSafety.js";
 import { initialData } from "./initial.js";
 import { compute } from "./finance.js";
 
@@ -155,6 +156,75 @@ await check("resetToSeed, restoreBackup y discardBackup devuelven estado", async
 await check("importModel devuelve un estado completo", async () => {
   const model = clientApi.exportModel();
   assert.ok(isStatePayload(await clientApi.importModel(model, { replace: true })));
+});
+
+// A successful localStorage call alone cannot prove that the movement was saved.
+await check("un guardado ignorado silenciosamente no devuelve éxito, ni publica un guardado inexistente", async () => {
+  const before = store.get(STORAGE_KEY);
+  const originalSet = localStorage.setItem;
+  let notified = 0;
+  setPersistListener(() => { notified += 1; });
+  try {
+    localStorage.setItem = (key, value) => { if (key !== STORAGE_KEY) originalSet(key, value); };
+    const input = { monthId, week: 1, section: "variable", name: "Guardado ignorado QA", amount: 7.25 };
+    await assert.rejects(async () => clientApi.createTxn(input), /No se confirmó.*guardado/i);
+    assert.equal(store.get(STORAGE_KEY), before);
+    assert.equal(notified, 0);
+    localStorage.setItem = originalSet;
+    assert.ok(isStatePayload(await clientApi.createTxn(input)));
+    assert.equal(JSON.parse(store.get(STORAGE_KEY)).txns.filter(t => t.name === input.name).length, 1);
+    assert.equal(notified, 1);
+  } finally {
+    localStorage.setItem = originalSet;
+    setPersistListener(null);
+  }
+});
+
+await check("una lectura de confirmación rechazada no invita a repetir un movimiento ya escrito", async () => {
+  const originalSet = localStorage.setItem;
+  const originalGet = localStorage.getItem;
+  let failConfirmation = false, notified = 0;
+  const input = { monthId, week: 1, section: "variable", name: "Confirmación incierta QA", amount: 0.01 };
+  setPersistListener(() => { notified += 1; });
+  try {
+    localStorage.setItem = (key, value) => {
+      originalSet(key, value);
+      if (key === STORAGE_KEY) failConfirmation = true;
+    };
+    localStorage.getItem = (key) => {
+      if (key === STORAGE_KEY && failConfirmation) { failConfirmation = false; throw new Error("lectura temporalmente bloqueada"); }
+      return originalGet(key);
+    };
+    await assert.rejects(async () => clientApi.createTxn(input), /No se confirmó.*antes de repetir/i);
+    assert.equal(notified, 0, "un éxito incierto no se anuncia como confirmado");
+    assert.equal(JSON.parse(store.get(STORAGE_KEY)).txns.filter(t => t.name === input.name).length, 1,
+      "no se destruye una escritura que sí llegó");
+    localStorage.setItem = originalSet;
+    localStorage.getItem = originalGet;
+    assert.equal(clientApi.exportModel().txns.filter(t => t.name === input.name).length, 1, "el movimiento es recuperable");
+  } finally {
+    localStorage.setItem = originalSet;
+    localStorage.getItem = originalGet;
+    setPersistListener(null);
+  }
+});
+
+await check("si otra pestaña cambia el hogar al confirmar, el guardado no lo pisa de nuevo", async () => {
+  const originalSet = localStorage.setItem;
+  const other = clientApi.exportModel();
+  other.household.name = "Otra pestaña QA";
+  const otherText = JSON.stringify(other);
+  let notified = 0;
+  setPersistListener(() => { notified += 1; });
+  try {
+    localStorage.setItem = (key, value) => originalSet(key, key === STORAGE_KEY ? otherText : value);
+    await assert.rejects(async () => clientApi.createTxn({monthId,week:1,section:"variable",name:"Conflicto QA",amount:7.25}), /No se confirmó.*guardado/i);
+    assert.equal(store.get(STORAGE_KEY), otherText, "no se rebobina ni se reemplaza el hogar ajeno");
+    assert.equal(notified, 0);
+  } finally {
+    localStorage.setItem = originalSet;
+    setPersistListener(null);
+  }
 });
 
 for (const line of checks) console.log(line);
