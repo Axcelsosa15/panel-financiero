@@ -154,6 +154,49 @@ const cerradas = (model) => model.settings.patrimonioMensual.meses;
   assert.equal(cerrarMeses(roto, new Date(2027, 0, 2)).settings.patrimonioMensual.mes, "2026-12");
 }
 
+// Cash is recalculated from the live ledger even for corrected months.
+// An amount entered later without a verified date or transfer pairing can
+// change the number, but cannot turn that reconstructed balance into a
+// verified historical closing. A legitimate future debit has no such effect.
+{
+  const original=structuredClone(finDeDiciembre);
+  Object.assign(original.debts[0],{apr:.2,minPayment:25,dueDay:5,originalBalance:500});
+  original.accounts.push({id:99,name:"Segundo banco QA",kind:"banco",openingBalance:0,sortOrder:2});
+  const closed=en(original,2027,1,2);
+  assert.equal(corregirMes(closed,"2026-12",{deudas:350.10}),true);
+  const point=model=>historialPatrimonio(estado(model,new Date(2027,0,2,12)))[0];
+  assert.equal(point(closed).neto,549.70);
+  assert.equal(point(closed).provisional,false);
+  const undated=structuredClone(closed);
+  undated.txns.push({...undated.txns[0],id:800,amount:.01,date:null});
+  assert.equal(point(undated).neto,549.69);
+  assert.equal(point(undated).corregido,true);
+  assert.equal(point(undated).provisional,true,"a manual debt correction cannot certify undated cash");
+  const future=structuredClone(closed);
+  future.txns.push({...future.txns[0],id:801,amount:.01,date:"2027-01-03"});
+  assert.equal(point(future).neto,549.70);
+  assert.equal(point(future).provisional,false,"confirmed future expense does not contaminate the historical close");
+  const orphan=structuredClone(closed);
+  orphan.txns.push({...orphan.txns[0],id:802,amount:.01,date:"2026-12-30",section:"transferencia",transferGroupId:81,transferLeg:"out"});
+  assert.equal(point(orphan).neto,549.69);
+  assert.equal(point(orphan).provisional,true,"an unmatched transfer cannot certify the historical close");
+  orphan.txns.push({...orphan.txns.at(-1),id:803,accountId:99,transferLeg:"in"});
+  assert.equal(point(orphan).neto,549.70);
+  assert.equal(point(orphan).provisional,false,"balanced validated transfer restores certainty");
+  const missingAccount=structuredClone(closed);
+  missingAccount.txns.push({...missingAccount.txns[0],id:804,amount:1,date:"2026-12-30",accountId:null});
+  assert.equal(point(missingAccount).provisional,true);
+  const unknownOpening=structuredClone(closed);
+  unknownOpening.accounts[1].openingBalance=null;
+  assert.equal(point(unknownOpening).provisional,true);
+  const malformed=structuredClone(closed);
+  malformed.txns.push({...malformed.txns[0],id:805,amount:1.005,date:"2026-12-30"});
+  assert.equal(point(malformed).provisional,true);
+  const snapshot=JSON.stringify(undated);
+  point(undated);
+  assert.equal(JSON.stringify(undated),snapshot,"reading historical confidence does not rewrite data");
+}
+
 // El efectivo reconstruido es el mismo que daba Balance ese día: 200 hogares
 // con tarjetas, transferencias, ingresos, gastos sin fecha y sin cuenta.
 for (let i = 1; i <= 200; i += 1) {
@@ -269,6 +312,24 @@ const unir = (base, aqui, nube) => {
   gap.months.push({id:998,kind:"plan",year:2027,month:2,label:"Feb-2027",sortOrder:202702});
   store.set("panel-financiero-model-v1",JSON.stringify(gap));
   assert.equal(await clientApi.ensureCurrentPlanMonth(),null,"no se rellena un hueco dentro de un plan futuro");
+}
+// A long history must give the same provisional result at every cutoff as a
+// single independently calculated closing. An originally provisional stored
+// point does not contaminate another month when later cash evidence is clean.
+{
+ const months=Array.from({length:24},(_,i)=>{const d=new Date(2025,i,1);return {id:i+1,year:d.getFullYear(),month:d.getMonth()+1,kind:"plan",label:"Mes "+i};});
+ const cycle=m=>`${m.year}-${String(m.month).padStart(2,"0")}`;
+ const points=Object.fromEntries(months.map((m,i)=>[cycle(m),{deudas:0,inversiones:0,ahorro:0,provisional:i===2,corregido:true}]));
+ const accounts=[{id:1,name:"Cuenta A",kind:"banco",openingBalance:1000,balance:1000},{id:2,name:"Cuenta B",kind:"banco",openingBalance:100,balance:100}];
+ const base={today:"2027-01-01",accounts:{rows:accounts},settings:{patrimonioMensual:{mes:"2027-01",meses:points}},ledger:months.map((m,i)=>({month:m,transactions:[{id:i+1,name:"Pago",amount:.01,section:"variable",accountId:1,date:cycle(m)+"-15"}]}))};
+ const compare=state=>{const all=historialPatrimonio(state);for(const point of all){const only={...state,settings:{patrimonioMensual:{mes:"2027-01",meses:{[point.clave]:points[point.clave]}}}};assert.deepEqual(historialPatrimonio(only)[0],point,"historical cutoff "+point.clave);}return all;};
+ let all=compare(base);assert.equal(all.filter(x=>x.provisional).length,1);
+ const later=structuredClone(base);later.ledger[15].transactions[0].amount=1.005;
+ all=compare(later);assert.equal(all[14].provisional,false);assert.ok(all.slice(15).every(x=>x.provisional));
+ const undated=structuredClone(base);undated.ledger[20].transactions[0].date=null;
+ assert.ok(compare(undated).every(x=>x.provisional));
+ const transfer=structuredClone(base);transfer.ledger[10].transactions[0]={...transfer.ledger[10].transactions[0],section:"transferencia",transferGroupId:7,transferLeg:"out"};
+ all=compare(transfer);assert.equal(all[9].provisional,false);assert.ok(all.slice(10).every(x=>x.provisional));
 }
 mock.timers.reset();
 console.log("PASS patrimonio mensual: cierra al abrir, gastos atrasados, corrección, 200 hogares y dos aparatos");
