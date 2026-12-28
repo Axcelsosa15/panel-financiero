@@ -8,7 +8,9 @@
 
 import { splitEarly } from "../../server/earlyPayments.js";
 import { isTransfer } from "../../server/ledgerRules.js";
+import { centsOf as centavosRegistro, num as numeroRegistro } from "../../server/financePrimitives.js";
 import { validDate } from "../financialMap.js";
+import { exactTransferCents } from "../transferEvidence.js";
 
 function num(value) {
   const n = Number(value);
@@ -43,7 +45,7 @@ const centavos = value => Math.round(num(value) * 100);
 /** Solo salida variable registrada; el ritmo no mide pagos ni transferencias. */
 export function esGastoVariable(txn) {
   return txn?.section === "variable" && !isTransfer(txn)
-    && txn.transferLeg == null && txn.amount != null && Number.isFinite(Number(txn.amount));
+    && txn.transferLeg == null && typeof txn.amount === "number" && Number.isFinite(txn.amount);
 }
 
 /**
@@ -74,7 +76,7 @@ function reservaPendiente(bloque, transacciones, grupo, totalPagado) {
     const pools = porNombre.get(txn.name);
     const week = txn.week == null || txn.week === "" ? null : Number(txn.week);
     const pool = pools?.get(week) || pools?.get(null);
-    if (pool) pool.pagado += centavos(txn.amount);
+    if (pool) pool.pagado += centavosRegistro(numeroRegistro(txn.amount));
   }
   let reserva = 0;
   for (const pools of porNombre.values()) for (const pool of pools.values()) {
@@ -184,10 +186,26 @@ export function resumenMovimientosHoy(moves) {
   let entro = 0;
   for (const txn of rows) {
     if (txn?.amount == null) continue;
-    if (txn.section === "ingreso") entro += num(txn.amount);
-    else salio += num(txn.amount);
+    const amount = centavosRegistro(numeroRegistro(txn.amount));
+    if (txn.section === "ingreso") entro += amount;
+    else salio += amount;
   }
-  return { count: rows.length, salio: cents(salio), entro: cents(entro) };
+  return { count: rows.length, salio: salio / 100, entro: entro / 100 };
+}
+
+/** Numeric legacy records are still counted by the shared engine; disclose
+ * provisional cent precision rather than pretending the balance is verified. */
+export function importesProvisionalesHoy(moves) {
+  return (Array.isArray(moves) ? moves : []).filter(txn => !isTransfer(txn) &&
+    typeof txn?.amount === "number" && Number.isFinite(txn.amount) &&
+    (txn.amount < 0 || exactTransferCents(txn.amount) == null)).length;
+}
+
+/** Records without a numeric amount contribute no cents to the ledger.
+ * Keep them visible for repair instead of implying a real zero. */
+export function importesPendientesHoy(moves) {
+  return (Array.isArray(moves) ? moves : []).filter(txn => !isTransfer(txn) &&
+    (typeof txn?.amount !== "number" || !Number.isFinite(txn.amount))).length;
 }
 
 /**

@@ -9,6 +9,7 @@
 import { isTransfer } from "../../server/ledgerRules.js";
 import { sumCents } from "../../server/financePrimitives.js";
 import { validDate } from "../financialMap.js";
+import { exactTransferCents } from "../transferEvidence.js";
 
 const SPENDING = ["fijo", "variable", "ahorro", "deuda"];
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -127,7 +128,7 @@ export function categoriasFrecuentes(state, opciones, cuantas = 4) {
   for (const row of state?.ledger || []) {
     if (!planIds.has(row.month.id)) continue;
     for (const txn of realTxns(row.transactions)) {
-      if (!txn.name || !txn.date || txn.date > state.today || parseIso(txn.date) < desde) continue;
+      if (!txn.name || !validDate(txn.date) || txn.date > state.today || parseIso(txn.date) < desde) continue;
       const clave = `${txn.section}:${txn.name}`;
       veces.set(clave, (veces.get(clave) || 0) + 1);
     }
@@ -153,10 +154,11 @@ export function plantillasFrecuentes(state, opciones, cuantas = 3) {
   for (const row of state?.ledger || []) {
     if (!planIds.has(row.month.id)) continue;
     for (const txn of realTxns(row.transactions)) {
-      if (!txn.name || !txn.date || txn.date > state.today || parseIso(txn.date) < desde) continue;
+      if (!txn.name || !validDate(txn.date) || txn.date > state.today || parseIso(txn.date) < desde) continue;
       const category = porClave.get(`${txn.section}:${txn.name}`);
-      const amount = Math.round(num(txn.amount) * 100) / 100;
-      if (!category || !(amount > 0)) continue;
+      const exact = exactTransferCents(txn.amount);
+      if (!category || exact == null || exact <= 0) continue;
+      const amount = exact / 100;
       const notes = String(txn.notes || "").trim();
       const clave = `${txn.section}:${txn.name}:${amount}:${notes.toLowerCase()}`;
       const previa = vistas.get(clave);

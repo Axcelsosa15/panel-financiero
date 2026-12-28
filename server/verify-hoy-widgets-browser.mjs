@@ -186,6 +186,31 @@ try {
     await context.close();
     console.log(`ok  ${tag}`);
   }
+  // The displayed summary must tie the existing engine's numeric evidence,
+  // not turn legacy numeric-looking text into real money.
+  for(const [daily,width] of [["v3",320],["actual",390],["v3",430]]){
+    const date=new Date("2026-12-24T12:00:00"),fixture=seedToModel(initialData(date));
+    fixture.months=[{id:1,year:2026,month:12,label:"Dic 2026",kind:"plan",sortOrder:1}];
+    fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
+    const row=(id,section,amount,name)=>({id,monthId:1,week:4,section,amount,name,date:"2026-12-24",accountId:1,sortOrder:id});
+    fixture.txns=[row(1,"variable",5.02,"Real QA"),row(2,"variable","120","Texto QA"),row(3,"fijo","80.01","Renta QA"),row(4,"ingreso","1000","Cheque QA"),row(5,"variable",0.01,"Centavo QA"),row(6,"variable",1.005,"Legado QA")];
+    fixture.budgetLines=[{id:1,group:"fijo",name:"Renta QA",monthlyAmount:80.01,sortOrder:1}];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith(url.split("#")[0])?r.continue():r.abort());
+      const p=await cx.newPage();await p.clock.setFixedTime(date);p.setDefaultTimeout(5000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+      await p.goto(url);
+      const summary=p.locator(".s-hoy-moves-total");await summary.getByText("6 movimientos · salieron $6.03",{exact:true}).or(summary.filter({hasText:"6 movimientos · salieron $6.03"})).waitFor();
+      assert.equal(await summary.innerText(),"6 movimientos · salieron $6.03");
+      await p.getByText("3 importes por confirmar no suman en estos totales.",{exact:true}).waitFor();
+      await p.getByText("1 importe legado requiere revisión. Total provisional.",{exact:true}).waitFor();
+      if(daily==="v3"){const kpis=p.locator(".s-v3-move-kpis");assert.match(await kpis.innerText(),/Entradas\s*\$0/);assert.match(await kpis.innerText(),/Salidas\s*\$6\.03/);}
+      assert.equal((await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key)).txns.find(t=>t.id===2).amount,"120","no reescribir legado");
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+      console.log("PASS resumen diario no convierte texto legado en dinero",width,daily);
+    }finally{await cx.close();}
+  }
 } finally {
   await browser.close();
 }
