@@ -84,6 +84,23 @@ if (other) {
   console.log("ok  otro mes usa su propio libro");
 }
 
+// El dato financiero es el pago que el motor atribuyó, no cualquier fila con el mismo nombre.
+const fixture = seedToModel(seed);
+const targetDebt = fixture.debts.find(d=>d.name);
+const nextMonth = {id:Math.max(...fixture.months.map(m=>m.id))+1,kind:"plan",label:"QA Ene 2027",year:2027,month:1};
+fixture.months.push(nextMonth);
+const firstId = Math.max(0,...fixture.txns.map(t=>t.id))+1;
+fixture.txns.push({id:firstId,monthId:nextMonth.id,week:1,section:"ingreso",name:targetDebt.name,date:"2027-01-02",amount:200,sortOrder:1});
+fixture.txns.push({id:firstId+1,monthId:nextMonth.id,week:1,section:"deuda",name:targetDebt.name,date:"2027-01-03",amount:100,sortOrder:2});
+fixture.journal = [{id:1,date:"2026-12-01",note:"Nota anterior"},{id:2,date:"2026-12-16",note:"Nota reciente"}];
+const withEntries = compute(fixture,today);
+const futureReport = buildMonthReport(withEntries,`/mes/${nextMonth.id}/reporte`);
+assert.equal(futureReport.debts.find(d=>d.id===targetDebt.id).paidThisMonth,0);
+assert.equal(futureReport.debtsPaidThisMonth,0);
+const notesReport = buildMonthReport(withEntries,`/mes/${month.id}/reporte`);
+assert.deepEqual(notesReport.notes.filter(n=>n.kind==="cierre").map(n=>n.text),["Nota anterior","Nota reciente"]);
+console.log("ok  no confunde ingresos ni pagos futuros con deuda pagada; conserva notas del mes completo");
+
 const share = monthReportShareText(report);
 assert.match(share, new RegExp(month.label));
 assert.match(share, /Ingreso/);

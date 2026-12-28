@@ -158,15 +158,9 @@ function debtStatusLabel(debt) {
 }
 
 function paidInLedger(debt, ledger) {
-  const name = String(debt?.name || "").trim();
-  if (!name) return 0;
-  let total = 0;
-  for (const txn of ledger?.transactions || []) {
-    if (!txn || isTransfer(txn) || String(txn.name || "").trim() !== name) continue;
-    if (txn.amount == null || txn.amount === "") continue;
-    total += cents(txn.amount);
-  }
-  return fromCents(total);
+  const payments = debt?.actualPaymentsByMonth;
+  if (!payments || ledger?.month?.id == null) return null;
+  return payments[ledger.month.id] ?? 0;
 }
 
 function debtsForMonth(state, ledger, isActive) {
@@ -226,7 +220,7 @@ function notesForMonth(state, current, ledger) {
     });
   }
   const prefix = monthPrefix(current);
-  const journalDays = [...(state?.journal?.week || [])];
+  const journalDays = [...(state?.journal?.reportNotes || state?.journal?.week || [])];
   if (state?.journal?.today) journalDays.push(state.journal.today);
   const seen = new Set();
   for (const day of journalDays) {
@@ -274,6 +268,7 @@ export function buildMonthReport(state, route) {
     total: summary[section.id] ?? 0,
     rows: sectionRows(ledger.transactions, section.id),
   }));
+  const debts = debtsForMonth(state, ledger, isActive);
   return {
     empty: false,
     title: `Reporte de ${current.label}`,
@@ -282,10 +277,10 @@ export function buildMonthReport(state, route) {
     summary,
     sections,
     budget: isActive ? budgetFromState(state) : budgetFromMonth(state, ledger),
-    debts: debtsForMonth(state, ledger, isActive),
+    debts,
     debtsPaidThisMonth: isActive
       ? (state?.debts?.actualPaymentThisMonth ?? state?.debts?.paymentThisMonth ?? summary.deuda)
-      : summary.deuda,
+      : debts.some(debt=>debt.paidThisMonth == null) ? null : fromCents(debts.reduce((sum,debt)=>sum+cents(debt.paidThisMonth),0)),
     pending: pendingForMonth(state, current, ledger),
     notes: notesForMonth(state, current, ledger),
   };

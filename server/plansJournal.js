@@ -307,6 +307,9 @@ export function buildJournal(entries, today) {
     .sort((a, b) => a.date.localeCompare(b.date));
   return {
     today: byDate.get(isoOf(today)) || null,
+    // Unlike week/history, the monthly report must include all dated notes.
+    reportNotes: [...byDate.values()].filter(row => row.note && row.date <= isoOf(today))
+      .map(row => ({date:row.date,note:row.note})).sort((a,b)=>a.date.localeCompare(b.date)),
     week,
     streak,
     last30: counts,
