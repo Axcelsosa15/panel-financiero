@@ -567,6 +567,64 @@ try {
     const stored=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(stored.txns.length,3);assert.deepEqual(stored.txns.map(x=>Math.round(x.amount*100)).sort((a,b)=>a-b),[1,1,2]);assert.equal(stored.accounts[0].openingBalance,100);assert.equal(new Set(stored.txns.map(x=>x.bank.ref)).size,3);assert.doesNotMatch(JSON.stringify(stored),/QA-[ABC]\d+/);
     assert.deepEqual(errors,[]);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));console.log("PASS identidad no confirmada, extracto completo conserva dos cargos legítimos",width);await cx.close();
   }
+  // Live CSV review must agree with the shared alias grouping; a canonical
+  // pair with an extra numerical alias is not linkable. A separately recorded
+  // transfer must also reserve IDs referenced only in the legacy schema.
+  for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+    for(const mode of ["ambiguous","fresh"]){
+      const fixture=seedToModel(initialData(today));
+      const mon=fixture.months.find(m=>m.year===2026&&m.month===12).id;
+      fixture.accounts=[
+        {id:1,name:"Cheques QA",kind:"banco",openingBalance:100,sortOrder:1},
+        {id:2,name:"Ahorros QA",kind:"banco",openingBalance:20,sortOrder:2},
+        {id:3,name:"Reserva QA",kind:"banco",openingBalance:30,sortOrder:3}
+      ];
+      const leg=(id,group,side,accountId)=>({id,monthId:mon,week:3,section:"transferencia",name:"Prueba QA",amount:12.34,date:"2026-12-20",accountId,sortOrder:id,transferGroupId:group,transferLeg:side});
+      fixture.txns=mode==="ambiguous"?[leg(1,17,"out",1),leg(2,17,"in",2),leg(3,"017","in",3)]:[
+        {id:1,monthId:mon,week:3,section:"variable",name:"Movimiento legado QA",amount:7.25,date:"2026-12-20",accountId:1,sortOrder:1,transfer_group_id:1,transferLeg:"out"}
+      ];
+      const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+      await cx.route("**/*",r=>r.request().url().startsWith(BASE_URL+"/")?r.continue():r.abort());
+      const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);p.setDefaultTimeout(10000);
+      await p.addInitScript(({key,fixture,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{key,fixture,daily});
+      await p.goto(BASE_URL+"/panel-financiero/#/plan");await p.getByRole("button",{name:"Importar del banco"}).click();
+      await p.getByRole("combobox",{name:"Cuenta",exact:true}).selectOption("1");
+      const read=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+      const before=await read();
+      if(mode==="ambiguous"){
+        assert.equal(before.txns[2].transferGroupId,"017");
+        await p.getByLabel("Archivo CSV").setInputFiles(archivo("Date,Description,Amount\n12/20/2026,TRANSFERENCIA AMBIGUA QA,-12.34"));
+        const choice=p.getByRole("combobox",{name:/Qué hacer con TRANSFERENCIA AMBIGUA QA/});await choice.waitFor();
+        const warning=p.getByText(/Coincide con una transferencia incompleta o incoherente/);
+        await warning.waitFor();
+        assert.equal(await choice.inputValue(),"");
+        assert.equal(await choice.locator('option[value="enlazar:1"]').count(),0);
+        assert.ok(await p.getByRole("button",{name:/^Guardar \d/}).isDisabled());
+        assert.deepEqual(await read(),before);
+        if(width===390&&process.env.EVIDENCE_DIR){await warning.scrollIntoViewIfNeeded();await p.screenshot({path:process.env.EVIDENCE_DIR+"/bank-alias-blocked-390.png",fullPage:false});}
+      }else{
+        assert.equal(before.txns[0].transfer_group_id,1);
+        await p.getByLabel("Archivo CSV").setInputFiles(archivo("Date,Description,Amount\n12/24/2026,NUEVA OPERACION QA,-12.34"));
+        const choice=p.getByRole("combobox",{name:/Qué hacer con NUEVA OPERACION QA/});await choice.waitFor();
+        await choice.selectOption("transferencia:2");
+        assert.deepEqual(await read(),before);
+        await p.getByRole("button",{name:"Guardar 1 movimiento",exact:true}).click();
+        await p.getByText(/Listo:/).waitFor();
+        const after=await read();
+        assert.deepEqual(after.txns.find(t=>t.id===1),before.txns[0]);
+        const added=after.txns.filter(t=>t.id!==1);
+        assert.equal(added.length,2);
+        assert.equal(added[0].transferGroupId,added[1].transferGroupId);
+        assert.ok(added[0].transferGroupId>1);
+        assert.deepEqual(added.map(t=>t.transferLeg).sort(),["in","out"]);
+        assert.deepEqual(added.map(t=>Math.round(t.amount*100)),[1234,1234]);
+      }
+      assert.deepEqual(errors,[]);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      await cx.close();console.log("PASS bank alias group",mode,width,daily);
+    }
+  }
+
   console.log("ok  importar del banco en el navegador");
 } finally {
   await browser.close();

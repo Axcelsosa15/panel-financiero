@@ -10,6 +10,7 @@ import { nextIdAbove } from "../../server/plansJournal.js";
 import { mensajeFechaLejana, mesCreable } from "../planMonths.js";
 import { MAX_FILAS } from "./csv.js";
 import { enlazable, mesDe, gruposTransferencias, bloqueoEnlace } from "./clasificar.js";
+import { transferEvidenceLookups, transferIdentityKey } from "../transferEvidence.js";
 
 const CAMBIO = "Tu panel cambió mientras revisabas. No se guardó nada: revisa la lista y vuelve a guardar.";
 
@@ -26,7 +27,8 @@ function contador(rows) {
  */
 export function aplicarImportacion(model, body, { today, fail }) {
   const cuenta = model.accounts.find((row) => row.id === Number(body.accountId));
-  if (!cuenta) fail("Elige la cuenta del archivo");
+  const lookups = transferEvidenceLookups(model.accounts, model.txns);
+  if (!cuenta || !Number.isSafeInteger(cuenta.id) || cuenta.id <= 0 || lookups.accountFor({accountId:cuenta.id}) !== cuenta) fail("Elige una cuenta del archivo con identidad confirmada");
   if (cuenta.kind === "tarjeta") fail("Por ahora no se importan archivos de tarjetas");
   const rows = Array.isArray(body.rows) ? body.rows : [];
   if (!rows.length) fail("No hay movimientos que guardar");
@@ -36,11 +38,18 @@ export function aplicarImportacion(model, body, { today, fail }) {
   const refs = new Set(model.txns.filter((txn) => txn.bank && txn.accountId === cuenta.id).map((txn) => txn.bank.ref));
   const porId = new Map(model.txns.map((txn) => [txn.id, txn]));
   const { excludedIds } = resolveExclusions(model);
-  const grupos = gruposTransferencias(model.txns.filter(txn => !excludedIds.has(txn.id)));
+  const grupos = gruposTransferencias(model.txns);
   const enlazados = new Set();
   const nuevoId = contador(model.txns);
   const nuevoMes = contador(model.months);
-  let grupo = nextIdAbove(Math.max(0, ...model.txns.map((txn) => txn.transferGroupId || 0)));
+  // Reserve both schemas and every numeric-looking legacy alias. Never
+  // create a fresh group that reuses an orphaned reference.
+  let maxGroup=0;
+  for(const txn of model.txns)for(const ref of [txn.transferGroupId,txn.transfer_group_id]){
+    const id=Number(transferIdentityKey(ref));
+    if(Number.isSafeInteger(id)&&id>maxGroup)maxGroup=id;
+  }
+  let grupo=nextIdAbove(maxGroup);
   const orden = new Map();
   const hecho = { nuevos: 0, enlazados: 0, transferencias: 0, meses: [] };
 
@@ -82,7 +91,7 @@ export function aplicarImportacion(model, body, { today, fail }) {
       const txn = porId.get(Number(valor));
       const mes = txn && model.months.find((item) => item.id === txn.monthId);
       if (!txn || excludedIds.has(txn.id) || enlazados.has(txn.id) || (txn.bank?.ref ?? null) !== (row.antes ?? null) || !enlazable({ fecha, centavos: row.centavos }, txn, { cuentaId: cuenta.id, cuentas, mes })) fail(CAMBIO);
-      const bloqueo = bloqueoEnlace(txn, { today, cuentas, grupos });
+      const bloqueo = bloqueoEnlace(txn, { today, cuentas, grupos, lookups });
       if (bloqueo) fail(bloqueo);
       enlazados.add(txn.id);
       // Las notas no se tocan: son parte de la evidencia de un duplicado ya excluido.
@@ -103,7 +112,8 @@ export function aplicarImportacion(model, body, { today, fail }) {
       hecho.nuevos += 1;
     } else if (tipo === "transferencia") {
       const otra = model.accounts.find((item) => item.id === Number(valor));
-      if (!otra || otra.id === cuenta.id) fail("Elige la otra cuenta de la transferencia");
+      if (!otra || otra.id === cuenta.id || !Number.isSafeInteger(otra.id) || otra.id <= 0 || lookups.accountFor({accountId:otra.id}) !== otra) fail("Elige la otra cuenta de la transferencia con identidad confirmada");
+      if(!Number.isSafeInteger(grupo)||grupo<=maxGroup)fail("No se puede reservar una identidad segura para la transferencia.");
       const [de, a] = row.centavos < 0 ? [cuenta, otra] : [otra, cuenta];
       const mes = mesPara(fecha);
       const comun = { section: "transferencia", amount, notes, transferGroupId: grupo };

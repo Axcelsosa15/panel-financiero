@@ -6,6 +6,8 @@
 import { mesCreable } from "../planMonths.js";
 import { comercio } from "./csv.js";
 import { validDate } from "../financialMap.js";
+import { isTransfer } from "../../server/ledgerRules.js";
+import { exactTransferCents, transferEvidenceLookups, verifiedTransferPair, transferEvidenceGroups, transferIdentityKey } from "../transferEvidence.js";
 import { leerReglas, reglaPara } from "../../server/reglasSettings.js";
 
 export const DIAS_CERCA = 3;
@@ -16,7 +18,7 @@ const REEMBOLSO = /\b(refund|return|reversal|reversed|reembolso|devolucion|rever
 export function centavosDe(txn) {
   if (txn.amount == null || txn.amount === "") return null;
   const centavos = Math.round(Number(txn.amount) * 100);
-  if (txn.transferGroupId != null || txn.section === "transferencia") {
+  if (isTransfer(txn)) {
     return txn.transferLeg === "out" ? -centavos : txn.transferLeg === "in" ? centavos : null;
   }
   if (txn.section === "ingreso") return centavos;
@@ -41,10 +43,14 @@ export function mesDe(months, iso) {
 
 /** ¿Se puede enlazar esta fila con este movimiento? */
 export function enlazable(fila, txn, { cuentaId, cuentas, mes }) {
-  if (centavosDe(txn) !== fila.centavos) return false;
+  const firmado = centavosDe(txn);
+  // A legacy/orphan leg without direction is possible matching evidence,
+  // not an ordinary outflow and never directly linkable.
+  const pataDudosa = isTransfer(txn) && firmado == null && exactTransferCents(txn.amount) === Math.abs(fila.centavos);
+  if (firmado !== fila.centavos && !pataDudosa) return false;
   if (txn.accountId !== cuentaId && cuentas.has(txn.accountId)) return false;
   // Una pata sin cuenta conocida no se adopta: dejaría la transferencia coja.
-  if (txn.transferGroupId != null && txn.accountId !== cuentaId) return false;
+  if (isTransfer(txn) && txn.accountId !== cuentaId) return false;
   return distancia(fila, txn, mes) != null;
 }
 
@@ -52,38 +58,44 @@ export function enlazable(fila, txn, { cuentaId, cuentas, mes }) {
  * incomplete transfer (nor silently round ambiguous legacy amounts). */
 export function gruposTransferencias(txns) {
   const grupos = new Map();
-  for (const txn of txns) if (txn.transferGroupId != null) {
-    const legs = grupos.get(txn.transferGroupId) || [];
-    legs.push(txn); grupos.set(txn.transferGroupId, legs);
+  // Use the same connected identity groups as banking traces. An alias or
+  // contradictory bridge contaminates every referenced group, not only its
+  // immediately adjacent leg.
+  for (const legs of transferEvidenceGroups(txns, isTransfer).values()) {
+    for (const txn of legs) for (const ref of [txn.transferGroupId, txn.transfer_group_id]) {
+      const key = transferIdentityKey(ref);
+      if (key != null) grupos.set(key, legs);
+    }
   }
   return grupos;
 }
-const montoExacto = value => typeof value === "number" && Number.isFinite(value) &&
-  Number.isSafeInteger(Math.round(value * 100)) && Math.abs(value * 100 - Math.round(value * 100)) <= 1e-5;
-export function bloqueoEnlace(txn, { today, cuentas, grupos }) {
+export function bloqueoEnlace(txn, { today, cuentas, grupos, lookups }) {
+  if (!Number.isSafeInteger(txn.id) || txn.id <= 0 || lookups.duplicateTxn(txn) ||
+      (txn.accountId != null && txn.accountId !== "" && (!Number.isSafeInteger(txn.accountId) || txn.accountId <= 0)) ||
+      (cuentas.has(txn.accountId) && !lookups.accountFor(txn)))
+    return "Coincide con una identidad de movimiento o cuenta no confirmada. Revisa los registros antes de vincular.";
+  if (txn.date && !validDate(txn.date)) return "Coincide con una fecha no válida en el libro. Revisa el registro antes de vincular.";
   if (txn.date && txn.date > today) return "Coincide con un registro futuro. Corrige su fecha en Movimientos si ya se realizó; si es otro movimiento distinto, elige cómo registrarlo.";
-  if (txn.transferGroupId != null || txn.section === "transferencia") {
-    const legs = grupos.get(txn.transferGroupId) || [];
-    const out = legs.find(t => t.transferLeg === "out"), inn = legs.find(t => t.transferLeg === "in");
-    if (!Number.isSafeInteger(txn.transferGroupId) || txn.transferGroupId <= 0 || legs.length !== 2 || !out || !inn || out.id === inn.id ||
-      out.section !== "transferencia" || inn.section !== "transferencia" || !cuentas.has(out.accountId) || !cuentas.has(inn.accountId) || out.accountId === inn.accountId ||
-      !montoExacto(out.amount) || out.amount <= 0 || out.amount !== inn.amount || !validDate(out.date) || out.date !== inn.date)
+  if (isTransfer(txn)) {
+    const legs = grupos.get(transferIdentityKey(txn.transferGroupId)) || [];
+    if (legs.some(t => t.transfer_group_id != null && t.transfer_group_id !== t.transferGroupId) ||
+        !verifiedTransferPair(legs, { ...lookups, validDate }))
       return "Coincide con una transferencia incompleta o incoherente. Revisa sus dos movimientos antes de vincular; si es otro movimiento distinto, elige cómo registrarlo.";
   }
-  if (!montoExacto(txn.amount)) return "Coincide con un importe no válido en el libro. Revisa los centavos del registro antes de vincular.";
+  if (exactTransferCents(txn.amount) == null) return "Coincide con un importe no válido en el libro. Revisa los centavos del registro antes de vincular.";
   return "";
 }
 
 /** Comercio y sentido → lo último que se eligió para él. */
-function memoria(txns, cuentas, today, cuentaId) {
+function memoria(txns, cuentas, today, cuentaId, lookups) {
   const recuerdos = new Map(), destinos = new Map(), transferencias = new Set(), noTransferenciasPropias = new Set();
   const grupos = gruposTransferencias(txns);
   for (const txn of [...txns].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || a.id - b.id)) {
-    if (!txn.bank || bloqueoEnlace(txn, { today, cuentas, grupos })) continue;
+    if (!txn.bank || bloqueoEnlace(txn, { today, cuentas, grupos, lookups })) continue;
     const clave = claveComercio({ texto: txn.bank.text, centavos: centavosDe(txn) });
     if (!clave) continue;
-    if (txn.transferGroupId != null) {
-      const otra = grupos.get(txn.transferGroupId).find((row) => row.id !== txn.id);
+    if (isTransfer(txn)) {
+      const otra = grupos.get(transferIdentityKey(txn.transferGroupId)).find((row) => row.id !== txn.id);
       if (otra && cuentas.has(otra.accountId)) {
         transferencias.add(clave);
         if (txn.accountId === cuentaId) {
@@ -122,7 +134,8 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
   const txns = state.ledger.flatMap((row) => row.transactions);
   const cuentas = new Set(state.accounts.rows.map((row) => row.id));
   const grupos = gruposTransferencias(txns);
-  const { recuerdos, destinos, transferencias, noTransferenciasPropias } = memoria(txns, cuentas, state.today, cuentaId);
+  const lookups = transferEvidenceLookups(state.accounts.rows, txns);
+  const { recuerdos, destinos, transferencias, noTransferenciasPropias } = memoria(txns, cuentas, state.today, cuentaId, lookups);
   const reglas = leerReglas(/** @type {any} */ (state).settings?.reglas);
   const enCuenta = new Map();
   const enOtra = new Map();
@@ -159,7 +172,7 @@ export function clasificar({ filas, cuentaId, state, desde = "", opciones }) {
     if (desde && fila.fecha < desde) return fuera("antes de la fecha elegida");
     if (!mesDe(months, fila.fecha) && !mesCreable(state.today, fila.fecha)) return fuera("de hace más de un año");
     const similares = txns.filter((txn) => (!txn.bank || reescritos.has(txn.id)) && enlazable(fila, txn, { cuentaId, cuentas, mes: mesPorId.get(txn.monthId) }));
-    const evaluados = similares.map(txn => ({ txn, bloqueo: bloqueoEnlace(txn, { today: state.today, cuentas, grupos }) }));
+    const evaluados = similares.map(txn => ({ txn, bloqueo: bloqueoEnlace(txn, { today: state.today, cuentas, grupos, lookups }) }));
     const bloqueos = [...new Set(evaluados.map(x => x.bloqueo).filter(Boolean))];
     const candidatos = evaluados.filter(x => !x.bloqueo).map(({ txn }) => ({ txn, dias: distancia(fila, txn, mesPorId.get(txn.monthId)) }));
     return { ...fila, grupo: bloqueos.length ? "revisar" : "", motivo: bloqueos.join(" "), candidatos, sugerida: "" };
