@@ -12,23 +12,29 @@ import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFil
 import LedgerTools from "../LedgerTools";
 import SemanaSinLinea from "../SemanaSinLinea.jsx";
 import { confirmLedgerName } from "../ledgerConfirm.js";
+import { adjacentLedgerWeek, ledgerDayHref } from "../ledgerDayRoute.js";
 
 export default function Semana({ state, save, route }) {
-  const { current, ledger } = resolveMonth(state, route);
+  const { all, current, ledger } = resolveMonth(state, route);
   const weekNum = Number(route.split("/")[4]);
+  return <SemanaView key={`${current?.id ?? "none"}-${weekNum}`} {...{state,save,all,current,ledger,weekNum}} />;
+}
+
+function SemanaView({ state, save, all, current, ledger, weekNum }) {
+  const week = ledger?.weeks?.find((item) => item.week === weekNum);
+  const startDate = week && !(state.today >= week.from && state.today <= week.to) ? week.from : state.today || "";
   const [sectionId, setSectionId] = useState("variable");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const captureLock=useSubmitLock();
   useDraftGuard(Boolean(name.trim()||String(amount).trim()||captureLock.busy));
-  const [date, setDate] = useState(state.today || "");
+  const [date, setDate] = useState(startDate);
   const [accountId, setAccountId] = useState("");
   const [query, setQuery] = useState("");
   const [filterSection, setFilterSection] = useState("all");
   const [selected, setSelected] = useState(() => clearSelection());
 
   const accounts = state.accounts?.rows || [];
-  const week = ledger?.weeks?.find((item) => item.week === weekNum);
   const weekItems = useMemo(() => week?.items || [], [week]);
   const flowItems = useMemo(
     () => weekItems.filter((txn) => txn.section !== "transferencia" && !txn.transferGroupId),
@@ -116,6 +122,9 @@ export default function Semana({ state, save, route }) {
     setSelected(clearSelection());
   }
 
+  const prev = adjacentLedgerWeek(all,current,week,-1);
+  const next = adjacentLedgerWeek(all,current,week,1);
+  const todayHref = ledgerDayHref(all,current,state.today);
   const weekSpend = week.fijo + week.variable + week.deuda;
   const prevWeek = ledger.weeks?.find((item) => item.week === weekNum - 1);
   const prevSpend = prevWeek ? prevWeek.fijo + prevWeek.variable + prevWeek.deuda : null;
@@ -139,6 +148,7 @@ export default function Semana({ state, save, route }) {
 
       <DueCalendar {...{state,save,current,week}}/>
       <nav className="month-row ledger-week-nav" aria-label="Otras semanas">
+        {prev ? <a className="ledger-week-link" href={prev.href} aria-label={`Semana anterior: ${prev.week} · ${prev.month.label}`}>← Anterior</a> : null}
         {[1, 2, 3, 4].map((num) => (
           <a
             key={num}
@@ -149,7 +159,8 @@ export default function Semana({ state, save, route }) {
             Semana {num}
           </a>
         ))}
-        <a className="ledger-week-link" href={`#/mes/${current.id}/dia/${state.today}`}>Hoy</a>
+        {next ? <a className="ledger-week-link" href={next.href} aria-label={`Semana siguiente: ${next.week} · ${next.month.label}`}>Siguiente →</a> : null}
+        {todayHref ? <a className="ledger-week-link" href={todayHref}>Hoy</a> : null}
       </nav>
 
       <PanelWorkspace page="semana" title="Distribución de paneles">

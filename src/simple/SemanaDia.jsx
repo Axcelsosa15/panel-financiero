@@ -12,7 +12,7 @@ import { fecha, fechaCorta, cuenta } from "../format";
 import { confirmLedgerName } from "../ledgerConfirm.js";
 import { clearSelection, deletableIds, filterTxns, toggleId } from "../ledgerFilter";
 import { SECTIONS, TRANSFER_SECTION, resolveMonth, sectionOptions } from "../ledgerSections";
-import { ledgerDayHref, shiftedLedgerDayHref } from "../ledgerDayRoute.js";
+import { ledgerDayHref, shiftedLedgerDayHref, adjacentLedgerWeek } from "../ledgerDayRoute.js";
 import { asDate, weekOf } from "../../server/finance.js";
 import { SectionFilterChips, TransferRow, TxnRow } from "./MesPlan.jsx";
 import { suavizarBaja, useEntradaLateral } from "./movimientoFilas.js";
@@ -295,7 +295,7 @@ function NoMonths({ title }) {
 }
 
 export function SemanaPlan({ state, save, route }) {
-  const { current, ledger } = resolveMonth(state, route);
+  const { all, current, ledger } = resolveMonth(state, route);
   const weekNum = Number(route.split("/")[4]);
   const week = ledger?.weeks?.find((item) => item.week === weekNum);
   const allTxns = useMemo(() => ledger?.transactions || [], [ledger]);
@@ -318,22 +318,23 @@ export function SemanaPlan({ state, save, route }) {
   const todayWeek = weekOf(asDate(state.today), current.year, current.month);
   const flowItems = items.filter((txn) => !isTransfer(txn));
   const gasto = SPEND_IDS.reduce((total, id) => total + num(week[id]), 0);
-  const weeks = ledger.weeks.map((item) => item.week);
-  const prev = weeks.includes(weekNum - 1) ? weekNum - 1 : null;
-  const next = weeks.includes(weekNum + 1) ? weekNum + 1 : null;
+  const prev = adjacentLedgerWeek(all, current, week, -1, "#/plan/mes");
+  const next = adjacentLedgerWeek(all, current, week, 1, "#/plan/mes");
+  const todayHref = ledgerDayHref(all, current, state.today, "#/plan/mes");
+  const weekLabel = target => `${target.week}${target.month.id !== current.id ? ` · ${mesLegible(target.month.label)}` : ""}`;
   const fijos = flowItems.filter((txn) => txn.section === "fijo");
   const fijosPaid = fijos.filter((txn) => txn.paid === 1).length;
 
   return (
     <div className="s-stack s-mes s-week-page" ref={lateral}>
       <section className="s-mes-bar" aria-label="Elegir semana">
-        <a className={`s-icon-btn${prev ? "" : " is-off"}`} href={prev ? `#/plan/mes/${current.id}/semana/${prev}` : undefined} aria-label={prev ? `Semana anterior: ${prev}` : "No hay semana anterior"} aria-disabled={!prev}>‹</a>
+        <a className={`s-icon-btn${prev ? "" : " is-off"}`} href={prev?.href} aria-label={prev ? `Semana anterior: ${weekLabel(prev)}` : "No hay semana anterior"} aria-disabled={!prev}>‹</a>
         <div className="s-mes-title">
           <h2>Semana {weekNum}</h2>
           <span className="s-muted">{fechaCorta(week.from)} – {fechaCorta(week.to)}</span>
           {todayWeek === weekNum ? <span className="s-pill is-good">Hoy</span> : null}
         </div>
-        <a className={`s-icon-btn${next ? "" : " is-off"}`} href={next ? `#/plan/mes/${current.id}/semana/${next}` : undefined} aria-label={next ? `Semana siguiente: ${next}` : "No hay semana siguiente"} aria-disabled={!next}>›</a>
+        <a className={`s-icon-btn${next ? "" : " is-off"}`} href={next?.href} aria-label={next ? `Semana siguiente: ${weekLabel(next)}` : "No hay semana siguiente"} aria-disabled={!next}>›</a>
         <div className="s-mes-bar-actions">
           <a className="s-ghost" href={`#/plan/mes/${current.id}`}>← {mesLegible(current.label)}</a>
         </div>
@@ -351,7 +352,7 @@ export function SemanaPlan({ state, save, route }) {
             <small>{fechaCorta(item.from)} · {money(item.flow)}</small>
           </a>
         ))}
-        {todayWeek ? <a href={`#/plan/mes/${current.id}/dia/${state.today}`}>Hoy<small>ver el día</small></a> : null}
+        {todayHref ? <a href={todayHref}>Hoy<small>ver el día</small></a> : null}
       </nav>
 
       <Totals
