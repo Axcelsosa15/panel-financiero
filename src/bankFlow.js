@@ -10,6 +10,7 @@ import { validDate } from "./financialMap.js";
 import { exactTransferCents as cents, verifiedTransferPair } from "./transferEvidence.js";
 
 const idKey = id => id == null ? null : String(id);
+const validId = id => Number.isSafeInteger(id)&&id>0;
 const list = value => Array.isArray(value) ? value : [];
 const missing = value => value == null || value === "";
 const MAX = BigInt(Number.MAX_SAFE_INTEGER);
@@ -35,7 +36,7 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
   if(!validDate(today)||!validDate(from)||!validDate(to)||from>to)
     throw new RangeError("Elige un intervalo de fechas válido.");
   const exceptions=[], exceptionCounts={};
-  const accounts=new Map(), institutions=new Map(), assignmentGroups=new Map(), duplicateAccountIds=new Set(), ambiguousInstitutions=new Set();
+  const accounts=new Map(), institutions=new Map(), assignmentGroups=new Map(), duplicateAccountIds=new Set(), invalidAccountIds=new Set(), ambiguousInstitutions=new Set();
   const unknown=bucket(),unattributedTransactions=[],unattributedFutureTransactions=[];
   const edges=new Map(),futureEdges=new Map();
   const transferGroups=new Map(), rows=[], txnIdCounts=new Map();
@@ -55,9 +56,12 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
     const key=idKey(a.id);
     if(key==null||accounts.has(key)){duplicateAccountIds.add(key);issue("duplicate-account-id","directory",{accountId:a.id});continue;}
     accounts.set(key,{id:a.id,name:a.name||"Cuenta sin nombre",kind:a.kind||"otro",institutionId:null,cardIds:[],cards:[],openingBalanceCents:cents(a.openingBalance),balanceTodayCents:cents(a.balanceToday),balanceKnown:false,incomplete:false,flows:bucket(),transactions:[],futureTransactions:[],balanceTransactions:[],futureBalanceTransactions:[],todayDelta:0n,recordedFutureDelta:0n,undatedDelta:0n,periodUnclassifiedDelta:0n,balanceEvidence:true});
+    if(!validId(a.id)){invalidAccountIds.add(key);issue("invalid-account-id","directory",{accountId:a.id});accounts.get(key).balanceEvidence=false;}
   }
-  for(const id of ambiguousAccountLabels(state.accounts?.rows||[]))
+  for(const id of ambiguousAccountLabels(state.accounts?.rows||[])){
     issue("duplicate-account-label","directory",{accountId:id,detail:"Confirma si son cuentas distintas; ambos registros se conservan"});
+    const account=accounts.get(idKey(id));if(account)account.balanceEvidence=false;
+  }
   for(const inst of list(directory.institutions)){
     const key=idKey(inst.id);
     if(key==null||institutions.has(key)) {ambiguousInstitutions.add(key);issue("invalid-institution","directory",{institutionId:inst.id});continue;}
@@ -65,7 +69,7 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
   }
   for(const assignment of list(directory.assignments)){
     const key=idKey(assignment.accountId),bank=idKey(assignment.institutionId);
-    if(!accounts.has(key)||!institutions.has(bank)||ambiguousInstitutions.has(bank)){
+    if(!accounts.has(key)||invalidAccountIds.has(key)||!institutions.has(bank)||ambiguousInstitutions.has(bank)){
       issue("orphan-assignment","directory",{accountId:assignment.accountId,institutionId:assignment.institutionId});
       // Ignore every conflicting mapping for the same account, not just bad ones.
       if(accounts.has(key)){
@@ -78,7 +82,7 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
   for(const [key,account] of accounts){
     const mappings=assignmentGroups.get(key)||[];
     if(mappings.length>1)issue("duplicate-assignment","directory",{accountId:account.id});
-    if(mappings.length===1&&mappings[0]!=null&&!duplicateAccountIds.has(key)){
+    if(mappings.length===1&&mappings[0]!=null&&!duplicateAccountIds.has(key)&&!invalidAccountIds.has(key)){
       const inst=institutions.get(mappings[0]);account.institutionId=inst.id;inst.accountIds.push(account.id);
     }else{
       // Cash and other accounts may legitimately have no bank; report that
@@ -89,7 +93,7 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
   const seenCards=new Set();
   for(const card of list(directory.cards)){
     const key=idKey(card.id),account=accounts.get(idKey(card.accountId));
-    if(key==null||seenCards.has(key)||!account||duplicateAccountIds.has(idKey(card.accountId))){
+    if(key==null||seenCards.has(key)||!account||duplicateAccountIds.has(idKey(card.accountId))||invalidAccountIds.has(idKey(card.accountId))){
       issue("orphan-card","directory",{accountId:card.accountId,cardId:card.id});continue;
     }
     seenCards.add(key);account.cardIds.push(card.id);account.cards.push({id:card.id,name:card.name||"Tarjeta sin nombre",accountId:account.id});
@@ -107,9 +111,10 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
     }
   }
   const duplicateTxn = t=>idKey(t.id)==null || txnIdCounts.get(idKey(t.id))!==1;
+  const invalidTxn=t=>!validId(t.id);
   const accountFor=t=>{
     const key=idKey(t.accountId),account=accounts.get(key);
-    return account&&account.id===t.accountId&&!duplicateAccountIds.has(key)?account:null;
+    return account&&account.id===t.accountId&&!duplicateAccountIds.has(key)&&!invalidAccountIds.has(key)?account:null;
   };
   const deltaOf=(a,t,amount)=>{
     if(amount==null)return null;
@@ -119,6 +124,7 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
   for(const t of rows){
     const scope=scopeOf(t),a=accountFor(t),amount=cents(t.amount),valid=validDate(t.date);
     if(duplicateTxn(t))issue("duplicate-transaction-id",scope,{txn:t});
+    else if(invalidTxn(t))issue("invalid-transaction-id",scope,{txn:t});
     if(t.accountId==null)issue("unassigned-account",scope,{txn:t});
     else if(!a)issue("orphan-account",scope,{txn:t});
     if(amount==null)issue(missing(t.amount)?"missing-amount":"invalid-amount",scope,{txn:t});
@@ -126,7 +132,10 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
     if(!isTransfer(t)&&!FLOW_SECTIONS.has(t.section))issue("unknown-section",scope,{txn:t});
     if(a){
       const delta=deltaOf(a,t,amount);
-      if(delta==null||duplicateTxn(t)){a.balanceEvidence=false;}
+      // Arithmetic agreement does not establish that an undated effect
+      // belongs to today, or that an unclassified current row has no effect.
+      if(!valid||(t.date<=today&&!isTransfer(t)&&!FLOW_SECTIONS.has(t.section)))a.balanceEvidence=false;
+      if(delta==null||duplicateTxn(t)||invalidTxn(t)){a.balanceEvidence=false;}
       else{
         // Same calendar convention as buildAccounts: undated entries affect
         // today's *recorded* balance; they can't be assigned a period date.
@@ -154,7 +163,7 @@ export function buildBankFlow(state = {}, directory = {}, range = {}) {
     (kind==="actual"?a.transactions:a.futureTransactions).push(txnView(t,a,amount,kind,direction,delta));
   };
   for(const t of rows){
-    if(isTransfer(t)||duplicateTxn(t))continue;
+    if(isTransfer(t)||duplicateTxn(t)||invalidTxn(t))continue;
     const kind=periodOf(t),amount=cents(t.amount),a=accountFor(t);
     if(!kind||amount==null||!FLOW_SECTIONS.has(t.section))continue;
     // A negative historical amount reverses the section's direction rather

@@ -64,4 +64,29 @@ try{
   console.log("PASS bank trace",width,daily,glass,geometry);
   await cx.close();
  }
+ // Account-level confidence must remain provisional even when the
+ // recorded arithmetic matches. Another account with clean evidence is not
+ // downgraded just because it shares the same institution.
+ for(const width of [320,390,430]){
+  const fixture=structuredClone(m);fixture.accounts=fixture.accounts.slice(0,2);
+  fixture.txns=[t(1,"variable",.01,1,{date:null})];
+  fixture.settings.bankDirectory={version:1,institutions:[{id:"inst-a",name:"Banco QA"}],assignments:[{accountId:1,institutionId:"inst-a"},{accountId:2,institutionId:"inst-a"}],cards:[]};
+  const cx=await b.newContext({viewport:{width,height:844},deviceScaleFactor:3,isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);
+  await p.addInitScript(({key,fixture})=>{localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));},{key,fixture});
+  await p.goto(root+"#/patrimonio/mapa-bancario");const page=p.locator(".s-mapa-bancario");await page.waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  const bank=page.getByRole("region",{name:"Banco QA",exact:true});await bank.locator(".mb-group-toggle").click();
+  const affected=bank.locator(".mb-account").filter({hasText:"Cuenta corriente principal"}),clean=bank.locator(".mb-account").filter({hasText:"Ahorro de emergencia"});
+  assert.match(await affected.locator(".mb-account-balance").innerText(),/\$99\.99[\s\S]*Provisional/);
+  assert.equal(await clean.locator(".mb-account-balance").getByText(/Provisional/).count(),0);
+  await affected.getByRole("button",{name:/Ver origen del saldo/}).click();
+  const trace=affected.locator(".mb-balance-trace");
+  assert.match(await trace.innerText(),/Saldo calculado desde el libro[\s\S]*\$99\.99[\s\S]*Provisional/);
+  assert.equal(await trace.getByText(/Los importes coinciden/).count(),0);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  await cx.close();console.log("PASS undated cent balance remains provisional by account",width);
+ }
 }finally{await b.close();}
