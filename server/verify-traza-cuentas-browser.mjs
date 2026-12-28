@@ -428,6 +428,33 @@ try {
       console.log("PASS traza presupuesto mensual legacy",width,ruta);
     }finally{await cx.close();}
   }
+  // Duplicate identities make a registered balance provisional even when
+  // the cent equation is exact; never expose an ambiguous edit destination.
+  for(const [ruta,prefs,width] of [
+    ["/patrimonio",{daily:"actual"},320],["/patrimonio",{daily:"v3"},390],["/cuentas",{full:"patrimonial"},430],
+  ]){
+    const model=hogar();model.txns=[
+      {...model.txns[0],name:"Identidad A QA",amount:7.25},
+      {...model.txns[0],name:"Identidad B QA",amount:2.05},
+      {...model.txns[0],id:3,name:"Clasificación QA",section:"sin-clasificar",amount:80}
+    ];
+    const {cx,p,hoja,errores,modelo}=await abrir(ruta,{...prefs,width,model});
+    try{
+      const row=p.locator("#cuenta-1"),boton=row.locator(".cifra-traza");await boton.waitFor();const antes=await modelo();
+      assert.match(await row.locator("[data-saldo-provisional]").innerText(),/identidad[\s\S]*clasific/i);
+      await boton.click();await hoja.waitFor();
+      assert.equal(await hoja.locator("[data-traza-total]").innerText(),"$1,390.70");
+      assert.equal(await hoja.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"),"no");
+      assert.match(await hoja.locator("[data-traza-provisional]").innerText(),/identidad[\s\S]*clasific/i);
+      await desplegar(hoja);
+      assert.deepEqual(await sumas(hoja),[]);assert.deepEqual(await rotos(hoja),[]);
+      assert.equal(await hoja.locator("a[href$='#mov-1']").count(),0);
+      await p.keyboard.press("Escape");await hoja.waitFor({state:"detached"});
+      assert.equal(await p.locator("#cuenta-2 [data-saldo-provisional]").count(),0);
+      assert.equal(await modelo(),antes);assert.deepEqual(errores,[]);
+      console.log("PASS traza saldo identidad y clasificación provisional",width);
+    }finally{await cx.close();}
+  }
   console.log("PASS saldos y presupuesto dicen de dónde salen");
 } finally {
   await browser.close();

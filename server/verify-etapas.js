@@ -18,7 +18,7 @@ rows.push({ date: "2026-12-01", section: "ingreso", amount: 900, transferGroupId
 const state = { ...empty, ledger: [{ transactions: rows }], budgetTotal: 800,
   debts: { rows: [{ currentBalance: 500, incomplete: false }], overdueCount: 0, collections: { count: 0 } },
   upcoming: { sum7: 100 }, kpis: { emergencyFund: 200 },
-  balance: { netWorth: 1000 }, investments: { rows: [{}], totalValue: 100 },
+  balance: { netWorth: 1000 }, investments: { rows: [{currentValue:100}], totalValue: 100 },
 };
 let plan = financialStages(state, 300);
 assert.deepEqual(plan.weeks.map(w => w.flow), [250, 250, 250, 250]);
@@ -125,3 +125,55 @@ assert.equal(doubtful.weeks[2].hasIncome,false);
 assert.equal(doubtful.current.criteria[0].result,"unknown");
 assert.equal(doubtful.weeklySpend,null);
 console.log("PASS etapas: exact positive ledger cents, partial weeks do not certify progress or reserve");
+
+// A readiness stage is a criterion, not permission to certify cash or
+// payoff evidence that the ledger itself marks provisional.
+const stageReady = {
+  ...structuredClone(monetaryEvidence),
+  debts:{rows:[{currentBalance:0,incomplete:false}],overdueCount:0,collections:{count:0}},
+  accounts:{rows:[{id:1,name:"Débito QA",kind:"banco",openingBalance:300,balanceToday:300}],withoutAccount:0},
+  upcoming:{sum7:100,horizonRows:[{days:2,date:"2026-12-18",amount:100,remaining:100,status:"Pendiente"}]},
+  kpis:{emergencyFund:2600},
+  balance:{netWorthToday:400,netWorth:400},
+  investments:{rows:[{currentValue:100}],totalValue:100},
+};
+stageReady.ledger=[{transactions:closed.flatMap(w=>[
+  {date:w.start,section:"ingreso",amount:200},
+  {date:w.end,section:"variable",amount:100},
+])}];
+assert.equal(financialStages(stageReady,300).complete,5);
+const testStage=(s,index,label)=>financialStages(s,300).stages[index].criteria.find(c=>c.label.includes(label));
+for (const bad of ["0",true,[],.005,100_000_000.01]) {
+  const s=structuredClone(stageReady);
+  s.debts.rows[0].currentBalance=bad;
+  assert.equal(testStage(s,0,"Inventario").result,"unknown");
+  assert.equal(testStage(s,2,"Sin saldo").result,"unknown");
+}
+for (const bad of ["300",true,300.005]) {
+  const s=structuredClone(stageReady);
+  s.accounts.rows[0].openingBalance=bad;
+  assert.equal(testStage(s,0,"Saldo para").result,"unknown");
+}
+const orphan=structuredClone(stageReady);
+orphan.ledger[0].transactions.push({id:55,date:"2026-12-14",section:"transferencia",transferGroupId:42,transferLeg:"in",accountId:1,amount:250});
+assert.equal(testStage(orphan,0,"Saldo para").result,"unknown");
+const undated=structuredClone(stageReady);
+undated.ledger[0].transactions.push({id:56,date:null,section:"ingreso",accountId:1,amount:250});
+assert.equal(testStage(undated,0,"Saldo para").result,"unknown");
+for (const bad of [null, "50", false, -1, 1.005]) {
+  const s=structuredClone(stageReady);
+  s.upcoming.horizonRows[0].remaining=bad;
+  assert.equal(testStage(s,0,"Saldo para").result,"unknown","the open amount is not confirmed: "+bad);
+}
+for (const bad of [null, "2600", true, -1, 2600.005]) {
+  const s=structuredClone(stageReady);s.kpis.emergencyFund=bad;
+  assert.equal(testStage(s,3,"Fondo").result,"unknown");
+}
+const invalidHolding=structuredClone(stageReady);
+invalidHolding.investments.rows.push({currentValue:null});
+assert.equal(testStage(invalidHolding,4,"Patrimonio").result,"unknown");
+assert.equal(testStage(invalidHolding,4,"Capital").result,"unknown");
+const projectedOnly=structuredClone(stageReady);
+projectedOnly.balance.netWorthToday=null;
+assert.equal(testStage(projectedOnly,4,"Patrimonio").result,"unknown");
+console.log("PASS etapas: readiness cannot certify provisional cash, debts, pending payments or capital");

@@ -10,7 +10,9 @@ export default function NoticeControls({notice,visibility}){
   const [open,setOpen]=useState(false),[error,setError]=useState("");
   const trigger=useRef(null),menu=useRef(null),id=useId();
   const eligible=hasNoticeControl(notice),name=notice?`Opciones de aviso: ${notice.title}`:"Opciones de aviso";
-  const focusTrigger=useCallback(()=>requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true})),[]);
+  // Restore while the current menu owns focus. A delayed frame can take
+  // focus away from the control/next dialog the user has already reached.
+  const focusTrigger=useCallback(()=>trigger.current?.focus({preventScroll:true}),[]);
   const close=useCallback((focus=false)=>{setOpen(false);setError("");if(focus)focusTrigger();},[focusTrigger]);
   const revision=notice?.revision,hidden=Boolean(visibility?.hidden);
 

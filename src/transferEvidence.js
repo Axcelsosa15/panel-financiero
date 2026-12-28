@@ -8,12 +8,20 @@ export function exactTransferCents(value) {
   return Number.isSafeInteger(rounded) && Math.abs(scaled-rounded) <= 1e-5 ? rounded || 0 : null;
 }
 const validId = value => Number.isSafeInteger(value) && value > 0;
+// Numeric-looking strings only contaminate the identity they resemble; they
+// are never upgraded to valid IDs. Objects/arrays are not coerced at all.
+export function transferIdentityKey(value) {
+  if(typeof value!=="number"&&typeof value!=="string")return null;
+  const number=Number(value);
+  return validId(number)?String(number):String(value);
+}
 
 export function verifiedTransferPair(legs, { accountFor, duplicateTxn, validDate }) {
   if (legs.length !== 2) return null;
   const out = legs.find(t => t.transferLeg === "out"), inn = legs.find(t => t.transferLeg === "in");
   if (!out || !inn || out.section !== "transferencia" || inn.section !== "transferencia"
     || !validId(out.transferGroupId) || out.transferGroupId !== inn.transferGroupId
+    || legs.some(t=>t.transfer_group_id!=null&&t.transfer_group_id!==t.transferGroupId)
     || !validId(out.id) || !validId(inn.id) || out.id === inn.id || duplicateTxn(out) || duplicateTxn(inn)) return null;
   const a = accountFor(out), b = accountFor(inn), amount = exactTransferCents(out.amount);
   if (!a || !b || !validId(a.id) || !validId(b.id) || a.id === b.id
@@ -25,7 +33,7 @@ export function verifiedTransferPair(legs, { accountFor, duplicateTxn, validDate
 /** Same numeric/string identity index used by Mapa financiero and Mapa bancario.
  * A duplicate ID or a mismatched typed reference is not verified evidence. */
 export function transferEvidenceLookups(accounts, txns) {
-  const keyOf = value => value == null ? null : String(value);
+  const keyOf = transferIdentityKey;
   const accountIndex = new Map(), duplicateAccounts = new Set(), txnCounts = new Map();
   for (const account of accounts) {
     const key = keyOf(account?.id);
@@ -39,11 +47,11 @@ export function transferEvidenceLookups(accounts, txns) {
   return {
     accountFor(txn) {
       const key=keyOf(txn?.accountId), row=accountIndex.get(key);
-      return row && row.id===txn?.accountId && !duplicateAccounts.has(key) ? row : null;
+      return row && validId(row.id) && row.id===txn?.accountId && !duplicateAccounts.has(key) ? row : null;
     },
     duplicateTxn(txn) {
       const key=keyOf(txn?.id);
-      return key==null || txnCounts.get(key)!==1;
+      return !validId(txn?.id) || key==null || txnCounts.get(key)!==1;
     },
   };
 }
@@ -52,12 +60,26 @@ export function transferEvidenceLookups(accounts, txns) {
  * of a group are considered together; the strict pair predicate then rejects
  * malformed or extra legs instead of certifying a partial group. */
 export function transferEvidenceGroups(txns, isTransfer) {
-  const groups=new Map();
+  // Connect all references before grouping rows. A contradictory alias can
+  // contaminate both identities; keep one review group, never count a leg twice.
+  const parents=new Map(),entries=[];
+  function root(key){
+    if(!parents.has(key))parents.set(key,key);
+    let r=key;while(parents.get(r)!==r)r=parents.get(r);
+    while(parents.get(key)!==key){const next=parents.get(key);parents.set(key,r);key=next;}
+    return r;
+  }
   txns.forEach((txn,i)=>{
-    if(!isTransfer(txn))return;
-    const key=txn.transferGroupId==null ? "orphan:"+i : "group:"+String(txn.transferGroupId);
+    if(!isTransfer(txn)&&txn.transfer_group_id==null)return;
+    const refs=[...new Set([txn.transferGroupId,txn.transfer_group_id].map(transferIdentityKey).filter(id=>id!=null))];
+    if(refs.length>1){const a=root(refs[0]),b=root(refs[1]);if(a!==b)parents.set(b,a);}
+    entries.push([txn,refs[0]??null,i]);
+  });
+  const groups=new Map();
+  for(const [txn,ref,i] of entries){
+    const key=ref==null?"orphan:"+i:"group:"+root(ref);
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(txn);
-  });
+  }
   return groups;
 }
