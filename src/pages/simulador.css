@@ -31,7 +31,9 @@
 
 .simulador-tower button.ghost,
 .simulador-tower .empty-state .button,
-.simulador-tower .table-wrap.table-cards button {
+.simulador-tower .table-wrap.table-cards button,
+.simulador-tower .debt-exit button.ghost,
+.simulador-tower .debt-exit .hint a {
   min-height: 44px;
 }
 
