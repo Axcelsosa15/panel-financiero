@@ -118,11 +118,16 @@ export function ritmoDisponible(state) {
   const gastadoMes = GASTOS_MES.reduce((sum, grupo) => sum + centavos(ledger?.[grupo]), 0);
   const reservado = COMPROMETIDOS.reduce((sum, grupo) =>
     sum + reservaPendiente(state?.budget?.[grupo], pagosDelCiclo, grupo, ledger?.[grupo]), 0);
-  let gastadoHoy = 0;
+  const gastoRegistrado = txn => GASTOS_MES.includes(txn?.section)
+    && !isTransfer(txn) && txn.transferLeg == null
+    && (txn.name || (txn.amount != null && txn.amount !== ""));
+  let gastadoHoy = 0, fueraDeMes = 0;
   for (const row of rows) {
     if (row?.month?.kind !== "plan") continue;
     for (const txn of Array.isArray(row.transactions) ? row.transactions : []) {
       if (txn?.date === today && esGastoVariable(txn)) gastadoHoy += centavos(txn.amount);
+      if (row !== ledger && gastoRegistrado(txn) && typeof txn.date === "string"
+        && txn.date.slice(0,7) === ciclo && validDate(txn.date)) fueraDeMes++;
     }
   }
   // Empty plan limits are optional; nonempty invalid limits and actual
@@ -132,11 +137,18 @@ export function ritmoDisponible(state) {
   const planesInciertos = GASTOS_MES.reduce((sum, grupo) => sum +
     (Array.isArray(state?.budget?.[grupo]?.lines) ? state.budget[grupo].lines : [])
       .filter(line => line?.monthlyAmount != null && line.monthlyAmount !== "" && importeIncierto(line.monthlyAmount)).length, 0);
-  const gastosInciertos = txns.filter(txn => GASTOS_MES.includes(txn?.section)
-    && !isTransfer(txn) && txn.transferLeg == null
-    && (txn.name || (txn.amount != null && txn.amount !== "")) && importeIncierto(txn.amount)).length;
+  const fechaIncierta = txn => !validDate(txn.date) || txn.date.slice(0,7) !== ciclo;
+  // Monthly totals can retain an undated expense; its position relative to
+  // today cannot be inferred. A current-cycle expense stored in another
+  // plan month likewise affects the daily numerator but not this month's
+  // spending. Preserve known amounts and withhold the daily recommendation.
+  const fechasMes = txns.filter(txn => gastoRegistrado(txn) && fechaIncierta(txn)).length;
+  const gastosInciertos = txns.filter(txn => gastoRegistrado(txn)
+    && (importeIncierto(txn.amount) || fechaIncierta(txn))).length;
+  const fechasPorConfirmar = fechasMes + fueraDeMes;
   return {
-    porConfirmar: planesInciertos + gastosInciertos,
+    porConfirmar: planesInciertos + gastosInciertos + fueraDeMes,
+    fechasPorConfirmar,
     budget: budget / 100,
     gastadoMes: gastadoMes / 100,
     reservado: reservado / 100,

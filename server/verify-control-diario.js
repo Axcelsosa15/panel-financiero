@@ -236,6 +236,36 @@ check("un importe sin confirmar no inventa una reserva ni autoriza gasto", () =>
   base.ledger[0].transactions.push({section:"variable",name:"Pendiente",amount:null,date:"2026-12-22"});
   assert.equal(ritmoDisponible(base).porConfirmar,1,"un gasto nombrado sin importe no es cero");
 });
+check("una fecha incierta no autoriza gasto ni libera el ritmo diario", () => {
+  for (const [date, label] of [[null,"sin fecha"],["2026-12-00","imposible"],["2026-11-30","mes distinto"]]) {
+    const s=estado({today:"2026-12-22",budgetTotal:100.02,txns:[
+      {name:"Comida",section:"variable",amount:5.04,date},
+    ]});
+    const datos=ritmoDisponible(s);
+    assert.equal(datos.left,94.98,label+" conserva importe conocido");
+    assert.equal(datos.porConfirmar,1,label);
+    assert.equal(datos.fechasPorConfirmar,1,label);
+    assert.equal(veredictoGasto(s,.01).nivel,null,label);
+    assert.match(veredictoGasto(s,.01).texto,/fechas/,label);
+    assert.equal(sobranteHoy(s),null,label);
+    s.ledger[0].transactions[0].date="2026-12-21";
+    assert.equal(ritmoDisponible(s).porConfirmar,0,label+" corregido");
+    assert.equal(veredictoGasto(s,.01).nivel,"bien");
+  }
+  // Una fila vacía u otro mes sin relación no impide un ritmo confirmado.
+  const s=estado({today:"2026-12-22",budgetTotal:100.02});
+  s.ledger[0].transactions=[{section:"variable",amount:null,date:null}];
+  s.ledger.push({month:{kind:"plan",year:2026,month:11},transactions:[
+    {name:"Comida",section:"variable",amount:40,date:null},
+    {name:"Comida",section:"variable",amount:90,date:"2026-12-22"}
+  ]});
+  assert.equal(ritmoDisponible(s).gastadoHoy,90);
+  assert.equal(ritmoDisponible(s).left,100.02);
+  assert.equal(veredictoGasto(s,.01).nivel,null,"el gasto de hoy en el mes incorrecto no suma al amanecer");
+  s.ledger[1].transactions.pop();
+  assert.equal(ritmoDisponible(s).porConfirmar,0,"un registro de otro mes sin fecha no cambia el mensual actual");
+});
+
 check("sobrante: repartir y meta", () => {
   const goals = [{ name: "Fondo", targetAmount: 1000, scopeValue: 680 }];
   const repartir = sobranteHoy(estado({ goals }), {});
