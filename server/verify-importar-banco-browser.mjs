@@ -141,6 +141,37 @@ try {
     await saldo.getByLabel(/según el banco/).fill("1,000.00");
     await saldo.getByText(/\$231\.40 de diferencia/).waitFor();
     await saldo.getByLabel("Ajustar el saldo inicial para que cuadre").check();
+    // A damaged replacement must not discard the previously reviewed file,
+    // link decisions or the balance adjustment the user explicitly approved.
+    // Hold the read completion to verify the old review is still visible,
+    // but cannot save under the misleading name of the replacement.
+    await p.evaluate(()=>{
+      const original=File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer=function(){
+        if(this.name!=="archivo-danado.xlsx")return original.call(this);
+        return new Promise(resolve=>{window.__releaseImportRead=()=>resolve(original.call(this));});
+      };
+    });
+    for(const invalid of [archivo("PK\u0003\u0004","archivo-danado.xlsx"),archivo("Date,Description,Amount\n","vacio.csv")]){
+      await input.setInputFiles(invalid);
+      if(invalid.name==="archivo-danado.xlsx"){
+        await p.getByText("Leyendo el archivo…",{exact:true}).waitFor();
+        assert.ok(await guardar.isDisabled(),"no guardar mientras se lee el sustituto");
+        assert.equal(await revisar.locator("li").count(),2);
+        assert.equal(await guardado(),antes);
+        await p.evaluate(()=>window.__releaseImportRead());
+      }
+      const error=p.getByText(/Eso es un Excel|El archivo no trae movimientos/).first();await error.waitFor();
+      assert.equal(await revisar.locator("li").count(),2,"un archivo ilegible conserva las filas revisadas");
+      assert.ok(await supermercado.inputValue());
+      assert.equal(await gas.nth(1).locator("option:checked").innerText(),categoria);
+      assert.equal(await saldo.getByLabel(/según el banco/).inputValue(),"1,000.00");
+      assert.ok(await saldo.getByLabel("Ajustar el saldo inicial para que cuadre").isChecked());
+      assert.equal(await guardado(),antes,"rechazar archivo no escribe");
+      await p.getByText("Revisando: movimientos.csv",{exact:true}).waitFor();
+      assert.ok(await guardar.isEnabled());
+    }
+    console.log("PASS reemplazo CSV ilegible conserva revisión, monto y aprobación",daily);
 
     for (const ancho of [320, 390]) {
       await p.setViewportSize({ width: ancho, height: 844 });

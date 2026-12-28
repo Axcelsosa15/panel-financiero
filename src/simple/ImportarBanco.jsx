@@ -139,6 +139,8 @@ export default function ImportarBanco({ state, save, onClose }) {
   const soloTarjetas = cuentas.length === 0 && (state.accounts?.rows || []).some((row) => row.kind === "tarjeta");
   const [cuentaElegida, setCuentaElegida] = useState(() => (cuentas.length === 1 ? cuentas[0].id : null));
   const [archivo, setArchivo] = useState(null);
+  const [leyendo, setLeyendo] = useState(false);
+  const [problemaArchivo, setProblemaArchivo] = useState("");
   const [ajustes, setAjustes] = useState({});
   const [desde, setDesde] = useState("");
   const [elecciones, setElecciones] = useState({});
@@ -153,7 +155,8 @@ export default function ImportarBanco({ state, save, onClose }) {
   const busyRef = useRef(false);
   const inputRef = useRef(null);
   const lectura = useRef(0);
-  useDraftGuard(Boolean(archivo));
+  const lecturaPendiente = useRef(false);
+  useDraftGuard(Boolean(archivo) || leyendo);
 
   const cuentaRow = cuentas.find((row) => row.id === cuentaElegida) || null;
   const cuentaId = cuentaRow?.id ?? null;
@@ -206,6 +209,9 @@ export default function ImportarBanco({ state, save, onClose }) {
 
   const soltar = () => {
     lectura.current += 1;
+    lecturaPendiente.current = false;
+    setLeyendo(false);
+    setProblemaArchivo("");
     setArchivo(null);
     setAjustes({});
     setElecciones({});
@@ -219,23 +225,30 @@ export default function ImportarBanco({ state, save, onClose }) {
   const vaciarSelector = () => { if (inputRef.current) inputRef.current.value = ""; };
 
   const abrir = async (file) => {
-    if (!file) return;
-    soltar();
-    setProblem("");
-    setDone("");
-    setReglaPropuesta(null);
-    const turno = lectura.current;
+    if (!file || busyRef.current) return;
+    // A failed replacement is not a new review. Keep the active file, choices,
+    // approved balance and pagination until the replacement parses successfully.
+    const turno = ++lectura.current;
+    lecturaPendiente.current = true;
+    setLeyendo(true);
+    setProblemaArchivo("");
     try {
       const hoja = reconocer(leerCsv(textoDeArchivo(await file.arrayBuffer())));
       if (turno !== lectura.current) return;
       if (!hoja.datos.length) throw new Error("El archivo no trae movimientos.");
-      setArchivo({ nombre: file.name, ...hoja });
+      soltar();
+      setProblem("");
+      setDone("");
+      setReglaPropuesta(null);
+      setArchivo({ nombre: file.name, turno, ...hoja });
       const antesElegidas = columnasGuardadas()[hoja.firma];
       if (antesElegidas && typeof antesElegidas === "object") setAjustes(antesElegidas);
     } catch (error) {
       if (turno !== lectura.current) return;
+      lecturaPendiente.current = false;
+      setLeyendo(false);
       vaciarSelector();
-      setProblem(error.message || "No se pudo leer el archivo.");
+      setProblemaArchivo(error.message || "No se pudo leer el archivo.");
     }
   };
 
@@ -284,7 +297,7 @@ export default function ImportarBanco({ state, save, onClose }) {
   };
 
   const guardar = async () => {
-    if (busyRef.current) return;
+    if (busyRef.current || lecturaPendiente.current) return;
     if (identidad.pendiente) { setProblem("Comprueba primero las coincidencias con identidades no confirmadas."); return; }
     if (sinDecidir) { setProblem(`${sinDecidir === 1 ? "Falta decidir 1 movimiento" : `Faltan decidir ${sinDecidir} movimientos`} en «Por revisar».`); return; }
     if (errorSaldo) { setProblem(errorSaldo); return; }
@@ -385,6 +398,9 @@ export default function ImportarBanco({ state, save, onClose }) {
           )
         )}
 
+        {archivo ? <p className="s-muted s-banco-archivo">Revisando: {archivo.nombre}</p> : null}
+        {leyendo ? <p className="s-muted" role="status">Leyendo el archivo…</p> : null}
+        {problemaArchivo ? <div role="alert"><p className="s-problem">{problemaArchivo}</p>{archivo ? <p className="s-muted">La revisión anterior sigue intacta.</p> : null}</div> : null}
         {archivo ? (
           <details className="s-banco-columnas" open={faltan.length || !orden || leido?.sinSigno || undefined}>
             <summary>Columnas del archivo</summary>
@@ -438,10 +454,10 @@ export default function ImportarBanco({ state, save, onClose }) {
         ) : null}
       </section>
 
-      <Grupo id="revisar" titulo="Por revisar" ayuda="Compara la descripción del banco con la anotada. Vincular no crea otro movimiento; guardar como nuevo sí. Elige explícitamente antes de guardar." filas={de("revisar")} porResolver={porResolver} disabled={busy} key={lectura.current + ":" + cuentaId}>{fila}</Grupo>
+      <Grupo id="revisar" titulo="Por revisar" ayuda="Compara la descripción del banco con la anotada. Vincular no crea otro movimiento; guardar como nuevo sí. Elige explícitamente antes de guardar." filas={de("revisar")} porResolver={porResolver} disabled={busy} key={archivo?.turno + ":" + cuentaId}>{fila}</Grupo>
       <Grupo id="nuevo" titulo="Nuevos" ayuda="La categoría que elijas se aplica a los demás del mismo comercio." filas={de("nuevo")} porResolver={de("nuevo").some(item=>porResolver.has(item.ref)) ? porResolver : undefined} disabled={busy}>{fila}</Grupo>
 
-      <Grupo id="identidad" titulo="Coincidencias sin identidad confirmada" ayuda="El CSV incluye identificadores de operación, pero la huella anterior sólo comparó fecha, monto y descripción. No podemos asegurar que sean el mismo cargo. Compara con el extracto original; si son distintos, descarga todos los movimientos de ese día juntos o registra el faltante tras confirmarlo. No se añadirán estas coincidencias." filas={identidad.coincidencias} disabled={busy} key={`identidad-${lectura.current}:${cuentaId}`} footer={(guardables.length>0 || sinDecidir>0) ? (
+      <Grupo id="identidad" titulo="Coincidencias sin identidad confirmada" ayuda="El CSV incluye identificadores de operación, pero la huella anterior sólo comparó fecha, monto y descripción. No podemos asegurar que sean el mismo cargo. Compara con el extracto original; si son distintos, descarga todos los movimientos de ese día juntos o registra el faltante tras confirmarlo. No se añadirán estas coincidencias." filas={identidad.coincidencias} disabled={busy} key={`identidad-${archivo?.turno}:${cuentaId}`} footer={(guardables.length>0 || sinDecidir>0) ? (
         <label className="s-check"><input type="checkbox" disabled={busy} checked={!identidad.pendiente} onChange={event=>{setIdentidadAprobada(event.target.checked?identidad.firma:null);setAjusteAprobado(null);setProblem("");}}/>Confirmé que las coincidencias ya están registradas</label>
       ):null}>{coincidencia=><li key={coincidencia.ref}><span className="s-list-main"><strong>{coincidencia.texto || "Sin descripción"}</strong><small>Línea {coincidencia.linea} · {shortDate(coincidencia.fecha)} · {dinero(coincidencia.centavos)}</small><small>Huella previa: {coincidencia.anterior?.name || "Sin categoría"} · {coincidencia.anterior?.date ? shortDate(coincidencia.anterior.date) : "fecha sin confirmar"}</small></span></li>}</Grupo>
 
@@ -494,7 +510,7 @@ export default function ImportarBanco({ state, save, onClose }) {
           {mesesNuevos.length ? <p className="s-muted">También se {mesesNuevos.length === 1 ? "crea el mes" : "crean los meses"} que {mesesNuevos.length === 1 ? "falta" : "faltan"}: {mesesNuevos.map(nombreMes).join(", ")}.</p> : null}
           {problem ? <p className="s-problem" role="alert">{problem}</p> : null}
           <div className="s-actions">
-            <BotonAccion className="s-primary" ocupado={busy} disabled={!guardables.length || identidad.pendiente || sinDecidir > 0 || hayConflictos || Boolean(errorSaldo)} onClick={guardar}>
+            <BotonAccion className="s-primary" ocupado={busy} disabled={leyendo || !guardables.length || identidad.pendiente || sinDecidir > 0 || hayConflictos || Boolean(errorSaldo)} onClick={guardar}>
               {`Guardar ${contar(guardables.length, "movimiento", "movimientos")}`}
             </BotonAccion>
           </div>
