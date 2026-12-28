@@ -143,6 +143,31 @@ try {
       console.log("PASS no sustituye libro activo vacío por historial",daily,width);
     }finally{await cx.close();}
   }
+  // A legacy impossible date remains visible as a repairable record; it
+  // must not be normalized into a different day merely by drawing a chip.
+  for(const [daily,width] of [["v3",320],["actual",390],["v3",430]]){
+    const fixture=structuredClone(model);const month=fixture.months.find(m=>m.kind==="plan"&&m.year===2026&&m.month===12);
+    fixture.txns=[{id:9999,monthId:month.id,week:1,section:"variable",name:"Comida",notes:"Fecha por corregir QA",amount:25.03,date:"2026-12-00",accountId:null,sortOrder:1}];
+    const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+    try{
+      await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+      const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(5000);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+      await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+      await p.goto(base+"/plan/presupuesto");await p.getByRole("button",{name:"Ver detalle de Comida"}).click();
+      const row=p.locator("#mov-9999");await row.getByText("Fecha inválida",{exact:true}).waitFor();
+      const before=await p.evaluate(k=>localStorage.getItem(k),key);
+      await row.locator(".s-txn-row").click();
+      const field=row.getByLabel("Fecha",{exact:true}),raw=row.getByText("Fecha registrada no válida: 2026-12-00",{exact:true});await raw.waitFor();
+      assert.equal(await field.getAttribute("aria-describedby"),await raw.getAttribute("id"));
+      assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+      await field.fill("2026-12-03");await field.press("Enter");
+      await row.getByText("3 dic",{exact:true}).waitFor();await raw.waitFor({state:"detached"});
+      const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+      assert.equal(after.txns[0].date,"2026-12-03");assert.equal(after.txns[0].amount,25.03);assert.equal(after.txns.length,1);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(errors,[]);
+      console.log("PASS fecha inválida visible, corrección explícita y centavos intactos",daily,width);
+    }finally{await cx.close();}
+  }
   console.log("PASS detalle por categoría: dos diseños, 320 y 390px, edición en el sitio");
 } finally {
   await browser.close();
