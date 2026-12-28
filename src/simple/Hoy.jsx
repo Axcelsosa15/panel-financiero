@@ -33,6 +33,8 @@ import {
   partirTopes,
   presupuestoRitmo,
   resumenMovimientosHoy,
+  importesPendientesHoy,
+  importesProvisionalesHoy,
   senalesSinEco,
   textoContextoMes,
   textoEstadoHoy,
@@ -129,6 +131,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
   const activePeriod = layoutV3 ? periodoMov : "hoy";
   const displayedMoves = activePeriod === "hoy" ? moves : movimientosPeriodo(state, activePeriod);
   const displayedTotal = resumenMovimientosHoy(displayedMoves);
+  const importesPendientes = importesPendientesHoy(displayedMoves);
+  const importesProvisionales = importesProvisionalesHoy(displayedMoves);
   const movimientos = partirMovimientosHoy(displayedMoves, movimientosAbiertos);
   const movesLabel = activePeriod === "hoy" ? "Movimientos de hoy" : activePeriod === "semana" ? "Movimientos de los últimos 7 días" : "Movimientos del mes";
   const contextoMesHoy = contextoMes(summary, state.today, state.activeMonth);
@@ -377,6 +381,8 @@ function Resumen({ state, save, onQuickAdd, layoutV3 }) {
             {displayedTotal.entro > 0 ? ` · entró ${money(displayedTotal.entro)}` : ""}
           </p>
         ) : null}
+        {importesPendientes ? <p className="s-hint">{importesPendientes === 1 ? "1 importe por confirmar no suma" : `${importesPendientes} importes por confirmar no suman`} en estos totales.</p> : null}
+        {importesProvisionales ? <p className="s-hint">{importesProvisionales === 1 ? "1 importe legado requiere revisión" : `${importesProvisionales} importes legados requieren revisión`}. Total provisional.</p> : null}
         {activePeriod === "hoy" && estadoHoy && ritmo.porDia > 0 ? (
           <div className={`s-bar is-thin s-hoy-progreso is-${estadoHoy.nivel}`} role="img" aria-label={`Hoy llevas ${estadoHoy.pct}% de tu presupuesto del día`}>
             <span style={{ "--llena": `${Math.min(100, estadoHoy.pct)}%` }} />
