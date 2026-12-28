@@ -32,16 +32,17 @@ const relevantFlow = t => !isTransfer(t) && (t.section === "ingreso" || outKinds
 export function accountWidgets(state = {}) {
   const today = validDate(state.today) ? state.today : null;
   const accounts = (Array.isArray(state.accounts?.rows) ? state.accounts.rows : []).filter(Boolean);
-  const identityCounts=new Map();
-  for(const a of accounts){const key=String(a.id);identityCounts.set(key,(identityCounts.get(key)||0)+1);}
-  const accountIdentityValid=a=>Number.isSafeInteger(a?.id)&&a.id>0&&identityCounts.get(String(a.id))===1;
+  // Use the same canonical account evidence for reconciliation and the
+  // detail. Raw rows remain available to detect aliases and warn on balances.
+  const accountEvidence=transferEvidenceLookups(accounts,[]);
+  const accountIdentityValid=a=>accountEvidence.accountFor({accountId:a.id})===a;
   const invalidAccountIds=accounts.filter(a=>!accountIdentityValid(a));
   const liquid = accounts.filter(a=>cashKinds.has(a.kind));
   const cardRows = accounts.filter(a=>a.kind==="tarjeta");
   const nonCard = accounts.filter(a=>a.kind!=="tarjeta");
   const ledger = (Array.isArray(state.ledger) ? state.ledger : []).filter(m=>m?.month && Array.isArray(m.transactions));
   const planConflicts=(Array.isArray(state.planConfirmationConflicts)?state.planConfirmationConflicts:[]).filter(e=>Array.isArray(e?.ids));
-  const findings = reconciliationIndex({...state,ledger,planConfirmationConflicts:planConflicts,accounts:{...state.accounts,rows:accounts}});
+  const findings = reconciliationIndex({...state,ledger,planConfirmationConflicts:planConflicts,accounts:{...state.accounts,rows:accounts.filter(accountIdentityValid)}});
   const rows = findings.rows.filter(t=>meaningful(t));
   const evidence=transferEvidenceLookups(accounts,findings.rows);
   const validAccount=t=>{const a=evidence.accountFor(t);return a&&accountIdentityValid(a)?a:null;};

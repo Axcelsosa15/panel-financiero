@@ -151,4 +151,23 @@ try {
    console.log("PASS summary/detail canonical account alias and unassigned filter",c.width);
   }finally{await cx.close();}
  }
+ // The same known amounts remain in both flows; account ambiguity makes a
+ // potential duplicate visible in both summary and detail, not just one.
+ for(const c of cases.filter(c=>c.width<600)){
+  const broken=structuredClone(m);broken.plans=[];broken.accounts.push({...broken.accounts[0],id:"01",name:"Alias banco QA"});
+  broken.txns=[t(71,"variable","Coincidencia QA",10.01,"2027-01-03",1),t(72,"variable","Coincidencia QA",10.01,"2027-01-03",2)];
+  const cx=await b.newContext({viewport:{width:c.width,height:c.height},isMobile:true,hasTouch:true,serviceWorkers:"block",timezoneId:"America/New_York",reducedMotion:"reduce"});
+  try{
+   await cx.addInitScript(({broken,key,c})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(broken));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:c.daily,full:c.full}));},{broken,key,c});
+   const p=await cx.newPage();const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.clock.setFixedTime(today);await p.goto(root+"#"+c.route);
+   const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   const summary=p.locator('[data-panel="activity-week"]');assert.match(await summary.innerText(),/Salidas[\s\S]*\$20\.02/);assert.match(await summary.innerText(),/2 coincidencias por revisar/);
+   assert.match(await detail.innerText(),/Salidas[\s\S]*\$20\.02/);
+   const list=detail.getByRole("list",{name:"Detalle de movimientos por cuenta"});assert.equal(await list.getByText("Posible coincidencia · revisar",{exact:true}).count(),2);
+   await detail.getByText("Lectura provisional",{exact:true}).waitFor();
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(errors,[]);
+   if(c.width===390&&process.env.EVIDENCE_DIR){await detail.scrollIntoViewIfNeeded();await p.screenshot({path:process.env.EVIDENCE_DIR+"/coincidencias-identidad-390.png"});}
+   console.log("PASS matching review agrees across summary/detail with account alias",c.width);
+  }finally{await cx.close();}
+ }
 }finally{await b.close();}

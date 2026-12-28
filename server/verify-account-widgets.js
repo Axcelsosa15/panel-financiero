@@ -221,3 +221,18 @@ for(const alias of ["1","01","1e0"," 1"]){
  assert.ok(selected.invalidAccount&&selected.rows.length===0,"cannot select a contaminated canonical account");
  assert.equal(JSON.stringify(state),before);
 }
+
+// Same amount/date/text on two accounts becomes a review candidate when one
+// account's canonical identity is contaminated. Both views must flag it.
+{
+ const model=fixture();model.txns=[txn(71,"variable","Coincidencia QA",10.01,day(24),1),txn(72,"variable","Coincidencia QA",10.01,day(24),2)];
+ const state=compute(model,today);state.accounts.rows.push({...state.accounts.rows[0],id:"01",name:"Alias banco QA"});
+ const before=JSON.stringify(state),summary=accountWidgets(state),detail=accountActivityDetails(state);
+ assert.equal(summary.activity.duplicateCount,detail.duplicateCount);
+ assert.equal(summary.activity.duplicateCount,2);
+ assert.ok(summary.alerts.some(a=>a.id==="duplicates"));
+ assert.ok(detail.rows.every(r=>r.possibleDuplicate));
+ assert.equal(summary.activity.expense,20.02,"both original amounts remain");
+ assert.equal(detail.totals.ledger.expense,20.02);
+ assert.equal(JSON.stringify(state),before);
+}
