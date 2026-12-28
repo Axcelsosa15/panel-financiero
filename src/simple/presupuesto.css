@@ -180,3 +180,5 @@
   .s-varios .s-table .s-tr > :nth-child(6) { grid-column: 3; grid-row: 1; }
   .s-varios .s-table .s-tr > select { min-height: 44px; }
 }
+
+.s-budget-cheque-link { display: inline-flex; align-items: center; min-height: 44px; }

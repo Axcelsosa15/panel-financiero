@@ -110,3 +110,17 @@ export function incomeOutsidePlanNote(actual, assigned, week = null) {
     ? `Ingreso sin línea de presupuesto: ${money(outside)}. Ya cuenta en Recibido.`
     : `Ingreso fuera de las líneas de semana ${week}: ${money(outside)}. Ya cuenta en Recibido.`;
 }
+
+
+// La semana real incluye ahorro y deuda, igual que el total de Presupuesto.
+// Usamos el ledger ya calculado (sin contar transferencias), no otro filtro
+// de fechas ni las líneas asignadas. El margen semanal sigue siendo del plan.
+export function weeklySpendNote(state, week, assigned) {
+  if (week == null) return null;
+  const active = state?.ledger?.find(row => row.month.id === state.activeMonth?.id);
+  const actual = active?.weeks?.find(row => row.week === week);
+  if (!actual) return null;
+  const cents = EXPENSE_GROUPS.reduce((total, group) => total + Math.round(num(actual[group]) * 100), 0);
+  const outside = cents - Math.round(num(assigned) * 100);
+  return `Gasto real semana ${week}: ${money(cents / 100)}. Fuera de sus límites: ${money(outside / 100)}.`;
+}

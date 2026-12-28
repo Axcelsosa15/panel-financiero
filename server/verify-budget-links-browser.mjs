@@ -138,4 +138,52 @@ for(const width of [320,390,430,1280]){
   console.log("PASS ingreso recibido vs asignado, mes y semana, ambos diseños",width);
  }finally{await cx.close();}
 }
+// Un gasto real fuera de las líneas semanales no desaparece: los límites
+// conservan su propio margen y Cheque es la fuente de liquidez.
+for(const width of [320,390,430,1280]){
+ const fixture=structuredClone(model),month=fixture.months[0].id;
+ fixture.budgetLines=[
+  {id:9200,group:"variable",name:"Comida QA",monthlyAmount:100,sortOrder:1,week:1},
+  {id:9201,group:"fijo",name:"Renta QA",monthlyAmount:200,sortOrder:2,week:null}
+ ];
+ fixture.txns=[
+  {id:9202,monthId:month,week:1,section:"variable",name:"Comida QA",amount:20.01,date:"2026-12-01",sortOrder:1},
+  {id:9203,monthId:month,week:1,section:"variable",name:"",amount:5.02,date:"2026-12-02",sortOrder:2},
+  {id:9204,monthId:month,week:1,section:"fijo",name:"Renta QA",amount:3.03,date:"2026-12-03",sortOrder:3},
+  {id:9205,monthId:month,week:1,section:"ahorro",name:"Meta QA",amount:0.01,date:"2026-12-04",sortOrder:4},
+  {id:9206,monthId:month,week:2,section:"variable",name:"Otro QA",amount:10.05,date:"2026-12-09",sortOrder:5}
+ ];
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:width<500,hasTouch:width<500,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await cx.route("**/*",r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+  const p=await cx.newPage();await p.clock.setFixedTime(today);p.setDefaultTimeout(4500);const errors=[];p.on("pageerror",e=>errors.push(e.message));
+  await p.addInitScript(({fixture,key,width})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:width===390?"actual":"v3",full:"patrimonial"}));}},{fixture,key,width});
+  const before=await p.goto(base+"/plan/presupuesto/completo/1").then(()=>p.evaluate(k=>localStorage.getItem(k),key));
+  for(const path of ["/plan/presupuesto/completo/1","/presupuesto/1"]){
+   await p.goto(base+path);
+   const content=p.locator(path.startsWith("/plan")?".s-budget-full":".presupuesto-tower");
+   await content.getByText("Gasto real semana 1: $28.07. Fuera de sus límites: $8.06.",{exact:true}).waitFor();
+   assert.ok((await content.getByRole("region",{name:"Indicadores de presupuesto"}).innerText()).includes("$79.99"));
+   const link=content.getByRole("link",{name:"Ver dinero disponible hasta el cobro",exact:true});
+   assert.equal(await link.getAttribute("href"),path.startsWith("/plan")?"#/plan/cheque":"#/cheque");
+   assert.ok((await link.boundingBox()).height>=44);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`sin desborde ${width} ${path}`);
+   await p.goto(base+path.replace(/\/1$/,""));
+   await content.getByText(/Margen del plan/).first().waitFor();
+   assert.equal(await content.getByText(/Fuera de sus límites/).count(),0);
+  }
+  for(const path of ["/plan","/plan/presupuesto"]){
+   await p.goto(base+path);
+   const stats=p.locator(".s-stats-main");
+   await stats.getByText("Margen del plan",{exact:true}).waitFor();
+   const link=stats.getByRole("link",{name:"Ver dinero disponible hasta el cobro",exact:true});
+   assert.equal(await link.getAttribute("href"),"#/plan/cheque");
+   assert.ok((await link.boundingBox()).height>=44);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`sin desborde ${width} ${path}`);
+  }
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before,"consultar no modifica el registro");
+  assert.deepEqual(errors,[]);
+  console.log("PASS gasto real y margen de límites vs liquidez",width);
+ }finally{await cx.close();}
+}
 }finally{await browser.close();}

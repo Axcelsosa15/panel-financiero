@@ -42,12 +42,13 @@ export default function Organizar({ tab, state, save }) {
 
 function Stats({ state }) {
   const summary = simpleSummary(state);
-  // «Te queda» es la respuesta: va primero y grande; las otras dos la explican.
+  // Margen de los límites, no dinero disponible en las cuentas.
   return (
     <div className="s-stats s-stats-main">
       <div className={summary.over ? "s-stat is-over is-main" : "s-stat is-good is-main"}>
-        <span>Te queda</span>
+        <span>Margen del plan</span>
         <strong>{money(summary.left)}</strong>
+        <small>No es saldo bancario. <a className="s-link s-budget-cheque-link" href={hrefOf("/plan/cheque")}>Ver dinero disponible hasta el cobro</a></small>
       </div>
       <div className="s-stat">
         <span>Presupuesto de {summary.monthLabel || "este mes"}</span>
