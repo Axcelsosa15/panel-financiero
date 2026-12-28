@@ -1,6 +1,6 @@
 import { api, isClientStore } from "./api";
 import { exportJsonName, rememberDownload, withFormatVersion } from "./backupHistory";
-import { readDamagedText } from "./storageSafety";
+import { readDamagedText, readPriorDamagedText } from "./storageSafety";
 
 // StorageEvent only reaches other documents, not the mounted page that exported.
 export const BACKUP_DOWNLOAD_EVENT = "panel-backup-download-recorded";
@@ -39,4 +39,11 @@ export function downloadDamagedCopy() {
   const text = readDamagedText();
   if (!text) throw new Error("Lo guardado ya se puede leer: toca «Reintentar».");
   descargar(text, exportJsonName(new Date()).replace(".json", "-danado.json"), "application/json");
+}
+
+/** Descarga la copia apartada anterior si aún existe y es distinta. */
+export function downloadPriorDamagedCopy() {
+  const text=readPriorDamagedText();
+  if(!text)throw new Error("La copia anterior ya no está disponible como archivo distinto. Conserva la copia actual y toca Reintentar.");
+  descargar(text,exportJsonName(new Date()).replace(".json","-danado-anterior.json"),"application/json");
 }
