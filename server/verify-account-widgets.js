@@ -6,6 +6,8 @@ import { accountWidgets } from "../src/accountWidgets.js";
 import { accountActivityDetails } from "../src/accountActivityDetails.js";
 import { buildCalendarEvents } from "../src/financialMap.js";
 import { buildBankFlow } from "../src/bankFlow.js";
+import { selectedTransferAccount } from "../src/cuentasStats.js";
+import { gastoCashProjection } from "../src/simple/gastoLiquidity.js";
 import { paycheckDefaults, planPaycheck, liquidCashToday } from "../src/paycheck.js";
 const today = new Date(2026,11,24);
 const day = d => "2026-12-"+String(d).padStart(2,"0");
@@ -235,4 +237,34 @@ for(const alias of ["1","01","1e0"," 1"]){
  assert.equal(summary.activity.expense,20.02,"both original amounts remain");
  assert.equal(detail.totals.ledger.expense,20.02);
  assert.equal(JSON.stringify(state),before);
+}
+
+// Same immutable creation identity may have received different numeric IDs
+// and names on two devices. Preserve registered cash but withhold certainty.
+{
+ const m=fixture(),op="000000000000000000000000000000a1";
+ m.accounts=[{...acc(1,"Banco QA","banco",100.01),creationId:op},{...acc(2,"Cambio de nombre QA","banco",10.01),creationId:op},{...acc(3,"Independiente QA","efectivo",50),creationId:"000000000000000000000000000000a2"}];
+ m.txns=[txn(1,"transferencia","Salida QA",.01,day(24),1,{transferGroupId:1,transferLeg:"out"}),txn(2,"transferencia","Entrada QA",.01,day(24),2,{transferGroupId:1,transferLeg:"in"})];
+ const state=compute(m,today),before=JSON.stringify(state),widgets=accountWidgets(state);
+ assert.equal(widgets.cash.registered,160.02);
+ assert.equal(widgets.cash.amount,null,"ambiguous account creation identity cannot certify money");
+ assert.equal(state.transfers[0].complete,false);
+ const calendar=buildCalendarEvents(state).filter(e=>e.source==="transfer");assert.ok(calendar.length&&calendar.every(e=>!e.complete&&e.amount===null),"shared calendar transfer evidence respects derived account identity");
+ assert.ok(accountActivityDetails(state,{accountId:1}).invalidAccount);
+ assert.ok(accountActivityDetails(state,{accountId:2}).invalidAccount);
+ assert.equal(accountActivityDetails(state,{accountId:3}).invalidAccount,false);
+ const bank=buildBankFlow(state,{version:1,institutions:[],assignments:[],cards:[]},{from:day(1),to:day(24)});
+ assert.equal(bank.accounts.find(a=>a.id===1).balanceKnown,false);
+ assert.equal(bank.accounts.find(a=>a.id===2).balanceKnown,false);
+ assert.equal(bank.accounts.find(a=>a.id===3).balanceKnown,true);
+ assert.equal(selectedTransferAccount(state.accounts.rows,"1"),null);assert.equal(selectedTransferAccount(state.accounts.rows,"2"),null);
+ assert.equal(selectedTransferAccount(state.accounts.rows,"3").id,3);
+ assert.equal(gastoCashProjection(state,"1").rows,null);
+ assert.ok(state.accounts.rows[0].identityUncertain&&!Object.hasOwn(state.accounts.rows[0],"creationId"),"derive flag without exposing raw identity");
+ assert.equal(JSON.stringify(state),before);
+ m.accounts[1].creationId="000000000000000000000000000000a3";
+ const clean=compute(m,today);
+ assert.equal(accountWidgets(clean).cash.amount,160.02);assert.equal(clean.transfers[0].complete,true);
+ assert.equal(selectedTransferAccount(clean.accounts.rows,"1").id,1);
+ console.log("PASS immutable account identity ambiguous, raw cents retained, independent account confirmed");
 }

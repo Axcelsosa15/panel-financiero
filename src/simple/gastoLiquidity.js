@@ -19,7 +19,7 @@ export function gastoCashProjection(state, accountId) {
   const unknown = () => ({account, rows:null});
   // The timeline can display provisional rounded legacy amounts. A cash
   // warning for a particular account must not silently certify them.
-  if (matches.length !== 1 || !validId(selected.id) || String(selected.id)!==String(accountId) || !validDate(state.today)
+  if (matches.length !== 1 || !validId(selected.id) || String(selected.id)!==String(accountId) || !transferEvidenceLookups(accounts,[]).accountFor({accountId:selected.id}) || !validDate(state.today)
     || (Object.hasOwn(selected,"openingBalance") && (cents(selected.openingBalance)==null || Math.abs(selected.openingBalance)>AMOUNT_MAX))) return unknown();
   const hasCurrent = Object.hasOwn(selected,"balanceToday");
   if (cents(hasCurrent ? selected.balanceToday : selected.balance)==null) return unknown();

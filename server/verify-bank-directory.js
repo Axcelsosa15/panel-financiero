@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { initialData } from "./initial.js";
-import { normalizeBankDirectory, bankDirectorySignature } from "./bankDirectory.js";
+import { normalizeBankDirectory, bankDirectorySignature, saveBankDirectory } from "./bankDirectory.js";
 import { normalizeImportModel } from "./importModel.js";
 import { compute } from "./finance.js";
 import { clientApi, seedToModel, isBlankHousehold } from "../src/clientStore.js";
@@ -144,3 +144,29 @@ for(const id of ["alias-12345678901", "a".repeat(69)+"12345678901", "12345678-12
  assert.deepEqual([common,left,right].map(m=>JSON.stringify(m)),inputs,"input snapshots remain unchanged");
 }
 console.log("PASS opaque bank/card ID collisions preserve all links, in both device orders, and sync retry");
+
+// A typed numerical alias may make a valid numeric-looking bank link unsafe.
+// Preserve previous links, but never create or change a link to that identity.
+{
+ const accounts=[account(1,"Banco QA"),account("01","Alias QA"),account(2,"Independiente QA")];
+ const write=(from,to)=>saveBankDirectory(from,{expected:bankDirectorySignature(from),directory:to},accounts);
+ assert.throws(()=>write(empty,original),/identidad/i);
+ const unchanged={...original,institutions:[{...A,name:"Banco A actualizado"},B]};
+ assert.deepEqual(write(original,unchanged),normalizeBankDirectory(unchanged));
+ assert.throws(()=>write(original,{...original,assignments:[{accountId:1,institutionId:B.id}]}),/identidad/i);
+ assert.throws(()=>write(original,{...original,cards:[{...card,name:"Alias cambiado"}]}),/identidad/i);
+ const safe={...original,assignments:[...original.assignments,{accountId:2,institutionId:B.id}],cards:[...original.cards,{id:"card-b",name:"Independiente",accountId:2}]};
+ assert.deepEqual(write(original,safe),normalizeBankDirectory(safe));
+ assert.deepEqual(write(original,{...original,cards:[],assignments:[]}),normalizeBankDirectory({...original,cards:[],assignments:[]}));
+}
+
+{
+ const op="000000000000000000000000000000a1";
+ const accounts=[{...account(1,"Banco identidad QA"),creationId:op},{...account(2,"Renombrado QA"),creationId:op},{...account(3,"Banco único QA"),creationId:"000000000000000000000000000000a2"}];
+ const write=(from,to)=>saveBankDirectory(from,{expected:bankDirectorySignature(from),directory:to},accounts);
+ assert.throws(()=>write(empty,original),/identidad/i,"raw immutable account conflict blocks a new link");
+ assert.deepEqual(write(original,{...original,institutions:[A,{...B,name:"Otro banco"}]}).assignments,original.assignments,"preserve old disputed links");
+ const valid=mk([A,B],[{accountId:3,institutionId:A.id}],[{id:"card-unique",name:"Cuenta válida",accountId:3}]);
+ assert.deepEqual(write(empty,valid),normalizeBankDirectory(valid));
+ console.log("PASS same immutable account identity cannot acquire new directory metadata");
+}

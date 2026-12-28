@@ -156,4 +156,27 @@ try{
    console.log("PASS activity aliases and in-window direct link protection",width);
   }finally{await c.close();}
  }
+ // Numeric accounts with different names but the same immutable creation
+ // identity cannot confirm the cash amount or a transfer target.
+ for(const width of [320,390,430]){
+  const m=fixture(),op="000000000000000000000000000000a1";m.accounts=[
+    {id:1,creationId:op,name:"Banco identidad A QA",kind:"banco",openingBalance:100.01,sortOrder:1},
+    {id:2,creationId:op,name:"Banco identidad B QA",kind:"banco",openingBalance:10.01,sortOrder:2},
+    {id:3,creationId:"000000000000000000000000000000a2",name:"Banco independiente QA",kind:"banco",openingBalance:50,sortOrder:3}];m.txns=[];m.plans=[];
+  const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  try{
+   await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+   const p=await cx.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);
+   await p.addInitScript(({key,m})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));}},{key,m});
+   await p.goto(root+"#/cuentas");const cash=p.locator('[data-panel="cash-today"]');await cash.locator(".aw-hero").waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   assert.equal((await cash.locator(".aw-hero").innerText()).trim(),"$160.02");await cash.getByText("Provisional",{exact:true}).waitFor();await cash.getByText(/Identidades de cuenta por confirmar/).waitFor();
+   for(const id of [1,2]){const row=p.locator("#cuenta-"+id);assert.match(await row.innerText(),/Identidad de cuenta por confirmar/);assert.equal(await row.locator("input,select").count(),0);assert.equal(await row.getByRole("button",{name:/Quitar/}).isEnabled(),false);}
+   assert.equal(await p.locator("#cuenta-3 [data-saldo-provisional]").count(),0);
+   const origin=p.getByLabel("Cuenta origen"),destination=p.getByLabel("Cuenta destino");await origin.selectOption("1");await destination.selectOption("3");
+   await p.getByLabel("Monto a transferir").fill("1");assert.match(await p.locator('[data-panel="transfer"]').innerText(),/Confirma la identidad de la cuenta de origen/);
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.deepEqual(errors,[]);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS immutable account identity provisional with raw dollars preserved",width);
+  }finally{await cx.close();}
+ }
 }finally{await b.close();}

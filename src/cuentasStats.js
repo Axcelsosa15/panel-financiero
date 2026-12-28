@@ -1,7 +1,7 @@
 import { optionalAmount } from "../server/fieldParsers.js";
 import { isTransfer } from "../server/ledgerRules.js";
 import { validDate } from "./financialMap.js";
-import { transferIdentityKey } from "./transferEvidence.js";
+import { transferEvidenceLookups } from "./transferEvidence.js";
 
 // Cuentas: actividad por cuenta, totales y revisión del formulario de transferencia.
 const isCard = (account) => (account?.kind || "otro") === "tarjeta";
@@ -85,9 +85,9 @@ export function transferMonthForDate(months, date, selectedId) {
 // coerced into another account when the transfer is written.
 export function selectedTransferAccount(accounts, id) {
   if (id == null || id === "") return null;
-  const key=transferIdentityKey(id);
-  const matches=accounts.filter(a=>key!=null&&transferIdentityKey(a.id)===key);
-  return matches.length===1 && Number.isSafeInteger(matches[0].id) && matches[0].id>0 && String(matches[0].id)===String(id) ? matches[0] : null;
+  const value=Number(id);
+  if(!Number.isSafeInteger(value)||value<=0||String(value)!==String(id))return null;
+  return transferEvidenceLookups(accounts,[]).accountFor({accountId:value});
 }
 
 export function transferProblem({ fromId, toId, amount, accountCount, accounts, months, monthId, date }) {
