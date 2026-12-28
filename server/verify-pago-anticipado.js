@@ -8,6 +8,7 @@ import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
 import { pagosFijos } from "../src/simple/pagosFijos.js";
 import { planPaycheck } from "../src/paycheck.js";
+import { earlyPayments, splitEarly } from "./earlyPayments.js";
 
 const base = seedToModel(initialData(new Date(2026, 11, 24)));
 const mesDe = (date) => base.months.find((m) => m.year === Number(date.slice(0, 4)) && m.month === Number(date.slice(5, 7))).id;
@@ -119,3 +120,37 @@ for (const [hacer, nombre] of [[renta, "Renta"], [deuda, "Tarjeta X"]]) {
   }
 }
 console.log("PASS pago anticipado: cubre el vencimiento que sigue y no esconde un mes sin pagar");
+
+// An ambiguous ledger identity or impossible date cannot create evidence
+// of an advance. The raw records still affect registered cash exactly.
+{
+  const m=structuredClone(base),date="2026-12-29",op="000000000000000000000000000000a1";
+  m.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:5000,sortOrder:1}];
+  m.debts=[{id:1,name:"Tarjeta X",currentBalance:1000,minPayment:50,apr:.2,dueDay:1,sortOrder:1}];
+  m.txns=[1,2].map(id=>({id,creationId:op,monthId:mesDe(date),week:4,section:"deuda",name:"Tarjeta X",date,amount:50,paid:1,accountId:1,sortOrder:id}));
+  const s=compute(m,dia("2027-01-02"));
+  assert.equal(s.balance.liquidToday,4900);
+  assert.equal(s.earlyPayments.length,0,"ambiguous immutable identity cannot allocate a future cycle");
+  assert.equal(s.debts.rows[0].paidInCycle,0);
+  assert.equal(s.debts.rows[0].overdue,true);
+  assert.equal(pagosFijos(s).items.find(r=>r.tipo==="deuda"&&r.id===1).estado,"revisar","do not offer a repeat payment while advance evidence is ambiguous");
+}
+
+{
+ const due=[{name:"Renta QA",dueDay:1,amount:50,accepts:()=>true}],monthOf=t=>t.month;
+ const invalid={id:11,name:"Renta QA",month:"2026-11",date:"2026-11-30",amount:50.005};
+ const valid={id:12,name:"Renta QA",month:"2026-12",date:"2026-12-29",amount:50};
+ assert.equal(earlyPayments([invalid,valid],due,monthOf).length,0,"uncertain previous evidence cannot invent a first advance");
+ assert.equal(earlyPayments([valid],due,monthOf)[0].first,true,"unambiguous first legitimate advance still works");
+ const extra={...valid,amount:100};
+ const advance=earlyPayments([invalid,extra],due,monthOf);
+ assert.equal(advance[0].amount,50);assert.equal(advance[0].first,false);
+ const parts=splitEarly([extra],advance);
+ assert.deepEqual(parts.map(p=>[p.cycle??null,p.amount]),[[null,50],["2027-01",50]]);
+ assert.deepEqual(splitEarly([valid],[{...advance[0],amount:100}]),[valid],"stale amount cannot manufacture advance");
+ assert.deepEqual(splitEarly([extra],[advance[0],advance[0]]),[extra],"duplicated advance metadata ignored");
+ assert.deepEqual(splitEarly([extra,{...extra}],advance),[extra,extra],"ambiguous identity cannot be split twice");
+ const impossible={id:13,name:"Renta QA",month:"2026-02",date:"2026-02-30",amount:50};
+ assert.equal(earlyPayments([impossible],due,monthOf).length,0);
+ console.log("PASS future-cycle evidence exact date, identity and capped split; valid partial retained");
+}

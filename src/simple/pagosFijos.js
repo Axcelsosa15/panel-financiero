@@ -181,8 +181,35 @@ export function pagosFijos(state, today = state?.today) {
   const sinDia = [];
   const duplicados = [];
   const deudas = new Set();
+  const ledger=Array.isArray(state?.ledger)?state.ledger:[];
+  const all=ledger.flatMap(row=>row.transactions||[]);
+  const {duplicateTxn}=transferEvidenceLookups([],all);
+  const debtRows=state?.debts?.rows||[];
+  const debtCounts=new Map();
+  for(const row of debtRows){const id=transferIdentityKey(row?.id);debtCounts.set(id,(debtCounts.get(id)||0)+1);}
+  // Index once, even with a large multi-month ledger. A payment with an
+  // uncertain identity near the current due may have been the advance.
+  const uncertainByName=new Map();
+  for(const block of ledger){
+    const recorded=block.month?.year&&block.month?.month?`${block.month.year}-${pad(block.month.month)}`:null;
+    for(const t of block.transactions||[]){
+      if(!t?.name||isTransfer(t)||t.transferLeg!=null||!["fijo","variable","ahorro","deuda"].includes(t.section))continue;
+      const dated=validDay(t.date),amount=exactTransferCents(t.amount);
+      if(dated&&!duplicateTxn(t)&&amount!=null&&amount>=0&&amount<=AMOUNT_MAX*100)continue;
+      const name=key(t.name),list=uncertainByName.get(name)||[];
+      list.push({date:dated?t.date:null,recorded});uncertainByName.set(name,list);
+    }
+  }
+  const uncertainDebtPayment=(name,fecha)=>{
+    const [y,m]=fecha.slice(0,7).split("-").map(Number);
+    const previous=new Date(y,m-2,1),prior=`${previous.getFullYear()}-${pad(previous.getMonth()+1)}`;
+    const current=fecha.slice(0,7);
+    return (uncertainByName.get(key(name))||[]).some(t=>t.date
+      ?t.date.slice(0,7)===current||(t.date.slice(0,7)===prior&&diasEntre(t.date,fecha)>=0&&diasEntre(t.date,fecha)<=7)
+      :t.recorded==null||t.recorded===current||t.recorded===prior);
+  };
 
-  for (const row of state?.debts?.rows || []) {
+  for (const row of debtRows) {
     const name = String(row?.name || "").trim();
     if (!name || !activaDeuda(row)) continue;
     deudas.add(key(name));
@@ -192,7 +219,9 @@ export function pagosFijos(state, today = state?.today) {
       continue;
     }
     const fecha = validDay(row.cycleDue) ? row.cycleDue : fechaDelMes(hoy, row.dueDay);
-    const pagado = cents(row.paidInCycle);
+    const revisar=Boolean(row.paymentAllocationAmbiguous)||!Number.isSafeInteger(row.id)||row.id<=0||debtCounts.get(transferIdentityKey(row.id))!==1
+      || (fecha&&uncertainDebtPayment(name,fecha));
+    const pagado = revisar?0:cents(row.paidInCycle);
     items.push({
       key: `deuda:${row.id}`,
       tipo: "deuda",
@@ -202,7 +231,7 @@ export function pagosFijos(state, today = state?.today) {
       monto,
       pagado,
       falta: cents(Math.max(0, monto - pagado)),
-      estado: estado({ monto, pagado, fecha, today: hoy }),
+      estado: revisar?"revisar":estado({ monto, pagado, fecha, today: hoy }),
       dias: fecha ? diasEntre(hoy, fecha) : null,
     });
   }
