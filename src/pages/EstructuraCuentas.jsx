@@ -199,10 +199,10 @@ export default function EstructuraCuentas({ state, save, onAdd, onJump }) {
                     <li key={item.id} className="ec-account">
                       <div className="ec-account-main">
                         <a href={item.href} className="ec-account-name">{item.name}</a>
-                        <small>{item.detail} · en {item.source}</small>
+                        <small>{item.detail} · en {item.source}</small>{item.debtId!=null&&!item.identityValid?<small>Identidad de deuda por confirmar</small>:item.debtId!=null&&!item.linkAllowed?<small>Identidad de tarjeta por confirmar</small>:null}
                       </div>
                       <Monto value={item.amount} card={item.debtId != null} empty="" />
-                      {item.debtId != null && tree.freeCards.length ? (
+                      {item.debtId != null && item.linkAllowed && tree.freeCards.length ? (
                         <label className="ec-move">
                           <select className="edit" data-ec-link={item.debtId} disabled={busy} aria-label={`Tarjeta de ${item.name}`} value=""
                             onChange={event => {
