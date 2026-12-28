@@ -9,7 +9,9 @@ import {
   orphanedAfterDelete,
   unmatchedLedgerNames,
 } from "../server/ledgerRules.js";
-import { reconciliationHealth } from "./reconciliation.js";
+import { reconciliationIndex } from "./reconciliation.js";
+
+const DUPLICATE_PREVIEW = 24;
 
 function monthHref(txn) {
   const monthId = txn.monthId;
@@ -24,16 +26,16 @@ function pushGroup(groups, seen, group) {
     items.push(item);
   }
   if (!items.length) return;
-  groups.push({ ...group, count: items.length, items, href: items[0].href });
+  groups.push({ ...group, count: group.totalCount ?? items.length, items, href: items[0].href });
 }
 
 /**
  * @returns {{ total: number, groups: Array<{ id: string, title: string, count: number, explain: string, href: string, items: Array<{ key: string, text: string, href: string, link: string }> }> }}
  */
-export function collectDataHealth(state) {
+export function collectDataHealth(state, {duplicateLimit = DUPLICATE_PREVIEW} = {}) {
   const groups = [];
   const seen = new Set();
-  const recon = reconciliationHealth(state || {});
+  const recon = reconciliationIndex(state || {});
 
   const incomplete = (state?.debts?.rows || []).filter((debt) => debt.incomplete);
   pushGroup(groups, seen, {
@@ -51,8 +53,9 @@ export function collectDataHealth(state) {
   pushGroup(groups, seen, {
     id: "duplicados",
     title: "Posibles duplicados",
-    explain: "Hay movimientos que coinciden en fecha, nombre, monto y sección; Conciliación los deja para que tú decidas.",
-    items: recon.duplicatePairs.map(([a, b]) => ({
+    explain: "El contador indica pares posibles, no movimientos duplicados confirmados. Coinciden en fecha, nombre, monto y sección; tú decides en Conciliación.",
+    totalCount: recon.duplicateCount,
+    items: recon.page("duplicate", 0, duplicateLimit).map(([a, b]) => ({
       key: `duplicate:${Math.min(a.id, b.id)}:${Math.max(a.id, b.id)}`,
       text: `${a.name || "Sin nombre"} · #${a.id} y #${b.id}`,
       href: "#/detalle#duplicados",
@@ -176,5 +179,6 @@ export function collectDataHealth(state) {
 }
 
 export function dataHealthIssueKeys(state) {
-  return collectDataHealth(state).groups.flatMap((group) => group.items.map((item) => item.key));
+  // Explicit full enumeration for diagnostics; the interactive summary never calls this.
+  return collectDataHealth(state, {duplicateLimit: Infinity}).groups.flatMap((group) => group.items.map((item) => item.key));
 }

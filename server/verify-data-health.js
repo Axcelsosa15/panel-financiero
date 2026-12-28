@@ -179,4 +179,18 @@ const golden = compute(seedToModel(seed), today);
 assert.equal(golden.debts.totalPaid, 745);
 assert.equal(golden.simulator.freeLabel, "Jul-2029");
 
+// A compressed duplicate index is essential for a household with many small
+// identical purchases. The exact count stays, but the guide is a bounded preview.
+for (const n of [512,3000]) {
+  const rows=Array.from({length:n},(_,i)=>({id:i+1,monthId:1,section:"variable",name:"Comida",date:"2026-12-11",amount:0.01,accountId:1,week:2}));
+  const st={...stateOf(cleanModel()),ledger:[{month:month(),transactions:rows}]};
+  const before=JSON.stringify(st);
+  const summary=collectDataHealth(st),duplicates=group(summary,"duplicados");
+  assert.equal(duplicates.count,n*(n-1)/2);
+  assert.equal(duplicates.items.length,24,"Guía no materializa todas las combinaciones");
+  assert.equal(summary.total,dataHealthCount(st));
+  assert.equal(duplicates.items.at(-1).key,"duplicate:1:25");
+  assert.equal(duplicates.items[0].href,"#/detalle#duplicados");
+  assert.equal(JSON.stringify(st),before);
+}
 console.log("PASS data-health");
