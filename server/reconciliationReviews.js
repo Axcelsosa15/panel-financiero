@@ -1,6 +1,6 @@
 import {isTransfer} from "./ledgerRules.js";
 import { AMOUNT_MAX } from "./fieldParsers.js";
-import { exactTransferCents } from "../src/transferEvidence.js";
+import { exactTransferCents, transferIdentityKey } from "../src/transferEvidence.js";
 import { validDate } from "../src/financialMap.js";
 import {isPlanConfirmationPair,normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 /**
@@ -10,16 +10,19 @@ import {isPlanConfirmationPair,normalizePlanConfirmationConflicts} from "./planC
  */
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validId = id => Number.isSafeInteger(id) && id > 0;
+// Preserve previous conservative collisions for malformed retained values,
+// and also fence equivalent numeric strings such as 02. Never upgrade them.
+const identityKey = id => transferIdentityKey(id) ?? String(id);
 // Numeric/string aliases are not separate trustworthy identities. Build a
 // unique index once for each projection, never select first/last duplicate.
 function identityIndex(rows) {
   const counts = new Map(), unique = new Map();
   for (const row of rows || []) {
-    const key=String(row?.id);
+    const key=identityKey(row?.id);
     counts.set(key,(counts.get(key)||0)+1);
     if(validId(row?.id)) unique.set(row.id,row);
   }
-  for (const id of unique.keys()) if(counts.get(String(id))!==1) unique.delete(id);
+  for (const id of unique.keys()) if(counts.get(identityKey(id))!==1) unique.delete(id);
   return { unique, counts };
 }
 // Keep reconciliation and account widgets on the canonical predicate; a
@@ -141,7 +144,7 @@ export function exclusionBlocker(keep, exclude, accounts, plans = []) {
   if (!keep || !exclude) return "Falta uno de los registros.";
   const {unique:accountIds,counts} = identityIndex(accounts);
   if (!validId(keep.id) || !validId(exclude.id) ||
-      [keep,exclude].some(t => t.accountId != null && (!validId(t.accountId) || (counts.get(String(t.accountId))||0)>1)))
+      [keep,exclude].some(t => t.accountId != null && (!validId(t.accountId) || (counts.get(identityKey(t.accountId))||0)>1)))
     return "La identidad de un movimiento o cuenta no está confirmada.";
   if (!isCandidate(keep,exclude,accountIds)) return "Ya no son movimientos comparables.";
   if (keep.name !== exclude.name) return "Iguala exactamente el concepto antes de excluir; el presupuesto y las deudas usan ese nombre.";
@@ -153,7 +156,7 @@ export function exclusionBlocker(keep, exclude, accounts, plans = []) {
   if (!["ingreso","fijo","variable","ahorro","deuda"].includes(exclude.section) ||
       [keep,exclude].some(t => {const cents=exactTransferCents(t.amount);return cents==null||cents<=0||cents>AMOUNT_MAX*100;}))
     return "El importe o la sección no son válidos para excluir.";
-  if ((plans || []).some(p => [p.paidTxnId,p.paid_txn_id].some(id=>id!=null && String(id)===String(exclude.id)))) return "Este registro confirma el pago de un plan. Conserva ese pago o corrige su vínculo.";
+  if ((plans || []).some(p => [p.paidTxnId,p.paid_txn_id].some(id=>id!=null && identityKey(id)===identityKey(exclude.id)))) return "Este registro confirma el pago de un plan. Conserva ese pago o corrige su vínculo.";
   return null;
 }
 

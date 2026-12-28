@@ -201,7 +201,7 @@ for(const id of [1,2]){
 
 // An exact review of two original IDs cannot authorize dropping another
 // independent row when a corrupt legacy snapshot later reuses an ID.
-for (const [id,alias] of [[2,2],[2,"2"],[1,1],[1,"1"]]) {
+for (const [id,alias] of [[2,2],[2,"2"],[2,"02"],[2,"2e0"],[1,1],[1,"1"],[1,"01"]]) {
  const model=fixture([row(1,{amount:7.25}),row(2,{amount:7.25})]);
  exclude(model);
  model.txns.splice(id-1,0,{...row(alias,{amount:.01,name:"Independiente QA"})});
@@ -233,7 +233,10 @@ for (const [label,fields] of [
 for (const update of [
  m=>m.accounts.push({...m.accounts[0],id:1,name:"Cuenta independiente"}),
  m=>m.accounts.push({...m.accounts[0],id:"1",name:"Cuenta alias"}),
+ m=>m.accounts.push({...m.accounts[0],id:"01",name:"Cuenta alias numérica"}),
  m=>m.plans=[{id:1,name:"Pago ambiguo",paidTxnId:"2"}],
+ m=>m.plans=[{id:1,name:"Pago alias numérico",paidTxnId:"02"}],
+ m=>m.plans=[{id:1,name:"Pago alias legado",paid_txn_id:"2e0"}],
  m=>m.plans=[{id:1,name:"Pago legacy",paid_txn_id:2}],
 ]) {
  const model=fixture([row(1),row(2)]);exclude(model);update(model);

@@ -2,6 +2,7 @@
  * Every candidate remains reviewable; only the visible page is materialized.
  * Candidate matches are hints, never authorization to modify a transaction. */
 import { isTransfer, hasAmount, baseKey, eligible, hasKnownAccount, pairKey, activeReviewIndex, bankDistinct } from "../server/reconciliationReviews.js";
+import { batchIdentityIndex } from "./batch.js";
 
 const combinations = n => n * (n - 1) / 2;
 const pairId = (a,b) => a.id < b.id ? a.id+":"+b.id : b.id+":"+a.id;
@@ -62,9 +63,11 @@ function withinIndex(list){
 
 export function reconciliationIndex(state) {
   const accountRows=state.accounts?.rows||[];
-  const accounts=new Map(accountRows.map(a=>[a.id,a]));
+  const accounts=new Map([...batchIdentityIndex(accountRows)].filter(([,row])=>row!=null));
   const rows=(state.ledger||[]).flatMap(m=>(m.transactions||[]).map(t=>({...t,monthId:m.month.id,monthLabel:m.month.label,monthYear:m.month.year,monthNum:m.month.month})));
-  const byId=new Map(rows.map(t=>[t.id,t]));
+  // Retained ambiguous rows remain visible candidates; they cannot validate
+  // a previous review or a plan-confirmation pair by winning a last-ID map.
+  const byId=batchIdentityIndex(rows);
   const hasAccount=t=>hasKnownAccount(t,accounts);
   const withoutAccount=rows.filter(t=>!isTransfer(t)&&hasAmount(t)&&!hasAccount(t));
   const withoutDate=rows.filter(t=>hasAmount(t)&&!t.date);
@@ -120,7 +123,8 @@ export function reconciliationIndex(state) {
     }
     return null;
   }
-  for(const event of state.planConfirmationConflicts||[]){
+  for(const event of Array.isArray(state.planConfirmationConflicts)?state.planConfirmationConflicts:[]){
+    if(!Array.isArray(event?.ids)||event.ids.length!==2)continue;
     const [a,b]=event.ids.map(id=>byId.get(id));if(!a||!b||a.id===b.id)continue;
     planConflictKeys.add(pairKey(a,b));
     if(findNormal(a,b)||extras.has(pairId(a,b)))continue;

@@ -87,6 +87,8 @@ export function Review({state, anchor, save, showClear = false}) {
   const rowIdentity = batchIdentityIndex(findings.rows), accountIdentity = batchIdentityIndex(accounts);
   const eligibleBulk = withoutAccount.filter(t => t.accountId == null && rowIdentity.get(t.id)===t && batchAccountEligible(t));
   const availableAccounts = accounts.filter(a=>accountIdentity.get(a.id)===a);
+  const rowTrusted = t => rowIdentity.get(t.id)===t;
+  const pairTrusted = pair => pair.every(rowTrusted);
   const chosenAccount=accountIdentity.get(Number(bulkAccount));
   const selectedRows = bulkPreview?.rows.filter(t=>bulkSelected.has(t.id)) || [];
   const flaggedRows = selectedRows.filter(t=>t.duplicate);
@@ -185,14 +187,14 @@ export function Review({state, anchor, save, showClear = false}) {
 
   function setDate(t) {
     const date = dates[t.id];
-    if (!save || pending !== null || !date) return;
+    if (!save || pending !== null || !date || !rowTrusted(t)) return;
     setPending(t.id);
     save(() => api.patchTxn(t.id, { date })).then(() => setDates(d => ({ ...d, [t.id]: "" }))).catch(() => {}).finally(() => setPending(null));
   }
 
   async function assign(t, rawId) {
-    const account = accounts.find(a => String(a.id) === rawId);
-    if (!account || pending !== null) return;
+    const account = accountIdentity.get(Number(rawId));
+    if (!account || String(account.id)!==rawId || !rowTrusted(t) || pending !== null) return;
     if(selection && reason.trim() && !confirm("¿Descartar el motivo sin guardar antes de asignar esta cuenta?")) return;
     const possibleDuplicate = duplicateIds.has(t.id);
     const message = "¿Aplicar el movimiento #" + t.id + " (" +
@@ -207,7 +209,7 @@ export function Review({state, anchor, save, showClear = false}) {
   }
 
   async function decide(pair, action) {
-    if (!save || pending !== null) return;
+    if (!save || pending !== null || !pairTrusted(pair)) return;
     const message = action === "distinct"
       ? "¿Confirmas que estos dos registros son movimientos distintos? Ambos seguirán incluidos en tus saldos y podrás reabrir la revisión."
       : "¿Volver a revisar esta coincidencia? No se modificará ningún movimiento.";
@@ -220,6 +222,7 @@ export function Review({state, anchor, save, showClear = false}) {
   }
 
   function beginExclusion(pair, keepId) {
+    if(blockerFor(pair,keepId))return;
     const key=pairKey(...pair);
     if(selection?.key===key&&selection.keepId===keepId)return;
     if(reason.trim()&&!confirm("¿Descartar el motivo sin guardar y revisar otro registro?"))return;
@@ -228,6 +231,7 @@ export function Review({state, anchor, save, showClear = false}) {
   }
 
   function blockerFor(pair, keepId) {
+    if(!pairTrusted(pair))return "La identidad de un movimiento no está confirmada.";
     const keep = pair.find(t=>t.id===keepId), exclude = pair.find(t=>t.id!==keepId);
     const blocker = exclusionBlocker(keep,exclude,accounts,state.plans?.rows || []);
     if (blocker) return blocker;
@@ -270,8 +274,8 @@ export function Review({state, anchor, save, showClear = false}) {
     return <div className="pay-box" style={{marginTop:12,padding:12}}>
       <h4>Conservar #{selection.keepId} · Excluir #{excluded.id}</h4>
       <p>El registro excluido se conserva como evidencia, pero no participa en los cálculos.</p>
-      {month && <p>Flujo de {month.month.label}: <strong>{money(month.flow,{digits:2})} → {money(month.flow+flowDelta,{digits:2})}</strong></p>}
-      {account ? <p>Saldo registrado · {account.name}: <strong>{money(account.balance,{digits:2})} → {money(account.balance+accountDelta,{digits:2})}</strong></p> : <p>Sin cuenta válida: el saldo de cuenta no cambia.</p>}
+      {!blocker && month && <p>Flujo de {month.month.label}: <strong>{money(month.flow,{digits:2})} → {money(month.flow+flowDelta,{digits:2})}</strong></p>}
+      {!blocker && (account ? <p>Saldo registrado · {account.name}: <strong>{money(account.balance,{digits:2})} → {money(account.balance+accountDelta,{digits:2})}</strong></p> : <p>Sin cuenta válida: el saldo de cuenta no cambia.</p>)}
       <label>Motivo de la exclusión<textarea className="edit" style={{display:"block",width:"100%",boxSizing:"border-box"}} rows={2} maxLength={300} value={reason}
         placeholder="Ej. Se importó dos veces el mismo comprobante" onChange={e=>setReason(e.target.value)}/></label>
       {blocker && <p role="alert">{blocker}</p>}
@@ -328,19 +332,19 @@ export function Review({state, anchor, save, showClear = false}) {
             <p>Método: {t.method || "Sin registrar"} · Nota: {t.notes || "Sin nota"}</p>
             {unresolvedIds.has(t.id) && anchor !== "duplicados" && duplicateIds.has(t.id) &&
               <p><a href="#/detalle#duplicados">Comparar coincidencia antes de asignar →</a></p>}
-            {unresolvedIds.has(t.id) && (accounts.length
+            {unresolvedIds.has(t.id) && rowTrusted(t) && (availableAccounts.length
               ? <select className="edit" aria-label={"Asignar cuenta a "+t.id} value=""
                   disabled={pending !== null || Boolean(bulkPreview)} onChange={e => assign(t,e.target.value)}>
                   <option value="">{pending === t.id ? "Guardando…" : "Asignar cuenta"}</option>
-                  {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                  {availableAccounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
               : <p>Primero <a href="#/cuentas#nueva-cuenta">agrega una cuenta</a> para poder asignarla.</p>)}
-            {anchor === "sin-fecha" && save && <><input type="date" className="edit" {...monthRange(t.monthYear,t.monthNum)} aria-label={"Fecha para "+t.id} value={dates[t.id]||""} onChange={e=>setDates(d=>({...d,[t.id]:e.target.value}))}/>
+            {anchor === "sin-fecha" && save && rowTrusted(t) && <><input type="date" className="edit" {...monthRange(t.monthYear,t.monthNum)} aria-label={"Fecha para "+t.id} value={dates[t.id]||""} onChange={e=>setDates(d=>({...d,[t.id]:e.target.value}))}/>
               <button type="button" className="ghost" disabled={!dates[t.id] || pending !== null} onClick={()=>setDate(t)}>{pending === t.id ? "Guardando…" : "Poner fecha"}</button></>}
-            {" "}<a href={"#/mes/"+t.monthId+"#mov-"+t.id}>Editar #{t.id}</a>
+            {" "}{rowTrusted(t) ? <a href={"#/mes/"+t.monthId+"#mov-"+t.id}>Editar #{t.id}</a> : <p>Identidad por confirmar: no se puede editar un registro ambiguo.</p>}
           </div>)}
         </div>
-        {pair.length === 2 && save && <button type="button" className="btn" style={{marginTop:12}} disabled={pending !== null}
+        {pair.length === 2 && save && <button type="button" className="btn" style={{marginTop:12}} disabled={pending !== null || !pairTrusted(pair)}
           onClick={() => decide(pair, anchor === "revisados" ? "reopen" : "distinct")}>
           {pending === pairKey(...pair) ? "Guardando…" : anchor === "revisados" ? "Reabrir revisión" : "Son distintos"}
         </button>}

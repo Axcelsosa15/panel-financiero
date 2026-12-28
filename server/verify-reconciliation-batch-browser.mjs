@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { initialData } from "./initial.js";
 import { seedToModel } from "../src/clientStore.js";
+import {applyDuplicateReview,pairKey} from "./reconciliationReviews.js";
 const key="panel-financiero-model-v1",root=process.env.QA_BASE_URL||"http://127.0.0.1:4173/panel-financiero/",today=new Date("2026-12-22T12:00:00-05:00");
 const m=seedToModel(initialData(today)),month=m.months[0];
 m.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:1000,sortOrder:1},{id:2,name:"Tarjeta QA",kind:"tarjeta",openingBalance:0,sortOrder:2}];
@@ -193,6 +194,33 @@ for(const [width,daily] of [[320,'actual'],[390,'v3'],[430,'actual']]){
  const c=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,serviceWorkers:'block',reducedMotion:'reduce'});try{
  await c.route('**/*',r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await c.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem('panel-financiero-layout-prefs-v1',JSON.stringify({daily,full:'actual'}));}},{model,key,daily});
  await p.goto(root+`#/plan/mes/${month.id}/semana/3`);const ledger=p.getByRole('region',{name:'Movimientos de la semana'}),tr=ledger.getByRole('checkbox',{name:'Seleccionar Transferencia legado QA',exact:true}),bill=ledger.getByRole('checkbox',{name:'Seleccionar Factura real QA',exact:true});await tr.waitFor();await tr.check();assert.equal(await ledger.getByRole('button',{name:'Marcar pagado',exact:true}).count(),0,'no se puede marcar como factura');await bill.check();const before=JSON.parse(await p.evaluate(k=>localStorage.getItem(k),key));await ledger.getByRole('button',{name:'Marcar pagado',exact:true}).click();await p.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).txns.find(t=>t.id===902).paid===1,key);const after=JSON.parse(await p.evaluate(k=>localStorage.getItem(k),key));assert.deepEqual(after.txns.find(t=>t.id===901),before.txns.find(t=>t.id===901),'transferencia intacta');assert.equal(after.txns.length,before.txns.length);assert.equal(after.txns.find(t=>t.id===902).paid,1);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));console.log('PASS Semana diaria no paga transferencia; factura real sí',width,daily);
+ }finally{await c.close();}
+}
+// A numeric-alias row cannot inherit an individual edit, account, date or
+// reconciliation decision. The unaffected unique row remains available.
+for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+ const fixture=structuredClone(m);fixture.txns=[row(1,"Coincidencia QA",7.25,1),row(2,"Coincidencia QA",7.25,1),row(3,"Independiente QA",.02,null)];
+ applyDuplicateReview(fixture,{action:"distinct",ids:[1,2],key:pairKey(...fixture.txns.slice(0,2))},message=>{throw Error(message);});
+ fixture.txns.push(row("01","Alias QA",.01,null,{date:null}));
+ const c=await browser.newContext({viewport:{width,height:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ try{
+  await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await c.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);
+  await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+  await p.goto(root+"#/detalle#duplicados");const rev=p.locator(".rev-box");await rev.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  await rev.getByRole("button",{name:"Son distintos",exact:true}).waitFor();
+  assert.equal(await rev.getByRole("button",{name:"Son distintos",exact:true}).isEnabled(),false);
+  assert.ok((await rev.getByRole("button",{name:/Conservar #.*excluir #/}).all()).length>=2);
+  for(const btn of await rev.getByRole("button",{name:/Conservar #.*excluir #/}).all())assert.equal(await btn.isEnabled(),false);
+  assert.equal(await rev.getByRole("link",{name:"Editar #1",exact:true}).count(),0);
+  assert.equal(await rev.getByRole("link",{name:"Editar #2",exact:true}).count(),1);
+  await p.goto(root+"#/detalle#sin-cuenta");await rev.getByText(/Alias QA/).waitFor();
+  assert.equal(await rev.getByLabel("Asignar cuenta a 01").count(),0);
+  assert.equal(await rev.getByLabel("Asignar cuenta a 3").count(),1);
+  await p.goto(root+"#/detalle#sin-fecha");await rev.getByText(/Alias QA/).waitFor();
+  assert.equal(await rev.getByLabel("Fecha para 01").count(),0);
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  console.log("PASS reconciliation alias individual actions and reviewed pair blocked",width,daily);
  }finally{await c.close();}
 }
 }finally{await browser.close();}
