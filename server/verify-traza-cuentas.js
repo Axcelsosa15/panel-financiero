@@ -11,6 +11,7 @@ import { compute } from "./finance.js";
 import { simpleSummary } from "../src/simple/simpleModel.js";
 import { accountTotals } from "../src/cuentasStats.js";
 import { patrimonialSummary } from "../src/master/patrimonialSummary.js";
+import * as traceModel from "../src/trazaCuentas.js";
 import { trazaCuenta, trazaLiquido, trazaPresupuesto, trazaPatrimonio, calidadSaldos } from "../src/trazaCuentas.js";
 
 const c = (n) => Math.round(n * 100);
@@ -236,6 +237,60 @@ check("presupuesto: límites y gastos por categoría, cada uno con su enlace", (
   assert.equal(trazaPresupuesto(leer(base({ months: [] }))), null, "sin mes no hay cifra que explicar");
 });
 
+check("margen semanal explica solo límites y gastos asignados a esa semana", () => {
+  assert.equal(typeof traceModel.trazaPresupuestoSemana,"function");
+  const state=leer(base({budgetLines:[
+    linea(1,"variable","Comida",40,null,{week:1}),linea(2,"variable","Comida",60,null,{week:1}),
+    linea(3,"fijo","Renta",200),linea(4,"variable","Comida",100,null,{week:2}),
+    linea(5,"ahorro","Meta",10,null,{week:1}),
+  ],txns:[
+    txn(1,"2026-12-02","variable","Comida",20.01,1),
+    txn(2,"2026-12-03","variable",null,5.02,1),
+    txn(3,"2026-12-03","fijo","Renta",3.03,1),
+    txn(4,"2026-12-04","ahorro","Meta",0.01,1),
+    txn(5,"2026-12-10","variable","Comida",10.05,1,{week:2}),
+    txn(6,"2026-12-03","variable","Comida",90.01,1,{transfer_group_id:88}),
+  ]}));
+  const snapshot=JSON.stringify(state);
+  const trace=traceModel.trazaPresupuestoSemana(state,1);
+  const w=state.budgetWeeks.find(row=>row.week===1);
+  assert.equal(w.amount,110);assert.equal(w.spent,20.02);
+  cuadra(trace,89.98,"semana 1");
+  enlacesReales(state,trace);
+  assert.deepEqual(trace.filas[0].hijos.map(h=>h.href),["#/presupuesto/1#budget-line-1","#/presupuesto/1#budget-line-2","#/presupuesto/1#budget-line-5"]);
+  assert.deepEqual(trace.filas[1].hijos.map(h=>h.href).sort(),["#/mes/1#mov-1","#/mes/1#mov-4"]);
+  assert.equal(JSON.stringify(state),snapshot,"solo lectura");
+  const legacy=leer(base({budgetLines:[linea(1,"variable","Comida",100,null,{week:1})],txns:[txn(1,"2026-12-03","variable","Comida",1.005,1)]}));
+  const provisional=traceModel.trazaPresupuestoSemana(legacy,1);
+  cuadra(provisional,99,"subcentavo legado",true);
+  assert.match(provisional.provisional.join(" "),/precisión/);
+});
+
+check("120 presupuestos semanales de líneas cruzadas/repetidas cuadran al centavo", () => {
+  for(let i=1;i<=30;i++){
+    const lines=Array.from({length:12},(_,j)=>linea(j+1,["fijo","variable","ahorro","deuda"][(i+j)%4],["A","B","C"][(i+j*3)%3],(100+j*31+i)/100,null,{week:j%5===0?null:j%4+1}));
+    const txns=Array.from({length:25},(_,j)=>{
+      const week=j%4+1, day=(week-1)*7+1;
+      return txn(j+1,`2026-12-${String(day).padStart(2,"0")}`,["fijo","variable","ahorro","deuda"][(i+j*3)%4],["A","B","C"][(i+j)%3],(1+j*73+i)/100,1,{week});
+    });
+    const state=leer(base({budgetLines:lines,txns}));
+    for(const week of [1,2,3,4]){
+      const w=state.budgetWeeks.find(row=>row.week===week),trace=traceModel.trazaPresupuestoSemana(state,week);
+      cuadra(trace,(c(w.amount)-c(w.spent))/100,`hogar ${i} semana ${week}`);
+      enlacesReales(state,trace);
+    }
+  }
+});
+
+check("4000 micropagos conservan el centavo y los enlaces sin duplicarse", () => {
+  const state=leer(base({budgetLines:[linea(1,"variable","Comida",100,null,{week:1})],
+    txns:Array.from({length:4000},(_,i)=>txn(i+1,"2026-12-03","variable","Comida",0.01,1))}));
+  const start=performance.now(),t=traceModel.trazaPresupuestoSemana(state,1);
+  cuadra(t,60,"4000 micropagos");
+  assert.equal(t.filas[1].hijos.length,4000);
+  assert.equal(new Set(t.filas[1].hijos.map(h=>h.href)).size,4000);
+  console.log("traza semanal 4000 partes, ms:",Math.round(performance.now()-start));
+});
 check("si algo no cuadra, sale la diferencia y no el visto", () => {
   const state = leer(base({ budgetLines: [linea(5, "fijo", "Renta", 900, 18)] }));
   state.accounts.rows[0].balanceToday += 0.01;
