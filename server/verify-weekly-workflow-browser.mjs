@@ -229,5 +229,43 @@ for(const [width,prefix] of [[320,"/plan/mes"],[390,"/plan/mes"],[430,"/plan/mes
   console.log("PASS navegación diaria y semanal cambia mes, Hoy, selector y mes ausente",width,prefix);
  }finally{await cx.close();}
 }
+// Daily and weekly totals use the same numeric-cent and transfer rules as Mes.
+for (const [width, daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]) {
+ const today=new Date("2026-12-27T12:00:00"),fixture=seedToModel(initialData(today));
+ const month=fixture.months[0],date="2026-12-27";
+ const txn=(id,section,name,amount,extra={})=>({id,monthId:month.id,week:4,section,name,amount,date,sortOrder:id,paid:1,...extra});
+ fixture.txns=[
+   txn(901,"ingreso","Sueldo QA",100.01), txn(902,"variable","Gasto QA",5.03),
+   txn(903,"variable","Importe texto QA","80.01"),
+   txn(904,"ingreso","Transferencia legacy QA",25.02,{transfer_group_id:123}),
+   txn(905,"variable","Subcentavo A QA",.005),txn(906,"variable","Subcentavo B QA",.005),
+ ];
+ const state=compute(fixture,today),week=state.ledger.find(r=>r.month.id===month.id).weeks.find(w=>w.week===4);
+ assert.equal(week.ingreso,100.01);assert.equal(week.spent,5.05);assert.equal(week.flow,94.96);
+ const cx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+ try {
+   await cx.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:4173/")?r.continue():r.abort());
+   const p=await cx.newPage();p.setDefaultTimeout(10000);await p.clock.setFixedTime(today);
+   await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));}},{fixture,key,daily});
+   await p.goto(base+"/plan/mes/"+month.id+"/dia/"+date);
+   const totals=p.getByRole("region",{name:"Totales del día"});await totals.waitFor();
+   const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   assert.equal(await totals.locator(".s-hero-number").innerText(),"$94.96","Día debe coincidir con el motor de Mes");
+   assert.match(await totals.innerText(),/1 importe no numérico o sin monto no incluido/);assert.match(await totals.innerText(),/2 importes legados requieren revisión/);
+   assert.equal(await p.getByRole("region",{name:"Movimientos del día"}).locator(".s-mes-block.is-variable .s-mes-block-head span").innerText(),"$5.05","subtotal de filas usa los mismos centavos");
+   await p.getByRole("link",{name:"Ver semana 4"}).click();
+   const weekly=p.getByRole("region",{name:"Totales de la semana"});await weekly.waitFor();
+   assert.equal(await weekly.locator(".s-hero-number").innerText(),"$94.96");
+   assert.match(await weekly.locator(".s-eyebrow").innerText(),/provisional/i);
+   assert.equal(await p.getByRole("region",{name:"Movimientos de la semana"}).locator(".s-mes-block.is-variable .s-mes-block-head span").innerText(),"$5.05");
+   const weeklyList=p.getByRole("region",{name:"Movimientos de la semana"});
+   await weeklyList.getByRole("button",{name:"Transferencias",exact:true}).click();
+   assert.equal(await weeklyList.getByText("Transferencia legacy QA",{exact:true}).count(),1);
+   assert.equal(await weeklyList.getByText("Sueldo QA",{exact:true}).count(),0);
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS semana y día centavos, legacy y transferencias",width,daily);
+ }finally{await cx.close();}
+}
 console.log("PASS weekly workflow 8 calendar/viewport cases");
 }finally{await browser.close();}
