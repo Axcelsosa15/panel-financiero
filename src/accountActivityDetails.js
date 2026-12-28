@@ -52,15 +52,17 @@ export function accountActivityDetails(state={}, {accountId=null,period="recent"
   const ledger=(Array.isArray(state.ledger)?state.ledger:[]).filter(m=>m?.month&&Array.isArray(m.transactions));
   const txns=ledger.flatMap(m=>m.transactions.filter(Boolean).map(t=>({...t,monthId:t.monthId??m.month.id})));
   const evidence=transferEvidenceLookups(rawAccounts,txns);
+  const ambiguousTxn=t=>!Number.isSafeInteger(t.id)||t.id<=0||evidence.duplicateTxn(t);
   const recorded=txns.filter(t=>!isTransfer(t)&&flow(t.section)&&meaningful(t));
   // Equal-date reconciliation candidates necessarily lie within this date
   // window. Restrict pairwise matching to the 7/14-day period; retain explicit
   // pending confirmation conflicts even when the counterpart is outside it.
   const datedLedger=ledger.map(m=>({...m,transactions:m.transactions.filter(t=>t&&inPeriod(t.date))}));
-  const findings=reconciliationIndex({...state,ledger:datedLedger,accounts:{...state.accounts,rows:[...accounts.values()]}});
-  const candidateIds=new Set([...findings.duplicateIds,...(state.planConfirmationConflicts||[]).filter(e=>e.pending).flatMap(e=>e.ids||[])]);
+  const planConflicts=(Array.isArray(state.planConfirmationConflicts)?state.planConfirmationConflicts:[]).filter(e=>Array.isArray(e?.ids));
+  const findings=reconciliationIndex({...state,ledger:datedLedger,planConfirmationConflicts:planConflicts,accounts:{...state.accounts,rows:[...accounts.values()]}});
+  const candidateIds=new Set([...findings.duplicateIds,...planConflicts.filter(e=>e.pending).flatMap(e=>e.ids)]);
   const bookRows=recorded.filter(t=>inPeriod(t.date)).map((t,index)=>{
-    const ambiguous=evidence.duplicateTxn(t);
+    const ambiguous=ambiguousTxn(t);
     return {
     id:"txn:"+t.monthId+":"+t.id+(ambiguous?":review:"+index:""),source:"ledger",entityId:t.id,name:t.name||t.notes||"Movimiento sin concepto",
     date:t.date,time:validTime(t.time),section:t.section,amount:ambiguous?null:amount(t.amount),
@@ -70,10 +72,13 @@ export function accountActivityDetails(state={}, {accountId=null,period="recent"
   };});
   const planSource=Array.isArray(state.plans?.pending)?state.plans.pending:Array.isArray(state.plans?.rows)?state.plans.rows:[];
   const plans=planSource.filter(p=>p&&!p.paid&&p.paidTxnId==null&&flow(p.section));
-  const planCounts=new Map();
-  for(const p of planSource){const key=idOf(p?.id);planCounts.set(key,(planCounts.get(key)||0)+1);}
+  const countPlans=rows=>{const counts=new Map();for(const p of rows){const key=transferIdentityKey(p?.id);if(key!=null)counts.set(key,(counts.get(key)||0)+1);}return counts;};
+  const planCounts=countPlans(planSource);
+  // The full list can retain a paid row with the same legacy identity. The
+  // pending view is a subset, not extra evidence to count twice.
+  if(Array.isArray(state.plans?.rows))for(const [key,count] of countPlans(state.plans.rows))planCounts.set(key,Math.max(count,planCounts.get(key)||0));
   const futurePlans=future?plans.filter(p=>inPeriod(p.dueDate)).map((p,index)=>{
-    const ambiguous=p.id==null||planCounts.get(idOf(p.id))!==1;
+    const ambiguous=!Number.isSafeInteger(p.id)||p.id<=0||planCounts.get(transferIdentityKey(p.id))!==1 || p.paid_txn_id!=null;
     return {
     id:"plan:"+p.id+(ambiguous?":review:"+index:""),source:"plan",entityId:p.id,name:p.name||p.category||"Previsto sin concepto",
     date:p.dueDate,time:validTime(p.dueTime),section:p.section,amount:ambiguous?null:amount(p.amount),
@@ -98,23 +103,27 @@ export function accountActivityDetails(state={}, {accountId=null,period="recent"
   let undatedTransferCount=0;
   for(const [groupId,legs] of groups){
     const out=legs.find(t=>t.transferLeg==="out"),inn=legs.find(t=>t.transferLeg==="in");
-    const date=validDate(out?.date)?out.date:validDate(inn?.date)?inn.date:legs.find(t=>validDate(t.date))?.date;
+    // An inconsistent group is evidence in any window containing a leg.
+    // Choosing only the outgoing date can hide a credit already recorded in
+    // the selected window. A verified pair still has exactly one common date.
+    const periodLeg=[out,inn,...legs].find(t=>t&&inPeriod(t.date));
+    const date=periodLeg?.date;
+    const datedLink=[periodLeg,out,inn,...legs].find(t=>t?.monthId!=null&&t?.id!=null&&inPeriod(t.date)&&!ambiguousTxn(t));
     const src=accountFields(out?.accountId),dst=accountFields(inn?.accountId);
     const accountIds=[...new Set(legs.flatMap(t=>accountFields(t.accountId).accountIds))];
     const pair=verifiedTransferPair(legs,{...evidence,validDate});
     const complete=pair!=null;
     const entityId=legs[0]?.transferGroupId??null;
-    const row={id:"transfer:"+(entityId==null?groupId:String(entityId)),source:"transfer",entityId,
+    const row={id:"transfer:"+groupId,source:"transfer",entityId,
       name: (src.accountId!=null?src.accountName:"Sin origen")+" → "+(dst.accountId!=null?dst.accountName:"Sin destino"),
-      date,time:validTime(out?.time||inn?.time),section:"transferencia",amount:pair?pair.amount/100:null,
+      date,time:validTime(periodLeg?.time),section:"transferencia",amount:pair?pair.amount/100:null,
       kind:"transfer",accountId:null,accountName:[src.accountName,dst.accountName].join(" → "),accountKind:null,accountIds,
       unassigned:!complete&&(!evidence.accountFor(out)||!evidence.accountFor(inn)),complete,
-      href:out?.monthId!=null&&out?.id!=null?"#/mes/"+out.monthId+"#mov-"+out.id:
-        inn?.monthId!=null&&inn?.id!=null?"#/mes/"+inn.monthId+"#mov-"+inn.id:"#/cuentas#transferencia",
+      href:datedLink?"#/mes/"+datedLink.monthId+"#mov-"+datedLink.id:"#/cuentas#transferencia",
       possibleDuplicate:false,possibleOverlap:false};
     if(!matches(row))continue;
     if(inPeriod(date))transferRows.push(row);
-    else if(!validDate(date))undatedTransferCount++;
+    if(legs.some(t=>!validDate(t.date)))undatedTransferCount++;
   }
   const visibleLedger=bookRows.filter(matches),visiblePlans=futurePlans.filter(matches);
   const rows=[...visibleLedger,...visiblePlans,...transferRows];

@@ -109,4 +109,51 @@ try{
   assert.deepEqual(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).accounts,key),before);
   await cx.close();console.log("PASS duplicate account evidence UI, registered $14.50 but no confirmed margin",width);
  }
+ // A date mismatch must not hide the transfer from the account's daily
+ // activity. Each window shows one incomplete group, never a confirmed total.
+ for(const width of [320,390,430]){
+  const m=fixture();m.plans=[];m.txns=[
+   {id:31,monthId:1,week:3,section:"transferencia",name:"Salida QA",amount:7.25,date:"2026-12-25",accountId:1,sortOrder:31,transferGroupId:31,transferLeg:"out"},
+   {id:32,monthId:1,week:3,section:"transferencia",name:"Entrada QA",amount:7.25,date:"2026-12-24",accountId:2,sortOrder:32,transferGroupId:31,transferLeg:"in"}
+  ];
+  const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);
+  await p.addInitScript(({key,m})=>{localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));},{key,m});
+  await p.goto(root+"#/cuentas");const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  await detail.getByLabel("Filtrar actividad por cuenta").selectOption("2");
+  const list=detail.getByRole("list",{name:"Detalle de movimientos por cuenta"});
+  assert.equal(await list.getByRole("listitem").count(),1);
+  assert.match(await list.innerText(),/24\/12[\s\S]*Transferencia incompleta[\s\S]*Por confirmar/);
+  assert.equal(await list.locator("a").getAttribute("href"),"#/mes/1#mov-32");
+  await detail.getByRole("button",{name:"Próximos 14 días"}).click();
+  assert.equal(await list.getByRole("listitem").count(),1);
+  assert.match(await list.innerText(),/25\/12[\s\S]*Transferencia incompleta[\s\S]*Por confirmar/);
+  assert.equal(await list.locator("a").getAttribute("href"),"#/mes/1#mov-31");
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  await cx.close();console.log("PASS transfer date mismatch visible in both activity windows",width);
+ }
+ // A questionable in-window leg cannot redirect to a different period and
+ // numerical aliases of pending plans show no confirmed amount or edit link.
+ for(const width of [320,390,430]){
+  const m=fixture();m.txns=[{id:31,monthId:1,week:3,section:"transferencia",name:"Salida QA",amount:7.25,date:"2026-12-25",accountId:1,sortOrder:31,transferGroupId:31,transferLeg:"out"},
+   {id:32,monthId:1,week:3,section:"transferencia",name:"Entrada QA",amount:7.25,date:"2026-12-24",accountId:2,sortOrder:32,transferGroupId:31,transferLeg:"in"},
+   {id:"032",monthId:1,week:3,section:"variable",name:"Alias legado QA",amount:.01,date:"2026-12-24",accountId:2,sortOrder:33}];
+  m.plans=[{id:51,name:"Plan original QA",section:"variable",amount:2.01,dueDate:"2026-12-26",accountId:2,saved:0,sortOrder:1},{id:"051",name:"Plan alias QA",section:"variable",amount:3.02,dueDate:"2026-12-27",accountId:2,saved:0,sortOrder:2}];
+  const c=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());const p=await c.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(today);
+   await p.addInitScript(({key,m})=>{localStorage.setItem(key,JSON.stringify(m));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"patrimonial"}));},{key,m});
+   await p.goto(root+"#/cuentas");const detail=p.locator('[data-panel="account-activity-details"]');await detail.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+   await detail.getByLabel("Filtrar actividad por cuenta").selectOption("2");const list=detail.getByRole("list",{name:"Detalle de movimientos por cuenta"});
+   const transfer=list.getByRole("listitem").filter({hasText:"Transferencia incompleta"});await transfer.waitFor();
+   assert.equal(await transfer.locator("a").getAttribute("href"),"#/cuentas#transferencia");
+   await detail.getByRole("button",{name:"Próximos 14 días"}).click();
+   for(const label of ["Plan original QA","Plan alias QA"]){const item=list.getByRole("listitem").filter({hasText:label});await item.waitFor();assert.match(await item.innerText(),/Por confirmar/);assert.equal(await item.locator("a").getAttribute("href"),"#/metas");}
+   assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   console.log("PASS activity aliases and in-window direct link protection",width);
+  }finally{await c.close();}
+ }
 }finally{await b.close();}
