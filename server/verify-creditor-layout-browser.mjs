@@ -140,6 +140,92 @@ for(const daily of ["actual","v3"])for(const width of [320,390]){
  assert.equal((await txns()).length,5);
  assert.deepEqual(errors,[]);await cx.close();console.log("PASS cuenta sugerida",label);
 }
+// A same-name payment must not settle two installments, and future or
+// uncertain evidence must not offer another automatic debit.
+for(const daily of ["actual","v3"])for(const width of [320,390,430]){
+ const fixture=structuredClone(m),mes=fixture.months.find(x=>x.year===2026&&x.month===12).id;
+ fixture.debts=[];fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:900,sortOrder:1}];
+ fixture.budgetLines=[
+  {id:61,group:"fijo",name:"Seguro QA",monthlyAmount:100.01,dueDay:5,sortOrder:1},
+  {id:62,group:"fijo",name:"Seguro QA",monthlyAmount:90.02,dueDay:28,sortOrder:2},
+  {id:63,group:"fijo",name:"Internet QA",monthlyAmount:80.03,dueDay:26,sortOrder:3},
+  {id:64,group:"fijo",name:"Teléfono QA",monthlyAmount:30.01,dueDay:22,sortOrder:4},
+ ];
+ fixture.txns=[
+  {id:1,monthId:mes,week:1,section:"fijo",name:"Seguro QA",date:"2026-12-05",amount:100.01,accountId:1,sortOrder:1},
+  {id:2,monthId:mes,week:3,section:"fijo",name:"Seguro QA",date:"2026-12-20",amount:90.02,accountId:1,transfer_group_id:2,sortOrder:2},
+  {id:3,monthId:mes,week:4,section:"fijo",name:"Internet QA",date:"2026-12-26",amount:80.03,accountId:1,sortOrder:3},
+  {id:4,monthId:mes,week:3,section:"fijo",name:"Teléfono QA",date:"2026-12-20",amount:"30.01",accountId:1,sortOrder:4}
+ ];
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+ const p=await cx.newPage();await p.clock.setFixedTime(today);
+ await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{fixture,key,daily});
+ await p.goto(root+"#/plan/pagos-fijos");
+ const rows=p.locator(".s-pf-list > li"),insurance=rows.filter({hasText:"Seguro QA"});
+ await insurance.first().waitFor();
+ assert.equal(await insurance.locator(".s-pill").filter({hasText:/^Pagado$/}).count(),1);
+ const internet=rows.filter({hasText:"Internet QA"}),telefono=rows.filter({hasText:"Teléfono QA"});
+ assert.equal(await internet.locator(".s-pill").innerText(),"Previsto");
+ assert.match(await internet.innerText(),/Previsto \$80\.03 · aún no confirmado/);
+ assert.equal(await telefono.locator(".s-pill").innerText(),"Por confirmar");
+ assert.equal(await internet.getByRole("button").count(),0);
+ assert.equal(await telefono.getByRole("button").count(),0);
+ const before=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+ const pay=p.getByRole("button",{name:"Marcar pagado Seguro QA por $90.02"});
+ await pay.tap();const sheet=p.getByRole("form",{name:"Pago de Seguro QA",exact:true});
+ await sheet.getByRole("button",{name:"Confirmar $90.02",exact:true}).tap();await sheet.waitFor({state:"detached"});
+ await insurance.locator(".s-pill").filter({hasText:/^Pagado$/}).nth(1).waitFor();
+ const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+ assert.deepEqual(after.slice(0,before.length),before);
+ assert.equal(after.length,before.length+1);
+ assert.deepEqual([after.at(-1).name,after.at(-1).amount,after.at(-1).accountId],["Seguro QA",90.02,1]);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await cx.close();console.log("PASS fixed payment exclusive actual credit",width,daily);
+}
+// First known advance begins the following cycle, without pretending that
+// the same payment covered both December and January.
+for(const daily of ["actual","v3"])for(const width of [320,390,430]){
+ const fixture=structuredClone(m),mes=fixture.months.find(x=>x.year===2026&&x.month===12).id;
+ fixture.debts=[];fixture.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:900,sortOrder:1}];
+ fixture.budgetLines=[{id:61,group:"fijo",name:"Renta adelantada QA",monthlyAmount:50.01,dueDay:1,sortOrder:1}];
+ fixture.txns=[{id:1,monthId:mes,week:4,section:"fijo",name:"Renta adelantada QA",date:"2026-12-29",amount:50.01,accountId:1,sortOrder:1}];
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+ const p=await cx.newPage();await p.clock.setFixedTime(new Date("2026-12-30T12:00:00-05:00"));
+ await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{fixture,key,daily});
+ await p.goto(root+"#/plan/pagos-fijos");
+ const rows=p.locator(".s-pf-list > li"),rent=rows.filter({hasText:"Renta adelantada QA"});
+ await rent.waitFor();assert.match(await rent.innerText(),/Próximo ciclo pagado por adelantado/);
+ assert.equal(await rent.locator(".s-date-chip").innerText(),"1 ene");
+ assert.equal(await rent.locator(".s-pill").innerText(),"Pagado");
+ assert.equal(await rent.getByRole("button").count(),0);
+ const before=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);
+ await p.clock.setFixedTime(new Date("2027-01-02T12:00:00-05:00"));await p.reload();
+ await rent.waitFor();assert.equal(await rent.locator(".s-date-chip").innerText(),"1 ene");
+ assert.equal(await rent.locator(".s-pill").innerText(),"Pagado");
+ assert.equal(await rent.getByRole("button").count(),0);
+ const after=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).txns,key);assert.deepEqual(after,before);
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await cx.close();console.log("PASS fixed first early cycle and rollover",width,daily);
+}
+// Even a single fixed bill can be week-specific. A quick debit created on
+// the wrong week would leave it open; only the matching week is actionable.
+for(const [width,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+ const fixture=structuredClone(m);fixture.debts=[];fixture.txns=[];
+ fixture.budgetLines=[{id:71,group:"fijo",name:"Seguro semana 1 QA",monthlyAmount:80,dueDay:5,week:1,sortOrder:1},{id:72,group:"fijo",name:"Servicio semana 3 QA",monthlyAmount:30.01,dueDay:18,week:3,sortOrder:2}];
+ const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce",timezoneId:"America/New_York"});
+ await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+ const p=await cx.newPage();await p.clock.setFixedTime(new Date("2026-12-18T12:00:00-05:00"));
+ await p.addInitScript(({fixture,key,daily})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(fixture));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"actual"}));},{fixture,key,daily});
+ await p.goto(root+"#/plan/pagos-fijos");
+ const wrong=p.locator(".s-pf-list > li").filter({hasText:"Seguro semana 1 QA"}),right=p.locator(".s-pf-list > li").filter({hasText:"Servicio semana 3 QA"});
+ await wrong.waitFor();const before=await p.evaluate(k=>localStorage.getItem(k),key);
+ assert.match(await wrong.innerText(),/Revisa la cuota en Próximos/);assert.equal(await wrong.getByRole("button",{name:/Marcar pagado/}).count(),0);
+ assert.equal(await right.getByRole("button",{name:/Marcar pagado/}).count(),1);
+ assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await cx.close();console.log("PASS single-name fixed bill respects week before offering payment",width,daily);
+}
 }finally{await b.close();}
 
 assert.equal(results.length,8);
