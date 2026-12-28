@@ -10,7 +10,7 @@ import { splitEarly } from "../../server/earlyPayments.js";
 import { isTransfer } from "../../server/ledgerRules.js";
 import { centsOf as centavosRegistro, num as numeroRegistro } from "../../server/financePrimitives.js";
 import { validDate } from "../financialMap.js";
-import { exactTransferCents } from "../transferEvidence.js";
+import { exactTransferCents, transferEvidenceLookups } from "../transferEvidence.js";
 
 function num(value) {
   const n = Number(value);
@@ -98,6 +98,7 @@ export function ritmoDisponible(state) {
   const ledger = rows.find(row => row?.month?.kind === "plan"
     && row.month.year === year && row.month.month === month);
   const txns = Array.isArray(ledger?.transactions) ? ledger.transactions : [];
+  const {duplicateTxn}=transferEvidenceLookups([],rows.flatMap(row=>row.transactions||[]));
   // El motor ya identifica el mes contractual de un pago anticipado.
   // Solo para la reserva se aplica esa evidencia; gastadoMes sigue por fecha
   // contable. Así un adelanto no ocupa el límite de dos meses.
@@ -144,17 +145,25 @@ export function ritmoDisponible(state) {
   // spending. Preserve known amounts and withhold the daily recommendation.
   const fechasMes = txns.filter(txn => gastoRegistrado(txn) && fechaIncierta(txn)).length;
   const gastosInciertos = txns.filter(txn => gastoRegistrado(txn)
-    && (importeIncierto(txn.amount) || fechaIncierta(txn))).length;
+    && (importeIncierto(txn.amount) || fechaIncierta(txn) || duplicateTxn(txn))).length;
   const fechasPorConfirmar = fechasMes + fueraDeMes;
+  const identidadesPorConfirmar=txns.filter(txn=>gastoRegistrado(txn)&&duplicateTxn(txn)).length;
   return {
     porConfirmar: planesInciertos + gastosInciertos + fueraDeMes,
     fechasPorConfirmar,
+    identidadesPorConfirmar,
     budget: budget / 100,
     gastadoMes: gastadoMes / 100,
     reservado: reservado / 100,
     left: (budget - gastadoMes - reservado) / 100,
     gastadoHoy: gastadoHoy / 100,
   };
+}
+
+/** One reason string shared by Hoy and the quick spending verdict. */
+export function textoRitmoPorConfirmar(datos) {
+  const reasons=[datos?.fechasPorConfirmar>0?"las fechas":null,datos?.identidadesPorConfirmar>0?"las identidades":null,"los importes"].filter(Boolean);
+  return reasons.length===3?`Revisa ${reasons[0]}, ${reasons[1]} y ${reasons[2]}`:`Revisa ${reasons.join(" y ")}`;
 }
 
 /**
