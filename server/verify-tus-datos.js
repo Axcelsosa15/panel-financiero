@@ -39,7 +39,7 @@ for (const [name, src] of [["Ajustes", ajustes], ["Guía", ayuda]]) {
 }
 ok("Ajustes y Guía pintan la misma pieza de tus datos");
 
-for (const call of ["importModel", "restoreBackup", "restoreBackupCopy", "discardBackup"]) {
+for (const call of ["importModel", "restoreBackup", "restoreBackupCopy", "discardBackup", "storageStatus", "requestPersistentStorage"]) {
   assert.ok(pieza.includes(`api.${call}`), `TusDatos usa api.${call}`);
   assert.ok(!ayuda.includes(`api.${call}`), `Guía ya no tiene su propia copia de api.${call}`);
   assert.ok(!ajustes.includes(`api.${call}`), `Ajustes no tiene una segunda copia de api.${call}`);
@@ -83,11 +83,12 @@ try {
 
   // 4. Lo que se ve: los mismos botones y secciones de siempre.
   const html = renderToString(createElement(TusDatos, { state, save }));
-  for (const text of ["Descargar Excel", "Descargar JSON", "Respaldos", "Importar JSON", "Reemplazar todo", "Importar"]) {
+  for (const text of ["Descargar Excel", "Descargar JSON", "Respaldos", "Importar JSON", "Reemplazar todo", "Importar", "Almacenamiento de este navegador"]) {
     assert.ok(html.includes(text), `Tus datos muestra «${text}»`);
   }
   assert.match(html, /id="respaldos"/);
   assert.match(html, /id="importar"/);
+  assert.match(html, /id="almacen-navegador"/);
   assert.match(html, /class="tus-datos"/);
   assert.doesNotMatch(html, /Empezar de cero/, "sin resetHref no hay enlace de reinicio (Ajustes ya tiene la zona)");
   ok("Tus datos muestra descargar, respaldos e importar");

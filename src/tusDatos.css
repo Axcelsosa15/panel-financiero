@@ -22,7 +22,11 @@
 .tus-datos .ayuda-import-row { flex-wrap: wrap; }
 .tus-datos .ayuda-file { max-width: 100%; min-width: 0; }
 .tus-datos #respaldos,
-.tus-datos #importar { scroll-margin-top: 72px; }
+.tus-datos #importar,
+.tus-datos #almacen-navegador { scroll-margin-top: 72px; }
+.tus-datos-almacen { margin: 12px 0 16px; }
+.tus-datos-almacen h2 { margin: 0 0 6px; font-size: 1.05rem; }
+.tus-datos-almacen .hint { margin: 0 0 6px; }
 
 /* Toques ≥44px, igual que en Guía. Doble clase para ganar a styles.css. */
 .tower .tus-datos button,

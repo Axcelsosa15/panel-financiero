@@ -1,4 +1,5 @@
 import { clientApi } from "./clientStore";
+import { readStorageStatus, requestPersistentStorage } from "./persistentStorage.js";
 
 const useClientStore = import.meta.env.VITE_CLIENT_STORE === "1";
 
@@ -92,6 +93,10 @@ const serverApi = {
   deleteJournal: (date) => request(`/api/journal/${date}`, { method: "DELETE" }),
   listBackupCopies: () => request("/api/backups").then((data) => data?.copies || []),
   restoreBackupCopy: (id) => request(`/api/backups/${encodeURIComponent(id)}/restore`, { method: "POST" }),
+  // Storage API del navegador: el hogar local vive en SQLite, pero la UI
+  // sigue en el navegador. Mismos métodos que Pages, sin pasar por Express.
+  storageStatus: () => readStorageStatus(),
+  requestPersistentStorage: () => requestPersistentStorage(),
 };
 
 export const api = useClientStore ? clientApi : serverApi;
