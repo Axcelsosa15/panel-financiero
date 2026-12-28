@@ -96,7 +96,7 @@ const ISSUE = {
   "unknown-opening-balance": "Saldo inicial por confirmar", "invalid-opening-balance": "Saldo inicial no válido",
   "unassigned-institution": "Sin institución asignada", "orphan-assignment": "Asociación sin cuenta o institución", "duplicate-assignment": "Asociación duplicada", "orphan-card": "Alias sin cuenta", "duplicate-account-id": "Cuenta duplicada", "duplicate-account-label": "Nombre de cuenta repetido",
   "possible-duplicate": "Posible duplicado", "reviewed-duplicate": "Coincidencia revisada", "excluded-duplicate": "Excluido del libro", "stale-exclusion": "Exclusión por revisar", "balance-mismatch": "Saldo registrado no cuadra", "overflow": "Importe fuera del rango válido",
-  "duplicate-transaction-id": "Identificador de movimiento duplicado", "unknown-section": "Tipo de movimiento no válido", "invalid-institution": "Institución no válida",
+  "duplicate-transaction-id": "Identificador de movimiento duplicado", "invalid-transaction-id":"Identificador de movimiento no válido", "invalid-account-id":"Identificador de cuenta no válido", "unknown-section": "Tipo de movimiento no válido", "invalid-institution": "Institución no válida",
 };
 const issueLabel = item => item.label || item.message || ISSUE[item.type] || "Registro por revisar";
 

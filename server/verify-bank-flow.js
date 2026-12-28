@@ -176,3 +176,48 @@ assert.ok(overflow.exceptionCounts.overflow>0);
 assert.equal(overflow.incomplete,true);
 assert.doesNotThrow(()=>JSON.stringify(result),"read-only view exposes plain cent integers, not BigInt or Map");
 console.log("PASS bank flow: "+model.txns.length+" deterministic ledger rows, exact cents, transfer groups, institution/card balances, effective ledger and explicit incomplete evidence.");
+
+// A matching calculated amount is only arithmetic. A malformed date or
+// unknown section cannot certify the individual balance merely because its
+// recorded effect happened to match. Independent accounts remain known.
+{
+ const make=()=>({today:day(24),accounts:{rows:[
+  {id:1,name:"Banco QA",kind:"banco",openingBalance:100,balanceToday:99.99},
+  {id:2,name:"Banco independiente",kind:"banco",openingBalance:20,balanceToday:20}
+ ]},ledger:[{month:{id:1,year:2026,month:12},transactions:[{id:101,accountId:1,section:"variable",name:"Gasto QA",amount:0.01,date:null}]}]});
+ const s=make(),r=buildBankFlow(s,{},range);
+ assert.equal(r.accounts[0].reconciliation.reconciled,true);
+ assert.equal(r.accounts[0].balanceKnown,false,"undated ledger effect does not certify today's balance");
+ assert.equal(r.accounts[1].balanceKnown,true);
+ assert.equal(r.totals.unknownBalanceCount,1);
+ assert.equal(r.accounts[0].balanceTodayCents,9999);
+ const invalid=make();invalid.ledger[0].transactions[0].date="2026-12-00";
+ assert.equal(buildBankFlow(invalid,{},range).accounts[0].balanceKnown,false);
+ const other=make();other.ledger[0].transactions[0].section="desconocido";other.ledger[0].transactions[0].date=day(23);other.accounts.rows[0].balanceToday=100;
+ const classified=buildBankFlow(other,{},range);
+ assert.equal(classified.accounts[0].reconciliation.reconciled,true);
+ assert.equal(classified.accounts[0].balanceKnown,false,"unknown section must not be certified as a zero effect");
+ assert.equal(classified.accounts[1].balanceKnown,true);
+ const repeated=make();repeated.ledger[0].transactions=[];repeated.accounts.rows[0].balanceToday=100;repeated.accounts.rows[1].name="Banco QA";
+ assert.ok(buildBankFlow(repeated,{},range).accounts.every(a=>!a.balanceKnown),"repeated account labels require confirmation without deduplicating balances");
+}
+// A uniquely malformed record ID is not meaningful evidence just because
+// no other row shares it. Keep authoritative registered balance provisional.
+{
+ const s={today:day(24),accounts:{rows:[
+  {id:1,name:"Banco sano",kind:"banco",openingBalance:100,balanceToday:99},
+  {id:"legacy-account",name:"Identificador de cuenta inválido",kind:"banco",openingBalance:20,balanceToday:20}
+ ]},ledger:[{month:{id:1,year:2026,month:12},transactions:[
+  {id:"legacy-txn",accountId:1,section:"variable",name:"Gasto QA",amount:1,date:day(24)}
+ ]}]};
+ const d={institutions:[{id:"a",name:"Banco QA"}],assignments:[{accountId:"legacy-account",institutionId:"a"}],cards:[{id:"alias",accountId:"legacy-account",name:"Alias QA"}]};
+ const r=buildBankFlow(s,d,range);
+ assert.equal(r.accounts[0].outCents,0,"invalid transaction ID cannot contribute to verified period");
+ assert.equal(r.accounts[0].balanceKnown,false);
+ assert.ok(r.exceptions.some(e=>e.type==="invalid-transaction-id"));
+ const affected=r.accounts[1];
+ assert.equal(affected.balanceKnown,false);
+ assert.equal(affected.institutionId,null);assert.equal(affected.cards.length,0);
+ assert.ok(r.exceptions.some(e=>e.type==="invalid-account-id"));
+ assert.equal(affected.balanceTodayCents,2000);
+}
