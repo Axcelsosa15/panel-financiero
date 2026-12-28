@@ -15,6 +15,13 @@
 }
 /* Respaldos e importar: ahora en src/tusDatos.css (también se ven en Ajustes). */
 .ayuda-tower #que-falta { scroll-margin-top: 72px; }
+.ayuda-tower #salud-datos { scroll-margin-top: 72px; }
+.ayuda-tower .salud-grupo { margin: 12px 0 20px; }
+.ayuda-tower .salud-grupo h3 { font-size: 1rem; margin: 0 0 4px; }
+.ayuda-tower .salud-grupo p { margin: 0 0 8px; font-size: .9rem; }
+.ayuda-tower .salud-lista { list-style: none; padding: 0; margin: 0; }
+.ayuda-tower .salud-lista .ayuda-gap { margin: 0; }
+.ayuda-tower .salud-datos > .hint { font-size: .9rem; }
 
 /* Toques ≥44px y letra ≥0.8rem. Doble clase para ganar a styles.css. */
 .tower.ayuda-tower .tower-eyebrow { font-size: .8rem; }

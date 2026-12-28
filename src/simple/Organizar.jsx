@@ -765,6 +765,7 @@ function Pendientes({ state, save }) {
           <p className="s-empty">Todo tiene categoría. Nada pendiente.</p>
         )}
         <a className="s-link" href={hrefOf("/hoy/anotar")}>Anotar otro gasto →</a>
+        <a className="s-link" href={`${hrefOf("/herramientas/guia")}#salud-datos`}>Salud de los datos →</a>
       </section>
     </div>
   );

@@ -4,6 +4,7 @@ import { Edit } from "../ui";
 import useSyncStatus from "../sync/useSyncStatus.js";
 import { cuenta } from "../format";
 import { cloudOnFor, collectGaps } from "../ayudaStats";
+import DataHealth from "../DataHealth.jsx";
 import TusDatos from "../TusDatos";
 import "./ayuda.css";
 
@@ -74,6 +75,7 @@ export default function Ayuda({ state, save, inFrame = false }) {
           </p>
         ))
       )}
+      <DataHealth state={state} />
       <h2>Reglas</h2>
       <ul>
         <li>Un movimiento cuenta como pago de una deuda si se llama exactamente igual, en cualquier sección y también en el historial.</li>
