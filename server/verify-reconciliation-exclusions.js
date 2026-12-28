@@ -180,3 +180,66 @@ try {
   } finally {db.close();}
 } finally {fs.rmSync(dir,{recursive:true,force:true});}
 console.log("PASS reversible exclusions: ledger, balance, budget flow, backup, link guards, concurrent conflicts, browser and SQLite");
+
+// A review's old fingerprint does not encode transfer metadata. If a row
+// acquires legacy transfer evidence during restore or sync, the exclusion
+// must stop applying (even when all compared ordinary fields still match).
+for(const id of [1,2]){
+ const legacy=fixture([row(1,{amount:7.25}),row(2,{amount:7.25})]);
+ exclude(legacy);
+ legacy.txns.find(t=>t.id===id).transfer_group_id=91;
+ const before=JSON.stringify(legacy);
+ const projection=resolveExclusions(legacy);
+ assert.equal(projection.records[0].status,"stale");
+ assert.equal(projection.excludedIds.size,0);
+ assert.equal(projection.effectiveTxns.length,2);
+ assert.equal(state(legacy).ledger[0].transactions.length,2);
+ assert.equal(candidates(legacy).length,0);
+ assert.throws(()=>exclude(legacy),/cambió/);
+ assert.equal(JSON.stringify(legacy),before);
+}
+
+// An exact review of two original IDs cannot authorize dropping another
+// independent row when a corrupt legacy snapshot later reuses an ID.
+for (const [id,alias] of [[2,2],[2,"2"],[1,1],[1,"1"]]) {
+ const model=fixture([row(1,{amount:7.25}),row(2,{amount:7.25})]);
+ exclude(model);
+ model.txns.splice(id-1,0,{...row(alias,{amount:.01,name:"Independiente QA"})});
+ const before=JSON.stringify(model);
+ const projection=resolveExclusions(model);
+ assert.equal(projection.records[0].status,"stale","ambiguous row identity cannot inherit exclusion");
+ assert.equal(projection.excludedIds.size,0);
+ assert.equal(projection.effectiveTxns.length,3);
+ assert.equal(projection.effectiveTxns.reduce((n,t)=>n+Math.round(t.amount*100),0),1451);
+ assert.throws(()=>applyDuplicateReview(model,{action:"distinct",ids:[1,2],key:pairKey(...model.txns.filter(t=>t.name==="Demo"))},fail),/cambió|identidad/);
+ assert.equal(JSON.stringify(model),before);
+}
+// A cent-exact or civil-date repair is required before a malformed movement
+// can be authorized for exclusion from financial totals.
+for (const [label,fields] of [
+ ["importe fuera de centavo",{amount:7.251}],
+ ["importe fuera de límite",{amount:100000000.01}],
+ ["fecha civil inválida",{date:"2026-11-31"}],
+ ["marca textual de pago",{paid:"0"}],
+]) {
+ const model=fixture([row(1),row(2)]);
+ Object.assign(model.txns[0],fields);Object.assign(model.txns[1],fields);
+ const before=JSON.stringify(model);
+ assert.throws(()=>exclude(model),/importe|fecha|pago/i,label);
+ assert.equal(JSON.stringify(model),before,label+" no modifica datos");
+}
+// Account alias and plan-payment references must not be bypassed by
+// representation changes after a reviewed pair was excluded.
+for (const update of [
+ m=>m.accounts.push({...m.accounts[0],id:1,name:"Cuenta independiente"}),
+ m=>m.accounts.push({...m.accounts[0],id:"1",name:"Cuenta alias"}),
+ m=>m.plans=[{id:1,name:"Pago ambiguo",paidTxnId:"2"}],
+ m=>m.plans=[{id:1,name:"Pago legacy",paid_txn_id:2}],
+]) {
+ const model=fixture([row(1),row(2)]);exclude(model);update(model);
+ const before=JSON.stringify(model),projection=resolveExclusions(model);
+ assert.equal(projection.excludedIds.size,0,"referencia ambigua o nueva vinculación no permite excluir");
+ assert.equal(projection.records[0].status,"stale");assert.equal(projection.effectiveTxns.length,2);
+ assert.equal(JSON.stringify(model),before);
+}
+console.log("PASS excluded IDs with aliases, malformed evidence and linked payment aliases preserve all movement cents");
