@@ -61,13 +61,13 @@ function reservaPendiente(bloque, transacciones, grupo, totalPagado) {
   }
   const porNombre = new Map();
   for (const line of bloque.lines) {
-    if (!line || !(num(line.monthlyAmount) > 0)) continue;
+    if (!line || !(numeroRegistro(line.monthlyAmount) > 0)) continue;
     const name = line.name || "";
     const week = line.week == null || line.week === "" ? null : Number(line.week);
     if (!porNombre.has(name)) porNombre.set(name, new Map());
     const pools = porNombre.get(name);
     const pool = pools.get(week) || { limite: 0, pagado: 0 };
-    pool.limite += centavos(line.monthlyAmount);
+    pool.limite += centavosRegistro(numeroRegistro(line.monthlyAmount));
     pools.set(week, pool);
   }
   for (const txn of transacciones) {
@@ -125,7 +125,18 @@ export function ritmoDisponible(state) {
       if (txn?.date === today && esGastoVariable(txn)) gastadoHoy += centavos(txn.amount);
     }
   }
+  // Empty plan limits are optional; nonempty invalid limits and actual
+  // expenses without a reliable amount prevent a safe-spending verdict.
+  // Keep known numeric cents, but never convert a legacy string to a reserve.
+  const importeIncierto = amount => exactTransferCents(amount) == null || amount < 0;
+  const planesInciertos = GASTOS_MES.reduce((sum, grupo) => sum +
+    (Array.isArray(state?.budget?.[grupo]?.lines) ? state.budget[grupo].lines : [])
+      .filter(line => line?.monthlyAmount != null && line.monthlyAmount !== "" && importeIncierto(line.monthlyAmount)).length, 0);
+  const gastosInciertos = txns.filter(txn => GASTOS_MES.includes(txn?.section)
+    && !isTransfer(txn) && txn.transferLeg == null
+    && (txn.name || (txn.amount != null && txn.amount !== "")) && importeIncierto(txn.amount)).length;
   return {
+    porConfirmar: planesInciertos + gastosInciertos,
     budget: budget / 100,
     gastadoMes: gastadoMes / 100,
     reservado: reservado / 100,
