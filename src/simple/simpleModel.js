@@ -44,7 +44,8 @@ export function longDate(iso) {
 
 /** «17 dic» */
 export function shortDate(iso) {
-  if (!iso) return "Sin fecha";
+  if (iso == null || iso === "") return "Sin fecha";
+  if (!validDate(iso)) return "Fecha inválida";
   const date = parseIso(iso);
   return `${date.getDate()} ${MONTHS[date.getMonth()].slice(0, 3)}`;
 }

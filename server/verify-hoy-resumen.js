@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as hoyModel from "../src/simple/hoyResumen.js";
-import { todayTxns, pendingTxns, weekReview, plantillasFrecuentes } from "../src/simple/simpleModel.js";
+import { todayTxns, pendingTxns, weekReview, plantillasFrecuentes, shortDate } from "../src/simple/simpleModel.js";
 import { ritmoSnapshotDeEstado } from "../src/ritmoSnapshot.js";
 import { reglasQueCruzan } from "../supabase/functions/ritmo-push/reglas.js";
 import { compute } from "./finance.js";
@@ -418,6 +418,13 @@ check("resumen semanal, Hoy y pendientes excluyen transferencias antiguas e hist
   const repeated={...state,ledger:[{...state.ledger[0],transactions:[...txns,{...legacy,id:8},{...legacy,id:9}]}]};
   assert.deepEqual(plantillasFrecuentes(repeated,[{group:"variable",name:"Comida"}]),[]);
 
+});
+check("una fecha imposible no se presenta como otro día válido ni rompe la fila", () => {
+  assert.equal(shortDate(null),"Sin fecha");
+  assert.equal(shortDate(""),"Sin fecha");
+  for(const bad of ["2026-12-00","2027-02-29","2026-11-31","2026-02-30","texto", "2026-12-25T10:00:00Z"]) assert.equal(shortDate(bad),"Fecha inválida",bad);
+  assert.equal(shortDate("2028-02-29"),"29 feb");
+  assert.equal(shortDate("2026-12-25"),"25 dic");
 });
 console.log(checks.join("\n"));
 if (process.exitCode) console.error("verify-hoy-resumen: FALLÓ");
