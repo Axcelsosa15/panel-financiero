@@ -76,4 +76,29 @@ try{for(const [n,width,height,cpu,path,full] of [[512,390,844,4,"/detalle","patr
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({width,n,pairs:total,dom,openMs,visible:24,exact:true,reasonGuard:true,path,pageLanding}));
  await c.close();
-}}finally{await b.close();}
+}
+ // A retained legacy transfer can resemble a previously excluded expense.
+ // Its stale exclusion is never applied or offered as an ordinary candidate.
+ for(const width of [320,390,430]){
+  const model=seedToModel(initialData(now));model.accounts=[{id:1,name:"Banco QA",kind:"banco",openingBalance:100,sortOrder:1}];
+  const row=(id,extra={})=>({id,monthId:1,week:4,section:"variable",name:"Registro repetido QA",date:"2026-12-24",amount:7.25,accountId:1,sortOrder:id,...extra});
+  model.txns=[row(1),row(2,{transfer_group_id:42})];
+  const {pairKey}=await import("./reconciliationReviews.js");
+  model.settings.reconciliationReviews={"00000000-0000-4000-8000-000000000042":{action:"exclude",ids:[1,2],key:pairKey(model.txns[0],model.txns[1]),keepId:1,excludeId:2,reason:"Antes de identificar transferencia QA",at:"2026-12-24T12:00:00Z"}};
+  const cx=await b.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",reducedMotion:"reduce"});
+  await cx.route("**/*",r=>r.request().url().startsWith(root)?r.continue():r.abort());
+  const p=await cx.newPage();p.setDefaultTimeout(8000);await p.clock.setFixedTime(now);
+  await p.addInitScript(({key,model})=>{localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily:"v3",full:"actual"}));},{key,model});
+  await p.goto(root+"#/detalle");await p.locator(".rev-nav").waitFor();
+  const before=await p.evaluate(k=>localStorage.getItem(k),key);
+  await p.getByRole("link",{name:"Pares similares 0",exact:true}).waitFor();
+  assert.equal(await p.getByRole("button",{name:/Conservar #/}).count(),0);
+  await p.goto(root+"#/cuentas");const summary=p.locator('[data-panel="activity-week"]'),detail=p.locator('[data-panel="account-activity-details"]');
+  await summary.waitFor();
+  assert.match(await summary.innerText(),/Salidas[\s\S]*\$7\.25/);
+  assert.match(await detail.innerText(),/Transferencia incompleta/);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+  await cx.close();console.log("PASS legacy transfer alias preserved and stale ordinary exclusion disabled",width);
+ }
+}finally{await b.close();}

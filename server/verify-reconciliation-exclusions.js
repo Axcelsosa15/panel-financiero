@@ -180,3 +180,21 @@ try {
   } finally {db.close();}
 } finally {fs.rmSync(dir,{recursive:true,force:true});}
 console.log("PASS reversible exclusions: ledger, balance, budget flow, backup, link guards, concurrent conflicts, browser and SQLite");
+
+// A review's old fingerprint does not encode transfer metadata. If a row
+// acquires legacy transfer evidence during restore or sync, the exclusion
+// must stop applying (even when all compared ordinary fields still match).
+for(const id of [1,2]){
+ const legacy=fixture([row(1,{amount:7.25}),row(2,{amount:7.25})]);
+ exclude(legacy);
+ legacy.txns.find(t=>t.id===id).transfer_group_id=91;
+ const before=JSON.stringify(legacy);
+ const projection=resolveExclusions(legacy);
+ assert.equal(projection.records[0].status,"stale");
+ assert.equal(projection.excludedIds.size,0);
+ assert.equal(projection.effectiveTxns.length,2);
+ assert.equal(state(legacy).ledger[0].transactions.length,2);
+ assert.equal(candidates(legacy).length,0);
+ assert.throws(()=>exclude(legacy),/cambió/);
+ assert.equal(JSON.stringify(legacy),before);
+}

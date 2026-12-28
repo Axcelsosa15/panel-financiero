@@ -1,3 +1,4 @@
+import {isTransfer} from "./ledgerRules.js";
 import {isPlanConfirmationPair,normalizePlanConfirmationConflicts} from "./planConfirmationConflicts.js";
 /**
  * Persistent, reversible reconciliation decisions. Each event has its own
@@ -6,7 +7,9 @@ import {isPlanConfirmationPair,normalizePlanConfirmationConflicts} from "./planC
  */
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validId = id => Number.isSafeInteger(id) && id > 0;
-export const isTransfer = t => t.section === "transferencia" || t.transferGroupId != null;
+// Keep reconciliation and account widgets on the canonical predicate; a
+// retained snake_case transfer must never be treated as an ordinary candidate.
+export {isTransfer};
 export const hasAmount = t => t.amount != null && t.amount !== "";
 export const baseKey = t => JSON.stringify([t.date, t.section, String(t.name || "").trim().toLowerCase(), t.amount]);
 export const eligible = t => !isTransfer(t) && t.date && String(t.name || "").trim() && hasAmount(t);
