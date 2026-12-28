@@ -78,7 +78,7 @@ const uncertainState={activeMonth:{id:2},ledger:[
   {id:2,section:"variable",name:"",amount:null,week:1},
   {id:3,section:"variable",name:"Transfer",amount:"2",week:1,transfer_group_id:4},
   {id:4,section:"ingreso",name:"Cheque",amount:"200",week:2},
-  {id:5,section:"variable",name:"Comida",amount:0,week:1},
+  {id:5,section:"variable",name:"Comida",amount:0,week:1,date:"2026-12-02"},
   {id:6,section:"variable",name:"Legado",amount:.005,week:2},
  ]}
 ]};
@@ -91,3 +91,18 @@ assert.equal(lineaRealPorConfirmar({group:"ingreso",name:"Comida",week:1},unknow
 assert.equal(weekStatus({amount:100,spent:120},true),"provisional");
 assert.equal(weekStatus({amount:100,spent:120,groups:{variable:{lines:[{monthlyAmount:"80"}]}}}),"provisional");
 console.log("PASS presupuesto");
+
+// Same-cent calculations are still provisional when row identity or date
+// cannot be verified. Other months and unrelated weeks keep their scope.
+const op="000000000000000000000000000000a1";
+const evidence={activeMonth:{id:2},ledger:[
+ {month:{id:1},transactions:[{id:99,creationId:op,section:"variable",name:"Duplicado anterior",amount:0.01,week:1,date:"2026-11-02"}]},
+ {month:{id:2},transactions:[
+  {id:10,creationId:op,section:"variable",name:"Comida",amount:.01,week:1,date:"2026-12-02"},
+  {id:11,section:"variable",name:"Comida",amount:.01,week:1,date:"2026-12-32"},
+  {id:12,section:"variable",name:"Gas",amount:.01,week:2,date:"2026-12-09"},
+  {id:13,section:"variable",name:"Gas",amount:.01,week:2,date:"2026-12-09",creationId:"000000000000000000000000000000a2"},
+ ]}
+]};
+assert.deepEqual(movimientosPorConfirmar(evidence).map(t=>t.id),[10,11]);
+assert.deepEqual(movimientosPorConfirmar(evidence,2),[]);

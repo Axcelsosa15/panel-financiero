@@ -111,4 +111,38 @@ try{for(const w of [320,390,430,1280]){
    assert.deepEqual(errors,[]);console.log("PASS presupuesto negativo legado, tarjeta y traza coherentes",w,daily);
   }finally{await c.close();}
  }
+ // Identity and date uncertainty must not disappear between the month,
+ // weekly card and trace; a different week remains confirmed.
+ for(const [w,daily] of [[320,"actual"],[390,"v3"],[430,"actual"]]){
+  const model=structuredClone(m),key="panel-financiero-model-v1",month=model.months[0].id,op="000000000000000000000000000000a1";
+  model.budgetLines=[{id:81,group:"variable",name:"Comida QA",monthlyAmount:100.01,sortOrder:1,week:1},{id:82,group:"variable",name:"Gas QA",monthlyAmount:50.01,sortOrder:2,week:2}];
+  model.txns=[
+   {id:101,creationId:op,monthId:month,week:1,name:"Comida QA",section:"variable",amount:.01,date:"2026-12-02",sortOrder:1},
+   {id:102,creationId:op,monthId:month,week:1,name:"Comida QA",section:"variable",amount:.01,date:"2026-12-02",sortOrder:2},
+   {id:103,monthId:month,week:1,name:"Comida QA",section:"variable",amount:.01,date:"2026-12-32",sortOrder:3},
+   {id:104,monthId:month,week:2,name:"Gas QA",section:"variable",amount:1,date:"2026-12-09",sortOrder:4}
+  ];
+  const c=await b.newContext({viewport:{width:w,height:844},hasTouch:true,isMobile:true,serviceWorkers:"block",reducedMotion:"reduce"});
+  try{
+   await c.route("**/*",r=>r.request().url().startsWith(base)?r.continue():r.abort());const p=await c.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(10000);
+   await p.clock.setFixedTime(now);await p.addInitScript(({model,key,daily})=>{if(!localStorage.getItem(key)){localStorage.setItem(key,JSON.stringify(model));localStorage.setItem("panel-financiero-layout-prefs-v1",JSON.stringify({daily,full:"patrimonial"}));}},{model,key,daily});
+   let before;
+   for(const path of ["#/plan/presupuesto/completo","#/presupuesto"]){
+    for(const [suffix,amount] of [["","$148.99"],["/1","$99.98"]]){
+     await p.goto(base+path+suffix);const indicators=p.getByRole("region",{name:"Indicadores de presupuesto"});await indicators.waitFor();before??=await p.evaluate(k=>localStorage.getItem(k),key);
+     assert.match(await indicators.innerText(),/Margen provisional · hay movimientos por confirmar/);
+     assert.ok((await indicators.innerText()).includes(amount));
+     await indicators.locator(".cifra-traza").click();const sheet=p.getByRole("dialog");await sheet.waitFor();
+     assert.equal(await sheet.locator("[data-traza-cuadra]").getAttribute("data-traza-cuadra"),"no");
+     const evidence=await sheet.locator("[data-traza-provisional]").innerText();assert.match(evidence,/identidad/i);assert.match(evidence,/fecha/i);
+     await sheet.getByRole("button",{name:"Cerrar de dónde sale"}).click();
+     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    }
+    await p.goto(base+path+"/2");await p.locator("#budget-line-82").waitFor();const indicators=p.getByRole("region",{name:"Indicadores de presupuesto"});
+    assert.doesNotMatch(await indicators.innerText(),/Margen provisional/);assert.match(await indicators.innerText(),/\$49\.01/);
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),before);
+   }
+   assert.deepEqual(errors,[]);console.log("PASS budget identity/date exact provisional and clean independent week",w,daily);
+  }finally{await c.close();}
+ }
 }finally{await b.close();}
